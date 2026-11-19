@@ -1,4 +1,4 @@
-//! The smoke subset (`tests/smoke/README.md`): seven runs committed with
+//! The smoke subset (`tests/smoke/README.md`): eight runs committed with
 //! their outputs, run by the binary and compared for bit equality without
 //! `reference/` - the fast tier's, and CI's on every push.  The outputs are
 //! the binary's own, written by `regen-golden` with the goldens (rung C.3
@@ -123,11 +123,14 @@ fn the_smoke_runs_are_the_references_bits() {
             "drum_p1.2mm",
             "faults",
             "hang_down",
+            // rung E.5 (1.6.0): the spring's run, docs/examples/10-spring's
+            // scene in Involve's written form
+            "spring",
             "stop",
             "r4_broken",
             "r4_stroke"
         ],
-        "the smoke subset is the seven runs tests/smoke/README.md lists"
+        "the smoke subset is the eight runs tests/smoke/README.md lists"
     );
     for r in &runs {
         let name = r.file_name().unwrap().to_string_lossy().into_owned();

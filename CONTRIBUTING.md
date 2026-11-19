@@ -183,7 +183,7 @@ cargo run --release -p involve-golden --bin regen-golden -- \
 ```
 
 It refuses a dirty tree and a binary not built from HEAD, runs the 58
-golden runs and the seven smoke runs, and prints per run the files that
+golden runs and the eight smoke runs, and prints per run the files that
 moved, `q`'s and `tension`'s largest change and the steps, halvings and
 Newton iterations before and after; without `--dry-run` it writes the
 digests, the smoke files that moved and the manifest's bookkeeping line,

@@ -8,7 +8,7 @@
 //!     [--dry-run] [--before DIR] [--bin PATH] [--jobs N]
 //! ```
 //!
-//! It runs the 58 golden runs from `tests/golden/` and the seven smoke runs
+//! It runs the 58 golden runs from `tests/golden/` and the eight smoke runs
 //! from `tests/smoke/` with the binary, into `out/golden/<commit>/`
 //! (`golden/<set>/<run>/`, `smoke/<set>/<run>/`, and `report.txt`, the
 //! print), and prints per run the largest change of tendon.npz's `q` (m or

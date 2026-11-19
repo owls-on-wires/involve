@@ -48,7 +48,8 @@
 //! worst difference in units of the tolerance, as phase R reported them.
 //!
 //! Two tests: the smoke subset (fast tier, committed: the T1 hang, capstan,
-//! drum, stop and faults scenes, r4's stroke and its broken route), and the
+//! drum, stop, faults and (since rung E.5) spring scenes, r4's stroke and
+//! its broken route), and the
 //! 38 runs R.8 ran under qemu (T1's 34, T2's two, L5's `push_mu0` and
 //! `stroke`), against this build's own outputs held to the golden digests,
 //! when `INVOLVE_PLATFORM_BIN` names another binary (rung C.3).
@@ -651,7 +652,8 @@ fn the_smoke_runs_within_the_tolerances() {
         }
     }
     scenes.sort();
-    assert_eq!(scenes.len(), 7, "the smoke subset's seven runs");
+    // eight since rung E.5 (1.6.0) added T1/spring
+    assert_eq!(scenes.len(), 8, "the smoke subset's eight runs");
     let bits = bin.bits();
     run_and_compare(&bin, "platform-smoke", &scenes, bits);
 }

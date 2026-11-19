@@ -18,8 +18,8 @@
 #      container image (the job's `static (Linux)` step); here R.8's chroot
 #      is the stricter form (1.0.0's record, V.8).
 #   3. The tolerance comparison: crates/involve/tests/platform.rs on the
-#      smoke subset (seven runs: T1's hang, capstan, drum, stop and faults,
-#      r4's stroke and its broken route) with this binary - within
+#      smoke subset (eight runs: T1's hang, capstan, drum, stop, faults and
+#      spring, r4's stroke and its broken route) with this binary - within
 #      phase R's tolerances everywhere, to the bit on x86-64 Linux.
 #      Cargo builds the test for the machine it runs on; set
 #      PLATFORM_CHECK_FULL=1 to add the full tier's 38 reference runs

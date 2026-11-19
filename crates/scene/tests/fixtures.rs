@@ -838,21 +838,26 @@ fn scenes_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 #[test]
 fn springs_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
-    let mut written = 0;
+    let (mut written, mut smoke_spring) = (0, 0);
     for p in scenes_under(&root.join("tests/golden"))
         .into_iter()
         .chain(scenes_under(&root.join("tests/smoke")))
     {
         let text = std::fs::read_to_string(&p).unwrap();
         let s = Scene::load(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+        // the one scene here with a spring is the smoke subset's spring run
+        // (rung E.5, 1.6.0), written in Involve's form as every other is
+        let sprung = s.tendons.as_ref().is_some_and(|t| !t.springs.is_empty());
         assert!(
-            s.tendons.as_ref().is_none_or(|t| t.springs.is_empty()),
-            "{}: no spring before rung E.2",
+            !sprung || p.ends_with("tests/smoke/T1/spring/scene.json"),
+            "{}: no spring before rung E.2 but the smoke subset's spring run",
             p.display()
         );
+        smoke_spring += usize::from(sprung);
         assert_eq!(s.to_json(), text, "{}: read and written", p.display());
         written += 1;
     }
+    assert_eq!(smoke_spring, 1, "the smoke subset's spring run");
     assert!(
         written >= 58,
         "the golden runs and the smoke subset: {written} scenes"
