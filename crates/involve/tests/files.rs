@@ -955,6 +955,56 @@ fn every_example_has_its_run_beside_it_as_this_binary_writes_it() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Rung E.5 (1.6.0, the owner's ruling): the staleness test above masks
+/// the writer's version, so a version bump leaves the committed runs
+/// saying the last release's.  Every shipped scene and run names this
+/// release, the workspace's version: each `.iscene`'s and `.isim`'s
+/// manifest `"involve"` and each run's trajectory meta `"involve"`.  The
+/// close reruns `tools/run_examples.sh` (and packs the scenes again, as
+/// CONTRIBUTING's "The shipped examples" says) after the bump, and this
+/// fails until it has.
+#[test]
+fn every_shipped_example_names_this_release() {
+    let version = env!("CARGO_PKG_VERSION");
+    let scratch = tmp("examples-version");
+    let stamp = |what: &str, bytes: &[u8]| -> String {
+        let doc = involve_scene::json::loads(&String::from_utf8_lossy(bytes))
+            .unwrap_or_else(|e| panic!("{what}: not JSON: {e}"));
+        doc.get("involve")
+            .and_then(involve_scene::json::Json::as_str)
+            .unwrap_or_else(|| panic!("{what}: no \"involve\""))
+            .to_string()
+    };
+    let names = example_names();
+    assert!(!names.is_empty(), "examples/ holds scenes");
+    for name in &names {
+        for kind in ["iscene", "isim"] {
+            let file = format!("examples/{name}.{kind}");
+            let container =
+                involve_container::Container::open(examples_dir().join(format!("{name}.{kind}")))
+                    .unwrap();
+            assert_eq!(
+                stamp(&file, &container.read("involve.json").unwrap()),
+                version,
+                "{file}'s manifest names another release: run tools/run_examples.sh (and pack the \
+                 scenes, CONTRIBUTING's \"The shipped examples\") with this version's binary"
+            );
+            if kind == "isim" {
+                let npz_path = scratch.join(format!("{name}-trajectory.npz"));
+                std::fs::write(&npz_path, container.read("trajectory.npz").unwrap()).unwrap();
+                let mut npz = involve_viewer::npz::Npz::open(&npz_path).unwrap();
+                let meta = npz.array("meta").unwrap().to_str().unwrap();
+                assert_eq!(
+                    stamp(&format!("{file}'s trajectory meta"), meta.as_bytes()),
+                    version,
+                    "{file}'s trajectory names another release: run tools/run_examples.sh"
+                );
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
 /// Rung E.4 (attempt 2): the rerun the docs give is the shipped run.
 /// `examples/README.md` and README's step 3 say to run a scene from inside
 /// the unpacked folder, `involve run NAME.iscene --force` over the shipped
