@@ -495,7 +495,7 @@ STABILITY.md        each crash class, what covers it, what does not
 CONTRIBUTING.md     building and testing, the ground rules, the review checklist, adding a capability
 tests/budgets.toml  the performance budgets and their baselines
 tests/runtimes.csv  each rung's gate wall time and the commit it ran at
-tools/              build-app.sh, release.sh, pack_examples.sh, run_examples.sh, pack_docs.sh,
+tools/              build-app.sh, release.sh, release_notes.sh, pack_examples.sh, run_examples.sh, pack_docs.sh,
                     gen_format_docs.sh, pack_reference.sh, check_reference.sh, fetch_reference.sh, platform-check.sh,
                     bench.py
 nix/                the static Linux release toolchains
@@ -512,7 +512,10 @@ documentation (`tools/pack_docs.sh`: `involve-<version>-docs.tar.gz`,
 unpacking to `docs/`) and writes `SHA256SUMS` over them all. CI (`.github/workflows/ci.yml`) builds all four
 targets - Linux x86-64 and arm64, macOS arm64, Windows x86-64 - on an
 `involve-v*` tag and publishes them with the examples, their checksums and
-the packed reference set.
+the packed reference set; the release's notes are the version's own
+`CHANGELOG.md` section, cut by `tools/release_notes.sh VERSION`, which
+refuses a missing, empty or too long one by name (GitHub's limit is
+125,000 characters; the fast tier runs it on the workspace's version).
 
 **Platforms**: `tools/platform-check.sh BINARY [RUNNER]` checks
 one platform's binary where it runs - `involve version`, a clean run (the
