@@ -339,3 +339,43 @@ fn the_smoke_runs_from_their_iscene_are_the_folder_runs() {
         println!("{name}: the .iscene's run is the folder run's");
     }
 }
+
+/// Rung E.5 (1.6.0): every text that states the smoke set's size in words
+/// states the number of runs on the disk. E.5's spring run made eight where
+/// seven had stood since V.8, and one sentence (README.md's fast tier) kept
+/// "seven" into a tagged release: a count in prose is a literal that goes
+/// stale, so this test derives it from `runs()` and asks each sentence for it.
+#[test]
+fn every_text_that_counts_the_smoke_runs_counts_the_disk() {
+    const WORDS: [&str; 13] = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve",
+    ];
+    let n = runs().len();
+    let word = WORDS
+        .get(n)
+        .unwrap_or_else(|| panic!("{n} smoke runs: WORDS stops at {}", WORDS.len() - 1));
+    // (file, the sentence with `{}` where the count stands)
+    let sentences = [
+        ("README.md", "`tests/smoke/` ({} small runs"),
+        ("CONTRIBUTING.md", "golden runs and the {} smoke runs"),
+        ("tests/smoke/README.md", "runs the same {} with"),
+        ("tools/platform-check.sh", "smoke subset ({} runs"),
+        ("tools/golden/src/main.rs", "the {} smoke runs"),
+        (
+            "crates/involve/tests/smoke.rs",
+            "`tests/smoke/README.md`): {} runs",
+        ),
+    ];
+    let root = involve_testkit::repo_root();
+    for (file, sentence) in sentences {
+        let text =
+            std::fs::read_to_string(root.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let want = sentence.replace("{}", word);
+        assert!(
+            text.contains(&want),
+            "{file} does not say \"{want}\": the smoke set is {n} runs on the disk"
+        );
+        println!("{file}: \"{want}\"");
+    }
+}

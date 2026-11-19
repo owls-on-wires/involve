@@ -341,10 +341,10 @@ against 2.40 s (v3), about 3 % (until 1.4.0 the Newton step's LU was
 OpenBLAS's fused kernels emulated, and v2 took twice as long). On a CPU
 that really lacks AVX2 and FMA, glibc's maths functions (`sin`, `exp`,
 ...) take their non-FMA variants, which round some last bits differently:
-two of the seven smoke runs then differ from the reference in their last
-bits, within the tolerances every other platform is held to (shown before
-1.4.0 under qemu's Westmere model and with glibc's FMA variants switched
-off).
+two of the seven smoke runs there were then differ from the reference in
+their last bits, within the tolerances every other platform is held to
+(shown before 1.4.0 under qemu's Westmere model and with glibc's FMA
+variants switched off).
 
 A debug build without `ui/dist` builds anyway (with a cargo warning) and
 serves a placeholder page; a release build refuses, naming
@@ -366,7 +366,7 @@ cd ui && npm test && npm run e2e         # the app's unit tests; the e2e suite (
 ```
 
 The **fast tier** needs nothing but this repository: the unit tests, the
-format fixtures, `tests/smoke/` (seven small runs and their outputs,
+format fixtures, `tests/smoke/` (eight small runs and their outputs,
 checked byte for byte, and judged by the tolerances as other platforms
 are: `crates/involve/tests/platform.rs`), and the 58 golden runs
 (`tests/golden/`, their scenes and meshes) against their digests
