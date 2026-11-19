@@ -72,7 +72,9 @@ documentation: start with `docs/README.md`.
 **3. Run one.**
 
 ```
-./involve run examples/capstan.iscene --force
+cd examples
+../involve run capstan.iscene --force
+cd ..
 ```
 
 The capstan is a cord over a fixed round post between two weights, the
@@ -82,16 +84,22 @@ check (below, *The design check*) was not asked for:
 
 ```
 design check not enforced: the scene does not set design_check (involve run --design, or check --design, runs it)
-51 frames, 0 events, 2500 steps (0 halved, 5000 Newton iterations, 0 least-norm directions), 0.03 s -> examples/capstan.isim
+51 frames, 0 events, 2500 steps (0 halved, 5000 Newton iterations, 0 least-norm directions), 0.03 s -> capstan.isim
 ```
 
 It wrote `examples/capstan.isim` beside the scene: one file holding the
 scene and the run's outputs (exit status 0). The examples ship with that
 file already there, so the run needs `--force` to replace it (without it
 the run is refused, exit 74, and writes nothing; `--out DIR` writes
-elsewhere instead); what it writes is the run that shipped, the same
-bytes but for its wall time. You can skip this step: the run is already
-there to look at.
+elsewhere instead). Run as here, from inside `examples/`, what it writes
+is the run that shipped, the same bytes but for its timing (summary.md's
+wall time and route-check CPU) and, from another version of Involve, the
+version it names. A run records the scene's path as it was given, so
+`./involve run examples/capstan.iscene --force` from the folder above
+writes the same frames and events but names the scene
+`examples/capstan.iscene` (in summary.md and the npz metas) where the
+shipped run names `capstan.iscene`. You can skip this step: the run is
+already there to look at.
 
 **4. Look at it.**
 

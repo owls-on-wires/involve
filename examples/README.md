@@ -9,11 +9,22 @@ running anything:
 involve view examples/NAME.isim
 ```
 
-Run a scene yourself with `involve run examples/NAME.iscene --force`: it
-writes `examples/NAME.isim` beside it, replacing the shipped run with the
-same run (the same bytes but for its wall time; without `--force` the run
-is refused, exit 74, since the file is there, and `--out DIR` writes
-elsewhere).
+Run a scene yourself from inside this folder:
+
+```
+cd examples
+involve run NAME.iscene --force
+```
+
+It writes `NAME.isim` beside the scene, replacing the shipped run with the
+same run: the same bytes but for its timing (summary.md's wall time and
+route-check CPU) and, from another version of Involve, the version it
+names. Without `--force` the run is refused, exit 74, since the file is
+there; `--out DIR` writes elsewhere. A run records the scene's path as it
+was given, so `involve run examples/NAME.iscene --force` from the folder
+above writes the same frames and events but names the scene
+`examples/NAME.iscene` (in summary.md and the npz metas) where the shipped
+run names `NAME.iscene`.
 
 The runs are Involve's own output, written by one command,
 `tools/run_examples.sh` in Involve's repository (it runs `involve run

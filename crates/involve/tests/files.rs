@@ -955,6 +955,100 @@ fn every_example_has_its_run_beside_it_as_this_binary_writes_it() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Rung E.4 (attempt 2): the rerun the docs give is the shipped run.
+/// `examples/README.md` and README's step 3 say to run a scene from inside
+/// the unpacked folder, `involve run NAME.iscene --force` over the shipped
+/// `.isim`, and that it writes the shipped run but for [`IGNORED`]; run
+/// from the folder above, as `involve run examples/NAME.iscene --force`,
+/// the scene's path is recorded as given, so they say that form names
+/// `examples/NAME.iscene` instead.  Both commands are run here literally,
+/// on a copy of the whole folder, so the words cannot drift from what the
+/// binary does (a verifier found the earlier words false for the
+/// parent-folder form).
+#[test]
+fn the_documented_rerun_of_an_example_is_its_shipped_run() {
+    let names = example_names();
+    assert!(!names.is_empty(), "examples/ holds scenes");
+    let d = tmp("examples-rerun");
+    let copy = d.join("examples");
+    std::fs::create_dir_all(&copy).unwrap();
+    for f in listing(&examples_dir()) {
+        std::fs::copy(examples_dir().join(&f), copy.join(&f)).unwrap();
+    }
+    let scratch = d.join("scratch");
+    std::fs::create_dir_all(&scratch).unwrap();
+    for n in &names {
+        let (scene, isim) = (format!("{n}.iscene"), format!("{n}.isim"));
+        // Without --force the shipped run refuses the rerun (74), as both
+        // pages say, and leaves it as it was.
+        let o = bin()
+            .current_dir(&copy)
+            .args(["run", &scene])
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(74), "{n}: {}", text(&o));
+        // The form the docs give: from inside the folder, --force.
+        let o = bin()
+            .current_dir(&copy)
+            .args(["run", &scene, "--force"])
+            .output()
+            .unwrap();
+        assert!(
+            o.status.success(),
+            "involve run {scene} --force: {}",
+            text(&o)
+        );
+        assert!(
+            text(&o).contains(&format!("-> {isim}")),
+            "{n}: the line README's step 3 shows: {}",
+            text(&o)
+        );
+        let (shipped, rerun) = (
+            involve_container::Container::open(examples_dir().join(&isim)).unwrap(),
+            involve_container::Container::open(copy.join(&isim)).unwrap(),
+        );
+        assert_eq!(shipped.members(), rerun.members(), "{n}");
+        for m in shipped.members() {
+            let (a, b) = (shipped.read(m).unwrap(), rerun.read(m).unwrap());
+            assert!(
+                held(m, &a, &scratch) == held(m, &b, &scratch),
+                "{n}: `involve run {scene} --force` in examples/ is not the shipped run but for \
+                 {IGNORED}, as the docs say: {m} differs"
+            );
+        }
+        // The parent-folder form: the same frames and events, the scene
+        // named by the path given.
+        let o = bin()
+            .current_dir(&d)
+            .args(["run", &format!("examples/{scene}"), "--force"])
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{n}: {}", text(&o));
+        let parent = involve_container::Container::open(copy.join(&isim)).unwrap();
+        let summary = String::from_utf8(parent.read("summary.md").unwrap()).unwrap();
+        assert!(
+            summary.contains(&format!("- scene: examples/{scene}\n")),
+            "{n}: the parent-folder form names the scene as given: {summary}"
+        );
+        let shipped_summary = String::from_utf8(shipped.read("summary.md").unwrap()).unwrap();
+        assert_eq!(
+            involve_golden::masked_summary(&summary.replace(&format!("examples/{scene}"), &scene)),
+            involve_golden::masked_summary(&shipped_summary),
+            "{n}: the parent-folder form differs from the shipped run's summary.md only in the \
+             scene's path"
+        );
+        assert!(
+            parent.read("events.csv").unwrap() == shipped.read("events.csv").unwrap(),
+            "{n}: the same events"
+        );
+        assert!(
+            parent.read("trajectory.npz").unwrap() != shipped.read("trajectory.npz").unwrap(),
+            "{n}: the trajectory meta names the scene as given"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Rung E.4: the masks hold what they say.  A run's manifest differing
 /// only in the version is held the same, in anything else it is not;
 /// summary.md differing in its wall time is held the same, in a count it
@@ -1017,7 +1111,9 @@ fn every_committed_example_run_opens_in_the_viewer() {
             vec![
                 "A run opens in the viewer without running anything",
                 "involve view examples/NAME.isim",
-                "involve run examples/NAME.iscene --force",
+                "cd examples involve run NAME.iscene --force",
+                "the same bytes but for its timing (summary.md's wall time and route-check CPU)",
+                "names the scene `examples/NAME.iscene`",
                 "`tools/run_examples.sh`",
                 "`involve.json`'s `\"involve\"`, summary.md's wall time and route-check CPU, \
                  trajectory.npz's meta `\"involve\"`",
@@ -1028,7 +1124,9 @@ fn every_committed_example_run_opens_in_the_viewer() {
             vec![
                 "A run opens in the viewer without running anything: `./involve view \
                  examples/capstan.isim`",
-                "./involve run examples/capstan.iscene --force",
+                "cd examples ../involve run capstan.iscene --force cd ..",
+                "the same bytes but for its timing (summary.md's wall time and route-check CPU)",
+                "names the scene `examples/capstan.iscene`",
                 "./involve view examples/faults.isim",
             ],
         ),
