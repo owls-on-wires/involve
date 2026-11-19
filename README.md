@@ -27,7 +27,7 @@ release page (`involve-v1.5.0`):
 | `involve-1.5.0-aarch64-unknown-linux-gnu` | Linux, arm64 (static) |
 | `involve-1.5.0-aarch64-apple-darwin` | macOS, Apple silicon |
 | `involve-1.5.0-x86_64-pc-windows-msvc.exe` | Windows, x86-64 |
-| `involve-1.5.0-examples.tar.gz` | five small example scenes |
+| `involve-1.5.0-examples.tar.gz` | five small example scenes, each with its run |
 | `involve-1.5.0-docs.tar.gz` | the documentation, the folder `docs/` |
 | `SHA256SUMS` | the checksums of all of the above |
 
@@ -59,9 +59,12 @@ tar -xzf involve-1.5.0-examples.tar.gz
 ```
 
 This makes a folder `examples/` with five scenes (`capstan.iscene`,
-`hang.iscene`, `drum.iscene`, `stop.iscene`, `faults.iscene`) and a
-README saying what each is. An `.iscene` is one file holding a scene and
-its meshes.
+`hang.iscene`, `drum.iscene`, `stop.iscene`, `faults.iscene`), each with
+its run beside it (`capstan.isim`, ...), and a README saying what each
+is. An `.iscene` is one file holding a scene and its meshes; an `.isim`
+is one file holding a scene and its run. A run opens in the viewer
+without running anything: `./involve view examples/capstan.isim` (step
+4) shows the run shipped beside the scene. (From Involve 1.6.0.)
 
 `tar -xzf involve-1.5.0-docs.tar.gz` makes the folder `docs/`, the
 documentation: start with `docs/README.md`.
@@ -69,7 +72,7 @@ documentation: start with `docs/README.md`.
 **3. Run one.**
 
 ```
-./involve run examples/capstan.iscene
+./involve run examples/capstan.iscene --force
 ```
 
 The capstan is a cord over a fixed round post between two weights, the
@@ -83,8 +86,12 @@ design check not enforced: the scene does not set design_check (involve run --de
 ```
 
 It wrote `examples/capstan.isim` beside the scene: one file holding the
-scene and the run's outputs (exit status 0). Running it again needs
-`--force` to replace that file.
+scene and the run's outputs (exit status 0). The examples ship with that
+file already there, so the run needs `--force` to replace it (without it
+the run is refused, exit 74, and writes nothing; `--out DIR` writes
+elsewhere instead); what it writes is the run that shipped, the same
+bytes but for its wall time. You can skip this step: the run is already
+there to look at.
 
 **4. Look at it.**
 
@@ -93,7 +100,8 @@ scene and the run's outputs (exit status 0). Running it again needs
 ```
 
 This serves that one file on your computer's loopback address and opens
-your browser on it. It prints the address first, for example
+your browser on it (the run shipped beside the scene opens the same way,
+without running anything first). It prints the address first, for example
 `Involve UI: http://127.0.0.1:41537/?run=0%2Fcapstan.isim  (roots:
 examples/capstan.isim)`; if no browser opens (a server, a container, an
 SSH session), it says so and you open that address yourself - with
@@ -160,7 +168,7 @@ plots one quantity over the run. Press Ctrl-C in the terminal to stop the server
 
 **5. Next.**
 
-- `./involve run examples/faults.iscene`, then view `examples/faults.isim`:
+- `./involve view examples/faults.isim` (its run ships beside it):
   a scene made to set off every monitor, so the View's Events section
   and the track have six events (a joint past its stop, a cord through a
   wall, a cord over its strength twice, a fold, an unwrap). Choosing one
@@ -472,14 +480,15 @@ ui/                 the web app (TypeScript, Vite, three.js; ui/README.md, ui/PR
 tests/smoke/        the fast tier's runs
 tests/design/       the design check's fixtures, a pair for each class
 tests/format/       a scene holding every field of the format (the format reference's test)
-examples/           five small scenes, one .iscene each (examples/README.md)
+examples/           five small scenes, one .iscene each with its run, .isim (examples/README.md;
+                    tools/run_examples.sh writes the runs)
 docs/               the documentation, shipped as its own asset; docs/README.md is its index
 STABILITY.md        each crash class, what covers it, what does not
 CONTRIBUTING.md     building and testing, the ground rules, the review checklist, adding a capability
 tests/budgets.toml  the performance budgets and their baselines
 tests/runtimes.csv  each rung's gate wall time and the commit it ran at
-tools/              build-app.sh, release.sh, pack_examples.sh, pack_docs.sh, gen_format_docs.sh,
-                    pack_reference.sh, check_reference.sh, fetch_reference.sh, platform-check.sh,
+tools/              build-app.sh, release.sh, pack_examples.sh, run_examples.sh, pack_docs.sh,
+                    gen_format_docs.sh, pack_reference.sh, check_reference.sh, fetch_reference.sh, platform-check.sh,
                     bench.py
 nix/                the static Linux release toolchains
 CHANGELOG.md        what each version changed

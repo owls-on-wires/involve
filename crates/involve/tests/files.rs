@@ -822,3 +822,265 @@ fn view_asks_the_opener_and_does_not_wait_for_it() {
     }
     let _ = std::fs::remove_dir_all(&d);
 }
+
+// ---------------------------------------------------------------------------
+// Rung E.4 (1.6.0, item 5; the owner, 2026-11-18): every scene in
+// `examples/` has its run beside it, `<name>.isim` as `involve run
+// <name>.iscene` writes it by default, so a reader opens a run in the viewer
+// without running anything.  The runs are Involve's output and follow the
+// goldens' rules: one writer (`tools/run_examples.sh`), and this test fails
+// when a committed run is not what the current binary writes from its
+// scene, so a run moves only in a named change by that command.
+
+/// `examples/`.
+fn examples_dir() -> PathBuf {
+    involve_testkit::repo_root().join("examples")
+}
+
+/// The names of `examples/*.iscene`, sorted.
+fn example_names() -> Vec<String> {
+    let mut v: Vec<String> = listing(&examples_dir())
+        .into_iter()
+        .filter_map(|f| f.strip_suffix(".iscene").map(str::to_string))
+        .collect();
+    v.sort();
+    v
+}
+
+/// The container manifest's text with `"involve"` (the writing binary's
+/// version) masked: the golden digests' mask (`involve_golden::masked_meta`,
+/// the trajectory meta's), applied to the one other field that names the
+/// program.
+fn masked_manifest(bytes: &[u8]) -> String {
+    involve_golden::masked_meta(&String::from_utf8_lossy(bytes)).unwrap()
+}
+
+/// What of an `.isim` member the comparison holds: the bytes, except for
+/// the three fields a run cannot repeat or that name the writing binary,
+/// masked as the golden digests mask them (`tools/golden/src/lib.rs`):
+/// `involve.json`'s `"involve"`, summary.md's wall time and route-check
+/// CPU (`masked_summary`), trajectory.npz's meta `"involve"`
+/// (`trajectory_digest`, over the members' bytes).  `scratch` holds the
+/// npz while it is read.
+fn held(member: &str, bytes: &[u8], scratch: &Path) -> Vec<u8> {
+    match member {
+        "involve.json" => masked_manifest(bytes).into_bytes(),
+        "summary.md" => {
+            involve_golden::masked_summary(&String::from_utf8_lossy(bytes)).into_bytes()
+        }
+        "trajectory.npz" => {
+            let p = scratch.join("held-trajectory.npz");
+            std::fs::write(&p, bytes).unwrap();
+            let d = involve_golden::trajectory_digest(&p).unwrap();
+            std::fs::remove_file(&p).unwrap();
+            d.into_bytes()
+        }
+        _ => bytes.to_vec(),
+    }
+}
+
+/// The fields [`held`] ignores, named: the failure message and
+/// `examples/README.md` say the same.
+const IGNORED: &str = "involve.json's \"involve\", summary.md's wall time and route-check CPU, \
+                       trajectory.npz's meta \"involve\"";
+
+/// The examples' runs together, at most: the owner's bound for E.4 (the
+/// five over 10 MB was to stop and ask).  Measured at E.4: 122,647 bytes
+/// (`tools/run_examples.sh` prints the total as it writes them).  A run
+/// that grows the folder past it is the owner's decision again.
+const EXAMPLE_RUNS_MAX_BYTES: u64 = 10 * 1000 * 1000;
+
+/// Rung E.4: `examples/` holds `README.md`, the scenes and one run beside
+/// each scene, nothing else; each committed `<name>.isim` is what this
+/// binary writes running `involve run <name>.iscene` in the scene's folder
+/// (the path a run records is the one given, so the test runs it as the
+/// writer does, from the folder), member for member and byte for byte but
+/// for [`IGNORED`].
+#[test]
+fn every_example_has_its_run_beside_it_as_this_binary_writes_it() {
+    let names = example_names();
+    assert!(!names.is_empty(), "examples/ holds scenes");
+    let mut want: Vec<String> = names
+        .iter()
+        .flat_map(|n| [format!("{n}.iscene"), format!("{n}.isim")])
+        .chain(["README.md".to_string()])
+        .collect();
+    want.sort();
+    assert_eq!(
+        listing(&examples_dir()),
+        want,
+        "examples/ holds README.md and, for each scene, its run beside it (tools/run_examples.sh \
+         writes them)"
+    );
+    let total: u64 = names
+        .iter()
+        .map(|n| {
+            std::fs::metadata(examples_dir().join(format!("{n}.isim")))
+                .unwrap()
+                .len()
+        })
+        .sum();
+    assert!(
+        total <= EXAMPLE_RUNS_MAX_BYTES,
+        "the examples' runs are {total} bytes together, over {EXAMPLE_RUNS_MAX_BYTES}: the owner \
+         decides whether they ship (rung E.4)"
+    );
+    let d = tmp("examples-runs");
+    for n in &names {
+        let at = d.join(n);
+        std::fs::create_dir_all(&at).unwrap();
+        let scene = format!("{n}.iscene");
+        std::fs::copy(examples_dir().join(&scene), at.join(&scene)).unwrap();
+        let o = bin()
+            .current_dir(&at)
+            .args(["run", &scene, "-q"])
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "involve run {scene}: {}", text(&o));
+        let committed = examples_dir().join(format!("{n}.isim"));
+        let (mine, theirs) = (
+            involve_container::Container::open(&committed).unwrap(),
+            involve_container::Container::open(at.join(format!("{n}.isim"))).unwrap(),
+        );
+        let stale = format!(
+            "examples/{n}.isim is not what this binary writes from examples/{n}.iscene (ignoring \
+             {IGNORED}): a run moves only in a named change, by tools/run_examples.sh"
+        );
+        assert_eq!(mine.members(), theirs.members(), "{stale}: its members");
+        for m in mine.members() {
+            let (a, b) = (mine.read(m).unwrap(), theirs.read(m).unwrap());
+            assert!(held(m, &a, &d) == held(m, &b, &d), "{stale}: {m} differs");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Rung E.4: the masks hold what they say.  A run's manifest differing
+/// only in the version is held the same, in anything else it is not;
+/// summary.md differing in its wall time is held the same, in a count it
+/// is not.  (A mask that swallowed the whole member would pass the test
+/// above on any bytes.)
+#[test]
+fn the_example_runs_ignore_only_the_named_fields() {
+    let d = tmp("examples-masks");
+    let manifest = |v: &str, name: &str| {
+        format!(
+            "{{\n \"format\": \"isim\",\n \"version\": 1,\n \"name\": \"{name}\",\n \"involve\": \
+             \"{v}\",\n \"refused\": false\n}}\n"
+        )
+        .into_bytes()
+    };
+    let m = "involve.json";
+    assert_eq!(
+        held(m, &manifest("1.5.0", "hang"), &d),
+        held(m, &manifest("1.6.0", "hang"), &d)
+    );
+    assert_ne!(
+        held(m, &manifest("1.5.0", "hang"), &d),
+        held(m, &manifest("1.5.0", "drum"), &d)
+    );
+    let summary = |wall: &str, frames: u32| {
+        format!(
+            "- route checks: 0 (0.0 s CPU)\n- mode tendon: 3000 steps of 0.0001 s (0 halved), 4915 \
+             Newton iterations, {frames} frames\n- wall time {wall} s\n"
+        )
+        .into_bytes()
+    };
+    let s = "summary.md";
+    assert_eq!(
+        held(s, &summary("0.0", 61), &d),
+        held(s, &summary("0.3", 61), &d)
+    );
+    assert_ne!(
+        held(s, &summary("0.0", 61), &d),
+        held(s, &summary("0.0", 62), &d)
+    );
+    assert_ne!(held("events.csv", b"a", &d), held("events.csv", b"b", &d));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Rung E.4: each committed run opens in the viewer without running it, as
+/// `examples/README.md` and README's quick start say (the words checked
+/// here, with the writer and the fields [`held`] ignores): `involve view
+/// examples/<name>.isim` serves it, `/api/runs` lists the one run with the
+/// frames its summary.md counts, and its first and last frames are served.
+#[test]
+fn every_committed_example_run_opens_in_the_viewer() {
+    let names = example_names();
+    assert!(!names.is_empty(), "examples/ holds scenes");
+    let flat = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let read =
+        |f: &str| flat(&std::fs::read_to_string(involve_testkit::repo_root().join(f)).unwrap());
+    for (file, want) in [
+        (
+            "examples/README.md",
+            vec![
+                "A run opens in the viewer without running anything",
+                "involve view examples/NAME.isim",
+                "involve run examples/NAME.iscene --force",
+                "`tools/run_examples.sh`",
+                "`involve.json`'s `\"involve\"`, summary.md's wall time and route-check CPU, \
+                 trajectory.npz's meta `\"involve\"`",
+            ],
+        ),
+        (
+            "README.md",
+            vec![
+                "A run opens in the viewer without running anything: `./involve view \
+                 examples/capstan.isim`",
+                "./involve run examples/capstan.iscene --force",
+                "./involve view examples/faults.isim",
+            ],
+        ),
+    ] {
+        let text = read(file);
+        for w in want {
+            assert!(text.contains(&flat(w)), "{file} does not say: {w}");
+        }
+    }
+    for n in &names {
+        let isim = examples_dir().join(format!("{n}.isim"));
+        let c = involve_container::Container::open(&isim).unwrap();
+        let summary = String::from_utf8(c.read("summary.md").unwrap()).unwrap();
+        let frames = involve_golden::Counts::of_summary(&summary)
+            .unwrap_or_else(|| panic!("examples/{n}.isim: no counts in its summary.md"))
+            .frames;
+        let v = serve(&[&"view", &isim, &"--no-browser"]);
+        let id = format!("0/{n}.isim");
+        assert!(
+            v.1.starts_with("Involve UI: http://127.0.0.1:"),
+            "{n}: {}",
+            v.1
+        );
+        assert!(v.1.contains(&format!("/?run=0%2F{n}.isim")), "{n}: {}", v.1);
+        let addr = addr_of(&v.1);
+        let (status, body) = get(&addr, "/api/runs");
+        assert!(status.contains("200"), "{n}: {status}");
+        let j = involve_scene::json::loads(&body).unwrap();
+        let Some(involve_scene::json::Json::Array(runs)) = j.get("runs") else {
+            panic!("{n}: {body}")
+        };
+        assert_eq!(runs.len(), 1, "{n}: one file, one run: {body}");
+        assert_eq!(
+            runs[0].get("id").and_then(|x| x.as_str()),
+            Some(id.as_str())
+        );
+        assert_eq!(
+            runs[0].get("name").and_then(|x| x.as_str()),
+            Some(n.as_str())
+        );
+        assert_eq!(
+            runs[0].get("frames"),
+            Some(&involve_scene::json::Json::Int(
+                i64::try_from(frames).unwrap()
+            )),
+            "{n}: the frames its summary.md counts"
+        );
+        let q = id.replace('/', "%2F");
+        for start in [0, frames - 1] {
+            let (status, _) = get(&addr, &format!("/api/frames?run={q}&start={start}&count=1"));
+            assert!(status.contains("200"), "{n}: frame {start}: {status}");
+        }
+        drop(v);
+    }
+}

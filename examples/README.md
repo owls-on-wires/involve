@@ -1,9 +1,28 @@
 # Examples
 
-Five small scenes, each one file (`.iscene`: the scene and its meshes).
-Run one with `involve run examples/NAME.iscene` (it writes
-`examples/NAME.isim` beside it) and open the run with
-`involve view examples/NAME.isim`.
+Five small scenes, each one file (`.iscene`: the scene and its meshes),
+and beside each its run (`.isim`: the scene and what the run wrote), so
+the folder holds scenes and simulations. A run opens in the viewer without
+running anything:
+
+```
+involve view examples/NAME.isim
+```
+
+Run a scene yourself with `involve run examples/NAME.iscene --force`: it
+writes `examples/NAME.isim` beside it, replacing the shipped run with the
+same run (the same bytes but for its wall time; without `--force` the run
+is refused, exit 74, since the file is there, and `--out DIR` writes
+elsewhere).
+
+The runs are Involve's own output, written by one command,
+`tools/run_examples.sh` in Involve's repository (it runs `involve run
+NAME.iscene` in this folder for each scene), never by hand. A test there
+fails when a run is not what the binary writes from its scene, ignoring
+only the fields that name the writing binary or time the run:
+`involve.json`'s `"involve"`, summary.md's wall time and route-check CPU,
+trajectory.npz's meta `"involve"`; so a run moves only in a named change
+by that command.
 
 | File | Size | What it is | What a run shows |
 |---|---|---|---|
