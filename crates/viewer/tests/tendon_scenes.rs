@@ -3,8 +3,9 @@
 //! gives every cord's nodes in their bodies' frames.
 //!
 //! The scenes are the shipped five (`examples/*.iscene`, served as a root
-//! of containers) and the smoke subset's T1 runs (`tests/smoke/T1`, the
-//! same five scenes as folders with their runs).  For each:
+//! of containers) and the smoke subset's T1 runs (`tests/smoke/T1`, scenes
+//! as folders with their runs; their number is the folders', counted from
+//! the disk since E.5 added the spring run, not written here).  For each:
 //!
 //! - `/api/runs` counts the scene's `tendons.cables` (the top-level list
 //!   it counted before N.4 is empty in a tendon scene);
@@ -221,6 +222,18 @@ fn shipped_examples_alone() {
 #[test]
 fn smoke_runs_and_their_scenes() {
     let t1 = repo().join("tests/smoke/T1");
+    // the T1 runs on disk (E.5: the spring run made six of them), so a
+    // run added to the subset is checked, and one the listing misses fails
+    let folders: Vec<PathBuf> = std::fs::read_dir(&t1)
+        .unwrap()
+        .map(|d| d.unwrap().path())
+        .filter(|d| d.join("scene.json").is_file())
+        .collect();
+    let runs_on_disk = folders
+        .iter()
+        .filter(|d| d.join("trajectory.npz").is_file())
+        .count();
+    assert!(runs_on_disk > 0, "no T1 run under {}", t1.display());
     let app = App::new(std::slice::from_ref(&t1), None);
     let runs = get(&app, "/api/runs", "");
     let mut n = 0;
@@ -240,7 +253,10 @@ fn smoke_runs_and_their_scenes() {
             n += 1;
         }
     }
-    assert_eq!(n, 5, "the five T1 runs");
+    assert_eq!(
+        n, runs_on_disk,
+        "the T1 runs, one per folder with a trajectory"
+    );
     // each run's scene alone, served from a root that holds the scene only
     let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "tendon-scenes");
     for d in std::fs::read_dir(&t1).unwrap() {
@@ -273,7 +289,7 @@ fn smoke_runs_and_their_scenes() {
         check_scene(&app, &id, &sc, &id);
         m += 1;
     }
-    assert_eq!(m, 5, "the five T1 scenes alone");
+    assert_eq!(m, folders.len(), "the T1 scenes alone, one per folder");
     let _ = std::fs::remove_dir_all(&tmp);
 }
 

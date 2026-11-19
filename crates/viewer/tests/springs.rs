@@ -249,12 +249,38 @@ fn no_springs_is_an_empty_list_and_a_refused_model_still_lists_them() {
     let app = App::new(std::slice::from_ref(&dir), None);
     let id = id_of(&app, "scene");
     assert!(springs(&ok(&app, &format!("run={id}&springs=1"))).is_empty());
-    // a run of the smoke subset, whose tendon scenes have no springs
+    // the smoke subset's runs: each answers its scene's springs, none for
+    // the tendon scenes before E.5 and the spring run's own (E.5 added it,
+    // so the first run listed is no longer the only kind to ask)
     let t1 = involve_testkit::repo_root().join("tests/smoke/T1");
     if t1.is_dir() {
         let app = App::new(std::slice::from_ref(&t1), None);
-        let id = id_of(&app, "trajectory");
-        assert!(springs(&ok(&app, &format!("run={id}&springs=1"))).is_empty());
+        let r = app.handle("GET", "/api/runs", "");
+        let runs = loads(&String::from_utf8_lossy(&r.body)).unwrap();
+        let Some(Json::Array(list)) = runs.get("runs") else {
+            panic!("{runs:?}")
+        };
+        let (mut none, mut some) = (0, 0);
+        for e in list {
+            if e.get("kind").and_then(Json::as_str) != Some("trajectory") {
+                continue;
+            }
+            let id = e.get("id").and_then(Json::as_str).unwrap();
+            let rel = id.strip_prefix("0/").unwrap();
+            let folder = t1.join(std::path::Path::new(rel).parent().unwrap());
+            let sc = Scene::load(folder.join("scene.json")).unwrap();
+            let want = sc.tendons.as_ref().map_or(0, |t| t.springs.len());
+            let got = springs(&ok(
+                &app,
+                &format!("run={}&springs=1", id.replace('/', "%2F")),
+            ));
+            assert_eq!(got.len(), want, "{id}: its scene's springs");
+            if want == 0 { none += 1 } else { some += 1 }
+        }
+        assert!(
+            none > 0 && some > 0,
+            "{none} runs without springs, {some} with"
+        );
     }
     // the weight with no mass: the tendon model refuses it, the viewer
     // still shows it (lay.rs), its springs as the scene gives them
