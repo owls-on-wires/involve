@@ -45,10 +45,205 @@ version name (v1.3, say) is not always its release (1.2.1):
 | C | the clean-up before the ladders (cited as `goal-v1.4.0`) | 1.4.0 | the 1.4.0 section |
 | A | the public repository standing alone | 1.4.1 | the 1.4.1 section |
 | B | the run file, the cable and the camera | 1.5.0 | the 1.5.0 section |
+| E | the spring | 1.6.0 | the 1.6.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.6.0 - the spring (tag `involve-v1.6.0`, 2026-11-18)
+
+The batch "the spring" (rungs E.1-E.5): the first capability to enter by
+the ladder method 1.4.0 built (`CONTRIBUTING.md`, "Adding a capability"),
+for the lightsaber's blade carriage (a return spring and a preloaded
+latch), and because a spring is the smallest law that crosses every
+layer: model, solver, monitors, outputs, design check, viewer, docs,
+fuzz and STABILITY. A capability release: a scene gains
+`tendons.springs[]`, and a scene with a spring is written as version 4.
+No golden byte moved (no golden scene has a spring); a scene written for
+1.5.0 reads and writes back to its own bytes and runs the same. The 150
+frozen viewer responses hold; the new data is a new parameter. No
+dependency was added or moved. The integrator did not change: its
+measured loss on the spring cases is below, the input to deciding
+whether the next batch changes it.
+
+### The harness's three needs (rung E.1)
+
+- **The damped catch's stick/slip stall** (goal-v1.4.0's red rung): at
+  2 ms damping the step halved without end at h / 2 where a split landed
+  on the slide's stick/slip switch. A slipping slide's friction row now
+  carries its bound's derivative, mu |f_perp| through the cords' dP/dq
+  and dP/ds; `damped_catch` runs at 2 ms at h, h / 2 and h / 4 and is no
+  longer ignored. The slip row's unit test derives its difference from
+  the scene's constants, mu (e.u) EA (h + damping) / L0 (u.a), against
+  the central difference.
+- **A static tier**: a case with no ratio, its equilibrium held to
+  `newton_tol` after settling (`static_incline`).
+- **A hinge in the invariance tier** (`hinge_lever`): `Q`, `W`, `angle`
+  and `reaction` compared under the three rigid motions, the hinge's
+  inertia about its axis and its cords' least moment arm in `bounds()`.
+
+### The spring (rungs E.2 and E.3)
+
+- **The scene field** `tendons.springs[]`: two bodies' points, or a
+  body's and the world's; `stiffness` k, `damping` c, a `preload` or a
+  `rest_length`, and an optional travel `min_length` to `max_length`.
+  The reader refuses by name an unknown field or body, a stiffness not
+  positive, a damping below zero, a preload with a rest length, a name
+  given twice, and a travel whose shortest is not under its longest.
+  `springs_leave_every_scene_before_them_byte_identical` reads and
+  writes every golden and smoke scene back to its own bytes.
+- **The five ladder cases**, red before the law (`tests/ladders/`):
+  preloaded equilibrium (static and invariance), natural frequency and
+  damped decay (`spring_ring`), in series with a cord (the two-mass
+  quartic), against a stop (static, its balance the fall's energy), and
+  slip under Coulomb friction (backward Euler's half-swing recurrence;
+  convergence and energy). Each derivation is its case's doc comment
+  and every tolerance is derived.
+- **The law in the step**: P = k (L - L0) + c dL/dt along the line
+  between its ends, in the momentum rows (Gauss-Newton k + c / h), in the
+  bodies' force and the slide friction bound's derivative; its stored
+  energy in `elastic`, its damper's c dL^2 / h in `damp`. A spring with
+  no rest length or no line is refused (65); one whose ends pass through
+  each other stops the run naming it (1). The five cases pass in every
+  tier; a scene without springs runs none of it.
+- **The slice** (E.3): a scene with a spring is written as
+  `involve_scene` 4 (the reader takes 1 to 4); `tendon.npz` gains
+  `spring_force` and `spring_length` (frames x springs, named by the
+  meta's `springs`) on a run with a spring only; the run's
+  `spring_travel` event (edge-triggered, a spring leaving its travel);
+  the design check's `spring` class (REFUSE a spring beyond its travel at
+  rest or at a pose of the stroke); the viewer's `/api/nodes?springs=1`
+  (the springs as a last field, refused by name, capped at
+  `TURNS_VALUES_MAX` values, fuzzed by the `api` target) and the app's
+  coil, named under the pointer with k, its length and k (L - L0)
+  (`e2e/spring.spec.ts`, both themes and 360 px, the view held);
+  `docs/model.md`'s Springs section, `docs/scene-format.md`,
+  `docs/outputs.md`, `docs/examples/10-spring` (a carriage pulled out
+  against a preloaded return spring); the fuzz corpora grown; the
+  STABILITY rows. `fail_well`'s memory estimate counts the springs' two
+  lists: a frame's tendon arrays are 824 B, 2 x 24 B over 1.5.0's 776 B.
+- E.3 also made view.spec's `settled()` count frames drawn, not wall
+  time (a host at load 22 to 30 drew 13 frames a second and test 11
+  timed out): still over 9 frames, within 720.
+
+### A run beside every example (rung E.4)
+
+- `examples/` holds each scene's run, `NAME.isim` beside `NAME.iscene`,
+  so a reader opens a run in the viewer without running anything.
+  `tools/run_examples.sh` is their one writer; `files.rs` fails when a
+  committed run is not what the binary writes from its scene (the
+  writer's version and summary.md's timing masked, as the goldens mask
+  them), when the runs pass 10 MB together, or when one does not open
+  in `involve view`. `tools/pack_examples.sh` refuses a scene without
+  its run (66). README's step 3 and `examples/README.md` give the rerun
+  (`involve run NAME.iscene --force` inside the folder), whose bytes
+  are the shipped run's but for its timing.
+
+### The close (rung E.5)
+
+- **The release body.** 1.5.0's publish job sent the whole CHANGELOG,
+  132,359 characters, as the release body and GitHub refused it ("body
+  is too long", HTTP 422, over its 125,000 characters); every build job
+  had passed, and 1.5.0 was published by hand from that run's artifacts
+  with its section alone. The publish job now sends the version's own
+  section, cut by `tools/release_notes.sh` (the heading `## VERSION - `
+  to the next `## `, parse-changelog's rule), which refuses by name (65)
+  a section that is missing, empty or over the limit, in characters.
+  The fast tier runs it on the workspace's version
+  (`crates/involve/tests/release_notes.rs`), so the gate fails before a
+  tag can. It cuts 1.5.0's section as 9,708 characters.
+- **E.3's three limits**: a spring's `stiffness` and `damping` are
+  bounded (`STIFFNESS` above 0 to 1e9 N/m, `SPRING_DAMPING` 0 to 1e6
+  N s/m, `validate::LIMITS` now 48, two keys appended to `involve
+  limits`); the spring class has its `tests/design` pair
+  (`spring/past`, a lay 10 um over its `max_length`, REFUSE;
+  `spring/within`, 10 um under, none). The third is a known limit
+  below.
+- **The smoke subset grows by one spring run**, `tests/smoke/T1/spring`
+  (`docs/examples/10-spring`'s scene in Involve's written form), its
+  four files written by `regen-golden`. It is not a golden run, so the
+  smoke subset is the spring's one frozen run, and every platform's CI
+  job holds it to the tolerances (`platform.rs`, eight runs).
+- **The examples name the release**: packed again and their runs
+  rewritten by `tools/run_examples.sh` after the version bump (each
+  scene differs from 1.5.0's only in its manifest's version stamp, each
+  run only in the fields E.4's staleness test masks: the version stamps
+  and summary.md's timing);
+  `every_shipped_example_names_this_release` fails when a shipped
+  `.iscene` or `.isim` names another version.
+- The version is 1.6.0 (the workspace, `Cargo.lock`, `fuzz/Cargo.lock`);
+  `docs/cli.md`, `docs/limits.md` and `docs/scene-format.md` are
+  regenerated; README's release names are 1.6.0's.
+
+### The method's loss on springs (the integrator decision's input)
+
+Backward Euler's unbooked loss is the energy record's `balance` (1.4.0's
+"Energy"). `ladders.rs`'s `the_method_loss_on_the_spring_cases` walks
+the five cases at their step and at half of it and prints the last
+frame's balance; a first-order loss halves with the step, and the test
+holds B(h) / B(h/2) within 2 (1 -+ `ORDER_BAND`) / (1 -+ `ORDER_BAND` /
+2), 1.7778 to 2.1818, on every case but the stop. Its print at the close:
+
+```
+case                h (s)   scale (J)    B(h) (J)  B(h/2) (J)  B(h)/scale   B(h/2)/sc   ratio       R (J)
+spring_preload     1.0e-4   1.0179e-2   3.8467e-6   1.9257e-6    3.779e-4    1.892e-4   1.998    4.644e-9
+spring_ring        1.0e-4   5.0000e-4   1.2182e-5   6.1695e-6    2.436e-2    1.234e-2   1.975    1.565e-7
+spring_cord        1.0e-4   1.2057e-3   3.5943e-6   1.8226e-6    2.981e-3    1.512e-3   1.972    5.082e-8
+spring_stop        1.0e-4   7.8480e-3   4.6480e-3   4.6480e-3    5.923e-1    5.923e-1   1.000    4.648e-3
+spring_slip        1.0e-4   1.5590e-2   1.4884e-4   7.4857e-5    9.547e-3    4.802e-3   1.988    8.715e-7
+```
+
+Read: the loss is the step's, first order (ratios 1.972 to 1.998), and
+largest where the spring rings: `spring_ring` loses 2.4 % of its energy
+scale over its 0.25 s at h = 0.1 ms, beside its damper's own booked
+loss. On a lightly damped spring that rings for long (the blade's return
+spring after a strike) the method's damping adds to the physical one in
+proportion to h w^2 T. `spring_stop`'s loss is its catch (the energy the
+fall took that nothing books, R = B at any step), not the method's. The
+energy walk over every ladder case holds all five within the bound
+(worst share 0.258, `spring_stop`).
+
+### What moved
+
+No golden byte. `regen-golden --rung E.5` at the commit that added the
+spring run's scene printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 801638c6e059, new 5c2a8c3bf4a0)
+  T1/spring                    (no previous outputs)  steps 10000, halved 0, Newton 11471
+  moved: 0 of 32 files
+```
+
+It wrote the spring run's four files, the digests file's `binary_commit`
+and the manifest's bookkeeping line; the seven other smoke runs' 28
+files did not move. A scene's version written moves only for a scene
+with a spring; `tendon.npz`'s members only on a run with one. `involve
+limits` gained two keys (`scene_bounds.STIFFNESS`,
+`scene_bounds.SPRING_DAMPING`), none renamed or dropped.
+
+### Known limits
+
+- **A version-3 scene that carries springs is read, not refused** (E.3):
+  a file stating 3 with springs is read and written as 4. The five ladder scenes and their fuzz seeds state 3 with
+  springs; no release ever wrote one, so nothing a user holds is read
+  differently, but a version 3 file is not a promise that it has no
+  spring.
+- The model does not hold a spring to its travel: the design check
+  refuses one beyond it and a run reports `spring_travel` and goes on.
+  The check poses the drives alone, so a spring on an undriven joint is
+  judged as laid.
+- A spring has no contact at zero length: its ends passing through each
+  other stops the run.
+- The method's loss on a ringing spring is first order in the step
+  (above); the integrator is unchanged.
+- The release body's limit is checked in characters as GitHub counts
+  them; 1.5.0's section cuts to 9,708 characters, where the owner's
+  hand-published body was 9,762. The section's text is the same at the
+  tag and now and its bounds are the ruling's (the heading to the next),
+  so the 54 characters are not the rule's; what the published body
+  carried beyond the section is not in the repository to compare.
 
 ## 1.5.0 - the run file, the cable and the camera (tag `involve-v1.5.0`, 2026-11-18)
 

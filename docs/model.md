@@ -875,7 +875,11 @@ with a cord, against a stop, and slipping under Coulomb friction),
 `a_spring_scene_alone_and_its_run_answer_the_same_springs` (the
 viewer's springs, `ui/e2e/spring.spec.ts` drawing and naming them),
 `docs/examples/10-spring/claims.json` (a return spring's force, length
-and travel, its event and its refusal).
+and travel, its event and its refusal),
+`a_springs_stiffness_and_damping_are_bounded_by_name` (rung E.5: the
+stiffness and the damping refused by name past their bounds),
+`the_method_loss_on_the_spring_cases` (rung E.5: the step's own loss on
+the five cases, the energy record's balance, first order in the step).
 
 ## The step
 
