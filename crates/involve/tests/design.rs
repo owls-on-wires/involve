@@ -137,6 +137,9 @@ fn each_class_triggers_and_just_does_not() {
         "stop",
         "plausible",
         "units",
+        // rung E.5 (1.6.0): the class rung E.3 added, its pair under
+        // tests/design/spring/
+        "spring",
     ] {
         let (hit, miss) = classes.get(c).copied().unwrap_or_default();
         assert!(hit > 0 && miss > 0, "{c}: {hit} triggering, {miss} not");

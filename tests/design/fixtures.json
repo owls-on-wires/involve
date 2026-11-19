@@ -178,5 +178,17 @@
   "class": "units",
   "want": "none",
   "why": "gravity 4 % over 9.81"
+ },
+ {
+  "scene": "spring/past/scene.json",
+  "class": "spring",
+  "want": "REFUSE",
+  "why": "a spring laid 10 um longer than its travel's max_length (rung E.5)"
+ },
+ {
+  "scene": "spring/within/scene.json",
+  "class": "spring",
+  "want": "none",
+  "why": "the same spring with its max_length 10 um longer than its lay"
  }
 ]

@@ -19,3 +19,9 @@ cord or two of 0.5 mm, boxes for parts (binary STL, 12 facets), no
 gravity unless the fixture is about gravity. The test is
 `crates/involve/tests/design.rs`: each scene through `involve check
 --json`, and `check` and `run` enforced and not on the clearance pair.
+
+The spring class's pair (`spring/past`, `spring/within`; rung E.5,
+1.6.0) was written by hand after the class entered at rung E.3: a
+carriage on a slide held 40 mm from the frame by a cord against a
+preloaded spring, its travel's `max_length` 10 um under and over the
+spring's 40 mm lay. No mesh: the check judges a spring's length alone.
