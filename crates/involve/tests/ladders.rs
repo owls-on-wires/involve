@@ -4306,6 +4306,84 @@ fn the_energy_balance_holds_on_every_ladder_case() {
     walk("ladders", &scenes, false);
 }
 
+/// The method's loss on the spring's five cases (rung E.5, 1.6.0): the
+/// integrator decision's input (the 1.6.0 batch left the integrator alone;
+/// its loss on springs decides whether the next batch changes it).
+///
+/// Backward Euler's loss is the record's `balance` (the module's doc, "The
+/// energy bound": never negative, in no account), B(h) = C h + D h^2 + B0.
+/// Each case is walked at its step h and at h / 2 and the table printed:
+/// the last frame's balance at each, as a share of the energy scale there,
+/// their ratio, and R = 2 B(h/2) - B(h), the part that does not move with
+/// the step.  A first-order loss halves with the step: with x = D h / C
+/// within [`ORDER_BAND`], B(h) / B(h/2) = 2 (1 + x) / (1 + x / 2), so the
+/// ratio is held between that at x = -`ORDER_BAND` and at x =
+/// `ORDER_BAND`, for every case but `spring_stop`, whose loss is the
+/// stop's catch (the energy the fall took that nothing books, the same at
+/// any step: its R is its B) and is printed, not held.  A change of the
+/// integrator that moves the order fails here, by name.
+#[test]
+fn the_method_loss_on_the_spring_cases() {
+    let scenes: Vec<(String, PathBuf, Vec<String>)> = CASES
+        .iter()
+        .map(|c| c.name())
+        .filter(|n| n.starts_with("spring_"))
+        .map(|n| (n.to_string(), folder(n), flags(n)))
+        .collect();
+    assert_eq!(scenes.len(), 5, "the spring's five ladder cases");
+    let pairs = walk_runs("spring-loss", &scenes);
+    let order = |x: f64| 2.0 * (1.0 + x) / (1.0 + x / 2.0);
+    let (lo, hi) = (order(-ORDER_BAND), order(ORDER_BAND));
+    let mut table = format!(
+        "the method's loss on the springs (backward Euler's balance at the last frame)\n\
+         {:<16} {:>8} {:>11} {:>11} {:>11} {:>11} {:>11} {:>7} {:>11}\n",
+        "case",
+        "h (s)",
+        "scale (J)",
+        "B(h) (J)",
+        "B(h/2) (J)",
+        "B(h)/scale",
+        "B(h/2)/sc",
+        "ratio",
+        "R (J)"
+    );
+    let mut bad = Vec::new();
+    for (a, b) in &pairs {
+        let (ba, bb) = (ecol(&a.run, "balance"), ecol(&b.run, "balance"));
+        let n = ba.len().min(bb.len());
+        let (b1, b2) = (ba[n - 1], bb[n - 1]);
+        let scale = scale_and_floor(&a.run).0[n - 1];
+        let h = num(path(&a.run.meta, &["step"]));
+        let ratio = b1 / b2;
+        let _ = writeln!(
+            table,
+            "{:<16} {:>8.1e} {:>11.4e} {:>11.4e} {:>11.4e} {:>11.3e} {:>11.3e} {:>7.3} {:>11.3e}",
+            a.name,
+            h,
+            scale,
+            b1,
+            b2,
+            b1 / scale,
+            b2 / scale,
+            ratio,
+            2.0 * b2 - b1
+        );
+        if a.name != "spring_stop" && !(ratio >= lo && ratio <= hi) {
+            bad.push(format!(
+                "{}: B(h) / B(h/2) = {ratio}, not first order ({lo} to {hi})",
+                a.name
+            ));
+        }
+    }
+    let _ = writeln!(
+        table,
+        "first order: B(h) / B(h/2) within {lo:.4} to {hi:.4} (ORDER_BAND {ORDER_BAND}); \
+         spring_stop's loss is its catch, R = B"
+    );
+    println!("{table}");
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
 /// Every docs example's scene (`docs/examples/<n>-<name>/`), named
 /// `docs/<n>-<name>`.
 fn docs_scenes() -> Vec<(String, PathBuf, Vec<String>)> {
