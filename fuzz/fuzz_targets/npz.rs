@@ -3,8 +3,10 @@
 //! tension range and a chunk of frames (the IVF1 encoder); and the same
 //! bytes read as a run's `tendon.npz` against a seed scene with a wrap
 //! (rung N.3, `/api/turns`) and as its joints (rung N.6, `&joints=1`),
-//! with a frame count the bytes choose; never a panic, whatever the
-//! headers claim.
+//! with a frame count the bytes choose; and as its springs' series (rung
+//! F.4, `&springs=1`) against the faults scene (no spring: the meta alone)
+//! and the smoke spring run's (one spring: the arrays); never a panic,
+//! whatever the headers claim.
 #![no_main]
 
 use std::path::Path;
@@ -14,11 +16,13 @@ use involve_scene::Scene;
 
 use involve_viewer::npz::{Npz, Shared};
 use involve_viewer::traj::TrajectoryView;
-use involve_viewer::turns::{Joints, Rates, Src, Turns};
+use involve_viewer::turns::{Joints, Rates, Springs, Src, Turns};
 
 libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     // the turns reader's scene, read once (below)
     static SCENE: OnceLock<Option<Scene>> = OnceLock::new();
+    // the springs reader's second scene (rung F.4): one with a spring
+    static SPRING: OnceLock<Option<Scene>> = OnceLock::new();
     let bytes = Arc::new(data.to_vec());
     if let Ok(mut z) = Npz::from_bytes(Shared(bytes.clone()), Path::new("fuzz.npz")) {
         for name in z.files() {
@@ -51,6 +55,16 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
             let _ = j.json(frames.saturating_sub(1), usize::MAX, None);
             let _ = j.json(0, usize::MAX, rates.as_ref());
             let _ = j.per_frame();
+        }
+        let spring = SPRING
+            .get_or_init(|| Scene::load(involve_fuzz::smoke().join("T1/spring/scene.json")).ok());
+        for sc in [Some(sc), spring.as_ref()].into_iter().flatten() {
+            if let Ok(s) = Springs::read(Src::Bytes(bytes.clone()), Path::new("fuzz.npz"), sc, frames)
+            {
+                let _ = s.json(0, 8);
+                let _ = s.json(frames.saturating_sub(1), usize::MAX);
+                let _ = s.per_frame();
+            }
         }
     }
     let Ok(v) = TrajectoryView::open_bytes(bytes, Path::new("fuzz.npz")) else {

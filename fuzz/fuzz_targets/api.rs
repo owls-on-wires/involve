@@ -5,7 +5,10 @@
 //! reply is never a panic and never a 5xx.  Since rung E.3 (1.6.0) the root
 //! also holds the spring ladder's scenes alone, and `springs` is among the
 //! parameters (`/api/nodes?springs=1`: each spring's rest length is the
-//! solver's lay).
+//! solver's lay).  Since rung F.4 (1.7.0) `looks` is among them too
+//! (`/api/run` and `/api/nodes`: the scene's colours and a spring's sizes),
+//! and the root holds the smoke spring run, whose `tendon.npz` answers
+//! `/api/turns?springs=1`.
 #![no_main]
 
 use std::fmt::Write;
@@ -50,7 +53,7 @@ const PATHS: &[&str] = &[
 ];
 const KEYS: &[&str] = &[
     "run", "start", "count", "body", "faces", "bends", "joints", "rates", "cords", "chain",
-    "springs", "x",
+    "springs", "looks", "x",
 ];
 const ODD: &[&str] = &[
     "99999999999999999999",

@@ -305,7 +305,9 @@ fn edit(doc: &mut Json, path: &[Step], value: &Value, names: &[String]) {
 /// subset's T1 runs (their small meshes: a decimation of r4's 2.7 MB drum
 /// takes seconds, which is V.5's per-request time bound, not a reader's
 /// fault), `.isim` / `.iscene` files packed from two of them, and the
-/// ladder's spring scenes alone (rung E.3, 1.6.0).
+/// ladder's spring scenes alone (rung E.3, 1.6.0).  Since rung F.4 (1.7.0)
+/// the smoke spring run too, so `/api/turns?springs=1` reads a file with a
+/// spring's series and `looks=1` a scene with a spring.
 #[must_use]
 pub fn app_root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -313,7 +315,13 @@ pub fn app_root() -> &'static Path {
         let root = scratch("app").join("root");
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::create_dir_all(&root);
-        for run in ["stop", "faults", "hang_down", "capstan_180_mu0.3_x1.01"] {
+        for run in [
+            "stop",
+            "faults",
+            "hang_down",
+            "capstan_180_mu0.3_x1.01",
+            "spring",
+        ] {
             let src = smoke().join("T1").join(run);
             let dst = root.join(run);
             let _ = std::fs::create_dir_all(&dst);
