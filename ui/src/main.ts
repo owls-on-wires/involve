@@ -15,7 +15,7 @@ import { clockNote } from "./clock";
 import { compareLines, pinTitle, plotCompare, togglePin } from "./compare";
 import { paintPanels } from "./compose";
 import { imageName, imageScales, scaleLabel, tableColumns, tableCsv, tableHeader, tableName, tableSize, type TableKind } from "./export";
-import { bodiesLine, bodyTip, brandText, cablesLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
+import { bodiesLine, bodyTip, brandText, cablesLine, springsLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
 import { keyOwner, cameraKey, escapeAction, DoubleClick, pageStep, timelineKey, TAP_PIXELS } from "./keys";
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
@@ -333,6 +333,10 @@ function fillSpringList(): void {
       // a hidden spring is not under the pointer any more
       if (!cb.checked && S.springViewHover === k) S.springViewHover = null;
       markSprings();
+      // the card counts the springs shown, and a reload keeps them hidden,
+      // as a cable's box does (the owner's rulings on F.5's attempt 1)
+      renderInfo();
+      saveMemory();
     });
     const name = document.createElement("div");
     name.className = "component-name";
@@ -1774,6 +1778,7 @@ function renderInfo(): void {
   const faces = shown.reduce((a, b) => a + b.faces, 0);
   const f = viewer.current;
   const cablesShown = run.cables.filter((_, j) => viewer.cableVisible[j] !== false).length;
+  const springs = springsLine(S.springs.length, S.springs.filter((_, k) => viewer.springVisible[k] !== false).length);
   // the points the cords are drawn through, as the line says (rung M.3:
   // it counted the frame's points, and a laid wrap draws more)
   const particles = f || run.kind !== "trajectory" ? viewer.pointsDrawn : 0;
@@ -1783,6 +1788,7 @@ function renderInfo(): void {
   el.innerHTML = `<strong title="${esc(label.title)}">${esc(label.text)}</strong>
     <div class="count">${esc(bodiesLine(run.bodies.length, shown.length, faces, S.meshesPending))}</div>
     <div class="count">${esc(cablesLine(run.cables.length, cablesShown, particles))}</div>
+    ${springs ? `<div class="count">${esc(springs)}</div>` : ""}
     <div>Peak tension: ${run.kind === "trajectory" ? formatNewtons(run.tension.max) : "none (a scene alone)"}</div>
     ${S.playing && fps ? `<div class="count num">Playing: ${fps.toFixed(1)} frames drawn a second, ${renderMs.toFixed(1)} ms of script each</div>` : ""}`;
 }
@@ -2854,6 +2860,14 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setCableVisible(j, false);
   });
+  // the springs as the cables (rung F.5; none in a memory before 1.7.0)
+  const hideSprings = new Set(recalled.hiddenSprings ?? []);
+  S.springs.forEach((s, k) => {
+    if (!hideSprings.has(s.name)) return;
+    const cb = document.querySelectorAll<HTMLInputElement>("#springList .component-item input[type=checkbox]")[k];
+    if (cb) cb.checked = false;
+    viewer.setSpringVisible(k, false);
+  });
   $<HTMLInputElement>("ortho").checked = recalled.orthographic;
   viewer.setOrthographic(recalled.orthographic);
   syncSection();
@@ -2889,6 +2903,7 @@ function writeMemoryNow(): void {
     run: run.id,
     hiddenBodies: run.bodies.filter((_, i) => viewer.bodies[i]?.visible === false).map((b) => b.name),
     hiddenCables: run.cables.filter((_, j) => viewer.cableVisible[j] === false).map((c) => c.name),
+    hiddenSprings: S.springs.filter((_, k) => viewer.springVisible[k] === false).map((s) => s.name),
     // only a camera the user moved: the app's own framing is made again
     // (one still to be put back is kept as it was)
     camera: cameraOwed ?? (viewer.cameraTouched ? viewer.cameraWorld() : null),

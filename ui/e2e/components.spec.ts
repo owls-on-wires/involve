@@ -189,6 +189,9 @@ async function rgb(p: Page, x: number, y: number): Promise<number[]> {
 const marks = (p: Page): Promise<{ marked: number | null; visible: boolean[]; rows: string[] }> => p.ev("window.__involve.springMarks()");
 const drawn = (p: Page): Promise<{ name: string; ends: number[][] | null; middle: number[] | null; vertices: number }[]> => p.ev("window.__involve.springs().drawn");
 const row = (k: number): string => `#springList .component-item:nth-child(${k + 1})`;
+/** A row's painted background (its `hovered` mark is a background:
+ *  style.css, `.component-item.hovered`). */
+const rowBg = (p: Page, k: number): Promise<string> => p.ev(`getComputedStyle(document.querySelector(${JSON.stringify(row(k))})).backgroundColor`);
 
 for (const [w, h] of [
   [1400, 900],
@@ -209,18 +212,23 @@ for (const [w, h] of [
       const mid = (await drawn(p))[k]!.middle!;
       const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${mid[0]}, ${mid[1]}, ${mid[2]})`);
       const before = await rgb(p, at.x, at.y);
+      const plain = await rowBg(p, k);
       await p.page.hover(row(k));
-      await p.page.waitForTimeout(150);
+      // waited for, not slept on (attempt 1's verifier: the 360 px mark was
+      // held only by a 150 ms wait)
+      await expect.poll(async () => (await marks(p)).marked, { message: `${name}: its row pointed at marks it` }).toBe(k);
       let m = await marks(p);
-      expect(m.marked, `${name}: its row pointed at marks it`).toBe(k);
       expect(m.rows[k]).toContain("hovered");
       expect(m.rows.filter((r) => r.includes("hovered")).length).toBe(1);
+      // the row's mark is painted, at either width: its background is not
+      // an unmarked row's
+      expect(await rowBg(p, k), `${name}: its row drawn marked (unmarked: ${plain})`).not.toBe(plain);
+      await p.shot(`spring-row-hover-${w}-${name}`);
       if (w === 1400) {
         // the coil's pixels change with the mark (the column leaves the
         // view beside it at this width)
         const after = await rgb(p, at.x, at.y);
         expect(Math.max(...after.map((v, i) => Math.abs(v - before[i]!))), `${name}: its coil drawn marked`).toBeGreaterThan(8);
-        await p.shot(`spring-row-hover-${w}-${name}`);
       }
       // its box hides it: not drawn, not picked; and shows it again
       await p.page.click(`${row(k)} input[type=checkbox]`);
@@ -237,36 +245,74 @@ for (const [w, h] of [
       await p.page.click(`${row(k)} input[type=checkbox]`);
       expect((await marks(p)).visible[k]).toBe(true);
       expect((await drawn(p))[k]!.vertices).toBeGreaterThan(0);
-      // off the row: the mark goes
+      // off the row: the mark goes, and its paint with it
       await p.page.mouse.move(2, h - 2);
-      await p.page.waitForTimeout(150);
-      expect((await marks(p)).marked, `${name}: the pointer off its row`).toBeNull();
+      await expect.poll(async () => (await marks(p)).marked, { message: `${name}: the pointer off its row` }).toBeNull();
+      expect(await rowBg(p, k)).toBe(plain);
     }
-    // the other way: the pointer on a drawn spring marks its row (at 360 px
-    // the column covers the view: closed first)
+    // the other way: the pointer on a drawn spring marks its row.  At 360
+    // px the column covers the view, so it is closed first and the row's
+    // mark is read from the page while the pointer is on the coil: opening
+    // the column again would put it under the pointer, and the browser's
+    // boundary event after the layout then (rightly) takes the coil's hover
+    // away - attempt 1 read the row in that race and its screenshot showed
+    // the row unmarked.  The row's mark that is seen at 360 px is the one
+    // above, the pointer on the row.
     if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
     for (const [k, name] of names.entries()) {
       const e = (await drawn(p))[k]!.ends!;
       const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${[0, 1, 2].map((i) => e[0]![i]! + 0.5 * (e[1]![i]! - e[0]![i]!)).join(", ")})`);
       await p.page.mouse.move(at.x, at.y);
-      await p.page.waitForTimeout(150);
+      await expect.poll(async () => (await marks(p)).marked, { message: `${name}: the pointer on its coil marks it` }).toBe(k);
       const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
       expect(pick.spring, `${name} under the pointer`).toBe(k);
       const m = await marks(p);
-      expect(m.marked, `${name}: the pointer on its coil marks it`).toBe(k);
       expect(m.rows[k], `${name}: its row marked from the view`).toContain("hovered");
+      expect(m.rows.filter((r) => r.includes("hovered")).length).toBe(1);
+      if (w === 1400) expect(await rowBg(p, k), `${name}: its row drawn marked from the view`).not.toBe(await rowBg(p, (k + 1) % names.length));
       await p.shot(`spring-view-hover-${w}-${name}`);
     }
-    if (w === 360) {
-      // the column opened again on the last one hovered: its row marked
-      await p.ev(`window.__involve.togglePanel("bodies")`);
-      expect((await marks(p)).rows[names.length - 1]).toContain("hovered");
-      await p.shot(`springs-${w}-row-marked`);
-    }
+    if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
     await p.page.mouse.move(2, h - 2);
-    await p.page.waitForTimeout(150);
-    expect((await marks(p)).marked).toBeNull();
+    await expect.poll(async () => (await marks(p)).marked).toBeNull();
     expect(p.errors, p.errors.join("\n")).toEqual([]);
     await p.close();
   });
 }
+
+// The owner's rulings on attempt 1 (defect 3 and question 4): the run's
+// card counts the springs shown, as it counts the cables, redrawn when one
+// is hidden; and a hidden spring stays hidden across a reload, as a hidden
+// cable does (viewmemory.ts), its box unticked and nothing drawn.
+test("the card counts the springs shown, and a reload keeps a spring hidden", async ({ browser }) => {
+  const p = await Page.make(browser);
+  await p.open(ids.run);
+  const names = (await drawn(p)).map((s) => s.name);
+  const n = names.length;
+  expect(n).toBeGreaterThan(1);
+  const card = (): Promise<string[]> => p.ev("[...document.querySelectorAll('#infoText .count')].map((e) => e.textContent)");
+  expect(await card()).toContain(`Springs: ${n}`);
+  const k = n - 1;
+  await p.page.click(`${row(k)} input[type=checkbox]`);
+  expect((await marks(p)).visible[k]).toBe(false);
+  // redrawn by the box's change, no frame or pointer between
+  expect(await card()).toContain(`Springs: ${n} (${n - 1} of ${n} shown)`);
+  await p.shot("card-spring-hidden");
+  // the memory is written at the next frame (main.ts, saveMemory)
+  await expect.poll(async () => JSON.parse((await p.ev<string | null>("window.__involve.memory()")) ?? "{}").hiddenSprings).toEqual([names[k]]);
+  await p.page.reload();
+  await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && s.run && s.ready && s.complete; })()", undefined, { timeout: 120_000 });
+  const lay = await p.ev<any>("window.__involve.layout()");
+  if (!lay.panels.bodies) await p.ev(`window.__involve.togglePanel("bodies")`);
+  const m = await marks(p);
+  expect(m.visible, `${names[k]} hidden after the reload, the others shown`).toEqual(names.map((_, j) => j !== k));
+  expect((await drawn(p))[k]!.vertices, `${names[k]}: not drawn after the reload`).toBe(0);
+  expect(await p.page.isChecked(`${row(k)} input[type=checkbox]`)).toBe(false);
+  expect(await card()).toContain(`Springs: ${n} (${n - 1} of ${n} shown)`);
+  await p.shot("reload-spring-hidden");
+  // a run without a spring has no Springs line
+  await p.open(ids.faults);
+  expect((await card()).some((t) => t.startsWith("Springs"))).toBe(false);
+  expect(p.errors, p.errors.join("\n")).toEqual([]);
+  await p.close();
+});

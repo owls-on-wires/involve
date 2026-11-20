@@ -25,6 +25,17 @@ export function cablesLine(total: number, shown: number, points: number): string
   return `Cables: ${total}${inner ? ` (${inner})` : ""}`;
 }
 
+/** The springs' line (rung F.5, 1.7.0; the owner's ruling on attempt 1's
+ *  question 4: the card counts the springs shown, as it counts the
+ *  cables): how many, and how many shown when some are hidden.  Empty for
+ *  a run with no spring: a "Springs: 0" line on every run's card would
+ *  cover more of the model for nothing (the card sits over the view, and
+ *  a narrow window drops its counts for that reason, main.ts). */
+export function springsLine(total: number, shown: number): string {
+  if (total <= 0) return "";
+  return `Springs: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}`;
+}
+
 /** The faces a detail level draws for a run: each body's mesh at no more
  *  than `cap` faces (the server's decimation gives the cap, or the mesh
  *  as written where it has fewer), summed.  The closing walk-through, item

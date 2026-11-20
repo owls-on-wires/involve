@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bodiesLine, brandText, cablesLine, detailLabel, emptyRootText, meshFailure, meshProgress } from "./info";
+import { bodiesLine, brandText, cablesLine, detailLabel, emptyRootText, meshFailure, meshProgress, springsLine } from "./info";
 
 describe("the info panel's lines (B-9)", () => {
   it("counts what is shown, not what is hidden", () => {
@@ -8,6 +8,14 @@ describe("the info panel's lines (B-9)", () => {
     expect(bodiesLine(5, 2, 100, 1)).toBe("Bodies: 5 (2 of 5 shown, 100 faces drawn, 1 mesh loading)");
     expect(cablesLine(3, 3, 15)).toBe("Cables: 3 (15 points drawn)");
     expect(cablesLine(3, 0, 0)).toBe("Cables: 3 (0 of 3 shown)");
+  });
+  // rung F.5 (1.7.0): the springs counted as the cables are, the shown
+  // ones only when some are hidden; no line for a run without a spring
+  it("counts the springs shown, as the cables", () => {
+    expect(springsLine(2, 2)).toBe("Springs: 2");
+    expect(springsLine(2, 1)).toBe("Springs: 2 (1 of 2 shown)");
+    expect(springsLine(2, 0)).toBe("Springs: 2 (0 of 2 shown)");
+    expect(springsLine(0, 0)).toBe("");
   });
 });
 
