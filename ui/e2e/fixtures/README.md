@@ -89,9 +89,8 @@ a hand at 0.2 m/s through a 1 mm cord, against a 20 N/m spring ("return",
 rest length 40 mm, travel to 300 mm) to a fixed frame, no meshes. It
 showed the coil drawn at 8 % of its length at the lay with straight,
 slanted legs at its ends, its pitch opening to the length over 8 turns.
-Copied byte for byte from the factory's
-`issues/0002-spring-coil-fixed-radius-and-end-legs/minimal.iscene`
-(sha256
+Copied byte for byte from issue 0002's minimal scene, kept outside the
+repository (sha256
 `5652ac599ac2a8c2b4f92c40dd2521438129e125e1c5eeddc51fd9f3042f4076`,
 699 bytes, written by Involve 1.6.0 as `involve_scene` 4, so it gives
 no size). The suite runs it as it is: the coil at the viewer's size.
