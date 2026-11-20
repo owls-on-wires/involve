@@ -295,7 +295,24 @@ runs it at h, h/2 and h/4 with no step halved.
   the meta, no column moved;
 - the design check's findings for it (`crates/design`);
 - the viewer and its protocol (`ui/`, `ui/PROTOCOL.md`): a new
-  parameter or endpoint, no frozen response moved;
+  parameter or endpoint, no frozen response moved; and the peer rule
+  (rung F.5, 1.7.0): the new kind appears in the viewer everywhere its
+  nearest existing kind does (a spring's is the cable), so it is drawn,
+  hovered, listed in the side column "Components" with show and hide
+  (a section of its own, a count, a row an element), and its output
+  arrays are plottable and in the CSV export. The rung's pass line
+  names each surface; a surface the new kind skips is listed in its
+  goal with the reason. Two tests hold it: the side column's
+  (`ui/e2e/components.spec.ts`, and `ui/src/components.test.ts` over
+  the column's builder) derives the kinds from what the server reports
+  (every list of named elements in `/api/run` and
+  `/api/nodes?springs=1`) and fails on one the column does not list;
+  the output arrays' (the 1.7.0 goal's test (b), which comes with the
+  springs' plot) is to fail on an array `docs/outputs.md` lists that the
+  viewer neither plots nor names, with its reason, as one it does not
+  plot. 1.6.0's springs were drawn and hovered and nothing more, and no
+  test failed: the pass line copied the goal's list, and nothing
+  compared the spring with the cable;
 - its section of `docs/model.md`, whose "Proved by" names the ladder's
   tests, and an example under `docs/examples/` with its `claims.json`;
 - a fuzz target for each new reader and its line in `STABILITY.md`.
@@ -312,7 +329,15 @@ first (rung E.2), then the law in the step, then the slice (rung E.3):
 a spring, so no golden byte moved), the travel `min_length` and
 `max_length` judged by the design check's `spring` class and the run's
 `spring_travel` event, the viewer's `/api/nodes?springs=1`, "Springs" in
-`docs/model.md` and `docs/examples/10-spring/`. The five cases:
+`docs/model.md` and `docs/examples/10-spring/`. 1.6.0's viewer drew a
+spring and named it under the pointer, and listed it nowhere; 1.7.0
+gave it its peer's surfaces (the peer rule, above): the protocol's
+series of each spring's force and length (`/api/turns?springs=1`) and
+its sizes and colour (`looks=1`, rung F.4), and a Springs section after
+Cables in the side column, now "Components", a row per spring with show
+and hide and the hover tied both ways to the drawn coil (rung F.5); a
+spring's force and length as plot quantities and in the CSV export
+follow in the same release. The five cases:
 
 The setting the cases share: a weight of mass m on a slide, its
 coordinate x (m) along the slide's axis, measured from the point where

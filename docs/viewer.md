@@ -36,7 +36,8 @@ its bottom the run's card (bottom right: the run's name, time, counts
 and peak, and the chosen body's read-out), the plot strip and the
 events' line. Each view is a pane: its title in small capitals with its
 actions (Files: collapse all, refresh; Settings: reset all), then
-sections that fold by their header rows (Bodies and Cables; Camera,
+sections that fold by their header rows (Components: Bodies, Cables
+and Springs; Camera,
 Section, Display and Events), rows of about 22 px in 13 px type, flat
 controls, 1-px borders, no gaps. The column's width is set by the sash
 on its right edge (double-click: the default; it keeps a floor and
@@ -328,7 +329,7 @@ or standard view.
   scene's `parent`) is drawn from the frames as any body is, since the
   frames carry every body's pose in the world (PROTOCOL.md): the view
   composes nothing. The app asks `/api/run?chain=1` for each body's
-  parent; the Bodies view and the read-out's title say "hinge on Upper",
+  parent; the Components view and the read-out's title say "hinge on Upper",
   and the read-out's coordinate is the joint's own on its parent: a
   hinge's the frame's `angle`, as before, and a slide's its travel along
   its axis in its parent's frame from the scene pose ("travel on Arm",
@@ -422,9 +423,18 @@ fraction of its length at the lay, kept as it moves. The pointer on its
 line names it: its stiffness and its length now, and its force
 k (L - L0) where its rest length is known ("stretched" or "compressed"),
 and when its length is past the travel the scene gives it. A spring on a
-hidden body is hidden with it. The server sends the springs with the
+hidden body is hidden with it. The side column, Components (1.7.0's
+title for 1.6.0's "Bodies and cables"), lists the springs after the
+cables, as it lists a cord: a count, and a row a spring with its show /
+hide box, its name and stiffness, and in its title its ends, damping,
+rest length and travel. The pointer (or the keyboard's focus) on a
+spring's row draws its coil marked (its colour moved toward the marked
+edges': lighter on the dark theme, darker on the light), and the pointer
+on a coil in the view marks its row. A spring hidden from its row is
+neither drawn nor picked. The server sends the springs with the
 nodes (`/api/nodes?springs=1`); an older server refuses the parameter
-and the app draws the cords without them.
+and the app draws the cords without them (the Springs section then
+says none).
 
 A tendon cord is drawn as the solver models it: an arc round each wrap
 (through its whole turns: the run's `theta`), every turn wound on each

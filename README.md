@@ -133,8 +133,9 @@ meshes), the cord in one colour, its largest tension that frame (about
 2.5 N, on the heavy side; the pointer reads 1 N on the light), the axes
 at the view's top right and the run's card (its name, bodies, cables
 and peak tension) at its bottom right.
-With one file served the column opens on Bodies: the bodies (Post
-fixed, M1 and M2 slides) and the cord (`rope`, peak 2.54 N). Files
+With one file served the column opens on Components: the bodies (Post
+fixed, M1 and M2 slides), the cord (`rope`, peak 2.54 N) and the
+springs (none here). Files
 shows `capstan`, marked `isim`, with its 51 frames and 250 ms (served a
 folder, `involve view DIR`, the page opens on Files, with every run,
 scene and container in it as a tree). View holds the camera, a ruler,
