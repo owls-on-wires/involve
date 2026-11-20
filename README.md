@@ -124,7 +124,7 @@ being served: the run's name, bodies, cables, frames and events.
 
 In the browser the page is laid out as a code editor is. A header
 along the top names Involve and its version; down the left edge an
-activity bar holds four icons (Files, Bodies, View, Settings), each
+activity bar holds four icons (Files, Components, View, Settings), each
 showing its view in a column beside the bar, one at a time (press the
 shown one again to close the column). The 3-D view fills the rest: the
 post at the top and the cord running over it down to the two weights

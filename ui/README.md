@@ -11,7 +11,7 @@ cord's tension under the pointer. View only: runs are made by `involve run`.
 
 **The workbench shell.** The window is laid out as VS Code lays its own: a
 header across the top ("Involve" and the server's version); an activity
-bar at the far left with one outline icon per view - Files, Bodies,
+bar at the far left with one outline icon per view - Files, Components,
 View, Settings - each named in its tooltip and to a screen reader, the
 active one marked by a bar on its left edge, the View's badged with the
 run's event count; one side column beside the bar, the window's full
@@ -146,8 +146,8 @@ the settings' length unit: mm, m or in) nearest a tenth of the model,
 said in the legend. Settings' Up warns beside its menu when the axis
 chosen is not the open run's gravity's ("This scene's gravity is along
 -Z, not along Y: ..."). A reload of the page (and only a reload, not a
-new tab or a link: the navigation's type) keeps the bodies and cords
-hidden, the orthographic box and a camera the user moved, in the tab's
+new tab or a link: the navigation's type) keeps the bodies, cords and
+springs hidden, the orthographic box and a camera the user moved, in the tab's
 sessionStorage (`involve.view`);
 the frame comes from the address as before. A mesh that came on a
 retry after its load was framed is measured with the next Reset view or
@@ -389,7 +389,7 @@ or standard view.
   a press within 6 px of either end of the track or the plot's strip is
   that end's frame; a number whose
   rounding carries into another digit keeps its figures ("1000.0 mm/s",
-  not "1000.00"); the Files, Settings, Bodies
+  not "1000.00"); the Files, Settings, Components
   and View views say "more below" at the column's edge while they scroll on.
 - A body under the pointer: lit (its edges in the theme's marked
   colour, lighter on black and darker on white, so the lit face does
@@ -436,7 +436,9 @@ background, lighter on the dark theme and darker on the light, until it
 is as far from an unmarked coil's as the palette holds two cord colours
 apart), and the pointer
 on a coil in the view marks its row. A spring hidden from its row is
-neither drawn nor picked. The server sends the springs with the
+neither drawn nor picked, is kept hidden by a reload as a cord is, and
+the run's card counts the springs shown as it counts the cables
+("Springs: 2 (1 of 2 shown)"; no line for a run without a spring). The server sends the springs with the
 nodes (`/api/nodes?springs=1`); an older server refuses the parameter
 and the app draws the cords without them (the Springs section then
 says none).
@@ -705,7 +707,7 @@ then lbf, each number the millimetres' or newtons' converted; the
 detail menu's levels all different (relay one, tackle two), each level
 asked for shown as the one the run's card counts, the settings' level
 words whole at 100 and 130 %; the Tab order at 1400 and 360 px from a
-run opened by its address (the settings first, then the files, Bodies,
+run opened by its address (the settings first, then the files, Components,
 View, the 3-D view, the timeline, the page's edge after the track);
 `?run=nope%2Fx.isim`'s hint, and an unreadable run after a good one
 leaving no detail, grid or plot of it. Screenshots in
@@ -726,7 +728,7 @@ in `../out/e2e/walk4/`. `e2e/walk5.spec.ts` holds round 5 on the shipped
 faults (run by the suite) and the winch, relay and counterweight
 fixtures: no Python boolean and no "90.000 deg" in the faults run's rows,
 titles, marks or the line under the view; at 360 x 740 every body's
-name whole in the Bodies panel, its slider under it, both themes (the
+name whole in the Components panel, its slider under it, both themes (the
 names cut when the rows are put back on one line); the relay's frame
 hovered at mid-run keeping the pixels its edges draw, both themes (with
 its edges in the unmarked #666 on black they go); "0 ms" to "140 ms"
@@ -807,7 +809,7 @@ unchanged; the example folder grouped in the tree. Screenshots in
 fixture and `tests/chain/moved_start.json`: the forearm drawn at its
 frames' X and Q exactly, its frame (the ruler's snap point) within
 1e-6 m of where the upper arm's pose carries the elbow and the scene's
-220 mm from the upper arm's at every frame looked at; the Bodies view's
+220 mm from the upper arm's at every frame looked at; the Components view's
 "hinge on Upper" and the read-out's "angle on Upper" against
 `tendon.npz`'s `q` to float32; the moved chain's carriage, a slide on a
 turning arm, its "travel on Arm" and its plot against `q` at every frame
