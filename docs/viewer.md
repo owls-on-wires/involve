@@ -353,7 +353,9 @@ or standard view.
   difference).
 - A plot: the menu beside the speed plots one quantity over the
   run in a strip under the timeline (a cord's tension, the most along
-  it; a body's travel, angle or speed; a drive; a stop's force), its
+  it; each spring's force, in the settings' force, and its length, in
+  the settings' length; a body's travel, angle or speed; a drive; a
+  stop's force), its
   least and most at the side; the playhead is the timeline's, the
   pointer on the strip reads the value at its frame, and a press or a
   tap goes there.
@@ -376,7 +378,10 @@ or standard view.
   trailing zeros dropped ("in 0 deg, out 90 deg"); the events list takes the View panel's free height
   (at least 160 px); a cord with a break
   load gives its overload limit (break load over safety factor) in its
-  row, and its tension's plot draws that limit, dashed, across it.
+  row, and its tension's plot draws that limit, dashed, across it; a
+  spring's length plot draws its travel the same way (its `min_length`
+  and `max_length`, where the scene gives them, what `spring_travel`
+  judges), and its force plot none, as no rating judges it.
 - A time is given as many decimals as the run's frame step
   needs, at most the standard 3 in ms or 4 in s ("250 ms", "0.54 s"),
   the settings' digits on
