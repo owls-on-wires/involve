@@ -50,7 +50,7 @@ test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { run: "", travel: "", faults: "", scene: "" };
+const ids = { run: "", travel: "", faults: "", scene: "", named: "" };
 
 test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
@@ -66,7 +66,19 @@ test.beforeAll(async () => {
   hang.max_length = 0.05;
   fs.writeFileSync(path.join(tmp, "travel", "scene.json"), JSON.stringify(scene, null, 2));
   fs.copyFileSync(FAULTS, path.join(tmp, "faults", "faults.iscene"));
-  for (const f of [path.join(tmp, "run", "scene.json"), path.join(tmp, "travel", "scene.json"), path.join(tmp, "faults", "faults.iscene")]) {
+  // attempt 2 of rung F.8 (the verifier's probe): the faults example with
+  // a spring named as each of its bodies and its cords (a name is unique
+  // only within its kind; validate.rs, duplicate), each on a fixed body to
+  // the world, so the run's events are the example's: Frame on an event
+  // must select its cord or nothing, never the spring that shares a name
+  // in its `where`
+  execFileSync(BINARY, ["unpack", FAULTS, "-o", path.join(tmp, "named")], { stdio: "ignore" });
+  const named = JSON.parse(fs.readFileSync(path.join(tmp, "named", "scene.json"), "utf8"));
+  const fixed = named.bodies.find((b: { kind: string }) => b.kind === "fixed").name as string;
+  const shared = [...named.bodies.map((b: { name: string }) => b.name), ...named.tendons.cables.map((c: { name: string }) => c.name)] as string[];
+  named.tendons.springs = shared.map((n, i) => ({ name: n, body_a: fixed, point_a: [0, 0, 0], point_b: [0, 0, 0.01 * (i + 1)], stiffness: 1, rest_length: 0.01 * (i + 1) }));
+  fs.writeFileSync(path.join(tmp, "named", "scene.json"), JSON.stringify(named, null, 1));
+  for (const f of [path.join(tmp, "run", "scene.json"), path.join(tmp, "travel", "scene.json"), path.join(tmp, "faults", "faults.iscene"), path.join(tmp, "named", "scene.json")]) {
     try {
       execFileSync(BINARY, ["run", "--no-check", f], { stdio: "ignore" });
     } catch {
@@ -75,7 +87,7 @@ test.beforeAll(async () => {
   }
   server = await startServer([tmp]);
   const list = (await (await fetch(server.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
-  for (const k of ["run", "travel", "faults"] as const) ids[k] = list.runs.find((r) => r.path.startsWith(`${k}/`) && r.kind !== "scene")?.id ?? "";
+  for (const k of ["run", "travel", "faults", "named"] as const) ids[k] = list.runs.find((r) => r.path.startsWith(`${k}/`) && r.kind !== "scene")?.id ?? "";
   ids.scene = list.runs.find((r) => r.path.startsWith("alone/"))?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -480,9 +492,69 @@ test("an event's Frame selects the cord or the spring it names, and reveals its 
         const T = await p.ev<number>(`Math.max(...window.__involve.viewer.current.cables[${j}].tension)`);
         expect(T, "a loaded cord").toBeGreaterThan(0);
         expect(Math.abs(si(tLine) - T)).toBeLessThanOrEqual(place(tLine) / 2 + Math.abs(T) * 1e-6);
+        // attempt 2 of rung F.8 (the verifier's probe): its box unticked,
+        // the card's length goes with the laid rope ("-"), at this frame
+        // and the next; ticked again, the length comes back, at once
+        const lengthLine = async (): Promise<string> => (await p.ev<string[]>("[...document.querySelectorAll('#readoutLines > div')].map((d) => d.textContent)")).find((l) => l.startsWith("length"))!;
+        const shownLength = await lengthLine();
+        const box = p.page.locator("#cableList .component-item").nth(j).locator("input[type=checkbox]");
+        await box.click();
+        const hidden = await lengthLine();
+        const next = top + 1 < vals.length ? top + 1 : top - 1;
+        await p.ev(`window.__involve.seek(${next})`);
+        await p.page.waitForFunction(`window.__involve.state().frame === ${next}`);
+        const hiddenNext = await lengthLine();
+        await box.click();
+        const again = await lengthLine();
+        const laid = await p.ev<number>(`window.__involve.viewer.cordLength(${j}).total`);
+        console.log(`${run.cables[j]!.name} hidden and shown: ${shownLength} | hidden: ${hidden} | next frame: ${hiddenNext} | shown again: ${again}`);
+        expect(hidden, "hidden: the length gone with the rope").toBe("length: -");
+        expect(hiddenNext).toBe("length: -");
+        expect(again, "shown again: the length back").not.toBe("length: -");
+        expect(Math.abs(si(again) - laid)).toBeLessThanOrEqual(place(again) / 2 + 1e-9);
       }
       await p.shot(`event_frame_${kind}`);
     }
+    expect(p.errors.filter((e) => !/404/.test(e))).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("an event's Frame never selects a spring that only shares a name with its body or its cord", async ({ browser }) => {
+  // attempt 2 of rung F.8: eventSelection matched every part of `where`
+  // against the springs' names, so Frame on a joint's event at body B
+  // selected a spring named B, and a cord's event the spring named as
+  // the cord.  Every event of the run framed in turn: a cord's selects its
+  // cord (its mark's), any other selects nothing (no spring here passes a
+  // travel: spring_travel, the one event naming a spring, does not fire)
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.named);
+    const springs = await p.ev<number>("document.querySelectorAll('#springList .component-item').length");
+    const run = (await (await fetch(`${server.url}api/run?run=${encodeURIComponent(ids.named)}`)).json()) as { bodies: unknown[]; cables: unknown[] };
+    expect(springs, "a spring named as each body and each cord").toBe(run.bodies.length + run.cables.length);
+    await showView(p.page, "controls");
+    const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+    expect(evs.some((t) => t.includes("spring_travel")), "no spring_travel event").toBe(false);
+    const seen: string[] = [];
+    for (let k = 0; k < evs.length; k++) {
+      await p.ev("window.__involve.choose(null)");
+      await p.page.locator("#eventList .event-item").nth(k).click();
+      if (await p.page.locator("#eventFrame").isHidden()) {
+        seen.push(`${evs[k]}: nothing to frame`);
+        continue;
+      }
+      await p.page.click("#eventFrame");
+      await p.frames();
+      const mark = (await p.ev<any>("window.__involve.eventMark()")).mark;
+      const key = (await p.sel()).key as string;
+      seen.push(`${evs[k]}: ${key || "nothing"}`);
+      expect(key, `${evs[k]}: Frame's selection`).toBe(mark && mark.cable !== null ? `cable:${mark.cable}` : "");
+    }
+    console.log(`named after bodies and cords: ${seen.join(" | ")}`);
+    expect(seen.some((l) => l.includes("joint_past_stop")), "a joint's event among them").toBe(true);
+    expect(seen.some((l) => /: cable:\d+$/.test(l)), "a cord's event among them").toBe(true);
     expect(p.errors.filter((e) => !/404/.test(e))).toEqual([]);
   } finally {
     await p.close();
