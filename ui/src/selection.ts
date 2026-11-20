@@ -181,19 +181,21 @@ export function revealScroll(row: { top: number; bottom: number }, box: { top: n
 
 // ---- an event's "Frame" -----------------------------------------------------------
 
-/** What framing an event selects: the spring it names (its `spring` value,
- *  as the `spring_travel` monitor writes it, or a part of its `where`),
- *  else the cord its mark is on (eventmark.ts), else nothing.  An event
- *  that names only a body (a stop's, a joint's) selects nothing: framing
- *  it boxes the body, as before. */
+/** What framing an event selects: the spring its `spring` value names (the
+ *  one value that names a spring: `spring_travel`, crates/monitors
+ *  route.rs, whose `where` is the spring's body), else the cord its mark is
+ *  on (eventmark.ts), else nothing.  An event that names only a body (a
+ *  stop's, a joint's) selects nothing: framing it boxes the body, as
+ *  before.  `where` is never matched against the springs' names: a name is
+ *  unique only within its own kind (validate.rs, duplicate, per list), so a
+ *  body or a cable may share a spring's name, and no monitor writes a
+ *  spring's name there (attempt 2 of rung F.8: a joint's event on a body
+ *  named as a spring was, selected that spring). */
 export function eventSelection(e: RunEvent | null | undefined, mark: EventMark | null, springNames: readonly string[]): Selection | null {
   if (!e) return null;
   const named = typeof e.values?.spring === "string" ? e.values.spring : null;
-  const parts = [named, ...e.where.split("/")].filter((p): p is string => !!p);
-  for (const p of parts) {
-    const k = springNames.indexOf(p);
-    if (k >= 0) return { kind: "spring", index: k };
-  }
+  const k = named === null ? -1 : springNames.indexOf(named);
+  if (k >= 0) return { kind: "spring", index: k };
   if (mark && mark.cable !== null) return { kind: "cable", index: mark.cable };
   return null;
 }

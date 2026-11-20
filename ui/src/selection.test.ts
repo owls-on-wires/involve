@@ -154,8 +154,15 @@ describe("an event's Frame selects the cord or the spring it names", () => {
   it("a spring_travel event: the spring its value names (its where names the body)", () => {
     expect(eventSelection(ev("Weight", { spring: "hang", length: 0.4 }), mark(null, 2), ["hang", "side"])).toEqual(spring(0));
   });
-  it("a spring named in the where", () => {
-    expect(eventSelection(ev("side/Frame"), mark(null, 1), ["hang", "side"])).toEqual(spring(1));
+  // attempt 2's verifier: a name is unique only within its kind
+  // (validate.rs duplicate, per list), and no monitor writes a spring's
+  // name into `where` (route.rs: spring_travel's where is its body, the
+  // spring in its values), so a part of `where` that equals a spring's
+  // name is a body's or a cable's, never the spring's
+  it("a body or a cord sharing a spring's name in the where: never the spring", () => {
+    expect(eventSelection(ev("B"), mark(null, 1), ["B"])).toBeNull();
+    expect(eventSelection(ev("tie/Plate", { segment: 0 }), mark(0, 1), ["tie"])).toEqual(cable(0));
+    expect(eventSelection(ev("side/Frame"), mark(null, 1), ["hang", "side"])).toBeNull();
   });
   it("a cord's event: the cord its mark is on", () => {
     expect(eventSelection(ev("lift/Wall", { segment: 0 }), mark(0, 3), [])).toEqual(cable(0));
