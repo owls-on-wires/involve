@@ -605,3 +605,232 @@ impl Rates {
         self.dofs.len()
     }
 }
+
+/// Each linear spring's force and length, frame by frame, from a run's
+/// `tendon.npz` (`spring_force` and `spring_length`, frames x
+/// `meta.springs`; `docs/outputs.md`) - what `/api/turns?springs=1` adds
+/// as its last field (rung F.4, 1.7.0: a spring is a quantity the plot and
+/// the CSV export carry, as a cord's tension is).
+///
+/// **Why from this file.**  A spring's length the app could work out from
+/// its two ends' places, but not its force (the damping's share needs the
+/// rate, the rest length the solver's lay); the solver writes both, and
+/// the app shows its numbers, never a second reckoning.  Nothing is added
+/// to any file (ground rule 1).
+///
+/// **What is checked.**  As [`Joints::read`]: `meta.springs` must be the
+/// scene's `tendons.springs` by name in order, so a force is never shown on
+/// the wrong spring.  A run with no spring writes neither array nor
+/// `meta.springs` (E.3), so a scene with no spring whose file has no
+/// `meta.springs` reads as no springs, and nothing more is read; a scene
+/// with a spring whose file has none is refused naming the file.  The
+/// shapes are checked from the headers before any data is read, and the
+/// two arrays within [`crate::config::VIEW_FIELDS_MAX`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Springs {
+    /// The number of frames.
+    pub frames: usize,
+    /// The springs (`meta.springs`, the scene's order).
+    pub names: Vec<String>,
+    /// Each one's force along its line (N, positive stretched), frames x
+    /// springs.
+    pub force: Vec<f64>,
+    /// Each one's length between its ends (m), frames x springs.
+    pub length: Vec<f64>,
+}
+
+impl Springs {
+    /// Reads the springs' series of a run of `scene` from its
+    /// `tendon.npz`, which must hold `frames` frames (the trajectory's).
+    ///
+    /// # Errors
+    ///
+    /// As [`Turns::read`]; or `meta.springs` is not the scene's springs.
+    pub fn read(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+    ) -> Result<Springs, TurnsError> {
+        Self::read_within(src, label, scene, frames, crate::config::VIEW_FIELDS_MAX)
+    }
+
+    /// [`Springs::read`] with the bytes the two arrays may take given, so
+    /// the bound is tested at its edge without a file of its size.
+    ///
+    /// # Errors
+    ///
+    /// As [`Springs::read`], `max` in place of the viewer's bound.
+    pub fn read_within(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+        max: u64,
+    ) -> Result<Springs, TurnsError> {
+        let (mut z, meta) = open(src, label)?;
+        let path = label;
+        let want: Vec<&str> = scene
+            .tendons
+            .as_ref()
+            .map_or(&[][..], |t| t.springs.as_slice())
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect();
+        // absent on a run with no spring (the writer's rule, E.3)
+        let names = if meta.get("springs").is_none() {
+            Vec::new()
+        } else {
+            names(&meta, path, "springs")?
+        };
+        if names != want {
+            return Err(refuse(
+                path,
+                format!(
+                    "meta.springs is not the scene's springs ({} springs against the scene's {}{})",
+                    names.len(),
+                    want.len(),
+                    if meta.get("springs").is_none() {
+                        "; the file has no meta.springs"
+                    } else {
+                        ""
+                    }
+                ),
+            ));
+        }
+        let ns = names.len();
+        if ns == 0 {
+            return Ok(Springs {
+                frames,
+                names,
+                force: Vec::new(),
+                length: Vec::new(),
+            });
+        }
+        let bytes = (frames as u64)
+            .saturating_mul(2 * ns as u64)
+            .saturating_mul(8);
+        if bytes > max {
+            return Err(refuse(
+                path,
+                format!(
+                    "{frames} frames of {ns} springs' force and length take {bytes} bytes, more \
+                     than the viewer's {max}"
+                ),
+            ));
+        }
+        array_f64(&mut z, path, "t", &[frames])?;
+        let force = array_f64(&mut z, path, "spring_force", &[frames, ns])?;
+        let length = array_f64(&mut z, path, "spring_length", &[frames, ns])?;
+        Ok(Springs {
+            frames,
+            names,
+            force,
+            length,
+        })
+    }
+
+    /// The numbers one frame takes in an answer (a force and a length a
+    /// spring).
+    #[must_use]
+    pub fn per_frame(&self) -> usize {
+        2 * self.names.len()
+    }
+
+    /// `/api/turns?springs=1`'s `springs` for frames `start .. start +
+    /// count` (clamped to the run): `[{name, force, length}]`, `force` and
+    /// `length` a value a frame (null for one not finite, which the solver
+    /// does not write).
+    #[must_use]
+    pub fn json(&self, start: usize, count: usize) -> Json {
+        let end = start.saturating_add(count).min(self.frames);
+        let start = start.min(end);
+        let ns = self.names.len();
+        let column = |v: &[f64], k: usize| {
+            Json::Array(
+                (start..end)
+                    .map(|f| match v.get(f * ns + k) {
+                        Some(&x) if x.is_finite() => Json::Float(x),
+                        _ => Json::Null,
+                    })
+                    .collect(),
+            )
+        };
+        Json::Array(
+            self.names
+                .iter()
+                .enumerate()
+                .map(|(k, name)| {
+                    Json::Object(vec![
+                        ("name".into(), Json::Str(name.clone())),
+                        ("force".into(), column(&self.force, k)),
+                        ("length".into(), column(&self.length, k)),
+                    ])
+                })
+                .collect(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The springs' bound at its edge (rung F.4): the smoke subset's spring
+    /// run (one spring) reads within the bytes its two arrays take, and is
+    /// refused one byte under them, naming the file, the frames, the springs
+    /// and the bytes, before any array is read.
+    #[test]
+    fn the_springs_series_holds_to_its_bound_at_its_edge() {
+        let dir = involve_testkit::smoke_dir().join("T1/spring");
+        let sc = Scene::load(dir.join("scene.json")).unwrap();
+        let path = dir.join(TENDON);
+        let (z, _) = open(Src::File(&path), &path).unwrap();
+        let mut z = z;
+        let (_, shape) = z.header("t").unwrap();
+        let frames = shape[0];
+        let ns = sc.tendons.as_ref().unwrap().springs.len();
+        let bytes = (frames * 2 * ns * 8) as u64;
+        let s = Springs::read_within(Src::File(&path), &path, &sc, frames, bytes).unwrap();
+        assert_eq!(s.names, ["return"]);
+        assert_eq!((s.force.len(), s.length.len()), (frames * ns, frames * ns));
+        assert_eq!(s.per_frame(), 2 * ns);
+        let e = Springs::read_within(Src::File(&path), &path, &sc, frames, bytes - 1).unwrap_err();
+        for word in [
+            path.display().to_string(),
+            format!("{frames} frames of {ns} springs"),
+            format!("{bytes} bytes"),
+            format!("viewer's {}", bytes - 1),
+        ] {
+            assert!(e.0.contains(&word), "{word} in {}", e.0);
+        }
+        // the viewer's own bound takes it
+        assert_eq!(
+            Springs::read(Src::File(&path), &path, &sc, frames).unwrap(),
+            s
+        );
+        // a frame count the file does not hold is refused by name
+        let e = Springs::read(Src::File(&path), &path, &sc, frames + 1).unwrap_err();
+        assert!(e.0.contains("float64"), "{}", e.0);
+    }
+
+    /// The answer's columns over a window, clamped to the run, and a value
+    /// that is not finite answered as null.
+    #[test]
+    fn the_springs_json_is_a_column_a_spring() {
+        let s = Springs {
+            frames: 3,
+            names: vec!["a".into(), "b".into()],
+            force: vec![1.0, 2.0, 3.0, f64::NAN, 5.0, 6.0],
+            length: vec![0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+        };
+        let j = involve_scene::json::dumps(
+            &s.json(1, 99),
+            &involve_scene::json::DumpOptions::compact(),
+        );
+        assert_eq!(
+            j,
+            r#"[{"name": "a", "force": [3.0, 5.0], "length": [0.3, 0.5]}, {"name": "b", "force": [null, 6.0], "length": [0.4, 0.6]}]"#
+        );
+    }
+}

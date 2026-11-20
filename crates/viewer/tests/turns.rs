@@ -819,6 +819,12 @@ fn springs_are_the_files_columns() {
     );
 }
 
+/// A JSON object's field `k`, to edit it.
+fn field<'a>(j: &'a mut Json, k: &str) -> &'a mut Json {
+    let Json::Object(o) = j else { panic!() };
+    &mut o.iter_mut().find(|(n, _)| n == k).unwrap().1
+}
+
 /// The springs' refusals, each by name (rung F.4): a `springs` that is not
 /// a whole number 0 or more is 422 naming `springs`; a file whose
 /// `meta.springs` are not the scene's springs (a spring renamed in the
@@ -848,10 +854,6 @@ fn springs_refused_by_name() {
         )
         .unwrap();
     };
-    fn field<'a>(j: &'a mut Json, k: &str) -> &'a mut Json {
-        let Json::Object(o) = j else { panic!() };
-        &mut o.iter_mut().find(|(n, _)| n == k).unwrap().1
-    }
     copy("spring", "good");
     let renamed = copy("spring", "renamed");
     edit(&renamed, &|d| {
@@ -863,7 +865,7 @@ fn springs_refused_by_name() {
     // a run with no spring, its scene given one: the file has no meta.springs
     let added = copy("drum_p1.2mm", "added");
     edit(&added, &|d| {
-        *field(d, "involve_scene") = Json::Int(i64::from(involve_scene::SPRING_SCENE_VERSION));
+        *field(d, "involve_scene") = Json::Int(involve_scene::SPRING_SCENE_VERSION);
         let Json::Object(t) = field(d, "tendons") else {
             panic!()
         };

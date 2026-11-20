@@ -561,7 +561,9 @@ fn a_spring_runs_series_and_its_scene_alone() {
         assert_eq!(s, 200, "{b}");
         loads(&b).unwrap()
     };
-    let frames = body.get("frames").and_then(Json::as_f64).unwrap();
+    let Some(Json::Int(frames)) = body.get("frames").cloned() else {
+        panic!("{body:?}")
+    };
     let Some(Json::Array(list)) = body.get("springs") else {
         panic!("{body:?}")
     };
@@ -578,7 +580,7 @@ fn a_spring_runs_series_and_its_scene_alone() {
             let Some(Json::Array(v)) = s.get(key) else {
                 panic!()
             };
-            assert_eq!(v.len() as f64, frames, "{key}");
+            assert_eq!(i64::try_from(v.len()).unwrap(), frames, "{key}");
             for (f, x) in v.iter().enumerate() {
                 assert_eq!(x.as_f64().unwrap(), file[f * 2 + k], "{key} {k} {f}");
             }
@@ -597,4 +599,58 @@ fn a_spring_runs_series_and_its_scene_alone() {
     let (s, b) = answer(&app, "/api/turns", &format!("run={nid}&springs=1"));
     assert_eq!(s, 200, "{b}");
     assert!(b.ends_with(",\"springs\":[]}"), "{b}");
+}
+
+/// The answers `ui/src/api.ts`'s decoders are tested on (rung F.4,
+/// `ui/src/decode.test.ts`): each fixture under `ui/src/fixtures/` is this
+/// server's answer to its request, byte for byte, so the app's decoder and
+/// the server cannot drift apart unseen (ground rule 5: a file a test
+/// compares against was written by Involve).  The scene with looks is the
+/// design fixture `tests/design/spring/above_solid` (a sized, coloured
+/// spring, a coloured body and cord), alone; the series is the smoke
+/// spring run's first frames.  `INVOLVE_WRITE_FIXTURES=1` writes them
+/// (their command, after a protocol growth); otherwise a difference fails.
+#[test]
+fn the_apps_fixtures_are_this_servers_answers() {
+    let repo = involve_testkit::repo_root();
+    let fixtures = repo.join("ui/src/fixtures");
+    let design = repo.join("tests/design/spring/above_solid");
+    let spring = repo.join("tests/smoke/T1/spring");
+    let asks: [(&str, &PathBuf, &str, &str); 3] = [
+        (
+            "looks_run.json",
+            &design,
+            "/api/run",
+            "run=0%2Fscene.json&chain=1&looks=1",
+        ),
+        (
+            "looks_nodes.json",
+            &design,
+            "/api/nodes",
+            "run=0%2Fscene.json&bends=1&springs=1&looks=1",
+        ),
+        (
+            "springs_turns.json",
+            &spring,
+            "/api/turns",
+            "run=0%2Ftrajectory.npz&start=0&count=3&joints=1&rates=1&springs=1",
+        ),
+    ];
+    let write = std::env::var_os("INVOLVE_WRITE_FIXTURES").is_some();
+    for (file, root, path, query) in asks {
+        let app = App::new(std::slice::from_ref(root), None);
+        let (status, body) = answer(&app, path, query);
+        assert_eq!(status, 200, "{path}?{query}: {body}");
+        let at = fixtures.join(file);
+        if write {
+            std::fs::write(&at, &body).unwrap();
+            println!("wrote {} ({} bytes)", at.display(), body.len());
+        }
+        let held = std::fs::read_to_string(&at).unwrap_or_default();
+        assert_eq!(
+            held, body,
+            "{file} is not this server's answer to {path}?{query}: \
+             INVOLVE_WRITE_FIXTURES=1 cargo test -p involve-viewer --test springs writes it"
+        );
+    }
 }

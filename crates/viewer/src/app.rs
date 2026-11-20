@@ -6,17 +6,21 @@
 //! ```text
 //! GET /api/runs                          every run under the roots
 //! GET /api/run?run=ID                    one run's scene summary and time axis; &chain=1
-//!                                        adds each body's parent (rung M.4b)
+//!                                        adds each body's parent (rung M.4b); &looks=1
+//!                                        each body's and cable's scene colour (rung F.4)
 //! GET /api/frames?run=ID&start=I&count=N a chunk of frames (binary, IVF1)
 //! GET /api/mesh?run=ID&body=NAME&faces=B a body's mesh (binary, IVM1)
 //! GET /api/events?run=ID                 events.csv as JSON; &cords=1 adds each event's
 //!                                        tendon cord (rung M.4a)
 //! GET /api/summary?run=ID                summary.md as text
 //! GET /api/nodes?run=ID                  the tendon cords' nodes, body frames (rung N.4);
-//!                                        &bends=1 adds each via's bend radius (rung N.3)
+//!                                        &bends=1 adds each via's bend radius (rung N.3);
+//!                                        &springs=1 the springs (rung E.3), &looks=1 with
+//!                                        it their sizes and colours (rung F.4)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
 //!                                        from tendon.npz (rung N.3); &joints=1 adds each
-//!                                        joint's drive and each stop's force (rung N.6)
+//!                                        joint's drive and each stop's force (rung N.6);
+//!                                        &springs=1 each spring's force and length (F.4)
 //! GET /api/status                        the server's bounds and load (rung V.5)
 //! GET /                                  the web app (compiled in), if built
 //! ```
@@ -64,7 +68,7 @@ use crate::meshes::{
 use crate::paths::{Refused, check, relpath, text};
 use crate::py::{pydantic_int, str_repr};
 use crate::traj::{TrajectoryError, TrajectoryView};
-use crate::turns::{Joints, Rates, TENDON, Turns, TurnsError};
+use crate::turns::{Joints, Rates, Springs, TENDON, Turns, TurnsError};
 
 /// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
 /// (the app reads them from the summary).  Fixed parts recede (grey), the
@@ -228,6 +232,8 @@ struct Joined {
     joints: bool,
     /// `&rates=1` (with `joints`): each moving body's rate.
     rates: bool,
+    /// `&springs=1` (rung F.4): each spring's force and length.
+    springs: bool,
 }
 
 /// The server's state: the roots, the run index, the loaded trajectories,
@@ -240,6 +246,7 @@ pub struct App {
     turns: Mutex<Lru<FileKey, Arc<Turns>>>,
     joints: Mutex<Lru<FileKey, Arc<Joints>>>,
     rates: Mutex<Lru<FileKey, Arc<Rates>>>,
+    springs: Mutex<Lru<FileKey, Arc<Springs>>>,
     scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
     containers: Mutex<Lru<FileKey, Arc<Container>>>,
     meshes: MeshCache,
@@ -450,6 +457,13 @@ fn com_of(q: &[Json], v: [f64; 3]) -> Option<[f64; 3]> {
     ])
 }
 
+/// A scene's colour (rung F.3's `#rrggbb`, already checked by the scene's
+/// reader) as `looks=1` answers it (rung F.4): the string, or null where the
+/// scene gives none.
+fn colour_json(c: Option<&str>) -> Json {
+    c.map_or(Json::Null, |c| Json::Str(c.to_string()))
+}
+
 fn json_sub(a: &Json, b: &Json) -> Json {
     match (a, b) {
         (Json::Int(x), Json::Int(y)) => x.checked_sub(*y).map_or(Json::Null, Json::Int),
@@ -490,6 +504,10 @@ impl App {
                 cap: VIEWS_KEPT,
             }),
             rates: Mutex::new(Lru {
+                items: Vec::new(),
+                cap: VIEWS_KEPT,
+            }),
+            springs: Mutex::new(Lru {
                 items: Vec::new(),
                 cap: VIEWS_KEPT,
             }),
@@ -543,10 +561,14 @@ impl App {
         let r = match path {
             "/api/runs" => Ok(self.runs()),
             "/api/status" => Ok(self.status()),
-            "/api/run" => self.with_run(&q, &[("chain", Some(0))], |s, run, ints| {
-                let chain = ints[0].as_ref().is_some_and(|v| as_count(v) > 0);
-                s.run_summary(&run, chain)
-            }),
+            "/api/run" => self.with_run(
+                &q,
+                &[("chain", Some(0)), ("looks", Some(0))],
+                |s, run, ints| {
+                    let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
+                    s.run_summary(&run, on(0), on(1))
+                },
+            ),
             "/api/frames" => self.with_run(
                 &q,
                 &[("start", Some(0)), ("count", None)],
@@ -566,10 +588,10 @@ impl App {
             "/api/summary" => self.with_run(&q, &[], |s, run, _| s.summary(&run)),
             "/api/nodes" => self.with_run(
                 &q,
-                &[("bends", Some(0)), ("springs", Some(0))],
+                &[("bends", Some(0)), ("springs", Some(0)), ("looks", Some(0))],
                 |s, run, ints| {
                     let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
-                    s.nodes(&run, on(0), on(1))
+                    s.nodes(&run, on(0), on(1), on(2))
                 },
             ),
             "/api/turns" => self.with_run(
@@ -579,6 +601,7 @@ impl App {
                     ("count", None),
                     ("joints", Some(0)),
                     ("rates", Some(0)),
+                    ("springs", Some(0)),
                 ],
                 |s, run, ints| {
                     let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
@@ -589,6 +612,7 @@ impl App {
                         Joined {
                             joints: on(2),
                             rates: on(3),
+                            springs: on(4),
                         },
                     )
                 },
@@ -985,6 +1009,13 @@ impl App {
     /// `&chain=1`, read as `bends` is) adds each body's `parent` as its last
     /// field, the body its joint is on (a name) or null for the world;
     /// without it the answer is byte for byte what it was.
+    ///
+    /// `looks` (rung F.4, 1.7.0, `&looks=1`, read as `bends` is) adds to
+    /// each body and each cable a last field, `color`: the scene's own
+    /// (`bodies[].color`, `tendons.cables[].color`, rung F.3's `#rrggbb`),
+    /// or null where it gives none (a particle cable has no colour field).
+    /// It is not the protocol's `colour`, the kind's palette colour, which
+    /// stays; with `chain` too it comes after `parent`.
     #[expect(
         clippy::many_single_char_names,
         reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
@@ -1005,7 +1036,7 @@ impl App {
         clippy::cast_possible_truncation,
         reason = "counts and indices written into an event or a reply: far below i64::MAX"
     )]
-    fn run_summary(&self, r: &Run, chain: bool) -> R<Reply> {
+    fn run_summary(&self, r: &Run, chain: bool, looks: bool) -> R<Reply> {
         let Some(sc) = self.scene_of(r)? else {
             return Err(Stop(Reply::detail(
                 404,
@@ -1175,6 +1206,9 @@ impl App {
                         .map_or(Json::Null, |p| Json::Str(p.clone())),
                 ));
             }
+            if looks {
+                body.push(("color".into(), colour_json(b.color.as_deref())));
+            }
             bodies.push(Json::Object(body));
         }
         // the particle cables (by name, the last of a name winning, as a
@@ -1273,9 +1307,9 @@ impl App {
                 Json::Int(i) if *i > 0 => *i as usize,
                 _ => 0,
             });
-            cables.push(Json::Object(vec![
+            let mut cable = vec![
                 ("index".into(), Json::Int(j as i64)),
-                ("name".into(), name),
+                ("name".into(), name.clone()),
                 ("diameter".into(), pick("diameter")),
                 (
                     "route".into(),
@@ -1304,7 +1338,21 @@ impl App {
                         Json::Null
                     },
                 ),
-            ]));
+            ];
+            if looks {
+                // a tendon cord's colour (the scene's tendons.cables, by
+                // name); a particle cable's format has none
+                let colour = match (&c, &name) {
+                    (None, Json::Str(n)) => sc
+                        .tendons
+                        .as_ref()
+                        .and_then(|t| t.cables.iter().find(|tc| &tc.name == n))
+                        .and_then(|tc| tc.color.as_deref()),
+                    _ => None,
+                };
+                cable.push(("color".into(), colour_json(colour)));
+            }
+            cables.push(Json::Object(cable));
         }
         let t: &[f64] = v.as_ref().map_or(&[], |v| &v.t);
         let rec = sized(
@@ -1555,7 +1603,13 @@ impl App {
     /// stiffness, damping, travel and rest length at the lay
     /// ([`crate::lay::springs_json`]), what the app draws a spring from;
     /// without it the answer is byte for byte what it was.
-    fn nodes(&self, r: &Run, bends: bool, springs: bool) -> R<Reply> {
+    ///
+    /// `looks` (rung F.4, 1.7.0, `&looks=1`, read as `bends` is) adds to
+    /// each of those springs its `diameter`, `wire_diameter`, `turns` and
+    /// `color` as the scene gives them, null for each it leaves out, after
+    /// its other fields, counted in the same cap; without `springs` there is
+    /// no spring to add them to and the answer is what it was.
+    fn nodes(&self, r: &Run, bends: bool, springs: bool, looks: bool) -> R<Reply> {
         let Some(sc) = self.scene_of(r)? else {
             return Err(Stop(Reply::detail(
                 404,
@@ -1574,16 +1628,17 @@ impl App {
             // time is checked before it
             on_time(&r.id)?;
             // bounded as the turns are (TURNS_VALUES_MAX values an answer)
-            let list = crate::lay::springs_json(&sc, TURNS_VALUES_MAX).map_err(|e| {
-                Stop(Reply::detail(
-                    422,
-                    format!(
-                        "{}: springs: its {} springs take {} values to answer, more than \
+            let list =
+                crate::lay::springs_json_with(&sc, TURNS_VALUES_MAX, looks).map_err(|e| {
+                    Stop(Reply::detail(
+                        422,
+                        format!(
+                            "{}: springs: its {} springs take {} values to answer, more than \
                          the viewer's {} (ask without springs)",
-                        r.id, e.springs, e.values, e.cap
-                    ),
-                ))
-            })?;
+                            r.id, e.springs, e.values, e.cap
+                        ),
+                    ))
+                })?;
             o.push(("springs".into(), list));
         }
         Ok(Reply::json(200, &j))
@@ -1610,7 +1665,11 @@ impl App {
     /// in the frames' values as well; without it the answer is N.6's, byte
     /// for byte.
     fn turns(&self, r: &Run, start: usize, count: Option<usize>, with: Joined) -> R<Reply> {
-        let Joined { joints, rates } = with;
+        let Joined {
+            joints,
+            rates,
+            springs,
+        } = with;
         let v = self.view_of(r)?;
         let frames = v.len();
         if start >= frames {
@@ -1646,15 +1705,28 @@ impl App {
         } else {
             None
         };
+        let sp = if springs {
+            Some(self.tendon_cached(r, &self.springs, |src, label| {
+                Springs::read(src, label, &sc, frames)
+            })?)
+        } else {
+            None
+        };
         on_time(&r.id)?;
         let per = t.per_frame()
             + j.as_ref().map_or(0, |j| j.per_frame())
-            + v.as_ref().map_or(0, |v| v.per_frame());
+            + v.as_ref().map_or(0, |v| v.per_frame())
+            + sp.as_ref().map_or(0, |s| s.per_frame());
         let cap = (TURNS_VALUES_MAX / per.max(1)).max(1);
         let count = count.unwrap_or(cap).min(cap);
         let mut body = t.json(start, count);
         if let (Some(j), Json::Object(items)) = (&j, &mut body) {
             items.push(("joints".into(), j.json(start, count, v.as_deref())));
+        }
+        // rung F.4: the springs' series, the last field, after the joints
+        // when both are asked
+        if let (Some(sp), Json::Object(items)) = (&sp, &mut body) {
+            items.push(("springs".into(), sp.json(start, count)));
         }
         Ok(Reply::json(200, &body))
     }

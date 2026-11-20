@@ -54,13 +54,13 @@ listed.
 | Request | Answer |
 |---|---|
 | `GET /api/runs` | `{roots, runs: [{id, name, kind: "trajectory" \| "scene", root, path, scene, frames, t0, t1, duration, output_rate, scenario_duration, bodies, cables, has_events, events}]}` - a broken file is listed with `error`, and so is a scene alone (a folder's or an `.iscene`'s) that `/api/run` would refuse, its `error` the refusal (`SceneError: <field>: expected ...; found ...`, rung M.6); the roots are walked again for every request, so asking again is a refresh |
-| `GET /api/run?run=ID[&chain=1]` | the scene summary (below). `chain=1` (rung M.4b, an addition within protocol 1) adds a last field to each body, `parent`: the body its joint is on (the scene's `bodies[].parent`, a serial joint), or null for the world. `chain` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `chain=0`, the answer is byte for byte what it was. Bounded as the plain answer is (the scene's bodies, at most the scene format's) |
+| `GET /api/run?run=ID[&chain=1][&looks=1]` | the scene summary (below). `chain=1` (rung M.4b, an addition within protocol 1) adds a last field to each body, `parent`: the body its joint is on (the scene's `bodies[].parent`, a serial joint), or null for the world. `chain` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `chain=0`, the answer is byte for byte what it was. Bounded as the plain answer is (the scene's bodies, at most the scene format's). `looks=1` (rung F.4, 1.7.0, an addition within protocol 1) adds a last field to each body and each cable, `color`: the scene's own colour (`bodies[].color`, `tendons.cables[].color`, `"#rrggbb"`), or null where it gives none (a particle cable's format has none); after `parent` when both are asked. It is not `colour`, the kind's palette colour, which stays as it was. `looks` is read as `bends` is (422 naming it otherwise); without it, or with `looks=0`, the answer is byte for byte what it was. Bounded as the plain answer is (one value more an item) |
 | `GET /api/frames?run=ID&start=I&count=N` | a frame chunk (`IVF1`, below), frames I .. I+N-1, clamped to the run; N defaults to the summary's `chunk_frames` and is capped at 16 MB of records; 416 if I is past the end; 404 for a scene alone |
 | `GET /api/mesh?run=ID&body=NAME&faces=B` | the body's mesh (`IVM1`, below) at no more than B faces (default `display_faces`, 50 000; `0` = as written), header `X-Involve-Faces` |
 | `GET /api/events?run=ID[&cords=1]` | `{events: [{t, kind, cable, body, where, values: {k: v}}]}` from events.csv. `cords=1` (rung M.4a, an addition within protocol 1) adds a last field to each event, `cord`: the tendon cord its `where` names (the first of `where`'s parts that is one of the scene's `tendons.cables`), or null. A tendon run's cords are not the scene's top-level `cables`, so its events' `cable` is null and the cord was left in `where` for the app to find; `cable` keeps that meaning. `cords` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `cords=0`, the answer is byte for byte what it was. Bounded as the plain answer is (events.csv at most 64 MiB) |
 | `GET /api/summary?run=ID` | summary.md, text |
-| `GET /api/nodes?run=ID&bends=1[&springs=1]` | the scene's tendon cords with their nodes, each in its body's frame (below) - an addition within protocol 1 (rung N.4); `bends=1` adds each via's `bend_radius` (rung N.3; without it, or with `bends=0`, the answer is N.4's byte for byte). `springs=1` (rung E.3, an addition within protocol 1) adds a last field, `springs`: the scene's linear springs (`tendons.springs`) with their ends, stiffness, damping, travel and rest length at the lay (below). `springs` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `springs=0`, the answer is byte for byte what it was. Bounded as the turns are: the springs' answer holds at most 1,048,576 values (each number, name and null of it), and a scene whose springs would take more (the format sets no count of springs, and a loose scene file's size is not bounded) is 422 naming `springs`, its count of springs, the values and the cap; asked without `springs` it answers as before |
-| `GET /api/turns?run=ID&start=I&count=N[&joints=1]` | each tendon cord's wrap angles and drums' wound lengths for frames I .. I+N-1, read from the run's `tendon.npz` (below) - an addition within protocol 1 (rung N.3); `count` defaults to, and is capped at, as many frames as fit in 1,048,576 values (clamped to the run; with `joints=1` the joints' values count too); 416 if I is past the end; 404 for a scene alone or a run with no `tendon.npz`; 422 naming the file if it is not a tendon.npz of this scene's cords. `joints=1` (rung N.6) adds each moving body's drive and each stop's force over the same frames (below); `joints` is read as `bends` is, a whole number with any value above 0 meaning 1 (422 naming it if it is not a whole number 0 or more: `-1`, `x`, empty); 422 naming the file if the file's `dofs` and `stops` are not the scene's joints. Without it the answer is byte for byte what it was. `rates=1` with `joints=1` (rung M.6) adds each moving body's `rate` (below), read as `joints` is and refused by name as it is; its values count toward the cap too; without it, or without `joints`, the answer is byte for byte what it was |
+| `GET /api/nodes?run=ID&bends=1[&springs=1][&looks=1]` | the scene's tendon cords with their nodes, each in its body's frame (below) - an addition within protocol 1 (rung N.4); `bends=1` adds each via's `bend_radius` (rung N.3; without it, or with `bends=0`, the answer is N.4's byte for byte). `springs=1` (rung E.3, an addition within protocol 1) adds a last field, `springs`: the scene's linear springs (`tendons.springs`) with their ends, stiffness, damping, travel and rest length at the lay (below). `springs` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `springs=0`, the answer is byte for byte what it was. Bounded as the turns are: the springs' answer holds at most 1,048,576 values (each number, name and null of it), and a scene whose springs would take more (the format sets no count of springs, and a loose scene file's size is not bounded) is 422 naming `springs`, its count of springs, the values and the cap; asked without `springs` it answers as before. `looks=1` with `springs=1` (rung F.4, 1.7.0, an addition within protocol 1) adds to each spring, after `max_length`, the scene's `diameter`, `wire_diameter`, `turns` and `color` (each null where the scene leaves it out), counted in the same cap; `looks` is read as `bends` is (422 naming it otherwise); without it, with `looks=0`, or without `springs` (there is then no spring to add them to), the answer is byte for byte what it was |
+| `GET /api/turns?run=ID&start=I&count=N[&joints=1][&springs=1]` | each tendon cord's wrap angles and drums' wound lengths for frames I .. I+N-1, read from the run's `tendon.npz` (below) - an addition within protocol 1 (rung N.3); `count` defaults to, and is capped at, as many frames as fit in 1,048,576 values (clamped to the run; with `joints=1` the joints' values count too); 416 if I is past the end; 404 for a scene alone or a run with no `tendon.npz`; 422 naming the file if it is not a tendon.npz of this scene's cords. `joints=1` (rung N.6) adds each moving body's drive and each stop's force over the same frames (below); `joints` is read as `bends` is, a whole number with any value above 0 meaning 1 (422 naming it if it is not a whole number 0 or more: `-1`, `x`, empty); 422 naming the file if the file's `dofs` and `stops` are not the scene's joints. Without it the answer is byte for byte what it was. `rates=1` with `joints=1` (rung M.6) adds each moving body's `rate` (below), read as `joints` is and refused by name as it is; its values count toward the cap too; without it, or without `joints`, the answer is byte for byte what it was. `springs=1` (rung F.4, 1.7.0) adds a last field, `springs`: each linear spring's force and length over the same frames, from the file's `spring_force` and `spring_length` (below), after `joints` when both are asked; read as `joints` is and refused by name as it is (422 naming `springs`); 422 naming the file if its `meta.springs` are not the scene's springs; its values (two a spring a frame) count toward the cap; without it, or with `springs=0`, the answer is byte for byte what it was |
 | `GET /api/status` | the server's bounds and load (rung V.5; not cached): `{involve, commit, protocol, requests: {in_flight, answer_s}, mesh_cache: {entries, bytes, limit, disk, corrupt_removed}, decimation: {jobs, running, faces, faces_limit, waiting, queue, wait_s, timeout_s, refused}, limits: {...}}` - an addition within protocol 1; `involve` is the binary's version and `commit` the commit it was built from (rung N.7; `unknown` when the build had none), as `involve version` prints them: the app's title shows both |
 | `GET /api/docs` | the generated OpenAPI page |
 | `GET /` | the web app (`ui/dist`, compiled into the binary), or a placeholder if it is not built |
@@ -100,10 +100,12 @@ what a reload keeps lives in the browser's sessionStorage.
             position, quaternion,              # the scene's initial pose of the body frame (x y z w)
             com,                               # the com in the body frame (from frame 0; see below)
             axis, mesh: {url, faces, display_faces} | {error} | null,
-            parent?}],                         # chain=1 only: the parent's name, or null (rung M.4b)
+            parent?,                           # chain=1 only: the parent's name, or null (rung M.4b)
+            color?}],                          # looks=1 only: the scene's "#rrggbb", or null (rung F.4)
   cables: [{index, name, diameter, route,      # route: the polyline as laid (a scene alone; below), else null
             start, end, points,                # particle range in the trajectory, its count
-            break_load, safety_factor, tension_max}],
+            break_load, safety_factor, tension_max,
+            color?}],                          # looks=1 only: tendons.cables[].color, or null (rung F.4)
   states: {"0": "free", "1": "fixed", ...},     # per-point contact state codes (solver.C_*)
   kind_colours: {fixed: "#...", ...},
   gravity,
@@ -190,8 +192,17 @@ With `springs=1` (rung E.3) the answer has a last field:
              body_b, body_b_index, point_b,     # the second: null and null for the world, the point then the world's
              stiffness, damping,                # k (N/m), c (N s/m; 0 when the scene gives none)
              rest_length,                       # L0 at the lay (m), or null (below)
-             min_length, max_length}]           # the travel as the scene gives it (m), each null if absent
+             min_length, max_length,            # the travel as the scene gives it (m), each null if absent
+             diameter?, wire_diameter?,         # looks=1 only (rung F.4): the coil's outer and the wire's
+                                                #   diameters (m), as the scene gives them, else null
+             turns?, color?}]                   # looks=1 only: the active coils and the "#rrggbb", else null
 ```
+
+With `looks=1` too (rung F.4, 1.7.0) each spring has its sizes and its
+colour as the scene writes them (rung F.3's optional fields; the solver
+reads none of them, its stiffness is `k`), null for each the scene leaves
+out: the app draws a coil at the scene's size where it is given, and at
+its own where it is not, and says which.
 
 A spring's force along the line between its two ends is `k (L - L0) + c
 dL/dt`, positive stretched. `rest_length` is the solver's own at the lay
@@ -276,6 +287,28 @@ frame 0 for a car released from rest). `rate` is tendon.npz's `v`
 matched by `meta.dofs` as `drive` is, bounded and fuzzed as it is. A particle
 run has no `tendon.npz`: its drives' and stops' forces are in no file
 the viewer reads, and the read-out says so.
+
+### The springs' series (`/api/turns?springs=1`, rung F.4)
+
+```
+{ ...the answer above...,
+  springs: [{name,                     # tendon.npz meta.springs: the scene's tendons.springs, in order
+             force: [N...],            # a value a frame: tendon.npz `spring_force`, positive stretched
+             length: [m...]}] }        # a value a frame: tendon.npz `spring_length`, between its ends
+```
+
+What the frames cannot say about a spring: its force (`k (L - L0) + c
+dL/dt`, the solver's rest length and rate) and the length the solver
+reckoned it at. The values are the file's float64 columns, number for
+number; one that is not finite is null. A run with no spring writes
+neither array nor `meta.springs` (`docs/outputs.md`), and its answer is
+`springs: []`; otherwise the file's `meta.springs` must be the scene's
+springs by name in order, or the answer is 422 naming the file. The
+arrays are bounded as every viewer read is (`VIEW_FIELDS_MAX` bytes the
+two) and the reader is fuzzed (`fuzz/`, the `npz` and `api` targets). It
+follows the joints' path, so a spring can be a quantity of the plot and
+the CSV export as a cord's tension is; the app's decoder of the answer is
+`ui/src/api.ts` (`decodeSprings`).
 
 ## Frames: `IVF1`
 

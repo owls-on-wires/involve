@@ -336,6 +336,19 @@ fn values(j: &Json) -> usize {
 /// no count of springs, and a scene file's size is not bounded, so the
 /// answer is.  Counted before the lay, which a refused answer never pays.
 pub fn springs_json(sc: &Scene, cap: usize) -> Result<Json, TooManySprings> {
+    springs_json_with(sc, cap, false)
+}
+
+/// [`springs_json`], with `looks` (rung F.4, 1.7.0, `/api/nodes?looks=1`)
+/// adding to each spring, after its other fields, the scene's optional
+/// `diameter`, `wire_diameter`, `turns` and `color` (rung F.3), each null
+/// where the scene leaves it out; the four count in the cap.  Without
+/// `looks` it is [`springs_json`]'s answer.
+///
+/// # Errors
+///
+/// As [`springs_json`].
+pub fn springs_json_with(sc: &Scene, cap: usize, looks: bool) -> Result<Json, TooManySprings> {
     let Some(td) = sc.tendons.as_ref().filter(|t| !t.springs.is_empty()) else {
         return Ok(Json::Array(Vec::new()));
     };
@@ -351,7 +364,7 @@ pub fn springs_json(sc: &Scene, cap: usize) -> Result<Json, TooManySprings> {
         .springs
         .iter()
         .map(|sp| {
-            vec![
+            let mut o = vec![
                 ("name".into(), Json::Str(sp.name.clone())),
                 ("body_a".into(), Json::Str(sp.body_a.clone())),
                 ("body_a_index".into(), body_index(&sp.body_a)),
@@ -370,7 +383,19 @@ pub fn springs_json(sc: &Scene, cap: usize) -> Result<Json, TooManySprings> {
                 ("rest_length".into(), Json::Null),
                 ("min_length".into(), num(sp.min_length)),
                 ("max_length".into(), num(sp.max_length)),
-            ]
+            ];
+            if looks {
+                o.extend([
+                    ("diameter".into(), num(sp.diameter)),
+                    ("wire_diameter".into(), num(sp.wire_diameter)),
+                    ("turns".into(), num(sp.turns)),
+                    (
+                        "color".into(),
+                        sp.color.clone().map_or(Json::Null, Json::Str),
+                    ),
+                ]);
+            }
+            o
         })
         .collect();
     let held: usize = out
