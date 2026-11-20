@@ -32,7 +32,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
 import { parseCsv } from "../src/export";
-import { PALETTES, bodyColour, bodyMarks, colourWords, cordMarks, lineMarkHolds, type ColourUse, type LineMark } from "../src/theme";
+import { BOX_MIN_CONTRAST, PALETTES, bodyColour, bodyMarks, colourWords, contrast, cordMarks, lineMarkHolds, type ColourUse, type LineMark } from "../src/theme";
 
 const SHOTS = path.join(OUT, "colour");
 const COLOUR = path.join(REPO, "ui", "e2e", "fixtures", "colour.json");
@@ -41,7 +41,7 @@ test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { scene: "", run: "" };
+const ids = { scene: "", run: "", bw: "" };
 
 test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
@@ -52,10 +52,21 @@ test.beforeAll(async () => {
     fs.copyFileSync(COLOUR, path.join(tmp, d, "scene.json"));
   }
   execFileSync(BINARY, ["run", path.join(tmp, "run", "scene.json")], { stdio: "ignore" });
+  // attempt 3's lost marks (its verifier's defect 1): the fixture's two
+  // cables in black and white, the colours where neither ink nor paper
+  // stood off both the cord and the background, and the paper (the
+  // background's own colour) hid the selected cord
+  const bw = JSON.parse(fs.readFileSync(COLOUR, "utf8"));
+  bw.tendons.cables[0].color = "#000000";
+  bw.tendons.cables[1].color = "#ffffff";
+  fs.mkdirSync(path.join(tmp, "bw"));
+  fs.writeFileSync(path.join(tmp, "bw", "scene.json"), JSON.stringify(bw, null, 1));
+  execFileSync(BINARY, ["run", path.join(tmp, "bw", "scene.json")], { stdio: "ignore" });
   server = await startServer([tmp]);
   const list = (await (await fetch(server.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
   ids.scene = list.runs.find((r) => r.path.startsWith("alone/"))?.id ?? "";
   ids.run = list.runs.find((r) => r.path.startsWith("run/") && r.kind !== "scene")?.id ?? "";
+  ids.bw = list.runs.find((r) => r.path.startsWith("bw/") && r.kind !== "scene")?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -254,11 +265,12 @@ test("a cable's marks are measured on its cord as drawn: the event's sleeve and 
         const marks = cordMarks(pal, d.eventCordUnder.colour, d.eventCordUnder.drawn);
         // the sleeve at its blend, the dot opaque (theme.ts cordMarks): the
         // drawn colour, opacity and choice are the measured mark's, and it
-        // holds as seen (lineMarkHolds: on its blend, or ink or paper)
+        // holds as seen (lineMarkHolds: on its blend, or a fallback candidate
+        // opaque, off the cord and the background)
         const want: LineMark = d.eventSegments ? marks.event : marks.eventDot;
         const drawnMark: LineMark = { colour: d.eventCordColour, opacity: d.eventCordOpacity, chosen: d.eventCordChosen };
         expect(drawnMark, `${theme} ${where} (${d.eventCordUnder.drawn}): the event's ${d.eventSegments ? "sleeve" : "dot"}`).toEqual(want);
-        expect(lineMarkHolds(pal, drawnMark, d.eventCordUnder.colour, d.eventCordUnder.drawn)).toBe(true);
+        expect(lineMarkHolds(pal, drawnMark, pal.eventMark, d.eventCordUnder.colour, d.eventCordUnder.drawn)).toBe(true);
         // the hairline is the amber as given: the mark moves off it (lit,
         // the tube is darker, and the amber shows on it by the same measure
         // as a body's box)
@@ -274,7 +286,7 @@ test("a cable's marks are measured on its cord as drawn: the event's sleeve and 
         expect(m.under.colour).toBe(PALETTES.dark.eventMark);
         const sel: LineMark = { colour: m.colour, opacity: m.opacity, chosen: m.chosen };
         expect(sel, `${theme} ${where}: the selected cable's sleeve`).toEqual(cordMarks(pal, m.under.colour, m.under.drawn).selection);
-        expect(lineMarkHolds(pal, sel, m.under.colour, m.under.drawn)).toBe(true);
+        expect(lineMarkHolds(pal, sel, pal.selection, m.under.colour, m.under.drawn)).toBe(true);
         await p.ev(`window.__involve.choose("cable", ${amber})`);
         await p.page.waitForTimeout(100);
         seen.add(d.eventCordUnder.drawn);
@@ -284,6 +296,62 @@ test("a cable's marks are measured on its cord as drawn: the event's sleeve and 
     }
     await p.ev("window.__involve.showTheme(null)");
     expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("a black and a white cable selected, far and close, both themes: the sleeve is never the paper and the cord's middle is not the background (attempt 3's lost marks)", async ({ browser }) => {
+  const l = await looks(ids.bw);
+  const colours = l.cables.map((c) => c.color);
+  expect(colours, "the variant's cables").toEqual(["#000000", "#ffffff"]);
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.bw);
+    await p.ev(`window.__involve.setCableColouring("scene")`);
+    await p.page.waitForTimeout(150);
+    for (const theme of ["dark", "light"] as const) {
+      await p.ev(`window.__involve.showTheme("${theme}")`);
+      await p.page.waitForTimeout(150);
+      const pal = PALETTES[theme];
+      for (const j of [0, 1]) {
+        for (const where of ["far", "close"] as const) {
+          const pts = await p.ev<number[]>(`Array.from(window.__involve.viewer.current.cables[${j}].points)`);
+          const k = Math.floor((pts.length / 3 - 1) / 2);
+          const mid = [0, 1, 2].map((q) => (pts[3 * k + q]! + pts[3 * (k + 1) + q]!) / 2);
+          await p.ev(`window.__involve.focus(${mid.join(",")}, ${where === "far" ? 2 : 0.03})`);
+          await p.page.waitForTimeout(300);
+          await p.ev(`window.__involve.choose("cable", ${j})`);
+          await p.page.waitForTimeout(200);
+          const m = await p.ev<any>("window.__involve.viewer.chosenMark");
+          expect(m.under.colour, `${theme} ${where}: measured on the cable's scene colour`).toBe(colours[j]);
+          const sel: LineMark = { colour: m.colour, opacity: m.opacity, chosen: m.chosen };
+          expect(sel, `${theme} ${where} ${colours[j]}`).toEqual(cordMarks(pal, m.under.colour, m.under.drawn).selection);
+          expect(lineMarkHolds(pal, sel, pal.selection, m.under.colour, m.under.drawn), `${theme} ${where} ${colours[j]}: holds`).toBe(true);
+          expect(sel.colour, `${theme} ${where} ${colours[j]}: not the background's paper`).not.toBe(pal.paper);
+          // the cord's middle on the canvas: the sleeve, never the background
+          const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${mid.join(",")})`);
+          const px = await p.ev<number[]>(`(() => {
+            const c = document.querySelector("#view canvas"); const r = c.getBoundingClientRect();
+            const o = document.createElement("canvas"); o.width = c.width; o.height = c.height;
+            const g = o.getContext("2d"); g.drawImage(c, 0, 0);
+            const k = c.width / r.width;
+            const d = g.getImageData(Math.round((${at.x} - r.left) * k), Math.round((${at.y} - r.top) * k), 1, 1).data;
+            return [d[0], d[1], d[2]];
+          })()`);
+          const hex = "#" + px.map((v) => v.toString(16).padStart(2, "0")).join("");
+          console.log(`${theme} ${where}: the ${colours[j]} cable as a ${m.under.drawn}, its sleeve ${sel.colour} (${sel.chosen}, opacity ${sel.opacity}); the cord's middle drawn ${hex}, ${contrast(hex, pal.background).toFixed(2)}:1 off the background`);
+          // opaque, the middle is the sleeve's colour, which stands
+          // BOX_MIN_CONTRAST off the background (attempt 3 drew the paper
+          // there: 255,255,255 on the light theme's 244,245,247)
+          if (sel.opacity === 1) expect(contrast(hex, pal.background), `${theme} ${where} ${colours[j]}`).toBeGreaterThanOrEqual(BOX_MIN_CONTRAST);
+          if (where === "close" && theme === "dark") await p.shot(`bw-cable${j}-selected-close`);
+          await p.ev(`window.__involve.choose("cable", ${j})`);
+          await p.page.waitForTimeout(100);
+        }
+      }
+    }
+    expect(p.errors).toEqual([]);
   } finally {
     await p.close();
   }
