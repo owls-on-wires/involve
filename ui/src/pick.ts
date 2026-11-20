@@ -43,6 +43,8 @@
 // at 35 % opacity, to the parts.  A wrap, a via and a drum are on their
 // body by design, and a cord there is what the pointer is meant for.
 
+import type { Selection } from "./selection";
+
 //
 // A drum with cord on it (rung M.2; rounds 1 and 3: "a drum with cord on
 // it cannot be clicked, the cord takes the pick").  The turns wound on a
@@ -53,11 +55,12 @@
 //   turn is wound on and the pointer is off the turn as drawn (further
 //   from its centre line than its drawn radius on screen), the pointer is
 //   on the drum, as it is on a marker round a cord's buried end;
-// - a click on a turn wound on a drum chooses the drum.  A click on a
-//   cord chooses nothing (there is no read-out of a cord), and the turns
-//   stored on a drum carry no tension in the model: they are the drum's
-//   load, and the hover still names the turn ("wound on Drum, turn 3 of
-//   4"), with what a click does.
+// - a click on a turn wound on a drum chooses the drum: the turns stored
+//   on a drum carry no tension in the model, they are the drum's load, and
+//   the hover still names the turn ("wound on Drum, turn 3 of 4"), with
+//   what a click does.  Until rung F.8 a click on any other cord chose
+//   nothing (there was no read-out of a cord); since F.8 it chooses the
+//   cord, and a click on a spring the spring (selection.ts).
 // Wraps and vias keep the rule above: a cord there is what the pointer is
 // for (the tackle's falls in their sheaves' grooves).
 
@@ -87,12 +90,29 @@ export function pickWinner(cord: CordDepth | null, body: { body: number; depth: 
   return cord.ends.includes(body.body) && cord.depth - cord.radius > body.depth ? "body" : "cord";
 }
 
-/** The body a click chooses: the body the pointer is on, or for a turn
- *  wound on a drum the drum; null for any other cord or nothing. */
-export function clickChooses(winner: "cord" | "body" | null, cord: CordDepth | null, body: { body: number } | null): number | null {
-  if (winner === "body") return body?.body ?? null;
-  if (winner === "cord" && cord?.drum !== undefined && cord.drum !== null) return cord.drum;
-  return null;
+/** The line under the pointer a click can choose (rung F.8): a cord by
+ *  its index in the run's cables, a spring by its index in the scene's
+ *  springs. */
+export interface LineChoice {
+  kind: "cable" | "spring";
+  index: number;
+}
+
+/** What a click chooses (rung F.8: a kind and an index, selection.ts): the
+ *  body the pointer is on; for a turn wound on a drum, still the drum; for
+ *  any other cord or a spring the pointer is on, that line (`line`, as the
+ *  view found it); null for nothing.  Called without `line` it gives the
+ *  1.6.0 answer, a body's index or null (a cord chose nothing then), which
+ *  view.test.ts holds; the app always passes the line. */
+export function clickChooses(winner: "cord" | "body" | null, cord: CordDepth | null, body: { body: number } | null): number | null;
+export function clickChooses(winner: "cord" | "body" | null, cord: CordDepth | null, body: { body: number } | null, line: LineChoice | null): Selection | null;
+export function clickChooses(winner: "cord" | "body" | null, cord: CordDepth | null, body: { body: number } | null, line?: LineChoice | null): Selection | number | null {
+  let chosen: Selection | null = null;
+  if (winner === "body" && body) chosen = { kind: "body", index: body.body };
+  else if (winner === "cord" && cord?.drum !== undefined && cord.drum !== null) chosen = { kind: "body", index: cord.drum };
+  else if (winner === "cord" && line) chosen = { kind: line.kind, index: line.index };
+  if (line === undefined) return chosen?.kind === "body" ? chosen.index : null;
+  return chosen;
 }
 
 // ---- overlapping turns (rung M.3) ---------------------------------------------

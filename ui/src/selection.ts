@@ -1,0 +1,175 @@
+// What is selected (rung F.8, 1.7.0; the goal's item 5, the owner on
+// 2026-11-19: "cables and springs selectable as bodies are, the selection
+// shown in the side column").  Pure: main.ts keeps the selection and wires
+// the surfaces, viewer.ts draws its mark; every rule they follow is here.
+//
+// Until this rung only a body could be selected: `S.selected` was a body's
+// index (main.ts, select()), a click on a cord chose nothing (pick.ts,
+// clickChooses: a cord gave null unless it was a turn wound on a drum,
+// which chose the drum), and neither a cable's row nor a spring's chose
+// anything (the record in rung F.8's report gives today's behaviour for
+// each kind and each way of choosing).  Now the selection is a kind and an
+// index, and a cable or a spring gets what a body gets:
+//
+// - chosen by a click in the view, a click on its row, or an event's
+//   "Frame" when the event names it; a second click on the same element,
+//   or Escape, lets it go (`toggled`);
+// - marked in the view (viewer.ts: a body boxed, a cord or a coil
+//   sleeved in the theme's selection colour) and its row highlighted;
+// - read out on the info card (readout.ts: a cord's tension and length, a
+//   spring's force, length and k at the frame), compared with the pinned
+//   frame (compare.ts);
+// - the plot's quantity by default (`plotAfterSelect`: a cord's tension, a
+//   spring's force), and so the CSV export's "the plotted quantity"; the
+//   read-out table carries it too (export.ts);
+// - its row revealed in the column, its section unfolded and the column
+//   scrolled the least distance that shows it (`revealScroll`), whichever
+//   way it was chosen.  The column is never opened for it (VS Code's
+//   explorer reveals the active file only while the explorer is shown):
+//   at 360 px the column covers the view, and the view does not move
+//   unless the user moves it (ground rule 11).
+//
+// Prior art (the rung's notes): three.js's editor keeps one `selected`
+// that the viewport and the outliner both set and both redraw from; VS
+// Code's explorer reveals (unfolds and scrolls the least distance) only a
+// visible tree; Onshape's and Fusion 360's browsers highlight the entry of
+// a part chosen in the graphics area.  What is different here: the
+// selection names a kind beside the index (the editor's is an object), and
+// a second click lets it go, as Involve's body selection did since N.6.
+
+import type { RunEvent } from "./api";
+import type { EventMark } from "./eventmark";
+import { quantityKey, type Quantity } from "./plot";
+
+/** The kinds of element that can be selected, in the column's order. */
+export const SELECTION_KINDS = ["body", "cable", "spring"] as const;
+export type SelectionKind = (typeof SELECTION_KINDS)[number];
+
+/** An element selected: its kind and its index in the run's list of that
+ *  kind (the summary's bodies and cables, `/api/nodes?springs=1`'s
+ *  springs). */
+export interface Selection {
+  readonly kind: SelectionKind;
+  readonly index: number;
+}
+
+/** Whether two selections name the same element (null: none). */
+export function sameSelection(a: Selection | null, b: Selection | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.kind === b.kind && a.index === b.index;
+}
+
+/** The selection after choosing `next` while `cur` is selected: a second
+ *  choice of the same element lets it go, as a body's name pressed again
+ *  did; null lets go whatever is selected. */
+export function toggled(cur: Selection | null, next: Selection | null): Selection | null {
+  if (next === null || sameSelection(cur, next)) return null;
+  return next;
+}
+
+/** `sel` if it names an element the run has (`counts`: how many of each
+ *  kind), else null. */
+export function validSelection(sel: Selection | null, counts: Readonly<Record<SelectionKind, number>>): Selection | null {
+  if (!sel || !SELECTION_KINDS.includes(sel.kind)) return null;
+  return Number.isInteger(sel.index) && sel.index >= 0 && sel.index < counts[sel.kind] ? sel : null;
+}
+
+/** A selection as a short key ("cable:0"), or "" for none: the test hook's
+ *  and the rows' data attribute. */
+export function selectionKey(sel: Selection | null): string {
+  return sel ? `${sel.kind}:${sel.index}` : "";
+}
+
+/** The index selected of `kind`, or null when nothing of that kind is. */
+export function selectedOf(sel: Selection | null, kind: SelectionKind): number | null {
+  return sel && sel.kind === kind ? sel.index : null;
+}
+
+/** Where a kind's rows are in the column: the list's id and its section
+ *  header's (index.html), the section a selection unfolds. */
+export function kindSection(kind: SelectionKind): { list: string; head: string } {
+  switch (kind) {
+    case "body":
+      return { list: "bodyList", head: "secBodies" };
+    case "cable":
+      return { list: "cableList", head: "secCables" };
+    case "spring":
+      return { list: "springList", head: "secSprings" };
+  }
+}
+
+// ---- the plot's default ----------------------------------------------------------
+
+/** The quantity a selection plots by default: a cord's tension (the most
+ *  along it, the plot's own), a spring's force; a body none (its read-out
+ *  gives its coordinate, and a body's selection leaves the plot as 1.6.0
+ *  did). `springPlotIndex` maps a spring's index in the column to its
+ *  index in the plot's spring series (the turns' `meta.springs` order),
+ *  null where the series does not name it. */
+export function plotDefault(sel: Selection | null, springPlotIndex: (k: number) => number | null = (k) => k): Quantity | null {
+  if (!sel) return null;
+  if (sel.kind === "cable") return { kind: "tension", cable: sel.index };
+  if (sel.kind === "spring") {
+    const k = springPlotIndex(sel.index);
+    return k === null ? null : { kind: "spring_force", spring: k };
+  }
+  return null;
+}
+
+/** What the plot shows after a selection changes: `plot` the quantity
+ *  (null: nothing), `auto` whether the selection put it there.  A quantity
+ *  the user chose from the menu (`auto` false, `current` not null) is
+ *  never replaced.  Otherwise the plot takes the selection's default when
+ *  the menu offers it (`offered`, by quantity key), else nothing: letting
+ *  the selection go, or choosing a body, takes back what the last
+ *  selection put there. */
+export function plotAfterSelect(
+  sel: Selection | null,
+  current: Quantity | null,
+  auto: boolean,
+  offered: (key: string) => boolean,
+  springPlotIndex?: (k: number) => number | null,
+): { plot: Quantity | null; auto: boolean } {
+  if (current !== null && !auto) return { plot: current, auto: false };
+  const d = plotDefault(sel, springPlotIndex);
+  if (d && offered(quantityKey(d))) return { plot: d, auto: true };
+  return { plot: null, auto: false };
+}
+
+// ---- the reveal -----------------------------------------------------------------
+
+/** The column's scroll that shows a row (`row`, its top and bottom on the
+ *  page) inside the scrolled box (`box`, its top and bottom) moving the
+ *  least distance, from `scrollTop`: unchanged when the row is in sight
+ *  already, else its top or bottom brought to the box's edge (a row taller
+ *  than the box: its top).  The box's own scroll, never the page's. */
+export function revealScroll(row: { top: number; bottom: number }, box: { top: number; bottom: number }, scrollTop: number): number {
+  if (row.top >= box.top && row.bottom <= box.bottom) return scrollTop;
+  if (row.top < box.top || row.bottom - row.top > box.bottom - box.top) return Math.max(0, scrollTop - (box.top - row.top));
+  return scrollTop + (row.bottom - box.bottom);
+}
+
+// ---- an event's "Frame" -----------------------------------------------------------
+
+/** What framing an event selects: the spring it names (its `spring` value,
+ *  as the `spring_travel` monitor writes it, or a part of its `where`),
+ *  else the cord its mark is on (eventmark.ts), else nothing.  An event
+ *  that names only a body (a stop's, a joint's) selects nothing: framing
+ *  it boxes the body, as before. */
+export function eventSelection(e: RunEvent | null | undefined, mark: EventMark | null, springNames: readonly string[]): Selection | null {
+  if (!e) return null;
+  const named = typeof e.values?.spring === "string" ? e.values.spring : null;
+  const parts = [named, ...e.where.split("/")].filter((p): p is string => !!p);
+  for (const p of parts) {
+    const k = springNames.indexOf(p);
+    if (k >= 0) return { kind: "spring", index: k };
+  }
+  if (mark && mark.cable !== null) return { kind: "cable", index: mark.cable };
+  return null;
+}
+
+/** The words for what is selected, for the read-out's clear button
+ *  ("clear the selected cable"). */
+export function clearWords(sel: Selection | null): string {
+  return sel ? `clear the selected ${sel.kind}` : "clear the selection";
+}

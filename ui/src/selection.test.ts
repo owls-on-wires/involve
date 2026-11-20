@@ -1,0 +1,148 @@
+// The selection model (rung F.8, selection.ts) and what a click chooses
+// (pick.ts, clickChooses with the line under the pointer).
+import { describe, expect, it } from "vitest";
+import { clickChooses } from "./pick";
+import { quantityKey } from "./plot";
+import { SELECTION_KINDS, clearWords, eventSelection, kindSection, plotAfterSelect, plotDefault, revealScroll, sameSelection, selectedOf, selectionKey, toggled, validSelection, type Selection } from "./selection";
+import type { RunEvent } from "./api";
+import type { EventMark } from "./eventmark";
+
+const body = (index: number): Selection => ({ kind: "body", index });
+const cable = (index: number): Selection => ({ kind: "cable", index });
+const spring = (index: number): Selection => ({ kind: "spring", index });
+
+describe("the selection: a kind and an index", () => {
+  it("names the same element only for the same kind and index", () => {
+    expect(sameSelection(cable(0), cable(0))).toBe(true);
+    expect(sameSelection(cable(0), body(0))).toBe(false);
+    expect(sameSelection(cable(0), cable(1))).toBe(false);
+    expect(sameSelection(null, null)).toBe(true);
+    expect(sameSelection(null, spring(0))).toBe(false);
+  });
+  it("a second choice of the same element lets it go; another replaces it; null clears", () => {
+    expect(toggled(null, cable(2))).toEqual(cable(2));
+    expect(toggled(cable(2), cable(2))).toBeNull();
+    expect(toggled(cable(2), spring(2))).toEqual(spring(2));
+    expect(toggled(body(1), body(2))).toEqual(body(2));
+    expect(toggled(spring(0), null)).toBeNull();
+  });
+  it("is kept only while the run has the element", () => {
+    const counts = { body: 3, cable: 1, spring: 2 };
+    expect(validSelection(spring(1), counts)).toEqual(spring(1));
+    expect(validSelection(spring(2), counts)).toBeNull();
+    expect(validSelection(cable(-1), counts)).toBeNull();
+    expect(validSelection(body(0.5), counts)).toBeNull();
+    expect(validSelection({ kind: "damper" as never, index: 0 }, counts)).toBeNull();
+    expect(validSelection(null, counts)).toBeNull();
+  });
+  it("gives each kind its section in the column, in the column's order", () => {
+    expect(SELECTION_KINDS).toEqual(["body", "cable", "spring"]);
+    expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList"]);
+    expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings"]);
+  });
+  it("is keyed and read by kind", () => {
+    expect(selectionKey(spring(1))).toBe("spring:1");
+    expect(selectionKey(null)).toBe("");
+    expect(selectedOf(cable(3), "cable")).toBe(3);
+    expect(selectedOf(cable(3), "body")).toBeNull();
+    expect(selectedOf(null, "spring")).toBeNull();
+    expect(clearWords(cable(0))).toBe("clear the selected cable");
+    expect(clearWords(null)).toBe("clear the selection");
+  });
+});
+
+describe("a click chooses a kind (pick.ts)", () => {
+  const turn = (drum: number | null) => ({ depth: 1, radius: 0.1, ends: [] as number[], drum, offPx: 0, radiusPx: 2 });
+  it("a body under the pointer: the body", () => {
+    expect(clickChooses("body", null, { body: 2 }, null)).toEqual(body(2));
+    expect(clickChooses("body", turn(null), { body: 2 }, { kind: "cable", index: 0 })).toEqual(body(2));
+  });
+  it("a turn wound on a drum: still the drum, not the cord", () => {
+    expect(clickChooses("cord", turn(4), null, { kind: "cable", index: 0 })).toEqual(body(4));
+  });
+  it("a cord or a spring the pointer is on: that line", () => {
+    expect(clickChooses("cord", turn(null), null, { kind: "cable", index: 1 })).toEqual(cable(1));
+    expect(clickChooses("cord", null, null, { kind: "spring", index: 0 })).toEqual(spring(0));
+  });
+  it("nothing under the pointer: nothing", () => {
+    expect(clickChooses(null, null, null, null)).toBeNull();
+    expect(clickChooses("cord", turn(null), null, null)).toBeNull();
+  });
+  it("without the line, the 1.6.0 answer: a body's index or null", () => {
+    expect(clickChooses("cord", turn(4), null)).toBe(4);
+    expect(clickChooses("cord", turn(null), null)).toBeNull();
+  });
+});
+
+describe("the plot's default follows the selection", () => {
+  const all = (): boolean => true;
+  it("a cord plots its tension, a spring its force, a body nothing", () => {
+    expect(plotDefault(cable(1))).toEqual({ kind: "tension", cable: 1 });
+    expect(plotDefault(spring(1))).toEqual({ kind: "spring_force", spring: 1 });
+    expect(plotDefault(body(1))).toBeNull();
+    expect(plotDefault(null)).toBeNull();
+  });
+  it("a spring's force by its index in the turns' series, none where the series does not name it", () => {
+    expect(plotDefault(spring(0), (k) => [1, 0][k] ?? null)).toEqual({ kind: "spring_force", spring: 1 });
+    expect(plotDefault(spring(2), (k) => [1, 0][k] ?? null)).toBeNull();
+  });
+  it("the plot showing nothing takes the selection's default, marked as the selection's", () => {
+    expect(plotAfterSelect(cable(0), null, false, all)).toEqual({ plot: { kind: "tension", cable: 0 }, auto: true });
+    expect(plotAfterSelect(spring(1), null, false, all)).toEqual({ plot: { kind: "spring_force", spring: 1 }, auto: true });
+  });
+  it("a quantity the selection put there follows the next selection, and goes with it", () => {
+    const was = { kind: "tension", cable: 0 } as const;
+    expect(plotAfterSelect(spring(0), was, true, all)).toEqual({ plot: { kind: "spring_force", spring: 0 }, auto: true });
+    expect(plotAfterSelect(null, was, true, all)).toEqual({ plot: null, auto: false });
+    expect(plotAfterSelect(body(2), was, true, all)).toEqual({ plot: null, auto: false });
+  });
+  it("a quantity the user chose is never replaced", () => {
+    const mine = { kind: "coordinate", body: 2 } as const;
+    expect(plotAfterSelect(cable(0), mine, false, all)).toEqual({ plot: mine, auto: false });
+    expect(plotAfterSelect(null, mine, false, all)).toEqual({ plot: mine, auto: false });
+  });
+  it("a default the menu does not offer (a scene alone, the springs' series not come) plots nothing", () => {
+    const offered = (k: string): boolean => k === quantityKey({ kind: "tension", cable: 0 });
+    expect(plotAfterSelect(spring(0), null, false, offered)).toEqual({ plot: null, auto: false });
+    expect(plotAfterSelect(cable(0), null, false, () => false)).toEqual({ plot: null, auto: false });
+  });
+  it("a body's selection leaves a plot showing nothing as it was (1.6.0's behaviour)", () => {
+    expect(plotAfterSelect(body(0), null, false, all)).toEqual({ plot: null, auto: false });
+  });
+});
+
+describe("the reveal scrolls the column the least distance", () => {
+  const box = { top: 100, bottom: 400 };
+  it("a row in sight: no scroll", () => {
+    expect(revealScroll({ top: 120, bottom: 142 }, box, 50)).toBe(50);
+    expect(revealScroll({ top: 100, bottom: 400 }, box, 0)).toBe(0);
+  });
+  it("a row below: its bottom brought to the box's bottom", () => {
+    expect(revealScroll({ top: 500, bottom: 522 }, box, 10)).toBe(10 + 122);
+  });
+  it("a row above: its top brought to the box's top, never past 0", () => {
+    expect(revealScroll({ top: 60, bottom: 82 }, box, 100)).toBe(60);
+    expect(revealScroll({ top: -500, bottom: -478 }, box, 100)).toBe(0);
+  });
+  it("a row taller than the box: its top", () => {
+    expect(revealScroll({ top: 450, bottom: 900 }, box, 0)).toBe(350);
+  });
+});
+
+describe("an event's Frame selects the cord or the spring it names", () => {
+  const ev = (where: string, values: Record<string, number | string> = {}): RunEvent => ({ t: 0, kind: "x", cable: null, body: null, where, values });
+  const mark = (cableIx: number | null, bodyIx: number | null = null): EventMark => ({ body: bodyIx, cable: cableIx, segment: null, node: null, point: null });
+  it("a spring_travel event: the spring its value names (its where names the body)", () => {
+    expect(eventSelection(ev("Weight", { spring: "hang", length: 0.4 }), mark(null, 2), ["hang", "side"])).toEqual(spring(0));
+  });
+  it("a spring named in the where", () => {
+    expect(eventSelection(ev("side/Frame"), mark(null, 1), ["hang", "side"])).toEqual(spring(1));
+  });
+  it("a cord's event: the cord its mark is on", () => {
+    expect(eventSelection(ev("lift/Wall", { segment: 0 }), mark(0, 3), [])).toEqual(cable(0));
+  });
+  it("an event naming a body alone: nothing", () => {
+    expect(eventSelection(ev("B"), mark(null, 1), ["hang"])).toBeNull();
+    expect(eventSelection(null, null, [])).toBeNull();
+  });
+});
