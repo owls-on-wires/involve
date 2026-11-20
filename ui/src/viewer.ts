@@ -38,6 +38,7 @@ import {
   SEG_STORED,
   describePlace,
   layRopes,
+  ropeLength,
   straightRope,
   type BodyPose,
   type LayInput,
@@ -425,6 +426,9 @@ export class Viewer {
   private pivotUntil = 0;
   private scheme: MouseScheme = "involve";
   private eventDrawn: THREE.Object3D[] = [];
+  // rung F.8: the cable or spring selected (selection.ts) and its sleeve
+  private chosenLine: { kind: "cable" | "spring"; index: number } | null = null;
+  private chosenDrawn: THREE.Mesh | null = null;
   private rulerPoints: { world: [number, number, number]; body: number | null; local: [number, number, number] | null }[] = [];
   private rulerDrawn: THREE.Object3D[] = [];
   private rulerHoverAt: [number, number, number] | null = null;
@@ -963,6 +967,8 @@ export class Viewer {
     // a run was cleared kept its geometry, one a run opened)
     this.dropBox("select");
     this.dropBox("event");
+    this.chosenLine = null;
+    this.dropChosen();
     this.eventMark = null;
     this.rulerPoints = [];
     this.rulerHoverAt = null;
@@ -1945,7 +1951,10 @@ export class Viewer {
     // are, and one hidden from its row (rung F.5) is not drawn or picked
     this.springAt = this.springInfo.map((s, k) => (this.springVisible[k] === false ? null : springEnds(s, (i) => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i)))));
     this.springVerts = this.springInfo.map(() => 0);
-    if (!this.springInfo.length && !this.springMesh) return;
+    if (!this.springInfo.length && !this.springMesh) {
+      this.layChosen();
+      return;
+    }
     const colour: RGB = [0, 0, 0];
     new THREE.Color(this.palette.spring).toArray(colour);
     // the hovered spring (rung F.5: its row or its coil under the pointer)
@@ -2019,6 +2028,8 @@ export class Viewer {
     }
     this.springMesh.geometry.setDrawRange(0, t.indices);
     this.applyCordClip();
+    // the cord or the coil selected (rung F.8), laid with them
+    this.layChosen();
   }
 
   /** Spring `k` shown or hidden (rung F.5: its row's box in the column). */
@@ -2510,6 +2521,104 @@ export class Viewer {
     if (m?.body !== null && m?.body !== undefined) this.eventBox = this.markBox(m.body, this.palette.eventMark);
     this.layEventMark();
     this.needsRender = true;
+  }
+
+  /** The cable or spring selected (rung F.8, selection.ts; null: none, or
+   *  a body, which setMarks boxes): marked as a selected body is, in the
+   *  theme's selection colour over everything - a see-through sleeve over
+   *  the cord's drawn line or the coil's (the event sleeve's form, M.2),
+   *  this many times the wire's drawn radius and never under
+   *  MARK_SLEEVE_PX across at the orbit target, so it shows on the tube
+   *  close up and over the hairline at the home view (F.7), and the cord's
+   *  tension colour still reads through it.  It follows the frame shown
+   *  (laid with the springs, after the cords: laySprings). */
+  setChosenLine(sel: { kind: "cable" | "spring"; index: number } | null): void {
+    const same = sel === null ? this.chosenLine === null : this.chosenLine !== null && this.chosenLine.kind === sel.kind && this.chosenLine.index === sel.index;
+    if (same) return;
+    this.chosenLine = sel ? { kind: sel.kind, index: sel.index } : null;
+    this.layChosen();
+    this.needsRender = true;
+  }
+
+  private dropChosen(): void {
+    const m = this.chosenDrawn;
+    if (!m) return;
+    m.parent?.remove(m);
+    m.geometry.dispose();
+    (m.material as THREE.Material).dispose();
+    this.chosenDrawn = null;
+    this.needsRender = true;
+  }
+
+  /** The selected line's points as drawn now (the world, metres) and its
+   *  wire's drawn radius, or null where it is not drawn (hidden, its body
+   *  hidden, no frame). */
+  private chosenPoints(): { points: ArrayLike<number>; r0: number } | null {
+    const c = this.chosenLine;
+    if (!c) return null;
+    if (c.kind === "cable") {
+      const rope = this.ropes[c.index];
+      return rope && rope.points.length >= 6 ? { points: rope.points, r0: this.cordR0[c.index] ?? 0 } : null;
+    }
+    const e = this.springAt[c.index];
+    const z = this.springCoil[c.index];
+    if (!e || !z) return null;
+    return { points: coil(e[0], e[1], helixRadius(z), z.turns), r0: cordRadius(z.wire / 2, this.thickness) };
+  }
+
+  private layChosen(): void {
+    this.dropChosen();
+    const at = this.chosenPoints();
+    if (!at) return;
+    const colour: RGB = [0, 0, 0];
+    new THREE.Color(this.palette.selection).toArray(colour);
+    const r = Math.max(MARK_SLEEVE_RADII * at.r0, (MARK_SLEEVE_PX / 2) * this.pixelM);
+    const n = at.points.length / 3 - 1;
+    const t = new TubeBuffer();
+    t.add(at.points, new Array<RGB>(n).fill(colour), new Array<RGB>(n).fill(colour), new Array<number>(n).fill(r), new Array<number>(n).fill(r));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(t.position.slice(0, 3 * t.vertices), 3));
+    g.setIndex(new THREE.BufferAttribute(t.index.slice(0, t.indices), 1));
+    const sleeve = new THREE.Mesh(
+      g,
+      new THREE.MeshBasicMaterial({ color: this.palette.selection, transparent: true, opacity: MARK_SLEEVE_OPACITY, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    sleeve.renderOrder = MARK_ORDER;
+    sleeve.frustumCulled = false;
+    sleeve.userData.mark = true;
+    sleeve.userData.chosen = { ...this.chosenLine, radius: r, segments: n };
+    this.world.add(sleeve);
+    this.chosenDrawn = sleeve;
+    this.needsRender = true;
+  }
+
+  /** For the tests: the selected cable's or spring's sleeve as drawn (its
+   *  kind, index, radius in display units and segments, its colour), or
+   *  null. */
+  get chosenMark(): { kind: string; index: number; radius: number; segments: number; colour: string; pixelM: number } | null {
+    const m = this.chosenDrawn;
+    if (!m) return null;
+    const u = m.userData.chosen as { kind: string; index: number; radius: number; segments: number };
+    return { ...u, colour: "#" + (m.material as THREE.MeshBasicMaterial).color.getHexString(), pixelM: this.pixelM };
+  }
+
+  /** Cord `j`'s length at frame `f` (null: the frame shown; m): the laid
+   *  rope's chords and what its line does not draw (rope.ts, ropeLength
+   *  and `undrawn`), with the part wound on drums; null where it is not
+   *  laid (hidden). */
+  cordLength(j: number, f: Frame | null = null): { total: number; stored: number } | null {
+    const r = f === null || f === this.current ? this.ropes[j] : this.layRopesAt(f)[j];
+    if (!r) return null;
+    const L = ropeLength(r);
+    return { total: L.total + r.undrawn, stored: L.stored };
+  }
+
+  /** Spring `k`'s length at the frame shown (m), between its ends as
+   *  drawn; null where it is not drawn. */
+  springLength(k: number): number | null {
+    const e = this.springAt[k];
+    if (!e) return null;
+    return Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1], e[1][2] - e[0][2]);
   }
 
   private dropEventDrawn(): void {

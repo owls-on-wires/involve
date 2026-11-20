@@ -182,6 +182,10 @@ export function eventSelection(e: RunEvent | null | undefined, mark: EventMark |
   return null;
 }
 
+/** The read-out's hint while nothing is selected (index.html writes
+ *  1.6.0's, "Click a body ... to read its joint"; main.ts sets this one). */
+export const READOUT_HINT = "Click a body, a cable or a spring, or its name in the list, to read it out.";
+
 /** The words for what is selected, for the read-out's clear button
  *  ("clear the selected cable"). */
 export function clearWords(sel: Selection | null): string {

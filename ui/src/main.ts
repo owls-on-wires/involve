@@ -12,7 +12,7 @@ import "./style.css";
 import { addressDue, clampFrame, historyAction, readAddress, runAddress, type OpenCause } from "./address";
 import { largestFree, triad, triadMarks, type Rect } from "./camera";
 import { clockNote } from "./clock";
-import { compareLines, pinTitle, plotCompare, togglePin } from "./compare";
+import { compareLines, elementCompareLines, pinTitle, plotCompare, togglePin } from "./compare";
 import { paintPanels } from "./compose";
 import { imageName, imageScales, scaleLabel, tableColumns, tableCsv, tableHeader, tableName, tableSize, type TableKind } from "./export";
 import { bodiesLine, bodyTip, brandText, cablesLine, springsLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
@@ -20,6 +20,7 @@ import { keyOwner, cameraKey, escapeAction, DoubleClick, pageStep, timelineKey, 
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { clickChooses, cordOrSpring, pickWinner } from "./pick";
+import { SELECTION_KINDS, clearWords, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, READOUT_HINT, type Selection, type SelectionKind } from "./selection";
 import { springTip } from "./spring";
 import { columnSections, hovered as hoveredOf, springWords } from "./components";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
@@ -40,7 +41,7 @@ import { planGlyphs } from "./glyphs";
 import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT, NO_LOAD_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
 import { canCarry, clampOffset, defaultReference, describe, offsetValueText, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
-import { axisSum, bodyCoordinate, bodyForces, coordinateMagnitude, forcesWhy, kindWords, rateFloor, readout, solverRate, speedAt, type JointBody, type Readout, type ReadoutScales } from "./readout";
+import { axisSum, bodyCoordinate, bodyForces, cableReadout, coordinateMagnitude, forcesWhy, kindWords, rateFloor, readout, solverRate, speedAt, springReadout, type ElementReadout, type JointBody, type Readout, type ReadoutScales } from "./readout";
 import { fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotLimits, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type PlotLimit, type Quantity, type RunScale } from "./plot";
 import { Viewer } from "./viewer";
 
@@ -82,10 +83,13 @@ interface State {
   asked: { id: string; frame: number } | null; // the run and frame last asked for (a retry asks again: B-7)
   meshNote: string | null; // the meshes' progress, or why some did not load (U-11, B-8)
   meshNoteError: boolean;
-  // rung N.6 (F-3, F-1): the body chosen for the read-out; the body under
-  // the pointer in the view, and the one whose row the pointer (or the
-  // keyboard's focus) is on - either marks it
-  selected: number | null;
+  // rung N.6 (F-3, F-1): the body under the pointer in the view, and the
+  // one whose row the pointer (or the keyboard's focus) is on - either
+  // marks it.  Rung F.8: what is selected for the read-out, a body, a
+  // cable or a spring (selection.ts), and whether the plot's quantity is
+  // the selection's default (the user's own choice is never replaced)
+  selection: Selection | null;
+  plotAuto: boolean;
   viewHover: number | null;
   rowHover: number | null;
   plot: Quantity | null; // F-2: what the strip plots, or nothing
@@ -111,7 +115,7 @@ const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, timeStep: null, frame: 0, want: 0,
   playing: false, speed: 0, simTime: 0, generation: 0, meshesPending: 0, ready: false, detail: 0,
   error: null, asked: null, meshNote: null, meshNoteError: false,
-  selected: null, viewHover: null, rowHover: null, plot: null, eventShown: null,
+  selection: null, plotAuto: false, viewHover: null, rowHover: null, plot: null, eventShown: null,
   markNames: null, ruler: RULER_OFF, loop: false, pin: null, springs: [],
   springRowHover: null, springViewHover: null,
 };
@@ -253,7 +257,7 @@ function fillBodyList(run: RunSummary): void {
     name.setAttribute("aria-pressed", "false");
     const mesh = b.mesh && "url" in b.mesh ? `${b.mesh.faces.toLocaleString()} faces in the STL` : b.mesh ? b.mesh.error : "no mesh";
     name.title = `${b.name}: ${kindWords(b)}${b.material ? `, ${b.material}` : ""}; ${mesh}. Click to read its joint`;
-    name.addEventListener("click", () => select(S.selected === i ? null : i));
+    name.addEventListener("click", () => choose(toggled(S.selection, { kind: "body", index: i })));
     // a row pointed at, or its name focused from the keyboard, marks its
     // body in the view (F-3's reverse)
     item.addEventListener("pointerenter", () => rowHover(i));
@@ -298,9 +302,14 @@ function fillBodyList(run: RunSummary): void {
       renderEventNote(); // the chosen event's cord hidden: Frame has nothing to frame (L-2)
       saveMemory();
     });
-    const name = document.createElement("div");
+    // the name chooses the cord for the read-out, as a body's does (rung
+    // F.8): a button, so the keyboard and a tap reach it; again, it lets go
+    const name = document.createElement("button");
+    name.type = "button";
     name.className = "component-name";
+    name.setAttribute("aria-pressed", "false");
     cableWords(name, c);
+    name.addEventListener("click", () => choose(toggled(S.selection, { kind: "cable", index: j })));
     item.append(cb, name);
     cl.appendChild(item);
   });
@@ -338,11 +347,14 @@ function fillSpringList(): void {
       renderInfo();
       saveMemory();
     });
-    const name = document.createElement("div");
+    // a button (rung F.8): it chooses the spring for the read-out, as a
+    // body's name does, and the keyboard reaches the hover a pointer gives
+    const name = document.createElement("button");
+    name.type = "button";
     name.className = "component-name";
-    // focusable, so the keyboard reaches the hover a pointer gives
-    name.tabIndex = 0;
+    name.setAttribute("aria-pressed", "false");
     springRowWords(name, s);
+    name.addEventListener("click", () => choose(toggled(S.selection, { kind: "spring", index: k })));
     item.addEventListener("pointerenter", () => springRowHover(k));
     item.addEventListener("pointerleave", () => springRowHover(null));
     name.addEventListener("focus", () => springRowHover(k));
@@ -352,6 +364,8 @@ function fillSpringList(): void {
   });
   if (!S.springs.length) sl.innerHTML = '<div class="list-note">none</div>';
   markSprings();
+  // a spring selected before the list came (or one the new list lacks)
+  choose(S.selection, "kept");
 }
 
 /** A spring's row: its name and stiffness, its ends, damping, rest length
@@ -359,7 +373,7 @@ function fillSpringList(): void {
 function springRowWords(el: HTMLElement, s: SpringInfo): void {
   const w = springWords(s, (m) => fmtLength(m));
   el.innerHTML = `${esc(s.name)}<span class="component-kind">${esc(w.detail)}</span>`;
-  el.title = w.title;
+  el.title = `${w.title}. Click to read its force and length`;
 }
 
 /** The pointer (or the keyboard's focus) on a spring's row, or off it. */
@@ -393,7 +407,8 @@ function cableWords(el: HTMLElement, c: RunSummary["cables"][number]): void {
   el.innerHTML = `${esc(c.name)}<span class="component-kind">${esc(peak)}</span>`;
   el.title = `${c.name}: ${c.points ?? "?"} points, diameter ${c.diameter !== null ? `${fmtLengthNumber(c.diameter)} ${units().length}` : "?"}` +
     (c.break_load ? `, break load ${formatNewtons(c.break_load)}` : "") +
-    (lim !== null && c.safety_factor !== null && c.safety_factor !== 1 ? ` over a safety factor of ${c.safety_factor}` : "");
+    (lim !== null && c.safety_factor !== null && c.safety_factor !== 1 ? ` over a safety factor of ${c.safety_factor}` : "") +
+    ". Click to read its tension and length";
 }
 
 /** The cords' and springs' rows written again (a unit changed); the
@@ -419,24 +434,126 @@ function rowHover(i: number | null): void {
   markBodies();
 }
 
-/** The body chosen for the read-out (null: none), marked in the view and
- *  in the list. */
+/** The body chosen for the read-out (null: none): the test hook's and
+ *  1.6.0's form of `choose`. */
 function select(i: number | null): void {
-  S.selected = i !== null && S.run && i >= 0 && i < S.run.bodies.length ? i : null;
-  markBodies();
-  renderReadout();
+  choose(i === null ? null : { kind: "body", index: i });
 }
 
-/** The marks as the state says: in the view (viewer.ts, setMarks) and on
- *  the rows (`hovered`: pointed at here or in the view; `selected`). */
+/** The name of the element selected, or null. */
+function selectedName(): string | null {
+  const sel = S.selection;
+  if (!sel) return null;
+  if (sel.kind === "body") return S.run?.bodies[sel.index]?.name ?? null;
+  if (sel.kind === "cable") return S.run?.cables[sel.index]?.name ?? null;
+  return S.springs[sel.index]?.name ?? null;
+}
+
+/** The body selected, or null (a cable, a spring or nothing selected). */
+function selectedBody(): number | null {
+  return selectedOf(S.selection, "body");
+}
+
+/** How many of each kind the run has: what a selection is held to. */
+function selectionCounts(): Record<SelectionKind, number> {
+  return { body: S.run?.bodies.length ?? 0, cable: S.run?.cables.length ?? 0, spring: S.springs.length };
+}
+
+/** A spring's index (in the column, /api/nodes' order) in the turns'
+ *  spring series (`meta.springs`, the plot's), or null where the series
+ *  does not name it (not come yet, or refused). */
+function springPlotIndex(k: number): number | null {
+  const name = S.springs[k]?.name;
+  const i = name === undefined ? -1 : (S.store?.springsMeta?.names.indexOf(name) ?? -1);
+  return i >= 0 ? i : null;
+}
+
+/** The selection made (rung F.8, selection.ts): a body, a cable or a
+ *  spring, or nothing.  Marked in the view and on its row, read out on
+ *  the card, the plot's quantity by default where the user has not chosen
+ *  one, its row revealed in the column (`how` "kept": the same selection
+ *  checked again, after a list came in; nothing revealed). */
+function choose(sel: Selection | null, how: "chosen" | "kept" = "chosen"): void {
+  const next = validSelection(sel, selectionCounts());
+  const changed = !sameSelection(next, S.selection);
+  S.selection = next;
+  if (changed || how === "chosen") applyPlotDefault();
+  markBodies();
+  renderReadout();
+  if (how === "chosen") revealSelected();
+  if (changed) fillExport();
+}
+
+/** The plot's quantity after the selection (selection.ts, plotAfterSelect):
+ *  the selected cord's tension or spring's force while the plot shows
+ *  nothing or the last selection's default; the user's choice kept. */
+function applyPlotDefault(): void {
+  const run = S.run;
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null) : [];
+  const keys = new Set(opts.map((o) => o.key));
+  const next = plotAfterSelect(S.selection, S.plot, S.plotAuto, (k) => keys.has(k), springPlotIndex);
+  const same = next.plot === null ? S.plot === null : S.plot !== null && quantityKey(S.plot) === quantityKey(next.plot);
+  S.plotAuto = next.auto;
+  if (same) return;
+  S.plot = next.plot;
+  const sel = $<HTMLSelectElement>("plotQuantity");
+  sel.value = S.plot ? quantityKey(S.plot) : "";
+  plotPointer = null;
+  plotTitle();
+  renderPlot();
+  fillExport();
+}
+
+/** The selected element's row in sight (rung F.8): its section unfolded,
+ *  and, while the Components view is shown, the column scrolled the least
+ *  distance that shows it (selection.ts, revealScroll) - the column's own
+ *  scroll, never the page's, so the view does not move.  The column is not
+ *  opened for it; opened later, it reveals the row then. */
+function revealSelected(): void {
+  const sel = S.selection;
+  if (!sel) return;
+  const sec = kindSection(sel.kind);
+  const head = $(sec.head);
+  if (head.getAttribute("aria-expanded") !== "true") {
+    head.setAttribute("aria-expanded", "true");
+    $(sec.list).hidden = false;
+    queueFitEvents();
+  }
+  if ($("paneBodies").hidden) return;
+  const row = $(sec.list).querySelectorAll<HTMLElement>(".component-item")[sel.index];
+  const box = $("components");
+  if (!row) return;
+  const r = row.getBoundingClientRect();
+  const b = box.getBoundingClientRect();
+  const top = revealScroll({ top: r.top, bottom: r.bottom }, { top: b.top, bottom: b.bottom }, box.scrollTop);
+  if (top !== box.scrollTop) box.scrollTop = top;
+}
+
+/** The marks as the state says: in the view (viewer.ts, setMarks for a
+ *  body, setChosenLine for a cable or a spring) and on the rows
+ *  (`hovered`: pointed at here or in the view; `selected`). */
 function markBodies(): void {
   const hovered = S.rowHover ?? S.viewHover;
-  viewer.setMarks(hovered, S.selected);
+  const body = selectedBody();
+  viewer.setMarks(hovered, body);
+  const line = S.selection && S.selection.kind !== "body" ? { kind: S.selection.kind, index: S.selection.index } : null;
+  viewer.setChosenLine(line);
   document.querySelectorAll<HTMLElement>("#bodyList .component-item").forEach((row, i) => {
     row.classList.toggle("hovered", i === hovered);
-    row.classList.toggle("selected", i === S.selected);
-    row.querySelector(".component-name")?.setAttribute("aria-pressed", String(i === S.selected));
   });
+  for (const kind of SELECTION_KINDS) {
+    const on = selectedOf(S.selection, kind);
+    document.querySelectorAll<HTMLElement>(`#${kindSection(kind).list} .component-item`).forEach((row, i) => {
+      row.classList.toggle("selected", i === on);
+      row.querySelector(".component-name")?.setAttribute("aria-pressed", String(i === on));
+    });
+  }
+  const clear = $("readoutClear");
+  const words = clearWords(S.selection);
+  if (clear.getAttribute("aria-label") !== words) {
+    clear.setAttribute("aria-label", words);
+    clear.title = words;
+  }
 }
 
 /** A body as the read-out and the plot take it (the summary's fields). */
@@ -447,7 +564,7 @@ function jointBodies(): JointBody[] {
 /** The read-out of the chosen body at the frame shown (readout.ts). */
 function currentReadout(frame = S.frame): Readout | null {
   const run = S.run;
-  const i = S.selected;
+  const i = selectedBody();
   if (!run || i === null) return null;
   const bodies = jointBodies();
   const b = bodies[i];
@@ -515,7 +632,47 @@ function runScale(): RunScale {
   return { size, duration: ax ? ax.t1 - ax.t0 : 0, force: forceCache.force };
 }
 
+/** The read-out of the cable or spring selected at a frame (rung F.8,
+ *  readout.ts): a cord's tension (the plot's number) and laid length, a
+ *  spring's force and length from the run's series (the length drawn
+ *  where the series is not read, at the frame shown). */
+function currentElementReadout(frame = S.frame): ElementReadout | null {
+  const run = S.run;
+  const sel = S.selection;
+  if (!run || !sel || sel.kind === "body") return null;
+  const scene = run.kind !== "trajectory";
+  const st = S.store;
+  const shown = frame === S.frame;
+  const f = st?.plotFrame(frame);
+  if (sel.kind === "cable") {
+    const c = run.cables[sel.index];
+    if (!c) return null;
+    const T = scene || !f ? null : valueAt({ kind: "tension", cable: sel.index }, frame, S.axis?.frames ?? 1, (k) => st?.plotFrame(k), (k) => S.axis?.time(k) ?? 0, jointBodies());
+    const raw = shown ? null : (st?.frames[frame] ?? null);
+    const length = shown ? viewer.cordLength(sel.index) : raw ? viewer.cordLength(sel.index, raw) : null;
+    return cableReadout({ name: c.name, scene, tension: T, slack: T !== null && viewer.tensionScale.isSlack(T), length, limit: overloadLimit(c) });
+  }
+  const s = S.springs[sel.index];
+  if (!s) return null;
+  const k = springPlotIndex(sel.index);
+  const fs = k !== null ? f?.springs : undefined;
+  const num = (v: number | undefined): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const force = fs && k !== null ? num(fs.force[k]) : null;
+  const length = (fs && k !== null ? num(fs.length[k]) : null) ?? (shown ? viewer.springLength(sel.index) : null);
+  return springReadout({ name: s.name, scene, stiffness: s.stiffness, rest_length: s.rest_length, force, length });
+}
+
 function renderReadout(): void {
+  const el = currentElementReadout();
+  if (el) {
+    $("readout").hidden = false;
+    $("info").classList.add("reading");
+    $("readoutHint").hidden = true;
+    $("readoutTitle").textContent = el.title;
+    const cmp = pinnedLines();
+    $("readoutLines").innerHTML = el.lines.map((l) => `<div>${esc(l)}</div>`).join("") + cmp.map((l, k) => `<div class="compare${k === 0 ? " compare-head" : ""}">${esc(l)}</div>`).join("");
+    return;
+  }
   const r = currentReadout();
   $("readout").hidden = r === null;
   $("info").classList.toggle("reading", r !== null);
@@ -533,12 +690,20 @@ function renderReadout(): void {
  *  pinned frame not loaded yet. */
 function pinnedLines(): string[] {
   const ax = S.axis;
-  if (S.pin === null || !ax || S.pin === S.frame || !S.store?.has(S.pin) || S.selected === null) return [];
-  const b = jointBodies()[S.selected];
+  if (S.pin === null || !ax || S.pin === S.frame || !S.store?.has(S.pin) || S.selection === null) return [];
+  const at = `frame ${S.pin}, t = ${fmtTime(ax.time(S.pin))}`;
+  if (S.selection.kind !== "body") {
+    // a cable or a spring (rung F.8): each of its values both ways
+    const now = currentElementReadout();
+    const then = currentElementReadout(S.pin);
+    return now && then ? elementCompareLines(now, then, at) : [];
+  }
+  const i = S.selection.index;
+  const b = jointBodies()[i];
   const now = currentReadout();
   const then = currentReadout(S.pin);
   if (!b || !now || !then) return [];
-  return compareLines(b, now, then, `frame ${S.pin}, t = ${fmtTime(ax.time(S.pin))}`, readoutScales(S.selected, b.name));
+  return compareLines(b, now, then, at, readoutScales(i, b.name));
 }
 
 /** The panels that describe a run emptied: under an error page they
@@ -776,6 +941,10 @@ function frameEvent(): boolean {
   const f = eventFrame(eventFramePoints(viewer.eventParts()), viewer.modelSize);
   if (!f) return false;
   viewer.frameSphere(f.centre, f.radius, true);
+  // an event naming a cord or a spring selects it (rung F.8,
+  // selection.ts eventSelection); one naming a body alone selects nothing
+  const chosen = eventSelection(S.events[S.eventShown], markShown, S.springs.map((s) => s.name));
+  if (chosen) choose(chosen);
   return true;
 }
 
@@ -836,7 +1005,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.playing = false;
   S.events = [];
   // a new run: no body chosen, none marked, nothing plotted
-  S.selected = S.viewHover = S.rowHover = null;
+  S.selection = null;
+  S.plotAuto = false;
+  S.viewHover = S.rowHover = null;
   S.plot = null;
   S.eventShown = null;
   S.markNames = null;
@@ -1542,6 +1713,9 @@ function fillPlotOptions(): void {
   if (!opts.some((o) => o.key === want)) S.plot = null;
   sel.value = S.plot ? want : "";
   plotTitle();
+  // the selection's default once the menu offers it (a spring's force
+  // comes with the first chunk's series: rung F.8)
+  if (S.selection && (S.plot === null || S.plotAuto)) applyPlotDefault();
 }
 
 /** The plot menu's title names the quantity chosen in full: the menu is
@@ -1723,6 +1897,8 @@ function setupPlot(): void {
     const run = S.run;
     const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null).find((x) => x.key === sel.value) : undefined;
     S.plot = o?.quantity ?? null;
+    // the user's own choice: a selection never replaces it (rung F.8)
+    S.plotAuto = false;
     plotPointer = null;
     plotTitle();
     renderPlot();
@@ -1852,7 +2028,7 @@ let tapped = false;
  *  the cords and, where both are under the pointer, the one it is on as
  *  drawn, or in front, wins (pick.ts, cordOrSpring); then the body as a
  *  cord meets it. */
-function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; body: number | null; chooses: number | null } {
+function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; body: number | null; chooses: Selection | null } {
   const near = viewer.pick(x, y);
   const spring = viewer.pickSpring(x, y);
   if (spring && cordOrSpring(near, spring) === "spring") {
@@ -1860,7 +2036,7 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
     // so the body it is buried in takes the pointer there (pick.ts)
     const body = viewer.pickBodyHit(x, y);
     const w = pickWinner(spring, body);
-    const chooses = clickChooses(w, null, body);
+    const chooses = clickChooses(w, null, body, { kind: "spring", index: spring.spring });
     return w === "cord" ? { cord: null, spring, body: null, chooses } : { cord: null, spring: null, body: body?.body ?? null, chooses };
   }
   const cord = near;
@@ -1870,10 +2046,10 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
   // the pick's dear part on a large run: features.spec.ts).  A turn wound
   // on a drum asks: the drum's own surface off the turn is the drum's
   // (rung M.2, pick.ts)
-  if (cord && cord.ends.length === 0 && cord.drum === null) return { cord, spring: null, body: null, chooses: null };
+  if (cord && cord.ends.length === 0 && cord.drum === null) return { cord, spring: null, body: null, chooses: { kind: "cable", index: cord.cable } };
   const body = viewer.pickBodyHit(x, y);
   const w = pickWinner(cord, body);
-  const chooses = clickChooses(w, cord, body);
+  const chooses = clickChooses(w, cord, body, cord ? { kind: "cable", index: cord.cable } : null);
   return w === "cord" ? { cord, spring: null, body: null, chooses } : { cord: null, spring: null, body: body?.body ?? null, chooses };
 }
 
@@ -2017,6 +2193,9 @@ let pressStart: { x: number; y: number } | null = null;
 // drag or a press of another button between two clicks makes the next a
 // first click (attempt 1's note 7).
 const doubleClick = new DoubleClick();
+// rung F.8: the selection before the last single click or tap, given back
+// when that click turns out to be the first of a double one
+let beforeClick: Selection | null = null;
 canvas.addEventListener("pointerdown", (ev) => {
   touchStart = ev.pointerType === "touch" ? { x: ev.clientX, y: ev.clientY, t: performance.now() } : null;
   pressStart = ev.pointerType !== "touch" && ev.button === 0 ? { x: ev.clientX, y: ev.clientY } : null;
@@ -2043,14 +2222,19 @@ canvas.addEventListener("pointerup", (ev) => {
       rulerClick(ev.clientX, ev.clientY);
       return;
     }
-    // the second click of a double one fixes the pivot (the first chose
-    // the body under it, as a click does)
-    if (pivotPress(ev.clientX, ev.clientY)) return;
-    // a click on a body (or a turn wound on a drum: the drum) chooses it;
-    // on another cord or on nothing it changes nothing (the read-out is
-    // let go by its own button, the name, or Escape)
+    // the second click of a double one fixes the pivot and selects
+    // nothing: what the first click chose is taken back (rung F.8)
+    if (pivotPress(ev.clientX, ev.clientY)) {
+      choose(beforeClick, "kept");
+      return;
+    }
+    // a click on a body, a cord or a spring (a turn wound on a drum: the
+    // drum) chooses it, and a click on the one chosen lets it go (rung
+    // F.8, selection.ts toggled); on nothing it changes nothing (the
+    // read-out is also let go by its own button, the name, or Escape)
+    beforeClick = S.selection;
     const { chooses } = pickAt(ev.clientX, ev.clientY);
-    if (chooses !== null) select(chooses);
+    if (chooses !== null) choose(toggled(S.selection, chooses));
     return;
   }
   if (!touchStart) return;
@@ -2069,15 +2253,21 @@ canvas.addEventListener("pointerup", (ev) => {
     rulerClick(ev.clientX, ev.clientY);
     return;
   }
-  // a double tap fixes the pivot, as a double-click does (rung B.3)
-  if (pivotPress(ev.clientX, ev.clientY)) return;
+  // a double tap fixes the pivot, as a double-click does (rung B.3), and
+  // selects nothing (rung F.8)
+  if (pivotPress(ev.clientX, ev.clientY)) {
+    choose(beforeClick, "kept");
+    return;
+  }
+  beforeClick = S.selection;
   mouse = { x: ev.clientX, y: ev.clientY };
   tapped = true;
   updateTooltip();
-  // a tap on a body also chooses it, as a click does (F-3, U-6)
+  // a tap on a body, a cord or a spring also chooses it, and a tap on the
+  // one chosen lets it go, as a click does (F-3, U-6; rung F.8)
   const { chooses } = pickAt(ev.clientX, ev.clientY);
   if (chooses !== null) {
-    select(chooses);
+    choose(toggled(S.selection, chooses));
     // the read-out it opens grows the info panel: the tip placed again
     // clear of it (rung N.7; at 360-390 px it lay over the read-out)
     updateTooltip();
@@ -2223,6 +2413,11 @@ function fillExport(): void {
   plotOpt.disabled = S.plot === null;
   plotOpt.textContent = S.plot === null ? "the plotted quantity (none plotted)" : "the plotted quantity";
   if (S.plot === null && what.value === "plot") what.value = "readout";
+  // the read-out table carries the cable or spring selected (rung F.8)
+  const named = selectedName();
+  const readOpt = what.options[1]!;
+  const readText = S.selection && S.selection.kind !== "body" && named ? `every body's read-out and ${named}'s` : "every body's read-out";
+  if (readOpt.textContent !== readText) readOpt.textContent = readText;
   const cols = tableColumnsNow(what.value as TableKind);
   const ax = S.axis;
   const st = S.store;
@@ -2237,7 +2432,7 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
   const run = S.run;
   if (!run || run.kind !== "trajectory") return [];
   const bodies = jointBodies();
-  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null), S.plot ? quantityKey(S.plot) : null, bodies, units());
+  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex));
 }
 
 /** The table as text and its file's name, or null when it has no
@@ -2396,7 +2591,8 @@ function setupControls(): void {
   $("rulerAngle").addEventListener("click", () => rulerMode("angle"));
   $("rulerClear").addEventListener("click", () => setRuler({ mode: S.ruler.mode, points: [] }));
   // F-1: the read-out let go
-  $("readoutClear").addEventListener("click", () => select(null));
+  $("readoutClear").addEventListener("click", () => choose(null));
+  $("readoutHint").textContent = READOUT_HINT;
   setupPlot();
   $<HTMLSelectElement>("detail").addEventListener("change", (e) => {
     S.detail = Number((e.target as HTMLSelectElement).value);
@@ -3091,6 +3287,15 @@ window.__involve = {
   // and the words under it); F-4's view; F-5's triad and grid
   readout: () => ({ value: currentReadout(), shown: $("readout").hidden ? null : ($("readout").textContent ?? "") }),
   select: (i: number | null) => select(i),
+  // rung F.8: the selection, a kind and an index, made as a click makes it
+  // (a second of the same lets it go), and as it stands
+  choose: (kind: SelectionKind | null, index = 0) => choose(kind === null ? null : toggled(S.selection, { kind, index })),
+  selection: () => ({
+    key: selectionKey(S.selection), name: selectedName(), plotAuto: S.plotAuto, chosen: viewer.chosenMark,
+    rows: Object.fromEntries(SELECTION_KINDS.map((k) => [k, [...document.querySelectorAll<HTMLElement>(`#${kindSection(k).list} .component-item`)].map((r) => r.classList.contains("selected"))])),
+    sections: Object.fromEntries(SELECTION_KINDS.map((k) => [k, $(kindSection(k).head).getAttribute("aria-expanded") === "true"])),
+    scroll: $("components").scrollTop,
+  }),
   pickBody: (x: number, y: number) => viewer.pickBody(x, y),
   marks: () => ({ ...viewer.marks, rows: [...document.querySelectorAll<HTMLElement>("#bodyList .component-item")].map((r) => r.className) }),
   plot: () => {
@@ -3274,6 +3479,8 @@ function onToggle(id: PanelId): void {
     remember(VIEW_KEY, wideView ?? "none");
   }
   applyPanels();
+  // the Components view opened: the row selected in sight (rung F.8)
+  if (panels.bodies) revealSelected();
 }
 
 /** The column closed (Escape), the focus given back to the view's icon if
@@ -3327,14 +3534,14 @@ function setupShell(): void {
     if (ev.key !== "Escape" || ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const act = escapeAction({
       inColumn: $("column").contains(document.activeElement), columnOpen: activeOf(panels) !== null,
-      rulerOn: S.ruler.mode !== "off", rulerPoints: S.ruler.points.length, selected: S.selected !== null,
+      rulerOn: S.ruler.mode !== "off", rulerPoints: S.ruler.points.length, selected: S.selection !== null,
     });
     if (act === null) return;
     ev.preventDefault();
     if (act === "column") closeColumn();
     else if (act === "rulerPoints") setRuler({ mode: S.ruler.mode, points: [] });
     else if (act === "rulerOff") setRuler(RULER_OFF);
-    else select(null);
+    else choose(null);
   });
   setupSash();
 }
