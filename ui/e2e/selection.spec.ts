@@ -456,6 +456,31 @@ test("an event's Frame selects the cord or the spring it names, and reveals its 
       console.log(`${kind}: Frame selected ${s.key} (${s.name})`);
       expect(s.key).toBe(expected);
       expect(s.sections[want ? "spring" : "cable"], "its section unfolded").toBe(true);
+      if (!want) {
+        // a loaded cord's read-out: its tension the most along the frame's
+        // cord (the spring fixture's cord is slack throughout, and so is
+        // the event's): the run's most loaded cord (its peak by /api/run)
+        // chosen by its row, at the frame where the plot, its tension by
+        // default, is largest
+        const run = (await (await fetch(`${server.url}api/run?run=${encodeURIComponent(id)}`)).json()) as { cables: { name: string; tension_max: number | null }[] };
+        const j = run.cables.reduce((a, c, i) => ((c.tension_max ?? -1) > (run.cables[a]!.tension_max ?? -1) ? i : a), 0);
+        await showView(p.page, "bodies");
+        await p.page.locator("#cableList .component-name").nth(j).click();
+        expect((await p.sel()).key).toBe(`cable:${j}`);
+        const plot = await p.ev<any>("window.__involve.plot()");
+        expect(plot.key).toBe(`tension:${j}`);
+        const vals = plot.values as (number | null)[];
+        const top = vals.reduce<number>((a, v, i) => (v !== null && v > (vals[a] ?? -Infinity) ? i : a), 0);
+        await p.ev(`window.__involve.seek(${top})`);
+        await p.page.waitForFunction(`window.__involve.state().frame === ${top}`);
+        await p.frames();
+        const lines: string[] = await p.ev("[...document.querySelectorAll('#readoutLines > div')].map((d) => d.textContent)");
+        console.log(`${run.cables[j]!.name} at frame ${top}: ${lines.join(" | ")}`);
+        const tLine = lines.find((l) => l.startsWith("tension"))!;
+        const T = await p.ev<number>(`Math.max(...window.__involve.viewer.current.cables[${j}].tension)`);
+        expect(T, "a loaded cord").toBeGreaterThan(0);
+        expect(Math.abs(si(tLine) - T)).toBeLessThanOrEqual(place(tLine) / 2 + Math.abs(T) * 1e-6);
+      }
       await p.shot(`event_frame_${kind}`);
     }
     expect(p.errors.filter((e) => !/404/.test(e))).toEqual([]);
