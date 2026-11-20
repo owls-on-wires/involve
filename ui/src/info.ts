@@ -18,11 +18,19 @@ export function bodiesLine(total: number, shown: number, faces: number, loading:
  *  drum's turns, a fillet), not the trajectory's (N.3's open item, rung
  *  M.3: "Cables: 9 (108 points)" counted the polyline the frames carry,
  *  which on a tendon run is not what is drawn). */
-export function cablesLine(total: number, shown: number, points: number): string {
+export function cablesLine(total: number, shown: number, points: number, factor = 1): string {
   const vis = shown < total ? `${shown} of ${total} shown` : "";
   const pts = points ? `${points.toLocaleString("en-US")} points drawn` : "";
   const inner = [vis, pts].filter((s) => s).join(", ");
-  return `Cables: ${total}${inner ? ` (${inner})` : ""}`;
+  return `Cables: ${total}${inner ? ` (${inner})` : ""}${widthNote(total, factor)}`;
+}
+
+/** Rung F.7: what the card adds to a kind's line when the width control
+ *  is not 1×, since every cable and spring is otherwise at its true size:
+ *  ", drawn 3× their diameter" (nothing for none of the kind). */
+export function widthNote(total: number, factor: number): string {
+  if (total <= 0 || factor === 1) return "";
+  return `, drawn ${Number(factor.toPrecision(3))}× ${total === 1 ? "its" : "their"} diameter`;
 }
 
 /** The springs' line (rung F.5, 1.7.0; the owner's ruling on attempt 1's
@@ -31,9 +39,9 @@ export function cablesLine(total: number, shown: number, points: number): string
  *  a run with no spring: a "Springs: 0" line on every run's card would
  *  cover more of the model for nothing (the card sits over the view, and
  *  a narrow window drops its counts for that reason, main.ts). */
-export function springsLine(total: number, shown: number): string {
+export function springsLine(total: number, shown: number, factor = 1): string {
   if (total <= 0) return "";
-  return `Springs: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}`;
+  return `Springs: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}${factor === 1 ? "" : `, wire drawn ${Number(factor.toPrecision(3))}× its diameter`}`;
 }
 
 /** The faces a detail level draws for a run: each body's mesh at no more

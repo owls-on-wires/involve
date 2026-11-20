@@ -9,6 +9,8 @@ import {
   saveSettings,
   serialiseSettings,
   settingFields,
+  widthLabel,
+  CORD_WIDTHS,
   type Store,
 } from "./settings";
 import { CAMERA_SCHEMES, bindingsText, touchText } from "./keys";
@@ -120,5 +122,17 @@ describe("the mouse setting (B.3)", () => {
     expect(serialiseSettings(s)).toBe('{"mouse":"fusion"}');
     expect(parseSettings(serialiseSettings(s), FIELDS).mouse).toBe("fusion");
     expect(parseSettings('{"mouse": "blender"}', FIELDS).mouse).toBe("involve");
+  });
+});
+
+// rung F.7: the width control reads an explicit factor over the true size
+describe("the width control's words", () => {
+  it("reads drawn N× its diameter, 1× by default, and the setting's choices say the same", () => {
+    expect(widthLabel("1")).toBe("drawn 1× its diameter");
+    expect(widthLabel(1.5)).toBe("drawn 1.5× its diameter");
+    expect(DEFAULT_SETTINGS.cordWidth).toBe("1");
+    const f = FIELDS.find((x) => x.id === "cordWidth")!;
+    expect(f.options.map((o) => o.value)).toEqual(CORD_WIDTHS);
+    expect(f.options.map((o) => o.label)).toEqual(CORD_WIDTHS.map((v) => `drawn ${v}× its diameter`));
   });
 });

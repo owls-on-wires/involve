@@ -451,6 +451,11 @@ body.narrow #bodyList .component-opacity-value, body.slim #bodyList .component-o
    box sat on the text's baseline, a few pixels above its words' middle) */
 #controls .row > label.check-row { display: flex; align-items: center; }
 #controls .val { min-width: 44px; text-align: right; font-size: var(--fs-xs); color: var(--muted-color); white-space: nowrap; }
+/* rung F.7: the width reads "drawn N× its diameter", too long beside the
+   slider at 360 px: it takes its own line under it, the row's height kept
+   for the label and the slider */
+#controls .row.width-row { flex-wrap: wrap; row-gap: 0; }
+#controls .row.width-row .val { flex-basis: 100%; margin-top: -4px; }
 #clipMode, #clipRef, #detail, #imageScale, #tableWhat { flex: 1; min-width: 0; }
 #controls .checks { flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
 #controls .checks label { min-width: 0; display: flex; align-items: center; gap: var(--sp-1); }

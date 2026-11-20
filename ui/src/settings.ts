@@ -26,6 +26,17 @@ export const SETTINGS_KEY = "involve.settings";
 export type ThemeChoice = "system" | "light" | "dark";
 export type MotionChoice = "system" | "reduce" | "full";
 
+/** The width control's steps (the View's slider and this setting): the
+ *  cables and the springs' wire drawn this many times their diameter. */
+export const CORD_WIDTHS = ["1", "1.5", "2", "3", "4", "6", "8"];
+
+/** What the width control reads (rung F.7: an explicit "drawn N× its
+ *  diameter", 1× by default, since every cable and spring is drawn at its
+ *  true size; until then "Nx", over a 3 px floor). */
+export function widthLabel(v: string | number): string {
+  return `drawn ${Number(Number(v).toPrecision(3))}× its diameter`;
+}
+
 export interface Settings {
   theme: ThemeChoice;
   /** The interface's typeface: a stack of faces every system has (the
@@ -93,7 +104,7 @@ export function settingFields(speedLabels: readonly string[], detailLabels: read
     { id: "timeUnit", group: "Units", label: "Times", help: "The unit of times: the clock, events, the plot; the standard choice gives a run shorter than a second in ms", options: opts([["auto", "s (ms under 1 s)"], ["s", "s"], ["ms", "ms"]]) },
     { id: "timeDigits", group: "Units", label: "Time digits", help: "How many decimals times are shown with", options: digits },
     { id: "speed", group: "Controls open with", label: "Playback speed", help: "The speed a run opens with; Fitted is the one that plays the run in about eight seconds", options: [{ value: "fit", label: "Fitted to the run" }, ...speedLabels.map((l, i) => ({ value: String(i), label: l }))] },
-    { id: "cordWidth", group: "Controls open with", label: "Cable width", help: "The cable width a run opens with", options: ["1", "1.5", "2", "3", "4", "6", "8"].map((v) => ({ value: v, label: `${v}x` })) },
+    { id: "cordWidth", group: "Controls open with", label: "Cable width", help: "The cables and the springs' wire drawn this many times their diameter when a run opens (1×: their true size; under a couple of pixels a hairline carries the colour)", options: CORD_WIDTHS.map((v) => ({ value: v, label: widthLabel(v) })) },
     { id: "detail", group: "Controls open with", label: "Mesh detail", help: "The mesh detail a run opens with: each body at most that share of the server's faces, and fewer faces draw faster on a slow machine (a mesh already under a level's cap is drawn whole, so on a small run the levels can draw alike)", options: detailLabels.map((l, i) => ({ value: String(i), label: l })) },
     { id: "edges", group: "Controls open with", label: "Edges", help: "Whether a run opens with the parts' edges drawn", options: opts([["on", "Drawn"], ["off", "Hidden"]]) },
     { id: "up", group: "View", label: "Up", help: "The world's direction drawn up the screen: against gravity (the scene's up), or a world axis", options: opts([["gravity", "Against gravity"], ["z", "+Z"], ["y", "+Y"], ["x", "+X"]]) },

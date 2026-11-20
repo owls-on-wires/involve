@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bodiesLine, brandText, cablesLine, detailLabel, emptyRootText, meshFailure, meshProgress, springsLine } from "./info";
+import { bodiesLine, brandText, cablesLine, detailLabel, emptyRootText, meshFailure, meshProgress, springsLine, widthNote } from "./info";
 
 describe("the info panel's lines (B-9)", () => {
   it("counts what is shown, not what is hidden", () => {
@@ -16,6 +16,19 @@ describe("the info panel's lines (B-9)", () => {
     expect(springsLine(2, 1)).toBe("Springs: 2 (1 of 2 shown)");
     expect(springsLine(2, 0)).toBe("Springs: 2 (0 of 2 shown)");
     expect(springsLine(0, 0)).toBe("");
+  });
+
+  // rung F.7: every cable and spring at its true size; the card says so
+  // when the width control draws them wider
+  it("says when the width control draws the cables and the springs' wire wider than they are", () => {
+    expect(cablesLine(3, 3, 15, 1)).toBe("Cables: 3 (15 points drawn)");
+    expect(cablesLine(3, 3, 15, 3)).toBe("Cables: 3 (15 points drawn), drawn 3× their diameter");
+    expect(cablesLine(1, 1, 0, 1.5)).toBe("Cables: 1, drawn 1.5× its diameter");
+    expect(cablesLine(0, 0, 0, 4)).toBe("Cables: 0");
+    expect(springsLine(2, 2, 1)).toBe("Springs: 2");
+    expect(springsLine(2, 1, 8)).toBe("Springs: 2 (1 of 2 shown), wire drawn 8× its diameter");
+    expect(springsLine(0, 0, 8)).toBe("");
+    expect(widthNote(2, 1)).toBe("");
   });
 });
 
