@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CABLE_COLOURING_HELP,
   DEFAULT_SETTINGS,
   SETTINGS_KEY,
   loadSettings,
@@ -134,5 +135,19 @@ describe("the width control's words", () => {
     const f = FIELDS.find((x) => x.id === "cordWidth")!;
     expect(f.options.map((o) => o.value)).toEqual(CORD_WIDTHS);
     expect(f.options.map((o) => o.label)).toEqual(CORD_WIDTHS.map((v) => `drawn ${v}× its diameter`));
+  });
+});
+
+// rung F.9: the cables' colouring, a control a run opens with
+describe("the cables' colouring", () => {
+  it("opens by tension; its choices are the two the viewer draws; a stored scene choice is kept and anything else is the default", () => {
+    expect(DEFAULT_SETTINGS.cableColours).toBe("tension");
+    const f = FIELDS.find((x) => x.id === "cableColours")!;
+    expect(f.group).toBe("Controls open with");
+    expect(f.options.map((o) => o.value)).toEqual(["tension", "scene"]);
+    expect(f.help).toBe(CABLE_COLOURING_HELP);
+    expect(parseSettings('{"cableColours":"scene"}', FIELDS).cableColours).toBe("scene");
+    expect(parseSettings('{"cableColours":"rainbow"}', FIELDS).cableColours).toBe("tension");
+    expect(serialiseSettings({ ...DEFAULT_SETTINGS, cableColours: "scene" })).toBe('{"cableColours":"scene"}');
   });
 });

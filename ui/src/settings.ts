@@ -6,7 +6,8 @@
 //
 // The list is 1.1.0's (N.7, owner item 11's default) with the audit's
 // one addition, the defaults the controls open with (the U-7 ruling:
-// speed, cord width, mesh detail, edges), and nothing else: each is a
+// speed, cord width, mesh detail, edges; rung F.9 added the cables'
+// colouring beside them, a View control as they are), and nothing else: each is a
 // thing someone would change - a light room, a small or a large screen, a
 // shop that works in inches, a slow machine (mesh detail), a reader who
 // gets seasick (reduced motion).  It is not a place for every control:
@@ -19,6 +20,7 @@
 // page's life and the app works as it would on a first visit.
 
 import { CAMERA_SCHEMES, bindingsText, touchText, type MouseScheme } from "./keys";
+import type { CableColouring } from "./theme";
 
 /** Where the settings are kept (one JSON object). */
 export const SETTINGS_KEY = "involve.settings";
@@ -36,6 +38,11 @@ export const CORD_WIDTHS = ["1", "1.5", "2", "3", "4", "6", "8"];
 export function widthLabel(v: string | number): string {
   return `drawn ${Number(Number(v).toPrecision(3))}× its diameter`;
 }
+
+/** What the cables' colouring does, in a sentence (the setting's and the
+ *  View control's title, rung F.9). */
+export const CABLE_COLOURING_HELP =
+  "Cables coloured by their tension (each at its largest now), or in the scene's colours, the route's grey where the scene gives a cable none; a scene alone, with no tension to show, is drawn in the scene's colours";
 
 export interface Settings {
   theme: ThemeChoice;
@@ -62,6 +69,10 @@ export interface Settings {
   /** Index into the mesh detail menu (main.ts's DETAIL_FRACTIONS). */
   detail: "0" | "1" | "2";
   edges: "on" | "off";
+  /** How a run's cables open coloured (rung F.9, the View's "colour
+   *  cables by"): by their tension, a run's main reading, or by the
+   *  scene's colours (the route's grey where a cable has none). */
+  cableColours: CableColouring;
   /** The world's direction drawn up the screen: against gravity (the
    *  scene's own up), or a world axis whatever gravity says. */
   up: "gravity" | "z" | "y" | "x";
@@ -106,6 +117,7 @@ export function settingFields(speedLabels: readonly string[], detailLabels: read
     { id: "speed", group: "Controls open with", label: "Playback speed", help: "The speed a run opens with; Fitted is the one that plays the run in about eight seconds", options: [{ value: "fit", label: "Fitted to the run" }, ...speedLabels.map((l, i) => ({ value: String(i), label: l }))] },
     { id: "cordWidth", group: "Controls open with", label: "Cable width", help: "The cables and the springs' wire drawn this many times their diameter when a run opens (1×: their true size; under a couple of pixels a hairline carries the colour)", options: CORD_WIDTHS.map((v) => ({ value: v, label: widthLabel(v) })) },
     { id: "detail", group: "Controls open with", label: "Mesh detail", help: "The mesh detail a run opens with: each body at most that share of the server's faces, and fewer faces draw faster on a slow machine (a mesh already under a level's cap is drawn whole, so on a small run the levels can draw alike)", options: detailLabels.map((l, i) => ({ value: String(i), label: l })) },
+    { id: "cableColours", group: "Controls open with", label: "Cable colours", help: CABLE_COLOURING_HELP, options: opts([["tension", "By tension"], ["scene", "The scene's"]]) },
     { id: "edges", group: "Controls open with", label: "Edges", help: "Whether a run opens with the parts' edges drawn", options: opts([["on", "Drawn"], ["off", "Hidden"]]) },
     { id: "up", group: "View", label: "Up", help: "The world's direction drawn up the screen: against gravity (the scene's up), or a world axis", options: opts([["gravity", "Against gravity"], ["z", "+Z"], ["y", "+Y"], ["x", "+X"]]) },
     { id: "grid", group: "View", label: "Grid", help: "The floor grid under the model", options: opts([["on", "Shown"], ["off", "Hidden"]]) },
@@ -144,6 +156,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   cordWidth: "1",
   detail: "0",
   edges: "on",
+  cableColours: "tension",
   up: "gravity",
   grid: "on",
   mouse: "involve",

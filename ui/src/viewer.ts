@@ -31,7 +31,7 @@ import type { BodyInfo, CableInfo, NodeInfo, RunSummary, SpringInfo } from "./ap
 import type { Frame } from "./decode";
 import type { MeshData } from "./decode";
 import { TensionScale, cableLook, type CableLook, type RGB } from "./tension";
-import { MARK_EMISSIVE, PALETTES, type Palette } from "./theme";
+import { LIGHTING, MARK_EMISSIVE, PALETTES, bodyColour, bodyMarks, boxColour, cableColour, springColour, type CableColouring, type Palette } from "./theme";
 import { EASE_MS, poseAt, type Ease, type Pose } from "./motion";
 import {
   CHORD_FRACTION,
@@ -367,6 +367,10 @@ export class Viewer {
   showEdges = true;
   current: Frame | null = null;
   private routeOnly = false;
+  /** How the cables are coloured (rung F.9, the View's "colour cables
+   *  by"): their tension, or the scene's colours; a scene alone draws the
+   *  scene's whatever this says (theme.ts cableColour). */
+  private cableBy: CableColouring = "tension";
   private needsRender = true;
   // U-2: the part of the window no panel covers (main.ts measures it), and
   // whether the camera's picture is centred there (home() and the views
@@ -454,8 +458,10 @@ export class Viewer {
     this.renderer.localClippingEnabled = true;
     container.appendChild(this.renderer.domElement);
 
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.5));
-    for (const [p, i] of [[[1, 1, 1], 0.8], [[-1, -1, -1], 0.4], [[0, 1, 0], 0.3]] as const) {
+    // the lights theme.ts reads too (rung F.9: a lit surface's range,
+    // litFactors, is derived from them for the marks over a scene's colour)
+    this.scene.add(new THREE.AmbientLight(0xffffff, LIGHTING.ambient));
+    for (const { dir: p, intensity: i } of LIGHTING.directional) {
       const d = new THREE.DirectionalLight(0xffffff, i);
       d.position.set(p[0], p[1], p[2]);
       this.scene.add(d);
@@ -1017,7 +1023,8 @@ export class Viewer {
     this.up = this.upAxis ? new THREE.Vector3(...this.upAxis) : this.gravityUp.clone();
 
     for (const b of run.bodies) {
-      const material = new THREE.MeshPhongMaterial({ color: b.colour, side: THREE.DoubleSide });
+      // the scene's colour when it gives one, the kind's otherwise (rung F.9)
+      const material = new THREE.MeshPhongMaterial({ color: bodyColour(b).colour!, side: THREE.DoubleSide });
       const object = new THREE.Group();
       object.name = b.name;
       this.world.add(object);
@@ -1366,7 +1373,7 @@ export class Viewer {
       this.paintMark(b, i); // the edges in the theme's colour, marked or not
       for (const m of b.glyphMaterials) {
         if (m.userData.outline && (m instanceof THREE.LineBasicMaterial || m instanceof THREE.LineDashedMaterial)) {
-          m.color.set(b.info.colour).lerp(mix, GLYPH_LINE_LIGHTEN);
+          m.color.set(bodyColour(b.info).colour!).lerp(mix, GLYPH_LINE_LIGHTEN);
         }
       }
     }
@@ -1547,7 +1554,7 @@ export class Viewer {
       return m;
     }
     // a wrap or a drum: a see-through cylinder and its dashed outline
-    const colour = new THREE.Color(b.info.colour);
+    const colour = new THREE.Color(bodyColour(b.info).colour!);
     const group = new THREE.Group();
     group.name = `${b.info.name}:${g.role}`;
     const fillMat = new THREE.MeshPhongMaterial({
@@ -1896,7 +1903,12 @@ export class Viewer {
       // colour only for a cable wholly wound; the radius r0 throughout
       const look = cableLook(this.scale, r.tA, r.tB, r.kind, routeOnly);
       this.cordLook[j] = look;
-      const c = look.kind === "route" ? route : look.kind === "stored" ? stored : look.colour;
+      // by the scene's colour (rung F.9) when the View says so or there is
+      // no frame, the route's grey where the scene gives none; by its
+      // tension's look otherwise, as before
+      const use = cableColour(info?.color, this.cableBy, routeOnly, this.palette);
+      const own: RGB | null = use.colour === null ? null : new THREE.Color(use.colour).toArray([0, 0, 0]) as RGB;
+      const c = own ?? (look.kind === "route" ? route : look.kind === "stored" ? stored : look.colour);
       const S = r.kind.length;
       for (let s = 0; s < S; s++) {
         const o = 3 * s;
@@ -1922,6 +1934,42 @@ export class Viewer {
     if (this.eventMark?.cable !== null && this.eventMark?.cable !== undefined) this.layEventMark();
     // the springs with the cords: the same frame, the same pixel size
     this.laySprings(f);
+  }
+
+  /** How the cables are coloured (rung F.9): by their tension (a run's
+   *  main reading, the default) or by the scene's colours. */
+  setCableColouring(by: CableColouring): void {
+    if (by === this.cableBy) return;
+    this.cableBy = by;
+    this.layCables(this.current);
+    this.needsRender = true;
+  }
+
+  get cableColouring(): CableColouring {
+    return this.cableBy;
+  }
+
+  /** For the tests (rung F.9): each body's, cable's and spring's colour as
+   *  drawn now ("#rrggbb"; a cable's its first segment's, null where it is
+   *  not laid), and each body's marks. */
+  get drawnColours(): { bodies: string[]; cables: (string | null)[]; springs: (string | null)[]; marks: { edges: string; selection: string; event: string }[] } {
+    const hex = (r: number, g: number, b: number): string => "#" + new THREE.Color(r, g, b).getHexString();
+    const cables: (string | null)[] = this.cableInfo.map(() => null);
+    for (let k = this.segCount - 1; k >= 0; k--) {
+      const j = this.segCable[k]!;
+      cables[j] = hex(this.segColour[6 * k]!, this.segColour[6 * k + 1]!, this.segColour[6 * k + 2]!);
+    }
+    return {
+      bodies: this.bodies.map((b) => "#" + b.material.color.getHexString()),
+      cables,
+      springs: this.springInfo.map((s, k) => (this.springVerts[k] ? springColour(s.color, this.palette).colour : null)),
+      marks: this.bodies.map((_, i) => this.marksOf(i)),
+    };
+  }
+
+  /** For the tests (rung F.9): the selection box's colour as drawn, or null. */
+  get selectBoxColour(): string | null {
+    return this.selectBox ? "#" + (this.selectBox.material as THREE.LineBasicMaterial).color.getHexString() : null;
   }
 
   /** The scene's springs to draw (rung E.3, 1.6.0; spring.ts), laid at
@@ -1955,13 +2003,12 @@ export class Viewer {
       this.layChosen();
       return;
     }
-    const colour: RGB = [0, 0, 0];
-    new THREE.Color(this.palette.spring).toArray(colour);
-    // the hovered spring (rung F.5: its row or its coil under the pointer)
-    // moved away from the background until it is told from the others
-    // (components.ts, springMarkColour): lighter on black, darker on white
-    const marked: RGB = [0, 0, 0];
-    new THREE.Color(springMarkColour(this.palette)).toArray(marked);
+    // each in the scene's colour where it gives one, the theme's magenta
+    // otherwise (rung F.9); the hovered spring (rung F.5: its row or its
+    // coil under the pointer) moved away from the background until it is
+    // told from its own colour (components.ts, springMarkColour), and the
+    // other way where that runs out (a white spring on black)
+    const rgb = (c: string): RGB => new THREE.Color(c).toArray([0, 0, 0]) as RGB;
     let m = 0;
     this.springSegSpan = this.springInfo.map(() => [0, 0]);
     this.springSpan = this.springInfo.map(() => null);
@@ -1969,7 +2016,8 @@ export class Viewer {
       const z = this.springCoil[k];
       if (!e || !z) return;
       const c = coil(e[0], e[1], helixRadius(z), z.turns);
-      const col = k === this.springMarked ? marked : colour;
+      const own = springColour(this.springInfo[k]?.color, this.palette).colour!;
+      const col = rgb(k === this.springMarked ? springMarkColour(this.palette, own) : own);
       const wire = cordRadius(z.wire / 2, this.thickness);
       this.springVerts[k] = t.addCable(c, col, wire);
       this.springSpan[k] = this.springVerts[k]! > 0 ? t.spans[t.spans.length - 1]! : null;
@@ -2448,7 +2496,7 @@ export class Viewer {
     // marked, the lightened surface lost on a small or hidden part)
     if (was !== selected) {
       this.dropBox("select");
-      if (selected !== null) this.selectBox = this.markBox(selected, this.palette.selection);
+      if (selected !== null) this.selectBox = this.markBox(selected, this.marksOf(selected).selection);
     }
     this.needsRender = true;
   }
@@ -2495,18 +2543,19 @@ export class Viewer {
   private boxesFor(i: number): void {
     if (i === this.selected) {
       this.dropBox("select");
-      this.selectBox = this.markBox(i, this.palette.selection);
+      this.selectBox = this.markBox(i, this.marksOf(i).selection);
     }
     if (this.eventMark?.body === i) {
       this.dropBox("event");
-      this.eventBox = this.markBox(i, this.palette.eventMark);
+      this.eventBox = this.markBox(i, this.marksOf(i).event);
     }
   }
 
   /** The boxes in the theme's colours. */
   private paintBoxes(): void {
-    if (this.selectBox) (this.selectBox.material as THREE.LineBasicMaterial).color.set(this.palette.selection);
-    if (this.eventBox) (this.eventBox.material as THREE.LineBasicMaterial).color.set(this.palette.eventMark);
+    if (this.selectBox && this.selected !== null) (this.selectBox.material as THREE.LineBasicMaterial).color.set(this.marksOf(this.selected).selection);
+    const eb = this.eventMark?.body;
+    if (this.eventBox && eb !== null && eb !== undefined) (this.eventBox.material as THREE.LineBasicMaterial).color.set(this.marksOf(eb).event);
     for (const o of this.eventDrawn) {
       if (o instanceof THREE.Mesh) (o.material as THREE.MeshBasicMaterial).color.set(this.palette.eventMark);
     }
@@ -2518,7 +2567,7 @@ export class Viewer {
   setEventMark(m: EventMark | null): void {
     this.eventMark = m;
     this.dropBox("event");
-    if (m?.body !== null && m?.body !== undefined) this.eventBox = this.markBox(m.body, this.palette.eventMark);
+    if (m?.body !== null && m?.body !== undefined) this.eventBox = this.markBox(m.body, this.marksOf(m.body).event);
     this.layEventMark();
     this.needsRender = true;
   }
@@ -2570,8 +2619,12 @@ export class Viewer {
     this.dropChosen();
     const at = this.chosenPoints();
     if (!at) return;
+    // the selection colour, moved the least step that shows over a line
+    // in a scene's colour (rung F.9, theme.ts boxColour); a cord coloured
+    // by its tension keeps the palette's, as before
+    const sel = this.chosenSleeveColour();
     const colour: RGB = [0, 0, 0];
-    new THREE.Color(this.palette.selection).toArray(colour);
+    new THREE.Color(sel).toArray(colour);
     const r = Math.max(MARK_SLEEVE_RADII * at.r0, (MARK_SLEEVE_PX / 2) * this.pixelM);
     const n = at.points.length / 3 - 1;
     const t = new TubeBuffer();
@@ -2581,7 +2634,7 @@ export class Viewer {
     g.setIndex(new THREE.BufferAttribute(t.index.slice(0, t.indices), 1));
     const sleeve = new THREE.Mesh(
       g,
-      new THREE.MeshBasicMaterial({ color: this.palette.selection, transparent: true, opacity: MARK_SLEEVE_OPACITY, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: sel, transparent: true, opacity: MARK_SLEEVE_OPACITY, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
     );
     sleeve.renderOrder = MARK_ORDER;
     sleeve.frustumCulled = false;
@@ -2590,6 +2643,14 @@ export class Viewer {
     this.world.add(sleeve);
     this.chosenDrawn = sleeve;
     this.needsRender = true;
+  }
+
+  /** The selected cable's or spring's sleeve colour (rung F.9). */
+  private chosenSleeveColour(): string {
+    const c = this.chosenLine;
+    if (!c) return this.palette.selection;
+    const line = c.kind === "spring" ? springColour(this.springInfo[c.index]?.color, this.palette).colour : cableColour(this.cableInfo[c.index]?.color, this.cableBy, this.routeOnly, this.palette).colour;
+    return line === null ? this.palette.selection : boxColour(this.palette, this.palette.selection, line);
   }
 
   /** For the tests: the selected cable's or spring's sleeve as drawn (its
@@ -3071,7 +3132,15 @@ export class Viewer {
     const e = i === this.selected ? SELECTED_EMISSIVE : i === this.hovered ? HOVER_EMISSIVE : 0x000000;
     b.material.emissive.setHex(e);
     for (const m of b.glyphMaterials) if (m instanceof THREE.MeshPhongMaterial) m.emissive.setHex(e);
-    if (b.edges) (b.edges.material as THREE.LineBasicMaterial).color.set(marked ? this.palette.markedEdges : this.palette.edges);
+    if (b.edges) (b.edges.material as THREE.LineBasicMaterial).color.set(marked ? this.marksOf(i).edges : this.palette.edges);
+  }
+
+  /** Body `i`'s marks in the theme (rung F.9, theme.ts bodyMarks): the
+   *  palette's for a body coloured by its kind, measured to show on a
+   *  scene's colour otherwise. */
+  private marksOf(i: number): { edges: string; selection: string; event: string } {
+    const b = this.bodies[i];
+    return b ? bodyMarks(this.palette, bodyColour(b.info)) : { edges: this.palette.markedEdges, selection: this.palette.selection, event: this.palette.eventMark };
   }
 
   /** The marks as set, for the tests. */

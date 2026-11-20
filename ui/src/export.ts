@@ -69,14 +69,31 @@ export function columnUnit(q: Quantity, bodies: readonly JointBody[], u: Units):
   }
 }
 
+/** A quantity's element's colour as the scene gives it (rung F.9: a
+ *  body's, a cable's or a spring's `color`, "#rrggbb"), null where it
+ *  gives none or the quantity is no one element's (a stop). */
+export type ColourOf = (q: Quantity) => string | null;
+
+/** A column's words with its element's scene colour after the element's
+ *  name (rung F.9: the export names the colour where it names the
+ *  element), "Weight (#c0ffee): travel"; the words as they were where the
+ *  scene gives no colour, so a scene without colours is written as 1.6.0
+ *  wrote it. */
+export function withColour(words: string, colour: string | null): string {
+  if (colour === null) return words;
+  const at = words.indexOf(": ");
+  return at < 0 ? `${words} (${colour})` : `${words.slice(0, at)} (${colour})${words.slice(at)}`;
+}
+
 /** A quantity's column: its menu words (plot.ts `quantityOptions`, their
  *  unit after the last comma) with the unit in brackets, and its
  *  conversion from what `valueAt` gives.  A force is N under "auto" too: a
- *  column has one unit, not mN under 1 N. */
-export function column(o: QuantityOption, bodies: readonly JointBody[], u: Units): Column {
+ *  column has one unit, not mN under 1 N.  `colourOf`: its element's scene
+ *  colour, named after the element (rung F.9, withColour). */
+export function column(o: QuantityOption, bodies: readonly JointBody[], u: Units, colourOf: ColourOf = () => null): Column {
   const q = o.quantity;
   const unit = columnUnit(q, bodies, u);
-  const name = o.label.endsWith(`, ${unit}`) ? o.label.slice(0, -(unit.length + 2)) : o.label;
+  const name = withColour(o.label.endsWith(`, ${unit}`) ? o.label.slice(0, -(unit.length + 2)) : o.label, colourOf(q));
   const lbf = forceUnitName(u) === "lbf";
   let convert: (v: number) => number = (v) => v;
   if (lbf && (q.kind === "tension" || q.kind === "stop" || q.kind === "spring_force" || (q.kind === "drive" && isLinear(bodies[q.body]?.kind ?? "")))) convert = (v) => v / N_PER_LBF;
@@ -96,13 +113,13 @@ export type TableKind = "plot" | "readout";
  *  (selection.ts, selectionQuantities: a cord's tension, a spring's force
  *  and length), which the read-out table carries after the bodies' as the
  *  card reads them out (rung F.8). */
-export function tableColumns(kind: TableKind, opts: readonly QuantityOption[], plotted: string | null, bodies: readonly JointBody[], u: Units, selected: readonly string[] = []): Column[] {
+export function tableColumns(kind: TableKind, opts: readonly QuantityOption[], plotted: string | null, bodies: readonly JointBody[], u: Units, selected: readonly string[] = [], colourOf: ColourOf = () => null): Column[] {
   const ofLine = (o: QuantityOption): boolean => o.quantity.kind === "tension" || o.quantity.kind === "spring_force" || o.quantity.kind === "spring_length";
   const chosen =
     kind === "plot"
       ? opts.filter((o) => o.key === plotted)
       : [...opts.filter((o) => !ofLine(o)), ...selected.map((k) => opts.find((o) => o.key === k && ofLine(o))).filter((o): o is QuantityOption => o !== undefined)];
-  return chosen.map((o) => column(o, bodies, u));
+  return chosen.map((o) => column(o, bodies, u, colourOf));
 }
 
 /** The time column's unit: the clock's (units.ts `timeInMs`, the run's span). */

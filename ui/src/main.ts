@@ -22,23 +22,23 @@ import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, mor
 import { clickChooses, cordOrSpring, pickWinner } from "./pick";
 import { SELECTION_KINDS, clearWords, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, READOUT_HINT, type Selection, type SelectionKind } from "./selection";
 import { springTip } from "./spring";
-import { columnSections, hovered as hoveredOf, springWords } from "./components";
+import { COLUMN_KINDS, columnColours, columnSections, hovered as hoveredOf, springWords, type ColumnKind } from "./components";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
 import { eventFrame, eventFramePoints, eventState } from "./eventframe";
 import { MEMORY_KEY, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
 import { failureStatus, retryDelay, retryable } from "./retry";
-import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type SpringInfo, type RunListing, type RunSummary } from "./api";
-import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, widthLabel, type SettingId, type Settings, type Store } from "./settings";
+import { ApiError, decodeColor, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type SpringInfo, type RunListing, type RunSummary } from "./api";
+import { CABLE_COLOURING_HELP, DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, widthLabel, type SettingId, type Settings, type Store } from "./settings";
 import { undrawnNote } from "./rope";
 import { clockTime, fmtLength, fmtLengthNumber, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
 import { currentRow, eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowValues } from "./events";
-import { PALETTES } from "./theme";
+import { PALETTES, colourWords, type CableColouring, type ColourUse } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
 import { SPEEDS, TimeAxis, defaultSpeed, endAction, eventTolerance } from "./playback";
 import { planGlyphs } from "./glyphs";
-import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT, NO_LOAD_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
+import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT, NO_LOAD_TEXT, SCENE_COLOURS_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
 import { canCarry, clampOffset, defaultReference, describe, offsetValueText, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
 import { axisSum, bodyCoordinate, bodyForces, cableReadout, coordinateMagnitude, forcesWhy, kindWords, rateFloor, readout, solverRate, speedAt, springReadout, type ElementReadout, type JointBody, type Readout, type ReadoutScales } from "./readout";
@@ -243,10 +243,9 @@ function fillBodyList(run: RunSummary): void {
       renderInfo();
       saveMemory();
     });
-    const sw = document.createElement("div");
-    sw.className = "component-color";
-    sw.style.background = b.colour;
-    sw.title = `${b.kind} (colour by kind)`;
+    // the colour it is drawn in and where it came from (rung F.9:
+    // paintSwatches, the scene's or the kind's)
+    const sw = swatch();
     // the name chooses the body for the read-out (F-1, F-3): a button, so
     // the keyboard and a tap reach it; pressed again, it lets go
     const name = document.createElement("button");
@@ -256,7 +255,7 @@ function fillBodyList(run: RunSummary): void {
     name.innerHTML = `${esc(b.name)}<span class="component-kind">${esc(kindWords(b))}</span>`;
     name.setAttribute("aria-pressed", "false");
     const mesh = b.mesh && "url" in b.mesh ? `${b.mesh.faces.toLocaleString()} faces in the STL` : b.mesh ? b.mesh.error : "no mesh";
-    name.title = `${b.name}: ${kindWords(b)}${b.material ? `, ${b.material}` : ""}; ${mesh}. Click to read its joint`;
+    name.title = `${b.name}: ${kindWords(b)}${b.material ? `, ${b.material}` : ""}, ${colourWords(bodyUse(i))}; ${mesh}. Click to read its joint`;
     name.addEventListener("click", () => choose(toggled(S.selection, { kind: "body", index: i })));
     // a row pointed at, or its name focused from the keyboard, marks its
     // body in the view (F-3's reverse)
@@ -312,9 +311,9 @@ function fillBodyList(run: RunSummary): void {
     name.type = "button";
     name.className = "component-name";
     name.setAttribute("aria-pressed", "false");
-    cableWords(name, c);
+    cableWords(name, c, j);
     name.addEventListener("click", () => choose(toggled(S.selection, { kind: "cable", index: j })));
-    item.append(cb, name);
+    item.append(cb, swatch(), name);
     cl.appendChild(item);
   });
   if (!run.cables.length) cl.innerHTML = '<div class="list-note">none</div>';
@@ -322,6 +321,70 @@ function fillBodyList(run: RunSummary): void {
 
   fillSpringList();
   $("springCount").textContent = count("springs");
+  paintSwatches();
+}
+
+// ---- the colours (rung F.9: colours from the scene) -------------------------
+
+/** How the cables are coloured now (the View's menu, the setting's
+ *  default when a run opens). */
+function cableColouring(): CableColouring {
+  return viewer.cableColouring;
+}
+
+/** Each row's colour as drawn and its source (components.ts
+ *  columnColours), in the theme shown. */
+function colourUses(): Record<ColumnKind, ColourUse[]> | null {
+  const run = S.run;
+  if (!run) return null;
+  return columnColours(run, S.springs, cableColouring(), run.kind !== "trajectory", PALETTES[theme]);
+}
+
+function useOf(kind: ColumnKind, i: number): ColourUse {
+  return colourUses()?.[kind][i] ?? { colour: null, source: "tension" };
+}
+const bodyUse = (i: number): ColourUse => useOf("bodies", i);
+
+/** A row's swatch: what paintSwatches colours. */
+function swatch(): HTMLElement {
+  const sw = document.createElement("div");
+  sw.className = "component-color";
+  sw.setAttribute("role", "img");
+  return sw;
+}
+
+/** Each row's swatch in the colour its element is drawn in, its title and
+ *  name for a screen reader the colour and where it came from
+ *  (theme.ts colourWords); a cable coloured by its tension shows the
+ *  run's scale. */
+function paintSwatches(): void {
+  const uses = colourUses();
+  if (!uses) return;
+  const lists: Record<ColumnKind, string> = { bodies: "bodyList", cables: "cableList", springs: "springList" };
+  for (const kind of COLUMN_KINDS) {
+    document.querySelectorAll<HTMLElement>(`#${lists[kind]} .component-item`).forEach((row, i) => {
+      const u = uses[kind][i];
+      const sw = row.querySelector<HTMLElement>(".component-color");
+      if (!u || !sw) return;
+      sw.style.background = u.colour ?? viewer.tensionScale.cssGradient();
+      const words = colourWords(u);
+      sw.title = words;
+      sw.setAttribute("aria-label", words);
+      sw.dataset.source = u.source;
+      sw.dataset.colour = u.colour ?? "";
+    });
+  }
+}
+
+/** The View's "colour cables by" (rung F.9): the cables drawn again, the
+ *  column's swatches and words, the legend and the hover say it. */
+function setCableColouring(by: CableColouring): void {
+  viewer.setCableColouring(by);
+  $<HTMLSelectElement>("cableColours").value = by;
+  paintSwatches();
+  refreshCableWords();
+  if (legendArgs) fillLegend(legendArgs.run, legendArgs.drums);
+  updateTooltip();
 }
 
 /** The springs' rows (rung F.5, 1.7.0; the peer rule, CONTRIBUTING's
@@ -358,16 +421,17 @@ function fillSpringList(): void {
     name.type = "button";
     name.className = "component-name";
     name.setAttribute("aria-pressed", "false");
-    springRowWords(name, s);
+    springRowWords(name, s, k);
     name.addEventListener("click", () => choose(toggled(S.selection, { kind: "spring", index: k })));
     item.addEventListener("pointerenter", () => springRowHover(k));
     item.addEventListener("pointerleave", () => springRowHover(null));
     name.addEventListener("focus", () => springRowHover(k));
     name.addEventListener("blur", () => springRowHover(null));
-    item.append(cb, name);
+    item.append(cb, swatch(), name);
     sl.appendChild(item);
   });
   if (!S.springs.length) sl.innerHTML = '<div class="list-note">none</div>';
+  paintSwatches();
   markSprings();
   // a spring selected before the list came (or one the new list lacks)
   choose(S.selection, "kept");
@@ -375,10 +439,11 @@ function fillSpringList(): void {
 
 /** A spring's row: its name and stiffness, its ends, damping, rest length
  *  and travel in its title, in the settings' units (components.ts). */
-function springRowWords(el: HTMLElement, s: SpringInfo): void {
+function springRowWords(el: HTMLElement, s: SpringInfo, k: number): void {
   const w = springWords(s, (m) => fmtLength(m));
   el.innerHTML = `${esc(s.name)}<span class="component-kind">${esc(w.detail)}</span>`;
-  el.title = `${w.title}. Click to read its force and length`;
+  // its colour where the kind is named (rung F.9)
+  el.title = `${w.title}, ${colourWords(useOf("springs", k))}. Click to read its force and length`;
 }
 
 /** The pointer (or the keyboard's focus) on a spring's row, or off it. */
@@ -406,14 +471,14 @@ function markSprings(): void {
  *  walk-through, item 3: the rating an overload event is judged against
  *  was in no place the viewer showed), and in its title its points,
  *  diameter and break load, in the settings' units. */
-function cableWords(el: HTMLElement, c: RunSummary["cables"][number]): void {
+function cableWords(el: HTMLElement, c: RunSummary["cables"][number], j: number): void {
   const lim = overloadLimit(c);
   const peak = [c.tension_max !== null ? `peak ${formatNewtons(c.tension_max)}` : "", lim !== null ? `limit ${formatNewtons(lim)}` : ""].filter((x) => x).join(", ");
   el.innerHTML = `${esc(c.name)}<span class="component-kind">${esc(peak)}</span>`;
   el.title = `${c.name}: ${c.points ?? "?"} points, diameter ${c.diameter !== null ? `${fmtLengthNumber(c.diameter)} ${units().length}` : "?"}` +
     (c.break_load ? `, break load ${formatNewtons(c.break_load)}` : "") +
     (lim !== null && c.safety_factor !== null && c.safety_factor !== 1 ? ` over a safety factor of ${c.safety_factor}` : "") +
-    ". Click to read its tension and length";
+    `, ${colourWords(useOf("cables", j))}. Click to read its tension and length`;
 }
 
 /** The cords' and springs' rows written again (a unit changed); the
@@ -422,12 +487,12 @@ function refreshCableWords(): void {
   const rows = document.querySelectorAll<HTMLElement>("#cableList .component-name");
   S.run?.cables.forEach((c, j) => {
     const el = rows[j];
-    if (el) cableWords(el, c);
+    if (el) cableWords(el, c, j);
   });
   const springRows = document.querySelectorAll<HTMLElement>("#springList .component-name");
   S.springs.forEach((s, k) => {
     const el = springRows[k];
-    if (el) springRowWords(el, s);
+    if (el) springRowWords(el, s, k);
   });
 }
 
@@ -760,7 +825,13 @@ function fillLegend(run: RunSummary, drums: boolean): void {
   const pal = PALETTES[theme];
   const stored = drums ? `<div class="stored"><i style="background:${pal.stored}"></i>${esc(STORED_TEXT)}</div>` : "";
   if (run.kind !== "trajectory" || !run.cables.length) {
-    el.innerHTML = run.cables.length ? `<div class="title">Cables: routes as laid (no frames)</div>${stored}` : "";
+    // a scene alone draws its cables in the scene's colours (rung F.9)
+    el.innerHTML = run.cables.length ? `<div class="title">Cables: routes as laid (no frames)</div><div class="means">${esc(SCENE_COLOURS_TEXT)}</div>${stored}` : "";
+    return;
+  }
+  if (cableColouring() === "scene") {
+    // the View's "colour cables by: scene" (rung F.9): no scale to show
+    el.innerHTML = `<div class="title">Cable colours: the scene's</div><div class="means" title="${esc(CABLE_COLOURING_HELP)}">${esc(SCENE_COLOURS_TEXT)}</div>`;
     return;
   }
   if (!hasLoad(run.tension.max)) {
@@ -1031,7 +1102,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   status(`Opening ${id} ...`);
   let run: RunSummary;
   try {
-    run = await getRun(id);
+    // looks=1 (rung F.4): each body's and cable's scene colour, which the
+    // viewer draws since rung F.9
+    run = await getRun(id, true);
   } catch (e) {
     if (gen !== S.generation) return;
     S.run = null;
@@ -2089,7 +2162,8 @@ function updateTooltip(): void {
     // a spring (rung E.3): its name, k and length now, and its elastic
     // force where its rest length is known (spring.ts)
     const t = springTip(sp, spring.length, (m) => fmtLength(m), formatNewtons, viewer.springSize(spring.spring), viewer.thickness);
-    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${t.lines.map(esc).join("<br>")}`;
+    // its colour where it names the kind (rung F.9)
+    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("springs", spring.spring))].map(esc).join("<br>")}`;
     tip.hidden = false;
     const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
     tip.style.left = `${at.left}px`;
@@ -2100,7 +2174,7 @@ function updateTooltip(): void {
     // a body: its name and kind (F-3, the fix for U-9 and U-20)
     const b = S.run.bodies[body]!;
     const t = bodyTip(b.name, b.kind, !!b.mesh && "url" in b.mesh);
-    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${esc(t.detail)}`;
+    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${esc(t.detail)}<br>${esc(colourWords(bodyUse(body)))}`;
     tip.hidden = false;
     const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
     tip.style.left = `${at.left}px`;
@@ -2133,6 +2207,8 @@ function updateTooltip(): void {
   if (hit.under > 1) tip.innerHTML += `<br>the front one of ${hit.under} under the pointer`;
   // a turn on a drum: a click chooses the drum (pick.ts, clickChooses)
   if (hit.drum !== null) tip.innerHTML += `<br>click: chooses ${esc(S.run.bodies[hit.drum]?.name ?? "the drum")}`;
+  // its colour (rung F.9): by its tension, or the scene's
+  tip.innerHTML += `<br>${esc(colourWords(useOf("cables", hit.cable)))}`;
   // the width control (rung F.7): said whenever the cord is drawn wider
   // than it is
   if (viewer.thickness !== 1) tip.innerHTML += `<br>${esc(widthLabel(viewer.thickness))}`;
@@ -2448,7 +2524,18 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
   const run = S.run;
   if (!run || run.kind !== "trajectory") return [];
   const bodies = jointBodies();
-  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex));
+  // each column's element's scene colour named after it (rung F.9); a
+  // spring's by its name in the series (the plot's order, not the column's)
+  const colourOf = (q: Quantity): string | null => {
+    if (q.kind === "tension") return decodeColor(run.cables[q.cable]?.color);
+    if (q.kind === "spring_force" || q.kind === "spring_length") {
+      const name = S.store?.springsMeta?.names[q.spring];
+      return decodeColor(S.springs.find((sp) => sp.name === name)?.color);
+    }
+    if (q.kind === "stop") return null;
+    return decodeColor(run.bodies[q.body]?.color);
+  };
+  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex), colourOf);
 }
 
 /** The table as text and its file's name, or null when it has no
@@ -2615,6 +2702,10 @@ function setupControls(): void {
     if (S.run) loadMeshes(S.run, S.generation);
   });
   $<HTMLInputElement>("edges").addEventListener("change", (e) => viewer.setEdges((e.target as HTMLInputElement).checked));
+  // rung F.9: the cables by their tension or the scene's colours
+  const byMenu = $<HTMLSelectElement>("cableColours");
+  byMenu.title = CABLE_COLOURING_HELP;
+  byMenu.addEventListener("change", () => setCableColouring(byMenu.value === "scene" ? "scene" : "tension"));
 
   setupSection();
 
@@ -2876,10 +2967,12 @@ function applySettings(controls: boolean): void {
     const edges = $<HTMLInputElement>("edges");
     edges.checked = settings.edges === "on";
     viewer.setEdges(edges.checked);
+    setCableColouring(settings.cableColours);
   }
   // every number written again in the units now in force
   if (legendArgs) fillLegend(legendArgs.run, legendArgs.drums);
   refreshCableWords();
+  paintSwatches(); // the theme's route grey and spring magenta (rung F.9)
   fillEvents();
   fillPlotOptions();
   renderPlot();
@@ -2899,6 +2992,9 @@ function applyTheme(): void {
   document.documentElement.dataset.theme = theme;
   viewer.setPalette(PALETTES[theme]);
   if (legendArgs) fillLegend(legendArgs.run, legendArgs.drums);
+  // the route's grey and the spring's magenta are the theme's (rung F.9)
+  paintSwatches();
+  refreshCableWords();
   triadKey = "";
   viewer.invalidate();
 }
@@ -2909,7 +3005,7 @@ function setSetting(id: SettingId, value: string): void {
   if (!FIELDS.some((f) => f.id === id && f.options.some((o) => o.value === value))) return;
   settings = { ...settings, [id]: value };
   settingsKept = saveSettings(browserStore(), settings);
-  applySettings(id === "cordWidth" || id === "edges");
+  applySettings(id === "cordWidth" || id === "edges" || id === "cableColours");
   // a default for the controls: the control set to it now as well
   if (id === "speed" && S.run) {
     S.speed = value === "fit" ? defaultSpeed(S.run.time.t1 - S.run.time.t0) : Number(value);
@@ -3228,6 +3324,18 @@ window.__involve = {
   glyphs: () => viewer.glyphsDrawn(),
   // rung E.3: each spring as drawn, and the springs /api/nodes gave
   springs: () => ({ drawn: viewer.springsDrawn(), info: S.springs }),
+  // rung F.9: each element's colour as drawn, each body's marks, the
+  // cables' colouring, and each row's swatch (its colour, source and words)
+  colours: () => ({
+    drawn: viewer.drawnColours,
+    by: viewer.cableColouring,
+    rows: Object.fromEntries((["bodyList", "cableList", "springList"] as const).map((id) => [id, [...document.querySelectorAll<HTMLElement>(`#${id} .component-item`)].map((r) => {
+      const sw = r.querySelector<HTMLElement>(".component-color");
+      return { colour: sw?.dataset.colour ?? null, source: sw?.dataset.source ?? null, words: sw?.title ?? null, name: r.querySelector<HTMLElement>(".component-name")?.title ?? "" };
+    })])),
+    selectBox: viewer.selectBoxColour,
+  }),
+  setCableColouring: (by: CableColouring) => setCableColouring(by),
   // rung F.7: the hairline's segments as drawn now (all, the cords', each
   // cable's and spring's) and its width in pixels
   hairlines: () => viewer.hairlines(),

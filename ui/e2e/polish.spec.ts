@@ -329,6 +329,8 @@ const SETTING_CHECKS: { id: string; value: string; read: string }[] = [
   // run's small meshes is the full one whatever is asked
   { id: "detail", value: "2", read: "window.__involve.state().detail + ' ' + document.querySelector('#detail').value" },
   { id: "edges", value: "off", read: "String(document.querySelector('#edges').checked) + ' ' + window.__involve.viewer.showEdges" },
+  // rung F.9: the cables' colouring, the View's menu and what the viewer draws by
+  { id: "cableColours", value: "scene", read: "document.querySelector('#cableColours').value + ' ' + window.__involve.viewer.cableColouring" },
   { id: "up", value: "x", read: "JSON.stringify(window.__involve.triad().rot.map((v) => v.toFixed(3)))" },
   { id: "grid", value: "off", read: "String(window.__involve.viewer.grid.visible)" },
   // rung B.3: the mouse's scheme, read as the buttons OrbitControls is given

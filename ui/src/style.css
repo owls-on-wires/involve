@@ -457,6 +457,11 @@ body.narrow #bodyList .component-opacity-value, body.slim #bodyList .component-o
 #controls .row.width-row { flex-wrap: wrap; row-gap: 0; }
 #controls .row.width-row .val { flex-basis: 100%; margin-top: -4px; }
 #clipMode, #clipRef, #detail, #imageScale, #tableWhat { flex: 1; min-width: 0; }
+/* rung F.9: "colour cables by" shares the edges' row, so the View panel
+   keeps its height (walk4's item 2 holds the events list's free height);
+   the edges' box keeps the first label's width, the menu takes the rest */
+#controls .row.colour-row > .colour-label { margin-left: auto; font-size: var(--fs-md); white-space: nowrap; }
+#cableColours { flex: 0 1 auto; min-width: 0; }
 #controls .checks { flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
 #controls .checks label { min-width: 0; display: flex; align-items: center; gap: var(--sp-1); }
 #controls .unit { font-size: var(--fs-xs); color: var(--muted-color); }

@@ -32,6 +32,9 @@ export const STORED_TEXT = "wholly wound on a drum: stored (the model keeps no t
  *  first wording, four lines, cut the faults run's sixth event at 1400 x 860
  *  (walk4.spec's item 2).  The rest is CABLE_COLOUR_HINT, on hover. */
 export const CABLE_COLOUR_TEXT = "each cable at its largest tension now";
+/** The legend's line for cables drawn in the scene's colours (rung F.9:
+ *  the View's "colour cables by: scene", or a scene alone). */
+export const SCENE_COLOURS_TEXT = "each cable in its scene colour, the route's grey where it has none";
 /** The line's tooltip: what "largest" takes in and where a segment's own
  *  tension is read. */
 export const CABLE_COLOUR_HINT =
