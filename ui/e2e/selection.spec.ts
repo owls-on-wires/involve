@@ -1,0 +1,517 @@
+// Cables and springs selectable as bodies are, the selection shown in the
+// side column (rung F.8, 1.7.0; the goal's item 5).
+//
+// The record of what happened before (rung F.8's report, a throwaway spec
+// run against 7cb4c598's binary): a click in the view or on the row chose
+// a body; a click on a cord, a spring, a cable's row or a spring's row
+// chose nothing; a turn on a drum chose the drum; a double-click chose the
+// body under it and fixed the pivot; an event's Frame chose nothing; a
+// folded section stayed folded.  Now, for each kind (selection.ts):
+//
+// - from the view and from its row: chosen (its row `.selected`, its name
+//   pressed), a second click lets it go, Escape lets it go;
+// - a cable or a spring marked in the view as a body is: a sleeve in the
+//   theme's selection colour over its drawn line (the pixels at its middle
+//   change), never on a body (boxed, as before);
+// - its read-out on the card: a cord's tension and length, a spring's
+//   force, length and k at the frame, each number held to the frames (the
+//   tension the most along the frame's cord, the spring's force and length
+//   the series' own);
+// - the plot defaults to it (a cord's tension, a spring's force) and lets
+//   it go with it, a quantity the user chose kept; the CSV export's "the
+//   plotted quantity" is it, and the read-out table carries its columns;
+// - the pinned frame's comparison gives its values both ways;
+// - its row revealed whichever way it was chosen: its section unfolded,
+//   the column scrolled the least distance that shows it (a short window,
+//   where the springs lie below the column's fold), and the 3-D view not
+//   moved by it (canvas and camera held);
+// - an event's Frame selects the cord or the spring it names (the faults
+//   example's route_through_body names its cord; a copy of the spring
+//   fixture whose hang passes its travel fires spring_travel);
+// - a double-click fixes the pivot and selects nothing.
+//
+// Screenshots, in both themes, at 1400 x 900 and 360 x 740, go to
+// out/e2e/selection/ and are looked at.
+import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
+import { parseCsv } from "../src/export";
+import { DOUBLE_MS } from "../src/keys";
+import { PALETTES } from "../src/theme";
+
+const SHOTS = path.join(OUT, "selection");
+const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
+const FAULTS = path.join(REPO, "examples", "faults.iscene");
+
+test.describe.configure({ mode: "serial" });
+
+let server: Server;
+let tmp: string;
+const ids = { run: "", travel: "", faults: "", scene: "" };
+
+test.beforeAll(async () => {
+  test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
+  test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-selection-"));
+  for (const d of ["run", "travel", "faults", "alone"]) fs.mkdirSync(path.join(tmp, d));
+  fs.copyFileSync(SPRING, path.join(tmp, "run", "scene.json"));
+  fs.copyFileSync(SPRING, path.join(tmp, "alone", "scene.json"));
+  // the hang's travel ends under its length at the lay: the run's
+  // spring_travel monitor fires on it
+  const scene = JSON.parse(fs.readFileSync(SPRING, "utf8"));
+  const hang = scene.tendons.springs.find((s: { name: string }) => s.name === "hang");
+  hang.max_length = 0.05;
+  fs.writeFileSync(path.join(tmp, "travel", "scene.json"), JSON.stringify(scene, null, 2));
+  fs.copyFileSync(FAULTS, path.join(tmp, "faults", "faults.iscene"));
+  for (const f of [path.join(tmp, "run", "scene.json"), path.join(tmp, "travel", "scene.json"), path.join(tmp, "faults", "faults.iscene")]) {
+    try {
+      execFileSync(BINARY, ["run", "--no-check", f], { stdio: "ignore" });
+    } catch {
+      // a run whose monitors fired exits non-zero and still writes its .isim
+    }
+  }
+  server = await startServer([tmp]);
+  const list = (await (await fetch(server.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
+  for (const k of ["run", "travel", "faults"] as const) ids[k] = list.runs.find((r) => r.path.startsWith(`${k}/`) && r.kind !== "scene")?.id ?? "";
+  ids.scene = list.runs.find((r) => r.path.startsWith("alone/"))?.id ?? "";
+  for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
+  fs.mkdirSync(SHOTS, { recursive: true });
+});
+
+test.afterAll(async () => {
+  await server?.stop();
+  if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+type Pt = { x: number; y: number };
+
+class Page {
+  ctx!: BrowserContext;
+  page!: PwPage;
+  errors: string[] = [];
+  static async make(browser: Browser, opts: BrowserContextOptions = {}): Promise<Page> {
+    const p = new Page();
+    p.ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true, ...opts });
+    p.page = await p.ctx.newPage();
+    p.page.on("console", (m) => {
+      if (m.type() === "error") p.errors.push(m.text());
+    });
+    p.page.on("pageerror", (e) => p.errors.push(String(e)));
+    return p;
+  }
+  async open(id: string, frame = 0): Promise<void> {
+    await this.page.goto(`${server.url}?run=${encodeURIComponent(id)}&frame=${frame}`);
+    await this.page.waitForFunction(
+      "(() => { const s = window.__involve && window.__involve.state(); return s && s.run && (s.error || (s.ready && s.complete)); })()",
+      undefined,
+      { timeout: 120_000 },
+    );
+    await this.page.waitForTimeout(300);
+    expect((await this.ev<any>("window.__involve.state()")).error).toBeNull();
+  }
+  ev<T = any>(js: string): Promise<T> {
+    return this.page.evaluate(js) as Promise<T>;
+  }
+  frames(): Promise<void> {
+    return this.page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+  }
+  sel(): Promise<any> {
+    return this.ev("window.__involve.selection()");
+  }
+  /** A click in the view, after the double-click's time from the last. */
+  async click(at: Pt): Promise<void> {
+    await this.page.waitForTimeout(DOUBLE_MS + 100);
+    await this.page.mouse.click(at.x, at.y);
+    await this.frames();
+  }
+  /** The middle of cord `j`'s middle segment, on screen. */
+  cablePoint(j: number): Promise<Pt> {
+    return this.ev(`(() => { const p = window.__involve.viewer.current.cables[${j}].points; const n = p.length / 3; const a = Math.floor((n - 1) / 2);
+      return window.__involve.toClient((p[3*a]+p[3*a+3])/2, (p[3*a+1]+p[3*a+4])/2, (p[3*a+2]+p[3*a+5])/2); })()`);
+  }
+  /** The middle of spring `k`'s axis, on screen. */
+  springPoint(k: number): Promise<Pt> {
+    return this.ev(`(() => { const e = window.__involve.springs().drawn[${k}].ends; return window.__involve.toClient((e[0][0]+e[1][0])/2, (e[0][1]+e[1][1])/2, (e[0][2]+e[1][2])/2); })()`);
+  }
+  /** Body `i`'s centre of mass at the frame shown, on screen. */
+  bodyPoint(i: number): Promise<Pt> {
+    return this.ev(`(() => { const X = window.__involve.viewer.current.X; return window.__involve.toClient(X[${3 * i}], X[${3 * i + 1}], X[${3 * i + 2}]); })()`);
+  }
+  /** The canvas's RGB at a client point. */
+  pixel(at: Pt): Promise<number[]> {
+    return this.ev(`(() => {
+      const c = document.querySelector("#view canvas"); const r = c.getBoundingClientRect();
+      const o = document.createElement("canvas"); o.width = c.width; o.height = c.height;
+      const g = o.getContext("2d"); g.drawImage(c, 0, 0);
+      const k = c.width / r.width;
+      const d = g.getImageData(Math.round((${at.x} - r.left) * k), Math.round((${at.y} - r.top) * k), 1, 1).data;
+      return [d[0], d[1], d[2]];
+    })()`);
+  }
+  /** The camera and canvas: what a selection must not move. */
+  still(): Promise<number[]> {
+    return this.ev(`(() => { const c = document.querySelector("#view canvas"); const r = c.getBoundingClientRect(); const v = window.__involve.viewer; const cam = v.camera; cam.updateMatrixWorld();
+      return [c.width, c.height, r.left, r.top, r.width, r.height, ...cam.position.toArray(), ...v.controls.target.toArray(), ...cam.quaternion.toArray(), ...cam.projectionMatrix.elements]; })()`);
+  }
+  readout(): Promise<string | null> {
+    return this.ev<any>("window.__involve.readout()").then((r) => r.shown);
+  }
+  shot(name: string): Promise<Buffer> {
+    return shoot(this.page, path.join(SHOTS, `${name}.png`));
+  }
+  close(): Promise<void> {
+    return this.ctx.close();
+  }
+}
+
+const rowsOf = (s: any, kind: string): number[] => (s.rows[kind] as boolean[]).flatMap((on, i) => (on ? [i] : []));
+
+/** A number and its unit from a read-out's words, in SI (N, m). */
+function si(words: string): number {
+  const m = /(-?[\d.]+) (mN|N|kN|mm|m)\b/.exec(words);
+  expect(m, words).not.toBeNull();
+  const scale: Record<string, number> = { mN: 1e-3, N: 1, kN: 1e3, mm: 1e-3, m: 1 };
+  return Number(m![1]) * scale[m![2]!]!;
+}
+/** The last place of a number in words, in SI. */
+function place(words: string): number {
+  const m = /(-?[\d.]+) (mN|N|kN|mm|m)\b/.exec(words)!;
+  const scale: Record<string, number> = { mN: 1e-3, N: 1, kN: 1e3, mm: 1e-3, m: 1 };
+  return 10 ** -(m[1]!.split(".")[1]?.length ?? 0) * scale[m[2]!]!;
+}
+
+test("a body: chosen from the view and from its row, let go by a second click and by Escape; the plot left as it was", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    const names = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+    const w = names.indexOf("Weight");
+    await p.click(await p.bodyPoint(w));
+    let s = await p.sel();
+    expect(s.key, "a click on the weight").toBe(`body:${w}`);
+    expect(rowsOf(s, "body")).toEqual([w]);
+    expect(s.chosen, "a body is boxed, not sleeved").toBeNull();
+    expect((await p.ev<any>("window.__involve.eventMark()")).drawn.selection?.body).toBe(w);
+    expect(await p.readout()).toContain("Weight (slide)");
+    expect((await p.ev<any>("window.__involve.plot()")).key, "a body's selection leaves the plot").toBeNull();
+    await p.click(await p.bodyPoint(w));
+    expect((await p.sel()).key, "a second click lets it go").toBe("");
+    // from its row
+    await showView(p.page, "bodies");
+    await p.page.locator("#bodyList .component-name").nth(w).click();
+    s = await p.sel();
+    expect(s.key).toBe(`body:${w}`);
+    expect(await p.page.locator("#bodyList .component-name").nth(w).getAttribute("aria-pressed")).toBe("true");
+    await p.ev("document.activeElement && document.activeElement.blur()");
+    await p.page.keyboard.press("Escape");
+    expect((await p.sel()).key, "Escape lets it go").toBe("");
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("a cable: chosen from the view and from its row, marked, read out, plotted by default, exported, compared with the pinned frame, let go", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    const at = await p.cablePoint(0);
+    const before = await p.pixel(at);
+    const view0 = await p.still();
+    await p.click(at);
+    let s = await p.sel();
+    expect(s.key, "a click on the cord").toBe("cable:0");
+    expect(rowsOf(s, "cable")).toEqual([0]);
+    expect(rowsOf(s, "body")).toEqual([]);
+    // marked in the view: the sleeve, the theme's selection colour, at
+    // least MARK_SLEEVE_PX across where the cord is thinner
+    expect(s.chosen?.kind).toBe("cable");
+    expect(s.chosen.colour).toBe(PALETTES.dark.selection.toLowerCase());
+    expect(s.chosen.radius).toBeGreaterThanOrEqual(4 * s.chosen.pixelM * 0.999);
+    const after = await p.pixel(at);
+    console.log(`the cord's middle: ${before} unselected, ${after} selected (selection ${PALETTES.dark.selection})`);
+    expect(after, "the mark drawn over the cord").not.toEqual(before);
+    expect(await p.still(), "the view did not move").toEqual(view0);
+    // read out: the tension the most along the frame's cord, its length
+    const text = (await p.readout())!;
+    expect(text).toContain("frame (cable)");
+    const lines: string[] = await p.ev("[...document.querySelectorAll('#readoutLines > div')].map((d) => d.textContent)");
+    console.log(`cable read-out: ${lines.join(" | ")}`);
+    const tLine = lines.find((l) => l.startsWith("tension"))!;
+    const T = await p.ev<number>("Math.max(...window.__involve.viewer.current.cables[0].tension)");
+    expect(Math.abs(si(tLine) - T)).toBeLessThanOrEqual(place(tLine) / 2 + Math.abs(T) * 1e-6);
+    const lLine = lines.find((l) => l.startsWith("length"))!;
+    const L = await p.ev<number>("(() => { const r = window.__involve.ropes()[0]; let s = 0; for (let k = 0; k + 5 < r.points.length; k += 3) s += Math.hypot(r.points[k+3]-r.points[k], r.points[k+4]-r.points[k+1], r.points[k+5]-r.points[k+2]); return s + r.undrawn; })()");
+    expect(Math.abs(si(lLine) - L)).toBeLessThanOrEqual(place(lLine) / 2 + 1e-9);
+    // the plot defaults to its tension; the export's plotted quantity is it
+    let plot = await p.ev<any>("window.__involve.plot()");
+    expect(plot.key).toBe("tension:0");
+    expect(plot.hidden).toBe(false);
+    expect((await p.sel()).plotAuto).toBe(true);
+    const tPlot = (await p.ev<any>("window.__involve.table('plot')"))!;
+    expect(parseCsv(tPlot.text)[0]!.slice(1)).toEqual(["frame", "frame: tension, the largest along it (N)"]);
+    const tRead = (await p.ev<any>("window.__involve.table('readout')"))!;
+    expect(parseCsv(tRead.text)[0]!.at(-1), "the read-out table carries the cord").toBe("frame: tension, the largest along it (N)");
+    await showView(p.page, "controls");
+    await p.page.click("#exportToggle");
+    expect(await p.page.locator("#tableWhat option").nth(1).textContent()).toBe("every body's read-out and frame's");
+    await p.page.click("#exportToggle");
+    await p.shot("cable_view_dark_1400");
+    // a second click lets it go, and the plot it put there with it
+    await p.click(at);
+    s = await p.sel();
+    expect(s.key).toBe("");
+    expect(s.chosen).toBeNull();
+    expect((await p.ev<any>("window.__involve.plot()")).key).toBeNull();
+    expect(await p.pixel(at), "the mark gone").toEqual(before);
+    // from its row; the pinned frame compared; Escape lets it go
+    await showView(p.page, "bodies");
+    await p.page.locator("#cableList .component-name").first().click();
+    expect((await p.sel()).key).toBe("cable:0");
+    expect(await p.page.locator("#cableList .component-item").first().getAttribute("class")).toContain("selected");
+    const n = (await p.ev<any>("window.__involve.state()")).frames as number;
+    await p.ev("window.__involve.setPin(0)");
+    await p.ev(`window.__involve.seek(${n - 1})`);
+    await p.page.waitForFunction(`window.__involve.state().frame === ${n - 1}`);
+    await p.frames();
+    const cmp: string[] = await p.ev("[...document.querySelectorAll('#readoutLines > div.compare')].map((d) => d.textContent)");
+    console.log(`cable compared: ${cmp.join(" | ")}`);
+    expect(cmp[0]).toMatch(/^pinned frame 0, t = /);
+    expect(cmp.some((l) => /^tension: .+ now, .+ pinned, difference /.test(l))).toBe(true);
+    expect(cmp.some((l) => /^length: .+ now, .+ pinned, difference /.test(l))).toBe(true);
+    await p.shot("cable_row_pinned_dark_1400");
+    await p.ev("window.__involve.setPin(null)");
+    await p.ev("document.activeElement && document.activeElement.blur()");
+    await p.page.keyboard.press("Escape");
+    expect((await p.sel()).key).toBe("");
+    // a quantity the user chose is kept through a selection
+    await p.page.selectOption("#plotQuantity", "spring_length:1");
+    await p.page.locator("#cableList .component-name").first().click();
+    plot = await p.ev<any>("window.__involve.plot()");
+    expect(plot.key, "the user's quantity kept").toBe("spring_length:1");
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("a spring: chosen from the view and from its row, marked, read out, plotted by default, exported, compared, let go", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    const at = await p.springPoint(0);
+    const before = await p.pixel(at);
+    await p.click(at);
+    let s = await p.sel();
+    expect(s.key, "a click on the hang").toBe("spring:0");
+    expect(rowsOf(s, "spring")).toEqual([0]);
+    expect(s.chosen?.kind).toBe("spring");
+    expect(await p.pixel(at), "the coil marked").not.toEqual(before);
+    const lines: string[] = await p.ev("[...document.querySelectorAll('#readoutLines > div')].map((d) => d.textContent)");
+    console.log(`spring read-out: ${lines.join(" | ")}`);
+    expect(await p.readout()).toContain("hang (spring)");
+    // its force and length the series' own at the frame (tendon.npz through
+    // /api/turns?springs=1), k the scene's
+    const plotted = await p.ev<any>("window.__involve.plot()");
+    expect(plotted.key, "the plot defaults to its force").toBe("spring_force:0");
+    const F = plotted.values[0] as number;
+    const fLine = lines.find((l) => l.startsWith("force"))!;
+    expect(Math.abs(si(fLine) - F)).toBeLessThanOrEqual(place(fLine) / 2 + Math.abs(F) * 1e-6);
+    expect(lines.some((l) => l.startsWith("k: 50 N/m"))).toBe(true);
+    const lLine = lines.find((l) => l.startsWith("length"))!;
+    const drawnL = await p.ev<number>("(() => { const e = window.__involve.springs().drawn[0].ends; return Math.hypot(e[1][0]-e[0][0], e[1][1]-e[0][1], e[1][2]-e[0][2]); })()");
+    // the series' length is float32, the drawn one from the frame's float32 pose
+    expect(Math.abs(si(lLine) - drawnL)).toBeLessThanOrEqual(place(lLine) / 2 + 1e-6);
+    const tRead = (await p.ev<any>("window.__involve.table('readout')"))!;
+    expect(parseCsv(tRead.text)[0]!.slice(-2)).toEqual(["hang: spring force (N)", "hang: spring length (mm)"]);
+    await p.shot("spring_view_dark_1400");
+    await p.click(at);
+    expect((await p.sel()).key, "a second click lets it go").toBe("");
+    expect((await p.ev<any>("window.__involve.plot()")).key).toBeNull();
+    // from its row, compared with the pinned frame, Escape
+    await showView(p.page, "bodies");
+    await p.page.locator("#springList .component-name").nth(1).click();
+    s = await p.sel();
+    expect(s.key).toBe("spring:1");
+    expect(await p.page.locator("#springList .component-name").nth(1).getAttribute("aria-pressed")).toBe("true");
+    expect((await p.ev<any>("window.__involve.plot()")).key).toBe("spring_force:1");
+    const n = (await p.ev<any>("window.__involve.state()")).frames as number;
+    await p.ev("window.__involve.setPin(0)");
+    await p.ev(`window.__involve.seek(${n - 1})`);
+    await p.page.waitForFunction(`window.__involve.state().frame === ${n - 1}`);
+    await p.frames();
+    const cmp: string[] = await p.ev("[...document.querySelectorAll('#readoutLines > div.compare')].map((d) => d.textContent)");
+    console.log(`spring compared: ${cmp.join(" | ")}`);
+    expect(cmp.some((l) => /^force: .+ now, .+ pinned, difference /.test(l))).toBe(true);
+    expect(cmp.some((l) => /^length: .+ now, .+ pinned, difference /.test(l))).toBe(true);
+    await p.ev("window.__involve.setPin(null)");
+    await p.ev("document.activeElement && document.activeElement.blur()");
+    await p.page.keyboard.press("Escape");
+    expect((await p.sel()).key).toBe("");
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("a scene alone: a cable and a spring read out with what a scene has (lengths as laid, no tension)", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.scene);
+    await p.ev("window.__involve.choose('cable', 0)");
+    let t = (await p.readout())!;
+    expect(t).toContain("tension: none in a scene alone");
+    expect(t).toContain("length as laid: ");
+    await p.ev("window.__involve.choose('spring', 1)");
+    t = (await p.readout())!;
+    expect(t).toContain("side (spring)");
+    expect(t).toContain("k: 20 N/m, rest length 50.00 mm");
+    expect((await p.ev<any>("window.__involve.plot()")).key, "no plot for a scene alone").toBeNull();
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("the row revealed whichever way chosen: its section unfolded and the column scrolled to it, the view held", async ({ browser }) => {
+  // a short window: the column holds the Bodies and Cables, the Springs
+  // lie under its fold
+  const p = await Page.make(browser, { viewport: { width: 1400, height: 250 } });
+  try {
+    await p.open(ids.run);
+    await showView(p.page, "bodies");
+    const box = await p.ev<any>("(() => { const b = document.getElementById('components'); return { client: b.clientHeight, scroll: b.scrollHeight }; })()");
+    console.log(`the column: ${box.client} px shown of ${box.scroll}`);
+    expect(box.scroll, "the column scrolls at this height").toBeGreaterThan(box.client);
+    await p.page.click("#secSprings"); // folded
+    expect((await p.sel()).sections.spring).toBe(false);
+    const view0 = await p.still();
+    // from the view
+    await p.click(await p.springPoint(1));
+    let s = await p.sel();
+    expect(s.key).toBe("spring:1");
+    expect(s.sections.spring, "its section unfolded").toBe(true);
+    const inSight = (): Promise<boolean> =>
+      p.ev(`(() => { const b = document.getElementById('components').getBoundingClientRect(); const r = document.querySelectorAll('#springList .component-item')[1].getBoundingClientRect(); return r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5; })()`);
+    expect(await inSight(), "its row in sight").toBe(true);
+    expect(s.scroll, "the column scrolled").toBeGreaterThan(0);
+    expect(await p.still(), "the view did not move").toEqual(view0);
+    expect(await p.ev<number>("document.scrollingElement.scrollTop"), "the page did not scroll").toBe(0);
+    await p.shot("reveal_spring_from_view");
+    // back to the top, then a body from the view: scrolled up to it
+    await p.ev("window.__involve.choose(null)");
+    await p.ev("document.getElementById('components').scrollTop = 1e6");
+    await p.click(await p.bodyPoint(2));
+    s = await p.sel();
+    expect(s.key).toBe("body:2");
+    expect(await p.ev<boolean>(`(() => { const b = document.getElementById('components').getBoundingClientRect(); const r = document.querySelectorAll('#bodyList .component-item')[2].getBoundingClientRect(); return r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5; })()`)).toBe(true);
+    expect(await p.still()).toEqual(view0);
+    // the column closed: a choice opens nothing; opened, it shows the row
+    await p.ev("window.__involve.choose(null)");
+    await p.ev(`window.__involve.togglePanel("bodies")`); // closes it
+    expect((await p.ev<any>("window.__involve.layout()")).panels.bodies).toBe(false);
+    await p.page.waitForTimeout(DOUBLE_MS + 100);
+    await p.click(await p.cablePoint(0));
+    expect((await p.sel()).key).toBe("cable:0");
+    expect((await p.ev<any>("window.__involve.layout()")).panels.bodies, "the column not opened").toBe(false);
+    await p.ev("document.getElementById('components').scrollTop = 1e6");
+    await showView(p.page, "bodies");
+    expect(await p.ev<boolean>(`(() => { const b = document.getElementById('components').getBoundingClientRect(); const r = document.querySelectorAll('#cableList .component-item')[0].getBoundingClientRect(); return r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5; })()`), "opened, the row in sight").toBe(true);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("an event's Frame selects the cord or the spring it names, and reveals its row", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    for (const [id, kind, want] of [
+      [ids.travel, "spring_travel", "spring:0"],
+      [ids.faults, "route_through_body", null],
+    ] as const) {
+      await p.open(id);
+      await showView(p.page, "bodies");
+      await p.page.click(want ? "#secSprings" : "#secCables"); // folded
+      await showView(p.page, "controls");
+      const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+      const k = evs.findIndex((t) => t.includes(kind));
+      expect(k, `${kind} among ${evs.length} events`).toBeGreaterThanOrEqual(0);
+      await p.page.locator("#eventList .event-item").nth(k).click();
+      await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+      expect((await p.sel()).key, "choosing the event selects nothing").toBe("");
+      await p.page.click("#eventFrame");
+      await p.frames();
+      const s = await p.sel();
+      const mark = (await p.ev<any>("window.__involve.eventMark()")).mark;
+      const expected = want ?? `cable:${mark.cable}`;
+      console.log(`${kind}: Frame selected ${s.key} (${s.name})`);
+      expect(s.key).toBe(expected);
+      expect(s.sections[want ? "spring" : "cable"], "its section unfolded").toBe(true);
+      await p.shot(`event_frame_${kind}`);
+    }
+    expect(p.errors.filter((e) => !/404/.test(e))).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("a double-click fixes the pivot and selects nothing", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    const at = await p.cablePoint(0);
+    await p.page.waitForTimeout(DOUBLE_MS + 100);
+    await p.page.mouse.dblclick(at.x, at.y);
+    await p.frames();
+    expect((await p.ev<any>("window.__involve.pivot()")).fixed).toBe("model");
+    expect((await p.sel()).key, "nothing selected").toBe("");
+    // with a spring selected, a double-click on the cord leaves it so
+    await p.click(await p.springPoint(0));
+    expect((await p.sel()).key).toBe("spring:0");
+    await p.page.waitForTimeout(DOUBLE_MS + 100);
+    await p.page.mouse.dblclick(at.x, at.y);
+    await p.frames();
+    expect((await p.sel()).key, "the spring still selected").toBe("spring:0");
+    expect((await p.ev<any>("window.__involve.plot()")).key, "and its plot").toBe("spring_force:0");
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("screenshots: a cable and a spring selected, in both themes, at 1400 and 360 px", async ({ browser }) => {
+  for (const scheme of ["dark", "light"] as const) {
+    for (const [w, h] of [
+      [1400, 900],
+      [360, 740],
+    ] as const) {
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        await p.open(ids.run);
+        await p.ev("window.__involve.choose('cable', 0)");
+        let s = await p.sel();
+        expect(s.chosen.colour).toBe(PALETTES[scheme].selection.toLowerCase());
+        if (w > 400) await showView(p.page, "bodies");
+        await p.frames();
+        await p.shot(`cable_${scheme}_${w}`);
+        await p.ev("window.__involve.choose('spring', 0)");
+        s = await p.sel();
+        expect(s.key).toBe("spring:0");
+        await p.frames();
+        await p.shot(`spring_${scheme}_${w}`);
+        if (w < 400) {
+          await showView(p.page, "bodies");
+          await p.frames();
+          await p.shot(`spring_${scheme}_${w}_column`);
+        }
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+      }
+    }
+  }
+});
