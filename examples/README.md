@@ -62,7 +62,7 @@ involve pack faults -o faults.iscene --name faults
 with its run beside it, `CASE.isim`. A ladder case is a mechanism small
 enough to solve by hand: in Involve's repository each is a folder
 `tests/ladders/CASE/` holding its `scene.json` and the `involve run` flags
-it runs with, and a test there (`crates/involve/tests/ladders.rs`) runs it
+it runs with, and a test there (the ladder harness) runs it
 and holds what the run gives to the answer derived from the scene's own
 numbers. That is how a new capability enters Involve: its cases with known
 answers first, failing, then the solver that makes them pass
