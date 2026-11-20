@@ -170,8 +170,12 @@ const FORMATS: &[Constant] = &[
         "scene_written",
         Value::Int(involve_scene::TENDON_SCENE_VERSION),
         "",
+        // rung F.3: the sentence said "a spring raises it to the newest of `scene_read`", true
+        // until a spring's size and the colours added a newer version; it names the spring's
+        // constant by its source now, and `the_written_versions_are_the_sentences` holds the order
         "the version a scene with `tendons` and no spring is written as (`involve pack`); a \
-         spring raises it to the newest of `scene_read`",
+         spring raises it to `crates/scene/src/normalize.rs: SPRING_SCENE_VERSION`, and a \
+         spring's size or a `color` to the newest of `scene_read`",
         "crates/scene/src/normalize.rs: TENDON_SCENE_VERSION",
     ),
     c(

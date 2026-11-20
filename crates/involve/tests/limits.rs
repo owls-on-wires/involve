@@ -651,3 +651,41 @@ fn the_document_speaks_the_makers_words() {
     assert!(class_number("a finding (class 1)") && class_number("(classes 3, 4)"));
     assert!(!class_number("a `plausible` finding") && !class_number("the class names"));
 }
+
+/// Rung F.3: `scene_written`'s sentence says a spring raises the version to
+/// `SPRING_SCENE_VERSION` and a spring's size or a colour to the newest of
+/// `scene_read` (1.6.0's said a spring raised it to the newest, false once
+/// `APPEARANCE_SCENE_VERSION` joined the list).  The order it states is held
+/// here against the constants, and the sentence against the words, so either
+/// moving alone fails.
+#[test]
+fn the_written_versions_are_the_sentences() {
+    let doc = document();
+    let formats = doc.get("formats").unwrap();
+    // the document's numbers are JSON's: compared as f64, each version a small integer exactly
+    let read: Vec<f64> = match formats.get("scene_read").unwrap().get("value").unwrap() {
+        Json::Array(a) => a.iter().map(|v| num(Some(v))).collect(),
+        other => panic!("scene_read is not a list: {other:?}"),
+    };
+    let written = formats.get("scene_written").unwrap();
+    let tendon = num(written.get("value"));
+    let spring = f64::from(i32::try_from(involve_scene::SPRING_SCENE_VERSION).unwrap());
+    let appearance = f64::from(i32::try_from(involve_scene::APPEARANCE_SCENE_VERSION).unwrap());
+    // the newest read is the appearance's, and the order the sentence states holds
+    assert_eq!(read.last().copied(), Some(appearance));
+    assert!(read.contains(&spring), "{read:?}");
+    assert!(
+        tendon < spring && spring < appearance,
+        "{tendon} {spring} {appearance}"
+    );
+    let what = written.get("what").and_then(Json::as_str).unwrap();
+    assert!(
+        what.contains("crates/scene/src/normalize.rs: SPRING_SCENE_VERSION")
+            && what.contains("the newest of `scene_read`")
+            && what.contains("`color`"),
+        "{what}"
+    );
+    println!(
+        "written {tendon}, a spring {spring}, a size or a colour {appearance} (the newest of {read:?})"
+    );
+}

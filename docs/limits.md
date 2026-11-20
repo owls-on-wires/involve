@@ -72,7 +72,7 @@ The file formats' versions read and written.  Each key is an object: `value`, `u
 | Key | Value | Unit | What |
 |---|---|---|---|
 | `scene_read` | 1, 2, 3, 4, 5 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
-| `scene_written` | 3 |  | the version a scene with `tendons` and no spring is written as (`involve pack`); a spring raises it to the newest of `scene_read` |
+| `scene_written` | 3 |  | the version a scene with `tendons` and no spring is written as (`involve pack`); a spring raises it to `crates/scene/src/normalize.rs: SPRING_SCENE_VERSION`, and a spring's size or a `color` to the newest of `scene_read` |
 | `scene_written_without_tendons` | 2 |  | the version a scene without `tendons` is written as |
 | `container` | 1 |  | the .iscene and .isim manifest's version (involve.json); a newer one is refused by name |
 | `trajectory` | 1 |  | trajectory.npz's `involve_trajectory` version |
