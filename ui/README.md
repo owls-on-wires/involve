@@ -233,7 +233,15 @@ a pinch zooms toward the place under the pointer (OrbitControls'
 `zoomToCursor`: point at a part and scroll to close in on it; a
 middle-button drag zooms straight ahead, toward the point the view looks
 at, as three r160 reads that drag's pointer wrongly); Settings' Mouse
-chooses which button does what (below). A double-click (or a double tap)
+chooses which button does what (below). A pan or a zoom toward the
+pointer started over a body or a cord takes its depth from it, as the
+pointer's read-out finds it (the grab; Blender's Auto Depth, the
+grab-pan of Onshape and Fusion 360): a drag keeps the point it grabbed
+under the pointer, however far behind the point the view looks at it
+lies, and each step of the wheel or a pinch closes the distance to it
+by the step, so a part far behind that point is reached. Over empty
+space, and in the orthographic view (where every depth moves alike),
+they go by the point the view looks at, as before. A double-click (or a double tap)
 on a body or a cord fixes the point the view turns about under the
 pointer, on what is drawn in front there, as the pointer's read-out
 names it (a body's surface; a cord at its depth), without moving the
@@ -259,8 +267,10 @@ Up and Page Down) zoom; Space, Home and End stay the timeline's. Every control s
 focus ring; each show / hide box is named by its body or cord; the
 events in the list are buttons. The zoom is bounded both ways by the
 model's size (in to 1/200 of it, out to twenty home distances), the
-wheel, a pinch and the keys alike; at the inner bound the keys carry
-the point the view looks at forward. A cord is never drawn under 3 px across at
+wheel, a pinch, a middle-drag and the keys alike; at the inner bound
+each of them carries the point the view looks at forward, so zooming in
+never stops dead (until 1.7.0 only the keys did: the wheel sat still
+there) and goes on through a surface at the bound's step. A cord is never drawn under 3 px across at
 the point the view looks at, so its colour reads at the home
 view; close up it is its true size, and the cable width multiplies
 either. On a touch screen a tap on a cord or a body shows its tooltip

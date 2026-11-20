@@ -99,3 +99,35 @@ Rung M.4a:
 Upstream: <https://github.com/tiny-http/tiny-http> (MIT OR Apache-2.0, the
 licence files kept beside the source).  To drop the copy, a release with
 the fix replaces it and the `[patch.crates-io]` entries go.
+
+# The viewer's vendored file
+
+Not a crate, but the same rule (the copy, its changes and why, beside it):
+`ui/src/vendor/OrbitControls.js` is three r160's OrbitControls
+(`node_modules/three/examples/jsm/controls/OrbitControls.js`, MIT, the
+licence in `ui/src/vendor/THREE-LICENSE`), each change marked "Involve's
+patch" at its site and listed in its header:
+
+- **The wheel's step** (1.2.0's record of 2026-11-13): r160 divided the
+  wheel's delta by the device pixel ratio as an integer, so under a ratio
+  of 1 one click zoomed to the bound; the step is read as notches
+  (`ui/src/wheel.ts`).
+- **The turn handed to `onOrbit`** (rung B.3), so the view turns about a
+  pivot the user fixed rather than about the target.
+- **Every zoom's step from `ui/src/camera.ts`'s `zoomStep`, and the grab**
+  (rung F.2). r160 clamps the distance to `minDistance`, and its zoom
+  toward the cursor moves the camera by the clamped distance's change:
+  0 at the bound, so the wheel, a pinch and the middle-drag sat still
+  there while only the keys carried the target ahead (U-8 of rung N.6a).
+  Every zoom now takes its step from `zoomStep`, which at the inner bound
+  carries the target ahead by what the zoom asked. And `onGrab`, asked at
+  the start of a pan and at each zoom toward the pointer for the depth of
+  the surface under it (the viewer's hover pick): a pan is measured at
+  that depth instead of the target's distance (r160's), so the point
+  grabbed stays under the pointer, and a zoom in closes on that surface by
+  its step. Null from `onGrab` leaves r160's arithmetic. Tested on the
+  file itself by `ui/src/camera.test.ts`, in the app by
+  `ui/e2e/camera.spec.ts`.
+
+To drop the copy, a three release with these hooks (or a camera of
+Involve's own) replaces it.
