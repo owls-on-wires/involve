@@ -1550,17 +1550,18 @@ pub const FIELDS: &[Field] = &[
          longest before it yields): judged, not enforced.",
     ),
     // a spring's sizes and colour (rung F.3, 1.7.0): two of them judged by the design check,
-    // read by no solver (the stiffness stays `stiffness`) and no output.  No sentence here says
-    // the viewer draws them: F.7 (the sizes) and F.9 (the colours) add it when it does (the
-    // owner's ruling on attempt 3's defect 1)
+    // read by no solver (the stiffness stays `stiffness`) and no output.  Rung F.7 draws the
+    // sizes and says so here; no sentence yet says the viewer draws the colour: F.9 adds it
+    // when it does (the owner's ruling on F.3's attempt 3, defect 1)
     f(
         "tendons.springs[].diameter",
         "number (m)",
         D("null (none given)"),
         &["DIAMETER"],
         "Its coil's outer diameter, > 0.  The solver does not read it (nor `wire_diameter` or \
-         `turns`): the stiffness is `stiffness`.  A scene that gives a spring's size is \
-         written as version 5.",
+         `turns`): the stiffness is `stiffness`.  The viewer draws the coil at it, with \
+         `wire_diameter` and `turns`, and its own size for any of the three left out (it \
+         says which).  A scene that gives a spring's size is written as version 5.",
     ),
     f(
         "tendons.springs[].wire_diameter",
