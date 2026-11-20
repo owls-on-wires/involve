@@ -49,6 +49,7 @@ import { gridPlan } from "./grid";
 import { mouseButtons, type CameraAction, type CameraMove, type MouseScheme } from "./keys";
 import { chooseSegment, pickWinner } from "./pick";
 import { WIRE_FRACTION, coil, coilRadius, nearestOnSegment, springEnds } from "./spring";
+import { springMarkColour } from "./components";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
   defaultSettings,
@@ -123,10 +124,6 @@ const HOVER_PIXELS = 8;
 // A spring laid with its two ends at one point has no length to size its
 // coil by (spring.ts): this fraction of the scene's size instead.
 const COIL_FALLBACK = 0.01;
-// A hovered spring's coil (rung F.5): this share of the way from the
-// spring's colour to the palette's marked edges, so it reads as marked
-// beside the others in both themes and is still the spring's hue.
-const SPRING_MARK_MIX = 0.55;
 // A body marked (rung N.6, F-3): its material's emissive colour while the
 // pointer is on it or on its row in the list, and while it is the body
 // chosen for the read-out (theme.ts, MARK_EMISSIVE).  Emissive is a
@@ -1929,10 +1926,10 @@ export class Viewer {
     const colour: RGB = [0, 0, 0];
     new THREE.Color(this.palette.spring).toArray(colour);
     // the hovered spring (rung F.5: its row or its coil under the pointer)
-    // moved toward the marked edges' colour, as a marked body's edges move
-    // away from its surface: lighter on black, darker on white
+    // moved away from the background until it is told from the others
+    // (components.ts, springMarkColour): lighter on black, darker on white
     const marked: RGB = [0, 0, 0];
-    new THREE.Color(this.palette.spring).lerp(new THREE.Color(this.palette.markedEdges), SPRING_MARK_MIX).toArray(marked);
+    new THREE.Color(springMarkColour(this.palette)).toArray(marked);
     this.springAt.forEach((e, k) => {
       if (!e) return;
       const r = this.springCoil[k] ?? 0;

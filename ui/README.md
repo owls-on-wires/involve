@@ -431,8 +431,10 @@ title for 1.6.0's "Bodies and cables"), lists the springs after the
 cables, as it lists a cord: a count, and a row a spring with its show /
 hide box, its name and stiffness, and in its title its ends, damping,
 rest length and travel. The pointer (or the keyboard's focus) on a
-spring's row draws its coil marked (its colour moved toward the marked
-edges': lighter on the dark theme, darker on the light), and the pointer
+spring's row draws its coil marked (its colour moved away from the
+background, lighter on the dark theme and darker on the light, until it
+is as far from an unmarked coil's as the palette holds two cord colours
+apart), and the pointer
 on a coil in the view marks its row. A spring hidden from its row is
 neither drawn nor picked. The server sends the springs with the
 nodes (`/api/nodes?springs=1`); an older server refuses the parameter

@@ -21,6 +21,7 @@
 
 import type { SpringInfo } from "./api";
 import { formatStiffness } from "./spring";
+import { MIN_DELTA_E, deltaE, type Palette } from "./theme";
 
 /** The kinds the column lists, in its order: the field each comes from in
  *  the server's answers (`/api/run`'s `bodies` and `cables`,
@@ -87,6 +88,30 @@ export function springWords(s: SpringInfo, fmtLength: (m: number) => string): { 
     parts.push(`travel ${s.min_length !== null ? fmtLength(s.min_length) : "-"} to ${s.max_length !== null ? fmtLength(s.max_length) : "-"}`);
   }
   return { detail: `k ${formatStiffness(s.stiffness)}`, title: `${s.name}: ${parts.join(", ")}` };
+}
+
+/** The step the hovered spring's mix is searched in (springMarkColour). */
+export const SPRING_MARK_STEP = 0.05;
+
+/** A hovered spring's colour (rung F.5): the palette's spring colour mixed
+ *  away from the background (toward white on a dark one, black on a light
+ *  one) by the least multiple of SPRING_MARK_STEP that sets it
+ *  MIN_DELTA_E (CIEDE2000) from the spring's own colour, the palette's
+ *  rule for two colours told apart (theme.ts).  Searched, not chosen: a
+ *  fixed share toward the marked edges' grey, the first try, left it
+ *  12 apart on the dark theme and 18 on the light (rung F.5's record), a
+ *  mark a user could miss beside an unmarked coil.  "#rrggbb". */
+export function springMarkColour(p: Palette): string {
+  const hex = (c: string): number[] => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const bg = hex(p.background);
+  const to = bg[0]! + bg[1]! + bg[2]! < (3 * 255) / 2 ? [255, 255, 255] : [0, 0, 0];
+  const from = hex(p.spring);
+  const mix = (t: number): string => "#" + from.map((v, i) => Math.round(v + t * (to[i]! - v)).toString(16).padStart(2, "0")).join("");
+  for (let k = 1; k * SPRING_MARK_STEP <= 1; k++) {
+    const c = mix(k * SPRING_MARK_STEP);
+    if (deltaE(c, p.spring) >= MIN_DELTA_E) return c;
+  }
+  return mix(1);
 }
 
 /** The element marked as hovered: the one whose row the pointer (or the

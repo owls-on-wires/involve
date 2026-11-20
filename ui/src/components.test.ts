@@ -7,8 +7,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { RunSummary, SpringInfo } from "./api";
-import { COLUMN_KINDS, columnSections, elementKinds, hovered, sectionTitle, springWords, unlisted } from "./components";
+import { COLUMN_KINDS, SPRING_MARK_STEP, columnSections, elementKinds, hovered, sectionTitle, springMarkColour, springWords, unlisted } from "./components";
 import { formatStiffness } from "./spring";
+import { MIN_DELTA_E, PALETTES, deltaE } from "./theme";
 
 const here = new URL("./fixtures/", import.meta.url);
 const json = (name: string): unknown => JSON.parse(readFileSync(new URL(name, here), "utf8"));
@@ -95,5 +96,32 @@ describe("the hover, both ways", () => {
     expect(hovered(null, 0)).toBe(0);
     expect(hovered(null, null)).toBeNull();
     expect(hovered(0, null)).toBe(0);
+  });
+});
+
+describe("a hovered spring's colour (springMarkColour)", () => {
+  for (const [name, p] of Object.entries(PALETTES)) {
+    it(`is told from an unmarked spring and from the background, ${name}`, () => {
+      const m = springMarkColour(p);
+      expect(m).toMatch(/^#[0-9a-f]{6}$/);
+      expect(deltaE(m, p.spring), `${m} against the spring's ${p.spring}`).toBeGreaterThanOrEqual(MIN_DELTA_E);
+      expect(deltaE(m, p.background), `${m} against the background`).toBeGreaterThanOrEqual(MIN_DELTA_E);
+    });
+  }
+
+  it("takes the least step that is told apart: one step less is not", () => {
+    const hex = (c: string): number[] => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+    for (const p of Object.values(PALETTES)) {
+      const m = hex(springMarkColour(p));
+      const s = hex(p.spring);
+      const dark = hex(p.background).reduce((a, b) => a + b, 0) < (3 * 255) / 2;
+      const to = dark ? 255 : 0;
+      // the share taken, read back from the channel that moved most
+      const i = [0, 1, 2].reduce((a, b) => (Math.abs(to - s[b]!) > Math.abs(to - s[a]!) ? b : a), 0);
+      const t = (m[i]! - s[i]!) / (to - s[i]!);
+      const k = Math.round(t / SPRING_MARK_STEP);
+      const less = "#" + s.map((v) => Math.round(v + (k - 1) * SPRING_MARK_STEP * (to - v)).toString(16).padStart(2, "0")).join("");
+      expect(deltaE(less, p.spring)).toBeLessThan(MIN_DELTA_E);
+    }
   });
 });
