@@ -209,8 +209,8 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          `max_length`, is judged, not enforced: the design check refuses a spring beyond it at \
          rest or along the stroke, and a run's `spring_travel` event says when it leaves it.  \
          Its sizes, `diameter`, `wire_diameter` and `turns` (rung F.3, 1.7.0), are optional \
-         and read by no solver: the viewer draws the coil at them and the design check judges \
-         them.",
+         and read by no solver and no output: the stiffness stays `stiffness`, and the design \
+         check judges them.",
     ),
     (
         "tendons.settings",
@@ -228,9 +228,11 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2, 3, 4 or 5 (a scene with `tendons` is written as 3, one \
-         with a spring as 4, one that gives a spring's size or a `color` as 5).  Every version \
-         reads the same way; later versions only added optional fields.",
+        "The format's version: 1, 2, 3, 4 or 5 (the scene crate's writer, `Scene::to_json`, \
+         writes a scene with `tendons` as 3, one with a spring as 4, one that gives a spring's \
+         size or a `color` as 5; `involve pack` and `involve run` keep the version the file \
+         states).  Every version reads the same way; later versions only added optional \
+         fields.",
     ),
     f(
         "friction",
@@ -501,9 +503,8 @@ pub const FIELDS: &[Field] = &[
         "string \"#rrggbb\" or null",
         T,
         &[],
-        "The colour the viewer draws it in: a `#` and six hexadecimal digits (rung F.3, \
-         1.7.0).  Left out, the viewer colours it by its kind.  No solver, check or output \
-         reads it.  Written only when given; a scene with one is written as version 5.",
+        "Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or \
+         output reads it.  Written only when given; a scene with one is written as version 5.",
     ),
     // bodies[].guides[]
     f(
@@ -1290,10 +1291,9 @@ pub const FIELDS: &[Field] = &[
     f(
         "tendons.cables[].color",
         "string \"#rrggbb\"",
-        D("null (the viewer's colours)"),
+        D("null (none given)"),
         &[],
-        "A colour the viewer can draw the cord in: a `#` and six hexadecimal digits (rung F.3, \
-         1.7.0).  A run's tension stays the viewer's default colouring.  No solver, check or \
+        "Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or \
          output reads it; a scene with one is written as version 5.",
     ),
     f(
@@ -1549,12 +1549,14 @@ pub const FIELDS: &[Field] = &[
         "Its travel's longest length, > 0 and over `min_length` (an extension spring's \
          longest before it yields): judged, not enforced.",
     ),
-    // a spring's sizes and colour (rung F.3, 1.7.0): drawn by the viewer, two of them judged by
-    // the design check, read by no solver (the stiffness stays `stiffness`)
+    // a spring's sizes and colour (rung F.3, 1.7.0): two of them judged by the design check,
+    // read by no solver (the stiffness stays `stiffness`) and no output.  No sentence here says
+    // the viewer draws them: F.7 (the sizes) and F.9 (the colours) add it when it does (the
+    // owner's ruling on attempt 3's defect 1)
     f(
         "tendons.springs[].diameter",
         "number (m)",
-        D("null (the viewer's size)"),
+        D("null (none given)"),
         &["DIAMETER"],
         "Its coil's outer diameter, > 0.  The solver does not read it (nor `wire_diameter` or \
          `turns`): the stiffness is `stiffness`.  A scene that gives a spring's size is \
@@ -1572,7 +1574,7 @@ pub const FIELDS: &[Field] = &[
     f(
         "tendons.springs[].turns",
         "number",
-        D("null (the viewer's count)"),
+        D("null (none given)"),
         &["TURNS"],
         "Its active coils, > 0 (a fraction is allowed: 7.5).  The design check warns when \
          `min_length` is under the solid height, (`turns` + the end coils) x `wire_diameter`.",
@@ -1580,10 +1582,10 @@ pub const FIELDS: &[Field] = &[
     f(
         "tendons.springs[].color",
         "string \"#rrggbb\"",
-        D("null (the viewer's spring colour)"),
+        D("null (none given)"),
         &[],
-        "The colour the viewer draws it in: a `#` and six hexadecimal digits.  No solver, \
-         check or output reads it.",
+        "Its colour: a `#` and six hexadecimal digits.  No solver, check or output reads it; \
+         a scene with one is written as version 5.",
     ),
     // tendons.settings
     f(
@@ -1714,9 +1716,10 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          packed into one `.iscene` (`involve pack`; docs/outputs.md describes the container).  \
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
-         reader takes versions {} of the format and writes version {} (a scene that gives a \
-         spring's size or a colour), {} (a scene with a spring), {} (a scene with `tendons`) \
-         or {}.\n",
+         reader takes versions {} of the format, and the scene crate's writer \
+         (`Scene::to_json`) writes version {} (a scene that gives a spring's size or a colour), \
+         {} (a scene with a spring), {} (a scene with `tendons`) or {}; `involve pack` and \
+         `involve run` keep the version the file states.\n",
         crate::READ_VERSIONS
             .iter()
             .map(ToString::to_string)
