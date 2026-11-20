@@ -25,3 +25,13 @@ The spring class's pair (`spring/past`, `spring/within`; rung E.5,
 carriage on a slide held 40 mm from the frame by a cord against a
 preloaded spring, its travel's `max_length` 10 um under and over the
 spring's 40 mm lay. No mesh: the check judges a spring's length alone.
+
+The spring class's size fixtures (rung F.3, 1.7.0) were written from
+`spring/within` with Python's standard library, each giving the
+spring's optional `diameter`, `wire_diameter` and `turns` (so each is a
+version-5 scene): `spring/wire_half` (WARN, a 3 mm wire in a 6 mm coil,
+at half its outer diameter) and `spring/wire_under_half` (none, the wire
+10 um under half); `spring/below_solid` (WARN, a `min_length` 10 um under
+the solid height of 10 active coils and the two end coils of 1 mm wire,
+12 mm) and `spring/above_solid` (none, 10 um over it; its carriage, cord
+and spring also carry a `color`, which the check does not read).

@@ -13,14 +13,116 @@
 //! so the check and a run judge one length by one rule.  The stroke poses
 //! only the scene's drives (`crate::stroke`): a spring on a joint no drive
 //! moves is judged at its lay alone, and the run's monitor says the rest.
+//!
+//! Its sizes (rung F.3, 1.7.0: `diameter`, `wire_diameter`, `turns`, each
+//! optional and read by no solver) are judged as a part, from the scene
+//! alone ([`sizes`]), each a WARN: a wire not under half the coil's outer
+//! diameter leaves no bore (the spring index, mean diameter over wire, at
+//! or under 1), and a `min_length` under the solid height, the coils
+//! touching, is a travel the part cannot reach.  They are warnings because
+//! the model does not hold a spring to its sizes (its stiffness is the
+//! scene's `k`), so a run is not wrong, only the part it stands for.
 
 use involve_geom::num::{norm, sub};
 use involve_geom::pose::Pose;
 use involve_scene::tendons::beyond_travel;
 use involve_tendon::model::Spring;
 
+use involve_scene::Scene;
+
 use crate::stroke::Stroke;
 use crate::{Class, Finding, Findings, Level, mm};
+
+/// The coils a compression spring has besides its active ones, closed and
+/// ground at both ends: one end coil each, inactive, so the spring's total
+/// coils are its active `turns` + 2 and its solid height (`Ls`) that total
+/// times the wire's diameter.  The source is the squared-and-ground row of
+/// Shigley's *Mechanical Engineering Design* (10th ed., Table 10-1: `Nt =
+/// Na + 2`, `Ls = d Nt`), the usual end of a maker's compression spring;
+/// plain ends (`Ls = d (Na + 1)`) would make it 1, squared and not ground
+/// (`Ls = d (Na + 3)`) 3.  An extension spring is close-wound at rest and
+/// its hooks add no length under load, so its shortest is its body's solid
+/// length too, which this counts the same way.
+pub const END_COILS: f64 = 2.0;
+
+/// The share of the coil's outer diameter a wire must be under to leave a
+/// bore (rung F.3): `wire_diameter >= diameter x WIRE_SHARE` is warned.  At
+/// one half the coil's mean diameter, `diameter - wire_diameter`, equals the
+/// wire's: a spring index of 1, a helix with no hole along its axis.
+pub const WIRE_SHARE: f64 = 0.5;
+
+/// A spring's solid height (m): its active coils and [`END_COILS`], each a
+/// wire's diameter (rung F.3).
+#[must_use]
+pub fn solid_height(turns: f64, wire_diameter: f64) -> f64 {
+    (turns + END_COILS) * wire_diameter
+}
+
+/// `spring`'s sizes (rung F.3, 1.7.0), from the scene alone: a WARN for a
+/// wire not under [`WIRE_SHARE`] of the coil's outer diameter, and one for
+/// a travel's `min_length` under the [`solid_height`], each judged only
+/// when the sizes it needs are given.  Each has its own region (`spring
+/// <name>: wire`, `spring <name>: solid height`), so neither is merged
+/// with the other or with the travel's REFUSE ([`Findings::add`] keeps one
+/// finding a class and region).
+pub fn sizes(scene: &Scene, found: &mut Findings) {
+    let Some(t) = &scene.tendons else { return };
+    for sp in &t.springs {
+        if let (Some(d), Some(w)) = (sp.diameter, sp.wire_diameter)
+            && w >= d * WIRE_SHARE
+        {
+            found.add(
+                Finding::new(
+                    Level::Warn,
+                    Class::Spring,
+                    format!("spring {}: wire", sp.name),
+                    format!(
+                        "spring {}'s wire is {} across in a coil {} across: not under half of it, \
+                         the coil has no bore (its mean diameter {} is no more than the wire)",
+                        sp.name,
+                        mm(w),
+                        mm(d),
+                        mm(d - w),
+                    ),
+                )
+                .body(&sp.body_a)
+                .adjust(format!(
+                    "a wire under {} for this coil, or a coil over {} for this wire",
+                    mm(d * WIRE_SHARE),
+                    mm(w / WIRE_SHARE),
+                ))
+                .severity(w - d * WIRE_SHARE),
+            );
+        }
+        if let (Some(n), Some(w), Some(lo)) = (sp.turns, sp.wire_diameter, sp.min_length) {
+            let solid = solid_height(n, w);
+            if lo < solid {
+                found.add(
+                    Finding::new(
+                        Level::Warn,
+                        Class::Spring,
+                        format!("spring {}: solid height", sp.name),
+                        format!(
+                            "spring {}'s travel's min_length {} is under its solid height {} \
+                             (({n} active + {END_COILS} end coils) x {} wire): its coils touch \
+                             before it gets that short",
+                            sp.name,
+                            mm(lo),
+                            mm(solid),
+                            mm(w),
+                        ),
+                    )
+                    .body(&sp.body_a)
+                    .adjust(format!(
+                        "a min_length of at least {}, or fewer turns or a thinner wire",
+                        mm(solid)
+                    ))
+                    .severity(solid - lo),
+                );
+            }
+        }
+    }
+}
 
 /// The spring's length at the body poses `poses` (m).
 #[must_use]
@@ -94,7 +196,16 @@ pub fn check(s: &Stroke, found: &mut Findings) {
 
 #[cfg(test)]
 mod tests {
-    use super::beyond;
+    use super::{END_COILS, beyond, solid_height};
+
+    /// The solid height is (active + end coils) x wire, `END_COILS` the
+    /// squared-and-ground ends' 2 (rung F.3).
+    #[test]
+    fn the_solid_height_counts_the_end_coils() {
+        assert!((END_COILS - 2.0).abs() < f64::EPSILON);
+        assert!((solid_height(10.0, 1e-3) - 12e-3).abs() < 1e-15);
+        assert!((solid_height(7.5, 0.8e-3) - (7.5 + END_COILS) * 0.8e-3).abs() < 1e-15);
+    }
 
     #[test]
     fn how_far_beyond_is_zero_within_and_the_distance_past_an_end() {

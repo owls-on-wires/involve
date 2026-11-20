@@ -190,5 +190,29 @@
   "class": "spring",
   "want": "none",
   "why": "the same spring with its max_length 10 um longer than its lay"
+ },
+ {
+  "scene": "spring/wire_half/scene.json",
+  "class": "spring",
+  "want": "WARN",
+  "why": "a 3 mm wire in a 6 mm coil: half its outer diameter, no bore left (rung F.3)"
+ },
+ {
+  "scene": "spring/wire_under_half/scene.json",
+  "class": "spring",
+  "want": "none",
+  "why": "the same coil with its wire 10 um under half"
+ },
+ {
+  "scene": "spring/below_solid/scene.json",
+  "class": "spring",
+  "want": "WARN",
+  "why": "min_length 10 um under the solid height, (10 active + 2 end coils) x 1 mm wire = 12 mm (rung F.3)"
+ },
+ {
+  "scene": "spring/above_solid/scene.json",
+  "class": "spring",
+  "want": "none",
+  "why": "min_length 10 um over the solid height; its body, cable and spring coloured"
  }
 ]

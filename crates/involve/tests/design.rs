@@ -558,3 +558,167 @@ fn the_spring_class_triggers_along_the_stroke_and_just_does_not() {
     assert!(!out.join("trajectory.npz").exists());
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// `check --json`'s findings of class `spring` for the scene at `sc`.
+fn spring_findings(sc: &Path) -> Vec<Json> {
+    let (code, j) = check_json(sc, &[]);
+    assert_eq!(code, Some(0), "{}", sc.display());
+    arr(j.get("findings").unwrap())
+        .iter()
+        .filter(|x| s(x, "class") == "spring")
+        .cloned()
+        .collect()
+}
+
+/// Rung F.3's sizes through the binary: the wire's and the solid height's
+/// warnings name the spring, its body and the numbers they judge, and a
+/// spring past its travel and faulted in both sizes gives all three
+/// findings, each its own region, the travel's REFUSE first.  The solid
+/// height is checked against the end coils the reason states (the
+/// constant, `involve_design::springs::END_COILS`, is held to its source's
+/// 2 by the design crate's unit test; this crate does not depend on it).
+#[test]
+fn a_springs_sizes_are_warned_by_name_beside_its_travel() {
+    let wire = spring_findings(&fixture("spring/wire_half"));
+    assert_eq!(wire.len(), 1, "{wire:?}");
+    let f = &wire[0];
+    assert_eq!(
+        (s(f, "level"), s(f, "region"), s(f, "body")),
+        ("WARN", "spring return: wire", "Carriage")
+    );
+    // the fixture: a 3 mm wire in a 6 mm coil, its mean diameter 3 mm
+    assert!(
+        s(f, "reason").contains("wire is 3.000 mm across in a coil 6.000 mm across")
+            && s(f, "reason").contains("mean diameter 3.000 mm"),
+        "{f:?}"
+    );
+    println!("{}: {}", s(f, "region"), s(f, "reason"));
+    println!("  -> {}", s(f, "adjustment"));
+    let solid = spring_findings(&fixture("spring/below_solid"));
+    assert_eq!(solid.len(), 1, "{solid:?}");
+    let f = &solid[0];
+    assert_eq!(
+        (s(f, "level"), s(f, "region"), s(f, "body")),
+        ("WARN", "spring return: solid height", "Carriage")
+    );
+    // the fixture: 10 active coils of a 1 mm wire, min_length 11.99 mm
+    let reason = s(f, "reason");
+    let ends: f64 = reason
+        .split("10 active + ")
+        .nth(1)
+        .and_then(|r| r.split(' ').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("no end coils in {reason}"));
+    let height = format!("{:.3} mm", (10.0 + ends) * 1.0);
+    assert!(
+        reason.contains(&format!(
+            "min_length 11.990 mm is under its solid height {height} ((10 active + {ends} end coils) x 1.000 mm wire)"
+        )),
+        "{f:?}"
+    );
+    println!("{}: {}", s(f, "region"), reason);
+    println!("  -> {}", s(f, "adjustment"));
+    // past its travel and both sizes faulted: three findings, none merged into another
+    let d = tmp("design_spring_sizes");
+    let sc = copy_with(&fixture("spring/past"), &d, |t| {
+        t.replace(
+            "\"max_length\": 0.03999",
+            "\"max_length\": 0.03999,\n    \"diameter\": 0.006,\n    \"wire_diameter\": 0.003,\n    \"turns\": 10,\n    \"min_length\": 0.035",
+        )
+    });
+    let all = spring_findings(&sc);
+    let got: Vec<(&str, &str)> = all
+        .iter()
+        .map(|x| (s(x, "level"), s(x, "region")))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("REFUSE", "spring return"),
+            ("WARN", "spring return: wire"),
+            ("WARN", "spring return: solid height"),
+        ],
+        "{all:?}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Rung F.3: the solver and the outputs read none of a spring's sizes or
+/// any colour.  The fixture whose spring is sized and whose body, cable and
+/// spring are coloured runs to the same `events.csv`, `tendon.npz` and
+/// `trajectory.npz`, byte for byte, as the same scene with every one of
+/// those fields taken out (and so written as version 4, where it is 5).
+/// Each runs from its own folder as `scene.json`, since `tendon.npz`'s meta
+/// names the scene's path as it was given.
+#[test]
+fn the_solver_and_the_outputs_read_no_size_or_colour() {
+    fn strip(v: &mut Json) {
+        match v {
+            Json::Object(kv) => {
+                let spring = kv.iter().any(|(k, _)| k == "stiffness");
+                kv.retain(|(k, _)| {
+                    k != "color"
+                        && !(spring && ["diameter", "wire_diameter", "turns"].contains(&k.as_str()))
+                });
+                for (_, x) in kv.iter_mut() {
+                    strip(x);
+                }
+            }
+            Json::Array(a) => a.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    let d = tmp("design_sizes_unread");
+    let text = std::fs::read_to_string(fixture("spring/above_solid")).unwrap();
+    for key in [
+        "\"color\"",
+        "\"diameter\": 0.006",
+        "\"wire_diameter\"",
+        "\"turns\"",
+    ] {
+        assert!(text.contains(key), "the fixture gives {key}");
+    }
+    let mut doc = loads(&text).unwrap();
+    strip(&mut doc);
+    let plain = involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::scene());
+    assert!(!plain.contains("color") && !plain.contains("wire_diameter"));
+    for (dir, t) in [("sized", &text), ("plain", &plain)] {
+        std::fs::create_dir_all(d.join(dir)).unwrap();
+        std::fs::write(d.join(dir).join("scene.json"), t).unwrap();
+    }
+    // the two scenes as Involve writes them: 5 and 4
+    let version = |dir: &str| {
+        involve_scene::Scene::load(d.join(dir).join("scene.json"))
+            .unwrap()
+            .version()
+    };
+    assert_eq!(
+        (version("sized"), version("plain")),
+        (
+            involve_scene::APPEARANCE_SCENE_VERSION,
+            involve_scene::SPRING_SCENE_VERSION
+        )
+    );
+    for dir in ["sized", "plain"] {
+        let o = Command::new(env!("CARGO_BIN_EXE_involve"))
+            .env("INVOLVE_NO_BROWSER", "1")
+            .current_dir(d.join(dir))
+            .args(["run", "scene.json", "--out", "out"])
+            .output()
+            .expect("the binary runs");
+        assert_eq!(o.status.code(), Some(0), "{}", text_of(&o));
+    }
+    for f in ["events.csv", "tendon.npz", "trajectory.npz"] {
+        let (a, b) = (
+            std::fs::read(d.join("sized/out").join(f)).unwrap(),
+            std::fs::read(d.join("plain/out").join(f)).unwrap(),
+        );
+        assert!(a == b, "{f}: the outputs differ");
+        println!("{f}: {} bytes, the same", a.len());
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+fn text_of(o: &Output) -> String {
+    text(&o.stderr)
+}

@@ -12,7 +12,8 @@
 //!   `drum_capacity`, each guide of each route;
 //! - [`stops`]: `stop`, each stop's gap, motion and faces;
 //! - [`springs`]: `spring` (rung E.3, 1.6.0), each spring's length against
-//!   its travel;
+//!   its travel, and (rung F.3, 1.7.0) its sizes: its wire against its
+//!   coil, its travel's shortest against its solid height;
 //! - [`bodies`]: `plausible` and `units`, the numbers a scene states;
 //! - [`stroke`]: the poses the check judges (rest, then the scene's drives
 //!   sampled without solving) and the routes laid at them.
@@ -476,6 +477,9 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
     let mut found = Findings::default();
     let mut notes = Vec::new();
     bodies::check(scene, &raw, &mut found);
+    // a spring's sizes (rung F.3, 1.7.0) are the scene's alone: judged whether or not the stroke
+    // can be posed
+    springs::sizes(scene, &mut found);
     let mut poses = 1;
     match stroke::Stroke::new(scene) {
         Ok(None) => notes.push(
