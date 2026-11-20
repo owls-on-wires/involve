@@ -851,8 +851,16 @@ length, an extension spring's longest before it yields. The model does
 not hold a spring to it. The design check refuses a spring beyond it at
 rest or at a pose of the stroke (`spring`, "The design check"), and a
 run says when a spring leaves it (`spring_travel`, "The events") and
-goes on. A scene with a spring is written as the format's newest
-version (`scene-format.md`); a scene with none as it always was.
+goes on. The scene crate's writer (`Scene::to_json`) raises the
+version it writes for a scene with a spring, and again, to the format's
+newest, for one that gives a spring's size or a `color`
+(`scene-format.md`); a scene with neither is written as it always was. `involve pack` and `involve run` keep the
+version the file states.
+
+A spring may give its coil's outer `diameter`, its `wire_diameter`
+and its active `turns` (rung F.3). The model reads none of them: its
+force is its `stiffness` and its damping alone. The design check
+judges them (`spring`, "The design check").
 
 `tendon.npz` has each spring's `spring_force` (N, P above) and
 `spring_length` (m) at every frame, named by `meta.springs` in the
@@ -1180,6 +1188,16 @@ The classes, each with its rule:
   its `max_length` at rest or at a pose of the stroke; the finding is
   at the pose where it is farthest beyond. The stroke poses the drives
   alone, so a spring on a joint no drive moves is judged as laid.
+  WARN when its `wire_diameter` is at or over its `diameter` times
+  `design.spring_wire_share` (0.5): the coil's mean diameter is then
+  no more than the wire's, and the coil has no bore. WARN when its
+  `min_length` is under its solid height, (`turns` +
+  `design.spring_end_coils` (2)) times `wire_diameter`: the end coils
+  of a spring with squared and ground ends (Shigley's *Mechanical
+  Engineering Design*, its table of a compression spring's ends;
+  `crates/design/src/springs.rs` cites the row). Each is judged only when the
+  sizes it needs are given, and each has its own region (`spring
+  NAME: wire`, `spring NAME: solid height`), beside the travel's.
 - `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
   `design.mass_most` (1000) kg; mass over the mesh's volume outside
   `design.density_least` (50) to `design.density_most` (25000) kg/m^3;
@@ -1209,6 +1227,11 @@ Proved by: `each_class_triggers_and_just_does_not`,
 `run_not_enforced_is_untouched`, `a_region_keeps_its_worst_finding`,
 `how_far_beyond_is_zero_within_and_the_distance_past_an_end`,
 `the_spring_class_triggers_along_the_stroke_and_just_does_not`,
+`a_springs_sizes_are_warned_by_name_beside_its_travel` (the fixture
+pairs `tests/design/spring/wire_half` and
+`tests/design/spring/wire_under_half`, `tests/design/spring/below_solid`
+and `tests/design/spring/above_solid`),
+`the_solid_height_counts_the_end_coils`,
 `sub_steps_keep_each_hinge_turn_within_an_eighth`, `tests/design/`,
 `docs/examples/7-design-check/claims.json`.
 
@@ -1476,3 +1499,5 @@ fails when a value is not the binary's.
 | `design.gravity_standard` | 9.81 | m/s^2 | standard gravity |
 | `design.gravity_tolerance` | 0.05 |  | gravity's share off standard |
 | `design.span_most` | 10 | m | a span's length, most |
+| `design.spring_end_coils` | 2 | coils | a spring's end coils, beside its active turns |
+| `design.spring_wire_share` | 0.5 |  | the share of a spring's diameter its wire must be under |
