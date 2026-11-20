@@ -40,7 +40,11 @@ import * as path from "node:path";
 import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
 import { parseCsv } from "../src/export";
 import { DOUBLE_MS } from "../src/keys";
-import { PALETTES } from "../src/theme";
+import { PALETTES, cordMarks, type LineMark } from "../src/theme";
+
+/** A selected line's sleeve as the viewer reports it (viewer.ts
+ *  chosenMark), as a measured mark: its colour, opacity and which it is. */
+const sleeveOf = (c: { colour: string; opacity: number; chosen: string }): LineMark => ({ colour: c.colour, opacity: c.opacity, chosen: c.chosen as LineMark["chosen"] });
 
 const SHOTS = path.join(OUT, "selection");
 const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
@@ -244,13 +248,15 @@ test("a cable: chosen from the view and from its row, marked, read out, plotted 
     expect(s.key, "a click on the cord").toBe("cable:0");
     expect(rowsOf(s, "cable")).toEqual([0]);
     expect(rowsOf(s, "body")).toEqual([]);
-    // marked in the view: the sleeve, the theme's selection colour, at
-    // least MARK_SLEEVE_PX across where the cord is thinner
+    // marked in the view: the sleeve, the theme's selection colour as
+    // measured on the cord as drawn (rung F.9, theme.ts cordMarks: on its
+    // blend, ink or paper where no step shows), at least MARK_SLEEVE_PX
+    // across where the cord is thinner
     expect(s.chosen?.kind).toBe("cable");
-    expect(s.chosen.colour).toBe(PALETTES.dark.selection.toLowerCase());
+    expect(sleeveOf(s.chosen)).toEqual(cordMarks(PALETTES.dark, s.chosen.under.colour, s.chosen.under.drawn).selection);
     expect(s.chosen.radius).toBeGreaterThanOrEqual(4 * s.chosen.pixelM * 0.999);
     const after = await p.pixel(at);
-    console.log(`the cord's middle: ${before} unselected, ${after} selected (selection ${PALETTES.dark.selection})`);
+    console.log(`the cord's middle: ${before} unselected, ${after} selected (the sleeve ${s.chosen.colour}, ${s.chosen.chosen}, opacity ${s.chosen.opacity}, over ${s.chosen.under.colour} as a ${s.chosen.under.drawn})`);
     expect(after, "the mark drawn over the cord").not.toEqual(before);
     expect(await p.still(), "the view did not move").toEqual(view0);
     // read out: the tension the most along the frame's cord, its length
@@ -603,7 +609,7 @@ test("screenshots: a cable and a spring selected, in both themes, at 1400 and 36
         await p.open(ids.run);
         await p.ev("window.__involve.choose('cable', 0)");
         let s = await p.sel();
-        expect(s.chosen.colour).toBe(PALETTES[scheme].selection.toLowerCase());
+        expect(sleeveOf(s.chosen)).toEqual(cordMarks(PALETTES[scheme], s.chosen.under.colour, s.chosen.under.drawn).selection);
         if (w > 400) await showView(p.page, "bodies");
         await p.frames();
         await p.shot(`cable_${scheme}_${w}`);

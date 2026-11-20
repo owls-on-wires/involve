@@ -32,7 +32,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
 import { parseCsv } from "../src/export";
-import { PALETTES, bodyColour, bodyMarks, colourWords, cordMarks, lineMarkShows, type ColourUse } from "../src/theme";
+import { PALETTES, bodyColour, bodyMarks, colourWords, cordMarks, lineMarkHolds, type ColourUse, type LineMark } from "../src/theme";
 
 const SHOTS = path.join(OUT, "colour");
 const COLOUR = path.join(REPO, "ui", "e2e", "fixtures", "colour.json");
@@ -251,9 +251,14 @@ test("a cable's marks are measured on its cord as drawn: the event's sleeve and 
         await p.page.waitForTimeout(150);
         const d = await p.ev<any>("window.__involve.viewer.marksDrawn()");
         expect(d.eventCordUnder.colour, `${theme} ${where}: measured on the cord's own colour`).toBe(PALETTES.dark.eventMark);
-        const want = cordMarks(pal, d.eventCordUnder.colour, d.eventCordUnder.drawn);
-        expect(d.eventCordColour, `${theme} ${where} (${d.eventCordUnder.drawn}): the event's sleeve or dot`).toBe(want.event);
-        expect(lineMarkShows(pal, d.eventCordColour, d.eventCordUnder.colour, d.eventCordUnder.drawn)).toBe(true);
+        const marks = cordMarks(pal, d.eventCordUnder.colour, d.eventCordUnder.drawn);
+        // the sleeve at its blend, the dot opaque (theme.ts cordMarks): the
+        // drawn colour, opacity and choice are the measured mark's, and it
+        // holds as seen (lineMarkHolds: on its blend, or ink or paper)
+        const want: LineMark = d.eventSegments ? marks.event : marks.eventDot;
+        const drawnMark: LineMark = { colour: d.eventCordColour, opacity: d.eventCordOpacity, chosen: d.eventCordChosen };
+        expect(drawnMark, `${theme} ${where} (${d.eventCordUnder.drawn}): the event's ${d.eventSegments ? "sleeve" : "dot"}`).toEqual(want);
+        expect(lineMarkHolds(pal, drawnMark, d.eventCordUnder.colour, d.eventCordUnder.drawn)).toBe(true);
         // the hairline is the amber as given: the mark moves off it (lit,
         // the tube is darker, and the amber shows on it by the same measure
         // as a body's box)
@@ -267,12 +272,13 @@ test("a cable's marks are measured on its cord as drawn: the event's sleeve and 
         await p.page.waitForTimeout(150);
         const m = await p.ev<any>("window.__involve.viewer.chosenMark");
         expect(m.under.colour).toBe(PALETTES.dark.eventMark);
-        expect(m.colour, `${theme} ${where}: the selected cable's sleeve`).toBe(cordMarks(pal, m.under.colour, m.under.drawn).selection);
-        expect(lineMarkShows(pal, m.colour, m.under.colour, m.under.drawn)).toBe(true);
+        const sel: LineMark = { colour: m.colour, opacity: m.opacity, chosen: m.chosen };
+        expect(sel, `${theme} ${where}: the selected cable's sleeve`).toEqual(cordMarks(pal, m.under.colour, m.under.drawn).selection);
+        expect(lineMarkHolds(pal, sel, m.under.colour, m.under.drawn)).toBe(true);
         await p.ev(`window.__involve.choose("cable", ${amber})`);
         await p.page.waitForTimeout(100);
         seen.add(d.eventCordUnder.drawn);
-        console.log(`${theme} ${where}: the cord ${d.eventCordUnder.colour} as a ${d.eventCordUnder.drawn}; the event's mark ${d.eventCordColour}, the selection's ${m.colour}`);
+        console.log(`${theme} ${where}: the cord ${d.eventCordUnder.colour} as a ${d.eventCordUnder.drawn}; the event's mark ${d.eventCordColour} (${d.eventCordChosen}, opacity ${d.eventCordOpacity}), the selection's ${m.colour} (${m.chosen}, opacity ${m.opacity})`);
       }
       expect([...seen].sort(), `${theme}: the hairline far and the tube close up`).toEqual(["hairline", "tube"]);
     }

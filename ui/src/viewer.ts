@@ -31,7 +31,7 @@ import type { BodyInfo, CableInfo, NodeInfo, RunSummary, SpringInfo } from "./ap
 import type { Frame } from "./decode";
 import type { MeshData } from "./decode";
 import { TensionScale, cableLook, type CableLook, type RGB } from "./tension";
-import { LIGHTING, MARK_EMISSIVE, PALETTES, bodyColour, bodyMarks, cableColour, cordMarks, springColour, type CableColouring, type LineDrawn, type Palette } from "./theme";
+import { LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, PALETTES, bodyColour, bodyMarks, cableColour, cordMarks, springColour, type CableColouring, type LineDrawn, type LineMark, type Palette } from "./theme";
 import { EASE_MS, poseAt, type Ease, type Pose } from "./motion";
 import {
   CHORD_FRACTION,
@@ -149,10 +149,12 @@ const SELECTED_EMISSIVE = new THREE.Color(MARK_EMISSIVE.selected).getHex();
 // event's segment of cord (this many times the cord's drawn radius, at
 // least MARK_SLEEVE_PX pixels across), a dot at an event's point and at
 // each of the ruler's points (MARK_DOT_PX pixels in radius at any zoom).
+// A sleeve is drawn at theme.ts's MARK_SLEEVE_OPACITY, where its colour is
+// measured on its blend (rung F.9), and opaque where it fell back to the
+// theme's ink or paper (cordMarks says which).
 const MARK_BOX_MARGIN = 0.05;
 const MARK_SLEEVE_RADII = 2.5;
 const MARK_SLEEVE_PX = 8;
-const MARK_SLEEVE_OPACITY = 0.55;
 const MARK_DOT_PX = 5;
 const RULER_DOT_PX = 4;
 const MARK_ORDER = 10;
@@ -248,6 +250,14 @@ export interface HoverHit {
 // it is fixed), and the least turn (rad) a frame that shows it.
 const PIVOT_LINGER_MS = 700;
 const PIVOT_SHOW_RAD = 1e-5;
+
+
+/** A sleeve's or dot's material in a measured mark's colour and opacity
+ *  (rung F.9: a fallback to ink or paper is opaque). */
+function paintMark(m: THREE.MeshBasicMaterial, mark: LineMark): void {
+  m.color.set(mark.colour);
+  m.opacity = mark.opacity;
+}
 
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;
@@ -2564,12 +2574,13 @@ export class Viewer {
     if (this.eventBox && eb !== null && eb !== undefined) (this.eventBox.material as THREE.LineBasicMaterial).color.set(this.marksOf(eb).event);
     // the selected cable's or spring's sleeve too (rung F.9: it kept the
     // theme it was laid in until the frame moved)
-    if (this.chosenDrawn) (this.chosenDrawn.material as THREE.MeshBasicMaterial).color.set(this.chosenSleeveColour());
+    if (this.chosenDrawn) paintMark(this.chosenDrawn.material as THREE.MeshBasicMaterial, this.chosenSleeveMark());
     const ec = this.eventMark?.cable;
     if (ec !== null && ec !== undefined) {
-      const ev = this.cordMarksOf(ec).event;
+      const ev = this.cordMarksOf(ec);
       for (const o of this.eventDrawn) {
-        if (o instanceof THREE.Mesh) (o.material as THREE.MeshBasicMaterial).color.set(ev);
+        // the sleeve at its blend, the dot opaque, each measured so
+        if (o instanceof THREE.Mesh) paintMark(o.material as THREE.MeshBasicMaterial, o.userData.segments ? ev.event : ev.eventDot);
       }
     }
   }
@@ -2636,9 +2647,9 @@ export class Viewer {
     // line's colour as it is drawn now, a tube or the hairline (rung F.9,
     // theme.ts cordMarks); a cord by its tension measured on the colour
     // its load gives it at this frame
-    const sel = this.chosenSleeveColour();
+    const sel = this.chosenSleeveMark();
     const colour: RGB = [0, 0, 0];
-    new THREE.Color(sel).toArray(colour);
+    new THREE.Color(sel.colour).toArray(colour);
     const r = Math.max(MARK_SLEEVE_RADII * at.r0, (MARK_SLEEVE_PX / 2) * this.pixelM);
     const n = at.points.length / 3 - 1;
     const t = new TubeBuffer();
@@ -2648,21 +2659,23 @@ export class Viewer {
     g.setIndex(new THREE.BufferAttribute(t.index.slice(0, t.indices), 1));
     const sleeve = new THREE.Mesh(
       g,
-      new THREE.MeshBasicMaterial({ color: sel, transparent: true, opacity: MARK_SLEEVE_OPACITY, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: sel.colour, transparent: true, opacity: sel.opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
     );
     sleeve.renderOrder = MARK_ORDER;
     sleeve.frustumCulled = false;
     sleeve.userData.mark = true;
+    sleeve.userData.chosenAs = sel.chosen;
     sleeve.userData.chosen = { ...this.chosenLine, radius: r, segments: n };
     this.world.add(sleeve);
     this.chosenDrawn = sleeve;
     this.needsRender = true;
   }
 
-  /** The selected cable's or spring's sleeve colour (rung F.9). */
-  private chosenSleeveColour(): string {
+  /** The selected cable's or spring's sleeve as drawn (rung F.9): its
+   *  colour, its opacity and which it is (theme.ts lineMarkOn). */
+  private chosenSleeveMark(): LineMark {
     const c = this.chosenLine;
-    if (!c) return this.palette.selection;
+    if (!c) return { colour: this.palette.selection, opacity: MARK_SLEEVE_OPACITY, chosen: "palette" };
     if (c.kind === "spring") {
       const z = this.springCoil[c.index];
       const r0 = z ? cordRadius(z.wire / 2, this.thickness) : 0;
@@ -2684,7 +2697,7 @@ export class Viewer {
    *  sleeve and the event's sleeve and dot, measured on the colour its cord
    *  is drawn in now (the scene's, the route's grey, or its tension's at
    *  the frame shown), as a tube or as the hairline. */
-  private cordMarksOf(j: number): { selection: string; event: string } {
+  private cordMarksOf(j: number): { selection: LineMark; event: LineMark; eventDot: LineMark } {
     const colour = this.cordDrawnColour[j] ?? cableColour(this.cableInfo[j]?.color, this.cableBy, this.routeOnly, this.palette).colour ?? this.palette.route;
     return cordMarks(this.palette, colour, this.lineDrawn(this.cordR0[j] ?? 0));
   }
@@ -2692,7 +2705,7 @@ export class Viewer {
   /** For the tests: the selected cable's or spring's sleeve as drawn (its
    *  kind, index, radius in display units and segments, its colour), or
    *  null. */
-  get chosenMark(): { kind: string; index: number; radius: number; segments: number; colour: string; pixelM: number; under: { colour: string | null; drawn: LineDrawn } } | null {
+  get chosenMark(): { kind: string; index: number; radius: number; segments: number; colour: string; opacity: number; chosen: string; pixelM: number; under: { colour: string | null; drawn: LineDrawn } } | null {
     const m = this.chosenDrawn;
     if (!m) return null;
     const u = m.userData.chosen as { kind: string; index: number; radius: number; segments: number };
@@ -2703,7 +2716,8 @@ export class Viewer {
       u.kind === "spring"
         ? { colour: springColour(this.springInfo[u.index]?.color, this.palette).colour, drawn: this.lineDrawn(z ? cordRadius(z.wire / 2, this.thickness) : 0) }
         : { colour: this.cordDrawnColour[u.index] ?? null, drawn: this.lineDrawn(this.cordR0[u.index] ?? 0) };
-    return { ...u, colour: "#" + (m.material as THREE.MeshBasicMaterial).color.getHexString(), pixelM: this.pixelM, under };
+    const mat = m.material as THREE.MeshBasicMaterial;
+    return { ...u, colour: "#" + mat.color.getHexString(), opacity: mat.opacity, chosen: m.userData.chosenAs as string, pixelM: this.pixelM, under };
   }
 
   /** Cord `j`'s length at frame `f` (null: the frame shown; m): the laid
@@ -2750,9 +2764,10 @@ export class Viewer {
     const segs = markedSegments(m, rope.place, rope.places, nodes);
     // the event's colour measured on the cord's (rung F.9, cordMarks): a
     // cable in the event's own colour gets a sleeve and dot that show on it
-    const ev = this.cordMarksOf(m.cable).event;
+    const marks = this.cordMarksOf(m.cable);
+    const ev = marks.event;
     const colour: RGB = [0, 0, 0];
-    new THREE.Color(ev).toArray(colour);
+    new THREE.Color(ev.colour).toArray(colour);
     if (segs.length) {
       const t = new TubeBuffer();
       const r = Math.max(MARK_SLEEVE_RADII * (this.cordR0[m.cable] ?? 0), (MARK_SLEEVE_PX / 2) * this.pixelM);
@@ -2771,12 +2786,13 @@ export class Viewer {
       g.setIndex(new THREE.BufferAttribute(t.index.slice(0, t.indices), 1));
       const sleeve = new THREE.Mesh(
         g,
-        new THREE.MeshBasicMaterial({ color: ev, transparent: true, opacity: MARK_SLEEVE_OPACITY, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({ color: ev.colour, transparent: true, opacity: ev.opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
       );
       sleeve.renderOrder = MARK_ORDER;
       sleeve.frustumCulled = false;
       sleeve.userData.mark = true;
       sleeve.userData.segments = segs;
+      sleeve.userData.chosenAs = ev.chosen;
       // the drawn points it covers (the world, metres), for a framing of
       // the event (rung M.5, eventParts)
       sleeve.userData.points = segs.flatMap((j) => [0, 1].map((e) => [rope.points[3 * (j + e)]!, rope.points[3 * (j + e) + 1]!, rope.points[3 * (j + e) + 2]!]));
@@ -2789,7 +2805,10 @@ export class Viewer {
     const pts: ArrayLike<number> = this.current ? (this.current.cables[m.cable]?.points ?? []) : (this.cableInfo[m.cable]?.route ?? []).flat();
     const k = markedPoint(m, nodes, Math.floor(pts.length / 3));
     if (k === null) return;
-    this.eventDrawn.push(this.dot([pts[3 * k]!, pts[3 * k + 1]!, pts[3 * k + 2]!], ev, MARK_DOT_PX));
+    // the dot is opaque, and its colour measured opaque (cordMarks)
+    const dot = this.dot([pts[3 * k]!, pts[3 * k + 1]!, pts[3 * k + 2]!], marks.eventDot.colour, MARK_DOT_PX);
+    dot.userData.chosenAs = marks.eventDot.chosen;
+    this.eventDrawn.push(dot);
   }
 
   /** A dot at a world point (metres), `px` pixels in radius at any zoom,
@@ -2809,7 +2828,7 @@ export class Viewer {
   /** For the tests: the marks as drawn - the body boxed as chosen and as
    *  the event's, each box's corners in the world (metres) at the frame
    *  shown; the event's sleeved segments and dot (world). */
-  marksDrawn(): { selection: { body: number | null; min: number[]; max: number[] } | null; eventBox: { body: number | null; min: number[]; max: number[] } | null; eventSegments: number[] | null; eventDot: number[] | null; eventCordColour: string | null; eventCordUnder: { colour: string | null; drawn: LineDrawn } | null } {
+  marksDrawn(): { selection: { body: number | null; min: number[]; max: number[] } | null; eventBox: { body: number | null; min: number[]; max: number[] } | null; eventSegments: number[] | null; eventDot: number[] | null; eventCordColour: string | null; eventCordOpacity: number | null; eventCordChosen: string | null; eventCordUnder: { colour: string | null; drawn: LineDrawn } | null } {
     this.world.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(this.world.matrixWorld).invert();
     const boxOf = (l: THREE.LineSegments | null, body: number | null) => {
@@ -2832,6 +2851,10 @@ export class Viewer {
       eventDot: dotM ? dotM.position.toArray() : null,
       // the sleeve's or the dot's colour as drawn (rung F.9)
       eventCordColour: on instanceof THREE.Mesh ? "#" + (on.material as THREE.MeshBasicMaterial).color.getHexString() : null,
+      // its opacity and which it is (the palette's, a step, or ink or
+      // paper; theme.ts lineMarkOn), so the tests measure it as seen
+      eventCordOpacity: on instanceof THREE.Mesh ? (on.material as THREE.MeshBasicMaterial).opacity : null,
+      eventCordChosen: on ? ((on.userData.chosenAs as string | undefined) ?? null) : null,
       // what the event's sleeve or dot was measured on: its cord's colour
       // as drawn and whether it is seen as a tube or the hairline
       eventCordUnder: ec === null || ec === undefined ? null : { colour: this.cordDrawnColour[ec] ?? null, drawn: this.lineDrawn(this.cordR0[ec] ?? 0) },
