@@ -208,41 +208,44 @@ export class FrameStore {
    *  refused (the header's last paragraphs). */
   private turnsAndJoints(start: number, count: number, names: string[]): Promise<TurnsAnswer> {
     const refused = (e: unknown): boolean => !this.abort.signal.aborted && turnsWithoutJoints(failureStatus(e));
+    // one request, read; no asking again (`ask`'s)
+    const once = (joints: boolean, springs: boolean): Promise<TurnsAnswer> =>
+      getJson(turnsUrl(this.runId, start, count, joints, springs), this.abort.signal).then((j) => {
+        const jt = joints ? parseJoints(j) : null;
+        if (jt && !this.jointsMeta) this.jointsMeta = jt.meta;
+        const sp = springs ? decodeSprings(j) : null;
+        if (sp && !this.springsMeta) this.springsMeta = sp.meta;
+        return { turns: parseTurns(j, names), joints: jt?.frames ?? null, springs: sp?.frames ?? null };
+      });
     const ask = (joints: boolean, springs: boolean): Promise<TurnsAnswer> =>
-      getJson(turnsUrl(this.runId, start, count, joints, springs), this.abort.signal).then(
-        (j) => {
-          const jt = joints ? parseJoints(j) : null;
-          if (jt && !this.jointsMeta) this.jointsMeta = jt.meta;
-          const sp = springs ? decodeSprings(j) : null;
-          if (sp && !this.springsMeta) this.springsMeta = sp.meta;
-          return { turns: parseTurns(j, names), joints: jt?.frames ?? null, springs: sp?.frames ?? null };
-        },
-        (e: unknown) => {
-          if (!refused(e)) throw e;
-          if (springs) {
-            // which was refused: ask without the springs
-            return ask(joints, false).then(
-              (r) => {
-                this.refuseSprings(e);
-                return r;
-              },
-              (e2: unknown) => {
-                // without the springs refused again: the joints were (or,
-                // with none asked, the turns themselves, which fail the
-                // chunk's turns as before)
-                if (!joints || !refused(e2)) throw e2;
-                this.refuseJoints(e2);
-                return ask(false, true);
-              },
-            );
-          }
-          if (joints) {
-            this.refuseJoints(e);
-            return ask(false, false);
-          }
-          throw e;
-        },
-      );
+      once(joints, springs).catch((e: unknown) => {
+        if (!refused(e)) throw e;
+        if (springs) {
+          // which was refused: one request without the springs, read as
+          // is (attempt 3: through `ask`, its own recovery from a joints
+          // refusal came back as an answer, and the springs were blamed
+          // and dropped for the joints' refusal; frames.test.ts)
+          return once(joints, false).then(
+            (r) => {
+              this.refuseSprings(e);
+              return r;
+            },
+            (e2: unknown) => {
+              // without the springs refused again: the joints were (or,
+              // with none asked, the turns themselves, which fail the
+              // chunk's turns as before)
+              if (!joints || !refused(e2)) throw e2;
+              this.refuseJoints(e2);
+              return ask(false, true);
+            },
+          );
+        }
+        if (joints) {
+          this.refuseJoints(e);
+          return ask(false, false);
+        }
+        throw e;
+      });
     return ask(this.askJoints, this.askSprings);
   }
 
