@@ -521,11 +521,17 @@ tension gives it at the frame shown. A body's edges are measured at
 every light of its surface, its boxes at the middle of that range; a
 mark on a cord or a coil is measured on what is seen there, the tube at
 every light, or, where the tube is too thin on screen, the hairline in
-the colour as given (so the event's amber on a cord the scene colours
-amber turns darker far out, and stays amber on the lit tube close up).
-The tests measure each mark over a generated spread of colours and
-every colour of the tension's scale, in both themes, and fail if one is
-lost.
+the colour as given (so the event's amber is never drawn on a cord the
+scene colours amber). A sleeve is see-through, so it is measured as it
+is seen: blended over the cord at its opacity, not as the mark alone.
+Where no step of the theme's colour shows, the mark is the theme's ink
+or paper (black or white, whichever is farther from the element as
+seen), and a sleeve in it is drawn opaque: on some colours, a light
+blue-grey cord in the light theme among them, the selected cable's
+sleeve is a white band. The tests measure each mark over a grid of
+4096 colours (16 levels a channel) and every colour of the tension's
+scale, in both themes, fail if one is lost, and print how many fell
+back to ink or paper.
 
 A tendon cord is drawn as the solver models it: an arc round each wrap
 (through its whole turns: the run's `theta`), every turn wound on each
