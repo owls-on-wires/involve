@@ -473,7 +473,11 @@ export function readout(
 // spring: its force (tendon.npz's `spring_force`, `/api/turns?springs=1`;
 // where the run's series is not read, its elastic part k (L - L0) from the
 // length drawn, said so), its length and its stiffness.  A scene alone has
-// no tension and no force: the card says so, and gives the length as laid.
+// no run, so no tension and no run's force: a cord's card says it has no
+// tension, and a spring's gives k (L - L0) at the lay where the scene gives
+// a rest length (the elastic force the lay implies, said so) and no force
+// where it gives none; both give the length as laid (rung F.8, attempt 3:
+// the sentence said a spring's force was never given in a scene alone).
 
 /** One value of an element's read-out: its name, its value (SI: N or m;
  *  null not known) and its words in the settings' units. */

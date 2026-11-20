@@ -195,6 +195,11 @@ describe("a spring's read-out (rung F.8)", () => {
     expect(r.lines[0]).toBe("force: k (L - L0) -1.00 N, compressed (the run's force not read)");
     expect(r.values[0]!.value).toBeCloseTo(-1, 12);
   });
+  it("a scene alone with a rest length: k (L - L0) at the lay, said so", () => {
+    const r = springReadout({ name: "side", stiffness: 20, rest_length: 0.05, scene: true, force: null, length: 0.04 });
+    expect(r.lines).toEqual(["force: k (L - L0) -200 mN, compressed at the lay", "length as laid: 40.00 mm", "k: 20 N/m, rest length 50.00 mm"]);
+    expect(r.values[0]!.value).toBeCloseTo(20 * (0.04 - 0.05), 12);
+  });
   it("a scene alone with no rest length: no force, the length as laid", () => {
     const r = springReadout({ name: "s", stiffness: 2000, rest_length: null, scene: true, force: null, length: 0.05 });
     expect(r.lines).toEqual(["force: none in a scene alone (open its run to see it)", "length as laid: 50.00 mm", "k: 2 kN/m"]);

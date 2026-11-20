@@ -387,6 +387,13 @@ test("a scene alone: a cable and a spring read out with what a scene has (length
     t = (await p.readout())!;
     expect(t).toContain("side (spring)");
     expect(t).toContain("k: 20 N/m, rest length 50.00 mm");
+    // with a rest length, the force the lay implies, k (L - L0), said so
+    // (rung F.8, attempt 3): derived from the card's own length and k
+    const laid = /length as laid: ([0-9.]+) mm/.exec(t);
+    expect(laid, "the spring's length as laid").not.toBeNull();
+    const f = 20 * (Number(laid![1]) / 1000 - 0.05);
+    expect(t).toMatch(/force: k \(L - L0\) -?[0-9.]+ m?N, (stretched|compressed|at rest) at the lay/);
+    expect(t).toContain(f > 0 ? "stretched at the lay" : f < 0 ? "compressed at the lay" : "at rest at the lay");
     expect((await p.ev<any>("window.__involve.plot()")).key, "no plot for a scene alone").toBeNull();
     expect(p.errors).toEqual([]);
   } finally {

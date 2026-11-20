@@ -347,8 +347,9 @@ or standard view.
   what the line does not draw, and the part wound on drums named); a
   spring's force (`tendon.npz`'s `spring_force`; where the run's series
   is not read, k (L - L0) from the length drawn, said so), its length
-  and its k and rest length. A scene alone says it has no tension or
-  force and gives the lengths as laid. The plot shows the cord's tension
+  and its k and rest length. A scene alone gives the lengths as laid
+  and says a cord has no tension; a spring with a rest length gets
+  k (L - L0) at the lay, said so, and one without says it has no force. The plot shows the cord's tension
   or the spring's force while it is chosen, unless a quantity was chosen
   from the menu (that is kept), and goes back to nothing when it is let
   go; so the CSV export's "the plotted quantity" is it, and the
