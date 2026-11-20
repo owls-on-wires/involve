@@ -1,0 +1,99 @@
+// The side column's builder (components.ts, rung F.5) held to the server's
+// own answers, the vitest twin of the e2e test (a) (e2e/components.spec.ts):
+// every kind the answers report has its section, with one row per element,
+// by name, in order.  The answers are fixtures the server wrote
+// (`fixtures/looks_*.json`, held to what it answers now by
+// `crates/viewer/tests/springs.rs`' `the_apps_fixtures_are_this_servers_answers`).
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import type { RunSummary, SpringInfo } from "./api";
+import { COLUMN_KINDS, columnSections, elementKinds, hovered, sectionTitle, springWords, unlisted } from "./components";
+import { formatStiffness } from "./spring";
+
+const here = new URL("./fixtures/", import.meta.url);
+const json = (name: string): unknown => JSON.parse(readFileSync(new URL(name, here), "utf8"));
+
+const run = json("looks_run.json") as RunSummary;
+const nodes = json("looks_nodes.json") as { springs: SpringInfo[] };
+
+describe("the kinds the server reports", () => {
+  const kinds = elementKinds([run, nodes]);
+
+  it("are found in its answers: the run's bodies and cables, the nodes' springs", () => {
+    expect(kinds.get("bodies")).toEqual(run.bodies.map((b) => b.name));
+    expect(kinds.get("cables")).toEqual(run.cables.map((c) => c.name));
+    expect(kinds.get("springs")).toEqual(nodes.springs.map((s) => s.name));
+    // the fixtures hold an element of each, or the test would hold nothing
+    for (const [k, names] of kinds) expect(names.length, k).toBeGreaterThan(0);
+  });
+
+  it("are every one listed by the column", () => {
+    expect(unlisted(kinds)).toEqual([]);
+  });
+
+  it("would fail the column on a kind it does not list (a damper the server grew)", () => {
+    const grown = elementKinds([run, { ...nodes, dampers: [{ name: "d1" }] }]);
+    expect(unlisted(grown)).toEqual(["dampers"]);
+  });
+
+  it("skip what is not a list of named elements, and keep a key from its first answer", () => {
+    const k = elementKinds([{ a: [1, 2], b: [{ x: 1 }], c: [{ name: "c1" }], d: "x" }, { c: [{ name: "other" }] }, null, 3]);
+    expect([...k.entries()]).toEqual([["c", ["c1"]]]);
+    expect(elementKinds([{ e: [] }]).get("e")).toEqual([]);
+  });
+});
+
+describe("the column (columnSections)", () => {
+  const sections = columnSections(run, nodes.springs);
+
+  it("has a section for every kind the answers report, a row an element, in order", () => {
+    for (const [kind, names] of elementKinds([run, nodes])) {
+      const s = sections.find((x) => x.title === sectionTitle(kind));
+      expect(s, kind).toBeDefined();
+      expect(s!.names).toEqual(names);
+    }
+  });
+
+  it("lists its kinds in COLUMN_KINDS' order, Springs after Cables", () => {
+    expect(sections.map((s) => s.kind)).toEqual([...COLUMN_KINDS]);
+    expect(sections.map((s) => s.title).indexOf("Springs")).toBe(sections.map((s) => s.title).indexOf("Cables") + 1);
+  });
+
+  it("keeps a section for a kind with no element (a run with no spring)", () => {
+    const s = columnSections(run, []);
+    expect(s.find((x) => x.kind === "springs")!.names).toEqual([]);
+  });
+});
+
+describe("a spring's row", () => {
+  const s = nodes.springs[0]!;
+  const fmt = (m: number): string => `${m} m`;
+
+  it("gives its stiffness beside its name, and its ends, damping, rest length and travel in its title", () => {
+    const w = springWords(s, fmt);
+    expect(w.detail).toBe(`k ${formatStiffness(s.stiffness)}`);
+    expect(w.title.startsWith(`${s.name}: spring from ${s.body_a} to ${s.body_b}`)).toBe(true);
+    expect(w.title).toContain(`rest length ${fmt(s.rest_length!)}`);
+    expect(w.title).toContain(`travel ${fmt(s.min_length!)} to ${fmt(s.max_length!)}`);
+    // the fixture's spring is undamped: no c said
+    expect(s.damping).toBe(0);
+    expect(w.title).not.toContain("N s/m");
+  });
+
+  it("names the world for an end on it, a damper, and a travel given one side only", () => {
+    const w = springWords({ ...s, body_b: null, body_b_index: null, damping: 2.5, rest_length: null, min_length: null }, fmt);
+    expect(w.title).toContain("to the world");
+    expect(w.title).toContain("c 2.5 N s/m");
+    expect(w.title).not.toContain("rest length");
+    expect(w.title).toContain(`travel - to ${fmt(s.max_length!)}`);
+  });
+});
+
+describe("the hover, both ways", () => {
+  it("is the row's when the pointer is on a row, else the view's", () => {
+    expect(hovered(1, 0)).toBe(1);
+    expect(hovered(null, 0)).toBe(0);
+    expect(hovered(null, null)).toBeNull();
+    expect(hovered(0, null)).toBe(0);
+  });
+});

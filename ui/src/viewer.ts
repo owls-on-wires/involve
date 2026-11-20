@@ -123,6 +123,10 @@ const HOVER_PIXELS = 8;
 // A spring laid with its two ends at one point has no length to size its
 // coil by (spring.ts): this fraction of the scene's size instead.
 const COIL_FALLBACK = 0.01;
+// A hovered spring's coil (rung F.5): this share of the way from the
+// spring's colour to the palette's marked edges, so it reads as marked
+// beside the others in both themes and is still the spring's hue.
+const SPRING_MARK_MIX = 0.55;
 // A body marked (rung N.6, F-3): its material's emissive colour while the
 // pointer is on it or on its row in the list, and while it is the body
 // chosen for the read-out (theme.ts, MARK_EMISSIVE).  Emissive is a
@@ -291,6 +295,11 @@ export class Viewer {
   private springAt: ([V3, V3] | null)[] = [];
   private springVerts: number[] = [];
   private springMesh: THREE.Mesh | null = null;
+  // rung F.5 (1.7.0): each spring shown or hidden from its row in the
+  // column (false: hidden), and the one marked as hovered (its row or its
+  // coil under the pointer; null: none)
+  springVisible: boolean[] = [];
+  private springMarked: number | null = null;
   private readonly springTubes = new TubeBuffer();
   // rung N.7: the theme's colours (theme.ts), whether the grid is drawn,
   // the world's direction drawn up the screen (null: against gravity),
@@ -902,6 +911,8 @@ export class Viewer {
     (this.springMesh?.material as THREE.Material | undefined)?.dispose();
     this.springMesh = null;
     this.springInfo = [];
+    this.springVisible = [];
+    this.springMarked = null;
     this.springCoil = [];
     this.springAt = [];
     this.springVerts = [];
@@ -1892,6 +1903,8 @@ export class Viewer {
    *  size.  Nothing is framed again: the springs join the view as drawn. */
   setSprings(list: SpringInfo[]): void {
     this.springInfo = list;
+    this.springVisible = list.map(() => true);
+    this.springMarked = null;
     this.springCoil = list.map((s) => {
       const e = springEnds(s, (i) => this.poseAt(null, i));
       const lay = e ? Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1], e[1][2] - e[0][2]) : 0;
@@ -1908,16 +1921,22 @@ export class Viewer {
   private laySprings(f: Frame | null): void {
     const t = this.springTubes;
     t.clear();
-    // a spring on a body hidden is hidden with it, as the body's glyphs are
-    this.springAt = this.springInfo.map((s) => springEnds(s, (i) => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i))));
+    // a spring on a body hidden is hidden with it, as the body's glyphs
+    // are, and one hidden from its row (rung F.5) is not drawn or picked
+    this.springAt = this.springInfo.map((s, k) => (this.springVisible[k] === false ? null : springEnds(s, (i) => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i)))));
     this.springVerts = this.springInfo.map(() => 0);
     if (!this.springInfo.length && !this.springMesh) return;
     const colour: RGB = [0, 0, 0];
     new THREE.Color(this.palette.spring).toArray(colour);
+    // the hovered spring (rung F.5: its row or its coil under the pointer)
+    // moved toward the marked edges' colour, as a marked body's edges move
+    // away from its surface: lighter on black, darker on white
+    const marked: RGB = [0, 0, 0];
+    new THREE.Color(this.palette.spring).lerp(new THREE.Color(this.palette.markedEdges), SPRING_MARK_MIX).toArray(marked);
     this.springAt.forEach((e, k) => {
       if (!e) return;
       const r = this.springCoil[k] ?? 0;
-      this.springVerts[k] = t.addCable(coil(e[0], e[1], r), colour, cordRadius(WIRE_FRACTION * r, this.pixelM, this.thickness));
+      this.springVerts[k] = t.addCable(coil(e[0], e[1], r), k === this.springMarked ? marked : colour, cordRadius(WIRE_FRACTION * r, this.pixelM, this.thickness));
     });
     if (!this.springMesh || t.grew || this.springMesh.geometry.getAttribute("position").array !== t.position) {
       if (this.springMesh) {
@@ -1948,6 +1967,28 @@ export class Viewer {
     }
     this.springMesh.geometry.setDrawRange(0, t.indices);
     this.applyCordClip();
+  }
+
+  /** Spring `k` shown or hidden (rung F.5: its row's box in the column). */
+  setSpringVisible(k: number, on: boolean): void {
+    if (k < 0 || k >= this.springInfo.length) return;
+    this.springVisible[k] = on;
+    this.laySprings(this.current);
+    this.needsRender = true;
+  }
+
+  /** Spring `k` marked as hovered (rung F.5: its row pointed at, or its
+   *  coil under the pointer; null: none), drawn in the mark's colour. */
+  setSpringMark(k: number | null): void {
+    if (k === this.springMarked) return;
+    this.springMarked = k;
+    this.laySprings(this.current);
+    this.needsRender = true;
+  }
+
+  /** The spring marked as hovered, for the tests. */
+  get springMark(): number | null {
+    return this.springMarked;
   }
 
   /** The spring nearest the pointer on screen (rung E.3; pick.ts,

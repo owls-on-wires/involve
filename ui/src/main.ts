@@ -21,6 +21,7 @@ import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { clickChooses, cordOrSpring, pickWinner } from "./pick";
 import { springTip } from "./spring";
+import { columnSections, hovered as hoveredOf, springWords } from "./components";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
 import { eventFrame, eventFramePoints, eventState } from "./eventframe";
@@ -100,6 +101,11 @@ interface State {
   // rung E.3 (1.6.0): the scene's springs (/api/nodes?springs=1), drawn
   // and named under the pointer
   springs: SpringInfo[];
+  // rung F.5 (1.7.0): the spring whose row the pointer (or the keyboard's
+  // focus) is on in the column, and the spring under the pointer in the
+  // view; either marks it in both (components.ts, hovered)
+  springRowHover: number | null;
+  springViewHover: number | null;
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, timeStep: null, frame: 0, want: 0,
@@ -107,6 +113,7 @@ const S: State = {
   error: null, asked: null, meshNote: null, meshNoteError: false,
   selected: null, viewHover: null, rowHover: null, plot: null, eventShown: null,
   markNames: null, ruler: RULER_OFF, loop: false, pin: null, springs: [],
+  springRowHover: null, springViewHover: null,
 };
 
 // ---- status line ---------------------------------------------------------
@@ -208,9 +215,13 @@ async function refreshList(): Promise<void> {
   }
 }
 
-// ---- the body and cable lists (Serenity's component list) ------------------
+// ---- the column "Components" (Serenity's component list; rung F.5) ---------
 
+/** The column's sections for the run (components.ts): their counts, and
+ *  the bodies', cables' and springs' rows. */
 function fillBodyList(run: RunSummary): void {
+  const sections = columnSections(run, S.springs);
+  const count = (kind: string): string => String(sections.find((x) => x.kind === kind)?.names.length ?? 0);
   const list = $("bodyList");
   list.innerHTML = "";
   run.bodies.forEach((b, i) => {
@@ -269,7 +280,7 @@ function fillBodyList(run: RunSummary): void {
     list.appendChild(item);
   });
   if (!run.bodies.length) list.innerHTML = '<div class="list-note">none</div>';
-  $("bodyCount").textContent = String(run.bodies.length);
+  $("bodyCount").textContent = count("bodies");
 
   const cl = $("cableList");
   cl.innerHTML = "";
@@ -294,7 +305,78 @@ function fillBodyList(run: RunSummary): void {
     cl.appendChild(item);
   });
   if (!run.cables.length) cl.innerHTML = '<div class="list-note">none</div>';
-  $("cableCount").textContent = String(run.cables.length);
+  $("cableCount").textContent = count("cables");
+
+  fillSpringList();
+  $("springCount").textContent = count("springs");
+}
+
+/** The springs' rows (rung F.5, 1.7.0; the peer rule, CONTRIBUTING's
+ *  "Adding a capability": a spring listed with show and hide as a cord
+ *  is): a show box, the name with its stiffness, and the pointer on a row
+ *  marking the drawn spring as the pointer on the spring marks its row. */
+function fillSpringList(): void {
+  const sl = $("springList");
+  sl.innerHTML = "";
+  S.springRowHover = null;
+  S.springViewHover = null;
+  S.springs.forEach((s, k) => {
+    const item = document.createElement("div");
+    item.className = "component-item";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = true;
+    cb.title = `show / hide ${s.name}`;
+    cb.setAttribute("aria-label", `show ${s.name}`);
+    cb.addEventListener("change", () => {
+      viewer.setSpringVisible(k, cb.checked);
+      // a hidden spring is not under the pointer any more
+      if (!cb.checked && S.springViewHover === k) S.springViewHover = null;
+      markSprings();
+    });
+    const name = document.createElement("div");
+    name.className = "component-name";
+    // focusable, so the keyboard reaches the hover a pointer gives
+    name.tabIndex = 0;
+    springRowWords(name, s);
+    item.addEventListener("pointerenter", () => springRowHover(k));
+    item.addEventListener("pointerleave", () => springRowHover(null));
+    name.addEventListener("focus", () => springRowHover(k));
+    name.addEventListener("blur", () => springRowHover(null));
+    item.append(cb, name);
+    sl.appendChild(item);
+  });
+  if (!S.springs.length) sl.innerHTML = '<div class="list-note">none</div>';
+  markSprings();
+}
+
+/** A spring's row: its name and stiffness, its ends, damping, rest length
+ *  and travel in its title, in the settings' units (components.ts). */
+function springRowWords(el: HTMLElement, s: SpringInfo): void {
+  const w = springWords(s, (m) => fmtLength(m));
+  el.innerHTML = `${esc(s.name)}<span class="component-kind">${esc(w.detail)}</span>`;
+  el.title = w.title;
+}
+
+/** The pointer (or the keyboard's focus) on a spring's row, or off it. */
+function springRowHover(k: number | null): void {
+  S.springRowHover = k;
+  markSprings();
+}
+
+/** The spring under the pointer in the view, or none. */
+function setSpringViewHover(k: number | null): void {
+  if (S.springViewHover === k) return;
+  S.springViewHover = k;
+  markSprings();
+}
+
+/** The hovered spring marked as the state says: its coil in the view
+ *  (viewer.ts, setSpringMark) and its row (`hovered`). */
+function markSprings(): void {
+  const h = hoveredOf(S.springRowHover, S.springViewHover);
+  viewer.setSpringMark(h);
+  document.querySelectorAll<HTMLElement>("#springList .component-item").forEach((row, k) => row.classList.toggle("hovered", k === h));
 }
 
 /** A cord's row: its name, its peak and its overload limit (the closing
@@ -310,12 +392,18 @@ function cableWords(el: HTMLElement, c: RunSummary["cables"][number]): void {
     (lim !== null && c.safety_factor !== null && c.safety_factor !== 1 ? ` over a safety factor of ${c.safety_factor}` : "");
 }
 
-/** The cords' rows written again (a unit changed); the boxes kept. */
+/** The cords' and springs' rows written again (a unit changed); the
+ *  boxes kept. */
 function refreshCableWords(): void {
   const rows = document.querySelectorAll<HTMLElement>("#cableList .component-name");
   S.run?.cables.forEach((c, j) => {
     const el = rows[j];
     if (el) cableWords(el, c);
+  });
+  const springRows = document.querySelectorAll<HTMLElement>("#springList .component-name");
+  S.springs.forEach((s, k) => {
+    const el = springRows[k];
+    if (el) springRowWords(el, s);
   });
 }
 
@@ -457,6 +545,8 @@ function clearPanels(): void {
   $("cableList").textContent = "";
   $("bodyCount").textContent = "";
   $("cableCount").textContent = "";
+  $("springList").textContent = "";
+  $("springCount").textContent = "";
   $("eventBadge").hidden = true;
   $("legend").textContent = "";
   $("eventList").textContent = "";
@@ -1748,14 +1838,18 @@ function updateTooltip(): void {
   if (!mouse || !S.run) {
     tip.hidden = true;
     setViewHover(null);
+    setSpringViewHover(null);
     return;
   }
   if (S.ruler.mode !== "off") {
+    setSpringViewHover(null);
     rulerHover();
     return;
   }
   const { cord: hit, spring, body } = pickAt(mouse.x, mouse.y);
   setViewHover(body);
+  // the spring under the pointer marks its row too (rung F.5)
+  setSpringViewHover(spring ? spring.spring : null);
   const sp = spring ? S.springs[spring.spring] : undefined;
   if (spring && sp) {
     // a spring (rung E.3): its name, k and length now, and its elastic
@@ -2857,6 +2951,8 @@ window.__involve = {
   glyphs: () => viewer.glyphsDrawn(),
   // rung E.3: each spring as drawn, and the springs /api/nodes gave
   springs: () => ({ drawn: viewer.springsDrawn(), info: S.springs }),
+  // rung F.5: the spring marked as hovered, and each one's row's classes
+  springMarks: () => ({ marked: viewer.springMark, visible: [...viewer.springVisible], rows: [...document.querySelectorAll<HTMLElement>("#springList .component-item")].map((r) => r.className) }),
   focus: (x: number, y: number, z: number, d: number) => viewer.focus(x, y, z, d),
   toClient: (x: number, y: number, z: number) => viewer.toClient(x, y, z),
   seek, play, pause, openRun, viewer,
@@ -3005,7 +3101,7 @@ window.__involve = {
  *  icon's title gives while it is shown and while it is not. */
 const VIEW_EL: Record<PanelId, { pane: string; icon: string; name: string }> = {
   files: { pane: "paneFiles", icon: "filesToggle", name: "Files" },
-  bodies: { pane: "paneBodies", icon: "componentsToggle", name: "Bodies and cables" },
+  bodies: { pane: "paneBodies", icon: "componentsToggle", name: "Components: bodies, cables, springs" },
   controls: { pane: "paneView", icon: "controlsToggle", name: "View: camera, section, display, events" },
   settings: { pane: "paneSettings", icon: "settingsOpen", name: "Settings: theme, typeface, units, the controls' defaults" },
 };

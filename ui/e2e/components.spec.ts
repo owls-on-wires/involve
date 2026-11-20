@@ -155,3 +155,118 @@ for (const which of ["scene", "run", "faults"] as const) {
     await p.close();
   });
 }
+
+// ---- the springs' rows (rung F.5, item 3) ------------------------------------
+//
+// A spring's row in the column, as a cable's: its box shows and hides the
+// drawn spring (not drawn, not picked), and the hover is tied both ways:
+// the pointer on a row marks its coil in the view (drawn in the mark's
+// colour: the pixels at the coil's middle change), the pointer on the coil
+// marks its row.  At 1400 x 900 and at 360 x 740, screenshots in both
+// themes (support.ts, shoot) to out/e2e/components/.
+
+/** The RGB mean over a 5 x 5 patch of the canvas round a client point. */
+async function rgb(p: Page, x: number, y: number): Promise<number[]> {
+  return p.page.evaluate(
+    ([x, y]) => {
+      const c = document.querySelector("#view canvas") as HTMLCanvasElement;
+      const r = c.getBoundingClientRect();
+      const k = c.width / r.width;
+      const o = document.createElement("canvas");
+      o.width = c.width;
+      o.height = c.height;
+      const g = o.getContext("2d")!;
+      g.drawImage(c, 0, 0);
+      const d = g.getImageData(Math.round((x - r.left) * k) - 2, Math.round((y - r.top) * k) - 2, 5, 5).data;
+      const m = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) m[j]! += d[i + j]! / 25;
+      return m;
+    },
+    [x, y] as const,
+  );
+}
+
+const marks = (p: Page): Promise<{ marked: number | null; visible: boolean[]; rows: string[] }> => p.ev("window.__involve.springMarks()");
+const drawn = (p: Page): Promise<{ name: string; ends: number[][] | null; middle: number[] | null; vertices: number }[]> => p.ev("window.__involve.springs().drawn");
+const row = (k: number): string => `#springList .component-item:nth-child(${k + 1})`;
+
+for (const [w, h] of [
+  [1400, 900],
+  [360, 740],
+] as const) {
+  test(`a spring's row shows and hides it, and its hover marks the coil and the coil's its row, ${w} x ${h}`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    await p.open(ids.run);
+    const names = (await drawn(p)).map((s) => s.name);
+    expect(names.length).toBeGreaterThan(1);
+    expect((await marks(p)).rows.length, "a row a spring").toBe(names.length);
+    await p.shot(`springs-${w}`);
+    for (const [k, name] of names.entries()) {
+      // the row's title says what it is
+      const title = await p.page.getAttribute(`${row(k)} .component-name`, "title");
+      expect(title, `${name}'s row title`).toMatch(new RegExp(`^${name}: spring from `));
+      // the pointer on the row marks the drawn spring, and its row
+      const mid = (await drawn(p))[k]!.middle!;
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${mid[0]}, ${mid[1]}, ${mid[2]})`);
+      const before = await rgb(p, at.x, at.y);
+      await p.page.hover(row(k));
+      await p.page.waitForTimeout(150);
+      let m = await marks(p);
+      expect(m.marked, `${name}: its row pointed at marks it`).toBe(k);
+      expect(m.rows[k]).toContain("hovered");
+      expect(m.rows.filter((r) => r.includes("hovered")).length).toBe(1);
+      if (w === 1400) {
+        // the coil's pixels change with the mark (the column leaves the
+        // view beside it at this width)
+        const after = await rgb(p, at.x, at.y);
+        expect(Math.max(...after.map((v, i) => Math.abs(v - before[i]!))), `${name}: its coil drawn marked`).toBeGreaterThan(8);
+        await p.shot(`spring-row-hover-${w}-${name}`);
+      }
+      // its box hides it: not drawn, not picked; and shows it again
+      await p.page.click(`${row(k)} input[type=checkbox]`);
+      m = await marks(p);
+      expect(m.visible[k], `${name} hidden`).toBe(false);
+      const gone = (await drawn(p))[k]!;
+      expect(gone.ends, `${name}: not drawn while hidden`).toBeNull();
+      expect(gone.vertices).toBe(0);
+      if (w === 1400) {
+        const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+        expect(pick.spring, `${name}: not picked while hidden`).not.toBe(k);
+        await p.shot(`spring-hidden-${w}-${name}`);
+      }
+      await p.page.click(`${row(k)} input[type=checkbox]`);
+      expect((await marks(p)).visible[k]).toBe(true);
+      expect((await drawn(p))[k]!.vertices).toBeGreaterThan(0);
+      // off the row: the mark goes
+      await p.page.mouse.move(2, h - 2);
+      await p.page.waitForTimeout(150);
+      expect((await marks(p)).marked, `${name}: the pointer off its row`).toBeNull();
+    }
+    // the other way: the pointer on a drawn spring marks its row (at 360 px
+    // the column covers the view: closed first)
+    if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
+    for (const [k, name] of names.entries()) {
+      const e = (await drawn(p))[k]!.ends!;
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${[0, 1, 2].map((i) => e[0]![i]! + 0.5 * (e[1]![i]! - e[0]![i]!)).join(", ")})`);
+      await p.page.mouse.move(at.x, at.y);
+      await p.page.waitForTimeout(150);
+      const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+      expect(pick.spring, `${name} under the pointer`).toBe(k);
+      const m = await marks(p);
+      expect(m.marked, `${name}: the pointer on its coil marks it`).toBe(k);
+      expect(m.rows[k], `${name}: its row marked from the view`).toContain("hovered");
+      await p.shot(`spring-view-hover-${w}-${name}`);
+    }
+    if (w === 360) {
+      // the column opened again on the last one hovered: its row marked
+      await p.ev(`window.__involve.togglePanel("bodies")`);
+      expect((await marks(p)).rows[names.length - 1]).toContain("hovered");
+      await p.shot(`springs-${w}-row-marked`);
+    }
+    await p.page.mouse.move(2, h - 2);
+    await p.page.waitForTimeout(150);
+    expect((await marks(p)).marked).toBeNull();
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+    await p.close();
+  });
+}

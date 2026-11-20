@@ -347,7 +347,7 @@ body.sizing, body.sizing * { cursor: ew-resize !important; user-select: none; }
 .section-head[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .section-count { margin-left: var(--sp-1); font-weight: 400; color: var(--muted-color); text-transform: none; }
 .section-body { padding: 2px var(--sp-2) var(--sp-2) 20px; }
-#bodyList.section-body, #cableList.section-body, #eventList.section-body { padding: 0 0 var(--sp-1) 0; }
+#bodyList.section-body, #cableList.section-body, #springList.section-body, #eventList.section-body { padding: 0 0 var(--sp-1) 0; }
 
 /* "more below" over a view's last visible row while it scrolls on
    (layout.ts, moreBelow; the closing walk-through, round 5: a panel was
