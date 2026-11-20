@@ -41,6 +41,11 @@
 //    user's camera): by the View's menu, by the Settings' default and on
 //    a run opened again, the root's scale, the centre and the camera held
 //    to the float on r4 and mk2_cycle (framing.ts holds the rule).
+// 7. The Components panel's Springs section (rung F.5, 1.7.0), on the
+//    spring fixture in a root of its own: folded, a row pointed at, a
+//    spring hidden and shown, the panel closed, at each size in both
+//    themes, canvas and camera held (and the picture, nothing marked).
+//    Item 1's pass folds the faults run's Springs section ("none") too.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -399,6 +404,72 @@ for (const scheme of ["dark", "light"] as const) {
     });
   }
 }
+}
+
+// Rung F.5 (1.7.0): the Components panel's Springs section held as item 1
+// holds every panel (ground rule 11: each new panel added to M.1's test).
+// On the spring fixture (fixtures/spring.json, two springs), run into a
+// root of its own, at each size and in both themes: the panel opened, the
+// Springs section folded and unfolded, a spring's row pointed at (its coil
+// marked: the canvas and the camera held, the pixels changed by design, as
+// a body's hover), its box unticked and ticked, and the panel closed: the
+// canvas, the camera and, with nothing marked, the picture as they were.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still while the Components' springs are folded, pointed at, hidden and shown, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-spring-"));
+      fs.copyFileSync(path.join(FIX, "spring.json"), path.join(dir, "scene.json"));
+      execFileSync(BINARY, ["run", path.join(dir, "scene.json")], { stdio: "ignore" });
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string }[] };
+        const id = list.runs.find((r) => r.kind !== "scene")?.id ?? "";
+        expect(id, JSON.stringify(list)).not.toBe("");
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}&frame=0`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        const label = `${w} x ${h} ${scheme}`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        const springs = await p.ev<number>("document.querySelectorAll('#springList .component-item').length");
+        expect(springs, "a row a spring").toBe(2);
+        await p.page.click("#secSprings");
+        same(`${label}: Springs folded`, base, await still(p));
+        await p.page.click("#secSprings");
+        same(`${label}: Springs unfolded`, base, await still(p));
+        await p.page.hover("#springList .component-item:nth-child(1)");
+        expect((await p.ev<any>("window.__involve.springMarks()")).marked).toBe(0);
+        same(`${label}: a spring's row pointed at`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_springs`);
+        await p.page.click("#springList .component-item:nth-child(1) input[type=checkbox]");
+        same(`${label}: a spring hidden`, base, await still(p), false);
+        await p.page.click("#springList .component-item:nth-child(1) input[type=checkbox]");
+        same(`${label}: a spring shown`, base, await still(p), false);
+        // the pointer off the column's rows (its title): nothing marked
+        await p.page.hover("#componentsTitle");
+        expect((await p.ev<any>("window.__involve.springMarks()")).marked).toBeNull();
+        same(`${label}: the row let go`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
 }
 
 for (const [w, h, scheme] of [
