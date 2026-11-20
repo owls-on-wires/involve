@@ -4,10 +4,19 @@
 # `involve run <name>.iscene` writes it by default, so a reader opens a
 # run in the viewer without running anything (examples/README.md).
 #
+# Rung F.1 (1.7.0): and the one writer of examples/ladders/.  Each ladder
+# case, tests/ladders/<case>/ (its scene.json the one copy anyone edits),
+# is packed to examples/ladders/<case>.iscene by `involve pack` (the name
+# pack's default, the case's folder), then run from inside
+# examples/ladders/ as `involve run <case>.iscene <flags> --force`, <flags>
+# the case's own `flags` file (the harness's: spring_stop's --no-check,
+# since its guides have no mesh and the start checks refuse it).  An
+# examples/ladders/ file without its case is removed, and said.
+#
 #   tools/run_examples.sh [BIN]     BIN: default target/release/involve
 #
 # Build the binary from the tree first (`cargo build --release`).  Each
-# scene is run from inside examples/ as `involve run <name>.iscene`: the
+# scene is run from inside its folder as `involve run <name>.iscene`: the
 # scene path a run records (summary.md's `- scene:`, the npz metas'
 # `scene`) is the path as given, so it is `<name>.iscene` here, in the
 # test that holds the runs, and in a user's run from the unpacked folder.
@@ -17,10 +26,11 @@
 # The runs are Involve's output and follow the goldens' rules: a run moves
 # only in a named change by this command, and
 # crates/involve/tests/files.rs
-# (every_example_has_its_run_beside_it_as_this_binary_writes_it) fails
-# when a committed run is not what the binary writes from its scene, the
+# (every_example_has_its_run_beside_it_as_this_binary_writes_it,
+# every_ladder_case_is_an_example_packed_from_its_scene) fails when a
+# committed run or ladder scene is not what the binary writes, the
 # writer's version and the run's timing aside.  The script prints each
-# run's size and whether its bytes moved, for the change's record.
+# file's size and whether its bytes moved, for the change's record.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bin="${1:-$here/target/release/involve}"
@@ -30,32 +40,111 @@ if [ ! -x "$bin" ]; then
 fi
 bin="$(cd "$(dirname "$bin")" && pwd)/$(basename "$bin")"
 "$bin" version | head -2
-cd "$here/examples"
 shopt -s nullglob
+before="$(mktemp -d)"
+trap 'rm -rf "$before"' EXIT
+total=0
+moved=0
+count=0
+last=0
+
+# same_but_timing A B: the two runs are the same but for summary.md's
+# wall time and route-check CPU, masked as the test masks them
+# (involve_golden::masked_summary).  A rerun differs from the committed run
+# in its timing alone on a busy host (0.0 s against 0.1 s: rung F.1
+# measured capstan's and drum's), and keeping the committed bytes then
+# keeps a run from moving in a change that did not move it; the writer's
+# version is not masked here, so a version bump still moves every run.
+mask_timing() {
+    sed -E 's/^- wall time .*/- wall time */; s/^(- route checks: [^(]*) \(.*/\1 (* CPU)/' "$1"
+}
+same_but_timing() {
+    local ua ub
+    ua="$(mktemp -d "$before/unpacked.XXXXXX")"
+    ub="$(mktemp -d "$before/unpacked.XXXXXX")"
+    "$bin" unpack "$1" -o "$ua" > /dev/null
+    "$bin" unpack "$2" -o "$ub" > /dev/null
+    diff -r -q -x summary.md "$ua" "$ub" > /dev/null \
+        && cmp -s <(mask_timing "$ua/summary.md") <(mask_timing "$ub/summary.md")
+}
+
+# keep REL: a copy of examples/REL as it was, for `note` to compare.
+# note FILE REL: print FILE's size (also left in $last) and whether it
+# moved against the copy `keep` took of examples/REL before it was written.
+note() {
+    local file="$1" rel="$2" size state
+    if [ ! -f "$before/$rel" ]; then
+        state="new"
+        moved=$((moved + 1))
+    elif cmp -s "$before/$rel" "$file"; then
+        state="unchanged"
+    elif [ "${file##*.}" = isim ] && same_but_timing "$before/$rel" "$file"; then
+        cp "$before/$rel" "$file"
+        state="unchanged (but for its timing: the committed bytes kept)"
+    else
+        state="moved"
+        moved=$((moved + 1))
+    fi
+    count=$((count + 1))
+    size="$(wc -c < "$file")"
+    printf '%-32s %9s bytes  %s\n' "$rel" "$size" "$state"
+    last="$size"
+}
+
+keep() {
+    local rel="$1"
+    if [ -f "$here/examples/$rel" ]; then
+        mkdir -p "$(dirname "$before/$rel")"
+        cp "$here/examples/$rel" "$before/$rel"
+    fi
+}
+
+# The five (E.4).
+cd "$here/examples"
 scenes=(*.iscene)
 if [ "${#scenes[@]}" -eq 0 ]; then
     echo "tools/run_examples.sh: examples/ holds no .iscene" >&2
     exit 66
 fi
-before="$(mktemp -d)"
-trap 'rm -rf "$before"' EXIT
-total=0
-moved=0
+runs=0
 for scene in "${scenes[@]}"; do
     name="${scene%.iscene}"
-    [ -f "$name.isim" ] && cp "$name.isim" "$before/$name.isim"
+    keep "$name.isim"
     "$bin" run "$scene" -q --force > /dev/null
-    size="$(wc -c < "$name.isim")"
-    total=$((total + size))
-    if [ ! -f "$before/$name.isim" ]; then
-        state="new"
-        moved=$((moved + 1))
-    elif cmp -s "$before/$name.isim" "$name.isim"; then
-        state="unchanged"
-    else
-        state="moved"
+    note "$name.isim" "$name.isim"
+    total=$((total + last))
+    runs=$((runs + 1))
+done
+
+# The ladder cases (F.1).
+cases=()
+for dir in "$here"/tests/ladders/*/; do
+    cases+=("$(basename "$dir")")
+done
+if [ "${#cases[@]}" -eq 0 ]; then
+    echo "tools/run_examples.sh: tests/ladders/ holds no case" >&2
+    exit 66
+fi
+mkdir -p "$here/examples/ladders"
+cd "$here/examples/ladders"
+for f in *; do
+    case_name="${f%.*}"
+    if [ ! -d "$here/tests/ladders/$case_name" ]; then
+        rm -- "$f"
+        printf '%-32s %9s        removed (no case under tests/ladders/)\n' "ladders/$f" ""
         moved=$((moved + 1))
     fi
-    printf '%-12s %9s bytes  %s\n' "$name.isim" "$size" "$state"
 done
-printf '%-12s %9s bytes  %s of %s new or moved\n' "total" "$total" "$moved" "${#scenes[@]}"
+for case_name in "${cases[@]}"; do
+    src="$here/tests/ladders/$case_name"
+    read -ra flags < "$src/flags"
+    keep "ladders/$case_name.iscene"
+    "$bin" pack "$src/scene.json" -o "$case_name.iscene" > /dev/null
+    note "$case_name.iscene" "ladders/$case_name.iscene"
+    keep "ladders/$case_name.isim"
+    "$bin" run "$case_name.iscene" "${flags[@]}" --force > /dev/null
+    note "$case_name.isim" "ladders/$case_name.isim"
+    total=$((total + last))
+    runs=$((runs + 1))
+done
+printf '%-32s %9s bytes  %s runs; %s of %s files new or moved\n' "total of the runs" "$total" "$runs" "$moved" "$count"

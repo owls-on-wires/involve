@@ -55,3 +55,61 @@ unchanged is the same bytes as the one shipped:
 involve unpack examples/faults.iscene -o faults
 involve pack faults -o faults.iscene --name faults
 ```
+
+## The ladder cases
+
+`ladders/` holds Involve's ladder cases, each as a scene, `CASE.iscene`,
+with its run beside it, `CASE.isim`. A ladder case is a mechanism small
+enough to solve by hand: in Involve's repository each is a folder
+`tests/ladders/CASE/` holding its `scene.json` and the `involve run` flags
+it runs with, and a test there (`crates/involve/tests/ladders.rs`) runs it
+and holds what the run gives to the answer derived from the scene's own
+numbers. That is how a new capability enters Involve: its cases with known
+answers first, failing, then the solver that makes them pass
+(`CONTRIBUTING.md`, "Adding a capability").
+
+```
+involve view examples/ladders/CASE.isim
+```
+
+The scenes are the cases' own, packed by `involve pack` (pack lays
+`scene.json` out its way; the fields and numbers are the case's), and the
+runs are `involve run CASE.iscene` with the case's flags, run from inside
+this folder:
+
+```
+cd examples/ladders
+involve run CASE.iscene --force
+```
+
+`spring_stop` alone needs `--no-check` as well: its stop's faces are on
+bodies without meshes, which the start checks refuse. `tools/run_examples.sh`
+writes both the scenes and the runs, and the test that holds the runs above
+holds these, ignoring the same fields.
+
+A row says what the mechanism is and where its answer comes from: for a
+case with a closed form, `Type::derive`, the function in `ladders.rs` that
+computes the expected values from the scene at the step; for a case held
+another way, its entry in that file's `CASES`, `Rigid` (the invariance
+tier: the same run with the whole world moved and turned, undone, and the
+same bytes run twice) or `Books` (the energy tier: every loss booked, and
+the stored energy as the state gives it). No row quotes an expected value:
+it is the derivation's, computed from the scene, and a copy here would go
+stale.
+
+| Case | What it is | Its answer | Scene | Run | Frames and events |
+|---|---|---|---|---|---|
+| `capstan_slip` | a heavy load and a lighter tail hung either side of a fixed round post on one cord, the load past what the post's friction holds, so the cord slips round the post and the load falls at a steady acceleration | `CapstanSlip::derive` | 0.7 KB | 12.3 KB | 31 frames, no events |
+| `damped_catch` | a weight on a rough inclined slide, released on a damped cord laid slack from an anchor over a rough via: the cord comes taut, catches the weight, slides through the via, and the weight rings and settles | `Books("damped_catch")` | 0.7 KB | 42.0 KB | 301 frames, no events |
+| `damped_hang` | a weight on a slide, hung on one damped cord stretched past its weight and released from rest: it rings along the slide, the ringing decaying | `DampedHang::derive` | 0.6 KB | 11.5 KB | 61 frames, no events |
+| `friction_tackle` | the tackle below with its block on a tilted rough slide, so the slide's friction takes energy as well as the sheaves' and the cord's damping | `Books("friction_tackle")` | 0.8 KB | 110.4 KB | 301 frames, no events |
+| `hinge_lever` | a lever on a hinge, held up by a damped stay from the frame and carrying a weight on a slide by a second cord, both laid off their balance, so the lever turns and rings | `Rigid("hinge_lever")` | 0.7 KB | 73.5 KB | 301 frames, no events |
+| `loaded_wrap` | the wrap over a post below, with a force that varies in time pushing the load off its centre, across its slide as well as along it | `Rigid("loaded_wrap")` | 0.8 KB | 16.7 KB | 41 frames, no events |
+| `post_wrap` | a load on an oblique slide and a tail hung straight down, on one cord over a rough fixed post, slipping round it | `Rigid("post_wrap")` | 0.7 KB | 16.4 KB | 41 frames, no events |
+| `spring_cord` | a cord from the ceiling to a light link, and a damped spring from the link down to a weight: the two in series, the weight ringing on both | `SpringCord::derive` | 0.7 KB | 50.0 KB | 301 frames, no events |
+| `spring_preload` | a weight on a vertical slide hung from the world by a damped spring laid off its rest under the weight: it settles where the spring carries the weight | `SpringPreload::derive` | 0.7 KB | 17.7 KB | 161 frames, no events |
+| `spring_ring` | a weight on a level slide on a damped spring from a wall, released stretched: it rings about the spring's rest, the ringing decaying | `SpringRing::derive` | 0.7 KB | 26.9 KB | 251 frames, no events |
+| `spring_slip` | a weight on a level slide with Coulomb friction, on an undamped spring from a wall, released stretched: each swing ends nearer the middle, until friction holds it | `SpringSlip::derive` | 0.7 KB | 258.4 KB | 4001 frames, no events |
+| `spring_stop` | a weight on an undamped spring from the world, falling onto a stop on a fixed floor short of where the spring would carry it: it strikes and stops dead | `SpringStop::derive` | 0.8 KB | 7.3 KB | 21 frames, no events |
+| `static_incline` | a weight on a slide inclined from the vertical, hung from a post by a damped cord at an angle to the slide: it rings and settles where the cord's pull along the slide meets gravity's | `StaticIncline::derive` | 0.6 KB | 9.8 KB | 51 frames, no events |
+| `tackle` | a block on a sheave hung from the ceiling and a weight over a second sheave, one cord with friction at both, laid at rest so it drops and rings | `Rigid("tackle")` | 0.7 KB | 16.9 KB | 41 frames, no events |
