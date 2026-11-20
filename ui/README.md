@@ -36,7 +36,7 @@ player are fixed chrome: their sizes depend on the window's width and
 the text size alone. Over the view: the axis triad at its top right, the
 status line docked to its top edge right of the column, and docked to
 its bottom the run's card (bottom right: the run's name, time, counts
-and peak, and the chosen body's read-out), the plot strip and the
+and peak, and the read-out of the body, cable or spring selected), the plot strip and the
 events' line. Each view is a pane: its title in small capitals with its
 actions (Files: collapse all, refresh; Settings: reset all), then
 sections that fold by their header rows (Components: Bodies, Cables
@@ -117,7 +117,11 @@ drawn), else of the body's box and the dot, never under 3 % of the
 model; the shipped faults run's events, specks at home, are each framed
 by it. Choosing an event moves nothing; framing is a view control, as
 Reset view is. The body chosen is boxed in the theme's selection colour, over
-everything (a small part was lost under the lightened surface alone).
+everything (a small part was lost under the lightened surface alone); a
+cable or a spring chosen is sleeved in that colour, over everything and
+see-through, along its drawn line or coil, as wide as the event's sleeve
+(so it shows on the hairline at the home view), the cord's tension
+colour reading through it.
 The View's Camera section has an **orthographic** box: the picture
 without perspective, the same size at the target as the perspective
 one, so the toggle moves nothing; Reset view and the standard views keep
@@ -131,10 +135,10 @@ body as the frames play. The reading is in the settings' length unit
 (degrees for an angle), beside the last point in the view and under the
 buttons, its parts along X, Y and Z in its title; "clear" lets the
 points go, a mode pressed again puts the ruler away; while it is out a
-click picks a point and chooses no body. Escape lets go, innermost
+click picks a point and chooses nothing. Escape lets go, innermost
 first: inside the column it closes the column, as before; elsewhere a
-measure's points, then the ruler, then the chosen body, then the
-column. A turn wound on a drum is picked as the turn
+measure's points, then the ruler, then what is selected (a body, a
+cable or a spring), then the column. A turn wound on a drum is picked as the turn
 (its hover names it, "click: chooses Drum") while the pointer is on
 the turn as drawn, and as the drum's surface off it; a click on either
 chooses the drum. "+" and "-" zoom by a
@@ -225,7 +229,7 @@ address bar) before the first again. Escape closes the column from
 anywhere on the page (the focus, if it was in the column, back to the
 view's icon), unless a control takes it first (the filter clears its
 words); outside the column it first lets go a measure, the
-ruler and the chosen body (above). The timeline's track is a slider in
+ruler and what is selected (above). The timeline's track is a slider in
 the Tab order (after the plot's menu): focused, it takes those keys and Up and Down as well, and Page
 Up and Page Down go a tenth of the run; its aria value is
 the frame.
@@ -335,6 +339,30 @@ or standard view.
   viewer reads; a run whose file the server refuses the joints of, a
   scene edited after its run, says they were not read, and its cords
   are still laid from their turns). The x button, or the name again, lets it go.
+- A cable's or a spring's read-out: since 1.7.0 a cable and a spring
+  are selected as a body is - a click (or a tap) on it in the view or on
+  its name in the Components view chooses it, and a second click, the x
+  button or Escape lets it go; a turn wound on a drum still chooses the
+  drum. Its row is highlighted and the card reads it at the frame shown:
+  a cord's tension, the most along it (the number its row's peak and the
+  plot take; "slack" where the tension colours read it so), its overload
+  limit and the share of it now, and its length (the laid rope's, with
+  what the line does not draw, and the part wound on drums named); a
+  spring's force (`tendon.npz`'s `spring_force`; where the run's series
+  is not read, k (L - L0) from the length drawn, said so), its length
+  and its k and rest length. A scene alone says it has no tension or
+  force and gives the lengths as laid. The plot shows the cord's tension
+  or the spring's force while it is chosen, unless a quantity was chosen
+  from the menu (that is kept), and goes back to nothing when it is let
+  go; so the CSV export's "the plotted quantity" is it, and the
+  read-out table adds its columns after the bodies'. A pinned frame
+  gives its values now, pinned and the difference. Whichever way it was
+  chosen - in the view, on its row, or by "Frame" on an event that names
+  it (a cord's event, a spring's `spring_travel`) - its section in the
+  Components view is unfolded and the column scrolled the least distance
+  that shows its row; the column is not opened for it (opened later, it
+  shows the row), and neither the page nor the 3-D view moves. A
+  double-click (or a double tap) fixes the pivot and selects nothing.
 - Serial joints: a body whose joint is on another body (the
   scene's `parent`) is drawn from the frames as any body is, since the
   frames carry every body's pose in the world (PROTOCOL.md): the view
