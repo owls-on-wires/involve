@@ -40,6 +40,10 @@ export interface BodyInfo {
   /** The body its joint is on (rung M.4b, serial joints), null for the
    *  world; asked for with `chain=1`, absent from an answer without it. */
   parent?: string | null;
+  /** The scene's own colour, `"#rrggbb"` (rung F.3's `bodies[].color`),
+   *  null where it gives none; asked for with `looks=1` (rung F.4), absent
+   *  from an answer without it.  Not `colour`, the kind's. */
+  color?: string | null;
 }
 
 export interface CableInfo {
@@ -53,6 +57,9 @@ export interface CableInfo {
   break_load: number | null;
   safety_factor: number | null;
   tension_max: number | null;
+  /** The scene's colour of a tendon cord (`tendons.cables[].color`), null
+   *  where it gives none or for a particle cable; `looks=1` (rung F.4). */
+  color?: string | null;
 }
 
 export interface RunSummary {
@@ -127,6 +134,13 @@ export interface SpringInfo {
   rest_length: number | null;
   min_length: number | null;
   max_length: number | null;
+  /** The coil's outer diameter, the wire's (m), the active coils and the
+   *  colour as the scene gives them (rung F.3), each null where it does
+   *  not; asked for with `looks=1` (rung F.4), absent without it. */
+  diameter?: number | null;
+  wire_diameter?: number | null;
+  turns?: number | null;
+  color?: string | null;
 }
 
 /** `/api/nodes`: every tendon cord of the run's scene (none for a particle
@@ -204,15 +218,27 @@ export async function getRuns(): Promise<RunListing[]> {
   return (await getRunList()).runs;
 }
 
-export async function getRun(id: string): Promise<RunSummary> {
-  // chain=1 (rung M.4b): each body's parent, so the read-out can name it and measure a chained
-  // slide on it
-  return (await (await get(`/api/run?run=${q(id)}&chain=1`)).json()) as RunSummary;
+/** `/api/run`'s URL: `chain=1` always (rung M.4b), `looks=1` (rung F.4)
+ *  when asked: each body's and cable's scene colour. */
+export function runUrl(id: string, looks = false): string {
+  return `/api/run?run=${q(id)}&chain=1${looks ? "&looks=1" : ""}`;
 }
 
-export async function getNodes(id: string, bends = false, springs = false): Promise<NodesAnswer> {
+export async function getRun(id: string, looks = false): Promise<RunSummary> {
+  // chain=1 (rung M.4b): each body's parent, so the read-out can name it and measure a chained
+  // slide on it
+  return (await (await get(runUrl(id, looks))).json()) as RunSummary;
+}
+
+/** `/api/nodes`' URL: `bends`, `springs` and (rung F.4, with `springs`)
+ *  `looks`, each spring's sizes and colour. */
+export function nodesUrl(id: string, bends = false, springs = false, looks = false): string {
+  return `/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${springs ? "&springs=1" : ""}${springs && looks ? "&looks=1" : ""}`;
+}
+
+export async function getNodes(id: string, bends = false, springs = false, looks = false): Promise<NodesAnswer> {
   const ask = async (sp: boolean): Promise<NodesAnswer> =>
-    (await (await get(`/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${sp ? "&springs=1" : ""}`)).json()) as NodesAnswer;
+    (await (await get(nodesUrl(id, bends, sp, looks))).json()) as NodesAnswer;
   if (!springs) return ask(false);
   try {
     return await ask(true);
@@ -228,10 +254,71 @@ export async function getNodes(id: string, bends = false, springs = false): Prom
 /** `/api/turns` for frames start .. start + count - 1 (rung N.3): each
  *  wrap's theta and each drum's wound length a frame, from tendon.npz;
  *  `joints` (rung N.6) adds each moving body's drive and each stop's
- *  force over the same frames. */
-export function turnsUrl(id: string, start: number, count: number, joints = false): string {
+ *  force over the same frames; `springs` (rung F.4) each spring's force
+ *  and length. */
+export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false): string {
   // the joints with their rates (rung M.6: the speed at the run's ends)
-  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}`;
+  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}`;
+}
+
+/** One frame's springs, in `SpringsMeta`'s order: each one's force (N,
+ *  positive stretched) and length (m); NaN where the server sent null. */
+export interface FrameSprings {
+  force: number[];
+  length: number[];
+}
+
+/** The springs a turns answer names (tendon.npz `meta.springs`, the
+ *  scene's order). */
+export interface SpringsMeta {
+  names: string[];
+}
+
+/** `/api/turns?springs=1`'s `springs` (rung F.4, PROTOCOL.md "The springs'
+ *  series"), a frame at a time as the joints are (`parseJoints`): null when
+ *  the answer has no `springs` list (not asked, or a server before F.4,
+ *  which leaves the parameter unread); a value that is not a number, or a
+ *  column shorter than the answer's `count`, is NaN. */
+export function decodeSprings(j: unknown): { meta: SpringsMeta; frames: FrameSprings[] } | null {
+  const o = j as { count?: unknown; springs?: unknown } | null;
+  if (!o || !Array.isArray(o.springs) || typeof o.count !== "number") return null;
+  const list = o.springs as { name?: unknown; force?: unknown; length?: unknown }[];
+  const num = (v: unknown): number => (typeof v === "number" ? v : NaN);
+  const col = (v: unknown, f: number): number => (Array.isArray(v) ? num(v[f]) : NaN);
+  const frames: FrameSprings[] = [];
+  for (let f = 0; f < o.count; f++) {
+    frames.push({ force: list.map((s) => col(s?.force, f)), length: list.map((s) => col(s?.length, f)) });
+  }
+  return { meta: { names: list.map((s) => (typeof s?.name === "string" ? s.name : "")) }, frames };
+}
+
+/** A scene colour as the server sends it (rung F.3's `"#rrggbb"`), or
+ *  null: anything else (absent, null, another form) is no colour, and the
+ *  viewer colours by kind as before. */
+export function decodeColor(v: unknown): string | null {
+  return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null;
+}
+
+/** A spring's sizes and colour (`/api/nodes?springs=1&looks=1`, rung
+ *  F.4): each the scene's, or null where it gives none (or the answer was
+ *  asked without `looks`); a size that is not a positive finite number is
+ *  null, so the viewer draws its own and says so. */
+export interface SpringLooks {
+  diameter: number | null;
+  wire_diameter: number | null;
+  turns: number | null;
+  color: string | null;
+}
+
+export function springLooks(s: SpringInfo): SpringLooks {
+  const size = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+  return { diameter: size(s.diameter), wire_diameter: size(s.wire_diameter), turns: size(s.turns), color: decodeColor(s.color) };
+}
+
+/** Every body's and cable's scene colour in the summary's order (`/api/run
+ *  ?looks=1`, rung F.4), null where it has none. */
+export function runColors(r: RunSummary): { bodies: (string | null)[]; cables: (string | null)[] } {
+  return { bodies: r.bodies.map((b) => decodeColor(b.color)), cables: r.cables.map((c) => decodeColor(c.color)) };
 }
 
 export async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
