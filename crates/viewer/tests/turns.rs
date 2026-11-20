@@ -701,3 +701,215 @@ fn mk2_cycle_joints_bounded() {
     assert_eq!(arr(j.get("dofs").unwrap()).len(), 6);
     assert_eq!(arr(j.get("stops").unwrap()).len(), 7);
 }
+
+/// The spring names a tendon.npz's meta lists (`meta.springs`, absent on a
+/// run with no spring: none).
+fn meta_springs(p: &Path) -> Vec<String> {
+    npz_meta(p)
+        .get("springs")
+        .map(|s| {
+            arr(s)
+                .iter()
+                .map(|v| v.as_str().unwrap().to_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `&springs=1` (rung F.4, 1.7.0: a spring's force and length in the plot,
+/// as a cord's tension is) adds a last field, `springs`, each spring's
+/// `spring_force` and `spring_length` columns over the frames answered,
+/// number for number, matched to the scene's springs by the meta's names;
+/// a run with no spring answers an empty list.  `springs=0` is the plain
+/// answer byte for byte, any value above 0 is 1, the answer with it is the
+/// plain one with the field appended, with `joints=1` as without, and the
+/// springs' values count in the answer's cap.
+#[test]
+fn springs_are_the_files_columns() {
+    let app = App::new(&[smoke_t1()], None);
+    let (mut with_springs, mut without) = (0, 0);
+    for id in run_ids(&app) {
+        let folder = smoke_t1().join(id.split('/').nth(1).unwrap());
+        let tendon = folder.join("tendon.npz");
+        let sc = Scene::load(folder.join("scene.json")).unwrap();
+        let want: Vec<String> = sc
+            .tendons
+            .as_ref()
+            .map(|t| t.springs.iter().map(|s| s.name.clone()).collect())
+            .unwrap_or_default();
+        assert_eq!(meta_springs(&tendon), want, "{id}: the file is its scene's");
+        for joints in ["", "&joints=1"] {
+            let first = 1;
+            let q = format!("run={}&start={first}&count=7{joints}", enc(&id));
+            let plain = app.handle("GET", "/api/turns", &q);
+            assert_eq!(plain.status, 200, "{id}");
+            let zero = app.handle("GET", "/api/turns", &format!("{q}&springs=0"));
+            assert_eq!(plain.body, zero.body, "{id}: springs=0 is the plain answer");
+            let one = app.handle("GET", "/api/turns", &format!("{q}&springs=1"));
+            assert_eq!(
+                one.status,
+                200,
+                "{id}: {}",
+                String::from_utf8_lossy(&one.body)
+            );
+            let seven = app.handle("GET", "/api/turns", &format!("{q}&springs=7"));
+            assert_eq!(one.body, seven.body, "{id}: springs=7 is springs=1");
+            let (p, o) = (
+                String::from_utf8_lossy(&plain.body),
+                String::from_utf8_lossy(&one.body),
+            );
+            let open = p.strip_suffix('}').unwrap();
+            assert!(o.starts_with(&format!("{open},\"springs\":")), "{p}\n{o}");
+            let with = loads(&o).unwrap();
+            let Json::Object(items) = &with else { panic!() };
+            assert_eq!(items.last().map(|(k, _)| k.as_str()), Some("springs"));
+            let got = with.get("count").and_then(Json::as_f64).unwrap() as usize;
+            let list = arr(with.get("springs").unwrap());
+            let names: Vec<&str> = list
+                .iter()
+                .map(|s| s.get("name").and_then(Json::as_str).unwrap())
+                .collect();
+            assert_eq!(names, want, "{id}: the scene's springs in order");
+            if want.is_empty() {
+                without += 1;
+                continue;
+            }
+            let (force, fsh) = npz_f64(&tendon, "spring_force");
+            let (length, lsh) = npz_f64(&tendon, "spring_length");
+            assert_eq!(fsh, lsh, "{id}");
+            for (k, s) in list.iter().enumerate() {
+                let Json::Object(o) = s else { panic!() };
+                let keys: Vec<&str> = o.iter().map(|(k, _)| k.as_str()).collect();
+                assert_eq!(keys, ["name", "force", "length"], "{id}");
+                for (key, file) in [("force", &force), ("length", &length)] {
+                    let v = arr(s.get(key).unwrap());
+                    assert_eq!(v.len(), got, "{id} {key}");
+                    for (i, x) in v.iter().enumerate() {
+                        assert_eq!(
+                            x.as_f64().unwrap(),
+                            file[(first + i) * fsh[1] + k],
+                            "{id} {key} spring {k} frame {}",
+                            first + i
+                        );
+                    }
+                }
+            }
+            with_springs += 1;
+            // the cap counts the springs' two values a frame: a count past
+            // it is clamped to as many frames as fit
+            let all = get(
+                &app,
+                "/api/turns",
+                &format!("run={}&count=1000000000{joints}&springs=1", enc(&id)),
+            );
+            let n = all.get("count").and_then(Json::as_f64).unwrap() as usize;
+            let frames = all.get("frames").and_then(Json::as_f64).unwrap() as usize;
+            let values: usize = arr(all.get("springs").unwrap()).len() * 2 * n;
+            assert!(
+                values <= TURNS_VALUES_MAX && n == frames,
+                "{id}: {n} of {frames}"
+            );
+        }
+    }
+    // the smoke subset's spring run (E.5), with and without the joints, and
+    // its runs without a spring
+    assert!(
+        with_springs >= 2 && without >= 2,
+        "{with_springs} {without}"
+    );
+}
+
+/// The springs' refusals, each by name (rung F.4): a `springs` that is not
+/// a whole number 0 or more is 422 naming `springs`; a file whose
+/// `meta.springs` are not the scene's springs (a spring renamed in the
+/// scene, or a scene given a spring its run never had, whose file then has
+/// no `meta.springs`) is 422 naming the file; the scene alone has no
+/// frames (404), as for the turns.  The turns and the joints alone still
+/// answer.
+#[test]
+fn springs_refused_by_name() {
+    let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "springs-turns-refused");
+    let copy = |name: &str, to: &str| {
+        let dst = tmp.join(to);
+        std::fs::create_dir_all(&dst).unwrap();
+        for e in std::fs::read_dir(smoke_t1().join(name)).unwrap() {
+            let e = e.unwrap();
+            std::fs::copy(e.path(), dst.join(e.file_name())).unwrap();
+        }
+        dst
+    };
+    let edit = |dir: &Path, f: &dyn Fn(&mut Json)| {
+        let text = std::fs::read_to_string(dir.join("scene.json")).unwrap();
+        let mut doc = loads(&text).unwrap();
+        f(&mut doc);
+        std::fs::write(
+            dir.join("scene.json"),
+            involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::scene()),
+        )
+        .unwrap();
+    };
+    fn field<'a>(j: &'a mut Json, k: &str) -> &'a mut Json {
+        let Json::Object(o) = j else { panic!() };
+        &mut o.iter_mut().find(|(n, _)| n == k).unwrap().1
+    }
+    copy("spring", "good");
+    let renamed = copy("spring", "renamed");
+    edit(&renamed, &|d| {
+        let Json::Array(s) = field(field(d, "tendons"), "springs") else {
+            panic!()
+        };
+        *field(&mut s[0], "name") = Json::Str("back".into());
+    });
+    // a run with no spring, its scene given one: the file has no meta.springs
+    let added = copy("drum_p1.2mm", "added");
+    edit(&added, &|d| {
+        *field(d, "involve_scene") = Json::Int(i64::from(involve_scene::SPRING_SCENE_VERSION));
+        let Json::Object(t) = field(d, "tendons") else {
+            panic!()
+        };
+        t.push((
+            "springs".into(),
+            loads(
+                r#"[{"name": "extra", "body_a": "Mass", "point_a": [0, 0, 0],
+                     "point_b": [0, 0, 0], "stiffness": 10, "rest_length": 0.1}]"#,
+            )
+            .unwrap(),
+        ));
+    });
+    let alone = copy("spring", "alone");
+    for f in ["trajectory.npz", "tendon.npz", "events.csv", "summary.md"] {
+        std::fs::remove_file(alone.join(f)).unwrap();
+    }
+    let app = App::new(std::slice::from_ref(&tmp), None);
+    let id = |d: &str| enc(&format!("0/{d}/trajectory.npz"));
+    let (s, b) = answer(&app, "/api/turns", &format!("run={}&springs=1", id("good")));
+    assert_eq!(s, 200, "{b}");
+    for bad in ["-1", "x", "", "1.5"] {
+        let (s, b) = answer(
+            &app,
+            "/api/turns",
+            &format!("run={}&springs={bad}", id("good")),
+        );
+        assert_eq!(s, 422, "springs={bad}: {b}");
+        assert!(
+            b.contains("\"springs\""),
+            "springs={bad}, refused by name: {b}"
+        );
+    }
+    for dir in ["renamed", "added"] {
+        let (s, b) = answer(&app, "/api/turns", &format!("run={}&joints=1", id(dir)));
+        assert_eq!(s, 200, "{dir}: the turns and joints alone still read: {b}");
+        let (s, b) = answer(&app, "/api/turns", &format!("run={}&springs=1", id(dir)));
+        assert_eq!(s, 422, "{dir}: {b}");
+        assert!(
+            b.contains("tendon.npz") && b.contains("not the scene's springs"),
+            "{dir}: {b}"
+        );
+    }
+    let (s, b) = answer(
+        &app,
+        "/api/turns",
+        &format!("run={}&springs=1", enc("0/alone/scene.json")),
+    );
+    assert_eq!(s, 404, "{b}");
+}

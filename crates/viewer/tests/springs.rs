@@ -371,3 +371,230 @@ fn springs_past_the_answers_cap_are_refused_by_name() {
     let plain = ok(&app, &format!("run={id}"));
     assert!(!plain.contains("\"springs\""));
 }
+
+/// The scene with its looks (rung F.3's optional fields, rung F.4's
+/// `looks=1`): the hanging spring sized and coloured, the side one left
+/// bare, a body and the cord coloured.  Version 5 is the one that reads
+/// them (`APPEARANCE_SCENE_VERSION`).
+fn looks_text() -> String {
+    scene_text(true, true)
+        .replace(
+            "\"involve_scene\": 4",
+            &format!(
+                "\"involve_scene\": {}",
+                involve_scene::APPEARANCE_SCENE_VERSION
+            ),
+        )
+        .replace(
+            r#""max_length": 0.3}"#,
+            r##""max_length": 0.3,
+    "diameter": 0.006, "wire_diameter": 0.0008, "turns": 7.5, "color": "#c0ffee"}"##,
+        )
+        .replace(
+            r#""axis": [0, 0, -1], "mass": 0.1}"#,
+            r##""axis": [0, 0, -1], "mass": 0.1, "color": "#a01020"}"##,
+        )
+        .replace(
+            r#""diameter": 0.001,"#,
+            r##""diameter": 0.001, "color": "#2040ff","##,
+        )
+}
+
+/// A root holding the scene and, with `run`, its run's trajectory.npz and
+/// tendon.npz, each by the run's own writer.
+fn root_with_tendon(name: &str, text: &str, run: bool) -> PathBuf {
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), name);
+    std::fs::write(dir.join("scene.json"), text).unwrap();
+    if run {
+        let sc = Scene::load(dir.join("scene.json")).unwrap();
+        let r = involve_tendon::run(&sc, None, None).unwrap();
+        assert!(r.error.is_none(), "{:?}", r.error);
+        involve_output::trajectory::write_trajectory_npz(&dir.join("trajectory.npz"), &r).unwrap();
+        involve_output::tendon::write_tendon_npz(&dir.join("tendon.npz"), &r).unwrap();
+    }
+    dir
+}
+
+fn answer(app: &App, path: &str, query: &str) -> (u16, String) {
+    let r = app.handle("GET", path, query);
+    (r.status, String::from_utf8_lossy(&r.body).into_owned())
+}
+
+fn keys(j: &Json) -> Vec<String> {
+    let Json::Object(o) = j else { panic!("{j:?}") };
+    o.iter().map(|(k, _)| k.clone()).collect()
+}
+
+/// `/api/nodes?springs=1&looks=1` (rung F.4): each spring gains, after
+/// `max_length`, its `diameter`, `wire_diameter`, `turns` and `color` as
+/// the scene gives them, null for each it leaves out; the same for the
+/// scene alone and its run.  Without `looks`, or with `looks=0`, the answer
+/// is what it was byte for byte; `looks` without `springs` adds nothing
+/// (it has no spring to add to); any value above 0 is 1.
+#[test]
+fn looks_adds_each_springs_sizes_and_colour_the_same_for_the_scene_alone_and_its_run() {
+    let mut answers = Vec::new();
+    for kind in ["scene", "trajectory"] {
+        let dir = root_with_tendon(&format!("looks-{kind}"), &looks_text(), kind != "scene");
+        let app = App::new(std::slice::from_ref(&dir), None);
+        let id = id_of(&app, kind);
+        for base in [
+            format!("run={id}"),
+            format!("run={id}&bends=1"),
+            format!("run={id}&springs=1"),
+            format!("run={id}&bends=1&springs=1"),
+        ] {
+            let plain = ok(&app, &base);
+            assert_eq!(plain, ok(&app, &format!("{base}&looks=0")), "{kind} {base}");
+            if !base.contains("springs") {
+                assert_eq!(plain, ok(&app, &format!("{base}&looks=1")), "{kind} {base}");
+            }
+        }
+        let plain = ok(&app, &format!("run={id}&springs=1"));
+        let with = ok(&app, &format!("run={id}&springs=1&looks=1"));
+        assert_eq!(with, ok(&app, &format!("run={id}&springs=1&looks=3")));
+        // the four fields appended to each spring, nothing else moved
+        let (p, w) = (springs(&plain), springs(&with));
+        assert_eq!(p.len(), w.len());
+        for (a, b) in p.iter().zip(&w) {
+            let mut want = keys(a);
+            want.extend(["diameter", "wire_diameter", "turns", "color"].map(String::from));
+            assert_eq!(keys(b), want, "{kind}");
+            let Json::Object(bo) = b else { panic!() };
+            assert_eq!(&Json::Object(bo[..bo.len() - 4].to_vec()), a, "{kind}");
+        }
+        let (hang, side) = (&w[0], &w[1]);
+        assert_eq!(num(hang, "diameter"), Some(0.006));
+        assert_eq!(num(hang, "wire_diameter"), Some(0.0008));
+        assert_eq!(num(hang, "turns"), Some(7.5));
+        assert_eq!(hang.get("color").and_then(Json::as_str), Some("#c0ffee"));
+        for k in ["diameter", "wire_diameter", "turns", "color"] {
+            assert_eq!(side.get(k), Some(&Json::Null), "{kind}: {k} not given");
+        }
+        answers.push(with);
+    }
+    assert_eq!(answers[0], answers[1], "the scene alone and its run");
+}
+
+/// `/api/run?looks=1` (rung F.4): each body and each cable gains a last
+/// field, `color`, the scene's own (`bodies[].color`,
+/// `tendons.cables[].color`) or null; the protocol's `colour` (the kind's)
+/// is unchanged.  With `chain=1` too, `color` comes after `parent`.  The
+/// scene alone and its run give the same colours; without `looks` the
+/// answer is what it was byte for byte.
+#[test]
+fn looks_adds_each_bodys_and_cables_colour() {
+    let mut colours = Vec::new();
+    for kind in ["scene", "trajectory"] {
+        let dir = root_with_tendon(&format!("looks-run-{kind}"), &looks_text(), kind != "scene");
+        let app = App::new(std::slice::from_ref(&dir), None);
+        let id = id_of(&app, kind);
+        for chain in ["", "&chain=1"] {
+            let (s, plain) = answer(&app, "/api/run", &format!("run={id}{chain}"));
+            assert_eq!(s, 200, "{plain}");
+            let (_, zero) = answer(&app, "/api/run", &format!("run={id}{chain}&looks=0"));
+            assert_eq!(plain, zero, "{kind}{chain}: looks=0 is the plain answer");
+            let (s, with) = answer(&app, "/api/run", &format!("run={id}{chain}&looks=1"));
+            assert_eq!(s, 200, "{with}");
+            let (p, w) = (loads(&plain).unwrap(), loads(&with).unwrap());
+            assert_eq!(keys(&p), keys(&w), "{kind}: only the items grow");
+            let mut got = Vec::new();
+            for list in ["bodies", "cables"] {
+                let (Some(Json::Array(pa)), Some(Json::Array(wa))) = (p.get(list), w.get(list))
+                else {
+                    panic!("{list}")
+                };
+                assert_eq!(pa.len(), wa.len());
+                for (a, b) in pa.iter().zip(wa) {
+                    let mut want = keys(a);
+                    want.push("color".into());
+                    assert_eq!(keys(b), want, "{kind}{chain}: {list}");
+                    let Json::Object(bo) = b else { panic!() };
+                    assert_eq!(&Json::Object(bo[..bo.len() - 1].to_vec()), a);
+                    got.push(b.get("color").cloned().unwrap());
+                }
+            }
+            let s = |x: &str| Json::Str(x.into());
+            // Top, Frame, Weight; the one cord
+            assert_eq!(
+                got,
+                [Json::Null, Json::Null, s("#a01020"), s("#2040ff")],
+                "{kind}{chain}"
+            );
+            colours.push(got);
+        }
+    }
+    assert!(colours.windows(2).all(|w| w[0] == w[1]), "{colours:?}");
+}
+
+/// `looks` is read as `bends` is on both endpoints: `-1`, `x`, empty or a
+/// fraction is 422 naming it.
+#[test]
+fn looks_is_refused_by_name_as_bends_is() {
+    let dir = root_with_tendon("looks-refused", &looks_text(), false);
+    let app = App::new(std::slice::from_ref(&dir), None);
+    let id = id_of(&app, "scene");
+    for path in ["/api/run", "/api/nodes"] {
+        for bad in ["-1", "x", "", "1.5"] {
+            let (status, body) = answer(&app, path, &format!("run={id}&springs=1&looks={bad}"));
+            assert_eq!(status, 422, "{path} looks={bad}: {body}");
+            assert!(body.contains("\"looks\""), "{path} looks={bad}: {body}");
+        }
+    }
+}
+
+/// `/api/turns?springs=1` (rung F.4) on this scene's run: both springs in
+/// the scene's order, a value a frame each, the file's own columns; its
+/// scene alone has no frames to give them (404), and a run of the scene
+/// with no springs answers an empty list.
+#[test]
+fn a_spring_runs_series_and_its_scene_alone() {
+    let dir = root_with_tendon("springs-series", &looks_text(), true);
+    let app = App::new(std::slice::from_ref(&dir), None);
+    let id = id_of(&app, "trajectory");
+    let body = {
+        let (s, b) = answer(
+            &app,
+            "/api/turns",
+            &format!("run={id}&count=1000&springs=1"),
+        );
+        assert_eq!(s, 200, "{b}");
+        loads(&b).unwrap()
+    };
+    let frames = body.get("frames").and_then(Json::as_f64).unwrap();
+    let Some(Json::Array(list)) = body.get("springs") else {
+        panic!("{body:?}")
+    };
+    let names: Vec<_> = list
+        .iter()
+        .map(|s| s.get("name").and_then(Json::as_str).unwrap())
+        .collect();
+    assert_eq!(names, ["hang", "side"]);
+    let mut z = involve_viewer::npz::Npz::open(&dir.join("tendon.npz")).unwrap();
+    let force = z.array("spring_force").unwrap().to_f64().unwrap();
+    let length = z.array("spring_length").unwrap().to_f64().unwrap();
+    for (k, s) in list.iter().enumerate() {
+        for (key, file) in [("force", &force), ("length", &length)] {
+            let Some(Json::Array(v)) = s.get(key) else {
+                panic!()
+            };
+            assert_eq!(v.len() as f64, frames, "{key}");
+            for (f, x) in v.iter().enumerate() {
+                assert_eq!(x.as_f64().unwrap(), file[f * 2 + k], "{key} {k} {f}");
+            }
+        }
+    }
+    // the scene alone, beside it in a root of its own
+    let alone = root_with_tendon("springs-series-alone", &looks_text(), false);
+    let app = App::new(std::slice::from_ref(&alone), None);
+    let sid = id_of(&app, "scene");
+    let (s, b) = answer(&app, "/api/turns", &format!("run={sid}&springs=1"));
+    assert_eq!(s, 404, "{b}");
+    // the run of the scene with no springs
+    let none = root_with_tendon("springs-series-none", &scene_text(true, false), true);
+    let app = App::new(std::slice::from_ref(&none), None);
+    let nid = id_of(&app, "trajectory");
+    let (s, b) = answer(&app, "/api/turns", &format!("run={nid}&springs=1"));
+    assert_eq!(s, 200, "{b}");
+    assert!(b.ends_with(",\"springs\":[]}"), "{b}");
+}
