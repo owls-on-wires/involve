@@ -46,9 +46,20 @@
 //    spring hidden and shown, chosen from its row and let go (rung F.8),
 //    the panel closed, at each size in both themes, canvas and camera held
 //    (and the picture, nothing marked).  Item 1's pass folds the faults
-//    run's Springs section ("none") too, and (rung F.8) with the column
-//    scrolled away chooses the last cable and the first body, the column
-//    scrolling to each row while the page and the view stay still.
+//    run's Springs section ("none") too, and (rung F.8) chooses the last
+//    cable and the first body with Components open: at item 1's sizes the
+//    faults run's column holds all its rows (it shows 795 of 795 px at
+//    1400 x 860, 553 of 553 at 360 x 740: attempt 1's log), so nothing
+//    scrolls there; the scrolling is item 8's.
+// 8. The column scrolling (rung F.8, attempt 2's verifier: item 1's scroll
+//    checks sat behind a condition no size of its met): the faults run at
+//    sizes short enough that its Components column scrolls (required, not
+//    assumed), in both themes, the column scrolled to its top and the last
+//    cable chosen, scrolled to its end and the first body chosen, scrolled
+//    to its top and the last cable's own row clicked: the column scrolls
+//    to each row (the row in sight, clear of the "more below" cue), the
+//    page does not, and the canvas and the camera are held; let go, the
+//    picture as it was.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -333,12 +344,13 @@ for (const scheme of ["dark", "light"] as const) {
         await p.shot(`noshift_${w}_${scheme}_${mouse}_readout`);
         await p.ev("window.__involve.select(null)");
         same(`${label}: the body let go`, atEvent, await still(p));
-        // rung F.8: with the Components view open and its column scrolled
-        // away from the row, the last cable chosen (as a click in the view
-        // or on its row chooses it) and then the first body: the column
-        // scrolls to each row where it can scroll, the page and the 3-D
-        // view do not (canvas and camera held; the pixels changed by
-        // design while a mark is drawn); let go, the picture as it was
+        // rung F.8: with the Components view open, the last cable chosen
+        // (as a click in the view or on its row chooses it) and then the
+        // first body: the page and the 3-D view do not move (canvas and
+        // camera held; the pixels changed by design while a mark is
+        // drawn); let go, the picture as it was.  At these sizes the
+        // column holds every row, so it does not scroll: item 8 holds the
+        // column scrolling, at sizes where it must
         await p.ev(`window.__involve.togglePanel("bodies")`);
         same(`${label}: Components opened`, atEvent, await still(p));
         const col = await p.ev<{ client: number; scroll: number }>("(() => { const b = document.getElementById('components'); return { client: b.clientHeight, scroll: b.scrollHeight }; })()");
@@ -353,10 +365,12 @@ for (const scheme of ["dark", "light"] as const) {
         same(`${label}: a body chosen, the column scrolled to its row`, atEvent, await still(p), false);
         console.log(`${label}: the column shows ${col.client} of ${col.scroll} px; scrolled to ${toCable} for the last cable, to ${toBody} for the first body`);
         expect(await p.ev<number>("document.scrollingElement.scrollTop"), `${label}: the page not scrolled`).toBe(0);
+        // where the column does hold more than it shows, the choice
+        // scrolls it (item 8 requires that at its own sizes)
         if (col.scroll > col.client + 40) {
           expect(toCable, `${label}: the column scrolled down to the cable`).toBeGreaterThan(0);
           expect(toBody, `${label}: and up to the first body`).toBe(0);
-        }
+        } else console.log(`${label}: the column holds every row, nothing to scroll (item 8 scrolls it)`);
         await p.shot(`noshift_${w}_${scheme}_${mouse}_chosen_row`);
         await p.ev("window.__involve.choose(null)");
         await p.ev(`window.__involve.togglePanel("bodies")`);
@@ -502,6 +516,9 @@ for (const scheme of ["dark", "light"] as const) {
         const chosen = await p.ev<any>("window.__involve.selection()");
         expect(chosen.key).toBe("spring:1");
         console.log(`${label}: the column shows ${col.client} of ${col.scroll} px; scrolled to ${chosen.scroll} for the last spring`);
+        // at the short size the column must scroll (attempt 2: a check
+        // behind a condition never met is no check)
+        if (h === 250) expect(col.scroll, `${label}: the column scrolls at this size`).toBeGreaterThan(col.client);
         if (col.scroll > col.client) expect(chosen.scroll, `${label}: the column scrolled to the row`).toBeGreaterThan(0);
         // in sight: inside the column's box, and not under its "more below"
         // cue while there is more below (style.css .scroll-more)
@@ -522,6 +539,86 @@ for (const scheme of ["dark", "light"] as const) {
         await p.close();
         await own.stop();
         fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+// Item 8 (rung F.8, attempt 2): the column scrolling while a row is
+// chosen, on the faults run (eleven bodies, four cords) at sizes where its
+// Components column holds more than it shows.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 300],
+    [360, 400],
+  ] as const) {
+    test(`the 3-D view stays still while the Components' column scrolls to a chosen row, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      test.setTimeout(300_000);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        await p.open(FAULTS, 0);
+        for (const id of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[id]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(id)})`);
+        }
+        const label = `${w} x ${h} ${scheme}`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        const col = await p.ev<{ client: number; scroll: number }>("(() => { const b = document.getElementById('components'); return { client: b.clientHeight, scroll: b.scrollHeight }; })()");
+        console.log(`${label}: the column shows ${col.client} of ${col.scroll} px`);
+        // required: a size where the column does not scroll tests nothing
+        // here (the margin: more than a row's height hidden)
+        expect(col.scroll, `${label}: the column scrolls at this size`).toBeGreaterThan(col.client + 40);
+        const max = col.scroll - col.client;
+        const inSight = (sel: string, n: number): Promise<boolean> =>
+          p.ev<boolean>(`(() => { const box = document.getElementById('components'); const b = box.getBoundingClientRect(); const r = document.querySelectorAll(${JSON.stringify(sel)})[${n}].getBoundingClientRect(); const cue = box.querySelector(':scope > .scroll-more'); const more = box.scrollHeight - (box.scrollTop + box.clientHeight) > 2; const bottom = more && cue ? b.bottom - parseFloat(getComputedStyle(cue).height) : b.bottom; return r.top >= b.top - 0.5 && r.bottom <= bottom + 0.5; })()`);
+        const scrollTop = (): Promise<number> => p.ev<number>("document.getElementById('components').scrollTop");
+        const lastCable = (await p.ev<number>("document.querySelectorAll('#cableList .component-item').length")) - 1;
+        expect(lastCable, "the faults run's cords").toBeGreaterThan(0);
+        // the last cable chosen (as a click in the view chooses it) with the
+        // column at its top: scrolled down to its row
+        await p.ev("document.getElementById('components').scrollTop = 0");
+        await p.ev(`window.__involve.choose("cable", ${lastCable})`);
+        const toCable = await scrollTop();
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`cable:${lastCable}`);
+        expect(toCable, `${label}: the column scrolled down to the last cable`).toBeGreaterThan(0);
+        expect(await inSight("#cableList .component-item", lastCable), `${label}: its row in sight, clear of the cue`).toBe(true);
+        expect(await p.ev<number>("document.scrollingElement.scrollTop"), `${label}: the page not scrolled`).toBe(0);
+        same(`${label}: the last cable chosen, the column scrolled to its row`, base, await still(p), false);
+        await p.shot(`noshift_scroll_${w}x${h}_${scheme}_cable`);
+        // the first body chosen with the column at its end: scrolled up
+        await p.ev("document.getElementById('components').scrollTop = 1e6");
+        const atEnd = await scrollTop();
+        expect(atEnd, `${label}: the column at its end`).toBe(max);
+        await p.ev(`window.__involve.choose("body", 0)`);
+        const toBody = await scrollTop();
+        expect(toBody, `${label}: the column scrolled up to the first body`).toBeLessThan(atEnd);
+        expect(await inSight("#bodyList .component-item", 0), `${label}: the first body's row in sight`).toBe(true);
+        expect(await p.ev<number>("document.scrollingElement.scrollTop"), `${label}: the page not scrolled`).toBe(0);
+        same(`${label}: the first body chosen, the column scrolled to its row`, base, await still(p), false);
+        // the last cable's own row clicked, the column at its top first
+        // (the click brings the row into sight, as a user's scroll would):
+        // chosen, the page and the view still
+        await p.ev("window.__involve.choose(null)");
+        await p.ev("document.getElementById('components').scrollTop = 0");
+        await p.page.locator("#cableList .component-name").nth(lastCable).click();
+        const byRow = await scrollTop();
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`cable:${lastCable}`);
+        expect(byRow, `${label}: the column scrolled to the clicked row`).toBeGreaterThan(0);
+        expect(await inSight("#cableList .component-item", lastCable), `${label}: the clicked row in sight, clear of the cue`).toBe(true);
+        expect(await p.ev<number>("document.scrollingElement.scrollTop"), `${label}: the page not scrolled`).toBe(0);
+        same(`${label}: the last cable chosen by its row`, base, await still(p), false);
+        console.log(`${label}: scrolled to ${toCable} for the last cable, from ${atEnd} to ${toBody} for the first body, to ${byRow} for the last cable's row (of ${max})`);
+        // let go: the picture as it was
+        await p.ev("window.__involve.choose(null)");
+        await p.ev("document.activeElement && document.activeElement.blur()");
+        await p.page.mouse.move(2, h - 2);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: the selection let go, Components closed`, base, await still(p));
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
       }
     });
   }
