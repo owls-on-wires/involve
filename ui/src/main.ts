@@ -525,7 +525,10 @@ function revealSelected(): void {
   if (!row) return;
   const r = row.getBoundingClientRect();
   const b = box.getBoundingClientRect();
-  const top = revealScroll({ top: r.top, bottom: r.bottom }, { top: b.top, bottom: b.bottom }, box.scrollTop);
+  // the "more below" cue lies over the box's bottom while it scrolls on
+  const cue = box.querySelector<HTMLElement>(":scope > .scroll-more");
+  const cueHeight = cue ? parseFloat(getComputedStyle(cue).height) || 0 : 0;
+  const top = revealScroll({ top: r.top, bottom: r.bottom }, { top: b.top, bottom: b.bottom }, box.scrollTop, { max: box.scrollHeight - box.clientHeight, cue: cueHeight });
   if (top !== box.scrollTop) box.scrollTop = top;
 }
 

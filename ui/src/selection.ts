@@ -155,12 +155,28 @@ export function plotAfterSelect(
 /** The column's scroll that shows a row (`row`, its top and bottom on the
  *  page) inside the scrolled box (`box`, its top and bottom) moving the
  *  least distance, from `scrollTop`: unchanged when the row is in sight
- *  already, else its top or bottom brought to the box's edge (a row taller
- *  than the box: its top).  The box's own scroll, never the page's. */
-export function revealScroll(row: { top: number; bottom: number }, box: { top: number; bottom: number }, scrollTop: number): number {
-  if (row.top >= box.top && row.bottom <= box.bottom) return scrollTop;
-  if (row.top < box.top || row.bottom - row.top > box.bottom - box.top) return Math.max(0, scrollTop - (box.top - row.top));
-  return scrollTop + (row.bottom - box.bottom);
+ *  already, else its top brought to the box's top (a row above, or one
+ *  taller than the box) or its bottom to the box's bottom.  The box's own
+ *  scroll, never the page's.
+ *
+ *  `max` is the box's largest scroll (scrollHeight - clientHeight) and
+ *  `cue` the height of the "more below" cue (layout.ts, moreBelow;
+ *  style.css .scroll-more), which lies over the box's bottom while there
+ *  is more below, within `slack` px (moreBelow's): a row under it is not
+ *  in sight (rung F.8's screenshot at 1400 x 250: the last spring's row
+ *  revealed under the cue).  So the row's bottom is brought to the cue's
+ *  top, and where what is left below it is no more than the cue, the box
+ *  is scrolled to its end, where the cue is gone. */
+export function revealScroll(row: { top: number; bottom: number }, box: { top: number; bottom: number }, scrollTop: number, opt: { max?: number; cue?: number; slack?: number } = {}): number {
+  const max = opt.max ?? Infinity;
+  const cue = opt.cue ?? 0;
+  const slack = opt.slack ?? 2;
+  const covered = (top: number): number => (max - top > slack ? cue : 0);
+  const height = row.bottom - row.top;
+  if (row.top >= box.top && row.bottom <= box.bottom - covered(scrollTop)) return scrollTop;
+  if (row.top < box.top || height > box.bottom - box.top - cue) return Math.min(max, Math.max(0, scrollTop - (box.top - row.top)));
+  const down = scrollTop + (row.bottom - (box.bottom - cue));
+  return max - down <= cue ? max : Math.min(max, down);
 }
 
 // ---- an event's "Frame" -----------------------------------------------------------

@@ -167,6 +167,12 @@ class Page {
   }
 }
 
+/** Whether row `k` of a list is in sight in the column: inside its box
+ *  and not under the "more below" cue while there is more below (the cue
+ *  lies over the box's bottom: style.css .scroll-more). */
+const inSightJs = (list: string, k: number): string =>
+  `(() => { const box = document.getElementById('components'); const b = box.getBoundingClientRect(); const r = document.querySelectorAll('#LIST .component-item')[K].getBoundingClientRect(); const cue = box.querySelector(':scope > .scroll-more'); const more = box.scrollHeight - (box.scrollTop + box.clientHeight) > 2; const bottom = more && cue ? b.bottom - parseFloat(getComputedStyle(cue).height) : b.bottom; return r.top >= b.top - 0.5 && r.bottom <= bottom + 0.5; })()`.replace("LIST", list).replace("K", String(k));
+
 const rowsOf = (s: any, kind: string): number[] => (s.rows[kind] as boolean[]).flatMap((on, i) => (on ? [i] : []));
 
 /** A number and its unit from a read-out's words, in SI (N, m). */
@@ -394,8 +400,7 @@ test("the row revealed whichever way chosen: its section unfolded and the column
     let s = await p.sel();
     expect(s.key).toBe("spring:1");
     expect(s.sections.spring, "its section unfolded").toBe(true);
-    const inSight = (): Promise<boolean> =>
-      p.ev(`(() => { const b = document.getElementById('components').getBoundingClientRect(); const r = document.querySelectorAll('#springList .component-item')[1].getBoundingClientRect(); return r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5; })()`);
+    const inSight = (): Promise<boolean> => p.ev(inSightJs("springList", 1));
     expect(await inSight(), "its row in sight").toBe(true);
     expect(s.scroll, "the column scrolled").toBeGreaterThan(0);
     expect(await p.still(), "the view did not move").toEqual(view0);
@@ -407,7 +412,7 @@ test("the row revealed whichever way chosen: its section unfolded and the column
     await p.click(await p.bodyPoint(2));
     s = await p.sel();
     expect(s.key).toBe("body:2");
-    expect(await p.ev<boolean>(`(() => { const b = document.getElementById('components').getBoundingClientRect(); const r = document.querySelectorAll('#bodyList .component-item')[2].getBoundingClientRect(); return r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5; })()`)).toBe(true);
+    expect(await p.ev<boolean>(inSightJs("bodyList", 2))).toBe(true);
     expect(await p.still()).toEqual(view0);
     // the column closed: a choice opens nothing; opened, it shows the row
     await p.ev("window.__involve.choose(null)");
@@ -419,7 +424,7 @@ test("the row revealed whichever way chosen: its section unfolded and the column
     expect((await p.ev<any>("window.__involve.layout()")).panels.bodies, "the column not opened").toBe(false);
     await p.ev("document.getElementById('components').scrollTop = 1e6");
     await showView(p.page, "bodies");
-    expect(await p.ev<boolean>(`(() => { const b = document.getElementById('components').getBoundingClientRect(); const r = document.querySelectorAll('#cableList .component-item')[0].getBoundingClientRect(); return r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5; })()`), "opened, the row in sight").toBe(true);
+    expect(await p.ev<boolean>(inSightJs("cableList", 0)), "opened, the row in sight").toBe(true);
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();

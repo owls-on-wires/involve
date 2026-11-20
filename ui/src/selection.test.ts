@@ -131,6 +131,21 @@ describe("the reveal scrolls the column the least distance", () => {
   it("a row taller than the box: its top", () => {
     expect(revealScroll({ top: 450, bottom: 900 }, box, 0)).toBe(350);
   });
+  it("the \"more below\" cue over the box's bottom: a row under it is brought above it", () => {
+    // a 22 px row 10 px above the box's bottom, the cue 30 px, more below
+    expect(revealScroll({ top: 368, bottom: 390 }, box, 0, { max: 500, cue: 30 })).toBe(20);
+    // the same row with the box scrolled to its end: no cue, in sight
+    expect(revealScroll({ top: 368, bottom: 390 }, box, 500, { max: 500, cue: 30 })).toBe(500);
+  });
+  it("what is left below the row no more than the cue: scrolled to the end, where the cue is gone", () => {
+    // rung F.8's case: 185 px of 210 shown, the last row's bottom 4 px
+    // short of the content's end, the cue 30 px
+    expect(revealScroll({ top: 381, bottom: 403 }, box, 0, { max: 25, cue: 30 })).toBe(25);
+  });
+  it("never past the box's end, nor above its start", () => {
+    expect(revealScroll({ top: 900, bottom: 922 }, box, 0, { max: 300, cue: 30 })).toBe(300);
+    expect(revealScroll({ top: 60, bottom: 82 }, box, 100, { max: 50, cue: 30 })).toBe(50);
+  });
 });
 
 describe("an event's Frame selects the cord or the spring it names", () => {
