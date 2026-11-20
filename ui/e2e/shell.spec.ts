@@ -43,9 +43,12 @@
 //    to the float on r4 and mk2_cycle (framing.ts holds the rule).
 // 7. The Components panel's Springs section (rung F.5, 1.7.0), on the
 //    spring fixture in a root of its own: folded, a row pointed at, a
-//    spring hidden and shown, the panel closed, at each size in both
-//    themes, canvas and camera held (and the picture, nothing marked).
-//    Item 1's pass folds the faults run's Springs section ("none") too.
+//    spring hidden and shown, chosen from its row and let go (rung F.8),
+//    the panel closed, at each size in both themes, canvas and camera held
+//    (and the picture, nothing marked).  Item 1's pass folds the faults
+//    run's Springs section ("none") too, and (rung F.8) with the column
+//    scrolled away chooses the last cable and the first body, the column
+//    scrolling to each row while the page and the view stay still.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -330,6 +333,34 @@ for (const scheme of ["dark", "light"] as const) {
         await p.shot(`noshift_${w}_${scheme}_${mouse}_readout`);
         await p.ev("window.__involve.select(null)");
         same(`${label}: the body let go`, atEvent, await still(p));
+        // rung F.8: with the Components view open and its column scrolled
+        // away from the row, the last cable chosen (as a click in the view
+        // or on its row chooses it) and then the first body: the column
+        // scrolls to each row where it can scroll, the page and the 3-D
+        // view do not (canvas and camera held; the pixels changed by
+        // design while a mark is drawn); let go, the picture as it was
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, atEvent, await still(p));
+        const col = await p.ev<{ client: number; scroll: number }>("(() => { const b = document.getElementById('components'); return { client: b.clientHeight, scroll: b.scrollHeight }; })()");
+        await p.ev("document.getElementById('components').scrollTop = 0");
+        const lastCable = (await p.ev<number>("document.querySelectorAll('#cableList .component-item').length")) - 1;
+        await p.ev(`window.__involve.choose("cable", ${lastCable})`);
+        const toCable = (await p.ev<any>("window.__involve.selection()")).scroll as number;
+        same(`${label}: a cable chosen, the column scrolled to its row`, atEvent, await still(p), false);
+        await p.ev("document.getElementById('components').scrollTop = 1e6");
+        await p.ev(`window.__involve.choose("body", 0)`);
+        const toBody = (await p.ev<any>("window.__involve.selection()")).scroll as number;
+        same(`${label}: a body chosen, the column scrolled to its row`, atEvent, await still(p), false);
+        console.log(`${label}: the column shows ${col.client} of ${col.scroll} px; scrolled to ${toCable} for the last cable, to ${toBody} for the first body`);
+        expect(await p.ev<number>("document.scrollingElement.scrollTop"), `${label}: the page not scrolled`).toBe(0);
+        if (col.scroll > col.client + 40) {
+          expect(toCable, `${label}: the column scrolled down to the cable`).toBeGreaterThan(0);
+          expect(toBody, `${label}: and up to the first body`).toBe(0);
+        }
+        await p.shot(`noshift_${w}_${scheme}_${mouse}_chosen_row`);
+        await p.ev("window.__involve.choose(null)");
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: the selection let go, Components closed`, atEvent, await still(p));
         // the tooltip: over a cord's point (canvas and camera held; a body
         // under the pointer is marked)
         const pt = await p.ev<{ x: number; y: number } | null>("window.__involve.cablePoint(0, 1)");
@@ -419,6 +450,10 @@ for (const scheme of ["dark", "light"] as const) {
     [1400, 860],
     [1000, 700],
     [360, 740],
+    // rung F.8: a window short enough that the column scrolls (its rows
+    // 210 px, 185 shown: selection.spec.ts's record), so a choice that
+    // reveals a row scrolls the column while the view is held
+    [1400, 250],
   ] as const) {
     test(`the 3-D view stays still while the Components' springs are folded, pointed at, hidden and shown, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-spring-"));
@@ -456,6 +491,26 @@ for (const scheme of ["dark", "light"] as const) {
         same(`${label}: a spring hidden`, base, await still(p), false);
         await p.page.click("#springList .component-item:nth-child(1) input[type=checkbox]");
         same(`${label}: a spring shown`, base, await still(p), false);
+        // rung F.8: with the column scrolled to its top, the last spring
+        // chosen (as a click in the view chooses it): its row revealed, the
+        // column scrolled to it where it scrolls, the page and the view
+        // not (canvas and camera held; the pixels changed by design while
+        // its coil is marked); let go by its row
+        await p.ev("document.getElementById('components').scrollTop = 0");
+        const col = await p.ev<{ client: number; scroll: number }>("(() => { const b = document.getElementById('components'); return { client: b.clientHeight, scroll: b.scrollHeight }; })()");
+        await p.ev("window.__involve.choose('spring', 1)");
+        const chosen = await p.ev<any>("window.__involve.selection()");
+        expect(chosen.key).toBe("spring:1");
+        console.log(`${label}: the column shows ${col.client} of ${col.scroll} px; scrolled to ${chosen.scroll} for the last spring`);
+        if (col.scroll > col.client) expect(chosen.scroll, `${label}: the column scrolled to the row`).toBeGreaterThan(0);
+        // in sight: inside the column's box, and not under its "more below"
+        // cue while there is more below (style.css .scroll-more)
+        expect(await p.ev<boolean>("(() => { const box = document.getElementById('components'); const b = box.getBoundingClientRect(); const r = document.querySelectorAll('#springList .component-item')[1].getBoundingClientRect(); const cue = box.querySelector(':scope > .scroll-more'); const more = box.scrollHeight - (box.scrollTop + box.clientHeight) > 2; const bottom = more && cue ? b.bottom - parseFloat(getComputedStyle(cue).height) : b.bottom; return r.top >= b.top - 0.5 && r.bottom <= bottom + 0.5; })()"), `${label}: its row in sight, clear of the "more below" cue`).toBe(true);
+        expect(await p.ev<number>("document.scrollingElement.scrollTop"), `${label}: the page not scrolled`).toBe(0);
+        same(`${label}: a spring chosen, the column scrolled to its row`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_springs_chosen`);
+        await p.page.click("#springList .component-item:nth-child(2) .component-name");
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
         // the pointer off the column's rows (its title): nothing marked
         await p.page.hover("#componentsTitle");
         expect((await p.ev<any>("window.__involve.springMarks()")).marked).toBeNull();
