@@ -183,8 +183,13 @@ export function eventSelection(e: RunEvent | null | undefined, mark: EventMark |
 }
 
 /** The read-out's hint while nothing is selected (index.html writes
- *  1.6.0's, "Click a body ... to read its joint"; main.ts sets this one). */
-export const READOUT_HINT = "Click a body, a cable or a spring, or its name in the list, to read it out.";
+ *  1.6.0's; main.ts sets this one).  No longer than index.html's
+ *  (selection.test.ts reads it there): the hint sits in the
+ *  run's card, whose height at the opening the home view is fitted
+ *  beside, and a hint that wrapped to one more line moved the home view
+ *  of spring.spec.ts's "the view does not move when the springs load"
+ *  (rung F.8's record: 51.01 against 51.94 in the camera's x). */
+export const READOUT_HINT = "Click a body, a cable or a spring to read it out.";
 
 /** The words for what is selected, for the read-out's clear button
  *  ("clear the selected cable"). */

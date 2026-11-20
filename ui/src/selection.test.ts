@@ -1,11 +1,13 @@
 // The selection model (rung F.8, selection.ts) and what a click chooses
 // (pick.ts, clickChooses with the line under the pointer).
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { clickChooses } from "./pick";
 import { quantityKey, quantityOptions } from "./plot";
 import { tableColumns } from "./export";
 import { STANDARD_UNITS } from "./units";
-import { SELECTION_KINDS, clearWords, eventSelection, kindSection, plotAfterSelect, plotDefault, revealScroll, selectionQuantities, sameSelection, selectedOf, selectionKey, toggled, validSelection, type Selection } from "./selection";
+import { READOUT_HINT, SELECTION_KINDS, clearWords, eventSelection, kindSection, plotAfterSelect, plotDefault, revealScroll, selectionQuantities, sameSelection, selectedOf, selectionKey, toggled, validSelection, type Selection } from "./selection";
 import type { RunEvent } from "./api";
 import type { EventMark } from "./eventmark";
 
@@ -169,5 +171,15 @@ describe("the CSV export's read-out table carries the selected cable or spring (
   });
   it("the plotted quantity's table is the plotted quantity alone", () => {
     expect(tableColumns("plot", opts(), "tension:0", bodies, STANDARD_UNITS, selectionQuantities(spring(0))).map((c) => c.header)).toEqual(["lift: tension, the largest along it (N)"]);
+  });
+});
+
+describe("the read-out's hint", () => {
+  it("names the three kinds and is no longer than 1.6.0's (the card's height frames the home view)", () => {
+    for (const w of ["body", "cable", "spring"]) expect(READOUT_HINT).toContain(w);
+    const html = readFileSync(fileURLToPath(new URL("../index.html", import.meta.url)), "utf8");
+    const old = /<div id="readoutHint"[^>]*>([^<]*)<\/div>/.exec(html)?.[1] ?? "";
+    expect(old.length, "index.html's hint found").toBeGreaterThan(0);
+    expect(READOUT_HINT.length).toBeLessThanOrEqual(old.length);
   });
 });
