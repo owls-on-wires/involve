@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { bodyForces, coordinate, fmtDrive, forcesWhy, fmtNumber, parseJoints, rate, readout, shownCoordinate, type JointBody, type JointsMeta } from "./readout";
+import { elementCompareLines } from "./compare";
+import { setUnits, units } from "./units";
+import { bodyForces, cableReadout, springReadout, coordinate, fmtDrive, forcesWhy, fmtNumber, parseJoints, rate, readout, shownCoordinate, type JointBody, type JointsMeta } from "./readout";
 
 // A slide along a tilted axis whose scene pose is turned 90 deg about z,
 // its com off the frame's origin: the travel must be measured along the
@@ -142,5 +144,77 @@ describe("forcesWhy (F-1: why no forces are shown)", () => {
   });
   it("puts a turns failure before a joints refusal (the turns are the whole answer)", () => {
     expect(forcesWhy({ ...base, turnsError: "turns 0..9: down", jointsError: "j" })).toBe("not read (turns 0..9: down)");
+  });
+});
+
+// ---- a cord's and a spring's read-out (rung F.8) -------------------------------
+
+describe("a cable's read-out (rung F.8)", () => {
+  it("gives the tension, the most along it, the limit's share and the length with what is wound on drums", () => {
+    const r = cableReadout({ name: "hoist", scene: false, tension: 12.5, slack: false, length: { total: 0.75, stored: 0.25 }, limit: 50 });
+    expect(r.title).toBe("hoist (cable)");
+    expect(r.lines).toEqual(["tension, the most along it: 12.5 N", "overload limit: 50.0 N, 25 % of it now", "length: 750.0 mm, 250.0 mm of it wound on drums"]);
+    expect(r.values.map((v) => [v.label, v.value])).toEqual([["tension", 12.5], ["length", 0.75]]);
+  });
+  it("says slack where the tension scale reads it so, and nothing it does not know", () => {
+    const r = cableReadout({ name: "c", scene: false, tension: 1e-6, slack: true, length: null, limit: null });
+    expect(r.lines[0]).toMatch(/^tension, the most along it: slack \(/);
+    expect(r.lines[1]).toBe("length: -");
+    const n = cableReadout({ name: "c", scene: false, tension: null, slack: false, length: { total: 1, stored: 0 }, limit: 10 });
+    expect(n.lines[0]).toBe("tension, the most along it: - (not loaded yet)");
+    expect(n.lines[1]).toBe("overload limit: 10.0 N");
+  });
+  it("a scene alone: no tension, the length as laid", () => {
+    const r = cableReadout({ name: "c", scene: true, tension: null, slack: false, length: { total: 0.1, stored: 0 }, limit: 10 });
+    expect(r.lines).toEqual(["tension: none in a scene alone (open its run to see it)", "length as laid: 100.0 mm"]);
+    expect(r.values.map((v) => v.label)).toEqual(["length"]);
+  });
+  it("in the settings' units", () => {
+    const was = units();
+    try {
+      setUnits({ ...was, length: "in", force: "lbf" });
+      const r = cableReadout({ name: "c", scene: false, tension: 4.4482216152605, slack: false, length: { total: 0.0254, stored: 0 }, limit: null });
+      expect(r.lines[0]).toMatch(/1\.0+ lbf$/);
+      expect(r.lines[1]).toMatch(/^length: 1\.0+ in$/);
+    } finally {
+      setUnits(was);
+    }
+  });
+});
+
+describe("a spring's read-out (rung F.8)", () => {
+  const hang = { name: "hang", stiffness: 50, rest_length: 0.08 };
+  it("gives the run's force, the length and k", () => {
+    const r = springReadout({ ...hang, scene: false, force: 1.5, length: 0.11 });
+    expect(r.title).toBe("hang (spring)");
+    expect(r.lines).toEqual(["force: 1.50 N, stretched", "length: 110.0 mm", "k: 50 N/m, rest length 80.00 mm"]);
+    expect(r.values.map((v) => [v.label, v.value])).toEqual([["force", 1.5], ["length", 0.11]]);
+  });
+  it("without the run's series, the elastic part from the length drawn, said so", () => {
+    const r = springReadout({ ...hang, scene: false, force: null, length: 0.06 });
+    expect(r.lines[0]).toBe("force: k (L - L0) -1.00 N, compressed (the run's force not read)");
+    expect(r.values[0]!.value).toBeCloseTo(-1, 12);
+  });
+  it("a scene alone with no rest length: no force, the length as laid", () => {
+    const r = springReadout({ name: "s", stiffness: 2000, rest_length: null, scene: true, force: null, length: 0.05 });
+    expect(r.lines).toEqual(["force: none in a scene alone (open its run to see it)", "length as laid: 50.00 mm", "k: 2 kN/m"]);
+  });
+});
+
+describe("the pinned frame's comparison of a cable or a spring (rung F.8)", () => {
+  it("each value now, pinned and the difference", () => {
+    const now = springReadout({ name: "hang", stiffness: 50, rest_length: null, scene: false, force: 2, length: 0.12 });
+    const then = springReadout({ name: "hang", stiffness: 50, rest_length: null, scene: false, force: 0.5, length: 0.09 });
+    expect(elementCompareLines(now, then, "frame 0, t = 0 ms")).toEqual([
+      "pinned frame 0, t = 0 ms:",
+      "force: 2.00 N now, 500 mN pinned, difference +1.50 N",
+      "length: 120.0 mm now, 90.00 mm pinned, difference +30.00 mm",
+    ]);
+  });
+  it("a value not known at either frame is left out; none known, no lines", () => {
+    const a = cableReadout({ name: "c", scene: false, tension: null, slack: false, length: null, limit: null });
+    expect(elementCompareLines(a, a, "frame 3")).toEqual([]);
+    const b = cableReadout({ name: "c", scene: false, tension: 3, slack: false, length: null, limit: null });
+    expect(elementCompareLines(b, a, "frame 3")).toEqual(["pinned frame 3:", "tension: 3.00 N now, - pinned, difference -"]);
   });
 });

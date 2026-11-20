@@ -33,8 +33,9 @@
 // as the settings' standard units; a length unit or a force unit chosen
 // in the settings is used instead (units.ts, rung N.7).
 
+import { formatStiffness } from "./spring";
 import { formatNewtons } from "./tension";
-import { fmtForce, fmtNumber as fmtDigits, fmtTorque, quiet, toLengthUnit, units } from "./units";
+import { fmtForce, fmtLength, fmtNumber as fmtDigits, fmtTorque, quiet, toLengthUnit, units } from "./units";
 
 export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
@@ -459,4 +460,85 @@ export function readout(
     for (const st of stops) lines.push(`stop ${st.name}: ${formatNewtons(q(st.force, scales.force))}`);
   }
   return { title, lines, coordinate: c, speed: s, drive, driven, stops };
+}
+
+// ---- a cord's and a spring's read-out (rung F.8, 1.7.0) ------------------------
+//
+// A cable or a spring selected (selection.ts) is read out on the same card
+// as a body, at the frame shown: what a maker reads it for.  A cord: its
+// tension (the most along it, the number its row's peak, the plot and the
+// overload event take) and its length (the laid rope's chords and what the
+// line does not draw, rope.ts: a fillet's corner, a wrap come off; the part
+// wound on drums named), with its overload limit where it has one.  A
+// spring: its force (tendon.npz's `spring_force`, `/api/turns?springs=1`;
+// where the run's series is not read, its elastic part k (L - L0) from the
+// length drawn, said so), its length and its stiffness.  A scene alone has
+// no tension and no force: the card says so, and gives the length as laid.
+
+/** One value of an element's read-out: its name, its value (SI: N or m;
+ *  null not known) and its words in the settings' units. */
+export interface ElementValue {
+  label: string;
+  value: number | null;
+  fmt: (v: number) => string;
+}
+
+/** A cable's or a spring's read-out: its title, its lines, and its values
+ *  (the pinned frame's comparison takes them, compare.ts). */
+export interface ElementReadout {
+  title: string;
+  lines: string[];
+  values: ElementValue[];
+}
+
+/** A cord's read-out at a frame: `tension` the most along it (N; null not
+ *  loaded), `slack` whether the tension scale reads that as slack, `length`
+ *  the laid rope's (m) and its part wound on drums, `limit` its overload
+ *  limit (N; null none), `scene` a scene alone (no tension). */
+export function cableReadout(o: { name: string; scene: boolean; tension: number | null; slack: boolean; length: { total: number; stored: number } | null; limit: number | null }): ElementReadout {
+  const lines: string[] = [];
+  const values: ElementValue[] = [];
+  if (o.scene) lines.push("tension: none in a scene alone (open its run to see it)");
+  else {
+    const T = o.tension;
+    lines.push(`tension, the most along it: ${T === null || !Number.isFinite(T) ? "- (not loaded yet)" : o.slack ? `slack (${formatNewtons(T)})` : formatNewtons(T)}`);
+    values.push({ label: "tension", value: T, fmt: formatNewtons });
+    if (o.limit !== null && Number.isFinite(o.limit) && o.limit > 0) {
+      lines.push(`overload limit: ${formatNewtons(o.limit)}${T !== null && Number.isFinite(T) ? `, ${Math.round((100 * T) / o.limit)} % of it now` : ""}`);
+    }
+  }
+  const L = o.length;
+  if (L && Number.isFinite(L.total)) {
+    lines.push(`length${o.scene ? " as laid" : ""}: ${fmtLength(L.total)}${L.stored > 0 ? `, ${fmtLength(L.stored)} of it wound on drums` : ""}`);
+  } else lines.push("length: -");
+  values.push({ label: "length", value: L && Number.isFinite(L.total) ? L.total : null, fmt: (v) => fmtLength(v) });
+  return { title: `${o.name} (cable)`, lines, values };
+}
+
+/** A spring's read-out at a frame: `force` the run's (N, positive
+ *  stretched; null where the run's series is not read), `length` (m; the
+ *  series' or the drawn ends'), its stiffness and rest length; `scene` a
+ *  scene alone. */
+export function springReadout(o: { name: string; scene: boolean; stiffness: number; rest_length: number | null; force: number | null; length: number | null }): ElementReadout {
+  const lines: string[] = [];
+  const values: ElementValue[] = [];
+  const L = o.length !== null && Number.isFinite(o.length) ? o.length : null;
+  const L0 = o.rest_length !== null && Number.isFinite(o.rest_length) ? o.rest_length : null;
+  const how = (f: number): string => (f > 0 ? "stretched" : f < 0 ? "compressed" : "at rest");
+  if (o.force !== null && Number.isFinite(o.force)) {
+    lines.push(`force: ${formatNewtons(o.force)}, ${how(o.force)}`);
+    values.push({ label: "force", value: o.force, fmt: formatNewtons });
+  } else if (L !== null && L0 !== null) {
+    // the elastic part alone: a frame gives no speed for the damper's
+    const f = o.stiffness * (L - L0);
+    lines.push(`force: k (L - L0) ${formatNewtons(f)}, ${how(f)}${o.scene ? " at the lay" : " (the run's force not read)"}`);
+    values.push({ label: "force", value: f, fmt: formatNewtons });
+  } else {
+    lines.push(`force: ${o.scene ? "none in a scene alone (open its run to see it)" : "- (not loaded yet)"}`);
+    values.push({ label: "force", value: null, fmt: formatNewtons });
+  }
+  lines.push(`length${o.scene ? " as laid" : ""}: ${L === null ? "-" : fmtLength(L)}`);
+  values.push({ label: "length", value: L, fmt: (v) => fmtLength(v) });
+  lines.push(`k: ${formatStiffness(o.stiffness)}${L0 !== null ? `, rest length ${fmtLength(L0)}` : ""}`);
+  return { title: `${o.name} (spring)`, lines, values };
 }

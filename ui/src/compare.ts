@@ -9,7 +9,7 @@
 // moment to now.  A value not known at either frame (not loaded yet, or
 // not in the run's files) makes the difference "-".
 
-import { fmtDrive, fmtNumber, coordinateUnit, isLinear, type Readout, type ReadoutScales } from "./readout";
+import { fmtDrive, fmtNumber, coordinateUnit, isLinear, type ElementReadout, type Readout, type ReadoutScales } from "./readout";
 import { fmtValue, type Quantity } from "./plot";
 import type { JointBody } from "./readout";
 import { formatNewtons } from "./tension";
@@ -50,6 +50,21 @@ export function compareLines(b: JointBody, now: Readout, pinned: Readout, at: st
   for (const s of now.stops) {
     const p = pinned.stops.find((x) => x.name === s.name);
     lines.push(`stop ${s.name}: ${both(s.force, p?.force ?? null, formatNewtons, scales.force)}`);
+  }
+  return lines.length ? [`pinned ${at}:`, ...lines] : [];
+}
+
+/** The read-out's lines for the pinned frame against the frame shown for
+ *  a cable or a spring selected (rung F.8): a heading naming the pinned
+ *  frame, then each of its values (a cord's tension and length, a spring's
+ *  force and length) with both and the difference, as a body's lines are.
+ *  Empty when neither frame knows any of them. */
+export function elementCompareLines(now: ElementReadout, pinned: ElementReadout, at: string): string[] {
+  const lines: string[] = [];
+  for (const v of now.values) {
+    const p = pinned.values.find((x) => x.label === v.label);
+    if (v.value === null && (p?.value ?? null) === null) continue;
+    lines.push(`${v.label}: ${both(v.value, p?.value ?? null, v.fmt)}`);
   }
   return lines.length ? [`pinned ${at}:`, ...lines] : [];
 }
