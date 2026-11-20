@@ -2206,8 +2206,16 @@ canvas.addEventListener("pointerdown", (ev) => {
 });
 /** A click or a tap on the view at (x, y): true if it was the second of a
  *  double one, and the pivot was fixed there (viewer.ts, fixPivotAt). */
-function pivotPress(x: number, y: number): boolean {
-  if (!doubleClick.click(x, y, performance.now())) return false;
+function pivotPress(x: number, y: number, t: number): boolean {
+  // `t` the event's own time (its timeStamp, performance.now()'s clock),
+  // not the time its handler runs (rung F.8): a person's two clicks are
+  // as far apart as they made them, however long the first one's choice
+  // (the read-out opened, the body's box built) held the page.  Rung F.8's
+  // record: view.spec.ts 13's double tap failed once under the loaded e2e
+  // batch, not in four runs alone; with the CPU throttled 40 times, 1.6.0's
+  // app read 4 double taps of 25 as single ones, this one 2 of 10, each
+  // mostly a run's first
+  if (!doubleClick.click(x, y, t)) return false;
   viewer.fixPivotAt(x, y);
   return true;
 }
@@ -2227,7 +2235,7 @@ canvas.addEventListener("pointerup", (ev) => {
     }
     // the second click of a double one fixes the pivot and selects
     // nothing: what the first click chose is taken back (rung F.8)
-    if (pivotPress(ev.clientX, ev.clientY)) {
+    if (pivotPress(ev.clientX, ev.clientY, ev.timeStamp)) {
       choose(beforeClick, "kept");
       return;
     }
@@ -2258,7 +2266,7 @@ canvas.addEventListener("pointerup", (ev) => {
   }
   // a double tap fixes the pivot, as a double-click does (rung B.3), and
   // selects nothing (rung F.8)
-  if (pivotPress(ev.clientX, ev.clientY)) {
+  if (pivotPress(ev.clientX, ev.clientY, ev.timeStamp)) {
     choose(beforeClick, "kept");
     return;
   }
