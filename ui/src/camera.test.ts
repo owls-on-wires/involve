@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import { OrbitControls } from "./vendor/OrbitControls";
 import {
   MIN_CORD_PX,
   cordRadius,
@@ -15,6 +16,8 @@ import {
   pixelSize,
   viewOffset,
   zoomBounds,
+  zoomStep,
+  grabPanDepth,
   type Rect,
   type V3,
 } from "./camera";
@@ -288,5 +291,263 @@ describe("alongRayToDepth", () => {
   });
   it("is null for a ray along the image plane", () => {
     expect(alongRayToDepth([0, 0, 0], [1, 0, 0], [0, 0, 0], [0, 0, -1], 10)).toBeNull();
+  });
+});
+
+// ---- rung F.2: every zoom path keeps U-8's promise; the grab -----------------
+//
+// These drive Involve's copy of OrbitControls itself (src/vendor/), on a
+// stand-in for the canvas: its pointer and wheel events are handed to the
+// listeners it registers, as a browser would, so the patched arithmetic is
+// what is held, not a copy of it.
+
+/** The canvas as OrbitControls reads it: listeners, a size, a rectangle. */
+class FakeCanvas {
+  readonly style: Record<string, string> = {};
+  readonly clientWidth = 800;
+  readonly clientHeight = 600;
+  private readonly on = new Map<string, ((e: unknown) => void)[]>();
+  addEventListener(t: string, f: (e: unknown) => void): void {
+    this.on.set(t, [...(this.on.get(t) ?? []), f]);
+  }
+  removeEventListener(t: string, f: (e: unknown) => void): void {
+    this.on.set(t, (this.on.get(t) ?? []).filter((g) => g !== f));
+  }
+  setPointerCapture(): void {}
+  releasePointerCapture(): void {}
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
+    return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight };
+  }
+  fire(t: string, e: Record<string, unknown>): void {
+    for (const f of [...(this.on.get(t) ?? [])]) f({ preventDefault: () => {}, ctrlKey: false, metaKey: false, shiftKey: false, ...e });
+  }
+}
+
+const FOV = 75; // viewer.ts's CAMERA_FOV
+
+function rig(pos: V3, target: V3, min: number, max: number): { cam: THREE.PerspectiveCamera; ctl: OrbitControls; el: FakeCanvas } {
+  const el = new FakeCanvas();
+  const cam = new THREE.PerspectiveCamera(FOV, el.clientWidth / el.clientHeight, 0.01, 1e5);
+  cam.position.set(...pos);
+  const ctl = new OrbitControls(cam, el as unknown as HTMLElement);
+  ctl.target.set(...target);
+  ctl.minDistance = min;
+  ctl.maxDistance = max;
+  ctl.zoomToCursor = true;
+  ctl.update();
+  return { cam, ctl, el };
+}
+
+/** A world point's place on the stand-in canvas (pixels). */
+function toPx(cam: THREE.PerspectiveCamera, p: V3): [number, number] {
+  cam.updateMatrixWorld();
+  const v = new THREE.Vector3(...p).project(cam);
+  return [((v.x + 1) / 2) * 800, ((1 - v.y) / 2) * 600];
+}
+
+/** A wall facing the camera at z = `z`: the depth along the view (the
+ *  camera looks down -z) of the wall under any pixel, null behind it, as
+ *  viewer.ts's pick reads a surface. */
+function wall(cam: THREE.PerspectiveCamera, z: number): () => number | null {
+  return () => {
+    const d = cam.position.z - z;
+    return d > 0 ? d : null;
+  };
+}
+
+/** The wall's point under a pixel. */
+function wallPoint(cam: THREE.PerspectiveCamera, x: number, y: number, z: number): V3 {
+  cam.updateMatrixWorld();
+  const o = cam.position.clone();
+  const dir = new THREE.Vector3((x / 800) * 2 - 1, -(y / 600) * 2 + 1, 0.5).unproject(cam).sub(o).normalize();
+  const s = (z - o.z) / dir.z;
+  return o.addScaledVector(dir, s).toArray() as V3;
+}
+
+const wheel = (el: FakeCanvas, x: number, y: number, deltaY: number): void => el.fire("wheel", { clientX: x, clientY: y, deltaY, deltaMode: 0 });
+
+describe("zoomStep: every zoom path's step (rung F.2, U-8)", () => {
+  it("is OrbitControls' own step within the bounds, and the keys' dolly agrees with it", () => {
+    const s = zoomStep(10, 0.95, 0.5, 1000);
+    expect(s.radius).toBe(10 * 0.95);
+    expect(s.travel).toBe(10 - 10 * 0.95);
+    expect(s.ahead).toBe(0);
+    // out, clamped at the outer bound: travels to it and stops there
+    expect(zoomStep(990, 1 / 0.95, 0.5, 1000)).toEqual({ radius: 1000, ahead: 0, travel: 990 - 1000 });
+    expect(zoomStep(1000, 1 / 0.95, 0.5, 1000).travel).toBe(0);
+    // the keys' dolly is the same step toward the target
+    const r = dolly([0, 0, 0.6], [0, 0, 0], 0.5, 0.5, 1000);
+    expect(r.pos[2] - r.target[2]).toBeCloseTo(0.5, 12);
+    expect(0.6 - r.pos[2]).toBeCloseTo(0.6 - 0.3, 12);
+  });
+  it("at the inner bound travels all the zoom asked and carries the target ahead", () => {
+    const s = zoomStep(0.5, 0.95, 0.5, 1000);
+    expect(s.radius).toBe(0.5);
+    expect(s.travel).toBeCloseTo(0.5 * 0.05, 15);
+    expect(s.ahead).toBeCloseTo(0.5 * 0.05, 15);
+  });
+  it("over a surface closes on it by the zoom's factor, down the pointer's ray", () => {
+    // the target 1 ahead, the surface 40 ahead, the ray 0.8 off the view
+    const s = zoomStep(1, 0.95, 0.5, 1000, { depth: 40, cos: 0.8 });
+    expect(s.travel * 0.8).toBeCloseTo(40 * 0.05, 12);
+    expect(s.radius).toBe(0.95);
+    // within the inner bound it goes on at min (1 - factor) a step
+    expect(zoomStep(0.5, 0.95, 0.5, 1000, { depth: 0.1, cos: 1 }).travel).toBeCloseTo(0.5 * 0.05, 15);
+    // zooming out ignores the grab: the outer bound is the target's
+    expect(zoomStep(10, 1 / 0.95, 0.5, 1000, { depth: 40, cos: 1 })).toEqual(zoomStep(10, 1 / 0.95, 0.5, 1000));
+  });
+  it("a pan's depth is the grab's, the target's distance without one", () => {
+    expect(grabPanDepth(0.5, 40)).toBe(40);
+    expect(grabPanDepth(0.5, null)).toBe(0.5);
+    expect(grabPanDepth(0.5, Number.NaN)).toBe(0.5);
+  });
+});
+
+describe("the vendored OrbitControls never stuck at a bound (rung F.2)", () => {
+  const MIN = 0.5;
+  // the wheel 50 notches in, starting a few notches off the inner bound:
+  // the camera moves on every notch, the distance stays on the bound
+  for (const grabbed of [false, true]) {
+    it(`the wheel: 50 notches in move the camera every notch${grabbed ? ", over a surface" : ""}`, () => {
+      const { cam, ctl, el } = rig([0, 0, 0.7], [0, 0, 0], MIN, 1000);
+      ctl.enableDamping = false;
+      if (grabbed) ctl.onGrab = wall(cam, -3);
+      const travel: number[] = [];
+      for (let k = 0; k < 50; k++) {
+        const z0 = cam.position.z;
+        wheel(el, 400, 300, -100);
+        travel.push(z0 - cam.position.z);
+        expect(cam.position.distanceTo(ctl.target)).toBeGreaterThanOrEqual(MIN * (1 - 1e-12));
+      }
+      const least = Math.min(...travel);
+      console.log(`F.2: the wheel at the inner bound${grabbed ? " over a wall" : ""}: least travel a notch ${least.toExponential(3)} (min x 0.05 = ${(MIN * 0.05).toExponential(3)}), the camera at z ${cam.position.z.toFixed(3)} from 0.7`);
+      // every notch moves the camera forward, at least min (1 - 0.95)
+      expect(least).toBeGreaterThan(MIN * 0.05 * (1 - 1e-9));
+    });
+  }
+  it("an update with no zoom asked clamps a pose set inside the bound as the original did", () => {
+    // the app's own poses (a test's focus, a framing) set the camera and
+    // update: the camera goes back to the bound, the target stays
+    const { cam, ctl } = rig([0, 0, 0.3], [0, 0, 0], MIN, 1000);
+    expect(cam.position.z).toBeCloseTo(MIN, 12);
+    expect(ctl.target.z).toBe(0);
+  });
+  it("the wheel out stops at the outer bound (U-8 bounds it that way)", () => {
+    const { cam, ctl, el } = rig([0, 0, 900], [0, 0, 0], MIN, 1000);
+    ctl.enableDamping = false;
+    for (let k = 0; k < 50; k++) wheel(el, 400, 300, 100);
+    expect(cam.position.distanceTo(ctl.target)).toBeCloseTo(1000, 6);
+  });
+  it("a pinch: 50 squeezes in move the camera every time", () => {
+    const { cam, ctl, el } = rig([0, 0, 0.6], [0, 0, 0], MIN, 1000);
+    ctl.enableDamping = false;
+    const t = (id: number, x: number, y: number): Record<string, unknown> => ({ pointerId: id, pointerType: "touch", clientX: x, clientY: y, pageX: x, pageY: y });
+    el.fire("pointerdown", t(1, 300, 300));
+    el.fire("pointerdown", t(2, 500, 300));
+    let least = Infinity;
+    for (let k = 1; k <= 50; k++) {
+      const z0 = cam.position.z;
+      el.fire("pointermove", t(2, 500 + 4 * k, 300));
+      least = Math.min(least, z0 - cam.position.z);
+    }
+    el.fire("pointerup", t(1, 300, 300));
+    el.fire("pointerup", t(2, 700, 300));
+    expect(cam.position.distanceTo(ctl.target)).toBeGreaterThanOrEqual(MIN * (1 - 1e-12));
+    expect(least).toBeGreaterThan(0);
+  });
+  it("a middle-drag: dollies toward the target past the inner bound", () => {
+    const { cam, ctl, el } = rig([0, 0, 0.6], [0, 0, 0], MIN, 1000);
+    ctl.enableDamping = false;
+    ctl.zoomToCursor = false; // viewer.ts: that drag zooms to the target
+    const m = (x: number, y: number): Record<string, unknown> => ({ pointerId: 1, pointerType: "mouse", button: 1, clientX: x, clientY: y, pageX: x, pageY: y });
+    el.fire("pointerdown", m(400, 300));
+    let least = Infinity;
+    for (let k = 1; k <= 50; k++) {
+      const z0 = cam.position.z;
+      // 30 px a move: 0.95^0.3 of the distance (wheel.ts reads a drag's
+      // pixels as a wheel's), 50 moves 0.46: past the bound from 0.6
+      el.fire("pointermove", m(400, 300 - 30 * k));
+      least = Math.min(least, z0 - cam.position.z);
+    }
+    el.fire("pointerup", m(400, 300 - 30 * 50));
+    expect(cam.position.distanceTo(ctl.target)).toBeCloseTo(MIN, 12);
+    expect(least).toBeGreaterThan(0);
+    // straight ahead: the camera and the target stay on the axis
+    expect(Math.hypot(cam.position.x, cam.position.y, ctl.target.x, ctl.target.y)).toBeLessThan(1e-12);
+  });
+});
+
+describe("the grab: the point grabbed stays under the pointer (rung F.2)", () => {
+  // after a deep zoom toward the pointer the target sits 0.5 ahead of the
+  // camera, and the part the pointer is on (a wall) 50 ahead
+  const right = (x: number, y: number, id = 1): Record<string, unknown> => ({ pointerId: id, pointerType: "mouse", button: 2, clientX: x, clientY: y, pageX: x, pageY: y });
+  const drag = (el: FakeCanvas, from: [number, number], to: [number, number], steps: number): void => {
+    el.fire("pointerdown", right(...from));
+    for (let k = 1; k <= steps; k++) el.fire("pointermove", right(from[0] + ((to[0] - from[0]) * k) / steps, from[1] + ((to[1] - from[1]) * k) / steps));
+    el.fire("pointerup", right(...to));
+  };
+  for (const damping of [false, true]) {
+    it(`a right-drag over a surface keeps its point under the pointer to a pixel${damping ? ", with the damping" : ""}`, () => {
+      const { cam, ctl, el } = rig([0, 0, 10], [0, 0, 9.5], 0.05, 1000);
+      ctl.enableDamping = damping;
+      ctl.onGrab = wall(cam, -40);
+      const from: [number, number] = [520, 250];
+      const to: [number, number] = [740, 430];
+      const P = wallPoint(cam, from[0], from[1], -40);
+      const p0 = toPx(cam, P);
+      expect(Math.hypot(p0[0] - from[0], p0[1] - from[1])).toBeLessThan(1e-6);
+      // through the drag, a step at a time (without the damping, each step
+      // lands where the pointer is)
+      el.fire("pointerdown", right(...from));
+      let worst = 0;
+      for (let k = 1; k <= 20; k++) {
+        const at: [number, number] = [from[0] + ((to[0] - from[0]) * k) / 20, from[1] + ((to[1] - from[1]) * k) / 20];
+        el.fire("pointermove", right(...at));
+        if (!damping) {
+          const q = toPx(cam, P);
+          worst = Math.max(worst, Math.hypot(q[0] - at[0], q[1] - at[1]));
+        }
+      }
+      el.fire("pointerup", right(...to));
+      for (let k = 0; k < 2000 && damping; k++) ctl.update();
+      const q = toPx(cam, P);
+      const off = Math.hypot(q[0] - to[0], q[1] - to[1]);
+      console.log(`F.2: a ${Math.hypot(to[0] - from[0], to[1] - from[1]).toFixed(0)} px pan over a wall 100 target distances away${damping ? " (damped)" : ""}: the grabbed point ${off.toExponential(2)} px off the pointer at the end, ${worst.toExponential(2)} px at worst through it`);
+      expect(off).toBeLessThan(1);
+      expect(worst).toBeLessThan(1);
+    });
+  }
+  it("with nothing under the pointer the pan is OrbitControls' own (the crawl it measured)", () => {
+    const { cam, ctl, el } = rig([0, 0, 10], [0, 0, 9.5], 0.05, 1000);
+    ctl.enableDamping = false;
+    ctl.onGrab = () => null;
+    const P = wallPoint(cam, 520, 250, -40);
+    drag(el, [520, 250], [740, 430], 20);
+    const q = toPx(cam, P);
+    const moved = Math.hypot(q[0] - 520, q[1] - 250);
+    // a point 100 times the target's distance away moves a hundredth of
+    // the pointer's 284 px
+    const asked = Math.hypot(220, 180);
+    console.log(`F.2: the same pan without a grab moves the wall's point ${moved.toFixed(2)} px of the pointer's ${asked.toFixed(0)}`);
+    expect(moved / asked).toBeCloseTo(0.5 / 50, 3);
+    // and the target, as the original: a pixel is the target distance's
+    // pixel, 2 r tan(fov / 2) / H
+    const px = (2 * 0.5 * Math.tan((FOV * Math.PI) / 360)) / 600;
+    expect(Math.hypot(ctl.target.x, ctl.target.y)).toBeCloseTo(asked * px, 9);
+  });
+  it("a wheel zoom over a surface keeps its point under the pointer and closes on it by the factor", () => {
+    const { cam, ctl, el } = rig([0, 0, 10], [0, 0, 9.5], 0.05, 1000);
+    ctl.enableDamping = false;
+    ctl.onGrab = wall(cam, -40);
+    const at: [number, number] = [620, 180];
+    const P = wallPoint(cam, at[0], at[1], -40);
+    for (let k = 0; k < 30; k++) wheel(el, at[0], at[1], -100);
+    const q = toPx(cam, P);
+    const depth = cam.position.z + 40;
+    console.log(`F.2: 30 notches over a wall 50 ahead: its depth ${depth.toFixed(3)} (50 x 0.95^30 = ${(50 * 0.95 ** 30).toFixed(3)}), its point ${Math.hypot(q[0] - at[0], q[1] - at[1]).toExponential(2)} px off the pointer`);
+    expect(Math.hypot(q[0] - at[0], q[1] - at[1])).toBeLessThan(1e-6);
+    expect(depth).toBeCloseTo(50 * 0.95 ** 30, 6);
+    // the target's distance as the wheel always took it: x0.95 a notch
+    expect(cam.position.distanceTo(ctl.target)).toBeCloseTo(0.5 * 0.95 ** 30 > 0.05 ? 0.5 * 0.95 ** 30 : 0.05, 9);
   });
 });

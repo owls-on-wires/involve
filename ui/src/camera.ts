@@ -16,7 +16,28 @@
 //   The distance is now bounded both ways by the model's size
 //   (`zoomBounds`), the far plane follows the outer bound (`farPlane`),
 //   and zooming in at the inner bound moves the target forward instead of
-//   stopping (`dolly`), so a part beyond the target can be approached.
+//   stopping (`zoomStep`, `dolly`), so a part beyond the target can be
+//   approached.  Rung F.2 (1.7.0's item 14): until then only the keys kept
+//   that promise; the wheel, a pinch and the middle-drag went through the
+//   vendored OrbitControls' own clamp, which at the inner bound moved the
+//   camera 0 (the owner scrolled and the view sat still).  Every zoom path
+//   now takes its step from `zoomStep` (the vendored file imports it, a
+//   patch named in its header and in vendor/README.md).
+// - The grab (rung F.2, 1.7.0's item 15): a pan or a zoom started over a
+//   surface takes its depth from the hover's pick of what is under the
+//   pointer, so the grabbed point stays under the pointer: OrbitControls
+//   scaled a pan by the target's distance, and after zooms toward the
+//   pointer the target sat close to the camera, far in front of the part,
+//   and a long drag barely moved it.  Prior art: Blender's Auto Depth (the
+//   depth under the mouse read at the start of a navigation, the view's
+//   distance kept when nothing is there), the grab-pan of Onshape and
+//   Fusion 360 (the point grabbed stays under the cursor), camera-controls'
+//   `infinityDolly` (the target pushed on at minDistance).  Different from
+//   Blender: the orbit target is not moved to the grabbed depth; only the
+//   pan's scale (`grabPanDepth`) and the zoom's travel (`zoomStep`'s
+//   `grab`) are taken from it, so nothing drawn changes when a drag
+//   starts, and with nothing under the pointer (or the orthographic view,
+//   where every depth moves alike) the arithmetic is the vendored file's.
 // - U-4: the camera from the keyboard: `orbit`, `pan` and `dolly` are what
 //   the 3-D view's keys do (keys.ts says which key is which).
 // - U-3: a cord thinner than a pixel showed no colour at the home view
@@ -124,23 +145,72 @@ export function farPlane(max: number, radius: number, grid: number): number {
   return (max + Math.max(radius, grid)) * 1.5;
 }
 
+/** One zoom step (U-8; rung F.2 made it every path's): the camera moved
+ *  toward its target (`factor` < 1) or away from it, `r` its distance to
+ *  the target now.  Returns the target's new distance (`radius`: r times
+ *  the factor within [min, max], and `min` when that is under min), how
+ *  far the target goes ahead along the view to keep it there (`ahead`:
+ *  min - r * factor at the inner bound, else 0), and how far the camera
+ *  travels (`travel`, toward the target or down the pointer's ray; negative
+ *  away).  Without a grab the travel is r - radius, OrbitControls' own
+ *  arithmetic, except at the inner bound, where it is r - r * factor:
+ *  all the zoom asked, never 0, so zooming in never stops dead.
+ *
+ *  `grab` (rung F.2): zooming in over a surface, its depth along the view
+ *  (`depth`, display units, what the hover's pick reads) and the cosine of
+ *  the pointer's ray with the view direction (`cos`).  The camera travels
+ *  down the ray so that the grabbed point's depth goes to depth * factor,
+ *  max(depth, min) * (1 - factor) / cos: the point stays on the ray (under
+ *  the pointer) and is closed on by the zoom's factor whatever the target's
+ *  distance, and once it is within the inner bound the camera goes on at
+ *  min (1 - factor) a step, through it.  Zooming out keeps the travel
+ *  without a grab: the outer bound is the target's (U-8), and a step out
+ *  is the distance over 0.95 (view.spec's item 7). */
+export function zoomStep(
+  r: number,
+  factor: number,
+  min: number,
+  max: number,
+  grab: { depth: number; cos: number } | null = null,
+): { radius: number; ahead: number; travel: number } {
+  if (!(r > 0)) return { radius: r, ahead: 0, travel: 0 };
+  const want = r * factor;
+  const carried = want < min;
+  const radius = carried ? min : Math.min(want, Math.max(max, min));
+  const ahead = carried ? min - want : 0;
+  if (grab && factor < 1 && grab.depth > 0 && grab.cos > 0) {
+    return { radius, ahead, travel: (Math.max(grab.depth, min) * (1 - factor)) / grab.cos };
+  }
+  return { radius, ahead, travel: r - (carried ? want : radius) };
+}
+
 /** The camera moved toward (factor < 1) or away from its target: the
  *  distance multiplied by `factor` within [min, max]; at the inner bound
  *  the target is carried forward instead, by what the zoom would have
- *  taken, so zooming in never stops dead (U-8). */
+ *  taken, so zooming in never stops dead (U-8).  The keys' zoom; the
+ *  step is `zoomStep`'s, as the wheel's, a pinch's and the middle-drag's
+ *  are (rung F.2). */
 export function dolly(pos: V3, target: V3, factor: number, min: number, max: number): { pos: V3; target: V3 } {
   const d = sub(pos, target);
   const r = len(d);
   if (!(r > 0)) return { pos, target };
-  const want = r * factor;
-  if (want >= min) {
-    const nr = Math.min(want, Math.max(max, min));
-    return { pos: add(target, scale(d, nr / r)), target };
-  }
+  const s = zoomStep(r, factor, min, max);
+  if (!(s.ahead > 0)) return { pos: add(target, scale(d, s.radius / r)), target };
   // the camera comes to the inner bound and the target goes ahead by the
-  // rest: the camera moves forward by all the zoom asked (r - want)
-  const t2 = add(target, scale(d, -(min - want) / r));
-  return { pos: add(t2, scale(d, min / r)), target: t2 };
+  // rest: the camera moves forward by all the zoom asked (r - r * factor)
+  const t2 = add(target, scale(d, -s.ahead / r));
+  return { pos: add(t2, scale(d, s.radius / r)), target: t2 };
+}
+
+/** The depth a pan's pixel is measured at (rung F.2): the grabbed point's
+ *  (`grab`, along the view, display units) when the pan started over a
+ *  surface, so that point follows the pointer to the pixel; else the
+ *  target's distance (`r`), OrbitControls' own, where a point at the
+ *  target's depth follows it.  A point at depth z moves z0 / z of the
+ *  pointer for a pan measured at z0: the crawl was the target's distance
+ *  shrunk by zooms toward the pointer while the part stayed far. */
+export function grabPanDepth(r: number, grab: number | null): number {
+  return grab !== null && grab > 0 && Number.isFinite(grab) ? grab : r;
 }
 
 // ---- the camera from the keyboard (U-4) ------------------------------------

@@ -11,13 +11,19 @@ import {
 	MathUtils
 } from 'three';
 import { zoomScale } from '../wheel';
+import { grabPanDepth, zoomStep } from '../camera';
 
 // Involve's copy of three r160's OrbitControls (node_modules/three/examples/
 // jsm/controls/OrbitControls.js, MIT: THREE-LICENSE beside this file), with
-// two changes, each marked "Involve's patch" at its site: the wheel's zoom
-// step, and (rung B.3) the turn handed to `onOrbit`, so the view can turn
-// about a pivot the user fixed rather than about the target.  Everything
-// else is the original, byte for byte, so a reader can diff it.
+// three changes, each marked "Involve's patch" at its site: the wheel's zoom
+// step; (rung B.3) the turn handed to `onOrbit`, so the view can turn
+// about a pivot the user fixed rather than about the target; and (rung
+// F.2) every zoom's step taken from src/camera.ts's `zoomStep` (at the
+// inner bound the target is carried forward: the clamp moved the camera 0
+// there), and a pan's or a zoom's depth from the surface under the
+// pointer, asked of `onGrab` (the grab: the point grabbed stays under the
+// pointer).  Everything else is the original, byte for byte, so a reader
+// can diff it.
 
 // OrbitControls performs orbiting, dollying (zooming), and panning.
 // Unlike TrackballControls, it maintains the "up" direction object.up (+Y by default).
@@ -31,6 +37,7 @@ const _startEvent = { type: 'start' };
 const _endEvent = { type: 'end' };
 const _ray = new Ray();
 const _plane = new Plane();
+const _forward = new Vector3();
 const TILT_LIMIT = Math.cos( 70 * MathUtils.DEG2RAD );
 
 class OrbitControls extends EventDispatcher {
@@ -99,6 +106,13 @@ class OrbitControls extends EventDispatcher {
 		// (radians, the azimuth and the polar angle, after their clamps);
 		// it returns true if it moved the camera and the target itself
 		this.onOrbit = null;
+
+		// Involve's patch (rung F.2): asked, at the start of a pan and at
+		// each zoom toward the pointer (a wheel event, a pinch's move), the
+		// depth along the view (the camera's units) of the surface under
+		// the pointer (client pixels); null for nothing there, which leaves
+		// that pan or zoom the original's
+		this.onGrab = null;
 
 		// Set to true to automatically rotate around the target
 		// If auto-rotate is enabled, you must call controls.update() in your animation loop
@@ -300,13 +314,24 @@ class OrbitControls extends EventDispatcher {
 
 				// adjust the camera position based on zoom only if we're not zooming to the cursor or if it's an ortho camera
 				// we adjust zoom later in these cases
+				// Involve's patch (rung F.2): the dolly toward the target (a
+				// middle-drag) takes its step from zoomStep, which at the inner
+				// bound carries the target ahead rather than stopping the camera;
+				// an update with no zoom asked (scale 1: a turn, a pan, a pose
+				// set by the app) clamps as the original did
+				let toTarget = null;
 				if ( scope.zoomToCursor && performCursorZoom || scope.object.isOrthographicCamera ) {
 
 					spherical.radius = clampDistance( spherical.radius );
 
-				} else {
+				} else if ( scale === 1 ) {
 
 					spherical.radius = clampDistance( spherical.radius * scale );
+
+				} else {
+
+					toTarget = zoomStep( spherical.radius, scale, scope.minDistance, scope.maxDistance );
+					spherical.radius = toTarget.radius;
 
 				}
 
@@ -314,6 +339,8 @@ class OrbitControls extends EventDispatcher {
 
 				// rotate offset back to "camera-up-vector-is-up" space
 				offset.applyQuaternion( quatInverse );
+
+				if ( toTarget !== null && toTarget.ahead > 0 ) scope.target.addScaledVector( offset, - toTarget.ahead / offset.length() );
 
 				position.copy( scope.target ).add( offset );
 
@@ -344,10 +371,16 @@ class OrbitControls extends EventDispatcher {
 						// move the camera down the pointer ray
 						// this method avoids floating point error
 						const prevRadius = offset.length();
-						newRadius = clampDistance( prevRadius * scale );
+						// Involve's patch (rung F.2): the step is zoomStep's (the
+						// original's prevRadius - clampDistance(prevRadius * scale),
+						// 0 at the inner bound, where the camera stood still), and
+						// over a surface (zoomDepth, from onGrab) the travel closes
+						// on that surface by the zoom's factor
+						const grab = zoomDepth === null ? null : { depth: zoomDepth, cos: dollyDirection.dot( _forward.set( 0, 0, - 1 ).applyQuaternion( scope.object.quaternion ) ) };
+						const step = zoomStep( prevRadius, scale, scope.minDistance, scope.maxDistance, grab );
+						newRadius = step.radius;
 
-						const radiusDelta = prevRadius - newRadius;
-						scope.object.position.addScaledVector( dollyDirection, radiusDelta );
+						scope.object.position.addScaledVector( dollyDirection, step.travel );
 						scope.object.updateMatrixWorld();
 
 					} else if ( scope.object.isOrthographicCamera ) {
@@ -419,6 +452,7 @@ class OrbitControls extends EventDispatcher {
 
 				scale = 1;
 				performCursorZoom = false;
+				zoomDepth = null;
 
 				// update condition is:
 				// min(camera displacement, camera rotation in radians)^2 > EPS
@@ -511,6 +545,12 @@ class OrbitControls extends EventDispatcher {
 		const dollyDirection = new Vector3();
 		const mouse = new Vector2();
 		let performCursorZoom = false;
+
+		// Involve's patch (rung F.2): the grabbed depths (onGrab's), the
+		// zoom's for the next update, the pan's for the drag
+		let zoomDepth = null;
+		let panDepth = null;
+		const grabAt = ( x, y ) => scope.onGrab === null ? null : scope.onGrab( x, y );
 
 		const pointers = [];
 		const pointerPositions = {};
@@ -610,7 +650,10 @@ class OrbitControls extends EventDispatcher {
 					// perspective
 					const position = scope.object.position;
 					offset.copy( position ).sub( scope.target );
-					let targetDistance = offset.length();
+					// Involve's patch (rung F.2): measured at the grabbed point's
+					// depth when the pan started over a surface, so it follows the
+					// pointer; the target's distance (the original) otherwise
+					let targetDistance = grabPanDepth( offset.length(), panDepth );
 
 					// half of the fov is center to top of screen
 					targetDistance *= Math.tan( ( scope.object.fov / 2 ) * Math.PI / 180.0 );
@@ -676,6 +719,8 @@ class OrbitControls extends EventDispatcher {
 			}
 
 			performCursorZoom = true;
+			// Involve's patch (rung F.2): what is under the pointer
+			zoomDepth = grabAt( x, y );
 
 			const rect = scope.domElement.getBoundingClientRect();
 			const dx = x - rect.left;
@@ -716,6 +761,8 @@ class OrbitControls extends EventDispatcher {
 		function handleMouseDownPan( event ) {
 
 			panStart.set( event.clientX, event.clientY );
+			// Involve's patch (rung F.2): the grab, for the whole drag
+			panDepth = grabAt( event.clientX, event.clientY );
 
 		}
 
@@ -907,6 +954,9 @@ class OrbitControls extends EventDispatcher {
 
 			}
 
+			// Involve's patch (rung F.2): the grab under the finger(s)
+			panDepth = grabAt( panStart.x, panStart.y );
+
 		}
 
 		function handleTouchStartDolly( event ) {
@@ -983,6 +1033,10 @@ class OrbitControls extends EventDispatcher {
 				panEnd.set( x, y );
 
 			}
+
+			// Involve's patch (rung F.2): a pinch moves the camera as the
+			// fingers pan, so the depth is read again under them
+			if ( pointers.length > 1 ) panDepth = grabAt( panEnd.x, panEnd.y );
 
 			panDelta.subVectors( panEnd, panStart ).multiplyScalar( scope.panSpeed );
 
@@ -1084,6 +1138,8 @@ class OrbitControls extends EventDispatcher {
 		function onPointerUp( event ) {
 
 			removePointer( event );
+			// Involve's patch (rung F.2): the drag's grab ends with it
+			if ( pointers.length === 0 ) panDepth = null;
 
 			if ( pointers.length === 0 ) {
 

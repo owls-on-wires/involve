@@ -431,7 +431,11 @@ export class Viewer {
     // drum and scrolled, the view closed in on the model's middle and the
     // drum left the screen).  OrbitControls moves the camera down the
     // pointer's ray, so what is under the pointer stays there, and puts the
-    // orbit's centre ahead of the camera at the distance it had; the view
+    // orbit's centre ahead of the camera at its distance times the zoom
+    // (camera.ts, zoomStep: rung F.2 made the vendored file take its step
+    // from there, so at the inner bound the centre is carried ahead and
+    // the camera keeps moving, and over a surface the camera closes on it
+    // by the zoom's factor, the grab below); the view
     // offset (applyOffset) is in the projection the ray is made from, so
     // the ray is the pointer's with a panel open too.  A middle-button
     // drag also dollies, and three r160 reads its pointer as (x, x)
@@ -456,6 +460,10 @@ export class Viewer {
     // rung B.3: each turn OrbitControls takes (a drag, a finger, its
     // damping) goes about the pivot the user fixed (camera.ts, orbitAbout)
     this.controls.onOrbit = (dTheta, dPhi) => this.turnAboutPivot(dTheta, dPhi);
+    // rung F.2: a pan or a zoom toward the pointer takes its depth from
+    // what is under the pointer (camera.ts, the grab), so the point grabbed
+    // stays under it
+    this.controls.onGrab = (x, y) => this.grabDepth(x, y);
     this.pivotMark = document.createElement("div");
     this.pivotMark.className = "pivot-mark";
     this.pivotMark.hidden = true;
@@ -760,6 +768,23 @@ export class Viewer {
     this.pivot = at ?? "centre";
     this.showPivot();
     return at === null ? "centre" : won === "cord" ? "cord" : "body";
+  }
+
+  /** The depth along the view (display units) of what is drawn under the
+   *  pointer, as the hover and a double-click read it (pick.ts,
+   *  pickWinner: a body's surface, a cord's centre line), for the grab
+   *  (rung F.2: a pan or a zoom started there keeps that point under the
+   *  pointer); null over empty space, and in the orthographic view, where
+   *  every depth moves alike on the screen and the picture's scale is the
+   *  target's distance, so the vendored controls' own arithmetic is
+   *  already the grab's. */
+  private grabDepth(clientX: number, clientY: number): number | null {
+    if (this.orthographic) return null;
+    const cord = this.pick(clientX, clientY);
+    const body = this.pickBodyHit(clientX, clientY);
+    const won = pickWinner(cord, body);
+    const depth = won === "cord" ? cord?.depth : won === "body" ? body?.depth : undefined;
+    return depth !== undefined && depth > 0 && Number.isFinite(depth) ? depth : null;
   }
 
   /** The point under the pointer at `depth` along the view direction
