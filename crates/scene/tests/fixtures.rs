@@ -1023,3 +1023,279 @@ fn a_springs_stiffness_and_damping_are_bounded_by_name() {
         assert!(msg.contains(unit), "{msg:?} names the bound's unit {unit}");
     }
 }
+
+// -- rung F.3 (1.7.0): a spring's sizes and the colours ------------------------
+
+/// The ladder's preloaded spring with rung F.3's fields: its sizes and a
+/// colour, a colour on its tendon cable and on its first body.
+fn sized_doc() -> Json {
+    let mut d = spring_doc();
+    for (key, v) in [
+        ("diameter", "0.006"),
+        ("wire_diameter", "0.0008"),
+        ("turns", "7.5"),
+        ("color", "\"#c0ffee\""),
+    ] {
+        *at(&mut d, &["tendons", "springs", "0", key]) = j(v);
+    }
+    *at(&mut d, &["tendons", "cables", "0", "color"]) = j("\"#FF8800\"");
+    *at(&mut d, &["bodies", "0", "color"]) = j("\"#3366cc\"");
+    d
+}
+
+/// `doc` read as a file holding its text would be, then validated: the
+/// scene, or the refusal.
+fn read_valid(doc: &Json) -> Result<Scene, involve_scene::SceneError> {
+    let s = Scene::parse(&json::dumps(doc, &DumpOptions::scene()), None)?;
+    s.validate()?;
+    Ok(s)
+}
+
+/// Rung F.3: a spring's `diameter`, `wire_diameter` and `turns` and the
+/// `color` of a body, a tendon cable and a spring are read as written (the
+/// colour's text as given, either case), and each is refused by name: a
+/// size not > 0 by the reader, past its bound by the validator in the
+/// bound's words (`DIAMETER`, `TURNS`), a colour that is not `#rrggbb`, and
+/// a null where the section refuses one.
+#[test]
+fn sizes_and_colours_are_read_and_refused_by_name() {
+    use involve_scene::validate::{DIAMETER, TURNS};
+    let d = sized_doc();
+    let s = read_valid(&d).unwrap();
+    let t = s.tendons.as_ref().unwrap();
+    let sp = &t.springs[0];
+    assert_eq!(
+        (sp.diameter, sp.wire_diameter, sp.turns),
+        (Some(0.006), Some(0.0008), Some(7.5))
+    );
+    assert_eq!(sp.color.as_deref(), Some("#c0ffee"));
+    assert_eq!(t.cables[0].color.as_deref(), Some("#FF8800"));
+    assert_eq!(s.bodies[0].color.as_deref(), Some("#3366cc"));
+    assert!(s.bodies[1..].iter().all(|b| b.color.is_none()));
+    // without them: none
+    let plain = read_valid(&spring_doc()).unwrap();
+    let sp = &plain.tendons.as_ref().unwrap().springs[0];
+    assert_eq!(
+        (sp.diameter, sp.wire_diameter, sp.turns, sp.color.as_deref()),
+        (None, None, None, None)
+    );
+    let refusal = |path: &[&str], v: &str, field: &str, says: &str| {
+        let mut e = d.clone();
+        *at(&mut e, path) = j(v);
+        let err = read_valid(&e).expect_err(&format!("{path:?} = {v} read"));
+        let msg = err.to_string();
+        assert!(err.field.contains(field), "{msg}: expected at {field}");
+        assert!(msg.contains(says), "{msg:?} does not say {says:?}");
+    };
+    let spring = |key: &'static str| ["tendons", "springs", "0", key];
+    for key in ["diameter", "wire_diameter", "turns"] {
+        let field = format!("springs[0](spring).{key}");
+        refusal(&spring(key), "0", &field, "> 0");
+        refusal(&spring(key), "-0.001", &field, "> 0");
+        refusal(&spring(key), "\"6 mm\"", &field, "a number");
+        refusal(&spring(key), "null", &field, "left out");
+    }
+    // the bounds, in their words, at the top and past it
+    let mut top = d.clone();
+    *at(&mut top, &spring("diameter")) = Json::Float(DIAMETER.hi);
+    *at(&mut top, &spring("turns")) = Json::Float(TURNS.hi);
+    read_valid(&top).unwrap();
+    for (key, past, l) in [
+        ("diameter", DIAMETER.hi * 10.0, DIAMETER),
+        ("wire_diameter", DIAMETER.hi * 10.0, DIAMETER),
+        ("wire_diameter", DIAMETER.lo / 10.0, DIAMETER),
+        ("turns", TURNS.hi * 10.0, TURNS),
+    ] {
+        refusal(
+            &spring(key),
+            &past.to_string(),
+            &format!("springs[0](spring).{key}"),
+            &l.expected(),
+        );
+    }
+    // a colour: "#" and six hexadecimal digits, nothing else
+    for bad in [
+        "\"red\"",
+        "\"#ff880\"",
+        "\"#ff88000\"",
+        "\"ff8800\"",
+        "\"#gg8800\"",
+        "\"#ff8800 \"",
+        "\"#f80\"",
+        "7",
+        "[255, 136, 0]",
+    ] {
+        refusal(&spring("color"), bad, "springs[0](spring).color", "#rrggbb");
+        refusal(
+            &["tendons", "cables", "0", "color"],
+            bad,
+            ".color",
+            "#rrggbb",
+        );
+        refusal(&["bodies", "0", "color"], bad, "bodies[0]", "#rrggbb");
+    }
+    // null: refused in the tendons section (as its other optional fields), not given for a body
+    refusal(
+        &spring("color"),
+        "null",
+        "springs[0](spring).color",
+        "left out",
+    );
+    refusal(
+        &["tendons", "cables", "0", "color"],
+        "null",
+        ".color",
+        "left out",
+    );
+    let mut nulled = d.clone();
+    *at(&mut nulled, &["bodies", "0", "color"]) = Json::Null;
+    assert_eq!(read_valid(&nulled).unwrap().bodies[0].color, None);
+    // a field of that name nowhere else: a particle cable or a node has none
+    refusal(
+        &["tendons", "cables", "0", "nodes", "0", "color"],
+        "\"#ffffff\"",
+        "nodes[0]",
+        "fields",
+    );
+}
+
+/// Rung F.3 raised the version with the fields, as rung E.3 did for a
+/// spring: a scene that gives a spring's size, a body's colour, a tendon
+/// cable's or a spring's is written as `APPEARANCE_SCENE_VERSION` (5),
+/// and reads back as itself; one that gives none, or a body's colour as
+/// null, is written as before, with no `color` key; 5 is read and the
+/// version after it refused by its number.
+#[test]
+fn a_size_or_a_colour_raises_the_version_written() {
+    use involve_scene::{APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, READ_VERSIONS};
+    assert_eq!(APPEARANCE_SCENE_VERSION, 5);
+    assert_eq!(READ_VERSIONS.iter().max(), Some(&APPEARANCE_SCENE_VERSION));
+    let version = |doc: &Json| {
+        let s = read_valid(doc).unwrap();
+        let w = j(&s.to_json());
+        // a fixed point: read back, the same scene and the same bytes
+        let again = Scene::parse(&s.to_json(), None).unwrap();
+        assert_eq!(again.to_json(), s.to_json());
+        assert_eq!(again.tendons, s.tendons);
+        assert_eq!(again.bodies, s.bodies);
+        match w.get("involve_scene") {
+            Some(Json::Int(v)) => *v,
+            x => panic!("{x:?}"),
+        }
+    };
+    let base = spring_doc();
+    assert_eq!(version(&base), involve_scene::SPRING_SCENE_VERSION);
+    assert_eq!(version(&sized_doc()), APPEARANCE_SCENE_VERSION);
+    // each field alone raises it
+    let mut alone = 0;
+    for (list, keys) in APPEARANCE_FIELDS {
+        for key in *keys {
+            let mut d = base.clone();
+            let mut path: Vec<&str> = list.split('.').collect();
+            path.extend(["0", key]);
+            *at(&mut d, &path) = if *key == "color" {
+                j("\"#123abc\"")
+            } else {
+                j("0.004")
+            };
+            assert_eq!(version(&d), APPEARANCE_SCENE_VERSION, "{list}[0].{key}");
+            alone += 1;
+        }
+    }
+    assert_eq!(alone, 1 + 1 + 4, "a body's, a cable's, a spring's four");
+    // a body's colour on a scene without tendons: 5, where it was 2
+    let mut untendoned = j(&fixture("scene_v2_body.json"));
+    let was = version(&untendoned);
+    assert_eq!(was, involve_scene::SCENE_VERSION);
+    *at(&mut untendoned, &["bodies", "0", "color"]) = j("\"#000000\"");
+    assert_eq!(version(&untendoned), APPEARANCE_SCENE_VERSION);
+    // null is not given: the version and the bytes of before
+    let mut nulled = base.clone();
+    *at(&mut nulled, &["bodies", "0", "color"]) = Json::Null;
+    let a = read_valid(&base).unwrap().to_json();
+    let b = read_valid(&nulled).unwrap().to_json();
+    assert_eq!(a, b);
+    assert!(!a.contains("\"color\""), "{a}");
+    // a file stating 5 is read; the next is refused by its number
+    let mut five = base.clone();
+    *at(&mut five, &["involve_scene"]) = Json::Int(APPEARANCE_SCENE_VERSION);
+    let s = read_valid(&five).unwrap();
+    assert_eq!(s.read_version, APPEARANCE_SCENE_VERSION);
+    // (no new field: written as the scene's own content says, 4)
+    assert_eq!(version(&five), involve_scene::SPRING_SCENE_VERSION);
+    let mut six = base.clone();
+    *at(&mut six, &["involve_scene"]) = Json::Int(APPEARANCE_SCENE_VERSION + 1);
+    let err = read_valid(&six).unwrap_err().to_string();
+    assert!(
+        err.contains(&format!("found {}", APPEARANCE_SCENE_VERSION + 1))
+            && err.contains("1, 2, 3, 4 or 5"),
+        "{err}"
+    );
+}
+
+/// Rung F.3's fields leave every scene before them as it was (ground rule
+/// 2): every scene the repository runs or ships, and in the full tier
+/// every scene of the reference set, reads and is written as a fixed point
+/// with no `color` key it did not have and the version 1.6.0 wrote it as
+/// (4 with a spring, 3 with tendons, else 2); and each one whose file is
+/// Involve's written form (the golden runs, the smoke subset) is written
+/// back to its own bytes.  The before-and-after digests of every written
+/// form are rung F.3's record.
+#[test]
+fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
+    let root = involve_testkit::repo_root();
+    let mut dirs = vec![
+        root.join("tests/golden"),
+        root.join("tests/smoke"),
+        root.join("tests/ladders"),
+        root.join("docs/examples"),
+    ];
+    if let Some(r) = involve_testkit::reference("every reference scene written as before") {
+        dirs.push(r);
+    }
+    let (mut n, mut own) = (0, 0);
+    for p in dirs.iter().flat_map(|d| scenes_under(d)) {
+        let text = std::fs::read_to_string(&p).unwrap();
+        let Ok(doc) = json::loads(&text) else {
+            continue;
+        };
+        if !matches!(doc.get("bodies"), Some(Json::Array(_))) {
+            continue;
+        }
+        let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
+            continue;
+        };
+        let written = s.to_json();
+        let again = Scene::parse(&written, None).unwrap();
+        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert!(
+            !written.contains("\"color\"") || text.contains("\"color\""),
+            "{}: a colour written that the file does not give",
+            p.display()
+        );
+        let t = s.tendons.as_ref();
+        let before = if t.is_some_and(|t| !t.springs.is_empty()) {
+            involve_scene::SPRING_SCENE_VERSION
+        } else if t.is_some() {
+            involve_scene::TENDON_SCENE_VERSION
+        } else {
+            involve_scene::SCENE_VERSION
+        };
+        assert_eq!(
+            j(&written).get("involve_scene"),
+            Some(&Json::Int(before)),
+            "{}: the version 1.6.0 wrote",
+            p.display()
+        );
+        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+            assert_eq!(written, text, "{}: read and written", p.display());
+            own += 1;
+        }
+        n += 1;
+    }
+    println!("{n} scenes written as before, {own} of them to their own bytes");
+    assert!(
+        own >= 58 && n > own,
+        "{n} scenes, {own} in the written form"
+    );
+}

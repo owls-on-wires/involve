@@ -234,6 +234,30 @@ pub(crate) fn string(v: &Json, path: &Path) -> Result<String, SceneError> {
         .ok_or_else(|| SceneError::value(path, v, "a string"))
 }
 
+/// What a colour field expects, as a refusal says it (rung F.3, 1.7.0).
+pub(crate) const COLOR_EXPECTED: &str =
+    "a colour \"#rrggbb\": a # and six hexadecimal digits (red, green, blue)";
+
+/// Whether `s` is a colour as the format writes it (rung F.3, 1.7.0):
+/// `#` and six hexadecimal digits, either case (CSS reads both, and a
+/// maker copies `#FF8800` from a colour picker as often as `#ff8800`).  No
+/// alpha, no three-digit short form, no name: one spelling a colour, which
+/// the viewer reads as it is written.
+#[must_use]
+pub fn is_color(s: &str) -> bool {
+    s.strip_prefix('#')
+        .is_some_and(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// A colour field's value (rung F.3): a string [`is_color`] takes, else
+/// refused naming the field.
+pub(crate) fn color(v: &Json, path: &Path) -> Result<String, SceneError> {
+    match v.as_str() {
+        Some(s) if is_color(s) => Ok(s.to_string()),
+        _ => Err(SceneError::value(path, v, COLOR_EXPECTED)),
+    }
+}
+
 pub(crate) fn vec3(v: &Json, path: &Path) -> Result<[f64; 3], SceneError> {
     let row = nums(v, path, Some(3), "three numbers [x, y, z]")?;
     Ok([row[0], row[1], row[2]])

@@ -10,7 +10,9 @@
 //! their defaults as Python writes them.  Top-level keys the Python does
 //! not read are dropped, as `d.get` drops them; `design_check` is written
 //! as `bool(x)`, `acknowledged` as `list(x)`; the version is 3 when the
-//! scene has a `tendons` section (not null), else 2, whatever was read.
+//! scene has a `tendons` section (not null), else 2, whatever was read;
+//! 4 when it has a spring (rung E.3), and 5 when it gives a spring's size
+//! or a colour (rung F.3).
 
 use crate::error::{Path, SceneError};
 use crate::json::Json;
@@ -67,6 +69,8 @@ pub(crate) const BODY: &[Field] = &[
     ("tilt", Some(null)),
     ("wrap", Some(|| Json::Bool(true))),
     ("guides", Some(empty)),
+    // rung F.3 (1.7.0): written only when set (WRITTEN_WHEN_SET)
+    ("color", Some(null)),
 ];
 
 /// Fields written only when the scene sets them (not null): absent, they
@@ -74,7 +78,9 @@ pub(crate) const BODY: &[Field] = &[
 /// writes the bytes it always did (rung M.4b: a body's `parent`, absent
 /// for the world).  The Python dataclasses have no such field; Involve's
 /// format grows by them alone (1.2.0's ground rule 1, its named exception: M.4's serial joints).
-pub(crate) const WRITTEN_WHEN_SET: &[&str] = &["parent"];
+/// A body's `color` (rung F.3, 1.7.0) is the second: every scene without
+/// one writes the bytes it did.
+pub(crate) const WRITTEN_WHEN_SET: &[&str] = &["parent", "color"];
 
 /// `scene.Cable`'s fields (the particle solver's cables).
 pub(crate) const CABLE: &[Field] = &[
@@ -160,12 +166,46 @@ pub const TENDON_SCENE_VERSION: i64 = 3;
 /// spring's ladder scenes of rung E.2 say 3) is read all the same: every
 /// version reads the same way, and is written as this one.
 pub const SPRING_SCENE_VERSION: i64 = 4;
+/// What a scene that gives a spring's size or a colour is written as (rung
+/// F.3, 1.7.0), raised as [`SPRING_SCENE_VERSION`] was for a spring: a
+/// reader of 1.6.0 or before refuses such a scene by its version rather
+/// than by an unknown field, and every scene without one is written as it
+/// was (2, 3 or 4), byte for byte.  The fields are [`APPEARANCE_FIELDS`];
+/// none of them is read by a solver, a check other than the design check's
+/// spring class, or an output.
+pub const APPEARANCE_SCENE_VERSION: i64 = 5;
+/// The fields that raise the version written to
+/// [`APPEARANCE_SCENE_VERSION`] (rung F.3), as (the list, its items'
+/// fields): a body's colour, a tendon cable's, and a spring's sizes and
+/// colour.  A body's `color` given as null is "not given" (it is written
+/// only when set); elsewhere null is refused by the reader.
+pub const APPEARANCE_FIELDS: &[(&str, &[&str])] = &[
+    ("bodies", &["color"]),
+    ("tendons.cables", &["color"]),
+    (
+        "tendons.springs",
+        &["diameter", "wire_diameter", "turns", "color"],
+    ),
+];
 /// The versions this reader takes (`scene.READ_VERSIONS`: version 1 files
 /// load unchanged, every later addition being optional).
-pub const READ_VERSIONS: [i64; 4] = [1, 2, 3, SPRING_SCENE_VERSION];
+pub const READ_VERSIONS: [i64; 5] = [1, 2, 3, SPRING_SCENE_VERSION, APPEARANCE_SCENE_VERSION];
 
-/// The versions read, in words: "1, 2, 3 or 4" (from [`READ_VERSIONS`], so
-/// a refusal's text follows the list).
+/// Whether the document `d` gives one of [`APPEARANCE_FIELDS`], not null.
+fn appearance(d: &Json) -> bool {
+    APPEARANCE_FIELDS.iter().any(|(list, keys)| {
+        let items = list
+            .split('.')
+            .try_fold(d, |v, k| v.get(k).filter(|x| !matches!(x, Json::Null)));
+        matches!(items, Some(Json::Array(a)) if a.iter().any(|x| {
+            keys.iter()
+                .any(|k| x.get(k).is_some_and(|v| !matches!(v, Json::Null)))
+        }))
+    })
+}
+
+/// The versions read, in words: "1, 2, 3, 4 or 5" (from [`READ_VERSIONS`],
+/// so a refusal's text follows the list).
 #[must_use]
 pub fn read_versions_words() -> String {
     let all: Vec<String> = READ_VERSIONS.iter().map(ToString::to_string).collect();
@@ -277,7 +317,10 @@ pub(crate) fn normalize(d: &Json) -> Result<(Json, i64), SceneError> {
     let springs = tendons
         .and_then(|t| t.get("springs"))
         .is_some_and(|x| matches!(x, Json::Array(a) if !a.is_empty()));
-    let version = if springs {
+    // a spring's size or a colour raises it again (rung F.3)
+    let version = if appearance(d) {
+        APPEARANCE_SCENE_VERSION
+    } else if springs {
         SPRING_SCENE_VERSION
     } else if tendons.is_some() {
         TENDON_SCENE_VERSION

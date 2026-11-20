@@ -214,7 +214,7 @@ fn each_value_refused_by_name() {
             &["tendons", "cables", "0", "diameter"],
             "1e-9",
             "tendons.cables[0](tether).diameter",
-            "a cord's diameter >= 1e-6",
+            "a diameter >= 1e-6",
         ),
         (
             &["scenario", "duration"],

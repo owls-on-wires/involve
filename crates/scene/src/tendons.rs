@@ -25,7 +25,7 @@
 use crate::error::{Path, SceneError};
 use crate::format::{FIELDS, name_of, section_of};
 use crate::json::Json;
-use crate::read::{Obj, num, nums, table, unlisted};
+use crate::read::{Obj, color, num, nums, table, unlisted};
 
 /// The node types (`tendon.NODE_TYPES`).
 pub const NODE_TYPES: [&str; 4] = ["end", "via", "wrap", "drum"];
@@ -79,6 +79,22 @@ pub struct TendonSpring {
     /// scene gives one (rung E.3): an extension spring's longest before it
     /// yields.  Judged as `min_length` is.
     pub max_length: Option<f64>,
+    /// Its coil's outer diameter (m), > 0, if the scene gives one (rung
+    /// F.3, 1.7.0).  The solver does not read it (the stiffness is `k`, not
+    /// one computed from the sizes); the viewer draws the coil at it and the
+    /// design check judges the wire against it.
+    pub diameter: Option<f64>,
+    /// Its wire's diameter (m), > 0, if given (rung F.3): the design check's
+    /// solid height and bore.  Not read by the solver.
+    pub wire_diameter: Option<f64>,
+    /// Its active coils, > 0 and possibly a fraction (7.5), if given (rung
+    /// F.3): drawn by the viewer, and with the end coils
+    /// (`involve_design::springs::END_COILS`) the solid height the design
+    /// check judges `min_length` against.  Not read by the solver.
+    pub turns: Option<f64>,
+    /// The colour the viewer draws it in, `#rrggbb`, if given (rung F.3);
+    /// absent, the viewer's spring colour.  Read by nothing else.
+    pub color: Option<String>,
 }
 
 impl TendonSpring {
@@ -142,6 +158,10 @@ pub struct TendonCable {
     pub min_bend_radius: Option<f64>,
     /// The route, first node to last.
     pub nodes: Vec<Node>,
+    /// The colour the viewer can draw it in, `#rrggbb`, if the scene gives
+    /// one (rung F.3, 1.7.0); a run's tension stays the viewer's default
+    /// colouring.  No solver, check or output reads it.
+    pub color: Option<String>,
 }
 
 /// A tendon cable's pretension: one tension for every segment, or one a
@@ -493,6 +513,7 @@ fn cable(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonCable, SceneErro
         safety_factor: o.f64_or("safety_factor", 1.0)?,
         min_bend_radius: o.f64_opt("min_bend_radius")?,
         nodes,
+        color: color_strict(&o)?,
     })
 }
 
@@ -642,20 +663,18 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
         (_, Some(l)) => SpringLay::RestLength(l),
         (p, None) => SpringLay::Preload(p.unwrap_or(0.0)),
     };
-    // its travel (rung E.3): each end > 0
-    let travel = |key: &str| -> Result<Option<f64>, SceneError> {
-        match o.f64_strict(key)? {
-            Some(l) if !(l > 0.0) => Err(SceneError::new(
-                &o.at(key),
-                l.to_string(),
-                "a length > 0 (m)",
-            )),
-            x => Ok(x),
-        }
-    };
-    // (min_length under max_length is the validator's rule, after both are in their bounds)
-    let min_length = travel("min_length")?;
-    let max_length = travel("max_length")?;
+    // its travel (rung E.3): each end > 0 (min_length under max_length is the validator's rule,
+    // after both are in their bounds)
+    let min_length = above_zero(&o, "min_length", "a length > 0 (m)")?;
+    let max_length = above_zero(&o, "max_length", "a length > 0 (m)")?;
+    // its sizes (rung F.3, 1.7.0): each > 0, bounded by the validator
+    let diameter = above_zero(&o, "diameter", "a coil's outer diameter > 0 (m)")?;
+    let wire_diameter = above_zero(&o, "wire_diameter", "a wire diameter > 0 (m)")?;
+    let turns = above_zero(
+        &o,
+        "turns",
+        "active coils > 0 (a count, which may be a fraction)",
+    )?;
     Ok(TendonSpring {
         name,
         body_a,
@@ -667,7 +686,34 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
         lay,
         min_length,
         max_length,
+        diameter,
+        wire_diameter,
+        turns,
+        color: color_strict(&o)?,
     })
+}
+
+/// An optional number of a spring that must be > 0 (its travel's ends,
+/// rung E.3; its sizes, rung F.3): absent `None`, null refused
+/// ([`Obj::strict`]), not > 0 (NaN included) refused saying `what`.
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison fails NaN too"
+)]
+fn above_zero(o: &Obj, key: &str, what: &str) -> Result<Option<f64>, SceneError> {
+    match o.f64_strict(key)? {
+        Some(x) if !(x > 0.0) => Err(SceneError::new(&o.at(key), x.to_string(), what)),
+        x => Ok(x),
+    }
+}
+
+/// A tendon cable's or a spring's `color` (rung F.3, 1.7.0): absent
+/// `None`, null refused as every optional field of the section's is
+/// ([`Obj::strict`]), else a colour [`crate::is_color`] takes.
+fn color_strict(o: &Obj) -> Result<Option<String>, SceneError> {
+    o.strict("color")?
+        .map(|v| color(v, &o.at("color")))
+        .transpose()
 }
 
 /// Reads and checks the `tendons` section at `path` against the scene's

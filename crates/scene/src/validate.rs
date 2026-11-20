@@ -191,14 +191,19 @@ pub const QUATERNION: Limit = lim(
     "it is normalised, so it need not be exactly unit (four rounded digits are not), but zero \
      is no rotation and a length far from 1 is a component dropped or doubled",
 );
-/// A cord's diameter (m).
+/// A cord's diameter (m); since rung F.3 (1.7.0) a spring's coil and wire
+/// too, whose range is the same: its words were "a cord's diameter" until
+/// then, and are "a diameter" so that a spring's refusal does not call its
+/// coil a cord.
 pub const DIAMETER: Limit = lim(
-    "a cord's diameter",
+    "a diameter",
     "m",
     1e-6,
     false,
     0.1,
-    "a micrometre fibre to a 10 cm rope (the test scenes: 0.36 to 1 mm)",
+    "a cord's: a micrometre fibre to a 10 cm rope (the test scenes: 0.36 to 1 mm); a \
+     spring's coil or wire: a 0.1 mm hairspring wire to a 10 cm coil, past which a size is a \
+     units slip (millimetres written as metres)",
 );
 /// A cord's axial stiffness EA (N).
 pub const EA: Limit = lim(
@@ -265,15 +270,17 @@ pub const RADIUS: Limit = lim(
     1e3,
     "positive (a radius of zero has no wrap); 1 km as LENGTH (the test scenes: 0.72 to 12.5 mm)",
 );
-/// Whole turns on a via or wrap.
+/// Whole turns on a via or wrap; since rung F.3 (1.7.0) a spring's active
+/// coils too, which may be a fraction (its words were "whole turns" until
+/// then).
 pub const TURNS: Limit = lim(
-    "whole turns",
+    "turns",
     "",
     0.0,
     false,
     1e4,
     "a count; the test scenes' most is 7, and the capstan's exp(mu theta) overflows near \
-     1e4 turns at mu 0.01",
+     1e4 turns at mu 0.01; a spring's active coils are a few to a few hundred",
 );
 /// A drum's wound angle at the lay (rad): from the anchor to the take-off,
 /// as the solver takes it (`crates/geom/src/route.rs`, `winding`).  It was
@@ -507,9 +514,9 @@ pub const GUIDE: Limit = lim(
 /// lists them (`crate::format::reference`); each is refused by name, and
 /// each refusal has its test (this crate's `tests/`, the V.3 record).
 pub const RULES: &[&str] = &[
-    // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4); a
+    // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5); a
     // test below holds this line to it, so a version added to READ_VERSIONS fails it here
-    "the file is one JSON object whose `involve_scene` is 1, 2, 3 or 4;",
+    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4 or 5;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
@@ -533,8 +540,10 @@ pub const RULES: &[&str] = &[
      segment has one tension for each segment;",
     "a spring's `stiffness` is > 0 and its `damping` >= 0; it is laid at a `preload` or at a \
      `rest_length` > 0, not both; its travel's `min_length` and `max_length`, each > 0, are \
-     given with `min_length` < `max_length` when both are; its `body_a` and `body_b` are \
-     bodies of the scene;",
+     given with `min_length` < `max_length` when both are; its `diameter`, `wire_diameter` \
+     and `turns`, when given, are > 0; its `body_a` and `body_b` are bodies of the scene;",
+    "a `color` (a body's, a tendon cable's, a spring's) is a string `\"#rrggbb\"`: a `#` and \
+     six hexadecimal digits;",
     "a joint's `noback` is true, 1 or -1; its `duty_cap` rows have increasing angles and caps \
      >= 0; its `drag` is >= 0; its `parent` chain ends (no body slides on itself, directly or \
      round a cycle);",
@@ -1092,8 +1101,9 @@ impl Scene {
 
     /// Rule 3 for the springs (rung E.3): the points and lengths LENGTH, the
     /// preload FORCE, the stiffness STIFFNESS and the damping
-    /// `SPRING_DAMPING` (rung E.5's), and the travel's shortest under its
-    /// longest.
+    /// `SPRING_DAMPING` (rung E.5's), the travel's shortest under its
+    /// longest, and (rung F.3) the coil's and the wire's diameters DIAMETER
+    /// and the active coils TURNS.
     fn spring_ranges(tp: &Path, t: &crate::tendons::Tendons) -> R {
         for (i, x) in t.springs.iter().enumerate() {
             let p = tp.key("springs").item(i, Some(&x.name));
@@ -1107,6 +1117,10 @@ impl Scene {
             }
             check_opt(&p.key("min_length"), x.min_length, &LENGTH)?;
             check_opt(&p.key("max_length"), x.max_length, &LENGTH)?;
+            // its sizes (rung F.3, 1.7.0): the coil and the wire a cord's range, the coils TURNS
+            check_opt(&p.key("diameter"), x.diameter, &DIAMETER)?;
+            check_opt(&p.key("wire_diameter"), x.wire_diameter, &DIAMETER)?;
+            check_opt(&p.key("turns"), x.turns, &TURNS)?;
             if let (Some(lo), Some(hi)) = (x.min_length, x.max_length)
                 && lo >= hi
             {

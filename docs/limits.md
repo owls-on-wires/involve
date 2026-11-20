@@ -19,7 +19,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | INERTIA_OFF | an inertia's product >= -10000 and <= 10000 kg m^2 | `bodies[].inertia` |
 | DIRECTION | a direction's length >= 1e-6 and <= 1e6 | `bodies[].axis`, `tendons.cables[].nodes[].normal`, `tendons.cables[].nodes[].axis`, `tendons.cables[].nodes[].ref` |
 | QUATERNION | a quaternion's length >= 0.5 and <= 2 | `bodies[].quaternion` |
-| DIAMETER | a cord's diameter >= 1e-6 and <= 0.1 m | `cables[].diameter`, `tendons.cables[].diameter` |
+| DIAMETER | a diameter >= 1e-6 and <= 0.1 m | `cables[].diameter`, `tendons.cables[].diameter`, `tendons.springs[].diameter`, `tendons.springs[].wire_diameter` |
 | EA | an axial stiffness EA >= 1e-3 and <= 1e9 N | `cables[].EA`, `tendons.cables[].EA` |
 | CORD_DENSITY | a cord's density >= 1 and <= 1e5 kg/m^3 | `cables[].density` |
 | DAMPING | a cord's damping >= 0 and <= 10 s | `tendons.cables[].damping` |
@@ -27,7 +27,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | BREAK_LOAD | a breaking load > 0 and <= 1e7 N | `cables[].break_load`, `tendons.cables[].break_load` |
 | SAFETY_FACTOR | a safety factor > 0 and <= 1000 | `cables[].safety_factor`, `tendons.cables[].safety_factor` |
 | RADIUS | a radius >= 1e-6 and <= 1000 m | `tendons.cables[].min_bend_radius`, `tendons.cables[].nodes[].radius` |
-| TURNS | whole turns >= 0 and <= 10000 | `tendons.cables[].nodes[].turns` |
+| TURNS | turns >= 0 and <= 10000 | `tendons.cables[].nodes[].turns`, `tendons.springs[].turns` |
 | WOUND | a wound angle >= 0 and <= 10000 rad | `tendons.cables[].nodes[].wound` |
 | ANGLE | an angle >= -10000 and <= 10000 rad | `tendons.cables[].nodes[].anchor` |
 | MU | a friction coefficient >= 0 and <= 100 | `friction`, `tendons.joints[].mu` |
@@ -71,7 +71,7 @@ The file formats' versions read and written.  Each key is an object: `value`, `u
 
 | Key | Value | Unit | What |
 |---|---|---|---|
-| `scene_read` | 1, 2, 3, 4 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
+| `scene_read` | 1, 2, 3, 4, 5 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
 | `scene_written` | 3 |  | the version a scene with `tendons` and no spring is written as (`involve pack`); a spring raises it to the newest of `scene_read` |
 | `scene_written_without_tendons` | 2 |  | the version a scene without `tendons` is written as |
 | `container` | 1 |  | the .iscene and .isim manifest's version (involve.json); a newer one is refused by name |

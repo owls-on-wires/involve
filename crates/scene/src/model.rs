@@ -25,7 +25,7 @@ use crate::guides::{Guide, parse_guide};
 use crate::json::{self, DumpOptions, Json};
 use crate::members::MemberSource;
 use crate::normalize::normalize;
-use crate::read::{Obj, int, nums, string, table, vec3};
+use crate::read::{Obj, color, int, nums, string, table, vec3};
 use crate::stl::{Mesh, StlError, load_stl_valid, read_stl_valid};
 use crate::tendons::{Tendons, parse_tendons};
 
@@ -131,6 +131,10 @@ pub struct Body {
     pub wrap: bool,
     /// Analytic contact patches of its surface (rung G.1).
     pub guides: Vec<Guide>,
+    /// The colour the viewer draws it in, `#rrggbb`, if the scene gives one
+    /// (rung F.3, 1.7.0); absent, the viewer colours it by its kind.  No
+    /// solver, check or output reads it.
+    pub color: Option<String>,
 }
 
 /// A particle-solver cable's pretension (`Cable.pretension`).
@@ -464,6 +468,11 @@ fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
         tilt: o.get("tilt").cloned().unwrap_or(Json::Null),
         wrap: boolean(&o, "wrap"),
         guides,
+        // rung F.3 (1.7.0): null is "not given", as a `parent`'s is (both are written only when set)
+        color: o
+            .some("color")
+            .map(|v| color(v, &o.at("color")))
+            .transpose()?,
     })
 }
 
