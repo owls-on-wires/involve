@@ -21,7 +21,9 @@
 //   that promise; the wheel, a pinch and the middle-drag went through the
 //   vendored OrbitControls' own clamp, which at the inner bound moved the
 //   camera 0 (the owner scrolled and the view sat still).  Every zoom path
-//   now takes its step from `zoomStep` (the vendored file imports it, a
+//   now takes its step from `zoomStep` (the middle-drag through
+//   `axisStep`, which is `zoomStep` without a grab; the vendored file
+//   imports both, a
 //   patch named in its header and in vendor/README.md).
 // - The grab (rung F.2, 1.7.0's item 15): a pan or a zoom started over a
 //   surface takes its depth from the hover's pick of what is under the
@@ -35,7 +37,9 @@
 //   `infinityDolly` (the target pushed on at minDistance).  Different from
 //   Blender: the orbit target is not moved to the grabbed depth; only the
 //   pan's scale (`grabPanDepth`) and the zoom's travel (`zoomStep`'s
-//   `grab`) are taken from it, so nothing drawn changes when a drag
+//   `grab` for the wheel and a pinch, `axisStep`'s `depth` for the
+//   middle-drag, which still zooms straight ahead, at the grabbed part's
+//   rate) are taken from it, so nothing drawn changes when a drag
 //   starts, and with nothing under the pointer (or the orthographic view,
 //   where every depth moves alike) the arithmetic is the vendored file's.
 // - U-4: the camera from the keyboard: `orbit`, `pan` and `dolly` are what
@@ -182,6 +186,36 @@ export function zoomStep(
     return { radius, ahead, travel: (Math.max(grab.depth, min) * (1 - factor)) / grab.cos };
   }
   return { radius, ahead, travel: r - (carried ? want : radius) };
+}
+
+/** The middle-drag's step (rung F.2, attempt 3): a dolly straight ahead,
+ *  toward the target (view.spec's B.3 and walk.spec 4 hold its direction
+ *  and the target), `r` the target's distance now.  Without a grab it is
+ *  `zoomStep`'s.  Zooming in with a grab (`depth`, the grabbed point's
+ *  depth along the view when the drag started, less the camera's travel
+ *  since; the hover's pick, as for the wheel) the camera travels
+ *  max(depth, min) (1 - factor) along the view, so that point's depth goes
+ *  to depth * factor: the drag closes on the part under the pointer at the
+ *  part's rate, not the target's, which after zooms toward the pointer can
+ *  sit close to the camera (the crawl item 15 names, in the drag's zoom).
+ *  The target stays where it is while the camera stays outside the inner
+ *  bound; past it the target is carried ahead (`ahead`), as U-8 carries
+ *  it.  Returns the target's new distance, how far the target goes ahead,
+ *  and how far the camera travelled (never 0 zooming in). */
+export function axisStep(
+  r: number,
+  factor: number,
+  min: number,
+  max: number,
+  depth: number | null,
+): { radius: number; ahead: number; travel: number } {
+  if (!(r > 0) || depth === null || !(depth > 0) || !Number.isFinite(depth) || !(factor < 1)) {
+    return zoomStep(r, factor, min, max);
+  }
+  const travel = Math.max(depth, min) * (1 - factor);
+  const want = r - travel;
+  if (want < min) return { radius: min, ahead: min - want, travel };
+  return { radius: Math.min(want, Math.max(max, min)), ahead: 0, travel };
 }
 
 /** The camera moved toward (factor < 1) or away from its target: the

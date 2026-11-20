@@ -17,6 +17,7 @@ import {
   viewOffset,
   zoomBounds,
   zoomStep,
+  axisStep,
   grabPanDepth,
   type Rect,
   type V3,
@@ -396,6 +397,26 @@ describe("zoomStep: every zoom path's step (rung F.2, U-8)", () => {
     // zooming out ignores the grab: the outer bound is the target's
     expect(zoomStep(10, 1 / 0.95, 0.5, 1000, { depth: 40, cos: 1 })).toEqual(zoomStep(10, 1 / 0.95, 0.5, 1000));
   });
+  it("the middle-drag's step: zoomStep's without a grab, the grabbed part's rate with one", () => {
+    // no grab, or zooming out: exactly zoomStep's
+    expect(axisStep(10, 0.95, 0.5, 1000, null)).toEqual(zoomStep(10, 0.95, 0.5, 1000));
+    expect(axisStep(0.5, 0.95, 0.5, 1000, null)).toEqual(zoomStep(0.5, 0.95, 0.5, 1000));
+    expect(axisStep(10, 1 / 0.95, 0.5, 1000, 40)).toEqual(zoomStep(10, 1 / 0.95, 0.5, 1000));
+    expect(axisStep(10, 0.95, 0.5, 1000, Number.NaN)).toEqual(zoomStep(10, 0.95, 0.5, 1000));
+    // the target 10 ahead, the part 40: the camera closes 40 (1 - 0.95),
+    // the target stays (ahead 0) while the camera is outside the bound
+    const s = axisStep(10, 0.95, 0.5, 1000, 40);
+    expect(s.travel).toBeCloseTo(40 * 0.05, 12);
+    expect(s.radius).toBeCloseTo(10 - 40 * 0.05, 12);
+    expect(s.ahead).toBe(0);
+    // past the bound the target is carried by what the step overshoots
+    const t = axisStep(1, 0.95, 0.5, 1000, 40);
+    expect(t.radius).toBe(0.5);
+    expect(t.ahead).toBeCloseTo(0.5 - (1 - 40 * 0.05), 12);
+    expect(t.travel).toBeCloseTo(40 * 0.05, 12);
+    // a part within the bound: min (1 - factor) a step, never 0
+    expect(axisStep(0.5, 0.95, 0.5, 1000, 0.1).travel).toBeCloseTo(0.5 * 0.05, 15);
+  });
   it("a pan's depth is the grab's, the target's distance without one", () => {
     expect(grabPanDepth(0.5, 40)).toBe(40);
     expect(grabPanDepth(0.5, null)).toBe(0.5);
@@ -549,5 +570,61 @@ describe("the grab: the point grabbed stays under the pointer (rung F.2)", () =>
     expect(depth).toBeCloseTo(50 * 0.95 ** 30, 6);
     // the target's distance as the wheel always took it: x0.95 a notch
     expect(cam.position.distanceTo(ctl.target)).toBeCloseTo(0.5 * 0.95 ** 30 > 0.05 ? 0.5 * 0.95 ** 30 : 0.05, 9);
+  });
+});
+
+describe("the middle-drag over a surface (rung F.2, attempt 3)", () => {
+  const mid = (x: number, y: number): Record<string, unknown> => ({ pointerId: 1, pointerType: "mouse", button: 1, clientX: x, clientY: y, pageX: x, pageY: y });
+  // 30 px up a move: dollyIn by 0.95^0.3 (wheel.ts reads a drag's pixels
+  // as a wheel's), the factor each move asks of the distance
+  const F = 0.95 ** 0.3;
+  it("closes on the part under the pointer at its rate, straight ahead, the target kept until the bound", () => {
+    // after cursor zooms: the target 5 ahead, the wall 50 ahead
+    const { cam, ctl, el } = rig([0, 0, 10], [0, 0, 5], 0.05, 1000);
+    ctl.enableDamping = false;
+    ctl.zoomToCursor = false; // viewer.ts: that drag zooms to the target
+    ctl.onGrab = wall(cam, -40);
+    el.fire("pointerdown", mid(620, 180));
+    const t0 = ctl.target.clone();
+    let moves = 0;
+    for (let k = 1; k <= 4; k++) {
+      el.fire("pointermove", mid(620, 180 - 30 * k));
+      moves = k;
+      // the camera stays outside the bound for these four (50 (1 - F^4)
+      // under 5 - 0.05): the target has not moved, the camera on the axis
+      expect(ctl.target.distanceTo(t0)).toBeLessThan(1e-12);
+    }
+    const depth = cam.position.z + 40;
+    console.log(`F.2: a middle-drag of ${moves} moves over a wall 50 ahead: its depth ${depth.toFixed(4)} (50 x ${F.toFixed(4)}^${moves} = ${(50 * F ** moves).toFixed(4)}); without the grab the camera would have closed ${(5 * (1 - F ** moves)).toFixed(4)}`);
+    expect(Math.abs(depth / (50 * F ** moves) - 1)).toBeLessThan(1e-9);
+    expect(Math.hypot(cam.position.x, cam.position.y)).toBeLessThan(1e-12);
+    // on: past the inner bound the target is carried, the camera never stops
+    let least = Infinity;
+    for (let k = 5; k <= 50; k++) {
+      const z0 = cam.position.z;
+      el.fire("pointermove", mid(620, 180 - 30 * k));
+      least = Math.min(least, z0 - cam.position.z);
+      expect(cam.position.distanceTo(ctl.target)).toBeGreaterThanOrEqual(0.05 * (1 - 1e-12));
+    }
+    el.fire("pointerup", mid(620, 180 - 30 * 50));
+    expect(least).toBeGreaterThan(0.05 * (1 - F) * (1 - 1e-9));
+    expect(Math.hypot(cam.position.x, cam.position.y, ctl.target.x, ctl.target.y)).toBeLessThan(1e-12);
+  });
+  it("with nothing under the pointer it is the target's dolly, as before", () => {
+    const run = (grab: (() => number | null) | null): [number, number] => {
+      const { cam, ctl, el } = rig([0, 0, 10], [0, 0, 9.5], 0.05, 1000);
+      ctl.enableDamping = false;
+      ctl.zoomToCursor = false;
+      ctl.onGrab = grab;
+      el.fire("pointerdown", mid(620, 180));
+      for (let k = 1; k <= 4; k++) el.fire("pointermove", mid(620, 180 - 30 * k));
+      el.fire("pointerup", mid(620, 180 - 120));
+      return [cam.position.z, ctl.target.z];
+    };
+    const none = run(null);
+    expect(run(() => null)).toEqual(none);
+    // the original's arithmetic: the distance 0.5 F^4, the target kept
+    expect(none[0] - none[1]).toBeCloseTo(0.5 * F ** 4, 12);
+    expect(none[1]).toBe(9.5);
   });
 });

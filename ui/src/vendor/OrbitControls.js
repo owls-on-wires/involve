@@ -11,7 +11,7 @@ import {
 	MathUtils
 } from 'three';
 import { zoomScale } from '../wheel';
-import { grabPanDepth, zoomStep } from '../camera';
+import { axisStep, grabPanDepth, zoomStep } from '../camera';
 
 // Involve's copy of three r160's OrbitControls (node_modules/three/examples/
 // jsm/controls/OrbitControls.js, MIT: THREE-LICENSE beside this file), with
@@ -22,7 +22,8 @@ import { grabPanDepth, zoomStep } from '../camera';
 // inner bound the target is carried forward: the clamp moved the camera 0
 // there), and a pan's or a zoom's depth from the surface under the
 // pointer, asked of `onGrab` (the grab: the point grabbed stays under the
-// pointer).  Everything else is the original, byte for byte, so a reader
+// pointer; the middle-drag, still a dolly straight ahead, closes on it at
+// its rate, `axisStep`).  Everything else is the original, byte for byte, so a reader
 // can diff it.
 
 // OrbitControls performs orbiting, dollying (zooming), and panning.
@@ -317,8 +318,10 @@ class OrbitControls extends EventDispatcher {
 				// Involve's patch (rung F.2): the dolly toward the target (a
 				// middle-drag) takes its step from zoomStep, which at the inner
 				// bound carries the target ahead rather than stopping the camera;
-				// an update with no zoom asked (scale 1: a turn, a pan, a pose
-				// set by the app) clamps as the original did
+				// over a surface (dollyDepth, onGrab's at the drag's start) at
+				// the grabbed part's rate (axisStep); an update with no zoom
+				// asked (scale 1: a turn, a pan, a pose set by the app) clamps
+				// as the original did
 				let toTarget = null;
 				if ( scope.zoomToCursor && performCursorZoom || scope.object.isOrthographicCamera ) {
 
@@ -330,8 +333,10 @@ class OrbitControls extends EventDispatcher {
 
 				} else {
 
-					toTarget = zoomStep( spherical.radius, scale, scope.minDistance, scope.maxDistance );
+					toTarget = axisStep( spherical.radius, scale, scope.minDistance, scope.maxDistance, dollyDepth );
 					spherical.radius = toTarget.radius;
+					// the grabbed point is that much nearer for the next step
+					if ( dollyDepth !== null ) dollyDepth -= toTarget.travel;
 
 				}
 
@@ -550,6 +555,7 @@ class OrbitControls extends EventDispatcher {
 		// zoom's for the next update, the pan's for the drag
 		let zoomDepth = null;
 		let panDepth = null;
+		let dollyDepth = null;
 		const grabAt = ( x, y ) => scope.onGrab === null ? null : scope.onGrab( x, y );
 
 		const pointers = [];
@@ -755,6 +761,9 @@ class OrbitControls extends EventDispatcher {
 
 			updateZoomParameters( event.clientX, event.clientX );
 			dollyStart.set( event.clientX, event.clientY );
+			// Involve's patch (rung F.2): the grab under the pointer (its
+			// own coordinates, not the (x, x) above), for the whole drag
+			dollyDepth = grabAt( event.clientX, event.clientY );
 
 		}
 
@@ -1140,6 +1149,7 @@ class OrbitControls extends EventDispatcher {
 			removePointer( event );
 			// Involve's patch (rung F.2): the drag's grab ends with it
 			if ( pointers.length === 0 ) panDepth = null;
+			if ( pointers.length === 0 ) dollyDepth = null;
 
 			if ( pointers.length === 0 ) {
 
