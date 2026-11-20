@@ -191,6 +191,9 @@ describe("the marks over any colour (question 5 ruled (a): the colour drawn as g
       const report: string[] = [];
       for (const drawn of ["tube", "hairline"] as const) {
         const fallbacks = { selection: 0, event: 0, eventDot: 0 };
+        // fallbacks in the paper where the ink does not stand off the line:
+        // seen on the line, not round it (a documented limit)
+        let paperOnBackground = 0;
         let moved = 0;
         let opaqueWouldPass = 0;
         for (const c of [...spread, ...tension]) {
@@ -199,6 +202,7 @@ describe("the marks over any colour (question 5 ruled (a): the colour drawn as g
             if (!lineMarkHolds(p, m[k], c, drawn)) lost.push(`${k} ${m[k].colour} (${m[k].chosen}) on ${c} (${drawn})`);
             if (m[k].chosen === "fallback") {
               fallbacks[k]++;
+              if (contrast(m[k].colour, p.background) < BOX_MIN_CONTRAST) paperOnBackground++;
               expect(m[k].opacity, "a fallback is drawn opaque").toBe(1);
             }
           }
@@ -209,7 +213,7 @@ describe("the marks over any colour (question 5 ruled (a): the colour drawn as g
         }
         for (const c of tension) if (cordMarks(p, c, drawn).selection.chosen !== "palette" || cordMarks(p, c, drawn).event.chosen !== "palette") moved++;
         const fixedLost = [...spread, ...tension].filter((c) => !lineMarkShows(p, p.eventMark, c, drawn) || !lineMarkShows(p, p.selection, c, drawn));
-        report.push(`${drawn}: the palette's fixed sleeves lose ${fixedLost.length}; the selection's blue measured opaque would pass on ${opaqueWouldPass} where its blend fails; the measured marks move off the palette's on ${moved} of the tension's; fall back to ink or paper: selection ${fallbacks.selection}, event ${fallbacks.event}, event's dot ${fallbacks.eventDot}`);
+        report.push(`${drawn}: the palette's fixed sleeves lose ${fixedLost.length}; the selection's blue measured opaque would pass on ${opaqueWouldPass} where its blend fails; the measured marks move off the palette's on ${moved} of the tension's; fall back to ink or paper: selection ${fallbacks.selection}, event ${fallbacks.event}, event's dot ${fallbacks.eventDot}, of them the paper, not held off the background, ${paperOnBackground}`);
         expect(fixedLost.length).toBeGreaterThan(0);
       }
       console.log(`${name}: of ${spread.length} spread and ${tension.length} tension colours: ${report.join("; ")}`);
@@ -246,12 +250,19 @@ describe("attempt 2's lost marks (the verifier's defect 1 and question 2)", () =
     expect(seenOver(p.selection, lit(c, 1), 1)).toEqual(hexToRgb(p.selection));
     expect(seenOver(p.selection, hexToRgb(c), 0)).toEqual(hexToRgb(c));
   });
-  it("ink or paper, whichever is farther: in each theme near black on a light colour, near white on a dark one", () => {
-    for (const t of Object.values(PALETTES)) {
-      expect(inkOrPaper(t, [hexToRgb("#ffff00")])).toBe("#000000");
-      expect(inkOrPaper(t, [hexToRgb("#101040")])).toBe("#ffffff");
-      expect([t.ink, t.paper].sort()).toEqual(["#000000", "#ffffff"]);
-    }
+  it("ink or paper: the farther that shows (off the colour and the background), else the farther", () => {
+    for (const t of Object.values(PALETTES)) expect([t.ink, t.paper].sort()).toEqual(["#000000", "#ffffff"]);
+    const d = PALETTES.dark;
+    const l = PALETTES.light;
+    // on a dark colour the white; on a light one the black where it is the
+    // ink (light theme), the white ink where the black is the dark theme's
+    // background and the white still stands off it
+    expect(inkOrPaper(d, [hexToRgb("#101040")])).toBe("#ffffff");
+    expect(inkOrPaper(l, [hexToRgb("#ffff00")])).toBe("#000000");
+    expect(inkOrPaper(d, [hexToRgb("#e879f9")])).toBe(d.ink);
+    // the farther alone where neither shows: the light theme's blue-grey
+    // tube, the black too near its darkest light, the white the paper
+    expect(inkOrPaper(l, litFactors().map((f) => lit("#6d92b6", f)))).toBe(l.paper);
   });
 });
 

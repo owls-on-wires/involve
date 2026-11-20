@@ -528,10 +528,11 @@ the colour as given (so the event's amber is never drawn on a cord the
 scene colours amber). A sleeve is see-through, so it is measured as it
 is seen: blended over the cord at its opacity, not as the mark alone.
 Where no step of the theme's colour shows, the mark is the theme's ink
-or paper (black or white, whichever is farther from the element as
-seen), and a sleeve in it is drawn opaque: on some colours, a light
-blue-grey cord in the light theme among them, the selected cable's
-sleeve is a white band. The tests measure each mark over a grid of
+or paper (black or white: the farther from the element as seen of those
+that also stand off the background, else the farther), and a sleeve in
+it is drawn opaque: on some colours, a light blue-grey cord in the light
+theme among them, the selected cable's sleeve is a white band, seen on
+the cord and not round it. The tests measure each mark over a grid of
 4096 colours (16 levels a channel) and every colour of the tension's
 scale, in both themes, fail if one is lost, and print how many fell
 back to ink or paper.

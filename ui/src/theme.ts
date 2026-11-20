@@ -456,10 +456,20 @@ export interface ChosenMark {
 
 /** The theme's ink or paper (`Palette.ink`, `paper`), whichever is
  *  farther from `seen` (CIEDE2000; a line's or a body's colours as seen,
- *  the least of its distances to each): the last resort of a mark. */
+ *  the least of its distances to each): the last resort of a mark.  Of
+ *  the two, the farther that shows, MIN_DELTA_E off `seen` and
+ *  BOX_MIN_CONTRAST off the background; the farther alone only where
+ *  neither shows so.  The paper is the background or next to it (the dark
+ *  theme's is its black), so the farther alone gave a selected magenta
+ *  coil, drawn as the hairline on black, a black sleeve: the coil cut
+ *  where it was marked, and nothing seen round it (selection.spec's
+ *  spring, attempt 3 of F.9: its pixel unchanged).  The ruling's "that
+ *  always shows" is kept by asking the background too; theme.test counts
+ *  the fallbacks where neither shows. */
 export function inkOrPaper(p: Palette, seen: readonly RGB[]): string {
   const least = (m: string): number => Math.min(...seen.map((u) => deltaE(m, u)));
-  return least(p.ink) >= least(p.paper) ? p.ink : p.paper;
+  const both = [p.ink, p.paper].sort((a, b) => least(b) - least(a));
+  return both.find((m) => least(m) >= MIN_DELTA_E && contrast(m, p.background) >= BOX_MIN_CONTRAST) ?? both[0]!;
 }
 
 /** A marked body's edges (rung F.9), and which they are: the palette's
