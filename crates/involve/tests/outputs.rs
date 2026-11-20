@@ -17,6 +17,9 @@
 //!   golden digests';
 //! - determinism: the same run twice gives the same four files to the byte
 //!   (summary.md as above).
+//! - rung F.6 (1.7.0), in the fast tier: every array tendon.npz holds (the
+//!   output crate's `FIELDS` and `SPRING_FIELDS`) is plotted by the viewer
+//!   or listed with the reason it is not (`ui/src/plotted.ts`).
 //!
 //! The arrays of trajectory.npz and tendon.npz are held to the bit by
 //! `golden.rs` (the 58 golden runs' digests) and `smoke.rs` (the committed
@@ -568,4 +571,123 @@ fn a_guide_moved_off_its_mesh_is_refused() {
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+// ---- rung F.6 (1.7.0): every tendon.npz array has its place in the viewer ----
+
+/// A `pub const NAME: [&str; N] = [...];` list of `crates/output/src/
+/// tendon.rs`, read from the crate's own source (`involve-output` is not
+/// this crate's dev-dependency): its names, and the N its type states, so
+/// a parse that dropped a name fails rather than passing on fewer.
+fn output_list(src: &str, name: &str) -> (Vec<String>, usize) {
+    let head = format!("pub const {name}: [&str; ");
+    let at = src
+        .find(&head)
+        .unwrap_or_else(|| panic!("tendon.rs: no `{head}`"));
+    let rest = &src[at + head.len()..];
+    let n: usize = rest[..rest.find(']').unwrap()].trim().parse().unwrap();
+    let open = rest.find("= [").unwrap() + 3;
+    let body = &rest[open..open + rest[open..].find("];").unwrap()];
+    let names = body
+        .split(',')
+        .map(|s| s.trim().trim_matches('"').to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    (names, n)
+}
+
+/// One of `ui/src/plotted.ts`'s tables: its `name: value,` lines between
+/// `export const <table>` and the `}` that closes it at a line's start
+/// (the file's own comment states the form).
+fn plotted_table(ts: &str, table: &str) -> Vec<(String, String)> {
+    let head = format!("export const {table}");
+    let at = ts
+        .find(&head)
+        .unwrap_or_else(|| panic!("plotted.ts: no `{head}`"));
+    let mut out = Vec::new();
+    for line in ts[at..].lines().skip(1) {
+        if line.starts_with('}') {
+            return out;
+        }
+        let Some((k, v)) = line.trim().split_once(": ") else {
+            continue;
+        };
+        let k = k.trim_matches('"');
+        if k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            out.push((
+                k.to_string(),
+                v.trim_end_matches(',').trim_matches('"').to_string(),
+            ));
+        }
+    }
+    panic!("plotted.ts: {table} is not closed by a `}}` at a line's start");
+}
+
+/// Test (b) of 1.7.0's peer rule: every array `involve_output::tendon`
+/// writes (`FIELDS`, and `SPRING_FIELDS` for a run with a spring; the
+/// same names `docs/outputs.md` lists under tendon.npz) is a quantity the
+/// viewer plots (`ui/src/plotted.ts`, `PLOTTED`) or on its short list of
+/// arrays it does not plot, each with its reason (`NOT_PLOTTED`); and
+/// neither table names an array the file does not hold.  Red on 1.6.0's
+/// viewer naming `spring_force` and `spring_length`.
+#[test]
+fn every_tendon_array_is_plotted_or_listed_with_its_reason() {
+    let root = involve_testkit::repo_root();
+    let read =
+        |p: &str| std::fs::read_to_string(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
+    let src = read("crates/output/src/tendon.rs");
+    let mut arrays = Vec::new();
+    for list in ["FIELDS", "SPRING_FIELDS"] {
+        let (names, n) = output_list(&src, list);
+        assert_eq!(names.len(), n, "tendon.rs {list}: {names:?}");
+        arrays.extend(names);
+    }
+    // the page that documents them lists each (a name the page dropped is
+    // a reader's miss too)
+    let docs = read("docs/outputs.md");
+    let section = &docs[docs.find("## tendon.npz").unwrap()..];
+    let section = &section[..section[3..].find("\n## ").map_or(section.len(), |i| i + 3)];
+    for a in &arrays {
+        assert!(
+            section.contains(&format!("`{a}`")),
+            "docs/outputs.md's tendon.npz section does not list `{a}`"
+        );
+    }
+    let ts = read("ui/src/plotted.ts");
+    let plotted = plotted_table(&ts, "PLOTTED");
+    let not_plotted = plotted_table(&ts, "NOT_PLOTTED");
+    let has = |t: &[(String, String)], a: &str| t.iter().any(|(k, _)| k == a);
+    let missing: Vec<&String> = arrays
+        .iter()
+        .filter(|a| !has(&plotted, a) && !has(&not_plotted, a))
+        .collect();
+    let both: Vec<&String> = arrays
+        .iter()
+        .filter(|a| has(&plotted, a) && has(&not_plotted, a))
+        .collect();
+    let stale: Vec<&String> = plotted
+        .iter()
+        .chain(&not_plotted)
+        .map(|(k, _)| k)
+        .filter(|k| !arrays.contains(k))
+        .collect();
+    let bare: Vec<&String> = not_plotted
+        .iter()
+        .filter(|(_, why)| why.trim().len() < 12)
+        .map(|(k, _)| k)
+        .collect();
+    assert!(
+        missing.is_empty() && both.is_empty() && stale.is_empty() && bare.is_empty(),
+        "tendon.npz's arrays against ui/src/plotted.ts:\n  \
+         neither plotted nor listed with a reason: {missing:?}\n  \
+         in both tables: {both:?}\n  \
+         in a table but no array of tendon.npz: {stale:?}\n  \
+         listed without a reason: {bare:?}"
+    );
+    println!(
+        "{} arrays: {} plotted, {} listed with their reasons",
+        arrays.len(),
+        plotted.len(),
+        not_plotted.len()
+    );
 }
