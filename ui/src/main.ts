@@ -299,6 +299,10 @@ function fillBodyList(run: RunSummary): void {
     cb.addEventListener("change", () => {
       viewer.setCableVisible(j, cb.checked);
       renderInfo();
+      // the selected cord's length is its laid rope's, which a hidden cord
+      // has none of: the read-out redrawn both ways (attempt 2 of rung
+      // F.8: hidden, the card kept the length it had; shown again, its "-")
+      renderReadout();
       renderEventNote(); // the chosen event's cord hidden: Frame has nothing to frame (L-2)
       saveMemory();
     });
@@ -345,6 +349,7 @@ function fillSpringList(): void {
       // the card counts the springs shown, and a reload keeps them hidden,
       // as a cable's box does (the owner's rulings on F.5's attempt 1)
       renderInfo();
+      renderReadout(); // the selected spring's length is its drawn ends', as a cord's (rung F.8)
       saveMemory();
     });
     // a button (rung F.8): it chooses the spring for the read-out, as a
