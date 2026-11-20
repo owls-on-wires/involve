@@ -493,6 +493,33 @@ nodes (`/api/nodes?springs=1`); an older server refuses the parameter
 and the app draws the cords without them (the Springs section then
 says none).
 
+**Colours from the scene.** A scene may give a body, a cable or a
+spring its own `color` ("#rrggbb"), and the viewer draws it as given,
+on either theme, never lightened or darkened to suit the background. A
+body without one is drawn in its kind's colour, a spring without one in
+the magenta. Cables are coloured by their tension, a run's main
+reading, unless the View's "colour cables by" (beside the edges box;
+its default a run opens with is a setting) says "scene": each cable is
+then drawn in its scene colour, the route's grey where it has none, and
+the legend says so. A scene alone, with no tension to show, draws its
+cables in their colours whatever the menu says. Each row of the
+Components view has a swatch in the colour its element is drawn in (a
+cable coloured by tension shows the scale's ramp), and the swatch's
+title, the name's title and the pointer's tooltip in the view say the
+colour and where it came from: "colour #rrggbb from the scene", "colour
+#rrggbb by its kind", "coloured by its tension", the route's grey or the
+viewer's magenta "(the scene gives it none)". The CSV export names an
+element's scene colour after its name in a column's header ("Weight
+(#rrggbb): travel (mm)"); an element the scene gives no colour is
+written as before. The marks drawn over a coloured element move instead
+of the colour: a hovered or selected body's edges, the box round the
+selected body or the event's body, a hovered spring and the sleeve over
+a selected cable or spring keep the theme's colour where it shows on
+the element and otherwise move the least step toward white or black
+that does (the box keeps its blue or the event's colour, lighter or
+darker), so a mark is never lost on a scene's colour; a body by its
+kind keeps the theme's marks.
+
 A tendon cord is drawn as the solver models it: an arc round each wrap
 (through its whole turns: the run's `theta`), every turn wound on each
 drum (a helix of the drum's radius and pitch from its anchor, laid in
@@ -568,7 +595,8 @@ address as `&theme=light|dark`), typeface, text size, numbers in
 even-width or monospaced figures, motion; the unit and digits of
 lengths (mm, m, in), forces (N with mN under 1 N, N, lbf; a hinge's
 torque in N m or lbf in) and times (s with ms for a run under a second,
-s, ms); the speed, cable width, mesh detail and edges a run opens with;
+s, ms); the speed, cable width, cable colours (by tension or the
+scene's), mesh detail and edges a run opens with;
 the up axis (against gravity or a world axis), the grid, and the
 mouse's bindings (Mouse: Involve's, the default, which are 1.4.1's, or
 Fusion 360's; the touch screen's are the same in both). Mouse's words,

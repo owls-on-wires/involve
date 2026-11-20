@@ -504,7 +504,9 @@ pub const FIELDS: &[Field] = &[
         T,
         &[],
         "Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or \
-         output reads it.  Written only when given; a scene with one is written as version 5.",
+         output reads it.  The viewer draws the body in it as given (rung F.9), and in its \
+         kind's colour when it is left out.  Written only when given; a scene with one is \
+         written as version 5.",
     ),
     // bodies[].guides[]
     f(
@@ -1294,7 +1296,9 @@ pub const FIELDS: &[Field] = &[
         D("null (none given)"),
         &[],
         "Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or \
-         output reads it; a scene with one is written as version 5.",
+         output reads it.  The viewer colours a run's cables by their tension unless its View \
+         says \"colour cables by: scene\", and a scene alone by this (rung F.9); left out, \
+         the route's grey.  A scene with one is written as version 5.",
     ),
     f(
         "tendons.cables[].nodes",
@@ -1585,8 +1589,9 @@ pub const FIELDS: &[Field] = &[
         "string \"#rrggbb\"",
         D("null (none given)"),
         &[],
-        "Its colour: a `#` and six hexadecimal digits.  No solver, check or output reads it; \
-         a scene with one is written as version 5.",
+        "Its colour: a `#` and six hexadecimal digits.  No solver, check or output reads it.  \
+         The viewer draws the coil in it as given (rung F.9), and in its own magenta when it \
+         is left out.  A scene with one is written as version 5.",
     ),
     // tendons.settings
     f(

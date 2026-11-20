@@ -89,7 +89,7 @@ Each rigid part: its joint (`kind`), its pose, its mass and its mesh.  A `fixed`
 | `tilt` | any | null |  | (particle solver) The `body_tilt` monitor's limit; kept as read. |
 | `wrap` | boolean | true |  | (particle solver) Its wrap features. |
 | `guides` | list of objects | [] |  | Its guides (below). |
-| `color` | string "#rrggbb" or null | absent (and not written) |  | Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or output reads it.  Written only when given; a scene with one is written as version 5. |
+| `color` | string "#rrggbb" or null | absent (and not written) |  | Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or output reads it.  The viewer draws the body in it as given (rung F.9), and in its kind's colour when it is left out.  Written only when given; a scene with one is written as version 5. |
 
 ## bodies[].guides[]: analytic contact patches
 
@@ -280,7 +280,7 @@ One cord: its stiffness, its size, its friction material, how it is laid, and it
 | `break_load` | number (N) or null | null (not judged) | BREAK_LOAD: a breaking load > 0 and <= 1e7 N | The breaking load `cable_overload` judges against. |
 | `safety_factor` | number | 1 | SAFETY_FACTOR: a safety factor > 0 and <= 1000 | `break_load` / `safety_factor` is the overload limit. |
 | `min_bend_radius` | number (m) or null | null | RADIUS: a radius >= 1e-6 and <= 1000 m | The least bend radius of the cord's centre line the design check holds each guide to (REFUSE below it); left out, the check warns under twice the diameter.  The solver does not read it. |
-| `color` | string "#rrggbb" | null (none given) |  | Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or output reads it; a scene with one is written as version 5. |
+| `color` | string "#rrggbb" | null (none given) |  | Its colour: a `#` and six hexadecimal digits (rung F.3, 1.7.0).  No solver, check or output reads it.  The viewer colours a run's cables by their tension unless its View says "colour cables by: scene", and a scene alone by this (rung F.9); left out, the route's grey.  A scene with one is written as version 5. |
 | `nodes` | list of objects | required |  | Its route, first node to last (below): at least two. |
 
 ## tendons.cables[].nodes[]: a cord's route
@@ -338,7 +338,7 @@ A spring with a damper between a point of one body and a point of another, or of
 | `diameter` | number (m) | null (none given) | DIAMETER: a diameter >= 1e-6 and <= 0.1 m | Its coil's outer diameter, > 0.  The solver does not read it (nor `wire_diameter` or `turns`): the stiffness is `stiffness`.  The viewer draws the coil at it, with `wire_diameter` and `turns`, and its own size for any of the three left out (it says which).  A scene that gives a spring's size is written as version 5. |
 | `wire_diameter` | number (m) | null | DIAMETER: a diameter >= 1e-6 and <= 0.1 m | Its wire's diameter, > 0.  The design check warns when it is not under half of `diameter` (no bore left), and with `turns` judges `min_length` against the solid height. |
 | `turns` | number | null (none given) | TURNS: turns >= 0 and <= 10000 | Its active coils, > 0 (a fraction is allowed: 7.5).  The design check warns when `min_length` is under the solid height, (`turns` + the end coils) x `wire_diameter`. |
-| `color` | string "#rrggbb" | null (none given) |  | Its colour: a `#` and six hexadecimal digits.  No solver, check or output reads it; a scene with one is written as version 5. |
+| `color` | string "#rrggbb" | null (none given) |  | Its colour: a `#` and six hexadecimal digits.  No solver, check or output reads it.  The viewer draws the coil in it as given (rung F.9), and in its own magenta when it is left out.  A scene with one is written as version 5. |
 
 ## tendons.settings: the step
 
