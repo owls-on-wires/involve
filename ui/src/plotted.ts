@@ -31,6 +31,8 @@ export const PLOTTED = {
   v: "speed",
   drive: "drive",
   stop_force: "stop",
+  spring_force: "spring_force",
+  spring_length: "spring_length",
 } as const satisfies Record<string, Quantity["kind"]>;
 
 /** An array the plot does not show, and why. */

@@ -28,6 +28,18 @@
 // pulley's wrap lost to it).  The refusal is kept in `jointsError`, and
 // the read-out says the forces were not read.
 //
+// A run with springs (rung F.6, 1.7.0) asks each chunk's springs on the
+// same request (`&springs=1`, rung F.4: each spring's force and length a
+// frame, tendon.npz's `spring_force` and `spring_length`), their names
+// once in `springsMeta`, so a spring is a quantity of the plot and the
+// export as a stop's force is.  A 422 of a request carrying both is
+// asked again without the springs: read so, the springs were the
+// refusal (`springsError`, never asked again) and the joints are kept;
+// refused again, the joints were (`jointsError`), and the springs are
+// asked alone.  So a refusal costs what the server refuses and nothing
+// beside it: the springs' series, the joints' forces, never the cords'
+// wraps.
+//
 // A chunk that fails because the server could not be reached or was busy
 // (no answer, a 502, 503, 504 or 429: retry.ts) is asked for again after
 // a delay that doubles, for as long as the run is open; one the server
@@ -42,7 +54,17 @@ import { decodeChunk, type Frame } from "./decode";
 import { getBinary, framesUrl, getJson, turnsUrl } from "./api";
 import { parseTurns, type CordTurns } from "./rope";
 import { parseJoints, type FrameJoints, type JointsMeta } from "./readout";
+import { decodeSprings, type FrameSprings, type SpringsMeta } from "./api";
+import type { PlotFrame } from "./plot";
 import { failureStatus, retryDelay, retryable, turnsWithoutJoints } from "./retry";
+
+/** A chunk's answer from /api/turns: its turns, and its joints and its
+ *  springs where they were asked and read. */
+interface TurnsAnswer {
+  turns: (CordTurns | null)[][];
+  joints: FrameJoints[] | null;
+  springs: FrameSprings[] | null;
+}
 
 // Chunks in flight at once: two keep the connection busy while one decodes,
 // without letting a scrub's chunk queue behind many others.
@@ -73,14 +95,28 @@ export class FrameStore {
   jointsError: string | null = null;
   private askJoints = true;
 
+  /** The run's springs as its tendon.npz names them (the first answer
+   *  that carried them), or null: not known yet, none asked, or refused. */
+  springsMeta: SpringsMeta | null = null;
+  /** The server's refusal of the springs' series, or null; once set, no
+   *  chunk asks for them again. */
+  springsError: string | null = null;
+  /** Each frame's springs (rung F.6), beside `frames` (decode.ts's Frame
+   *  is the frames' own record): undefined until its chunk is in. */
+  readonly springFrames: (FrameSprings | undefined)[];
+  private askSprings: boolean;
+
   constructor(
     readonly runId: string,
     readonly total: number,
     readonly chunkFrames: number,
     startAt = 0,
     readonly turnsFor: string[] | null = null,
+    springs = false,
   ) {
     this.frames = new Array<Frame | undefined>(total);
+    this.springFrames = new Array<FrameSprings | undefined>(total);
+    this.askSprings = springs;
     this.nChunks = Math.ceil(total / chunkFrames);
     this.chunkState = new Uint8Array(this.nChunks);
     const c0 = Math.min(Math.floor(startAt / chunkFrames), Math.max(this.nChunks - 1, 0));
@@ -124,7 +160,7 @@ export class FrameStore {
 
   /** A decoded chunk, from a fetch now or (phase 2) a live push, with
    *  its frames' turns if it has them (one a frame, from its first). */
-  add(buf: ArrayBuffer, turns: (CordTurns | null)[][] | null = null, joints: FrameJoints[] | null = null): void {
+  add(buf: ArrayBuffer, turns: (CordTurns | null)[][] | null = null, joints: FrameJoints[] | null = null, springs: FrameSprings[] | null = null): void {
     const { header, frames } = decodeChunk(buf);
     frames.forEach((f, k) => {
       const i = header.first + k;
@@ -132,9 +168,19 @@ export class FrameStore {
       if (joints?.[k]) f.joints = joints[k];
       if (i < this.total && this.frames[i] === undefined) {
         this.frames[i] = f;
+        if (springs?.[k]) this.springFrames[i] = springs[k];
         this.loaded++;
       }
     });
+  }
+
+  /** Frame i as the plot reads it (plot.ts `PlotFrame`): the frame with
+   *  its springs when the run has them; undefined when not loaded. */
+  plotFrame(i: number): PlotFrame | undefined {
+    const f = this.frames[i];
+    if (!f) return undefined;
+    const s = this.springFrames[i];
+    return s ? { ...f, springs: s } : f;
   }
 
   dispose(): void {
@@ -157,26 +203,59 @@ export class FrameStore {
     return this.failing.size;
   }
 
-  /** One chunk's turns, with the joints while the server has not refused
-   *  them; on a refusal of a joints request, the turns again without. */
-  private turnsAndJoints(start: number, count: number, names: string[]): Promise<{ turns: (CordTurns | null)[][]; joints: FrameJoints[] | null }> {
-    const plain = (): Promise<{ turns: (CordTurns | null)[][]; joints: null }> =>
-      getJson(turnsUrl(this.runId, start, count), this.abort.signal).then((j) => ({ turns: parseTurns(j, names), joints: null }));
-    if (!this.askJoints) return plain();
-    return getJson(turnsUrl(this.runId, start, count, true), this.abort.signal).then(
-      (j) => {
-        const jt = parseJoints(j);
-        if (jt && !this.jointsMeta) this.jointsMeta = jt.meta;
-        return { turns: parseTurns(j, names), joints: jt?.frames ?? null };
-      },
-      (e: unknown) => {
-        if (this.abort.signal.aborted || !turnsWithoutJoints(failureStatus(e))) throw e;
-        this.askJoints = false;
-        this.jointsError ??= e instanceof Error ? e.message : String(e);
-        console.warn(`joints refused, turns asked without them: ${this.jointsError}`);
-        return plain();
-      },
-    );
+  /** One chunk's turns, with the joints and the springs while the server
+   *  has not refused them; on a refusal, asked again without what it
+   *  refused (the header's last paragraphs). */
+  private turnsAndJoints(start: number, count: number, names: string[]): Promise<TurnsAnswer> {
+    const refused = (e: unknown): boolean => !this.abort.signal.aborted && turnsWithoutJoints(failureStatus(e));
+    const ask = (joints: boolean, springs: boolean): Promise<TurnsAnswer> =>
+      getJson(turnsUrl(this.runId, start, count, joints, springs), this.abort.signal).then(
+        (j) => {
+          const jt = joints ? parseJoints(j) : null;
+          if (jt && !this.jointsMeta) this.jointsMeta = jt.meta;
+          const sp = springs ? decodeSprings(j) : null;
+          if (sp && !this.springsMeta) this.springsMeta = sp.meta;
+          return { turns: parseTurns(j, names), joints: jt?.frames ?? null, springs: sp?.frames ?? null };
+        },
+        (e: unknown) => {
+          if (!refused(e)) throw e;
+          if (springs) {
+            // which was refused: ask without the springs
+            return ask(joints, false).then(
+              (r) => {
+                this.refuseSprings(e);
+                return r;
+              },
+              (e2: unknown) => {
+                // without the springs refused again: the joints were (or,
+                // with none asked, the turns themselves, which fail the
+                // chunk's turns as before)
+                if (!joints || !refused(e2)) throw e2;
+                this.refuseJoints(e2);
+                return ask(false, true);
+              },
+            );
+          }
+          if (joints) {
+            this.refuseJoints(e);
+            return ask(false, false);
+          }
+          throw e;
+        },
+      );
+    return ask(this.askJoints, this.askSprings);
+  }
+
+  private refuseJoints(e: unknown): void {
+    this.askJoints = false;
+    this.jointsError ??= e instanceof Error ? e.message : String(e);
+    console.warn(`joints refused, turns asked without them: ${this.jointsError}`);
+  }
+
+  private refuseSprings(e: unknown): void {
+    this.askSprings = false;
+    this.springsError ??= e instanceof Error ? e.message : String(e);
+    console.warn(`springs refused, turns asked without them: ${this.springsError}`);
   }
 
   private pump(): void {
@@ -199,7 +278,7 @@ export class FrameStore {
         : Promise.resolve(null);
       Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns])
         .then(([buf, tt]) => {
-          this.add(buf, tt?.turns ?? null, tt?.joints ?? null);
+          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null);
           this.chunkState[c] = 2;
           this.failed.delete(c);
           if (this.failing.delete(c) && this.failing.size === 0) this.error = null;

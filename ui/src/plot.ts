@@ -17,12 +17,19 @@
 // frame is the largest, as the cable list's "peak" is over the run).  A
 // moving body's coordinate and speed (readout.ts: from the frames); its
 // drive and each stop's force, where the run's tendon.npz holds them
-// (readout.ts, /api/turns?joints=1).  Values are in the units shown (mm,
-// deg, N, N m), so the strip's labels and the read-out agree.
+// (readout.ts, /api/turns?joints=1).  A spring's force and length (rung
+// F.6, 1.7.0: the peer rule, a spring plotted where a cord is), each
+// tendon.npz's own number a frame through /api/turns?springs=1 (frames.ts),
+// once the first chunk has named the run's springs.  Values are in the
+// units shown (mm, deg, N, N m; a spring's length as a slide's travel, in
+// the settings' length), so the strip's labels and the read-out agree.
+// Which tendon.npz array each quantity shows, and why the others are not
+// plotted, is plotted.ts.
 //
 // Frames not loaded yet are gaps in the line, never zeros: the strip fills
 // in as the chunks arrive.
 
+import type { FrameSprings, SpringsMeta } from "./api";
 import { bodyCoordinate, coordinateUnit, fmtDrive, fmtNumber, hasJoint, isLinear, shownCoordinate, solverRate, speedAt, type JointBody, type JointsMeta, type V3 } from "./readout";
 import { formatNewtons } from "./tension";
 import { forceUnitName, type Units } from "./units";
@@ -33,7 +40,9 @@ export type Quantity =
   | { kind: "coordinate"; body: number }
   | { kind: "speed"; body: number }
   | { kind: "drive"; body: number; dof: number }
-  | { kind: "stop"; stop: number };
+  | { kind: "stop"; stop: number }
+  | { kind: "spring_force"; spring: number }
+  | { kind: "spring_length"; spring: number };
 
 export interface QuantityOption {
   key: string;
@@ -52,6 +61,9 @@ export function quantityKey(q: Quantity): string {
       return `drive:${q.body}`;
     case "stop":
       return `stop:${q.stop}`;
+    case "spring_force":
+    case "spring_length":
+      return `${q.kind}:${q.spring}`;
   }
 }
 
@@ -73,10 +85,12 @@ export function menuKey(opts: readonly QuantityOption[]): string {
   return ["none", ...opts.map((o) => `${o.key}=${o.label}`)].join("|");
 }
 
-/** The menu: every cord's tension, every moving body's coordinate and
+/** The menu: every cord's tension, then where the run's springs are
+ *  known (`springs`, null: none, or the server refused them; rung F.6)
+ *  each spring's force and length, every moving body's coordinate and
  *  speed, and where the run's joints are known (`meta`, null: none) each
  *  driven body's drive and each stop's force. */
-export function quantityOptions(bodies: JointBody[], cables: { name: string }[], meta: JointsMeta | null): QuantityOption[] {
+export function quantityOptions(bodies: JointBody[], cables: { name: string }[], meta: JointsMeta | null, springs: SpringsMeta | null = null): QuantityOption[] {
   const out: QuantityOption[] = [];
   const add = (quantity: Quantity, label: string): void => {
     out.push({ key: quantityKey(quantity), label, quantity });
@@ -84,6 +98,12 @@ export function quantityOptions(bodies: JointBody[], cables: { name: string }[],
   const F = forceUnitName();
   const torque = F === "lbf" ? "lbf in" : "N m";
   cables.forEach((c, j) => add({ kind: "tension", cable: j }, `${c.name}: tension, the largest along it, ${F}`));
+  // a spring beside the cords, its peer (the length in the settings' unit,
+  // as a slide's travel)
+  springs?.names.forEach((name, k) => {
+    add({ kind: "spring_force", spring: k }, `${name}: spring force, ${F}`);
+    add({ kind: "spring_length", spring: k }, `${name}: spring length, ${coordinateUnit("slide")}`);
+  });
   bodies.forEach((b, i) => {
     if (!hasJoint(b.kind)) return;
     const lin = isLinear(b.kind);
@@ -113,6 +133,9 @@ export interface PlotFrame {
   angle: ArrayLike<number>;
   cables: { tension: ArrayLike<number> }[];
   joints?: { drive: number[]; force: number[]; rate?: number[] };
+  /** Its springs' force (N) and length (m), in the store's `springsMeta`
+   *  order (/api/turns?springs=1, rung F.6; frames.ts `plotFrame`). */
+  springs?: FrameSprings;
 }
 
 /** The value of `q` at frame `i` (in the units shown), or null when the
@@ -157,6 +180,14 @@ export function valueAt(
     case "stop": {
       const v = f?.joints?.force[q.stop];
       return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    case "spring_force": {
+      const v = f?.springs?.force[q.spring];
+      return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    case "spring_length": {
+      const v = f?.springs?.length[q.spring];
+      return typeof v === "number" && Number.isFinite(v) ? shownCoordinate("slide", v) : null;
     }
   }
 }
@@ -265,7 +296,10 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
   switch (q.kind) {
     case "tension":
     case "stop":
+    case "spring_force":
       return formatNewtons(v);
+    case "spring_length":
+      return `${fmtNumber(v, "slide")} ${coordinateUnit("slide")}`;
     case "drive":
       return fmtDrive(bodies[q.body]?.kind ?? "hinge", v);
     case "coordinate":
@@ -312,7 +346,11 @@ export function quantityScale(q: Quantity, bodies: JointBody[], s: RunScale, val
       break;
     case "tension":
     case "stop":
+    case "spring_force":
       dim = force;
+      break;
+    case "spring_length":
+      dim = shownCoordinate("slide", size);
       break;
   }
   let own = 0;

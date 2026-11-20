@@ -898,7 +898,10 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   let first = null;
   if (n) {
     const tendon = ropeNodes.some((x) => x !== null);
-    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon ? run.cables.map((c) => c.name) : null);
+    // the springs' series asked beside the joints when the scene has
+    // springs (rung F.6: a spring's force and length, plotted and exported)
+    const springs = S.springs.length > 0;
+    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs);
     S.store = store;
     let shownError: string | null = null;
     // the stroke's debt made once, at its last chunk (onChange runs on
@@ -1517,7 +1520,7 @@ track.addEventListener("pointermove", (ev) => {
 function fillPlotOptions(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null) : [];
   const key = menuKey(opts);
   if (sel.dataset.key !== key) {
     sel.dataset.key = key;
@@ -1563,7 +1566,7 @@ function plotValues(): { values: Float64Array; shown: Float64Array; range: [numb
   if (!q || !ax || !st) return null;
   const key = seriesKey(S.generation, q, st.loaded, units());
   if (plotCache?.key !== key) {
-    const values = series(q, ax.frames, (k) => st.frames[k], (k) => ax.time(k), jointBodies(), st.jointsMeta);
+    const values = series(q, ax.frames, (k) => st.plotFrame(k), (k) => ax.time(k), jointBodies(), st.jointsMeta);
     // the solver's residue reads 0 (item 1 of the closing walk-through): a
     // drum come to rest, a stop let go; a quantity that is residue all
     // through is drawn flat at 0, not blown up to fill the strip
@@ -1648,7 +1651,7 @@ function renderPlotHead(): void {
     cur.setAttribute("x2", px);
   }
   const st = S.store;
-  const raw = st ? valueAt(q, f, n, (k) => st.frames[k], (k) => ax.time(k), jointBodies(), st.jointsMeta) : null;
+  const raw = st ? valueAt(q, f, n, (k) => st.plotFrame(k), (k) => ax.time(k), jointBodies(), st.jointsMeta) : null;
   const val = raw === null ? null : quiet(raw, plotValues()?.scale ?? 0);
   const where = plotPointer === null ? "at the playhead" : "at the pointer";
   // the time as the clock writes it (units.ts, playheadTime; walk 2's finding 6)
@@ -1659,7 +1662,7 @@ function renderPlotHead(): void {
   const cmp = $("plotCompare");
   const p = S.pin;
   if (p !== null && st && p !== f) {
-    const pr = valueAt(q, p, n, (k) => st.frames[k], (k) => ax.time(k), jointBodies(), st.jointsMeta);
+    const pr = valueAt(q, p, n, (k) => st.plotFrame(k), (k) => ax.time(k), jointBodies(), st.jointsMeta);
     const pv = pr === null ? null : quiet(pr, plotValues()?.scale ?? 0);
     const t = plotCompare(q, val, pv, p, jointBodies());
     if (cmp.textContent !== t) cmp.textContent = t;
@@ -1677,7 +1680,7 @@ function setupPlot(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   sel.addEventListener("change", () => {
     const run = S.run;
-    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null).find((x) => x.key === sel.value) : undefined;
+    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null).find((x) => x.key === sel.value) : undefined;
     S.plot = o?.quantity ?? null;
     plotPointer = null;
     plotTitle();
@@ -2190,7 +2193,7 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
   const run = S.run;
   if (!run || run.kind !== "trajectory") return [];
   const bodies = jointBodies();
-  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null), S.plot ? quantityKey(S.plot) : null, bodies, units());
+  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null), S.plot ? quantityKey(S.plot) : null, bodies, units());
 }
 
 /** The table as text and its file's name, or null when it has no
@@ -2202,8 +2205,8 @@ function tableNow(kind: TableKind): { name: string; text: string } | null {
   const cols = tableColumnsNow(kind);
   if (!run || !ax || !st || !cols.length) return null;
   const bodies = jointBodies();
-  const text = tableCsv(cols, ax.frames, (k) => ax.time(k), ax.t1 - ax.t0, units(), (c, k) => valueAt(c.quantity, k, ax.frames, (j) => st.frames[j], (j) => ax.time(j), bodies, st.jointsMeta));
-  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null);
+  const text = tableCsv(cols, ax.frames, (k) => ax.time(k), ax.t1 - ax.t0, units(), (c, k) => valueAt(c.quantity, k, ax.frames, (j) => st.plotFrame(j), (j) => ax.time(j), bodies, st.jointsMeta));
+  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta);
   const plotted = S.plot ? (opts.find((o) => o.key === quantityKey(S.plot!)) ?? null) : null;
   return { name: tableName(run.name, kind, plotted), text };
 }
@@ -3107,7 +3110,9 @@ window.__involve = {
     }
   },
   snapPx: SNAP_PX,
-  turnsErrors: () => ({ turns: S.store?.turnsError ?? null, joints: S.store?.jointsError ?? null }),
+  turnsErrors: () => ({ turns: S.store?.turnsError ?? null, joints: S.store?.jointsError ?? null, springs: S.store?.springsError ?? null }),
+  // rung F.6: the springs' series as the first turns answer named them
+  springsMeta: () => S.store?.springsMeta ?? null,
 };
 
 // ---- the workbench shell (layout.ts; rung M.1, before it N.6a's panels) -------

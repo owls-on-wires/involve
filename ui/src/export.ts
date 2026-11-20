@@ -3,7 +3,8 @@
 // files' names; main.ts reads the frames and the canvas, viewer.ts renders
 // the picture, and the browser saves what is made here.
 //
-// The table.  The quantity the plot shows, or every body's read-out (each
+// The table.  The quantity the plot shows (a spring's force or length
+// among them since rung F.6), or every body's read-out (each
 // moving body's travel or angle and speed, each drive and each stop's
 // force where the run's joints are known), a row a frame, from the data
 // the viewer has: the frames it has loaded, a frame not loaded yet an
@@ -55,7 +56,10 @@ export function columnUnit(q: Quantity, bodies: readonly JointBody[], u: Units):
   switch (q.kind) {
     case "tension":
     case "stop":
+    case "spring_force":
       return F;
+    case "spring_length":
+      return coordinateUnit("slide");
     case "drive":
       return isLinear(bodies[q.body]?.kind ?? "") ? F : F === "lbf" ? "lbf in" : "N m";
     case "coordinate":
@@ -75,19 +79,20 @@ export function column(o: QuantityOption, bodies: readonly JointBody[], u: Units
   const name = o.label.endsWith(`, ${unit}`) ? o.label.slice(0, -(unit.length + 2)) : o.label;
   const lbf = forceUnitName(u) === "lbf";
   let convert: (v: number) => number = (v) => v;
-  if (lbf && (q.kind === "tension" || q.kind === "stop" || (q.kind === "drive" && isLinear(bodies[q.body]?.kind ?? "")))) convert = (v) => v / N_PER_LBF;
+  if (lbf && (q.kind === "tension" || q.kind === "stop" || q.kind === "spring_force" || (q.kind === "drive" && isLinear(bodies[q.body]?.kind ?? "")))) convert = (v) => v / N_PER_LBF;
   else if (lbf && q.kind === "drive") convert = (v) => v / N_PER_LBF / M_PER_IN;
   return { quantity: q, header: `${name} (${unit})`, unit, convert };
 }
 
-/** What a table holds: the plotted quantity, or every body's read-out
- *  (every quantity of the plot's menu but the cords' tensions). */
+/** What a table holds: the plotted quantity (a spring's force or length
+ *  too, rung F.6), or every body's read-out (every quantity of the plot's
+ *  menu but the cords' tensions and the springs': a body's, as 1.6.0's). */
 export type TableKind = "plot" | "readout";
 
 /** The columns of a table of `kind` from the plot's menu `opts`, the
  *  plotted quantity's key `plotted` (null: none plotted, so no plot table). */
 export function tableColumns(kind: TableKind, opts: readonly QuantityOption[], plotted: string | null, bodies: readonly JointBody[], u: Units): Column[] {
-  const chosen = kind === "plot" ? opts.filter((o) => o.key === plotted) : opts.filter((o) => o.quantity.kind !== "tension");
+  const chosen = kind === "plot" ? opts.filter((o) => o.key === plotted) : opts.filter((o) => o.quantity.kind !== "tension" && o.quantity.kind !== "spring_force" && o.quantity.kind !== "spring_length");
   return chosen.map((o) => column(o, bodies, u));
 }
 

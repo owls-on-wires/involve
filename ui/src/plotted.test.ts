@@ -1,7 +1,7 @@
 // plotted.ts's PLOTTED held to the plot's menu (rung F.6): every kind of
 // quantity the menu can offer is the kind PLOTTED names for an array, and
 // every kind PLOTTED names is offered, on a run that has each element
-// (a cord, a slide, a driven hinge, a stop).  The other half, every
+// (a cord, a slide, a driven hinge, a stop, a spring).  The other half, every
 // tendon.npz array in PLOTTED or NOT_PLOTTED, is the Rust test
 // `every_tendon_array_is_plotted_or_listed_with_its_reason`
 // (crates/involve/tests/outputs.rs), which reads the output crate's lists.
@@ -22,7 +22,7 @@ const meta = {
 
 describe("PLOTTED against the plot's menu (F.6)", () => {
   it("offers exactly the kinds PLOTTED names, on a run with every element", () => {
-    const offered = new Set(quantityOptions(bodies, [{ name: "rope" }], meta).map((o) => o.quantity.kind));
+    const offered = new Set(quantityOptions(bodies, [{ name: "rope" }], meta, { names: ["hang"] }).map((o) => o.quantity.kind));
     expect([...offered].sort()).toEqual([...new Set(Object.values(PLOTTED))].sort());
   });
   it("lists every unplotted array with a reason, and none in both tables", () => {

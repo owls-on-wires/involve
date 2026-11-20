@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { fmtValue, frameAtX, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, series, valueAt, xOfFrame, type PlotFrame } from "./plot";
 import type { JointBody } from "./readout";
+import { tableColumns } from "./export";
+import { M_PER_IN, N_PER_LBF, STANDARD_UNITS, setUnits } from "./units";
 
 const bodies: JointBody[] = [
   { name: "Frame", kind: "fixed", axis: null, position: [0, 0, 0], quaternion: [0, 0, 0, 1], com: null },
@@ -83,5 +85,60 @@ describe("the strip (F-2)", () => {
     expect(fmtValue({ kind: "tension", cable: 0 }, 12.345, bodies)).toBe("12.3 N");
     expect(fmtValue({ kind: "speed", body: 2 }, 90, bodies)).toBe("90.000 deg/s");
     expect(fmtValue({ kind: "coordinate", body: 1 }, null, bodies)).toBe("-");
+  });
+});
+
+// ---- a spring's force and length (rung F.6, 1.7.0) ----------------------------
+
+describe("a spring's force and length (F.6)", () => {
+  const springs = { names: ["hang", "side"] };
+  // the springs a frame: hang's force rises 0.5 N a frame, its length 0.1 m + 2 mm a frame
+  const sf = (k: number): PlotFrame => ({ ...frames[k]!, springs: { force: [0.5 * k, -1], length: [0.1 + 0.002 * k, 0.05] } });
+  it("offers each spring's force and length beside the cords, once the run's springs are named", () => {
+    const o = quantityOptions(bodies, [{ name: "rope" }], null, springs);
+    expect(o.slice(0, 5).map((x) => x.key)).toEqual(["tension:0", "spring_force:0", "spring_length:0", "spring_force:1", "spring_length:1"]);
+    expect(o[1]!.label).toBe("hang: spring force, N");
+    expect(o[2]!.label).toBe("hang: spring length, mm");
+    // none before the first chunk has named them, or when they were refused
+    expect(quantityOptions(bodies, [{ name: "rope" }], null, null).some((x) => x.key.startsWith("spring"))).toBe(false);
+  });
+  it("reads the file's force in N and the length in the settings' unit; a frame without them a gap", () => {
+    expect(valueAt({ kind: "spring_force", spring: 0 }, 3, 4, sf, time, bodies)).toBe(1.5);
+    expect(valueAt({ kind: "spring_force", spring: 1 }, 3, 4, sf, time, bodies)).toBe(-1);
+    expect(valueAt({ kind: "spring_length", spring: 0 }, 2, 4, sf, time, bodies)).toBeCloseTo(104, 10); // mm
+    const v = series({ kind: "spring_force", spring: 0 }, 4, (k) => (k === 1 ? frames[k] : sf(k)), time, bodies);
+    expect(Number.isNaN(v[1])).toBe(true);
+    expect(v[2]).toBe(1);
+    const nan = (k: number): PlotFrame => ({ ...frames[k]!, springs: { force: [NaN], length: [NaN] } });
+    expect(valueAt({ kind: "spring_length", spring: 0 }, 0, 4, nan, time, bodies)).toBeNull();
+  });
+  it("words them with their units and keys them apart", () => {
+    expect(fmtValue({ kind: "spring_force", spring: 0 }, 2.5, bodies)).toBe("2.50 N");
+    expect(fmtValue({ kind: "spring_length", spring: 0 }, 104, bodies)).toMatch(/^104(\.0+)? mm$/);
+    expect(quantityKey({ kind: "spring_length", spring: 1 })).toBe("spring_length:1");
+  });
+  it("is a column of the plotted quantity's table in the settings' units, and not of the read-out's", () => {
+    const opts = quantityOptions(bodies, [{ name: "rope" }], meta, springs);
+    const [f] = tableColumns("plot", opts, "spring_force:0", bodies, STANDARD_UNITS);
+    expect(f!.header).toBe("hang: spring force (N)");
+    expect(f!.convert(N_PER_LBF)).toBe(N_PER_LBF);
+    // in pounds and inches (the menu's words are made in the units shown)
+    const lbf = { ...STANDARD_UNITS, force: "lbf" as const, length: "in" as const };
+    setUnits(lbf);
+    try {
+      const o = quantityOptions(bodies, [], null, springs);
+      const [g] = tableColumns("plot", o, "spring_force:0", bodies, lbf);
+      expect(g!.header).toBe("hang: spring force (lbf)");
+      expect(g!.convert(N_PER_LBF)).toBe(1);
+      const [h] = tableColumns("plot", o, "spring_length:0", bodies, lbf);
+      expect(h!.header).toBe("hang: spring length (in)");
+      expect(valueAt({ kind: "spring_length", spring: 0 }, 0, 4, sf, time, bodies)).toBeCloseTo(0.1 / M_PER_IN, 12);
+    } finally {
+      setUnits({ ...STANDARD_UNITS });
+    }
+    const [l] = tableColumns("plot", opts, "spring_length:1", bodies, STANDARD_UNITS);
+    expect(l!.header).toBe("side: spring length (mm)");
+    expect(l!.convert(50)).toBe(50);
+    expect(tableColumns("readout", opts, null, bodies, STANDARD_UNITS).map((c) => c.quantity.kind)).not.toContain("spring_force");
   });
 });
