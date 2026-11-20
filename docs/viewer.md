@@ -236,7 +236,10 @@ pointer's read-out finds it (the grab; Blender's Auto Depth, the
 grab-pan of Onshape and Fusion 360): a drag keeps the point it grabbed
 under the pointer, however far behind the point the view looks at it
 lies, and each step of the wheel or a pinch closes the distance to it
-by the step, so a part far behind that point is reached. Over empty
+by the step, so a part far behind that point is reached. A middle-button
+drag started over one still zooms straight ahead, but closes on that
+part's depth at the drag's rate rather than on the point the view looks
+at, so it does not crawl after a deep zoom either. Over empty
 space, and in the orthographic view (where every depth moves alike),
 they go by the point the view looks at, as before. A double-click (or a double tap)
 on a body or a cord fixes the point the view turns about under the

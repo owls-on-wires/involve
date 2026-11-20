@@ -125,7 +125,9 @@ patch" at its site and listed in its header:
   the surface under it (the viewer's hover pick): a pan is measured at
   that depth instead of the target's distance (r160's), so the point
   grabbed stays under the pointer, and a zoom in closes on that surface by
-  its step. Null from `onGrab` leaves r160's arithmetic. Tested on the
+  its step. The middle-drag (a dolly straight ahead, toward the target)
+  asks `onGrab` at its start and closes on that depth at the drag's rate
+  (`axisStep`), the target kept until the inner bound. Null from `onGrab` leaves r160's arithmetic. Tested on the
   file itself by `ui/src/camera.test.ts`, in the app by
   `ui/e2e/camera.spec.ts`.
 

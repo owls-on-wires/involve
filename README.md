@@ -151,8 +151,9 @@ the pointer: point at a part and scroll to close in on it. Over a part,
 a pan and the wheel take their depth from it: a drag keeps the point it
 grabbed under the pointer, and the wheel closes on the part under the
 pointer by its step, past the zoom's inner bound too, where the point the
-view looks at is carried ahead (over empty space they go by that point,
-as before). The view turns about the model's centre, wherever a pan has
+view looks at is carried ahead; a middle-drag over a part still zooms
+straight ahead, at the rate of the part's depth (over empty space they
+go by the point the view looks at, as before). The view turns about the model's centre, wherever a pan has
 moved it.
 Double-click a part or a cord to turn the view about that point instead
 (a ring marks it while the view turns); Reset view, or a double-click
