@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { BOX_MIN_CONTRAST, LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, MIN_DELTA_E, PALETTES, SPREAD_LEVELS, bodyColour, bodyMarks, boxColour, boxMark, boxShows, cableColour, closestPair, colourSpread, colourWords, contrast, cordMarks, deltaE, deltaE2000, inkOrPaper, lineMarkColour, lineMarkHolds, lineMarkShows, lineMarkStandsOff, lit, litFactors, markHoldsEdgesLit, rgbToLab, seenOver, springColour, tensionColours, withEmissive } from "./theme";
+import { BOX_MIN_CONTRAST, LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, MIN_DELTA_E, PALETTES, SPREAD_LEVELS, bodyColour, bodyMarks, boxColour, boxMark, boxShows, cableColour, closestPair, colourSpread, colourWords, contrast, cordMarks, deltaE, deltaE2000, FALLBACK_HUES, fallbackCandidates, fallbackMargin, fallbackMark, lineMarkColour, lineMarkHolds, lineMarkShows, lineMarkStandsOff, lit, litFactors, markHoldsEdgesLit, rgbToLab, seenOver, springColour, tensionColours, withEmissive } from "./theme";
 import { hexToRgb } from "./tension";
 import { LOAD_RAMP, SLACK_COLOUR, STORED_COLOUR } from "./tension";
 
@@ -139,20 +139,22 @@ describe("the marks over any colour (question 5 ruled (a): the colour drawn as g
       expect(edgesLost.length).toBeGreaterThan(0);
       expect(boxLost.length).toBeGreaterThan(0);
     });
-    it(`${name}: the selection box and the event's box show over every colour of the spread (CIEDE2000 >= ${MIN_DELTA_E} off the body, WCAG >= ${BOX_MIN_CONTRAST} off the background; a fallback to ink or paper ${MIN_DELTA_E} off the body)`, () => {
+    it(`${name}: the selection box and the event's box show over every colour of the spread (CIEDE2000 >= ${MIN_DELTA_E} off the body, WCAG >= ${BOX_MIN_CONTRAST} off the background; a fallback one of the candidates, opaque, holding both)`, () => {
       const lost: string[] = [];
-      let fallbacks = 0;
+      const taken: Record<string, number> = {};
       for (const c of spread) {
         for (const [what, mark, emissive] of [["selection", p.selection, MARK_EMISSIVE.selected], ["event", p.eventMark, "#000000"]] as const) {
           const b = boxMark(p, mark, c, emissive);
-          const seen = withEmissive(lit(c, litFactors()[1]!), emissive);
           if (b.chosen === "fallback") {
-            fallbacks++;
-            if (![p.ink, p.paper].includes(b.colour) || deltaE(b.colour, seen) < MIN_DELTA_E) lost.push(`${what} on ${c} (fallback ${b.colour})`);
-          } else if (!boxShows(p, b.colour, c, emissive)) lost.push(`${what} on ${c}`);
+            const n = candidateName(p, mark, b.colour);
+            taken[n] = (taken[n] ?? 0) + 1;
+            if (!fallbackCandidates(p, mark).includes(b.colour)) lost.push(`${what} on ${c} (fallback ${b.colour} not a candidate)`);
+          }
+          // both conditions, whatever was chosen (boxShows asks both)
+          if (!boxShows(p, b.colour, c, emissive)) lost.push(`${what} ${b.colour} (${b.chosen}) on ${c}`);
         }
       }
-      console.log(`${name}: of ${spread.length} colours, the boxes fall back to ink or paper on ${fallbacks}`);
+      console.log(`${name}: of ${spread.length} colours, the boxes' fallbacks by candidate ${JSON.stringify(taken)}`);
       expect(lost).toEqual([]);
     });
     it(`${name}: the box keeps its palette colour where that shows, and its hue's side of the background`, () => {
@@ -185,24 +187,25 @@ describe("the marks over any colour (question 5 ruled (a): the colour drawn as g
       console.log(`${name}: the kinds' marks ${JSON.stringify(kindColours().map((k) => [k, bodyMarks(p, bodyColour({ colour: k }))]))}; the fixed marks would lose ${JSON.stringify(fixedLost)}; the fixed box off a selected slide body ${slide.toFixed(1)}`);
       expect(lost).toEqual([]);
     });
-    it(`${name}: a line's marks (the selection's sleeve, the event's sleeve and dot) hold over every colour of the spread and every colour a tension gives a cord, as a tube and as a hairline, measured as seen (a sleeve on its ${MARK_SLEEVE_OPACITY} blend), falling back to ink or paper where no step shows`, () => {
+    it(`${name}: a line's marks (the selection's sleeve, the event's sleeve and dot) hold over every colour of the spread and every colour a tension gives a cord, as a tube and as a hairline, measured as seen (a sleeve on its ${MARK_SLEEVE_OPACITY} blend), a fallback one of the candidates, opaque, ${MIN_DELTA_E} off the line and ${BOX_MIN_CONTRAST}:1 off the background`, () => {
       const lost: string[] = [];
       const tension = tensionColours(p);
       const report: string[] = [];
+      const marks = { selection: p.selection, event: p.eventMark, eventDot: p.eventMark } as const;
       for (const drawn of ["tube", "hairline"] as const) {
-        const fallbacks = { selection: 0, event: 0, eventDot: 0 };
-        // fallbacks in the paper where the ink does not stand off the line:
-        // seen on the line, not round it (a documented limit)
-        let paperOnBackground = 0;
+        const taken = { selection: {} as Record<string, number>, event: {} as Record<string, number>, eventDot: {} as Record<string, number> };
         let moved = 0;
         let opaqueWouldPass = 0;
         for (const c of [...spread, ...tension]) {
           const m = cordMarks(p, c, drawn);
           for (const k of ["selection", "event", "eventDot"] as const) {
-            if (!lineMarkHolds(p, m[k], c, drawn)) lost.push(`${k} ${m[k].colour} (${m[k].chosen}) on ${c} (${drawn})`);
+            if (!lineMarkHolds(p, m[k], marks[k], c, drawn)) lost.push(`${k} ${m[k].colour} (${m[k].chosen}) on ${c} (${drawn})`);
+            // both conditions asked of every mark as drawn: off the line as
+            // seen (on its blend) and off the background (on its blend)
+            if (!lineMarkShows(p, m[k].colour, c, drawn, m[k].opacity)) lost.push(`${k} ${m[k].colour} (${m[k].chosen}) on ${c} (${drawn}): not seen`);
             if (m[k].chosen === "fallback") {
-              fallbacks[k]++;
-              if (contrast(m[k].colour, p.background) < BOX_MIN_CONTRAST) paperOnBackground++;
+              const n = candidateName(p, marks[k], m[k].colour);
+              taken[k][n] = (taken[k][n] ?? 0) + 1;
               expect(m[k].opacity, "a fallback is drawn opaque").toBe(1);
             }
           }
@@ -213,7 +216,7 @@ describe("the marks over any colour (question 5 ruled (a): the colour drawn as g
         }
         for (const c of tension) if (cordMarks(p, c, drawn).selection.chosen !== "palette" || cordMarks(p, c, drawn).event.chosen !== "palette") moved++;
         const fixedLost = [...spread, ...tension].filter((c) => !lineMarkShows(p, p.eventMark, c, drawn) || !lineMarkShows(p, p.selection, c, drawn));
-        report.push(`${drawn}: the palette's fixed sleeves lose ${fixedLost.length}; the selection's blue measured opaque would pass on ${opaqueWouldPass} where its blend fails; the measured marks move off the palette's on ${moved} of the tension's; fall back to ink or paper: selection ${fallbacks.selection}, event ${fallbacks.event}, event's dot ${fallbacks.eventDot}, of them the paper, not held off the background, ${paperOnBackground}`);
+        report.push(`${drawn}: the palette's fixed sleeves lose ${fixedLost.length}; the selection's blue measured opaque would pass on ${opaqueWouldPass} where its blend fails; the measured marks move off the palette's on ${moved} of the tension's; fallbacks by candidate: selection ${JSON.stringify(taken.selection)}, event ${JSON.stringify(taken.event)}, event's dot ${JSON.stringify(taken.eventDot)}`);
         expect(fixedLost.length).toBeGreaterThan(0);
       }
       console.log(`${name}: of ${spread.length} spread and ${tension.length} tension colours: ${report.join("; ")}`);
@@ -228,16 +231,17 @@ describe("the marks over any colour (question 5 ruled (a): the colour drawn as g
 
 describe("attempt 2's lost marks (the verifier's defect 1 and question 2)", () => {
   const p = PALETTES.light;
-  it("the light selection blue over a blue-grey tube: no step shows, so ink or paper, opaque, stands off it at every light", () => {
+  it("the light selection blue over a blue-grey tube: no step shows, so a candidate, opaque, stands off it at every light and off the background", () => {
     for (const c of ["#6d92b6", "#5d8bb9", "#4992b6"]) {
       const m = cordMarks(p, c, "tube").selection;
       const seen = litFactors().map((f) => lit(c, f));
-      console.log(`${c}: the selection's sleeve ${m.colour} (${m.chosen}, opacity ${m.opacity}); ΔE off the tube at the three lights ${seen.map((u) => deltaE(seenOver(m.colour, u, m.opacity), u).toFixed(1)).join("/")}`);
+      console.log(`${c}: the selection's sleeve ${m.colour} (${m.chosen}, opacity ${m.opacity}); ΔE off the tube at the three lights ${seen.map((u) => deltaE(seenOver(m.colour, u, m.opacity), u).toFixed(1)).join("/")}; contrast off the background ${contrast(m.colour, p.background).toFixed(2)}`);
       expect(m.chosen).toBe("fallback");
       expect(m.opacity).toBe(1);
-      expect([p.ink, p.paper]).toContain(m.colour);
+      expect(fallbackCandidates(p, p.selection)).toContain(m.colour);
       expect(lineMarkStandsOff(m.colour, c, "tube", 1)).toBe(true);
-      expect(lineMarkHolds(p, m, c, "tube")).toBe(true);
+      expect(contrast(m.colour, p.background)).toBeGreaterThanOrEqual(BOX_MIN_CONTRAST);
+      expect(lineMarkHolds(p, m, p.selection, c, "tube")).toBe(true);
     }
   });
   it("a sleeve is measured on its blend: the palette's blue over a tube nearer it seen at 0.55 than opaque", () => {
@@ -250,25 +254,61 @@ describe("attempt 2's lost marks (the verifier's defect 1 and question 2)", () =
     expect(seenOver(p.selection, lit(c, 1), 1)).toEqual(hexToRgb(p.selection));
     expect(seenOver(p.selection, hexToRgb(c), 0)).toEqual(hexToRgb(c));
   });
-  it("ink or paper: the farther that shows (off the colour and the background), else the farther", () => {
-    for (const t of Object.values(PALETTES)) expect([t.ink, t.paper].sort()).toEqual(["#000000", "#ffffff"]);
+});
+
+describe("the fallback's candidates (the ruling on attempt 3's question 4)", () => {
+  it("are, in order, the palette's mark, the ink, the paper, the event mark, then the hues", () => {
+    for (const p of Object.values(PALETTES)) {
+      expect([p.ink, p.paper].sort()).toEqual(["#000000", "#ffffff"]);
+      expect(fallbackCandidates(p, p.selection)).toEqual([...new Set([p.selection, p.ink, p.paper, p.eventMark, ...FALLBACK_HUES])]);
+    }
+  });
+  it("the first that stands off the line and the background, not the paper on its own background (attempt 3's defect 1)", () => {
     const d = PALETTES.dark;
     const l = PALETTES.light;
-    // on a dark colour the white; on a light one the black where it is the
-    // ink (light theme), the white ink where the black is the dark theme's
-    // background and the white still stands off it
-    expect(inkOrPaper(d, [hexToRgb("#101040")])).toBe("#ffffff");
-    expect(inkOrPaper(l, [hexToRgb("#ffff00")])).toBe("#000000");
-    expect(inkOrPaper(d, [hexToRgb("#e879f9")])).toBe(d.ink);
-    // the farther alone where neither shows: the light theme's blue-grey
-    // tube, the black too near its darkest light, the white the paper
-    expect(inkOrPaper(l, litFactors().map((f) => lit("#6d92b6", f)))).toBe(l.paper);
+    // attempt 3's cases: a black cable on the light theme, a white one on
+    // the dark, both as tubes; the paper was drawn and hid the cord
+    for (const [p, c] of [[l, "#000000"], [d, "#ffffff"]] as const) {
+      for (const drawn of ["tube", "hairline"] as const) {
+        const m = cordMarks(p, c, drawn);
+        for (const [k, mark] of [["selection", p.selection], ["event", p.eventMark], ["eventDot", p.eventMark]] as const) {
+          console.log(`${p === d ? "dark" : "light"} ${c} ${drawn} ${k}: ${m[k].colour} (${m[k].chosen}, opacity ${m[k].opacity})`);
+          expect(m[k].colour, `${c} ${drawn} ${k}`).not.toBe(p.paper);
+          expect(lineMarkHolds(p, m[k], mark, c, drawn)).toBe(true);
+        }
+      }
+    }
+    // the order: on a dark colour on the dark theme, the palette's blue
+    // first; the ink only where the blue is too near
+    expect(fallbackMark(d, d.selection, [hexToRgb("#101040")])).toBe(d.selection);
+    expect(fallbackMark(d, d.selection, [hexToRgb(d.selection)])).toBe(d.ink);
+    // the paper is never taken where it is the background's colour
+    for (const p of [d, l]) expect(fallbackMargin(p, p.paper, [hexToRgb("#808080")])).toBeLessThan(1);
   });
 });
+
+/** A fallback's name in the printout: which candidate it is. */
+function candidateName(p: (typeof PALETTES)["dark"], mark: string, colour: string): string {
+  if (colour === mark) return "palette's mark";
+  if (colour === p.ink) return "ink";
+  if (colour === p.paper) return "paper";
+  if (colour === p.eventMark) return "event mark";
+  return `hue ${colour}`;
+}
 
 describe("the README's words on the marks' grid", () => {
   it("say the grid the tests measure over (SPREAD_LEVELS), not a number typed beside it", () => {
     const readme = fs.readFileSync(path.join(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
     expect(readme).toContain(`a grid of ${SPREAD_LEVELS ** 3} colours (${SPREAD_LEVELS} levels a channel)`);
+  });
+  it("name the fallback's hues (FALLBACK_HUES) and hold their two examples", () => {
+    const readme = fs.readFileSync(path.join(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
+    for (const h of FALLBACK_HUES) expect(readme).toContain(`(${h})`);
+    expect(readme).toContain("on a black cable in the light theme the selection's blue, on a light blue-grey one the red");
+    const l = PALETTES.light;
+    expect(cordMarks(l, "#000000", "tube").selection).toEqual({ colour: l.selection, opacity: 1, chosen: "fallback" });
+    expect(cordMarks(l, "#6d92b6", "tube").selection).toEqual({ colour: FALLBACK_HUES[0], opacity: 1, chosen: "fallback" });
+    expect(PALETTES.dark.ink).toBe("#ffffff");
+    expect(l.ink).toBe("#000000");
   });
 });

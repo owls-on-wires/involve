@@ -75,12 +75,12 @@ export interface Palette {
    *  cord is drawn in (the ramp's reds and oranges, slack's cyan, the
    *  route's grey), so a spring is not taken for a loaded cord. */
   spring: string;
-  /** The last resort of a mark that no step of its palette colour shows
-   *  on (rung F.9, the owner's delegate's ruling on attempt 2): the
-   *  theme's ink and paper, near white and near black, the one farther
-   *  from the colour as seen (`inkOrPaper`).  Pure white and black, so that
-   *  one of them always stands MIN_DELTA_E off any colour (theme.test
-   *  counts the fallbacks over the grid and fails on one that does not). */
+  /** The theme's ink and paper (rung F.9): near white and near black,
+   *  two of the candidates a mark that no step of its palette colour
+   *  shows on falls back to (`fallbackCandidates`, after the palette's
+   *  own mark).  The paper is the background's side (the dark theme's is
+   *  its black), so it is taken only where it stands off the background
+   *  too (`fallbackMark`). */
   ink: string;
   paper: string;
 }
@@ -444,8 +444,10 @@ export function markHoldsEdgesLit(p: Palette, colour: string, emissive: string, 
 
 /** Which a mark is (rung F.9, the owner's delegate's ruling on attempt
  *  2): the palette's own colour where it shows, a step of it toward white
- *  or black, or, where no step shows, the theme's ink or paper (never
- *  silent: the tests count the fallbacks). */
+ *  or black, or, where no step shows, the first of the fallback's
+ *  candidates that stands off both what it is drawn over and the
+ *  background (`fallbackMark`; never silent: the tests count the
+ *  fallbacks by candidate). */
 export type MarkChoice = "palette" | "step" | "fallback";
 
 /** A mark's colour and which it is. */
@@ -454,30 +456,61 @@ export interface ChosenMark {
   chosen: MarkChoice;
 }
 
-/** The theme's ink or paper (`Palette.ink`, `paper`), whichever is
- *  farther from `seen` (CIEDE2000; a line's or a body's colours as seen,
- *  the least of its distances to each): the last resort of a mark.  Of
- *  the two, the farther that shows, MIN_DELTA_E off `seen` and
- *  BOX_MIN_CONTRAST off the background; the farther alone only where
- *  neither shows so.  The paper is the background or next to it (the dark
- *  theme's is its black), so the farther alone gave a selected magenta
- *  coil, drawn as the hairline on black, a black sleeve: the coil cut
- *  where it was marked, and nothing seen round it (selection.spec's
- *  spring, attempt 3 of F.9: its pixel unchanged).  The ruling's "that
- *  always shows" is kept by asking the background too; theme.test counts
- *  the fallbacks where neither shows. */
-export function inkOrPaper(p: Palette, seen: readonly RGB[]): string {
-  const least = (m: string): number => Math.min(...seen.map((u) => deltaE(m, u)));
-  const both = [p.ink, p.paper].sort((a, b) => least(b) - least(a));
-  return both.find((m) => least(m) >= MIN_DELTA_E && contrast(m, p.background) >= BOX_MIN_CONTRAST) ?? both[0]!;
+/** The candidates a mark's last resort is taken from (rung F.9, the
+ *  owner's delegate's ruling on attempt 3's question 4), each drawn
+ *  opaque, in this order: the palette's mark (`mark`: the selection blue,
+ *  the event's colour or the marked edges' grey), the theme's ink, its
+ *  paper, its event mark, then FALLBACK_HUES.  Attempt 3 offered only ink
+ *  and paper: where neither stood off both the line and the background
+ *  it took the paper, the background's own colour, and the opaque sleeve
+ *  hid the selected cord (a black cable on the light theme). */
+export function fallbackCandidates(p: Palette, mark: string): string[] {
+  return [...new Set([mark, p.ink, p.paper, p.eventMark, ...FALLBACK_HUES])];
+}
+
+/** Saturated hues appended to the candidates (the ruling allows it "if
+ *  the grid needs them"); theme.test prints how many colours take each.
+ *  The four ruled candidates left unserved 58 of the dark theme's grid
+ *  colours (pale yellows as a hairline: the white ink too near, the blue
+ *  and the amber too) and 149 of the light theme's (blue-greys lit as a
+ *  tube, from about L 30 to 70: the black too near the darkest light, the
+ *  white paper the background's, the blue and the violet the tube's own
+ *  hues).  Searched over the 16-level grid (rung F.9, attempt 4's scratch
+ *  probe), the one pure red serves every one of them in both themes: a
+ *  hue no blue-grey or pale yellow is near, light enough on black and
+ *  dark enough on the light grey.  It is taken only where the four fail. */
+export const FALLBACK_HUES: readonly string[] = ["#ff0000"];
+
+/** How far an opaque `candidate` stands from `seen` (the colours a line or
+ *  a body is seen in) and from the background, as the smaller of the two
+ *  margins, each over its own threshold: least CIEDE2000 / MIN_DELTA_E,
+ *  WCAG contrast / BOX_MIN_CONTRAST.  At least 1: it shows on both. */
+export function fallbackMargin(p: Palette, candidate: string, seen: readonly RGB[]): number {
+  const dE = Math.min(...seen.map((u) => deltaE(candidate, u)));
+  return Math.min(dE / MIN_DELTA_E, contrast(candidate, p.background) / BOX_MIN_CONTRAST);
+}
+
+/** A mark's last resort (rung F.9, the ruling on attempt 3's question 4):
+ *  the first of `fallbackCandidates` that stands, opaque, MIN_DELTA_E off
+ *  every colour in `seen` and BOX_MIN_CONTRAST off the background
+ *  (`fallbackMargin` >= 1); where none does, the one with the largest
+ *  margin, which the tests catch (they ask both conditions of every
+ *  mark).  Like CSS Color 6's `color-contrast()`: the first of a list that
+ *  meets the target, else the best. */
+export function fallbackMark(p: Palette, mark: string, seen: readonly RGB[]): string {
+  const list = fallbackCandidates(p, mark);
+  const first = list.find((c) => fallbackMargin(p, c, seen) >= 1);
+  if (first !== undefined) return first;
+  return list.reduce((best, c) => (fallbackMargin(p, c, seen) > fallbackMargin(p, best, seen) ? c : best));
 }
 
 /** A marked body's edges (rung F.9), and which they are: the palette's
  *  `markedEdges` where they hold on the body's colour lit every way, for
  *  both marks; else white or black, whichever holds (the one farther from
- *  the colour lit at its middle first: the step); else the theme's ink or
- *  paper, farther from the body lit at its middle (the fallback, which
- *  walk5.test counts and fails on).  Asked for every body's colour, a
+ *  the colour lit at its middle first: the step); else the first of the
+ *  fallback's candidates that stands off the body lit at its middle and
+ *  the background (`fallbackMark`; walk5.test counts the fallbacks by
+ *  candidate and fails on one that does not hold).  Asked for every body's colour, a
  *  kind's as well as a scene's (bodyMarks). */
 export function markedEdgesMark(p: Palette, colour: string): ChosenMark {
   const holds = (m: string): boolean => Object.values(MARK_EMISSIVE).every((e) => markHoldsEdgesLit(p, colour, e, m));
@@ -485,7 +518,7 @@ export function markedEdgesMark(p: Palette, colour: string): ChosenMark {
   const mid = lit(colour, litFactors()[1]!);
   const ends = ["#ffffff", "#000000"].sort((a, b) => deltaE(b, mid) - deltaE(a, mid));
   const step = ends.find(holds);
-  return step ? { colour: step, chosen: "step" } : { colour: inkOrPaper(p, [mid]), chosen: "fallback" };
+  return step ? { colour: step, chosen: "step" } : { colour: fallbackMark(p, p.markedEdges, [mid]), chosen: "fallback" };
 }
 
 /** `markedEdgesMark`'s colour. */
@@ -517,8 +550,9 @@ export function boxShows(p: Palette, box: string, colour: string, emissive: stri
  *  `mark` (the palette's selection blue or event colour) where it shows
  *  (`boxShows`), else `mark` moved the least multiple of MARK_STEP toward
  *  white or black that shows, so the box keeps its hue's meaning, else the
- *  theme's ink or paper, farther from the body as seen (the fallback; none
- *  is taken over the 16-level grid, theme.test counts them).  `emissive`:
+ *  first candidate that shows (`fallbackMark`, opaque, off the body as
+ *  seen and the background; none is taken over the 16-level grid,
+ *  theme.test counts them).  `emissive`:
  *  the body's mark under the box (the selected body is lit toward blue). */
 export function boxMark(p: Palette, mark: string, colour: string, emissive = "#000000"): ChosenMark {
   for (let k = 0; k * MARK_STEP <= 1 + 1e-9; k++) {
@@ -527,7 +561,7 @@ export function boxMark(p: Palette, mark: string, colour: string, emissive = "#0
       if (boxShows(p, c, colour, emissive)) return { colour: c, chosen: k === 0 ? "palette" : "step" };
     }
   }
-  return { colour: inkOrPaper(p, [withEmissive(lit(colour, litFactors()[1]!), emissive)]), chosen: "fallback" };
+  return { colour: fallbackMark(p, mark, [withEmissive(lit(colour, litFactors()[1]!), emissive)]), chosen: "fallback" };
 }
 
 /** `boxMark`'s colour. */
@@ -646,14 +680,13 @@ export interface LineMark extends ChosenMark {
 /** A mark over a line of `colour` (rung F.9): `mark` where it shows at
  *  `opacity` (`lineMarkShows`), else `mark` moved the least multiple of
  *  MARK_STEP toward white or black that does, so it keeps its hue's
- *  meaning; and where no step does, the theme's ink or paper, whichever is
- *  farther from the line as seen, drawn opaque (the owner's delegate's
- *  ruling on attempt 2's defect 1: some light-theme blue-greys, #6d92b6,
- *  defeat every step of the selection blue).  Opaque, ink or paper stands
- *  MIN_DELTA_E off every colour the grid holds (theme.test); it is not
- *  held off the background (it is the paper on about half of them), so
- *  beyond the line such a sleeve may not be seen, over it it reads as a
- *  band of ink or paper. */
+ *  meaning; and where no step does, the first of the fallback's candidates
+ *  that stands MIN_DELTA_E off the line as seen and BOX_MIN_CONTRAST off
+ *  the background, drawn opaque (`fallbackMark`; the owner's delegate's
+ *  rulings on attempt 2's defect 1, some light-theme blue-greys, #6d92b6,
+ *  defeat every step of the selection blue, and on attempt 3's question
+ *  4).  The sleeve then covers the line in that colour and stands off both
+ *  it and the background (theme.test asks both of every grid colour). */
 export function lineMarkOn(p: Palette, mark: string, colour: string, drawn: LineDrawn, opacity = MARK_SLEEVE_OPACITY): LineMark {
   for (let k = 0; k * MARK_STEP <= 1 + 1e-9; k++) {
     for (const to of ["#ffffff", "#000000"]) {
@@ -661,15 +694,18 @@ export function lineMarkOn(p: Palette, mark: string, colour: string, drawn: Line
       if (lineMarkShows(p, c, colour, drawn, opacity)) return { colour: c, opacity, chosen: k === 0 ? "palette" : "step" };
     }
   }
-  return { colour: inkOrPaper(p, lineSeen(colour, drawn)), opacity: 1, chosen: "fallback" };
+  return { colour: fallbackMark(p, mark, lineSeen(colour, drawn)), opacity: 1, chosen: "fallback" };
 }
 
 /** Whether a line's mark as chosen holds (what the tests ask of every
  *  colour): the palette's or a step shows by `lineMarkShows` at its
- *  opacity; the fallback, ink or paper, stands MIN_DELTA_E off the line as
- *  seen (`lineMarkStandsOff`), the background's contrast not asked of it. */
-export function lineMarkHolds(p: Palette, m: LineMark, colour: string, drawn: LineDrawn): boolean {
-  if (m.chosen === "fallback") return (m.colour === p.ink || m.colour === p.paper) && lineMarkStandsOff(m.colour, colour, drawn, m.opacity);
+ *  opacity; the fallback is one of `fallbackCandidates`, opaque, and
+ *  stands MIN_DELTA_E off the line as seen and BOX_MIN_CONTRAST off the
+ *  background (`fallbackMargin` >= 1: both, the ruling on attempt 3's
+ *  question 4; attempt 3 asked the line alone, and passed a sleeve in the
+ *  background's colour). */
+export function lineMarkHolds(p: Palette, m: LineMark, mark: string, colour: string, drawn: LineDrawn): boolean {
+  if (m.chosen === "fallback") return m.opacity === 1 && fallbackCandidates(p, mark).includes(m.colour) && fallbackMargin(p, m.colour, lineSeen(colour, drawn)) >= 1;
   return lineMarkShows(p, m.colour, colour, drawn, m.opacity);
 }
 

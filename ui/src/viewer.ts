@@ -151,7 +151,7 @@ const SELECTED_EMISSIVE = new THREE.Color(MARK_EMISSIVE.selected).getHex();
 // each of the ruler's points (MARK_DOT_PX pixels in radius at any zoom).
 // A sleeve is drawn at theme.ts's MARK_SLEEVE_OPACITY, where its colour is
 // measured on its blend (rung F.9), and opaque where it fell back to the
-// theme's ink or paper (cordMarks says which).
+// first fallback candidate that shows (cordMarks says which).
 const MARK_BOX_MARGIN = 0.05;
 const MARK_SLEEVE_RADII = 2.5;
 const MARK_SLEEVE_PX = 8;
@@ -253,7 +253,7 @@ const PIVOT_SHOW_RAD = 1e-5;
 
 
 /** A sleeve's or dot's material in a measured mark's colour and opacity
- *  (rung F.9: a fallback to ink or paper is opaque). */
+ *  (rung F.9: a fallback candidate is opaque). */
 function paintMark(m: THREE.MeshBasicMaterial, mark: LineMark): void {
   m.color.set(mark.colour);
   m.opacity = mark.opacity;

@@ -10,7 +10,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { eventHint, eventLine, eventValueWords, eventValues, flagOf } from "./events";
 import { STANDARD_UNITS, fmtAngle, fmtNumber, fmtTime, frameStep, setUnits, timeDecimals } from "./units";
-import { MARK_EMISSIVE, PALETTES, SPREAD_LEVELS, bodyMarks, colourSpread, deltaE, lit, litFactors, markHoldsEdges, markedEdgesMark, withEmissive } from "./theme";
+import { MARK_EMISSIVE, PALETTES, SPREAD_LEVELS, bodyMarks, colourSpread, deltaE, fallbackCandidates, fallbackMargin, lit, litFactors, markHoldsEdges, markedEdgesMark, withEmissive } from "./theme";
 import { axisSum, f32Ulp, rate, rateFloor, readout, type JointBody } from "./readout";
 import { END_SNAP_PX, frameAtX } from "./plot";
 import { moreBelow } from "./layout";
@@ -90,7 +90,7 @@ describe("a marked body's edges (item 3)", () => {
   // 5 ruled (a)), so the marked edges are measured over a generated spread
   // of colours, each lit across the view's range (theme.ts litFactors),
   // as well as over the palettes' colours the spread holds
-  it(`over the generated spread of colours (${SPREAD_LEVELS} levels a channel) and the kinds' colours, lit every way, each theme's marked edges hold (markedEdgesMark, any source), the fallbacks to ink or paper counted`, () => {
+  it(`over the generated spread of colours (${SPREAD_LEVELS} levels a channel) and the kinds' colours, lit every way, each theme's marked edges hold (markedEdgesMark, any source), the fallbacks counted by candidate`, () => {
     // the kinds' colours from the server's table (crates/viewer/src/app.rs), read, not typed
     const app = fs.readFileSync(path.join(__dirname, "..", "..", "crates", "viewer", "src", "app.rs"), "utf8");
     const kinds = [...app.matchAll(/\("(?:fixed|free|slide|hinge|driven)", "(#[0-9a-f]{6})"\)/g)].map((m) => m[1]!);
@@ -100,20 +100,26 @@ describe("a marked body's edges (item 3)", () => {
       const p = PALETTES[theme];
       const lost: string[] = [];
       let moved = 0;
-      let fallbacks = 0;
+      const fallbacks: Record<string, number> = {};
       for (const c of spread) {
         const edges = bodyMarks(p, { colour: c, source: kinds.includes(c) ? "kind" : "scene" }).edges;
         if (edges !== p.markedEdges) moved++;
-        // a fallback is ink or paper where neither white nor black held:
-        // counted, and lost by the measure below if it does not hold
-        if (markedEdgesMark(p, c).chosen === "fallback") fallbacks++;
+        // a fallback is a candidate (the ruling on attempt 3's question 4)
+        // where neither white nor black held: counted by candidate, and
+        // lost if it is not one, does not stand off the body lit at its
+        // middle and the background, or does not hold the edges below
+        const m = markedEdgesMark(p, c);
+        if (m.chosen === "fallback") {
+          fallbacks[m.colour] = (fallbacks[m.colour] ?? 0) + 1;
+          if (!fallbackCandidates(p, p.markedEdges).includes(m.colour) || fallbackMargin(p, m.colour, [lit(c, litFactors()[1]!)]) < 1) lost.push(`${c}: fallback ${m.colour} not seen`);
+        }
         for (const mark of ["hovered", "selected"] as const)
           for (const f of litFactors()) {
             const r = markHoldsEdges(p, lit(c, f), MARK_EMISSIVE[mark], 15, edges);
             if (!r.holds) lost.push(`${c} ${mark} lit ${f.toFixed(3)}: ${r.before.toFixed(1)} -> ${r.after.toFixed(1)}`);
           }
       }
-      console.log(`${theme}: ${spread.length} colours, ${moved} given other marked edges than the palette's, ${fallbacks} fall back to ink or paper`);
+      console.log(`${theme}: ${spread.length} colours, ${moved} given other marked edges than the palette's, fallbacks by candidate ${JSON.stringify(fallbacks)}`);
       expect(lost, theme).toEqual([]);
       // and the palette's own edges would have lost some: the rule is needed
       expect(moved).toBeGreaterThan(0);

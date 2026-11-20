@@ -524,15 +524,17 @@ every light, or, where the tube is too thin on screen, the hairline in
 the colour as given (so the event's amber is never drawn on a cord the
 scene colours amber). A sleeve is see-through, so it is measured as it
 is seen: blended over the cord at its opacity, not as the mark alone.
-Where no step of the theme's colour shows, the mark is the theme's ink
-or paper (black or white: the farther from the element as seen of those
-that also stand off the background, else the farther), and a sleeve in
-it is drawn opaque: on some colours, a light blue-grey cord in the light
-theme among them, the selected cable's sleeve is a white band, seen on
-the cord and not round it. The tests measure each mark over a grid of
+Where no step of the theme's colour shows, the mark falls back to the
+first of a fixed list that stands off the element as seen and off the
+background: the theme's colour itself, its ink and paper (white then
+black on the dark theme, black then white on the light), the theme's
+event colour, then a pure red (#ff0000). A sleeve in it is opaque: it covers the cord
+in that colour and stands off both the cord and the background (on a
+black cable in the light theme the selection's blue, on a light
+blue-grey one the red). The tests measure each mark over a grid of
 4096 colours (16 levels a channel) and every colour of the tension's
-scale, in both themes, fail if one is lost, and print how many fell
-back to ink or paper.
+scale, in both themes, fail if one is lost or a fallback does not stand
+off both, and print how many colours took each fallback.
 
 A tendon cord is drawn as the solver models it: an arc round each wrap
 (through its whole turns: the run's `theta`), every turn wound on each

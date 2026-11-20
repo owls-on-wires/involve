@@ -250,7 +250,7 @@ test("a cable: chosen from the view and from its row, marked, read out, plotted 
     expect(rowsOf(s, "body")).toEqual([]);
     // marked in the view: the sleeve, the theme's selection colour as
     // measured on the cord as drawn (rung F.9, theme.ts cordMarks: on its
-    // blend, ink or paper where no step shows), at least MARK_SLEEVE_PX
+    // blend, a fallback candidate where no step shows), at least MARK_SLEEVE_PX
     // across where the cord is thinner
     expect(s.chosen?.kind).toBe("cable");
     expect(sleeveOf(s.chosen)).toEqual(cordMarks(PALETTES.dark, s.chosen.under.colour, s.chosen.under.drawn).selection);
