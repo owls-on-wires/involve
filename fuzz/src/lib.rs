@@ -50,7 +50,11 @@ pub fn scratch(target: &str) -> PathBuf {
 /// and its chain's numbers edited, reach the reader's chain rules and the
 /// solver's chain; and (rung E.3, 1.6.0) two of the ladder's spring
 /// scenes, `spring_preload` (a spring to the world) and `spring_cord` (a
-/// spring between two bodies, in series with a cord).
+/// spring between two bodies, in series with a cord); and (rung F.3,
+/// 1.7.0) the design check's `spring/above_solid` fixture, a version-5
+/// scene whose spring gives its `diameter`, `wire_diameter` and `turns` and
+/// whose body, cord and spring each give a `color`, so an edit reaches the
+/// sizes' and the colours' readers and bounds.
 #[must_use]
 pub fn seeds() -> &'static [(PathBuf, Json)] {
     static SEEDS: OnceLock<Vec<(PathBuf, Json)>> = OnceLock::new();
@@ -74,11 +78,14 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
             }
         }
         // rung E.3 (1.6.0): springs, one to the world and one between two
-        // bodies, so an edit reaches the springs' reader and their lay
+        // bodies, so an edit reaches the springs' reader and their lay; rung
+        // F.3 (1.7.0): a spring's sizes and the colours
         for f in [
             smoke().join("../chain/two_link.json"),
             ladders().join("spring_preload/scene.json"),
             ladders().join("spring_cord/scene.json"),
+            // rung F.3 (1.7.0): a sized, coloured spring scene
+            smoke().join("../design/spring/above_solid/scene.json"),
         ] {
             if let Ok(Ok(doc)) = std::fs::read_to_string(&f).map(|t| json::loads(&t)) {
                 out.push((f, doc));

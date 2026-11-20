@@ -13,7 +13,7 @@ it belongs to**, not only here.
 | Target | Reader | Input |
 |---|---|---|
 | `scene_json` | `Scene::parse`, `Scene::validate`, the writer read back | arbitrary text |
-| `scene_mutate` | the same, `Model::new`, the viewer's lay of the scene (`involve_viewer::lay`: a scene alone's cords as laid, `/api/nodes`; rung N.4; its springs, rung E.3) and a few steps of a run | a smoke scene, `tests/chain/two_link.json` (rung M.4b: a body's `parent`), or the ladder's `spring_preload` or `spring_cord` (rung E.3: springs), with up to three edits (`arbitrary`): a value replaced by a special number (NaN, infinity, 1e308, the bounds' edges), another type, a name, or removed or repeated |
+| `scene_mutate` | the same, `Model::new`, the viewer's lay of the scene (`involve_viewer::lay`: a scene alone's cords as laid, `/api/nodes`; rung N.4; its springs, rung E.3) and a few steps of a run | a smoke scene, `tests/chain/two_link.json` (rung M.4b: a body's `parent`), or the ladder's `spring_preload` or `spring_cord` (rung E.3: springs), or the design fixture `spring/above_solid` (rung F.3: a spring's sizes, a body's, a cord's and a spring's `color`), with up to three edits (`arbitrary`): a value replaced by a special number (NaN, infinity, 1e308, the bounds' edges), another type, a name, or removed or repeated |
 | `stl` | `read_stl` (trimesh's reading) and `read_stl_valid` (the input rules) | arbitrary bytes |
 | `viewer_mesh` | the viewer's STL reader, the weld, the decimation to a budget, IVM1 encode and decode | a budget byte and arbitrary bytes |
 | `ivm1` | `meshes::decode`, which reads the mesh cache's files | arbitrary bytes |
