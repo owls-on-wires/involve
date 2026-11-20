@@ -14,31 +14,40 @@
 // "Springs").  `ui/src/components.test.ts` holds the same rule over the
 // column's pure builder.
 //
+// Since rung F.9 each row also names its colour where it names its kind
+// (the swatch's words and the name's title), the colours derived from the
+// server's `looks=1` answers and the theme's palette.
+//
 // The root holds the spring fixture (fixtures/spring.json: two springs) as
 // a scene alone and run, and the shipped faults example run (cords, no
-// spring: its Springs section counts 0).
+// spring: its Springs section counts 0), and the colour fixture run
+// (fixtures/colour.json, rung F.9: each kind coloured and not).
 import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
+import { PALETTES, colourWords, type ColourUse } from "../src/theme";
 
 const SHOTS = path.join(OUT, "components");
 const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
 const FAULTS = path.join(REPO, "examples", "faults.iscene");
+const COLOUR = path.join(REPO, "ui", "e2e", "fixtures", "colour.json");
 
 test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { scene: "", run: "", faults: "" };
+const ids = { scene: "", run: "", faults: "", colour: "" };
 
 test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-components-"));
-  for (const d of ["alone", "run", "faults"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["alone", "run", "faults", "colour"]) fs.mkdirSync(path.join(tmp, d));
+  fs.copyFileSync(COLOUR, path.join(tmp, "colour", "scene.json"));
+  execFileSync(BINARY, ["run", path.join(tmp, "colour", "scene.json")], { stdio: "ignore" });
   fs.copyFileSync(SPRING, path.join(tmp, "alone", "scene.json"));
   fs.copyFileSync(SPRING, path.join(tmp, "run", "scene.json"));
   fs.copyFileSync(FAULTS, path.join(tmp, "faults", "faults.iscene"));
@@ -53,6 +62,7 @@ test.beforeAll(async () => {
   ids.scene = list.runs.find((r) => r.path.startsWith("alone/"))?.id ?? "";
   ids.run = list.runs.find((r) => r.path.startsWith("run/") && r.kind !== "scene")?.id ?? "";
   ids.faults = list.runs.find((r) => r.path.startsWith("faults/") && r.kind !== "scene")?.id ?? "";
+  ids.colour = list.runs.find((r) => r.path.startsWith("colour/") && r.kind !== "scene")?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -131,7 +141,7 @@ function kindsOf(answers: Record<string, unknown>[]): Map<string, string[]> {
 
 const title = (kind: string): string => kind.charAt(0).toUpperCase() + kind.slice(1);
 
-for (const which of ["scene", "run", "faults"] as const) {
+for (const which of ["scene", "run", "faults", "colour"] as const) {
   test(`the column lists every kind the server reports, a row an element: ${which}`, async ({ browser }) => {
     const id = ids[which];
     const q = `run=${encodeURIComponent(id)}`;
@@ -149,6 +159,29 @@ for (const which of ["scene", "run", "faults"] as const) {
       expect(s, `${which}: a section "${title(kind)}" for the ${names.length} ${kind} the server reports (${names.join(", ")}); the column has ${column.map((c) => `"${c.title}"`).join(", ")}`).toBeDefined();
       expect(s!.count, `${which}: ${kind}' count`).toBe(String(names.length));
       expect(s!.names, `${which}: ${kind}' rows, one an element, in order`).toEqual(names);
+    }
+    // rung F.9: each row names its colour where it names its kind, from
+    // the server's colours (`looks=1`) and the theme's palette: a body's
+    // scene colour or its kind's, a cable by tension in a run (the
+    // default) or its scene colour or the route's grey alone, a spring's
+    // scene colour or the theme's magenta
+    const lrun = (await (await fetch(`${server.url}api/run?${q}&chain=1&looks=1`)).json()) as { kind: string; bodies: { colour: string; color: string | null }[]; cables: { color: string | null }[] };
+    const lnodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&looks=1`)).json()) as { springs: { color: string | null }[] };
+    const pal = PALETTES[(await p.ev<string>("document.documentElement.dataset.theme")) === "light" ? "light" : "dark"];
+    const alone = lrun.kind !== "trajectory";
+    const want: Record<string, ColourUse[]> = {
+      bodyList: lrun.bodies.map((b) => (b.color ? { colour: b.color, source: "scene" } : { colour: b.colour, source: "kind" })),
+      cableList: lrun.cables.map((c) => (!alone ? { colour: null, source: "tension" } : c.color ? { colour: c.color, source: "scene" } : { colour: pal.route, source: "route" })),
+      springList: lnodes.springs.map((sp) => (sp.color ? { colour: sp.color, source: "scene" } : { colour: pal.spring, source: "viewer" })),
+    };
+    const rows = (await p.ev<any>("window.__involve.colours()")).rows as Record<string, { colour: string; source: string; words: string; name: string }[]>;
+    for (const [list, uses] of Object.entries(want)) {
+      expect(rows[list]!.length, `${which}: ${list}`).toBe(uses.length);
+      uses.forEach((u, i) => {
+        expect(rows[list]![i]!.source, `${which}: ${list} ${i}`).toBe(u.source);
+        expect(rows[list]![i]!.words, `${which}: ${list} ${i}: the swatch names its colour`).toBe(colourWords(u));
+        expect(rows[list]![i]!.name, `${which}: ${list} ${i}: the name's title names its colour`).toContain(colourWords(u));
+      });
     }
     await p.shot(`column-${which}`);
     expect(p.errors, p.errors.join("\n")).toEqual([]);

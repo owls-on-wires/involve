@@ -1,0 +1,359 @@
+// Colours from the scene (rung F.9, 1.7.0, item 13's app half): a scene
+// may give a body, a cable and a spring its own `color` (rung F.3, served
+// with `looks=1`, F.4), and the viewer draws it as given (question 5 ruled
+// (a)).  On fixtures/colour.json (some elements coloured, some not, each
+// kind both ways), run and as a scene alone:
+//
+// - each body drawn in its scene colour, else its kind's, and its row's
+//   swatch showing the colour used and saying where it came from;
+// - the cables by tension by default; the View's "colour cables by: scene"
+//   draws each in its scene colour, the route's grey where it has none,
+//   and a scene alone draws them so whatever the menu says;
+// - each spring in its colour, else the theme's magenta;
+// - a body in the dark theme's own selection blue gets a box that is not
+//   that blue (theme.ts boxColour), a body by its kind keeps the palette's;
+// - the hover and the CSV export name the colour where they name the
+//   element;
+// - screenshots in both themes and at 360 px, to out/e2e/colour/.
+//
+// Every expected colour comes from the server's own answers (`/api/run
+// ?looks=1`, `/api/nodes?springs=1&looks=1`) or the theme's palette, never
+// typed here.
+import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
+import { parseCsv } from "../src/export";
+import { PALETTES, colourWords, type ColourUse } from "../src/theme";
+
+const SHOTS = path.join(OUT, "colour");
+const COLOUR = path.join(REPO, "ui", "e2e", "fixtures", "colour.json");
+
+test.describe.configure({ mode: "serial" });
+
+let server: Server;
+let tmp: string;
+const ids = { scene: "", run: "" };
+
+test.beforeAll(async () => {
+  test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
+  test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-colour-"));
+  for (const d of ["alone", "run"]) {
+    fs.mkdirSync(path.join(tmp, d));
+    fs.copyFileSync(COLOUR, path.join(tmp, d, "scene.json"));
+  }
+  execFileSync(BINARY, ["run", path.join(tmp, "run", "scene.json")], { stdio: "ignore" });
+  server = await startServer([tmp]);
+  const list = (await (await fetch(server.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
+  ids.scene = list.runs.find((r) => r.path.startsWith("alone/"))?.id ?? "";
+  ids.run = list.runs.find((r) => r.path.startsWith("run/") && r.kind !== "scene")?.id ?? "";
+  for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
+  fs.mkdirSync(SHOTS, { recursive: true });
+});
+
+test.afterAll(async () => {
+  await server?.stop();
+  if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+interface Looks {
+  bodies: { name: string; colour: string; color: string | null }[];
+  cables: { name: string; color: string | null }[];
+  springs: { name: string; color: string | null }[];
+}
+
+/** The server's colours for a run, as the viewer asks them. */
+async function looks(id: string): Promise<Looks> {
+  const q = `run=${encodeURIComponent(id)}`;
+  const run = (await (await fetch(`${server.url}api/run?${q}&chain=1&looks=1`)).json()) as Looks;
+  const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&looks=1`)).json()) as { springs: Looks["springs"] };
+  return { bodies: run.bodies, cables: run.cables, springs: nodes.springs };
+}
+
+class Page {
+  ctx!: BrowserContext;
+  page!: PwPage;
+  errors: string[] = [];
+  static async make(browser: Browser, opts: BrowserContextOptions = {}): Promise<Page> {
+    const p = new Page();
+    p.ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, ...opts });
+    p.page = await p.ctx.newPage();
+    p.page.on("console", (m) => {
+      if (m.type() === "error") p.errors.push(m.text());
+    });
+    p.page.on("pageerror", (e) => p.errors.push(String(e)));
+    return p;
+  }
+  async open(id: string): Promise<void> {
+    await this.page.goto(`${server.url}?run=${encodeURIComponent(id)}`);
+    await this.page.waitForFunction(
+      "(() => { const s = window.__involve && window.__involve.state(); return s && s.run && (s.error || (s.ready && s.complete)) && window.__involve.springs().info.length > 0; })()",
+      undefined,
+      { timeout: 120_000 },
+    );
+    await this.page.waitForTimeout(300);
+    expect((await this.ev<any>("window.__involve.state()")).error).toBeNull();
+  }
+  ev<T = any>(js: string): Promise<T> {
+    return this.page.evaluate(js) as Promise<T>;
+  }
+  colours(): Promise<any> {
+    return this.ev("window.__involve.colours()");
+  }
+  theme(): Promise<"dark" | "light"> {
+    return this.ev("document.documentElement.dataset.theme");
+  }
+  shot(name: string): Promise<Buffer> {
+    return shoot(this.page, path.join(SHOTS, `${name}.png`));
+  }
+  close(): Promise<void> {
+    return this.ctx.close();
+  }
+}
+
+/** What each row's swatch must say, from the server's answer and the
+ *  palette: a body's scene colour or its kind's; a cable by tension in a
+ *  run (`by` "tension"), else its scene colour or the route's grey; a
+ *  spring's scene colour or the palette's magenta. */
+function expected(l: Looks, by: "tension" | "scene", alone: boolean, theme: "dark" | "light"): Record<"bodyList" | "cableList" | "springList", ColourUse[]> {
+  const p = PALETTES[theme];
+  return {
+    bodyList: l.bodies.map((b) => (b.color ? { colour: b.color, source: "scene" } : { colour: b.colour, source: "kind" })),
+    cableList: l.cables.map((c) => (by === "tension" && !alone ? { colour: null, source: "tension" } : c.color ? { colour: c.color, source: "scene" } : { colour: p.route, source: "route" })),
+    springList: l.springs.map((s) => (s.color ? { colour: s.color, source: "scene" } : { colour: p.spring, source: "viewer" })),
+  };
+}
+
+/** The rows say what `expected` says: the swatch's colour, source and
+ *  words, and the name's tooltip names the colour too. */
+function checkRows(c: any, want: ReturnType<typeof expected>, what: string): void {
+  for (const [list, uses] of Object.entries(want)) {
+    const rows = c.rows[list] as { colour: string; source: string; words: string; name: string }[];
+    expect(rows.length, `${what}: ${list}'s rows`).toBe(uses.length);
+    uses.forEach((u, i) => {
+      const r = rows[i]!;
+      expect(r.source, `${what}: ${list} row ${i}'s source`).toBe(u.source);
+      expect(r.colour, `${what}: ${list} row ${i}'s swatch`).toBe(u.colour ?? "");
+      expect(r.words, `${what}: ${list} row ${i}'s words`).toBe(colourWords(u));
+      expect(r.name, `${what}: ${list} row ${i}'s name names its colour where it names its kind`).toContain(colourWords(u));
+    });
+  }
+}
+
+test("a run: bodies and springs in their colours or by kind and the magenta, cables by tension then by the scene's, the rows and the marks", async ({ browser }) => {
+  const l = await looks(ids.run);
+  // the fixture holds each kind both ways
+  for (const k of ["bodies", "cables", "springs"] as const) {
+    expect(l[k].some((e) => e.color), `${k}: one coloured`).toBe(true);
+    expect(l[k].some((e) => !e.color), `${k}: one not`).toBe(true);
+  }
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    await showView(p.page, "bodies");
+    const theme = await p.theme();
+    const pal = PALETTES[theme];
+    let c = await p.colours();
+    expect(c.by).toBe("tension");
+    // bodies: drawn as given, by kind otherwise
+    expect(c.drawn.bodies).toEqual(l.bodies.map((b) => b.color ?? b.colour));
+    // springs: as given, the magenta otherwise
+    expect(c.drawn.springs).toEqual(l.springs.map((s) => s.color ?? pal.spring));
+    // cables by tension: none drawn in its scene colour (the ramp's or slack's)
+    l.cables.forEach((cb, j) => {
+      if (cb.color) expect(c.drawn.cables[j], `${cb.name} by tension`).not.toBe(cb.color);
+    });
+    checkRows(c, expected(l, "tension", false, theme), "by tension");
+    // the marks: a body by its kind keeps the palette's; the body in the
+    // dark selection blue gets a box off it
+    l.bodies.forEach((b, i) => {
+      if (!b.color) expect(c.drawn.marks[i]).toEqual({ edges: pal.markedEdges, selection: pal.selection, event: pal.eventMark });
+    });
+    const blue = l.bodies.findIndex((b) => b.color === PALETTES.dark.selection);
+    expect(blue, "the fixture's body in the dark theme's selection blue").toBeGreaterThanOrEqual(0);
+    await p.ev(`window.__involve.select(${blue})`);
+    await p.page.waitForTimeout(200);
+    c = await p.colours();
+    expect(c.selectBox, "the box round it as drawn").toBe(c.drawn.marks[blue].selection);
+    if (theme === "dark") expect(c.selectBox, "not the body's own blue").not.toBe(PALETTES.dark.selection);
+    await p.shot("run-by-tension-selected");
+    await p.ev("window.__involve.select(null)");
+
+    // the View's menu: the cables in the scene's colours, the route's grey where none
+    await showView(p.page, "controls");
+    await expect(p.page.locator("#cableColours")).toHaveValue("tension");
+    await p.page.selectOption("#cableColours", "scene");
+    await p.page.waitForTimeout(200);
+    c = await p.colours();
+    expect(c.by).toBe("scene");
+    expect(c.drawn.cables).toEqual(l.cables.map((cb) => cb.color ?? pal.route));
+    checkRows(c, expected(l, "scene", false, theme), "by the scene");
+    expect(await p.page.locator("#legend").textContent()).toContain("the scene's");
+    await p.shot("run-by-scene-view");
+    await showView(p.page, "bodies");
+    await p.shot("run-by-scene-column");
+
+    // the other theme: the route's grey and the magenta are its own
+    const other = theme === "dark" ? "light" : "dark";
+    await p.ev(`window.__involve.showTheme("${other}")`);
+    await p.page.waitForTimeout(200);
+    c = await p.colours();
+    expect(c.drawn.cables).toEqual(l.cables.map((cb) => cb.color ?? PALETTES[other].route));
+    expect(c.drawn.springs).toEqual(l.springs.map((s) => s.color ?? PALETTES[other].spring));
+    checkRows(c, expected(l, "scene", false, other), `by the scene, ${other}`);
+    await p.ev("window.__involve.showTheme(null)");
+
+    // back to tension: as it was
+    await showView(p.page, "controls");
+    await p.page.selectOption("#cableColours", "tension");
+    await p.page.waitForTimeout(200);
+    c = await p.colours();
+    checkRows(c, expected(l, "tension", false, theme), "by tension again");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("the hover names the colour where it names the element: a body, a cable, a spring", async ({ browser }) => {
+  const l = await looks(ids.run);
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    const theme = await p.theme();
+    const want = expected(l, "tension", false, theme);
+    /** The tooltip's text with the pointer at a client point. */
+    const tipAt = async (x: number, y: number): Promise<string> => {
+      await p.page.mouse.move(x, y);
+      await p.page.waitForTimeout(150);
+      const t = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+      return t.hidden ? "" : t.text;
+    };
+    // a cable at the middle of its middle segment (its points' ends are
+    // on the bodies' markers)
+    for (let j = 0; j < l.cables.length; j++) {
+      const pts = await p.ev<number[]>(`Array.from(window.__involve.viewer.current.cables[${j}].points)`);
+      const n = pts.length / 3;
+      const k = Math.floor((n - 1) / 2);
+      const mid = [0, 1, 2].map((i) => (pts[3 * k + i]! + pts[3 * (k + 1) + i]!) / 2);
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${mid.join(",")})`);
+      const text = await tipAt(at.x, at.y);
+      expect(text, `${l.cables[j]!.name}'s hover`).toContain(l.cables[j]!.name);
+      expect(text).toContain(colourWords(want.cableList[j]!));
+    }
+    // a spring at its coil's middle
+    const drawn = await p.ev<{ name: string; middle: number[] | null }[]>("window.__involve.springs().drawn");
+    for (let k = 0; k < drawn.length; k++) {
+      const m = drawn[k]!.middle!;
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${m.join(",")})`);
+      // the coil's middle is on the wire at its radius: look about it
+      let text = "";
+      for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]] as const) {
+        text = await tipAt(at.x + dx, at.y + dy);
+        if (text.startsWith(drawn[k]!.name)) break;
+      }
+      expect(text, `${drawn[k]!.name}'s hover`).toContain(colourWords(want.springList[k]!));
+    }
+    // a body: its marker (no meshes in the fixture), where no cord or coil is
+    const frame = l.bodies.findIndex((b) => !b.color);
+    const pos = await p.ev<number[]>(`Array.from(window.__involve.viewer.current.X).slice(${3 * frame}, ${3 * frame + 3})`);
+    const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${pos.join(",")})`);
+    let text = "";
+    search: for (let r = 0; r <= 12; r += 2)
+      for (let a = 0; a < 8; a++) {
+        text = await tipAt(at.x + r * Math.cos((a * Math.PI) / 4), at.y + r * Math.sin((a * Math.PI) / 4));
+        if (text.startsWith(l.bodies[frame]!.name)) break search;
+      }
+    expect(text, `${l.bodies[frame]!.name}'s hover`).toContain(colourWords(want.bodyList[frame]!));
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("the CSV export names a column's element's scene colour after its name, and only where the scene gives one", async ({ browser }) => {
+  const l = await looks(ids.run);
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    // the read-out table: the moving body's travel and speed
+    let t = await p.ev<{ text: string } | null>(`window.__involve.table("readout")`);
+    let head = parseCsv(t!.text)[0]!;
+    const weight = l.bodies.find((b) => b.color && head.some((h) => h.startsWith(`${b.name} `)));
+    expect(weight, `a coloured moving body among ${head.join(" | ")}`).toBeDefined();
+    expect(head.filter((h) => h.startsWith(`${weight!.name} (${weight!.color}): `)).length).toBeGreaterThanOrEqual(2);
+    // with a coloured spring and an uncoloured one selected, each its own way
+    for (const [k, s] of l.springs.entries()) {
+      await p.ev(`window.__involve.choose("spring", ${k})`);
+      await p.page.waitForTimeout(150);
+      t = await p.ev(`window.__involve.table("readout")`);
+      head = parseCsv(t!.text)[0]!;
+      const force = head.find((h) => h.includes("spring force"));
+      expect(force, head.join(" | ")).toBeDefined();
+      expect(force!.startsWith(s.color ? `${s.name} (${s.color}): ` : `${s.name}: `), force).toBe(true);
+    }
+    // a cable selected: its tension column, coloured or not
+    for (const [j, cb] of l.cables.entries()) {
+      await p.ev(`window.__involve.choose("cable", ${j})`);
+      await p.page.waitForTimeout(150);
+      t = await p.ev(`window.__involve.table("readout")`);
+      head = parseCsv(t!.text)[0]!;
+      const tension = head.find((h) => h.includes("tension"));
+      expect(tension, head.join(" | ")).toBeDefined();
+      expect(tension!.startsWith(cb.color ? `${cb.name} (${cb.color}): ` : `${cb.name}: `), tension).toBe(true);
+    }
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("a scene alone draws its cables in their colours whatever the menu says", async ({ browser }) => {
+  const l = await looks(ids.scene);
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.scene);
+    const theme = await p.theme();
+    for (const by of ["tension", "scene"] as const) {
+      await p.ev(`window.__involve.setCableColouring("${by}")`);
+      await p.page.waitForTimeout(150);
+      const c = await p.colours();
+      expect(c.drawn.cables, by).toEqual(l.cables.map((cb) => cb.color ?? PALETTES[theme].route));
+      expect(c.drawn.bodies).toEqual(l.bodies.map((b) => b.color ?? b.colour));
+      checkRows(c, expected(l, by, true, theme), `a scene alone, the menu at ${by}`);
+    }
+    expect(await p.page.locator("#legend").textContent()).toContain("routes as laid");
+    await showView(p.page, "bodies");
+    await p.shot("scene-alone");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("at 360 px: the column's swatches and the View's menu, both themes", async ({ browser }) => {
+  const p = await Page.make(browser, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  try {
+    await p.open(ids.run);
+    await showView(p.page, "bodies", true);
+    await p.page.waitForTimeout(300);
+    await p.shot("narrow-column");
+    await showView(p.page, "controls", true);
+    await p.page.waitForTimeout(300);
+    // the menu shares the edges' row, whole on it
+    const row = await p.ev<{ menu: number[]; row: number[]; edges: number[] }>(`(() => {
+      const b = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+      const m = document.querySelector("#cableColours");
+      return { menu: b(m), row: b(m.closest(".row")), edges: b(document.querySelector("#edges")) };
+    })()`);
+    expect(row.menu[2]!, "the menu inside its row").toBeLessThanOrEqual(row.row[2]! + 0.5);
+    expect(row.menu[1]!, "on the edges' line").toBeLessThan(row.edges[3]!);
+    await p.shot("narrow-view");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});

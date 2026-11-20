@@ -83,6 +83,18 @@ fixed bodies (a tendon section needs one). Written here for the suite,
 not copied from elsewhere, as an `involve_scene` 4 file (the version a
 scene with a spring is written at); the suite runs it itself.
 
+`colour.json` - rung F.9's colours from the scene (1.7.0;
+`e2e/colour.spec.ts`, `e2e/components.spec.ts`): `spring.json`'s
+mechanism with a second cord ("tie", from the frame to the weight) and
+some elements given a `color` and some not, so each kind is seen both
+ways: the bodies "Top" (an orange) and "Weight" (the dark theme's own
+selection blue, `#4daafc`, so its selection box must move off it) and
+"Frame" none; the cord "frame" a green and "tie" none; the spring
+"hang" white (on the dark theme its hover must turn darker) and "side"
+none. Written here for the suite as an `involve_scene` 5 file (the
+version a scene that gives a `color` is written at); the suite runs it
+itself.
+
 `issue-0002-minimal.iscene` - issue 0002's minimal scene (rung F.7,
 1.7.0; `e2e/spring.spec.ts`): a carriage on a slide pulled 0.2 m along by
 a hand at 0.2 m/s through a 1 mm cord, against a 20 N/m spring ("return",

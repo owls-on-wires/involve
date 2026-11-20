@@ -8,7 +8,8 @@
 //    sash dragged, the plot strip shown and gone, an event chosen (its
 //    line), a body chosen (the read-out) and let go, the status line and the
 //    tooltip shown, the export section shown, a picture made, the loop and
-//    the pin (rung M.3) set and let go, the mouse's scheme switched in
+//    the pin (rung M.3) set and let go, the cables' colouring switched to
+//    the scene's and back (rung F.9), the mouse's scheme switched in
 //    Settings and back (rung B.3; the whole test run with each scheme
 //    chosen): after each, the canvas's size, the camera's pose and
 //    projection to the float, and the picture itself to the pixel, are as
@@ -400,6 +401,17 @@ for (const scheme of ["dark", "light"] as const) {
         same(`${label}: the measure cleared`, held, await still(p));
         await p.page.click("#rulerDistance");
         same(`${label}: the ruler put away`, held, await still(p));
+        // rung F.9: the View's "colour cables by" switched to the scene's
+        // colours (the cords redrawn in the route's grey, this run giving
+        // none: the picture differs by design, canvas and camera held) and
+        // back to tension (the picture as it was)
+        await p.page.locator("#cableColours").scrollIntoViewIfNeeded();
+        await p.page.selectOption("#cableColours", "scene");
+        await p.page.waitForTimeout(100);
+        same(`${label}: the cables by the scene's colours`, held, await still(p), false);
+        await p.page.selectOption("#cableColours", "tension");
+        await p.page.waitForTimeout(100);
+        same(`${label}: the cables by tension again`, held, await still(p));
         await p.ev(`window.__involve.togglePanel("controls")`);
         same(`${label}: the View closed again`, held, await still(p));
         // rung M.3: the export section shown from the View's title and put
