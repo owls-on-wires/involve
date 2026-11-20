@@ -10,8 +10,14 @@
 //   draws each in its scene colour, the route's grey where it has none,
 //   and a scene alone draws them so whatever the menu says;
 // - each spring in its colour, else the theme's magenta;
-// - a body in the dark theme's own selection blue gets a box that is not
-//   that blue (theme.ts boxColour), a body by its kind keeps the palette's;
+// - every body's marks measured on the colour it is drawn in, its kind's
+//   or its scene's (theme.ts bodyMarks): a body in the dark theme's own
+//   selection blue gets a box that is not that blue;
+// - a cable's marks measured on its cord as drawn (theme.ts cordMarks):
+//   the event's sleeve on the cable in the dark theme's own event amber is
+//   not that amber where the cord is seen as the hairline (far), and shows
+//   by the body's box's measure on its lit tube (close up), and the
+//   selected cable's sleeve likewise, in both themes;
 // - the hover and the CSV export name the colour where they name the
 //   element;
 // - screenshots in both themes and at 360 px, to out/e2e/colour/.
@@ -26,7 +32,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
 import { parseCsv } from "../src/export";
-import { PALETTES, colourWords, type ColourUse } from "../src/theme";
+import { PALETTES, bodyColour, bodyMarks, colourWords, cordMarks, lineMarkShows, type ColourUse } from "../src/theme";
 
 const SHOTS = path.join(OUT, "colour");
 const COLOUR = path.join(REPO, "ui", "e2e", "fixtures", "colour.json");
@@ -167,10 +173,11 @@ test("a run: bodies and springs in their colours or by kind and the magenta, cab
       if (cb.color) expect(c.drawn.cables[j], `${cb.name} by tension`).not.toBe(cb.color);
     });
     checkRows(c, expected(l, "tension", false, theme), "by tension");
-    // the marks: a body by its kind keeps the palette's; the body in the
-    // dark selection blue gets a box off it
+    // the marks: every body's measured on the colour it is drawn in, by
+    // its kind or its scene alike; the body in the dark selection blue
+    // gets a box off it
     l.bodies.forEach((b, i) => {
-      if (!b.color) expect(c.drawn.marks[i]).toEqual({ edges: pal.markedEdges, selection: pal.selection, event: pal.eventMark });
+      expect(c.drawn.marks[i], b.name).toEqual(bodyMarks(pal, bodyColour(b)));
     });
     const blue = l.bodies.findIndex((b) => b.color === PALETTES.dark.selection);
     expect(blue, "the fixture's body in the dark theme's selection blue").toBeGreaterThanOrEqual(0);
@@ -212,6 +219,64 @@ test("a run: bodies and springs in their colours or by kind and the magenta, cab
     await p.page.waitForTimeout(200);
     c = await p.colours();
     checkRows(c, expected(l, "tension", false, theme), "by tension again");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("a cable's marks are measured on its cord as drawn: the event's sleeve and the selection's on a cable in the event's own amber, as a hairline and as a tube, both themes", async ({ browser }) => {
+  const l = await looks(ids.run);
+  const amber = l.cables.findIndex((cb) => cb.color === PALETTES.dark.eventMark);
+  expect(amber, "the fixture's cable in the dark theme's event amber").toBeGreaterThanOrEqual(0);
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    await p.ev(`window.__involve.setCableColouring("scene")`);
+    await p.page.waitForTimeout(150);
+    for (const theme of ["dark", "light"] as const) {
+      await p.ev(`window.__involve.showTheme("${theme}")`);
+      await p.page.waitForTimeout(150);
+      const pal = PALETTES[theme];
+      const seen = new Set<string>();
+      for (const where of ["far", "close"] as const) {
+        // the camera on the cord's middle, far (its tube under the
+        // hairline's threshold: the hairline) or close (the tube)
+        const pts = await p.ev<number[]>(`Array.from(window.__involve.viewer.current.cables[${amber}].points)`);
+        const k = Math.floor((pts.length / 3 - 1) / 2);
+        const mid = [0, 1, 2].map((q) => (pts[3 * k + q]! + pts[3 * (k + 1) + q]!) / 2);
+        await p.ev(`window.__involve.focus(${mid.join(",")}, ${where === "far" ? 2 : 0.03})`);
+        await p.page.waitForTimeout(300);
+        await p.ev(`window.__involve.viewer.setEventMark({ body: null, cable: ${amber}, segment: 0, node: null, point: null })`);
+        await p.page.waitForTimeout(150);
+        const d = await p.ev<any>("window.__involve.viewer.marksDrawn()");
+        expect(d.eventCordUnder.colour, `${theme} ${where}: measured on the cord's own colour`).toBe(PALETTES.dark.eventMark);
+        const want = cordMarks(pal, d.eventCordUnder.colour, d.eventCordUnder.drawn);
+        expect(d.eventCordColour, `${theme} ${where} (${d.eventCordUnder.drawn}): the event's sleeve or dot`).toBe(want.event);
+        expect(lineMarkShows(pal, d.eventCordColour, d.eventCordUnder.colour, d.eventCordUnder.drawn)).toBe(true);
+        // the hairline is the amber as given: the mark moves off it (lit,
+        // the tube is darker, and the amber shows on it by the same measure
+        // as a body's box)
+        if (d.eventCordUnder.drawn === "hairline") expect(d.eventCordColour, "not the cord's own amber").not.toBe(PALETTES.dark.eventMark);
+        // shoot draws the light theme beside the dark and puts the theme
+        // back: one call, in the dark pass, gives both pictures
+        if (theme === "dark") await p.shot(`event-on-amber-${where}`);
+        await p.ev("window.__involve.viewer.setEventMark(null)");
+        // the cable selected: its sleeve measured on it the same way
+        await p.ev(`window.__involve.choose("cable", ${amber})`);
+        await p.page.waitForTimeout(150);
+        const m = await p.ev<any>("window.__involve.viewer.chosenMark");
+        expect(m.under.colour).toBe(PALETTES.dark.eventMark);
+        expect(m.colour, `${theme} ${where}: the selected cable's sleeve`).toBe(cordMarks(pal, m.under.colour, m.under.drawn).selection);
+        expect(lineMarkShows(pal, m.colour, m.under.colour, m.under.drawn)).toBe(true);
+        await p.ev(`window.__involve.choose("cable", ${amber})`);
+        await p.page.waitForTimeout(100);
+        seen.add(d.eventCordUnder.drawn);
+        console.log(`${theme} ${where}: the cord ${d.eventCordUnder.colour} as a ${d.eventCordUnder.drawn}; the event's mark ${d.eventCordColour}, the selection's ${m.colour}`);
+      }
+      expect([...seen].sort(), `${theme}: the hairline far and the tube close up`).toEqual(["hairline", "tube"]);
+    }
+    await p.ev("window.__involve.showTheme(null)");
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();

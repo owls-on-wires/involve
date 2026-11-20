@@ -89,7 +89,9 @@ mechanism with a second cord ("tie", from the frame to the weight) and
 some elements given a `color` and some not, so each kind is seen both
 ways: the bodies "Top" (an orange) and "Weight" (the dark theme's own
 selection blue, `#4daafc`, so its selection box must move off it) and
-"Frame" none; the cord "frame" a green and "tie" none; the spring
+"Frame" none; the cord "frame" the dark theme's own event amber
+(`#ffd23f`, so the event's sleeve and dot on it must move off it) and
+"tie" none; the spring
 "hang" white (on the dark theme its hover must turn darker) and "side"
 none. Written here for the suite as an `involve_scene` 5 file (the
 version a scene that gives a `color` is written at); the suite runs it
