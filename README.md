@@ -60,8 +60,10 @@ tar -xzf involve-1.6.0-examples.tar.gz
 
 This makes a folder `examples/` with five scenes (`capstan.iscene`,
 `hang.iscene`, `drum.iscene`, `stop.iscene`, `faults.iscene`), each with
-its run beside it (`capstan.isim`, ...), and a README saying what each
-is. An `.iscene` is one file holding a scene and its meshes; an `.isim`
+its run beside it (`capstan.isim`, ...), a folder `examples/ladders/`
+holding Involve's ladder cases (the mechanisms with known answers its
+tests hold the solver to), each a scene with its run beside it, and a
+README saying what each is. An `.iscene` is one file holding a scene and its meshes; an `.isim`
 is one file holding a scene and its run. A run opens in the viewer
 without running anything: `./involve view examples/capstan.isim` (step
 4) shows the run shipped beside the scene. (From Involve 1.6.0.)
@@ -489,7 +491,8 @@ tests/smoke/        the fast tier's runs
 tests/design/       the design check's fixtures, a pair for each class
 tests/format/       a scene holding every field of the format (the format reference's test)
 examples/           five small scenes, one .iscene each with its run, .isim (examples/README.md;
-                    tools/run_examples.sh writes the runs)
+                    tools/run_examples.sh writes the runs), and ladders/: each case of
+                    tests/ladders/ packed as a scene with its run (the same script writes both)
 docs/               the documentation, shipped as its own asset; docs/README.md is its index
 STABILITY.md        each crash class, what covers it, what does not
 CONTRIBUTING.md     building and testing, the ground rules, the review checklist, adding a capability
