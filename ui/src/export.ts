@@ -86,13 +86,22 @@ export function column(o: QuantityOption, bodies: readonly JointBody[], u: Units
 
 /** What a table holds: the plotted quantity (a spring's force or length
  *  too, rung F.6), or every body's read-out (every quantity of the plot's
- *  menu but the cords' tensions and the springs': a body's, as 1.6.0's). */
+ *  menu but the cords' tensions and the springs': a body's, as 1.6.0's),
+ *  and since rung F.8 the selected cable's or spring's after them. */
 export type TableKind = "plot" | "readout";
 
 /** The columns of a table of `kind` from the plot's menu `opts`, the
- *  plotted quantity's key `plotted` (null: none plotted, so no plot table). */
-export function tableColumns(kind: TableKind, opts: readonly QuantityOption[], plotted: string | null, bodies: readonly JointBody[], u: Units): Column[] {
-  const chosen = kind === "plot" ? opts.filter((o) => o.key === plotted) : opts.filter((o) => o.quantity.kind !== "tension" && o.quantity.kind !== "spring_force" && o.quantity.kind !== "spring_length");
+ *  plotted quantity's key `plotted` (null: none plotted, so no plot table);
+ *  `selected` the keys of the selected cable's or spring's quantities
+ *  (selection.ts, selectionQuantities: a cord's tension, a spring's force
+ *  and length), which the read-out table carries after the bodies' as the
+ *  card reads them out (rung F.8). */
+export function tableColumns(kind: TableKind, opts: readonly QuantityOption[], plotted: string | null, bodies: readonly JointBody[], u: Units, selected: readonly string[] = []): Column[] {
+  const ofLine = (o: QuantityOption): boolean => o.quantity.kind === "tension" || o.quantity.kind === "spring_force" || o.quantity.kind === "spring_length";
+  const chosen =
+    kind === "plot"
+      ? opts.filter((o) => o.key === plotted)
+      : [...opts.filter((o) => !ofLine(o)), ...selected.map((k) => opts.find((o) => o.key === k && ofLine(o))).filter((o): o is QuantityOption => o !== undefined)];
   return chosen.map((o) => column(o, bodies, u));
 }
 

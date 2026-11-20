@@ -2,8 +2,10 @@
 // (pick.ts, clickChooses with the line under the pointer).
 import { describe, expect, it } from "vitest";
 import { clickChooses } from "./pick";
-import { quantityKey } from "./plot";
-import { SELECTION_KINDS, clearWords, eventSelection, kindSection, plotAfterSelect, plotDefault, revealScroll, sameSelection, selectedOf, selectionKey, toggled, validSelection, type Selection } from "./selection";
+import { quantityKey, quantityOptions } from "./plot";
+import { tableColumns } from "./export";
+import { STANDARD_UNITS } from "./units";
+import { SELECTION_KINDS, clearWords, eventSelection, kindSection, plotAfterSelect, plotDefault, revealScroll, selectionQuantities, sameSelection, selectedOf, selectionKey, toggled, validSelection, type Selection } from "./selection";
 import type { RunEvent } from "./api";
 import type { EventMark } from "./eventmark";
 
@@ -144,5 +146,28 @@ describe("an event's Frame selects the cord or the spring it names", () => {
   it("an event naming a body alone: nothing", () => {
     expect(eventSelection(ev("B"), mark(null, 1), ["hang"])).toBeNull();
     expect(eventSelection(null, null, [])).toBeNull();
+  });
+});
+
+describe("the CSV export's read-out table carries the selected cable or spring (export.ts)", () => {
+  const bodies = [{ name: "Car", kind: "slide", axis: [0, 0, 1] as [number, number, number], position: [0, 0, 0] as [number, number, number], quaternion: [0, 0, 0, 1] as [number, number, number, number], com: [0, 0, 0] as [number, number, number] }];
+  const opts = () => quantityOptions(bodies, [{ name: "lift" }], null, { names: ["hang"] });
+  it("a cord: its tension after the bodies' columns", () => {
+    const cols = tableColumns("readout", opts(), null, bodies, STANDARD_UNITS, selectionQuantities(cable(0)));
+    expect(cols.map((c) => c.header)).toEqual(["Car: travel (mm)", "Car: speed (mm/s)", "lift: tension, the largest along it (N)"]);
+  });
+  it("a spring: its force and length, by its index in the series", () => {
+    const keys = selectionQuantities(spring(0), (k) => (k === 0 ? 0 : null));
+    expect(keys).toEqual(["spring_force:0", "spring_length:0"]);
+    const cols = tableColumns("readout", opts(), null, bodies, STANDARD_UNITS, keys);
+    expect(cols.map((c) => c.header).slice(2)).toEqual(["hang: spring force (N)", "hang: spring length (mm)"]);
+  });
+  it("a body, or nothing: the bodies' columns alone, as 1.6.0's", () => {
+    expect(selectionQuantities(body(0))).toEqual([]);
+    expect(selectionQuantities(null)).toEqual([]);
+    expect(tableColumns("readout", opts(), null, bodies, STANDARD_UNITS).map((c) => c.header)).toEqual(["Car: travel (mm)", "Car: speed (mm/s)"]);
+  });
+  it("the plotted quantity's table is the plotted quantity alone", () => {
+    expect(tableColumns("plot", opts(), "tension:0", bodies, STANDARD_UNITS, selectionQuantities(spring(0))).map((c) => c.header)).toEqual(["lift: tension, the largest along it (N)"]);
   });
 });

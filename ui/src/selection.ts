@@ -116,6 +116,20 @@ export function plotDefault(sel: Selection | null, springPlotIndex: (k: number) 
   return null;
 }
 
+/** The quantities of the plot's menu a selection reads out over the run
+ *  (their keys): a cord's tension, a spring's force and length, a body's
+ *  none (its own are every body's read-out already).  The read-out table
+ *  of the CSV export carries them (export.ts, tableColumns). */
+export function selectionQuantities(sel: Selection | null, springPlotIndex: (k: number) => number | null = (k) => k): string[] {
+  if (!sel) return [];
+  if (sel.kind === "cable") return [quantityKey({ kind: "tension", cable: sel.index })];
+  if (sel.kind === "spring") {
+    const k = springPlotIndex(sel.index);
+    return k === null ? [] : [quantityKey({ kind: "spring_force", spring: k }), quantityKey({ kind: "spring_length", spring: k })];
+  }
+  return [];
+}
+
 /** What the plot shows after a selection changes: `plot` the quantity
  *  (null: nothing), `auto` whether the selection put it there.  A quantity
  *  the user chose from the menu (`auto` false, `current` not null) is
