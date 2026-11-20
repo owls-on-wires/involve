@@ -222,15 +222,17 @@ export function plotExtent(v: ArrayLike<number>): [number, number] | null {
 
 /** The strip's vertical range over the known values: [lo, hi], widened
  *  a little so the line does not run along the edges, and never empty (a
- *  constant is drawn mid-strip).  `also`: a value the strip must hold
- *  too (a cord's overload limit, drawn as a line across it). */
-export function plotRange(v: ArrayLike<number>, also: number | null = null): [number, number] | null {
+ *  constant is drawn mid-strip).  `also`: values the strip must hold too
+ *  (a cord's overload limit, a spring's travel: `plotLimits`, each drawn
+ *  as a line across it). */
+export function plotRange(v: ArrayLike<number>, also: number | readonly number[] | null = null): [number, number] | null {
   const e = plotExtent(v);
   if (!e) return null;
   let [lo, hi] = e;
-  if (also !== null && Number.isFinite(also)) {
-    lo = Math.min(lo, also);
-    hi = Math.max(hi, also);
+  for (const a of also === null ? [] : typeof also === "number" ? [also] : also) {
+    if (!Number.isFinite(a)) continue;
+    lo = Math.min(lo, a);
+    hi = Math.max(hi, a);
   }
   if (hi === lo) {
     const pad = Math.abs(hi) > 0 ? Math.abs(hi) * 0.1 : 1;
@@ -387,6 +389,51 @@ export function overloadLimit(c: { break_load: number | null; safety_factor: num
   return c.break_load / f;
 }
 
+/** A line drawn across the strip at a rating the run is judged against:
+ *  its value (in the units shown, as the quantity's), its label, and
+ *  whether it is a lower bound (its label tried below the line first, so
+ *  a spring's two labels do not sit on each other). */
+export interface PlotLimit {
+  value: number;
+  label: string;
+  lower: boolean;
+}
+
+/** The ratings drawn across `q`'s strip.  A cord's tension: its overload
+ *  limit (`overloadLimit`, what `cable_overload` judges).  A spring's
+ *  length (the owner's ruling on F.6's attempt 1, as the cord's limit):
+ *  its travel, `min_length` and `max_length` where the scene gives them,
+ *  what `spring_travel` judges, in the settings' length as the strip's
+ *  values are.  A spring's force: none (no rating judges it), and none for
+ *  the other quantities.  `springs` the scene's (api.ts SpringInfo, the
+ *  fields used), matched by name to `springsMeta`, whose order the
+ *  quantity's index is in. */
+export function plotLimits(
+  q: Quantity,
+  cables: readonly { break_load: number | null; safety_factor: number | null }[],
+  springs: readonly { name: string; min_length: number | null; max_length: number | null }[],
+  springsMeta: SpringsMeta | null,
+): PlotLimit[] {
+  if (q.kind === "tension") {
+    const c = cables[q.cable];
+    const lim = c ? overloadLimit(c) : null;
+    return lim === null ? [] : [{ value: lim, label: `limit ${formatNewtons(lim)}`, lower: false }];
+  }
+  if (q.kind !== "spring_length") return [];
+  const name = springsMeta?.names[q.spring];
+  const s = name === undefined ? undefined : springs.find((x) => x.name === name);
+  if (!s) return [];
+  const out: PlotLimit[] = [];
+  const add = (m: number | null, field: string, lower: boolean): void => {
+    if (m === null || !Number.isFinite(m)) return;
+    const value = shownCoordinate("slide", m);
+    out.push({ value, label: `${field} ${fmtValue(q, value, [])}`, lower });
+  };
+  add(s.min_length, "min_length", true);
+  add(s.max_length, "max_length", false);
+  return out;
+}
+
 // ---- the limit's label (rung M.3, item 4) ------------------------------------
 
 /** Where the limit's label sits on its line: at the strip's right or left
@@ -404,20 +451,23 @@ export interface LabelPlace {
  *  where the label always sat).  `shown` the values drawn, `range` the
  *  strip's, `limit` the line's value; `w` and `h` the label's width and
  *  height as fractions of the strip's drawing (0 to 1).  The places are
- *  tried in order - right above, right below, left above, left below - and
+ *  tried in order - right above, right below, left above, left below (below
+ *  first for a `lower` bound) - and
  *  the first the trace does not cross is taken, else the one it crosses
  *  least (the first of those).  A segment crosses the box when it spans
  *  the box's frames and its values' heights overlap the box's: a spike
  *  between two frames is a segment, so a trace that jumps over the label
  *  between two of its points still counts. */
-export function limitLabelPlace(shown: ArrayLike<number>, range: [number, number], limit: number, w: number, h: number): LabelPlace {
+export function limitLabelPlace(shown: ArrayLike<number>, range: [number, number], limit: number, w: number, h: number, lower = false): LabelPlace {
   const n = shown.length;
   const ly = yOfValue(limit, range, 1);
+  // a lower bound's label tries below its line first (F.6: a spring's
+  // min_length, whose label would otherwise face max_length's)
   const order: { side: "right" | "left"; above: boolean }[] = [
-    { side: "right", above: true },
-    { side: "right", above: false },
-    { side: "left", above: true },
-    { side: "left", above: false },
+    { side: "right", above: !lower },
+    { side: "right", above: lower },
+    { side: "left", above: !lower },
+    { side: "left", above: lower },
   ];
   const width = Math.min(Math.max(w, 0), 1);
   let best: LabelPlace | null = null;

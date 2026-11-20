@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fmtValue, frameAtX, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, series, valueAt, xOfFrame, type PlotFrame } from "./plot";
+import { fmtValue, frameAtX, limitLabelPlace, plotExtent, plotLimits, plotPath, plotRange, quantityKey, quantityOptions, series, valueAt, xOfFrame, type PlotFrame } from "./plot";
 import type { JointBody } from "./readout";
 import { tableColumns } from "./export";
 import { M_PER_IN, N_PER_LBF, STANDARD_UNITS, setUnits } from "./units";
@@ -140,5 +140,56 @@ describe("a spring's force and length (F.6)", () => {
     expect(l!.header).toBe("side: spring length (mm)");
     expect(l!.convert(50)).toBe(50);
     expect(tableColumns("readout", opts, null, bodies, STANDARD_UNITS).map((c) => c.quantity.kind)).not.toContain("spring_force");
+  });
+});
+
+// ---- a spring's travel across its length's strip (F.6, the owner's ruling on attempt 1)
+
+describe("the ratings drawn across the strip (F.6)", () => {
+  const meta = { names: ["hang", "side"] };
+  // the scene's springs in another order than the file's: matched by name
+  const info = [
+    { name: "side", min_length: null, max_length: 0.08 },
+    { name: "hang", min_length: 0.02, max_length: 0.3 },
+  ];
+  const cords = [{ break_load: 33.4, safety_factor: 3 }, { break_load: null, safety_factor: null }];
+  it("draws a spring's min_length and max_length across its length, in the settings' unit", () => {
+    const l = plotLimits({ kind: "spring_length", spring: 0 }, cords, info, meta);
+    expect(l.map((x) => [x.value, x.lower])).toEqual([
+      [0.02 * 1000, true],
+      [0.3 * 1000, false],
+    ]);
+    expect(l.map((x) => x.label)).toEqual([`min_length ${fmtValue({ kind: "spring_length", spring: 0 }, 20, [])}`, `max_length ${fmtValue({ kind: "spring_length", spring: 0 }, 300, [])}`]);
+    // only the bound the scene gives
+    expect(plotLimits({ kind: "spring_length", spring: 1 }, cords, info, meta).map((x) => x.label)).toEqual([`max_length ${fmtValue({ kind: "spring_length", spring: 1 }, 80, [])}`]);
+    const inch = { ...STANDARD_UNITS, length: "in" as const };
+    setUnits(inch);
+    try {
+      const v = plotLimits({ kind: "spring_length", spring: 0 }, cords, info, meta).map((x) => x.value);
+      expect(v[0]).toBeCloseTo(0.02 / M_PER_IN, 12);
+      expect(v[1]).toBeCloseTo(0.3 / M_PER_IN, 12);
+    } finally {
+      setUnits({ ...STANDARD_UNITS });
+    }
+  });
+  it("draws none across a spring's force (no rating judges it), and the cord's overload limit as before", () => {
+    expect(plotLimits({ kind: "spring_force", spring: 0 }, cords, info, meta)).toEqual([]);
+    // not named yet (the first chunk not in) or a spring the scene does not list: none
+    expect(plotLimits({ kind: "spring_length", spring: 0 }, cords, info, null)).toEqual([]);
+    expect(plotLimits({ kind: "spring_length", spring: 0 }, cords, [], meta)).toEqual([]);
+    const t = plotLimits({ kind: "tension", cable: 0 }, cords, info, meta);
+    expect(t).toHaveLength(1);
+    expect(t[0]!.value).toBeCloseTo(33.4 / 3, 12);
+    expect(t[0]!.label).toMatch(/^limit 11\.1 N$/);
+    expect(plotLimits({ kind: "tension", cable: 1 }, cords, info, meta)).toEqual([]);
+    expect(plotLimits({ kind: "coordinate", body: 1 }, cords, info, meta)).toEqual([]);
+  });
+  it("holds every line in the strip's range, and puts a lower bound's label below its line first", () => {
+    const shown = [100, 120, 110];
+    const r = plotRange(shown, [20, 300])!;
+    expect(r[0]).toBeLessThanOrEqual(20);
+    expect(r[1]).toBeGreaterThanOrEqual(300);
+    expect(limitLabelPlace(shown, r, 20, 0.2, 0.15, true)).toMatchObject({ side: "right", above: false, crossings: 0 });
+    expect(limitLabelPlace(shown, r, 300, 0.2, 0.15)).toMatchObject({ side: "right", above: true, crossings: 0 });
   });
 });

@@ -41,7 +41,7 @@ import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT, NO_LOAD_TEXT, SLACK_FRACTION, STO
 import { canCarry, clampOffset, defaultReference, describe, offsetValueText, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
 import { axisSum, bodyCoordinate, bodyForces, coordinateMagnitude, forcesWhy, kindWords, rateFloor, readout, solverRate, speedAt, type JointBody, type Readout, type ReadoutScales } from "./readout";
-import { fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type Quantity, type RunScale } from "./plot";
+import { fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotLimits, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type PlotLimit, type Quantity, type RunScale } from "./plot";
 import { Viewer } from "./viewer";
 
 // Meshes fetched at once: the server decimates a big STL on first request
@@ -1554,12 +1554,12 @@ function plotTitle(): void {
 
 /** The quantity's values over the run, cached for the frames loaded (a
  *  chunk in, or another quantity, makes them again). */
-let plotCache: { key: string; values: Float64Array; shown: Float64Array; range: [number, number] | null; extent: [number, number] | null; scale: number; limit: number | null } | null = null;
+let plotCache: { key: string; values: Float64Array; shown: Float64Array; range: [number, number] | null; extent: [number, number] | null; scale: number; limits: PlotLimit[] } | null = null;
 
 /** `values`: the quantity's as the files give them (the test hook's,
  *  held number for number to the files); `shown`: the same with the
  *  solver's residue read as 0, which the strip draws and labels. */
-function plotValues(): { values: Float64Array; shown: Float64Array; range: [number, number] | null; extent: [number, number] | null; scale: number; limit: number | null } | null {
+function plotValues(): { values: Float64Array; shown: Float64Array; range: [number, number] | null; extent: [number, number] | null; scale: number; limits: PlotLimit[] } | null {
   const q = S.plot;
   const ax = S.axis;
   const st = S.store;
@@ -1572,13 +1572,44 @@ function plotValues(): { values: Float64Array; shown: Float64Array; range: [numb
     // through is drawn flat at 0, not blown up to fill the strip
     const scale = quantityScale(q, jointBodies(), runScale(), values);
     const shown = values.map((x) => quiet(x, scale));
-    // a cord's overload limit, drawn across its tension (item 3): the
-    // rating cable_overload judges against
-    const c = q.kind === "tension" ? S.run?.cables[q.cable] : undefined;
-    const limit = c ? overloadLimit(c) : null;
-    plotCache = { key, values, shown, range: plotRange(shown, limit), extent: plotExtent(shown), scale, limit };
+    // the ratings drawn across it (plot.ts plotLimits): a cord's overload
+    // limit across its tension (item 3), what cable_overload judges; a
+    // spring's min_length and max_length across its length (F.6, the
+    // owner's ruling on attempt 1), what spring_travel judges
+    const limits = plotLimits(q, S.run?.cables ?? [], S.springs, st.springsMeta);
+    plotCache = { key, values, shown, range: plotRange(shown, limits.map((l) => l.value)), extent: plotExtent(shown), scale, limits };
   }
   return plotCache;
+}
+
+/** How many rating lines the strip has (index.html's `#plotLimit`, and
+ *  the clones `plotLimitEls` made). */
+let plotLimitLines = 1;
+
+/** The k-th rating line across the strip and its label: index.html's
+ *  `#plotLimit` and `#plotLimitLabel` first (a cord's overload limit, or a
+ *  spring's min_length), then clones of them made the first time a
+ *  quantity has more (a spring's max_length, F.6), `#plotLimit2` and on.
+ *  style.css styles the first pair by id and is not F.6's to edit, so a
+ *  clone carries the same rules inline (style.css: the error colour, 1.5
+ *  px, dashed 6 4), its label's placement set by `renderPlot`. */
+function plotLimitEls(k: number): [Element, HTMLElement] {
+  if (k === 0) return [$("plotLimit"), $("plotLimitLabel")];
+  const line = document.getElementById(`plotLimit${k + 1}`);
+  const label = document.getElementById(`plotLimitLabel${k + 1}`);
+  if (line && label) return [line, label];
+  const l0 = $("plotLimit");
+  const t0 = $("plotLimitLabel");
+  const l = l0.cloneNode(false) as Element;
+  l.id = `plotLimit${k + 1}`;
+  l.setAttribute("style", "stroke: var(--error-color); stroke-width: 1.5px; stroke-dasharray: 6 4");
+  l0.after(l);
+  const t = t0.cloneNode(false) as HTMLElement;
+  t.id = `plotLimitLabel${k + 1}`;
+  t.style.color = "var(--error-color)";
+  t0.after(t);
+  plotLimitLines = Math.max(plotLimitLines, k + 1);
+  return [l, t];
 }
 
 /** The strip: its line over the run, its range's ends, the playhead. */
@@ -1588,14 +1619,20 @@ function renderPlot(): void {
   box.hidden = v === null;
   if (!v) return;
   $("plotLine").setAttribute("d", v.range ? plotPath(v.shown, v.range, 1000, 100) : "");
-  const lim = $("plotLimit");
-  const limLabel = $("plotLimitLabel");
-  if (v.range && v.limit !== null) {
-    const y = yOfValue(v.limit, v.range, 100).toFixed(2);
+  const shownLimits = v.range ? v.limits : [];
+  for (let k = 0; k < Math.max(shownLimits.length, plotLimitLines); k++) {
+    const [lim, limLabel] = plotLimitEls(k);
+    const l = shownLimits[k];
+    if (!v.range || !l) {
+      lim.setAttribute("visibility", "hidden");
+      limLabel.hidden = true;
+      continue;
+    }
+    const y = yOfValue(l.value, v.range, 100).toFixed(2);
     lim.setAttribute("y1", y);
     lim.setAttribute("y2", y);
     lim.setAttribute("visibility", "visible");
-    limLabel.textContent = `limit ${formatNewtons(v.limit)}`;
+    limLabel.textContent = l.label;
     // the line's height in the strip (the drawing is inset 14 px top and
     // bottom, style.css), the label sitting on it at the end and on the
     // side the trace leaves clear (plot.ts limitLabelPlace, rung M.3)
@@ -1603,14 +1640,17 @@ function renderPlot(): void {
     limLabel.hidden = false;
     const strip = $("plotSvg").getBoundingClientRect();
     if (strip.width > 0 && strip.height > 0) {
-      const at = limitLabelPlace(v.shown, v.range, v.limit, (limLabel.offsetWidth + 12) / strip.width, limLabel.offsetHeight / strip.height);
+      const at = limitLabelPlace(v.shown, v.range, l.value, (limLabel.offsetWidth + 12) / strip.width, limLabel.offsetHeight / strip.height, l.lower);
       limLabel.classList.toggle("left", at.side === "left");
       limLabel.classList.toggle("below", !at.above);
       limLabel.dataset.crossings = String(at.crossings);
+      if (k > 0) {
+        // a clone: style.css's #plotLimitLabel rules (.left, .below) inline
+        limLabel.style.left = at.side === "left" ? "6px" : "auto";
+        limLabel.style.right = at.side === "left" ? "auto" : "6px";
+        limLabel.style.transform = at.above ? "translateY(-100%)" : "none";
+      }
     }
-  } else {
-    lim.setAttribute("visibility", "hidden");
-    limLabel.hidden = true;
   }
   // the pinned frame across the strip (rung M.3)
   const pin = $("plotPin");

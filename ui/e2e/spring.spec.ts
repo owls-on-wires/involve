@@ -378,6 +378,57 @@ test("a spring's force and length are plotted and exported, tendon.npz's numbers
   }
 });
 
+test("a spring's length plot draws its min_length and max_length dashed across the strip, its force plot none", async ({ browser }) => {
+  // the owner's ruling on F.6's attempt 1: the travel spring_travel judges
+  // against, as a cord's tension plot draws its overload limit
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    await plotOptions(p);
+    const k = scene.tendons.springs.findIndex((x: { min_length?: number; max_length?: number }) => x.min_length !== undefined && x.max_length !== undefined);
+    expect(k, "the fixture has a spring with both bounds").toBeGreaterThanOrEqual(0);
+    const sp = scene.tendons.springs[k];
+    const lines = (): Promise<{ id: string; vis: string | null; y: number; label: string; hidden: boolean; dash: string; stroke: string }[]> =>
+      p.ev(`[...document.querySelectorAll('#plotSvg line[id^="plotLimit"]')].map((l) => {
+        const t = document.getElementById(l.id.replace('plotLimit', 'plotLimitLabel'));
+        const cs = getComputedStyle(l);
+        return { id: l.id, vis: l.getAttribute('visibility'), y: Number(l.getAttribute('y1')), label: t.textContent, hidden: t.hidden, dash: cs.strokeDasharray, stroke: cs.stroke };
+      })`);
+    await p.page.selectOption("#plotQuantity", `spring_length:${k}`);
+    await p.page.waitForFunction("document.querySelectorAll('#plotSvg line[id^=\"plotLimit\"][visibility=\"visible\"]').length === 2", undefined, { timeout: 30_000 });
+    // complete, so the range is the run's
+    await p.page.waitForFunction("window.__involve.state().complete");
+    await p.page.waitForFunction(`window.__involve.plot().values.every((x) => x !== null)`);
+    const plot = await p.ev<{ range: [number, number] }>("window.__involve.plot()");
+    const [lo, hi] = plot.range;
+    const shown = (await lines()).filter((l) => l.vis === "visible");
+    expect(shown.map((l) => l.id)).toEqual(["plotLimit", "plotLimit2"]);
+    const want = [sp.min_length * 1000, sp.max_length * 1000]; // mm, the settings' default
+    expect(lo).toBeLessThanOrEqual(want[0]);
+    expect(hi).toBeGreaterThanOrEqual(want[1]);
+    shown.forEach((l, j) => {
+      const y = 100 - ((want[j]! - lo) / (hi - lo)) * 100;
+      expect(Math.abs(l.y - y), `${l.id} at ${l.y}, ${want[j]} mm at ${y}`).toBeLessThanOrEqual(0.01);
+      expect(l.hidden).toBe(false);
+      expect(l.label).toMatch(new RegExp(`^${j === 0 ? "min" : "max"}_length ${want[j]}(\\.0+)? mm$`));
+      // the clone drawn as index.html's line is: dashed, in the error colour
+      expect(l.dash).toBe(shown[0]!.dash);
+      expect(l.stroke).toBe(shown[0]!.stroke);
+    });
+    expect(shown[0]!.dash).not.toBe("none");
+    console.log(`spring length: ${shown.map((l) => `${l.label} at y ${l.y}`).join(", ")} over [${lo.toFixed(1)}, ${hi.toFixed(1)}] mm`);
+    await shoot(p.page, path.join(SHOTS, "spring_length_travel.png"));
+    // the force: no rating judges it, so no line
+    await p.page.selectOption("#plotQuantity", `spring_force:${k}`);
+    await p.page.waitForFunction("document.querySelectorAll('#plotSvg line[id^=\"plotLimit\"][visibility=\"visible\"]').length === 0", undefined, { timeout: 30_000 });
+    expect((await lines()).every((l) => l.hidden && l.vis === "hidden")).toBe(true);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.page.close();
+    await p.ctx.close();
+  }
+});
+
 test("a server that refuses the springs' series: the springs not offered, the joints and the cords kept", async ({ browser }) => {
   const p = await Page.make(browser);
   try {
