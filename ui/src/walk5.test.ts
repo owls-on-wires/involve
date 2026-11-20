@@ -6,6 +6,8 @@
 // ends, the events' line held, the "more below" cue.  The numbers are the
 // ones the walk-through saw.
 import { afterEach, describe, expect, it } from "vitest";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { eventHint, eventLine, eventValueWords, eventValues, flagOf } from "./events";
 import { STANDARD_UNITS, fmtAngle, fmtNumber, fmtTime, frameStep, setUnits, timeDecimals } from "./units";
 import { MARK_EMISSIVE, PALETTES, bodyMarks, colourSpread, deltaE, lit, litFactors, markHoldsEdges, withEmissive } from "./theme";
@@ -88,14 +90,18 @@ describe("a marked body's edges (item 3)", () => {
   // 5 ruled (a)), so the marked edges are measured over a generated spread
   // of colours, each lit across the view's range (theme.ts litFactors),
   // as well as over the palettes' colours the spread holds
-  it("over the generated spread of colours, lit every way, each theme's marked edges for a scene's colour hold (markedEdgesFor)", () => {
-    const spread = colourSpread();
+  it("over the generated spread of colours and the kinds' colours, lit every way, each theme's marked edges hold (markedEdgesFor, any source)", () => {
+    // the kinds' colours from the server's table (crates/viewer/src/app.rs), read, not typed
+    const app = fs.readFileSync(path.join(__dirname, "..", "..", "crates", "viewer", "src", "app.rs"), "utf8");
+    const kinds = [...app.matchAll(/\("(?:fixed|free|slide|hinge|driven)", "(#[0-9a-f]{6})"\)/g)].map((m) => m[1]!);
+    expect(kinds.length).toBeGreaterThanOrEqual(5);
+    const spread = [...colourSpread(), ...kinds];
     for (const theme of ["dark", "light"] as const) {
       const p = PALETTES[theme];
       const lost: string[] = [];
       let moved = 0;
       for (const c of spread) {
-        const edges = bodyMarks(p, { colour: c, source: "scene" }).edges;
+        const edges = bodyMarks(p, { colour: c, source: kinds.includes(c) ? "kind" : "scene" }).edges;
         if (edges !== p.markedEdges) moved++;
         for (const mark of ["hovered", "selected"] as const)
           for (const f of litFactors()) {

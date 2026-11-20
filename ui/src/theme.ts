@@ -29,7 +29,7 @@
 // at least MIN_DELTA_E apart (CIEDE2000), and polish.spec.ts measures the
 // same in the rendered picture.
 
-import { LOAD_RAMP, SLACK_COLOUR, STORED_COLOUR, hexToRgb, type RGB } from "./tension";
+import { LOAD_RAMP, SLACK_COLOUR, STORED_COLOUR, TensionScale, hexToRgb, type RGB } from "./tension";
 
 export type ThemeName = "dark" | "light";
 
@@ -426,8 +426,8 @@ export function markHoldsEdgesLit(p: Palette, colour: string, emissive: string, 
 /** A marked body's edges (rung F.9): the palette's `markedEdges` where
  *  they hold on the body's colour lit every way, for both marks; else
  *  white or black, whichever holds (the one farther from the colour lit
- *  at its middle first).  A scene without colours keeps the palette's:
- *  walk5.test holds the kinds' colours to it. */
+ *  at its middle first).  Asked for every body's colour, a kind's as
+ *  well as a scene's (bodyMarks); walk5.test measures both. */
 export function markedEdgesFor(p: Palette, colour: string): string {
   const holds = (m: string): boolean => Object.values(MARK_EMISSIVE).every((e) => markHoldsEdgesLit(p, colour, e, m));
   if (holds(p.markedEdges)) return p.markedEdges;
@@ -489,16 +489,82 @@ export function lineMarkColour(base: string, p: Palette): string {
 }
 
 /** The marks drawn over a body (rung F.9): its marked edges, the
- *  selection box and the event's box.  A body coloured by its kind keeps
- *  the palette's, as 1.6.0 drew them (the kinds' colours and these marks
- *  were judged together, N.7 and M.2, and walk5.test holds them); a body
- *  in its scene's colour gets the marks measured to show on it
- *  (`markedEdgesFor`, `boxColour`). */
+ *  selection box and the event's box, each measured on the colour the body
+ *  is drawn in (`markedEdgesFor`, `boxColour`), whatever that colour's
+ *  source.  A kind's colour is a colour like any other: attempt 1 of F.9
+ *  kept 1.6.0's fixed marks for it, and by these same measures they were
+ *  lost (the light theme's #005fb8 box ΔE 3.3 off a selected slide body's
+ *  #4f8fd8, the dark free kind's #e0a040 edges at its brightest light), so
+ *  one drawn colour got a box that showed when a scene gave it and one
+ *  that did not when its kind did.  Where the palette's marks hold they
+ *  are kept (the fixed kind's grey keeps them in both themes: walk5.test's
+ *  plate). */
 export function bodyMarks(p: Palette, use: ColourUse): { edges: string; selection: string; event: string } {
-  if (use.source !== "scene" || use.colour === null) return { edges: p.markedEdges, selection: p.selection, event: p.eventMark };
+  if (use.colour === null) return { edges: p.markedEdges, selection: p.selection, event: p.eventMark };
   return {
     edges: markedEdgesFor(p, use.colour),
     selection: boxColour(p, p.selection, use.colour, MARK_EMISSIVE.selected),
     event: boxColour(p, p.eventMark, use.colour),
   };
+}
+
+/** The samples a ramp step is cut into by `tensionColours`. */
+export const TENSION_SAMPLES = 64;
+
+/** Colours a cord takes by its tension (the test's spread of them): the
+ *  ramp sampled TENSION_SAMPLES times a step, as TensionScale interpolates
+ *  it, with slack, stored and the route's grey. */
+export function tensionColours(p: Palette): string[] {
+  const scale = new TensionScale(1, p.ramp, p.slack);
+  const n = TENSION_SAMPLES * (p.ramp.length - 1);
+  const out = new Set<string>([p.slack, p.stored, p.route]);
+  for (let k = 0; k <= n; k++) out.add(rgbToHex(scale.colour(scale.slack + ((scale.max - scale.slack) * k) / n)));
+  return [...out];
+}
+
+/** How a line is seen where a mark is laid over it (rung F.7): a tube
+ *  lit as a body is, or, where the tube is under HAIRLINE_BELOW_PX across
+ *  on screen, the unlit hairline in its colour as given. */
+export type LineDrawn = "tube" | "hairline";
+
+/** Whether a mark in `mark` shows over a line (a cord or a coil) of
+ *  `colour` drawn as `drawn`: WCAG at least BOX_MIN_CONTRAST off the
+ *  background, and CIEDE2000 at least MIN_DELTA_E off the line as it is
+ *  seen, a tube at every light of its range (`litFactors`: stricter than a
+ *  body's box, measured at the middle, since a sleeve lies along the whole
+ *  tube; it holds over the spread), a hairline off `colour` as given.
+ *  Measured on what is drawn, not on both at once: over the dark ramp's
+ *  pale yellows no step of the event's amber stands MIN_DELTA_E off both
+ *  the colour as given and lit while keeping 3:1 off black (rung F.9's
+ *  probe: #fedea3 as given is L 89, lit at the middle L 57). */
+export function lineMarkShows(p: Palette, mark: string, colour: string, drawn: LineDrawn): boolean {
+  if (contrast(mark, p.background) < BOX_MIN_CONTRAST) return false;
+  if (drawn === "tube") return litFactors().every((f) => deltaE(mark, lit(colour, f)) >= MIN_DELTA_E);
+  return deltaE(mark, colour) >= MIN_DELTA_E;
+}
+
+/** `mark` where it shows over a line of `colour` (`lineMarkShows`), else
+ *  moved the least multiple of MARK_STEP toward white or black that does,
+ *  so it keeps its hue's meaning; `mark` itself where none does (theme.test
+ *  fails then). */
+export function lineMarkOn(p: Palette, mark: string, colour: string, drawn: LineDrawn): string {
+  for (let k = 0; k * MARK_STEP <= 1 + 1e-9; k++) {
+    for (const to of ["#ffffff", "#000000"]) {
+      const c = mixHex(mark, to, k * MARK_STEP);
+      if (lineMarkShows(p, c, colour, drawn)) return c;
+    }
+  }
+  return mark;
+}
+
+/** The marks drawn over a line of `colour` drawn as `drawn` (rung F.9):
+ *  the sleeve over a selected cable or spring, and the event's sleeve and
+ *  dot on a cord.  `colour` is the one the line is drawn in at the frame
+ *  shown: a cord is one colour a frame (tension.ts cableLook), the
+ *  scene's, the route's grey or its tension's, so a cord by its tension
+ *  gets the marks measured on the colour its load gives it now.  The
+ *  palette's marks where they show (theme.test prints how many of the
+ *  tension's colours move them). */
+export function cordMarks(p: Palette, colour: string, drawn: LineDrawn): { selection: string; event: string } {
+  return { selection: lineMarkOn(p, p.selection, colour, drawn), event: lineMarkOn(p, p.eventMark, colour, drawn) };
 }

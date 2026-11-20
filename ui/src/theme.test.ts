@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { BOX_MIN_CONTRAST, LIGHTING, MARK_EMISSIVE, MIN_DELTA_E, PALETTES, bodyColour, bodyMarks, boxColour, boxShows, cableColour, closestPair, colourSpread, colourWords, contrast, deltaE, deltaE2000, lineMarkColour, lit, litFactors, markHoldsEdgesLit, markedEdgesFor, rgbToLab, springColour } from "./theme";
+import { BOX_MIN_CONTRAST, LIGHTING, MARK_EMISSIVE, MIN_DELTA_E, PALETTES, bodyColour, bodyMarks, boxColour, boxShows, cableColour, closestPair, colourSpread, colourWords, contrast, cordMarks, deltaE, deltaE2000, lineMarkColour, lineMarkShows, lit, litFactors, markHoldsEdgesLit, markedEdgesFor, rgbToLab, springColour, tensionColours, withEmissive } from "./theme";
 import { LOAD_RAMP, SLACK_COLOUR, STORED_COLOUR } from "./tension";
 
 describe("colour arithmetic", () => {
@@ -153,22 +153,50 @@ describe("the marks over any colour (question 5 ruled (a): the colour drawn as g
       const lost = spread.filter((c) => deltaE(lineMarkColour(c, p), c) < MIN_DELTA_E);
       expect(lost).toEqual([]);
     });
-    it(`${name}: a scene without colours keeps the palette's marks (the kinds' colours are drawn as before)`, () => {
-      for (const k of kindColours()) expect(bodyColour({ colour: k }).source).toBe("kind");
-      // markedEdgesFor and boxColour are asked only for a scene's colour
-      // (viewer.ts): a kind's colour keeps 1.6.0's marks (walk5.test holds
-      // its edges), though on the dark theme the free kind's orange would
-      // be given white edges over its brightest light, and on the light
-      // theme a darker box over a selected fixed or slide body
-      const asked = kindColours().map((k) => [markedEdgesFor(p, k), boxColour(p, p.selection, k, MARK_EMISSIVE.selected)]);
-      console.log(`${name}: the kinds' colours would get ${JSON.stringify(asked)}`);
-      for (const k of kindColours()) expect(bodyMarks(p, bodyColour({ colour: k }))).toEqual({ edges: p.markedEdges, selection: p.selection, event: p.eventMark });
-      // the same colour given by a scene is measured
+    it(`${name}: a body by its kind gets the marks measured on its colour, as a scene's colour does (the palettes' kinds hold, attempt 1's lost boxes and edges do not recur)`, () => {
+      // the kinds' colours are measured as any colour: the same drawn
+      // colour gets the same marks whatever gave it
+      const lost: string[] = [];
       for (const k of kindColours()) {
-        const m = bodyMarks(p, { colour: k, source: "scene" });
-        expect(m.edges).toBe(markedEdgesFor(p, k));
-        expect(boxShows(p, m.selection, k, MARK_EMISSIVE.selected)).toBe(true);
+        const byKind = bodyMarks(p, bodyColour({ colour: k }));
+        expect(byKind, `${k}: by its kind as by a scene`).toEqual(bodyMarks(p, { colour: k, source: "scene" }));
+        if (!Object.values(MARK_EMISSIVE).every((e) => markHoldsEdgesLit(p, k, e, byKind.edges))) lost.push(`edges on ${k}`);
+        if (!boxShows(p, byKind.selection, k, MARK_EMISSIVE.selected)) lost.push(`selection on ${k}`);
+        if (!boxShows(p, byKind.event, k, "#000000")) lost.push(`event on ${k}`);
       }
+      // what the palette's fixed marks would have given (attempt 1 kept
+      // them for a kind's colour): the light theme's box 3.3 off a
+      // selected slide body
+      const fixedLost = kindColours().filter((k) => !boxShows(p, p.selection, k, MARK_EMISSIVE.selected) || !Object.values(MARK_EMISSIVE).every((e) => markHoldsEdgesLit(p, k, e, p.markedEdges)));
+      const slide = deltaE(p.selection, withEmissive(lit("#4f8fd8", litFactors()[1]!), MARK_EMISSIVE.selected));
+      console.log(`${name}: the kinds' marks ${JSON.stringify(kindColours().map((k) => [k, bodyMarks(p, bodyColour({ colour: k }))]))}; the fixed marks would lose ${JSON.stringify(fixedLost)}; the fixed box off a selected slide body ${slide.toFixed(1)}`);
+      expect(lost).toEqual([]);
+    });
+    it(`${name}: a line's marks (the selection's sleeve, the event's sleeve and dot) show over every colour of the spread and every colour a tension gives a cord, as a tube and as a hairline`, () => {
+      const lost: string[] = [];
+      const tension = tensionColours(p);
+      const report: string[] = [];
+      for (const drawn of ["tube", "hairline"] as const) {
+        let moved = 0;
+        for (const c of [...spread, ...tension]) {
+          const m = cordMarks(p, c, drawn);
+          if (!lineMarkShows(p, m.selection, c, drawn)) lost.push(`selection on ${c} (${drawn})`);
+          if (!lineMarkShows(p, m.event, c, drawn)) lost.push(`event on ${c} (${drawn})`);
+        }
+        for (const c of tension) if (JSON.stringify(cordMarks(p, c, drawn)) !== JSON.stringify({ selection: p.selection, event: p.eventMark })) moved++;
+        const fixedLost = [...spread, ...tension].filter((c) => !lineMarkShows(p, p.eventMark, c, drawn) || !lineMarkShows(p, p.selection, c, drawn));
+        report.push(`${drawn}: the palette's fixed line marks lose ${fixedLost.length}, the measured ones move on ${moved} of the tension's`);
+        expect(fixedLost.length).toBeGreaterThan(0);
+        // a cord by its tension keeps the palette's marks at the ramp's
+        // light end, slack and stored (1.6.0's marks wherever they hold)
+        for (const c of [p.ramp[0]!, p.slack, p.stored]) expect(cordMarks(p, c, drawn), `${c} ${drawn}`).toEqual({ selection: p.selection, event: p.eventMark });
+      }
+      console.log(`${name}: of ${spread.length} spread and ${tension.length} tension colours, ${report.join("; ")}`);
+      // the palette's own event colour as a cable's, a hairline: the fixed
+      // mark is ΔE 0 off it (attempt 1's defect); the measured one is not
+      expect(lineMarkShows(p, p.eventMark, p.eventMark, "hairline")).toBe(false);
+      expect(cordMarks(p, p.eventMark, "hairline").event).not.toBe(p.eventMark);
+      expect(lost).toEqual([]);
     });
   }
 });
