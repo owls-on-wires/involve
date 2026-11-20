@@ -358,7 +358,12 @@ test("F-1 on a scene edited after its run: the joints refused cost the forces al
     const want = new Map<number, any>();
     for (const f of fs_) want.set(f, await p.ev(`window.__involve.ropesAt(${f}, false)`));
     await p.open(CW_EDITED);
-    expect(await p.ev("window.__involve.turnsErrors()")).toEqual({ turns: null, joints: expect.stringContaining("not the scene's joints") });
+    // Since F.6 the errors also carry the springs' (null when served):
+    // the joints refused, the springs are still served, their own ask
+    // untouched by the joints' refusal (F.6's FrameStore, one request).
+    const errs = await p.ev<any>("window.__involve.turnsErrors()");
+    expect(errs).toEqual({ turns: null, joints: expect.stringContaining("not the scene's joints"), springs: null });
+    expect(errs.springs, "the springs served though the joints were refused").toBeNull();
     expect(await p.ev("window.__involve.jointsMeta()")).toBeNull();
     for (const f of fs_) {
       const got = await p.ev<any[]>(`window.__involve.ropesAt(${f}, false)`);
