@@ -81,6 +81,13 @@ A run with a spring (`tendons.springs[]`) adds two arrays after
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
 `scene`, then, in a run with a spring, `springs`.
 
+The viewer reads some of these arrays as quantities over the run: a
+cord's tension, a moving body's coordinate and speed, a drive, a stop's
+force, and a spring's force and length, each one a choice of its plot
+and a column of its CSV export. The arrays it does not plot (the time,
+which is its axis, and the others) are each listed with the reason in
+the viewer's source, and a test fails on an array in neither list.
+
 **Reading the balance.** The step is implicit (backward Euler), and an
 implicit step damps: a bounce or a swing loses a share of its energy
 every step, more the larger the step is against the motion's period.

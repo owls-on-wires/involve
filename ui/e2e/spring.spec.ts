@@ -26,14 +26,24 @@
 // and with them puts the camera and the model's framing in the same place
 // to the float.  A server before rung E.3 refuses `springs` (422): the app
 // asks again without it and draws the cords, no springs, nothing else
-// failing.  Screenshots, in both themes, at 1400 x 900 and at 360 x 740,
+// failing.
+//
+// Rung F.6 (1.7.0): a spring is a quantity of the plot as a cord is.  The
+// run's menu offers each spring's force and length once the first chunk
+// has named them (/api/turns?springs=1); the strip draws the force; the
+// CSV export's "the plotted quantity" is tendon.npz's `spring_force` to
+// float32 at every frame (its header in the settings' units, N or lbf) and
+// `spring_length` in the settings' length.  A server that refuses the
+// springs' series (422) costs those quantities alone: the joints' forces
+// are still read and the cords drawn.  Screenshots, in both themes, at 1400 x 900 and at 360 x 740,
 // go to out/e2e/spring/.
 import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
+import { BINARY, Npz, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
+import { parseCsv } from "../src/export";
 
 const SHOTS = path.join(OUT, "spring");
 const FIXTURE = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
@@ -46,6 +56,8 @@ test.describe.configure({ mode: "serial" });
 let server: Server;
 let tmp: string;
 const ids = { scene: "", run: "" };
+/** The run's .isim under the suite's folder (its tendon.npz the check's). */
+let runFile = "";
 const scene = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
 
 test.beforeAll(async () => {
@@ -63,6 +75,7 @@ test.beforeAll(async () => {
   const list = (await (await fetch(server.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
   ids.scene = list.runs.find((r) => r.path.startsWith("alone/"))?.id ?? "";
   ids.run = list.runs.find((r) => r.path.startsWith("run/") && r.kind !== "scene")?.id ?? "";
+  runFile = path.join(tmp, "run", "run.isim");
   expect(ids.scene, JSON.stringify(list)).not.toBe("");
   expect(ids.run, JSON.stringify(list)).not.toBe("");
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -281,4 +294,117 @@ test("a server that refuses springs: the cords drawn, no springs, the app goes o
   // the one refused request, as the browser reports a failed resource; nothing else
   expect(p.errors.filter((e) => !/422/.test(e)), p.errors.join("\n")).toEqual([]);
   await p.close();
+});
+
+/** float32's relative rounding (the pass line's bound for a value read
+ *  through the plot and the CSV against tendon.npz's float64). */
+const F32 = 2 ** -24;
+
+/** The plot menu's option values, once the first chunk has named the springs. */
+async function plotOptions(p: Page): Promise<string[]> {
+  await p.page.waitForFunction("document.querySelectorAll('#plotQuantity option[value^=\"spring_force:\"]').length > 0", undefined, { timeout: 60_000 });
+  return p.ev<string[]>("[...document.querySelectorAll('#plotQuantity option')].map((o) => o.value)");
+}
+
+test("a spring's force and length are plotted and exported, tendon.npz's numbers to float32", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    const s = await p.open(ids.run);
+    const n: number = s.frames;
+    const npz = new Npz(runFile, "tendon.npz");
+    const names: string[] = npz.meta().springs;
+    expect(names).toEqual(scene.tendons.springs.map((x: { name: string }) => x.name));
+    const S = names.length;
+    const F = npz.num("spring_force");
+    const L = npz.num("spring_length");
+    expect(F.length).toBe(n * S);
+    // the menu: each spring's force and length, with its unit
+    const opts = await plotOptions(p);
+    names.forEach((_, k) => {
+      expect(opts).toContain(`spring_force:${k}`);
+      expect(opts).toContain(`spring_length:${k}`);
+    });
+    const label = await p.ev<string>("document.querySelector('#plotQuantity option[value=\"spring_force:0\"]').textContent");
+    expect(label).toBe(`plot ${names[0]}: spring force, N`);
+    // plotted: the strip shown, its line drawn, the value read in N
+    await p.page.selectOption("#plotQuantity", "spring_force:0");
+    await p.page.waitForFunction("!document.getElementById('plot').hidden && (document.getElementById('plotLine').getAttribute('d') || '').length > 0");
+    expect(await p.ev<string>("document.getElementById('plotValue').textContent")).toMatch(/ m?N$/);
+    await shoot(p.page, path.join(SHOTS, "spring_force_plotted.png"));
+    // exported: the plotted quantity's table, saved by the button
+    await showView(p.page, "controls");
+    await p.page.click("#exportToggle");
+    await p.page.selectOption("#tableWhat", "plot");
+    const [dl] = await Promise.all([p.page.waitForEvent("download"), p.page.click("#saveTable")]);
+    const file = path.join(SHOTS, `dl_${dl.suggestedFilename()}`);
+    await dl.saveAs(file);
+    const rows = parseCsv(fs.readFileSync(file, "utf8"));
+    expect(rows[0]).toEqual(["t (s)", "frame", `${names[0]}: spring force (N)`]);
+    expect(rows.length).toBe(n + 1);
+    let exact = 0;
+    for (let f = 0; f < n; f++) {
+      const want = F[f * S]!;
+      const got = Number(rows[f + 1]![2]);
+      expect(rows[f + 1]![2], `f${f}`).not.toBe("");
+      expect(Math.abs(got - want), `force f${f}: ${got} against ${want}`).toBeLessThanOrEqual(Math.abs(want) * F32);
+      if (got === want) exact++;
+    }
+    console.log(`spring force: ${n} frames within float32 of tendon.npz, ${exact} equal bit for bit`);
+    // the other spring's length, in mm and then in inches
+    await p.page.selectOption("#plotQuantity", `spring_length:${S - 1}`);
+    const mm = parseCsv((await p.ev<{ text: string }>("window.__involve.table('plot')")).text);
+    expect(mm[0]).toEqual(["t (s)", "frame", `${names[S - 1]}: spring length (mm)`]);
+    for (let f = 0; f < n; f++) {
+      const want = L[f * S + S - 1]! * 1000;
+      expect(Math.abs(Number(mm[f + 1]![2]) - want), `length f${f}`).toBeLessThanOrEqual(Math.abs(want) * F32);
+    }
+    await p.ev("window.__involve.setSetting('lengthUnit', 'in')");
+    await p.ev("window.__involve.setSetting('forceUnit', 'lbf')");
+    const inch = parseCsv((await p.ev<{ text: string }>("window.__involve.table('plot')")).text);
+    expect(inch[0]).toEqual(["t (s)", "frame", `${names[S - 1]}: spring length (in)`]);
+    expect(Math.abs(Number(inch[n]![2]) - L[(n - 1) * S + S - 1]! / 0.0254)).toBeLessThanOrEqual((L[(n - 1) * S + S - 1]! / 0.0254) * F32);
+    await p.page.selectOption("#plotQuantity", "spring_force:0");
+    const lbf = parseCsv((await p.ev<{ text: string }>("window.__involve.table('plot')")).text);
+    expect(lbf[0]).toEqual(["t (s)", "frame", `${names[0]}: spring force (lbf)`]);
+    const last = F[(n - 1) * S]!;
+    expect(Math.abs(Number(lbf[n]![2]) - last / 4.4482216152605)).toBeLessThanOrEqual(Math.abs(last / 4.4482216152605) * F32);
+    // the read-out's table is the bodies', as before: no spring column
+    const ro = parseCsv((await p.ev<{ text: string }>("window.__involve.table('readout')")).text);
+    expect(ro[0]!.some((h) => /spring/.test(h)), ro[0]!.join(" | ")).toBe(false);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.page.close();
+    await p.ctx.close();
+  }
+});
+
+test("a server that refuses the springs' series: the springs not offered, the joints and the cords kept", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    let refused = 0;
+    await p.page.route("**/api/turns?*", (r) => {
+      if (!r.request().url().includes("springs=1")) return r.continue();
+      refused++;
+      return r.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: [{ type: "extra", loc: ["query", "springs"] }] }) });
+    });
+    await p.open(ids.run);
+    expect(refused).toBeGreaterThan(0);
+    const err = await p.ev<{ turns: string | null; joints: string | null; springs: string | null }>("window.__involve.turnsErrors()");
+    expect(err.springs).not.toBeNull();
+    expect(err.joints).toBeNull();
+    expect(err.turns).toBeNull();
+    expect(await p.ev("window.__involve.springsMeta()")).toBeNull();
+    // the joints were read (the weight's slide), so the springs alone were lost
+    const jm = await p.ev<{ dofs: unknown[] } | null>("window.__involve.jointsMeta()");
+    expect(jm?.dofs.length ?? 0).toBeGreaterThan(0);
+    const opts = await p.ev<string[]>("[...document.querySelectorAll('#plotQuantity option')].map((o) => o.value)");
+    expect(opts.some((o) => o.startsWith("spring_"))).toBe(false);
+    expect(opts.some((o) => o.startsWith("tension:"))).toBe(true);
+    const ropes = await p.ev<any[]>("window.__involve.ropes()");
+    expect(ropes.filter((r) => r !== null).length).toBe(scene.tendons.cables.length);
+    expect(p.errors.filter((e) => !/422/.test(e)), p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.page.close();
+    await p.ctx.close();
+  }
 });
