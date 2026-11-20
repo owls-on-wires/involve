@@ -38,6 +38,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, startServer, unzip, type Server, shoot, showView } from "./support";
+import { bodyColour, colourWords } from "../src/theme";
 
 const SHOTS = path.join(OUT, "features");
 const RELAY = "0/relay.isim";
@@ -519,7 +520,8 @@ test("F-3: a body hovered is named and its row marked; a row hovered marks its b
       await p.page.waitForFunction(`window.__involve.marks().hovered === ${i}`);
       const tip = await p.ev<any>("window.__involve.tooltip()");
       expect(tip.hidden).toBe(false);
-      expect(tip.text).toBe(`${bodies[i].name}${bodies[i].kind}`);
+      // since rung F.9 its colour after its kind: the kind's, the relay giving none
+      expect(tip.text).toBe(`${bodies[i].name}${bodies[i].kind}${colourWords(bodyColour(bodies[i]))}`);
       const m = await p.ev<any>("window.__involve.marks()");
       m.rows.forEach((c: string, k: number) => expect(c.split(" ").includes("hovered"), `row ${k}`).toBe(k === i));
       if (i === 1) await p.shot("F3_relay_hover_lift");
@@ -592,7 +594,8 @@ test("F-3: a body hovered is named and its row marked; a row hovered marks its b
     expect(hit, "a pixel on the post's glyph").not.toBeNull();
     await p.page.mouse.move(hit!.x, hit!.y);
     await p.page.waitForFunction(`window.__involve.marks().hovered === ${post}`);
-    expect((await p.ev<any>("window.__involve.tooltip()")).text).toBe(`${cb[post].name}${cb[post].kind} (no mesh: drawn from the scene)`);
+    // since rung F.9 its colour after its kind: the kind's, this scene giving none
+    expect((await p.ev<any>("window.__involve.tooltip()")).text).toBe(`${cb[post].name}${cb[post].kind} (no mesh: drawn from the scene)${colourWords(bodyColour(cb[post]))}`);
     await p.shot("F3_capstan_hover_post");
     expect(p.errors).toEqual([]);
   } finally {
@@ -765,7 +768,9 @@ test("the features at 360 px by touch: a tap selects, the read-out shows, the pl
     await p.page.touchscreen.tap(car.x, car.y);
     await p.page.waitForTimeout(300);
     expect((await p.ev<any>("window.__involve.marks()")).selected).toBe(1);
-    expect((await p.ev<any>("window.__involve.tooltip()")).text).toBe("Carslide");
+    // its colour after its kind (rung F.9): the kind's as drawn, this scene giving none
+    const carColour = (await p.ev<any>("window.__involve.colours()")).drawn.bodies[1];
+    expect((await p.ev<any>("window.__involve.tooltip()")).text).toBe(`Carslide${colourWords({ colour: carColour, source: "kind" })}`);
     // narrow, the read-out alone: the run's summary leaves the panel
     expect(await p.page.locator("#infoText").isVisible()).toBe(false);
     const ro = (await p.page.locator("#readout").boundingBox())!;
