@@ -82,3 +82,20 @@ second spring given its rest length ("side"), and a cord between the two
 fixed bodies (a tendon section needs one). Written here for the suite,
 not copied from elsewhere, as an `involve_scene` 4 file (the version a
 scene with a spring is written at); the suite runs it itself.
+
+`issue-0002-minimal.iscene` - issue 0002's minimal scene (rung F.7,
+1.7.0; `e2e/spring.spec.ts`): a carriage on a slide pulled 0.2 m along by
+a hand at 0.2 m/s through a 1 mm cord, against a 20 N/m spring ("return",
+rest length 40 mm, travel to 300 mm) to a fixed frame, no meshes. It
+showed the coil drawn at 8 % of its length at the lay with straight,
+slanted legs at its ends, its pitch opening to the length over 8 turns.
+Copied byte for byte from the factory's
+`issues/0002-spring-coil-fixed-radius-and-end-legs/minimal.iscene`
+(sha256
+`5652ac599ac2a8c2b4f92c40dd2521438129e125e1c5eeddc51fd9f3042f4076`,
+699 bytes, written by Involve 1.6.0 as `involve_scene` 4, so it gives
+no size). The suite runs it as it is: the coil at the viewer's size.
+It also writes a sized copy itself: the same scene unpacked by `involve
+unpack`, with the spring given `diameter`, `wire_diameter` and `turns`
+(and `involve_scene` 5, the version a scene that gives a size is
+written at). The coil drawn there is held to the scene's diameter.

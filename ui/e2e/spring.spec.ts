@@ -44,6 +44,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, Npz, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
 import { parseCsv } from "../src/export";
+import { DEFAULT_COIL_SCENE_FRACTION, END_TAPER_TURNS, POINTS_PER_TURN } from "../src/spring";
+import { HAIRLINE_BELOW_PX } from "../src/camera";
+import { RADIAL } from "../src/tube";
 
 const SHOTS = path.join(OUT, "spring");
 const FIXTURE = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
@@ -55,7 +58,12 @@ test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { scene: "", run: "" };
+const ids = { scene: "", run: "", issue: "", sized: "" };
+/** Issue 0002's minimal scene (fixtures/README.md), and the sizes the
+ *  suite's sized copy gives its spring (rung F.7): a 6 mm coil of 0.6 mm
+ *  wire, 12 active turns, a soft extension spring's proportions. */
+const ISSUE = path.join(REPO, "ui", "e2e", "fixtures", "issue-0002-minimal.iscene");
+const SIZED = { diameter: 0.006, wire_diameter: 0.0006, turns: 12 };
 /** The run's .isim under the suite's folder (its tendon.npz the check's). */
 let runFile = "";
 const scene = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
@@ -70,11 +78,32 @@ test.beforeAll(async () => {
   }
   // the run into run/run.isim, beside its scene (involve run's default)
   execFileSync(BINARY, ["run", path.join(tmp, "run", "scene.json")], { stdio: "ignore" });
+  // rung F.7: issue 0002's scene run as it is, and its sized copy (the
+  // scene unpacked, the spring given its sizes, the version a scene that
+  // gives one is written at) run beside it
+  fs.mkdirSync(path.join(tmp, "issue"));
+  fs.copyFileSync(ISSUE, path.join(tmp, "issue", "issue.iscene"));
+  execFileSync(BINARY, ["run", path.join(tmp, "issue", "issue.iscene")], { stdio: "ignore" });
+  const unpacked = path.join(os.tmpdir(), `involve-e2e-issue-${process.pid}`);
+  fs.rmSync(unpacked, { recursive: true, force: true });
+  execFileSync(BINARY, ["unpack", ISSUE, "-o", unpacked], { stdio: "ignore" });
+  const sized = JSON.parse(fs.readFileSync(path.join(unpacked, "scene.json"), "utf8"));
+  fs.rmSync(unpacked, { recursive: true, force: true });
+  expect(sized.tendons.springs[0].diameter, "the issue's scene gives no size").toBeUndefined();
+  Object.assign(sized.tendons.springs[0], SIZED);
+  sized.involve_scene = 5;
+  fs.mkdirSync(path.join(tmp, "sized"));
+  fs.writeFileSync(path.join(tmp, "sized", "scene.json"), JSON.stringify(sized, null, 1));
+  execFileSync(BINARY, ["run", path.join(tmp, "sized", "scene.json")], { stdio: "ignore" });
   expect(fs.existsSync(path.join(tmp, "run", "run.isim")), "run.isim").toBe(true);
   server = await startServer([tmp]);
   const list = (await (await fetch(server.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
   ids.scene = list.runs.find((r) => r.path.startsWith("alone/"))?.id ?? "";
   ids.run = list.runs.find((r) => r.path.startsWith("run/") && r.kind !== "scene")?.id ?? "";
+  ids.issue = list.runs.find((r) => r.path.startsWith("issue/") && r.kind !== "scene")?.id ?? "";
+  ids.sized = list.runs.find((r) => r.path.startsWith("sized/") && r.kind !== "scene")?.id ?? "";
+  expect(ids.issue, JSON.stringify(list)).not.toBe("");
+  expect(ids.sized, JSON.stringify(list)).not.toBe("");
   runFile = path.join(tmp, "run", "run.isim");
   expect(ids.scene, JSON.stringify(list)).not.toBe("");
   expect(ids.run, JSON.stringify(list)).not.toBe("");
@@ -120,7 +149,7 @@ class Page {
     await this.page.waitForFunction(`(() => window.__involve.state().frame === ${i})()`);
     await this.page.waitForTimeout(300);
   }
-  springs(): Promise<{ drawn: { name: string; ends: number[][] | null; radius: number; middle: number[] | null; vertices: number }[]; info: any[] }> {
+  springs(): Promise<{ drawn: { name: string; ends: number[][] | null; radius: number; meshRadius: number; middle: number[] | null; vertices: number; size: any; wireRadius: number; line: number[]; hairline: number }[]; info: any[] }> {
     return this.ev("window.__involve.springs()");
   }
   toClient(p: number[]): Promise<{ x: number; y: number }> {
@@ -457,5 +486,280 @@ test("a server that refuses the springs' series: the springs not offered, the jo
   } finally {
     await p.page.close();
     await p.ctx.close();
+  }
+});
+
+// ---- rung F.7: every cable and spring at its true size; issue 0002's coil ----
+
+type V = [number, number, number];
+const sub3 = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const len3 = (a: V): number => Math.hypot(a[0], a[1], a[2]);
+const pt = (a: number[], k: number): V => [a[3 * k]!, a[3 * k + 1]!, a[3 * k + 2]!];
+
+/** A drawn spring's coil held to issue 0002's two faults, at the frame
+ *  shown: its first and last points are its attachment points (float32),
+ *  no segment of its centre line is longer than a chord of a full-radius
+ *  turn at its pitch (1.6.0's leg was 8 % of the length, ten to twenty
+ *  chords), and its radius rises from the axis over the end turn's taper
+ *  at each end.  Returns the numbers for the log. */
+function noLeg(d: Awaited<ReturnType<Page["springs"]>>["drawn"][number], label: string): { longest: number; bound: number; L: number } {
+  const e = d.ends!.map((x) => x as V);
+  const line = d.line;
+  const n = line.length / 3;
+  const L = len3(sub3(e[1]!, e[0]!));
+  const u: V = sub3(e[1]!, e[0]!).map((x) => x / L) as V;
+  const radial = (p: V): number => {
+    const q = sub3(p, e[0]!);
+    const a = q[0] * u[0] + q[1] * u[1] + q[2] * u[2];
+    return Math.sqrt(Math.max(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] - a * a, 0));
+  };
+  const f32 = (x: number): number => Math.fround(x);
+  for (let i = 0; i < 3; i++) {
+    expect(pt(line, 0)[i], `${label}: the coil starts at its first end`).toBe(f32(e[0]![i]!));
+    expect(pt(line, n - 1)[i], `${label}: the coil ends at its second end`).toBe(f32(e[1]![i]!));
+  }
+  const R = d.radius - d.wireRadius;
+  const turns = d.size.turns as number;
+  // a float32 unit of the largest coordinate, a few times, for the sums
+  const ulp = 8 * 2 ** -23 * Math.max(...e.flat().map(Math.abs), R);
+  const bound = Math.hypot(2 * R * Math.sin(Math.PI / POINTS_PER_TURN), L / turns / POINTS_PER_TURN) + ulp;
+  let longest = 0;
+  for (let k = 1; k < n; k++) longest = Math.max(longest, len3(sub3(pt(line, k), pt(line, k - 1))));
+  expect(longest, `${label}: no segment longer than a turn's chord (no leg)`).toBeLessThanOrEqual(bound);
+  const taper = END_TAPER_TURNS * POINTS_PER_TURN;
+  for (let k = 1; k <= taper; k++) {
+    expect(radial(pt(line, k)), `${label}: the radius rises from the first end, point ${k}`).toBeGreaterThan(radial(pt(line, k - 1)));
+    expect(radial(pt(line, n - 1 - k)), `${label}: the radius rises from the second end, point ${k}`).toBeGreaterThan(radial(pt(line, n - k)));
+  }
+  expect(radial(pt(line, Math.floor(n / 2))), `${label}: the coil's radius between the tapers`).toBeCloseTo(R, 6);
+  return { longest, bound, L };
+}
+
+test("issue 0002: the coil closes onto its ends with no leg at the first and last frame, drawn at the scene's diameter", async ({ browser }) => {
+  const p = await Page.make(browser);
+  const log: string[] = [];
+  try {
+    // the sized copy: the scene's diameter, wire and turns
+    const st = await p.open(ids.sized);
+    const last = st.frames - 1;
+    expect(last).toBeGreaterThan(0);
+    let lays: number[] = [];
+    for (const f of [0, last]) {
+      await p.seek(f);
+      const d = (await p.springs()).drawn[0]!;
+      const label = `sized, frame ${f}`;
+      expect(d.size.from, label).toEqual({ diameter: "scene", wire: "scene", turns: "scene" });
+      expect([d.size.diameter, d.size.wire, d.size.turns]).toEqual([SIZED.diameter, SIZED.wire_diameter, SIZED.turns]);
+      // the drawn radius: the helix's plus half the wire, the scene's
+      // diameter / 2; and read back from the tube's uploaded vertices, the
+      // farthest from the axis: within a ring's polygon under it, and over
+      // it by no more than the tube's mitre at a corner of the centre line
+      // (tube.ts widens a joint's ring by 1 / cos of half the turn, here
+      // at most 2 pi / POINTS_PER_TURN, so the wall keeps its thickness;
+      // the chords between the corners lie inside the helix by far more)
+      expect(d.radius, `${label}: the coil's outer radius`).toBeCloseTo(SIZED.diameter / 2, 12);
+      const w2 = SIZED.wire_diameter / 2;
+      const ringSag = w2 * (1 - Math.cos(Math.PI / RADIAL));
+      const mitre = w2 * (1 / Math.cos(Math.PI / POINTS_PER_TURN) - 1);
+      const f32 = 4 * 2 ** -23 * 0.5;
+      expect(d.meshRadius, `${label}: the tube's vertices no farther than diameter / 2 and a corner's mitre`).toBeLessThanOrEqual(SIZED.diameter / 2 + mitre + f32);
+      expect(d.meshRadius, `${label}: the tube's vertices reach diameter / 2 within a ring's sag`).toBeGreaterThanOrEqual(SIZED.diameter / 2 - ringSag - f32);
+      const r = noLeg(d, label);
+      lays.push(r.L);
+      log.push(`${label}: length ${(r.L * 1000).toFixed(2)} mm, pitch ${((r.L / SIZED.turns) * 1000).toFixed(3)} mm (length / ${SIZED.turns} turns), outer radius ${(d.radius * 1000).toFixed(4)} mm (scene ${(SIZED.diameter * 500).toFixed(4)}), tube's farthest vertex ${(d.meshRadius * 1000).toFixed(4)} mm (a mitre ${(mitre * 1000).toFixed(4)} mm allowed), longest step ${(r.longest * 1000).toFixed(4)} mm of ${(r.bound * 1000).toFixed(4)} allowed`);
+      const tip = await p.hover(0, 0.5);
+      expect(tip.text, label).toContain("the scene's sizes");
+      expect(tip.text, label).toMatch(/drawn 6(\.0+)? mm across, wire 0\.60* mm, 12 turns/);
+    }
+    // stretched about six times: the pitch opened with it, the radius kept
+    expect(lays[1]! / lays[0]!).toBeGreaterThan(4);
+    await p.shot("issue-sized-last");
+
+    // the issue's scene as it is: no size given, the viewer's rule, the
+    // same at both frames whatever the length
+    await p.open(ids.issue);
+    const size = await p.ev<number>("window.__involve.viewer.size");
+    const diam: number[] = [];
+    for (const f of [0, last]) {
+      await p.seek(f);
+      const d = (await p.springs()).drawn[0]!;
+      const label = `as filed, frame ${f}`;
+      expect(d.size.from, label).toEqual({ diameter: "viewer", wire: "viewer", turns: "viewer" });
+      expect(d.size.diameter, label).toBeCloseTo(DEFAULT_COIL_SCENE_FRACTION * size, 12);
+      diam.push(d.size.diameter);
+      const r = noLeg(d, label);
+      log.push(`${label}: length ${(r.L * 1000).toFixed(2)} mm, the viewer's diameter ${(d.size.diameter * 1000).toFixed(3)} mm (${DEFAULT_COIL_SCENE_FRACTION} of the scene's ${(size * 1000).toFixed(1)} mm), longest step ${(r.longest * 1000).toFixed(4)} mm of ${(r.bound * 1000).toFixed(4)}`);
+      const tip = await p.hover(0, 0.5);
+      expect(tip.text, label).toContain("the viewer's size: the scene gives none");
+    }
+    expect(diam[1]).toBe(diam[0]);
+    await p.shot("issue-as-filed-last");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    console.log(`F.7 issue 0002:\n  ${log.join("\n  ")}`);
+    await p.close();
+  }
+});
+
+/** A tube's diameter `w` (m) at world point `at` across the screen, in CSS
+ *  pixels, measured apart from the viewer's rule: the point and the point
+ *  moved by `w` square to both the tube's `axis` and the line of sight
+ *  (from the camera, put in the world's metres), each projected by the
+ *  page (toClient), their distance apart. */
+async function onScreen(p: Page, at: V, axis: V, w: number): Promise<number> {
+  const eye = await p.ev<V>("(() => { const v = window.__involve.viewer; v.world.updateMatrixWorld(true); return v.world.worldToLocal(v.camera.position.clone()).toArray(); })()");
+  const sight = sub3(at, eye);
+  const n: V = [axis[1] * sight[2] - axis[2] * sight[1], axis[2] * sight[0] - axis[0] * sight[2], axis[0] * sight[1] - axis[1] * sight[0]];
+  const k = w / len3(n);
+  const c = await p.toClient(at);
+  const q = await p.toClient([at[0] + k * n[0], at[1] + k * n[1], at[2] + k * n[2]]);
+  return Math.hypot(q.x - c.x, q.y - c.y);
+}
+
+/** The hairline as the rule draws it for a tube `px` across (measured by
+ *  onScreen at its middle): on every segment well under the threshold,
+ *  on none well over it; within a tenth of it the segments' own depths
+ *  decide, so only the count's range is held (the log says which). */
+function agrees(px: number, on: number, segs: number, what: string): string {
+  if (px < 0.9 * HAIRLINE_BELOW_PX) expect(on, `${what}: ${px.toFixed(2)} px, the hairline on every segment`).toBe(segs);
+  else if (px > HAIRLINE_BELOW_PX / 0.9) expect(on, `${what}: ${px.toFixed(2)} px, no hairline`).toBe(0);
+  else expect(on).toBeLessThanOrEqual(segs);
+  return `${what} ${px.toFixed(2)} px, hairline on ${on} of ${segs}`;
+}
+
+/** The hairline's segments and the tubes' sizes as drawn now, with the
+ *  spring's wire and the cord on screen at their middles (px). */
+async function sizes(p: Page): Promise<{ hair: any; spring: any; cordR0: number; wirePx: number; cordPx: number; cordMid: V; cordAxis: V; segs: number; cordSegs: number }> {
+  const hair = await p.ev<any>("window.__involve.hairlines()");
+  const spring = (await p.springs()).drawn[0]!;
+  const cables = await p.ev<any[]>("window.__involve.viewer.cablesDrawn()");
+  const rope = (await p.ev<any[]>("window.__involve.ropes()"))[0];
+  const pts: number[] = Array.from(rope.points as number[]);
+  const nPts = pts.length / 3;
+  const a = pt(pts, 0);
+  const b = pt(pts, nPts - 1);
+  const cordMid: V = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  const cordAxis = sub3(b, a);
+  const e = spring.ends!.map((x) => x as V);
+  const wirePx = await onScreen(p, spring.middle as V, sub3(e[1]!, e[0]!), 2 * spring.wireRadius);
+  const cordPx = await onScreen(p, cordMid, cordAxis, 2 * cables[0].r0);
+  return { hair, spring, cordR0: cables[0].r0, wirePx, cordPx, cordMid, cordAxis, segs: spring.line.length / 3 - 1, cordSegs: nPts - 1 };
+}
+
+test("every cable and spring at its true size: the hairline at the home view, the tube alone close up; the width control said", async ({ browser }) => {
+  const cord = 0; // the issue's one cord, "pull", 1 mm
+  const log: string[] = [];
+  // the page in each theme (the rule and the words the same in both); the
+  // screenshots once, shoot() taking each in both themes
+  for (const theme of ["dark", "light"] as const) {
+    const p = await Page.make(browser, { colorScheme: theme });
+    try {
+      const st = await p.open(ids.sized);
+      await p.seek(st.frames - 1);
+      // the home view: the 0.6 mm wire under two pixels on screen, so it
+      // carries the hairline over its length; the 1 mm cord about two
+      // (measured: 1.99 px at 1400 x 900), held to the rule, and outright
+      // at 360 px below
+      const home = await sizes(p);
+      expect(home.spring.wireRadius, "the wire at its true radius").toBeCloseTo(SIZED.wire_diameter / 2, 15);
+      expect(home.cordR0, "the cord at its true radius").toBeCloseTo(0.001 / 2, 15);
+      expect(home.wirePx).toBeLessThan(0.9 * HAIRLINE_BELOW_PX);
+      expect(home.hair.width).toBe(1.5);
+      expect(home.hair.bySpring[0], "the spring's hairline at the home view, every segment").toBe(home.segs);
+      const cordAt = agrees(home.cordPx, home.hair.byCable[cord], home.cordSegs, "the cord");
+      // the colour reads: the cord's and the coil's middles lit
+      const cm = await p.toClient(home.cordMid);
+      const sm = await p.toClient(home.spring.middle as V);
+      if (theme === "dark") {
+        expect(await p.lit(cm.x, cm.y), "the cord's hairline lit at the home view").toBeGreaterThan(LIT);
+        expect(await p.lit(sm.x, sm.y), "the coil's hairline lit at the home view").toBeGreaterThan(LIT);
+      }
+      await p.page.mouse.move(5, 450);
+      if (theme === "dark") await p.shot(`sizes-home`);
+      log.push(`${theme} home: wire ${home.wirePx.toFixed(2)} px on screen, hairline on ${home.hair.bySpring[0]} of ${home.segs} spring segments; ${cordAt}`);
+
+      // close up on the coil: the wire about 12 px across, the tube alone,
+      // its radius what it was at the home view
+      const fov = await p.ev<number>("window.__involve.viewer.camera.fov");
+      const H = (await p.page.locator("#view").boundingBox())!.height;
+      const closeFor = (w: number, px: number): number => (w * H) / (px * 2 * Math.tan((fov * Math.PI) / 360));
+      const sm3 = home.spring.middle as V;
+      await p.ev(`window.__involve.focus(${sm3.join(",")}, ${closeFor(SIZED.wire_diameter, 12)})`);
+      await p.page.waitForTimeout(500);
+      const near = await sizes(p);
+      expect(near.wirePx).toBeGreaterThan(HAIRLINE_BELOW_PX / 0.9);
+      expect(near.hair.bySpring[0], "no hairline on the spring close up").toBe(0);
+      expect(near.spring.wireRadius, "the wire's radius the same close up").toBe(home.spring.wireRadius);
+      expect(near.spring.radius, "the coil's radius the same close up").toBe(home.spring.radius);
+      if (theme === "dark") await p.shot(`sizes-coil-close`);
+      // close up on the cord
+      await p.ev(`window.__involve.focus(${home.cordMid.join(",")}, ${closeFor(0.001, 12)})`);
+      await p.page.waitForTimeout(500);
+      const nearCord = await sizes(p);
+      expect(nearCord.cordPx).toBeGreaterThan(HAIRLINE_BELOW_PX / 0.9);
+      expect(nearCord.hair.byCable[cord], "no hairline on the cord close up").toBe(0);
+      expect(nearCord.cordR0, "the cord's radius the same close up").toBe(home.cordR0);
+      if (theme === "dark") await p.shot(`sizes-cord-close`);
+      log.push(`${theme} close: wire ${near.wirePx.toFixed(1)} px (hairline ${near.hair.bySpring[0]}), cord ${nearCord.cordPx.toFixed(1)} px (hairline ${nearCord.hair.byCable[cord]})`);
+
+      // the width control: "drawn N× its diameter", 1x by default; at 3x
+      // the card and both tooltips say so, and the tubes are three times
+      await showView(p.page, "controls");
+      expect(await p.ev<string>("document.querySelector('#thicknessVal').textContent")).toBe("drawn 1× its diameter");
+      const card1 = await p.ev<string>("document.querySelector('#infoText').textContent");
+      expect(card1).not.toContain("×");
+      await p.ev("(() => { const t = document.querySelector('#thickness'); t.value = '3'; t.dispatchEvent(new Event('input')); })()");
+      await p.page.waitForTimeout(200);
+      expect(await p.ev<string>("document.querySelector('#thicknessVal').textContent")).toBe("drawn 3× its diameter");
+      const card3 = await p.ev<string>("document.querySelector('#infoText').textContent");
+      expect(card3).toContain("Cables: 1");
+      expect(card3).toContain("drawn 3× its diameter");
+      expect(card3).toContain("wire drawn 3× its diameter");
+      const wide = await sizes(p);
+      expect(wide.spring.wireRadius).toBeCloseTo((3 * SIZED.wire_diameter) / 2, 15);
+      expect(wide.cordR0).toBeCloseTo((3 * 0.001) / 2, 15);
+      // the tooltips, at the home view again
+      await p.page.click("#home");
+      await p.page.waitForTimeout(500);
+      const tip = await p.hover(0);
+      expect(tip.text).toContain("wire drawn 3× its diameter");
+      const w = await sizes(p);
+      const at = await p.toClient(w.cordMid);
+      await p.page.mouse.move(at.x, at.y);
+      await p.page.waitForTimeout(200);
+      const cordTip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+      expect(cordTip.text).toContain("pull");
+      expect(cordTip.text).toContain("drawn 3× its diameter");
+      if (theme === "dark") await p.shot(`sizes-width3`);
+      await p.ev("(() => { const t = document.querySelector('#thickness'); t.value = '1'; t.dispatchEvent(new Event('input')); })()");
+      await p.page.waitForTimeout(200);
+      await p.page.mouse.move(5, 450);
+      await p.page.mouse.move(at.x, at.y);
+      await p.page.waitForTimeout(200);
+      expect((await p.ev<{ text: string }>("window.__involve.tooltip()")).text).not.toContain("×");
+      expect(p.errors, p.errors.join("\n")).toEqual([]);
+    } finally {
+      await p.close();
+    }
+  }
+  // 360 px: the hairline still carries the colour on a phone's width
+  const m = await Page.make(browser, { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+  try {
+    await m.open(ids.sized);
+    const s = await sizes(m);
+    expect(s.wirePx).toBeLessThan(0.9 * HAIRLINE_BELOW_PX);
+    expect(s.cordPx).toBeLessThan(0.9 * HAIRLINE_BELOW_PX);
+    expect(s.hair.bySpring[0]).toBe(s.segs);
+    expect(s.hair.byCable[0], "the cord's hairline at the home view at 360 px").toBe(s.cordSegs);
+    const cm = await m.toClient(s.cordMid);
+    expect(await m.lit(cm.x, cm.y), "the cord's hairline lit at 360 px").toBeGreaterThan(LIT);
+    const sm = await m.toClient(s.spring.middle as V);
+    expect(await m.lit(sm.x, sm.y), "the coil's hairline lit at 360 px").toBeGreaterThan(LIT);
+    await m.shot("sizes-home-360");
+    log.push(`360 px home: wire ${s.wirePx.toFixed(2)} px, hairline on ${s.hair.bySpring[0]} of ${s.segs}; cord ${s.cordPx.toFixed(2)} px, hairline on ${s.hair.byCable[0]} of ${s.cordSegs}`);
+    expect(m.errors, m.errors.join("\n")).toEqual([]);
+  } finally {
+    await m.close();
+    console.log(`F.7 sizes:\n  ${log.join("\n  ")}`);
   }
 });
