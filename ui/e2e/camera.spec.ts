@@ -8,6 +8,10 @@
 //    the point it grabbed under the pointer: OrbitControls scaled a pan by
 //    the target's distance, which the zooms had shrunk in front of the
 //    part, so a long drag barely moved it.
+// 3. After the same deep zoom, a middle-drag over a body (a dolly straight
+//    ahead, toward the target) closes on the body's depth at the drag's
+//    rate, the target kept: it closed on the target's distance, which the
+//    zooms had shrunk, and crawled as the pan did (rung F.2, attempt 3).
 //
 // The arithmetic is held by src/camera.test.ts on the vendored controls
 // themselves; this is the app's wiring (the hover's pick handed to the
@@ -218,6 +222,68 @@ test("2: after a deep zoom a right-drag over a body keeps the grabbed point unde
     // original pan left it (1 - r / depth) of the drag behind
     expect(off).toBeLessThan(2);
     expect(r / hit.depth, "the target well in front of the part: the case that crawled").toBeLessThan(0.75);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+/** A middle-button drag from `at`, 10 moves of 6 px up (a dolly in, as
+ *  walk.spec 4 drags it). */
+async function middleDrag(p: Page, at: Pt): Promise<void> {
+  await p.page.mouse.move(at.x, at.y);
+  await p.page.mouse.down({ button: "middle" });
+  for (let k = 1; k <= 10; k++) await p.page.mouse.move(at.x, at.y - 6 * k);
+  await p.page.mouse.up({ button: "middle" });
+}
+
+const sub3 = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot3 = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+test("3: after a deep zoom a middle-drag over a body closes on the body's depth, the target kept", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(RELAY);
+    // the drag's factor, measured where nothing is under the pointer (the
+    // original arithmetic: the target's distance times it, the target kept)
+    const pts = await viewHits(p);
+    const empty = pts.find((q) => q.hit === null && pts.every((o) => o.hit === null || Math.hypot(o.x - q.x, o.y - q.y) > 60));
+    expect(empty, "an empty point of the view").toBeDefined();
+    const e0 = await p.settled();
+    await middleDrag(p, empty!);
+    const e1 = await p.settled();
+    const f = dist(e1.position, e1.target) / dist(e0.position, e0.target);
+    console.log(`F.2 3: over empty space the drag took the distance x${f.toFixed(5)}, the target ${dist(e0.target, e1.target).toExponential(2)} off`);
+    expect(dist(e0.target, e1.target)).toBeLessThan(1e-6 * dist(e0.position, e0.target));
+    expect(f).toBeLessThan(0.99);
+    // the deep zoom of test 2: the wheel beside the model, then at a part
+    const at0 = await surfacePoint(p);
+    const beside = (await viewHits(p)).find((q) => q.hit === null && pts.every((o) => o.hit === null || Math.hypot(o.x - q.x, o.y - q.y) > 60) && Math.hypot(q.x - at0.x, q.y - at0.y) < 400);
+    expect(beside, "an empty point near the model").toBeDefined();
+    await p.page.mouse.move(beside!.x, beside!.y);
+    for (let k = 0; k < 40; k++) await p.page.mouse.wheel(0, -100);
+    await p.settled();
+    const at = await surfacePoint(p);
+    await p.page.mouse.move(at.x, at.y);
+    for (let k = 0; k < 10; k++) await p.page.mouse.wheel(0, -100);
+    const c0 = await p.settled();
+    const grab = await surfacePoint(p);
+    const hit = (await p.ev<any>(`window.__involve.viewer.pickBodyHit(${grab.x}, ${grab.y})`)) as { depth: number; world: V3 };
+    const r = dist(c0.position, c0.target);
+    // the same drag over the body
+    await middleDrag(p, grab);
+    const c1 = await p.settled();
+    const view = sub3(c0.target, c0.position).map((v) => v / r) as V3;
+    const travel = dot3(sub3(c1.position, c0.position), view);
+    const want = Math.max(hit.depth, (await p.ev<{ min: number }>("window.__involve.layout().zoom")).min) * (1 - f);
+    console.log(`F.2 3: the target ${r.toFixed(3)} ahead, the body ${hit.depth.toFixed(3)}: the drag moved the camera ${travel.toFixed(4)} ahead (the body's depth x (1 - ${f.toFixed(5)}) = ${want.toFixed(4)}; the target's rate would be ${(r * (1 - f)).toFixed(4)}), the target ${dist(c0.target, c1.target).toExponential(2)} off`);
+    await p.shot("3_after_the_middle_drag");
+    expect(r / hit.depth, "the target well in front of the part: the case that crawled").toBeLessThan(0.75);
+    expect(Math.abs(travel / want - 1)).toBeLessThan(0.01);
+    // straight ahead, the target kept (the camera stays outside the bound)
+    expect(dist(c0.target, c1.target)).toBeLessThan(1e-6 * r);
+    const side = sub3(sub3(c1.position, c0.position), view.map((v) => v * travel) as V3);
+    expect(Math.hypot(...side)).toBeLessThan(1e-6 * r);
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
