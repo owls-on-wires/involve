@@ -254,9 +254,251 @@ export function withEmissive(surface: RGB, emissive: string): RGB {
 /** Whether a mark keeps a surface's edges seen: the marked edges at least
  *  as far (CIEDE2000) from the marked surface as the edges are from the
  *  surface unmarked, and at least `floor` (a difference seen at a glance
- *  on a thin line). */
-export function markHoldsEdges(p: Palette, surface: RGB, emissive: string, floor = 15): { before: number; after: number; holds: boolean } {
+ *  on a thin line).  `marked`: the marked edges' colour, the palette's
+ *  unless a scene's colour chose another (rung F.9, markedEdgesFor). */
+export function markHoldsEdges(p: Palette, surface: RGB, emissive: string, floor = 15, marked: string = p.markedEdges): { before: number; after: number; holds: boolean } {
   const before = deltaE(p.edges, surface);
-  const after = deltaE(p.markedEdges, withEmissive(surface, emissive));
+  const after = deltaE(marked, withEmissive(surface, emissive));
   return { before, after, holds: after >= Math.max(before, floor) };
+}
+
+// ---- the scene's colours (rung F.9, 1.7.0) ---------------------------------------
+//
+// A scene may give a body, a cable or a spring its own `color` ("#rrggbb",
+// rung F.3; served with `looks=1`, F.4).  It is drawn as given (the owner's
+// ruling on question 5, (a)): the viewer never moves a scene's colour, even
+// one that would vanish against a background, because a maker who chose a
+// part's colour reads it as that part.  What must still show on any colour
+// are the marks drawn over it (a hovered or selected body's edges, the
+// boxes, a hovered spring, a selected cord's sleeve), so the marks adapt:
+// each keeps its palette colour where that holds, and otherwise moves the
+// least step toward white or black that holds (the search F.5's
+// springMarkColour began).  theme.test.ts and walk5.test.ts measure every
+// rule over `colourSpread()` as well as the palettes, in both themes.
+
+/** The 3-D view's lights (viewer.ts adds exactly these): an ambient light
+ *  and three directional ones, each its direction (toward the light) and
+ *  intensity.  Here so that a lit surface's range of colours is derived
+ *  from them, not guessed (`litFactors`). */
+export const LIGHTING = {
+  ambient: 0.5,
+  directional: [
+    { dir: [1, 1, 1], intensity: 0.8 },
+    { dir: [-1, -1, -1], intensity: 0.4 },
+    { dir: [0, 1, 0], intensity: 0.3 },
+  ],
+} as const;
+
+let litCache: number[] | null = null;
+
+/** The factors (linear light) a body's colour is multiplied by where it is
+ *  drawn, darkest, middle and brightest: three.js r160's Phong diffuse,
+ *  (ambient + the sum of each light's intensity times max(0, n . l)) / pi
+ *  (its lights are physical, not the legacy ones: no pi folded into their
+ *  intensities), over 4096 normals spread over the sphere.  The darkest is
+ *  the ambient alone, (0.5 / pi) = 0.159; walk5.test's relay plate (a
+ *  kind's grey drawn at 79/255) sits inside the range. */
+export function litFactors(): number[] {
+  if (litCache) return litCache;
+  const N = 4096;
+  const unit = LIGHTING.directional.map((l) => {
+    const n = Math.hypot(...l.dir);
+    return { d: l.dir.map((v) => v / n), i: l.intensity };
+  });
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let k = 0; k < N; k++) {
+    // a Fibonacci sphere: N normals nearly evenly apart
+    const z = 1 - (2 * (k + 0.5)) / N;
+    const r = Math.sqrt(1 - z * z);
+    const phi = k * Math.PI * (3 - Math.sqrt(5));
+    const n = [r * Math.cos(phi), r * Math.sin(phi), z];
+    let e = LIGHTING.ambient;
+    for (const l of unit) e += l.i * Math.max(0, n[0]! * l.d[0]! + n[1]! * l.d[1]! + n[2]! * l.d[2]!);
+    lo = Math.min(lo, e);
+    hi = Math.max(hi, e);
+  }
+  litCache = [lo / Math.PI, (lo + hi) / 2 / Math.PI, hi / Math.PI];
+  return litCache;
+}
+
+/** A colour lit by `factor` (linear light), as drawn (sRGB 0..1). */
+export function lit(c: RGB | string, factor: number): RGB {
+  const rgb = typeof c === "string" ? hexToRgb(c) : c;
+  return rgb.map((v) => Math.min(1, toSrgb(toLinear(v) * factor))) as unknown as RGB;
+}
+
+/** sRGB (0..1) to "#rrggbb". */
+export function rgbToHex(c: RGB): string {
+  return "#" + c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, "0")).join("");
+}
+
+/** A "#rrggbb" mixed `t` of the way toward `to` (sRGB, per channel). */
+export function mixHex(from: string, to: string, t: number): string {
+  const a = hexToRgb(from);
+  const b = hexToRgb(to);
+  return rgbToHex(a.map((v, i) => v + t * (b[i]! - v)) as unknown as RGB);
+}
+
+/** The colours the tests measure the marks over (rung F.9): every sRGB
+ *  colour whose channels are each one of `levels` evenly spaced from 0 to
+ *  255 (6 levels: 216 colours, black, white and the greys among them), and
+ *  each theme's own colours (its background, the kinds' and the spring's,
+ *  its marks'), so a scene that copied the palette is covered too. */
+export function colourSpread(levels = 6): string[] {
+  const out = new Set<string>();
+  const step = (k: number): number => Math.round((255 * k) / (levels - 1));
+  for (let r = 0; r < levels; r++)
+    for (let g = 0; g < levels; g++)
+      for (let b = 0; b < levels; b++) out.add(rgbToHex([step(r) / 255, step(g) / 255, step(b) / 255]));
+  for (const p of Object.values(PALETTES)) {
+    for (const c of [p.background, p.edges, p.markedEdges, p.route, p.slack, p.stored, p.selection, p.eventMark, p.spring, ...p.ramp]) out.add(c.toLowerCase());
+  }
+  return [...out];
+}
+
+/** Where a drawn colour came from: the scene's own `color`, the body's
+ *  kind (the server's palette), the cable's tension (the ramp), the
+ *  route's grey (a cable drawn by the scene's colours that gives none), or
+ *  the viewer's spring colour (a spring that gives none). */
+export type ColourSource = "scene" | "kind" | "tension" | "route" | "viewer";
+
+/** The colour an element is drawn in and where it came from: `colour`
+ *  "#rrggbb", null only for `tension` (a colour a frame, the ramp's). */
+export interface ColourUse {
+  colour: string | null;
+  source: ColourSource;
+}
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const sceneHex = (v: unknown): string | null => (typeof v === "string" && HEX.test(v) ? v.toLowerCase() : null);
+
+/** A body's colour: the scene's when it gives one, its kind's otherwise
+ *  (`colour`, the server's palette, as before rung F.9). */
+export function bodyColour(b: { colour: string; color?: string | null }): ColourUse {
+  const c = sceneHex(b.color);
+  return c ? { colour: c, source: "scene" } : { colour: b.colour, source: "kind" };
+}
+
+/** How the cables are coloured (the View's "colour cables by"): their
+ *  tension, a run's main reading and the default, or the scene's colours. */
+export type CableColouring = "tension" | "scene";
+
+/** A cable's colour: by tension in a run unless the View says scene; by
+ *  the scene's colour in a scene alone (no tension to show) or when the
+ *  View says so, the route's grey where the scene gives it none. */
+export function cableColour(color: string | null | undefined, by: CableColouring, routeOnly: boolean, p: Palette): ColourUse {
+  if (by === "tension" && !routeOnly) return { colour: null, source: "tension" };
+  const c = sceneHex(color);
+  return c ? { colour: c, source: "scene" } : { colour: p.route, source: "route" };
+}
+
+/** A spring's colour: the scene's when it gives one, the palette's
+ *  magenta otherwise. */
+export function springColour(color: string | null | undefined, p: Palette): ColourUse {
+  const c = sceneHex(color);
+  return c ? { colour: c, source: "scene" } : { colour: p.spring, source: "viewer" };
+}
+
+/** What the side column, the hover and the export say of a colour used
+ *  (rung F.9: wherever they name the kind, they name the colour). */
+export function colourWords(u: ColourUse): string {
+  switch (u.source) {
+    case "scene":
+      return `colour ${u.colour} from the scene`;
+    case "kind":
+      return `colour ${u.colour} by its kind`;
+    case "tension":
+      return "coloured by its tension";
+    case "route":
+      return `colour ${u.colour}, the route's grey (the scene gives it none)`;
+    case "viewer":
+      return `colour ${u.colour}, the viewer's (the scene gives it none)`;
+  }
+}
+
+/** Whether a mark keeps a body's edges seen wherever its surface is lit
+ *  (each of `litFactors`), with `marked` as the marked edges' colour. */
+export function markHoldsEdgesLit(p: Palette, colour: string, emissive: string, marked: string): boolean {
+  return litFactors().every((f) => markHoldsEdges(p, lit(colour, f), emissive, 15, marked).holds);
+}
+
+/** A marked body's edges (rung F.9): the palette's `markedEdges` where
+ *  they hold on the body's colour lit every way, for both marks; else
+ *  white or black, whichever holds (the one farther from the colour lit
+ *  at its middle first).  A scene without colours keeps the palette's:
+ *  walk5.test holds the kinds' colours to it. */
+export function markedEdgesFor(p: Palette, colour: string): string {
+  const holds = (m: string): boolean => Object.values(MARK_EMISSIVE).every((e) => markHoldsEdgesLit(p, colour, e, m));
+  if (holds(p.markedEdges)) return p.markedEdges;
+  const mid = lit(colour, litFactors()[1]!);
+  const ends = ["#ffffff", "#000000"].sort((a, b) => deltaE(b, mid) - deltaE(a, mid));
+  return ends.find(holds) ?? ends[0]!;
+}
+
+/** The least WCAG contrast a box's lines keep against the background
+ *  (1.4.11's 3:1 for a graphical object). */
+export const BOX_MIN_CONTRAST = 3;
+/** The step a mark's colour is searched in. */
+export const MARK_STEP = 0.05;
+
+/** Whether a box in `box` shows over a body of `colour` (marked with
+ *  `emissive`) and over the background: CIEDE2000 at least MIN_DELTA_E
+ *  from the body lit at the middle of its range (`litFactors`), WCAG at
+ *  least BOX_MIN_CONTRAST from the background.  The middle, not every
+ *  light: the box's lines are one pixel, crossing the body wherever its
+ *  projection falls, and no one colour stands MIN_DELTA_E off the whole
+ *  range of a light body (white lit from L 47 to L 75 on the dark theme:
+ *  rung F.9's probe); the box's outer outline is always on what lies
+ *  beyond the body, which the background's contrast holds. */
+export function boxShows(p: Palette, box: string, colour: string, emissive: string): boolean {
+  if (contrast(box, p.background) < BOX_MIN_CONTRAST) return false;
+  return deltaE(box, withEmissive(lit(colour, litFactors()[1]!), emissive)) >= MIN_DELTA_E;
+}
+
+/** A box's colour round a body of `colour` (rung F.9): `mark` (the
+ *  palette's selection blue or event colour) where it shows (`boxShows`),
+ *  else `mark` moved the least multiple of MARK_STEP toward white or black
+ *  that shows, so the box keeps its hue's meaning.  `emissive`: the body's
+ *  mark under the box (the selected body is lit toward blue). */
+export function boxColour(p: Palette, mark: string, colour: string, emissive = "#000000"): string {
+  for (let k = 0; k * MARK_STEP <= 1 + 1e-9; k++) {
+    for (const to of ["#ffffff", "#000000"]) {
+      const c = mixHex(mark, to, k * MARK_STEP);
+      if (boxShows(p, c, colour, emissive)) return c;
+    }
+  }
+  return mark;
+}
+
+/** A line's mark colour (rung F.9; F.5's springMarkColour for any base):
+ *  `base` moved away from the background (lighter on black, darker on
+ *  white) the least multiple of MARK_STEP that sets it MIN_DELTA_E from
+ *  `base`, and where that way runs out (a white spring on black) toward
+ *  the background instead. */
+export function lineMarkColour(base: string, p: Palette): string {
+  const dark = hexToRgb(p.background).reduce((a, v) => a + v, 0) < 1.5;
+  const ways = dark ? ["#ffffff", "#000000"] : ["#000000", "#ffffff"];
+  for (const to of ways) {
+    for (let k = 1; k * MARK_STEP <= 1 + 1e-9; k++) {
+      const c = mixHex(base, to, k * MARK_STEP);
+      if (deltaE(c, base) >= MIN_DELTA_E) return c;
+    }
+  }
+  return mixHex(base, ways[0]!, 1);
+}
+
+/** The marks drawn over a body (rung F.9): its marked edges, the
+ *  selection box and the event's box.  A body coloured by its kind keeps
+ *  the palette's, as 1.6.0 drew them (the kinds' colours and these marks
+ *  were judged together, N.7 and M.2, and walk5.test holds them); a body
+ *  in its scene's colour gets the marks measured to show on it
+ *  (`markedEdgesFor`, `boxColour`). */
+export function bodyMarks(p: Palette, use: ColourUse): { edges: string; selection: string; event: string } {
+  if (use.source !== "scene" || use.colour === null) return { edges: p.markedEdges, selection: p.selection, event: p.eventMark };
+  return {
+    edges: markedEdgesFor(p, use.colour),
+    selection: boxColour(p, p.selection, use.colour, MARK_EMISSIVE.selected),
+    event: boxColour(p, p.eventMark, use.colour),
+  };
 }

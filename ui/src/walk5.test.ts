@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { eventHint, eventLine, eventValueWords, eventValues, flagOf } from "./events";
 import { STANDARD_UNITS, fmtAngle, fmtNumber, fmtTime, frameStep, setUnits, timeDecimals } from "./units";
-import { MARK_EMISSIVE, PALETTES, deltaE, markHoldsEdges, withEmissive } from "./theme";
+import { MARK_EMISSIVE, PALETTES, bodyMarks, colourSpread, deltaE, lit, litFactors, markHoldsEdges, withEmissive } from "./theme";
 import { axisSum, f32Ulp, rate, rateFloor, readout, type JointBody } from "./readout";
 import { END_SNAP_PX, frameAtX } from "./plot";
 import { moreBelow } from "./layout";
@@ -82,6 +82,31 @@ describe("a marked body's edges (item 3)", () => {
     for (const theme of ["dark", "light"] as const) {
       const p = PALETTES[theme];
       for (const c of [p.ramp[0]!, p.ramp[p.ramp.length - 1]!, p.slack, p.stored]) expect(deltaE(p.markedEdges, c)).toBeGreaterThan(10);
+    }
+  });
+  // rung F.9: a scene may colour a body anything (drawn as given, question
+  // 5 ruled (a)), so the marked edges are measured over a generated spread
+  // of colours, each lit across the view's range (theme.ts litFactors),
+  // as well as over the palettes' colours the spread holds
+  it("over the generated spread of colours, lit every way, each theme's marked edges for a scene's colour hold (markedEdgesFor)", () => {
+    const spread = colourSpread();
+    for (const theme of ["dark", "light"] as const) {
+      const p = PALETTES[theme];
+      const lost: string[] = [];
+      let moved = 0;
+      for (const c of spread) {
+        const edges = bodyMarks(p, { colour: c, source: "scene" }).edges;
+        if (edges !== p.markedEdges) moved++;
+        for (const mark of ["hovered", "selected"] as const)
+          for (const f of litFactors()) {
+            const r = markHoldsEdges(p, lit(c, f), MARK_EMISSIVE[mark], 15, edges);
+            if (!r.holds) lost.push(`${c} ${mark} lit ${f.toFixed(3)}: ${r.before.toFixed(1)} -> ${r.after.toFixed(1)}`);
+          }
+      }
+      console.log(`${theme}: ${spread.length} colours, ${moved} given other marked edges than the palette's`);
+      expect(lost, theme).toEqual([]);
+      // and the palette's own edges would have lost some: the rule is needed
+      expect(moved).toBeGreaterThan(0);
     }
   });
 });

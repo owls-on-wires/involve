@@ -21,7 +21,7 @@
 
 import type { SpringInfo } from "./api";
 import { formatStiffness } from "./spring";
-import { MIN_DELTA_E, deltaE, type Palette } from "./theme";
+import { MARK_STEP, bodyColour, cableColour, lineMarkColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
 
 /** The kinds the column lists, in its order: the field each comes from in
  *  the server's answers (`/api/run`'s `bodies` and `cables`,
@@ -91,7 +91,7 @@ export function springWords(s: SpringInfo, fmtLength: (m: number) => string): { 
 }
 
 /** The step the hovered spring's mix is searched in (springMarkColour). */
-export const SPRING_MARK_STEP = 0.05;
+export const SPRING_MARK_STEP = MARK_STEP;
 
 /** A hovered spring's colour (rung F.5): the palette's spring colour mixed
  *  away from the background (toward white on a dark one, black on a light
@@ -101,17 +101,10 @@ export const SPRING_MARK_STEP = 0.05;
  *  fixed share toward the marked edges' grey, the first try, left it
  *  12 apart on the dark theme and 18 on the light (rung F.5's record), a
  *  mark a user could miss beside an unmarked coil.  "#rrggbb". */
-export function springMarkColour(p: Palette): string {
-  const hex = (c: string): number[] => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-  const bg = hex(p.background);
-  const to = bg[0]! + bg[1]! + bg[2]! < (3 * 255) / 2 ? [255, 255, 255] : [0, 0, 0];
-  const from = hex(p.spring);
-  const mix = (t: number): string => "#" + from.map((v, i) => Math.round(v + t * (to[i]! - v)).toString(16).padStart(2, "0")).join("");
-  for (let k = 1; k * SPRING_MARK_STEP <= 1; k++) {
-    const c = mix(k * SPRING_MARK_STEP);
-    if (deltaE(c, p.spring) >= MIN_DELTA_E) return c;
-  }
-  return mix(1);
+export function springMarkColour(p: Palette, base: string = p.spring): string {
+  // rung F.9: the search for any spring's colour (a scene's own among
+  // them), and both ways where away from the background runs out
+  return lineMarkColour(base, p);
 }
 
 /** The element marked as hovered: the one whose row the pointer (or the
@@ -119,3 +112,25 @@ export function springMarkColour(p: Palette): string {
 export function hovered(row: number | null, view: number | null): number | null {
   return row ?? view;
 }
+
+/** Each row's colour as drawn and where it came from (rung F.9): a body's
+ *  scene colour or its kind's, a cable's tension or scene colour (the
+ *  route's grey where it has none; a scene alone, `routeOnly`, by the
+ *  scene's whatever `by` says), a spring's scene colour or the viewer's.
+ *  The column's swatch shows `colour` and its title says theme.ts's
+ *  `colourWords`;
+ *  the hover and the export say the same words. */
+export function columnColours(
+  run: { bodies: readonly { colour: string; color?: string | null }[]; cables: readonly { color?: string | null }[] },
+  springs: readonly { color?: string | null }[],
+  by: CableColouring,
+  routeOnly: boolean,
+  p: Palette,
+): Record<ColumnKind, ColourUse[]> {
+  return {
+    bodies: run.bodies.map((b) => bodyColour(b)),
+    cables: run.cables.map((c) => cableColour(c.color, by, routeOnly, p)),
+    springs: springs.map((s) => springColour(s.color, p)),
+  };
+}
+

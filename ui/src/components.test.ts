@@ -7,9 +7,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { RunSummary, SpringInfo } from "./api";
-import { COLUMN_KINDS, SPRING_MARK_STEP, columnSections, elementKinds, hovered, sectionTitle, springMarkColour, springWords, unlisted } from "./components";
+import { COLUMN_KINDS, SPRING_MARK_STEP, columnColours, columnSections, elementKinds, hovered, sectionTitle, springMarkColour, springWords, unlisted } from "./components";
 import { formatStiffness } from "./spring";
-import { MIN_DELTA_E, PALETTES, deltaE } from "./theme";
+import { MIN_DELTA_E, PALETTES, colourSpread, deltaE } from "./theme";
 
 const here = new URL("./fixtures/", import.meta.url);
 const json = (name: string): unknown => JSON.parse(readFileSync(new URL(name, here), "utf8"));
@@ -123,5 +123,30 @@ describe("a hovered spring's colour (springMarkColour)", () => {
       const less = "#" + s.map((v) => Math.round(v + (k - 1) * SPRING_MARK_STEP * (to - v)).toString(16).padStart(2, "0")).join("");
       expect(deltaE(less, p.spring)).toBeLessThan(MIN_DELTA_E);
     }
+  });
+});
+
+describe("each row's colour and its source (rung F.9)", () => {
+  const p = PALETTES.dark;
+  const run = {
+    bodies: [{ colour: "#8a8f98", color: "#C0FFEE" }, { colour: "#4f8fd8", color: null }, { colour: "#5cb85c" }],
+    cables: [{ color: "#112233" }, { color: null }],
+  };
+  const springs = [{ color: "#00ff00" }, { color: null }];
+  it("a run by tension: bodies the scene's or the kind's, cables by tension, springs the scene's or the viewer's", () => {
+    const c = columnColours(run, springs, "tension", false, p);
+    expect(Object.keys(c)).toEqual([...COLUMN_KINDS]);
+    expect(c.bodies.map((u) => u.source)).toEqual(["scene", "kind", "kind"]);
+    expect(c.bodies.map((u) => u.colour)).toEqual(["#c0ffee", "#4f8fd8", "#5cb85c"]);
+    expect(c.cables).toEqual([{ colour: null, source: "tension" }, { colour: null, source: "tension" }]);
+    expect(c.springs).toEqual([{ colour: "#00ff00", source: "scene" }, { colour: p.spring, source: "viewer" }]);
+  });
+  it("cables by the scene, and a scene alone whatever the View says: the route's grey where none is given", () => {
+    for (const [by, alone] of [["scene", false], ["tension", true], ["scene", true]] as const) {
+      expect(columnColours(run, springs, by, alone, p).cables).toEqual([{ colour: "#112233", source: "scene" }, { colour: p.route, source: "route" }]);
+    }
+  });
+  it("a hovered spring in any colour stands off it (springMarkColour over the spread)", () => {
+    for (const name of ["dark", "light"] as const) for (const c of colourSpread()) expect(deltaE(springMarkColour(PALETTES[name], c), c)).toBeGreaterThanOrEqual(MIN_DELTA_E);
   });
 });
