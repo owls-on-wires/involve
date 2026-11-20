@@ -1,9 +1,13 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { OrbitControls } from "./vendor/OrbitControls";
 import {
-  MIN_CORD_PX,
+  HAIRLINE_BELOW_PX,
+  HAIRLINE_PX,
   cordRadius,
+  hairlineShown,
   dolly,
   farPlane,
   homeDistance,
@@ -116,17 +120,59 @@ describe("orbit and pan (U-4)", () => {
   });
 });
 
-// U-3: a cord thinner than a pixel showed no colour.
-describe("cordRadius (U-3)", () => {
-  it("is never under MIN_CORD_PX pixels across, and true size close up", () => {
+// U-3: a cord thinner than a pixel showed no colour. Rung F.7: the tube is
+// at its true size at any distance, and a hairline carries the colour
+// where the tube is under HAIRLINE_BELOW_PX on screen.
+describe("cordRadius (rung F.7: the true radius at any distance)", () => {
+  it("is the cord's own radius times the width factor, whatever a pixel's size", () => {
     const px = pixelSize(100, 75, 900);
     expect(px).toBeCloseTo((2 * 100 * Math.tan((75 * Math.PI) / 360)) / 900, 12);
-    const far = cordRadius(0.01, px, 1);
-    expect((2 * far) / px).toBeCloseTo(MIN_CORD_PX, 9);
-    const near = cordRadius(0.5, pixelSize(1, 75, 900), 1);
-    expect(near).toBe(0.5);
-    expect(cordRadius(0.01, px, 4)).toBeCloseTo(4 * far, 12);
-    expect(cordRadius(0, px, 1)).toBe(0);
+    // the radiant-strike case (the goal's numbers): a 0.36 mm cord, 1.3 m
+    // across about 900 px, was drawn 12 times too thick by the floor; it is
+    // its own 0.18 mm now
+    for (const r of [0.00018, 0.01, 0.5]) {
+      expect(cordRadius(r, 1)).toBe(r);
+      expect(cordRadius(r, 4)).toBe(4 * r);
+    }
+    // the radius takes no pixel: the same at every distance, so the same
+    // where a pixel is a micrometre or a metre
+    expect(cordRadius.length).toBe(2);
+    expect(cordRadius(0, 1)).toBe(0);
+    expect(cordRadius(-1, 1)).toBe(0);
+    expect(cordRadius(NaN, 1)).toBe(0);
+  });
+});
+
+describe("the guide's hairline sentence (rung F.7)", () => {
+  it("states the threshold and the width from the constants", () => {
+    const text = fs.readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
+    expect(text).toContain(`Where a tube would be under ${HAIRLINE_BELOW_PX} px across on screen, a hairline ${HAIRLINE_PX} px wide`);
+    expect(text).toContain(`wherever it is under ${HAIRLINE_BELOW_PX} px across on screen`);
+  });
+});
+
+describe("hairlineShown (rung F.7)", () => {
+  it("is drawn exactly while the tube is under HAIRLINE_BELOW_PX across on screen", () => {
+    expect(HAIRLINE_PX).toBeLessThan(HAIRLINE_BELOW_PX);
+    const r = 0.001;
+    // the pixel at which the tube is exactly the threshold across
+    const edge = (2 * r) / HAIRLINE_BELOW_PX;
+    expect(hairlineShown(r, edge * 1.001)).toBe(true); // a pixel larger: the tube under it
+    expect(hairlineShown(r, edge * 0.999)).toBe(false); // a pixel smaller: the tube over it
+    expect(hairlineShown(r, edge)).toBe(false); // at the threshold, the tube alone
+    // at a distance: the same cord moves from tube to hairline as the
+    // camera backs off, at the distance its diameter covers 2 px
+    const fov = 75;
+    const H = 900;
+    const dEdge = (2 * r * H) / (HAIRLINE_BELOW_PX * 2 * Math.tan((fov * Math.PI) / 360));
+    expect(hairlineShown(r, pixelSize(dEdge * 0.99, fov, H))).toBe(false);
+    expect(hairlineShown(r, pixelSize(dEdge * 1.01, fov, H))).toBe(true);
+    // the width factor widens the tube, so the hairline goes sooner
+    expect(hairlineShown(cordRadius(r, 4), pixelSize(dEdge * 1.01, fov, H))).toBe(false);
+    expect(hairlineShown(cordRadius(r, 4), pixelSize(dEdge * 4.01, fov, H))).toBe(true);
+    // a cord with no diameter has no tube: the hairline always
+    expect(hairlineShown(0, edge)).toBe(true);
+    expect(hairlineShown(0, 1e-12)).toBe(true);
   });
 });
 

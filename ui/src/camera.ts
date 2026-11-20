@@ -44,8 +44,10 @@
 //   where every depth moves alike) the arithmetic is the vendored file's.
 // - U-4: the camera from the keyboard: `orbit`, `pan` and `dolly` are what
 //   the 3-D view's keys do (keys.ts says which key is which).
-// - U-3: a cord thinner than a pixel showed no colour at the home view
-//   (`cordRadius`: never thinner than MIN_CORD_PX on screen).
+// - U-3: a cord thinner than a pixel showed no colour at the home view.
+//   N.6a drew it never thinner than 3 px at the target; rung F.7 draws
+//   every tube at its true size (`cordRadius`) and a screen-space
+//   hairline where the tube is under a couple of pixels (`hairlineShown`).
 
 export type V3 = [number, number, number];
 
@@ -333,12 +335,21 @@ export function pan(pos: V3, target: V3, right: V3, upV: V3, dx: number, dy: num
   return { pos: add(pos, m), target: add(target, m) };
 }
 
-// ---- the cord's thickness on screen (U-3) ------------------------------------
+// ---- a cord's size, and its hairline (U-3, rung F.7) ------------------------
 
-/** A cord is never drawn thinner than this many pixels across (at the
- *  orbit target's distance), so its tension colour reads at the home view;
- *  the cable width control multiplies from there. */
-export const MIN_CORD_PX = 3;
+/** The width of the hairline in CSS pixels (rung F.7). A cord or a spring
+ *  wire whose tube is thinner than a couple of pixels on screen gets this
+ *  screen-space line along its centre line, in its colour, so the colour
+ *  still reads at the home view. The line has a width in pixels, not in
+ *  metres, so it claims no size (CAD's hairline, a line of width 0 drawn
+ *  as the thinnest the screen can show). */
+export const HAIRLINE_PX = 1.5;
+
+/** The hairline is drawn where the tube's drawn diameter on screen is under
+ *  this many pixels: a tube under two pixels rasterises in dashes (its
+ *  triangles miss pixel centres), so it no longer carries the colour on
+ *  its own. Above this the tube does, and the hairline goes. */
+export const HAIRLINE_BELOW_PX = 2;
 
 /** The size of a pixel (display units) at `distance` from a camera whose
  *  vertical field of view `fovDeg` spans `heightPx` pixels. */
@@ -346,14 +357,27 @@ export function pixelSize(distance: number, fovDeg: number, heightPx: number): n
   return (2 * distance * Math.tan((fovDeg * Math.PI) / 360)) / Math.max(heightPx, 1);
 }
 
-/** The radius a cord is drawn with: its own (`radius`), or half of
- *  MIN_CORD_PX pixels (`pixel`, a pixel's size in the same units) if that
- *  is more, times the width control's `factor`.  Close up the cord is its
- *  true size (the owner, 2026-11-08: a cord drawn fatter than it is reads
- *  as unphysical); from afar it stays a few pixels wide. */
-export function cordRadius(radius: number, pixel: number, factor: number): number {
-  if (!(radius > 0)) return 0; // a cord with no diameter: the line only
-  return Math.max(radius, (MIN_CORD_PX / 2) * pixel) * factor;
+/** The radius a cord's (or a spring wire's) tube is drawn with: its own
+ *  `radius` times the width control's `factor` (1x by default), at any
+ *  distance. Rung F.7 removes N.6a's U-3 floor (never under 3 px across,
+ *  measured at the orbit target's distance). On the radiant-strike saber
+ *  that floor drew a 0.36 mm cord about 4.3 mm wide, which misstates what
+ *  a maker reads a cord for: whether it clears a part or fits a groove.
+ *  The colour at the home view is now the hairline's (`hairlineShown`). */
+export function cordRadius(radius: number, factor: number): number {
+  if (!(radius > 0) || !(factor > 0)) return 0; // a cord with no diameter: the hairline only
+  return radius * factor;
+}
+
+/** Whether a tube of drawn radius `drawn` gets the hairline where a pixel
+ *  is `pixel` across (the same units): when its diameter on screen is
+ *  under HAIRLINE_BELOW_PX, or it has no tube (radius 0, a cord with no
+ *  diameter). Decided at each segment's own depth (viewer.ts), not at the
+ *  orbit target's. */
+export function hairlineShown(drawn: number, pixel: number): boolean {
+  if (!(drawn > 0)) return true;
+  if (!(pixel > 0)) return false;
+  return (2 * drawn) / pixel < HAIRLINE_BELOW_PX;
 }
 
 // ---- standard views (F-4, rung N.6) ------------------------------------------

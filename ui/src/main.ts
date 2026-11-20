@@ -28,7 +28,7 @@ import { eventFrame, eventFramePoints, eventState } from "./eventframe";
 import { MEMORY_KEY, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type SpringInfo, type RunListing, type RunSummary } from "./api";
-import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, type SettingId, type Settings, type Store } from "./settings";
+import { DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, widthLabel, type SettingId, type Settings, type Store } from "./settings";
 import { undrawnNote } from "./rope";
 import { clockTime, fmtLength, fmtLengthNumber, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
 import { currentRow, eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowValues } from "./events";
@@ -875,8 +875,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   // not two.  Before the frames: a tendon run's frames come with their
   // turns (frames.ts), and only the nodes say whether it is one.  The
   // springs with them (rung E.3: a server before it refuses `springs`,
-  // and getNodes asks again without)
-  const nd = await getNodes(run.id, true, true).catch((e: unknown): NodesAnswer => {
+  // and getNodes asks again without), with their sizes (rung F.7: `looks`,
+  // the coil drawn at the scene's diameter, wire and turns)
+  const nd = await getNodes(run.id, true, true, true).catch((e: unknown): NodesAnswer => {
     console.warn(`nodes: ${errText(e)}`); // drawn without them: markers, cords through their points
     return { cables: [], exact: false };
   });
@@ -1821,7 +1822,7 @@ function renderInfo(): void {
   const faces = shown.reduce((a, b) => a + b.faces, 0);
   const f = viewer.current;
   const cablesShown = run.cables.filter((_, j) => viewer.cableVisible[j] !== false).length;
-  const springs = springsLine(S.springs.length, S.springs.filter((_, k) => viewer.springVisible[k] !== false).length);
+  const springs = springsLine(S.springs.length, S.springs.filter((_, k) => viewer.springVisible[k] !== false).length, viewer.thickness);
   // the points the cords are drawn through, as the line says (rung M.3:
   // it counted the frame's points, and a laid wrap draws more)
   const particles = f || run.kind !== "trajectory" ? viewer.pointsDrawn : 0;
@@ -1830,7 +1831,7 @@ function renderInfo(): void {
   const label = runLabel(run.name);
   el.innerHTML = `<strong title="${esc(label.title)}">${esc(label.text)}</strong>
     <div class="count">${esc(bodiesLine(run.bodies.length, shown.length, faces, S.meshesPending))}</div>
-    <div class="count">${esc(cablesLine(run.cables.length, cablesShown, particles))}</div>
+    <div class="count">${esc(cablesLine(run.cables.length, cablesShown, particles, viewer.thickness))}</div>
     ${springs ? `<div class="count">${esc(springs)}</div>` : ""}
     <div>Peak tension: ${run.kind === "trajectory" ? formatNewtons(run.tension.max) : "none (a scene alone)"}</div>
     ${S.playing && fps ? `<div class="count num">Playing: ${fps.toFixed(1)} frames drawn a second, ${renderMs.toFixed(1)} ms of script each</div>` : ""}`;
@@ -1903,7 +1904,7 @@ function updateTooltip(): void {
   if (spring && sp) {
     // a spring (rung E.3): its name, k and length now, and its elastic
     // force where its rest length is known (spring.ts)
-    const t = springTip(sp, spring.length, (m) => fmtLength(m), formatNewtons);
+    const t = springTip(sp, spring.length, (m) => fmtLength(m), formatNewtons, viewer.springSize(spring.spring), viewer.thickness);
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${t.lines.map(esc).join("<br>")}`;
     tip.hidden = false;
     const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
@@ -1948,6 +1949,9 @@ function updateTooltip(): void {
   if (hit.under > 1) tip.innerHTML += `<br>the front one of ${hit.under} under the pointer`;
   // a turn on a drum: a click chooses the drum (pick.ts, clickChooses)
   if (hit.drum !== null) tip.innerHTML += `<br>click: chooses ${esc(S.run.bodies[hit.drum]?.name ?? "the drum")}`;
+  // the width control (rung F.7): said whenever the cord is drawn wider
+  // than it is
+  if (viewer.thickness !== 1) tip.innerHTML += `<br>${esc(widthLabel(viewer.thickness))}`;
   tip.hidden = false;
   const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
   tip.style.left = `${at.left}px`;
@@ -2405,7 +2409,10 @@ function setupControls(): void {
   const thick = $<HTMLInputElement>("thickness");
   const th = (): void => {
     viewer.setThickness(Number(thick.value));
-    $("thicknessVal").textContent = `${thick.value}x`;
+    // rung F.7: an explicit factor over the true size, said on the card
+    // and in the tooltips whenever it is not 1x
+    $("thicknessVal").textContent = widthLabel(thick.value);
+    if (S.run) renderInfo();
   };
   thick.addEventListener("input", th);
   th();
@@ -3009,6 +3016,9 @@ window.__involve = {
   glyphs: () => viewer.glyphsDrawn(),
   // rung E.3: each spring as drawn, and the springs /api/nodes gave
   springs: () => ({ drawn: viewer.springsDrawn(), info: S.springs }),
+  // rung F.7: the hairline's segments as drawn now (all, the cords', each
+  // cable's and spring's) and its width in pixels
+  hairlines: () => viewer.hairlines(),
   // rung F.5: the spring marked as hovered, and each one's row's classes
   springMarks: () => ({ marked: viewer.springMark, visible: [...viewer.springVisible], rows: [...document.querySelectorAll<HTMLElement>("#springList .component-item")].map((r) => r.className) }),
   focus: (x: number, y: number, z: number, d: number) => viewer.focus(x, y, z, d),

@@ -21,6 +21,9 @@
 // trajectory's com), quaternion = Q - nothing is recomputed per vertex.
 
 import * as THREE from "three";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 // three r160's OrbitControls with the wheel's zoom step read as notches
 // (src/vendor/OrbitControls.js, its header; src/wheel.ts)
 import { OrbitControls } from "./vendor/OrbitControls";
@@ -42,13 +45,14 @@ import {
   type Rope,
 } from "./rope";
 import { CAP_VERTICES, RADIAL, TubeBuffer, ringRadius } from "./tube";
-import { alongRayToDepth, cordRadius, dolly, farPlane, homeDistance, markerScale, MIN_MARKER_PX, orbitAbout, orthoHalfHeight, pan, pixelAt, pixelSize, standardOffset, viewOffset, zoomBounds, type Rect } from "./camera";
+import { alongRayToDepth, cordRadius, dolly, HAIRLINE_PX, hairlineShown, farPlane, homeDistance, markerScale, MIN_MARKER_PX, orbitAbout, orthoHalfHeight, pan, pixelAt, pixelSize, standardOffset, viewOffset, zoomBounds, type Rect } from "./camera";
 import { boxEdges, markedPoint, markedSegments, type EventMark } from "./eventmark";
 import type { MarkParts } from "./eventframe";
 import { gridPlan } from "./grid";
 import { mouseButtons, type CameraAction, type CameraMove, type MouseScheme } from "./keys";
 import { chooseSegment, pickWinner } from "./pick";
-import { WIRE_FRACTION, coil, coilRadius, nearestOnSegment, springEnds } from "./spring";
+import { coil, coilSize, helixRadius, nearestOnSegment, springEnds, type CoilSize } from "./spring";
+import { springLooks } from "./api";
 import { springMarkColour } from "./components";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
@@ -114,16 +118,15 @@ const GLYPH_DASHES = 36;
 // bound is a few thousand, so it stays at 10,000, as it always was.
 const NEAR = 0.1;
 const FAR = 10000;
-// U-3: a cord's drawn radius depends on the size of a pixel at the orbit
-// target (camera.ts, cordRadius); the cords are laid again when that size
-// has changed by more than this fraction since they were last laid (a
-// zoom), not on every small move.
+// The event's sleeve over its cord is sized in pixels where the cord is
+// thin (MARK_SLEEVE_PX at the orbit target); the cords and the sleeve are
+// laid again when a pixel's size there has changed by more than this
+// fraction since they were last laid (a zoom), not on every small move.
+// Since rung F.7 a cord's tube no longer depends on it (camera.ts,
+// cordRadius: the true radius at any distance).
 const PIXEL_RELAY = 0.15;
 // Hovering a cable: the nearest segment within this many pixels.
 const HOVER_PIXELS = 8;
-// A spring laid with its two ends at one point has no length to size its
-// coil by (spring.ts): this fraction of the scene's size instead.
-const COIL_FALLBACK = 0.01;
 // A body marked (rung N.6, F-3): its material's emissive colour while the
 // pointer is on it or on its row in the list, and while it is the body
 // chosen for the read-out (theme.ts, MARK_EMISSIVE).  Emissive is a
@@ -258,10 +261,34 @@ export class Viewer {
   bodies: BodyView[] = [];
   private cableInfo: CableInfo[] = [];
   cableVisible: boolean[] = [];
-  // every cord's tube, one mesh (tube.ts), and the 1-pixel line along
-  // every drawn segment (see the cord-size note)
+  // every cord's tube, one mesh (tube.ts), at its true size (rung F.7)
   private cables: THREE.Mesh | null = null;
-  private cableLines: THREE.LineSegments | null = null;
+  // each drawn segment's colour, two vertices a segment (the 1-pixel line's
+  // until rung F.7; kept for the hairline and the tests' digests)
+  private segColour = new Float32Array(0);
+  // rung F.7: the hairline (camera.ts, HAIRLINE_PX, a screen-space line in
+  // the cord's or the spring's colour) along every segment whose tube is
+  // under HAIRLINE_BELOW_PX on screen at the segment's own depth; one mesh
+  // for the cords and the springs, laid again when either is or the view
+  // moves (`updateHairlines`)
+  private hair: LineSegments2 | null = null;
+  private hairCap = 0;
+  private hairDirty = true;
+  private hairView = new Float64Array(19);
+  private hairCount = 0;
+  private hairMask: Uint8Array | null = null;
+  private hairCords = 0;
+  private hairSprings = 0;
+  // the springs' centre lines as last laid, for their hairline: two points
+  // a segment, its colour, and the wire's drawn radius (m)
+  private springSegEnds = new Float32Array(0);
+  private springSegColour = new Float32Array(0);
+  private springSegR = new Float32Array(0);
+  private springSegCount = 0;
+  // each spring's first segment in those arrays and how many it has, and
+  // its vertices in the coils' tube (null: no tube)
+  private springSegSpan: [number, number][] = [];
+  private springSpan: ([number, number] | null)[] = [];
   private readonly tubes = new TubeBuffer();
   // the ropes as last laid (rope.ts), one a cord (null: hidden), and per
   // drawn segment its cord and its index in the rope, its ends (world),
@@ -284,11 +311,11 @@ export class Viewer {
   private ropeNodes: (NodeInfo[] | null)[] = [];
   private scale = new TensionScale(0);
   // rung E.3 (1.6.0): the scene's springs (/api/nodes?springs=1), each
-  // one's coil radius (m, from its length at the lay: spring.ts), its ends
-  // in the world as last laid (null: not drawn), and every coil's tube in
-  // one mesh, laid with the cords
+  // one's coil as drawn (rung F.7: the scene's sizes, or the viewer's
+  // rule, spring.ts coilSize), its ends in the world as last laid (null:
+  // not drawn), and every coil's tube in one mesh, laid with the cords
   private springInfo: SpringInfo[] = [];
-  private springCoil: number[] = [];
+  private springCoil: CoilSize[] = [];
   private springAt: ([V3, V3] | null)[] = [];
   private springVerts: number[] = [];
   private springMesh: THREE.Mesh | null = null;
@@ -887,6 +914,7 @@ export class Viewer {
     if (!this.needsRender && !moved) return false;
     this.needsRender = false;
     this.updateSized();
+    this.updateHairlines();
     this.renderer.render(this.scene, this.drawCamera);
     return true;
   }
@@ -902,8 +930,14 @@ export class Viewer {
     this.world.clear();
     this.cables?.geometry.dispose();
     this.cables = null;
-    this.cableLines?.geometry.dispose();
-    this.cableLines = null;
+    this.hair?.geometry.dispose();
+    this.hair?.material.dispose();
+    this.hair = null;
+    this.hairCap = 0;
+    this.hairDirty = true;
+    this.springSegCount = 0;
+    this.springSegSpan = [];
+    this.springSpan = [];
     this.springMesh?.geometry.dispose();
     (this.springMesh?.material as THREE.Material | undefined)?.dispose();
     this.springMesh = null;
@@ -1011,6 +1045,13 @@ export class Viewer {
     this.fitBox = box.clone();
     const size = box.getSize(new THREE.Vector3());
     this.size = Math.max(size.x, size.y, size.z, 1e-6);
+    // a spring the scene gives no size is drawn at a share of the scene's
+    // size (rung F.7, spring.ts coilSize): the size the view is framed by
+    // now, so a refit over the run's stroke sizes it as the home view does
+    if (this.springInfo.length) {
+      this.springCoil = this.springInfo.map((sp) => coilSize(springLooks(sp), this.size));
+      this.laySprings(this.current);
+    }
     box.getCenter(this.centre);
     const s = FIT_UNITS / this.size;
     this.radius = (size.length() / 2) * s;
@@ -1695,7 +1736,7 @@ export class Viewer {
   /** The cords' materials cut too, when the section says so. */
   private applyCordClip(): void {
     const planes = this.cutting && this.section.cutCords ? [this.clipPlane] : [];
-    for (const o of [this.cables, this.cableLines, this.springMesh]) {
+    for (const o of [this.cables, this.hair, this.springMesh]) {
       if (!o) continue;
       const m = o.material as THREE.Material;
       if ((m.clippingPlanes?.length ?? 0) !== planes.length) {
@@ -1819,32 +1860,18 @@ export class Viewer {
       this.segIndex = new Int32Array(cap);
       this.segEnds = new Float32Array(6 * cap);
     }
-    // the 1-pixel line: two vertices a segment
-    if (!this.cableLines || (this.cableLines.geometry.getAttribute("position") as THREE.BufferAttribute).count < 2 * n) {
-      if (this.cableLines) {
-        this.world.remove(this.cableLines);
-        this.cableLines.geometry.dispose();
-        (this.cableLines.material as THREE.Material).dispose();
-      }
-      const cap = Math.max(n, 1024);
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6 * cap), 3).setUsage(THREE.DynamicDrawUsage));
-      g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(6 * cap), 3).setUsage(THREE.DynamicDrawUsage));
-      this.cableLines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true }));
-      this.cableLines.frustumCulled = false;
-      this.world.add(this.cableLines);
-    }
-    const lpos = this.cableLines.geometry.getAttribute("position") as THREE.BufferAttribute;
-    const lcol = this.cableLines.geometry.getAttribute("color") as THREE.BufferAttribute;
-    const lp = lpos.array as Float32Array;
-    const lc = lcol.array as Float32Array;
+    // each segment's colour, two vertices a segment (the hairline's)
+    if (this.segColour.length < 6 * n) this.segColour = new Float32Array(6 * Math.max(n, 1024));
+    const lp = this.segEnds;
+    const lc = this.segColour;
     const route: RGB = [0, 0, 0];
     new THREE.Color(this.palette.route).toArray(route);
     const stored: RGB = [0, 0, 0];
     new THREE.Color(this.palette.stored).toArray(stored);
     const routeOnly = f === null;
-    // U-3: never thinner than MIN_CORD_PX pixels at the orbit target, so a
-    // cord's colour reads at the home view; true size close up
+    // rung F.7: every tube at its true size (times the width control); the
+    // hairline carries the colour where it is under a couple of pixels
+    // (updateHairlines).  The pixel at the target sizes the event's sleeve.
     this.pixelM = this.pixelMetres();
     let k = 0;
     this.cordLook = [];
@@ -1853,7 +1880,7 @@ export class Viewer {
       if (!r) return;
       const info = this.cableInfo[j];
       // a cord with no diameter in its scene gets the line only (r0 = 0)
-      const r0 = cordRadius((info?.diameter ?? 0) / 2, this.pixelM, this.thickness);
+      const r0 = cordRadius((info?.diameter ?? 0) / 2, this.thickness);
       this.cordR0[j] = r0;
       // one look a cable a frame (rung B.2): its colour from its peak
       // segment tension, slack only when all of it is, the stored
@@ -1864,10 +1891,7 @@ export class Viewer {
       const S = r.kind.length;
       for (let s = 0; s < S; s++) {
         const o = 3 * s;
-        for (let q = 0; q < 6; q++) {
-          lp[6 * k + q] = r.points[o + q]!;
-          this.segEnds[6 * k + q] = r.points[o + q]!;
-        }
+        for (let q = 0; q < 6; q++) lp[6 * k + q] = r.points[o + q]!;
         for (let q = 0; q < 3; q++) {
           lc[6 * k + q] = c[q]!;
           lc[6 * k + 3 + q] = c[q]!;
@@ -1880,9 +1904,7 @@ export class Viewer {
       if (r0 > 0 && tubes.addCable(r.points, c, r0) > 0) this.cordSpan[j] = tubes.spans[tubes.spans.length - 1]!;
     });
     this.segCount = k;
-    this.cableLines.geometry.setDrawRange(0, 2 * k);
-    lpos.needsUpdate = true;
-    lcol.needsUpdate = true;
+    this.hairDirty = true;
     this.uploadTubes();
     this.routeOnly = routeOnly;
     // a cable mesh made anew has no planes yet
@@ -1894,27 +1916,25 @@ export class Viewer {
   }
 
   /** The scene's springs to draw (rung E.3, 1.6.0; spring.ts), laid at
-   *  the frame shown.  Each coil's radius is fixed here from the spring's
-   *  length at the scene's poses, so it keeps its size as it moves; a
-   *  spring laid with its ends together takes a radius from the scene's
-   *  size.  Nothing is framed again: the springs join the view as drawn. */
+   *  the frame shown.  Each coil's size is fixed here (rung F.7, issue
+   *  0002): the scene's diameter, wire and turns where `/api/nodes?springs=1
+   *  &looks=1` gives them, the viewer's rule for the others (coilSize: a
+   *  share of the scene's size, never of the spring's length at the lay).
+   *  Nothing is framed again: the springs join the view as drawn. */
   setSprings(list: SpringInfo[]): void {
     this.springInfo = list;
     this.springVisible = list.map(() => true);
     this.springMarked = null;
-    this.springCoil = list.map((s) => {
-      const e = springEnds(s, (i) => this.poseAt(null, i));
-      const lay = e ? Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1], e[1][2] - e[0][2]) : 0;
-      return coilRadius(lay, COIL_FALLBACK * this.size);
-    });
+    this.springCoil = list.map((s) => coilSize(springLooks(s), this.size));
     this.laySprings(this.current);
     this.needsRender = true;
   }
 
   /** Every spring's coil at a frame (null: the scene's poses), each end
    *  placed by its body's pose as a node is, into one tube mesh in the
-   *  theme's spring colour; the wire never thinner than a cord's minimum
-   *  on screen (camera.ts, cordRadius), so a coil is seen at the home view. */
+   *  theme's spring colour; the wire at its true diameter times the width
+   *  control (rung F.7, camera.ts cordRadius), the hairline along the
+   *  coil's centre line where the wire is under a couple of pixels. */
   private laySprings(f: Frame | null): void {
     const t = this.springTubes;
     t.clear();
@@ -1930,11 +1950,43 @@ export class Viewer {
     // (components.ts, springMarkColour): lighter on black, darker on white
     const marked: RGB = [0, 0, 0];
     new THREE.Color(springMarkColour(this.palette)).toArray(marked);
+    let m = 0;
+    this.springSegSpan = this.springInfo.map(() => [0, 0]);
+    this.springSpan = this.springInfo.map(() => null);
     this.springAt.forEach((e, k) => {
-      if (!e) return;
-      const r = this.springCoil[k] ?? 0;
-      this.springVerts[k] = t.addCable(coil(e[0], e[1], r), k === this.springMarked ? marked : colour, cordRadius(WIRE_FRACTION * r, this.pixelM, this.thickness));
+      const z = this.springCoil[k];
+      if (!e || !z) return;
+      const c = coil(e[0], e[1], helixRadius(z), z.turns);
+      const col = k === this.springMarked ? marked : colour;
+      const wire = cordRadius(z.wire / 2, this.thickness);
+      this.springVerts[k] = t.addCable(c, col, wire);
+      this.springSpan[k] = this.springVerts[k]! > 0 ? t.spans[t.spans.length - 1]! : null;
+      // its centre line for the hairline, a segment between each two points
+      const segs = c.length / 3 - 1;
+      if (this.springSegR.length < m + segs) {
+        const cap = Math.max(1024, 2 * (m + segs));
+        const grow = <A extends Float32Array>(a: A, w: number): Float32Array => {
+          const b = new Float32Array(cap * w);
+          b.set(a.subarray(0, m * w));
+          return b;
+        };
+        this.springSegEnds = grow(this.springSegEnds, 6);
+        this.springSegColour = grow(this.springSegColour, 6);
+        this.springSegR = grow(this.springSegR, 1);
+      }
+      for (let q = 0; q < segs; q++) {
+        this.springSegEnds.set(c.subarray(3 * q, 3 * q + 6), 6 * (m + q));
+        for (let i = 0; i < 3; i++) {
+          this.springSegColour[6 * (m + q) + i] = col[i]!;
+          this.springSegColour[6 * (m + q) + 3 + i] = col[i]!;
+        }
+        this.springSegR[m + q] = wire;
+      }
+      this.springSegSpan[k] = [m, segs];
+      m += segs;
     });
+    this.springSegCount = m;
+    this.hairDirty = true;
     if (!this.springMesh || t.grew || this.springMesh.geometry.getAttribute("position").array !== t.position) {
       if (this.springMesh) {
         this.world.remove(this.springMesh);
@@ -2019,7 +2071,8 @@ export class Viewer {
       const { t, d } = nearestOnSegment(A, B, P);
       const at: V3 = [e[0][0] + t * (e[1][0] - e[0][0]), e[0][1] + t * (e[1][1] - e[0][1]), e[0][2] + t * (e[1][2] - e[0][2])];
       const depth = depthOf(at);
-      const radius = (this.springCoil[k] ?? 0) * rootScale;
+      const z = this.springCoil[k];
+      const radius = (z ? z.diameter / 2 : 0) * rootScale;
       const radiusPx = radius / Math.max(this.pixelAtDepth(depth), 1e-12);
       if (d <= radiusPx + HOVER_PIXELS) cands.push({ k, offPx: d, radiusPx, depth, radius });
     });
@@ -2033,21 +2086,162 @@ export class Viewer {
   }
 
   /** For the tests: each spring as drawn (rung E.3): its name, its ends in
-   *  the world (null: not drawn), its coil's radius (m), and the coil's
-   *  middle point (the world, m), which the tests look for on screen. */
-  springsDrawn(): { name: string; ends: [V3, V3] | null; radius: number; middle: V3 | null; vertices: number }[] {
+   *  the world (null: not drawn), its coil's outer radius (m: the helix's
+   *  plus half the drawn wire, rung F.7), the coil's middle point (the
+   *  world, m), which the tests look for on screen; the coil as drawn
+   *  (rung F.7: its sizes and where they came from, the wire's drawn
+   *  radius, its centre line's points) and its hairline's segments. */
+  springsDrawn(): { name: string; ends: [V3, V3] | null; radius: number; meshRadius: number; middle: V3 | null; vertices: number; size: CoilSize | null; wireRadius: number; line: number[]; hairline: number }[] {
+    const hairBy = this.hairBySpring();
     return this.springInfo.map((s, k) => {
       const e = this.springAt[k] ?? null;
-      const r = this.springCoil[k] ?? 0;
+      const z = this.springCoil[k] ?? null;
+      const wireRadius = z ? cordRadius(z.wire / 2, this.thickness) : 0;
       let middle: V3 | null = null;
-      if (e) {
-        const c = coil(e[0], e[1], r);
+      let line: number[] = [];
+      if (e && z) {
+        const c = coil(e[0], e[1], helixRadius(z), z.turns);
+        line = Array.from(c);
         const n = c.length / 3;
         const i = Math.floor(n / 2);
         middle = [c[3 * i]!, c[3 * i + 1]!, c[3 * i + 2]!];
       }
-      return { name: s.name, ends: e, radius: r, middle, vertices: this.springVerts[k] ?? 0 };
+      const radius = z ? helixRadius(z) + wireRadius : 0;
+      // the largest distance from the axis of the tube's vertices as
+      // uploaded (the GPU's float32 arrays): the coil's outside as drawn
+      let meshRadius = 0;
+      const span = this.springSpan[k];
+      const pos = this.springMesh ? ((this.springMesh.geometry.getAttribute("position") as THREE.BufferAttribute).array as Float32Array) : null;
+      if (e && span && pos) {
+        const d: V3 = [e[1][0] - e[0][0], e[1][1] - e[0][1], e[1][2] - e[0][2]];
+        const L = Math.hypot(d[0], d[1], d[2]);
+        for (let v = span[0]; v < span[1]; v++) {
+          const q: V3 = [pos[3 * v]! - e[0][0], pos[3 * v + 1]! - e[0][1], pos[3 * v + 2]! - e[0][2]];
+          const along = L > 0 ? (q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / L : 0;
+          meshRadius = Math.max(meshRadius, Math.sqrt(Math.max(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] - along * along, 0)));
+        }
+      }
+      return { name: s.name, ends: e, radius, meshRadius, middle, vertices: this.springVerts[k] ?? 0, size: z, wireRadius, line, hairline: hairBy[k] ?? 0 };
     });
+  }
+
+  /** Spring `k`'s coil as drawn (rung F.7: its sizes and where they came
+   *  from), for the tooltip; null for none. */
+  springSize(k: number): CoilSize | null {
+    return this.springCoil[k] ?? null;
+  }
+
+  /** The hairline's segments a spring has as last laid (the tests). */
+  private hairBySpring(): number[] {
+    const mask = this.hairMask;
+    return this.springInfo.map((_, k) => {
+      const [first, n] = this.springSegSpan[k] ?? [0, 0];
+      let on = 0;
+      if (mask) for (let q = 0; q < n; q++) on += mask[this.segCount + first + q]!;
+      return on;
+    });
+  }
+
+  /** The hairline laid again (rung F.7): every cord's and spring's segment
+   *  whose tube is under HAIRLINE_BELOW_PX on screen at the segment's own
+   *  depth (camera.ts, hairlineShown), in its colour.  Called before each
+   *  render; does the work only when the cords or springs were laid again
+   *  or the view (the camera, the canvas's size, the model's scale) moved,
+   *  and uploads only when the segments it draws changed. */
+  private updateHairlines(): void {
+    const cam = this.drawCamera;
+    cam.updateMatrixWorld();
+    this.world.updateMatrixWorld(true);
+    const H = this.container.clientHeight || window.innerHeight;
+    const W = this.container.clientWidth || window.innerWidth;
+    const view = this.hairView;
+    const dv = new THREE.Matrix4().multiplyMatrices(cam.matrixWorldInverse, this.world.matrixWorld).elements;
+    let same = !this.hairDirty;
+    const now = [...dv, H, this.orthographic ? 1 : 0, this.camera.position.distanceTo(this.controls.target)];
+    for (let i = 0; i < now.length; i++) {
+      if (view[i] !== now[i]) same = false;
+      view[i] = now[i]!;
+    }
+    if (this.hair) this.hair.material.resolution.set(W, H);
+    if (same) return;
+    this.hairDirty = false;
+    const nc = this.segCount;
+    const ns = this.springSegCount;
+    const total = nc + ns;
+    const rootScale = this.root.scale.x;
+    if (!this.hairMask || this.hairMask.length < total) this.hairMask = new Uint8Array(Math.max(1024, 2 * total));
+    const mask = this.hairMask;
+    const depth = (e: Float32Array, k: number): number => {
+      const o = 6 * k;
+      const x = (e[o]! + e[o + 3]!) / 2;
+      const y = (e[o + 1]! + e[o + 4]!) / 2;
+      const z = (e[o + 2]! + e[o + 5]!) / 2;
+      return -(dv[2]! * x + dv[6]! * y + dv[10]! * z + dv[14]!);
+    };
+    let count = 0;
+    let cords = 0;
+    for (let k = 0; k < nc; k++) {
+      const r = (this.cordR0[this.segCable[k]!] ?? 0) * rootScale;
+      const on = hairlineShown(r, this.pixelAtDepth(Math.max(depth(this.segEnds, k), 0)));
+      mask[k] = on ? 1 : 0;
+      if (on) cords++;
+    }
+    for (let k = 0; k < ns; k++) {
+      const r = this.springSegR[k]! * rootScale;
+      const on = hairlineShown(r, this.pixelAtDepth(Math.max(depth(this.springSegEnds, k), 0)));
+      mask[nc + k] = on ? 1 : 0;
+    }
+    count = 0;
+    for (let k = 0; k < total; k++) count += mask[k]!;
+    this.hairCords = cords;
+    this.hairSprings = count - cords;
+    if (count > this.hairCap || !this.hair) {
+      if (this.hair) {
+        this.world.remove(this.hair);
+        this.hair.geometry.dispose();
+        this.hair.material.dispose();
+      }
+      this.hairCap = Math.max(1024, 2 * count);
+      const g = new LineSegmentsGeometry();
+      g.setPositions(new Float32Array(6 * this.hairCap));
+      g.setColors(new Float32Array(6 * this.hairCap));
+      const mat = new LineMaterial({ linewidth: HAIRLINE_PX, vertexColors: true, worldUnits: false });
+      mat.resolution.set(W, H);
+      this.hair = new LineSegments2(g, mat);
+      this.hair.frustumCulled = false;
+      this.world.add(this.hair);
+      this.applyCordClip();
+    }
+    const g = this.hair.geometry;
+    const pos = (g.getAttribute("instanceStart") as THREE.InterleavedBufferAttribute).data;
+    const col = (g.getAttribute("instanceColorStart") as THREE.InterleavedBufferAttribute).data;
+    const P = pos.array as Float32Array;
+    const C = col.array as Float32Array;
+    let j = 0;
+    for (let k = 0; k < total; k++) {
+      if (!mask[k]) continue;
+      const cord = k < nc;
+      const e = cord ? this.segEnds : this.springSegEnds;
+      const c = cord ? this.segColour : this.springSegColour;
+      const o = 6 * (cord ? k : k - nc);
+      P.set(e.subarray(o, o + 6), 6 * j);
+      C.set(c.subarray(o, o + 6), 6 * j);
+      j++;
+    }
+    this.hairCount = j;
+    pos.needsUpdate = true;
+    col.needsUpdate = true;
+    g.instanceCount = j;
+    this.hair.visible = j > 0;
+  }
+
+  /** For the tests (rung F.7): the hairline's segments drawn, all and of
+   *  the cords; each cable's (by the summary's order) and each spring's. */
+  hairlines(): { segments: number; cords: number; springs: number; byCable: number[]; bySpring: number[]; width: number } {
+    this.updateHairlines();
+    const byCable = this.cableInfo.map(() => 0);
+    if (this.hairMask) for (let k = 0; k < this.segCount; k++) if (this.hairMask[k]) byCable[this.segCable[k]!]!++;
+    return { segments: this.hairCount, cords: this.hairCords, springs: this.hairSprings, byCable, bySpring: this.hairBySpring(), width: this.hair?.material.linewidth ?? HAIRLINE_PX };
   }
 
   /** The tubes' arrays to the GPU: the same buffers updated in place, or
@@ -2835,7 +3029,7 @@ export class Viewer {
     const X = this.bodies.map((b) => [b.object.position.x, b.object.position.y, b.object.position.z, b.object.quaternion.x, b.object.quaternion.y, b.object.quaternion.z, b.object.quaternion.w]).flat();
     const s = [0, 0, 0];
     let p = 0;
-    const lc = this.cableLines ? ((this.cableLines.geometry.getAttribute("color") as THREE.BufferAttribute).array as Float32Array) : new Float32Array(0);
+    const lc = this.segColour;
     for (let k = 0; k < this.segCount; k++) {
       for (let i = 0; i < 3; i++) s[i]! += lc[6 * k + i]!;
       p += this.segEnds[6 * k]! + this.segEnds[6 * k + 1]! + this.segEnds[6 * k + 2]!;
@@ -2857,7 +3051,7 @@ export class Viewer {
     const pos = geo ? ((geo.getAttribute("position") as THREE.BufferAttribute).array as Float32Array) : new Float32Array(0);
     const nor = geo ? ((geo.getAttribute("normal") as THREE.BufferAttribute).array as Float32Array) : new Float32Array(0);
     const col = geo ? ((geo.getAttribute("color") as THREE.BufferAttribute).array as Float32Array) : new Float32Array(0);
-    const lc = this.cableLines ? ((this.cableLines.geometry.getAttribute("color") as THREE.BufferAttribute).array as Float32Array) : new Float32Array(0);
+    const lc = this.segColour;
     const out = this.cableInfo.map((_, j) => {
       const look = this.cordLook[j];
       if (!look) return null;

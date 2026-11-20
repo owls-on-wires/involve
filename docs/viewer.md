@@ -271,10 +271,17 @@ model's size (in to 1/200 of it, out to twenty home distances), the
 wheel, a pinch, a middle-drag and the keys alike; at the inner bound
 each of them carries the point the view looks at forward, so zooming in
 never stops dead (until 1.7.0 only the keys did: the wheel sat still
-there) and goes on through a surface at the bound's step. A cord is never drawn under 3 px across at
-the point the view looks at, so its colour reads at the home
-view; close up it is its true size, and the cable width multiplies
-either. On a touch screen a tap on a cord or a body shows its tooltip
+there) and goes on through a surface at the bound's step. Every cord
+and every spring's wire is drawn at its true diameter, at any distance
+(until 1.7.0 a thin cord was widened to a least width on screen, so
+it was drawn wider than it is). Where a tube would be under 2 px across on screen, a hairline
+1.5 px wide runs along its centre line in its colour, so the colour
+still reads at the home view and nothing claims a size. The hairline
+is decided a segment at a time, at the segment's own depth, and goes
+where the tube is wider. The View's cable width reads "drawn N× its
+diameter", 1× by default. It widens the cables and the springs' wire
+together, and whenever it is not 1× the card's Cables and Springs lines
+and the tooltips say so. On a touch screen a tap on a cord or a body shows its tooltip
 until the next tap in the view, and a press anywhere else (the
 timeline, a panel) lets it go; the controls are at
 least 32 px tall. The tooltip is opaque: a panel's words never show
@@ -423,11 +430,20 @@ load says so in the legend instead of showing a scale.
 A linear spring (the scene's `tendons.springs`, 1.6.0) is drawn as a
 coil between its two ends, in a magenta no cord is drawn in: each end
 where its body's pose puts it (a world end fixed), the coil laid again
-at every frame, so it is seen to stretch and close, its radius a fixed
-fraction of its length at the lay, kept as it moves. The pointer on its
-line names it: its stiffness and its length now, and its force
-k (L - L0) where its rest length is known ("stretched" or "compressed"),
-and when its length is past the travel the scene gives it. A spring on a
+at every frame, so it is seen to stretch and close. The coil is drawn
+with the scene's `diameter` (its outside), `wire_diameter` and `turns`
+where the scene gives them (1.7.0). Its pitch is its length now over
+its turns, and its end turns close onto the attachment points, the
+radius tapering to the axis over the last half turn the way an
+extension spring's hook does, with no straight leg. A size the scene
+does not give is the viewer's: a diameter of 1 % of the scene's size
+(the model's largest extent, the same for every spring and whatever
+its length at the lay), a wire of an eighth of that, and 8 turns. The
+pointer on its line names it: its stiffness and its length now, and its
+force k (L - L0) where its rest length is known ("stretched" or
+"compressed"), and when its length is past the travel the scene gives
+it. It also names the coil's sizes, and whether they are the scene's or
+the viewer's ("the viewer's size: the scene gives none"). A spring on a
 hidden body is hidden with it. The side column, Components (1.7.0's
 title for 1.6.0's "Bodies and cables"), lists the springs after the
 cables, as it lists a cord: a count, and a row a spring with its show /
@@ -459,13 +475,13 @@ the run's one scale, so a cord that loses most of its tension over a
 string of wraps still reads as one cord; slack only when every segment
 of it is slack; its turns wound on a drum in the same colour (the model
 keeps no tension there), and the "stored" colour only for a cable
-wholly wound. Its diameter is its own, widened as a whole where it
-would be thinner than the on-screen minimum, never a segment at a
-time. The pointer still reads each segment's own tension, with the
+wholly wound. Its diameter is its own (times the cable width), never
+a segment at a time. The pointer still reads each segment's own tension, with the
 cable's largest beside it. Each cord is one
 continuous tube (rings shared from segment to segment, mitred joints,
-smooth shading, round ends) with the 1-pixel line still drawn through
-it so a thin cord stays visible from far away. The tooltip names the
+smooth shading, round ends), with the hairline along it wherever it is
+under 2 px across on screen, so a thin cord stays visible from far
+away. The tooltip names the
 place: the span between two named nodes, "on wrap 1 (Frame)", "wound on
 Drum, turn 3 of 7". Two places cannot be drawn at the solver's length,
 and there the tooltip states the difference: a fillet,

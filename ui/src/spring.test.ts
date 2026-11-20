@@ -1,10 +1,12 @@
 // The springs as drawn and named (rung E.3, 1.6.0; spring.ts), and the
 // pick between a cord and a spring (pick.ts, cordOrSpring).
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { SpringInfo } from "./api";
 import { cordOrSpring } from "./pick";
 import type { BodyPose } from "./rope";
-import { COIL_FRACTION, COIL_TURNS, LEAD_FRACTION, POINTS_PER_TURN, coil, coilRadius, endAt, formatStiffness, nearestOnSegment, springEnds, springTip, type V3 } from "./spring";
+import { COIL_TURNS, DEFAULT_COIL_SCENE_FRACTION, DEFAULT_SPRING_INDEX, END_TAPER_TURNS, POINTS_PER_TURN, coil, coilLines, coilSize, endAt, formatStiffness, helixRadius, nearestOnSegment, springEnds, springTip, taperAt, type V3 } from "./spring";
 
 const spring = (o: Partial<SpringInfo> = {}): SpringInfo => ({
   name: "hang",
@@ -46,56 +48,114 @@ describe("a spring's ends", () => {
   });
 });
 
+describe("the coil's size (rung F.7, issue 0002)", () => {
+  it("is the scene's diameter, wire and turns when given", () => {
+    const z = coilSize({ diameter: 0.006, wire_diameter: 0.0006, turns: 12 }, 1.3);
+    expect(z).toEqual({ diameter: 0.006, wire: 0.0006, turns: 12, from: { diameter: "scene", wire: "scene", turns: "scene" } });
+    // the wire's centre line inside the outer diameter by half a wire, so
+    // the coil's outside is the scene's diameter / 2
+    expect(helixRadius(z) + z.wire / 2).toBeCloseTo(0.006 / 2, 15);
+  });
+
+  it("without sizes, the viewer's: a share of the scene's size, never of the length at the lay", () => {
+    const z = coilSize(null, 1.3);
+    expect(z.diameter).toBeCloseTo(DEFAULT_COIL_SCENE_FRACTION * 1.3, 15);
+    expect(z.wire).toBeCloseTo(z.diameter / DEFAULT_SPRING_INDEX, 15);
+    expect(z.turns).toBe(COIL_TURNS);
+    expect(z.from).toEqual({ diameter: "viewer", wire: "viewer", turns: "viewer" });
+    // the length at the lay is not an input: two springs of one scene, laid
+    // 4 mm and 84 mm long, are drawn alike (1.6.0 drew them 0.32 mm and
+    // 6.7 mm in radius)
+    expect(coilSize({ diameter: null, wire_diameter: null, turns: null }, 1.3)).toEqual(z);
+  });
+
+  it("fills each size it lacks on its own, the wire and the diameter kept in proportion", () => {
+    const w = coilSize({ diameter: null, wire_diameter: 0.001, turns: null }, 1.3);
+    expect(w.diameter).toBeCloseTo(DEFAULT_SPRING_INDEX * 0.001, 15);
+    expect(w.from).toEqual({ diameter: "viewer", wire: "scene", turns: "viewer" });
+    const d = coilSize({ diameter: 0.02, wire_diameter: null, turns: 7.5 }, 1.3);
+    expect(d.wire).toBeCloseTo(0.02 / DEFAULT_SPRING_INDEX, 15);
+    expect(d.turns).toBe(7.5);
+    expect(d.from).toEqual({ diameter: "scene", wire: "viewer", turns: "scene" });
+    // a wire as thick as the coil leaves no helix, never a negative radius
+    expect(helixRadius({ diameter: 0.001, wire: 0.002 })).toBe(0);
+  });
+});
+
 describe("the coil", () => {
   const a: V3 = [0, 0, 0];
   const b: V3 = [0, 0, -0.1];
   const L = 0.1;
-  const r = coilRadius(L, 1);
-  const c = coil(a, b, r);
-  const pts = (k: number): V3 => [c[3 * k]!, c[3 * k + 1]!, c[3 * k + 2]!];
+  const size = coilSize({ diameter: 0.006, wire_diameter: 0.0006, turns: 12 }, 1);
+  const R = helixRadius(size);
+  const c = coil(a, b, R, size.turns);
+  const pts = (x: Float32Array, k: number): V3 => [x[3 * k]!, x[3 * k + 1]!, x[3 * k + 2]!];
   const n = c.length / 3;
+  const radial = (p: V3): number => Math.hypot(p[0], p[1]);
 
-  it("its radius is COIL_FRACTION of the length at the lay, or the fallback with none", () => {
-    expect(r).toBeCloseTo(COIL_FRACTION * L, 15);
-    expect(coilRadius(0, 0.005)).toBe(0.005);
-    expect(coilRadius(NaN, 0.005)).toBe(0.005);
+  it("runs from one attachment point to the other: its first and last points the ends", () => {
+    expect(n).toBe(Math.ceil(size.turns * POINTS_PER_TURN) + 1);
+    // exactly, to float32 (the tube's arrays): the ends are written, not summed
+    expect(pts(c, 0)).toEqual(Array.from(Float32Array.from(a)));
+    expect(pts(c, n - 1)).toEqual(Array.from(Float32Array.from(b)));
   });
 
-  it("runs from one end to the other: a lead, COIL_TURNS turns at the coil's radius, a lead", () => {
-    expect(n).toBe(COIL_TURNS * POINTS_PER_TURN + 3);
-    // float32, as the tube's arrays are: half an ulp of 0.1 m is 3.7e-9 m
-    near(pts(0), a, 1e-8);
-    near(pts(n - 1), b, 1e-8);
-    // every coil point at the radius from the axis, between the leads
-    for (let k = 1; k < n - 1; k++) {
-      const p = pts(k);
-      expect(Math.hypot(p[0], p[1])).toBeCloseTo(r, 6);
-      const along = -p[2];
-      expect(along).toBeGreaterThanOrEqual(LEAD_FRACTION * L - 1e-7);
-      expect(along).toBeLessThanOrEqual(L - LEAD_FRACTION * L + 1e-7);
+  it("has no straight leg: the radius closes to the axis over the end turn, no segment longer than a turn's chord", () => {
+    // a chord of a full-radius turn at the pitch (the length over the turns)
+    const step = Math.hypot(2 * R * Math.sin(Math.PI / POINTS_PER_TURN), L / size.turns / POINTS_PER_TURN);
+    let longest = 0;
+    for (let k = 1; k < n; k++) {
+      const p = pts(c, k - 1);
+      const q = pts(c, k);
+      longest = Math.max(longest, Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]));
     }
-    // the turns: the angle about the axis goes round COIL_TURNS times
+    // 1.6.0's lead was 8 % of the length (8 mm here), 20 times a chord
+    expect(longest).toBeLessThanOrEqual(step * (1 + 1e-5));
+    // the radius rises from the axis to the coil's over END_TAPER_TURNS of
+    // a turn at each end, without a step, and holds between
+    const taperPts = END_TAPER_TURNS * POINTS_PER_TURN;
+    for (let k = 1; k <= taperPts; k++) {
+      expect(radial(pts(c, k))).toBeGreaterThan(radial(pts(c, k - 1)));
+      expect(radial(pts(c, n - 1 - k))).toBeGreaterThan(radial(pts(c, n - k)));
+    }
+    for (let k = taperPts; k <= n - 1 - taperPts; k++) expect(radial(pts(c, k))).toBeCloseTo(R, 6);
+    expect(taperAt(0, 0.1)).toBe(0);
+    expect(taperAt(1, 0.1)).toBe(0);
+    expect(taperAt(0.05, 0.1)).toBeCloseTo(Math.SQRT1_2, 12);
+    expect(taperAt(0.5, 0.1)).toBe(1);
+  });
+
+  it("goes round the scene's turns, its pitch the length now over them", () => {
     let turned = 0;
     for (let k = 2; k < n - 1; k++) {
-      const p = pts(k - 1);
-      const q = pts(k);
+      const p = pts(c, k - 1);
+      const q = pts(c, k);
       let d = Math.atan2(q[1], q[0]) - Math.atan2(p[1], p[0]);
       if (d > Math.PI) d -= 2 * Math.PI;
       if (d < -Math.PI) d += 2 * Math.PI;
       turned += d;
     }
-    expect(Math.abs(turned) / (2 * Math.PI)).toBeCloseTo(COIL_TURNS, 6);
+    // the first and last steps leave and reach the axis (no angle there)
+    expect(Math.abs(turned) / (2 * Math.PI)).toBeCloseTo(size.turns - 2 / POINTS_PER_TURN, 6);
+    // a whole turn on: the same angle, a pitch further along the axis
+    const k = Math.floor(n / 2);
+    const p = pts(c, k);
+    const q = pts(c, k + POINTS_PER_TURN);
+    expect(-(q[2] - p[2])).toBeCloseTo(L / size.turns, 6);
+    near([q[0], q[1]], [p[0], p[1]], 1e-7);
   });
 
   it("is laid again for new ends: stretched, its pitch opens and its radius stays", () => {
-    const c2 = coil(a, [0, 0, -0.2], r);
+    const c2 = coil(a, [0, 0, -0.2], R, size.turns);
     expect(c2.length).toBe(c.length);
     const mid = (x: Float32Array): number => -x[3 * Math.floor(x.length / 6) + 2]!;
     expect(mid(c2)).toBeCloseTo(2 * mid(c), 6);
+    const k = Math.floor(n / 2);
+    expect(radial(pts(c2, k))).toBeCloseTo(radial(pts(c, k)), 7);
   });
 
   it("ends at one point give the two points alone", () => {
-    expect(Array.from(coil(a, a, r))).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(Array.from(coil(a, a, R))).toEqual([0, 0, 0, 0, 0, 0]);
   });
 });
 
@@ -117,6 +177,20 @@ describe("the tooltip's words", () => {
     const t = springTip(spring({ rest_length: null, min_length: 0.02, max_length: 0.05 }), 0.1, mm, N);
     expect(t.lines[1]).toBe("longer than its travel's 50.0 mm");
     expect(springTip(spring({ rest_length: null, min_length: 0.02 }), 0.01, mm, N).lines[1]).toBe("shorter than its travel's 20.0 mm");
+  });
+
+  it("names the coil's sizes and whether they are the scene's or the viewer's (rung F.7)", () => {
+    const given = coilSize({ diameter: 0.006, wire_diameter: 0.0006, turns: 12 }, 1);
+    const t = springTip(spring({ rest_length: null }), 0.1, mm, N, given);
+    expect(t.lines.slice(1)).toEqual(["drawn 6.0 mm across, wire 0.6 mm, 12 turns", "the scene's sizes"]);
+    const none = coilSize(null, 1);
+    expect(coilLines(none, mm)).toEqual(["drawn 10.0 mm across, wire 1.3 mm, 8 turns", "the viewer's size: the scene gives none"]);
+    const mixed = coilSize({ diameter: 0.006, wire_diameter: null, turns: null }, 1);
+    expect(coilLines(mixed, mm)[1]).toBe("the scene's diameter; the viewer's wire, turns");
+    // the width control: said when it is not 1x
+    expect(coilLines(given, mm, 1)).toHaveLength(2);
+    expect(coilLines(given, mm, 3)[2]).toBe("wire drawn 3× its diameter");
+    expect(springTip(spring({ rest_length: null }), 0.1, mm, N, given, 1.5).lines.at(-1)).toBe("wire drawn 1.5× its diameter");
   });
 
   it("writes a stiffness in N/m, kN/m or MN/m", () => {
@@ -146,5 +220,19 @@ describe("the pick", () => {
     // on neither: the nearer on the screen
     expect(cordOrSpring(at(5, 1, 1), at(7, 1, 9))).toBe("cord");
     expect(cordOrSpring(at(7, 1, 1), at(5, 1, 9))).toBe("spring");
+  });
+});
+
+// rung F.7: the viewer's guide (ui/README.md, copied to docs/viewer.md)
+// says what is drawn; its numbers are these constants', so a change to one
+// fails here until the words follow
+describe("the guide's coil sentence", () => {
+  it("states the viewer's default size and the taper from the constants", () => {
+    const text = fs.readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
+    const share: Record<number, string> = { 2: "a half", 4: "a quarter", 8: "an eighth", 10: "a tenth" };
+    const half: Record<number, string> = { 0.5: "half turn", 0.25: "quarter turn", 1: "turn" };
+    expect(text).toContain(`a diameter of ${DEFAULT_COIL_SCENE_FRACTION * 100} % of the scene's size`);
+    expect(text).toContain(`a wire of ${share[DEFAULT_SPRING_INDEX]} of that, and ${COIL_TURNS} turns`);
+    expect(text).toContain(`tapering to the axis over the last ${half[END_TAPER_TURNS]}`);
   });
 });
