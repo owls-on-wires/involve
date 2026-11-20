@@ -72,8 +72,8 @@ The file formats' versions read and written.  Each key is an object: `value`, `u
 | Key | Value | Unit | What |
 |---|---|---|---|
 | `scene_read` | 1, 2, 3, 4, 5 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
-| `scene_written` | 3 |  | the version a scene with `tendons` and no spring is written as (`involve pack`); a spring raises it to `crates/scene/src/normalize.rs: SPRING_SCENE_VERSION`, and a spring's size or a `color` to the newest of `scene_read` |
-| `scene_written_without_tendons` | 2 |  | the version a scene without `tendons` is written as |
+| `scene_written` | 3 |  | the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` and no spring as; a spring raises it to `crates/scene/src/normalize.rs: SPRING_SCENE_VERSION`, and a spring's size or a `color` to the newest of `scene_read`. `involve pack` and `involve run` keep the version the file states |
+| `scene_written_without_tendons` | 2 |  | the version `Scene::to_json` writes a scene without `tendons` as |
 | `container` | 1 |  | the .iscene and .isim manifest's version (involve.json); a newer one is refused by name |
 | `trajectory` | 1 |  | trajectory.npz's `involve_trajectory` version |
 | `viewer_protocol` | 1 |  | the viewer's protocol version (ui/PROTOCOL.md): additions keep it, a change would not |
@@ -188,6 +188,8 @@ The design check's thresholds (involve check).  Each key is an object: `value`, 
 | `stroke_poses` | 16 |  | the poses a stroke is checked at, besides a drive table's turning points |
 | `hinge_substep` | 0.39269908169872414 | rad | the largest hinge rotation between two route evaluations |
 | `hinge_substeps_most` | 20000 |  | the most sub-steps between two poses (past it, a note says so) |
+| `spring_end_coils` | 2.0 | coils | the coils a spring has besides its active `turns` (squared and ground ends, Shigley's Table 10-1): its solid height is (`turns` + this) x `wire_diameter`, and a `min_length` under it is warned |
+| `spring_wire_share` | 0.5 |  | the share of a spring's `diameter` its `wire_diameter` must be under (at it or over, warned: the coil has no bore) |
 
 ## server
 

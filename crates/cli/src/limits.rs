@@ -172,17 +172,20 @@ const FORMATS: &[Constant] = &[
         "",
         // rung F.3: the sentence said "a spring raises it to the newest of `scene_read`", true
         // until a spring's size and the colours added a newer version; it names the spring's
-        // constant by its source now, and `the_written_versions_are_the_sentences` holds the order
-        "the version a scene with `tendons` and no spring is written as (`involve pack`); a \
-         spring raises it to `crates/scene/src/normalize.rs: SPRING_SCENE_VERSION`, and a \
-         spring's size or a `color` to the newest of `scene_read`",
+        // constant by its source now, and `the_written_versions_are_the_sentences` holds the order.
+        // It said `involve pack` wrote it: the writer is the scene crate's `Scene::to_json` (the
+        // owner's ruling on attempt 3's question 4); pack and run copy the file's version
+        "the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` \
+         and no spring as; a spring raises it to `crates/scene/src/normalize.rs: \
+         SPRING_SCENE_VERSION`, and a spring's size or a `color` to the newest of `scene_read`. \
+         `involve pack` and `involve run` keep the version the file states",
         "crates/scene/src/normalize.rs: TENDON_SCENE_VERSION",
     ),
     c(
         "scene_written_without_tendons",
         Value::Int(involve_scene::SCENE_VERSION),
         "",
-        "the version a scene without `tendons` is written as",
+        "the version `Scene::to_json` writes a scene without `tendons` as",
         "crates/scene/src/normalize.rs: SCENE_VERSION",
     ),
     c(
@@ -725,6 +728,25 @@ const DESIGN: &[Constant] = &[
         "",
         "the most sub-steps between two poses (past it, a note says so)",
         "crates/design/src/stroke.rs: MAX_SUBSTEPS",
+    ),
+    // rung F.3 (the owner's ruling on attempt 5's question 4): the spring class's two sizes
+    // rules, keys as every other public constant of the design check
+    c(
+        "spring_end_coils",
+        Value::Float(involve_design::springs::END_COILS),
+        "coils",
+        "the coils a spring has besides its active `turns` (squared and ground ends, Shigley's \
+         Table 10-1): its solid height is (`turns` + this) x `wire_diameter`, and a \
+         `min_length` under it is warned",
+        "crates/design/src/springs.rs: END_COILS",
+    ),
+    c(
+        "spring_wire_share",
+        Value::Float(involve_design::springs::WIRE_SHARE),
+        "",
+        "the share of a spring's `diameter` its `wire_diameter` must be under (at it or over, \
+         warned: the coil has no bore)",
+        "crates/design/src/springs.rs: WIRE_SHARE",
     ),
 ];
 

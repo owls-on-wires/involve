@@ -237,3 +237,5 @@ solver.split_strain
 solver.ref_fallback_x
 scene_bounds.STIFFNESS
 scene_bounds.SPRING_DAMPING
+design.spring_end_coils
+design.spring_wire_share

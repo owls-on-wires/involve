@@ -451,6 +451,9 @@ fn every_constant_of_the_solver_the_design_check_and_the_run_is_a_key() {
         "crates/design/src/clearance.rs",
         "crates/design/src/stops.rs",
         "crates/design/src/stroke.rs",
+        // rung F.3 (the owner's ruling on attempt 5's question 4): the spring's end coils and
+        // the wire's share of the coil, as every other constant of the design check
+        "crates/design/src/springs.rs",
         "crates/cli/src/runctl.rs",
         "crates/cli/src/lib.rs",
         "crates/scene/src/stl.rs",
@@ -683,6 +686,14 @@ fn the_written_versions_are_the_sentences() {
         what.contains("crates/scene/src/normalize.rs: SPRING_SCENE_VERSION")
             && what.contains("the newest of `scene_read`")
             && what.contains("`color`"),
+        "{what}"
+    );
+    // the writer is the library's (the owner's ruling on attempt 3's question 4): the sentence
+    // names it and says the commands keep the file's version, and never that pack writes it
+    assert!(
+        what.contains("`Scene::to_json`")
+            && what.contains("`involve pack` and `involve run` keep the version the file states")
+            && !what.contains("(`involve pack`)"),
         "{what}"
     );
     println!(
