@@ -88,9 +88,12 @@ const EDGE_ANGLE_DEG = 30;
 // at its TRUE diameter (times the width control, 1x by default), so close up
 // it looks like the cord it is beside the parts (the owner, 2026-11-08: the
 // old floor of 0.3 % of the scene drew a 0.36 mm string ~2 mm thick, which
-// read as unphysical).  Zoomed out the tube goes sub-pixel, so a 1-pixel
-// line in the same colours runs along it: the cord never disappears and
-// never looks fatter than it is.
+// read as unphysical).  Zoomed out the tube goes sub-pixel, so where a
+// segment's tube is under HAIRLINE_BELOW_PX on screen, at its own depth, a
+// screen-space hairline HAIRLINE_PX wide in the same colour runs along it
+// instead (rung F.7, camera.ts hairlineShown, updateHairlines below): the
+// cord never disappears, and the hairline, a width in pixels, claims no
+// size.  Above the threshold the tube alone is drawn.
 // A cable is drawn at one colour and one diameter along its whole length
 // (rung B.2 of 1.5.0; tension.ts, `cableLook`): until then a slack
 // segment was drawn at 0.6 of the radius and each segment in its own

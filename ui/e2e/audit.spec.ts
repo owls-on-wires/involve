@@ -20,6 +20,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, OUT, REPO, SAMPLE_ROOT, startServer, type Server, shoot, showView } from "./support";
+import { HAIRLINE_PX } from "../src/camera";
 
 const SHOTS = path.join(OUT, "audit");
 const RELAY = "0/relay.isim";
@@ -694,7 +695,17 @@ test("U-2: the home view fits the model into the part of the window no panel cov
   }
 });
 
-test("U-3: at the home view a cord is at least three pixels wide", async ({ browser }) => {
+// U-3 (rung N.6a) promised a cord at least 3 px wide at the home view, by
+// drawing its tube fatter than the cord; rung F.7 removed that floor (every
+// tube at its true diameter, camera.ts cordRadius) and carries the colour
+// with the hairline instead (HAIRLINE_PX wide, where the tube is under
+// HAIRLINE_BELOW_PX on screen).  So U-3 now holds the hairline: at the home
+// view each cord is drawn as it, and measures its width across, with the
+// anti-aliasing allowed for: LineMaterial's smoothstep edge and the
+// canvas's multisampling partly cover at most one pixel each side.
+const AA_FRINGE_PX = 1;
+
+test("U-3: at the home view a cord is drawn as the hairline, HAIRLINE_PX wide with its anti-aliasing", async ({ browser }) => {
   const p = await Page.make(browser);
   try {
     await p.open(RELAY, 130);
@@ -718,8 +729,11 @@ test("U-3: at the home view a cord is at least three pixels wide", async ({ brow
     await p.drawn();
     await snap("without");
     for (let j = 0; j < 3; j++) await p.page.evaluate((j) => (window as any).__involve.setCableVisible(j, true), j);
+    // the hairline as the viewer lays it now (rung F.7): segments per cable
+    const hair: { byCable: number[]; width: number } = await p.page.evaluate("window.__involve.hairlines()");
     // across each cord's first span at its middle: the pixels that differ
     const widths: number[] = [];
+    const measured: number[] = [];
     for (let j = 0; j < 3; j++) {
       const a = await p.page.evaluate((j) => (window as any).__involve.cablePoint(j, 0), j);
       const b = await p.page.evaluate((j) => (window as any).__involve.cablePoint(j, 1), j);
@@ -759,10 +773,22 @@ test("U-3: at the home view a cord is at least three pixels wide", async ({ brow
         [a, b, DIFF] as const,
       );
       widths.push(wpx);
+      measured.push(j);
     }
-    console.log(`U-3: cords at the home view, pixels across: ${widths.join(", ")}`);
+    // the bounds in canvas pixels, from the constant: at least the whole
+    // pixels a HAIRLINE_PX line covers (the cord is seen), at most the line
+    // and a partly covered pixel each side (no tube drawn fatter than it)
+    const dpr: number = await p.page.evaluate("window.devicePixelRatio");
+    const lo = Math.max(1, Math.floor(HAIRLINE_PX * dpr));
+    const hi = Math.ceil((HAIRLINE_PX + 2 * AA_FRINGE_PX) * dpr);
+    console.log(`U-3: cords at the home view, pixels across: ${widths.join(", ")} (the hairline ${HAIRLINE_PX} px at ${dpr}x: ${lo} to ${hi}); hairline segments by cable ${hair.byCable.join(", ")}, width ${hair.width}`);
     expect(widths.length).toBeGreaterThan(0);
-    for (const x of widths) expect(x).toBeGreaterThanOrEqual(3);
+    expect(hair.width, "the hairline's width is HAIRLINE_PX").toBe(HAIRLINE_PX);
+    for (const j of measured) expect(hair.byCable[j], `cable ${j} drawn as the hairline at the home view`).toBeGreaterThan(0);
+    for (const x of widths) {
+      expect(x).toBeGreaterThanOrEqual(lo);
+      expect(x).toBeLessThanOrEqual(hi);
+    }
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
