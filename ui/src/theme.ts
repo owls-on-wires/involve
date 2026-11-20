@@ -75,6 +75,14 @@ export interface Palette {
    *  cord is drawn in (the ramp's reds and oranges, slack's cyan, the
    *  route's grey), so a spring is not taken for a loaded cord. */
   spring: string;
+  /** The last resort of a mark that no step of its palette colour shows
+   *  on (rung F.9, the owner's delegate's ruling on attempt 2): the
+   *  theme's ink and paper, near white and near black, the one farther
+   *  from the colour as seen (`inkOrPaper`).  Pure white and black, so that
+   *  one of them always stands MIN_DELTA_E off any colour (theme.test
+   *  counts the fallbacks over the grid and fails on one that does not). */
+  ink: string;
+  paper: string;
 }
 
 export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
@@ -94,6 +102,8 @@ export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
     eventMark: "#ffd23f",
     ruler: "#7cf29a",
     spring: "#e879f9",
+    ink: "#ffffff",
+    paper: "#000000",
   },
   light: {
     background: "#f4f5f7",
@@ -111,6 +121,8 @@ export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
     eventMark: "#7a3ad6",
     ruler: "#1a7f37",
     spring: "#b5179e",
+    ink: "#000000",
+    paper: "#ffffff",
   },
 };
 
@@ -340,12 +352,19 @@ export function mixHex(from: string, to: string, t: number): string {
   return rgbToHex(a.map((v, i) => v + t * (b[i]! - v)) as unknown as RGB);
 }
 
+/** The levels a channel of `colourSpread`'s grid takes (the owner's
+ *  delegate's ruling on attempt 2 of F.9: at least 16, 16 ** 3 = 4096
+ *  colours; the 6 levels before it missed the light theme's blue-greys
+ *  that defeat every step of the selection blue, #6d92b6 among them). */
+export const SPREAD_LEVELS = 16;
+
 /** The colours the tests measure the marks over (rung F.9): every sRGB
  *  colour whose channels are each one of `levels` evenly spaced from 0 to
- *  255 (6 levels: 216 colours, black, white and the greys among them), and
- *  each theme's own colours (its background, the kinds' and the spring's,
- *  its marks'), so a scene that copied the palette is covered too. */
-export function colourSpread(levels = 6): string[] {
+ *  255 (SPREAD_LEVELS ** 3 colours, black, white and the greys among
+ *  them), and each theme's own colours (its background, the kinds' and
+ *  the spring's, its marks'), so a scene that copied the palette is
+ *  covered too. */
+export function colourSpread(levels = SPREAD_LEVELS): string[] {
   const out = new Set<string>();
   const step = (k: number): number => Math.round((255 * k) / (levels - 1));
   for (let r = 0; r < levels; r++)
@@ -423,17 +442,45 @@ export function markHoldsEdgesLit(p: Palette, colour: string, emissive: string, 
   return litFactors().every((f) => markHoldsEdges(p, lit(colour, f), emissive, 15, marked).holds);
 }
 
-/** A marked body's edges (rung F.9): the palette's `markedEdges` where
- *  they hold on the body's colour lit every way, for both marks; else
- *  white or black, whichever holds (the one farther from the colour lit
- *  at its middle first).  Asked for every body's colour, a kind's as
- *  well as a scene's (bodyMarks); walk5.test measures both. */
-export function markedEdgesFor(p: Palette, colour: string): string {
+/** Which a mark is (rung F.9, the owner's delegate's ruling on attempt
+ *  2): the palette's own colour where it shows, a step of it toward white
+ *  or black, or, where no step shows, the theme's ink or paper (never
+ *  silent: the tests count the fallbacks). */
+export type MarkChoice = "palette" | "step" | "fallback";
+
+/** A mark's colour and which it is. */
+export interface ChosenMark {
+  colour: string;
+  chosen: MarkChoice;
+}
+
+/** The theme's ink or paper (`Palette.ink`, `paper`), whichever is
+ *  farther from `seen` (CIEDE2000; a line's or a body's colours as seen,
+ *  the least of its distances to each): the last resort of a mark. */
+export function inkOrPaper(p: Palette, seen: readonly RGB[]): string {
+  const least = (m: string): number => Math.min(...seen.map((u) => deltaE(m, u)));
+  return least(p.ink) >= least(p.paper) ? p.ink : p.paper;
+}
+
+/** A marked body's edges (rung F.9), and which they are: the palette's
+ *  `markedEdges` where they hold on the body's colour lit every way, for
+ *  both marks; else white or black, whichever holds (the one farther from
+ *  the colour lit at its middle first: the step); else the theme's ink or
+ *  paper, farther from the body lit at its middle (the fallback, which
+ *  walk5.test counts and fails on).  Asked for every body's colour, a
+ *  kind's as well as a scene's (bodyMarks). */
+export function markedEdgesMark(p: Palette, colour: string): ChosenMark {
   const holds = (m: string): boolean => Object.values(MARK_EMISSIVE).every((e) => markHoldsEdgesLit(p, colour, e, m));
-  if (holds(p.markedEdges)) return p.markedEdges;
+  if (holds(p.markedEdges)) return { colour: p.markedEdges, chosen: "palette" };
   const mid = lit(colour, litFactors()[1]!);
   const ends = ["#ffffff", "#000000"].sort((a, b) => deltaE(b, mid) - deltaE(a, mid));
-  return ends.find(holds) ?? ends[0]!;
+  const step = ends.find(holds);
+  return step ? { colour: step, chosen: "step" } : { colour: inkOrPaper(p, [mid]), chosen: "fallback" };
+}
+
+/** `markedEdgesMark`'s colour. */
+export function markedEdgesFor(p: Palette, colour: string): string {
+  return markedEdgesMark(p, colour).colour;
 }
 
 /** The least WCAG contrast a box's lines keep against the background
@@ -456,19 +503,26 @@ export function boxShows(p: Palette, box: string, colour: string, emissive: stri
   return deltaE(box, withEmissive(lit(colour, litFactors()[1]!), emissive)) >= MIN_DELTA_E;
 }
 
-/** A box's colour round a body of `colour` (rung F.9): `mark` (the
- *  palette's selection blue or event colour) where it shows (`boxShows`),
- *  else `mark` moved the least multiple of MARK_STEP toward white or black
- *  that shows, so the box keeps its hue's meaning.  `emissive`: the body's
- *  mark under the box (the selected body is lit toward blue). */
-export function boxColour(p: Palette, mark: string, colour: string, emissive = "#000000"): string {
+/** A box's colour round a body of `colour` (rung F.9), and which it is:
+ *  `mark` (the palette's selection blue or event colour) where it shows
+ *  (`boxShows`), else `mark` moved the least multiple of MARK_STEP toward
+ *  white or black that shows, so the box keeps its hue's meaning, else the
+ *  theme's ink or paper, farther from the body as seen (the fallback; none
+ *  is taken over the 16-level grid, theme.test counts them).  `emissive`:
+ *  the body's mark under the box (the selected body is lit toward blue). */
+export function boxMark(p: Palette, mark: string, colour: string, emissive = "#000000"): ChosenMark {
   for (let k = 0; k * MARK_STEP <= 1 + 1e-9; k++) {
     for (const to of ["#ffffff", "#000000"]) {
       const c = mixHex(mark, to, k * MARK_STEP);
-      if (boxShows(p, c, colour, emissive)) return c;
+      if (boxShows(p, c, colour, emissive)) return { colour: c, chosen: k === 0 ? "palette" : "step" };
     }
   }
-  return mark;
+  return { colour: inkOrPaper(p, [withEmissive(lit(colour, litFactors()[1]!), emissive)]), chosen: "fallback" };
+}
+
+/** `boxMark`'s colour. */
+export function boxColour(p: Palette, mark: string, colour: string, emissive = "#000000"): string {
+  return boxMark(p, mark, colour, emissive).colour;
 }
 
 /** A line's mark colour (rung F.9; F.5's springMarkColour for any base):
@@ -527,44 +581,102 @@ export function tensionColours(p: Palette): string[] {
  *  on screen, the unlit hairline in its colour as given. */
 export type LineDrawn = "tube" | "hairline";
 
-/** Whether a mark in `mark` shows over a line (a cord or a coil) of
- *  `colour` drawn as `drawn`: WCAG at least BOX_MIN_CONTRAST off the
- *  background, and CIEDE2000 at least MIN_DELTA_E off the line as it is
- *  seen, a tube at every light of its range (`litFactors`: stricter than a
- *  body's box, measured at the middle, since a sleeve lies along the whole
- *  tube; it holds over the spread), a hairline off `colour` as given.
- *  Measured on what is drawn, not on both at once: over the dark ramp's
- *  pale yellows no step of the event's amber stands MIN_DELTA_E off both
- *  the colour as given and lit while keeping 3:1 off black (rung F.9's
- *  probe: #fedea3 as given is L 89, lit at the middle L 57). */
-export function lineMarkShows(p: Palette, mark: string, colour: string, drawn: LineDrawn): boolean {
-  if (contrast(mark, p.background) < BOX_MIN_CONTRAST) return false;
-  if (drawn === "tube") return litFactors().every((f) => deltaE(mark, lit(colour, f)) >= MIN_DELTA_E);
-  return deltaE(mark, colour) >= MIN_DELTA_E;
+/** The opacity a sleeve is drawn at (the selection's over a cable or a
+ *  spring, the event's over a cord; rung M.2): see-through, so the line's
+ *  own colour reads through it.  Here, not in viewer.ts, since a sleeve is
+ *  measured as it is seen, blended at this opacity (`lineMarkShows`). */
+export const MARK_SLEEVE_OPACITY = 0.55;
+
+/** `mark` at `opacity` over `under`, as the canvas blends it (rung F.9):
+ *  Porter-Duff "over", per channel in sRGB-encoded values (three.js r160
+ *  draws straight to the canvas, its shaders encode to sRGB before the
+ *  GPU's blend). */
+export function seenOver(mark: string, under: RGB, opacity: number): RGB {
+  const m = hexToRgb(mark);
+  return under.map((v, i) => opacity * m[i]! + (1 - opacity) * v) as unknown as RGB;
 }
 
-/** `mark` where it shows over a line of `colour` (`lineMarkShows`), else
- *  moved the least multiple of MARK_STEP toward white or black that does,
- *  so it keeps its hue's meaning; `mark` itself where none does (theme.test
- *  fails then). */
-export function lineMarkOn(p: Palette, mark: string, colour: string, drawn: LineDrawn): string {
+/** A line of `colour` as seen where a mark lies over it: a tube at each
+ *  light of its range (`litFactors`), a hairline as given. */
+export function lineSeen(colour: string, drawn: LineDrawn): RGB[] {
+  return drawn === "tube" ? litFactors().map((f) => lit(colour, f)) : [hexToRgb(colour)];
+}
+
+/** Whether `mark` drawn at `opacity` over a line of `colour` stands
+ *  CIEDE2000 at least MIN_DELTA_E off the line wherever it is seen
+ *  (`lineSeen`), measured on the blend (`seenOver`), not on the mark. */
+export function lineMarkStandsOff(mark: string, colour: string, drawn: LineDrawn, opacity: number): boolean {
+  return lineSeen(colour, drawn).every((u) => deltaE(seenOver(mark, u, opacity), u) >= MIN_DELTA_E);
+}
+
+/** Whether a mark in `mark`, drawn at `opacity` (a sleeve's
+ *  MARK_SLEEVE_OPACITY by default; 1 for the event's dot), shows over a
+ *  line (a cord or a coil) of `colour` drawn as `drawn`: blended over the
+ *  background, WCAG at least BOX_MIN_CONTRAST off it, and blended over the
+ *  line, CIEDE2000 at least MIN_DELTA_E off the line as it is seen, a tube
+ *  at every light of its range (stricter than a body's box, measured at
+ *  the middle, since a sleeve lies along the whole tube), a hairline off
+ *  `colour` as given (`lineMarkStandsOff`).  Measured as it is seen, on
+ *  the blend (the owner's delegate's ruling on attempt 2's question 2: the
+ *  opaque mark measured 17.3 off #6d92b6 where its 0.55 blend is nearer
+ *  still).  On what is drawn, not on both at once: over the dark ramp's
+ *  pale yellows no step of the event's amber stands MIN_DELTA_E off both
+ *  the colour as given and lit (rung F.9's probe: #fedea3 as given is L
+ *  89, lit at the middle L 57). */
+export function lineMarkShows(p: Palette, mark: string, colour: string, drawn: LineDrawn, opacity = MARK_SLEEVE_OPACITY): boolean {
+  if (contrast(seenOver(mark, hexToRgb(p.background), opacity), p.background) < BOX_MIN_CONTRAST) return false;
+  return lineMarkStandsOff(mark, colour, drawn, opacity);
+}
+
+/** A line's mark as drawn: its colour, its opacity and which it is. */
+export interface LineMark extends ChosenMark {
+  opacity: number;
+}
+
+/** A mark over a line of `colour` (rung F.9): `mark` where it shows at
+ *  `opacity` (`lineMarkShows`), else `mark` moved the least multiple of
+ *  MARK_STEP toward white or black that does, so it keeps its hue's
+ *  meaning; and where no step does, the theme's ink or paper, whichever is
+ *  farther from the line as seen, drawn opaque (the owner's delegate's
+ *  ruling on attempt 2's defect 1: some light-theme blue-greys, #6d92b6,
+ *  defeat every step of the selection blue).  Opaque, ink or paper stands
+ *  MIN_DELTA_E off every colour the grid holds (theme.test); it is not
+ *  held off the background (it is the paper on about half of them), so
+ *  beyond the line such a sleeve may not be seen, over it it reads as a
+ *  band of ink or paper. */
+export function lineMarkOn(p: Palette, mark: string, colour: string, drawn: LineDrawn, opacity = MARK_SLEEVE_OPACITY): LineMark {
   for (let k = 0; k * MARK_STEP <= 1 + 1e-9; k++) {
     for (const to of ["#ffffff", "#000000"]) {
       const c = mixHex(mark, to, k * MARK_STEP);
-      if (lineMarkShows(p, c, colour, drawn)) return c;
+      if (lineMarkShows(p, c, colour, drawn, opacity)) return { colour: c, opacity, chosen: k === 0 ? "palette" : "step" };
     }
   }
-  return mark;
+  return { colour: inkOrPaper(p, lineSeen(colour, drawn)), opacity: 1, chosen: "fallback" };
+}
+
+/** Whether a line's mark as chosen holds (what the tests ask of every
+ *  colour): the palette's or a step shows by `lineMarkShows` at its
+ *  opacity; the fallback, ink or paper, stands MIN_DELTA_E off the line as
+ *  seen (`lineMarkStandsOff`), the background's contrast not asked of it. */
+export function lineMarkHolds(p: Palette, m: LineMark, colour: string, drawn: LineDrawn): boolean {
+  if (m.chosen === "fallback") return (m.colour === p.ink || m.colour === p.paper) && lineMarkStandsOff(m.colour, colour, drawn, m.opacity);
+  return lineMarkShows(p, m.colour, colour, drawn, m.opacity);
 }
 
 /** The marks drawn over a line of `colour` drawn as `drawn` (rung F.9):
- *  the sleeve over a selected cable or spring, and the event's sleeve and
- *  dot on a cord.  `colour` is the one the line is drawn in at the frame
- *  shown: a cord is one colour a frame (tension.ts cableLook), the
- *  scene's, the route's grey or its tension's, so a cord by its tension
- *  gets the marks measured on the colour its load gives it now.  The
- *  palette's marks where they show (theme.test prints how many of the
- *  tension's colours move them). */
-export function cordMarks(p: Palette, colour: string, drawn: LineDrawn): { selection: string; event: string } {
-  return { selection: lineMarkOn(p, p.selection, colour, drawn), event: lineMarkOn(p, p.eventMark, colour, drawn) };
+ *  the sleeve over a selected cable or spring and the event's sleeve on a
+ *  cord, each at MARK_SLEEVE_OPACITY (opaque where it fell back), and the
+ *  event's dot (where no segment is drawn round the event's point), which
+ *  is opaque and so measured opaque.  `colour` is the one the line is
+ *  drawn in at the frame shown: a cord is one colour a frame (tension.ts
+ *  cableLook), the scene's, the route's grey or its tension's, so a cord
+ *  by its tension gets the marks measured on the colour its load gives it
+ *  now.  The palette's marks where they show (theme.test prints how many
+ *  of the tension's colours move them, and how many fall back). */
+export function cordMarks(p: Palette, colour: string, drawn: LineDrawn): { selection: LineMark; event: LineMark; eventDot: LineMark } {
+  return {
+    selection: lineMarkOn(p, p.selection, colour, drawn),
+    event: lineMarkOn(p, p.eventMark, colour, drawn),
+    eventDot: lineMarkOn(p, p.eventMark, colour, drawn, 1),
+  };
 }
