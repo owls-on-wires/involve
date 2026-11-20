@@ -137,8 +137,9 @@ test("1: the middle of a marker is its body's, to hover and to click; a cord in 
       await p.shot(`item1_click_${name}`);
       await p.ev("window.__involve.select(null)");
     }
-    // the rope above the markers, where nothing hides it: still the rope,
-    // and a click there still chooses nothing
+    // the rope above the markers, where nothing hides it: still the rope;
+    // a click there chose nothing until rung F.8, and since chooses the
+    // rope itself (selection.ts: cables selectable as bodies are)
     const mid = await p.ev<{ x: number; y: number }>(`(() => {
       const I = window.__involve;
       const n = I.viewer.current.cables[0].points.length / 3;
@@ -160,7 +161,10 @@ test("1: the middle of a marker is its body's, to hover and to click; a cord in 
       expect(tip.text.startsWith("rope"), "the rope away from the markers is the rope").toBe(true);
       await p.page.mouse.click(at.x, at.y + 0.5);
       await p.page.waitForTimeout(150);
-      expect((await p.ev<any>("window.__involve.readout()")).shown, "a click on a cord chooses nothing").toBeNull();
+      const shown = (await p.ev<any>("window.__involve.readout()")).shown as string | null;
+      expect(shown, "a click on a cord chooses the cord (rung F.8)").toContain("(cable)");
+      expect((await p.ev<any>("window.__involve.selection()")).key).toMatch(/^cable:/);
+      await p.ev("window.__involve.select(null)");
     }
     expect(p.errors).toEqual([]);
 
