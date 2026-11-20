@@ -511,14 +511,24 @@ colour and where it came from: "colour #rrggbb from the scene", "colour
 viewer's magenta "(the scene gives it none)". The CSV export names an
 element's scene colour after its name in a column's header ("Weight
 (#rrggbb): travel (mm)"); an element the scene gives no colour is
-written as before. The marks drawn over a coloured element move instead
-of the colour: a hovered or selected body's edges, the box round the
-selected body or the event's body, a hovered spring and the sleeve over
-a selected cable or spring keep the theme's colour where it shows on
-the element and otherwise move the least step toward white or black
-that does (the box keeps its blue or the event's colour, lighter or
-darker), so a mark is never lost on a scene's colour; a body by its
-kind keeps the theme's marks.
+written as before. The marks drawn over an element move instead
+of its colour: a hovered or selected body's edges, the box round the
+selected body or the event's body, a hovered spring, the sleeve over a
+selected cable or spring, and the event's sleeve or dot on its cord keep
+the theme's colour where it shows on the element and otherwise move the
+least step toward white or black that does (the box keeps its blue or
+the event's colour, lighter or darker). Each is measured on the colour
+the element is drawn in, whatever gave it: a body's scene colour or its
+kind's alike, a cord's scene colour, the route's grey or the colour its
+tension gives it at the frame shown. A body's edges are measured at
+every light of its surface, its boxes at the middle of that range; a
+mark on a cord or a coil is measured on what is seen there, the tube at
+every light, or, where the tube is too thin on screen, the hairline in
+the colour as given (so the event's amber on a cord the scene colours
+amber turns darker far out, and stays amber on the lit tube close up).
+The tests measure each mark over a generated spread of colours and
+every colour of the tension's scale, in both themes, and fail if one is
+lost.
 
 A tendon cord is drawn as the solver models it: an arc round each wrap
 (through its whole turns: the run's `theta`), every turn wound on each
