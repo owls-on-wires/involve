@@ -3239,13 +3239,30 @@ impl Case for FrictionHandover {
 /// sections (mk2's bare cycle stopped on 1.4.0 at its chains' catch).
 ///
 /// The capstan's 14 turns are twice the issue's 7 (rung G.1, attempt 2):
-/// with a slack lay the catch stops 1.7.0 only above about 13.5 turns of
-/// the capstan's mu (12 and 13 run, 14, 15, 16 and 20 stop), while the
-/// issue's own minimal scene, its chains laid slack, stops at its catch with
-/// its 7 and 3 turns in series; `.external/handoff/report.md` gives the
-/// bisection.  (Attempt 1 laid the line at rest, zero slack and zero
-/// tension: that run stopped in its first step, a start that is not a
-/// catch, and any slack from 1e-12 m on ran at 7 turns.)
+/// the issue's own minimal scene, its chains laid slack, stops at its catch
+/// with its 7 and 3 turns in series, and this shape needs one capstan of
+/// about 13.5 turns at mu 0.1 for the same; `.external/handoff/report.md`
+/// gives the bisection.  On 1.7.0 the scene stops *at* the catch (at or
+/// after `t_s`, below, with the chain at C taut: 1.46e-5 N on its last
+/// frame).  Its one-number neighbours (rung G.1, attempt 3) do not all stop
+/// there, and which do is part of the case's meaning:
+///
+/// - **at the catch** (the stop at or after their own `t_s`, the chain at C
+///   taut): slack 1e-3 m, duty -0.003, drag 0.8 N, the elastic cord's
+///   pretension 0.1 N, the section vias' mu 0.1, stall torque 0.2 and 0.5;
+/// - **before the catch** (the stop before their own `t_s`, the chain at C
+///   at zero): 15, 16 and 20 turns, slack 2e-4 m, duty -0.01 and -0.02,
+///   the section vias' mu 0, `EA` 20000.  On the turns axis only 14 stops at
+///   the catch: 11, 12 and 13 run, and 15 and above stop earlier;
+/// - **run**: 11, 12 and 13 turns, `EA` 2000, and three that are not this
+///   event: slack 2e-3 m (its `t_s`, 2 s, is after the run's end), drag 0.3
+///   N and pretension 0.6 N (the stack is not held: C's load passes its
+///   drag and the line comes taut within 0.01 s).
+///
+/// So the case's red is the catch on six axes, not a lone tuned number.
+/// (Attempt 1 laid the line at rest, zero slack and zero tension: that run
+/// stopped in its first step, a start that is not a catch, and any slack
+/// from 1e-12 m on ran at 7 turns.)
 ///
 /// **The catch.**  Unloaded, the motor's drum (inertia I, the motor's
 /// damping `c_m` = `T_s` / w0) spins up to |u| w0 with the time constant
@@ -3254,7 +3271,16 @@ impl Case for FrictionHandover {
 /// the cord is slack: the case reads the line's tension at the drum at the
 /// last frame before `t_s` and holds it at zero to the drum row's acceptance,
 /// `newton_tol` / r (the slack is an event of the run, not its start:
-/// `t_s` is asserted at least ten frames in).
+/// `t_s` is asserted at least ten frames in).  What 1.7.0 does there is
+/// measured, not derived (rung G.1, attempt 3, frames at 10 kHz): in every
+/// neighbour above that reached it, from about 0.987 `t_s` on (a lead of
+/// 1.28 to 1.34 % of `t_s`, across slack and duty) the line at the drum
+/// carries 1e-7 to 3e-6 N while the chain at C carries none, and the
+/// neighbours that stop before the catch stop in that window.  The frame
+/// this row reads (here `t_s` = 0.0005 / (0.005 x 0.005 x 40) = 0.5 s, so
+/// the frame at 0.49 s at 100 a second) is ahead of it (0.4934 s here), and
+/// in the neighbours that run (11, 12 and 13 turns, `EA` 2000) the line
+/// carries at most 2.3e-8 N up to it, under the row's 2e-6.
 ///
 /// **The stall.**  At the stall the drum is still and the motor's torque is
 /// `T_s` |u|; the drum's torque from its span is `T_0` r (1 + `T_0` / 2
