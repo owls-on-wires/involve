@@ -993,12 +993,31 @@ every equation balances there, by Newton's method.
   nothing. summary.md says "N steps split at the instant a damped segment
   came taut (each counted once above)", and the run's line on stdout
   adds "N split".
+- A step that fails at that smallest step, its residual not at the
+  floor, is solved once more before the run stops (1.7.1: slides
+  stacked with drag, held by chain cords that go slack or come
+  taut as the cascade hands over to the slides' friction). That rescue
+  starts from the same guess, first with every node on its capstan law
+  (a node between two segments that carry nothing slides at its drag's
+  tension rather than holding, so its equation does not jump where a
+  segment crosses slack with cord still running over it), then, where
+  that fails, with the node holding as before. Each Newton step goes no
+  further along its direction than where the first equation changes
+  piece (a segment taut or slack, a node held or sliding, a slide stuck
+  or slipping), and on from there with the other piece's slope; an
+  equation already at float64's floor is not chased, and the step is
+  accepted once every other is under `newton_tol`. It acts only where
+  the run would otherwise stop, so a run that never needs it is
+  unchanged to the byte; each rescue is a `solver.rescue` event under
+  `INVOLVE_TELEMETRY` (the step's start and length, whether it was
+  solved, its passes and Newton iterations), and a rescued step at the
+  floor counts among the steps accepted at float64's resolution.
 - When the Jacobian is singular (a pivot under `solver.singular_pivot`
   (1e-13) times the largest), the step takes the least-norm direction: a
   seated stop and a stuck friction on one joint share their load where
   the last step left it. These are counted as "least-norm directions".
 
-A step that fails even at the floor stops the run: every file is written
+A step that fails even at the floor, and in the rescue, stops the run: every file is written
 with the frames up to the last whole one, `involve run` exits 1 with
 "stopped at t = T s: TendonError: t = T s: the step does not converge at
 h = H s", and summary.md has an "ABORTED at t = ..." note. The step it
@@ -1069,7 +1088,14 @@ Proved by: `the_step_defaults_are_the_solvers`,
 `an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped`,
 `caps_stop_a_run_as_an_interrupt_does`, `every_ladder_case_holds` (the ladder harness's run-twice rows, where determinism moved at rung C.4b),
 `t_1_step_hang` (full tier), `t_1_step_capstan` (full tier),
-`t_1_step_drum` (full tier).
+`t_1_step_drum` (full tier),
+`the_rescues_first_pass_has_no_hold_rule_jump_where_a_segment_crosses_slack`
+(the jump the rescue's first pass removes, derived from a scene's
+constants), `every_ladder_case_holds` and
+`the_energy_balance_holds_on_every_ladder_case` (the ladder cases
+friction_handover and chain_catch: a chain letting go of slides held by their drag, and a
+slack chain coming taut across stuck slides, both run through their
+rescued steps).
 
 ## The start checks
 
