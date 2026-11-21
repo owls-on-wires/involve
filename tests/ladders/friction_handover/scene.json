@@ -1,0 +1,37 @@
+{
+ "involve_scene": 3,
+ "friction": [["cord", "section", 0.05], ["cord", "capstan", 0.1]],
+ "bodies": [
+  {"name": "A", "kind": "fixed", "material": "section"},
+  {"name": "B", "kind": "slide", "material": "section", "position": [0, 0, 0.18], "axis": [0, 0, 1], "mass": 0.01},
+  {"name": "C", "kind": "slide", "material": "section", "position": [0, 0, 0.36], "axis": [0, 0, 1], "mass": 0.006},
+  {"name": "Drum", "kind": "driven", "position": [0, 0, -0.05], "axis": [1, 0, 0], "mass": 0.001,
+   "inertia": [[2e-7, 0, 0], [0, 2e-7, 0], [0, 0, 2e-7]]}
+ ],
+ "drives": [{"body": "Drum", "type": "motor", "stall_torque": 0.25, "noload_speed": 40, "duty": [[0, 0], [0.15, 1], [1.2, 1]]}],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 1.2, "output_rate": 2000},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [
+   {"name": "line", "EA": 5900, "diameter": 0.00036, "material": "cord",
+    "nodes": [
+     {"type": "drum", "body": "Drum", "point": [0, 0, 0], "axis": [1, 0, 0], "ref": [0, 0, 1], "radius": 0.005, "pitch": 0, "wound": 100},
+     {"type": "via", "body": "A", "point": [0, 0.005, 0.19]},
+     {"type": "via", "body": "A", "point": [0.009, 0.005, 0.19]},
+     {"type": "via", "body": "B", "point": [0.009, 0.005, 0.005]},
+     {"type": "via", "body": "B", "point": [0.008, 0.005, 0.005]},
+     {"type": "via", "body": "A", "point": [0.008, 0.005, 0.19], "turns": 7, "material": "capstan"},
+     {"type": "via", "body": "B", "point": [0.008, 0.005, 0.19]},
+     {"type": "via", "body": "B", "point": [0.007, 0.005, 0.19]},
+     {"type": "end", "body": "C", "point": [0.007, 0.005, 0.005]}
+    ]},
+   {"name": "elastic", "EA": 1.1, "diameter": 0.001, "pretension": 0.9,
+    "nodes": [
+     {"type": "end", "body": "A", "point": [0, -0.012, 0.04]},
+     {"type": "end", "body": "C", "point": [0, -0.012, 0.2]}
+    ]}
+  ],
+  "joints": [{"body": "B", "mu": 0, "drag": 0.5}, {"body": "C", "parent": "B", "mu": 0, "drag": 0.5}],
+  "settings": {"step": 0.0001}
+ }
+}

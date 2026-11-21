@@ -302,6 +302,8 @@ const CASES: &[&dyn Case] = &[
     &SpringCord,
     &SpringStop,
     &SpringSlip,
+    &FrictionHandover,
+    &ChainCatch,
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -2549,6 +2551,809 @@ impl Case for SpringSlip {
     }
 }
 
+// -- the handover to friction and its reverse (rung G.1, 1.7.1) -------------------------------------
+
+/// The hoist both rung G.1 cases share (goal-v1.7.1's item 2, issue 0001's
+/// class): two slides stacked, B on the world and C on B (C's joint entry
+/// names B its `parent`), each with a constant `drag` and `mu` 0, on one
+/// axis; one cord, `line`, from a motor's drum up over the fixed A, down
+/// round B's foot and up again to a capstan on A (a via of several `turns`),
+/// then up over B's head and down to C's foot; and a second cord,
+/// `elastic`, from A up to C, laid at a pretension: the pull that falls
+/// with C's stroke (a spring in the mechanics' sense, made a cord because
+/// the format's `tendons.springs[]` cases are the spring's five: rung E.2).
+///
+/// The `line` is two things joined at the capstan.  From the drum to the
+/// capstan it is a lowering line on B by a 2:1 purchase (its two spans
+/// from A's head to B's foot); from the capstan to C it is a telescoping
+/// chain (A's head over B's head to C's foot), whose length is 2 `q_B` -
+/// `q_C` plus a constant, so while the capstan holds, C moves twice B's
+/// travel.  Each via on a section has the friction table's `cord` against
+/// `section`; the capstan's `cord` against `capstan`, its angle theta the
+/// bend plus 2 pi a turn.  Across a slipping via the tension changes by
+/// e^(mu theta), larger on the side the cord slides toward.
+///
+/// Issue 0001's minimal scene has the same parts: its drum's `ACE` cords
+/// are lowering line and chain joined by a 7-turn capstan on A, and the
+/// bisection (`.external/handoff/report.md`) found this pair of slides the
+/// smallest shape that keeps its stop.
+struct Hoist {
+    /// The slides' common unit axis, gravity's component along it.
+    a: [f64; 3],
+    ga: f64,
+    m_b: f64,
+    m_c: f64,
+    d_b: f64,
+    d_c: f64,
+    /// The line's node points in the world at the lay (the drum's
+    /// take-off for its first), each node's body.
+    p: Vec<[f64; 3]>,
+    on: Vec<String>,
+    /// e^(mu theta) at each node (1 at the ends).
+    ratio: Vec<f64>,
+    /// The capstan's node (the inner node with `turns`).
+    cap: usize,
+    ea: f64,
+    /// The drum's radius, the motor's stall torque, no-load speed and
+    /// the drum's inertia about its axis.
+    r: f64,
+    stall: f64,
+    noload: f64,
+    inertia: f64,
+    /// The elastic cord: `EA`, its rest length, its length at the lay.
+    e_ea: f64,
+    e_l0: f64,
+    e_lay: f64,
+}
+
+/// A cable by name.
+fn cable_named<'a>(scene: &'a Json, name: &str) -> &'a Json {
+    arr(path(scene, &["tendons", "cables"]))
+        .iter()
+        .find(|c| st(c, "name") == name)
+        .unwrap_or_else(|| panic!("no cable {name}"))
+}
+
+/// The unit vector of v.
+fn unit(v: [f64; 3]) -> [f64; 3] {
+    scale(1.0 / norm(v), v)
+}
+
+impl Hoist {
+    #[expect(
+        clippy::too_many_lines,
+        clippy::many_single_char_names,
+        reason = "one scene's geometry read in the derivation's order, named as in the doc"
+    )]
+    fn of(scene: &Json) -> Self {
+        let a = axis_of(scene, "B");
+        assert!(
+            norm(sub(a, axis_of(scene, "C"))) <= 1e-12,
+            "B and C slide on one axis"
+        );
+        let joints = arr(path(scene, &["tendons", "joints"]));
+        let joint = |b: &str| {
+            joints
+                .iter()
+                .find(|j| st(j, "body") == b)
+                .unwrap_or_else(|| panic!("{b}'s joint entry"))
+        };
+        let (jb, jc) = (joint("B"), joint("C"));
+        assert!(
+            jb.get("parent").is_none() && st(jc, "parent") == "B",
+            "B slides on the world, C on B"
+        );
+        for j in [jb, jc] {
+            assert!(
+                num(path(j, &["mu"])) == 0.0,
+                "the joints' friction is their drag alone"
+            );
+        }
+        let line = cable_named(scene, "line");
+        let nodes = arr(path(line, &["nodes"]));
+        let n = nodes.len();
+        assert_eq!(st(&nodes[0], "type"), "drum", "the line starts on the drum");
+        assert_eq!(st(&nodes[n - 1], "type"), "end", "the line ends on C");
+        assert_eq!(st(&nodes[n - 1], "body"), "C", "the line ends on C");
+        // the drum's take-off: of the two tangent points from node 1 to the drum's circle, the
+        // one where turning the drum positively about its axis pays cord out toward node 1
+        let drum = &nodes[0];
+        let db = body(scene, st(drum, "body"));
+        let w = unit(qrot(body_turn(db), v3(path(drum, &["axis"]))));
+        let c0 = node_world(scene, drum);
+        let r = num(path(drum, &["radius"]));
+        assert!(
+            drum.get("pitch").is_none_or(|p| num(p) == 0.0),
+            "one turn's radius: no pitch"
+        );
+        let p1 = node_world(scene, &nodes[1]);
+        let d = sub(p1, c0);
+        let dp = sub(d, scale(dot(d, w), w));
+        let (dd, along) = (norm(dp), scale(dot(d, w), w));
+        let (e1, e2) = (unit(dp), cross(w, unit(dp)));
+        let (cosb, sinb) = (r / dd, (1.0 - (r / dd).powi(2)).sqrt());
+        let take = [1.0, -1.0]
+            .iter()
+            .map(|s| {
+                add(
+                    c0,
+                    add(along, scale(r, add(scale(cosb, e1), scale(s * sinb, e2)))),
+                )
+            })
+            .find(|t| dot(unit(sub(p1, *t)), cross(w, sub(*t, c0))) > 0.0)
+            .expect("a take-off that pays out toward node 1");
+        let mut p = vec![take];
+        p.extend(nodes[1..].iter().map(|nd| node_world(scene, nd)));
+        let on: Vec<String> = nodes.iter().map(|nd| st(nd, "body").to_string()).collect();
+        let cord = st(line, "material");
+        let mut ratio = vec![1.0; n];
+        let mut cap = 0;
+        for k in 1..n - 1 {
+            let nd = &nodes[k];
+            assert_eq!(st(nd, "type"), "via", "the line's inner nodes are vias");
+            let turns = nd.get("turns").map_or(0.0, num);
+            if turns > 0.0 {
+                assert_eq!(cap, 0, "one capstan");
+                cap = k;
+            }
+            // the angle between the spans in and out, by atan2 (acos of a cosine near 1, a cord
+            // straight through the capstan, loses half the digits)
+            let (ui, uo) = (unit(sub(p[k], p[k - 1])), unit(sub(p[k + 1], p[k])));
+            let bend = norm(cross(ui, uo)).atan2(dot(ui, uo));
+            let mat = nd.get("material").map_or_else(
+                || st(body(scene, st(nd, "body")), "material"),
+                |m| m.as_str().unwrap_or_default(),
+            );
+            ratio[k] = (mu(scene, cord, mat) * (bend + 2.0 * PI * turns)).exp();
+        }
+        assert!(cap > 0, "the line's capstan");
+        // a span between two bodies runs along the axis, so the slides' travel leaves the
+        // directions as laid (a span on one body keeps its own)
+        for k in 0..n - 1 {
+            let u = unit(sub(p[k + 1], p[k]));
+            assert!(
+                on[k] == on[k + 1] || norm(cross(u, a)) <= 1e-12,
+                "the line's span {k} runs along the axis"
+            );
+        }
+        let m = arr(path(scene, &["drives"]));
+        assert_eq!(m.len(), 1, "one drive, the drum's motor");
+        assert_eq!(st(&m[0], "type"), "motor", "the drum's motor");
+        // the drum's inertia about its axis: its `inertia` (about its centre, in its frame)
+        // turned onto the axis (its frame's: the drum node's axis is in the drum's frame)
+        let inertia = {
+            let rows: Vec<Vec<f64>> = arr(path(db, &["inertia"]))
+                .iter()
+                .map(common::nums)
+                .collect();
+            let wl = unit(v3(path(drum, &["axis"])));
+            (0..3)
+                .map(|x| (0..3).map(|y| wl[x] * rows[x][y] * wl[y]).sum::<f64>())
+                .sum::<f64>()
+        };
+        assert!(
+            db.get("com").is_none(),
+            "the drum's centre on its axis: its inertia is its own"
+        );
+        let el = cable_named(scene, "elastic");
+        let en = arr(path(el, &["nodes"]));
+        assert_eq!(en.len(), 2, "the elastic cord: one span, A to C");
+        assert_eq!(st(&en[1], "body"), "C", "the elastic cord pulls C");
+        let (pa, pc) = (node_world(scene, &en[0]), node_world(scene, &en[1]));
+        assert!(
+            norm(cross(unit(sub(pa, pc)), a)) <= 1e-12 && dot(sub(pc, pa), a) > 0.0,
+            "the elastic cord runs along the axis, A's end below C's: L(q) = lay + q"
+        );
+        let (e_ea, e_lay) = (num(path(el, &["EA"])), norm(sub(pa, pc)));
+        let pre = num(path(el, &["pretension"]));
+        Self {
+            a,
+            ga: dot(gravity(scene), a),
+            m_b: mass(scene, "B"),
+            m_c: mass(scene, "C"),
+            d_b: num(path(jb, &["drag"])),
+            d_c: num(path(jc, &["drag"])),
+            p,
+            on,
+            ratio,
+            cap,
+            ea: num(path(line, &["EA"])),
+            r,
+            stall: num(path(&m[0], &["stall_torque"])),
+            noload: num(path(&m[0], &["noload_speed"])),
+            inertia,
+            e_ea,
+            e_l0: e_lay / (1.0 + pre / e_ea),
+            e_lay,
+        }
+    }
+
+    /// The elastic cord's pull on C along the axis with C at q (its span
+    /// along the axis, A's end below C's: L(q) = `e_lay` + q), and its
+    /// stiffness `EA` / L0.
+    fn pull(&self, q: f64) -> f64 {
+        let l = self.e_lay + q;
+        -self.e_ea * (l / self.e_l0 - 1.0)
+    }
+    fn stiffness(&self) -> f64 {
+        self.e_ea / self.e_l0
+    }
+
+    /// The along-axis force the line's segment tensions `t` put on body `b`.
+    fn force_on(&self, t: &[f64], b: &str) -> f64 {
+        let n = self.p.len();
+        (0..n)
+            .filter(|&k| self.on[k] == b)
+            .map(|k| {
+                let mut f = 0.0;
+                if k > 0 {
+                    f += t[k - 1] * dot(unit(sub(self.p[k - 1], self.p[k])), self.a);
+                }
+                if k + 1 < n {
+                    f += t[k] * dot(unit(sub(self.p[k + 1], self.p[k])), self.a);
+                }
+                f
+            })
+            .sum()
+    }
+
+    /// The tensions when the cord slides over every via toward the drum (a
+    /// winding), segment 0 at `t0`: each segment's is the one before it over
+    /// the via's e^(mu theta).
+    fn winding(&self, t0: f64) -> Vec<f64> {
+        let mut t = vec![t0];
+        for k in 1..self.p.len() - 1 {
+            t.push(t[k - 1] / self.ratio[k]);
+        }
+        t
+    }
+
+    /// The steady lowering's tensions with C's chain segment at `t_end`:
+    /// the cord slides toward C over every section's via (each segment's
+    /// is the one before it times the via's e^(mu theta)), and the capstan
+    /// holds, so the line's part (segments 0 to cap - 1) is set by B's
+    /// balance with both slides sliding down at their drags.
+    fn lowering(&self, t_end: f64) -> Vec<f64> {
+        let n = self.p.len() - 1;
+        let mut up = vec![1.0];
+        for k in 1..self.cap {
+            up.push(up[k - 1] * self.ratio[k]);
+        }
+        let mut down = vec![1.0; n - self.cap];
+        for k in (0..n - self.cap - 1).rev() {
+            down[k] = down[k + 1] / self.ratio[self.cap + k + 1];
+        }
+        let chain: Vec<f64> = down.iter().map(|x| x * t_end).collect();
+        let mut t = vec![0.0; self.cap];
+        t.extend(chain);
+        let mut unit_line = up.clone();
+        unit_line.extend(vec![0.0; n - self.cap]);
+        // B: line + chain + m_B g_a + d_B (B slides down, its drag along +a) - d_C (C's drag's
+        // reaction on its parent) = 0, the line's part linear in its first segment's tension
+        let alpha = self.force_on(&unit_line, "B");
+        let rest = self.force_on(&t, "B") + self.m_b * self.ga + self.d_b - self.d_c;
+        let t0 = -rest / alpha;
+        for k in 0..self.cap {
+            t[k] = t0 * up[k];
+        }
+        t
+    }
+
+    /// The chain's tension at C in the steady lowering with C at q: C's
+    /// balance, its drag along +a as it slides down.
+    fn chain_end(&self, q: f64) -> f64 {
+        let n = self.p.len();
+        let u = dot(unit(sub(self.p[n - 2], self.p[n - 1])), self.a);
+        -(self.pull(q) + self.m_c * self.ga + self.d_c) / u
+    }
+}
+
+/// G.1's first case, the handover to friction (goal-v1.7.1's item 2):
+/// the [`Hoist`] lowered at a steady speed by its motor (the duty ramped
+/// from 0 to 1 over its first row, then held), C pulled down by the elastic
+/// cord, both slides sliding at their drags.  Issue 0001's retraction, two
+/// sections of it: the stack lowered while the pull that holds the chain
+/// taut falls with the stroke, the chain going slack across sliding slides
+/// and their drag taking the load.
+///
+/// The steady lowering is a statics (constant speeds; the motor's slowing,
+/// below, is the one acceleration, and is bounded): C's balance along the
+/// axis gives the chain's tension at C,
+///
+///   `T_C` = -(P(q) + `m_C` (g . a) + `d_C`) / (u . a),
+///
+/// P(q) the elastic cord's pull along the axis (`EA` (L / L0 - 1), L
+/// falling one for one with C's travel) and u the chain's last span's
+/// direction from C, so `T_C` is linear in C's stroke and is zero at the
+/// **slack stroke** `q_s`, where the pull has fallen to C's drag less its
+/// weight along the axis (`d_C` + `m_C` (g . a), the issue's statics: "the
+/// last chain holds while the spring pulls more than F's drag less its
+/// weight along the axis").  The case reads the chain's tension at two
+/// frames of the steady lowering and extends its line to zero: that is the
+/// run's slack stroke, held to `q_s` within the balance's error over the
+/// pull's slope, `EA` / L0, times the extrapolation's lever (the frames'
+/// distance from `q_s` over their spacing).  The balance itself is held at
+/// the first frame (the chain's tension less `T_C`).  Its error has three
+/// parts, each bounded:
+///
+/// - `newton_tol`, the momentum row's acceptance;
+/// - C's inertia: the motor runs at w = w0 (1 + `T_0` r / `T_s`) on its line
+///   (`T_0` the line's tension at the drum, carried by the motor's
+///   torque-speed line `T_s` (1 - w / w0) and the drum), so as `T_0` falls
+///   with the pull, the drum slows by w0 r / `T_s` d`T_0`/dt and C, at r w,
+///   decelerates by r times that, d`T_0`/dt = |d`T_0`/dP| (`EA` / L0) r w,
+///   w at most w0 (1 + `T_0`(lay) r / `T_s`) and d`T_0`/dP from B's balance
+///   ([`Hoist::lowering`]); and the cords' own stretch, each segment's
+///   `T_k` `L_k` / `EA`, changes at a rate that changes too (its tension
+///   falls while its span lengthens), at most 2 |d`T_k`/dt| |d`L_k`/dt| /
+///   `EA` with each span's rate at most C's speed: on the 3-turn
+///   neighbour that runs, 2.3 % of the drum's term (C at 2.309e-3 m/s^2
+///   against r w' = 2.257e-3);
+/// - what is left of the ramp's transient: the line's stretch against the
+///   motor's damping, `c_m` = `T_s` / w0 at the drum, a mode of the stack's
+///   travel `q_B` with stiffness K = `EA` |alpha gamma| / sum(`rho_k` `L_k`), damping
+///   c = `c_m` |alpha gamma| / r^2 and mass M = `m_B` + `m_C` (`dq_C/dq_B`)^2 + I
+///   (gamma / r)^2 (gamma = the line's length change a unit of B's travel,
+///   2; alpha = B's force a unit of the drum's tension; `rho_k` each line
+///   segment's share of it; `dq_C/dq_B` = 2, the chain's): asserted
+///   overdamped, its slow root lambda = (c - sqrt(c^2 - 4 K M)) / 2M decays by
+///   backward Euler's 1 / (1 + h lambda) a step, from at most the motor's
+///   stall pull on B, `T_s` |alpha| / r; the first frame is taken where that
+///   is under a tenth of `newton_tol`.
+///
+/// The capstan holds the chain while the line's side is at most e^(mu
+/// theta) the chain's; the frames are asserted before it slips ([`Hoist`]'s
+/// tensions at the lay's pull and C's fastest travel, r w).
+///
+/// After it, the course is not a closed form of the scene: the capstan
+/// slips, the slack chain's cord feeds the line, C sticks on B, and the
+/// pair drops in a few catches of the line (the 1.7.0 neighbour that runs,
+/// stall torque 0.3 N m, shows it).  What is a closed form is the **coast**
+/// that ends it: the line slack, C stuck on B, the pair M = `m_B` + `m_C` on
+/// the elastic cord against B's drag, a Coulomb oscillator about the centre
+/// `q_c` where P(`q_c`) + M (g . a) + `d_B` = 0 (the line's own statics: it
+/// lets go there), stiffness `EA` / L0, w = sqrt((`EA` / L0) / M).  From the
+/// centre at speed v it swings a quarter to its turn and sticks there: the
+/// turn is v / w from the centre, and under backward Euler v / w times the
+/// square root of [`SpringSlip`]'s half swing's factor rho (the recurrence's
+/// z = 1 / (1 - i h w) a step, a quarter of the phase).  The case reads v
+/// where the run's last swing crosses `q_c` (linear between its frames) and
+/// holds the turn over the recurrence's, less one, to the recurrence's own
+/// error twice over, |1 - sqrt(rho)| (the continuous turn against
+/// backward Euler's), plus w h (the centre falls inside a step) and (w
+/// dt)^2 / 8 (v read between frames dt apart, at its maximum).
+///
+/// At rest both cords are slack and each joint's friction is **the load
+/// above it**: on C, -(P + `m_C` (g . a)); on B, -(P + (`m_B` + `m_C`) (g .
+/// a)) (C's static friction's reaction is B's load).  Each is held to
+/// `newton_tol` (the joint rows' acceptance) plus the rounding of the
+/// pull, 8 eps of it.
+struct FrictionHandover;
+
+impl FrictionHandover {
+    /// (the duty's ramp's end, the first frame's time, the second's).
+    #[expect(
+        clippy::float_cmp,
+        reason = "the scene's duty table, its numbers as written"
+    )]
+    fn frames(scene: &Json, h: f64) -> (f64, f64, f64) {
+        let duty = arr(path(&arr(path(scene, &["drives"]))[0], &["duty"]));
+        assert!(
+            duty.len() == 3
+                && common::nums(&duty[0]) == [0.0, 0.0]
+                && common::nums(&duty[1])[1] == 1.0
+                && common::nums(&duty[2])[1] == 1.0,
+            "the duty ramps from 0 to 1 over its first row and holds"
+        );
+        let ramp = common::nums(&duty[1])[0];
+        let s = Self::settle(scene, h);
+        let ta = ramp + s;
+        let tb = ta + (Self::slip_lower(scene) - ta) / 2.0;
+        assert!(tb > ta, "the frames are in the steady lowering");
+        let dt = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        (
+            (ramp / dt).ceil() * dt,
+            (ta / dt).ceil() * dt,
+            (tb / dt).floor() * dt,
+        )
+    }
+
+    /// The time after the ramp's end that the transient takes to fall under
+    /// a tenth of `newton_tol` (the struct's doc).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn settle(scene: &Json, h: f64) -> f64 {
+        let hs = Hoist::of(scene);
+        let (k, c, m, f0) = Self::line_mode(&hs);
+        assert!(
+            c * c >= 16.0 * k * m,
+            "the line's mode is overdamped (zeta >= 2)"
+        );
+        let lambda = (c - (c * c - 4.0 * k * m).sqrt()) / (2.0 * m);
+        // n steps with f0 (1 + h lambda)^-n <= newton_tol / 10
+        let n = ((f0 * 10.0 / newton_tol_of(scene)).ln() / (h * lambda).ln_1p()).ceil();
+        n * h
+    }
+
+    /// The line's mode against the motor (the struct's doc): (K, c, M, the
+    /// stall's pull on B).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn line_mode(hs: &Hoist) -> (f64, f64, f64, f64) {
+        let n = hs.p.len() - 1;
+        let t = hs.lowering(1.0);
+        let t0 = t[0];
+        let rho: Vec<f64> = t[..hs.cap].iter().map(|x| x / t0).collect();
+        let mut unit_line = rho.clone();
+        unit_line.extend(vec![0.0; n - hs.cap]);
+        let alpha = hs.force_on(&unit_line, "B").abs();
+        // gamma: the line's length change a unit of B's travel, from its spans' directions
+        let gamma: f64 = (0..hs.cap)
+            .map(|k| {
+                let u = unit(sub(hs.p[k + 1], hs.p[k]));
+                let da = if hs.on[k + 1] == "B" { 1.0 } else { 0.0 };
+                let db = if hs.on[k] == "B" { 1.0 } else { 0.0 };
+                (da - db) * dot(u, hs.a)
+            })
+            .sum::<f64>()
+            .abs();
+        let compliance: f64 = (0..hs.cap)
+            .map(|k| rho[k] * norm(sub(hs.p[k + 1], hs.p[k])))
+            .sum();
+        let k = hs.ea * alpha * gamma / compliance;
+        let cm = hs.stall / hs.noload;
+        let c = cm * alpha * gamma / (hs.r * hs.r);
+        let m = hs.m_b + 4.0 * hs.m_c + hs.inertia * (gamma / hs.r).powi(2);
+        (k, c, m, hs.stall * alpha / hs.r)
+    }
+
+    /// The pull at which the capstan slips, and the earliest time C can
+    /// reach it (at the motor's fastest, from the lay).
+    fn slip_lower(scene: &Json) -> f64 {
+        let hs = Hoist::of(scene);
+        let held = |q: f64| {
+            let t = hs.lowering(hs.chain_end(q));
+            hs.ratio[hs.cap] * t[hs.cap] - t[hs.cap - 1]
+        };
+        // the capstan holds at the lay and lets go before the chain's statics reach zero
+        let qs = Self::slack(&hs);
+        assert!(held(0.0) > 0.0, "the capstan holds at the lay");
+        assert!(
+            held(qs) < 0.0,
+            "the capstan lets go before the chain's zero"
+        );
+        let (mut lo, mut hi) = (qs, 0.0);
+        for _ in 0..100 {
+            let mid = f64::midpoint(lo, hi);
+            if held(mid) > 0.0 {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        let wmax = Self::wmax(&hs);
+        hi.abs() / (hs.r * wmax)
+    }
+
+    /// The motor's fastest: w0 (1 + `T_0` r / `T_s`), `T_0` the line's at the lay.
+    fn wmax(hs: &Hoist) -> f64 {
+        hs.noload * (1.0 + hs.lowering(hs.chain_end(0.0))[0] * hs.r / hs.stall)
+    }
+
+    /// The slack stroke `q_s`: C's balance's zero.
+    fn slack(hs: &Hoist) -> f64 {
+        // P(q) + m_C g_a + d_C = 0, P linear: -EA ((lay + q) / L0 - 1)
+        let target = -(hs.m_c * hs.ga + hs.d_c);
+        (1.0 - target / hs.e_ea) * hs.e_l0 - hs.e_lay
+    }
+
+    /// C's inertia's bound on the steady balance (the struct's doc).
+    fn inertia(hs: &Hoist) -> f64 {
+        let dt0dp = {
+            let a = hs.lowering(hs.chain_end(0.0))[0];
+            let b = hs.lowering(hs.chain_end(-0.01))[0];
+            ((a - b) / (hs.pull(0.0) - hs.pull(-0.01))).abs()
+        };
+        // C's speed at most r w_max; the drum's tension falls at dT_0/dP (EA / L0) that, the
+        // chain's at C at (EA / L0) that
+        let v = hs.r * Self::wmax(hs);
+        let (drum_rate, end_rate) = (dt0dp * hs.stiffness() * v, hs.stiffness() * v);
+        let t = hs.lowering(1.0);
+        let n = t.len();
+        let line: f64 = t[..hs.cap].iter().map(|x| x / t[0]).sum();
+        let chain: f64 = t[hs.cap..].iter().map(|x| x / t[n - 1]).sum();
+        let slowing = hs.r * hs.noload * hs.r / hs.stall * drum_rate;
+        let stretch = 2.0 * (drum_rate * line + end_rate * chain) * v / hs.ea;
+        hs.m_c * (slowing + stretch)
+    }
+
+    /// The coast's centre: P(`q_c`) + (`m_B` + `m_C`) (g . a) + `d_B` = 0.
+    fn centre(hs: &Hoist) -> f64 {
+        let target = -((hs.m_b + hs.m_c) * hs.ga + hs.d_b);
+        (1.0 - target / hs.e_ea) * hs.e_l0 - hs.e_lay
+    }
+}
+
+impl Case for FrictionHandover {
+    fn name(&self) -> &'static str {
+        "friction_handover"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let hs = Hoist::of(scene);
+        let tol = newton_tol_of(scene);
+        let qs = Self::slack(&hs);
+        let (_, ta, tb) = Self::frames(scene, h);
+        // the frames are between the lay and q_s, each at most |q_s| from it, and C covers at
+        // least r w0 a second (w >= w0) between them
+        let lever = (qs.abs() * 2.0) / (hs.r * hs.noload * (tb - ta));
+        let force = tol + Self::inertia(&hs) + tol / 10.0;
+        let w = (hs.stiffness() / (hs.m_b + hs.m_c)).sqrt();
+        let rho = SpringSlip::rho(w, h).sqrt();
+        let dt = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        let rest = tol + 8.0 * f64::EPSILON * hs.pull(Self::centre(&hs)).abs();
+        vec![
+            Expected {
+                quantity: "chain's tension at C less its statics, steady lowering (N)",
+                value: 0.0,
+                tol: force,
+            },
+            Expected {
+                quantity: "slack stroke q_s, where the pull is C's drag less its weight (m)",
+                value: qs,
+                tol: force * lever / hs.stiffness(),
+            },
+            Expected {
+                quantity: "coast: the turn over the recurrence's, less one",
+                value: 0.0,
+                tol: 2.0 * (1.0 - rho).abs() + w * h + (w * dt).powi(2) / 8.0,
+            },
+            Expected {
+                quantity: "C's friction at rest less the load above it (N)",
+                value: 0.0,
+                tol: rest,
+            },
+            Expected {
+                quantity: "B's friction at rest less the load above it (N)",
+                value: 0.0,
+                tol: rest,
+            },
+        ]
+    }
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let hs = Hoist::of(sc);
+        let h = step_of(sc);
+        let (_, ta, tb) = Self::frames(sc, h);
+        let t = &out.run.t;
+        let at = |x: f64| {
+            t.iter()
+                .position(|&y| (y - x).abs() <= 1e-9)
+                .unwrap_or_else(|| panic!("a frame at {x}"))
+        };
+        let (ia, ib) = (at(ta), at(tb));
+        let qc = out.run.dof("q", "C");
+        let vb = out.run.dof("v", "B");
+        let last = hs.p.len() - 2;
+        let chain = out
+            .run
+            .a("tension")
+            .col(out.run.idx("segments", &format!("line:{last}")));
+        let balance = chain[ia] - hs.chain_end(qc[ia]);
+        let slope = (chain[ib] - chain[ia]) / (qc[ib] - qc[ia]);
+        let slack = qc[ib] - chain[ib] / slope;
+        // the coast: the frames from the last one that moved back to the last crossing of the
+        // centre, v there linear between its frames
+        let n = qc.len();
+        // at rest backward Euler's stuck joint holds the rate at zero to the solve's resolution
+        let still = (0..n)
+            .rev()
+            .find(|&i| vb[i].abs() > 1e-12)
+            .map_or(0, |i| i + 1);
+        assert!(still < n, "the stack comes to rest");
+        let centre = Self::centre(&hs);
+        let cross = (1..still)
+            .rev()
+            .find(|&i| (qc[i - 1] - centre) * (qc[i] - centre) <= 0.0)
+            .expect("the last swing crosses the centre");
+        let f = (centre - qc[cross - 1]) / (qc[cross] - qc[cross - 1]);
+        let v = vb[cross - 1] + f * (vb[cross] - vb[cross - 1]);
+        let w = (hs.stiffness() / (hs.m_b + hs.m_c)).sqrt();
+        let turn = (qc[n - 1] - centre).abs();
+        let recurrence = v.abs() / w * SpringSlip::rho(w, h).sqrt();
+        let fr = out.run.a("friction");
+        let (fb, fc) = (
+            fr.last()[out.run.idx("friction", "B|")],
+            fr.last()[out.run.idx("friction", "C|B")],
+        );
+        let p = hs.pull(qc[n - 1]);
+        vec![
+            balance,
+            slack,
+            turn / recurrence - 1.0,
+            fc + p + hs.m_c * hs.ga,
+            fb + p + (hs.m_b + hs.m_c) * hs.ga,
+        ]
+    }
+}
+
+/// G.1's second case, the reverse (goal-v1.7.1's item 2): the [`Hoist`]
+/// at rest, both slides held by their drags (C under the elastic cord's
+/// pull and its weight, `P` + `m_C` |g . a| under `d_C`), the line laid at
+/// rest (just taut, zero tension: the slack chain's catch from its first
+/// instant), and the motor winding in at a constant small duty u from t =
+/// 0.  The line comes taut over the stuck slides, slides over each via
+/// toward the drum and pulls the chain taut through the capstan, which
+/// slips (the chain is anchored on the stuck C), and the stack does not
+/// move: the motor stalls.  Issue 0001's other half: mk2's bare cycle
+/// stopped on 1.4.0 at the chains' catch across stuck sections.
+///
+/// At the stall the drum is still and the motor's torque is `T_s` |u|; the
+/// drum's torque from its span is `T_0` r (1 + `T_0` / 2 `EA`) (the force
+/// conjugate to the drum segment's rest length, `solver.rs`'s, with the
+/// wound cord laid at rest), so `T_0` = `EA` (sqrt(1 + 2 `T_s` |u| / (r
+/// `EA`)) - 1).  The cord last slid toward the drum at every via, the
+/// capstan's included, so each segment's tension is the one before it over
+/// the via's e^(mu theta) ([`Hoist::winding`]).  The stack is stuck, so
+/// each joint's friction is what balances its body: on C, -(the line's
+/// pull on C + P + `m_C` (g . a)); on B, C's friction (its reaction on its
+/// parent) less the line's pull on B and `m_B` (g . a).  The rows: the
+/// line's tension at the drum, at the capstan on either side, at C, and
+/// the two frictions, at the last frame.
+///
+/// The tolerance: the drum's row accepts a torque of `newton_tol`, a
+/// tension of `newton_tol` / r; each via's row a force of `newton_tol`,
+/// passed on through e^(-mu theta); each friction its body's row's
+/// `newton_tol` plus its cords' errors; plus the transient left.  The
+/// **settling bound**: with the stack stuck the drum winds the line against
+/// its stretch, I th'' = -`c_m` th' - K r^2 th + `T_s` u, `c_m` = `T_s` / w0, K
+/// = `EA` / sum(`rho_k` `L_k`) the line's stiffness at the drum (`rho_k` each
+/// segment's share of `T_0`, `L_k` its length at the lay, the drum's span
+/// from its take-off), overdamped (asserted); from rest its error is `T_0`
+/// (`lambda_f` e^(-`lambda_s` t) - `lambda_s` e^(-`lambda_f` t)) / (`lambda_f` -
+/// `lambda_s`), and backward Euler's is each mode's 1 / (1 + h lambda) a
+/// step: the force left at the end, asserted under a tenth of
+/// `newton_tol`.
+struct ChainCatch;
+
+impl ChainCatch {
+    /// (the tensions at the stall, the duty's size).
+    #[expect(
+        clippy::float_cmp,
+        reason = "the scene's duty table, its numbers as written"
+    )]
+    fn stall(scene: &Json) -> (Vec<f64>, f64) {
+        let hs = Hoist::of(scene);
+        let duty = arr(path(&arr(path(scene, &["drives"]))[0], &["duty"]));
+        let u = common::nums(&duty[0])[1];
+        assert!(
+            duty.iter().all(|r| common::nums(r)[1] == u) && u < 0.0,
+            "a constant duty, winding in"
+        );
+        let t0 = hs.ea * ((1.0 + 2.0 * hs.stall * u.abs() / (hs.r * hs.ea)).sqrt() - 1.0);
+        (hs.winding(t0), u.abs())
+    }
+
+    /// The transient left at the end (the struct's doc).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn left(scene: &Json, h: f64) -> f64 {
+        let hs = Hoist::of(scene);
+        let (t, _) = Self::stall(scene);
+        let compliance: f64 = (0..t.len())
+            .map(|k| t[k] / t[0] * norm(sub(hs.p[k + 1], hs.p[k])))
+            .sum();
+        let kth = hs.ea / compliance * hs.r * hs.r;
+        let (i, c) = (hs.inertia, hs.stall / hs.noload);
+        assert!(c * c > 4.0 * i * kth, "the drum's winding is overdamped");
+        let disc = (c * c - 4.0 * i * kth).sqrt();
+        let (ls, lf) = ((c - disc) / (2.0 * i), (c + disc) / (2.0 * i));
+        let n = num(path(scene, &["scenario", "duration"])) / h;
+        t[0] * (lf * (1.0 + h * ls).powf(-n) + ls * (1.0 + h * lf).powf(-n)) / (lf - ls)
+    }
+
+    /// The frictions at the stall (C's, B's).
+    fn frictions(scene: &Json, t: &[f64]) -> (f64, f64) {
+        let hs = Hoist::of(scene);
+        let fc = -(hs.force_on(t, "C") + hs.pull(0.0) + hs.m_c * hs.ga);
+        let fb = fc - hs.force_on(t, "B") - hs.m_b * hs.ga;
+        (fc, fb)
+    }
+}
+
+impl Case for ChainCatch {
+    fn name(&self) -> &'static str {
+        "chain_catch"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let hs = Hoist::of(scene);
+        let tol = newton_tol_of(scene);
+        let left = Self::left(scene, h);
+        assert!(
+            left <= tol / 10.0,
+            "the transient left at the end ({left:e} N) is not under a tenth of newton_tol: \
+             the case has not settled"
+        );
+        let (t, _) = Self::stall(scene);
+        let mut err = vec![tol / hs.r + left];
+        for k in 1..t.len() {
+            err.push(err[k - 1] / hs.ratio[k] + tol);
+        }
+        let (fc, fb) = Self::frictions(scene, &t);
+        let n = t.len();
+        let on = |b: &str| -> f64 {
+            (0..n)
+                .filter(|&k| hs.on[k] == b || hs.on[k + 1] == b)
+                .map(|k| err[k])
+                .sum()
+        };
+        let (ec, eb) = (tol + on("C"), 2.0 * tol + on("C") + on("B"));
+        let cap = hs.cap;
+        vec![
+            Expected {
+                quantity: "line's tension at the drum, the motor's stall (N)",
+                value: t[0],
+                tol: err[0],
+            },
+            Expected {
+                quantity: "line's tension into the capstan (N)",
+                value: t[cap - 1],
+                tol: err[cap - 1],
+            },
+            Expected {
+                quantity: "chain's tension out of the capstan (N)",
+                value: t[cap],
+                tol: err[cap],
+            },
+            Expected {
+                quantity: "chain's tension at C (N)",
+                value: t[n - 1],
+                tol: err[n - 1],
+            },
+            Expected {
+                quantity: "C's friction, stuck: the load on it (N)",
+                value: fc,
+                tol: ec,
+            },
+            Expected {
+                quantity: "B's friction, stuck: the load on it (N)",
+                value: fb,
+                tol: eb,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let hs = Hoist::of(&out.run.scene);
+        let n = hs.p.len() - 1;
+        let ten = out.run.a("tension");
+        let seg = |k: usize| ten.last()[out.run.idx("segments", &format!("line:{k}"))];
+        let fr = out.run.a("friction");
+        vec![
+            seg(0),
+            seg(hs.cap - 1),
+            seg(hs.cap),
+            seg(n - 1),
+            fr.last()[out.run.idx("friction", "C|B")],
+            fr.last()[out.run.idx("friction", "B|")],
+        ]
+    }
+}
+
 // -- the energy tier -------------------------------------------------------------------------------------
 
 /// The share of the balance at h that its second-order term may take (the
@@ -4304,7 +5109,18 @@ fn books(case: &dyn Case) -> Vec<Row> {
 /// that fixes the solver empties this list, and the walk then holds them
 /// like every case (goal-v1.7.1's item 3: "the energy walk over the new
 /// cases is green").
-const RED: &[(&str, &str)] = &[];
+const RED: &[(&str, &str)] = &[
+    (
+        "friction_handover",
+        "issue 0001 (rung G.1): on 1.7.0 its run stops, the step not converging as the chain \
+         lets go of C",
+    ),
+    (
+        "chain_catch",
+        "issue 0001's reverse (rung G.1): on 1.7.0 its run stops at its first steps, the step \
+         not converging as the line comes taut over the stuck slides",
+    ),
+];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
 /// bound and the records at every frame (but the [`RED`] cases').
