@@ -2576,7 +2576,8 @@ impl Case for SpringSlip {
 /// Issue 0001's minimal scene has the same parts: its drum's `ACE` cords
 /// are lowering line and chain joined by a 7-turn capstan on A, and the
 /// bisection (`.external/handoff/report.md`) found this pair of slides the
-/// smallest shape that keeps its stop.
+/// smallest shape that keeps its stop.  (The reverse, [`ChainCatch`], takes
+/// 14 turns: its doc says why.)
 struct Hoist {
     /// The slides' common unit axis, gravity's component along it.
     a: [f64; 3],
@@ -3189,40 +3190,64 @@ impl Case for FrictionHandover {
 
 /// G.1's second case, the reverse (goal-v1.7.1's item 2): the [`Hoist`]
 /// at rest, both slides held by their drags (C under the elastic cord's
-/// pull and its weight, `P` + `m_C` |g . a| under `d_C`), the line laid at
-/// rest (just taut, zero tension: the slack chain's catch from its first
-/// instant), and the motor winding in at a constant small duty u from t =
-/// 0.  The line comes taut over the stuck slides, slides over each via
-/// toward the drum and pulls the chain taut through the capstan, which
-/// slips (the chain is anchored on the stuck C), and the stack does not
-/// move: the motor stalls.  Issue 0001's other half: mk2's bare cycle
-/// stopped on 1.4.0 at the chains' catch across stuck sections.
+/// pull and its weight, `P` + `m_C` |g . a| under `d_C`), the line laid
+/// **slack** by s (its `slack`: the whole cord, line and chain, longer than
+/// its route), and the motor winding in at a constant small duty u from t =
+/// 0.  The drum takes the slack in while every tension is zero; the line
+/// then comes taut over the stuck slides, slides over each via toward the
+/// drum and pulls the chain taut through the capstan, which slips (the chain
+/// is anchored on the stuck C), and the stack does not move: the motor
+/// stalls.  Issue 0001's other half: a slack chain coming taut across stuck
+/// sections (mk2's bare cycle stopped on 1.4.0 at its chains' catch).
 ///
-/// At the stall the drum is still and the motor's torque is `T_s` |u|; the
-/// drum's torque from its span is `T_0` r (1 + `T_0` / 2 `EA`) (the force
-/// conjugate to the drum segment's rest length, `solver.rs`'s, with the
-/// wound cord laid at rest), so `T_0` = `EA` (sqrt(1 + 2 `T_s` |u| / (r
-/// `EA`)) - 1).  The cord last slid toward the drum at every via, the
-/// capstan's included, so each segment's tension is the one before it over
-/// the via's e^(mu theta) ([`Hoist::winding`]).  The stack is stuck, so
-/// each joint's friction is what balances its body: on C, -(the line's
-/// pull on C + P + `m_C` (g . a)); on B, C's friction (its reaction on its
-/// parent) less the line's pull on B and `m_B` (g . a).  The rows: the
-/// line's tension at the drum, at the capstan on either side, at C, and
-/// the two frictions, at the last frame.
+/// The capstan's 14 turns are twice the issue's 7 (rung G.1, attempt 2):
+/// with a slack lay the catch stops 1.7.0 only above about 13.5 turns of
+/// the capstan's mu (12 and 13 run, 14, 15, 16 and 20 stop), while the
+/// issue's own minimal scene, its chains laid slack, stops at its catch with
+/// its 7 and 3 turns in series; `.external/handoff/report.md` gives the
+/// bisection.  (Attempt 1 laid the line at rest, zero slack and zero
+/// tension: that run stopped in its first step, a start that is not a
+/// catch, and any slack from 1e-12 m on ran at 7 turns.)
+///
+/// **The catch.**  Unloaded, the motor's drum (inertia I, the motor's
+/// damping `c_m` = `T_s` / w0) spins up to |u| w0 with the time constant
+/// I / `c_m`, so it has wound in the slack s, at radius r, no sooner than
+/// `t_s` = s / (r |u| w0) and no later than `t_s` + I / `c_m`.  Until then
+/// the cord is slack: the case reads the line's tension at the drum at the
+/// last frame before `t_s` and holds it at zero to the drum row's acceptance,
+/// `newton_tol` / r (the slack is an event of the run, not its start:
+/// `t_s` is asserted at least ten frames in).
+///
+/// **The stall.**  At the stall the drum is still and the motor's torque is
+/// `T_s` |u|; the drum's torque from its span is `T_0` r (1 + `T_0` / 2
+/// `EA`) (the force conjugate to the drum segment's rest length,
+/// `solver.rs`'s), so `T_0` = `EA` (sqrt(1 + 2 `T_s` |u| / (r `EA`)) - 1).
+/// The cord last slid toward the drum at every via, the capstan's
+/// included, so each segment's tension is the one before it over the via's
+/// e^(mu theta) ([`Hoist::winding`]).  The stack is stuck, so each joint's
+/// friction is what balances its body: on C, -(the line's pull on C + P +
+/// `m_C` (g . a)); on B, C's friction (its reaction on its parent) less the
+/// line's pull on B and `m_B` (g . a).  The rows: the line's tension at the
+/// drum before the catch; at the stall, at the drum, at the capstan on
+/// either side, at C, and the two frictions, at the last frame.
 ///
 /// The tolerance: the drum's row accepts a torque of `newton_tol`, a
 /// tension of `newton_tol` / r; each via's row a force of `newton_tol`,
 /// passed on through e^(-mu theta); each friction its body's row's
 /// `newton_tol` plus its cords' errors; plus the transient left.  The
 /// **settling bound**: with the stack stuck the drum winds the line against
-/// its stretch, I th'' = -`c_m` th' - K r^2 th + `T_s` u, `c_m` = `T_s` / w0, K
-/// = `EA` / sum(`rho_k` `L_k`) the line's stiffness at the drum (`rho_k` each
-/// segment's share of `T_0`, `L_k` its length at the lay, the drum's span
-/// from its take-off), overdamped (asserted); from rest its error is `T_0`
-/// (`lambda_f` e^(-`lambda_s` t) - `lambda_s` e^(-`lambda_f` t)) / (`lambda_f` -
-/// `lambda_s`), and backward Euler's is each mode's 1 / (1 + h lambda) a
-/// step: the force left at the end, asserted under a tenth of
+/// its stretch from the catch on, the tension's error x = `T_0` - T obeying
+/// I x'' = -`c_m` x' - K r^2 x, K = `EA` / sum(`rho_k` `L_k`) the line's
+/// stiffness at the drum (`rho_k` each segment's share of `T_0`, `L_k` its
+/// length at the lay, the drum's span from its take-off), overdamped
+/// (asserted), with roots `lambda_s` < `lambda_f`.  At the catch x = `T_0`
+/// and x' = -K r w, the drum's speed w at most |u| w0, so x is A
+/// e^(-`lambda_s` t) + B e^(-`lambda_f` t) with |A| <= (`lambda_f` `T_0` + K r
+/// |u| w0) / (`lambda_f` - `lambda_s`) and |B| <= (`lambda_s` `T_0` + K r |u|
+/// w0) / (`lambda_f` - `lambda_s`); backward Euler keeps the modes and takes
+/// each by 1 / (1 + h lambda) a step, over the steps from the latest catch,
+/// `t_s` + I / `c_m`, to the end.  The force left, |A| (1 + h
+/// `lambda_s`)^-n + |B| (1 + h `lambda_f`)^-n, is asserted under a tenth of
 /// `newton_tol`.
 struct ChainCatch;
 
@@ -3244,6 +3269,28 @@ impl ChainCatch {
         (hs.winding(t0), u.abs())
     }
 
+    /// The catch's window (the struct's doc): (`t_s`, `t_s` + I / `c_m`).
+    fn catch(scene: &Json) -> (f64, f64) {
+        let hs = Hoist::of(scene);
+        let (_, u) = Self::stall(scene);
+        let s = num(path(cable_named(scene, "line"), &["slack"]));
+        assert!(s > 0.0, "the line is laid slack");
+        let ts = s / (hs.r * u * hs.noload);
+        (ts, ts + hs.inertia / (hs.stall / hs.noload))
+    }
+
+    /// The last frame before the earliest catch, asserted ten frames in.
+    fn before(scene: &Json) -> f64 {
+        let dt = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        let (ts, _) = Self::catch(scene);
+        let f = ((ts / dt).ceil() - 1.0) * dt;
+        assert!(
+            f >= 10.0 * dt,
+            "the catch ({ts} s) is at least ten frames into the run"
+        );
+        f
+    }
+
     /// The transient left at the end (the struct's doc).
     #[expect(
         clippy::many_single_char_names,
@@ -3251,17 +3298,25 @@ impl ChainCatch {
     )]
     fn left(scene: &Json, h: f64) -> f64 {
         let hs = Hoist::of(scene);
-        let (t, _) = Self::stall(scene);
+        let (t, u) = Self::stall(scene);
         let compliance: f64 = (0..t.len())
             .map(|k| t[k] / t[0] * norm(sub(hs.p[k + 1], hs.p[k])))
             .sum();
-        let kth = hs.ea / compliance * hs.r * hs.r;
+        let k = hs.ea / compliance;
+        let kth = k * hs.r * hs.r;
         let (i, c) = (hs.inertia, hs.stall / hs.noload);
         assert!(c * c > 4.0 * i * kth, "the drum's winding is overdamped");
         let disc = (c * c - 4.0 * i * kth).sqrt();
         let (ls, lf) = ((c - disc) / (2.0 * i), (c + disc) / (2.0 * i));
-        let n = num(path(scene, &["scenario", "duration"])) / h;
-        t[0] * (lf * (1.0 + h * ls).powf(-n) + ls * (1.0 + h * lf).powf(-n)) / (lf - ls)
+        let rate = k * hs.r * u * hs.noload;
+        let (a, b) = (
+            (lf * t[0] + rate) / (lf - ls),
+            (ls * t[0] + rate) / (lf - ls),
+        );
+        let (_, late) = Self::catch(scene);
+        let n = ((num(path(scene, &["scenario", "duration"])) - late) / h).floor();
+        assert!(n > 0.0, "the run goes on after the catch");
+        a * (1.0 + h * ls).powf(-n) + b * (1.0 + h * lf).powf(-n)
     }
 
     /// The frictions at the stall (C's, B's).
@@ -3289,6 +3344,7 @@ impl Case for ChainCatch {
             "the transient left at the end ({left:e} N) is not under a tenth of newton_tol: \
              the case has not settled"
         );
+        let _ = Self::before(scene);
         let (t, _) = Self::stall(scene);
         let mut err = vec![tol / hs.r + left];
         for k in 1..t.len() {
@@ -3305,6 +3361,11 @@ impl Case for ChainCatch {
         let (ec, eb) = (tol + on("C"), 2.0 * tol + on("C") + on("B"));
         let cap = hs.cap;
         vec![
+            Expected {
+                quantity: "line's tension at the drum, the last frame before the catch (N)",
+                value: 0.0,
+                tol: tol / hs.r,
+            },
             Expected {
                 quantity: "line's tension at the drum, the motor's stall (N)",
                 value: t[0],
@@ -3338,12 +3399,22 @@ impl Case for ChainCatch {
         ]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let hs = Hoist::of(&out.run.scene);
+        let sc = &out.run.scene;
+        let hs = Hoist::of(sc);
         let n = hs.p.len() - 1;
         let ten = out.run.a("tension");
-        let seg = |k: usize| ten.last()[out.run.idx("segments", &format!("line:{k}"))];
+        let col = |k: usize| out.run.idx("segments", &format!("line:{k}"));
+        let seg = |k: usize| ten.last()[col(k)];
+        let before = Self::before(sc);
+        let i = out
+            .run
+            .t
+            .iter()
+            .position(|&y| (y - before).abs() <= 1e-9)
+            .unwrap_or_else(|| panic!("a frame at {before}"));
         let fr = out.run.a("friction");
         vec![
+            ten.col(col(0))[i],
             seg(0),
             seg(hs.cap - 1),
             seg(hs.cap),
@@ -5117,8 +5188,8 @@ const RED: &[(&str, &str)] = &[
     ),
     (
         "chain_catch",
-        "issue 0001's reverse (rung G.1): on 1.7.0 its run stops at its first steps, the step \
-         not converging as the line comes taut over the stuck slides",
+        "issue 0001's reverse (rung G.1): on 1.7.0 its run stops at the catch, the step not \
+         converging as the slack line comes taut over the stuck slides",
     ),
 ];
 

@@ -13,14 +13,14 @@
  "solver": {"mode": "tendon"},
  "tendons": {
   "cables": [
-   {"name": "line", "EA": 5900, "diameter": 0.00036, "material": "cord",
+   {"name": "line", "EA": 5900, "diameter": 0.00036, "material": "cord", "slack": 0.0005,
     "nodes": [
      {"type": "drum", "body": "Drum", "point": [0, 0, 0], "axis": [1, 0, 0], "ref": [0, 0, 1], "radius": 0.005, "pitch": 0, "wound": 100},
      {"type": "via", "body": "A", "point": [0, 0.005, 0.19]},
      {"type": "via", "body": "A", "point": [0.009, 0.005, 0.19]},
      {"type": "via", "body": "B", "point": [0.009, 0.005, 0.005]},
      {"type": "via", "body": "B", "point": [0.008, 0.005, 0.005]},
-     {"type": "via", "body": "A", "point": [0.008, 0.005, 0.19], "turns": 7, "material": "capstan"},
+     {"type": "via", "body": "A", "point": [0.008, 0.005, 0.19], "turns": 14, "material": "capstan"},
      {"type": "via", "body": "B", "point": [0.008, 0.005, 0.19]},
      {"type": "via", "body": "B", "point": [0.007, 0.005, 0.19]},
      {"type": "end", "body": "C", "point": [0.007, 0.005, 0.005]}
