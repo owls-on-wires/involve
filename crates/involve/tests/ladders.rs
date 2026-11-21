@@ -4018,15 +4018,23 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
 /// what the stops' catches take ([`catches`]) for the bodies the cord can
 /// move ([`cord_reach`]), added to `k` with the same cut, the frame's time
 /// to `times`.  A slack cord coming taut on a moving body is caught as a
-/// stop catches it: an undamped segment's `EA / L0` makes its period far
-/// shorter than any step (`friction_handover`'s 1 mm chain span, 5900 N /
-/// 1e-3 m on C's 6 g: 1e6 rad/s, w h = 100 at h = 1e-4 s), so backward
-/// Euler takes its bounce in one or two steps whatever the step, and the
-/// energy it takes does not move with it: `friction_handover`'s chain
-/// catching C as it coasts, at 0.688 and 0.726 s, its kinetic energy down
-/// 2.0e-4 and 2.5e-4 J, R up to 1.2e-5 J.  Only for a named run, so that
-/// the runs walked before G.3, whose cords also come taut (slack lays,
-/// mk2's chains), keep the bound they were held to.
+/// stop catches it, and the walk's first-order model of the step's share
+/// (|D h / C| <= [`ORDER_BAND`], the module's doc) does not hold across the
+/// catch: the bounce's w h, sqrt(`EA` / (L m)) h, is not small.  On
+/// `friction_handover` (the line's `EA` 5900 N, C's `m_C` 6 g, h = 1e-4 s)
+/// it lies between sqrt(5900 / (0.58 x 0.006)) x 1e-4 = 0.13, the whole
+/// line's rest length L (0.569 to 0.577 m at its catches, the run's `rest`)
+/// on C's mass alone, and sqrt(5900 / (1e-3 x 0.006)) x 1e-4 = 3.1 on the
+/// line's shortest span, the 1 mm between B's vias (G.3 attempt 4: attempt
+/// 3's doc had 1e6 rad/s and w h = 100, and a bounce taken in one or two
+/// steps; the run's kinetic energy falls from 0.686 to 0.689 s and from
+/// 0.725 to 0.728 s, 3 ms over h = 1e-4 s, 30 steps each).  So the
+/// energy a catch takes stays in R (attempt 1's walk without this term,
+/// `R` = 1.19e-5 J at 0.7265 s, 3.2 times its bound) and is bounded as a
+/// stop's catch is, by what the bodies the cord reaches had and gained.
+/// Only for a named run, so that the runs walked before G.3, whose cords
+/// also come taut (slack lays, mk2's chains), keep the bound they were held
+/// to.
 fn cord_catches(
     walked: &Walked,
     kinetic: &[f64],

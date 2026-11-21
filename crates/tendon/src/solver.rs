@@ -3714,8 +3714,11 @@ mod tests {
     /// taut side the capstan law, `P1 + cd ds` (sliding toward the upper
     /// segment: `-(P0 - P1 - cd ds)` with `P0 = 0`), `cd = NODE_DRAG / h`.
     /// So the first solve's row jumps by `ds (1 / gam - cd)` less the taut
-    /// side's `P1`, `gam = min(L0) / EA` = 0.2 m / 2000 N: 9.98 N at h =
-    /// 1e-4 s, where G.2 measured 115 N at `friction_handover`'s stall.  The
+    /// side's `P1`, `gam = min(L0) / EA` = 0.2 m / 2000 N: `slack / 2 (EA /
+    /// span - NODE_DRAG / h)` = 1e-3 m (1e4 - 1e-3) N/m = 9.999999 N, 10.0 N
+    /// at h = 1e-4 s (`NODE_DRAG` 1e-7 N s/m; G.3 attempt 4, after attempt
+    /// 3's verifier found a stale 9.98 here), where G.2 measured 115 N at
+    /// `friction_handover`'s stall.  The
     /// rescue's first pass (`Rescue::Slide`) has the capstan law on both
     /// sides: its row moves by the taut side's `P1`, the drag's `cd` times
     /// the two doubles' difference in `ds`, and the row's own arithmetic
@@ -3777,6 +3780,9 @@ mod tests {
         let cd = NODE_DRAG / h;
         let jump = ds * (1.0 / gam - cd);
         assert!((jump - slack / 2.0 * (ea / span - cd)).abs() <= 1e-6 * jump);
+        // the figure the doc quotes, 10.0 N to its three digits, held to the constants it comes
+        // from (G.3 attempt 4: attempt 3's doc had a stale 9.98 N beside a right assertion)
+        assert!((jump - 10.0).abs() < 0.05, "the doc's 10.0 N is {jump} N");
         // the two sides' ds differ by two doubles of s, which the held row reads over gam
         let roundoff = 2.0 * ulp(corner) / gam + 16.0 * ulp(jump);
         assert!(
