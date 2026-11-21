@@ -1091,7 +1091,9 @@ Proved by: `the_step_defaults_are_the_solvers`,
 `t_1_step_drum` (full tier),
 `the_rescues_first_pass_has_no_hold_rule_jump_where_a_segment_crosses_slack`
 (the jump the rescue's first pass removes, derived from a scene's
-constants), `every_ladder_case_holds` and
+constants), `a_rescue_is_counted_and_written_as_a_solver_rescue_event`
+(each rescue counted, and written as a solver.rescue event under
+INVOLVE_TELEMETRY), `every_ladder_case_holds` and
 `the_energy_balance_holds_on_every_ladder_case` (the ladder cases
 friction_handover and chain_catch: a chain letting go of slides held by their drag, and a
 slack chain coming taut across stuck slides, both run through their

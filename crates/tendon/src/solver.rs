@@ -2682,8 +2682,9 @@ impl Solver {
     /// counted ([`Counters::rescued`]) and is a `solver.rescue` event under
     /// `INVOLVE_TELEMETRY` (the step's start and length, whether it was
     /// solved, the passes and the Newton iterations it spent); a step it
-    /// solved at the floor counts in `at_floor` as well, which the run's
-    /// summary prints.
+    /// accepted at float64's floor (the floor filter's acceptance, not one
+    /// that converged under `newton_tol`) counts in `at_floor` as well,
+    /// which the run's summary prints.
     fn rescue(&mut self, h: f64, t1: f64, warm0: &[Warm]) -> Result<Option<(Eval, Ctx)>, Error> {
         let iters0 = self.counters.newton_iters;
         let mut res = None;
@@ -3607,7 +3608,9 @@ fn empty_eval() -> Eval {
 
 #[cfg(test)]
 mod tests {
-    use super::{Ctx, NODE_DRAG, Rescue, SPLIT_ITERS, SPLIT_LEAST, SPLIT_TOL, Solver, steps_to};
+    use super::{
+        Ctx, HALVINGS, NODE_DRAG, Rescue, SPLIT_ITERS, SPLIT_LEAST, SPLIT_TOL, Solver, steps_to,
+    };
     use crate::linalg::ulp;
     use crate::model::Model;
 
@@ -3699,6 +3702,93 @@ mod tests {
             (col - fd).abs() <= turn,
             "the slip row's column {col} against its difference {fd}, the turn's term {turn}"
         );
+    }
+
+    /// Rung G.3's guard that the rescue is not silent (ruling 4 of the 1.7.1
+    /// batch; attempt 3's verifier found nothing read it): `friction_handover`,
+    /// whose run 1.7.0 stopped at the halving's floor and the rescue carries
+    /// on, run in a child process with `INVOLVE_TELEMETRY` set (the sink is
+    /// one per process, opened from the variable at its first event, as
+    /// `tests/floor.rs`'s `solver.stall` test has it).  The child prints its
+    /// counters; the test fails where `Counters::rescued` is zero, where the
+    /// telemetry has no `solver.rescue` event, where the solved events are
+    /// not as many as `rescued`, where an event's step is not the scene's
+    /// over `2^HALVINGS` (the rescue acts at the floor and nowhere else), or
+    /// where the run stops.  (Its two rescues converge under `newton_tol`,
+    /// so neither is in `at_floor`, which counts a rescued step only where
+    /// the floor filter accepted it.)
+    #[test]
+    fn a_rescue_is_counted_and_written_as_a_solver_rescue_event() {
+        // the child is told by its telemetry file's name, not by a variable of its own: every
+        // `INVOLVE_` variable the sources read is a row of docs/cli.md's table (`docs.rs`)
+        const CHILD: &str = "rescue-child-";
+        const NAME: &str =
+            "solver::tests::a_rescue_is_counted_and_written_as_a_solver_rescue_event";
+        let text = include_str!("../../../tests/ladders/friction_handover/scene.json");
+        let sc = involve_scene::Scene::parse(text, None).unwrap();
+        let tel_name = std::env::var_os("INVOLVE_TELEMETRY").map(|p| {
+            std::path::PathBuf::from(p)
+                .file_name()
+                .map(std::ffi::OsStr::to_owned)
+        });
+        if tel_name
+            .flatten()
+            .is_some_and(|n| n.to_string_lossy().starts_with(CHILD))
+        {
+            let r = crate::run(&sc, None, None).unwrap();
+            assert!(r.error.is_none(), "{:?}", r.error);
+            let c = r.solver.counters;
+            println!("counters {} {:e}", c.rescued, r.solver.model.h);
+            return;
+        }
+        // a number field of a telemetry line, the format `crate::telemetry` writes
+        let field = |line: &str, key: &str| -> f64 {
+            let at = line.find(&format!("\"{key}\": ")).unwrap() + key.len() + 4;
+            let rest = &line[at..];
+            rest[..rest.find([',', '}']).unwrap()].parse().unwrap()
+        };
+        let tel = std::env::temp_dir().join(format!("{CHILD}{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&tel);
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([NAME, "--exact", "--test-threads", "1", "--nocapture"])
+            .env("INVOLVE_TELEMETRY", &tel)
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{child:?}");
+        let out = String::from_utf8(child.stdout).unwrap();
+        // the harness's "test NAME ... " shares the line the child prints on
+        let line = out
+            .split_once("counters ")
+            .and_then(|(_, rest)| rest.lines().next())
+            .unwrap_or_else(|| panic!("the child printed no counters: {out}"));
+        let mut it = line.split(' ');
+        let rescued: usize = it.next().unwrap().parse().unwrap();
+        let h: f64 = it.next().unwrap().parse().unwrap();
+        let text = std::fs::read_to_string(&tel).unwrap();
+        let _ = std::fs::remove_file(&tel);
+        let events: Vec<&str> = text
+            .lines()
+            .filter(|l| l.contains("\"name\": \"solver.rescue\""))
+            .collect();
+        assert!(rescued > 0, "the rescue was not counted");
+        assert!(!events.is_empty(), "no solver.rescue event: {text}");
+        let solved = events
+            .iter()
+            .filter(|l| (field(l, "solved") - 1.0).abs() < 0.5)
+            .count();
+        assert_eq!(solved, rescued, "{events:?}");
+        let floor = h / f64::from(1_u32 << HALVINGS);
+        for l in &events {
+            // the event's step printed shortest round-trip ({:e}), so read back to the bit
+            assert!(
+                field(l, "h").to_bits() == floor.to_bits(),
+                "{l} against the floor's {floor:e}"
+            );
+            assert!(
+                field(l, "passes") >= 1.0 && field(l, "newton") >= 1.0,
+                "{l}"
+            );
+        }
     }
 
     /// Rung G.3's guard, the fixed term G.2 traced: the hold rule's jump.  A
