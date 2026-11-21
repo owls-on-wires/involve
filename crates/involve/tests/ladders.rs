@@ -2919,10 +2919,24 @@ impl Hoist {
 /// square root of [`SpringSlip`]'s half swing's factor rho (the recurrence's
 /// z = 1 / (1 - i h w) a step, a quarter of the phase).  The case reads v
 /// where the run's last swing crosses `q_c` (linear between its frames) and
-/// holds the turn over the recurrence's, less one, to the recurrence's own
-/// error twice over, |1 - sqrt(rho)| (the continuous turn against
-/// backward Euler's), plus w h (the centre falls inside a step) and (w
-/// dt)^2 / 8 (v read between frames dt apart, at its maximum).
+/// holds the turn over the recurrence's, less one.  Backward Euler's map is
+/// exact on Z = (q - `q_c`) + i v / w (|Z| shrinks by (1 + h^2 w^2)^(-1/2) a
+/// step and turns by atan(h w)), so what is left is the step grid's and the
+/// frames': the crossing and the turn each fall inside a step, the count of
+/// steps between them off the quarter's by at most one, (h w)^2 on |Z|, and
+/// the turn's residual phase, under atan(h w), (h w)^2 / 2 on its cosine; v
+/// read between frames dt apart near its peak, (w dt)^2 / 8.  Newton's
+/// acceptance, a force of `newton_tol` on the pair's row each step, moves
+/// the oscillator by at most `newton_tol` L0 / `EA`, at the crossing's
+/// reading and at the turn: twice that over the turn A, which the case
+/// asserts under a tenth of the grid's and frames' share (as [`SpringSlip`]
+/// asserts its frames resolve its turns), so the tolerance is that share
+/// and a tenth.  The row is Static's, not Convergence's: it holds the
+/// recurrence at h, not the error's order, and it must tell the recurrence
+/// from the continuous turn v / w, which is 1 / sqrt(rho) - 1 away: the
+/// tolerance is asserted under a quarter of that (rung G.1, attempt 2,
+/// after the verifier found attempt 1's tolerance, twice |1 - sqrt(rho)|
+/// plus w h, wider than the factor it tests).
 ///
 /// At rest both cords are slack and each joint's friction is **the load
 /// above it**: on C, -(P + `m_C` (g . a)); on B, -(P + (`m_B` + `m_C`) (g .
@@ -3077,6 +3091,15 @@ impl FrictionHandover {
         let target = -((hs.m_b + hs.m_c) * hs.ga + hs.d_b);
         (1.0 - target / hs.e_ea) * hs.e_l0 - hs.e_lay
     }
+
+    /// The coast's step grid's and frames' share of its error, relative to
+    /// the turn, at the step h (the struct's doc).
+    fn coast_grid(scene: &Json, h: f64) -> f64 {
+        let hs = Hoist::of(scene);
+        let w = (hs.stiffness() / (hs.m_b + hs.m_c)).sqrt();
+        let dt = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        1.5 * (h * w).powi(2) + (w * dt).powi(2) / 8.0
+    }
 }
 
 impl Case for FrictionHandover {
@@ -3095,9 +3118,16 @@ impl Case for FrictionHandover {
         // least r w0 a second (w >= w0) between them
         let lever = (qs.abs() * 2.0) / (hs.r * hs.noload * (tb - ta));
         let force = tol + Self::inertia(&hs) + tol / 10.0;
+        // the coast's tolerance: the grid's and frames' share and the tenth Newton's may take
+        // (asserted in read), under a quarter of backward Euler's own effect on the turn
+        let coast = Self::coast_grid(scene, h) * 1.1;
         let w = (hs.stiffness() / (hs.m_b + hs.m_c)).sqrt();
-        let rho = SpringSlip::rho(w, h).sqrt();
-        let dt = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        let method = 1.0 / SpringSlip::rho(w, h).sqrt() - 1.0;
+        assert!(
+            coast <= method / 4.0,
+            "the coast's tolerance ({coast:e}) is not under a quarter of backward Euler's own \
+             effect on the turn ({method:e})"
+        );
         let rest = tol + 8.0 * f64::EPSILON * hs.pull(Self::centre(&hs)).abs();
         vec![
             Expected {
@@ -3113,7 +3143,7 @@ impl Case for FrictionHandover {
             Expected {
                 quantity: "coast: the turn over the recurrence's, less one",
                 value: 0.0,
-                tol: 2.0 * (1.0 - rho).abs() + w * h + (w * dt).powi(2) / 8.0,
+                tol: coast,
             },
             Expected {
                 quantity: "C's friction at rest less the load above it (N)",
@@ -3172,6 +3202,14 @@ impl Case for FrictionHandover {
         let w = (hs.stiffness() / (hs.m_b + hs.m_c)).sqrt();
         let turn = (qc[n - 1] - centre).abs();
         let recurrence = v.abs() / w * SpringSlip::rho(w, h).sqrt();
+        // Newton's share, twice newton_tol L0 / EA over the turn, is under a tenth of the
+        // grid's and frames' (the struct's doc)
+        let newton = 2.0 * newton_tol_of(sc) / hs.stiffness() / turn;
+        assert!(
+            newton <= Self::coast_grid(sc, h) / 10.0,
+            "the coast's turn ({turn:e} m) is too short for Newton's acceptance to be a tenth of \
+             the step's share of its error"
+        );
         let fr = out.run.a("friction");
         let (fb, fc) = (
             fr.last()[out.run.idx("friction", "B|")],
