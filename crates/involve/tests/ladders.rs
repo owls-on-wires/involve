@@ -3511,6 +3511,11 @@ const FLOOR_ULPS: f64 = 16.0;
 /// with none.
 const CATCHES: &[(&str, &str)] = &[
     (
+        "friction_handover",
+        "the slack chain coming taut on C as it coasts on its elastic (rung G.3: a cord's catch, \
+         `cord_catches`)",
+    ),
+    (
         "spring_stop",
         "the weight falls onto its stop on its spring (rung E.2)",
     ),
@@ -3589,6 +3594,11 @@ const CORNERS: &[(&str, &str)] = &[
     (
         "docs/7-design-check",
         "the hand's velocity drive, from rest to speed at t zero",
+    ),
+    (
+        "chain_catch",
+        "the drum's motor from rest at duty -0.005, its spin-up under the step (rung G.3, \
+         `motor_start`)",
     ),
     (
         "docs/10-spring",
@@ -3997,7 +4007,91 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
         }
         k[i] = acc.min((inn[i] + st[i]).max(0.0));
     }
+    if CATCHES.iter().any(|(n, _)| *n == walked.name) {
+        cord_catches(walked, &kinetic, &gain, &mut k, &mut times);
+    }
     (k, times)
+}
+
+/// A cord's catches (rung G.3), for a run named in [`CATCHES`] only: at
+/// each frame where a segment that carried nothing the frame before pulls,
+/// what the stops' catches take ([`catches`]) for the bodies the cord can
+/// move ([`cord_reach`]), added to `k` with the same cut, the frame's time
+/// to `times`.  A slack cord coming taut on a moving body is caught as a
+/// stop catches it: an undamped segment's `EA / L0` makes its period far
+/// shorter than any step (`friction_handover`'s 1 mm chain span, 5900 N /
+/// 1e-3 m on C's 6 g: 1e6 rad/s, w h = 100 at h = 1e-4 s), so backward
+/// Euler takes its bounce in one or two steps whatever the step, and the
+/// energy it takes does not move with it: `friction_handover`'s chain
+/// catching C as it coasts, at 0.688 and 0.726 s, its kinetic energy down
+/// 2.0e-4 and 2.5e-4 J, R up to 1.2e-5 J.  Only for a named run, so that
+/// the runs walked before G.3, whose cords also come taut (slack lays,
+/// mk2's chains), keep the bound they were held to.
+fn cord_catches(
+    walked: &Walked,
+    kinetic: &[f64],
+    gain: &[f64],
+    k: &mut [f64],
+    times: &mut Vec<f64>,
+) {
+    let run = &walked.run;
+    let Some(p) = run.arrays.get("tension") else {
+        return;
+    };
+    let reach = cord_reach(&run.scene, &run.names("segments"));
+    let nb = arr(path(&run.scene, &["bodies"])).len();
+    let [inn, st] = ["in", "start"].map(|c| ecol(run, c));
+    let mut acc = 0.0;
+    for i in 1..run.t.len() {
+        let mut caught: Vec<usize> = Vec::new();
+        for (j, bodies) in reach.iter().enumerate() {
+            if p.at(i - 1, j) <= 0.0 && p.at(i, j) > 0.0 {
+                for &b in bodies {
+                    if !caught.contains(&b) {
+                        caught.push(b);
+                    }
+                }
+            }
+        }
+        if !caught.is_empty() {
+            let had: f64 = caught.iter().map(|&b| kinetic[(i - 1) * nb + b]).sum();
+            let gained: f64 = caught.iter().map(|&b| gain[i * nb + b]).sum();
+            acc += had + gained.max(0.0);
+            times.push(run.t[i]);
+        }
+        k[i] = (k[i] + acc).min((inn[i] + st[i]).max(0.0));
+    }
+}
+
+/// Each segment's reach (in tendon.npz's `segments` order, `cable:k`): the
+/// bodies its cord's pull can move, every body carried by a joint that is
+/// not fixed (a slide, a hinge, or a driven joint: a motor's drum is
+/// stopped by the cord it winds) in the chain of a body any of its cable's
+/// nodes is on.  A catch on one segment is counted for the whole cable's
+/// bodies: a cord over its nodes passes the pull on.
+fn cord_reach(scene: &Json, segments: &[String]) -> Vec<Vec<usize>> {
+    let (names, links) = links(scene);
+    let of = |n: &str| names.iter().position(|x| x == n).unwrap();
+    let moving = |j: &usize| matches!(links[*j].kind.as_str(), "slide" | "hinge" | "driven");
+    let cables = arr(path(scene, &["tendons", "cables"]));
+    segments
+        .iter()
+        .map(|seg| {
+            let cable = seg.rsplit_once(':').map_or(seg.as_str(), |(c, _)| c);
+            let c = cables
+                .iter()
+                .find(|c| st(c, "name") == cable)
+                .unwrap_or_else(|| panic!("segment {seg}: no cable {cable}"));
+            let joints: Vec<usize> = arr(path(c, &["nodes"]))
+                .iter()
+                .flat_map(|n| chain_of(&links, of(st(n, "body"))))
+                .filter(moving)
+                .collect();
+            (0..links.len())
+                .filter(|&y| chain_of(&links, y).iter().any(|j| joints.contains(j)))
+                .collect()
+        })
+        .collect()
 }
 
 /// Each stop's reach (in `scenario.stops`' order): the bodies whose motion a
@@ -4301,10 +4395,53 @@ fn given_motions(scene: &Json, names: &[String]) -> (Vec<(usize, Given)>, Vec<Ju
                 jumps.push((0.0, body, rate));
                 given.push((body, Given::Rate(rate)));
             }
+            "motor" => {
+                if let Some(rate) = motor_start(scene, d, body) {
+                    jumps.push((0.0, body, rate));
+                }
+            }
             _ => {}
         }
     }
     (given, jumps)
+}
+
+/// A motor that starts at speed (rung G.3): its no-load rate at its duty at
+/// t zero, where that duty is not zero, no `angle` table on its joint comes
+/// first, and its spin-up's time constant, `I w0 / T_stall` (I its body's
+/// inertia about the joint, w0 its `noload_speed`, `T_stall` its
+/// `stall_torque`), is under the scene's step.  There backward Euler takes
+/// the spin-up in one step at any step the walk takes, as it takes a
+/// `velocity` drive's jump from rest, and the most it takes is 1/2 I (duty
+/// w0)^2: each step's loss is 1/2 I dw^2 for its own change of rate dw, and
+/// the changes of a monotone spin-up sum to the duty's rate.
+/// `chain_catch`'s drum: I = 2e-7 kg m^2, w0 = 40 rad/s, `T_stall` = 0.3 N m,
+/// so 2.7e-5 s under its 1e-4 s, at duty -0.005 from t zero: 4.0e-9 J,
+/// the drum's kinetic energy at its first frame, and R 1.25e-9 J there
+/// against its balance's 2.6e-9.  None for every motor walked before G.3:
+/// mk2's start at duty 0 or on its angle table, the lever's (docs/4-lever)
+/// spins up over 8 ms.
+fn motor_start(scene: &Json, d: &Json, body: usize) -> Option<f64> {
+    let on_table = scene.get("drives").map_or(&[][..], arr).iter().any(|e| {
+        st(e, "body") == st(d, "body") && e.get("type").and_then(Json::as_str) == Some("angle")
+    });
+    let duty = match d.get("duty") {
+        Some(Json::Array(rows)) => rows.first().map_or(0.0, |r| common::nums(r)[1]),
+        Some(v) => num(v),
+        None => 1.0,
+    };
+    if on_table || duty == 0.0 {
+        return None;
+    }
+    let (_, links) = links(scene);
+    let mut unit = vec![0.0; links.len()];
+    unit[body] = 1.0;
+    let inertia = 2.0 * jump_energy(&links, &vec![0.0; links.len()], &unit);
+    let (w0, stall) = (
+        num(path(d, &["noload_speed"])),
+        num(path(d, &["stall_torque"])),
+    );
+    (inertia * w0 / stall < step_of(scene)).then_some(duty * w0)
 }
 
 /// An angle table's rate between two rows (t0, a0) and (t1, a1), and the
@@ -4710,7 +4847,7 @@ impl Walk {
             ));
         }
         if named && !caught {
-            out.push("named in CATCHES, and no stop catches anything".into());
+            out.push("named in CATCHES, and no stop or cord catches anything".into());
         }
         let cornered = b.corners.0 > 0;
         let named = CORNERS.iter().any(|(n, _)| *n == self.name);
@@ -5244,18 +5381,9 @@ fn books(case: &dyn Case) -> Vec<Row> {
 /// that fixes the solver empties this list, and the walk then holds them
 /// like every case (goal-v1.7.1's item 3: "the energy walk over the new
 /// cases is green").
-const RED: &[(&str, &str)] = &[
-    (
-        "friction_handover",
-        "issue 0001 (rung G.1): on 1.7.0 its run stops, the step not converging as the chain \
-         lets go of C",
-    ),
-    (
-        "chain_catch",
-        "issue 0001's reverse (rung G.1): on 1.7.0 its run stops at the catch, the step not \
-         converging as the slack line comes taut over the stuck slides",
-    ),
-];
+// rung G.3: emptied, the solver's rescue answering both of G.1's cases (friction_handover and
+// chain_catch, issue 0001's class), which the walk now holds like every case
+const RED: &[(&str, &str)] = &[];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
 /// bound and the records at every frame (but the [`RED`] cases').
