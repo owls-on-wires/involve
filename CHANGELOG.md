@@ -46,10 +46,245 @@ version name (v1.3, say) is not always its release (1.2.1):
 | A | the public repository standing alone | 1.4.1 | the 1.4.1 section |
 | B | the run file, the cable and the camera | 1.5.0 | the 1.5.0 section |
 | E | the spring | 1.6.0 | the 1.6.0 section |
+| F | springs in the viewer | 1.7.0 | the 1.7.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.7.0 - springs in the viewer (tag `involve-v1.7.0`, 2026-11-20)
+
+The batch "springs in the viewer" (rungs F.1-F.10). 1.6.0 added springs,
+but the viewer only drew a spring and named it on hover: a spring had no
+row in the side column, no quantity in the plot and no column in the CSV
+export, though its force and length were in `tendon.npz`. The owner
+called that a hard miss on 2026-11-19. It was missed because the goal
+listed only those two surfaces and nothing compared the spring with the
+cord, its nearest kind. This release fixes that case and adds the rule
+and two tests that stop the next kind repeating it. With it come the
+ladder cases shipped as examples, a spring's size and an element's colour
+in the scene file, and the camera's stalled zoom and crawling pan.
+
+What did not move: no golden byte, and the solver is unchanged. A scene
+written for 1.6.0 reads and writes back to its own bytes and runs the
+same. The 150 frozen viewer responses hold: the new data comes through
+two new parameters. No dependency was added or moved, and no budget
+moved.
+
+### The peer rule and its two tests (rungs F.5 and F.6)
+
+- **The rule** (CONTRIBUTING, "Adding a capability", the slice's viewer
+  item): a new kind of scene element appears in the viewer everywhere
+  its nearest existing kind does. It is drawn, hovered, listed in the
+  side column with show and hide, and its output arrays are plottable
+  and in the CSV export. A surface the new kind skips is listed in its
+  goal with the reason. The springs' worked example says what 1.7.0 gave
+  them.
+- **Test (a), the side column** (`ui/e2e/components.spec.ts`, with
+  `components.test.ts` its vitest twin): for every kind of element
+  `/api/run` and `/api/nodes?springs=1` report, the column has its
+  section with a count and one row per element. It was committed failing
+  first, naming springs (no "Springs" section for the fixture's 2
+  springs).
+- **Test (b), the output arrays**
+  (`every_tendon_array_is_plotted_or_listed_with_its_reason`,
+  `crates/involve/tests/outputs.rs`): every array of the output crate's
+  own `tendon` lists (`FIELDS`, `SPRING_FIELDS`) is either a quantity the
+  viewer plots (`ui/src/plotted.ts`, `PLOTTED`, held to the plot's menu)
+  or on `NOT_PLOTTED` with its reason. It was committed failing first,
+  naming `spring_force` and `spring_length`.
+
+### Springs in the viewer (rungs F.4 to F.6)
+
+- **The side column is "Components"**, its sections built from what the
+  server reports (`components.ts`). It has a Springs section after
+  Cables: a count, and a row per spring with show and hide, its hover
+  tied both ways to the drawn coil. A hidden spring stays hidden across
+  a reload as a hidden cable does, and the run's card counts the springs
+  shown. M.1's no-shift test holds the panel's springs at three sizes in
+  both themes.
+- **A spring's force and length are plot quantities**, in N and the
+  settings' length, read from `/api/turns?springs=1` asked beside the
+  joints. A spring's length plot draws its `min_length` and `max_length`
+  dashed across the strip (the travel `spring_travel` judges), as a
+  cord's tension plot draws its overload limit. The CSV export's plotted
+  quantity carries them in the settings' units (`spring.spec.ts`: the
+  exported force is `tendon.npz`'s `spring_force`, 81 of 81 frames equal
+  bit for bit as float32). A server that refuses `springs=1` costs the
+  springs' quantities alone.
+
+### Selection (rung F.8)
+
+- **Cables and springs are selectable as bodies are.** The selection is
+  a kind and an index (`ui/src/selection.ts`). A click in the view or on
+  the row selects; a second click, the x or Escape lets go. A drum's turn
+  still selects the drum, and a double-click still fixes the pivot and
+  selects nothing.
+- **What a selected cable or spring gets.** It is sleeved in the
+  selection colour, and its row is highlighted. The card reads a cable's
+  tension (the most along it, slack named), its overload share and its
+  laid length, or a spring's force, length, k and rest length, in the
+  settings' units (a scene alone gives k (L - L0) at the lay and says
+  so). The plot defaults to its tension or force (the user's choice is
+  kept), the CSV's read-out table carries it, and the pinned frame
+  compares it.
+- **The row is revealed**, its section unfolded and the column scrolled
+  the least that shows it clear of the "more below" cue, whichever way it
+  was chosen: the view, the row, or an event's Frame. An event selects a
+  spring only by the spring its values name. The view does not move:
+  the no-shift test chooses rows with the column scrolled, at sizes
+  where it must scroll.
+- A double click or tap is timed by its events' own timestamps: under a
+  CPU throttled 40 times, 1.6.0 read 4 double taps of 25 as single ones.
+
+### Sizes and colours (rungs F.3, F.7 and F.9)
+
+- **The format's version 5.** `tendons.springs[]` reads an optional
+  `diameter`, `wire_diameter` and `turns`. Bodies, `tendons.cables[]`
+  and `tendons.springs[]` read an optional `color` (`"#rrggbb"`). Each is
+  refused by name, and the sizes are bounded by `DIAMETER` and `TURNS`. A
+  scene that gives one is written as `involve_scene` 5
+  (`APPEARANCE_SCENE_VERSION`); every other scene keeps the version it
+  was written with. The reader takes 1 to 5 and refuses 6 by its number.
+  Every JSON scene under `tests/`, `docs/examples` and `reference/` (1057)
+  writes the same bytes as at 1.6.0. The solver and the outputs read no
+  size or colour: a run with them and without them writes the same files.
+- **The design check judges a spring's size.** It warns when
+  `wire_diameter` is at least half of `diameter` (no bore), and when
+  `min_length` is under the solid height, (`turns` + 2 end coils) x
+  `wire_diameter` (Shigley's squared and ground ends). Each rule has a
+  fixture pair under `tests/design/spring/`. `involve limits` gains two
+  keys: `design.spring_end_coils` and `design.spring_wire_share`.
+- **Drawn to size.** Every cable and spring wire is drawn at its true
+  diameter: N.6a's 3-pixel minimum is gone. Where a tube is thinner than
+  2 px on screen at its own depth, a 1.5 px screen-space hairline in its
+  colour runs along it, so the colour still reads at the home view and
+  nothing claims a size. The coil is drawn at the scene's diameter, wire
+  and turns, its pitch the current length over the turns, its end turns
+  tapering onto the attachment points with no straight leg (issue 0002:
+  mk2's coil was drawn outside its strings, its legs read as hinges).
+  Without sizes, the coil is the viewer's own (1 % of the scene's size,
+  not of the length it was laid at), and the hover says the size is the
+  viewer's. The width control reads "drawn N× its diameter", 1× by
+  default; it widens springs too, and the card says so when it is not 1×.
+- **Colours from the scene.** A body is drawn in its colour, or by its
+  kind; a spring in its colour, or the magenta. Cables stay coloured by
+  tension unless the View's "colour cables by" says scene (the route's
+  grey where a cable has none); a scene alone draws its cables in their
+  colours. The column's swatches, the hover and the CSV headers name the
+  colour and where it came from. The marks drawn over an element
+  (selection, hover, event) are measured on the colour it is drawn in,
+  in both themes, over a grid of 4096 colours and the tension's scale.
+  Where no step of the theme's mark shows, it falls back to the first of
+  a fixed list (the theme's mark, ink, paper, the event colour, then
+  `#ff0000`) that stands off both the element and the background. The
+  exceptions are the known limits below.
+
+### The camera (rung F.2)
+
+- **The wheel's zoom no longer stalls.** Every zoom (the keys, the
+  wheel, a pinch and the middle-drag) takes its step from `camera.ts`'s
+  `zoomStep`, which carries the target forward at the inner bound. The
+  vendored OrbitControls' clamp had moved the camera 0 there.
+  `camera.spec.ts` scrolls 50 notches past the bound and sees the camera
+  move at every notch (0 travel on r160's controls).
+- **The pan no longer crawls.** A pan or a zoom toward the pointer over
+  a surface takes its depth from the hover's pick, so the grabbed point
+  stays under the pointer (181 px behind it after a deep zoom on r160's
+  controls). The middle-drag closes on the grabbed part at the drag's
+  rate. With nothing under the pointer, the controls behave as before.
+  The vendored file's patches are marked and named in `vendor/README.md`.
+  The home view and the standard views did not move.
+
+### The ladder cases as examples (rung F.1)
+
+- `examples/ladders/` holds every case under `tests/ladders/`, 14 of them,
+  each a scene with its run beside it. `tools/run_examples.sh` packs
+  each `<case>.iscene` from the case's `scene.json`, which stays the one
+  copy anyone edits, and runs it from inside the folder with the case's
+  own flags (`spring_stop`'s `--no-check`). `files.rs` holds each pack to
+  its case byte for byte (the stamp masked), each run to the binary with
+  the same ignored fields, and each one opening in the viewer.
+  `examples/README.md` has a row per case, its sizes and counts held to
+  the files.
+- `tools/pack_examples.sh` carries the folder, and refuses a ladder scene
+  without its run or a case without its scene. The examples archive is
+  839,909 B at the close, against 1.6.0's 170,389 B.
+
+### The protocol's two parameters (rung F.4)
+
+Both are additions within protocol 1, written into `ui/PROTOCOL.md`,
+refused by name, bounded and fuzzed. Without them, every answer is byte
+for byte 1.6.0's.
+
+- **`springs=1` on `/api/turns`**: each spring's force and length a
+  frame, from `tendon.npz`'s `spring_force` and `spring_length` matched
+  by `meta.springs`, counted in the turns' cap.
+- **`looks=1` on `/api/run` and `/api/nodes`**: the scene's `color` on
+  each body and cable, and a spring's `diameter`, `wire_diameter`,
+  `turns` and `color` (null where the scene gives none).
+
+The `npz` and `api` fuzz targets and the scene corpora were seeded with
+them, and `STABILITY.md`'s rows name them.
+
+### The close (rung F.10)
+
+- The version is 1.7.0 (the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock`, by `cargo update --workspace --offline`). README's
+  release names are 1.7.0's.
+- The five examples were packed again, and `tools/run_examples.sh` wrote
+  every run and ladder scene after the bump. 33 of the 33 files it
+  writes moved, by their version stamp alone, 19 runs of 792,471 B together; a second
+  run moved 0 of 33.
+- `docs/cli.md` was regenerated. `ui/README.md` (and `docs/viewer.md`)
+  names the one exception to "measured on the colour the element is
+  drawn in": a spring selected and hovered at once. The release's docs
+  archive is packed by `tools/pack_docs.sh` from the regenerated pages.
+
+### What moved
+
+No golden byte. `regen-golden --rung F.10 --dry-run` at 79f2310f, the
+batch's last commit before the version bump, printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 79f2310f01de)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) A scene's version written moves
+only for a scene that gives a spring's size or a colour. `involve limits`
+gained two keys (`design.spring_end_coils`, `design.spring_wire_share`);
+none was renamed or dropped.
+
+### Known limits
+
+The owner ruled at F.9 (2026-11-20) to ship these and leave the
+stronger guarantee, every mark standing off every colour in every state,
+to a later goal:
+
+- **A selected spring's outline can be faint while the pointer is on
+  it.** Clicking a spring selects it, and since the pointer is still on
+  the spring, the spring is drawn in its hover colour too. The selection
+  outline round it is measured against the spring's own colour, not the
+  hover colour, so it can be hard to see: on the default magenta, in the
+  light theme, with the spring drawn thin, it stands ΔE 10.6 off the
+  coil, under the 20 the other marks keep. Move the pointer off the
+  spring and the outline shows as measured.
+- **A coloured body's highlighted edges can vanish into the
+  background.** When a body is hovered or selected, its edges are
+  chosen to stand out from the body, but they are not checked against
+  the background. On a body coloured near the background's opposite,
+  the edges can merge with the background: a `#00ddee` body gets black
+  edges, invisible against the dark theme's black. Of the 6345 colours
+  tested, 1272 fall under 3:1 against the dark background and 2511
+  against the light one. The selection box round a body is checked
+  against both and stays visible.
+- The mark on a hovered cable or spring is measured on its colour as
+  given, opaque, not on its blend.
+- The marks leave no margin for the canvas's 8-bit blend: 168 dark and
+  157 light line marks come under 20 by less than 0.2 once the blend is
+  rounded to 1/255.
 
 ## 1.6.0 - the spring (tag `involve-v1.6.0`, 2026-11-18)
 
