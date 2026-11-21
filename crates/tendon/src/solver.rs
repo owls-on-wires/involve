@@ -73,6 +73,34 @@ use crate::linalg::{How, inner, newton_dir, sub_tn_product};
 use crate::model::{Cable, Model, Spring};
 use crate::{Error, RunOut};
 
+/// The rescue's Newton iterations, as a multiple of `newton_max` (rung
+/// G.3): its search steps to each corner along the way where the first
+/// solve's full steps jumped across them, so it spends more iterations;
+/// the issue's minimal scene's rescue at 2.990938 s was still converging
+/// (1.1e-3 to 2.6e-6 N on its last iterate) when 30 ran out.
+const RESCUE_NEWTON: usize = 4;
+
+/// The bisections that locate where the active set changes along Newton's
+/// direction (rung G.3, the rescue's breakpoint step): the step's share
+/// halves each time, and 64 reach adjacent doubles from [0, 1] (a double's
+/// 53 bits of mantissa, and the exponent's descent below 1).
+const BREAK_BISECT: usize = 64;
+
+/// A Newton trial: the iterate, and its residual, Jacobian and evaluation.
+type Trial = (Vec<f64>, (Vec<f64>, Vec<f64>, Eval));
+
+/// The rescue's pass (rung G.3, [`Solver::rescue`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rescue {
+    /// Not in the rescue: the first solve.
+    Off,
+    /// The first pass: every node on the capstan law, no hold rule.
+    Slide,
+    /// The second pass, where the first failed: the hold rule as in the
+    /// first solve.
+    Hold,
+}
+
 /// The energy accounts' names, in tendon.npz's order (`ENERGY_KEYS`).
 pub const ENERGY_KEYS: [&str; 8] = [
     "in", "node", "damp", "slide", "kinetic", "elastic", "start", "balance",
@@ -316,6 +344,11 @@ pub struct Counters {
     /// 1.3.1's item 1: [`Solver::step`]).  A split step's two parts are
     /// counted once in `steps`, the clock's step they make up.
     pub splits: usize,
+    /// Steps the rescue solved (rung G.3, issue 0001: [`Solver::rescue`]):
+    /// at the halving's floor, where the run would otherwise stop.  Not
+    /// written to any output file (each is a `solver.rescue` event under
+    /// `INVOLVE_TELEMETRY`), so a run that never needs it keeps every byte.
+    pub rescued: usize,
 }
 
 /// The tendon mode's solver for one scene (`TendonSolver`).
@@ -398,6 +431,14 @@ pub struct Solver {
     /// accepted rather than stopping the run (rung M.4a, the
     /// counterweight's step; [`crate::linalg::at_float_floor`]).
     floor_ok: bool,
+    /// Whether the step is being solved by the rescue, and which pass
+    /// (rung G.3, [`Solver::rescue`]); `Rescue::Off` everywhere else.
+    rescue: Rescue,
+    /// The active set of the last evaluation, written only in the rescue
+    /// (rung G.3): a code per node row (stuck, sliding either way),
+    /// segment (taut or not), stop (engaged or not) and friction row
+    /// (stuck, slipping either way).  The rescue's search compares it.
+    sig: Vec<u8>,
     /// Each cable's segments' lengths and rest lengths at the committed
     /// step before the last (rung S.1, a segment run out: their rates over
     /// the last step); empty before the first step.
@@ -900,6 +941,8 @@ impl Solver {
             last: empty_eval(),
             counters: Counters::default(),
             floor_ok: false,
+            rescue: Rescue::Off,
+            sig: Vec::new(),
             seg_prev: Vec::new(),
             prev_spans: Vec::new(),
             span_ref: Vec::new(),
@@ -1654,6 +1697,10 @@ impl Solver {
         let lam = &x[nf + ns..nf + ns + nst];
         let ff = &x[nf + ns + nst..];
         let mut ev = self.evaluate(&q1, &v1, s1, lam, ff, h, ctx.t1, None, false)?;
+        // the active set, for the rescue's search (rung G.3)
+        let rescue = self.rescue != Rescue::Off;
+        let hold = self.rescue != Rescue::Slide;
+        let mut sig: Vec<u8> = Vec::new();
         let n = nf + ns + nst + nfr;
         let mut r = zeros(n);
         let mut jm = zeros(n * n);
@@ -1731,14 +1778,18 @@ impl Solver {
                 let a = pa - e * pb - cd * ds;
                 let b = pb - e * pa + cd * ds;
                 // a node holds where both its segments carry nothing and one is slack (rung S.2,
-                // `hold_row`)
-                if hold_row(c, sg, k) {
+                // `hold_row`); not in the rescue (rung G.3), whose node rows are the capstan law's
+                // everywhere, continuous where a segment crosses slack with the cord still running
+                if hold && hold_row(c, sg, k) {
                     r[row] = ds / gam;
                     jm[row * n + nf + i] = 1.0 / gam;
                     continue;
                 }
                 let a1 = ds + gam * a > 0.0;
                 let a2 = -ds + gam * b > 0.0;
+                if rescue {
+                    sig.push(u8::from(a1) + 2 * u8::from(a2));
+                }
                 r[row] = (ds - (ds + gam * a).max(0.0) + (-ds + gam * b).max(0.0)) / gam;
                 drow.fill(0.0);
                 drow[i] = 1.0;
@@ -1793,6 +1844,11 @@ impl Solver {
                 }
             }
         }
+        if rescue {
+            for sg in &ev.segs {
+                sig.extend(sg.p.iter().map(|&p| u8::from(p > 0.0)));
+            }
+        }
         // stop rows: min(g - g_ref, gamma_g lam) = 0, in N (GAP_HOLD: a seated stop holds its
         // roundoff gap, g_ref)
         let mmax = m
@@ -1803,7 +1859,11 @@ impl Solver {
         for i in 0..nst {
             let row = nf + ns + i;
             let gam = h * h / mmax;
-            if ev.g[i] - ctx.gref[i] < gam * lam[i] {
+            let engaged = ev.g[i] - ctx.gref[i] < gam * lam[i];
+            if rescue {
+                sig.push(u8::from(engaged));
+            }
+            if engaged {
                 r[row] = (ev.g[i] - ctx.gref[i]) / gam;
                 for (a, &fi) in free.iter().enumerate() {
                     jm[row * n + a] = h * ev.jg[i * nq + fi] / gam;
@@ -1823,6 +1883,13 @@ impl Solver {
                 .fold(0.0, |s, x| s + x);
             let tr = ff[i] - kf * vr;
             let nmax = ev.nf[i];
+            if rescue {
+                sig.push(if tr.abs() <= nmax {
+                    0
+                } else {
+                    1 + u8::from(tr > 0.0)
+                });
+            }
             if !free.iter().any(|&fi| ev.jf[i * nq + fi] != 0.0) {
                 // the joint held (prescribed): its motion is given, so its friction does no work and
                 // enters no free row - zero, not undetermined (rung 5.2)
@@ -1846,6 +1913,9 @@ impl Solver {
                     jm[row * n + nf + c] -= sgn * ev.dnf[i * w + nq + c];
                 }
             }
+        }
+        if rescue {
+            self.sig = sig;
         }
         Ok((r, jm, ev))
     }
@@ -1958,7 +2028,11 @@ impl Solver {
         // last iterate can be out of the floor's reach where an earlier one was in it
         // (`accept_stalled`)
         let mut best = (f64::INFINITY, Vec::new());
-        for _ in 0..self.model.newton_max {
+        let iters = match self.rescue {
+            Rescue::Off => self.model.newton_max,
+            _ => RESCUE_NEWTON * self.model.newton_max,
+        };
+        for _ in 0..iters {
             self.counters.newton_iters += 1;
             let rmax = max_abs(&r);
             if rmax < self.model.newton_tol {
@@ -1968,33 +2042,29 @@ impl Solver {
                 best.0 = rmax;
                 best.1.clone_from(&x);
             }
-            let (dx, how) = newton_dir(&jm, &r).map_err(|e| Error::Numerical(e.0))?;
+            // the rescue's Newton (rung G.3) does not chase rows at float64's floor
+            // (`Solver::floor_filter`): its direction is from R with those rows zeroed, and the
+            // step is taken once every other row is under newton_tol
+            let rf = match self.rescue {
+                Rescue::Off => None,
+                _ => Some(self.floor_filter(&r, &jm, &x, &ev, &ctx)),
+            };
+            if rf
+                .as_ref()
+                .is_some_and(|rf| max_abs(rf) < self.model.newton_tol)
+            {
+                self.counters.at_floor += 1;
+                return Ok(Some((ev, ctx)));
+            }
+            let (dx, how) =
+                newton_dir(&jm, rf.as_deref().unwrap_or(&r)).map_err(|e| Error::Numerical(e.0))?;
             if how == How::LeastNorm {
                 self.counters.least_norm += 1;
             }
-            // backtracking on the residual's size (semi-smooth: full steps mostly); the accepted
-            // trial's evaluation is the next iteration's; R . R summed in order (rung C.2)
+            // R . R summed in order (rung C.2)
             let merit = inner(&r, &r);
-            let mut al = 1.0;
-            let mut trial = None;
-            let mut xn = x.clone();
-            for _ in 0..12 {
-                xn = x.iter().zip(&dx).map(|(a, d)| a + al * d).collect();
-                match self.system(&xn, &ctx) {
-                    Ok((rn, jn, evn)) => {
-                        let mn = inner(&rn, &rn);
-                        let stop = mn < merit || al < 1e-3;
-                        trial = Some((rn, jn, evn));
-                        if stop {
-                            break;
-                        }
-                    }
-                    Err(Error::Tendon(_)) => trial = None,
-                    Err(e) => return Err(e),
-                }
-                al *= 0.5;
-            }
-            let Some((rn, jn, evn)) = trial else {
+            let next = self.line_search(&x, &dx, merit, &ctx)?;
+            let Some((xn, (rn, jn, evn))) = next else {
                 return Ok(self
                     .accept_stalled(&r, &jm, &x, ev, &best.1, &ctx)
                     .map(|e| (e, ctx)));
@@ -2007,6 +2077,157 @@ impl Solver {
         Ok(self
             .accept_stalled(&r, &jm, &x, ev, &best.1, &ctx)
             .map(|e| (e, ctx)))
+    }
+
+    /// The line search along Newton's direction `dx` from `x`, whose merit
+    /// is `merit`: the backtracking ([`Solver::backtrack`]), in the rescue
+    /// after its own search where that finds no trial (rung G.3,
+    /// [`Solver::rescue_search`]).
+    fn line_search(
+        &mut self,
+        x: &[f64],
+        dx: &[f64],
+        merit: f64,
+        ctx: &Ctx,
+    ) -> Result<Option<Trial>, Error> {
+        if self.rescue != Rescue::Off
+            && let Some(t) = self.rescue_search(x, dx, merit, ctx)?
+        {
+            return Ok(Some(t));
+        }
+        self.backtrack(x, dx, merit, ctx)
+    }
+
+    /// The backtracking line search along Newton's direction `dx` from `x`
+    /// (semi-smooth: full steps mostly), on the residual's size against
+    /// `merit` (R . R): the last trial it took, which is the next
+    /// iteration's, or None when that one could not be evaluated (rung G.3:
+    /// taken out of [`Solver::solve_held`] as it was, the rescue's search
+    /// before it).
+    fn backtrack(
+        &mut self,
+        x: &[f64],
+        dx: &[f64],
+        merit: f64,
+        ctx: &Ctx,
+    ) -> Result<Option<Trial>, Error> {
+        let mut al = 1.0;
+        let mut trial = None;
+        for _ in 0..12 {
+            let xn: Vec<f64> = x.iter().zip(dx).map(|(a, d)| a + al * d).collect();
+            match self.system(&xn, ctx) {
+                Ok((rn, jn, evn)) => {
+                    let mn = inner(&rn, &rn);
+                    let stop = mn < merit || al < 1e-3;
+                    trial = Some((xn, (rn, jn, evn)));
+                    if stop {
+                        break;
+                    }
+                }
+                Err(Error::Tendon(_)) => trial = None,
+                Err(e) => return Err(e),
+            }
+            al *= 0.5;
+        }
+        Ok(trial)
+    }
+
+    /// The rescue's line search (rung G.3, [`Solver::rescue`]) along Newton's
+    /// direction `dx` from `x`, whose merit (R . R) is `merit`: the trial it
+    /// takes, or None to backtrack as the first solve does.
+    ///
+    /// The full step, where it lowers the merit.  Where it does not and it
+    /// lands on another active set (a node's piece, a segment taut or slack,
+    /// a stop, a friction row's stick or slip), the first point along `dx`
+    /// where the set changes, bisected to adjacent doubles of the step's
+    /// share: just past it where that lowers the merit, else just before
+    /// it, with the Jacobian from just past it (the other piece's one-sided
+    /// Jacobian, an element of Clarke's generalized Jacobian at the
+    /// corner).  The breakpoint step of a piecewise-smooth Newton (PATH's
+    /// path search, Ferris and Munson).  G.2 traced the issue's step
+    /// stalling in a period-2 cycle across a segment's slack corner, each
+    /// piece's full step landing on the other and the backtracking
+    /// accepting a worse trial at its shortest, and `friction_handover`'s
+    /// crawling under the hold rule's jump.  Without the step to the corner
+    /// `friction_handover` still stops at 0.6811 s, and without the Jacobian
+    /// from past it the issue's minimal scene at 2.7377 s (G.3's ablation,
+    /// its record).  A watchdog (up to three non-monotone full steps, G.2's
+    /// probe 4) was tried and dropped: no case needed it, and the issue's
+    /// scene ran further without it.  None where neither point lowers the
+    /// merit: the caller backtracks.
+    fn rescue_search(
+        &mut self,
+        x: &[f64],
+        dx: &[f64],
+        merit: f64,
+        ctx: &Ctx,
+    ) -> Result<Option<Trial>, Error> {
+        let at = |al: f64| -> Vec<f64> { x.iter().zip(dx).map(|(a, d)| a + al * d).collect() };
+        let sig0 = match self.system(x, ctx) {
+            Ok(_) => std::mem::take(&mut self.sig),
+            Err(Error::Tendon(_)) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let full = at(1.0);
+        let (rf, jf, evf) = match self.system(&full, ctx) {
+            Ok(t) => t,
+            Err(Error::Tendon(_)) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let mf = inner(&rf, &rf);
+        if mf < merit {
+            return Ok(Some((full, (rf, jf, evf))));
+        }
+        if self.sig != sig0 {
+            // the first change of the active set along dx, to adjacent doubles of alpha
+            let (mut lo, mut hi) = (0.0f64, 1.0f64);
+            for _ in 0..BREAK_BISECT {
+                let mid = 0.5 * (lo + hi);
+                if mid <= lo || mid >= hi {
+                    break;
+                }
+                let same = match self.system(&at(mid), ctx) {
+                    Ok(_) => self.sig == sig0,
+                    Err(Error::Tendon(_)) => false,
+                    Err(e) => return Err(e),
+                };
+                if same {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            // just past the breakpoint where that lowers the merit; else just before it with the
+            // Jacobian from just past it (the other piece's one-sided Jacobian, an element of
+            // Clarke's at the corner), so the next direction sees the piece the root lies on:
+            // friction_handover's capstan slid with segment 6 slack, its residual segment 5's
+            // 1e-7 N, and a direction on that piece stepped each iterate to just before segment 6
+            // came taut, 0.5 % lower, never past it (just past read 2e-4 higher)
+            let past = if hi > 0.0 && hi < 1.0 {
+                match self.system(&at(hi), ctx) {
+                    Ok(t) => Some(t),
+                    Err(Error::Tendon(_)) => None,
+                    Err(e) => return Err(e),
+                }
+            } else {
+                None
+            };
+            if let Some((rh, jh, evh)) = past {
+                if inner(&rh, &rh) < merit {
+                    return Ok(Some((at(hi), (rh, jh, evh))));
+                }
+                if lo > 0.0 {
+                    match self.system(&at(lo), ctx) {
+                        Ok((rl, _, evl)) if inner(&rl, &rl) < merit => {
+                            return Ok(Some((at(lo), (rl, jh, evl))));
+                        }
+                        Ok(_) | Err(Error::Tendon(_)) => {}
+                        Err(e) => return Err(e),
+                    }
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// The step a Newton that did not reach `newton_tol` ends with, if any
@@ -2203,6 +2424,38 @@ impl Solver {
         ok
     }
 
+    /// `r` with every row at float64's floor zeroed (rung G.3, the rescue's
+    /// Newton, [`Solver::rescue`]): a row within `FLOOR_ULPS` times one
+    /// double's reach of every quantity it reads (the unknowns', the body
+    /// positions' [`Solver::fixed_reach`]; [`crate::linalg::at_float_floor`]'s
+    /// measure) carries no direction a double can follow.  Newton chasing
+    /// it moves the other rows instead: at the issue's 3.431 s its capstan
+    /// rows stood at 1.2e-7 to 3.5e-7 N against reaches of 4.5e-7 N, and
+    /// each direction that tried to clear them left the stuck slides'
+    /// friction, a slipping one's bound and a stop's force 1e-7 to 8e-7 N
+    /// off, rows exactly linear in their unknowns that one step clears.
+    fn floor_filter(&self, r: &[f64], jm: &[f64], x: &[f64], ev: &Eval, ctx: &Ctx) -> Vec<f64> {
+        let n = r.len();
+        let fixed = if self.positions_reach {
+            self.fixed_reach(ev, ctx, n)
+        } else {
+            zeros(n)
+        };
+        let ulp: Vec<f64> = x.iter().map(|&v| crate::linalg::ulp(v)).collect();
+        jm.chunks_exact(n)
+            .zip(r)
+            .zip(&fixed)
+            .map(|((row, &ri), &fi)| {
+                let reach: f64 = row.iter().zip(&ulp).map(|(a, u)| a.abs() * u).sum();
+                if ri.abs() <= FLOOR_ULPS * (reach + fi) {
+                    0.0
+                } else {
+                    ri
+                }
+            })
+            .collect()
+    }
+
     /// Each row's reach from the body positions (rung M.4b, M.4a's
     /// verifier's fault 1): how far one double of the world coordinates a
     /// row is computed from could move it, for
@@ -2330,11 +2583,14 @@ impl Solver {
         self.floor_ok = depth >= HALVINGS;
         let res = self.solve(h, t1);
         self.floor_ok = false;
-        let res = match res {
+        let mut res = match res {
             Ok(r) => r,
             Err(Error::Tendon(_)) => None,
             Err(e) => return Err(e),
         };
+        if res.is_none() && depth >= HALVINGS {
+            res = self.rescue(h, t1, &warm0)?;
+        }
         if let Some((ev, ctx)) = res {
             // a segment whose crossing is located within `SPLIT_LEAST` of an end is taken as taut
             // from that end (rung P.2): the next crossing is looked for without it, and the parts
@@ -2383,6 +2639,82 @@ impl Solver {
             self.step_in(h / 2.0, mid, depth + 1, done)?;
             self.step_in(h / 2.0, t1, depth + 1, done)
         }
+    }
+
+    /// The rescue (rung G.3, issue 0001): the step of h ending at `t1`
+    /// solved again where the first solve failed at the halving's floor, so
+    /// where the run would otherwise stop ("the step does not converge").
+    /// From the same predictor and warm start (`warm0`), in two passes, the
+    /// second only where the first fails:
+    /// - `Rescue::Slide`: every node on the capstan law, no hold rule
+    ///   (`hold_row`), whose row jumps by `|ds| (1 / gam - cd)` where a
+    ///   segment crosses slack with the cord still running over the node;
+    /// - `Rescue::Hold`: the hold rule as in the first solve (the issue's
+    ///   minimal scene stops at 2.73452 s without this pass).
+    ///
+    /// Each pass with the breakpoint search ([`Solver::rescue_search`]),
+    /// a direction that does not chase rows at float64's floor, accepted
+    /// once every other row is under `newton_tol`
+    /// ([`Solver::floor_filter`]), and `RESCUE_NEWTON` times `newton_max`
+    /// iterations.
+    ///
+    /// The cause, traced in G.2: where a cord goes slack, or comes taut,
+    /// while it still runs over its nodes, the node rows across a segment's
+    /// zero-tension corner are scaled seven to ten orders apart (the drag's
+    /// `NODE_DRAG / h` on the slack side, the segment's `EA / L0` on the
+    /// taut side), and at a 14-turn capstan one double of `s` is over
+    /// `newton_tol`.  Semi-smooth Newton's full step lands on the other
+    /// piece; the monotone search crawls or closes a period-2 cycle, and
+    /// halving keeps both.
+    ///
+    /// It acts only where today's solve fails at the floor, so no step any
+    /// run commits without it is decided differently, and no golden byte
+    /// moves (ruling 4 of the 1.7.1 batch).  Not silent: each rescue is
+    /// counted ([`Counters::rescued`]) and is a `solver.rescue` event under
+    /// `INVOLVE_TELEMETRY` (the step's start and length, whether it was
+    /// solved, the passes and the Newton iterations it spent); a step it
+    /// solved at the floor counts in `at_floor` as well, which the run's
+    /// summary prints.
+    fn rescue(&mut self, h: f64, t1: f64, warm0: &[Warm]) -> Result<Option<(Eval, Ctx)>, Error> {
+        let iters0 = self.counters.newton_iters;
+        let mut res = None;
+        let mut pass = 0;
+        for mode in [Rescue::Slide, Rescue::Hold] {
+            pass += 1;
+            self.warm = warm0.to_vec();
+            self.rescue = mode;
+            self.floor_ok = true;
+            let r = self.solve(h, t1);
+            self.rescue = Rescue::Off;
+            self.floor_ok = false;
+            self.sig.clear();
+            res = match r {
+                Ok(r) => r,
+                Err(Error::Tendon(_)) => None,
+                Err(e) => return Err(e),
+            };
+            if res.is_some() {
+                break;
+            }
+        }
+        if res.is_some() {
+            self.counters.rescued += 1;
+        }
+        if crate::telemetry::on() {
+            use crate::telemetry::{Val, event};
+            event(
+                "solver.rescue",
+                "event",
+                &[
+                    ("t", Val::Num(self.t)),
+                    ("h", Val::Num(h)),
+                    ("solved", Val::Int(usize::from(res.is_some()))),
+                    ("passes", Val::Int(pass)),
+                    ("newton", Val::Int(self.counters.newton_iters - iters0)),
+                ],
+            );
+        }
+        Ok(res)
     }
 
     /// The earliest crossing in a solved step of h (rung P.1): a segment of a
@@ -3266,7 +3598,7 @@ fn empty_eval() -> Eval {
 
 #[cfg(test)]
 mod tests {
-    use super::{Ctx, SPLIT_ITERS, SPLIT_LEAST, SPLIT_TOL, Solver, steps_to};
+    use super::{Ctx, NODE_DRAG, Rescue, SPLIT_ITERS, SPLIT_LEAST, SPLIT_TOL, Solver, steps_to};
     use crate::linalg::ulp;
     use crate::model::Model;
 
@@ -3357,6 +3689,107 @@ mod tests {
         assert!(
             (col - fd).abs() <= turn,
             "the slip row's column {col} against its difference {fd}, the turn's term {turn}"
+        );
+    }
+
+    /// Rung G.3's guard, the fixed term G.2 traced: the hold rule's jump.  A
+    /// cord (EA 2000 N) from a post at the origin over a frictionless via
+    /// on a post 0.2 m below to a third 0.2 m below that, laid `slack` =
+    /// 2 mm slack, which the lay shares in proportion: both rest lengths
+    /// `L = 0.2 (1 + slack / 0.4)` m, the via's material coordinate `L`.
+    /// Slid by `d = slack / 2` toward the bottom, the lower segment's rest
+    /// length is its 0.2 m route (its strain 0) and the upper one is slack,
+    /// the cord running over the node at `ds = d` a step.  One double of
+    /// `s` either side of that: on the slack side both segments carry
+    /// nothing and the node holds (`hold_row`), its row `ds / gam`; on the
+    /// taut side the capstan law, `P1 + cd ds` (sliding toward the upper
+    /// segment: `-(P0 - P1 - cd ds)` with `P0 = 0`), `cd = NODE_DRAG / h`.
+    /// So the first solve's row jumps by `ds (1 / gam - cd)` less the taut
+    /// side's `P1`, `gam = min(L0) / EA` = 0.2 m / 2000 N: 9.98 N at h =
+    /// 1e-4 s, where G.2 measured 115 N at `friction_handover`'s stall.  The
+    /// rescue's first pass (`Rescue::Slide`) has the capstan law on both
+    /// sides: its row moves by the taut side's `P1`, the drag's `cd` times
+    /// the two doubles' difference in `ds`, and the row's own arithmetic
+    /// (one double of `ds` over `gam`), nothing more.
+    #[test]
+    fn the_rescues_first_pass_has_no_hold_rule_jump_where_a_segment_crosses_slack() {
+        let (ea, slack, span) = (2000.0, 2e-3, 0.2);
+        let text = format!(
+            r#"{{"involve_scene": 3,
+             "bodies": [{{"name": "Top", "kind": "fixed", "position": [0, 0, 0]}},
+                        {{"name": "Mid", "kind": "fixed", "position": [0, 0, -{span}]}},
+                        {{"name": "Low", "kind": "fixed", "position": [0, 0, -{low}]}}],
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "c", "EA": {ea}, "diameter": 0.0005, "slack": {slack},
+                                     "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                               {{"type": "via", "body": "Mid", "point": [0, 0, 0]}},
+                                               {{"type": "end", "body": "Low", "point": [0, 0, 0]}}]}}]}}}}"#,
+            low = 2.0 * span
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+        let h = sol.model.h;
+        let ctx = Ctx {
+            free: Vec::new(),
+            presi: Vec::new(),
+            qp: Vec::new(),
+            vp: Vec::new(),
+            h,
+            t1: h,
+            gref: Vec::new(),
+            mom0: Vec::new(),
+        };
+        // the lay, from the scene's constants
+        let l = span * (1.0 + slack / (2.0 * span));
+        assert!(
+            (sol.s[0] - l).abs() <= 4.0 * ulp(l),
+            "{} against {l}",
+            sol.s[0]
+        );
+        // the via's coordinate where the lower segment's rest length is its route
+        let corner = 2.0 * l - span;
+        let (slack_side, taut_side) = (corner - ulp(corner), corner + ulp(corner));
+        let row = |sol: &mut Solver, s: f64| {
+            let (r, _, ev) = sol.system(&[s], &ctx).unwrap();
+            (
+                r[0],
+                ev.segs[0].p.clone(),
+                ev.segs[0].eps.clone(),
+                ev.segs[0].l0.clone(),
+            )
+        };
+        let (r_slack, p_slack, eps_slack, _) = row(&mut sol, slack_side);
+        let (r_taut, p_taut, _, l0) = row(&mut sol, taut_side);
+        assert!(p_slack.iter().all(|&p| p == 0.0), "{p_slack:?}");
+        assert!(eps_slack.iter().all(|&e| e < 0.0), "{eps_slack:?}");
+        assert!(p_taut[0] == 0.0 && p_taut[1] > 0.0, "{p_taut:?}");
+        let ds = corner - sol.s[0];
+        let gam = l0[0].min(l0[1]) / ea;
+        let cd = NODE_DRAG / h;
+        let jump = ds * (1.0 / gam - cd);
+        assert!((jump - slack / 2.0 * (ea / span - cd)).abs() <= 1e-6 * jump);
+        // the two sides' ds differ by two doubles of s, which the held row reads over gam
+        let roundoff = 2.0 * ulp(corner) / gam + 16.0 * ulp(jump);
+        assert!(
+            ((r_slack - r_taut) - (jump - p_taut[1])).abs() <= roundoff,
+            "the first solve's row jumps {} N, its derivation {jump} N less P1 {}",
+            r_slack - r_taut,
+            p_taut[1]
+        );
+        sol.rescue = Rescue::Slide;
+        let (s_slack, ..) = row(&mut sol, slack_side);
+        let (s_taut, ..) = row(&mut sol, taut_side);
+        sol.rescue = Rescue::Off;
+        // the row's own arithmetic, `(ds - (ds + gam a)) / gam`: one double of ds over gam
+        let within = p_taut[1] + 2.0 * cd * ulp(corner) + 4.0 * ulp(ds) / gam;
+        assert!(
+            (s_slack - s_taut).abs() <= within,
+            "the rescue's row moves {} N across the corner, within {within}",
+            s_slack - s_taut
+        );
+        assert!(
+            (s_slack - cd * ds).abs() <= 4.0 * ulp(ds) / gam,
+            "{s_slack} against cd ds"
         );
     }
 
