@@ -760,7 +760,9 @@ fn moved(scene: &Json, m: &Motion) -> Json {
     };
     for (k, v) in top.iter_mut() {
         match k.as_str() {
-            "involve_scene" | "friction" | "solver" | "mesh_deflection" => {}
+            // a drive (rung G.1's motor) acts on its joint's own coordinate, which a rigid motion
+            // of the world leaves as it is
+            "involve_scene" | "friction" | "solver" | "mesh_deflection" | "drives" => {}
             // the tendon section is in the bodies' frames (a node's point and axis) but for a
             // spring on the world (rung E.2): its `point_b`, with no `body_b`, is a world point
             "tendons" => {
@@ -4295,12 +4297,25 @@ fn books(case: &dyn Case) -> Vec<Row> {
     rows
 }
 
+/// The cases committed red (`CONTRIBUTING.md`, "Adding a capability": the
+/// cases first, failing), with why: `every_ladder_case_holds` runs them and
+/// fails on them by name; the energy walk, which needs a run to finish,
+/// leaves them out until the solver answers them, and says so.  The rung
+/// that fixes the solver empties this list, and the walk then holds them
+/// like every case (goal-v1.7.1's item 3: "the energy walk over the new
+/// cases is green").
+const RED: &[(&str, &str)] = &[];
+
 /// Every ladder case's folder, walked: at its step and at half of it, the
-/// bound and the records at every frame.
+/// bound and the records at every frame (but the [`RED`] cases').
 #[test]
 fn the_energy_balance_holds_on_every_ladder_case() {
+    for (name, why) in RED {
+        println!("left out of the walk: {name}, {why}");
+    }
     let scenes: Vec<(String, PathBuf, Vec<String>)> = CASES
         .iter()
+        .filter(|c| !RED.iter().any(|(n, _)| *n == c.name()))
         .map(|c| (c.name().to_string(), folder(c.name()), flags(c.name())))
         .collect();
     walk("ladders", &scenes, false);
@@ -4686,20 +4701,50 @@ fn every_ladder_case_holds() {
         }
     }
     let t0 = Instant::now();
+    // a case whose run stops (rung G.1: its cases committed red, the step not converging on
+    // 1.7.0's solver) is a failed row naming the stop, so the table still shows every other
+    // case's rows and the failure says which case and why, not only the first panic
     let results: Vec<Vec<Row>> = std::thread::scope(|s| {
         let hs: Vec<_> = CASES
             .iter()
             .flat_map(|c| c.tiers().iter().map(move |t| (*c, *t)))
             .map(|(c, t)| {
-                s.spawn(move || match t {
-                    Tier::Convergence => convergence(c),
-                    Tier::Invariance => invariance(c),
-                    Tier::Energy => books(c),
-                    Tier::Static => statics(c),
-                })
+                (
+                    c.name(),
+                    t,
+                    s.spawn(move || match t {
+                        Tier::Convergence => convergence(c),
+                        Tier::Invariance => invariance(c),
+                        Tier::Energy => books(c),
+                        Tier::Static => statics(c),
+                    }),
+                )
             })
             .collect();
-        hs.into_iter().map(|h| h.join().unwrap()).collect()
+        hs.into_iter()
+            .map(|(name, t, h)| {
+                h.join().unwrap_or_else(|e| {
+                    let why = e
+                        .downcast_ref::<String>()
+                        .cloned()
+                        .or_else(|| e.downcast_ref::<&str>().map(|x| (*x).to_string()))
+                        .unwrap_or_default();
+                    let why: String = why
+                        .lines()
+                        .filter(|l| !l.trim().is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" / ");
+                    println!("{name} ({t:?}) did not finish: {why}");
+                    vec![Row {
+                        case: name,
+                        quantity: format!("{t:?} tier: did not finish (see above)"),
+                        expected: 0.0,
+                        got: f64::NAN,
+                        tol: 0.0,
+                    }]
+                })
+            })
+            .collect()
     });
     let rows: Vec<&Row> = results.iter().flatten().collect();
     let mut table = String::new();
