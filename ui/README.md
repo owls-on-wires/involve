@@ -520,7 +520,12 @@ least step toward white or black that does (the box keeps its blue or
 the event's colour, lighter or darker). Each is measured on the colour
 the element is drawn in, whatever gave it: a body's scene colour or its
 kind's alike, a cord's scene colour, the route's grey or the colour its
-tension gives it at the frame shown. A body's edges are measured at
+tension gives it at the frame shown. There is one exception, a known
+limit of 1.7.0: a spring that is selected and hovered at once (a spring
+chosen by a click stays under the pointer) has its coil drawn in the
+hover's colour, but its sleeve is still measured on the spring's own
+colour, so it can be faint against the coil as drawn; moving the pointer
+off the spring brings back the measured mark. A body's edges are measured at
 every light of its surface, its boxes at the middle of that range; a
 mark on a cord or a coil is measured on what is seen there, the tube at
 every light, or, where the tube is too thin on screen, the hairline in
