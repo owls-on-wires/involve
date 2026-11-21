@@ -22,7 +22,10 @@
 //! the nodes' energy terms (`solver.node_terms`, rung P.2: `node`, the drag's
 //! work in it, the stored energy damped cords carried over their nodes
 //! booked as `damp`, losses against the tension difference, terms left to
-//! the balance; `involve_tendon::NodeTerms`).
+//! the balance; `involve_tendon::NodeTerms`), and each step the solver's
+//! rescue was given at the halving's floor (`solver.rescue`, rung G.3: the
+//! step's start and length, whether it was solved, the passes and the Newton
+//! iterations it spent; `Solver::rescue`).
 
 use std::fmt::Write as _;
 use std::io::Write as _;

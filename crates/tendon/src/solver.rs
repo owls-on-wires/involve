@@ -416,7 +416,9 @@ pub struct Solver {
     /// an integration test shows a run that needs it (rung S.4, S.3's
     /// verifier's fault 2: 7 of the 300 stress cords at 1e-5 s stopped
     /// without it, and only a unit test held it; 9 since rung C.2's
-    /// arithmetic).
+    /// arithmetic).  Unset, the rescue (rung G.3, [`Solver::rescue`]) is
+    /// left out too: the hook shows the floor's own need of the reach, and
+    /// the rescue would answer that run's step by other means.
     positions_reach: bool,
     /// Each body's thrust bearing normal force for the next step (N; by
     /// body index, 0 where it has none): the axial pull of the last
@@ -2588,7 +2590,14 @@ impl Solver {
             Err(Error::Tendon(_)) => None,
             Err(e) => return Err(e),
         };
-        if res.is_none() && depth >= HALVINGS {
+        // the rescue (rung G.3) where the run would stop for the step's sake alone: a segment
+        // within one step of running out stops it first, as before (rung S.1); not under the
+        // test hook that leaves the positions' reach out (`positions_reach`)
+        if res.is_none()
+            && depth >= HALVINGS
+            && self.positions_reach
+            && self.running_out().is_none()
+        {
             res = self.rescue(h, t1, &warm0)?;
         }
         if let Some((ev, ctx)) = res {
