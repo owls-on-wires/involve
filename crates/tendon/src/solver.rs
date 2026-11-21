@@ -89,7 +89,7 @@ const BREAK_BISECT: usize = 64;
 /// A Newton trial: the iterate, and its residual, Jacobian and evaluation.
 type Trial = (Vec<f64>, (Vec<f64>, Vec<f64>, Eval));
 
-/// The rescue's pass (rung G.3, [`Solver::rescue`]).
+/// The rescue's pass (rung G.3, `Solver::rescue`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Rescue {
     /// Not in the rescue: the first solve.
@@ -344,7 +344,7 @@ pub struct Counters {
     /// 1.3.1's item 1: [`Solver::step`]).  A split step's two parts are
     /// counted once in `steps`, the clock's step they make up.
     pub splits: usize,
-    /// Steps the rescue solved (rung G.3, issue 0001: [`Solver::rescue`]):
+    /// Steps the rescue solved (rung G.3, issue 0001: `Solver::rescue`):
     /// at the halving's floor, where the run would otherwise stop.  Not
     /// written to any output file (each is a `solver.rescue` event under
     /// `INVOLVE_TELEMETRY`), so a run that never needs it keeps every byte.
@@ -416,7 +416,7 @@ pub struct Solver {
     /// an integration test shows a run that needs it (rung S.4, S.3's
     /// verifier's fault 2: 7 of the 300 stress cords at 1e-5 s stopped
     /// without it, and only a unit test held it; 9 since rung C.2's
-    /// arithmetic).  Unset, the rescue (rung G.3, [`Solver::rescue`]) is
+    /// arithmetic).  Unset, the rescue (rung G.3, `Solver::rescue`) is
     /// left out too: the hook shows the floor's own need of the reach, and
     /// the rescue would answer that run's step by other means.
     positions_reach: bool,
@@ -434,7 +434,7 @@ pub struct Solver {
     /// counterweight's step; [`crate::linalg::at_float_floor`]).
     floor_ok: bool,
     /// Whether the step is being solved by the rescue, and which pass
-    /// (rung G.3, [`Solver::rescue`]); `Rescue::Off` everywhere else.
+    /// (rung G.3, `Solver::rescue`); `Rescue::Off` everywhere else.
     rescue: Rescue,
     /// The active set of the last evaluation, written only in the rescue
     /// (rung G.3): a code per node row (stuck, sliding either way),
@@ -2134,7 +2134,7 @@ impl Solver {
         Ok(trial)
     }
 
-    /// The rescue's line search (rung G.3, [`Solver::rescue`]) along Newton's
+    /// The rescue's line search (rung G.3, `Solver::rescue`) along Newton's
     /// direction `dx` from `x`, whose merit (R . R) is `merit`: the trial it
     /// takes, or None to backtrack as the first solve does.
     ///
@@ -2427,7 +2427,7 @@ impl Solver {
     }
 
     /// `r` with every row at float64's floor zeroed (rung G.3, the rescue's
-    /// Newton, [`Solver::rescue`]): a row within `FLOOR_ULPS` times one
+    /// Newton, `Solver::rescue`): a row within `FLOOR_ULPS` times one
     /// double's reach of every quantity it reads (the unknowns', the body
     /// positions' [`Solver::fixed_reach`]; [`crate::linalg::at_float_floor`]'s
     /// measure) carries no direction a double can follow.  Newton chasing
