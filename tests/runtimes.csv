@@ -78,3 +78,14 @@ C.4b,536,fd1f0324
 C.4c,595,e5cd9910
 C.5,2241,be889bf6
 C.5b,103,8b6bc653
+# The G rows (rung G.4, 1.7.1): the G rungs kept no time of their closing
+# gate, so these are the ladders target alone, `cargo test -j 8 -p involve
+# --test ladders` (its binary built first, the run alone timed) on each
+# rung's last commit's tree by git archive, measured one after another at
+# G.4 in one configuration (C.5b's line was a ladders walk too). G.1's is its red
+# run (the two cases stopping), G.2 committed nothing, and G.3b added the
+# case handover_corner.
+G.1,1.5,ebf08b3d
+G.3,8.4,a6d4f493
+G.3b,45.3,cd2f98ce
+G.4,45.8,7ba7dd96
