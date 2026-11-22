@@ -4054,7 +4054,11 @@ mod tests {
         for z in [-3.0, -1e-300, 0.0, -0.0, 1e-300, 2.5, f64::NAN] {
             let (m, w) = smooth_max(z, 0.0);
             assert_eq!(m.to_bits(), z.max(0.0).to_bits(), "{z}");
-            assert_eq!(w, if z > 0.0 { 1.0 } else { 0.0 }, "{z}");
+            assert_eq!(
+                w.to_bits(),
+                if z > 0.0 { 1.0f64 } else { 0.0 }.to_bits(),
+                "{z}"
+            );
         }
         for mu in [1e-11, 1e-8, 1.0] {
             let (m, w) = smooth_max(0.0, mu);
