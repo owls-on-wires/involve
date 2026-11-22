@@ -3617,6 +3617,12 @@ const CATCHES: &[(&str, &str)] = &[
          `cord_catches`)",
     ),
     (
+        "handover_corner",
+        "friction_handover's hoist at 14 turns: its line laid at zero tension coming taut as the \
+         drum starts, and its chain's segments coming taut and slack across the handover (rung \
+         G.3b: the same run as friction_handover's to 0.69 s, R 3.8e-7 J at 0.0245 s in both)",
+    ),
+    (
         "spring_stop",
         "the weight falls onto its stop on its spring (rung E.2)",
     ),
@@ -5494,12 +5500,9 @@ fn books(case: &dyn Case) -> Vec<Row> {
 /// every case (goal-v1.7.1's item 3: "the energy walk over the new cases is
 /// green").
 // rung G.3: emptied, the solver's rescue answering both of G.1's cases (friction_handover and
-// chain_catch, issue 0001's class), which the walk now holds like every case
-const RED: &[(&str, &str)] = &[(
-    "handover_corner",
-    "rung G.3b: the chain's segment at its slack corner within a double pins G.3's breakpoint \
-     search; the run stops at 0.692223 s",
-)];
+// chain_catch, issue 0001's class), which the walk now holds like every case; rung G.3b: emptied
+// again, the rescue's third pass (the smoothing) answering handover_corner
+const RED: &[(&str, &str)] = &[];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
 /// bound and the records at every frame (but the [`RED`] cases').

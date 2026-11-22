@@ -86,6 +86,20 @@ const RESCUE_NEWTON: usize = 4;
 /// 53 bits of mantissa, and the exponent's descent below 1).
 const BREAK_BISECT: usize = 64;
 
+/// The rescue's third pass's continuation (rung G.3b,
+/// `Solver::smooth_newton`): mu is cut to this share of the smoothed
+/// residual's largest row once a step lowers it, and by it where no step
+/// does.
+const SMOOTH_CUT: f64 = 0.1;
+
+/// The smallest smoothing, as a share of `newton_tol` (rung G.3b): a node
+/// row smoothed by mu is off its exact law by at most mu at each of its two
+/// corners plus e^(mu theta) + 1 times the tension's mu on its two
+/// segments, so at a 14-turn capstan (e ~ 95, G.2's) by about 2 + 96 mu;
+/// at a thousandth of the tolerance that is a tenth of it, and smoothing
+/// finer buys nothing the exact acceptance can see.
+const SMOOTH_FLOOR: f64 = 1e-3;
+
 /// A Newton trial: the iterate, and its residual, Jacobian and evaluation.
 type Trial = (Vec<f64>, (Vec<f64>, Vec<f64>, Eval));
 
@@ -99,6 +113,9 @@ enum Rescue {
     /// The second pass, where the first failed: the hold rule as in the
     /// first solve.
     Hold,
+    /// The third pass, where both failed (rung G.3b): the first pass's
+    /// rows, smoothed, with continuation (`Solver::smooth_newton`).
+    Smooth,
 }
 
 /// The energy accounts' names, in tendon.npz's order (`ENERGY_KEYS`).
@@ -349,6 +366,11 @@ pub struct Counters {
     /// written to any output file (each is a `solver.rescue` event under
     /// `INVOLVE_TELEMETRY`), so a run that never needs it keeps every byte.
     pub rescued: usize,
+    /// Of those, the steps the rescue's third pass solved (rung G.3b:
+    /// `Solver::smooth_newton`), where both of G.3's passes failed.  Like
+    /// `rescued`, in no output file: each is a `solver.rescue` event with
+    /// `passes` 3 under `INVOLVE_TELEMETRY`.
+    pub smoothed: usize,
 }
 
 /// The tendon mode's solver for one scene (`TendonSolver`).
@@ -436,6 +458,12 @@ pub struct Solver {
     /// Whether the step is being solved by the rescue, and which pass
     /// (rung G.3, `Solver::rescue`); `Rescue::Off` everywhere else.
     rescue: Rescue,
+    /// The smoothing of the rescue's third pass (rung G.3b,
+    /// `Solver::smooth_newton`), in N: the `mu` of `smooth_max`, applied to
+    /// every node row's two corners and every undamped segment's tension
+    /// law; 0 (exact) everywhere else, and in every evaluation a step is
+    /// committed from.
+    smooth: f64,
     /// The active set of the last evaluation, written only in the rescue
     /// (rung G.3): a code per node row (stuck, sliding either way),
     /// segment (taut or not), stop (engaged or not) and friction row
@@ -878,6 +906,23 @@ fn node_slide(c: &Cable, sg: &Seg, k: usize, ds: f64, h: f64, tol: f64) -> (f64,
     (node, damp, terms)
 }
 
+/// max(0, z) smoothed by `mu` (rung G.3b, the rescue's third pass): the
+/// Chen-Harker-Kanzow-Smale function (z + sqrt(z^2 + 4 mu^2)) / 2 and its
+/// derivative, in (0, 1).  Smooth for mu > 0, never under max(0, z), and
+/// over it by at most mu (exactly mu at z = 0, the corner), so a node row or
+/// a segment's tension smoothed by mu (in N) is off its exact law by at
+/// most mu a corner.  At mu = 0 it is max(0, z) and its one-sided slope,
+/// bit for bit (`z.max(0.0)`, 1 or 0), so the exact evaluation is the code
+/// it was.
+fn smooth_max(z: f64, mu: f64) -> (f64, f64) {
+    if mu > 0.0 {
+        let w = z.hypot(2.0 * mu);
+        (0.5 * (z + w), 0.5 * (1.0 + z / w))
+    } else {
+        (z.max(0.0), if z > 0.0 { 1.0 } else { 0.0 })
+    }
+}
+
 /// The largest |r| (NaN where any is NaN): Newton's convergence measure.
 fn max_abs(r: &[f64]) -> f64 {
     r.iter().fold(0.0f64, |m, v| {
@@ -944,6 +989,7 @@ impl Solver {
             counters: Counters::default(),
             floor_ok: false,
             rescue: Rescue::Off,
+            smooth: 0.0,
             sig: Vec::new(),
             seg_prev: Vec::new(),
             prev_spans: Vec::new(),
@@ -1338,7 +1384,19 @@ impl Solver {
             let mut d = zeros(k);
             refill(&mut lam_, k);
             refill(&mut kk, k);
+            // the rescue's third pass (rung G.3b) smooths an undamped segment's law at its slack
+            // corner, P = EA max(eps, 0) by mu in N (`smooth_max`); a damped one's is exact
+            let mu = if beta == 0.0 { self.smooth } else { 0.0 };
             for j in 0..k {
+                if mu > 0.0 {
+                    let (pj, wj) = smooth_max(ea * eps[j], mu);
+                    p[j] = pj;
+                    d[j] = 0.0;
+                    n[j] = pj * (1.0 + eps[j] / 2.0);
+                    lam_[j] = ell[j] / l0[j];
+                    kk[j] = ea * wj / l0[j];
+                    continue;
+                }
                 let raw = eps[j] + beta * epsd[j];
                 let act = eps[j] > 0.0 && raw > 0.0;
                 p[j] = if act { ea * raw } else { 0.0 };
@@ -1701,7 +1759,8 @@ impl Solver {
         let mut ev = self.evaluate(&q1, &v1, s1, lam, ff, h, ctx.t1, None, false)?;
         // the active set, for the rescue's search (rung G.3)
         let rescue = self.rescue != Rescue::Off;
-        let hold = self.rescue != Rescue::Slide;
+        let hold = matches!(self.rescue, Rescue::Off | Rescue::Hold);
+        let mu = self.smooth;
         let mut sig: Vec<u8> = Vec::new();
         let n = nf + ns + nst + nfr;
         let mut r = zeros(n);
@@ -1792,7 +1851,11 @@ impl Solver {
                 if rescue {
                     sig.push(u8::from(a1) + 2 * u8::from(a2));
                 }
-                r[row] = (ds - (ds + gam * a).max(0.0) + (-ds + gam * b).max(0.0)) / gam;
+                // each corner's max(0, .) and its slope, smoothed by mu (in N, so by gam mu in the
+                // row's length) in the rescue's third pass (rung G.3b), exact everywhere else
+                let (m1, w1) = smooth_max(ds + gam * a, gam * mu);
+                let (m2, w2) = smooth_max(-ds + gam * b, gam * mu);
+                r[row] = (ds - m1 + m2) / gam;
                 drow.fill(0.0);
                 drow[i] = 1.0;
                 dq.fill(0.0);
@@ -1820,22 +1883,25 @@ impl Solver {
                 } else {
                     0..ns
                 };
-                if a1 {
+                // (w1, w2 are 1 or 0 at mu = 0: a product by 1 is exact, so the same bits)
+                if w1 > 0.0 {
                     for col in cols.clone() {
                         let unit = if col == i { 1.0 } else { 0.0 };
-                        drow[col] -= unit + gam * da_s(col);
+                        drow[col] -= w1 * (unit + gam * da_s(col));
                     }
                     for qi in 0..nq {
-                        dq[qi] -= gam * (sg.dpdq[(k - 1) * nq + qi] - e * sg.dpdq[k * nq + qi]);
+                        dq[qi] -=
+                            w1 * (gam * (sg.dpdq[(k - 1) * nq + qi] - e * sg.dpdq[k * nq + qi]));
                     }
                 }
-                if a2 {
+                if w2 > 0.0 {
                     for col in cols.clone() {
                         let unit = if col == i { 1.0 } else { 0.0 };
-                        drow[col] += -unit + gam * db_s(col);
+                        drow[col] += w2 * (-unit + gam * db_s(col));
                     }
                     for qi in 0..nq {
-                        dq[qi] += gam * (sg.dpdq[k * nq + qi] - e * sg.dpdq[(k - 1) * nq + qi]);
+                        dq[qi] +=
+                            w2 * (gam * (sg.dpdq[k * nq + qi] - e * sg.dpdq[(k - 1) * nq + qi]));
                     }
                 }
                 for col in cols {
@@ -2024,6 +2090,9 @@ impl Solver {
         x.extend(self.s.iter().zip(&self.ds).map(|(s, d)| s + ratio * d));
         x.extend_from_slice(&self.lam);
         x.extend_from_slice(&self.ff);
+        if self.rescue == Rescue::Smooth {
+            return Ok(self.smooth_newton(x, &ctx)?.map(|e| (e, ctx)));
+        }
         let (mut r, mut jm, mut ev) = self.system(&x, &ctx)?;
         // the iterate of the least residual so far (rung S.3): a Newton that stalls at float64's
         // floor wanders about it, the line search taking a worse trial at its shortest, and its
@@ -2228,6 +2297,116 @@ impl Solver {
                     }
                 }
             }
+        }
+        Ok(None)
+    }
+
+    /// The rescue's third pass (rung G.3b, `Rescue::Smooth`): a smoothing
+    /// Newton with continuation from the predictor `x`, the evaluation of
+    /// the step it solved, or None.
+    ///
+    /// Each iteration evaluates the exact system at x and accepts it as the
+    /// first solve does: every row under `newton_tol`, or every row the
+    /// floor filter keeps under it ([`Solver::floor_filter`], counted in
+    /// `at_floor`).  The evaluation returned is that exact one, so the
+    /// smoothing only finds the point.  Otherwise the direction is Newton's
+    /// on the smoothed system (every node row's two corners and every
+    /// undamped segment's slack corner by `mu` in N, [`smooth_max`]), the
+    /// step a backtracking search on the smoothed residual's size, and mu is
+    /// cut to `SMOOTH_CUT` of the smoothed residual's largest row once a step
+    /// lowers it, and by `SMOOTH_CUT` where no step does, never under
+    /// `SMOOTH_FLOOR` `newton_tol`.  It starts at the exact residual's
+    /// largest row.
+    ///
+    /// Why (G.3b's trace, attempt 1): at the issue's stall at 3.431337 s a
+    /// converged cord rests at its slack corner within one double, its node
+    /// held on the slack side by the drag alone (`NODE_DRAG / h`, seven to
+    /// ten orders under `EA / L0`), so the breakpoint search
+    /// ([`Solver::rescue_search`]) stops at that corner every iteration
+    /// (alpha ~1e-7, a period-2 flip) while another cord carries the
+    /// residual.  Smoothed, the corner is no breakpoint: the direction sees
+    /// both pieces at once, weighted by where the iterate is, and steps
+    /// across it (smoothing Newton methods for complementarity: Chen, Qi and
+    /// Sun 1998; Kanzow 1996).
+    fn smooth_newton(&mut self, mut x: Vec<f64>, ctx: &Ctx) -> Result<Option<Eval>, Error> {
+        let tol = self.model.newton_tol;
+        let floor = SMOOTH_FLOOR * tol;
+        let mut mu = 0.0f64;
+        let mut best = (f64::INFINITY, Vec::new());
+        let mut last = None;
+        for _ in 0..RESCUE_NEWTON * self.model.newton_max {
+            self.counters.newton_iters += 1;
+            self.smooth = 0.0;
+            let (r, jm, ev) = match self.system(&x, ctx) {
+                Ok(t) => t,
+                Err(Error::Tendon(_)) => break,
+                Err(e) => return Err(e),
+            };
+            let rmax = max_abs(&r);
+            if rmax < tol {
+                return Ok(Some(ev));
+            }
+            if max_abs(&self.floor_filter(&r, &jm, &x, &ev, ctx)) < tol {
+                self.counters.at_floor += 1;
+                return Ok(Some(ev));
+            }
+            if rmax < best.0 {
+                best.0 = rmax;
+                best.1.clone_from(&x);
+            }
+            last = Some((r, jm, ev, x.clone()));
+            if mu == 0.0 {
+                mu = rmax.max(floor);
+            }
+            self.smooth = mu;
+            let step = self.smooth_step(&x, ctx);
+            self.smooth = 0.0;
+            match step? {
+                Some((xn, mn)) => {
+                    x = xn;
+                    mu = (SMOOTH_CUT * mn).min(mu).max(floor);
+                }
+                None if mu > floor => mu = (SMOOTH_CUT * mu).max(floor),
+                None => break,
+            }
+        }
+        self.smooth = 0.0;
+        let Some((r, jm, ev, xl)) = last else {
+            return Ok(None);
+        };
+        Ok(self.accept_stalled(&r, &jm, &xl, ev, &best.1, ctx))
+    }
+
+    /// One step of [`Solver::smooth_newton`] at the smoothing `self.smooth`:
+    /// Newton's direction on the smoothed system at `x`, and the first trial
+    /// of a halving search that lowers the smoothed residual's size (R . R),
+    /// with its largest row; None where none does in `BREAK_BISECT` halvings.
+    fn smooth_step(&mut self, x: &[f64], ctx: &Ctx) -> Result<Option<(Vec<f64>, f64)>, Error> {
+        let (rs, js, _) = match self.system(x, ctx) {
+            Ok(t) => t,
+            Err(Error::Tendon(_)) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let (dx, how) = newton_dir(&js, &rs).map_err(|e| Error::Numerical(e.0))?;
+        if how == How::LeastNorm {
+            self.counters.least_norm += 1;
+        }
+        let merit = inner(&rs, &rs);
+        let mut al = 1.0;
+        for _ in 0..BREAK_BISECT {
+            let xn: Vec<f64> = x.iter().zip(&dx).map(|(a, d)| a + al * d).collect();
+            if xn == x {
+                break;
+            }
+            match self.system(&xn, ctx) {
+                Ok((rn, _, _)) if inner(&rn, &rn) < merit => {
+                    let mn = max_abs(&rn);
+                    return Ok(Some((xn, mn)));
+                }
+                Ok(_) | Err(Error::Tendon(_)) => {}
+                Err(e) => return Err(e),
+            }
+            al *= 0.5;
         }
         Ok(None)
     }
@@ -2653,15 +2832,21 @@ impl Solver {
     /// The rescue (rung G.3, issue 0001): the step of h ending at `t1`
     /// solved again where the first solve failed at the halving's floor, so
     /// where the run would otherwise stop ("the step does not converge").
-    /// From the same predictor and warm start (`warm0`), in two passes, the
-    /// second only where the first fails:
+    /// From the same predictor and warm start (`warm0`), in up to three
+    /// passes, each only where the ones before it failed:
     /// - `Rescue::Slide`: every node on the capstan law, no hold rule
     ///   (`hold_row`), whose row jumps by `|ds| (1 / gam - cd)` where a
     ///   segment crosses slack with the cord still running over the node;
     /// - `Rescue::Hold`: the hold rule as in the first solve (the issue's
-    ///   minimal scene stops at 2.73452 s without this pass).
+    ///   minimal scene stops at 2.73452 s without this pass);
+    /// - `Rescue::Smooth` (rung G.3b): the first pass's rows smoothed, with
+    ///   continuation ([`Solver::smooth_newton`]), where a segment resting at
+    ///   its slack corner within a double pins the breakpoint search (the
+    ///   issue's minimal scene stops at 3.431337 s without this pass, and
+    ///   `handover_corner` at 0.692223 s).  A rescue G.3's two passes solve is
+    ///   solved as before.
     ///
-    /// Each pass with the breakpoint search ([`Solver::rescue_search`]),
+    /// The first two passes with the breakpoint search ([`Solver::rescue_search`]),
     /// a direction that does not chase rows at float64's floor, accepted
     /// once every other row is under `newton_tol`
     /// ([`Solver::floor_filter`]), and `RESCUE_NEWTON` times `newton_max`
@@ -2681,7 +2866,8 @@ impl Solver {
     /// moves (ruling 4 of the 1.7.1 batch).  Not silent: each rescue is
     /// counted ([`Counters::rescued`]) and is a `solver.rescue` event under
     /// `INVOLVE_TELEMETRY` (the step's start and length, whether it was
-    /// solved, the passes and the Newton iterations it spent); a step it
+    /// solved, the passes and the Newton iterations it spent: `passes` 3 is
+    /// the smoothing's, counted in [`Counters::smoothed`] too); a step it
     /// accepted at float64's floor (the floor filter's acceptance, not one
     /// that converged under `newton_tol`) counts in `at_floor` as well,
     /// which the run's summary prints.
@@ -2689,7 +2875,7 @@ impl Solver {
         let iters0 = self.counters.newton_iters;
         let mut res = None;
         let mut pass = 0;
-        for mode in [Rescue::Slide, Rescue::Hold] {
+        for mode in [Rescue::Slide, Rescue::Hold, Rescue::Smooth] {
             pass += 1;
             self.warm = warm0.to_vec();
             self.rescue = mode;
@@ -2709,6 +2895,9 @@ impl Solver {
         }
         if res.is_some() {
             self.counters.rescued += 1;
+            if pass == 3 {
+                self.counters.smoothed += 1;
+            }
         }
         if crate::telemetry::on() {
             use crate::telemetry::{Val, event};
