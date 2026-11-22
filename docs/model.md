@@ -1006,11 +1006,19 @@ every equation balances there, by Newton's method.
   piece (a segment taut or slack, a node held or sliding, a slide stuck
   or slipping), and on from there with the other piece's slope; an
   equation already at float64's floor is not chased, and the step is
-  accepted once every other is under `newton_tol`. It acts only where
+  accepted once every other is under `newton_tol`. Where both of those
+  fail (a segment resting at its slack corner within one double of its
+  strain, whose corner each Newton step would stop at while the residual
+  stands elsewhere), a third pass rounds every node's and every undamped
+  segment's corner by a force mu, so a step goes across a corner instead
+  of stopping at it, and brings mu down as the residual falls; the step
+  is still accepted only on
+  the unrounded equations, as above. It acts only where
   the run would otherwise stop, so a run that never needs it is
   unchanged to the byte; each rescue is a `solver.rescue` event under
   `INVOLVE_TELEMETRY` (the step's start and length, whether it was
-  solved, its passes and Newton iterations), and a rescued step accepted
+  solved, how many passes it took, all three where the rounding ran,
+  and its Newton iterations), and a rescued step accepted
   with an equation left at float64's floor (not one that converged under
   `newton_tol`) counts among the steps accepted at float64's resolution.
 - When the Jacobian is singular (a pivot under `solver.singular_pivot`
@@ -1094,11 +1102,16 @@ Proved by: `the_step_defaults_are_the_solvers`,
 (the jump the rescue's first pass removes, derived from a scene's
 constants), `a_rescue_is_counted_and_written_as_a_solver_rescue_event`
 (each rescue counted, and written as a solver.rescue event under
-INVOLVE_TELEMETRY), `every_ladder_case_holds` and
+INVOLVE_TELEMETRY), `a_smoothed_rescue_is_counted_and_written_with_its_third_pass`
+(the third pass counted, and written with all three passes),
+`smooth_max_is_max_at_zero_and_within_mu_of_it` (the rounding within mu
+of its corner, and none in the unrounded equations),
+`every_ladder_case_holds` and
 `the_energy_balance_holds_on_every_ladder_case` (the ladder cases
 friction_handover and chain_catch: a chain letting go of slides held by their drag, and a
 slack chain coming taut across stuck slides, both run through their
-rescued steps).
+rescued steps; handover_corner: the chain letting go with a segment
+resting at its slack corner, run through its third pass).
 
 ## The start checks
 

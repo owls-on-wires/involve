@@ -560,8 +560,10 @@ const ENVIRONMENT: [(&str, &str, &str); 16] = [
          against the tension difference past the solve's resolution (`against`, in `node`), \
          terms within it left to the balance), and each step the solver's rescue was given at \
          the halving's floor, where the run would otherwise stop (`solver.rescue`, rung G.3: \
-         the step's start and length, whether it was `solved`, the `passes` and the `newton` \
-         iterations it spent; a run that needs no rescue has none); the file is made before \
+         the step's start and length, whether it was `solved`, the `passes` (3 where its \
+         third pass, rung G.3b, rounded the corners of the equations G.3's two could not \
+         solve) and the `newton` iterations it spent; a run that needs no rescue has none); \
+         the file is made before \
          the run's first \
          step, so it is there and empty when the run has no events; a file that cannot be made \
          or written is said once on stderr (`involve: INVOLVE_TELEMETRY: PATH cannot be opened \
