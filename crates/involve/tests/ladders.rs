@@ -3738,7 +3738,8 @@ const CATCHES: &[(&str, &str)] = &[
         "handover_corner",
         "friction_handover's hoist at 14 turns: its line laid at zero tension coming taut as the \
          drum starts, and its chain's segments coming taut and slack across the handover (rung \
-         G.3b: the same run as friction_handover's to 0.69 s, R 3.8e-7 J at 0.0245 s in both)",
+         G.3b: the same run as friction_handover's to the handover at 0.668 s, R 3.8e-7 J at 0.0245 s \
+         in both)",
     ),
     (
         "spring_stop",
