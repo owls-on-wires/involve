@@ -1010,8 +1010,9 @@ every equation balances there, by Newton's method.
   the run would otherwise stop, so a run that never needs it is
   unchanged to the byte; each rescue is a `solver.rescue` event under
   `INVOLVE_TELEMETRY` (the step's start and length, whether it was
-  solved, its passes and Newton iterations), and a rescued step at the
-  floor counts among the steps accepted at float64's resolution.
+  solved, its passes and Newton iterations), and a rescued step accepted
+  with an equation left at float64's floor (not one that converged under
+  `newton_tol`) counts among the steps accepted at float64's resolution.
 - When the Jacobian is singular (a pivot under `solver.singular_pivot`
   (1e-13) times the largest), the step takes the least-norm direction: a
   seated stop and a stuck friction on one joint share their load where
