@@ -14,8 +14,20 @@
 // opens `*.glb` (`customEditors` here, `workbench.editorAssociations` in
 // the workspace's settings).
 
+import * as os from "os";
 import * as vscode from "vscode";
-import { Served, findBinary, noBinaryText, searchedText, serve, themeOf, viewerPath } from "./serve";
+import {
+  Served,
+  baseFolder,
+  findBinary,
+  noBinaryText,
+  resolveSetting,
+  searchOrder,
+  searchedText,
+  serve,
+  themeOf,
+  viewerPath,
+} from "./serve";
 
 const VIEW_TYPE = "involve.viewer";
 
@@ -29,11 +41,18 @@ const servers = new Map<string, Shared>();
 
 let log: vscode.OutputChannel;
 
-function binary(): string {
-  const setting = vscode.workspace.getConfiguration("involve").get<string>("path", "");
+/** The binary for `file`: its folder's `involve.path` (a resource setting,
+ *  so each folder of a workspace, or each project's
+ *  `.vscode/settings.json`, may name its own; a relative one is taken
+ *  against that folder), else the search, from that folder first.  A
+ *  workspace's value is read only once the workspace is trusted
+ *  (`restrictedConfigurations`): it names a program to run. */
+function binary(file: vscode.Uri): string {
+  const setting = vscode.workspace.getConfiguration("involve", file).get<string>("path", "");
   const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
+  const base = baseFolder(file.fsPath, folders);
   const tried: string[] = [];
-  const bin = findBinary(setting, folders, process.env, tried);
+  const bin = findBinary(resolveSetting(setting, base, os.homedir()), searchOrder(base, folders), process.env, tried);
   if (!bin) {
     // the places searched to the output channel, the page the instruction
     log.appendLine(searchedText(tried));
@@ -43,14 +62,15 @@ function binary(): string {
 }
 
 /** The server for `file`, started if none is running. */
-function acquire(file: string): Shared {
+function acquire(uri: vscode.Uri): Shared {
+  const file = uri.fsPath;
   const running = servers.get(file);
   if (running && running.served.proc.exitCode === null && !running.served.proc.killed) {
     running.users += 1;
     return running;
   }
-  const timeout = vscode.workspace.getConfiguration("involve").get<number>("startTimeout", 30);
-  const bin = binary();
+  const timeout = vscode.workspace.getConfiguration("involve", uri).get<number>("startTimeout", 30);
+  const bin = binary(uri);
   log.appendLine(`starting ${bin} serve --port 0 --root ${file}`);
   const s: Shared = { served: serve(bin, file, timeout, (l) => log.appendLine(l)), users: 1 };
   servers.set(file, s);
@@ -115,7 +135,7 @@ class Provider implements vscode.CustomReadonlyEditorProvider {
     panel.webview.html = messageHtml("Involve", `starting the viewer for ${file} ...`);
     let shared: Shared;
     try {
-      shared = acquire(file);
+      shared = acquire(doc.uri);
     } catch (e) {
       panel.webview.html = messageHtml("The Involve viewer could not start", String((e as Error).message ?? e));
       return;

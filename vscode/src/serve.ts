@@ -47,6 +47,39 @@ function executable(p: string): boolean {
   }
 }
 
+/** The folder a file's lookup starts from: the workspace folder that
+ *  holds it (the deepest, when folders nest), else the file's own
+ *  directory (a file opened outside every folder).  A relative
+ *  `involve.path` and the search for a build both start here, so each
+ *  project finds its own binary. */
+export function baseFolder(file: string, folders: string[]): string {
+  const inside = folders
+    .filter((f) => {
+      const r = path.relative(f, file);
+      return r !== "" && !r.startsWith("..") && !path.isAbsolute(r);
+    })
+    .sort((x, y) => y.length - x.length);
+  return inside[0] ?? path.dirname(file);
+}
+
+/** The workspace folders in the order a lookup tries them: `base` first
+ *  when it is one of them, then the rest in the workspace's order. */
+export function searchOrder(base: string, folders: string[]): string[] {
+  return folders.includes(base) ? [base, ...folders.filter((f) => f !== base)] : folders;
+}
+
+/** The `involve.path` setting as a path: `${workspaceFolder}` is `base`, a
+ *  leading `~` the home directory, and a relative path is taken against
+ *  `base` (the project), never the editor's own working directory.  Empty
+ *  stays empty (the search). */
+export function resolveSetting(setting: string, base: string, home: string): string {
+  let s = setting.trim().split("${workspaceFolder}").join(base);
+  if (s === "~") s = home;
+  else if (s.startsWith("~/") || s.startsWith("~\\")) s = path.join(home, s.slice(2));
+  if (!s) return "";
+  return path.isAbsolute(s) ? path.normalize(s) : path.resolve(base, s);
+}
+
 /** The binary to start: the `involve.path` setting when given; else
  *  `involve` on the PATH; else `target/release/involve` in a workspace
  *  folder or a folder directly below one (a checkout of Involve, built).

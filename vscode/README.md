@@ -29,9 +29,29 @@ loads.
 ## Settings
 
 - `involve.path`: the `involve` binary. Empty (the default): `involve` on
-  the `PATH`, else `target/release/involve` in a workspace folder or a
-  folder directly below one (a built checkout of Involve).
+  the `PATH`, else `target/release/involve` in the workspace folder that
+  holds the opened file or a folder directly below it (a built checkout
+  of Involve), then in the other workspace folders.
 - `involve.startTimeout`: seconds to wait for the server's address (30).
+
+Both are resource settings: a project's `.vscode/settings.json`, or a
+folder of a multi-root workspace, can set its own, and it wins over the
+user setting for files in that folder. A relative `involve.path` is
+taken against the workspace folder that holds the opened file (the
+file's own directory when it is in none), so
+
+```json
+{ "involve.path": "target/release/involve" }
+```
+
+in the user settings runs each checkout's own build, and
+`"../involve/target/release/involve"` in a project's settings runs a
+sibling checkout's. `${workspaceFolder}` and a leading `~/` are expanded.
+
+A workspace's `involve.path` names a program the editor runs, so it is
+read only in a trusted workspace; in restricted mode the user setting
+applies. A server already running keeps its binary until the last
+editor on its file closes: reopen the file after changing the setting.
 
 The server's output goes to the "Involve" output channel.
 

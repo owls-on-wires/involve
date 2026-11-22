@@ -8,7 +8,19 @@ import * as assert from "node:assert/strict";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { findBinary, noBinaryText, readyPort, runId, searchedText, serve, themeOf, viewerPath } from "../serve";
+import {
+  baseFolder,
+  findBinary,
+  noBinaryText,
+  readyPort,
+  resolveSetting,
+  runId,
+  searchOrder,
+  searchedText,
+  serve,
+  themeOf,
+  viewerPath,
+} from "../serve";
 
 test("the ready line gives the port", () => {
   assert.equal(readyPort("Involve UI: http://127.0.0.1:43123/  (roots: /x/a.isim)\n"), 43123);
@@ -63,6 +75,62 @@ test("the binary is the setting, else on the PATH, else a checkout's build", () 
   assert.equal(findBinary("", [d], { PATH: path.join(d, "bin") }, []), onPath);
   assert.equal(findBinary(top, [], { PATH: path.join(d, "bin") }, []), top);
   assert.equal(findBinary(path.join(d, "none"), [d], { PATH: path.join(d, "bin") }, []), undefined);
+  fs.rmSync(d, { recursive: true, force: true });
+});
+
+test("a file's lookup starts from the workspace folder that holds it", () => {
+  const a = path.resolve("/w/a");
+  const b = path.resolve("/w/b");
+  const inner = path.join(a, "sub");
+  assert.equal(baseFolder(path.join(b, "x", "run.isim"), [a, b]), b);
+  // nested folders: the deepest that holds the file
+  assert.equal(baseFolder(path.join(inner, "run.isim"), [a, inner]), inner);
+  // a sibling whose name extends the folder's is not inside it
+  assert.equal(baseFolder(path.resolve("/w/ab/run.isim"), [a]), path.resolve("/w/ab"));
+  // outside every folder: the file's own directory
+  assert.equal(baseFolder(path.resolve("/elsewhere/run.isim"), [a, b]), path.resolve("/elsewhere"));
+  assert.deepEqual(searchOrder(b, [a, b]), [b, a]);
+  assert.deepEqual(searchOrder(path.resolve("/elsewhere"), [a, b]), [a, b]);
+});
+
+test("a relative involve.path is taken against the project, not the editor's directory", () => {
+  const base = path.resolve("/w/proj");
+  const home = path.resolve("/home/u");
+  assert.equal(resolveSetting("", base, home), "");
+  assert.equal(resolveSetting("  ", base, home), "");
+  assert.equal(resolveSetting("target/release/involve", base, home), path.join(base, "target", "release", "involve"));
+  assert.equal(resolveSetting("../involve/target/release/involve", base, home), path.resolve("/w/involve/target/release/involve"));
+  assert.equal(resolveSetting("${workspaceFolder}/bin/involve", base, home), path.join(base, "bin", "involve"));
+  assert.equal(resolveSetting("~/bin/involve", base, home), path.join(home, "bin", "involve"));
+  assert.equal(resolveSetting(path.resolve("/opt/involve"), base, home), path.resolve("/opt/involve"));
+});
+
+test("each project finds its own binary through a relative setting", () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "involve-ext-"));
+  const exe = process.platform === "win32" ? "involve.exe" : "involve";
+  const mk = (p: string) => {
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, "#!/bin/sh\n");
+    fs.chmodSync(p, 0o755);
+    return p;
+  };
+  const one = path.join(d, "one");
+  const two = path.join(d, "two");
+  const binOne = mk(path.join(one, "tools", exe));
+  const binTwo = mk(path.join(two, "tools", exe));
+  const rel = path.join("tools", exe);
+  for (const [file, want] of [
+    [path.join(one, "a.isim"), binOne],
+    [path.join(two, "deep", "b.isim"), binTwo],
+  ]) {
+    const base = baseFolder(file, [one, two]);
+    assert.equal(findBinary(resolveSetting(rel, base, os.homedir()), searchOrder(base, [one, two]), { PATH: "" }, []), want);
+  }
+  // with the setting empty, the search tries the file's own folder first
+  const buildOne = mk(path.join(one, "target", "release", exe));
+  const buildTwo = mk(path.join(two, "target", "release", exe));
+  assert.equal(findBinary("", searchOrder(two, [one, two]), { PATH: "" }, []), buildTwo);
+  assert.equal(findBinary("", searchOrder(one, [one, two]), { PATH: "" }, []), buildOne);
   fs.rmSync(d, { recursive: true, force: true });
 });
 

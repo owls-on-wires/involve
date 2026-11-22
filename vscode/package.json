@@ -14,6 +14,15 @@
   ],
   "activationEvents": [],
   "main": "./out/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In an untrusted workspace the workspace's involve.path is ignored: it names a program the viewer runs.",
+      "restrictedConfigurations": [
+        "involve.path"
+      ]
+    }
+  },
   "contributes": {
     "customEditors": [
       {
@@ -51,12 +60,14 @@
         "involve.path": {
           "type": "string",
           "default": "",
-          "description": "The involve binary. Empty: `involve` on the PATH, else target/release/involve in a workspace folder or one level below it (an Involve checkout)."
+          "description": "The involve binary. A relative path, or one with ${workspaceFolder}, is taken against the workspace folder that holds the opened file, so each project (its .vscode/settings.json) or each folder of a workspace may name its own; ~ is the home directory. Empty: `involve` on the PATH, else target/release/involve in that folder or one level below it (an Involve checkout), then in the other folders.",
+          "scope": "resource"
         },
         "involve.startTimeout": {
           "type": "number",
           "default": 30,
-          "description": "Seconds to wait for `involve serve` to print the address it serves."
+          "description": "Seconds to wait for `involve serve` to print the address it serves.",
+          "scope": "resource"
         }
       }
     }
