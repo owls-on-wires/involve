@@ -3245,7 +3245,7 @@ impl Case for FrictionHandover {
 /// G.3b's case, the handover at a corner (rung G.3b, issue 0001's stall at
 /// 3.431337 s after G.3's rescue): [`FrictionHandover`]'s hoist with its
 /// capstan at 14 turns where that case's has 7, run to 0.7 s, just past the
-/// handover.  The stall's class: as the chain goes slack across the sliding
+/// handover.  The stall's class: as the line goes slack across the sliding
 /// slides, the chain's segment from the capstan to B's head comes to rest at
 /// its slack corner within one double of its strain (its route over its
 /// rest length 1 +- 2 ulp), while the residual stands on other rows (B's and
@@ -3259,26 +3259,80 @@ impl Case for FrictionHandover {
 /// [`FrictionHandover`]; at 11, 12 and 13 turns the scene runs on 1.7.0's
 /// solver too (rung G.3b's scan, its record).
 ///
+/// **What the run does past the handover** (rung G.3b, attempt 3, after
+/// attempt 2's verifier found its doc's "the chain slack after the
+/// handover" read on the last frame only).  Past `q_s` C no longer needs
+/// the chain, but the stack is not held: until C reaches the coast's
+/// centre `q_c` ([`FrictionHandover::centre`], where the elastic's pull and
+/// the stack's weight equal B's drag), their sum exceeds `d_B`, so B keeps
+/// sliding and the drum's line keeps lowering it.  The motor pays the line
+/// out at its speed; the line goes slack, B falls ahead of the drum, the
+/// line catches it again and goes slack again (here slack from 0.6735 s,
+/// caught at 0.6875 to 0.6905 s with up to 0.43 N in the chain at C, slack
+/// again from 0.691 s).  The stall is in the second slack phase.
+///
 /// The answers are closed forms of the scene, each [`FrictionHandover`]'s
-/// or the statics after it:
+/// or a balance that holds on **every** frame past `q_s` the run gives
+/// (none is read on one frame chosen by the end's phase):
 ///
 /// - the steady lowering's balance at C and the **slack stroke** `q_s`,
 ///   [`FrictionHandover`]'s first two rows with their tolerances (the
 ///   capstan's turns enter only through e^(mu theta) in [`Hoist`]'s
 ///   tensions, which those derivations read from the scene);
-/// - **the chain slack after the handover**: past `q_s` C's balance would
-///   need the chain to push, so the chain is slack, and once the capstan
-///   lets go C rides on B, the chain's route (2 `q_B` - `q_C` and a
-///   constant) shortening with B's travel.  At the last frame, C past `q_s`
-///   (asserted), the chain's tension at C is 0 to the node rows'
+/// - **B slides at its drag**: C is above `q_c` at the end (asserted), so on
+///   every frame past `q_s` B moves (asserted, its rate over backward
+///   Euler's stuck resolution, 1e-12 m/s) and its joint's friction is its
+///   drag, `d_B`; the worst frame is read, to the friction row's
 ///   acceptance, `newton_tol`;
-/// - **B sliding at its drag**: B still moves at the last frame (asserted),
-///   so its joint slips and its friction is its drag, `d_B`, to the
-///   friction row's acceptance, `newton_tol`.
+/// - **C slides on B at its drag**: on every frame past `q_s` where C's rate
+///   on B is over that resolution its friction is `d_C`, the worst read, to
+///   `newton_tol` (where C sticks on B it is held, under `d_C`);
+/// - **B's fall while the line is slack**: on every pair of consecutive
+///   frames past `q_s` at both of which every line segment carries at most
+///   tau = (the line's inner nodes) `newton_tol` and C slides on B, the forces
+///   on B are its weight, its drag against its motion and C's sliding
+///   friction, all constant, so backward Euler's rate changes by exactly
+///   their sum over `m_B` a step and the frames' difference of `v_B` over
+///   their interval is `a_B` = g . a - sgn(`v_B`) `d_B` / `m_B` + sgn(`v_C` -
+///   `v_B`) `d_C` / `m_B` (g . a here, `d_B` = `d_C`).  The tolerance: B's
+///   momentum row, its joint's friction row and C's accept `newton_tol`
+///   each, and the line pulls each of B's vias by at most its two segments'
+///   tau; over `m_B`, with the frames' rates' rounding (2 eps |v| / dt, |v|
+///   taken as twice the drum's fastest line speed, r `w_max`).  At
+///   least ten such pairs are asserted (here 24, in two slack phases).  A
+///   frame pair the line catches B within is outside this by tens of m/s^2
+///   (the catch at 0.6875 s: +34 to +102 m/s^2 against -9.81).
 ///
 /// The row the stall decides is the run reaching its end: a run that stops
 /// is a failed row naming the stop ([`every_ladder_case_holds`]).
 struct HandoverCorner;
+
+impl HandoverCorner {
+    /// The tension every line segment carries at most on a frame the case
+    /// calls slack: the line's inner nodes' count times `newton_tol` (the
+    /// struct's doc).
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a node count, far inside f64's integers"
+    )]
+    fn slack_bound(hs: &Hoist, tol: f64) -> f64 {
+        (hs.p.len() - 2) as f64 * tol
+    }
+
+    /// The along-axis force the slack line may put on B at most: two
+    /// segments' bound at each of B's vias (the struct's doc).
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a node count, far inside f64's integers"
+    )]
+    fn line_on_b(hs: &Hoist, tol: f64) -> f64 {
+        let vias = hs.on[1..hs.on.len() - 1]
+            .iter()
+            .filter(|b| *b == "B")
+            .count();
+        2.0 * vias as f64 * Self::slack_bound(hs, tol)
+    }
+}
 
 impl Case for HandoverCorner {
     fn name(&self) -> &'static str {
@@ -3290,40 +3344,104 @@ impl Case for HandoverCorner {
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let hs = Hoist::of(scene);
         let tol = newton_tol_of(scene);
+        assert!(
+            FrictionHandover::centre(&hs) < FrictionHandover::slack(&hs),
+            "the coast's centre is past the slack stroke: the stack is not held at q_s"
+        );
         let mut ex = FrictionHandover.derive(scene, h);
         ex.truncate(2);
         ex.push(Expected {
-            quantity: "chain's tension at C at the end, past the slack stroke (N)",
-            value: 0.0,
+            quantity: "B's friction on every frame past q_s, sliding: its drag (N)",
+            value: hs.d_b,
             tol,
         });
         ex.push(Expected {
-            quantity: "B's friction at the end, sliding: its drag (N)",
-            value: hs.d_b,
+            quantity: "C's friction on every frame past q_s it slides on B: its drag (N)",
+            value: hs.d_c,
             tol,
+        });
+        // B moving down and C sliding down on it, the lowering's directions (asserted in read);
+        // the rates' rounding with |v| under twice the drum's fastest line speed
+        let dt = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        let vmax = FrictionHandover::wmax(&hs) * hs.r * 2.0;
+        ex.push(Expected {
+            quantity: "B's acceleration while the line is slack and C slides on B (m/s^2)",
+            value: hs.ga + (hs.d_b - hs.d_c) / hs.m_b,
+            tol: (3.0 * tol + Self::line_on_b(&hs, tol)) / hs.m_b + 2.0 * f64::EPSILON * vmax / dt,
         });
         ex
     }
     fn read(&self, out: &Out) -> Vec<f64> {
         let sc = &out.run.scene;
         let hs = Hoist::of(sc);
+        let tol = newton_tol_of(sc);
         let (balance, slack) = FrictionHandover::lowering_rows(out);
+        let t = &out.run.t;
         let qc = out.run.dof("q", "C");
-        let vb = out.run.dof("v", "B");
+        let (vb, vc) = (out.run.dof("v", "B"), out.run.dof("v", "C"));
         let n = qc.len();
+        let qs = FrictionHandover::slack(&hs);
+        let i0 = qc
+            .iter()
+            .position(|&q| q < qs)
+            .expect("C passes the slack stroke");
         assert!(
-            qc[n - 1] < FrictionHandover::slack(&hs),
-            "C is past the slack stroke at the end"
+            qc[n - 1] > FrictionHandover::centre(&hs),
+            "C is above the coast's centre at the end: the stack is not held"
         );
-        assert!(vb[n - 1].abs() > 1e-6, "B still slides at the end");
+        // backward Euler's stuck joint holds the rate at zero to the solve's resolution
+        let still = 1e-12;
+        assert!(
+            vb[i0..].iter().all(|v| v.abs() > still),
+            "B slides on every frame past q_s"
+        );
+        let worst = |xs: &mut dyn Iterator<Item = f64>, at: f64| {
+            xs.fold(at, |w, x| {
+                if (x - at).abs() > (w - at).abs() {
+                    x
+                } else {
+                    w
+                }
+            })
+        };
         let fr = out.run.a("friction");
-        let fb = fr.last()[out.run.idx("friction", "B|")];
-        vec![
-            balance,
-            slack,
-            FrictionHandover::chain_at_c(out)[n - 1],
-            fb.abs(),
-        ]
+        let (jb, jc) = (
+            out.run.idx("friction", "B|"),
+            out.run.idx("friction", "C|B"),
+        );
+        let fb = worst(&mut (i0..n).map(|i| fr.row(i)[jb].abs()), hs.d_b);
+        let sliding = |i: usize| (vc[i] - vb[i]).abs() > still;
+        let fc = worst(
+            &mut (i0..n).filter(|&i| sliding(i)).map(|i| fr.row(i)[jc].abs()),
+            hs.d_c,
+        );
+        // the frames where the line is slack and C slides on B
+        let tension = out.run.a("tension");
+        let line: Vec<usize> = (0..hs.p.len() - 1)
+            .map(|k| out.run.idx("segments", &format!("line:{k}")))
+            .collect();
+        let bound = Self::slack_bound(&hs, tol);
+        let free = |i: usize| sliding(i) && line.iter().all(|&j| tension.row(i)[j] <= bound);
+        let pairs: Vec<usize> = (i0..n - 1).filter(|&i| free(i) && free(i + 1)).collect();
+        assert!(
+            pairs.len() >= 10,
+            "at least ten frame pairs past q_s with the line slack and C sliding on B ({})",
+            pairs.len()
+        );
+        assert!(
+            pairs
+                .iter()
+                .all(|&i| [i, i + 1].iter().all(|&k| vb[k] < 0.0 && vc[k] < vb[k])),
+            "on them B moves down and C slides down on it"
+        );
+        let expected = hs.ga + (hs.d_b - hs.d_c) / hs.m_b;
+        let fall = worst(
+            &mut pairs
+                .iter()
+                .map(|&i| (vb[i + 1] - vb[i]) / (t[i + 1] - t[i])),
+            expected,
+        );
+        vec![balance, slack, fb, fc, fall]
     }
 }
 
