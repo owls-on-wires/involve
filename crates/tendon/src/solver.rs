@@ -94,10 +94,20 @@ const SMOOTH_CUT: f64 = 0.1;
 
 /// The smallest smoothing, as a share of `newton_tol` (rung G.3b): a node
 /// row smoothed by mu is off its exact law by at most mu at each of its two
-/// corners plus e^(mu theta) + 1 times the tension's mu on its two
-/// segments, so at a 14-turn capstan (e ~ 95, G.2's) by about 2 + 96 mu;
-/// at a thousandth of the tolerance that is a tenth of it, and smoothing
-/// finer buys nothing the exact acceptance can see.
+/// corners plus e^(`mu_f` theta) + 1 times the tension's mu on its two
+/// segments, (e^(`mu_f` theta) + 3) mu, `mu_f` the via's friction.  At a
+/// 7-turn capstan of `mu_f` 0.1
+/// (e^(0.1 2 pi 7) = 81.3, G.2's trace) that is 84.3 mu, at this floor
+/// under a tenth of the tolerance; at 14 turns (e^(0.1 2 pi 14) = 6611) it
+/// is 6614 mu, 6.6 times the tolerance, so there the smoothed system's zero
+/// is not the exact one to `newton_tol` (rung G.3b, attempt 2's verifier,
+/// note 7, which corrected this comment's 95).  Nothing is accepted on it:
+/// each iteration tests the exact residual first, and the step is the
+/// exact evaluation of an iterate that passes.  The floor itself is a
+/// measured choice, not a derived one: with it `handover_corner` and both of
+/// issue 0001's scenes are solved (attempt 2), and setting it to 1e-7 left
+/// the stops of `handover_corner` at 20 and 30 turns where they were (its
+/// verifier).
 const SMOOTH_FLOOR: f64 = 1e-3;
 
 /// A Newton trial: the iterate, and its residual, Jacobian and evaluation.
