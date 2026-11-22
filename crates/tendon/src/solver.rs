@@ -3798,7 +3798,8 @@ fn empty_eval() -> Eval {
 #[cfg(test)]
 mod tests {
     use super::{
-        Ctx, HALVINGS, NODE_DRAG, Rescue, SPLIT_ITERS, SPLIT_LEAST, SPLIT_TOL, Solver, steps_to,
+        Ctx, HALVINGS, NODE_DRAG, Rescue, SPLIT_ITERS, SPLIT_LEAST, SPLIT_TOL, Solver, smooth_max,
+        steps_to,
     };
     use crate::linalg::ulp;
     use crate::model::Model;
@@ -3977,6 +3978,97 @@ mod tests {
                 field(l, "passes") >= 1.0 && field(l, "newton") >= 1.0,
                 "{l}"
             );
+        }
+    }
+
+    /// Rung G.3b's guard: the rescue's third pass (`Rescue::Smooth`) is
+    /// counted and written.  `tests/ladders/handover_corner`, whose run G.3's
+    /// two passes stop at 0.692223 s, run in a child process with
+    /// `INVOLVE_TELEMETRY` set, as the test above runs `friction_handover`.
+    /// The test fails where the run stops, where `Counters::smoothed` is
+    /// zero, where the `solver.rescue` events with `passes` 3 and `solved`
+    /// 1 are not as many as `smoothed`, or where `smoothed` is more than
+    /// `rescued` (each smoothed step is one of the rescued ones).
+    #[test]
+    fn a_smoothed_rescue_is_counted_and_written_with_its_third_pass() {
+        const CHILD: &str = "smooth-child-";
+        const NAME: &str =
+            "solver::tests::a_smoothed_rescue_is_counted_and_written_with_its_third_pass";
+        let text = include_str!("../../../tests/ladders/handover_corner/scene.json");
+        let sc = involve_scene::Scene::parse(text, None).unwrap();
+        let tel_name = std::env::var_os("INVOLVE_TELEMETRY").map(|p| {
+            std::path::PathBuf::from(p)
+                .file_name()
+                .map(std::ffi::OsStr::to_owned)
+        });
+        if tel_name
+            .flatten()
+            .is_some_and(|n| n.to_string_lossy().starts_with(CHILD))
+        {
+            let r = crate::run(&sc, None, None).unwrap();
+            assert!(r.error.is_none(), "{:?}", r.error);
+            let c = r.solver.counters;
+            println!("counters {} {}", c.rescued, c.smoothed);
+            return;
+        }
+        let tel = std::env::temp_dir().join(format!("{CHILD}{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&tel);
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([NAME, "--exact", "--test-threads", "1", "--nocapture"])
+            .env("INVOLVE_TELEMETRY", &tel)
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{child:?}");
+        let out = String::from_utf8(child.stdout).unwrap();
+        let line = out
+            .split_once("counters ")
+            .and_then(|(_, rest)| rest.lines().next())
+            .unwrap_or_else(|| panic!("the child printed no counters: {out}"));
+        let mut it = line.split(' ');
+        let rescued: usize = it.next().unwrap().parse().unwrap();
+        let smoothed: usize = it.next().unwrap().parse().unwrap();
+        let text = std::fs::read_to_string(&tel).unwrap();
+        let _ = std::fs::remove_file(&tel);
+        let third = text
+            .lines()
+            .filter(|l| {
+                l.contains("\"name\": \"solver.rescue\"")
+                    && l.contains("\"passes\": 3")
+                    && l.contains("\"solved\": 1")
+            })
+            .count();
+        assert!(smoothed > 0, "the third pass was not counted");
+        assert!(
+            smoothed <= rescued,
+            "{smoothed} smoothed of {rescued} rescued"
+        );
+        assert_eq!(third, smoothed, "{text}");
+    }
+
+    /// `smooth_max` (rung G.3b): at mu = 0 max(0, z) and its one-sided
+    /// slope to the bit, so the exact evaluation is unchanged; for mu > 0
+    /// over max(0, z) by at most mu, exactly mu at the corner, and its slope
+    /// inside (0, 1).
+    #[test]
+    fn smooth_max_is_max_at_zero_and_within_mu_of_it() {
+        for z in [-3.0, -1e-300, 0.0, -0.0, 1e-300, 2.5, f64::NAN] {
+            let (m, w) = smooth_max(z, 0.0);
+            assert_eq!(m.to_bits(), z.max(0.0).to_bits(), "{z}");
+            assert_eq!(w, if z > 0.0 { 1.0 } else { 0.0 }, "{z}");
+        }
+        for mu in [1e-11, 1e-8, 1.0] {
+            let (m, w) = smooth_max(0.0, mu);
+            assert!((m - mu).abs() <= 4.0 * f64::EPSILON * mu, "{m} at mu {mu}");
+            assert!((w - 0.5).abs() <= f64::EPSILON);
+            for z in [-1e3 * mu, -mu, -1e-3 * mu, 1e-3 * mu, mu, 1e3 * mu] {
+                let (m, w) = smooth_max(z, mu);
+                let e = m - z.max(0.0);
+                assert!(
+                    e > 0.0 && e <= mu * (1.0 + 4.0 * f64::EPSILON),
+                    "{z} {mu}: {e}"
+                );
+                assert!(w > 0.0 && w < 1.0, "{z} {mu}: {w}");
+            }
         }
     }
 
