@@ -33,7 +33,9 @@ members = [
 exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
-# 1.7.0 (rung F.10, the spring in the viewer, the ladder cases as
+# 1.7.1 (rung G.4, the patch for issue 0001: a cascade's chain cords
+# going slack or coming taut across slides held by friction; 1.7.0 was
+# rung F.10's, the spring in the viewer, the ladder cases as
 # examples, sizes and colours from the scene, and the camera; 1.6.0 was
 # rung E.5's, the spring, the first capability to enter by its ladder;
 # 1.5.0 rung B.5's, the run file, the cable and the camera, a
@@ -50,7 +52,7 @@ exclude = ["fuzz", "vendor/tiny_http"]
 # masks that field as it masks summary.md's wall time, so a version bump
 # moves no golden (rung C.3 of goal-v1.4.0, which removed the hidden hook
 # that set the stamp back to the digests' 0.2.0).
-version = "1.7.0"
+version = "1.7.1"
 license = "Apache-2.0"
 # Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
 edition = "2024"
