@@ -304,6 +304,7 @@ const CASES: &[&dyn Case] = &[
     &SpringSlip,
     &FrictionHandover,
     &ChainCatch,
+    &HandoverCorner,
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -3086,6 +3087,36 @@ impl FrictionHandover {
         hs.m_c * (slowing + stretch)
     }
 
+    /// The steady lowering's two rows read from the run (the struct's
+    /// doc): the chain's tension at C less its statics at the first frame,
+    /// and the slack stroke its line through the two frames extends to.
+    /// Also [`HandoverCorner`]'s (rung G.3b).
+    fn lowering_rows(out: &Out) -> (f64, f64) {
+        let sc = &out.run.scene;
+        let hs = Hoist::of(sc);
+        let (_, ta, tb) = Self::frames(sc, step_of(sc));
+        let t = &out.run.t;
+        let at = |x: f64| {
+            t.iter()
+                .position(|&y| (y - x).abs() <= 1e-9)
+                .unwrap_or_else(|| panic!("a frame at {x}"))
+        };
+        let (ia, ib) = (at(ta), at(tb));
+        let qc = out.run.dof("q", "C");
+        let chain = Self::chain_at_c(out);
+        let balance = chain[ia] - hs.chain_end(qc[ia]);
+        let slope = (chain[ib] - chain[ia]) / (qc[ib] - qc[ia]);
+        (balance, qc[ib] - chain[ib] / slope)
+    }
+
+    /// The chain's tension at C, the line's last segment, every frame.
+    fn chain_at_c(out: &Out) -> Vec<f64> {
+        let last = Hoist::of(&out.run.scene).p.len() - 2;
+        out.run
+            .a("tension")
+            .col(out.run.idx("segments", &format!("line:{last}")))
+    }
+
     /// The coast's centre: P(`q_c`) + (`m_B` + `m_C`) (g . a) + `d_B` = 0.
     fn centre(hs: &Hoist) -> f64 {
         let target = -((hs.m_b + hs.m_c) * hs.ga + hs.d_b);
@@ -3165,24 +3196,9 @@ impl Case for FrictionHandover {
         let sc = &out.run.scene;
         let hs = Hoist::of(sc);
         let h = step_of(sc);
-        let (_, ta, tb) = Self::frames(sc, h);
-        let t = &out.run.t;
-        let at = |x: f64| {
-            t.iter()
-                .position(|&y| (y - x).abs() <= 1e-9)
-                .unwrap_or_else(|| panic!("a frame at {x}"))
-        };
-        let (ia, ib) = (at(ta), at(tb));
+        let (balance, slack) = Self::lowering_rows(out);
         let qc = out.run.dof("q", "C");
         let vb = out.run.dof("v", "B");
-        let last = hs.p.len() - 2;
-        let chain = out
-            .run
-            .a("tension")
-            .col(out.run.idx("segments", &format!("line:{last}")));
-        let balance = chain[ia] - hs.chain_end(qc[ia]);
-        let slope = (chain[ib] - chain[ia]) / (qc[ib] - qc[ia]);
-        let slack = qc[ib] - chain[ib] / slope;
         // the coast: the frames from the last one that moved back to the last crossing of the
         // centre, v there linear between its frames
         let n = qc.len();
@@ -3222,6 +3238,91 @@ impl Case for FrictionHandover {
             turn / recurrence - 1.0,
             fc + p + hs.m_c * hs.ga,
             fb + p + (hs.m_b + hs.m_c) * hs.ga,
+        ]
+    }
+}
+
+/// G.3b's case, the handover at a corner (rung G.3b, issue 0001's stall at
+/// 3.431337 s after G.3's rescue): [`FrictionHandover`]'s hoist with its
+/// capstan at 14 turns where that case's has 7, run to 0.7 s, just past the
+/// handover.  The stall's class: as the chain goes slack across the sliding
+/// slides, the chain's segment from the capstan to B's head comes to rest at
+/// its slack corner within one double of its strain (its route over its
+/// rest length 1 +- 2 ulp), while the residual stands on other rows (B's and
+/// C's momentum, 2.6e-7 N).  G.3's breakpoint search
+/// (`Solver::rescue_search`) stops at that corner every iteration (alpha
+/// ~6e-10), and on 1.7.0's solver with G.3's rescue the run stops at
+/// 0.692223 s, "the step does not converge" (and at 0.693006 s at half the
+/// step).  The issue's minimal scene stops at 3.431337 s the same way, on
+/// another cord's 0.93 mm segment (G.3b's notes, attempt 1's chain).  At 7
+/// turns the corner is not reached within a double and the case is
+/// [`FrictionHandover`]; at 11, 12 and 13 turns the scene runs on 1.7.0's
+/// solver too (rung G.3b's scan, its record).
+///
+/// The answers are closed forms of the scene, each [`FrictionHandover`]'s
+/// or the statics after it:
+///
+/// - the steady lowering's balance at C and the **slack stroke** `q_s`,
+///   [`FrictionHandover`]'s first two rows with their tolerances (the
+///   capstan's turns enter only through e^(mu theta) in [`Hoist`]'s
+///   tensions, which those derivations read from the scene);
+/// - **the chain slack after the handover**: past `q_s` C's balance would
+///   need the chain to push, so the chain is slack, and once the capstan
+///   lets go C rides on B, the chain's route (2 `q_B` - `q_C` and a
+///   constant) shortening with B's travel.  At the last frame, C past `q_s`
+///   (asserted), the chain's tension at C is 0 to the node rows'
+///   acceptance, `newton_tol`;
+/// - **B sliding at its drag**: B still moves at the last frame (asserted),
+///   so its joint slips and its friction is its drag, `d_B`, to the
+///   friction row's acceptance, `newton_tol`.
+///
+/// The row the stall decides is the run reaching its end: a run that stops
+/// is a failed row naming the stop ([`every_ladder_case_holds`]).
+struct HandoverCorner;
+
+impl Case for HandoverCorner {
+    fn name(&self) -> &'static str {
+        "handover_corner"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let hs = Hoist::of(scene);
+        let tol = newton_tol_of(scene);
+        let mut ex = FrictionHandover.derive(scene, h);
+        ex.truncate(2);
+        ex.push(Expected {
+            quantity: "chain's tension at C at the end, past the slack stroke (N)",
+            value: 0.0,
+            tol,
+        });
+        ex.push(Expected {
+            quantity: "B's friction at the end, sliding: its drag (N)",
+            value: hs.d_b,
+            tol,
+        });
+        ex
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let hs = Hoist::of(sc);
+        let (balance, slack) = FrictionHandover::lowering_rows(out);
+        let qc = out.run.dof("q", "C");
+        let vb = out.run.dof("v", "B");
+        let n = qc.len();
+        assert!(
+            qc[n - 1] < FrictionHandover::slack(&hs),
+            "C is past the slack stroke at the end"
+        );
+        assert!(vb[n - 1].abs() > 1e-6, "B still slides at the end");
+        let fr = out.run.a("friction");
+        let fb = fr.last()[out.run.idx("friction", "B|")];
+        vec![
+            balance,
+            slack,
+            FrictionHandover::chain_at_c(out)[n - 1],
+            fb.abs(),
         ]
     }
 }
@@ -5384,14 +5485,21 @@ fn books(case: &dyn Case) -> Vec<Row> {
 
 /// The cases committed red (`CONTRIBUTING.md`, "Adding a capability": the
 /// cases first, failing), with why: `every_ladder_case_holds` runs them and
-/// fails on them by name; the energy walk, which needs a run to finish,
-/// leaves them out until the solver answers them, and says so.  The rung
-/// that fixes the solver empties this list, and the walk then holds them
-/// like every case (goal-v1.7.1's item 3: "the energy walk over the new
-/// cases is green").
+/// prints their rows, and fails on a red case only when it no longer fails
+/// (rung G.3b, the owner's ruling of 2026-11-21: the fast tier stays green
+/// while a case waits for its fix, and the commit that fixes it must take
+/// it off this list); the energy walk, which needs a run to finish, leaves
+/// them out until the solver answers them, and says so.  The rung that
+/// fixes the solver empties this list, and the walk then holds them like
+/// every case (goal-v1.7.1's item 3: "the energy walk over the new cases is
+/// green").
 // rung G.3: emptied, the solver's rescue answering both of G.1's cases (friction_handover and
 // chain_catch, issue 0001's class), which the walk now holds like every case
-const RED: &[(&str, &str)] = &[];
+const RED: &[(&str, &str)] = &[(
+    "handover_corner",
+    "rung G.3b: the chain's segment at its slack corner within a double pins G.3's breakpoint \
+     search; the run stops at 0.692223 s",
+)];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
 /// bound and the records at every frame (but the [`RED`] cases').
@@ -5860,13 +5968,36 @@ fn every_ladder_case_holds() {
         t0.elapsed().as_secs_f64()
     );
     println!("{table}");
+    let red = |c: &str| RED.iter().any(|(n, _)| *n == c);
     let failed: Vec<String> = rows
         .iter()
-        .filter(|r| !r.pass())
+        .filter(|r| !r.pass() && !red(r.case))
         .map(|r| format!("{} {}", r.case, r.quantity))
         .collect();
     assert!(
         failed.is_empty(),
         "ladder rows outside their tolerance: {failed:?}"
     );
+    red_cases_still_fail(&rows);
+}
+
+/// Each [`RED`] case is a case (its folder and its harness entry) and still
+/// fails a row of `rows` (rung G.3b): a red case that passes is taken off
+/// the list in the commit that fixed it.
+fn red_cases_still_fail(rows: &[&Row]) {
+    for (name, why) in RED {
+        assert!(
+            CASES.iter().any(|c| c.name() == *name),
+            "RED names {name}, which is no case"
+        );
+        let still = rows.iter().any(|r| r.case == *name && !r.pass());
+        println!(
+            "red: {name} ({why}): {}",
+            if still { "still fails" } else { "passes" }
+        );
+        assert!(
+            still,
+            "{name} is listed in RED but every row of it passes: take it off the list"
+        );
+    }
 }
