@@ -47,10 +47,173 @@ version name (v1.3, say) is not always its release (1.2.1):
 | B | the run file, the cable and the camera | 1.5.0 | the 1.5.0 section |
 | E | the spring | 1.6.0 | the 1.6.0 section |
 | F | springs in the viewer | 1.7.0 | the 1.7.0 section |
+| G | a cascade's handover to friction (issue 0001) | 1.7.1 | the 1.7.1 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.7.1 - a cascade's handover to friction (tag `involve-v1.7.1`, 2026-11-22)
+
+The batch "a cascade's handover to friction" (rungs G.1-G.4), a patch for
+issue 0001, filed from radiant-strike-mk2: **a run stopped with "the step
+does not converge" as a cascade's chain cords went slack across sections
+held by friction.** The design was mk2 without its sheath's load. Its
+cycle stopped in the retraction, "the step does not converge at h =
+3.91e-07 s" at t = 2.734503 s, on 1.6.0 and 1.7.0 alike. The model says
+the run should go on: a cord whose route is shorter than its length is
+slack ("Cords"), and a slide whose cords stop pulling is held by its
+joint's friction ("Friction at a joint"). The reporter tried a finer
+step, damping on every cord and a looser tolerance, and each stopped too.
+
+What did not move: no golden byte, the scene format, the viewer and the
+protocol. A scene written for 1.7.0 reads, writes and runs the same; a
+run that never needs the fix below takes the same steps to the byte. No
+dependency was added or moved, and no budget moved.
+
+### The cause (rung G.2)
+
+Traced on the smallest red case's stalled step, Newton iterate by
+iterate (and on the issue's minimal scene at 2.734503 s, 88 unknowns).
+Where a cord goes slack, or comes taut, while cord still runs over its
+nodes, a node's equation changes piece across the corner where a segment
+carries nothing: on the slack side it is the node's drag, `NODE_DRAG` / h
+(a few 1e-3 N/m), on the taut side the corner segment's `EA` / L0 (6.95e4
+N/m on the issue's chains, 3.5e7 times the drag at h = 5e-5 s), and where
+the node's hold rule switches, its equation jumps by the node's slide
+over its compliance, |ds| (1/gam - cd): 0.233 N on `friction_handover`
+at the halving's floor. The semi-smooth Newton step lands on the
+other piece every time: its line search either crawls (29 of 30 full
+steps landed on a newly held row, abs(R) falling 1-2 % an iterate) or
+closes a period-2 cycle between the two pieces, and halving the step
+keeps both, since the jump scales with the slide and stays 2.3e7 times
+`newton_tol`. The Jacobian was right (a central difference of every
+friction and cord column at the stall agreed, its few outliers
+truncation), every direction was by LU, and the float floor was ruled
+out on the two handover stalls. On the reverse, a slack chain coming taut
+across stuck slides at a 14-turn capstan, the step's residual stood at
+0.088 of its own float floor, amplified by the capstan's e^(mu theta) =
+6611, the acceptance vetoed by stuck friction rows.
+
+### The ladder cases (rungs G.1 and G.3b)
+
+Committed red before the solver changed (ground rule 3), each with its
+derivation in its `derive` doc, each in the Static tier, and walked by
+the energy tier once green:
+
+- **`friction_handover`, the handover to friction.** Two slides
+  stacked, each with a constant drag, linked by chain cords over a
+  7-turn capstan and lowered by a motor's line against an elastic cord
+  whose pull falls through the chain's holding force. The chain goes
+  slack at the stroke the statics give (C's drag less its weight along
+  the axis), the pair coasts on the elastic cord by backward Euler's
+  Coulomb-oscillator recurrence, and comes to rest with each joint's
+  friction equal to the load above it. 1.7.0 stopped it at t = 0.6811 s.
+- **`chain_catch`, the reverse.** The line laid 0.5 mm slack over a
+  14-turn capstan comes taut across the stuck stack: the line carries
+  nothing before the catch, and after it each tension is the stall's
+  through each via's e^(mu theta) and the stuck slides' frictions hold.
+  1.7.0 stopped it at the catch, t = 0.509539 s.
+- **`handover_corner`** (G.3b): `friction_handover` at 14 turns, where a
+  chain segment comes to rest at its slack corner within one double of
+  its strain. Its rows hold on every frame past the handover: each slide
+  sliding at its drag, and the lower slide falling at g while the line is
+  slack and the upper slide slides on it. G.3's solver stopped it at
+  t = 0.692223 s.
+
+All three are shipped as examples (`examples/ladders/`, by
+`tools/run_examples.sh`), with their rows in `examples/README.md`.
+
+### The fix (rungs G.3 and G.3b)
+
+A step that fails at the halving's floor, its residual not at the float
+floor, is solved once more before the run stops: the **rescue**
+(`docs/model.md`, "The step"). It starts from the same guess, first with
+every node on its capstan law (no hold rule, so no jump where a segment
+crosses slack), then with the hold rule as before; each Newton step goes
+no further than where the first equation changes piece, and on with the
+other piece's slope; an equation already at float64's floor is not
+chased. Where both passes fail (a segment resting at its slack corner
+within one double of its strain), a third pass rounds every node's and
+every undamped segment's corner by a force mu and brings mu down as the
+residual falls (Chen-Harker-Kanzow-Smale smoothing with continuation).
+Every pass accepts the step on the unrounded equations only. The rescue
+acts only where the run would otherwise stop, so no step any run
+converged before moved. It is not silent: each rescue is a
+`solver.rescue` event under `INVOLVE_TELEMETRY` (the step, whether it
+was solved, its passes and its Newton iterations; `docs/cli.md`), held
+by `a_rescue_is_counted_and_written_as_a_solver_rescue_event` and
+`a_smoothed_rescue_is_counted_and_written_with_its_third_pass`.
+
+### The issue's scenes
+
+| scene | binary | ends or stops | steps | halved | rescues (solved) | wall |
+|---|---|---|---|---|---|---|
+| minimal | 1.7.0 | stops at 2.734503 s | 27350 | 12 | - | 16.7 s |
+| minimal | G.3's two passes | stops at 3.431337 s | 35346 | 1035 | 647 (646) | 58.2 s |
+| minimal | 1.7.1 | ends at 4.548 s, 4549 frames | 57499 | 12019 | 8506 (8506) | 806.3 s |
+| large | 1.7.0 | stops at 2.734503 s | 27350 | 12 | - | 18.2 s |
+| large | 1.7.1's solver (G.3b) | ends at 4.548 s, 4549 frames | 57499 | 12019 | 8506 (8506) | 843.9 s |
+
+The minimal scene's 1.7.1 row is G.4's, from `cargo build --release` at
+the version bump (with
+`INVOLVE_TELEMETRY`: 7252 rescues solved by the first pass, 276 by the
+second and 978 by the third; 1179916 Newton iterations); the other rows
+are the record's (rungs G.3 and G.3b, the same host, the large scene
+being mk2's full scene, the issue's own file). The cost
+is the halving cascade over 3.487 to 3.5005 s: 12019 halvings, 7789 steps
+accepted at float64's floor and 8506 rescues at the halving's floor. No
+golden run has such a step.
+
+### The close (rung G.4)
+
+- The version is 1.7.1 (the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock`, by `cargo update --workspace --offline`). README's
+  release names are 1.7.1's.
+- The five examples were packed again, and `tools/run_examples.sh` wrote
+  every run and ladder scene after the bump. It printed "total of the
+  runs 2434196 bytes 22 runs; 39 of 39 files new or moved" (by their
+  version stamp; the three new cases' six files among them); a second
+  run printed 0 of 39. One ladder row's size in `examples/README.md`
+  followed its run (loaded_wrap, 16.7 KB to 16.6 KB).
+- `docs/cli.md` was regenerated by `tools/gen_format_docs.sh` (its
+  version; the other pages it writes did not move), and the docs
+  archive is packed by `tools/pack_docs.sh` from it.
+
+### What moved
+
+No golden byte. `regen-golden --rung G.4 --cause close --dry-run` at
+266f3cbd, the batch's last commit before the version bump, printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 266f3cbd6eb3)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) No `involve limits` key, scene
+field or protocol answer moved.
+
+### Known limits
+
+- **A run that needs the rescue can be slow.** The issue's minimal scene
+  runs home in 806.3 s, where 1.7.0 stopped after 16.7 s: almost all of
+  it in the 14 ms of the handover's cascade above.
+- **Two of the reporter's three variants still stop**, each later than
+  on 1.7.0, neither traced: damping 0.002 s on every cord stops at
+  t = 1.429102 s in the extension (1.7.0: 1.426450 s; the third pass
+  does not solve it), and a step of 1e-5 s stops at t = 3.213860 s at
+  h = 3.91e-8 s (1.7.0: 2.584994 s). The third, `newton_tol` 1e-6, runs
+  to its end (1.7.0 stopped it at 2.832909 s). The scene as built, with
+  its default step and tolerance, runs.
+- **A higher capstan amplification still stops**: `handover_corner` at
+  20 turns stops at t = 0.687584 s and at 30 turns at 0.671187 s. The
+  class is covered at the issue's 7 turns and the cases' 14.
+- **The third pass's floor on mu is measured, not derived**: at 14 turns
+  the rounded system's zero can lie 6.6 `newton_tol` from the exact one.
+  No step is accepted on the rounded system.
+- summary.md and the run's line on stdout do not count the rescues; only
+  `INVOLVE_TELEMETRY` does.
 
 ## 1.7.0 - springs in the viewer (tag `involve-v1.7.0`, 2026-11-20)
 
