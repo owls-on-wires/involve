@@ -5995,6 +5995,78 @@ fn a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_h_and_its_halves()
     }
 }
 
+/// Rung H.3's guard on issue 0001's crawl (1.7.2): `handover_corner`'s
+/// handover, where every clock step's first solve fails at h and fails the
+/// same way at each halving, may cost at most `solver.halvings` halvings for
+/// each clock step that failed at h, one path down the step's halving tree,
+/// not the tree.  1.7.1 walked the tree: each failed leaf halved to the floor
+/// and rescued there, 2271 halvings over its 133 failed clock steps, 17 a
+/// step against the bound's 8.  Since H.3 a rescue that solved arms the run,
+/// and a step failing at depth 1 is rescued there (the solver's
+/// `RESCUE_ARMED`), so a crawl's clock step halves once.  The run is the
+/// case's own, with `INVOLVE_TELEMETRY` set: the failed clock steps are the
+/// `solver.stall` events whose step is the scene's to the bit (each clock
+/// step's first solve at depth 0), the halvings summary.md's count; nothing
+/// is a literal.  The run must still rescue, or the bound guards nothing.
+#[test]
+fn handover_corners_crawl_halves_each_failed_clock_step_at_most_solver_halvings_times() {
+    let name = "handover_corner";
+    let scene = folder(name).join("scene.json");
+    let h = step_of(&loads(&std::fs::read_to_string(&scene).unwrap()).unwrap());
+    let out = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "ladders-crawl");
+    let tel = out.with_extension("jsonl");
+    let _ = std::fs::remove_file(&tel);
+    let o = Command::new(BIN)
+        .arg("run")
+        .arg(&scene)
+        .arg("--out")
+        .arg(&out)
+        .args(flags(name))
+        .env("INVOLVE_TELEMETRY", &tel)
+        .output()
+        .expect("the binary runs");
+    assert!(
+        o.status.success(),
+        "{name}: involve run exit {:?}\n{}",
+        o.status.code(),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let halvings = read_run(&scene, &out, 0.0).halvings;
+    let text = std::fs::read_to_string(&tel).unwrap();
+    let (mut failed, mut rescues) = (0usize, 0usize);
+    for line in text.lines() {
+        let ev = loads(line).unwrap();
+        let v = ev.get("value").unwrap();
+        match ev.get("name").and_then(Json::as_str) {
+            Some("solver.stall") if num(v.get("h").unwrap()).to_bits() == h.to_bits() => {
+                failed += 1;
+            }
+            Some("solver.rescue") => rescues += 1,
+            _ => {}
+        }
+    }
+    let _ = std::fs::remove_dir_all(&out);
+    let _ = std::fs::remove_file(&tel);
+    assert!(
+        rescues > 0 && failed > 0,
+        "{name} no longer crawls into the rescue ({rescues} rescues, {failed} failed clock steps): the guard needs a case that does"
+    );
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the limit is a small whole count, printed as one"
+    )]
+    let per = limit("halvings") as usize;
+    println!(
+        "{name}: {halvings} halvings over {failed} clock steps that failed at h ({rescues} rescues); bound {per} x {failed} = {}",
+        per * failed
+    );
+    assert!(
+        halvings <= per * failed,
+        "{name}: {halvings} halvings over {failed} clock steps that failed at h, over {per} each: the crawl is back"
+    );
+}
+
 // -- the harness -----------------------------------------------------------------------------------------
 
 #[test]

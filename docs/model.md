@@ -1013,12 +1013,22 @@ every equation balances there, by Newton's method.
   segment's corner by a force mu, so a step goes across a corner instead
   of stopping at it, and brings mu down as the residual falls; the step
   is still accepted only on
-  the unrounded equations, as above. It acts only where
+  the unrounded equations, as above. It acts first where
   the run would otherwise stop, so a run that never needs it is
-  unchanged to the byte; each rescue is a `solver.rescue` event under
-  `INVOLVE_TELEMETRY` (the step's start and length, whether it was
-  solved, how many passes it took, all three where the rounding ran,
-  and its Newton iterations), and a rescued step accepted
+  unchanged to the byte. Once it has solved a step, the run is armed
+  for as many clock steps after it as half the clock's step holds
+  steps at the floor, and each rescue
+  that solves arms it anew: while armed, a step that fails at half the
+  clock's step or less goes to the rescue at that length before it is
+  halved again (1.7.2: through a handover every step failed the same
+  way at each halving, and was halved to the floor and rescued leaf by
+  leaf, minutes for a few milliseconds of the run; the clock's own step
+  is still halved once first, so a step straddling the instant a
+  segment goes slack is split there). Each rescue is a `solver.rescue`
+  event under `INVOLVE_TELEMETRY` (the step's start and length, over
+  the floor's for a rescue the arming gave, whether it was solved, how
+  many passes it took, all three where the rounding ran, and its Newton
+  iterations), and a rescued step accepted
   with an equation left at float64's floor (not one that converged under
   `newton_tol`) counts among the steps accepted at float64's resolution.
 - When the Jacobian is singular (a pivot under `solver.singular_pivot`
@@ -1106,12 +1116,21 @@ INVOLVE_TELEMETRY), `a_smoothed_rescue_is_counted_and_written_with_its_third_pas
 (the third pass counted, and written with all three passes),
 `smooth_max_is_max_at_zero_and_within_mu_of_it` (the rounding within mu
 of its corner, and none in the unrounded equations),
+`a_solved_rescue_arms_the_run_at_rescue_depth_for_rescue_armed_clock_steps`
+(the arming, derived from a scene's step and the halvings: no rescue
+before the floor until one has solved, none at the clock's own step,
+each within its clock steps of the last, fewer halvings than unarmed),
+`handover_corners_crawl_halves_each_failed_clock_step_at_most_solver_halvings_times`
+(a crawl's clock step halved no more times than the halving allows
+along one path down its tree, where 1.7.1 halved handover_corner's
+crawl to the floor leaf by leaf),
 `every_ladder_case_holds` and
 `the_energy_balance_holds_on_every_ladder_case` (the ladder cases
 friction_handover and chain_catch: a chain letting go of slides held by their drag, and a
 slack chain coming taut across stuck slides, both run through their
 rescued steps; handover_corner: the chain letting go with a segment
-resting at its slack corner, run through its third pass).
+resting at its slack corner, run through the rescues the arming gives;
+unarmed, as 1.7.1 ran it, through its third pass).
 
 ## The start checks
 

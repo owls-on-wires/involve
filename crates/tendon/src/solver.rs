@@ -80,6 +80,37 @@ use crate::{Error, RunOut};
 /// (1.1e-3 to 2.6e-6 N on its last iterate) when 30 ran out.
 const RESCUE_NEWTON: usize = 4;
 
+/// The depth at which an armed run gives a failed step to the rescue
+/// before halving it deeper (rung H.3, 1.7.2: [`RESCUE_ARMED`]): one
+/// halving first.  At depth 0, the clock's own step, the rescue misses one
+/// of the ladder's derived rows (rung H.1's trace: `handover_corner`
+/// rotated and translated, B's acceleration while the line is slack, an
+/// error of 2.44e-3 m/s^2 against a tolerance of 5.9e-5): a step that
+/// straddles a slack instant has to be split once, which the halving does;
+/// at depth 1 every row holds.  The smallest depth the ladder holds at, not
+/// a tunable.
+const RESCUE_DEPTH: usize = 1;
+
+/// The clock steps a solved rescue arms the run for (rung H.3, 1.7.2,
+/// issue 0001's crawl): within this many clock steps after a step the
+/// rescue solved, a step that fails at [`RESCUE_DEPTH`] or deeper is given
+/// to the rescue at that depth before it is halved again, and each rescue
+/// that solves arms the run anew.  `2^(HALVINGS - 1)`: a rescue at depth 1
+/// stands in for the subtree of `2^(HALVINGS - 1)` floor steps that 1.7.1
+/// walked under it, and the run stays armed for as many clock steps.
+///
+/// Why (rung H.1's trace): through the cascade's handover to the slides'
+/// friction every step fails Newton at h and at each halving the same way
+/// (its stall's residual does not fall with h), so 1.7.1 halved each one to
+/// the floor and rescued every leaf: the minimal scene's 14 ms window cost
+/// 716 s of its 803 s, in 6962 leaf rescues and 16463 failed first solves.
+/// The rescue solves those steps at depth 1 as well (205 of 206 probed).
+/// Armed only by a rescue that solved, so a run that never needs the
+/// rescue (every golden run: none rescues) takes every step as before; H.1
+/// measured 10 and 100 clock steps the same and an unarmed rescue-first
+/// rule dearer, the choice here inside that flat range.
+const RESCUE_ARMED: usize = 1 << (HALVINGS - 1);
+
 /// The bisections that locate where the active set changes along Newton's
 /// direction (rung G.3, the rescue's breakpoint step): the step's share
 /// halves each time, and 64 reach adjacent doubles from [0, 1] (a double's
@@ -383,6 +414,14 @@ pub struct Counters {
     /// `rescued`'s summary.md line (rung H.2), and only there; each is a
     /// `solver.rescue` event with `passes` 3 under `INVOLVE_TELEMETRY`.
     pub smoothed: usize,
+    /// Of `rescued`, the steps the rescue solved before the halving's floor
+    /// (rung H.3, 1.7.2: at `RESCUE_DEPTH` or deeper, within
+    /// `RESCUE_ARMED` clock steps of a rescue that solved); each is a
+    /// `solver.rescue` event whose `h` is over the floor's under
+    /// `INVOLVE_TELEMETRY`.  Not written to summary.md or stdout apart from
+    /// `rescued`, which it is part of; zero on every run that never needs
+    /// the rescue.
+    pub early: usize,
 }
 
 /// The tendon mode's solver for one scene (`TendonSolver`).
@@ -470,6 +509,18 @@ pub struct Solver {
     /// Whether the step is being solved by the rescue, and which pass
     /// (rung G.3, `Solver::rescue`); `Rescue::Off` everywhere else.
     rescue: Rescue,
+    /// The clock steps the run is still armed for (rung H.3,
+    /// [`RESCUE_ARMED`]): set to `rescue_armed + 1` by a rescue that solved
+    /// (the rest of its own clock step, and `rescue_armed` after it), counted
+    /// down at each clock step's start ([`Solver::step`]), the rescue tried
+    /// at [`RESCUE_DEPTH`] while it is not zero.  Zero until the run's first
+    /// rescue, and always where `rescue_armed` is 0.
+    armed: usize,
+    /// The clock steps a solved rescue arms the run for: [`RESCUE_ARMED`];
+    /// unit tests set it to 0 to run a case as 1.7.1 did (the third pass's
+    /// guard, `a_smoothed_rescue_is_counted_and_written_with_its_third_pass`,
+    /// and the arming's own test).
+    pub(crate) rescue_armed: usize,
     /// The smoothing of the rescue's third pass (rung G.3b,
     /// `Solver::smooth_newton`), in N: the `mu` of `smooth_max`, applied to
     /// every node row's two corners and every undamped segment's tension
@@ -1001,6 +1052,8 @@ impl Solver {
             counters: Counters::default(),
             floor_ok: false,
             rescue: Rescue::Off,
+            armed: 0,
+            rescue_armed: RESCUE_ARMED,
             smooth: 0.0,
             sig: Vec::new(),
             seg_prev: Vec::new(),
@@ -2757,6 +2810,8 @@ impl Solver {
     ///
     /// Newton fails at the smallest step the halving allows.
     pub fn step(&mut self, h: f64, t1: f64, depth: usize) -> Result<(), Error> {
+        // one clock step of the arming spent (rung H.3, `RESCUE_ARMED`)
+        self.armed = self.armed.saturating_sub(1);
         self.step_in(h, t1, depth, &[])
     }
 
@@ -2783,13 +2838,25 @@ impl Solver {
         };
         // the rescue (rung G.3) where the run would stop for the step's sake alone: a segment
         // within one step of running out stops it first, as before (rung S.1); not under the
-        // test hook that leaves the positions' reach out (`positions_reach`)
+        // test hook that leaves the positions' reach out (`positions_reach`).  Since rung H.3
+        // also at RESCUE_DEPTH or deeper while a rescue that solved has the run armed
+        // (`RESCUE_ARMED`): issue 0001's crawl, every leaf of each step's halving tree rescued
         if res.is_none()
-            && depth >= HALVINGS
+            && (depth >= HALVINGS || (self.armed > 0 && depth >= RESCUE_DEPTH))
             && self.positions_reach
             && self.running_out().is_none()
         {
             res = self.rescue(h, t1, &warm0)?;
+            if res.is_some() {
+                // this clock step's own rest, and `rescue_armed` after it (`step` counts down at
+                // each clock step's start); none at all where it is 0
+                if self.rescue_armed > 0 {
+                    self.armed = self.rescue_armed + 1;
+                }
+                if depth < HALVINGS {
+                    self.counters.early += 1;
+                }
+            }
         }
         if let Some((ev, ctx)) = res {
             // a segment whose crossing is located within `SPLIT_LEAST` of an end is taken as taut
@@ -2875,7 +2942,11 @@ impl Solver {
     ///
     /// It acts only where today's solve fails at the floor, so no step any
     /// run commits without it is decided differently, and no golden byte
-    /// moves (ruling 4 of the 1.7.1 batch).  Not silent: each rescue is
+    /// moves (ruling 4 of the 1.7.1 batch).  Since rung H.3 (1.7.2) also
+    /// above the floor, at `RESCUE_DEPTH` or deeper, where a rescue that
+    /// solved has the run armed (`RESCUE_ARMED`): still only in a run that
+    /// has already needed it at the floor, so every run that never does
+    /// (every golden run) is as before.  Not silent: each rescue is
     /// counted ([`Counters::rescued`], which summary.md and the run's stdout
     /// line say since rung H.2) and is a `solver.rescue` event under
     /// `INVOLVE_TELEMETRY` (the step's start and length, whether it was
@@ -3811,8 +3882,8 @@ fn empty_eval() -> Eval {
 #[cfg(test)]
 mod tests {
     use super::{
-        Ctx, HALVINGS, NODE_DRAG, Rescue, SPLIT_ITERS, SPLIT_LEAST, SPLIT_TOL, Solver, smooth_max,
-        steps_to,
+        Ctx, HALVINGS, NODE_DRAG, RESCUE_ARMED, RESCUE_DEPTH, Rescue, SPLIT_ITERS, SPLIT_LEAST,
+        SPLIT_TOL, Solver, smooth_max, steps_to,
     };
     use crate::linalg::ulp;
     use crate::model::Model;
@@ -3994,10 +4065,26 @@ mod tests {
         }
     }
 
+    /// `sc` run to its end with the rescue's arming off (rung H.3,
+    /// `Solver::rescue_armed` 0: 1.7.1's rule, the rescue at the floor and
+    /// nowhere else), its counters; the run must reach its end and rescue
+    /// nothing above the floor.
+    fn unarmed(sc: &involve_scene::Scene) -> super::Counters {
+        let mut p = crate::run::prepare(sc, None, None).unwrap();
+        p.solver_mut().rescue_armed = 0;
+        let r = p.run(&mut |_: &Solver, _: bool| {}, &mut |_: &Solver| None);
+        assert!(r.error.is_none(), "{:?}", r.error);
+        let c = r.solver.counters;
+        assert_eq!(c.early, 0, "unarmed, a rescue above the floor: {c:?}");
+        c
+    }
+
     /// Rung G.3b's guard: the rescue's third pass (`Rescue::Smooth`) is
     /// counted and written.  `tests/ladders/handover_corner`, whose run G.3's
     /// two passes stop at 0.692223 s, run in a child process with
-    /// `INVOLVE_TELEMETRY` set, as the test above runs `friction_handover`.
+    /// `INVOLVE_TELEMETRY` set, as the test above runs `friction_handover`,
+    /// with the rescue's arming off (rung H.3, `Solver::rescue_armed` 0: armed,
+    /// the first pass answers every step at depth 1 and none reaches the third).
     /// The test fails where the run stops, where `Counters::smoothed` is
     /// zero, where the `solver.rescue` events with `passes` 3 and `solved`
     /// 1 are not as many as `smoothed`, or where `smoothed` is more than
@@ -4018,9 +4105,10 @@ mod tests {
             .flatten()
             .is_some_and(|n| n.to_string_lossy().starts_with(CHILD))
         {
-            let r = crate::run(&sc, None, None).unwrap();
-            assert!(r.error.is_none(), "{:?}", r.error);
-            let c = r.solver.counters;
+            // unarmed (rung H.3): since the rescue is tried at depth 1 after a rescue, its first
+            // pass answers every one of the case's steps and the third pass is not reached; run as
+            // 1.7.1 ran it, the third pass is still what carries the case past 0.692223 s
+            let c = unarmed(&sc);
             println!("counters {} {}", c.rescued, c.smoothed);
             return;
         }
@@ -4056,6 +4144,130 @@ mod tests {
             "{smoothed} smoothed of {rescued} rescued"
         );
         assert_eq!(third, smoothed, "{text}");
+    }
+
+    /// Rung H.3's guard (1.7.2, issue 0001's crawl): a solved rescue arms
+    /// the run, and an armed run gives a step that fails at `RESCUE_DEPTH`
+    /// or deeper to the rescue there, for `RESCUE_ARMED` clock steps.
+    /// `tests/ladders/handover_corner`, whose handover 1.7.1 crawled through
+    /// (every failed clock step halved to the floor and each leaf rescued),
+    /// run in a child process with `INVOLVE_TELEMETRY` set, as the tests
+    /// above run their cases.  Everything is derived from the scene's step h
+    /// and the constants: each `solver.rescue` event's step is h / 2^d to
+    /// the bit with d from `RESCUE_DEPTH` to `HALVINGS` (never the clock's
+    /// own step); the run's first rescue is at the floor (nothing arms a run
+    /// before a rescue); a rescue above the floor starts under
+    /// `(RESCUE_ARMED + 1) h` after the solved rescue before it (the rescue's
+    /// own clock step and `RESCUE_ARMED` after it); `Counters::early` is the
+    /// events above the floor, and not zero.  The same case unarmed
+    /// (`rescue_armed` 0, in this process, no telemetry: 1.7.1's rule) has
+    /// no rescue above the floor and halves more steps than the armed run.
+    #[test]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a halving depth and RESCUE_ARMED, small integers: exact in f64"
+    )]
+    fn a_solved_rescue_arms_the_run_at_rescue_depth_for_rescue_armed_clock_steps() {
+        const CHILD: &str = "armed-child-";
+        const NAME: &str = "solver::tests::a_solved_rescue_arms_the_run_at_rescue_depth_for_rescue_armed_clock_steps";
+        let text = include_str!("../../../tests/ladders/handover_corner/scene.json");
+        let sc = involve_scene::Scene::parse(text, None).unwrap();
+        let tel_name = std::env::var_os("INVOLVE_TELEMETRY").map(|p| {
+            std::path::PathBuf::from(p)
+                .file_name()
+                .map(std::ffi::OsStr::to_owned)
+        });
+        if tel_name
+            .flatten()
+            .is_some_and(|n| n.to_string_lossy().starts_with(CHILD))
+        {
+            let r = crate::run(&sc, None, None).unwrap();
+            assert!(r.error.is_none(), "{:?}", r.error);
+            let c = r.solver.counters;
+            println!(
+                "counters {} {} {} {:e}",
+                c.rescued, c.early, c.halvings, r.solver.model.h
+            );
+            return;
+        }
+        let field = |line: &str, key: &str| -> f64 {
+            let at = line.find(&format!("\"{key}\": ")).unwrap() + key.len() + 4;
+            let rest = &line[at..];
+            rest[..rest.find([',', '}']).unwrap()].parse().unwrap()
+        };
+        let tel = std::env::temp_dir().join(format!("{CHILD}{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&tel);
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([NAME, "--exact", "--test-threads", "1", "--nocapture"])
+            .env("INVOLVE_TELEMETRY", &tel)
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{child:?}");
+        let out = String::from_utf8(child.stdout).unwrap();
+        let line = out
+            .split_once("counters ")
+            .and_then(|(_, rest)| rest.lines().next())
+            .unwrap_or_else(|| panic!("the child printed no counters: {out}"));
+        let mut it = line.split(' ');
+        let mut next = || it.next().unwrap();
+        let rescued: usize = next().parse().unwrap();
+        let early: usize = next().parse().unwrap();
+        let halvings: usize = next().parse().unwrap();
+        let h: f64 = next().parse().unwrap();
+        let text = std::fs::read_to_string(&tel).unwrap();
+        let _ = std::fs::remove_file(&tel);
+        let events: Vec<&str> = text
+            .lines()
+            .filter(|l| l.contains("\"name\": \"solver.rescue\""))
+            .collect();
+        assert!(
+            !events.is_empty(),
+            "handover_corner no longer rescues: {text}"
+        );
+        // each event's depth, its step read back to the bit against h / 2^d
+        let depth = |l: &str| -> usize {
+            let hl = field(l, "h");
+            (RESCUE_DEPTH..=HALVINGS)
+                .find(|&d| (h / f64::from(1_u32 << d)).to_bits() == hl.to_bits())
+                .unwrap_or_else(|| panic!("{l}: not h / 2^d for d in {RESCUE_DEPTH}..={HALVINGS}"))
+        };
+        assert_eq!(
+            depth(events[0]),
+            HALVINGS,
+            "the first rescue armed by nothing: {}",
+            events[0]
+        );
+        let mut solved_at: Option<f64> = None;
+        let mut above = 0;
+        for l in &events {
+            let (t, d) = (field(l, "t"), depth(l));
+            if d < HALVINGS {
+                above += 1;
+                let last = solved_at.unwrap_or_else(|| panic!("{l}: above the floor, unarmed"));
+                assert!(
+                    t - last < (RESCUE_ARMED + 1) as f64 * h,
+                    "{l}: {} s after the last solved rescue, armed for {RESCUE_ARMED} clock steps of {h:e} s",
+                    t - last
+                );
+            }
+            if (field(l, "solved") - 1.0).abs() < 0.5 {
+                solved_at = Some(t);
+            }
+        }
+        assert!(
+            early > 0,
+            "no rescue above the floor: the arming did not act"
+        );
+        assert_eq!(early, above, "{events:?}");
+        assert!(early <= rescued, "{early} early of {rescued} rescued");
+        // 1.7.1's rule on the same case, for the halvings the arming saves
+        let c = unarmed(&sc);
+        assert!(c.rescued > 0, "unarmed: {c:?}");
+        assert!(
+            halvings < c.halvings,
+            "armed {halvings} halvings, unarmed {}",
+            c.halvings
+        );
     }
 
     /// `smooth_max` (rung G.3b): at mu = 0 max(0, z) and its one-sided

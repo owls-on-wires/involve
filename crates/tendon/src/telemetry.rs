@@ -25,7 +25,9 @@
 //! the balance; `involve_tendon::NodeTerms`), and each step the solver's
 //! rescue was given at the halving's floor (`solver.rescue`, rung G.3: the
 //! step's start and length, whether it was solved, the passes and the Newton
-//! iterations it spent; `Solver::rescue`).
+//! iterations it spent; `Solver::rescue`), and since rung H.3 each step it
+//! was given above the floor while a rescue that solved had the run armed
+//! (the same event, its length over the floor's: `RESCUE_ARMED`).
 
 use std::fmt::Write as _;
 use std::io::Write as _;

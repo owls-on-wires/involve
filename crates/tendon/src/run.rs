@@ -159,6 +159,14 @@ impl Prepared {
         &self.solver
     }
 
+    /// The solver at its lay, to change before the first step: a unit test
+    /// runs a case with the rescue's arming off (rung H.3,
+    /// `Solver::rescue_armed`), as 1.7.1 ran it.
+    #[cfg(test)]
+    pub(crate) fn solver_mut(&mut self) -> &mut Solver {
+        &mut self.solver
+    }
+
     /// The frames the run records if it runs to its end: the first and one
     /// per output interval after it.
     #[must_use]
