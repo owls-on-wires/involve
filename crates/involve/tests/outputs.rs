@@ -691,3 +691,76 @@ fn every_tendon_array_is_plotted_or_listed_with_its_reason() {
         not_plotted.len()
     );
 }
+
+/// Rung H.2 (1.7.2's item 4): a run the rescue solved steps of says so,
+/// in summary.md (the steps it solved and how many of those its third pass
+/// did) and in `, N rescued` on its stdout line, both N the count of
+/// `solver.rescue` events with `solved` 1 in that run's telemetry and the
+/// third pass's the count of those with `passes` 3 (none taken from a
+/// literal).  `handover_corner` rescues at its handover (G.3's case for the
+/// rescue); it runs in its own child with `INVOLVE_TELEMETRY` naming a file
+/// in the scratch folder, since telemetry is opened once a process.  A run
+/// that never rescues prints neither (`the_rescue_line_is_said_only_when_a_
+/// step_was_rescued` in the output crate; no golden summary.md moves).
+#[test]
+fn a_rescued_run_counts_its_rescues_in_summary_and_on_stdout() {
+    let dir = scratch("rescued");
+    let out = dir.join("out");
+    let tele = dir.join("telemetry.jsonl");
+    let scene = involve_testkit::repo_root().join("tests/ladders/handover_corner/scene.json");
+    let o = Command::new(env!("CARGO_BIN_EXE_involve"))
+        .args(["run", "--no-check"])
+        .arg(&scene)
+        .arg("--out")
+        .arg(&out)
+        .env("INVOLVE_TELEMETRY", &tele)
+        .output()
+        .expect("the binary runs");
+    let stdout = String::from_utf8_lossy(&o.stdout).into_owned();
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{stdout}{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let (mut solved, mut third) = (0usize, 0usize);
+    let text = std::fs::read_to_string(&tele).unwrap();
+    for line in text.lines() {
+        let ev = loads(line).unwrap();
+        if ev.get("name").and_then(Json::as_str) != Some("solver.rescue") {
+            continue;
+        }
+        let v = ev.get("value").unwrap();
+        let int = |k: &str| v.get(k).and_then(Json::as_f64).unwrap();
+        // a run that reached its end had every rescue solve its step: an
+        // unsolved one stops the run
+        assert!((int("solved") - 1.0).abs() < f64::EPSILON, "{line}");
+        solved += 1;
+        if (int("passes") - 3.0).abs() < f64::EPSILON {
+            third += 1;
+        }
+    }
+    assert!(
+        solved > 0,
+        "handover_corner no longer rescues: the test needs a case that does"
+    );
+    // the counts, without the output path (the scratch folder's name says
+    // "rescued" too)
+    let line = stdout.lines().last().unwrap().split(" -> ").next().unwrap();
+    assert!(line.contains(&format!(", {solved} rescued), ")), "{line}");
+    assert_eq!(line.matches("rescued").count(), 1, "{line}");
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    let want = format!(
+        "- {} solved by the rescue at the halving's floor ({third} of them by its third pass)",
+        involve_cli::counted(solved, "step")
+    );
+    assert_eq!(
+        summary
+            .lines()
+            .filter(|l| l.contains("rescue"))
+            .collect::<Vec<_>>(),
+        vec![want.as_str()],
+        "{summary}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
