@@ -1,8 +1,14 @@
 # One line a rung, in the order they passed: the rung's name (a label in
-# CHANGELOG.md, whose opening table maps each letter to its release),
-# the wall time in seconds of the rung's closing test gate on the
-# development machine, and the commit that gate ran at. Read as a record,
-# not a budget (tests/budgets.toml holds those).
+# CHANGELOG.md, whose opening table maps each letter to its release), a
+# wall time in seconds on the development machine, and the commit it was
+# measured at. What the seconds measure is not the same down the file:
+# each block's comment names what its rows measured, and the rows above
+# the first such comment (R.0 to C.5b) are the wall time of the rung's
+# closing test gate (C.5b's gate was a ladders walk). Rows of two blocks
+# compare only where the comments name the same measure (the G and H
+# rows do). Read as a record, not a budget (tests/budgets.toml holds
+# those). The header was made true at rung H.4 (G.4's verifier found it
+# naming the closing gate over rows that hold the ladders target).
 rung,seconds,commit
 R.0,13.9,0adca942
 R.1,17.8,ddc7f149
@@ -89,3 +95,18 @@ G.1,1.5,ebf08b3d
 G.3,8.4,a6d4f493
 G.3b,45.3,cd2f98ce
 G.4,45.8,7ba7dd96
+# The H rows (rung H.4, 1.7.2): what the G rows measured, the ladders
+# target alone, `cargo test -j 8 -p involve --test ladders` (its binary
+# built first, the run alone timed) on each rung's last commit's tree by
+# git archive, each tree with a target folder of its own (a shared one
+# kept another tree's involve binary: CARGO_BIN_EXE_involve is the same
+# path), measured one after another at H.4 in one configuration, where
+# G.4's commit took 43.3 s against its row's 45.8. H.1 committed
+# nothing; H.4's is the version bump with its examples, the rung's later
+# commits changing only CHANGELOG.md and this file. H.3's arming takes
+# the target from 43.5 s to 3.4: handover_corner, which the target runs
+# for each of the case's variants, took 4.55 s a run on H.2's test
+# binary and 0.68 s on H.3's (the crawl, 2271 halvings against 181).
+H.2,43.5,5f68b724
+H.3,3.4,869b5bf4
+H.4,3.3,fe903194
