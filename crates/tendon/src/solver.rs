@@ -4190,9 +4190,12 @@ mod tests {
             );
             return;
         }
+        // a number field of the event's value (a telemetry line's own "t" before it is the
+        // telemetry clock's, not the step's)
         let field = |line: &str, key: &str| -> f64 {
-            let at = line.find(&format!("\"{key}\": ")).unwrap() + key.len() + 4;
-            let rest = &line[at..];
+            let value = &line[line.find("\"value\": ").unwrap()..];
+            let at = value.find(&format!("\"{key}\": ")).unwrap() + key.len() + 4;
+            let rest = &value[at..];
             rest[..rest.find([',', '}']).unwrap()].parse().unwrap()
         };
         let tel = std::env::temp_dir().join(format!("{CHILD}{}.jsonl", std::process::id()));
