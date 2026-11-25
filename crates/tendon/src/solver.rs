@@ -372,14 +372,16 @@ pub struct Counters {
     /// counted once in `steps`, the clock's step they make up.
     pub splits: usize,
     /// Steps the rescue solved (rung G.3, issue 0001: `Solver::rescue`):
-    /// at the halving's floor, where the run would otherwise stop.  Not
-    /// written to any output file (each is a `solver.rescue` event under
-    /// `INVOLVE_TELEMETRY`), so a run that never needs it keeps every byte.
+    /// at the halving's floor, where the run would otherwise stop.  Since
+    /// rung H.2 a line of summary.md and `, N rescued` on the run's stdout
+    /// line, both written only when it is not zero, so a run that never
+    /// needs the rescue (every golden run) keeps every byte; each is also a
+    /// `solver.rescue` event under `INVOLVE_TELEMETRY`.
     pub rescued: usize,
     /// Of those, the steps the rescue's third pass solved (rung G.3b:
-    /// `Solver::smooth_newton`), where both of G.3's passes failed.  Like
-    /// `rescued`, in no output file: each is a `solver.rescue` event with
-    /// `passes` 3 under `INVOLVE_TELEMETRY`.
+    /// `Solver::smooth_newton`), where both of G.3's passes failed.  Said in
+    /// `rescued`'s summary.md line (rung H.2), and only there; each is a
+    /// `solver.rescue` event with `passes` 3 under `INVOLVE_TELEMETRY`.
     pub smoothed: usize,
 }
 
@@ -2874,7 +2876,8 @@ impl Solver {
     /// It acts only where today's solve fails at the floor, so no step any
     /// run commits without it is decided differently, and no golden byte
     /// moves (ruling 4 of the 1.7.1 batch).  Not silent: each rescue is
-    /// counted ([`Counters::rescued`]) and is a `solver.rescue` event under
+    /// counted ([`Counters::rescued`], which summary.md and the run's stdout
+    /// line say since rung H.2) and is a `solver.rescue` event under
     /// `INVOLVE_TELEMETRY` (the step's start and length, whether it was
     /// solved, the passes and the Newton iterations it spent: `passes` 3 is
     /// the smoothing's, counted in [`Counters::smoothed`] too); a step it

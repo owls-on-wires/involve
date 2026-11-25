@@ -1568,12 +1568,19 @@ fn run_into(
     } else {
         String::new()
     };
+    // steps the rescue solved at the halving's floor (rung H.2; G.3's rescue), named only when
+    // there were any, so a run that never rescues prints the line it always did
+    let rescued = if c.rescued > 0 {
+        format!(", {} rescued", c.rescued)
+    } else {
+        String::new()
+    };
     // each count's noun as many as it counts (M.6, the stranger's walk 2:
     // "1 events"); summary.md's own line is an output file and keeps its
     // "event(s)"
     let _ = writeln!(
         out,
-        "{}, {}, {} ({} halved, {}, {}{floor}{split}), {wall:.2} s -> {}",
+        "{}, {}, {} ({} halved, {}, {}{floor}{split}{rescued}), {wall:.2} s -> {}",
         counted(run.traj.len(), "frame"),
         counted(mon.events.len(), "event"),
         counted(c.steps, "step"),

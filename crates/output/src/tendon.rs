@@ -206,6 +206,14 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
             ),
         );
     }
+    // steps the rescue solved at the halving's floor (rung G.3, issue 0001), and how many of those
+    // its third pass did (G.3b): said only when there were any (rung H.2, closing 1.7.1's known
+    // limit "summary.md and the run's line on stdout do not count the rescues"), after the floor's
+    // and the split's lines, so a run with none (every golden run) writes the lines it always did
+    if c.rescued > 0 {
+        let at = 3 + usize::from(c.at_floor > 0) + usize::from(c.splits > 0);
+        notes.insert(at, rescue_note(c.rescued, c.smoothed));
+    }
     for ((cable, j, body), d) in route.worst {
         notes.push(format!(
             "route {cable} segment {j} in {body}: deepest {} mm",
@@ -226,6 +234,18 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
         ));
     }
     notes
+}
+
+/// summary.md's rescue line (rung H.2): the steps the rescue solved and, of
+/// those, the ones its third pass solved (`Counters::rescued`,
+/// `Counters::smoothed`).
+#[must_use]
+pub fn rescue_note(rescued: usize, smoothed: usize) -> String {
+    format!(
+        "{rescued} step{} solved by the rescue at the halving's floor ({smoothed} of them by its \
+         third pass)",
+        if rescued == 1 { "" } else { "s" }
+    )
 }
 
 #[cfg(test)]
@@ -365,5 +385,43 @@ mod tests {
         let notes = run_notes(&run, &route, 0.0);
         assert!(notes[3].starts_with("1 step accepted"), "{notes:?}");
         assert!(notes[4].starts_with("1 step split at"), "{notes:?}");
+    }
+
+    /// The rescue's line (rung H.2): said only when a step was rescued, after
+    /// the floor's and the split's lines, with the third pass's share.
+    #[test]
+    fn the_rescue_line_is_said_only_when_a_step_was_rescued() {
+        let sc = involve_scene::Scene::parse(HANG, None).unwrap();
+        let mut run = involve_tendon::run(&sc, None, None).unwrap();
+        let worst = std::collections::BTreeMap::new();
+        let route = RouteNotes {
+            checks: 0,
+            cpu: 0.0,
+            worst: &worst,
+        };
+        let plain = run_notes(&run, &route, 0.0);
+        assert!(!plain.iter().any(|n| n.contains("rescue")), "{plain:?}");
+        run.solver.counters.smoothed = 0;
+        run.solver.counters.rescued = 5;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(notes.len(), plain.len() + 1);
+        assert_eq!(
+            notes[3],
+            "5 steps solved by the rescue at the halving's floor (0 of them by its third pass)"
+        );
+        run.solver.counters.rescued = 1;
+        run.solver.counters.smoothed = 1;
+        run.solver.counters.at_floor = 1;
+        run.solver.counters.splits = 1;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(notes.len(), plain.len() + 3);
+        assert!(notes[3].starts_with("1 step accepted"), "{notes:?}");
+        assert!(notes[4].starts_with("1 step split at"), "{notes:?}");
+        assert_eq!(notes[5], rescue_note(1, 1));
+        assert!(
+            notes[5].starts_with("1 step solved by the rescue"),
+            "{notes:?}"
+        );
+        assert!(notes[6].starts_with("wall time"), "{notes:?}");
     }
 }
