@@ -48,10 +48,208 @@ version name (v1.3, say) is not always its release (1.2.1):
 | E | the spring | 1.6.0 | the 1.6.0 section |
 | F | springs in the viewer | 1.7.0 | the 1.7.0 section |
 | G | a cascade's handover to friction (issue 0001) | 1.7.1 | the 1.7.1 section |
+| H | the handover's crawl (issue 0001) | 1.7.2 | the 1.7.2 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.7.2 - the handover's crawl (tag `involve-v1.7.2`, 2026-11-25)
+
+The batch "the handover's crawl" (rungs H.1-H.4), a second patch for
+issue 0001. 1.7.1 made the issue's scenes run to their end, but **a run
+that reached its end took minutes where the rest of the run took
+seconds**: the minimal scene took 806.3 s where 1.7.0 had stopped after
+16.7 s, and almost all of it went on 14 ms of simulated time, 3.487 to
+3.5005 s, where the cascade hands over to the slides' friction. A maker
+iterating on a design runs the scene many times; 1.7.2 runs it home in
+61.2 s, with the counts the run's own summary now gives.
+
+What did not move: no golden byte, the scene format, `involve limits`'s
+keys, the viewer and the protocol. A scene written for 1.7.1 reads,
+writes and runs the same; a run that never needs the rescue takes the
+same steps to the byte. No dependency was added or moved, and no budget
+moved.
+
+### The cause (rung H.1)
+
+Traced on three steps of the minimal scene inside the window and on
+`handover_corner` at 0.6692 s, which crawls through its own handover the
+same way, iterate by iterate at every halving and through the rescue.
+Each step fails Newton at h on the wrong piece of a node's equation (G.2's
+cause for the stop): the full step lands across a corner, the hold rule's
+or a segment's slack corner, the line search halves alpha for 10 to 13
+iterates and then crawls at 1/1024 until the active set flips, 20 to 26
+of the 30 iterations, and where it lands the residual stays above
+`newton_tol` (the minimal scene cycles across the hold rule's jump). The
+stall's residual does not fall with h (its median is 1.7e-7 to 2.2e-7 N
+at every depth from h to h/128), so every halving fails the same way and
+the step was halved to the floor, h / 2^8, and rescued leaf by leaf: the
+step at 3.4888 s failed 240 of its tree's 244 leaves. The rescue's first
+pass, which drops the hold rule and stops at the first corner, solves the
+same step at h in 12 iterations. Of the window's 716 s, 103.5 s went on
+failed first solves and 610.5 s on 6962 rescues at the floor, 490.8 s of
+that on the 972 the third pass solved after the first two ran their
+iterations pinned at a slack corner. Ruled out: that the window is walked
+at the floor (each clock step restarts at h; 20.9 % of the window's time
+is committed at the floor), and that the cost is the model's (21080 of
+the 23312 stalls have their largest residual on a node; no friction row
+changes state in any traced iterate). The rescue at h itself is too
+coarse: it breaks one of `handover_corner`'s derived rows (B's
+acceleration while the line is slack, 2.44e-3 against a tolerance of
+5.9e-5); after one halving all 427 rows hold.
+
+### The fix (rung H.3)
+
+A rescue that solves a step **arms the run** for `RESCUE_ARMED` =
+2^(`HALVINGS` - 1) = 128 clock steps, and each rescue that solves arms it
+anew; while armed, a step that fails at `RESCUE_DEPTH` = 1 halving or
+deeper goes to the rescue at that length before it is halved again
+(`docs/model.md`, "The step"). The clock's own step is still halved once
+first. Only a solved rescue arms the run, and a rescue first runs only
+where the run would otherwise stop, so a run that never needed the rescue
+is unchanged: `regen-golden` measured it, 0 of 232 (below). It is not
+silent: an armed rescue is a `solver.rescue` event whose step is above
+the floor's, counted among the rescues below and in `Counters::early`.
+Held by `a_solved_rescue_arms_the_run_at_rescue_depth_for_rescue_armed_clock_steps`
+(`handover_corner` in a child under `INVOLVE_TELEMETRY`: every rescue's
+step h / 2^d to the bit with d from `RESCUE_DEPTH` to `HALVINGS`, the
+first at the floor, each above it within `RESCUE_ARMED` + 1 clock steps
+of the last solved one, and fewer halvings than unarmed) and
+`handover_corners_crawl_halves_each_failed_clock_step_at_most_solver_halvings_times`
+(181 halvings over 115 failed clock steps, bound 8 x 115; 1.7.1's
+2271 fails it).
+
+### The counts a maker sees (rung H.2)
+
+`summary.md` says `N steps solved by the rescue (M of them by its third
+pass)` and the run's line on stdout adds `, N rescued`, as the at-floor
+count is said, and only when there were any, so every golden run's
+`summary.md` keeps every byte (`docs/outputs.md`). Held by
+`a_rescued_run_counts_its_rescues_in_summary_and_on_stdout`
+(`handover_corner` in a child, both counts read back against its
+`solver.rescue` events) and `the_rescue_line_is_said_only_when_a_step_was_rescued`.
+This closes 1.7.1's known limit "summary.md and the run's line on stdout
+do not count the rescues".
+
+### The issue's scenes
+
+Each from a copy of the issue's file under `$TMPDIR`, with
+`INVOLVE_TELEMETRY` on; "stalls" are `solver.stall` events, and those in
+the window 3.487 to 3.5005 s in brackets.
+
+| scene | binary | ends or stops | steps (halved) | Newton iterations | at float64's floor | rescues (by pass 1/2/3) | stalls (window) | wall |
+|---|---|---|---|---|---|---|---|---|
+| minimal | 1.7.0 | stops at 2.734503 s | 27350 (12) | - | - | - | - | 16.7 s |
+| minimal | 1.7.1 | ends at 4.548 s, 4549 frames | 57499 (12019) | 1179916 | 7789 | 8506 (7252/276/978) | 23312 (18677) | 806.3 s |
+| minimal | 1.7.2 | ends at 4.548 s, 4549 frames | 45887 (407) | 194092 | 248 | 285 (260/8/17) | 734 (357) | 61.2 s |
+| large | 1.7.0 | stops at 2.734503 s | 27350 (12) | - | - | - | - | 18.2 s |
+| large | 1.7.1 | ends at 4.548 s, 4549 frames | 57499 (12019) | 1179916 | 7789 | 8506 (7252/276/978) | 23312 (18677) | 843.9 s |
+| large | 1.7.2 | ends at 4.548 s, 4549 frames | 45887 (407) | 194092 | 248 | 285 (260/8/17) | 734 (357) | 71.0 s |
+
+The 1.7.0 and 1.7.1 rows are 1.7.1's section's (the 1.7.1 counts
+re-measured at H.1 and H.3, every one equal; the wall time 803.4 s and
+835.7 s on the minimal scene there, the host shared). The 1.7.2 rows are
+the version bump's binary (fe903194), each scene run alone: 13.2 times
+faster than 1.7.1 on the minimal scene (806.3 / 61.2) and 11.9 on the
+large one (843.9 / 71.0), with 6.08 times fewer Newton iterations (1179916
+/ 194092). 277 of the 285 rescues are armed ones, above the floor. The
+large scene's solver counts equal the minimal scene's in every column;
+its 93 events against 36 are the full design's route checks.
+
+The issue's runs move from the first rescue at 2.7345 s on, since the
+steps after it are rescued at a coarser length: nothing moves before it;
+over 2.7345 to 3.487 s positions move by up to 5.29e-5 m and tensions by
+up to 0.39 N on a scale of 7.0 N; past the window angles move by up to
+6.48e-2 rad, and tensions differ by 3.3e-3 N at the last frame. The
+36 events keep their kinds (2 `motor_stall`, 27 `route_through_body`, 7
+`route_unwrap`), some moving in time or value: ACE_2/D's
+`route_through_body` 3.103 to 3.104 s, the three ACE `route_unwrap`
+events 3.465 to 3.464 s, SH_0/Ring's 4.011 to 4.013 s, the Drum
+`motor_stall`'s speed 1.1e-8 to 1.4e-28, and BDF_1/Drum segment 4's depth
+`inf` on 1.7.1 to 0.000713682.
+
+### The close (rung H.4)
+
+- The version is 1.7.2 (the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock`, by `cargo update --workspace --offline`). README's
+  release names are 1.7.2's.
+- The five examples were packed again, and `tools/run_examples.sh` wrote
+  every run and ladder scene after the bump. It printed "total of the
+  runs 2431223 bytes 22 runs; 39 of 39 files new or moved" (by their
+  version stamp); a second run printed 0 of 39.
+- `docs/cli.md` was regenerated by `tools/gen_format_docs.sh` (its
+  version; the other pages it writes did not move), and the docs
+  archive is packed by `tools/pack_docs.sh` from it.
+- `tests/runtimes.csv` has the H rows, the ladders target's wall time
+  as the G rows measured it: 43.5 s at H.2, 3.4 s at H.3 (the arming:
+  `handover_corner` stops crawling) and 3.3 s at the version bump, where
+  G.4's commit took 43.3 s in the same configuration. Its header says
+  that each block's comment names what its rows measured (G.4's verifier
+  found the header naming the closing gate's time over rows that hold
+  the ladders target's).
+
+### What moved
+
+No golden byte. `regen-golden --rung H.4 --cause close --dry-run` at
+196ee7b3, the version bump, against the golden digests as G.3 left them
+(binary_commit 5c2a8c3bf4a0, 232 of 232 files the digests file's),
+printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 196ee7b38340)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's; H.2 and H.3 printed the same at
+their commits.) No `involve limits` key, scene field or protocol answer
+moved. The runs that rescue are not goldens and moved, each by
+`tools/run_examples.sh` in a named change (the owner's ruling of
+2026-11-25):
+
+- H.2 (60bfb660), "3 of 39 files new or moved": the three ladder runs
+  that rescue gained the rescue line (chain_catch.isim 42840 to 42882 B,
+  friction_handover.isim 898859 to 898904 B, handover_corner.isim 700033
+  to 700077 B).
+- H.3 (1f1ba060), "2 of 39": the arming moved chain_catch.isim (42882 to
+  39698 B) and handover_corner.isim (700077 to 700184 B); friction_handover
+  rescues twice at the floor and no later step fails while it is armed,
+  so its run kept its bytes. H.3 (869b5bf4), "3 of 39": the line's words
+  (12 B less in each of the three).
+- H.4 (fe903194), "39 of 39": the version stamp.
+
+On the ladder cases that rescue, `handover_corner` takes 7181 steps (181
+halved, 26919 Newton iterations, 106 rescues) where 1.7.1 took 9271
+(2271, 136627, 855), 0.54 s against 3.38 s. `chain_catch`'s run moved
+but its cost did not: 54612 Newton iterations against 53628 (+1.8 %),
+621 halvings against 912, 397 rescues against 64, 1.25 s both ways, its
+armed rescues standing in for halving subtrees that cost about as much.
+Every derived row of the three holds.
+
+### Known limits
+
+The known limits that stand are 1.7.1's, less the one closed above
+(the counts) and the one this batch is about (1.7.1's "A run that needs
+the rescue can be slow": the table above); each would need its own trace
+and its own case:
+
+- **Two of the reporter's three variants still stop**: damping 0.002 s on
+  every cord stops at t = 1.429102 s in the extension, all three rescue
+  passes failing; a step of 1e-5 s stops at t = 3.213860 s.
+- **A higher capstan amplification still stops**: `handover_corner` at
+  20 and 30 turns. The class is covered at the issue's 7 turns and the
+  cases' 14.
+- **The third pass's floor on mu is measured, not derived.**
+- **`RESCUE_ARMED` is a choice in a flat range**, measured, not derived:
+  armed for 10 and for 100 clock steps the minimal scene cost the same
+  (60.6 s and 62.0 s, rescued from h, at H.1), armed for the rest of the
+  run more (73.0 s); 2^(`HALVINGS` - 1) = 128 gives the same counts as
+  100.
+- **The halvings guard is loose**: it allows 8 x 115 = 920 halvings on
+  `handover_corner` where the fix takes 181, so it tells the crawl
+  (2271) from the fix but would let a partial regression of up to about
+  5 times pass.
 
 ## 1.7.1 - a cascade's handover to friction (tag `involve-v1.7.1`, 2026-11-22)
 
