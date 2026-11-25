@@ -558,8 +558,10 @@ const ENVIRONMENT: [(&str, &str, &str); 16] = [
          slid, the nodes' energy terms (`solver.node_terms`: `node`, the drag's work in it, the \
          stored energy damped cords carried over their nodes, booked under `damp`, losses \
          against the tension difference past the solve's resolution (`against`, in `node`), \
-         terms within it left to the balance), and each step the solver's rescue was given at \
-         the halving's floor, where the run would otherwise stop (`solver.rescue`, rung G.3: \
+         terms within it left to the balance), and each step the solver's rescue was given: at \
+         the halving's floor, where the run would otherwise stop, or, for 2^(halvings-1) clock \
+         steps after a rescue solved one (rung H.3), at half the step or below, where a rescue \
+         that fails leaves the step to be halved again (`solver.rescue`, rung G.3: \
          the step's start and length, whether it was `solved`, the `passes` (3 where its \
          third pass, rung G.3b, rounded the corners of the equations G.3's two could not \
          solve) and the `newton` iterations it spent; a run that needs no rescue has none); \

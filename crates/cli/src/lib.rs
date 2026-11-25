@@ -1568,7 +1568,7 @@ fn run_into(
     } else {
         String::new()
     };
-    // steps the rescue solved at the halving's floor (rung H.2; G.3's rescue), named only when
+    // steps the rescue solved (rung H.2; G.3's rescue, and H.3's above the floor), named only when
     // there were any, so a run that never rescues prints the line it always did
     let rescued = if c.rescued > 0 {
         format!(", {} rescued", c.rescued)

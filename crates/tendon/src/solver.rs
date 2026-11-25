@@ -394,8 +394,9 @@ pub struct Counters {
     /// residual under `newton_tol`, but every row was within `FLOOR_ULPS`
     /// times one double's reach of every quantity it depends on (the
     /// unknowns and the body positions).  At the smallest step the halving
-    /// allows, and since rung S.3 at any step a damped cord's stiffness
-    /// sets (a taut cord's damping at least the step).  Zero on every
+    /// allows, since rung S.3 at any step a damped cord's stiffness
+    /// sets (a taut cord's damping at least the step), and since rung H.3
+    /// in a step the rescue solved above the floor.  Zero on every
     /// golden run.
     pub at_floor: usize,
     /// Steps split at the instant a damped segment came taut (rung P.1,
@@ -403,7 +404,9 @@ pub struct Counters {
     /// counted once in `steps`, the clock's step they make up.
     pub splits: usize,
     /// Steps the rescue solved (rung G.3, issue 0001: `Solver::rescue`):
-    /// at the halving's floor, where the run would otherwise stop.  Since
+    /// at the halving's floor, where the run would otherwise stop, and
+    /// since rung H.3 above it while a rescue that solved has the run armed
+    /// (`early`, part of this count).  Since
     /// rung H.2 a line of summary.md and `, N rescued` on the run's stdout
     /// line, both written only when it is not zero, so a run that never
     /// needs the rescue (every golden run) keeps every byte; each is also a

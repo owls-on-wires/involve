@@ -732,9 +732,13 @@ fn a_rescued_run_counts_its_rescues_in_summary_and_on_stdout() {
         }
         let v = ev.get("value").unwrap();
         let int = |k: &str| v.get(k).and_then(Json::as_f64).unwrap();
-        // a run that reached its end had every rescue solve its step: an
-        // unsolved one stops the run
-        assert!((int("solved") - 1.0).abs() < f64::EPSILON, "{line}");
+        // the counts are of the steps the rescue solved: an unsolved one at
+        // the halving's floor stops the run, and since rung H.3 an unsolved
+        // one above it, in an armed run, leaves the step to be halved again
+        // and is not counted
+        if (int("solved") - 1.0).abs() >= f64::EPSILON {
+            continue;
+        }
         solved += 1;
         if (int("passes") - 3.0).abs() < f64::EPSILON {
             third += 1;
@@ -751,7 +755,7 @@ fn a_rescued_run_counts_its_rescues_in_summary_and_on_stdout() {
     assert_eq!(line.matches("rescued").count(), 1, "{line}");
     let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
     let want = format!(
-        "- {} solved by the rescue at the halving's floor ({third} of them by its third pass)",
+        "- {} solved by the rescue ({third} of them by its third pass)",
         involve_cli::counted(solved, "step")
     );
     assert_eq!(

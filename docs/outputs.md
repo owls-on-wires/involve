@@ -175,15 +175,16 @@ The run in words: a title naming the scene file, then notes - the scene's
 path, the route checks made, the steps (and how many were halved), the
 Newton iterations and frames, the steps accepted with the residual at
 float64's resolution (only when there were any: at the smallest step
-the halving allows, or at any step where a taut cord's `damping` is at
-least the step, every row within 4 times one double's reach of
+the halving allows, at any step where a taut cord's `damping` is at
+least the step, or in a step the rescue solved, every row within 4 times one double's reach of
 every quantity it depends on, the unknowns and the body positions; this
 says the residual is as small as float64 resolves it there, not that no
 double is nearer the root), the steps the solver's rescue solved and how
 many of those its third pass did (only when there were any: a step that
-failed at the smallest step the halving allows and that the rescue then
-solved, where the run would otherwise have stopped: `N steps solved by
-the rescue at the halving's floor (M of them by its third pass)`, and the
+failed at the smallest step the halving allows, where the run would
+otherwise have stopped, or at half the step or below for 2^(halvings-1)
+clock steps after a rescue solved one, and that the rescue then solved:
+`N steps solved by the rescue (M of them by its third pass)`, and the
 run's line on stdout adds `, N rescued`; each is a
 `solver.rescue` event under `INVOLVE_TELEMETRY`), the wall time, the
 energy balance, the

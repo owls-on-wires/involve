@@ -176,8 +176,8 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
         ),
     ];
     // steps accepted at float64's floor (rung M.4a; since rung S.3 at the halving's floor or on a
-    // step a damped cord's stiffness sets, so the line no longer says "at the smallest step
-    // size"): said only when there were any, so a run with none (every golden run) writes the
+    // step a damped cord's stiffness sets, and since rung H.3 in a step the rescue solved at any
+    // depth, so the line no longer says "at the smallest step size"): said only when there were any, so a run with none (every golden run) writes the
     // lines it always did
     if c.at_floor > 0 {
         notes.insert(
@@ -206,8 +206,9 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
             ),
         );
     }
-    // steps the rescue solved at the halving's floor (rung G.3, issue 0001), and how many of those
-    // its third pass did (G.3b): said only when there were any (rung H.2, closing 1.7.1's known
+    // steps the rescue solved (rung G.3, issue 0001: at the halving's floor, and since rung H.3 above
+    // it while a rescue that solved has the run armed), and how many of those its third pass did
+    // (G.3b): said only when there were any (rung H.2, closing 1.7.1's known
     // limit "summary.md and the run's line on stdout do not count the rescues"), after the floor's
     // and the split's lines, so a run with none (every golden run) writes the lines it always did
     if c.rescued > 0 {
@@ -238,12 +239,13 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
 
 /// summary.md's rescue line (rung H.2): the steps the rescue solved and, of
 /// those, the ones its third pass solved (`Counters::rescued`,
-/// `Counters::smoothed`).
+/// `Counters::smoothed`).  Since rung H.3 it no longer says "at the
+/// halving's floor": a rescue that solved arms the run, and an armed run
+/// rescues above the floor too (`Counters::early`, part of `rescued`).
 #[must_use]
 pub fn rescue_note(rescued: usize, smoothed: usize) -> String {
     format!(
-        "{rescued} step{} solved by the rescue at the halving's floor ({smoothed} of them by its \
-         third pass)",
+        "{rescued} step{} solved by the rescue ({smoothed} of them by its third pass)",
         if rescued == 1 { "" } else { "s" }
     )
 }
@@ -407,7 +409,7 @@ mod tests {
         assert_eq!(notes.len(), plain.len() + 1);
         assert_eq!(
             notes[3],
-            "5 steps solved by the rescue at the halving's floor (0 of them by its third pass)"
+            "5 steps solved by the rescue (0 of them by its third pass)"
         );
         run.solver.counters.rescued = 1;
         run.solver.counters.smoothed = 1;
