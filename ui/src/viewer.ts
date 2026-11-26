@@ -817,8 +817,11 @@ export class Viewer {
    *  reads (camera.ts, alongRayToDepth); on empty space the model's
    *  centre.  Attempt 2's defect 1: bodies alone were asked, so a cord
    *  drawn over a body put the pivot on the body behind it while the
-   *  tooltip at the same pixel named the cord.  The camera does not move.
-   *  Returns where it went. */
+   *  tooltip at the same pixel named the cord.  Rung L.1: pickWinner gives
+   *  a cord hidden behind a drawn surface to that surface, at any opacity,
+   *  so the pivot goes on the surface seen; 1.7.1 put it on such a cord
+   *  (a wrap behind a flange, a cord seen through a part at 0.35) at the
+   *  cord's depth.  The camera does not move.  Returns where it went. */
   fixPivotAt(clientX: number, clientY: number): "body" | "cord" | "centre" {
     const cord = this.pick(clientX, clientY);
     const body = this.pickBodyHit(clientX, clientY);
@@ -832,7 +835,9 @@ export class Viewer {
 
   /** The depth along the view (display units) of what is drawn under the
    *  pointer, as the hover and a double-click read it (pick.ts,
-   *  pickWinner: a body's surface, a cord's centre line), for the grab
+   *  pickWinner: a body's surface, a cord's centre line; since rung L.1
+   *  a cord hidden behind a drawn surface gives the surface's depth, where
+   *  1.7.1 gave the hidden cord's), for the grab
    *  (rung F.2: a pan or a zoom started there keeps that point under the
    *  pointer); null over empty space, and in the orthographic view, where
    *  every depth moves alike on the screen and the picture's scale is the
