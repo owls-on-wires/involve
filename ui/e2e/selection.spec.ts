@@ -28,7 +28,13 @@
 // - an event's Frame selects the cord or the spring it names (the faults
 //   example's route_through_body names its cord; a copy of the spring
 //   fixture whose hang passes its travel fires spring_travel);
-// - a double-click fixes the pivot and selects nothing.
+// - a double-click fixes the pivot and selects nothing;
+// - rung L.1 (1.8.0), the pick: what is drawn nearest under the pointer
+//   is what a click chooses, cords included (pick.ts).  The top body wins
+//   over one behind it at opacity 1, 0.35 and 0.05 (at 0 the one behind);
+//   a cord behind a body at 0.35 is not picked until the body is hidden,
+//   then it is (1.7.1 picked the cord through the body); a turn wound on
+//   the drum, seen, still chooses the drum.  On the relay fixture.
 //
 // Screenshots, in both themes, at 1400 x 900 and 360 x 740, go to
 // out/e2e/selection/ and are looked at.
@@ -49,18 +55,20 @@ const sleeveOf = (c: { colour: string; opacity: number; chosen: string }): LineM
 const SHOTS = path.join(OUT, "selection");
 const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
 const FAULTS = path.join(REPO, "examples", "faults.iscene");
+const RELAY = path.join(REPO, "ui", "e2e", "fixtures", "relay.iscene");
 
 test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { run: "", travel: "", faults: "", scene: "", named: "" };
+const ids = { run: "", travel: "", faults: "", scene: "", named: "", relay: "" };
 
 test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-selection-"));
-  for (const d of ["run", "travel", "faults", "alone"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["run", "travel", "faults", "alone", "relay"]) fs.mkdirSync(path.join(tmp, d));
+  fs.copyFileSync(RELAY, path.join(tmp, "relay", "relay.iscene"));
   fs.copyFileSync(SPRING, path.join(tmp, "run", "scene.json"));
   fs.copyFileSync(SPRING, path.join(tmp, "alone", "scene.json"));
   // the hang's travel ends under its length at the lay: the run's
@@ -82,7 +90,7 @@ test.beforeAll(async () => {
   const shared = [...named.bodies.map((b: { name: string }) => b.name), ...named.tendons.cables.map((c: { name: string }) => c.name)] as string[];
   named.tendons.springs = shared.map((n, i) => ({ name: n, body_a: fixed, point_a: [0, 0, 0], point_b: [0, 0, 0.01 * (i + 1)], stiffness: 1, rest_length: 0.01 * (i + 1) }));
   fs.writeFileSync(path.join(tmp, "named", "scene.json"), JSON.stringify(named, null, 1));
-  for (const f of [path.join(tmp, "run", "scene.json"), path.join(tmp, "travel", "scene.json"), path.join(tmp, "faults", "faults.iscene"), path.join(tmp, "named", "scene.json")]) {
+  for (const f of [path.join(tmp, "run", "scene.json"), path.join(tmp, "travel", "scene.json"), path.join(tmp, "faults", "faults.iscene"), path.join(tmp, "named", "scene.json"), path.join(tmp, "relay", "relay.iscene")]) {
     try {
       execFileSync(BINARY, ["run", "--no-check", f], { stdio: "ignore" });
     } catch {
@@ -91,7 +99,7 @@ test.beforeAll(async () => {
   }
   server = await startServer([tmp]);
   const list = (await (await fetch(server.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
-  for (const k of ["run", "travel", "faults", "named"] as const) ids[k] = list.runs.find((r) => r.path.startsWith(`${k}/`) && r.kind !== "scene")?.id ?? "";
+  for (const k of ["run", "travel", "faults", "named", "relay"] as const) ids[k] = list.runs.find((r) => r.path.startsWith(`${k}/`) && r.kind !== "scene")?.id ?? "";
   ids.scene = list.runs.find((r) => r.path.startsWith("alone/"))?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -628,5 +636,159 @@ test("screenshots: a cable and a spring selected, in both themes, at 1400 and 36
         await p.close();
       }
     }
+  }
+});
+
+// ---- rung L.1: the pick takes what is seen ------------------------------------
+
+/** Every 6th pixel of the view's canvas where the canvas is what the
+ *  pointer is over (no panel on it), with the body the ray meets first. */
+const FRONT_JS = `(() => {
+  const v = window.__involve.viewer, c = document.querySelector("#view canvas"), r = c.getBoundingClientRect(), out = [];
+  for (let y = r.top + 3; y < r.bottom; y += 6)
+    for (let x = r.left + 3; x < r.right; x += 6)
+      if (document.elementFromPoint(x, y) === c) out.push({ x, y, body: v.pickBodyHit(x, y)?.body ?? null });
+  return out;
+})()`;
+
+test("L.1: the top body wins over one behind it at opacity 1, 0.35 and 0.05; at 0 the one behind", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.relay, 130);
+    const names = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+    // a point where body F is in front of body B: F made unseen (opacity
+    // 0) for the search alone, the body met there then is B
+    let found: { at: Pt; front: number; behind: number } | null = null;
+    const all = await p.ev<{ x: number; y: number; body: number | null }[]>(FRONT_JS);
+    for (let f = 0; f < names.length && !found; f++) {
+      const on = all.filter((q) => q.body === f);
+      if (!on.length) continue;
+      await p.ev(`window.__involve.setOpacity(${f}, 0)`);
+      await p.frames();
+      for (const q of on) {
+        const b = await p.ev<number | null>(`window.__involve.pickBody(${q.x}, ${q.y})`);
+        if (b !== null && b !== f) {
+          found = { at: { x: q.x, y: q.y }, front: f, behind: b };
+          break;
+        }
+      }
+      await p.ev(`window.__involve.setOpacity(${f}, 1)`);
+      await p.frames();
+    }
+    expect(found, "a body in front of another in the relay's view").not.toBeNull();
+    const { at, front, behind } = found!;
+    console.log(`L.1: ${names[front]} in front of ${names[behind]} at (${at.x}, ${at.y})`);
+    await showView(p.page, "bodies");
+    const slider = p.page.locator("#bodyList .component-opacity").nth(front);
+    for (const o of ["1", "0.35", "0.05"]) {
+      await slider.fill(o);
+      await p.frames();
+      await p.page.mouse.move(at.x, at.y);
+      await p.page.waitForTimeout(150);
+      const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+      expect(tip.text.startsWith(names[front]!), `the hover at opacity ${o} names ${names[front]}`).toBe(true);
+      await p.click(at);
+      expect((await p.sel()).key, `a click at opacity ${o} chooses the top body`).toBe(`body:${front}`);
+      if (o === "0.35") await p.shot("L1_top_body_035");
+      await p.ev("window.__involve.select(null)");
+    }
+    // at 0 it is not drawn, and the body behind is reached (rung M.5, kept)
+    await slider.fill("0");
+    await p.frames();
+    await p.click(at);
+    expect((await p.sel()).key, "at opacity 0 the body behind").toBe(`body:${behind}`);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("L.1: a cord behind a body at 0.35 is not picked until the body is hidden, then it is", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.relay, 130);
+    const names = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+    const cables = await p.ev<string[]>("[...document.querySelectorAll('#cableList .component-name')].map((e) => e.firstChild.textContent.trim())");
+    // a pixel on a cord as drawn (within its drawn radius on screen) where
+    // a body's surface is in front of it by more than its drawn radius
+    const found = await p.ev<{ at: Pt; cable: number; body: number } | null>(`(() => {
+      const v = window.__involve.viewer, c = document.querySelector("#view canvas"), r = c.getBoundingClientRect();
+      for (let y = r.top + 2; y < r.bottom; y += 2)
+        for (let x = r.left + 2; x < r.right; x += 2) {
+          if (document.elementFromPoint(x, y) !== c) continue;
+          const cord = v.pick(x, y);
+          if (!cord || cord.drum !== null || cord.offPx > cord.radiusPx) continue;
+          const b = v.pickBodyHit(x, y);
+          if (b && cord.depth - cord.radius > b.depth) return { at: { x, y }, cable: cord.cable, body: b.body };
+        }
+      return null;
+    })()`);
+    expect(found, "a cord behind a body in the relay's view").not.toBeNull();
+    const { at, cable, body } = found!;
+    console.log(`L.1: ${cables[cable]} behind ${names[body]} at (${at.x}, ${at.y})`);
+    await showView(p.page, "bodies");
+    await p.page.locator("#bodyList .component-opacity").nth(body).fill("0.35");
+    await p.frames();
+    await p.page.mouse.move(at.x, at.y);
+    await p.page.waitForTimeout(150);
+    let tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+    expect(tip.text.startsWith(names[body]!), `the hover names ${names[body]} at 0.35, not the cord behind it`).toBe(true);
+    await p.click(at);
+    expect((await p.sel()).key, "a click chooses the body seen through").toBe(`body:${body}`);
+    await p.shot("L1_cord_behind_035");
+    await p.ev("window.__involve.select(null)");
+    // hidden by its box: the cord behind is reached
+    await p.page.locator("#bodyList .component-item input[type=checkbox]").nth(body).uncheck();
+    await p.frames();
+    await p.page.mouse.move(at.x + 1, at.y);
+    await p.page.mouse.move(at.x, at.y);
+    await p.page.waitForTimeout(150);
+    tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+    expect(tip.text.startsWith(cables[cable]!), `the hover names ${cables[cable]} with ${names[body]} hidden`).toBe(true);
+    await p.click(at);
+    expect((await p.sel()).key, "a click chooses the cord once the body is hidden").toBe(`cable:${cable}`);
+    await p.shot("L1_cord_behind_hidden");
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("L.1: a turn wound on the drum, seen, still chooses the drum", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.relay, 130);
+    const names = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+    // close up on the drum (small in the whole view), then a pixel on a
+    // turn as drawn that the pick takes as the cord (the turn is seen:
+    // nothing in front of it by more than its radius)
+    const d = names.indexOf("Drum");
+    await p.ev(`(() => { const X = window.__involve.viewer.current.X; window.__involve.focus(X[${3 * d}], X[${3 * d + 1}], X[${3 * d + 2}], 0.05); })()`);
+    await p.page.waitForTimeout(400);
+    const found = await p.ev<{ at: Pt; drum: number } | null>(`(() => {
+      const I = window.__involve, v = I.viewer, c = document.querySelector("#view canvas"), r = c.getBoundingClientRect();
+      for (let y = r.top + 2; y < r.bottom; y += 2)
+        for (let x = r.left + 2; x < r.right; x += 2) {
+          if (document.elementFromPoint(x, y) !== c) continue;
+          const cord = v.pick(x, y);
+          if (!cord || cord.drum === null || cord.offPx > cord.radiusPx) continue;
+          if (I.pickAt(x, y).cord) return { at: { x, y }, drum: cord.drum };
+        }
+      return null;
+    })()`);
+    expect(found, "a turn on the drum seen in the relay's view").not.toBeNull();
+    const { at, drum } = found!;
+    await p.page.mouse.move(at.x, at.y);
+    await p.page.waitForTimeout(150);
+    const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+    console.log(`L.1: a turn at (${at.x}, ${at.y}): "${tip.text}"`);
+    expect(tip.text).toContain(`wound on ${names[drum]}`);
+    expect(tip.text).toContain(`click: chooses ${names[drum]}`);
+    await p.click(at);
+    expect((await p.sel()).key, "a click on the turn chooses the drum").toBe(`body:${drum}`);
+    await p.shot("L1_drum_turn");
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
   }
 });
