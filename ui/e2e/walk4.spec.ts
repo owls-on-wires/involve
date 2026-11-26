@@ -154,10 +154,20 @@ test("1: the middle of a marker is its body's, to hover and to click; a cord in 
     for (const at of [mid, span]) {
       await p.page.mouse.move(at.x, at.y + 0.5);
       await p.page.waitForTimeout(150);
-      const near = await p.ev(`window.__involve.hover(${at.x}, ${at.y + 0.5})`);
+      const near = await p.ev<any>(`window.__involve.hover(${at.x}, ${at.y + 0.5})`);
       if (!near) continue; // the point is not on a cord at this view: nothing to hold
       const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
       console.log(`item 1: the rope at (${at.x.toFixed(0)}, ${at.y.toFixed(0)}): "${tip.text}"`);
+      // rung L.1: the rope's middle point lies on its wrap round the Post,
+      // where the Post's surface can be in front of it by more than the
+      // rope's drawn radius; there the Post is what is seen, and named
+      // (1.7.1 named the rope through it: the test's "where nothing hides
+      // it" held only for the span above the markers)
+      const front = await p.ev<any>(`window.__involve.viewer.pickBodyHit(${at.x}, ${at.y + 0.5})`);
+      if (front && near.depth - near.radius > front.depth) {
+        expect(tip.text.startsWith(bodyNames[front.body]!), "the rope hidden behind a part: the part").toBe(true);
+        continue;
+      }
       expect(tip.text.startsWith("rope"), "the rope away from the markers is the rope").toBe(true);
       await p.page.mouse.click(at.x, at.y + 0.5);
       await p.page.waitForTimeout(150);
@@ -168,40 +178,71 @@ test("1: the middle of a marker is its body's, to hover and to click; a cord in 
     }
     expect(p.errors).toEqual([]);
 
-    // the tackle: its falls run round meshed blocks.  Wherever a cord's
-    // point is drawn over a part, the cord is in front of it and the hover
-    // names the cord, as before this round
-    await p.open("tackle", 100);
-    const pts: { j: number; x: number; y: number }[] = await p.ev(`(() => {
-      const I = window.__involve;
-      const out = [];
-      I.viewer.current.cables.forEach((c, j) => {
-        const n = c.points.length / 3;
-        for (let k = 1; k < n - 1; k++) {
-          const a = I.cablePoint(j, k);
-          if (a && a.x > 600 && a.x < 1100 && a.y > 60 && a.y < 700) out.push({ j, x: a.x, y: a.y });
-        }
-      });
-      return out;
-    })()`);
-    const cables: string[] = await p.ev("[...document.querySelectorAll('#cableList .component-name')].map((e) => e.firstChild.textContent.trim())");
-    let over = 0;
-    let cordWon = 0;
-    const lost: string[] = [];
-    for (const q of pts) {
-      const body = await p.ev(`window.__involve.pickBody(${q.x}, ${q.y})`);
-      const cord = await p.ev(`window.__involve.hover(${q.x}, ${q.y})`);
-      if (body === null || cord === null) continue;
-      over++;
-      await p.page.mouse.move(q.x, q.y);
-      await p.page.waitForTimeout(60);
-      const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
-      if (cables.some((c) => tip.text.startsWith(c))) cordWon++;
-      else lost.push(`(${q.x.toFixed(0)}, ${q.y.toFixed(0)}) "${tip.text.slice(0, 40)}"`);
+    // rung L.1: what is seen is what is picked.  Round 4 held here that
+    // wherever a cord's point was drawn over a part the hover named the
+    // cord (the tackle's falls round meshed blocks), however deep behind
+    // the part the cord lay; under L.1 the cord is named where it is drawn
+    // in front of or on the part's surface (within its drawn radius), and
+    // the part where the cord lies behind it by more (the owner's ruling
+    // 2).  Each fixture's cord points in view are classed by both rules
+    // and the points that moved (1.7.1 the cord, L.1 the part) counted
+    // for the record; the pick (pickAt, the hover's and a click's) agrees
+    // with L.1's class at every point, and the tooltip at a sample of them
+    const bodiesOf = async (): Promise<string[]> => p.ev("[...document.querySelectorAll('#bodyList .component-name')].map((e) => e.firstChild.textContent.trim())");
+    for (const [fixture, frame] of [["capstan", 0], ["faults", 0], ["tackle", 100]] as const) {
+      await p.open(fixture, frame);
+      const r = await p.ev<{ total: number; over: number; moved: number; behind: number; disagree: string[]; pts: { x: number; y: number; cable: number; body: number | null }[] }>(`(() => {
+        const I = window.__involve, v = I.viewer, c = document.querySelector("#view canvas");
+        const out = { total: 0, over: 0, moved: 0, behind: 0, disagree: [], pts: [] };
+        v.current.cables.forEach((cab, j) => {
+          const P = cab.points, n = P.length / 3;
+          // each frame point between the ends, and the middle of each span
+          // between two (a fall's free run, drawn in front of the frame)
+          const at = [];
+          for (let k = 1; k < n - 1; k++) at.push(I.cablePoint(j, k));
+          for (let k = 0; k < n - 1; k++) at.push(I.toClient((P[3*k]+P[3*k+3])/2, (P[3*k+1]+P[3*k+4])/2, (P[3*k+2]+P[3*k+5])/2));
+          for (const a of at) {
+            if (!a || document.elementFromPoint(a.x, a.y) !== c) continue;
+            const cord = v.pick(a.x, a.y);
+            if (!cord) continue;
+            out.total++;
+            const body = v.pickBodyHit(a.x, a.y);
+            const got = I.pickAt(a.x, a.y);
+            if (!body) {
+              if (!got.cord && got.spring === null) out.disagree.push("(" + a.x.toFixed(0) + ", " + a.y.toFixed(0) + ") no part, not the cord");
+              continue;
+            }
+            out.over++;
+            const drumOff = cord.drum !== null && body.body === cord.drum && cord.offPx > cord.radiusPx;
+            const behind = cord.depth - cord.radius > body.depth;
+            const was = drumOff || (cord.ends.includes(body.body) && behind) ? "body" : "cord";
+            const now = drumOff || behind ? "body" : "cord";
+            if (behind) out.behind++;
+            if (was === "cord" && now === "body") out.moved++;
+            if ((now === "cord") !== got.cord || (now === "body" && got.body !== body.body)) out.disagree.push("(" + a.x.toFixed(0) + ", " + a.y.toFixed(0) + ") " + now + " by L.1, pickAt " + JSON.stringify(got));
+            out.pts.push({ x: a.x, y: a.y, cable: cord.cable, body: now === "body" ? body.body : null });
+          }
+        });
+        return out;
+      })()`);
+      console.log(`item 1 (L.1): ${fixture}, ${r.total} cord points in view, ${r.over} drawn over a part, ${r.behind} behind it by more than the cord's radius; moved by L.1 (1.7.1 the cord, L.1 the part): ${r.moved}`);
+      expect(r.disagree, `${fixture}: the pick follows L.1's rule`).toEqual([]);
+      if (fixture === "tackle") expect(r.over, "some of the tackle's cords are drawn over its parts").toBeGreaterThan(0);
+      // the tooltip at up to 24 of the points over a part, the parts' and
+      // the cords' alike
+      const cables: string[] = await p.ev("[...document.querySelectorAll('#cableList .component-name')].map((e) => e.firstChild.textContent.trim())");
+      const bodies = await bodiesOf();
+      const lost: string[] = [];
+      const step = Math.max(1, Math.ceil(r.pts.length / 24));
+      for (const q of r.pts.filter((_, i) => i % step === 0)) {
+        await p.page.mouse.move(q.x, q.y);
+        await p.page.waitForTimeout(60);
+        const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        const want = q.body === null ? cables[q.cable]! : bodies[q.body]!;
+        if (!tip.text.startsWith(want)) lost.push(`(${q.x.toFixed(0)}, ${q.y.toFixed(0)}) want "${want}", "${tip.text.slice(0, 40)}"`);
+      }
+      expect(lost, `${fixture}: the tooltip names what L.1 picks`).toEqual([]);
     }
-    console.log(`item 1: tackle, ${pts.length} cord points in view, ${over} drawn over a part, the cord named at ${cordWon}; lost: ${lost.join("; ") || "none"}`);
-    expect(over, "some of the tackle's cords are drawn over its parts").toBeGreaterThan(0);
-    expect(lost, "a cord drawn over a part is the cord").toEqual([]);
     await p.shot("item1_tackle");
     expect(p.errors).toEqual([]);
   } finally {

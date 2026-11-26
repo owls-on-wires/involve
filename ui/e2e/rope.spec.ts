@@ -1108,6 +1108,29 @@ test("hover names the place: a span, a wrap, a drum's turn", async ({ browser })
       await p.page.evaluate(`window.__involve.focus(${c.join(",")}, 0.05)`);
       await p.page.waitForTimeout(400);
       const xy: any = await p.page.evaluate(`window.__involve.toClient(${c.join(",")})`);
+      // rung L.1: what is seen is what is picked; a part in front of the
+      // cord by more than its drawn radius takes the pointer, and is hidden
+      // to reach the cord.  1.7.1 named the cord through it: the wrap's
+      // segment here lies in the head sheave's groove behind the Frame's
+      // face (its centre 13.33 deep, its drawn radius 0.53 at 4x, the
+      // Frame's surface 12.40: hidden 0.40 beyond its radius), and its
+      // shot showed "hoist, on wrap 1 (Frame)" over the plate with no cord
+      // to be seen.  The drum's turn there lies behind the Drum's own front
+      // flange (its centre 12.86 deep, the flange 10.07), which 1.7.1's
+      // hover also named the turn through (pick.ts: the drum's rule asked
+      // only how far off the turn the pointer was); a click there chose
+      // the Drum then and does now.  Each part the pick takes there is
+      // hidden in turn, as a user would, and shown again after
+      const hid: number[] = [];
+      for (let k = 0; k < 4; k++) {
+        const took: any = await p.page.evaluate(`window.__involve.pickAt(${xy.x}, ${xy.y})`);
+        if (took.cord || took.body === null) break;
+        hid.push(took.body);
+        await p.page.evaluate(`window.__involve.setBodyVisible(${took.body}, false)`);
+        await p.page.waitForTimeout(100);
+      }
+      console.log(`hover ${["span", "wrap", "stored"][kind]}: parts hidden to reach it: ${JSON.stringify(hid)}`);
+      if (kind !== SPAN) expect(hid.length, "the close-up's wrap and turn lie behind a part (L.1: hidden to reach them)").toBeGreaterThan(0);
       const hit: any = await p.page.evaluate(`window.__involve.hover(${xy.x}, ${xy.y})`);
       expect(hit, `a cord under ${kind}`).not.toBeNull();
       expect(names[hit.cable]).toBe("hoist");
@@ -1131,6 +1154,7 @@ test("hover names the place: a span, a wrap, a drum's turn", async ({ browser })
       if (stored) expect(text).toContain("stored");
       else expect(text.includes(" N") || text.includes("slack"), text).toBe(true);
       await shoot(p.page, path.join(SHOTS, `relay_hover_${["span", "wrap", "stored"][kind]}.png`));
+      for (const i of hid) await p.page.evaluate(`window.__involve.setBodyVisible(${i}, true)`);
     }
     expect(p.errors).toEqual([]);
   } finally {

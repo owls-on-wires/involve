@@ -282,6 +282,13 @@ test("section, opacity and hover", async ({ browser }) => {
       if ((c.tension_max ?? 0) > (summary.cables[j].tension_max ?? 0)) j = k;
     });
     const m: number = summary.cables[j].points;
+    // rung L.1: what is seen is what is picked, at any opacity above 0,
+    // so a cord behind a part at 0.35 is the part's (the owner's ruling
+    // 1); the bodies are hidden by their boxes to reach the cord, as a
+    // user would.  1.7.1 named the cord through the parts at 0.35
+    const shown = p.page.locator("#bodyList .component-item input[type=checkbox]");
+    for (let i = 0; i < (await shown.count()); i++) await shown.nth(i).uncheck();
+    await p.page.waitForTimeout(200);
     const pt: any = await p.page.evaluate(`window.__involve.cablePoint(${j}, ${Math.floor(m / 2)})`);
     await p.page.mouse.move(pt.x, pt.y);
     const tip = p.page.locator("#tooltip");
