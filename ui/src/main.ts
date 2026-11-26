@@ -2101,11 +2101,12 @@ let mouse: { x: number; y: number } | null = null;
 // shows what hover shows, until the next tap)
 let tapped = false;
 
-/** What is under the pointer: a cord within a few pixels (cords are thin
- *  and drawn over the parts) or the body the pointer is on (rung N.6,
- *  F-3): the cord, unless it is the cord's end buried in its own body
- *  (pick.ts: the middle of a marker a cord's end sits in is the body's;
- *  round 4, item 1); else nothing.  A spring (rung E.3) is picked beside
+/** What is under the pointer, for the hover and a click alike: a cord
+ *  within a few pixels (cords are thin) or the body the pointer is on
+ *  (rung N.6, F-3): the cord, unless it lies behind the body's drawn
+ *  surface by more than its radius (pick.ts; rung L.1: what is seen is
+ *  picked, at any opacity, where 1.7.1 gave the body only a cord's end
+ *  buried in it, round 4's item 1); else nothing.  A spring (rung E.3) is picked beside
  *  the cords and, where both are under the pointer, the one it is on as
  *  drawn, or in front, wins (pick.ts, cordOrSpring); then the body as a
  *  cord meets it. */
@@ -2121,13 +2122,15 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
     return w === "cord" ? { cord: null, spring, body: null, chooses } : { cord: null, spring: null, body: body?.body ?? null, chooses };
   }
   const cord = near;
-  // a cord with no end on the segment nearest the pointer (a wrap, a via,
-  // a cord drawn through its points) wins whatever is behind it: no ray
-  // is cast, so a cord's hover costs what it did before (the raycast is
-  // the pick's dear part on a large run: features.spec.ts).  A turn wound
-  // on a drum asks: the drum's own surface off the turn is the drum's
-  // (rung M.2, pick.ts)
-  if (cord && cord.ends.length === 0 && cord.drum === null) return { cord, spring: null, body: null, chooses: { kind: "cable", index: cord.cable } };
+  // rung L.1: every cord meets the body the ray finds in front of it
+  // (pick.ts: hidden behind a drawn surface by more than its radius, it is
+  // that surface's).  1.7.1 cast no ray for a cord with no end on the
+  // segment nearest the pointer (a wrap, a via, a cord drawn through its
+  // points), which then won whatever was in front of it, so that its
+  // hover cost the cord pick alone (the raycast is the pick's dear part
+  // on a large run).  The hover and a click take this one pick; its cost
+  // at r4's cord points is held under a frame's budget by features.spec.ts
+  // (F-3's measure, extended at L.1)
   const body = viewer.pickBodyHit(x, y);
   const w = pickWinner(cord, body);
   const chooses = clickChooses(w, cord, body, cord ? { kind: "cable", index: cord.cable } : null);

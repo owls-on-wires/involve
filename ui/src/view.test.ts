@@ -64,8 +64,13 @@ describe("a drum with cord on it (M.2, rounds 1 and 3)", () => {
   it("on the turn as drawn, the turn (its hover names its place)", () => {
     expect(pickWinner(turn(1.4), drum)).toBe("cord");
     expect(pickWinner(turn(0), drum)).toBe("cord");
-    // another body under the pointer: the turn, as any cord over a part
-    expect(pickWinner(turn(4), { body: 1, depth: 10 })).toBe("cord");
+    // another body under the pointer, behind the turn: the turn, as any
+    // cord over a part
+    expect(pickWinner(turn(4), { body: 1, depth: 60 })).toBe("cord");
+    // rung L.1: another body in front of the turn hides it, and is what
+    // the pointer is on (1.7.1 gave the turn the pointer here: a body at
+    // depth 10 in front of it, and the test said "cord")
+    expect(pickWinner(turn(4), { body: 1, depth: 10 })).toBe("body");
     expect(pickWinner(turn(4), null)).toBe("cord");
   });
   it("a click on a turn wound on a drum chooses the drum; on another cord nothing", () => {

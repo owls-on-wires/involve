@@ -38,12 +38,16 @@ describe("a cord and a body under the pointer (item 1)", () => {
     expect(pickWinner(end(100.11), { body: 1, depth: 100 })).toBe("body");
     expect(pickWinner(end(90), { body: 1, depth: 100 })).toBe("cord");
   });
-  it("the cord over any other body, however deep: a wrap, a via, a drum, a part seen through, another cord's end", () => {
-    // a wrap's or a drum's segment has no ends (the relay's "on wrap 1
-    // (Frame)" close up, the tackle's falls in their sheaves' grooves)
-    expect(pickWinner({ depth: 100, radius: 0.1, ends: [] }, { body: 0, depth: 90 })).toBe("cord");
-    // a span ending on another body (M2's rope in front of or behind M1)
-    expect(pickWinner(end(100), { body: 2, depth: 90 })).toBe("cord");
+  it("rung L.1: any other body in front of the cord by more than its radius is the body's; behind it, the cord's", () => {
+    // 1.7.1 gave the cord the pointer over any other body however deep (a
+    // wrap, a via, a part seen through, another cord's end): these two
+    // said "cord".  The owner's rulings 1 and 2 on L.1 give them to the
+    // part drawn in front (pick.ts)
+    expect(pickWinner({ depth: 100, radius: 0.1, ends: [] }, { body: 0, depth: 90 })).toBe("body");
+    expect(pickWinner(end(100), { body: 2, depth: 90 })).toBe("body");
+    // the same cords in front of those bodies: the cord's, as before
+    expect(pickWinner({ depth: 100, radius: 0.1, ends: [] }, { body: 0, depth: 110 })).toBe("cord");
+    expect(pickWinner(end(100), { body: 2, depth: 110 })).toBe("cord");
   });
   it("whichever is there alone, and nothing when neither is", () => {
     expect(pickWinner(end(100), null)).toBe("cord");

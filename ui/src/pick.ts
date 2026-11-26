@@ -13,12 +13,12 @@
 // click there (a click on a cord does nothing) chose nothing, while the
 // README's first run says "click M1 to read it".
 //
-// The rule now, in its smallest form: the body wins over a cord only
-// where the cord ends on that body (the span the pointer is near has an
-// "end" node fixed to it) and the cord there lies behind the body's
-// surface under the pointer by more than the cord's drawn radius: the
-// cord's end buried in its own body.  Everywhere else the cord wins as
-// before.
+// Round 4's rule (1.1.0 to 1.7.1), in its smallest form: the body won
+// over a cord only where the cord ended on that body (the span the
+// pointer is near had an "end" node fixed to it) and the cord there lay
+// behind the body's surface under the pointer by more than the cord's
+// drawn radius: the cord's end buried in its own body.  Everywhere else
+// the cord won, however far behind a drawn surface it lay.
 //
 // Why the drawn radius and not the pick's reach.  Round 4's first form
 // let the body win only past the cord's radius plus HOVER_PIXELS at that
@@ -28,20 +28,27 @@
 // M1's middle still named the rope and read nothing (the verifier's
 // measurements, 1.1.0's record, N.7).  The HOVER_PIXELS term is a tolerance
 // across the screen, for finding a thin cord; it has no meaning in depth.
-// A cord's end is fixed inside its own body, so wherever the ray meets
-// that body in front of the cord (by more than the cord's own thickness,
-// so the cord is hidden there) the pointer is on the body.  Where the
-// cord leaves the body it is drawn over or level with the surface, and
-// the cord still wins.  This holds at any size of marker, zoomed in or out.
+// Where the ray meets a body in front of the cord by more than the cord's
+// own thickness, the cord is hidden there and the pointer is on the body.
+// This holds at any size of marker, zoomed in or out.
 //
-// Two wider rules were tried first and dropped, each on a test it broke:
-// "the pointer takes what it sees" (any body in front of the cord by more
-// than its radius) gave the tackle's falls, sitting in its sheaves'
-// grooves behind their flanges, to the sheaves; with HOVER_PIXELS of
-// depth added it still gave rung N.3's close-up of the relay's wrap ("on
-// wrap 1 (Frame)") to the frame, and r4's cords, seen through its parts
-// at 35 % opacity, to the parts.  A wrap, a via and a drum are on their
-// body by design, and a cord there is what the pointer is meant for.
+// Rung L.1 (1.8.0): what is seen is what is picked, cords included.  The
+// owner's words: "When I select a body, it should only be a body that is
+// on top of the stack; if I want to select items underneath it, I need to
+// hide it."  1.7.1 kept "the pointer takes what it sees" out (it was tried
+// in round 4 and dropped because it gave the tackle's falls behind their
+// sheaves' flanges to the sheaves, and r4's cords seen through its parts
+// at 35 % opacity to the parts); the owner's rulings on L.1 take exactly
+// those answers (1: a cord seen through a translucent body is the body's,
+// hide the body to reach the cord; 2: a wrap or a via hidden behind a
+// flange or a plate by more than its drawn radius is the part's, one in
+// front of or on the surface is the cord's).  So the body wins wherever
+// the cord's nearest point lies behind the body's surface under the
+// pointer by more than the cord's drawn radius, whatever body it is and
+// wherever the cord ends: the buried end is now one case of that rule.
+// The cord keeps its reach across the screen (HOVER_PIXELS, viewer.ts)
+// where it is drawn in front of or on a surface.  `CordDepth.ends` is no
+// longer read here (L.1); viewer.ts still reports it.
 
 import type { Selection } from "./selection";
 
@@ -61,8 +68,12 @@ import type { Selection } from "./selection";
 //   what a click does.  Until rung F.8 a click on any other cord chose
 //   nothing (there was no read-out of a cord); since F.8 it chooses the
 //   cord, and a click on a spring the spring (selection.ts).
-// Wraps and vias keep the rule above: a cord there is what the pointer is
-// for (the tackle's falls in their sheaves' grooves).
+// Until rung L.1 wraps and vias kept round 4's rule: a cord there was the
+// pointer's however deep (the tackle's falls in their sheaves' grooves,
+// behind the flanges).  Since L.1 they meet the body in front of them as
+// any cord does (above): in front of or on the surface the cord's, hidden
+// behind it the part's.  The drum's two rules stand: the first is asked
+// before the depth, and the second is clickChooses'.
 
 /** The cord nearest the pointer as viewer.ts finds it: the depth of its
  *  nearest point, its drawn radius there (the same units), and the bodies
@@ -83,11 +94,15 @@ export interface CordDepth {
 export function pickWinner(cord: CordDepth | null, body: { body: number; depth: number } | null): "cord" | "body" | null {
   if (!cord) return body ? "body" : null;
   if (!body) return "cord";
-  if (cord.drum !== undefined && cord.drum !== null && body.body === cord.drum) {
-    // the drum's own surface, off the turn as drawn
-    return (cord.offPx ?? 0) > (cord.radiusPx ?? Infinity) ? "body" : "cord";
-  }
-  return cord.ends.includes(body.body) && cord.depth - cord.radius > body.depth ? "body" : "cord";
+  // the drum's own surface, off the turn as drawn (rung M.2, kept)
+  if (cord.drum !== undefined && cord.drum !== null && body.body === cord.drum && (cord.offPx ?? 0) > (cord.radiusPx ?? Infinity)) return "body";
+  // rung L.1: a cord behind the drawn surface under the pointer by more
+  // than its drawn radius is hidden there, and the body is what is seen.
+  // 1.7.1 asked this only of the body the cord's segment ended on (the
+  // buried end), and on a drum asked only how far off the turn the
+  // pointer was, so a turn on the drum's far side, behind its near
+  // surface, was the turn's to the hover
+  return cord.depth - cord.radius > body.depth ? "body" : "cord";
 }
 
 /** The line under the pointer a click can choose (rung F.8): a cord by
