@@ -840,6 +840,31 @@ test("F-3's pick on the largest run: its cost a pointer move, measured", async (
     // the pick runs at most once a drawn frame (queued to the next
     // animation frame): it must leave a frame's time to draw
     expect(ms[20]!).toBeLessThan(16);
+    // rung L.1: the hover and a click take one pick (main.ts pickAt), and
+    // under L.1's rule a cord meets the body the ray finds in front of it
+    // wherever it is (pick.ts).  1.7.1's pickAt cast no ray for a cord
+    // whose segment ends on no body (a wrap, a via, a span between
+    // cords), so a cord's hover cost the cord pick alone; L.1 casts it for
+    // every cord.  So the measure is taken at the cords' own points too,
+    // with the whole pick: the median under the same frame's budget
+    const cordMs = await p.ev<{ ms: number[]; points: number }>(`(() => {
+      const I = window.__involve, pts = [], out = [];
+      const x0 = ${view.x + free.x}, y0 = ${view.y + free.y}, w = ${free.w}, h = ${free.h};
+      I.viewer.current.cables.forEach((c, j) => {
+        const n = c.points.length / 3;
+        for (let k = 1; k < n - 1; k += Math.max(1, Math.floor(n / 8))) {
+          const a = I.cablePoint(j, k);
+          if (a && a.x > x0 && a.x < x0 + w && a.y > y0 && a.y < y0 + h && I.hover(a.x, a.y)) pts.push(a);
+        }
+      });
+      const use = pts.filter((_, i) => i % Math.max(1, Math.floor(pts.length / 40)) === 0).slice(0, 40);
+      for (const a of use) { const t0 = performance.now(); I.pickAt(a.x, a.y); out.push(performance.now() - t0); }
+      return { ms: out.sort((a, b) => a - b), points: use.length };
+    })()`);
+    const mid = cordMs.ms[Math.floor(cordMs.ms.length / 2)]!;
+    console.log(`F-3 (L.1): pickAt at r4's cord points: median ${mid.toFixed(2)} ms, worst ${cordMs.ms[cordMs.ms.length - 1]!.toFixed(2)} ms over ${cordMs.points} points`);
+    expect(cordMs.points, "cord points of r4 in the view").toBeGreaterThanOrEqual(10);
+    expect(mid).toBeLessThan(16);
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
