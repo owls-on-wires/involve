@@ -843,8 +843,18 @@ impl Model {
             let mut nodes = Vec::with_capacity(c.nodes.len());
             let mut types = Vec::with_capacity(c.nodes.len());
             let mut mu = Vec::with_capacity(c.nodes.len());
-            for n in &c.nodes {
+            for (k, n) in c.nodes.iter().enumerate() {
                 let b = body(&n.body)?;
+                // rung J.1 (1.9.0): the format reads a twisted segment, the tendon mode has no law
+                // for it until rung J.3; refused by name here, so that a twisted scene never runs
+                // as an untwisted cord
+                if n.twist.is_some() {
+                    return Err(Error::Scene(format!(
+                        "tendon {}: nodes[{k}].twist: a twisted segment, which the scene \
+                         format reads and the tendon mode does not run yet",
+                        c.name
+                    )));
+                }
                 let geom = match &n.kind {
                     NodeKind::End { normal } => NodeGeom::End {
                         p: n.point,

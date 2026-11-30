@@ -340,6 +340,43 @@ fn exit_65_check_refuses_what_run_refuses() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Rung J.1 (1.9.0): the scene format reads a twisted segment, and the
+/// tendon mode has no law for one until rung J.3, so `involve run` and
+/// `involve check` refuse a twisted scene (65) naming the cable and the
+/// twist, and write no run; a twist out of its bounds is refused as every
+/// field is, by its path.  The scene crate's twisted fixture, a sleeve from a
+/// ring to a tip.
+#[test]
+fn exit_65_a_twisted_segment_until_the_tendon_mode_runs_one() {
+    let d = tmp("exit65twist");
+    std::fs::create_dir_all(&d).unwrap();
+    let src = involve_testkit::repo_root().join("crates/scene/tests/fixtures/twist_scene.json");
+    let text = std::fs::read_to_string(&src).unwrap();
+    let sc = d.join("scene.json");
+    std::fs::write(&sc, &text).unwrap();
+    let out = d.join("out");
+    let names = [
+        sc.to_str().unwrap(),
+        "tendon sleeve",
+        "nodes[0].twist",
+        "twisted segment",
+    ];
+    expect(&run(&[&"run", &sc, &"--out", &out]), 65, &names);
+    assert!(!out.join("tendon.npz").exists(), "a run written");
+    expect(&run(&[&"check", &sc]), 65, &names);
+    // out of its bounds: the field's path, as any other field's
+    let bad = d.join("radius.json");
+    let edited = text.replacen("\"radius\": 0.0137", "\"radius\": 0", 1);
+    assert_ne!(edited, text);
+    std::fs::write(&bad, edited).unwrap();
+    expect(
+        &run(&[&"run", &bad, &"--out", &d.join("out2")]),
+        65,
+        &["nodes[0](Ring).twist.radius", "a twist's radius > 0"],
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// A body whose mass would come from its `density` and mesh: `involve run`
 /// refuses it (65) with words that say what to give it, and no history of
 /// the engine (1.2.1, D.3's oddity 2, reworded in D.4), and since
