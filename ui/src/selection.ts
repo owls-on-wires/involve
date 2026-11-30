@@ -39,6 +39,7 @@
 
 import type { RunEvent } from "./api";
 import type { EventMark } from "./eventmark";
+import { TAP_PIXELS } from "./keys";
 import { quantityKey, type Quantity } from "./plot";
 
 /** The kinds of element that can be selected, in the column's order. */
@@ -65,6 +66,44 @@ export function sameSelection(a: Selection | null, b: Selection | null): boolean
 export function toggled(cur: Selection | null, next: Selection | null): Selection | null {
   if (next === null || sameSelection(cur, next)) return null;
   return next;
+}
+
+/** A click or a tap on the 3-D view, as main.ts's pointerup reads it:
+ *  `moved` how far the pointer went between press and release (px),
+ *  `ruler` whether the ruler is on, `double` whether it was the second of
+ *  a double one (keys.ts, DoubleClick), `chooses` what the pick gives
+ *  under it (pick.ts, clickChooses; null: the background, nothing drawn). */
+export interface ViewClick {
+  readonly moved: number;
+  readonly ruler: boolean;
+  readonly double: boolean;
+  readonly chooses: Selection | null;
+}
+
+/** The selection after a click or a tap on the view, `cur` selected and
+ *  `before` what was selected before the last single click (main.ts's
+ *  `beforeClick`).  In order:
+ *
+ *  - a press that moved past TAP_PIXELS is a drag (an orbit, a pan, a
+ *    pinch), not a click: nothing changes;
+ *  - the ruler on, a click picks its point and chooses nothing, lets
+ *    nothing go (rung M.2);
+ *  - the second click of a double one fixes the pivot and selects
+ *    nothing: what the first click did is taken back (rung F.8);
+ *  - else `toggled`: an element chooses it, the one chosen lets it go, and
+ *    the background lets go, as Escape does.
+ *
+ *  Rung L.2 (1.8.0's item 2, the owner on 2026-11-25: "if the user clicks
+ *  off an object, on the background, it is unselected"): until then a
+ *  click on nothing changed nothing (main.ts called `choose` only when
+ *  the pick gave an element).  Prior art (the rung's notes): three.js's
+ *  editor selects null on a click that hits nothing; Blender's "deselect
+ *  on nothing".  With it a double-click on the background keeps the
+ *  selection: its first click lets go, its second gives `before` back. */
+export function clickSelection(cur: Selection | null, before: Selection | null, click: ViewClick): Selection | null {
+  if (click.moved > TAP_PIXELS || click.ruler) return cur;
+  if (click.double) return before;
+  return toggled(cur, click.chooses);
 }
 
 /** `sel` if it names an element the run has (`counts`: how many of each

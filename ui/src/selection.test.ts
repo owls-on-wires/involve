@@ -7,9 +7,10 @@ import { clickChooses } from "./pick";
 import { quantityKey, quantityOptions } from "./plot";
 import { tableColumns } from "./export";
 import { STANDARD_UNITS } from "./units";
-import { READOUT_HINT, SELECTION_KINDS, clearWords, eventSelection, kindSection, plotAfterSelect, plotDefault, revealScroll, selectionQuantities, sameSelection, selectedOf, selectionKey, toggled, validSelection, type Selection } from "./selection";
+import { READOUT_HINT, SELECTION_KINDS, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, plotDefault, revealScroll, selectionQuantities, sameSelection, selectedOf, selectionKey, toggled, validSelection, type Selection } from "./selection";
 import type { RunEvent } from "./api";
 import type { EventMark } from "./eventmark";
+import { TAP_PIXELS } from "./keys";
 
 const body = (index: number): Selection => ({ kind: "body", index });
 const cable = (index: number): Selection => ({ kind: "cable", index });
@@ -52,6 +53,40 @@ describe("the selection: a kind and an index", () => {
     expect(selectedOf(null, "spring")).toBeNull();
     expect(clearWords(cable(0))).toBe("clear the selected cable");
     expect(clearWords(null)).toBe("clear the selection");
+  });
+});
+
+// rung L.2 (1.8.0's item 2): until then a click on nothing changed nothing
+describe("the selection after a click or a tap on the view (rung L.2)", () => {
+  const click = (c: Partial<{ moved: number; ruler: boolean; double: boolean; chooses: Selection | null }>) => ({ moved: 0, ruler: false, double: false, chooses: null, ...c });
+  it("the background lets go, as Escape does", () => {
+    expect(clickSelection(cable(1), null, click({}))).toBeNull();
+    expect(clickSelection(body(0), null, click({ moved: TAP_PIXELS }))).toBeNull();
+    expect(clickSelection(null, null, click({}))).toBeNull();
+  });
+  it("an element chooses it, and the one chosen chosen again lets it go (toggled)", () => {
+    expect(clickSelection(null, null, click({ chooses: spring(0) }))).toEqual(spring(0));
+    expect(clickSelection(body(2), null, click({ chooses: cable(0) }))).toEqual(cable(0));
+    expect(clickSelection(body(2), null, click({ chooses: body(2) }))).toBeNull();
+  });
+  it("a drag past TAP_PIXELS (an orbit, a pan, a pinch) changes nothing, on the background or on an element", () => {
+    expect(clickSelection(body(2), null, click({ moved: TAP_PIXELS + 0.5 }))).toEqual(body(2));
+    expect(clickSelection(body(2), null, click({ moved: 4 * TAP_PIXELS, chooses: cable(0) }))).toEqual(body(2));
+    expect(clickSelection(null, null, click({ moved: TAP_PIXELS + 1, chooses: cable(0) }))).toBeNull();
+  });
+  it("with the ruler on, nothing changes", () => {
+    expect(clickSelection(spring(1), null, click({ ruler: true }))).toEqual(spring(1));
+    expect(clickSelection(spring(1), null, click({ ruler: true, chooses: body(0) }))).toEqual(spring(1));
+    expect(clickSelection(null, null, click({ ruler: true, chooses: body(0) }))).toBeNull();
+  });
+  it("the second click of a double one gives back what was selected before the first", () => {
+    // the first click on the background let the cable go; the second
+    // gives it back (and fixes the pivot, main.ts)
+    const first = clickSelection(cable(0), null, click({}));
+    expect(first).toBeNull();
+    expect(clickSelection(first, cable(0), click({ double: true }))).toEqual(cable(0));
+    // the first chose a body; the second takes it back
+    expect(clickSelection(body(1), null, click({ double: true, chooses: body(1) }))).toBeNull();
   });
 });
 

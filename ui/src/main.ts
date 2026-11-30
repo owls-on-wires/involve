@@ -20,7 +20,7 @@ import { keyOwner, cameraKey, escapeAction, DoubleClick, pageStep, timelineKey, 
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { clickChooses, cordOrSpring, pickWinner } from "./pick";
-import { SELECTION_KINDS, clearWords, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, READOUT_HINT, type Selection, type SelectionKind } from "./selection";
+import { SELECTION_KINDS, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, READOUT_HINT, type Selection, type SelectionKind } from "./selection";
 import { springTip } from "./spring";
 import { COLUMN_KINDS, columnColours, columnSections, hovered as hoveredOf, springWords, type ColumnKind } from "./components";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
@@ -2303,68 +2303,58 @@ function pivotPress(x: number, y: number, t: number): boolean {
   viewer.fixPivotAt(x, y);
   return true;
 }
+/** A click or a tap on the view at (x, y), the pointer `moved` px between
+ *  press and release: the selection after it is selection.ts's
+ *  (clickSelection), and this does what goes with it: a drag makes the
+ *  next click a first one, the ruler takes its point, the second of a
+ *  double one fixes the pivot (pivotPress).  Rung L.2: a click or a tap
+ *  on the background lets the selection go, as Escape does; until then it
+ *  changed nothing.  What it was: "drag", "ruler", "double" or "single". */
+function clickView(x: number, y: number, t: number, moved: number): "drag" | "ruler" | "double" | "single" {
+  const ruler = S.ruler.mode !== "off";
+  const still = moved <= TAP_PIXELS;
+  if (!still) doubleClick.cancel();
+  // the ruler on: a click picks its point, and chooses nothing
+  else if (ruler) rulerClick(x, y);
+  // the second click of a double one fixes the pivot and selects nothing:
+  // what the first click did is given back (rung F.8)
+  const double = still && !ruler && pivotPress(x, y, t);
+  // a click on a body, a cord or a spring (a turn wound on a drum: the
+  // drum) chooses it, a click on the one chosen lets it go (rung F.8), and
+  // one on the background lets go (rung L.2)
+  const single = still && !ruler && !double;
+  const chooses = single ? pickAt(x, y).chooses : null;
+  const cur = S.selection;
+  const next = clickSelection(cur, beforeClick, { moved, ruler, double, chooses });
+  if (double) choose(next, "kept");
+  else if (!sameSelection(next, cur)) choose(next);
+  if (single) beforeClick = cur;
+  return !still ? "drag" : ruler ? "ruler" : double ? "double" : "single";
+}
 canvas.addEventListener("pointerup", (ev) => {
   if (ev.pointerType !== "touch") {
     const p = pressStart;
     pressStart = null;
     if (!p) return;
-    if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > TAP_PIXELS) {
-      doubleClick.cancel();
-      return;
-    }
-    // the ruler on: a click picks its point, and chooses nothing
-    if (S.ruler.mode !== "off") {
-      rulerClick(ev.clientX, ev.clientY);
-      return;
-    }
-    // the second click of a double one fixes the pivot and selects
-    // nothing: what the first click chose is taken back (rung F.8)
-    if (pivotPress(ev.clientX, ev.clientY, ev.timeStamp)) {
-      choose(beforeClick, "kept");
-      return;
-    }
-    // a click on a body, a cord or a spring (a turn wound on a drum: the
-    // drum) chooses it, and a click on the one chosen lets it go (rung
-    // F.8, selection.ts toggled); on nothing it changes nothing (the
-    // read-out is also let go by its own button, the name, or Escape)
-    beforeClick = S.selection;
-    const { chooses } = pickAt(ev.clientX, ev.clientY);
-    if (chooses !== null) choose(toggled(S.selection, chooses));
+    clickView(ev.clientX, ev.clientY, ev.timeStamp, Math.hypot(ev.clientX - p.x, ev.clientY - p.y));
     return;
   }
   if (!touchStart) return;
   const moved = Math.hypot(ev.clientX - touchStart.x, ev.clientY - touchStart.y);
   touchStart = null;
-  if (moved > TAP_PIXELS) {
+  const what = clickView(ev.clientX, ev.clientY, ev.timeStamp, moved);
+  if (what === "drag") {
     // an orbit or a pinch: the tooltip of the last tap goes, and the next
     // tap is a first one
-    doubleClick.cancel();
     mouse = null;
     tapped = false;
     updateTooltip();
-    return;
-  }
-  if (S.ruler.mode !== "off") {
-    rulerClick(ev.clientX, ev.clientY);
-    return;
-  }
-  // a double tap fixes the pivot, as a double-click does (rung B.3), and
-  // selects nothing (rung F.8)
-  if (pivotPress(ev.clientX, ev.clientY, ev.timeStamp)) {
-    choose(beforeClick, "kept");
-    return;
-  }
-  beforeClick = S.selection;
-  mouse = { x: ev.clientX, y: ev.clientY };
-  tapped = true;
-  updateTooltip();
-  // a tap on a body, a cord or a spring also chooses it, and a tap on the
-  // one chosen lets it go, as a click does (F-3, U-6; rung F.8)
-  const { chooses } = pickAt(ev.clientX, ev.clientY);
-  if (chooses !== null) {
-    choose(toggled(S.selection, chooses));
-    // the read-out it opens grows the info panel: the tip placed again
-    // clear of it (rung N.7; at 360-390 px it lay over the read-out)
+  } else if (what === "single") {
+    // a tap shows the tooltip for what is under it (F-3, U-6), placed
+    // after the choice, clear of the read-out it opens or closes (rung
+    // N.7; at 360-390 px it lay over the read-out)
+    mouse = { x: ev.clientX, y: ev.clientY };
+    tapped = true;
     updateTooltip();
   }
 });
