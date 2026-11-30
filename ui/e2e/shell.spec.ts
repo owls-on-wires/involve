@@ -8,7 +8,9 @@
 //    sash dragged, the plot strip shown and gone, an event chosen (its
 //    line), a body chosen (the read-out) and let go, the status line and the
 //    tooltip shown, the export section shown, a picture made, the loop and
-//    the pin (rung M.3) set and let go, the cables' colouring switched to
+//    the pin (rung M.3) set and let go, a body's popup (rung L.3) brought
+//    up from the hook and by a click in the view, its slider moved and
+//    closed by Escape, the cables' colouring switched to
 //    the scene's and back (rung F.9), the mouse's scheme switched in
 //    Settings and back (rung B.3; the whole test run with each scheme
 //    chosen): after each, the canvas's size, the camera's pose and
@@ -341,10 +343,47 @@ for (const scheme of ["dark", "light"] as const) {
         // is marked in the picture by design: canvas and camera held)
         await p.ev("window.__involve.select(1)");
         await p.page.waitForFunction("!document.getElementById('readout').hidden");
-        same(`${label}: a body chosen`, atEvent, await still(p), false);
+        // rung L.3: its popup up beside its box (a panel over the view)
+        expect((await p.ev<any>("window.__involve.popup()")).open, `${label}: the body's popup up`).toBe(true);
+        same(`${label}: a body chosen, its popup up`, atEvent, await still(p), false);
         await p.shot(`noshift_${w}_${scheme}_${mouse}_readout`);
         await p.ev("window.__involve.select(null)");
+        expect((await p.ev<any>("window.__involve.popup()")).open, `${label}: the popup gone`).toBe(false);
         same(`${label}: the body let go`, atEvent, await still(p));
+        // rung L.3: a body clicked in the view, its popup beside the
+        // pointer, its slider moved (the body faded: the picture differs by
+        // design, canvas and camera held), Escape: gone, the picture as it
+        // was once the body is opaque again and the pointer off it
+        const bodyAt = await p.ev<{ x: number; y: number } | null>(`(() => {
+          const c = document.querySelector("#view canvas").getBoundingClientRect(), mx = (c.left + c.right) / 2, my = (c.top + c.bottom) / 2;
+          let best = null, d = Infinity;
+          const try_ = (x, y) => {
+            if (document.elementFromPoint(x, y) !== document.querySelector("#view canvas")) return;
+            const k = window.__involve.pickAt(x, y).chooses;
+            if (!k || k.kind !== "body") return;
+            const e = Math.hypot(x - mx, y - my);
+            if (e < d) { d = e; best = { x, y }; }
+          };
+          // each body's centre of mass at the frame shown, then a 4-px grid
+          // (the faults run at 360 px is small: a 12-px grid met no body)
+          const X = window.__involve.viewer.current.X;
+          for (let i = 0; 3 * i + 2 < X.length; i++) { const q = window.__involve.toClient(X[3 * i], X[3 * i + 1], X[3 * i + 2]); try_(Math.round(q.x), Math.round(q.y)); }
+          if (!best) for (let y = c.top + 2; y < c.bottom - 2; y += 4) for (let x = c.left + 2; x < c.right - 2; x += 4) try_(x, y);
+          return best;
+        })()`);
+        expect(bodyAt, `${label}: a body to click in the view`).not.toBeNull();
+        await p.page.mouse.click(bodyAt!.x, bodyAt!.y);
+        const pop = await p.ev<any>("window.__involve.popup()");
+        expect(pop.open && pop.seen && pop.anchor === "point", `${label}: the popup beside the pointer`).toBe(true);
+        same(`${label}: a body clicked, its popup up`, atEvent, await still(p), false);
+        await p.page.locator("#popupOpacity").fill("0.5");
+        same(`${label}: the popup's slider moved`, atEvent, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_${mouse}_popup`);
+        await p.page.locator("#popupOpacity").fill("1");
+        await p.page.keyboard.press("Escape");
+        expect((await p.ev<any>("window.__involve.popup()")).open, `${label}: Escape: the popup gone`).toBe(false);
+        await p.page.mouse.move(2, h - 2);
+        same(`${label}: the popup gone`, atEvent, await still(p));
         // rung F.8: with the Components view open, the last cable chosen
         // (as a click in the view or on its row chooses it) and then the
         // first body: the page and the 3-D view do not move (canvas and
