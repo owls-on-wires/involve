@@ -512,8 +512,19 @@ test("the item-4 faults: the clock, the words, the points drawn, the faults run'
     const counts = await p.ev<any>("({ line: [...document.querySelectorAll('#infoText .count')].map((e) => e.textContent).join(' | '), drawn: window.__involve.viewer.pointsDrawn, ropes: window.__involve.ropes().reduce((a, r) => a + (r ? r.points.length / 3 : 0), 0) })");
     expect(counts.drawn).toBe(counts.ropes);
     expect(counts.line).toContain(`${counts.drawn} points drawn`);
-    // the tooltip's words over a cord
-    const pt = await p.ev<{ x: number; y: number }>("window.__involve.cablePoint(0, 1)");
+    // the tooltip's words over a cord. Rung L.1: the point hovered is the
+    // middle of the span from the cable's point 0 to its point 1, where the
+    // cord is seen. 1.7.1 hovered point 1 itself, where the span enters the
+    // head pulley's groove behind its flange (the cord 109.85 deep, radius
+    // 0.156, the Frame's pulley surface at 108.93); 1.7.1's pick gave the
+    // cord there through the flange, L.1's gives the Frame that is seen
+    // (ruling 2), so the test now asks the pick that its point is the cord's.
+    const a0 = await p.ev<{ x: number; y: number }>("window.__involve.cablePoint(0, 0)");
+    const a1 = await p.ev<{ x: number; y: number }>("window.__involve.cablePoint(0, 1)");
+    const pt = { x: (a0.x + a1.x) / 2, y: (a0.y + a1.y) / 2 };
+    const seen = await p.ev<any>(`window.__involve.pickAt(${pt.x}, ${pt.y})`);
+    console.log(`item-4 faults: the span's middle at (${pt.x.toFixed(1)}, ${pt.y.toFixed(1)}): ${JSON.stringify(seen)}`);
+    expect(seen.cable, "the span's middle is the cord's under L.1's pick").toBe(0);
     await p.page.mouse.move(pt.x, pt.y);
     await p.page.waitForTimeout(200);
     const tip = await p.ev<any>("window.__involve.tooltip()");
