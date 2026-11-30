@@ -35,6 +35,13 @@
 //   a cord behind a body at 0.35 is not picked until the body is hidden,
 //   then it is (1.7.1 picked the cord through the body); a turn wound on
 //   the drum, seen, still chooses the drum.  On the relay fixture.
+// - rung L.2 (1.8.0's item 2): a click or a tap on the background lets
+//   the selection go (until then it changed nothing); an orbit and a pan
+//   (a drag past TAP_PIXELS) keep it, the ruler's clicks keep it, and a
+//   double-click (a double tap) on the background keeps it and fixes the
+//   pivot at the model's centre.  The second click on the chosen element
+//   and Escape still let go.  By mouse at 1400 x 900 and by touch at
+//   360 x 740 (selection.ts, clickSelection).
 //
 // Screenshots, in both themes, at 1400 x 900 and 360 x 740, go to
 // out/e2e/selection/ and are looked at.
@@ -787,6 +794,255 @@ test("L.1: a turn wound on the drum, seen, still chooses the drum", async ({ bro
     await p.click(at);
     expect((await p.sel()).key, "a click on the turn chooses the drum").toBe(`body:${drum}`);
     await p.shot("L1_drum_turn");
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+// ---- rung L.2: a click on the background lets go ------------------------------
+
+/** Every 12th pixel of the canvas, where the canvas is what the pointer is
+ *  over, with what a click there chooses (main.ts's pickAt: the hook) and
+ *  the body the ray meets first. */
+const CHOICES_JS = `(() => {
+  const v = window.__involve.viewer, c = document.querySelector("#view canvas"), r = c.getBoundingClientRect(), out = [];
+  for (let y = r.top + 6; y < r.bottom - 6; y += 12)
+    for (let x = r.left + 6; x < r.right - 6; x += 12)
+      if (document.elementFromPoint(x, y) === c) {
+        const k = window.__involve.pickAt(x, y);
+        out.push({ x, y, key: k.chooses ? k.chooses.kind + ":" + k.chooses.index : "", cord: k.cord, body: v.pickBodyHit(x, y)?.body ?? null });
+      }
+  return out;
+})()`;
+type Choice = { x: number; y: number; key: string; cord: boolean; body: number | null };
+
+/** Where a click chooses `key`, the one nearest the middle of those, and a
+ *  point of the background: nothing chosen, no cord, no body hit and none
+ *  within 24 px (so a wobble of the pointer stays on the background).
+ *  Found once the view holds still (`steady`). */
+async function places(p: Page, key: string): Promise<{ on: Pt; bg: Pt; body: Pt }> {
+  await steady(p);
+  const all = await p.ev<Choice[]>(CHOICES_JS);
+  const mid = all.reduce((a, q) => ({ x: a.x + q.x / all.length, y: a.y + q.y / all.length }), { x: 0, y: 0 });
+  const d = (q: Pt): number => Math.hypot(q.x - mid.x, q.y - mid.y);
+  const on = all.filter((q) => q.key === key).sort((a, b) => d(a) - d(b))[0];
+  const filled = all.filter((q) => q.body !== null || q.cord || q.key !== "");
+  const bg = all.filter((q) => q.key === "" && !q.cord && q.body === null && filled.every((f) => Math.hypot(f.x - q.x, f.y - q.y) > 24)).sort((a, b) => d(a) - d(b))[0];
+  // a body's surface, with no cord within reach: the pivot's point
+  const body = all.filter((q) => q.key.startsWith("body:") && !q.cord && q.body !== null).sort((a, b) => d(a) - d(b))[0];
+  expect(on, `a point that chooses ${key}`).toBeDefined();
+  expect(bg, "a point of the background").toBeDefined();
+  expect(body, "a point on a body").toBeDefined();
+  return { on: { x: on!.x, y: on!.y }, bg: { x: bg!.x, y: bg!.y }, body: { x: body!.x, y: body!.y } };
+}
+
+/** Until the canvas's box and the camera hold still: a panel opened or
+ *  closed resizes the view over a few frames, and an orbit's damping turns
+ *  it on after the drag, decaying (about half every 200 ms here) without
+ *  ever stopping to the last bit, so "still" is a change under STILL
+ *  display units in 200 ms.  STILL = 0.01: a pixel is about 0.1 display
+ *  units on the spring fixture's home view at 1400 x 900 (its distance of
+ *  about 120 times the view's 0.8 rad, over 900 px), and the points below
+ *  are kept 24 px off anything drawn. */
+const STILL = 0.01;
+async function steady(p: Page): Promise<void> {
+  const js = "(() => { const r = document.querySelector('#view canvas').getBoundingClientRect(); const v = window.__involve.viewer; return [r.left, r.top, r.width, r.height, ...v.camera.projectionMatrix.elements, ...v.camera.position.toArray(), ...v.controls.target.toArray()]; })()";
+  let last: number[] | null = null;
+  for (let i = 0; i < 50; i++) {
+    const now = await p.ev<number[]>(js);
+    if (last && moved(last, now) < STILL) return;
+    last = now;
+    await p.page.waitForTimeout(200);
+  }
+  throw new Error("the view did not hold still in 10 s");
+}
+
+/** The camera's position and target, to tell that a drag moved the view. */
+const poseJs = "(() => { const v = window.__involve.viewer; return [...v.camera.position.toArray(), ...v.controls.target.toArray()]; })()";
+const moved = (a: number[], b: number[]): number => Math.max(...a.map((x, i) => Math.abs(x - b[i]!)));
+
+test("L.2: by mouse, a click on the background lets go; an orbit, a pan, the ruler's clicks and a double-click on the background keep it", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    const { on, bg } = await places(p, "cable:0");
+    console.log(`L.2 mouse: cable:0 at (${on.x}, ${on.y}), the background at (${bg.x}, ${bg.y})`);
+    await p.click(on);
+    expect((await p.sel()).key, "a click on the cord chooses it").toBe("cable:0");
+    await p.click(bg);
+    expect((await p.sel()).key, "a click on the background lets it go").toBe("");
+    expect(await p.readout(), "and its read-out").toBeNull();
+    await p.click(bg);
+    expect((await p.sel()).key, "a click on the background with nothing chosen chooses nothing").toBe("");
+
+    // an orbit (left drag) and two pans (Shift + left drag, right drag)
+    // from the background: the view moves, the selection stays
+    await p.click(on);
+    expect((await p.sel()).key).toBe("cable:0");
+    for (const [what, button, key] of [
+      ["an orbit", "left", null],
+      ["a pan (Shift + left)", "left", "Shift"],
+      ["a pan (right)", "right", null],
+    ] as const) {
+      await p.page.waitForTimeout(DOUBLE_MS + 100);
+      const a = await p.ev<number[]>(poseJs);
+      await p.page.mouse.move(bg.x, bg.y);
+      if (key) await p.page.keyboard.down(key);
+      await p.page.mouse.down({ button });
+      await p.page.mouse.move(bg.x + 30, bg.y + 15, { steps: 6 });
+      await p.page.mouse.move(bg.x + 60, bg.y + 30, { steps: 6 });
+      await p.page.mouse.up({ button });
+      if (key) await p.page.keyboard.up(key);
+      await p.frames();
+      expect(moved(a, await p.ev<number[]>(poseJs)), `${what} moved the view`).toBeGreaterThan(0);
+      expect((await p.sel()).key, `${what} keeps the selection`).toBe("cable:0");
+    }
+    // the ruler on: its clicks, on the background, on a body and on the
+    // cord, take its points and keep the selection.  The points found
+    // again: the drags moved the model, and the column narrows the view
+    await showView(p.page, "controls");
+    await p.page.click("#rulerDistance");
+    expect((await p.ev<any>("window.__involve.ruler()")).mode).toBe("distance");
+    let at = await places(p, "cable:0");
+    // and a point the ruler snaps to (a body's frame, ruler.ts snap), which
+    // with the ruler off chooses that body
+    const n = await p.ev<number>("window.__involve.viewer.bodies.length");
+    let snapAt: Pt | null = null;
+    for (let i = 0; i < n && !snapAt; i++) {
+      const q = await p.bodyPoint(i);
+      const ok = await p.ev<boolean>(`document.elementFromPoint(${q.x}, ${q.y}) === document.querySelector("#view canvas") && window.__involve.rulerSnap(${q.x}, ${q.y}) !== null && window.__involve.pickAt(${q.x}, ${q.y}).chooses !== null`);
+      if (ok) snapAt = q;
+    }
+    expect(snapAt, "a point the ruler snaps to, on a part").not.toBeNull();
+    for (const q of [at.bg, at.body, at.on, snapAt!]) {
+      await p.click(q);
+      expect((await p.sel()).key, `the ruler's click at (${q.x.toFixed(0)}, ${q.y.toFixed(0)}) keeps the selection`).toBe("cable:0");
+    }
+    expect((await p.ev<any>("window.__involve.ruler()")).points.length, "the ruler took its points").toBeGreaterThan(0);
+    await p.page.click("#rulerDistance");
+    expect((await p.ev<any>("window.__involve.ruler()")).mode).toBe("off");
+    at = await places(p, "cable:0");
+
+    // a double-click on a body fixes the pivot there and keeps the cable;
+    // one on the background fixes it at the model's centre and keeps it
+    await p.page.waitForTimeout(DOUBLE_MS + 100);
+    await p.page.mouse.dblclick(at.body.x, at.body.y);
+    await p.frames();
+    expect((await p.ev<any>("window.__involve.pivot()")).fixed, "a double-click on the body: the pivot on the model").toBe("model");
+    expect((await p.sel()).key, "the cable kept").toBe("cable:0");
+    await p.page.waitForTimeout(DOUBLE_MS + 100);
+    await p.page.mouse.dblclick(at.bg.x, at.bg.y);
+    await p.frames();
+    expect((await p.ev<any>("window.__involve.pivot()")).fixed, "a double-click on the background: the model's centre").toBe("centre");
+    expect((await p.sel()).key, "a double-click on the background keeps the selection").toBe("cable:0");
+    expect(await p.readout(), "and its read-out").not.toBeNull();
+
+    // the second click on the chosen element and Escape still let go
+    await p.click(at.on);
+    expect((await p.sel()).key, "a second click lets go").toBe("");
+    await p.click(at.on);
+    expect((await p.sel()).key).toBe("cable:0");
+    await p.ev("document.activeElement && document.activeElement.blur()");
+    await p.page.keyboard.press("Escape");
+    expect((await p.sel()).key, "Escape lets go").toBe("");
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("L.2: by touch, a tap on the background lets go; a one-finger orbit, a two-finger pan, the ruler's taps and a double tap on the background keep it", async ({ browser }) => {
+  const p = await Page.make(browser, { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+  try {
+    await p.open(ids.run);
+    for (const id of ["files", "bodies", "controls", "settings"]) {
+      if ((await p.ev<any>("window.__involve.layout()")).panels[id]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(id)})`);
+    }
+    await p.frames();
+    const cdp = await p.ctx.newCDPSession(p.page);
+    /** Fingers from `pts`, each moved by (dx, dy) in 12 steps. */
+    const swipe = async (pts: Pt[], dx: number, dy: number): Promise<void> => {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pts.map((a) => ({ x: a.x, y: a.y })) });
+      for (let i = 1; i <= 12; i++) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pts.map((a) => ({ x: a.x + (dx * i) / 12, y: a.y + (dy * i) / 12 })) });
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await p.frames();
+    };
+    const tap = async (q: Pt): Promise<void> => {
+      await p.page.waitForTimeout(DOUBLE_MS + 100);
+      await p.page.touchscreen.tap(q.x, q.y);
+      await p.frames();
+    };
+    const double = async (q: Pt): Promise<void> => {
+      await p.page.waitForTimeout(DOUBLE_MS + 100);
+      await p.page.touchscreen.tap(q.x, q.y);
+      await p.page.waitForTimeout(120);
+      await p.page.touchscreen.tap(q.x, q.y);
+      await p.frames();
+    };
+    let at = await places(p, "cable:0");
+    console.log(`L.2 touch: cable:0 at (${at.on.x}, ${at.on.y}), the background at (${at.bg.x}, ${at.bg.y})`);
+    await tap(at.on);
+    expect((await p.sel()).key, "a tap on the cord chooses it").toBe("cable:0");
+    await p.shot("L2_touch_cable_chosen");
+    await tap(at.bg);
+    expect((await p.sel()).key, "a tap on the background lets it go").toBe("");
+    expect(await p.readout()).toBeNull();
+    await p.shot("L2_touch_background_let_go");
+
+    await tap(at.on);
+    expect((await p.sel()).key).toBe("cable:0");
+    // one finger: an orbit; two: a pan (and a pinch, as the fingers keep
+    // their distance it is a pan alone).  The second finger is placed on
+    // the background too, 40 px below the first
+    for (const [what, fingers] of [
+      ["a one-finger orbit", [at.bg]],
+      ["a two-finger pan", [at.bg, { x: at.bg.x, y: at.bg.y + 40 }]],
+    ] as const) {
+      await p.page.waitForTimeout(DOUBLE_MS + 100);
+      const a = await p.ev<number[]>(poseJs);
+      await swipe([...fingers], 50, 30);
+      expect(moved(a, await p.ev<number[]>(poseJs)), `${what} moved the view`).toBeGreaterThan(0);
+      expect((await p.sel()).key, `${what} keeps the selection`).toBe("cable:0");
+    }
+    at = await places(p, "cable:0");
+
+    // the ruler on (its button tapped, the panel closed again): its taps
+    // keep the selection
+    await showView(p.page, "controls", true);
+    await p.page.locator("#rulerDistance").scrollIntoViewIfNeeded();
+    await p.page.tap("#rulerDistance");
+    await p.ev("window.__involve.togglePanel('controls')");
+    await p.frames();
+    expect((await p.ev<any>("window.__involve.ruler()")).mode).toBe("distance");
+    at = await places(p, "cable:0");
+    for (const q of [at.bg, at.on]) {
+      await tap(q);
+      expect((await p.sel()).key, `the ruler's tap at (${q.x.toFixed(0)}, ${q.y.toFixed(0)}) keeps the selection`).toBe("cable:0");
+    }
+    expect((await p.ev<any>("window.__involve.ruler()")).points.length, "the ruler took its points").toBeGreaterThan(0);
+    await showView(p.page, "controls", true);
+    await p.page.locator("#rulerDistance").scrollIntoViewIfNeeded();
+    await p.page.tap("#rulerDistance");
+    await p.ev("window.__involve.togglePanel('controls')");
+    await p.frames();
+    expect((await p.ev<any>("window.__involve.ruler()")).mode).toBe("off");
+
+    // a double tap on a body fixes the pivot on the model, the selection
+    // kept; one on the background, the model's centre, the selection kept
+    at = await places(p, "cable:0");
+    await double(at.body);
+    expect((await p.ev<any>("window.__involve.pivot()")).fixed, "a double tap on a body: the pivot on the model").toBe("model");
+    expect((await p.sel()).key, "the cable kept").toBe("cable:0");
+    await double(at.bg);
+    expect((await p.ev<any>("window.__involve.pivot()")).fixed, "a double tap on the background: the model's centre").toBe("centre");
+    expect((await p.sel()).key, "a double tap on the background keeps the selection").toBe("cable:0");
+
+    // the second tap on the chosen element lets go
+    await tap(at.on);
+    expect((await p.sel()).key, "a second tap lets go").toBe("");
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
