@@ -42,6 +42,18 @@
 //   pivot at the model's centre.  The second click on the chosen element
 //   and Escape still let go.  By mouse at 1400 x 900 and by touch at
 //   360 x 740 (selection.ts, clickSelection).
+// - rung L.3 (1.8.0's item 3): the selection popup for a body (popup.ts).
+//   A body clicked brings it up beside the pointer (up and right; above
+//   the tap, centred, by touch), its name, its opacity slider and its show
+//   box bound to its row's both ways and kept across a reload (the
+//   opacity by name, ruling 5 (a)); Hide hides the body and lets go, its
+//   row's box brings it back; it goes on Escape, a click on the
+//   background, the card's x and a second click, and comes back on the
+//   next pick; it follows its part through an orbit; the keyboard reaches
+//   it (the first Tab), its controls named; chosen from its row (or the
+//   hook), it sits at the box's top-right on screen.  The placement at
+//   1400 x 860, 1000 x 700 and 360 x 740 is logged and written to
+//   out/e2e/selection/L3_placement.txt for the record.
 //
 // Screenshots, in both themes, at 1400 x 900 and 360 x 740, go to
 // out/e2e/selection/ and are looked at.
@@ -54,6 +66,7 @@ import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./
 import { parseCsv } from "../src/export";
 import { DOUBLE_MS } from "../src/keys";
 import { PALETTES, cordMarks, type LineMark } from "../src/theme";
+import { POPUP_GAP_PX } from "../src/popup";
 
 /** A selected line's sleeve as the viewer reports it (viewer.ts
  *  chosenMark), as a measured mark: its colour, opacity and which it is. */
@@ -1046,5 +1059,417 @@ test("L.2: by touch, a tap on the background lets go; a one-finger orbit, a two-
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
+  }
+});
+
+// ---- rung L.3: the selection popup for a body ---------------------------------
+
+/** The popup as the hook reports it (main.ts, popup()). */
+type Popup = { open: boolean; seen: boolean; key: string; anchor: string | null; pointer: string | null; at: Pt | null; rect: { x: number; y: number; w: number; h: number }; title: string; opacity: number | null; opacityText: string; shown: boolean; labels: string[]; focusIn: boolean };
+const popupOf = (p: Page): Promise<Popup> => p.frames().then(() => p.ev<Popup>("window.__involve.popup()"));
+
+/** The view's box as seen (the canvas less the open column), the free part
+ *  of it (layout().free, view-relative), and the info card's box: what the
+ *  popup is placed in and kept clear of, measured on the page. */
+async function boxes(p: Page): Promise<{ view: Box; free: Box; info: Box | null }> {
+  return p.ev(`(() => {
+    const c = document.querySelector("#view canvas").getBoundingClientRect();
+    const col = document.getElementById("column");
+    const cr = col.hidden ? null : col.getBoundingClientRect();
+    const left = cr && cr.width ? Math.min(c.right, Math.max(c.left, cr.right)) : c.left;
+    const view = { x: left, y: c.top, w: c.right - left, h: c.height };
+    const f = window.__involve.layout().free;
+    const fx = Math.max(c.left + f.x, view.x), fy = Math.max(c.top + f.y, view.y);
+    const free = { x: fx, y: fy, w: Math.max(0, Math.min(c.left + f.x + f.w, view.x + view.w) - fx), h: Math.max(0, Math.min(c.top + f.y + f.h, view.y + view.h) - fy) };
+    const i = document.getElementById("info"); const ir = i.getBoundingClientRect();
+    const info = i.hidden || getComputedStyle(i).display === "none" || !ir.width || !ir.height ? null : { x: ir.left, y: ir.top, w: ir.width, h: ir.height };
+    return { view, free, info };
+  })()`);
+}
+type Box = { x: number; y: number; w: number; h: number };
+const overlap = (a: Box, b: Box | null): boolean => !!b && a.x < b.x + b.w - 0.5 && a.x + a.w > b.x + 0.5 && a.y < b.y + b.h - 0.5 && a.y + a.h > b.y + 0.5;
+const holds = (outer: Box, a: Box): boolean => a.x >= outer.x - 0.5 && a.y >= outer.y - 0.5 && a.x + a.w <= outer.x + outer.w + 0.5 && a.y + a.h <= outer.y + outer.h + 0.5;
+const covers = (a: Box, q: Pt): boolean => q.x > a.x + 0.5 && q.x < a.x + a.w - 0.5 && q.y > a.y + 0.5 && q.y < a.y + a.h - 0.5;
+
+/** The top-right corner on screen of the chosen body's box as drawn: its
+ *  line's points, through the world (metres) and toClient, the largest x
+ *  and the smallest y.  Measured apart from the popup's own projection. */
+const BOX_CORNER_JS = `(() => {
+  const v = window.__involve.viewer, l = v.selectBox;
+  if (!l) return null;
+  l.updateWorldMatrix(true, false);
+  const inv = v.world.matrixWorld.clone().invert(), pos = l.geometry.getAttribute("position");
+  let x = -Infinity, y = Infinity;
+  for (let k = 0; k < pos.count; k++) {
+    const q = v.camera.position.clone().fromBufferAttribute(pos, k).applyMatrix4(l.matrixWorld).applyMatrix4(inv);
+    const c = window.__involve.toClient(q.x, q.y, q.z);
+    x = Math.max(x, c.x); y = Math.min(y, c.y);
+  }
+  return { x, y };
+})()`;
+
+/** The popup's place beside its anchor, as the record states it: by mouse,
+ *  up and right of it (its left edge POPUP_GAP_PX right, its bottom the
+ *  gap above), or flipped to the other side; by touch, centred above it
+ *  (or below), slid to stay in; never over the anchor, inside the seen
+ *  view, and clear of the info card.  Logs the measurement. */
+async function besideAnchor(p: Page, label: string, pop: Popup, at: Pt, pointer: "mouse" | "touch"): Promise<string> {
+  const { view, free, info } = await boxes(p);
+  const r = pop.rect;
+  const G = POPUP_GAP_PX;
+  expect(pop.at, `${label}: the anchor placed`).not.toBeNull();
+  expect(Math.hypot(pop.at!.x - at.x, pop.at!.y - at.y), `${label}: the popup's anchor is the point`).toBeLessThan(1.5);
+  expect(holds(view, r), `${label}: inside the seen view ${JSON.stringify(view)}: ${JSON.stringify(r)}`).toBe(true);
+  expect(covers(r, at), `${label}: not over its anchor`).toBe(false);
+  expect(overlap(r, info), `${label}: clear of the info card ${JSON.stringify(info)}`).toBe(false);
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1;
+  const side = near(r.y + r.h, at.y - G) ? "above" : near(r.y, at.y + G) ? "below" : "slid";
+  const hside = pointer === "touch" ? (near(r.x + r.w / 2, at.x) ? "centred" : "slid") : near(r.x, at.x + G) ? "right" : near(r.x + r.w, at.x - G) ? "left" : "slid";
+  // up-right where that fits in the free box (above, centred by touch)
+  const upRight = pointer === "touch" ? { x: at.x - r.w / 2, y: at.y - G - r.h, w: r.w, h: r.h } : { x: at.x + G, y: at.y - G - r.h, w: r.w, h: r.h };
+  if (holds(free, upRight) && !overlap(upRight, info)) expect(`${side} ${hside}`, `${label}: the preferred side, room there`).toBe(pointer === "touch" ? "above centred" : "above right");
+  const line = `${label}: anchor (${at.x.toFixed(1)}, ${at.y.toFixed(1)}), popup ${r.w.toFixed(0)} x ${r.h.toFixed(0)} at (${r.x.toFixed(1)}, ${r.y.toFixed(1)}): ${side} ${hside}; view ${JSON.stringify(view)}, free ${JSON.stringify(free)}, info ${JSON.stringify(info)}`;
+  console.log(line);
+  return line;
+}
+
+/** The side column's view closed, if it is shown (showView only opens). */
+async function hideView(p: Page, id: string): Promise<void> {
+  if (await p.ev<boolean>(`window.__involve.layout().panels[${JSON.stringify(id)}] === true`)) await p.ev(`window.__involve.togglePanel(${JSON.stringify(id)})`);
+  await p.frames();
+}
+
+/** Until the page is reloaded and the run ready again. */
+async function reloaded(p: Page): Promise<void> {
+  await p.page.reload();
+  await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && s.run && s.ready && s.complete; })()", undefined, { timeout: 120_000 });
+  await p.page.waitForTimeout(300);
+}
+
+test("L.3: a body clicked brings up the popup beside the pointer; its slider and box are the row's both ways; Hide hides and lets go; it goes on Escape, the background, the card's x and a second click, and returns on the next pick", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    const names = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+    const w = names.indexOf("Weight");
+    const { on, bg } = await places(p, `body:${w}`);
+    expect((await popupOf(p)).open, "no popup before a pick").toBe(false);
+    // a click on the weight: the popup beside the pointer, its name, its
+    // row's opacity and box, each control named
+    await p.click(on);
+    expect((await p.sel()).key).toBe(`body:${w}`);
+    let pop = await popupOf(p);
+    expect(pop.open && pop.seen, "the popup up").toBe(true);
+    expect(pop.key).toBe(`body:${w}`);
+    expect(pop.anchor, "anchored where the click met the part").toBe("point");
+    expect(pop.pointer).toBe("mouse");
+    expect(pop.title).toBe("Weight");
+    expect(pop.opacity).toBe(1);
+    expect(pop.opacityText).toBe("100%");
+    expect(pop.shown).toBe(true);
+    expect(pop.labels).toEqual(["Weight opacity", "show Weight", "Hide Weight"]);
+    await besideAnchor(p, "L.3 1400 x 900 click", pop, on, "mouse");
+    await p.shot("L3_body_popup_click");
+    // its slider moves the row's and the drawn opacity
+    await showView(p.page, "bodies");
+    const row = p.page.locator("#bodyList .component-item").nth(w);
+    await p.page.locator("#popupOpacity").fill("0.35");
+    expect(await row.locator(".component-opacity").inputValue(), "the row's slider").toBe("0.35");
+    expect(await row.locator(".component-opacity-value").textContent()).toBe("35%");
+    expect((await p.ev<number[]>("window.__involve.bodyOpacity()"))[w], "drawn at 0.35").toBe(0.35);
+    expect(await p.ev<number>(`window.__involve.viewer.bodies[${w}].material.opacity`)).toBe(0.35);
+    expect((await popupOf(p)).opacityText).toBe("35%");
+    // the row's slider moves the popup's
+    await row.locator(".component-opacity").fill("0.6");
+    pop = await popupOf(p);
+    expect(pop.opacity, "the popup's slider follows the row's").toBe(0.6);
+    expect(pop.opacityText).toBe("60%");
+    expect((await p.ev<number[]>("window.__involve.bodyOpacity()"))[w]).toBe(0.6);
+    // its box and the row's agree, both ways; the box keeps the selection
+    await p.page.locator("#popupShown").uncheck();
+    expect(await row.locator("input[type=checkbox]").isChecked(), "the row's box unticked").toBe(false);
+    expect(await p.ev<boolean>(`window.__involve.viewer.bodies[${w}].visible`)).toBe(false);
+    expect((await p.sel()).key, "the box keeps the selection").toBe(`body:${w}`);
+    expect((await popupOf(p)).open).toBe(true);
+    await row.locator("input[type=checkbox]").check();
+    expect((await popupOf(p)).shown, "the popup's box ticked by the row's").toBe(true);
+    expect(await p.ev<boolean>(`window.__involve.viewer.bodies[${w}].visible`)).toBe(true);
+    await row.locator("input[type=checkbox]").uncheck();
+    expect((await popupOf(p)).shown, "and unticked by it").toBe(false);
+    // both survive a reload (ruling 5 (a): the opacity by name)
+    await p.page.locator("#popupOpacity").fill("0.35");
+    await p.frames();
+    const kept = await p.ev<string>("sessionStorage.getItem('involve.view')");
+    expect(JSON.parse(kept).opacity, "the opacity kept by name").toEqual({ Weight: 0.35 });
+    expect(JSON.parse(kept).hiddenBodies).toEqual(["Weight"]);
+    await reloaded(p);
+    await showView(p.page, "bodies");
+    const row2 = p.page.locator("#bodyList .component-item").nth(w);
+    expect(await row2.locator("input[type=checkbox]").isChecked(), "hidden after the reload").toBe(false);
+    expect(await p.ev<boolean>(`window.__involve.viewer.bodies[${w}].visible`)).toBe(false);
+    expect(await row2.locator(".component-opacity").inputValue(), "the row's opacity after the reload").toBe("0.35");
+    expect((await p.ev<number[]>("window.__involve.bodyOpacity()"))[w], "drawn at 0.35 after the reload").toBe(0.35);
+    await row2.locator("input[type=checkbox]").check();
+    // chosen from its row: the popup has what was kept
+    await row2.locator(".component-name").click();
+    pop = await popupOf(p);
+    expect(pop.open && pop.key === `body:${w}`).toBe(true);
+    expect(pop.opacity, "the popup's opacity after the reload").toBe(0.35);
+    expect(pop.shown).toBe(true);
+    // set back to 1: the memory's field left out again
+    await p.page.locator("#popupOpacity").fill("1");
+    await p.frames();
+    expect(JSON.parse(await p.ev<string>("sessionStorage.getItem('involve.view')")).opacity, "nothing faded, no field").toBeUndefined();
+    await hideView(p, "bodies");
+    await p.ev("window.__involve.select(null)");
+    // Hide hides the body and lets go; the row's box brings it back
+    const again = await places(p, `body:${w}`);
+    expect(again.on, "the same point after the reload (the view framed as before)").toEqual(on);
+    await p.click(on);
+    expect((await popupOf(p)).open).toBe(true);
+    await p.page.locator("#popupHide").click();
+    expect(await p.ev<boolean>(`window.__involve.viewer.bodies[${w}].visible`), "Hide hides").toBe(false);
+    expect((await p.sel()).key, "Hide lets go").toBe("");
+    expect((await popupOf(p)).open, "and the popup goes").toBe(false);
+    await showView(p.page, "bodies");
+    expect(await p.page.locator("#bodyList .component-item").nth(w).locator("input[type=checkbox]").isChecked()).toBe(false);
+    await p.page.locator("#bodyList .component-item").nth(w).locator("input[type=checkbox]").check();
+    expect(await p.ev<boolean>(`window.__involve.viewer.bodies[${w}].visible`), "the row's box brings it back").toBe(true);
+    await hideView(p, "bodies");
+    await steady(p);
+    // it goes on Escape, on a background click, on the card's x and on a
+    // second click, and returns on the next pick each time
+    const ways: [string, () => Promise<void>][] = [
+      ["Escape", async () => {
+        await p.ev("document.activeElement && document.activeElement.blur()");
+        await p.page.keyboard.press("Escape");
+      }],
+      ["a background click", () => p.click(bg)],
+      ["the card's x", () => p.page.locator("#readoutClear").click()],
+      ["a second click", () => p.click(on)],
+    ];
+    for (const [how, go] of ways) {
+      await p.click(on);
+      pop = await popupOf(p);
+      expect(pop.open && pop.key === `body:${w}`, `the popup returns on the next pick (before ${how})`).toBe(true);
+      await go();
+      expect((await p.sel()).key, `${how} lets go`).toBe("");
+      expect((await popupOf(p)).open, `the popup goes on ${how}`).toBe(false);
+    }
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("L.3: the popup follows its part through an orbit (an orbit keeps the selection), and is named and reached by the keyboard", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    const names = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+    const w = names.indexOf("Weight");
+    const { on, bg } = await places(p, `body:${w}`);
+    await p.click(on);
+    const before = await popupOf(p);
+    expect(before.open).toBe(true);
+    // an orbit from the background: the selection and the popup kept, the
+    // popup moved with its anchor's projection
+    await p.page.waitForTimeout(DOUBLE_MS + 100);
+    await p.page.mouse.move(bg.x, bg.y);
+    await p.page.mouse.down();
+    await p.page.mouse.move(bg.x + 60, bg.y + 10, { steps: 6 });
+    await p.page.mouse.up();
+    await steady(p);
+    const after = await popupOf(p);
+    expect((await p.sel()).key, "an orbit keeps the selection").toBe(`body:${w}`);
+    expect(after.open, "and the popup").toBe(true);
+    expect(Math.hypot(after.at!.x - before.at!.x, after.at!.y - before.at!.y), "the anchor moved with the view").toBeGreaterThan(2);
+    if (after.seen) await besideAnchor(p, "L.3 after an orbit", after, after.at!, "mouse");
+    // the keyboard: the first Tab moves into the popup, its controls named
+    // (the points found again in the view the orbit left)
+    const q = await places(p, `body:${w}`);
+    await p.click(q.bg);
+    expect((await popupOf(p)).open, "a click on the background: gone").toBe(false);
+    await p.click(q.on);
+    expect((await popupOf(p)).open).toBe(true);
+    await p.page.keyboard.press("Tab");
+    expect(await p.ev<string>("document.activeElement.id"), "the first Tab into the popup").toBe("popupOpacity");
+    expect(await p.ev<string>("document.activeElement.getAttribute('aria-label')")).toBe("Weight opacity");
+    await p.page.keyboard.press("ArrowLeft");
+    expect((await p.ev<number[]>("window.__involve.bodyOpacity()"))[w], "an arrow on the slider fades it").toBeCloseTo(0.95, 9);
+    expect((await p.ev<any>("window.__involve.state()")).frame, "the arrow is the slider's, not the timeline's").toBe(0);
+    await p.page.keyboard.press("Tab");
+    expect(await p.ev<string>("document.activeElement.id")).toBe("popupShown");
+    await p.page.keyboard.press("Space");
+    expect(await p.ev<boolean>(`window.__involve.viewer.bodies[${w}].visible`), "Space on the box hides it").toBe(false);
+    await p.page.keyboard.press("Space");
+    expect(await p.ev<boolean>(`window.__involve.viewer.bodies[${w}].visible`)).toBe(true);
+    await p.page.keyboard.press("Tab");
+    expect(await p.ev<string>("document.activeElement.id")).toBe("popupHide");
+    expect(await p.ev<string>("document.activeElement.getAttribute('aria-label')")).toBe("Hide Weight");
+    await p.page.keyboard.press("Shift+Tab");
+    expect(await p.ev<string>("document.activeElement.id")).toBe("popupShown");
+    // Escape in the popup lets go and closes it
+    await p.page.keyboard.press("Escape");
+    expect((await p.sel()).key, "Escape in the popup lets go").toBe("");
+    expect((await popupOf(p)).open).toBe(false);
+    expect(await p.ev<boolean>("document.getElementById('popup').contains(document.activeElement)"), "the focus out of the closed popup").toBe(false);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("L.3: chosen from its row (or the hook), the popup sits at the box's top-right on screen", async ({ browser }) => {
+  for (const [vw, vh] of [
+    [1400, 900],
+    [360, 740],
+  ] as const) {
+    const p = await Page.make(browser, { viewport: { width: vw, height: vh } });
+    try {
+      await p.open(ids.run);
+      const names = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+      const w = names.indexOf("Weight");
+      await showView(p.page, "bodies");
+      await p.page.locator("#bodyList .component-name").nth(w).click();
+      // narrow, the column covers the view: closed, the box is seen
+      if (vw < 1000) await hideView(p, "bodies");
+      await p.frames();
+      let pop = await popupOf(p);
+      expect(pop.open && pop.key === `body:${w}`, `${vw}: the popup up from the row`).toBe(true);
+      expect(pop.anchor).toBe("box");
+      const corner = await p.ev<Pt>(BOX_CORNER_JS);
+      expect(pop.seen, `${vw}: seen`).toBe(true);
+      await besideAnchor(p, `L.3 ${vw} x ${vh} from the row`, pop, corner, "mouse");
+      // and by the hook (as a test or the console chooses)
+      await p.ev("window.__involve.select(null)");
+      expect((await popupOf(p)).open).toBe(false);
+      await p.ev(`window.__involve.select(${w})`);
+      pop = await popupOf(p);
+      expect(pop.anchor).toBe("box");
+      await besideAnchor(p, `L.3 ${vw} x ${vh} by the hook`, pop, await p.ev<Pt>(BOX_CORNER_JS), "mouse");
+      if (vw > 1000) {
+        // the column opened over the box: the popup hidden while its part
+        // is under the column, kept, and seen again when it closes
+        await hideView(p, "bodies");
+        await showView(p.page, "bodies");
+        await p.frames();
+        const under = await popupOf(p);
+        const col = await p.ev<Box>("(() => { const r = document.getElementById('column').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()");
+        if (under.at && under.at.x < col.x + col.w) expect(under.seen, "hidden under the column").toBe(false);
+        else expect(under.seen).toBe(true);
+        expect(under.open).toBe(true);
+        await hideView(p, "bodies");
+      }
+      expect(p.errors).toEqual([]);
+    } finally {
+      await p.close();
+    }
+  }
+});
+
+test("L.3: by touch at 360 x 740, a tap on a body brings the popup up above the tap, centred and clamped; a tap on the background lets it go", async ({ browser }) => {
+  const p = await Page.make(browser, { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+  try {
+    await p.open(ids.run);
+    const names = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+    const w = names.indexOf("Weight");
+    const { on } = await places(p, `body:${w}`);
+    await p.page.waitForTimeout(DOUBLE_MS + 100);
+    await p.page.touchscreen.tap(on.x, on.y);
+    await p.frames();
+    const pop = await popupOf(p);
+    expect(pop.open && pop.key === `body:${w}`, "a tap brings it up").toBe(true);
+    expect(pop.pointer).toBe("touch");
+    await besideAnchor(p, "L.3 360 x 740 tap", pop, on, "touch");
+    // its controls large enough for a finger (the coarse pointer's 32 px)
+    const hide = await p.page.locator("#popupHide").boundingBox();
+    expect(hide!.height, "Hide's height").toBeGreaterThanOrEqual(32);
+    await p.shot("L3_body_popup_tap_360");
+    // a point of the background the popup and the read-out it opened left
+    // uncovered (places looks only where the canvas is under the pointer)
+    const free = await places(p, `body:${w}`);
+    await p.page.waitForTimeout(DOUBLE_MS + 100);
+    await p.page.touchscreen.tap(free.bg.x, free.bg.y);
+    await p.frames();
+    expect((await p.sel()).key, "a tap on the background lets go").toBe("");
+    expect((await popupOf(p)).open, "and the popup goes").toBe(false);
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("L.3: placement measured at 1400 x 860, 1000 x 700 and 360 x 740, by a click (a tap at 360) and from the row, in the record", async ({ browser }) => {
+  const lines: string[] = [];
+  for (const [vw, vh] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    const touch = vw < 400;
+    const p = await Page.make(browser, { viewport: { width: vw, height: vh }, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
+    try {
+      await p.open(ids.relay, 130);
+      const all = await p.ev<Choice[]>(CHOICES_JS);
+      // every body a click there chooses, at the point of it nearest the
+      // view's middle
+      const mid = all.reduce((a, q) => ({ x: a.x + q.x / all.length, y: a.y + q.y / all.length }), { x: 0, y: 0 });
+      const bodies = [...new Set(all.filter((q) => q.key.startsWith("body:")).map((q) => q.key))];
+      expect(bodies.length, "bodies to click").toBeGreaterThan(0);
+      for (const key of bodies) {
+        const at = all.filter((q) => q.key === key).sort((a, b) => Math.hypot(a.x - mid.x, a.y - mid.y) - Math.hypot(b.x - mid.x, b.y - mid.y))[0]!;
+        await p.ev("window.__involve.select(null)");
+        await p.page.waitForTimeout(DOUBLE_MS + 100);
+        if (touch) await p.page.touchscreen.tap(at.x, at.y);
+        else await p.page.mouse.click(at.x, at.y);
+        await p.frames();
+        const pop = await popupOf(p);
+        expect(pop.open && pop.key === key, `${vw}: ${key} clicked`).toBe(true);
+        // a click on a turn wound on the drum chooses the drum where the ray
+        // met no part of it: the popup goes to the drum's box (popup.ts)
+        const turn = pop.anchor === "box";
+        if (turn) expect(at.cord, `${vw}: ${key} anchored at its box only from a cord's turn`).toBe(true);
+        lines.push(await besideAnchor(p, `${vw} x ${vh} ${touch ? "tap" : "click"} ${key}${turn ? " (a turn on it: its box)" : ""}`, pop, turn ? await p.ev<Pt>(BOX_CORNER_JS) : at, touch ? "touch" : "mouse"));
+        await p.ev("window.__involve.select(null)");
+        await p.ev(`window.__involve.choose("body", ${key.split(":")[1]})`);
+        const box = await popupOf(p);
+        if (box.seen) lines.push(await besideAnchor(p, `${vw} x ${vh} row ${key}`, box, await p.ev<Pt>(BOX_CORNER_JS), "mouse"));
+        else lines.push(`${vw} x ${vh} row ${key}: the box's corner off the view, hidden`);
+      }
+      if (vw === 1400 || vw === 360) await p.shot(`L3_placement_${vw}`);
+      expect(p.errors).toEqual([]);
+    } finally {
+      await p.close();
+    }
+  }
+  fs.writeFileSync(path.join(SHOTS, "L3_placement.txt"), lines.join("\n") + "\n");
+});
+
+test("L.3: screenshots: a body's popup in both themes, at 1400 and 360 px", async ({ browser }) => {
+  for (const scheme of ["dark", "light"] as const) {
+    for (const [w, h] of [
+      [1400, 900],
+      [360, 740],
+    ] as const) {
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme, ...(w < 400 ? { hasTouch: true, isMobile: true } : {}) });
+      try {
+        await p.open(ids.relay, 130);
+        const all = await p.ev<Choice[]>(CHOICES_JS);
+        const mid = all.reduce((a, q) => ({ x: a.x + q.x / all.length, y: a.y + q.y / all.length }), { x: 0, y: 0 });
+        const at = all.filter((q) => q.key.startsWith("body:")).sort((a, b) => Math.hypot(a.x - mid.x, a.y - mid.y) - Math.hypot(b.x - mid.x, b.y - mid.y))[0]!;
+        if (w < 400) await p.page.touchscreen.tap(at.x, at.y);
+        else await p.page.mouse.click(at.x, at.y);
+        await p.frames();
+        const pop = await popupOf(p);
+        expect(pop.open && pop.seen).toBe(true);
+        await p.page.locator("#popupOpacity").fill("0.5");
+        await p.frames();
+        await p.shot(`L3_body_popup_${scheme}_${w}`);
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+      }
+    }
   }
 });
