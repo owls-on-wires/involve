@@ -49,10 +49,236 @@ version name (v1.3, say) is not always its release (1.2.1):
 | F | springs in the viewer | 1.7.0 | the 1.7.0 section |
 | G | a cascade's handover to friction (issue 0001) | 1.7.1 | the 1.7.1 section |
 | H | the handover's crawl (issue 0001) | 1.7.2 | the 1.7.2 section |
+| L | what is seen is what is picked | 1.8.0 | the 1.8.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.8.0 - what is seen is what is picked (tag `involve-v1.8.0`, 2026-11-30)
+
+The batch "what is seen is what is picked" (rungs L.1-L.6), the app's
+alone. In a user's words: **clicking a part behind a translucent one
+chose the wrong thing, and fading or hiding what you had just clicked
+meant finding its row.** 1.7.2's click already passed through a hidden
+body or one at opacity 0, but a cord within a few pixels of the pointer
+won over the body in front of it, even seen *through* a part at partial
+opacity (r4's cords behind bodies at 35 %), and opacity and show or hide
+lived only on the element's row in the side column. The owner's rule
+(2026-11-25): what the user sees, and then clicks, is the selected item;
+to reach what is underneath, hide what is on top; a small popup up and
+to the right of the pointer adjusts the part's transparency and hides
+it; a click on the background lets go.
+
+What did not move: no golden byte, the solver, the scene format,
+`involve limits`'s keys, the server and the protocol (the pick is the
+app's; the 150 frozen viewer responses hold, below). A scene written for
+1.7.2 reads, writes and runs the same. The view state saved in the
+browser's session gains one optional field (below), left out when it
+would say nothing, so a memory 1.7.2 wrote reads the same. No dependency
+was added or moved, and no budget moved.
+
+### The pick rule (rung L.1)
+
+- **A click or a tap chooses what is drawn nearest under the pointer**,
+  among bodies shown and above opacity 0 and cords and springs shown. A
+  body at partial opacity is drawn, so it is picked: seeing through a
+  part is for looking, hiding it is for reaching what is inside. The
+  hover's tooltip names the same thing (one pick, `pickAt`, for both).
+- **The cord's reach across the screen stays, its reach through a
+  surface goes.** A cord is still found within a few pixels of its line
+  (`HOVER_PIXELS`), where it is drawn in front of or on a surface. A
+  cord or a spring that lies behind a drawn surface by more than its
+  drawn radius is that surface's, wherever it ends (`pick.ts`
+  `pickWinner`); 1.7.1 and 1.7.2 gave a body only a cord's own end
+  buried in it. A wrap or a fall hidden behind a flange or a plate goes
+  to the part in front (the owner's ruling 2); where it is seen, on the
+  part's face or in front of it, it stays the cord's.
+- **The drum's rules stay**: a turn wound on a drum is named on hover
+  and a click on it chooses the drum, and the drum's surface off the
+  turn is the drum's. The buried end stays the body's.
+- `ui/src/pick.test.ts` holds the rule's nine cases, committed first: on
+  1.7.2's `pick.ts` cases 2, 3, 7 and 8 failed (a cord, a wrap, a spring
+  and a drum's turn behind a drawn part: "expected 'cord' to be
+  'body'"), the five the rule keeps passed.
+- **The points that moved.** `walk4.spec.ts` classes every cord point in
+  view of three fixtures by both rules (`pickAt` and the tooltip agree
+  with L.1's at every one):
+
+| fixture | cord points in view | over a part | behind it by more than the cord's radius | moved (1.7.2's cord to L.1's part) |
+|---|---|---|---|---|
+| capstan | 6 | 3 | 2 | 2 |
+| faults | 12 | 6 | 4 | 4 |
+| tackle (frame 100) | 38 | 30 | 30 | 30 |
+
+  On the tackle every point drawn over a part is a fall in a sheave's
+  groove behind its flange; the free runs between the sheaves stay the
+  cord's.
+- **The hover's cost.** 1.7.2 cast no ray at a cord point; L.1 casts one
+  for every cord, to know what is in front of it. F-3's measure
+  (`features.spec.ts`, r4, 332170 faces, 40 cord points in the view's
+  free area, `pickAt` timed in the page) holds the median under a
+  16 ms frame:
+
+| build | `pickAt` median at r4's cord points | worst |
+|---|---|---|
+| 1.7.2's (no ray for a cord) | 0.20 ms | 0.30 ms |
+| 1.8.0's, run 1 | 9.40 ms | 13.20 ms |
+| 1.8.0's, run 2 | 9.20 ms | 13.00 ms |
+
+  The body pick alone in the same runs: median 2.40 to 2.50 ms. L.1's
+  gate measured 9.80 ms (worst 13.70 ms).
+- The double-click's pivot and the middle-drag's grab depth follow the
+  same rule (`viewer.ts`, through `pickWinner`).
+
+### A click on the background lets go (rung L.2)
+
+A click or a tap where no body, cord or spring is drawn lets the
+selection go, as Escape does (1.7.2: a click on nothing changed
+nothing). A drag (an orbit, a pan) is not a click, the ruler's clicks
+choose nothing and let nothing go, and the double-click still fixes the
+pivot and selects nothing (`selection.ts` `clickSelection`, with five
+vitest cases written first). `selection.spec.ts` shows each by mouse
+and by touch at 360 x 740.
+
+### The popup (rungs L.3 and L.4)
+
+- **What it holds.** When a part is chosen, a small panel comes up with
+  its name. A body's has its opacity slider and its show or hide box; a
+  cable's or a spring's has the box alone, the controls its row has
+  (cords have a thickness, not an opacity, and the popup invents none).
+  Each has a **Hide** button, which hides the part and lets the
+  selection go: a hidden part is not seen, so it is not chosen, and its
+  row's box brings it back. The popup's controls and the row's are one
+  state (`setOpacity`, `setBodyShown`, `setCableShown`,
+  `setSpringShown`): the row, the popup, the view and the saved view
+  state agree.
+- **A reload keeps each body's opacity** (the owner's ruling 5 (a)): the
+  view memory's optional `opacity` field, by body name, written only for
+  a body below 1; with none below 1 the memory is byte-identical to
+  1.7.2's.
+- **Where it goes.** By the mouse, wholly up and to the right of the
+  pointer, `POPUP_GAP_PX` = 10 px off it (its left edge right of the
+  point, its bottom edge above it), clear of the tooltip; where there is no room it flips
+  left or below, slides along, keeps clear of the read-out card where it
+  can, and is clamped into the view (`popup.ts` `placePopup`). **By
+  touch, it is centred above the tap point, or below the tap where
+  there is no room above** (the owner's ruling 4 (b)), so the finger
+  does not cover it. Chosen from its row or by an event's Frame, it goes
+  beside the part's mark: a body's box's top-right corner on screen, or
+  the cord's or the spring's point nearest the top-right corner of the
+  part of it in sight. It follows its point as the view moves (ruling
+  6 (a)) and is hidden while the point is off the view or under the
+  open side column.
+- **Measured** (`selection.spec.ts`, relay at frame 130; 30 lines in
+  all, each asserted inside the seen view, not over its point and clear
+  of the card): at 1400 x 860 a body clicked at (858, 396) gets a 214 x
+  90 popup at (868, 296), above right; at 360 x 740 a body tapped at
+  (198, 276) gets 214 x 110 at (91, 156), centred above. A cable's or a
+  spring's popup is 134 x 62. The popup's controls stand at least 32 px
+  tall under a coarse pointer.
+- **When it goes.** It goes with the selection, by every way the
+  selection can go (a second click, the background, the card's x,
+  Escape, Hide, another run), and comes back with the next pick
+  (`popupAfter`).
+- **The keyboard and assistive technology.** The first Tab after it
+  opens moves into it; each control is named for its part ("Weight
+  opacity", "show hoist", "Hide Weight"); Escape in it closes it, lets
+  go and gives the focus back. It is a `role="dialog"` named by its
+  title, and `polish.spec.ts`'s axe pass runs with it open, in both
+  themes at 1400 and 360 px: no serious or critical finding.
+- **The view does not move.** The popup lies over the view and the
+  panels and moves nothing (ground rule 11): `shell.spec.ts`'s no-shift
+  test brings up a body's popup (from its row and by a click, its slider
+  moved) and a cable's (its box unticked and ticked), at three sizes in
+  both themes and both mouse schemes, holds the canvas and the camera,
+  and after Escape compares the picture to the one before, pixel for
+  pixel.
+- Screenshots with the popup open, for a body, a cable and a spring, in
+  both themes at 1400 and 360 px, were looked at (`out/e2e/selection/`).
+
+### The docs (rung L.5)
+
+`ui/README.md`'s "The 3-D view", "What is shown" and "Keys, pointer and
+touch" say the rule, the background click and the popup for each kind by
+mouse and by touch, Tab and Escape; a reload keeps each body's opacity;
+`docs/viewer.md` is regenerated from it. The body row's opacity slider no
+longer promises reach: its title is "opacity (lower it to see inside;
+hide it to reach what is inside)".
+
+### The close (rung L.6)
+
+- The version is 1.8.0 (the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock`, by `cargo update --workspace --offline`). README's
+  release names are 1.8.0's.
+- The five examples were packed again, and `tools/run_examples.sh` wrote
+  every run and ladder scene after the bump. It printed "total of the
+  runs 2431224 bytes 22 runs; 39 of 39 files new or moved" (by their
+  version stamp); a second run printed 0 of 39. `loaded_wrap`'s row in
+  `examples/README.md` reads its run's 16650 B as 16.7 KB.
+- `docs/cli.md` was regenerated by `tools/gen_format_docs.sh` (its
+  version; the other pages it writes did not move), and the docs
+  archive is packed by `tools/pack_docs.sh` from it.
+- `tests/runtimes.csv` has the L rows: the app's fast tier, `npx vitest
+  run`'s Duration on each L rung's last commit's tree, 3.68 to 3.75 s
+  (1.7.2's tag 3.73 s) as the cases grew from 586 to 632.
+- `tools/build-app.sh` and the whole e2e suite at 443e9c54, against
+  the release binary built there: 279 passed and 1 skipped (rope.spec's
+  `exhibit cycle_no_sheath`, the standing skip) in 35.5 min, shell.spec
+  13.7 of them.
+
+### What moved
+
+No golden byte. `regen-golden --rung L.6 --cause close --dry-run` at
+728e6f91, the version bump with its examples, against the golden digests
+as G.3 left them (binary_commit 5c2a8c3bf4a0, 232 of 232 files the
+digests file's), printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 728e6f91e456)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) The 150 frozen viewer responses
+hold: `crates/viewer/tests/v_reference.rs` with the reference set,
+`every_v_response ... ok`. No `involve limits` key, scene field or
+protocol answer moved. The e2e specs that held 1.7.2's cord rule were
+rewritten to the new one in L.1, each saying what moved and why:
+`rope.spec`'s close-up hides what is in front of the wrap and the drum's
+turn before hovering them, `walk4.spec` classes the points (the table
+above), `app.spec`'s r4 hover at 0.35 hides the bodies first (ruling 1),
+and `export.spec`'s item-4 faults hovers the span's middle, where the
+cord is seen.
+
+### Known limits
+
+- **The hover at a cord point costs a ray cast**: 9.2 to 9.8 ms median
+  on r4 against 1.7.2's 0.20 ms, under the 16 ms frame F-3 holds; on a
+  run larger than r4 it grows with the faces drawn, as the body pick's
+  already did.
+- **A hidden line nearer on screen can shadow a seen cord's reach.**
+  Where the pointer is on no cord's tube, the pick meets the line
+  nearest on screen; a hidden cord 1 px off can win over a seen cord
+  4 px off, and then loses to the body behind. Found by reading the
+  code (L.1's verifier); no fixture point shows it.
+- **A cord chosen from its row while it is hidden has no popup in
+  sight**: a hidden cord has no drawn points to stand beside (a hidden
+  body still has its box). A cord hidden by its popup's own box keeps
+  the popup where it was, so the box can be ticked again, and that
+  popup does not follow an orbit until the cord is shown.
+- **The click anchor on a cord is a share of its drawn points**, not of
+  its length: a cord laid again with more points (winding on a drum)
+  keeps the share. Within 1.5 px at the click's frame on the fixtures;
+  not measured across a winding.
+- **The free area is one rectangle**: with the read-out card open at
+  1000 x 700 a popup that would fit up and right, above the card, flips
+  left (the free area ends at the card).
+- **At 360 px with the side column open**, most parts lie under it, and
+  their popup waits, hidden, until the column closes.
+- **A memory edited by hand** can hold an opacity off the slider's
+  0.05 step (drawn as given, the slider snapping to its step), and
+  bodies that share a name share one opacity, as they share hiding.
 
 ## 1.7.2 - the handover's crawl (tag `involve-v1.7.2`, 2026-11-25)
 
