@@ -37,6 +37,13 @@ export interface ViewMemory {
   camera: { position: V3; target: V3 } | null;
   /** The projection (rung M.2's orthographic toggle). */
   orthographic: boolean;
+  /** The bodies faded, by name: each one's opacity, below 1 (rung L.3,
+   *  1.8.0, the owner's ruling 5 (a): the popup's slider, and the row's,
+   *  kept across a reload as the hidden boxes are).  Optional, and written
+   *  only where a body is below 1 (no entry, and no field when none is):
+   *  a body absent reads as 1, and a memory written before 1.8.0, or one
+   *  with nothing faded, is read and written as it was. */
+  opacity?: Record<string, number>;
 }
 
 /** The session storage key. */
@@ -53,6 +60,40 @@ function v3(x: unknown): V3 | null {
 function names(x: unknown): string[] | null {
   if (!Array.isArray(x) || x.length > MEMORY_NAMES) return null;
   return x.every((v) => typeof v === "string" && v.length <= 1024) ? (x as string[]) : null;
+}
+
+/** The opacities by name: at most MEMORY_NAMES of them, each name a
+ *  bounded string, each value a finite number in [0, 1) (a body at 1 has
+ *  no entry); null for anything else. */
+function opacities(x: unknown): Record<string, number> | null {
+  if (typeof x !== "object" || x === null || Array.isArray(x)) return null;
+  const e = Object.entries(x as Record<string, unknown>);
+  if (e.length > MEMORY_NAMES) return null;
+  const out: Record<string, number> = {};
+  for (const [k, v] of e) {
+    if (k.length > 1024 || typeof v !== "number" || !Number.isFinite(v) || v < 0 || v >= 1) return null;
+    out[k] = v;
+  }
+  return out;
+}
+
+/** What `opacity` holds for the bodies named (rung L.3): each one below 1
+ *  by name, or undefined when none is (the field left out). */
+export function fadedOf(bodies: readonly { name: string; opacity: number }[]): Record<string, number> | undefined {
+  const out: Record<string, number> = {};
+  let any = false;
+  for (const b of bodies) {
+    if (!(b.opacity < 1) || !Number.isFinite(b.opacity)) continue;
+    out[b.name] = Math.max(0, b.opacity);
+    any = true;
+  }
+  return any ? out : undefined;
+}
+
+/** A body's opacity as the memory keeps it: its entry, or 1 (rung L.3). */
+export function opacityOf(m: ViewMemory, name: string): number {
+  const o = m.opacity && Object.prototype.hasOwnProperty.call(m.opacity, name) ? m.opacity[name] : undefined;
+  return o ?? 1;
 }
 
 /** The memory as kept, for `run`; null when there is none for it or what
@@ -73,7 +114,10 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   // absent in a memory an older app wrote (none hidden then); present and
   // not a list of names, no memory at all, as for the other lists
   const hs = m.hiddenSprings === undefined ? undefined : names(m.hiddenSprings);
-  if (hb === null || hc === null || hs === null || typeof m.orthographic !== "boolean") return null;
+  // rung L.3: absent, every body at 1; present and not opacities by name,
+  // no memory at all
+  const op = m.opacity === undefined ? undefined : opacities(m.opacity);
+  if (hb === null || hc === null || hs === null || op === null || typeof m.orthographic !== "boolean") return null;
   let camera: ViewMemory["camera"] = null;
   if (m.camera !== null) {
     if (typeof m.camera !== "object" || m.camera === undefined) return null;
@@ -87,6 +131,7 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   }
   const out: ViewMemory = { run, hiddenBodies: hb, hiddenCables: hc, camera, orthographic: m.orthographic };
   if (hs !== undefined) out.hiddenSprings = hs;
+  if (op !== undefined) out.opacity = op;
   return out;
 }
 
