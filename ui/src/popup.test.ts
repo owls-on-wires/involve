@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Box } from "./layout";
-import { POPUP_GAP_PX, POPUP_KINDS, boxCorner, seenBox, within, placePopup, popupAfter, popupContent, tabIntoPopup, type PopupAnchor, type PopupState } from "./popup";
+import { POPUP_GAP_PX, POPUP_KINDS, alongLine, boxCorner, lineCorner, nearestOnLine, seenBox, within, placePopup, popupAfter, popupContent, tabIntoPopup, type PopupAnchor, type PopupState } from "./popup";
 
 // Rung L.3 (1.8.0's item 3): the selection popup's logic.
 const G = POPUP_GAP_PX;
@@ -133,12 +133,16 @@ describe("popupContent: what the popup shows for each kind (rung L.3)", () => {
     expect(popupContent({ kind: "body", name: "B", shown: true, opacity: 1.5 }).opacity?.value).toBe(1);
     expect(popupContent({ kind: "body", name: "B", shown: true, opacity: -1 }).opacity?.text).toBe("0%");
   });
-  it("a cable and a spring: the show box and Hide, no opacity (a cord has a thickness, not an opacity)", () => {
+  it("a cable and a spring: their rows' controls, the show box and Hide, no slider (a cord has a thickness, not an opacity; rung L.4)", () => {
     for (const kind of ["cable", "spring"] as const) {
-      const c = popupContent({ kind, name: "hang", shown: true, opacity: 0.5 });
-      expect(c.opacity).toBeNull();
-      expect(c.shown.label).toBe("show hang");
-      expect(c.hide.label).toBe("Hide hang");
+      for (const shown of [true, false]) {
+        const c = popupContent({ kind, name: "hang", shown, opacity: 0.5 });
+        expect(c.title).toBe("hang");
+        expect(c.opacity, `${kind}: no slider`).toBeNull();
+        // the row's box's own name (main.ts fillBodyList, fillSpringList)
+        expect(c.shown).toEqual({ checked: shown, label: "show hang" });
+        expect(c.hide).toEqual({ label: "Hide hang" });
+      }
     }
   });
 });
@@ -158,10 +162,16 @@ describe("popupAfter: when the popup comes and goes (rung L.3)", () => {
     expect(popupAfter(open, { kind: "body", index: 2 }, "kept")).toBe(open);
     expect(popupAfter(null, { kind: "body", index: 4 }, "kept")).toEqual({ sel: { kind: "body", index: 4 }, anchor: { kind: "box" }, pointer: "mouse" });
   });
-  it("only for the kinds wired (bodies at L.3)", () => {
-    expect(POPUP_KINDS).toEqual(["body"]);
-    expect(popupAfter(open, { kind: "cable", index: 0 }, "chosen")).toBeNull();
-    expect(popupAfter(null, { kind: "spring", index: 0 }, "chosen")).toBeNull();
+  it("for every kind chosen: a body (L.3), a cable and a spring (rung L.4; at L.3 these had none)", () => {
+    expect(POPUP_KINDS).toEqual(["body", "cable", "spring"]);
+    const along: PopupAnchor = { kind: "along", f: 0.25 };
+    expect(popupAfter(open, { kind: "cable", index: 0 }, "chosen", along)).toEqual({ sel: { kind: "cable", index: 0 }, anchor: along, pointer: "mouse" });
+    expect(popupAfter(null, { kind: "spring", index: 1 }, "chosen")).toEqual({ sel: { kind: "spring", index: 1 }, anchor: { kind: "box" }, pointer: "mouse" });
+    // a cable and a spring of the same index are two elements
+    const cord: PopupState = { sel: { kind: "cable", index: 1 }, anchor: along, pointer: "mouse" };
+    expect(popupAfter(cord, { kind: "spring", index: 1 }, "kept")).toEqual({ sel: { kind: "spring", index: 1 }, anchor: { kind: "box" }, pointer: "mouse" });
+    expect(popupAfter(cord, { kind: "cable", index: 1 }, "kept")).toBe(cord);
+    expect(popupAfter(cord, null, "chosen")).toBeNull();
   });
 });
 
@@ -178,5 +188,46 @@ describe("tabIntoPopup and boxCorner (rung L.3)", () => {
   it("a box's top-right on screen: the largest x and the smallest y of its corners", () => {
     expect(boxCorner([{ x: 10, y: 50 }, { x: 40, y: 20 }, { x: 30, y: 70 }])).toEqual({ x: 40, y: 20 });
     expect(boxCorner([])).toBeNull();
+  });
+});
+
+describe("nearestOnLine, alongLine and lineCorner: a cable's or a spring's anchor (rung L.4)", () => {
+  // a cord drawn on screen as an L: (100, 300) to (300, 300) to (300, 100)
+  const L = [{ x: 100, y: 300 }, { x: 300, y: 300 }, { x: 300, y: 100 }];
+  it("nearestOnLine: the line's point nearest a point, and its fraction along the points", () => {
+    expect(nearestOnLine(L, { x: 150, y: 320 })).toEqual({ x: 150, y: 300, f: 0.125 });
+    expect(nearestOnLine(L, { x: 330, y: 150 })).toEqual({ x: 300, y: 150, f: (1 + 0.75) / 2 });
+    // past an end: the end
+    expect(nearestOnLine(L, { x: 50, y: 300 })).toEqual({ x: 100, y: 300, f: 0 });
+    // a segment with an end behind the camera is not on the view
+    expect(nearestOnLine([L[0]!, null, L[2]!], { x: 150, y: 320 })).toBeNull();
+    expect(nearestOnLine([L[0]!, L[1]!, null], { x: 330, y: 150 })).toEqual({ x: 300, y: 300, f: 0.5 });
+    expect(nearestOnLine([], { x: 0, y: 0 })).toBeNull();
+    expect(nearestOnLine([L[0]!], { x: 0, y: 0 })).toEqual({ x: 100, y: 300, f: 0 });
+  });
+  it("alongLine: the point at a fraction along the points, the inverse of nearestOnLine's f", () => {
+    expect(alongLine(L, 0.125)).toEqual({ x: 150, y: 300 });
+    expect(alongLine(L, (1 + 0.75) / 2)).toEqual({ x: 300, y: 150 });
+    expect(alongLine(L, 0)).toEqual(L[0]);
+    expect(alongLine(L, 1)).toEqual(L[2]);
+    expect(alongLine(L, 1.5)).toEqual(L[2]);
+    // the cord laid again with more points (wound off a drum): the same
+    // fraction, the same share of its points
+    const L5 = [{ x: 100, y: 300 }, { x: 200, y: 300 }, { x: 300, y: 300 }, { x: 300, y: 200 }, { x: 300, y: 100 }];
+    expect(alongLine(L5, 0.75)).toEqual({ x: 300, y: 200 });
+    expect(alongLine([L[0]!, null, L[2]!], 0.25)).toBeNull();
+    expect(alongLine([], 0.5)).toBeNull();
+  });
+  it("lineCorner: the line's point nearest the top-right corner of its screen box (a body's box corner, for a line)", () => {
+    // the L's box is (100..300, 100..300): its top-right (300, 100) is on it
+    expect(lineCorner(L)).toEqual({ x: 300, y: 100, f: 1 });
+    // a diagonal from bottom-left to top-right: its top-right end
+    expect(lineCorner([{ x: 0, y: 100 }, { x: 100, y: 0 }])).toEqual({ x: 100, y: 0, f: 1 });
+    // from top-left to bottom-right: the box's corner (100, 0) is off the
+    // line, whose nearest point is its middle
+    expect(lineCorner([{ x: 0, y: 0 }, { x: 100, y: 100 }])).toEqual({ x: 50, y: 50, f: 0.5 });
+    // points behind the camera are left out of the box and the line
+    expect(lineCorner([{ x: 0, y: 0 }, { x: 100, y: 100 }, null])).toEqual({ x: 50, y: 50, f: 0.25 });
+    expect(lineCorner([null, null])).toBeNull();
   });
 });

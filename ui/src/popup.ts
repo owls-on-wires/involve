@@ -33,10 +33,11 @@ export const POPUP_GAP_PX = 10;
  *  since rung F.5's column; one value for both so the two agree). */
 export const OPACITY_STEP = 0.05;
 
-/** The kinds that get the popup.  Bodies at rung L.3; a cable and a spring
- *  (show or hide and Hide, no opacity: popupContent says what each shows)
- *  are wired at the batch's item 4. */
-export const POPUP_KINDS: readonly SelectionKind[] = ["body"];
+/** The kinds that get the popup: bodies at rung L.3; a cable and a spring
+ *  at rung L.4 (the batch's item 4, the peer rule: each with its row's
+ *  controls, show or hide and Hide, no opacity; popupContent says what
+ *  each shows).  At L.3 a cord or a spring chosen had no popup. */
+export const POPUP_KINDS: readonly SelectionKind[] = ["body", "cable", "spring"];
 
 /** How the popup was asked for: by a mouse (a pen), or by a touch, which
  *  places it above the tap so the finger does not cover it (ruling 4 (b)
@@ -49,7 +50,15 @@ export type PopupPointer = "mouse" | "touch";
  *  top-right corner on screen of the part's selection box (chosen from
  *  its row, the hook, or a click that met no part of it, as a turn wound
  *  on a drum chooses the drum). */
-export type PopupAnchor = { kind: "point"; local: [number, number, number] } | { kind: "box" };
+export type PopupAnchor = { kind: "point"; local: [number, number, number] } | { kind: "box" } | { kind: "along"; f: number };
+// Rung L.4: a cable's or a spring's anchor.  A click on it: "along", the
+// fraction of the way along its drawn points (by index, 0 at its first, 1
+// at its last; nearestOnLine) of its point nearest the click, so the popup
+// follows the cord as it moves and is laid again with more or fewer points
+// (wound on a drum), where a body's point is kept in its own frame.  From
+// its row or an event's Frame: "box", for a line the point of the sleeve
+// (the line drawn) nearest its box's anchor, the top-right corner of its
+// screen box (lineCorner), as a body's is its box's corner.
 
 /** The popup as open: for which element, beside what, asked how. */
 export interface PopupState {
@@ -223,4 +232,57 @@ export function boxCorner(corners: readonly Pt[]): Pt | null {
     y = Math.min(y, c.y);
   }
   return { x, y };
+}
+
+/** The point of a line drawn on screen (its points in client px; null: a
+ *  point behind the camera, whose segments are not on the view) nearest
+ *  `to`, and its fraction along the points (by index: segment k at t is
+ *  (k + t) / (n - 1)), or null where no segment is on the view.  A lone
+ *  point is its own nearest, at 0 (rung L.4). */
+export function nearestOnLine(line: readonly (Pt | null)[], to: Pt): (Pt & { f: number }) | null {
+  if (line.length === 1) return line[0] ? { x: line[0].x, y: line[0].y, f: 0 } : null;
+  let best: (Pt & { f: number }) | null = null;
+  let bestD = Infinity;
+  for (let k = 0; k + 1 < line.length; k++) {
+    const a = line[k];
+    const b = line[k + 1];
+    if (!a || !b) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.min(1, Math.max(0, ((to.x - a.x) * dx + (to.y - a.y) * dy) / len2)) : 0;
+    const x = a.x + t * dx;
+    const y = a.y + t * dy;
+    const d = (x - to.x) ** 2 + (y - to.y) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = { x, y, f: (k + t) / (line.length - 1) };
+    }
+  }
+  return best;
+}
+
+/** The point at fraction `f` along a line's points (nearestOnLine's f,
+ *  clamped to 0..1), or null where it lies on a segment not on the view or
+ *  there is no line (rung L.4: a cord's click anchor, each drawn frame). */
+export function alongLine(line: readonly (Pt | null)[], f: number): Pt | null {
+  if (!line.length) return null;
+  if (line.length === 1) return line[0] ? { x: line[0].x, y: line[0].y } : null;
+  const u = Math.min(1, Math.max(0, f)) * (line.length - 1);
+  const k = Math.min(line.length - 2, Math.floor(u));
+  const t = u - k;
+  const a = line[k];
+  const b = line[k + 1];
+  if (!a || !b) return null;
+  return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+}
+
+/** A line's box anchor (rung L.4, chosen from its row or an event's
+ *  Frame): the point of the line nearest the top-right corner of its
+ *  points' box on screen (boxCorner, a body's anchor so chosen), so the
+ *  popup sits up and right on the cord itself; null when none of it is on
+ *  the view. */
+export function lineCorner(line: readonly (Pt | null)[]): (Pt & { f: number }) | null {
+  const corner = boxCorner(line.filter((q): q is Pt => q !== null));
+  return corner ? nearestOnLine(line, corner) : null;
 }
