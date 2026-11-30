@@ -27,7 +27,7 @@ import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
 import { eventFrame, eventFramePoints, eventState } from "./eventframe";
 import { MEMORY_KEY, fadedOf, opacityOf, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
-import { OPACITY_STEP, boxCorner, placePopup, popupAfter, popupContent, seenBox, tabIntoPopup, within, type PopupAnchor, type PopupPointer, type PopupState } from "./popup";
+import { OPACITY_STEP, alongLine, boxCorner, lineCorner, nearestOnLine, placePopup, popupAfter, popupContent, seenBox, tabIntoPopup, within, type PopupAnchor, type PopupPointer, type PopupState } from "./popup";
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, decodeColor, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type SpringInfo, type RunListing, type RunSummary } from "./api";
 import { CABLE_COLOURING_HELP, DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, widthLabel, type SettingId, type Settings, type Store } from "./settings";
@@ -291,16 +291,9 @@ function fillBodyList(run: RunSummary): void {
     cb.checked = true;
     cb.title = `show / hide ${c.name}`;
     cb.setAttribute("aria-label", `show ${c.name}`);
-    cb.addEventListener("change", () => {
-      viewer.setCableVisible(j, cb.checked);
-      renderInfo();
-      // the selected cord's length is its laid rope's, which a hidden cord
-      // has none of: the read-out redrawn both ways (attempt 2 of rung
-      // F.8: hidden, the card kept the length it had; shown again, its "-")
-      renderReadout();
-      renderEventNote(); // the chosen event's cord hidden: Frame has nothing to frame (L-2)
-      saveMemory();
-    });
+    // the row's box and the popup's set the same state (rung L.4:
+    // setCableShown)
+    cb.addEventListener("change", () => setCableShown(j, cb.checked));
     // the name chooses the cord for the read-out, as a body's does (rung
     // F.8): a button, so the keyboard and a tap reach it; again, it lets go
     const name = document.createElement("button");
@@ -400,17 +393,9 @@ function fillSpringList(): void {
     cb.checked = true;
     cb.title = `show / hide ${s.name}`;
     cb.setAttribute("aria-label", `show ${s.name}`);
-    cb.addEventListener("change", () => {
-      viewer.setSpringVisible(k, cb.checked);
-      // a hidden spring is not under the pointer any more
-      if (!cb.checked && S.springViewHover === k) S.springViewHover = null;
-      markSprings();
-      // the card counts the springs shown, and a reload keeps them hidden,
-      // as a cable's box does (the owner's rulings on F.5's attempt 1)
-      renderInfo();
-      renderReadout(); // the selected spring's length is its drawn ends', as a cord's (rung F.8)
-      saveMemory();
-    });
+    // the row's box and the popup's set the same state (rung L.4:
+    // setSpringShown)
+    cb.addEventListener("change", () => setSpringShown(k, cb.checked));
     // a button (rung F.8): it chooses the spring for the read-out, as a
     // body's name does, and the keyboard reaches the hover a pointer gives
     const name = document.createElement("button");
@@ -594,6 +579,65 @@ function setBodyShown(i: number, on: boolean): void {
   saveMemory();
 }
 
+/** Cable `j` shown or hidden, by its row's box or the popup's (or its
+ *  Hide; rung L.4, as setBodyShown): drawn so, both boxes ticked so, the
+ *  card, the read-out and the event's note again, and kept for a reload
+ *  (`hiddenCables`). */
+function setCableShown(j: number, on: boolean): void {
+  const cb = document.querySelectorAll<HTMLInputElement>("#cableList .component-item input[type=checkbox]")[j];
+  if (cb && cb.checked !== on) cb.checked = on;
+  viewer.setCableVisible(j, on);
+  renderInfo();
+  // the selected cord's length is its laid rope's, which a hidden cord
+  // has none of: the read-out redrawn both ways (attempt 2 of rung
+  // F.8: hidden, the card kept the length it had; shown again, its "-")
+  renderReadout();
+  renderEventNote(); // the chosen event's cord hidden: Frame has nothing to frame (L-2)
+  renderPopup();
+  saveMemory();
+}
+
+/** Spring `k` shown or hidden, by its row's box or the popup's (or its
+ *  Hide; rung L.4), kept for a reload (`hiddenSprings`), as a cable's. */
+function setSpringShown(k: number, on: boolean): void {
+  const cb = document.querySelectorAll<HTMLInputElement>("#springList .component-item input[type=checkbox]")[k];
+  if (cb && cb.checked !== on) cb.checked = on;
+  viewer.setSpringVisible(k, on);
+  // a hidden spring is not under the pointer any more
+  if (!on && S.springViewHover === k) S.springViewHover = null;
+  markSprings();
+  // the card counts the springs shown, and a reload keeps them hidden,
+  // as a cable's box does (the owner's rulings on F.5's attempt 1)
+  renderInfo();
+  renderReadout(); // the selected spring's length is its drawn ends', as a cord's (rung F.8)
+  renderPopup();
+  saveMemory();
+}
+
+/** Element `sel` shown or hidden, by the popup's box or its Hide: the
+ *  row's own function for its kind, so the two agree (rungs L.3, L.4). */
+function setShown(sel: Selection, on: boolean): void {
+  if (sel.kind === "body") setBodyShown(sel.index, on);
+  else if (sel.kind === "cable") setCableShown(sel.index, on);
+  else setSpringShown(sel.index, on);
+}
+
+/** Element `sel`'s name and whether it is shown, as its row has them
+ *  (null: no such element). */
+function subjectOf(sel: Selection): { name: string; shown: boolean; opacity: number } | null {
+  if (sel.kind === "body") {
+    const b = S.run?.bodies[sel.index];
+    const vb = viewer.bodies[sel.index];
+    return b ? { name: b.name, shown: vb?.visible !== false, opacity: vb?.opacity ?? 1 } : null;
+  }
+  if (sel.kind === "cable") {
+    const c = S.run?.cables[sel.index];
+    return c ? { name: c.name, shown: viewer.cableVisible[sel.index] !== false, opacity: 1 } : null;
+  }
+  const sp = S.springs[sel.index];
+  return sp ? { name: sp.name, shown: viewer.springVisible[sel.index] !== false, opacity: 1 } : null;
+}
+
 /** The popup opened, moved to another element or closed (popup.ts). */
 function setPopup(next: PopupState | null): void {
   const el = $("popup");
@@ -613,6 +657,9 @@ function setPopup(next: PopupState | null): void {
     return;
   }
   if (next !== was) {
+    // a new popup has no anchor placed yet (rung L.4: a hidden cord keeps
+    // the one last placed, never another element's)
+    popupAt = null;
     if (!el.contains(document.activeElement)) popupOpener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     popupTabPending = true;
   }
@@ -624,10 +671,10 @@ function setPopup(next: PopupState | null): void {
 /** The popup's content as the state says (popup.ts, popupContent). */
 function renderPopup(): void {
   const sel = popup?.sel;
-  const b = sel && sel.kind === "body" ? S.run?.bodies[sel.index] : undefined;
-  if (!sel || !b) return;
-  const vb = viewer.bodies[sel.index];
-  const c = popupContent({ kind: sel.kind, name: b.name, shown: vb?.visible !== false, opacity: vb?.opacity ?? 1 });
+  const subject = sel ? subjectOf(sel) : null;
+  if (!sel || !subject) return;
+  // a cable or a spring (rung L.4): its row's controls, no slider
+  const c = popupContent({ kind: sel.kind, ...subject });
   const title = $("popupTitle");
   if (title.textContent !== c.title) title.textContent = c.title;
   const row = $("popupOpacityRow");
@@ -650,10 +697,22 @@ function renderPopup(): void {
 }
 
 /** Where the popup's anchor is on screen now (popup.ts, PopupAnchor): the
- *  point on the part, or its box's top-right corner; null while it is not
- *  on the view (behind the camera). */
+ *  point on the part, or its box's top-right corner; for a cable or a
+ *  spring (rung L.4) the point the click met, as far along it, or the
+ *  point of its sleeve nearest its box's corner.  Null while it is not on
+ *  the view (behind the camera).  A cord or spring hidden by the popup's
+ *  box has no points drawn: the anchor last placed is kept, so the popup
+ *  stays where it was and its box can be ticked again (a hidden body's
+ *  anchor is still its own, from its box). */
 function popupAnchorAt(p: PopupState): { x: number; y: number } | null {
-  const pts = viewer.anchorPoints(p.sel.index, p.anchor.kind === "point" ? p.anchor.local : null);
+  const sel = p.sel;
+  if (sel.kind !== "body") {
+    const line = viewer.lineAnchorPoints(sel.kind, sel.index);
+    if (!line.length) return subjectOf(sel)?.shown === false ? popupAt : null;
+    const at = p.anchor.kind === "along" ? alongLine(line, p.anchor.f) : lineCorner(line);
+    return at ? { x: at.x, y: at.y } : null;
+  }
+  const pts = viewer.anchorPoints(sel.index, p.anchor.kind === "point" ? p.anchor.local : null);
   return p.anchor.kind === "point" ? (pts[0] ?? null) : boxCorner(pts);
 }
 
@@ -695,15 +754,17 @@ function setupPopup(): void {
   op.addEventListener("input", () => {
     if (popup?.sel.kind === "body") setOpacity(popup.sel.index, Number(op.value));
   });
+  // the box: the row's own state, for each kind (setShown; a cable and a
+  // spring at rung L.4)
   $<HTMLInputElement>("popupShown").addEventListener("change", (ev) => {
-    if (popup?.sel.kind === "body") setBodyShown(popup.sel.index, (ev.target as HTMLInputElement).checked);
+    if (popup) setShown(popup.sel, (ev.target as HTMLInputElement).checked);
   });
   // Hide: the part hidden and the selection let go (a hidden part is not
   // seen, so not chosen; its row's box brings it back)
   $("popupHide").addEventListener("click", () => {
     const sel = popup?.sel;
-    if (sel?.kind !== "body") return;
-    setBodyShown(sel.index, false);
+    if (!sel) return;
+    setShown(sel, false);
     choose(null);
   });
   // Escape in the popup lets the selection go (and the popup with it),
@@ -2514,7 +2575,11 @@ function clickView(x: number, y: number, t: number, moved: number, pointer: Popu
   // where the ray met no part of it, and the popup goes to its box
   const hit = picked?.hit;
   const local = next?.kind === "body" && hit && hit.body === next.index ? viewer.bodyLocal(next.index, hit.world) : null;
-  const anchor: PopupAnchor = local ? { kind: "point", local } : { kind: "box" };
+  // rung L.4: a cable or a spring clicked, the popup beside its point
+  // nearest the click, kept as the fraction along its drawn points so it
+  // follows the cord (popup.ts nearestOnLine, alongLine)
+  const along = next && next.kind !== "body" ? nearestOnLine(viewer.lineAnchorPoints(next.kind, next.index), { x, y }) : null;
+  const anchor: PopupAnchor = local ? { kind: "point", local } : along ? { kind: "along", f: along.f } : { kind: "box" };
   if (double) choose(next, "kept");
   else if (!sameSelection(next, cur)) choose(next, "chosen", anchor, pointer);
   if (single) beforeClick = cur;

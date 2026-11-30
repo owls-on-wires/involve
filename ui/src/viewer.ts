@@ -2634,8 +2634,14 @@ export class Viewer {
    *  wire's drawn radius, or null where it is not drawn (hidden, its body
    *  hidden, no frame). */
   private chosenPoints(): { points: ArrayLike<number>; r0: number } | null {
-    const c = this.chosenLine;
-    if (!c) return null;
+    return this.chosenLine ? this.linePoints(this.chosenLine) : null;
+  }
+
+  /** A cable's or a spring's points as drawn now (the world, metres) and
+   *  its wire's drawn radius, or null where it is not drawn: the selected
+   *  line's sleeve (chosenPoints) and the popup's anchor (rung L.4,
+   *  lineAnchorPoints) from the one place. */
+  private linePoints(c: { kind: "cable" | "spring"; index: number }): { points: ArrayLike<number>; r0: number } | null {
     if (c.kind === "cable") {
       const rope = this.ropes[c.index];
       return rope && rope.points.length >= 6 ? { points: rope.points, r0: this.cordR0[c.index] ?? 0 } : null;
@@ -3319,6 +3325,25 @@ export class Viewer {
       // behind the camera (or past its far plane): not on the view
       if (!(v.z >= -1 && v.z <= 1)) return [];
       out.push({ x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height });
+    }
+    return out;
+  }
+
+  /** The popup's anchor for a cable or a spring (rung L.4, popup.ts
+   *  nearestOnLine, alongLine, lineCorner): its points as drawn now (the
+   *  selection's sleeve lies over them), in client pixels, each null where
+   *  it lies behind the camera; empty where it is not drawn (hidden, its
+   *  body hidden, no frame). */
+  lineAnchorPoints(kind: "cable" | "spring", index: number): ({ x: number; y: number } | null)[] {
+    const at = this.linePoints({ kind, index });
+    if (!at) return [];
+    this.world.updateMatrixWorld(true);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const out: ({ x: number; y: number } | null)[] = [];
+    const v = new THREE.Vector3();
+    for (let k = 0; k + 2 < at.points.length; k += 3) {
+      v.set(at.points[k]!, at.points[k + 1]!, at.points[k + 2]!).applyMatrix4(this.world.matrixWorld).project(this.drawCamera);
+      out.push(v.z >= -1 && v.z <= 1 ? { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } : null);
     }
     return out;
   }
