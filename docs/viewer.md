@@ -132,10 +132,11 @@ body as the frames play. The reading is in the settings' length unit
 (degrees for an angle), beside the last point in the view and under the
 buttons, its parts along X, Y and Z in its title; "clear" lets the
 points go, a mode pressed again puts the ruler away; while it is out a
-click picks a point and chooses nothing. Escape lets go, innermost
-first: inside the column it closes the column, as before; elsewhere a
-measure's points, then the ruler, then what is selected (a body, a
-cable or a spring), then the column. A turn wound on a drum is picked as the turn
+click picks a point and chooses nothing, and lets nothing go. Escape
+lets go, innermost first: inside the column it closes the column, as
+before; elsewhere a measure's points, then the ruler, then what is
+selected (a body, a cable or a spring, its popup with it), then the
+column. A turn wound on a drum is picked as the turn
 (its hover names it, "click: chooses Drum") while the pointer is on
 the turn as drawn, and as the drum's surface off it; a click on either
 chooses the drum. "+" and "-" zoom by a
@@ -156,6 +157,56 @@ standard view, and a load's measures that
 move nothing the camera sees (a drum widened to the run's take-offs,
 the section's range over the stroke) are made at once under a camera
 the user has moved.
+
+**What a click takes.** A click (or a tap) in the view takes what is
+drawn nearest under the pointer, a body, a cable or a spring, and the
+tooltip names the same thing before the click. What you see is what
+you pick: a body at any opacity above 0 is drawn, so it takes the
+click however faint it is. Lowering a part's opacity is for seeing
+inside it; hiding it (its box in Components, or Hide in its popup) is
+for reaching what is inside. A body hidden or at opacity 0, and a cord
+or a spring hidden, are passed through as if they were not there. A
+cord is thin, so it is found within a few pixels of its line, but only
+where it is drawn in front of the surface under the pointer or on it: a
+cord that lies behind a drawn surface by more than its own thickness
+(seen through a faded part, a fall behind a sheave's flange, a cord's
+end buried in the body it is fixed to) is that surface's, until the
+part in front is hidden. A turn wound on a drum is the drum's: the
+hover names the turn where the pointer is on it, and a click there, or
+on the drum's surface off it, chooses the drum. A click on what is
+chosen lets it go, and so does a click on the background, where no
+body, cord or spring is drawn under the pointer (the grid is
+background), as Escape does. A drag (an orbit, a pan) is not a click
+and leaves the selection as it was; so do the ruler's clicks, and a
+double-click, which fixes the point the view turns about (below).
+
+**The popup.** A body, a cable or a spring chosen brings up a small
+panel beside it, over the view and the panels, moving nothing. Chosen
+by the mouse in the view, it sits up and to the right of the pointer
+(the tooltip below and to the right stays clear of it); chosen by a
+tap, it is centred above the tap, so the finger does not cover it, or
+below where there is no room above. Chosen from its row in Components,
+or by "Frame" on an event that names it, it sits beside the top-right
+corner of a body's box on screen, or, for a cable or a spring, the
+point of its line nearest the top-right corner of the part of it in
+sight. Where its side would leave the part of the view
+no panel covers, it goes to the other side or slides along, clear of
+the read-out card where it can be, and it is always inside the view. It
+follows its point as the part moves and the view turns, and is hidden
+while the point is off the view. It holds the part's name; for a body,
+its opacity slider and its show / hide box; for a cable or a spring,
+its show / hide box alone (a cord has a thickness, not an opacity):
+the controls its row has, the same state, so moving one moves the
+other and a reload keeps them. Its **Hide** button hides the part and
+lets the selection go (a hidden part is not seen, so it is not chosen;
+its row's box shows it again). A cord hidden by the popup's own box
+keeps the popup where it was, so the box can be ticked again. The
+popup goes when the selection goes, by any of the ways above, and
+comes back with the next one. The first Tab after it appears moves the
+focus into it; each control is named for its part ("Weight opacity",
+"show hoist", "Hide Weight"), later Tabs go on through the page, and
+Escape in it closes it and lets the selection go, the focus going back
+to where it was.
 
 ### Playback and export
 
@@ -226,7 +277,9 @@ address bar) before the first again. Escape closes the column from
 anywhere on the page (the focus, if it was in the column, back to the
 view's icon), unless a control takes it first (the filter clears its
 words); outside the column it first lets go a measure, the
-ruler and what is selected (above). The timeline's track is a slider in
+ruler and what is selected, with its popup (above). While a popup is
+open the first Tab goes into it, and Escape there closes it and lets
+the selection go (above). The timeline's track is a slider in
 the Tab order (after the plot's menu): focused, it takes those keys and Up and Down as well, and Page
 Up and Page Down go a tenth of the run; its aria value is
 the frame.
@@ -258,7 +311,11 @@ it: a pan moves the point the view looks at, not the point it turns
 about. The point is fixed in the world: a body that moves on as the
 frames play leaves it behind, and a new run puts it back at the model's
 centre. A drag between two clicks makes them two clicks, not a double
-one. One click of the wheel is one step, 0.95
+one. A click is a press that does not move: one that moves is a
+drag, which turns or moves the view and neither chooses nor lets go.
+A click on a part chooses it and brings up its popup up and to the
+right of the pointer; a click on the background lets the selection
+go. One click of the wheel is one step, 0.95
 of the distance, on every screen: the wheel's delta is read as notches
 by its mode (100 px, 3 lines or a page) in Involve's
 copy of OrbitControls, since three r160 divided it by
@@ -287,7 +344,10 @@ diameter", 1× by default. It widens the cables and the springs' wire
 together, and whenever it is not 1× the card's Cables and Springs lines
 and the tooltips say so. On a touch screen a tap on a cord or a body shows its tooltip
 until the next tap in the view, and a press anywhere else (the
-timeline, a panel) lets it go; the controls are at
+timeline, a panel) lets it go; the tap chooses the part, as a click
+does, and its popup comes up centred above the tap point, or below it
+where there is no room above; a tap on the background lets the
+selection go; the controls are at
 least 32 px tall. The tooltip is opaque: a panel's words never show
 through it. The address (`?run=ID&frame=N`) is
 written while playing too (at most once a second); a frame that is not
@@ -335,12 +395,17 @@ or standard view.
   `/api/turns?joints=1`; a particle run says they are in no file the
   viewer reads; a run whose file the server refuses the joints of, a
   scene edited after its run, says they were not read, and its cords
-  are still laid from their turns). The x button, or the name again, lets it go.
+  are still laid from their turns). The x button, the name again, a
+  click on the body again or on the background, or Escape lets it go.
+  What a click takes is the body drawn in front, at any opacity above
+  0; hide it to reach a part inside (above).
 - A cable's or a spring's read-out: since 1.7.0 a cable and a spring
   are selected as a body is - a click (or a tap) on it in the view or on
-  its name in the Components view chooses it, and a second click, the x
-  button or Escape lets it go; a turn wound on a drum still chooses the
-  drum. Its row is highlighted and the card reads it at the frame shown:
+  its name in the Components view chooses it, and a second click, a
+  click on the background, the x button or Escape lets it go; a turn
+  wound on a drum still chooses the drum, and a cord behind a drawn
+  surface is the surface's until that part is hidden. Each brings up
+  its popup, as a body does (above). Its row is highlighted and the card reads it at the frame shown:
   a cord's tension, the most along it (the number its row's peak and the
   plot take; "slack" where the tension colours read it so), its overload
   limit and the share of it now, and its length (the laid rope's, with
@@ -434,9 +499,11 @@ or standard view.
   not swallow them), its name and kind in the tooltip
   (a body with no mesh, drawn from the scene, says so) and its row in
   the list marked; a row hovered or focused lights its body; a cord
-  under the pointer is named first, unless it is the cord's end buried
-  in the body it is fixed to, deeper than the cord's drawn radius
-  (the middle of a marker a cord's end sits in is the
+  under the pointer is named first where it is drawn in front of the
+  body's surface or on it; where it lies behind that surface by more
+  than its drawn radius (the cord's end buried in the body it is fixed
+  to, or a cord seen through a faded part) the body is named, as a
+  click would take it (the middle of a marker a cord's end sits in is the
   body's, to hover, to click and to tap, at any size it is drawn).
 - Standard views: the buttons "along -X", "along -Y", "along -Z"
   look along each world axis at the home distance, the model fitted in
