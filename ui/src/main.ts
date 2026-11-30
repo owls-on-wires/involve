@@ -267,7 +267,12 @@ function fillBodyList(run: RunSummary): void {
     op.max = "1";
     op.step = String(OPACITY_STEP);
     op.value = "1";
-    op.title = "opacity (lower it to see the cables inside)";
+    // rung L.5: the title no longer promises reach.  Until 1.8.0 it read
+    // "lower it to see the cables inside", and a cord seen through a faded
+    // body was the pointer's; since rung L.1 what is drawn takes the click
+    // at any opacity above 0, so fading is for looking and hiding (the
+    // row's box, the popup's Hide) is for reaching what is inside
+    op.title = "opacity (lower it to see inside; hide it to reach what is inside)";
     op.setAttribute("aria-label", `${b.name} opacity`);
     const ov = document.createElement("span");
     ov.className = "component-opacity-value";
