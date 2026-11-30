@@ -10,7 +10,8 @@
 // - Each setting changes what it says, survives a reload and resets; the
 //   app works with the browser's storage refused.
 // - An automated accessibility pass (axe-core) with no serious or critical
-//   finding, both themes, wide and narrow, with the settings open.
+//   finding, both themes, wide and narrow, with the settings open (and,
+//   since rung L.3, with a body's selection popup open).
 // - The keyboard reaches every control (N.2's reach, the new controls
 //   with it).
 // - Motion: no transition delays an action, and under reduced motion
@@ -439,6 +440,11 @@ test("an accessibility pass (axe-core): nothing serious, both themes, wide and n
         await p.set("theme", "system");
         expect(await p.ev("document.documentElement.dataset.theme")).toBe(theme);
         await p.ev("window.__involve.select(1)");
+        // rung L.3: with the body's popup open and seen (its slider, box and
+        // Hide named: popup.ts popupContent)
+        await p.frames();
+        const pop = await p.ev<any>("window.__involve.popup()");
+        expect(pop.open && pop.seen, `${theme} ${width}: the popup open for the axe pass`).toBe(true);
         for (const v of await axe(p)) found.push(`${theme} ${width} run: ${v}`);
         await showView(p.page, "settings");
         await p.frames();
