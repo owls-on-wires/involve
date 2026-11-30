@@ -239,3 +239,5 @@ scene_bounds.STIFFNESS
 scene_bounds.SPRING_DAMPING
 design.spring_end_coils
 design.spring_wire_share
+scene_bounds.TWIST_TURNS
+scene_bounds.STRETCH

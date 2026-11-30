@@ -52,7 +52,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | SPEED | a no-load speed > 0 and <= 1e5 rad/s | `drives[].noload_speed` |
 | CURRENT | a current >= 0 and <= 10000 A | `drives[].current.i0`, `drives[].current.i_stall`, `drives[].current.limit` |
 | FRACTION | a fraction > 0 and <= 1 | `drives[].stall_fraction` |
-| GUIDE | a guide's number >= -1000 and <= 1000 m, rad or a direction's component | `bodies[].guides[].point` |
+| GUIDE | a guide's number >= -1000 and <= 1000 m, rad or a direction's component | `bodies[].guides[].point`, `tendons.cables[].nodes[].twist.radius`, `tendons.cables[].nodes[].twist.axis`, `tendons.cables[].nodes[].twist.point` |
 | SLACK | a slack >= 0 and <= 1000 m | `tendons.cables[].slack` |
 | BEARING | a bearing radius >= 0 and <= 1000 m | `tendons.joints[].radius` |
 | DUTY_CAP | a duty cap >= 0 and <= 1000 | `tendons.joints[].duty_cap` |
@@ -60,6 +60,8 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | CHAIN | a chain's depth (the parents above a body) >= 0 and <= 16 | `bodies[].parent` |
 | STIFFNESS | a spring's stiffness > 0 and <= 1e9 N/m | `tendons.springs[].stiffness` |
 | SPRING_DAMPING | a spring's damping >= 0 and <= 1e6 N s/m | `tendons.springs[].damping` |
+| TWIST_TURNS | a twist's turns >= -10000 and <= 10000 | `tendons.cables[].nodes[].twist.turns` |
+| STRETCH | a stretch (a length over its rest length) > 1 and <= 10 | `tendons.cables[].nodes[].twist.max_stretch` |
 
 ## scene_rules
 
@@ -71,7 +73,7 @@ The file formats' versions read and written.  Each key is an object: `value`, `u
 
 | Key | Value | Unit | What |
 |---|---|---|---|
-| `scene_read` | 1, 2, 3, 4, 5 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
+| `scene_read` | 1, 2, 3, 4, 5, 6 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
 | `scene_written` | 3 |  | the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` and no spring as; a spring raises it to `crates/scene/src/normalize.rs: SPRING_SCENE_VERSION`, and a spring's size or a `color` to the newest of `scene_read`. `involve pack` and `involve run` keep the version the file states |
 | `scene_written_without_tendons` | 2 |  | the version `Scene::to_json` writes a scene without `tendons` as |
 | `container` | 1 |  | the .iscene and .isim manifest's version (involve.json); a newer one is refused by name |
