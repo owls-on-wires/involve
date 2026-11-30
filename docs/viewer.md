@@ -148,7 +148,7 @@ said in the legend. Settings' Up warns beside its menu when the axis
 chosen is not the open run's gravity's ("This scene's gravity is along
 -Z, not along Y: ..."). A reload of the page (and only a reload, not a
 new tab or a link: the navigation's type) keeps the bodies, cords and
-springs hidden, the orthographic box and a camera the user moved, in the tab's
+springs hidden, each body's opacity, the orthographic box and a camera the user moved, in the tab's
 sessionStorage (`involve.view`);
 the frame comes from the address as before. A mesh that came on a
 retry after its load was framed is measured with the next Reset view or
