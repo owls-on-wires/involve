@@ -1473,3 +1473,234 @@ test("L.3: screenshots: a body's popup in both themes, at 1400 and 360 px", asyn
     }
   }
 });
+
+// ---- rung L.4: the popup for a cable and a spring ------------------------------
+
+/** Cable or spring `i`'s drawn points on screen, measured apart from the
+ *  popup's own projection (viewer.ts lineAnchorPoints): a cable's laid
+ *  rope (ropes()), a spring's coil (springs().drawn[k].line), each point
+ *  through toClient. */
+const lineJs = (kind: "cable" | "spring", i: number): string =>
+  `(() => { const pts = ${kind === "cable" ? `(window.__involve.ropes()[${i}] || { points: [] }).points` : `window.__involve.springs().drawn[${i}].line`};
+    const out = []; for (let k = 0; k + 2 < pts.length; k += 3) out.push(window.__involve.toClient(pts[k], pts[k + 1], pts[k + 2])); return out; })()`;
+
+/** The point of a line on screen nearest `q` (each segment's foot, clamped
+ *  to its ends): what the popup is placed beside after a click on it. */
+function nearestOn(line: Pt[], q: Pt): Pt {
+  let best = line[0]!;
+  let d = Infinity;
+  for (let k = 0; k + 1 < line.length; k++) {
+    const a = line[k]!;
+    const b = line[k + 1]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 > 0 ? Math.min(1, Math.max(0, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2)) : 0;
+    const f = { x: a.x + t * dx, y: a.y + t * dy };
+    const e = Math.hypot(f.x - q.x, f.y - q.y);
+    if (e < d) {
+      d = e;
+      best = f;
+    }
+  }
+  return best;
+}
+
+/** Where the popup of a line chosen from its row or an event's Frame sits:
+ *  the point of its sleeve (the line drawn) nearest its box's anchor, the
+ *  top-right corner of the line's box on screen (the largest x, the
+ *  smallest y), as a body's sits at its box's; both of the part of the
+ *  line inside the seen view (framed close, a coil runs far off it).  Each
+ *  segment is cut to the view by stepping it finely (apart from popup.ts's
+ *  exact clip): the cut ends are within a step of the exact ones. */
+function sleeveCorner(line: Pt[], view: Box): Pt {
+  const inView = (q: Pt): boolean => q.x >= view.x && q.x <= view.x + view.w && q.y >= view.y && q.y <= view.y + view.h;
+  const pieces: Pt[][] = [];
+  for (let k = 0; k + 1 < line.length; k++) {
+    const a = line[k]!;
+    const b = line[k + 1]!;
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.25));
+    const kept = Array.from({ length: n + 1 }, (_, m) => ({ x: a.x + ((b.x - a.x) * m) / n, y: a.y + ((b.y - a.y) * m) / n })).filter(inView);
+    if (kept.length) pieces.push([kept[0]!, kept[kept.length - 1]!]);
+  }
+  const all = pieces.flat();
+  expect(all.length, "a part of the line in sight").toBeGreaterThan(0);
+  const corner = { x: Math.max(...all.map((q) => q.x)), y: Math.min(...all.map((q) => q.y)) };
+  return pieces.map((q) => nearestOn(q, corner)).sort((a, b) => Math.hypot(a.x - corner.x, a.y - corner.y) - Math.hypot(b.x - corner.x, b.y - corner.y))[0]!;
+}
+
+/** The peer rule's e2e for a cable or a spring (rung L.4): picked in the
+ *  view, the popup up beside the point clicked, its name, its row's box
+ *  and Hide, no slider; its box and the row's one state both ways and kept
+ *  across a reload (`hiddenCables`, `hiddenSprings`); chosen from its row,
+ *  at the sleeve's point nearest its box's corner; Hide hides and lets go,
+ *  the row's box brings it back; Escape and the background let go, and
+ *  the next pick brings it back. */
+async function linePopup(browser: Browser, kind: "cable" | "spring", i: number): Promise<void> {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    const names = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+    const { bg } = await places(p, `body:${names.indexOf("Weight")}`);
+    const list = kind === "cable" ? "#cableList" : "#springList";
+    const field = kind === "cable" ? "hiddenCables" : "hiddenSprings";
+    const visible = `window.__involve.viewer.${kind}Visible[${i}] !== false`;
+    const key = `${kind}:${i}`;
+    const on = kind === "cable" ? await p.cablePoint(i) : await p.springPoint(i);
+    expect((await popupOf(p)).open, "no popup before a pick").toBe(false);
+    await p.click(on);
+    expect((await p.sel()).key, "a view pick").toBe(key);
+    let pop = await popupOf(p);
+    const name = (await p.sel()).name as string;
+    expect(pop.open && pop.seen, `${key}: the popup up on a view pick`).toBe(true);
+    expect(pop.key).toBe(key);
+    expect(pop.anchor, "anchored along the line, where the click met it").toBe("along");
+    expect(pop.title).toBe(name);
+    expect(pop.opacity, "no slider: a cord has a thickness, not an opacity").toBeNull();
+    expect(pop.shown).toBe(true);
+    expect(pop.labels, "its row's controls, named as the row's").toEqual([`show ${name}`, `Hide ${name}`]);
+    const clicked = nearestOn(await p.ev<Pt[]>(lineJs(kind, i)), on);
+    await besideAnchor(p, `L.4 ${key} click`, pop, clicked, "mouse");
+    await p.shot(`L4_${kind}_popup_click`);
+    // its box and the row's: one state, both ways; the box keeps the
+    // selection, and the popup where it was (its cord hidden)
+    await showView(p.page, "bodies");
+    const row = p.page.locator(`${list} .component-item`).nth(i);
+    await p.page.locator("#popupShown").uncheck();
+    expect(await row.locator("input[type=checkbox]").isChecked(), "the row's box unticked by the popup's").toBe(false);
+    expect(await p.ev<boolean>(visible), "hidden").toBe(false);
+    expect((await p.sel()).key, "the box keeps the selection").toBe(key);
+    pop = await popupOf(p);
+    expect(pop.open, "the popup kept").toBe(true);
+    await row.locator("input[type=checkbox]").check();
+    expect((await popupOf(p)).shown, "the popup's box ticked by the row's").toBe(true);
+    expect(await p.ev<boolean>(visible)).toBe(true);
+    await row.locator("input[type=checkbox]").uncheck();
+    expect((await popupOf(p)).shown, "and unticked by it").toBe(false);
+    expect(await p.ev<boolean>(visible)).toBe(false);
+    await p.page.locator("#popupShown").check();
+    expect(await row.locator("input[type=checkbox]").isChecked(), "the row's box ticked by the popup's").toBe(true);
+    expect(await p.ev<boolean>(visible)).toBe(true);
+    // kept across a reload, as the row's box always was
+    await p.page.locator("#popupShown").uncheck();
+    await p.frames();
+    expect(JSON.parse(await p.ev<string>("sessionStorage.getItem('involve.view')"))[field], `${field} kept by name`).toEqual([name]);
+    await reloaded(p);
+    await showView(p.page, "bodies");
+    const row2 = p.page.locator(`${list} .component-item`).nth(i);
+    expect(await row2.locator("input[type=checkbox]").isChecked(), "hidden after the reload").toBe(false);
+    expect(await p.ev<boolean>(visible)).toBe(false);
+    await row2.locator("input[type=checkbox]").check();
+    await p.frames(); // the memory is written at the next frame (saveMemory)
+    expect(JSON.parse(await p.ev<string>("sessionStorage.getItem('involve.view')"))[field] ?? [], "shown again, its name dropped").toEqual([]);
+    // chosen from its row: the popup at the sleeve's point nearest its
+    // box's corner
+    await row2.locator(".component-name").click();
+    await hideView(p, "bodies");
+    await steady(p);
+    pop = await popupOf(p);
+    expect(pop.open && pop.seen && pop.key === key, `${key}: the popup up from its row`).toBe(true);
+    expect(pop.anchor).toBe("box");
+    await besideAnchor(p, `L.4 ${key} from the row`, pop, sleeveCorner(await p.ev<Pt[]>(lineJs(kind, i)), (await boxes(p)).view), "mouse");
+    await p.ev("window.__involve.select(null)");
+    // Hide hides it and lets go; the row's box brings it back
+    await p.click(on);
+    expect((await popupOf(p)).key).toBe(key);
+    await p.page.locator("#popupHide").click();
+    expect(await p.ev<boolean>(visible), "Hide hides").toBe(false);
+    expect((await p.sel()).key, "Hide lets go").toBe("");
+    expect((await popupOf(p)).open, "and the popup goes").toBe(false);
+    await showView(p.page, "bodies");
+    const box = p.page.locator(`${list} .component-item`).nth(i).locator("input[type=checkbox]");
+    expect(await box.isChecked()).toBe(false);
+    await box.check();
+    expect(await p.ev<boolean>(visible), "the row's box brings it back").toBe(true);
+    await hideView(p, "bodies");
+    await steady(p);
+    // Escape and a background click let go; the next pick brings it back
+    for (const [how, go] of [
+      ["Escape", async () => {
+        await p.ev("document.activeElement && document.activeElement.blur()");
+        await p.page.keyboard.press("Escape");
+      }],
+      ["a background click", () => p.click(bg)],
+    ] as [string, () => Promise<void>][]) {
+      await p.click(on);
+      pop = await popupOf(p);
+      expect(pop.open && pop.key === key, `the popup returns on the next pick (before ${how})`).toBe(true);
+      await go();
+      expect((await p.sel()).key, `${how} lets go`).toBe("");
+      expect((await popupOf(p)).open, `the popup goes on ${how}`).toBe(false);
+    }
+    expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+}
+
+test("L.4: a cable's popup: up on a view pick, its box the row's both ways and kept across a reload, Hide hides and lets go, from its row at the sleeve's point nearest its box's corner", async ({ browser }) => {
+  await linePopup(browser, "cable", 0);
+});
+
+test("L.4: a spring's popup: up on a view pick, its box the row's both ways and kept across a reload, Hide hides and lets go, from its row at the sleeve's point nearest its box's corner", async ({ browser }) => {
+  await linePopup(browser, "spring", 0);
+});
+
+test("L.4: chosen by an event's Frame, a spring's and a cable's popup sit at the sleeve's point nearest its box's corner", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    for (const [id, kind] of [
+      [ids.travel, "spring_travel"],
+      [ids.faults, "route_through_body"],
+    ] as const) {
+      await p.open(id);
+      await showView(p.page, "controls");
+      const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+      await p.page.locator("#eventList .event-item").nth(evs.findIndex((t) => t.includes(kind))).click();
+      await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+      await p.page.click("#eventFrame");
+      await hideView(p, "controls");
+      await steady(p);
+      const s = await p.sel();
+      const [k, idx] = (s.key as string).split(":") as ["cable" | "spring", string];
+      expect(["cable", "spring"]).toContain(k);
+      const pop = await popupOf(p);
+      expect(pop.open && pop.seen && pop.key === s.key, `${kind}: Frame chose ${s.key} and its popup is up: ${JSON.stringify(pop)} ${JSON.stringify(await p.ev("window.__involve.layout().panels"))}`).toBe(true);
+      expect(pop.anchor).toBe("box");
+      expect(pop.opacity).toBeNull();
+      await besideAnchor(p, `L.4 ${kind} Frame ${s.key}`, pop, sleeveCorner(await p.ev<Pt[]>(lineJs(k, Number(idx))), (await boxes(p)).view), "mouse");
+    }
+    expect(p.errors.filter((e) => !/404/.test(e))).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("L.4: screenshots: a cable's and a spring's popup in both themes, at 1400 and 360 px", async ({ browser }) => {
+  for (const scheme of ["dark", "light"] as const) {
+    for (const [w, h] of [
+      [1400, 900],
+      [360, 740],
+    ] as const) {
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme, ...(w < 400 ? { hasTouch: true, isMobile: true } : {}) });
+      try {
+        await p.open(ids.run);
+        for (const kind of ["cable", "spring"] as const) {
+          const at = kind === "cable" ? await p.cablePoint(0) : await p.springPoint(0);
+          await p.page.waitForTimeout(DOUBLE_MS + 100);
+          if (w < 400) await p.page.touchscreen.tap(at.x, at.y);
+          else await p.page.mouse.click(at.x, at.y);
+          await p.frames();
+          expect((await p.sel()).key, `${scheme} ${w}: a ${kind} picked`).toBe(`${kind}:0`);
+          const pop = await popupOf(p);
+          expect(pop.open && pop.seen, `${scheme} ${w}: its popup up`).toBe(true);
+          await p.shot(`L4_${kind}_popup_${scheme}_${w}`);
+          await p.ev("window.__involve.select(null)");
+        }
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+      }
+    }
+  }
+});

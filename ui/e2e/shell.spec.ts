@@ -10,7 +10,9 @@
 //    tooltip shown, the export section shown, a picture made, the loop and
 //    the pin (rung M.3) set and let go, a body's popup (rung L.3) brought
 //    up from the hook and by a click in the view, its slider moved and
-//    closed by Escape, the cables' colouring switched to
+//    closed by Escape, a cable's popup (rung L.4) brought up as from its
+//    row, its box unticked and ticked and closed by Escape, the cables'
+//    colouring switched to
 //    the scene's and back (rung F.9), the mouse's scheme switched in
 //    Settings and back (rung B.3; the whole test run with each scheme
 //    chosen): after each, the canvas's size, the camera's pose and
@@ -415,6 +417,26 @@ for (const scheme of ["dark", "light"] as const) {
         await p.ev("window.__involve.choose(null)");
         await p.ev(`window.__involve.togglePanel("bodies")`);
         same(`${label}: the selection let go, Components closed`, atEvent, await still(p));
+        // rung L.4: a cable's popup (chosen as from its row: beside the
+        // point of its sleeve nearest its box's corner), up over the view,
+        // no slider; its box unticked and ticked again (the cord hidden and
+        // shown: the pixels differ by design, canvas and camera held);
+        // Escape in it: gone, the picture as it was
+        await p.ev(`window.__involve.choose("cable", ${lastCable})`);
+        const cpop = await p.ev<any>("window.__involve.popup()");
+        expect(cpop.open && cpop.seen && cpop.key === `cable:${lastCable}` && cpop.anchor === "box", `${label}: the cable's popup up and seen: ${JSON.stringify(cpop)}`).toBe(true);
+        expect(cpop.opacity, `${label}: a cable's popup has no slider`).toBeNull();
+        same(`${label}: a cable chosen, its popup up`, atEvent, await still(p), false);
+        await p.page.locator("#popupShown").uncheck();
+        same(`${label}: the cable hidden by its popup's box`, atEvent, await still(p), false);
+        expect((await p.ev<any>("window.__involve.popup()")).seen, `${label}: the popup kept where it was, its cord hidden`).toBe(true);
+        await p.page.locator("#popupShown").check();
+        same(`${label}: and shown again`, atEvent, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_${mouse}_cable_popup`);
+        await p.page.keyboard.press("Escape");
+        expect((await p.ev<any>("window.__involve.popup()")).open, `${label}: Escape: the cable's popup gone`).toBe(false);
+        await p.page.mouse.move(2, h - 2);
+        same(`${label}: the cable's popup gone`, atEvent, await still(p));
         // the tooltip: over a cord's point (canvas and camera held; a body
         // under the pointer is marked)
         const pt = await p.ev<{ x: number; y: number } | null>("window.__involve.cablePoint(0, 1)");
