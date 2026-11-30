@@ -110,3 +110,18 @@ G.4,45.8,7ba7dd96
 H.2,43.5,5f68b724
 H.3,3.4,869b5bf4
 H.4,3.3,fe903194
+# The L rows (rung L.6, 1.8.0): the L batch changed the app alone (no
+# Rust behaviour, no golden), so these are the app's fast tier,
+# `npx vitest run` in ui/, its Duration line, on each rung's last commit's
+# tree by git archive (README.md, vscode/, examples/README.md,
+# crates/viewer/src and ui/, which its tests read; node_modules linked
+# from the working tree), measured one after another at L.6 in one
+# configuration, where 1.7.2's tag took 3.73 s (586 tests). The cases grow
+# from 586 to 595 (L.1), 600 (L.2), 627 (L.3) and 632 (L.4); the time does
+# not move with them. L.6's is the tree after the examples were rewritten.
+L.1,3.74,ecea2e6d
+L.2,3.69,32d5ed41
+L.3,3.68,a1be75d0
+L.4,3.70,09ab9947
+L.5,3.73,21338d43
+L.6,3.75,728e6f91
