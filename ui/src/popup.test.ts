@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Box } from "./layout";
-import { POPUP_GAP_PX, POPUP_KINDS, boxCorner, placePopup, popupAfter, popupContent, tabIntoPopup, type PopupState } from "./popup";
+import { POPUP_GAP_PX, POPUP_KINDS, boxCorner, placePopup, popupAfter, popupContent, tabIntoPopup, type PopupAnchor, type PopupState } from "./popup";
 
 // Rung L.3 (1.8.0's item 3): the selection popup's logic.
 const G = POPUP_GAP_PX;
@@ -121,7 +121,7 @@ describe("popupContent: what the popup shows for each kind (rung L.3)", () => {
 });
 
 describe("popupAfter: when the popup comes and goes (rung L.3)", () => {
-  const at = { kind: "point", local: [1, 2, 3] } as const;
+  const at: PopupAnchor = { kind: "point", local: [1, 2, 3] };
   const open: PopupState = { sel: { kind: "body", index: 2 }, anchor: at, pointer: "mouse" };
   it("comes with a body chosen, at the anchor asked, and again with the next", () => {
     expect(popupAfter(null, { kind: "body", index: 2 }, "chosen", at, "touch")).toEqual({ sel: { kind: "body", index: 2 }, anchor: at, pointer: "touch" });
