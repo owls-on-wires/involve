@@ -54,7 +54,10 @@ pub fn scratch(target: &str) -> PathBuf {
 /// 1.7.0) the design check's `spring/above_solid` fixture, a version-5
 /// scene whose spring gives its `diameter`, `wire_diameter` and `turns` and
 /// whose body, cord and spring each give a `color`, so an edit reaches the
-/// sizes' and the colours' readers and bounds.
+/// sizes' and the colours' readers and bounds; and (rung J.1, 1.9.0) the
+/// scene crate's `twist_scene.json`, a version-6 sleeve twisted between a
+/// ring and a tip, so an edit reaches the twist's reader, its placement
+/// rules, its bounds and the model's refusal of it.
 #[must_use]
 pub fn seeds() -> &'static [(PathBuf, Json)] {
     static SEEDS: OnceLock<Vec<(PathBuf, Json)>> = OnceLock::new();
@@ -86,6 +89,8 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
             ladders().join("spring_cord/scene.json"),
             // rung F.3 (1.7.0): a sized, coloured spring scene
             smoke().join("../design/spring/above_solid/scene.json"),
+            // rung J.1 (1.9.0): a twisted segment, the scene crate's fixture
+            smoke().join("../../crates/scene/tests/fixtures/twist_scene.json"),
         ] {
             if let Ok(Ok(doc)) = std::fs::read_to_string(&f).map(|t| json::loads(&t)) {
                 out.push((f, doc));
