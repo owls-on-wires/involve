@@ -29,6 +29,10 @@ import type { Selection, SelectionKind } from "./selection";
  *  placeTip's), so the popup sits closer to the part than the tip does. */
 export const POPUP_GAP_PX = 10;
 
+/** The opacity slider's step, the row's and the popup's alike (the row's
+ *  since rung F.5's column; one value for both so the two agree). */
+export const OPACITY_STEP = 0.05;
+
 /** The kinds that get the popup.  Bodies at rung L.3; a cable and a spring
  *  (show or hide and Hide, no opacity: popupContent says what each shows)
  *  are wired at the batch's item 4. */
@@ -64,7 +68,30 @@ const inside = (b: Box, left: number, top: number, w: number, h: number): boolea
 
 const overlaps = (a: Box | null, left: number, top: number, w: number, h: number): boolean => !!a && left < a.x + a.w && left + w > a.x && top < a.y + a.h && top + h > a.y;
 
-const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(v, hi));
+// slid to `lo`, then back to `hi`: where the bound is narrower than the
+// popup its far edge is kept (the window's right, the view's bottom), so
+// it never runs off the page
+const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
+
+/** The part of the view a person sees: the view's box less the open side
+ *  column, which lies over the view's left (wide) or all of it but a strip
+ *  (narrow; rung M.1).  A part under the column is not seen, so its popup
+ *  is hidden; and the popup is kept off the column where the rest of the
+ *  view can hold it.  `column` null: closed. */
+export function seenBox(view: Box, column: Box | null): Box {
+  if (!column) return view;
+  const right = Math.min(view.x + view.w, Math.max(view.x, column.x + column.w));
+  return { x: right, y: view.y, w: view.x + view.w - right, h: view.h };
+}
+
+/** Two boxes' common part (empty: zero wide or tall, at `a`'s corner). */
+export function within(a: Box, b: Box): Box {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const r = Math.min(a.x + a.w, b.x + b.w);
+  const t = Math.min(a.y + a.h, b.y + b.h);
+  return { x, y, w: Math.max(0, r - x), h: Math.max(0, t - y) };
+}
 
 /** Where the popup of size `w` x `h` goes for an anchor at `at` (client
  *  px): its top-left corner, or null while the anchor is off the view's
@@ -78,9 +105,9 @@ const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.m
  *  would.  By touch, centred above the tap, below it where there is no
  *  room above.
  *
- *  `free` is the part of the view no panel covers (main.ts freeRect, in
- *  client px); where the popup does not fit in it, the view's box is the
- *  bound.  The sides are tried in order: one that fits untouched and is
+ *  `view` is the part of the view seen (seenBox: less the open column),
+ *  `free` the part of it no panel covers (main.ts freeRect, in client px);
+ *  where the popup does not fit in `free`, `view` is the bound.  The sides are tried in order: one that fits untouched and is
  *  clear of `avoid` (the info panel); one that fits once slid along the
  *  horizontal (the anchor's vertical side kept, so the box never covers
  *  the anchor) and is clear (above the info panel too, for an anchor

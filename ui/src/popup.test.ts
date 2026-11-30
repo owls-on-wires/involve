@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Box } from "./layout";
-import { POPUP_GAP_PX, POPUP_KINDS, boxCorner, placePopup, popupAfter, popupContent, tabIntoPopup, type PopupAnchor, type PopupState } from "./popup";
+import { POPUP_GAP_PX, POPUP_KINDS, boxCorner, seenBox, within, placePopup, popupAfter, popupContent, tabIntoPopup, type PopupAnchor, type PopupState } from "./popup";
 
 // Rung L.3 (1.8.0's item 3): the selection popup's logic.
 const G = POPUP_GAP_PX;
@@ -94,6 +94,29 @@ describe("placePopup: where the popup goes (rung L.3)", () => {
         if (y <= free.y + free.h) expect(covers, `(${x}, ${y}) covered`).toBe(false);
       }
     }
+  });
+});
+
+describe("seenBox and within: the view less the open column (rung L.3)", () => {
+  it("takes the column's width off the view's left; closed, the view whole", () => {
+    expect(seenBox(VIEW, null)).toEqual(VIEW);
+    expect(seenBox(VIEW, { x: 48, y: 0, w: 300, h: 800 })).toEqual({ x: 348, y: 0, w: 1052, h: 800 });
+    // narrow: the column over all but a strip
+    expect(seenBox({ x: 0, y: 0, w: 360, h: 640 }, { x: 0, y: 0, w: 200, h: 640 })).toEqual({ x: 200, y: 0, w: 160, h: 640 });
+  });
+  it("a part under the column has its popup hidden", () => {
+    const seen = seenBox(VIEW, { x: 0, y: 0, w: 300, h: 800 });
+    expect(placePopup({ x: 250, y: 400 }, W, H, seen, seen, null, "mouse")).toBeNull();
+    expect(placePopup({ x: 350, y: 400 }, W, H, seen, seen, null, "mouse")).toEqual({ left: 350 + G, top: 400 - G - H });
+  });
+  it("where the seen strip is narrower than the popup, its right edge is the strip's (the window's), never past it", () => {
+    const strip = seenBox({ x: 0, y: 0, w: 360, h: 640 }, { x: 0, y: 0, w: 200, h: 640 });
+    const p = placePopup({ x: 300, y: 300 }, 220, H, strip, strip, null, "mouse")!;
+    expect(p.left + 220).toBe(360);
+  });
+  it("within: the common part of two boxes", () => {
+    expect(within({ x: 0, y: 0, w: 100, h: 100 }, { x: 50, y: 20, w: 100, h: 50 })).toEqual({ x: 50, y: 20, w: 50, h: 50 });
+    expect(within({ x: 0, y: 0, w: 10, h: 10 }, { x: 50, y: 50, w: 10, h: 10 })).toEqual({ x: 50, y: 50, w: 0, h: 0 });
   });
 });
 
