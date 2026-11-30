@@ -538,7 +538,8 @@ pub const RULES: &[&str] = &[
      `via` or `wrap` nodes between; `EA`, `diameter` and a wrap's or drum's `radius` are \
      > 0; it is laid at a `pretension` or with `slack`, not both, and a pretension given per \
      segment has one tension for each segment;",
-    "a node's `twist` (rung J.1, 1.9.0) stands on the first node of a route of two `end` nodes \
+    // rung J.1 (1.9.0); the rules are printed by `involve limits`, whose words name no rung
+    "a node's `twist` stands on the first node of a route of two `end` nodes \
      (not on a `via`, a `wrap`, a `drum` or the route's last node); its `radius` is > 0 and its \
      `axis` not zero, and its `radius`, `axis` and `point` are held to GUIDE as a cylinder \
      guide's are;",

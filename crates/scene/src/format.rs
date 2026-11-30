@@ -2153,7 +2153,7 @@ mod tests {
             "is written as version {}.",
             crate::TWIST_SCENE_VERSION
         )));
-        assert!(page.contains("a node's `twist` (rung J.1, 1.9.0) stands on the first node"));
+        assert!(page.contains("a node's `twist` stands on the first node of a route of two `end`"));
     }
 
     /// The versions in words (rung E.3): the rule's line and the version
