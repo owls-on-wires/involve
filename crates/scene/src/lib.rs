@@ -1,7 +1,8 @@
 //! Involve's scene format: reading the versions [`READ_VERSIONS`] lists and
 //! writing version 3 (a scene with tendons) or version 2 (one without), 4
-//! for a scene with a spring and 5 for one that gives a spring's size or a
-//! colour ([`APPEARANCE_SCENE_VERSION`]), byte for byte as the
+//! for a scene with a spring, 5 for one that gives a spring's size or a
+//! colour ([`APPEARANCE_SCENE_VERSION`]) and 6 for one with a twisted
+//! segment ([`TWIST_SCENE_VERSION`], rung J.1), byte for byte as the
 //! Python writer does (the Python engine's `involve/scene.py`, `Scene.save`); STL
 //! meshes as the Python engine loads them; guides as data.  Rung R.1 of
 //! phase R's specification (CHANGELOG.md).
@@ -56,7 +57,7 @@ pub use model::{
 };
 pub use normalize::{
     APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, READ_VERSIONS, SCENE_VERSION,
-    SPRING_SCENE_VERSION, TENDON_SCENE_VERSION, read_versions_words,
+    SPRING_SCENE_VERSION, TENDON_SCENE_VERSION, TWIST_SCENE_VERSION, read_versions_words,
 };
 pub use read::is_color;
 pub use stl::{Mesh, StlError, load_stl, load_stl_valid, read_stl, read_stl_valid};

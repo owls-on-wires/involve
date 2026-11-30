@@ -514,9 +514,9 @@ pub const GUIDE: Limit = lim(
 /// lists them (`crate::format::reference`); each is refused by name, and
 /// each refusal has its test (this crate's `tests/`, the V.3 record).
 pub const RULES: &[&str] = &[
-    // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5); a
-    // test below holds this line to it, so a version added to READ_VERSIONS fails it here
-    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4 or 5;",
+    // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5,
+    // J.1 to 6); a test below holds this line to it, so a version added to READ_VERSIONS fails it here
+    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5 or 6;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
@@ -538,6 +538,10 @@ pub const RULES: &[&str] = &[
      `via` or `wrap` nodes between; `EA`, `diameter` and a wrap's or drum's `radius` are \
      > 0; it is laid at a `pretension` or with `slack`, not both, and a pretension given per \
      segment has one tension for each segment;",
+    "a node's `twist` (rung J.1, 1.9.0) stands on the first node of a route of two `end` nodes \
+     (not on a `via`, a `wrap`, a `drum` or the route's last node); its `radius` is > 0 and its \
+     `axis` not zero, and its `radius`, `axis` and `point` are held to GUIDE as a cylinder \
+     guide's are;",
     "a spring's `stiffness` is > 0 and its `damping` >= 0; it is laid at a `preload` or at a \
      `rest_length` > 0, not both; its travel's `min_length` and `max_length`, each > 0, are \
      given with `min_length` < `max_length` when both are; its `diameter`, `wire_diameter` \
@@ -605,6 +609,8 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("CHAIN", CHAIN),
     ("STIFFNESS", STIFFNESS),
     ("SPRING_DAMPING", SPRING_DAMPING),
+    ("TWIST_TURNS", TWIST_TURNS),
+    ("STRETCH", STRETCH),
 ];
 
 type R = Result<(), SceneError>;
@@ -1134,6 +1140,18 @@ impl Scene {
         Ok(())
     }
 
+    /// Rule 3 for a node's twist (rung J.1, 1.9.0): its cylinder - the
+    /// `radius`, each component of `axis` and of `point` - held to
+    /// [`GUIDE`] as a cylinder guide's numbers are, its `turns` to
+    /// [`TWIST_TURNS`] and its `max_stretch` to [`STRETCH`].
+    fn twist_ranges(p: &Path, w: &crate::tendons::Twist) -> R {
+        check(&p.key("radius"), w.radius, &GUIDE)?;
+        check_each(&p.key("axis"), &w.axis, &GUIDE)?;
+        check_each(&p.key("point"), &w.point, &GUIDE)?;
+        check(&p.key("turns"), w.turns, &TWIST_TURNS)?;
+        check_opt(&p.key("max_stretch"), w.max_stretch, &STRETCH)
+    }
+
     /// Rule 3 for the `tendons` section.
     fn tendon_ranges(root: &Path, t: &crate::tendons::Tendons) -> R {
         let tp = root.key("tendons");
@@ -1153,6 +1171,9 @@ impl Scene {
             for (k, n) in c.nodes.iter().enumerate() {
                 let np = p.key("nodes").item(k, Some(&n.body));
                 check_each(&np.key("point"), &n.point, &LENGTH)?;
+                if let Some(w) = &n.twist {
+                    Self::twist_ranges(&np.key("twist"), w)?;
+                }
                 match &n.kind {
                     NodeKind::End { normal } => {
                         if let Some(d) = normal {
@@ -1286,6 +1307,30 @@ pub const SPRING_DAMPING: Limit = lim(
     1e6,
     "not negative (a damper that gives energy) to a car's shock absorber (about 1e3 to 1e4 \
      N s/m) a hundred times over: a mechanism's damper is far under it",
+);
+/// The turns a twisted segment is laid at (rung J.1, 1.9.0), signed and
+/// possibly a fraction.
+pub const TWIST_TURNS: Limit = lim(
+    "a twist's turns",
+    "",
+    -1e4,
+    false,
+    1e4,
+    "either way (the sign is the hand); the sheath that asked for it is laid 10.8 turns and a \
+     twisted-string actuator turns its motor tens to hundreds of times; 1e4 is TURNS' top, past \
+     which the fibre's 2 pi r n at a 1 mm radius is 63 m, no mechanism's",
+);
+/// The largest stretch a twisted segment may reach (rung J.1, 1.9.0): its
+/// length over its rest length, which the design check judges (rung J.4).
+pub const STRETCH: Limit = lim(
+    "a stretch (a length over its rest length)",
+    "",
+    1.0,
+    true,
+    10.0,
+    "a ratio over 1 (at 1 a cord laid at rest is already at it); a stretch fabric breaks at a \
+     few times its length (elastane near 6, 500 % elongation), so past 10 is a slip, a \
+     percentage written as the ratio (128 for 1.28)",
 );
 /// The particle solver's velocity damping (1/s).
 pub const DAMPING_RATE: Limit = lim(

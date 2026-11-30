@@ -1163,13 +1163,18 @@ fn sizes_and_colours_are_read_and_refused_by_name() {
 /// spring: a scene that gives a spring's size, a body's colour, a tendon
 /// cable's or a spring's is written as `APPEARANCE_SCENE_VERSION` (5),
 /// and reads back as itself; one that gives none, or a body's colour as
-/// null, is written as before, with no `color` key; 5 is read and the
-/// version after it refused by its number.
+/// null, is written as before, with no `color` key; 5 is read (and the
+/// version after it refused by its number until rung J.1 made it the
+/// twist's).
 #[test]
 fn a_size_or_a_colour_raises_the_version_written() {
     use involve_scene::{APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(APPEARANCE_SCENE_VERSION, 5);
-    assert_eq!(READ_VERSIONS.iter().max(), Some(&APPEARANCE_SCENE_VERSION));
+    // the newest read was this one until rung J.1 added the twist's, the one after it
+    assert_eq!(
+        READ_VERSIONS.iter().max(),
+        Some(&(APPEARANCE_SCENE_VERSION + 1))
+    );
     let version = |doc: &Json| {
         let s = read_valid(doc).unwrap();
         let w = j(&s.to_json());
@@ -1223,14 +1228,11 @@ fn a_size_or_a_colour_raises_the_version_written() {
     assert_eq!(s.read_version, APPEARANCE_SCENE_VERSION);
     // (no new field: written as the scene's own content says, 4)
     assert_eq!(version(&five), involve_scene::SPRING_SCENE_VERSION);
+    // (since rung J.1 the version after 5 is read, and the one past the newest refused,
+    // `a_twist_raises_the_version_written`)
     let mut six = base.clone();
     *at(&mut six, &["involve_scene"]) = Json::Int(APPEARANCE_SCENE_VERSION + 1);
-    let err = read_valid(&six).unwrap_err().to_string();
-    assert!(
-        err.contains(&format!("found {}", APPEARANCE_SCENE_VERSION + 1))
-            && err.contains("1, 2, 3, 4 or 5"),
-        "{err}"
-    );
+    assert_eq!(version(&six), involve_scene::SPRING_SCENE_VERSION);
 }
 
 /// Rung F.3's fields leave every scene before them as it was (ground rule
@@ -1294,6 +1296,428 @@ fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
         n += 1;
     }
     println!("{n} scenes written as before, {own} of them to their own bytes");
+    assert!(
+        own >= 58 && n > own,
+        "{n} scenes, {own} in the written form"
+    );
+}
+
+// -- the twisted segment (rung J.1, 1.9.0) ----------------------------------------------
+
+/// The twisted scene to edit (rung J.1): a sleeve from a ring on a hinge to
+/// a tip on a slide, twisted 10.8 turns at the scene's pose, its
+/// `max_stretch` given and its `point` left out.
+fn twist_doc() -> Json {
+    j(&fixture("twist_scene.json"))
+}
+
+/// The path of the twisted scene's first node's twist, or of a key in it.
+fn twist_at(key: Option<&'static str>) -> Vec<&'static str> {
+    let mut p = vec!["tendons", "cables", "0", "nodes", "0", "twist"];
+    p.extend(key);
+    p
+}
+
+/// `doc` edited by `edit` must be refused, at a field whose path contains
+/// `field`, saying `says`.
+fn twist_refused(doc: &Json, edit: impl FnOnce(&mut Json), field: &str, says: &str) {
+    let mut d = doc.clone();
+    edit(&mut d);
+    let err = read_valid(&d).expect_err(&format!("read, but should be refused at {field}"));
+    let msg = err.to_string();
+    assert!(err.field.contains(field), "{msg}: expected at {field}");
+    assert!(msg.contains(says), "{msg:?} does not say {says:?}");
+    assert!(!err.expected.is_empty() && !err.found.is_empty(), "{msg}");
+}
+
+/// Rung J.1: a node's `twist` is read with the cylinder guide's names -
+/// `radius`, `axis`, `point` (the body's origin when left out) - and its
+/// own `turns` (0 when left out, a fraction kept) and `max_stretch`
+/// (none when left out); a scene without one reads none.  Each is refused
+/// by name (`a_twists_fields_are_refused_by_name`): a `radius` not > 0 and an `axis` of zero by the reader, as a
+/// wrap's radius and a guide's axis are; the cylinder's three past `GUIDE`
+/// in GUIDE's words, as a cylinder guide's numbers are; `turns` past
+/// `TWIST_TURNS` and `max_stretch` outside `STRETCH` in theirs; a null
+/// where the section refuses one, a field the twist does not have, a
+/// twist that is not an object.
+#[test]
+fn a_twist_is_read_with_the_cylinder_guides_names_and_bounds() {
+    let d = twist_doc();
+    let scene = read_valid(&d).unwrap();
+    let cable = &scene.tendons.as_ref().unwrap().cables[0];
+    let w = cable.nodes[0]
+        .twist
+        .as_ref()
+        .expect("the first node's twist");
+    assert_eq!(
+        (w.radius, w.turns, w.axis, w.point, w.max_stretch),
+        (0.0137, 10.8, [0.0, 0.0, 1.0], [0.0; 3], Some(1.3))
+    );
+    assert!(cable.nodes[1].twist.is_none());
+    // left out: turns 0, max_stretch none; given: the point as written
+    let mut e = d.clone();
+    remove(&mut e, &twist_at(Some("turns")));
+    remove(&mut e, &twist_at(Some("max_stretch")));
+    *at(&mut e, &twist_at(Some("point"))) = j("[0, 0.001, -0.002]");
+    let scene = read_valid(&e).unwrap();
+    let w = scene.tendons.as_ref().unwrap().cables[0].nodes[0]
+        .twist
+        .clone()
+        .unwrap();
+    assert_eq!(
+        (w.turns, w.max_stretch, w.point),
+        (0.0, None, [0.0, 0.001, -0.002])
+    );
+    // a scene without one: no node twisted
+    let spring = read_valid(&spring_doc()).unwrap();
+    assert!(
+        spring.tendons.as_ref().unwrap().cables[0]
+            .nodes
+            .iter()
+            .all(|n| n.twist.is_none())
+    );
+}
+
+/// Rung J.1: each of a twist's fields refused by name (the documentation of
+/// [`a_twist_is_read_with_the_cylinder_guides_names_and_bounds`] lists how).
+#[test]
+fn a_twists_fields_are_refused_by_name() {
+    use involve_scene::validate::{GUIDE, STRETCH, TWIST_TURNS};
+    let d = twist_doc();
+    // the cylinder guide's names and bounds: the same three fields, GUIDE on each
+    let field = |k: &str| format!("nodes[0](Ring).twist.{k}");
+    let set = |k: &'static str, v: &str| {
+        let v = j(v);
+        move |d: &mut Json| *at(d, &twist_at(Some(k))) = v
+    };
+    for (k, v) in [
+        ("radius", "0"),
+        ("radius", "-0.01"),
+        ("radius", "\"13.7 mm\""),
+        ("axis", "[0, 0, 0]"),
+        ("axis", "[0, 1]"),
+        ("point", "\"origin\""),
+        ("turns", "\"ten\""),
+        ("max_stretch", "\"1.3\""),
+    ] {
+        let says = match (k, v) {
+            ("radius", "\"13.7 mm\"") | ("turns" | "max_stretch", _) => "a number",
+            ("radius", _) => "a twist's radius > 0",
+            ("axis", "[0, 0, 0]") => "not zero",
+            _ => "found",
+        };
+        twist_refused(&d, set(k, v), &field(k), says);
+    }
+    // null where the section refuses one, for each optional field
+    for k in ["turns", "point", "max_stretch"] {
+        twist_refused(&d, set(k, "null"), &field(k), "left out");
+    }
+    // the bounds, at their edges and past them, in their words
+    let mut edge = d.clone();
+    *at(&mut edge, &twist_at(Some("radius"))) = Json::Float(GUIDE.hi);
+    *at(&mut edge, &twist_at(Some("point"))) = Json::Array(vec![Json::Float(GUIDE.lo); 3]);
+    *at(&mut edge, &twist_at(Some("axis"))) = Json::Array(vec![Json::Float(GUIDE.hi); 3]);
+    *at(&mut edge, &twist_at(Some("turns"))) = Json::Float(TWIST_TURNS.lo);
+    *at(&mut edge, &twist_at(Some("max_stretch"))) = Json::Float(STRETCH.hi);
+    read_valid(&edge).unwrap();
+    let past = |k: &'static str, v: Json, l: &involve_scene::validate::Limit| {
+        let path = twist_at(Some(k));
+        twist_refused(
+            &d,
+            move |d: &mut Json| *at(d, &path) = v,
+            &field(k),
+            &l.expected(),
+        );
+    };
+    let over = GUIDE.hi * 10.0;
+    past("radius", Json::Float(over), &GUIDE);
+    past(
+        "axis",
+        Json::Array(vec![Json::Float(0.0), Json::Float(0.0), Json::Float(over)]),
+        &GUIDE,
+    );
+    past(
+        "point",
+        Json::Array(vec![Json::Float(-over), Json::Float(0.0), Json::Float(0.0)]),
+        &GUIDE,
+    );
+    past("turns", Json::Float(TWIST_TURNS.hi * 10.0), &TWIST_TURNS);
+    past("turns", Json::Float(TWIST_TURNS.lo * 10.0), &TWIST_TURNS);
+    past("max_stretch", Json::Float(STRETCH.lo), &STRETCH);
+    past("max_stretch", Json::Float(0.5), &STRETCH);
+    // a percentage written as the ratio (128 for 1.28)
+    past("max_stretch", Json::Float(128.0), &STRETCH);
+    // a field the twist does not have, by name; a twist that is not an object
+    twist_refused(&d, set("pitch", "0.001"), "twist.pitch", "twist");
+    twist_refused(
+        &d,
+        |d: &mut Json| *at(d, &twist_at(None)) = j("10.8"),
+        "nodes[0](Ring).twist",
+        "a twist {",
+    );
+    twist_refused(
+        &d,
+        |d: &mut Json| *at(d, &twist_at(None)) = Json::Null,
+        "nodes[0](Ring).twist",
+        "left out",
+    );
+    for k in ["radius", "axis"] {
+        twist_refused(
+            &d,
+            |d: &mut Json| remove(d, &twist_at(Some(k))),
+            &field(k),
+            "missing",
+        );
+    }
+}
+
+/// Rung J.1: the first release twists a segment between two `end` nodes, so
+/// a twist is refused by name, at the node's `twist`, on a via, a wrap, a
+/// drum and the route's last end, and on a first end whose route is not of
+/// two ends (three nodes, or an end to a drum).
+#[test]
+fn a_twist_is_refused_by_name_off_a_routes_first_end() {
+    let d = twist_doc();
+    let tw = || at(&mut twist_doc(), &twist_at(None)).clone();
+    let place = "a twist on the first node of a route of two 'end' nodes";
+    // on the last end: the twist moved to node 1
+    twist_refused(
+        &d,
+        |d: &mut Json| {
+            let w = tw();
+            remove(d, &twist_at(None));
+            *at(d, &["tendons", "cables", "0", "nodes", "1", "twist"]) = w;
+        },
+        "nodes[1](Tip).twist",
+        "the route's last node",
+    );
+    // on a via, a wrap: a node between the two, the twist on it (and none on the first)
+    let between = [
+        (
+            "via",
+            r#"{"type": "via", "body": "Hilt", "point": [0.0137, 0, 0.08]}"#,
+        ),
+        (
+            "wrap",
+            r#"{"type": "wrap", "body": "Hilt", "point": [0, 0, 0.08], "axis": [0, 1, 0],
+                "radius": 0.005}"#,
+        ),
+    ];
+    for (kind, node) in between {
+        let mut e = d.clone();
+        let w = tw();
+        remove(&mut e, &twist_at(None));
+        let Json::Array(nodes) = at(&mut e, &["tendons", "cables", "0", "nodes"]) else {
+            panic!("nodes")
+        };
+        let mut n = j(node);
+        let Json::Object(kv) = &mut n else { panic!() };
+        kv.push(("twist".into(), w));
+        nodes.insert(1, n);
+        twist_refused(&e, |_| {}, "nodes[1](Hilt).twist", &format!("{kind:?}"));
+        let err = read_valid(&e).unwrap_err().to_string();
+        assert!(err.contains(place), "{err}");
+    }
+    // on a drum: the route's first node a drum, the twist on it
+    let drum = r#"{"type": "drum", "body": "Ring", "point": [0, 0, 0], "axis": [0, 0, 1],
+                   "radius": 0.005, "wound": 6.0}"#;
+    twist_refused(
+        &d,
+        |d: &mut Json| {
+            let w = tw();
+            let mut n = j(drum);
+            let Json::Object(kv) = &mut n else { panic!() };
+            kv.push(("twist".into(), w));
+            *at(d, &["tendons", "cables", "0", "nodes", "0"]) = n;
+        },
+        "nodes[0](Ring).twist",
+        "\"drum\"",
+    );
+    // on the first end of a route of three nodes, and of an end to a drum
+    twist_refused(
+        &d,
+        |d: &mut Json| {
+            let Json::Array(nodes) = at(d, &["tendons", "cables", "0", "nodes"]) else {
+                panic!("nodes")
+            };
+            nodes.insert(1, j(between[0].1));
+        },
+        "nodes[0](Ring).twist",
+        "a route of 3 nodes (end, via, end)",
+    );
+    twist_refused(
+        &d,
+        |d: &mut Json| {
+            *at(d, &["tendons", "cables", "0", "nodes", "1"]) =
+                j(&drum.replace("\"Ring\"", "\"Tip\""));
+        },
+        "nodes[0](Ring).twist",
+        "a route of 2 nodes (end, drum)",
+    );
+}
+
+/// Rung J.1 raised the version with the field, as rungs E.3 and F.3 did: a
+/// scene with a twist is written as `TWIST_SCENE_VERSION`, the one after
+/// `APPEARANCE_SCENE_VERSION`, whatever version it states and whatever else
+/// it gives (a spring's size or a colour beside it included), and reads
+/// back as itself; the version is read, and the one after it refused by its
+/// number in the words of the versions read.
+#[test]
+fn a_twist_raises_the_version_written() {
+    use involve_scene::{APPEARANCE_SCENE_VERSION, READ_VERSIONS, TWIST_SCENE_VERSION};
+    assert_eq!(TWIST_SCENE_VERSION, APPEARANCE_SCENE_VERSION + 1);
+    assert_eq!(READ_VERSIONS.iter().max(), Some(&TWIST_SCENE_VERSION));
+    let written = |doc: &Json| {
+        let s = read_valid(doc).unwrap();
+        let w = s.to_json();
+        let again = Scene::parse(&w, None).unwrap();
+        assert_eq!(again.to_json(), w, "a fixed point");
+        assert_eq!(again.tendons, s.tendons);
+        assert_eq!(again.read_version, TWIST_SCENE_VERSION);
+        // the twist as written, key for key
+        let twist = |d: &Json| {
+            d.get("tendons")
+                .and_then(|t| t.get("cables"))
+                .and_then(|c| match c {
+                    Json::Array(a) => a[0].get("nodes").cloned(),
+                    _ => None,
+                })
+        };
+        assert_eq!(twist(again.doc()), twist(doc));
+        match j(&w).get("involve_scene") {
+            Some(Json::Int(v)) => *v,
+            x => panic!("{x:?}"),
+        }
+    };
+    let d = twist_doc();
+    assert_eq!(written(&d), TWIST_SCENE_VERSION);
+    // stated as any version read, and beside a colour: the twist's
+    for v in READ_VERSIONS {
+        let mut e = d.clone();
+        *at(&mut e, &["involve_scene"]) = Json::Int(v);
+        *at(&mut e, &["tendons", "cables", "0", "color"]) = j("\"#a0b0c0\"");
+        assert_eq!(written(&e), TWIST_SCENE_VERSION, "stated {v}");
+    }
+    // without it, the version of before (no spring, no colour: the tendon scene's)
+    let mut plain = d.clone();
+    remove(&mut plain, &twist_at(None));
+    let s = read_valid(&plain).unwrap();
+    assert_eq!(
+        j(&s.to_json()).get("involve_scene"),
+        Some(&Json::Int(involve_scene::TENDON_SCENE_VERSION))
+    );
+    assert!(!s.to_json().contains("\"twist\""));
+    // the next version is refused by its number, naming the versions read
+    let mut next = d.clone();
+    *at(&mut next, &["involve_scene"]) = Json::Int(TWIST_SCENE_VERSION + 1);
+    let err = read_valid(&next).unwrap_err().to_string();
+    assert!(
+        err.contains(&format!("found {}", TWIST_SCENE_VERSION + 1))
+            && err.contains(&involve_scene::read_versions_words()),
+        "{err}"
+    );
+}
+
+/// The version 1.8.0 wrote a scene as: 5 with a spring's size or a colour,
+/// 4 with a spring, 3 with tendons, else 2 (its rule, from its constants).
+fn version_before_twists(s: &Scene) -> i64 {
+    let t = s.tendons.as_ref();
+    let coloured = s.bodies.iter().any(|b| b.color.is_some())
+        || t.is_some_and(|t| {
+            t.cables.iter().any(|c| c.color.is_some())
+                || t.springs.iter().any(|x| {
+                    x.diameter.is_some()
+                        || x.wire_diameter.is_some()
+                        || x.turns.is_some()
+                        || x.color.is_some()
+                })
+        });
+    if coloured {
+        involve_scene::APPEARANCE_SCENE_VERSION
+    } else if t.is_some_and(|t| !t.springs.is_empty()) {
+        involve_scene::SPRING_SCENE_VERSION
+    } else if t.is_some() {
+        involve_scene::TENDON_SCENE_VERSION
+    } else {
+        involve_scene::SCENE_VERSION
+    }
+}
+
+/// Rung J.1's field leaves every scene before it as it was (ground rule 2):
+/// every smoke, golden, ladder and docs scene, and in the full tier every
+/// scene of the reference set, reads with no node twisted, is written as a
+/// fixed point with no `twist` key and the version 1.8.0 wrote it as, and
+/// each one whose file is Involve's written form (the golden runs, the
+/// smoke subset, the docs examples' runs) is written back to its own bytes.
+/// The digest of every written form, printed, is the rung's before-and-after
+/// record (the same at the rung's parent).
+#[test]
+fn twists_leave_every_scene_before_them_byte_identical() {
+    let root = involve_testkit::repo_root();
+    let mut dirs = vec![
+        root.join("tests/golden"),
+        root.join("tests/smoke"),
+        root.join("tests/ladders"),
+        root.join("docs/examples"),
+    ];
+    if let Some(r) = involve_testkit::reference("every reference scene written as before") {
+        dirs.push(r);
+    }
+    let (mut n, mut own) = (0, 0);
+    let mut all = involve_testkit::Sha256::default();
+    for p in dirs.iter().flat_map(|d| scenes_under(d)) {
+        let text = std::fs::read_to_string(&p).unwrap();
+        let Ok(doc) = json::loads(&text) else {
+            continue;
+        };
+        if !matches!(doc.get("bodies"), Some(Json::Array(_))) {
+            continue;
+        }
+        let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
+            continue;
+        };
+        assert!(
+            s.tendons
+                .iter()
+                .flat_map(|t| &t.cables)
+                .flat_map(|c| &c.nodes)
+                .all(|x| x.twist.is_none()),
+            "{}: a twist before rung J.1",
+            p.display()
+        );
+        let written = s.to_json();
+        let again = Scene::parse(&written, None).unwrap();
+        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert!(!written.contains("\"twist\""), "{}", p.display());
+        assert_eq!(
+            j(&written).get("involve_scene"),
+            Some(&Json::Int(version_before_twists(&s))),
+            "{}: the version 1.8.0 wrote",
+            p.display()
+        );
+        if written == text {
+            own += 1;
+        } else {
+            assert!(
+                !(p.starts_with(root.join("tests/golden"))
+                    || p.starts_with(root.join("tests/smoke"))),
+                "{}: read and written",
+                p.display()
+            );
+        }
+        all.update(
+            p.strip_prefix(&root)
+                .unwrap_or(&p)
+                .to_string_lossy()
+                .as_bytes(),
+        );
+        all.update(written.as_bytes());
+        n += 1;
+    }
+    println!(
+        "{n} scenes written as before, {own} of them to their own bytes; the written forms' digest {}",
+        all.hex()
+    );
     assert!(
         own >= 58 && n > own,
         "{n} scenes, {own} in the written form"

@@ -174,6 +174,13 @@ pub const SPRING_SCENE_VERSION: i64 = 4;
 /// none of them is read by a solver, a check other than the design check's
 /// spring class, or an output.
 pub const APPEARANCE_SCENE_VERSION: i64 = 5;
+/// What a scene with a twisted segment is written as (rung J.1, 1.9.0: a
+/// node's `twist`), the version after [`APPEARANCE_SCENE_VERSION`], raised
+/// as that one and [`SPRING_SCENE_VERSION`] were: a reader of 1.8.0 or
+/// before refuses such a scene by its version rather than by an unknown
+/// field, and every scene without a twist is written as it was (2 to 5),
+/// byte for byte.
+pub const TWIST_SCENE_VERSION: i64 = APPEARANCE_SCENE_VERSION + 1;
 /// The fields that raise the version written to
 /// [`APPEARANCE_SCENE_VERSION`] (rung F.3), as (the list, its items'
 /// fields): a body's colour, a tendon cable's, and a spring's sizes and
@@ -189,7 +196,32 @@ pub const APPEARANCE_FIELDS: &[(&str, &[&str])] = &[
 ];
 /// The versions this reader takes (`scene.READ_VERSIONS`: version 1 files
 /// load unchanged, every later addition being optional).
-pub const READ_VERSIONS: [i64; 5] = [1, 2, 3, SPRING_SCENE_VERSION, APPEARANCE_SCENE_VERSION];
+pub const READ_VERSIONS: [i64; 6] = [
+    1,
+    2,
+    3,
+    SPRING_SCENE_VERSION,
+    APPEARANCE_SCENE_VERSION,
+    TWIST_SCENE_VERSION,
+];
+
+/// Whether the document `d` gives a node a `twist` (rung J.1), not null
+/// (null is refused by the reader, after this).
+fn twisted(d: &Json) -> bool {
+    let cables = d
+        .get("tendons")
+        .and_then(|t| t.get("cables"))
+        .filter(|x| !matches!(x, Json::Null));
+    let Some(Json::Array(cables)) = cables else {
+        return false;
+    };
+    cables.iter().any(|c| match c.get("nodes") {
+        Some(Json::Array(nodes)) => nodes
+            .iter()
+            .any(|n| n.get("twist").is_some_and(|v| !matches!(v, Json::Null))),
+        _ => false,
+    })
+}
 
 /// Whether the document `d` gives one of [`APPEARANCE_FIELDS`], not null.
 fn appearance(d: &Json) -> bool {
@@ -204,7 +236,7 @@ fn appearance(d: &Json) -> bool {
     })
 }
 
-/// The versions read, in words: "1, 2, 3, 4 or 5" (from [`READ_VERSIONS`],
+/// The versions read, in words: "1, 2, 3, 4, 5 or 6" (from [`READ_VERSIONS`],
 /// so a refusal's text follows the list).
 #[must_use]
 pub fn read_versions_words() -> String {
@@ -317,8 +349,10 @@ pub(crate) fn normalize(d: &Json) -> Result<(Json, i64), SceneError> {
     let springs = tendons
         .and_then(|t| t.get("springs"))
         .is_some_and(|x| matches!(x, Json::Array(a) if !a.is_empty()));
-    // a spring's size or a colour raises it again (rung F.3)
-    let version = if appearance(d) {
+    // a spring's size or a colour raises it again (rung F.3), a twist once more (rung J.1)
+    let version = if twisted(d) {
+        TWIST_SCENE_VERSION
+    } else if appearance(d) {
         APPEARANCE_SCENE_VERSION
     } else if springs {
         SPRING_SCENE_VERSION

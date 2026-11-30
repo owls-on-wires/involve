@@ -187,6 +187,37 @@ pub struct Node {
     pub material: Option<String>,
     /// What kind of node it is, with its own fields.
     pub kind: NodeKind,
+    /// The twist of the segment this node starts (rung J.1, 1.9.0), if the
+    /// scene gives one: only on a route's first node, an `end`, of a route
+    /// of two `end`s (the reader refuses it anywhere else, by name).
+    pub twist: Option<Twist>,
+}
+
+/// A twisted segment's surface and lay (rung J.1, 1.9.0): the segment the
+/// node starts runs as a helix of `radius` round `axis` through `point`,
+/// twisted `turns` at the scene's pose.  The axis, the point and the radius
+/// are a `cylinder` guide's in all but name (`bodies[].guides[]`: the same
+/// names, the point's default and the `GUIDE` bound; the radius also > 0),
+/// so that a later batch can let a twisted segment name a guide; the
+/// segment's arithmetic takes them as the surface, not as constants of the
+/// segment.  The node's own `point` stays where the fibre is tied.  The
+/// model refuses a twist until rung J.3 gives it a law.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Twist {
+    /// The twist radius r (m), > 0: the cylinder the fibre lies on.
+    pub radius: f64,
+    /// The turns n0 laid at the scene's pose, signed and possibly a
+    /// fraction (default 0).
+    pub turns: f64,
+    /// The cylinder's axis in the node's body's frame (not zero; made unit
+    /// by what reads it).
+    pub axis: [f64; 3],
+    /// A point on the axis in the node's body's frame (m; default the
+    /// body's origin).
+    pub point: [f64; 3],
+    /// The largest stretch (length over rest length) the design check
+    /// allows (rung J.4), > 1, if given.
+    pub max_stretch: Option<f64>,
 }
 
 /// A node's kind and its fields.
@@ -430,11 +461,78 @@ fn node(
             wound: o.f64("wound")?,
         },
     };
+    let twist = node_twist(&o, t, k, last)?;
     Ok(Node {
         body,
         point,
         material,
         kind,
+        twist,
+    })
+}
+
+/// A node's `twist` (rung J.1), refused by name unless the node is the
+/// route's first and an `end` (the route's two ends are checked by
+/// `cable`, once every node is read).
+fn node_twist(o: &Obj, t: &str, k: usize, last: usize) -> Result<Option<Twist>, SceneError> {
+    match o.strict("twist")? {
+        None => Ok(None),
+        Some(v) => {
+            if k != 0 || t != "end" {
+                let place = if k == last {
+                    format!("a twist on the route's last node, {t:?}")
+                } else {
+                    format!("a twist on {t:?}, node {k} of the route")
+                };
+                return Err(SceneError::new(&o.at("twist"), place, TWIST_PLACE));
+            }
+            Ok(Some(twist(v, o.at("twist"))?))
+        }
+    }
+}
+
+/// Where a twist may stand (rung J.1, 1.9.0), as a refusal says it: the
+/// first release twists a segment between two `end` nodes only (a twisted
+/// segment beside a `via`, a `wrap` or a `drum` is the goal's "Out").
+const TWIST_PLACE: &str = "a twist on the first node of a route of two 'end' nodes (the \
+                           segment between them is the one twisted)";
+
+/// A node's `twist` (rung J.1): its fields listed by the format's table
+/// for the section, `radius` and `axis` required (the radius > 0, the axis
+/// not zero, as a wrap's radius and a guide's axis are refused), `point`
+/// the body's origin and `turns` 0 when left out, `max_stretch` optional;
+/// null refused for each as every optional field of the section's is.
+/// The bounds are the validator's (`GUIDE` for the cylinder's three, as a
+/// guide's; `TWIST_TURNS`, `STRETCH`).
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+)]
+fn twist(v: &Json, path: Path) -> Result<Twist, SceneError> {
+    let o = Obj::of(v, path, "a twist {radius, axis, turns, point, max_stretch}")?;
+    listed(&o, "tendons.cables[].nodes[].twist", "twist")?;
+    let radius = o.f64("radius")?;
+    if !(radius > 0.0) {
+        return Err(SceneError::new(
+            &o.at("radius"),
+            radius.to_string(),
+            "a twist's radius > 0 (m)",
+        ));
+    }
+    let axis = o.vec3("axis")?;
+    if !(axis.iter().map(|x| x * x).sum::<f64>() > 0.0) {
+        return Err(SceneError::new(
+            &o.at("axis"),
+            format!("{axis:?}, a zero vector"),
+            "a direction (not zero)",
+        ));
+    }
+    Ok(Twist {
+        radius,
+        turns: o.f64_strict("turns")?.unwrap_or(0.0),
+        axis,
+        point: o.vec3_strict("point")?.unwrap_or([0.0; 3]),
+        max_stretch: o.f64_strict("max_stretch")?,
     })
 }
 
@@ -455,11 +553,26 @@ fn cable(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonCable, SceneErro
         ));
     }
     let last = raw_nodes.len() - 1;
+    let first = raw_nodes[0].0.clone();
     let nodes = raw_nodes
         .into_iter()
         .enumerate()
         .map(|(k, (p, n))| node(n, p, k, last, bodies, &name))
         .collect::<Result<Vec<_>, _>>()?;
+    // a twist (rung J.1) stands on the first node of a route of two ends: the first node is
+    // checked by `node`, the route here
+    if nodes[0].twist.is_some() && (nodes.len() != 2 || nodes[last].kind.name() != "end") {
+        let kinds: Vec<&str> = nodes.iter().map(|n| n.kind.name()).collect();
+        return Err(SceneError::new(
+            &first.key("twist"),
+            format!(
+                "a twist on a route of {} nodes ({})",
+                nodes.len(),
+                kinds.join(", ")
+            ),
+            TWIST_PLACE,
+        ));
+    }
     for key in ["EA", "diameter"] {
         if !(positive(&o, key)? > 0.0) {
             return Err(SceneError::new(

@@ -194,6 +194,20 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          `radius` x angle, advancing `pitch` a turn.",
     ),
     (
+        "tendons.cables[].nodes[].twist",
+        "tendons.cables[].nodes[].twist: a twisted segment",
+        "The segment from this node to the next runs as a helix on a cylinder, twisted by the \
+         turns laid and by the relative rotation of the two nodes' bodies about its axis: a \
+         fabric sleeve twisted round what it covers, or a twisted string pair (rung J.1, \
+         1.9.0).  The cylinder's `axis`, `point` and `radius` have the meaning, the names and \
+         the bounds a `cylinder` guide gives them (`bodies[].guides[]`), in the node's body's \
+         frame; the node's own `point` stays where the fibre is tied.  A twist stands on the \
+         first node of a route of two `end` nodes, and is refused by name anywhere else (a \
+         `via`, a `wrap`, a `drum`, the route's last node, a longer route).  A scene with one \
+         is written as version 6.  The tendon mode refuses it until its law is in the solver \
+         (rung J.3).",
+    ),
+    (
         "tendons.joints[]",
         "tendons.joints[]: joint friction and limits",
         "One entry for each body whose joint has friction, drag, a thrust bearing, a no-back \
@@ -228,9 +242,9 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2, 3, 4 or 5 (the scene crate's writer, `Scene::to_json`, \
+        "The format's version: 1, 2, 3, 4, 5 or 6 (the scene crate's writer, `Scene::to_json`, \
          writes a scene with `tendons` as 3, one with a spring as 4, one that gives a spring's \
-         size or a `color` as 5; `involve pack` and `involve run` keep the version the file \
+         size or a `color` as 5, one with a node's `twist` as 6; `involve pack` and `involve run` keep the version the file \
          states).  Every version reads the same way; later versions only added optional \
          fields.",
     ),
@@ -1405,6 +1419,54 @@ pub const FIELDS: &[Field] = &[
          the drum is this times the winding's helix radius, `hypot(radius, pitch / 2 pi)`; \
          `tendon.npz`'s `wound` is that length, in m).",
     ),
+    f(
+        "tendons.cables[].nodes[].twist",
+        "object",
+        D("null (not twisted)"),
+        &[],
+        "end, the route's first, of a route of two ends: the segment to the next node is \
+         twisted (below).",
+    ),
+    // tendons.cables[].nodes[].twist
+    f(
+        "tendons.cables[].nodes[].twist.radius",
+        "number (m)",
+        R,
+        &["GUIDE"],
+        "The twist radius: the cylinder the fibre lies on, > 0 (a cylinder guide's `radius`).",
+    ),
+    f(
+        "tendons.cables[].nodes[].twist.turns",
+        "number",
+        D("0"),
+        &["TWIST_TURNS"],
+        "The turns laid at the scene's pose, signed, and possibly a fraction (10.8): the \
+         segment's twist angle is 2 pi times it, plus the first node's body's rotation about \
+         the axis since the lay, less the second's.",
+    ),
+    f(
+        "tendons.cables[].nodes[].twist.axis",
+        "[x, y, z]",
+        R,
+        &["GUIDE"],
+        "The cylinder's axis (not zero; made unit), in the node's body's frame (a cylinder \
+         guide's `axis`).",
+    ),
+    f(
+        "tendons.cables[].nodes[].twist.point",
+        "[x, y, z] (m)",
+        D("[0, 0, 0]"),
+        &["GUIDE"],
+        "A point of the axis, in the node's body's frame (a cylinder guide's `point`).",
+    ),
+    f(
+        "tendons.cables[].nodes[].twist.max_stretch",
+        "number",
+        D("null (not judged)"),
+        &["STRETCH"],
+        "The largest stretch (length over rest length) the design check allows the segment at \
+         rest and along the stroke, if given.",
+    ),
     // tendons.joints[]
     f(
         "tendons.joints[].body",
@@ -1723,14 +1785,16 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
          reader takes versions {} of the format, and the scene crate's writer \
-         (`Scene::to_json`) writes version {} (a scene that gives a spring's size or a colour), \
-         {} (a scene with a spring), {} (a scene with `tendons`) or {}; `involve pack` and \
-         `involve run` keep the version the file states.\n",
+         (`Scene::to_json`) writes version {} (a scene with a twisted segment), {} (a scene \
+         that gives a spring's size or a colour), {} (a scene with a spring), {} (a scene with \
+         `tendons`) or {}; `involve pack` and `involve run` keep the version the file \
+         states.\n",
         crate::READ_VERSIONS
             .iter()
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "),
+        crate::TWIST_SCENE_VERSION,
         crate::APPEARANCE_SCENE_VERSION,
         crate::SPRING_SCENE_VERSION,
         crate::TENDON_SCENE_VERSION,
@@ -1947,11 +2011,22 @@ mod tests {
     /// and first tendon cable as [`SPRINGS`] is (its file is outside rung
     /// F.3's paths too).
     const BODY_COLOR: &str = "\"#3366CC\"";
+
+    /// The twisted segment of rung J.1 (1.9.0), spliced into the fixture's
+    /// `tendons.cables` as [`SPRINGS`] is (its file is outside rung J.1's
+    /// paths too): a sleeve from the hinged arm to the slider, its twist
+    /// giving every field.
+    const TWISTED: &str = r#"{"name": "sleeve", "EA": 500, "diameter": 0.0004, "nodes": [
+        {"type": "end", "body": "Arm", "point": [0.0137, 0, 0],
+         "twist": {"radius": 0.0137, "turns": 10.8, "axis": [1, 0, 0], "point": [0, 0, 0],
+                   "max_stretch": 1.3}},
+        {"type": "end", "body": "Slider", "point": [0.0137, 0, 0.168]}]}"#;
     const CABLE_COLOR: &str = "\"#ff8800\"";
 
     /// The fixture that holds every field at least once
-    /// (`tests/format/every_field.json`, with [`SPRINGS`] in its `tendons`
-    /// and rung F.3's colours on its first body and first tendon cable).
+    /// (`tests/format/every_field.json`, with [`SPRINGS`] in its `tendons`,
+    /// rung F.3's colours on its first body and first tendon cable, and
+    /// rung J.1's [`TWISTED`] cable last among its cables).
     fn every_field() -> Json {
         let p = repo().join("tests/format/every_field.json");
         let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
@@ -1986,6 +2061,14 @@ mod tests {
         };
         let cables = &mut t.iter_mut().find(|(k, _)| k == "cables").unwrap().1;
         put(cables, "color", CABLE_COLOR);
+        let Json::Array(list) = cables else {
+            panic!("a list of cables")
+        };
+        assert!(
+            !text.contains("\"twist\""),
+            "the fixture holds a twist: TWISTED has moved into it, remove it here"
+        );
+        list.push(loads(TWISTED).unwrap());
         let bodies = &mut top.iter_mut().find(|(k, _)| k == "bodies").unwrap().1;
         put(bodies, "color", BODY_COLOR);
         doc
@@ -2012,9 +2095,9 @@ mod tests {
             let row = format!("| `{}` |", name_of(p));
             assert!(section.contains(&row), "{p} is not in the section");
         }
+        // (rung J.1 put the twist's version first in the sentence)
         assert!(page.contains(&format!(
-            "writes version {} (a scene that gives a spring's size or a colour), {} (a scene with \
-             a spring)",
+            "{} (a scene that gives a spring's size or a colour), {} (a scene with a spring)",
             crate::APPEARANCE_SCENE_VERSION,
             crate::SPRING_SCENE_VERSION
         )));
@@ -2024,13 +2107,73 @@ mod tests {
         }
     }
 
+    /// The page shows the twist (rung J.1, 1.9.0): its section after the
+    /// nodes', each of its five fields in it, the node's row, the version a
+    /// scene with one is written as, and the rule that places it.
+    #[test]
+    fn the_page_shows_the_twist_and_its_version() {
+        let page = reference(25.8);
+        let fields: Vec<&str> = FIELDS
+            .iter()
+            .map(|x| x.path)
+            .filter(|p| p.starts_with("tendons.cables[].nodes[].twist."))
+            .collect();
+        assert_eq!(
+            fields.iter().map(|p| name_of(p)).collect::<Vec<_>>(),
+            ["radius", "turns", "axis", "point", "max_stretch"]
+        );
+        let at = page
+            .find("## tendons.cables[].nodes[].twist: a twisted segment")
+            .expect("the twist's section");
+        let section = &page[at..at + page[at..].find("\n## tendons.joints").unwrap()];
+        for p in &fields {
+            let row = format!("| `{}` |", name_of(p));
+            assert!(section.contains(&row), "{p} is not in the section");
+        }
+        // the cylinder's three are bounded as a guide's numbers are
+        for k in ["radius", "axis", "point"] {
+            let x = FIELDS
+                .iter()
+                .find(|x| x.path == format!("tendons.cables[].nodes[].twist.{k}"))
+                .unwrap();
+            assert_eq!(x.limits, ["GUIDE"], "{k}");
+            let guide = FIELDS
+                .iter()
+                .find(|x| x.path == format!("bodies[].guides[].{k}"))
+                .unwrap();
+            assert_eq!(x.ty, guide.ty, "{k}: the cylinder guide's type");
+        }
+        assert!(page.contains(&format!(
+            "writes version {} (a scene with a twisted segment), {} (a scene that gives a \
+             spring's size or a colour)",
+            crate::TWIST_SCENE_VERSION,
+            crate::APPEARANCE_SCENE_VERSION
+        )));
+        assert!(page.contains(&format!(
+            "is written as version {}.",
+            crate::TWIST_SCENE_VERSION
+        )));
+        assert!(page.contains("a node's `twist` (rung J.1, 1.9.0) stands on the first node"));
+    }
+
     /// The versions in words (rung E.3): the rule's line and the version
     /// field's text say what [`crate::READ_VERSIONS`] holds, so a version
     /// added to the list fails here until the words follow it.
     #[test]
     fn the_versions_in_words_are_the_readers() {
         let words = crate::read_versions_words();
-        assert_eq!(words, "1, 2, 3, 4 or 5");
+        let all: Vec<String> = crate::READ_VERSIONS
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(
+            words,
+            format!(
+                "{} or {}",
+                all[..all.len() - 1].join(", "),
+                crate::TWIST_SCENE_VERSION
+            )
+        );
         assert!(
             crate::validate::RULES[0].contains(&words),
             "{}",
