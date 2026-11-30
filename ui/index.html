@@ -284,6 +284,23 @@
       </div>
     </div>
     <div id="tooltip" hidden></div>
+    <!-- The selection popup (rung L.3, popup.ts): beside the part chosen
+         in the view (the box's top-right corner when chosen from its row),
+         its row's own controls; over the view and the panels, fixed, so it
+         sizes and moves nothing.  A non-modal dialog: the first Tab after
+         it opens moves into it, Escape lets the selection go. -->
+    <div id="popup" role="dialog" aria-labelledby="popupTitle" hidden>
+      <strong id="popupTitle"></strong>
+      <div class="popup-row" id="popupOpacityRow">
+        <span class="popup-label" aria-hidden="true">Opacity</span>
+        <input id="popupOpacity" type="range" class="component-opacity">
+        <span id="popupOpacityValue" class="component-opacity-value" aria-hidden="true"></span>
+      </div>
+      <div class="popup-row">
+        <label class="popup-show"><input id="popupShown" type="checkbox"><span aria-hidden="true">Show</span></label>
+        <button id="popupHide" type="button">Hide</button>
+      </div>
+    </div>
 
     <!-- The player: the transport, the speed, the plot's menu, the clock and
          the track, at a height of its own that nothing changes (item 1a:

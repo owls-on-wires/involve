@@ -3279,6 +3279,50 @@ export class Viewer {
     this.needsRender = true;
   }
 
+  /** A point of the world (metres, as pickBodyHit gives it) in body `i`'s
+   *  own frame, so that it moves with the body (rung L.3: the popup's
+   *  anchor where a click met the part); null for no such body. */
+  bodyLocal(i: number, w: readonly [number, number, number]): [number, number, number] | null {
+    const b = this.bodies[i];
+    if (!b) return null;
+    b.object.updateWorldMatrix(true, false);
+    const v = new THREE.Vector3(...w).applyMatrix4(this.world.matrixWorld).applyMatrix4(new THREE.Matrix4().copy(b.object.matrixWorld).invert());
+    return [v.x, v.y, v.z];
+  }
+
+  /** The popup's anchor on screen (rung L.3, popup.ts, ruling 6 (a): it
+   *  follows the part, projected each drawn frame): a point in body `i`'s
+   *  own frame (bodyLocal), or with `local` null the corners of its
+   *  selection box as drawn (its local box where none is drawn), in client
+   *  pixels.  Empty when a point lies behind the camera, or there is no
+   *  such body: the popup is hidden then. */
+  anchorPoints(i: number, local: readonly [number, number, number] | null): { x: number; y: number }[] {
+    const b = this.bodies[i];
+    if (!b) return [];
+    b.object.updateWorldMatrix(true, true);
+    const pts: THREE.Vector3[] = [];
+    if (local) pts.push(new THREE.Vector3(...local).applyMatrix4(b.object.matrixWorld));
+    else if (i === this.selected && this.selectBox) {
+      const l = this.selectBox;
+      l.updateWorldMatrix(false, false);
+      const pos = l.geometry.getAttribute("position") as THREE.BufferAttribute;
+      for (let k = 0; k < pos.count; k++) pts.push(new THREE.Vector3().fromBufferAttribute(pos, k).applyMatrix4(l.matrixWorld));
+    } else {
+      const box = localBox(b.object);
+      if (box.isEmpty()) return [];
+      for (let k = 0; k < 8; k++) pts.push(new THREE.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).applyMatrix4(b.object.matrixWorld));
+    }
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const out: { x: number; y: number }[] = [];
+    for (const p of pts) {
+      const v = p.project(this.drawCamera);
+      // behind the camera (or past its far plane): not on the view
+      if (!(v.z >= -1 && v.z <= 1)) return [];
+      out.push({ x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height });
+    }
+    return out;
+  }
+
   /** A point of the world (metres) in client pixels: the tests hover a cord. */
   toClient(x: number, y: number, z: number): { x: number; y: number } {
     this.world.updateMatrixWorld(true);

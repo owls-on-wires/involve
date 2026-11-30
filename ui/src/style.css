@@ -669,6 +669,30 @@ body.narrow #eventNote { white-space: normal; }
   padding: 4px var(--sp-2); font-size: var(--fs-sm); line-height: 1.45; max-width: min(420px, calc(100vw - 8px)); box-sizing: border-box;
 }
 
+/* The selection popup (rung L.3, popup.ts places it): fixed over the view
+   and the panels (over the column's 20 and 21, under the tooltip's 40), so
+   it sizes nothing and the view does not move (ground rule 11); opaque, as
+   the tooltip is.  Its width is its content's, bounded by the window. */
+#popup {
+  position: fixed; left: 0; top: 0; z-index: 30; box-sizing: border-box; width: max-content; max-width: min(260px, calc(100vw - 8px));
+  display: flex; flex-direction: column; gap: 4px; padding: 6px var(--sp-2) 8px;
+  background: var(--panel-solid); border: 1px solid var(--panel-border); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.36);
+  font-size: var(--fs-sm); line-height: 1.4;
+}
+#popup[hidden] { display: none; }
+#popupTitle { color: var(--strong-color); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.popup-row { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--control-h); }
+.popup-row[hidden] { display: none; }
+.popup-label { color: var(--muted-color); }
+#popupOpacity { flex: 1; width: 96px; min-width: 72px; }
+.popup-show { display: inline-flex; align-items: center; gap: 6px; flex: 1; cursor: pointer; }
+#popupHide { padding: 0 var(--sp-3); }
+@media (pointer: coarse) {
+  .popup-row { min-height: 32px; }
+  #popupShown { width: 20px; height: 20px; }
+  #popupHide { min-height: 32px; }
+}
+
 /* ---- the player (VS Code's bottom panel) ---------------------------------- */
 /* A height of its own (--player-h): one row of controls and the track,
    wide; two rows and the track in a window under 640 px, three under

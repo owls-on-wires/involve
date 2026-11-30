@@ -26,7 +26,8 @@ import { COLUMN_KINDS, columnColours, columnSections, hovered as hoveredOf, spri
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
 import { eventFrame, eventFramePoints, eventState } from "./eventframe";
-import { MEMORY_KEY, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
+import { MEMORY_KEY, fadedOf, opacityOf, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
+import { OPACITY_STEP, boxCorner, placePopup, popupAfter, popupContent, seenBox, tabIntoPopup, within, type PopupAnchor, type PopupPointer, type PopupState } from "./popup";
 import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, decodeColor, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type SpringInfo, type RunListing, type RunSummary } from "./api";
 import { CABLE_COLOURING_HELP, DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, widthLabel, type SettingId, type Settings, type Store } from "./settings";
@@ -237,12 +238,8 @@ function fillBodyList(run: RunSummary): void {
     // named by its body (U-4: every box read "show / hide")
     cb.title = `show / hide ${b.name}`;
     cb.setAttribute("aria-label", `show ${b.name}`);
-    cb.addEventListener("change", () => {
-      viewer.setBodyVisible(i, cb.checked);
-      syncSection(); // the section's range is over what is visible
-      renderInfo();
-      saveMemory();
-    });
+    // the row's box and the popup's set the same state (rung L.3: setBodyShown)
+    cb.addEventListener("change", () => setBodyShown(i, cb.checked));
     // the colour it is drawn in and where it came from (rung F.9:
     // paintSwatches, the scene's or the kind's)
     const sw = swatch();
@@ -268,17 +265,16 @@ function fillBodyList(run: RunSummary): void {
     op.className = "component-opacity";
     op.min = "0";
     op.max = "1";
-    op.step = "0.05";
+    op.step = String(OPACITY_STEP);
     op.value = "1";
     op.title = "opacity (lower it to see the cables inside)";
     op.setAttribute("aria-label", `${b.name} opacity`);
     const ov = document.createElement("span");
     ov.className = "component-opacity-value";
     ov.textContent = "100%";
-    op.addEventListener("input", () => {
-      viewer.setBodyOpacity(i, Number(op.value));
-      ov.textContent = `${Math.round(Number(op.value) * 100)}%`;
-    });
+    // the row's slider and the popup's set the same state (rung L.3:
+    // setOpacity, which also keeps it for a reload)
+    op.addEventListener("input", () => setOpacity(i, Number(op.value)));
     item.append(cb, sw, name, op, ov);
     list.appendChild(item);
   });
@@ -543,7 +539,7 @@ function springPlotIndex(k: number): number | null {
  *  the card, the plot's quantity by default where the user has not chosen
  *  one, its row revealed in the column (`how` "kept": the same selection
  *  checked again, after a list came in; nothing revealed). */
-function choose(sel: Selection | null, how: "chosen" | "kept" = "chosen"): void {
+function choose(sel: Selection | null, how: "chosen" | "kept" = "chosen", anchor?: PopupAnchor, pointer?: PopupPointer): void {
   const next = validSelection(sel, selectionCounts());
   const changed = !sameSelection(next, S.selection);
   S.selection = next;
@@ -552,6 +548,190 @@ function choose(sel: Selection | null, how: "chosen" | "kept" = "chosen"): void 
   renderReadout();
   if (how === "chosen") revealSelected();
   if (changed) fillExport();
+  // rung L.3: the popup comes with the selection and goes with it, by
+  // whatever way it went (popup.ts, popupAfter); after the read-out, so it
+  // is placed clear of the card that opened
+  setPopup(popupAfter(popup, S.selection, how, anchor, pointer));
+}
+
+// ---- the selection popup (rung L.3, popup.ts) --------------------------------
+
+/** The popup as open (popup.ts), or null. */
+let popup: PopupState | null = null;
+/** The first Tab after it opened moves into it (popup.ts, tabIntoPopup). */
+let popupTabPending = false;
+/** Placed again at the next frame though nothing was drawn (opened, its
+ *  content or a panel's size changed). */
+let popupDirty = false;
+/** What held the focus when the popup opened: given it back when the
+ *  popup goes with the focus in it (Escape, Hide). */
+let popupOpener: HTMLElement | null = null;
+
+/** Body `i`'s opacity set, by its row's slider or the popup's: drawn,
+ *  both sliders and their words, and kept for a reload (rung L.3: until
+ *  then the row's alone set it, and a reload lost it). */
+function setOpacity(i: number, o: number): void {
+  viewer.setBodyOpacity(i, o);
+  const row = document.querySelectorAll<HTMLElement>("#bodyList .component-item")[i];
+  const op = row?.querySelector<HTMLInputElement>(".component-opacity");
+  if (op && Number(op.value) !== o) op.value = String(o);
+  const ov = row?.querySelector<HTMLElement>(".component-opacity-value");
+  if (ov) ov.textContent = `${Math.round(o * 100)}%`;
+  renderPopup();
+  saveMemory();
+}
+
+/** Body `i` shown or hidden, by its row's box or the popup's (or its Hide):
+ *  drawn so, both boxes ticked so, the section's range and the card again,
+ *  and kept for a reload. */
+function setBodyShown(i: number, on: boolean): void {
+  const cb = document.querySelectorAll<HTMLInputElement>("#bodyList .component-item input[type=checkbox]")[i];
+  if (cb && cb.checked !== on) cb.checked = on;
+  viewer.setBodyVisible(i, on);
+  syncSection(); // the section's range is over what is visible
+  renderInfo();
+  renderPopup();
+  saveMemory();
+}
+
+/** The popup opened, moved to another element or closed (popup.ts). */
+function setPopup(next: PopupState | null): void {
+  const el = $("popup");
+  const was = popup;
+  popup = next;
+  if (!next) {
+    popupTabPending = false;
+    if (el.hidden) return;
+    const focusIn = el.contains(document.activeElement);
+    el.hidden = true;
+    if (focusIn) {
+      const back = popupOpener;
+      if (back && back.isConnected && !back.hidden) back.focus();
+      else (document.activeElement as HTMLElement | null)?.blur();
+    }
+    popupOpener = null;
+    return;
+  }
+  if (next !== was) {
+    if (!el.contains(document.activeElement)) popupOpener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    popupTabPending = true;
+  }
+  el.hidden = false;
+  renderPopup();
+  placePopupNow();
+}
+
+/** The popup's content as the state says (popup.ts, popupContent). */
+function renderPopup(): void {
+  const sel = popup?.sel;
+  const b = sel && sel.kind === "body" ? S.run?.bodies[sel.index] : undefined;
+  if (!sel || !b) return;
+  const vb = viewer.bodies[sel.index];
+  const c = popupContent({ kind: sel.kind, name: b.name, shown: vb?.visible !== false, opacity: vb?.opacity ?? 1 });
+  const title = $("popupTitle");
+  if (title.textContent !== c.title) title.textContent = c.title;
+  const row = $("popupOpacityRow");
+  row.hidden = c.opacity === null;
+  if (c.opacity) {
+    const op = $<HTMLInputElement>("popupOpacity");
+    if (Number(op.value) !== c.opacity.value) op.value = String(c.opacity.value);
+    op.setAttribute("aria-label", c.opacity.label);
+    op.title = c.opacity.label;
+    $("popupOpacityValue").textContent = c.opacity.text;
+  }
+  const box = $<HTMLInputElement>("popupShown");
+  box.checked = c.shown.checked;
+  box.setAttribute("aria-label", c.shown.label);
+  box.title = c.shown.label;
+  const hide = $("popupHide");
+  hide.setAttribute("aria-label", c.hide.label);
+  hide.title = `${c.hide.label} and let the selection go; its box in the list shows it again`;
+  popupDirty = true;
+}
+
+/** Where the popup's anchor is on screen now (popup.ts, PopupAnchor): the
+ *  point on the part, or its box's top-right corner; null while it is not
+ *  on the view (behind the camera). */
+function popupAnchorAt(p: PopupState): { x: number; y: number } | null {
+  const pts = viewer.anchorPoints(p.sel.index, p.anchor.kind === "point" ? p.anchor.local : null);
+  return p.anchor.kind === "point" ? (pts[0] ?? null) : boxCorner(pts);
+}
+
+/** The popup placed beside its anchor (popup.ts, placePopup), in the
+ *  view's free box, clear of the info card; hidden (not closed) while the
+ *  anchor is off the view.  Each drawn frame (ruling 6 (a): it follows its
+ *  part), and when a panel's size changed. */
+function placePopupNow(): void {
+  popupDirty = false;
+  const p = popup;
+  const el = $("popup");
+  if (!p || el.hidden) return;
+  const at = popupAnchorAt(p);
+  const v = canvas.getBoundingClientRect();
+  const f = freeRect();
+  // the view as seen (less the open column: a part under it is not seen),
+  // and the part of that no panel covers
+  const col = $("column");
+  const view = seenBox({ x: v.left, y: v.top, w: v.width, h: v.height }, col.hidden ? null : boxOf(col));
+  const free = within({ x: v.left + f.x, y: v.top + f.y, w: f.w, h: f.h }, view);
+  const pos = at ? placePopup(at, el.offsetWidth, el.offsetHeight, view, free, boxOf($("info")), p.pointer) : null;
+  popupAt = at;
+  const vis = pos ? "" : "hidden";
+  if (el.style.visibility !== vis) el.style.visibility = vis;
+  if (!pos) return;
+  const left = `${Math.round(pos.left)}px`;
+  const top = `${Math.round(pos.top)}px`;
+  if (el.style.left !== left) el.style.left = left;
+  if (el.style.top !== top) el.style.top = top;
+}
+/** The anchor the popup was last placed beside (the test hook's). */
+let popupAt: { x: number; y: number } | null = null;
+
+function setupPopup(): void {
+  const op = $<HTMLInputElement>("popupOpacity");
+  op.min = "0";
+  op.max = "1";
+  op.step = String(OPACITY_STEP);
+  op.addEventListener("input", () => {
+    if (popup?.sel.kind === "body") setOpacity(popup.sel.index, Number(op.value));
+  });
+  $<HTMLInputElement>("popupShown").addEventListener("change", (ev) => {
+    if (popup?.sel.kind === "body") setBodyShown(popup.sel.index, (ev.target as HTMLInputElement).checked);
+  });
+  // Hide: the part hidden and the selection let go (a hidden part is not
+  // seen, so not chosen; its row's box brings it back)
+  $("popupHide").addEventListener("click", () => {
+    const sel = popup?.sel;
+    if (sel?.kind !== "body") return;
+    setBodyShown(sel.index, false);
+    choose(null);
+  });
+  // Escape in the popup lets the selection go (and the popup with it),
+  // before the page's own Escape (which might close the column first)
+  $("popup").addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape" || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    choose(null);
+  });
+  // the first Tab after it opens moves into it (popup.ts, tabIntoPopup); in
+  // the capture phase, before any control's own handling of Tab
+  window.addEventListener(
+    "keydown",
+    (ev) => {
+      if (ev.key !== "Tab") return;
+      const el = $("popup");
+      const go = tabIntoPopup(popupTabPending, ev.key, { shift: ev.shiftKey, other: ev.ctrlKey || ev.metaKey || ev.altKey }, el.contains(document.activeElement));
+      popupTabPending = false;
+      if (!go || el.hidden || el.style.visibility === "hidden") return;
+      const first = [...el.querySelectorAll<HTMLElement>("input, button")].find((c) => !c.closest("[hidden]"));
+      if (!first) return;
+      ev.preventDefault();
+      first.focus();
+    },
+    true,
+  );
+  $("popup").addEventListener("focusin", () => (popupTabPending = false));
 }
 
 /** The plot's quantity after the selection (selection.ts, plotAfterSelect):
@@ -1085,6 +1265,8 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.events = [];
   // a new run: no body chosen, none marked, nothing plotted
   S.selection = null;
+  // and no popup (rung L.3: it goes with the selection)
+  setPopup(null);
   S.plotAuto = false;
   S.viewHover = S.rowHover = null;
   S.plot = null;
@@ -2110,7 +2292,7 @@ let tapped = false;
  *  the cords and, where both are under the pointer, the one it is on as
  *  drawn, or in front, wins (pick.ts, cordOrSpring); then the body as a
  *  cord meets it. */
-function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; body: number | null; chooses: Selection | null } {
+function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
   const near = viewer.pick(x, y);
   const spring = viewer.pickSpring(x, y);
   if (spring && cordOrSpring(near, spring) === "spring") {
@@ -2119,7 +2301,7 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
     const body = viewer.pickBodyHit(x, y);
     const w = pickWinner(spring, body);
     const chooses = clickChooses(w, null, body, { kind: "spring", index: spring.spring });
-    return w === "cord" ? { cord: null, spring, body: null, chooses } : { cord: null, spring: null, body: body?.body ?? null, chooses };
+    return w === "cord" ? { cord: null, spring, body: null, chooses, hit: body } : { cord: null, spring: null, body: body?.body ?? null, chooses, hit: body };
   }
   const cord = near;
   // rung L.1: every cord meets the body the ray finds in front of it
@@ -2134,7 +2316,7 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
   const body = viewer.pickBodyHit(x, y);
   const w = pickWinner(cord, body);
   const chooses = clickChooses(w, cord, body, cord ? { kind: "cable", index: cord.cable } : null);
-  return w === "cord" ? { cord, spring: null, body: null, chooses } : { cord: null, spring: null, body: body?.body ?? null, chooses };
+  return w === "cord" ? { cord, spring: null, body: null, chooses, hit: body } : { cord: null, spring: null, body: body?.body ?? null, chooses, hit: body };
 }
 
 function setViewHover(i: number | null): void {
@@ -2310,7 +2492,7 @@ function pivotPress(x: number, y: number, t: number): boolean {
  *  double one fixes the pivot (pivotPress).  Rung L.2: a click or a tap
  *  on the background lets the selection go, as Escape does; until then it
  *  changed nothing.  What it was: "drag", "ruler", "double" or "single". */
-function clickView(x: number, y: number, t: number, moved: number): "drag" | "ruler" | "double" | "single" {
+function clickView(x: number, y: number, t: number, moved: number, pointer: PopupPointer): "drag" | "ruler" | "double" | "single" {
   const ruler = S.ruler.mode !== "off";
   const still = moved <= TAP_PIXELS;
   if (!still) doubleClick.cancel();
@@ -2323,11 +2505,18 @@ function clickView(x: number, y: number, t: number, moved: number): "drag" | "ru
   // drum) chooses it, a click on the one chosen lets it go (rung F.8), and
   // one on the background lets go (rung L.2)
   const single = still && !ruler && !double;
-  const chooses = single ? pickAt(x, y).chooses : null;
+  const picked = single ? pickAt(x, y) : null;
+  const chooses = picked?.chooses ?? null;
   const cur = S.selection;
   const next = clickSelection(cur, beforeClick, { moved, ruler, double, chooses });
+  // rung L.3: the popup beside the point the click met on the part, kept in
+  // its frame so it follows it; a turn wound on a drum chooses the drum
+  // where the ray met no part of it, and the popup goes to its box
+  const hit = picked?.hit;
+  const local = next?.kind === "body" && hit && hit.body === next.index ? viewer.bodyLocal(next.index, hit.world) : null;
+  const anchor: PopupAnchor = local ? { kind: "point", local } : { kind: "box" };
   if (double) choose(next, "kept");
-  else if (!sameSelection(next, cur)) choose(next);
+  else if (!sameSelection(next, cur)) choose(next, "chosen", anchor, pointer);
   if (single) beforeClick = cur;
   return !still ? "drag" : ruler ? "ruler" : double ? "double" : "single";
 }
@@ -2336,13 +2525,13 @@ canvas.addEventListener("pointerup", (ev) => {
     const p = pressStart;
     pressStart = null;
     if (!p) return;
-    clickView(ev.clientX, ev.clientY, ev.timeStamp, Math.hypot(ev.clientX - p.x, ev.clientY - p.y));
+    clickView(ev.clientX, ev.clientY, ev.timeStamp, Math.hypot(ev.clientX - p.x, ev.clientY - p.y), "mouse");
     return;
   }
   if (!touchStart) return;
   const moved = Math.hypot(ev.clientX - touchStart.x, ev.clientY - touchStart.y);
   touchStart = null;
-  const what = clickView(ev.clientX, ev.clientY, ev.timeStamp, moved);
+  const what = clickView(ev.clientX, ev.clientY, ev.timeStamp, moved, "touch");
   if (what === "drag") {
     // an orbit or a pinch: the tooltip of the last tap goes, and the next
     // tap is a first one
@@ -2875,6 +3064,8 @@ function loop(now: number): void {
   if (drew) renderTriad();
   // the ruler's reading follows its point on screen (and its body)
   if (drew && S.ruler.points.length) renderRuler();
+  // the popup follows its anchor on the part (rung L.3, ruling 6 (a))
+  if (popup && (drew || popupDirty)) placePopupNow();
   if (drew) {
     frames++;
     msSum += performance.now() - t0;
@@ -3219,6 +3410,11 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setSpringVisible(k, false);
   });
+  // the bodies faded (rung L.3, ruling 5 (a): absent, 1)
+  run.bodies.forEach((b, i) => {
+    const o = opacityOf(recalled!, b.name);
+    if (o < 1) setOpacity(i, o);
+  });
   $<HTMLInputElement>("ortho").checked = recalled.orthographic;
   viewer.setOrthographic(recalled.orthographic);
   syncSection();
@@ -3260,6 +3456,10 @@ function writeMemoryNow(): void {
     camera: cameraOwed ?? (viewer.cameraTouched ? viewer.cameraWorld() : null),
     orthographic: viewer.isOrthographic,
   };
+  // the bodies below opacity 1, by name; the field left out when none is
+  // (rung L.3: a memory with nothing faded is as before)
+  const faded = fadedOf(run.bodies.map((b, i) => ({ name: b.name, opacity: viewer.bodies[i]?.opacity ?? 1 })));
+  if (faded) m.opacity = faded;
   try {
     sessionStore()?.setItem(MEMORY_KEY, writeMemory(m));
   } catch {
@@ -3414,6 +3614,23 @@ window.__involve = {
     scroll: $("components").scrollTop,
   }),
   pickBody: (x: number, y: number) => viewer.pickBody(x, y),
+  // rung L.3: the popup as shown (its box on the page, the anchor it was
+  // placed beside, its controls) and each body's opacity as drawn
+  popup: () => {
+    const el = $("popup");
+    const r = el.getBoundingClientRect();
+    return {
+      open: popup !== null && !el.hidden, seen: popup !== null && !el.hidden && el.style.visibility !== "hidden",
+      key: popup ? selectionKey(popup.sel) : "", anchor: popup?.anchor.kind ?? null, pointer: popup?.pointer ?? null, at: popupAt,
+      rect: { x: r.left, y: r.top, w: r.width, h: r.height },
+      title: $("popupTitle").textContent ?? "", opacity: $("popupOpacityRow").hidden ? null : Number($<HTMLInputElement>("popupOpacity").value),
+      opacityText: $("popupOpacityValue").textContent ?? "", shown: $<HTMLInputElement>("popupShown").checked,
+      labels: [...el.querySelectorAll<HTMLElement>("input, button")].map((c) => c.getAttribute("aria-label") ?? ""),
+      focusIn: el.contains(document.activeElement),
+    };
+  },
+  bodyOpacity: () => viewer.bodies.map((b) => b.opacity),
+  anchorPoints: (i: number) => viewer.anchorPoints(i, null),
   marks: () => ({ ...viewer.marks, rows: [...document.querySelectorAll<HTMLElement>("#bodyList .component-item")].map((r) => r.className) }),
   plot: () => {
     const v = plotValues();
@@ -3721,6 +3938,8 @@ function homeIfUntouched(): void {
 }
 
 function queueFree(): void {
+  // the free box the popup is placed in changed with it (rung L.3)
+  popupDirty = true;
   if (freeQueued) return;
   freeQueued = true;
   requestAnimationFrame(() => {
@@ -3750,6 +3969,7 @@ function freeRect(): Rect {
 }
 
 window.addEventListener("resize", () => {
+  popupDirty = true;
   layoutPanels();
   // the free part measured now, then the view fitted to the new window if
   // the camera was not moved by hand (a window's size is not a panel)
@@ -3772,6 +3992,7 @@ async function start(): Promise<void> {
   setupControls();
   setupSettings();
   setupShell();
+  setupPopup();
   // the settings' defaults for the controls, before the first run opens
   S.detail = Number(settings.detail);
   $<HTMLSelectElement>("detail").value = settings.detail;
