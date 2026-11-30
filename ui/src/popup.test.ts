@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Box } from "./layout";
-import { POPUP_GAP_PX, POPUP_KINDS, alongLine, boxCorner, lineCorner, nearestOnLine, seenBox, within, placePopup, popupAfter, popupContent, tabIntoPopup, type PopupAnchor, type PopupState } from "./popup";
+import { POPUP_GAP_PX, POPUP_KINDS, alongLine, boxCorner, clipSegment, lineCorner, nearestOnLine, seenBox, within, placePopup, popupAfter, popupContent, tabIntoPopup, type PopupAnchor, type PopupState } from "./popup";
 
 // Rung L.3 (1.8.0's item 3): the selection popup's logic.
 const G = POPUP_GAP_PX;
@@ -229,5 +229,26 @@ describe("nearestOnLine, alongLine and lineCorner: a cable's or a spring's ancho
     // points behind the camera are left out of the box and the line
     expect(lineCorner([{ x: 0, y: 0 }, { x: 100, y: 100 }, null])).toEqual({ x: 50, y: 50, f: 0.25 });
     expect(lineCorner([null, null])).toBeNull();
+  });
+  it("lineCorner in a view: the box and the point of the part in sight (a coil framed close runs thousands of pixels off)", () => {
+    const view: Box = { x: 0, y: 0, w: 400, h: 400 };
+    // a cord from (100, 300) up to (100, -50000): its whole box's corner
+    // is off the view; the part in sight ends at (100, 0)
+    const far = [{ x: 100, y: 300 }, { x: 100, y: -50000 }];
+    expect(lineCorner(far)!.y).toBe(-50000);
+    const p = lineCorner(far, view)!;
+    expect(p.x).toBe(100);
+    expect(p.y).toBeCloseTo(0, 9);
+    expect(alongLine(far, p.f)!.y).toBeCloseTo(0, 6);
+    // all in sight: as without the view
+    expect(lineCorner(L, view)).toEqual(lineCorner(L));
+    // none in sight
+    expect(lineCorner([{ x: 500, y: 500 }, { x: 600, y: 600 }], view)).toBeNull();
+  });
+  it("clipSegment: the part of a segment in a box", () => {
+    const b: Box = { x: 0, y: 0, w: 100, h: 100 };
+    expect(clipSegment({ x: -50, y: 50 }, { x: 150, y: 50 }, b)).toEqual([{ x: 0, y: 50 }, { x: 100, y: 50 }]);
+    expect(clipSegment({ x: 10, y: 10 }, { x: 20, y: 20 }, b)).toEqual([{ x: 10, y: 10 }, { x: 20, y: 20 }]);
+    expect(clipSegment({ x: 150, y: 0 }, { x: 150, y: 100 }, b)).toBeNull();
   });
 });

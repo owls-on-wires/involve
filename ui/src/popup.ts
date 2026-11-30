@@ -277,12 +277,73 @@ export function alongLine(line: readonly (Pt | null)[], f: number): Pt | null {
   return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
 }
 
+/** Segment a-b clipped to box `b` (Liang-Barsky), or null where none of it
+ *  lies in the box. */
+export function clipSegment(a: Pt, c: Pt, b: Box): [Pt, Pt] | null {
+  const dx = c.x - a.x;
+  const dy = c.y - a.y;
+  let t0 = 0;
+  let t1 = 1;
+  for (const [p, q] of [
+    [-dx, a.x - b.x],
+    [dx, b.x + b.w - a.x],
+    [-dy, a.y - b.y],
+    [dy, b.y + b.h - a.y],
+  ] as const) {
+    if (p === 0) {
+      if (q < 0) return null;
+      continue;
+    }
+    const r = q / p;
+    if (p < 0) t0 = Math.max(t0, r);
+    else t1 = Math.min(t1, r);
+    if (t0 > t1) return null;
+  }
+  return [
+    { x: a.x + t0 * dx, y: a.y + t0 * dy },
+    { x: a.x + t1 * dx, y: a.y + t1 * dy },
+  ];
+}
+
 /** A line's box anchor (rung L.4, chosen from its row or an event's
- *  Frame): the point of the line nearest the top-right corner of its
- *  points' box on screen (boxCorner, a body's anchor so chosen), so the
- *  popup sits up and right on the cord itself; null when none of it is on
- *  the view. */
-export function lineCorner(line: readonly (Pt | null)[]): (Pt & { f: number }) | null {
-  const corner = boxCorner(line.filter((q): q is Pt => q !== null));
-  return corner ? nearestOnLine(line, corner) : null;
+ *  Frame): the point of the line nearest the top-right corner of its box
+ *  on screen (boxCorner, a body's anchor so chosen), so the popup sits up
+ *  and right on the cord itself; null when none of it is on the view.
+ *  With `view`, the box and the point are those of the part of the line
+ *  inside it: framed close (an event's Frame), a coil or a cord runs far
+ *  off the view, and its whole box's corner, thousands of pixels off,
+ *  would hide the popup though the part framed is in sight (seen at rung
+ *  L.4 on the spring fixture's spring_travel). */
+export function lineCorner(line: readonly (Pt | null)[], view: Box | null = null): (Pt & { f: number }) | null {
+  if (!view) {
+    const corner = boxCorner(line.filter((q): q is Pt => q !== null));
+    return corner ? nearestOnLine(line, corner) : null;
+  }
+  // the pieces in the view, each with the fractions of its ends
+  const n = line.length;
+  const pieces: { a: Pt; b: Pt; k: number; ta: number; tb: number }[] = [];
+  if (n === 1 && line[0] && inside(view, line[0].x, line[0].y, 0, 0)) return { x: line[0].x, y: line[0].y, f: 0 };
+  for (let k = 0; k + 1 < n; k++) {
+    const a = line[k];
+    const b = line[k + 1];
+    if (!a || !b) continue;
+    const c = clipSegment(a, b, view);
+    if (!c) continue;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const t = (q: Pt): number => (len > 0 ? Math.hypot(q.x - a.x, q.y - a.y) / len : 0);
+    pieces.push({ a: c[0], b: c[1], k, ta: t(c[0]), tb: t(c[1]) });
+  }
+  const corner = boxCorner(pieces.flatMap((q) => [q.a, q.b]));
+  if (!corner) return null;
+  let best: (Pt & { f: number }) | null = null;
+  let bestD = Infinity;
+  for (const q of pieces) {
+    const hit = nearestOnLine([q.a, q.b], corner)!;
+    const d = (hit.x - corner.x) ** 2 + (hit.y - corner.y) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = { x: hit.x, y: hit.y, f: (q.k + q.ta + hit.f * (q.tb - q.ta)) / (n - 1) };
+    }
+  }
+  return best;
 }

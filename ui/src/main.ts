@@ -704,12 +704,13 @@ function renderPopup(): void {
  *  box has no points drawn: the anchor last placed is kept, so the popup
  *  stays where it was and its box can be ticked again (a hidden body's
  *  anchor is still its own, from its box). */
-function popupAnchorAt(p: PopupState): { x: number; y: number } | null {
+function popupAnchorAt(p: PopupState, view: Box): { x: number; y: number } | null {
   const sel = p.sel;
   if (sel.kind !== "body") {
     const line = viewer.lineAnchorPoints(sel.kind, sel.index);
     if (!line.length) return subjectOf(sel)?.shown === false ? popupAt : null;
-    const at = p.anchor.kind === "along" ? alongLine(line, p.anchor.f) : lineCorner(line);
+    // the box of the part of it in sight (popup.ts lineCorner)
+    const at = p.anchor.kind === "along" ? alongLine(line, p.anchor.f) : lineCorner(line, view);
     return at ? { x: at.x, y: at.y } : null;
   }
   const pts = viewer.anchorPoints(sel.index, p.anchor.kind === "point" ? p.anchor.local : null);
@@ -725,7 +726,6 @@ function placePopupNow(): void {
   const p = popup;
   const el = $("popup");
   if (!p || el.hidden) return;
-  const at = popupAnchorAt(p);
   const v = canvas.getBoundingClientRect();
   const f = freeRect();
   // the view as seen (less the open column: a part under it is not seen),
@@ -733,6 +733,7 @@ function placePopupNow(): void {
   const col = $("column");
   const view = seenBox({ x: v.left, y: v.top, w: v.width, h: v.height }, col.hidden ? null : boxOf(col));
   const free = within({ x: v.left + f.x, y: v.top + f.y, w: f.w, h: f.h }, view);
+  const at = popupAnchorAt(p, view);
   const pos = at ? placePopup(at, el.offsetWidth, el.offsetHeight, view, free, boxOf($("info")), p.pointer) : null;
   popupAt = at;
   const vis = pos ? "" : "hidden";
@@ -3690,7 +3691,8 @@ window.__involve = {
       rect: { x: r.left, y: r.top, w: r.width, h: r.height },
       title: $("popupTitle").textContent ?? "", opacity: $("popupOpacityRow").hidden ? null : Number($<HTMLInputElement>("popupOpacity").value),
       opacityText: $("popupOpacityValue").textContent ?? "", shown: $<HTMLInputElement>("popupShown").checked,
-      labels: [...el.querySelectorAll<HTMLElement>("input, button")].map((c) => c.getAttribute("aria-label") ?? ""),
+      // the controls shown (a cable's and a spring's: no slider, rung L.4)
+      labels: [...el.querySelectorAll<HTMLElement>("input, button")].filter((c) => [el, null].includes(c.closest("[hidden]"))).map((c) => c.getAttribute("aria-label") ?? ""),
       focusIn: el.contains(document.activeElement),
     };
   },
