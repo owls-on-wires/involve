@@ -35,7 +35,13 @@
 // float32 at every frame (its header in the settings' units, N or lbf) and
 // `spring_length` in the settings' length.  A server that refuses the
 // springs' series (422) costs those quantities alone: the joints' forces
-// are still read and the cords drawn.  Screenshots, in both themes, at 1400 x 900 and at 360 x 740,
+// are still read and the cords drawn.
+//
+// Rung L.4 (1.8.0's item 4, the peer rule): a spring clicked brings up the
+// selection popup with its row's controls, its name, the show box and
+// Hide, no opacity slider; Hide hides it and lets the selection go
+// (selection.spec.ts holds the rest: the box and the row's as one state
+// across a reload, the row's and Frame's anchor).  Screenshots, in both themes, at 1400 x 900 and at 360 x 740,
 // go to out/e2e/spring/.
 import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -276,6 +282,34 @@ test("at 360 px wide the springs are drawn and a tap names one", async ({ browse
   expect(tip.hidden).toBe(false);
   expect(tip.text).toContain("hang");
   await p.shot("run-360");
+  expect(p.errors, p.errors.join("\n")).toEqual([]);
+  await p.close();
+});
+
+test("rung L.4: a spring clicked brings up its popup, its row's controls (its name, the show box and Hide, no slider); Hide hides it and lets go", async ({ browser }) => {
+  const p = await Page.make(browser);
+  await p.open(ids.run);
+  const sp = await p.springs();
+  const e = sp.drawn[0]!.ends!;
+  const at = await p.toClient([0, 1, 2].map((i) => (e[0]![i]! + e[1]![i]!) / 2));
+  await p.page.mouse.click(at.x, at.y);
+  await p.page.waitForTimeout(200);
+  const sel = await p.ev<{ key: string }>("window.__involve.selection()");
+  expect(sel.key, "the hang chosen").toBe("spring:0");
+  const pop = await p.ev<{ open: boolean; seen: boolean; title: string; opacity: number | null; shown: boolean; labels: string[]; anchor: string }>("window.__involve.popup()");
+  expect(pop.open && pop.seen, "its popup up").toBe(true);
+  expect(pop.title).toBe(sp.drawn[0]!.name);
+  expect(pop.opacity, "no slider: a spring has a wire, not an opacity").toBeNull();
+  expect(pop.shown).toBe(true);
+  expect(pop.labels).toEqual([`show ${sp.drawn[0]!.name}`, `Hide ${sp.drawn[0]!.name}`]);
+  expect(pop.anchor, "beside the point of the coil clicked").toBe("along");
+  await p.shot("run-popup");
+  await p.page.locator("#popupHide").click();
+  await p.page.waitForTimeout(100);
+  expect((await p.springs()).drawn[0]!.ends, "Hide hides the spring").toBeNull();
+  expect(await p.ev<boolean[]>("window.__involve.springMarks().visible")).toEqual([false, ...sp.drawn.slice(1).map(() => true)]);
+  expect((await p.ev<{ key: string }>("window.__involve.selection()")).key, "and lets go").toBe("");
+  expect((await p.ev<{ open: boolean }>("window.__involve.popup()")).open, "the popup gone").toBe(false);
   expect(p.errors, p.errors.join("\n")).toEqual([]);
   await p.close();
 });
