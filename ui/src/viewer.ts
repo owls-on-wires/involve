@@ -225,14 +225,16 @@ export interface HoverHit {
   /** The cord stored on a drum. */
   stored: boolean;
   /** The nearest point's depth along the camera's view direction, and
-   *  the cord's drawn radius there, in display units (pick.ts: the body
-   *  the cord ends on, in front of it by more than that, takes the
-   *  pointer instead; round 4, item 1). */
+   *  the cord's drawn radius there, in display units (pick.ts
+   *  pickWinner: since rung L.1, any body whose surface under the pointer
+   *  is in front of it by more than that takes the pointer instead; until
+   *  then only the body the cord ends on did, round 4's item 1). */
   depth: number;
   radius: number;
   /** The bodies (summary indices) the cord's ends on this segment are
    *  fixed to: a span's "end" nodes; none for a wrap, via or drum, or a
-   *  cord drawn through its points (pick.ts). */
+   *  cord drawn through its points.  Reported, no longer read by the pick
+   *  (rung L.1: the buried end is one case of pickWinner's depth rule). */
   ends: number[];
   /** A turn wound on a drum: the drum's body (pick.ts, rung M.2), else
    *  null; the pointer's distance from the segment's centre line and the
