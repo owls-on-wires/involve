@@ -76,6 +76,14 @@
 //    shown) and every panel closed: the canvas and the camera held to the
 //    float, and the picture to the pixel wherever nothing is marked and the
 //    frame is the one the test opened.
+// 10. A sleeve over runners (rung K.8, 1.10.0; ground rule 11): the
+//    ladder's bunch (tests/ladders/sleeve_bunch/scene.json, its three
+//    sleeves drawn from the solve) at the three sizes, both themes: its
+//    tubes and collars loaded, Components opened, the rough sleeve's row
+//    unticked (its tubes and collars gone) and ticked, chosen from its row
+//    and let go, a runner hovered (its tooltip), its place, friction and
+//    normal force plotted and the plot let go, a twist_slack on one of its
+//    segments chosen, and every panel closed: held as item 9 holds a run.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -1158,6 +1166,106 @@ test("the activity bar: the first Tab stop, its icons by Enter, Space and the ar
     }
   }
 });
+
+// Item 10 (rung K.8, 1.10.0): a sleeve over runners held as item 9 holds
+// a twisted run.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on a sleeve over runners while its cord's row hides, shows and chooses it, a runner hovered, its runners plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-sleeve-"));
+      fs.copyFileSync(path.join(REPO, "tests", "ladders", "sleeve_bunch", "scene.json"), path.join(dir, "scene.json"));
+      try {
+        // --no-check: its cores carry guides and no mesh (rung K.4)
+        execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
+      } catch {
+        // its monitors fired: non-zero, the .isim written
+      }
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string }[] };
+        const id = list.runs.find((r) => r.kind !== "scene")?.id ?? "";
+        expect(id, JSON.stringify(list)).not.toBe("");
+        const FRAME = 200;
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}&frame=${FRAME}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        // the sleeves and their collars drawn before the base is taken
+        const runners = (): Promise<{ drawn: { runners: { cable: number; place: number[] | null; centre: number[] | null }[] } }> => p.ev("window.__involve.runners()");
+        const r0 = await runners();
+        expect(r0.drawn.runners.length, "the bunch's runners").toBeGreaterThan(0);
+        expect(r0.drawn.runners.every((d) => d.place !== null), "every runner drawn").toBe(true);
+        const label = `${w} x ${h} ${scheme} (sleeve)`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        await p.page.click("#cableList .component-item:nth-child(1) input[type=checkbox]");
+        expect((await runners()).drawn.runners.filter((d) => d.cable === 0).every((d) => d.place === null), "its runners hidden with its cord").toBe(true);
+        same(`${label}: the rough sleeve hidden`, base, await still(p), false);
+        await p.page.click("#cableList .component-item:nth-child(1) input[type=checkbox]");
+        expect((await runners()).drawn.runners.every((d) => d.place !== null), "shown again").toBe(true);
+        same(`${label}: the rough sleeve shown`, base, await still(p));
+        await p.page.click("#cableList .component-item:nth-child(1) .component-name");
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("cable:0");
+        same(`${label}: the rough sleeve chosen from its row`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_sleeve_chosen`);
+        await p.page.click("#cableList .component-item:nth-child(1) .component-name");
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+        await p.page.hover("#componentsTitle");
+        same(`${label}: the rough sleeve let go`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // a runner hovered: its tooltip, the view still
+        const c = r0.drawn.runners.find((d) => d.cable === 0)!.centre!;
+        const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${c.join(", ")})`);
+        await p.page.mouse.move(at.x, at.y);
+        await p.page.waitForTimeout(150);
+        const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        expect(tip.hidden).toBe(false);
+        expect(tip.text).toContain("runner, node");
+        same(`${label}: a runner hovered`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_sleeve_runner`);
+        await p.page.mouse.move(1, h - 1);
+        // its runners' place, friction and normal force plotted, and let go
+        for (const q of ["runner_z:0", "runner_friction:0", "runner_normal:0"]) {
+          await p.page.selectOption("#plotQuantity", q);
+          expect((await p.ev<any>("window.__involve.plot()")).key).toBe(q);
+          same(`${label}: ${q} plotted`, base, await still(p));
+        }
+        await p.shot(`noshift_${w}_${scheme}_sleeve_plot`);
+        await p.page.selectOption("#plotQuantity", "");
+        same(`${label}: the plot let go`, base, await still(p));
+        // a twist_slack on a sleeve's segment chosen (the picture moves with
+        // the frame, by design)
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+        const k = evs.findIndex((t) => t.includes("twist_slack"));
+        expect(k, JSON.stringify(evs)).toBeGreaterThanOrEqual(0);
+        await p.page.locator("#eventList .event-item").nth(k).click();
+        await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+        expect((await p.ev<any[]>("window.__involve.twistMarks()")).map((m) => m.as)).toEqual(["event"]);
+        same(`${label}: twist_slack chosen`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_sleeve_event`);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: every panel closed`, base, await still(p), false);
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
 
 // Item 9 (rung J.7, 1.9.0): a twisted run held as item 1 holds a run.
 for (const scheme of ["dark", "light"] as const) {

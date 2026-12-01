@@ -42,6 +42,9 @@ const FAULTS = "0/faults.isim";
 /** The ladder's stroke run (rung J.7): its twisted sleeve, slack mid stroke. */
 const TWIST = "0/twist/twist.isim";
 const TWIST_SCENE = path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json");
+/** The ladder's bunch run (rung K.8): three sleeves over runners. */
+const SLEEVE = "0/sleeve/sleeve.isim";
+const SLEEVE_SCENE = path.join(REPO, "tests", "ladders", "sleeve_bunch", "scene.json");
 /** float32's relative rounding: the frames' X are float32. */
 const F32 = 2 ** -24;
 
@@ -86,6 +89,16 @@ test.beforeAll(async () => {
   fs.mkdirSync(path.join(tmp, "twist"));
   fs.copyFileSync(TWIST_SCENE, path.join(tmp, "twist", "scene.json"));
   execFileSync(BINARY, ["run", path.join(tmp, "twist", "scene.json")], { stdio: "ignore" });
+  // rung K.8: the ladder's bunch, its sleeves' runners (--no-check: its
+  // cores carry guides and no mesh, which the start checks refuse; its
+  // monitors fire, so it exits non-zero and still writes its .isim)
+  fs.mkdirSync(path.join(tmp, "sleeve"));
+  fs.copyFileSync(SLEEVE_SCENE, path.join(tmp, "sleeve", "scene.json"));
+  try {
+    execFileSync(BINARY, ["run", path.join(tmp, "sleeve", "scene.json"), "--no-check"], { stdio: "ignore" });
+  } catch {
+    // its events fired
+  }
   server = await startServer([tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -565,6 +578,65 @@ test("a twisted segment: its twist and its length plotted, and in the CSV equal 
     const head = parseCsv(ro.bytes.toString("utf8"))[0]!;
     console.log(`read-out table, the sleeve chosen: ${head.join(" | ")}`);
     expect(head.slice(-3)).toEqual([`${cord}: tension, the largest along it (N)`, `${cord}: twist (turns)`, `${cord}: twisted length (mm)`]);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+// Rung K.8 (1.10.0; the owner's ruling (a) on its question 4): a runner's
+// place, friction and normal force are plotted per runner and exported,
+// equal to tendon.npz's runner_z, runner_friction and runner_normal number
+// for number (the place in mm, the forces in N), and the cord's selection
+// carries them in the read-out table after its tension and twists.
+test("a sleeve's runners: each one's place, friction and normal force plotted, and in the CSV equal to tendon.npz's runner arrays", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    const s = await p.open(SLEEVE, 200);
+    const n = s.frames;
+    const { tendon } = files(SLEEVE);
+    const names = tendon.meta().runners as string[];
+    const R = names.length;
+    expect(R, "the bunch's runners, named by the meta").toBeGreaterThan(0);
+    const arrays = { runner_z: tendon.num("runner_z"), runner_friction: tendon.num("runner_friction"), runner_normal: tendon.num("runner_normal") };
+    expect(arrays.runner_z.length).toBe(n * R);
+    const opts = (await p.ev<any>("window.__involve.plot()")).options as { key: string; label: string }[];
+    // the last runner of the first cord: its menu words name its cord and node
+    const k = names.findIndex((x, i) => names[i + 1]?.split(":")[0] !== x.split(":")[0]);
+    const [cord, node] = names[k]!.split(":");
+    const near = (a: number, b: number): boolean => Math.abs(a - b) <= Math.abs(b) * 1e-12;
+    const words = { runner_z: ["place along its guide", "mm", 1000], runner_friction: ["friction", "N", 1], runner_normal: ["normal force", "N", 1] } as const;
+    await showView(p.page, "controls");
+    await p.page.click("#exportToggle");
+    for (const [kind, [what, unit, scale]] of Object.entries(words)) {
+      const key = `${kind}:${k}`;
+      expect(opts.find((o) => o.key === key)?.label, key).toBe(`plot ${cord}, runner ${node}: ${what}, ${unit}`);
+      await p.page.selectOption("#plotQuantity", key);
+      await p.frames();
+      const plot = await p.ev<any>("window.__involve.plot()");
+      expect(plot.key).toBe(key);
+      const col = arrays[kind as keyof typeof arrays];
+      for (let f = 0; f < n; f++) expect(near(plot.values[f], col[f * R + k]! * scale), `${key} f${f}: ${plot.values[f]} against ${col[f * R + k]! * scale}`).toBe(true);
+      // the plotted quantity's table (offered once something is plotted)
+      await p.page.selectOption("#tableWhat", "plot");
+      const t = await saved(p, "#saveTable");
+      const rows = parseCsv(t.bytes.toString("utf8"));
+      // (the time's unit is the run's: ms for this half-second run)
+      expect(rows[0]!.slice(1)).toEqual(["frame", `${cord}, runner ${node}: ${what} (${unit})`]);
+      expect(rows.length).toBe(n + 1);
+      for (let f = 0; f < n; f++) expect(near(Number(rows[f + 1]![2]), col[f * R + k]! * scale), `csv ${key} f${f}`).toBe(true);
+      console.log(`${key}: ${(col[k]! * scale).toPrecision(6)} to ${(col[(n - 1) * R + k]! * scale).toPrecision(6)} ${unit} over ${n} frames; ${t.name}`);
+      await p.shot(`runner-${kind}-plot`);
+    }
+    // the cord selected: the read-out table carries its runners' after its
+    // tension and its twisted segments'
+    await p.ev("window.__involve.choose('cable', 0)");
+    await p.page.selectOption("#tableWhat", "readout");
+    const ro = await saved(p, "#saveTable");
+    const head = parseCsv(ro.bytes.toString("utf8"))[0]!;
+    console.log(`read-out table, the rough sleeve chosen: ${head.join(" | ")}`);
+    const own = names.filter((x) => x.startsWith(`${cord}:`)).map((x) => x.split(":")[1]);
+    expect(head.slice(-3 * own.length)).toEqual(own.flatMap((nd) => [`${cord}, runner ${nd}: place along its guide (mm)`, `${cord}, runner ${nd}: friction (N)`, `${cord}, runner ${nd}: normal force (N)`]));
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();

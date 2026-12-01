@@ -46,18 +46,28 @@ const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
 const FAULTS = path.join(REPO, "examples", "faults.iscene");
 const COLOUR = path.join(REPO, "ui", "e2e", "fixtures", "colour.json");
 const TWIST = path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json");
+/** Rung K.8: the ladder's bunch, three sleeves over runners. */
+const SLEEVE = path.join(REPO, "tests", "ladders", "sleeve_bunch", "scene.json");
 
 test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { scene: "", run: "", faults: "", colour: "", twist: "" };
+const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "" };
 
 test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-components-"));
-  for (const d of ["alone", "run", "faults", "colour", "twist"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve"]) fs.mkdirSync(path.join(tmp, d));
+  fs.copyFileSync(SLEEVE, path.join(tmp, "sleeve", "scene.json"));
+  try {
+    // --no-check: the ladder's cores carry guides and no mesh, which the
+    // start checks refuse (rung K.4, examples/README.md)
+    execFileSync(BINARY, ["run", path.join(tmp, "sleeve", "scene.json"), "--no-check"], { stdio: "ignore" });
+  } catch {
+    // a run whose monitors fired exits non-zero and still writes its .isim
+  }
   fs.copyFileSync(TWIST, path.join(tmp, "twist", "scene.json"));
   execFileSync(BINARY, ["run", path.join(tmp, "twist", "scene.json")], { stdio: "ignore" });
   fs.copyFileSync(COLOUR, path.join(tmp, "colour", "scene.json"));
@@ -78,9 +88,78 @@ test.beforeAll(async () => {
   ids.faults = list.runs.find((r) => r.path.startsWith("faults/") && r.kind !== "scene")?.id ?? "";
   ids.colour = list.runs.find((r) => r.path.startsWith("colour/") && r.kind !== "scene")?.id ?? "";
   ids.twist = list.runs.find((r) => r.path.startsWith("twist/") && r.kind !== "scene")?.id ?? "";
+  ids.sleeve = list.runs.find((r) => r.path.startsWith("sleeve/") && r.kind !== "scene")?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   fs.mkdirSync(SHOTS, { recursive: true });
 });
+
+// Rung K.8 (1.10.0): a sleeve's runners are carried by its cord too.  On
+// the ladder's bunch, the rough sleeve's row: its detail "sleeve", its
+// title counting its runners; its box hides the whole cord, its line, its
+// tubes and its runners' collars, the other sleeves' kept; a runner under
+// the pointer chooses its cord; ticked again, all drawn as before.  At 1400
+// x 900 and 360 x 740, screenshots in both themes.
+for (const [w, h] of [
+  [1400, 900],
+  [360, 740],
+] as const) {
+  test(`a sleeve's runners are hidden and shown with their cord's row, the whole cord, ${w} x ${h}`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    await p.page.goto(`${server.url}?run=${encodeURIComponent(ids.sleeve)}`);
+    await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && s.run && (s.error || (s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+    await p.page.waitForTimeout(300);
+    const lay = await p.ev<any>("window.__involve.layout()");
+    if (!lay.panels.bodies) await p.ev(`window.__involve.togglePanel("bodies")`);
+    type R = { drawn: { runners: { cable: number; place: number[] | null; centre: number[] | null }[]; vertices: number }; info: { cable_index: number; guide: { name: string } }[] };
+    const rn = (): Promise<R> => p.ev("window.__involve.runners()");
+    const tw = (): Promise<{ drawn: { axis: number[][] | null }[]; info: { cable_index: number }[] }> => p.ev("window.__involve.twists()");
+    const j = 0;
+    const row = `#cableList .component-item:nth-child(${j + 1})`;
+    const r0 = await rn();
+    const mine = r0.info.map((x, k) => ({ x, k })).filter((y) => y.x.cable_index === j).map((y) => y.k);
+    expect(mine.length, "the rough sleeve's runners").toBeGreaterThan(0);
+    expect(r0.drawn.runners.every((d) => d.place !== null), "every runner drawn").toBe(true);
+    const name = p.page.locator(`${row} .component-name`);
+    expect(await name.locator(".component-kind").textContent(), "the row's detail says it is a sleeve").toContain("sleeve");
+    const title = (await name.getAttribute("title")) ?? "";
+    expect(title).toContain(`${mine.length} runners on `);
+    expect(title).toContain(`'s guide ${r0.info[mine[0]!]!.guide.name}, laid at `);
+    await p.shot(`sleeve-row-${w}`);
+    // a runner under the pointer chooses its cord (at 1400 the column
+    // leaves the view beside it)
+    const c = r0.drawn.runners[mine[mine.length - 1]!]!.centre!;
+    if (w === 1400) {
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${c.join(", ")})`);
+      const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+      expect(pick.runner, "the runner under the pointer").toBe(mine[mine.length - 1]);
+      expect(pick.chooses, "and it chooses its cord").toEqual({ kind: "cable", index: j });
+    }
+    // its cord's box hides the whole cord: line, tubes, runners
+    await p.page.click(`${row} input[type=checkbox]`);
+    const r1 = await rn();
+    const t1 = await tw();
+    expect(await p.ev<boolean>(`window.__involve.viewer.cableVisible[${j}]`)).toBe(false);
+    for (const k of mine) expect(r1.drawn.runners[k]!.place, `runner ${k} hidden with its cord`).toBeNull();
+    t1.info.forEach((t, k) => expect(t1.drawn[k]!.axis === null, `tube ${k}`).toBe(t.cable_index === j));
+    r1.drawn.runners.forEach((d, k) => expect(d.place === null, `runner ${k}`).toBe(r1.info[k]!.cable_index === j));
+    expect(r1.drawn.vertices, "the other sleeves' collars kept").toBeLessThan(r0.drawn.vertices);
+    expect(r1.drawn.vertices).toBeGreaterThan(0);
+    if (w === 1400) {
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${c.join(", ")})`);
+      const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+      expect(pick.runner, "not picked while hidden").toBeNull();
+    }
+    await p.shot(`sleeve-hidden-${w}`);
+    // and shows it again, as it was
+    await p.page.click(`${row} input[type=checkbox]`);
+    const r2 = await rn();
+    expect(r2.drawn.vertices).toBe(r0.drawn.vertices);
+    expect(r2.drawn.runners.map((d) => d.place)).toEqual(r0.drawn.runners.map((d) => d.place));
+    console.log(`${w} x ${h}: the collars ${r0.drawn.vertices} vertices shown, ${r1.drawn.vertices} with the rough sleeve hidden, ${r2.drawn.vertices} shown again; its row "${title}"`);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+    await p.close();
+  });
+}
 
 test.afterAll(async () => {
   await server?.stop();

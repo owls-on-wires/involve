@@ -337,7 +337,7 @@ test("the run: the tube at home, mid stroke and extended, its pitch read back ag
     expect(tip.text).toContain(cord.name);
     expect(tip.text).toContain("Ring to Tip");
     expect(tip.text).toMatch(new RegExp(`twist ${Number((series.angle[i]! / TAU).toPrecision(3))} turns`));
-    if (series.length[i]! < rest) expect(tip.text, `${name}: slack`).toMatch(/slack by .*drawn as folds at Ring's end/);
+    if (series.length[i]! < rest) expect(tip.text, `${name}: slack`).toMatch(/slack by .*drawn as folds over its span/);
     else expect(tip.text, `${name}: its stretch`).toContain(`stretch ${Number((series.length[i]! / rest).toPrecision(4))}: length`);
     log.push(`${name} (frame ${i}): turn + theta ${(d.turn! + d.theta!).toExponential(2)} rad, theta ${d.theta!.toFixed(4)} rad, reach ${(d.reach! * 1000).toFixed(1)} mm, pitch ${(d.pitch! * 1000).toFixed(2)} mm, stretch ${d.stretch!.toFixed(4)}, folds ${d.folds.count} of ${(d.folds.amplitude * 1000).toFixed(2)} mm (slack ${(d.slack! * 1000).toFixed(2)} mm), colour ${d.colour}`);
     await p.page.mouse.move(5, 5);
