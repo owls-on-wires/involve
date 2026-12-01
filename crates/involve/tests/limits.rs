@@ -674,18 +674,24 @@ fn the_written_versions_are_the_sentences() {
     let tendon = num(written.get("value"));
     let spring = f64::from(i32::try_from(involve_scene::SPRING_SCENE_VERSION).unwrap());
     let appearance = f64::from(i32::try_from(involve_scene::APPEARANCE_SCENE_VERSION).unwrap());
-    // the newest read is the appearance's, and the order the sentence states holds
-    assert_eq!(read.last().copied(), Some(appearance));
-    assert!(read.contains(&spring), "{read:?}");
+    let twist = f64::from(i32::try_from(involve_scene::TWIST_SCENE_VERSION).unwrap());
+    // the newest read is the twist's (rung J.1), the appearance's below it, and the order the
+    // sentence states holds
+    assert_eq!(read.last().copied(), Some(twist));
     assert!(
-        tendon < spring && spring < appearance,
-        "{tendon} {spring} {appearance}"
+        read.contains(&spring) && read.contains(&appearance),
+        "{read:?}"
+    );
+    assert!(
+        tendon < spring && spring < appearance && appearance < twist,
+        "{tendon} {spring} {appearance} {twist}"
     );
     let what = written.get("what").and_then(Json::as_str).unwrap();
     assert!(
         what.contains("crates/scene/src/normalize.rs: SPRING_SCENE_VERSION")
-            && what.contains("the newest of `scene_read`")
-            && what.contains("`color`"),
+            && what.contains("crates/scene/src/normalize.rs: APPEARANCE_SCENE_VERSION")
+            && what.contains("`color`")
+            && what.contains("a node's `twist` to the newest of `scene_read`"),
         "{what}"
     );
     // the writer is the library's (the owner's ruling on attempt 3's question 4): the sentence
@@ -697,6 +703,7 @@ fn the_written_versions_are_the_sentences() {
         "{what}"
     );
     println!(
-        "written {tendon}, a spring {spring}, a size or a colour {appearance} (the newest of {read:?})"
+        "written {tendon}, a spring {spring}, a size or a colour {appearance}, a twist {twist} (the \
+         newest of {read:?})"
     );
 }

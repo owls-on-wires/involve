@@ -174,10 +174,14 @@ const FORMATS: &[Constant] = &[
         // until a spring's size and the colours added a newer version; it names the spring's
         // constant by its source now, and `the_written_versions_are_the_sentences` holds the order.
         // It said `involve pack` wrote it: the writer is the scene crate's `Scene::to_json` (the
-        // owner's ruling on attempt 3's question 4); pack and run copy the file's version
+        // owner's ruling on attempt 3's question 4); pack and run copy the file's version.
+        // Rung J.1: a node's twist added a newer version, so the size and the colour name their
+        // constant by its source and the twist takes "the newest of `scene_read`" (the owner's
+        // ruling of 2026-11-30); `the_written_versions_are_the_sentences` holds the order
         "the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` \
          and no spring as; a spring raises it to `crates/scene/src/normalize.rs: \
-         SPRING_SCENE_VERSION`, and a spring's size or a `color` to the newest of `scene_read`. \
+         SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/normalize.rs: \
+         APPEARANCE_SCENE_VERSION`, and a node's `twist` to the newest of `scene_read`. \
          `involve pack` and `involve run` keep the version the file states",
         "crates/scene/src/normalize.rs: TENDON_SCENE_VERSION",
     ),
