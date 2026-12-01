@@ -4973,12 +4973,29 @@ impl Sleeve {
     /// ```
     ///
     /// K.4 holds its columns to these.
+    ///
+    /// Rung K.6: the run writes them, named by `meta.runners` as
+    /// `cord:k:body:guide` (the pass line's name, ruled by the owner on
+    /// 2026-12-01 over `cord:k`), so the runner is found by its `cord:k:`
+    /// prefix, whatever its body and guide; exactly one name may carry it.
     fn runner_col(&self, out: &Out, array: &str, k: usize) -> Vec<f64> {
         if out.run.arrays.contains_key(array) {
-            return out
+            let prefix = format!("{}:{k}:", self.cable);
+            let hits: Vec<usize> = out
                 .run
-                .a(array)
-                .col(out.run.idx("runners", &format!("{}:{k}", self.cable)));
+                .names("runners")
+                .iter()
+                .enumerate()
+                .filter(|(_, n)| n.starts_with(&prefix))
+                .map(|(i, _)| i)
+                .collect();
+            assert_eq!(
+                hits.len(),
+                1,
+                "{}: runner {prefix}* is not one name of meta.runners",
+                out.run.name
+            );
+            return out.run.a(array).col(hits[0]);
         }
         let cols = |a: &str| -> Vec<Vec<f64>> {
             (0..self.m()).map(|j| self.segment_col(out, a, j)).collect()
