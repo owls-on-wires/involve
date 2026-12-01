@@ -19,16 +19,16 @@ earlier output, and the Python engine is history.
 ## Quick start
 
 You need the binary for your platform and the examples, both from the
-release page (`involve-v1.8.0`):
+release page (`involve-v1.9.0`):
 
 | File | What |
 |---|---|
-| `involve-1.8.0-x86_64-unknown-linux-gnu` | Linux, x86-64 (static: any distribution) |
-| `involve-1.8.0-aarch64-unknown-linux-gnu` | Linux, arm64 (static) |
-| `involve-1.8.0-aarch64-apple-darwin` | macOS, Apple silicon |
-| `involve-1.8.0-x86_64-pc-windows-msvc.exe` | Windows, x86-64 |
-| `involve-1.8.0-examples.tar.gz` | five small example scenes and the ladder cases, each with its run |
-| `involve-1.8.0-docs.tar.gz` | the documentation, the folder `docs/` |
+| `involve-1.9.0-x86_64-unknown-linux-gnu` | Linux, x86-64 (static: any distribution) |
+| `involve-1.9.0-aarch64-unknown-linux-gnu` | Linux, arm64 (static) |
+| `involve-1.9.0-aarch64-apple-darwin` | macOS, Apple silicon |
+| `involve-1.9.0-x86_64-pc-windows-msvc.exe` | Windows, x86-64 |
+| `involve-1.9.0-examples.tar.gz` | seven small example scenes and the ladder cases, each with its run |
+| `involve-1.9.0-docs.tar.gz` | the documentation, the folder `docs/` |
 | `SHA256SUMS` | the checksums of all of the above |
 
 The steps below are for Linux x86-64; on another platform use its file's
@@ -40,14 +40,14 @@ downloaded the files into:
 
 ```
 sha256sum --check --ignore-missing SHA256SUMS
-chmod +x involve-1.8.0-x86_64-unknown-linux-gnu
-mv involve-1.8.0-x86_64-unknown-linux-gnu involve
+chmod +x involve-1.9.0-x86_64-unknown-linux-gnu
+mv involve-1.9.0-x86_64-unknown-linux-gnu involve
 ./involve version
 ```
 
 `sha256sum` prints `OK` for each file you have (on macOS: `shasum -a 256
 --check --ignore-missing SHA256SUMS`). `involve version` prints
-four lines: `involve 1.8.0`, the commit it was built from, the target, and
+four lines: `involve 1.9.0`, the commit it was built from, the target, and
 `gpu: none (static build, no probe)` (the solver runs on the CPU). On an
 x86-64 CPU older than about 2013 (no AVX2 and FMA) it says so instead and
 exits 69: see *Build from source*.
@@ -55,11 +55,12 @@ exits 69: see *Build from source*.
 **2. Unpack the examples.**
 
 ```
-tar -xzf involve-1.8.0-examples.tar.gz
+tar -xzf involve-1.9.0-examples.tar.gz
 ```
 
-This makes a folder `examples/` with five scenes (`capstan.iscene`,
-`hang.iscene`, `drum.iscene`, `stop.iscene`, `faults.iscene`), each with
+This makes a folder `examples/` with seven scenes (`capstan.iscene`,
+`hang.iscene`, `drum.iscene`, `stop.iscene`, `faults.iscene`,
+`twisted-string.iscene`, `sheath.iscene`), each with
 its run beside it (`capstan.isim`, ...), a folder `examples/ladders/`
 holding Involve's ladder cases (the mechanisms with known answers its
 tests hold the solver to), each a scene with its run beside it, and a
@@ -68,7 +69,7 @@ is one file holding a scene and its run. A run opens in the viewer
 without running anything: `./involve view examples/capstan.isim` (step
 4) shows the run shipped beside the scene. (From Involve 1.6.0.)
 
-`tar -xzf involve-1.8.0-docs.tar.gz` makes the folder `docs/`, the
+`tar -xzf involve-1.9.0-docs.tar.gz` makes the folder `docs/`, the
 documentation: start with `docs/README.md`.
 
 **3. Run one.**
@@ -497,7 +498,7 @@ ui/                 the web app (TypeScript, Vite, three.js; ui/README.md, ui/PR
 tests/smoke/        the fast tier's runs
 tests/design/       the design check's fixtures, a pair for each class
 tests/format/       a scene holding every field of the format (the format reference's test)
-examples/           five small scenes, one .iscene each with its run, .isim (examples/README.md;
+examples/           seven small scenes, one .iscene each with its run, .isim (examples/README.md;
                     tools/run_examples.sh writes the runs), and ladders/: each case of
                     tests/ladders/ packed as a scene with its run (the same script writes both)
 docs/               the documentation, shipped as its own asset; docs/README.md is its index
@@ -541,7 +542,7 @@ machines; here the arm64 binary runs under qemu
 
 ```
 $ involve version
-involve 1.8.0
+involve 1.9.0
 commit 0123456789ab
 target x86_64-unknown-linux-gnu
 gpu: none (static build, no probe)
