@@ -612,8 +612,8 @@ pub struct TooManyTwists {
 /// its cord's `color` (null when the scene gives none): what the app draws
 /// the twisted tube from, a twist having no colour of its own.  When the
 /// scene names a `bears_on` anywhere (rung K.7, [`has_bears_on`]), each
-/// ends with its own `bears_on` ([`bears_json`]); otherwise the answer is
-/// 1.9.0's byte for byte.
+/// ends with its own `bears_on` (as `bears_json` writes it); otherwise
+/// the answer is 1.9.0's byte for byte.
 ///
 /// # Errors
 ///
