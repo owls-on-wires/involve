@@ -7,8 +7,12 @@
 // `every_tendon_array_is_plotted_or_listed_with_its_reason`
 // (crates/involve/tests/outputs.rs), which reads the output crate's lists.
 import { describe, expect, it } from "vitest";
-import { NOT_PLOTTED, PLOTTED } from "./plotted";
-import { RAD_PER_TURN, quantityOptions, valueAt } from "./plot";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { NOT_PLOTTED, PLOTTED, RUNNER_PLOTTED } from "./plotted";
+import { RAD_PER_TURN, RUNNER_KINDS, quantityOptions, valueAt } from "./plot";
+import { LINE_KINDS, column } from "./export";
+import { units } from "./units";
 import type { JointBody } from "./readout";
 
 const bodies: JointBody[] = [
@@ -73,5 +77,73 @@ describe("PLOTTED against the plot's menu (F.6)", () => {
       expect(why.length, k).toBeGreaterThan(11);
       expect(Object.keys(PLOTTED), k).not.toContain(k);
     }
+  });
+});
+
+// Rung K.8 (1.10.0; the owner's ruling (a) on its question 4): a runner's
+// place, friction and normal force are plotted per runner and exported.
+// Their table, RUNNER_PLOTTED, is held here to the output crate's own list
+// (`RUNNER_FIELDS` in crates/output/src/tendon.rs, read as text: the Rust
+// test of PLOTTED does not read it yet) and to the menu.
+describe("RUNNER_PLOTTED against tendon.npz's runner arrays and the plot's menu (K.8)", () => {
+  const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
+  const m = /pub const RUNNER_FIELDS: \[&str; (\d+)\] = \[([^\]]*)\];/.exec(src);
+  const fields = m ? [...m[2]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!) : [];
+  const runners = [
+    { name: "rough:1:CoreRough:sleeve", cable: "rough", node: 1 },
+    { name: "rough:2:CoreRough:sleeve", cable: "rough", node: 2 },
+  ];
+  const opts = quantityOptions(bodies, [{ name: "rough" }], null, null, null, runners);
+
+  it("names every runner array tendon.npz writes, each as its own quantity, and no other", () => {
+    expect(m, "RUNNER_FIELDS in crates/output/src/tendon.rs").not.toBeNull();
+    expect(fields.length).toBe(Number(m![1]));
+    expect(Object.keys(RUNNER_PLOTTED).sort()).toEqual([...fields].sort());
+    for (const [a, kind] of Object.entries(RUNNER_PLOTTED)) expect(kind, a).toBe(a);
+    expect([...RUNNER_KINDS].sort()).toEqual([...fields].sort());
+    for (const a of fields) expect(Object.keys(PLOTTED).concat(Object.keys(NOT_PLOTTED)), a).not.toContain(a);
+  });
+
+  it("offers each runner's three, named by its cord and node, read from its own column", () => {
+    const shows: Record<keyof typeof RUNNER_PLOTTED, { words: RegExp; frame: number; want: number }> = {
+      runner_z: { words: /^rough, runner 2: place along its guide, mm$/, frame: 0.125, want: 125 },
+      runner_friction: { words: /^rough, runner 2: friction, N$/, frame: -0.75, want: -0.75 },
+      runner_normal: { words: /^rough, runner 2: normal force, N$/, frame: 2.5, want: 2.5 },
+    };
+    const offered = new Set(opts.map((o) => o.quantity.kind));
+    for (const k of RUNNER_KINDS) expect(offered.has(k), k).toBe(true);
+    const frame = { X: [], angle: [], cables: [], runners: { z: [0, shows.runner_z.frame], friction: [0, shows.runner_friction.frame], normal: [0, shows.runner_normal.frame] } };
+    for (const [kind, want] of Object.entries(shows)) {
+      const o = opts.find((x) => x.key === `${kind}:1`);
+      expect(o, kind).toBeDefined();
+      expect(o!.quantity.kind).toBe(kind);
+      expect(o!.label).toMatch(want.words);
+      expect(valueAt(o!.quantity, 0, 1, () => frame, () => 0, bodies)!).toBeCloseTo(want.want, 12);
+      // a frame without the series is a gap, never a zero
+      expect(valueAt(o!.quantity, 0, 1, () => ({ X: [], angle: [], cables: [] }), () => 0, bodies)).toBeNull();
+    }
+  });
+
+  it("exports each as a column in its unit, carried by its cord's selection", () => {
+    const u = units();
+    const heads = opts.filter((o) => o.key.endsWith(":0") && o.key.startsWith("runner_")).map((o) => column(o, bodies, u).header);
+    expect(heads).toEqual(["rough, runner 1: place along its guide (mm)", "rough, runner 1: friction (N)", "rough, runner 1: normal force (N)"]);
+    for (const k of RUNNER_KINDS) expect(LINE_KINDS).toContain(k);
+  });
+});
+
+describe("a sleeve's several segments in the menu (K.8)", () => {
+  it("names each by its segment where its cord has more than one, by its cord alone where it has one", () => {
+    const two = quantityOptions(bodies, [{ name: "rough" }, { name: "rope" }], null, null, [
+      { name: "rough:0", cable: "rough" },
+      { name: "rough:1", cable: "rough" },
+      { name: "rope:0", cable: "rope" },
+    ]);
+    const label = (k: string): string | undefined => two.find((o) => o.key === k)?.label;
+    expect(label("twist_angle:0")).toBe("rough, segment 0: twist, turns");
+    expect(label("twist_length:1")).toBe("rough, segment 1: twisted length, mm");
+    expect(label("twist_angle:2")).toBe("rope: twist, turns");
+    // no two options say the same
+    expect(new Set(two.map((o) => o.label)).size).toBe(two.length);
   });
 });

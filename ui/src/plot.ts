@@ -44,7 +44,23 @@ export type Quantity =
   | { kind: "spring_force"; spring: number }
   | { kind: "spring_length"; spring: number }
   | { kind: "twist_angle"; twist: number }
-  | { kind: "twist_length"; twist: number };
+  | { kind: "twist_length"; twist: number }
+  | { kind: "runner_z"; runner: number }
+  | { kind: "runner_friction"; runner: number }
+  | { kind: "runner_normal"; runner: number };
+
+/** A runner as the plot names it (rung K.8, 1.10.0): its cord's name and
+ *  its node, in the run's series order (tendon.npz `meta.runners`, the
+ *  store's `runnerNames`). */
+export interface PlotRunner {
+  name: string;
+  cable: string;
+  node: number;
+}
+
+/** A runner's three quantities (rung K.8; the owner's ruling (a) on K.8's
+ *  question 4: plotted per runner and exported). */
+export const RUNNER_KINDS = ["runner_z", "runner_friction", "runner_normal"] as const;
 
 /** A twisted segment as the plot names it (rung J.7, 1.9.0): its cord's
  *  name, in the run's series order (tendon.npz `meta.twists`, the store's
@@ -81,6 +97,10 @@ export function quantityKey(q: Quantity): string {
     case "twist_angle":
     case "twist_length":
       return `${q.kind}:${q.twist}`;
+    case "runner_z":
+    case "runner_friction":
+    case "runner_normal":
+      return `${q.kind}:${q.runner}`;
   }
 }
 
@@ -109,7 +129,7 @@ export function menuKey(opts: readonly QuantityOption[]): string {
  *  length after its cord's peers, every moving body's coordinate and
  *  speed, and where the run's joints are known (`meta`, null: none) each
  *  driven body's drive and each stop's force. */
-export function quantityOptions(bodies: JointBody[], cables: { name: string }[], meta: JointsMeta | null, springs: SpringsMeta | null = null, twists: readonly PlotTwist[] | null = null): QuantityOption[] {
+export function quantityOptions(bodies: JointBody[], cables: { name: string }[], meta: JointsMeta | null, springs: SpringsMeta | null = null, twists: readonly PlotTwist[] | null = null, runners: readonly PlotRunner[] | null = null): QuantityOption[] {
   const out: QuantityOption[] = [];
   const add = (quantity: Quantity, label: string): void => {
     out.push({ key: quantityKey(quantity), label, quantity });
@@ -126,9 +146,22 @@ export function quantityOptions(bodies: JointBody[], cables: { name: string }[],
   // a twisted segment by its cord's name (rung J.7: it is carried by its
   // cord, which names it everywhere in the viewer), its twist in turns and
   // its helix length in the settings' length, as a spring's
+  // a sleeve's several segments each by its segment too (rung K.8: a
+  // route of twisted segments over runners; its name `cable:k`)
   twists?.forEach((t, k) => {
-    add({ kind: "twist_angle", twist: k }, `${t.cable}: twist, turns`);
-    add({ kind: "twist_length", twist: k }, `${t.cable}: twisted length, ${coordinateUnit("slide")}`);
+    const many = twists.filter((x) => x.cable === t.cable).length > 1;
+    const who = many ? `${t.cable}, segment ${t.name.slice(t.name.lastIndexOf(":") + 1)}` : t.cable;
+    add({ kind: "twist_angle", twist: k }, `${who}: twist, turns`);
+    add({ kind: "twist_length", twist: k }, `${who}: twisted length, ${coordinateUnit("slide")}`);
+  });
+  // a runner by its cord and its node (rung K.8: carried by its cord, as
+  // a twisted segment is), its place along its guide in the settings'
+  // length, its friction and its normal force on the core in force
+  runners?.forEach((r, k) => {
+    const who = `${r.cable}, runner ${r.node}`;
+    add({ kind: "runner_z", runner: k }, `${who}: place along its guide, ${coordinateUnit("slide")}`);
+    add({ kind: "runner_friction", runner: k }, `${who}: friction, ${F}`);
+    add({ kind: "runner_normal", runner: k }, `${who}: normal force, ${F}`);
   });
   bodies.forEach((b, i) => {
     if (!hasJoint(b.kind)) return;
@@ -166,6 +199,10 @@ export interface PlotFrame {
    *  store's `twistNames` order (/api/turns?twists=1, rung J.6; decode.ts
    *  Frame's own field, rung J.7 plots it). */
   twists?: { angle: ArrayLike<number>; length: ArrayLike<number> };
+  /** Its runners' place (m), friction and normal force (N), in the
+   *  store's `runnerNames` order (/api/turns?runners=1, rung K.8; decode.ts
+   *  Frame's own field). */
+  runners?: { z: ArrayLike<number>; friction: ArrayLike<number>; normal: ArrayLike<number> };
 }
 
 /** The value of `q` at frame `i` (in the units shown), or null when the
@@ -226,6 +263,15 @@ export function valueAt(
     case "twist_length": {
       const v = f?.twists?.length[q.twist];
       return typeof v === "number" && Number.isFinite(v) ? shownCoordinate("slide", v) : null;
+    }
+    case "runner_z": {
+      const v = f?.runners?.z[q.runner];
+      return typeof v === "number" && Number.isFinite(v) ? shownCoordinate("slide", v) : null;
+    }
+    case "runner_friction":
+    case "runner_normal": {
+      const v = q.kind === "runner_friction" ? f?.runners?.friction[q.runner] : f?.runners?.normal[q.runner];
+      return typeof v === "number" && Number.isFinite(v) ? v : null;
     }
   }
 }
@@ -337,9 +383,12 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
     case "tension":
     case "stop":
     case "spring_force":
+    case "runner_friction":
+    case "runner_normal":
       return formatNewtons(v);
     case "spring_length":
     case "twist_length":
+    case "runner_z":
       return `${fmtNumber(v, "slide")} ${coordinateUnit("slide")}`;
     case "twist_angle":
       return `${fmtNumber(v)} ${Math.abs(v) === 1 ? "turn" : "turns"}`;
@@ -390,10 +439,13 @@ export function quantityScale(q: Quantity, bodies: JointBody[], s: RunScale, val
     case "tension":
     case "stop":
     case "spring_force":
+    case "runner_friction":
+    case "runner_normal":
       dim = force;
       break;
     case "spring_length":
     case "twist_length":
+    case "runner_z":
       dim = shownCoordinate("slide", size);
       break;
     case "twist_angle":

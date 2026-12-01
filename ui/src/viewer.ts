@@ -54,7 +54,8 @@ import { mouseButtons, type CameraAction, type CameraMove, type MouseScheme } fr
 import { chooseSegment, pickWinner } from "./pick";
 import { coil, coilSize, helixRadius, nearestOnSegment, springEnds, type CoilSize } from "./spring";
 import { springLooks } from "./api";
-import { springMarkColour } from "./components";
+import { runnerShown, springMarkColour } from "./components";
+import { COLLAR_RADII, COLLAR_WIDTH_RADII, collarMesh, nearestVertices, segmentChords, sleeveFrames, type RunnerInfo } from "./runner";
 import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
@@ -380,6 +381,14 @@ export class Viewer {
   // the fibres drawn (for the tests: twist.spec.ts draws the tube with and
   // without them and measures the pixels they change against the wall)
   private twistFibresOn = true;
+  // rung K.8 (1.10.0): the scene's runners (runner.ts, in `/api/nodes`'
+  // order, which is the run's series': the server refuses a file whose
+  // `meta.runners` is not the scene's), each laid at its place along its
+  // guide at the frame (null: not drawn) with the tube's axis and radius
+  // there, and drawn as a collar round its sleeve; the collars one mesh
+  private runnerInfo: RunnerInfo[] = [];
+  private runnerAt: ({ place: V3; centre: V3; u: V3; e1: V3; e2: V3; radius: number; colour: string } | null)[] = [];
+  private runnerMesh: THREE.Mesh | null = null;
   // rung N.7: the theme's colours (theme.ts), whether the grid is drawn,
   // the world's direction drawn up the screen (null: against gravity),
   // whether motion is reduced, and the camera's ease to a view under way
@@ -1030,6 +1039,9 @@ export class Viewer {
     this.twistFolds = [];
     this.twistColour = [];
     this.twistVerts = [];
+    this.dropRunnerMesh();
+    this.runnerInfo = [];
+    this.runnerAt = [];
     this.layTwistMarks();
     this.ropes = [];
     this.ropeNodes = [];
@@ -1825,7 +1837,7 @@ export class Viewer {
   /** The cords' materials cut too, when the section says so. */
   private applyCordClip(): void {
     const planes = this.cutting && this.section.cutCords ? [this.clipPlane] : [];
-    for (const o of [this.cables, this.hair, this.springMesh, this.twistMesh, this.twistLines]) {
+    for (const o of [this.cables, this.hair, this.springMesh, this.twistMesh, this.twistLines, this.runnerMesh]) {
       if (!o) continue;
       const m = o.material as THREE.Material;
       if ((m.clippingPlanes?.length ?? 0) !== planes.length) {
@@ -2005,12 +2017,13 @@ export class Viewer {
     this.routeOnly = routeOnly;
     // a cable mesh made anew has no planes yet
     this.applyCordClip();
-    // the event's place on its cord, laid with it (rung M.2)
-    if (this.eventMark?.cable !== null && this.eventMark?.cable !== undefined) this.layEventMark();
     // the springs with the cords: the same frame, the same pixel size
     this.laySprings(f);
-    // the twisted tubes with them (rung J.6)
+    // the twisted tubes with them (rung J.6), before the event's mark: a
+    // sleeve's runners are where its event marks (rung K.8)
     this.layTwists(f);
+    // the event's place on its cord, laid with it (rung M.2)
+    if (this.eventMark?.cable !== null && this.eventMark?.cable !== undefined) this.layEventMark();
   }
 
   /** How the cables are coloured (rung F.9): by their tension (a run's
@@ -2159,39 +2172,66 @@ export class Viewer {
 
   /** The scene's twisted segments to draw (rung J.6, 1.9.0; twist.ts), in
    *  `/api/nodes?twists=1`'s order, which is the run's series' (the server
-   *  refuses a file whose `meta.twists` is not the scene's).  Nothing is
-   *  framed again: the tubes join the view as drawn, as the springs do. */
-  setTwists(list: TwistInfo[]): void {
+   *  refuses a file whose `meta.twists` is not the scene's), and its
+   *  runners (rung K.8, runner.ts `runnersOf`, the runners' series'
+   *  order likewise).  Nothing is framed again: the tubes join the view as
+   *  drawn, as the springs do. */
+  setTwists(list: TwistInfo[], runners: RunnerInfo[] = []): void {
     this.twistInfo = list;
+    this.runnerInfo = runners;
     this.layTwists(this.current);
     this.needsRender = true;
   }
 
   /** Every twisted segment's tube at a frame (null: the scene's poses, at
-   *  the lay): placed by its first node's body's pose, its twist and length
-   *  the frame's series (a frame without them draws no tube: no silent lay
-   *  in its place), its slack's folds (`foldPlan`), its colour by its
-   *  stretch or its cord's (`sleeveColour`), and its fibres in a colour off
-   *  the tube's (`fibreColour`).  A tube on a body hidden, or of a cord
-   *  hidden, is hidden with it. */
+   *  the lay), cord by cord (runner.ts `sleeveFrames`): placed by its
+   *  nodes' bodies' poses, a runner at its place along its guide from the
+   *  frame's series and its angle chained from the segment before it
+   *  (rung K.8), its twist and length the frame's series (a frame without
+   *  them draws none of its cord's tubes: no silent lay in their place),
+   *  its slack's folds over its own span (`foldPlan`), its colour by its
+   *  stretch or its cord's (`sleeveColour`), and its fibres in a colour
+   *  off the tube's (`fibreColour`); each runner a collar round the tube
+   *  at its place.  A tube on a body hidden, or of a cord hidden, is
+   *  hidden with it, and the cord's runners with it. */
   private layTwists(f: Frame | null): void {
     const routeOnly = f === null;
-    this.twistAt = this.twistInfo.map((t, k) => {
-      if (this.cableVisible[t.cable_index] === false) return null;
-      const nodes = this.ropeNodes[t.cable_index];
-      if (!nodes) return null;
-      let angle: number | null = null;
-      let length: number | null = null;
-      if (f) {
-        angle = f.twists?.angle[k] ?? NaN;
-        length = f.twists?.length[k] ?? NaN;
-        if (!isFinite(angle) || !isFinite(length)) return null;
-      }
-      return sleeveAt(t, nodes, (i) => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i)), angle, length);
-    });
+    const pose = (i: number): BodyPose | null => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i));
+    const layPose = (i: number): BodyPose | null => this.poseAt(null, i);
+    this.twistAt = this.twistInfo.map(() => null);
+    const runnerPlace = new Map<string, V3>();
+    const byCable = new Map<number, number[]>();
+    this.twistInfo.forEach((t, k) => byCable.set(t.cable_index, [...(byCable.get(t.cable_index) ?? []), k]));
+    for (const [ci, ks] of byCable) {
+      if (this.cableVisible[ci] === false) continue;
+      const nodes = this.ropeNodes[ci];
+      if (!nodes) continue;
+      const order = [...ks].sort((a, b) => this.twistInfo[a]!.segment - this.twistInfo[b]!.segment);
+      let known = true;
+      const segs = order.map((k) => {
+        let angle: number | null = null;
+        let length: number | null = null;
+        if (f) {
+          angle = f.twists?.angle[k] ?? NaN;
+          length = f.twists?.length[k] ?? NaN;
+          if (!isFinite(angle) || !isFinite(length)) known = false;
+        }
+        return { twist: this.twistInfo[k]!, angle, length };
+      });
+      if (!known) continue;
+      const runnerZ = (node: number): number | null => {
+        if (!f) return null;
+        const ri = this.runnerInfo.findIndex((r) => r.cable_index === ci && r.node === node);
+        return ri < 0 ? NaN : (f.runners?.z[ri] ?? NaN);
+      };
+      const laid = sleeveFrames(segs, nodes, pose, layPose, runnerZ);
+      order.forEach((k, j) => (this.twistAt[k] = laid.frames[j] ?? null));
+      for (const [node, p] of laid.places) runnerPlace.set(`${ci}:${node}`, p);
+    }
     this.twistFolds = this.twistAt.map((a) => (a ? foldPlan(a.slack, a.radius, a.reach) : NO_FOLDS));
     this.twistColour = this.twistAt.map((a, k) => (a ? sleeveColour(this.twistInfo[k]!, a.stretch, this.cableBy, routeOnly, this.palette) : null));
     this.twistVerts = this.twistInfo.map(() => 0);
+    this.layRunners(runnerPlace);
     for (const o of [this.twistMesh, this.twistLines]) {
       if (!o) continue;
       this.world.remove(o);
@@ -2254,6 +2294,114 @@ export class Viewer {
     this.world.add(this.twistLines);
     this.applyCordClip();
     this.layTwistMarks();
+  }
+
+  private dropRunnerMesh(): void {
+    if (!this.runnerMesh) return;
+    this.world.remove(this.runnerMesh);
+    this.runnerMesh.geometry.dispose();
+    (this.runnerMesh.material as THREE.Material).dispose();
+    this.runnerMesh = null;
+  }
+
+  /** Each runner at the frame (rung K.8): its place (`places`, by its
+   *  cord's index and its node's, from `sleeveFrames`), the tube's axis
+   *  and basis there (the segment ending at it), and a collar round the
+   *  tube at it (runner.ts `collarMesh`, COLLAR_RADII of the tube's
+   *  radius, COLLAR_WIDTH_RADII wide) in the fibres' colour on the tube
+   *  before it.  None for a runner of a cord hidden, or whose place the
+   *  frame does not give. */
+  private layRunners(places: Map<string, V3>): void {
+    this.dropRunnerMesh();
+    this.runnerAt = this.runnerInfo.map((r) => {
+      if (!runnerShown(r, this.cableVisible)) return null;
+      const place = places.get(`${r.cable_index}:${r.node}`);
+      const k = this.twistInfo.findIndex((t) => t.cable_index === r.cable_index && t.segment + 1 === r.node);
+      const a = k < 0 ? null : this.twistAt[k];
+      const c = k < 0 ? null : this.twistColour[k];
+      if (!place || !a || !c) return null;
+      const centre: V3 = [a.centre[0] + a.u[0] * a.zb, a.centre[1] + a.u[1] * a.zb, a.centre[2] + a.u[2] * a.zb];
+      return { place, centre, u: a.u, e1: a.e1, e2: a.e2, radius: a.radius, colour: fibreColour(c.colour) };
+    });
+    const pos: number[] = [];
+    const nor: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    for (const r of this.runnerAt) {
+      if (!r) continue;
+      const m = collarMesh(r.centre, r.u, r.e1, r.e2, r.radius * COLLAR_RADII, r.radius, r.radius * COLLAR_WIDTH_RADII);
+      const base = pos.length / 3;
+      const rgb = new THREE.Color(r.colour).toArray([0, 0, 0]) as RGB;
+      for (let v = 0; v < m.position.length / 3; v++) {
+        pos.push(m.position[3 * v]!, m.position[3 * v + 1]!, m.position[3 * v + 2]!);
+        nor.push(m.normal[3 * v]!, m.normal[3 * v + 1]!, m.normal[3 * v + 2]!);
+        col.push(rgb[0], rgb[1], rgb[2]);
+      }
+      for (const i of m.index) idx.push(base + i);
+    }
+    if (!idx.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    this.runnerMesh = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    this.runnerMesh.frustumCulled = false;
+    this.runnerMesh.renderOrder = TWIST_ORDER;
+    this.world.add(this.runnerMesh);
+  }
+
+  /** The runner nearest the pointer on screen (rung K.8; picked as a
+   *  twisted tube is, `pickTwist`): within its collar's radius on screen
+   *  of its place on the axis, plus the pick's reach; of those the one in
+   *  front.  The collar is drawn over the tube, so a runner under the
+   *  pointer is chosen before the tube it sits on (main.ts pickAt). */
+  pickRunner(clientX: number, clientY: number): { runner: number; depth: number; offPx: number; radiusPx: number; radius: number; ends: number[] } | null {
+    if (!this.runnerAt.some((a) => a !== null)) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const cam = this.drawCamera;
+    cam.updateMatrixWorld();
+    this.world.updateMatrixWorld(true);
+    const m = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(this.world.matrixWorld);
+    const dv = new THREE.Matrix4().multiplyMatrices(cam.matrixWorldInverse, this.world.matrixWorld).elements;
+    const rootScale = this.root.scale.x;
+    let best: { runner: number; depth: number; offPx: number; radiusPx: number; radius: number; ends: number[] } | null = null;
+    this.runnerAt.forEach((a, k) => {
+      if (!a) return;
+      const v = new THREE.Vector4(a.centre[0], a.centre[1], a.centre[2], 1).applyMatrix4(m);
+      if (v.w <= 0) return;
+      const sx = ((v.x / v.w + 1) / 2) * rect.width;
+      const sy = ((1 - v.y / v.w) / 2) * rect.height;
+      const off = Math.hypot(clientX - rect.left - sx, clientY - rect.top - sy);
+      const depth = -(dv[2]! * a.centre[0] + dv[6]! * a.centre[1] + dv[10]! * a.centre[2] + dv[14]!);
+      const radius = a.radius * COLLAR_RADII * rootScale;
+      const radiusPx = radius / Math.max(this.pixelAtDepth(depth), 1e-12);
+      if (off > radiusPx + HOVER_PIXELS) return;
+      const bi = this.runnerInfo[k]?.body_index;
+      if (!best || depth < best.depth) best = { runner: k, depth, offPx: off, radiusPx, radius, ends: bi === null || bi === undefined ? [] : [bi] };
+    });
+    return best;
+  }
+
+  /** Runner `k` at the frame shown, for the tooltip (null: not drawn). */
+  runnerNow(k: number): { info: RunnerInfo; place: V3 } | null {
+    const a = this.runnerAt[k];
+    const info = this.runnerInfo[k];
+    return a && info ? { info, place: a.place } : null;
+  }
+
+  /** For the tests (rung K.8): each runner as drawn at the frame shown:
+   *  its name, cord and node, its place in the world (null: not drawn),
+   *  its place along the axis from the tube's centre, the collar's centre,
+   *  radius and colour, and the collars' vertices uploaded. */
+  runnersDrawn(): { runners: { name: string; cable: number; node: number; place: V3 | null; centre: V3 | null; radius: number | null; colour: string | null }[]; vertices: number } {
+    return {
+      runners: this.runnerInfo.map((r, k) => {
+        const a = this.runnerAt[k] ?? null;
+        return { name: r.name, cable: r.cable_index, node: r.node, place: a?.place ?? null, centre: a?.centre ?? null, radius: a ? a.radius * COLLAR_RADII : null, colour: a?.colour ?? null };
+      }),
+      vertices: this.runnerMesh ? this.runnerMesh.geometry.getAttribute("position").count : 0,
+    };
   }
 
   /** The twisted tubes marked (rung J.7, 1.9.0): the one the event chosen
@@ -3075,13 +3223,34 @@ export class Viewer {
     const rope = this.ropes[m.cable];
     if (!rope) return;
     const nodes = this.ropeNodes[m.cable] ?? null;
-    const segs = markedSegments(m, rope.place, rope.places, nodes);
+    let segs = markedSegments(m, rope.place, rope.places, nodes);
+    // a sleeve's segment (rung K.8): its own chords, between the vertices
+    // of the runners the solve put at its ends (runner.ts segmentChords)
+    const own = this.runnerInfo.map((r, k) => ({ r, at: this.runnerAt[k] })).filter((x) => x.r.cable_index === m.cable).sort((a, b) => a.r.node - b.r.node);
+    if (m.twist !== undefined && m.segment !== null && own.length) {
+      if (own.some((x) => !x.at)) segs = [];
+      else {
+        const splits = nearestVertices(rope.points, own.map((x) => x.at!.place)).map((v) => v.index);
+        const [from, to] = segmentChords(m.segment, splits, rope.points.length / 3);
+        segs = segs.filter((s) => s >= from && s < to);
+      }
+    }
     // the event's colour measured on the cord's (rung F.9, cordMarks): a
     // cable in the event's own colour gets a sleeve and dot that show on it
     const marks = this.cordMarksOf(m.cable);
     const ev = marks.event;
     const colour: RGB = [0, 0, 0];
     new THREE.Color(ev.colour).toArray(colour);
+    // a runner's event (runner_end, rung K.8): the dot at its place at the
+    // frame shown, where the solve has moved it along its guide
+    if (m.runner !== undefined) {
+      const at = this.runnerAt[m.runner];
+      if (!at) return;
+      const dot = this.dot([at.place[0], at.place[1], at.place[2]], marks.eventDot.colour, MARK_DOT_PX);
+      dot.userData.chosenAs = marks.eventDot.chosen;
+      this.eventDrawn.push(dot);
+      return;
+    }
     if (segs.length) {
       const t = new TubeBuffer();
       const r = Math.max(MARK_SLEEVE_RADII * (this.cordR0[m.cable] ?? 0), (MARK_SLEEVE_PX / 2) * this.pixelM);

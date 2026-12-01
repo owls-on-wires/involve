@@ -511,6 +511,11 @@ export function cableReadout(o: {
    *  twist (rad) and helix length (m) from the run's series, null where
    *  not read, and its rest length at the lay. */
   twists?: readonly { segment: number; angle: number | null; length: number | null; rest: number | null }[];
+  /** Its runners at the frame (rung K.8, 1.10.0: a runner is read out
+   *  with its cord, which carries it): each one's node, place along its
+   *  guide (m), normal force and friction (N) from the run's series, null
+   *  where not read. */
+  runners?: readonly { node: number; z: number | null; normal: number | null; friction: number | null }[];
 }): ElementReadout {
   const lines: string[] = [];
   const values: ElementValue[] = [];
@@ -535,6 +540,13 @@ export function cableReadout(o: {
     lines.push(`twisted segment ${t.segment}: ${turns !== null ? `${Number(turns.toPrecision(3))} ${Math.abs(turns) === 1 ? "turn" : "turns"}` : "-"}, length ${ok(t.length) ? fmtLength(t.length) : "-"}${state}`);
     values.push({ label: `twist ${t.segment}`, value: turns, fmt: (v) => `${Number(v.toPrecision(3))} turns` });
     values.push({ label: `twisted length ${t.segment}`, value: ok(t.length) ? t.length : null, fmt: (v) => fmtLength(v) });
+  }
+  for (const r of o.runners ?? []) {
+    const ok = (v: number | null): v is number => v !== null && Number.isFinite(v);
+    lines.push(`runner ${r.node}: z ${ok(r.z) ? fmtLength(r.z) : "-"}, normal force ${ok(r.normal) ? formatNewtons(r.normal) : "-"}, friction ${ok(r.friction) ? formatNewtons(r.friction) : "-"}`);
+    values.push({ label: `runner ${r.node} place`, value: ok(r.z) ? r.z : null, fmt: (v) => fmtLength(v) });
+    values.push({ label: `runner ${r.node} normal force`, value: ok(r.normal) ? r.normal : null, fmt: formatNewtons });
+    values.push({ label: `runner ${r.node} friction`, value: ok(r.friction) ? r.friction : null, fmt: formatNewtons });
   }
   return { title: `${o.name} (cable)`, lines, values };
 }

@@ -1,5 +1,6 @@
 import { fmtLength } from "./units";
 import { describe, expect, it } from "vitest";
+import { formatNewtons } from "./tension";
 import { elementCompareLines } from "./compare";
 import { setUnits, units } from "./units";
 import { bodyForces, cableReadout, springReadout, coordinate, fmtDrive, forcesWhy, fmtNumber, parseJoints, rate, readout, shownCoordinate, type JointBody, type JointsMeta } from "./readout";
@@ -176,6 +177,13 @@ describe("a cable's read-out (rung F.8)", () => {
     expect(taut.lines[2]).toBe(`twisted segment 0: 0.25 turns, length ${fmtLength(0.4)}, stretch 1.333`);
     const unread = cableReadout({ name: "sleeve", scene: false, tension: null, slack: false, length: null, limit: null, twists: [{ segment: 0, angle: null, length: null, rest: null }] });
     expect(unread.lines[2]).toBe("twisted segment 0: -, length -");
+  });
+  // rung K.8 (1.10.0): a sleeve's runners are read out with their cord
+  it("a sleeve: each runner's place, normal force and friction after its twisted segments", () => {
+    const r = cableReadout({ name: "rough", scene: false, tension: 25, slack: false, length: { total: 0.44, stored: 0 }, limit: null, runners: [{ node: 1, z: 0.1, normal: 2.5, friction: -0.75 }, { node: 2, z: null, normal: null, friction: null }] });
+    expect(r.lines.slice(2)).toEqual([`runner 1: z ${fmtLength(0.1)}, normal force ${formatNewtons(2.5)}, friction ${formatNewtons(-0.75)}`, "runner 2: z -, normal force -, friction -"]);
+    expect(r.values.map((v) => v.label).slice(2)).toEqual(["runner 1 place", "runner 1 normal force", "runner 1 friction", "runner 2 place", "runner 2 normal force", "runner 2 friction"]);
+    expect(r.values[2]!.value).toBe(0.1);
   });
   it("a scene alone: no tension, the length as laid", () => {
     const r = cableReadout({ name: "c", scene: true, tension: null, slack: false, length: { total: 0.1, stored: 0 }, limit: 10 });

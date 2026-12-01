@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { NodeInfo, RunEvent } from "./api";
 import { eventLine, rowValues } from "./events";
 import { fmtLength } from "./units";
+import { formatNewtons } from "./tension";
 import { boxEdges, eventMark, markWords, markedPoint, markedSegments, nodePoints, type MarkNames } from "./eventmark";
 import type { Place } from "./rope";
 
@@ -162,5 +163,47 @@ describe("a twisted segment's event (twist_slack, rung J.7)", () => {
       `170.000 ms  twist_slack  sleeve/Ring: cord sleeve's twisted segment 0 went slack: its helix shorter than its rest length, length ${fmtLength(slack.values.length)}, rest ${fmtLength(slack.values.rest)}, slack ${fmtLength(slack.values.slack)}`,
     );
     expect(rowValues(slack.values, slack)[0]).toBe("cord sleeve's twisted segment 0 went slack: its helix shorter than its rest length");
+  });
+});
+
+// Rung K.8 (1.10.0): a runner at its track's end (`runner_end`, crates/
+// monitors route.rs: on its cord and its guide's body, with `node`,
+// `runner`, `end`, `z`, `friction` and `normal`).  Its node is a runner, so
+// its mark names the runner and its dot is the runner's place at the frame
+// shown (viewer.ts), not a point of the polyline: a sleeve's polyline is
+// its segments' helices, no point a node.  On tests/ladders/sleeve_bunch's
+// rough sleeve, read from there.
+describe("a runner's event (runner_end, rung K.8)", () => {
+  const REPO = path.resolve(__dirname, "..", "..");
+  const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "sleeve_bunch", "scene.json"), "utf8"));
+  const cord = scene.tendons.cables[0];
+  const bodies: string[] = scene.bodies.map((b: { name: string }) => b.name);
+  const nodes: NodeInfo[] = cord.nodes.map((n: { type: NodeInfo["type"]; body: string; point: [number, number, number] }) => ({ type: n.type, body: n.body, body_index: bodies.indexOf(n.body), point: n.point }));
+  const runners = nodes.flatMap((n, k) => (n.type === "runner" ? [{ cable_index: 0, node: k }] : []));
+  const twists = nodes.slice(0, -1).map((_, k) => ({ cable_index: 0, segment: k }));
+  const names: MarkNames = { bodies, cables: [cord.name], starts: [null], nodes: [nodes], twists, runners };
+  const last = runners[runners.length - 1]!.node;
+  const guide = scene.bodies[bodies.indexOf(nodes[last]!.body)].guides[0];
+  const end = { t: 0.3, kind: "runner_end", cable: null, body: nodes[last]!.body, where: `${cord.name}/${nodes[last]!.body}`, values: { node: last, runner: `${cord.name}:${last}:${nodes[last]!.body}:${guide.name}`, end: "z1", z: guide.z1, friction: -0.25, normal: 1.5 }, cord: cord.name };
+
+  it("names the runner, not a point of the polyline, its body being the node's own", () => {
+    const m = eventMark(end, names)!;
+    expect(m).toEqual({ body: null, cable: 0, segment: null, node: last, point: null, runner: runners.length - 1 });
+    // its dot is the viewer's, at the runner's place: no polyline point
+    expect(markedPoint(m, nodes, 500)).toBeNull();
+    expect(markWords(m, bodies, [cord.name])).toBe(`marked in the view: ${cord.name}, its runner at node ${last}`);
+    // a run whose runners are not known: the node, as any node's event
+    expect(eventMark(end, { ...names, runners: undefined })!.runner).toBeUndefined();
+  });
+
+  it("reads as a sentence, its place a length and its forces forces in the settings' units", () => {
+    expect(eventLine("300.000 ms", end)).toBe(
+      `300.000 ms  runner_end  ${end.where}: cord ${cord.name}'s runner at node ${last} reached its track's end z1, runner ${end.values.runner}, z ${fmtLength(guide.z1)}, friction ${formatNewtons(-0.25)}, normal ${formatNewtons(1.5)}`,
+    );
+  });
+
+  it("a twisted segment's event on a sleeve names that segment's twist", () => {
+    const slack = { t: 0.2, kind: "twist_slack", cable: null, body: nodes[2]!.body, where: `${cord.name}/${nodes[2]!.body}`, values: { segment: 2, length: 0.09, rest: 0.1, slack: 0.01 }, cord: cord.name };
+    expect(eventMark(slack, names)!.twist).toBe(2);
   });
 });

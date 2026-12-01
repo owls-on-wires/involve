@@ -23,7 +23,8 @@ import { clickChooses, cordOrSpring, pickWinner } from "./pick";
 import { SELECTION_KINDS, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, READOUT_HINT, type Selection, type SelectionKind } from "./selection";
 import { springTip } from "./spring";
 import { stretchLegend, stretchWords, twistTip, type TwistInfo } from "./twist";
-import { COLUMN_KINDS, columnColours, columnSections, hovered as hoveredOf, springWords, twistWords, twistsOf, type ColumnKind } from "./components";
+import { COLUMN_KINDS, columnColours, columnSections, cordRunners, hovered as hoveredOf, springWords, twistWords, twistsOf, type ColumnKind } from "./components";
+import { readingAt, runnerTip, runnersOf, type RunnerInfo } from "./runner";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
 import { eventFrame, eventFramePoints, eventState } from "./eventframe";
@@ -44,7 +45,7 @@ import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT, NO_LOAD_TEXT, SCENE_COLOURS_TEXT,
 import { canCarry, clampOffset, defaultReference, describe, offsetValueText, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
 import { axisSum, bodyCoordinate, bodyForces, cableReadout, coordinateMagnitude, forcesWhy, kindWords, rateFloor, readout, solverRate, speedAt, springReadout, type ElementReadout, type JointBody, type Readout, type ReadoutScales } from "./readout";
-import { fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotLimits, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type PlotLimit, type PlotTwist, type Quantity, type RunScale } from "./plot";
+import { fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotLimits, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type PlotLimit, type PlotRunner, type PlotTwist, type Quantity, type RunScale } from "./plot";
 import { Viewer } from "./viewer";
 
 // Meshes fetched at once: the server decimates a big STL on first request
@@ -115,6 +116,10 @@ interface State {
   // rung J.6 (1.9.0): the scene's twisted segments (/api/nodes?twists=1),
   // each drawn as its fabric's tube and named under the pointer
   twists: TwistInfo[];
+  // rung K.8 (1.10.0): the scene's runners (runner.ts runnersOf, from the
+  // cords' nodes), each drawn as a collar at its place on its sleeve and
+  // named under the pointer
+  runners: RunnerInfo[];
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, timeStep: null, frame: 0, want: 0,
@@ -122,7 +127,7 @@ const S: State = {
   error: null, asked: null, meshNote: null, meshNoteError: false,
   selection: null, plotAuto: false, viewHover: null, rowHover: null, plot: null, eventShown: null,
   markNames: null, ruler: RULER_OFF, loop: false, pin: null, springs: [],
-  springRowHover: null, springViewHover: null, twists: [],
+  springRowHover: null, springViewHover: null, twists: [], runners: [],
 };
 
 // ---- status line ---------------------------------------------------------
@@ -465,14 +470,14 @@ function cableWords(el: HTMLElement, c: RunSummary["cables"][number], j: number)
   const lim = overloadLimit(c);
   // rung J.7: a cord carrying a twisted segment says so (components.ts
   // twistWords): its row is the twist's, shown, hidden and chosen with it
-  const tw = twistWords(twistsOf(S.twists, j).map((k) => S.twists[k]!), (m) => fmtLength(m));
+  const tw = twistWords(twistsOf(S.twists, j).map((k) => S.twists[k]!), (m) => fmtLength(m), cordRunners(S.runners, j).map((k) => S.runners[k]!));
   const peak = [c.tension_max !== null ? `peak ${formatNewtons(c.tension_max)}` : "", lim !== null ? `limit ${formatNewtons(lim)}` : "", tw.detail].filter((x) => x).join(", ");
   el.innerHTML = `${esc(c.name)}<span class="component-kind">${esc(peak)}</span>`;
   el.title = `${c.name}: ${c.points ?? "?"} points, diameter ${c.diameter !== null ? `${fmtLengthNumber(c.diameter)} ${units().length}` : "?"}` +
     (c.break_load ? `, break load ${formatNewtons(c.break_load)}` : "") +
     (lim !== null && c.safety_factor !== null && c.safety_factor !== 1 ? ` over a safety factor of ${c.safety_factor}` : "") +
     (tw.title ? `, ${tw.title}` : "") +
-    `, ${colourWords(useOf("cables", j))}. Click to read its tension and length${tw.title ? ", its twist and twisted length" : ""}`;
+    `, ${colourWords(useOf("cables", j))}. Click to read its tension and length${tw.title ? ", its twist and twisted length" : ""}${cordRunners(S.runners, j).length ? ", its runners' place, friction and normal force" : ""}`;
 }
 
 /** The cords' and springs' rows written again (a unit changed); the
@@ -552,6 +557,29 @@ function twistPlotIndices(j: number): number[] {
   const names = S.store?.twistNames ?? [];
   return twistsOf(S.twists, j)
     .map((k) => names.indexOf(S.twists[k]!.name))
+    .filter((i) => i >= 0);
+}
+
+/** The run's runners as the plot names them (rung K.8, plot.ts
+ *  PlotRunner), in the series' order (the store's `runnerNames`, the
+ *  first answer's `meta.runners`), each matched by name to the scene's
+ *  (S.runners) for its cord and node; null while the series has not named
+ *  them (not come yet, none, or refused). */
+function plotRunners(): PlotRunner[] | null {
+  const names = S.store?.runnerNames;
+  if (!names) return null;
+  return names.map((name) => {
+    const r = S.runners.find((x) => x.name === name);
+    return { name, cable: r?.cable ?? name, node: r?.node ?? -1 };
+  });
+}
+
+/** Cord `j`'s runners by their index in the plot's series (rung K.8; none
+ *  where it carries none or the series does not name them). */
+function runnerPlotIndices(j: number): number[] {
+  const names = S.store?.runnerNames ?? [];
+  return cordRunners(S.runners, j)
+    .map((k) => names.indexOf(S.runners[k]!.name))
     .filter((i) => i >= 0);
 }
 
@@ -837,7 +865,7 @@ function setupPopup(): void {
  *  nothing or the last selection's default; the user's choice kept. */
 function applyPlotDefault(): void {
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists()) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners()) : [];
   const keys = new Set(opts.map((o) => o.key));
   const next = plotAfterSelect(S.selection, S.plot, S.plotAuto, (k) => keys.has(k), springPlotIndex);
   const same = next.plot === null ? S.plot === null : S.plot !== null && quantityKey(S.plot) === quantityKey(next.plot);
@@ -1015,7 +1043,15 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     });
     const whole = twists.length === 1 && S.markNames?.nodes[sel.index]?.length === 2 ? twists[0]!.length : null;
     if (whole !== null) length = { total: whole, stored: 0 };
-    return cableReadout({ name: c.name, scene, tension: T, slack: T !== null && viewer.tensionScale.isSlack(T), length, limit: overloadLimit(c), twists: scene ? [] : twists });
+    // rung K.8: and its runners, from the run's runners' series
+    const rnames = st?.runnerNames ?? [];
+    const runners = cordRunners(S.runners, sel.index).map((k) => {
+      const r = S.runners[k]!;
+      const at = readingAt(f ?? undefined, rnames.indexOf(r.name));
+      const num = (v: number | undefined): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+      return { node: r.node, z: num(at?.z), normal: num(at?.normal), friction: num(at?.friction) };
+    });
+    return cableReadout({ name: c.name, scene, tension: T, slack: T !== null && viewer.tensionScale.isSlack(T), length, limit: overloadLimit(c), twists: scene ? [] : twists, runners: scene ? [] : runners });
   }
   const s = S.springs[sel.index];
   if (!s) return null;
@@ -1442,11 +1478,13 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   if (gen !== S.generation) return;
   S.springs = nd.springs ?? [];
   S.twists = nd.twists ?? [];
+  // and its runners, nodes of its cords (rung K.8)
+  S.runners = runnersOf(nd.cables);
   // a cord's row names the twist it carries (rung J.7)
   refreshCableWords();
   const ropeNodes = ropeNodesOf(run, nd);
   // and an event on a twisted segment names it (rung J.7, eventmark.ts)
-  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists };
+  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists, runners: S.runners };
   const n = run.kind === "trajectory" ? run.time.frames : 0;
   S.axis = n ? new TimeAxis(n, run.time.t, run.time.t0, run.time.t1) : null;
   // the frames' step, which says how many decimals a time needs (units.ts)
@@ -1465,7 +1503,8 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     // springs (rung F.6: a spring's force and length, plotted and exported)
     const springs = S.springs.length > 0;
     // and the twisted segments' twist and length (rung J.6: the tube's)
-    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0);
+    // and the runners' places with them (rung K.8: a sleeve's sections)
+    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0, S.runners.length > 0);
     S.store = store;
     let shownError: string | null = null;
     // the stroke's debt made once, at its last chunk (onChange runs on
@@ -1519,7 +1558,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   // not move for them (they are not in its bounds)
   viewer.setSprings(S.springs);
   // the twisted tubes likewise (rung J.6)
-  viewer.setTwists(S.twists);
+  viewer.setTwists(S.twists, S.runners);
   fillSectionRefs();
   viewer.setGlyphs(glyphPlan(run, nd), run.cables.map((c) => c.diameter ?? 0));
   syncSection();
@@ -2086,7 +2125,7 @@ track.addEventListener("pointermove", (ev) => {
 function fillPlotOptions(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists()) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners()) : [];
   const key = menuKey(opts);
   if (sel.dataset.key !== key) {
     sel.dataset.key = key;
@@ -2289,7 +2328,7 @@ function setupPlot(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   sel.addEventListener("change", () => {
     const run = S.run;
-    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists()).find((x) => x.key === sel.value) : undefined;
+    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners()).find((x) => x.key === sel.value) : undefined;
     S.plot = o?.quantity ?? null;
     // the user's own choice: a selection never replaces it (rung F.8)
     S.plotAuto = false;
@@ -2423,7 +2462,7 @@ let tapped = false;
  *  the cords and, where both are under the pointer, the one it is on as
  *  drawn, or in front, wins (pick.ts, cordOrSpring); then the body as a
  *  cord meets it. */
-function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; twist?: ReturnType<Viewer["pickTwist"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
+function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; twist?: ReturnType<Viewer["pickTwist"]>; runner?: ReturnType<Viewer["pickRunner"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
   const near = viewer.pick(x, y);
   const spring = viewer.pickSpring(x, y);
   if (spring && cordOrSpring(near, spring) === "spring") {
@@ -2433,6 +2472,18 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
     const w = pickWinner(spring, body);
     const chooses = clickChooses(w, null, body, { kind: "spring", index: spring.spring });
     return w === "cord" ? { cord: null, spring, body: null, chooses, hit: body } : { cord: null, spring: null, body: body?.body ?? null, chooses, hit: body };
+  }
+  // a runner (rung K.8): its collar lies over its sleeve, so it is picked
+  // before the tube and the cord's line on it, by the coil's rule against
+  // another cord; then the body as a cord meets it.  A click chooses its
+  // cord, as the tube's does
+  const runner = viewer.pickRunner(x, y);
+  const rOwn = runner ? S.runners[runner.runner] : undefined;
+  if (runner && rOwn && (near?.cable === rOwn.cable_index || cordOrSpring(near, runner) === "spring")) {
+    const body = viewer.pickBodyHit(x, y);
+    const w = pickWinner(runner, body);
+    const chooses = clickChooses(w, null, body, { kind: "cable", index: rOwn.cable_index });
+    return w === "cord" ? { cord: null, spring: null, runner, body: null, chooses, hit: body } : { cord: null, spring: null, body: body?.body ?? null, chooses, hit: body };
   }
   // a twisted tube (rung J.6): picked as a spring's coil is, against the
   // cords by the same rule (pick.ts, cordOrSpring), except its own cord's
@@ -2481,7 +2532,7 @@ function updateTooltip(): void {
     rulerHover();
     return;
   }
-  const { cord: hit, spring, twist, body } = pickAt(mouse.x, mouse.y);
+  const { cord: hit, spring, twist, runner, body } = pickAt(mouse.x, mouse.y);
   setViewHover(body);
   // the spring under the pointer marks its row too (rung F.5)
   setSpringViewHover(spring ? spring.spring : null);
@@ -2492,6 +2543,20 @@ function updateTooltip(): void {
     const t = springTip(sp, spring.length, (m) => fmtLength(m), formatNewtons, viewer.springSize(spring.spring), viewer.thickness);
     // its colour where it names the kind (rung F.9)
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("springs", spring.spring))].map(esc).join("<br>")}`;
+    tip.hidden = false;
+    const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
+    tip.style.left = `${at.left}px`;
+    tip.style.top = `${at.top}px`;
+    return;
+  }
+  const rn = runner ? viewer.runnerNow(runner.runner) : null;
+  if (runner && rn) {
+    // a runner (rung K.8): its cord, its node, body and guide, its place
+    // along the guide, its normal force and its friction (runner.ts), the
+    // run's series at the frame shown (a scene alone: where it is laid)
+    const series = S.store?.runnerNames ? S.store.runnerNames.indexOf(rn.info.name) : -1;
+    const t = runnerTip(rn.info, viewer.current ? readingAt(viewer.current, series) : null, (m) => fmtLength(m), formatNewtons);
+    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${t.lines.map(esc).join("<br>")}`;
     tip.hidden = false;
     const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
     tip.style.left = `${at.left}px`;
@@ -2877,9 +2942,14 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
     if (q.kind === "stop") return null;
     // a twisted segment's is its cord's (rung J.7: it has none of its own)
     if (q.kind === "twist_angle" || q.kind === "twist_length") return decodeColor(S.twists.find((t) => t.name === S.store?.twistNames?.[q.twist])?.color);
+    // a runner's is its cord's too (rung K.8)
+    if (q.kind === "runner_z" || q.kind === "runner_friction" || q.kind === "runner_normal") {
+      const r = S.runners.find((x) => x.name === S.store?.runnerNames?.[q.runner]);
+      return r ? decodeColor(run.cables[r.cable_index]?.color) : null;
+    }
     return decodeColor(run.bodies[q.body]?.color);
   };
-  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists()), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices), colourOf);
+  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners()), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices, runnerPlotIndices), colourOf);
 }
 
 /** The table as text and its file's name, or null when it has no
@@ -2892,7 +2962,7 @@ function tableNow(kind: TableKind): { name: string; text: string } | null {
   if (!run || !ax || !st || !cols.length) return null;
   const bodies = jointBodies();
   const text = tableCsv(cols, ax.frames, (k) => ax.time(k), ax.t1 - ax.t0, units(), (c, k) => valueAt(c.quantity, k, ax.frames, (j) => st.plotFrame(j), (j) => ax.time(j), bodies, st.jointsMeta));
-  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists());
+  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists(), plotRunners());
   const plotted = S.plot ? (opts.find((o) => o.key === quantityKey(S.plot!)) ?? null) : null;
   return { name: tableName(run.name, kind, plotted), text };
 }
@@ -3682,6 +3752,12 @@ window.__involve = {
   // rung J.6: the twisted segments as drawn at the frame shown, and as the
   // server gave them; the store's series' names and refusal
   twists: () => ({ drawn: viewer.twistsDrawn(), info: S.twists, names: S.store?.twistNames ?? null, error: S.store?.twistsError ?? null }),
+  // rung K.8: the runners as drawn at the frame shown (their places and
+  // collars), as the scene names them, the series' names and its refusal;
+  // the frame's own readings; and each cord's polyline at the frame (the
+  // run's points: a sleeve's runners are vertices of it)
+  runners: () => ({ drawn: viewer.runnersDrawn(), info: S.runners, names: S.store?.runnerNames ?? null, error: S.store?.runnersError ?? null, frame: viewer.current?.runners ?? null }),
+  cordPoints: (j: number) => Array.from(viewer.current?.cables[j]?.points ?? []),
   // the tubes' fibres shown or hidden (twist.spec.ts measures their drawn
   // contrast against the wall)
   twistFibres: (on: boolean) => viewer.showTwistFibres(on),
@@ -3847,7 +3923,7 @@ window.__involve = {
   pickAt: (x: number, y: number) => {
     const r = pickAt(x, y);
     // rung J.7: and the twisted tube under it (pickTwist), which chooses its cord
-    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, twist: r.twist?.twist ?? null, body: r.body, chooses: r.chooses };
+    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, twist: r.twist?.twist ?? null, runner: r.runner?.runner ?? null, body: r.body, chooses: r.chooses };
   },
   rulerClick: (x: number, y: number) => rulerClick(x, y),
   rulerSnap: (x: number, y: number) => rulerSnap(x, y),

@@ -88,6 +88,16 @@ const FLAG_WORDS: Record<string, [string, string]> = {
  *  settings' length (`slack` one of LENGTHS).  Null for every other kind,
  *  or for a run-out without its segment and node. */
 export function eventSentence(e: { kind: string; where: string; values: Record<string, number | string | boolean | null> }): string | null {
+  // a runner at its track's end (rung K.6's `runner_end`, said since rung
+  // K.8): its cord, its node and which end, "cord rough's runner at node
+  // 3 reached its track's end z1"; its place, friction and normal force
+  // follow in the settings' units (RUNNER_UNITS)
+  if (e.kind === "runner_end") {
+    const node = e.values.node;
+    const end = e.values.end;
+    if (node === undefined || node === null || typeof end !== "string" || end === "") return null;
+    return `cord ${e.where.split("/")[0] ?? ""}'s runner at node ${String(node)} reached its track's end ${end}`;
+  }
   if (e.kind === "twist_slack") {
     const seg = e.values.segment;
     if (seg === undefined || seg === null) return null;
@@ -103,7 +113,12 @@ export function eventSentence(e: { kind: string; where: string; values: Record<s
 
 /** The keys an event's sentence says (`eventSentence`), left out of its
  *  values after it. */
-const SAID: Record<string, readonly string[]> = { route_run_out: ["segment", "node"], twist_slack: ["segment"] };
+const SAID: Record<string, readonly string[]> = { route_run_out: ["segment", "node"], twist_slack: ["segment"], runner_end: ["node", "end"] };
+
+/** A `runner_end`'s values (rung K.8): its place along the guide a length,
+ *  its friction and normal force forces, in the settings' units; kept to
+ *  the kind, so another kind's `z` or `normal` reads as it did. */
+const RUNNER_UNITS: Record<string, "length" | "force"> = { z: "length", friction: "force", normal: "force" };
 
 /** An event's values in words, its sentence first where its kind has one
  *  (`eventSentence`), the keys the sentence says left out. */
@@ -145,6 +160,9 @@ export function eventValueWords(key: string, v: number | string | boolean | null
     return w ? w[flag ? 0 : 1] : `${key}: ${flag ? "yes" : "no"}`;
   }
   if (typeof v === "number" && Number.isFinite(v)) {
+    const ru = kind === "runner_end" ? RUNNER_UNITS[key] : undefined;
+    if (ru === "length") return `${key} ${fmtLength(v)}`;
+    if (ru === "force") return `${key} ${formatNewtons(v)}`;
     if (FORCES.has(key)) return `${key} ${formatNewtons(v)}`;
     if (LENGTHS.has(key)) return `${key} ${fmtLength(v)}`;
     // an angle as fmtAngle gives it, so "in 0 deg" and "out 90 deg" read

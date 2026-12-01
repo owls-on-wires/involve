@@ -7,7 +7,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { RunSummary, SpringInfo } from "./api";
-import { CARRIED, COLUMN_KINDS, SPRING_MARK_STEP, carriedBy, carriers, columnColours, columnSections, elementKinds, hovered, sectionTitle, springMarkColour, springWords, twistShown, twistWords, twistsOf, unlisted } from "./components";
+import { CARRIED, COLUMN_KINDS, SPRING_MARK_STEP, carriedBy, carriers, columnColours, columnSections, cordRunners, elementKinds, hovered, runnerShown, sectionTitle, springMarkColour, springWords, twistShown, twistWords, twistsOf, unlisted } from "./components";
+import { runnersOf as runnersOfScene } from "./runner";
 import type { TwistInfo } from "./twist";
 import * as path from "node:path";
 import { formatStiffness } from "./spring";
@@ -212,5 +213,55 @@ describe("a twisted segment, carried by its cord", () => {
     expect(w.detail).toBe("twisted");
     expect(w.title).toBe(`twisted segment 0: ${tw.turns} turns laid at radius ${tw.radius * 1000} mm about ${info.body}'s axis, drawn as a tube`);
     expect(twistWords([], String)).toEqual({ detail: "", title: "" });
+  });
+});
+
+// Rung K.8 (1.10.0): a sleeve's runners are carried by its cord as its
+// twisted segments are: no list of their own in the answers (they are
+// nodes of the cord's route), shown and hidden with the cord's row, the
+// whole cord, and counted in its row's title.  The sleeve is
+// tests/ladders/sleeve_bunch's, read from there.
+describe("a sleeve's runners, carried by its cord", () => {
+  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "sleeve_bunch", "scene.json"), "utf8"));
+  const cables = (scene.tendons.cables as { name: string; nodes: { type: string; body: string; point: [number, number, number] }[] }[]).map((c) => ({
+    name: c.name,
+    nodes: c.nodes.map((n) => {
+      const body = scene.bodies.find((b: { name: string }) => b.name === n.body);
+      const g = body.guides?.[0];
+      return n.type === "runner"
+        ? { type: "runner" as const, body: n.body, body_index: null, point: n.point, guide: { name: g.name, axis: g.axis, point: g.point, radius: g.radius, z0: g.z0, z1: g.z1 }, z: n.point[2] - g.point[2] }
+        : { type: "end" as const, body: n.body, body_index: null, point: n.point };
+    }),
+  }));
+  const runners = runnersOfScene(cables);
+  const each = cables.map((c) => c.nodes.filter((n) => n.type === "runner").length);
+
+  it("are no kind of the answers: the column lists none, and fails none", () => {
+    const answers = [{ bodies: [], cables: cables.map((c) => ({ name: c.name })) }, { cables, springs: [] }];
+    expect([...elementKinds(answers).keys()]).not.toContain("runners");
+    expect(unlisted(elementKinds(answers), carriers(answers))).toEqual([]);
+  });
+
+  it("are each cord's own, hidden and shown with it: the whole cord, runners included", () => {
+    cables.forEach((_, j) => expect(cordRunners(runners, j).map((k) => runners[k]!.cable_index)).toEqual(new Array(each[j]).fill(j)));
+    // the second cord hidden: its runners alone hidden, with its tubes
+    const vis = cables.map((_, j) => j !== 1);
+    expect(runners.map((r) => runnerShown(r, vis))).toEqual(runners.map((r) => r.cable_index !== 1));
+    expect(runners.every((r) => runnerShown(r, []))).toBe(true);
+    // and its tubes with them (twistShown, the same rule)
+    expect(runnerShown(runners[0]!, vis)).toBe(twistShown({ cable_index: runners[0]!.cable_index }, vis));
+  });
+
+  it("are counted in their cord's row, with their guide and laid places", () => {
+    const j = 0;
+    const own = cordRunners(runners, j).map((k) => runners[k]!);
+    const fmt = (m: number): string => `${Number((m * 1000).toPrecision(4))} mm`;
+    const tw = { name: `${cables[j]!.name}:0`, cable: cables[j]!.name, cable_index: j, segment: 0, body: own[0]!.body, body_index: null, body_b: own[0]!.body, body_b_index: null, point: null, axis: [0, 0, 1] as [number, number, number], radius: own[0]!.guide.radius, turns: 1, max_stretch: null, rest_length: null, color: null };
+    const w = twistWords([tw], fmt, own);
+    expect(w.detail).toBe("sleeve");
+    const at = own.map((r) => fmt(r.z));
+    expect(w.title.endsWith(`; ${own.length} runners on ${own[0]!.body}'s guide ${own[0]!.guide.name}, laid at ${at.slice(0, -1).join(", ")} and ${at[at.length - 1]}, drawn as collars where the solve puts them`)).toBe(true);
+    // a cord without runners says what 1.9.0's did
+    expect(twistWords([tw], fmt).detail).toBe("twisted");
   });
 });

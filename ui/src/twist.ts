@@ -29,13 +29,18 @@
 //   scene colour, the route's grey where it has none (theme.ts
 //   cableColour, rung F.9);
 // - **its slack as folds**: where the helix is shorter than the rest
-//   length by a slack d, the fabric has d more than its path takes.  Where
-//   that fabric goes the run does not say (1.9.0's goal: "where slack
-//   fabric gathers" is out); the drawing gathers it at the turning body's
-//   end (the first node's, whose body carries the twist's surface; the
-//   owner's ruling 5 on J.6) as a row of circumferential folds whose wall
-//   is longer than the zone they take by d (`foldPlan`).  The folds are a
-//   drawing, as a spring's coil is (ui/README.md says so).
+//   length by a slack d, the fabric has d more than its path takes.  The
+//   folds fill the segment's own span, from its first node's place to
+//   its second's (rung K.8, 1.10.0): a row of circumferential folds
+//   whose wall is longer than the span by d (`foldPlan`).  A sleeve over
+//   runners is a route of such segments, each between the places the
+//   solve gives its two nodes (runner.ts), so the slack is drawn where
+//   each segment is and the bunch is where the runners put it.  1.9.0
+//   gathered every fold at the first node's end by a convention (its
+//   owner's ruling 5 on J.6: "where slack fabric gathers" was out of that
+//   batch); rung K.8 removed it.  The folds' shape (their count and
+//   height) is still a drawing, as a spring's coil is; their span and
+//   their slack are the run's.
 //
 // Everything here is plain numbers (no three.js), so it is unit tested
 // (twist.test.ts); viewer.ts uploads the arrays and picks the tube, main.ts
@@ -99,10 +104,6 @@ export const FOLD_RINGS = 16;
 /** A fold's wavelength along the axis, in twist radii: a ruck of fabric
  *  about as long as the sleeve is wide (half its diameter). */
 export const FOLD_WAVELENGTH_RADII = 1;
-/** A fold as tall as this many twist radii sets how many folds the slack
- *  is drawn as (`foldPlan`): enough folds that none stands much higher
- *  than the sleeve is wide. */
-export const FOLD_REFERENCE_RADII = 1;
 /** Without the scene's `max_stretch`, the stretch drawn at the top of the
  *  load ramp: a stretch fabric's working range (half again its relaxed
  *  length); the tooltip says it is the viewer's. */
@@ -154,23 +155,38 @@ export interface SleeveFrame {
   stretch: number | null;
   /** rest - length where that is positive (m), else 0. */
   slack: number;
+  /** Whether the tube is closed by a disc at its second tie point: the
+   *  cord's last node (the sleeve's closed end over the tip).  A section
+   *  at a runner (rung K.8) is open into the next segment's tube. */
+  closed: boolean;
+}
+
+/** The world places a segment's two tie points are laid at instead of
+ *  their nodes' own points (rung K.8: a runner's, at its place along its
+ *  guide from the run and its angle chained from the segment before it,
+ *  runner.ts `sleeveFrames`); absent: the node's point posed by its
+ *  body. */
+export interface TiePlaces {
+  a?: V3;
+  b?: V3;
 }
 
 /** The twisted segment `t` at a frame: its cord's two nodes (`nodes`,
- *  `/api/nodes`' cord; an `end` each, in the bodies' frames) placed by
- *  their bodies' poses (`pose`, null: the world or no pose), its twist and
- *  helix length from the run's series at the frame (`angle`, `length`; null
- *  for a scene alone: 2 pi `turns` and the helix that gives).  Null when a
- *  body the segment names has no pose or the cord has not two nodes. */
-export function sleeveAt(t: TwistInfo, nodes: readonly NodeInfo[], pose: (i: number) => BodyPose | null, angle: number | null = null, length: number | null = null): SleeveFrame | null {
+ *  `/api/nodes`' cord, in the bodies' frames) placed by their bodies'
+ *  poses (`pose`, null: the world or no pose), or at `tie`'s places where
+ *  given (a runner's, rung K.8), its twist and helix length from the run's
+ *  series at the frame (`angle`, `length`; null for a scene alone: 2 pi
+ *  `turns` and the helix that gives).  Null when a body the segment names
+ *  has no pose or the cord has no node there. */
+export function sleeveAt(t: TwistInfo, nodes: readonly NodeInfo[], pose: (i: number) => BodyPose | null, angle: number | null = null, length: number | null = null, tie: TiePlaces = {}): SleeveFrame | null {
   const na = nodes[t.segment];
   const nb = nodes[t.segment + 1];
   if (!na || !nb) return null;
   const pa = na.body_index === null ? null : pose(na.body_index);
   const pb = nb.body_index === null ? null : pose(nb.body_index);
   if ((na.body_index !== null && !pa) || (nb.body_index !== null && !pb)) return null;
-  const xa = endAt(na.point, pa);
-  const xb = endAt(nb.point, pb);
+  const xa = tie.a ?? endAt(na.point, pa);
+  const xb = tie.b ?? endAt(nb.point, pb);
   const centre = endAt(t.point ?? [0, 0, 0], pa);
   const ax = pa ? sub(endAt(t.axis, pa), endAt([0, 0, 0], pa)) : t.axis;
   const n = len(ax);
@@ -198,6 +214,7 @@ export function sleeveAt(t: TwistInfo, nodes: readonly NodeInfo[], pose: (i: num
     centre, u, e1, e2, za: A.z, zb: B.z, reach, radius: t.radius, theta, turn: -theta + off, length: L, rest,
     stretch: rest === null ? null : L / rest,
     slack: rest !== null && L < rest ? rest - L : 0,
+    closed: t.segment + 2 === nodes.length,
   };
 }
 
@@ -217,8 +234,9 @@ export const STRAIGHT_TURN = 1e-9;
 // ---- the folds ---------------------------------------------------------------
 
 /** The slack drawn as folds: `count` folds of `wavelength` (m) along the
- *  axis from the first node's end, each a ridge `amplitude` (m) high off
- *  the tube's wall, together `zone` long; none (count 0) without slack. */
+ *  axis from the segment's first node's place, each a ridge `amplitude`
+ *  (m) high off the tube's wall, together `zone` long: the segment's whole
+ *  span (rung K.8); none (count 0) without slack. */
 export interface FoldPlan {
   count: number;
   wavelength: number;
@@ -252,20 +270,18 @@ export function foldExtra(amplitude: number, wavelength: number): number {
 }
 
 /** The folds that hold a slack `slack` (m) on a tube of radius `radius`
- *  over a reach `reach` (m): folds of FOLD_WAVELENGTH_RADII radii; as many
- *  as a fold FOLD_REFERENCE_RADII radii high would need for the slack, at
- *  least one and no more than fit in the reach; their height solved (by
+ *  over its span `reach` (m), filling the span (rung K.8: the segment's
+ *  own, between the places the solve gives its two nodes): as many folds
+ *  of about FOLD_WAVELENGTH_RADII radii as fit it, at least one, their
+ *  wavelength stretched to fill it exactly, and their height solved (by
  *  bisection on `foldExtra`, which rises with it) so that their walls are
- *  longer than the zone they take by the slack.  A reach shorter than a
- *  fold takes one fold as long as the reach. */
+ *  longer than the span by the slack.  A span shorter than a fold takes
+ *  one fold as long as the span. */
 export function foldPlan(slack: number, radius: number, reach: number): FoldPlan {
   const S = Math.abs(reach);
   if (!(slack > 0) || !(radius > 0) || !(S > 0) || !isFinite(slack)) return NO_FOLDS;
-  let wavelength = FOLD_WAVELENGTH_RADII * radius;
-  const fit = Math.floor(S / wavelength);
-  if (fit < 1) wavelength = S;
-  const each = foldExtra(FOLD_REFERENCE_RADII * radius, wavelength);
-  const count = Math.max(1, Math.min(Math.ceil(slack / each), Math.max(fit, 1)));
+  const count = Math.max(1, Math.round(S / (FOLD_WAVELENGTH_RADII * radius)));
+  const wavelength = S / count;
   const want = slack / count;
   let lo = 0;
   let hi = radius;
@@ -275,7 +291,7 @@ export function foldPlan(slack: number, radius: number, reach: number): FoldPlan
     if (foldExtra(mid, wavelength) < want) lo = mid;
     else hi = mid;
   }
-  return { count, wavelength, amplitude: (lo + hi) / 2, zone: count * wavelength };
+  return { count, wavelength, amplitude: (lo + hi) / 2, zone: S };
 }
 
 /** The wall's radius at a place `z` along the reach from the first node's
@@ -285,7 +301,7 @@ export function wallRadius(z: number, radius: number, plan: FoldPlan): number {
   return radius + foldHeight(z % plan.wavelength, plan.amplitude, plan.wavelength);
 }
 
-/** The places along the reach (0 .. |S|, from the first node's end) the
+/** The places along the reach (0 .. |S|, from the first node's place) the
  *  tube lays a ring at: its two ends, and FOLD_RINGS across each fold. */
 export function ringStations(reach: number, plan: FoldPlan): number[] {
   const S = Math.abs(reach);
@@ -293,7 +309,9 @@ export function ringStations(reach: number, plan: FoldPlan): number[] {
   if (plan.count > 0) {
     const n = plan.count * FOLD_RINGS;
     const zone = Math.min(plan.zone, S);
-    for (let i = 1; i <= n; i++) out.push((zone * i) / n);
+    // the last at the zone's end exactly ((zone n) / n may round off it,
+    // and a sliver of plain wall would follow the folds)
+    for (let i = 1; i <= n; i++) out.push(i === n ? zone : (zone * i) / n);
   }
   const from = out[out.length - 1]!;
   const plain = Math.max(SLEEVE_RINGS - 1, 1);
@@ -311,11 +329,12 @@ export interface SleeveMesh {
   normal: Float32Array;
   index: Uint32Array;
   rings: { start: number; z: number; radius: number }[];
-  /** The disc closing the far end: its centre vertex. */
+  /** The disc closing the far end: its centre vertex (-1: open, a
+   *  section at a runner). */
   capCentre: number;
 }
 
-/** The point at a place `z` along the reach (from the first node's end),
+/** The point at a place `z` along the reach (from the first node's place),
  *  at an angle `phi` from e1 about u, `r` off the axis. */
 function wallPoint(f: SleeveFrame, z: number, phi: number, r: number): V3 {
   const dir = f.reach < 0 ? -1 : 1;
@@ -326,15 +345,18 @@ function wallPoint(f: SleeveFrame, z: number, phi: number, r: number): V3 {
 /** The sleeve's tube at a frame: a ring of SLEEVE_RADIAL vertices at each
  *  of `ringStations`, at the wall's radius there (`wallRadius`), its
  *  normals the meridian's (the folds' slopes tilt them), quads between,
- *  open at the first node and closed at the far end by a flat disc whose
- *  normal is the axis outward. */
+ *  open at the first node and, where the frame is `closed` (the cord's
+ *  last node), closed at the far end by a flat disc whose normal is the
+ *  axis outward; a segment ending at a runner is open into the next
+ *  (rung K.8: the tube's sections are at the runners). */
 export function sleeveMesh(f: SleeveFrame, plan: FoldPlan): SleeveMesh {
   const stations = ringStations(f.reach, plan);
   const R = SLEEVE_RADIAL;
-  const nv = stations.length * R + R + 1;
+  const cap = f.closed;
+  const nv = stations.length * R + (cap ? R + 1 : 0);
   const position = new Float32Array(3 * nv);
   const normal = new Float32Array(3 * nv);
-  const index = new Uint32Array(6 * R * (stations.length - 1) + 3 * R);
+  const index = new Uint32Array(6 * R * (stations.length - 1) + (cap ? 3 * R : 0));
   let v = 0;
   let ix = 0;
   const put = (p: V3, n: V3): number => {
@@ -371,6 +393,7 @@ export function sleeveMesh(f: SleeveFrame, plan: FoldPlan): SleeveMesh {
   }
   // the far end's disc: its rim again (its own normals, the axis), and its
   // centre on the axis at the far tie point's place
+  if (!cap) return { position, normal, index, rings, capCentre: -1 };
   const S = Math.abs(f.reach);
   const rim = v;
   for (let j = 0; j < R; j++) put(wallPoint(f, S, (TAU * j) / R, wallRadius(S, f.radius, plan)), ua);
@@ -383,7 +406,7 @@ export function sleeveMesh(f: SleeveFrame, plan: FoldPlan): SleeveMesh {
 }
 
 /** The points fibre `i` (0 .. FIBRES - 1) is drawn through: from the first
- *  node's end at the first tie point's angle plus i / FIBRES of a turn, to
+ *  node's place at the first tie point's angle plus i / FIBRES of a turn, to
  *  the far end, turning by the frame's `turn` with its axial place linear
  *  (twist.rs's helix), on the wall (`wallRadius`: over the folds where
  *  there are any).  3 numbers a point; FIBRE_POINTS_PER_TURN a turn, at
@@ -568,8 +591,8 @@ export function fibreColour(tube: string): string {
 }
 
 /** What the tooltip says of a sleeve at a frame: its cord's name, the
- *  segment and its bodies, its stretch (or its slack, and that the folds
- *  are drawn at the first body's end) and its twist (turns, the angle and
+ *  segment and its bodies, its stretch (or its slack, drawn as folds over
+ *  the segment's own span) and its twist (turns, the angle and
  *  the fibres' pitch), and the ramp's top where the colour is the
  *  stretch's.  The colour's own words are main.ts's (theme.ts
  *  colourWords, or `sleeveColourWords`). */
@@ -577,7 +600,7 @@ export function twistTip(t: TwistInfo, f: SleeveFrame, fmtLength: (m: number) =>
   const lines = [`twisted segment ${t.segment}, ${t.body} to ${t.body_b}, radius ${fmtLength(t.radius)}`];
   const L = fmtLength(f.length);
   if (f.rest === null) lines.push(`length ${L} (no rest length: the model refused the scene)`);
-  else if (f.slack > 0) lines.push(`slack by ${fmtLength(f.slack)}: length ${L}, rest ${fmtLength(f.rest)}; drawn as folds at ${t.body}'s end`);
+  else if (f.slack > 0) lines.push(`slack by ${fmtLength(f.slack)}: length ${L}, rest ${fmtLength(f.rest)}; drawn as folds over its span`);
   else lines.push(`stretch ${formatStretch(f.stretch!)}: length ${L}, rest ${fmtLength(f.rest)}`);
   const turns = f.theta / TAU;
   const pitch = pitchOf(f);

@@ -231,7 +231,7 @@ describe("the folds (foldPlan)", () => {
     }
   });
 
-  it("over the stroke's slack window the drawn wall is longer than its zone by the slack, gathered at the ring's end", () => {
+  it("over the stroke's slack window the folds fill the segment's own span, the drawn wall longer than it by the slack (rung K.8: 1.9.0's gathering at the ring's end removed)", () => {
     // the window: where the helix sqrt(S^2 + (r theta)^2) is under L0
     let seen = 0;
     for (let k = 0; k <= 100; k++) {
@@ -245,8 +245,12 @@ describe("the folds (foldPlan)", () => {
       }
       seen++;
       expect(plan.count).toBeGreaterThan(0);
-      expect(plan.zone).toBeLessThanOrEqual(Math.abs(f.reach) + 1e-15);
-      close(plan.wavelength, Math.min(FOLD_WAVELENGTH_RADII * f.radius, Math.abs(f.reach)), 1e-15, "wavelength");
+      // the zone is the whole span, its folds about FOLD_WAVELENGTH_RADII
+      // radii each, stretched to fill it
+      const S = Math.abs(f.reach);
+      close(plan.zone, S, 1e-15 * S, "the zone is the span");
+      expect(plan.count).toBe(Math.max(1, Math.round(S / (FOLD_WAVELENGTH_RADII * f.radius))));
+      close(plan.wavelength * plan.count, S, 1e-12 * S, "the folds fill the span");
       // the meridian of the wall as drawn, integrated finely, less the zone
       const N = 20000;
       let arc = 0;
@@ -256,13 +260,14 @@ describe("the folds (foldPlan)", () => {
         arc += Math.hypot(z1 - z0, wallRadius(z1, f.radius, plan) - wallRadius(z0, f.radius, plan));
       }
       close(arc - plan.zone, d, 1e-4 * d, `the folds' extra length at ${t}`);
-      // the rings over the zone follow the folds and sit at the first end
+      // every ring follows the folds, from end to end of the span, and the
+      // sections at its two ends are the plain wall's
       const m = sleeveMesh(f, plan);
-      const zoneRings = m.rings.filter((r) => r.z <= plan.zone);
-      expect(zoneRings.length).toBe(plan.count * FOLD_RINGS + 1);
-      for (const r of zoneRings) close(r.radius, tw.radius + foldHeight(r.z % plan.wavelength, plan.amplitude, plan.wavelength), 1e-12, "ring radius");
+      expect(m.rings.length).toBe(plan.count * FOLD_RINGS + 1);
+      for (const r of m.rings.slice(1, -1)) close(r.radius, tw.radius + foldHeight(r.z % plan.wavelength, plan.amplitude, plan.wavelength), 1e-12, "ring radius");
       expect(Math.max(...m.rings.map((r) => r.radius))).toBeGreaterThan(tw.radius);
-      for (const r of m.rings.filter((r) => r.z > plan.zone)) expect(r.radius).toBe(tw.radius);
+      expect(m.rings[0]!.radius).toBe(tw.radius);
+      expect(m.rings[m.rings.length - 1]!.radius).toBe(tw.radius);
       // a fibre rides over the folds
       const fb = fibre(f, plan, 0);
       let high = 0;
@@ -274,12 +279,12 @@ describe("the folds (foldPlan)", () => {
     expect(seen, "the stroke has a slack window").toBeGreaterThan(10);
   });
 
-  it("the stations: both ends and FOLD_RINGS a fold, rising", () => {
+  it("the stations: both ends and FOLD_RINGS a fold, rising, the folds filling the span", () => {
     const plan = foldPlan(5e-3, tw.radius, 0.2);
     const st = ringStations(0.2, plan);
     expect(st[0]).toBe(0);
     expect(st[st.length - 1]).toBe(0.2);
-    expect(st.length).toBe(plan.count * FOLD_RINGS + 2);
+    expect(st.length).toBe(plan.count * FOLD_RINGS + 1);
     for (let k = 1; k < st.length; k++) expect(st[k]!).toBeGreaterThan(st[k - 1]!);
     expect(ringStations(0.2, NO_FOLDS)).toEqual([0, 0.2]);
   });
@@ -356,11 +361,11 @@ describe("the tooltip (twistTip)", () => {
     expect(t.lines[1]).toMatch(/^stretch 1\.\d+: length/);
     expect(t.lines[2]).toMatch(/^twist 0\.225 turns \(1\.42 rad\), pitch/);
   });
-  it("in the slack window, its slack and where the folds are drawn", () => {
+  it("in the slack window, its slack and that the folds are drawn over its span", () => {
     const f = { ...at(0.5) };
     f.slack = L0 - f.length;
     const t = twistTip(info, f, fmt);
-    expect(t.lines[1]).toMatch(/^slack by .* mm: length .*; drawn as folds at Ring's end$/);
+    expect(t.lines[1]).toMatch(/^slack by .* mm: length .*; drawn as folds over its span$/);
   });
 });
 
@@ -373,7 +378,7 @@ describe("ui/README.md's words for the twisted tube", () => {
     expect(text).toContain(`${WORDS[FIBRES]} fibres run on its wall`);
     expect(text).toContain(`or up to ${STRETCH_TOP} (the viewer's)`);
     expect(FOLD_WAVELENGTH_RADII, "the README says a fold is about the sleeve's radius long").toBe(1);
-    expect(text).toContain("each about the sleeve's radius long");
+    expect(text).toContain("round ridges of the wall about the sleeve's radius long, as many as fit the span");
   });
   // rung J.7: the peer surfaces' words held to the code that makes them
   it("names the cage, the plot's quantities and the event as the code has them", () => {
@@ -394,8 +399,13 @@ describe("ui/README.md's words for the twisted tube", () => {
     expect(text).toContain("The fibres are white or black, whichever stands further from the tube as it is lit.");
     expect([FIBRE_LIGHT, FIBRE_DARK]).toEqual(["#ffffff", "#000000"]);
   });
-  it("states that the folds are a drawing", () => {
-    expect(text).toContain("**The folds are a drawing.**");
+  it("states that the folds' shape is a drawing, their span and slack the run's, and no longer gathers them (rung K.8)", () => {
+    expect(text).toContain("**Each segment's slack is drawn in its own span.**");
+    expect(text).toContain("**the folds' shape is a drawing**");
+    // 1.9.0's convention, gone from the words as from the code (foldPlan's
+    // zone is the span: "over the stroke's slack window", above)
+    expect(text).not.toContain("gathered at the first");
+    expect(text).not.toContain("the folds' place and shape are the viewer's convention");
   });
 });
 

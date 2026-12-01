@@ -53,3 +53,19 @@ export const NOT_PLOTTED: Readonly<Record<string, string>> = {
   friction: "a joint friction row's force: a row (meta.friction's body|parent) is no element the viewer lists or chooses",
   energy: "the run's energy record: the whole mechanism's bookkeeping, read for analysis (docs/outputs.md, Reading the balance), not an element's quantity",
 };
+
+/** A runner's arrays (rung K.6's `RUNNER_FIELDS`, 1.10.0) and the plot
+ *  quantity that shows each (rung K.8; the owner's ruling (a) on K.8's
+ *  question 4: plotted per runner and exported), from `/api/turns`
+ *  (`runners=1`), the file's own numbers.  A table of their own, not rows
+ *  of `PLOTTED`: crates/involve/tests/outputs.rs reads `PLOTTED` against
+ *  `FIELDS`, `SPRING_FIELDS` and `TWIST_FIELDS` only (it does not read
+ *  `RUNNER_FIELDS` yet, outside rung K.8's paths), so a runner's array in
+ *  `PLOTTED` would read there as no array of tendon.npz.  plotted.test.ts
+ *  holds this table to `RUNNER_FIELDS`' own text and to what
+ *  `quantityOptions` offers. */
+export const RUNNER_PLOTTED = {
+  runner_z: "runner_z",
+  runner_friction: "runner_friction",
+  runner_normal: "runner_normal",
+} as const satisfies Record<string, Quantity["kind"]>;

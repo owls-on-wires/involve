@@ -43,7 +43,18 @@
 // the whole helix's: by the nodes' count the segment is the polyline's
 // first chord alone (nodePoints), 1 of the ladder's 120.  The first release
 // twists only a cord of two `end` nodes (PROTOCOL.md), so the twisted
-// segment is every chord of its cord's polyline.
+// segment is every chord of its cord's polyline.  Since rung K.8 (1.10.0)
+// a sleeve is a route of twisted segments over runners: its polyline is
+// each segment's helix in turn, every runner a vertex of it, so an event on
+// one segment sleeves that segment's chords alone, between its runners'
+// vertices (viewer.ts, runner.ts `segmentChords`).
+//
+// A runner (rung K.8).  An event on a runner (`runner_end`: the runner at
+// its track's end, with its `node`) names the runner (`runner`, its index
+// in runner.ts `runnersOf`'s list), and its dot is drawn at the runner's
+// place at the frame shown, which the solve moves along its guide: the
+// polyline holds no point a node for a sleeve, so the node's point there
+// (`markedPoint`) would be some other point of the helix.
 
 import type { NodeInfo, RunEvent } from "./api";
 import type { Place } from "./rope";
@@ -65,6 +76,10 @@ export interface EventMark {
    *  twists=1`'s list), where the cord's segment it names is twisted;
    *  absent otherwise (rung J.7). */
   twist?: number;
+  /** The runner the event is on (its index in runner.ts `runnersOf`'s
+   *  list), where the node it names is a runner; absent otherwise (rung
+   *  K.8). */
+  runner?: number;
 }
 
 /** The run's names an event is matched against: its bodies' and cords'
@@ -78,6 +93,9 @@ export interface MarkNames {
   /** The run's twisted segments (rung J.7): each one's cord and segment,
    *  in `/api/nodes?twists=1`'s order; none where the run has none. */
   twists?: readonly { cable_index: number; segment: number }[];
+  /** The run's runners (rung K.8): each one's cord and node, in runner.ts
+   *  `runnersOf`'s order; none where the run has none. */
+  runners?: readonly { cable_index: number; node: number }[];
 }
 
 /** A whole number from an event's value, or null. */
@@ -126,7 +144,11 @@ export function eventMark(e: RunEvent, names: MarkNames): EventMark | null {
   if (body !== null && cable !== null && segment !== null && ranAt !== null && names.nodes[cable]?.[ranAt]?.body_index === body) body = null;
   if (body === null && cable === null) return null;
   const twist = cable === null || segment === null ? -1 : (names.twists ?? []).findIndex((t) => t.cable_index === cable && t.segment === segment);
-  return twist >= 0 ? { body, cable, segment, node, point, twist } : { body, cable, segment, node, point };
+  const runner = cable === null || node === null ? -1 : (names.runners ?? []).findIndex((r) => r.cable_index === cable && r.node === node);
+  const out: EventMark = { body, cable, segment, node, point };
+  if (twist >= 0) out.twist = twist;
+  if (runner >= 0) out.runner = runner;
+  return out;
 }
 
 /** Each node's first point in the frames' polyline (PROTOCOL.md: a wrap
@@ -181,6 +203,8 @@ export function markedSegments(mark: EventMark, place: readonly number[], places
  *  is (a particle, or a node with nothing drawn round it: a via's corner,
  *  a cord drawn through its points; a wrap's marker point), or null. */
 export function markedPoint(mark: EventMark, nodes: readonly NodeInfo[] | null, count: number): number | null {
+  // a runner's dot is at its place, not a point of the polyline (rung K.8)
+  if (mark.runner !== undefined) return null;
   let k: number | null = null;
   if (mark.point !== null) k = mark.point;
   else if (mark.node !== null && nodes !== null) {
@@ -196,6 +220,7 @@ export function markWords(mark: EventMark, bodies: readonly string[], cables: re
   const parts: string[] = [];
   if (mark.twist !== undefined && mark.segment !== null) parts.push(`${c}, twisted segment ${mark.segment}`);
   else if (mark.segment !== null) parts.push(`${c}, segment ${mark.segment}`);
+  else if (mark.runner !== undefined && mark.node !== null) parts.push(`${c}, its runner at node ${mark.node}`);
   else if (mark.node !== null) parts.push(`${c}, node ${mark.node}`);
   else if (mark.point !== null) parts.push(`${c}, point ${mark.point}`);
   else if (mark.cable !== null) parts.push(c);

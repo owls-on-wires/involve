@@ -578,19 +578,42 @@ viewer's) where the scene gives none, the ramp's last colour past it.
 The fibres are white or black, whichever stands further from the tube as
 it is lit. A scene alone, or "colour cables by:
 scene", draws it in its cord's colour, the route's grey where it has
-none. **The folds are a drawing.** Where the helix is shorter than the
-rest length, the slack length is drawn as folds gathered at the first
-node's end, the turning body's: round ridges of the wall, each about the
-sleeve's radius long, as many as a ridge as high as the radius would
-need and as fit in the reach, their height set so that the wall over them
-is longer than the length they take by the slack. The run gives the
-slack length, not where the fabric gathers: the folds' place and shape
-are the viewer's convention, as a spring's coil is, and a run does not
-say the fabric bunches there. The pointer on the tube names its cord,
-the segment's two bodies and its radius, its stretch and its length and
-rest length (or its slack, and where the folds are drawn), its twist in
-turns and radians with the fibres' pitch, and its colour; a click chooses
-its cord. A tube on a hidden body, or of a hidden cord, is hidden with
+none. **Each segment's slack is drawn in its own span.** Where the
+helix is shorter than the rest length, the slack length is drawn as
+folds filling the segment from one of its nodes' places to the other's:
+round ridges of the wall about the sleeve's radius long, as many as fit
+the span, their height set so that the wall over them is longer than the
+span by the slack. The span and the slack are the run's; **the folds'
+shape is a drawing**, as a spring's coil is (the run says how much
+fabric a segment has more than its path, not how it rucks). The pointer
+on the tube names its cord, the segment's two bodies and its radius, its
+stretch and its length and rest length (or its slack, drawn over its
+span), its twist in turns and radians with the fibres' pitch, and its
+colour; a click chooses its cord.
+
+**A sleeve is drawn from the solve** (1.10.0). A sleeve is a cord whose
+inner nodes are runners: each slides along a `cylinder` guide of its body
+with friction, its place along the guide's axis solved a frame at a time.
+The viewer lays each runner at that place (its laid angle about the axis
+carried round by the twists of the segments before it, as the solver
+turns it, so every runner is a point of the cord's own line) and draws
+the sleeve as a tube in sections, one a segment, each from one node's
+place to the next's with its fibres at its own twist and its own slack
+as folds in its span, open into the next at a runner and closed only at
+the cord's last node. So the bunch is drawn where the runners put it:
+where runners lock close together, the segments between them are short
+and their slack stands in tall folds. Each runner is drawn as a collar
+round the tube, a band a little wider than it, in the fibres' colour.
+The pointer on a collar names its cord, the runner's node, its body and
+guide (the guide's radius and track), its place along the guide and how
+far it has moved from where it was laid (and "at its track's end" when
+it is there), its normal force on the core and the friction along the
+axis with its share of the normal force; a click chooses its cord. In a
+scene alone the runners are where the scene lays them. The server sends
+a runner as a node with its guide (`/api/nodes`) and its place, normal
+force and friction a frame (`/api/turns?runners=1`); a server that
+refuses them leaves the sleeve's tubes undrawn (the cord's line still
+drawn), not laid where the scene put them. A tube on a hidden body, or of a hidden cord, is hidden with
 it. The server sends the twisted segments with the nodes
 (`/api/nodes?twists=1`) and their twist and length a frame with the
 turns (`/api/turns?twists=1`); an older server refuses the parameter,
@@ -613,9 +636,24 @@ of its own, `twist_slack`, one a spell: the Events list and the track say
 it as a sentence ("cord sleeve's twisted segment 0 went slack: its helix
 shorter than its rest length", then its length, rest and slack), and
 choosing it marks the tube's cage in the event's colour and sleeves the
-whole of the cord's helix. The legend adds the stretch scale under the
+whole of the cord's helix (a sleeve's segment: that segment's helix,
+between its runners). The legend adds the stretch scale under the
 cables' tension: the ramp from a stretch of 1 to its top, and the slack
 colour.
+
+**A runner is carried by its cord** as its twisted segments are: its
+cord's row counts its runners in its title (its detail says "sleeve"),
+and that row's box shows and hides the whole cord, its line, its tubes
+and its collars. Each runner's place along its guide, its friction and
+its normal force are quantities of the plot and columns of the CSV
+export, named by the cord and the node ("rough, runner 3: place along
+its guide, mm", "rough, runner 3: friction, N", "rough, runner 3: normal
+force, N"), and a sleeve's several segments are named by their segment
+("rough, segment 2: twist, turns"); the cord's selection reads them out
+with its tension. A runner at its track's end is an event, `runner_end`,
+one a spell, said as a sentence ("cord rough's runner at node 3 reached
+its track's end z1", then its place, friction and normal force); its dot
+sits at the runner, where the solve has put it at the frame shown.
 
 **Colours from the scene.** A scene may give a body, a cable or a
 spring its own `color` ("#rrggbb"), and the viewer draws it as given,

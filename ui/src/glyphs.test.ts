@@ -148,6 +148,28 @@ describe("planGlyphs", () => {
     expect(p.glyphs.filter((g) => g.body === 0).map((g) => g.role).sort()).toEqual(["end", "via"]);
   });
 
+  it("draws no knot at a runner's laid point: its sleeve draws it where the solve puts it (rung K.8)", () => {
+    // tests/ladders/sleeve_bunch's rough sleeve: an end on the core, three
+    // runners on its guide, an end on the tip
+    const guide = { name: "sleeve", axis: [0, 0, 1] as V3, point: [0, 0, 0] as V3, radius: 0.01, z0: 0, z1: 0.5 };
+    const cords: CableNodes[] = [
+      {
+        name: "rough",
+        diameter: 0.0004,
+        nodes: [
+          { type: "end", body: "CoreRough", body_index: 0, point: [0.01, 0, 0] },
+          ...[0.1, 0.2, 0.3].map((z) => ({ type: "runner" as const, body: "CoreRough", body_index: 0, point: [0.01, 0, z] as V3, guide, z })),
+          { type: "end", body: "TipRough", body_index: 1, point: [0.01, 0, 0] },
+        ],
+      },
+    ];
+    const p = planGlyphs([body("fixed", [0, 0, 0]), body("slide", [0, 0, 0.4])], cords);
+    const onCore = p.glyphs.filter((g) => g.cable === 0 && g.body === 0);
+    // the core's own end alone: no glyph names a runner's node
+    expect(onCore.map((g) => [g.role, g.node])).toEqual([["end", 0]]);
+    expect(p.glyphs.some((g) => g.node !== null && g.node >= 1 && g.node <= 3)).toBe(false);
+  });
+
   it("ignores a node whose body is unknown, and a wrap with no radius", () => {
     const cords: CableNodes[] = [
       {

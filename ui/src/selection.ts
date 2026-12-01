@@ -163,12 +163,14 @@ export function plotDefault(sel: Selection | null, springPlotIndex: (k: number) 
  *  series does not name them); a spring's force and length; a body's none
  *  (its own are every body's read-out already).  The read-out table of the
  *  CSV export carries them (export.ts, tableColumns). */
-export function selectionQuantities(sel: Selection | null, springPlotIndex: (k: number) => number | null = (k) => k, twistPlotIndices: (cable: number) => readonly number[] = () => []): string[] {
+export function selectionQuantities(sel: Selection | null, springPlotIndex: (k: number) => number | null = (k) => k, twistPlotIndices: (cable: number) => readonly number[] = () => [], runnerPlotIndices: (cable: number) => readonly number[] = () => []): string[] {
   if (!sel) return [];
   if (sel.kind === "cable")
     return [
       quantityKey({ kind: "tension", cable: sel.index }),
       ...twistPlotIndices(sel.index).flatMap((k) => [quantityKey({ kind: "twist_angle", twist: k }), quantityKey({ kind: "twist_length", twist: k })]),
+      // rung K.8: and its runners' place, friction and normal force
+      ...runnerPlotIndices(sel.index).flatMap((k) => [quantityKey({ kind: "runner_z", runner: k }), quantityKey({ kind: "runner_friction", runner: k }), quantityKey({ kind: "runner_normal", runner: k })]),
     ];
   if (sel.kind === "spring") {
     const k = springPlotIndex(sel.index);

@@ -213,6 +213,11 @@ export function planGlyphs(bodies: GlyphBody[], cables: CableNodes[]): GlyphPlan
       const bi = n.body_index!;
       const b = bodies[bi]!;
       if (b.hasMesh) return; // the part itself shows it
+      // a runner (rung K.8, 1.10.0) is not fixed to its body: the solve
+      // moves it along its guide, and its sleeve draws it there a frame at
+      // a time (runner.ts, a collar).  A knot at its laid point would stay
+      // where the scene laid it while the sleeve's section moved away.
+      if (n.type === "runner") return;
       const s = scale[bi]!;
       const axis = unit(n.axis) ?? unit(n.normal) ?? [0, 0, 1];
       const e1 = unit(n.e1) ?? perp(axis);

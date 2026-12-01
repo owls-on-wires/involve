@@ -28,11 +28,18 @@
 // and not otherwise, so a twist on a cord the column does not show still
 // fails the column.  Its cord's row says it carries one (`twistWords`).
 //
+// A runner (rung K.8, 1.10.0) is carried by its cord too: it is a node of
+// the cord's route (`/api/nodes`' `type: "runner"`), not a list of its own,
+// so no kind of the answers names it; its cord's row counts its runners in
+// its title (`twistWords`), and shows and hides them with the cord's tubes
+// and line (`runnerShown`): the whole cord, runners included.
+//
 // Plain data, no DOM: main.ts builds each row's elements from it (ground
 // rule 10).
 
 import type { SpringInfo } from "./api";
 import { formatStiffness } from "./spring";
+import type { RunnerInfo } from "./runner";
 import type { TwistInfo } from "./twist";
 import { MARK_STEP, bodyColour, cableColour, lineMarkColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
 
@@ -146,15 +153,40 @@ export function twistShown(t: Pick<TwistInfo, "cable_index">, cableVisible: read
   return cableVisible[t.cable_index] !== false;
 }
 
+/** The runners a cord carries (rung K.8), by their index in runner.ts
+ *  `runnersOf`'s list. */
+export function cordRunners(runners: readonly Pick<RunnerInfo, "cable_index">[], cable: number): number[] {
+  const out: number[] = [];
+  runners.forEach((r, k) => {
+    if (r.cable_index === cable) out.push(k);
+  });
+  return out;
+}
+
+/** Whether a runner is drawn (rung K.8): exactly when its cord is shown,
+ *  its collar hidden and shown with its cord's row, as the cord's tubes
+ *  are (`twistShown`; viewer.ts layRunners). */
+export function runnerShown(r: Pick<RunnerInfo, "cable_index">, cableVisible: readonly (boolean | undefined)[]): boolean {
+  return cableVisible[r.cable_index] !== false;
+}
+
 /** What a cord's row says of the twisted segments it carries (rung J.7):
  *  its detail beside the name ("twisted", after its peak and limit) and a
  *  sentence for its title, each segment's surface and laid turns in the
  *  settings' units ("twisted segment 0: 5 turns at radius 10 mm about
- *  Ring's axis, drawn as a tube"); empty for a cord with none. */
-export function twistWords(twists: readonly TwistInfo[], fmtLength: (m: number) => string): { detail: string; title: string } {
+ *  Ring's axis, drawn as a tube"), and since rung K.8 its runners ("3
+ *  runners on CoreRough's guide sleeve, laid at 100, 200 and 300 mm, drawn
+ *  as collars where the solve puts them"); empty for a cord with none. */
+export function twistWords(twists: readonly TwistInfo[], fmtLength: (m: number) => string, runners: readonly RunnerInfo[] = []): { detail: string; title: string } {
   if (!twists.length) return { detail: "", title: "" };
   const each = twists.map((t) => `twisted segment ${t.segment}: ${Number(t.turns.toPrecision(4))} ${Math.abs(t.turns) === 1 ? "turn" : "turns"} laid at radius ${fmtLength(t.radius)} about ${t.body}'s axis, drawn as a tube`);
-  return { detail: "twisted", title: each.join("; ") };
+  if (runners.length) {
+    const r0 = runners[0]!;
+    const at = runners.map((r) => fmtLength(r.z));
+    const list = at.length === 1 ? at[0]! : `${at.slice(0, -1).join(", ")} and ${at[at.length - 1]!}`;
+    each.push(`${runners.length} ${runners.length === 1 ? "runner" : "runners"} on ${r0.body}'s guide ${r0.guide.name}, laid at ${list}, drawn as ${runners.length === 1 ? "a collar" : "collars"} where the solve puts them`);
+  }
+  return { detail: runners.length ? "sleeve" : "twisted", title: each.join("; ") };
 }
 
 /** A spring's row: its detail beside the name (its stiffness, as the
