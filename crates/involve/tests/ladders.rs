@@ -4901,10 +4901,45 @@ impl Sleeve {
     /// (goal-v1.10.0's item 5; K.1's reading of it, in notes.md: the meta's
     /// `runners` names `cable:k`, a node of the route; `segments` and
     /// `twists` name `cable:j`, j from 0 at the ring).
+    ///
+    /// Rung K.3: the solver solves the runner, and the run writes each of
+    /// the sleeve's segments' tension, twist angle and helix (`tension`,
+    /// `twist_angle`, `twist_length`, a column a segment); the runner's own
+    /// columns (`runner_z`, `runner_normal`, `runner_friction`) are item 5's,
+    /// written through the output crate at K.4.  Until a run has them, a
+    /// runner's are taken from its segments, at every frame, by the
+    /// struct's own laws (every reach positive, the nodes laid in order; the
+    /// ring on the fixed core; the friction the massless runner's balance):
+    ///
+    /// ```text
+    /// S_j = sqrt(P_j^2 - (r phi_j)^2),   z_k = z_0 + S_1 + ... + S_k
+    /// N_k = T_{k-1} th_{k-1} + T_k th_k,  -F_z = T_{k-1} S_{k-1} / P_{k-1} - T_k S_k / P_k
+    /// ```
+    ///
+    /// K.4 holds its columns to these.
     fn runner_col(&self, out: &Out, array: &str, k: usize) -> Vec<f64> {
-        out.run
-            .a(array)
-            .col(out.run.idx("runners", &format!("{}:{k}", self.cable)))
+        if out.run.arrays.contains_key(array) {
+            return out
+                .run
+                .a(array)
+                .col(out.run.idx("runners", &format!("{}:{k}", self.cable)));
+        }
+        let cols = |a: &str| -> Vec<Vec<f64>> {
+            (0..self.m()).map(|j| self.segment_col(out, a, j)).collect()
+        };
+        let (t, phi, p) = (cols("tension"), cols("twist_angle"), cols("twist_length"));
+        let r = self.r;
+        let reach = |j: usize, i: usize| (p[j][i] * p[j][i] - (r * phi[j][i]).powi(2)).sqrt();
+        let pull = |j: usize, i: usize| t[j][i] * reach(j, i) / p[j][i];
+        let press = |j: usize, i: usize| t[j][i] * r * phi[j][i] * phi[j][i] / (2.0 * p[j][i]);
+        (0..t[0].len())
+            .map(|i| match array {
+                "runner_z" => self.z[0] + (0..k).map(|j| reach(j, i)).sum::<f64>(),
+                "runner_normal" => press(k - 1, i) + press(k, i),
+                "runner_friction" => pull(k - 1, i) - pull(k, i),
+                _ => panic!("{}: no runner column {array}", self.cable),
+            })
+            .collect()
     }
     fn segment_col(&self, out: &Out, array: &str, j: usize) -> Vec<f64> {
         let key = if array.starts_with("twist_") {
@@ -6145,6 +6180,14 @@ const CORNERS: &[(&str, &str)] = &[
     (
         "twist_actuator",
         "the ring's angle table, rows at 0.05 and 0.25 s (rung J.2)",
+    ),
+    (
+        "sleeve_friction",
+        "the tip's angle table, rows at 0 and 0.2 s (rung K.3)",
+    ),
+    (
+        "sleeve_bunch",
+        "the two tips' angle tables, rows at 0 and 0.4 s (rung K.3)",
     ),
     (
         "docs/10-spring",
@@ -7951,17 +7994,11 @@ const RED: &[(&str, &str)] = &[];
 /// off; the walk then holds them like every case (K.0's tiers: the energy
 /// walk over all three, the runners' friction booked as `node`).
 const REFUSED: &[(&str, &str)] = &[
-    (
-        "sleeve_friction",
-        "1.9.0's reader refuses a runner (its `guide`, then its type)",
-    ),
-    (
-        "sleeve_bunch",
-        "1.9.0's reader refuses a runner (its `guide`, then its type)",
-    ),
+    // rung K.3: sleeve_friction taken off (the solver runs the runner); sleeve_strings stays
+    // (its bears_on is refused by the model until item 3's rung)
     (
         "sleeve_strings",
-        "1.9.0's reader refuses a twist's `bears_on`",
+        "the tendon model refuses a twist's `bears_on` until item 3's rung",
     ),
 ];
 
