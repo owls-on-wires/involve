@@ -1444,7 +1444,7 @@ The fields:
 
 ```json
 {
-  "involve_scene": 6,
+  "involve_scene": 7,
   "design_check": true,
   "mesh_deflection": 2e-6,
   "friction": [["fabric", "stack", 0.3], ["thread", "stack", 0.3]],
