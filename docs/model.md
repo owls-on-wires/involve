@@ -1501,8 +1501,10 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   twisted segment gone slack, its helix shorter than its rest length
   (see "Twisted segments"), once a spell. A sleeve's each segment is its
   own, slack past the rounding its rest length carries (the difference
-  of two laid material coordinates), so a sleeve laid at rest is not
-  slack at its lay. Values: `segment` (its index in the route), `length`
+  of two laid material coordinates) and the solve's resolution of its
+  runners' places (each `newton_tol` times its row's scale, as
+  `runner_end`'s below), so a sleeve laid at rest is not slack at its
+  lay. Values: `segment` (its index in the route), `length`
   and `rest` (m), `slack` (m, rest less length).
 - `runner_end` (`cable/body`, the guide's body): a runner come to its
   track's end, `z0` or `z1` of its guide, where it stops and the end

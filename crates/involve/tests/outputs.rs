@@ -1112,7 +1112,7 @@ fn a_runner_run_writes_its_columns_named_by_the_meta() {
         &cols[2][(nf - 1) * 3..]
     );
     // no event: no runner reaches its track's end, and the sleeve laid at rest is not slack at
-    // its lay (its rest lengths' rounding, `sleeve_slack_tol`, is not slack)
+    // its lay (its rest lengths' rounding is not slack: `sleeve_slack_tol`)
     let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
     assert_eq!(events, "time,kind,where,value\r\n", "{events}");
     // the names are the output crate's `RUNNER_FIELDS`, and the page that documents tendon.npz

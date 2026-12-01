@@ -155,20 +155,42 @@ pub fn runner_end_tol(c: &crate::model::Cable, node: usize, newton_tol: f64) -> 
     newton_tol * gam + 2.0 * f64::EPSILON * track.0.abs().max(track.1.abs())
 }
 
-/// The rounding a sleeve's segment j carries in its rest length less its
-/// length (rung K.6; m), at length `ell`: its rest length is the difference
-/// of two laid material coordinates (`Cable::s_lay`, each a sum rounded to
-/// half an ulp of its own size) and its length a helix's, rounded to half
-/// an ulp of `ell`, so a segment laid at rest reads up to `eps (|s_j| +
-/// |s_{j+1}| + ell)` slack at its lay (`sleeve_friction`'s segment 2:
-/// 1.4e-17 m) without being slack.  A sleeve's `twist_slack` and the design
-/// check's slack note count a segment slack past this; a 1.9.0 twisted
-/// segment (one between two ends, `s_lay` 0 and its rest length) keeps its
-/// strict test, as 1.9.0 wrote it.
+/// How much shorter than its rest length a sleeve's segment j must be to
+/// be slack (rung K.6; m), at length `ell`, the scene's `newton_tol` (N):
+/// what its rest length less its length carries without the fabric
+/// bunching.  Two parts:
+///
+/// - the rounding: its rest length is the difference of two laid material
+///   coordinates (`Cable::s_lay`, each a sum rounded to half an ulp of its
+///   own size) and its length a helix's, rounded to half an ulp of `ell`,
+///   so `eps (|s_j| + |s_{j+1}| + ell)`: a segment laid at rest reads up to
+///   that slack at its lay (`sleeve_friction`'s segment 2: 1.4e-17 m);
+/// - the solve's resolution of its ends: a runner's place is converged to
+///   `newton_tol gam`, `gam = min(L0) / EA` of its two segments
+///   ([`runner_end_tol`]'s), so each runner end adds that (`sleeve_bunch`'s
+///   smooth sleeve, its segment 3 at 2.28e-12 m under its rest length at
+///   0.436 s, after its last taut frame, against 2.33e-12 m).
+///
+/// A sleeve's `twist_slack` and the design check's slack note count a
+/// segment slack past this; a 1.9.0 twisted segment (one between two ends)
+/// keeps its strict test, as 1.9.0 wrote it.
 #[must_use]
-pub fn sleeve_slack_tol(c: &crate::model::Cable, j: usize, ell: f64) -> f64 {
+pub fn sleeve_slack_tol(c: &crate::model::Cable, j: usize, ell: f64, newton_tol: f64) -> f64 {
     let s = |k: usize| c.s_lay.get(k).copied().unwrap_or(0.0).abs();
-    f64::EPSILON * (s(j) + s(j + 1) + ell.abs())
+    let lay = |k: usize| s(k + 1) - s(k);
+    let place = |k: usize| {
+        let runner = c
+            .sleeve
+            .as_ref()
+            .and_then(|sl| sl.runner.get(k).copied().flatten())
+            .is_some();
+        if runner && k >= 1 {
+            newton_tol * lay(k - 1).min(lay(k)) / c.ea
+        } else {
+            0.0
+        }
+    };
+    f64::EPSILON * (s(j) + s(j + 1) + ell.abs()) + place(j) + place(j + 1)
 }
 
 /// Which end of its track runner `ri` stands at (rung K.6): `"z1"` or

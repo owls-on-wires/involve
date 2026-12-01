@@ -333,7 +333,7 @@ impl RouteMonitor {
                     self.fire(
                         Key::TwistSlack(nm.into(), j),
                         sg.l0[j] - sg.ell[j]
-                            > involve_tendon::run::sleeve_slack_tol(c, j, sg.ell[j]),
+                            > involve_tendon::run::sleeve_slack_tol(c, j, sg.ell[j], md.newton_tol),
                         t,
                         "twist_slack",
                         Some(nm),
@@ -1049,7 +1049,7 @@ mod tests {
                         c.name.clone(),
                         j,
                         sg.l0[j] - sg.ell[j]
-                            > involve_tendon::run::sleeve_slack_tol(c, j, sg.ell[j]),
+                            > involve_tendon::run::sleeve_slack_tol(c, j, sg.ell[j], md.newton_tol),
                         sg.l0[j] - sg.ell[j],
                         md.bodies[sl.bodies[j]].name.clone(),
                     ));

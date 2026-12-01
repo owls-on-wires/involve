@@ -206,7 +206,12 @@ pub fn judge(s: &Stroke) -> Result<Judged, String> {
                     segment: j,
                     body: md.bodies[sl.bodies[j]].name.clone(),
                     max_stretch: sl.max_stretch.get(j).copied().flatten(),
-                    slack_tol: involve_tendon::run::sleeve_slack_tol(c, j, sol.last.segs[ci].l0[j]),
+                    slack_tol: involve_tendon::run::sleeve_slack_tol(
+                        c,
+                        j,
+                        sol.last.segs[ci].l0[j],
+                        md.newton_tol,
+                    ),
                     at: Vec::new(),
                 });
             }
@@ -346,8 +351,9 @@ pub struct TwistSeries {
     pub max_stretch: Option<f64>,
     /// How much shorter than its rest length it must be to be slack (m):
     /// 0 for a 1.9.0 twisted segment (strict, as 1.9.0 judged it), a
-    /// sleeve segment's rounding (`involve_tendon::run::sleeve_slack_tol`
-    /// at its rest length) for a sleeve's (rung K.6).
+    /// sleeve segment's rounding and its runners' resolution
+    /// (`involve_tendon::run::sleeve_slack_tol` at its rest length) for a
+    /// sleeve's (rung K.6).
     pub slack_tol: f64,
     /// Its stretch at each judged pose, rest first.
     pub at: Vec<TwistPose>,
