@@ -78,13 +78,23 @@ A run with a spring (`tendons.springs[]`) adds two arrays after
 |---|---|---|
 | `spring_force`, `spring_length` | F x springs | each spring's force along its line (N, positive stretched: k (L - L0) + c dL/dt) and its length between its two ends (m); `meta.springs` names them, in the scene's order |
 
+A run with a twisted segment (a cord's first `end` node with a `twist`,
+`docs/scene-format.md`) adds two arrays after those, and a run without
+one writes neither (nor `meta.twists`):
+
+| Array | Shape | What it is |
+|---|---|---|
+| `twist_angle`, `twist_length` | F x twisted segments | each twisted segment's twist angle theta (rad: 2 pi times its laid `turns`, plus the first node's body's turn about the twist's axis since the lay, less the second node's body's) and its helix's length P = sqrt(S^2 + (r theta)^2) (m, S the reach between its two nodes along the axis, r its `radius`), the length its tension follows (the same number as the segment's `length`); `meta.twists` names them (`cord:0`, the cord's first segment) |
+
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
-`scene`, then, in a run with a spring, `springs`.
+`scene`, then, in a run with a spring, `springs`, and in a run with a
+twisted segment, `twists`.
 
 The viewer shows the quantities some of these arrays hold, over the
 run: a cord's tension, a moving body's coordinate and speed, a drive, a
 stop's force, and a spring's force and length, each one a choice of its
-plot and a column of its CSV export. It reads them from the run's
+plot and a column of its CSV export. It does not plot a twisted
+segment's angle and length yet (listed so in `ui/src/plotted.ts`). It reads them from the run's
 frames (a cord's tension and a body's pose, as float32) and from
 `/api/turns` (a drive, a stop's force and a spring's force and length,
 this file's own numbers), not from `tendon.npz` itself. The arrays it
@@ -132,14 +142,19 @@ when it holds a comma or a quote).
   `stall_window`), `motor_current` (a motor's current over its
   `current.limit`; `model.md`, "Drives" and "The events") and
   `spring_travel` (a spring's length beyond its `min_length` or
-  `max_length`; `model.md`, "Springs"); in a
+  `max_length`; `model.md`, "Springs") and `twist_slack` (a twisted
+  segment gone slack: its helix shorter than its rest length, the fabric
+  or the string bunching; one event a spell, at the first output frame
+  it is slack, on the cord and its first node's body, its values
+  `segment`, `length` and `rest` (m) and `slack`, rest less length (m);
+  `cable_overload` judges a twisted segment's tension as any segment's); in a
   refusal, the start checks' `path_invalid` (a particle cable, `cables[]`,
   laid through a part; a tendon cord through a part is a
   `route_through_body` event of the run instead)
   and `guide_off_mesh` (a guide face not on its part's mesh); in a
   refusal by the design check (`--design`), the finding's class
   (`cord_clearance`, `bend_radius`, `wrap_angle`, `via_angle`, `capstan`,
-  `drum_capacity`, `stop`, `spring`, `plausible`, `units`), its `value` holding
+  `drum_capacity`, `stop`, `spring`, `twist`, `plausible`, `units`), its `value` holding
   `level`, `region`, `reason` and `adjustment`;
 - `where`: the cord and the body, `cable/body` (or one of them);
 - `value`: the details as `key=value` pairs (`segment=0 tension=8.50428
@@ -167,6 +182,14 @@ last output frame before it (`model.md`, "Nodes"):
 ```
 time,kind,where,value
 0.457900,route_run_out,slips/Smooth,segment=1 node=1 span=2.05808e-05 length=0.0260635 rest=0.0260307 step_failed=False
+```
+
+A `twist_slack` row: a sleeve laid 5 turns at a 10 mm radius, untwisted
+30 rad by its ring while its tip is drawn out 0.35 m, slack mid-stroke:
+
+```
+time,kind,where,value
+0.170000,twist_slack,sleeve/Ring,segment=0 length=0.298985 rest=0.300107 slack=0.00112167
 ```
 
 ## summary.md

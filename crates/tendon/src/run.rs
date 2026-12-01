@@ -31,6 +31,11 @@ pub struct Run {
     pub solver: Solver,
     /// The tendon arrays at every frame.
     pub frames: Vec<TState>,
+    /// The twisted segments at every frame (rung J.4, 1.9.0;
+    /// [`twist_frame`]), one a frame beside `frames`; empty for a run
+    /// whose model has no twisted segment, so such a run holds and writes
+    /// what it did before.
+    pub twists: Vec<TwistFrame>,
     /// The trajectory's frames (`state()`), one an output frame.
     pub traj: Vec<TrajFrame>,
     /// The trajectory's meta as `run_tendon` builds it before the first
@@ -44,6 +49,38 @@ pub struct Run {
     /// it, and the solver's time when it stopped (after the step that was
     /// in progress; the frames end at the last output frame before it).
     pub stopped: Option<Stopped>,
+}
+
+/// One frame's twisted segments (rung J.4, 1.9.0): each one's twist angle
+/// theta (rad: 2 pi n0 plus the first body's turn about the axis since the
+/// lay, less the second's) and its helix's length P = sqrt(S^2 + (r
+/// theta)^2) (m), in the model's cable order, a value a cable with a twist
+/// (its segment 0).  tendon.npz's `twist_angle` and `twist_length`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TwistFrame {
+    /// Each twisted segment's twist angle (rad).
+    pub angle: Vec<f64>,
+    /// Each twisted segment's helix length (m).
+    pub length: Vec<f64>,
+}
+
+/// The twisted segments at the solver's last evaluation (the one its
+/// `tstate` reads, so a frame's twist and its tension are one state): each
+/// cable's `TwistEval`, which the route of a cable without one has not.
+#[must_use]
+pub fn twist_frame(sol: &Solver) -> TwistFrame {
+    let tw = sol.last.geo.iter().filter_map(|g| g.twist.as_ref());
+    TwistFrame {
+        angle: tw.clone().map(|t| t.theta).collect(),
+        length: tw.map(|t| t.len).collect(),
+    }
+}
+
+/// Whether the model has a twisted segment (rung J.4): the twist's arrays
+/// and meta key are written only then.
+#[must_use]
+pub fn has_twist(sol: &Solver) -> bool {
+    sol.model.cables.iter().any(|c| c.twist.is_some())
 }
 
 /// A run stopped by its caller between two steps ([`Prepared::run`]'s
@@ -204,8 +241,15 @@ impl Prepared {
         // sized once for the run to its end (the estimate's count)
         let mut traj = Vec::with_capacity(nfr + 1);
         let mut frames = Vec::with_capacity(nfr + 1);
+        // the twisted segments' frames (rung J.4) only where the model has one: every other run
+        // allocates and holds nothing more
+        let twisted = has_twist(&solver);
+        let mut twists = Vec::with_capacity(if twisted { nfr + 1 } else { 0 });
         traj.push(solver.traj_frame());
         frames.push(solver.tstate());
+        if twisted {
+            twists.push(twist_frame(&solver));
+        }
         let mut error = None;
         let mut stopped = None;
         for f in 1..=nfr {
@@ -235,6 +279,9 @@ impl Prepared {
             on_frame(&solver, f == nfr);
             traj.push(solver.traj_frame());
             frames.push(solver.tstate());
+            if twisted {
+                twists.push(twist_frame(&solver));
+            }
             if let Some(reason) = stop
                 && f < nfr
             {
@@ -268,6 +315,7 @@ impl Prepared {
         Run {
             solver,
             frames,
+            twists,
             traj,
             traj_meta,
             error,
@@ -278,7 +326,8 @@ impl Prepared {
 
 /// tendon.npz's meta (`dict(sol.tendon_meta(), tendon=TENDON_VERSION,
 /// scene=sc.path)`), its keys in the Python's order, then, on a run with a
-/// spring, `springs` (rung E.3).
+/// spring, `springs` (rung E.3), and on a run with a twisted segment,
+/// `twists` (rung J.4).
 pub fn tendon_meta(sol: &Solver) -> Json {
     let md = &sol.model;
     let s = |v: String| Json::Str(v);
@@ -350,6 +399,21 @@ pub fn tendon_meta(sol: &Solver) -> Json {
         meta.push((
             "springs".into(),
             Json::Array(md.springs.iter().map(|sp| s(sp.name.clone())).collect()),
+        ));
+    }
+    // the twisted segments (rung J.4, 1.9.0): the names of `twist_angle`'s and `twist_length`'s
+    // columns, `cable:0` as `segments` names the segment (a twist is its cable's segment 0),
+    // after `springs` and only on a run with one, so every other run's meta is as it was
+    if has_twist(sol) {
+        meta.push((
+            "twists".into(),
+            Json::Array(
+                md.cables
+                    .iter()
+                    .filter(|c| c.twist.is_some())
+                    .map(|c| s(format!("{}:0", c.name)))
+                    .collect(),
+            ),
         ));
     }
     Json::Object(meta)

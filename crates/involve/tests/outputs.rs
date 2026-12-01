@@ -18,8 +18,9 @@
 //! - determinism: the same run twice gives the same four files to the byte
 //!   (summary.md as above).
 //! - rung F.6 (1.7.0), in the fast tier: every array tendon.npz holds (the
-//!   output crate's `FIELDS` and `SPRING_FIELDS`) is plotted by the viewer
-//!   or listed with the reason it is not (`ui/src/plotted.ts`).
+//!   output crate's `FIELDS`, `SPRING_FIELDS` and, since rung J.4,
+//!   `TWIST_FIELDS`) is plotted by the viewer or listed with the reason it
+//!   is not (`ui/src/plotted.ts`).
 //!
 //! The arrays of trajectory.npz and tendon.npz are held to the bit by
 //! `golden.rs` (the 58 golden runs' digests) and `smoke.rs` (the committed
@@ -624,7 +625,8 @@ fn plotted_table(ts: &str, table: &str) -> Vec<(String, String)> {
 }
 
 /// Test (b) of 1.7.0's peer rule: every array `involve_output::tendon`
-/// writes (`FIELDS`, and `SPRING_FIELDS` for a run with a spring; the
+/// writes (`FIELDS`, `SPRING_FIELDS` for a run with a spring and
+/// `TWIST_FIELDS` for one with a twisted segment, rung J.4; the
 /// same names `docs/outputs.md` lists under tendon.npz) is a quantity the
 /// viewer plots (`ui/src/plotted.ts`, `PLOTTED`) or on its short list of
 /// arrays it does not plot, each with its reason (`NOT_PLOTTED`); and
@@ -637,7 +639,8 @@ fn every_tendon_array_is_plotted_or_listed_with_its_reason() {
         |p: &str| std::fs::read_to_string(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
     let src = read("crates/output/src/tendon.rs");
     let mut arrays = Vec::new();
-    for list in ["FIELDS", "SPRING_FIELDS"] {
+    // rung J.4 (1.9.0): the twisted segments' arrays, which the viewer plots from rung J.7
+    for list in ["FIELDS", "SPRING_FIELDS", "TWIST_FIELDS"] {
         let (names, n) = output_list(&src, list);
         assert_eq!(names.len(), n, "tendon.rs {list}: {names:?}");
         arrays.extend(names);
@@ -676,6 +679,17 @@ fn every_tendon_array_is_plotted_or_listed_with_its_reason() {
         .filter(|(_, why)| why.trim().len() < 12)
         .map(|(k, _)| k)
         .collect();
+    // a twisted segment's arrays (rung J.4) are not yet plotted: while they are listed, their
+    // reason names the rung that plots them, J.7, so the list says when it is to shrink
+    let (twists, _) = output_list(&src, "TWIST_FIELDS");
+    for a in &twists {
+        if let Some((_, why)) = not_plotted.iter().find(|(k, _)| k == a) {
+            assert!(
+                why.contains("not yet plotted") && why.contains("J.7"),
+                "plotted.ts: {a}'s reason does not say it is not yet plotted until J.7: {why}"
+            );
+        }
+    }
     assert!(
         missing.is_empty() && both.is_empty() && stale.is_empty() && bare.is_empty(),
         "tendon.npz's arrays against ui/src/plotted.ts:\n  \
@@ -767,4 +781,132 @@ fn a_rescued_run_counts_its_rescues_in_summary_and_on_stdout() {
         "{summary}"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- rung J.4 (1.9.0): a twisted segment's columns and its slack event ----
+
+/// The number at `path` in a scene's JSON (an index for an array).
+fn number_at(j: &Json, path: &[&str]) -> f64 {
+    let mut x = j;
+    for k in path {
+        x = match (k.parse::<usize>(), x) {
+            (Ok(i), Json::Array(v)) => &v[i],
+            _ => x.get(k).unwrap_or_else(|| panic!("{k} in {path:?}")),
+        };
+    }
+    x.as_f64().unwrap_or_else(|| panic!("{path:?}: a number"))
+}
+
+/// Rung J.4's outputs through the binary, on `twist_stroke` (the ladder's
+/// sleeve: untwisted by its ring's table while its tip's draws it out,
+/// slack mid-stroke).  tendon.npz ends with `twist_angle` and
+/// `twist_length`, one column each, named `sleeve:0` by `meta.twists`, the
+/// meta's last key; the angle at the lay is 2 pi n0 and at the end 2 pi n0
+/// plus the ring's table's turn (each from the scene), and the length is
+/// the segment's `length` column to the bit.  `twist_slack` fires once a
+/// spell: as many events as the frames show spells (a frame slack, its
+/// helix under its rest length, after one that is not), each at its
+/// spell's first frame with its `slack` that frame's rest less length;
+/// summary.md lists it as it lists every event; and the row
+/// `docs/outputs.md` shows is this run's, to the byte.
+#[test]
+fn a_twisted_run_writes_its_columns_and_one_slack_event_a_spell() {
+    let root = involve_testkit::repo_root();
+    let scene = root.join("tests/ladders/twist_stroke/scene.json");
+    let out = scratch("twist-stroke");
+    let (code, _) = involve(&[
+        "run",
+        "--quiet",
+        scene.to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0);
+    let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+    let num = |path: &[&str]| number_at(&sc, path);
+    let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+    let files = z.files();
+    assert_eq!(
+        files[files.len() - 2..],
+        ["twist_angle".to_string(), "twist_length".to_string()],
+        "{files:?}"
+    );
+    let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let Json::Object(kv) = &meta else {
+        panic!("{meta:?}")
+    };
+    assert_eq!(
+        kv.last(),
+        Some(&(
+            "twists".to_string(),
+            Json::Array(vec![Json::Str("sleeve:0".into())])
+        ))
+    );
+    let mut col = |k: &str| {
+        let a = z.array(k).unwrap();
+        (a.shape.clone(), a.to_f64().unwrap())
+    };
+    let (shape, angle) = col("twist_angle");
+    let (_, len) = col("twist_length");
+    let (lshape, length) = col("length");
+    let (_, rest) = col("rest");
+    let (_, t) = col("t");
+    assert_eq!(shape, [t.len(), 1]);
+    let tw = ["tendons", "cables", "0", "nodes", "0", "twist", "turns"];
+    let theta0 = std::f64::consts::TAU * num(&tw);
+    let turn = num(&["drives", "0", "angle", "3", "1"]) - num(&["drives", "0", "angle", "0", "1"]);
+    assert!((angle[0] - theta0).abs() < 1e-12, "{}", angle[0]);
+    assert!(
+        (angle[angle.len() - 1] - (theta0 + turn)).abs() < 1e-9,
+        "{}",
+        angle[angle.len() - 1]
+    );
+    let segs = lshape[1];
+    for (f, l) in len.iter().enumerate() {
+        assert_eq!(l.to_bits(), length[f * segs].to_bits(), "frame {f}");
+    }
+    // the spells, from the frames
+    let slack: Vec<bool> = (0..t.len()).map(|f| len[f] < rest[f * segs]).collect();
+    let starts: Vec<usize> = (0..t.len())
+        .filter(|&f| slack[f] && (f == 0 || !slack[f - 1]))
+        .collect();
+    assert!(!starts.is_empty(), "the sleeve goes slack mid-stroke");
+    let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    let rows: Vec<&str> = events
+        .lines()
+        .filter(|l| l.split(',').nth(1) == Some("twist_slack"))
+        .collect();
+    assert_eq!(rows.len(), starts.len(), "{events}");
+    for (row, &f) in rows.iter().zip(&starts) {
+        assert!(row.starts_with(&format!("{:.6},twist_slack,sleeve/Ring,segment=0 ", t[f])));
+        let slack_at = |k: &str| -> f64 {
+            let v = row.split(' ').find_map(|p| p.strip_prefix(k)).unwrap();
+            v.parse().unwrap()
+        };
+        let want = rest[f * segs] - len[f];
+        assert!(
+            (slack_at("slack=") - want).abs() <= 1e-5 * want,
+            "{row} against {want}"
+        );
+    }
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains(&format!("twist_slack x {}", rows.len()))
+            && summary.contains("\n## twist_slack\n"),
+        "{summary}"
+    );
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    assert!(
+        docs.contains(&format!("\n{}\n", rows[0])),
+        "docs/outputs.md's twist_slack row is not this run's: {}",
+        rows[0]
+    );
+    println!(
+        "{} spell(s); the first at t = {} s (frame {}): {}",
+        starts.len(),
+        t[starts[0]],
+        starts[0],
+        rows[0]
+    );
+    let _ = std::fs::remove_dir_all(&out);
 }

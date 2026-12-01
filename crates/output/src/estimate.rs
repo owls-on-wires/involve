@@ -7,7 +7,9 @@
 //! position, orientation, velocities, angle and motor torque, every route
 //! point and its tension) and the tendon arrays ([`involve_tendon::TState`]:
 //! coordinates, rates, every segment's tension, length and rest length,
-//! every node's turn, the drums, stops, friction rows and energies).  The
+//! every node's turn, the drums, stops, friction rows and energies, and
+//! since rung J.4 a twisted segment's angle and length where the model has
+//! one, `involve_tendon::run::TwistFrame`).  The
 //! estimate is the bytes of one frame of each - eight bytes a number, as
 //! the frame holds them - plus what the allocator adds to each of the
 //! frame's arrays, times the frame count; then the writing, which gathers
@@ -117,13 +119,24 @@ pub fn estimate(p: &Prepared) -> Estimate {
     let ts = sol.tstate();
     let frames = p.frames();
     let sizes = tendon_sizes(&ts);
-    let tendon_frame =
+    let mut tendon_frame =
         std::mem::size_of::<TState>() + sizes.iter().map(|&(_, c)| block(c * 8)).sum::<usize>();
+    // a twisted segment's frame beside it (rung J.4, `Run::twists`), only where the model has
+    // one: every other run's reckoning is as it was
+    let mut twist_width = 0;
+    if involve_tendon::run::has_twist(sol) {
+        let tw = involve_tendon::run::twist_frame(sol);
+        twist_width = tw.angle.len();
+        tendon_frame += std::mem::size_of::<involve_tendon::run::TwistFrame>()
+            + block(tw.angle.capacity() * 8)
+            + block(tw.length.capacity() * 8);
+    }
     // the largest array written: a trajectory field over every frame (the
     // route points, x and reaction: 3 numbers a point) or a tendon field
     let widest = [tf.x.len() * 3, tf.q_body.len() * 4]
         .into_iter()
         .chain(sizes.iter().map(|&(n, _)| n))
+        .chain([twist_width])
         .max()
         .unwrap_or(0);
     Estimate {

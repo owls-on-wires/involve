@@ -10,13 +10,17 @@
 //! (rung E.3, 1.6.0) adds, after them, [`SPRING_FIELDS`]: `spring_force`
 //! and `spring_length` (F x springs), its columns named by the meta's
 //! `springs`; a run without one writes exactly the fields above, byte for
-//! byte as before (no golden run has a spring).
+//! byte as before (no golden run has a spring).  A run with a twisted
+//! segment (rung J.4, 1.9.0) adds, after those, [`TWIST_FIELDS`]:
+//! `twist_angle` and `twist_length` (F x twisted segments), its columns
+//! named by the meta's `twists`; a run without one writes neither (no
+//! golden run has a twist).
 
 use std::io::{Seek, Write};
 use std::path::Path;
 
 use involve_scene::json::{DumpOptions, dumps, py_format_g};
-use involve_tendon::run::{Run, tendon_meta};
+use involve_tendon::run::{Run, TwistFrame, tendon_meta};
 use involve_tendon::{ENERGY_KEYS, TState};
 
 use crate::npy::Array;
@@ -46,6 +50,12 @@ pub const FIELDS: [&str; 15] = [
 /// length (m), a column a spring in the scene's order.
 pub const SPRING_FIELDS: [&str; 2] = ["spring_force", "spring_length"];
 
+/// The twisted segments' arrays (rung J.4, 1.9.0), after [`SPRING_FIELDS`]
+/// where those are written, and written only when the run has a twisted
+/// segment: each one's twist angle (rad) and its helix's length (m), a
+/// column a twisted segment in the model's cable order (`meta.twists`).
+pub const TWIST_FIELDS: [&str; 2] = ["twist_angle", "twist_length"];
+
 fn field(ts: &TState, k: &str) -> Vec<f64> {
     match k {
         "t" => vec![ts.t],
@@ -68,9 +78,19 @@ fn field(ts: &TState, k: &str) -> Vec<f64> {
         #[expect(
             clippy::unreachable,
             reason = "k is one of FIELDS or SPRING_FIELDS: the only caller, write_tendon, \
-                      iterates them"
+                      iterates them (TWIST_FIELDS go to twist_field)"
         )]
         _ => unreachable!("{k}"),
+    }
+}
+
+/// A twisted segment's array at one frame (rung J.4): `k` one of
+/// [`TWIST_FIELDS`].
+fn twist_field(tw: &TwistFrame, k: &str) -> Vec<f64> {
+    if k == TWIST_FIELDS[0] {
+        tw.angle.clone()
+    } else {
+        tw.length.clone()
     }
 }
 
@@ -122,6 +142,19 @@ pub fn write_tendon<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
             vec![nfr, width]
         };
         z.add(k, &Array::F64 { shape, data: &data })?;
+    }
+    // the twisted segments' arrays (rung J.4) only where the run has one (its frames gathered
+    // them, `Run::twists`): every other run's bytes hold
+    if !run.twists.is_empty() {
+        for k in TWIST_FIELDS {
+            let width = run.twists.first().map_or(0, |f| f.angle.len());
+            let mut data = Vec::with_capacity(run.twists.len() * width);
+            for f in &run.twists {
+                data.extend(twist_field(f, k));
+            }
+            let shape = vec![run.twists.len(), width];
+            z.add(k, &Array::F64 { shape, data: &data })?;
+        }
     }
     z.finish()
 }
@@ -330,6 +363,98 @@ mod tests {
         assert!((first.spring_force[0] - 0.5).abs() < 1e-12, "{first:?}");
         assert!((first.spring_length[0] - 0.1).abs() < 1e-12, "{first:?}");
         assert_eq!(first.spring_length.len(), 1);
+    }
+
+    /// A ring turned by an angle table over a slide hung on a cord twisted
+    /// 3 turns at 5 mm about z (`twist_statics`'s cord and bodies), the
+    /// ring's table turning it -1 rad over the run (rung J.4).
+    const TWISTED: &str = r#"{"involve_scene": 6,
+     "bodies": [{"name": "Ring", "kind": "hinge", "axis": [0, 0, 1], "mass": 0.05,
+                 "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
+                {"name": "Load", "kind": "slide", "position": [0, 0, -0.1], "axis": [0, 0, -1], "mass": 0.2}],
+     "drives": [{"body": "Ring", "type": "angle", "angle": [[0, 0], [0.01, -1]]}],
+     "scenario": {"gravity": [0, 0, -9.81], "duration": 0.01, "output_rate": 200},
+     "solver": {"mode": "tendon"},
+     "tendons": {"cables": [{"name": "string", "EA": 500, "diameter": 0.0004, "damping": 0.01,
+                             "nodes": [{"type": "end", "body": "Ring", "point": [0.005, 0, 0],
+                                        "twist": {"radius": 0.005, "turns": 3, "axis": [0, 0, 1]}},
+                                       {"type": "end", "body": "Load", "point": [0.005, 0, 0]}]}],
+                 "settings": {"step": 0.0001}}}"#;
+
+    /// Rung J.4's arrays: a run with a twisted segment writes
+    /// `twist_angle` and `twist_length` after the fifteen fields and names
+    /// their columns in the meta's last key, `twists` (`cable:0`); a run
+    /// without one writes neither and holds no twist frame (the spring's
+    /// test above holds the plain run's members).  The frames carry the
+    /// twist's law, each number from the scene's: at the lay the angle is
+    /// 2 pi n0 and the length sqrt(S^2 + (r theta)^2), S the 0.1 m between
+    /// the tie points along the axis; at the last frame the ring has turned
+    /// its table's -1 rad, so the angle is 2 pi n0 - 1; and every frame's
+    /// length is the `length` column's segment 0, to the bit (one state).
+    #[test]
+    fn a_twisted_segment_adds_its_angle_and_length_and_nothing_else_does() {
+        let sc = involve_scene::Scene::parse(TWISTED, None).unwrap();
+        let run = involve_tendon::run(&sc, None, None).unwrap();
+        assert!(run.error.is_none(), "{:?}", run.error);
+        let w = write_tendon(std::io::Cursor::new(Vec::new()), &run).unwrap();
+        let npy = |ks: &[&str]| -> Vec<String> { ks.iter().map(|k| format!("{k}.npy")).collect() };
+        let mut want = npy(&["meta"]);
+        want.extend(npy(&FIELDS));
+        want.extend(npy(&TWIST_FIELDS));
+        assert_eq!(members(&w.into_inner()), want);
+        let meta = tendon_meta(&run.solver);
+        let involve_scene::json::Json::Object(kv) = &meta else {
+            panic!("an object")
+        };
+        assert_eq!(kv.last().map(|(k, _)| k.as_str()), Some("twists"));
+        assert_eq!(
+            meta.get("twists"),
+            Some(&involve_scene::json::Json::Array(vec![
+                involve_scene::json::Json::Str("string:0".into())
+            ]))
+        );
+        assert_eq!(run.twists.len(), run.frames.len());
+        let doc = sc.doc();
+        let num = |path: &[&str]| -> f64 {
+            let mut j = doc;
+            for k in path {
+                j = match k.parse::<usize>() {
+                    Ok(i) => match j {
+                        involve_scene::json::Json::Array(v) => &v[i],
+                        _ => panic!("{k}"),
+                    },
+                    Err(_) => j.get(k).unwrap(),
+                };
+            }
+            j.as_f64().unwrap()
+        };
+        let tw = ["tendons", "cables", "0", "nodes", "0", "twist"];
+        let n0 = num(&[&tw[..], &["turns"]].concat());
+        let r = num(&[&tw[..], &["radius"]].concat());
+        let reach = -num(&["bodies", "1", "position", "2"]);
+        let turn = num(&["drives", "0", "angle", "1", "1"]);
+        let theta0 = std::f64::consts::TAU * n0;
+        let first = &run.twists[0];
+        assert!((first.angle[0] - theta0).abs() < 1e-12, "{first:?}");
+        let p0 = reach.hypot(r * theta0);
+        assert!(
+            (first.length[0] - p0).abs() < 1e-12,
+            "{first:?} against {p0}"
+        );
+        let last = run.twists.last().unwrap();
+        assert!((last.angle[0] - (theta0 + turn)).abs() < 1e-12, "{last:?}");
+        for (f, t) in run.frames.iter().zip(&run.twists) {
+            assert_eq!(f.length[0].to_bits(), t.length[0].to_bits(), "t = {}", f.t);
+        }
+        // a run without a twist holds no twist frame
+        let plain = involve_tendon::run(
+            &involve_scene::Scene::parse(HANG, None).unwrap(),
+            None,
+            None,
+        )
+        .unwrap();
+        assert!(plain.twists.is_empty());
+        assert!(tendon_meta(&plain.solver).get("twists").is_none());
     }
 
     /// The floor's line (rung M.4a, its words narrowed in M.4b to what the check proves, and in
