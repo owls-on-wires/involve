@@ -50,10 +50,238 @@ version name (v1.3, say) is not always its release (1.2.1):
 | G | a cascade's handover to friction (issue 0001) | 1.7.1 | the 1.7.1 section |
 | H | the handover's crawl (issue 0001) | 1.7.2 | the 1.7.2 section |
 | L | what is seen is what is picked | 1.8.0 | the 1.8.0 section |
+| J | the twisted segment | 1.9.0 | the 1.9.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.9.0 - the twisted segment (tag `involve-v1.9.0`, 2026-12-01)
+
+The batch "the twisted segment" (rungs J.1-J.9), a capability entered by
+its ladder. In a maker's words: **a fabric sleeve or a twisted string
+can be in a run, pulling as its stretch says and going slack where its
+path is shorter than its length.** Before it a sleeve twisted round a
+stack (a blade's stretch-fabric sheath, bonded to a ring the drum turns,
+its closed end over the tip) could only be modelled as two constants, a
+load on the tip and a drag on the ring's hinge, each right at one end of
+the stroke and wrong between: the real pull follows the fabric's
+stretch, the real torque falls to zero as the twist comes out, and the
+fabric goes slack where its path is shorter than its relaxed length. A
+fibre twisted n turns at radius r over an axial reach S runs a helix of
+length `P = sqrt(S^2 + (2 pi r n)^2)`, the twisted string actuator's
+kinematics (a motor twisting a string pair to contract it), so the
+capability is general, not the sheath's: **a segment of a cord whose
+length is the helix between its two nodes, twisted by the relative
+rotation of their bodies about an axis.** Everything else (its `EA`, its
+lay, the taut-or-slack law, damping, `cable_overload`, the tension
+column, the cable's row in the viewer) is the cord's.
+
+What did not move: no golden byte (below), and a scene without a twist
+reaches none of the new code: it is read, written and run as 1.8.0 did
+(J.1 held the written forms of 93 scenes to one digest, 15198cfb...,
+before and after), its `tendon.npz` keeps every byte, and every viewer
+answer without the new parameter is byte for byte the old one (the 150
+frozen responses hold). No dependency was added or moved, and no budget
+moved.
+
+### The model (rung J.3)
+
+- **A twisted segment** is a cord's segment between two `end` nodes,
+  declared on the first: `twist` with `radius` r, `turns` n0 (the whole
+  turns laid at the scene's pose, fractional allowed), `axis` (a unit
+  vector in the node's body's frame) and `point` on it (the body's
+  origin when left out). Axis, point and radius are a cylinder guide's
+  names, meanings and bounds: the surface the fibre lies on, which the
+  arithmetic (`crates/geom/src/twist.rs`, `Cylinder`) takes as a
+  parameter. The node's own `point` stays where the fibre is tied.
+- **Its angle** is `2 pi n0` plus the first node's body's rotation about
+  the axis since the lay, less the second's; **its length** `P =
+  sqrt(S^2 + (r theta)^2)`, S the reach between the tie points along the
+  axis. **Its tension** is the cord's law on P against the rest length,
+  laid as every segment is (at rest, at a `pretension` or with `slack`).
+  **Its pull** is the tension times the length's derivative: `T S / P`
+  along the axis on the far body, a torque `T r^2 theta / P` on the
+  turning one. Both enter Newton's Jacobian analytically, held node by
+  node by a central difference at an untwisted, a mid and a many-turn
+  pose (`a_twisted_segments_dp_dq_holds_node_by_node_untwisted_mid_and_many_turns_moved`,
+  4.3e-10 against `FD_TOL` 1e-5). The geometric term is left out of the
+  Jacobian as the cords' and the springs' are: measured with and without
+  it, it moved the four cases' Newton iterations by -0.33 % at h and
+  removed no halving (J.3's rule asked 5 %).
+- **The parallel-axis rule.** A hinge on either node's chain about
+  another axis is refused (65) naming the body and the angle off
+  (`TWIST_PARALLEL` = 1e-6 rad, a scene's seven digits: a sweep of
+  rotations written so is at worst 2.78e-7 rad off).
+- **Its line** is the fibre's helix, `TWIST_PER_TURN` = 24 pieces a
+  turn: the route check judges the helix, not the chord (a chord through
+  a rod the helix winds round raises no `route_through_body`).
+- Its stored energy is the cord's; the energy walk holds on all four
+  cases.
+
+### The format (rung J.1)
+
+`tendons.cables[].nodes[].twist` is refused by name on a `via`, a
+`wrap`, a drum, the route's last end and a route not of two ends; its
+radius past `GUIDE` or not above zero, a zero axis, `turns` past
+`TWIST_TURNS` and `max_stretch` outside `STRETCH` (> 1, <= 10) each by
+its bound's name. A scene with one is written as the format's version 6
+(`TWIST_SCENE_VERSION`, one past the colours' 5); every other scene as
+before. `docs/scene-format.md` and `docs/limits.md` regenerated, the
+`scene_json` corpus seeded with the twisted scene and seven refusals, and
+`STABILITY.md`'s scene reader row names them.
+
+### The ladder cases (rungs J.2 and J.3)
+
+Committed red (J.2: the model refused the twist by name, exit 65), then
+green with the model (J.3), no tolerance loosened; each derives its
+answer in closed form from its scene's numbers and holds it moved:
+
+| case | tier | what it holds | expected | got |
+|---|---|---|---|---|
+| `twist_statics` | Static | a slide hung on a twisted segment from a ring held by a table: its travel, tension and the ring's holding torque `T r^2 theta / P` | 1.0110044080e-3 m, 2.6834052167 N, 9.1531682451e-3 N m | 1.0110044071e-3, 2.6834052077, 9.1531682145e-3 |
+| `twist_stroke` | Static | a ring and a tip each on a table through a stroke whose helix is shorter than the rest length in the middle: the slack window from the quadratic's roots (0.165426 to 0.612440 s), its first and last slack frame, one `twist_slack`, the tension before and after | 0.17 / 0.61 s, 45 frames, 1 event, 6 / 33.369342653 N | the same |
+| `twist_actuator` | Static | a ring turned 50 rad lifts the weight: the stiff cord's contraction `L - sqrt(L^2 - (r theta)^2)` within twice the compliance's first-order correction | 2.6794919243e-2 m (tolerance 7.0e-5) | 2.6759919920e-2 |
+| `twist_swing` | Convergence | a slide ringing on a ring fixed at -3.25 turns: its decay and period from the linearised stiffness and damping, at h, h/2, h/4 | 69.728 1/s, 2.11628e-2 s | error ratios 1.990, 2.003 (decay), 2.038, 2.015 (period) |
+
+The energy walk is `yes` on all four (the stroke's and the actuator's
+table corners named in `CORNERS`). The stroke's plain-cord twin stepped
+(10000 steps, 0 halved), so its red was the twist's alone.
+
+### The outputs, the events and the design check (rung J.4)
+
+- `tendon.npz` gives the segment's tension in its cord's columns as every
+  segment's, and two new arrays, `twist_angle` (rad) and `twist_length`
+  (m), named by `meta.twists` (`["sleeve:0"]`), written only for a run
+  with a twisted segment.
+- **`twist_slack`**, one event a spell, at the spell's first output frame
+  (frame-resolved, by the owner's ruling): on `twist_stroke` at 0.17 s,
+  4.574e-3 s after the onset derived in closed form (0.1654257 s), under
+  one output interval. `summary.md` names it as it names the others;
+  `cable_overload` applies unchanged. `docs/outputs.md` lists both.
+- **The design check's `twist` class** judges the segment's stretch `P /
+  L0` at rest and at the stroke's poses: REFUSE past its `max_stretch`
+  (as `spring` past its travel), the slack poses noted, not warned (a
+  sleeve bunches by design). Fixtures under `tests/design/twist/` sit
+  1e-4 either side of the stroke's derived 1.3336934.
+
+### The viewer (rungs J.5 to J.7)
+
+- **The protocol grows** (J.5): `twists=1` on `/api/nodes` and
+  `/api/turns`, read as `bends` is, written into `ui/PROTOCOL.md`,
+  bounded (the turns' values cap; one past it refused by name), refused
+  by name on a bad value or a file whose `meta.twists` is not the
+  scene's, and fuzzed (`api`, `npz`). Without it every answer is byte
+  for byte the old one.
+- **Drawn** (J.6): a tube of the twist's radius between its tie points,
+  open at the first node and closed by a disc at the far end, eight
+  fibre helices turning at the frame's twist (circumferential when
+  stowed, straight when untwisted), coloured by its stretch on a ramp to
+  its `max_stretch` (the viewer's 1.5 where none is declared), its slack
+  drawn as folds whose extra wall is the slack length, gathered at the
+  turning body's end. **The folds are a drawing**, as a spring's coil
+  is (`docs/viewer.md`). The fibres are white or black, whichever stands
+  further from the wall as lit (median ΔE 28.4 to 37.9 drawn).
+- **Every surface a cable has** (J.7): carried by its cord's row
+  (listed, shown, hidden and selected as its cord), its twist (turns)
+  and length plotted and in the CSV, the rest length and `max_stretch`
+  drawn across the length's strip, `twist_slack` on the event strip and
+  marked in 3-D (a cage round the tube), the read-out's "twisted segment
+  0: 2.55 turns, length 279.9 mm, slack by 20.21 mm", the legend's
+  stretch scale. `shell.spec.ts`'s no-shift test holds a twisted run.
+
+### The docs and the examples (rung J.8)
+
+- `docs/model.md`'s section **Twisted segments**, its Proved by the four
+  ladder cases and both examples.
+- **`docs/examples/11-twisted-string/`**, a twisted-string actuator a
+  maker would build: a motor stalling a string pair under a 1 kg load.
+  It lifts the load 89.7 mm (the stiff cord's 90.1 mm less 0.45 mm of
+  stretch) at 68.24 turns, the strings at 7.00 N, and holds the torque
+  law `tau = m g r^2 theta / S`, each derived from its scene.
+- **`docs/examples/12-sheath/`**, the sheath's stroke with the report's
+  numbers (820 mm relaxed, 10.8 turns stowed, so r = 13.67 mm): slack
+  from 0.196 to 0.674 of the stroke, 59.1 mm deep at 0.435, its end's
+  stretch 1.28, and a `max_stretch` variant the design check refuses.
+- `docs/building-scenes.md`'s recipes "A twisted string, whole" and "A
+  twisted sleeve, whole"; `CONTRIBUTING.md`'s peer table with the
+  spring's row and the twisted segment's.
+- Both ship as packed examples, `examples/twisted-string` and
+  `examples/sheath`, beside the five (`docs.rs` holds each to `involve
+  pack` of its source and to its claims' events).
+
+### The close (rung J.9)
+
+- The version is 1.9.0 (the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock`, by `cargo update --workspace --offline`). README's
+  release names are 1.9.0's, and its examples are seven.
+- The seven examples were packed again, and `tools/run_examples.sh`
+  wrote every run and ladder scene after the bump. It printed "total of
+  the runs 3540639 bytes 28 runs; 49 of 49 files new or moved" (by their
+  version stamp); a second run printed 0 of 49. `loaded_wrap`'s row in
+  `examples/README.md` reads its run's 16647 B as 16.6 KB.
+- `docs/cli.md` was regenerated by `tools/gen_format_docs.sh` (its
+  version; the other pages it writes did not move), and the docs
+  archive is packed by `tools/pack_docs.sh` from it.
+- J.8's verifier's two notes on `docs/model.md` (a three-digit axis no
+  test ran; the drawn line's point count) were fixed in the words.
+- `tests/runtimes.csv` has the J rows: the ladders target's wall time
+  on each J rung's last commit's tree, 4.0 to 4.4 s (1.8.0's tag 4.2 s
+  in the same configuration), the four twisted cases adding four runs
+  to the energy walk at J.3.
+
+### What moved
+
+No golden byte. `regen-golden --rung J.9 --cause close --dry-run` at
+8779991c, the version bump with its examples, against the golden digests
+as G.3 left them (binary_commit 5c2a8c3bf4a0, 232 of 232 files the
+digests file's), printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 8779991c374f)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) No J rung moved one of the 232.
+The 150 frozen viewer responses hold (J.5: `v_reference.rs` with
+the reference set, 108 to the byte and 42 decimated, `ok`). New: the
+scene format's version 6, two `involve limits` keys
+(`scene_bounds.TWIST_TURNS`, `scene_bounds.STRETCH`), the two
+`tendon.npz` arrays, the `twist_slack` event, the design check's `twist`
+class and the `twists` parameter; none moves an earlier byte.
+
+### Known limits
+
+- **The first release twists a segment between two `end` nodes only**:
+  a twist next to a `via` or a `wrap` is refused by name.
+- **The radius is constant**: the fibre stays on its cylinder whatever
+  the twist or the tension. A string pair's strands bedding into each
+  other, a fabric's thinning, its radial pressure on what runs inside
+  and the friction that follows are not modelled (a later batch's).
+- **The geometric term was measured only where a slide is the free
+  coordinate**; a ring left free (a motor's) carries `T r^2 S^2 / P^3`
+  about its axis, unmeasured.
+- **The drawn line's point count is fixed at the lay**: 24 pieces a turn
+  of the twist laid (at least a turn's, at most `TWIST_PIECES_MAX`'s
+  2400), so a segment twisted far past its lay is drawn coarser (the
+  twisted-string example's stalled helix in one turn's pieces); the
+  route check samples each frame's own twist. The polyline's length
+  differs from P by the tie points' offset.
+- **Run-out reads the chord**, and so does the design check's
+  `cord_clearance`; only `twist` and the run's route check read the helix.
+- **`twist_slack` is frame-resolved**: at most one output interval after
+  its onset, and a spell between two frames raises none. The design
+  check samples the stroke at its poses (the sleeve's slack judged from
+  0.1875 to 0.5625 s against the closed-form 0.1654 to 0.6124 s).
+- **The viewer**: a run whose model refused the scene answers
+  `rest_length` null and the tube is drawn in the slack colour; the
+  folds are a drawing, one radius long each, their height unbounded for
+  one fold and a large slack; the fibres are 1-px lines of one colour; the
+  tube's mesh is rebuilt every frame; a refusal of `twists=1` because
+  `meta.twists` is not the scene's does not name the cord; the event's
+  sleeve over a tightly stowed helix covers the tube (its cage shows
+  round it).
 
 ## 1.8.0 - what is seen is what is picked (tag `involve-v1.8.0`, 2026-11-30)
 
