@@ -32,6 +32,18 @@
 // marker: PROTOCOL.md), so where the cord is drawn through its points
 // segment j is the polyline's segment from node j's last point.  A
 // particle cord's segment is its polyline's.
+//
+// A twisted segment (rung J.7, 1.9.0).  A cord's segment may be twisted
+// (`/api/nodes?twists=1`): its line is the helix between its two nodes,
+// which the frames' polyline holds point by point (the ladder's stroke: 121
+// points for a cord of two `end` nodes), and the viewer draws it as a tube
+// (twist.ts).  An event on that segment (its `twist_slack`, the fabric
+// bunching; a `cable_overload` on it) names the twisted segment too
+// (`twist`), and the mark is the tube's (viewer.ts sleeves its wall) and
+// the whole helix's: by the nodes' count the segment is the polyline's
+// first chord alone (nodePoints), 1 of the ladder's 120.  The first release
+// twists only a cord of two `end` nodes (PROTOCOL.md), so the twisted
+// segment is every chord of its cord's polyline.
 
 import type { NodeInfo, RunEvent } from "./api";
 import type { Place } from "./rope";
@@ -49,6 +61,10 @@ export interface EventMark {
   node: number | null;
   /** A point of the cord's polyline (a particle), or null. */
   point: number | null;
+  /** The twisted segment the event is on (its index in `/api/nodes?
+   *  twists=1`'s list), where the cord's segment it names is twisted;
+   *  absent otherwise (rung J.7). */
+  twist?: number;
 }
 
 /** The run's names an event is matched against: its bodies' and cords'
@@ -59,6 +75,9 @@ export interface MarkNames {
   cables: readonly string[];
   starts: readonly (number | null)[];
   nodes: readonly (readonly NodeInfo[] | null)[];
+  /** The run's twisted segments (rung J.7): each one's cord and segment,
+   *  in `/api/nodes?twists=1`'s order; none where the run has none. */
+  twists?: readonly { cable_index: number; segment: number }[];
 }
 
 /** A whole number from an event's value, or null. */
@@ -106,7 +125,8 @@ export function eventMark(e: RunEvent, names: MarkNames): EventMark | null {
   const ranAt = whole(e.values.node);
   if (body !== null && cable !== null && segment !== null && ranAt !== null && names.nodes[cable]?.[ranAt]?.body_index === body) body = null;
   if (body === null && cable === null) return null;
-  return { body, cable, segment, node, point };
+  const twist = cable === null || segment === null ? -1 : (names.twists ?? []).findIndex((t) => t.cable_index === cable && t.segment === segment);
+  return twist >= 0 ? { body, cable, segment, node, point, twist } : { body, cable, segment, node, point };
 }
 
 /** Each node's first point in the frames' polyline (PROTOCOL.md: a wrap
@@ -140,7 +160,9 @@ export function markedSegments(mark: EventMark, place: readonly number[], places
     const p = places[place[s]!];
     if (!p) continue;
     if (straight) {
-      if (polySeg !== null && p.kind === "points" && p.segment === polySeg) out.push(s);
+      // a twisted segment: its helix, every chord of its cord (above)
+      if (mark.twist !== undefined && mark.segment !== null) out.push(s);
+      else if (polySeg !== null && p.kind === "points" && p.segment === polySeg) out.push(s);
     } else if (mark.segment !== null) {
       if (p.kind === "span" && p.from === mark.segment) out.push(s);
       // a wrap come off is drawn as one straight line over the segments
@@ -172,7 +194,8 @@ export function markedPoint(mark: EventMark, nodes: readonly NodeInfo[] | null, 
 export function markWords(mark: EventMark, bodies: readonly string[], cables: readonly string[]): string {
   const c = mark.cable !== null ? cables[mark.cable] ?? "" : "";
   const parts: string[] = [];
-  if (mark.segment !== null) parts.push(`${c}, segment ${mark.segment}`);
+  if (mark.twist !== undefined && mark.segment !== null) parts.push(`${c}, twisted segment ${mark.segment}`);
+  else if (mark.segment !== null) parts.push(`${c}, segment ${mark.segment}`);
   else if (mark.node !== null) parts.push(`${c}, node ${mark.node}`);
   else if (mark.point !== null) parts.push(`${c}, point ${mark.point}`);
   else if (mark.cable !== null) parts.push(c);

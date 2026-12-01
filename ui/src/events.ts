@@ -30,7 +30,7 @@ import { fmtAngle, fmtLength, fmtNumber } from "./units";
 /** Keys whose value is a force (N). */
 const FORCES = new Set(["tension", "limit"]);
 /** Keys whose value is a length (m). */
-const LENGTHS = new Set(["depth", "clearance", "gap", "wound", "s", "s_end", "deepest", "worst", "span", "length", "rest"]);
+const LENGTHS = new Set(["depth", "clearance", "gap", "wound", "s", "s_end", "deepest", "worst", "span", "length", "rest", "slack"]);
 
 /** Keys whose value is how deep a cord goes into a part (m), which the
  *  route monitor gives as infinite past its reach (below). */
@@ -80,9 +80,19 @@ const FLAG_WORDS: Record<string, [string, string]> = {
 /** What an event is, where its kind reads as a sentence (rung S.1, 1.3.0's
  *  item 3): a `route_run_out` names its cord (`where`'s first part), its
  *  segment and the node it ran out at, "cord slips's segment 1 ran out at
- *  node 1", and its other values follow.  Null for every other kind, or
- *  for a run-out without its segment and node. */
+ *  node 1", and its other values follow.  A `twist_slack` (rung J.7,
+ *  1.9.0; crates/monitors route.rs) names its cord and its twisted segment
+ *  and says what slack means for it, the fabric's helix shorter than its
+ *  rest length, "cord sleeve's twisted segment 0 went slack: its helix
+ *  shorter than its rest length"; its length, rest and slack follow in the
+ *  settings' length (`slack` one of LENGTHS).  Null for every other kind,
+ *  or for a run-out without its segment and node. */
 export function eventSentence(e: { kind: string; where: string; values: Record<string, number | string | boolean | null> }): string | null {
+  if (e.kind === "twist_slack") {
+    const seg = e.values.segment;
+    if (seg === undefined || seg === null) return null;
+    return `cord ${e.where.split("/")[0] ?? ""}'s twisted segment ${String(seg)} went slack: its helix shorter than its rest length`;
+  }
   if (e.kind !== "route_run_out") return null;
   const seg = e.values.segment;
   const node = e.values.node;
@@ -93,7 +103,7 @@ export function eventSentence(e: { kind: string; where: string; values: Record<s
 
 /** The keys an event's sentence says (`eventSentence`), left out of its
  *  values after it. */
-const SAID: Record<string, readonly string[]> = { route_run_out: ["segment", "node"] };
+const SAID: Record<string, readonly string[]> = { route_run_out: ["segment", "node"], twist_slack: ["segment"] };
 
 /** An event's values in words, its sentence first where its kind has one
  *  (`eventSentence`), the keys the sentence says left out. */

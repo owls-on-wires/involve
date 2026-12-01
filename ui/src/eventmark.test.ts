@@ -1,5 +1,9 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { NodeInfo, RunEvent } from "./api";
+import { eventLine, rowValues } from "./events";
+import { fmtLength } from "./units";
 import { boxEdges, eventMark, markWords, markedPoint, markedSegments, nodePoints, type MarkNames } from "./eventmark";
 import type { Place } from "./rope";
 
@@ -116,5 +120,47 @@ describe("boxEdges", () => {
     }
     expect(corners.size).toBe(8);
     expect([...corners.values()].every((n) => n === 3)).toBe(true);
+  });
+});
+
+// Rung J.7 (1.9.0): a twisted segment's event, on the ladder's stroke
+// (tests/ladders/twist_stroke/scene.json, read from there: the scene
+// e2e/twist.spec.ts and e2e/selection.spec.ts run).  Its run writes one
+// twist_slack, which the server sends as `where` "sleeve/Ring", `cord`
+// "sleeve", `body` "Ring" and the values below (route.rs: the segment, the
+// helix's length, the rest length and the slack, m).
+describe("a twisted segment's event (twist_slack, rung J.7)", () => {
+  const REPO = path.resolve(__dirname, "..", "..");
+  const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json"), "utf8"));
+  const cord = scene.tendons.cables[0];
+  const bodies: string[] = scene.bodies.map((b: { name: string }) => b.name);
+  const nodes: NodeInfo[] = cord.nodes.map((n: { type: NodeInfo["type"]; body: string; point: [number, number, number] }) => ({ type: n.type, body: n.body, body_index: bodies.indexOf(n.body), point: n.point }));
+  const names: MarkNames = { bodies, cables: [cord.name], starts: [null], nodes: [nodes], twists: [{ cable_index: 0, segment: 0 }] };
+  const slack = { t: 0.17, kind: "twist_slack", cable: null, body: nodes[0]!.body, where: `${cord.name}/${nodes[0]!.body}`, values: { segment: 0, length: 0.298985, rest: 0.300107, slack: 0.00112167 }, cord: cord.name };
+  it("names its cord, the segment, the turning body and the twisted segment", () => {
+    expect(eventMark(slack, names)).toEqual({ body: bodies.indexOf(nodes[0]!.body), cable: 0, segment: 0, node: null, point: null, twist: 0 });
+    // a run whose twists are not known (refused, or none): the segment, as before
+    expect(eventMark(slack, { ...names, twists: undefined })).toEqual({ body: 0, cable: 0, segment: 0, node: null, point: null });
+  });
+  it("marks the whole helix, every chord of its cord's polyline, not the first chord the nodes' count gives", () => {
+    // the frames' polyline of the twisted cord: the helix point by point
+    // (121 points on the ladder's stroke, the solver's 24 a turn)
+    const chords = 120;
+    const straight: Place[] = Array.from({ length: chords }, (_, s) => ({ kind: "points", segment: s }));
+    const place = straight.map((_, s) => s);
+    const m = eventMark(slack, names)!;
+    expect(markedSegments(m, place, straight, nodes)).toEqual(place);
+    // the same event on a cord whose segment is not twisted: its one chord
+    const plain = eventMark(slack, { ...names, twists: [] })!;
+    expect(markedSegments(plain, place, straight, nodes)).toEqual([0]);
+    expect(markWords(m, bodies, [cord.name])).toBe(`marked in the view: ${cord.name}, twisted segment 0; ${nodes[0]!.body}`);
+  });
+  it("reads on the event strip as a sentence, its lengths in the settings' unit", () => {
+    // the track's mark's title and the line under the track (eventLine),
+    // the Events list's row (rowValues): mm, the settings' default
+    expect(eventLine("170.000 ms", slack)).toBe(
+      `170.000 ms  twist_slack  sleeve/Ring: cord sleeve's twisted segment 0 went slack: its helix shorter than its rest length, length ${fmtLength(slack.values.length)}, rest ${fmtLength(slack.values.rest)}, slack ${fmtLength(slack.values.slack)}`,
+    );
+    expect(rowValues(slack.values, slack)[0]).toBe("cord sleeve's twisted segment 0 went slack: its helix shorter than its rest length");
   });
 });
