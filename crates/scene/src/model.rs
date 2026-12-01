@@ -774,7 +774,6 @@ impl Scene {
             doc: Json::Null,
         };
         s.validate_g1()?;
-        let names: Vec<&str> = s.bodies.iter().map(|b| b.name.as_str()).collect();
         // tendon.validate: when there is a section, or the mode says tendon
         if tendons_raw.is_some() || s.solver.mode == Mode::Tendon {
             let p = d.at("tendons");
@@ -804,7 +803,7 @@ impl Scene {
                     "\"tendon\" (a scene with tendons runs in the tendon mode)",
                 ));
             }
-            let t = parse_tendons(t, &p, &names)?;
+            let t = parse_tendons(t, &p, &s.bodies)?;
             if let Some((i, b)) = s
                 .bodies
                 .iter()

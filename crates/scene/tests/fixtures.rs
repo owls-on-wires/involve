@@ -268,11 +268,13 @@ fn malformed_documents() {
     let dir = std::env::temp_dir().join(format!("involve-scene-bad-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("bad.json");
-    std::fs::write(&p, "{\"involve_scene\": 7}").unwrap();
+    // (the version past the newest read: 7 until rung K.2 made 7 the runner's)
+    let past = involve_scene::RUNNER_SCENE_VERSION + 1;
+    std::fs::write(&p, format!("{{\"involve_scene\": {past}}}")).unwrap();
     let e = Scene::load(&p).unwrap_err();
     assert_eq!(e.file.as_deref(), Some(p.display().to_string().as_str()));
     assert_eq!(e.field, "involve_scene");
-    assert!(e.to_string().contains("found 7"), "{e}");
+    assert!(e.to_string().contains(&format!("found {past}")), "{e}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -573,7 +575,7 @@ fn malformed_tendons() {
     refused(
         set(&["nodes", "0", "type"], "\"loop\""),
         "tendons.cables[0](tether).nodes[0](Top).type",
-        "one of end, via, wrap, drum",
+        "one of end, via, wrap, drum, runner",
     );
     refused(
         set(&["nodes", "1", "body"], "\"Q\""),
@@ -838,6 +840,26 @@ fn twisted(s: &Scene) -> bool {
         .any(|x| x.twist.is_some())
 }
 
+/// A scene with a runner or a `bears_on` (rung K.2's fields; rung K.1's
+/// ladder cases the first committed ones).
+fn runners(s: &Scene) -> bool {
+    s.tendons
+        .iter()
+        .flat_map(|t| &t.cables)
+        .flat_map(|c| &c.nodes)
+        .any(|x| x.runner.is_some() || x.twist.as_ref().is_some_and(|w| !w.bears_on.is_empty()))
+}
+
+/// The version a twisted scene is written as: the runner's with a runner
+/// or a `bears_on` (rung K.2), else the twist's (rung J.1).
+fn twisted_version(s: &Scene) -> i64 {
+    if runners(s) {
+        involve_scene::RUNNER_SCENE_VERSION
+    } else {
+        involve_scene::TWIST_SCENE_VERSION
+    }
+}
+
 /// Rung E.2's field leaves every scene before it as it was: each scene
 /// the golden runs and the smoke subset run (Involve's written form,
 /// `tests/golden/` and `tests/smoke/`) reads and writes back to its own
@@ -874,26 +896,10 @@ fn springs_leave_every_scene_before_them_byte_identical() {
     );
     let ladders = scenes_under(&root.join("tests/ladders"));
     let mut sprung = 0;
-    let mut refused = Vec::new();
     for p in &ladders {
-        // rung K.1's ladder cases are committed red: their runners name a guide (and a twisted
-        // segment the node its pressure bears on), fields the reader refuses by name until the
-        // reader rung (K.2) reads them, which lifts this skip (the supervising session's ruling,
-        // J.2's 2210236a the precedent). A refusal is skipped only when it names the field it
-        // does not read; any other error, or a panic, still fails here.
-        let s = match Scene::load(p) {
-            Ok(s) => s,
-            Err(e) => {
-                let e = e.to_string();
-                assert!(
-                    e.contains("a field the format's"),
-                    "{}: a ladder scene refused other than by a field's name: {e}",
-                    p.display()
-                );
-                refused.push(p.clone());
-                continue;
-            }
-        };
+        // rung K.1's skip of its three red cases, which the reader refused by a field's name,
+        // is lifted: rung K.2's reader reads every ladder scene
+        let s = Scene::load(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         let n = s.tendons.as_ref().map_or(0, |t| t.springs.len());
         if n == 0 {
             continue;
@@ -913,16 +919,6 @@ fn springs_leave_every_scene_before_them_byte_identical() {
         );
     }
     assert_eq!(sprung, 5, "the spring's five ladder cases");
-    // the skip above takes the runner's three red cases and nothing else
-    let names: Vec<_> = refused
-        .iter()
-        .filter_map(|p| p.parent()?.file_name()?.to_str())
-        .collect();
-    assert_eq!(
-        names,
-        ["sleeve_bunch", "sleeve_friction", "sleeve_strings"],
-        "the ladder scenes the reader refuses"
-    );
 }
 
 /// A spring scene to edit (rung E.3): the ladder's preloaded spring, its
@@ -1208,10 +1204,13 @@ fn sizes_and_colours_are_read_and_refused_by_name() {
 fn a_size_or_a_colour_raises_the_version_written() {
     use involve_scene::{APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(APPEARANCE_SCENE_VERSION, 5);
-    // the newest read was this one until rung J.1 added the twist's, the one after it
-    assert_eq!(
-        READ_VERSIONS.iter().max(),
-        Some(&(APPEARANCE_SCENE_VERSION + 1))
+    // the newest read was this one until rung J.1 added the twist's, the one after it (and
+    // rung K.2 the runner's after that)
+    assert!(READ_VERSIONS.contains(&(APPEARANCE_SCENE_VERSION + 1)));
+    assert!(
+        READ_VERSIONS
+            .iter()
+            .all(|v| *v <= involve_scene::RUNNER_SCENE_VERSION)
     );
     let version = |doc: &Json| {
         let s = read_valid(doc).unwrap();
@@ -1306,12 +1305,13 @@ fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
             continue;
         };
         // rung J.2's twisted ladder cases come after this rule: written as the twist's version,
-        // held by their own (`a_twist_raises_the_version_written`)
+        // held by their own (`a_twist_raises_the_version_written`); rung K.1's, with a runner or
+        // a bears_on, as the runner's (`a_runner_raises_the_version_written`)
         if twisted(&s) {
             assert_eq!(
                 j(&s.to_json()).get("involve_scene"),
-                Some(&Json::Int(involve_scene::TWIST_SCENE_VERSION)),
-                "{}: a twisted scene written as the twist's version",
+                Some(&Json::Int(twisted_version(&s))),
+                "{}: a twisted scene written as its fields' version",
                 p.display()
             );
             continue;
@@ -1528,7 +1528,9 @@ fn a_twists_fields_are_refused_by_name() {
 fn a_twist_is_refused_by_name_off_a_routes_first_end() {
     let d = twist_doc();
     let tw = || at(&mut twist_doc(), &twist_at(None)).clone();
-    let place = "a twist on the first node of a route of two 'end' nodes";
+    // (rung K.2 widened the place to a segment beside a runner: with no runner, still this)
+    let place = "a twist on a segment whose two nodes are each an 'end' or a 'runner' (the \
+                 twisted node and the next: the first node of a route of two 'end' nodes";
     // on the last end: the twist moved to node 1
     twist_refused(
         &d,
@@ -1615,7 +1617,8 @@ fn a_twist_is_refused_by_name_off_a_routes_first_end() {
 fn a_twist_raises_the_version_written() {
     use involve_scene::{APPEARANCE_SCENE_VERSION, READ_VERSIONS, TWIST_SCENE_VERSION};
     assert_eq!(TWIST_SCENE_VERSION, APPEARANCE_SCENE_VERSION + 1);
-    assert_eq!(READ_VERSIONS.iter().max(), Some(&TWIST_SCENE_VERSION));
+    // the newest read until rung K.2 added the runner's, the one after it
+    assert!(READ_VERSIONS.contains(&TWIST_SCENE_VERSION));
     let written = |doc: &Json| {
         let s = read_valid(doc).unwrap();
         let w = s.to_json();
@@ -1656,12 +1659,14 @@ fn a_twist_raises_the_version_written() {
         Some(&Json::Int(involve_scene::TENDON_SCENE_VERSION))
     );
     assert!(!s.to_json().contains("\"twist\""));
-    // the next version is refused by its number, naming the versions read
+    // the version past the newest read (the twist's until rung K.2 added the runner's) is
+    // refused by its number, naming the versions read
+    let past = involve_scene::RUNNER_SCENE_VERSION + 1;
     let mut next = d.clone();
-    *at(&mut next, &["involve_scene"]) = Json::Int(TWIST_SCENE_VERSION + 1);
+    *at(&mut next, &["involve_scene"]) = Json::Int(past);
     let err = read_valid(&next).unwrap_err().to_string();
     assert!(
-        err.contains(&format!("found {}", TWIST_SCENE_VERSION + 1))
+        err.contains(&format!("found {past}"))
             && err.contains(&involve_scene::read_versions_words()),
         "{err}"
     );
@@ -1726,12 +1731,13 @@ fn twists_leave_every_scene_before_them_byte_identical() {
             continue;
         };
         // rung J.2's twisted ladder cases come after this rule: written as the twist's version,
-        // held by their own (`a_twist_raises_the_version_written`)
+        // held by their own (`a_twist_raises_the_version_written`); rung K.1's, with a runner or
+        // a bears_on, as the runner's (`a_runner_raises_the_version_written`)
         if twisted(&s) {
             assert_eq!(
                 j(&s.to_json()).get("involve_scene"),
-                Some(&Json::Int(involve_scene::TWIST_SCENE_VERSION)),
-                "{}: a twisted scene written as the twist's version",
+                Some(&Json::Int(twisted_version(&s))),
+                "{}: a twisted scene written as its fields' version",
                 p.display()
             );
             continue;
@@ -1777,6 +1783,205 @@ fn twists_leave_every_scene_before_them_byte_identical() {
     println!(
         "{n} scenes written as before, {own} of them to their own bytes; the written forms' digest {}",
         all.hex()
+    );
+    assert!(
+        own >= 58 && n > own,
+        "{n} scenes, {own} in the written form"
+    );
+}
+
+// -- the runner and the bears_on (rung K.2, 1.10.0) ---------------------------------------------
+
+/// A ladder case of rung K.1 as a document (`tests/ladders/<name>/scene.json`).
+fn ladder_doc(name: &str) -> Json {
+    let p = involve_testkit::repo_root().join(format!("tests/ladders/{name}/scene.json"));
+    j(&std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())))
+}
+
+/// Rung K.2 raised the version with its fields, as rungs E.3, F.3 and J.1
+/// did: a scene with a runner (rung K.1's `sleeve_friction` and
+/// `sleeve_bunch`) or a `bears_on` alone (`sleeve_strings`, a twist's; an
+/// empty list included, which 1.9.0's reader would refuse as a field) is
+/// written as `RUNNER_SCENE_VERSION`, the one after `TWIST_SCENE_VERSION`,
+/// whatever version it states, and reads back as itself, its routes as
+/// written key for key; without them, the twist's version of before.
+#[test]
+fn a_runner_raises_the_version_written() {
+    use involve_scene::{READ_VERSIONS, RUNNER_SCENE_VERSION, TWIST_SCENE_VERSION};
+    assert_eq!(RUNNER_SCENE_VERSION, TWIST_SCENE_VERSION + 1);
+    assert_eq!(READ_VERSIONS.iter().max(), Some(&RUNNER_SCENE_VERSION));
+    let cables = |d: &Json| d.get("tendons").and_then(|t| t.get("cables")).cloned();
+    let written = |doc: &Json| {
+        let s = read_valid(doc).unwrap();
+        let w = s.to_json();
+        let again = Scene::parse(&w, None).unwrap();
+        assert_eq!(again.to_json(), w, "a fixed point");
+        assert_eq!(again.tendons, s.tendons);
+        assert_eq!(cables(again.doc()), cables(doc), "the routes as written");
+        match j(&w).get("involve_scene") {
+            Some(Json::Int(v)) => *v,
+            x => panic!("{x:?}"),
+        }
+    };
+    for name in ["sleeve_friction", "sleeve_bunch", "sleeve_strings"] {
+        let d = ladder_doc(name);
+        // rung K.1 wrote them as the twist's version, before this one was the runner's
+        assert_eq!(
+            d.get("involve_scene"),
+            Some(&Json::Int(TWIST_SCENE_VERSION))
+        );
+        for v in READ_VERSIONS {
+            let mut e = d.clone();
+            *at(&mut e, &["involve_scene"]) = Json::Int(v);
+            assert_eq!(written(&e), RUNNER_SCENE_VERSION, "{name}, stated {v}");
+        }
+    }
+    // the bears_on alone raises it, an empty list too; without it, the twist's version
+    let strings = ladder_doc("sleeve_strings");
+    let bears = ["tendons", "cables", "0", "nodes", "0", "twist", "bears_on"];
+    let mut empty = strings.clone();
+    *at(&mut empty, &bears) = j("[]");
+    assert_eq!(written(&empty), RUNNER_SCENE_VERSION);
+    let mut none = strings.clone();
+    remove(&mut none, &bears);
+    assert_eq!(written(&none), TWIST_SCENE_VERSION);
+    let s = read_valid(&none).unwrap();
+    assert!(!s.to_json().contains("\"bears_on\""));
+    // a runner's own bears_on alone, on a scene whose only rung K.2 field it is not (the
+    // runner is there already): read, and the same version
+    let mut friction = ladder_doc("sleeve_friction");
+    *at(
+        &mut friction,
+        &["tendons", "cables", "0", "nodes", "1", "bears_on"],
+    ) = j("[]");
+    assert_eq!(written(&friction), RUNNER_SCENE_VERSION);
+    // the typed read of K.1's case: three runners on the core's guide `sleeve`, each twist the
+    // guide's cylinder, and the strings' via borne on
+    let s = read_valid(&ladder_doc("sleeve_friction")).unwrap();
+    let c = &s.tendons.as_ref().unwrap().cables[0];
+    let kinds: Vec<&str> = c
+        .nodes
+        .iter()
+        .map(involve_scene::tendons::Node::type_name)
+        .collect();
+    assert_eq!(kinds, ["end", "runner", "runner", "runner", "end"]);
+    for n in &c.nodes[1..4] {
+        let r = n.runner.as_ref().unwrap();
+        assert_eq!(
+            (r.guide.as_str(), r.track.radius, r.track.z0, r.track.z1),
+            ("sleeve", 0.01, 0.0, 0.5)
+        );
+        let w = n.twist.as_ref().unwrap();
+        assert_eq!((w.radius, w.axis), (r.track.radius, r.track.axis));
+    }
+    let s = read_valid(&strings).unwrap();
+    let w = s.tendons.as_ref().unwrap().cables[0].nodes[0]
+        .twist
+        .clone()
+        .unwrap();
+    assert_eq!(
+        w.bears_on,
+        [involve_scene::tendons::BearsOn {
+            cable: "strings".into(),
+            node: 1
+        }]
+    );
+}
+
+/// Rung K.2's fields leave every scene before them as it was (ground rule
+/// 2): every smoke, golden, ladder and docs scene, and in the full tier
+/// every scene of the reference set, that has no runner and no `bears_on`
+/// is written as a fixed point with no `runner`, `guide` on a node or
+/// `bears_on`, and as the version 1.9.0 wrote it (the twist's with a
+/// twist, else 1.8.0's); each one whose file is Involve's written form (the
+/// golden runs, the smoke subset) is written back to its own bytes.  The
+/// scenes with one are rung K.1's three ladder cases, written as the
+/// runner's version.  The digest of every written form, printed, is the
+/// rung's before-and-after record (`twists_leave_every_scene_before_them_
+/// byte_identical`'s digest, the same at the rung's parent and after it,
+/// covers the untwisted ones).
+#[test]
+fn runners_leave_every_scene_before_them_byte_identical() {
+    let root = involve_testkit::repo_root();
+    let mut dirs = vec![
+        root.join("tests/golden"),
+        root.join("tests/smoke"),
+        root.join("tests/ladders"),
+        root.join("docs/examples"),
+    ];
+    if let Some(r) = involve_testkit::reference("every reference scene written as before") {
+        dirs.push(r);
+    }
+    let (mut n, mut own) = (0, 0);
+    let mut with = Vec::new();
+    let mut all = involve_testkit::Sha256::default();
+    for p in dirs.iter().flat_map(|d| scenes_under(d)) {
+        let text = std::fs::read_to_string(&p).unwrap();
+        let Ok(doc) = json::loads(&text) else {
+            continue;
+        };
+        if !matches!(doc.get("bodies"), Some(Json::Array(_))) {
+            continue;
+        }
+        let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
+            continue;
+        };
+        let written = s.to_json();
+        if runners(&s) {
+            assert_eq!(
+                j(&written).get("involve_scene"),
+                Some(&Json::Int(involve_scene::RUNNER_SCENE_VERSION)),
+                "{}",
+                p.display()
+            );
+            with.push(
+                p.parent()
+                    .and_then(|d| d.file_name())
+                    .and_then(|x| x.to_str())
+                    .unwrap_or_default()
+                    .to_string(),
+            );
+            continue;
+        }
+        let again = Scene::parse(&written, None).unwrap();
+        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        for key in ["\"runner\"", "\"guide\"", "\"bears_on\""] {
+            assert!(!written.contains(key), "{}: {key}", p.display());
+        }
+        let before = if twisted(&s) {
+            involve_scene::TWIST_SCENE_VERSION
+        } else {
+            version_before_twists(&s)
+        };
+        assert_eq!(
+            j(&written).get("involve_scene"),
+            Some(&Json::Int(before)),
+            "{}: the version 1.9.0 wrote",
+            p.display()
+        );
+        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+            assert_eq!(written, text, "{}: read and written", p.display());
+            own += 1;
+        }
+        all.update(
+            p.strip_prefix(&root)
+                .unwrap_or(&p)
+                .to_string_lossy()
+                .as_bytes(),
+        );
+        all.update(written.as_bytes());
+        n += 1;
+    }
+    println!(
+        "{n} scenes written as 1.9.0 wrote them, {own} of them to their own bytes; the written \
+         forms' digest {}",
+        all.hex()
+    );
+    with.sort();
+    assert_eq!(
+        with,
+        ["sleeve_bunch", "sleeve_friction", "sleeve_strings"],
+        "the scenes with a runner or a bears_on: rung K.1's three"
     );
     assert!(
         own >= 58 && n > own,

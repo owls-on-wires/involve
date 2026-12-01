@@ -675,23 +675,27 @@ fn the_written_versions_are_the_sentences() {
     let spring = f64::from(i32::try_from(involve_scene::SPRING_SCENE_VERSION).unwrap());
     let appearance = f64::from(i32::try_from(involve_scene::APPEARANCE_SCENE_VERSION).unwrap());
     let twist = f64::from(i32::try_from(involve_scene::TWIST_SCENE_VERSION).unwrap());
-    // the newest read is the twist's (rung J.1), the appearance's below it, and the order the
-    // sentence states holds
-    assert_eq!(read.last().copied(), Some(twist));
+    let runner = f64::from(i32::try_from(involve_scene::RUNNER_SCENE_VERSION).unwrap());
+    // the newest read is the runner's (rung K.2; the twist's from rung J.1 until then), the
+    // twist's and the appearance's below it, and the order the sentence states holds
+    assert_eq!(read.last().copied(), Some(runner));
     assert!(
-        read.contains(&spring) && read.contains(&appearance),
+        read.contains(&spring) && read.contains(&appearance) && read.contains(&twist),
         "{read:?}"
     );
     assert!(
-        tendon < spring && spring < appearance && appearance < twist,
-        "{tendon} {spring} {appearance} {twist}"
+        tendon < spring && spring < appearance && appearance < twist && twist < runner,
+        "{tendon} {spring} {appearance} {twist} {runner}"
     );
     let what = written.get("what").and_then(Json::as_str).unwrap();
     assert!(
         what.contains("crates/scene/src/normalize.rs: SPRING_SCENE_VERSION")
             && what.contains("crates/scene/src/normalize.rs: APPEARANCE_SCENE_VERSION")
             && what.contains("`color`")
-            && what.contains("a node's `twist` to the newest of `scene_read`"),
+            && what.contains(
+                "a node's `twist` to `crates/scene/src/normalize.rs: TWIST_SCENE_VERSION`"
+            )
+            && what.contains("a `runner` or a `bears_on` to the newest of `scene_read`"),
         "{what}"
     );
     // the writer is the library's (the owner's ruling on attempt 3's question 4): the sentence
@@ -703,7 +707,7 @@ fn the_written_versions_are_the_sentences() {
         "{what}"
     );
     println!(
-        "written {tendon}, a spring {spring}, a size or a colour {appearance}, a twist {twist} (the \
-         newest of {read:?})"
+        "written {tendon}, a spring {spring}, a size or a colour {appearance}, a twist {twist}, a \
+         runner {runner} (the newest of {read:?})"
     );
 }

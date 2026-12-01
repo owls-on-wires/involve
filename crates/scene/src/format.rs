@@ -41,6 +41,10 @@ pub enum Need {
     Table,
     /// Required in the case named, else absent (null).
     When(&'static str),
+    /// Required on the node type named and refused on every other (rung
+    /// K.2: a runner's `guide`): written "none; required on a runner", the
+    /// field being absent from every node but that type's.
+    OnKind(&'static str),
 }
 
 /// One field of the scene format.
@@ -188,10 +192,28 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
         "tendons.cables[].nodes[]",
         "tendons.cables[].nodes[]: a cord's route",
         "An `end` (a knot or ball fixed to its body) or a `drum` at each end of the route; \
-         `via` (a hole or fairlead the cord slides through, with friction) and `wrap` (round a \
-         cylinder or a rounded edge, with capstan friction) between.  Every point and axis is \
-         in the node's body's frame.  A drum pays the cord out along a pitched winding: \
-         `radius` x angle, advancing `pitch` a turn.",
+         `via` (a hole or fairlead the cord slides through, with friction), `wrap` (round a \
+         cylinder or a rounded edge, with capstan friction) and `runner` between.  Every point \
+         and axis is in the node's body's frame.  A drum pays the cord out along a pitched \
+         winding: `radius` x angle, advancing `pitch` a turn.  A `runner` (rung K.2, 1.10.0) \
+         is a point of a twisted sleeve that slides along a `cylinder` guide of its body, with \
+         friction against it: its `guide` names the guide, its `point` is where it is laid, \
+         projected onto the guide's axis.  It stands between two twisted segments, or between \
+         a twisted segment and an `end`, and is refused by name anywhere else, as is a guide \
+         that is missing, not a `cylinder` or on another body.  A scene with one is written as \
+         version 7.  The tendon mode refuses a runner until its law is in the solver (rung \
+         K.3).",
+    ),
+    (
+        "tendons.cables[].nodes[].bears_on[]",
+        "tendons.cables[].nodes[].bears_on[]: what a runner's pressure bears on",
+        "A runner's pressure on its core bears on these nodes of other cords (rung K.2, \
+         1.10.0): each a `via` or a `wrap` on the runner's body, named by its cord and its \
+         index in that cord's route, whose friction gains the pressure as added normal force.  \
+         A cord that is missing, a node past its route, the runner's own cord, a node on \
+         another body, a node that is not a `via` or a `wrap` and a node named twice are each \
+         refused by name.  A scene with one is written as version 7; the tendon mode refuses \
+         it until its law is in the solver (rung K.3).",
     ),
     (
         "tendons.cables[].nodes[].twist",
@@ -201,11 +223,23 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          fabric sleeve twisted round what it covers, or a twisted string pair (rung J.1, \
          1.9.0).  The cylinder's `axis`, `point` and `radius` have the meaning, the names and \
          the bounds a `cylinder` guide gives them (`bodies[].guides[]`), in the node's body's \
-         frame; the node's own `point` stays where the fibre is tied.  A twist stands on the \
-         first node of a route of two `end` nodes, and is refused by name anywhere else (a \
-         `via`, a `wrap`, a `drum`, the route's last node, a longer route).  A scene with one \
-         is written as version 6.  The tendon mode refuses it until its law is in the solver \
-         (rung J.3).",
+         frame; the node's own `point` stays where the fibre is tied.  A twist stands on a \
+         segment whose two nodes are each an `end` or a `runner`: with no runner, the first \
+         node of a route of two `end` nodes.  It is refused by name anywhere else (a `via`, a \
+         `wrap`, a `drum`, the route's last node, a segment to one of those).  On a `runner` \
+         (rung K.2) the cylinder is the runner's guide's: its `radius`, `axis` and `point` \
+         are not given, and are refused by name if they are.  A scene with one is written as \
+         version 6 (7 with a runner or a `bears_on`).  The tendon mode runs it since rung J.3.",
+    ),
+    (
+        "tendons.cables[].nodes[].twist.bears_on[]",
+        "tendons.cables[].nodes[].twist.bears_on[]: what a sleeve's pressure bears on",
+        "A twisted segment's pressure on its core bears on these nodes of other cords (rung \
+         K.2, 1.10.0): each a `via` or a `wrap` on the body of the node that starts the \
+         segment, named by its cord and its index in that cord's route, whose friction gains \
+         the pressure as added normal force (the blade strings' vias inside a sleeve).  Its \
+         refusals are a runner's `bears_on[]`'s.  A scene with one is written as version 7; the \
+         tendon mode refuses it until its law is in the solver (rung K.3).",
     ),
     (
         "tendons.joints[]",
@@ -242,11 +276,12 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2, 3, 4, 5 or 6 (the scene crate's writer, `Scene::to_json`, \
-         writes a scene with `tendons` as 3, one with a spring as 4, one that gives a spring's \
-         size or a `color` as 5, one with a node's `twist` as 6; `involve pack` and `involve run` keep the version the file \
-         states).  Every version reads the same way; later versions only added optional \
-         fields.",
+        "The format's version: 1, 2, 3, 4, 5, 6 or 7 (the scene crate's writer, \
+         `Scene::to_json`, writes a scene with `tendons` as 3, one with a spring as 4, one \
+         that gives a spring's size or a `color` as 5, one with a node's `twist` as 6, one \
+         with a `runner` or a `bears_on` as 7; `involve pack` and `involve run` keep the \
+         version the file states).  Every version reads the same way; later versions only \
+         added optional fields.",
     ),
     f(
         "friction",
@@ -1424,8 +1459,39 @@ pub const FIELDS: &[Field] = &[
         "object",
         D("null (not twisted)"),
         &[],
-        "end, the route's first, of a route of two ends: the segment to the next node is \
-         twisted (below).",
+        "end, runner: the segment to the next node, an end or a runner, is twisted (below).",
+    ),
+    f(
+        "tendons.cables[].nodes[].guide",
+        "string",
+        Need::OnKind("runner"),
+        &[],
+        "runner: the name of the `cylinder` guide of the node's body it slides along, its \
+         track (one guide of that body has the name); refused on any other node.",
+    ),
+    f(
+        "tendons.cables[].nodes[].bears_on",
+        "[{cable, node}, ...]",
+        D("[] (bears on nothing)"),
+        &[],
+        "runner: the nodes of other cords its pressure on the core bears on (below); refused \
+         on any other node (a twisted segment gives it in its `twist`).",
+    ),
+    // tendons.cables[].nodes[].bears_on[]
+    f(
+        "tendons.cables[].nodes[].bears_on[].cable",
+        "string",
+        R,
+        &[],
+        "The other cord's name.",
+    ),
+    f(
+        "tendons.cables[].nodes[].bears_on[].node",
+        "integer",
+        R,
+        &[],
+        "The node's index in that cord's route, from 0: a `via` or a `wrap` on the runner's \
+         body.",
     ),
     // tendons.cables[].nodes[].twist
     f(
@@ -1466,6 +1532,29 @@ pub const FIELDS: &[Field] = &[
         &["STRETCH"],
         "The largest stretch (length over rest length) the design check allows the segment at \
          rest and along the stroke, if given.",
+    ),
+    f(
+        "tendons.cables[].nodes[].twist.bears_on",
+        "[{cable, node}, ...]",
+        D("[] (bears on nothing)"),
+        &[],
+        "The nodes of other cords the segment's pressure on its core bears on (below).",
+    ),
+    // tendons.cables[].nodes[].twist.bears_on[]
+    f(
+        "tendons.cables[].nodes[].twist.bears_on[].cable",
+        "string",
+        R,
+        &[],
+        "The other cord's name.",
+    ),
+    f(
+        "tendons.cables[].nodes[].twist.bears_on[].node",
+        "integer",
+        R,
+        &[],
+        "The node's index in that cord's route, from 0: a `via` or a `wrap` on the body of the \
+         node that starts the segment.",
     ),
     // tendons.joints[]
     f(
@@ -1725,6 +1814,7 @@ pub fn need_text(field: &Field) -> String {
         Need::Required => "required".into(),
         Need::Default(d) => d.into(),
         Need::When(w) => format!("required {w}; else null"),
+        Need::OnKind(k) => format!("none; required on a {k}"),
         Need::Table => {
             let section = section_of(field.path);
             let name = name_of(field.path);
@@ -1785,15 +1875,16 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
          reader takes versions {} of the format, and the scene crate's writer \
-         (`Scene::to_json`) writes version {} (a scene with a twisted segment), {} (a scene \
-         that gives a spring's size or a colour), {} (a scene with a spring), {} (a scene with \
-         `tendons`) or {}; `involve pack` and `involve run` keep the version the file \
-         states.\n",
+         (`Scene::to_json`) writes version {} (a scene with a runner or a `bears_on`), {} (a \
+         scene with a twisted segment), {} (a scene that gives a spring's size or a colour), {} \
+         (a scene with a spring), {} (a scene with `tendons`) or {}; `involve pack` and \
+         `involve run` keep the version the file states.\n",
         crate::READ_VERSIONS
             .iter()
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "),
+        crate::RUNNER_SCENE_VERSION,
         crate::TWIST_SCENE_VERSION,
         crate::APPEARANCE_SCENE_VERSION,
         crate::SPRING_SCENE_VERSION,
@@ -2023,10 +2114,25 @@ mod tests {
         {"type": "end", "body": "Slider", "point": [0.0137, 0, 0.168]}]}"#;
     const CABLE_COLOR: &str = "\"#ff8800\"";
 
+    /// The runner of rung K.2 (1.10.0), spliced into the fixture's
+    /// `tendons.cables` as [`TWISTED`] is (its file is outside rung K.2's
+    /// paths too): a sleeve on the frame's cylinder guide `post`, twisted
+    /// from an end over a runner to an end, its first twist bearing on the
+    /// rope's via and its runner on the rope's wrap, every runner field
+    /// given.
+    const SHEATH: &str = r#"{"name": "sheath", "EA": 500, "diameter": 0.0004, "nodes": [
+        {"type": "end", "body": "Frame", "point": [0.01, 0, -0.01],
+         "twist": {"radius": 0.01, "axis": [0, 0, 1], "turns": 1,
+                   "bears_on": [{"cable": "rope", "node": 1}]}},
+        {"type": "runner", "body": "Frame", "guide": "post", "point": [0.01, 0, 0],
+         "twist": {"turns": 1}, "bears_on": [{"cable": "rope", "node": 2}]},
+        {"type": "end", "body": "Frame", "point": [0.01, 0, 0.01]}]}"#;
+
     /// The fixture that holds every field at least once
     /// (`tests/format/every_field.json`, with [`SPRINGS`] in its `tendons`,
     /// rung F.3's colours on its first body and first tendon cable, and
-    /// rung J.1's [`TWISTED`] cable last among its cables).
+    /// rung J.1's [`TWISTED`] cable and rung K.2's [`SHEATH`] last among its
+    /// cables).
     fn every_field() -> Json {
         let p = repo().join("tests/format/every_field.json");
         let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
@@ -2069,6 +2175,11 @@ mod tests {
             "the fixture holds a twist: TWISTED has moved into it, remove it here"
         );
         list.push(loads(TWISTED).unwrap());
+        assert!(
+            !text.contains("\"runner\""),
+            "the fixture holds a runner: SHEATH has moved into it, remove it here"
+        );
+        list.push(loads(SHEATH).unwrap());
         let bodies = &mut top.iter_mut().find(|(k, _)| k == "bodies").unwrap().1;
         put(bodies, "color", BODY_COLOR);
         doc
@@ -2108,19 +2219,27 @@ mod tests {
     }
 
     /// The page shows the twist (rung J.1, 1.9.0): its section after the
-    /// nodes', each of its five fields in it, the node's row, the version a
-    /// scene with one is written as, and the rule that places it.
+    /// nodes', each of its five fields in it (and rung K.2's `bears_on`), the
+    /// node's row, the version a scene with one is written as, and the rule
+    /// that places it.
     #[test]
     fn the_page_shows_the_twist_and_its_version() {
         let page = reference(25.8);
         let fields: Vec<&str> = FIELDS
             .iter()
             .map(|x| x.path)
-            .filter(|p| p.starts_with("tendons.cables[].nodes[].twist."))
+            .filter(|p| section_of(p) == "tendons.cables[].nodes[].twist")
             .collect();
         assert_eq!(
             fields.iter().map(|p| name_of(p)).collect::<Vec<_>>(),
-            ["radius", "turns", "axis", "point", "max_stretch"]
+            [
+                "radius",
+                "turns",
+                "axis",
+                "point",
+                "max_stretch",
+                "bears_on"
+            ]
         );
         let at = page
             .find("## tendons.cables[].nodes[].twist: a twisted segment")
@@ -2143,17 +2262,90 @@ mod tests {
                 .unwrap();
             assert_eq!(x.ty, guide.ty, "{k}: the cylinder guide's type");
         }
+        // (rung K.2 put the runner's version first in the sentence)
         assert!(page.contains(&format!(
-            "writes version {} (a scene with a twisted segment), {} (a scene that gives a \
-             spring's size or a colour)",
+            "{} (a scene with a twisted segment), {} (a scene that gives a spring's size or a \
+             colour)",
             crate::TWIST_SCENE_VERSION,
             crate::APPEARANCE_SCENE_VERSION
         )));
         assert!(page.contains(&format!(
-            "is written as version {}.",
+            "is written as version {} ({} with a runner or a `bears_on`).",
+            crate::TWIST_SCENE_VERSION,
+            crate::RUNNER_SCENE_VERSION
+        )));
+        assert!(page.contains(
+            "a node's `twist` stands on a segment whose two nodes are each an `end` or a `runner`"
+        ));
+    }
+
+    /// The page shows the runner and the `bears_on` (rung K.2, 1.10.0): the
+    /// node's two rows (`guide` required on a runner, `bears_on` an empty
+    /// list when left out), the twist's `bears_on` row, the two item
+    /// sections with their `cable` and `node`, the version a scene with one
+    /// is written as (first in the writer's sentence, and in each section's
+    /// words, from [`crate::RUNNER_SCENE_VERSION`]), and the rules that place
+    /// a runner and name what a `bears_on` bears on.
+    #[test]
+    fn the_page_shows_the_runner_and_its_version() {
+        let page = reference(25.8);
+        let row = |p: &str| {
+            let x = FIELDS
+                .iter()
+                .find(|x| x.path == p)
+                .unwrap_or_else(|| panic!("{p}"));
+            (need_text(x), x.ty)
+        };
+        assert_eq!(
+            row("tendons.cables[].nodes[].guide"),
+            ("none; required on a runner".to_string(), "string")
+        );
+        for p in [
+            "tendons.cables[].nodes[].bears_on",
+            "tendons.cables[].nodes[].twist.bears_on",
+        ] {
+            assert_eq!(row(p).0, "[] (bears on nothing)", "{p}");
+        }
+        let version = crate::RUNNER_SCENE_VERSION;
+        for (section, next) in [
+            (
+                "## tendons.cables[].nodes[].bears_on[]: what a runner's pressure bears on",
+                "\n## tendons.cables[].nodes[].twist:",
+            ),
+            (
+                "## tendons.cables[].nodes[].twist.bears_on[]: what a sleeve's pressure bears on",
+                "\n## tendons.joints",
+            ),
+        ] {
+            let at = page.find(section).expect(section);
+            let text = &page[at..at + page[at..].find(next).expect(next)];
+            for k in ["cable", "node"] {
+                assert!(text.contains(&format!("| `{k}` | ")), "{section}: {k}");
+            }
+            assert!(
+                text.contains(&format!("written as version {version};")),
+                "{section}"
+            );
+        }
+        let nodes = page
+            .find("## tendons.cables[].nodes[]: a cord's route")
+            .expect("the nodes' section");
+        let nodes = &page[nodes..];
+        assert!(nodes.contains(&format!(
+            "A scene with one is written as version {version}."
+        )));
+        assert!(page.contains(&format!(
+            "writes version {version} (a scene with a runner or a `bears_on`), {} (a scene with a \
+             twisted segment)",
             crate::TWIST_SCENE_VERSION
         )));
-        assert!(page.contains("a node's `twist` stands on the first node of a route of two `end`"));
+        for rule in [
+            "a `runner` stands between two twisted segments, or between a twisted segment and an \
+             `end`",
+            "a `bears_on` (a runner's, or a twist's) names",
+        ] {
+            assert!(page.contains(rule), "{rule}");
+        }
     }
 
     /// The versions in words (rung E.3): the rule's line and the version
@@ -2171,7 +2363,7 @@ mod tests {
             format!(
                 "{} or {}",
                 all[..all.len() - 1].join(", "),
-                crate::TWIST_SCENE_VERSION
+                crate::RUNNER_SCENE_VERSION
             )
         );
         assert!(
@@ -2445,7 +2637,7 @@ mod tests {
                 .is_some_and(|e| pattern_of(&e.field) == fld.path);
             match fld.need {
                 // required in a case: the fixture may or may not be it
-                Need::When(_) => {}
+                Need::When(_) | Need::OnKind(_) => {}
                 // a top-level list left out is refused by what names it
                 Need::Required if section.is_empty() => assert!(
                     r.is_err(),

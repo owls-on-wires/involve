@@ -24,11 +24,13 @@
 
 use crate::error::{Path, SceneError};
 use crate::format::{FIELDS, name_of, section_of};
+use crate::guides::{Guide, Shape};
 use crate::json::Json;
-use crate::read::{Obj, color, num, nums, table, unlisted};
+use crate::model::Body;
+use crate::read::{Obj, color, int, num, nums, table, unlisted};
 
-/// The node types (`tendon.NODE_TYPES`).
-pub const NODE_TYPES: [&str; 4] = ["end", "via", "wrap", "drum"];
+/// The node types (`tendon.NODE_TYPES`; rung K.2, 1.10.0, adds `runner`).
+pub const NODE_TYPES: [&str; 5] = ["end", "via", "wrap", "drum", "runner"];
 
 /// The `tendons` section.
 #[derive(Clone, Debug, PartialEq)]
@@ -188,9 +190,83 @@ pub struct Node {
     /// What kind of node it is, with its own fields.
     pub kind: NodeKind,
     /// The twist of the segment this node starts (rung J.1, 1.9.0), if the
-    /// scene gives one: only on a route's first node, an `end`, of a route
-    /// of two `end`s (the reader refuses it anywhere else, by name).
+    /// scene gives one: only on a segment whose two nodes are each an `end`
+    /// or a `runner` (rung K.2; with no runner, the first node of a route
+    /// of two `end`s, as 1.9.0 had it), refused by name anywhere else.
     pub twist: Option<Twist>,
+    /// The runner this node is (rung K.2, 1.10.0), if its `type` is
+    /// `runner`; its [`Node::kind`] is then a placeholder (see [`Runner`]),
+    /// and [`Node::type_name`] is how to name the node.
+    pub runner: Option<Runner>,
+}
+
+impl Node {
+    /// The node type as the scene names it: `runner` for a runner, else
+    /// its kind's name ([`NodeKind::name`]).
+    #[must_use]
+    pub fn type_name(&self) -> &'static str {
+        if self.runner.is_some() {
+            "runner"
+        } else {
+            self.kind.name()
+        }
+    }
+}
+
+/// A runner (rung K.2, 1.10.0): a cord's inner node that is not fixed to a
+/// point of its body but slides along a `cylinder` guide of it, its place
+/// along the guide's axis (and its angle about it) the solver's unknowns
+/// from rung K.3 on; a material point of the sleeve, the fabric not running
+/// through it (K.0's ruling (d)).  It stands between two twisted segments,
+/// or between a twisted segment and an `end`; its `point` is where it is
+/// laid, projected onto the guide's axis.
+///
+/// It is a field of [`Node`] and not a [`NodeKind`] variant so that the
+/// crates matching `NodeKind` exhaustively (the design check's routes, the
+/// viewer's lay) build unchanged until the rungs that teach them the runner;
+/// its node's `kind` is `End { normal: None }`, which nothing acts on: the
+/// tendon model refuses a runner by name before it reads a kind (rung K.2),
+/// and every check of a route here asks [`Node::type_name`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Runner {
+    /// The guide's name: a `cylinder` guide of the node's body, the one
+    /// guide of that body with this name.
+    pub guide: String,
+    /// The guide's cylinder, read from it (in the body's frame): its axis
+    /// (not zero; made unit by what reads it), its point, its radius and
+    /// its axial range `z0` to `z1` from the point, the runner's track.
+    pub track: Track,
+    /// The nodes of other cords the runner's pressure bears on (rung K.2,
+    /// the owner's ruling 5 (a)): empty when it gives none.
+    pub bears_on: Vec<BearsOn>,
+}
+
+/// A runner's track (rung K.2): a `cylinder` guide's numbers, in the
+/// guide's body's frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Track {
+    /// The cylinder's axis (not zero).
+    pub axis: [f64; 3],
+    /// A point of the axis, where `z` is measured from (m).
+    pub point: [f64; 3],
+    /// The cylinder's radius (m), > 0.
+    pub radius: f64,
+    /// The track's start along the axis from `point` (m).
+    pub z0: f64,
+    /// Its end (m), at or past `z0`.
+    pub z1: f64,
+}
+
+/// A node of another cord that a twisted segment's or a runner's pressure
+/// on its core bears on (rung K.2, the owner's ruling 5 (a), `bears_on:
+/// [{cable, node}]`): a `via` or a `wrap` on the same body, whose friction
+/// gains the pressure as added normal force from rung K.3 on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BearsOn {
+    /// The other cord's name.
+    pub cable: String,
+    /// The node's index in that cord's route (0 its first).
+    pub node: usize,
 }
 
 /// A twisted segment's surface and lay (rung J.1, 1.9.0): the segment the
@@ -200,7 +276,8 @@ pub struct Node {
 /// names, the point's default and the `GUIDE` bound; the radius also > 0),
 /// so that a later batch can let a twisted segment name a guide; the
 /// segment's arithmetic takes them as the surface, not as constants of the
-/// segment.  The node's own `point` stays where the fibre is tied.  Rung
+/// segment.  On a runner (rung K.2) they are its guide's, filled in from it
+/// by the reader: a runner's twist does not give them.  The node's own `point` stays where the fibre is tied.  Rung
 /// J.3 gives it its law (`involve_geom::twist`; the tendon model's
 /// `SegTwist`), its turns counted from the lay, where it has `turns`.
 #[derive(Clone, Debug, PartialEq)]
@@ -219,6 +296,9 @@ pub struct Twist {
     /// The largest stretch (length over rest length) the design check
     /// allows (rung J.4), > 1, if given.
     pub max_stretch: Option<f64>,
+    /// The nodes of other cords the segment's pressure on its core bears
+    /// on (rung K.2, the owner's ruling 5 (a)): empty when it gives none.
+    pub bears_on: Vec<BearsOn>,
 }
 
 /// A node's kind and its fields.
@@ -375,7 +455,7 @@ fn node(
     path: Path,
     k: usize,
     last: usize,
-    bodies: &[&str],
+    bodies: &[Body],
     cable: &str,
 ) -> Result<Node, SceneError> {
     let o = Obj::of(v, path, "a node {type, body, point, ...}")?;
@@ -397,7 +477,7 @@ fn node(
         }
     };
     let body = match o.get("body") {
-        Some(Json::Str(b)) if bodies.contains(&b.as_str()) => b.clone(),
+        Some(Json::Str(b)) if bodies.iter().any(|x| x.name == *b) => b.clone(),
         Some(x) => {
             return Err(SceneError::value(
                 &o.at("body"),
@@ -420,13 +500,14 @@ fn node(
             "'end' or 'drum' at a route's end",
         ));
     }
-    if !end && !matches!(t, "via" | "wrap") {
+    if !end && !matches!(t, "via" | "wrap" | "runner") {
         return Err(SceneError::new(
             &o.at("type"),
             format!("{t:?} inside the route"),
-            "'via' or 'wrap' inside a route",
+            "'via', 'wrap' or 'runner' inside a route",
         ));
     }
+    runner_only(&o, t)?;
     if matches!(t, "wrap" | "drum") && !(positive(&o, "radius")? > 0.0) {
         return Err(SceneError::new(
             &o.at("radius"),
@@ -438,10 +519,15 @@ fn node(
     // n.get("material", b.material): a null would look up the friction table for None, which
     // has no entry, and give mu 0 silently - refused here instead of read as "the body's"
     let material = o.string_strict("material")?;
+    let runner = (t == "runner")
+        .then(|| runner(&o, &body, bodies))
+        .transpose()?;
     let kind = match t {
         "end" => NodeKind::End {
             normal: o.vec3_opt("normal")?,
         },
+        // a runner's placeholder kind ([`Runner`]): what reads a kind never sees a runner
+        "runner" => NodeKind::End { normal: None },
         "via" => NodeKind::Via {
             normal: o.vec3_opt("normal")?,
             turns: turns(&o)?,
@@ -462,24 +548,222 @@ fn node(
             wound: o.f64("wound")?,
         },
     };
-    let twist = node_twist(&o, t, k, last)?;
+    let twist = node_twist(&o, t, k, last, runner.as_ref().map(|r| r.track))?;
     Ok(Node {
         body,
         point,
         material,
         kind,
         twist,
+        runner,
     })
 }
 
-/// A node's `twist` (rung J.1), refused by name unless the node is the
-/// route's first and an `end` (the route's two ends are checked by
-/// `cable`, once every node is read).
-fn node_twist(o: &Obj, t: &str, k: usize, last: usize) -> Result<Option<Twist>, SceneError> {
+/// A runner's two fields (rung K.2), `guide` and a node's `bears_on`, are a
+/// runner's only: on a node of another type `t` they would be read by
+/// nothing, so they are refused by name rather than kept.
+fn runner_only(o: &Obj, t: &str) -> Result<(), SceneError> {
+    if t == "runner" {
+        return Ok(());
+    }
+    for (key, what) in [
+        (
+            "guide",
+            "a `guide` on a runner only (the guide it slides along)",
+        ),
+        (
+            "bears_on",
+            "a node's `bears_on` on a runner only (a twisted segment gives it in its `twist`)",
+        ),
+    ] {
+        if let Some(x) = o.get(key) {
+            return Err(SceneError::new(
+                &o.at(key),
+                format!("{}, on {t:?}", x.brief()),
+                what,
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// A runner node's own fields (rung K.2): its guide's track, its
+/// `bears_on`.
+fn runner(o: &Obj, body: &str, bodies: &[Body]) -> Result<Runner, SceneError> {
+    let (guide, track) = runner_track(o, body, bodies)?;
+    Ok(Runner {
+        guide,
+        track,
+        bears_on: bears_on(o)?,
+    })
+}
+
+/// The guides of body `b` named `name`.
+fn guides_named<'b>(b: &'b Body, name: &str) -> Vec<&'b Guide> {
+    b.guides
+        .iter()
+        .filter(|g| g.name.as_deref() == Some(name))
+        .collect()
+}
+
+/// A runner's `guide` (rung K.2) and the track read from it, refused by
+/// name when the name is missing, when no guide of the runner's body has it
+/// (naming the body that has, when another does), when several of its
+/// body's guides share it, and when the guide is not a `cylinder` (a `bore`
+/// is touched from inside: not a sleeve's core).
+fn runner_track(o: &Obj, body: &str, bodies: &[Body]) -> Result<(String, Track), SceneError> {
+    let at = o.at("guide");
+    let name = match o.get("guide") {
+        Some(Json::Str(g)) => g.clone(),
+        Some(x) => {
+            return Err(SceneError::value(
+                &at,
+                x,
+                format!("the name of a cylinder guide of body {body} (a runner's track)"),
+            ));
+        }
+        None => {
+            return Err(SceneError::missing(
+                &at,
+                format!("the name of a cylinder guide of body {body} (a runner's track)"),
+            ));
+        }
+    };
+    let own: Vec<&Guide> = bodies
+        .iter()
+        .find(|b| b.name == body)
+        .map(|b| guides_named(b, &name))
+        .unwrap_or_default();
+    let Some(g) = own.first() else {
+        let expected = format!(
+            "the name of a cylinder guide of the runner's body {body} (a runner slides along its \
+             own body's guide; {body}'s guides: {})",
+            names_of_guides(bodies, body)
+        );
+        return Err(
+            match bodies.iter().find(|b| !guides_named(b, &name).is_empty()) {
+                Some(other) => SceneError::new(
+                    &at,
+                    format!("{name:?}, a guide of body {}, another body", other.name),
+                    expected,
+                ),
+                None => {
+                    SceneError::new(&at, format!("{name:?}, which no guide is named"), expected)
+                }
+            },
+        );
+    };
+    if own.len() > 1 {
+        return Err(SceneError::new(
+            &at,
+            format!("{name:?}, the name of {} guides of body {body}", own.len()),
+            "the name of one cylinder guide (a runner's track is one cylinder)",
+        ));
+    }
+    match g.shape {
+        Shape::Cylinder {
+            inside: false,
+            axis,
+            radius,
+            z0,
+            z1,
+            ..
+        } => Ok((
+            name,
+            Track {
+                axis,
+                point: g.point,
+                radius,
+                z0,
+                z1,
+            },
+        )),
+        _ => Err(SceneError::new(
+            &at,
+            format!("{name:?}, {} {} guide", article(g.kind()), g.kind()),
+            RUNNER_GUIDE,
+        )),
+    }
+}
+
+/// What a runner's guide must be (rung K.2), as a refusal says it: the
+/// first release's runner slides along a cylinder; another kind of guide
+/// (a cone, a drum's helix, a face) would be a second track, the batch's
+/// "Out".
+const RUNNER_GUIDE: &str = "a cylinder guide (a runner slides along a cylinder; no other kind of \
+                            guide is a runner's track)";
+
+/// The article a refusal puts before a kind's name (`an edge`, `a via`).
+fn article(word: &str) -> &'static str {
+    if word.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    }
+}
+
+/// The named guides of body `body`, in words, for a refusal.
+fn names_of_guides(bodies: &[Body], body: &str) -> String {
+    let names: Vec<String> = bodies
+        .iter()
+        .filter(|b| b.name == body)
+        .flat_map(|b| &b.guides)
+        .filter_map(|g| g.name.as_ref().map(|n| format!("{n:?} ({})", g.kind())))
+        .collect();
+    if names.is_empty() {
+        "none named".into()
+    } else {
+        names.join(", ")
+    }
+}
+
+/// A `bears_on` list (rung K.2, the owner's ruling 5 (a)): `[{cable,
+/// node}]`, each item's two fields required, `node` an index from 0; empty
+/// when left out, null refused as every optional field of the section's
+/// is.  What it names is checked by [`bears_on_resolved`] once every cord
+/// is read.
+fn bears_on(o: &Obj) -> Result<Vec<BearsOn>, SceneError> {
+    if o.strict("bears_on")?.is_none() {
+        return Ok(Vec::new());
+    }
+    let section = format!("{}.bears_on[]", o.path.pattern());
+    o.list("bears_on", "nodes of other cords {cable, node}")?
+        .into_iter()
+        .map(|(p, v)| {
+            let x = Obj::of(v, p, "a node of another cord {cable, node}")?;
+            listed(&x, &section, "bears_on item")?;
+            let cable = x.string("cable")?;
+            let node = int(
+                x.req("node", "the node's index in the cord's route, from 0")?,
+                &x.at("node"),
+            )?;
+            let node = usize::try_from(node).map_err(|_| {
+                SceneError::new(
+                    &x.at("node"),
+                    node.to_string(),
+                    "the node's index in the cord's route, from 0",
+                )
+            })?;
+            Ok(BearsOn { cable, node })
+        })
+        .collect()
+}
+
+/// A node's `twist` (rung J.1), refused by name unless the node is an
+/// `end` or a `runner` (rung K.2) and not the route's last (the segment's
+/// other node is checked by `cable`, once every node is read).  On a
+/// runner, `track` is its guide's cylinder, the twist's surface.
+fn node_twist(
+    o: &Obj,
+    t: &str,
+    k: usize,
+    last: usize,
+    track: Option<Track>,
+) -> Result<Option<Twist>, SceneError> {
     match o.strict("twist")? {
         None => Ok(None),
         Some(v) => {
-            if k != 0 || t != "end" {
+            if k == last || !matches!(t, "end" | "runner") {
                 let place = if k == last {
                     format!("a twist on the route's last node, {t:?}")
                 } else {
@@ -487,16 +771,23 @@ fn node_twist(o: &Obj, t: &str, k: usize, last: usize) -> Result<Option<Twist>, 
                 };
                 return Err(SceneError::new(&o.at("twist"), place, TWIST_PLACE));
             }
-            Ok(Some(twist(v, o.at("twist"))?))
+            Ok(Some(twist(v, o.at("twist"), track)?))
         }
     }
 }
 
-/// Where a twist may stand (rung J.1, 1.9.0), as a refusal says it: the
-/// first release twists a segment between two `end` nodes only (a twisted
-/// segment beside a `via`, a `wrap` or a `drum` is the goal's "Out").
-const TWIST_PLACE: &str = "a twist on the first node of a route of two 'end' nodes (the \
-                           segment between them is the one twisted)";
+/// Where a twist may stand (rung J.1, 1.9.0; rung K.2 adds the runner), as
+/// a refusal says it: a segment whose two nodes are each an `end` or a
+/// `runner` (a twisted segment beside a `via`, a `wrap` or a `drum` is the
+/// goal's "Out"); with no runner, that is the first node of a route of two
+/// ends, 1.9.0's only place.
+const TWIST_PLACE: &str = "a twist on a segment whose two nodes are each an 'end' or a \
+                           'runner' (the twisted node and the next: the first node of a route \
+                           of two 'end' nodes, or a segment beside a runner)";
+
+/// Where a runner may stand (rung K.2), as a refusal says it.
+const RUNNER_PLACE: &str = "a runner between two twisted segments, or between a twisted segment \
+                            and an 'end' (a runner is a point of a twisted sleeve)";
 
 /// A node's `twist` (rung J.1): its fields listed by the format's table
 /// for the section, `radius` and `axis` required (the radius > 0, the axis
@@ -509,9 +800,34 @@ const TWIST_PLACE: &str = "a twist on the first node of a route of two 'end' nod
     clippy::neg_cmp_op_on_partial_ord,
     reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
 )]
-fn twist(v: &Json, path: Path) -> Result<Twist, SceneError> {
-    let o = Obj::of(v, path, "a twist {radius, axis, turns, point, max_stretch}")?;
+fn twist(v: &Json, path: Path, track: Option<Track>) -> Result<Twist, SceneError> {
+    let o = Obj::of(
+        v,
+        path,
+        "a twist {radius, axis, turns, point, max_stretch, bears_on}",
+    )?;
     listed(&o, "tendons.cables[].nodes[].twist", "twist")?;
+    // a runner's twist lies on its guide (rung K.2): the cylinder is the guide's, not given again
+    if let Some(track) = track {
+        for key in ["radius", "axis", "point"] {
+            if let Some(x) = o.get(key) {
+                return Err(SceneError::new(
+                    &o.at(key),
+                    format!("{}, on a runner's twist", x.brief()),
+                    "a runner's twist without a radius, an axis or a point: it lies on the \
+                     runner's guide, whose cylinder they are",
+                ));
+            }
+        }
+        return Ok(Twist {
+            radius: track.radius,
+            turns: o.f64_strict("turns")?.unwrap_or(0.0),
+            axis: track.axis,
+            point: track.point,
+            max_stretch: o.f64_strict("max_stretch")?,
+            bears_on: bears_on(&o)?,
+        });
+    }
     let radius = o.f64("radius")?;
     if !(radius > 0.0) {
         return Err(SceneError::new(
@@ -534,14 +850,178 @@ fn twist(v: &Json, path: Path) -> Result<Twist, SceneError> {
         axis,
         point: o.vec3_strict("point")?.unwrap_or([0.0; 3]),
         max_stretch: o.f64_strict("max_stretch")?,
+        bears_on: bears_on(&o)?,
     })
+}
+
+/// The places a route gives its twists and its runners (rungs J.1 and
+/// K.2), once every node is read (`node` has checked each node alone: a
+/// twist on an `end` or a `runner` that is not the route's last, a runner
+/// inside the route): a twisted segment's next node is an `end` or a
+/// `runner`, and a runner stands between two twisted segments, or between
+/// a twisted segment and an `end`.  Each refused by name at the node.
+fn route_places(nodes: &[Node], paths: &[Path]) -> Result<(), SceneError> {
+    let kinds = || {
+        let kinds: Vec<&str> = nodes.iter().map(Node::type_name).collect();
+        format!("a route of {} nodes ({})", nodes.len(), kinds.join(", "))
+    };
+    for (k, n) in nodes.iter().enumerate() {
+        if n.twist.is_some() {
+            let next = nodes[k + 1].type_name();
+            if !matches!(next, "end" | "runner") {
+                return Err(SceneError::new(
+                    &paths[k].key("twist"),
+                    format!(
+                        "a twist on node {k} to node {}, a {next}, of {}",
+                        k + 1,
+                        kinds()
+                    ),
+                    TWIST_PLACE,
+                ));
+            }
+        }
+    }
+    for (k, n) in nodes.iter().enumerate() {
+        if n.runner.is_none() {
+            continue;
+        }
+        // `node` has refused a runner at either end of the route
+        let (prev, next) = (&nodes[k - 1], &nodes[k + 1]);
+        let (before, after) = (prev.twist.is_some(), n.twist.is_some());
+        let side = |twisted: bool, other: &Node| {
+            if twisted {
+                "a twisted segment".to_string()
+            } else {
+                format!(
+                    "an untwisted segment to its {} neighbour",
+                    other.type_name()
+                )
+            }
+        };
+        let held = (before || prev.type_name() == "end") && (after || next.type_name() == "end");
+        if !(held && (before || after)) {
+            return Err(SceneError::new(
+                &paths[k].key("type"),
+                format!(
+                    "a runner between {} and {}, of {}",
+                    side(before, prev),
+                    side(after, next),
+                    kinds()
+                ),
+                RUNNER_PLACE,
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Every `bears_on` of every cord (rung K.2, the owner's ruling 5 (a)),
+/// once every cord is read: each names another cord of the section and a
+/// node of its route by index, a `via` or a `wrap` (a node whose friction
+/// the pressure adds to) on the same body as the node it is given on (the
+/// twisted segment's first node, or the runner), and each such node once
+/// for that node.  Each refused by name at the item's field.
+fn bears_on_resolved(cables: &[TendonCable], paths: &[Path]) -> Result<(), SceneError> {
+    for (c, cp) in cables.iter().zip(paths) {
+        for (k, n) in c.nodes.iter().enumerate() {
+            let np = cp.key("nodes").item(k, Some(&n.body));
+            let lists = [
+                (np.key("twist"), n.twist.as_ref().map(|w| &w.bears_on)),
+                (np.clone(), n.runner.as_ref().map(|r| &r.bears_on)),
+            ];
+            for (at, list) in lists {
+                let Some(list) = list else { continue };
+                for (j, b) in list.iter().enumerate() {
+                    let ip = at.key("bears_on").item(j, None);
+                    let Some(other) = cables.iter().find(|x| x.name == b.cable) else {
+                        let names: Vec<&str> = cables
+                            .iter()
+                            .filter(|x| x.name != c.name)
+                            .map(|x| x.name.as_str())
+                            .collect();
+                        return Err(SceneError::new(
+                            &ip.key("cable"),
+                            format!("{:?}, which no tendon cable is named", b.cable),
+                            format!(
+                                "the name of another tendon cable of the scene ({})",
+                                if names.is_empty() {
+                                    "it has none".to_string()
+                                } else {
+                                    names.join(", ")
+                                }
+                            ),
+                        ));
+                    };
+                    if other.name == c.name {
+                        return Err(SceneError::new(
+                            &ip.key("cable"),
+                            format!("{:?}, the cord the pressure is on", b.cable),
+                            "another cord's node (a cord's pressure bears on what runs inside \
+                             it, not on its own route)",
+                        ));
+                    }
+                    let Some(target) = other.nodes.get(b.node) else {
+                        return Err(SceneError::new(
+                            &ip.key("node"),
+                            format!(
+                                "{}, past the {} nodes of cord {}",
+                                b.node,
+                                other.nodes.len(),
+                                other.name
+                            ),
+                            format!(
+                                "a node of cord {}, by its index in the route: 0 to {}",
+                                other.name,
+                                other.nodes.len() - 1
+                            ),
+                        ));
+                    };
+                    if target.body != n.body {
+                        return Err(SceneError::new(
+                            &ip.key("node"),
+                            format!(
+                                "node {} of cord {}, on body {}",
+                                b.node, other.name, target.body
+                            ),
+                            format!(
+                                "a node on body {}, the body the pressure is on (the node it is \
+                                 given on)",
+                                n.body
+                            ),
+                        ));
+                    }
+                    if !matches!(target.type_name(), "via" | "wrap") {
+                        return Err(SceneError::new(
+                            &ip.key("node"),
+                            format!(
+                                "node {} of cord {}, {} {}",
+                                b.node,
+                                other.name,
+                                article(target.type_name()),
+                                target.type_name()
+                            ),
+                            "a via or a wrap (a node whose friction the pressure adds to)",
+                        ));
+                    }
+                    if list[..j].contains(b) {
+                        return Err(SceneError::new(
+                            &ip,
+                            format!("node {} of cord {}, a second time", b.node, other.name),
+                            "each node once in a bears_on",
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
     reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
 )]
-fn cable(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonCable, SceneError> {
+fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneError> {
     let o = Obj::of(v, path, "a tendon cable {name, EA, diameter, nodes, ...}")?;
     listed(&o, "tendons.cables[]", "tendon cable")?;
     let name = o.string("name")?;
@@ -554,26 +1034,13 @@ fn cable(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonCable, SceneErro
         ));
     }
     let last = raw_nodes.len() - 1;
-    let first = raw_nodes[0].0.clone();
+    let paths: Vec<Path> = raw_nodes.iter().map(|(p, _)| p.clone()).collect();
     let nodes = raw_nodes
         .into_iter()
         .enumerate()
         .map(|(k, (p, n))| node(n, p, k, last, bodies, &name))
         .collect::<Result<Vec<_>, _>>()?;
-    // a twist (rung J.1) stands on the first node of a route of two ends: the first node is
-    // checked by `node`, the route here
-    if nodes[0].twist.is_some() && (nodes.len() != 2 || nodes[last].kind.name() != "end") {
-        let kinds: Vec<&str> = nodes.iter().map(|n| n.kind.name()).collect();
-        return Err(SceneError::new(
-            &first.key("twist"),
-            format!(
-                "a twist on a route of {} nodes ({})",
-                nodes.len(),
-                kinds.join(", ")
-            ),
-            TWIST_PLACE,
-        ));
-    }
+    route_places(&nodes, &paths)?;
     for key in ["EA", "diameter"] {
         if !(positive(&o, key)? > 0.0) {
             return Err(SceneError::new(
@@ -838,7 +1305,9 @@ fn color_strict(o: &Obj) -> Result<Option<String>, SceneError> {
 ///
 /// A field missing, of the wrong type or out of range, or a body name the scene does not have; the
 /// error names its path.
-pub fn parse_tendons(v: &Json, path: &Path, bodies: &[&str]) -> Result<Tendons, SceneError> {
+pub fn parse_tendons(v: &Json, path: &Path, all: &[Body]) -> Result<Tendons, SceneError> {
+    let names: Vec<&str> = all.iter().map(|b| b.name.as_str()).collect();
+    let bodies = names.as_slice();
     let o = Obj::of(
         v,
         path.clone(),
@@ -852,11 +1321,13 @@ pub fn parse_tendons(v: &Json, path: &Path, bodies: &[&str]) -> Result<Tendons, 
             "a tendons section with at least one cable (a mechanism with no cord may carry one between two fixed bodies)",
         ));
     }
-    let cables = o
-        .list("cables", "tendon cables")?
+    let listed_cables = o.list("cables", "tendon cables")?;
+    let paths: Vec<Path> = listed_cables.iter().map(|(p, _)| p.clone()).collect();
+    let cables: Vec<TendonCable> = listed_cables
         .into_iter()
-        .map(|(p, c)| cable(c, p, bodies))
+        .map(|(p, c)| cable(c, p, all))
         .collect::<Result<_, _>>()?;
+    bears_on_resolved(&cables, &paths)?;
     let joints = o
         .list("joints", "joints")?
         .into_iter()

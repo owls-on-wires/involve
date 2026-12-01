@@ -181,6 +181,15 @@ pub const APPEARANCE_SCENE_VERSION: i64 = 5;
 /// field, and every scene without a twist is written as it was (2 to 5),
 /// byte for byte.
 pub const TWIST_SCENE_VERSION: i64 = APPEARANCE_SCENE_VERSION + 1;
+/// What a scene with a runner or a `bears_on` is written as (rung K.2,
+/// 1.10.0: a node of type `runner`, a node's or a twist's `bears_on`), the
+/// version after [`TWIST_SCENE_VERSION`], raised as that one was: a reader
+/// of 1.9.0 or before refuses such a scene by its version rather than by a
+/// node type or a field it does not have, and every scene without one is
+/// written as it was (2 to 6), byte for byte.  A file that states an
+/// earlier version and holds one (rung K.1's ladder cases state 6) is read
+/// all the same, and written as this one.
+pub const RUNNER_SCENE_VERSION: i64 = TWIST_SCENE_VERSION + 1;
 /// The fields that raise the version written to
 /// [`APPEARANCE_SCENE_VERSION`] (rung F.3), as (the list, its items'
 /// fields): a body's colour, a tendon cable's, and a spring's sizes and
@@ -196,18 +205,18 @@ pub const APPEARANCE_FIELDS: &[(&str, &[&str])] = &[
 ];
 /// The versions this reader takes (`scene.READ_VERSIONS`: version 1 files
 /// load unchanged, every later addition being optional).
-pub const READ_VERSIONS: [i64; 6] = [
+pub const READ_VERSIONS: [i64; 7] = [
     1,
     2,
     3,
     SPRING_SCENE_VERSION,
     APPEARANCE_SCENE_VERSION,
     TWIST_SCENE_VERSION,
+    RUNNER_SCENE_VERSION,
 ];
 
-/// Whether the document `d` gives a node a `twist` (rung J.1), not null
-/// (null is refused by the reader, after this).
-fn twisted(d: &Json) -> bool {
+/// Whether a node of the document `d` holds what `has` looks for.
+fn any_node(d: &Json, has: impl Fn(&Json) -> bool) -> bool {
     let cables = d
         .get("tendons")
         .and_then(|t| t.get("cables"))
@@ -216,10 +225,30 @@ fn twisted(d: &Json) -> bool {
         return false;
     };
     cables.iter().any(|c| match c.get("nodes") {
-        Some(Json::Array(nodes)) => nodes
-            .iter()
-            .any(|n| n.get("twist").is_some_and(|v| !matches!(v, Json::Null))),
+        Some(Json::Array(nodes)) => nodes.iter().any(&has),
         _ => false,
+    })
+}
+
+/// `v`'s `key`, given and not null (null is refused by the reader, after
+/// the version is chosen).
+fn given(v: &Json, key: &str) -> bool {
+    v.get(key).is_some_and(|x| !matches!(x, Json::Null))
+}
+
+/// Whether the document `d` gives a node a `twist` (rung J.1), not null.
+fn twisted(d: &Json) -> bool {
+    any_node(d, |n| given(n, "twist"))
+}
+
+/// Whether the document `d` has a runner or a `bears_on` (rung K.2): a node
+/// of type `runner`, or a `bears_on` on a node or in its twist, not null
+/// (an empty list included: 1.9.0's reader would refuse the field).
+fn runners(d: &Json) -> bool {
+    any_node(d, |n| {
+        matches!(n.get("type"), Some(Json::Str(t)) if t == "runner")
+            || given(n, "bears_on")
+            || n.get("twist").is_some_and(|w| given(w, "bears_on"))
     })
 }
 
@@ -236,7 +265,7 @@ fn appearance(d: &Json) -> bool {
     })
 }
 
-/// The versions read, in words: "1, 2, 3, 4, 5 or 6" (from [`READ_VERSIONS`],
+/// The versions read, in words: "1, 2, 3, 4, 5, 6 or 7" (from [`READ_VERSIONS`],
 /// so a refusal's text follows the list).
 #[must_use]
 pub fn read_versions_words() -> String {
@@ -349,8 +378,11 @@ pub(crate) fn normalize(d: &Json) -> Result<(Json, i64), SceneError> {
     let springs = tendons
         .and_then(|t| t.get("springs"))
         .is_some_and(|x| matches!(x, Json::Array(a) if !a.is_empty()));
-    // a spring's size or a colour raises it again (rung F.3), a twist once more (rung J.1)
-    let version = if twisted(d) {
+    // a spring's size or a colour raises it again (rung F.3), a twist once more (rung J.1), a
+    // runner or a bears_on once more (rung K.2)
+    let version = if runners(d) {
+        RUNNER_SCENE_VERSION
+    } else if twisted(d) {
         TWIST_SCENE_VERSION
     } else if appearance(d) {
         APPEARANCE_SCENE_VERSION

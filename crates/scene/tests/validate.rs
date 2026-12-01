@@ -612,3 +612,378 @@ fn a_slides_mu_without_its_parent_is_taken() {
     let t = json::dumps(&d, &DumpOptions::compact());
     Scene::parse(&t, None).unwrap().validate().unwrap();
 }
+
+// -- the runner and the bears_on (rung K.2, 1.10.0) ----------------------------------------------
+
+/// A sleeve to break (rung K.2): twisted from an end on the fixed `Core`
+/// over a runner on Core's cylinder guide `core` to an end on the `Tip`,
+/// the first twist bearing on the strings' via and the runner on their
+/// wrap, both on Core.  Core also has a `bore` and a `face` guide, and the
+/// Tip a cylinder guide of its own, for the refusals to name.
+const SHEATH: &str = r#"{"involve_scene": 7, "mesh_deflection": 1e-6,
+ "friction": [["fabric", "rough", 0.3]],
+ "bodies": [
+  {"name": "Core", "kind": "fixed", "material": "rough",
+   "guides": [
+    {"kind": "cylinder", "name": "core", "axis": [0, 0, 1], "radius": 0.01, "z0": 0, "z1": 0.3},
+    {"kind": "bore", "name": "bore", "axis": [0, 0, 1], "radius": 0.02, "z0": 0, "z1": 0.01},
+    {"kind": "face", "name": "seat", "normal": [0, 0, 1], "radius_out": 0.01}]},
+  {"name": "Tip", "kind": "slide", "position": [0, 0, 0.3], "axis": [0, 0, 1], "mass": 0.01,
+   "guides": [
+    {"kind": "cylinder", "name": "tipcore", "axis": [0, 0, 1], "radius": 0.01, "z0": 0, "z1": 0.01}]}
+ ],
+ "solver": {"mode": "tendon"},
+ "tendons": {"cables": [
+  {"name": "sleeve", "EA": 500, "diameter": 0.0004, "material": "fabric",
+   "nodes": [
+    {"type": "end", "body": "Core", "point": [0.01, 0, 0],
+     "twist": {"radius": 0.01, "axis": [0, 0, 1], "turns": 1,
+               "bears_on": [{"cable": "strings", "node": 1}]}},
+    {"type": "runner", "body": "Core", "guide": "core", "point": [0.01, 0, 0.15],
+     "twist": {"turns": 1}, "bears_on": [{"cable": "strings", "node": 2}]},
+    {"type": "end", "body": "Tip", "point": [0.01, 0, 0]}]},
+  {"name": "strings", "EA": 2000, "diameter": 0.001,
+   "nodes": [
+    {"type": "end", "body": "Tip", "point": [0, 0, 0]},
+    {"type": "via", "body": "Core", "point": [0, 0, 0.05]},
+    {"type": "wrap", "body": "Core", "point": [0, 0, 0.2], "axis": [0, 1, 0], "radius": 0.005},
+    {"type": "end", "body": "Tip", "point": [0, 0, 0.01]}]}]}}"#;
+
+/// The sleeve's runner and its cord's nodes, by path.
+const RUNNER: [&str; 5] = ["tendons", "cables", "0", "nodes", "1"];
+const NODES: [&str; 4] = ["tendons", "cables", "0", "nodes"];
+
+/// `path` and then `key`, as one path.
+fn under<'a>(path: &[&'a str], key: &[&'a str]) -> Vec<&'a str> {
+    path.iter().chain(key).copied().collect()
+}
+
+/// The sleeve edited by `edit`, as text.
+fn sheath(edit: impl FnOnce(&mut Json)) -> String {
+    let mut d = json::loads(SHEATH).unwrap();
+    edit(&mut d);
+    json::dumps(&d, &DumpOptions::compact())
+}
+
+/// `v` without its `key` (an object's).
+fn without(v: &mut Json, key: &str) {
+    if let Json::Object(kv) = v {
+        kv.retain(|(k, _)| k != key);
+    }
+}
+
+/// The JSON text `t`.
+fn j(t: &str) -> Json {
+    json::loads(t).unwrap()
+}
+
+/// Rung K.2: the sleeve reads, with its runner's track from its guide, its
+/// twist's cylinder the guide's, and its two `bears_on`.
+#[test]
+fn the_sheath_passes_with_its_runner_read() {
+    let s = Scene::parse(SHEATH, None).unwrap();
+    s.validate().unwrap();
+    let n = &s.tendons.as_ref().unwrap().cables[0].nodes[1];
+    assert_eq!(n.type_name(), "runner");
+    let r = n.runner.as_ref().unwrap();
+    assert_eq!(r.guide, "core");
+    assert_eq!(
+        (
+            r.track.axis,
+            r.track.point,
+            r.track.radius,
+            r.track.z0,
+            r.track.z1
+        ),
+        ([0.0, 0.0, 1.0], [0.0; 3], 0.01, 0.0, 0.3)
+    );
+    let w = n.twist.as_ref().unwrap();
+    assert_eq!(
+        (w.radius, w.axis, w.point),
+        (0.01, [0.0, 0.0, 1.0], [0.0; 3])
+    );
+    let on = |c: &str, k: usize| involve_scene::tendons::BearsOn {
+        cable: c.into(),
+        node: k,
+    };
+    assert_eq!(r.bears_on, [on("strings", 2)]);
+    let first = s.tendons.as_ref().unwrap().cables[0].nodes[0]
+        .twist
+        .as_ref();
+    assert_eq!(first.unwrap().bears_on, [on("strings", 1)]);
+}
+
+/// Rung K.2's pass line: a runner whose guide is missing, not a `cylinder`
+/// or on another body; a runner that is not an inner node between twisted
+/// segments or between a twisted segment and an `end`; a `bears_on` naming
+/// a node that is missing or not on the same body.  Each refused by name:
+/// the field's path, and the words the message holds.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the table of refusals, one row a case, read down"
+)]
+fn a_runner_and_a_bears_on_are_refused_by_name() {
+    let runner = "tendons.cables[0](sleeve).nodes[1](Core)";
+    let guide = format!("{runner}.guide");
+    let set =
+        |path: Vec<&'static str>, value: &'static str| sheath(move |d| *at(d, &path) = j(value));
+    // the runner's guide: missing, named nowhere, not a cylinder, on another body
+    let gone = sheath(|d| without(at(d, &RUNNER), "guide"));
+    refused_text(&gone, &guide, "the name of a cylinder guide of body Core");
+    let g = under(&RUNNER, &["guide"]);
+    let msg = refused_text(
+        &set(g.clone(), "\"nowhere\""),
+        &guide,
+        "which no guide is named",
+    );
+    assert!(
+        msg.contains("Core's guides: \"core\" (cylinder), \"bore\" (bore), \"seat\" (face)"),
+        "{msg}"
+    );
+    for (name, kind) in [("bore", "bore"), ("seat", "face")] {
+        let text = sheath(|d| *at(d, &g) = Json::Str(name.into()));
+        let msg = refused_text(
+            &text,
+            &guide,
+            "a cylinder guide (a runner slides along a cylinder",
+        );
+        assert!(
+            msg.contains(&format!("found \"{name}\", a {kind} guide")),
+            "{msg}"
+        );
+    }
+    refused_text(
+        &set(g.clone(), "\"tipcore\""),
+        &guide,
+        "a guide of body Tip, another body",
+    );
+    refused_text(&set(g.clone(), "3"), &guide, "the name of a cylinder guide");
+    // (one guide of the body has the name: a runner's track is one cylinder)
+    let twice = sheath(|d| {
+        let Json::Array(gs) = at(d, &["bodies", "0", "guides"]) else {
+            panic!("guides")
+        };
+        let mut copy = gs[0].clone();
+        *at(&mut copy, &["z0"]) = Json::Float(0.3);
+        *at(&mut copy, &["z1"]) = Json::Float(0.4);
+        gs.push(copy);
+    });
+    refused_text(&twice, &guide, "the name of one cylinder guide");
+
+    // the runner's place: not an inner node (the route's first, its last)
+    let first = sheath(|d| {
+        let Json::Array(ns) = at(d, &NODES) else {
+            panic!("nodes")
+        };
+        let r = ns.remove(1);
+        ns[0] = r;
+    });
+    let msg = refused_text(
+        &first,
+        "tendons.cables[0](sleeve).nodes[0](Core).type",
+        "'end' or 'drum' at a route's end",
+    );
+    assert!(msg.contains("\"runner\" at an end of the route"), "{msg}");
+    let last = sheath(|d| {
+        let Json::Array(ns) = at(d, &NODES) else {
+            panic!("nodes")
+        };
+        let mut r = ns.remove(1);
+        without(&mut r, "twist");
+        ns[1] = r;
+    });
+    refused_text(
+        &last,
+        "tendons.cables[0](sleeve).nodes[1](Core).type",
+        "'end' or 'drum' at a route's end",
+    );
+    let place = "a runner between two twisted segments, or between a twisted segment and an 'end'";
+    // beside an untwisted segment to a via
+    let via = sheath(|d| {
+        let Json::Array(ns) = at(d, &NODES) else {
+            panic!("nodes")
+        };
+        without(&mut ns[1], "twist");
+        ns.insert(
+            2,
+            j(r#"{"type": "via", "body": "Core", "point": [0, 0.01, 0.25]}"#),
+        );
+    });
+    let msg = refused_text(&via, &format!("{runner}.type"), place);
+    assert!(
+        msg.contains(
+            "a runner between a twisted segment and an untwisted segment to its via neighbour"
+        ),
+        "{msg}"
+    );
+    // between two untwisted segments to ends: no twisted segment beside it
+    let bare = sheath(|d| {
+        without(at(d, &under(&NODES, &["0"])), "twist");
+        without(at(d, &RUNNER), "twist");
+    });
+    let msg = refused_text(&bare, &format!("{runner}.type"), place);
+    assert!(
+        msg.contains("of a route of 3 nodes (end, runner, end)"),
+        "{msg}"
+    );
+    // between two twisted segments, and between a twisted segment and an end, either side: read
+    for edit in [
+        |_: &mut Json| {},
+        |d: &mut Json| without(at(d, &RUNNER), "twist"),
+        |d: &mut Json| {
+            without(at(d, &under(&NODES, &["0"])), "twist");
+            *at(d, &under(&RUNNER, &["twist", "bears_on"])) =
+                j(r#"[{"cable": "strings", "node": 1}]"#);
+        },
+    ] {
+        let text = sheath(edit);
+        Scene::parse(&text, None).unwrap().validate().unwrap();
+    }
+    // a twisted segment from the runner to a via (the twist's place, refused at the twist)
+    let to_via = sheath(|d| {
+        let Json::Array(ns) = at(d, &NODES) else {
+            panic!("nodes")
+        };
+        ns.insert(
+            2,
+            j(r#"{"type": "via", "body": "Core", "point": [0, 0.01, 0.25]}"#),
+        );
+    });
+    let msg = refused_text(
+        &to_via,
+        &format!("{runner}.twist"),
+        "a twist on a segment whose two nodes are each an 'end' or a 'runner'",
+    );
+    assert!(msg.contains("a twist on node 1 to node 2, a via"), "{msg}");
+    // a runner's twist does not give the cylinder: its guide's
+    for (key, value) in [
+        ("radius", "0.01"),
+        ("axis", "[0, 0, 1]"),
+        ("point", "[0, 0, 0]"),
+    ] {
+        let text = sheath(|d| *at(d, &under(&RUNNER, &["twist", key])) = j(value));
+        refused_text(
+            &text,
+            &format!("{runner}.twist.{key}"),
+            "a runner's twist without a radius, an axis or a point",
+        );
+    }
+    // a runner's fields on another node
+    refused_text(
+        &set(
+            vec!["tendons", "cables", "1", "nodes", "1", "guide"],
+            "\"core\"",
+        ),
+        "tendons.cables[1](strings).nodes[1](Core).guide",
+        "a `guide` on a runner only",
+    );
+    refused_text(
+        &set(
+            vec!["tendons", "cables", "0", "nodes", "0", "bears_on"],
+            r#"[{"cable": "strings", "node": 1}]"#,
+        ),
+        "tendons.cables[0](sleeve).nodes[0](Core).bears_on",
+        "a node's `bears_on` on a runner only (a twisted segment gives it in its `twist`)",
+    );
+
+    // a bears_on: a node that is missing (no such cord, past its route), not on the same body
+    let item = format!("{runner}.bears_on[0]");
+    let twist_item = "tendons.cables[0](sleeve).nodes[0](Core).twist.bears_on[0]";
+    let on = |t: &'static str| set(under(&RUNNER, &["bears_on"]), t);
+    let twist_on = |t: &'static str| {
+        set(
+            vec!["tendons", "cables", "0", "nodes", "0", "twist", "bears_on"],
+            t,
+        )
+    };
+    let msg = refused_text(
+        &on(r#"[{"cable": "strands", "node": 1}]"#),
+        &format!("{item}.cable"),
+        "the name of another tendon cable of the scene (strings)",
+    );
+    assert!(
+        msg.contains("found \"strands\", which no tendon cable is named"),
+        "{msg}"
+    );
+    refused_text(
+        &twist_on(r#"[{"cable": "strands", "node": 1}]"#),
+        &format!("{twist_item}.cable"),
+        "the name of another tendon cable",
+    );
+    let msg = refused_text(
+        &on(r#"[{"cable": "strings", "node": 4}]"#),
+        &format!("{item}.node"),
+        "a node of cord strings, by its index in the route: 0 to 3",
+    );
+    assert!(
+        msg.contains("found 4, past the 4 nodes of cord strings"),
+        "{msg}"
+    );
+    refused_text(
+        &twist_on(r#"[{"cable": "strings", "node": 9}]"#),
+        &format!("{twist_item}.node"),
+        "a node of cord strings",
+    );
+    let msg = refused_text(
+        &on(r#"[{"cable": "strings", "node": 0}]"#),
+        &format!("{item}.node"),
+        "a node on body Core, the body the pressure is on",
+    );
+    assert!(
+        msg.contains("found node 0 of cord strings, on body Tip"),
+        "{msg}"
+    );
+    refused_text(
+        &twist_on(r#"[{"cable": "strings", "node": 3}]"#),
+        &format!("{twist_item}.node"),
+        "a node on body Core",
+    );
+    // and the rest of what it names: the cord's own route, a node without friction, one twice
+    refused_text(
+        &on(r#"[{"cable": "sleeve", "node": 1}]"#),
+        &format!("{item}.cable"),
+        "another cord's node",
+    );
+    let end_on_core = sheath(|d| {
+        *at(d, &["tendons", "cables", "1", "nodes", "3", "body"]) = Json::Str("Core".into());
+        *at(d, &under(&RUNNER, &["bears_on"])) = j(r#"[{"cable": "strings", "node": 3}]"#);
+    });
+    let msg = refused_text(
+        &end_on_core,
+        &format!("{item}.node"),
+        "a via or a wrap (a node whose friction the pressure adds to)",
+    );
+    assert!(
+        msg.contains("found node 3 of cord strings, an end"),
+        "{msg}"
+    );
+    refused_text(
+        &on(r#"[{"cable": "strings", "node": 2}, {"cable": "strings", "node": 2}]"#),
+        "tendons.cables[0](sleeve).nodes[1](Core).bears_on[1]",
+        "each node once in a bears_on",
+    );
+    // its items' shape: a negative index, a field missing, one it does not have, not a list
+    refused_text(
+        &on(r#"[{"cable": "strings", "node": -1}]"#),
+        &format!("{item}.node"),
+        "the node's index in the cord's route, from 0",
+    );
+    refused_text(&on(r#"[{"node": 1}]"#), &format!("{item}.cable"), "missing");
+    refused_text(
+        &on(r#"[{"cable": "strings"}]"#),
+        &format!("{item}.node"),
+        "the node's index in the cord's route, from 0",
+    );
+    refused_text(
+        &on(r#"[{"cable": "strings", "node": 1, "mu": 0.3}]"#),
+        &format!("{item}.mu"),
+        "one of bears_on item's fields: cable, node",
+    );
+    refused_text(
+        &on(r#"{"cable": "strings", "node": 1}"#),
+        &format!("{runner}.bears_on"),
+        "a list",
+    );
+    refused_text(&on("null"), &format!("{runner}.bears_on"), "left out");
+}

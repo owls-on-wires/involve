@@ -1,0 +1,211 @@
+{
+ "involve_scene": 7,
+ "mesh_deflection": 1e-06,
+ "friction": [
+  [
+   "fabric",
+   "rough",
+   0.3
+  ]
+ ],
+ "bodies": [
+  {
+   "name": "Core",
+   "kind": "fixed",
+   "material": "rough",
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "core",
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.01,
+     "z0": 0,
+     "z1": 0.3
+    },
+    {
+     "kind": "bore",
+     "name": "bore",
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.02,
+     "z0": 0,
+     "z1": 0.01
+    },
+    {
+     "kind": "face",
+     "name": "seat",
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "radius_out": 0.01
+    },
+    {
+     "kind": "cylinder",
+     "name": "core",
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.01,
+     "z0": 0.3,
+     "z1": 0.4
+    }
+   ]
+  },
+  {
+   "name": "Tip",
+   "kind": "slide",
+   "position": [
+    0,
+    0,
+    0.3
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.01,
+   "guides": [
+    {
+     "kind": "cylinder",
+     "name": "tipcore",
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "radius": 0.01,
+     "z0": 0,
+     "z1": 0.01
+    }
+   ]
+  }
+ ],
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "sleeve",
+    "EA": 500,
+    "diameter": 0.0004,
+    "material": "fabric",
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Core",
+      "point": [
+       0.01,
+       0,
+       0
+      ],
+      "twist": {
+       "radius": 0.01,
+       "axis": [
+        0,
+        0,
+        1
+       ],
+       "turns": 1,
+       "bears_on": [
+        {
+         "cable": "strings",
+         "node": 1
+        }
+       ]
+      }
+     },
+     {
+      "type": "runner",
+      "body": "Core",
+      "guide": "core",
+      "point": [
+       0.01,
+       0,
+       0.15
+      ],
+      "twist": {
+       "turns": 1
+      },
+      "bears_on": [
+       {
+        "cable": "strings",
+        "node": 2
+       }
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Tip",
+      "point": [
+       0.01,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   {
+    "name": "strings",
+    "EA": 2000,
+    "diameter": 0.001,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Tip",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "type": "via",
+      "body": "Core",
+      "point": [
+       0,
+       0,
+       0.05
+      ]
+     },
+     {
+      "type": "wrap",
+      "body": "Core",
+      "point": [
+       0,
+       0,
+       0.2
+      ],
+      "axis": [
+       0,
+       1,
+       0
+      ],
+      "radius": 0.005
+     },
+     {
+      "type": "end",
+      "body": "Tip",
+      "point": [
+       0,
+       0,
+       0.01
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

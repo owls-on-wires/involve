@@ -516,7 +516,7 @@ pub const GUIDE: Limit = lim(
 pub const RULES: &[&str] = &[
     // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5,
     // J.1 to 6); a test below holds this line to it, so a version added to READ_VERSIONS fails it here
-    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5 or 6;",
+    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6 or 7;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
@@ -535,14 +535,22 @@ pub const RULES: &[&str] = &[
     "a scene with a `tendons` section has at least one tendon cable and `solver.mode` \
      \"tendon\", and a scene whose `solver.mode` is \"tendon\" has the section;",
     "a tendon cable's route has at least two nodes, an `end` or a `drum` at each end and \
-     `via` or `wrap` nodes between; `EA`, `diameter` and a wrap's or drum's `radius` are \
+     `via`, `wrap` or `runner` nodes between; `EA`, `diameter` and a wrap's or drum's `radius` are \
      > 0; it is laid at a `pretension` or with `slack`, not both, and a pretension given per \
      segment has one tension for each segment;",
     // rung J.1 (1.9.0); the rules are printed by `involve limits`, whose words name no rung
-    "a node's `twist` stands on the first node of a route of two `end` nodes \
-     (not on a `via`, a `wrap`, a `drum` or the route's last node); its `radius` is > 0 and its \
-     `axis` not zero, and its `radius`, `axis` and `point` are held to GUIDE as a cylinder \
-     guide's are;",
+    "a node's `twist` stands on a segment whose two nodes are each an `end` or a `runner` \
+     (with no runner, the first node of a route of two `end` nodes; not on a `via`, a `wrap`, \
+     a `drum` or the route's last node); its `radius` is > 0 and its `axis` not zero, and its \
+     `radius`, `axis` and `point` are held to GUIDE as a cylinder guide's are; on a `runner` \
+     they are not given, the runner's guide's cylinder being the twist's;",
+    // rung K.2 (1.10.0)
+    "a `runner` stands between two twisted segments, or between a twisted segment and an \
+     `end`; its `guide` is the one guide of its own body with that name, and a `cylinder`; a \
+     `guide` or a node's `bears_on` is given on a runner only;",
+    "a `bears_on` (a runner's, or a twist's) names, by `cable` and `node` (its index from 0), \
+     a `via` or a `wrap` of another tendon cable on the body of the node it is given on, each \
+     such node once;",
     "a spring's `stiffness` is > 0 and its `damping` >= 0; it is laid at a `preload` or at a \
      `rest_length` > 0, not both; its travel's `min_length` and `max_length`, each > 0, are \
      given with `min_length` < `max_length` when both are; its `diameter`, `wire_diameter` \

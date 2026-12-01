@@ -287,6 +287,31 @@ pub struct SegTwist {
     pub max_stretch: Option<f64>,
 }
 
+/// Rung K.2 (1.10.0): the scene reads a runner and a `bears_on`, and the
+/// model refuses each by name until rung K.3 gives it its law: a run of a
+/// scene that has one would otherwise lay a runner as the placeholder kind
+/// the scene gives it ([`involve_scene::tendons::Runner`]) or drop the
+/// pressure a `bears_on` declares, both silently.
+fn refuse_runners(c: &involve_scene::tendons::TendonCable) -> Result<(), Error> {
+    for (k, n) in c.nodes.iter().enumerate() {
+        if let Some(r) = &n.runner {
+            return Err(Error::Scene(format!(
+                "tendon {}: nodes[{k}]: a runner (on guide {:?} of body {}) is read but not \
+                 solved: the tendon mode has no runner yet",
+                c.name, r.guide, n.body
+            )));
+        }
+        if n.twist.as_ref().is_some_and(|w| !w.bears_on.is_empty()) {
+            return Err(Error::Scene(format!(
+                "tendon {}: nodes[{k}].twist.bears_on: a twisted segment's pressure on another \
+                 cord's node is read but not solved: the tendon mode has no bears_on yet",
+                c.name
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// A cable's twisted segment from its first node's `twist` (rung J.3): the
 /// surface from its `point`, `axis` and `radius`, n0 from its `turns`, and
 /// each node's chain's hinges with their share of the turn about the axis
@@ -909,6 +934,7 @@ impl Model {
         let mut cables = Vec::with_capacity(td.cables.len());
         let mut ns = 0;
         for c in &td.cables {
+            refuse_runners(c)?;
             let mut nodes = Vec::with_capacity(c.nodes.len());
             let mut types = Vec::with_capacity(c.nodes.len());
             let mut mu = Vec::with_capacity(c.nodes.len());
@@ -1110,5 +1136,64 @@ impl Model {
             n += c.k;
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Model;
+
+    /// A sleeve on a fixed core's cylinder guide `sleeve`: twisted from an
+    /// end on the core to the tip on a slide, through `middle` (a node's
+    /// JSON, or nothing), the first twist given `extra` (rung K.2).
+    fn sleeve(middle: &str, extra: &str) -> involve_scene::Scene {
+        let text = format!(
+            r#"{{"involve_scene": 7, "mesh_deflection": 1e-6,
+             "bodies": [{{"name": "Core", "kind": "fixed",
+                          "guides": [{{"kind": "cylinder", "name": "sleeve", "axis": [0, 0, 1],
+                                       "radius": 0.01, "z0": 0, "z1": 0.5}}]}},
+                        {{"name": "Tip", "kind": "slide", "position": [0, 0, 0.4], "axis": [0, 0, 1], "mass": 0.01}}],
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [
+               {{"name": "sleeve", "EA": 500, "diameter": 0.0004,
+                 "nodes": [{{"type": "end", "body": "Core", "point": [0.01, 0, 0],
+                             "twist": {{"radius": 0.01, "axis": [0, 0, 1], "turns": 1{extra}}}}},
+                           {middle}
+                           {{"type": "end", "body": "Tip", "point": [0.01, 0, 0]}}]}},
+               {{"name": "strings", "EA": 2000, "diameter": 0.001,
+                 "nodes": [{{"type": "end", "body": "Core", "point": [0, 0, -0.1]}},
+                           {{"type": "via", "body": "Core", "point": [0, 0, 0.1]}},
+                           {{"type": "end", "body": "Tip", "point": [0, 0, 0]}}]}}]}}}}"#
+        );
+        let s = involve_scene::Scene::parse(&text, None).unwrap();
+        s.validate().unwrap();
+        s
+    }
+
+    /// Rung K.2: the scene reads a runner and a twist's `bears_on`, and the
+    /// model refuses each by name (the cord, the node, what it is) until
+    /// rung K.3 solves them; the same sleeve without either builds.
+    #[test]
+    fn a_runner_and_a_bears_on_are_refused_by_name() {
+        let runner = r#"{"type": "runner", "body": "Core", "guide": "sleeve",
+                         "point": [0.01, 0, 0.2], "twist": {"turns": 1}},"#;
+        let Err(crate::Error::Scene(msg)) = Model::new(&sleeve(runner, ""), None) else {
+            panic!("a runner is refused");
+        };
+        assert!(
+            msg.contains("tendon sleeve: nodes[1]: a runner (on guide \"sleeve\" of body Core)")
+                && msg.contains("the tendon mode has no runner yet"),
+            "{msg}"
+        );
+        let bears = r#", "bears_on": [{"cable": "strings", "node": 1}]"#;
+        let Err(crate::Error::Scene(msg)) = Model::new(&sleeve("", bears), None) else {
+            panic!("a bears_on is refused");
+        };
+        assert!(
+            msg.contains("tendon sleeve: nodes[0].twist.bears_on:")
+                && msg.contains("the tendon mode has no bears_on yet"),
+            "{msg}"
+        );
+        assert!(Model::new(&sleeve("", ""), None).is_ok());
     }
 }

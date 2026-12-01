@@ -73,8 +73,8 @@ The file formats' versions read and written.  Each key is an object: `value`, `u
 
 | Key | Value | Unit | What |
 |---|---|---|---|
-| `scene_read` | 1, 2, 3, 4, 5, 6 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
-| `scene_written` | 3 |  | the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` and no spring as; a spring raises it to `crates/scene/src/normalize.rs: SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/normalize.rs: APPEARANCE_SCENE_VERSION`, and a node's `twist` to the newest of `scene_read`. `involve pack` and `involve run` keep the version the file states |
+| `scene_read` | 1, 2, 3, 4, 5, 6, 7 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
+| `scene_written` | 3 |  | the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` and no spring as; a spring raises it to `crates/scene/src/normalize.rs: SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/normalize.rs: APPEARANCE_SCENE_VERSION`, a node's `twist` to `crates/scene/src/normalize.rs: TWIST_SCENE_VERSION`, and a `runner` or a `bears_on` to the newest of `scene_read`. `involve pack` and `involve run` keep the version the file states |
 | `scene_written_without_tendons` | 2 |  | the version `Scene::to_json` writes a scene without `tendons` as |
 | `container` | 1 |  | the .iscene and .isim manifest's version (involve.json); a newer one is refused by name |
 | `trajectory` | 1 |  | trajectory.npz's `involve_trajectory` version |
