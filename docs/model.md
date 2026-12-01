@@ -918,8 +918,8 @@ the route's last node, or a route of more than two nodes) is refused
   the axis round, and the angle would depend on the path taken, so a
   hinge more than 1e-6 rad off the axis is refused (65) naming the body
   and the angle. The bound is a scene's precision: axes and quaternions
-  written to seven digits stay within it, and an axis written to three
-  (`0.866`) is 1.3e-5 rad off and refused.
+  written to seven digits stay within it; an axis written to fewer
+  digits can fall outside it, and is then refused.
 - **Its length** is `P = sqrt(S^2 + (r theta)^2)`, S the reach between
   its two tie points along the axis and r its `radius`. **The radius is
   constant**: the fibre stays on the declared cylinder whatever the
@@ -941,10 +941,13 @@ the route's last node, or a route of more than two nodes) is refused
   Jacobian and never out of the force. Its stored energy is the cord's,
   in `elastic`, and its damper's work in `damp` ("The energy balance").
 - **Its line** is the fibre's helix, sampled 24 pieces a turn: the route
-  check judges the helix, not the chord between the tie points, and
-  `trajectory.npz` draws the cord along it (its point count fixed at the
-  lay; a run without a twisted segment writes the cords' points as
-  before).
+  check judges the helix at each frame's own twist, not the chord
+  between the tie points. `trajectory.npz` draws the cord along it with
+  its point count fixed at the lay (that many pieces a turn of the
+  twist laid, at least a turn's), so a segment twisted far past its lay
+  is drawn coarser: the twisted-string example, laid untwisted, draws
+  its stalled helix in one turn's pieces. A run without a twisted
+  segment writes the cords' points as before.
 
 `tendon.npz` gives the segment's tension in its cord's columns as every
 segment's, and each twisted segment's `twist_angle` (rad) and
