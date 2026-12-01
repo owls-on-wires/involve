@@ -724,3 +724,187 @@ fn own_random_routes() {
     println!("{states} states");
     fd.check("own random routes");
 }
+
+// -- the twisted segment (rung J.3, 1.9.0) ------------------------------------------------------
+
+/// A twisted segment's three bodies, its surface and its lay, built in a
+/// frame the test turns by `mv` and shifts by `dx` (the "moved" pose):
+/// node A on a hinge about the twist's axis u, node B on a hinge about u
+/// carried by a slide along an oblique v (serial joints: B's tie point
+/// moves along u by the slide, turns about u by its own hinge), the tie
+/// points and the surface's point off the axis in their bodies' frames,
+/// each body at its own rotation.  The axes are made from the rotation, so
+/// they stay parallel to the bit the way a scene's are.
+struct TwistRig {
+    tree: involve_geom::chain::Tree,
+    tw: involve_geom::twist::Twist,
+    surface: involve_geom::twist::Cylinder,
+}
+
+fn twist_rig(n0: f64, mv: &involve_geom::M3, dx: V3, q_lay: &[f64]) -> TwistRig {
+    use involve_geom::num::{matmul, matvec, transpose};
+    use involve_geom::pose::rot;
+    let carry = |p: V3| add(matvec(mv, p), dx);
+    let u0 = [0.36, -0.48, 0.8]; // unit: 0.36^2 + 0.48^2 + 0.8^2 = 1
+    let u = matvec(mv, u0);
+    let r_a = matmul(mv, &rot([0.0, 0.6, 0.8], 0.7));
+    let r_s = matmul(mv, &rot([1.0, 0.0, 0.0], -0.4));
+    let r_b = matmul(mv, &rot([0.8, 0.0, -0.6], 1.9));
+    let frames = vec![
+        Frame {
+            joint: Joint::Hinge,
+            dof: Some(0),
+            r0: r_a,
+            p0: carry([0.01, -0.02, 0.005]),
+            axis: u,
+        },
+        Frame {
+            joint: Joint::Slide,
+            dof: Some(1),
+            r0: r_s,
+            p0: carry([0.03, 0.01, 0.2]),
+            axis: matvec(mv, [0.6, 0.0, 0.8]),
+        },
+        Frame {
+            joint: Joint::Hinge,
+            dof: Some(2),
+            r0: r_b,
+            p0: carry([0.025, 0.012, 0.21]),
+            axis: u,
+        },
+    ];
+    let tree = involve_geom::chain::Tree::new(frames, vec![None, None, Some(1)]).unwrap();
+    // the surface's axis and point in A's body frame (R_A^T u: the world's u)
+    let surface = involve_geom::twist::Cylinder::new(
+        [0.004, 0.001, -0.002],
+        matvec(&transpose(&r_a), u),
+        0.0137,
+    )
+    .unwrap();
+    let shares = [0, 2].map(|b| involve_geom::twist::shares(&tree, b, u).unwrap());
+    let mut tw = involve_geom::twist::Twist {
+        theta0: 2.0 * std::f64::consts::PI * n0,
+        bodies: [0, 2],
+        points: [[0.0137, 0.0, 0.003], [-0.002, 0.0137, 0.001]],
+        shares,
+        lay: 0.0,
+    };
+    tw.set_lay(q_lay);
+    TwistRig { tree, tw, surface }
+}
+
+/// The segment with node A's body at `qa` and node B's at `qb`.
+fn twist_at(rig: &TwistRig, qa: &[f64], qb: &[f64]) -> involve_geom::twist::TwistEval {
+    let (ja, jb) = (rig.tree.at(qa), rig.tree.at(qb));
+    let (ka, kb) = (rig.tree.kin(&ja), rig.tree.kin(&jb));
+    let [a, b] = rig.tw.bodies;
+    rig.tw.eval(
+        &rig.surface,
+        [&ka, &kb],
+        [&ja.poses[a], &jb.poses[b]],
+        [qa, qb],
+        3,
+    )
+}
+
+/// Rung J.3's pass line: dP/dq of a twisted segment, node by node, against
+/// the Richardson difference of P with only that node's coordinates moved
+/// (the other node's held where they were), at an untwisted lay (n0 = 0),
+/// a mid one (1.5 turns) and the sheath's many turns (10.8), each at a
+/// lay away from q = 0 ("since the lay") and at coordinates off it, and
+/// each again with the whole rig turned and shifted ("moved"), whose
+/// blocks must be the unmoved ones: P and its derivative in q do not
+/// depend on where the world is.  The scale is the block's own size or 1
+/// on a slide, 0.1 m on a hinge (`unit_of`'s), at `FD_TOL`.
+#[test]
+fn a_twisted_segments_dp_dq_holds_node_by_node_untwisted_mid_and_many_turns_moved() {
+    use involve_geom::pose::rot;
+    let mut fd = Fd::new();
+    let q_lay = [0.3, -0.01, -1.1];
+    let q = [0.3 + 2.7, -0.01 + 0.035, -1.1 - 0.9];
+    let unit = [0.1, 1.0, 0.1];
+    let moved = [
+        (rot([0.0, 0.0, 1.0], 0.0), [0.0; 3], "as built"),
+        (rot([0.48, 0.6, 0.64], 2.3), [0.4, -1.3, 2.2], "moved"),
+    ];
+    for n0 in [0.0, 1.5, 10.8] {
+        let base = twist_at(&twist_rig(n0, &moved[0].0, moved[0].1, &q_lay), &q, &q);
+        for (mv, dx, tag) in &moved {
+            let rig = twist_rig(n0, mv, *dx, &q_lay);
+            let ev = twist_at(&rig, &q, &q);
+            let case = format!("n0 {n0} {tag}");
+            fd.see(
+                "P against the unmoved rig's",
+                true,
+                ev.len,
+                base.len,
+                base.len,
+                &case,
+            );
+            for k in 0..2 {
+                for i in 0..3 {
+                    let at = |h: f64| {
+                        let mut qk = q;
+                        qk[i] += h;
+                        let (qa, qb) = if k == 0 { (&qk, &q) } else { (&q, &qk) };
+                        twist_at(&rig, qa, qb).len
+                    };
+                    let d = |h: f64| (at(h) - at(-h)) / (2.0 * h);
+                    let fdv = richardson(d(H), d(H / 2.0));
+                    let a = ev.blocks[k][i];
+                    let s = ev.blocks[k]
+                        .iter()
+                        .fold(unit[i], |m: f64, x| m.max(x.abs()));
+                    let what = format!("node {k}'s block of dP/dq");
+                    fd.see(&what, true, a, fdv, s, &format!("{case} q{i}"));
+                    fd.see(
+                        &format!("{what} against the unmoved rig's"),
+                        true,
+                        a,
+                        base.blocks[k][i],
+                        s,
+                        &format!("{case} q{i}"),
+                    );
+                }
+            }
+            // the lay: at q_lay the angle is the laid turns, 2 pi n0, whatever q_lay is
+            let lay = twist_at(&rig, &q_lay, &q_lay);
+            fd.see(
+                "theta at the lay against 2 pi n0",
+                true,
+                lay.theta,
+                2.0 * std::f64::consts::PI * n0,
+                1.0,
+                &case,
+            );
+        }
+    }
+    fd.check("the twisted segment's dP/dq per node");
+}
+
+/// The owner's ruling 1 (2026-11-25): a hinge on a twisted segment's chain
+/// about another axis is refused, the hinge's body named (its index here,
+/// the model's message its name: `crates/tendon`'s test); one off by the
+/// rounding a scene's quaternions carry is not.
+#[test]
+fn a_hinge_about_another_axis_is_refused_and_one_parallel_to_the_bit_is_not() {
+    let hinge = |axis: V3| Frame {
+        joint: Joint::Hinge,
+        dof: Some(0),
+        r0: involve_geom::pose::rot([0.0, 0.0, 1.0], 0.0),
+        p0: [0.0; 3],
+        axis,
+    };
+    let tree = |axis: V3| involve_geom::chain::Tree::flat(vec![hinge(axis)]);
+    let u = [0.0, 0.0, 1.0];
+    let off = |a: f64| [a.sin(), 0.0, a.cos()];
+    assert_eq!(involve_geom::twist::shares(&tree(off(1e-3)), 0, u), Err(0));
+    assert_eq!(
+        involve_geom::twist::shares(&tree(off(1e-12)), 0, u),
+        Ok(vec![(0, (1e-12f64).cos())])
+    );
+    assert_eq!(
+        involve_geom::twist::shares(&tree(scale(-1.0, u)), 0, u),
+        Ok(vec![(0, -1.0)])
+    );
+}

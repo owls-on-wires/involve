@@ -338,6 +338,10 @@ pub struct CableGeometry {
     pub warm: Warm,
     /// The number of coordinates (the width of g and dl0).
     pub nq: usize,
+    /// The twisted segment at this evaluation (rung J.3, 1.9.0;
+    /// [`CableGeometry::twisted`]): None for every route without one, which
+    /// is every route [`cable_geometry`] builds.
+    pub twist: Option<crate::twist::TwistEval>,
 }
 
 impl CableGeometry {
@@ -351,6 +355,33 @@ impl CableGeometry {
     #[must_use]
     pub fn dl0_row(&self, j: usize) -> &[f64] {
         &self.dl0[j * self.nq..(j + 1) * self.nq]
+    }
+
+    /// Rung J.3 (1.9.0): segment 0, between the route's two `end` nodes,
+    /// made the twisted segment `tw` - its length the helix's, its row of
+    /// `g` the helix's dP/dq, its polyline the fibre's line in `pieces`
+    /// pieces ([`crate::twist::TwistEval::helix`]), every point on
+    /// segment 0.  Its straight span stays the chord between the tie
+    /// points (what a run-out is read by); its force on the bodies is
+    /// [`CableGeometry::pull`].
+    pub fn twisted(&mut self, tw: crate::twist::TwistEval, pieces: usize) {
+        self.ell[0] = tw.len;
+        let row = tw.row();
+        self.g[..self.nq].copy_from_slice(&row);
+        self.pts = tw.helix(pieces);
+        self.pseg = vec![0; self.pts.len()];
+        self.twist = Some(tw);
+    }
+
+    /// The force a unit tension in span `sp`'s segment puts on the span's
+    /// second body (its negative on the first): the span's direction, or a
+    /// twisted segment's pull along its axis (rung J.3).
+    #[must_use]
+    pub fn pull(&self, sp: &Span) -> V3 {
+        match &self.twist {
+            Some(tw) if sp.j == 0 => tw.pull(),
+            _ => sp.u,
+        }
     }
 
     /// `_commit_refs` for this cable: each wrap's (tin, dth, tm) and each
@@ -803,6 +834,7 @@ pub fn cable_geometry<J: PointRates + ?Sized>(
         refs: nref,
         warm: warm_out,
         nq,
+        twist: None,
     }
 }
 

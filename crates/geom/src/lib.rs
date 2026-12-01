@@ -23,6 +23,9 @@
 //! - [`mesh`]: `MeshQuery` with a bounding-volume hierarchy:
 //!   closest point and signed distance, containment, segment crossings, the
 //!   chunked crossings and the route monitor's inside test.
+//! - [`twist`]: the twisted segment (rung J.3, 1.9.0): a fibre's helix
+//!   between two bodies turning about one axis, its length, its per-node
+//!   derivative and its polyline, on a surface given as a parameter.
 //! - [`consts`]: the tendon mode's named constants, with their reasons.
 //!
 //! **Frames and sign conventions** (tendon.py's, restated where each is
@@ -47,6 +50,7 @@ pub mod mesh;
 pub mod num;
 pub mod pose;
 pub mod route;
+pub mod twist;
 
 pub use mesh::{Hit, MeshQuery, Nearest};
 pub use num::{M3, V3};
