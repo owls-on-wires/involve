@@ -889,6 +889,116 @@ stiffness and the damping refused by name past their bounds),
 `the_method_loss_on_the_spring_cases` (rung E.5: the step's own loss on
 the five cases, the energy record's balance, first order in the step).
 
+## Twisted segments
+
+A cord's segment may be twisted (1.9.0): its length is then the helix a
+fibre runs between its two nodes, twisted about an axis by the turn of
+one node's body against the other's. A twisted-string actuator's string
+pair is one, a motor twisting it to shorten it; a fabric sleeve twisted
+round what it covers is another. The segment is declared on the first
+node of a route of two `end` nodes, as its `twist` (`scene-format.md`):
+the cylinder the fibre lies on, its `axis`, a `point` on it (the body's
+origin left out) and its `radius`, in that node's body's frame, with the
+names, the meaning and the bounds a `cylinder` guide gives them, and
+the `turns` laid at the scene's pose, signed and possibly a fraction.
+The node's own `point` stays what an end's is: where the fibre is tied,
+off the axis. A `twist` anywhere else (on a `via`, a `wrap`, a `drum`,
+the route's last node, or a route of more than two nodes) is refused
+(65) by name.
+
+- **Its twist angle** is `theta = 2 pi n0 + turn_A - turn_B`: n0 the
+  laid `turns`, and each node's body's turn about the axis since the
+  lay, the sum of the hinge coordinates along its chain (itself and its
+  parents, "Parents and chains"), each counted from its value at the lay
+  (a table that starts away from zero twists nothing at the start). A
+  ring turning against a slide twists the segment; two bodies turning
+  together on a hinge their chains share do not.
+- **The parallel-axis rule.** Every hinge on either node's chain turns
+  about the twist's axis: one turning about another axis would carry
+  the axis round, and the angle would depend on the path taken, so a
+  hinge more than 1e-6 rad off the axis is refused (65) naming the body
+  and the angle. The bound is a scene's precision: axes and quaternions
+  written to seven digits stay within it, and an axis written to three
+  (`0.866`) is 1.3e-5 rad off and refused.
+- **Its length** is `P = sqrt(S^2 + (r theta)^2)`, S the reach between
+  its two tie points along the axis and r its `radius`. **The radius is
+  constant**: the fibre stays on the declared cylinder whatever the
+  twist, the stretch or the tension. A real string pair's strands bed
+  into each other and, twisted far, coil on themselves, and a stretched
+  fabric thins and presses on what it covers; the model has none of
+  these (the fabric's pressure and the friction it makes on what runs
+  inside are a later batch's).
+- **Its law** is the cord's ("Cords") on that length: its tension follows
+  `EA` and `damping` on P against the segment's rest length, never
+  negative, so a helix shorter than its rest length is slack and pulls
+  nothing (the fabric never pushes). It is laid as every segment is, at
+  rest, at a `pretension` or with `slack`, the helix at the lay its
+  laid length. Its pull on the bodies is its tension times the length's
+  derivative: on a body moving along the axis T S / P, and on a turning
+  body a torque T r^2 theta / P (the twisted string actuator's statics,
+  the motor's holding torque). Both enter Newton's Jacobian
+  analytically, as a span's do, the geometric stiffness left out of the
+  Jacobian and never out of the force. Its stored energy is the cord's,
+  in `elastic`, and its damper's work in `damp` ("The energy balance").
+- **Its line** is the fibre's helix, sampled 24 pieces a turn: the route
+  check judges the helix, not the chord between the tie points, and
+  `trajectory.npz` draws the cord along it (its point count fixed at the
+  lay; a run without a twisted segment writes the cords' points as
+  before).
+
+`tendon.npz` gives the segment's tension in its cord's columns as every
+segment's, and each twisted segment's `twist_angle` (rad) and
+`twist_length` (m, P), named by `meta.twists` (`cord:0`); a run with none
+writes neither, nor the key (`outputs.md`). Its slack is an event of its
+own, `twist_slack` ("The events"), one a spell, and `cable_overload`
+judges its tension as any segment's. The design check's `twist` class
+refuses a segment stretched past its `max_stretch` at rest or at a pose
+of the stroke, and notes where the poses find it slack ("The design
+check"). The scene crate's writer writes a scene with a `twist` as
+`"involve_scene": 6`, the format's newest; a scene without one is
+written as it always was.
+
+The viewer draws the segment as the fabric's tube of its radius between
+its tie points, fibres on it at the frame's twist, coloured by its
+stretch, and **draws its slack as folds** gathered at the first node's
+end, the turning body's. The folds are a drawing: the run gives the
+slack length, not where the fabric gathers, and their place and shape
+are the viewer's convention (`viewer.md`), as a spring's coil is.
+
+Proved by: `every_ladder_case_holds` (the four twisted cases, each
+against its closed form: `tests/ladders/twist_statics/`, a weight
+hanging on a twisted cord, the ring's holding torque;
+`tests/ladders/twist_stroke/`, a ring and a tip by their tables, slack
+exactly on the computed window; `tests/ladders/twist_actuator/`, the
+contraction lifting a weight; `tests/ladders/twist_swing/`, the helix's
+stiffness, at its step, half and a quarter of it),
+`every_twist_case_derives_on_its_scene_and_moved`,
+`the_twisted_strokes_plain_cord_twin_steps`,
+`a_twisted_segments_dp_dq_holds_node_by_node_untwisted_mid_and_many_turns_moved`
+(the Jacobian against a central difference),
+`the_helix_ends_on_its_tie_points_and_lies_on_its_surface`,
+`a_twisted_segment_on_a_hinge_about_another_axis_is_refused_by_name`,
+`a_twisted_segment_written_to_seven_digits_runs`,
+`a_twisted_segment_counts_its_turns_from_the_lay`,
+`a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65`,
+`a_twist_is_read_with_the_cylinder_guides_names_and_bounds`,
+`a_twist_is_refused_by_name_off_a_routes_first_end`,
+`a_twist_raises_the_version_written`,
+`twists_leave_every_scene_before_them_byte_identical`,
+`a_twisted_run_writes_its_columns_and_one_slack_event_a_spell`,
+`a_twisted_segment_adds_its_angle_and_length_and_nothing_else_does`,
+`twist_slack_is_one_event_a_spell`,
+`a_twisted_segments_chord_through_a_rod_raises_no_route_through_body`,
+`a_twisted_segment_is_refused_past_its_max_stretch_and_its_slack_is_noted`,
+`a_twist_scene_alone_and_its_run_answer_the_same_twists` (the viewer's
+twists, `ui/e2e/twist.spec.ts` drawing the tube and its folds),
+`docs/examples/11-twisted-string/claims.json` (a motor stalled on a
+string pair: its twist, its lift and the torque law) with
+`the_twisted_strings_lift_and_torque_are_derived_from_its_scene`, and
+`docs/examples/12-sheath/claims.json` (a sleeve's stroke: its slack
+window, its depth, its max_stretch refused) with
+`the_sheaths_slack_window_is_derived_from_its_scene`.
+
 ## The step
 
 The run steps the whole mechanism by backward Euler: each step finds the

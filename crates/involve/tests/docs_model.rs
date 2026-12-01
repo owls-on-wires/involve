@@ -414,7 +414,7 @@ fn every_number_equal_to_a_limit_is_keyed_or_named() {
 /// `involve limits --json` but is not that key's: (the phrase, the key it
 /// quotes when it does).  A phrase that quotes a key has its number held to
 /// the key's value; the others say what their number is.
-const UNKEYED: [(&str, Option<&str>); 10] = [
+const UNKEYED: [(&str, Option<&str>); 11] = [
     // a quoted summary line: FLOOR_ULPS
     ("within 4 times one double's", Some("solver.floor_ulps")),
     // a word of a quoted refusal
@@ -431,6 +431,10 @@ const UNKEYED: [(&str, Option<&str>); 10] = [
     // the damped catch's formulas (rung S.2): the damping ratio, the energy argument's peak
     ("c / (2 sqrt(k", None),
     ("^2 + 2 m g k s", None),
+    // the twisted segment's parallel-axis bound (rung J.8): involve_geom's
+    // TWIST_PARALLEL, not a key of the limits, held to it by
+    // `the_twisted_segments_section_states_its_rules`
+    ("hinge more than 1e-6 rad off", None),
 ];
 
 /// The source files of the workspace's crates, read once.
@@ -1650,4 +1654,72 @@ fn a_long_runs_frames_are_counted_steps() {
     for (f, t) in ts.iter().enumerate() {
         assert_eq!(*t, f as f64 / 100.0, "frame {f}");
     }
+}
+
+/// Rung J.8 (1.9.0): "Twisted segments" states the parallel-axis rule with
+/// its bound (`involve_geom::twist::TWIST_PARALLEL`), the constant radius and
+/// the drawn folds, the helix's pieces a turn
+/// (`involve_geom::twist::TWIST_PER_TURN`), and its Proved-by names the four
+/// twisted ladder cases (every case `tests/ladders/twist_*`, read from the
+/// folder) and both docs examples with their derivations.
+#[test]
+fn the_twisted_segments_section_states_its_rules() {
+    let page = page();
+    let text = prose(&page);
+    let at = text
+        .find("\n## Twisted segments\n")
+        .expect("docs/model.md has its section \"Twisted segments\"");
+    let rest = &text[at + 1..];
+    let sec = &rest[..rest[3..].find("\n## ").map_or(rest.len(), |e| e + 3)];
+    let flat = sec.split_whitespace().collect::<Vec<_>>().join(" ");
+    let parallel = format!(
+        "hinge more than {:e} rad off the axis is refused (65) naming the body and the angle",
+        involve_geom::twist::TWIST_PARALLEL
+    );
+    let pieces = format!(
+        "sampled {} pieces a turn",
+        involve_geom::twist::TWIST_PER_TURN
+    );
+    for said in [
+        "**The parallel-axis rule.**",
+        parallel.as_str(),
+        "**The radius is constant**",
+        "**draws its slack as folds** gathered at the first node's end, the turning body's",
+        "The folds are a drawing",
+        pieces.as_str(),
+    ] {
+        assert!(
+            flat.contains(said),
+            "docs/model.md's \"Twisted segments\" does not say {said:?}"
+        );
+    }
+    let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
+    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.starts_with("twist_"))
+        .collect();
+    cases.sort();
+    assert_eq!(cases.len(), 4, "the four twisted ladder cases: {cases:?}");
+    for name in cases.iter().map(|c| format!("`tests/ladders/{c}/`")).chain(
+        [
+            "`every_ladder_case_holds`",
+            "`docs/examples/11-twisted-string/claims.json`",
+            "`the_twisted_strings_lift_and_torque_are_derived_from_its_scene`",
+            "`docs/examples/12-sheath/claims.json`",
+            "`the_sheaths_slack_window_is_derived_from_its_scene`",
+        ]
+        .map(String::from),
+    ) {
+        assert!(
+            proved.contains(&name),
+            "docs/model.md's \"Twisted segments\" does not name {name} in its Proved by"
+        );
+    }
+    println!(
+        "Twisted segments: the parallel-axis rule at {:e} rad, the constant radius, the drawn \
+         folds, {} pieces a turn; Proved by names {cases:?} and both examples",
+        involve_geom::twist::TWIST_PARALLEL,
+        involve_geom::twist::TWIST_PER_TURN
+    );
 }
