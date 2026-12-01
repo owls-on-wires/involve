@@ -29,9 +29,9 @@
      {"type": "end", "body": "CoreRough", "point": [0.01, 0, 0],
       "twist": {"radius": 0.01, "axis": [0, 0, 1], "point": [0, 0, 0], "turns": 1.432394487827058}},
      {"type": "runner", "body": "CoreRough", "guide": "sleeve", "point": [0.01, 0, 0.1],
-      "twist": {"turns": 1.2732395447351628}},
+      "twist": {"turns": 1.432394487827058}},
      {"type": "runner", "body": "CoreRough", "guide": "sleeve", "point": [0.01, 0, 0.2],
-      "twist": {"turns": 1.1140846016432675}},
+      "twist": {"turns": 1.2732395447351628}},
      {"type": "runner", "body": "CoreRough", "guide": "sleeve", "point": [0.01, 0, 0.3],
       "twist": {"turns": 1.1140846016432675}},
      {"type": "end", "body": "TipRough", "point": [0.01, 0, 0]}

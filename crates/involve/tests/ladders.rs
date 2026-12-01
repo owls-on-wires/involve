@@ -4937,9 +4937,14 @@ fn every_body_held(scene: &Json) {
 /// segment's axial stiffness `EA` (S / P)^2 / L0 + T (r phi)^2 / P^3 (the
 /// helix's d(T S / P)/dS), so a route of M segments places each runner to
 /// within M tol / `k_min`; and a tension to `EA` S / (P L0) times twice that
-/// (its two ends) plus the row's own tol.
-fn chain_tol(sl: &Sleeve, s: &[f64], tol: f64) -> (f64, Vec<f64>) {
-    let k_min = (0..sl.m())
+/// (its two ends) plus the row's own tol.  Only the first `taut` segments
+/// count in `k_min` (rung K.1, attempt 2, the verifier's question 2): a slack
+/// segment has no stiffness, so it cannot stiffen a runner against its row;
+/// every runner the rows place has a taut segment beside it (asserted by the
+/// caller), so `k_min` over the taut ones bounds each.
+fn chain_tol(sl: &Sleeve, s: &[f64], taut: usize, tol: f64) -> (f64, Vec<f64>) {
+    assert!(taut > 0 && taut <= sl.m(), "{}: a taut segment", sl.cable);
+    let k_min = (0..taut)
         .map(|j| {
             let p = sl.helix(s[j], sl.phi0[j]);
             let c = sl.r * sl.phi0[j];
@@ -5077,7 +5082,7 @@ impl Case for SleeveFriction {
         let d = Self::end(&sl);
         let s: Vec<f64> = (0..m).map(|j| sl.s0[j] + d[j]).collect();
         let tol = newton_tol_of(scene);
-        let (dz, dt) = chain_tol(&sl, &s, tol);
+        let (dz, dt) = chain_tol(&sl, &s, sl.m(), tol);
         let t: Vec<f64> = (0..m).map(|j| sl.tension_d(j, d[j])).collect();
         let ct: Vec<(f64, f64)> = (0..m).map(|j| sl.c_th(j, s[j])).collect();
         let mut rows = Vec::new();
@@ -5194,15 +5199,23 @@ struct Bunch {
 /// as segment M unloads (each sliding runner keeps its two tensions' ratio
 /// bounded).  The onset is the tip at `z_on = z_k* + sum_{j > k*} S_slack,j`
 /// (`z_k* = z_{k*-1} + S0_k*` at its lay, `+ S*_k*` in the window), a travel
-/// `d_on` = `z_M` - `z_on`.  Past it no row beyond k* carries a force and every
-/// runner holds (no tension moves it), so at the end the runners are at
-/// their onset places, segments 1..k* keep their tensions (the lay's T0, a
-/// window's ring-side `EA` (P(S*) / L0 - 1)), and the further travel is
-/// segment M's slack, `L0_M` - `P_M`.  Each is the step's: the runners are
-/// massless and every body is held ([`every_body_held`]), so backward Euler
-/// meets each lock and each slack reach exactly at any step
-/// ([`Case::step_free`]); a runner that cannot lock is forced to its slack
-/// reach (beside slack it cannot hold, S > S*), the window's to S*.
+/// `d_on` = `z_M` - `z_on`.  Past it a runner beyond k* has both its segments
+/// slack, no normal force and no force along the axis, so nothing in the
+/// statics places it (K.0's verify note 2: where it stays is the hold rule's,
+/// K.3's).  So the rough sleeve is laid with every runner locking, k* = M - 1
+/// (asserted; rung K.1, attempt 2, the verifier's question 2): the runners
+/// before it at their lays (S0 <= S*), the runner nearest the tip in the
+/// window, so past the onset each runner has a taut ring-side segment and a
+/// normal force T `th_k` > 0, and holds at its bound or under it by friction
+/// it is shown to have; the class that cannot lock is the smooth sleeve's,
+/// read before its onset.  At the end the runners are at their onset
+/// places, segments 1..k* keep their tensions (the lay's T0, the window's
+/// ring-side `EA` (P(S*) / L0 - 1)), and the further travel is segment M's
+/// slack, `L0_M` - `P_M`.  Each is the step's: the runners are massless and
+/// every body is held ([`every_body_held`]), so backward Euler meets each
+/// lock and each slack reach exactly at any step ([`Case::step_free`]); the
+/// window runner is forced to S* (its tip side unloads to zero at the onset,
+/// and beside slack it holds iff S <= S*).
 ///
 /// Smooth (mu = 0).  No runner holds, so `F_z` = `F_psi` = 0 at every runner:
 /// one tension and one helix angle all along.  With the ring and the tip
@@ -5328,6 +5341,15 @@ impl SleeveBunch {
             "rough: the runners stand {:?}, k* = {}",
             bn.stands, bn.kstar
         );
+        // every runner locks (rung K.1, attempt 2): past the onset a runner beyond k* has both
+        // its segments slack, no normal force and no axial force, so nothing in the statics
+        // places it (K.0's verify note 2, the hold rule K.3's); the rough sleeve is laid so the
+        // runner nearest the tip is k*, its ring side taut at its lock, held by a normal force
+        assert_eq!(
+            bn.kstar,
+            m - 1,
+            "rough: every runner locks (none forceless past the onset)"
+        );
         let d_end = -sl.w * sl.q_end();
         assert!(d_end > bn.d_on, "rough: the table passes the onset");
         // the onset frame's own travel
@@ -5340,7 +5362,7 @@ impl SleeveBunch {
             prev = *zk;
         }
         s.push(sl.z[m] - d_end - prev);
-        let (dz, dt) = chain_tol(&sl, &s, tol);
+        let (dz, dt) = chain_tol(&sl, &s, bn.kstar, tol);
         let beside = (bn.kstar..m - 1)
             .map(|j| {
                 let p = sl.helix(s[j], sl.phi0[j]);
