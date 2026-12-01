@@ -36,6 +36,11 @@ pub struct Run {
     /// whose model has no twisted segment, so such a run holds and writes
     /// what it did before.
     pub twists: Vec<TwistFrame>,
+    /// The runners at every frame (rung K.6, goal-v1.10.0's item 5;
+    /// [`runner_frame`]), one a frame beside `frames`; empty for a run
+    /// whose model has no runner, so such a run holds and writes what it
+    /// did before.
+    pub runners: Vec<RunnerFrame>,
     /// The trajectory's frames (`state()`), one an output frame.
     pub traj: Vec<TrajFrame>,
     /// The trajectory's meta as `run_tendon` builds it before the first
@@ -84,6 +89,131 @@ pub fn twist_frame(sol: &Solver) -> TwistFrame {
         }
     }
     out
+}
+
+/// One frame's runners (rung K.6, goal-v1.10.0's item 5), in the model's
+/// runner order (`Model::runners`: cable by cable, each sleeve's in route
+/// order): each one's place `z` along its guide's axis from the guide's
+/// point (m, the solver's committed unknown), its friction force along the
+/// axis (N: the force the surface puts on the runner, `-F_z` by the
+/// massless runner's balance, so positive towards the axis's direction)
+/// and its normal force (N: the pressure its two half-segments put on the
+/// core, K.0 §4's `N_k`), at the solver's last evaluation (the one its
+/// `tstate` reads, so a frame's runner and its tensions are one state).
+/// tendon.npz's `runner_z`, `runner_friction` and `runner_normal`, their
+/// columns named by the meta's `runners` ([`tendon_meta`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RunnerFrame {
+    /// Each runner's place along its guide's axis (m).
+    pub z: Vec<f64>,
+    /// Each runner's friction force along the axis (N).
+    pub friction: Vec<f64>,
+    /// Each runner's normal force on the core (N).
+    pub normal: Vec<f64>,
+}
+
+/// The runners at the solver's committed state and last evaluation (rung
+/// K.6): `z` the runner block's, the forces the evaluation's `runner_f`
+/// (`[F_z, F_t, N]` a runner).  The friction is `-F_z`, the massless
+/// runner's balance, but at its track's end ([`runner_end`]), where the
+/// end carries the rest (K.3's row: the slide stops there and the force
+/// past the bound is the end's), it is that bound, `mu N` against the
+/// pull, and only a pull within it is the friction's whole.
+#[must_use]
+pub fn runner_frame(sol: &Solver) -> RunnerFrame {
+    let mut out = RunnerFrame::default();
+    for (ri, rr) in sol.model.runners.iter().enumerate() {
+        out.z.push(sol.rz[2 * ri]);
+        let [fz, _, n] = sol.last.runner_f.get(ri).copied().unwrap_or([0.0; 3]);
+        let bound = rr.mu * n;
+        let f = if runner_end(sol, ri).is_some() && fz.abs() > bound {
+            -bound.copysign(fz)
+        } else {
+            -fz
+        };
+        out.friction.push(f);
+        out.normal.push(n);
+    }
+    out
+}
+
+/// How near a runner's track end its place is when the solver holds it
+/// there (rung K.6, [`runner_end`]; m), runner node `node` of cable `c`.
+/// The runner's row at an end reads `(dz - room) / gam`
+/// (`Solver::runner_rows`, K.3: the slide capped at the room left), so a
+/// step converged to `newton_tol` (N) leaves the runner within `newton_tol
+/// gam` of the end, `gam = min(L0) / EA` of its two segments at the lay
+/// (the row's own scale); and the room is `z1 - z0'` added back to `z0'`,
+/// two roundings of at most half an ulp of the larger place each, so `2
+/// eps max(|z0|, |z1|)` more.  A runner nearer than that is at the end; one
+/// sliding towards it is farther until the step that reaches it.
+#[must_use]
+pub fn runner_end_tol(c: &crate::model::Cable, node: usize, newton_tol: f64) -> f64 {
+    let lay = |j: usize| c.s_lay[j + 1] - c.s_lay[j];
+    let gam = lay(node - 1).min(lay(node)) / c.ea;
+    let track = c.sleeve.as_ref().map_or((0.0, 0.0), |sl| sl.track);
+    newton_tol * gam + 2.0 * f64::EPSILON * track.0.abs().max(track.1.abs())
+}
+
+/// The rounding a sleeve's segment j carries in its rest length less its
+/// length (rung K.6; m), at length `ell`: its rest length is the difference
+/// of two laid material coordinates (`Cable::s_lay`, each a sum rounded to
+/// half an ulp of its own size) and its length a helix's, rounded to half
+/// an ulp of `ell`, so a segment laid at rest reads up to `eps (|s_j| +
+/// |s_{j+1}| + ell)` slack at its lay (`sleeve_friction`'s segment 2:
+/// 1.4e-17 m) without being slack.  A sleeve's `twist_slack` and the design
+/// check's slack note count a segment slack past this; a 1.9.0 twisted
+/// segment (one between two ends, `s_lay` 0 and its rest length) keeps its
+/// strict test, as 1.9.0 wrote it.
+#[must_use]
+pub fn sleeve_slack_tol(c: &crate::model::Cable, j: usize, ell: f64) -> f64 {
+    let s = |k: usize| c.s_lay.get(k).copied().unwrap_or(0.0).abs();
+    f64::EPSILON * (s(j) + s(j + 1) + ell.abs())
+}
+
+/// Which end of its track runner `ri` stands at (rung K.6): `"z1"` or
+/// `"z0"` within [`runner_end_tol`] of it, else None.  The `runner_end`
+/// event's condition and the friction's split ([`runner_frame`]).
+#[must_use]
+pub fn runner_end(sol: &Solver, ri: usize) -> Option<&'static str> {
+    let rr = sol.model.runners.get(ri)?;
+    let c = &sol.model.cables[rr.cable];
+    let sl = c.sleeve.as_ref()?;
+    let z = sol.rz[2 * ri];
+    let tol = runner_end_tol(c, rr.node, sol.model.newton_tol);
+    if z >= sl.track.1 - tol {
+        Some("z1")
+    } else if z <= sl.track.0 + tol {
+        Some("z0")
+    } else {
+        None
+    }
+}
+
+/// Whether the model has a runner (rung K.6): the runners' arrays and
+/// meta key are written only then.
+#[must_use]
+pub fn has_runner(sol: &Solver) -> bool {
+    !sol.model.runners.is_empty()
+}
+
+/// Each runner's name, `cord:k:body:guide` (rung K.6): its cable, its
+/// node's index in the route, its guide's body and the guide's name, as
+/// `meta.nodes` names a node `cord:k:type:body`; the meta's `runners` and
+/// the `runner_end` event's.
+#[must_use]
+pub fn runner_names(sol: &Solver) -> Vec<String> {
+    let md = &sol.model;
+    md.runners
+        .iter()
+        .map(|rr| {
+            let c = &md.cables[rr.cable];
+            let (body, guide) = c.sleeve.as_ref().map_or(("", ""), |sl| {
+                (md.bodies[sl.body].name.as_str(), sl.guide.as_str())
+            });
+            format!("{}:{}:{body}:{guide}", c.name, rr.node)
+        })
+        .collect()
 }
 
 /// Whether the model has a twisted segment (rung J.4): the twist's arrays
@@ -258,10 +388,16 @@ impl Prepared {
         // allocates and holds nothing more
         let twisted = has_twist(&solver);
         let mut twists = Vec::with_capacity(if twisted { nfr + 1 } else { 0 });
+        // the runners' frames (rung K.6) likewise only where the model has one
+        let running = has_runner(&solver);
+        let mut runners = Vec::with_capacity(if running { nfr + 1 } else { 0 });
         traj.push(solver.traj_frame());
         frames.push(solver.tstate());
         if twisted {
             twists.push(twist_frame(&solver));
+        }
+        if running {
+            runners.push(runner_frame(&solver));
         }
         let mut error = None;
         let mut stopped = None;
@@ -294,6 +430,9 @@ impl Prepared {
             frames.push(solver.tstate());
             if twisted {
                 twists.push(twist_frame(&solver));
+            }
+            if running {
+                runners.push(runner_frame(&solver));
             }
             if let Some(reason) = stop
                 && f < nfr
@@ -329,6 +468,7 @@ impl Prepared {
             solver,
             frames,
             twists,
+            runners,
             traj,
             traj_meta,
             error,
@@ -339,8 +479,8 @@ impl Prepared {
 
 /// tendon.npz's meta (`dict(sol.tendon_meta(), tendon=TENDON_VERSION,
 /// scene=sc.path)`), its keys in the Python's order, then, on a run with a
-/// spring, `springs` (rung E.3), and on a run with a twisted segment,
-/// `twists` (rung J.4).
+/// spring, `springs` (rung E.3), on a run with a twisted segment,
+/// `twists` (rung J.4), and on a run with a runner, `runners` (rung K.6).
 pub fn tendon_meta(sol: &Solver) -> Json {
     let md = &sol.model;
     let s = |v: String| Json::Str(v);
@@ -429,6 +569,16 @@ pub fn tendon_meta(sol: &Solver) -> Json {
             }
         }
         meta.push(("twists".into(), Json::Array(names)));
+    }
+    // the runners (rung K.6, goal-v1.10.0's item 5): the names of `runner_z`'s,
+    // `runner_friction`'s and `runner_normal`'s columns, after `twists` (a sleeve has twisted
+    // segments, so a run with a runner has `twists` too) and only on a run with one, so every
+    // other run's meta is as it was
+    if has_runner(sol) {
+        meta.push((
+            "runners".into(),
+            Json::Array(runner_names(sol).into_iter().map(Json::Str).collect()),
+        ));
     }
     Json::Object(meta)
 }

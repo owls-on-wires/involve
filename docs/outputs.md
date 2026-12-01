@@ -65,7 +65,7 @@ quantity, a row a frame, and a `meta` JSON naming the columns.
 | `drive` | F x nq | each prescribed joint's drive force or torque (N, N m) |
 | `tension`, `length`, `rest` | F x segments | each cord segment's tension (N), length and rest length (m); `meta.segments` names them (`cord:k`) |
 | `theta` | F x nodes | each node's turn: the angle the cord wraps or bends through there (rad); `meta.nodes` (`cord:k:type:body`) |
-| `s`, `slide` | F x inner nodes | at each via and wrap, the cord's arc position there and how far it has slid from where it was laid (m); `meta.inner_nodes` |
+| `s`, `slide` | F x inner nodes | at each via and wrap, the cord's arc position there and how far it has slid from where it was laid (m); `meta.inner_nodes`. A runner is an inner node too: the fabric does not run through it, so its `s` stays where it was laid and its `slide` is 0 (its place is `runner_z`, below) |
 | `wound` | F x drums | the length wound on each drum (m); `meta.drums` |
 | `stop_gap`, `stop_force` | F x stops | each stop's gap (m) and contact force (N); `meta.stops` |
 | `friction` | F x rows | each joint friction row's force (N, N m); `meta.friction` (`body\|parent`) |
@@ -84,11 +84,20 @@ one writes neither (nor `meta.twists`):
 
 | Array | Shape | What it is |
 |---|---|---|
-| `twist_angle`, `twist_length` | F x twisted segments | each twisted segment's twist angle theta (rad: 2 pi times its laid `turns`, plus the first node's body's turn about the twist's axis since the lay, less the second node's body's) and its helix's length P = sqrt(S^2 + (r theta)^2) (m, S the reach between its two nodes along the axis, r its `radius`), the length its tension follows (the same number as the segment's `length`); `meta.twists` names them (`cord:0`, the cord's first segment) |
+| `twist_angle`, `twist_length` | F x twisted segments | each twisted segment's twist angle theta (rad: 2 pi times its laid `turns`, plus the first node's body's turn about the twist's axis since the lay, less the second node's body's) and its helix's length P = sqrt(S^2 + (r theta)^2) (m, S the reach between its two nodes along the axis, r its `radius`), the length its tension follows (the same number as the segment's `length`); `meta.twists` names them (`cord:0`, the cord's first segment; a sleeve's every segment, `cord:j`, several a cord, a runner's turn about the axis counted in theta) |
+
+A run with a runner (a cord's inner node of `type` `runner`, sliding on a
+`cylinder` guide: `docs/scene-format.md`, `model.md`, "Twisted segments")
+adds three arrays after those, and a run without one writes none of them
+(nor `meta.runners`):
+
+| Array | Shape | What it is |
+|---|---|---|
+| `runner_z`, `runner_friction`, `runner_normal` | F x runners | each runner's place along its guide's axis from the guide's `point` (m, between the guide's `z0` and `z1`), the friction force the surface puts on it along the axis (N, positive along the axis: the pull of its two segments along the axis reversed, `T_{k-1} S_{k-1} / P_{k-1} - T_k S_k / P_k`; at a track's end, where the end carries the rest, its bound `mu N` against the pull) and its normal force on the core (N: the pressure of its two half-segments, `T_{k-1} th_{k-1} + T_k th_k`, th = r theta^2 / (2 P)); `meta.runners` names them `cord:k:body:guide` (its cord, its node's index in the route, its guide's body and the guide's `name`) |
 
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
-`scene`, then, in a run with a spring, `springs`, and in a run with a
-twisted segment, `twists`.
+`scene`, then, in a run with a spring, `springs`, in a run with a
+twisted segment, `twists`, and in a run with a runner, `runners`.
 
 The viewer shows the quantities some of these arrays hold, over the
 run: a cord's tension, a moving body's coordinate and speed, a drive, a
@@ -100,7 +109,10 @@ frames (a cord's tension and a body's pose, as float32) and from
 this file's own numbers), not from `tendon.npz` itself. The arrays it
 does not plot (the time, which is its axis, and the others) are each
 listed with the reason in the viewer's source (`ui/src/plotted.ts`),
-and a test fails on an array in neither list.
+and a test fails on an array in neither list. A runner's three arrays are
+not in either list yet: the viewer does not read them before 1.10.0's
+viewer work (goal-v1.10.0's item 6), and until then the peer test holds
+them to this page only.
 
 **Reading the balance.** The step is implicit (backward Euler), and an
 implicit step damps: a bounce or a swing loses a share of its energy
@@ -147,7 +159,13 @@ when it holds a comma or a quote).
   or the string bunching; one event a spell, at the first output frame
   it is slack, on the cord and its first node's body, its values
   `segment`, `length` and `rest` (m) and `slack`, rest less length (m);
-  `cable_overload` judges a twisted segment's tension as any segment's); in a
+  a sleeve's each segment its own, named by `segment`, its index in the
+  route; `cable_overload` judges a twisted segment's tension as any
+  segment's) and `runner_end` (a runner come to its track's end, `z0` or
+  `z1` of its guide, where the end carries the rest of the pull along the
+  axis; one event a spell, on the cord and the guide's body, its values
+  `node`, `runner` (`meta.runners`'s name), `end` (`z0` or `z1`), `z` (m),
+  `friction` and `normal` (N)); in a
   refusal, the start checks' `path_invalid` (a particle cable, `cables[]`,
   laid through a part; a tendon cord through a part is a
   `route_through_body` event of the run instead)
@@ -190,6 +208,17 @@ A `twist_slack` row: a sleeve laid 5 turns at a 10 mm radius, untwisted
 ```
 time,kind,where,value
 0.170000,twist_slack,sleeve/Ring,segment=0 length=0.298985 rest=0.300107 slack=0.00112167
+```
+
+A `runner_end` row: a sleeve of four twisted segments over three runners
+on a 10 mm core (the `sleeve_friction` ladder case), its tip drawn out
+2 mm, on a guide whose track ends 0.1 mm past the tip-side runner's laid
+place, so that runner slides there and stops, its friction at its bound
+(mu 0.3 times its normal force) and the end carrying the rest:
+
+```
+time,kind,where,value
+0.070000,runner_end,sleeve/Core,node=3 runner=sleeve:3:Core:sleeve end=z1 z=0.3001 friction=-1.38034 normal=4.60112
 ```
 
 ## summary.md

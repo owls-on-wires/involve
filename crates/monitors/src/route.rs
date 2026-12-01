@@ -16,7 +16,17 @@
 //!   than its rest length (the fabric bunching: its strain below zero, so
 //!   a cord laid at rest is not slack at its lay), one event a spell, on
 //!   its cable and its first node's body, with `segment`, `length`, `rest`
-//!   and `slack` (m, rest less length).
+//!   and `slack` (m, rest less length).  Since rung K.6 (1.10.0) each
+//!   segment of a sleeve too (a cord over runners), its `segment` the
+//!   segment's index in the route and its body the segment's first
+//!   node's, one key a segment.
+//! - `runner_end` (rung K.6, 1.10.0's item 5): a runner at its track's
+//!   end, `z0` or `z1` of its guide, where the end carries the rest of the
+//!   force along the axis; one event a spell, on its cable and its guide's
+//!   body, with `node`, `runner` (`cord:k:body:guide`, `meta.runners`'s
+//!   name), `end` (`z0` or `z1`), `z` (m), `friction` and `normal` (N).
+//!   At the end is within `involve_tendon::run::runner_end_tol` of it
+//!   (`involve_tendon::run::runner_end`).
 //! - `spring_travel` (rung E.3, 1.6.0): a spring's length beyond its
 //!   travel, under its `min_length` or over its `max_length`
 //!   (`involve_scene::tendons::beyond_travel`, the design check's rule):
@@ -80,6 +90,8 @@ enum Key {
     Through(String, usize, String),
     /// A twisted segment slack (rung J.3), by its cable and segment.
     TwistSlack(String, usize),
+    /// A runner at its track's end (rung K.6), by its cable and node.
+    RunnerEnd(String, usize),
 }
 
 /// The route monitor of one run (`RouteMonitor`).
@@ -308,6 +320,28 @@ impl RouteMonitor {
             // a twisted segment's slack (rung J.3, goal-v1.9.0's item 4): its helix shorter than
             // its rest length, the fabric bunching, one event a spell on its first node's body; a
             // cable without a twist (every golden run) makes no key and no event
+            // a sleeve's segments (rung K.6): each its own key and event, on its first node's body
+            if let Some(sl) = &c.sleeve {
+                for j in 0..c.k {
+                    let body = md.bodies[sl.bodies[j]].name.as_str();
+                    let detail = vec![
+                        ("segment", Value::Int(j as i64)),
+                        ("length", Value::Float(sg.ell[j])),
+                        ("rest", Value::Float(sg.l0[j])),
+                        ("slack", Value::Float(sg.l0[j] - sg.ell[j])),
+                    ];
+                    self.fire(
+                        Key::TwistSlack(nm.into(), j),
+                        sg.l0[j] - sg.ell[j]
+                            > involve_tendon::run::sleeve_slack_tol(c, j, sg.ell[j]),
+                        t,
+                        "twist_slack",
+                        Some(nm),
+                        Some(body),
+                        detail,
+                    );
+                }
+            }
             if gc.twist.is_some() {
                 let (j, body) = (0, md.bodies[c.nodes[0].body].name.as_str());
                 let detail = vec![
@@ -344,6 +378,36 @@ impl RouteMonitor {
                         detail,
                     );
                 }
+            }
+        }
+        // the runners at their tracks' ends (rung K.6): a model without one (every golden run)
+        // makes no key and no event
+        if !md.runners.is_empty() {
+            let names = involve_tendon::run::runner_names(sol);
+            let rf = involve_tendon::run::runner_frame(sol);
+            for (ri, rr) in md.runners.iter().enumerate() {
+                let c = &md.cables[rr.cable];
+                let Some(sl) = &c.sleeve else { continue };
+                let z = rf.z[ri];
+                let end = involve_tendon::run::runner_end(sol, ri);
+                let detail = vec![
+                    ("node", Value::Int(rr.node as i64)),
+                    ("runner", Value::Str(names[ri].clone())),
+                    ("end", Value::Str(end.unwrap_or("").into())),
+                    ("z", Value::Float(z)),
+                    ("friction", Value::Float(rf.friction[ri])),
+                    ("normal", Value::Float(rf.normal[ri])),
+                ];
+                let body = md.bodies[sl.body].name.clone();
+                self.fire(
+                    Key::RunnerEnd(c.name.clone(), rr.node),
+                    end.is_some(),
+                    t,
+                    "runner_end",
+                    Some(&c.name),
+                    Some(&body),
+                    detail,
+                );
             }
         }
         for (i, st) in md.stops.iter().enumerate() {
@@ -870,5 +934,160 @@ mod tests {
             assert_eq!(slack.1, Value::Float(f.2), "{e:?}");
         }
         assert!(mon.events.iter().all(|e| e.monitor == "twist_slack"));
+    }
+
+    /// A ladder case's scene (`tests/ladders/<case>/scene.json`), its text
+    /// edited by `edit`.
+    fn ladder(case: &str, edit: impl Fn(String) -> String) -> involve_scene::Scene {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/ladders")
+            .join(case)
+            .join("scene.json");
+        let text = edit(std::fs::read_to_string(&p).unwrap());
+        involve_scene::Scene::parse(&text, None).unwrap()
+    }
+
+    /// Rung K.6's `runner_end`: `sleeve_friction` (four twisted segments
+    /// over three runners, the tip drawn 2 mm by its table) on its own
+    /// track, which no runner reaches, raises none; with the track cut
+    /// short 0.1 mm past the tip-side runner's laid place (K.3's
+    /// `a_runner_stops_at_its_tracks_end_and_the_end_carries_the_rest`,
+    /// short of the 0.32 mm it slides on the open track) that runner
+    /// reaches z1 and stays: one event, at the first frame its place is
+    /// within `runner_end_tol` of z1, on the sleeve and the core, naming
+    /// the runner as `meta.runners` does, its friction at its bound mu N
+    /// and the cords' pull along the axis past it (the end carries the
+    /// rest).
+    #[test]
+    fn runner_end_is_one_event_a_spell_at_its_tracks_end() {
+        let watch = |sc: &involve_scene::Scene| {
+            let mut mon = RouteMonitor::new(sc).unwrap();
+            let mut frames: Vec<(f64, f64, f64, f64)> = Vec::new();
+            let run = involve_tendon::run::run_with(sc, None, None, &mut |sol, last| {
+                mon.check(sol, 0.0, last);
+                let c = &sol.model.cables[0];
+                let tol = involve_tendon::run::runner_end_tol(c, 3, sol.model.newton_tol);
+                frames.push((sol.t, sol.rz[4], tol, sol.last.runner_f[2][0]));
+            })
+            .unwrap();
+            assert!(run.error.is_none(), "{:?}", run.error);
+            (mon.events, frames)
+        };
+        let (open, _) = watch(&ladder("sleeve_friction", |t| t));
+        assert!(
+            open.iter().all(|e| e.monitor != "runner_end"),
+            "no runner reaches the open track's end: {open:?}"
+        );
+        let z1 = 0.3 + 1e-4;
+        let (ev, frames) = watch(&ladder("sleeve_friction", |t| {
+            t.replace(r#""z1": 0.5"#, &format!(r#""z1": {z1}"#))
+        }));
+        let at: Vec<&(f64, f64, f64, f64)> = frames.iter().filter(|f| f.1 >= z1 - f.2).collect();
+        let first = at.first().expect("the tip-side runner reaches z1");
+        println!(
+            "the runner at z1 from t = {} s ({} of {} frames), its place {} m, the tolerance {:e} m",
+            first.0,
+            at.len(),
+            frames.len(),
+            first.1,
+            first.2
+        );
+        // it stays: every frame from the first at z1 is at z1
+        let i0 = frames
+            .iter()
+            .position(|f| f.0.to_bits() == first.0.to_bits())
+            .unwrap();
+        assert_eq!(at.len(), frames.len() - i0, "one spell");
+        let ends: Vec<&Event> = ev.iter().filter(|e| e.monitor == "runner_end").collect();
+        assert_eq!(ends.len(), 1, "{ends:?}");
+        let e = ends[0];
+        println!("{} {} {}", e.t, e.place(), e.values());
+        assert_eq!(e.t.to_bits(), first.0.to_bits());
+        assert_eq!(e.place(), "sleeve/Core");
+        assert_eq!(e.get("node"), Some(&Value::Int(3)));
+        assert_eq!(
+            e.get("runner"),
+            Some(&Value::Str("sleeve:3:Core:sleeve".into()))
+        );
+        assert_eq!(e.get("end"), Some(&Value::Str("z1".into())));
+        assert_eq!(e.get("z"), Some(&Value::Float(first.1)));
+        let (f, n) = (
+            e.get("friction").and_then(Value::as_f64).unwrap(),
+            e.get("normal").and_then(Value::as_f64).unwrap(),
+        );
+        // the end carries what friction does not: the cords' pull along the axis is past mu N
+        // (mu the table's 0.3 for fabric on rough), and the runner's friction is its bound
+        let fz = first.3;
+        println!("the cords' pull along the axis {fz} N, mu N {} N", 0.3 * n);
+        assert!(n > 0.0 && fz > 0.3 * n, "{fz} {n}");
+        assert!((f + 0.3 * n).abs() <= 1e-12 * n, "{f} {n}");
+    }
+
+    /// Rung K.6: a sleeve's slack is `twist_slack` named by its segment.
+    /// `sleeve_bunch`'s three sleeves (four segments each), whose last
+    /// segments go slack as their tips retreat or their ring feeds them:
+    /// each (cable, segment)'s events are its frames' spells (a frame whose
+    /// strain is below zero after one whose is not), each at the spell's
+    /// first frame on the segment's first node's body, its `segment` the
+    /// segment's index and its `slack` that frame's rest less length.
+    #[test]
+    fn a_sleeves_slack_is_one_event_a_spell_named_by_its_segment() {
+        type Seg = (f64, String, usize, bool, f64, String);
+        let sc = ladder("sleeve_bunch", |t| t);
+        let mut mon = RouteMonitor::new(&sc).unwrap();
+        // (t, cable, segment, slack?, rest less length, the segment's first node's body)
+        let mut frames: Vec<Vec<Seg>> = Vec::new();
+        let run = involve_tendon::run::run_with(&sc, None, None, &mut |sol, last| {
+            mon.check(sol, 0.0, last);
+            let md = &sol.model;
+            let mut row = Vec::new();
+            for (c, sg) in md.cables.iter().zip(&sol.last.segs) {
+                let sl = c.sleeve.as_ref().unwrap();
+                for j in 0..c.k {
+                    row.push((
+                        sol.t,
+                        c.name.clone(),
+                        j,
+                        sg.l0[j] - sg.ell[j]
+                            > involve_tendon::run::sleeve_slack_tol(c, j, sg.ell[j]),
+                        sg.l0[j] - sg.ell[j],
+                        md.bodies[sl.bodies[j]].name.clone(),
+                    ));
+                }
+            }
+            frames.push(row);
+        })
+        .unwrap();
+        assert!(run.error.is_none(), "{:?}", run.error);
+        let mut want = Vec::new();
+        for (i, row) in frames.iter().enumerate() {
+            for (m, f) in row.iter().enumerate() {
+                if f.3 && (i == 0 || !frames[i - 1][m].3) {
+                    want.push(f.clone());
+                }
+            }
+        }
+        let got: Vec<&Event> = mon
+            .events
+            .iter()
+            .filter(|e| e.monitor == "twist_slack")
+            .collect();
+        for e in &got {
+            println!("{} {} {}", e.t, e.place(), e.values());
+        }
+        assert!(!want.is_empty(), "the bunch goes slack");
+        assert_eq!(got.len(), want.len(), "{got:?}");
+        for f in &want {
+            let e = got
+                .iter()
+                .find(|e| {
+                    e.t.to_bits() == f.0.to_bits()
+                        && e.cable.as_deref() == Some(f.1.as_str())
+                        && e.get("segment") == Some(&Value::Int(i64::try_from(f.2).unwrap()))
+                })
+                .unwrap_or_else(|| panic!("no event for {f:?}"));
+            assert_eq!(e.body.as_deref(), Some(f.5.as_str()));
+            assert_eq!(e.get("slack"), Some(&Value::Float(f.4)));
+        }
     }
 }

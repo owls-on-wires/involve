@@ -21,6 +21,10 @@
 //!   output crate's `FIELDS`, `SPRING_FIELDS` and, since rung J.4,
 //!   `TWIST_FIELDS`) is plotted by the viewer or listed with the reason it
 //!   is not (`ui/src/plotted.ts`).
+//! - rung K.6 (1.10.0), in the fast tier: a runner run's columns
+//!   (`RUNNER_FIELDS`, named by `meta.runners`) are the K.0 §4 laws on the
+//!   columns beside them, and a runner at its track's end is one
+//!   `runner_end` event a spell.
 //!
 //! The arrays of trajectory.npz and tendon.npz are held to the bit by
 //! `golden.rs` (the 58 golden runs' digests) and `smoke.rs` (the committed
@@ -952,6 +956,252 @@ fn a_twisted_run_writes_its_columns_and_one_slack_event_a_spell() {
         t[starts[0]],
         starts[0],
         rows[0]
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+// ---- rung K.6 (1.10.0's item 5): a runner's columns and its track-end event ----
+
+/// One npz's float array as (shape, values).
+fn npz_col(z: &mut involve_viewer::npz::Npz, k: &str) -> (Vec<usize>, Vec<f64>) {
+    let a = z.array(k).unwrap_or_else(|e| panic!("{k}: {e:?}"));
+    (a.shape.clone(), a.to_f64().unwrap())
+}
+
+/// `involve run --no-check` of `scene` into `out` (a sleeve's guide sits
+/// on a meshless core, which the start checks refuse:
+/// `examples/README.md`), its exit status 0.
+fn run_unchecked(scene: &Path, out: &Path) {
+    let (code, stdout) = involve(&[
+        "run",
+        "--quiet",
+        "--no-check",
+        scene.to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "{stdout}");
+}
+
+/// Rung K.6's columns through the binary, on `sleeve_friction` (four
+/// twisted segments over three runners on a fixed core's guide, the tip
+/// drawn out 2 mm by its table, no runner reaching its track's end).
+/// tendon.npz ends with `twist_angle`, `twist_length` (a column a segment,
+/// four, named `sleeve:j`), then `runner_z`, `runner_friction` and
+/// `runner_normal`, F x 3, named by `meta.runners` (`cord:k:body:guide`),
+/// the meta's last key.  Every column of the arrays before them is where it
+/// was: the runners are the cord's inner nodes in `s` and `slide`
+/// (`meta.inner_nodes`), each held at its laid material coordinate (slide
+/// 0).  Each runner's columns are the K.0 §4 laws on the columns the run
+/// writes beside them, every frame: its place the end's (z = 0 on the
+/// guide) plus its segments' reaches `S_j = sqrt(P_j^2 - (r phi_j)^2)`, its
+/// normal force `T_{k-1} th_{k-1} + T_k th_k` (th = r phi^2 / (2 P)) and its
+/// friction along the axis `T_{k-1} S_{k-1} / P_{k-1} - T_k S_k / P_k` (the
+/// massless runner's balance), r the guide's radius from the scene.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    clippy::similar_names,
+    clippy::too_many_lines,
+    reason = "the symbols of the laws the doc states, beside the arrays' own names, in one \
+              reading of one run"
+)]
+fn a_runner_run_writes_its_columns_named_by_the_meta() {
+    let root = involve_testkit::repo_root();
+    let scene = root.join("tests/ladders/sleeve_friction/scene.json");
+    let out = scratch("runner-columns");
+    run_unchecked(&scene, &out);
+    let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+    let r = number_at(&sc, &["bodies", "0", "guides", "0", "radius"]);
+    let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+    let files = z.files();
+    let n = files.len();
+    assert_eq!(
+        files[n - 5..],
+        [
+            "twist_angle",
+            "twist_length",
+            "runner_z",
+            "runner_friction",
+            "runner_normal"
+        ]
+        .map(String::from),
+        "{files:?}"
+    );
+    let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let Json::Object(kv) = &meta else {
+        panic!("{meta:?}")
+    };
+    let names = |k: &str| -> Vec<String> {
+        match meta.get(k) {
+            Some(Json::Array(a)) => a.iter().map(|x| x.as_str().unwrap().to_string()).collect(),
+            _ => panic!("meta.{k}"),
+        }
+    };
+    assert_eq!(kv.last().map(|x| x.0.as_str()), Some("runners"));
+    assert_eq!(
+        names("runners"),
+        [
+            "sleeve:1:Core:sleeve",
+            "sleeve:2:Core:sleeve",
+            "sleeve:3:Core:sleeve"
+        ]
+    );
+    assert_eq!(
+        names("twists"),
+        ["sleeve:0", "sleeve:1", "sleeve:2", "sleeve:3"]
+    );
+    assert_eq!(names("inner_nodes"), ["sleeve:1", "sleeve:2", "sleeve:3"]);
+    let (_, t) = npz_col(&mut z, "t");
+    let nf = t.len();
+    let (sshape, s) = npz_col(&mut z, "s");
+    let (_, slide) = npz_col(&mut z, "slide");
+    assert_eq!(sshape, [nf, 3]);
+    for f in 0..nf {
+        for k in 0..3 {
+            assert_eq!(s[f * 3 + k].to_bits(), s[k].to_bits(), "a runner's s holds");
+            assert_eq!(
+                slide[f * 3 + k].to_bits(),
+                0,
+                "a runner does not slide its cord"
+            );
+        }
+    }
+    let (_, ten) = npz_col(&mut z, "tension");
+    let (_, phi) = npz_col(&mut z, "twist_angle");
+    let (_, p) = npz_col(&mut z, "twist_length");
+    let mut cols = Vec::new();
+    for k in ["runner_z", "runner_friction", "runner_normal"] {
+        let (shape, v) = npz_col(&mut z, k);
+        assert_eq!(shape, [nf, 3], "{k}");
+        cols.push(v);
+    }
+    let mut worst = [0.0_f64; 3];
+    for f in 0..nf {
+        let at = |j: usize| (ten[f * 4 + j], phi[f * 4 + j], p[f * 4 + j]);
+        let reach = |j: usize| {
+            let (_, ph, pp) = at(j);
+            (pp * pp - (r * ph).powi(2)).sqrt()
+        };
+        let pull = |j: usize| at(j).0 * reach(j) / at(j).2;
+        let th = |j: usize| at(j).0 * r * at(j).1 * at(j).1 / (2.0 * at(j).2);
+        for k in 1..4 {
+            let want = [
+                (0..k).map(reach).sum::<f64>(),
+                pull(k - 1) - pull(k),
+                th(k - 1) + th(k),
+            ];
+            for (c, w) in want.iter().enumerate() {
+                let got = cols[c][f * 3 + k - 1];
+                let e = (got - w).abs() / w.abs().max(1.0);
+                worst[c] = worst[c].max(e);
+                assert!(
+                    e <= 1e-9,
+                    "frame {f}, runner {k}, column {c}: {got} against {w}"
+                );
+            }
+        }
+    }
+    println!(
+        "{nf} frames x 3 runners; worst relative difference z {:.1e}, friction {:.1e}, normal {:.1e}; at the end z {:?} m, friction {:?} N, normal {:?} N",
+        worst[0],
+        worst[1],
+        worst[2],
+        &cols[0][(nf - 1) * 3..],
+        &cols[1][(nf - 1) * 3..],
+        &cols[2][(nf - 1) * 3..]
+    );
+    // no event: no runner reaches its track's end, and the sleeve laid at rest is not slack at
+    // its lay (its rest lengths' rounding, `sleeve_slack_tol`, is not slack)
+    let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    assert_eq!(events, "time,kind,where,value\r\n", "{events}");
+    // the names are the output crate's `RUNNER_FIELDS`, and the page that documents tendon.npz
+    // lists each (the peer test's first half: the viewer reads them from item 6 on, when they
+    // join its list)
+    let src = std::fs::read_to_string(root.join("crates/output/src/tendon.rs")).unwrap();
+    let (fields, count) = output_list(&src, "RUNNER_FIELDS");
+    assert_eq!(fields.len(), count);
+    assert_eq!(fields, files[n - 3..]);
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    let section = &docs[docs.find("## tendon.npz").unwrap()..docs.find("## events.csv").unwrap()];
+    for a in &fields {
+        assert!(
+            section.contains(&format!("`{a}`")),
+            "docs/outputs.md does not list `{a}`"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+/// Rung K.6's `runner_end` through the binary: `sleeve_friction` with its
+/// guide's track cut short 0.1 mm past the tip-side runner's laid place
+/// (K.3's `a_runner_stops_at_its_tracks_end_and_the_end_carries_the_rest`:
+/// short of the 0.32 mm that runner slides on the open track).  That
+/// runner reaches z1 and stays: events.csv has one `runner_end` row, at the
+/// first frame whose `runner_z` is z1 (within a micrometre's millionth),
+/// on the sleeve and the core, naming the runner as `meta.runners` does;
+/// from that frame on its friction is its bound, `-mu N` (mu the table's for
+/// fabric on rough, from the scene), the end carrying the rest; summary.md
+/// lists it; and the row `docs/outputs.md` shows is this run's, to the
+/// byte.
+#[test]
+fn a_runner_at_its_tracks_end_is_one_event_a_spell() {
+    let root = involve_testkit::repo_root();
+    let text =
+        std::fs::read_to_string(root.join("tests/ladders/sleeve_friction/scene.json")).unwrap();
+    let sc = loads(&text).unwrap();
+    let laid = number_at(&sc, &["tendons", "cables", "0", "nodes", "3", "point", "2"]);
+    let mu = number_at(&sc, &["friction", "0", "2"]);
+    let z1 = laid + 1e-4;
+    let out = scratch("runner-end");
+    let scene = out.join("cut.json");
+    let cut = text.replace(r#""z1": 0.5"#, &format!(r#""z1": {z1}"#));
+    assert_ne!(cut, text);
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(&scene, cut).unwrap();
+    let runs = out.join("run");
+    run_unchecked(&scene, &runs);
+    let mut z = involve_viewer::npz::Npz::open(&runs.join("tendon.npz")).unwrap();
+    let (_, t) = npz_col(&mut z, "t");
+    let (_, rz) = npz_col(&mut z, "runner_z");
+    let (_, fr) = npz_col(&mut z, "runner_friction");
+    let (_, nn) = npz_col(&mut z, "runner_normal");
+    let at: Vec<usize> = (0..t.len())
+        .filter(|&f| (rz[f * 3 + 2] - z1).abs() <= 1e-12)
+        .collect();
+    let first = *at.first().expect("the tip-side runner reaches z1");
+    assert_eq!(at.len(), t.len() - first, "it stays");
+    for &f in &at {
+        let (got, bound) = (fr[f * 3 + 2], mu * nn[f * 3 + 2]);
+        assert!(
+            (got + bound).abs() <= 1e-12 * bound,
+            "frame {f}: {got} against -{bound}"
+        );
+    }
+    let events = std::fs::read_to_string(runs.join("events.csv")).unwrap();
+    let rows: Vec<&str> = events
+        .lines()
+        .filter(|l| l.split(',').nth(1) == Some("runner_end"))
+        .collect();
+    assert_eq!(rows.len(), 1, "{events}");
+    let row = rows[0];
+    println!("{row}");
+    assert!(
+        row.starts_with(&format!(
+            "{:.6},runner_end,sleeve/Core,node=3 runner=sleeve:3:Core:sleeve end=z1 ",
+            t[first]
+        )),
+        "{row}"
+    );
+    let summary = std::fs::read_to_string(runs.join("summary.md")).unwrap();
+    assert!(
+        summary.contains("runner_end x 1") && summary.contains("\n## runner_end\n"),
+        "{summary}"
+    );
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    assert!(
+        docs.contains(&format!("\n{row}\n")),
+        "docs/outputs.md's runner_end row is not this run's: {row}"
     );
     let _ = std::fs::remove_dir_all(&out);
 }

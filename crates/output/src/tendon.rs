@@ -14,13 +14,17 @@
 //! segment (rung J.4, 1.9.0) adds, after those, [`TWIST_FIELDS`]:
 //! `twist_angle` and `twist_length` (F x twisted segments), its columns
 //! named by the meta's `twists`; a run without one writes neither (no
-//! golden run has a twist).
+//! golden run has a twist).  A run with a runner (rung K.6, 1.10.0) adds,
+//! after those, [`RUNNER_FIELDS`]: `runner_z`, `runner_friction` and
+//! `runner_normal` (F x runners), its columns named by the meta's
+//! `runners`; a run without one writes none of them (no golden run has a
+//! runner).
 
 use std::io::{Seek, Write};
 use std::path::Path;
 
 use involve_scene::json::{DumpOptions, dumps, py_format_g};
-use involve_tendon::run::{Run, TwistFrame, tendon_meta};
+use involve_tendon::run::{Run, RunnerFrame, TwistFrame, tendon_meta};
 use involve_tendon::{ENERGY_KEYS, TState};
 
 use crate::npy::Array;
@@ -55,6 +59,23 @@ pub const SPRING_FIELDS: [&str; 2] = ["spring_force", "spring_length"];
 /// segment: each one's twist angle (rad) and its helix's length (m), a
 /// column a twisted segment in the model's cable order (`meta.twists`).
 pub const TWIST_FIELDS: [&str; 2] = ["twist_angle", "twist_length"];
+
+/// The runners' arrays (rung K.6, 1.10.0's item 5), after
+/// [`TWIST_FIELDS`], written only when the run has a runner: each runner's
+/// place along its guide's axis from the guide's point (m), its friction
+/// force along the axis (N, the surface's on the runner) and its normal
+/// force on the core (N), a column a runner in the model's order
+/// (`meta.runners`, `cord:k:body:guide`).
+pub const RUNNER_FIELDS: [&str; 3] = ["runner_z", "runner_friction", "runner_normal"];
+
+/// A runner array at one frame (rung K.6): `k` one of [`RUNNER_FIELDS`].
+fn runner_field<'a>(rf: &'a RunnerFrame, k: &str) -> &'a [f64] {
+    match k {
+        "runner_z" => &rf.z,
+        "runner_friction" => &rf.friction,
+        _ => &rf.normal,
+    }
+}
 
 fn field(ts: &TState, k: &str) -> Vec<f64> {
     match k {
@@ -153,6 +174,19 @@ pub fn write_tendon<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
                 data.extend(twist_field(f, k));
             }
             let shape = vec![run.twists.len(), width];
+            z.add(k, &Array::F64 { shape, data: &data })?;
+        }
+    }
+    // the runners' arrays (rung K.6) only where the run has one (`Run::runners`): every other
+    // run's bytes hold
+    if !run.runners.is_empty() {
+        for k in RUNNER_FIELDS {
+            let width = run.runners.first().map_or(0, |f| f.z.len());
+            let mut data = Vec::with_capacity(run.runners.len() * width);
+            for f in &run.runners {
+                data.extend_from_slice(runner_field(f, k));
+            }
+            let shape = vec![run.runners.len(), width];
             z.add(k, &Array::F64 { shape, data: &data })?;
         }
     }
