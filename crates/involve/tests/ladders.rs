@@ -6190,6 +6190,10 @@ const CORNERS: &[(&str, &str)] = &[
         "the two tips' angle tables, rows at 0 and 0.4 s (rung K.3)",
     ),
     (
+        "sleeve_strings",
+        "the ring's angle table, rows at 0.05 and 0.75 s (rung K.4)",
+    ),
+    (
         "docs/10-spring",
         "the hand's velocity drive pulling the carriage out against its spring, from rest to \
          speed at t zero (rung E.3)",
@@ -7993,14 +7997,9 @@ const RED: &[(&str, &str)] = &[];
 /// leaves them out, and says so.  The rung whose binary runs them takes them
 /// off; the walk then holds them like every case (K.0's tiers: the energy
 /// walk over all three, the runners' friction booked as `node`).
-const REFUSED: &[(&str, &str)] = &[
-    // rung K.3: sleeve_friction taken off (the solver runs the runner); sleeve_strings stays
-    // (its bears_on is refused by the model until item 3's rung)
-    (
-        "sleeve_strings",
-        "the tendon model refuses a twist's `bears_on` until item 3's rung",
-    ),
-];
+// rung K.3: sleeve_friction taken off (the solver runs the runner); rung K.4: sleeve_strings
+// taken off (the solver adds a bears_on's pressure to its via's holding bound)
+const REFUSED: &[(&str, &str)] = &[];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
 /// bound and the records at every frame (but the [`RED`] cases').
