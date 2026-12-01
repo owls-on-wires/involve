@@ -45,7 +45,7 @@ import type { NodeInfo } from "./api";
 import type { BodyPose } from "./rope";
 import { endAt } from "./spring";
 import { hexToRgb, type RGB } from "./tension";
-import { cableColour, type CableColouring, type ColourUse, type Palette } from "./theme";
+import { cableColour, deltaE, lit, litFactors, type CableColouring, type ColourUse, type Palette } from "./theme";
 
 export type V3 = [number, number, number];
 
@@ -107,9 +107,6 @@ export const FOLD_REFERENCE_RADII = 1;
  *  load ramp: a stretch fabric's working range (half again its relaxed
  *  length); the tooltip says it is the viewer's. */
 export const STRETCH_TOP = 1.5;
-/** How the fibres stand off their tube's colour: mixed this far toward
- *  black or white, whichever is further from it. */
-export const FIBRE_MIX = 0.55;
 
 const TAU = 2 * Math.PI;
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -481,15 +478,27 @@ export function sleeveColour(t: Pick<TwistInfo, "color" | "max_stretch">, stretc
   return { colour: rampAt(p.ramp, fraction), source: "stretch", fraction, slack: false };
 }
 
-/** The fibres' colour on a sleeve of colour `tube`: mixed FIBRE_MIX toward
- *  white or black, whichever lies further from it (on a pale sleeve dark
- *  fibres, on a dark one light), so they read on any colour the sleeve
- *  takes. */
+/** The fibres' two colours (`fibreColour`). */
+export const FIBRE_LIGHT = "#ffffff";
+/** See FIBRE_LIGHT. */
+export const FIBRE_DARK = "#000000";
+
+/** The fibres' colour on a sleeve of colour `tube` (rung J.6, its second
+ *  attempt): white or black, whichever lies further (CIEDE2000) from the
+ *  wall as drawn, its colour lit at the middle of the view's range
+ *  (theme.ts `litFactors`, the rule a marked body's edges keep,
+ *  `markedEdgesMark`).  The fibres are unlit lines on a Phong-lit wall, so
+ *  they are chosen against the lit wall, not the colour the wall is given:
+ *  the first attempt mixed 0.55 toward the end further from the unlit
+ *  colour, and the dark theme's slack #35d0d0 (lit #1c7c7c at the middle)
+ *  got fibres #185e5e, ΔE 10 off it, which the eye lost.  Pure white or
+ *  black stands MIN_DELTA_E off the wall over its whole lit range (darkest,
+ *  middle and brightest) for every colour of theme.ts's `colourSpread`:
+ *  twist.test.ts holds it (the least met is 25.0, on #bbcccc lit darkest)
+ *  and twist.spec.ts measures the drawn pixels. */
 export function fibreColour(tube: string): string {
-  const c = hexToRgb(tube);
-  const lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-  const to = lum > 0.5 ? 0 : 1;
-  return toHex([c[0] + (to - c[0]) * FIBRE_MIX, c[1] + (to - c[1]) * FIBRE_MIX, c[2] + (to - c[2]) * FIBRE_MIX]);
+  const mid = lit(tube, litFactors()[1]!);
+  return deltaE(FIBRE_LIGHT, mid) >= deltaE(FIBRE_DARK, mid) ? FIBRE_LIGHT : FIBRE_DARK;
 }
 
 /** What the tooltip says of a sleeve at a frame: its cord's name, the

@@ -3626,6 +3626,9 @@ window.__involve = {
   // rung J.6: the twisted segments as drawn at the frame shown, and as the
   // server gave them; the store's series' names and refusal
   twists: () => ({ drawn: viewer.twistsDrawn(), info: S.twists, names: S.store?.twistNames ?? null, error: S.store?.twistsError ?? null }),
+  // the tubes' fibres shown or hidden (twist.spec.ts measures their drawn
+  // contrast against the wall)
+  twistFibres: (on: boolean) => viewer.showTwistFibres(on),
   // rung F.9: each element's colour as drawn, each body's marks, the
   // cables' colouring, and each row's swatch (its colour, source and words)
   colours: () => ({

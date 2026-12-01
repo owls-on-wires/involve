@@ -370,6 +370,9 @@ export class Viewer {
   private twistVerts: number[] = [];
   private twistMesh: THREE.Mesh | null = null;
   private twistLines: THREE.LineSegments | null = null;
+  // the fibres drawn (for the tests: twist.spec.ts draws the tube with and
+  // without them and measures the pixels they change against the wall)
+  private twistFibresOn = true;
   // rung N.7: the theme's colours (theme.ts), whether the grid is drawn,
   // the world's direction drawn up the screen (null: against gravity),
   // whether motion is reduced, and the camera's ease to a view under way
@@ -2231,6 +2234,7 @@ export class Viewer {
     lg.setAttribute("color", new THREE.Float32BufferAttribute(lc, 3));
     this.twistLines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true }));
     this.twistLines.frustumCulled = false;
+    this.twistLines.visible = this.twistFibresOn;
     this.world.add(this.twistLines);
     this.applyCordClip();
   }
@@ -3490,6 +3494,15 @@ export class Viewer {
     this.camera.position.copy(t).add(CAMERA_HOME.clone().setLength(d));
     this.controls.update();
     this.touched = true;
+    this.needsRender = true;
+  }
+
+  /** For the tests (rung J.6): the twisted tubes' fibres drawn or not, so
+   *  that twist.spec.ts can read the pixels the fibres change and measure
+   *  them against the wall drawn beneath. */
+  showTwistFibres(on: boolean): void {
+    this.twistFibresOn = on;
+    if (this.twistLines) this.twistLines.visible = on;
     this.needsRender = true;
   }
 

@@ -7,7 +7,7 @@ import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { NodeInfo } from "./api";
 import type { BodyPose } from "./rope";
-import { PALETTES, deltaE } from "./theme";
+import { MIN_DELTA_E, PALETTES, colourSpread, deltaE, lit, litFactors } from "./theme";
 import {
   FIBRES,
   FOLD_RINGS,
@@ -16,6 +16,8 @@ import {
   SLEEVE_RADIAL,
   STRETCH_TOP,
   fibre,
+  FIBRE_DARK,
+  FIBRE_LIGHT,
   fibreColour,
   fibreTurn,
   foldExtra,
@@ -308,11 +310,32 @@ describe("the colours", () => {
       expect(stretchWords(info, sleeveColour(info, mid, "tension", false, p))).toMatch(/the viewer's/);
     });
 
-    it(`${theme}: the fibres stand off every colour the sleeve takes`, () => {
-      const colours = [p.slack, p.route, ...p.ramp, "#ffffff", "#000000", "#3366ff"];
-      for (const c of colours) expect(deltaE(fibreColour(c), c), `fibres on ${c}`).toBeGreaterThan(20);
+    it(`${theme}: the fibres stand off every colour the sleeve takes, as the wall is lit`, () => {
+      // the wall is Phong-lit, the fibres unlit lines: what the eye
+      // compares is the fibre against the wall lit darkest, at its middle
+      // and brightest (the first attempt held the unlit colour, and the
+      // dark slack's fibres were ΔE 10 off its lit middle)
+      const colours = [p.slack, p.route, ...p.ramp, rampAt(p.ramp, 0.5), "#3366ff"];
+      for (const c of colours) {
+        for (const f of litFactors()) expect(deltaE(fibreColour(c), lit(c, f)), `fibres on ${c} lit ${f}`).toBeGreaterThanOrEqual(MIN_DELTA_E);
+      }
+      expect(fibreColour(PALETTES.dark.slack), "the dark slack's lit teal takes white fibres").toBe(FIBRE_LIGHT);
     });
   }
+
+  it("the fibres stand MIN_DELTA_E off every colour of the spread, over the whole lit range", () => {
+    let least = Infinity;
+    let on = "";
+    for (const c of colourSpread()) {
+      const fc = fibreColour(c);
+      expect([FIBRE_LIGHT, FIBRE_DARK]).toContain(fc);
+      for (const f of litFactors()) {
+        const d = deltaE(fc, lit(c, f));
+        if (d < least) [least, on] = [d, c];
+      }
+    }
+    expect(least, `the least, on ${on}`).toBeGreaterThanOrEqual(MIN_DELTA_E);
+  });
 });
 
 describe("the tooltip (twistTip)", () => {

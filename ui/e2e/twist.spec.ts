@@ -30,7 +30,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
-import { PALETTES } from "../src/theme";
+import { MIN_DELTA_E, PALETTES, deltaE, rgbToHex } from "../src/theme";
 import { STRETCH_TOP, fibreTurn, rampAt, type V3 } from "../src/twist";
 
 const SHOTS = path.join(OUT, "twist");
@@ -38,6 +38,10 @@ const LADDER = path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json")
 /** A pixel brighter than this (0..255, its brightest channel) is not the
  *  background (spring.spec.ts's measure). */
 const LIT = 24;
+/** The fewest pixels the fibres must change in a close up for their
+ *  contrast to be measured (eight fibres across a tube filling most of the
+ *  view: thousands are met; see the test's print). */
+const MIN_FIBRE_PIXELS = 500;
 /** The colour the suite's coloured copy gives the cord. */
 const OWN = "#3366ff";
 const TAU = 2 * Math.PI;
@@ -190,6 +194,40 @@ class Page {
     else await this.page.mouse.move(at.x, at.y);
     await this.page.waitForTimeout(150);
     return this.ev("window.__involve.tooltip()");
+  }
+  /** The pixels the fibres change: the canvas read with the fibres drawn
+   *  and again with them hidden (window.__involve.twistFibres), each pixel
+   *  that differs as its two colours (0..255): the fibre as drawn and the
+   *  wall drawn beneath it. */
+  async fibrePixels(): Promise<{ on: [number, number, number]; off: [number, number, number] }[]> {
+    const grab = (): Promise<void> =>
+      this.page.evaluate(() => {
+        const c = document.querySelector("#view canvas") as HTMLCanvasElement;
+        const o = document.createElement("canvas");
+        o.width = c.width;
+        o.height = c.height;
+        const g = o.getContext("2d")!;
+        g.drawImage(c, 0, 0);
+        const w = window as unknown as { __grabs?: Uint8ClampedArray[] };
+        (w.__grabs ??= []).push(g.getImageData(0, 0, o.width, o.height).data);
+      });
+    await this.ev("window.__grabs = []");
+    await this.ev("window.__involve.twistFibres(true)");
+    await this.page.waitForTimeout(200);
+    await grab();
+    await this.ev("window.__involve.twistFibres(false)");
+    await this.page.waitForTimeout(200);
+    await grab();
+    await this.ev("window.__involve.twistFibres(true)");
+    await this.page.waitForTimeout(200);
+    return this.page.evaluate(() => {
+      const [a, b] = (window as unknown as { __grabs: Uint8ClampedArray[] }).__grabs;
+      const out: { on: [number, number, number]; off: [number, number, number] }[] = [];
+      for (let i = 0; i < a!.length; i += 4) {
+        if (a![i] !== b![i] || a![i + 1] !== b![i + 1] || a![i + 2] !== b![i + 2]) out.push({ on: [a![i]!, a![i + 1]!, a![i + 2]!], off: [b![i]!, b![i + 1]!, b![i + 2]!] });
+      }
+      return out;
+    });
   }
   shot(name: string): Promise<Buffer> {
     return shoot(this.page, path.join(SHOTS, `${name}.png`));
@@ -390,6 +428,44 @@ test("the colour rules in a run: by its stretch in both themes, by the scene's c
     expect(p.errors, p.errors.join("\n")).toEqual([]);
     await p.close();
   }
+});
+
+test("the fibres as drawn stand off the wall as drawn, at home, mid stroke and extended, in both themes", async ({ browser }) => {
+  // the verifier of attempt 1 found the dark theme's slack fibres lost on
+  // the lit wall: the unit guard compared them with the wall's unlit
+  // colour.  Here the drawn pixels themselves: every pixel the fibres
+  // change (the canvas with them less the canvas without), the fibre's
+  // colour against the wall's beneath it, CIEDE2000.  Edge pixels the
+  // line only partly covers (antialiasing) change by less, so the measure
+  // is the median of the changed pixels, held to MIN_DELTA_E.
+  const mid = Math.round(frames / 2);
+  const log: string[] = [];
+  for (const theme of ["dark", "light"] as const) {
+    const p = await Page.make(browser, { colorScheme: theme });
+    await p.open(ids.run);
+    for (const { i, name } of [
+      { i: 0, name: "home" },
+      { i: mid, name: "mid" },
+      { i: frames - 1, name: "extended" },
+    ]) {
+      await p.seek(i);
+      const a = (await p.drawn()).axis!;
+      const midAxis = [0, 1, 2].map((k) => (a[0][k]! + a[1][k]!) / 2) as V3;
+      const L = Math.max(Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1], a[1][2] - a[0][2]), 0.06) * 1.2;
+      await p.ev(`window.__involve.lookFrom([${midAxis[0] + 0.5 * L}, ${midAxis[1] - L}, ${midAxis[2] + 0.35 * L}], [${midAxis.join(", ")}])`);
+      await p.page.mouse.move(5, 5);
+      const px = await p.fibrePixels();
+      const d = px.map((q) => deltaE(rgbToHex(q.on.map((v) => v / 255) as [number, number, number]), rgbToHex(q.off.map((v) => v / 255) as [number, number, number]))).sort((x, y) => x - y);
+      const median = d[Math.floor(d.length / 2)] ?? 0;
+      const share = d.filter((x) => x >= MIN_DELTA_E).length / Math.max(d.length, 1);
+      log.push(`${theme} ${name} (frame ${i}): fibres ${(await p.drawn()).fibres} on ${(await p.drawn()).colour}, ${d.length} pixels changed, ΔE median ${median.toFixed(1)}, ${(100 * share).toFixed(0)} % at least ${MIN_DELTA_E}`);
+      expect(d.length, `${theme} ${name}: the fibres change pixels`).toBeGreaterThan(MIN_FIBRE_PIXELS);
+      expect(median, `${theme} ${name}: the fibres' median ΔE off the wall drawn beneath`).toBeGreaterThanOrEqual(MIN_DELTA_E);
+    }
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+    await p.close();
+  }
+  console.log(log.join("\n"));
 });
 
 test("at 360 px wide the tube is drawn and a tap names it", async ({ browser }) => {
