@@ -2034,6 +2034,12 @@ impl Solver {
         }
         // node rows (capstan stick / slide), scaled by 1 / gamma into N
         let cd = NODE_DRAG / h;
+        // the pressure that bears on a node (rung K.4, item 3): none without a bears_on
+        let ext = if self.model.bears.is_empty() {
+            Vec::new()
+        } else {
+            self.bearing(&ev, nr)
+        };
         // a node row's two work rows, made once and cleared per node (rung R.8: they were two
         // allocations per node per evaluation, a tenth of mk2's step)
         let mut drow = zeros(ns);
@@ -2050,8 +2056,16 @@ impl Solver {
                 // the node's drag (NODE_DRAG) on its slide rate: a sliding node holds P[k-1] - e P[k]
                 // = drag (ds > 0) or P[k] - e P[k-1] = -drag (ds < 0)
                 let (pa, pb) = (sg.p[k - 1], sg.p[k]);
-                let a = pa - e * pb - cd * ds;
-                let b = pb - e * pa + cd * ds;
+                // a node a sleeve's pressure bears on (rung K.4, K.0 §7.3) holds while T_high <= e
+                // T_low + mu N, mu its own: each side's demand less mu N
+                let bear = ext.iter().find(|x| x.0 == ci && x.1 == k);
+                let (a, b) = match bear {
+                    Some(x) => {
+                        let mn = c.mu[k] * x.2;
+                        (pa - e * pb - mn - cd * ds, pb - e * pa - mn + cd * ds)
+                    }
+                    None => (pa - e * pb - cd * ds, pb - e * pa + cd * ds),
+                };
                 // a node holds where both its segments carry nothing and one is slack (rung S.2,
                 // `hold_row`); not in the rescue (rung G.3), whose node rows are the capstan law's
                 // everywhere, continuous where a segment crosses slack with the cord still running.
@@ -2125,6 +2139,20 @@ impl Solver {
                 }
                 for (a_, &fi) in free.iter().enumerate() {
                     jm[row * n + a_] = h * dq[fi] / gam;
+                }
+                // the bound's own derivative (rung K.4; E.1's lesson): a and b each less mu N, so
+                // d r = mu (w1 - w2) dN over every unknown N reads, the bearer's cord's included
+                if let Some((_, _, _, gn)) = bear {
+                    let cm = c.mu[k] * (w1 - w2);
+                    for (a_, &fi) in free.iter().enumerate() {
+                        jm[row * n + a_] += h * cm * gn.q[fi];
+                    }
+                    for (col, d) in gn.s.iter().enumerate() {
+                        jm[row * n + nf + col] += cm * d;
+                    }
+                    for (m, d) in gn.rz.iter().enumerate() {
+                        jm[row * n + rb + m] += cm * d;
+                    }
                 }
             }
         }
@@ -2206,6 +2234,90 @@ impl Solver {
             self.sig = sig;
         }
         Ok((r, jm, ev))
+    }
+
+    /// The pressure that bears on each node a `bears_on` names (rung K.4,
+    /// goal-v1.10.0's item 3; K.0 §7.3), at the evaluation `ev` (nr runner
+    /// unknowns): (the node's cable, its node, N, dN over the unknowns), N
+    /// the sum of its bearers' pressures on the core, each never negative:
+    ///
+    /// - a 1.9.0 twisted segment's whole `N = T r phi^2 / P` (K.0 §4), its
+    ///   gradient `dN = (r phi^2 / P) dT + T ((2 r phi / P) dphi - (r phi^2
+    ///   / P^2) dP)` over q, dP the helix's row of g, dphi its shares' (the
+    ///   hinges about its axis on its two nodes' chains), dT the segment's
+    ///   law's (`Seg::dpdq`, `Seg::dpds`): no division by S / P, so exact
+    ///   at a segment with no reach;
+    /// - a sleeve's segment's the same ([`crate::runner::pressure`]), its
+    ///   gradient over the runner block too;
+    /// - a runner's `N_k` ([`crate::runner::forces`]).
+    ///
+    /// The node's row adds `mu N` to its holding bound, mu its own.
+    fn bearing(&self, ev: &Eval, nr: usize) -> Vec<(usize, usize, f64, crate::runner::Grad)> {
+        use crate::model::Bearer;
+        use crate::runner::Grad;
+        let md = &self.model;
+        let (nq, ns) = (md.nq(), md.ns);
+        let law = |ci: usize, j: usize| crate::runner::SegLaw {
+            t: ev.segs[ci].p[j],
+            kk: ev.segs[ci].kk[j],
+            dt_ds: &ev.segs[ci].dpds[j * ns..(j + 1) * ns],
+        };
+        let mut out: Vec<(usize, usize, f64, Grad)> = Vec::new();
+        for b in &md.bears {
+            let (n, g) = match b.by {
+                Bearer::Twist { cable } => {
+                    let sg = &ev.segs[cable];
+                    let mut g = Grad::zeros(nq, ns, nr);
+                    let (Some(st), Some(tw)) = (&md.cables[cable].twist, &ev.geo[cable].twist)
+                    else {
+                        continue;
+                    };
+                    let (t, r, phi, p) = (sg.p[0], tw.radius, tw.theta, tw.len);
+                    if p <= 0.0 {
+                        (0.0, g)
+                    } else {
+                        let geo = r * phi * phi / p;
+                        let (c_phi, c_p) = (t * 2.0 * r * phi / p, -t * geo / p);
+                        let dp = ev.geo[cable].g_row(0);
+                        for ((x, dt), dp) in g.q.iter_mut().zip(&sg.dpdq[..nq]).zip(dp) {
+                            *x = geo * dt + c_p * dp;
+                        }
+                        for &(i, sh) in &st.twist.shares[0] {
+                            g.q[i] += c_phi * sh;
+                        }
+                        for &(i, sh) in &st.twist.shares[1] {
+                            g.q[i] -= c_phi * sh;
+                        }
+                        for (x, d) in g.s.iter_mut().zip(&sg.dpds[..ns]) {
+                            *x = geo * d;
+                        }
+                        (t * geo, g)
+                    }
+                }
+                Bearer::Segment { cable, seg } => {
+                    let Some(sev) = &ev.sleeves[cable] else {
+                        continue;
+                    };
+                    crate::runner::pressure(sev, &law(cable, seg), seg, (nq, ns, nr))
+                }
+                Bearer::Runner { cable, node } => {
+                    let Some(sev) = &ev.sleeves[cable] else {
+                        continue;
+                    };
+                    let (la, lb) = (law(cable, node - 1), law(cable, node));
+                    let f = crate::runner::forces(sev, [&la, &lb], node, (nq, ns, nr), true);
+                    (f.n, f.dn)
+                }
+            };
+            match out.iter_mut().find(|x| x.0 == b.cable && x.1 == b.node) {
+                Some(x) => {
+                    x.2 += n;
+                    x.3.axpy(1.0, &g);
+                }
+                None => out.push((b.cable, b.node, n, g)),
+            }
+        }
+        out
     }
 
     /// The runners' rows of the step's system (rung K.3, [`crate::runner`]),
@@ -5787,6 +5899,259 @@ mod tests {
         println!(
             "the runner's blocks against the central difference: worst {worst:e} of each row's scale"
         );
+    }
+
+    /// The strings' scene (rung K.4, K.0 §7.3, the ladder's
+    /// `sleeve_strings` with its ring free): a sleeve, one twisted segment
+    /// of reach `S` 0.168 m on the core's cylinder guide (r 0.0137 m, `EA`
+    /// 500 N, laid at rest untwisted) from an end on the fixed core to an
+    /// end on a free ring turning about the core's axis, declaring
+    /// `bears_on` the strings' via; the strings (`EA` 2000 N, mu 0.3
+    /// against the core by the table) from a 0.5 kg weight's slide over the
+    /// via (a right angle) to a 0.2 kg counterweight's, each slide along its
+    /// strand, laid at the steady slip's tensions (the ladder's).
+    fn strings_scene() -> Solver {
+        let text = r#"{"involve_scene": 7, "mesh_deflection": 1e-6,
+         "friction": [["thread", "rough", 0.3]],
+         "bodies": [
+          {"name": "Core", "kind": "fixed", "material": "rough",
+           "guides": [{"kind": "cylinder", "name": "core", "axis": [0, 0, 1], "radius": 0.0137,
+                       "z0": 0, "z1": 0.168}]},
+          {"name": "Ring", "kind": "hinge", "position": [0, 0, 0.168], "axis": [0, 0, 1], "mass": 0.05,
+           "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
+          {"name": "Weight", "kind": "slide", "position": [0.1, 0, 0], "axis": [1, 0, -1], "mass": 0.5},
+          {"name": "Counter", "kind": "slide", "position": [-0.3, 0, -0.2], "axis": [-1, 0, -1], "mass": 0.2}],
+         "scenario": {"gravity": [0, 0, -9.81], "duration": 1, "output_rate": 1000},
+         "solver": {"mode": "tendon"},
+         "tendons": {"cables": [
+          {"name": "sleeve", "EA": 500, "diameter": 0.0004,
+           "nodes": [{"type": "end", "body": "Core", "point": [0.0137, 0, 0],
+                      "twist": {"radius": 0.0137, "axis": [0, 0, 1], "turns": 0,
+                                "bears_on": [{"cable": "strings", "node": 1}]}},
+                     {"type": "end", "body": "Ring", "point": [0.0137, 0, 0]}]},
+          {"name": "strings", "EA": 2000, "diameter": 0.001, "material": "thread",
+           "pretension": [2.7089001950955347, 1.6909725256947905],
+           "nodes": [{"type": "end", "body": "Weight", "point": [0, 0, 0]},
+                     {"type": "via", "body": "Core", "point": [0, 0, 0.1]},
+                     {"type": "end", "body": "Counter", "point": [0, 0, 0]}]}],
+          "settings": {"step": 0.0001}}}"#;
+        let sc = involve_scene::Scene::parse(text, None).unwrap();
+        sc.validate().unwrap();
+        Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+    }
+
+    /// Rung K.4 (goal-v1.10.0's item 3, K.0 §7.3): a via that a sleeve's
+    /// pressure bears on holds while `T_high <= e^(mu theta) T_low + mu N`,
+    /// N the bearing segment's pressure `T r phi^2 / P` and mu the via's
+    /// own.  The added term is derived from [`strings_scene`]'s constants:
+    /// the ring turned phi = 2 rad, so P = sqrt(S^2 + (r phi)^2), T = `EA`
+    /// (P / S - 1) (laid at rest untwisted: L0 = S), N = T r phi^2 / P, mu =
+    /// 0.3 (the table's thread on rough), e = e^(mu pi / 2) (the strands at a
+    /// right angle, each slide along its own, so the turn holds as they
+    /// move).  At a state with the strings held (`ds` = 0):
+    ///
+    /// - the solver's pressure on the via is N, and the sleeve's tension T;
+    /// - the weight drawn 1 mm, its strand's tension past e times the
+    ///   counter's by more than mu N: the via's row is `-(T_w - e T_c - mu
+    ///   N)` (the slip's corner), mu N to roundoff of the tensions; with
+    ///   the bearing taken off the model it is `-(T_w - e T_c)`;
+    /// - the weight drawn 0.02 mm, the excess under mu N: the row is 0 (it
+    ///   holds), and without the bearing it slips;
+    /// - the row's Jacobian, the ring's column (where N moves) included,
+    ///   against its central difference (E.1's lesson: the bound moves
+    ///   with the unknowns).
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        clippy::too_many_lines,
+        reason = "K.0 §7.3's symbols, named as in the doc; one scene's three states in the doc's order"
+    )]
+    fn a_via_a_sleeve_bears_on_holds_by_its_pressure() {
+        let (s_reach, r, ea, mu, phi) = (0.168_f64, 0.0137_f64, 500.0_f64, 0.3_f64, 2.0_f64);
+        let p = s_reach.hypot(r * phi);
+        let t = ea * (p / s_reach - 1.0);
+        let n_derived = t * r * phi * phi / p;
+        let e = (mu * std::f64::consts::FRAC_PI_2).exp();
+        println!(
+            "derived: P {p} m, T {t} N, N {n_derived} N, mu N {} N, e {e}",
+            mu * n_derived
+        );
+        let h = 1e-3;
+        let ctx = Ctx {
+            free: vec![0, 1, 2],
+            presi: Vec::new(),
+            qp: Vec::new(),
+            vp: vec![0.0; 3],
+            h,
+            t1: h,
+            gref: Vec::new(),
+            mom0: Vec::new(),
+        };
+        // the via's row: after the three momentum rows, the strings' one material coordinate
+        let row = 3;
+        let mut x = vec![0.0; 3];
+        let at = |sol: &mut Solver, dw: f64, x: &[f64]| {
+            sol.q = vec![phi, dw, 0.0];
+            let mut xx = x.to_vec();
+            xx.extend_from_slice(&sol.s);
+            sol.system(&xx, &ctx).unwrap()
+        };
+        for (dw, holds) in [(1e-3, false), (2e-5, true)] {
+            let mut sol = strings_scene();
+            let (rr, _, ev) = at(&mut sol, dw, &x);
+            let bear = sol.bearing(&ev, 0);
+            assert_eq!((bear.len(), bear[0].0, bear[0].1), (1, 1, 1));
+            let (n, ts) = (bear[0].2, ev.segs[0].p[0]);
+            let (tw, tc) = (ev.segs[1].p[0], ev.segs[1].p[1]);
+            let theta = ev.geo[1].theta[1];
+            let excess = tw - e * tc;
+            println!(
+                "weight drawn {dw} m: sleeve T {ts} N, N {n} N, T_w {tw} N, T_c {tc} N, the via's \
+                 turn {theta}, excess {excess} N, row {}",
+                rr[row]
+            );
+            assert!(
+                (theta - std::f64::consts::FRAC_PI_2).abs() < 1e-14,
+                "{theta}"
+            );
+            // T and N to the strain's resolution (P / S - 1 rounding to a few doubles of 1)
+            let dt = 16.0 * f64::EPSILON * ea;
+            assert!((ts - t).abs() <= dt, "T {ts} against {t}");
+            assert!(
+                (n - n_derived).abs() <= dt * r * phi * phi / p,
+                "N {n} against {n_derived}"
+            );
+            let tol = 64.0 * f64::EPSILON * tw;
+            let mut bare = strings_scene();
+            bare.model.bears.clear();
+            let (rb, _, _) = at(&mut bare, dw, &x);
+            assert!(
+                excess > 0.0,
+                "the weight's strand outweighs the via's capstan"
+            );
+            assert!(
+                (rb[row] + excess).abs() <= tol,
+                "bare: {} against {}",
+                rb[row],
+                -excess
+            );
+            if holds {
+                assert!(excess < mu * n_derived);
+                assert!(rr[row] == 0.0, "held: {}", rr[row]);
+            } else {
+                assert!(excess > mu * n_derived);
+                let added = rr[row] + excess;
+                println!("the row's added term {added} N, mu N {}", mu * n_derived);
+                assert!((added - mu * n_derived).abs() <= tol + mu * dt, "{added}");
+            }
+        }
+        // the via's row's Jacobian against its central difference, at a slip, the ring turning
+        x = vec![0.3, 0.01, -0.01];
+        let mut sol = strings_scene();
+        let (r0, jm, _) = at(&mut sol, 1e-3, &x);
+        let nn = r0.len();
+        let scale = (0..nn)
+            .map(|c| jm[row * nn + c].abs())
+            .fold(r0[row].abs(), f64::max);
+        let mut xs = x.clone();
+        xs.extend_from_slice(&sol.s);
+        for c in 0..nn {
+            let d = 1e-7 * xs[c].abs().max(1e-3);
+            let (mut xp, mut xm) = (xs.clone(), xs.clone());
+            xp[c] += d;
+            xm[c] -= d;
+            sol.q = vec![phi, 1e-3, 0.0];
+            let (rp, _, _) = sol.system(&xp, &ctx).unwrap();
+            let (rm, _, _) = sol.system(&xm, &ctx).unwrap();
+            let fd = (rp[row] - rm[row]) / (2.0 * d);
+            let an = jm[row * nn + c];
+            println!("the via's row, column {c}: the Jacobian {an}, the central difference {fd}");
+            assert!(
+                (fd - an).abs() / scale < 1e-6,
+                "column {c}: {an} against {fd}"
+            );
+        }
+        // the ring's column alone carries mu h dN/dphi, 1e-3 against the row's 2e4 scale: held
+        // to its own size, at a step where the difference's truncation (phi^4's third
+        // derivative over d^2, about 1e-12 of it) and its roundoff (the tensions' 16 eps EA,
+        // 2e-12 N, over 2 d h, 2e-10 of it) are both under 1e-6 of it
+        let d = 1e-3;
+        let (mut xp, mut xm) = (xs.clone(), xs.clone());
+        xp[0] += d;
+        xm[0] -= d;
+        let (rp, _, _) = sol.system(&xp, &ctx).unwrap();
+        let (rm, _, _) = sol.system(&xm, &ctx).unwrap();
+        let fd = (rp[row] - rm[row]) / (2.0 * d);
+        let an = jm[row * nn];
+        println!("the ring's column at d = {d}: the Jacobian {an}, the central difference {fd}");
+        assert!((fd - an).abs() <= 1e-6 * an.abs(), "{an} against {fd}");
+    }
+
+    /// Rung K.4: a sleeve segment's whole pressure on its core
+    /// ([`crate::runner::pressure`], what its `bears_on` adds to a node's
+    /// bound) is `T r phi^2 / P` from the scene's constants and twice the
+    /// half each of its nodes carries, and its gradient over the tip's
+    /// coordinate and the runner block is its central difference.  K.0
+    /// §7.1's sleeve (four segments of 0.1 m and 7 rad, r 0.01 m, `EA`
+    /// 500 N) with the runners moved and turned off their lay and the tip
+    /// drawn 2 mm, as `a_runners_normal_force_and_turn_are_its_half_segments_pressure`.
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "K.0's symbols, named as in the doc"
+    )]
+    fn a_sleeve_segments_pressure_is_its_law_and_its_gradient_its_difference() {
+        let (r, ea, phi0, l0) = (0.01_f64, 500.0_f64, 7.0_f64, 0.1_f64.hypot(0.07));
+        let mut sol = sleeve(4, 0.4, 28.0, r, 0.3, ea, r#""loads": []"#);
+        let rz = vec![0.1003, 0.02, 0.2001, -0.01, 0.3004, 0.03];
+        let s = sol.s.clone();
+        let nr = rz.len();
+        let ns = sol.model.ns;
+        let mut at = |q: f64, rz: &[f64], j: usize| {
+            let ev = sol
+                .evaluate(&[q], &[0.0], &s, &[], &[], rz, 1e-3, 1e-3, None, false)
+                .unwrap();
+            let sg = &ev.segs[0];
+            let law = crate::runner::SegLaw {
+                t: sg.p[j],
+                kk: sg.kk[j],
+                dt_ds: &sg.dpds[j * ns..(j + 1) * ns],
+            };
+            let sev = ev.sleeves[0].as_ref().unwrap();
+            let (n, g) = crate::runner::pressure(sev, &law, j, (1, ns, nr));
+            (n, g, sev.segs[j].th(sev.r), sg.p[j])
+        };
+        // segment 1, from runner 1 (z 0.1003, psi 0.02) to runner 2 (z 0.2001, psi -0.01)
+        let j = 1;
+        let (sj, pj) = (0.2001_f64 - 0.1003, phi0 + 0.02 + 0.01);
+        let p = sj.hypot(r * pj);
+        let t = ea * (p / l0 - 1.0);
+        let (n, g, th, tp) = at(0.002, &rz, j);
+        println!(
+            "segment {j}: N {n} N, T r phi^2 / P {}, 2 T th {}",
+            t * r * pj * pj / p,
+            2.0 * tp * th
+        );
+        assert!((n - 2.0 * tp * th).abs() <= 4.0 * f64::EPSILON * n);
+        assert!((n - t * r * pj * pj / p).abs() <= 16.0 * f64::EPSILON * ea * r * pj * pj / p);
+        let mut worst = 0.0_f64;
+        for c in 0..=nr {
+            let d = 1e-7;
+            let (np, nm, an) = if c == 0 {
+                (at(0.002 + d, &rz, j).0, at(0.002 - d, &rz, j).0, g.q[0])
+            } else {
+                let (mut rp, mut rm) = (rz.clone(), rz.clone());
+                rp[c - 1] += d;
+                rm[c - 1] -= d;
+                (at(0.002, &rp, j).0, at(0.002, &rm, j).0, g.rz[c - 1])
+            };
+            let fd = (np - nm) / (2.0 * d);
+            let e = (fd - an).abs() / n.max(an.abs());
+            worst = worst.max(e);
+            println!("column {c}: the gradient {an}, the central difference {fd}");
+            assert!(e < 1e-6, "column {c}: {an} against {fd}");
+        }
+        println!("worst {worst:e} of the column's scale");
     }
 
     /// Rung K.3: a runner stops at its track's end and the end carries the

@@ -293,27 +293,103 @@ pub struct SegTwist {
     pub max_stretch: Option<f64>,
 }
 
-/// Rung K.2 (1.10.0): the scene reads a `bears_on`, and the model refuses
-/// it by name until the rung that gives it its law (item 3): a run of a
-/// scene that has one would otherwise drop the pressure it declares,
-/// silently.  The runner itself is solved since rung K.3 ([`sleeve_of`]).
-fn refuse_bears_on(c: &involve_scene::tendons::TendonCable) -> Result<(), Error> {
-    for (k, n) in c.nodes.iter().enumerate() {
-        let on_runner = n.runner.as_ref().is_some_and(|r| !r.bears_on.is_empty());
-        if on_runner || n.twist.as_ref().is_some_and(|w| !w.bears_on.is_empty()) {
-            let field = if on_runner {
-                "bears_on"
-            } else {
-                "twist.bears_on"
-            };
-            return Err(Error::Scene(format!(
-                "tendon {}: nodes[{k}].{field}: a twisted segment's pressure on another \
-                 cord's node is read but not solved: the tendon mode has no bears_on yet",
-                c.name
-            )));
+/// What presses on another cord's node (rung K.4, goal-v1.10.0's item 3):
+/// a twisted segment's whole pressure on its core, `T r phi^2 / P` (K.0
+/// §4), or a runner's normal force `N_k`, the half-segments' beside it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bearer {
+    /// A cord's 1.9.0 twisted segment, its segment 0 ([`Cable::twist`]).
+    Twist {
+        /// The cable's index.
+        cable: usize,
+    },
+    /// A sleeve's segment ([`Cable::sleeve`]), the one its node `seg`
+    /// starts.
+    Segment {
+        /// The cable's index.
+        cable: usize,
+        /// The segment's index in the route.
+        seg: usize,
+    },
+    /// A sleeve's runner, at its node.
+    Runner {
+        /// The cable's index.
+        cable: usize,
+        /// The runner's node in the route.
+        node: usize,
+    },
+}
+
+/// A `bears_on` of the scene's, resolved (rung K.4, item 3; K.0 §7.3): the
+/// pressure of `by` bears on node `node` of cable `cable` (a `via` or a
+/// `wrap` on the bearer's body, the reader's rule), whose capstan row then
+/// holds while `T_high <= e^(mu theta) T_low + mu N`, mu its own (the
+/// friction table's for the cord and the node's body) and N the sum of the
+/// pressures that bear on it ([`crate::solver`]'s node rows).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bearing {
+    /// The node's cable's index.
+    pub cable: usize,
+    /// The node's index in that cable's route (an inner node).
+    pub node: usize,
+    /// What presses on it.
+    pub by: Bearer,
+}
+
+/// Every `bears_on` of the scene's cords, resolved by name to the model's
+/// indices (rung K.4): a twist's `bears_on` on a 1.9.0 twisted segment or
+/// a sleeve's segment, a runner's on the runner.  The reader has checked
+/// what each names (another cord's via or wrap on the same body, once a
+/// list: `bears_on_resolved`); a name the model cannot find, or a node not
+/// inside its route, is refused by name all the same (a scene built in
+/// code skips the reader's checks).
+fn bearings(
+    td: &[involve_scene::tendons::TendonCable],
+    cables: &[Cable],
+) -> Result<Vec<Bearing>, Error> {
+    let mut out = Vec::new();
+    for (ci, c) in td.iter().enumerate() {
+        for (k, n) in c.nodes.iter().enumerate() {
+            let sleeve = cables[ci].sleeve.is_some();
+            let lists = [
+                (
+                    "twist.bears_on",
+                    n.twist.as_ref().map(|w| &w.bears_on),
+                    if sleeve {
+                        Bearer::Segment { cable: ci, seg: k }
+                    } else {
+                        Bearer::Twist { cable: ci }
+                    },
+                ),
+                (
+                    "bears_on",
+                    n.runner.as_ref().map(|r| &r.bears_on),
+                    Bearer::Runner { cable: ci, node: k },
+                ),
+            ];
+            for (field, list, by) in lists {
+                for b in list.into_iter().flatten() {
+                    let target = cables
+                        .iter()
+                        .position(|x| x.name == b.cable)
+                        .filter(|&t| t != ci && (1..cables[t].k).contains(&b.node));
+                    let Some(t) = target else {
+                        return Err(Error::Scene(format!(
+                            "tendon {}: nodes[{k}].{field}: node {} of cord {:?}, which is not \
+                             an inner node of another cord of the scene",
+                            c.name, b.node, b.cable
+                        )));
+                    };
+                    out.push(Bearing {
+                        cable: t,
+                        node: b.node,
+                        by,
+                    });
+                }
+            }
         }
     }
-    Ok(())
+    Ok(out)
 }
 
 /// A runner of the model (rung K.3): its cable and node, and mu between
@@ -634,6 +710,10 @@ pub struct Model {
     /// The runner block at the lay: each runner's laid z (its point
     /// projected on its guide's axis) and psi 0.
     pub rz0: Vec<f64>,
+    /// The `bears_on` of the scene's cords, resolved (rung K.4): each
+    /// adds its bearer's pressure to a node's holding bound; empty for a
+    /// scene without one, whose step is as before.
+    pub bears: Vec<Bearing>,
     /// The loads: (body index, point in its frame, the table's times, and
     /// the force's three columns).
     pub loads: Vec<LoadTable>,
@@ -1122,7 +1202,6 @@ impl Model {
         let mut runners = Vec::new();
         let mut rz0 = Vec::new();
         for (ci, c) in td.cables.iter().enumerate() {
-            refuse_bears_on(c)?;
             let mut nodes = Vec::with_capacity(c.nodes.len());
             let mut types = Vec::with_capacity(c.nodes.len());
             let mut mu = Vec::with_capacity(c.nodes.len());
@@ -1254,7 +1333,9 @@ impl Model {
                 })
             })
             .collect::<Result<Vec<_>, Error>>()?;
+        let bears = bearings(&td.cables, &cables)?;
         Ok(Model {
+            bears,
             springs,
             coupled: dofs.iter().map(|&b| tree.in_chain(b)).collect(),
             tree,
@@ -1380,12 +1461,14 @@ mod tests {
         s
     }
 
-    /// Rung K.2, then K.3: the scene reads a runner and a twist's
-    /// `bears_on`; since K.3 the model builds a runner (its sleeve, its
-    /// runner block at the lay) and still refuses a `bears_on` by name
-    /// (the cord, the node, what it is) until the rung that solves it.
+    /// Rung K.2, then K.3, then K.4: the scene reads a runner and a
+    /// `bears_on`; the model builds a runner (its sleeve, its runner block
+    /// at the lay) and resolves each `bears_on` to a [`super::Bearing`]
+    /// (rung K.4, item 3): a 1.9.0 twisted segment's, a sleeve's segment's
+    /// and a runner's, each on the strings' via, cord 1's node 1.
     #[test]
-    fn a_runner_builds_and_a_bears_on_is_refused_by_name() {
+    fn a_runner_builds_and_a_bears_on_resolves_to_its_node() {
+        use super::{Bearer, Bearing};
         let runner = r#"{"type": "runner", "body": "Core", "guide": "sleeve",
                          "point": [0.01, 0, 0.2], "twist": {"turns": 1}},"#;
         let m = Model::new(&sleeve(runner, ""), None).unwrap();
@@ -1396,16 +1479,40 @@ mod tests {
         assert!(m.cables[0].twist.is_none() && m.cables[1].sleeve.is_none());
         assert_eq!(sl.runner, vec![None, Some(0), None]);
         assert_eq!(m.cables[0].types, vec!["end", "runner", "end"]);
+        assert!(m.bears.is_empty());
         let bears = r#", "bears_on": [{"cable": "strings", "node": 1}]"#;
-        let Err(crate::Error::Scene(msg)) = Model::new(&sleeve("", bears), None) else {
-            panic!("a bears_on is refused");
+        let on = |by| Bearing {
+            cable: 1,
+            node: 1,
+            by,
+        };
+        let m = Model::new(&sleeve("", bears), None).unwrap();
+        assert_eq!(m.bears, vec![on(Bearer::Twist { cable: 0 })]);
+        let both = r#"{"type": "runner", "body": "Core", "guide": "sleeve",
+                       "point": [0.01, 0, 0.2], "twist": {"turns": 1},
+                       "bears_on": [{"cable": "strings", "node": 1}]},"#;
+        let m = Model::new(&sleeve(both, bears), None).unwrap();
+        assert_eq!(
+            m.bears,
+            vec![
+                on(Bearer::Segment { cable: 0, seg: 0 }),
+                on(Bearer::Runner { cable: 0, node: 1 })
+            ]
+        );
+        // a scene built in code past the reader's checks: a node not inside the other cord
+        let mut sc = sleeve("", bears);
+        if let Some(t) = sc.tendons.as_mut()
+            && let Some(tw) = t.cables[0].nodes[0].twist.as_mut()
+        {
+            tw.bears_on[0].node = 2;
+        }
+        let Err(crate::Error::Scene(msg)) = Model::new(&sc, None) else {
+            panic!("a bears_on on an end is refused");
         };
         assert!(
-            msg.contains("tendon sleeve: nodes[0].twist.bears_on:")
-                && msg.contains("the tendon mode has no bears_on yet"),
+            msg.contains("tendon sleeve: nodes[0].twist.bears_on: node 2 of cord \"strings\", which is not an inner node"),
             "{msg}"
         );
-        assert!(Model::new(&sleeve("", ""), None).is_ok());
     }
 
     /// Rung K.3: a sleeve's misuses the reader lets through are refused by

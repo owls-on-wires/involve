@@ -337,7 +337,10 @@ pub struct Grad {
 }
 
 impl Grad {
-    fn zeros(nq: usize, ns: usize, nr: usize) -> Grad {
+    /// A zero gradient over nq coordinates, ns material coordinates and
+    /// nr runner unknowns.
+    #[must_use]
+    pub fn zeros(nq: usize, ns: usize, nr: usize) -> Grad {
         Grad {
             q: vec![0.0; nq],
             s: vec![0.0; ns],
@@ -345,7 +348,7 @@ impl Grad {
         }
     }
     /// self += a x o.
-    fn axpy(&mut self, a: f64, o: &Grad) {
+    pub fn axpy(&mut self, a: f64, o: &Grad) {
         if a == 0.0 {
             return;
         }
@@ -475,4 +478,53 @@ pub fn forces(
         out.dn.axpy(1.0, &g);
     }
     out
+}
+
+/// Segment j's whole pressure on the core, `N = T r phi^2 / P` (K.0 §4: by
+/// curvature, `T sin^2(alpha) / r` over the fibre's length P; twice the
+/// `T th` each of its nodes carries in [`forces`]), with its gradient over
+/// the unknowns: what a sleeve's segment that declares a `bears_on` adds
+/// to that node's holding bound (rung K.4, item 3).  The derivatives are
+/// [`forces`]' for `T th`, doubled: dT = kk dP + dT/ds ds, dP = c dS + d
+/// dphi, d(r phi^2 / P)/dS = -r phi^2 S / P^3, d(r phi^2 / P)/dphi = r phi
+/// (2 S^2 + r^2 phi^2) / P^3.
+#[must_use]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the module's formulas"
+)]
+pub fn pressure(
+    ev: &SleeveEval,
+    law: &SegLaw,
+    j: usize,
+    sizes: (usize, usize, usize),
+) -> (f64, Grad) {
+    let (nq, ns, nr) = sizes;
+    let r = ev.r;
+    let sg = &ev.segs[j];
+    let (t, s, phi, p) = (law.t, sg.s, sg.phi, sg.p);
+    let geo = 2.0 * sg.th(r);
+    let mut g = Grad::zeros(nq, ns, nr);
+    if p <= 0.0 {
+        return (t * geo, g);
+    }
+    let p3 = p * p * p;
+    let rp = r * phi;
+    let (c, d) = (sg.c(), sg.d(r));
+    let mut gs = Grad::zeros(nq, ns, nr);
+    let mut gphi = Grad::zeros(nq, ns, nr);
+    gs.q.copy_from_slice(&sg.ds_dq);
+    gphi.q.copy_from_slice(&sg.dphi_dq);
+    for &(col, a, b) in &sg.rz {
+        gs.rz[col] += a;
+        gphi.rz[col] += b;
+    }
+    let mut gt = Grad::zeros(nq, ns, nr);
+    gt.axpy(law.kk * c, &gs);
+    gt.axpy(law.kk * d, &gphi);
+    gt.s.copy_from_slice(law.dt_ds);
+    g.axpy(geo, &gt);
+    g.axpy(-t * r * phi * phi * s / p3, &gs);
+    g.axpy(t * r * phi * (2.0 * s * s + rp * rp) / p3, &gphi);
+    (t * geo, g)
 }
