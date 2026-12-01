@@ -812,4 +812,63 @@ mod tests {
             "a helix inside a rod 24 mm across is judged and found"
         );
     }
+
+    /// Rung J.4's "one event a spell": `twist_stroke`'s sleeve (a ring
+    /// untwisting a cord laid 5 turns at 10 mm and pretensioned while its
+    /// tip is drawn out, both by tables) taken out and back, so its helix
+    /// is shorter than its rest length twice, once each way.  The monitor's
+    /// events are the frames' spells, each at the spell's first frame (a
+    /// frame whose strain is below zero after one whose is not), on the
+    /// cable and the ring, its `slack` that frame's rest less length.
+    #[test]
+    fn twist_slack_is_one_event_a_spell() {
+        let text = r#"{"involve_scene": 6,
+         "bodies": [{"name": "Ring", "kind": "hinge", "axis": [0, 0, 1], "mass": 0.05,
+                     "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
+                    {"name": "Tip", "kind": "slide", "position": [0, 0, 0.05], "axis": [0, 0, 1], "mass": 0.01}],
+         "drives": [{"body": "Ring", "type": "angle",
+                     "angle": [[0, 0], [0.1, 0], [0.9, -30], [1, -30], [1.8, 0]]},
+                    {"body": "Tip", "type": "angle",
+                     "angle": [[0, 0], [0.1, 0], [0.9, 0.35], [1, 0.35], [1.8, 0]]}],
+         "scenario": {"gravity": [0, 0, -9.81], "duration": 1.8, "output_rate": 100},
+         "solver": {"mode": "tendon"},
+         "tendons": {"cables": [{"name": "sleeve", "EA": 100, "diameter": 0.0004, "pretension": 6,
+                                 "nodes": [{"type": "end", "body": "Ring", "point": [0.01, 0, 0],
+                                            "twist": {"radius": 0.01, "turns": 5, "axis": [0, 0, 1]}},
+                                           {"type": "end", "body": "Tip", "point": [0.01, 0, 0]}]}],
+                     "settings": {"step": 0.0001}}}"#;
+        let sc = involve_scene::Scene::parse(text, None).unwrap();
+        let mut mon = RouteMonitor::new(&sc).unwrap();
+        let mut frames: Vec<(f64, bool, f64)> = Vec::new();
+        let run = involve_tendon::run::run_with(&sc, None, None, &mut |sol, last| {
+            mon.check(sol, 0.0, last);
+            let sg = &sol.last.segs[0];
+            frames.push((sol.t, sg.eps[0] < 0.0, sg.l0[0] - sg.ell[0]));
+        })
+        .unwrap();
+        assert!(run.error.is_none(), "{:?}", run.error);
+        let starts: Vec<&(f64, bool, f64)> = frames
+            .iter()
+            .enumerate()
+            .filter(|&(i, f)| f.1 && (i == 0 || !frames[i - 1].1))
+            .map(|(_, f)| f)
+            .collect();
+        assert_eq!(starts.len(), 2, "out and back: two spells");
+        let ev: Vec<&Event> = mon
+            .events
+            .iter()
+            .filter(|e| e.monitor == "twist_slack")
+            .collect();
+        assert_eq!(ev.len(), starts.len(), "{ev:?}");
+        for (e, f) in ev.iter().zip(&starts) {
+            assert_eq!(e.t.to_bits(), f.0.to_bits(), "{e:?}");
+            assert_eq!(
+                (e.cable.as_deref(), e.body.as_deref()),
+                (Some("sleeve"), Some("Ring"))
+            );
+            let slack = e.detail.iter().find(|(k, _)| k == "slack").unwrap();
+            assert_eq!(slack.1, Value::Float(f.2), "{e:?}");
+        }
+        assert!(mon.events.iter().all(|e| e.monitor == "twist_slack"));
+    }
 }
