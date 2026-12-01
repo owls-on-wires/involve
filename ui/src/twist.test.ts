@@ -7,7 +7,9 @@ import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { NodeInfo } from "./api";
 import type { BodyPose } from "./rope";
-import { MIN_DELTA_E, PALETTES, colourSpread, deltaE, lit, litFactors } from "./theme";
+import { eventSentence } from "./events";
+import { quantityOptions } from "./plot";
+import { MIN_DELTA_E, PALETTES, colourSpread, deltaE, lineMarkHolds, lit, litFactors } from "./theme";
 import {
   FIBRES,
   FOLD_RINGS,
@@ -29,6 +31,12 @@ import {
   sleeveAt,
   sleeveColour,
   sleeveMesh,
+  MARK_CAGE_LINES,
+  MARK_CAGE_RING_POINTS,
+  MARK_CAGE_RINGS,
+  markCage,
+  twistMarkOn,
+  stretchLegend,
   stretchTop,
   stretchWords,
   twistTip,
@@ -367,6 +375,15 @@ describe("ui/README.md's words for the twisted tube", () => {
     expect(FOLD_WAVELENGTH_RADII, "the README says a fold is about the sleeve's radius long").toBe(1);
     expect(text).toContain("each about the sleeve's radius long");
   });
+  // rung J.7: the peer surfaces' words held to the code that makes them
+  it("names the cage, the plot's quantities and the event as the code has them", () => {
+    expect(text).toContain(`rings at both ends and between, ${WORDS[MARK_CAGE_LINES]!.toLowerCase()} lines along it`);
+    expect(MARK_CAGE_RINGS, "the README's rings: both ends and one between").toBe(3);
+    const opts = quantityOptions([], [{ name: "sleeve" }], null, null, [{ name: "sleeve:0", cable: "sleeve" }]);
+    for (const k of ["twist_angle:0", "twist_length:0"]) expect(text).toContain(`"${opts.find((o) => o.key === k)!.label}"`);
+    const e = { kind: "twist_slack", where: "sleeve/Ring", values: { segment: 0 } };
+    expect(text).toContain(`("${eventSentence(e)}", then its length, rest and slack)`);
+  });
   it("says what the colour is past the ramp's top and what the fibres are, as the code does", () => {
     // the first attempt said "the brightest past it", false on the light
     // ramp (#f08c00 to #4a0a2c, darkest at its top): sleeveColour clamps to
@@ -380,4 +397,65 @@ describe("ui/README.md's words for the twisted tube", () => {
   it("states that the folds are a drawing", () => {
     expect(text).toContain("**The folds are a drawing.**");
   });
+});
+
+// Rung J.7 (1.9.0): the legend says the tube's stretch scale beside the
+// cables' tension, the colours the view draws (sleeveColour) at its ends.
+describe("the legend's stretch scale (stretchLegend)", () => {
+  for (const [name, p] of Object.entries(PALETTES)) {
+    it(`runs the theme's ramp from no stretch to the top, slack in its colour, ${name}`, () => {
+      const l = stretchLegend([info], p)!;
+      expect(l.title).toBe("Twisted segment stretch");
+      // the bar's ends are the colours a sleeve is drawn in at a stretch of
+      // just over 1 and at the top (sleeveColour), the ramp's ends
+      expect(l.gradient.startsWith(`linear-gradient(to right, ${p.ramp[0]} 0.000%`)).toBe(true);
+      expect(l.gradient.endsWith(`${p.ramp[p.ramp.length - 1]} 100.000%)`)).toBe(true);
+      expect(sleeveColour(info, STRETCH_TOP, "tension", false, p).colour).toBe(rampAt(p.ramp, 1));
+      expect(l.ticks).toEqual(["1", String((1 + STRETCH_TOP) / 2), `top ${STRETCH_TOP}`]);
+      expect(l.means).toContain("the viewer's");
+      expect(l.slackColour).toBe(p.slack);
+      expect(sleeveColour(info, 0.99, "tension", false, p).colour).toBe(l.slackColour);
+    });
+  }
+  it("names the scene's max_stretch as its top, each one's where they differ, and is none for a run with none", () => {
+    const own = stretchLegend([{ ...info, max_stretch: 1.3 }], PALETTES.dark)!;
+    expect(own.ticks[2]).toBe("top 1.3");
+    expect(own.means).toContain("the scene's max_stretch");
+    const two = stretchLegend([{ ...info, max_stretch: 1.3 }, { ...info, cable: "other" }], PALETTES.dark)!;
+    expect(two.means).toBe(`length over rest length, to each one's top: ${info.cable} 1.3 (max_stretch), other ${STRETCH_TOP} (the viewer's)`);
+    expect(stretchLegend([], PALETTES.dark)).toBeNull();
+  });
+});
+
+// Rung J.7: a marked tube's cage (the selection's, the event's), lines
+// round the wall as a selected body's box is.
+describe("a marked tube's cage (markCage, twistMarkOn)", () => {
+  const a = at(0.5);
+  const r = 1.2 * (a.radius + foldPlan(a.slack, a.radius, a.reach).amplitude);
+  const cage = markCage(a, r);
+  it("rings at both tie points' places and between, lines along the axis between them, every point at the radius", () => {
+    expect(cage.length).toBe(6 * (MARK_CAGE_RINGS * MARK_CAGE_RING_POINTS + MARK_CAGE_LINES));
+    const zs = new Set<number>();
+    for (let k = 0; k < cage.length; k += 3) {
+      const d: V3 = [cage[k]! - a.centre[0], cage[k + 1]! - a.centre[1], cage[k + 2]! - a.centre[2]];
+      const z = d[0] * a.u[0] + d[1] * a.u[1] + d[2] * a.u[2];
+      const rho = Math.hypot(d[0] - z * a.u[0], d[1] - z * a.u[1], d[2] - z * a.u[2]);
+      expect(rho).toBeCloseTo(r, 12);
+      zs.add(Math.round(z * 1e9));
+    }
+    // the ends and the middle, nothing past either tie point
+    expect([...zs].sort((x, y) => x - y)).toEqual([a.za, (a.za + a.zb) / 2, a.zb].map((z) => Math.round(z * 1e9)));
+  });
+  for (const [name, p] of Object.entries(PALETTES)) {
+    it(`shows on every colour a tube is drawn in, the selection's and the event's, ${name}`, () => {
+      // the tube's colours: the slack's, the ramp's and the spread's (a scene's own)
+      for (const tube of [p.slack, ...p.ramp, ...colourSpread()]) {
+        for (const which of ["selection", "event"] as const) {
+          const m = twistMarkOn(p, which, tube);
+          expect(m.opacity).toBe(1);
+          expect(lineMarkHolds(p, m, which === "selection" ? p.selection : p.eventMark, tube, "tube"), `${which} on ${tube}`).toBe(true);
+        }
+      }
+    });
+  }
 });

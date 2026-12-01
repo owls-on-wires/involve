@@ -596,6 +596,27 @@ it. The server sends the twisted segments with the nodes
 turns (`/api/turns?twists=1`); an older server refuses the parameter,
 and the app draws the cord's line alone.
 
+**A twisted segment is carried by its cord.** It has no row or section of
+its own in Components: its cord's row lists it (its detail says
+"twisted", its title the segment's laid turns and radius), and that row's
+box shows and hides the tube with the cord. It is selected as its cord is,
+by a click on the tube, by the cord's row, or by Frame on its event: the
+tube is then marked by a cage of lines round its wall (rings at both ends
+and between, four lines along it) in the selection's colour, as a chosen
+body is by a box, and the read-out gives its twist in turns and its helix
+length after the cord's tension, the cord's one length being the
+helix's. Its twist (in turns) and its twisted length are quantities of the
+plot and columns of the CSV export, named by the cord ("sleeve: twist,
+turns", "sleeve: twisted length, mm"); the length's strip draws the rest
+length across it, under which the fabric is slack. Its slack is an event
+of its own, `twist_slack`, one a spell: the Events list and the track say
+it as a sentence ("cord sleeve's twisted segment 0 went slack: its helix
+shorter than its rest length", then its length, rest and slack), and
+choosing it marks the tube's cage in the event's colour and sleeves the
+whole of the cord's helix. The legend adds the stretch scale under the
+cables' tension: the ramp from a stretch of 1 to its top, and the slack
+colour.
+
 **Colours from the scene.** A scene may give a body, a cable or a
 spring its own `color` ("#rrggbb"), and the viewer draws it as given,
 on either theme, never lightened or darkened to suit the background. A

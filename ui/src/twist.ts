@@ -45,7 +45,7 @@ import type { NodeInfo } from "./api";
 import type { BodyPose } from "./rope";
 import { endAt } from "./spring";
 import { hexToRgb, type RGB } from "./tension";
-import { cableColour, deltaE, lit, litFactors, type CableColouring, type ColourUse, type Palette } from "./theme";
+import { cableColour, deltaE, lineMarkOn, lit, litFactors, type CableColouring, type ColourUse, type LineMark, type Palette } from "./theme";
 
 export type V3 = [number, number, number];
 
@@ -476,6 +476,72 @@ export function sleeveColour(t: Pick<TwistInfo, "color" | "max_stretch">, stretc
   const { top } = stretchTop(t);
   const fraction = Math.min(1, (stretch - 1) / (top - 1));
   return { colour: rampAt(p.ramp, fraction), source: "stretch", fraction, slack: false };
+}
+
+/** A marked tube's cage (rung J.7, 1.9.0): rings round the axis at
+ *  MARK_CAGE_RINGS stations from the first tie point's place to the
+ *  second's, and MARK_CAGE_LINES lines along the axis between the first
+ *  and the last ring, each at `radius` (the wall's drawn radius, its
+ *  folds' crests included, times the mark's margin).  The tube's mark as a
+ *  selected body's is a box of lines (viewer.ts markBox) and not a
+ *  see-through shell: a shell over a tube this wide covers the fabric it
+ *  marks (attempt 1's screenshot, the light theme: the sleeve under the
+ *  selection's and the event's shells one opaque blue).  Two points a
+ *  line segment, three numbers a point, the world as `a` is. */
+export function markCage(a: Pick<SleeveFrame, "centre" | "u" | "e1" | "e2" | "za" | "zb">, radius: number): number[] {
+  const out: number[] = [];
+  const at = (z: number, phi: number): V3 => add(add(a.centre, mul(a.u, z)), add(mul(a.e1, radius * Math.cos(phi)), mul(a.e2, radius * Math.sin(phi))));
+  for (let r = 0; r < MARK_CAGE_RINGS; r++) {
+    const z = a.za + ((a.zb - a.za) * r) / (MARK_CAGE_RINGS - 1);
+    for (let k = 0; k < MARK_CAGE_RING_POINTS; k++) out.push(...at(z, (TAU * k) / MARK_CAGE_RING_POINTS), ...at(z, (TAU * (k + 1)) / MARK_CAGE_RING_POINTS));
+  }
+  for (let k = 0; k < MARK_CAGE_LINES; k++) out.push(...at(a.za, (TAU * k) / MARK_CAGE_LINES), ...at(a.zb, (TAU * k) / MARK_CAGE_LINES));
+  return out;
+}
+
+/** A marked tube's cage colour (rung J.7): the theme's selection or
+ *  event colour, moved the least step that shows on the tube's colour
+ *  `tube` as drawn, opaque (lines, as a body's box), theme.ts lineMarkOn's
+ *  rule for a mark over a line. */
+export function twistMarkOn(p: Palette, which: "selection" | "event", tube: string): LineMark {
+  return lineMarkOn(p, which === "selection" ? p.selection : p.eventMark, tube, "tube", 1);
+}
+
+/** The cage's rings: one at each end and one between, so a tube seen
+ *  end on still shows a ring round it. */
+export const MARK_CAGE_RINGS = 3;
+/** The cage's lines along the axis: four, a quarter turn apart, so two
+ *  bound the tube on screen from any side but end on. */
+export const MARK_CAGE_LINES = 4;
+/** Chords a cage ring is drawn with (round at any size a tube is seen). */
+export const MARK_CAGE_RING_POINTS = 48;
+/** The cage's radius in the wall's drawn radii: off the wall, so its
+ *  lines are not hidden in the fibres', and close to it. */
+export const MARK_CAGE_RADII = 1.2;
+
+/** The legend's stretch scale (rung J.7, 1.9.0): a run with a twisted
+ *  segment draws it by its stretch on a scale of its own (`sleeveColour`),
+ *  and the legend says so beside the cables' tension, as the tension
+ *  scale says its own: the ramp from a stretch of 1 (no stretch) to its
+ *  top, the top's value and where it came from (the scene's `max_stretch`
+ *  or the viewer's STRETCH_TOP; a run whose segments' tops differ names
+ *  each), and the slack colour for a helix not longer than its rest
+ *  length, drawn as folds.  Null for a run with none. */
+export function stretchLegend(twists: readonly Pick<TwistInfo, "cable" | "max_stretch">[], p: Palette): { title: string; gradient: string; ticks: string[]; means: string; slack: string; slackColour: string } | null {
+  if (!twists.length) return null;
+  const tops = twists.map((t) => ({ cable: t.cable, ...stretchTop(t) }));
+  const same = tops.every((t) => t.top === tops[0]!.top && t.from === tops[0]!.from);
+  const stops = p.ramp.map((c, k) => `${c} ${((100 * k) / Math.max(p.ramp.length - 1, 1)).toFixed(3)}%`);
+  const first = tops[0]!;
+  const fromWords = (from: "scene" | "viewer"): string => (from === "scene" ? "the scene's max_stretch" : "the viewer's: no max_stretch given");
+  return {
+    title: "Twisted segment stretch",
+    gradient: `linear-gradient(to right, ${stops.join(", ")})`,
+    ticks: same ? [formatStretch(1), formatStretch((1 + first.top) / 2), `top ${formatStretch(first.top)}`] : ["1", "", "each one's top"],
+    means: same ? `length over rest length; the top ${fromWords(first.from)}, the ramp's last colour past it` : `length over rest length, to each one's top: ${tops.map((t) => `${t.cable} ${formatStretch(t.top)} (${t.from === "scene" ? "max_stretch" : "the viewer's"})`).join(", ")}`,
+    slack: "slack: the helix not longer than its rest length, drawn as folds",
+    slackColour: p.slack,
+  };
 }
 
 /** The fibres' two colours (`fibreColour`). */
