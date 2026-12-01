@@ -1,0 +1,45 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "The motor stalls with the pair twisted theta = k S / r = 1.019368 x 0.2103078 / 0.0005 = 428.762 rad (68.24 turns), `angle` within 0.001 rad",
+      "of": "angle[Motor]@last",
+      "expect": "428.762",
+      "tol": "0.001"
+    },
+    {
+      "says": "and the load lifted by L - S = 0.3 - 0.2103078 = 0.0896922 m, within 0.0000001 m",
+      "of": "q[Load]@first - q[Load]@last",
+      "expect": "0.0896922",
+      "tol": "0.0000001"
+    },
+    {
+      "says": "A stiff pair twisted as far would lift it L - sqrt(L^2 - (r theta)^2) = 0.3 - sqrt(0.09 - (0.0005 x 428.762)^2) = 0.0901410 m: the lift is that within 0.0005 m, the strings' stretch as their tension grows from 4.905 N to 7.00421 N, L0 (7.00421 - 4.905) / EA x P / S = 0.000449 m",
+      "of": "q[Load]@first - q[Load]@last",
+      "expect": "0.0901410",
+      "tol": "0.0005"
+    },
+    {
+      "says": "Each string carries m g sqrt(1 + k^2) / 2 = 7.00421 N, `tension` within 0.00001 N",
+      "of": "tension[a:0]@last",
+      "expect": "7.00421",
+      "tol": "0.00001"
+    },
+    {
+      "says": "The motor gives its whole stall torque, `motor_torque` 0.005 N m within 0.000000001 N m",
+      "of": "motor_torque[Motor]@last",
+      "expect": "0.005",
+      "tol": "0.000000001"
+    },
+    {
+      "says": "and that is the actuator's torque law, tau = m g r^2 theta / S: `motor_torque` times S over theta is m g r^2 = 9.81 x 0.0005^2 = 0.0000024525 N m within 0.000000000001 N m",
+      "of": "motor_torque[Motor]@last * (0.3 - (q[Load]@first - q[Load]@last)) / angle[Motor]@last",
+      "expect": "0.0000024525",
+      "tol": "0.000000000001"
+    }
+  ]
+}

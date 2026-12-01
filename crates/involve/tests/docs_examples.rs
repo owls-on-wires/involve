@@ -27,7 +27,14 @@
 //! `W`, `Q` as `X[BODY.x]`, and the cords' points `x[CORD:K.y]` (the K-th
 //! point of that cord).  FRAME is `first`, `last` or `t=SECONDS` (a frame's
 //! time); `max(ARRAY[NAME])` and `min(...)` are over every frame, and
-//! `max(ARRAY[NAME] from SECONDS)` over the frames from that time on.  These
+//! `max(ARRAY[NAME] from SECONDS)` over the frames from that time on.  In a
+//! run with a twisted segment (rung J.8, 1.9.0) `twist_angle[CORD:K]` and
+//! `twist_length[CORD:K]` too, and three reads of a time: `at_min(ARRAY[NAME])`,
+//! the time of the column's least, at the vertex of the parabola through the
+//! least frame and its two neighbours; `first_below(ARRAY[NAME], X)` and
+//! `last_below(ARRAY[NAME], X)`, the times where the column first falls under X
+//! and last comes back over it, each linear between the two frames either side
+//! (a slack window's edges, read between frames, not at them).  These
 //! combine with numbers, `+ - * /` and brackets.
 
 #![allow(
@@ -149,6 +156,11 @@ const TENDON_COLUMNS: [(&str, &str); 14] = [
 const SPRING_COLUMNS: [(&str, &str); 2] =
     [("spring_force", "springs"), ("spring_length", "springs")];
 
+/// `tendon.npz`'s twisted segments' arrays (rung J.4, 1.9.0), written only by
+/// a run with a twisted segment, and the meta list that names their columns
+/// (rung J.8: the examples 11 and 12 read them).
+const TWIST_COLUMNS: [(&str, &str); 2] = [("twist_angle", "twists"), ("twist_length", "twists")];
+
 /// `trajectory.npz`'s arrays a claim may read, besides `x`.
 const TRAJECTORY: [&str; 6] = ["X", "V", "W", "Q", "angle", "motor_torque"];
 
@@ -175,6 +187,17 @@ impl Outputs {
                 continue;
             };
             assert!(sprung, "tendon.npz has {a} and its meta names no springs");
+            arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
+            columns.insert(a.to_string(), names(&meta, key));
+        }
+        // the twisted segments' arrays (rung J.8), only in a run with one: both or neither
+        let twisted = meta.get("twists").is_some();
+        for (a, key) in TWIST_COLUMNS {
+            let Ok(arr) = z.array(a) else {
+                assert!(!twisted, "tendon.npz names twists and has no {a}");
+                continue;
+            };
+            assert!(twisted, "tendon.npz has {a} and its meta names no twists");
             arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
             columns.insert(a.to_string(), names(&meta, key));
         }
@@ -379,6 +402,24 @@ impl Expr<'_> {
     fn quantity(&mut self) -> f64 {
         let save = self.i;
         let w = self.word();
+        if matches!(w.as_str(), "at_min" | "first_below" | "last_below")
+            && self.peek() == Some(b'(')
+        {
+            self.i += 1;
+            let (array, name) = self.column();
+            let xs = self.out.series(&array, &name);
+            let t = &self.out.t;
+            let at = if w == "at_min" {
+                self.eat(b')');
+                at_min(&xs, t)
+            } else {
+                self.eat(b',');
+                let x = self.sum();
+                self.eat(b')');
+                crossing(&xs, t, x, w == "first_below")
+            };
+            return at;
+        }
         if (w == "max" || w == "min") && self.peek() == Some(b'(') {
             self.i += 1;
             let (array, name) = self.column();
@@ -415,6 +456,46 @@ impl Expr<'_> {
         let spec = std::str::from_utf8(&self.s[start..self.i]).unwrap();
         self.out.series(&array, &name)[self.out.frame(spec)]
     }
+}
+
+/// The time of `xs`' least (rung J.8): the vertex of the parabola through
+/// its least frame and the frames either side, frames evenly spaced; at a
+/// first or last frame, that frame's time.
+fn at_min(xs: &[f64], t: &[f64]) -> f64 {
+    let least = (0..xs.len())
+        .min_by(|i, j| xs[*i].total_cmp(&xs[*j]))
+        .unwrap();
+    if least == 0 || least + 1 == xs.len() {
+        return t[least];
+    }
+    let (before, at, after) = (xs[least - 1], xs[least], xs[least + 1]);
+    let curve = before - 2.0 * at + after;
+    assert!(
+        curve > 0.0,
+        "at_min: the least at {} s is not a vertex",
+        t[least]
+    );
+    t[least] + (t[least + 1] - t[least]) * (before - after) / (2.0 * curve)
+}
+
+/// The time where `xs` first falls under `x` (`first`) or last comes back
+/// over it, linear between the frame before and the frame after (rung J.8).
+fn crossing(xs: &[f64], t: &[f64], x: f64, first: bool) -> f64 {
+    let under: Vec<usize> = (0..xs.len()).filter(|k| xs[*k] < x).collect();
+    let (Some(&lo), Some(&hi)) = (under.first(), under.last()) else {
+        panic!("the column never falls under {x}")
+    };
+    let (a, b) = if first {
+        assert!(lo > 0, "the column is under {x} from the first frame");
+        (lo - 1, lo)
+    } else {
+        assert!(
+            hi + 1 < xs.len(),
+            "the column is under {x} at the last frame"
+        );
+        (hi, hi + 1)
+    };
+    t[a] + (t[b] - t[a]) * (xs[a] - x) / (xs[a] - xs[b])
 }
 
 /// `text` with every run of white space one space: the page wraps its
@@ -779,13 +860,41 @@ fn a_claims_quantity_is_read_as_written() {
     assert_eq!(e("1e-3 * 1000"), 1.0);
     assert_eq!(e("max(q[A] from 0.5) - min(q[A] from 0.5)"), 2.0);
     assert_eq!(e("min(q[B|] from 1)"), 5.0);
+    // rung J.8: the times a column crosses a value and has its least
+    let mut arrays = BTreeMap::new();
+    let mut columns = BTreeMap::new();
+    // y = (t - 0.3)^2 - 0.01 over t = 0, 0.1, ..., 0.6: under 0 between 0.2 and 0.4
+    let ts: Vec<f64> = (0..7).map(|k| f64::from(k) / 10.0).collect();
+    let ys: Vec<f64> = ts.iter().map(|t| (t - 0.3) * (t - 0.3) - 0.01).collect();
+    arrays.insert("rest".to_string(), (vec![7, 1], ys));
+    columns.insert("rest".to_string(), vec!["c:0".to_string()]);
+    let out = Outputs {
+        arrays,
+        columns,
+        t: ts,
+    };
+    let e = |s: &str| Expr::eval(s, &out);
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-12;
+    // under -0.005: from (0.2, 0) to (0.3, -0.01) it crosses at 0.25, back at 0.35
+    assert!(near(e("first_below(rest[c:0], -0.005)"), 0.25));
+    assert!(near(e("last_below(rest[c:0], 0 - 0.005)"), 0.35));
+    // the parabola's vertex, on a frame and off the frames' grid
+    assert!(near(e("at_min(rest[c:0])"), 0.3));
+    let ts: Vec<f64> = (0..7).map(|k| f64::from(k) / 10.0).collect();
+    let ys: Vec<f64> = ts.iter().map(|t| (t - 0.33) * (t - 0.33)).collect();
+    let out = Outputs {
+        arrays: BTreeMap::from([("rest".to_string(), (vec![7, 1], ys))]),
+        columns: BTreeMap::from([("rest".to_string(), vec!["c:0".to_string()])]),
+        t: ts,
+    };
+    assert!(near(Expr::eval("at_min(rest[c:0])", &out), 0.33));
 }
 
 /// The sections of `docs/scene-format.md` whose required fields a maker
 /// writes in a tendon scene; the particle solver's `cables[]` and a
 /// motor's `current` line (read for monitors the tendon mode has not) are
 /// left out.
-const MAKERS_SECTIONS: [&str; 12] = [
+const MAKERS_SECTIONS: [&str; 13] = [
     "The document",
     "acknowledged[]",
     "bodies[]",
@@ -797,6 +906,7 @@ const MAKERS_SECTIONS: [&str; 12] = [
     "tendons",
     "tendons.cables[]",
     "tendons.cables[].nodes[]",
+    "tendons.cables[].nodes[].twist",
     "tendons.joints[]",
 ];
 
@@ -885,4 +995,225 @@ fn the_sketch_to_fields_names_every_field_a_maker_must_set() {
         required.len(),
         MAKERS_FIELDS.len()
     );
+}
+
+// -- rung J.8 (1.9.0): the twisted segment's examples, derived from their scenes ------------------
+
+/// `v`'s member at `path` (object keys, or list indices as numbers).
+fn at<'a>(v: &'a Json, path: &[&str]) -> &'a Json {
+    path.iter().fold(v, |v, k| match (v, k.parse::<usize>()) {
+        (Json::Array(xs), Ok(i)) => &xs[i],
+        _ => v
+            .get(k)
+            .unwrap_or_else(|| panic!("no {k} in {}", v.brief())),
+    })
+}
+
+fn f(v: &Json, path: &[&str]) -> f64 {
+    at(v, path)
+        .as_f64()
+        .unwrap_or_else(|| panic!("{path:?} is not a number"))
+}
+
+/// An example's scene and its claims' `expect`s, in order.
+fn scene_and_expects(name: &str) -> (Json, Vec<String>) {
+    let dir = examples_dir().join(name);
+    let scene = loads(&std::fs::read_to_string(dir.join("scene.json")).unwrap()).unwrap();
+    let claims = loads(&std::fs::read_to_string(dir.join("claims.json")).unwrap()).unwrap();
+    let Some(Json::Array(cs)) = claims.get("claims") else {
+        panic!("{name}: no claims")
+    };
+    let expects = cs.iter().map(|c| number(c, "expect").0).collect();
+    (scene, expects)
+}
+
+/// `x` as `s` writes it: to `s`'s decimals, the same digits (a derived
+/// number the page and `claims.json` round, never one they transcribe).
+fn rounds_to(what: &str, x: f64, s: &str) {
+    let d = s.split_once('.').map_or(0, |(_, frac)| frac.len());
+    assert_eq!(
+        format!("{x:.d$}"),
+        s,
+        "{what}: derived {x}, written {s} (to {d} decimals)"
+    );
+}
+
+/// docs/examples/11-twisted-string: the motor stalls where its stall
+/// torque meets the pair's torque law, tau = m g r^2 theta / S (the
+/// twisted string actuator's statics, Palli et al. 2013, with the load
+/// still: the two strings' axial pulls, 2 T S / P, carry m g).  So
+/// k = r theta / S = tau / (m g r), each string's tension
+/// T = m g sqrt(1 + k^2) / 2, its helix P = L0 (1 + T / EA) (L0 the rest
+/// length the pretension leaves of the laid L), S = P / sqrt(1 + k^2),
+/// theta = k S / r and the lift L - S, every number from the scene; and
+/// the stiff pair's lift at that theta, L - sqrt(L^2 - (r theta)^2), off the
+/// run's by the stretch, L0 (T - T0) / EA x P / S, under the claim's
+/// tolerance.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the actuator's closed form in its symbols, as the page writes it"
+)]
+fn the_twisted_strings_lift_and_torque_are_derived_from_its_scene() {
+    let (sc, ex) = scene_and_expects("11-twisted-string");
+    let tau = f(&sc, &["drives", "0", "stall_torque"]);
+    let m = f(&sc, &["bodies", "1", "mass"]);
+    let g = -f(&sc, &["scenario", "gravity", "2"]);
+    let cord = at(&sc, &["tendons", "cables", "0"]);
+    let (ea, t0) = (f(cord, &["EA"]), f(cord, &["pretension"]));
+    let r = f(cord, &["nodes", "0", "twist", "radius"]);
+    // the laid length: the load's tie point straight below the motor's
+    let l = -f(&sc, &["bodies", "1", "position", "2"]);
+    // both strands alike: the second is the first across the axis
+    let other = at(&sc, &["tendons", "cables", "1"]);
+    assert_eq!(f(other, &["nodes", "0", "twist", "radius"]), r);
+    assert_eq!(
+        f(other, &["nodes", "0", "point", "0"]),
+        -f(cord, &["nodes", "0", "point", "0"])
+    );
+    assert_eq!((f(other, &["EA"]), f(other, &["pretension"])), (ea, t0));
+    assert!(
+        (2.0 * t0 - m * g).abs() < 1e-12,
+        "the pair is laid carrying the load"
+    );
+    let l0 = l / (1.0 + t0 / ea);
+    let k = tau / (m * g * r);
+    let c = k.hypot(1.0);
+    let t = m * g * c / 2.0;
+    let p = l0 * (1.0 + t / ea);
+    let s = p / c;
+    let theta = k * s / r;
+    let lift = l - s;
+    // the claims, in claims.json's order
+    rounds_to("theta", theta, &ex[0]);
+    rounds_to("the lift", lift, &ex[1]);
+    let theta_said: f64 = ex[0].parse().unwrap();
+    let stiff = l - (l * l - (r * theta_said).powi(2)).sqrt();
+    rounds_to("the stiff pair's lift", stiff, &ex[2]);
+    let stretch = l0 * (t - t0) / ea * p / s;
+    let tol: f64 = "0.0005".parse().unwrap();
+    assert!(
+        (stiff - lift).abs() <= tol && (stiff - lift - stretch).abs() < 1e-5,
+        "the stiff lift {stiff} is off the run's {lift} by {}, the stretch {stretch}",
+        stiff - lift
+    );
+    rounds_to("each string's tension", t, &ex[3]);
+    rounds_to("the motor's torque", tau, &ex[4]);
+    rounds_to("m g r^2", m * g * r * r, &ex[5]);
+    let page = flat(&page());
+    for said in [
+        format!("k S / r = {k:.6} x {s:.7} / {r}"),
+        format!("({:.2} turns)", theta / std::f64::consts::TAU),
+        format!("L0 = {l} / (1 + {t0} / {ea}) = {l0:.7} m"),
+    ] {
+        assert!(
+            page.contains(&said),
+            "building-scenes.md does not say {said:?}"
+        );
+    }
+    println!(
+        "11-twisted-string: k {k:.6}, T {t:.5} N, P {p:.7} m, S {s:.7} m, theta {theta:.3} rad \
+         ({:.2} turns), lift {lift:.7} m (stiff {stiff:.7} m, the stretch {stretch:.6} m), \
+         m g r^2 {:.4e} N m",
+        theta / std::f64::consts::TAU,
+        m * g * r * r
+    );
+}
+
+/// docs/examples/12-sheath: the ring's turn and the tip's reach are each
+/// linear in the stroke's share u (two-row tables over the run's whole
+/// duration, so u is t), so the helix's square P(u)^2 = (S0 + a u)^2 +
+/// r^2 (theta0 + b u)^2 is a quadratic A u^2 + B u + C: the slack window's
+/// edges are its roots against L0^2, its deepest point its vertex -B / 2 A,
+/// in closed form from the scene's numbers (goal-v1.9.0's sheath: r 13.67
+/// mm, slack from 0.196 to 0.674 of the stroke, 59.1 mm deep at 0.435).
+#[test]
+fn the_sheaths_slack_window_is_derived_from_its_scene() {
+    let (sc, ex) = scene_and_expects("12-sheath");
+    let cord = at(&sc, &["tendons", "cables", "0"]);
+    let (ea, t0) = (f(cord, &["EA"]), f(cord, &["pretension"]));
+    let tw = at(cord, &["nodes", "0", "twist"]);
+    let (r, n0) = (f(tw, &["radius"]), f(tw, &["turns"]));
+    // the two tie points at one place across the axis z, the tip's along it
+    assert_eq!(
+        common_point(cord, 0),
+        common_point(cord, 1),
+        "the ends are tied at one place across the axis"
+    );
+    let s0 = f(&sc, &["bodies", "1", "position", "2"]);
+    let duration = f(&sc, &["scenario", "duration"]);
+    let table = |k: &str| {
+        let rows = at(&sc, &["drives", k, "angle"]);
+        let Json::Array(rows) = rows else {
+            panic!("a table")
+        };
+        assert_eq!(rows.len(), 2, "a two-row table: linear in u");
+        let (a, b) = (&rows[0], &rows[1]);
+        assert_eq!((f(a, &["0"]), f(a, &["1"])), (0.0, 0.0));
+        assert_eq!(f(b, &["0"]), duration, "the table spans the run: u is t");
+        f(b, &["1"])
+    };
+    let (turn, reach) = (table("0"), table("1"));
+    let theta0 = std::f64::consts::TAU * n0;
+    assert!(
+        (theta0 + turn).abs() < 1e-6,
+        "the ring untwists the sleeve whole: {theta0} + {turn}"
+    );
+    let stretch0 = 1.0 + t0 / ea;
+    let p0 = s0.hypot(r * theta0);
+    let l0 = p0 / stretch0;
+    let (a, b) = (reach, turn);
+    let qa = a * a + r * r * b * b;
+    let qb = 2.0 * (s0 * a + r * r * theta0 * b);
+    let qc = s0 * s0 + r * r * theta0 * theta0;
+    let disc = (qb * qb - 4.0 * qa * (qc - l0 * l0)).sqrt();
+    let (u1, u2) = ((-qb - disc) / (2.0 * qa), (-qb + disc) / (2.0 * qa));
+    let us = -qb / (2.0 * qa);
+    let depth = l0 - (qc - qb * qb / (4.0 * qa)).sqrt();
+    let s1 = s0 + reach;
+    // the claims, in claims.json's order
+    rounds_to("the stowed helix", p0, &ex[0]);
+    rounds_to("the rest length", l0, &ex[1]);
+    rounds_to("the window's start", u1, &ex[2]);
+    rounds_to("the window's end", u2, &ex[3]);
+    rounds_to("the slackest share", us, &ex[4]);
+    rounds_to("the depth", depth, &ex[5]);
+    rounds_to("the end's tension", ea * (s1 / l0 - 1.0), &ex[6]);
+    // the batch's numbers, as the page states them, each from the scene
+    rounds_to("the stowed stretch", stretch0, "1.15");
+    rounds_to("the extended stretch", s1 / l0, "1.28");
+    let page = flat(&page());
+    let at_recipe = page
+        .find("### A twisted sleeve, whole")
+        .expect("building-scenes.md has the recipe \"A twisted sleeve, whole\"");
+    let recipe = &page[at_recipe..];
+    let recipe = &recipe[..recipe[4..].find("## ").map_or(recipe.len(), |e| e + 4)];
+    for said in [
+        "`examples/12-sheath/`".to_string(),
+        format!("r = {:.2} mm", r * 1000.0),
+        format!("{u1:.3} to {u2:.3} of the stroke"),
+        format!("{:.1} mm deep at {us:.3}", depth * 1000.0),
+        // the ring's holding torque stowed, T r^2 theta / P
+        format!("= {:.4} N m", t0 * r * r * theta0 / p0),
+    ] {
+        assert!(
+            recipe.contains(&said),
+            "building-scenes.md's \"A twisted sleeve, whole\" does not say {said:?}"
+        );
+    }
+    println!(
+        "12-sheath: r {:.2} mm, P0 {p0:.7} m, L0 {l0:.7} m, slack from {u1:.4} to {u2:.4} of the \
+         stroke, {:.2} mm deep at {us:.4}; the end's stretch {:.4}",
+        r * 1000.0,
+        depth * 1000.0,
+        s1 / l0
+    );
+}
+
+/// The `point` of the cord's node `k`, as numbers.
+fn common_point(cord: &Json, k: usize) -> Vec<f64> {
+    let Json::Array(xs) = at(cord, &["nodes", &k.to_string(), "point"]) else {
+        panic!("a point")
+    };
+    xs.iter().map(|x| x.as_f64().unwrap()).collect()
 }

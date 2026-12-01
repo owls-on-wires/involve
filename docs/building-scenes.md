@@ -910,6 +910,23 @@ not because you need them.
   travel, `min_length` to `max_length`, is judged by the design check
   and the run. "A return spring, whole" below builds one
   (`examples/10-spring/`).
+- **A twisted-string actuator.** A motor on a `hinge` twists a pair of
+  strings whose far ends hold a load on a `slide` along the motor's
+  axis (step 4's motor, step 1's weight): each string is a cord whose
+  first `end` node, on the motor, carries a `twist` (`model.md`,
+  "Twisted segments"), its `radius` the string's and its `axis` the
+  motor's. The strings' helix shortens as the motor turns, by L -
+  sqrt(L^2 - (r theta)^2) for stiff strings, and the motor holds F r^2
+  theta / S against the load F. "A twisted string, whole" below builds
+  one (`examples/11-twisted-string/`).
+- **A twisted sleeve.** A fabric sleeve bonded round a ring at one end
+  and closed over a tip at the other, twisted round what it covers:
+  one cord of two `end` nodes, the ring's carrying the `twist` with the
+  turns laid and the fabric's radius, the cord's `EA` the fabric's and
+  its `pretension` the stretch it is laid at. The run gives its pull,
+  the ring's torque and where it goes slack; the design check holds its
+  stretch to a `max_stretch`. "A twisted sleeve, whole" below builds
+  one (`examples/12-sheath/`).
 - **An arm.** Step 6's chain of `hinge` or `driven` bodies on `parent`s,
   lifted by cords from drums (step 5) over `wrap` pulleys coaxial with
   the joints: a cord over a pulley of radius r at a joint changes length
@@ -1154,6 +1171,232 @@ design check: 1 refuse, 0 warn, 0 noted (17 poses)
 refused to start: the design check found 1 REFUSE finding(s)
 ```
 
+### A twisted string, whole
+
+The sketch: a small DC motor, its stall torque 5 mN m and its no-load
+speed 1000 rad/s, its shaft pointing down, twists a pair of strings 1 mm
+across whose far ends hold a 1 kg load on a vertical slide 300 mm
+below. A twisted-string actuator: no gearbox, the strings are the
+reduction. Each string's centre runs on a helix of the string's radius,
+r = 0.5 mm, about the pair's axis, so each is a cord tied at its own
+side of the shaft and of the load, its first node carrying a `twist`
+of that radius about the motor's axis. They are laid untwisted (no
+`turns`), each at the pretension that carries half the load, m g / 2 =
+4.905 N, so the load starts at rest; with an `EA` of 2000 N each, the
+rest length the pretension leaves is L0 = 0.3 / (1 + 4.905 / 2000) =
+0.2992661 m. The example is `examples/11-twisted-string/`.
+
+The fields: the motor is a `hinge` with an `inertia` (its rotor's: a
+motor does not give the motion, so the body needs something to turn)
+and a `motor` drive with no `duty` table (full duty from the start).
+Each string is a cord of two `end` nodes, the motor's carrying the
+`twist`: its `radius`, its `axis` in the motor's frame and no `point`
+(the axis through the motor's origin), while the node's own `point` is
+where the string is tied, off the axis. A scene with a `twist` is
+version 6 of the format (`scene-format.md`). The run writes each
+string's twist angle and helix length in `tendon.npz`, `twist_angle`
+and `twist_length` (`outputs.md`). The strings' `damping` and the
+motor's torque line settle the run.
+
+`examples/11-twisted-string/scene.json`:
+
+```json
+{
+  "involve_scene": 6,
+  "bodies": [
+    {"name": "Motor", "kind": "hinge", "axis": [0, 0, 1], "mass": 0.02,
+     "inertia": [[2e-7, 0, 0], [0, 2e-7, 0], [0, 0, 2e-7]]},
+    {"name": "Load", "kind": "slide", "position": [0, 0, -0.3],
+     "axis": [0, 0, -1], "mass": 1}
+  ],
+  "drives": [
+    {"body": "Motor", "type": "motor", "stall_torque": 0.005,
+     "noload_speed": 1000}
+  ],
+  "scenario": {"gravity": [0, 0, -9.81], "duration": 4, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "a", "EA": 2000, "diameter": 0.001, "damping": 0.01,
+       "pretension": 4.905,
+       "nodes": [
+         {"type": "end", "body": "Motor", "point": [0.0005, 0, 0],
+          "twist": {"radius": 0.0005, "axis": [0, 0, 1]}},
+         {"type": "end", "body": "Load", "point": [0.0005, 0, 0]}
+       ]},
+      {"name": "b", "EA": 2000, "diameter": 0.001, "damping": 0.01,
+       "pretension": 4.905,
+       "nodes": [
+         {"type": "end", "body": "Motor", "point": [-0.0005, 0, 0],
+          "twist": {"radius": 0.0005, "axis": [0, 0, 1]}},
+         {"type": "end", "body": "Load", "point": [-0.0005, 0, 0]}
+       ]}
+    ],
+    "settings": {"step": 0.0001}
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/11-twisted-string/scene.json
+involve run docs/examples/11-twisted-string/scene.json --out twisted-run
+```
+
+The check passes with no finding, and the run gives no event. The
+motor spins up, twists the pair, lifts the load and slows as the
+strings' torque grows, until it stalls with the load held still: there
+its torque is its stall torque tau, and each string's pull along the
+axis, T S / P (S the reach between the strings' ends along the axis,
+P the helix), carries half the load. The pair's torque on the motor,
+2 T r^2 theta / P, is then the actuator's torque law, tau = m g r^2
+theta / S, so k = r theta / S = tau / (m g r) = 0.005 / (9.81 x 0.0005)
+= 1.019368, each helix is P = S sqrt(1 + k^2), the strings stretch to
+P = L0 (1 + T / EA) and S = P / sqrt(1 + k^2) = 0.2103078 m:
+
+- The motor stalls with the pair twisted theta = k S / r = 1.019368 x
+  0.2103078 / 0.0005 = 428.762 rad (68.24 turns), `angle` within 0.001
+  rad (`angle[Motor]@last`),
+- and the load lifted by L - S = 0.3 - 0.2103078 = 0.0896922 m, within
+  0.0000001 m (`q[Load]@first - q[Load]@last`: the slide's axis points
+  down).
+- A stiff pair twisted as far would lift it L - sqrt(L^2 - (r theta)^2)
+  = 0.3 - sqrt(0.09 - (0.0005 x 428.762)^2) = 0.0901410 m: the lift is
+  that within 0.0005 m, the strings' stretch as their tension grows from
+  4.905 N to 7.00421 N, L0 (7.00421 - 4.905) / EA x P / S = 0.000449 m.
+- Each string carries m g sqrt(1 + k^2) / 2 = 7.00421 N, `tension`
+  within 0.00001 N (`tension[a:0]@last`).
+- The motor gives its whole stall torque, `motor_torque` 0.005 N m
+  within 0.000000001 N m (`motor_torque[Motor]@last`),
+- and that is the actuator's torque law, tau = m g r^2 theta / S:
+  `motor_torque` times S over theta is m g r^2 = 9.81 x 0.0005^2 =
+  0.0000024525 N m within 0.000000000001 N m.
+
+A heavier load or a stronger motor moves the stall along the same law:
+the twist at the stall grows with tau / (m g r), and the lift with it,
+toward the whole reach as the helix lies flat. The model holds the
+twist's radius at the string's whatever the twist: a real pair's
+strands bed into each other and, twisted far, coil on themselves, which
+the model does not.
+
+### A twisted sleeve, whole
+
+The sketch: a stretch-fabric sleeve covers a telescoping blade. Its open
+end is bonded round a ring on the hilt that turns, its closed end sits
+over the blade's tip. Stowed, the tip is 168 mm from the ring and the
+fabric is twisted 10.8 turns round the stack inside the hilt; extending,
+the ring turns back 10.8 turns while the tip runs out 881.6 mm, both
+linear in the stroke, so the fabric is untwisted when the blade is out.
+The fabric is 820 mm long relaxed and stretched 1.15 stowed and 1.28
+out. Its twist radius, the cylinder the fibre lies on, comes from the
+stowed stretch: r = sqrt((1.15 x 820)^2 - 168^2) / (2 pi x 10.8) mm,
+r = 13.67 mm, written to the scene's 7 digits, 0.0136743 m. The example
+is `examples/12-sheath/`, the stroke the twisted segment was built for
+(1.9.0).
+
+The fields: the ring is a `hinge` and the tip a `slide`, each given its
+motion by an `angle` table from 0 to 1 s, so the stroke's share u is
+the time; a body whose motion a table gives needs no `mass`
+(`model.md`, "Bodies and their joints"), and the sleeve's run is its
+kinematics and its law. The sleeve is one cord of two `end` nodes, both
+tied at r across the axis, the ring's carrying the `twist`: 10.8
+`turns`, the `radius`, the `axis` z and a `max_stretch` of 1.3 that the
+design check holds the fabric to. Its `EA` is the fabric's, 15 N, and
+its `pretension`, 2.25 N, lays it at the stowed stretch, 1 + 2.25 / 15.
+`"design_check": true` makes the run enforce the check.
+
+`examples/12-sheath/scene.json`:
+
+```json
+{
+  "involve_scene": 6,
+  "design_check": true,
+  "bodies": [
+    {"name": "Ring", "kind": "hinge", "axis": [0, 0, 1]},
+    {"name": "Tip", "kind": "slide", "position": [0, 0, 0.168],
+     "axis": [0, 0, 1]}
+  ],
+  "drives": [
+    {"body": "Ring", "type": "angle", "angle": [[0, 0], [1, -67.8584013]]},
+    {"body": "Tip", "type": "angle", "angle": [[0, 0], [1, 0.8816]]}
+  ],
+  "scenario": {"duration": 1, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "sleeve", "EA": 15, "diameter": 0.0004, "pretension": 2.25,
+       "nodes": [
+         {"type": "end", "body": "Ring", "point": [0.0136743, 0, 0],
+          "twist": {"radius": 0.0136743, "turns": 10.8, "axis": [0, 0, 1],
+                    "max_stretch": 1.3}},
+         {"type": "end", "body": "Tip", "point": [0.0136743, 0, 0]}
+       ]}
+    ],
+    "settings": {"step": 0.0005}
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/12-sheath/scene.json
+involve run docs/examples/12-sheath/scene.json --out sheath-run
+```
+
+The check passes with no finding and notes where the poses it judges
+find the sleeve slack; the run gives one `twist_slack` event, on the
+ring, when the sleeve goes slack. With the reach S = S0 + a u and the
+twist theta = 2 pi n0 + b u both linear in u (a = 0.8816 m, b =
+-67.8584013 rad), the helix's square P(u)^2 = S^2 + (r theta)^2 is a
+quadratic in u, under L0^2 between its two roots: the sleeve is slack
+from 0.196 to 0.674 of the stroke, 59.1 mm deep at 0.435, and taut at
+both ends.
+
+- Stowed, the fibre's helix is sqrt(S0^2 + (2 pi r n0)^2) =
+  sqrt(0.168^2 + (2 pi x 0.0136743 x 10.8)^2) = 0.943 m, `twist_length`
+  within 0.000002 m (`twist_length[sleeve:0]@first`),
+- and the pretension's stretch, 1 + 2.25 / 15 = 1.15, lays the fabric's
+  relaxed length at 0.943 / 1.15 = 0.82 m, `rest` within 0.000002 m
+  (`rest[sleeve:0]@first`).
+- The sleeve goes slack at u1 = 0.1964 of the stroke, where the helix
+  falls under the rest length (`first_below`, between frames), within
+  0.0001 (`first_below(twist_length[sleeve:0], rest[sleeve:0]@first)`),
+- and comes taut again at u2 = 0.6739, within 0.0001
+  (`last_below(twist_length[sleeve:0], rest[sleeve:0]@first)`).
+- It is slackest at u* = 0.4352 (`at_min`), within 0.0001
+  (`at_min(twist_length[sleeve:0])`),
+- by L0 - P(u*) = 0.05907 m of fabric, within 0.00005 m (`rest[sleeve:0]@first
+  - min(twist_length[sleeve:0])`).
+- Fully out and untwisted, the helix is the reach, 0.168 + 0.8816 =
+  1.0496 m, a stretch of 1.28, and the sleeve pulls EA (1.28 - 1) = 4.2
+  N, `tension` within 0.0001 N (`tension[sleeve:0]@last`).
+
+While it is slack the sleeve pulls nothing and the ring turns free of
+it; stowed, the ring's drive holds the twist's torque, T r^2 theta / P =
+2.25 x 0.0136743^2 x 67.8584 / 0.943 = 0.0303 N m. Where the slack
+fabric gathers is not the run's: the run gives the slack length, and
+the viewer draws it as folds at the ring's end by its convention
+(`viewer.md`).
+
+With a `max_stretch` of 1.25, under the 1.28 the stroke reaches,
+`involve check` exits 2 with a `twist` REFUSE at the stroke's end, and
+`involve run` refuses to start. `involve check scene.json`, run in a
+copy of the example's folder with the `max_stretch` changed, prints
+this, the whole of it (the last line on stderr, the rest on stdout):
+
+```
+scene.json: the start checks pass (path_invalid, guides_on_mesh)
+design check: 1 refuse, 0 warn, 0 noted (17 poses)
+  level   class  region               t (s)  reason
+  REFUSE  twist  sleeve/segment 0    1.0000  cable sleeve's twisted segment is stretched 1.2800 at t = 1.0000 s of the stroke (its helix 1049.600 mm over its rest length 820.002 mm), past its max_stretch 1.25 (the model does not hold a cord to its stretch: a run would go past what the fabric or string allows)
+          -> a rest length of at least 839.680 mm (less pretension, or slack, at the lay), fewer turns or less reach there, or a max_stretch of at least 1.2800
+  note: stroke: rest and 16 poses over 0 - 1 s; drives: Ring (angle), Tip (angle)
+  note: twist sleeve/segment 0 is slack at 7 of the 17 poses judged, t = 0.2500 to 0.6250 s: its helix shorter than its rest length 820.002 mm, by up to 59.069 mm at t = 0.4375 s (the fabric or string bunches there; a run's twist_slack event says when)
+refused to start: the design check found 1 REFUSE finding(s)
+```
+
 ## Reading a scene back
 
 - A packed scene (`.iscene`) or run (`.isim`) is a zip archive:
@@ -1209,7 +1452,10 @@ default, which `scene-format.md` gives.
   `wrap` (`point` on the axis, `axis`, `radius` to the cord's centre,
   `turns` for whole turns round it). Choose each wrap's `axis` sign so
   the cord turns positively about it going from the first node to the
-  last, and check the side by `theta` (step 2).
+  last, and check the side by `theta` (step 2). A cord twisted about an
+  axis between two parts (a twisted string, a fabric sleeve) is a route
+  of two `end` nodes, the first with a `twist`: its `radius` and `axis`,
+  and its `turns` laid at the start ("A twisted string, whole").
 - **Is there a drum?** A `drum` node is the first or last of the route,
   with its `axis`, its `radius` to the cord's centre and `wound`, the
   angle wound on at the start (required: a drum with nothing wound is

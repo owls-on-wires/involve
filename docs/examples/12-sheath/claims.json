@@ -1,0 +1,90 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": ["twist_slack sleeve/Ring"],
+  "claims": [
+    {
+      "says": "Stowed, the fibre's helix is sqrt(S0^2 + (2 pi r n0)^2) = sqrt(0.168^2 + (2 pi x 0.0136743 x 10.8)^2) = 0.943 m, `twist_length` within 0.000002 m",
+      "of": "twist_length[sleeve:0]@first",
+      "expect": "0.943",
+      "tol": "0.000002"
+    },
+    {
+      "says": "and the pretension's stretch, 1 + 2.25 / 15 = 1.15, lays the fabric's relaxed length at 0.943 / 1.15 = 0.82 m, `rest` within 0.000002 m",
+      "of": "rest[sleeve:0]@first",
+      "expect": "0.82",
+      "tol": "0.000002"
+    },
+    {
+      "says": "The sleeve goes slack at u1 = 0.1964 of the stroke, where the helix falls under the rest length (`first_below`, between frames), within 0.0001",
+      "of": "first_below(twist_length[sleeve:0], rest[sleeve:0]@first)",
+      "expect": "0.1964",
+      "tol": "0.0001"
+    },
+    {
+      "says": "and comes taut again at u2 = 0.6739, within 0.0001",
+      "of": "last_below(twist_length[sleeve:0], rest[sleeve:0]@first)",
+      "expect": "0.6739",
+      "tol": "0.0001"
+    },
+    {
+      "says": "It is slackest at u* = 0.4352 (`at_min`), within 0.0001",
+      "of": "at_min(twist_length[sleeve:0])",
+      "expect": "0.4352",
+      "tol": "0.0001"
+    },
+    {
+      "says": "by L0 - P(u*) = 0.05907 m of fabric, within 0.00005 m",
+      "of": "rest[sleeve:0]@first - min(twist_length[sleeve:0])",
+      "expect": "0.05907",
+      "tol": "0.00005"
+    },
+    {
+      "says": "Fully out and untwisted, the helix is the reach, 0.168 + 0.8816 = 1.0496 m, a stretch of 1.28, and the sleeve pulls EA (1.28 - 1) = 4.2 N, `tension` within 0.0001 N",
+      "of": "tension[sleeve:0]@last",
+      "expect": "4.2",
+      "tol": "0.0001"
+    }
+  ],
+  "variants": [
+    {
+      "says": "With a `max_stretch` of 1.25, under the 1.28 the stroke reaches, `involve check` exits 2 with a `twist` REFUSE at the stroke's end, and `involve run` refuses to start",
+      "replace": [
+        "\"max_stretch\": 1.3",
+        "\"max_stretch\": 1.25"
+      ],
+      "commands": [
+        {
+          "args": [
+            "check"
+          ],
+          "printed": [
+            "scene.json: the start checks pass (path_invalid, guides_on_mesh)",
+            "design check: 1 refuse, 0 warn, 0 noted (17 poses)",
+            "  level   class  region               t (s)  reason",
+            "  REFUSE  twist  sleeve/segment 0    1.0000  cable sleeve's twisted segment is stretched 1.2800 at t = 1.0000 s of the stroke (its helix 1049.600 mm over its rest length 820.002 mm), past its max_stretch 1.25 (the model does not hold a cord to its stretch: a run would go past what the fabric or string allows)",
+            "          -> a rest length of at least 839.680 mm (less pretension, or slack, at the lay), fewer turns or less reach there, or a max_stretch of at least 1.2800",
+            "  note: stroke: rest and 16 poses over 0 - 1 s; drives: Ring (angle), Tip (angle)",
+            "  note: twist sleeve/segment 0 is slack at 7 of the 17 poses judged, t = 0.2500 to 0.6250 s: its helix shorter than its rest length 820.002 mm, by up to 59.069 mm at t = 0.4375 s (the fabric or string bunches there; a run's twist_slack event says when)",
+            "refused to start: the design check found 1 REFUSE finding(s)"
+          ],
+          "whole": true
+        },
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT"
+          ],
+          "output": [
+            "design REFUSE twist:sleeve/segment 0",
+            "refused to start"
+          ]
+        }
+      ],
+      "exit": 2
+    }
+  ]
+}
