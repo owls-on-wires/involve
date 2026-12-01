@@ -340,14 +340,15 @@ fn exit_65_check_refuses_what_run_refuses() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Rung J.1 (1.9.0): the scene format reads a twisted segment, and the
-/// tendon mode has no law for one until rung J.3, so `involve run` and
-/// `involve check` refuse a twisted scene (65) naming the cable and the
-/// twist, and write no run; a twist out of its bounds is refused as every
-/// field is, by its path.  The scene crate's twisted fixture, a sleeve from a
-/// ring to a tip.
+/// Rung J.1 (1.9.0): the scene format reads a twisted segment; rung J.3:
+/// the tendon mode runs one.  `involve run` and `involve check` take the
+/// scene crate's twisted fixture, a sleeve from a ring to a tip (0, a run
+/// written); a twist out of its bounds is refused as every field is, by
+/// its path (65); and a twist whose ring turns on a hinge about another
+/// axis is refused naming the cable, the twist and the ring (65: the
+/// owner's ruling 1 of 2026-11-25), with no run written.
 #[test]
-fn exit_65_a_twisted_segment_until_the_tendon_mode_runs_one() {
+fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() {
     let d = tmp("exit65twist");
     std::fs::create_dir_all(&d).unwrap();
     let src = involve_testkit::repo_root().join("crates/scene/tests/fixtures/twist_scene.json");
@@ -355,15 +356,9 @@ fn exit_65_a_twisted_segment_until_the_tendon_mode_runs_one() {
     let sc = d.join("scene.json");
     std::fs::write(&sc, &text).unwrap();
     let out = d.join("out");
-    let names = [
-        sc.to_str().unwrap(),
-        "tendon sleeve",
-        "nodes[0].twist",
-        "twisted segment",
-    ];
-    expect(&run(&[&"run", &sc, &"--out", &out]), 65, &names);
-    assert!(!out.join("tendon.npz").exists(), "a run written");
-    expect(&run(&[&"check", &sc]), 65, &names);
+    expect(&run(&[&"run", &sc, &"--out", &out]), 0, &[]);
+    assert!(out.join("tendon.npz").exists(), "no run written");
+    expect(&run(&[&"check", &sc]), 0, &[]);
     // out of its bounds: the field's path, as any other field's
     let bad = d.join("radius.json");
     let edited = text.replacen("\"radius\": 0.0137", "\"radius\": 0", 1);
@@ -374,6 +369,24 @@ fn exit_65_a_twisted_segment_until_the_tendon_mode_runs_one() {
         65,
         &["nodes[0](Ring).twist.radius", "a twist's radius > 0"],
     );
+    // the ring's hinge off the twist's axis
+    let tilted = d.join("tilted.json");
+    let edited = text.replacen(
+        "\"kind\": \"hinge\", \"axis\": [0, 0, 1]",
+        "\"kind\": \"hinge\", \"axis\": [0, 0.001, 1]",
+        1,
+    );
+    assert_ne!(edited, text);
+    std::fs::write(&tilted, edited).unwrap();
+    let out3 = d.join("out3");
+    let names = [
+        "tendon sleeve",
+        "nodes[0].twist",
+        "body Ring's hinge turns about an axis not parallel to the twist's",
+    ];
+    expect(&run(&[&"run", &tilted, &"--out", &out3]), 65, &names);
+    assert!(!out3.join("tendon.npz").exists(), "a run written");
+    expect(&run(&[&"check", &tilted]), 65, &names);
     let _ = std::fs::remove_dir_all(&d);
 }
 
