@@ -1980,8 +1980,14 @@ fn runners_leave_every_scene_before_them_byte_identical() {
     with.sort();
     assert_eq!(
         with,
-        ["sleeve_bunch", "sleeve_friction", "sleeve_strings"],
-        "the scenes with a runner or a bears_on: rung K.1's three"
+        [
+            "13-sheath-core",
+            "sleeve_bunch",
+            "sleeve_friction",
+            "sleeve_strings"
+        ],
+        "the scenes with a runner or a bears_on: rung K.1's three and K.9's docs example, the \
+         sheath on its core"
     );
     assert!(
         own >= 58 && n > own,
