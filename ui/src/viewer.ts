@@ -55,6 +55,7 @@ import { chooseSegment, pickWinner } from "./pick";
 import { coil, coilSize, helixRadius, nearestOnSegment, springEnds, type CoilSize } from "./spring";
 import { springLooks } from "./api";
 import { springMarkColour } from "./components";
+import { FIBRES, NO_FOLDS, fibre, fibreColour, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
   defaultSettings,
@@ -211,6 +212,19 @@ export interface SpringHit {
   ends: number[];
 }
 
+/** A twisted segment's tube under the pointer (rung J.6, pickTwist): its
+ *  index in the twists' list, its depth and drawn radius (display units)
+ *  and the pointer's distance and that radius on screen (px), and its two
+ *  nodes' bodies (pick.ts), as a spring's (SpringHit). */
+export interface TwistHit {
+  twist: number;
+  depth: number;
+  radius: number;
+  offPx: number;
+  radiusPx: number;
+  ends: number[];
+}
+
 export interface HoverHit {
   cable: number;
   /** The drawn segment's index in its cord's rope. */
@@ -345,6 +359,17 @@ export class Viewer {
   springVisible: boolean[] = [];
   private springMarked: number | null = null;
   private readonly springTubes = new TubeBuffer();
+  // rung J.6 (1.9.0): the scene's twisted segments (/api/nodes?twists=1,
+  // twist.ts), each drawn as its fabric's tube at the frame: where it lies
+  // (null: not drawn), its folds, its colour; the tubes one mesh, their
+  // fibres one set of lines
+  private twistInfo: TwistInfo[] = [];
+  private twistAt: (SleeveFrame | null)[] = [];
+  private twistFolds: FoldPlan[] = [];
+  private twistColour: (SleeveColour | null)[] = [];
+  private twistVerts: number[] = [];
+  private twistMesh: THREE.Mesh | null = null;
+  private twistLines: THREE.LineSegments | null = null;
   // rung N.7: the theme's colours (theme.ts), whether the grid is drawn,
   // the world's direction drawn up the screen (null: against gravity),
   // whether motion is reduced, and the camera's ease to a view under way
@@ -981,6 +1006,17 @@ export class Viewer {
     this.springCoil = [];
     this.springAt = [];
     this.springVerts = [];
+    for (const o of [this.twistMesh, this.twistLines]) {
+      o?.geometry.dispose();
+      (o?.material as THREE.Material | undefined)?.dispose();
+    }
+    this.twistMesh = null;
+    this.twistLines = null;
+    this.twistInfo = [];
+    this.twistAt = [];
+    this.twistFolds = [];
+    this.twistColour = [];
+    this.twistVerts = [];
     this.ropes = [];
     this.ropeNodes = [];
     this.bodies = [];
@@ -1693,6 +1729,8 @@ export class Viewer {
     this.updateClip();
     // a spring on it hidden or shown with it (rung E.3)
     if (this.springInfo.length) this.laySprings(this.current);
+    // a twisted tube on it too (rung J.6)
+    if (this.twistInfo.length) this.layTwists(this.current);
   }
 
   setBodyOpacity(i: number, opacity: number): void {
@@ -1773,7 +1811,7 @@ export class Viewer {
   /** The cords' materials cut too, when the section says so. */
   private applyCordClip(): void {
     const planes = this.cutting && this.section.cutCords ? [this.clipPlane] : [];
-    for (const o of [this.cables, this.hair, this.springMesh]) {
+    for (const o of [this.cables, this.hair, this.springMesh, this.twistMesh, this.twistLines]) {
       if (!o) continue;
       const m = o.material as THREE.Material;
       if ((m.clippingPlanes?.length ?? 0) !== planes.length) {
@@ -1957,6 +1995,8 @@ export class Viewer {
     if (this.eventMark?.cable !== null && this.eventMark?.cable !== undefined) this.layEventMark();
     // the springs with the cords: the same frame, the same pixel size
     this.laySprings(f);
+    // the twisted tubes with them (rung J.6)
+    this.layTwists(f);
   }
 
   /** How the cables are coloured (rung F.9): by their tension (a run's
@@ -2101,6 +2141,189 @@ export class Viewer {
     this.applyCordClip();
     // the cord or the coil selected (rung F.8), laid with them
     this.layChosen();
+  }
+
+  /** The scene's twisted segments to draw (rung J.6, 1.9.0; twist.ts), in
+   *  `/api/nodes?twists=1`'s order, which is the run's series' (the server
+   *  refuses a file whose `meta.twists` is not the scene's).  Nothing is
+   *  framed again: the tubes join the view as drawn, as the springs do. */
+  setTwists(list: TwistInfo[]): void {
+    this.twistInfo = list;
+    this.layTwists(this.current);
+    this.needsRender = true;
+  }
+
+  /** Every twisted segment's tube at a frame (null: the scene's poses, at
+   *  the lay): placed by its first node's body's pose, its twist and length
+   *  the frame's series (a frame without them draws no tube: no silent lay
+   *  in its place), its slack's folds (`foldPlan`), its colour by its
+   *  stretch or its cord's (`sleeveColour`), and its fibres in a colour off
+   *  the tube's (`fibreColour`).  A tube on a body hidden, or of a cord
+   *  hidden, is hidden with it. */
+  private layTwists(f: Frame | null): void {
+    const routeOnly = f === null;
+    this.twistAt = this.twistInfo.map((t, k) => {
+      if (this.cableVisible[t.cable_index] === false) return null;
+      const nodes = this.ropeNodes[t.cable_index];
+      if (!nodes) return null;
+      let angle: number | null = null;
+      let length: number | null = null;
+      if (f) {
+        angle = f.twists?.angle[k] ?? NaN;
+        length = f.twists?.length[k] ?? NaN;
+        if (!isFinite(angle) || !isFinite(length)) return null;
+      }
+      return sleeveAt(t, nodes, (i) => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i)), angle, length);
+    });
+    this.twistFolds = this.twistAt.map((a) => (a ? foldPlan(a.slack, a.radius, a.reach) : NO_FOLDS));
+    this.twistColour = this.twistAt.map((a, k) => (a ? sleeveColour(this.twistInfo[k]!, a.stretch, this.cableBy, routeOnly, this.palette) : null));
+    this.twistVerts = this.twistInfo.map(() => 0);
+    for (const o of [this.twistMesh, this.twistLines]) {
+      if (!o) continue;
+      this.world.remove(o);
+      o.geometry.dispose();
+      (o.material as THREE.Material).dispose();
+    }
+    this.twistMesh = null;
+    this.twistLines = null;
+    if (!this.twistAt.some((a) => a !== null)) return;
+    const pos: number[] = [];
+    const nor: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    const lp: number[] = [];
+    const lc: number[] = [];
+    this.twistAt.forEach((a, k) => {
+      const c = this.twistColour[k];
+      if (!a || !c) return;
+      const plan = this.twistFolds[k]!;
+      const m = sleeveMesh(a, plan);
+      const base = pos.length / 3;
+      const rgb = new THREE.Color(c.colour).toArray([0, 0, 0]) as RGB;
+      for (let v = 0; v < m.position.length / 3; v++) {
+        pos.push(m.position[3 * v]!, m.position[3 * v + 1]!, m.position[3 * v + 2]!);
+        nor.push(m.normal[3 * v]!, m.normal[3 * v + 1]!, m.normal[3 * v + 2]!);
+        col.push(rgb[0], rgb[1], rgb[2]);
+      }
+      for (const i of m.index) idx.push(base + i);
+      this.twistVerts[k] = m.position.length / 3;
+      const fc = new THREE.Color(fibreColour(c.colour)).toArray([0, 0, 0]) as RGB;
+      for (let i = 0; i < FIBRES; i++) {
+        const fb = fibre(a, plan, i);
+        for (let q = 0; q + 1 < fb.length / 3; q++) {
+          lp.push(fb[3 * q]!, fb[3 * q + 1]!, fb[3 * q + 2]!, fb[3 * q + 3]!, fb[3 * q + 4]!, fb[3 * q + 5]!);
+          lc.push(fc[0], fc[1], fc[2], fc[0], fc[1], fc[2]);
+        }
+      }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    // the wall pushed back a little in depth, so the fibres drawn on it
+    // are in front of it (they lie on the surface itself)
+    this.twistMesh = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    this.twistMesh.frustumCulled = false;
+    this.world.add(this.twistMesh);
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
+    lg.setAttribute("color", new THREE.Float32BufferAttribute(lc, 3));
+    this.twistLines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true }));
+    this.twistLines.frustumCulled = false;
+    this.world.add(this.twistLines);
+    this.applyCordClip();
+  }
+
+  /** The twisted tube nearest the pointer on screen (rung J.6; pick.ts,
+   *  cordOrSpring), as a spring's coil is picked (pickSpring): on its axis
+   *  between its two tie points' places, within its drawn radius (its
+   *  folds' crests included) on screen plus the pick's reach; of those the
+   *  pointer is on as drawn, the one in front. */
+  pickTwist(clientX: number, clientY: number): TwistHit | null {
+    if (!this.twistAt.some((a) => a !== null)) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const cam = this.drawCamera;
+    cam.updateMatrixWorld();
+    this.world.updateMatrixWorld(true);
+    const m = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(this.world.matrixWorld);
+    const dv = new THREE.Matrix4().multiplyMatrices(cam.matrixWorldInverse, this.world.matrixWorld).elements;
+    const screen = (p: V3): [number, number] | null => {
+      const v = new THREE.Vector4(p[0], p[1], p[2], 1).applyMatrix4(m);
+      if (v.w <= 0) return null;
+      return [((v.x / v.w + 1) / 2) * rect.width, ((1 - v.y / v.w) / 2) * rect.height];
+    };
+    const depthOf = (p: V3): number => -(dv[2]! * p[0] + dv[6]! * p[1] + dv[10]! * p[2] + dv[14]!);
+    const P: [number, number] = [clientX - rect.left, clientY - rect.top];
+    const rootScale = this.root.scale.x;
+    const cands: { k: number; offPx: number; radiusPx: number; depth: number; radius: number }[] = [];
+    this.twistAt.forEach((a, k) => {
+      if (!a) return;
+      const e = this.twistAxis(a);
+      const A = screen(e[0]);
+      const B = screen(e[1]);
+      if (!A || !B) return;
+      const { t, d } = nearestOnSegment(A, B, P);
+      const at: V3 = [e[0][0] + t * (e[1][0] - e[0][0]), e[0][1] + t * (e[1][1] - e[0][1]), e[0][2] + t * (e[1][2] - e[0][2])];
+      const depth = depthOf(at);
+      const radius = (a.radius + (this.twistFolds[k]?.amplitude ?? 0)) * rootScale;
+      const radiusPx = radius / Math.max(this.pixelAtDepth(depth), 1e-12);
+      if (d <= radiusPx + HOVER_PIXELS) cands.push({ k, offPx: d, radiusPx, depth, radius });
+    });
+    if (!cands.length) return null;
+    const chosen = cands[chooseSegment(cands).index]!;
+    const t = this.twistInfo[chosen.k]!;
+    const ends = [t.body_index, t.body_b_index].filter((i): i is number => i !== null);
+    return { twist: chosen.k, depth: chosen.depth, radius: chosen.radius, offPx: chosen.offPx, radiusPx: chosen.radiusPx, ends };
+  }
+
+  /** A tube's axis between its two tie points' places (the world, m). */
+  private twistAxis(a: SleeveFrame): [V3, V3] {
+    const p = (z: number): V3 => [a.centre[0] + a.u[0] * z, a.centre[1] + a.u[1] * z, a.centre[2] + a.u[2] * z];
+    return [p(a.za), p(a.zb)];
+  }
+
+  /** Twisted segment `k` at the frame shown, for the tooltip (null: not
+   *  drawn). */
+  twistNow(k: number): { info: TwistInfo; at: SleeveFrame; colour: SleeveColour } | null {
+    const at = this.twistAt[k];
+    const colour = this.twistColour[k];
+    const info = this.twistInfo[k];
+    return at && colour && info ? { info, at, colour } : null;
+  }
+
+  /** For the tests (rung J.6): each twisted segment as drawn at the frame
+   *  shown: its cord, its axis's ends (null: not drawn), its frame's twist,
+   *  turn, reach, lengths, stretch, slack and the fibres' pitch, its folds,
+   *  its colour and where it came from, fibre 0's points (the e2e suite
+   *  reads the pitch back off them), the tube's vertices and its rings'
+   *  largest radius as uploaded (the GPU's float32 arrays), and the
+   *  fibres' colour. */
+  twistsDrawn(): { name: string; cable: string; axis: [V3, V3] | null; centre: V3 | null; u: V3 | null; radius: number; theta: number | null; turn: number | null; reach: number | null; length: number | null; rest: number | null; stretch: number | null; slack: number | null; pitch: number | null; folds: FoldPlan; colour: string | null; source: string | null; fibres: string | null; fibre: number[]; vertices: number; meshRadius: number }[] {
+    const pos = this.twistMesh ? ((this.twistMesh.geometry.getAttribute("position") as THREE.BufferAttribute).array as Float32Array) : null;
+    let base = 0;
+    return this.twistInfo.map((t, k) => {
+      const a = this.twistAt[k] ?? null;
+      const c = this.twistColour[k] ?? null;
+      const n = this.twistVerts[k] ?? 0;
+      let meshRadius = 0;
+      if (a && pos) {
+        for (let v = base; v < base + n; v++) {
+          const d: V3 = [pos[3 * v]! - a.centre[0], pos[3 * v + 1]! - a.centre[1], pos[3 * v + 2]! - a.centre[2]];
+          const along = d[0] * a.u[0] + d[1] * a.u[1] + d[2] * a.u[2];
+          meshRadius = Math.max(meshRadius, Math.sqrt(Math.max(d[0] * d[0] + d[1] * d[1] + d[2] * d[2] - along * along, 0)));
+        }
+      }
+      base += n;
+      const plan = this.twistFolds[k] ?? NO_FOLDS;
+      return {
+        name: t.name, cable: t.cable, axis: a ? this.twistAxis(a) : null, centre: a?.centre ?? null, u: a?.u ?? null, radius: t.radius,
+        theta: a?.theta ?? null, turn: a?.turn ?? null, reach: a?.reach ?? null, length: a?.length ?? null, rest: a?.rest ?? null,
+        stretch: a?.stretch ?? null, slack: a?.slack ?? null, pitch: a ? pitchOf(a) : null, folds: plan,
+        colour: c?.colour ?? null, source: c?.source ?? null, fibres: c ? fibreColour(c.colour) : null,
+        fibre: a ? Array.from(fibre(a, plan, 0)) : [], vertices: n, meshRadius,
+      };
+    });
   }
 
   /** Spring `k` shown or hidden (rung F.5: its row's box in the column). */

@@ -48,6 +48,10 @@ export interface Frame {
    *  them for a tendon run): each moving body's drive, each stop's force,
    *  in the store's `jointsMeta` order. */
   joints?: { drive: number[]; force: number[] };
+  /** Its twisted segments' twist angles and helix lengths (/api/turns?
+   *  twists=1, rung J.5; frames.ts adds them for a run with one, rung J.6),
+   *  in the store's `twistNames` order: what draws the twisted tube. */
+  twists?: { angle: number[]; length: number[] };
 }
 
 export interface Chunk {

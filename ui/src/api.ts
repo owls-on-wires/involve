@@ -3,6 +3,8 @@
 // and through Vite's proxy in development, and a forwarded port may put a
 // path prefix in front of both.
 
+import type { TwistInfo } from "./twist";
+
 export interface RunListing {
   id: string;
   name: string;
@@ -151,6 +153,10 @@ export interface NodesAnswer {
   cables: CableNodes[];
   exact: boolean;
   springs?: SpringInfo[];
+  /** The twisted segments when asked for (`twists=1`, rung J.5; the app
+   *  draws them from rung J.6: twist.ts); absent from a server before J.5,
+   *  which refuses the parameter, and getNodes asks again without it. */
+  twists?: TwistInfo[];
 }
 
 export interface RunEvent {
@@ -232,22 +238,36 @@ export async function getRun(id: string, looks = false): Promise<RunSummary> {
 
 /** `/api/nodes`' URL: `bends`, `springs` and (rung F.4, with `springs`)
  *  `looks`, each spring's sizes and colour. */
-export function nodesUrl(id: string, bends = false, springs = false, looks = false): string {
-  return `/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${springs ? "&springs=1" : ""}${springs && looks ? "&looks=1" : ""}`;
+export function nodesUrl(id: string, bends = false, springs = false, looks = false, twists = false): string {
+  return `/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${springs ? "&springs=1" : ""}${springs && looks ? "&looks=1" : ""}${twists ? "&twists=1" : ""}`;
 }
 
-export async function getNodes(id: string, bends = false, springs = false, looks = false): Promise<NodesAnswer> {
-  const ask = async (sp: boolean): Promise<NodesAnswer> =>
-    (await (await get(nodesUrl(id, bends, sp, looks))).json()) as NodesAnswer;
-  if (!springs) return ask(false);
+export async function getNodes(id: string, bends = false, springs = false, looks = false, twists = false): Promise<NodesAnswer> {
+  const ask = async (sp: boolean, tw: boolean): Promise<NodesAnswer> =>
+    (await (await get(nodesUrl(id, bends, sp, looks, tw))).json()) as NodesAnswer;
+  const refused = (e: unknown): boolean => e instanceof ApiError && e.status === 422;
+  const withSprings = async (tw: boolean): Promise<NodesAnswer> => {
+    if (!springs) return ask(false, tw);
+    try {
+      return await ask(true, tw);
+    } catch (e) {
+      // a server before rung E.3 refuses the parameter by name (422): the
+      // cords as it gives them, and no springs (as the joints are asked
+      // again without them, frames.ts)
+      if (refused(e)) return ask(false, tw);
+      throw e;
+    }
+  };
+  if (!twists) return withSprings(false);
   try {
-    return await ask(true);
+    return await withSprings(true);
   } catch (e) {
-    // a server before rung E.3 refuses the parameter by name (422): the
-    // cords as it gives them, and no springs (as the joints are asked
-    // again without them, frames.ts)
-    if (e instanceof ApiError && e.status === 422) return ask(false);
-    throw e;
+    // rung J.6: a server before rung J.5 refuses `twists` by name (422):
+    // asked again without it, the cords and the springs as before and no
+    // twisted tube (the cord's own line still drawn), the refusal said
+    if (!refused(e)) throw e;
+    console.warn(`twists refused, nodes asked without them: ${e instanceof Error ? e.message : String(e)}`);
+    return withSprings(false);
   }
 }
 
@@ -256,9 +276,32 @@ export async function getNodes(id: string, bends = false, springs = false, looks
  *  `joints` (rung N.6) adds each moving body's drive and each stop's
  *  force over the same frames; `springs` (rung F.4) each spring's force
  *  and length. */
-export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false): string {
+export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false, twists = false): string {
   // the joints with their rates (rung M.6: the speed at the run's ends)
-  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}`;
+  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}${twists ? "&twists=1" : ""}`;
+}
+
+/** One frame's twisted segments, in their `names`' order (tendon.npz
+ *  `meta.twists`): each one's twist angle (rad) and helix length (m); NaN
+ *  where the server sent null. */
+export interface FrameTwists {
+  angle: number[];
+  length: number[];
+}
+
+/** `/api/turns?twists=1`'s `twists` (rung J.5, PROTOCOL.md "The twists'
+ *  series"), a frame at a time as the springs' are (`decodeSprings`): null
+ *  when the answer has no `twists` list; a value that is not a number, or
+ *  a column shorter than the answer's `count`, is NaN. */
+export function decodeTwists(j: unknown): { names: string[]; frames: FrameTwists[] } | null {
+  const o = j as { count?: unknown; twists?: unknown } | null;
+  if (!o || !Array.isArray(o.twists) || typeof o.count !== "number") return null;
+  const list = o.twists as { name?: unknown; angle?: unknown; length?: unknown }[];
+  const num = (v: unknown): number => (typeof v === "number" ? v : NaN);
+  const col = (v: unknown, f: number): number => (Array.isArray(v) ? num(v[f]) : NaN);
+  const frames: FrameTwists[] = [];
+  for (let f = 0; f < o.count; f++) frames.push({ angle: list.map((s) => col(s?.angle, f)), length: list.map((s) => col(s?.length, f)) });
+  return { names: list.map((s) => (typeof s?.name === "string" ? s.name : "")), frames };
 }
 
 /** One frame's springs, in `SpringsMeta`'s order: each one's force (N,

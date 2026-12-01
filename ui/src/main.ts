@@ -22,6 +22,7 @@ import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, mor
 import { clickChooses, cordOrSpring, pickWinner } from "./pick";
 import { SELECTION_KINDS, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, READOUT_HINT, type Selection, type SelectionKind } from "./selection";
 import { springTip } from "./spring";
+import { stretchWords, twistTip, type TwistInfo } from "./twist";
 import { COLUMN_KINDS, columnColours, columnSections, hovered as hoveredOf, springWords, type ColumnKind } from "./components";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
@@ -111,6 +112,9 @@ interface State {
   // view; either marks it in both (components.ts, hovered)
   springRowHover: number | null;
   springViewHover: number | null;
+  // rung J.6 (1.9.0): the scene's twisted segments (/api/nodes?twists=1),
+  // each drawn as its fabric's tube and named under the pointer
+  twists: TwistInfo[];
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, timeStep: null, frame: 0, want: 0,
@@ -118,7 +122,7 @@ const S: State = {
   error: null, asked: null, meshNote: null, meshNoteError: false,
   selection: null, plotAuto: false, viewHover: null, rowHover: null, plot: null, eventShown: null,
   markNames: null, ruler: RULER_OFF, loop: false, pin: null, springs: [],
-  springRowHover: null, springViewHover: null,
+  springRowHover: null, springViewHover: null, twists: [],
 };
 
 // ---- status line ---------------------------------------------------------
@@ -1378,12 +1382,15 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   // springs with them (rung E.3: a server before it refuses `springs`,
   // and getNodes asks again without), with their sizes (rung F.7: `looks`,
   // the coil drawn at the scene's diameter, wire and turns)
-  const nd = await getNodes(run.id, true, true, true).catch((e: unknown): NodesAnswer => {
+  // (rung J.6: and the twisted segments, `twists`, a server before J.5
+  // refusing it and getNodes asking again without)
+  const nd = await getNodes(run.id, true, true, true, true).catch((e: unknown): NodesAnswer => {
     console.warn(`nodes: ${errText(e)}`); // drawn without them: markers, cords through their points
     return { cables: [], exact: false };
   });
   if (gen !== S.generation) return;
   S.springs = nd.springs ?? [];
+  S.twists = nd.twists ?? [];
   const ropeNodes = ropeNodesOf(run, nd);
   S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes };
   const n = run.kind === "trajectory" ? run.time.frames : 0;
@@ -1403,7 +1410,8 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     // the springs' series asked beside the joints when the scene has
     // springs (rung F.6: a spring's force and length, plotted and exported)
     const springs = S.springs.length > 0;
-    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs);
+    // and the twisted segments' twist and length (rung J.6: the tube's)
+    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0);
     S.store = store;
     let shownError: string | null = null;
     // the stroke's debt made once, at its last chunk (onChange runs on
@@ -1456,6 +1464,8 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   // the springs drawn from the first picture: the view framed above does
   // not move for them (they are not in its bounds)
   viewer.setSprings(S.springs);
+  // the twisted tubes likewise (rung J.6)
+  viewer.setTwists(S.twists);
   fillSectionRefs();
   viewer.setGlyphs(glyphPlan(run, nd), run.cables.map((c) => c.diameter ?? 0));
   syncSection();
@@ -2359,7 +2369,7 @@ let tapped = false;
  *  the cords and, where both are under the pointer, the one it is on as
  *  drawn, or in front, wins (pick.ts, cordOrSpring); then the body as a
  *  cord meets it. */
-function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
+function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; twist?: ReturnType<Viewer["pickTwist"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
   const near = viewer.pick(x, y);
   const spring = viewer.pickSpring(x, y);
   if (spring && cordOrSpring(near, spring) === "spring") {
@@ -2369,6 +2379,18 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
     const w = pickWinner(spring, body);
     const chooses = clickChooses(w, null, body, { kind: "spring", index: spring.spring });
     return w === "cord" ? { cord: null, spring, body: null, chooses, hit: body } : { cord: null, spring: null, body: body?.body ?? null, chooses, hit: body };
+  }
+  // a twisted tube (rung J.6): picked as a spring's coil is, against the
+  // cords by the same rule (pick.ts, cordOrSpring), except its own cord's
+  // line, which lies on its wall (the tube is that cord drawn: it wins);
+  // then the body as a cord meets it.  A click chooses its cord.
+  const twist = viewer.pickTwist(x, y);
+  const own = twist ? S.twists[twist.twist] : undefined;
+  if (twist && own && (near?.cable === own.cable_index || cordOrSpring(near, twist) === "spring")) {
+    const body = viewer.pickBodyHit(x, y);
+    const w = pickWinner(twist, body);
+    const chooses = clickChooses(w, null, body, { kind: "cable", index: own.cable_index });
+    return w === "cord" ? { cord: null, spring: null, twist, body: null, chooses, hit: body } : { cord: null, spring: null, body: body?.body ?? null, chooses, hit: body };
   }
   const cord = near;
   // rung L.1: every cord meets the body the ray finds in front of it
@@ -2405,7 +2427,7 @@ function updateTooltip(): void {
     rulerHover();
     return;
   }
-  const { cord: hit, spring, body } = pickAt(mouse.x, mouse.y);
+  const { cord: hit, spring, twist, body } = pickAt(mouse.x, mouse.y);
   setViewHover(body);
   // the spring under the pointer marks its row too (rung F.5)
   setSpringViewHover(spring ? spring.spring : null);
@@ -2416,6 +2438,19 @@ function updateTooltip(): void {
     const t = springTip(sp, spring.length, (m) => fmtLength(m), formatNewtons, viewer.springSize(spring.spring), viewer.thickness);
     // its colour where it names the kind (rung F.9)
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("springs", spring.spring))].map(esc).join("<br>")}`;
+    tip.hidden = false;
+    const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
+    tip.style.left = `${at.left}px`;
+    tip.style.top = `${at.top}px`;
+    return;
+  }
+  const tw = twist ? viewer.twistNow(twist.twist) : null;
+  if (tw) {
+    // a twisted segment (rung J.6): its cord, its bodies, its stretch or
+    // its slack, its twist and pitch (twist.ts), and its colour's words
+    const t = twistTip(tw.info, tw.at, (m) => fmtLength(m));
+    const words = tw.colour.source === "stretch" ? stretchWords(tw.info, tw.colour) : colourWords({ colour: tw.colour.colour, source: tw.colour.source });
+    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, words].map(esc).join("<br>")}`;
     tip.hidden = false;
     const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
     tip.style.left = `${at.left}px`;
@@ -3588,6 +3623,9 @@ window.__involve = {
   glyphs: () => viewer.glyphsDrawn(),
   // rung E.3: each spring as drawn, and the springs /api/nodes gave
   springs: () => ({ drawn: viewer.springsDrawn(), info: S.springs }),
+  // rung J.6: the twisted segments as drawn at the frame shown, and as the
+  // server gave them; the store's series' names and refusal
+  twists: () => ({ drawn: viewer.twistsDrawn(), info: S.twists, names: S.store?.twistNames ?? null, error: S.store?.twistsError ?? null }),
   // rung F.9: each element's colour as drawn, each body's marks, the
   // cables' colouring, and each row's swatch (its colour, source and words)
   colours: () => ({
