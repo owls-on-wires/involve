@@ -874,18 +874,49 @@ fn ladder_case_dir(case: &str) -> PathBuf {
         .join(case)
 }
 
-/// The ladder cases: the folders under `tests/ladders/`, sorted (the
-/// harness, `ladders.rs`'s `every_ladder_case_holds`, holds each folder to
-/// its case).
+/// The ladder cases that ship: the folders under `tests/ladders/`, sorted
+/// (the harness, `ladders.rs`'s `every_ladder_case_holds`, holds each
+/// folder to its case), but the cases committed red ([`red_ladder_cases`]):
+/// a red case's run stops (rung J.2's four, refused by the model until
+/// rung J.3), so it has no run to ship, and it ships, with its README row,
+/// in the change that takes it off `RED`.
 fn ladder_cases() -> Vec<String> {
+    let red = red_ladder_cases();
     let mut v: Vec<String> = std::fs::read_dir(involve_testkit::repo_root().join("tests/ladders"))
         .unwrap()
         .map(|e| e.unwrap())
         .filter(|e| e.path().is_dir())
         .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| !red.contains(n))
         .collect();
     v.sort();
     v
+}
+
+/// The cases `ladders.rs` commits red, read from its `RED` list (one place:
+/// the harness asserts each still fails, and the change that fixes one
+/// takes it off), each a folder under `tests/ladders/` (rung J.2).
+fn red_ladder_cases() -> Vec<String> {
+    let harness = std::fs::read_to_string(
+        involve_testkit::repo_root().join("crates/involve/tests/ladders.rs"),
+    )
+    .unwrap();
+    let at = harness
+        .find("const RED: &[(&str, &str)] = &[")
+        .expect("ladders.rs's RED");
+    let list = &harness[at..at + harness[at..].find("];").unwrap()];
+    let names: Vec<String> = list
+        .split("(\"")
+        .skip(1)
+        .map(|x| x[..x.find('"').unwrap()].to_string())
+        .collect();
+    for n in &names {
+        assert!(
+            ladder_case_dir(n).join("scene.json").is_file(),
+            "ladders.rs's RED names {n}, which is no folder under tests/ladders/"
+        );
+    }
+    names
 }
 
 /// A case's `involve run` flags: its `flags` file's one line, split as the
