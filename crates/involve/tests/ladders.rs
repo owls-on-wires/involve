@@ -320,6 +320,12 @@ const CASES: &[&dyn Case] = &[
     &TwistStroke,
     &TwistActuator,
     &TwistSwing,
+    // rung K.1 (1.10.0): the runner's three, committed red and not on RED (the rung's pass line:
+    // every_ladder_case_holds fails on them until the reader and the model read them); out of the
+    // energy walk until they run (REFUSED)
+    &SleeveFriction,
+    &SleeveBunch,
+    &SleeveStrings,
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -4613,6 +4619,1385 @@ fn the_twisted_strokes_plain_cord_twin_steps() {
     assert!(worst <= tol, "the twin's tension is its chord's");
 }
 
+// -- the runner's cases (rung K.1, 1.10.0) ---------------------------------------------------------------
+
+/// A root of a function increasing through zero on [lo, hi] (f(lo) <= 0 <=
+/// f(hi), asserted), by bisection to the last bit: the interval halves until
+/// its midpoint is one of its ends, so the result is the root to a unit in
+/// the last place of its size, and the same on the moved scene to that
+/// rounding ([`MOVED_DERIVATION`]).
+fn bisect(f: impl Fn(f64) -> f64, lo: f64, hi: f64) -> f64 {
+    let (mut lo, mut hi) = (lo, hi);
+    assert!(
+        f(lo) <= 0.0 && f(hi) >= 0.0,
+        "a root inside [{lo}, {hi}]: f = {} and {}",
+        f(lo),
+        f(hi)
+    );
+    loop {
+        let mid = 0.5 * (lo + hi);
+        if mid <= lo || mid >= hi {
+            return mid;
+        }
+        if f(mid) < 0.0 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+}
+
+/// An upper end for [`bisect`] above `lo`: `lo + step` doubled until f is
+/// not negative there.
+fn bracket(f: impl Fn(f64) -> f64, lo: f64, step: f64) -> f64 {
+    let mut d = step;
+    while f(lo + d) < 0.0 {
+        d *= 2.0;
+        assert!(d < 1e6, "f stays negative above {lo}");
+    }
+    lo + d
+}
+
+/// A quantity's name built from the scene (a runner's or a segment's
+/// number): [`Expected`] holds a `'static` name, and a derivation runs a
+/// handful of times a test, so the few bytes are leaked rather than the
+/// struct changed for every case.
+fn label(s: String) -> &'static str {
+    Box::leak(s.into_boxed_str())
+}
+
+/// A sleeve as its scene lays it (goal-v1.10.0's items 1 and 4; K.0's
+/// derivation under the owner's ruling (d) of 2026-12-01).  A cord whose
+/// route is an `end` (the ring), M - 1 `runner` nodes, and an `end` on a
+/// slide (the tip); the ring and every runner on one fixed body (the core),
+/// every runner naming the same `cylinder` guide of it (radius r, axis u,
+/// `point` c0), and every segment twisted: segment j (1..M, from the ring)
+/// starts at node j - 1, whose `twist` gives its laid turns `n_j`, `phi0_j` = 2
+/// pi `n_j`.  The ring's twist carries 1.9.0's own cylinder (`radius`, `axis`,
+/// `point`): asserted to be the guide's (one surface), as a runner's
+/// segment lies on the runner's guide.
+///
+/// A runner is a material point of the sleeve (ruling (d)): the fabric does
+/// not run through it, so every segment's rest length `L0_j` is the lay's and
+/// fixed (from `P0_j = sqrt(S0_j^2 + (r phi0_j)^2)` as every segment is laid:
+/// at rest L0 = P0, at a `pretension` T0 L0 = P0 / (1 + T0 / `EA`)); its
+/// unknowns are `z_k`, its place along u from c0, and `psi_k`, its turn about
+/// u; segment j's reach is `S_j` = `z_j` - z_{j-1}, its twist `phi_j` = `phi0_j` +
+/// psi_{j-1} - `psi_j` (the ring and the tip do not turn), its helix `P_j` =
+/// `sqrt(S_j^2 + (r phi_j)^2)`, its tension `T_j` = `EA` (`P_j` / `L0_j` - 1) when
+/// taut, else zero.  From the segments' energy (K.0 §7):
+///
+/// ```text
+/// F_z,k   = T_{k+1} S_{k+1} / P_{k+1} - T_k S_k / P_k          (along u)
+/// F_psi,k = r^2 (T_k phi_k / P_k - T_{k+1} phi_{k+1} / P_{k+1})
+/// N_k     = T_k th_k + T_{k+1} th_{k+1},   th_j = r phi_j^2 / (2 P_j)
+/// ```
+///
+/// `N_k` the pressure the two half-segments beside runner k put on the core
+/// (a fibre at tension T presses by T sin^2(a) / r a unit length, summed
+/// over a segment T r phi^2 / P, half to each end: K.0 §4), and each of z
+/// and psi held by Coulomb friction in the slide row's box: |`F_z`| <= mu
+/// `N_k`, |`F_psi`| <= mu r `N_k`, mu the friction table's for the cord's
+/// material and the core's.  `z_k` is read at the scene's pose as the
+/// runner's `point` projected on the axis; the tip's `z_M` likewise, and its
+/// slide moves it by w q (w = a . u, q its coordinate).
+struct Sleeve {
+    /// The cable's name.
+    cable: String,
+    /// r (m), mu, `EA` (N).
+    r: f64,
+    mu: f64,
+    ea: f64,
+    /// Segment j's laid twist phi0 (rad), laid reach S0 (m) and rest
+    /// length L0 (m), j = 1..M at 0..M-1.
+    phi0: Vec<f64>,
+    s0: Vec<f64>,
+    l0: Vec<f64>,
+    /// Each node's laid place along u from c0 (m): the ring's, the
+    /// runners', the tip's.
+    z: Vec<f64>,
+    /// The tip's body, its slide's share of u (w = a . u), its drive's rows.
+    tip: String,
+    w: f64,
+    table: Vec<(f64, f64)>,
+}
+
+impl Sleeve {
+    #[expect(
+        clippy::too_many_lines,
+        clippy::many_single_char_names,
+        reason = "one route's lay read and checked in the doc's order, named as in the doc"
+    )]
+    fn of(scene: &Json, name: &str) -> Self {
+        let cab = cable_named(scene, name);
+        let nodes = arr(path(cab, &["nodes"]));
+        let m = nodes.len() - 1;
+        assert!(m >= 2, "{name}: a sleeve over at least one runner");
+        assert!(
+            st(&nodes[0], "type") == "end" && st(&nodes[m], "type") == "end",
+            "{name}: the ring and the tip are `end` nodes"
+        );
+        assert!(
+            nodes[1..m].iter().all(|n| st(n, "type") == "runner"),
+            "{name}: every inner node a runner"
+        );
+        let core = st(&nodes[1], "body");
+        let gname = st(&nodes[1], "guide");
+        assert!(
+            nodes[..m].iter().all(|n| st(n, "body") == core)
+                && nodes[1..m].iter().all(|n| st(n, "guide") == gname),
+            "{name}: the ring and every runner on {core}, every runner on its guide {gname}"
+        );
+        let b = body(scene, core);
+        assert_eq!(st(b, "kind"), "fixed", "{name}: the core does not move");
+        let g = arr(path(b, &["guides"]))
+            .iter()
+            .find(|g| g.get("name").and_then(Json::as_str) == Some(gname))
+            .unwrap_or_else(|| panic!("{name}: {core} has no guide {gname}"));
+        assert_eq!(st(g, "kind"), "cylinder", "{name}: the runners' guide");
+        let r = num(path(g, &["radius"]));
+        let (ga, gp) = (
+            unit(v3(path(g, &["axis"]))),
+            g.get("point").map_or([0.0; 3], v3),
+        );
+        // the ring's twist names 1.9.0's cylinder: the guide's, in the same frame (both on the core)
+        let tw = path(&nodes[0], &["twist"]);
+        let (ta, tp) = (
+            unit(v3(path(tw, &["axis"]))),
+            tw.get("point").map_or([0.0; 3], v3),
+        );
+        let off = sub(tp, gp);
+        assert!(
+            num(path(tw, &["radius"])).total_cmp(&r).is_eq()
+                && norm(cross(ta, ga)) <= 1e-12
+                && norm(sub(off, scale(dot(off, ga), ga))) <= 1e-12 * r,
+            "{name}: the ring's twist lies on the runners' guide"
+        );
+        let u = qrot(body_turn(b), ga);
+        let c0 = add(
+            b.get("position").map_or([0.0; 3], v3),
+            qrot(body_turn(b), gp),
+        );
+        let z: Vec<f64> = nodes
+            .iter()
+            .map(|n| dot(u, sub(node_world(scene, n), c0)))
+            .collect();
+        let (z0, z1) = (num(path(g, &["z0"])), num(path(g, &["z1"])));
+        assert!(
+            z[1..m].iter().all(|zk| (z0..=z1).contains(zk)),
+            "{name}: the runners laid on their track"
+        );
+        let phi0: Vec<f64> = nodes[..m]
+            .iter()
+            .map(|n| 2.0 * PI * path(n, &["twist"]).get("turns").map_or(0.0, num))
+            .collect();
+        let s0: Vec<f64> = z.windows(2).map(|w| w[1] - w[0]).collect();
+        assert!(
+            s0.iter().all(|s| *s > 0.0),
+            "{name}: the nodes laid in order along the axis"
+        );
+        let ea = num(path(cab, &["EA"]));
+        assert!(cab.get("slack").is_none(), "{name}: laid at rest or taut");
+        let l0 = s0
+            .iter()
+            .zip(&phi0)
+            .enumerate()
+            .map(|(j, (s, phi))| {
+                let p0 = s.hypot(r * phi);
+                match cab.get("pretension") {
+                    None => p0,
+                    Some(Json::Array(t)) => p0 / (1.0 + num(&t[j]) / ea),
+                    Some(t0) => p0 / (1.0 + num(t0) / ea),
+                }
+            })
+            .collect();
+        let tip = st(&nodes[m], "body").to_string();
+        assert_eq!(
+            st(body(scene, &tip), "kind"),
+            "slide",
+            "{name}: the tip on a slide"
+        );
+        let table = angle_rows(scene, &tip).unwrap_or_else(|| panic!("{name}: the tip's table"));
+        assert!(
+            table[0].1 == 0.0
+                && table
+                    .windows(2)
+                    .all(|w| (w[1].1 - w[0].1) * table[table.len() - 1].1 >= 0.0),
+            "{name}: the tip's table from the lay, monotone (the chains' rule is a monotone path's)"
+        );
+        Sleeve {
+            cable: name.to_string(),
+            r,
+            mu: mu(scene, st(cab, "material"), st(b, "material")),
+            ea,
+            phi0,
+            s0,
+            l0,
+            z,
+            w: dot(axis_of(scene, &tip), u),
+            tip,
+            table,
+        }
+    }
+    /// M, the segments.
+    fn m(&self) -> usize {
+        self.phi0.len()
+    }
+    /// Segment j's (0-based) helix at reach s and twist phi.
+    fn helix(&self, s: f64, phi: f64) -> f64 {
+        s.hypot(self.r * phi)
+    }
+    /// Segment j's tension at reach s, its twist the lay's.
+    fn tension(&self, j: usize, s: f64) -> f64 {
+        let p = self.helix(s, self.phi0[j]);
+        self.ea * (p / self.l0[j] - 1.0).max(0.0)
+    }
+    /// The same at the reach's stretch d = S - S0, without the cancellation
+    /// of P / L0 - 1 at a small strain (the ring's residue is a strain of a
+    /// few 1e-5, where a unit in the last place of P is 1e-12 of it): P - L0
+    /// = d (2 S0 + d) / (P + P0) + (P0 - L0), the twist the lay's.
+    fn tension_d(&self, j: usize, d: f64) -> f64 {
+        let (s0, phi) = (self.s0[j], self.phi0[j]);
+        let (p, p0) = (self.helix(s0 + d, phi), self.helix(s0, phi));
+        let stretch = d * (2.0 * s0 + d) / (p + p0) + (p0 - self.l0[j]);
+        self.ea * (stretch / self.l0[j]).max(0.0)
+    }
+    /// The stretch at which segment j carries nothing: its slack reach less
+    /// S0, (L0^2 - P0^2) / (`S_slack` + S0), 0 for a segment laid at rest.
+    fn slack_d(&self, j: usize) -> f64 {
+        let (l0, p0) = (self.l0[j], self.helix(self.s0[j], self.phi0[j]));
+        (l0 - p0) * (l0 + p0) / (self.slack_reach(j) + self.s0[j])
+    }
+    /// Segment j's S / P and half-turn th = r phi^2 / (2 P) at reach s.
+    fn c_th(&self, j: usize, s: f64) -> (f64, f64) {
+        let p = self.helix(s, self.phi0[j]);
+        (s / p, self.r * self.phi0[j] * self.phi0[j] / (2.0 * p))
+    }
+    /// Segment j's slack reach, sqrt(L0^2 - (r phi0)^2): the reach at
+    /// which it carries nothing.
+    fn slack_reach(&self, j: usize) -> f64 {
+        let c = self.r * self.phi0[j];
+        assert!(
+            self.l0[j] > c,
+            "{}: segment {j} reaches at its rest length",
+            self.cable
+        );
+        (self.l0[j] * self.l0[j] - c * c).sqrt()
+    }
+    /// The tip's place along u at its coordinate q.
+    fn tip_z(&self, q: f64) -> f64 {
+        self.z[self.m()] + self.w * q
+    }
+    /// The tip's coordinate at time t, its table's (linear between rows,
+    /// held after the last).
+    fn q_at(&self, t: f64) -> f64 {
+        Given::Table(self.table.clone()).at(t)
+    }
+    /// The tip's coordinate at the end (its table's last row).
+    fn q_end(&self) -> f64 {
+        self.table[self.table.len() - 1].1
+    }
+    /// The columns a run writes for the sleeve's runners and segments
+    /// (goal-v1.10.0's item 5; K.1's reading of it, in notes.md: the meta's
+    /// `runners` names `cable:k`, a node of the route; `segments` and
+    /// `twists` name `cable:j`, j from 0 at the ring).
+    fn runner_col(&self, out: &Out, array: &str, k: usize) -> Vec<f64> {
+        out.run
+            .a(array)
+            .col(out.run.idx("runners", &format!("{}:{k}", self.cable)))
+    }
+    fn segment_col(&self, out: &Out, array: &str, j: usize) -> Vec<f64> {
+        let key = if array.starts_with("twist_") {
+            "twists"
+        } else {
+            "segments"
+        };
+        out.run
+            .a(array)
+            .col(out.run.idx(key, &format!("{}:{j}", self.cable)))
+    }
+}
+
+/// Every free coordinate of the scene is a runner's: each body is fixed or
+/// on an angle table (asserted), so nothing has inertia and the solve's
+/// rows are static balances, exact to `newton_tol` at any step.
+fn every_body_held(scene: &Json) {
+    for b in arr(path(scene, &["bodies"])) {
+        let name = st(b, "name");
+        assert!(
+            st(b, "kind") == "fixed" || angle_rows(scene, name).is_some(),
+            "{name}: fixed or on a table (no inertia in the case)"
+        );
+    }
+}
+
+/// The places' tolerance on a sleeve whose runners balance their rows to
+/// `newton_tol` (K.0 §6.1): a residual of tol in a runner's along-axis row
+/// moves it by tol / k, k = d `F_z` / d z, at least the stiffest-against-it
+/// segment's axial stiffness `EA` (S / P)^2 / L0 + T (r phi)^2 / P^3 (the
+/// helix's d(T S / P)/dS), so a route of M segments places each runner to
+/// within M tol / `k_min`; and a tension to `EA` S / (P L0) times twice that
+/// (its two ends) plus the row's own tol.
+fn chain_tol(sl: &Sleeve, s: &[f64], tol: f64) -> (f64, Vec<f64>) {
+    let k_min = (0..sl.m())
+        .map(|j| {
+            let p = sl.helix(s[j], sl.phi0[j]);
+            let c = sl.r * sl.phi0[j];
+            sl.ea * (s[j] / p).powi(2) / sl.l0[j] + sl.tension(j, s[j]) * c * c / p.powi(3)
+        })
+        .fold(f64::INFINITY, f64::min);
+    assert!(k_min > 0.0, "{}: every segment stiff along u", sl.cable);
+    let dz = sl.m() as f64 * tol / k_min;
+    let dt = (0..sl.m())
+        .map(|j| {
+            let p = sl.helix(s[j], sl.phi0[j]);
+            tol + sl.ea * s[j] / (p * sl.l0[j]) * 2.0 * dz
+        })
+        .collect();
+    (dz, dt)
+}
+
+/// A sleeve held by friction (goal-v1.10.0's item 4, the first case; K.0
+/// §7.1, ruling (d)): M twisted segments over M - 1 runners on a fixed
+/// core's cylinder guide, the ring an `end` on the core (its angle held),
+/// the tip an `end` on a slide along the axis whose table draws it away
+/// from the ring, monotonically from the lay (laid at rest, L0 = P0) to a
+/// travel q1 and held.  The lay has phi0 >= 2 / mu on every segment
+/// (asserted), so no runner's angle reaches its bound (K.0 §6.1: between
+/// taut neighbours the angle's demand over its bound is (2 / (mu phi))
+/// (`T_high` - `T_low`) / (`T_high` + `T_low`) < 1, also asserted at the end) and psi stays
+/// 0; and S0 > S* = mu r phi0^2 / 2 (y < 1), so a runner beside an unloaded
+/// segment cannot hold it: as the tip draws, each runner slides toward it
+/// in turn, from the tip's, and at the end every one sits at its bound,
+/// the friction toward the ring:
+///
+/// ```text
+/// T_M S_M / P_M = W                                              (the tip's pull)
+/// T_k (S_k / P_k + mu th_k) = T_{k+1} (S_{k+1} / P_{k+1} - mu th_{k+1})
+///                                                                (runner k, k = M-1 .. 1)
+/// ```
+///
+/// one scalar root a runner, from the tip, each side increasing in its
+/// reach (T / P = `EA` (1 / L0 - 1 / P) and S + mu r phi^2 / 2 both grow
+/// with S); then `z_k` = `z_0` + `S_1` + ... + `S_k`.  The tip's pull W is what
+/// the table's travel asks: the root of `z_0` + `S_1(W)` + ... + `S_M(W)` = `z_M` +
+/// w q1, `z_tip` increasing in W (the tension falls along the sleeve as the
+/// capstan's exponential divided by max(cos a, sin a): K.0 §5, a factor of
+/// (1 - y) / (1 + y) a runner, y = mu theta / (2 cos a); the ring carries
+/// the residue `T_1`).
+///
+/// Why the tip is driven, not loaded as K.0 has it: a loaded tip has mass,
+/// rings when its load starts and stops, and a ringing over-slips a chain
+/// (a slip does not come back), a path error no static tolerance absorbs;
+/// a driven tip on massless runners has no inertia anywhere
+/// ([`every_body_held`]), so each step's answer is its balance, and the
+/// monotone travel walks the same states as K.0's monotone load.
+///
+/// The quantities, at the last frame: each runner's place `z_k`, each
+/// segment's tension, each runner's normal force `N_k` and its friction
+/// along u (at its bound, -mu `N_k`: toward the ring), and the drive's force
+/// on the tip, `T_M` `S_M` w / `P_M` (the drive's, positive along q: `drive`).
+/// Static: the balance's tolerance ([`chain_tol`]); a normal force to its
+/// half-turns times the tensions', the friction to mu times that plus the
+/// row's tol, the drive's force to the tip segment's tension's plus tol.
+struct SleeveFriction;
+
+impl SleeveFriction {
+    /// The stretches `d_j` = `S_j` - `S0_j`, j = 1..M, at the tip's pull W (the
+    /// struct's doc; the roots in d, so a small strain keeps its digits:
+    /// [`Sleeve::tension_d`]).
+    fn chain(sl: &Sleeve, pull: f64) -> Vec<f64> {
+        let m = sl.m();
+        let mut d = vec![0.0; m];
+        let tip = |x: f64| sl.tension_d(m - 1, x) * sl.c_th(m - 1, sl.s0[m - 1] + x).0 - pull;
+        let lo = sl.slack_d(m - 1);
+        d[m - 1] = bisect(tip, lo, bracket(tip, lo, 1e-6));
+        for k in (0..m - 1).rev() {
+            let (c1, th1) = sl.c_th(k + 1, sl.s0[k + 1] + d[k + 1]);
+            let rhs = sl.tension_d(k + 1, d[k + 1]) * (c1 - sl.mu * th1);
+            assert!(
+                rhs >= 0.0,
+                "{}: runner {} slides toward the tip (S > S* on its tip side)",
+                sl.cable,
+                k + 1
+            );
+            let f = |x: f64| {
+                let (c, th) = sl.c_th(k, sl.s0[k] + x);
+                sl.tension_d(k, x) * (c + sl.mu * th) - rhs
+            };
+            let lo = sl.slack_d(k);
+            d[k] = bisect(f, lo, bracket(f, lo, 1e-6));
+        }
+        d
+    }
+
+    /// The stretches at the end: the chain at the pull the table's travel
+    /// asks, their sum the tip's travel along u, w q1 (the laid reaches sum
+    /// to `z_M` - `z_0`).
+    fn end(sl: &Sleeve) -> Vec<f64> {
+        let travel = sl.w * sl.q_end();
+        assert!(
+            travel > 0.0,
+            "{}: the table draws the tip away from the ring",
+            sl.cable
+        );
+        let reach = |w: f64| Self::chain(sl, w).iter().sum::<f64>() - travel;
+        let pull = bisect(reach, 0.0, bracket(reach, 0.0, 1.0));
+        Self::chain(sl, pull)
+    }
+}
+
+impl Case for SleeveFriction {
+    fn name(&self) -> &'static str {
+        "sleeve_friction"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        every_body_held(scene);
+        let sl = Sleeve::of(scene, "sleeve");
+        let m = sl.m();
+        assert!(
+            sl.mu > 0.0 && sl.phi0.iter().all(|p| *p >= 2.0 / sl.mu),
+            "phi0 >= 2 / mu on every segment: the angles hold (K.0 §6.1)"
+        );
+        assert!(
+            sl.l0
+                .iter()
+                .zip(&sl.s0)
+                .zip(&sl.phi0)
+                .all(|((l, s), p)| { (l - s.hypot(sl.r * p)).abs() <= 4.0 * f64::EPSILON * l }),
+            "laid at rest"
+        );
+        let d = Self::end(&sl);
+        let s: Vec<f64> = (0..m).map(|j| sl.s0[j] + d[j]).collect();
+        let tol = newton_tol_of(scene);
+        let (dz, dt) = chain_tol(&sl, &s, tol);
+        let t: Vec<f64> = (0..m).map(|j| sl.tension_d(j, d[j])).collect();
+        let ct: Vec<(f64, f64)> = (0..m).map(|j| sl.c_th(j, s[j])).collect();
+        let mut rows = Vec::new();
+        let mut moved = 0.0;
+        for k in 1..m {
+            moved += d[k - 1];
+            let z = sl.z[k] + moved;
+            rows.push(Expected {
+                quantity: label(format!("runner {k}'s place along the guide at the end (m)")),
+                value: z,
+                tol: k as f64 * dz,
+            });
+        }
+        for j in 0..m {
+            rows.push(Expected {
+                quantity: label(format!("segment {}'s tension at the end (N)", j + 1)),
+                value: t[j],
+                tol: dt[j],
+            });
+        }
+        for k in 1..m {
+            let n = t[k - 1] * ct[k - 1].1 + t[k] * ct[k].1;
+            let fz = t[k] * ct[k].0 - t[k - 1] * ct[k - 1].0;
+            assert!(
+                (fz - sl.mu * n).abs() <= 1e-9 * fz.abs(),
+                "runner {k} at its bound: F_z {fz} against mu N {}",
+                sl.mu * n
+            );
+            let phi = |j: usize| sl.phi0[j] / sl.helix(s[j], sl.phi0[j]);
+            let fpsi = sl.r * (t[k - 1] * phi(k - 1) - t[k] * phi(k));
+            assert!(
+                fpsi.abs() < sl.mu * n,
+                "runner {k}'s angle inside its bound: {fpsi} against {}",
+                sl.mu * n
+            );
+            let dn = dt[k - 1] * ct[k - 1].1 + dt[k] * ct[k].1;
+            rows.push(Expected {
+                quantity: label(format!("runner {k}'s normal force N at the end (N)")),
+                value: n,
+                tol: dn,
+            });
+            rows.push(Expected {
+                quantity: label(format!(
+                    "runner {k}'s friction along the guide at the end, -mu N (N)"
+                )),
+                value: -fz,
+                tol: sl.mu * dn + tol,
+            });
+        }
+        rows.push(Expected {
+            quantity: "the tip's drive force, T_M S_M w / P_M (N)",
+            value: t[m - 1] * ct[m - 1].0 * sl.w,
+            tol: dt[m - 1] + tol,
+        });
+        rows
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sl = Sleeve::of(&out.run.scene, "sleeve");
+        let m = sl.m();
+        let last = |v: Vec<f64>| *v.last().unwrap();
+        let mut v: Vec<f64> = (1..m)
+            .map(|k| last(sl.runner_col(out, "runner_z", k)))
+            .collect();
+        v.extend((0..m).map(|j| last(sl.segment_col(out, "tension", j))));
+        for k in 1..m {
+            v.push(last(sl.runner_col(out, "runner_normal", k)));
+            v.push(last(sl.runner_col(out, "runner_friction", k)));
+        }
+        v.push(last(out.run.dof("drive", &sl.tip)));
+        v
+    }
+}
+
+/// How a runner of the bunch stands (K.0 §7.2's classes, read from its
+/// ring-side segment k: S*_k = mu r `phi_k^2` / 2, `S_slack,k` its slack reach).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stand {
+    /// `phi_k` >= 2 / mu and `S0_k` <= S*_k: never moves.
+    Lay,
+    /// `phi_k` >= 2 / mu and `S_slack,k` <= S*_k < `S0_k`: slides toward the
+    /// ring while its tip side unloads, locks at S*_k still taut.
+    Window,
+    /// Otherwise: slides until its ring-side segment carries nothing.
+    NoLock,
+}
+
+/// What the bunch's derivation gives for one sleeve.
+struct Bunch {
+    /// Each runner's stand, and k*, the runner nearest the tip that locks.
+    stands: Vec<Stand>,
+    kstar: usize,
+    /// The runners' places at the onset (held after it), `z_1..z`_{M-1} (m).
+    z: Vec<f64>,
+    /// The tip's travel toward the ring at the onset (m).
+    d_on: f64,
+}
+
+/// The bunch (goal-v1.10.0's item 4, the second case; K.0 §7.2, ruling
+/// (d)): two sleeves, each laid taut at a `pretension` T0
+/// (`L0_j = P0_j / (1 + T0 / EA)`) over M - 1 runners on its own fixed core, its tip driven
+/// toward the ring by a table, d from 0 to past the onset, and held; one
+/// core rough (mu > 0), one smooth (mu = 0, the limit, its own quantities).
+///
+/// Rough.  A runner k between a taut ring-side segment (T) and a slack one
+/// carries `N_k` = T `th_k` and holds axially iff `S_k` <= S*_k = mu r `phi_k^2` /
+/// 2, whatever T is, and in angle iff `phi_k` >= 2 / mu (asserted for every
+/// segment, so no angle slips: rule 8 of K.0's notes).  So, from the ring
+/// ([`Stand`]): a runner locked at its lay never moves; a window runner
+/// slides toward the ring as its tip side unloads and locks at S*_k; a
+/// runner that cannot lock slides until its ring-side segment is at its
+/// slack reach.  k* is the runner nearest the tip that locks (every runner
+/// before it locked at its lay, asserted: the rule's domain); past k* every
+/// runner slides with the unloading, their tensions reaching zero together
+/// as segment M unloads (each sliding runner keeps its two tensions' ratio
+/// bounded).  The onset is the tip at `z_on = z_k* + sum_{j > k*} S_slack,j`
+/// (`z_k* = z_{k*-1} + S0_k*` at its lay, `+ S*_k*` in the window), a travel
+/// `d_on` = `z_M` - `z_on`.  Past it no row beyond k* carries a force and every
+/// runner holds (no tension moves it), so at the end the runners are at
+/// their onset places, segments 1..k* keep their tensions (the lay's T0, a
+/// window's ring-side `EA` (P(S*) / L0 - 1)), and the further travel is
+/// segment M's slack, `L0_M` - `P_M`.  Each is the step's: the runners are
+/// massless and every body is held ([`every_body_held`]), so backward Euler
+/// meets each lock and each slack reach exactly at any step
+/// ([`Case::step_free`]); a runner that cannot lock is forced to its slack
+/// reach (beside slack it cannot hold, S > S*), the window's to S*.
+///
+/// Smooth (mu = 0).  No runner holds, so `F_z` = `F_psi` = 0 at every runner:
+/// one tension and one helix angle all along.  With the ring and the tip
+/// unturned the twists sum to Phi = sum `phi0_j`, and with `P_j` = `L0_j` (1 +
+/// eps) the reaches sum to the tip's place: (1 + eps) sum L0 =
+/// `sqrt(z_tip^2 + (r Phi)^2)`, sin a = `r Phi / sqrt(z_tip^2 + (r Phi)^2)`,
+/// `z_k = z_tip (L0_1 + ... + L0_k) / sum L0`, T = `EA` eps, `phi_j` = `L0_j` (1 + eps) sin a / r:
+/// explicit at every frame before the onset, eps = 0, `d_on` = `z_M` -
+/// sqrt((sum L0)^2 - (r Phi)^2), where the whole sleeve gathers evenly to
+/// one helix angle (K.0's "the even spread").  Past it every tension is
+/// zero and nothing places a runner, so the smooth sleeve is read at its
+/// last taut frame (and its onset), not at the end.
+///
+/// The quantities.  Rough, at the last frame: the segments taut (k*),
+/// each runner's place, each locked segment's tension, segment M's slack;
+/// and the tip's travel at its first frame with segment M slack (the
+/// frame's own travel, the table's: no frame within 1e-9 m of the onset,
+/// asserted, so rounding cannot move the frame).  Smooth, at its last taut
+/// frame: each runner's place, the one tension (segment 1's, and the
+/// tensions' spread), sin a (segment 1's r phi / P, and the spread of r
+/// `phi_j` / `P_j`); and its onset frame's travel.  Tolerances:
+/// [`chain_tol`]'s on the taut segments; a place beside slack to the
+/// reach a tension of tol stretches, tol L0 P / (`EA` S) a segment; a
+/// count exact.
+struct SleeveBunch;
+
+impl SleeveBunch {
+    fn bunch(sl: &Sleeve) -> Bunch {
+        let m = sl.m();
+        let stands: Vec<Stand> = (0..m - 1)
+            .map(|k| {
+                let star = sl.mu * sl.r * sl.phi0[k] * sl.phi0[k] / 2.0;
+                let holds = sl.mu > 0.0 && sl.phi0[k] >= 2.0 / sl.mu;
+                if holds && sl.s0[k] <= star {
+                    Stand::Lay
+                } else if holds && sl.slack_reach(k) <= star {
+                    Stand::Window
+                } else {
+                    Stand::NoLock
+                }
+            })
+            .collect();
+        let kstar = stands
+            .iter()
+            .rposition(|s| *s != Stand::NoLock)
+            .map_or(0, |i| i + 1);
+        assert!(
+            stands[..kstar.saturating_sub(1)]
+                .iter()
+                .all(|s| *s == Stand::Lay),
+            "{}: every runner before k* locked at its lay (the rule's domain)",
+            sl.cable
+        );
+        let mut z = Vec::new();
+        let mut at = sl.z[0];
+        for (k, stand) in stands.iter().enumerate() {
+            at += if k + 1 < kstar || *stand == Stand::Lay && k + 1 == kstar {
+                sl.s0[k]
+            } else if k + 1 == kstar {
+                sl.mu * sl.r * sl.phi0[k] * sl.phi0[k] / 2.0
+            } else {
+                sl.slack_reach(k)
+            };
+            z.push(at);
+        }
+        let z_on = if sl.mu > 0.0 {
+            at + sl.slack_reach(m - 1)
+        } else {
+            let (sum, phi): (f64, f64) = (sl.l0.iter().sum(), sl.phi0.iter().sum());
+            let z_on = (sum * sum - (sl.r * phi).powi(2)).sqrt();
+            let mut acc = 0.0;
+            for (k, zk) in z.iter_mut().enumerate() {
+                acc += sl.l0[k];
+                *zk = sl.z[0] + z_on * acc / sum;
+            }
+            sl.z[0] + z_on
+        };
+        Bunch {
+            stands,
+            kstar,
+            z,
+            d_on: sl.z[m] - z_on,
+        }
+    }
+
+    /// The frames' times (the scene's rate, to its duration).
+    fn frames(scene: &Json) -> Vec<f64> {
+        let rate = num(path(scene, &["scenario", "output_rate"]));
+        let duration = num(path(scene, &["scenario", "duration"]));
+        let mut times = Vec::new();
+        let mut i = 0_u32;
+        while f64::from(i) / rate <= duration * (1.0 + 1e-12) {
+            times.push(f64::from(i) / rate);
+            i += 1;
+        }
+        times
+    }
+
+    /// The index of the first frame whose travel is past the onset.
+    fn onset_frame(scene: &Json, sl: &Sleeve, d_on: f64) -> usize {
+        let times = Self::frames(scene);
+        let d: Vec<f64> = times.iter().map(|t| -sl.w * sl.q_at(*t)).collect();
+        assert!(
+            d.iter().all(|x| (x - d_on).abs() > 1e-9),
+            "{}: no frame within 1e-9 m of the onset",
+            sl.cable
+        );
+        d.iter()
+            .position(|x| *x > d_on)
+            .unwrap_or_else(|| panic!("{}: the table passes the onset", sl.cable))
+    }
+
+    /// The rough sleeve's rows.
+    fn rough(scene: &Json, tol: f64) -> Vec<Expected> {
+        let sl = Sleeve::of(scene, "rough");
+        let m = sl.m();
+        assert!(
+            sl.mu > 0.0 && sl.phi0.iter().all(|p| *p >= 2.0 / sl.mu),
+            "rough: phi0 >= 2 / mu on every segment (no angle slips: K.0's rule 8)"
+        );
+        let bn = Self::bunch(&sl);
+        println!(
+            "rough: the runners stand {:?}, k* = {}",
+            bn.stands, bn.kstar
+        );
+        let d_end = -sl.w * sl.q_end();
+        assert!(d_end > bn.d_on, "rough: the table passes the onset");
+        // the onset frame's own travel
+        let i_on = Self::onset_frame(scene, &sl, bn.d_on);
+        let d_frame = -sl.w * sl.q_at(Self::frames(scene)[i_on]);
+        let mut s: Vec<f64> = Vec::with_capacity(m);
+        let mut prev = sl.z[0];
+        for zk in &bn.z {
+            s.push(zk - prev);
+            prev = *zk;
+        }
+        s.push(sl.z[m] - d_end - prev);
+        let (dz, dt) = chain_tol(&sl, &s, tol);
+        let beside = (bn.kstar..m - 1)
+            .map(|j| {
+                let p = sl.helix(s[j], sl.phi0[j]);
+                tol * sl.l0[j] * p / (sl.ea * s[j])
+            })
+            .sum::<f64>();
+        let mut rows = vec![Expected {
+            quantity: "rough: segments taut at the end, k*",
+            value: bn.kstar as f64,
+            tol: 0.0,
+        }];
+        for k in 0..m - 1 {
+            rows.push(Expected {
+                quantity: label(format!("rough: runner {}'s place at the end (m)", k + 1)),
+                value: bn.z[k],
+                tol: (k + 1) as f64 * dz + beside,
+            });
+        }
+        for j in 0..bn.kstar {
+            rows.push(Expected {
+                quantity: label(format!("rough: segment {}'s tension at the end (N)", j + 1)),
+                value: sl.tension(j, s[j]),
+                tol: dt[j],
+            });
+        }
+        let p_m = sl.helix(s[m - 1], sl.phi0[m - 1]);
+        rows.push(Expected {
+            quantity: "rough: segment M's slack at the end, L0 - P (m)",
+            value: sl.l0[m - 1] - p_m,
+            tol: m as f64 * dz + beside,
+        });
+        rows.push(Expected {
+            quantity: "rough: the tip's travel at its first frame past the onset (m)",
+            value: d_frame,
+            tol: 1e-12,
+        });
+        rows
+    }
+
+    /// The smooth sleeve at a tip place `z_tip` before its onset: (eps, sin a,
+    /// each runner's place, each segment's reach and twist).
+    fn spread(sl: &Sleeve, z_tip: f64) -> (f64, f64, Vec<f64>, Vec<f64>, Vec<f64>) {
+        let (sum, phi): (f64, f64) = (sl.l0.iter().sum(), sl.phi0.iter().sum());
+        let reach = z_tip - sl.z[0];
+        let hyp = reach.hypot(sl.r * phi);
+        let (eps, sina) = (hyp / sum - 1.0, sl.r * phi / hyp);
+        let mut z = Vec::new();
+        let mut acc = 0.0;
+        for l in &sl.l0[..sl.m() - 1] {
+            acc += l;
+            z.push(sl.z[0] + reach * acc / sum);
+        }
+        let s = sl
+            .l0
+            .iter()
+            .map(|l| l * (1.0 + eps) * reach / hyp)
+            .collect();
+        let tw = sl
+            .l0
+            .iter()
+            .map(|l| l * (1.0 + eps) * sina / sl.r)
+            .collect();
+        (eps, sina, z, s, tw)
+    }
+
+    /// The smooth sleeve's rows.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn smooth(scene: &Json, tol: f64) -> Vec<Expected> {
+        let sl = Sleeve::of(scene, "smooth");
+        assert!(sl.mu.total_cmp(&0.0).is_eq(), "smooth: mu = 0");
+        let m = sl.m();
+        let bn = Self::bunch(&sl);
+        let i_on = Self::onset_frame(scene, &sl, bn.d_on);
+        assert!(i_on >= 2, "smooth: a taut frame after the lay's");
+        let times = Self::frames(scene);
+        let d_frame = -sl.w * sl.q_at(times[i_on]);
+        let (eps, sina, z, s, phi) = Self::spread(&sl, sl.tip_z(sl.q_at(times[i_on - 1])));
+        assert!(eps > 0.0, "smooth: taut at its last taut frame");
+        // the spread's own check: at the onset (eps = 0) its places are the bunch's
+        let (e0, _, z0, ..) = Self::spread(&sl, sl.z[m] - bn.d_on);
+        assert!(
+            e0.abs() <= 1e-12 && z0.iter().zip(&bn.z).all(|(a, b)| (a - b).abs() <= 1e-12),
+            "smooth: the even spread at the onset"
+        );
+        let t = sl.ea * eps;
+        // the free runners' tolerance: a residual of tol in z's row moves a runner tol / k_z, in
+        // psi's (N m) tol / k_psi, k_psi = EA (r^2 phi / P)^2 / L0 + T r^2 S^2 / P^3 (K.0 §6.1: the
+        // geometric term kept); a turn dpsi moves a place by about r^2 phi / S times it
+        let (mut kz, mut kpsi, mut lever) = (f64::INFINITY, f64::INFINITY, 0.0_f64);
+        for j in 0..m {
+            let p = s[j].hypot(sl.r * phi[j]);
+            let r2 = sl.r * sl.r;
+            kz = kz.min(
+                sl.ea * (s[j] / p).powi(2) / sl.l0[j] + t * (sl.r * phi[j]).powi(2) / p.powi(3),
+            );
+            kpsi = kpsi.min(
+                sl.ea * (r2 * phi[j] / p).powi(2) / sl.l0[j] + t * r2 * s[j] * s[j] / p.powi(3),
+            );
+            lever = lever.max(r2 * phi[j] / s[j]);
+        }
+        let (dpsi, mf) = (tol / kpsi, m as f64);
+        let dz = mf * (tol / kz + lever * dpsi);
+        let l_min = sl.l0.iter().copied().fold(f64::INFINITY, f64::min);
+        let dt = tol + 2.0 * sl.ea / l_min * (dz + sl.r * dpsi);
+        let dsin = 2.0 * (sl.r * dpsi + dz) / l_min;
+        let mut rows = Vec::new();
+        for (k, zk) in z.iter().enumerate() {
+            rows.push(Expected {
+                quantity: label(format!(
+                    "smooth (mu 0): runner {}'s place at its last taut frame (m)",
+                    k + 1
+                )),
+                value: *zk,
+                tol: (k + 1) as f64 * dz,
+            });
+        }
+        rows.extend([
+            Expected {
+                quantity: "smooth: the one tension, segment 1's, at its last taut frame (N)",
+                value: t,
+                tol: dt,
+            },
+            Expected {
+                quantity: "smooth: the tensions' spread over the segments there (N)",
+                value: 0.0,
+                tol: 2.0 * dt,
+            },
+            Expected {
+                quantity: "smooth: the one helix angle's sine, segment 1's r phi / P, there",
+                value: sina,
+                tol: dsin,
+            },
+            Expected {
+                quantity: "smooth: the sines' spread over the segments there",
+                value: 0.0,
+                tol: 2.0 * dsin,
+            },
+            Expected {
+                quantity: "smooth: the tip's travel at its first frame past the onset (m)",
+                value: d_frame,
+                tol: 1e-12,
+            },
+        ]);
+        rows
+    }
+
+    /// The index of a run's first frame with a sleeve's last segment slack
+    /// (its tension at most `newton_tol`).
+    fn read_onset(out: &Out, sl: &Sleeve) -> usize {
+        let tol = newton_tol_of(&out.run.scene);
+        sl.segment_col(out, "tension", sl.m() - 1)
+            .iter()
+            .position(|t| *t <= tol)
+            .unwrap_or_else(|| panic!("{}: the last segment never slack", sl.cable))
+    }
+}
+
+impl Case for SleeveBunch {
+    fn name(&self) -> &'static str {
+        "sleeve_bunch"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn step_free(&self) -> bool {
+        true
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        every_body_held(scene);
+        let tol = newton_tol_of(scene);
+        let mut rows = Self::rough(scene, tol);
+        rows.extend(Self::smooth(scene, tol));
+        rows
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let tol = newton_tol_of(sc);
+        let last = |v: Vec<f64>| *v.last().unwrap();
+        // rough, at the last frame
+        let sl = Sleeve::of(sc, "rough");
+        let m = sl.m();
+        let kstar = Self::bunch(&sl).kstar;
+        let taut = (0..m)
+            .filter(|j| last(sl.segment_col(out, "tension", *j)) > tol)
+            .count();
+        let mut v = vec![taut as f64];
+        v.extend((1..m).map(|k| last(sl.runner_col(out, "runner_z", k))));
+        v.extend((0..kstar).map(|j| last(sl.segment_col(out, "tension", j))));
+        v.push(
+            last(sl.segment_col(out, "rest", m - 1))
+                - last(sl.segment_col(out, "twist_length", m - 1)),
+        );
+        let i_on = Self::read_onset(out, &sl);
+        v.push(-sl.w * out.run.dof("q", &sl.tip)[i_on]);
+        // smooth, at its last taut frame
+        let sm = Sleeve::of(sc, "smooth");
+        let i_on = Self::read_onset(out, &sm);
+        let i = i_on - 1;
+        v.extend((1..m).map(|k| sm.runner_col(out, "runner_z", k)[i]));
+        let t: Vec<f64> = (0..m)
+            .map(|j| sm.segment_col(out, "tension", j)[i])
+            .collect();
+        let sines: Vec<f64> = (0..m)
+            .map(|j| {
+                sm.r * sm.segment_col(out, "twist_angle", j)[i]
+                    / sm.segment_col(out, "twist_length", j)[i]
+            })
+            .collect();
+        let spread = |x: &[f64]| {
+            x.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+                - x.iter().copied().fold(f64::INFINITY, f64::min)
+        };
+        v.extend([
+            t[0],
+            spread(&t),
+            sines[0],
+            spread(&sines),
+            -sm.w * out.run.dof("q", &sm.tip)[i_on],
+        ]);
+        v
+    }
+}
+
+/// The time the [`SleeveStrings`] case holds its via's slide to zero over:
+/// the run's last 0.2 s, a fifth of its second, after the weight has
+/// stopped (the derivation asserts it stops 0.1 s before at the latest).
+const HOLD_WINDOW: f64 = 0.2;
+
+/// The strings' friction (goal-v1.10.0's item 4, the third case; K.0 §7.3,
+/// item 3's `bears_on`): a cord (the strings) from an `end` on a weight W's
+/// slide over a `via` V on a fixed core to an `end` on a counterweight m's
+/// slide, each slide along its strand (asserted: the turn at V holds as
+/// they move), the turn `theta_v` at V the strands' angle, `e = e^(mu_v theta_v)`,
+/// `mu_v` the friction table's for the strings and the core; and a
+/// sleeve, one twisted segment from an `end` on the core to an `end` on a
+/// ring (a hinge about the core's axis, turned by its table), laid at rest
+/// untwisted on the core's `cylinder` guide (its twist's cylinder, asserted
+/// the guide's), declaring `bears_on` V.  Its pressure on the core, N = T r
+/// phi^2 / P (K.0 §4: T = `EA` (P / L0 - 1), P = sqrt(S^2 + (r phi)^2),
+/// phi the ring's turn), is the via's added normal force: V holds while
+///
+/// ```text
+/// F_w <= e F_c + mu_v N,    F_w = W (g . a_w),  F_c = m (g . a_c),
+/// ```
+///
+/// and slips at that bound otherwise (K.0 §7.3's rule, as the K.3 row is to
+/// state it).  Before the ring turns (N = 0) `F_w` > e `F_c` (asserted), so the
+/// weight falls as `capstan_slip`'s load does: with the strands' strain
+/// factor k = (1 + e `T_c` / `EA`) / (1 + `T_c` / `EA`), `T_c` = m ((g . `a_c`) +
+/// `a_c`), the counterweight rises at `a_c` = (`F_w` - e `F_c` - `mu_v` N) / (W k + e
+/// m) and the weight falls at k `a_c` (`CapstanSlip::accelerations`' fixed
+/// point; the strands laid at those steady tensions, the scene's
+/// `pretension`, asserted within `newton_tol`).  It holds once N >= N* =
+/// (`F_w` - e `F_c`) / `mu_v`, at the ring's turn phi*, the one root of N(phi) =
+/// N* (N grows with phi from 0 at the lay).
+///
+/// The quantities.  The weight's speed at `t_a`, the ring's first turn: k `a_c`
+/// `t_a` (backward Euler's velocity under a constant acceleration is exact:
+/// `capstan_slip`'s doc), to `t_a` `newton_tol` (1 / W + 1 / m), the momentum
+/// rows' acceptance over the steps.  The threshold: the ring's turn at the
+/// weight's fastest frame, where its acceleration k `a_c` changes sign, N =
+/// N*: phi*, to the turn the ring makes in a frame and two steps (the
+/// sampled peak within a frame of the true one; backward Euler's
+/// acceleration read at a step's end, a step's lag).  At the end the
+/// sleeve's tension and its pressure T r phi^2 / P, functions of the ring's
+/// table alone (no free coordinate on the sleeve), to `newton_tol` (times
+/// 1 + r phi^2 / P for the pressure); and the strings' slide through V over
+/// the last [`HOLD_WINDOW`] s, zero (held: the via's stick row keeps s), to
+/// twice the cord row's exactness, `newton_tol` L / `EA` (the module's doc).
+/// The weight stops while the ring still turns (asserted, from k `a_c`
+/// integrated over the table's turn), so after the stick N only grows: the
+/// demand's ringing after it, (W + e m) times the deceleration at the
+/// stick, is at most the margin `mu_v` N - (`F_w` - e `F_c`) there, and the hold
+/// is never lost.
+struct SleeveStrings;
+
+/// What [`SleeveStrings`] derives from its scene.
+struct Strings {
+    /// The sleeve's radius, reach, rest length, `EA`, laid twist, and the
+    /// ring's share in its twist (theta = theta0 - q share: the ring the
+    /// route's second node).
+    r: f64,
+    s: f64,
+    l0: f64,
+    ea: f64,
+    theta0: f64,
+    share: f64,
+    /// The weights' masses, their pulls along their slides, `mu_v`, e.
+    mw: f64,
+    mc: f64,
+    fw: f64,
+    fc: f64,
+    mu_v: f64,
+    e: f64,
+    /// The strands' strain factor k at the steady slip (N = 0).
+    k: f64,
+    /// The strands' `EA` and the longer strand's laid length.
+    ea_cord: f64,
+    l_max: f64,
+    /// The ring's table: its first turn `t_a`, its last `t_b`, its turn there.
+    t_a: f64,
+    t_b: f64,
+    q_b: f64,
+}
+
+impl Strings {
+    #[expect(
+        clippy::too_many_lines,
+        clippy::many_single_char_names,
+        reason = "one scene's two cords read in the derivation's order, named as in the doc"
+    )]
+    fn of(scene: &Json) -> Self {
+        let sleeve = cable_named(scene, "sleeve");
+        let sn = arr(path(sleeve, &["nodes"]));
+        assert!(
+            sn.len() == 2 && st(&sn[0], "type") == "end" && st(&sn[1], "type") == "end",
+            "the sleeve: one twisted segment between two ends"
+        );
+        let core = st(&sn[0], "body");
+        let ring = st(&sn[1], "body");
+        let b = body(scene, core);
+        assert_eq!(st(b, "kind"), "fixed", "the core does not move");
+        let tw = path(&sn[0], &["twist"]);
+        let r = num(path(tw, &["radius"]));
+        let (ta, tp) = (
+            unit(v3(path(tw, &["axis"]))),
+            tw.get("point").map_or([0.0; 3], v3),
+        );
+        let on_guide = arr(path(b, &["guides"])).iter().any(|g| {
+            let (ga, gp) = (
+                unit(v3(path(g, &["axis"]))),
+                g.get("point").map_or([0.0; 3], v3),
+            );
+            let off = sub(tp, gp);
+            st(g, "kind") == "cylinder"
+                && num(path(g, &["radius"])).total_cmp(&r).is_eq()
+                && norm(cross(ta, ga)) <= 1e-12
+                && norm(sub(off, scale(dot(off, ga), ga))) <= 1e-12 * r
+        });
+        assert!(on_guide, "the sleeve lies on a cylinder guide of the core");
+        let u = qrot(body_turn(b), ta);
+        let s = dot(u, sub(node_world(scene, &sn[1]), node_world(scene, &sn[0])));
+        let theta0 = 2.0 * PI * tw.get("turns").map_or(0.0, num);
+        assert!(
+            sleeve.get("pretension").is_none() && sleeve.get("slack").is_none(),
+            "the sleeve laid at rest"
+        );
+        assert_eq!(st(body(scene, ring), "kind"), "hinge", "the ring turns");
+        let share = dot(axis_of(scene, ring), u);
+        assert!(
+            (share.abs() - 1.0).abs() <= 1e-12,
+            "the ring turns about the core's axis"
+        );
+        // bears_on: the strings' via, on the core
+        let strings = cable_named(scene, "strings");
+        let bears = arr(path(tw, &["bears_on"]));
+        assert_eq!(bears.len(), 1, "the sleeve bears on one node");
+        assert_eq!(st(&bears[0], "cable"), st(strings, "name"));
+        let vn = arr(path(strings, &["nodes"]));
+        assert_eq!(vn.len(), 3, "the strings: end, via, end");
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a node's index, a small whole number"
+        )]
+        let at = num(path(&bears[0], &["node"])) as usize;
+        assert!(
+            at == 1 && st(&vn[1], "type") == "via" && st(&vn[1], "body") == core,
+            "the sleeve bears on the strings' via, on its own core"
+        );
+        let (pw, pv, pc) = (
+            node_world(scene, &vn[0]),
+            node_world(scene, &vn[1]),
+            node_world(scene, &vn[2]),
+        );
+        let (u_in, u_out) = (unit(sub(pv, pw)), unit(sub(pc, pv)));
+        let theta_v = dot(u_in, u_out).clamp(-1.0, 1.0).acos();
+        let (wb, cb) = (st(&vn[0], "body"), st(&vn[2], "body"));
+        let (aw, ac) = (axis_of(scene, wb), axis_of(scene, cb));
+        assert!(
+            norm(cross(aw, u_in)) <= 1e-12 && norm(cross(ac, u_out)) <= 1e-12,
+            "each slide along its strand: the turn at V holds as they move"
+        );
+        let mu_v = mu(scene, st(strings, "material"), st(b, "material"));
+        let e = (mu_v * theta_v).exp();
+        let (mw, mc) = (mass(scene, wb), mass(scene, cb));
+        let g = gravity(scene);
+        let (fw, fc) = (mw * dot(g, aw), mc * dot(g, ac));
+        assert!(
+            fw > e * fc && fc > 0.0,
+            "the weight outweighs the via's hold: it slips"
+        );
+        let ea_cord = num(path(strings, &["EA"]));
+        let mut a_c = (fw - e * fc) / (mw + mc * e);
+        let mut k = 1.0;
+        for _ in 0..100 {
+            let t_c = fc + mc * a_c;
+            k = (1.0 + e * t_c / ea_cord) / (1.0 + t_c / ea_cord);
+            a_c = (fw - e * fc) / (mw * k + mc * e);
+        }
+        let t_c = fc + mc * a_c;
+        let t_steady = [e * t_c, t_c];
+        let laid = common::nums(path(strings, &["pretension"]));
+        let tol = newton_tol_of(scene);
+        assert!(
+            laid.len() == 2
+                && laid
+                    .iter()
+                    .zip(&t_steady)
+                    .all(|(a, b)| (a - b).abs() <= tol),
+            "the strands laid at the steady slip's tensions {t_steady:?}: {laid:?}"
+        );
+        let rows = angle_rows(scene, ring).expect("the ring's table");
+        let moving: Vec<_> = rows
+            .windows(2)
+            .filter(|w| w[1].1.total_cmp(&w[0].1).is_ne())
+            .collect();
+        assert!(
+            rows[0].1 == 0.0
+                && moving.len() == 1
+                && moving[0][1].1 > moving[0][0].1
+                && moving[0][0].1 == 0.0,
+            "the ring's table: held at the lay, one turn up, held"
+        );
+        Strings {
+            r,
+            s,
+            l0: s.hypot(r * theta0),
+            ea: num(path(sleeve, &["EA"])),
+            theta0,
+            share,
+            mw,
+            mc,
+            fw,
+            fc,
+            mu_v,
+            e,
+            k,
+            ea_cord,
+            l_max: norm(sub(pv, pw)).max(norm(sub(pc, pv))),
+            t_a: moving[0][0].0,
+            t_b: moving[0][1].0,
+            q_b: moving[0][1].1,
+        }
+    }
+    /// The sleeve's twist at the ring's coordinate q.
+    fn theta(&self, q: f64) -> f64 {
+        self.theta0 - q * self.share
+    }
+    /// Its helix, tension and pressure N = T r theta^2 / P at q.
+    fn sleeve_at(&self, q: f64) -> (f64, f64, f64) {
+        let th = self.theta(q);
+        let p = self.s.hypot(self.r * th);
+        let t = self.ea * (p / self.l0 - 1.0).max(0.0);
+        (p, t, t * self.r * th * th / p)
+    }
+    /// The ring's coordinate at time t (its table's).
+    fn q_at(scene: &Json, t: f64) -> f64 {
+        Given::Table(angle_rows(scene, &Self::ring(scene)).unwrap()).at(t)
+    }
+    /// The ring's body.
+    fn ring(scene: &Json) -> String {
+        let sn = arr(path(cable_named(scene, "sleeve"), &["nodes"]));
+        st(&sn[1], "body").to_string()
+    }
+    /// The weight's fall acceleration at the pressure N, slipping.
+    fn fall(&self, n: f64) -> f64 {
+        self.k * (self.fw - self.e * self.fc - self.mu_v * n)
+            / (self.mw * self.k + self.mc * self.e)
+    }
+}
+
+impl Case for SleeveStrings {
+    fn name(&self) -> &'static str {
+        "sleeve_strings"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let sg = Strings::of(scene);
+        let tol = newton_tol_of(scene);
+        let duration = num(path(scene, &["scenario", "duration"]));
+        let rate = num(path(scene, &["scenario", "output_rate"]));
+        // the threshold
+        let n_star = (sg.fw - sg.e * sg.fc) / sg.mu_v;
+        let phi = |q: f64| sg.sleeve_at(q).2 - n_star;
+        let q_star = bisect(phi, 0.0, sg.q_b);
+        // the stop: the fall's speed, k a_c integrated over the ring's table at the step, from rest
+        let (mut v, mut t, mut peak) = (0.0_f64, 0.0_f64, 0.0_f64);
+        let t_stop = loop {
+            t += h;
+            v += h * sg.fall(sg.sleeve_at(Strings::q_at(scene, t)).2);
+            peak = peak.max(v);
+            if v <= 0.0 && peak > 0.0 {
+                break t;
+            }
+            assert!(t < duration, "the weight stops before the end");
+        };
+        println!(
+            "sleeve_strings: N* = {n_star} N at the ring's turn {}, the weight's fastest fall {peak} \
+             m/s, its stop at {t_stop} s (the ring turning until {})",
+            sg.theta(q_star).abs(),
+            sg.t_b
+        );
+        assert!(
+            t_stop < sg.t_b,
+            "the weight stops while the ring still turns (the hold never lost)"
+        );
+        assert!(
+            t_stop + 0.1 <= duration - HOLD_WINDOW,
+            "the weight stopped 0.1 s before the hold's window"
+        );
+        assert!(
+            (sg.t_a * rate - (sg.t_a * rate).round()).abs() <= 1e-9,
+            "a frame at the ring's first turn"
+        );
+        let (p, t_end, n_end) = sg.sleeve_at(sg.q_b);
+        let th = sg.theta(sg.q_b);
+        let turn_rate = sg.q_b / (sg.t_b - sg.t_a);
+        vec![
+            Expected {
+                quantity: "the weight's speed at the ring's first turn, slipping (m/s)",
+                value: sg.fall(0.0) * sg.t_a,
+                tol: sg.t_a * tol * (1.0 / sg.mw + 1.0 / sg.mc),
+            },
+            Expected {
+                quantity: "the threshold: the ring's turn at the weight's fastest frame, phi* (rad)",
+                value: sg.theta(q_star).abs(),
+                tol: turn_rate * (1.0 / rate + 2.0 * h),
+            },
+            Expected {
+                quantity: "the sleeve's tension at the end (N)",
+                value: t_end,
+                tol,
+            },
+            Expected {
+                quantity: "the sleeve's pressure on the via at the end, T r theta^2 / P (N)",
+                value: n_end,
+                tol: tol * (1.0 + sg.r * th * th / p),
+            },
+            Expected {
+                quantity: "the strings' slide through the via over the hold's window (m)",
+                value: 0.0,
+                tol: 2.0 * tol * sg.l_max / sg.ea_cord,
+            },
+        ]
+    }
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the run's quantities, named as the derivation's"
+    )]
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let sg = Strings::of(sc);
+        let rate = out.run.rate();
+        let strings = cable_named(sc, "strings");
+        let vn = arr(path(strings, &["nodes"]));
+        let weight = st(&vn[0], "body");
+        let ring = Strings::ring(sc);
+        let v = out.run.dof("v", weight);
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a frame's index, a small whole number"
+        )]
+        let frame = |t: f64| (t * rate).round() as usize;
+        let fastest = common::argmax(&v);
+        let q = out.run.dof("q", &ring);
+        let last = |a: &str| {
+            *out.run
+                .a(a)
+                .col(out.run.idx(
+                    if a.starts_with("twist_") {
+                        "twists"
+                    } else {
+                        "segments"
+                    },
+                    "sleeve:0",
+                ))
+                .last()
+                .unwrap()
+        };
+        let (t, th, p) = (last("tension"), last("twist_angle"), last("twist_length"));
+        let s = out.run.a("s").col(
+            out.run
+                .idx("inner_nodes", &format!("{}:1", st(strings, "name"))),
+        );
+        let duration = num(path(sc, &["scenario", "duration"]));
+        vec![
+            v[frame(sg.t_a)],
+            sg.theta(q[fastest]).abs(),
+            t,
+            t * sg.r * th * th / p,
+            s[s.len() - 1] - s[frame(duration - HOLD_WINDOW)],
+        ]
+    }
+}
+
+/// Rung K.1: each sleeve case's derivation runs on its scene and on the
+/// scene moved (the convergence and static tiers' third motion), and the
+/// two agree to [`MOVED_DERIVATION`], at every step its tier takes, before
+/// any run.  1.9.0's reader refuses the three scenes (a runner, `bears_on`:
+/// the model's fields to come), so the harness reaches their derivations
+/// only after a run; this is where they, their asserts (the lay's classes,
+/// the onset's frames, the slip, the stop before the hold's window) and
+/// their numbers are held, and printed for the record.
+#[test]
+fn every_sleeve_case_derives_on_its_scene_and_moved() {
+    let m = motions()[2];
+    let sleeves: Vec<&&dyn Case> = CASES
+        .iter()
+        .filter(|c| c.name().starts_with("sleeve_"))
+        .collect();
+    assert_eq!(sleeves.len(), 3, "the runner's three cases");
+    for c in sleeves {
+        let scene = read_json(&folder(c.name()).join("scene.json"));
+        let h = step_of(&scene);
+        let steps: &[f64] = if c.tiers().contains(&Tier::Convergence) {
+            &[1.0, 2.0, 4.0]
+        } else {
+            &[1.0]
+        };
+        for div in steps {
+            let hh = h / div;
+            let (ex, exm) = (c.derive(&scene, hh), c.derive(&moved(&scene, &m), hh));
+            assert_eq!(
+                ex.len(),
+                exm.len(),
+                "{}: the same quantities moved",
+                c.name()
+            );
+            for (e, em) in ex.iter().zip(&exm) {
+                println!(
+                    "{} at h/{div}: {} = {:.10e} +- {:.3e} (moved: {:.10e})",
+                    c.name(),
+                    e.quantity,
+                    e.value,
+                    e.tol,
+                    em.value
+                );
+                assert!(
+                    (em.value - e.value).abs() <= MOVED_DERIVATION * e.value.abs().max(e.tol),
+                    "{}: {} moved derives {} against {}",
+                    c.name(),
+                    e.quantity,
+                    em.value,
+                    e.value
+                );
+            }
+        }
+    }
+}
+
 // -- the energy tier -------------------------------------------------------------------------------------
 
 /// The share of the balance at h that its second-order term may take (the
@@ -6543,7 +7928,20 @@ const RED: &[(&str, &str)] = &[];
 /// leaves them out, and says so.  The rung whose binary runs them takes them
 /// off; the walk then holds them like every case (K.0's tiers: the energy
 /// walk over all three, the runners' friction booked as `node`).
-const REFUSED: &[(&str, &str)] = &[];
+const REFUSED: &[(&str, &str)] = &[
+    (
+        "sleeve_friction",
+        "1.9.0's reader refuses a runner (its `guide`, then its type)",
+    ),
+    (
+        "sleeve_bunch",
+        "1.9.0's reader refuses a runner (its `guide`, then its type)",
+    ),
+    (
+        "sleeve_strings",
+        "1.9.0's reader refuses a twist's `bears_on`",
+    ),
+];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
 /// bound and the records at every frame (but the [`RED`] cases').
