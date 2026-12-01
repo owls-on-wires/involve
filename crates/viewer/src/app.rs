@@ -16,11 +16,13 @@
 //! GET /api/nodes?run=ID                  the tendon cords' nodes, body frames (rung N.4);
 //!                                        &bends=1 adds each via's bend radius (rung N.3);
 //!                                        &springs=1 the springs (rung E.3), &looks=1 with
-//!                                        it their sizes and colours (rung F.4)
+//!                                        it their sizes and colours (rung F.4); &twists=1
+//!                                        the twisted segments (rung J.5)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
 //!                                        from tendon.npz (rung N.3); &joints=1 adds each
 //!                                        joint's drive and each stop's force (rung N.6);
-//!                                        &springs=1 each spring's force and length (F.4)
+//!                                        &springs=1 each spring's force and length (F.4);
+//!                                        &twists=1 each twisted segment's angle and length (J.5)
 //! GET /api/status                        the server's bounds and load (rung V.5)
 //! GET /                                  the web app (compiled in), if built
 //! ```
@@ -68,7 +70,7 @@ use crate::meshes::{
 use crate::paths::{Refused, check, relpath, text};
 use crate::py::{pydantic_int, str_repr};
 use crate::traj::{TrajectoryError, TrajectoryView};
-use crate::turns::{Joints, Rates, Springs, TENDON, Turns, TurnsError};
+use crate::turns::{Joints, Rates, Springs, TENDON, Turns, TurnsError, Twists};
 
 /// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
 /// (the app reads them from the summary).  Fixed parts recede (grey), the
@@ -232,8 +234,21 @@ struct Joined {
     joints: bool,
     /// `&rates=1` (with `joints`): each moving body's rate.
     rates: bool,
-    /// `&springs=1` (rung F.4): each spring's force and length.
+    /// `&springs=1` (rung F.4) and `&twists=1` (rung J.5): each spring's
+    /// force and length, each twisted segment's angle and length.
+    items: Items,
+}
+
+/// The scene's items an answer adds after its cords' own, each a last
+/// field (`springs`, then `twists`): rung E.3's springs and rung J.5's
+/// twisted segments, on `/api/nodes` (the scene's) and `/api/turns` (the
+/// run's series).  A struct of their own so a call site names them.
+#[derive(Clone, Copy, Debug)]
+struct Items {
+    /// `&springs=1`.
     springs: bool,
+    /// `&twists=1`.
+    twists: bool,
 }
 
 /// The server's state: the roots, the run index, the loaded trajectories,
@@ -247,6 +262,7 @@ pub struct App {
     joints: Mutex<Lru<FileKey, Arc<Joints>>>,
     rates: Mutex<Lru<FileKey, Arc<Rates>>>,
     springs: Mutex<Lru<FileKey, Arc<Springs>>>,
+    twists: Mutex<Lru<FileKey, Arc<Twists>>>,
     scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
     containers: Mutex<Lru<FileKey, Arc<Container>>>,
     meshes: MeshCache,
@@ -511,6 +527,10 @@ impl App {
                 items: Vec::new(),
                 cap: VIEWS_KEPT,
             }),
+            twists: Mutex::new(Lru {
+                items: Vec::new(),
+                cap: VIEWS_KEPT,
+            }),
             scenes: Mutex::new(Lru {
                 items: Vec::new(),
                 cap: SCENES_KEPT,
@@ -588,10 +608,23 @@ impl App {
             "/api/summary" => self.with_run(&q, &[], |s, run, _| s.summary(&run)),
             "/api/nodes" => self.with_run(
                 &q,
-                &[("bends", Some(0)), ("springs", Some(0)), ("looks", Some(0))],
+                &[
+                    ("bends", Some(0)),
+                    ("springs", Some(0)),
+                    ("looks", Some(0)),
+                    ("twists", Some(0)),
+                ],
                 |s, run, ints| {
                     let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
-                    s.nodes(&run, on(0), on(1), on(2))
+                    s.nodes(
+                        &run,
+                        on(0),
+                        on(2),
+                        Items {
+                            springs: on(1),
+                            twists: on(3),
+                        },
+                    )
                 },
             ),
             "/api/turns" => self.with_run(
@@ -602,6 +635,7 @@ impl App {
                     ("joints", Some(0)),
                     ("rates", Some(0)),
                     ("springs", Some(0)),
+                    ("twists", Some(0)),
                 ],
                 |s, run, ints| {
                     let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
@@ -612,7 +646,10 @@ impl App {
                         Joined {
                             joints: on(2),
                             rates: on(3),
-                            springs: on(4),
+                            items: Items {
+                                springs: on(4),
+                                twists: on(5),
+                            },
                         },
                     )
                 },
@@ -1609,7 +1646,16 @@ impl App {
     /// `color` as the scene gives them, null for each it leaves out, after
     /// its other fields, counted in the same cap; without `springs` there is
     /// no spring to add them to and the answer is what it was.
-    fn nodes(&self, r: &Run, bends: bool, springs: bool, looks: bool) -> R<Reply> {
+    ///
+    /// `twists` (rung J.5, 1.9.0, `&twists=1`, read as `bends` is) adds a
+    /// last field, `twists` (after `springs` when both are asked): the
+    /// scene's twisted segments with their cords, bodies, surface, laid
+    /// turns, `max_stretch`, rest length at the lay and their cord's colour
+    /// ([`crate::lay::twists_json`]), what the app draws a twisted tube
+    /// from; bounded as the springs are; without it the answer is byte for
+    /// byte what it was.
+    fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items) -> R<Reply> {
+        let Items { springs, twists } = items;
         let Some(sc) = self.scene_of(r)? else {
             return Err(Stop(Reply::detail(
                 404,
@@ -1641,6 +1687,23 @@ impl App {
                 })?;
             o.push(("springs".into(), list));
         }
+        if twists && let Json::Object(o) = &mut j {
+            // the rest lengths are a solver's lay (Solver::new): the
+            // answer's time is checked before it
+            on_time(&r.id)?;
+            // bounded as the springs are (TURNS_VALUES_MAX values an answer)
+            let list = crate::lay::twists_json(&sc, TURNS_VALUES_MAX).map_err(|e| {
+                Stop(Reply::detail(
+                    422,
+                    format!(
+                        "{}: twists: its {} twisted segments take {} values to answer, more \
+                         than the viewer's {} (ask without twists)",
+                        r.id, e.twists, e.values, e.cap
+                    ),
+                ))
+            })?;
+            o.push(("twists".into(), list));
+        }
         Ok(Reply::json(200, &j))
     }
 
@@ -1664,11 +1727,18 @@ impl App {
     /// of `joints.dofs` its `rate` over the same frames ([`Rates`]), counted
     /// in the frames' values as well; without it the answer is N.6's, byte
     /// for byte.
+    ///
+    /// `springs` (rung F.4, `&springs=1`) adds `springs`, each spring's
+    /// force and length ([`Springs`]); `twists` (rung J.5, 1.9.0,
+    /// `&twists=1`) adds `twists` after it, each twisted segment's angle and
+    /// helix length ([`Twists`], matched by `meta.twists`, a mismatch
+    /// refused naming the file); both counted in the frames' values; without
+    /// either the answer is what it was, byte for byte.
     fn turns(&self, r: &Run, start: usize, count: Option<usize>, with: Joined) -> R<Reply> {
         let Joined {
             joints,
             rates,
-            springs,
+            items: Items { springs, twists },
         } = with;
         let v = self.view_of(r)?;
         let frames = v.len();
@@ -1712,11 +1782,19 @@ impl App {
         } else {
             None
         };
+        let tw = if twists {
+            Some(self.tendon_cached(r, &self.twists, |src, label| {
+                Twists::read(src, label, &sc, frames)
+            })?)
+        } else {
+            None
+        };
         on_time(&r.id)?;
         let per = t.per_frame()
             + j.as_ref().map_or(0, |j| j.per_frame())
             + v.as_ref().map_or(0, |v| v.per_frame())
-            + sp.as_ref().map_or(0, |s| s.per_frame());
+            + sp.as_ref().map_or(0, |s| s.per_frame())
+            + tw.as_ref().map_or(0, |t| t.per_frame());
         let cap = (TURNS_VALUES_MAX / per.max(1)).max(1);
         let count = count.unwrap_or(cap).min(cap);
         let mut body = t.json(start, count);
@@ -1727,6 +1805,11 @@ impl App {
         // when both are asked
         if let (Some(sp), Json::Object(items)) = (&sp, &mut body) {
             items.push(("springs".into(), sp.json(start, count)));
+        }
+        // rung J.5: the twisted segments' series, the last field, after
+        // the springs when both are asked
+        if let (Some(tw), Json::Object(items)) = (&tw, &mut body) {
+            items.push(("twists".into(), tw.json(start, count)));
         }
         Ok(Reply::json(200, &body))
     }

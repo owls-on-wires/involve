@@ -668,65 +668,19 @@ impl Springs {
         frames: usize,
         max: u64,
     ) -> Result<Springs, TurnsError> {
-        let (mut z, meta) = open(src, label)?;
-        let path = label;
-        let want: Vec<&str> = scene
+        let want: Vec<String> = scene
             .tendons
             .as_ref()
             .map_or(&[][..], |t| t.springs.as_slice())
             .iter()
-            .map(|s| s.name.as_str())
+            .map(|s| s.name.clone())
             .collect();
-        // absent on a run with no spring (the writer's rule, E.3)
-        let names = if meta.get("springs").is_none() {
-            Vec::new()
-        } else {
-            names(&meta, path, "springs")?
-        };
-        if names != want {
-            return Err(refuse(
-                path,
-                format!(
-                    "meta.springs is not the scene's springs ({} springs against the scene's {}{})",
-                    names.len(),
-                    want.len(),
-                    if meta.get("springs").is_none() {
-                        "; the file has no meta.springs"
-                    } else {
-                        ""
-                    }
-                ),
-            ));
-        }
-        let ns = names.len();
-        if ns == 0 {
-            return Ok(Springs {
-                frames,
-                names,
-                force: Vec::new(),
-                length: Vec::new(),
-            });
-        }
-        let bytes = (frames as u64)
-            .saturating_mul(2 * ns as u64)
-            .saturating_mul(8);
-        if bytes > max {
-            return Err(refuse(
-                path,
-                format!(
-                    "{frames} frames of {ns} springs' force and length take {bytes} bytes, more \
-                     than the viewer's {max}"
-                ),
-            ));
-        }
-        array_f64(&mut z, path, "t", &[frames])?;
-        let force = array_f64(&mut z, path, "spring_force", &[frames, ns])?;
-        let length = array_f64(&mut z, path, "spring_length", &[frames, ns])?;
+        let cols = pair_read(src, label, frames, max, &want, &SPRING_PAIR)?;
         Ok(Springs {
             frames,
-            names,
-            force,
-            length,
+            names: cols.names,
+            force: cols.first,
+            length: cols.second,
         })
     }
 
@@ -743,33 +697,263 @@ impl Springs {
     /// does not write).
     #[must_use]
     pub fn json(&self, start: usize, count: usize) -> Json {
-        let end = start.saturating_add(count).min(self.frames);
-        let start = start.min(end);
-        let ns = self.names.len();
-        let column = |v: &[f64], k: usize| {
-            Json::Array(
-                (start..end)
-                    .map(|f| match v.get(f * ns + k) {
-                        Some(&x) if x.is_finite() => Json::Float(x),
-                        _ => Json::Null,
-                    })
-                    .collect(),
-            )
-        };
+        pair_json(
+            &self.names,
+            self.frames,
+            [("force", &self.force), ("length", &self.length)],
+            start,
+            count,
+        )
+    }
+}
+
+/// What a run's two columns a named item (a spring's, a twisted
+/// segment's) are read as: the meta's list naming the columns, the items'
+/// noun (plural) and the two quantities, as the refusals say them, and
+/// the two arrays.
+struct Pair {
+    key: &'static str,
+    noun: &'static str,
+    what: &'static str,
+    arrays: [&'static str; 2],
+}
+
+/// The springs' columns (rung F.4).
+const SPRING_PAIR: Pair = Pair {
+    key: "springs",
+    noun: "springs",
+    what: "force and length",
+    arrays: ["spring_force", "spring_length"],
+};
+
+/// The twisted segments' columns (rung J.5).
+const TWIST_PAIR: Pair = Pair {
+    key: "twists",
+    noun: "twisted segments",
+    what: "angle and length",
+    arrays: ["twist_angle", "twist_length"],
+};
+
+/// Two float64 arrays of frames x items from a run's `tendon.npz`, their
+/// columns named by `meta.<key>`, which must be `want` (the scene's items
+/// in order) - the springs' reader of rung F.4, shared by the twisted
+/// segments' of rung J.5 (the springs' words unchanged).  A run with none
+/// writes neither array nor the meta's list, so a scene with none whose
+/// file has no list reads as none and nothing more is read; a list that is
+/// not the scene's (or a scene with items whose file has no list) is
+/// refused naming the file.  The shapes are checked from the headers
+/// before any data is read, and the two arrays within `max` bytes.
+fn pair_read(
+    src: Src<'_>,
+    label: &Path,
+    frames: usize,
+    max: u64,
+    want: &[String],
+    pair: &Pair,
+) -> Result<PairCols, TurnsError> {
+    let (mut z, meta) = open(src, label)?;
+    let path = label;
+    let key = pair.key;
+    let noun = pair.noun;
+    // absent on a run with none (the writer's rule, E.3 and J.4)
+    let absent = meta.get(key).is_none();
+    let names = if absent {
+        Vec::new()
+    } else {
+        names(&meta, path, key)?
+    };
+    if names != want {
+        return Err(refuse(
+            path,
+            format!(
+                "meta.{key} is not the scene's {noun} ({} {noun} against the scene's {}{})",
+                names.len(),
+                want.len(),
+                if absent {
+                    format!("; the file has no meta.{key}")
+                } else {
+                    String::new()
+                }
+            ),
+        ));
+    }
+    let n = names.len();
+    if n == 0 {
+        return Ok(PairCols {
+            names,
+            first: Vec::new(),
+            second: Vec::new(),
+        });
+    }
+    let bytes = (frames as u64)
+        .saturating_mul(2 * n as u64)
+        .saturating_mul(8);
+    if bytes > max {
+        return Err(refuse(
+            path,
+            format!(
+                "{frames} frames of {n} {noun}' {} take {bytes} bytes, more than the viewer's \
+                 {max}",
+                pair.what
+            ),
+        ));
+    }
+    array_f64(&mut z, path, "t", &[frames])?;
+    let first = array_f64(&mut z, path, pair.arrays[0], &[frames, n])?;
+    let second = array_f64(&mut z, path, pair.arrays[1], &[frames, n])?;
+    Ok(PairCols {
+        names,
+        first,
+        second,
+    })
+}
+
+/// What [`pair_read`] reads: the items' names and their two arrays,
+/// frames x items each.
+struct PairCols {
+    names: Vec<String>,
+    first: Vec<f64>,
+    second: Vec<f64>,
+}
+
+/// Each twisted segment's twist angle and helix length, frame by frame,
+/// from a run's `tendon.npz` (`twist_angle` and `twist_length`, frames x
+/// `meta.twists`; `docs/outputs.md`, rung J.4) - what
+/// `/api/turns?twists=1` adds as its last field (rung J.5, 1.9.0): the app
+/// draws the sleeve's fibres at the frame's angle and colours it by its
+/// stretch, the length over its rest length (`/api/nodes?twists=1`).
+///
+/// **Why from this file.**  The angle the app could not work out from the
+/// frames: a body's pose gives its turn modulo a turn, and the laid turns
+/// and the hinges' shares are the solver's; the length it could, but the
+/// app shows the solver's numbers, never a second reckoning.  Nothing is
+/// added to any file (ground rule 1).
+///
+/// **What is checked.**  As [`Springs::read`]: `meta.twists` must be the
+/// scene's twisted segments in order, each named `cable:0` (the cable's
+/// first segment, the only one the first release twists), so an angle is
+/// never shown on the wrong cord; a run with none writes neither array
+/// nor `meta.twists`; the shapes are checked from the headers before any
+/// data is read, and the two arrays within
+/// [`crate::config::VIEW_FIELDS_MAX`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Twists {
+    /// The number of frames.
+    pub frames: usize,
+    /// The twisted segments (`meta.twists`: `cable:0`, the scene's order).
+    pub names: Vec<String>,
+    /// Each one's twist angle (rad), frames x twisted segments.
+    pub angle: Vec<f64>,
+    /// Each one's helix length (m), frames x twisted segments.
+    pub length: Vec<f64>,
+}
+
+impl Twists {
+    /// Reads the twisted segments' series of a run of `scene` from its
+    /// `tendon.npz`, which must hold `frames` frames (the trajectory's).
+    ///
+    /// # Errors
+    ///
+    /// As [`Turns::read`]; or `meta.twists` is not the scene's twisted
+    /// segments.
+    pub fn read(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+    ) -> Result<Twists, TurnsError> {
+        Self::read_within(src, label, scene, frames, crate::config::VIEW_FIELDS_MAX)
+    }
+
+    /// [`Twists::read`] with the bytes the two arrays may take given, so
+    /// the bound is tested at its edge without a file of its size.
+    ///
+    /// # Errors
+    ///
+    /// As [`Twists::read`], `max` in place of the viewer's bound.
+    pub fn read_within(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+        max: u64,
+    ) -> Result<Twists, TurnsError> {
+        // the writer's names (`crates/tendon/src/run.rs`, `tendon_meta`):
+        // a cable whose first node is twisted, `cable:0`
+        let want: Vec<String> = scene
+            .tendons
+            .as_ref()
+            .map_or(&[][..], |t| t.cables.as_slice())
+            .iter()
+            .filter(|c| c.nodes.first().is_some_and(|n| n.twist.is_some()))
+            .map(|c| format!("{}:0", c.name))
+            .collect();
+        let cols = pair_read(src, label, frames, max, &want, &TWIST_PAIR)?;
+        Ok(Twists {
+            frames,
+            names: cols.names,
+            angle: cols.first,
+            length: cols.second,
+        })
+    }
+
+    /// The numbers one frame takes in an answer (an angle and a length a
+    /// twisted segment).
+    #[must_use]
+    pub fn per_frame(&self) -> usize {
+        2 * self.names.len()
+    }
+
+    /// `/api/turns?twists=1`'s `twists` for frames `start .. start +
+    /// count` (clamped to the run): `[{name, angle, length}]`, `angle` and
+    /// `length` a value a frame (null for one not finite, which the solver
+    /// does not write).
+    #[must_use]
+    pub fn json(&self, start: usize, count: usize) -> Json {
+        pair_json(
+            &self.names,
+            self.frames,
+            [("angle", &self.angle), ("length", &self.length)],
+            start,
+            count,
+        )
+    }
+}
+
+/// A two-column series' answer for frames `start .. start + count`
+/// (clamped to the run): `[{name, <a>, <b>}]`, a value a frame each, null
+/// for one not finite.
+fn pair_json(
+    names: &[String],
+    frames: usize,
+    cols: [(&str, &[f64]); 2],
+    start: usize,
+    count: usize,
+) -> Json {
+    let end = start.saturating_add(count).min(frames);
+    let start = start.min(end);
+    let n = names.len();
+    let column = |v: &[f64], k: usize| {
         Json::Array(
-            self.names
-                .iter()
-                .enumerate()
-                .map(|(k, name)| {
-                    Json::Object(vec![
-                        ("name".into(), Json::Str(name.clone())),
-                        ("force".into(), column(&self.force, k)),
-                        ("length".into(), column(&self.length, k)),
-                    ])
+            (start..end)
+                .map(|f| match v.get(f * n + k) {
+                    Some(&x) if x.is_finite() => Json::Float(x),
+                    _ => Json::Null,
                 })
                 .collect(),
         )
-    }
+    };
+    Json::Array(
+        names
+            .iter()
+            .enumerate()
+            .map(|(k, name)| {
+                let mut o = vec![("name".into(), Json::Str(name.clone()))];
+                o.extend(cols.iter().map(|(key, v)| ((*key).into(), column(v, k))));
+                Json::Object(o)
+            })
+            .collect(),
+    )
 }
 
 #[cfg(test)]
