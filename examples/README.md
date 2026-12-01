@@ -1,6 +1,6 @@
 # Examples
 
-Five small scenes, each one file (`.iscene`: the scene and its meshes),
+Seven small scenes, each one file (`.iscene`: the scene and its meshes),
 and beside each its run (`.isim`: the scene and what the run wrote), so
 the folder holds scenes and simulations. A run opens in the viewer without
 running anything:
@@ -41,7 +41,9 @@ by that command.
 | `hang.iscene` | 1.0 KB | a 0.2 kg mass on a slide, hanging on a cord from a fixed point | the cord stretching to carry it: 61 frames, no events |
 | `drum.iscene` | 47.8 KB | a drum paying a cord out along a helix of pitch 1.2 mm | the cord leaving the drum along its pitch: 91 frames, no events |
 | `stop.iscene` | 1.6 KB | a slide falling onto a stop (two face guides, two small meshes) | the slide comes to rest on the stop: 41 frames, no events; `involve check` passes its start checks, and the design check warns of one implausible density |
-| `faults.iscene` | 2.2 KB | a scene built to make every monitor fire | 41 frames and 6 events (a joint past its stop, a cord through a wall, a cord over its strength twice, a fold, an unwrap), listed in `summary.md` and in the viewer, on its track and in the View's Events; "Frame" under the view (or F) brings the chosen one into view, since each is a speck at the home view |
+| `faults.iscene` | 2.2 KB | a scene built to make every monitor fire | 41 frames, 6 events (a joint past its stop, a cord through a wall, a cord over its strength twice, a fold, an unwrap), listed in `summary.md` and in the viewer, on its track and in the View's Events; "Frame" under the view (or F) brings the chosen one into view, since each is a speck at the home view |
+| `twisted-string.iscene` | 0.7 KB | a twisted-string actuator: a small motor twisting a pair of strings that hold a 1 kg load on a slide below it, each string a cord with a `twist` (`docs/examples/11-twisted-string/`) | the motor spins up, the pair twists and shortens and lifts the load, and the motor slows and stalls where its torque holds the load: 401 frames, no events; the numbers, derived, are `docs/building-scenes.md`'s "A twisted string, whole" |
+| `sheath.iscene` | 0.7 KB | a fabric sleeve's stroke: a ring untwisting the sleeve laid 10.8 turns while the tip it covers runs out, both by their tables (`docs/examples/12-sheath/`) | the sleeve's helix falls under its rest length mid-stroke, so it goes slack there and is drawn with folds at the ring, then comes taut and pulls as it stretches: 101 frames, 1 event (`twist_slack`); the window, derived, is `docs/building-scenes.md`'s "A twisted sleeve, whole" |
 
 `involve unpack examples/NAME.iscene -o DIR` gives the scene as a
 `scene.json` (with `involve.json`, the container's own manifest) and, for

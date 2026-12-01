@@ -940,7 +940,8 @@ struct Shipped {
     flags: Vec<String>,
 }
 
-/// Every shipped scene with its run: the five, then the ladder examples
+/// Every shipped scene with its run: the top folder's (the five smoke
+/// scenes, and since rung J.8 the two docs examples), then the ladder examples
 /// (from the folder: a case without its example is the next test's
 /// failure, not a silent skip here).
 fn shipped() -> Vec<Shipped> {
@@ -1212,6 +1213,67 @@ fn frames_and_events(isim: &Path) -> String {
         n => format!("{n} events"),
     };
     format!("{frames} frames, {events}")
+}
+
+/// Rung J.8 (1.9.0): `examples/README.md`'s first table, the scenes of
+/// `examples/` itself, has one row per `examples/*.iscene` (the five smoke
+/// scenes and the twisted segment's two docs examples), each giving the
+/// scene's size ([`kb`]) and its run's frames and events
+/// ([`frames_and_events`]) as the files are, so an example added or rerun
+/// fails here until its row says so, as a ladder case's does below.
+#[test]
+fn the_examples_readme_has_a_row_per_example_held_to_its_files() {
+    let readme =
+        std::fs::read_to_string(involve_testkit::repo_root().join("examples/README.md")).unwrap();
+    let top = &readme[..readme
+        .find("\n## The ladder cases\n")
+        .expect("examples/README.md has \"## The ladder cases\"")];
+    let rows: Vec<Vec<String>> = top
+        .lines()
+        .filter(|l| l.starts_with("| `"))
+        .map(|l| {
+            l.trim()
+                .trim_matches('|')
+                .split(" | ")
+                .map(|c| c.trim().to_string())
+                .collect()
+        })
+        .collect();
+    let mut in_rows: Vec<String> = rows
+        .iter()
+        .map(|r| {
+            r[0].trim_matches('`')
+                .strip_suffix(".iscene")
+                .unwrap_or_else(|| panic!("a row names a .iscene: {r:?}"))
+                .to_string()
+        })
+        .collect();
+    in_rows.sort();
+    let names = example_names();
+    assert_eq!(
+        in_rows, names,
+        "examples/README.md's first table: one row per examples/*.iscene"
+    );
+    for row in &rows {
+        assert_eq!(row.len(), 4, "a row has four cells: {row:?}");
+        let n = row[0].trim_matches('`').strip_suffix(".iscene").unwrap();
+        let scene = examples_dir().join(format!("{n}.iscene"));
+        assert_eq!(
+            row[1],
+            kb(std::fs::metadata(&scene).unwrap().len()),
+            "examples/README.md: {n}.iscene's size"
+        );
+        let counts = frames_and_events(&examples_dir().join(format!("{n}.isim")));
+        assert!(
+            row[3].contains(&counts),
+            "examples/README.md: {n}'s run is {counts:?}, which its row does not say: {:?}",
+            row[3]
+        );
+    }
+    println!(
+        "examples/README.md: {} scenes, each row its files'",
+        rows.len()
+    );
 }
 
 /// Rung F.1 (item 8; question 1 ruled (a)): `examples/README.md`'s section

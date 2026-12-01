@@ -7,7 +7,8 @@
 //! - the format's defaults for the step are the solver's constants;
 //! - each of `examples/*.iscene` is its smoke scene packed by this binary
 //!   (`involve pack`, byte for byte), runs, and gives the smoke run's
-//!   events;
+//!   events; or (rung J.8, 1.9.0) its docs example packed, which runs and
+//!   gives the events the example's `claims.json` lists;
 //! - (rung D.1 of 1.2.1) `docs/viewer.md` and `docs/protocol.md` are
 //!   `ui/README.md`'s "Using the viewer" and `ui/PROTOCOL.md` copied in,
 //!   `docs/README.md` names every page of the folder, and
@@ -39,6 +40,15 @@ const EXAMPLES: [(&str, &str); 5] = [
     ("faults", "T1/faults"),
     ("hang", "T1/hang_down"),
     ("stop", "T1/stop"),
+];
+
+/// The examples packed from a docs example (rung J.8, 1.9.0): (name, its
+/// folder under `docs/examples/`).  The twisted segment's two, a
+/// twisted-string actuator and a sheath's stroke, ship as runs a reader
+/// opens without running anything, as the five smoke scenes do.
+const DOCS_EXAMPLES: [(&str, &str); 2] = [
+    ("sheath", "12-sheath"),
+    ("twisted-string", "11-twisted-string"),
 ];
 
 fn root() -> PathBuf {
@@ -170,6 +180,23 @@ fn files(d: &Path) -> Vec<(String, Vec<u8>)> {
     v
 }
 
+/// A run's events as `kind where`, from its `events.csv` bytes.
+fn event_rows(csv: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(csv)
+        .lines()
+        .skip(1)
+        .map(|l| {
+            let f: Vec<&str> = l.splitn(4, ',').collect();
+            format!("{} {}", f[1], f[2])
+        })
+        .collect()
+}
+
+/// Each of `examples/*.iscene` is `involve pack` of its source by this
+/// binary, byte for byte (the parity of the shipped example with the scene
+/// it ships: a smoke scene, or since rung J.8 a docs example), runs from
+/// the folder it is in, and gives its source's events: the smoke run's
+/// `events.csv`, or the docs example's `claims.json` list.
 #[test]
 fn the_examples_are_the_smoke_scenes_packed_and_run() {
     let ex = root().join("examples");
@@ -182,21 +209,45 @@ fn the_examples_are_the_smoke_scenes_packed_and_run() {
         })
         .collect();
     found.sort();
+    let mut want: Vec<String> = EXAMPLES
+        .iter()
+        .chain(&DOCS_EXAMPLES)
+        .map(|(n, _)| (*n).to_string())
+        .collect();
+    want.sort();
     assert_eq!(
-        found,
-        EXAMPLES.map(|(n, _)| n.to_string()),
-        "examples/ holds the five examples"
+        found, want,
+        "examples/ holds the five smoke examples and the docs examples packed"
     );
     let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "examples");
+    // (name, its source folder, the source as the message names it, its events)
+    let mut sources: Vec<(&str, PathBuf, String, Vec<String>)> = Vec::new();
     for (name, smoke) in EXAMPLES {
+        let src = involve_testkit::smoke_dir().join(smoke);
+        let events = event_rows(&std::fs::read(src.join("events.csv")).unwrap());
+        sources.push((name, src, format!("the smoke run {smoke}"), events));
+    }
+    for (name, folder) in DOCS_EXAMPLES {
+        let src = root().join("docs/examples").join(folder);
+        let claims =
+            involve_scene::json::loads(&std::fs::read_to_string(src.join("claims.json")).unwrap())
+                .unwrap();
+        let events = match claims.get("events") {
+            Some(involve_scene::json::Json::Array(xs)) => {
+                xs.iter().map(|x| x.as_str().unwrap().to_string()).collect()
+            }
+            _ => panic!("docs/examples/{folder}/claims.json lists no events"),
+        };
+        sources.push((name, src, format!("docs/examples/{folder}"), events));
+    }
+    for (name, src, what, events) in &sources {
         let file = ex.join(format!("{name}.iscene"));
         let size = std::fs::metadata(&file).unwrap().len();
         assert!(
             size < 100_000,
             "{name}.iscene is {size} bytes: an example is small"
         );
-        // packed by this binary from the smoke scene, byte for byte
-        let src = involve_testkit::smoke_dir().join(smoke);
+        // packed by this binary from its source, byte for byte
         let packed = tmp.join(format!("{name}.iscene"));
         let o = run(&[
             &"pack",
@@ -204,16 +255,17 @@ fn the_examples_are_the_smoke_scenes_packed_and_run() {
             &"-o",
             &packed,
             &"--name",
-            &name,
+            name,
         ]);
         ok(&o, "pack");
         assert!(
             std::fs::read(&packed).unwrap() == std::fs::read(&file).unwrap(),
-            "examples/{name}.iscene is not `involve pack {smoke}/scene.json --name {name}` of this \
-             binary: pack it again (CONTRIBUTING.md, \"The shipped examples\")"
+            "examples/{name}.iscene is not `involve pack` of {what}'s scene.json with \
+             `--name {name}` by this binary: pack it again (CONTRIBUTING.md, \"The shipped \
+             examples\")"
         );
         // runs from the folder it is in, its .isim beside it, and gives
-        // the smoke run's events
+        // its source's events
         let at = tmp.join(name);
         std::fs::create_dir_all(&at).unwrap();
         std::fs::copy(&file, at.join(format!("{name}.iscene"))).unwrap();
@@ -227,15 +279,15 @@ fn the_examples_are_the_smoke_scenes_packed_and_run() {
         let out = at.join("unpacked");
         ok(&run(&[&"unpack", &sim, &"-o", &out]), "unpack");
         let got = files(&out);
-        let events = |v: &[(String, Vec<u8>)]| {
-            v.iter()
-                .find(|(n, _)| n == "events.csv")
-                .map(|(_, b)| b.clone())
-                .unwrap()
-        };
-        assert!(
-            events(&got) == std::fs::read(src.join("events.csv")).unwrap(),
-            "{name}: events.csv is not the smoke run's"
+        let csv = got
+            .iter()
+            .find(|(n, _)| n == "events.csv")
+            .map(|(_, b)| b.clone())
+            .unwrap();
+        assert_eq!(
+            &event_rows(&csv),
+            events,
+            "{name}: its events are not {what}'s"
         );
         for f in ["summary.md", "tendon.npz", "trajectory.npz"] {
             assert!(
