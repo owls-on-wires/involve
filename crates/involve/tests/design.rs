@@ -937,3 +937,229 @@ fn a_twisted_segment_is_refused_past_its_max_stretch_and_its_slack_is_noted() {
         "{notes:?}"
     );
 }
+
+// ---- rung K.6 (1.10.0's item 5): a sleeve's pressure, the friction it adds, its segments ----
+
+/// A closed cylinder's binary STL at `path`: radius `r`, from z0 to z1 on
+/// the z axis, `n` facets round, its sides' sagitta `r (1 - cos(pi / n))`
+/// under the scenes' 1e-6 m `mesh_deflection`, so a `cylinder` guide of
+/// radius r on it is on the mesh (the start checks' `guides_on_mesh`: a
+/// ladder sleeve's core has no mesh, which they refuse).
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "an STL's f32 vertices and u32 count, from a few hundred facets"
+)]
+fn core_stl(path: &Path, r: f64, z0: f64, z1: f64, n: usize) {
+    assert!(r * (1.0 - (std::f64::consts::PI / n as f64).cos()) < 1e-6);
+    let p = |i: usize, z: f64| {
+        let a = std::f64::consts::TAU * i as f64 / n as f64;
+        [r * a.cos(), r * a.sin(), z]
+    };
+    let mut tris = Vec::new();
+    for i in 0..n {
+        tris.push([p(i, z0), p(i + 1, z0), p(i + 1, z1)]);
+        tris.push([p(i, z0), p(i + 1, z1), p(i, z1)]);
+        tris.push([[0.0, 0.0, z0], p(i + 1, z0), p(i, z0)]);
+        tris.push([[0.0, 0.0, z1], p(i, z1), p(i + 1, z1)]);
+    }
+    let mut b = vec![0u8; 80];
+    b.extend((tris.len() as u32).to_le_bytes());
+    for t in &tris {
+        b.extend([0u8; 12]);
+        for v in t {
+            for x in v {
+                b.extend((*x as f32).to_le_bytes());
+            }
+        }
+        b.extend([0u8; 2]);
+    }
+    std::fs::write(path, b).unwrap();
+}
+
+/// A ladder sleeve case's scene copied into `d` with every fixed body (its
+/// cores) given `core.stl`, a cylinder of the guide's radius over its track
+/// ([`core_stl`]), its text edited by `edit`; the copy's path.
+fn sleeve_scene(case: &str, d: &Path, edit: impl Fn(String) -> String) -> PathBuf {
+    let src = involve_testkit::repo_root().join(format!("tests/ladders/{case}/scene.json"));
+    let text = std::fs::read_to_string(&src).unwrap();
+    let sc = loads(&text).unwrap();
+    let g = ["bodies", "0", "guides", "0"];
+    let num = |k: &str| at(&sc, &[g[0], g[1], g[2], g[3], k]);
+    std::fs::create_dir_all(d).unwrap();
+    core_stl(
+        &d.join("core.stl"),
+        num("radius"),
+        num("z0"),
+        num("z1"),
+        512,
+    );
+    let meshed = text.replace(
+        r#""kind": "fixed","#,
+        r#""kind": "fixed", "mesh": "core.stl","#,
+    );
+    assert_ne!(meshed, text);
+    let p = d.join("scene.json");
+    std::fs::write(&p, edit(meshed)).unwrap();
+    p
+}
+
+/// The notes of a `check --json` document that start with `head`.
+fn notes_from(doc: &Json, head: &str) -> Vec<String> {
+    arr(doc.get("notes").unwrap())
+        .iter()
+        .filter_map(Json::as_str)
+        .filter(|n| n.starts_with(head))
+        .map(String::from)
+        .collect()
+}
+
+/// Rung K.6: the design check reports a sleeve's pressure profile at rest
+/// and at each judged pose, the runner's normal force at its place, as
+/// the run reports it at its lay.  `sleeve_bunch`'s three sleeves (each
+/// four segments over three runners laid at 25 N on a 10 mm core) on cores
+/// with a mesh: one `pressure` note a sleeve and a pose (rest and
+/// `STROKE_POSES` more, the drive tables' corners added), each runner
+/// at its laid place; the rest note's normal forces are the run's
+/// `runner_normal` at frame 0, as the note prints them.
+#[test]
+fn a_sleeves_pressure_profile_is_noted_at_rest_and_at_each_pose() {
+    let d = tmp("k6-pressure");
+    let scene = sleeve_scene("sleeve_bunch", &d, |t| t);
+    let (_, doc) = check_json(&scene, &[]);
+    let poses = int(&doc, "poses");
+    assert!(
+        poses > stroke_poses() as usize,
+        "rest, the poses and the corners"
+    );
+    let out = d.join("run");
+    let o = run(&[&"run", &"--quiet", &"--no-check", &scene, &"--out", &out]);
+    assert!(o.status.success(), "{}", text_of(&o));
+    let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+    let normal = z.array("runner_normal").unwrap().to_f64().unwrap();
+    let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let runners: Vec<String> = arr(meta.get("runners").unwrap())
+        .iter()
+        .map(|x| x.as_str().unwrap().to_string())
+        .collect();
+    for (i, (cable, core)) in [
+        ("rough", "CoreRough"),
+        ("smooth", "CoreSmooth"),
+        ("fed", "CoreFed"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let notes = notes_from(&doc, &format!("pressure {cable} on {core}/sleeve "));
+        assert_eq!(notes.len(), poses, "{cable}: {notes:?}");
+        for k in 1..4 {
+            assert_eq!(runners[3 * i + k - 1], format!("{cable}:{k}:{core}:sleeve"));
+        }
+        let rest = (0..3)
+            .map(|k| format!("{:.4}", normal[3 * i + k]))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let want = format!(
+            "pressure {cable} on {core}/sleeve at rest: the runners' normal force {rest} N at \
+             100.000 mm, 200.000 mm, 300.000 mm along the guide (nodes 1, 2, 3)"
+        );
+        assert!(notes[0].starts_with(&want), "{}\n{want}", notes[0]);
+        println!("{}", notes[0]);
+        println!("{}", notes[notes.len() - 1]);
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Rung K.6: the friction a sleeve's pressure adds to the node its
+/// `bears_on` names, from the scene's constants.  `sleeve_strings`: a
+/// 1.9.0 sleeve of reach S (its ring's place) on a core of radius r (its
+/// guide's), laid untwisted at rest with no pretension (L0 = S), bearing
+/// on the strings' via, mu the friction table's (thread on rough); its
+/// ring turns to the table's last angle q and holds, so from there its
+/// twist is -q, its helix P = sqrt(S^2 + (r q)^2), its tension `EA (P -
+/// S) / S` and its pressure `T r q^2 / P`.  The note says mu N is 0 at
+/// rest and largest, mu times that pressure, from the pose the ring stops
+/// at.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the law the doc states"
+)]
+fn the_friction_a_sleeve_adds_to_its_bears_on_node_is_noted() {
+    let d = tmp("k6-bears");
+    let scene = sleeve_scene("sleeve_strings", &d, |t| t);
+    let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+    let (_, doc) = check_json(&scene, &[]);
+    let notes = notes_from(&doc, "friction strings/node 1 ");
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    let s = at(&sc, &["bodies", "1", "position", "2"]);
+    let r = at(&sc, &["bodies", "0", "guides", "0", "radius"]);
+    let ea = at(&sc, &["tendons", "cables", "0", "EA"]);
+    let mu = at(&sc, &["friction", "0", "2"]);
+    let q = at(&sc, &["drives", "0", "angle", "3", "1"]);
+    let t_hold = at(&sc, &["drives", "0", "angle", "2", "0"]);
+    let p = s.hypot(r * q);
+    let n = ea * (p - s) / s * r * q * q / p;
+    let want = format!(
+        "friction strings/node 1 (via on Core): the pressure of sleeve/segment 0 adds mu N = \
+         0.0000 N to its holding bound at rest, up to {:.4} N at t = {t_hold:.4} s (mu {mu};",
+        mu * n
+    );
+    println!("{}", notes[0]);
+    assert!(notes[0].starts_with(&want), "{}\n{want}", notes[0]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Rung K.6: a sleeve's stretch is judged segment by segment, through
+/// the binary.  `sleeve_friction` (four segments of reach 0.1 m, turns n
+/// each, on a 10 mm core, laid at rest) has its tip drawn out by its
+/// table's last row, so with its runners as laid segment 3 stretches to
+/// P / L0 = sqrt((0.1 + d)^2 + (r 2 pi n)^2) / sqrt(0.1^2 + (r 2 pi n)^2).
+/// A `max_stretch` on segment 3's twist just under that is refused under
+/// `--design` (exit 2, as `run` would), its region `sleeve/segment 3`; the same bound on
+/// segment 2, which never stretches, is not; and the laid sleeve is slack
+/// nowhere (no `twist` slack note: the lay's rounding is not slack).
+#[test]
+fn a_sleeves_stretch_is_judged_segment_by_segment() {
+    let src = involve_testkit::repo_root().join("tests/ladders/sleeve_friction/scene.json");
+    let sc = loads(&std::fs::read_to_string(src).unwrap()).unwrap();
+    let r = at(&sc, &["bodies", "0", "guides", "0", "radius"]);
+    let turns = at(
+        &sc,
+        &["tendons", "cables", "0", "nodes", "3", "twist", "turns"],
+    );
+    let d = at(&sc, &["drives", "0", "angle", "2", "1"]);
+    let rphi = r * std::f64::consts::TAU * turns;
+    let x = (0.1 + d).hypot(rphi) / 0.1_f64.hypot(rphi);
+    let key = format!(r#""turns": {turns}}}"#);
+    let judged = |node: usize, m: f64| {
+        let dir = tmp(&format!("k6-stretch-{node}"));
+        let scene = sleeve_scene("sleeve_friction", &dir, |t| {
+            let i = t.match_indices(&key).nth(node).unwrap().0;
+            format!(
+                "{}{}, \"max_stretch\": {m}}}{}",
+                &t[..i],
+                &key[..key.len() - 1],
+                &t[i + key.len()..]
+            )
+        });
+        let (code, doc) = check_json(&scene, &["--design"]);
+        let _ = std::fs::remove_dir_all(&dir);
+        let found: Vec<Json> = arr(doc.get("findings").unwrap())
+            .iter()
+            .filter(|f| s(f, "class") == "twist")
+            .cloned()
+            .collect();
+        (code, found, notes_from(&doc, "twist "))
+    };
+    let (code, past, slack) = judged(3, x - 1e-6);
+    println!("{past:?}");
+    assert_eq!(code, Some(2));
+    assert_eq!(past.len(), 1);
+    assert_eq!(s(&past[0], "region"), "sleeve/segment 3");
+    assert_eq!(s(&past[0], "level"), "REFUSE");
+    assert!(slack.is_empty(), "{slack:?}");
+    let (code, none, _) = judged(2, x - 1e-6);
+    assert!(none.is_empty(), "{none:?}");
+    assert_eq!(code, Some(0), "nothing else refuses the sleeve on its core");
+}
