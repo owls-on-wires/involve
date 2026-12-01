@@ -51,10 +51,337 @@ version name (v1.3, say) is not always its release (1.2.1):
 | H | the handover's crawl (issue 0001) | 1.7.2 | the 1.7.2 section |
 | L | what is seen is what is picked | 1.8.0 | the 1.8.0 section |
 | J | the twisted segment | 1.9.0 | the 1.9.0 section |
+| K | the runner | 1.10.0 | the 1.10.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.10.0 - the runner (tag `involve-v1.10.0`, 2026-12-01)
+
+The batch "the runner" (rungs K.0-K.10), a capability entered by its
+ladder. In a maker's words: **a sleeve or a band on a part is in the
+run, pressing on it, held by friction, bunching where friction holds
+it.** 1.9.0 gave a sleeve as one twisted segment between two ends: its
+pull, its torque, its slack window, and a drawing that gathered the
+slack at the ring by convention. That is a sleeve whose fabric is free
+of the core it lies on. A real sheath lies on the blade strings and the
+stack, and the core decides three things one segment cannot: where the
+fabric bunches (slack pushed along the core and held by friction against
+it piles where friction wins), the pressure on the core and the friction
+it adds to what runs inside (a fibre under tension T wound at helix angle
+a on a radius r presses by `T sin^2(a) / r` a unit length), and a twist
+that varies along the sleeve. On a declared surface all three reduce to
+laws the solver had: the pressure as tension times curvature, and
+Coulomb friction with that pressure as its normal force. What was
+missing is a node not fixed to a point of its body: **the runner, a
+cord's inner node that slides along a `cylinder` guide of its body with
+Coulomb friction against it.** With it a sleeve is a route of twisted
+segments over runners, and the bunch is where the solve puts it.
+
+What did not move: no golden byte (below), and a scene without a runner
+or a `bears_on` reaches none of the new code: it is read, written and
+run as 1.9.0 did (`runners_leave_every_scene_before_them_byte_identical`
+and the twists' twin hold every committed scene's written form), its
+`tendon.npz` keeps every byte, and every viewer answer without the new
+parameter is byte for byte the old one (the 150 frozen responses hold:
+`every_v_response` with the reference set, `ok`, at K.7's verifier). A
+via with no bearing keeps its row's expressions branch for branch. No
+dependency was added or moved, and no budget moved.
+
+### The derivation first (rung K.0)
+
+Before any code, each case was given a closed form and checked against
+an independent quasi-static run of the runners' rows (a pure-Python
+script, kept with the rung's record outside the repository), under the
+owner's rulings: of 2026-11-30, the runner's angle held by Coulomb
+friction about the axis in box form; of 2026-12-01, option (d), **the
+runner is a material point of the sleeve**: the fabric does not run
+through it, so it has no `s` and no capstan row; its unknowns are its
+place `z` along the guide and its turn `psi` about it, each held by a
+Coulomb row in box form bounded by its normal force. The question of
+two frictions on one contact (ruling 3 of 2026-11-25) fell away with the
+capstan row. Borrowed: the slide's Coulomb row with its bound's
+derivative (E.1's lesson: a bound that moves with the unknowns is in the
+Jacobian), the via's hold rule, the energy book's `node`; the band
+brake's exponential along a fibre (belt friction) for the held sleeve;
+the contact solvers' friction box (two 1-D rows each bounded by mu N, as
+ODE and Bullet have it) against the exact cone (Stewart-Trinkle,
+Anitescu). Different: no capstan row, a normal force that is the
+segments' pressure sum, and a massless node whose rows are statics.
+
+### The model (rungs K.3 and K.4)
+
+- **A runner** is a node of type `runner` with a `body`, the `guide` it
+  slides along (a `cylinder` of that body), its `point` as laid
+  (projected onto the guide's axis gives its `z`) and the `turns` of the
+  segment it starts. It stands between two twisted segments, or between
+  a twisted segment and an `end`. A sleeve is one cord: the ring's `end`,
+  runners, the far `end`, every segment twisted. A segment's twist is its
+  laid turns plus the turn of the node that starts it less the turn of
+  the node that ends it, a runner's turn being its `psi`.
+- **Its normal force** is the pressure of the half segment either side:
+  `N_k = T_k r theta_k^2 / (2 P_k) + T_k+1 r theta_k+1^2 / (2 P_k+1)`,
+  each segment's `T r theta^2 / P`, which is `T sin^2(a) / r` over its
+  length and equals `T dP/dr` (derived by curvature and by virtual work,
+  held by central difference to 1e-7).
+- **Its friction.** Along the axis it holds while the segments' net pull
+  (each `T S / P`) is at most `mu N_k`, and slides at that bound
+  otherwise; about the axis the same with the torque over the radius. mu
+  is the friction table's for the cord's material and the guide's body's.
+  The rows are the slide row's semi-smooth box with the friction force
+  eliminated; the bound enters Newton's Jacobian with its derivative
+  (`the_runners_jacobian_blocks_are_their_rows_central_difference`, worst
+  column 6.17e-8 of its row's scale against 1e-6). Where both neighbours
+  carry nothing the runner holds by the via's hold rule (`NODE_DRAG`).
+- **Its track's ends.** At the guide's `z0` or `z1` the runner stops and
+  the end carries the rest (held there to the double, its pull 5.038 N
+  against `mu N` 3.974 N; the `z0` branch too, at K.9).
+- **The sum against the integral.** Held in a chain at its bound, each
+  runner passes on `(1 - y) / (1 + y)` of the tension, `y = mu theta /
+  (2 max(cos a, sin a))`. As the runners grow many, the log of the ratio
+  over the sleeve tends to the capstan's exponent over `max(cos a, sin
+  a)`; the error is `E / M` at first order, `-E^3 / (12 M^2)` at second:
+  the solver's error times M^2 reads -19.62, -16.13 and -16.12 at M = 4,
+  8 and 16 against -16.94, its ratios per doubling 4.866 and 4.002
+  against the closed form's 4.861 and 3.986.
+- **The pressure on what runs inside** (K.4). A twisted segment or a
+  runner may name, in `bears_on`, a `via` or a `wrap` of another cord on
+  the same body; that node's holding bound gains `mu N` of the summed
+  bearers: it holds while `T_high <= e^(mu theta) T_low + mu N`, mu its
+  own pair's. Its row's Jacobian gains `mu dN` over every column N reads,
+  the first coupling between two cords' node rows, held by central
+  difference within 1e-6 of the row's scale. The added term on the
+  strings' via is 0.6380501072357028 N against the derived 0.6380501072357031.
+- **The energy.** A runner's slips are booked as the energy record's
+  `node` at its two rows' work, `(mu N_k + drag) |dz|` along the axis and
+  the same on the arc `r |dpsi|` (K.9, the owner's ruling (a)); a runner
+  that starts its step out of its box (a smooth sleeve let go at a lay
+  that is not its balance) jumps to balance, and that step books the
+  elastic energy the jump releases (K.3's booking, kept for that case
+  alone). Accounting only: no step's arithmetic changed. With K.3's
+  booking everywhere the sheath example's energy walk stood at 3.5 of
+  its bound; with the rows' work it stands at 0.046.
+  `a_runners_slips_are_booked_at_their_rows_work_its_angles_too` holds
+  each step's `node` to the rows' work within 8 eps. The added friction
+  of a `bears_on` is in the via's `node` already: on `sleeve_strings`,
+  `∫ mu N |ds|` 0.2108148108 J against what slips past the capstan
+  0.2108148107 J.
+- **No stall.** The twist feed's stick-slip halves no step and needs no
+  rescue (K.5): Newton did not stall on it, so no G.2 trace was written
+  and the solver's acceptance is untouched.
+
+### The format (rung K.2)
+
+`tendons.cables[].nodes[]` gains the type `runner` and its `guide`, and
+a twist and a runner gain `bears_on: [{cable, node}]`. Each misuse is
+refused (65) by name: a guide missing, not a cylinder or on another
+body; a runner first or last on its route, beside a via, or without a
+twisted side; a `bears_on` naming a cord that is not there, a node past
+its route or a node on another body; and in the model (K.3), a sleeve's
+runners on more than one guide, a sleeve segment without a twist, an
+end's twist cylinder that is not the guide's, a hinge off the axis, a
+runner laid off its track. A scene with a runner or a `bears_on` is
+written as the format's version 7 (`RUNNER_SCENE_VERSION`); every other
+scene as before. The guide's axis, point, radius, `z0` and `z1` became
+solver inputs; nothing else about guides changed. `docs/scene-format.md`
+regenerated (its node `type` row is now built from the reader's own list
+of types), the `scene_json` corpus seeded with 23 inputs, and
+`STABILITY.md`'s scene reader row names the refusals.
+
+### The ladder cases (rungs K.1, K.3 to K.5)
+
+Committed red (K.1: 1.9.0's reader refused each by its new field's name,
+exit 65), then green with the model, no tolerance loosened; each derives
+its answer in closed form from its scene's numbers and holds it moved
+(rotated and translated):
+
+| case | tier | what it holds | derived | read |
+|---|---|---|---|---|
+| `sleeve_friction` (K.3) | Static | 4 twisted segments over 3 runners on a fixed cylinder (r 0.01 m, mu 0.3), the tip drawn: every runner at its bound, the tension falling runner by runner by the chain's ratio | runners at 0.10000637949, 0.20004809047, 0.30031879679 m; tensions 0.021407916, 0.13997933, 0.90881409, 5.6570429 N; N 0.32384280, 2.1016642, 13.048115 N; the tip's force 4.6596249327 N | within 4.5e-13 m, 1.6e-9 N, 3.0e-9 N, 1.1e-10 N |
+| `sleeve_bunch` (K.3, K.5) | Convergence, step-free | three sleeves: rough (mu 0.3, laid 9, 9, 8, 7 rad) with its tip drawn back; fed, the same lay, its ring turned back 3 rad; smooth (mu 0): which runner locks first, where and by how much the slack piles, the even spread at mu 0 | rough: runners 1, 2 locked from frame 0, runner 3 slips at frame 36 and locks at the onset (d_on 11.184 mm, frame 56) at 0.296 m, the slack 21.405665 mm; fed: slip at frame 70, lock at 121 (theta_on 1.8050609 rad), the slack 4.8258044 mm; smooth: one tension 0.10452777 N, one helix angle (sin 0.64221986) | the same frames; places within 1.6e-10 m, slack within 8.3e-17 m; smooth within 2.1e-10 m, 1.6e-9 N |
+| `sleeve_strings` (K.4) | Static | a cord through a via inside the sleeve's core (S 0.168 m, r 0.0137 m, `EA` 500 N, mu 0.3): the weight slips before the sleeve tightens and holds after | the threshold N* 4.1528849 N at the ring's turn 2.3688187 rad; the slipping speed 7.5945857e-2 m/s; the slide over the hold 0 | 2.3730 rad (4.2e-3 against a frame's 8.4e-3), 7.5945856e-2, 0 |
+
+On a rough core the runners at the fixed end lock first and the slack
+piles beside the driven end; with mu zero it spreads evenly. The bunch is
+a rate-independent friction element driven monotonically and its runners
+are massless, so backward Euler meets each answer at any step: its
+errors at h, h/2 and h/4 have no first-order part, and by the owner's
+ruling (2026-12-01, option (a)) the tier holds the three to agree within
+each quantity's tolerance (37 rows, the widest spread 4.75e-11 N against
+1.2e-7), its errors and ratios printed. `every_ladder_case_holds` reads
+750 rows, all within. The energy walk is `yes` on all three (the
+sleeves' drive tables named in `CORNERS`), the ladders' worst share now
+`sleeve_strings`' 0.359. `each_runners_slip_is_booked_as_its_friction_s_work`
+holds a locked sleeve's `node` to `∫ mu N |dz|` within 5 % (0.41 % and
+0.66 % measured, falling with h).
+
+### The outputs, the events and the design check (rung K.6)
+
+- `tendon.npz` gains `runner_z` (m), `runner_friction` (N) and
+  `runner_normal` (N), named by `meta.runners` (`cord:k:body:guide`),
+  written only for a run with a runner; `twist_angle` and `twist_length`
+  have a column for each of a sleeve's segments (`cable:j`).
+- **`runner_end`**, one event a spell, when a runner reaches its track's
+  end (within `newton_tol` times the row's own scale), naming the end,
+  the place, the friction and the normal force. **`twist_slack`** names
+  the segment of a sleeve it is on; 1.9.0's single segment's event is
+  byte for byte the old one. `docs/outputs.md` lists them.
+- **The design check's `twist` class** judges each segment's stretch
+  against its own `max_stretch`, and notes the sleeve's pressure profile
+  (each runner's `N_k`, each end's half segment) at rest and at every
+  judged pose, and the friction `mu N` it adds to each `bears_on` node.
+
+### The viewer (rungs K.7 and K.8)
+
+- **The protocol grows** (K.7): a runner answers `type: "runner"` on
+  `/api/nodes` with its `guide` and its laid `z`; `twists` lists every
+  segment of a sleeve; `bears_on` appears only for a scene that names
+  one; `runners=1` on `/api/turns` adds each runner's place, normal force
+  and friction, bounded by the turns' values cap and `VIEW_FIELDS_MAX`,
+  refused by name, fuzzed (`api`), written into `ui/PROTOCOL.md`. A
+  sleeve run's `/api/turns` had answered 422 (its runners named `end`);
+  the test found it and it was fixed. Every answer without the new
+  parameter is byte for byte the old one.
+- **Drawn from the solve** (K.8): the tube in sections at the runners'
+  places, each segment's fibres at its own twist, its slack as folds in
+  its own span (about one radius a fold, their height solved for the
+  slack), so the bunch appears where the runners put it; **1.9.0's
+  convention of gathering the folds at the ring is removed** from the
+  code and from `docs/viewer.md`. Each runner is a collar, hovered and
+  named with its place, normal force and friction; `runner_end` on the
+  event strip and marked at the runner; the runner's columns plotted and
+  in the CSV; a sleeve's segments named one by one; every surface the
+  peer rule lists holds for a route of several segments.
+
+### The docs and the example (rung K.9)
+
+- `docs/model.md`'s section **Runners** with its Proved by (the three
+  cases, the energy walks, the unit tests, the example), and the twisted
+  segment's section its pressure and what it bears on.
+- **`docs/examples/13-sheath-core/`**, the sheath of `12-sheath` on its
+  core: 32 twisted segments over 31 runners on a stack's cylinder guide,
+  the strings through a via at z = 0.1 m that runner 19 bears on, fabric
+  and strings at mu 0.3. Its `claims.json`: **it bunches at the ring**,
+  the bunch's middle at 2.625 mm (within 2 mm), **15.02 mm deep**; the
+  pressure at rest 4.69497 N at runner 19, so **the friction added to
+  the strings' via** 1.40849 N (the design check's note gives 1.4085
+  N), 0.0004 N once the sleeve unloads, and the strings slip 36.77 mm.
+- **The runner count and why.** A runner is a material point of the
+  fabric: between two the model knows only a segment's length, twist and
+  tension, so the count is a resolution, chosen as a mesh's is: halve
+  the spacing and keep the coarsest count whose answer the next
+  refinement leaves within the claim's tolerance. The answer is the
+  bunch's place, the tolerance 2 mm (fixed before the runs). M = 4 and
+  8 lock (every segment carries more than `2 / mu` = 6.67 rad); from M
+  = 16 the runners turn; M = 32's centroid differs from M = 64's by 0.9
+  mm (M = 16's from 32's by 2.6), so the example uses M = 32 (4.4 s
+  in release; M = 64 takes 39 s). The README's table has every count.
+  The runs that measured it were the record's generated scenes, which
+  differ from `13-sheath-core/scene.json` in ways that do not move the
+  result (its M = 32 run agrees with the claims to their digits):
+  `mesh_deflection` 1e-6 against 2e-6, no `design_check` against true,
+  `involve_scene` 6 against 7, the core named `Core` against `Stack`,
+  and the ring's twist `point` given as the origin against defaulted.
+- `docs/building-scenes.md`'s recipe "A sleeve on its core, whole";
+  `CONTRIBUTING.md`'s peer table with the runner's row (peer: the via)
+  and the several-segment route's (peer: the cable's segment).
+
+### The close (rung K.10)
+
+- The version is 1.10.0 (the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock`, by `cargo update --workspace --offline`). README's
+  release names are 1.10.0's.
+- The seven examples were packed again, and `tools/run_examples.sh`
+  wrote every run and ladder scene after the bump. It printed "total of
+  the runs 5213164 bytes 31 runs; 55 of 55 files new or moved" (by their
+  version stamp); a second run printed 0 of 55.
+- `docs/cli.md` was regenerated by `tools/gen_format_docs.sh` (its
+  version; `scene-format.md`, `limits.md`, `viewer.md` and `protocol.md`
+  did not move), and the docs archive is packed by `tools/pack_docs.sh`.
+- `tests/runtimes.csv` has the K rows: the ladders target's wall time
+  on each K rung's last commit's tree, 4.8 to 5.3 s from K.1 to K.8
+  (1.9.0's tag 4.9 s in the same configuration) and 10.2 s from K.9, the
+  docs examples' energy walk, which the target holds, taking in
+  13-sheath-core (12 runs in 1.0 s before it, 13 in 8.4 s with it).
+- K.9's verifier's note on the example: its README says the strings'
+  slide is not resolved by the runner count, the claim's being M = 32's.
+  K.6's note (the track's `z0` untested) was closed at K.9.
+
+### What moved
+
+No golden byte. `regen-golden --rung K.10 --cause "version 1.10.0"
+--dry-run` at e071be97, the version bump, against the golden digests as
+G.3 left them (binary_commit 5c2a8c3bf4a0, 232 of 232 files the digests
+file's), printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new e071be9728b2)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) No K rung moved one of the 232.
+New: the scene format's version 7, the node type `runner` and
+`bears_on`, the three `tendon.npz` arrays and `meta.runners`, the
+`runner_end` event, the design check's pressure notes and the `runners`
+parameter; none moves an earlier byte. The packed ladder runs that
+moved inside the batch (the three sleeve cases' as they entered and as
+their columns and booking grew) are examples written by
+`tools/run_examples.sh`, not goldens.
+
+### Known limits
+
+- **Cylinder only.** A runner's guide is a `cylinder`; a cone, a drum's
+  helix or a face is refused by name. The runner is written so a second
+  kind is a second track.
+- **Axial friction only.** A runner's friction acts along the guide's
+  axis and about it, each its own row; the fabric never slides along its
+  own fibre over the core (a runner is a material point: no `s`, no
+  capstan row), and a `bears_on` adds to the holding bound of a via or a
+  wrap along its own cord only.
+- **The double friction of the box (the draft's question 2, ruled as
+  option (c) under (d)).** The two rows are each bounded by `mu N_k`, a
+  box, not the cone: together they can hold up to sqrt(2) `mu N_k`
+  where a cone holds `mu N_k`. The box binds the larger of the two slips
+  where the exact sleeve slips along the fibre, so a held sleeve's law
+  is the capstan's exponent over `max(cos a, sin a)`: 1.016197 times it
+  on the sheath's lay, 1.220656 on K.0's held-sleeve lay. The cone is a
+  later release's.
+- **Coarse runners on a steep lay lock.** At `y >= 1` every runner holds
+  even with one side unloaded (the sheath at M = 4 has y = 2.54); the
+  bunch's rule covers lays whose segments carry at least `2 / mu` rad
+  beside slack, and outside it the end state depends on the path.
+- **The bunch's depth is resolved while it sits inside the ring's
+  segment** (15.4 mm at M = 16, 15.0 at M = 32); at M = 64 that segment
+  untwists through zero and the depth read is one segment's capacity,
+  7.0 mm. The strings' slide is not resolved by the count (34.1, 36.8
+  and 51.6 mm at M = 16, 32 and 64); the claim's is M = 32's.
+- **The design check does not move a runner**: at every judged pose the
+  runners stand at their lay; the run's `runner_normal` is the solved
+  profile.
+- **Resolution.** The bunch's window runner rests up to `newton_tol /
+  k_w` (1.0e-10 m) off its derived place until a later solve polishes
+  it; `runner_end` reads the place to `newton_tol` times the row's scale
+  (2.44e-12 m on `sleeve_friction`); a smooth sleeve's slack creeps by
+  the node drag after its last taut frame and can raise a second
+  `twist_slack` spell at the solve's resolution (6.84e-12 m); the bunch
+  halves one step at 0.433 s (the smooth sleeve, both tips stopped).
+- **The energy's release case** is booked per sleeve: a step where any
+  runner of a cord starts out of its box books the elastic release for
+  the whole sleeve (on the ladders and the docs examples only at
+  `sleeve_bunch`'s smooth lay, once at h and once at h/2).
+- **The viewer**: a slack below rounding still draws folds of near-zero
+  height; a runner's angle is chained from the twists, not read; a frame
+  missing any of a cord's series values draws none of that cord's tubes;
+  the hover gives the friction's share `|F| / N`, not mu.
+- **Not in this release**: fabric off its surface, folds as geometry,
+  self-contact, the hoop stretch round the tip and the ring, and a
+  runner on a cord without a twisted segment. Two sentences written
+  before K.3 still stand in the scene format reference and in
+  `STABILITY.md`, saying the tendon mode refuses a runner and a
+  `bears_on`; it has not since K.3 and K.4 (their sources are a later
+  change's).
 
 ## 1.9.0 - the twisted segment (tag `involve-v1.9.0`, 2026-12-01)
 
