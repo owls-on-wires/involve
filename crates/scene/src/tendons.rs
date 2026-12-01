@@ -200,8 +200,9 @@ pub struct Node {
 /// names, the point's default and the `GUIDE` bound; the radius also > 0),
 /// so that a later batch can let a twisted segment name a guide; the
 /// segment's arithmetic takes them as the surface, not as constants of the
-/// segment.  The node's own `point` stays where the fibre is tied.  The
-/// model refuses a twist until rung J.3 gives it a law.
+/// segment.  The node's own `point` stays where the fibre is tied.  Rung
+/// J.3 gives it its law (`involve_geom::twist`; the tendon model's
+/// `SegTwist`), its turns counted from the lay, where it has `turns`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Twist {
     /// The twist radius r (m), > 0: the cylinder the fibre lies on.
