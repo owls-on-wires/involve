@@ -874,8 +874,26 @@ fn springs_leave_every_scene_before_them_byte_identical() {
     );
     let ladders = scenes_under(&root.join("tests/ladders"));
     let mut sprung = 0;
+    let mut refused = Vec::new();
     for p in &ladders {
-        let s = Scene::load(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+        // rung K.1's ladder cases are committed red: their runners name a guide (and a twisted
+        // segment the node its pressure bears on), fields the reader refuses by name until the
+        // reader rung (K.2) reads them, which lifts this skip (the supervising session's ruling,
+        // J.2's 2210236a the precedent). A refusal is skipped only when it names the field it
+        // does not read; any other error, or a panic, still fails here.
+        let s = match Scene::load(p) {
+            Ok(s) => s,
+            Err(e) => {
+                let e = e.to_string();
+                assert!(
+                    e.contains("a field the format's"),
+                    "{}: a ladder scene refused other than by a field's name: {e}",
+                    p.display()
+                );
+                refused.push(p.clone());
+                continue;
+            }
+        };
         let n = s.tendons.as_ref().map_or(0, |t| t.springs.len());
         if n == 0 {
             continue;
@@ -895,6 +913,16 @@ fn springs_leave_every_scene_before_them_byte_identical() {
         );
     }
     assert_eq!(sprung, 5, "the spring's five ladder cases");
+    // the skip above takes the runner's three red cases and nothing else
+    let names: Vec<_> = refused
+        .iter()
+        .filter_map(|p| p.parent()?.file_name()?.to_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["sleeve_bunch", "sleeve_friction", "sleeve_strings"],
+        "the ladder scenes the reader refuses"
+    );
 }
 
 /// A spring scene to edit (rung E.3): the ladder's preloaded spring, its
