@@ -1,0 +1,350 @@
+// The twisted segment as drawn (rung J.6, 1.9.0; twist.ts): the rings, the
+// fibre helices and the folds, derived from the ladder's stroke scene's own
+// numbers (tests/ladders/twist_stroke/scene.json, read here, not copied),
+// and the colour rules.
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { describe, expect, it } from "vitest";
+import type { NodeInfo } from "./api";
+import type { BodyPose } from "./rope";
+import { PALETTES, deltaE } from "./theme";
+import {
+  FIBRES,
+  FOLD_RINGS,
+  FOLD_WAVELENGTH_RADII,
+  NO_FOLDS,
+  SLEEVE_RADIAL,
+  STRETCH_TOP,
+  fibre,
+  fibreColour,
+  fibreTurn,
+  foldExtra,
+  foldHeight,
+  foldPlan,
+  pitchOf,
+  rampAt,
+  ringStations,
+  sleeveAt,
+  sleeveColour,
+  sleeveMesh,
+  stretchTop,
+  stretchWords,
+  twistTip,
+  wallRadius,
+  type SleeveFrame,
+  type TwistInfo,
+  type V3,
+} from "./twist";
+
+const TAU = 2 * Math.PI;
+const REPO = path.resolve(__dirname, "..", "..");
+const scene = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json"), "utf8"));
+const cord = scene.tendons.cables[0];
+const tw = cord.nodes[0].twist as { radius: number; turns: number; axis: V3 };
+const tipBody = scene.bodies[1];
+const ringTable = scene.drives[0].angle as [number, number][];
+const tipTable = scene.drives[1].angle as [number, number][];
+// the reach at the lay: the tie points' places along the axis (both on z)
+const S0 = tipBody.position[2] + cord.nodes[1].point[2] - cord.nodes[0].point[2];
+const P0 = Math.hypot(S0, tw.radius * TAU * tw.turns);
+// laid at its pretension: L0 = P0 / (1 + T0 / EA) (docs/model.md's lay)
+const L0 = P0 / (1 + cord.pretension / cord.EA);
+
+const info: TwistInfo = {
+  name: `${cord.name}:0`, cable: cord.name, cable_index: 0, segment: 0,
+  body: "Ring", body_index: 0, body_b: "Tip", body_b_index: 1,
+  point: null, axis: tw.axis, radius: tw.radius, turns: tw.turns,
+  max_stretch: null, rest_length: L0, color: null,
+};
+const nodes: NodeInfo[] = cord.nodes.map((n: { type: "end"; body: string; point: V3 }, k: number) => ({ type: n.type, body: n.body, body_index: k, point: n.point }));
+
+/** The ring turned by `ring` rad about z and the tip slid `slide` m up. */
+const poses = (ring: number, slide: number) => (i: number): BodyPose =>
+  i === 0
+    ? { X: [0, 0, 0], Q: [0, 0, Math.sin(ring / 2), Math.cos(ring / 2)], com: [0, 0, 0] }
+    : { X: [0, 0, tipBody.position[2] + slide], Q: [0, 0, 0, 1], com: [0, 0, 0] };
+
+/** The stroke at a fraction of its tables' last row: the ring's angle and
+ *  the slide's travel (both tables are linear between their rows). */
+const lerp = (tab: [number, number][], t: number): number => {
+  for (let k = 1; k < tab.length; k++) {
+    const [t0, v0] = tab[k - 1]!;
+    const [t1, v1] = tab[k]!;
+    if (t <= t1) return v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
+  }
+  return tab[tab.length - 1]![1];
+};
+const at = (t: number): SleeveFrame => {
+  const ring = lerp(ringTable, t);
+  const slide = lerp(tipTable, t);
+  const theta = TAU * tw.turns + ring;
+  const S = S0 + slide;
+  return sleeveAt(info, nodes, poses(ring, slide), theta, Math.hypot(S, tw.radius * theta))!;
+};
+
+const close = (a: number, b: number, tol: number, what = ""): void => expect(Math.abs(a - b), `${what} ${a} against ${b}`).toBeLessThanOrEqual(tol);
+const pt = (a: ArrayLike<number>, k: number): V3 => [a[3 * k]!, a[3 * k + 1]!, a[3 * k + 2]!];
+const dist = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+describe("the sleeve at a frame (sleeveAt)", () => {
+  it("a scene alone lays it at 2 pi turns, the helix of the scene's reach, the rest length's stretch", () => {
+    const f = sleeveAt(info, nodes, poses(0, 0))!;
+    close(f.theta, TAU * tw.turns, 1e-12, "theta");
+    close(f.reach, S0, 1e-12, "reach");
+    close(f.length, P0, 1e-12, "length");
+    close(f.stretch!, 1 + cord.pretension / cord.EA, 1e-12, "stretch");
+    expect(f.slack).toBe(0);
+    // the tie points agree with the twist at the lay: the fibre turns back
+    // by theta exactly (off is the rounding's)
+    close(f.turn, -f.theta, 1e-9, "turn");
+  });
+
+  it("the ring turned against the slide: the run's twist, the fibre still ends on the far tie point", () => {
+    for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+      const f = at(t);
+      const theta = TAU * tw.turns + lerp(ringTable, t);
+      close(f.theta, theta, 1e-12, `theta at ${t}`);
+      close(f.turn, -theta, 1e-9, `turn at ${t}`);
+      const fb = fibre(f, NO_FOLDS, 0);
+      const n = fb.length / 3 - 1;
+      const tieA: V3 = [tw.radius * Math.cos(lerp(ringTable, t)), tw.radius * Math.sin(lerp(ringTable, t)), 0];
+      const tieB: V3 = [cord.nodes[1].point[0], 0, S0 + lerp(tipTable, t)];
+      close(dist(pt(fb, 0), tieA), 0, 1e-6, `fibre 0 starts on the ring's tie point at ${t}`);
+      close(dist(pt(fb, n), tieB), 0, 1e-6, `fibre 0 ends on the tip's tie point at ${t}`);
+    }
+  });
+
+  it("a first node with no pose or a cord of one node is not drawn", () => {
+    expect(sleeveAt(info, nodes, () => null)).toBeNull();
+    expect(sleeveAt(info, nodes.slice(0, 1), poses(0, 0))).toBeNull();
+  });
+});
+
+describe("the rings (sleeveMesh)", () => {
+  it("a ring at each end of the reach at the twist's radius, open at the ring's end, closed by a disc at the far end", () => {
+    const f = at(1);
+    const m = sleeveMesh(f, NO_FOLDS);
+    expect(m.rings.map((r) => r.z)).toEqual([0, Math.abs(f.reach)]);
+    for (const r of m.rings) {
+      for (let j = 0; j < SLEEVE_RADIAL; j++) {
+        const p = pt(m.position, r.start + j);
+        close(Math.hypot(p[0], p[1]), tw.radius, 1e-7, "on the wall");
+        close(p[2], f.za + r.z, 1e-7, "at its place");
+      }
+    }
+    // the disc's centre on the axis at the far tie point's place, its
+    // normal the axis outward; nothing at the first end but the ring
+    const c = pt(m.position, m.capCentre);
+    close(Math.hypot(c[0], c[1]), 0, 1e-9, "the disc's centre on the axis");
+    close(c[2], f.zb, 1e-7, "at the far end");
+    expect(Array.from(pt(m.normal, m.capCentre))).toEqual([0, 0, 1]);
+    const onAxis = Array.from({ length: m.position.length / 3 }, (_, v) => pt(m.position, v)).filter((p) => Math.hypot(p[0], p[1]) < 1e-9);
+    expect(onAxis.length, "one vertex on the axis: the far disc's").toBe(1);
+    // triangles: the wall's quads and the disc's fan, every index a vertex
+    expect(m.index.length).toBe(6 * SLEEVE_RADIAL * (m.rings.length - 1) + 3 * SLEEVE_RADIAL);
+    expect(Math.max(...m.index)).toBeLessThan(m.position.length / 3);
+  });
+
+  it("the wall's normals point out of it, tilted by the folds' slope", () => {
+    const f = at(0.5);
+    const plan = foldPlan(L0 - f.length, f.radius, f.reach);
+    expect(plan.count).toBeGreaterThan(0);
+    const m = sleeveMesh(f, plan);
+    for (const r of m.rings) {
+      const p = pt(m.position, r.start);
+      const n = pt(m.normal, r.start);
+      close(Math.hypot(...n), 1, 1e-6, "unit");
+      expect(n[0] * p[0] + n[1] * p[1], "outward").toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("the fibre helices", () => {
+  it("each turns by the frame's turn, so its pitch is the reach over the twist's turns", () => {
+    for (const t of [0, 0.3, 0.5, 1]) {
+      const f = at(t);
+      for (let i = 0; i < FIBRES; i++) {
+        const fb = fibre(f, NO_FOLDS, i);
+        close(fibreTurn(fb, f.centre, f.u), f.turn, 1e-5, `fibre ${i} at ${t}`);
+      }
+      close(pitchOf(f), (TAU * Math.abs(f.reach)) / Math.abs(f.theta), 1e-9, `pitch at ${t}`);
+    }
+  });
+
+  it("the fibres start a FIBRES-th of a turn apart, on the wall", () => {
+    const f = at(1);
+    for (let i = 0; i < FIBRES; i++) {
+      const p = pt(fibre(f, NO_FOLDS, i), 0);
+      const a = Math.atan2(p[1], p[0]) - Math.atan2(f.e1[1], f.e1[0]);
+      close(Math.abs(Math.atan2(Math.sin(a - (TAU * i) / FIBRES), Math.cos(a - (TAU * i) / FIBRES))), 0, 1e-6, `fibre ${i}`);
+      close(Math.hypot(p[0], p[1]), tw.radius, 1e-7, `fibre ${i} on the wall`);
+    }
+  });
+
+  it("stowed nearly circumferential, untwisted straight", () => {
+    // stowed: five turns over the 50 mm reach, each fibre's slope off the
+    // ring's plane atan(pitch / (2 pi r)) under 15 degrees
+    const stowed = at(0);
+    expect(Math.atan(pitchOf(stowed) / (TAU * tw.radius))).toBeLessThan((15 * Math.PI) / 180);
+    // untwisted: the ring turned back 5 turns; each fibre a straight line
+    // parallel to the axis
+    const straight = sleeveAt(info, nodes, poses(-TAU * tw.turns, 0.2), 0, Math.hypot(S0 + 0.2, 0))!;
+    expect(pitchOf(straight)).toBe(Infinity);
+    const fb = fibre(straight, NO_FOLDS, 3);
+    const a = pt(fb, 0);
+    for (let k = 0; k < fb.length / 3; k++) {
+      const p = pt(fb, k);
+      close(Math.hypot(p[0] - a[0], p[1] - a[1]), 0, 1e-7, `point ${k} over the first`);
+    }
+  });
+});
+
+describe("the folds (foldPlan)", () => {
+  it("none where the helix is not shorter than the rest length", () => {
+    expect(foldPlan(0, tw.radius, S0)).toEqual(NO_FOLDS);
+    expect(foldPlan(-1e-3, tw.radius, S0)).toEqual(NO_FOLDS);
+    expect(foldPlan(NaN, tw.radius, S0)).toEqual(NO_FOLDS);
+    expect(foldPlan(1e-3, tw.radius, 0)).toEqual(NO_FOLDS);
+  });
+
+  it("a fold's extra length is its meridian's, rising with its height", () => {
+    // a small ridge: sqrt(1 + h'^2) - 1 ~ h'^2 / 2, h' = (pi A / lambda)
+    // sin(...), so the extra is (pi A / lambda)^2 lambda / 4
+    const lam = 0.01;
+    const A = 1e-4;
+    close(foldExtra(A, lam), ((Math.PI * A) / lam) ** 2 * (lam / 4), 1e-3 * ((Math.PI * A) / lam) ** 2 * (lam / 4), "small fold");
+    let prev = 0;
+    for (const a of [1e-4, 1e-3, 5e-3, 1e-2, 3e-2]) {
+      const e = foldExtra(a, lam);
+      expect(e).toBeGreaterThan(prev);
+      prev = e;
+    }
+  });
+
+  it("over the stroke's slack window the drawn wall is longer than its zone by the slack, gathered at the ring's end", () => {
+    // the window: where the helix sqrt(S^2 + (r theta)^2) is under L0
+    let seen = 0;
+    for (let k = 0; k <= 100; k++) {
+      const t = k / 100;
+      const f = at(t);
+      const d = L0 - f.length;
+      const plan = foldPlan(d, f.radius, f.reach);
+      if (!(d > 0)) {
+        expect(plan.count, `no folds at ${t}`).toBe(0);
+        continue;
+      }
+      seen++;
+      expect(plan.count).toBeGreaterThan(0);
+      expect(plan.zone).toBeLessThanOrEqual(Math.abs(f.reach) + 1e-15);
+      close(plan.wavelength, Math.min(FOLD_WAVELENGTH_RADII * f.radius, Math.abs(f.reach)), 1e-15, "wavelength");
+      // the meridian of the wall as drawn, integrated finely, less the zone
+      const N = 20000;
+      let arc = 0;
+      for (let i = 0; i < N; i++) {
+        const z0 = (plan.zone * i) / N;
+        const z1 = (plan.zone * (i + 1)) / N;
+        arc += Math.hypot(z1 - z0, wallRadius(z1, f.radius, plan) - wallRadius(z0, f.radius, plan));
+      }
+      close(arc - plan.zone, d, 1e-4 * d, `the folds' extra length at ${t}`);
+      // the rings over the zone follow the folds and sit at the first end
+      const m = sleeveMesh(f, plan);
+      const zoneRings = m.rings.filter((r) => r.z <= plan.zone);
+      expect(zoneRings.length).toBe(plan.count * FOLD_RINGS + 1);
+      for (const r of zoneRings) close(r.radius, tw.radius + foldHeight(r.z % plan.wavelength, plan.amplitude, plan.wavelength), 1e-12, "ring radius");
+      expect(Math.max(...m.rings.map((r) => r.radius))).toBeGreaterThan(tw.radius);
+      for (const r of m.rings.filter((r) => r.z > plan.zone)) expect(r.radius).toBe(tw.radius);
+      // a fibre rides over the folds
+      const fb = fibre(f, plan, 0);
+      let high = 0;
+      for (let q = 0; q < fb.length / 3; q++) high = Math.max(high, Math.hypot(fb[3 * q]!, fb[3 * q + 1]!));
+      // sampled at FOLD_RINGS points a fold or more, its crest is missed by
+      // at most A (1 - cos(pi / FOLD_RINGS)) / 2
+      close(high, tw.radius + plan.amplitude, (plan.amplitude * (1 - Math.cos(Math.PI / FOLD_RINGS))) / 2 + 1e-7, "the fibre's highest over a fold");
+    }
+    expect(seen, "the stroke has a slack window").toBeGreaterThan(10);
+  });
+
+  it("the stations: both ends and FOLD_RINGS a fold, rising", () => {
+    const plan = foldPlan(5e-3, tw.radius, 0.2);
+    const st = ringStations(0.2, plan);
+    expect(st[0]).toBe(0);
+    expect(st[st.length - 1]).toBe(0.2);
+    expect(st.length).toBe(plan.count * FOLD_RINGS + 2);
+    for (let k = 1; k < st.length; k++) expect(st[k]!).toBeGreaterThan(st[k - 1]!);
+    expect(ringStations(0.2, NO_FOLDS)).toEqual([0, 0.2]);
+  });
+
+  it("a reach shorter than a fold takes one fold as long as the reach", () => {
+    const plan = foldPlan(1e-3, tw.radius, tw.radius / 2);
+    expect(plan.count).toBe(1);
+    close(plan.wavelength, tw.radius / 2, 1e-15, "wavelength");
+    close(plan.count * foldExtra(plan.amplitude, plan.wavelength), 1e-3, 1e-9, "extra");
+  });
+});
+
+describe("the colours", () => {
+  for (const theme of ["dark", "light"] as const) {
+    const p = PALETTES[theme];
+    it(`${theme}: slack in the slack colour, loaded on the ramp at its stretch, a scene alone and "by scene" in the cord's`, () => {
+      const top = stretchTop(info);
+      expect(top).toEqual({ top: STRETCH_TOP, from: "viewer" });
+      expect(sleeveColour(info, 0.95, "tension", false, p)).toEqual({ colour: p.slack, source: "stretch", fraction: null, slack: true });
+      expect(sleeveColour(info, 1, "tension", false, p).slack).toBe(true);
+      expect(sleeveColour(info, null, "tension", false, p).slack).toBe(true);
+      const mid = 1 + (STRETCH_TOP - 1) / 2;
+      expect(sleeveColour(info, mid, "tension", false, p)).toEqual({ colour: rampAt(p.ramp, 0.5), source: "stretch", fraction: 0.5, slack: false });
+      expect(sleeveColour(info, 9, "tension", false, p).colour).toBe(p.ramp[p.ramp.length - 1]!.toLowerCase());
+      // the ramp's ends are its own colours
+      expect(rampAt(p.ramp, 0)).toBe(p.ramp[0]!.toLowerCase());
+      // a declared max_stretch is the ramp's top
+      const capped = { ...info, max_stretch: 1.2 };
+      expect(stretchTop(capped)).toEqual({ top: 1.2, from: "scene" });
+      close(sleeveColour(capped, 1.1, "tension", false, p).fraction!, 0.5, 1e-12, "fraction");
+      // a scene alone, and the View's "by scene": the cord's colour, the
+      // route's grey where it has none
+      expect(sleeveColour(info, 1.06, "tension", true, p)).toEqual({ colour: p.route, source: "route", fraction: null, slack: false });
+      expect(sleeveColour({ ...info, color: "#3366ff" }, 1.06, "tension", true, p).colour).toBe("#3366ff");
+      expect(sleeveColour({ ...info, color: "#3366ff" }, 1.06, "scene", false, p).source).toBe("scene");
+      expect(stretchWords(info, sleeveColour(info, mid, "tension", false, p))).toMatch(/the viewer's/);
+    });
+
+    it(`${theme}: the fibres stand off every colour the sleeve takes`, () => {
+      const colours = [p.slack, p.route, ...p.ramp, "#ffffff", "#000000", "#3366ff"];
+      for (const c of colours) expect(deltaE(fibreColour(c), c), `fibres on ${c}`).toBeGreaterThan(20);
+    });
+  }
+});
+
+describe("the tooltip (twistTip)", () => {
+  const fmt = (m: number): string => `${(m * 1000).toFixed(1)} mm`;
+  it("names the cord, the segment's bodies, its stretch and its twist", () => {
+    const f = at(1);
+    const t = twistTip(info, f, fmt);
+    expect(t.name).toBe(cord.name);
+    expect(t.lines[0]).toContain("Ring to Tip");
+    expect(t.lines[1]).toMatch(/^stretch 1\.\d+: length/);
+    expect(t.lines[2]).toMatch(/^twist 0\.225 turns \(1\.42 rad\), pitch/);
+  });
+  it("in the slack window, its slack and where the folds are drawn", () => {
+    const f = { ...at(0.5) };
+    f.slack = L0 - f.length;
+    const t = twistTip(info, f, fmt);
+    expect(t.lines[1]).toMatch(/^slack by .* mm: length .*; drawn as folds at Ring's end$/);
+  });
+});
+
+describe("ui/README.md's words for the twisted tube", () => {
+  // the numbers the README quotes come from this module's constants: a
+  // change to one fails here until the words follow it
+  const text = fs.readFileSync(path.join(REPO, "ui", "README.md"), "utf8").replace(/\s+/g, " ");
+  const WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
+  it("states the fibres' count, the viewer's stretch top and the folds' length as the code has them", () => {
+    expect(text).toContain(`${WORDS[FIBRES]} fibres run on its wall`);
+    expect(text).toContain(`or up to ${STRETCH_TOP} (the viewer's)`);
+    expect(FOLD_WAVELENGTH_RADII, "the README says a fold is about the sleeve's radius long").toBe(1);
+    expect(text).toContain("each about the sleeve's radius long");
+  });
+  it("states that the folds are a drawing", () => {
+    expect(text).toContain("**The folds are a drawing.**");
+  });
+});

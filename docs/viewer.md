@@ -557,6 +557,41 @@ nodes (`/api/nodes?springs=1`); an older server refuses the parameter
 and the app draws the cords without them (the Springs section then
 says none).
 
+A twisted segment (a cord's segment with a `twist`, 1.9.0: a fabric
+sleeve, a twisted string pair) is drawn as the fabric's tube: a tube of
+the twist's `radius` round its `axis`, between the places of the
+segment's two tie points along it, open at the first node (the ring the
+fabric is bonded round) and closed by a flat end at the second (the
+sleeve's closed end). Eight fibres run on its wall as helices at the
+frame's twist: each turns by the twist angle from the first tie point to
+the second, as the cord's own line does, so they are near circumferential
+when the segment is stowed with many turns and straight when it is
+untwisted, and their pitch is the reach over the turns. The tube is
+coloured by its stretch, its helix length over its rest length, as a
+cable is by its tension: slack (the helix no longer than the rest
+length, so no tension) in the slack colour, loaded on the load ramp from
+a stretch of 1 up to the scene's `max_stretch`, or up to 1.5 (the
+viewer's) where the scene gives none, the brightest past it. The fibres
+are a shade off the tube's colour. A scene alone, or "colour cables by:
+scene", draws it in its cord's colour, the route's grey where it has
+none. **The folds are a drawing.** Where the helix is shorter than the
+rest length, the slack length is drawn as folds gathered at the first
+node's end, the turning body's: round ridges of the wall, each about the
+sleeve's radius long, as many as a ridge as high as the radius would
+need and as fit in the reach, their height set so that the wall over them
+is longer than the length they take by the slack. The run gives the
+slack length, not where the fabric gathers: the folds' place and shape
+are the viewer's convention, as a spring's coil is, and a run does not
+say the fabric bunches there. The pointer on the tube names its cord,
+the segment's two bodies and its radius, its stretch and its length and
+rest length (or its slack, and where the folds are drawn), its twist in
+turns and radians with the fibres' pitch, and its colour; a click chooses
+its cord. A tube on a hidden body, or of a hidden cord, is hidden with
+it. The server sends the twisted segments with the nodes
+(`/api/nodes?twists=1`) and their twist and length a frame with the
+turns (`/api/turns?twists=1`); an older server refuses the parameter,
+and the app draws the cord's line alone.
+
 **Colours from the scene.** A scene may give a body, a cable or a
 spring its own `color` ("#rrggbb"), and the viewer draws it as given,
 on either theme, never lightened or darkened to suit the background. A
