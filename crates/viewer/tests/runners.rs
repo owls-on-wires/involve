@@ -640,3 +640,49 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
     }
     println!("{b}");
 }
+
+/// The shipped ladder run, a container (`examples/ladders/sleeve_friction.isim`,
+/// packed and run by `tools/run_examples.sh` at K.6): its member
+/// `tendon.npz` answers the runners' series as a loose file does, the same
+/// three runners by name, a value a frame of the run.
+#[test]
+fn the_packed_sleeve_run_answers_its_runners() {
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "runners-isim");
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/ladders/sleeve_friction.isim"),
+        dir.join("sleeve_friction.isim"),
+    )
+    .unwrap();
+    let app = App::new(std::slice::from_ref(&dir), None);
+    let r = app.handle("GET", "/api/runs", "");
+    let runs = loads(&String::from_utf8_lossy(&r.body)).unwrap();
+    let Some(Json::Array(listed)) = runs.get("runs") else {
+        panic!("{runs:?}")
+    };
+    let id = listed[0]
+        .get("id")
+        .and_then(Json::as_str)
+        .unwrap()
+        .replace('/', "%2F");
+    let body = loads(&ok(&app, "/api/turns", &format!("run={id}&runners=1"))).unwrap();
+    let frames = int(&body, "frames");
+    let Some(Json::Array(list)) = body.get("runners") else {
+        panic!()
+    };
+    let names: Vec<&str> = list
+        .iter()
+        .map(|r| r.get("name").and_then(Json::as_str).unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "sleeve:1:Core:sleeve",
+            "sleeve:2:Core:sleeve",
+            "sleeve:3:Core:sleeve"
+        ]
+    );
+    for r in list {
+        assert_eq!(series(r, "z").len(), frames);
+    }
+    println!("{id}: {frames} frames of {} runners", list.len());
+}
