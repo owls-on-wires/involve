@@ -828,6 +828,16 @@ fn scenes_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     out
 }
 
+/// A scene with a twisted segment (rung J.1's field; rung J.2's ladder
+/// cases the first committed ones).
+fn twisted(s: &Scene) -> bool {
+    s.tendons
+        .iter()
+        .flat_map(|t| &t.cables)
+        .flat_map(|c| &c.nodes)
+        .any(|x| x.twist.is_some())
+}
+
 /// Rung E.2's field leaves every scene before it as it was: each scene
 /// the golden runs and the smoke subset run (Involve's written form,
 /// `tests/golden/` and `tests/smoke/`) reads and writes back to its own
@@ -1267,6 +1277,17 @@ fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
+        // rung J.2's twisted ladder cases come after this rule: written as the twist's version,
+        // held by their own (`a_twist_raises_the_version_written`)
+        if twisted(&s) {
+            assert_eq!(
+                j(&s.to_json()).get("involve_scene"),
+                Some(&Json::Int(involve_scene::TWIST_SCENE_VERSION)),
+                "{}: a twisted scene written as the twist's version",
+                p.display()
+            );
+            continue;
+        }
         let written = s.to_json();
         let again = Scene::parse(&written, None).unwrap();
         assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
@@ -1676,6 +1697,17 @@ fn twists_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
+        // rung J.2's twisted ladder cases come after this rule: written as the twist's version,
+        // held by their own (`a_twist_raises_the_version_written`)
+        if twisted(&s) {
+            assert_eq!(
+                j(&s.to_json()).get("involve_scene"),
+                Some(&Json::Int(involve_scene::TWIST_SCENE_VERSION)),
+                "{}: a twisted scene written as the twist's version",
+                p.display()
+            );
+            continue;
+        }
         assert!(
             s.tendons
                 .iter()
