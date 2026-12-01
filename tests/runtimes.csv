@@ -147,3 +147,34 @@ J.6,4.2,f7981384
 J.7,4.2,c87f2703
 J.8,4.3,454487c9
 J.9,4.4,8779991c
+# The K rows (rung K.10, 1.10.0): what the G, H and J rows measured, the
+# ladders target alone, `cargo test -j 8 -p involve --test ladders` (its
+# binary built first by `--no-run`, the run alone timed, through
+# nix-shell as every command here runs) on each rung's last commit's
+# tree by git archive, one tree at a time, each with a fresh target
+# folder removed after its run (a target folder shared between trees is
+# not fresh: git archive dates the sources at their commit, older than
+# the artifacts, so cargo kept the earlier tree's binary; K.10's first
+# try measured that, and was discarded), measured one after another at
+# K.10 in one configuration, where 1.9.0's tag took 4.9 s (J.9's row
+# said 4.4 at 8779991c: compare within the block). K.0 wrote no product
+# commit (a derivation), so it has no row. K.1 to K.3 exit 101 by design
+# (the sleeve cases committed red, K.3 still refusing sleeve_strings'
+# bears_on), the time theirs all the same; K.4 on are green. K.9 doubles
+# the time: the docs examples' energy walk, which this target holds,
+# takes in K.9's 13-sheath-core (12 runs in 1.0 s at K.8, 13 runs in
+# 8.4 s at 15bddb67, one test thread), not a solver change (the K.9
+# booking's own commit moved no step: the goldens' steps, halvings and
+# Newton iterations are the same). K.10's is the version bump with its
+# examples. The suite's own "finished in" ran 3.44 s (K.1) to 3.86
+# (K.7), 8.89 (K.9) and 8.82 (K.10), 1.9.0's 3.61.
+K.1,4.8,87adb1e2
+K.2,4.9,c9d379b4
+K.3,5.1,7f548cb5
+K.4,4.9,5c3fc89b
+K.5,5.3,16522441
+K.6,5.2,8349d8e2
+K.7,5.2,f6ecc5d3
+K.8,5.1,c0742f1c
+K.9,10.2,84f12a95
+K.10,10.2,10445513
