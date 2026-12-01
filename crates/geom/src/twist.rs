@@ -71,13 +71,32 @@ pub const TWIST_PER_TURN: usize = 24;
 /// points a frame at most (`the_pieces_are_a_turns_24_up_to_their_cap`).
 pub const TWIST_PIECES_MAX: usize = 100 * TWIST_PER_TURN;
 
-/// The most `|a x u|` a hinge on a twisted segment's chain may have, its
-/// axis a against the twist's u (both unit): a hinge built from a
-/// quaternion carries ~1e-16 of rounding, and one 1e-9 rad off moves its
-/// share of theta by 5e-19 of its turn, where a hinge truly about another
-/// axis (1e-3 rad off, the refusal's test) would carry the axis round
-/// with it.
-pub const TWIST_PARALLEL: f64 = 1e-9;
+/// The most angle (rad) a hinge on a twisted segment's chain may turn off
+/// the twist's axis u and still count as turning about it (rung J.3,
+/// attempt 3; attempt 2's 1e-9 refused a scene written to 7 digits).  The
+/// bound is the scene's precision, not the arithmetic's: a scene carries
+/// its maker's decimals, 7 significant digits (each component of a unit
+/// axis or a quaternion rounded by up to 5e-8), and a hinge's world axis is
+/// its body's quaternion (4 components, its rotation off by up to
+/// `2 x sqrt(4) x 5e-8` = 2e-7 rad) times its declared axis (3 components,
+/// `sqrt(3) x 5e-8` = 8.7e-8 rad), against u built the same way: two such
+/// axes differ by up to `2 x (2e-7 + 8.7e-8)` = 5.7e-7 rad
+/// (`the_parallel_tolerance_holds_a_scenes_seven_digits`).  1e-6 is
+/// `involve_design::routes::COAXIAL`'s value, the project's tolerance for
+/// the same axis written twice in a scene.  What a hinge that far off
+/// costs: theta's share is `cos(eps)`, 5e-13 short of 1, and its turn
+/// carries u round a cone of half-angle eps, so the reach moves by at most
+/// `2 eps |x_B - x_A|` however many turns it takes (bounded, not growing
+/// with the turn), 2e-6 of the segment's span; a hinge truly about another
+/// axis (1e-3 rad off, the refusal's test) is a thousand times past it.
+pub const TWIST_PARALLEL: f64 = 1e-6;
+
+/// The angle (rad, in `[0, pi/2]`) between the line of `a` and the line of
+/// `u`, both unit: a hinge turning either way round about u is on its line.
+#[must_use]
+pub fn off_axis(a: V3, u: V3) -> f64 {
+    norm(cross(a, u)).atan2(dot(a, u).abs())
+}
 
 /// The surface a twisted segment's fibre lies on: a cylinder, in the first
 /// node's body's frame (a cylinder guide's `point`, `axis` and `radius`).
@@ -154,17 +173,19 @@ pub struct TwistEval {
 ///
 /// # Errors
 ///
-/// The first hinge on the chain whose axis is not parallel to u (`|a x u|`
-/// over [`TWIST_PARALLEL`]): its body's index, for the caller to name.
-pub fn shares(tree: &Tree, b: usize, u: V3) -> Result<Vec<(usize, f64)>, usize> {
+/// The first hinge on the chain whose axis is off u's line by more than
+/// [`TWIST_PARALLEL`] ([`off_axis`]): its body's index and that angle
+/// (rad), for the caller to name.
+pub fn shares(tree: &Tree, b: usize, u: V3) -> Result<Vec<(usize, f64)>, (usize, f64)> {
     let mut out = Vec::new();
     for &c in tree.chain(b) {
         let f = &tree.frames()[c];
         let (Joint::Hinge, Some(i)) = (f.joint, f.dof) else {
             continue;
         };
-        if norm(cross(f.axis, u)) > TWIST_PARALLEL {
-            return Err(c);
+        let off = off_axis(f.axis, u);
+        if off.is_nan() || off > TWIST_PARALLEL {
+            return Err((c, off));
         }
         out.push((i, dot(f.axis, u)));
     }

@@ -346,7 +346,9 @@ fn exit_65_check_refuses_what_run_refuses() {
 /// written); a twist out of its bounds is refused as every field is, by
 /// its path (65); and a twist whose ring turns on a hinge about another
 /// axis is refused naming the cable, the twist and the ring (65: the
-/// owner's ruling 1 of 2026-11-25), with no run written.
+/// owner's ruling 1 of 2026-11-25), with no run written, the angle it is
+/// off named; since attempt 3, the sleeve tilted 30 degrees by a quaternion
+/// and its axes written to 7 decimals runs (0).
 #[test]
 fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() {
     let d = tmp("exit65twist");
@@ -369,6 +371,28 @@ fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() 
         65,
         &["nodes[0](Ring).twist.radius", "a twist's radius > 0"],
     );
+    assert!(!d.join("out2").join("tendon.npz").exists(), "a run written");
+    // rung J.3, attempt 3: the ring and the tip tilted 30 degrees about x,
+    // every axis and the quaternion written to 7 decimals, runs (the
+    // parallel tolerance is the scene's precision); its refusal below names
+    // the angle off
+    let tilt = d.join("tilt.json");
+    let edited = text
+        .replacen(
+            "\"kind\": \"hinge\", \"axis\": [0, 0, 1]",
+            "\"kind\": \"hinge\", \"quaternion\": [0.2588190, 0, 0, 0.9659258], \"axis\": [0, -0.5, 0.8660254]",
+            1,
+        )
+        .replacen(
+            "\"position\": [0, 0, 0.168], \"axis\": [0, 0, 1]",
+            "\"position\": [0, -0.084, 0.1454923], \"axis\": [0, -0.5, 0.8660254]",
+            1,
+        );
+    assert_eq!(edited.matches("0.8660254").count(), 2);
+    std::fs::write(&tilt, edited).unwrap();
+    let out4 = d.join("out4");
+    expect(&run(&[&"run", &tilt, &"--out", &out4]), 0, &[]);
+    assert!(out4.join("tendon.npz").exists(), "no run written");
     // the ring's hinge off the twist's axis
     let tilted = d.join("tilted.json");
     let edited = text.replacen(
@@ -382,7 +406,7 @@ fn a_twisted_segment_runs_and_one_out_of_its_bounds_or_its_axis_is_refused_65() 
     let names = [
         "tendon sleeve",
         "nodes[0].twist",
-        "body Ring's hinge turns about an axis not parallel to the twist's",
+        "body Ring's hinge turns about an axis not parallel to the twist's: 1.000e-3 rad off it",
     ];
     expect(&run(&[&"run", &tilted, &"--out", &out3]), 65, &names);
     assert!(!out3.join("tendon.npz").exists(), "a run written");

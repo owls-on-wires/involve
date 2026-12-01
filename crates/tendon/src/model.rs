@@ -311,11 +311,13 @@ fn twisted(
     let bs = [nodes[0].body, nodes[1].body];
     let u = matvec(&bodies[bs[0]].frame.r0, surface.axis);
     let share = |b: usize| {
-        involve_geom::twist::shares(tree, b, u).map_err(|h| {
+        involve_geom::twist::shares(tree, b, u).map_err(|(h, off)| {
             at(format!(
-                "body {}'s hinge turns about an axis not parallel to the twist's (a twisted \
-                 segment's bodies turn about its own axis only)",
-                bodies[h].name
+                "body {}'s hinge turns about an axis not parallel to the twist's: {off:.3e} rad \
+                 off it, past the {:e} rad a scene's 7 digits allow (a twisted segment's \
+                 bodies turn about its own axis only)",
+                bodies[h].name,
+                involve_geom::twist::TWIST_PARALLEL
             ))
         })
     };

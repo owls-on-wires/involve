@@ -5166,6 +5166,38 @@ mod tests {
         }
     }
 
+    /// Rung J.3, attempt 3 (the verifier's defect 1): a ring tilted 30
+    /// degrees about x by a quaternion, its hinge's axis and its twist's
+    /// written to 7 decimals (the verifier's `tilt.json`), runs; the
+    /// refusal of one truly off names the angle it is off and the bound.
+    #[test]
+    fn a_twisted_segment_written_to_seven_digits_runs() {
+        let text = r#"{"involve_scene": 6,
+         "bodies": [{"name": "Ring", "kind": "hinge", "quaternion": [0.2588190, 0, 0, 0.9659258],
+                     "axis": [0, -0.5, 0.8660254], "mass": 0.05,
+                     "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
+                    {"name": "Load", "kind": "slide", "position": [0, 0.05, -0.0866025],
+                     "axis": [0, 0.5, -0.8660254], "mass": 0.2}],
+         "drives": [{"body": "Ring", "type": "angle", "angle": [[0, 0], [0.05, 0]]}],
+         "solver": {"mode": "tendon"},
+         "tendons": {"cables": [{"name": "string", "EA": 500, "diameter": 0.0004, "damping": 0.01,
+           "nodes": [{"type": "end", "body": "Ring", "point": [0.005, 0, 0],
+                      "twist": {"radius": 0.005, "turns": 3, "axis": [0, 0, 1]}},
+                     {"type": "end", "body": "Load", "point": [0.005, 0, 0]}]}]}}"#;
+        let scene = involve_scene::Scene::parse(text, None).unwrap();
+        assert!(Model::new(&scene, None).is_ok());
+        let Err(crate::Error::Scene(msg)) = Model::new(&twisted("[0, 0.001, 1]", 0.0), None) else {
+            panic!("a hinge 1e-3 rad off the twist's axis is refused");
+        };
+        assert!(
+            msg.contains(&format!(
+                "1.000e-3 rad off it, past the {:e} rad a scene's 7 digits allow",
+                involve_geom::twist::TWIST_PARALLEL
+            )),
+            "{msg}"
+        );
+    }
+
     /// Rung J.3, "since the lay": a ring whose table starts at 1.3 rad lays
     /// the cord there, so the twist at the lay is the laid turns, 2 pi x 3,
     /// and the tension is the lay's (zero, laid at rest), not the 1.3 rad

@@ -884,8 +884,8 @@ fn a_twisted_segments_dp_dq_holds_node_by_node_untwisted_mid_and_many_turns_move
 
 /// The owner's ruling 1 (2026-11-25): a hinge on a twisted segment's chain
 /// about another axis is refused, the hinge's body named (its index here,
-/// the model's message its name: `crates/tendon`'s test); one off by the
-/// rounding a scene's quaternions carry is not.
+/// the model's message its name: `crates/tendon`'s test) with the angle
+/// it is off; one off by the rounding a scene's 7 digits carry is not.
 #[test]
 fn a_hinge_about_another_axis_is_refused_and_one_parallel_to_the_bit_is_not() {
     let hinge = |axis: V3| Frame {
@@ -898,7 +898,10 @@ fn a_hinge_about_another_axis_is_refused_and_one_parallel_to_the_bit_is_not() {
     let tree = |axis: V3| involve_geom::chain::Tree::flat(vec![hinge(axis)]);
     let u = [0.0, 0.0, 1.0];
     let off = |a: f64| [a.sin(), 0.0, a.cos()];
-    assert_eq!(involve_geom::twist::shares(&tree(off(1e-3)), 0, u), Err(0));
+    let Err((0, ang)) = involve_geom::twist::shares(&tree(off(1e-3)), 0, u) else {
+        panic!("a hinge 1e-3 rad off is refused");
+    };
+    assert!((ang - 1e-3).abs() <= 1e-15, "{ang}");
     assert_eq!(
         involve_geom::twist::shares(&tree(off(1e-12)), 0, u),
         Ok(vec![(0, (1e-12f64).cos())])
@@ -907,4 +910,60 @@ fn a_hinge_about_another_axis_is_refused_and_one_parallel_to_the_bit_is_not() {
         involve_geom::twist::shares(&tree(scale(-1.0, u)), 0, u),
         Ok(vec![(0, -1.0)])
     );
+}
+
+/// Rung J.3, attempt 3 (the verifier's defect 1): the parallel tolerance is
+/// the scene's precision.  A ring tilted by a quaternion, its hinge's axis
+/// and its twist's axis each written to 7 decimals (the verifier's
+/// `tilt.json`: 30 degrees about x, `[0.2588190, 0, 0, 0.9659258]`, the
+/// hinge `[0, -0.5, 0.8660254]`, the twist `[0, 0, 1]` in the ring's frame),
+/// and a sweep of such rings tilted every way: the two axes, built as the
+/// model builds them (the twist's turned by the rounded quaternion), are
+/// never further apart than `TWIST_PARALLEL`'s derivation says (5.7e-7
+/// rad), which is under it, and the hinge runs.
+#[test]
+fn the_parallel_tolerance_holds_a_scenes_seven_digits() {
+    use involve_geom::pose::quat_mat;
+    use involve_geom::twist::{TWIST_PARALLEL, off_axis};
+    let r7 = |x: f64| (x * 1e7).round() / 1e7;
+    let tilt = off_axis(
+        [0.0, -0.5, 0.866_025_4],
+        involve_geom::num::matvec(
+            &quat_mat([0.258_819_0, 0.0, 0.0, 0.965_925_8]),
+            [0.0, 0.0, 1.0],
+        ),
+    );
+    assert!(tilt > 0.0 && tilt <= TWIST_PARALLEL, "{tilt}");
+    // the derivation's bound: 5e-8 a component, a quaternion's 4 doubled,
+    // an axis's 3, two such axes
+    let half_digit = 0.5e-7;
+    let bound = 2.0 * (2.0 * 4f64.sqrt() * half_digit + 3f64.sqrt() * half_digit);
+    assert!(bound <= TWIST_PARALLEL, "{bound}");
+    let mut worst = tilt;
+    let steps = 24;
+    for i in 0..steps {
+        for j in 0..steps {
+            for k in 1..steps {
+                // a rotation by angle k/n pi about the axis (polar i, azimuth j)
+                let (th, ph) = (
+                    std::f64::consts::PI * f64::from(i) / f64::from(steps),
+                    std::f64::consts::TAU * f64::from(j) / f64::from(steps),
+                );
+                let ax = [th.sin() * ph.cos(), th.sin() * ph.sin(), th.cos()];
+                let ang0 = std::f64::consts::PI * f64::from(k) / f64::from(steps);
+                let (sn, cs) = (0.5 * ang0).sin_cos();
+                let quat = [sn * ax[0], sn * ax[1], sn * ax[2], cs];
+                // the twist's axis in the ring's frame, and the hinge's in
+                // the world it makes: both as a maker writes them
+                let t = [ax[2], ax[0], ax[1]];
+                let h = involve_geom::num::matvec(&quat_mat(quat), t);
+                let ang = off_axis(
+                    h.map(r7),
+                    involve_geom::num::matvec(&quat_mat(quat.map(r7)), t.map(r7)),
+                );
+                worst = worst.max(ang);
+            }
+        }
+    }
+    assert!(worst <= bound, "{worst} over the derivation's {bound}");
 }
