@@ -79,10 +79,14 @@ fn check_json(sc: &Path, extra: &[&str]) -> (Option<i32>, Json) {
 
 #[test]
 fn each_class_triggers_and_just_does_not() {
-    let list =
-        loads(&std::fs::read_to_string(fixtures_dir().join("fixtures.json")).unwrap()).unwrap();
+    // rung J.4 (1.9.0): the twist class's fixtures list themselves beside their scenes
+    // (`tests/design/twist/fixtures.json`, in the same form), their paths from `tests/design/`
+    let lists: Vec<Json> = ["fixtures.json", "twist/fixtures.json"]
+        .iter()
+        .map(|l| loads(&std::fs::read_to_string(fixtures_dir().join(l)).unwrap()).unwrap())
+        .collect();
     let mut classes = std::collections::BTreeMap::<String, (usize, usize)>::new();
-    for f in arr(&list) {
+    for f in lists.iter().flat_map(arr) {
         let (scene, class, want) = (s(f, "scene"), s(f, "class"), s(f, "want"));
         let sc = fixtures_dir().join(scene);
         let (code, j) = check_json(&sc, &[]);
@@ -140,6 +144,9 @@ fn each_class_triggers_and_just_does_not() {
         // rung E.5 (1.6.0): the class rung E.3 added, its pair under
         // tests/design/spring/
         "spring",
+        // rung J.4 (1.9.0): a twisted segment past its max_stretch, under
+        // tests/design/twist/
+        "twist",
     ] {
         let (hit, miss) = classes.get(c).copied().unwrap_or_default();
         assert!(hit > 0 && miss > 0, "{c}: {hit} triggering, {miss} not");
@@ -721,4 +728,212 @@ fn the_solver_and_the_outputs_read_no_size_or_colour() {
 
 fn text_of(o: &Output) -> String {
     text(&o.stderr)
+}
+
+/// `involve_design::stroke::STROKE_POSES`, read from the design crate's
+/// source (this crate does not depend on it): the stroke's evenly spaced
+/// poses after rest.
+fn stroke_poses() -> u32 {
+    let src =
+        std::fs::read_to_string(involve_testkit::repo_root().join("crates/design/src/stroke.rs"))
+            .unwrap();
+    let head = "pub const STROKE_POSES: usize = ";
+    let at = src.find(head).expect("stroke.rs: STROKE_POSES") + head.len();
+    src[at..at + src[at..].find(';').unwrap()]
+        .trim()
+        .parse()
+        .unwrap()
+}
+
+/// A number at `path` in a scene's JSON (an index for an array).
+fn at(j: &Json, path: &[&str]) -> f64 {
+    let mut x = j;
+    for k in path {
+        x = match (k.parse::<usize>(), x) {
+            (Ok(i), Json::Array(v)) => &v[i],
+            _ => x.get(k).unwrap_or_else(|| panic!("{k} in {path:?}")),
+        };
+    }
+    x.as_f64().unwrap_or_else(|| panic!("{path:?}: a number"))
+}
+
+/// The sleeve of `twist/past` and `twist/within` (`twist_stroke`'s ladder
+/// scene), its numbers read from the scene: laid n0 turns at radius r over
+/// a reach S0 at a pretension T0, so its rest length is L0 = P0 / (1 + T0 /
+/// EA), P0 = sqrt(S0^2 + (r theta0)^2); its ring's table turns it phi1 and
+/// its tip's draws it x1 over the same rows [`t_a`, `t_b`] (the ladder case
+/// asserts one stroke), so at the stroke's share s its helix is P(s) =
+/// sqrt((S0 + x1 s)^2 + (r (theta0 + phi1 s))^2).
+struct Sleeve {
+    radius: f64,
+    theta0: f64,
+    reach0: f64,
+    rest: f64,
+    rows: (f64, f64),
+    turn: f64,
+    draw: f64,
+}
+
+impl Sleeve {
+    fn of(sc: &Json) -> Sleeve {
+        let tw = |k: &str| at(sc, &["tendons", "cables", "0", "nodes", "0", "twist", k]);
+        let row = |d: &str, i: &str, k: &str| at(sc, &["drives", d, "angle", i, k]);
+        let mut sl = Sleeve {
+            radius: tw("radius"),
+            theta0: std::f64::consts::TAU * tw("turns"),
+            reach0: at(sc, &["bodies", "1", "position", "2"]),
+            rest: 0.0,
+            rows: (row("0", "1", "0"), row("0", "2", "0")),
+            turn: row("0", "2", "1") - row("0", "1", "1"),
+            draw: row("1", "2", "1") - row("1", "1", "1"),
+        };
+        let ea = at(sc, &["tendons", "cables", "0", "EA"]);
+        let pre = at(sc, &["tendons", "cables", "0", "pretension"]);
+        sl.rest = sl.helix(0.0) / (1.0 + pre / ea);
+        sl
+    }
+
+    /// P at the stroke's share `share`.
+    fn helix(&self, share: f64) -> f64 {
+        (self.reach0 + self.draw * share).hypot(self.radius * (self.theta0 + self.turn * share))
+    }
+
+    /// The share of the stroke at time `t`, held at its ends.
+    fn share(&self, t: f64) -> f64 {
+        ((t - self.rows.0) / (self.rows.1 - self.rows.0)).clamp(0.0, 1.0)
+    }
+
+    /// The slack window in time: P(s)^2 - L0^2 = A s^2 + B s + C below
+    /// zero between the quadratic's roots (the ladder case's derivation).
+    fn window(&self) -> (f64, f64) {
+        let quad = self.draw.powi(2) + (self.radius * self.turn).powi(2);
+        let lin =
+            2.0 * (self.reach0 * self.draw + self.radius * self.radius * self.theta0 * self.turn);
+        let cst = self.reach0.powi(2) + (self.radius * self.theta0).powi(2) - self.rest.powi(2);
+        let disc = (lin * lin - 4.0 * quad * cst).sqrt();
+        let (ta, tb) = self.rows;
+        let time = |root: f64| ta + root * (tb - ta);
+        (
+            time((-lin - disc) / (2.0 * quad)),
+            time((-lin + disc) / (2.0 * quad)),
+        )
+    }
+}
+
+/// The note `check` must write for the sleeve at the judged `times`
+/// (`poses` in all): the poses inside the slack window, the first and the
+/// last, and the deepest slack among them.
+fn slack_note_for(sl: &Sleeve, times: &[f64], poses: usize) -> String {
+    let (lo, hi) = sl.window();
+    let slack: Vec<f64> = times
+        .iter()
+        .copied()
+        .filter(|t| (lo..=hi).contains(t))
+        .collect();
+    let (deep, deep_t) = slack
+        .iter()
+        .map(|&t| (sl.rest - sl.helix(sl.share(t)), t))
+        .fold((f64::MIN, 0.0), |m, x| if x.0 > m.0 { x } else { m });
+    format!(
+        "twist sleeve/segment 0 is slack at {} of the {poses} poses judged, t = {:.4} to {:.4} s: \
+         its helix shorter than its rest length {:.3} mm, by up to {:.3} mm at t = {deep_t:.4} s",
+        slack.len(),
+        slack[0],
+        slack[slack.len() - 1],
+        sl.rest * 1e3,
+        deep * 1e3,
+    )
+}
+
+/// Rung J.4 (1.9.0): the `twist` class on its fixtures, every number
+/// derived from the scenes' own ([`Sleeve`]).  The sleeve is stretched most
+/// at the stroke's end, P(1) / L0.  `past` declares a `max_stretch` 1e-4
+/// under that and is refused at the stroke's end, `within` 1e-4 over and is
+/// not; both are slack mid-stroke, and the check's note names exactly the
+/// judged poses inside the slack window, the first and the last, and the
+/// deepest slack among them.  `taut` (a weight hung on a twisted string)
+/// is never slack: no note.  Enforced (`--design`), `past` exits 2 and
+/// `within` 0.
+#[test]
+fn a_twisted_segment_is_refused_past_its_max_stretch_and_its_slack_is_noted() {
+    let scene = |f: &str| loads(&std::fs::read_to_string(fixture(f)).unwrap()).unwrap();
+    let max_stretch = |sc: &Json| {
+        at(
+            sc,
+            &[
+                "tendons",
+                "cables",
+                "0",
+                "nodes",
+                "0",
+                "twist",
+                "max_stretch",
+            ],
+        )
+    };
+    let sl = Sleeve::of(&scene("twist/past"));
+    let most = sl.helix(1.0) / sl.rest;
+    // the judged poses: rest and STROKE_POSES evenly over the run, and the tables' extreme
+    // times (the stroke's rows), neither of which falls in the window
+    let duration = at(&scene("twist/past"), &["scenario", "duration"]);
+    let poses = stroke_poses();
+    let times: Vec<f64> = (0..=poses)
+        .map(|k| duration * f64::from(k) / f64::from(poses))
+        .collect();
+    let (lo, hi) = sl.window();
+    assert!(!(lo..=hi).contains(&sl.rows.0) && !(lo..=hi).contains(&sl.rows.1));
+    for (fx, off, want) in [("twist/past", -1e-4, 2), ("twist/within", 1e-4, 0)] {
+        let bound = max_stretch(&scene(fx));
+        assert!(
+            (bound - (most + off)).abs() < 5e-8,
+            "{fx}: max_stretch {bound} is not P1 / L0 {most} {off:+e} (7 digits)"
+        );
+        let (code, doc) = check_json(&fixture(fx), &["--design"]);
+        assert_eq!(code, Some(want), "{fx}: {doc:?}");
+        let found: Vec<&Json> = arr(doc.get("findings").unwrap())
+            .iter()
+            .filter(|x| s(x, "class") == "twist")
+            .collect();
+        if want == 2 {
+            let [one] = found.as_slice() else {
+                panic!("{fx}: one twist finding: {found:?}")
+            };
+            assert_eq!(s(one, "region"), "sleeve/segment 0");
+            assert!(
+                (one.get("t").and_then(Json::as_f64).unwrap() - sl.rows.1).abs() < 1e-12,
+                "{fx}: refused at the stroke's end: {one:?}"
+            );
+            assert!(
+                s(one, "reason").contains(&format!("stretched {most:.4}"))
+                    && s(one, "reason").contains(&format!("past its max_stretch {bound}")),
+                "{one:?}"
+            );
+        } else {
+            assert!(found.is_empty(), "{fx}: {found:?}");
+        }
+        let notes: Vec<&str> = arr(doc.get("notes").unwrap())
+            .iter()
+            .filter_map(Json::as_str)
+            .filter(|n| n.starts_with("twist "))
+            .collect();
+        let want_note = slack_note_for(&sl, &times, int(&doc, "poses"));
+        assert!(
+            notes.len() == 1 && notes[0].starts_with(&want_note),
+            "{fx}: {notes:?} against {want_note:?} (window {lo:.6} to {hi:.6} s)"
+        );
+        println!(
+            "{fx}: max_stretch {bound} against P1 / L0 {most:.7}; {}",
+            notes[0]
+        );
+    }
+    let (code, doc) = check_json(&fixture("twist/taut"), &["--design"]);
+    assert_eq!(code, Some(0), "{doc:?}");
+    let notes = arr(doc.get("notes").unwrap());
+    assert!(
+        notes
+            .iter()
+            .filter_map(Json::as_str)
+            .all(|n| !n.contains("slack")),
+        "{notes:?}"
+    );
 }

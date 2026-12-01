@@ -14,6 +14,8 @@
 //! - [`springs`]: `spring` (rung E.3, 1.6.0), each spring's length against
 //!   its travel, and (rung F.3, 1.7.0) its sizes: its wire against its
 //!   coil, its travel's shortest against its solid height;
+//! - [`twists`]: `twist` (rung J.4, 1.9.0), each twisted segment's stretch
+//!   against its `max_stretch`, and where it is slack (a note);
 //! - [`bodies`]: `plausible` and `units`, the numbers a scene states;
 //! - [`stroke`]: the poses the check judges (rest, then the scene's drives
 //!   sampled without solving) and the routes laid at them.
@@ -47,6 +49,7 @@ pub mod routes;
 pub mod springs;
 pub mod stops;
 pub mod stroke;
+pub mod twists;
 
 /// How serious a finding is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -90,6 +93,9 @@ pub enum Class {
     /// A spring beyond its travel at rest or along the stroke (rung E.3,
     /// 1.6.0).
     Spring,
+    /// A twisted segment stretched past its `max_stretch` at rest or along
+    /// the stroke (rung J.4, 1.9.0).
+    Twist,
     /// A mass, inertia, stiffness, strength or friction out of range.
     Plausible,
     /// A size or gravity that looks like the wrong unit.
@@ -97,7 +103,7 @@ pub enum Class {
 }
 
 /// Every class, in the order the report lists them.
-pub const CLASSES: [Class; 10] = [
+pub const CLASSES: [Class; 11] = [
     Class::CordClearance,
     Class::BendRadius,
     Class::WrapAngle,
@@ -106,6 +112,7 @@ pub const CLASSES: [Class; 10] = [
     Class::DrumCapacity,
     Class::Stop,
     Class::Spring,
+    Class::Twist,
     Class::Plausible,
     Class::Units,
 ];
@@ -124,6 +131,7 @@ impl Class {
             Class::DrumCapacity => "drum_capacity",
             Class::Stop => "stop",
             Class::Spring => "spring",
+            Class::Twist => "twist",
             Class::Plausible => "plausible",
             Class::Units => "units",
         }
@@ -497,6 +505,9 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
             routes::check(scene, &st, &meshes, &mut found, &mut notes);
             stops::check(scene, &st, &mut found);
             springs::check(&st, &mut found);
+            // a twisted segment's stretch and slack (rung J.4, 1.9.0): nothing for a scene
+            // without one
+            twists::check(&st, &mut found, &mut notes);
             bodies::spans(&st, &mut found);
             let tol = scene
                 .mesh_deflection

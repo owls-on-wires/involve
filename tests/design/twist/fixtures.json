@@ -1,0 +1,20 @@
+[
+ {
+  "scene": "twist/past/scene.json",
+  "class": "twist",
+  "want": "REFUSE",
+  "why": "the sleeve untwisted 30 rad as its tip is drawn out 0.35 m: stretched P1 / L0 = 1.3336934 at the stroke's end, its max_stretch 1e-4 under that (design.rs derives both from the scene)"
+ },
+ {
+  "scene": "twist/within/scene.json",
+  "class": "twist",
+  "want": "none",
+  "why": "the same sleeve, its max_stretch 1e-4 over P1 / L0; slack mid-stroke, which is noted, not a finding"
+ },
+ {
+  "scene": "twist/taut/scene.json",
+  "class": "twist",
+  "want": "none",
+  "why": "a weight hung on a string twisted 3 turns, never slack and stretched under its max_stretch 1.5: no finding and no slack note"
+ }
+]
