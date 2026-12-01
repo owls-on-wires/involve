@@ -809,6 +809,51 @@ fn number_at(j: &Json, path: &[&str]) -> f64 {
 /// spell's first frame with its `slack` that frame's rest less length;
 /// summary.md lists it as it lists every event; and the row
 /// `docs/outputs.md` shows is this run's, to the byte.
+/// `twist_stroke`'s slack onset in closed form from the scene, and its
+/// first `twist_slack` event's `row` held within one output interval of it (rung J.4,
+/// the owner's ruling: the monitors look only at output frames,
+/// docs/model.md, so the event is frame-resolved; the step is not its
+/// resolution).  Both tables move linearly over the same rows [`t_a`, `t_b`]
+/// (rows 1 and 2), so with s the stroke's share the twist is theta0 + phi1 s
+/// and the reach S0 + x1 s, and P(s)^2 - L0^2 = A s^2 + B s + C is negative
+/// between its roots: the onset is the lower one.  L0 is the lay at the
+/// pretension, P0 / (1 + T0 / EA), held first against the run's own lay
+/// (`len0`, `rest0`).  The same derivation as the ladder's `TwistStroke::window`.
+fn twist_slack_within_one_interval(sc: &Json, row: &str, len0: f64, rest0: f64) {
+    let num = |path: &[&str]| number_at(sc, path);
+    let radius = num(&["tendons", "cables", "0", "nodes", "0", "twist", "radius"]);
+    let theta0 =
+        std::f64::consts::TAU * num(&["tendons", "cables", "0", "nodes", "0", "twist", "turns"]);
+    let reach0 = num(&["bodies", "1", "position", "2"]);
+    let (t_a, t_b) = (
+        num(&["drives", "0", "angle", "1", "0"]),
+        num(&["drives", "0", "angle", "2", "0"]),
+    );
+    let phi1 = num(&["drives", "0", "angle", "2", "1"]) - num(&["drives", "0", "angle", "1", "1"]);
+    let x1 = num(&["drives", "1", "angle", "2", "1"]) - num(&["drives", "1", "angle", "1", "1"]);
+    let p0 = reach0.hypot(radius * theta0);
+    let l0 = p0
+        / (1.0
+            + num(&["tendons", "cables", "0", "pretension"])
+                / num(&["tendons", "cables", "0", "EA"]));
+    let quad_a = x1 * x1 + (radius * phi1).powi(2);
+    let quad_b = 2.0 * (reach0 * x1 + radius * radius * theta0 * phi1);
+    let quad_c = p0 * p0 - l0 * l0;
+    let root = (-quad_b - (quad_b * quad_b - 4.0 * quad_a * quad_c).sqrt()) / (2.0 * quad_a);
+    let onset = t_a + (t_b - t_a) * root;
+    assert!((len0 - p0).abs() < 1e-12 && (rest0 - l0).abs() < 1e-12);
+    let interval = 1.0 / num(&["scenario", "output_rate"]);
+    let first: f64 = row.split(',').next().unwrap().parse().unwrap();
+    assert!(
+        (0.0..interval).contains(&(first - onset)),
+        "twist_slack at {first} s against the derived onset {onset} s, one interval {interval} s"
+    );
+    println!(
+        "twist_slack's first event at {first} s, the derived onset {onset:.7} s: {:.3e} s after it, under one output interval {interval} s",
+        first - onset
+    );
+}
+
 #[test]
 fn a_twisted_run_writes_its_columns_and_one_slack_event_a_spell() {
     let root = involve_testkit::repo_root();
@@ -889,6 +934,7 @@ fn a_twisted_run_writes_its_columns_and_one_slack_event_a_spell() {
             "{row} against {want}"
         );
     }
+    twist_slack_within_one_interval(&sc, rows[0], len[0], rest[0]);
     let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
     assert!(
         summary.contains(&format!("twist_slack x {}", rows.len()))
