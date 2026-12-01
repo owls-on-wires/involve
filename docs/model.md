@@ -1116,7 +1116,13 @@ and `runner_normal` (N, `N_k`), named by `meta.runners`
 (`cord:k:body:guide`), and each segment's `twist_angle` and
 `twist_length`; a run without a runner writes none of them
 (`outputs.md`). A runner's slips are booked as the energy record's
-`node`. The design check notes a sleeve's pressure profile and the
+`node` at the work its two rows do: each is a Coulomb box on `mu N_k`
+with the node drag, so a slip of `dz` along the axis books `(mu N_k +
+drag) |dz|` and a turn of `dpsi` the same on the arc `r |dpsi|`, `N_k`
+at the step's end. A runner that starts a step out of its box (a smooth
+sleeve let go at a lay that is not its balance) jumps to balance rather
+than slipping at its bound, and that step books the elastic energy the
+jump releases. The design check notes a sleeve's pressure profile and the
 friction it adds to each `bears_on` node ("The design check"). The
 viewer draws the sleeve's tube in sections at the runners' places, each
 segment's fibres at its own twist and its slack as folds in its own
@@ -1136,6 +1142,9 @@ where the slack piles, at its step, half and a quarter of it, a rough core again
 one and a ring feeding twist; `tests/ladders/sleeve_strings/`, the
 strings' via held by the sleeve's pressure at the derived threshold),
 `the_energy_balance_holds_on_every_ladder_case`,
+`the_energy_balance_holds_on_every_docs_example` (13-sheath-core's
+runners turn at their bound),
+`a_runners_slips_are_booked_at_their_rows_work_its_angles_too`,
 `a_runners_normal_force_and_turn_are_its_half_segments_pressure`,
 `the_runners_sum_approaches_the_capstan_integral_as_one_over_m_squared`,
 `the_runners_jacobian_blocks_are_their_rows_central_difference`,
@@ -1691,7 +1700,7 @@ tier), `faults_events_and_summary_equal_the_reference`,
 
 `tendon.npz`'s `energy` holds, at each frame, in joules: `in` (work done
 on the mechanism by the drives, gravity and the loads), `node` (lost to
-friction at vias and wraps, the slides' drag included), `damp` (lost
+friction at vias, wraps and runners, the slides' drag included), `damp` (lost
 in the cords' damping, with the stored energy a damped cord carries over
 its nodes: "Friction at a node"),
 `slide` (lost to joint friction), `kinetic` (the bodies'; cords have no

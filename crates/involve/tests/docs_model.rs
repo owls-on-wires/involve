@@ -1752,6 +1752,9 @@ fn the_runners_section_states_its_rules() {
         "**Its friction.**",
         "at most `mu N_k`",
         "**The runner count is a resolution.**",
+        // rung K.9, the owner's ruling (a): the slips' booking, the rows' work
+        "booked as the energy record's `node` at the work its two rows do",
+        "the same on the arc `r |dpsi|`",
     ] {
         assert!(
             flat.contains(said),
@@ -1773,6 +1776,8 @@ fn the_runners_section_states_its_rules() {
             "`the_runners_sum_approaches_the_capstan_integral_as_one_over_m_squared`",
             "`the_runners_jacobian_blocks_are_their_rows_central_difference`",
             "`a_runner_stops_at_its_tracks_end_and_the_end_carries_the_rest`",
+            "`a_runners_slips_are_booked_at_their_rows_work_its_angles_too`",
+            "`the_energy_balance_holds_on_every_docs_example`",
             "`docs/examples/13-sheath-core/claims.json`",
             "`the_sheath_cores_pressure_bunch_and_runner_count_are_derived_from_its_scene`",
         ]
