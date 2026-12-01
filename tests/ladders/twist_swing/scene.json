@@ -1,0 +1,20 @@
+{
+ "involve_scene": 6,
+ "bodies": [
+  {"name": "Ring", "kind": "fixed"},
+  {"name": "Load", "kind": "slide", "position": [0, 0, -0.1], "axis": [0, 0, -1], "mass": 0.05}
+ ],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.06, "output_rate": 1000},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [
+   {"name": "string", "EA": 1000, "diameter": 0.0004, "damping": 0.0015, "pretension": 0.5,
+    "nodes": [
+     {"type": "end", "body": "Ring", "point": [0.004, 0, 0],
+      "twist": {"radius": 0.004, "turns": -3.25, "axis": [0, 0, 1]}},
+     {"type": "end", "body": "Load", "point": [0.004, 0, 0]}
+    ]}
+  ],
+  "settings": {"step": 0.0001}
+ }
+}

@@ -305,6 +305,11 @@ const CASES: &[&dyn Case] = &[
     &FrictionHandover,
     &ChainCatch,
     &HandoverCorner,
+    // rung J.2 (1.9.0): the twisted segment's four, committed red ([`RED`])
+    &TwistStatics,
+    &TwistStroke,
+    &TwistActuator,
+    &TwistSwing,
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -3708,6 +3713,887 @@ impl Case for ChainCatch {
     }
 }
 
+// -- the twisted segment (rung J.2, 1.9.0) --------------------------------------------------------------
+
+/// The event a twisted segment's slack raises, by the name the stroke case
+/// reads it by: goal-v1.9.0's item 4, "the cord's slack over a twisted
+/// segment is an event of its own (the fabric bunching), one per spell".
+/// Rung J.4 writes it; a rung that names it otherwise renames it here.
+const TWIST_SLACK: &str = "twist_slack";
+
+/// Why the twisted segment's four cases are committed red (rung J.2): the
+/// model refuses a twisted node by name until rung J.3 runs it.
+const TWIST_REFUSED: &str = "a twisted segment, committed red at rung J.2: the model refuses its \
+                             node by name (SceneError, exit 65) until rung J.3 runs it";
+
+/// A twisted segment as its scene lays it (goal-v1.9.0's item 1): the
+/// cord's first segment, between two `end` nodes, the first carrying the
+/// `twist` (`radius` r, `turns` n0, `axis` u in its body's frame).  At
+/// coordinates q1 (the first node's body's) and q2 (the second's), the
+/// twist is theta = 2 pi n0 + q1 (a1 . u) - q2 (a2 . u), a a hinge's
+/// axis (a slide or a fixed body turns nothing; the owner's ruling 1 of
+/// 2026-11-25: the hinges' coordinates since the lay along each chain,
+/// projected on the twist's axis, a hinge about another axis refused), the
+/// reach is S = u . (p2 - p1), the nodes' points moved by their slides'
+/// travel (S0 at the lay; signed, as only S^2 enters), and the helix's
+/// length is P = sqrt(S^2 + (r theta)^2).  The cord is laid as every
+/// segment is ("Cords"), from P0 = P at the lay: at rest L0 = P0, at a
+/// `pretension` T0 L0 = P0 / (1 + T0 / `EA`), with `slack` s L0 = P0 + s.
+/// Its tension is the cord's law on P: `EA` (P / L0 - 1) when P > L0, else
+/// zero; its generalised force on a coordinate is -T dP/dq: on a slide
+/// along the axis -T S (a . u) / P, on a hinge -T r^2 theta (a . u) / P.
+///
+/// The lay is the drawn pose here: every case's angle tables start at
+/// zero (asserted), so "since the lay" is "since the scene's pose", and
+/// the derivations need not choose between them.
+struct Twist {
+    /// The cable's name.
+    cable: String,
+    /// r (m).
+    r: f64,
+    /// 2 pi n0 (rad).
+    theta0: f64,
+    /// S0, the reach at the lay (m, signed along u).
+    s0: f64,
+    /// The share of each node's body's coordinate in the twist: a hinge's
+    /// a . u (+-1), else 0; the first's adds, the second's takes away.
+    turn: [f64; 2],
+    /// The share of each node's body's coordinate in the reach: a slide's
+    /// a . u, else 0; the second's adds, the first's takes away.
+    reach: [f64; 2],
+    /// The two nodes' bodies.
+    bodies: [String; 2],
+    /// `EA` (N), `damping` (s; 0 when left out), L0 (m).
+    ea: f64,
+    beta: f64,
+    l0: f64,
+}
+
+impl Twist {
+    fn of(scene: &Json) -> Self {
+        let cab = cable0(scene);
+        let nodes = arr(path(cab, &["nodes"]));
+        assert_eq!(nodes.len(), 2, "a twisted segment between two `end` nodes");
+        let tw = path(&nodes[0], &["twist"]);
+        let bodies = [0, 1].map(|k| st(&nodes[k], "body").to_string());
+        let u = unit(qrot(
+            body_turn(body(scene, &bodies[0])),
+            v3(path(tw, &["axis"])),
+        ));
+        for d in scene.get("drives").map_or(&[][..], arr) {
+            if let Some(rows) = d.get("angle") {
+                assert!(
+                    num(&arr(&arr(rows)[0])[1]) == 0.0,
+                    "{}: an angle table from zero, so the lay is the drawn pose",
+                    st(d, "body")
+                );
+            }
+        }
+        let share = |k: usize, kind: &str| {
+            let b = body(scene, &bodies[k]);
+            if st(b, "kind") == kind {
+                dot(axis_of(scene, &bodies[k]), u)
+            } else {
+                0.0
+            }
+        };
+        let turn = [share(0, "hinge"), share(1, "hinge")];
+        for t in turn {
+            assert!(
+                t == 0.0 || (t.abs() - 1.0).abs() <= 1e-12,
+                "a hinge turning about the twist's axis (the owner's ruling 1)"
+            );
+        }
+        let r = num(path(tw, &["radius"]));
+        let theta0 = 2.0 * PI * tw.get("turns").map_or(0.0, num);
+        let s0 = dot(
+            u,
+            sub(node_world(scene, &nodes[1]), node_world(scene, &nodes[0])),
+        );
+        let p0 = s0.hypot(r * theta0);
+        let ea = num(path(cab, &["EA"]));
+        let l0 = match (cab.get("pretension"), cab.get("slack")) {
+            (Some(t0), _) => p0 / (1.0 + num(t0) / ea),
+            (None, Some(s)) => p0 + num(s),
+            (None, None) => p0,
+        };
+        Twist {
+            cable: st(cab, "name").to_string(),
+            r,
+            theta0,
+            s0,
+            turn,
+            reach: [share(0, "slide"), share(1, "slide")],
+            bodies,
+            ea,
+            beta: cab.get("damping").map_or(0.0, num),
+            l0,
+        }
+    }
+    /// theta at the coordinates (q1, q2).
+    fn theta(&self, q: [f64; 2]) -> f64 {
+        self.theta0 + q[0] * self.turn[0] - q[1] * self.turn[1]
+    }
+    /// S at the coordinates (q1, q2).
+    fn reach_at(&self, q: [f64; 2]) -> f64 {
+        self.s0 + q[1] * self.reach[1] - q[0] * self.reach[0]
+    }
+    /// P at the coordinates (q1, q2).
+    fn helix(&self, q: [f64; 2]) -> f64 {
+        self.reach_at(q).hypot(self.r * self.theta(q))
+    }
+    /// The cord's law on a length P (N), undamped.
+    fn tension(&self, p: f64) -> f64 {
+        if p > self.l0 {
+            self.ea * (p / self.l0 - 1.0)
+        } else {
+            0.0
+        }
+    }
+    /// The segment's tension column in a run.
+    fn column(&self, out: &Out) -> Vec<f64> {
+        out.run
+            .a("tension")
+            .col(out.run.idx("segments", &format!("{}:0", self.cable)))
+    }
+}
+
+/// A coordinate's angle table (the drive's rows), if it has one.
+fn angle_rows(scene: &Json, name: &str) -> Option<Vec<(f64, f64)>> {
+    scene
+        .get("drives")
+        .map_or(&[][..], arr)
+        .iter()
+        .find(|d| st(d, "body") == name && d.get("type").and_then(Json::as_str) == Some("angle"))
+        .map(|d| {
+            arr(path(d, &["angle"]))
+                .iter()
+                .map(|r| {
+                    let r = common::nums(r);
+                    (r[0], r[1])
+                })
+                .collect()
+        })
+}
+
+/// Where a coordinate's table holds it at the end, and from when: (its last
+/// value, the time of the first row from which it no longer moves); (0, 0)
+/// with no table (a fixed body, or a free coordinate the derivation solves).
+fn held(scene: &Json, name: &str) -> (f64, f64) {
+    let Some(rows) = angle_rows(scene, name) else {
+        return (0.0, 0.0);
+    };
+    let last = rows[rows.len() - 1].1;
+    let from = rows
+        .iter()
+        .rev()
+        .take_while(|r| r.1.total_cmp(&last).is_eq())
+        .last()
+        .map_or(0.0, |r| r.0);
+    (last, from)
+}
+
+/// A weight hung on a twisted segment at a held twist, at its balance.
+struct Hang {
+    /// The weight's travel q* (m).
+    q: f64,
+    /// S and P there (m).
+    s: f64,
+    p: f64,
+    /// The tension there (N).
+    t: f64,
+    /// The axial stiffness k = -df/dq (N/m), and the cord's damper along
+    /// the slide c (N s/m).
+    k: f64,
+    c: f64,
+    /// The weight's slide's share of the reach, w = a . u.
+    w: f64,
+    /// The weight's mass (kg) and gravity along its slide (m/s^2).
+    m: f64,
+    ga: f64,
+    /// The twist held (rad).
+    theta: f64,
+}
+
+/// The balance of the second node's body, a slide of mass m, on the
+/// twisted segment at the first's held coordinate q1 (its table's last
+/// value; zero for a fixed body).  Along the slide, gravity's m (g . a)
+/// against the cord's T dP/dq = T S w / P (w = a . u):
+///
+///   f(q) = m (g . a) - `EA` (1 / L0 - 1 / P) S w,  S = S0 + w q,
+///
+/// T / P = `EA` (1 / L0 - 1 / P) for a taut cord.  Its slope is -k, k =
+/// `EA` w^2 (1 / L0 - (r theta)^2 / P^3), from dP/dq = S w / P and d(S /
+/// P)/dS = (r theta)^2 / P^3; Newton on f from the lay converges to the
+/// last bit in a few iterations (`StaticIncline`'s balance, the helix's
+/// for the line), and T follows.  The cord's damper pulls `EA` `damping`
+/// e' with e' = (dP/dq) q' / L0, so along the slide it is c = `EA`
+/// `damping` (S w / P)^2 / L0.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's quantities, named as in the doc"
+)]
+fn twisted_hang(scene: &Json, tw: &Twist) -> Hang {
+    let (q1, _) = held(scene, &tw.bodies[0]);
+    let slide = &tw.bodies[1];
+    assert_eq!(
+        st(body(scene, slide), "kind"),
+        "slide",
+        "the weight on a slide"
+    );
+    let (w, m) = (tw.reach[1], mass(scene, slide));
+    let ga = dot(gravity(scene), axis_of(scene, slide));
+    let theta = tw.theta([q1, 0.0]);
+    let cc = (tw.r * theta).powi(2);
+    let at = |q: f64| {
+        let s = tw.s0 + w * q;
+        let p = s.hypot(tw.r * theta);
+        let f = m * ga - tw.ea * (1.0 / tw.l0 - 1.0 / p) * s * w;
+        let k = tw.ea * w * w * (1.0 / tw.l0 - cc / (p * p * p));
+        (f, k, s, p)
+    };
+    let mut q = 0.0;
+    for _ in 0..50 {
+        let (f, k, ..) = at(q);
+        q += f / k;
+    }
+    let (f, k, s, p) = at(q);
+    // f's terms are EA S w / L0 and EA S w / P, which cancel to the weight: f is resolved to a
+    // few epsilons of the first
+    assert!(
+        f.abs() <= 8.0 * f64::EPSILON * tw.ea * (s * w).abs() / tw.l0,
+        "the balance's Newton converged: f = {f}"
+    );
+    assert!(p > tw.l0, "the cord taut at the balance");
+    Hang {
+        q,
+        s,
+        p,
+        t: tw.tension(p),
+        k,
+        c: tw.ea * tw.beta * (s * w / p).powi(2) / tw.l0,
+        w,
+        m,
+        ga,
+        theta,
+    }
+}
+
+/// What a ringing leaves after `span` seconds ([`settled_left`]'s bound,
+/// from any instant): F0 rho^n (w0 / `w_d`) (1 + c w0 / k), n = span / h.
+fn ringing_left(k: f64, c: f64, m: f64, f0: f64, h: f64, span: f64) -> f64 {
+    let w0 = (k / m).sqrt();
+    let sigma = c / (2.0 * m);
+    assert!(sigma < w0, "the derivation's transient is a ringing");
+    let wd = (w0 * w0 - sigma * sigma).sqrt();
+    let rho = 1.0 / (1.0 + h * sigma).hypot(h * wd);
+    f0 * rho.powf(span / h) * (w0 / wd) * (1.0 + c * w0 / k)
+}
+
+/// The static rows of a weight hung on a twisted segment and settled: the
+/// balance along the slide, the travel, the tension and the turning body's
+/// holding torque, each at `newton_tol` plus the transient `left` (the
+/// force the release leaves, asserted under a tenth of `newton_tol`), as
+/// `StaticIncline`'s rows: the travel to that force over k, the tension
+/// to |dT/dq| = `EA` |S w| / (P L0) times it over k, and the torque to
+/// `newton_tol` (the turning body's momentum row) plus |dtau/dq| = r^2
+/// |theta| `EA` |S w| / P^3 times it over k; the tension and the torque
+/// times 1 + `damping` / h for the damper's share of a step's motion of
+/// that size.  The torque is the drive's: tau = T r^2 theta (a1 . u) / P,
+/// the moment the cord's untwisting puts on the ring, which the angle
+/// table's drive holds (`drive`, positive along q: "A drive holding a
+/// weight up reads the weight's moment with the opposite sign").
+fn hang_rows(scene: &Json, tw: &Twist, hg: &Hang, left: f64, h: f64) -> Vec<Expected> {
+    let tol = newton_tol_of(scene);
+    assert!(
+        left <= tol / 10.0,
+        "the transient left at the end ({left:e} N) is not under a tenth of newton_tol: the case \
+         has not settled"
+    );
+    let force = tol + left;
+    let damper = 1.0 + tw.beta / h;
+    let sw = (hg.s * hg.w).abs();
+    let dt = tw.ea * sw / (hg.p * tw.l0);
+    let dtau = tw.r * tw.r * hg.theta.abs() * tw.ea * sw / hg.p.powi(3);
+    vec![
+        Expected {
+            quantity: "balance along the slide at the end (N)",
+            value: 0.0,
+            tol: force,
+        },
+        Expected {
+            quantity: "travel at the end (m)",
+            value: hg.q,
+            tol: force / hg.k,
+        },
+        Expected {
+            quantity: "tension at the end (N)",
+            value: hg.t,
+            tol: dt * force / hg.k * damper,
+        },
+        Expected {
+            quantity: "the ring's holding torque, the drive's (N m)",
+            value: hg.t * tw.r * tw.r * hg.theta * tw.turn[0] / hg.p,
+            tol: tol + dtau * force / hg.k * damper,
+        },
+    ]
+}
+
+/// What [`hang_rows`] derives, from the run's last frame: the balance from
+/// its travel and its tension, the travel, the tension, the drive's torque.
+fn hang_read(out: &Out) -> Vec<f64> {
+    let sc = &out.run.scene;
+    let tw = Twist::of(sc);
+    let slide = &tw.bodies[1];
+    let (q1, _) = held(sc, &tw.bodies[0]);
+    let q = *out.run.dof("q", slide).last().unwrap();
+    let t = *tw.column(out).last().unwrap();
+    let s = tw.reach_at([q1, q]);
+    let p = tw.helix([q1, q]);
+    let balance = mass(sc, slide) * dot(gravity(sc), axis_of(sc, slide)) - t * s * tw.reach[1] / p;
+    vec![
+        balance,
+        q,
+        t,
+        *out.run.dof("drive", &tw.bodies[0]).last().unwrap(),
+    ]
+}
+
+/// The twisted string's statics (goal-v1.9.0's item 3, the first case): a
+/// hinge ring held at its laid angle by an angle table, a weight on a
+/// slide hung below it on a damped cord twisted n0 turns at radius r, laid
+/// at rest (L0 = P0), released.  It falls, rings and settles where the
+/// helix's pull along the slide meets the weight ([`twisted_hang`]): the
+/// travel, the tension `EA` (P* / L0 - 1) and the ring's holding torque T
+/// r^2 theta / P, the twisted string actuator's torque (Palli et al. 2013,
+/// tau = F theta r^2 / p with F = T S / P the axial pull), in closed form
+/// from the scene's numbers.  Static (`StaticIncline`'s tier): the release
+/// leaves F0 = |f(0)| = m |g . a| unbalanced (the cord carries nothing at
+/// its rest length), its ringing at w0 = sqrt(k / m) damped by c, and
+/// [`settled_left`] bounds what is left at the end.
+struct TwistStatics;
+
+impl Case for TwistStatics {
+    fn name(&self) -> &'static str {
+        "twist_statics"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let tw = Twist::of(scene);
+        assert!(
+            cable0(scene).get("pretension").is_none() && cable0(scene).get("slack").is_none(),
+            "the derivation's release: the cord laid at rest"
+        );
+        let hg = twisted_hang(scene, &tw);
+        let left = settled_left(scene, hg.k, hg.c, hg.m, hg.m * hg.ga.abs(), h);
+        hang_rows(scene, &tw, &hg, left, h)
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        hang_read(out)
+    }
+}
+
+/// The actuator (goal-v1.9.0's item 3, the third case): the statics'
+/// hang, untwisted at the lay (n0 = 0) and laid at a `pretension` T0 equal
+/// to the weight along the slide (asserted to `newton_tol`: the lay is the
+/// balance, nothing rings before the ring turns), then the ring turned by
+/// its angle table to phi1 and held: a motor twisting a string to lift a
+/// weight.  The weight settles at [`twisted_hang`]'s balance at theta1 =
+/// phi1 (a1 . u), a contraction |S0| - |S*| from the lay.
+///
+/// The twisted string actuator's contraction (Würtz et al. 2010) for a
+/// string that does not stretch is L - sqrt(L^2 - (r theta1)^2), L its
+/// length, here the lay's, P0 = |S0|.  The cord stretches: at the stiff
+/// formula's pose S1 = sqrt(L^2 - (r theta1)^2) the axial pull m |g . a|
+/// needs T1 = m |g . a| L / S1, so the helix is longer by L0 (T1 - T0) /
+/// `EA` than the lay's, and the reach by L / S1 times that (dS = (P / S)
+/// dP at a fixed twist): the stiffness's correction, delta = (L / S1) L0
+/// (T1 - T0) / `EA`, to first order in 1 / `EA`.  The stiff formula's row
+/// is held to twice it, the exact balance's rows to the static tier's
+/// tolerance.
+///
+/// The transient: the table moves the balance from 0 to q* while it turns
+/// the ring, and a damped linear ringing following a monotone move of its
+/// balance point lags it by at most the move (its step response's
+/// overshoot under one), so from the table's last row `t_r` the force left
+/// is at most F0 = 2 k |q*| (twice, for the stiffness changing along the
+/// way), decaying as [`settled_left`] says over the steps from `t_r`
+/// ([`ringing_left`]).
+struct TwistActuator;
+
+impl TwistActuator {
+    /// The stiff cord's contraction and the stiffness's correction to it.
+    fn stiff(tw: &Twist, hg: &Hang) -> (f64, f64) {
+        let ll = tw.s0.abs();
+        let c1 = tw.r * hg.theta;
+        assert!(c1.abs() < ll, "the stiff formula's helix reaches");
+        let s1 = (ll * ll - c1 * c1).sqrt();
+        let t0 = tw.tension(ll);
+        let t1 = hg.m * hg.ga.abs() * ll / s1;
+        (ll - s1, (ll / s1) * tw.l0 * (t1 - t0) / tw.ea)
+    }
+}
+
+impl Case for TwistActuator {
+    fn name(&self) -> &'static str {
+        "twist_actuator"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let tw = Twist::of(scene);
+        assert!(tw.theta0 == 0.0, "the actuator's lay untwisted");
+        let hg = twisted_hang(scene, &tw);
+        let lay = tw.tension(tw.s0.abs());
+        assert!(
+            (lay - hg.m * hg.ga.abs()).abs() <= newton_tol_of(scene),
+            "the lay balances the weight: T0 {lay} N against {} N",
+            hg.m * hg.ga.abs()
+        );
+        let (_, from) = held(scene, &tw.bodies[0]);
+        let span = num(path(scene, &["scenario", "duration"])) - from;
+        let left = ringing_left(hg.k, hg.c, hg.m, 2.0 * hg.k * hg.q.abs(), h, span);
+        let mut rows = hang_rows(scene, &tw, &hg, left, h);
+        let (contraction, delta) = Self::stiff(&tw, &hg);
+        rows.push(Expected {
+            quantity: "contraction against the stiff cord's L - sqrt(L^2 - (r theta)^2) (m)",
+            value: contraction,
+            tol: 2.0 * delta.abs(),
+        });
+        rows
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let mut v = hang_read(out);
+        let tw = Twist::of(&out.run.scene);
+        let (q1, _) = held(&out.run.scene, &tw.bodies[0]);
+        let q = v[1];
+        v.push(tw.s0.abs() - tw.reach_at([q1, q]).abs());
+        v
+    }
+}
+
+/// The stroke (goal-v1.9.0's item 3, the second case; the sheath's): a
+/// hinge ring and a slide each driven by an angle table through one
+/// stroke, both linear over the same rows [`t_a`, `t_b`] and held either side,
+/// the ring untwisting the cord laid n0 turns at a `pretension` while the
+/// slide draws it out; no free coordinate, so every length is the tables'
+/// (the owner's ruling 3: Static).  With s = (t - `t_a`) / (`t_b` - `t_a`) the
+/// stroke's share, theta = theta0 + phi1 (a1 . u) s and S = S0 + x1 (a2 .
+/// u) s, so
+///
+///   P(s)^2 - L0^2 = A s^2 + B s + C,  A = (x1 w2)^2 + (r phi1 w1)^2,
+///   B = 2 (S0 x1 w2 + r^2 theta0 phi1 w1),  C = S0^2 + (r theta0)^2 - L0^2,
+///
+/// and the cord is slack exactly where that quadratic is negative: between
+/// its roots s- and s+, (-B -+ sqrt(B^2 - 4 A C)) / 2A, asserted inside the
+/// stroke.  The frames show it at their own times: the first slack frame is
+/// the first at or after t(s-), the last the last at or before t(s+), every
+/// one between slack and none outside (no frame within 1e-6 s of an edge,
+/// asserted, so rounding cannot move a frame across one).  The slack is one
+/// spell, so one `twist_slack` event, at the first slack frame (events.csv
+/// writes six decimals: 5e-7 s).  The tension before the stroke is the lay's,
+/// `EA` (P0 / L0 - 1), read at the last frame before `t_a` that is not the
+/// first (the first is the lay, before any step); after it, `EA` (P1 / L0
+/// less one) at the last frame, P1 the helix at s = 1; each a function of
+/// the tables alone, held to `newton_tol` (the cord undamped: no rate
+/// enters).
+struct TwistStroke;
+
+impl TwistStroke {
+    /// (`t_a`, `t_b`, s-, s+, P0, P1).
+    fn window(scene: &Json, tw: &Twist) -> (f64, f64, f64, f64, f64, f64) {
+        let rows = [0, 1].map(|k| {
+            angle_rows(scene, &tw.bodies[k]).unwrap_or_else(|| panic!("{}: a table", tw.bodies[k]))
+        });
+        let moving = |r: &[(f64, f64)]| -> Vec<(f64, f64, f64)> {
+            r.windows(2)
+                .filter(|w| w[1].1.total_cmp(&w[0].1).is_ne())
+                .map(|w| (w[0].0, w[1].0, w[1].1 - w[0].1))
+                .collect()
+        };
+        let (m1, m2) = (moving(&rows[0]), moving(&rows[1]));
+        assert!(
+            m1.len() == 1
+                && m2.len() == 1
+                && m1[0].0.total_cmp(&m2[0].0).is_eq()
+                && m1[0].1.total_cmp(&m2[0].1).is_eq(),
+            "one stroke, both tables moving over the same rows"
+        );
+        let (ta, tb, phi1, x1) = (m1[0].0, m1[0].1, m1[0].2, m2[0].2);
+        let (w1, w2) = (tw.turn[0], tw.reach[1]);
+        assert!(
+            tw.turn[1] == 0.0 && tw.reach[0] == 0.0,
+            "the ring turns, the tip slides"
+        );
+        let r = tw.r;
+        let a = (x1 * w2).powi(2) + (r * phi1 * w1).powi(2);
+        let b = 2.0 * (tw.s0 * x1 * w2 + r * r * tw.theta0 * phi1 * w1);
+        let c = tw.s0 * tw.s0 + (r * tw.theta0).powi(2) - tw.l0 * tw.l0;
+        let disc = b * b - 4.0 * a * c;
+        assert!(disc > 0.0, "the helix shorter than the cord somewhere");
+        let (lo, hi) = (
+            (-b - disc.sqrt()) / (2.0 * a),
+            (-b + disc.sqrt()) / (2.0 * a),
+        );
+        assert!(
+            0.0 < lo && lo < hi && hi < 1.0,
+            "the slack window inside the stroke"
+        );
+        let p1 = (a + b + c + tw.l0 * tw.l0).sqrt();
+        let p0 = (c + tw.l0 * tw.l0).sqrt();
+        (ta, tb, lo, hi, p0, p1)
+    }
+}
+
+impl Case for TwistStroke {
+    fn name(&self) -> &'static str {
+        "twist_stroke"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let tw = Twist::of(scene);
+        let (ta, tb, lo, hi, p0, p1) = Self::window(scene, &tw);
+        let (t_lo, t_hi) = (ta + lo * (tb - ta), ta + hi * (tb - ta));
+        let rate = num(path(scene, &["scenario", "output_rate"]));
+        let duration = num(path(scene, &["scenario", "duration"]));
+        let mut times = Vec::new();
+        let mut i = 0_u32;
+        while f64::from(i) / rate <= duration * (1.0 + 1e-12) {
+            times.push(f64::from(i) / rate);
+            i += 1;
+        }
+        assert!(
+            times
+                .iter()
+                .all(|t| (t - t_lo).abs() > 1e-6 && (t - t_hi).abs() > 1e-6),
+            "no frame within 1e-6 s of the window's edges"
+        );
+        let inside: Vec<f64> = times
+            .iter()
+            .copied()
+            .filter(|t| (t_lo..=t_hi).contains(t))
+            .collect();
+        assert!(!inside.is_empty(), "a frame inside the window");
+        assert!(
+            times.iter().any(|&t| t > 0.0 && t < ta),
+            "a solved frame before the stroke"
+        );
+        let tol = newton_tol_of(scene);
+        vec![
+            Expected {
+                quantity: "the first slack frame, at or after the window's start (s)",
+                value: inside[0],
+                tol: 1e-9,
+            },
+            Expected {
+                quantity: "the last slack frame, at or before the window's end (s)",
+                value: inside[inside.len() - 1],
+                tol: 1e-9,
+            },
+            Expected {
+                quantity: "slack frames (zero tension), every frame inside the window",
+                value: inside.len() as f64,
+                tol: 0.0,
+            },
+            Expected {
+                quantity: "twist_slack events: one spell",
+                value: 1.0,
+                tol: 0.0,
+            },
+            Expected {
+                quantity: "the twist_slack event's time, the first slack frame (s)",
+                value: inside[0],
+                tol: 5e-7,
+            },
+            Expected {
+                quantity: "tension before the stroke, the lay's (N)",
+                value: tw.tension(p0),
+                tol,
+            },
+            Expected {
+                quantity: "tension after the stroke (N)",
+                value: tw.tension(p1),
+                tol,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let tw = Twist::of(sc);
+        let (ta, ..) = Self::window(sc, &tw);
+        let ten = tw.column(out);
+        let t = &out.run.t;
+        let slack: Vec<usize> = (0..t.len()).filter(|&i| ten[i] == 0.0).collect();
+        let at = |k: Option<&usize>| k.map_or(f64::NAN, |&i| t[i]);
+        let events: Vec<&common::Event> = out
+            .run
+            .events
+            .iter()
+            .filter(|e| e.monitor == TWIST_SLACK)
+            .collect();
+        let before = (1..t.len())
+            .rev()
+            .find(|&i| t[i] < ta)
+            .expect("a solved frame before the stroke");
+        vec![
+            at(slack.first()),
+            at(slack.last()),
+            slack.len() as f64,
+            events.len() as f64,
+            events.first().map_or(f64::NAN, |e| e.t),
+            ten[before],
+            ten[t.len() - 1],
+        ]
+    }
+}
+
+/// The swing (goal-v1.9.0's item 3; the owner's ruling 3: the case that
+/// carries the convergence tier, from its closed-form period): a weight on
+/// a slide hung from a fixed ring by a damped cord twisted n0 turns
+/// (negative and fractional: only theta^2 enters), laid at a `pretension`
+/// off its balance and released from rest.  About [`twisted_hang`]'s
+/// balance it is `damped_hang`'s ringing with the helix's stiffness and
+/// damper, k = `EA` w^2 (1 / L0 - (r theta)^2 / P^3) and c = `EA` `damping`
+/// (S w / P)^2 / L0: sigma = c / 2m, `omega_d` = sqrt(k / m - sigma^2), and
+/// backward Euler's errors and tolerances are `DampedHang`'s (decay h
+/// (`omega_d`^2 - sigma^2), period 2 h sigma P; D h / C = 2 h sigma
+/// (sigma^2 - 3 `omega_d`^2) / (3 (`omega_d`^2 - sigma^2)) and h
+/// `omega_d`^2 / (3 sigma), asserted under 0.05 at the step derived).
+///
+/// What the step does not move: the helix is not linear, so the ringing's
+/// amplitude A = |q*| (released from rest at the lay) shifts its period.
+/// With k(q) = k + k' x + k'' x^2 / 2 (k' = 3 `EA` w^3 (r theta)^2 S / P^5,
+/// k'' = 3 `EA` w^4 (r theta)^2 (P^2 - 5 S^2) / P^7), the oscillator x'' +
+/// w^2 x + alpha x^2 + gamma x^3 = 0 (alpha = k' / 2m, gamma = k'' / 6m)
+/// rings at w (1 + (3 gamma / (8 w^2) - 5 alpha^2 / (12 w^4)) A^2) (the
+/// Lindstedt-Poincare frequency to second order); the damper's c(q)
+/// averages its odd term away over a cycle and moves the decay by at most
+/// |c''| A^2 / (8 c) of itself (c'' = 2 `EA` `damping` w^4 (r theta)^2
+/// (P^2 - 4 S^2) / (P^6 L0)), plus the period's share.  Both are asserted under
+/// a hundredth of the tolerance at the step derived (h / 4 the tightest),
+/// so the error is the step's and the ratio 2 is the method's.  The cord
+/// stays taut through the ringing (T* above twice |dT/dq| A, asserted).
+struct TwistSwing;
+
+impl Case for TwistSwing {
+    fn name(&self) -> &'static str {
+        "twist_swing"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let tw = Twist::of(scene);
+        assert!(
+            angle_rows(scene, &tw.bodies[0]).is_none() && tw.turn[0] == 0.0,
+            "the ring holds the twist (fixed)"
+        );
+        let hg = twisted_hang(scene, &tw);
+        let (m, k, c) = (hg.m, hg.k, hg.c);
+        let sigma = c / (2.0 * m);
+        let wd = (k / m - sigma * sigma).sqrt();
+        let period = 2.0 * PI / wd;
+        let (tol_decay, tol_period) = (
+            h * (wd * wd - sigma * sigma).abs(),
+            2.0 * h * sigma * period,
+        );
+        for x in [
+            2.0 * h * sigma * (sigma * sigma - 3.0 * wd * wd) / (3.0 * (wd * wd - sigma * sigma)),
+            h * wd * wd / (3.0 * sigma),
+        ] {
+            assert!(
+                x.abs() <= 0.05,
+                "D h / C = {x}: the second order under 0.05"
+            );
+        }
+        // the helix's nonlinearity, at the ringing's amplitude
+        let (s, p, w) = (hg.s, hg.p, hg.w);
+        let cc = (tw.r * hg.theta).powi(2);
+        let k1 = 3.0 * tw.ea * w.powi(3) * cc * s / p.powi(5);
+        let k2 = 3.0 * tw.ea * w.powi(4) * cc * (p * p - 5.0 * s * s) / p.powi(7);
+        let w0 = (k / m).sqrt();
+        let (alpha, gamma) = (k1 / (2.0 * m), k2 / (6.0 * m));
+        let amp = hg.q.abs();
+        let shift = (3.0 * gamma / (8.0 * w0 * w0) - 5.0 * alpha * alpha / (12.0 * w0.powi(4)))
+            .abs()
+            * amp
+            * amp;
+        let c2 =
+            2.0 * tw.ea * tw.beta * w.powi(4) * cc * (p * p - 4.0 * s * s) / (p.powi(6) * tw.l0);
+        let decay_shift = c2.abs() * amp * amp / (8.0 * c) + shift;
+        assert!(
+            shift * period <= tol_period / 100.0 && decay_shift * sigma <= tol_decay / 100.0,
+            "the helix's nonlinearity ({shift:e} of the period, {decay_shift:e} of the decay) under \
+             a hundredth of the step's tolerance"
+        );
+        let dtdq = tw.ea * (s * w).abs() / (p * tw.l0);
+        assert!(hg.t > 2.0 * dtdq * amp, "the cord taut through the ringing");
+        vec![
+            Expected {
+                quantity: "decay rate sigma (1/s)",
+                value: sigma,
+                tol: tol_decay,
+            },
+            Expected {
+                quantity: "period (s)",
+                value: period,
+                tol: tol_period,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let tw = Twist::of(&out.run.scene);
+        let (sigma, period) = prony(&out.run.dof("q", &tw.bodies[1]), 1.0 / out.run.rate());
+        vec![sigma, period]
+    }
+}
+
+/// Rung J.2: each twisted case's derivation runs on its scene and on the
+/// scene moved (the convergence and static tiers' third motion), and the
+/// two agree to [`MOVED_DERIVATION`], at every step its tier takes, before
+/// any run.  The harness checks this only after a run, and until rung J.3
+/// the model refuses each (`RED`).  So this is where the derivations, their
+/// asserts (settled, the window inside the stroke, the swing's second order
+/// and nonlinearity) and their numbers are held, and printed for the
+/// record.
+#[test]
+fn every_twist_case_derives_on_its_scene_and_moved() {
+    let m = motions()[2];
+    let twists: Vec<&&dyn Case> = CASES
+        .iter()
+        .filter(|c| c.name().starts_with("twist_"))
+        .collect();
+    assert_eq!(twists.len(), 4, "the twisted segment's four cases");
+    for c in twists {
+        let scene = read_json(&folder(c.name()).join("scene.json"));
+        let h = step_of(&scene);
+        let steps: &[f64] = if c.tiers().contains(&Tier::Convergence) {
+            &[1.0, 2.0, 4.0]
+        } else {
+            &[1.0]
+        };
+        for div in steps {
+            let hh = h / div;
+            let (ex, exm) = (c.derive(&scene, hh), c.derive(&moved(&scene, &m), hh));
+            assert_eq!(
+                ex.len(),
+                exm.len(),
+                "{}: the same quantities moved",
+                c.name()
+            );
+            for (e, em) in ex.iter().zip(&exm) {
+                println!(
+                    "{} at h/{div}: {} = {:.10e} +- {:.3e} (moved: {:.10e})",
+                    c.name(),
+                    e.quantity,
+                    e.value,
+                    e.tol,
+                    em.value
+                );
+                assert!(
+                    (em.value - e.value).abs() <= MOVED_DERIVATION * e.value.abs().max(e.tol),
+                    "{}: {} moved derives {} against {}",
+                    c.name(),
+                    e.quantity,
+                    em.value,
+                    e.value
+                );
+            }
+        }
+    }
+}
+
+/// Rung J.2's smallest case before the stroke: `twist_stroke` with its
+/// twist taken off, a plain cord between a ring and a tip whose every
+/// coordinate a table gives, steps (no free coordinate: the binary at 1.8.0
+/// took a ring and a tip both on tables, 1000 steps of one Newton iteration
+/// each, on a scratch scene before this test), and its cord pulls as its
+/// chord says at every frame: L the distance between the two nodes'
+/// points, the ring's turned by its coordinate about its axis, the tip's
+/// moved along its slide; L0 the lay's over 1 + T0 / `EA`; T = `EA` (L /
+/// L0 - 1), held to `newton_tol`; each coordinate the table's at the
+/// frame's time.  The stroke's twin, so the twisted stroke's red is the twist's
+/// alone.
+#[test]
+fn the_twisted_strokes_plain_cord_twin_steps() {
+    let mut sc = read_json(&folder("twist_stroke").join("scene.json"));
+    {
+        let Json::Array(cables) = path_mut(&mut sc, &["tendons", "cables"]) else {
+            panic!("the stroke's cables")
+        };
+        let Json::Array(nodes) = path_mut(&mut cables[0], &["nodes"]) else {
+            panic!("the cord's nodes")
+        };
+        let Json::Object(first) = &mut nodes[0] else {
+            panic!("the first node")
+        };
+        let before = first.len();
+        first.retain(|(k, _)| k != "twist");
+        assert_eq!(first.len(), before - 1, "the twist taken off");
+    }
+    let p = write_scene(&sc, "twist_stroke-plain");
+    let out = run(&p, &flags("twist_stroke"), "twist_stroke-plain");
+    let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    let r = &out.run;
+    let cab = cable0(&sc);
+    let nodes = arr(path(cab, &["nodes"]));
+    let (ea, t0) = (num(path(cab, &["EA"])), num(path(cab, &["pretension"])));
+    let (ring, tip) = (st(&nodes[0], "body"), st(&nodes[1], "body"));
+    let (pivot, a_ring) = (
+        body(&sc, ring).get("position").map_or([0.0; 3], v3),
+        axis_of(&sc, ring),
+    );
+    let a_tip = axis_of(&sc, tip);
+    let chord = |phi: f64, x: f64| {
+        let half = phi / 2.0;
+        let s = scale(half.sin(), a_ring);
+        let turned = qrot(
+            [s[0], s[1], s[2], half.cos()],
+            sub(node_world(&sc, &nodes[0]), pivot),
+        );
+        norm(sub(
+            add(node_world(&sc, &nodes[1]), scale(x, a_tip)),
+            add(pivot, turned),
+        ))
+    };
+    let l0 = chord(0.0, 0.0) / (1.0 + t0 / ea);
+    let tables = [ring, tip].map(|b| Given::Table(angle_rows(&sc, b).unwrap()));
+    let (qr, qt) = (r.dof("q", ring), r.dof("q", tip));
+    let ten = r
+        .a("tension")
+        .col(r.idx("segments", &format!("{}:0", st(cab, "name"))));
+    let tol = newton_tol_of(&sc);
+    let mut worst = 0.0_f64;
+    for (i, &t) in r.t.iter().enumerate() {
+        for (q, g) in [qr[i], qt[i]].iter().zip(&tables) {
+            assert!(
+                (q - g.at(t)).abs() <= 1e-12 * (1.0 + g.at(t).abs()),
+                "t = {t}: the coordinate {q} is not its table's {}",
+                g.at(t)
+            );
+        }
+        let want = ea * (chord(qr[i], qt[i]) / l0 - 1.0).max(0.0);
+        worst = worst.max((ten[i] - want).abs());
+    }
+    println!(
+        "the stroke's plain-cord twin stepped: {} steps ({} halved, {} Newton iterations), {} \
+         frames; its tension against EA (chord / L0 - 1) at every frame, worst {worst:e} N \
+         (newton_tol {tol:e})",
+        r.steps, r.halvings, r.newton, r.frames
+    );
+    assert!(r.steps > 0, "the twin steps");
+    assert!(worst <= tol, "the twin's tension is its chord's");
+}
+
 // -- the energy tier -------------------------------------------------------------------------------------
 
 /// The share of the balance at h that its second-order term may take (the
@@ -3825,6 +4711,14 @@ const CORNERS: &[(&str, &str)] = &[
         "chain_catch",
         "the drum's motor from rest at duty -0.005, its spin-up under the step (rung G.3, \
          `motor_start`)",
+    ),
+    (
+        "twist_stroke",
+        "the ring's and the tip's angle tables, rows at 0.1 and 0.9 s (rung J.2)",
+    ),
+    (
+        "twist_actuator",
+        "the ring's angle table, rows at 0.05 and 0.25 s (rung J.2)",
     ),
     (
         "docs/10-spring",
@@ -5620,8 +6514,14 @@ fn books(case: &dyn Case) -> Vec<Row> {
 /// green").
 // rung G.3: emptied, the solver's rescue answering both of G.1's cases (friction_handover and
 // chain_catch, issue 0001's class), which the walk now holds like every case; rung G.3b: emptied
-// again, the rescue's third pass (the smoothing) answering handover_corner
-const RED: &[(&str, &str)] = &[];
+// again, the rescue's third pass (the smoothing) answering handover_corner; rung J.2: the twisted
+// segment's four cases, which rung J.3's model takes off
+const RED: &[(&str, &str)] = &[
+    ("twist_statics", TWIST_REFUSED),
+    ("twist_stroke", TWIST_REFUSED),
+    ("twist_actuator", TWIST_REFUSED),
+    ("twist_swing", TWIST_REFUSED),
+];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
 /// bound and the records at every frame (but the [`RED`] cases').
