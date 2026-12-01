@@ -55,7 +55,10 @@ pub struct Run {
 /// theta (rad: 2 pi n0 plus the first body's turn about the axis since the
 /// lay, less the second's) and its helix's length P = sqrt(S^2 + (r
 /// theta)^2) (m), in the model's cable order, a value a cable with a twist
-/// (its segment 0).  tendon.npz's `twist_angle` and `twist_length`.
+/// (its segment 0), and since rung K.3 a value a segment of a sleeve (its
+/// segments in route order, a runner's turn psi in theta).  tendon.npz's
+/// `twist_angle` and `twist_length`, their columns named by the meta's
+/// `twists` ([`tendon_meta`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TwistFrame {
     /// Each twisted segment's twist angle (rad).
@@ -69,18 +72,28 @@ pub struct TwistFrame {
 /// cable's `TwistEval`, which the route of a cable without one has not.
 #[must_use]
 pub fn twist_frame(sol: &Solver) -> TwistFrame {
-    let tw = sol.last.geo.iter().filter_map(|g| g.twist.as_ref());
-    TwistFrame {
-        angle: tw.clone().map(|t| t.theta).collect(),
-        length: tw.map(|t| t.len).collect(),
+    let mut out = TwistFrame::default();
+    for (ci, g) in sol.last.geo.iter().enumerate() {
+        if let Some(t) = &g.twist {
+            out.angle.push(t.theta);
+            out.length.push(t.len);
+        }
+        if let Some(Some(sev)) = sol.last.sleeves.get(ci) {
+            out.angle.extend(sev.segs.iter().map(|sg| sg.phi));
+            out.length.extend(sev.segs.iter().map(|sg| sg.p));
+        }
     }
+    out
 }
 
 /// Whether the model has a twisted segment (rung J.4): the twist's arrays
 /// and meta key are written only then.
 #[must_use]
 pub fn has_twist(sol: &Solver) -> bool {
-    sol.model.cables.iter().any(|c| c.twist.is_some())
+    sol.model
+        .cables
+        .iter()
+        .any(|c| c.twist.is_some() || c.sleeve.is_some())
 }
 
 /// A run stopped by its caller between two steps ([`Prepared::run`]'s
@@ -403,18 +416,19 @@ pub fn tendon_meta(sol: &Solver) -> Json {
     }
     // the twisted segments (rung J.4, 1.9.0): the names of `twist_angle`'s and `twist_length`'s
     // columns, `cable:0` as `segments` names the segment (a twist is its cable's segment 0),
-    // after `springs` and only on a run with one, so every other run's meta is as it was
+    // after `springs` and only on a run with one, so every other run's meta is as it was; a
+    // sleeve's (rung K.3) each of its segments, `cable:j` (`twist_frame`'s order)
     if has_twist(sol) {
-        meta.push((
-            "twists".into(),
-            Json::Array(
-                md.cables
-                    .iter()
-                    .filter(|c| c.twist.is_some())
-                    .map(|c| s(format!("{}:0", c.name)))
-                    .collect(),
-            ),
-        ));
+        let mut names = Vec::new();
+        for c in &md.cables {
+            if c.twist.is_some() {
+                names.push(s(format!("{}:0", c.name)));
+            }
+            if c.sleeve.is_some() {
+                names.extend((0..c.k).map(|j| s(format!("{}:{j}", c.name))));
+            }
+        }
+        meta.push(("twists".into(), Json::Array(names)));
     }
     Json::Object(meta)
 }

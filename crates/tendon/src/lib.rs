@@ -65,6 +65,7 @@ pub mod interp;
 pub mod linalg;
 pub mod model;
 pub mod run;
+pub mod runner;
 pub mod solver;
 pub mod telemetry;
 pub mod traj;

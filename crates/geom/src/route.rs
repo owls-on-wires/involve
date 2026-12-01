@@ -342,6 +342,11 @@ pub struct CableGeometry {
     /// [`CableGeometry::twisted`]): None for every route without one, which
     /// is every route [`cable_geometry`] builds.
     pub twist: Option<crate::twist::TwistEval>,
+    /// A sleeve's pull a unit tension puts on each segment's second node
+    /// (rung K.3, 1.10.0: `(S / P) u` along its axis, the tendon crate's
+    /// runner sets it, one a segment); empty for every other route, whose
+    /// pull is its span's direction or its twisted segment's.
+    pub axial: Vec<V3>,
 }
 
 impl CableGeometry {
@@ -378,6 +383,9 @@ impl CableGeometry {
     /// twisted segment's pull along its axis (rung J.3).
     #[must_use]
     pub fn pull(&self, sp: &Span) -> V3 {
+        if let Some(w) = self.axial.get(sp.j) {
+            return *w;
+        }
         match &self.twist {
             Some(tw) if sp.j == 0 => tw.pull(),
             _ => sp.u,
@@ -835,6 +843,7 @@ pub fn cable_geometry<J: PointRates + ?Sized>(
         warm: warm_out,
         nq,
         twist: None,
+        axial: Vec::new(),
     }
 }
 

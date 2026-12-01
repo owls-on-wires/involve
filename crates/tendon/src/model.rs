@@ -40,7 +40,7 @@ use std::path::PathBuf;
 
 use involve_geom::chain::Tree;
 use involve_geom::consts::STEP;
-use involve_geom::num::{M3, V3, dot, matmul, matvec, transpose};
+use involve_geom::num::{M3, V3, dot, matmul, matvec, sub, transpose};
 use involve_geom::pose::{Frame, Joint, unit};
 use involve_geom::route::{self, Circle, NodeGeom, RouteNode};
 use involve_scene::tendons::{NoBack, NodeKind, SpringLay, TendonPretension};
@@ -265,8 +265,14 @@ pub struct Cable {
     /// node rule's input (`solver::hold_row`).
     pub fixed_span: Vec<bool>,
     /// Its twisted segment (rung J.3, 1.9.0), segment 0 of a route of two
-    /// `end` nodes; None for every other cable.
+    /// `end` nodes; None for every other cable (a sleeve's segments are its
+    /// [`Cable::sleeve`]'s, so that what reads this field reads 1.9.0's
+    /// segment alone).
     pub twist: Option<SegTwist>,
+    /// Its sleeve (rung K.3, 1.10.0): a route with runners, every segment
+    /// twisted on the runners' guide ([`crate::runner`]); None for every
+    /// other cable.
+    pub sleeve: Option<crate::runner::Sleeve>,
 }
 
 /// A cord's twisted segment (rung J.3, 1.9.0; [`involve_geom::twist`]): its
@@ -287,29 +293,202 @@ pub struct SegTwist {
     pub max_stretch: Option<f64>,
 }
 
-/// Rung K.2 (1.10.0): the scene reads a runner and a `bears_on`, and the
-/// model refuses each by name until rung K.3 gives it its law: a run of a
-/// scene that has one would otherwise lay a runner as the placeholder kind
-/// the scene gives it ([`involve_scene::tendons::Runner`]) or drop the
-/// pressure a `bears_on` declares, both silently.
-fn refuse_runners(c: &involve_scene::tendons::TendonCable) -> Result<(), Error> {
+/// Rung K.2 (1.10.0): the scene reads a `bears_on`, and the model refuses
+/// it by name until the rung that gives it its law (item 3): a run of a
+/// scene that has one would otherwise drop the pressure it declares,
+/// silently.  The runner itself is solved since rung K.3 ([`sleeve_of`]).
+fn refuse_bears_on(c: &involve_scene::tendons::TendonCable) -> Result<(), Error> {
     for (k, n) in c.nodes.iter().enumerate() {
-        if let Some(r) = &n.runner {
+        let on_runner = n.runner.as_ref().is_some_and(|r| !r.bears_on.is_empty());
+        if on_runner || n.twist.as_ref().is_some_and(|w| !w.bears_on.is_empty()) {
+            let field = if on_runner {
+                "bears_on"
+            } else {
+                "twist.bears_on"
+            };
             return Err(Error::Scene(format!(
-                "tendon {}: nodes[{k}]: a runner (on guide {:?} of body {}) is read but not \
-                 solved: the tendon mode has no runner yet",
-                c.name, r.guide, n.body
-            )));
-        }
-        if n.twist.as_ref().is_some_and(|w| !w.bears_on.is_empty()) {
-            return Err(Error::Scene(format!(
-                "tendon {}: nodes[{k}].twist.bears_on: a twisted segment's pressure on another \
+                "tendon {}: nodes[{k}].{field}: a twisted segment's pressure on another \
                  cord's node is read but not solved: the tendon mode has no bears_on yet",
                 c.name
             )));
         }
     }
     Ok(())
+}
+
+/// A runner of the model (rung K.3): its cable and node, and mu between
+/// the cord's material and the runner's (the friction table's).  Its
+/// unknowns are the runner block's `2 i` (z) and `2 i + 1` (psi), i its
+/// index in [`Model::runners`].
+#[derive(Clone, Debug)]
+pub struct RunnerRef {
+    /// The cable's index.
+    pub cable: usize,
+    /// The node's index in the route.
+    pub node: usize,
+    /// The friction coefficient against the guide.
+    pub mu: f64,
+}
+
+/// A cable's sleeve from its runners (rung K.3, [`crate::runner`]): every
+/// runner on one `cylinder` guide of one body, every segment twisted, an
+/// `end`'s own twist cylinder the guide's, every hinge on a node's chain
+/// about the guide's axis, every runner laid on its track.  Each misuse is
+/// refused by name.  The runners are appended to `runners` (their mu from
+/// the friction table) and their laid z and angle 0 to `rz0`.
+#[expect(
+    clippy::too_many_lines,
+    clippy::too_many_arguments,
+    clippy::many_single_char_names,
+    reason = "one route's checks in the order the doc states them, reading the model's parts as \
+              Model::new holds them, its symbols the cable, the axis, the body"
+)]
+fn sleeve_of(
+    ci: usize,
+    c: &involve_scene::tendons::TendonCable,
+    nodes: &[RouteNode],
+    bodies: &[Body],
+    tree: &Tree,
+    sc: &Scene,
+    runners: &mut Vec<RunnerRef>,
+    rz0: &mut Vec<f64>,
+) -> Result<crate::runner::Sleeve, Error> {
+    use involve_geom::twist::{Cylinder, TWIST_PARALLEL, off_axis, shares};
+    let at = |k: usize, e: String| Error::Scene(format!("tendon {}: nodes[{k}]: {e}", c.name));
+    let (k1, r1) = c
+        .nodes
+        .iter()
+        .enumerate()
+        .find_map(|(k, n)| n.runner.as_ref().map(|r| (k, r)))
+        .ok_or_else(|| Error::Scene(format!("tendon {}: a sleeve without a runner", c.name)))?;
+    let gb = nodes[k1].body;
+    for (k, n) in c.nodes.iter().enumerate() {
+        if let Some(r) = &n.runner
+            && (r.guide != r1.guide || nodes[k].body != gb)
+        {
+            return Err(at(
+                k,
+                format!(
+                    "a sleeve's runners lie on one guide: guide {:?} of body {}, and this one on \
+                     guide {:?} of body {}",
+                    r1.guide, bodies[gb].name, r.guide, bodies[nodes[k].body].name
+                ),
+            ));
+        }
+    }
+    let tr = r1.track;
+    let surface = Cylinder::new(tr.point, tr.axis, tr.radius).map_err(|e| at(k1, e.0))?;
+    let nq = tree.frames().iter().filter(|f| f.dof.is_some()).count();
+    let poses = tree.at(&vec![0.0; nq]).poses;
+    let u = poses[gb].dir(surface.axis);
+    let centre = poses[gb].point(surface.point);
+    let kk = nodes.len() - 1;
+    let mut theta0 = Vec::with_capacity(kk);
+    let mut max_stretch = Vec::with_capacity(kk);
+    for j in 0..kk {
+        let Some(tw) = &c.nodes[j].twist else {
+            return Err(at(
+                j,
+                format!(
+                    "a route with a runner is a sleeve, every segment of it twisted: segment {j} \
+                     (from this node) has no twist"
+                ),
+            ));
+        };
+        theta0.push(2.0 * std::f64::consts::PI * tw.turns);
+        max_stretch.push(tw.max_stretch);
+        // an end's own cylinder is the guide's: one surface a sleeve
+        if c.nodes[j].runner.is_none() {
+            let pe = &poses[nodes[j].body];
+            let (ax, pt) = (pe.dir(tw.axis), pe.point(tw.point));
+            let axu = unit(ax).unwrap_or([0.0; 3]);
+            let d = sub(pt, centre);
+            let off = sub(d, involve_geom::num::scale(dot(d, u), u));
+            let r = surface.radius;
+            let ok = (tw.radius - r).abs() <= TWIST_PARALLEL * r
+                && off_axis(axu, u) <= TWIST_PARALLEL
+                && involve_geom::num::norm(off) <= TWIST_PARALLEL * r;
+            if !ok {
+                return Err(at(
+                    j,
+                    format!(
+                        "twist: a twisted segment beside a runner lies on the runner's guide {:?} \
+                         of body {}: this end's twist gives another cylinder (its radius, axis \
+                         and point must be the guide's, within {TWIST_PARALLEL:e} of its radius)",
+                        r1.guide, bodies[gb].name
+                    ),
+                ));
+            }
+        }
+    }
+    let mut bs = Vec::with_capacity(nodes.len());
+    let mut points = Vec::with_capacity(nodes.len());
+    let mut runner = Vec::with_capacity(nodes.len());
+    let mut angle0 = Vec::with_capacity(nodes.len());
+    let mut sh = Vec::with_capacity(nodes.len());
+    for (k, n) in c.nodes.iter().enumerate() {
+        let b = nodes[k].body;
+        bs.push(b);
+        points.push(n.point);
+        sh.push(shares(tree, b, u).map_err(|(h, off)| {
+            at(
+                k,
+                format!(
+                    "body {}'s hinge turns about an axis not parallel to the sleeve's: {off:.3e} \
+                     rad off it, past the {TWIST_PARALLEL:e} rad a scene's 7 digits allow (a \
+                     sleeve's bodies turn about its own axis only)",
+                    bodies[h].name
+                ),
+            )
+        })?);
+        if n.runner.is_some() {
+            let (z, a) = crate::runner::laid_place(&surface, n.point);
+            // a negated comparison refuses NaN too
+            if !(z >= tr.z0 && z <= tr.z1) {
+                return Err(at(
+                    k,
+                    format!(
+                        "a runner laid off its track: its point is {} m along guide {:?}'s axis, \
+                         outside its z0 {} to z1 {}",
+                        involve_scene::json::py_format_g(z, 6),
+                        r1.guide,
+                        involve_scene::json::py_format_g(tr.z0, 6),
+                        involve_scene::json::py_format_g(tr.z1, 6)
+                    ),
+                ));
+            }
+            let material = n
+                .material
+                .clone()
+                .unwrap_or_else(|| bodies[b].material.clone());
+            runner.push(Some(runners.len()));
+            runners.push(RunnerRef {
+                cable: ci,
+                node: k,
+                mu: sc.mu(&c.material, &material),
+            });
+            rz0.extend([z, 0.0]);
+            angle0.push(a);
+        } else {
+            runner.push(None);
+            angle0.push(0.0);
+        }
+    }
+    Ok(crate::runner::Sleeve {
+        body: gb,
+        surface,
+        guide: r1.guide.clone(),
+        track: (tr.z0, tr.z1),
+        theta0,
+        max_stretch,
+        bodies: bs,
+        points,
+        runner,
+        angle0,
+        shares: sh,
+        lay: vec![0.0; nodes.len()],
+        pieces: vec![involve_geom::twist::TWIST_PER_TURN; kk],
+    })
 }
 
 /// A cable's twisted segment from its first node's `twist` (rung J.3): the
@@ -448,6 +627,13 @@ pub struct Model {
     pub springs: Vec<Spring>,
     /// The number of inner nodes (the material coordinates the step solves).
     pub ns: usize,
+    /// The runners (rung K.3), cable after cable: each has two unknowns of
+    /// the step's runner block, its z and its psi; empty for a scene
+    /// without one, whose step is as before.
+    pub runners: Vec<RunnerRef>,
+    /// The runner block at the lay: each runner's laid z (its point
+    /// projected on its guide's axis) and psi 0.
+    pub rz0: Vec<f64>,
     /// The loads: (body index, point in its frame, the table's times, and
     /// the force's three columns).
     pub loads: Vec<LoadTable>,
@@ -933,8 +1119,10 @@ impl Model {
         // cables
         let mut cables = Vec::with_capacity(td.cables.len());
         let mut ns = 0;
-        for c in &td.cables {
-            refuse_runners(c)?;
+        let mut runners = Vec::new();
+        let mut rz0 = Vec::new();
+        for (ci, c) in td.cables.iter().enumerate() {
+            refuse_bears_on(c)?;
             let mut nodes = Vec::with_capacity(c.nodes.len());
             let mut types = Vec::with_capacity(c.nodes.len());
             let mut mu = Vec::with_capacity(c.nodes.len());
@@ -982,15 +1170,34 @@ impl Model {
                     NodeKind::Via { .. } | NodeKind::Wrap { .. } => sc.mu(&c.material, &material),
                     _ => 0.0,
                 });
-                types.push(n.kind.name());
+                types.push(n.type_name());
                 nodes.push(RouteNode { body: b, geom });
             }
             let k = nodes.len() - 1;
-            let twist = c.nodes[0]
-                .twist
-                .as_ref()
-                .map(|tw| twisted(&c.name, tw, &nodes, &bodies, &tree))
-                .transpose()?;
+            // a route with a runner is a sleeve (rung K.3): its segments are the sleeve's, and
+            // 1.9.0's one twisted segment is a route of two ends
+            let sleeve = if c.nodes.iter().any(|n| n.runner.is_some()) {
+                Some(sleeve_of(
+                    ci,
+                    c,
+                    &nodes,
+                    &bodies,
+                    &tree,
+                    sc,
+                    &mut runners,
+                    &mut rz0,
+                )?)
+            } else {
+                None
+            };
+            let twist = match &sleeve {
+                Some(_) => None,
+                None => c.nodes[0]
+                    .twist
+                    .as_ref()
+                    .map(|tw| twisted(&c.name, tw, &nodes, &bodies, &tree))
+                    .transpose()?,
+            };
             let still = |n: &RouteNode| bodies[n.body].dof().is_none() && !tree.in_chain(n.body);
             let fixed_span = (0..k)
                 .map(|j| still(&nodes[j]) && still(&nodes[j + 1]))
@@ -1015,6 +1222,7 @@ impl Model {
                 eps0: Vec::new(),
                 fixed_span,
                 twist,
+                sleeve,
             });
             ns += k - 1;
         }
@@ -1063,6 +1271,8 @@ impl Model {
             stops,
             cables,
             ns,
+            runners,
+            rz0,
             loads,
             h,
             newton_tol,
@@ -1170,21 +1380,22 @@ mod tests {
         s
     }
 
-    /// Rung K.2: the scene reads a runner and a twist's `bears_on`, and the
-    /// model refuses each by name (the cord, the node, what it is) until
-    /// rung K.3 solves them; the same sleeve without either builds.
+    /// Rung K.2, then K.3: the scene reads a runner and a twist's
+    /// `bears_on`; since K.3 the model builds a runner (its sleeve, its
+    /// runner block at the lay) and still refuses a `bears_on` by name
+    /// (the cord, the node, what it is) until the rung that solves it.
     #[test]
-    fn a_runner_and_a_bears_on_are_refused_by_name() {
+    fn a_runner_builds_and_a_bears_on_is_refused_by_name() {
         let runner = r#"{"type": "runner", "body": "Core", "guide": "sleeve",
                          "point": [0.01, 0, 0.2], "twist": {"turns": 1}},"#;
-        let Err(crate::Error::Scene(msg)) = Model::new(&sleeve(runner, ""), None) else {
-            panic!("a runner is refused");
-        };
-        assert!(
-            msg.contains("tendon sleeve: nodes[1]: a runner (on guide \"sleeve\" of body Core)")
-                && msg.contains("the tendon mode has no runner yet"),
-            "{msg}"
-        );
+        let m = Model::new(&sleeve(runner, ""), None).unwrap();
+        assert_eq!(m.runners.len(), 1);
+        assert_eq!((m.runners[0].cable, m.runners[0].node), (0, 1));
+        assert_eq!(m.rz0, vec![0.2, 0.0]);
+        let sl = m.cables[0].sleeve.as_ref().unwrap();
+        assert!(m.cables[0].twist.is_none() && m.cables[1].sleeve.is_none());
+        assert_eq!(sl.runner, vec![None, Some(0), None]);
+        assert_eq!(m.cables[0].types, vec!["end", "runner", "end"]);
         let bears = r#", "bears_on": [{"cable": "strings", "node": 1}]"#;
         let Err(crate::Error::Scene(msg)) = Model::new(&sleeve("", bears), None) else {
             panic!("a bears_on is refused");
@@ -1195,5 +1406,40 @@ mod tests {
             "{msg}"
         );
         assert!(Model::new(&sleeve("", ""), None).is_ok());
+    }
+
+    /// Rung K.3: a sleeve's misuses the reader lets through are refused by
+    /// the model by name: a runner laid off its track, and an end's twist
+    /// on a cylinder that is not the runners' guide.
+    #[test]
+    fn a_sleeves_misuses_are_refused_by_name() {
+        let off = r#"{"type": "runner", "body": "Core", "guide": "sleeve",
+                      "point": [0.01, 0, 0.6], "twist": {"turns": 1}},"#;
+        let Err(crate::Error::Scene(msg)) = Model::new(&sleeve(off, ""), None) else {
+            panic!("a runner off its track is refused");
+        };
+        assert!(
+            msg.contains("tendon sleeve: nodes[1]: a runner laid off its track")
+                && msg.contains("0.6 m along guide \"sleeve\"'s axis, outside its z0 0 to z1 0.5"),
+            "{msg}"
+        );
+        let on = r#"{"type": "runner", "body": "Core", "guide": "sleeve",
+                     "point": [0.01, 0, 0.2], "twist": {"turns": 1}},"#;
+        let mut sc = sleeve(on, "");
+        if let Some(t) = sc.tendons.as_mut()
+            && let Some(tw) = t.cables[0].nodes[0].twist.as_mut()
+        {
+            tw.radius = 0.011;
+        }
+        let Err(crate::Error::Scene(msg)) = Model::new(&sc, None) else {
+            panic!("an end's twist off the guide is refused");
+        };
+        assert!(
+            msg.contains(
+                "tendon sleeve: nodes[0]: twist: a twisted segment beside a runner lies \
+                          on the runner's guide \"sleeve\" of body Core"
+            ),
+            "{msg}"
+        );
     }
 }

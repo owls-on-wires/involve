@@ -71,6 +71,7 @@ use involve_scene::tendons::{SpringLay, TendonPretension};
 
 use crate::linalg::{How, inner, newton_dir, sub_tn_product};
 use crate::model::{Cable, Model, Spring};
+use crate::runner::SleeveEval;
 use crate::{Error, RunOut};
 
 /// The rescue's Newton iterations, as a multiple of `newton_max` (rung
@@ -184,6 +185,9 @@ pub struct Seg {
     pub d: Vec<f64>,
     /// Each segment's length (m).
     pub ell: Vec<f64>,
+    /// Each segment's dP/d(length) at the step (N/m): `EA (1 + beta / h) /
+    /// L0` while taut, 0 slack (the runner's rows read it, rung K.3).
+    pub kk: Vec<f64>,
 }
 
 /// One spring at an evaluation (rung E.2, 1.6.0): its length, its force
@@ -264,7 +268,23 @@ pub struct Eval {
     /// momentum rows: `Solver::chain_inertia`); empty without serial
     /// joints.
     pub inertial: Vec<f64>,
+    /// Each cable's sleeve at the evaluation (rung K.3), None for a cable
+    /// without one.
+    pub sleeves: Vec<Option<SleeveEval>>,
+    /// The runner block the evaluation was made at (z, psi a runner).
+    pub rz1: Vec<f64>,
+    /// d(cords' force)/d(runner block), nq x nr (rung K.3); empty without
+    /// a runner.
+    pub kqr: Vec<f64>,
+    /// Each runner's (`F_z`, `F_t`, N) at the evaluation (N; [`crate::runner::forces`]):
+    /// its force along the guide, about it at its radius and its normal
+    /// force, for the outputs; empty without a runner.
+    pub runner_f: Vec<[f64; 3]>,
 }
+
+/// An evaluation's geometry: every cable's route, every body's pose, and
+/// each cable's sleeve (rung K.3; None for a cable without one).
+type Geometry = (Vec<CableGeometry>, Joints, Vec<Option<SleeveEval>>);
 
 /// A step's context (`_solve_held`'s ctx).
 struct Ctx {
@@ -445,6 +465,13 @@ pub struct Solver {
     pub lam: Vec<f64>,
     /// Friction forces.
     pub ff: Vec<f64>,
+    /// The runner block (rung K.3): each runner's z (m along its guide's
+    /// axis from its point) and psi (rad, its turn since the lay); empty
+    /// without a runner.
+    pub rz: Vec<f64>,
+    /// The runner block's change over the last committed step (the
+    /// predictor's, as `ds`).
+    drz: Vec<f64>,
     /// The last committed step's strains, a cable each (the damping's
     /// rate).
     eps_prev: Vec<Vec<f64>>,
@@ -1033,6 +1060,8 @@ impl Solver {
             s_lay: Vec::new(),
             lam: zeros(model.stops.len()),
             ff: zeros(model.fric.len()),
+            rz: model.rz0.clone(),
+            drz: zeros(model.rz0.len()),
             eps_prev: vec![Vec::new(); nc],
             spring_len: Vec::new(),
             spring_dir: Vec::new(),
@@ -1065,19 +1094,31 @@ impl Solver {
             q,
             model,
         };
-        let (geo, joints) = sol.geometry(&sol.q.clone(), true);
+        let (geo, joints, sleeves) = sol.geometry(&sol.q.clone(), &sol.rz.clone(), true);
         sol.refs = geo.iter().map(|g| g.refs.clone()).collect();
         sol.lay(&geo)?;
         sol.lay_springs(&joints)?;
-        let (q, v, s, lam, ff) = (
+        let (q, v, s, lam, ff, rz) = (
             sol.q.clone(),
             sol.v.clone(),
             sol.s.clone(),
             sol.lam.clone(),
             sol.ff.clone(),
+            sol.rz.clone(),
         );
         let h = sol.model.h;
-        let ev = sol.evaluate(&q, &v, &s, &lam, &ff, h, 0.0, Some((geo, joints)), true)?;
+        let ev = sol.evaluate(
+            &q,
+            &v,
+            &s,
+            &lam,
+            &ff,
+            &rz,
+            h,
+            0.0,
+            Some((geo, joints, sleeves)),
+            true,
+        )?;
         sol.set_thrust(&ev);
         sol.e0 = sol.kinetic_at(&ev.joints) + ev.u;
         sol.last = ev;
@@ -1088,12 +1129,13 @@ impl Solver {
     /// Every cable's route at q (`_geometry`): from the committed branch
     /// (or chosen afresh at `init`) and the last evaluation's tangent
     /// points, which it replaces.
-    fn geometry(&mut self, q: &[f64], init: bool) -> (Vec<CableGeometry>, Joints) {
+    fn geometry(&mut self, q: &[f64], rz: &[f64], init: bool) -> Geometry {
         let tree = &self.model.tree;
         let joints = tree.at(q);
         let kin = tree.kin(&joints);
         let nq = self.model.nq();
         let mut out = Vec::with_capacity(self.model.cables.len());
+        let mut sleeves = Vec::with_capacity(self.model.cables.len());
         for (ci, c) in self.model.cables.iter_mut().enumerate() {
             let (refs, warm) = if init {
                 (None, None)
@@ -1121,10 +1163,25 @@ impl Solver {
                 }
                 cg.twisted(tw, st.pieces);
             }
+            // a sleeve (rung K.3): its segments' lengths, rows, spans, pulls and polyline the
+            // helices between its nodes' places, the runners' at the runner block's z and psi;
+            // its turns counted from the lay's coordinates and its pieces fixed there
+            let sev = c.sleeve.as_mut().map(|sl| {
+                if init {
+                    sl.set_lay(q);
+                }
+                let sev = sl.eval(&kin, &joints.poses, q, rz, nq);
+                if init {
+                    sl.pieces = sev.segs.iter().map(|sg| sg.helix.pieces()).collect();
+                }
+                sev.apply(&mut cg, &sl.pieces);
+                sev
+            });
+            sleeves.push(sev);
             self.warm[ci].clone_from(&cg.warm);
             out.push(cg);
         }
-        (out, joints)
+        (out, joints, sleeves)
     }
 
     /// The rest lengths from the route at t = 0 (`_lay`): each segment's
@@ -1414,20 +1471,23 @@ impl Solver {
         s1: &[f64],
         lam: &[f64],
         ff: &[f64],
+        rz1: &[f64],
         h: f64,
         t1: f64,
-        geo: Option<(Vec<CableGeometry>, Joints)>,
+        geo: Option<Geometry>,
         first: bool,
     ) -> Result<Eval, Error> {
-        let (geo, joints) = match geo {
+        let (geo, joints, sleeves) = match geo {
             Some(g) => g,
-            None => self.geometry(q1, false),
+            None => self.geometry(q1, rz1, false),
         };
+        let nr = rz1.len();
         let md = &self.model;
         let (nq, ns) = (md.nq(), md.ns);
         let mut qc = zeros(nq);
         let mut kqq = zeros(nq * nq);
         let mut kqs = zeros(nq * ns);
+        let mut kqr = zeros(nq * nr);
         let mut segs = Vec::with_capacity(md.cables.len());
         let mut u = 0.0;
         let mut f3 = vec![[0.0; 3]; md.bodies.len()];
@@ -1599,6 +1659,31 @@ impl Solver {
                 f3[sp.body_a] = add(f3[sp.body_a], scale(p[sp.j], w));
                 f3[sp.body_b] = sub(f3[sp.body_b], scale(p[sp.j], w));
             }
+            // a sleeve's runner block in the cords' force (rung K.3): Q = -sum T_j dP_j/dq, so
+            // dQ/d(rz) = -sum (kk_j dP_j/d(rz) dP_j/dq + T_j d(dP_j/dq)/d(rz)), dP/dq = c dS/dq + d
+            // dphi/dq with dS/dq and dphi/dq free of the runner block (every hinge about u), so
+            // the second term is T (dc dS/dq + dd dphi/dq), dc and dd c's and d's change
+            if let Some(sev) = &sleeves[ci] {
+                let r = sev.r;
+                for (j, sg) in sev.segs.iter().enumerate() {
+                    if sg.p <= 0.0 {
+                        continue;
+                    }
+                    let (c, dd) = (sg.c(), sg.d(r));
+                    let p3 = sg.p * sg.p * sg.p;
+                    let rp = r * sg.phi;
+                    for &(m, a, b) in &sg.rz {
+                        let dp = c * a + dd * b;
+                        let dc = rp * rp / p3 * a - sg.s * r * rp / p3 * b;
+                        let ddd = -r * rp * sg.s / p3 * a + r * r * sg.s * sg.s / p3 * b;
+                        for i in 0..nq {
+                            let g = c * sg.ds_dq[i] + dd * sg.dphi_dq[i];
+                            let dg = dc * sg.ds_dq[i] + ddd * sg.dphi_dq[i];
+                            kqr[i * nr + m] -= kk[j] * dp * g + p[j] * dg;
+                        }
+                    }
+                }
+            }
             segs.push(Seg {
                 p,
                 dpdq,
@@ -1608,6 +1693,7 @@ impl Solver {
                 l0,
                 d,
                 ell: ell.clone(),
+                kk: kk.clone(),
             });
         }
         // The springs (rung E.2, 1.6.0): P = k (L - L0) + c (L - L_c) / h along the line between
@@ -1786,6 +1872,23 @@ impl Solver {
             s += sf;
             qtot[a] = s;
         }
+        // each runner's forces (rung K.3), the energy record's (`commit`): none without one
+        let runner_f = md
+            .runners
+            .iter()
+            .filter_map(|rr| {
+                let sev = sleeves[rr.cable].as_ref()?;
+                let sg = &segs[rr.cable];
+                let law = |j: usize| crate::runner::SegLaw {
+                    t: sg.p[j],
+                    kk: sg.kk[j],
+                    dt_ds: &[],
+                };
+                let (la, lb) = (law(rr.node - 1), law(rr.node));
+                let f = crate::runner::forces(sev, [&la, &lb], rr.node, (nq, ns, nr), false);
+                Some([f.fz, f.ft, f.n])
+            })
+            .collect();
         Ok(Eval {
             geo,
             joints,
@@ -1811,6 +1914,10 @@ impl Solver {
             lam: lam.to_vec(),
             ff: ff.to_vec(),
             inertial: Vec::new(),
+            sleeves,
+            rz1: rz1.to_vec(),
+            kqr,
+            runner_f,
         })
     }
 
@@ -1852,14 +1959,18 @@ impl Solver {
         }
         let s1 = &x[nf..nf + ns];
         let lam = &x[nf + ns..nf + ns + nst];
-        let ff = &x[nf + ns + nst..];
-        let mut ev = self.evaluate(&q1, &v1, s1, lam, ff, h, ctx.t1, None, false)?;
+        let ff = &x[nf + ns + nst..nf + ns + nst + nfr];
+        // the runner block (rung K.3): empty without a runner
+        let rz1 = &x[nf + ns + nst + nfr..];
+        let nr = rz1.len();
+        let mut ev = self.evaluate(&q1, &v1, s1, lam, ff, rz1, h, ctx.t1, None, false)?;
         // the active set, for the rescue's search (rung G.3)
         let rescue = self.rescue != Rescue::Off;
         let hold = matches!(self.rescue, Rescue::Off | Rescue::Hold);
         let mu = self.smooth;
         let mut sig: Vec<u8> = Vec::new();
-        let n = nf + ns + nst + nfr;
+        let n = nf + ns + nst + nfr + nr;
+        let rb = nf + ns + nst + nfr;
         let mut r = zeros(n);
         let mut jm = zeros(n * n);
         // the chain's inertia (rung M.4b): its inertial forces and its mass matrix at q1
@@ -1893,6 +2004,9 @@ impl Solver {
                 for c in 0..nfr {
                     jm[a * n + nf + ns + nst + c] = -ev.jf[c * nq + i];
                 }
+                for m in 0..nr {
+                    jm[a * n + rb + m] = -ev.kqr[i * nr + m];
+                }
                 continue;
             }
             r[a] = m[i] * (v1[i] - self.v[i]) / h - ev.qtot[i];
@@ -1913,6 +2027,9 @@ impl Solver {
             }
             for c in 0..nfr {
                 jm[a * n + nf + ns + nst + c] = -ev.jf[c * nq + i];
+            }
+            for m in 0..nr {
+                jm[a * n + rb + m] = -ev.kqr[i * nr + m];
             }
         }
         // node rows (capstan stick / slide), scaled by 1 / gamma into N
@@ -1937,8 +2054,10 @@ impl Solver {
                 let b = pb - e * pa + cd * ds;
                 // a node holds where both its segments carry nothing and one is slack (rung S.2,
                 // `hold_row`); not in the rescue (rung G.3), whose node rows are the capstan law's
-                // everywhere, continuous where a segment crosses slack with the cord still running
-                if hold && hold_row(c, sg, k) {
+                // everywhere, continuous where a segment crosses slack with the cord still running.
+                // A sleeve's runner holds its material coordinate in every pass (rung K.3: a
+                // material point of the sleeve, ruling (d); its rows are the runner block's)
+                if c.sleeve.is_some() || (hold && hold_row(c, sg, k)) {
                     r[row] = ds / gam;
                     jm[row * n + nf + i] = 1.0 / gam;
                     continue;
@@ -2079,10 +2198,135 @@ impl Solver {
                 }
             }
         }
+        // the runners' rows (rung K.3)
+        if nr > 0 {
+            self.runner_rows(&ev, ctx, rb, (&mut r, &mut jm), rescue.then_some(&mut sig));
+        }
         if rescue {
             self.sig = sig;
         }
         Ok((r, jm, ev))
+    }
+
+    /// The runners' rows of the step's system (rung K.3, [`crate::runner`]),
+    /// two a runner from row `rb` on, each in N, in the capstan node row's
+    /// semi-smooth form (`system`'s node rows, its friction force eliminated
+    /// by the massless runner's balance F + f = 0): z's
+    ///
+    /// ```text
+    /// r = (dz - min(z1 - z0', max(0, dz + gam a)) + min(z0' - z0, max(0, -dz + gam b))) / gam
+    /// a = F_z - mu N,  b = -F_z - mu N,  dz = z - z0' (z0' the step's start)
+    /// ```
+    ///
+    /// which holds dz = 0 while `|F_z| <= mu N` (the box's stick), slides at
+    /// the bound otherwise, and stops at the track's ends z0 and z1, where
+    /// the end carries the rest; psi's the same on the arc r dpsi against
+    /// `F_t = F_psi / r` and the same mu N, with no end.  Each slip is resisted by
+    /// the node drag (`NODE_DRAG / h` times it, a node row's: a = F - mu N -
+    /// cd dz), which is the hold rule (K.0 §6.1): a runner whose two segments
+    /// carry nothing has the row cd dz alone, so it holds, and the row is
+    /// continuous where a segment comes taut (a held branch `dz / gam` there
+    /// was not, and its jump stalled a cascade down a stiff sleeve's runners
+    /// laid at the slack corner: M = 8, `EA` 1e5 N, every halving).  `gam` =
+    /// min(L0) / `EA` of the runner's two segments, the node row's, at the
+    /// lay's rest lengths (a sleeve's).  The bound mu N moves with
+    /// the unknowns, and the slip row's Jacobian carries its derivative
+    /// (E.1's lesson).  In the rescue's third pass each corner is smoothed by
+    /// `smooth_max` as a node row's are.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the rows the doc states"
+    )]
+    fn runner_rows(
+        &self,
+        ev: &Eval,
+        ctx: &Ctx,
+        rb: usize,
+        (r, jm): (&mut [f64], &mut [f64]),
+        mut sig: Option<&mut Vec<u8>>,
+    ) {
+        let md = &self.model;
+        let (nq, ns) = (md.nq(), md.ns);
+        let nr = ev.rz1.len();
+        let n = r.len();
+        let h = ctx.h;
+        let nf = ctx.free.len();
+        let mu_s = self.smooth;
+        let cd = NODE_DRAG / h;
+        for (ri, rr) in md.runners.iter().enumerate() {
+            let c = &md.cables[rr.cable];
+            let (Some(sl), Some(sev)) = (&c.sleeve, &ev.sleeves[rr.cable]) else {
+                continue;
+            };
+            let sg = &ev.segs[rr.cable];
+            let k = rr.node;
+            let law = |j: usize| crate::runner::SegLaw {
+                t: sg.p[j],
+                kk: sg.kk[j],
+                dt_ds: &sg.dpds[j * ns..(j + 1) * ns],
+            };
+            let (la, lb) = (law(k - 1), law(k));
+            let f = crate::runner::forces(sev, [&la, &lb], k, (nq, ns, nr), true);
+            // the lay's rest lengths, which a sleeve's are (its runners hold their material
+            // coordinates), so the row's scale reads no unknown
+            let lay = |j: usize| c.s_lay[j + 1] - c.s_lay[j];
+            let gam = lay(k - 1).min(lay(k)) / c.ea;
+            let mu = rr.mu;
+            // (the row's unknown's column, its length per unit of it, its force, the force's
+            // gradient, the slide's room each way)
+            let rows = [
+                (
+                    2 * ri,
+                    1.0,
+                    f.fz,
+                    &f.dfz,
+                    (sl.track.1 - self.rz[2 * ri], self.rz[2 * ri] - sl.track.0),
+                ),
+                (
+                    2 * ri + 1,
+                    sev.r,
+                    f.ft,
+                    &f.dft,
+                    (f64::INFINITY, f64::INFINITY),
+                ),
+            ];
+            for (col, len, force, dforce, room) in rows {
+                let row = rb + col;
+                let dx = len * (ev.rz1[col] - self.rz[col]);
+                let bound = mu * f.n;
+                let a = force - bound - cd * dx;
+                let b = -force - bound + cd * dx;
+                let (m1, w1) = smooth_max(dx + gam * a, gam * mu_s);
+                let (m2, w2) = smooth_max(-dx + gam * b, gam * mu_s);
+                // the track's ends cap each corner (psi has none)
+                let (end1, end2) = (m1 > room.0, m2 > room.1);
+                let (m1, w1) = if end1 { (room.0, 0.0) } else { (m1, w1) };
+                let (m2, w2) = if end2 { (room.1, 0.0) } else { (m2, w2) };
+                if let Some(sig) = sig.as_deref_mut() {
+                    sig.push(
+                        u8::from(w1 > 0.0) + 2 * u8::from(w2 > 0.0) + 4 * u8::from(end1 || end2),
+                    );
+                }
+                r[row] = (dx - m1 + m2) / gam;
+                // d r = (d dx - w1 (d dx + gam da) + w2 (-d dx + gam db)) / gam, da = dF - mu dN -
+                // cd d dx, db = -dF - mu dN + cd d dx; d dx = len on its own column
+                let ca = -w1;
+                let cb = w2;
+                // d r = cx d dx + (ca - cb) dF - mu (ca + cb) dN, cx = (1 - w1 - w2) / gam - cd (ca - cb)
+                let (cf, cn) = (ca - cb, -mu * (ca + cb));
+                let cx = (1.0 - w1 - w2) / gam - cd * cf;
+                jm[row * n + rb + col] += cx * len;
+                for (a_, &fi) in ctx.free.iter().enumerate() {
+                    jm[row * n + a_] += h * (cf * dforce.q[fi] + cn * f.dn.q[fi]);
+                }
+                for cc in 0..ns {
+                    jm[row * n + nf + cc] += cf * dforce.s[cc] + cn * f.dn.s[cc];
+                }
+                for m in 0..nr {
+                    jm[row * n + rb + m] += cf * dforce.rz[m] + cn * f.dn.rz[m];
+                }
+            }
+        }
     }
 
     /// One step of h (`_solve`): the evaluation at its end and its
@@ -2187,6 +2431,8 @@ impl Solver {
         x.extend(self.s.iter().zip(&self.ds).map(|(s, d)| s + ratio * d));
         x.extend_from_slice(&self.lam);
         x.extend_from_slice(&self.ff);
+        // the runner block (rung K.3) carried on at its last rate, as `s`: empty without a runner
+        x.extend(self.rz.iter().zip(&self.drz).map(|(z, d)| z + ratio * d));
         if self.rescue == Rescue::Smooth {
             return Ok(self.smooth_newton(x, &ctx)?.map(|e| (e, ctx)));
         }
@@ -2562,8 +2808,10 @@ impl Solver {
                 "node"
             } else if i < nf + ns + nst {
                 "stop"
-            } else {
+            } else if i < nf + ns + nst + self.model.fric.len() {
                 "friction"
+            } else {
+                "runner"
             }
         };
         let (mut big, mut at) = (0.0f64, 0usize);
@@ -2801,6 +3049,10 @@ impl Solver {
             }
             for k in 1..c.k {
                 let i = c.sidx[k - 1];
+                // a sleeve's runner holds its slot of s (rung K.3): ds / gam, no position in it
+                if c.sleeve.is_some() {
+                    continue;
+                }
                 if hold_row(c, sg, k) {
                     if near_taut(k - 1) || near_taut(k) {
                         let gam = sg.l0[k - 1].min(sg.l0[k]) / c.ea;
@@ -3311,6 +3563,11 @@ impl Solver {
     /// The step's results made the state (`_commit`): the energy accounts
     /// (the step's end values times its increments), the drives' forces,
     /// the predictor's rates, the strains and the branch references.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one procedure in the order of the original it ports, and the runners' booking \
+                  (rung K.3) beside the nodes'"
+    )]
     fn commit(&mut self, ev: Eval, ctx: &Ctx, h: f64) {
         let nq = self.model.nq();
         let dq: Vec<f64> = (0..nq).map(|i| ev.q1[i] - self.q[i]).collect();
@@ -3335,7 +3592,9 @@ impl Solver {
         self.e_in += e_in + e_ext;
         for (ci, c) in self.model.cables.iter().enumerate() {
             let sg = &ev.segs[ci];
-            for k in 1..c.k {
+            // a sleeve's runners hold their material coordinates (rung K.3): no node slides
+            let inner = if c.sleeve.is_some() { 1..1 } else { 1..c.k };
+            for k in inner {
                 let i = c.sidx[k - 1];
                 let ds = ev.s1[i] - self.s[i];
                 let (node, damp, terms) = node_slide(c, sg, k, ds, h, self.model.newton_tol);
@@ -3347,6 +3606,37 @@ impl Solver {
                 .map(|j| sg.d[j] * sg.l0[j] * (sg.eps[j] - self.eps_prev[ci][j]))
                 .collect();
             self.e_damp += pairwise_sum(&terms);
+        }
+        // the runners' slips (rung K.3), booked as `node`: a runner is massless, so the energy
+        // its move releases is the friction's work, exactly: each sleeve's elastic energy at the
+        // step's end coordinates with its runners where they started, less with them where they
+        // end, U(q1, rz0) - U(q1, rz1).  Never negative at a solved slip (a runner moves only
+        // down its energy, against friction), zero while every runner holds, and it books the
+        // release of a runner let go out of balance (a smooth sleeve's at its lay) as a slide
+        // at the bound's force would not
+        if !self.model.runners.is_empty() {
+            let kin = self.model.tree.kin(&ev.joints);
+            let nq = self.model.nq();
+            for (ci, c) in self.model.cables.iter().enumerate() {
+                let (Some(sl), Some(sev1)) = (&c.sleeve, &ev.sleeves[ci]) else {
+                    continue;
+                };
+                let sev0 = sl.eval(&kin, &ev.joints.poses, &ev.q1, &self.rz, nq);
+                let l0 = &ev.segs[ci].l0;
+                let elastic = |sev: &SleeveEval| -> f64 {
+                    let el: Vec<f64> = sev
+                        .segs
+                        .iter()
+                        .zip(l0)
+                        .map(|(sg, l)| {
+                            let e = sg.p / l - 1.0;
+                            if e > 0.0 { c.ea * l * e * e / 2.0 } else { 0.0 }
+                        })
+                        .collect();
+                    pairwise_sum(&el)
+                };
+                self.e_node += elastic(&sev0) - elastic(sev1);
+            }
         }
         // the springs' dampers (rung E.2): c (L - L_c) / h times L - L_c, each never negative
         for (se, lc) in ev.springs.iter().zip(&self.spring_len) {
@@ -3387,6 +3677,8 @@ impl Solver {
         self.motor_own.clone_from(&ev.qm);
         self.dv = (0..nq).map(|i| ev.v1[i] - self.v[i]).collect();
         self.ds = ev.s1.iter().zip(&self.s).map(|(a, b)| a - b).collect();
+        self.drz = ev.rz1.iter().zip(&self.rz).map(|(a, b)| a - b).collect();
+        self.rz.clone_from(&ev.rz1);
         self.h_last = h;
         self.q = ev.q1.clone();
         self.v = ev.v1.clone();
@@ -3908,6 +4200,10 @@ fn empty_eval() -> Eval {
         lam: Vec::new(),
         ff: Vec::new(),
         inertial: Vec::new(),
+        sleeves: Vec::new(),
+        rz1: Vec::new(),
+        kqr: Vec::new(),
+        runner_f: Vec::new(),
     }
 }
 
@@ -3917,6 +4213,8 @@ mod tests {
         Ctx, HALVINGS, NODE_DRAG, RESCUE_ARMED, RESCUE_DEPTH, Rescue, SPLIT_ITERS, SPLIT_LEAST,
         SPLIT_TOL, Solver, smooth_max, steps_to,
     };
+    use std::fmt::Write as _;
+
     use crate::linalg::ulp;
     use crate::model::Model;
 
@@ -5215,6 +5513,279 @@ mod tests {
             sol.last.segs[0].p[0].abs() <= 0.0,
             "{}",
             sol.last.segs[0].p[0]
+        );
+    }
+
+    /// A sleeve on a fixed core's cylinder guide (rung K.3, K.0 §7.1's
+    /// lay): radius `r`, M = `m` segments over M - 1 runners, laid at rest
+    /// at reach `l` / M and twist `phi` / M each, the ring an `end` on the
+    /// core at z 0, the tip an `end` on a 0.01 kg slide along the axis at z
+    /// `l`; `tip` is the tip's drives or loads, a scene's JSON (a key and its
+    /// value, after "bodies"); mu between the fabric and the core `mu`.
+    fn sleeve(m: usize, l: f64, phi: f64, r: f64, mu: f64, ea: f64, tip: &str) -> Solver {
+        sleeve_at(m, (l, phi, r, mu, ea, 0.0), tip)
+    }
+
+    /// [`sleeve`] laid at the pretension `pre` (N; 0 at rest), its numbers
+    /// (l, phi, r, mu, `EA`, pre).
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a segment count and a node's index, small and exact in f64"
+    )]
+    fn sleeve_at(
+        m: usize,
+        (l, phi, r, mu, ea, pre): (f64, f64, f64, f64, f64, f64),
+        tip: &str,
+    ) -> Solver {
+        let turns = phi / (2.0 * std::f64::consts::PI * m as f64);
+        let mut nodes = format!(
+            r#"{{"type": "end", "body": "Core", "point": [{r}, 0, 0],
+                 "twist": {{"radius": {r}, "axis": [0, 0, 1], "turns": {turns}}}}}"#
+        );
+        for k in 1..m {
+            let z = l * k as f64 / m as f64;
+            let _ = write!(
+                nodes,
+                r#", {{"type": "runner", "body": "Core", "guide": "sleeve", "point": [{r}, 0, {z}],
+                     "twist": {{"turns": {turns}}}}}"#
+            );
+        }
+        nodes += r#", {"type": "end", "body": "Tip", "point": [0, 0, 0]}"#;
+        let text = format!(
+            r#"{{"involve_scene": 7, "mesh_deflection": 1e-6,
+             "friction": [["fabric", "rough", {mu}]],
+             "bodies": [{{"name": "Core", "kind": "fixed", "material": "rough",
+                          "guides": [{{"kind": "cylinder", "name": "sleeve", "axis": [0, 0, 1],
+                                       "radius": {r}, "z0": 0, "z1": {z1}}}]}},
+                        {{"name": "Tip", "kind": "slide", "position": [{r}, 0, {l}], "axis": [0, 0, 1], "mass": 0.01}}],
+             {tip},
+             "scenario": {{"gravity": [0, 0, 0], "duration": 1, "output_rate": 100}},
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "sleeve", "EA": {ea}, "diameter": 0.0004, "material": "fabric",
+                                     "pretension": {pre}, "nodes": [{nodes}]}}],
+                          "settings": {{"step": 0.001}}}}}}"#,
+            z1 = 2.0 * l
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        sc.validate().unwrap();
+        Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+    }
+
+    /// Rung K.3, K.0 §4: a runner's normal force and turn are its two
+    /// half-segments' pressure, `N_k = T_{k-1} r phi_{k-1}^2 / (2 P_{k-1}) +
+    /// T_k r phi_k^2 / (2 P_k)` and `theta_k = r phi_{k-1}^2 / (2 P_{k-1}) +
+    /// r phi_k^2 / (2 P_k)`, each segment's pressure `T r phi^2 / P` also
+    /// `T dP/dr` (K.0's second derivation, by virtual work: a central
+    /// difference in r), and its forces along and about the axis `F_z = T_k
+    /// S_k / P_k - T_{k-1} S_{k-1} / P_{k-1}`, `F_t = (T_{k-1} r^2 phi_{k-1} /
+    /// P_{k-1} - T_k r^2 phi_k / P_k) / r`: each from the scene's constants
+    /// (K.0 §7.1's lay: r 0.01 m, four segments of 0.1 m and 7 rad, `EA`
+    /// 500 N, mu 0.3) at a state with the runners moved and turned off
+    /// their lay and the tip drawn 2 mm, against the solver's evaluation.
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        clippy::cast_precision_loss,
+        reason = "K.0's symbols, named as in the doc; a segment count, small and exact in f64"
+    )]
+    fn a_runners_normal_force_and_turn_are_its_half_segments_pressure() {
+        let (m, l, phi, r, mu, ea): (usize, f64, f64, f64, f64, f64) =
+            (4, 0.4, 28.0, 0.01, 0.3, 500.0);
+        let mut sol = sleeve(m, l, phi, r, mu, ea, r#""loads": []"#);
+        let (z, psi) = ([0.1003, 0.2001, 0.3004], [0.02, -0.01, 0.03]);
+        let tip = 0.002;
+        let rz: Vec<f64> = (0..3).flat_map(|k| [z[k], psi[k]]).collect();
+        let q = vec![tip];
+        let s = sol.s.clone();
+        let ev = sol
+            .evaluate(&q, &[0.0], &s, &[], &[], &rz, 1e-3, 1e-3, None, false)
+            .unwrap();
+        // the scene's constants: the nodes' places along the axis, each segment's twist
+        let zs = [0.0, z[0], z[1], z[2], l + tip];
+        let turn = [0.0, psi[0], psi[1], psi[2], 0.0];
+        let phi0 = phi / m as f64;
+        let l0 = (l / m as f64).hypot(r * phi0);
+        let seg: Vec<(f64, f64, f64, f64)> = (0..m)
+            .map(|j| {
+                let sj = zs[j + 1] - zs[j];
+                let pj = phi0 + turn[j] - turn[j + 1];
+                let p = sj.hypot(r * pj);
+                (sj, pj, p, ea * (p / l0 - 1.0).max(0.0))
+            })
+            .collect();
+        let rel = |a: f64, b: f64| (a - b).abs() / b.abs().max(1e-300);
+        for k in 1..m {
+            let (sa, pa, la, ta) = seg[k - 1];
+            let (sb, pb, lb, tb) = seg[k];
+            let th = r * pa * pa / (2.0 * la) + r * pb * pb / (2.0 * lb);
+            let n = ta * r * pa * pa / (2.0 * la) + tb * r * pb * pb / (2.0 * lb);
+            let fz = tb * sb / lb - ta * sa / la;
+            let ft = (ta * r * r * pa / la - tb * r * r * pb / lb) / r;
+            let [efz, eft, en] = ev.runner_f[k - 1];
+            println!(
+                "runner {k}: theta {} ({th}), N {en} ({n}), F_z {efz} ({fz}), F_t {eft} ({ft})",
+                ev.geo[0].theta[k]
+            );
+            assert!(rel(ev.geo[0].theta[k], th) < 1e-14, "theta_{k}");
+            // each to the tensions' resolution: a strain of 3e-4 here, P / L0 - 1 rounding to a few
+            // doubles of 1, so T to 16 eps EA and each force to that times its weight on T
+            let dt = 16.0 * f64::EPSILON * ea;
+            assert!((en - n).abs() <= dt * th, "N_{k}");
+            assert!((efz - fz).abs() <= 2.0 * dt && (eft - ft).abs() <= 2.0 * dt * r * phi0 / l0);
+        }
+        // K.0 §4's two derivations of a segment's pressure agree: T r phi^2 / P = T dP/dr
+        for &(sj, pj, p, t) in &seg {
+            let d = 1e-7 * r;
+            let dpdr = ((sj.hypot((r + d) * pj)) - (sj.hypot((r - d) * pj))) / (2.0 * d);
+            assert!(
+                rel(t * dpdr, t * r * pj * pj / p) < 1e-7,
+                "{} {}",
+                t * dpdr,
+                t * r * pj * pj / p
+            );
+        }
+    }
+
+    /// Rung K.3, K.0 §5: the held sleeve's tension falls along it by the
+    /// runners' friction, `ln(T_1 / T_M) = -(M - 1) 2 atanh(E / (2 M))`
+    /// with every runner at its bound (each a factor (1 - y) / (1 + y), y =
+    /// mu theta / (2 cos a) = E / (2 M)), and the sum approaches the
+    /// integral's `-E` (E = mu r Phi^2 / (P cos a), the capstan's exponent
+    /// over cos a: the box's law) with the ends' half-segments taken off,
+    /// `-E + E / M`, as O(1 / M^2): its error `-E^3 / (12 M^2)` to second
+    /// order, so it falls about four times a doubling of M.  The solver
+    /// runs K.0 §7.1's lay (r 0.01 m, 0.4 m, 28 rad, mu 0.3) as M = 4, 8 and
+    /// 16 segments, laid at 1 N, its tip drawn 0.02 mm and held, stiff (`EA`
+    /// 1e7 N, so the lay's geometry stands to a strain of 1e-4 at the tip's
+    /// thousand-odd newtons, the chain's e^E times its ring's tension); cos a
+    /// is over sin a, so every runner's z binds and no psi does (K.0 §6.1:
+    /// psi's demand over its bound is tan a).  Laid at a pretension, not at rest:
+    /// a stiff sleeve of 8 or more runners laid at its segments' slack
+    /// corner and pulled from rest halves its first step to the floor, where
+    /// the rescue solves it (the rung's documented limit), and this test
+    /// measures the sum, not the rescue.
+    #[test]
+    #[expect(
+        clippy::cast_precision_loss,
+        clippy::many_single_char_names,
+        reason = "a segment count, small and exact in f64; K.0's symbols, named as in the doc"
+    )]
+    fn the_runners_sum_approaches_the_capstan_integral_as_one_over_m_squared() {
+        let (l, phi, r, mu, ea): (f64, f64, f64, f64, f64) = (0.4, 28.0, 0.01, 0.3, 1e7);
+        let p = l.hypot(r * phi);
+        let e = mu * r * phi * phi / (p * (l / p));
+        let mut errs = Vec::new();
+        for m in [4, 8, 16] {
+            let drive = r#""drives": [{"body": "Tip", "type": "angle", "angle": [[0, 0], [0.05, 0.00002], [0.1, 0.00002]]}]"#;
+            let mut sol = sleeve_at(m, (l, phi, r, mu, ea, 1.0), drive);
+            sol.advance(0.1).unwrap();
+            println!(
+                "M {m}: {} halvings, {} rescued, {} Newton iterations",
+                sol.counters.halvings, sol.counters.rescued, sol.counters.newton_iters
+            );
+            let t = &sol.last.segs[0].p;
+            let disc = (t[0] / t[m - 1]).ln();
+            let mf = m as f64;
+            let chain = -(mf - 1.0) * 2.0 * (e / (2.0 * mf)).atanh();
+            let err = disc + e - e / mf;
+            println!(
+                "M {m}: ln(T_1 / T_M) {disc:.6} (closed form {chain:.6}), less the integral's -E + E / M: \
+                 {err:.6e}, times M^2 {:.4} (-E^3 / 12 {:.4}); tensions {t:?}",
+                err * mf * mf,
+                -e * e * e / 12.0
+            );
+            assert!((disc - chain).abs() < 1e-3, "M {m}: {disc} against {chain}");
+            for (k, f) in sol.last.runner_f.iter().enumerate() {
+                assert!(
+                    (f[0] - mu * f[2]).abs() <= 1e-6 * f[0].abs() && f[1].abs() < mu * f[2],
+                    "M {m}: runner {} not at its z bound, or past its psi bound: {f:?}",
+                    k + 1
+                );
+            }
+            errs.push(err);
+        }
+        let (r1, r2) = (errs[0] / errs[1], errs[1] / errs[2]);
+        println!("the error's ratios a doubling: {r1:.3}, {r2:.3}");
+        assert!(
+            (3.5..5.5).contains(&r1) && (3.5..5.5).contains(&r2),
+            "{r1} {r2}"
+        );
+    }
+
+    /// Rung K.3: the runner's blocks of the step's Jacobian against a
+    /// central difference of its residual, column by column: the runners'
+    /// rows over every unknown (the tip's rate, the held material
+    /// coordinates, every runner's z and psi), their slip rows' d(mu N)/dx
+    /// included, and the momentum row's runner columns (with the runner's
+    /// geometric terms; its column on the tip's own rate leaves the cords'
+    /// geometric stiffness out, as every momentum row's does, and is not
+    /// held).  K.0 §7.1's sleeve with its tip free under a 3 N load, run
+    /// 0.05 s so the chain is taut, then the step's unknowns set off the
+    /// committed state so the runners are each in another regime (stuck,
+    /// sliding up, sliding down, turning).
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the step's symbols: h, x, n, the row r, the difference d"
+    )]
+    fn the_runners_jacobian_blocks_are_their_rows_central_difference() {
+        let mut sol = sleeve(4, 0.4, 28.0, 0.01, 0.3, 500.0, r#""drives": []"#);
+        // the tip's load (rung K.3's test: 3 N along the axis, away from the ring)
+        sol.model.loads.push(crate::model::LoadTable {
+            body: 1,
+            point: [0.0; 3],
+            t: vec![0.0, 1.0],
+            f: [vec![0.0, 0.0], vec![0.0, 0.0], vec![3.0, 3.0]],
+        });
+        sol.advance(0.05).unwrap();
+        let h = 1e-3;
+        let ctx = Ctx {
+            free: vec![0],
+            presi: Vec::new(),
+            qp: Vec::new(),
+            vp: vec![0.0],
+            h,
+            t1: sol.t + h,
+            gref: Vec::new(),
+            mom0: Vec::new(),
+        };
+        let mut x = vec![sol.v[0] + 0.01];
+        x.extend_from_slice(&sol.s);
+        let off = [2e-5, 0.0, -1e-5, 3e-3, 0.0, -2e-3];
+        x.extend(sol.rz.iter().zip(off).map(|(z, d)| z + d));
+        let (r0, jm, _) = sol.system(&x, &ctx).unwrap();
+        let n = x.len();
+        let rb = 1 + sol.model.ns;
+        let mut worst = 0.0_f64;
+        for c in 0..n {
+            let d = 1e-7 * x[c].abs().max(1e-3);
+            let mut xp = x.clone();
+            let mut xm = x.clone();
+            xp[c] += d;
+            xm[c] -= d;
+            let (rp, _, _) = sol.system(&xp, &ctx).unwrap();
+            let (rm, _, _) = sol.system(&xm, &ctx).unwrap();
+            for row in 0..n {
+                let runner_row = row >= rb;
+                let momentum_rz = row == 0 && c >= rb;
+                if !(runner_row || momentum_rz) {
+                    continue;
+                }
+                let fd = (rp[row] - rm[row]) / (2.0 * d);
+                let an = jm[row * n + c];
+                let scale = (0..n)
+                    .map(|cc| jm[row * n + cc].abs())
+                    .fold(r0[row].abs(), f64::max);
+                let e = (fd - an).abs() / scale;
+                worst = worst.max(e);
+                assert!(
+                    e < 1e-6,
+                    "row {row}, column {c}: the Jacobian {an}, the central difference {fd} (scale {scale})"
+                );
+            }
+        }
+        println!(
+            "the runner's blocks against the central difference: worst {worst:e} of each row's scale"
         );
     }
 }
