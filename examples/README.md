@@ -84,8 +84,9 @@ cd examples/ladders
 involve run CASE.iscene --force
 ```
 
-`spring_stop` alone needs `--no-check` as well: its stop's faces are on
-bodies without meshes, which the start checks refuse. `tools/run_examples.sh`
+`spring_stop` and the three sleeve cases need `--no-check` as well:
+`spring_stop`'s stop's faces are on bodies without meshes, and each
+sleeve's guide is on a core without one, which the start checks refuse. `tools/run_examples.sh`
 writes both the scenes and the runs, and the test that holds the runs above
 holds these, ignoring the same fields.
 
@@ -111,6 +112,9 @@ stale.
 | `hinge_lever` | a lever on a hinge, held up by a damped stay from the frame and carrying a weight on a slide by a second cord, both laid off their balance, so the lever turns and rings | `Rigid("hinge_lever")` | 0.7 KB | 73.5 KB | 301 frames, no events |
 | `loaded_wrap` | the wrap over a post below, with a force that varies in time pushing the load off its centre, across its slide as well as along it | `Rigid("loaded_wrap")` | 0.8 KB | 16.6 KB | 41 frames, no events |
 | `post_wrap` | a load on an oblique slide and a tail hung straight down, on one cord over a rough fixed post, slipping round it | `Rigid("post_wrap")` | 0.7 KB | 16.4 KB | 41 frames, no events |
+| `sleeve_bunch` | the bunch: two sleeves of four twisted segments over three runners laid taut, one on a rough core and one on a smooth one, their tips retreating by their tables: on the rough core the runners lock where the statics name and the slack piles there, on the smooth one it spreads evenly | `SleeveBunch::derive` | 1.0 KB | 848.2 KB | 251 frames, no events |
+| `sleeve_friction` | a sleeve held by friction: four twisted segments over three runners on a fixed core's cylinder guide, from an end at the core's base to a tip drawn out along the axis by its table, so the tension falls along the sleeve by the runners' friction and each runner slides at its bound, the ring's end carrying the residue | `SleeveFriction::derive` | 0.8 KB | 41.7 KB | 31 frames, no events |
+| `sleeve_strings` | the strings' friction: a weight and a counterweight on one cord over a rough via inside a sleeve's core, the weight slipping, while a ring twists the sleeve round the core so its pressure on the via grows, until the via holds the weight | `SleeveStrings::derive` | 1.0 KB | 512.7 KB | 1001 frames, no events |
 | `spring_cord` | a cord from the ceiling to a light link, and a damped spring from the link down to a weight: the two in series, the weight ringing on both | `SpringCord::derive` | 0.7 KB | 50.0 KB | 301 frames, no events |
 | `spring_preload` | a weight on a vertical slide hung from the world by a damped spring laid off its rest under the weight: it settles where the spring carries the weight | `SpringPreload::derive` | 0.7 KB | 17.7 KB | 161 frames, no events |
 | `spring_ring` | a weight on a level slide on a damped spring from a wall, released stretched: it rings about the spring's rest, the ringing decaying | `SpringRing::derive` | 0.7 KB | 26.9 KB | 251 frames, no events |
