@@ -65,6 +65,17 @@
 //    to each row (the row in sight, clear of the "more below" cue), the
 //    page does not, and the canvas and the camera are held; let go, the
 //    picture as it was.
+// 9. A twisted run (rung J.7, 1.9.0; ground rule 11, each new surface added
+//    to M.1's test): the ladder's stroke (tests/ladders/twist_stroke/
+//    scene.json) at 1400 x 860, 1000 x 700 and 360 x 740, both themes: the
+//    tubes loaded, Components opened, Cables folded and unfolded, the
+//    sleeve's row unticked (its tube gone) and ticked, its cord chosen from
+//    its row (its tube caged) and let go, the View opened (the legend's
+//    stretch scale), its twist and its length plotted and the plot let go,
+//    its twist_slack chosen (the event's line, the tube's mark, its frame
+//    shown) and every panel closed: the canvas and the camera held to the
+//    float, and the picture to the pixel wherever nothing is marked and the
+//    frame is the one the test opened.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -1147,3 +1158,98 @@ test("the activity bar: the first Tab stop, its icons by Enter, Space and the ar
     }
   }
 });
+
+// Item 9 (rung J.7, 1.9.0): a twisted run held as item 1 holds a run.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on a twisted run while its cord's row hides, shows and chooses the tube, the legend, the plot and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-twist-"));
+      fs.copyFileSync(path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json"), path.join(dir, "scene.json"));
+      execFileSync(BINARY, ["run", path.join(dir, "scene.json")], { stdio: "ignore" });
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string }[] };
+        const id = list.runs.find((r) => r.kind !== "scene")?.id ?? "";
+        expect(id, JSON.stringify(list)).not.toBe("");
+        const FRAME = 51;
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}&frame=${FRAME}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        // the tube drawn before the base is taken: a twisted run's view
+        const tw = await p.ev<any>("window.__involve.twists()");
+        expect(tw.drawn.length, "a twisted segment").toBe(1);
+        expect(tw.drawn[0].axis, "its tube drawn").not.toBeNull();
+        const label = `${w} x ${h} ${scheme} (twist)`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        await p.page.click("#secCables");
+        same(`${label}: Cables folded`, base, await still(p));
+        await p.page.click("#secCables");
+        same(`${label}: Cables unfolded`, base, await still(p));
+        await p.page.click("#cableList .component-item:nth-child(1) input[type=checkbox]");
+        expect((await p.ev<any>("window.__involve.twists()")).drawn[0].axis, "the tube hidden with its cord").toBeNull();
+        same(`${label}: the sleeve's cord hidden`, base, await still(p), false);
+        await p.page.click("#cableList .component-item:nth-child(1) input[type=checkbox]");
+        expect((await p.ev<any>("window.__involve.twists()")).drawn[0].axis, "the tube shown with its cord").not.toBeNull();
+        same(`${label}: the sleeve's cord shown`, base, await still(p));
+        await p.page.click("#cableList .component-item:nth-child(1) .component-name");
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("cable:0");
+        expect((await p.ev<any[]>("window.__involve.twistMarks()")).map((m) => m.as)).toEqual(["selection"]);
+        same(`${label}: the sleeve chosen from its row, its tube caged`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_twist_chosen`);
+        await p.page.click("#cableList .component-item:nth-child(1) .component-name");
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+        // the pointer off the rows: nothing marked, the picture as it was
+        await p.page.hover("#componentsTitle");
+        same(`${label}: the sleeve let go`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // the View: the legend's stretch scale beside the tension's
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        expect(await p.ev<string>("document.getElementById('legend').textContent"), "the legend's stretch scale").toContain("Twisted segment stretch");
+        same(`${label}: View opened, the legend's stretch scale`, base, await still(p));
+        await p.shot(`noshift_${w}_${scheme}_twist_legend`);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: View closed`, base, await still(p));
+        // its twist and its length plotted, and let go
+        for (const q of ["twist_angle:0", "twist_length:0"]) {
+          await p.page.selectOption("#plotQuantity", q);
+          expect((await p.ev<any>("window.__involve.plot()")).key).toBe(q);
+          same(`${label}: ${q} plotted`, base, await still(p));
+        }
+        await p.shot(`noshift_${w}_${scheme}_twist_plot`);
+        await p.page.selectOption("#plotQuantity", "");
+        same(`${label}: the plot let go`, base, await still(p));
+        // its twist_slack chosen: the event's line, the tube's mark and
+        // its frame (the picture moves with the frame, by design)
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+        const k = evs.findIndex((t) => t.includes("twist_slack"));
+        expect(k, JSON.stringify(evs)).toBeGreaterThanOrEqual(0);
+        await p.page.locator("#eventList .event-item").nth(k).click();
+        await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+        expect((await p.ev<any[]>("window.__involve.twistMarks()")).map((m) => m.as)).toEqual(["event"]);
+        same(`${label}: twist_slack chosen`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_twist_event`);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: every panel closed`, base, await still(p), false);
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}

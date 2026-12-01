@@ -15,6 +15,12 @@
 //   precision (trajectory.npz's float32 tensions number for number,
 //   tendon.npz's stop forces number for number, a slide's travel to the
 //   float32 frames' bound), its header naming the settings' units;
+// - rung J.7 (1.9.0): a twisted segment's twist and helix length plotted,
+//   with its rest length drawn across the length's strip, and in the CSV,
+//   read back equal to tendon.npz's `twist_angle` (in turns) and
+//   `twist_length` (in mm) number for number, in the plotted quantity's
+//   table and in the read-out table with its cord selected (the ladder's
+//   stroke, tests/ladders/twist_stroke/scene.json);
 // - the item-4 faults: the clock's zeros, the tooltip's and the legend's
 //   words, the info card's points, the 404 page and its way back, the
 //   tree's grouped example, the route_through_body row, the ruler's label
@@ -33,6 +39,9 @@ const SHOTS = path.join(OUT, "export");
 const CW = "0/counterweight.isim";
 const CAPSTAN = "0/capstan.isim";
 const FAULTS = "0/faults.isim";
+/** The ladder's stroke run (rung J.7): its twisted sleeve, slack mid stroke. */
+const TWIST = "0/twist/twist.isim";
+const TWIST_SCENE = path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json");
 /** float32's relative rounding: the frames' X are float32. */
 const F32 = 2 ** -24;
 
@@ -73,6 +82,10 @@ test.beforeAll(async () => {
   sc.scenario.duration = 0.001;
   fs.writeFileSync(path.join(one, "scene.json"), JSON.stringify(sc));
   execFileSync(BINARY, ["run", path.join(one, "scene.json"), "--out", path.join(one, "run")], { stdio: "ignore" });
+  // rung J.7: the ladder's stroke, a twisted segment's run
+  fs.mkdirSync(path.join(tmp, "twist"));
+  fs.copyFileSync(TWIST_SCENE, path.join(tmp, "twist", "scene.json"));
+  execFileSync(BINARY, ["run", path.join(tmp, "twist", "scene.json")], { stdio: "ignore" });
   server = await startServer([tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -486,6 +499,73 @@ test("table out: the CSV read back equals the run's files to their precision, it
     expect(lr[0]!.some((h) => h.endsWith(": travel (in)"))).toBe(true);
     await p.shot("export_table");
     expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("a twisted segment: its twist and its length plotted, and in the CSV equal to tendon.npz's twist_angle and twist_length", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    const s = await p.open(TWIST, 51);
+    const n = s.frames;
+    const { tendon } = files(TWIST);
+    const meta = tendon.meta();
+    expect(meta.twists, "the run's twisted segments, named by the meta").toEqual(["sleeve:0"]);
+    const angle = tendon.num("twist_angle");
+    const length = tendon.num("twist_length");
+    expect(angle.length).toBe(n);
+    const nodes = (await (await fetch(`${server.url}api/nodes?run=${encodeURIComponent(TWIST)}&twists=1`)).json()) as { twists: { cable: string; rest_length: number }[] };
+    const cord = nodes.twists[0]!.cable;
+    const rest = nodes.twists[0]!.rest_length;
+    // the menu offers both, by the cord that carries them
+    const opts = (await p.ev<any>("window.__involve.plot()")).options as { key: string; label: string }[];
+    expect(opts.find((o) => o.key === "twist_angle:0")?.label).toBe(`plot ${cord}: twist, turns`);
+    expect(opts.find((o) => o.key === "twist_length:0")?.label).toBe(`plot ${cord}: twisted length, mm`);
+    // plotted: the strip's values the file's, the twist in turns and the
+    // length in mm (the settings' default)
+    const TAU = 2 * Math.PI;
+    const near = (a: number, b: number): boolean => Math.abs(a - b) <= Math.abs(b) * 1e-12;
+    await p.page.selectOption("#plotQuantity", "twist_length:0");
+    await p.frames();
+    let plot = await p.ev<any>("window.__involve.plot()");
+    expect(plot.key).toBe("twist_length:0");
+    for (let f = 0; f < n; f++) expect(near(plot.values[f], length[f]! * 1000), `length f${f}: ${plot.values[f]} against ${length[f]! * 1000}`).toBe(true);
+    // its rest length drawn across the strip (plot.ts plotLimits: slack
+    // under it, what twist_slack judges), inside the strip's range
+    const limits = await p.ev<string[]>("[...document.querySelectorAll('[id^=plotLimitLabel]')].filter((e) => !e.hidden).map((e) => e.textContent)");
+    console.log(`twisted length's strip: range ${plot.range.map((v: number) => v.toFixed(3)).join(" to ")} mm, labels ${JSON.stringify(limits)}`);
+    expect(limits.some((t) => t.startsWith("rest ") && t.includes("slack under it")), `the rest length's line: ${JSON.stringify(limits)}`).toBe(true);
+    expect(plot.range[0]).toBeLessThan(rest * 1000);
+    expect(plot.range[1]).toBeGreaterThan(rest * 1000);
+    await p.shot("twist-length-plot");
+    await showView(p.page, "controls");
+    await p.page.click("#exportToggle");
+    await p.page.selectOption("#tableWhat", "plot");
+    let t = await saved(p, "#saveTable");
+    let rows = parseCsv(t.bytes.toString("utf8"));
+    expect(rows[0]).toEqual(["t (s)", "frame", `${cord}: twisted length (mm)`]);
+    expect(rows.length).toBe(n + 1);
+    for (let f = 0; f < n; f++) expect(near(Number(rows[f + 1]![2]), length[f]! * 1000), `csv length f${f}`).toBe(true);
+    await p.page.selectOption("#plotQuantity", "twist_angle:0");
+    await p.frames();
+    plot = await p.ev<any>("window.__involve.plot()");
+    for (let f = 0; f < n; f++) expect(near(plot.values[f], angle[f]! / TAU), `turns f${f}`).toBe(true);
+    t = await saved(p, "#saveTable");
+    rows = parseCsv(t.bytes.toString("utf8"));
+    expect(rows[0]).toEqual(["t (s)", "frame", `${cord}: twist (turns)`]);
+    for (let f = 0; f < n; f++) expect(near(Number(rows[f + 1]![2]), angle[f]! / TAU), `csv turns f${f}`).toBe(true);
+    console.log(`the twist from ${(angle[0]! / TAU).toFixed(4)} to ${(angle[n - 1]! / TAU).toFixed(4)} turns, the length from ${(length[0]! * 1000).toFixed(3)} to ${(length[n - 1]! * 1000).toFixed(3)} mm over ${n} frames; ${t.name}`);
+    await p.shot("twist-angle-plot");
+    // the cord selected: the read-out table carries its tension, twist and
+    // twisted length after the bodies'
+    await p.ev("window.__involve.choose('cable', 0)");
+    await p.page.selectOption("#tableWhat", "readout");
+    const ro = await saved(p, "#saveTable");
+    const head = parseCsv(ro.bytes.toString("utf8"))[0]!;
+    console.log(`read-out table, the sleeve chosen: ${head.join(" | ")}`);
+    expect(head.slice(-3)).toEqual([`${cord}: tension, the largest along it (N)`, `${cord}: twist (turns)`, `${cord}: twisted length (mm)`]);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();
   }

@@ -18,6 +18,14 @@
 // (the swatch's words and the name's title), the colours derived from the
 // server's `looks=1` answers and the theme's palette.
 //
+// Rung J.7 (1.9.0): `/api/nodes?twists=1` reports the twisted segments, a
+// list of named objects, so the derivation finds a kind `twists`; a twisted
+// segment is carried by its cord (components.ts CARRIED), so it is listed
+// through its cord's row, never in a section of its own: every one names a
+// cord the Cables section lists, and that row says it carries one.  Its
+// tube is hidden and shown with its cord's box (not drawn, not picked).
+// On the ladder's stroke (tests/ladders/twist_stroke/scene.json), run.
+//
 // The root holds the spring fixture (fixtures/spring.json: two springs) as
 // a scene alone and run, and the shipped faults example run (cords, no
 // spring: its Springs section counts 0), and the colour fixture run
@@ -29,23 +37,29 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
 import { PALETTES, colourWords, type ColourUse } from "../src/theme";
+// the kinds the column lists through another's rows (rung J.7), read from
+// the module that lists them
+import { CARRIED, carriedBy } from "../src/components";
 
 const SHOTS = path.join(OUT, "components");
 const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
 const FAULTS = path.join(REPO, "examples", "faults.iscene");
 const COLOUR = path.join(REPO, "ui", "e2e", "fixtures", "colour.json");
+const TWIST = path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json");
 
 test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { scene: "", run: "", faults: "", colour: "" };
+const ids = { scene: "", run: "", faults: "", colour: "", twist: "" };
 
 test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-components-"));
-  for (const d of ["alone", "run", "faults", "colour"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["alone", "run", "faults", "colour", "twist"]) fs.mkdirSync(path.join(tmp, d));
+  fs.copyFileSync(TWIST, path.join(tmp, "twist", "scene.json"));
+  execFileSync(BINARY, ["run", path.join(tmp, "twist", "scene.json")], { stdio: "ignore" });
   fs.copyFileSync(COLOUR, path.join(tmp, "colour", "scene.json"));
   execFileSync(BINARY, ["run", path.join(tmp, "colour", "scene.json")], { stdio: "ignore" });
   fs.copyFileSync(SPRING, path.join(tmp, "alone", "scene.json"));
@@ -63,6 +77,7 @@ test.beforeAll(async () => {
   ids.run = list.runs.find((r) => r.path.startsWith("run/") && r.kind !== "scene")?.id ?? "";
   ids.faults = list.runs.find((r) => r.path.startsWith("faults/") && r.kind !== "scene")?.id ?? "";
   ids.colour = list.runs.find((r) => r.path.startsWith("colour/") && r.kind !== "scene")?.id ?? "";
+  ids.twist = list.runs.find((r) => r.path.startsWith("twist/") && r.kind !== "scene")?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -141,20 +156,34 @@ function kindsOf(answers: Record<string, unknown>[]): Map<string, string[]> {
 
 const title = (kind: string): string => kind.charAt(0).toUpperCase() + kind.slice(1);
 
-for (const which of ["scene", "run", "faults", "colour"] as const) {
+for (const which of ["scene", "run", "faults", "colour", "twist"] as const) {
   test(`the column lists every kind the server reports, a row an element: ${which}`, async ({ browser }) => {
     const id = ids[which];
     const q = `run=${encodeURIComponent(id)}`;
     const run = (await (await fetch(`${server.url}api/run?${q}`)).json()) as Record<string, unknown>;
-    const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1`)).json()) as Record<string, unknown>;
+    // rung J.7: with the twisted segments (`twists=1`), a kind of its own
+    // in the answers, carried by the cords
+    const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1`)).json()) as Record<string, unknown>;
     const kinds = kindsOf([run, nodes]);
+    expect(kinds.has("twists"), `${which}: the answers report the twisted segments (none or some)`).toBe(true);
+    if (which === "twist") expect(kinds.get("twists"), "the stroke's twisted segment").toEqual(["sleeve:0"]);
     // the derivation finds something: the summary's bodies at least
     expect(kinds.get("bodies")?.length, "the bodies the summary reports").toBeGreaterThan(0);
-    if (which !== "faults") expect(kinds.get("springs")?.length, "the fixture's springs").toBeGreaterThan(0);
+    if (which !== "faults" && which !== "twist") expect(kinds.get("springs")?.length, "the fixture's springs").toBeGreaterThan(0);
     const p = await Page.make(browser);
     await p.open(id);
     const column = await p.column();
     for (const [kind, names] of kinds) {
+      // a carried kind: no section of its own; each of its elements names
+      // (CARRIED's field) a row of its carrier's section
+      const by = carriedBy(kind);
+      if (by !== null) {
+        expect(column.find((c) => c.title === title(kind)), `${which}: ${kind} carried by ${by}, no section of its own`).toBeUndefined();
+        const field = CARRIED[kind as keyof typeof CARRIED].field;
+        const carrier = column.find((c) => c.title === title(by))!;
+        for (const el of nodes[kind] as Record<string, unknown>[]) expect(carrier.names, `${which}: ${String(el.name)} carried by the ${by} row "${String(el[field])}"`).toContain(el[field]);
+        continue;
+      }
       const s = column.find((c) => c.title === title(kind));
       expect(s, `${which}: a section "${title(kind)}" for the ${names.length} ${kind} the server reports (${names.join(", ")}); the column has ${column.map((c) => `"${c.title}"`).join(", ")}`).toBeDefined();
       expect(s!.count, `${which}: ${kind}' count`).toBe(String(names.length));
@@ -349,3 +378,63 @@ test("the card counts the springs shown, and a reload keeps a spring hidden", as
   expect(p.errors, p.errors.join("\n")).toEqual([]);
   await p.close();
 });
+
+// Rung J.7 (1.9.0): the twisted segment's row is its cord's.  The row says
+// it carries a twisted segment (its detail "twisted", its title the
+// segment's turns and radius), and its box hides the tube with the cord:
+// not drawn, not picked; ticked again, drawn.  At 1400 x 900 and 360 x 740,
+// screenshots in both themes.
+for (const [w, h] of [
+  [1400, 900],
+  [360, 740],
+] as const) {
+  test(`a twisted segment is hidden and shown with its cord's row, and the row says it carries it, ${w} x ${h}`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    await p.page.goto(`${server.url}?run=${encodeURIComponent(ids.twist)}&frame=51`);
+    await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && s.run && (s.error || (s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+    await p.page.waitForTimeout(300);
+    const lay = await p.ev<any>("window.__involve.layout()");
+    if (!lay.panels.bodies) await p.ev(`window.__involve.togglePanel("bodies")`);
+    const tw = (): Promise<{ drawn: { cable: string; axis: number[][] | null; vertices: number }[]; info: { cable: string; cable_index: number; segment: number; turns: number }[] }> => p.ev("window.__involve.twists()");
+    const t0 = await tw();
+    expect(t0.drawn.length).toBe(1);
+    const j = t0.info[0]!.cable_index;
+    const row = `#cableList .component-item:nth-child(${j + 1})`;
+    expect(t0.drawn[0]!.axis, "the tube drawn").not.toBeNull();
+    expect(t0.drawn[0]!.vertices).toBeGreaterThan(0);
+    const name = await p.page.locator(`${row} .component-name`);
+    expect(await name.locator(".component-kind").textContent(), "the row's detail says it carries a twist").toContain("twisted");
+    const title = (await name.getAttribute("title")) ?? "";
+    expect(title).toContain(`twisted segment ${t0.info[0]!.segment}: ${t0.info[0]!.turns} turns laid at radius`);
+    await p.shot(`twist-row-${w}`);
+    // the pick reaches it before (at 1400 the column leaves the view beside it)
+    const e = t0.drawn[0]!.axis!;
+    const mid = [0, 1, 2].map((i) => (e[0]![i]! + e[1]![i]!) / 2);
+    if (w === 1400) {
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${mid.join(", ")})`);
+      const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+      expect(pick.twist, "the tube under the pointer").toBe(0);
+      expect(pick.chooses, "and it chooses its cord").toEqual({ kind: "cable", index: j });
+    }
+    // its cord's box hides it with the cord
+    await p.page.click(`${row} input[type=checkbox]`);
+    const t1 = await tw();
+    expect(t1.drawn[0]!.axis, "the tube not drawn while its cord is hidden").toBeNull();
+    expect(t1.drawn[0]!.vertices).toBe(0);
+    expect(await p.ev<boolean>(`window.__involve.viewer.cableVisible[${j}]`)).toBe(false);
+    if (w === 1400) {
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${mid.join(", ")})`);
+      const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+      expect(pick.twist, "not picked while hidden").toBeNull();
+    }
+    await p.shot(`twist-hidden-${w}`);
+    // and shows it again
+    await p.page.click(`${row} input[type=checkbox]`);
+    const t2 = await tw();
+    expect(t2.drawn[0]!.axis, "the tube drawn again").not.toBeNull();
+    expect(t2.drawn[0]!.vertices).toBe(t0.drawn[0]!.vertices);
+    console.log(`${w} x ${h}: the sleeve's tube ${t0.drawn[0]!.vertices} vertices shown, 0 hidden, ${t2.drawn[0]!.vertices} shown again; its row "${title}"`);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+    await p.close();
+  });
+}

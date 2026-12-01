@@ -22,8 +22,8 @@ import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, mor
 import { clickChooses, cordOrSpring, pickWinner } from "./pick";
 import { SELECTION_KINDS, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, READOUT_HINT, type Selection, type SelectionKind } from "./selection";
 import { springTip } from "./spring";
-import { stretchWords, twistTip, type TwistInfo } from "./twist";
-import { COLUMN_KINDS, columnColours, columnSections, hovered as hoveredOf, springWords, type ColumnKind } from "./components";
+import { stretchLegend, stretchWords, twistTip, type TwistInfo } from "./twist";
+import { COLUMN_KINDS, columnColours, columnSections, hovered as hoveredOf, springWords, twistWords, twistsOf, type ColumnKind } from "./components";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
 import { eventFrame, eventFramePoints, eventState } from "./eventframe";
@@ -44,7 +44,7 @@ import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT, NO_LOAD_TEXT, SCENE_COLOURS_TEXT,
 import { canCarry, clampOffset, defaultReference, describe, offsetValueText, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
 import { axisSum, bodyCoordinate, bodyForces, cableReadout, coordinateMagnitude, forcesWhy, kindWords, rateFloor, readout, solverRate, speedAt, springReadout, type ElementReadout, type JointBody, type Readout, type ReadoutScales } from "./readout";
-import { fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotLimits, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type PlotLimit, type Quantity, type RunScale } from "./plot";
+import { fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotLimits, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type PlotLimit, type PlotTwist, type Quantity, type RunScale } from "./plot";
 import { Viewer } from "./viewer";
 
 // Meshes fetched at once: the server decimates a big STL on first request
@@ -463,12 +463,16 @@ function markSprings(): void {
  *  diameter and break load, in the settings' units. */
 function cableWords(el: HTMLElement, c: RunSummary["cables"][number], j: number): void {
   const lim = overloadLimit(c);
-  const peak = [c.tension_max !== null ? `peak ${formatNewtons(c.tension_max)}` : "", lim !== null ? `limit ${formatNewtons(lim)}` : ""].filter((x) => x).join(", ");
+  // rung J.7: a cord carrying a twisted segment says so (components.ts
+  // twistWords): its row is the twist's, shown, hidden and chosen with it
+  const tw = twistWords(twistsOf(S.twists, j).map((k) => S.twists[k]!), (m) => fmtLength(m));
+  const peak = [c.tension_max !== null ? `peak ${formatNewtons(c.tension_max)}` : "", lim !== null ? `limit ${formatNewtons(lim)}` : "", tw.detail].filter((x) => x).join(", ");
   el.innerHTML = `${esc(c.name)}<span class="component-kind">${esc(peak)}</span>`;
   el.title = `${c.name}: ${c.points ?? "?"} points, diameter ${c.diameter !== null ? `${fmtLengthNumber(c.diameter)} ${units().length}` : "?"}` +
     (c.break_load ? `, break load ${formatNewtons(c.break_load)}` : "") +
     (lim !== null && c.safety_factor !== null && c.safety_factor !== 1 ? ` over a safety factor of ${c.safety_factor}` : "") +
-    `, ${colourWords(useOf("cables", j))}. Click to read its tension and length`;
+    (tw.title ? `, ${tw.title}` : "") +
+    `, ${colourWords(useOf("cables", j))}. Click to read its tension and length${tw.title ? ", its twist and twisted length" : ""}`;
 }
 
 /** The cords' and springs' rows written again (a unit changed); the
@@ -526,6 +530,29 @@ function springPlotIndex(k: number): number | null {
   const name = S.springs[k]?.name;
   const i = name === undefined ? -1 : (S.store?.springsMeta?.names.indexOf(name) ?? -1);
   return i >= 0 ? i : null;
+}
+
+/** The run's twisted segments as the plot names them (rung J.7, plot.ts
+ *  PlotTwist), in the series' order (the store's `twistNames`, the first
+ *  answer's `meta.twists`), each matched by name to `/api/nodes?twists=1`'s
+ *  (S.twists) for its cord, its rest length and its bound; null while the
+ *  series has not named them (not come yet, none, or refused). */
+function plotTwists(): (PlotTwist & { rest_length: number | null; max_stretch: number | null })[] | null {
+  const names = S.store?.twistNames;
+  if (!names) return null;
+  return names.map((name) => {
+    const t = S.twists.find((x) => x.name === name);
+    return { name, cable: t?.cable ?? name, rest_length: t?.rest_length ?? null, max_stretch: t?.max_stretch ?? null };
+  });
+}
+
+/** Cord `j`'s twisted segments by their index in the plot's series (rung
+ *  J.7; none where it carries none or the series does not name them). */
+function twistPlotIndices(j: number): number[] {
+  const names = S.store?.twistNames ?? [];
+  return twistsOf(S.twists, j)
+    .map((k) => names.indexOf(S.twists[k]!.name))
+    .filter((i) => i >= 0);
 }
 
 /** The selection made (rung F.8, selection.ts): a body, a cable or a
@@ -810,7 +837,7 @@ function setupPopup(): void {
  *  nothing or the last selection's default; the user's choice kept. */
 function applyPlotDefault(): void {
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists()) : [];
   const keys = new Set(opts.map((o) => o.key));
   const next = plotAfterSelect(S.selection, S.plot, S.plotAuto, (k) => keys.has(k), springPlotIndex);
   const same = next.plot === null ? S.plot === null : S.plot !== null && quantityKey(S.plot) === quantityKey(next.plot);
@@ -973,8 +1000,22 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     if (!c) return null;
     const T = scene || !f ? null : valueAt({ kind: "tension", cable: sel.index }, frame, S.axis?.frames ?? 1, (k) => st?.plotFrame(k), (k) => S.axis?.time(k) ?? 0, jointBodies());
     const raw = shown ? null : (st?.frames[frame] ?? null);
-    const length = shown ? viewer.cordLength(sel.index) : raw ? viewer.cordLength(sel.index, raw) : null;
-    return cableReadout({ name: c.name, scene, tension: T, slack: T !== null && viewer.tensionScale.isSlack(T), length, limit: overloadLimit(c) });
+    let length = shown ? viewer.cordLength(sel.index) : raw ? viewer.cordLength(sel.index, raw) : null;
+    // rung J.7: its twisted segments read out with it, from the run's
+    // series; a cord of two ends that is all one twisted segment (the
+    // first release's only kind, PROTOCOL.md) is as long as its helix, the
+    // series' exact length, not its drawn chords' (J.6's record: 279.8 mm
+    // on the card against the tube's 279.9 mm)
+    const names = st?.twistNames ?? [];
+    const twists = twistsOf(S.twists, sel.index).map((k) => {
+      const t = S.twists[k]!;
+      const i = names.indexOf(t.name);
+      const num = (v: number | undefined): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+      return { segment: t.segment, angle: i >= 0 ? num(f?.twists?.angle[i]) : null, length: i >= 0 ? num(f?.twists?.length[i]) : null, rest: t.rest_length };
+    });
+    const whole = twists.length === 1 && S.markNames?.nodes[sel.index]?.length === 2 ? twists[0]!.length : null;
+    if (whole !== null) length = { total: whole, stored: 0 };
+    return cableReadout({ name: c.name, scene, tension: T, slack: T !== null && viewer.tensionScale.isSlack(T), length, limit: overloadLimit(c), twists: scene ? [] : twists });
   }
   const s = S.springs[sel.index];
   if (!s) return null;
@@ -1094,12 +1135,22 @@ function fillLegend(run: RunSummary, drums: boolean): void {
   }
   const sc = viewer.tensionScale;
   const ticks = sc.ticks(3);
+  // rung J.7: a run with a twisted segment draws it by its stretch, on a
+  // scale of its own (twist.ts stretchLegend), said after the tension's
+  const sl = stretchLegend(S.twists, pal);
+  const stretch = sl
+    ? `<div class="title stretch-title" title="${esc(sl.means)}">${esc(sl.title)}</div>
+    <div class="bar stretch-bar" style="background:${sl.gradient}"></div>
+    <div class="ticks">${sl.ticks.map((t) => `<span>${esc(t)}</span>`).join("")}</div>
+    <div class="means">${esc(sl.means)}</div>
+    <div class="slack"><i style="background:${sl.slackColour}"></i>${esc(sl.slack)}</div>`
+    : "";
   el.innerHTML = `
     <div class="title" title="the colour scale runs from 0 to this run's peak tension">Cable tension</div>
     <div class="bar" style="background:${sc.cssGradient()}"></div>
     <div class="ticks">${ticks.map((t, k) => `<span>${k === ticks.length - 1 ? `peak ${t.label}` : t.label}</span>`).join("")}</div>
     <div class="means" title="${esc(CABLE_COLOUR_HINT)}">${esc(CABLE_COLOUR_TEXT)}</div>
-    <div class="slack"><i style="background:${pal.slack}"></i>slack: every part at most ${formatNewtons(sc.slack)} (${SLACK_FRACTION * 100}% of the peak)</div>${stored}`;
+    <div class="slack"><i style="background:${pal.slack}"></i>slack: every part at most ${formatNewtons(sc.slack)} (${SLACK_FRACTION * 100}% of the peak)</div>${stored}${stretch}`;
 }
 /** What the legend was last filled for (a theme or a unit changed: filled again). */
 let legendArgs: { run: RunSummary; drums: boolean } | null = null;
@@ -1391,8 +1442,11 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   if (gen !== S.generation) return;
   S.springs = nd.springs ?? [];
   S.twists = nd.twists ?? [];
+  // a cord's row names the twist it carries (rung J.7)
+  refreshCableWords();
   const ropeNodes = ropeNodesOf(run, nd);
-  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes };
+  // and an event on a twisted segment names it (rung J.7, eventmark.ts)
+  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists };
   const n = run.kind === "trajectory" ? run.time.frames : 0;
   S.axis = n ? new TimeAxis(n, run.time.t, run.time.t0, run.time.t1) : null;
   // the frames' step, which says how many decimals a time needs (units.ts)
@@ -2032,7 +2086,7 @@ track.addEventListener("pointermove", (ev) => {
 function fillPlotOptions(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists()) : [];
   const key = menuKey(opts);
   if (sel.dataset.key !== key) {
     sel.dataset.key = key;
@@ -2091,7 +2145,7 @@ function plotValues(): { values: Float64Array; shown: Float64Array; range: [numb
     // limit across its tension (item 3), what cable_overload judges; a
     // spring's min_length and max_length across its length (F.6, the
     // owner's ruling on attempt 1), what spring_travel judges
-    const limits = plotLimits(q, S.run?.cables ?? [], S.springs, st.springsMeta);
+    const limits = plotLimits(q, S.run?.cables ?? [], S.springs, st.springsMeta, plotTwists() ?? []);
     plotCache = { key, values, shown, range: plotRange(shown, limits.map((l) => l.value)), extent: plotExtent(shown), scale, limits };
   }
   return plotCache;
@@ -2235,7 +2289,7 @@ function setupPlot(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   sel.addEventListener("change", () => {
     const run = S.run;
-    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null).find((x) => x.key === sel.value) : undefined;
+    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists()).find((x) => x.key === sel.value) : undefined;
     S.plot = o?.quantity ?? null;
     // the user's own choice: a selection never replaces it (rung F.8)
     S.plotAuto = false;
@@ -2821,9 +2875,11 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
       return decodeColor(S.springs.find((sp) => sp.name === name)?.color);
     }
     if (q.kind === "stop") return null;
+    // a twisted segment's is its cord's (rung J.7: it has none of its own)
+    if (q.kind === "twist_angle" || q.kind === "twist_length") return decodeColor(S.twists.find((t) => t.name === S.store?.twistNames?.[q.twist])?.color);
     return decodeColor(run.bodies[q.body]?.color);
   };
-  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex), colourOf);
+  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists()), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices), colourOf);
 }
 
 /** The table as text and its file's name, or null when it has no
@@ -2836,7 +2892,7 @@ function tableNow(kind: TableKind): { name: string; text: string } | null {
   if (!run || !ax || !st || !cols.length) return null;
   const bodies = jointBodies();
   const text = tableCsv(cols, ax.frames, (k) => ax.time(k), ax.t1 - ax.t0, units(), (c, k) => valueAt(c.quantity, k, ax.frames, (j) => st.plotFrame(j), (j) => ax.time(j), bodies, st.jointsMeta));
-  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta);
+  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists());
   const plotted = S.plot ? (opts.find((o) => o.key === quantityKey(S.plot!)) ?? null) : null;
   return { name: tableName(run.name, kind, plotted), text };
 }
@@ -3629,6 +3685,8 @@ window.__involve = {
   // the tubes' fibres shown or hidden (twist.spec.ts measures their drawn
   // contrast against the wall)
   twistFibres: (on: boolean) => viewer.showTwistFibres(on),
+  // rung J.7: the tubes' marks as drawn (the event's and the selection's)
+  twistMarks: () => viewer.twistMarks(),
   // rung F.9: each element's colour as drawn, each body's marks, the
   // cables' colouring, and each row's swatch (its colour, source and words)
   colours: () => ({
@@ -3788,7 +3846,8 @@ window.__involve = {
   // what the pointer at (x, y) is on, as hover and a click take it
   pickAt: (x: number, y: number) => {
     const r = pickAt(x, y);
-    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, body: r.body, chooses: r.chooses };
+    // rung J.7: and the twisted tube under it (pickTwist), which chooses its cord
+    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, twist: r.twist?.twist ?? null, body: r.body, chooses: r.chooses };
   },
   rulerClick: (x: number, y: number) => rulerClick(x, y),
   rulerSnap: (x: number, y: number) => rulerSnap(x, y),

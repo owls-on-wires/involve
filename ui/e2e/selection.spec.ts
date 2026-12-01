@@ -54,6 +54,16 @@
 //   hook), it sits at the box's top-right on screen.  The placement at
 //   1400 x 860, 1000 x 700 and 360 x 740 is logged and written to
 //   out/e2e/selection/L3_placement.txt for the record.
+// - rung J.7 (1.9.0): a twisted segment is selected as its cord, which
+//   carries it (components.ts CARRIED): from the view (a click on its tube,
+//   a tap at 360 x 740), from its cord's row and from its twist_slack
+//   event's Frame, each giving `cable:0`, its tube marked by a see-through
+//   sleeve in the selection's colour measured on the tube's (viewer.ts
+//   layTwistMarks), the event's sleeve over the tube and every chord of
+//   the helix while the event is chosen; the read-out gives its twist and
+//   one length, the helix's (the series' own), and the plot's menu its
+//   twist and length.  On the ladder's stroke
+//   (tests/ladders/twist_stroke/scene.json), at frame 51, mid stroke, slack.
 //
 // Screenshots, in both themes, at 1400 x 900 and 360 x 740, go to
 // out/e2e/selection/ and are looked at.
@@ -67,6 +77,7 @@ import { parseCsv } from "../src/export";
 import { DOUBLE_MS } from "../src/keys";
 import { PALETTES, cordMarks, type LineMark } from "../src/theme";
 import { POPUP_GAP_PX } from "../src/popup";
+import { twistMarkOn } from "../src/twist";
 
 /** A selected line's sleeve as the viewer reports it (viewer.ts
  *  chosenMark), as a measured mark: its colour, opacity and which it is. */
@@ -1703,4 +1714,137 @@ test("L.4: screenshots: a cable's and a spring's popup in both themes, at 1400 a
       }
     }
   }
+});
+
+// ---- rung J.7: a twisted segment, selected as its cord --------------------------
+
+const TWIST_SCENE = path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json");
+
+test("J.7: a twisted segment is selected as its cord, from the view, from its row and from its twist_slack's Frame; its tube marked, its twist read out", async ({ browser }) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-selection-twist-"));
+  fs.copyFileSync(TWIST_SCENE, path.join(dir, "scene.json"));
+  execFileSync(BINARY, ["run", path.join(dir, "scene.json")], { stdio: "ignore" });
+  const own = await startServer([dir]);
+  const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string }[] };
+  const id = list.runs.find((r) => r.kind !== "scene")?.id ?? "";
+  expect(id, JSON.stringify(list)).not.toBe("");
+  const q = `run=${encodeURIComponent(id)}`;
+  const nodes = (await (await fetch(`${own.url}api/nodes?${q}&twists=1`)).json()) as { twists: { cable: string; cable_index: number; rest_length: number }[] };
+  const cord = nodes.twists[0]!.cable;
+  const j = nodes.twists[0]!.cable_index;
+  const FRAME = 51;
+  const turns = (await (await fetch(`${own.url}api/turns?${q}&start=${FRAME}&count=1&twists=1`)).json()) as { twists: { angle: number[]; length: number[] }[] };
+  const theta = turns.twists[0]!.angle[0]!;
+  const helix = turns.twists[0]!.length[0]!;
+  const tubeMarks = (p: Page): Promise<{ twist: number; as: string; colour: string; opacity: number; chosen: string; under: string; radius: number }[]> => p.ev("window.__involve.twistMarks()");
+  for (const [w, h, touch] of [
+    [1400, 900, false],
+    [360, 740, true],
+  ] as const) {
+    const p = await Page.make(browser, { viewport: { width: w, height: h }, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
+    try {
+      await p.page.goto(`${own.url}?${q}&frame=${FRAME}`);
+      await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && s.run && (s.error || (s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+      await p.page.waitForTimeout(300);
+      // the panels closed: at 360 the column covers the view
+      const lay = await p.ev<any>("window.__involve.layout()");
+      for (const [v, on] of Object.entries(lay.panels)) if (on) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+      const label = `${w} x ${h}`;
+      // 1. from the view: a click (a tap) on the tube's middle
+      const e = (await p.ev<any>("window.__involve.twists()")).drawn[0].axis as number[][];
+      const at = await p.ev<Pt>(`window.__involve.toClient(${[0, 1, 2].map((i) => (e[0]![i]! + e[1]![i]!) / 2).join(", ")})`);
+      const view0 = await p.still();
+      const before = await p.pixel(at);
+      await p.page.waitForTimeout(DOUBLE_MS + 100);
+      if (touch) await p.page.touchscreen.tap(at.x, at.y);
+      else await p.page.mouse.click(at.x, at.y);
+      await p.frames();
+      let s = await p.sel();
+      expect(s.key, `${label}: the tube chooses its cord`).toBe(`cable:${j}`);
+      let m = await tubeMarks(p);
+      expect(m.map((x) => [x.twist, x.as]), `${label}: the tube marked as selected`).toEqual([[0, "selection"]]);
+      // the mark's colour the theme's selection measured on the tube's own
+      // (theme.ts cordMarks, as a cord's sleeve is on the cord's)
+      const pal = PALETTES[(await p.ev<string>("document.documentElement.dataset.theme")) === "light" ? "light" : "dark"];
+      expect(sleeveOf(m[0]!)).toEqual(twistMarkOn(pal, "selection", m[0]!.under));
+      expect(m[0]!.segments, "the cage drawn").toBeGreaterThan(0);
+      const after = await p.pixel(at);
+      console.log(`${label}: the tube's middle ${before} unselected, ${after} selected (the cord's sleeve over its helix; the tube's cage ${m[0]!.colour}, ${m[0]!.chosen}, ${m[0]!.segments} lines, over ${m[0]!.under}, radius ${(m[0]!.radius * 1000).toFixed(2)} mm)`);
+      expect(after, `${label}: the mark drawn over the tube`).not.toEqual(before);
+      expect(await p.still(), `${label}: the view did not move`).toEqual(view0);
+      // read out with its cord: the twist in turns, and one length, the
+      // helix's (J.6's record: the card's 279.8 mm against the tube's 279.9)
+      const lines: string[] = await p.ev("[...document.querySelectorAll('#readoutLines > div')].map((d) => d.textContent)");
+      console.log(`${label}: ${lines.join(" | ")}`);
+      const tw = lines.find((l) => l.startsWith("twisted segment 0:"))!;
+      expect(tw, lines.join(" | ")).toBeDefined();
+      expect(tw).toContain(`${Number((theta / (2 * Math.PI)).toPrecision(3))} turns`);
+      expect(tw).toContain("slack by");
+      const len = lines.find((l) => l.startsWith("length"))!;
+      expect(Math.abs(si(len) - helix)).toBeLessThanOrEqual(place(len) / 2 + 1e-12);
+      expect(Math.abs(si(tw.split("length ")[1]!) - helix)).toBeLessThanOrEqual(place(tw.split("length ")[1]!) / 2 + 1e-12);
+      // the plot: its tension by default; its twist and length offered
+      const plot = await p.ev<any>("window.__involve.plot()");
+      expect(plot.key).toBe(`tension:${j}`);
+      expect(plot.options.map((o: { key: string }) => o.key)).toEqual(expect.arrayContaining(["twist_angle:0", "twist_length:0"]));
+      await p.shot(`J7-twist-chosen-view-${w}`);
+      // a second click lets it go, and its mark
+      await p.page.waitForTimeout(DOUBLE_MS + 100);
+      if (touch) await p.page.touchscreen.tap(at.x, at.y);
+      else await p.page.mouse.click(at.x, at.y);
+      await p.frames();
+      expect((await p.sel()).key).toBe("");
+      expect(await tubeMarks(p)).toEqual([]);
+      // 2. from its cord's row
+      await showView(p.page, "bodies");
+      await p.page.locator("#cableList .component-name").nth(j).click();
+      await p.frames();
+      s = await p.sel();
+      expect(s.key, `${label}: its cord's row`).toBe(`cable:${j}`);
+      expect(rowsOf(s, "cable")).toEqual([j]);
+      expect((await tubeMarks(p)).map((x) => x.as)).toEqual(["selection"]);
+      await p.shot(`J7-twist-chosen-row-${w}`);
+      await p.page.locator("#cableList .component-name").nth(j).click();
+      expect((await p.sel()).key).toBe("");
+      // 3. from its twist_slack event's Frame (the Cables section folded,
+      // so the reveal unfolds it)
+      await p.page.click("#secCables");
+      await showView(p.page, "controls");
+      const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+      const k = evs.findIndex((t) => t.includes("twist_slack"));
+      expect(k, `twist_slack among ${JSON.stringify(evs)}`).toBeGreaterThanOrEqual(0);
+      // the event strip's row reads it as a sentence (events.ts)
+      expect(evs[k]).toContain(`cord ${cord}'s twisted segment 0 went slack`);
+      await p.page.locator("#eventList .event-item").nth(k).click();
+      await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+      expect((await p.sel()).key, "choosing the event selects nothing").toBe("");
+      const em = await p.ev<any>("window.__involve.eventMark()");
+      expect(em.mark.twist, "the event names the twisted segment").toBe(0);
+      expect(em.mark.cable).toBe(j);
+      // the whole helix sleeved, every chord of the cord's polyline
+      const chords = (await p.ev<number>(`window.__involve.viewer.current.cables[${j}].points.length`)) / 3 - 1;
+      expect(em.drawn.eventSegments?.length, "every chord of the helix").toBe(chords);
+      m = await tubeMarks(p);
+      expect(m.map((x) => x.as), "the tube marked as the event's").toEqual(["event"]);
+      expect(sleeveOf(m[0]!)).toEqual(twistMarkOn(pal, "event", m[0]!.under));
+      expect(em.title).toContain(`${cord}, twisted segment 0`);
+      console.log(`${label}: twist_slack marks ${em.drawn.eventSegments.length} of ${chords} chords and the tube (${m[0]!.colour}); "${em.title}"`);
+      await p.shot(`J7-twist-event-${w}`);
+      // at 360 the column covers the dock: closed, as a user closes it to
+      // reach the event's line under the track
+      if (w === 360) await p.ev(`window.__involve.togglePanel("controls")`);
+      await p.page.click("#eventFrame", { timeout: 15_000 });
+      await p.frames();
+      s = await p.sel();
+      expect(s.key, `${label}: Frame selects the cord carrying the twist`).toBe(`cable:${j}`);
+      expect(s.sections.cable, "its section unfolded").toBe(true);
+      expect((await tubeMarks(p)).map((x) => x.as).sort()).toEqual(["event", "selection"]);
+      await p.shot(`J7-twist-event-frame-${w}`);
+      expect(p.errors, p.errors.join("\n")).toEqual([]);
+    } finally {
+      await p.close();
+    }
+  }
+  await own.stop();
+  fs.rmSync(dir, { recursive: true, force: true });
 });

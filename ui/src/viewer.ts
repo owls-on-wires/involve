@@ -55,7 +55,7 @@ import { chooseSegment, pickWinner } from "./pick";
 import { coil, coilSize, helixRadius, nearestOnSegment, springEnds, type CoilSize } from "./spring";
 import { springLooks } from "./api";
 import { springMarkColour } from "./components";
-import { FIBRES, NO_FOLDS, fibre, fibreColour, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
+import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
   defaultSettings,
@@ -159,6 +159,13 @@ const MARK_SLEEVE_PX = 8;
 const MARK_DOT_PX = 5;
 const RULER_DOT_PX = 4;
 const MARK_ORDER = 10;
+/** The twisted tubes' wall and fibres (rung J.7): drawn after the cords
+ *  (0) and before the marks, whatever order they were laid in.  Without
+ *  it three.js breaks the tie by the objects' ids, so a cord hidden and
+ *  shown again (its hairline laid after the tube) drew 63 pixels of the
+ *  hairline and the fibres the other way round (rung J.7's no-shift test,
+ *  1400 x 860). */
+const TWIST_ORDER = 1;
 /** The pinned frame's ghost (rung M.3): this see-through, drawn after the
  *  bodies and before the marks, so the frame shown reads through it. */
 const GHOST_OPACITY = 0.3;
@@ -477,6 +484,9 @@ export class Viewer {
   // rung F.8: the cable or spring selected (selection.ts) and its sleeve
   private chosenLine: { kind: "cable" | "spring"; index: number } | null = null;
   private chosenDrawn: THREE.Mesh | null = null;
+  // rung J.7: the twisted tubes' marks, the event's and the selection's,
+  // a sleeve over each marked tube's wall (layTwistMarks)
+  private twistMarkDrawn: THREE.LineSegments[] = [];
   private rulerPoints: { world: [number, number, number]; body: number | null; local: [number, number, number] | null }[] = [];
   private rulerDrawn: THREE.Object3D[] = [];
   private rulerHoverAt: [number, number, number] | null = null;
@@ -1020,6 +1030,7 @@ export class Viewer {
     this.twistFolds = [];
     this.twistColour = [];
     this.twistVerts = [];
+    this.layTwistMarks();
     this.ropes = [];
     this.ropeNodes = [];
     this.bodies = [];
@@ -2189,7 +2200,10 @@ export class Viewer {
     }
     this.twistMesh = null;
     this.twistLines = null;
-    if (!this.twistAt.some((a) => a !== null)) return;
+    if (!this.twistAt.some((a) => a !== null)) {
+      this.layTwistMarks();
+      return;
+    }
     const pos: number[] = [];
     const nor: number[] = [];
     const col: number[] = [];
@@ -2228,15 +2242,73 @@ export class Viewer {
     // are in front of it (they lie on the surface itself)
     this.twistMesh = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
     this.twistMesh.frustumCulled = false;
+    this.twistMesh.renderOrder = TWIST_ORDER;
     this.world.add(this.twistMesh);
     const lg = new THREE.BufferGeometry();
     lg.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
     lg.setAttribute("color", new THREE.Float32BufferAttribute(lc, 3));
     this.twistLines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true }));
     this.twistLines.frustumCulled = false;
+    this.twistLines.renderOrder = TWIST_ORDER;
     this.twistLines.visible = this.twistFibresOn;
     this.world.add(this.twistLines);
     this.applyCordClip();
+    this.layTwistMarks();
+  }
+
+  /** The twisted tubes marked (rung J.7, 1.9.0): the one the event chosen
+   *  is on (eventmark.ts `twist`) in the event's colour, and each one the
+   *  selected cable carries (a twisted segment is selected as its cord) in
+   *  the selection's, each a cage of lines round the wall as drawn at the
+   *  frame shown (twist.ts markCage, MARK_CAGE_RADII times its drawn
+   *  radius), as a selected body's box is, over everything as the box is,
+   *  opaque, its colour the mark's measured on the tube's own (theme.ts
+   *  lineMarkOn, as a cord's sleeve is on the cord's).  The cord's own
+   *  sleeves (layChosen, layEventMark) are drawn too: over the helix the
+   *  cord's line is. */
+  private layTwistMarks(): void {
+    for (const o of this.twistMarkDrawn) {
+      o.parent?.remove(o);
+      o.geometry.dispose();
+      (o.material as THREE.Material).dispose();
+    }
+    this.twistMarkDrawn = [];
+    const ev = this.eventMark?.twist;
+    const chosen = this.chosenLine?.kind === "cable" ? this.chosenLine.index : null;
+    this.twistAt.forEach((a, k) => {
+      const c = this.twistColour[k];
+      const t = this.twistInfo[k];
+      if (!a || !c || !t) return;
+      const as: ("event" | "selection")[] = [];
+      if (ev === k) as.push("event");
+      if (chosen !== null && t.cable_index === chosen) as.push("selection");
+      for (const which of as) {
+        const mark = twistMarkOn(this.palette, which, c.colour);
+        const r = (a.radius + (this.twistFolds[k]?.amplitude ?? 0)) * MARK_CAGE_RADII;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(markCage(a, r), 3));
+        const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: mark.colour, transparent: true, opacity: mark.opacity, depthTest: false, depthWrite: false }));
+        m.renderOrder = MARK_ORDER;
+        m.frustumCulled = false;
+        m.userData.mark = true;
+        m.userData.twist = { twist: k, as: which, radius: r, chosen: mark.chosen, under: c.colour };
+        this.world.add(m);
+        this.twistMarkDrawn.push(m);
+      }
+    });
+    this.needsRender = true;
+  }
+
+  /** For the tests (rung J.7): the twisted tubes' marks as drawn, each its
+   *  tube, whether the event's or the selection's, its radius (the world,
+   *  m), its colour and opacity as drawn and the tube's colour it was
+   *  measured on. */
+  twistMarks(): { twist: number; as: "event" | "selection"; radius: number; colour: string; opacity: number; chosen: string; under: string; segments: number }[] {
+    return this.twistMarkDrawn.map((m) => {
+      const u = m.userData.twist as { twist: number; as: "event" | "selection"; radius: number; chosen: string; under: string };
+      const mat = m.material as THREE.LineBasicMaterial;
+      return { ...u, colour: "#" + mat.color.getHexString(), opacity: mat.opacity, segments: m.geometry.getAttribute("position").count / 2 };
+    });
   }
 
   /** The twisted tube nearest the pointer on screen (rung J.6; pick.ts,
@@ -2827,6 +2899,7 @@ export class Viewer {
     this.dropBox("event");
     if (m?.body !== null && m?.body !== undefined) this.eventBox = this.markBox(m.body, this.marksOf(m.body).event);
     this.layEventMark();
+    this.layTwistMarks();
     this.needsRender = true;
   }
 
@@ -2844,6 +2917,7 @@ export class Viewer {
     if (same) return;
     this.chosenLine = sel ? { kind: sel.kind, index: sel.index } : null;
     this.layChosen();
+    this.layTwistMarks();
     this.needsRender = true;
   }
 
