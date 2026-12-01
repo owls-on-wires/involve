@@ -62,3 +62,6 @@ time is the median of three runs, taken in turn with the other M (M = 64 ran onc
   (0.0070 m) is therefore one segment's capacity, not the bunch's.
 - The claim's depth is therefore M = 32's. It holds within the tolerance its words give, at
   this runner count.
+- The strings' slide is not resolved by the count. It grows with M in the table's slide
+  column, and more from M = 32 to 64 than from 16 to 32. The claim's slide is M = 32's, a
+  statement about this runner count and not a converged slip.
