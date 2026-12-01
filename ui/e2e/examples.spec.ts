@@ -1,5 +1,7 @@
-// The five shipped examples (examples/*.iscene) in the viewer, each as a
-// scene alone and as its run (rung N.4, 1.1.0): ten openings, each held
+// The shipped examples (examples/*.iscene) in the viewer, each as a
+// scene alone and as its run (rung N.4, 1.1.0: the five smoke scenes, ten
+// openings; rung J.8, 1.9.0: and the twisted segment's two docs examples,
+// a twisted-string actuator and a sheath's stroke, fourteen), each held
 // to what it should show.
 //
 // The examples are the smoke tests' scenes, packed: tendon scenes with no
@@ -7,7 +9,7 @@
 // under `tendons.cables`), a body with no mesh was a dot 1 % of the scene
 // (the drum example showed no drum, the capstan no post), and a run with
 // no loaded cord printed the scale's floor as its legend.  So, for each of
-// the ten:
+// the fourteen:
 //
 // - it opens with no error and a clean console;
 // - the cords the page lists, and the count in its info panel, are the
@@ -34,7 +36,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, OUT, REPO, showView, startServer, type Server, shoot } from "./support";
 
-const NAMES = ["capstan", "hang", "drum", "stop", "faults"] as const;
+const NAMES = ["capstan", "hang", "drum", "stop", "faults", "twisted-string", "sheath"] as const;
 const SHOTS = path.join(OUT, "examples");
 /** A pixel brighter than this (0..255, its brightest channel) is not the
  *  black background. */
@@ -182,7 +184,14 @@ async function holdTo(p: Page, name: string, kind: "scene" | "run"): Promise<voi
     expect(legend).toContain(NO_LOAD);
     expect(await p.page.locator("#legend .bar").count(), "no scale for a run with no load").toBe(0);
     expect(legend).not.toMatch(/e-\d/); // the floor (1.00e-9) is never printed
-  } else expect(await p.page.locator("#legend .bar").count()).toBe(1);
+  } else {
+    // the cables' tension scale, and (rung J.7) a run with a twisted
+    // segment adds its stretch scale after it, a bar of its own (J.8: the
+    // twisted-string and sheath examples)
+    const twisted = cords.some((c: any) => c.nodes.some((n: any) => n.twist));
+    expect(await p.page.locator("#legend .bar:not(.stretch-bar)").count(), `${name}: the tension scale`).toBe(1);
+    expect(await p.page.locator("#legend .stretch-bar").count(), `${name}: the stretch scale`).toBe(twisted ? 1 : 0);
+  }
   expect(p.errors, `${name} ${kind}: console`).toEqual([]);
 }
 
