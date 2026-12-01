@@ -125,3 +125,25 @@ L.3,3.68,a1be75d0
 L.4,3.70,09ab9947
 L.5,3.73,21338d43
 L.6,3.75,728e6f91
+# The J rows (rung J.9, 1.9.0): what the G and H rows measured, the
+# ladders target alone, `cargo test -j 8 -p involve --test ladders` (its
+# binary built first by `--no-run`, the run alone timed) on each rung's
+# last commit's tree by git archive, one tree at a time, each with a
+# fresh target folder removed after its run, measured one after another
+# at J.9 in one configuration, where 1.8.0's tag took 4.2 s (H.4's row
+# said 3.3 at fe903194 on the host as it was then: compare within the
+# block). J.2 adds the four twisted cases red (refused at once) and two
+# tests; J.3 runs them, the walk taking 21 runs at two steps against
+# 17; the later rungs add no ladder run. J.9's is the version bump with
+# its examples, the rung's later commits changing only docs, CHANGELOG.md
+# and this file. The suite's own "finished in" ran 3.31 s (J.1) to 3.67
+# (J.9), 1.8.0's 3.47.
+J.1,4.0,edd56bf8
+J.2,4.3,2210236a
+J.3,4.2,0ccfc80b
+J.4,4.1,4d6578d7
+J.5,4.1,34344204
+J.6,4.2,f7981384
+J.7,4.2,c87f2703
+J.8,4.3,454487c9
+J.9,4.4,8779991c
