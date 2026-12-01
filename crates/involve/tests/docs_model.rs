@@ -1684,7 +1684,12 @@ fn the_twisted_segments_section_states_its_rules() {
         "**The parallel-axis rule.**",
         parallel.as_str(),
         "**The radius is constant**",
-        "**draws its slack as folds** gathered at the first node's end, the turning body's",
+        // rung K.9 (1.10.0): the folds fill each segment's own span (rung K.8 removed 1.9.0's
+        // gathering at the first node's end), and the segment's pressure on its core
+        "**draws its slack as folds** over the segment's own span",
+        "**Its pressure on its core** (1.10.0)",
+        "`N = T r theta^2 / P`",
+        "`T_high <= e^(mu theta) T_low + mu N`",
         "The folds are a drawing",
         pieces.as_str(),
     ] {
@@ -1722,4 +1727,61 @@ fn the_twisted_segments_section_states_its_rules() {
         involve_geom::twist::TWIST_PARALLEL,
         involve_geom::twist::TWIST_PER_TURN
     );
+}
+
+/// Rung K.9 (1.10.0): "Runners" states the runner's unknowns, its normal
+/// force and its two friction rows, and its Proved-by names the three
+/// sleeve ladder cases (every case `tests/ladders/sleeve_*`, read from the
+/// folder), K.3's unit tests of the runner's arithmetic, and the docs
+/// example with its derivation.
+#[test]
+fn the_runners_section_states_its_rules() {
+    let page = page();
+    let text = prose(&page);
+    let at = text
+        .find("\n## Runners\n")
+        .expect("docs/model.md has its section \"Runners\"");
+    let rest = &text[at + 1..];
+    let sec = &rest[..rest[3..].find("\n## ").map_or(rest.len(), |e| e + 3)];
+    let flat = sec.split_whitespace().collect::<Vec<_>>().join(" ");
+    for said in [
+        "**It is a material point of the fabric.**",
+        "it has no `s`",
+        "**Its normal force**",
+        "`N_k = T_k r theta_k^2 / (2 P_k) + T_k+1 r theta_k+1^2 / (2 P_k+1)`",
+        "**Its friction.**",
+        "at most `mu N_k`",
+        "**The runner count is a resolution.**",
+    ] {
+        assert!(
+            flat.contains(said),
+            "docs/model.md's \"Runners\" does not say {said:?}"
+        );
+    }
+    let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
+    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.starts_with("sleeve_"))
+        .collect();
+    cases.sort();
+    assert_eq!(cases.len(), 3, "the three sleeve ladder cases: {cases:?}");
+    for name in cases.iter().map(|c| format!("`tests/ladders/{c}/`")).chain(
+        [
+            "`every_ladder_case_holds`",
+            "`a_runners_normal_force_and_turn_are_its_half_segments_pressure`",
+            "`the_runners_sum_approaches_the_capstan_integral_as_one_over_m_squared`",
+            "`the_runners_jacobian_blocks_are_their_rows_central_difference`",
+            "`a_runner_stops_at_its_tracks_end_and_the_end_carries_the_rest`",
+            "`docs/examples/13-sheath-core/claims.json`",
+            "`the_sheath_cores_pressure_bunch_and_runner_count_are_derived_from_its_scene`",
+        ]
+        .map(String::from),
+    ) {
+        assert!(
+            proved.contains(&name),
+            "docs/model.md's \"Runners\" does not name {name} in its Proved by"
+        );
+    }
+    println!("Runners: its rules stated; Proved by names {cases:?}, K.3's tests and the example");
 }

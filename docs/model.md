@@ -902,8 +902,11 @@ origin left out) and its `radius`, in that node's body's frame, with the
 names, the meaning and the bounds a `cylinder` guide gives them, and
 the `turns` laid at the scene's pose, signed and possibly a fraction.
 The node's own `point` stays what an end's is: where the fibre is tied,
-off the axis. A `twist` anywhere else (on a `via`, a `wrap`, a `drum`,
-the route's last node, or a route of more than two nodes) is refused
+off the axis. Since 1.10.0 a route of several twisted segments over
+`runner` nodes is a sleeve laid on its core ("Runners", below): each
+runner carries the `turns` of the segment it starts, its cylinder the
+runner's guide's. A `twist` anywhere else (on a `via`, a `wrap`, a
+`drum`, the route's last node, or a segment to one of those) is refused
 (65) by name.
 
 - **Its twist angle** is `theta = 2 pi n0 + turn_A - turn_B`: n0 the
@@ -925,9 +928,8 @@ the route's last node, or a route of more than two nodes) is refused
   constant**: the fibre stays on the declared cylinder whatever the
   twist, the stretch or the tension. A real string pair's strands bed
   into each other and, twisted far, coil on themselves, and a stretched
-  fabric thins and presses on what it covers; the model has none of
-  these (the fabric's pressure and the friction it makes on what runs
-  inside are a later batch's).
+  fabric thins; the model has neither (the hoop stretch round the tip
+  and the ring is not in it either).
 - **Its law** is the cord's ("Cords") on that length: its tension follows
   `EA` and `damping` on P against the segment's rest length, never
   negative, so a helix shorter than its rest length is slack and pulls
@@ -940,6 +942,32 @@ the route's last node, or a route of more than two nodes) is refused
   analytically, as a span's do, the geometric stiffness left out of the
   Jacobian and never out of the force. Its stored energy is the cord's,
   in `elastic`, and its damper's work in `damp` ("The energy balance").
+- **Its pressure on its core** (1.10.0). A fibre at tension T wound at
+  helix angle a (from the axis) on a radius r presses on the cylinder
+  by `T sin^2(a) / r` a unit length of fibre: a helix is a geodesic of
+  its cylinder, so all its curvature, `sin^2(a) / r`, is normal to the
+  surface. Over the segment that sums to `N = T r theta^2 / P`, the
+  same as the length's derivative against the radius, `T dP/dr` (the
+  third partial of the P whose `dP/dS` is the pull and `dP/dtheta` the
+  torque). N is a sum of magnitudes, never negative: over whole turns
+  the radial pushes cancel as vectors, and Coulomb friction is the
+  integral of mu times their magnitude. Half of it stands on each of
+  the segment's two nodes. A segment between two `end`s presses on
+  nothing the run reports, except through a `bears_on` (below); a
+  sleeve's runners carry it as their normal force ("Runners"). A
+  slack segment presses on nothing.
+- **What its pressure bears on.** A twisted segment may name, in its
+  `twist`'s `bears_on`, a `via` or a `wrap` of another cord on the body
+  of the node that starts it (the blade strings' via inside the stack a
+  sleeve covers). That node's holding bound gains `mu N`, mu the
+  node's own (the friction table's for its cord and its body) and N
+  the pressures bearing on it, in the capstan form it already has: it
+  holds while `T_high <= e^(mu theta) T_low + mu N`, and slips at that
+  bound otherwise. The added term moves with the sleeve's tension and
+  twist, and enters Newton's Jacobian with its derivative over every
+  coordinate N reads: the first coupling between two cords' node rows.
+  A node on another body, or not a via or a wrap, is refused (65) by
+  name (`scene-format.md`).
 - **Its line** is the fibre's helix, sampled 24 pieces a turn: the route
   check judges the helix at each frame's own twist, not the chord
   between the tie points. `trajectory.npz` draws the cord along it with
@@ -951,7 +979,8 @@ the route's last node, or a route of more than two nodes) is refused
 
 `tendon.npz` gives the segment's tension in its cord's columns as every
 segment's, and each twisted segment's `twist_angle` (rad) and
-`twist_length` (m, P), named by `meta.twists` (`cord:0`); a run with none
+`twist_length` (m, P), named by `meta.twists` (`cord:j`, j the segment's
+index in its route, several a cord in a sleeve); a run with none
 writes neither, nor the key (`outputs.md`). Its slack is an event of its
 own, `twist_slack` ("The events"), one a spell, and `cable_overload`
 judges its tension as any segment's. The design check's `twist` class
@@ -963,10 +992,13 @@ written as it always was.
 
 The viewer draws the segment as the fabric's tube of its radius between
 its tie points, fibres on it at the frame's twist, coloured by its
-stretch, and **draws its slack as folds** gathered at the first node's
-end, the turning body's. The folds are a drawing: the run gives the
-slack length, not where the fabric gathers, and their place and shape
-are the viewer's convention (`viewer.md`), as a spring's coil is.
+stretch, and **draws its slack as folds** over the segment's own span.
+The folds are a drawing: the run gives each segment's slack length, and
+where the fabric gathers is where the segment is. One segment between
+two ends places its slack nowhere finer than its whole span; a sleeve
+over runners places it segment by segment where the solve puts the
+runners ("Runners"). The folds' shape is the viewer's (`viewer.md`), as
+a spring's coil is.
 
 Proved by: `every_ladder_case_holds` (the four twisted cases, each
 against its closed form: `tests/ladders/twist_statics/`, a weight
@@ -1000,7 +1032,123 @@ string pair: its twist, its lift and the torque law) with
 `the_twisted_strings_lift_and_torque_are_derived_from_its_scene`, and
 `docs/examples/12-sheath/claims.json` (a sleeve's stroke: its slack
 window, its depth, its max_stretch refused) with
-`the_sheaths_slack_window_is_derived_from_its_scene`.
+`the_sheaths_slack_window_is_derived_from_its_scene`; the pressure and
+`bears_on`: `a_sleeve_segments_pressure_is_its_law_and_its_gradient_its_difference`
+(T r theta^2 / P against T dP/dr and its gradient against a central
+difference), `a_via_a_sleeve_bears_on_holds_by_its_pressure` (the via's
+added term mu N to three ulps, and a weight drawn under it held),
+`tests/ladders/sleeve_strings/` (a weight that slipped before the
+sleeve tightened holds after, at the derived threshold) and
+`docs/examples/13-sheath-core/claims.json` (the friction the sleeve
+adds to the strings' via).
+
+## Runners
+
+A runner (1.10.0) is a point of a sleeve's fabric that slides along a
+`cylinder` guide of its body, held there by friction. A sleeve is one
+cord whose route is the ring's `end`, runners, and the far `end`, every
+segment between them twisted ("Twisted segments"), so the fabric lies
+on the core the guide declares. A runner is a node of type `runner`
+with a `body`, the `guide` it slides along (one of that body's, a
+`cylinder`: a guide that is missing, of another kind or on another body
+is refused (65) by name, `scene-format.md`), its `point` as laid, and
+the `turns` of the segment it starts. It stands between two twisted
+segments, or between a twisted segment and an `end`, and nowhere else.
+
+- **It is a material point of the fabric.** The cord does not run
+  through it: it has no `s`, the cord's rest length on each side of it
+  stays as laid, and it has no capstan row. Its unknowns are its place
+  `z` along the guide's axis, measured from the guide's `point` (laid
+  from the node's `point` projected onto the axis), and its turn `psi`
+  about the axis. A segment's twist is its laid turns plus the turn of
+  the node that starts it less the turn of the node that ends it, a
+  runner's turn being its `psi` and an end's its body's.
+- **Its normal force** is the pressure of the half segment either side
+  of it: `N_k = T_k r theta_k^2 / (2 P_k) + T_k+1 r theta_k+1^2 / (2 P_k+1)`
+  (each segment's `T r theta^2 / P` halved between its two nodes,
+  "Twisted segments"). It is a sum of magnitudes and never negative.
+  The half segment beside an `end` presses on that end, which is bonded
+  and carries it.
+- **Its friction.** Each of its two unknowns is held by Coulomb
+  friction against the core, in the slide row's box form. Along the
+  axis, it holds while the segments' net pull along the axis (each
+  segment's `T S / P`) is at most `mu N_k`, and slides at that bound
+  otherwise. About the axis, it holds while the net torque over the
+  radius is at most `mu N_k`, and turns at that bound otherwise. mu is
+  the friction table's for the cord's `material` and the guide's body's.
+  A runner is massless, so its rows are statics, not momentum. Where
+  both neighbours carry nothing it holds by the via's hold rule
+  (`solver.node_drag` (1e-7) N s/m, "Friction at a node"). The bound moves with the
+  tensions and twists, and enters Newton's Jacobian with its derivative.
+- **What it does to a sleeve.** A sleeve held at its far end and pulled
+  at the other is held by the runners in a chain. Each runner at its
+  bound passes on `(1 - y) / (1 + y)` of the tension, with
+  `y = mu theta / (2 max(cos a, sin a))` and `theta` its two
+  half-segments' turn. As the runners grow many, the log of the ratio over
+  the sleeve tends to the capstan's exponent divided by `max(cos a, sin a)`.
+  The box binds the larger of the two slips, along the axis or about
+  it, where the exact sleeve slips along the fibre. The sum's error is
+  first order in one over the runner count. Beside a slack segment a
+  runner holds its angle only while its taut neighbour's twist is at
+  least `2 / mu` rad, and its place only while that neighbour's reach is
+  at most `mu r theta^2 / 2`. So where the fabric bunches is decided by
+  mu and the lay: on a rough core the slack piles beside the end that
+  makes it, and on a smooth one it spreads.
+- **Its track's ends.** At the guide's `z0` or `z1` a runner stops: it
+  holds there whatever pulls it on, the end carrying the rest, and
+  `runner_end` says so, once a spell ("The events").
+- **Its pressure on what runs inside.** A runner may name, in its
+  `bears_on`, a `via` or a `wrap` of another cord on its body. That
+  node's holding bound gains `mu N_k`, as a twisted segment's
+  `bears_on` adds its whole pressure ("Twisted segments"). Since the
+  sleeve's tension sets N, a via the sleeve held at rest slips once the
+  sleeve unloads.
+- **The runner count is a resolution.** Between two runners the model
+  knows only the segment's length, twist and tension. So a sleeve's
+  runners are chosen as a mesh's elements are: halve the spacing and
+  keep the coarsest count whose answer the next refinement leaves
+  within the accuracy wanted. `docs/examples/13-sheath-core/` does so,
+  and its `README.md` has the table.
+
+`tendon.npz` gives each runner's `runner_z` (m, its place along the
+guide), `runner_friction` (N, the friction holding it along the axis)
+and `runner_normal` (N, `N_k`), named by `meta.runners`
+(`cord:k:body:guide`), and each segment's `twist_angle` and
+`twist_length`; a run without a runner writes none of them
+(`outputs.md`). A runner's slips are booked as the energy record's
+`node`. The design check notes a sleeve's pressure profile and the
+friction it adds to each `bears_on` node ("The design check"). The
+viewer draws the sleeve's tube in sections at the runners' places, each
+segment's fibres at its own twist and its slack as folds in its own
+span, and each runner as a collar named under the pointer with its
+place, normal force and friction (`viewer.md`). A scene with a runner
+or a `bears_on` is written as `"involve_scene": 7`.
+
+The model has one guide kind for a runner, the `cylinder`. It does not
+have fabric off its surface, folds as geometry, the fabric touching
+itself, or the hoop stretch round the tip and the ring.
+
+Proved by: `every_ladder_case_holds` (the three sleeve cases, each
+against its closed form: `tests/ladders/sleeve_friction/`, a sleeve held
+by friction, its tension falling runner by runner by the chain's ratio;
+`tests/ladders/sleeve_bunch/`, the bunch, which runner locks first and
+where the slack piles, at its step, half and a quarter of it, a rough core against a smooth
+one and a ring feeding twist; `tests/ladders/sleeve_strings/`, the
+strings' via held by the sleeve's pressure at the derived threshold),
+`the_energy_balance_holds_on_every_ladder_case`,
+`a_runners_normal_force_and_turn_are_its_half_segments_pressure`,
+`the_runners_sum_approaches_the_capstan_integral_as_one_over_m_squared`,
+`the_runners_jacobian_blocks_are_their_rows_central_difference`,
+`a_runner_stops_at_its_tracks_end_and_the_end_carries_the_rest`,
+`a_runner_builds_and_a_bears_on_resolves_to_its_node`,
+`a_runner_and_a_bears_on_are_refused_by_name`,
+`runners_leave_every_scene_before_them_byte_identical`,
+`a_runner_run_writes_its_columns_named_by_the_meta`,
+`a_runner_at_its_tracks_end_is_one_event_a_spell`,
+`docs/examples/13-sheath-core/claims.json` (the sheath's stroke on its
+core: it bunches at the ring, the pressure at rest, the friction added
+to the strings' via and their slip) with
+`the_sheath_cores_pressure_bunch_and_runner_count_are_derived_from_its_scene`.
 
 ## The step
 
