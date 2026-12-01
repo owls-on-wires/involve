@@ -1094,13 +1094,33 @@ impl Solver {
         let kin = tree.kin(&joints);
         let nq = self.model.nq();
         let mut out = Vec::with_capacity(self.model.cables.len());
-        for (ci, c) in self.model.cables.iter().enumerate() {
+        for (ci, c) in self.model.cables.iter_mut().enumerate() {
             let (refs, warm) = if init {
                 (None, None)
             } else {
                 (Some(&self.refs[ci][..]), Some(&self.warm[ci][..]))
             };
-            let cg = route::cable_geometry(&c.nodes, &kin, &joints.poses, nq, refs, warm);
+            let mut cg = route::cable_geometry(&c.nodes, &kin, &joints.poses, nq, refs, warm);
+            // a twisted segment (rung J.3, 1.9.0): its length, row and polyline the helix's, its
+            // turns counted from the lay's coordinates (q at init) and its polyline's pieces
+            // fixed there; a cable without one never comes here
+            if let Some(st) = c.twist.as_mut() {
+                if init {
+                    st.twist.set_lay(q);
+                }
+                let [a, b] = st.twist.bodies;
+                let tw = st.twist.eval(
+                    &st.surface,
+                    [&kin, &kin],
+                    [&joints.poses[a], &joints.poses[b]],
+                    [q, q],
+                    nq,
+                );
+                if init {
+                    st.pieces = tw.pieces();
+                }
+                cg.twisted(tw, st.pieces);
+            }
             self.warm[ci].clone_from(&cg.warm);
             out.push(cg);
         }
@@ -1525,6 +1545,11 @@ impl Solver {
                 }
                 qc[a] += -s_p + s_n;
             }
+            // A twisted segment (rung J.3) enters as every segment does, its row of G the helix's
+            // dP/dq, and its geometric term T d2P/dq2 is left out of the Jacobian as a span's is:
+            // measured on the four twisted ladder cases at h, h/2 and h/4, the term cut Newton's
+            // iterations by 0.33 % at h and removed no halving (the rung's rule kept it at 5 % or
+            // a halving; its record has the table).
             // Kqq -= Gh^T (kk Gh); Kqs -= Gh^T dP/ds: each element's product summed over the
             // segments in order, then subtracted (rung C.2, `linalg::sub_tn_product`; from R.6 to
             // C.2 OpenBLAS's dgemm as NumPy's matmul made it)
@@ -1567,9 +1592,12 @@ impl Solver {
                 }
             }));
             u += pairwise_sum(&el);
+            // each span's force on its bodies along its direction, a twisted segment's along its
+            // axis (rung J.3: `CableGeometry::pull`, the span's own u for every other)
             for sp in &gc.spans {
-                f3[sp.body_a] = add(f3[sp.body_a], scale(p[sp.j], sp.u));
-                f3[sp.body_b] = sub(f3[sp.body_b], scale(p[sp.j], sp.u));
+                let w = gc.pull(sp);
+                f3[sp.body_a] = add(f3[sp.body_a], scale(p[sp.j], w));
+                f3[sp.body_b] = sub(f3[sp.body_b], scale(p[sp.j], w));
             }
             segs.push(Seg {
                 p,
@@ -1704,12 +1732,13 @@ impl Solver {
                     let w = nq + ns;
                     for (gc, sg) in geo.iter().zip(&segs) {
                         for sp in &gc.spans {
+                            let pull = gc.pull(sp);
                             let mut c = 0.0;
                             if sp.body_a == fr.body {
-                                c += fr.mu * dot(e, sp.u);
+                                c += fr.mu * dot(e, pull);
                             }
                             if sp.body_b == fr.body {
-                                c -= fr.mu * dot(e, sp.u);
+                                c -= fr.mu * dot(e, pull);
                             }
                             if c == 0.0 {
                                 continue;
@@ -5095,5 +5124,65 @@ mod tests {
             return;
         }
         panic!("no crossing");
+    }
+
+    /// A ring on a hinge about `axis` held by an angle table from `start`
+    /// rad, a 0.2 kg slide hung below it on a cord twisted 3 turns at 5 mm
+    /// about z (`twist_statics`'s scene, its table and its hinge's axis given).
+    fn twisted(axis: &str, start: f64) -> involve_scene::Scene {
+        let text = format!(
+            r#"{{"involve_scene": 6,
+             "bodies": [{{"name": "Ring", "kind": "hinge", "axis": {axis}, "mass": 0.05,
+                          "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}},
+                        {{"name": "Load", "kind": "slide", "position": [0, 0, -0.1], "axis": [0, 0, -1], "mass": 0.2}}],
+             "drives": [{{"body": "Ring", "type": "angle", "angle": [[0, {start}], [0.6, {start}]]}}],
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "string", "EA": 500, "diameter": 0.0004, "damping": 0.01,
+                                     "nodes": [{{"type": "end", "body": "Ring", "point": [0.005, 0, 0],
+                                                 "twist": {{"radius": 0.005, "turns": 3, "axis": [0, 0, 1]}}}},
+                                               {{"type": "end", "body": "Load", "point": [0.005, 0, 0]}}]}}]}}}}"#
+        );
+        involve_scene::Scene::parse(&text, None).unwrap()
+    }
+
+    /// The owner's ruling 1 of 2026-11-25 (rung J.3): a twisted segment
+    /// whose body turns on a hinge about another axis is refused, the body
+    /// and the twist named; a hinge about the twist's own axis, either way
+    /// round, runs.
+    #[test]
+    fn a_twisted_segment_on_a_hinge_about_another_axis_is_refused_by_name() {
+        let Err(crate::Error::Scene(msg)) = Model::new(&twisted("[0, 0.001, 1]", 0.0), None) else {
+            panic!("a hinge 1e-3 rad off the twist's axis is refused");
+        };
+        assert!(
+            msg.contains(
+                "tendon string: nodes[0].twist: body Ring's hinge turns about an axis \
+                          not parallel to the twist's"
+            ),
+            "{msg}"
+        );
+        for axis in ["[0, 0, 1]", "[0, 0, -1]"] {
+            assert!(Model::new(&twisted(axis, 0.0), None).is_ok(), "{axis}");
+        }
+    }
+
+    /// Rung J.3, "since the lay": a ring whose table starts at 1.3 rad lays
+    /// the cord there, so the twist at the lay is the laid turns, 2 pi x 3,
+    /// and the tension is the lay's (zero, laid at rest), not the 1.3 rad
+    /// more a twist counted from the drawn pose would carry.
+    #[test]
+    fn a_twisted_segment_counts_its_turns_from_the_lay() {
+        let sol = Solver::new(Model::new(&twisted("[0, 0, 1]", 1.3), None).unwrap()).unwrap();
+        let tw = sol.last.geo[0].twist.as_ref().unwrap();
+        assert!(
+            (tw.theta - 6.0 * std::f64::consts::PI).abs() <= 1e-15 * tw.theta,
+            "{}",
+            tw.theta
+        );
+        assert!(
+            sol.last.segs[0].p[0].abs() <= 0.0,
+            "{}",
+            sol.last.segs[0].p[0]
+        );
     }
 }

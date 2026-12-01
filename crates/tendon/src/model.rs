@@ -264,6 +264,73 @@ pub struct Cable {
     /// wrap's share of its arc, which turns with the cord beyond it).  The
     /// node rule's input (`solver::hold_row`).
     pub fixed_span: Vec<bool>,
+    /// Its twisted segment (rung J.3, 1.9.0), segment 0 of a route of two
+    /// `end` nodes; None for every other cable.
+    pub twist: Option<SegTwist>,
+}
+
+/// A cord's twisted segment (rung J.3, 1.9.0; [`involve_geom::twist`]): its
+/// nodes and lay, the surface its fibre lies on, the pieces its polyline
+/// is drawn in over the run, and the stretch the design check allows.
+#[derive(Clone, Debug)]
+pub struct SegTwist {
+    /// Its nodes, turns and shares; the lay's turn set by the solver at
+    /// the lay ([`involve_geom::twist::Twist::set_lay`]).
+    pub twist: involve_geom::twist::Twist,
+    /// The cylinder its fibre lies on, in the first node's body's frame.
+    pub surface: involve_geom::twist::Cylinder,
+    /// The pieces of its polyline in trajectory.npz, fixed at the lay (a
+    /// run's point count is the lay's): [`involve_geom::twist::TwistEval::pieces`]
+    /// there.  The route check samples each frame's own helix instead.
+    pub pieces: usize,
+    /// The largest stretch the design check allows (rung J.4), if given.
+    pub max_stretch: Option<f64>,
+}
+
+/// A cable's twisted segment from its first node's `twist` (rung J.3): the
+/// surface from its `point`, `axis` and `radius`, n0 from its `turns`, and
+/// each node's chain's hinges with their share of the turn about the axis
+/// in the world.  A hinge on either chain about another axis is refused by
+/// name (the owner's ruling 1 of 2026-11-25): its turn would carry the
+/// twist's axis round, and the angle would depend on the path taken.
+fn twisted(
+    cable: &str,
+    tw: &involve_scene::tendons::Twist,
+    nodes: &[RouteNode],
+    bodies: &[Body],
+    tree: &Tree,
+) -> Result<SegTwist, Error> {
+    let at = |e: String| Error::Scene(format!("tendon {cable}: nodes[0].twist: {e}"));
+    let surface =
+        involve_geom::twist::Cylinder::new(tw.point, tw.axis, tw.radius).map_err(|e| at(e.0))?;
+    let point = |n: &RouteNode| match n.geom {
+        NodeGeom::End { p, .. } => Ok(p),
+        _ => Err(at("a twisted segment between two `end` nodes".into())),
+    };
+    let ends = [point(&nodes[0])?, point(&nodes[1])?];
+    let bs = [nodes[0].body, nodes[1].body];
+    let u = matvec(&bodies[bs[0]].frame.r0, surface.axis);
+    let share = |b: usize| {
+        involve_geom::twist::shares(tree, b, u).map_err(|h| {
+            at(format!(
+                "body {}'s hinge turns about an axis not parallel to the twist's (a twisted \
+                 segment's bodies turn about its own axis only)",
+                bodies[h].name
+            ))
+        })
+    };
+    Ok(SegTwist {
+        twist: involve_geom::twist::Twist {
+            theta0: 2.0 * std::f64::consts::PI * tw.turns,
+            bodies: bs,
+            points: ends,
+            shares: [share(bs[0])?, share(bs[1])?],
+            lay: 0.0,
+        },
+        surface,
+        pieces: involve_geom::twist::TWIST_PER_TURN,
+        max_stretch: tw.max_stretch,
+    })
 }
 
 impl Cable {
@@ -843,18 +910,8 @@ impl Model {
             let mut nodes = Vec::with_capacity(c.nodes.len());
             let mut types = Vec::with_capacity(c.nodes.len());
             let mut mu = Vec::with_capacity(c.nodes.len());
-            for (k, n) in c.nodes.iter().enumerate() {
+            for n in &c.nodes {
                 let b = body(&n.body)?;
-                // rung J.1 (1.9.0): the format reads a twisted segment, the tendon mode has no law
-                // for it until rung J.3; refused by name here, so that a twisted scene never runs
-                // as an untwisted cord
-                if n.twist.is_some() {
-                    return Err(Error::Scene(format!(
-                        "tendon {}: nodes[{k}].twist: a twisted segment, which the scene \
-                         format reads and the tendon mode does not run yet",
-                        c.name
-                    )));
-                }
                 let geom = match &n.kind {
                     NodeKind::End { normal } => NodeGeom::End {
                         p: n.point,
@@ -901,6 +958,11 @@ impl Model {
                 nodes.push(RouteNode { body: b, geom });
             }
             let k = nodes.len() - 1;
+            let twist = c.nodes[0]
+                .twist
+                .as_ref()
+                .map(|tw| twisted(&c.name, tw, &nodes, &bodies, &tree))
+                .transpose()?;
             let still = |n: &RouteNode| bodies[n.body].dof().is_none() && !tree.in_chain(n.body);
             let fixed_span = (0..k)
                 .map(|j| still(&nodes[j]) && still(&nodes[j + 1]))
@@ -924,6 +986,7 @@ impl Model {
                 s_lay: Vec::new(),
                 eps0: Vec::new(),
                 fixed_span,
+                twist,
             });
             ns += k - 1;
         }

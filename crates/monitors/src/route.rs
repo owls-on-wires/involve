@@ -12,6 +12,11 @@
 //! - `cable_overload`: a segment's tension over the cord's breaking load
 //!   over its safety factor.
 //! - `joint_past_stop`: a stop's gap below `-STOP_PAST`.
+//! - `twist_slack` (rung J.3, 1.9.0): a twisted segment's helix shorter
+//!   than its rest length (the fabric bunching: its strain below zero, so
+//!   a cord laid at rest is not slack at its lay), one event a spell, on
+//!   its cable and its first node's body, with `segment`, `length`, `rest`
+//!   and `slack` (m, rest less length).
 //! - `spring_travel` (rung E.3, 1.6.0): a spring's length beyond its
 //!   travel, under its `min_length` or over its `max_length`
 //!   (`involve_scene::tendons::beyond_travel`, the design check's rule):
@@ -32,7 +37,8 @@
 //!   span's own ends in the body it starts or ends on excepted.  Checked
 //!   every `settings.route_interval` s of the run (every frame by default),
 //!   at its first frame and at its last; each span against each body's mesh
-//!   in the body's own frame (`_through`).
+//!   in the body's own frame (`_through`).  A twisted segment (rung J.3) is
+//!   judged along its fibre's helix, piece by piece, not its chord.
 //!
 //! Edge-triggered: an event is recorded when its condition starts to hold
 //! (a key not active before), and the key is active while it holds, so a
@@ -72,6 +78,8 @@ enum Key {
     Spring(usize),
     /// ("through", cable, segment, body).
     Through(String, usize, String),
+    /// A twisted segment slack (rung J.3), by its cable and segment.
+    TwistSlack(String, usize),
 }
 
 /// The route monitor of one run (`RouteMonitor`).
@@ -297,6 +305,27 @@ impl RouteMonitor {
                     _ => {}
                 }
             }
+            // a twisted segment's slack (rung J.3, goal-v1.9.0's item 4): its helix shorter than
+            // its rest length, the fabric bunching, one event a spell on its first node's body; a
+            // cable without a twist (every golden run) makes no key and no event
+            if gc.twist.is_some() {
+                let (j, body) = (0, md.bodies[c.nodes[0].body].name.as_str());
+                let detail = vec![
+                    ("segment", Value::Int(j)),
+                    ("length", Value::Float(sg.ell[0])),
+                    ("rest", Value::Float(sg.l0[0])),
+                    ("slack", Value::Float(sg.l0[0] - sg.ell[0])),
+                ];
+                self.fire(
+                    Key::TwistSlack(nm.into(), 0),
+                    sg.eps[0] < 0.0,
+                    t,
+                    "twist_slack",
+                    Some(nm),
+                    Some(body),
+                    detail,
+                );
+            }
             if let Some(brk) = c.break_load {
                 let lim = brk / c.sf;
                 for (j, &tj) in sg.p.iter().enumerate() {
@@ -414,6 +443,28 @@ impl RouteMonitor {
         let mut rows = Vec::new();
         for (c, gc) in md.cables.iter().zip(&geo.geo) {
             for sp in &gc.spans {
+                // a twisted segment (rung J.3, the owner's ruling 2 of 2026-11-25): judged along
+                // the fibre's helix, at this frame's own twist (`TwistEval::pieces`), not along
+                // the chord between its tie points, which runs through what the fabric wraps; its
+                // first piece leaves the first node's body and its last reaches the second's (the
+                // runs at a span's own ends excepted as a span's are), the pieces between belong
+                // to no body
+                if let Some(tw) = gc.twist.as_ref().filter(|_| sp.j == 0) {
+                    let pts = tw.helix(tw.pieces());
+                    let last = pts.len() - 2;
+                    for (m, w) in pts.windows(2).enumerate() {
+                        rows.push(Row {
+                            cable: &c.name,
+                            j: sp.j,
+                            a: w[0],
+                            b: w[1],
+                            body_a: if m == 0 { sp.body_a } else { usize::MAX },
+                            body_b: if m == last { sp.body_b } else { usize::MAX },
+                            r: c.r,
+                        });
+                    }
+                    continue;
+                }
                 rows.push(Row {
                     cable: &c.name,
                     j: sp.j,
@@ -665,5 +716,100 @@ mod tests {
         assert_eq!(get("max_length"), Some(Value::Float(0.105)));
         assert!(events(&hung(r#", "min_length": 0.05, "max_length": 0.2"#)).is_empty());
         assert!(events(&hung("")).is_empty());
+    }
+
+    /// An ASCII STL of the box [lo, hi], its faces wound outward.
+    fn box_stl(lo: V3, hi: V3) -> String {
+        let v = |i: usize, j: usize, k: usize| {
+            [[lo[0], hi[0]][i], [lo[1], hi[1]][j], [lo[2], hi[2]][k]]
+        };
+        let quads = [
+            [v(0, 0, 0), v(0, 0, 1), v(0, 1, 1), v(0, 1, 0)],
+            [v(1, 0, 0), v(1, 1, 0), v(1, 1, 1), v(1, 0, 1)],
+            [v(0, 0, 0), v(1, 0, 0), v(1, 0, 1), v(0, 0, 1)],
+            [v(0, 1, 0), v(0, 1, 1), v(1, 1, 1), v(1, 1, 0)],
+            [v(0, 0, 0), v(0, 1, 0), v(1, 1, 0), v(1, 0, 0)],
+            [v(0, 0, 1), v(1, 0, 1), v(1, 1, 1), v(0, 1, 1)],
+        ];
+        let mut out = String::from("solid rod\n");
+        for q in quads {
+            for t in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
+                out.push_str("facet normal 0 0 0\nouter loop\n");
+                for p in t {
+                    let line = format!("vertex {} {} {}\n", p[0], p[1], p[2]);
+                    out.push_str(&line);
+                }
+                out.push_str("endloop\nendfacet\n");
+            }
+        }
+        out.push_str("endsolid rod\n");
+        out
+    }
+
+    /// Rung J.3's pass line, "the chord raises no `route_through_body`": a
+    /// ring and a weight on one cord twisted half a turn about z at a 10 mm
+    /// radius round a square rod 8 mm across on the axis, the tie points
+    /// half a turn apart, so the chord between them crosses the axis
+    /// through the rod 4 mm deep while the fibre's helix stays 10 - 4
+    /// sqrt(2) = 4.3 mm clear of its corners.  The plain cord's twin (the
+    /// twist taken off: its route is the chord) is one `route_through_body`
+    /// on the rod; the twisted segment, judged along its helix, none; and
+    /// the same helix inside a rod 24 mm across is one (its rows are judged).
+    #[test]
+    fn a_twisted_segments_chord_through_a_rod_raises_no_route_through_body() {
+        let dir = std::env::temp_dir().join(format!("involve-twist-rod-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("rod.stl"),
+            box_stl([-0.004, -0.004, -0.12], [0.004, 0.004, 0.02]),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("fat.stl"),
+            box_stl([-0.012, -0.012, -0.12], [0.012, 0.012, 0.02]),
+        )
+        .unwrap();
+        let scene = |twist: &str, mesh: &str| {
+            format!(
+                r#"{{"involve_scene": 6,
+                 "bodies": [{{"name": "Ring", "kind": "hinge", "axis": [0, 0, 1], "mass": 0.05,
+                              "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}},
+                            {{"name": "Load", "kind": "slide", "position": [0, 0, -0.1], "axis": [0, 0, -1], "mass": 0.2}},
+                            {{"name": "Rod", "kind": "fixed", "mesh": "{mesh}"}}],
+                 "drives": [{{"body": "Ring", "type": "angle", "angle": [[0, 0], [0.05, 0]]}}],
+                 "scenario": {{"gravity": [0, 0, -9.81], "duration": 0.05, "output_rate": 100}},
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [{{"name": "string", "EA": 500, "diameter": 0.0004, "damping": 0.01,
+                                          "nodes": [{{"type": "end", "body": "Ring", "point": [0.01, 0, 0]{twist}}},
+                                                    {{"type": "end", "body": "Load", "point": [-0.01, 0, 0]}}]}}],
+                              "settings": {{"step": 0.0001}}}}}}"#
+            )
+        };
+        let through = |twist: &str, mesh: &str, name: &str| {
+            let path = dir.join(name);
+            std::fs::write(&path, scene(twist, mesh)).unwrap();
+            let sc = involve_scene::Scene::load(&path).unwrap();
+            let ev = events(&sc);
+            println!("{name}: {ev:?}");
+            ev.iter()
+                .filter(|e| e.monitor == "route_through_body")
+                .map(|e| e.body.clone().unwrap_or_default())
+                .collect::<Vec<_>>()
+        };
+        let twist = r#", "twist": {"radius": 0.01, "turns": 0.5, "axis": [0, 0, 1]}"#;
+        let chord = through("", "rod.stl", "plain.json");
+        let helix = through(twist, "rod.stl", "twisted.json");
+        let fat = through(twist, "fat.stl", "fat.json");
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(chord, ["Rod"], "the plain cord's chord crosses the rod");
+        assert!(
+            helix.is_empty(),
+            "the twisted segment's helix clears the rod: {helix:?}"
+        );
+        assert_eq!(
+            fat,
+            ["Rod"],
+            "a helix inside a rod 24 mm across is judged and found"
+        );
     }
 }

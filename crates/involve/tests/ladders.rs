@@ -305,7 +305,7 @@ const CASES: &[&dyn Case] = &[
     &FrictionHandover,
     &ChainCatch,
     &HandoverCorner,
-    // rung J.2 (1.9.0): the twisted segment's four, committed red ([`RED`])
+    // rung J.2 (1.9.0): the twisted segment's four, committed red; rung J.3 runs them
     &TwistStatics,
     &TwistStroke,
     &TwistActuator,
@@ -3721,11 +3721,6 @@ impl Case for ChainCatch {
 /// Rung J.4 writes it; a rung that names it otherwise renames it here.
 const TWIST_SLACK: &str = "twist_slack";
 
-/// Why the twisted segment's four cases are committed red (rung J.2): the
-/// model refuses a twisted node by name until rung J.3 runs it.
-const TWIST_REFUSED: &str = "a twisted segment, committed red at rung J.2: the model refuses its \
-                             node by name (SceneError, exit 65) until rung J.3 runs it";
-
 /// A twisted segment as its scene lays it (goal-v1.9.0's item 1): the
 /// cord's first segment, between two `end` nodes, the first carrying the
 /// `twist` (`radius` r, `turns` n0, `axis` u in its body's frame).  At
@@ -6515,13 +6510,8 @@ fn books(case: &dyn Case) -> Vec<Row> {
 // rung G.3: emptied, the solver's rescue answering both of G.1's cases (friction_handover and
 // chain_catch, issue 0001's class), which the walk now holds like every case; rung G.3b: emptied
 // again, the rescue's third pass (the smoothing) answering handover_corner; rung J.2: the twisted
-// segment's four cases, which rung J.3's model takes off
-const RED: &[(&str, &str)] = &[
-    ("twist_statics", TWIST_REFUSED),
-    ("twist_stroke", TWIST_REFUSED),
-    ("twist_actuator", TWIST_REFUSED),
-    ("twist_swing", TWIST_REFUSED),
-];
+// segment's four cases; rung J.3: emptied, the model running the twisted segment
+const RED: &[(&str, &str)] = &[];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
 /// bound and the records at every frame (but the [`RED`] cases').
