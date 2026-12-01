@@ -1,0 +1,70 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [
+    "twist_slack sleeve/Ring"
+  ],
+  "claims": [
+    {
+      "says": "At rest each runner presses on the stack by the pressure of the half segment either side of it, T0 r phi^2 / P = 2.25 x 0.0136743 x 2.120575^2 / 0.0294688 = 4.69497 N, `runner_normal` within 0.00001 N",
+      "of": "runner_normal[sleeve:19:Stack:band]@first",
+      "expect": "4.69497",
+      "tol": "0.00001"
+    },
+    {
+      "says": "so runner 19, which bears on the strings' via, adds mu N = 0.3 x 4.69497 = 1.40849 N to the via's holding bound, within 0.00001 N",
+      "of": "0.3 * runner_normal[sleeve:19:Stack:band]@first",
+      "expect": "1.40849",
+      "tol": "0.00001"
+    },
+    {
+      "says": "The fabric bunches at the ring: by the last pose the ring's own segment, laid at a rest length of 0.025625 m, has a helix 0.01502 m shorter than that, within 0.00001 m",
+      "of": "rest[sleeve:0]@first - twist_length[sleeve:0]@last",
+      "expect": "0.01502",
+      "tol": "0.00001"
+    },
+    {
+      "says": "and the bunch lies between the ring at z = 0 and runner 1, which has not moved from its lay at 0.00525 m: its middle, half runner 1's `runner_z`, is at 0.002625 m within 0.002 m, the tolerance the runner count was chosen to",
+      "of": "runner_z[sleeve:1:Stack:band]@last / 2",
+      "expect": "0.002625",
+      "tol": "0.002"
+    },
+    {
+      "says": "The tip's end of the sleeve is drawn out along the stack: runner 31, laid at 0.16275 m, is at 0.41409 m by the last pose, within 0.00001 m",
+      "of": "runner_z[sleeve:31:Stack:band]@last",
+      "expect": "0.41409",
+      "tol": "0.00001"
+    },
+    {
+      "says": "The sleeve's tension falls toward the ring by the capstan, so the runners near the ring press on the stack by next to nothing: by the last pose runner 19's pressure adds only 0.0004 N to the via, within 0.00001 N",
+      "of": "0.3 * runner_normal[sleeve:19:Stack:band]@last",
+      "expect": "0.0004",
+      "tol": "0.00001"
+    },
+    {
+      "says": "and the strings, held at rest by the sleeve's pressure, have slipped through the via by 0.03677 m (`slide`), within 0.00001 m",
+      "of": "slide[strings:1]@last",
+      "expect": "0.03677",
+      "tol": "0.00001"
+    }
+  ],
+  "variants": [
+    {
+      "says": "`involve check` notes the friction the sleeve adds to the strings' via at rest and at each pose it judges, with the runners as laid (the check does not solve; the run's `runner_normal` is the solved pressure)",
+      "replace": [],
+      "commands": [
+        {
+          "args": [
+            "check"
+          ],
+          "printed": [
+            "  note: friction strings/node 1 (via on Stack): the pressure of sleeve/node 19 adds mu N = 1.4085 N to its holding bound at rest, up to 1.4085 N at t = 0.0000 s (mu 0.3; at the 17 poses judged: 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085 N)"
+          ]
+        }
+      ],
+      "exit": 0
+    }
+  ]
+}

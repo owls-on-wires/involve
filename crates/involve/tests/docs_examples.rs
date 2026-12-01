@@ -34,8 +34,10 @@
 //! least frame and its two neighbours; `first_below(ARRAY[NAME], X)` and
 //! `last_below(ARRAY[NAME], X)`, the times where the column first falls under X
 //! and last comes back over it, each linear between the two frames either side
-//! (a slack window's edges, read between frames, not at them).  These
-//! combine with numbers, `+ - * /` and brackets.
+//! (a slack window's edges, read between frames, not at them).  In a run
+//! with a runner (rung K.9, 1.10.0) `runner_z[CORD:K:BODY:GUIDE]`,
+//! `runner_friction[...]` and `runner_normal[...]`, named by `meta.runners`.
+//! These combine with numbers, `+ - * /` and brackets.
 
 #![allow(
     clippy::unwrap_used,
@@ -161,6 +163,15 @@ const SPRING_COLUMNS: [(&str, &str); 2] =
 /// (rung J.8: the examples 11 and 12 read them).
 const TWIST_COLUMNS: [(&str, &str); 2] = [("twist_angle", "twists"), ("twist_length", "twists")];
 
+/// `tendon.npz`'s runners' arrays (rung K.6, 1.10.0), written only by a run
+/// with a runner, and the meta list that names their columns (rung K.9: the
+/// example 13 reads them).
+const RUNNER_COLUMNS: [(&str, &str); 3] = [
+    ("runner_z", "runners"),
+    ("runner_friction", "runners"),
+    ("runner_normal", "runners"),
+];
+
 /// `trajectory.npz`'s arrays a claim may read, besides `x`.
 const TRAJECTORY: [&str; 6] = ["X", "V", "W", "Q", "angle", "motor_torque"];
 
@@ -198,6 +209,17 @@ impl Outputs {
                 continue;
             };
             assert!(twisted, "tendon.npz has {a} and its meta names no twists");
+            arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
+            columns.insert(a.to_string(), names(&meta, key));
+        }
+        // the runners' arrays (rung K.9), only in a run with one: all three or none
+        let runners = meta.get("runners").is_some();
+        for (a, key) in RUNNER_COLUMNS {
+            let Ok(arr) = z.array(a) else {
+                assert!(!runners, "tendon.npz names runners and has no {a}");
+                continue;
+            };
+            assert!(runners, "tendon.npz has {a} and its meta names no runners");
             arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
             columns.insert(a.to_string(), names(&meta, key));
         }
@@ -1216,4 +1238,155 @@ fn common_point(cord: &Json, k: usize) -> Vec<f64> {
         panic!("a point")
     };
     xs.iter().map(|x| x.as_f64().unwrap()).collect()
+}
+
+// -- rung K.9 (1.10.0): the sheath on its core, derived from its scene ---------------------------
+
+/// The scene's cord `name`.
+fn cord<'a>(sc: &'a Json, name: &str) -> &'a Json {
+    let Json::Array(cs) = at(sc, &["tendons", "cables"]) else {
+        panic!("a list of cables")
+    };
+    cs.iter()
+        .find(|c| c.get("name").and_then(Json::as_str) == Some(name))
+        .unwrap_or_else(|| panic!("no cable {name}"))
+}
+
+/// The friction table's mu for a pair of materials.
+fn table_mu(sc: &Json, a: &str, b: &str) -> f64 {
+    let Json::Array(rows) = at(sc, &["friction"]) else {
+        panic!("a friction table")
+    };
+    rows.iter()
+        .find_map(|r| {
+            let (x, y) = (at(r, &["0"]).as_str()?, at(r, &["1"]).as_str()?);
+            ((x, y) == (a, b) || (x, y) == (b, a)).then(|| f(r, &["2"]))
+        })
+        .unwrap_or_else(|| panic!("no friction row for {a} and {b}"))
+}
+
+/// docs/examples/13-sheath-core: each runner at rest presses on the stack
+/// by the half segment either side of it, `T0 r phi^2 / (2 P)` twice
+/// (rung K.0 section 4: a fibre of tension T at helix angle a presses by
+/// `T sin^2(a) / r` a unit length, `T r phi^2 / P` over a segment), so the
+/// bearing runner adds `mu N` to the strings' via, mu the via's own pair's;
+/// the bunch's middle is half runner 1's laid place (it never moves); and
+/// the README's runner count is the smallest M of its table whose centroid
+/// moves less than the place claim's tolerance from 2M's (the pass line's
+/// rule, draft question 4), M the scene's segment count.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    clippy::cast_precision_loss,
+    reason = "the pressure's closed form in its symbols, as the page writes it; one example's \
+              derivation read whole; a runner's index (under 100) as a count of spacings"
+)]
+fn the_sheath_cores_pressure_bunch_and_runner_count_are_derived_from_its_scene() {
+    let name = "13-sheath-core";
+    let (sc, ex) = scene_and_expects(name);
+    let sleeve = cord(&sc, "sleeve");
+    let Json::Array(nodes) = at(sleeve, &["nodes"]) else {
+        panic!("nodes")
+    };
+    let m = nodes.len() - 1;
+    let tw = at(sleeve, &["nodes", "0", "twist"]);
+    let (r, n) = (f(tw, &["radius"]), f(tw, &["turns"]));
+    let t0 = f(sleeve, &["pretension"]);
+    let ea = f(sleeve, &["EA"]);
+    // every segment laid alike: the same turns, runners evenly spaced along the guide's axis
+    let s = f(sleeve, &["nodes", "1", "point", "2"]);
+    for (k, nd) in nodes.iter().enumerate().take(m).skip(1) {
+        assert_eq!(f(nd, &["twist", "turns"]), n, "runner {k}'s turns");
+        assert!(
+            (f(nd, &["point", "2"]) - s * k as f64).abs() < 1e-12,
+            "runner {k} laid at k S"
+        );
+    }
+    let phi = std::f64::consts::TAU * n;
+    let p = s.hypot(r * phi);
+    let normal = t0 * r * phi * phi / p;
+    // the bearing runner and the via it bears on, its mu the strings' pair's with the stack
+    let (k, bearer) = nodes
+        .iter()
+        .enumerate()
+        .find(|(_, nd)| nd.get("bears_on").is_some())
+        .expect("a runner bears on the strings");
+    assert_eq!(
+        at(bearer, &["bears_on", "0", "cable"]).as_str(),
+        Some("strings")
+    );
+    let strings = cord(&sc, "strings");
+    let via = at(strings, &["nodes", "1"]);
+    assert_eq!(at(via, &["type"]).as_str(), Some("via"));
+    let body = at(via, &["body"]).as_str().unwrap();
+    let material = |b: &str| {
+        let Json::Array(bs) = at(&sc, &["bodies"]) else {
+            panic!("bodies")
+        };
+        bs.iter()
+            .find(|x| x.get("name").and_then(Json::as_str) == Some(b))
+            .and_then(|x| x.get("material").and_then(Json::as_str))
+            .unwrap()
+            .to_string()
+    };
+    let mu = table_mu(
+        &sc,
+        at(strings, &["material"]).as_str().unwrap(),
+        &material(body),
+    );
+    // the claims, in claims.json's order
+    rounds_to("a runner's pressure at rest", normal, &ex[0]);
+    rounds_to("the friction added to the via", mu * normal, &ex[1]);
+    rounds_to("the bunch's middle", s / 2.0, &ex[3]);
+    let claims = std::fs::read_to_string(examples_dir().join(name).join("claims.json")).unwrap();
+    for said in [
+        format!("{t0} x {r} x {phi:.6}^2 / {p:.7}"),
+        format!("runner {k}, which bears"),
+        format!("{mu} x {normal:.5}"),
+        format!("rest length of {:.6} m", p / (1.0 + t0 / ea)),
+        format!("from its lay at {s} m"),
+        format!("runner {}, laid at {:.5} m", m - 1, s * (m - 1) as f64),
+    ] {
+        assert!(
+            claims.contains(&said),
+            "{name}/claims.json does not say {said:?}"
+        );
+    }
+    // the runner count: the README's table and the place claim's tolerance
+    let tol: f64 = {
+        let c = loads(&claims).unwrap();
+        let Some(Json::Array(cs)) = c.get("claims") else {
+            panic!("claims")
+        };
+        number(&cs[3], "tol").1
+    };
+    let readme = std::fs::read_to_string(examples_dir().join(name).join("README.md")).unwrap();
+    let rows: Vec<(usize, Option<f64>)> = readme
+        .lines()
+        .filter_map(|l| {
+            let cells: Vec<&str> = l.split('|').map(str::trim).collect();
+            let mm: usize = cells.get(1)?.parse().ok()?;
+            Some((mm, cells.get(4)?.parse().ok()))
+        })
+        .collect();
+    let ms: Vec<usize> = rows.iter().map(|r| r.0).collect();
+    assert_eq!(ms, [4, 8, 16, 32, 64], "the README's runner-count table");
+    let chosen = rows
+        .iter()
+        .find(|(_, d)| d.is_some_and(|d| d < tol))
+        .map(|r| r.0)
+        .expect("an M whose centroid settles within the tolerance");
+    assert_eq!(chosen, m, "the scene's segment count is the rule's M");
+    assert!(
+        readme.contains(&format!("**The example uses M = {m}.**"))
+            && readme.contains(&format!("{} mm", tol * 1000.0)),
+        "the README states the M and the tolerance"
+    );
+    println!(
+        "13-sheath-core: M {m}, S {s} m, phi {phi:.6} rad, P {p:.7} m, N {normal:.5} N, mu N \
+         {:.5} N (runner {k}), the bunch's middle {} m within {tol} m",
+        mu * normal,
+        s / 2.0
+    );
 }

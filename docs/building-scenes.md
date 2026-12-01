@@ -927,6 +927,15 @@ not because you need them.
   the ring's torque and where it goes slack; the design check holds its
   stretch to a `max_stretch`. "A twisted sleeve, whole" below builds
   one (`examples/12-sheath/`).
+- **A sleeve on its core.** The twisted sleeve laid on what it covers:
+  a fixed body with a `cylinder` guide (and a mesh the guide lies on),
+  the sleeve's route the ring's `end`, `runner` nodes on the guide, and
+  the tip's `end`, each node carrying the turns of the segment it
+  starts (`model.md`, "Runners"). The run says where the fabric bunches
+  and what it presses on the core with, and a runner or a segment that
+  `bears_on` a cord's via inside adds that pressure's friction to the
+  via. "A sleeve on its core, whole" below builds one
+  (`examples/13-sheath-core/`).
 - **An arm.** Step 6's chain of `hinge` or `driven` bodies on `parent`s,
   lifted by cords from drums (step 5) over `wrap` pulleys coaxial with
   the joints: a cord over a pulley of radius r at a joint changes length
@@ -1376,9 +1385,10 @@ both ends.
 While it is slack the sleeve pulls nothing and the ring turns free of
 it; stowed, the ring's drive holds the twist's torque, T r^2 theta / P =
 2.25 x 0.0136743^2 x 67.8584 / 0.943 = 0.0303 N m. Where the slack
-fabric gathers is not the run's: the run gives the slack length, and
-the viewer draws it as folds at the ring's end by its convention
-(`viewer.md`).
+fabric gathers is not this run's: one segment between two ends gives
+the slack length, not its place, and the viewer draws it as folds over
+the segment's span. Laid on its core over runners, the same sleeve says
+where it bunches ("A sleeve on its core, whole", below).
 
 With a `max_stretch` of 1.25, under the 1.28 the stroke reaches,
 `involve check` exits 2 with a `twist` REFUSE at the stroke's end, and
@@ -1395,6 +1405,186 @@ design check: 1 refuse, 0 warn, 0 noted (17 poses)
   note: stroke: rest and 16 poses over 0 - 1 s; drives: Ring (angle), Tip (angle)
   note: twist sleeve/segment 0 is slack at 7 of the 17 poses judged, t = 0.2500 to 0.6250 s: its helix shorter than its rest length 820.002 mm, by up to 59.069 mm at t = 0.4375 s (the fabric or string bunches there; a run's twist_slack event says when)
 refused to start: the design check found 1 REFUSE finding(s)
+```
+
+### A sleeve on its core, whole
+
+The sketch: the sheath of "A twisted sleeve, whole", now lying on the
+stack it covers. Its fabric presses on the stack and is held there by
+friction. The blade strings run through the stack under it, at a via
+100 mm from the ring. The question a builder asks is where the fabric
+bunches when the ring untwists it faster than the tip draws it out: at
+the ring, or at the mouth. The example is `examples/13-sheath-core/`.
+It is the stroke's first 0.3, where `12-sheath`'s single segment first
+goes slack (0.3 s, the ring turned back 0.3 x 67.8584013 rad and the
+tip drawn out 0.3 x 0.8816 m).
+
+The fields:
+
+- **The stack.** `Stack` is a `fixed` body whose mesh, `core.stl`, is a
+  round bar of the fabric's radius (`make_core.py` writes it). Its
+  `cylinder` guide `band` runs along the axis from the ring to where
+  the tip is at the last pose.
+- **The sleeve.** One cord over 32 twisted segments: the ring's `end`,
+  31 `runner` nodes on `band` laid every 5.25 mm, and the tip's `end`.
+  The ring's `end` carries the `twist` with the fabric's `radius` and
+  `axis`; each node carries its segment's `turns`, 10.8 / 32 = 0.3375.
+- **The friction.** The table's `fabric` on `stack` gives the runners
+  their mu, and `thread` on `stack` gives the via its own.
+- **The strings.** Runner 19 `bears_on` the strings' via (node 1), so
+  its pressure is added to the via's holding bound.
+- **The runner count.** 32 is a resolution, chosen as a mesh's is:
+  the coarsest count whose bunch the next refinement leaves within the
+  claim's 2 mm. The example's `README.md` has the table at 4, 8, 16, 32
+  and 64.
+- **`route_check`.** It is off, because the helix's chords cut the
+  bar's flat facets by a fraction of a millimetre.
+
+`examples/13-sheath-core/scene.json`:
+
+```json
+{
+  "involve_scene": 6,
+  "design_check": true,
+  "mesh_deflection": 2e-6,
+  "friction": [["fabric", "stack", 0.3], ["thread", "stack", 0.3]],
+  "bodies": [
+    {"name": "Stack", "kind": "fixed", "material": "stack", "mesh": "core.stl",
+     "guides": [
+       {"kind": "cylinder", "name": "band", "point": [0, 0, 0], "axis": [0, 0, 1],
+        "radius": 0.0136743, "z0": 0, "z1": 0.43248}
+     ]},
+    {"name": "Ring", "kind": "hinge", "axis": [0, 0, 1]},
+    {"name": "Tip", "kind": "slide", "position": [0, 0, 0.168], "axis": [0, 0, 1]},
+    {"name": "Weight", "kind": "slide", "position": [0.1, 0, 0], "axis": [1, 0, -1],
+     "mass": 0.5},
+    {"name": "Counter", "kind": "slide", "position": [-0.3, 0, -0.2], "axis": [-1, 0, -1],
+     "mass": 0.2}
+  ],
+  "drives": [
+    {"body": "Ring", "type": "angle", "angle": [[0, 0], [0.3, -20.3575204]]},
+    {"body": "Tip", "type": "angle", "angle": [[0, 0], [0.3, 0.26448]]}
+  ],
+  "scenario": {"gravity": [0, 0, -9.81], "duration": 0.3, "output_rate": 200},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "sleeve", "EA": 15, "diameter": 0.0004, "material": "fabric",
+       "pretension": 2.25,
+       "nodes": [
+         {"type": "end", "body": "Ring", "point": [0.0136743, 0, 0],
+          "twist": {"radius": 0.0136743, "axis": [0, 0, 1], "turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.00525],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.0105],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.01575],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.021],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.02625],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.0315],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.03675],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.042],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.04725],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.0525],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.05775],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.063],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.06825],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.0735],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.07875],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.084],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.08925],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.0945],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.09975],
+          "twist": {"turns": 0.3375},
+          "bears_on": [{"cable": "strings", "node": 1}]},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.105],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.11025],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.1155],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.12075],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.126],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.13125],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.1365],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.14175],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.147],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.15225],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.1575],
+          "twist": {"turns": 0.3375}},
+         {"type": "runner", "body": "Stack", "guide": "band", "point": [0.0136743, 0, 0.16275],
+          "twist": {"turns": 0.3375}},
+         {"type": "end", "body": "Tip", "point": [0.0136743, 0, 0]}
+       ]},
+      {"name": "strings", "EA": 2000, "diameter": 0.001, "material": "thread",
+       "pretension": [2.7089002, 1.6909725],
+       "nodes": [
+         {"type": "end", "body": "Weight", "point": [0, 0, 0]},
+         {"type": "via", "body": "Stack", "point": [0, 0, 0.1]},
+         {"type": "end", "body": "Counter", "point": [0, 0, 0]}
+       ]}
+    ],
+    "settings": {"step": 0.0005, "route_check": false}
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/13-sheath-core/scene.json
+involve run docs/examples/13-sheath-core/scene.json --out sheath-core-run
+```
+
+The check passes with no finding. It notes each runner's pressure as
+laid and the friction the sleeve adds to the via. The run gives one
+`twist_slack` event, on the ring's segment.
+
+- At rest each runner presses on the stack by the pressure of the half segment either side of it, T0 r phi^2 / P = 2.25 x 0.0136743 x 2.120575^2 / 0.0294688 = 4.69497 N, `runner_normal` within 0.00001 N (`runner_normal[sleeve:19:Stack:band]@first`),
+- so runner 19, which bears on the strings' via, adds mu N = 0.3 x 4.69497 = 1.40849 N to the via's holding bound, within 0.00001 N (`0.3 * runner_normal[sleeve:19:Stack:band]@first`).
+- The fabric bunches at the ring: by the last pose the ring's own segment, laid at a rest length of 0.025625 m, has a helix 0.01502 m shorter than that, within 0.00001 m (`rest[sleeve:0]@first - twist_length[sleeve:0]@last`),
+- and the bunch lies between the ring at z = 0 and runner 1, which has not moved from its lay at 0.00525 m: its middle, half runner 1's `runner_z`, is at 0.002625 m within 0.002 m, the tolerance the runner count was chosen to (`runner_z[sleeve:1:Stack:band]@last / 2`).
+- The tip's end of the sleeve is drawn out along the stack: runner 31, laid at 0.16275 m, is at 0.41409 m by the last pose, within 0.00001 m (`runner_z[sleeve:31:Stack:band]@last`).
+- The sleeve's tension falls toward the ring by the capstan, so the runners near the ring press on the stack by next to nothing: by the last pose runner 19's pressure adds only 0.0004 N to the via, within 0.00001 N (`0.3 * runner_normal[sleeve:19:Stack:band]@last`),
+- and the strings, held at rest by the sleeve's pressure, have slipped through the via by 0.03677 m (`slide`), within 0.00001 m (`slide[strings:1]@last`).
+
+So **the sheath bunches at the ring, not at the mouth.** The friction
+holds the fabric to the stack and lets the ring's untwisting spread
+only as far as the capstan allows. The sleeve's tension falls toward
+the ring, and the ring's own segment goes slack. Runners 1 to 10 stay
+where they were laid, and the tip draws the rest of the sleeve out
+along the stack.
+The same unloading takes the sleeve's pressure off the via, so the
+strings the sleeve held at rest slip once it has passed.
+
+`involve check` notes the friction the sleeve adds to the strings' via at rest and at each pose it judges, with the runners as laid (the check does not solve; the run's `runner_normal` is the solved pressure). `involve check scene.json` prints this line among its
+notes:
+
+```
+  note: friction strings/node 1 (via on Stack): the pressure of sleeve/node 19 adds mu N = 1.4085 N to its holding bound at rest, up to 1.4085 N at t = 0.0000 s (mu 0.3; at the 17 poses judged: 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085 N)
 ```
 
 ## Reading a scene back
