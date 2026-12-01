@@ -657,9 +657,11 @@ fn convergence(case: &dyn Case) -> Vec<Row> {
 }
 
 /// Rung K.5: a step-free quantity's errors at h, h / 2 and h / 4 and their
-/// ratios, printed for the record (the pass line's `ORDER_BAND` question): a
-/// step-free answer's error is the solve's rounding and the node drag's rate
-/// bias, the same at every step, so its ratio is not 2.
+/// ratios, printed for the record: a step-free answer's error is the solve's
+/// rounding and the node drag's rate bias, the same at every step, so its
+/// ratio is not 2.  The owner's ruling of 2026-12-01 (option (a)): the bunch
+/// is held by K.1's step-free rows (the three errors agree within each
+/// quantity's tolerance), no ratio applies to it, and these prints stay.
 fn step_free_ratios(name: &str, q: &str, e: &[f64]) {
     println!(
         "{name} step-free: {q}: errors at h, h/2, h/4 {:.3e} {:.3e} {:.3e}, ratios {:.4} {:.4}",
