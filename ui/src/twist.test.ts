@@ -367,6 +367,16 @@ describe("ui/README.md's words for the twisted tube", () => {
     expect(FOLD_WAVELENGTH_RADII, "the README says a fold is about the sleeve's radius long").toBe(1);
     expect(text).toContain("each about the sleeve's radius long");
   });
+  it("says what the colour is past the ramp's top and what the fibres are, as the code does", () => {
+    // the first attempt said "the brightest past it", false on the light
+    // ramp (#f08c00 to #4a0a2c, darkest at its top): sleeveColour clamps to
+    // the ramp's last colour in both themes
+    expect(text).toContain("the ramp's last colour past it");
+    expect(text).not.toContain("the brightest past it");
+    for (const p of Object.values(PALETTES)) expect(sleeveColour({ color: null, max_stretch: null }, STRETCH_TOP * 4, "tension", false, p).colour).toBe(p.ramp[p.ramp.length - 1]!.toLowerCase());
+    expect(text).toContain("The fibres are white or black, whichever stands further from the tube as it is lit.");
+    expect([FIBRE_LIGHT, FIBRE_DARK]).toEqual(["#ffffff", "#000000"]);
+  });
   it("states that the folds are a drawing", () => {
     expect(text).toContain("**The folds are a drawing.**");
   });

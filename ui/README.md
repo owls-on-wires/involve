@@ -574,8 +574,9 @@ coloured by its stretch, its helix length over its rest length, as a
 cable is by its tension: slack (the helix no longer than the rest
 length, so no tension) in the slack colour, loaded on the load ramp from
 a stretch of 1 up to the scene's `max_stretch`, or up to 1.5 (the
-viewer's) where the scene gives none, the brightest past it. The fibres
-are a shade off the tube's colour. A scene alone, or "colour cables by:
+viewer's) where the scene gives none, the ramp's last colour past it.
+The fibres are white or black, whichever stands further from the tube as
+it is lit. A scene alone, or "colour cables by:
 scene", draws it in its cord's colour, the route's grey where it has
 none. **The folds are a drawing.** Where the helix is shorter than the
 rest length, the slack length is drawn as folds gathered at the first
