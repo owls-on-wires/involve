@@ -5788,4 +5788,34 @@ mod tests {
             "the runner's blocks against the central difference: worst {worst:e} of each row's scale"
         );
     }
+
+    /// Rung K.3: a runner stops at its track's end and the end carries the
+    /// rest.  K.0 §7.1's sleeve drawn 2 mm (`sleeve_friction`'s lay and
+    /// table), its track ending 0.1 mm past the tip-side runner's laid place,
+    /// short of the 0.32 mm it slides with the track open: that runner ends
+    /// at z1 to the double, its force along the guide past its friction's
+    /// bound (the end's share), and the run halves no step.
+    #[test]
+    fn a_runner_stops_at_its_tracks_end_and_the_end_carries_the_rest() {
+        let drive = r#""drives": [{"body": "Tip", "type": "angle", "angle": [[0, 0], [0.2, 0.002], [0.3, 0.002]]}]"#;
+        let mut open = sleeve(4, 0.4, 28.0, 0.01, 0.3, 500.0, drive);
+        open.advance(0.3).unwrap();
+        let z1 = 0.3 + 1e-4;
+        let mut sol = sleeve(4, 0.4, 28.0, 0.01, 0.3, 500.0, drive);
+        if let Some(sl) = sol.model.cables[0].sleeve.as_mut() {
+            sl.track.1 = z1;
+        }
+        sol.advance(0.3).unwrap();
+        println!(
+            "the tip-side runner open {} m, on a track ending at {z1} m {} m; its F_z {} N against mu N {} N",
+            open.rz[4],
+            sol.rz[4],
+            sol.last.runner_f[2][0],
+            0.3 * sol.last.runner_f[2][2]
+        );
+        assert!(open.rz[4] > z1, "the open track lets it past z1");
+        assert!((sol.rz[4] - z1).abs() <= f64::EPSILON * z1, "{}", sol.rz[4]);
+        assert!(sol.last.runner_f[2][0] > 0.3 * sol.last.runner_f[2][2]);
+        assert_eq!((sol.counters.halvings, sol.counters.rescued), (0, 0));
+    }
 }
