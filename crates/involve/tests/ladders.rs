@@ -275,6 +275,16 @@ trait Case: Sync {
     fn dissipations(&self) -> &'static [&'static str] {
         &["node", "damp", "slide"]
     }
+    /// A convergence case whose every answer the step does not move (rung
+    /// K.1, the bunch): every body fixed or driven and its free coordinates
+    /// massless (a runner's), so backward Euler meets each friction lock and
+    /// each static balance exactly at any step and err(h) / err(h/2) would be
+    /// a ratio of roundings.  The tier holds such a case's quantities at h,
+    /// h / 2 and h / 4 as every case's, and in place of the ratio that the
+    /// three errors agree within the quantity's tolerance.  No other case is.
+    fn step_free(&self) -> bool {
+        false
+    }
     /// Each quantity's expected value from the scene at step `h`, with its
     /// tolerance there.  An invariance case has none.
     fn derive(&self, _scene: &Json, _h: f64) -> Vec<Expected> {
@@ -612,6 +622,20 @@ fn convergence(case: &dyn Case) -> Vec<Row> {
     rows.extend(mine);
     let quantities: Vec<&str> = ex0.iter().map(|e| e.quantity).collect();
     for (i, q) in quantities.iter().enumerate() {
+        if case.step_free() {
+            // rung K.1: the step does not move the answer ([`Case::step_free`]), so the three
+            // errors agree within its tolerance, not in a ratio
+            let e: Vec<f64> = errs.iter().map(|x| x[i]).collect();
+            rows.push(Row {
+                case: case.name(),
+                quantity: format!("{q}: the same at h, h/2 and h/4 (step-free)"),
+                expected: 0.0,
+                got: e.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+                    - e.iter().copied().fold(f64::INFINITY, f64::min),
+                tol: ex0[i].tol,
+            });
+            continue;
+        }
         for (a, b, label) in [(0, 1, "h / (h/2)"), (1, 2, "(h/2) / (h/4)")] {
             rows.push(Row {
                 case: case.name(),
@@ -6513,16 +6537,24 @@ fn books(case: &dyn Case) -> Vec<Row> {
 // segment's four cases; rung J.3: emptied, the model running the twisted segment
 const RED: &[(&str, &str)] = &[];
 
+/// The cases whose scenes the binary's reader refuses, with why (rung K.1):
+/// unlike [`RED`]'s, `every_ladder_case_holds` fails on them (the rung's
+/// pass line: committed red), and only the energy walk, which needs a run,
+/// leaves them out, and says so.  The rung whose binary runs them takes them
+/// off; the walk then holds them like every case (K.0's tiers: the energy
+/// walk over all three, the runners' friction booked as `node`).
+const REFUSED: &[(&str, &str)] = &[];
+
 /// Every ladder case's folder, walked: at its step and at half of it, the
 /// bound and the records at every frame (but the [`RED`] cases').
 #[test]
 fn the_energy_balance_holds_on_every_ladder_case() {
-    for (name, why) in RED {
+    for (name, why) in RED.iter().chain(REFUSED) {
         println!("left out of the walk: {name}, {why}");
     }
     let scenes: Vec<(String, PathBuf, Vec<String>)> = CASES
         .iter()
-        .filter(|c| !RED.iter().any(|(n, _)| *n == c.name()))
+        .filter(|c| !RED.iter().chain(REFUSED).any(|(n, _)| *n == c.name()))
         .map(|c| (c.name().to_string(), folder(c.name()), flags(c.name())))
         .collect();
     walk("ladders", &scenes, false);
