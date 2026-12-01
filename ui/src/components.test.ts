@@ -7,7 +7,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { RunSummary, SpringInfo } from "./api";
-import { COLUMN_KINDS, SPRING_MARK_STEP, columnColours, columnSections, elementKinds, hovered, sectionTitle, springMarkColour, springWords, unlisted } from "./components";
+import { CARRIED, COLUMN_KINDS, SPRING_MARK_STEP, carriedBy, carriers, columnColours, columnSections, elementKinds, hovered, sectionTitle, springMarkColour, springWords, twistShown, twistWords, twistsOf, unlisted } from "./components";
+import type { TwistInfo } from "./twist";
+import * as path from "node:path";
 import { formatStiffness } from "./spring";
 import { MIN_DELTA_E, PALETTES, colourSpread, deltaE } from "./theme";
 
@@ -148,5 +150,67 @@ describe("each row's colour and its source (rung F.9)", () => {
   });
   it("a hovered spring in any colour stands off it (springMarkColour over the spread)", () => {
     for (const name of ["dark", "light"] as const) for (const c of colourSpread()) expect(deltaE(springMarkColour(PALETTES[name], c), c)).toBeGreaterThanOrEqual(MIN_DELTA_E);
+  });
+});
+
+// Rung J.7 (1.9.0): a twisted segment is carried by its cord.  The
+// server's `/api/nodes?twists=1` reports `twists`, a list of named objects
+// (`"sleeve:0"`), each naming its cord (PROTOCOL.md), so the derivation
+// finds a kind; the column lists it through its cord's row, hidden and
+// shown with it.  The twist is the ladder's stroke's
+// (tests/ladders/twist_stroke/scene.json, read from there), as the server
+// gives it (e2e/components.spec.ts holds the same against the server).
+describe("a twisted segment, carried by its cord", () => {
+  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "twist_stroke", "scene.json"), "utf8"));
+  const cord = scene.tendons.cables[0];
+  const tw = cord.nodes[0].twist as { radius: number; turns: number; axis: [number, number, number] };
+  const names: string[] = scene.bodies.map((b: { name: string }) => b.name);
+  const info: TwistInfo = {
+    name: `${cord.name}:0`, cable: cord.name, cable_index: 0, segment: 0,
+    body: cord.nodes[0].body, body_index: names.indexOf(cord.nodes[0].body), body_b: cord.nodes[1].body, body_b_index: names.indexOf(cord.nodes[1].body),
+    point: null, axis: tw.axis, radius: tw.radius, turns: tw.turns, max_stretch: null, rest_length: null, color: null,
+  };
+  const twRun = { bodies: names.map((name) => ({ name })), cables: [{ name: cord.name }] };
+  const answers = [twRun, { cables: [{ name: cord.name, nodes: [] }], springs: [], twists: [info] }];
+
+  it("the derivation finds the kind, and names it carried by its cord", () => {
+    const kinds = elementKinds(answers);
+    expect(kinds.get("twists")).toEqual([info.name]);
+    expect(carriedBy("twists")).toBe("cables");
+    expect(CARRIED.twists.by).toBe("cables");
+    expect(carriers(answers).get("twists")).toEqual([cord.name]);
+    // listed, through its cord's row: no section of its own
+    expect(unlisted(kinds, carriers(answers))).toEqual([]);
+    expect(columnSections(twRun, []).map((x) => x.kind)).not.toContain("twists");
+    // a kind nothing carries is still unlisted, and an own kind carried by nothing
+    expect(carriedBy("springs")).toBeNull();
+    expect(carriedBy("dampers")).toBeNull();
+  });
+
+  it("fails the column on a twist whose cord it does not list, or one naming none", () => {
+    const stray = [twRun, { twists: [{ ...info, cable: "elsewhere" }] }];
+    expect(unlisted(elementKinds(stray), carriers(stray))).toEqual(["twists"]);
+    const bare = [twRun, { twists: [{ name: info.name }] }];
+    expect(unlisted(elementKinds(bare), carriers(bare))).toEqual(["twists"]);
+    // the carriers not given: not listed
+    expect(unlisted(elementKinds(answers))).toEqual(["twists"]);
+  });
+
+  it("is hidden and shown with its cord", () => {
+    expect(twistShown(info, [true])).toBe(true);
+    expect(twistShown(info, [false])).toBe(false);
+    // a cord the viewer has not laid yet (no box) is shown, as a cable is
+    expect(twistShown(info, [])).toBe(true);
+    // a second cord's box says nothing of it
+    expect(twistShown(info, [true, false])).toBe(true);
+    expect(twistsOf([info], 0)).toEqual([0]);
+    expect(twistsOf([info], 1)).toEqual([]);
+  });
+
+  it("its cord's row says it carries it, in the settings' units", () => {
+    const w = twistWords([info], (m) => `${m * 1000} mm`);
+    expect(w.detail).toBe("twisted");
+    expect(w.title).toBe(`twisted segment 0: ${tw.turns} turns laid at radius ${tw.radius * 1000} mm about ${info.body}'s axis, drawn as a tube`);
+    expect(twistWords([], String)).toEqual({ detail: "", title: "" });
   });
 });

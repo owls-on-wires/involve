@@ -16,11 +16,24 @@
 // springs did (CONTRIBUTING, "Adding a capability", the viewer's peer
 // rule).
 //
+// A kind carried by another (rung J.7, 1.9.0).  `/api/nodes?twists=1`
+// reports the twisted segments, a list of named objects (`"sleeve:0"`), so
+// they are a kind of the answers' as the springs are.  But a twisted
+// segment is a segment of a cord, not an element of its own: everything a
+// sleeve needs a cord already has (the batch's "Why"), so it is listed,
+// shown, hidden and selected through its cord's row, as a sketch is under
+// its feature in Onshape's and Fusion 360's browsers.  `CARRIED` names
+// such a kind and the kind that carries it; `unlisted` counts it as listed
+// when every one of its elements names (`cable`) a cord the answers list,
+// and not otherwise, so a twist on a cord the column does not show still
+// fails the column.  Its cord's row says it carries one (`twistWords`).
+//
 // Plain data, no DOM: main.ts builds each row's elements from it (ground
 // rule 10).
 
 import type { SpringInfo } from "./api";
 import { formatStiffness } from "./spring";
+import type { TwistInfo } from "./twist";
 import { MARK_STEP, bodyColour, cableColour, lineMarkColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
 
 /** The kinds the column lists, in its order: the field each comes from in
@@ -69,11 +82,79 @@ export function columnSections(run: { bodies: readonly { name: string }[]; cable
   return COLUMN_KINDS.map((kind) => ({ kind, title: sectionTitle(kind), names: of[kind].map((e) => e.name) }));
 }
 
+/** The kinds the column lists through another's rows (rung J.7): each
+ *  one's carrier, and the field of its elements naming the carrier's
+ *  element.  A twisted segment is its cord's (`cable`, the cord's name). */
+export const CARRIED = { twists: { by: "cables", field: "cable" } } as const satisfies Record<string, { by: ColumnKind; field: string }>;
+export type CarriedKind = keyof typeof CARRIED;
+
+/** The kind that carries `kind` in the column, or null: one it lists in a
+ *  section of its own, or none it knows. */
+export function carriedBy(kind: string): ColumnKind | null {
+  return Object.hasOwn(CARRIED, kind) ? CARRIED[kind as CarriedKind].by : null;
+}
+
+/** For each element of a carried kind in `answers` (`CARRIED`), the name
+ *  of the element carrying it (its field's), in the answer's order; the
+ *  kinds keyed as `elementKinds` keys them.  An element without the field
+ *  (a string) has "" there, which names no carrier. */
+export function carriers(answers: readonly unknown[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const a of answers) {
+    if (a === null || typeof a !== "object") continue;
+    for (const [key, v] of Object.entries(a)) {
+      if (out.has(key) || !Object.hasOwn(CARRIED, key) || !Array.isArray(v)) continue;
+      const field = CARRIED[key as CarriedKind].field;
+      out.set(key, v.map((x) => (x !== null && typeof x === "object" && typeof (x as Record<string, unknown>)[field] === "string" ? ((x as Record<string, unknown>)[field] as string) : "")));
+    }
+  }
+  return out;
+}
+
 /** The kinds the answers report that the column does not list (none,
- *  while the column keeps up with the server). */
-export function unlisted(kinds: Map<string, string[]>): string[] {
+ *  while the column keeps up with the server).  A carried kind (`CARRIED`)
+ *  is listed when every one of its elements names an element of its
+ *  carrier's kind the answers report (`carried`: `carriers`' answer; a
+ *  carried kind with no element is listed). */
+export function unlisted(kinds: Map<string, string[]>, carried: Map<string, string[]> = new Map()): string[] {
   const listed: readonly string[] = COLUMN_KINDS;
-  return [...kinds.keys()].filter((k) => !listed.includes(k));
+  return [...kinds.keys()].filter((k) => {
+    if (listed.includes(k)) return false;
+    const by = carriedBy(k);
+    if (by === null) return true;
+    // every element named with its carrier, each carrier one the answers list
+    const names = kinds.get(by) ?? [];
+    const c = carried.get(k) ?? [];
+    return c.length !== (kinds.get(k)?.length ?? 0) || !c.every((n) => names.includes(n));
+  });
+}
+
+/** The twisted segments a cord carries (rung J.7), by their index in
+ *  `/api/nodes?twists=1`'s list. */
+export function twistsOf(twists: readonly Pick<TwistInfo, "cable_index">[], cable: number): number[] {
+  const out: number[] = [];
+  twists.forEach((t, k) => {
+    if (t.cable_index === cable) out.push(k);
+  });
+  return out;
+}
+
+/** Whether a twisted segment is drawn (rung J.7): exactly when its cord
+ *  is shown, its tube hidden and shown with its cord's row (viewer.ts
+ *  layTwists draws none for a hidden cord). */
+export function twistShown(t: Pick<TwistInfo, "cable_index">, cableVisible: readonly (boolean | undefined)[]): boolean {
+  return cableVisible[t.cable_index] !== false;
+}
+
+/** What a cord's row says of the twisted segments it carries (rung J.7):
+ *  its detail beside the name ("twisted", after its peak and limit) and a
+ *  sentence for its title, each segment's surface and laid turns in the
+ *  settings' units ("twisted segment 0: 5 turns at radius 10 mm about
+ *  Ring's axis, drawn as a tube"); empty for a cord with none. */
+export function twistWords(twists: readonly TwistInfo[], fmtLength: (m: number) => string): { detail: string; title: string } {
+  if (!twists.length) return { detail: "", title: "" };
+  const each = twists.map((t) => `twisted segment ${t.segment}: ${Number(t.turns.toPrecision(4))} ${Math.abs(t.turns) === 1 ? "turn" : "turns"} laid at radius ${fmtLength(t.radius)} about ${t.body}'s axis, drawn as a tube`);
+  return { detail: "twisted", title: each.join("; ") };
 }
 
 /** A spring's row: its detail beside the name (its stiffness, as the
