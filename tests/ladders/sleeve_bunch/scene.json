@@ -14,11 +14,19 @@
     {"kind": "cylinder", "name": "sleeve", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01,
      "z0": 0, "z1": 0.5}
    ]},
-  {"name": "TipSmooth", "kind": "slide", "position": [0.1, 0, 0.4], "axis": [0, 0, 1], "mass": 0.01}
+  {"name": "TipSmooth", "kind": "slide", "position": [0.1, 0, 0.4], "axis": [0, 0, 1], "mass": 0.01},
+  {"name": "CoreFed", "kind": "fixed", "position": [0.2, 0, 0], "material": "rough",
+   "guides": [
+    {"kind": "cylinder", "name": "sleeve", "point": [0, 0, 0], "axis": [0, 0, 1], "radius": 0.01,
+     "z0": 0, "z1": 0.5}
+   ]},
+  {"name": "RingFed", "kind": "hinge", "position": [0.2, 0, 0.4], "axis": [0, 0, 1], "mass": 0.01,
+   "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}
  ],
  "drives": [
   {"body": "TipRough", "type": "angle", "angle": [[0, 0], [0.4, -0.04], [0.5, -0.04]]},
-  {"body": "TipSmooth", "type": "angle", "angle": [[0, 0], [0.4, -0.04], [0.5, -0.04]]}
+  {"body": "TipSmooth", "type": "angle", "angle": [[0, 0], [0.4, -0.04], [0.5, -0.04]]},
+  {"body": "RingFed", "type": "angle", "angle": [[0, 0], [0.4, 3], [0.5, 3]]}
  ],
  "scenario": {"gravity": [0, 0, 0], "duration": 0.5, "output_rate": 500},
  "solver": {"mode": "tendon"},
@@ -47,6 +55,18 @@
      {"type": "runner", "body": "CoreSmooth", "guide": "sleeve", "point": [0.01, 0, 0.3],
       "twist": {"turns": 1.1140846016432675}},
      {"type": "end", "body": "TipSmooth", "point": [0.01, 0, 0]}
+    ]},
+   {"name": "fed", "EA": 500, "diameter": 0.0004, "material": "fabric", "pretension": 25,
+    "nodes": [
+     {"type": "end", "body": "CoreFed", "point": [0.01, 0, 0],
+      "twist": {"radius": 0.01, "axis": [0, 0, 1], "point": [0, 0, 0], "turns": 1.432394487827058}},
+     {"type": "runner", "body": "CoreFed", "guide": "sleeve", "point": [0.01, 0, 0.1],
+      "twist": {"turns": 1.432394487827058}},
+     {"type": "runner", "body": "CoreFed", "guide": "sleeve", "point": [0.01, 0, 0.2],
+      "twist": {"turns": 1.2732395447351628}},
+     {"type": "runner", "body": "CoreFed", "guide": "sleeve", "point": [0.01, 0, 0.3],
+      "twist": {"turns": 1.1140846016432675}},
+     {"type": "end", "body": "RingFed", "point": [0.01, 0, 0]}
     ]}
   ],
   "settings": {"step": 0.001}
