@@ -93,7 +93,7 @@ export interface RunSummary {
  *  in-plane basis `e1` and a drum's take-off angle from its anchor at the
  *  lay (`psi`, rad).  Fields a node type does not have are absent. */
 export interface NodeInfo {
-  type: "end" | "via" | "wrap" | "drum";
+  type: "end" | "via" | "wrap" | "drum" | "runner";
   body: string;
   body_index: number | null;
   point: [number, number, number];
@@ -104,13 +104,33 @@ export interface NodeInfo {
   radius?: number;
   pitch?: number;
   anchor?: number;
-  z?: number;
+  /** A drum's axial place as the scene writes it; a runner's laid place
+   *  along its guide's axis (rung K.7), null where the model refused the
+   *  scene. */
+  z?: number | null;
   wound?: number;
   psi?: number | null;
   /** A via's bend radius as the scene gives it (an edge or rim guide at
    *  it), the cord's centre line's; null where it gives none (rung N.3,
    *  `/api/nodes?bends=1`). */
   bend_radius?: number | null;
+  /** A runner's guide (rung K.7, 1.10.0; the app draws it from rung K.8:
+   *  runner.ts): the `cylinder` it slides along, in its body's frame, the
+   *  axis unit, the track's ends `z0` .. `z1` along it from `point`.  A
+   *  runner's laid place along that axis is `z` (null where the model
+   *  refused the scene). */
+  guide?: GuideInfo;
+}
+
+/** A runner's guide as `/api/nodes` gives it (rung K.7, PROTOCOL.md "A
+ *  runner"). */
+export interface GuideInfo {
+  name: string;
+  axis: [number, number, number];
+  point: [number, number, number];
+  radius: number;
+  z0: number;
+  z1: number;
 }
 
 export interface CableNodes {
@@ -276,9 +296,35 @@ export async function getNodes(id: string, bends = false, springs = false, looks
  *  `joints` (rung N.6) adds each moving body's drive and each stop's
  *  force over the same frames; `springs` (rung F.4) each spring's force
  *  and length. */
-export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false, twists = false): string {
+export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false, twists = false, runners = false): string {
   // the joints with their rates (rung M.6: the speed at the run's ends)
-  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}${twists ? "&twists=1" : ""}`;
+  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}${twists ? "&twists=1" : ""}${runners ? "&runners=1" : ""}`;
+}
+
+/** One frame's runners, in their `names`' order (tendon.npz
+ *  `meta.runners`, rung K.7): each one's place along its guide's axis (m),
+ *  its normal force on the core and the friction along the axis (N); NaN
+ *  where the server sent null. */
+export interface FrameRunners {
+  z: number[];
+  normal: number[];
+  friction: number[];
+}
+
+/** `/api/turns?runners=1`'s `runners` (rung K.7, PROTOCOL.md "The
+ *  runners' series"), a frame at a time as the twists' are
+ *  (`decodeTwists`): null when the answer has no `runners` list; a value
+ *  that is not a number, or a column shorter than the answer's `count`,
+ *  is NaN. */
+export function decodeRunners(j: unknown): { names: string[]; frames: FrameRunners[] } | null {
+  const o = j as { count?: unknown; runners?: unknown } | null;
+  if (!o || !Array.isArray(o.runners) || typeof o.count !== "number") return null;
+  const list = o.runners as { name?: unknown; z?: unknown; normal?: unknown; friction?: unknown }[];
+  const num = (v: unknown): number => (typeof v === "number" ? v : NaN);
+  const col = (v: unknown, f: number): number => (Array.isArray(v) ? num(v[f]) : NaN);
+  const frames: FrameRunners[] = [];
+  for (let f = 0; f < o.count; f++) frames.push({ z: list.map((s) => col(s?.z, f)), normal: list.map((s) => col(s?.normal, f)), friction: list.map((s) => col(s?.friction, f)) });
+  return { names: list.map((s) => (typeof s?.name === "string" ? s.name : "")), frames };
 }
 
 /** One frame's twisted segments, in their `names`' order (tendon.npz

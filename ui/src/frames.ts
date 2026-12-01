@@ -54,7 +54,7 @@ import { decodeChunk, type Frame } from "./decode";
 import { getBinary, framesUrl, getJson, turnsUrl } from "./api";
 import { parseTurns, type CordTurns } from "./rope";
 import { parseJoints, type FrameJoints, type JointsMeta } from "./readout";
-import { decodeSprings, decodeTwists, type FrameSprings, type FrameTwists, type SpringsMeta } from "./api";
+import { decodeRunners, decodeSprings, decodeTwists, type FrameRunners, type FrameSprings, type FrameTwists, type SpringsMeta } from "./api";
 import type { PlotFrame } from "./plot";
 import { failureStatus, retryDelay, retryable, turnsWithoutJoints } from "./retry";
 
@@ -117,6 +117,18 @@ export class FrameStore {
   twistsError: string | null = null;
   private askTwists: boolean;
 
+  /** Rung K.8: the run's runners as its tendon.npz names them
+   *  (`meta.runners`, `cable:k:body:guide`, the first answer's), or null:
+   *  not known yet, none asked, or refused.  Asked in the twists' request
+   *  (`&runners=1`, rung K.7), for a run whose scene has a runner: a
+   *  sleeve's sections are laid at its runners' places, so a refusal of
+   *  the runners is asked again without them (the tubes then not drawn:
+   *  a section laid where the scene put it would be a silent lay in the
+   *  solve's place, `runnersError` says why). */
+  runnerNames: string[] | null = null;
+  runnersError: string | null = null;
+  private askRunners: boolean;
+
   constructor(
     readonly runId: string,
     readonly total: number,
@@ -125,11 +137,13 @@ export class FrameStore {
     readonly turnsFor: string[] | null = null,
     springs = false,
     twists = false,
+    runners = false,
   ) {
     this.frames = new Array<Frame | undefined>(total);
     this.springFrames = new Array<FrameSprings | undefined>(total);
     this.askSprings = springs;
     this.askTwists = twists;
+    this.askRunners = twists && runners;
     this.nChunks = Math.ceil(total / chunkFrames);
     this.chunkState = new Uint8Array(this.nChunks);
     const c0 = Math.min(Math.floor(startAt / chunkFrames), Math.max(this.nChunks - 1, 0));
@@ -173,13 +187,14 @@ export class FrameStore {
 
   /** A decoded chunk, from a fetch now or (phase 2) a live push, with
    *  its frames' turns if it has them (one a frame, from its first). */
-  add(buf: ArrayBuffer, turns: (CordTurns | null)[][] | null = null, joints: FrameJoints[] | null = null, springs: FrameSprings[] | null = null, twists: FrameTwists[] | null = null): void {
+  add(buf: ArrayBuffer, turns: (CordTurns | null)[][] | null = null, joints: FrameJoints[] | null = null, springs: FrameSprings[] | null = null, twists: FrameTwists[] | null = null, runners: FrameRunners[] | null = null): void {
     const { header, frames } = decodeChunk(buf);
     frames.forEach((f, k) => {
       const i = header.first + k;
       if (turns?.[k]) f.turns = turns[k];
       if (joints?.[k]) f.joints = joints[k];
       if (twists?.[k]) f.twists = twists[k];
+      if (runners?.[k]) f.runners = runners[k];
       if (i < this.total && this.frames[i] === undefined) {
         this.frames[i] = f;
         if (springs?.[k]) this.springFrames[i] = springs[k];
@@ -275,23 +290,38 @@ export class FrameStore {
     console.warn(`twists refused, the twisted tube not drawn: ${this.twistsError}`);
   }
 
-  /** One chunk's twisted segments (rung J.6), or null: none asked, or
-   *  refused (`refuseTwists`); a failure worth asking again fails the
-   *  chunk. */
-  private twistsOf(start: number, count: number): Promise<FrameTwists[] | null> {
+  private refuseRunners(e: unknown): void {
+    this.askRunners = false;
+    this.runnersError ??= e instanceof Error ? e.message : String(e);
+    console.warn(`runners refused, the sleeves' sections not laid: ${this.runnersError}`);
+  }
+
+  /** One chunk's twisted segments (rung J.6) and runners (rung K.8), or
+   *  null: none asked, or refused (`refuseTwists`, `refuseRunners`); a
+   *  failure worth asking again fails the chunk.  The runners ride on the
+   *  twists' request: refused, it is asked again without them. */
+  private twistsOf(start: number, count: number): Promise<{ twists: FrameTwists[] | null; runners: FrameRunners[] | null } | null> {
     if (!this.askTwists) return Promise.resolve(null);
-    return getJson(turnsUrl(this.runId, start, count, false, false, true), this.abort.signal).then(
-      (j) => {
-        const tw = decodeTwists(j);
-        if (tw && !this.twistNames) this.twistNames = tw.names;
-        return tw?.frames ?? null;
-      },
-      (e: unknown) => {
-        if (this.abort.signal.aborted || retryable(failureStatus(e))) throw e;
-        this.refuseTwists(e);
-        return null;
-      },
-    );
+    const ask = (runners: boolean): Promise<{ twists: FrameTwists[] | null; runners: FrameRunners[] | null } | null> =>
+      getJson(turnsUrl(this.runId, start, count, false, false, true, runners), this.abort.signal).then(
+        (j) => {
+          const tw = decodeTwists(j);
+          if (tw && !this.twistNames) this.twistNames = tw.names;
+          const rn = runners ? decodeRunners(j) : null;
+          if (rn && !this.runnerNames) this.runnerNames = rn.names;
+          return { twists: tw?.frames ?? null, runners: rn?.frames ?? null };
+        },
+        (e: unknown) => {
+          if (this.abort.signal.aborted || retryable(failureStatus(e))) throw e;
+          if (runners) {
+            this.refuseRunners(e);
+            return ask(false);
+          }
+          this.refuseTwists(e);
+          return null;
+        },
+      );
+    return ask(this.askRunners);
   }
 
   private refuseSprings(e: unknown): void {
@@ -320,7 +350,7 @@ export class FrameStore {
         : Promise.resolve(null);
       Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count)])
         .then(([buf, tt, tw]) => {
-          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw);
+          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null);
           this.chunkState[c] = 2;
           this.failed.delete(c);
           if (this.failing.delete(c) && this.failing.size === 0) this.error = null;

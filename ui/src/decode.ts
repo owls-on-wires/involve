@@ -52,6 +52,11 @@ export interface Frame {
    *  twists=1, rung J.5; frames.ts adds them for a run with one, rung J.6),
    *  in the store's `twistNames` order: what draws the twisted tube. */
   twists?: { angle: number[]; length: number[] };
+  /** Its runners' place along their guides (m), normal force and friction
+   *  (N) (/api/turns?runners=1, rung K.7; frames.ts adds them for a run
+   *  with a runner, rung K.8), in the store's `runnerNames` order: what
+   *  lays each runner's section of its sleeve. */
+  runners?: { z: number[]; normal: number[]; friction: number[] };
 }
 
 export interface Chunk {
