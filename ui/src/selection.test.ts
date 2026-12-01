@@ -202,6 +202,13 @@ describe("an event's Frame selects the cord or the spring it names", () => {
   it("a cord's event: the cord its mark is on", () => {
     expect(eventSelection(ev("lift/Wall", { segment: 0 }), mark(0, 3), [])).toEqual(cable(0));
   });
+  // rung J.7 (1.9.0): a twisted segment is carried by its cord, so its
+  // twist_slack (where "cord/body", as the server sends the ladder's
+  // stroke's: e2e/selection.spec.ts) selects the cord, never its body
+  it("a twist_slack event: the cord carrying the twisted segment", () => {
+    const e = { ...ev("sleeve/Ring", { segment: 0, length: 0.298985, rest: 0.300107, slack: 0.00112167 }), kind: "twist_slack" };
+    expect(eventSelection(e, { ...mark(0, 0), segment: 0, twist: 0 }, [])).toEqual(cable(0));
+  });
   it("an event naming a body alone: nothing", () => {
     expect(eventSelection(ev("B"), mark(null, 1), ["hang"])).toBeNull();
     expect(eventSelection(null, null, [])).toBeNull();
@@ -220,6 +227,23 @@ describe("the CSV export's read-out table carries the selected cable or spring (
     expect(keys).toEqual(["spring_force:0", "spring_length:0"]);
     const cols = tableColumns("readout", opts(), null, bodies, STANDARD_UNITS, keys);
     expect(cols.map((c) => c.header).slice(2)).toEqual(["hang: spring force (N)", "hang: spring length (mm)"]);
+  });
+  it("a cord carrying a twisted segment: its tension, then the twist and the twisted length (rung J.7)", () => {
+    const twisted = quantityOptions(bodies, [{ name: "lift" }], null, { names: ["hang"] }, [{ name: "lift:0", cable: "lift" }]);
+    const keys = selectionQuantities(cable(0), undefined, (j) => (j === 0 ? [0] : []));
+    expect(keys).toEqual(["tension:0", "twist_angle:0", "twist_length:0"]);
+    expect(tableColumns("readout", twisted, null, bodies, STANDARD_UNITS, keys).map((c) => c.header)).toEqual([
+      "Car: travel (mm)",
+      "Car: speed (mm/s)",
+      "lift: tension, the largest along it (N)",
+      "lift: twist (turns)",
+      "lift: twisted length (mm)",
+    ]);
+    // the twist's columns are a line's: not a body's, so not in the
+    // read-out table unless its cord is selected
+    expect(tableColumns("readout", twisted, null, bodies, STANDARD_UNITS).map((c) => c.header)).toEqual(["Car: travel (mm)", "Car: speed (mm/s)"]);
+    // a cord with no twist: its tension alone
+    expect(selectionQuantities(cable(1), undefined, (j) => (j === 0 ? [0] : []))).toEqual(["tension:1"]);
   });
   it("a body, or nothing: the bodies' columns alone, as 1.6.0's", () => {
     expect(selectionQuantities(body(0))).toEqual([]);

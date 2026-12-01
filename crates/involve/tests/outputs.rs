@@ -639,7 +639,7 @@ fn every_tendon_array_is_plotted_or_listed_with_its_reason() {
         |p: &str| std::fs::read_to_string(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
     let src = read("crates/output/src/tendon.rs");
     let mut arrays = Vec::new();
-    // rung J.4 (1.9.0): the twisted segments' arrays, which the viewer plots from rung J.7
+    // rung J.4 (1.9.0): the twisted segments' arrays, which the viewer plots since rung J.7
     for list in ["FIELDS", "SPRING_FIELDS", "TWIST_FIELDS"] {
         let (names, n) = output_list(&src, list);
         assert_eq!(names.len(), n, "tendon.rs {list}: {names:?}");
@@ -679,16 +679,15 @@ fn every_tendon_array_is_plotted_or_listed_with_its_reason() {
         .filter(|(_, why)| why.trim().len() < 12)
         .map(|(k, _)| k)
         .collect();
-    // a twisted segment's arrays (rung J.4) are not yet plotted: while they are listed, their
-    // reason names the rung that plots them, J.7, so the list says when it is to shrink
+    // a twisted segment's arrays (rung J.4) are plotted since rung J.7, each as its own
+    // quantity (plot.ts `twist_angle`, `twist_length`), the peer rule's output half: the
+    // twist is not listed as unplotted again
     let (twists, _) = output_list(&src, "TWIST_FIELDS");
     for a in &twists {
-        if let Some((_, why)) = not_plotted.iter().find(|(k, _)| k == a) {
-            assert!(
-                why.contains("not yet plotted") && why.contains("J.7"),
-                "plotted.ts: {a}'s reason does not say it is not yet plotted until J.7: {why}"
-            );
-        }
+        assert!(
+            plotted.iter().any(|(k, q)| k == a && q == a),
+            "plotted.ts: the twisted segment's {a} is not PLOTTED as its own quantity: {plotted:?}"
+        );
     }
     assert!(
         missing.is_empty() && both.is_empty() && stale.is_empty() && bare.is_empty(),

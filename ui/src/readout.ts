@@ -499,7 +499,19 @@ export interface ElementReadout {
  *  loaded), `slack` whether the tension scale reads that as slack, `length`
  *  the laid rope's (m) and its part wound on drums, `limit` its overload
  *  limit (N; null none), `scene` a scene alone (no tension). */
-export function cableReadout(o: { name: string; scene: boolean; tension: number | null; slack: boolean; length: { total: number; stored: number } | null; limit: number | null }): ElementReadout {
+export function cableReadout(o: {
+  name: string;
+  scene: boolean;
+  tension: number | null;
+  slack: boolean;
+  length: { total: number; stored: number } | null;
+  limit: number | null;
+  /** Its twisted segments at the frame (rung J.7, 1.9.0: a twisted
+   *  segment is read out with its cord, which carries it): each one's
+   *  twist (rad) and helix length (m) from the run's series, null where
+   *  not read, and its rest length at the lay. */
+  twists?: readonly { segment: number; angle: number | null; length: number | null; rest: number | null }[];
+}): ElementReadout {
   const lines: string[] = [];
   const values: ElementValue[] = [];
   if (o.scene) lines.push("tension: none in a scene alone (open its run to see it)");
@@ -516,6 +528,14 @@ export function cableReadout(o: { name: string; scene: boolean; tension: number 
     lines.push(`length${o.scene ? " as laid" : ""}: ${fmtLength(L.total)}${L.stored > 0 ? `, ${fmtLength(L.stored)} of it wound on drums` : ""}`);
   } else lines.push("length: -");
   values.push({ label: "length", value: L && Number.isFinite(L.total) ? L.total : null, fmt: (v) => fmtLength(v) });
+  for (const t of o.twists ?? []) {
+    const ok = (v: number | null): v is number => v !== null && Number.isFinite(v);
+    const turns = ok(t.angle) ? t.angle / (2 * Math.PI) : null;
+    const state = ok(t.length) && ok(t.rest) ? (t.length < t.rest ? `, slack by ${fmtLength(t.rest - t.length)}` : `, stretch ${Number((t.length / t.rest).toPrecision(4))}`) : "";
+    lines.push(`twisted segment ${t.segment}: ${turns !== null ? `${Number(turns.toPrecision(3))} ${Math.abs(turns) === 1 ? "turn" : "turns"}` : "-"}, length ${ok(t.length) ? fmtLength(t.length) : "-"}${state}`);
+    values.push({ label: `twist ${t.segment}`, value: turns, fmt: (v) => `${Number(v.toPrecision(3))} turns` });
+    values.push({ label: `twisted length ${t.segment}`, value: ok(t.length) ? t.length : null, fmt: (v) => fmtLength(v) });
+  }
   return { title: `${o.name} (cable)`, lines, values };
 }
 

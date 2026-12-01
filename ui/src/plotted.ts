@@ -9,7 +9,7 @@
 // is not.  `crates/involve/tests/outputs.rs` reads both from this file's
 // text and fails on an array of the output crate's own lists
 // (`involve_output::tendon::FIELDS`, `SPRING_FIELDS` and, since rung J.4
-// of 1.9.0, `TWIST_FIELDS`) in neither, or a
+// of 1.9.0, `TWIST_FIELDS`, plotted since rung J.7) in neither, or a
 // name here that is no array; `plotted.test.ts` holds `PLOTTED`'s kinds to
 // what `quantityOptions` offers.  So the next kind's arrays (a torsion
 // spring's, a damper's) cannot enter tendon.npz unseen.
@@ -24,8 +24,10 @@ import type { Quantity } from "./plot";
  *  tension is read from the frames (each segment's, the most along the
  *  cord: the same numbers, as float32); a body's coordinate and speed
  *  from its poses, the speed at the run's ends the solver's rate (`v`,
- *  readout.ts); a drive, a stop's force and a spring's force and length
- *  from `/api/turns` (`joints=1`, `springs=1`), the file's own numbers. */
+ *  readout.ts); a drive, a stop's force, a spring's force and length and
+ *  (rung J.7, 1.9.0) a twisted segment's twist angle and helix length
+ *  from `/api/turns` (`joints=1`, `springs=1`, `twists=1`), the file's own
+ *  numbers. */
 export const PLOTTED = {
   tension: "tension",
   q: "coordinate",
@@ -34,6 +36,8 @@ export const PLOTTED = {
   stop_force: "stop",
   spring_force: "spring_force",
   spring_length: "spring_length",
+  twist_angle: "twist_angle",
+  twist_length: "twist_length",
 } as const satisfies Record<string, Quantity["kind"]>;
 
 /** An array the plot does not show, and why. */
@@ -48,6 +52,4 @@ export const NOT_PLOTTED: Readonly<Record<string, string>> = {
   stop_gap: "a stop's gap: the bodies' poses show it in the view; the plot shows the stop's force, the reading a stop is judged by",
   friction: "a joint friction row's force: a row (meta.friction's body|parent) is no element the viewer lists or chooses",
   energy: "the run's energy record: the whole mechanism's bookkeeping, read for analysis (docs/outputs.md, Reading the balance), not an element's quantity",
-  twist_angle: "a twisted segment's twist angle: not yet plotted; rung J.7 of 1.9.0 makes it a plot quantity and a CSV column, after the viewer draws the twisted tube (J.5, J.6)",
-  twist_length: "a twisted segment's helix length: not yet plotted; rung J.7 of 1.9.0 makes it a plot quantity and a CSV column, after the viewer draws the twisted tube (J.5, J.6)",
 };

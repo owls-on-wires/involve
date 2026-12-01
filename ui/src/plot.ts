@@ -42,7 +42,21 @@ export type Quantity =
   | { kind: "drive"; body: number; dof: number }
   | { kind: "stop"; stop: number }
   | { kind: "spring_force"; spring: number }
-  | { kind: "spring_length"; spring: number };
+  | { kind: "spring_length"; spring: number }
+  | { kind: "twist_angle"; twist: number }
+  | { kind: "twist_length"; twist: number };
+
+/** A twisted segment as the plot names it (rung J.7, 1.9.0): its cord's
+ *  name, in the run's series order (tendon.npz `meta.twists`, the store's
+ *  `twistNames`), matched to `/api/nodes?twists=1` by its name. */
+export interface PlotTwist {
+  name: string;
+  cable: string;
+}
+
+/** Radians a turn: the twist angle (tendon.npz `twist_angle`, rad) is
+ *  plotted in turns, as the tube's tooltip says it (twist.ts twistTip). */
+export const RAD_PER_TURN = 2 * Math.PI;
 
 export interface QuantityOption {
   key: string;
@@ -64,6 +78,9 @@ export function quantityKey(q: Quantity): string {
     case "spring_force":
     case "spring_length":
       return `${q.kind}:${q.spring}`;
+    case "twist_angle":
+    case "twist_length":
+      return `${q.kind}:${q.twist}`;
   }
 }
 
@@ -87,10 +104,12 @@ export function menuKey(opts: readonly QuantityOption[]): string {
 
 /** The menu: every cord's tension, then where the run's springs are
  *  known (`springs`, null: none, or the server refused them; rung F.6)
- *  each spring's force and length, every moving body's coordinate and
+ *  each spring's force and length, where its twisted segments are known
+ *  (`twists`, the series' order; rung J.7) each one's twist and helix
+ *  length after its cord's peers, every moving body's coordinate and
  *  speed, and where the run's joints are known (`meta`, null: none) each
  *  driven body's drive and each stop's force. */
-export function quantityOptions(bodies: JointBody[], cables: { name: string }[], meta: JointsMeta | null, springs: SpringsMeta | null = null): QuantityOption[] {
+export function quantityOptions(bodies: JointBody[], cables: { name: string }[], meta: JointsMeta | null, springs: SpringsMeta | null = null, twists: readonly PlotTwist[] | null = null): QuantityOption[] {
   const out: QuantityOption[] = [];
   const add = (quantity: Quantity, label: string): void => {
     out.push({ key: quantityKey(quantity), label, quantity });
@@ -103,6 +122,13 @@ export function quantityOptions(bodies: JointBody[], cables: { name: string }[],
   springs?.names.forEach((name, k) => {
     add({ kind: "spring_force", spring: k }, `${name}: spring force, ${F}`);
     add({ kind: "spring_length", spring: k }, `${name}: spring length, ${coordinateUnit("slide")}`);
+  });
+  // a twisted segment by its cord's name (rung J.7: it is carried by its
+  // cord, which names it everywhere in the viewer), its twist in turns and
+  // its helix length in the settings' length, as a spring's
+  twists?.forEach((t, k) => {
+    add({ kind: "twist_angle", twist: k }, `${t.cable}: twist, turns`);
+    add({ kind: "twist_length", twist: k }, `${t.cable}: twisted length, ${coordinateUnit("slide")}`);
   });
   bodies.forEach((b, i) => {
     if (!hasJoint(b.kind)) return;
@@ -136,6 +162,10 @@ export interface PlotFrame {
   /** Its springs' force (N) and length (m), in the store's `springsMeta`
    *  order (/api/turns?springs=1, rung F.6; frames.ts `plotFrame`). */
   springs?: FrameSprings;
+  /** Its twisted segments' twist angle (rad) and helix length (m), in the
+   *  store's `twistNames` order (/api/turns?twists=1, rung J.6; decode.ts
+   *  Frame's own field, rung J.7 plots it). */
+  twists?: { angle: ArrayLike<number>; length: ArrayLike<number> };
 }
 
 /** The value of `q` at frame `i` (in the units shown), or null when the
@@ -187,6 +217,14 @@ export function valueAt(
     }
     case "spring_length": {
       const v = f?.springs?.length[q.spring];
+      return typeof v === "number" && Number.isFinite(v) ? shownCoordinate("slide", v) : null;
+    }
+    case "twist_angle": {
+      const v = f?.twists?.angle[q.twist];
+      return typeof v === "number" && Number.isFinite(v) ? v / RAD_PER_TURN : null;
+    }
+    case "twist_length": {
+      const v = f?.twists?.length[q.twist];
       return typeof v === "number" && Number.isFinite(v) ? shownCoordinate("slide", v) : null;
     }
   }
@@ -301,7 +339,10 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
     case "spring_force":
       return formatNewtons(v);
     case "spring_length":
+    case "twist_length":
       return `${fmtNumber(v, "slide")} ${coordinateUnit("slide")}`;
+    case "twist_angle":
+      return `${fmtNumber(v)} ${Math.abs(v) === 1 ? "turn" : "turns"}`;
     case "drive":
       return fmtDrive(bodies[q.body]?.kind ?? "hinge", v);
     case "coordinate":
@@ -352,7 +393,12 @@ export function quantityScale(q: Quantity, bodies: JointBody[], s: RunScale, val
       dim = force;
       break;
     case "spring_length":
+    case "twist_length":
       dim = shownCoordinate("slide", size);
+      break;
+    case "twist_angle":
+      // a twist has no size the run's give it: its own values say
+      dim = 0;
       break;
   }
   let own = 0;
@@ -404,20 +450,36 @@ export interface PlotLimit {
  *  length (the owner's ruling on F.6's attempt 1, as the cord's limit):
  *  its travel, `min_length` and `max_length` where the scene gives them,
  *  what `spring_travel` judges, in the settings' length as the strip's
- *  values are.  A spring's force: none (no rating judges it), and none for
- *  the other quantities.  `springs` the scene's (api.ts SpringInfo, the
+ *  values are.  A twisted segment's helix length (rung J.7, 1.9.0): its
+ *  rest length, under which the fabric is slack (what `twist_slack`
+ *  judges), and its stretch bound `max_stretch` times that where the
+ *  scene declares one (what the design check judges).  A spring's force
+ *  and a twist angle: none (no rating judges them), and none for the
+ *  other quantities.  `springs` the scene's (api.ts SpringInfo, the
  *  fields used), matched by name to `springsMeta`, whose order the
- *  quantity's index is in. */
+ *  quantity's index is in; `twists` the twisted segments' rest length and
+ *  bound in the series' order (`PlotTwist`'s). */
 export function plotLimits(
   q: Quantity,
   cables: readonly { break_load: number | null; safety_factor: number | null }[],
   springs: readonly { name: string; min_length: number | null; max_length: number | null }[],
   springsMeta: SpringsMeta | null,
+  twists: readonly { rest_length: number | null; max_stretch: number | null }[] = [],
 ): PlotLimit[] {
   if (q.kind === "tension") {
     const c = cables[q.cable];
     const lim = c ? overloadLimit(c) : null;
     return lim === null ? [] : [{ value: lim, label: `limit ${formatNewtons(lim)}`, lower: false }];
+  }
+  if (q.kind === "twist_length") {
+    const t = twists[q.twist];
+    const rest = t?.rest_length ?? null;
+    if (rest === null || !Number.isFinite(rest)) return [];
+    const at = (m: number): number => shownCoordinate("slide", m);
+    const out: PlotLimit[] = [{ value: at(rest), label: `rest ${fmtValue(q, at(rest), [])}: slack under it`, lower: true }];
+    const s = t?.max_stretch ?? null;
+    if (s !== null && Number.isFinite(s)) out.push({ value: at(rest * s), label: `max_stretch ${s}: ${fmtValue(q, at(rest * s), [])}`, lower: false });
+    return out;
   }
   if (q.kind !== "spring_length") return [];
   const name = springsMeta?.names[q.spring];

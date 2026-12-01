@@ -1,3 +1,4 @@
+import { fmtLength } from "./units";
 import { describe, expect, it } from "vitest";
 import { elementCompareLines } from "./compare";
 import { setUnits, units } from "./units";
@@ -163,6 +164,18 @@ describe("a cable's read-out (rung F.8)", () => {
     const n = cableReadout({ name: "c", scene: false, tension: null, slack: false, length: { total: 1, stored: 0 }, limit: 10 });
     expect(n.lines[0]).toBe("tension, the most along it: - (not loaded yet)");
     expect(n.lines[1]).toBe("overload limit: 10.0 N");
+  });
+  // rung J.7 (1.9.0): a twisted segment is read out with its cord
+  it("a cord carrying a twisted segment: its twist in turns, its helix length and its slack or stretch", () => {
+    const TAU = 2 * Math.PI;
+    const slack = cableReadout({ name: "sleeve", scene: false, tension: 0, slack: true, length: { total: 0.28, stored: 0 }, limit: null, twists: [{ segment: 0, angle: 2.5 * TAU, length: 0.28, rest: 0.3 }] });
+    expect(slack.lines[2]).toBe(`twisted segment 0: 2.5 turns, length ${fmtLength(0.28)}, slack by ${fmtLength(0.3 - 0.28)}`);
+    expect(slack.values.map((v) => v.label)).toEqual(["tension", "length", "twist 0", "twisted length 0"]);
+    expect(slack.values[2]!.value).toBeCloseTo(2.5, 12);
+    const taut = cableReadout({ name: "sleeve", scene: false, tension: 30, slack: false, length: { total: 0.4, stored: 0 }, limit: null, twists: [{ segment: 0, angle: TAU / 4, length: 0.4, rest: 0.3 }] });
+    expect(taut.lines[2]).toBe(`twisted segment 0: 0.25 turns, length ${fmtLength(0.4)}, stretch 1.333`);
+    const unread = cableReadout({ name: "sleeve", scene: false, tension: null, slack: false, length: null, limit: null, twists: [{ segment: 0, angle: null, length: null, rest: null }] });
+    expect(unread.lines[2]).toBe("twisted segment 0: -, length -");
   });
   it("a scene alone: no tension, the length as laid", () => {
     const r = cableReadout({ name: "c", scene: true, tension: null, slack: false, length: { total: 0.1, stored: 0 }, limit: 10 });

@@ -156,12 +156,20 @@ export function plotDefault(sel: Selection | null, springPlotIndex: (k: number) 
 }
 
 /** The quantities of the plot's menu a selection reads out over the run
- *  (their keys): a cord's tension, a spring's force and length, a body's
- *  none (its own are every body's read-out already).  The read-out table
- *  of the CSV export carries them (export.ts, tableColumns). */
-export function selectionQuantities(sel: Selection | null, springPlotIndex: (k: number) => number | null = (k) => k): string[] {
+ *  (their keys): a cord's tension, and its twisted segments' twist and
+ *  helix length (rung J.7, 1.9.0: a twisted segment is carried by its
+ *  cord, selected as it; `twistPlotIndices` maps a cord's index to its
+ *  twisted segments' in the plot's series, none where it has none or the
+ *  series does not name them); a spring's force and length; a body's none
+ *  (its own are every body's read-out already).  The read-out table of the
+ *  CSV export carries them (export.ts, tableColumns). */
+export function selectionQuantities(sel: Selection | null, springPlotIndex: (k: number) => number | null = (k) => k, twistPlotIndices: (cable: number) => readonly number[] = () => []): string[] {
   if (!sel) return [];
-  if (sel.kind === "cable") return [quantityKey({ kind: "tension", cable: sel.index })];
+  if (sel.kind === "cable")
+    return [
+      quantityKey({ kind: "tension", cable: sel.index }),
+      ...twistPlotIndices(sel.index).flatMap((k) => [quantityKey({ kind: "twist_angle", twist: k }), quantityKey({ kind: "twist_length", twist: k })]),
+    ];
   if (sel.kind === "spring") {
     const k = springPlotIndex(sel.index);
     return k === null ? [] : [quantityKey({ kind: "spring_force", spring: k }), quantityKey({ kind: "spring_length", spring: k })];
@@ -223,7 +231,8 @@ export function revealScroll(row: { top: number; bottom: number }, box: { top: n
 /** What framing an event selects: the spring its `spring` value names (the
  *  one value that names a spring: `spring_travel`, crates/monitors
  *  route.rs, whose `where` is the spring's body), else the cord its mark is
- *  on (eventmark.ts), else nothing.  An event that names only a body (a
+ *  on (eventmark.ts; a `twist_slack` names its twisted segment's cord, which
+ *  carries it, rung J.7), else nothing.  An event that names only a body (a
  *  stop's, a joint's) selects nothing: framing it boxes the body, as
  *  before.  `where` is never matched against the springs' names: a name is
  *  unique only within its own kind (validate.rs, duplicate, per list), so a

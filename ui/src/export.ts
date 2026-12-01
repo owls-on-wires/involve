@@ -59,7 +59,11 @@ export function columnUnit(q: Quantity, bodies: readonly JointBody[], u: Units):
     case "spring_force":
       return F;
     case "spring_length":
+    case "twist_length":
       return coordinateUnit("slide");
+    case "twist_angle":
+      // rung J.7: in turns, as the plot and the tube's tooltip say it
+      return "turns";
     case "drive":
       return isLinear(bodies[q.body]?.kind ?? "") ? F : F === "lbf" ? "lbf in" : "N m";
     case "coordinate":
@@ -101,10 +105,16 @@ export function column(o: QuantityOption, bodies: readonly JointBody[], u: Units
   return { quantity: q, header: `${name} (${unit})`, unit, convert };
 }
 
+/** The quantities of a line (a cord, a spring, a cord's twisted segment):
+ *  the read-out table carries them only for the line selected. */
+export const LINE_KINDS: readonly Quantity["kind"][] = ["tension", "spring_force", "spring_length", "twist_angle", "twist_length"];
+
 /** What a table holds: the plotted quantity (a spring's force or length
- *  too, rung F.6), or every body's read-out (every quantity of the plot's
- *  menu but the cords' tensions and the springs': a body's, as 1.6.0's),
- *  and since rung F.8 the selected cable's or spring's after them. */
+ *  too, rung F.6; a twisted segment's twist or length, rung J.7), or every
+ *  body's read-out (every quantity of the plot's menu but the lines': the
+ *  cords' tensions, the springs' and the twists', a body's, as 1.6.0's),
+ *  and since rung F.8 the selected cable's or spring's after them (a
+ *  cable's with its twist's, rung J.7). */
 export type TableKind = "plot" | "readout";
 
 /** The columns of a table of `kind` from the plot's menu `opts`, the
@@ -114,7 +124,7 @@ export type TableKind = "plot" | "readout";
  *  and length), which the read-out table carries after the bodies' as the
  *  card reads them out (rung F.8). */
 export function tableColumns(kind: TableKind, opts: readonly QuantityOption[], plotted: string | null, bodies: readonly JointBody[], u: Units, selected: readonly string[] = [], colourOf: ColourOf = () => null): Column[] {
-  const ofLine = (o: QuantityOption): boolean => o.quantity.kind === "tension" || o.quantity.kind === "spring_force" || o.quantity.kind === "spring_length";
+  const ofLine = (o: QuantityOption): boolean => LINE_KINDS.includes(o.quantity.kind);
   const chosen =
     kind === "plot"
       ? opts.filter((o) => o.key === plotted)

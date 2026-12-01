@@ -1,13 +1,14 @@
 // plotted.ts's PLOTTED held to the plot's menu (rung F.6): every kind of
 // quantity the menu can offer is the kind PLOTTED names for an array, and
 // every kind PLOTTED names is offered, on a run that has each element
-// (a cord, a slide, a driven hinge, a stop, a spring).  The other half, every
+// (a cord, a slide, a driven hinge, a stop, a spring and, since rung J.7 of
+// 1.9.0, a twisted segment, carried by its cord).  The other half, every
 // tendon.npz array in PLOTTED or NOT_PLOTTED, is the Rust test
 // `every_tendon_array_is_plotted_or_listed_with_its_reason`
 // (crates/involve/tests/outputs.rs), which reads the output crate's lists.
 import { describe, expect, it } from "vitest";
 import { NOT_PLOTTED, PLOTTED } from "./plotted";
-import { quantityOptions, valueAt } from "./plot";
+import { RAD_PER_TURN, quantityOptions, valueAt } from "./plot";
 import type { JointBody } from "./readout";
 
 const bodies: JointBody[] = [
@@ -19,10 +20,12 @@ const meta = {
   dofs: [{ body: "Car", driven: false }, { body: "Arm", driven: true }],
   stops: [{ name: "Frame.buffer|Car.floor", body_a: "Frame", body_b: "Car" }],
 };
+/** The twisted segment, named as the series names it and by its cord. */
+const twists = [{ name: "rope:0", cable: "rope" }];
 
 describe("PLOTTED against the plot's menu (F.6)", () => {
   it("offers exactly the kinds PLOTTED names, on a run with every element", () => {
-    const offered = new Set(quantityOptions(bodies, [{ name: "rope" }], meta, { names: ["hang"] }).map((o) => o.quantity.kind));
+    const offered = new Set(quantityOptions(bodies, [{ name: "rope" }], meta, { names: ["hang"] }, twists).map((o) => o.quantity.kind));
     expect([...offered].sort()).toEqual([...new Set(Object.values(PLOTTED))].sort());
   });
   it("maps each array to the kind whose option shows that array's element", () => {
@@ -38,8 +41,11 @@ describe("PLOTTED against the plot's menu (F.6)", () => {
       stop_force: { key: "stop:0", words: /^stop Frame\.buffer\|Car\.floor: force\b/ },
       spring_force: { key: "spring_force:0", words: /^hang: spring force\b/ },
       spring_length: { key: "spring_length:0", words: /^hang: spring length\b/ },
+      // rung J.7: by its cord's name, the cord carrying it
+      twist_angle: { key: "twist_angle:0", words: /^rope: twist, turns$/ },
+      twist_length: { key: "twist_length:0", words: /^rope: twisted length, mm$/ },
     };
-    const opts = quantityOptions(bodies, [{ name: "rope" }], meta, { names: ["hang"] });
+    const opts = quantityOptions(bodies, [{ name: "rope" }], meta, { names: ["hang"] }, twists);
     for (const [array, kind] of Object.entries(PLOTTED)) {
       const want = shows[array as keyof typeof PLOTTED];
       const o = opts.find((x) => x.key === want.key);
@@ -52,6 +58,15 @@ describe("PLOTTED against the plot's menu (F.6)", () => {
     const at = (k: string): number | null => valueAt(opts.find((x) => x.key === k)!.quantity, 0, 1, () => frame, () => 0, bodies);
     expect(at(shows.spring_force.key)).toBe(3.5);
     expect(at(shows.spring_length.key)).toBeCloseTo(250, 12); // mm, the settings' default
+    // and each twist array from its own column of the twists' series: the
+    // angle in turns (rad over RAD_PER_TURN), the length in mm
+    const twisted = { X: [], angle: [], cables: [], twists: { angle: [3 * RAD_PER_TURN], length: [0.125] } };
+    const tw = (k: string): number | null => valueAt(opts.find((x) => x.key === k)!.quantity, 0, 1, () => twisted, () => 0, bodies);
+    expect(tw(shows.twist_angle.key)).toBeCloseTo(3, 12);
+    expect(tw(shows.twist_length.key)).toBeCloseTo(125, 12);
+    // a frame without the series is a gap, never a zero
+    expect(valueAt({ kind: "twist_angle", twist: 1 }, 0, 1, () => twisted, () => 0, bodies)).toBeNull();
+    expect(valueAt({ kind: "twist_length", twist: 0 }, 0, 1, () => frame, () => 0, bodies)).toBeNull();
   });
   it("lists every unplotted array with a reason, and none in both tables", () => {
     for (const [k, why] of Object.entries(NOT_PLOTTED)) {
