@@ -468,7 +468,7 @@ pub struct TooManyTwists {
 /// and index, its surface (the twist's `point`, `axis` and `radius` as the
 /// scene writes them, in the first node's body's frame), its laid `turns`,
 /// its `max_stretch` (null when the scene gives none), its rest length at
-/// the lay ([`twist_rest_lengths`]; null when the model refuses the scene)
+/// the lay (`twist_rest_lengths`; null when the model refuses the scene)
 /// and its cord's `color` (null when the scene gives none): what the app
 /// draws the twisted tube from, a twist having no colour of its own.
 ///
