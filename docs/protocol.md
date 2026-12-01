@@ -61,8 +61,8 @@ listed.
 | `GET /api/mesh?run=ID&body=NAME&faces=B` | the body's mesh (`IVM1`, below) at no more than B faces (default `display_faces`, 50 000; `0` = as written), header `X-Involve-Faces` |
 | `GET /api/events?run=ID[&cords=1]` | `{events: [{t, kind, cable, body, where, values: {k: v}}]}` from events.csv. `cords=1` (rung M.4a, an addition within protocol 1) adds a last field to each event, `cord`: the tendon cord its `where` names (the first of `where`'s parts that is one of the scene's `tendons.cables`), or null. A tendon run's cords are not the scene's top-level `cables`, so its events' `cable` is null and the cord was left in `where` for the app to find; `cable` keeps that meaning. `cords` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `cords=0`, the answer is byte for byte what it was. Bounded as the plain answer is (events.csv at most 64 MiB) |
 | `GET /api/summary?run=ID` | summary.md, text |
-| `GET /api/nodes?run=ID&bends=1[&springs=1][&looks=1][&twists=1]` | the scene's tendon cords with their nodes, each in its body's frame (below) - an addition within protocol 1 (rung N.4); `bends=1` adds each via's `bend_radius` (rung N.3; without it, or with `bends=0`, the answer is N.4's byte for byte). `springs=1` (rung E.3, an addition within protocol 1) adds a last field, `springs`: the scene's linear springs (`tendons.springs`) with their ends, stiffness, damping, travel and rest length at the lay (below). `springs` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `springs=0`, the answer is byte for byte what it was. Bounded as the turns are: the springs' answer holds at most 1,048,576 values (each number, name and null of it), and a scene whose springs would take more (the format sets no count of springs, and a loose scene file's size is not bounded) is 422 naming `springs`, its count of springs, the values and the cap; asked without `springs` it answers as before. `looks=1` with `springs=1` (rung F.4, 1.7.0, an addition within protocol 1) adds to each spring, after `max_length`, the scene's `diameter`, `wire_diameter`, `turns` and `color` (each null where the scene leaves it out), counted in the same cap; `looks` is read as `bends` is (422 naming it otherwise); without it, with `looks=0`, or without `springs` (there is then no spring to add them to), the answer is byte for byte what it was. `twists=1` (rung J.5, 1.9.0, an addition within protocol 1) adds a last field, `twists` (after `springs` when both are asked): the scene's twisted segments with their cords, bodies, surface, laid turns, `max_stretch`, rest length at the lay and their cord's colour (below); read as `bends` is (422 naming `twists` otherwise); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `twists`, its count of twisted segments, the values and the cap; without it, or with `twists=0`, the answer is byte for byte what it was |
-| `GET /api/turns?run=ID&start=I&count=N[&joints=1][&springs=1][&twists=1]` | each tendon cord's wrap angles and drums' wound lengths for frames I .. I+N-1, read from the run's `tendon.npz` (below) - an addition within protocol 1 (rung N.3); `count` defaults to, and is capped at, as many frames as fit in 1,048,576 values (clamped to the run; with `joints=1` the joints' values count too); 416 if I is past the end; 404 for a scene alone or a run with no `tendon.npz`; 422 naming the file if it is not a tendon.npz of this scene's cords. `joints=1` (rung N.6) adds each moving body's drive and each stop's force over the same frames (below); `joints` is read as `bends` is, a whole number with any value above 0 meaning 1 (422 naming it if it is not a whole number 0 or more: `-1`, `x`, empty); 422 naming the file if the file's `dofs` and `stops` are not the scene's joints. Without it the answer is byte for byte what it was. `rates=1` with `joints=1` (rung M.6) adds each moving body's `rate` (below), read as `joints` is and refused by name as it is; its values count toward the cap too; without it, or without `joints`, the answer is byte for byte what it was. `springs=1` (rung F.4, 1.7.0) adds a last field, `springs`: each linear spring's force and length over the same frames, from the file's `spring_force` and `spring_length` (below), after `joints` when both are asked; read as `joints` is and refused by name as it is (422 naming `springs`); 422 naming the file if its `meta.springs` are not the scene's springs; its values (two a spring a frame) count toward the cap; without it, or with `springs=0`, the answer is byte for byte what it was. `twists=1` (rung J.5, 1.9.0) adds a last field, `twists`: each twisted segment's twist angle and helix length over the same frames, from the file's `twist_angle` and `twist_length` (below), after `springs` when both are asked; read as `joints` is and refused by name as it is (422 naming `twists`); 422 naming the file if its `meta.twists` are not the scene's twisted segments; its values (two a twisted segment a frame) count toward the cap; without it, or with `twists=0`, the answer is byte for byte what it was |
+| `GET /api/nodes?run=ID&bends=1[&springs=1][&looks=1][&twists=1]` | the scene's tendon cords with their nodes, each in its body's frame (below) - an addition within protocol 1 (rung N.4); `bends=1` adds each via's `bend_radius` (rung N.3; without it, or with `bends=0`, the answer is N.4's byte for byte). `springs=1` (rung E.3, an addition within protocol 1) adds a last field, `springs`: the scene's linear springs (`tendons.springs`) with their ends, stiffness, damping, travel and rest length at the lay (below). `springs` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `springs=0`, the answer is byte for byte what it was. Bounded as the turns are: the springs' answer holds at most 1,048,576 values (each number, name and null of it), and a scene whose springs would take more (the format sets no count of springs, and a loose scene file's size is not bounded) is 422 naming `springs`, its count of springs, the values and the cap; asked without `springs` it answers as before. `looks=1` with `springs=1` (rung F.4, 1.7.0, an addition within protocol 1) adds to each spring, after `max_length`, the scene's `diameter`, `wire_diameter`, `turns` and `color` (each null where the scene leaves it out), counted in the same cap; `looks` is read as `bends` is (422 naming it otherwise); without it, with `looks=0`, or without `springs` (there is then no spring to add them to), the answer is byte for byte what it was. `twists=1` (rung J.5, 1.9.0, an addition within protocol 1) adds a last field, `twists` (after `springs` when both are asked): the scene's twisted segments with their cords, bodies, surface, laid turns, `max_stretch`, rest length at the lay and their cord's colour (below); read as `bends` is (422 naming `twists` otherwise); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `twists`, its count of twisted segments, the values and the cap; without it, or with `twists=0`, the answer is byte for byte what it was. Since rung K.7 (1.10.0, an addition within protocol 1) a `runner` node answers as one, with its guide and its laid place, `twists` lists a sleeve's every twisted segment, and a runner and a twisted segment give their `bears_on`, each only in a scene that has them (below): every other scene's answer is byte for byte what it was |
+| `GET /api/turns?run=ID&start=I&count=N[&joints=1][&springs=1][&twists=1][&runners=1]` | each tendon cord's wrap angles and drums' wound lengths for frames I .. I+N-1, read from the run's `tendon.npz` (below) - an addition within protocol 1 (rung N.3); `count` defaults to, and is capped at, as many frames as fit in 1,048,576 values (clamped to the run; with `joints=1` the joints' values count too); 416 if I is past the end; 404 for a scene alone or a run with no `tendon.npz`; 422 naming the file if it is not a tendon.npz of this scene's cords. `joints=1` (rung N.6) adds each moving body's drive and each stop's force over the same frames (below); `joints` is read as `bends` is, a whole number with any value above 0 meaning 1 (422 naming it if it is not a whole number 0 or more: `-1`, `x`, empty); 422 naming the file if the file's `dofs` and `stops` are not the scene's joints. Without it the answer is byte for byte what it was. `rates=1` with `joints=1` (rung M.6) adds each moving body's `rate` (below), read as `joints` is and refused by name as it is; its values count toward the cap too; without it, or without `joints`, the answer is byte for byte what it was. `springs=1` (rung F.4, 1.7.0) adds a last field, `springs`: each linear spring's force and length over the same frames, from the file's `spring_force` and `spring_length` (below), after `joints` when both are asked; read as `joints` is and refused by name as it is (422 naming `springs`); 422 naming the file if its `meta.springs` are not the scene's springs; its values (two a spring a frame) count toward the cap; without it, or with `springs=0`, the answer is byte for byte what it was. `twists=1` (rung J.5, 1.9.0) adds a last field, `twists`: each twisted segment's twist angle and helix length over the same frames, from the file's `twist_angle` and `twist_length` (below), after `springs` when both are asked; read as `joints` is and refused by name as it is (422 naming `twists`); 422 naming the file if its `meta.twists` are not the scene's twisted segments; its values (two a twisted segment a frame) count toward the cap; without it, or with `twists=0`, the answer is byte for byte what it was. `runners=1` (rung K.7, 1.10.0) adds a last field, `runners`: each runner's place along its guide, normal force and friction over the same frames, from the file's `runner_z`, `runner_normal` and `runner_friction` (below), after `twists` when both are asked; read as `joints` is and refused by name as it is (422 naming `runners`); 422 naming the file if its `meta.runners` are not the scene's runners; its values (three a runner a frame) count toward the cap, its three arrays within `VIEW_FIELDS_MAX` bytes; without it, or with `runners=0`, the answer is byte for byte what it was |
 | `GET /api/status` | the server's bounds and load (rung V.5; not cached): `{involve, commit, protocol, requests: {in_flight, answer_s}, mesh_cache: {entries, bytes, limit, disk, corrupt_removed}, decimation: {jobs, running, faces, faces_limit, waiting, queue, wait_s, timeout_s, refused}, limits: {...}}` - an addition within protocol 1; `involve` is the binary's version and `commit` the commit it was built from (rung N.7; `unknown` when the build had none), as `involve version` prints them: the app's title shows both |
 | `GET /api/docs` | the generated OpenAPI page |
 | `GET /` | the web app (`ui/dist`, compiled into the binary), or a placeholder if it is not built |
@@ -167,7 +167,7 @@ so it is left for the owner's ruling.
 
 ```
 { cables: [{name, diameter,                     # tendons.cables, in order (none: a particle scene)
-            nodes: [{type, body, body_index,    # "end" | "via" | "wrap" | "drum"; the body by name and index
+            nodes: [{type, body, body_index,    # "end" | "via" | "wrap" | "drum" | "runner" (K.7); the body by name and index
                      point,                     # body frame, m
                      normal?,                   # end, via: the hole's axis, if the scene gives one
                      turns?,                    # via, wrap
@@ -176,9 +176,46 @@ so it is left for the owner's ruling.
                                                 #   solver's perpendicular), the cord's centre radius
                      pitch?, anchor?, z?,       # drum: as the scene writes them
                      wound?,                    # drum: as written (an angle in rad, 1.1.0's N.0 finding 1)
-                     psi?}]}],                  # drum: the take-off's angle from the anchor at the lay (rad)
-  exact }                                       # false: the model refused the scene; psi is null
+                     psi?,                      # drum: the take-off's angle from the anchor at the lay (rad)
+                     guide?, z?,                # runner (rung K.7): below
+                     bears_on?}]}],             # runner, only in a scene that names a bears_on: below
+  exact }                                       # false: the model refused the scene; psi and a runner's z are null
 ```
+
+**A runner** (rung K.7, 1.10.0; `docs/model.md`). A runner node is a
+cord's inner node that is not fixed to a point of its body: it slides
+along a `cylinder` guide of it, with Coulomb friction, its place along
+the guide's axis one of the solver's unknowns. It answers `type:
+"runner"`, its `body`, `body_index` and `point` (where the scene lays it,
+in the body's frame) as every node, and then:
+
+```
+  guide: {name,                                 # the guide's name in bodies[].guides
+          axis,                                 # its axis, unit (the scene's made unit, as the solver takes it)
+          point,                                # a point of the axis (m, body frame): z is measured from it
+          radius,                               # the cylinder's radius (m)
+          z0, z1},                              # the track's ends along the axis from point (m)
+  z,                                            # its place along the axis at the lay (m): the model's own,
+                                                #   the node's point projected on the axis; null when exact is false
+  bears_on?: [{cable, cable_index, node}]       # the other cords' nodes its pressure bears on (below)
+```
+
+The guide's numbers are the scene's (`bodies[].guides[]`), in the
+runner's body's frame, placed as that body's mesh is. At a frame the
+runner stands at `point + z axis` on the axis, its place from the run's
+`/api/turns?runners=1`; its angle about the axis is not drawn from it (the
+fibres are the twisted segments', below). A node of any other type
+answers as before, and a scene with no runner answers byte for byte what
+it did.
+
+**`bears_on`** (rung K.7): a runner or a twisted segment whose pressure on
+its core bears on another cord's `via` or `wrap` on the same body (the
+scene's `bears_on`, `docs/model.md`) lists those nodes, each by its
+cord's name, its cord's index in `cables` and the node's index in that
+cord's route. The field is given on every runner node and every entry of
+`twists` (an empty list where it names none) **only when the scene names
+a `bears_on` anywhere**; in any other scene neither has the field, so its
+answer is byte for byte what it was.
 
 With `bends=1` every via also has `bend_radius`: the radius of the
 cord's centre line round the edge or rim guide the scene puts at it
@@ -221,24 +258,29 @@ With `twists=1` (rung J.5, 1.9.0) the answer has a last field, after
 `springs` when both are asked:
 
 ```
-  twists: [{name,                               # "cable:0": tendon.npz meta.twists' name for it
-            cable, cable_index, segment,        # its cord by name and index in tendons.cables; the segment (0)
+  twists: [{name,                               # "cable:k": tendon.npz meta.twists' name for it
+            cable, cable_index, segment,        # its cord by name and index in tendons.cables; the segment k
             body, body_index,                   # the first node's body: the twist's surface is in its frame
             body_b, body_b_index,               # the second node's body
             point, axis, radius,                # the surface (m; the axis not unit), as the scene writes them
             turns,                              # n0, the turns laid at the scene's pose (may be a fraction)
             max_stretch,                        # the design check's bound on length over rest length, or null
             rest_length,                        # L0 at the lay (m), or null (below)
-            color}]                             # the cord's "#rrggbb", or null
+            color,                              # the cord's "#rrggbb", or null
+            bears_on?}]                         # only in a scene that names a bears_on (rung K.7, above)
 ```
 
 A twisted segment is a cord's segment whose length is the helix between
 its two nodes, P = sqrt(S^2 + (r theta)^2): S the reach between the
 nodes' points along the axis, r the `radius`, theta the twist angle (2 pi
 `turns` at the lay, then as the run's `/api/turns?twists=1` gives it;
-`docs/model.md`). The first release twists only a cord of two `end`
-nodes, so `segment` is 0 and the cord's nodes in `cables` are its two
-ends. The surface (`point`, `axis`, `radius`) is a cylinder in the first
+`docs/model.md`). 1.9.0 twists only a cord of two `end` nodes, so
+`segment` is 0 and the cord's nodes in `cables` are its two ends. Since
+rung K.7 (1.10.0) a sleeve, a route of twisted segments over runners,
+lists each of its segments, `segment` k the one its node k starts (between
+nodes k and k + 1, named `cable:k` as `tendon.npz` names it), cord by cord
+and each in route order; its surface is its runners' guide, given as the
+scene's twist on its `end` gives it. The surface (`point`, `axis`, `radius`) is a cylinder in the first
 node's body's frame, placed as that body's mesh is; the app draws the
 segment as a tube on it between the nodes, its fibres at the frame's
 angle, coloured by its stretch, `length / rest_length`. `rest_length` is
@@ -366,7 +408,37 @@ twisted segments in order, each `cable:0`, or the answer is 422 naming
 the file (a twist moved to another cord, taken off the scene, or given
 to the scene of a run that had none). The arrays are bounded as every
 viewer read is (`VIEW_FIELDS_MAX` bytes the two) and the reader is
-fuzzed (`fuzz/`, the `npz` and `api` targets).
+fuzzed (`fuzz/`, the `npz` and `api` targets). Since rung K.7 a sleeve's
+every segment is a twisted segment, `cable:k` (`meta.twists`' own name),
+each matched to the scene's in order as `cable:0` is.
+
+### The runners' series (`/api/turns?runners=1`, rung K.7)
+
+```
+{ ...the answer above...,
+  runners: [{name,                     # tendon.npz meta.runners: "cable:k:body:guide", the scene's runners,
+                                       #   cord by cord, each in route order (k its node's index)
+             z: [m...],                # a value a frame: tendon.npz `runner_z`, its place along the guide's axis
+             normal: [N...],           # a value a frame: tendon.npz `runner_normal`, its pressure on the core
+             friction: [N...]}] }      # a value a frame: tendon.npz `runner_friction`, along the axis
+```
+
+What the frames cannot say about a runner: its place along its guide (the
+solver's unknown; no body's pose gives it), the normal force its two
+half-segments put on the core (`N_k = T_{k-1} th_{k-1} + T_k th_k`,
+`docs/model.md`) and the friction the core puts on it (positive towards
+the axis's direction, at most `mu` times the normal force, that bound at
+a track's end where the end carries the rest). The values are the file's
+float64 columns, number for number; one that is not finite is null. A
+run with no runner writes neither the arrays nor `meta.runners`
+(`docs/outputs.md`), and its answer is `runners: []`; otherwise the
+file's `meta.runners` must be the scene's runners in order, each
+`cable:k:body:guide`, or the answer is 422 naming the file (a runner's
+guide renamed, a runner moved or taken off the scene, or one given to
+the scene of a run that had none). The arrays are bounded as every
+viewer read is (`VIEW_FIELDS_MAX` bytes the three) and the reader is
+fuzzed (`fuzz/`, the `api` target over the packed `sleeve_friction`
+run).
 
 ## Frames: `IVF1`
 

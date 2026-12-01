@@ -17,12 +17,15 @@
 //!                                        &bends=1 adds each via's bend radius (rung N.3);
 //!                                        &springs=1 the springs (rung E.3), &looks=1 with
 //!                                        it their sizes and colours (rung F.4); &twists=1
-//!                                        the twisted segments (rung J.5)
+//!                                        the twisted segments (rung J.5); a runner as one,
+//!                                        with its guide, and bears_on (rung K.7)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
 //!                                        from tendon.npz (rung N.3); &joints=1 adds each
 //!                                        joint's drive and each stop's force (rung N.6);
 //!                                        &springs=1 each spring's force and length (F.4);
-//!                                        &twists=1 each twisted segment's angle and length (J.5)
+//!                                        &twists=1 each twisted segment's angle and length (J.5);
+//!                                        &runners=1 each runner's place, normal force and
+//!                                        friction (K.7)
 //! GET /api/status                        the server's bounds and load (rung V.5)
 //! GET /                                  the web app (compiled in), if built
 //! ```
@@ -70,7 +73,7 @@ use crate::meshes::{
 use crate::paths::{Refused, check, relpath, text};
 use crate::py::{pydantic_int, str_repr};
 use crate::traj::{TrajectoryError, TrajectoryView};
-use crate::turns::{Joints, Rates, Springs, TENDON, Turns, TurnsError, Twists};
+use crate::turns::{Joints, Rates, Runners, Springs, TENDON, Turns, TurnsError, Twists};
 
 /// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
 /// (the app reads them from the summary).  Fixed parts recede (grey), the
@@ -237,6 +240,9 @@ struct Joined {
     /// `&springs=1` (rung F.4) and `&twists=1` (rung J.5): each spring's
     /// force and length, each twisted segment's angle and length.
     items: Items,
+    /// `&runners=1` (rung K.7): each runner's place, normal force and
+    /// friction (the last field, after `twists`).
+    runners: bool,
 }
 
 /// The scene's items an answer adds after its cords' own, each a last
@@ -263,6 +269,7 @@ pub struct App {
     rates: Mutex<Lru<FileKey, Arc<Rates>>>,
     springs: Mutex<Lru<FileKey, Arc<Springs>>>,
     twists: Mutex<Lru<FileKey, Arc<Twists>>>,
+    runners: Mutex<Lru<FileKey, Arc<Runners>>>,
     scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
     containers: Mutex<Lru<FileKey, Arc<Container>>>,
     meshes: MeshCache,
@@ -531,6 +538,10 @@ impl App {
                 items: Vec::new(),
                 cap: VIEWS_KEPT,
             }),
+            runners: Mutex::new(Lru {
+                items: Vec::new(),
+                cap: VIEWS_KEPT,
+            }),
             scenes: Mutex::new(Lru {
                 items: Vec::new(),
                 cap: SCENES_KEPT,
@@ -636,6 +647,7 @@ impl App {
                     ("rates", Some(0)),
                     ("springs", Some(0)),
                     ("twists", Some(0)),
+                    ("runners", Some(0)),
                 ],
                 |s, run, ints| {
                     let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
@@ -650,6 +662,7 @@ impl App {
                                 springs: on(4),
                                 twists: on(5),
                             },
+                            runners: on(6),
                         },
                     )
                 },
@@ -1654,6 +1667,12 @@ impl App {
     /// ([`crate::lay::twists_json`]), what the app draws a twisted tube
     /// from; bounded as the springs are; without it the answer is byte for
     /// byte what it was.
+    ///
+    /// Since rung K.7 (1.10.0) a runner node answers as one (`type:
+    /// "runner"`, its guide and laid place), a sleeve's every twisted
+    /// segment is in `twists`, and each runner and twisted segment gives
+    /// its `bears_on` when the scene names one anywhere: all of it only in
+    /// a scene that has them, so every other answer is what it was.
     fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items) -> R<Reply> {
         let Items { springs, twists } = items;
         let Some(sc) = self.scene_of(r)? else {
@@ -1734,11 +1753,18 @@ impl App {
     /// helix length ([`Twists`], matched by `meta.twists`, a mismatch
     /// refused naming the file); both counted in the frames' values; without
     /// either the answer is what it was, byte for byte.
+    ///
+    /// `runners` (rung K.7, 1.10.0, `&runners=1`) adds `runners` after
+    /// them, each runner's place along its guide, normal force and friction
+    /// ([`Runners`], matched by `meta.runners`, a mismatch refused naming
+    /// the file), counted in the frames' values; without it the answer is
+    /// what it was, byte for byte.
     fn turns(&self, r: &Run, start: usize, count: Option<usize>, with: Joined) -> R<Reply> {
         let Joined {
             joints,
             rates,
             items: Items { springs, twists },
+            runners,
         } = with;
         let v = self.view_of(r)?;
         let frames = v.len();
@@ -1789,12 +1815,20 @@ impl App {
         } else {
             None
         };
+        let ru = if runners {
+            Some(self.tendon_cached(r, &self.runners, |src, label| {
+                Runners::read(src, label, &sc, frames)
+            })?)
+        } else {
+            None
+        };
         on_time(&r.id)?;
         let per = t.per_frame()
             + j.as_ref().map_or(0, |j| j.per_frame())
             + v.as_ref().map_or(0, |v| v.per_frame())
             + sp.as_ref().map_or(0, |s| s.per_frame())
-            + tw.as_ref().map_or(0, |t| t.per_frame());
+            + tw.as_ref().map_or(0, |t| t.per_frame())
+            + ru.as_ref().map_or(0, |r| r.per_frame());
         let cap = (TURNS_VALUES_MAX / per.max(1)).max(1);
         let count = count.unwrap_or(cap).min(cap);
         let mut body = t.json(start, count);
@@ -1810,6 +1844,11 @@ impl App {
         // the springs when both are asked
         if let (Some(tw), Json::Object(items)) = (&tw, &mut body) {
             items.push(("twists".into(), tw.json(start, count)));
+        }
+        // rung K.7: the runners' series, the last field, after the twisted
+        // segments when both are asked
+        if let (Some(ru), Json::Object(items)) = (&ru, &mut body) {
+            items.push(("runners".into(), ru.json(start, count)));
         }
         Ok(Reply::json(200, &body))
     }

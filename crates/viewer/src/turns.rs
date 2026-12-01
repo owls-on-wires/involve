@@ -176,13 +176,15 @@ impl Turns {
         let drums = names(&meta, path, "drums")?;
         // the columns the scene's cords make, as the writer names them
         // (`involve_tendon::run::tendon_meta`): `cord:k:type:body` a node,
-        // `cord:k` a drum, cord after cord in the scene's order
+        // `cord:k` a drum, cord after cord in the scene's order; a runner's
+        // type is `runner` (rung K.7: its `kind` is the reader's placeholder,
+        // so 1.9.0's `kind.name()` read a sleeve's run as not its scene's)
         let td = scene.tendons.as_ref();
         let mut want_nodes = Vec::new();
         let mut want_drums = Vec::new();
         for c in td.map_or(&[][..], |t| t.cables.as_slice()) {
             for (k, n) in c.nodes.iter().enumerate() {
-                want_nodes.push(format!("{}:{k}:{}:{}", c.name, n.kind.name(), n.body));
+                want_nodes.push(format!("{}:{k}:{}:{}", c.name, n.type_name(), n.body));
                 if n.kind.name() == "drum" {
                     want_drums.push(format!("{}:{k}", c.name));
                 }
@@ -675,12 +677,14 @@ impl Springs {
             .iter()
             .map(|s| s.name.clone())
             .collect();
-        let cols = pair_read(src, label, frames, max, &want, &SPRING_PAIR)?;
+        let mut cols = pair_read(src, label, frames, max, &want, &SPRING_PAIR)?;
+        let length = cols.cols.pop().unwrap_or_default();
+        let force = cols.cols.pop().unwrap_or_default();
         Ok(Springs {
             frames,
             names: cols.names,
-            force: cols.first,
-            length: cols.second,
+            force,
+            length,
         })
     }
 
@@ -700,22 +704,23 @@ impl Springs {
         pair_json(
             &self.names,
             self.frames,
-            [("force", &self.force), ("length", &self.length)],
+            &[("force", &self.force), ("length", &self.length)],
             start,
             count,
         )
     }
 }
 
-/// What a run's two columns a named item (a spring's, a twisted
-/// segment's) are read as: the meta's list naming the columns, the items'
-/// noun (plural) and the two quantities, as the refusals say them, and
-/// the two arrays.
+/// What a run's columns a named item (a spring's, a twisted segment's,
+/// a runner's) are read as: the meta's list naming the columns, the items'
+/// noun (plural) and the quantities, as the refusals say them, and the
+/// arrays (two for a spring and a twisted segment, three for a runner since
+/// rung K.7).
 struct Pair {
     key: &'static str,
     noun: &'static str,
     what: &'static str,
-    arrays: [&'static str; 2],
+    arrays: &'static [&'static str],
 }
 
 /// The springs' columns (rung F.4).
@@ -723,7 +728,7 @@ const SPRING_PAIR: Pair = Pair {
     key: "springs",
     noun: "springs",
     what: "force and length",
-    arrays: ["spring_force", "spring_length"],
+    arrays: &["spring_force", "spring_length"],
 };
 
 /// The twisted segments' columns (rung J.5).
@@ -731,13 +736,23 @@ const TWIST_PAIR: Pair = Pair {
     key: "twists",
     noun: "twisted segments",
     what: "angle and length",
-    arrays: ["twist_angle", "twist_length"],
+    arrays: &["twist_angle", "twist_length"],
 };
 
-/// Two float64 arrays of frames x items from a run's `tendon.npz`, their
+/// The runners' columns (rung K.7): tendon.npz's `RUNNER_FIELDS` (rung
+/// K.6, `crates/output/src/tendon.rs`), in the file's order.
+const RUNNER_PAIR: Pair = Pair {
+    key: "runners",
+    noun: "runners",
+    what: "place, friction and normal force",
+    arrays: &["runner_z", "runner_friction", "runner_normal"],
+};
+
+/// Float64 arrays of frames x items from a run's `tendon.npz`, their
 /// columns named by `meta.<key>`, which must be `want` (the scene's items
 /// in order) - the springs' reader of rung F.4, shared by the twisted
-/// segments' of rung J.5 (the springs' words unchanged).  A run with none
+/// segments' of rung J.5 and the runners' of rung K.7 (three arrays; the
+/// springs' words and bound unchanged).  A run with none
 /// writes neither array nor the meta's list, so a scene with none whose
 /// file has no list reads as none and nothing more is read; a list that is
 /// not the scene's (or a scene with items whose file has no list) is
@@ -781,12 +796,11 @@ fn pair_read(
     if n == 0 {
         return Ok(PairCols {
             names,
-            first: Vec::new(),
-            second: Vec::new(),
+            cols: vec![Vec::new(); pair.arrays.len()],
         });
     }
     let bytes = (frames as u64)
-        .saturating_mul(2 * n as u64)
+        .saturating_mul((pair.arrays.len() * n) as u64)
         .saturating_mul(8);
     if bytes > max {
         return Err(refuse(
@@ -799,21 +813,19 @@ fn pair_read(
         ));
     }
     array_f64(&mut z, path, "t", &[frames])?;
-    let first = array_f64(&mut z, path, pair.arrays[0], &[frames, n])?;
-    let second = array_f64(&mut z, path, pair.arrays[1], &[frames, n])?;
-    Ok(PairCols {
-        names,
-        first,
-        second,
-    })
+    let cols = pair
+        .arrays
+        .iter()
+        .map(|a| array_f64(&mut z, path, a, &[frames, n]))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(PairCols { names, cols })
 }
 
-/// What [`pair_read`] reads: the items' names and their two arrays,
-/// frames x items each.
+/// What [`pair_read`] reads: the items' names and their arrays (one for
+/// each of [`Pair::arrays`], in its order), frames x items each.
 struct PairCols {
     names: Vec<String>,
-    first: Vec<f64>,
-    second: Vec<f64>,
+    cols: Vec<Vec<f64>>,
 }
 
 /// Each twisted segment's twist angle and helix length, frame by frame,
@@ -830,8 +842,9 @@ struct PairCols {
 /// added to any file (ground rule 1).
 ///
 /// **What is checked.**  As [`Springs::read`]: `meta.twists` must be the
-/// scene's twisted segments in order, each named `cable:0` (the cable's
-/// first segment, the only one the first release twists), so an angle is
+/// scene's twisted segments in order, each named `cable:k` (the segment
+/// its node k starts: 1.9.0's one a cable `cable:0`, a sleeve's every
+/// segment since rung K.7), so an angle is
 /// never shown on the wrong cord; a run with none writes neither array
 /// nor `meta.twists`; the shapes are checked from the headers before any
 /// data is read, and the two arrays within
@@ -840,7 +853,7 @@ struct PairCols {
 pub struct Twists {
     /// The number of frames.
     pub frames: usize,
-    /// The twisted segments (`meta.twists`: `cable:0`, the scene's order).
+    /// The twisted segments (`meta.twists`: `cable:k`, the scene's order).
     pub names: Vec<String>,
     /// Each one's twist angle (rad), frames x twisted segments.
     pub angle: Vec<f64>,
@@ -879,21 +892,30 @@ impl Twists {
         max: u64,
     ) -> Result<Twists, TurnsError> {
         // the writer's names (`crates/tendon/src/run.rs`, `tendon_meta`):
-        // a cable whose first node is twisted, `cable:0`
+        // each twisted segment `cable:k`, the segment its node k starts, cable
+        // by cable in route order (1.9.0's one a cable `cable:0`; a sleeve's
+        // every segment, rung K.3, read here since rung K.7)
         let want: Vec<String> = scene
             .tendons
             .as_ref()
             .map_or(&[][..], |t| t.cables.as_slice())
             .iter()
-            .filter(|c| c.nodes.first().is_some_and(|n| n.twist.is_some()))
-            .map(|c| format!("{}:0", c.name))
+            .flat_map(|c| {
+                c.nodes
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, n)| n.twist.is_some())
+                    .map(move |(k, _)| format!("{}:{k}", c.name))
+            })
             .collect();
-        let cols = pair_read(src, label, frames, max, &want, &TWIST_PAIR)?;
+        let mut cols = pair_read(src, label, frames, max, &want, &TWIST_PAIR)?;
+        let length = cols.cols.pop().unwrap_or_default();
+        let angle = cols.cols.pop().unwrap_or_default();
         Ok(Twists {
             frames,
             names: cols.names,
-            angle: cols.first,
-            length: cols.second,
+            angle,
+            length,
         })
     }
 
@@ -913,20 +935,148 @@ impl Twists {
         pair_json(
             &self.names,
             self.frames,
-            [("angle", &self.angle), ("length", &self.length)],
+            &[("angle", &self.angle), ("length", &self.length)],
             start,
             count,
         )
     }
 }
 
-/// A two-column series' answer for frames `start .. start + count`
-/// (clamped to the run): `[{name, <a>, <b>}]`, a value a frame each, null
-/// for one not finite.
+/// Each runner's place, normal force and friction, frame by frame, from a
+/// run's `tendon.npz` (`runner_z`, `runner_friction` and `runner_normal`,
+/// frames x `meta.runners`; `docs/outputs.md`, rung K.6) - what
+/// `/api/turns?runners=1` adds as its last field (rung K.7, 1.10.0): the
+/// app draws the sleeve's sections at the runners' places and names each
+/// runner under the pointer with its place and its friction.
+///
+/// **Why from this file.**  A runner's place is the solver's unknown: no
+/// body's pose gives it, and the trajectory keeps a sleeve's drawn points,
+/// not the place along the guide; its forces are the solver's evaluation.
+/// The app shows the solver's numbers, never a second reckoning.  Nothing
+/// is added to any file (ground rule 1).
+///
+/// **What is checked.**  As [`Springs::read`]: `meta.runners` must be the
+/// scene's runners in order, each named `cable:k:body:guide` (the writer's
+/// `runner_names`: cable by cable, each in route order, k its node's
+/// index), so a place is never shown on the wrong runner; a run with none
+/// writes neither the arrays nor `meta.runners`; the shapes are checked
+/// from the headers before any data is read, and the three arrays within
+/// [`crate::config::VIEW_FIELDS_MAX`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Runners {
+    /// The number of frames.
+    pub frames: usize,
+    /// The runners (`meta.runners`: `cable:k:body:guide`, the scene's
+    /// order).
+    pub names: Vec<String>,
+    /// Each one's place along its guide's axis from the guide's point (m),
+    /// frames x runners.
+    pub z: Vec<f64>,
+    /// Each one's normal force on the core (N), frames x runners.
+    pub normal: Vec<f64>,
+    /// Each one's friction force along the axis (N, positive towards the
+    /// axis's direction), frames x runners.
+    pub friction: Vec<f64>,
+}
+
+/// The scene's runners as `tendon.npz`'s `meta.runners` names them
+/// (`crates/tendon/src/run.rs`, `runner_names`): `cable:k:body:guide`,
+/// cable by cable, each in route order.
+#[must_use]
+pub fn runner_names(scene: &Scene) -> Vec<String> {
+    scene
+        .tendons
+        .as_ref()
+        .map_or(&[][..], |t| t.cables.as_slice())
+        .iter()
+        .flat_map(|c| {
+            c.nodes.iter().enumerate().filter_map(move |(k, n)| {
+                n.runner
+                    .as_ref()
+                    .map(|r| format!("{}:{k}:{}:{}", c.name, n.body, r.guide))
+            })
+        })
+        .collect()
+}
+
+impl Runners {
+    /// Reads the runners' series of a run of `scene` from its
+    /// `tendon.npz`, which must hold `frames` frames (the trajectory's).
+    ///
+    /// # Errors
+    ///
+    /// As [`Turns::read`]; or `meta.runners` is not the scene's runners.
+    pub fn read(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+    ) -> Result<Runners, TurnsError> {
+        Self::read_within(src, label, scene, frames, crate::config::VIEW_FIELDS_MAX)
+    }
+
+    /// [`Runners::read`] with the bytes the three arrays may take given,
+    /// so the bound is tested at its edge without a file of its size.
+    ///
+    /// # Errors
+    ///
+    /// As [`Runners::read`], `max` in place of the viewer's bound.
+    pub fn read_within(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+        max: u64,
+    ) -> Result<Runners, TurnsError> {
+        let want = runner_names(scene);
+        let mut cols = pair_read(src, label, frames, max, &want, &RUNNER_PAIR)?;
+        // RUNNER_PAIR's order: z, friction, normal
+        let normal = cols.cols.pop().unwrap_or_default();
+        let friction = cols.cols.pop().unwrap_or_default();
+        let z = cols.cols.pop().unwrap_or_default();
+        Ok(Runners {
+            frames,
+            names: cols.names,
+            z,
+            normal,
+            friction,
+        })
+    }
+
+    /// The numbers one frame takes in an answer (a place, a normal force
+    /// and a friction a runner).
+    #[must_use]
+    pub fn per_frame(&self) -> usize {
+        3 * self.names.len()
+    }
+
+    /// `/api/turns?runners=1`'s `runners` for frames `start .. start +
+    /// count` (clamped to the run): `[{name, z, normal, friction}]`, each a
+    /// value a frame (null for one not finite, which the solver does not
+    /// write).
+    #[must_use]
+    pub fn json(&self, start: usize, count: usize) -> Json {
+        pair_json(
+            &self.names,
+            self.frames,
+            &[
+                ("z", &self.z),
+                ("normal", &self.normal),
+                ("friction", &self.friction),
+            ],
+            start,
+            count,
+        )
+    }
+}
+
+/// A series' answer for frames `start .. start + count` (clamped to the
+/// run): `[{name, <a>, <b>, ...}]`, a value a frame each, null for one not
+/// finite.
 fn pair_json(
     names: &[String],
     frames: usize,
-    cols: [(&str, &[f64]); 2],
+    cols: &[(&str, &[f64])],
     start: usize,
     count: usize,
 ) -> Json {

@@ -57,6 +57,10 @@ pub struct Laid {
     /// Each cord's nodes: a drum's take-off angle from its anchor at the
     /// lay (rad), `None` at the other nodes (and for a sketch).
     pub psi: Vec<Vec<Option<f64>>>,
+    /// Each cord's nodes: a runner's place along its guide's axis at the
+    /// lay (m, rung K.7: the model's own `rz0`, the node's point projected
+    /// on the axis), `None` at the other nodes (and for a sketch).
+    pub runner_z: Vec<Vec<Option<f64>>>,
     /// Whether the polylines are the solver's geometry (true) or a sketch
     /// through the nodes' points (false: the model refused the scene).
     pub exact: bool,
@@ -108,9 +112,22 @@ pub fn laid(sc: &Scene) -> Option<Laid> {
             );
             routes.push(g.pts);
         }
+        // the runners' laid places (rung K.7): `Model::runners` is cable by
+        // cable, each in route order, its z the runner block's `2 i`
+        let mut runner_z: Vec<Vec<Option<f64>>> = md
+            .cables
+            .iter()
+            .map(|c| vec![None; c.nodes.len()])
+            .collect();
+        for (ri, rr) in md.runners.iter().enumerate() {
+            if let Some(slot) = runner_z.get_mut(rr.cable).and_then(|r| r.get_mut(rr.node)) {
+                *slot = md.rz0.get(2 * ri).copied();
+            }
+        }
         return Some(Laid {
             routes,
             psi,
+            runner_z,
             exact: true,
         });
     }
@@ -131,13 +148,14 @@ pub fn laid(sc: &Scene) -> Option<Laid> {
                 .collect()
         })
         .collect();
-    let psi = td
+    let psi: Vec<Vec<Option<f64>>> = td
         .cables
         .iter()
         .map(|c| vec![None; c.nodes.len()])
         .collect();
     Some(Laid {
         routes,
+        runner_z: psi.clone(),
         psi,
         exact: false,
     })
@@ -163,14 +181,25 @@ pub enum Bends {
     Radii,
 }
 
+/// A cord's row of a per-node lay value ([`Laid::psi`], [`Laid::runner_z`]).
+type Row<'a> = Option<&'a [Option<f64>]>;
+
+/// A twisted segment's entry being built: its cable's and segment's index
+/// and its fields.
+type TwistEntry = (usize, usize, Vec<(String, Json)>);
+
 /// One cord's nodes for `/api/nodes` (module doc; `ui/PROTOCOL.md` has
-/// the fields).  `psi` is [`Laid::psi`]'s row for the cord, if any.
+/// the fields).  `lay` is the cord's row of [`Laid::psi`] and of
+/// [`Laid::runner_z`], if any; `bears` whether the scene names a
+/// `bears_on` anywhere ([`has_bears_on`]): a runner then gives its list.
 fn cable_nodes(
     sc: &Scene,
     c: &involve_scene::tendons::TendonCable,
-    psi: Option<&[Option<f64>]>,
+    lay: (Row<'_>, Row<'_>),
     bends: Bends,
+    bears: bool,
 ) -> Json {
+    let (psi, runner_z) = lay;
     let body_index = |name: &str| {
         sc.bodies
             .iter()
@@ -179,12 +208,20 @@ fn cable_nodes(
     };
     let mut out = Vec::with_capacity(c.nodes.len());
     for (k, n) in c.nodes.iter().enumerate() {
+        // a runner (rung K.7) is named by its own type: its `kind` is the
+        // reader's placeholder (`involve_scene::tendons::Runner`)
         let mut o = vec![
-            ("type".to_string(), Json::Str(n.kind.name().into())),
+            ("type".to_string(), Json::Str(n.type_name().into())),
             ("body".to_string(), Json::Str(n.body.clone())),
             ("body_index".to_string(), body_index(&n.body)),
             ("point".to_string(), vec3(n.point)),
         ];
+        if let Some(r) = &n.runner {
+            let z = runner_z.and_then(|row| row.get(k).copied().flatten());
+            o.extend(runner_fields(sc, r, z, bears));
+            out.push(Json::Object(o));
+            continue;
+        }
         // a curved node's basis, as the solver takes it (Circle::new: the
         // ref projected off the axis, or perp(axis)); none when the axis
         // or the ref is degenerate (the scene's validation refuses those
@@ -250,12 +287,98 @@ fn cable_nodes(
     ])
 }
 
+/// A runner node's own fields in `/api/nodes` (rung K.7, after the
+/// node's `point`): its `guide`, `{name, axis, point, radius, z0, z1}` (the
+/// cylinder guide it slides along as the scene reader's
+/// [`involve_scene::tendons::Track`] holds it, in its body's frame, the
+/// axis made unit as the solver takes it), its laid place `z` along that
+/// axis from the guide's point (m; the model's own, null where the model
+/// refuses the scene), and, when the scene names a `bears_on` anywhere,
+/// its `bears_on` ([`bears_json`]).
+fn runner_fields(
+    sc: &Scene,
+    r: &involve_scene::tendons::Runner,
+    z: Option<f64>,
+    bears: bool,
+) -> Vec<(String, Json)> {
+    let t = &r.track;
+    let norm = t.axis.iter().map(|x| x * x).sum::<f64>().sqrt();
+    // the reader refuses a zero axis; this is the viewer not trusting it
+    let axis = if norm > 0.0 {
+        vec3(t.axis.map(|x| x / norm))
+    } else {
+        Json::Null
+    };
+    let mut o = vec![
+        (
+            "guide".to_string(),
+            Json::Object(vec![
+                ("name".into(), Json::Str(r.guide.clone())),
+                ("axis".into(), axis),
+                ("point".into(), vec3(t.point)),
+                ("radius".into(), Json::Float(t.radius)),
+                ("z0".into(), Json::Float(t.z0)),
+                ("z1".into(), Json::Float(t.z1)),
+            ]),
+        ),
+        ("z".to_string(), z.map_or(Json::Null, Json::Float)),
+    ];
+    if bears {
+        o.push(("bears_on".into(), bears_json(sc, &r.bears_on)));
+    }
+    o
+}
+
+/// A `bears_on` list in an answer (rung K.7): `[{cable, cable_index,
+/// node}]`, the other cord by name and by its index in `tendons.cables`
+/// (null if the scene has no such cord, which its reader refuses), and the
+/// node's index in that cord's route.
+fn bears_json(sc: &Scene, list: &[involve_scene::tendons::BearsOn]) -> Json {
+    let cables = sc.tendons.as_ref().map_or(&[][..], |t| t.cables.as_slice());
+    Json::Array(
+        list.iter()
+            .map(|b| {
+                Json::Object(vec![
+                    ("cable".into(), Json::Str(b.cable.clone())),
+                    (
+                        "cable_index".into(),
+                        cables
+                            .iter()
+                            .position(|c| c.name == b.cable)
+                            .map_or(Json::Null, |i| Json::Int(i64::try_from(i).unwrap_or(-1))),
+                    ),
+                    (
+                        "node".into(),
+                        Json::Int(i64::try_from(b.node).unwrap_or(-1)),
+                    ),
+                ])
+            })
+            .collect(),
+    )
+}
+
+/// Whether the scene names a `bears_on` anywhere (rung K.7): a twist's or a
+/// runner's, empty lists not counted.  Only then do `/api/nodes`' runners
+/// and twisted segments give theirs, so every scene without one answers
+/// byte for byte as before.
+#[must_use]
+pub fn has_bears_on(sc: &Scene) -> bool {
+    sc.tendons.as_ref().is_some_and(|t| {
+        t.cables.iter().flat_map(|c| &c.nodes).any(|n| {
+            n.twist.as_ref().is_some_and(|w| !w.bears_on.is_empty())
+                || n.runner.as_ref().is_some_and(|r| !r.bears_on.is_empty())
+        })
+    })
+}
+
 /// `/api/nodes`'s body: `{"cables": [...], "exact": bool}`, every tendon
 /// cord of the scene with its nodes (an empty list for a scene with no
-/// `tendons`), each via with its bend radius when `bends` asks for it.
+/// `tendons`), each via with its bend radius when `bends` asks for it, each
+/// runner with its guide and laid place (rung K.7).
 #[must_use]
 pub fn nodes_json(sc: &Scene, bends: Bends) -> Json {
     let lay = laid(sc);
+    let bears = has_bears_on(sc);
     let cables = sc.tendons.as_ref().map_or(Vec::new(), |td| {
         td.cables
             .iter()
@@ -264,8 +387,14 @@ pub fn nodes_json(sc: &Scene, bends: Bends) -> Json {
                 cable_nodes(
                     sc,
                     c,
-                    lay.as_ref().and_then(|l| l.psi.get(j)).map(Vec::as_slice),
+                    (
+                        lay.as_ref().and_then(|l| l.psi.get(j)).map(Vec::as_slice),
+                        lay.as_ref()
+                            .and_then(|l| l.runner_z.get(j))
+                            .map(Vec::as_slice),
+                    ),
                     bends,
+                    bears,
                 )
             })
             .collect()
@@ -419,14 +548,16 @@ pub fn springs_json_with(sc: &Scene, cap: usize, looks: bool) -> Result<Json, To
     Ok(Json::Array(out.into_iter().map(Json::Object).collect()))
 }
 
-/// Each twisted segment's rest length at the lay (m), a value a cable of
-/// `tendons.cables` (`None` for one without a twist): the solver's own
-/// (`Solver::new` lays every segment, a twisted one at its helix less its
-/// pretension's stretch or plus its slack; `Eval::segs`' `l0`, the length
-/// the design check's `twist` class reads), or `None` throughout when the
-/// tendon model refuses the scene or its lay fails: a twisted segment's
-/// rest length always needs the lay (its helix at the scene's pose).
-fn twist_rest_lengths(sc: &Scene, td: &involve_scene::tendons::Tendons) -> Vec<Option<f64>> {
+/// Each twisted segment's rest length at the lay (m), a row a cable of
+/// `tendons.cables` and a value a segment of its route (`None` for one
+/// without a twist): the solver's own (`Solver::new` lays every segment, a
+/// twisted one at its helix less its pretension's stretch or plus its
+/// slack; `Eval::segs`' `l0`, the length the design check's `twist` class
+/// reads; a sleeve's every segment since rung K.7), or `None` throughout
+/// when the tendon model refuses the scene or its lay fails: a twisted
+/// segment's rest length always needs the lay (its helix at the scene's
+/// pose).
+fn twist_rest_lengths(sc: &Scene, td: &involve_scene::tendons::Tendons) -> Vec<Vec<Option<f64>>> {
     let laid = involve_tendon::Model::new(sc, None)
         .ok()
         .and_then(|md| involve_tendon::Solver::new(md).ok());
@@ -439,10 +570,16 @@ fn twist_rest_lengths(sc: &Scene, td: &involve_scene::tendons::Tendons) -> Vec<O
                 .cables
                 .iter()
                 .zip(&sol.last.segs)
-                .map(|(c, seg)| c.twist.as_ref().and(seg.l0.first().copied()))
+                .map(|(c, seg)| {
+                    if c.twist.is_some() || c.sleeve.is_some() {
+                        seg.l0.iter().copied().map(Some).collect()
+                    } else {
+                        Vec::new()
+                    }
+                })
                 .collect()
         }
-        _ => vec![None; td.cables.len()],
+        _ => vec![Vec::new(); td.cables.len()],
     }
 }
 
@@ -461,16 +598,22 @@ pub struct TooManyTwists {
 
 /// `/api/nodes`' `twists` (rung J.5, 1.9.0; `ui/PROTOCOL.md` has the
 /// fields): every twisted segment of the scene's `tendons.cables` in its
-/// order (an empty list for a scene with none, or with no `tendons`), each
-/// named as `tendon.npz`'s `meta.twists` names its columns (`cable:0`: the
-/// first release twists a cable's segment 0, the segment its first node
-/// starts), with its cord by name and index, its two nodes' bodies by name
-/// and index, its surface (the twist's `point`, `axis` and `radius` as the
-/// scene writes them, in the first node's body's frame), its laid `turns`,
-/// its `max_stretch` (null when the scene gives none), its rest length at
-/// the lay (`twist_rest_lengths`; null when the model refuses the scene)
-/// and its cord's `color` (null when the scene gives none): what the app
-/// draws the twisted tube from, a twist having no colour of its own.
+/// order, cable by cable and each in route order (an empty list for a
+/// scene with none, or with no `tendons`), each named as `tendon.npz`'s
+/// `meta.twists` names its columns (`cable:k`, `k` the segment's index in
+/// its route, the segment its node `k` starts: 1.9.0's one twisted
+/// segment a cable is `cable:0`, a sleeve's segments since rung K.7
+/// `cable:0` to `cable:M-1`), with its cord by name and index, its two
+/// nodes' bodies by name and index, its surface (the twist's `point`,
+/// `axis` and `radius` as the scene writes them, a runner's twist its
+/// guide's, in the first node's body's frame), its laid `turns`, its
+/// `max_stretch` (null when the scene gives none), its rest length at the
+/// lay (`twist_rest_lengths`; null when the model refuses the scene) and
+/// its cord's `color` (null when the scene gives none): what the app draws
+/// the twisted tube from, a twist having no colour of its own.  When the
+/// scene names a `bears_on` anywhere (rung K.7, [`has_bears_on`]), each
+/// ends with its own `bears_on` ([`bears_json`]); otherwise the answer is
+/// 1.9.0's byte for byte.
 ///
 /// # Errors
 ///
@@ -479,11 +622,11 @@ pub struct TooManyTwists {
 /// file's size is not bounded, so the answer is.  Counted before the lay,
 /// which a refused answer never pays.
 pub fn twists_json(sc: &Scene, cap: usize) -> Result<Json, TooManyTwists> {
-    let Some(td) = sc
-        .tendons
-        .as_ref()
-        .filter(|t| t.cables.iter().any(|c| twist_of(c).is_some()))
-    else {
+    let Some(td) = sc.tendons.as_ref().filter(|t| {
+        t.cables
+            .iter()
+            .any(|c| c.nodes.iter().any(|n| n.twist.is_some()))
+    }) else {
         return Ok(Json::Array(Vec::new()));
     };
     let body_index = |name: &str| {
@@ -493,50 +636,52 @@ pub fn twists_json(sc: &Scene, cap: usize) -> Result<Json, TooManyTwists> {
             .map_or(Json::Null, |i| Json::Int(i64::try_from(i).unwrap_or(-1)))
     };
     let num = |v: Option<f64>| v.map_or(Json::Null, Json::Float);
-    // each twisted segment with its cable's index and its rest length left
-    // null until the count is known
-    let mut out: Vec<(usize, Vec<(String, Json)>)> = td
-        .cables
-        .iter()
-        .enumerate()
-        .filter_map(|(ci, c)| {
-            let tw = twist_of(c)?;
-            let a = &c.nodes[0].body;
-            let b = c.nodes.get(1).map(|n| n.body.as_str());
-            Some((
-                ci,
-                vec![
-                    ("name".into(), Json::Str(format!("{}:0", c.name))),
-                    ("cable".into(), Json::Str(c.name.clone())),
-                    (
-                        "cable_index".into(),
-                        Json::Int(i64::try_from(ci).unwrap_or(-1)),
-                    ),
-                    ("segment".into(), Json::Int(0)),
-                    ("body".into(), Json::Str(a.clone())),
-                    ("body_index".into(), body_index(a)),
-                    (
-                        "body_b".into(),
-                        b.map_or(Json::Null, |b| Json::Str(b.to_string())),
-                    ),
-                    ("body_b_index".into(), b.map_or(Json::Null, body_index)),
-                    ("point".into(), vec3(tw.point)),
-                    ("axis".into(), vec3(tw.axis)),
-                    ("radius".into(), Json::Float(tw.radius)),
-                    ("turns".into(), Json::Float(tw.turns)),
-                    ("max_stretch".into(), num(tw.max_stretch)),
-                    ("rest_length".into(), Json::Null),
-                    (
-                        "color".into(),
-                        c.color.clone().map_or(Json::Null, Json::Str),
-                    ),
-                ],
-            ))
-        })
-        .collect();
+    let bears = has_bears_on(sc);
+    // each twisted segment with its cable's and segment's index and its
+    // rest length left null until the count is known
+    let mut out: Vec<TwistEntry> = Vec::new();
+    for (ci, c) in td.cables.iter().enumerate() {
+        for (k, n) in c.nodes.iter().enumerate() {
+            let Some(tw) = n.twist.as_ref() else {
+                continue;
+            };
+            let a = &n.body;
+            let b = c.nodes.get(k + 1).map(|n| n.body.as_str());
+            let mut o = vec![
+                ("name".into(), Json::Str(format!("{}:{k}", c.name))),
+                ("cable".into(), Json::Str(c.name.clone())),
+                (
+                    "cable_index".into(),
+                    Json::Int(i64::try_from(ci).unwrap_or(-1)),
+                ),
+                ("segment".into(), Json::Int(i64::try_from(k).unwrap_or(-1))),
+                ("body".into(), Json::Str(a.clone())),
+                ("body_index".into(), body_index(a)),
+                (
+                    "body_b".into(),
+                    b.map_or(Json::Null, |b| Json::Str(b.to_string())),
+                ),
+                ("body_b_index".into(), b.map_or(Json::Null, body_index)),
+                ("point".into(), vec3(tw.point)),
+                ("axis".into(), vec3(tw.axis)),
+                ("radius".into(), Json::Float(tw.radius)),
+                ("turns".into(), Json::Float(tw.turns)),
+                ("max_stretch".into(), num(tw.max_stretch)),
+                ("rest_length".into(), Json::Null),
+                (
+                    "color".into(),
+                    c.color.clone().map_or(Json::Null, Json::Str),
+                ),
+            ];
+            if bears {
+                o.push(("bears_on".into(), bears_json(sc, &tw.bears_on)));
+            }
+            out.push((ci, k, o));
+        }
+    }
     let held: usize = out
         .iter()
-        .flat_map(|(_, o)| o.iter().map(|(_, v)| values(v)))
+        .flat_map(|(_, _, o)| o.iter().map(|(_, v)| values(v)))
         .sum();
     if held > cap {
         return Err(TooManyTwists {
@@ -546,21 +691,16 @@ pub fn twists_json(sc: &Scene, cap: usize) -> Result<Json, TooManyTwists> {
         });
     }
     let rest = twist_rest_lengths(sc, td);
-    for (ci, o) in &mut out {
-        for (k, v) in o.iter_mut() {
-            if k == "rest_length" {
-                *v = num(rest.get(*ci).copied().flatten());
+    for (ci, k, o) in &mut out {
+        for (key, v) in o.iter_mut() {
+            if key == "rest_length" {
+                *v = num(rest.get(*ci).and_then(|r| r.get(*k)).copied().flatten());
             }
         }
     }
     Ok(Json::Array(
-        out.into_iter().map(|(_, o)| Json::Object(o)).collect(),
+        out.into_iter().map(|(_, _, o)| Json::Object(o)).collect(),
     ))
-}
-
-/// A cable's twist: its first node's (the reader takes one nowhere else).
-fn twist_of(c: &involve_scene::tendons::TendonCable) -> Option<&involve_scene::tendons::Twist> {
-    c.nodes.first().and_then(|n| n.twist.as_ref())
 }
 
 /// A polyline as the summary's `route`: `[[x, y, z], ...]`.
