@@ -8,7 +8,10 @@
 //! solver's lay).  Since rung F.4 (1.7.0) `looks` is among them too
 //! (`/api/run` and `/api/nodes`: the scene's colours and a spring's sizes),
 //! and the root holds the smoke spring run, whose `tendon.npz` answers
-//! `/api/turns?springs=1`.
+//! `/api/turns?springs=1`.  Since rung J.5 (1.9.0) `twists` is among them
+//! (`/api/nodes?twists=1`: each twisted segment's rest length is the
+//! solver's lay; `/api/turns?twists=1`: its angle and length), over the
+//! ladder's twist scenes alone and its packed `twist_statics` run.
 #![no_main]
 
 use std::fmt::Write;
@@ -53,7 +56,7 @@ const PATHS: &[&str] = &[
 ];
 const KEYS: &[&str] = &[
     "run", "start", "count", "body", "faces", "bends", "joints", "rates", "cords", "chain",
-    "springs", "looks", "x",
+    "springs", "looks", "twists", "x",
 ];
 const ODD: &[&str] = &[
     "99999999999999999999",

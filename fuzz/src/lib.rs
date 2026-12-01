@@ -20,7 +20,8 @@ pub fn smoke() -> PathBuf {
 }
 
 /// The ladder's cases (`tests/ladders/`): the springs' scenes (rung E.3,
-/// 1.6.0), as seeds and as scenes alone the viewer serves.
+/// 1.6.0) and the twists' (rung J.5, 1.9.0), as seeds and as scenes alone
+/// the viewer serves.
 #[must_use]
 pub fn ladders() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/ladders")
@@ -312,7 +313,10 @@ fn edit(doc: &mut Json, path: &[Step], value: &Value, names: &[String]) {
 /// fault), `.isim` / `.iscene` files packed from two of them, and the
 /// ladder's spring scenes alone (rung E.3, 1.6.0).  Since rung F.4 (1.7.0)
 /// the smoke spring run too, so `/api/turns?springs=1` reads a file with a
-/// spring's series and `looks=1` a scene with a spring.
+/// spring's series and `looks=1` a scene with a spring.  Since rung J.5
+/// (1.9.0) the ladder's twist scenes alone (`/api/nodes?twists=1` lays
+/// each) and its packed `twist_statics` run (`examples/ladders/`, an
+/// `.isim` Involve wrote), whose `tendon.npz` answers `/api/turns?twists=1`.
 #[must_use]
 pub fn app_root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -345,13 +349,20 @@ pub fn app_root() -> &'static Path {
             for e in rd.flatten() {
                 let scene = e.path().join("scene.json");
                 let name = e.file_name();
-                if name.to_string_lossy().starts_with("spring_") && scene.is_file() {
+                // rung J.5 (1.9.0): and the twists' scenes
+                let n = name.to_string_lossy();
+                if (n.starts_with("spring_") || n.starts_with("twist_")) && scene.is_file() {
                     let dst = root.join(&name);
                     let _ = std::fs::create_dir_all(&dst);
                     let _ = std::fs::copy(&scene, dst.join("scene.json"));
                 }
             }
         }
+        // a twisted run (rung J.5): the packed ladder run, a container
+        let _ = std::fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/ladders/twist_statics.isim"),
+            root.join("twist_statics.isim"),
+        );
         root
     })
 }

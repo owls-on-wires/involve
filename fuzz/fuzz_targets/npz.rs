@@ -5,8 +5,11 @@
 //! (rung N.3, `/api/turns`) and as its joints (rung N.6, `&joints=1`),
 //! with a frame count the bytes choose; and as its springs' series (rung
 //! F.4, `&springs=1`) against the faults scene (no spring: the meta alone)
-//! and the smoke spring run's (one spring: the arrays); never a panic,
-//! whatever the headers claim.
+//! and the smoke spring run's (one spring: the arrays); and as its twisted
+//! segments' series (rung J.5, `&twists=1`) against the faults scene (no
+//! twist: the meta alone) and the ladder's `twist_statics` (one twisted
+//! segment, `string:0`: the arrays); never a panic, whatever the headers
+//! claim.
 #![no_main]
 
 use std::path::Path;
@@ -16,13 +19,15 @@ use involve_scene::Scene;
 
 use involve_viewer::npz::{Npz, Shared};
 use involve_viewer::traj::TrajectoryView;
-use involve_viewer::turns::{Joints, Rates, Springs, Src, Turns};
+use involve_viewer::turns::{Joints, Rates, Springs, Src, Turns, Twists};
 
 libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     // the turns reader's scene, read once (below)
     static SCENE: OnceLock<Option<Scene>> = OnceLock::new();
     // the springs reader's second scene (rung F.4): one with a spring
     static SPRING: OnceLock<Option<Scene>> = OnceLock::new();
+    // the twists reader's second scene (rung J.5): one with a twisted segment
+    static TWIST: OnceLock<Option<Scene>> = OnceLock::new();
     let bytes = Arc::new(data.to_vec());
     if let Ok(mut z) = Npz::from_bytes(Shared(bytes.clone()), Path::new("fuzz.npz")) {
         for name in z.files() {
@@ -64,6 +69,17 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
                 let _ = s.json(0, 8);
                 let _ = s.json(frames.saturating_sub(1), usize::MAX);
                 let _ = s.per_frame();
+            }
+        }
+        let twist = TWIST.get_or_init(|| {
+            Scene::load(involve_fuzz::ladders().join("twist_statics/scene.json")).ok()
+        });
+        for sc in [Some(sc), twist.as_ref()].into_iter().flatten() {
+            if let Ok(t) = Twists::read(Src::Bytes(bytes.clone()), Path::new("fuzz.npz"), sc, frames)
+            {
+                let _ = t.json(0, 8);
+                let _ = t.json(frames.saturating_sub(1), usize::MAX);
+                let _ = t.per_frame();
             }
         }
     }
