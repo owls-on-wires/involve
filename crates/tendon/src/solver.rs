@@ -3719,35 +3719,74 @@ impl Solver {
                 .collect();
             self.e_damp += pairwise_sum(&terms);
         }
-        // the runners' slips (rung K.3), booked as `node`: a runner is massless, so the energy
-        // its move releases is the friction's work, exactly: each sleeve's elastic energy at the
-        // step's end coordinates with its runners where they started, less with them where they
-        // end, U(q1, rz0) - U(q1, rz1).  Never negative at a solved slip (a runner moves only
-        // down its energy, against friction), zero while every runner holds, and it books the
-        // release of a runner let go out of balance (a smooth sleeve's at its lay) as a slide
-        // at the bound's force would not
+        // the runners' slips (rung K.3; the booking rung K.9's, the owner's ruling (a) of
+        // 2026-12-01), booked as `node`.  Each of a runner's two rows is a Coulomb box on mu N
+        // with the node drag (`runner_rows`), so the work a slip does against it over the step
+        // is the row's force times the slip, `(mu N + cd |dx|) |dx|`: z's on dz, psi's on the
+        // arc r dpsi, N the step's end.  K.3 booked the elastic energy the runners' move
+        // releases at the step's end coordinates, U(q1, rz0) - U(q1, rz1), which is that work
+        // plus the move's Bregman gap; the gap belongs to the balance as every elastic gap of
+        // the step does (ladders.rs, "The energy bound"), and booked as `node` it took the
+        // balance's first-order part off at h and h / 2 unevenly: 13-sheath-core, whose
+        // runners' angles slip, walked at 3.5 times its bound (0.046 booked as the rows'
+        // work), as no case before it, every one of whose runners held its angle, could show.
+        // The release stays where a runner starts the step out of its box (a smooth sleeve's
+        // at its lay, `sleeve_bunch`): its move then is not a slip at the bound but a jump to
+        // balance whose energy no row's force measures, and the sleeve books K.3's release
+        // that step.  Out of the box is past its bound, the drag at the last step's slip and
+        // four `newton_tol` (the row's residual is a force), and not held at its track's end.
         if !self.model.runners.is_empty() {
             let kin = self.model.tree.kin(&ev.joints);
             let nq = self.model.nq();
+            let cd = NODE_DRAG / h;
+            let cd0 = if self.h_last > 0.0 {
+                NODE_DRAG / self.h_last
+            } else {
+                cd
+            };
             for (ci, c) in self.model.cables.iter().enumerate() {
                 let (Some(sl), Some(sev1)) = (&c.sleeve, &ev.sleeves[ci]) else {
                     continue;
                 };
-                let sev0 = sl.eval(&kin, &ev.joints.poses, &ev.q1, &self.rz, nq);
-                let l0 = &ev.segs[ci].l0;
-                let elastic = |sev: &SleeveEval| -> f64 {
-                    let el: Vec<f64> = sev
-                        .segs
-                        .iter()
-                        .zip(l0)
-                        .map(|(sg, l)| {
-                            let e = sg.p / l - 1.0;
-                            if e > 0.0 { c.ea * l * e * e / 2.0 } else { 0.0 }
-                        })
-                        .collect();
-                    pairwise_sum(&el)
+                let mut work = Vec::new();
+                let mut released = false;
+                for (ri, rr) in self.model.runners.iter().enumerate() {
+                    if rr.cable != ci {
+                        continue;
+                    }
+                    let n1 = ev.runner_f[ri][2];
+                    let [fz0, ft0, n0] = self.last.runner_f[ri];
+                    let z0 = self.rz[2 * ri];
+                    let at_end = z0 <= sl.track.0 || z0 >= sl.track.1;
+                    for (col, len, f0, end) in
+                        [(2 * ri, 1.0, fz0, at_end), (2 * ri + 1, sev1.r, ft0, false)]
+                    {
+                        let dx = (len * (ev.rz1[col] - self.rz[col])).abs();
+                        work.push((rr.mu * n1 + cd * dx) * dx);
+                        let prev = (len * self.drz[col]).abs();
+                        let bound = rr.mu * n0 + cd0 * prev + 4.0 * self.model.newton_tol;
+                        released |= !end && f0.abs() > bound;
+                    }
+                }
+                self.e_node += if released {
+                    let sev0 = sl.eval(&kin, &ev.joints.poses, &ev.q1, &self.rz, nq);
+                    let l0 = &ev.segs[ci].l0;
+                    let elastic = |sev: &SleeveEval| -> f64 {
+                        let el: Vec<f64> = sev
+                            .segs
+                            .iter()
+                            .zip(l0)
+                            .map(|(sg, l)| {
+                                let e = sg.p / l - 1.0;
+                                if e > 0.0 { c.ea * l * e * e / 2.0 } else { 0.0 }
+                            })
+                            .collect();
+                        pairwise_sum(&el)
+                    };
+                    elastic(&sev0) - elastic(sev1)
+                } else {
+                    pairwise_sum(&work)
                 };
-                self.e_node += elastic(&sev0) - elastic(sev1);
             }
         }
         // the springs' dampers (rung E.2): c (L - L_c) / h times L - L_c, each never negative
@@ -6182,5 +6221,109 @@ mod tests {
         assert!((sol.rz[4] - z1).abs() <= f64::EPSILON * z1, "{}", sol.rz[4]);
         assert!(sol.last.runner_f[2][0] > 0.3 * sol.last.runner_f[2][2]);
         assert_eq!((sol.counters.halvings, sol.counters.rescued), (0, 0));
+    }
+
+    /// Rung K.9 (the owner's ruling (a) of 2026-12-01): a runner's slips
+    /// are booked as `node` at their rows' work, `(mu N + cd |dx|) |dx|`
+    /// a row, z's on dz and psi's on the arc r dpsi, N the step's end and
+    /// cd `NODE_DRAG / h`: each row is a Coulomb box on mu N with the node
+    /// drag.  K.3 booked the elastic energy the move releases at the step's
+    /// end coordinates, which is that work plus the move's Bregman gap, and
+    /// 13-sheath-core, whose runners' angles slip, walked at 3.5 times its
+    /// energy bound under it; no case before it had a runner's angle slip.
+    /// So this case makes one slip: a light lay (2 rad a segment, under the
+    /// angle's lock at 2 / mu, K.0 §6.1) on a ring that turns 1 rad, laid at
+    /// a pretension in balance (no runner starts out of its box, so no
+    /// release is booked).  Each committed step's `node` is held to the sum
+    /// of its rows' work to the sum's rounding (K.3's release differs from it
+    /// by the gap, orders of magnitude past that), the angles' share of the
+    /// work is more than a quarter (0.39 measured: the angles slip, not only
+    /// the places), and the run
+    /// halves no step, so each step the hook sees is one commit.
+    #[test]
+    #[expect(
+        clippy::cast_precision_loss,
+        clippy::many_single_char_names,
+        reason = "a node's index, small and exact in f64; K.0's symbols, named as in the doc"
+    )]
+    fn a_runners_slips_are_booked_at_their_rows_work_its_angles_too() {
+        let (m, l, r, mu, ea, pre, phi) = (4_usize, 0.4, 0.01, 0.3, 500.0, 5.0, 8.0);
+        let turns = phi / (2.0 * std::f64::consts::PI * m as f64);
+        assert!(
+            phi / (m as f64) < 2.0 / mu,
+            "every runner's angle below its lock"
+        );
+        let mut nodes = format!(
+            r#"{{"type": "end", "body": "Core", "point": [{r}, 0, 0],
+                 "twist": {{"radius": {r}, "axis": [0, 0, 1], "turns": {turns}}}}}"#
+        );
+        for k in 1..m {
+            let z = l * k as f64 / m as f64;
+            let _ = write!(
+                nodes,
+                r#", {{"type": "runner", "body": "Core", "guide": "sleeve", "point": [{r}, 0, {z}],
+                     "twist": {{"turns": {turns}}}}}"#
+            );
+        }
+        nodes += r#", {"type": "end", "body": "Ring", "point": [0.01, 0, 0]}"#;
+        let text = format!(
+            r#"{{"involve_scene": 7, "mesh_deflection": 1e-6,
+             "friction": [["fabric", "rough", {mu}]],
+             "bodies": [{{"name": "Core", "kind": "fixed", "material": "rough",
+                          "guides": [{{"kind": "cylinder", "name": "sleeve", "axis": [0, 0, 1],
+                                       "radius": {r}, "z0": 0, "z1": {z1}}}]}},
+                        {{"name": "Ring", "kind": "hinge", "position": [0, 0, {l}], "axis": [0, 0, 1],
+                          "mass": 0.01, "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}}],
+             "drives": [{{"body": "Ring", "type": "angle", "angle": [[0, 0], [0.2, 1], [0.3, 1]]}}],
+             "scenario": {{"gravity": [0, 0, 0], "duration": 1, "output_rate": 100}},
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "sleeve", "EA": {ea}, "diameter": 0.0004, "material": "fabric",
+                                     "pretension": {pre}, "nodes": [{nodes}]}}],
+                          "settings": {{"step": 0.001}}}}}}"#,
+            z1 = 2.0 * l
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        sc.validate().unwrap();
+        let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+        let mus: Vec<f64> = sol.model.runners.iter().map(|rr| rr.mu).collect();
+        let mut prev = (sol.t, sol.rz.clone(), sol.e_node);
+        let (mut worst, mut steps, mut on_z, mut on_psi) = (0.0_f64, 0, 0.0, 0.0);
+        sol.advance_until(0.3, &mut |s: &Solver| {
+            let h = s.t - prev.0;
+            let cd = NODE_DRAG / h;
+            let mut work = Vec::new();
+            for (ri, mu) in mus.iter().enumerate() {
+                let n = s.last.runner_f[ri][2];
+                let r = s.last.sleeves[0].as_ref().map_or(0.0, |e| e.r);
+                for (col, len) in [(2 * ri, 1.0), (2 * ri + 1, r)] {
+                    let dx = (len * (s.rz[col] - prev.1[col])).abs();
+                    let w = (mu * n + cd * dx) * dx;
+                    if col % 2 == 0 {
+                        on_z += w;
+                    } else {
+                        on_psi += w;
+                    }
+                    work.push(w);
+                }
+            }
+            let sum = super::pairwise_sum(&work);
+            let booked = s.e_node - prev.2;
+            worst = worst.max((booked - sum).abs() / (8.0 * f64::EPSILON * s.e_node.max(sum)));
+            steps += 1;
+            prev = (s.t, s.rz.clone(), s.e_node);
+            None
+        })
+        .unwrap();
+        println!(
+            "{steps} steps: node {} J, the rows' work along z {on_z:e} J and about the axis \
+             {on_psi:e} J, the worst step's difference {worst:.3} of 8 eps of node",
+            sol.e_node
+        );
+        assert_eq!((sol.counters.halvings, sol.counters.rescued), (0, 0));
+        assert!(
+            on_psi > 0.25 * (on_z + on_psi),
+            "the angles slip: more than a quarter of the work"
+        );
+        assert!(worst <= 1.0, "each step's node its rows' work");
     }
 }
