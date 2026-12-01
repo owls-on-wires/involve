@@ -60,6 +60,17 @@ const TAU: f64 = 2.0 * std::f64::consts::PI;
 /// sheath's 10.8 turns are 264 points a frame.
 pub const TWIST_PER_TURN: usize = 24;
 
+/// The most pieces [`TwistEval::pieces`] gives: [`TWIST_PER_TURN`] a turn up
+/// to 100 turns (`TWIST_PIECES_MAX / TWIST_PER_TURN`), and past them this
+/// many spread over the turns, coarser than a turn's 24.  A free ring a
+/// motor spins has no bound on its turns, and without one the route check
+/// would sample a polyline the turns' length every frame (a ring spun to
+/// 1e10 rad, 3.8e10 points); the sheath's 10.8 turns and the twisted
+/// string actuators of the literature (tens of turns) are under it.
+/// trajectory.npz's polyline, fixed at the lay, is held to it too: 2401
+/// points a frame at most (`the_pieces_are_a_turns_24_up_to_their_cap`).
+pub const TWIST_PIECES_MAX: usize = 100 * TWIST_PER_TURN;
+
 /// The most `|a x u|` a hinge on a twisted segment's chain may have, its
 /// axis a against the twist's u (both unit): a hinge built from a
 /// quaternion carries ~1e-16 of rounding, and one 1e-9 rad off moves its
@@ -262,20 +273,19 @@ impl TwistEval {
     }
 
     /// The pieces [`TwistEval::helix`] takes at this twist:
-    /// [`TWIST_PER_TURN`] a turn, at least a turn's.
+    /// [`TWIST_PER_TURN`] a turn, at least a turn's, at most
+    /// [`TWIST_PIECES_MAX`] (a twist that is not a number takes a turn's).
     #[must_use]
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
-        reason = "a count of whole turns, at least one, far below usize::MAX for any twist the scene's TWIST_TURNS bound lets in"
+        clippy::cast_precision_loss,
+        reason = "a count between TWIST_PER_TURN and TWIST_PIECES_MAX, whole and positive: exact either way"
     )]
     pub fn pieces(&self) -> usize {
+        // `max` takes 1 over a NaN: a twist that is not a number is a turn
         let turns = (self.theta.abs() / TAU).ceil().max(1.0);
-        if turns.is_finite() {
-            turns as usize * TWIST_PER_TURN
-        } else {
-            TWIST_PER_TURN
-        }
+        (turns * TWIST_PER_TURN as f64).min(TWIST_PIECES_MAX as f64) as usize
     }
 
     /// The fibre's line in `pieces` pieces (`pieces + 1` points): from the
@@ -335,6 +345,32 @@ mod tests {
     fn a_helix_piece_sags_under_a_hundredth_of_its_radius() {
         let sag = 1.0 - (std::f64::consts::PI / TWIST_PER_TURN as f64).cos();
         assert!(sag < 0.01, "{sag}");
+    }
+
+    /// The pieces: a turn's 24 at least, 24 a turn up to the cap, the cap
+    /// past it (a ring spun 1e10 rad), and a turn's for a twist that is not
+    /// a number.
+    #[test]
+    fn the_pieces_are_a_turns_24_up_to_their_cap() {
+        let at = |theta: f64| {
+            TwistEval {
+                theta,
+                reach: 0.0,
+                len: 0.0,
+                radius: 0.01,
+                axis: [0.0, 0.0, 1.0],
+                centre: [0.0; 3],
+                ends: [[0.01, 0.0, 0.0], [0.01, 0.0, 0.1]],
+                blocks: [Vec::new(), Vec::new()],
+            }
+            .pieces()
+        };
+        assert_eq!(at(0.0), TWIST_PER_TURN);
+        assert_eq!(at(-10.8 * TAU), 11 * TWIST_PER_TURN);
+        assert_eq!(at(1e10), TWIST_PIECES_MAX);
+        assert_eq!(at(f64::INFINITY), TWIST_PIECES_MAX);
+        assert_eq!(at(f64::NAN), TWIST_PER_TURN);
+        assert_eq!(TWIST_PIECES_MAX / TWIST_PER_TURN, 100);
     }
 
     /// The polyline ends on the tie points, its inner points on the
