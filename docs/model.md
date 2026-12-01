@@ -1372,6 +1372,24 @@ The classes, each with its rule:
   `crates/design/src/springs.rs` cites the row). Each is judged only when the
   sizes it needs are given, and each has its own region (`spring
   NAME: wire`, `spring NAME: solid height`), beside the travel's.
+- `twist`: REFUSE when a twisted segment's helix over its rest length
+  is past its `max_stretch` at rest or at a pose of the stroke, at the
+  pose where it is past most; a note where the poses find it slack. A
+  sleeve (a cord of twisted segments over runners on a `cylinder`
+  guide) is judged segment by segment, each against its own
+  `max_stretch`, its region `cable/segment j`, and two notes more: its
+  **pressure profile** at rest and at each pose, each runner's normal
+  force on the core, its half-segments' pressures (a segment's whole,
+  T r theta^2 / P, halved between its nodes) at its place along the
+  guide, and each end's half segment's;
+  and the **friction it adds** to each node a `bears_on` names, mu N,
+  mu the node's own (the friction table's for its cord and body) and N
+  the pressures bearing on it, the term a run adds to that node's
+  holding bound. The check does not solve, so the runners stand where
+  they were laid at every pose and each tension is the cord's static
+  law on its helix: the sleeve held by friction throughout. At rest that
+  is the run's own state; where a run's runners slide, its
+  `runner_normal` is the solved profile.
 - `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
   `design.mass_most` (1000) kg; mass over the mesh's volume outside
   `design.density_least` (50) to `design.density_most` (25000) kg/m^3;
@@ -1407,7 +1425,13 @@ pairs `tests/design/spring/wire_half` and
 and `tests/design/spring/above_solid`),
 `the_solid_height_counts_the_end_coils`,
 `sub_steps_keep_each_hinge_turn_within_an_eighth`, `tests/design/`,
-`docs/examples/7-design-check/claims.json`.
+`docs/examples/7-design-check/claims.json`,
+`a_sleeves_stretch_is_judged_segment_by_segment`,
+`a_sleeves_stretch_is_judged_by_its_segment`,
+`a_sleeves_pressure_profile_is_its_tensions_over_its_helices`,
+`a_sleeves_pressure_profile_is_noted_at_rest_and_at_each_pose`,
+`the_friction_a_sleeve_adds_is_mu_times_its_pressure`,
+`the_friction_a_sleeve_adds_to_its_bears_on_node_is_noted`.
 
 ## The events
 
@@ -1473,6 +1497,22 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   for one. Values:
   `current`, `limit` (A), `torque` (N m, the motor's own), `duty`,
   `speed` (rad/s).
+- `twist_slack` (`cable/body`, the segment's first node's body): a
+  twisted segment gone slack, its helix shorter than its rest length
+  (see "Twisted segments"), once a spell. A sleeve's each segment is its
+  own, slack past the rounding its rest length carries (the difference
+  of two laid material coordinates), so a sleeve laid at rest is not
+  slack at its lay. Values: `segment` (its index in the route), `length`
+  and `rest` (m), `slack` (m, rest less length).
+- `runner_end` (`cable/body`, the guide's body): a runner come to its
+  track's end, `z0` or `z1` of its guide, where it stops and the end
+  carries the rest of the pull along the axis, once a spell. At the end
+  is within the place a converged step leaves the runner from it,
+  `newton_tol` times its row's scale (its two segments' least rest
+  length over `EA`) and the end's rounding. Values: `node`, `runner`
+  (`cord:k:body:guide`, as `meta.runners` names it), `end` (`z0` or
+  `z1`), `z` (m), `friction` (N, its bound mu N against the pull) and
+  `normal` (N).
 
 A refusal's events.csv holds the start checks' events (`path_invalid`,
 `guide_off_mesh`, at time zero) or the design check's REFUSE and WARN
@@ -1492,7 +1532,10 @@ Proved by: `values_print_as_python`, `tests/smoke/T1/faults`,
 `a_motors_current_and_stall_are_its_monitors`,
 `the_smoke_runs_are_the_references_bits`, `t_1_route_events` (full
 tier), `faults_events_and_summary_equal_the_reference`,
-`refusals_equal_the_reference` (full tier).
+`refusals_equal_the_reference` (full tier), `twist_slack_is_one_event_a_spell`,
+`a_sleeves_slack_is_one_event_a_spell_named_by_its_segment`,
+`runner_end_is_one_event_a_spell_at_its_tracks_end`,
+`a_runner_at_its_tracks_end_is_one_event_a_spell`.
 
 ## The energy balance
 
