@@ -32,6 +32,66 @@ use crate::read::{Obj, color, int, num, nums, table, unlisted};
 /// The node types (`tendon.NODE_TYPES`; rung K.2, 1.10.0, adds `runner`).
 pub const NODE_TYPES: [&str; 5] = ["end", "via", "wrap", "drum", "runner"];
 
+/// [`NODE_TYPES`] in words, as the format page's node `type` row gives them:
+/// each quoted, `, ` between and ` or ` before the last (`"end", "via",
+/// "wrap", "drum" or "runner"`).  Built from the list at compile time (rung
+/// K.2, attempt 3: the row was a literal that kept four types after the
+/// reader took a fifth, the verifier's defect 1), so a type the reader
+/// gains reaches the page with it.
+pub const NODE_TYPES_IN_WORDS: &str = match core::str::from_utf8(&NODE_TYPES_IN_WORDS_BYTES) {
+    Ok(s) => s,
+    // unreachable: every byte is copied from a `&str` and the separators
+    // are ASCII; an empty row would fail `the_node_type_row_is_node_types`
+    Err(_) => "",
+};
+
+/// The separator before the `i`th of `n` names in [`NODE_TYPES_IN_WORDS`].
+const fn node_type_sep(i: usize, n: usize) -> &'static str {
+    if i == 0 {
+        ""
+    } else if i + 1 == n {
+        " or "
+    } else {
+        ", "
+    }
+}
+
+/// The length of [`NODE_TYPES_IN_WORDS`]: each name with its two quotes,
+/// and its separator.
+const NODE_TYPES_IN_WORDS_LEN: usize = {
+    let mut len = 0;
+    let mut i = 0;
+    while i < NODE_TYPES.len() {
+        len += node_type_sep(i, NODE_TYPES.len()).len() + NODE_TYPES[i].len() + 2;
+        i += 1;
+    }
+    len
+};
+
+/// The bytes of [`NODE_TYPES_IN_WORDS`].
+const NODE_TYPES_IN_WORDS_BYTES: [u8; NODE_TYPES_IN_WORDS_LEN] = {
+    /// Copies `s` into `out` from `at`, returning the place after it.
+    const fn put(out: &mut [u8; NODE_TYPES_IN_WORDS_LEN], at: usize, s: &[u8]) -> usize {
+        let mut j = 0;
+        while j < s.len() {
+            out[at + j] = s[j];
+            j += 1;
+        }
+        at + s.len()
+    }
+    let mut out = [0u8; NODE_TYPES_IN_WORDS_LEN];
+    let mut at = 0;
+    let mut i = 0;
+    while i < NODE_TYPES.len() {
+        at = put(&mut out, at, node_type_sep(i, NODE_TYPES.len()).as_bytes());
+        at = put(&mut out, at, b"\"");
+        at = put(&mut out, at, NODE_TYPES[i].as_bytes());
+        at = put(&mut out, at, b"\"");
+        i += 1;
+    }
+    out
+};
+
 /// The `tendons` section.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tendons {

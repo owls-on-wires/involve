@@ -292,9 +292,9 @@ An `end` (a knot or ball fixed to its body) or a `drum` at each end of the route
 
 | Field | Type | Left out | Bounds | What it is |
 |---|---|---|---|---|
-| `type` | "end", "via", "wrap" or "drum" | required |  | The node's kind: `end` or `drum` first and last, `via` or `wrap` between. |
-| `body` | string | required |  | The body it is fixed to. |
-| `point` | [x, y, z] (m) | required | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | An end's or via's point; a wrap's or drum's centre on its axis (body frame). |
+| `type` | "end", "via", "wrap", "drum" or "runner" | required |  | The node's kind: `end` or `drum` first and last; `via`, `wrap` or `runner` between (a `runner` between two twisted segments, or a twisted segment and an `end`). |
+| `body` | string | required |  | The body it is fixed to; a `runner`'s, the body whose guide it slides along. |
+| `point` | [x, y, z] (m) | required | LENGTH: a coordinate >= -1000 and <= 1000 m (each component) | An end's or via's point; a wrap's or drum's centre on its axis; a runner's place as laid, projected onto its guide's axis (body frame). |
 | `material` | string | its body's |  | Its material, for the friction table. |
 | `normal` | [x, y, z] or null | null | DIRECTION: a direction's length >= 1e-6 and <= 1e6 | end, via: the hole's axis, if it sits in one (a via's fold is judged against it). |
 | `turns` | integer | 0 | TURNS: turns >= 0 and <= 10000 | via, wrap: whole turns besides the bend (a capstan anchor). |

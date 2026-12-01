@@ -1359,24 +1359,28 @@ pub const FIELDS: &[Field] = &[
     // tendons.cables[].nodes[]
     f(
         "tendons.cables[].nodes[].type",
-        "\"end\", \"via\", \"wrap\" or \"drum\"",
+        // rung K.2, attempt 3: from the reader's list, not a literal (the
+        // row kept four types after the reader took `runner`)
+        crate::tendons::NODE_TYPES_IN_WORDS,
         R,
         &[],
-        "The node's kind: `end` or `drum` first and last, `via` or `wrap` between.",
+        "The node's kind: `end` or `drum` first and last; `via`, `wrap` or `runner` between \
+         (a `runner` between two twisted segments, or a twisted segment and an `end`).",
     ),
     f(
         "tendons.cables[].nodes[].body",
         "string",
         R,
         &[],
-        "The body it is fixed to.",
+        "The body it is fixed to; a `runner`'s, the body whose guide it slides along.",
     ),
     f(
         "tendons.cables[].nodes[].point",
         "[x, y, z] (m)",
         R,
         &["LENGTH"],
-        "An end's or via's point; a wrap's or drum's centre on its axis (body frame).",
+        "An end's or via's point; a wrap's or drum's centre on its axis; a runner's place as \
+         laid, projected onto its guide's axis (body frame).",
     ),
     f(
         "tendons.cables[].nodes[].material",
@@ -2286,6 +2290,43 @@ mod tests {
     /// is written as (first in the writer's sentence, and in each section's
     /// words, from [`crate::RUNNER_SCENE_VERSION`]), and the rules that place
     /// a runner and name what a `bears_on` bears on.
+    /// The node `type` row is the reader's [`crate::tendons::NODE_TYPES`]
+    /// (rung K.2, attempt 3, the verifier's defect 1: the row was a literal
+    /// that still read four types after the reader took `runner`): its type
+    /// cell is the list quoted and joined, built here at run time to hold the
+    /// compile-time constant, every type named in its words, and the page's
+    /// row is that cell; the `body` and `point` rows say what they are on a
+    /// runner.
+    #[test]
+    fn the_node_type_row_is_node_types() {
+        use crate::tendons::{NODE_TYPES, NODE_TYPES_IN_WORDS};
+        let quoted: Vec<String> = NODE_TYPES.iter().map(|t| format!("\"{t}\"")).collect();
+        let (last, rest) = quoted.split_last().unwrap();
+        let words = format!("{} or {last}", rest.join(", "));
+        assert_eq!(NODE_TYPES_IN_WORDS, words);
+        let row = |p: &str| FIELDS.iter().find(|x| x.path == p).unwrap();
+        let ty = row("tendons.cables[].nodes[].type");
+        assert_eq!(ty.ty, words);
+        for t in NODE_TYPES {
+            assert!(
+                ty.doc.contains(&format!("`{t}`")),
+                "{t} is not in the row's words"
+            );
+        }
+        for p in ["body", "point"] {
+            let x = row(&format!("tendons.cables[].nodes[].{p}"));
+            assert!(
+                x.doc.contains("runner"),
+                "the {p} row says nothing of a runner"
+            );
+        }
+        let page = reference(25.8);
+        assert!(
+            page.contains(&format!("| `type` | {words} | required |")),
+            "the page's node type row is not NODE_TYPES"
+        );
+    }
+
     #[test]
     fn the_page_shows_the_runner_and_its_version() {
         let page = reference(25.8);
