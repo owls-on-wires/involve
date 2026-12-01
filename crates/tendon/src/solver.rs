@@ -6223,6 +6223,45 @@ mod tests {
         assert_eq!((sol.counters.halvings, sol.counters.rescued), (0, 0));
     }
 
+    /// Rung K.9 (K.6's verify note 4, minor: the `z0` branch untested): the
+    /// track's other end.  The sleeve of
+    /// [`a_runner_stops_at_its_tracks_end_and_the_end_carries_the_rest`] laid
+    /// at 25 N, its tip drawn back 40 mm, so the runners follow it towards
+    /// the core's base (runner 1 from 0.1 m to 0.0928 m on the open track,
+    /// measured); its track starting at 0.095 m stops runner 1 there, to the
+    /// double, past its bound towards z0 (the end's share), and
+    /// [`crate::run::runner_end`] names `z0`, the event's and the friction
+    /// split's condition, where on the open track it names none.
+    #[test]
+    fn a_runner_stops_at_its_tracks_start_and_is_named_there() {
+        let drive = r#""drives": [{"body": "Tip", "type": "angle", "angle": [[0, 0], [0.2, -0.04], [0.3, -0.04]]}]"#;
+        let lay = (0.4, 28.0, 0.01, 0.3, 500.0, 25.0);
+        let mut open = sleeve_at(4, lay, drive);
+        open.advance(0.3).unwrap();
+        let z0 = 0.095;
+        let mut sol = sleeve_at(4, lay, drive);
+        if let Some(sl) = sol.model.cables[0].sleeve.as_mut() {
+            sl.track.0 = z0;
+        }
+        sol.advance(0.3).unwrap();
+        let [fz, _, n] = sol.last.runner_f[0];
+        println!(
+            "runner 1 open {} m, on a track starting at {z0} m {} m; its F_z {fz} N against mu N {} N; \
+             named {:?} (open {:?})",
+            open.rz[0],
+            sol.rz[0],
+            0.3 * n,
+            crate::run::runner_end(&sol, 0),
+            crate::run::runner_end(&open, 0)
+        );
+        assert!(open.rz[0] < z0, "the open track lets it past z0");
+        assert_eq!(crate::run::runner_end(&open, 0), None);
+        assert!((sol.rz[0] - z0).abs() <= f64::EPSILON * z0, "{}", sol.rz[0]);
+        assert!(-fz > 0.3 * n, "the end carries the rest");
+        assert_eq!(crate::run::runner_end(&sol, 0), Some("z0"));
+        assert_eq!((sol.counters.halvings, sol.counters.rescued), (0, 0));
+    }
+
     /// Rung K.9 (the owner's ruling (a) of 2026-12-01): a runner's slips
     /// are booked as `node` at their rows' work, `(mu N + cd |dx|) |dx|`
     /// a row, z's on dz and psi's on the arc r dpsi, N the step's end and
