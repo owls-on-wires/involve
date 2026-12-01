@@ -11,10 +11,20 @@
 //! `/api/turns?springs=1`.  Since rung J.5 (1.9.0) `twists` is among them
 //! (`/api/nodes?twists=1`: each twisted segment's rest length is the
 //! solver's lay; `/api/turns?twists=1`: its angle and length), over the
-//! ladder's twist scenes alone and its packed `twist_statics` run.
+//! ladder's twist scenes alone and its packed `twist_statics` run.  Since
+//! rung K.7 (1.10.0) `runners` is among them (`/api/turns?runners=1`: each
+//! runner's place, normal force and friction), and a second root holds the
+//! ladder's packed sleeve runs (`sleeve_friction`, three runners;
+//! `sleeve_strings`, a twist's `bears_on`) and the three sleeve scenes
+//! alone (`/api/nodes`: a runner, its guide and its laid place, and the
+//! `bears_on` lists).
 #![no_main]
 
 use std::fmt::Write;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use involve_scene::json::{self, Json};
 
 use arbitrary::Arbitrary;
 
@@ -56,7 +66,7 @@ const PATHS: &[&str] = &[
 ];
 const KEYS: &[&str] = &[
     "run", "start", "count", "body", "faces", "bends", "joints", "rates", "cords", "chain",
-    "springs", "looks", "twists", "x",
+    "springs", "looks", "twists", "runners", "x",
 ];
 const ODD: &[&str] = &[
     "99999999999999999999",
@@ -89,8 +99,56 @@ fn enc(s: &str) -> String {
     o
 }
 
+/// The runners' root (rung K.7): the ladder's packed sleeve runs and its
+/// sleeve scenes alone, copied into this process's scratch folder (the
+/// viewer only reads under a root; a copy keeps the repository out of it).
+fn runners_root() -> PathBuf {
+    let root = involve_fuzz::scratch("api-runners").join("root");
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::create_dir_all(&root);
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for run in ["sleeve_friction", "sleeve_strings"] {
+        let _ = std::fs::copy(
+            repo.join(format!("examples/ladders/{run}.isim")),
+            root.join(format!("{run}.isim")),
+        );
+    }
+    for case in ["sleeve_friction", "sleeve_bunch", "sleeve_strings"] {
+        let dst = root.join(case);
+        let _ = std::fs::create_dir_all(&dst);
+        let _ = std::fs::copy(
+            involve_fuzz::ladders().join(case).join("scene.json"),
+            dst.join("scene.json"),
+        );
+    }
+    root
+}
+
+/// The viewer's state over the shared root (`involve_fuzz::app_root`) and
+/// the runners' ([`runners_root`]), with the run ids its listing gives.
+fn app() -> &'static (involve_viewer::app::App, Vec<String>) {
+    static APP: OnceLock<(involve_viewer::app::App, Vec<String>)> = OnceLock::new();
+    APP.get_or_init(|| {
+        let roots = [involve_fuzz::app_root().to_path_buf(), runners_root()];
+        let app = involve_viewer::app::App::new(&roots, None);
+        let listing = app.handle("GET", "/api/runs", "");
+        let mut ids = Vec::new();
+        if let Ok(text) = std::str::from_utf8(&listing.body)
+            && let Ok(doc) = json::loads(text)
+            && let Some(Json::Array(runs)) = doc.get("runs")
+        {
+            for r in runs {
+                if let Some(id) = r.get("id").and_then(Json::as_str) {
+                    ids.push(id.to_string());
+                }
+            }
+        }
+        (app, ids)
+    })
+}
+
 libfuzzer_sys::fuzz_target!(|r: Request| {
-    let (app, ids) = involve_fuzz::app();
+    let (app, ids) = app();
     let method = ["GET", "HEAD", "POST", "get"][usize::from(r.method) % 4];
     let path = if usize::from(r.path) < PATHS.len() * 4 {
         PATHS[usize::from(r.path) % PATHS.len()].to_string()
