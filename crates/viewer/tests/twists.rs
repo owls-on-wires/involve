@@ -613,3 +613,47 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
         println!("{dir}: {b}");
     }
 }
+
+/// A packed run answers as its folder would (the fuzz target's root holds
+/// one, rung J.5): the ladder's `twist_statics.isim` (`examples/ladders/`,
+/// written by `tools/run_examples.sh`), its `tendon.npz` a member, answers
+/// `/api/turns?twists=1` with its one twisted segment, laid at 2 pi times
+/// its scene's 3 turns, and `/api/nodes?twists=1` with its surface.
+#[test]
+fn a_containers_twists_are_its_members() {
+    let isim = involve_testkit::repo_root().join("examples/ladders/twist_statics.isim");
+    let dir = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "twists-isim");
+    std::fs::copy(&isim, dir.join("twist_statics.isim")).unwrap();
+    let app = App::new(std::slice::from_ref(&dir), None);
+    let id = id_of(&app, "trajectory");
+    let body = loads(&ok(&app, "/api/turns", &format!("run={id}&twists=1"))).unwrap();
+    let list = twists(&dumps(&body));
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].get("name").and_then(Json::as_str), Some("string:0"));
+    let Some(Json::Array(angle)) = list[0].get("angle") else {
+        panic!("{list:?}")
+    };
+    assert_eq!(angle.len(), int(&body, "count"));
+    let sc = Scene::parse(
+        &std::fs::read_to_string(
+            involve_testkit::repo_root().join("tests/ladders/twist_statics/scene.json"),
+        )
+        .unwrap(),
+        None,
+    )
+    .unwrap();
+    let turns = sc.tendons.as_ref().unwrap().cables[0].nodes[0]
+        .twist
+        .as_ref()
+        .unwrap()
+        .turns;
+    let first = angle[0].as_f64().unwrap();
+    assert!(
+        (first - std::f64::consts::TAU * turns).abs() < 1e-12,
+        "{first}"
+    );
+    let nodes = twists(&ok(&app, "/api/nodes", &format!("run={id}&twists=1")));
+    assert_eq!(nodes.len(), 1);
+    assert_eq!(num(&nodes[0], "radius"), Some(0.005));
+    assert!(num(&nodes[0], "rest_length").is_some(), "{nodes:?}");
+}
