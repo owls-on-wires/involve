@@ -28,7 +28,7 @@
         pname = "involve-ui";
         inherit version;
         src = ./ui;
-        npmDepsHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+        npmDepsHash = "sha256-jN9s2HA3hQ3UfDuCsuwHc0aF5lndqh8lYh5rbTCtFsk=";
         npmBuildScript = "build";
         installPhase = ''
           runHook preInstall
