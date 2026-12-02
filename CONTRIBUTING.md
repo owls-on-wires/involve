@@ -5,7 +5,9 @@ ground rules every change keeps, the review checklist, how output bytes
 move and how a capability is added. `README.md` is the user's manual;
 `CHANGELOG.md` is the history, and its opening table says where each
 batch's design record is (a GOAL file in the repository's history, or
-the batch's own section).
+the batch's own section). `ISSUES.md` says how a change is asked for: the
+issue format, the labels that set the version, and what happens after
+`ready`.
 
 The repository carries no agent configuration, on purpose: whatever
 assistant a contributor uses, its instructions belong in that
