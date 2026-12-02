@@ -48,6 +48,10 @@
         # `involve version` names the commit.
         INVOLVE_APP_DIST = "${ui}";
         INVOLVE_GIT_COMMIT = commit;
+        # The documentation this commit ships (docs/, the pages a release packs with
+        # tools/pack_docs.sh), for a consumer that reads the format and output pages
+        # beside the binary: involve.docs.
+        passthru.docs = pkgs.runCommand "involve-docs-${version}" { } "cp -r ${./docs} $out";
         meta = {
           description = "Involve: a mechanism simulator for cables, cords and the parts they move";
           mainProgram = "involve";
