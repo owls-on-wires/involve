@@ -11177,7 +11177,7 @@ const CAPABILITIES: [&str; 11] = [
 /// today: `every_ladder_case_holds` runs no tier on a `RED` case, derives
 /// it on its raw `scene.json` (every value and tolerance finite, printed
 /// with got = NaN) and holds that `involve run` exits 65 with a message
-/// containing the third column ([`red_check`]); a case on the list that
+/// naming the third column ([`red_check`]: the refusal's path ends in it); a case on the list that
 /// runs fails, so a case leaves `RED` in the commit that turns it green.
 /// `files.rs`'s example-parity pair, `fixtures.rs`'s ladder walk,
 /// `tools/run_examples.sh` and `tools/pack_examples.sh` read this list
@@ -11801,7 +11801,8 @@ fn is_red(name: &str) -> bool {
 /// finite and every tolerance above zero, returned as rows with got = NaN
 /// for the table; and `involve run` on the scene with the case's flags
 /// exits 65 (the reader's refusal, `docs/cli.md`'s exit statuses) with a
-/// message containing `field`.  A run that exits 0 fails: the case runs,
+/// message whose named path (the first line's, before ": expected") ends
+/// in `field`.  A run that exits 0 fails: the case runs,
 /// and leaves `RED` in the commit that turned it green.  Not moved: the
 /// motion refuses a field it does not know ([`moved`]), and a proposal is
 /// such a field; the rung that turns a case green holds it moved through
@@ -11852,11 +11853,21 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
     let said = String::from_utf8_lossy(&o.stderr);
     let named = said.replace(&scene_path.display().to_string(), "");
     let first = said.lines().next().unwrap_or("");
+    // What the refusal names is the field's path, the first line's last `: `-separated part
+    // before ": expected" (`tendons.pins`, `bodies[1](Nut).lead`); the rest of the message
+    // echoes the refused value, whose keys (`body_a`, `ratio`) are not what it names, so the
+    // third column must end that path, not merely appear in the message (rung Q.3: Q.2's verify,
+    // minor note 1).
+    let path_named = named
+        .lines()
+        .next()
+        .and_then(|l| l.split_once(": expected"))
+        .map_or("", |(p, _)| p.rsplit(": ").next().unwrap_or(p));
     match o.status.code() {
         Some(0) => Err(format!(
             "{name} runs (exit 0): take it off RED in the commit that turned it green"
         )),
-        Some(65) if named.contains(field) => {
+        Some(65) if !path_named.is_empty() && path_named.ends_with(field) => {
             println!("red run: {name}: exit 65: {first}");
             Ok(derived
                 .into_iter()
@@ -11880,18 +11891,21 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
 /// case's with one column wrong, and each must fail saying why: a field the
 /// refusal does not name, a capability not of [`CAPABILITIES`], a case
 /// whose derive gives nothing (an invariance case), a case that runs (a
-/// live case: the run exits 0), and a name that is no case; and a field
+/// live case: the run exits 0), and a name that is no case; a field
 /// that is only in the scene's path (the case's own name), which the
-/// refusal does not name.
+/// refusal does not name; and (rung Q.3) a key of the refused array's
+/// echo, `body_a`, which the message shows but does not name.
 #[test]
 fn a_wrong_red_row_fails_by_name() {
     let (red, ..) = *RED.first().expect(
         "a RED case to test the check with (when RED empties, this test's first row needs one)",
     );
-    let wrong: [((&'static str, &str, &str), &str); 6] = [
+    let wrong: [((&'static str, &str, &str), &str); 7] = [
         ((red, "the coupling", "tendons.pins"), "not 65 naming"),
         // the case's own name is in the refusal's path, not in what it names
         ((red, "the coupling", red), "not 65 naming"),
+        // a key of the refused array is in the message's echo of it, not in what it names
+        ((red, "the coupling", "body_a"), "not 65 naming"),
         ((red, "the gears", "tendons.couplings"), "is not one of"),
         (
             ("tackle", "the coupling", "tendons.couplings"),
