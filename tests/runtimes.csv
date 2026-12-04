@@ -202,3 +202,25 @@ Q.5,10.3,b91604d6
 Q.6,10.4,7674d94e
 Q.7,10.4,a6cdf66e
 Q.8,10.5,609090c7
+# The U rows (rung U.9, 1.12.0): Q.8's method, the ladders target alone,
+# `cargo test -j 8 -p involve --test ladders` (its binary built first by
+# `--no-run`, the run alone timed, through nix-shell) on each rung's last
+# commit's tree by git archive, one tree at a time, each with a fresh
+# target folder removed after its run, measured one after another at U.9
+# in one configuration, where 1.11.0's tag took 10.3 s (Q.8's row said
+# 10.5). U.0 wrote no product commit (a derivation), so it has no row.
+# U.7 measured 11.8 s on the first pass and 10.6 on a second, alone: the
+# first was the contended host (its "finished in" 8.93 against the
+# second's 9.15), and the row is the second, as Q.4's was. The batch's
+# seven coupling cases leave RED and run, and the time hardly moves: the target is still the docs examples'
+# energy walk's, 14-gearbox among them from U.8. The suite's own
+# "finished in" ran 8.62 s (U.5) to 9.26 (U.3), 8.83 at U.8, 1.11.0's
+# 8.86.
+U.1,10.6,f5d8e689
+U.2,10.7,8cbd05be
+U.3,10.7,82ce4af5
+U.4,10.6,3ae989b9
+U.5,10.1,2433b65f
+U.6,10.2,929d2be0
+U.7,10.6,42d01c84
+U.8,10.3,99a9b56d
