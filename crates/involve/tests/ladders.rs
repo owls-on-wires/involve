@@ -14563,6 +14563,53 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
     }
 }
 
+/// A case waiting for two capabilities waits for each (rung Q.6: Q.5's
+/// verify, minor note 3): the snap-fit, refused today naming its first,
+/// `scenario.contacts` (`scenario` is read before `tendons`), is refused
+/// naming its second, the torsion spring's `flexure`, once the contacts are
+/// taken out, so its `RED` row's " and " is the reader's, not only the
+/// page's.
+#[test]
+fn a_case_waiting_for_two_is_refused_for_the_second_without_the_first() {
+    let (name, capability, _) = *RED
+        .iter()
+        .find(|r| r.0 == "snap_fit")
+        .unwrap_or_else(|| panic!("snap_fit on RED"));
+    assert_eq!(
+        capability, "contact between patches and the torsion spring",
+        "the snap-fit waits for both"
+    );
+    let mut scene = read_json(&folder(name).join("scene.json"));
+    let Json::Object(kv) = path_mut(&mut scene, &["scenario"]) else {
+        panic!("a scenario")
+    };
+    let before = kv.len();
+    kv.retain(|(k, _)| k != "contacts");
+    assert_eq!(kv.len(), before - 1, "the contacts taken out");
+    let p = write_scene(&scene, "snap-fit-no-contacts");
+    let o = Command::new(BIN)
+        .arg("run")
+        .arg(&p)
+        .arg("--out")
+        .arg(p.with_file_name("out"))
+        .args(flags(name))
+        .output()
+        .expect("the binary runs");
+    let said = String::from_utf8_lossy(&o.stderr);
+    let first = said.lines().next().unwrap_or("");
+    println!(
+        "{name} without its contacts: exit {:?}: {first}",
+        o.status.code()
+    );
+    let named = first
+        .split_once(": expected")
+        .map_or("", |(p, _)| p.rsplit(": ").next().unwrap_or(p));
+    assert!(
+        o.status.code() == Some(65) && named.ends_with(").flexure"),
+        "{name} without its contacts is refused naming the flexure: {first}"
+    );
+}
+
 /// A law's profile is its table's Hermite, and its max(-y'') is exact at
 /// the pieces' ends (rung Q.6, the section's head; `cam_liftoff`'s `w_c` reads
 /// it): on every law of the ladder's scenes, each piece passes through its
