@@ -8070,13 +8070,9 @@ impl Coupling {
 
 /// A coupling's multiplier lam at every frame (`tendon.npz`'s
 /// `coupling_force`, its column named in `meta.couplings`: the outputs the
-/// coupling's batch adds, the section's head).  No case reads it until item
-/// 4 writes the column (rung U.4: the rack's force and the train's mesh
-/// torque are read through their motors' balances meanwhile).
-#[expect(
-    dead_code,
-    reason = "the coupling's output column, goal-v1.12.0's item 4 (crates/output, a later rung's)"
-)]
+/// coupling's batch adds, the section's head; rung U.5 writes it).  The
+/// rack's force and the train's mesh torque are read from it since rung
+/// U.5 (U.3 and U.4 read them through their motors' balances).
 fn coupling_force(out: &Out, name: &str) -> Vec<f64> {
     out.run
         .a("coupling_force")
@@ -8220,17 +8216,12 @@ fn drum_moment(r: f64, t: f64, ea: f64) -> f64 {
 /// - the rack's force at T (the coupling's lam, N), m r theta''(T) = m r
 ///   (`w0` / tau) e^(-T / tau).
 ///
-/// The force is read through the pinion's balance (rung U.3): the
-/// coupling's own column, `coupling_force`, is goal-v1.12.0's item 4 (an
-/// output of `crates/output`, a later rung's), so until it is written the
-/// read takes the motor's own torque at the last step, `T_m` (`drive`, the
-/// pinion's: a free coordinate's motor writes its own torque), and splits
-/// it as the coupled inertia does: M theta'' = `T_m`, so the rack's m r
-/// theta'' is m r `T_m` / M - backward Euler's step gives the same split of
-/// the same step's torque, so the read is the step's lam to the solve's
-/// tolerance (`solver.rs`'s unit test
-/// `a_coupling_at_backlash_zero_is_the_equality_and_takes_no_least_norm_direction`
-/// holds lc against the driven body's own balance).
+/// The force is the coupling's own multiplier at the last frame,
+/// `tendon.npz`'s `coupling_force` (rung U.5, goal-v1.12.0's item 4).  U.3
+/// read it through the pinion's balance (the motor's own torque split as
+/// the coupled inertia splits it), which backward Euler's step makes the
+/// same step's lam; the column gives the same errors to four digits
+/// (6.092e-4, 3.047e-4, 1.524e-4 N at h, h/2, h/4).
 ///
 /// The step.  Backward Euler's answer is the same form with e^(-T / tau)
 /// replaced by (1 + h / tau)^-(T / h) ([`approach`]): its error is first
@@ -8304,15 +8295,9 @@ impl Case for CouplingRack {
         ]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let sc = &out.run.scene;
         let x = out.run.dof("q", "Rack");
-        let (r, m) = (Coupling::named(sc, "mesh").rho.abs(), mass(sc, "Rack"));
-        let inertia = hinge_inertia(sc, "Pinion") + m * r * r;
-        let torque = *out.run.dof("drive", "Pinion").last().unwrap();
-        vec![
-            (x[x.len() - 1] - x[0]).abs(),
-            (m * r * torque / inertia).abs(),
-        ]
+        let force = *coupling_force(out, "mesh").last().unwrap();
+        vec![(x[x.len() - 1] - x[0]).abs(), force.abs()]
     }
 }
 
@@ -9041,32 +9026,20 @@ impl Case for CouplingBackdrive {
 /// its error at the step, the ratio predicted first order
 /// ([`first_order`]; D h / C of order h / tau, 0.0084 here).  U.1's check:
 /// C's speed's errors -3.451e-02, -1.727e-02, -8.637e-03 rad/s, ratios
-/// 1.9986, 1.9993.  The mesh torque is read through A's balance (rung
-/// U.4), as the rack's force is through its pinion's ([`CouplingRack`]):
-/// the coupling's own column, `coupling_force`, is goal-v1.12.0's item 4
-/// (an output of `crates/output`, a later rung's), so until it is written
-/// the read takes A's motor torque at the last step, `T_A`, and carries it
-/// through the train's reduced balance, M `alpha_A` = `T_A` - |`rho_1`
-/// `rho_2`| `M_f` / (`eta_1` `eta_2`) (backward Euler's step is linear in its
-/// rates, so the step's own alpha), to `eta_1` `eta_2` (`T_A` - `M_in` `alpha_A`)
-/// / |`rho_1` `rho_2`|.  Read so, the row is an affine function of A's
-/// torque, the second row (U.4 attempt 1's verifier's note 3): it passes
-/// exactly when that row does and measures nothing of `second`'s own
-/// multiplier, and C's balance read from the written frames would not
-/// either (C's speed is |`rho_1` `rho_2`| `w_A` through the rows, and the
-/// trajectory holds no acceleration).  What the case holds of the losses is
-/// in the first row, C's speed through `w_ss` and tau, each carrying `eta_1`
-/// `eta_2`; the row is kept in the form item 4's `coupling_force` will be
-/// read against (`solver.rs`'s unit tests hold lc against the driven
-/// body's own balance meanwhile).  Red until the coupling's loss ran (rung
-/// U.4 took it off `RED`).
+/// 1.9986, 1.9993.  The mesh torque is `second`'s own multiplier on C,
+/// `tendon.npz`'s `coupling_force` (rung U.5, goal-v1.12.0's item 4), at
+/// the last frame: U.4 read it through A's balance, an affine function of
+/// A's torque that measured nothing of `second`'s own row (U.4 attempt 1's
+/// verifier's note 3); read from the column, it is the row's multiplier,
+/// held to the same closed form at the same tolerance (U.5: errors
+/// 1.155e-5, 5.778e-6, 2.890e-6 N m against 2.310e-5, 1.156e-5,
+/// 5.780e-6).  Red until the coupling's loss ran (rung U.4 took it off
+/// `RED`).
 struct CouplingTrain;
 
 /// The train's numbers: |`rho_1` `rho_2`|, `eta_1`, (`I_A`, `I_B`), `rho_1`, k,
-/// `w_ss`, tau, T, and (rung U.4, the read through A's balance) M and `M_f`.
+/// `w_ss`, tau, T.
 struct Train {
-    mm: f64,
-    m_f: f64,
     p: f64,
     eta1: f64,
     eta2: f64,
@@ -9106,8 +9079,6 @@ impl Train {
         let w_ss = (ts - p * m_f / (e1 * e2)) / k;
         assert!(w_ss > 0.0, "the motor turns the train against C's drag");
         Train {
-            mm,
-            m_f,
             p,
             eta1: e1,
             eta2: e2,
@@ -9170,17 +9141,11 @@ impl Case for CouplingTrain {
     }
     fn read(&self, out: &Out) -> Vec<f64> {
         let sc = &out.run.scene;
-        let tr = Train::of(sc);
         let (shape, torque) = &out.traj["motor_torque"];
         let t_a = torque[(shape[0] - 1) * shape[1] + body_index(sc, "A")];
-        // C's mesh torque through A's balance (the case's doc): coupling_force is item 4's
-        let alpha = (t_a - tr.p * tr.m_f / (tr.eta1 * tr.eta2)) / tr.mm;
-        let m_in = tr.i_a + tr.rho1 * tr.rho1 * tr.i_b / tr.eta1;
-        vec![
-            out.run.dof("v", "C").last().unwrap().abs(),
-            t_a,
-            tr.eta1 * tr.eta2 * (t_a - m_in * alpha) / tr.p,
-        ]
+        // C's mesh torque, the second coupling's own multiplier on C (rung U.5)
+        let mesh = *coupling_force(out, "second").last().unwrap();
+        vec![out.run.dof("v", "C").last().unwrap().abs(), t_a, mesh.abs()]
     }
 }
 
