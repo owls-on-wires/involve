@@ -312,7 +312,9 @@ backlash / 2]` about its value at the scene's pose (`docs/outputs.md`,
 scene: a typed `ratio` as written, two hinges' pitch radii as their
 quotient with its sign from the axes and the centre distance (an
 external mesh's negative), a rack's pinion radius as metres of rack a
-radian with its sign from the pose. When the model refuses the scene
+radian with its sign from the pose (or its inverse, radians a metre,
+for a rack written slide first, `pitch_radius_b` on a hinge `body_b`).
+When the model refuses the scene
 (`exact` false) a typed `ratio` is as written and one the pitch radii
 give is null: its sign is the model's reading of the pose.
 
