@@ -16,6 +16,9 @@
 //!   coil, its travel's shortest against its solid height;
 //! - [`twists`]: `twist` (rung J.4, 1.9.0), each twisted segment's stretch
 //!   against its `max_stretch`, and where it is slack (a note);
+//! - [`couplings`]: `coupling` (rung U.5, 1.12.0), each coupling's rack
+//!   axis against its pinion's, and its self-locking against where its
+//!   drives are;
 //! - [`bodies`]: `plausible` and `units`, the numbers a scene states;
 //! - [`stroke`]: the poses the check judges (rest, then the scene's drives
 //!   sampled without solving) and the routes laid at them.
@@ -44,6 +47,7 @@ use involve_scene::stl::Mesh;
 
 pub mod bodies;
 pub mod clearance;
+pub mod couplings;
 pub mod fnmatch;
 pub mod routes;
 pub mod springs;
@@ -96,6 +100,9 @@ pub enum Class {
     /// A twisted segment stretched past its `max_stretch` at rest or along
     /// the stroke (rung J.4, 1.9.0).
     Twist,
+    /// A coupling whose rack is not across its pinion, or whose mesh
+    /// self-locks against its own drive (rung U.5, 1.12.0).
+    Coupling,
     /// A mass, inertia, stiffness, strength or friction out of range.
     Plausible,
     /// A size or gravity that looks like the wrong unit.
@@ -103,7 +110,7 @@ pub enum Class {
 }
 
 /// Every class, in the order the report lists them.
-pub const CLASSES: [Class; 11] = [
+pub const CLASSES: [Class; 12] = [
     Class::CordClearance,
     Class::BendRadius,
     Class::WrapAngle,
@@ -113,6 +120,7 @@ pub const CLASSES: [Class; 11] = [
     Class::Stop,
     Class::Spring,
     Class::Twist,
+    Class::Coupling,
     Class::Plausible,
     Class::Units,
 ];
@@ -132,6 +140,7 @@ impl Class {
             Class::Stop => "stop",
             Class::Spring => "spring",
             Class::Twist => "twist",
+            Class::Coupling => "coupling",
             Class::Plausible => "plausible",
             Class::Units => "units",
         }
@@ -488,6 +497,9 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
     // a spring's sizes (rung F.3, 1.7.0) are the scene's alone: judged whether or not the stroke
     // can be posed
     springs::sizes(scene, &mut found);
+    // a coupling's rack axis and self-locking (rung U.5, 1.12.0) are the scene's alone too: a
+    // rack the model refuses leaves no stroke to pose
+    couplings::check(scene, &mut found);
     let mut poses = 1;
     match stroke::Stroke::new(scene) {
         Ok(None) => notes.push(

@@ -1163,3 +1163,130 @@ fn a_sleeves_stretch_is_judged_segment_by_segment() {
     assert!(none.is_empty(), "{none:?}");
     assert_eq!(code, Some(0), "nothing else refuses the sleeve on its core");
 }
+
+// ---- rung U.5 (1.12.0's item 4): the coupling class ----
+
+/// The `coupling` findings of `check --json` on `sc`: its status and each
+/// finding of the class.
+fn coupling_findings(sc: &Path) -> (Option<i32>, Vec<Json>) {
+    let (code, j) = check_json(sc, &[]);
+    let found = arr(j.get("findings").unwrap())
+        .iter()
+        .filter(|x| s(x, "class") == "coupling")
+        .cloned()
+        .collect();
+    (code, found)
+}
+
+/// Rung U.5's REFUSE: a rack whose slide axis is not across its pinion's
+/// hinge axis.  `coupling_rack` (a pinion about y, its rack along x) as
+/// laid has no coupling finding; its rack's axis leaned out of the
+/// pinion's plane, `[1, k, 0]`, has `|u_h x e_s| = 1 / sqrt(1 + k^2)`, so
+/// `1 - |u_h x e_s|` is about k^2 / 2 against the fit `MESH_FIT`: at k^2 =
+/// 8 `MESH_FIT` (four times past it) `coupling mesh: rack axis` is
+/// refused on the rack, naming the angle and the 90 deg needed, and
+/// `check` exits 65 with the tendon model's own refusal on stderr (the
+/// design report on stdout first: the model cannot be built, so the
+/// stroke's classes say nothing); at k^2 = `MESH_FIT` / 2 (a quarter of
+/// it) there is no finding and the scene checks clean.
+#[test]
+fn a_rack_not_across_its_pinion_is_refused_by_the_coupling_class() {
+    use involve_geom::consts::MESH_FIT;
+    const LAID: &str = r#""axis": [1, 0, 0], "mass": 0.2"#;
+    let d = tmp("coupling-rack-axis");
+    let case = involve_testkit::repo_root().join("tests/ladders/coupling_rack/scene.json");
+    let leaned = |name: &str, k: f64| {
+        copy_with(&case, &d.join(name), |t| {
+            assert!(t.contains(LAID), "the case's rack");
+            t.replace(LAID, &format!(r#""axis": [1, {k}, 0], "mass": 0.2"#))
+        })
+    };
+    let (code, none) = coupling_findings(&case);
+    assert_eq!((code, none.len()), (Some(0), 0), "{none:?}");
+    let (code, none) = coupling_findings(&leaned("fits", (MESH_FIT / 2.0).sqrt()));
+    assert_eq!((code, none.len()), (Some(0), 0), "{none:?}");
+    let sc = leaned("leans", (8.0 * MESH_FIT).sqrt());
+    let (code, found) = coupling_findings(&sc);
+    assert_eq!(code, Some(65), "the model refuses the pose too");
+    let [f] = found.as_slice() else {
+        panic!("one coupling finding: {found:?}")
+    };
+    println!("{} {}: {}", s(f, "level"), s(f, "region"), s(f, "reason"));
+    assert_eq!(s(f, "level"), "REFUSE");
+    assert_eq!(s(f, "region"), "coupling mesh: rack axis");
+    assert_eq!(s(f, "body"), "Rack");
+    assert!(s(f, "reason").contains("not across it"), "{f:?}");
+    assert!(s(f, "adjustment").contains("90.00 deg needed"), "{f:?}");
+    let o = run(&[&"check", &sc]);
+    assert_eq!(o.status.code(), Some(65));
+    assert!(
+        text(&o.stdout).contains("REFUSE  coupling  coupling mesh: rack axis"),
+        "{}",
+        text(&o.stdout)
+    );
+    assert!(
+        text(&o.stderr).contains("the rack's axis is not across the pinion's"),
+        "{}",
+        text(&o.stderr)
+    );
+}
+
+/// Rung U.5's WARN: a mesh of efficiency at or under one half (its back
+/// share 2 - 1 / eta not positive) driven from `body_b`'s side alone.
+/// `coupling_worm` (the motor on the worm, `body_a` of an efficiency-0.4
+/// mesh) has no coupling finding; the same worm written the other way
+/// round (the wheel `body_a`, the worm `body_b` at the inverse ratio, its
+/// motor now on b's side) is warned, `coupling worm: self-locking`, on the
+/// worm, the adjustment naming the swap; at an efficiency of one half
+/// exactly it still is (the share 0), and just over it (the next double
+/// above 0.5) it is not.
+#[test]
+fn a_self_locking_mesh_driven_from_its_b_side_is_warned_by_the_coupling_class() {
+    const LAID: &str =
+        r#""body_a": "Worm", "body_b": "Wheel", "ratio": 0.03125, "efficiency": 0.4"#;
+    let d = tmp("coupling-self-locking");
+    let case = involve_testkit::repo_root().join("tests/ladders/coupling_worm/scene.json");
+    let swapped = |name: &str, eta: f64| {
+        copy_with(&case, &d.join(name), |t| {
+            assert!(t.contains(LAID), "the case's worm");
+            t.replace(
+                LAID,
+                &format!(
+                    r#""body_a": "Wheel", "body_b": "Worm", "ratio": {}, "efficiency": {eta}"#,
+                    1.0 / 0.03125
+                ),
+            )
+        })
+    };
+    let (code, none) = coupling_findings(&case);
+    assert_eq!((code, none.len()), (Some(0), 0), "{none:?}");
+    for (name, eta, warned) in [
+        ("worm-b", 0.4, true),
+        ("half", 0.5, true),
+        ("over-half", f64::from_bits(0.5_f64.to_bits() + 1), false),
+    ] {
+        let (code, found) = coupling_findings(&swapped(name, eta));
+        assert_eq!(code, Some(0), "{name}: a WARN never refuses");
+        if !warned {
+            assert!(found.is_empty(), "{name}: {found:?}");
+            continue;
+        }
+        let [f] = found.as_slice() else {
+            panic!("{name}: one coupling finding: {found:?}")
+        };
+        println!(
+            "{name}: {} {}: {}",
+            s(f, "level"),
+            s(f, "region"),
+            s(f, "reason")
+        );
+        assert_eq!(s(f, "level"), "WARN");
+        assert_eq!(s(f, "region"), "coupling worm: self-locking");
+        assert_eq!(s(f, "body"), "Worm");
+        assert!(s(f, "reason").contains("on Worm's side (Worm)"), "{f:?}");
+        assert!(
+            s(f, "adjustment").contains("swap body_a and body_b"),
+            "{f:?}"
+        );
+    }
+}

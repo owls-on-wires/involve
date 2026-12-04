@@ -1547,6 +1547,20 @@ The classes, each with its rule:
   law on its helix: the sleeve held by friction throughout. At rest that
   is the run's own state; where a run's runners slide, its
   `runner_normal` is the solved profile.
+- `coupling`: judged from the scene alone, before the stroke (a rack the
+  model refuses leaves no stroke to pose). REFUSE when a coupling's two
+  bodies are a hinge and a slide (a rack and its pinion) and the slide's
+  axis is not across the hinge's (the two not perpendicular within the
+  fit the model holds a rack's pitch radius to, `mesh_fit` in
+  `docs/limits.md`): the pitch line would leave the plane the pinion turns
+  in. The model refuses that pose by name too, so `involve check` writes
+  the design report first and then exits 65 with the model's refusal.
+  WARN when its `efficiency` is at or under one half and a drive is on
+  `body_b`'s side of it (on `body_b`, or on a body reached from it through
+  other couplings without passing `body_a`) with none on `body_a`'s:
+  driven back from b the mesh passes `2 - 1 / efficiency` of the power,
+  which is not positive there, so it locks in the drive's own direction.
+  Regions `coupling NAME: rack axis` and `coupling NAME: self-locking`.
 - `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
   `design.mass_most` (1000) kg; mass over the mesh's volume outside
   `design.density_least` (50) to `design.density_most` (25000) kg/m^3;
@@ -1588,7 +1602,9 @@ and `tests/design/spring/above_solid`),
 `a_sleeves_pressure_profile_is_its_tensions_over_its_helices`,
 `a_sleeves_pressure_profile_is_noted_at_rest_and_at_each_pose`,
 `the_friction_a_sleeve_adds_is_mu_times_its_pressure`,
-`the_friction_a_sleeve_adds_to_its_bears_on_node_is_noted`.
+`the_friction_a_sleeve_adds_to_its_bears_on_node_is_noted`,
+`a_rack_not_across_its_pinion_is_refused_by_the_coupling_class`,
+`a_self_locking_mesh_driven_from_its_b_side_is_warned_by_the_coupling_class`.
 
 ## The events
 
@@ -1672,6 +1688,18 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   (`cord:k:body:guide`, as `meta.runners` names it), `end` (`z0` or
   `z1`), `z` (m), `friction` (N, its bound mu N against the pull) and
   `normal` (N).
+- `coupling_band` (`body`, the coupling's `body_b`): a coupling's teeth
+  come to the far edge of its backlash's band, the edge opposite the one
+  they last stood at: once a crossing of the dead band, a reversal that
+  takes the slack up the other way. The band is centred at the scene's
+  pose, so the first edge reached from it is no crossing, and a coupling
+  with no backlash has no band and no event. At an edge is within the
+  place a converged step leaves the teeth from it, `newton_tol` times the
+  row's scale (the step squared over the largest generalized mass). A
+  reversal and its return within one output interval are not seen.
+  Values: `coupling` (its name, as `meta.couplings` names it), `edge`
+  (`upper`, d at half the backlash, or `lower`), `d` (`body_b`'s units) and
+  `force` (N or N m, the multiplier on `body_b`).
 
 A refusal's events.csv holds the start checks' events (`path_invalid`,
 `guide_off_mesh`, at time zero) or the design check's REFUSE and WARN
@@ -1694,7 +1722,9 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `refusals_equal_the_reference` (full tier), `twist_slack_is_one_event_a_spell`,
 `a_sleeves_slack_is_one_event_a_spell_named_by_its_segment`,
 `runner_end_is_one_event_a_spell_at_its_tracks_end`,
-`a_runner_at_its_tracks_end_is_one_event_a_spell`.
+`a_runner_at_its_tracks_end_is_one_event_a_spell`,
+`coupling_band_is_one_event_a_reversal_and_none_at_backlash_zero`,
+`a_coupling_band_crossing_is_one_event_row`.
 
 ## The energy balance
 
@@ -1703,7 +1733,8 @@ on the mechanism by the drives, gravity and the loads), `node` (lost to
 friction at vias, wraps and runners, the slides' drag included), `damp` (lost
 in the cords' damping, with the stored energy a damped cord carries over
 its nodes: "Friction at a node"),
-`slide` (lost to joint friction), `kinetic` (the bodies'; cords have no
+`slide` (lost to joint friction and to a coupling's mesh: each
+coupling's own share is `tendon.npz`'s `coupling_loss`), `kinetic` (the bodies'; cords have no
 mass), `elastic` (in the stretched cords, the cord wound on drums
 included), `start` (kinetic plus elastic at the start) and `balance`,
 which is `in` less the change in kinetic plus elastic less what was

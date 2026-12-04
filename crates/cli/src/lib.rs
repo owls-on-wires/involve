@@ -572,6 +572,29 @@ fn design_report(
     })
 }
 
+/// `involve check` on a scene the tendon model cannot be built from (rung
+/// U.5): the design check's classes that need no model (a coupling's rack
+/// across its pinion, which the model refuses by name too) say why with
+/// their adjustment, so their report is written to `out` first when it
+/// refuses; the caller's status is the model's refusal's, as before, and a
+/// scene with no such finding writes what it did.
+fn unbuilt_design_refusals(
+    sc: &involve_scene::Scene,
+    enforced: bool,
+    json: bool,
+    out: &mut dyn Write,
+) {
+    if let Ok(report) = involve_design::design_check(sc)
+        && report.refusals().next().is_some()
+    {
+        if json {
+            let _ = write!(out, "{}", report.json(enforced));
+        } else {
+            let _ = write!(out, "{}", report.table(enforced));
+        }
+    }
+}
+
 /// A design finding as one line (stderr's, summary.md's note): `design
 /// LEVEL class:region at t = ..: reason -> adjustment`.
 fn design_line(f: &involve_design::Finding) -> String {
@@ -1683,6 +1706,7 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 && let Err(e @ involve_tendon::Error::Scene(_)) =
                     involve_tendon::Model::new(&sc, None)
             {
+                unbuilt_design_refusals(&sc, design_enforced(&sc, design), json, out);
                 let _ = writeln!(err, "involve check: {scene}: {e}");
                 return EXIT_DATA;
             }
