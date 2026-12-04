@@ -1205,3 +1205,170 @@ fn a_runner_at_its_tracks_end_is_one_event_a_spell() {
     );
     let _ = std::fs::remove_dir_all(&out);
 }
+
+// ---- rung U.5 (1.12.0's item 4): a coupling's columns and its band event ----
+
+/// Rung U.5's columns through the binary, on `coupling_worm` (a motor on a
+/// worm of efficiency 0.4 into a wheel, the wheel's pitch radius a rack to a
+/// 1 kg load: lifting at full duty, then the motor off and the load held
+/// by the worm's lock).  tendon.npz ends with `coupling_force`,
+/// `coupling_d` and `coupling_loss` (the output crate's
+/// `COUPLING_FIELDS`), F x 2, named `worm` and `rack` by `meta.couplings`,
+/// the meta's last key, each in the page that documents tendon.npz.  Each
+/// column against what the run holds of it:
+///
+/// - `coupling_d`: both meshes have no backlash, so d is held at 0 to the
+///   row's convergence, `newton_tol gam` with gam = h^2 / mmax, mmax the
+///   load's mass (the largest generalized mass: every inertia the scene
+///   gives is under it, asserted);
+/// - `coupling_force` at the last frame, the load held still: the rack
+///   holds the load's weight, M g, to the load row's tolerance and its
+///   rate's change (2 `newton_tol`), and the worm holds the wheel's, the
+///   rack's force at its pitch radius, to the wheel row's (each printed);
+/// - `coupling_loss`: the ideal rack's is 0 at every frame; the worm's never
+///   falls, and with the only lossy mesh and no joint friction it is the
+///   energy record's `slide` at every frame to the bit (the same terms the
+///   solver books, in the same order: the guard that the column and the
+///   record cannot part on a step the solver does not halve); no step was
+///   halved, so summary.md has no line of split steps.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the laws the doc states (h, g, r, d, t, z), beside the arrays' own names"
+)]
+fn a_coupling_run_writes_its_columns_named_by_the_meta() {
+    use involve_geom::consts::NEWTON_TOL;
+    let root = involve_testkit::repo_root();
+    let scene = root.join("tests/ladders/coupling_worm/scene.json");
+    let out = scratch("coupling-columns");
+    run_unchecked(&scene, &out);
+    let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+    let h = number_at(&sc, &["tendons", "settings", "step"]);
+    let mass = number_at(&sc, &["bodies", "4", "mass"]);
+    let g = -number_at(&sc, &["scenario", "gravity", "2"]);
+    let r = number_at(&sc, &["tendons", "couplings", "1", "pitch_radius_a"]);
+    for b in ["2", "3"] {
+        for k in 0..3 {
+            let i = number_at(
+                &sc,
+                &["bodies", b, "inertia", &k.to_string(), &k.to_string()],
+            );
+            assert!(i < mass, "the load's mass is the largest generalized mass");
+        }
+    }
+    let src = std::fs::read_to_string(root.join("crates/output/src/tendon.rs")).unwrap();
+    let (fields, count) = output_list(&src, "COUPLING_FIELDS");
+    assert_eq!(fields.len(), count);
+    let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+    let files = z.files();
+    let n = files.len();
+    assert_eq!(files[n - 3..], fields[..], "{files:?}");
+    assert_eq!(
+        files[n - 4],
+        "energy",
+        "after the fifteen fields, no other element"
+    );
+    let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let Json::Object(kv) = &meta else {
+        panic!("{meta:?}")
+    };
+    assert_eq!(kv.last().map(|x| x.0.as_str()), Some("couplings"));
+    assert_eq!(
+        meta.get("couplings"),
+        Some(&Json::Array(vec![
+            Json::Str("worm".into()),
+            Json::Str("rack".into())
+        ]))
+    );
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    let section = &docs[docs.find("## tendon.npz").unwrap()..docs.find("## events.csv").unwrap()];
+    for a in &fields {
+        assert!(
+            section.contains(&format!("`{a}`")),
+            "docs/outputs.md does not list `{a}`"
+        );
+    }
+    let (_, t) = npz_col(&mut z, "t");
+    let nf = t.len();
+    let (fshape, force) = npz_col(&mut z, "coupling_force");
+    let (dshape, d) = npz_col(&mut z, "coupling_d");
+    let (lshape, loss) = npz_col(&mut z, "coupling_loss");
+    let (eshape, energy) = npz_col(&mut z, "energy");
+    for s in [&fshape, &dshape, &lshape] {
+        assert_eq!(s, &[nf, 2]);
+    }
+    let slide = 3;
+    assert_eq!(eshape, [nf, 8]);
+    let tol_d = NEWTON_TOL * h * h / mass;
+    let worst_d = d.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+    println!("|d| at most {worst_d:e} against newton_tol h^2 / M {tol_d:e}");
+    assert!(worst_d <= tol_d, "{worst_d:e} against {tol_d:e}");
+    let last = (nf - 1) * 2;
+    let (worm, rack) = (force[last], force[last + 1]);
+    println!(
+        "held: the rack's force {rack} N against M g {}, the worm's {worm} N m against r M g {}",
+        mass * g,
+        r * mass * g
+    );
+    assert!((rack - mass * g).abs() <= 2.0 * NEWTON_TOL, "{rack}");
+    assert!((worm - r * rack).abs() <= 2.0 * NEWTON_TOL, "{worm}");
+    let mut prev = 0.0;
+    for f in 0..nf {
+        let (lw, lr) = (loss[f * 2], loss[f * 2 + 1]);
+        assert_eq!(lr.to_bits(), 0, "the ideal rack loses nothing, frame {f}");
+        assert!(
+            lw >= prev,
+            "frame {f}: the worm's loss falls, {lw} after {prev}"
+        );
+        prev = lw;
+        let rec = energy[f * 8 + slide];
+        assert_eq!(
+            lw.to_bits(),
+            rec.to_bits(),
+            "frame {f}: the worm's loss {lw} against the record's slide {rec}"
+        );
+    }
+    println!("the worm's loss {prev} J at the end, the record's slide to the bit at every frame");
+    assert!(prev > 0.0);
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(!summary.contains("lossy coupling"), "{summary}");
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+/// Rung U.5's `coupling_band` through the binary: `coupling_backlash` (a
+/// driven hinge on an angle table through a mesh of backlash 0.05 rad,
+/// forward then back: one reversal) writes one `coupling_band` row, on the
+/// driven body, naming the coupling at the band's upper edge; summary.md
+/// lists it; and the row `docs/outputs.md` shows is this run's, to the
+/// byte.  (`crates/monitors`' route tests hold the event's rule: one a
+/// reversal, none at backlash 0.)
+#[test]
+fn a_coupling_band_crossing_is_one_event_row() {
+    let root = involve_testkit::repo_root();
+    let scene = root.join("tests/ladders/coupling_backlash/scene.json");
+    let out = scratch("coupling-band");
+    run_unchecked(&scene, &out);
+    let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    let rows: Vec<&str> = events
+        .lines()
+        .filter(|l| l.split(',').nth(1) == Some("coupling_band"))
+        .collect();
+    assert_eq!(rows.len(), 1, "{events}");
+    let row = rows[0];
+    println!("{row}");
+    assert!(
+        row.contains(",coupling_band,Driven,coupling=mesh edge=upper d="),
+        "{row}"
+    );
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains("coupling_band x 1") && summary.contains("\n## coupling_band\n"),
+        "{summary}"
+    );
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    assert!(
+        docs.contains(&format!("\n{row}\n")),
+        "docs/outputs.md's coupling_band row is not this run's: {row}"
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}

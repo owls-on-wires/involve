@@ -69,7 +69,7 @@ quantity, a row a frame, and a `meta` JSON naming the columns.
 | `wound` | F x drums | the length wound on each drum (m); `meta.drums` |
 | `stop_gap`, `stop_force` | F x stops | each stop's gap (m) and contact force (N); `meta.stops` |
 | `friction` | F x rows | each joint friction row's force (N, N m); `meta.friction` (`body\|parent`) |
-| `energy` | F x 8 | the energy record (J), `meta.energy` names its columns: `in` (work done by the drives, gravity and the loads), `node` (dissipated by friction at vias and wraps, the slide's drag included; never negative), `damp` (in the cords' damping, with the stored energy a damped cord carries over its nodes), `slide` (at the slides), `kinetic`, `elastic`, `start` (kinetic plus elastic at t = 0), and `balance` = in - (kinetic + elastic - start) - dissipated, which a good step keeps near 0 |
+| `energy` | F x 8 | the energy record (J), `meta.energy` names its columns: `in` (work done by the drives, gravity and the loads), `node` (dissipated by friction at vias and wraps, the slide's drag included; never negative), `damp` (in the cords' damping, with the stored energy a damped cord carries over its nodes), `slide` (at the joints: their friction, and a coupling's mesh loss, `coupling_loss` below), `kinetic`, `elastic`, `start` (kinetic plus elastic at t = 0), and `balance` = in - (kinetic + elastic - start) - dissipated, which a good step keeps near 0 |
 
 A run with a spring (`tendons.springs[]`) adds two arrays after
 `energy`, and a run without one writes neither (nor `meta.springs`):
@@ -95,9 +95,28 @@ adds three arrays after those, and a run without one writes none of them
 |---|---|---|
 | `runner_z`, `runner_friction`, `runner_normal` | F x runners | each runner's place along its guide's axis from the guide's `point` (m, between the guide's `z0` and `z1`), the friction force the surface puts on it along the axis (N, positive along the axis: the pull of its two segments along the axis reversed, `T_{k-1} S_{k-1} / P_{k-1} - T_k S_k / P_k`; at a track's end, where the end carries the rest, its bound `mu N` against the pull) and its normal force on the core (N: the pressure of its two half-segments, `T_{k-1} th_{k-1} + T_k th_k`, th = r theta^2 / (2 P)); `meta.runners` names them `cord:k:body:guide` (its cord, its node's index in the route, its guide's body and the guide's `name`) |
 
+A run with a coupling (`tendons.couplings[]`: two gears, a rack and its
+pinion, a worm and its wheel; `docs/scene-format.md`) adds three arrays
+after those, and a run without one writes none of them (nor
+`meta.couplings`):
+
+| Array | Shape | What it is |
+|---|---|---|
+| `coupling_force` | F x couplings | the force or torque the mesh holds `body_b` by (N on a slide, N m on a hinge: the multiplier lam of its law `q_b - ratio q_a = d`; the reaction `-ratio lam` on `body_a`), 0 while the teeth are apart inside the backlash. Where `body_a` is given by a drive the mesh's loss acts on `body_b` too, so what `body_b` receives net of the loss is lam plus it. In a held chain of lossy couplings (a self-locking train with its load on it) each stage's lam is one admissible split of the holding, the least-norm one: the output torque, the speed and the loss are determinate, a stage's own share is not |
+| `coupling_d` | F x couplings | the relative coordinate d = `q_b - ratio q_a`, less its value at the scene's pose, in `body_b`'s units (rad on a hinge, m on a slide): within `[-backlash / 2, backlash / 2]`, at an edge while the teeth touch, and 0 to the solve's tolerance at a backlash of 0 |
+| `coupling_loss` | F x couplings | the energy the mesh's loss has taken since t = 0 (J, never falling): the coupling's share of the energy record's `slide`, 0 for an efficiency of 1 |
+
+`meta.couplings` names their columns, each coupling's `name`, in the
+scene's order. A step the solver halves or splits books a lossy
+coupling's `coupling_loss` at the step's end force over the whole step
+(summary.md says how many such steps there were, only when there were
+any); on every other step the losses add up to the record's mesh loss to
+the bit.
+
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
 `scene`, then, in a run with a spring, `springs`, in a run with a
-twisted segment, `twists`, and in a run with a runner, `runners`.
+twisted segment, `twists`, in a run with a runner, `runners`, and in a
+run with a coupling, `couplings`.
 
 The viewer shows the quantities some of these arrays hold, over the
 run: a cord's tension, a moving body's coordinate and speed, a drive, a
@@ -112,7 +131,9 @@ listed with the reason in the viewer's source (`ui/src/plotted.ts`),
 and a test fails on an array in neither list. A runner's three arrays are
 not in either list yet: the viewer does not read them before 1.10.0's
 viewer work (goal-v1.10.0's item 6), and until then the peer test holds
-them to this page only.
+them to this page only. A coupling's three arrays are not in either list yet either: the
+viewer reads them from 1.12.0's viewer work (goal-v1.12.0's item 5), and
+until then the peer test holds them to this page only.
 
 **Reading the balance.** The step is implicit (backward Euler), and an
 implicit step damps: a bounce or a swing loses a share of its energy
@@ -165,14 +186,21 @@ when it holds a comma or a quote).
   `z1` of its guide, where the end carries the rest of the pull along the
   axis; one event a spell, on the cord and the guide's body, its values
   `node`, `runner` (`meta.runners`'s name), `end` (`z0` or `z1`), `z` (m),
-  `friction` and `normal` (N)); in a
+  `friction` and `normal` (N)) and `coupling_band` (a coupling's teeth
+  come to the far edge of its backlash, the one opposite the edge they last
+  stood at: one event a crossing of the dead band, a reversal taking the
+  slack up the other way; the first edge reached from the scene's pose,
+  where the band is centred, is none, and a coupling with no backlash has
+  none; on `body_b`, its values `coupling` (its `name`), `edge` (`upper`,
+  d = backlash / 2, or `lower`), `d` and `force` (`coupling_d`'s and
+  `coupling_force`'s at that frame)); in a
   refusal, the start checks' `path_invalid` (a particle cable, `cables[]`,
   laid through a part; a tendon cord through a part is a
   `route_through_body` event of the run instead)
   and `guide_off_mesh` (a guide face not on its part's mesh); in a
   refusal by the design check (`--design`), the finding's class
   (`cord_clearance`, `bend_radius`, `wrap_angle`, `via_angle`, `capstan`,
-  `drum_capacity`, `stop`, `spring`, `twist`, `plausible`, `units`), its `value` holding
+  `drum_capacity`, `stop`, `spring`, `twist`, `coupling`, `plausible`, `units`), its `value` holding
   `level`, `region`, `reason` and `adjustment`;
 - `where`: the cord and the body, `cable/body` (or one of them);
 - `value`: the details as `key=value` pairs (`segment=0 tension=8.50428
@@ -221,6 +249,17 @@ time,kind,where,value
 0.070000,runner_end,sleeve/Core,node=3 runner=sleeve:3:Core:sleeve end=z1 z=0.3001 friction=-1.38034 normal=4.60112
 ```
 
+A `coupling_band` row: a driven hinge on an angle table, forward 1 rad
+and back 0.6, through a mesh of ratio 0.5 and backlash 0.05 rad into a
+hinge with a drag (the `coupling_backlash` ladder case); on the way back
+the teeth part, the driven coasts, and the driver takes up the slack until
+the other flanks meet:
+
+```
+time,kind,where,value
+1.199000,coupling_band,Driven,coupling=mesh edge=upper d=0.025 force=-0.00199997
+```
+
 ## summary.md
 
 The run in words: a title naming the scene file, then notes - the scene's
@@ -238,7 +277,10 @@ otherwise have stopped, or at half the step or below for 2^(halvings-1)
 clock steps after a rescue solved one, and that the rescue then solved:
 `N steps solved by the rescue (M of them by its third pass)`, and the
 run's line on stdout adds `, N rescued`; each is a
-`solver.rescue` event under `INVOLVE_TELEMETRY`), the wall time, the
+`solver.rescue` event under `INVOLVE_TELEMETRY`), the steps halved or
+split in a run with a lossy coupling (only when there were any: `N steps
+halved or split with a lossy coupling: its coupling_loss booked at the
+step's end force over the whole step`), the wall time, the
 energy balance, the
 deepest a route went through a part (`inf mm`: more than 4 cord radii
 inside it, past what the check measures; see `events.csv`) - then the

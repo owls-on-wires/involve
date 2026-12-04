@@ -27,6 +27,17 @@
 //!   name), `end` (`z0` or `z1`), `z` (m), `friction` and `normal` (N).
 //!   At the end is within `involve_tendon::run::runner_end_tol` of it
 //!   (`involve_tendon::run::runner_end`).
+//! - `coupling_band` (rung U.5, 1.12.0's item 4): a coupling's teeth
+//!   come to the far edge of its backlash's band, the one opposite the edge
+//!   they last stood at (`involve_tendon::run::coupling_edge`): one event a
+//!   crossing of the dead band, a reversal that takes the slack up the
+//!   other way.  The first edge reached from the lay (the band is centred
+//!   there) is no crossing, and a coupling with no backlash has no band
+//!   and no event.  On b's body, its values `coupling` (its name,
+//!   `meta.couplings`'), `edge` (`upper`, d = backlash / 2, or `lower`),
+//!   `d` (b's units) and `force` (the multiplier, N or N m on b).  Judged
+//!   at the output frames, as every event here: a reversal and its return
+//!   within one frame's interval are not seen.
 //! - `spring_travel` (rung E.3, 1.6.0): a spring's length beyond its
 //!   travel, under its `min_length` or over its `max_length`
 //!   (`involve_scene::tendons::beyond_travel`, the design check's rule):
@@ -114,6 +125,10 @@ pub struct RouteMonitor {
     /// The motor monitors (`motor_stall`, `motor_current`; rung S.3),
     /// checked with the route's events at every frame.
     motors: MotorMonitor,
+    /// Each coupling's band edge its teeth last stood at (rung U.5,
+    /// `coupling_band`: 1 the upper, -1 the lower), None before the first;
+    /// empty until a frame of a model with a coupling.
+    band: Vec<Option<i8>>,
 }
 
 /// Why the monitor could not be built: a body's mesh file that exists but
@@ -160,6 +175,7 @@ impl RouteMonitor {
             route_checks: 0,
             cpu: 0.0,
             motors: MotorMonitor::default(),
+            band: Vec::new(),
         })
     }
 
@@ -408,6 +424,41 @@ impl RouteMonitor {
                     Some(&body),
                     detail,
                 );
+            }
+        }
+        // the couplings' band (rung U.5): an event when the teeth reach the edge opposite the one
+        // they last stood at; a model without a coupling (every golden run) holds no state and
+        // makes no event
+        if !md.couplings.is_empty() {
+            self.band.resize(md.couplings.len(), None);
+            for (k, c) in md.couplings.iter().enumerate() {
+                let Some(edge) = involve_tendon::run::coupling_edge(sol, k) else {
+                    continue;
+                };
+                if self.band[k] == Some(-edge) {
+                    self.events.push(Event {
+                        t,
+                        monitor: "coupling_band".into(),
+                        cable: None,
+                        body: Some(md.bodies[md.dofs[c.b]].name.clone()),
+                        detail: vec![
+                            ("coupling".into(), Value::Str(c.name.clone())),
+                            (
+                                "edge".into(),
+                                Value::Str(if edge > 0 { "upper" } else { "lower" }.into()),
+                            ),
+                            (
+                                "d".into(),
+                                Value::Float(involve_tendon::run::coupling_d(sol, k)),
+                            ),
+                            (
+                                "force".into(),
+                                Value::Float(sol.lc.get(k).copied().unwrap_or(0.0)),
+                            ),
+                        ],
+                    });
+                }
+                self.band[k] = Some(edge);
             }
         }
         for (i, st) in md.stops.iter().enumerate() {
@@ -1088,6 +1139,108 @@ mod tests {
                 .unwrap_or_else(|| panic!("no event for {f:?}"));
             assert_eq!(e.body.as_deref(), Some(f.5.as_str()));
             assert_eq!(e.get("slack"), Some(&Value::Float(f.4)));
+        }
+    }
+
+    /// Rung U.5's `coupling_band` on `coupling_backlash`'s run (U.1's
+    /// `backlash_reversal`: a driven hinge on an angle table through a mesh
+    /// of backlash 0.05 rad, the band centred at the lay): an event a
+    /// reversal of the drive's table, each at the first frame the teeth
+    /// stand at the far edge (`coupling_edge`), naming the coupling on the
+    /// driven body, its d at that edge and its force against the drag; the
+    /// first edge the teeth reach from the lay is no crossing.  The reversals
+    /// are counted from the table (a change of its slope's sign), so the
+    /// case's one turn gives one event, and a table turned twice
+    /// (forward, back, forward) two, upper then lower.  At backlash 0 the
+    /// same runs raise none.
+    #[test]
+    fn coupling_band_is_one_event_a_reversal_and_none_at_backlash_zero() {
+        // the case's table and one turned twice, as rows: the scene's text is built from them
+        const ONCE: [(f64, f64); 3] = [(0.0, 0.0), (1.0, 1.0), (2.2, 0.4)];
+        const TWICE: [(f64, f64); 4] = [(0.0, 0.0), (1.0, 1.0), (1.6, 0.4), (2.4, 1.0)];
+        const BAND: &str = r#""backlash": 0.05"#;
+        let text = |rows: &[(f64, f64)]| {
+            let r: Vec<String> = rows.iter().map(|(t, q)| format!("[{t}, {q}]")).collect();
+            format!(r#""angle": [{}]"#, r.join(", "))
+        };
+        let reversals = |rows: &[(f64, f64)]| {
+            let slopes: Vec<f64> = rows.windows(2).map(|w| w[1].1 - w[0].1).collect();
+            slopes
+                .windows(2)
+                .filter(|w| w[0].signum() != w[1].signum())
+                .count()
+        };
+        let table = text(&ONCE);
+        let watch = |tab: &str, band: &str| {
+            let sc = ladder("coupling_backlash", |t| {
+                assert!(t.contains(&table) && t.contains(BAND), "the case's scene");
+                t.replace(&table, tab).replace(BAND, band)
+            });
+            let mut mon = RouteMonitor::new(&sc).unwrap();
+            let mut frames: Vec<(f64, Option<i8>, f64, f64)> = Vec::new();
+            let run = involve_tendon::run::run_with(&sc, None, None, &mut |sol, last| {
+                mon.check(sol, 0.0, last);
+                frames.push((
+                    sol.t,
+                    involve_tendon::run::coupling_edge(sol, 0),
+                    involve_tendon::run::coupling_d(sol, 0),
+                    sol.lc[0],
+                ));
+            })
+            .unwrap();
+            assert!(run.error.is_none(), "{:?}", run.error);
+            let ev: Vec<Event> = mon
+                .events
+                .into_iter()
+                .filter(|e| e.monitor == "coupling_band")
+                .collect();
+            (ev, frames)
+        };
+        for rows in [&ONCE[..], &TWICE[..]] {
+            let n = reversals(rows);
+            let (ev, frames) = watch(&text(rows), BAND);
+            for e in &ev {
+                println!("{n} reversal(s): {} {} {}", e.t, e.place(), e.values());
+            }
+            assert_eq!(ev.len(), n, "{ev:?}");
+            // each at the first frame at the edge opposite the last one stood at
+            let mut last = None;
+            let mut want = Vec::new();
+            for f in &frames {
+                if let Some(edge) = f.1 {
+                    if last == Some(-edge) {
+                        want.push(*f);
+                    }
+                    last = Some(edge);
+                }
+            }
+            assert_eq!(want.len(), n);
+            // the band's half width, the case's backlash over two
+            let beta = ladder("coupling_backlash", |t| t)
+                .tendons
+                .map_or(f64::NAN, |td| td.couplings[0].backlash / 2.0);
+            for (e, f) in ev.iter().zip(&want) {
+                assert_eq!(e.t.to_bits(), f.0.to_bits(), "{e:?}");
+                assert_eq!(e.place(), "Driven");
+                assert_eq!(e.get("coupling"), Some(&Value::Str("mesh".into())));
+                let edge = f.1.unwrap();
+                assert_eq!(
+                    e.get("edge"),
+                    Some(&Value::Str(if edge > 0 { "upper" } else { "lower" }.into()))
+                );
+                assert_eq!(e.get("d"), Some(&Value::Float(f.2)));
+                assert!((f.2 - f64::from(edge) * beta).abs() <= 1e-12, "{f:?}");
+                // the teeth carry the driven against its drag: lam opposes the edge's side
+                assert_eq!(e.get("force"), Some(&Value::Float(f.3)));
+                assert!(f.3 * f64::from(edge) < 0.0, "{f:?}");
+            }
+            if n == 2 {
+                assert_eq!(ev[0].get("edge"), Some(&Value::Str("upper".into())));
+                assert_eq!(ev[1].get("edge"), Some(&Value::Str("lower".into())));
+            }
+            let (none, frames) = watch(&text(rows), r#""backlash": 0"#);
+            assert!(none.is_empty(), "no band at backlash 0: {none:?}");
+            assert!(frames.iter().all(|f| f.1.is_none()));
         }
     }
 }

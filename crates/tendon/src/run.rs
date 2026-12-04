@@ -41,6 +41,16 @@ pub struct Run {
     /// whose model has no runner, so such a run holds and writes what it
     /// did before.
     pub runners: Vec<RunnerFrame>,
+    /// The couplings at every frame (rung U.5, goal-v1.12.0's item 4;
+    /// [`CouplingFrame`]), one a frame beside `frames`; empty for a run
+    /// whose model has no coupling, so such a run holds and writes what it
+    /// did before.
+    pub couplings: Vec<CouplingFrame>,
+    /// The steps whose couplings' loss [`LossBook`] booked at the step's
+    /// end force over the whole step's move, the solver having halved or
+    /// split the step into parts (rung U.5: summary.md says how many, only
+    /// where there were any); 0 for a run with no lossy coupling.
+    pub loss_split: usize,
     /// The trajectory's frames (`state()`), one an output frame.
     pub traj: Vec<TrajFrame>,
     /// The trajectory's meta as `run_tendon` builds it before the first
@@ -212,6 +222,169 @@ pub fn runner_end(sol: &Solver, ri: usize) -> Option<&'static str> {
     }
 }
 
+/// One frame's couplings (rung U.5, goal-v1.12.0's item 4), in the
+/// scene's order (`Model::couplings`, `meta.couplings`): each one's
+/// multiplier `lam` (the force on a slide b, N, or the torque on a hinge
+/// b, N m: the solver's committed `lc`; the reaction `-rho lam` on a), its
+/// relative coordinate `d = q_b - rho q_a - lay` in b's units (rad or m:
+/// within `[-backlash / 2, backlash / 2]`, 0 at a backlash of 0 to the
+/// row's convergence), and the energy its mesh's loss has taken since t =
+/// 0 (J, never negative: [`LossBook`]).  tendon.npz's `coupling_force`,
+/// `coupling_d` and `coupling_loss`.
+///
+/// `lam` is the multiplier the mesh's row holds b by.  Where the loss sits
+/// on b's coordinate (a given by a drive, `Solver::loss_rows`), b also
+/// takes the loss row's friction, so the force b receives net of its loss
+/// is lam plus it; where a is free the loss is on a's coordinate and lam is
+/// all b receives.  In a held chain of lossy couplings (a self-locking
+/// train with its load on it) each stage's lam is one admissible split of
+/// the holding, the least-norm one where the stages hold the same rate
+/// twice (rung U.4's documented limit, the owner's ruling on U.4's
+/// question 2): the totals (the output torque, the speed, the loss) are
+/// determinate, a stage's own share is not.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CouplingFrame {
+    /// Each coupling's multiplier, on b (N, or N m on a hinge).
+    pub force: Vec<f64>,
+    /// Each coupling's relative coordinate, in b's units (rad, or m).
+    pub d: Vec<f64>,
+    /// Each coupling's loss since t = 0 (J).
+    pub loss: Vec<f64>,
+}
+
+/// Coupling k's relative coordinate at the solver's committed state (rung
+/// U.5): `q_b - rho q_a - lay`, the quantity its row holds within the band
+/// (`Solver::coupling_seat`'s phi), in b's units.
+#[must_use]
+pub fn coupling_d(sol: &Solver, k: usize) -> f64 {
+    let c = &sol.model.couplings[k];
+    sol.q[c.b] - c.rho * sol.q[c.a] - c.lay
+}
+
+/// How near a band's edge a coupling's d must be to stand at it (rung
+/// U.5; b's units): a seated edge's row reads `(phi - edge) / gam`
+/// (`Solver::coupling_rows`, linear in q), so a step converged to
+/// `newton_tol` leaves d within `newton_tol gam` of the edge, gam = h^2 /
+/// mmax (the stops' and the couplings' compliance, `solver.rs`'s
+/// `gam_of`, at the model's step: a halved step's is smaller), and d is
+/// that row's phi, computed as the row computes it (the same three terms
+/// in the same order), so no rounding of its own is added.
+#[must_use]
+pub fn coupling_edge_tol(sol: &Solver) -> f64 {
+    let md = &sol.model;
+    let mmax =
+        md.m.iter()
+            .copied()
+            .fold(f64::NEG_INFINITY, f64::max)
+            .max(1e-12);
+    md.newton_tol * md.h * md.h / mmax
+}
+
+/// Which edge of its band coupling k stands at (rung U.5): `Some(1)` at
+/// the upper, `d = beta` (b led as far as the teeth let it, the row's lam
+/// at or under 0), `Some(-1)` at the lower, each within
+/// [`coupling_edge_tol`]; None inside the band, and always for a coupling
+/// with no backlash (no band to stand at an edge of).  The
+/// `coupling_band` event's condition.
+#[must_use]
+pub fn coupling_edge(sol: &Solver, k: usize) -> Option<i8> {
+    let c = sol.model.couplings.get(k)?;
+    if c.beta <= 0.0 {
+        return None;
+    }
+    let d = coupling_d(sol, k);
+    let tol = coupling_edge_tol(sol);
+    if d >= c.beta - tol {
+        Some(1)
+    } else if d <= -c.beta + tol {
+        Some(-1)
+    } else {
+        None
+    }
+}
+
+/// The couplings at the solver's committed state, their losses `book`'s
+/// (rung U.5): [`CouplingFrame`].
+#[must_use]
+pub fn coupling_frame(sol: &Solver, book: &LossBook) -> CouplingFrame {
+    let n = sol.model.couplings.len();
+    CouplingFrame {
+        force: (0..n)
+            .map(|k| sol.lc.get(k).copied().unwrap_or(0.0))
+            .collect(),
+        d: (0..n).map(|k| coupling_d(sol, k)).collect(),
+        loss: book.loss.clone(),
+    }
+}
+
+/// The couplings' losses, booked step by step (rung U.5): after each
+/// committed step of the clock, each lossy coupling's friction force times
+/// its coordinate's move over the step, negated, `-f (q1 - q0)` on the
+/// loss's coordinate, the term the solver books in the energy record's
+/// `slide` at its commit (`Solver::commit`'s "the couplings' losses"), a
+/// coupling at a time.  The coordinate is a's, or b's while a is given by a
+/// drive (`Solver::loss_coord`: prescribed and not released at the step's
+/// end).  A step a no-back holds a by is booked on a's coordinate too: a
+/// held a does not move, and a seated b with it moves `rho` times that, so
+/// the term is 0 on either coordinate (and the friction is 0 in an open
+/// band).
+///
+/// A step the solver halves or splits commits in parts, each booking its
+/// own force over its own move; the hook sees the clock's step whole, so
+/// such a step is booked at its end force over its whole move, and counted
+/// ([`LossBook::split`], summary.md's line): the sum of the couplings'
+/// losses is the record's mesh loss to the rounding of its sums on every
+/// step that is not split (`crates/involve/tests/outputs.rs`'s guard).
+#[derive(Clone, Debug, Default)]
+pub struct LossBook {
+    q0: Vec<f64>,
+    seen: (usize, usize),
+    /// Each coupling's loss so far (J), in the scene's order; 0 for an
+    /// ideal mesh.
+    pub loss: Vec<f64>,
+    /// The split or halved steps booked at their end force (see above).
+    pub split: usize,
+}
+
+impl LossBook {
+    /// The book of `sol` at its lay: every loss 0.
+    #[must_use]
+    pub fn new(sol: &Solver) -> LossBook {
+        LossBook {
+            q0: sol.q.clone(),
+            seen: (sol.counters.halvings, sol.counters.splits),
+            loss: vec![0.0; sol.model.couplings.len()],
+            split: 0,
+        }
+    }
+
+    /// Books the step `sol` has just committed.
+    pub fn step(&mut self, sol: &Solver) {
+        let md = &sol.model;
+        if !md.lossy.is_empty() {
+            let seen = (sol.counters.halvings, sol.counters.splits);
+            if seen != self.seen {
+                self.split += 1;
+            }
+            self.seen = seen;
+            for (&k, &f) in md.lossy.iter().zip(&sol.fl) {
+                let c = &md.couplings[k];
+                let given = md.pres[c.a].is_some() && !md.released(c.a, sol.t);
+                let i = if given { c.b } else { c.a };
+                self.loss[k] -= f * (sol.q[i] - self.q0[i]);
+            }
+        }
+        self.q0.clone_from(&sol.q);
+    }
+}
+
+/// Whether the model has a coupling (rung U.5): the couplings' arrays
+/// and meta key are written only then.
+#[must_use]
+pub fn has_coupling(sol: &Solver) -> bool {
+    !sol.model.couplings.is_empty()
+}
+
 /// Whether the model has a runner (rung K.6): the runners' arrays and
 /// meta key are written only then.
 #[must_use]
@@ -354,6 +527,51 @@ pub fn prepare(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<P
     })
 }
 
+/// The frames a run keeps beside `TState` for the elements only some
+/// models have ([`Prepared::run`]): each kept only where the model has
+/// one, so every other run allocates and holds nothing more - the twisted
+/// segments' (rung J.4), the runners' (rung K.6) and the couplings' (rung
+/// U.5, their losses booked at every step by `book`).
+struct Extra {
+    twisted: bool,
+    running: bool,
+    coupled: bool,
+    twists: Vec<TwistFrame>,
+    runners: Vec<RunnerFrame>,
+    couplings: Vec<CouplingFrame>,
+    book: LossBook,
+}
+
+impl Extra {
+    /// Sized once for a run of `nfr` frames after the first.
+    fn new(sol: &Solver, nfr: usize) -> Extra {
+        let cap = |on: bool| if on { nfr + 1 } else { 0 };
+        let (twisted, running, coupled) = (has_twist(sol), has_runner(sol), has_coupling(sol));
+        Extra {
+            twisted,
+            running,
+            coupled,
+            twists: Vec::with_capacity(cap(twisted)),
+            runners: Vec::with_capacity(cap(running)),
+            couplings: Vec::with_capacity(cap(coupled)),
+            book: LossBook::new(sol),
+        }
+    }
+
+    /// The frame at the solver's committed state.
+    fn push(&mut self, sol: &Solver) {
+        if self.twisted {
+            self.twists.push(twist_frame(sol));
+        }
+        if self.running {
+            self.runners.push(runner_frame(sol));
+        }
+        if self.coupled {
+            self.couplings.push(coupling_frame(sol, &self.book));
+        }
+    }
+}
+
 impl Prepared {
     /// The solver at its lay, before the first step.
     #[must_use]
@@ -406,27 +624,22 @@ impl Prepared {
         // sized once for the run to its end (the estimate's count)
         let mut traj = Vec::with_capacity(nfr + 1);
         let mut frames = Vec::with_capacity(nfr + 1);
-        // the twisted segments' frames (rung J.4) only where the model has one: every other run
-        // allocates and holds nothing more
-        let twisted = has_twist(&solver);
-        let mut twists = Vec::with_capacity(if twisted { nfr + 1 } else { 0 });
-        // the runners' frames (rung K.6) likewise only where the model has one
-        let running = has_runner(&solver);
-        let mut runners = Vec::with_capacity(if running { nfr + 1 } else { 0 });
+        let mut extra = Extra::new(&solver, nfr);
         traj.push(solver.traj_frame());
         frames.push(solver.tstate());
-        if twisted {
-            twists.push(twist_frame(&solver));
-        }
-        if running {
-            runners.push(runner_frame(&solver));
-        }
+        extra.push(&solver);
         let mut error = None;
         let mut stopped = None;
         for f in 1..=nfr {
             // the frame's time from its index (rung S.1), which the solver's clock lands on
             let t_frame = f as f64 / rate;
-            let stop = match solver.advance_until(t_frame, on_step) {
+            let mut hook = |s: &Solver| {
+                if extra.coupled {
+                    extra.book.step(s);
+                }
+                on_step(s)
+            };
+            let stop = match solver.advance_until(t_frame, &mut hook) {
                 Err(e) => {
                     error = Some(e);
                     break;
@@ -450,12 +663,7 @@ impl Prepared {
             on_frame(&solver, f == nfr);
             traj.push(solver.traj_frame());
             frames.push(solver.tstate());
-            if twisted {
-                twists.push(twist_frame(&solver));
-            }
-            if running {
-                runners.push(runner_frame(&solver));
-            }
+            extra.push(&solver);
             if let Some(reason) = stop
                 && f < nfr
             {
@@ -489,8 +697,10 @@ impl Prepared {
         Run {
             solver,
             frames,
-            twists,
-            runners,
+            twists: extra.twists,
+            runners: extra.runners,
+            couplings: extra.couplings,
+            loss_split: extra.book.split,
             traj,
             traj_meta,
             error,
@@ -502,7 +712,8 @@ impl Prepared {
 /// tendon.npz's meta (`dict(sol.tendon_meta(), tendon=TENDON_VERSION,
 /// scene=sc.path)`), its keys in the Python's order, then, on a run with a
 /// spring, `springs` (rung E.3), on a run with a twisted segment,
-/// `twists` (rung J.4), and on a run with a runner, `runners` (rung K.6).
+/// `twists` (rung J.4), on a run with a runner, `runners` (rung K.6), and
+/// on a run with a coupling, `couplings` (rung U.5).
 pub fn tendon_meta(sol: &Solver) -> Json {
     let md = &sol.model;
     let s = |v: String| Json::Str(v);
@@ -600,6 +811,15 @@ pub fn tendon_meta(sol: &Solver) -> Json {
         meta.push((
             "runners".into(),
             Json::Array(runner_names(sol).into_iter().map(Json::Str).collect()),
+        ));
+    }
+    // the couplings (rung U.5, goal-v1.12.0's item 4): the names of `coupling_force`'s,
+    // `coupling_d`'s and `coupling_loss`'s columns, each coupling's scene `name`, after
+    // `runners` and only on a run with one, so every other run's meta is as it was
+    if has_coupling(sol) {
+        meta.push((
+            "couplings".into(),
+            Json::Array(md.couplings.iter().map(|c| s(c.name.clone())).collect()),
         ));
     }
     Json::Object(meta)

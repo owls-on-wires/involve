@@ -18,13 +18,17 @@
 //! after those, [`RUNNER_FIELDS`]: `runner_z`, `runner_friction` and
 //! `runner_normal` (F x runners), its columns named by the meta's
 //! `runners`; a run without one writes none of them (no golden run has a
-//! runner).
+//! runner).  A run with a coupling (rung U.5, 1.12.0's item 4) adds, after
+//! those, [`COUPLING_FIELDS`]: `coupling_force`, `coupling_d` and
+//! `coupling_loss` (F x couplings), its columns named by the meta's
+//! `couplings`; a run without one writes none of them (no golden run has a
+//! coupling).
 
 use std::io::{Seek, Write};
 use std::path::Path;
 
 use involve_scene::json::{DumpOptions, dumps, py_format_g};
-use involve_tendon::run::{Run, RunnerFrame, TwistFrame, tendon_meta};
+use involve_tendon::run::{CouplingFrame, Run, RunnerFrame, TwistFrame, tendon_meta};
 use involve_tendon::{ENERGY_KEYS, TState};
 
 use crate::npy::Array;
@@ -67,6 +71,25 @@ pub const TWIST_FIELDS: [&str; 2] = ["twist_angle", "twist_length"];
 /// force on the core (N), a column a runner in the model's order
 /// (`meta.runners`, `cord:k:body:guide`).
 pub const RUNNER_FIELDS: [&str; 3] = ["runner_z", "runner_friction", "runner_normal"];
+
+/// The couplings' arrays (rung U.5, goal-v1.12.0's item 4), after
+/// [`RUNNER_FIELDS`], written only when the run has a coupling: each
+/// coupling's multiplier lam (N on a slide b, N m on a hinge b: the force
+/// or torque its mesh holds b by), its relative coordinate d = `q_b` - rho
+/// `q_a` less its value at the lay (b's units, within the backlash's band)
+/// and the energy its mesh's loss has taken since t = 0 (J), a column a
+/// coupling in the scene's order (`meta.couplings`, each its `name`).
+pub const COUPLING_FIELDS: [&str; 3] = ["coupling_force", "coupling_d", "coupling_loss"];
+
+/// A coupling array at one frame (rung U.5): `k` one of
+/// [`COUPLING_FIELDS`].
+fn coupling_field<'a>(cf: &'a CouplingFrame, k: &str) -> &'a [f64] {
+    match k {
+        "coupling_force" => &cf.force,
+        "coupling_d" => &cf.d,
+        _ => &cf.loss,
+    }
+}
 
 /// A runner array at one frame (rung K.6): `k` one of [`RUNNER_FIELDS`].
 fn runner_field<'a>(rf: &'a RunnerFrame, k: &str) -> &'a [f64] {
@@ -190,6 +213,19 @@ pub fn write_tendon<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
             z.add(k, &Array::F64 { shape, data: &data })?;
         }
     }
+    // the couplings' arrays (rung U.5) only where the run has one (`Run::couplings`): every
+    // other run's bytes hold
+    if !run.couplings.is_empty() {
+        for k in COUPLING_FIELDS {
+            let width = run.couplings.first().map_or(0, |f| f.force.len());
+            let mut data = Vec::with_capacity(run.couplings.len() * width);
+            for f in &run.couplings {
+                data.extend_from_slice(coupling_field(f, k));
+            }
+            let shape = vec![run.couplings.len(), width];
+            z.add(k, &Array::F64 { shape, data: &data })?;
+        }
+    }
     z.finish()
 }
 
@@ -281,6 +317,25 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
     if c.rescued > 0 {
         let at = 3 + usize::from(c.at_floor > 0) + usize::from(c.splits > 0);
         notes.insert(at, rescue_note(c.rescued, c.smoothed));
+    }
+    // steps whose couplings' loss was booked at the step's end force over the whole step, the
+    // solver having halved or split it (rung U.5, `involve_tendon::run::LossBook`): said only
+    // when there were any, after the rescue's line, so a run with none writes the lines it
+    // always did
+    if run.loss_split > 0 {
+        let at = 3
+            + usize::from(c.at_floor > 0)
+            + usize::from(c.splits > 0)
+            + usize::from(c.rescued > 0);
+        notes.insert(
+            at,
+            format!(
+                "{} step{} halved or split with a lossy coupling: its coupling_loss booked at \
+                 the step's end force over the whole step",
+                run.loss_split,
+                if run.loss_split == 1 { "" } else { "s" }
+            ),
+        );
     }
     for ((cable, j, body), d) in route.worst {
         notes.push(format!(
@@ -584,5 +639,43 @@ mod tests {
             "{notes:?}"
         );
         assert!(notes[6].starts_with("wall time"), "{notes:?}");
+    }
+
+    /// The couplings' split-step line (rung U.5): said only when a step
+    /// with a lossy coupling was halved or split (`Run::loss_split`, the
+    /// steps whose `coupling_loss` was booked at the step's end force),
+    /// after the floor's, the split's and the rescue's lines, before the
+    /// wall time.
+    #[test]
+    fn the_coupling_loss_line_is_said_only_when_a_lossy_step_was_split() {
+        let sc = involve_scene::Scene::parse(HANG, None).unwrap();
+        let mut run = involve_tendon::run(&sc, None, None).unwrap();
+        let worst = std::collections::BTreeMap::new();
+        let route = RouteNotes {
+            checks: 0,
+            cpu: 0.0,
+            worst: &worst,
+        };
+        let plain = run_notes(&run, &route, 0.0);
+        assert!(!plain.iter().any(|n| n.contains("coupling")), "{plain:?}");
+        run.loss_split = 2;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(notes.len(), plain.len() + 1);
+        assert_eq!(
+            notes[3],
+            "2 steps halved or split with a lossy coupling: its coupling_loss booked at the \
+             step's end force over the whole step"
+        );
+        run.loss_split = 1;
+        run.solver.counters.at_floor = 1;
+        run.solver.counters.splits = 1;
+        run.solver.counters.rescued = 1;
+        let notes = run_notes(&run, &route, 0.0);
+        assert!(
+            notes[5].starts_with("1 step solved by the rescue"),
+            "{notes:?}"
+        );
+        assert!(notes[6].starts_with("1 step halved or split"), "{notes:?}");
+        assert!(notes[7].starts_with("wall time"), "{notes:?}");
     }
 }
