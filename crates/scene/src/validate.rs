@@ -45,7 +45,7 @@ use crate::error::{Path, SceneError};
 use crate::json::Json;
 use crate::model::{CablePretension, Scene};
 use crate::read::label;
-use crate::tendons::{NodeKind, SpringLay, TendonPretension};
+use crate::tendons::{CouplingRatio, NodeKind, SpringLay, TendonPretension};
 
 /// One quantity's bounds: `lo <= x <= hi`, or `lo < x` when `open_lo`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -632,6 +632,9 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("SPRING_DAMPING", SPRING_DAMPING),
     ("TWIST_TURNS", TWIST_TURNS),
     ("STRETCH", STRETCH),
+    ("PITCH_RADIUS", PITCH_RADIUS),
+    ("RATIO", RATIO),
+    ("BACKLASH", BACKLASH),
 ];
 
 type R = Result<(), SceneError>;
@@ -639,6 +642,16 @@ type R = Result<(), SceneError>;
 /// `x` within `l`, or the refusal naming `p`.
 fn check(p: &Path, x: f64, l: &Limit) -> R {
     if l.admits(x) {
+        Ok(())
+    } else {
+        Err(SceneError::new(p, num_text(x), l.expected()))
+    }
+}
+
+/// A signed value whose size `|x|` is within `l` (a coupling's ratio), the
+/// value named as written.
+fn check_size(p: &Path, x: f64, l: &Limit) -> R {
+    if l.admits(x.abs()) {
         Ok(())
     } else {
         Err(SceneError::new(p, num_text(x), l.expected()))
@@ -1161,6 +1174,25 @@ impl Scene {
         Ok(())
     }
 
+    /// Rule 3 for the couplings (rung U.2, 1.12.0, its verifier's finding
+    /// that the reader held their numbers to their form only): the pitch
+    /// radii [`PITCH_RADIUS`], the ratio's size [`RATIO`] (its sign is the
+    /// mesh's, and the reader refuses 0) and the backlash [`BACKLASH`].
+    fn coupling_ranges(tp: &Path, t: &crate::tendons::Tendons) -> R {
+        for (i, x) in t.couplings.iter().enumerate() {
+            let p = tp.key("couplings").item(i, Some(&x.name));
+            match x.ratio {
+                CouplingRatio::Given(r) => check_size(&p.key("ratio"), r, &RATIO)?,
+                CouplingRatio::Radii { a, b } => {
+                    check_opt(&p.key("pitch_radius_a"), a, &PITCH_RADIUS)?;
+                    check_opt(&p.key("pitch_radius_b"), b, &PITCH_RADIUS)?;
+                }
+            }
+            check(&p.key("backlash"), x.backlash, &BACKLASH)?;
+        }
+        Ok(())
+    }
+
     /// Rule 3 for a node's twist (rung J.1, 1.9.0): its cylinder - the
     /// `radius`, each component of `axis` and of `point` - held to
     /// [`GUIDE`] as a cylinder guide's numbers are, its `turns` to
@@ -1255,6 +1287,7 @@ impl Scene {
             }
         }
         Self::spring_ranges(&tp, t)?;
+        Self::coupling_ranges(&tp, t)?;
         let sp = tp.key("settings");
         let s = &t.settings;
         check_opt(&sp.key("step"), s.step, &STEP)?;
@@ -1352,6 +1385,42 @@ pub const STRETCH: Limit = lim(
     "a ratio over 1 (at 1 a cord laid at rest is already at it); a stretch fabric breaks at a \
      few times its length (elastane near 6, 500 % elongation), so past 10 is a slip, a \
      percentage written as the ratio (128 for 1.28)",
+);
+/// A coupling's pitch radius (m; rung U.2, 1.12.0): a gear's, or a rack's
+/// pinion's, from which its ratio is derived.
+pub const PITCH_RADIUS: Limit = lim(
+    "a pitch radius",
+    "m",
+    1e-4,
+    false,
+    1.0,
+    "0.1 mm, under a watch wheel's, to 1 m, a slewing ring's (the gear cases: 5 to 25 mm); \
+     past either a radius is a units slip (millimetres written as metres), and two radii \
+     inside it give a quotient inside RATIO",
+);
+/// A coupling's ratio, `q_b` per `q_a` (rung U.2, 1.12.0): a bound on its
+/// size, the sign free, so a ratio derived from two radii within
+/// [`PITCH_RADIUS`] is always inside (the same division at the extremes).
+pub const RATIO: Limit = lim(
+    "a ratio's size (its sign free)",
+    "",
+    PITCH_RADIUS.lo / PITCH_RADIUS.hi,
+    false,
+    PITCH_RADIUS.hi / PITCH_RADIUS.lo,
+    "the quotient of two PITCH_RADIUS radii at their extremes, either way: a worm's 1:100 \
+     and a gear train's stage sit far inside (the gear cases: 0.01 to 2); past it a ratio is a \
+     slip, and a ratio near 0 is the 0 the reader refuses (a coupling that holds nothing)",
+);
+/// A coupling's backlash (rad on a hinge, m on a slide; rung U.2, 1.12.0).
+pub const BACKLASH: Limit = lim(
+    "a backlash",
+    "rad or m",
+    0.0,
+    false,
+    1.0,
+    "not negative (a band of no width is none); a printed gear's play is hundredths of a \
+     radian (the gear cases' largest is 0.05 rad), so 1 rad (57 degrees) or 1 m of dead band \
+     is a slip, degrees written as radians or millimetres as metres",
 );
 /// The particle solver's velocity damping (1/s).
 pub const DAMPING_RATE: Limit = lim(

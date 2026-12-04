@@ -62,6 +62,9 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | SPRING_DAMPING | a spring's damping >= 0 and <= 1e6 N s/m | `tendons.springs[].damping` |
 | TWIST_TURNS | a twist's turns >= -10000 and <= 10000 | `tendons.cables[].nodes[].twist.turns` |
 | STRETCH | a stretch (a length over its rest length) > 1 and <= 10 | `tendons.cables[].nodes[].twist.max_stretch` |
+| PITCH_RADIUS | a pitch radius >= 1e-4 and <= 1 m | `tendons.couplings[].pitch_radius_a`, `tendons.couplings[].pitch_radius_b` |
+| RATIO | a ratio's size (its sign free) >= 1e-4 and <= 10000 | `tendons.couplings[].ratio` |
+| BACKLASH | a backlash >= 0 and <= 1 rad or m | `tendons.couplings[].backlash` |
 
 ## scene_rules
 

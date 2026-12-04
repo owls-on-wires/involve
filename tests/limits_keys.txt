@@ -241,3 +241,6 @@ design.spring_end_coils
 design.spring_wire_share
 scene_bounds.TWIST_TURNS
 scene_bounds.STRETCH
+scene_bounds.PITCH_RADIUS
+scene_bounds.RATIO
+scene_bounds.BACKLASH

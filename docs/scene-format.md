@@ -388,11 +388,11 @@ A ratio between two bodies' joint coordinates, as two gears, a rack and its pini
 | `name` | string | required |  | Its name, unique among the couplings. |
 | `body_a` | string | required |  | The body whose coordinate drives (q_a): a `hinge`, a `driven` hinge or a `slide`. |
 | `body_b` | string | required |  | The body whose coordinate follows (q_b): a `hinge`, a `driven` hinge or a `slide`, another than `body_a`, its joint on `body_a`'s parent. |
-| `ratio` | number | required on two slides, and on two hinges without both pitch radii; else null |  | q_b per q_a, signed (an external mesh's reversal is written by the driven axis's sign), not 0.  Refused on a hinge and a slide, and beside a pitch radius. |
-| `pitch_radius_a` | number (m) | required on a hinge and a slide whose hinge is `body_a`, and on two hinges without a `ratio`; else null |  | `body_a`'s pitch radius, > 0: the ratio is derived from it (two hinges: the radii's quotient, its sign from the axes and the mesh; a rack: the metres of rack a radian, its sign from the pose).  Refused on a slide. |
-| `pitch_radius_b` | number (m) | required on a hinge and a slide whose hinge is `body_b`, and on two hinges without a `ratio`; else null |  | `body_b`'s pitch radius, > 0, as `pitch_radius_a` is `body_a`'s. |
+| `ratio` | number | required on two slides, and on two hinges without both pitch radii; else null | RATIO: a ratio's size (its sign free) >= 1e-4 and <= 10000 | q_b per q_a, signed (an external mesh's reversal is written by the driven axis's sign), not 0.  Refused on a hinge and a slide, and beside a pitch radius. |
+| `pitch_radius_a` | number (m) | required on a hinge and a slide whose hinge is `body_a`, and on two hinges without a `ratio`; else null | PITCH_RADIUS: a pitch radius >= 1e-4 and <= 1 m | `body_a`'s pitch radius, > 0: the ratio is derived from it (two hinges: the radii's quotient, its sign from the axes and the mesh; a rack: the metres of rack a radian, its sign from the pose).  Refused on a slide. |
+| `pitch_radius_b` | number (m) | required on a hinge and a slide whose hinge is `body_b`, and on two hinges without a `ratio`; else null | PITCH_RADIUS: a pitch radius >= 1e-4 and <= 1 m | `body_b`'s pitch radius, > 0, as `pitch_radius_a` is `body_a`'s. |
 | `efficiency` | number | 1 |  | The share of the power crossing it that it passes, in (0, 1], in whichever direction the power flows: under one half it cannot be driven back (a worm's self-locking). |
-| `backlash` | number (rad or m) | 0 |  | Its dead band, >= 0, in `body_b`'s units (rad on a hinge, m on a slide), centred where the coupling is laid: within it the coupling holds nothing. |
+| `backlash` | number (rad or m) | 0 | BACKLASH: a backlash >= 0 and <= 1 rad or m | Its dead band, >= 0, in `body_b`'s units (rad on a hinge, m on a slide), centred where the coupling is laid: within it the coupling holds nothing. |
 
 ## tendons.settings: the step
 
@@ -462,6 +462,9 @@ Each bound is a plausibility limit, not a property of the solver: wide enough fo
 | SPRING_DAMPING | a spring's damping >= 0 and <= 1e6 N s/m | not negative (a damper that gives energy) to a car's shock absorber (about 1e3 to 1e4 N s/m) a hundred times over: a mechanism's damper is far under it |
 | TWIST_TURNS | a twist's turns >= -10000 and <= 10000 | either way (the sign is the hand); the sheath that asked for it is laid 10.8 turns and a twisted-string actuator turns its motor tens to hundreds of times; 1e4 is TURNS' top, past which the fibre's 2 pi r n at a 1 mm radius is 63 m, no mechanism's |
 | STRETCH | a stretch (a length over its rest length) > 1 and <= 10 | a ratio over 1 (at 1 a cord laid at rest is already at it); a stretch fabric breaks at a few times its length (elastane near 6, 500 % elongation), so past 10 is a slip, a percentage written as the ratio (128 for 1.28) |
+| PITCH_RADIUS | a pitch radius >= 1e-4 and <= 1 m | 0.1 mm, under a watch wheel's, to 1 m, a slewing ring's (the gear cases: 5 to 25 mm); past either a radius is a units slip (millimetres written as metres), and two radii inside it give a quotient inside RATIO |
+| RATIO | a ratio's size (its sign free) >= 1e-4 and <= 10000 | the quotient of two PITCH_RADIUS radii at their extremes, either way: a worm's 1:100 and a gear train's stage sit far inside (the gear cases: 0.01 to 2); past it a ratio is a slip, and a ratio near 0 is the 0 the reader refuses (a coupling that holds nothing) |
+| BACKLASH | a backlash >= 0 and <= 1 rad or m | not negative (a band of no width is none); a printed gear's play is hundredths of a radian (the gear cases' largest is 0.05 rad), so 1 rad (57 degrees) or 1 m of dead band is a slip, degrees written as radians or millimetres as metres |
 
 ## Rules
 

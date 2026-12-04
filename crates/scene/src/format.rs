@@ -1771,8 +1771,9 @@ pub const FIELDS: &[Field] = &[
          The viewer draws the coil in it as given (rung F.9), and in its own magenta when it \
          is left out.  A scene with one is written as version 5.",
     ),
-    // tendons.couplings[] (rung U.2, 1.12.0): the reader's checks are its own (a ratio's form
-    // and sign, a range of (0, 1]), so no LIMITS bound is named
+    // tendons.couplings[] (rung U.2, 1.12.0): the reader checks the form (a ratio not 0, a
+    // radius > 0, an efficiency in (0, 1]); the sizes are rule 3's, RATIO on the ratio's size
+    // (its sign is the mesh's), PITCH_RADIUS and BACKLASH (attempt 2, the verifier's finding)
     f(
         "tendons.couplings[].name",
         "string",
@@ -1799,7 +1800,7 @@ pub const FIELDS: &[Field] = &[
         "tendons.couplings[].ratio",
         "number",
         W("on two slides, and on two hinges without both pitch radii"),
-        &[],
+        &["RATIO"],
         "q_b per q_a, signed (an external mesh's reversal is written by the driven axis's \
          sign), not 0.  Refused on a hinge and a slide, and beside a pitch radius.",
     ),
@@ -1807,7 +1808,7 @@ pub const FIELDS: &[Field] = &[
         "tendons.couplings[].pitch_radius_a",
         "number (m)",
         W("on a hinge and a slide whose hinge is `body_a`, and on two hinges without a `ratio`"),
-        &[],
+        &["PITCH_RADIUS"],
         "`body_a`'s pitch radius, > 0: the ratio is derived from it (two hinges: the radii's \
          quotient, its sign from the axes and the mesh; a rack: the metres of rack a radian, \
          its sign from the pose).  Refused on a slide.",
@@ -1816,7 +1817,7 @@ pub const FIELDS: &[Field] = &[
         "tendons.couplings[].pitch_radius_b",
         "number (m)",
         W("on a hinge and a slide whose hinge is `body_b`, and on two hinges without a `ratio`"),
-        &[],
+        &["PITCH_RADIUS"],
         "`body_b`'s pitch radius, > 0, as `pitch_radius_a` is `body_a`'s.",
     ),
     f(
@@ -1831,7 +1832,7 @@ pub const FIELDS: &[Field] = &[
         "tendons.couplings[].backlash",
         "number (rad or m)",
         D("0"),
-        &[],
+        &["BACKLASH"],
         "Its dead band, >= 0, in `body_b`'s units (rad on a hinge, m on a slide), centred \
          where the coupling is laid: within it the coupling holds nothing.",
     ),

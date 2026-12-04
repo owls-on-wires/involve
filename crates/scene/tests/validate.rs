@@ -1346,3 +1346,97 @@ fn a_coupling_is_refused_by_name() {
          efficiency, backlash",
     );
 }
+
+/// A number as a scene's JSON writes it (`1e+300`, `0.0001`).
+fn written(x: f64) -> String {
+    json::dumps(&Json::Float(x), &DumpOptions::compact())
+}
+
+/// Rung U.2, attempt 2 (its verifier's finding: the reader held the coupling's numbers to
+/// their form only, so a ratio of 1e-300, a coupling that holds nothing, was read): the ratio's
+/// size held to `RATIO`, either sign; each pitch radius to `PITCH_RADIUS`; the backlash to
+/// `BACKLASH`.  Each refused at its field with the bound's words, each bound's edge read, and a
+/// ratio derived from two radii at their extremes inside `RATIO` (the bound is their quotient).
+#[test]
+fn a_couplings_numbers_are_held_to_their_bounds() {
+    use involve_scene::validate::{BACKLASH, PITCH_RADIUS, RATIO};
+    let spur = "tendons.couplings[0](spur)";
+    let reads = |text: &str| {
+        let dir = involve_testkit::smoke_dir().join("T1/stop/scene.json");
+        let s = Scene::parse(text, Some(dir)).unwrap();
+        s.validate().unwrap();
+    };
+    // the ratio: past either end, either sign, refused; at each end, either sign, read
+    for bad in [RATIO.hi * 2.0, RATIO.lo / 2.0, 1e300, 1e-300] {
+        for x in [bad, -bad] {
+            let msg = refused_text(
+                &spur_with("ratio", &written(x)),
+                &format!("{spur}.ratio"),
+                &RATIO.expected(),
+            );
+            assert!(msg.contains(&written(x)), "{msg}");
+        }
+    }
+    for x in [RATIO.hi, -RATIO.hi, RATIO.lo, -RATIO.lo] {
+        reads(&spur_with("ratio", &written(x)));
+    }
+    // the pitch radii, on two hinges and on a rack
+    let mesh = |a: f64, b: f64| {
+        coupled(&format!(
+            r#"[{{"name": "mesh", "body_a": "Pinion", "body_b": "Gear", "pitch_radius_a": {},
+                 "pitch_radius_b": {}}}]"#,
+            written(a),
+            written(b)
+        ))
+    };
+    let ok = 0.01;
+    for bad in [PITCH_RADIUS.hi * 2.0, PITCH_RADIUS.lo / 2.0, 1e300, 1e-300] {
+        refused_text(
+            &mesh(bad, ok),
+            "tendons.couplings[0](mesh).pitch_radius_a",
+            &PITCH_RADIUS.expected(),
+        );
+        refused_text(
+            &mesh(ok, bad),
+            "tendons.couplings[0](mesh).pitch_radius_b",
+            &PITCH_RADIUS.expected(),
+        );
+        refused_text(
+            &coupled(&format!(
+                r#"[{{"name": "rack", "body_a": "Pinion", "body_b": "Rack",
+                     "pitch_radius_a": {}}}]"#,
+                written(bad)
+            )),
+            "tendons.couplings[0](rack).pitch_radius_a",
+            &PITCH_RADIUS.expected(),
+        );
+    }
+    // the radii's quotient at their extremes is RATIO's ends, so a derived ratio is inside
+    reads(&mesh(PITCH_RADIUS.hi, PITCH_RADIUS.lo));
+    reads(&mesh(PITCH_RADIUS.lo, PITCH_RADIUS.hi));
+    assert!(RATIO.admits(PITCH_RADIUS.hi / PITCH_RADIUS.lo));
+    assert!(RATIO.admits(PITCH_RADIUS.lo / PITCH_RADIUS.hi));
+    // the backlash: past its top refused (a negative one is the reader's, above); its top read
+    for bad in [BACKLASH.hi * 2.0, 1e300] {
+        refused_text(
+            &spur_with("backlash", &written(bad)),
+            &format!("{spur}.backlash"),
+            &BACKLASH.expected(),
+        );
+    }
+    reads(&spur_with("backlash", &written(BACKLASH.hi)));
+}
+
+/// Rung U.2, attempt 2: `STABILITY.md` counts the range bounds; the count is
+/// `validate::LIMITS`' length, so a bound added without the row's count fails here
+/// (attempt 1 added none and the row's 50 stood; the count went stale before).
+#[test]
+fn stability_counts_every_range_bound() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../STABILITY.md");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let n = involve_scene::validate::LIMITS.len();
+    assert!(
+        text.contains(&format!(" {n} range bounds (`validate::LIMITS`")),
+        "STABILITY.md does not count the {n} range bounds of validate::LIMITS"
+    );
+}
