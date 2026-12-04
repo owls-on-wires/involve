@@ -34,6 +34,10 @@ A mechanism may wait for two, and its row names both: a snap-fit's hook
 meets its lip as contact between patches, and its printed beam is a
 flexure, which comes with the torsion spring.
 
+A mechanism may also run today and still wait: the two-link arm runs,
+its cords holding it level, but Involve does not yet write the force
+each hinge carries, which is what its row asks.
+
 ## The catalogue
 
 | Mechanism | Capability | Case | State |
@@ -76,6 +80,12 @@ flexure, which comes with the torsion spring.
 | the pawl's clicks as the ratchet wheel turns forward, one a tooth | a law between two coordinates | `ratchet_clicks` | waits for a law between two coordinates |
 | a belt over two pulleys: how much slower the large one turns | the belt | `belt_ratio` | waits for the belt |
 | the torque at which a belt slips on its pulley | the belt | `belt_slip` | waits for the belt |
+| a two-link arm held level: the force each of its hinges carries | joint reactions | `chain_reactions` | waits for joint reactions |
+| a hinge whose friction grows with the load on its pin: the torque it takes to start it turning | joint reactions | `pin_friction` | waits for joint reactions |
+| a conical pendulum: a weight on a ball joint swung round, and the cone it rides | a joint of more than one axis | `conical_pendulum` | waits for a joint of more than one axis |
+| a loose part dropped on a cord: how far the cord stretches and how hard it pulls when it catches the part | a joint of more than one axis | `free_drop` | waits for a joint of more than one axis |
+| a magnetic catch: the pull it takes to open the door it holds | a force law | `magnet_latch` | waits for a force law |
+| a part falling against an air damper: the speed it settles at | a force law | `damper_terminal` | waits for a force law |
 
 ## The ladder's other cases
 

@@ -365,6 +365,15 @@ const CASES: &[&dyn Case] = &[
     &RatchetClicks,
     &BeltRatio,
     &BeltSlip,
+    // rung Q.7 (1.11.0): joint reactions' two (the chain running, its read waiting for
+    // reaction_force; the pin's friction refused), a joint of more than one axis' two and a force
+    // law's two, on RED (Q.0's rows 35, 37, 40, 42, 43 and 44)
+    &ChainReactions,
+    &PinFriction,
+    &ConicalPendulum,
+    &FreeDrop,
+    &MagnetLatch,
+    &DamperTerminal,
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -375,9 +384,30 @@ struct Out {
     run: Run,
     /// trajectory.npz's f64 arrays by name, with their shapes.
     traj: BTreeMap<String, (Vec<usize>, Vec<f64>)>,
+    /// Every array trajectory.npz holds, loaded or not (rung Q.7): what
+    /// [`Out::array`] tells a missing output from one [`run`] does not load.
+    held: Vec<String>,
     /// tendon.npz, trajectory.npz, events.csv as written, and summary.md
     /// with what a run cannot repeat masked ([`masked`]).
     bytes: Vec<(&'static str, Vec<u8>)>,
+}
+
+impl Out {
+    /// trajectory.npz's array `name` (rung Q.7, Q.0's question 1 ruled (a)):
+    /// a case that reads an output the run does not write yet (the joint
+    /// reactions' `reaction_force`) fails here naming it, "trajectory.npz has
+    /// no {name}", which [`red_check`] holds of a `RED` row whose third column
+    /// is an output; an array the file holds that [`run`] does not load fails
+    /// saying so, so the two cannot be taken for each other.
+    fn array(&self, name: &str) -> &(Vec<usize>, Vec<f64>) {
+        self.traj.get(name).unwrap_or_else(|| {
+            assert!(
+                !self.held.iter().any(|n| n == name),
+                "trajectory.npz's {name} is not among the arrays run() loads: add it there"
+            );
+            panic!("trajectory.npz has no {name}")
+        })
+    }
 }
 
 /// summary.md with what a run cannot repeat masked: the wall time and the
@@ -420,8 +450,17 @@ fn run(scene: &Path, flags: &[String], tag: &str) -> Out {
         String::from_utf8_lossy(&o.stdout),
         String::from_utf8_lossy(&o.stderr)
     );
-    let run = read_run(scene, &out, wall);
+    let read = read_out(scene, &out, wall);
+    let _ = std::fs::remove_dir_all(&out);
+    read
+}
+
+/// What `involve run` wrote into `out`, read back (split from [`run`] at
+/// rung Q.7: [`red_check`] reads a `RED` case's run that exits 0).
+fn read_out(scene: &Path, out: &Path, wall: f64) -> Out {
+    let run = read_run(scene, out, wall);
     let mut z = involve_viewer::npz::Npz::open(&out.join("trajectory.npz")).unwrap();
+    let held = z.files();
     let mut traj = BTreeMap::new();
     // rung Q.1: `motor_torque`, the winch's stall
     for n in ["X", "V", "x", "Q", "W", "reaction", "angle", "motor_torque"] {
@@ -439,8 +478,12 @@ fn run(scene: &Path, flags: &[String], tag: &str) -> Out {
             }
         })
         .collect();
-    let _ = std::fs::remove_dir_all(&out);
-    Out { run, traj, bytes }
+    Out {
+        run,
+        traj,
+        held,
+        bytes,
+    }
 }
 
 /// The case's folder.
@@ -11846,6 +11889,1064 @@ impl Case for BeltSlip {
     }
 }
 
+// -- joint reactions (rung Q.7, 1.11.0: red, the chain running and its read waiting for the output,
+// the pin's friction refused) ------------------------------------------------------------------------
+
+// The proposal (goal-v1.11.0's item 4; Q.0's appendix A.11, under the owner's ruling Q1 (a) of
+// 2026-11-30), which the batch that turns the case green may rename, the case moving with it:
+//
+//   trajectory.npz "reaction_force": F x joints x 3 (N)
+//
+// - at each frame, the force each joint's parent exerts on its body through the joint (the world's
+//   for a joint on the world), in the world frame, the joints in tendon.npz's `dofs` order (one a
+//   body with a joint), Drake's `get_reaction_forces_output_port` (the parent's spatial force on
+//   the child at the joint) less the moment; the moment about the joint's centre may follow it as
+//   `reaction_torque`, and no case below reads it;
+// - a scene field it needs none: the chain is written in today's fields and runs (exit 0), and
+//   `reaction` (the particle solver's, per cord point, zero here) is not a joint's;
+// - friction from the reaction (Q.0's appendix A.10): a joint's `tendons.joints[]` entry may give
+//   `pin` = {"radius": r_p, "mu": mu_p}, a hinge's pin of radius r_p whose friction resists its
+//   turn with a torque up to mu_p r_p |R|, R the joint's reaction (`reaction_force`), as a slide's
+//   `mu` resists with mu times its normal force today; a hinge's `radius` with `mu` (a thrust
+//   bearing's, on the axial load) is today's and stays.
+//
+// So the chain's `RED` row names the array, and `red_check` holds that the run exits 0 and the
+// case's `read` fails naming it ("trajectory.npz has no reaction_force", [`Out::array`]); the pin's
+// is refused today by name (`tendons.joints[0](Arm).pin: expected one of tendon joint's fields:
+// ...`, exit 65), which its row expects.
+
+/// The two-link chain as its scene lays it (Q.0's row 35): two hinges on
+/// parallel axes across gravity, `Link1` on the world and `Link2` on
+/// `Link1` at the elbow, each held by a vertical cord from a fixed body
+/// above (`elbow` on `Link1`, `tip` on `Link2`).
+struct Chain {
+    m1: f64,
+    m2: f64,
+    /// |g|.
+    g: f64,
+    /// The arms about each hinge, measured across the axis and gravity
+    /// ((p - o) . (n x z), z up, the arms of one sign): `Link1`'s com, the elbow's centre and the
+    /// elbow cord's point about the shoulder; `Link2`'s com and the tip
+    /// cord's point about the elbow.
+    c1: f64,
+    l1: f64,
+    e1: f64,
+    c2: f64,
+    t2: f64,
+    /// The cords' stretch under their statics' tension, T L / EA (m), and
+    /// their lengths.
+    stretch: (f64, f64),
+    lengths: (f64, f64),
+}
+
+impl Chain {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn of(scene: &Json) -> Chain {
+        let (b1, b2) = (body(scene, "Link1"), body(scene, "Link2"));
+        assert!(
+            st(b1, "kind") == "hinge" && st(b2, "kind") == "hinge",
+            "two hinges"
+        );
+        assert!(b1.get("parent").is_none(), "Link1 on the world");
+        assert_eq!(st(b2, "parent"), "Link1", "Link2 on Link1");
+        let g = gravity(scene);
+        let up = scale(-1.0 / norm(g), g);
+        let n = axis_of(scene, "Link1");
+        assert!(
+            norm(cross(n, axis_of(scene, "Link2"))) <= 1e-12 && dot(n, up).abs() <= 1e-12,
+            "parallel axes, across gravity"
+        );
+        let across = cross(n, up);
+        let o1 = b1.get("position").map_or([0.0; 3], v3);
+        let o2 = b2.get("position").map_or([0.0; 3], v3);
+        let com =
+            |b: &Json, o: [f64; 3]| add(o, qrot(body_turn(b), b.get("com").map_or([0.0; 3], v3)));
+        let arm = |p: [f64; 3], o: [f64; 3]| dot(sub(p, o), across);
+        let cords = arr(path(scene, &["tendons", "cables"]));
+        assert_eq!(cords.len(), 2, "two cords, the elbow's and the tip's");
+        let cord = |name: &str, on: &str| {
+            let c = cords
+                .iter()
+                .find(|c| st(c, "name") == name)
+                .unwrap_or_else(|| panic!("a cord {name}"));
+            assert!(
+                c.get("pretension").is_none() && c.get("slack").is_none(),
+                "{name}: laid at rest"
+            );
+            let nodes = arr(path(c, &["nodes"]));
+            assert_eq!(nodes.len(), 2, "{name}: two ends");
+            assert_eq!(st(&nodes[0], "body"), on, "{name}: from {on}");
+            let top = &nodes[1];
+            assert_eq!(
+                st(body(scene, st(top, "body")), "kind"),
+                "fixed",
+                "{name}: to a fixed body"
+            );
+            let (p, q) = (node_world(scene, &nodes[0]), node_world(scene, top));
+            let d = sub(q, p);
+            assert!(
+                norm(cross(d, up)) <= 1e-12 * norm(d) && dot(d, up) > 0.0,
+                "{name}: vertical, up from its point"
+            );
+            (p, norm(d), num(path(c, &["EA"])))
+        };
+        let (pe, le, ea_e) = cord("elbow", "Link1");
+        let (pt, lt, ea_t) = cord("tip", "Link2");
+        let mut c = Chain {
+            m1: mass(scene, "Link1"),
+            m2: mass(scene, "Link2"),
+            g: norm(g),
+            c1: arm(com(b1, o1), o1),
+            l1: arm(o2, o1),
+            e1: arm(pe, o1),
+            c2: arm(com(b2, o2), o2),
+            t2: arm(pt, o2),
+            stretch: (0.0, 0.0),
+            lengths: (le, lt),
+        };
+        assert!(
+            c.e1 > 0.0 && c.t2 > 0.0 && c.c1 > 0.0 && c.c2 > 0.0,
+            "each cord and com beyond its hinge"
+        );
+        let [_, _, t1, t2] = c.statics();
+        c.stretch = (t1 * le / ea_e, t2 * lt / ea_t);
+        c
+    }
+
+    /// The statics, each link's moment about its own hinge, every force
+    /// vertical: `Link2`'s, T2 t2 = m2 g c2, so the elbow carries R2 = m2 g
+    /// less T2 up into `Link2` (and down onto `Link1`); `Link1`'s, T1 e1 =
+    /// m1 g c1 + R2 l1, so the shoulder carries R1 = m1 g + R2 - T1.  [R1,
+    /// R2, T1, T2] (N).
+    fn statics(&self) -> [f64; 4] {
+        let tip = self.m2 * self.g * self.c2 / self.t2;
+        let r2 = self.m2 * self.g - tip;
+        let elbow = (self.m1 * self.g * self.c1 + r2 * self.l1) / self.e1;
+        let r1 = self.m1 * self.g + r2 - elbow;
+        [r1, r2, elbow, tip]
+    }
+
+    /// What the cords' stretch leaves of the statics: the links turn by at
+    /// most d = (s1 + s2) / min(e1, t2) from level, every moment arm on a
+    /// link scaling by its own cos (so the vertical statics hold as they
+    /// are), but each cord's point shifts across by at most (l1 + t2) d^2 /
+    /// 2, tilting it by that over its length: a share of the largest
+    /// tension, T1 (1 + l1 / e1) times the tilt, carried onto each force.
+    fn tilt_share(&self) -> f64 {
+        let d = (self.stretch.0 + self.stretch.1) / self.e1.min(self.t2);
+        let shift = (self.l1 + self.t2) * d * d / 2.0;
+        let tilt = shift / self.lengths.0.min(self.lengths.1);
+        self.statics()[2] * (1.0 + self.l1 / self.e1) * tilt
+    }
+}
+
+/// Q.0's row 35 (rung Q.7), "a two-link arm: the force at each hinge":
+/// `Link1` (mass m1, com c1 out along it, the elbow at l1), a hinge on the
+/// world, carries `Link2` (m2, com c2) on a hinge at its end; a vertical
+/// cord holds each level, `elbow` at the elbow, `tip` at `Link2`'s end
+/// (t2 from the elbow).  The statics ([`Chain::statics`]), each link's
+/// moment about its own hinge, outermost first:
+///
+/// - **the elbow's reaction R2 = m2 g (1 - c2 / t2)** (Q.0's 0.24525 N),
+///   the force `Link1` exerts up on `Link2`;
+/// - **the shoulder's reaction R1 = m1 g + R2 - T1 = m1 g (1 - c1 / e1) +
+///   R2 (1 - l1 / e1)**, the elbow cord at the elbow (e1 = l1) giving Q.0's
+///   m1 g (1 - c1 / L1) = 0.4905 N;
+/// - the cords' tensions T1 = (m1 g c1 + R2 l1) / e1 and T2 = m2 g c2 /
+///   t2, which the run writes today (a probe at rung Q.7: 0.73575 and
+///   0.24525001 N, the statics' 0.73575 and 0.24525).
+///
+/// Static.  Every force is vertical, so the links' sag on their elastic
+/// cords scales each link's arms alike and leaves the statics as they are;
+/// what is left is the cords' tilt as their points shift across
+/// ([`Chain::tilt_share`]), besides `newton_tol`.  Red until the run writes
+/// `reaction_force` (`RED`): it runs today, and its read fails naming the
+/// array.
+struct ChainReactions;
+
+impl Case for ChainReactions {
+    fn name(&self) -> &'static str {
+        "chain_reactions"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let c = Chain::of(scene);
+        let [r1, r2, t1, t2] = c.statics();
+        let tol = newton_tol_of(scene) + c.tilt_share();
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "shoulder's reaction, up on Link1, m1 g + R2 - T1, m1 = {} kg, c1 = {:.6} m, l1 \
+                     = {:.6} m, e1 = {:.6} m (N; reaction_force)",
+                    c.m1, c.c1, c.l1, c.e1
+                )),
+                value: r1,
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "elbow's reaction, up on Link2, m2 g (1 - c2 / t2), m2 = {} kg, c2 = {:.6} m, \
+                     t2 = {:.6} m (N; reaction_force)",
+                    c.m2, c.c2, c.t2
+                )),
+                value: r2,
+                tol,
+            },
+            Expected {
+                quantity: "elbow cord's tension, (m1 g c1 + R2 l1) / e1 (N)",
+                value: t1,
+                tol,
+            },
+            Expected {
+                quantity: "tip cord's tension, m2 g c2 / t2 (N)",
+                value: t2,
+                tol,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let g = gravity(sc);
+        let up = scale(-1.0 / norm(g), g);
+        // the output first: until it exists, the read fails here, naming it
+        let (shape, force) = out.array("reaction_force");
+        let last = shape[0] - 1;
+        let joint = |name: &str| {
+            let j = out.run.idx("dofs", name);
+            let at = (last * shape[1] + j) * 3;
+            dot([force[at], force[at + 1], force[at + 2]], up)
+        };
+        let tension = out.run.a("tension").last();
+        vec![
+            joint("Link1"),
+            joint("Link2"),
+            tension[out.run.idx("segments", "elbow:0")],
+            tension[out.run.idx("segments", "tip:0")],
+        ]
+    }
+}
+
+/// A hinge whose pin rubs, as the proposal writes it (the section's head):
+/// `Arm`, a hinge on the world with its com out across its axis, its
+/// `tendons.joints[]` entry's `pin` of radius `r_p` and friction `mu_p`,
+/// turned by a motor whose duty ramps from `u0` at its stall torque `T_s`.
+struct Pin {
+    /// The torque gravity's pull on the arm needs held, -n . ((c - o) x m
+    /// g), positive the motor's way (N m).
+    hold: f64,
+    /// The arm's weight, m |g|: the pin's reaction at rest, a pure torque
+    /// adding no force (N).
+    weight: f64,
+    r_p: f64,
+    mu_p: f64,
+    /// The motor's torque at the start, `T_s` `u0`, and its rate, `T_s`
+    /// du/dt (N m, N m/s): at rest, `T_s` u (1 - w / `w0`) is `T_s` u.
+    start: f64,
+    rate: f64,
+}
+
+impl Pin {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn of(scene: &Json) -> Pin {
+        let b = body(scene, "Arm");
+        assert_eq!(st(b, "kind"), "hinge", "a hinge");
+        assert!(b.get("parent").is_none(), "on the world");
+        let n = axis_of(scene, "Arm");
+        let o = b.get("position").map_or([0.0; 3], v3);
+        let com = add(o, qrot(body_turn(b), b.get("com").map_or([0.0; 3], v3)));
+        let m = mass(scene, "Arm");
+        let g = gravity(scene);
+        assert!(dot(n, g).abs() <= 0.0, "the axis across gravity");
+        let joints = arr(path(scene, &["tendons", "joints"]));
+        let j = joints
+            .iter()
+            .find(|j| st(j, "body") == "Arm")
+            .unwrap_or_else(|| panic!("the arm's pin on its tendons.joints[] entry"));
+        assert!(
+            j.get("mu").is_none() && j.get("drag").is_none() && j.get("radius").is_none(),
+            "the pin's friction alone"
+        );
+        let d = drive_of(scene, "Arm", "motor");
+        let duty: Vec<(f64, f64)> = arr(path(d, &["duty"]))
+            .iter()
+            .map(|r| {
+                let r = common::nums(r);
+                (r[0], r[1])
+            })
+            .collect();
+        assert!(
+            duty.len() == 2 && duty[0].0.abs() <= 0.0 && duty[1].1 > duty[0].1,
+            "the duty ramps up from 0 s"
+        );
+        let t_s = num(path(d, &["stall_torque"]));
+        Pin {
+            hold: -dot(n, cross(sub(com, o), scale(m, g))),
+            weight: m * norm(g),
+            r_p: num(path(j, &["pin", "radius"])),
+            mu_p: num(path(j, &["pin", "mu"])),
+            start: t_s * duty[0].1,
+            rate: t_s * (duty[1].1 - duty[0].1) / duty[1].0,
+        }
+    }
+
+    /// The pin's holding band: friction `mu_p` `r_p` |R| either way of the
+    /// torque gravity needs, |R| the weight while the arm is at rest.
+    fn band(&self) -> f64 {
+        self.mu_p * self.r_p * self.weight
+    }
+}
+
+// The proposal (the section's head): tendons.joints[] = {"body": "Arm", "pin": {"radius": r_p, "mu":
+// mu_p}}; refused today naming .pin (RED).
+/// Q.0's row 37 (rung Q.7), "a hinge whose friction grows with its load":
+/// `Arm`, a hinge across gravity, its com c out from its axis, turns on a
+/// pin of radius `r_p` whose friction `mu_p` acts on the pin's reaction R
+/// (the proposal's `pin`: a friction torque up to `mu_p` `r_p` |R|, Drake's
+/// and Simscape's joint friction from the constraint force).  A motor holds
+/// the arm level from the start, its torque inside the pin's holding band
+/// (Q.0's verify, minor note 2: the arm at rest from t = 0, not falling
+/// first), and its duty ramps up until the arm breaks away upward:
+///
+/// - **the pin's reaction at rest, |R| = m g** (Q.0's 1.962 N): the motor's
+///   torque is a pure torque and adds no force, so the pin carries the
+///   weight, read from `reaction_force` before the breakaway;
+/// - **the breakaway torque, m g c + `mu_p` `r_p` m g** (Q.0's 0.198554 N m),
+///   read as the motor's torque at the arm's onset.
+///
+/// Static.  Tolerances: the ramp's step over one frame on the onset,
+/// besides `newton_tol`.  Red until joint reactions run (`RED`): the `pin`
+/// is refused by name today.
+struct PinFriction;
+
+impl Case for PinFriction {
+    fn name(&self) -> &'static str {
+        "pin_friction"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let p = Pin::of(scene);
+        assert!(
+            (p.start - p.hold).abs() < p.band(),
+            "the motor's starting torque {} inside the pin's band {} +- {}: the arm at rest",
+            p.start,
+            p.hold,
+            p.band()
+        );
+        let breakaway = p.hold + p.band();
+        let duration = num(path(scene, &["scenario", "duration"]));
+        assert!(
+            p.start + p.rate * duration > breakaway,
+            "the ramp passes the breakaway within the run"
+        );
+        let tol = newton_tol_of(scene);
+        let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "pin's reaction at rest, m g, the motor's torque adding no force, m g = {:.6} N \
+                     (N; reaction_force)",
+                    p.weight
+                )),
+                value: p.weight,
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "arm's breakaway torque, m g c + mu_p r_p m g, m g c = {:.6} N m, r_p = {} m, \
+                     mu_p = {} (N m; motor_torque at the onset)",
+                    p.hold, p.r_p, p.mu_p
+                )),
+                value: breakaway,
+                tol: p.rate * frame + tol,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let p = Pin::of(sc);
+        let (shape, force) = out.array("reaction_force");
+        let before = frame_at(out, (p.hold - p.start) / p.rate);
+        let j = out.run.idx("dofs", "Arm");
+        let at = (before * shape[1] + j) * 3;
+        let (ts, torque) = &out.traj["motor_torque"];
+        let arm = body_index(sc, "Arm");
+        vec![
+            norm([force[at], force[at + 1], force[at + 2]]),
+            onset(&out.run.dof("q", "Arm"), |k| torque[k * ts[1] + arm].abs()),
+        ]
+    }
+}
+
+// -- a joint of more than one axis (rung Q.7, 1.11.0: red, each case waiting for its joint) ----------
+
+// The proposal (goal-v1.11.0's item 4; Q.0's appendix A.8, under the owner's rulings of
+// 2026-11-30), which the batch that turns these cases green may rename, the cases moving with it:
+//
+//   "bodies":  [{"name": BOB, "kind": "ball", "parent": P, "position": c, "quaternion": q, ...},
+//               {"name": PART, "kind": "free", "position": x, "quaternion": q, ...}]
+//   "tendons": {"joints": [{"body": BOB, "damping": c}]}
+//
+// - a body of kind `ball` turns about its `position` (the ball's centre, at the scene's pose, moving
+//   with its `parent`'s) in three rotational coordinates, its pose a quaternion relative to its
+//   parent (MuJoCo's `ball` joint, Drake's `BallRpyJoint`); no `axis`;
+// - its `tendons.joints[]` entry may give `damping` c (N m s/rad), a torque -c w_rel against its
+//   angular velocity relative to its parent (MuJoCo's joint `damping` on a ball); today's `drag`
+//   (a constant torque against w_rel's direction) the same way;
+// - a body of kind `free` has six coordinates, its position and its quaternion in the world
+//   (MuJoCo's `freejoint`), loaded only by its cords, springs, loads and gravity; the format has the
+//   kind already (the particle solver's), and the tendon mode refuses it;
+// - kinds `cylindrical` (a slide and a hinge on one axis) and `universal` (two hinges on crossed
+//   axes) are proposed beside them and no case here uses them;
+// - their outputs are today's: trajectory.npz's `Q`, `W`, `X`, `V` per body, tendon.npz's cords.
+//
+// Today a body's kind is one of fixed, free, slide, hinge and driven, and the tendon mode takes a
+// tier-1 joint, so `ball` is refused (`bodies[3](Bob).kind: expected a body kind, ...; found
+// "ball"`, exit 65) and so is `free` (`bodies[1](Part).kind: expected a tier-1 joint in the tendon
+// mode: ...; found "free"`); bodies are read before `tendons`, so the ball's `damping` (refused by
+// name too, `tendons.joints[0](Bob).damping`) is not what the reader meets first.
+
+/// The conical pendulum as its scene lays it: `Spindle`, driven about the
+/// vertical at a constant rate w by its angle table, carries `Bob`, a
+/// `ball` at the spindle's axis whose com hangs L from the ball's centre.
+struct Cone {
+    w: f64,
+    l: f64,
+    m: f64,
+    /// |g|.
+    g: f64,
+    /// The bob's moments about its centre of mass: `I_perp`, about an axis
+    /// across its rod, and `I_axial`, about the rod.
+    i_perp: f64,
+    i_axial: f64,
+    c: f64,
+    /// The bob's tilt from the vertical at the pose (rad).
+    th0: f64,
+    duration: f64,
+}
+
+impl Cone {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn of(scene: &Json) -> Cone {
+        let g = gravity(scene);
+        let down = scale(1.0 / norm(g), g);
+        let s = body(scene, "Spindle");
+        assert_eq!(st(s, "kind"), "driven", "a driven spindle");
+        assert!(
+            (dot(axis_of(scene, "Spindle"), down).abs() - 1.0).abs() <= 1e-12,
+            "the spindle's axis vertical"
+        );
+        let rows: Vec<(f64, f64)> = arr(path(drive_of(scene, "Spindle", "angle"), &["angle"]))
+            .iter()
+            .map(|r| {
+                let r = common::nums(r);
+                (r[0], r[1])
+            })
+            .collect();
+        assert!(
+            rows.len() == 2 && rows[0].0.abs() <= 0.0 && rows[0].1.abs() <= 0.0,
+            "one rate from rest at 0"
+        );
+        let w = rows[1].1 / rows[1].0;
+        let duration = num(path(scene, &["scenario", "duration"]));
+        assert!(rows[1].0 >= duration, "the rate held over the run");
+        let b = body(scene, "Bob");
+        assert_eq!(st(b, "kind"), "ball", "a ball joint");
+        assert_eq!(st(b, "parent"), "Spindle", "on the spindle");
+        let centre = b.get("position").map_or([0.0; 3], v3);
+        let sp = s.get("position").map_or([0.0; 3], v3);
+        assert!(
+            norm(cross(sub(centre, sp), down)) <= 1e-12,
+            "the ball's centre on the spindle's axis"
+        );
+        let rod = v3(path(b, &["com"]));
+        let l = norm(rod);
+        let turn = body_turn(b);
+        let th0 = dot(qrot(turn, rod), down).clamp(-1.0, 1.0).acos();
+        let flat: Vec<f64> = match path(b, &["inertia"]) {
+            Json::Array(rows) if rows.iter().all(|r| matches!(r, Json::Array(_))) => {
+                rows.iter().flat_map(common::nums).collect()
+            }
+            other => common::nums(other),
+        };
+        assert_eq!(flat.len(), 9, "a 3x3 inertia");
+        let u = scale(1.0 / l, rod);
+        let along = |a: [f64; 3]| {
+            (0..3)
+                .flat_map(|r| (0..3).map(move |k| (r, k)))
+                .map(|(r, k)| a[r] * flat[r * 3 + k] * a[k])
+                .sum::<f64>()
+        };
+        // a direction across the rod
+        let x = if u[0].abs() < 0.9 {
+            [1.0, 0.0, 0.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        let across = cross(u, x);
+        let across = scale(1.0 / norm(across), across);
+        let across2 = cross(u, across);
+        let (i_perp, i_perp2, i_axial) = (along(across), along(across2), along(u));
+        assert!(
+            (i_perp - i_perp2).abs() <= 1e-12 * i_perp,
+            "the bob symmetric about its rod"
+        );
+        let joints = arr(path(scene, &["tendons", "joints"]));
+        let j = joints
+            .iter()
+            .find(|j| st(j, "body") == "Bob")
+            .unwrap_or_else(|| panic!("the ball's damping on its tendons.joints[] entry"));
+        Cone {
+            w,
+            l,
+            m: mass(scene, "Bob"),
+            g: norm(g),
+            i_perp,
+            i_axial,
+            c: num(path(j, &["damping"])),
+            th0,
+            duration,
+        }
+    }
+
+    /// I1 - I3: the moment about an axis across the rod through the ball's
+    /// centre, m L^2 + `I_perp`, less the moment about the rod, `I_axial`.
+    fn spread(&self) -> f64 {
+        self.m * self.l * self.l + self.i_perp - self.i_axial
+    }
+
+    /// The cone angle th*: in the frame turning at w the bob's potential is
+    /// V(th) = -m g L cos th - w^2 (I1 sin^2 th + I3 cos^2 th) / 2, and V' =
+    /// sin th (m g L - w^2 (I1 - I3) cos th) = 0 off the vertical at cos th*
+    /// = m g L / (w^2 (I1 - I3)).
+    fn angle(&self) -> f64 {
+        let cos = self.m * self.g * self.l / (self.w * self.w * self.spread());
+        assert!(
+            cos < 1.0,
+            "w^2 above m g L / (I1 - I3): the bob leaves the vertical"
+        );
+        cos.acos()
+    }
+
+    /// The slowest of the settling's rates: the tilt's, a mode of stiffness
+    /// V''(th*) = w^2 (I1 - I3) sin^2 th* on the inertia I1 under the
+    /// damping c, decaying at c / (2 I1) while underdamped (else at its slow
+    /// root), and the bob's lag about the vertical, of inertia `I_z` = I1
+    /// sin^2 th* + I3 cos^2 th*, at c / `I_z`.
+    fn settling(&self) -> f64 {
+        let th = self.angle();
+        let i1 = self.m * self.l * self.l + self.i_perp;
+        let k = self.w * self.w * self.spread() * th.sin().powi(2);
+        let disc = self.c * self.c - 4.0 * k * i1;
+        let tilt = if disc < 0.0 {
+            self.c / (2.0 * i1)
+        } else {
+            (self.c - disc.sqrt()) / (2.0 * i1)
+        };
+        let iz = i1 * th.sin().powi(2) + self.i_axial * th.cos().powi(2);
+        tilt.min(self.c / iz)
+    }
+}
+
+// The proposal (the section's head): bodies[] = {"name": "Bob", "kind": "ball", "parent":
+// "Spindle", ...} with tendons.joints[] = {"body": "Bob", "damping": c}; refused today naming the
+// kind, found "ball" (RED).
+/// Q.0's row 40 (rung Q.7), "a conical pendulum on a ball joint":
+/// `Spindle` turns about the vertical at w from rest; `Bob`, a small
+/// sphere on a ball joint on its axis, its com L below the ball, starts
+/// tilted th0 and at rest, and the joint's damping c drags it round until
+/// it turns with the spindle on a cone:
+///
+/// - **the cone angle, cos th* = m g L / (w^2 (I1 - I3))** ([`Cone::angle`]),
+///   I1 = m L^2 + `I_perp` and I3 = `I_axial`: a sphere's `I_perp` is its
+///   `I_axial`, so I1 - I3 = m L^2 and **cos th* = g / (w^2 L)**, the point
+///   mass's (Q.0's 1.11965 rad), read as the angle between the bob's rod
+///   and the downward vertical at the run's end;
+/// - the bob's rate about the vertical, w: co-rotation, at which the
+///   damping's torque, against the rate relative to the spindle, is zero,
+///   so the cone is the undamped one.
+///
+/// Static.  The settling: from th0 the tilt and the lag decay at the
+/// slower of [`Cone::settling`]'s rates, and the derive asserts what is
+/// left at the run's end, |th0 - th*| e^(-sigma T) for the angle and w
+/// e^(-sigma T) for the rate, under a tenth of `newton_tol`.  Red until a
+/// joint of more than one axis runs (`RED`).
+struct ConicalPendulum;
+
+impl Case for ConicalPendulum {
+    fn name(&self) -> &'static str {
+        "conical_pendulum"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let c = Cone::of(scene);
+        let th = c.angle();
+        let tol = newton_tol_of(scene);
+        let left = (-c.settling() * c.duration).exp();
+        assert!(
+            ((c.th0 - th).abs() + c.w) * left < tol / 10.0,
+            "settled at the run's end: e^(-sigma T) = {left:e}"
+        );
+        assert!(
+            (c.i_perp - c.i_axial).abs() <= 1e-12 * c.i_perp,
+            "a sphere: the cone is the point mass's"
+        );
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "bob's cone angle, acos(m g L / (w^2 (I1 - I3))) = acos(g / (w^2 L)) for a \
+                     sphere, w = {} rad/s, L = {} m (rad)",
+                    c.w, c.l
+                )),
+                value: th,
+                tol,
+            },
+            Expected {
+                quantity: "bob's rate about the vertical, the spindle's w (rad/s)",
+                value: c.w,
+                tol,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let down = {
+            let g = gravity(sc);
+            scale(1.0 / norm(g), g)
+        };
+        let bob = body_index(sc, "Bob");
+        let last = out.run.t.len() - 1;
+        let rod = v3(path(body(sc, "Bob"), &["com"]));
+        let q = tv::<4>(&out.traj, "Q", last, bob);
+        let d = qrot(q, scale(1.0 / norm(rod), rod));
+        let w = tv::<3>(&out.traj, "W", last, bob);
+        vec![dot(d, down).clamp(-1.0, 1.0).acos(), -dot(w, down)]
+    }
+}
+
+/// The free drop as its scene lays it: `Part`, a `free` body, hangs from
+/// a fixed point on one cord tied at its centre of mass, straight below
+/// it, the cord laid with slack s.
+struct Drop {
+    m: f64,
+    /// |g|.
+    g: f64,
+    ea: f64,
+    /// The slack: the drop before the cord takes the part (m).
+    s: f64,
+    /// The rest length, the route plus the slack (m).
+    l0: f64,
+}
+
+impl Drop {
+    fn of(scene: &Json) -> Drop {
+        let b = body(scene, "Part");
+        assert_eq!(st(b, "kind"), "free", "a free part");
+        assert!(
+            norm(b.get("com").map_or([0.0; 3], v3)) <= 0.0,
+            "its com at its origin"
+        );
+        let cab = cable0(scene);
+        assert!(
+            arr(path(scene, &["tendons", "cables"])).len() == 1,
+            "one cord"
+        );
+        assert!(
+            cab.get("damping").is_none() && cab.get("pretension").is_none(),
+            "an undamped cord laid slack"
+        );
+        let nodes = arr(path(cab, &["nodes"]));
+        assert_eq!(nodes.len(), 2, "two ends");
+        assert_eq!(st(&nodes[1], "body"), "Part", "the cord ends on the part");
+        assert!(
+            norm(v3(path(&nodes[1], &["point"]))) <= 0.0,
+            "tied at its centre of mass"
+        );
+        assert_eq!(
+            st(body(scene, st(&nodes[0], "body")), "kind"),
+            "fixed",
+            "hung from a fixed body"
+        );
+        let g = gravity(scene);
+        let route = sub(node_world(scene, &nodes[1]), node_world(scene, &nodes[0]));
+        assert!(
+            norm(cross(route, g)) <= 1e-12 * norm(route) && dot(route, g) > 0.0,
+            "the part straight below its point"
+        );
+        let s = num(path(cab, &["slack"]));
+        Drop {
+            m: mass(scene, "Part"),
+            g: norm(g),
+            ea: num(path(cab, &["EA"])),
+            s,
+            l0: norm(route) + s,
+        }
+    }
+
+    /// The peak stretch x: the part falls s + x and the cord stores EA x^2
+    /// / (2 L0), so EA x^2 / (2 L0) - m g x - m g s = 0, its positive root.
+    fn peak(&self) -> f64 {
+        let (a, b) = (self.ea / (2.0 * self.l0), self.m * self.g);
+        (b + (b * b + 4.0 * a * b * self.s).sqrt()) / (2.0 * a)
+    }
+}
+
+// The proposal (the section's head): bodies[] = {"name": "Part", "kind": "free", ...}; refused today
+// naming the kind, found "free" (RED).
+/// Q.0's row 42 (rung Q.7), "a part dropped onto a cord": `Part`, a free
+/// body of mass m, hangs on a cord (`EA`, laid with slack s, so its rest
+/// length L0 is its route plus s) tied at its centre of mass, and falls
+/// from rest: it drops s free, then the cord catches it.  No damping, no
+/// turn (the cord pulls through the centre of mass), so energy holds from
+/// the release to the lowest point:
+///
+/// - **the peak stretch x, the positive root of EA x^2 / (2 L0) = m g (s +
+///   x)** (Q.0's 0.0043736 m), read as the cord's largest length less its
+///   rest length;
+/// - **the peak tension EA x / L0** (Q.0's 10.934 N), read as its largest
+///   tension.
+///
+/// Convergence.  Backward Euler is behind on both, by first-order terms
+/// (the tolerance twice their sum): the fall, whose speed it integrates
+/// exactly but whose place it gets ahead by g h t / 2, takes the cord at
+/// `v_c`^2 short by g h `v_c`, a share m g h `v_c` / 2 of the energy, A short by
+/// that over k A (k = EA / L0, A = x - m g / k the catch's amplitude about
+/// its rest); and the catch, an undamped mode of rate W = sqrt(k / m) that
+/// backward Euler decays at h W^2 / 2, over at most half its period, pi /
+/// W, A short by at most A h W pi / 2.  The frames are the steps (the
+/// output rate 1 / h), so the peak is the run's.  A slide in place of the
+/// free body (the proposal taken out, rung Q.7's probe) gave the peak
+/// tension 10.796, 10.865 and 10.899 N at h, h / 2 and h / 4, the derive's
+/// 10.934 less 0.138, 0.069 and 0.035: first order, inside the tolerance.
+/// Red until a joint of more than one axis runs (`RED`).
+struct FreeDrop;
+
+impl FreeDrop {
+    /// The leading error of the peak stretch at the step h (the case's doc).
+    fn lag(d: &Drop, h: f64) -> f64 {
+        let k = d.ea / d.l0;
+        let amp = d.peak() - d.m * d.g / k;
+        let v_c = (2.0 * d.g * d.s).sqrt();
+        let fall = d.m * d.g * h * v_c / (2.0 * k * amp);
+        let catch = amp * h * (k / d.m).sqrt() * PI / 2.0;
+        fall + catch
+    }
+}
+
+impl Case for FreeDrop {
+    fn name(&self) -> &'static str {
+        "free_drop"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let d = Drop::of(scene);
+        let rate = num(path(scene, &["scenario", "output_rate"]));
+        assert!(
+            (rate * h - 1.0).abs() <= 1e-9,
+            "a frame a step: the peak is the run's"
+        );
+        let x = d.peak();
+        let tol = 2.0 * Self::lag(&d, h);
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "part's peak stretch of its cord, the root of EA x^2 / (2 L0) = m g (s + x), \
+                     EA = {} N, L0 = {:.6} m, s = {} m, m = {} kg (m)",
+                    d.ea, d.l0, d.s, d.m
+                )),
+                value: x,
+                tol,
+            },
+            Expected {
+                quantity: "cord's peak tension, EA x / L0 (N)",
+                value: d.ea * x / d.l0,
+                tol: d.ea * tol / d.l0,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let seg = out.run.idx(
+            "segments",
+            &format!("{}:0", st(cable0(&out.run.scene), "name")),
+        );
+        let (length, rest, tension) = (
+            out.run.a("length").col(seg),
+            out.run.a("rest").col(seg),
+            out.run.a("tension").col(seg),
+        );
+        let stretch = length
+            .iter()
+            .zip(&rest)
+            .map(|(l, r)| l - r)
+            .fold(f64::NEG_INFINITY, f64::max);
+        vec![
+            stretch,
+            tension.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        ]
+    }
+}
+
+// -- a force law (rung Q.7, 1.11.0: red, each case waiting for the force law) ------------------------
+
+// The proposal (goal-v1.11.0's item 4; Q.0's appendix A.9, under the owner's ruling Q2 (a) of
+// 2026-11-30), which the batch that turns these cases green may rename, the cases moving with it:
+//
+//   "tendons": {"forces": [{"kind": "magnet", "name": N, "body_a": A, "point_a": pa,
+//                           "body_b": B, "point_b": pb, "axis": u, "force": [[gap, F], ...]},
+//                          {"kind": "damper", "name": N, "body_a": A, "point_a": pa,
+//                           "body_b": B, "point_b": pb, "damping": c},
+//                          {"kind": "bumper", ...}]}
+//
+// - every kind is a force between two points, `point_a` on `body_a` and `point_b` on `body_b`
+//   (each in its body's frame, as a spring's), equal and opposite on the two bodies (Drake's
+//   `LinearSpringDamper`, a two-point element);
+// - a `magnet` attracts along `axis` (in `body_b`'s frame): its gap is (p_a - p_b) . u, and it pulls
+//   `body_a` by F(gap) along -u (and `body_b` along +u), F read from its `force` table of (gap,
+//   force) rows, gaps increasing from 0, piecewise linearly and 0 past the last row (Simscape's
+//   lookup-table force): the holding force is F(0), the table's first row;
+// - a `damper` pushes against the points' relative velocity along their line, c (v_a - v_b) . e
+//   along -e on `body_a` (e from `point_b` to `point_a`), `damping` c in N s/m as a spring's; a
+//   linear air damper (Q.0 proposed c2 v^2; the pass line holds the linear law's m g / c);
+// - a `bumper` (Q2 (a)'s third kind, a one-sided spring past a gap) is proposed beside them and no
+//   case here uses it;
+// - its outputs: tendon.npz `force_law` (F x forces, N, the force on `body_a` along -u or -e) and
+//   `force_gap` (F x forces, m), named in `meta.forces`.
+//
+// Today the tendons section holds cables, joints, springs and settings, and refuses `forces` by
+// name (`tendons.forces: expected one of tendons section's fields: ...`, exit 65; `loads[]` keeps an
+// unknown field silently and is not used, Q2 (a)): that refusal is what `RED` expects of each case
+// below.
+
+/// The scene's force law of `kind` (the section's head), the only one.
+fn force_law<'a>(scene: &'a Json, kind: &str) -> &'a Json {
+    let forces = arr(path(scene, &["tendons", "forces"]));
+    assert_eq!(forces.len(), 1, "one force law");
+    assert_eq!(st(&forces[0], "kind"), kind, "a {kind}");
+    &forces[0]
+}
+
+// The proposal (the section's head): tendons.forces[] = {"kind": "magnet", "body_a": "Door",
+// "body_b": "Frame", "axis": u, "force": [[gap, F], ...]}; refused today naming tendons.forces (RED).
+/// Q.0's row 43 (rung Q.7), "a magnetic catch": `Door`, a slide seated
+/// against `Frame` by a stop at gap 0, is held shut by a magnet whose
+/// force falls with the gap as its table gives (F0 / (1 + g / g0)^2 at its
+/// rows); a load pulls the door open, ramping from zero at the rate r:
+///
+/// - **the holding force, the table's F(0)** (Q.0's 8 N), read as the load
+///   at the frame the door leaves its seat ([`onset`]);
+/// - the release time, F(0) / r (Q.0's 2 s), at which the load meets it;
+/// - the seat's reaction at half that time, F(0) / 2: the magnet's pull
+///   less the load's, which the stop carries while the door stays shut.
+///
+/// Static.  Tolerances: the ramp's step over one frame on the onset (and
+/// its time over r), besides `newton_tol`.  Red until a force law runs
+/// (`RED`).
+struct MagnetLatch;
+
+impl MagnetLatch {
+    /// (F(0), the load's rate r, its direction's agreement with the
+    /// opening): the table's first row at gap 0, the load's table from 0.
+    fn setting(scene: &Json) -> (f64, f64) {
+        let law = force_law(scene, "magnet");
+        assert_eq!(st(law, "body_a"), "Door", "the magnet's pull on the door");
+        let rows: Vec<Vec<f64>> = arr(path(law, &["force"]))
+            .iter()
+            .map(common::nums)
+            .collect();
+        assert!(
+            rows.len() >= 2 && rows[0][0].abs() <= 0.0,
+            "a gap table from 0"
+        );
+        assert!(
+            rows.windows(2)
+                .all(|w| w[1][0] > w[0][0] && w[1][1] <= w[0][1]),
+            "gaps increasing, the pull falling"
+        );
+        let u = v3(path(law, &["axis"]));
+        let opening = axis_of(scene, "Door");
+        assert!(
+            (dot(u, opening) / norm(u) - 1.0).abs() <= 1e-12,
+            "the gap opens along the door's slide"
+        );
+        let stop = arr(path(scene, &["scenario", "stops"]));
+        assert_eq!(stop.len(), 1, "one seat");
+        let loads = arr(path(scene, &["scenario", "loads"]));
+        assert_eq!(loads.len(), 1, "one pull");
+        let f: Vec<Vec<f64>> = arr(path(&loads[0], &["force"]))
+            .iter()
+            .map(common::nums)
+            .collect();
+        assert!(
+            f.len() == 2 && f[0].iter().all(|x| x.abs() <= 0.0),
+            "the pull ramps from 0 at 0"
+        );
+        let along = dot([f[1][1], f[1][2], f[1][3]], opening);
+        assert!(
+            (along - norm([f[1][1], f[1][2], f[1][3]])).abs() <= 1e-12 * along,
+            "the pull along the opening"
+        );
+        assert!(
+            dot(gravity(scene), opening).abs() <= 0.0,
+            "gravity across the slide"
+        );
+        (rows[0][1], along / f[1][0])
+    }
+}
+
+impl Case for MagnetLatch {
+    fn name(&self) -> &'static str {
+        "magnet_latch"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (hold, rate) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        assert!(
+            hold / rate < num(path(scene, &["scenario", "duration"])),
+            "the pull passes the hold within the run"
+        );
+        vec![
+            Expected {
+                quantity: "magnet's holding force, its gap table's F(0) (N; the load at the door's \
+                           onset)",
+                value: hold,
+                tol: rate * frame + tol,
+            },
+            Expected {
+                quantity: label(format!("door's release time, F(0) / r, r = {rate} N/s (s)")),
+                value: hold / rate,
+                tol: frame + tol / rate,
+            },
+            Expected {
+                quantity: "seat's reaction at half the release time, F(0) / 2 (N; stop_force)",
+                value: hold / 2.0,
+                tol,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (hold, rate) = Self::setting(&out.run.scene);
+        let t = &out.run.t;
+        let x = out.run.dof("q", "Door");
+        let onset_load = onset(&x, |k| rate * t[k]);
+        let i = frame_at(out, hold / rate / 2.0);
+        vec![
+            onset_load,
+            onset_load / rate,
+            out.run.a("stop_force").col(0)[i].abs(),
+        ]
+    }
+}
+
+// The proposal (the section's head): tendons.forces[] = {"kind": "damper", "body_a": "Part",
+// "body_b": "Frame", "damping": c}; refused today naming tendons.forces (RED).
+/// Q.0's row 44 (rung Q.7), "a part falling against an air damper":
+/// `Part`, a slide down along gravity, of mass m, falls from rest against
+/// a linear damper c along its slide: m v' = m g - c v, so v(t) = `v_t` (1 -
+/// e^(-t / tau)), tau = m / c:
+///
+/// - **the terminal speed `v_t` = m g / c**, read at the run's end;
+/// - the speed at t = tau, `v_t` (1 - 1 / e), read at that frame.
+///
+/// Convergence.  Backward Euler takes `v_n` = `v_t` (1 - (1 + h / tau)^-n),
+/// behind the exact by `v_t` e^(-t / tau) t h / (2 tau^2) to first order: at
+/// tau, `v_t` h / (2 e tau), the tolerance twice it; at the end, T, the
+/// derive asserts `v_t` (1 + h / tau)^(-T / h) under a tenth of `newton_tol`
+/// (settled), the tolerance `newton_tol`.  Red until a force law runs
+/// (`RED`).
+struct DamperTerminal;
+
+impl DamperTerminal {
+    /// (m, |g|, c, tau = m / c, `v_t` = m g / c).
+    fn setting(scene: &Json) -> (f64, f64, f64, f64, f64) {
+        let law = force_law(scene, "damper");
+        assert_eq!(st(law, "body_a"), "Part", "the damper on the part");
+        let g = gravity(scene);
+        let down = axis_of(scene, "Part");
+        assert!(
+            (dot(down, g) / norm(g) - 1.0).abs() <= 1e-12,
+            "the part's slide along gravity"
+        );
+        let line = sub(
+            node_world(scene, &json_point(law, "body_a", "point_a")),
+            node_world(scene, &json_point(law, "body_b", "point_b")),
+        );
+        assert!(
+            norm(cross(line, down)) <= 1e-12 * norm(line),
+            "the damper's line along the slide"
+        );
+        let (m, c) = (mass(scene, "Part"), num(path(law, &["damping"])));
+        (m, norm(g), c, m / c, m * norm(g) / c)
+    }
+}
+
+/// A force law's end (`body_x`, `point_x`) as a node, for [`node_world`].
+fn json_point(law: &Json, body_key: &str, point_key: &str) -> Json {
+    Json::Object(vec![
+        ("body".to_string(), path(law, &[body_key]).clone()),
+        ("point".to_string(), path(law, &[point_key]).clone()),
+    ])
+}
+
+impl Case for DamperTerminal {
+    fn name(&self) -> &'static str {
+        "damper_terminal"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (m, g, c, tau, v_t) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let duration = num(path(scene, &["scenario", "duration"]));
+        let left = v_t * (1.0 + h / tau).powf(-duration / h);
+        assert!(
+            left < tol / 10.0,
+            "settled at the run's end: {left:e} m/s left"
+        );
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "part's terminal speed, m g / c, m = {m} kg, g = {g} m/s^2, c = {c} N s/m (m/s)"
+                )),
+                value: v_t,
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "part's speed at tau = m / c = {tau} s, v_t (1 - 1 / e) (m/s)"
+                )),
+                value: v_t * (1.0 - (-1.0_f64).exp()),
+                tol: v_t * h / (tau * 1.0_f64.exp()),
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (.., tau, _) = Self::setting(&out.run.scene);
+        let v = out.run.dof("v", "Part");
+        vec![v[v.len() - 1], v[frame_at(out, tau)]]
+    }
+}
+
 // -- the energy tier -------------------------------------------------------------------------------------
 
 /// The share of the balance at h that its second-order term may take (the
@@ -13806,8 +14907,10 @@ const CAPABILITIES: [&str; 11] = [
 /// today: `every_ladder_case_holds` runs no tier on a `RED` case, derives
 /// it on its raw `scene.json` (every value and tolerance finite, printed
 /// with got = NaN) and holds that `involve run` exits 65 with a message
-/// naming the third column ([`red_check`]: the refusal's path ends in it); a case on the list that
-/// runs fails, so a case leaves `RED` in the commit that turns it green.
+/// naming the third column ([`red_check`]: the refusal's path ends in it), or (rung Q.7) that a
+/// case whose scene runs today fails its `read` naming the third column, an output the run does
+/// not write yet (the joint reactions' `reaction_force`); a case on the list that
+/// runs and reads fails, so a case leaves `RED` in the commit that turns it green.
 /// `files.rs`'s example-parity pair, `fixtures.rs`'s ladder walk,
 /// `tools/run_examples.sh` and `tools/pack_examples.sh` read this list
 /// (one row a line, three string literals) and skip its cases; the energy
@@ -13820,7 +14923,10 @@ const CAPABILITIES: [&str; 11] = [
 // naming the kind, `screw`) and the torsion spring's two; rung Q.5: contact between patches' five,
 // the snap-fit's capability two of CAPABILITIES joined by " and " (it waits for both; the reader
 // refuses the first it meets, `scenario` before `tendons`); rung Q.6: a law between two coordinates'
-// four (refused naming tendons.laws) and the belt's two (naming the cable's .closed).  Not formatted by rustfmt: the list's
+// four (refused naming tendons.laws) and the belt's two (naming the cable's .closed); rung Q.7:
+// joint reactions' chain (it runs; its read fails naming reaction_force) and pin (naming .pin), a joint of more than
+// one axis' two (refused naming the kinds, `ball` and `free`) and a force law's two (naming
+// tendons.forces).  Not formatted by rustfmt: the list's
 // readers (`files.rs`, `fixtures.rs`, `docs_mechanisms.rs`, `tools/run_examples.sh` and
 // `tools/pack_examples.sh`) read one row a line, and rustfmt breaks a row past its tuple width
 // (the snap-fit's) over four
@@ -13850,6 +14956,12 @@ const RED: &[(&str, &str, &str)] = &[
     ("ratchet_clicks", "a law between two coordinates", "tendons.laws"),
     ("belt_ratio", "the belt", ".closed"),
     ("belt_slip", "the belt", ".closed"),
+    ("chain_reactions", "joint reactions", "reaction_force"),
+    ("pin_friction", "joint reactions", ".pin"),
+    ("conical_pendulum", "a joint of more than one axis", "ball"),
+    ("free_drop", "a joint of more than one axis", "free"),
+    ("magnet_latch", "a force law", "tendons.forces"),
+    ("damper_terminal", "a force law", "tendons.forces"),
 ];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
@@ -14455,7 +15567,10 @@ fn is_red(name: &str) -> bool {
 /// for the table; and `involve run` on the scene with the case's flags
 /// exits 65 (the reader's refusal, `docs/cli.md`'s exit statuses) with a
 /// message whose named path (the first line's, before ": expected") ends
-/// in `field`.  A run that exits 0 fails: the case runs,
+/// in `field`.  Or (rung Q.7, Q.0's question 1 ruled (a)) `field` is an
+/// output the run does not write yet: the scene runs (exit 0) and the
+/// case's `read`, on that run, fails with "trajectory.npz has no {field}"
+/// ([`Out::array`]), whole.  A run that exits 0 and reads fails: the case runs,
 /// and leaves `RED` in the commit that turned it green.  Not moved: the
 /// motion refuses a field it does not know ([`moved`]), and a proposal is
 /// such a field; the rung that turns a case green holds it moved through
@@ -14507,6 +15622,10 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
         .args(flags(name))
         .output()
         .expect("the binary runs");
+    // (rung Q.7, Q.0's question 1 ruled (a)) a run that exits 0 is read back before its folder
+    // goes: a third column that is an output the run lacks is held by the case's read failing
+    // naming it
+    let read_fails = (o.status.code() == Some(0)).then(|| output_awaited(*case, &scene_path, &out));
     let _ = std::fs::remove_dir_all(&out);
     // The refusal starts with the scene's path, which holds `ladders`,
     // `scene` and the case's own name: the field is looked for in what
@@ -14540,27 +15659,58 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
             !path_named.is_empty() && path_named.ends_with(field)
         }
     };
-    match o.status.code() {
-        Some(0) => Err(format!(
+    let awaited = format!("trajectory.npz has no {field}");
+    match (o.status.code(), read_fails) {
+        // the read's message is the array's missing, whole: `reaction` is not `reaction_force`
+        (Some(0), Some(Some(why))) if why == awaited => {
+            println!("red run: {name}: exit 0, its read fails: {why}");
+            Ok(red_table_rows(name, capability, derived))
+        }
+        (Some(0), Some(Some(why))) => Err(format!(
+            "{name}: involve run exits 0 and its read fails, but not naming {awaited:?}: {why}"
+        )),
+        (Some(0), _) => Err(format!(
             "{name} runs (exit 0): take it off RED in the commit that turned it green"
         )),
-        Some(65) if refusal_names(field) => {
+        (Some(65), _) if refusal_names(field) => {
             println!("red run: {name}: exit 65: {first}");
-            Ok(derived
-                .into_iter()
-                .map(|e| Row {
-                    case: name,
-                    quantity: format!("waits for {capability}: {}", e.quantity),
-                    expected: e.value,
-                    got: f64::NAN,
-                    tol: e.tol,
-                })
-                .collect())
+            Ok(red_table_rows(name, capability, derived))
         }
-        code => Err(format!(
+        (code, _) => Err(format!(
             "{name}: involve run exits {code:?}, not 65 naming {field:?}: {first}"
         )),
     }
+}
+
+/// A [`RED`] case's derived quantities as the table's rows, got = NaN.
+fn red_table_rows(name: &'static str, capability: &str, derived: Vec<Expected>) -> Vec<Row> {
+    derived
+        .into_iter()
+        .map(|e| Row {
+            case: name,
+            quantity: format!("waits for {capability}: {}", e.quantity),
+            expected: e.value,
+            got: f64::NAN,
+            tol: e.tol,
+        })
+        .collect()
+}
+
+/// A [`RED`] case whose scene runs (rung Q.7): its run in `out` read back
+/// and the case's `read` called on it, the panic it fails with if it fails
+/// (its message), `None` if it reads.  The panic is the expected outcome
+/// of an output row (the default hook prints it to stderr, which the
+/// table's `red run:` line follows); a case that reads is live.
+fn output_awaited(case: &dyn Case, scene: &Path, out: &Path) -> Option<String> {
+    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        case.read(&read_out(scene, out, 0.0))
+    }));
+    read.err().map(|e| {
+        e.downcast_ref::<String>()
+            .cloned()
+            .or_else(|| e.downcast_ref::<&str>().map(|x| (*x).to_string()))
+            .unwrap_or_default()
+    })
 }
 
 /// A case waiting for two capabilities waits for each (rung Q.6: Q.5's
@@ -14693,7 +15843,10 @@ fn a_law_s_profile_is_its_table_s_hermite() {
 /// read before the kind is refused) and the bare `.kind`; and (rung Q.5) a
 /// capability of several whose parts are not each one of [`CAPABILITIES`]
 /// but "none", or name one twice; and (rung Q.6) the belt's `.closed` on a
-/// law's case, which its refusal (`tendons.laws`) does not name.
+/// law's case, which its refusal (`tendons.laws`) does not name; and (rung
+/// Q.7) on the chain, whose run exits 0 and whose read fails naming
+/// `reaction_force`, another array and a part of the name, and on the
+/// ball's and the free part's cases each other's kind.
 #[test]
 fn a_wrong_red_row_fails_by_name() {
     let (red, ..) = *RED.first().expect(
@@ -14703,7 +15856,7 @@ fn a_wrong_red_row_fails_by_name() {
         CAPABILITIES.iter().all(|c| !c.contains(" and ")),
         "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
     );
-    let wrong: [((&'static str, &str, &str), &str); 14] = [
+    let wrong: [((&'static str, &str, &str), &str); 18] = [
         ((red, "the coupling", "tendons.pins"), "not 65 naming"),
         // the case's own name is in the refusal's path, not in what it names
         ((red, "the coupling", red), "not 65 naming"),
@@ -14751,6 +15904,25 @@ fn a_wrong_red_row_fails_by_name() {
         ),
         // (rung Q.6) a law's refusal does not name the belt's field
         (("cam_lift", "the belt", ".closed"), "not 65 naming"),
+        // (rung Q.7) an output row: the chain runs, and its read fails naming reaction_force, not
+        // another array, nor a part of the name
+        (
+            ("chain_reactions", "joint reactions", "reaction_torque"),
+            "its read fails, but not naming",
+        ),
+        (
+            ("chain_reactions", "joint reactions", "reaction"),
+            "its read fails, but not naming",
+        ),
+        // (rung Q.7) one refused kind does not pass for another
+        (
+            ("conical_pendulum", "a joint of more than one axis", "free"),
+            "not 65 naming",
+        ),
+        (
+            ("free_drop", "a joint of more than one axis", "ball"),
+            "not 65 naming",
+        ),
         (
             ("tackle", "the coupling", "tendons.couplings"),
             "gives no quantity",
