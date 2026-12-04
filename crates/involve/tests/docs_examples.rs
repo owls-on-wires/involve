@@ -1553,12 +1553,18 @@ fn the_gearboxs_operating_point_is_derived_from_its_scene() {
     let tau =
         (im + rho1 * rho1 * (il + rho2 * rho2 * (id + m * rd * rd) / eta2) / eta1) / (ts / w0);
     let left = |t: f64| (1.0 + h / tau).powf(-(t / h).round());
-    let window: f64 = "0.9".parse().unwrap();
     let claims_json =
         loads(&std::fs::read_to_string(examples_dir().join(name).join("claims.json")).unwrap())
             .unwrap();
     let Some(Json::Array(cs)) = claims_json.get("claims") else {
         panic!("{name}: no claims")
+    };
+    // the loss's window opens where its claim reads `slide` (rung U.9, U.8's verifier's note 7:
+    // read from claims.json, not typed)
+    let window: f64 = {
+        let of = at(&cs[4], &["of"]).as_str().unwrap();
+        let (_, rest) = of.split_once("@t=").unwrap();
+        rest.split(')').next().unwrap().parse().unwrap()
     };
     let tols: Vec<f64> = cs.iter().map(|c| number(c, "tol").1).collect();
     let values = [t_out, t_m, w_m, v, loss, eta];
@@ -1578,12 +1584,36 @@ fn the_gearboxs_operating_point_is_derived_from_its_scene() {
     }
     // the held variant: too weak to lift through the locking stage, and back-driven at 0.9 the
     // gearbox would bring the motor more than its stall
-    let weak: f64 = "0.001".parse().unwrap();
-    let locking: f64 = "0.45".parse().unwrap();
+    // the variant's two numbers as it writes them into the scene (rung U.9, U.8's verifier's
+    // note 7): the weak motor's stall torque and the locking stage's efficiency
+    let Some(Json::Array(variants)) = claims_json.get("variants") else {
+        panic!("{name}: no variants")
+    };
+    let replaced = |k: &str| {
+        let Some(Json::Array(rs)) = variants[0].get("replace") else {
+            panic!("{name}: the held variant replaces nothing")
+        };
+        let mut new = rs.iter().skip(1).step_by(2).map(|r| r.as_str().unwrap());
+        let found = new
+            .find_map(|r| r.strip_prefix(&format!("\"{k}\": ")))
+            .unwrap_or_else(|| panic!("{name}: the held variant sets no {k}"));
+        found
+            .split(|ch: char| ch != '.' && !ch.is_ascii_digit())
+            .next()
+            .unwrap()
+            .parse::<f64>()
+            .unwrap()
+    };
+    let (weak, locking) = (replaced("stall_torque"), replaced("efficiency"));
     let back = |e: f64| 2.0 - 1.0 / e;
     assert!(
         back(locking) < 0.0 && back(eta2) > 0.0,
-        "0.45 locks, 0.9 does not"
+        "{locking} locks, {eta2} does not"
+    );
+    // the README squares the back-driven share: both stages at one efficiency
+    assert!(
+        (eta1 - eta2).abs() < f64::EPSILON,
+        "{eta1} and {eta2}: the README's ^2"
     );
     let lift_needs = t_out / (gr * eta1 * locking);
     let brought = t_out * back(eta1) * back(eta2) / gr;
@@ -1600,10 +1630,10 @@ fn the_gearboxs_operating_point_is_derived_from_its_scene() {
     let (left_end, left_window, back) = (left(t_end), left(window), back(eta1));
     for said in [
         format!("m g r_d = {m} x {g} x {rd} = {t_out:.4} N m"),
-        format!("0.0981 / ({gr} x {eta:.2}) = {t_m:.8} N m"),
+        format!("{t_out:.4} / ({gr} x {eta:.2}) = {t_m:.8} N m"),
         format!("{w0} x (1 - {t_m:.8} / {ts}) = {w_m:.4} rad/s"),
         format!("The drum turns w_m / G = {:.5} rad/s", w_m / gr),
-        format!("0.01 x {w_m:.4} / {gr} = {v:.7} m/s"),
+        format!("{rd} x {w_m:.4} / {gr} = {v:.7} m/s"),
         format!("m g v = {p_out:.6} W"),
         format!("T_m w_m = {p_in:.6} W"),
         format!("(1 / (eta_1 eta_2) - 1) m g v = {loss:.6} W"),
@@ -1614,8 +1644,8 @@ fn the_gearboxs_operating_point_is_derived_from_its_scene() {
             "at 0.9 s, where the loss's window opens, {}",
             two(format!("{left_window:.1e}"))
         ),
-        format!("0.0981 x {back:.6}^2 / 16 = {brought:.8} N m"),
-        format!("0.0981 / (16 x 0.9 x 0.45) = {lift_needs:.7} N m"),
+        format!("{t_out:.4} x {back:.6}^2 / {gr} = {brought:.8} N m"),
+        format!("{t_out:.4} / ({gr} x {eta1} x {locking}) = {lift_needs:.7} N m"),
     ] {
         assert!(
             readme.contains(&said),
@@ -1623,8 +1653,8 @@ fn the_gearboxs_operating_point_is_derived_from_its_scene() {
         );
     }
     for said in [
-        format!("2 - 1 / 0.9 = {back:.6}"),
-        format!("0.0981 x {back:.6}^2 / 16 = {brought:.8} N m"),
+        format!("2 - 1 / {eta1} = {back:.6}"),
+        format!("{t_out:.4} x {back:.6}^2 / {gr} = {brought:.8} N m"),
     ] {
         assert!(
             page.contains(&said),
