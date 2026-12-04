@@ -1034,7 +1034,6 @@ fn smooth_max(z: f64, mu: f64) -> (f64, f64) {
     }
 }
 
-/// The largest |r| (NaN where any is NaN): Newton's convergence measure.
 /// The stops' compliance at the step h (N per m of gap, inverted): `h^2 /
 /// mmax`, mmax the largest generalized mass (rung U.3: one function, read by
 /// the stops' rows, the couplings' and their reach, so the three cannot
@@ -1048,6 +1047,7 @@ fn gam_of(m: &[f64], h: f64) -> f64 {
     h * h / mmax
 }
 
+/// The largest |r| (NaN where any is NaN): Newton's convergence measure.
 fn max_abs(r: &[f64]) -> f64 {
     r.iter().fold(0.0f64, |m, v| {
         if v.abs() > m || v.is_nan() {
