@@ -52,10 +52,222 @@ version name (v1.3, say) is not always its release (1.2.1):
 | L | what is seen is what is picked | 1.8.0 | the 1.8.0 section |
 | J | the twisted segment | 1.9.0 | the 1.9.0 section |
 | K | the runner | 1.10.0 | the 1.10.0 section |
+| Q | the mechanisms a maker prints | 1.11.0 | the 1.11.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.11.0 - the mechanisms a maker prints (tag `involve-v1.11.0`, 2026-12-04)
+
+The batch "the mechanisms a maker prints" (rungs Q.0-Q.8), a catalogue,
+not a capability. In a maker's words: **the mechanisms you print,
+written down as tests, each with the answer it must give; the ones
+Involve cannot run yet say what they wait for.** Involve's model is a
+tree of bodies on single-axis joints, cords over declared guides,
+friction, drives, loads, one-sided stops between a point and a plane,
+linear springs, twisted segments and runners: what a cord-driven
+mechanism needs, and little of what a printed one is made of (a
+four-bar, a gear pair, a lead screw, a snap-fit, a latch, a cam). Before
+the model grows nine ways, this batch writes down a maker's first scenes
+as ladder cases under `tests/ladders/`, each with a closed form derived
+from its scene's own numbers (ground rule 3's first step), and lets the
+reader's refusals say which capability each one waits for. The order of
+the later batches, and the fields each capability adds, are read from
+these cases, not guessed.
+
+What did not move: no solver, reader, output or viewer change (no file
+under `crates/*/src` changed in the batch); no golden byte (below); no
+dependency; no budget. Every scene written for 1.10.0 reads, writes and
+runs as it did.
+
+### The catalogue (rung Q.0, and every rung after it)
+
+Q.0 wrote the derivation (outside the repository, as K.0's was): every
+mechanism with the maker's words for it, the capability it needs, its
+scene in outline, the quantities read and their closed forms, and its
+tier, checked by an independent script and by probes on the 1.10.0
+binary. The capabilities, in the words the harness's `CAPABILITIES`
+holds: none, the coupling, the closed loop, the screw joint, the torsion
+spring, contact between patches, a law between two coordinates, joint
+reactions, the belt, a joint of more than one axis, a force law.
+`docs/mechanisms.md` ("what Involve models") is the catalogue as a
+table, 44 rows: the mechanism in a maker's words, its capability, its
+case or cases, and its state, runs or waits for the capability named.
+`crates/involve/tests/docs_mechanisms.rs` reads the harness's lists and
+fails when the page and the lists differ (a case missing, a state or a
+capability wrong, a name that is no case), and holds the catalogue at
+twenty rows at least (`CATALOGUE_AT_LEAST`, goal-v1.11.0's item 1).
+
+### The live cases and the findings (rung Q.1)
+
+Five new cases run today, green at their tiers and in the energy walk,
+and ship packed under `examples/ladders/`:
+
+- `drawer_slide`: a drawer that pops open on a spring, slides with
+  friction and stops at its end (Convergence: the arrival time
+  0.042939815 s and speed 0.587852022 m/s, first order, the error ratios
+  1.991 to 2.043);
+- `winch_stall`: a motor winch lifting a load to its stall (Static);
+- `counterweight_lid`: a lid on a hinge held open by a counterweight on a
+  cord through an eye (Static: it stops in its friction band, [0.961015,
+  0.994278] rad, at 0.9683408);
+- `pendulum_drag`: **a pendulum slowed by its hinge's friction**
+  (Convergence: each half swing's exact energy root, th_1 to th_3 =
+  1.5390898306, 1.5079928794, 1.4774659111 rad, with the small-angle
+  `4 M_f / (m g l)` a period as its check);
+- `gimbal_angles`: **a gimbal's inner body under two angle tables**
+  (step-free, `q_z(a) q_x(b)` to 1.1e-14 at h, h/2 and h/4).
+
+The others the model already covers are named, not twinned: a weight on
+a ramp (`static_incline`), a block and tackle (`tackle`,
+`friction_tackle`), a cord round a post (`capstan_slip`, `post_wrap`,
+`loaded_wrap`), a lever on a cord (`hinge_lever`), a plunger onto its
+stop (`spring_stop`), a spring dragging a part (`spring_slip`), the
+twisted-string actuator and the sleeve (the `twist_*` and `sleeve_*`
+cases), the telescoping hoist (`chain_catch` and its handovers).
+
+The findings, none in the solver:
+
+- **The winch's drum winds the cord's rest length** (`docs/model.md`,
+  "drum"), so the stall tension is `EA (sqrt(1 + 2 T_s |u| / (r EA)) -
+  1)` = 6.2402647739 N, not the rigid cord's `T_s / r` = 6.25 N (0.16 %,
+  of order `T / (2 EA)`), and the lift speed `(1 + m g / EA)` times the
+  rigid one. The case holds the model's law, met to 1.8e-12 N; the rigid
+  value is its limit as EA grows.
+- **The counterweighted lid needs its via in front of and above the
+  hinge**: Q.0's first geometry rested at a maximum of the potential.
+  With one eye the weight's span doubled back as the lid passed under it
+  (six `route_fold` events); a second eye clears it, the potential
+  unchanged, the run eventless.
+- **The chain's reactions wait for an output, not a capability's
+  solve**: the two-link arm runs today (exit 0), but no run writes the
+  force a hinge carries; its case is on `RED` naming `reaction_force`, and
+  the harness holds that its `read` fails naming that array (the owner's
+  ruling Q1 (a)).
+- **Contact between meshes is not in the catalogue**: contact is between
+  declared patches or by a declared law, as cords meet declared guides;
+  `docs/mechanisms.md`, "What the catalogue leaves out", says so, and a
+  test holds the section.
+
+### The waiting cases (rungs Q.2-Q.7)
+
+Thirty cases wait, each a folder under `tests/ladders/` whose
+`scene.json` is written in the fields its capability would add, with a
+`Case` whose `derive` is the closed form and whose `read` names what it
+will read once the run exists, and a row on the harness's `RED` list of
+three columns: the case, the capability, and the field or kind the
+refusal must name (the owner's ruling Q3 (a)). `every_ladder_case_holds`
+runs each and holds that the reader refuses it with a message whose
+named path ends in that field (or, for a kind, whose found value is it),
+and that no live case is on the list; `a_wrong_red_row_fails_by_name`
+holds that a wrong row fails. `files.rs`'s example-parity pair,
+`fixtures.rs`'s walks, the energy walk and `tools/run_examples.sh` and
+`tools/pack_examples.sh` skip them: a waiting case has no run to ship.
+
+| Capability | Cases | The reader refuses |
+|---|---|---|
+| the coupling | `gear_hoist`, `rack_pinion`, `worm_hold`, `backlash_reversal` | `tendons.couplings` |
+| the closed loop | `fourbar`, `crank_slider`, `parallelogram`, `scissor_lift`, `toggle_clamp` | `tendons.pins` |
+| the screw joint | `lead_screw_lift`, `lead_screw_selflock` | the kind `screw` |
+| the torsion spring | `torsion_lid`, `living_hinge` | `.joint` |
+| contact between patches | `lever_block`, `pin_slot`, `latch_hook`, `detent`, `snap_fit` (with the torsion spring) | `scenario.contacts` |
+| a law between two coordinates | `cam_lift`, `cam_liftoff`, `ratchet_hold`, `ratchet_clicks` | `tendons.laws` |
+| the belt | `belt_ratio`, `belt_slip` | `.closed` |
+| joint reactions | `chain_reactions`, `pin_friction` | the output `reaction_force`; `.pin` |
+| a joint of more than one axis | `conical_pendulum`, `free_drop` | the kinds `ball`, `free` |
+| a force law | `magnet_latch`, `damper_terminal` | `tendons.forces` |
+
+A case leaves `RED` in the commit that turns it green
+(`CONTRIBUTING.md`, "Adding a capability", has the paragraph on `RED`
+cases that outlive a release; K.1's `REFUSED` list is gone).
+
+### The proposed fields, and where they sit
+
+A proposal, not a format: the batch that turns a case green may rename a
+field, and the case moves with it. Each is written whole at the head of
+its section of `crates/involve/tests/ladders.rs` and in a comment on each
+case, following the later plans' rulings of 2026-11-30:
+
+- the coupling: `tendons.couplings[]`, `{body_a, body_b, ratio,
+  efficiency, backlash}` with optional `pitch_radius_a`/`pitch_radius_b`;
+- the closed loop: `tendons.pins[]` (`body_a`, `point_a`, `body_b`,
+  `point_b`) and `tendons.slots[]` (with an `axis`);
+- the screw joint: a body of kind `screw`, its thread on its
+  `tendons.joints[]` entry (`lead`, `pitch_diameter`, `mu`);
+- the torsion spring: a `tendons.springs[]` entry naming a `joint`
+  (`stiffness`, `rest_angle`, `damping`), a living hinge's `flexure`
+  (`modulus`, `width`, `thickness`, `length`) in place of `stiffness`;
+- contact between patches: `scenario.contacts[]` beside the stops,
+  `{body_a, guide_a, body_b, guide_b, mu}`, a cylinder against a face;
+- a law between two coordinates: `tendons.laws[]`, `{name, driver,
+  follower, table}` with `kind: "ratchet"` and `teeth`;
+- the belt: `tendons.cables[].closed`, the route closing on itself over
+  `wrap`s (a wrap's `teeth` for a toothed belt);
+- joint reactions: the output `reaction_force`, and a `pin` object on
+  `tendons.joints[]` for a pin's friction;
+- a joint of more than one axis: body kinds `ball`, `cylindrical`,
+  `universal` and `free`;
+- a force law: `tendons.forces[]` of kind `magnet`, `damper` or `bumper`,
+  a force between two points (`loads[]` keeps unknown fields silently,
+  so it is not used: the owner's ruling Q2 (a)).
+
+### The close (rung Q.8)
+
+- The version is 1.11.0 in the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock` (`cargo update --workspace --offline`); README's
+  release names are 1.11.0's.
+- The seven examples are packed by 1.11.0 and `tools/run_examples.sh`
+  rewrote every run and ladder scene after the bump: 65 of 65 files moved
+  by their version stamp, 36 runs of 5684813 B, the 30 `RED` cases
+  skipped; a second run moved 0 of 65. `examples/README.md`'s
+  `loaded_wrap` run is 16.7 KB.
+- `docs/cli.md` is regenerated by `tools/gen_format_docs.sh` (its
+  version; `scene-format.md`, `limits.md`, `viewer.md` and `protocol.md`
+  did not move), and the docs archive is packed by `tools/pack_docs.sh`.
+- `tests/runtimes.csv` has the Q rows: the ladders target's wall time
+  on each Q rung's last commit's tree, 10.1 to 10.5 s from Q.1 to Q.8
+  (1.10.0's tag 10.2 s in the same configuration): thirty-five new
+  cases, and the time is still the docs examples' energy walk's.
+- The earlier rungs' notes closed here: `free_drop`'s derive no longer
+  asserts a frame a step (its peak's miss at the frames' spacing is in
+  its tolerance, so its Convergence tier can run once it leaves `RED`);
+  `CATALOGUE_AT_LEAST`'s place in `docs_mechanisms.rs`; and
+  `docs/README.md`'s mechanisms row names the catalogue's kinds.
+
+### What moved
+
+No golden byte. `regen-golden --rung Q.8 --cause "close" --dry-run` at
+6d417bc7, the version bump, against the golden digests as G.3 left them
+(binary_commit 5c2a8c3bf4a0, 232 of 232 files the digests file's),
+printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 6d417bc759e2)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) No Q rung moved one of the 232.
+New: the five live cases' packed scenes and runs, written by
+`tools/run_examples.sh`, which are examples, not goldens.
+
+### Known limits
+
+- **A waiting case's numbers are a proposal's.** Its tolerances are the
+  static tier's `newton_tol` plus a sampling term; none bounds the
+  compliance of the capability's own constraint, which the batch that
+  runs it derives (the backlash's coast, 6.25e-5 rad, is under one step
+  of travel; `cam_liftoff`'s speed is its 9-row table's Hermite, 58.7102
+  rad/s, not the harmonic profile's 59.0805).
+- **A refusal names the first unknown key in file order**: a spring
+  whose keys are reordered is refused at `.flexure` or `.rest_angle`, not
+  `.joint`; `every_ladder_case_holds` then fails loudly, by name.
+- **The snap-fit waits for two capabilities**; with its contacts taken
+  out it is refused at the torsion spring's `.flexure`
+  (`a_case_waiting_for_two_is_refused_for_the_second_without_the_first`).
+- **`RED` is one row a line** (`#[rustfmt::skip]`): the tools scripts
+  read it with `sed`.
 
 ## 1.10.0 - the runner (tag `involve-v1.10.0`, 2026-12-01)
 
