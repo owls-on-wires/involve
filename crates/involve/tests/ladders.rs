@@ -9049,10 +9049,17 @@ impl Case for CouplingBackdrive {
 /// through the train's reduced balance, M `alpha_A` = `T_A` - |`rho_1`
 /// `rho_2`| `M_f` / (`eta_1` `eta_2`) (backward Euler's step is linear in its
 /// rates, so the step's own alpha), to `eta_1` `eta_2` (`T_A` - `M_in` `alpha_A`)
-/// / |`rho_1` `rho_2`|: it holds the loss rows' slip at their bounds through
-/// the step's torque, each stage's lc to the solve's tolerance (`solver.rs`'s
-/// unit tests hold lc against the driven body's own balance).  Red until
-/// the coupling's loss ran (rung U.4 took it off `RED`).
+/// / |`rho_1` `rho_2`|.  Read so, the row is an affine function of A's
+/// torque, the second row (U.4 attempt 1's verifier's note 3): it passes
+/// exactly when that row does and measures nothing of `second`'s own
+/// multiplier, and C's balance read from the written frames would not
+/// either (C's speed is |`rho_1` `rho_2`| `w_A` through the rows, and the
+/// trajectory holds no acceleration).  What the case holds of the losses is
+/// in the first row, C's speed through `w_ss` and tau, each carrying `eta_1`
+/// `eta_2`; the row is kept in the form item 4's `coupling_force` will be
+/// read against (`solver.rs`'s unit tests hold lc against the driven
+/// body's own balance meanwhile).  Red until the coupling's loss ran (rung
+/// U.4 took it off `RED`).
 struct CouplingTrain;
 
 /// The train's numbers: |`rho_1` `rho_2`|, `eta_1`, (`I_A`, `I_B`), `rho_1`, k,
