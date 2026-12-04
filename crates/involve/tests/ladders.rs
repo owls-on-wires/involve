@@ -10028,58 +10028,113 @@ impl Case for CrankSlider {
     }
 }
 
-// The proposal (the section's head): tendons.pins[] = {"body_a": "Coupler", "point_a": its far
-// end, "body_b": "Rocker", "point_b": the rocker's end}; refused today naming tendons.pins (RED).
-/// Q.0's row 19 (rung Q.3), "a parallelogram linkage whose top stays
-/// level": a four-bar whose opposite sides are equal, read from the scene
-/// (crank = rocker = 0.04, coupler = ground = 0.1) and laid uncrossed (the
-/// rocker parallel to the crank at the pose).  On the parallelogram's
-/// branch the coupler translates: its angle stays the one it is laid at
-/// (0 rad here, the pin's point on the coupler along +x) at every crank
-/// angle, and the rocker turns with the crank, t4 = t2.  The branch is
-/// held: at a change point (the crank along the ground line, t2 = 0 or pi)
-/// the antiparallelogram's branch meets this one, and the derive holds that
-/// the crank's table keeps t2 inside (0, pi) (here pi/4 to 3 pi/4).  Read at
-/// each row of the table past the first, the crank at pi/4, 5 pi/8 and
-/// 3 pi/4: the coupler at its laid angle, the rocker at the crank's.
+// goal-v1.13.0's fields (rung W.1): tendons.pins[] = {"name": "coupler_rocker", "body_a":
+// "Coupler", "point_a": its far end, "body_b": "Rocker", "point_b": the rocker's end, "axis": [0,
+// -1, 0]}; refused today naming tendons.pins (RED).
+/// Q.0's row 19 (rung Q.3; rung W.1 to W.0's derivation), "a parallelogram
+/// linkage whose top stays level": a four-bar whose opposite sides are
+/// equal, read from the scene (crank = rocker = 0.04, coupler = ground =
+/// 0.1) and laid uncrossed (the rocker parallel to the crank at the pose),
+/// its loop closed by the pin `coupler_rocker`.  On the parallelogram's
+/// branch the coupler translates: its angle stays the one it is laid at at
+/// every crank angle, and the rocker turns with the crank, t4 = t2.  Every
+/// angle read is in the loop's plane from the crank's laid line (normal to
+/// the ground line here, the crank laid at t2 = pi/2): the coupler's laid
+/// angle is -pi/2 there and the rocker's turn the crank's, so no quantity is
+/// zero (a zero angle's derivation, moved, rounds to a few 1e-17 rad, above
+/// the tiers' [`MOVED_DERIVATION`] share of its tolerance: rung W.1's
+/// measurement, 3.5e-17 against 1.1e-17).  The branch is held: at a change point (the crank along
+/// the ground line, t2 = 0 or pi, all four links on one line) the
+/// antiparallelogram's branch meets this one and both of W.0's singular
+/// measures fall to zero (as 0.36 sin(t2) near them, W.0-derive's section
+/// 6), and the derive holds that the crank's table keeps t2 inside (0, pi)
+/// (here pi/4 to 3 pi/4) and, more, that the free Jacobian's least singular
+/// value over the table ([`four_bar_least_sigma`], the four-bar's: the
+/// transmission angle is the triangle's of b, c and the diagonal, on either
+/// branch) stays above the design check's bound: 0.2520 at t2 = pi/4 and 3
+/// pi/4 against `sqrt(eps_p / L)` = 3.05e-3 over the span L = 0.1077 m.
+/// Read at each row of the table past the first, the crank at pi/4, 5 pi/8
+/// and 3 pi/4: the coupler at its laid angle, the rocker at the crank's.
 ///
-/// Static: kinematic; held as [`FourBar`]'s angles.  Red until the closed
-/// loop runs (`RED`).
+/// Static (step-free): kinematic; held as [`FourBar`]'s angles.  Red until
+/// the closed loop runs (`RED`).
 struct Parallelogram;
 
+/// The parallelogram's setting, read from its scene ([`Parallelogram`]).
+struct ParallelogramSet {
+    /// The pin's points on the coupler and the rocker (their frames).
+    pa: [f64; 3],
+    pb: [f64; 3],
+    /// The coupler's laid angle in the plane, from the crank's laid line;
+    /// the crank's angle t2 at the pose, from the ground line.
+    laid: f64,
+    crank0: f64,
+    /// The reads: (the crank's turn from the pose, time).
+    reads: Vec<(f64, f64)>,
+    plane: Plane,
+    /// The coupler's and the rocker's lengths.
+    coupler: f64,
+    rocker: f64,
+    /// The span L and the least `sigma_free` over the table.
+    span: f64,
+    least: f64,
+}
+
 impl Parallelogram {
-    /// (the pin's points on the coupler and the rocker, the coupler's laid
-    /// angle, the crank's angle at the pose, the reads' (crank turn, time)).
-    #[expect(
-        clippy::type_complexity,
-        reason = "the setting's parts, named in the doc"
-    )]
-    fn setting(scene: &Json) -> ([f64; 3], [f64; 3], f64, f64, Vec<(f64, f64)>) {
-        planar(scene, &["Crank", "Coupler", "Rocker"]);
-        assert_eq!(st(body(scene, "Coupler"), "parent"), "Crank");
-        let ps = pins(scene);
+    fn setting(scene: &Json) -> ParallelogramSet {
+        let ps = loop_pins(scene);
         assert_eq!(ps.len(), 1, "one pin closes the loop");
-        let (cb, pa, rb, pb) = &ps[0];
-        assert_eq!((cb.as_str(), rb.as_str()), ("Coupler", "Rocker"));
+        let (pin, names) = (&ps[0], ["Crank", "Coupler", "Rocker"]);
+        assert_eq!(
+            (pin.body_a.as_str(), pin.body_b.as_str()),
+            ("Coupler", "Rocker")
+        );
         let o2 = origin(scene, "Crank");
-        let crank = sub(origin(scene, "Coupler"), o2);
         let ground = sub(origin(scene, "Rocker"), o2);
-        let (coupler, rocker) = (arm_of(scene, "Coupler", *pa), arm_of(scene, "Rocker", *pb));
+        let crank = sub(origin(scene, "Coupler"), o2);
+        let plane = Plane::of(&ps, crank);
+        plane.holds(scene, &names);
+        assert_eq!(st(body(scene, "Coupler"), "parent"), "Crank");
+        let (pa, pb) = (pin.point_a, pin.point_b);
+        let (coupler, rocker) = (arm_of(scene, "Coupler", pa), arm_of(scene, "Rocker", pb));
         assert!(
             norm(sub(crank, rocker)) <= 1e-12 && norm(sub(coupler, ground)) <= 1e-12,
             "a parallelogram laid uncrossed: the rocker the crank's twin, the coupler the ground's"
         );
-        let t2_0 = plane_angle(crank) - plane_angle(ground);
+        // the crank's angle from the ground line, t2 (the frame's e1 is the crank's laid line)
+        let t2_0 = -plane.angle(ground);
         let (rows, _) = table_rate(scene, "Crank");
-        for r in &rows {
-            let t2 = t2_0 + r.1;
+        let turned: Vec<f64> = rows.iter().map(|r| t2_0 + r.1).collect();
+        for t2 in &turned {
             assert!(
-                t2 > 0.0 && t2 < PI,
+                *t2 > 0.0 && *t2 < PI,
                 "the crank kept off the change points: {t2} in (0, pi)"
             );
         }
-        let reads = rows[1..].iter().map(|r| (r.1, r.0)).collect();
-        (*pa, *pb, plane_angle(coupler), plane_angle(crank), reads)
+        let span = loop_span(scene, &names, &ps);
+        let t2s = (
+            turned.iter().copied().fold(f64::INFINITY, f64::min),
+            turned.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        );
+        let (a, b, c, d) = (norm(crank), norm(coupler), norm(rocker), norm(ground));
+        let (least, _) = four_bar_least_sigma(a, b, c, d, span, t2s);
+        assert!(
+            least > singular_bound(span),
+            "the parallelogram's crank near a change point: sigma_free {least}, under {}",
+            singular_bound(span)
+        );
+        ParallelogramSet {
+            pa,
+            pb,
+            laid: plane.angle(coupler),
+            crank0: t2_0,
+            reads: rows[1..].iter().map(|r| (r.1, r.0)).collect(),
+            plane,
+            coupler: b,
+            rocker: c,
+            span,
+            least,
+        }
     }
 }
 
@@ -10091,41 +10146,43 @@ impl Case for Parallelogram {
         &[Tier::Static]
     }
     fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
-        let (pa, pb, laid, crank0, reads) = Self::setting(scene);
+        let set = Self::setting(scene);
         let tol = newton_tol_of(scene);
-        let (coupler, rocker) = (
-            norm(arm_of(scene, "Coupler", pa)),
-            norm(arm_of(scene, "Rocker", pb)),
-        );
         let mut rows = Vec::new();
-        for (turn, t) in reads {
-            let t2 = crank0 + turn;
+        for &(turn, t) in &set.reads {
+            let t2 = set.crank0 + turn;
             rows.push(Expected {
                 quantity: label(format!(
                     "coupler's angle at the crank's {t2:.4}, its laid angle (rad)"
                 )),
-                value: laid,
-                tol: tol * t * t / (mass(scene, "Coupler") * coupler),
+                value: set.laid,
+                tol: tol * t * t / (mass(scene, "Coupler") * set.coupler),
             });
             rows.push(Expected {
                 quantity: label(format!(
-                    "rocker's angle at the crank's {t2:.4}, the crank's, t4 = t2 (rad)"
+                    "rocker's turn at the crank's {t2:.4}, the crank's, t4 = t2 (rad)"
                 )),
-                value: t2,
-                tol: tol * t * t / (mass(scene, "Rocker") * rocker),
+                value: turn,
+                tol: tol * t * t / (mass(scene, "Rocker") * set.rocker),
             });
         }
+        println!(
+            "parallelogram: span {:.4} m, least sigma_free {:.4}, sqrt(eps_p / L) = {:.3e}",
+            set.span,
+            set.least,
+            singular_bound(set.span)
+        );
         rows
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let (pa, pb, .., reads) = Self::setting(&out.run.scene);
-        reads
+        let set = Self::setting(&out.run.scene);
+        set.reads
             .iter()
             .flat_map(|&(_, t)| {
                 let i = frame_at(out, t);
                 [
-                    plane_angle(arm_at(out, "Coupler", pa, i)),
-                    plane_angle(arm_at(out, "Rocker", pb, i)),
+                    set.plane.angle(arm_at(out, "Coupler", set.pa, i)),
+                    set.plane.angle(arm_at(out, "Rocker", set.pb, i)),
                 ]
             })
             .collect()
@@ -17338,7 +17395,7 @@ fn a_law_s_profile_is_its_table_s_hermite() {
 /// did) fails here, by case and quantity, before the green rung meets it.
 #[test]
 fn the_red_loop_cases_derive_the_same_moved() {
-    let loops = ["fourbar", "crank_slider"];
+    let loops = ["fourbar", "crank_slider", "parallelogram"];
     for name in loops {
         let case = CASES
             .iter()
