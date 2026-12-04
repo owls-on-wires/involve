@@ -1,0 +1,26 @@
+{
+ "involve_scene": 3,
+ "mesh_deflection": 1e-06,
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+  {"name": "Plunger", "kind": "slide", "position": [0, 0, 0.0023094010767585032], "axis": [0, 0, 1], "mass": 0.01,
+   "guides": [{"kind": "cylinder", "name": "nose", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.002,
+               "z0": -0.003, "z1": 0.003}]},
+  {"name": "Carriage", "kind": "slide", "axis": [1, 0, 0], "mass": 0.1,
+   "guides": [{"kind": "face", "name": "left", "point": [0, 0, 0], "normal": [0.5, 0, 0.8660254037844386],
+               "u": [-0.8660254037844386, 0, 0.5], "u0": 0, "u1": 0.005, "v0": -0.003, "v1": 0.003},
+              {"kind": "face", "name": "right", "point": [0, 0, 0], "normal": [-0.5, 0, 0.8660254037844386],
+               "u": [0.8660254037844386, 0, 0.5], "u0": 0, "u1": 0.005, "v0": -0.003, "v1": 0.003}]}
+ ],
+ "scenario": {"gravity": [0, 0, 0], "duration": 0.6, "output_rate": 1000,
+              "loads": [{"body": "Carriage", "force": [[0, 0, 0, 0], [1, 10, 0, 0]]}],
+              "contacts": [{"body_a": "Plunger", "guide_a": "nose", "body_b": "Carriage", "guide_b": "left", "mu": 0.2},
+                           {"body_a": "Plunger", "guide_a": "nose", "body_b": "Carriage", "guide_b": "right", "mu": 0.2}]},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05, "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}, {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
+  "springs": [{"name": "spring", "body_a": "Plunger", "point_a": [0, 0, 0], "point_b": [0, 0, 0.05], "stiffness": 200, "preload": -5}],
+  "settings": {"step": 0.0001}
+ }
+}

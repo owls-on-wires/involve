@@ -30,6 +30,10 @@ ratchet), joint reactions (the force a joint carries, and friction from
 it), the belt, a joint of more than one axis, and a force law (a magnet,
 an air damper).
 
+A mechanism may wait for two, and its row names both: a snap-fit's hook
+meets its lip as contact between patches, and its printed beam is a
+flexure, which comes with the torsion spring.
+
 ## The catalogue
 
 | Mechanism | Capability | Case | State |
@@ -61,6 +65,11 @@ an air damper).
 | a lead screw that holds its load with no torque, or slips, by its lead against its thread's friction | the screw joint | `lead_screw_selflock` | waits for the screw joint |
 | a lid on a torsion spring, resting where the spring holds its weight | the torsion spring | `torsion_lid` | waits for the torsion spring |
 | a living hinge: a printed flap bending on its thin web | the torsion spring | `living_hinge` | waits for the torsion spring |
+| a lever's round tip pressing on a block that slides under it, its friction dragging the block | contact between patches | `lever_block` | waits for contact between patches |
+| a pin in a slot with play: the travel lost when the drive reverses | contact between patches | `pin_slot` | waits for contact between patches |
+| a latch hook catching a bar: it holds the bar's pull with no effort, and takes a torque to open | contact between patches | `latch_hook` | waits for contact between patches |
+| a detent: a spring-loaded nose in a V notch, and the push that clicks it out | contact between patches | `detent` | waits for contact between patches |
+| a snap-fit: a printed hook flexing over a lip, the force to push it in and to pull it out | contact between patches and the torsion spring | `snap_fit` | waits for contact between patches and the torsion spring |
 
 ## The ladder's other cases
 
@@ -74,3 +83,15 @@ their own.
 | `spring_preload` | a weight hung on a damped spring laid off its rest: where it settles | runs |
 | `spring_ring` | a weight on a damped spring from a wall, released stretched: its ringing and decay | runs |
 | `spring_cord` | a cord and a damped spring in series, a weight ringing on both | runs |
+
+## What the catalogue leaves out
+
+Contact in the catalogue is between surfaces the scene declares: a pin,
+a round tip or a nose against a flat face, each a named patch of its
+part, the way a cord meets the guides it is routed over. A mechanism
+whose parts meet wherever their printed shapes happen to touch needs
+collision between the meshes themselves, and the catalogue does not
+write one as a case: a print-in-place chain or hinge whose links knock
+together, parts tumbling in a tray, gear teeth meshing as printed rather
+than through a ratio. That finding is recorded here, not built; the
+catalogue's contact cases name their patches instead.

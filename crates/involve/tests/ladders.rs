@@ -350,6 +350,13 @@ const CASES: &[&dyn Case] = &[
     &LeadScrewSelflock,
     &TorsionLid,
     &LivingHinge,
+    // rung Q.5 (1.11.0): contact between patches' five, on RED (Q.0's rows 26 to 30), the snap-fit
+    // waiting for the torsion spring's `flexure` too
+    &LeverBlock,
+    &PinSlot,
+    &LatchHook,
+    &Detent,
+    &SnapFit,
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -9800,6 +9807,996 @@ impl Case for LivingHinge {
     }
 }
 
+// -- contact between patches (rung Q.5, 1.11.0: red, each case waiting for contact) ----------------
+
+// The proposal (goal-v1.11.0's item 4; Q.0's appendix A.5, under the owner's rulings of 2026-11-30:
+// `scenario.contacts[]`, beside the stops), which the batch that turns these cases green may
+// rename, the cases moving with it:
+//
+//   "scenario": {"contacts": [{"body_a": A, "guide_a": G, "body_b": B, "guide_b": F, "mu": mu}]}
+//
+// - a contact names two declared guides, as a stop names two faces and a cord its guides: `guide_a`
+//   a `cylinder` of `body_a` (a pin, a lever's round tip, a detent's nose; its axis in the face's
+//   plane, a line contact) and `guide_b` a `face` of `body_b`.  The two push apart along the face's
+//   normal with a force N >= 0 while they touch, never pull, and slide with Coulomb friction mu N
+//   along the face against their relative slip (MuJoCo's explicit contact `pair` between two
+//   primitive geoms with its own friction; Simscape's spatial contact between two named
+//   geometries).  Nothing else collides: a part meets another only at a contact the scene declares;
+// - its outputs follow the stops' (`stop_gap`, `stop_force`): tendon.npz `contact_gap` (m),
+//   `contact_force` (the normal force, N) and `contact_friction` (N), a column a contact,
+//   `meta.contacts` naming them in the scene's order.  The lever's and the latch's reads name
+//   `contact_force`;
+// - (the snap-fit) a spring between points may give `flexure` in place of `stiffness`, the
+//   cantilever it is printed as, of modulus E, width b, thickness t and length L, its tip's
+//   stiffness 3 E I / L^3 with I = b t^3 / 12 (Q.4's `flexure` on a joint's spring is a short
+//   pivot's E b t^3 / (12 L); the same field on a spring between points is a cantilever's tip):
+//   the torsion spring's batch's field, so the snap-fit waits for both capabilities (`RED`).
+//
+// Today `scenario` refuses a field it does not have by name (`scenario.contacts: expected one of
+// scenario's fields: gravity, duration, output_rate, loads, expect, taut, stops; found "contacts":
+// ...`, exit 65), and `scenario` is read before `tendons`, so the snap-fit's `flexure` is not
+// reached: `RED` expects `scenario.contacts` of all five.  Gravity is off in all five, so each
+// closed form is the contact's alone.
+//
+// What the catalogue leaves out (goal-v1.11.0's boundary): contact in these cases is between
+// declared patches, a cylinder against a face, the way a cord meets declared guides.  A mechanism
+// whose parts meet wherever their printed shapes touch, at points no one declares (a print-in-place
+// chain's or hinge's links knocking together, parts tumbling in a tray, gear teeth meshing as
+// printed rather than through a ratio), needs collision between meshes: that is written down on
+// `docs/mechanisms.md`, "What the catalogue leaves out", with that finding, and not built here.
+
+/// How far a part must have moved for an onset read to call it moving: a
+/// micrometre on a slide, a microradian on a hinge, a thousandth of the
+/// smallest guide radius of these cases (0.5 mm) and far above the
+/// static tier's `newton_tol` over any of their stiffnesses.
+const ONSET: f64 = 1e-6;
+
+/// A guide of a body, by its `name`.
+fn guide<'a>(scene: &'a Json, body_name: &str, name: &str) -> &'a Json {
+    arr(path(body(scene, body_name), &["guides"]))
+        .iter()
+        .find(|g| g.get("name").and_then(Json::as_str) == Some(name))
+        .unwrap_or_else(|| panic!("{body_name} has no guide {name}"))
+}
+
+/// A body's frame vector turned into the world, made unit.
+fn world_dir(scene: &Json, name: &str, v: [f64; 3]) -> [f64; 3] {
+    let w = qrot(body_turn(body(scene, name)), v);
+    scale(1.0 / norm(w), w)
+}
+
+/// A contact as the proposal writes it (the section's head), with its
+/// geometry at the pose: the cylinder `guide_a` of `body_a` against the
+/// face `guide_b` of `body_b`.
+struct Contact {
+    a: String,
+    b: String,
+    face: String,
+    mu: f64,
+    /// The face's outward normal in the world (toward the cylinder).
+    n: [f64; 3],
+    /// The point of the face nearest the cylinder's axis, where they touch
+    /// (the axis's foot less the radius along n).
+    p: [f64; 3],
+    /// The cylinder's radius.
+    r: f64,
+    /// The gap at the pose: the axis's height over the face less r.
+    gap: f64,
+    /// The face's `point` and its first direction in the world, and `u1`.
+    origin: [f64; 3],
+    u: [f64; 3],
+    u1: f64,
+}
+
+/// The scene's contacts, in its order, each a cylinder against a face
+/// whose axis lies in the face's plane, the touching point within both
+/// guides' extents.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's quantities, named as in the doc"
+)]
+fn contacts(scene: &Json) -> Vec<Contact> {
+    arr(path(scene, &["scenario", "contacts"]))
+        .iter()
+        .map(|c| {
+            let (a, b) = (st(c, "body_a"), st(c, "body_b"));
+            let (cyl, face) = (
+                guide(scene, a, st(c, "guide_a")),
+                guide(scene, b, st(c, "guide_b")),
+            );
+            assert_eq!(
+                (st(cyl, "kind"), st(face, "kind")),
+                ("cylinder", "face"),
+                "{a}/{b}: a cylinder against a face"
+            );
+            let centre = body_point(scene, a, cyl.get("point").map_or([0.0; 3], v3));
+            let axis = world_dir(scene, a, v3(path(cyl, &["axis"])));
+            let r = num(path(cyl, &["radius"]));
+            let origin = body_point(scene, b, face.get("point").map_or([0.0; 3], v3));
+            let n = world_dir(scene, b, v3(path(face, &["normal"])));
+            assert!(
+                dot(axis, n).abs() <= 1e-12,
+                "{a}/{b}: the cylinder's axis in the face's plane (a line contact)"
+            );
+            let height = dot(sub(centre, origin), n);
+            let p = sub(centre, scale(height, n));
+            let u_raw = world_dir(scene, b, v3(path(face, &["u"])));
+            let u = {
+                let w = sub(u_raw, scale(dot(u_raw, n), n));
+                scale(1.0 / norm(w), w)
+            };
+            let v = cross(n, u);
+            let (pu, pv) = (dot(sub(p, origin), u), dot(sub(p, origin), v));
+            let span = |k0: &str, k1: &str| (num(path(face, &[k0])), num(path(face, &[k1])));
+            let ((u0, u1), (v0, v1)) = (span("u0", "u1"), span("v0", "v1"));
+            let (z0, z1) = (num(path(cyl, &["z0"])), num(path(cyl, &["z1"])));
+            assert!(
+                (u0..=u1).contains(&pu)
+                    && (v0..=v1).contains(&pv)
+                    && (z0..=z1).contains(&dot(sub(p, centre), axis)),
+                "{a}/{b}: the touching point within the face and the cylinder"
+            );
+            let mu = num(path(c, &["mu"]));
+            assert!(mu >= 0.0, "{a}/{b}: a mu");
+            Contact {
+                a: a.to_string(),
+                b: b.to_string(),
+                face: st(c, "guide_b").to_string(),
+                mu,
+                n,
+                p,
+                r,
+                gap: height - r,
+                origin,
+                u,
+                u1,
+            }
+        })
+        .collect()
+}
+
+/// A hinge on the world: (its origin, its unit axis).
+fn hinge_on_world(scene: &Json, name: &str) -> ([f64; 3], [f64; 3]) {
+    let b = body(scene, name);
+    assert_eq!(st(b, "kind"), "hinge", "{name}: a hinge");
+    assert!(b.get("parent").is_none(), "{name}: on the world");
+    (b.get("position").map_or([0.0; 3], v3), axis_of(scene, name))
+}
+
+/// The one load on `name`: its rows (t, force), linear between them.
+fn load_rows(scene: &Json, name: &str) -> Vec<(f64, [f64; 3])> {
+    let loads: Vec<&Json> = arr(path(scene, &["scenario", "loads"]))
+        .iter()
+        .filter(|l| st(l, "body") == name)
+        .collect();
+    assert_eq!(loads.len(), 1, "one load on {name}");
+    arr(path(loads[0], &["force"]))
+        .iter()
+        .map(|r| {
+            let x = common::nums(r);
+            (x[0], [x[1], x[2], x[3]])
+        })
+        .collect()
+}
+
+/// A load that ramps from zero at t = 0 along one direction: (its unit
+/// direction, its rate, N/s).
+fn ramp(scene: &Json, name: &str) -> ([f64; 3], f64) {
+    let rows = load_rows(scene, name);
+    assert!(
+        rows.len() == 2 && rows[0].0.abs() <= 0.0 && norm(rows[0].1) <= 0.0 && rows[1].0 > 0.0,
+        "{name}'s load: two rows, from zero at t = 0"
+    );
+    let f = rows[1].1;
+    (scale(1.0 / norm(f), f), norm(f) / rows[1].0)
+}
+
+/// A load constant through the run: its force.
+fn steady_load(scene: &Json, name: &str) -> [f64; 3] {
+    let rows = load_rows(scene, name);
+    assert!(
+        rows.iter().all(|r| norm(sub(r.1, rows[0].1)) <= 0.0),
+        "{name}'s load: constant"
+    );
+    rows[0].1
+}
+
+/// A motor on `name`: (`T_s`, its duty's rows).
+fn motor(scene: &Json, name: &str) -> (f64, Vec<(f64, f64)>) {
+    let drives = arr(path(scene, &["drives"]));
+    assert_eq!(drives.len(), 1, "one drive, {name}'s motor");
+    let d = &drives[0];
+    assert_eq!((st(d, "body"), st(d, "type")), (name, "motor"));
+    let duty = arr(path(d, &["duty"]))
+        .iter()
+        .map(|r| {
+            let x = common::nums(r);
+            (x[0], x[1])
+        })
+        .collect();
+    (num(path(d, &["stall_torque"])), duty)
+}
+
+fn no_gravity(scene: &Json) {
+    assert!(
+        norm(gravity(scene)) <= 0.0,
+        "gravity off: the closed form is the contact's alone"
+    );
+}
+
+/// The first frame at which `q` has gone past its value at frame 0 by more
+/// than [`ONSET`], the frame before it, and the mean of `f` at the two: an
+/// onset read, the onset within one frame.
+fn onset(q: &[f64], f: impl Fn(usize) -> f64) -> f64 {
+    let i = q
+        .iter()
+        .position(|x| x - q[0] > ONSET)
+        .unwrap_or_else(|| panic!("the part never moves"));
+    assert!(i > 0, "the part moves from the first frame");
+    0.5 * (f(i - 1) + f(i))
+}
+
+/// The wedge's factor, the push along a slide that drives a nose up a
+/// face at the angle a to the travel against a load P across it, with
+/// friction mu: F / P = (sin a + mu cos a) / (cos a - mu sin a) (the
+/// statics texts' wedge; Bayer's snap-fit W / P = (tan a + mu) / (1 - mu
+/// tan a), the same).  The face self-locks (no push frees it) at cos a <=
+/// mu sin a, which the cases assert they are not.
+fn wedge(sin_a: f64, cos_a: f64, mu: f64) -> f64 {
+    assert!(
+        (sin_a.hypot(cos_a) - 1.0).abs() <= 1e-12,
+        "the face's normal in the plane of the travel and the load"
+    );
+    assert!(cos_a - mu * sin_a > 0.0, "the face does not self-lock");
+    (sin_a + mu * cos_a) / (cos_a - mu * sin_a)
+}
+
+// The proposal (the section's head): scenario.contacts[] = {"body_a": "Lever", "guide_a": "tip",
+// "body_b": "Block", "guide_b": "top", "mu": mu}; refused today naming scenario.contacts (RED).
+/// Q.0's row 26 (rung Q.5), "a lever's round tip pressing a sliding
+/// block": `Lever`, a hinge on the world, its round tip (a `cylinder`
+/// guide) on `Block`'s top `face`, held down by a motor at stall (a
+/// constant duty u, so its torque tau = `T_s` |u| whatever the angle, as
+/// [`LivingHinge`]'s); `Block`, a frictionless level slide, pulled along
+/// by a constant load F.  The contact is at the hinge's height, so the
+/// contact's friction, along the face, acts on a line through the hinge
+/// axis and has no moment there (asserted), and:
+///
+/// - **the block's normal force, N = tau / arm**, the arm the face's
+///   normal's moment arm about the hinge (Q.0's M / a = 5 N);
+/// - **its friction drag, mu N** (1.25 N), the block's only resistance,
+///   read from its speed: the block accelerates at (F - mu N) / m from
+///   rest, so the drag is F - m v(T) / T (backward Euler's `v_n` = n h a is
+///   exact for a constant acceleration).
+///
+/// Q.0's row also had the block's slide friction, `mu_s` (m g + N); this
+/// case keeps gravity off and the slide smooth, so the drag is the
+/// contact's alone.  Static: N read at the run's end, the drag at it.
+/// Tolerances: the static tier's `newton_tol`, the lever's balance a
+/// torque (over the arm onto N) and the block's a force.  Red until
+/// contact between patches runs (`RED`).
+struct LeverBlock;
+
+impl LeverBlock {
+    /// (N, the arm, mu, F, the block's mass, T).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn setting(scene: &Json) -> (f64, f64, f64, f64, f64, f64) {
+        no_gravity(scene);
+        let cs = contacts(scene);
+        assert_eq!(cs.len(), 1, "one contact, the tip on the block");
+        let c = &cs[0];
+        assert_eq!((c.a.as_str(), c.b.as_str()), ("Lever", "Block"));
+        assert!(c.gap.abs() <= 1e-12, "the tip on the face at the pose");
+        let (o, axis) = hinge_on_world(scene, "Lever");
+        let s = axis_of(scene, "Block");
+        assert!(
+            dot(c.n, s).abs() <= 1e-12,
+            "the face along the block's slide"
+        );
+        assert!(
+            dot(cross(sub(c.p, o), s), axis).abs() <= 1e-12,
+            "the contact at the hinge's height: the drag along the face has no moment"
+        );
+        let arm = dot(cross(sub(c.p, o), c.n), axis);
+        let (ts, duty) = motor(scene, "Lever");
+        let u = duty[0].1;
+        assert!(
+            duty.iter().all(|r| (r.1 - u).abs() <= 0.0),
+            "a constant duty: the motor at stall holds T_s |u|"
+        );
+        let n = -ts * u / arm;
+        assert!(n > 0.0, "the motor presses the tip on the face");
+        let f_vec = steady_load(scene, "Block");
+        let f = dot(f_vec, s);
+        assert!(
+            norm(sub(f_vec, scale(f, s))) <= 0.0,
+            "the pull along the slide"
+        );
+        assert!(f > c.mu * n, "the pull over the drag: the block slides");
+        (
+            n,
+            arm,
+            c.mu,
+            f,
+            mass(scene, "Block"),
+            num(path(scene, &["scenario", "duration"])),
+        )
+    }
+}
+
+impl Case for LeverBlock {
+    fn name(&self) -> &'static str {
+        "lever_block"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (n, arm, mu, ..) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "block's normal force, tau / arm, arm = {arm} m, its friction's moment 0 \
+                     (N; contact_force)"
+                )),
+                value: n,
+                tol: tol / arm,
+            },
+            Expected {
+                quantity: label(format!(
+                    "block's friction drag, mu N, mu = {mu}, read as F - m v(T) / T (N)"
+                )),
+                value: mu * n,
+                tol,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (.., f, m, t) = Self::setting(&out.run.scene);
+        let last = out.run.t.len() - 1;
+        let v = out.run.dof("v", "Block")[last];
+        vec![out.run.a("contact_force").col(0)[last], f - m * v / t]
+    }
+}
+
+// The proposal (the section's head): scenario.contacts[] = the pin against each of the slot's two
+// faces, {"body_a": "Driver", "guide_a": "pin", "body_b": "Follower", "guide_b": "front" | "back",
+// "mu": 0}; refused today naming scenario.contacts (RED).
+/// Q.0's row 27 (rung Q.5), "a pin in a slot with play": `Driver`, a slide
+/// whose position a drive prescribes (an `angle` drive, read in metres on a
+/// slide), carries a pin of diameter d (a `cylinder` guide across the
+/// travel) in `Follower`'s slot, two `face`s facing each other w apart
+/// along the travel; `Follower`, a slide held by a Coulomb `drag`, moves
+/// only when the pin pushes it.  The driver pushes forward, the pin on the
+/// front face, then reverses: it crosses the slot before the pin bears on
+/// the back face and the follower comes back.
+///
+/// - **the slot's dead travel, its clearance w - d** (Q.0's 0.001 m), read
+///   as the driver's back travel less the follower's, from the driver's turn
+///   to the run's end: (`x_d` - `x_f`) with the pin on the front face less
+///   (`x_d` - `x_f`) with it on the back.  This is the play whatever the
+///   follower coasted after the turn (its drag stops it, and the pin then
+///   crosses the rest).
+///
+/// Static: read at the turn and at the run's end, the pin bearing on a
+/// face at each.  Tolerance: the drift a residual of `newton_tol` makes on
+/// the follower over the run, `newton_tol` T^2 / m.  Red until contact
+/// between patches runs (`RED`).
+struct PinSlot;
+
+impl PinSlot {
+    /// (w, d, the driver's turn time, the follower's mass, T).
+    fn setting(scene: &Json) -> (f64, f64, f64, f64, f64) {
+        no_gravity(scene);
+        let cs = contacts(scene);
+        assert_eq!(cs.len(), 2, "the pin against each face of the slot");
+        let (front, back) = (&cs[0], &cs[1]);
+        for c in &cs {
+            assert_eq!((c.a.as_str(), c.b.as_str()), ("Driver", "Follower"));
+            assert!(c.mu.abs() <= 0.0, "a smooth slot");
+        }
+        assert_eq!((front.face.as_str(), back.face.as_str()), ("front", "back"));
+        let s = axis_of(scene, "Driver");
+        assert!(
+            norm(sub(axis_of(scene, "Follower"), s)) <= 0.0,
+            "the two slides on one axis"
+        );
+        assert!(
+            (dot(back.n, s) - 1.0).abs() <= 1e-12 && (dot(front.n, s) + 1.0).abs() <= 1e-12,
+            "the slot's faces across the travel, facing each other"
+        );
+        assert!(
+            front.gap.abs() <= 1e-12,
+            "the pin on the front face at the pose"
+        );
+        let w = dot(sub(front.origin, back.origin), back.n);
+        let d = 2.0 * front.r;
+        assert!(
+            (back.gap - (w - d)).abs() <= 1e-12,
+            "the back face the clearance away at the pose"
+        );
+        let drives = arr(path(scene, &["drives"]));
+        assert_eq!(drives.len(), 1, "one drive, the driver's");
+        assert_eq!(
+            (st(&drives[0], "body"), st(&drives[0], "type")),
+            ("Driver", "angle")
+        );
+        let rows: Vec<(f64, f64)> = arr(path(&drives[0], &["angle"]))
+            .iter()
+            .map(|r| {
+                let x = common::nums(r);
+                (x[0], x[1])
+            })
+            .collect();
+        assert!(
+            rows.len() == 3
+                && rows[0].1.abs() <= 0.0
+                && rows[1].1 > 0.0
+                && rows[1].1 - rows[2].1 > w - d,
+            "the driver forward, then back further than the play"
+        );
+        let drag = arr(path(scene, &["tendons", "joints"]))
+            .iter()
+            .find(|j| st(j, "body") == "Follower")
+            .map_or(0.0, |j| num(path(j, &["drag"])));
+        assert!(drag > 0.0, "the follower held by its drag");
+        (
+            w,
+            d,
+            rows[1].0,
+            mass(scene, "Follower"),
+            num(path(scene, &["scenario", "duration"])),
+        )
+    }
+}
+
+impl Case for PinSlot {
+    fn name(&self) -> &'static str {
+        "pin_slot"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (w, d, _, m, t) = Self::setting(scene);
+        vec![Expected {
+            quantity: label(format!(
+                "slot's dead travel, its clearance w - d = {w} - {d}, the driver's back travel \
+                 less the follower's (m)"
+            )),
+            value: w - d,
+            tol: newton_tol_of(scene) * t * t / m,
+        }]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (_, _, turn, ..) = Self::setting(&out.run.scene);
+        let (i, last) = (frame_at(out, turn), out.run.t.len() - 1);
+        let (xd, xf) = (out.run.dof("q", "Driver"), out.run.dof("q", "Follower"));
+        vec![(xd[i] - xd[last]) - (xf[i] - xf[last])]
+    }
+}
+
+/// The latch's numbers (Q.0's row 28): the bar's pull F, the friction's
+/// arm d and the normal force's signed arm e in the opening sense, the
+/// face's mu, the release torque F (mu d - e), and its motor's ramp.
+struct Latch {
+    f: f64,
+    d: f64,
+    e: f64,
+    mu: f64,
+    release: f64,
+    /// The motor's torque's rate at stall (N m/s), `T_s` u'.
+    rate: f64,
+    bar_axis: [f64; 3],
+    bar_mass: f64,
+}
+
+impl Latch {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn of(scene: &Json) -> Latch {
+        no_gravity(scene);
+        let cs = contacts(scene);
+        assert_eq!(
+            cs.len(),
+            1,
+            "one contact, the bar's nose on the hook's tooth"
+        );
+        let c = &cs[0];
+        assert_eq!((c.a.as_str(), c.b.as_str()), ("Bar", "Hook"));
+        assert!(
+            c.gap.abs() <= 1e-12,
+            "the bar caught on the tooth at the pose"
+        );
+        let (o, axis) = hinge_on_world(scene, "Hook");
+        let s = axis_of(scene, "Bar");
+        assert!(
+            (dot(c.n, s).abs() - 1.0).abs() <= 1e-12,
+            "the tooth across the bar's travel: the normal force is the pull"
+        );
+        let f_vec = steady_load(scene, "Bar");
+        let f = -dot(f_vec, c.n);
+        assert!(
+            f > 0.0 && norm(sub(f_vec, scale(-f, c.n))) <= 1e-12 * f,
+            "the bar pulled into the tooth, along its slide"
+        );
+        let arm = sub(c.p, o);
+        // the bar pushes the tooth against its normal; a positive turn about the axis opens the hook
+        let e = dot(cross(arm, scale(-1.0, c.n)), axis);
+        assert!(
+            e < 0.0,
+            "the normal force's line on the closing side: the latch holds"
+        );
+        let slip = cross(axis, arm);
+        let t = {
+            let w = sub(slip, scale(dot(slip, c.n), c.n));
+            scale(1.0 / norm(w), w)
+        };
+        let d = dot(cross(arm, t), axis);
+        assert!(d > 0.0, "opening slides the tooth along the nose");
+        let stops = arr(path(scene, &["scenario", "stops"]));
+        assert!(
+            stops.len() == 1 && st(&stops[0], "body_b") == "Hook",
+            "the hook closed on its seat, a stop"
+        );
+        let (ts, duty) = motor(scene, "Hook");
+        assert!(
+            duty.len() == 2 && duty[0].0.abs() <= 0.0 && duty[0].1.abs() <= 0.0 && duty[1].1 > 0.0,
+            "the motor's duty ramps from 0, opening"
+        );
+        let release = f * (c.mu * d - e);
+        let rate = ts * duty[1].1 / duty[1].0;
+        assert!(
+            release / rate < num(path(scene, &["scenario", "duration"])),
+            "the ramp passes the release torque within the run"
+        );
+        Latch {
+            f,
+            d,
+            e,
+            mu: c.mu,
+            release,
+            rate,
+            bar_axis: s,
+            bar_mass: mass(scene, "Bar"),
+        }
+    }
+}
+
+// The proposal (the section's head): scenario.contacts[] = {"body_a": "Bar", "guide_a": "nose",
+// "body_b": "Hook", "guide_b": "tooth", "mu": mu}; refused today naming scenario.contacts (RED).
+/// Q.0's row 28 (rung Q.5), "a latch hook catching a bar": `Hook`, a hinge
+/// on the world closed on its seat (a stop), its `tooth` face across the
+/// travel of `Bar`, a slide pulled into the tooth by a constant load F
+/// through its round nose.  The normal force's line passes the hinge on
+/// the closing side, at the signed arm e < 0 in the opening sense (Q.0's
+/// -0.002 m), so the pull shuts the hook; opening it slides the tooth
+/// along the nose, the friction mu N at the arm d (0.01 m).  A motor on
+/// the hook ramps its torque from zero (`T_s` u(t), at stall):
+///
+/// - **the latch's holding force: it holds F with no torque**, read as the
+///   contact's normal force at half the release time (`contact_force`),
+///   with the bar's drift 0 there;
+/// - **the release torque, F (mu d - e)** (Q.0's 0.08 N m), read as the
+///   motor's torque at the frame the hook leaves its seat by [`ONSET`].
+///
+/// Static.  Tolerances: the static tier's `newton_tol` (a force on the
+/// bar; the drift it makes over the time, `newton_tol` t^2 / m), and on
+/// the release the ramp's step over one frame besides.  Red until contact
+/// between patches runs (`RED`).
+struct LatchHook;
+
+impl Case for LatchHook {
+    fn name(&self) -> &'static str {
+        "latch_hook"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let l = Latch::of(scene);
+        let tol = newton_tol_of(scene);
+        let t_hold = 0.5 * l.release / l.rate;
+        let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "latch's holding force, the bar's pull F held with no torque at t = {t_hold:.6} \
+                     s: N's arm e = {} m closes it (N; contact_force)",
+                    l.e
+                )),
+                value: l.f,
+                tol,
+            },
+            Expected {
+                quantity: "bar's drift while the latch holds (m)",
+                value: 0.0,
+                tol: tol * t_hold * t_hold / l.bar_mass,
+            },
+            Expected {
+                quantity: label(format!(
+                    "latch's release torque, F (mu d - e), mu = {}, d = {} m, e = {} m (N m)",
+                    l.mu, l.d, l.e
+                )),
+                value: l.release,
+                tol: l.rate * frame + tol * l.d,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let l = Latch::of(sc);
+        let i = frame_at(out, 0.5 * l.release / l.rate);
+        let drift = dot(
+            sub(
+                point_at(out, "Bar", [0.0; 3], i),
+                point_at(out, "Bar", [0.0; 3], 0),
+            ),
+            l.bar_axis,
+        );
+        let (shape, torque) = &out.traj["motor_torque"];
+        let hook = body_index(sc, "Hook");
+        let release = onset(&out.run.dof("q", "Hook"), |k| {
+            torque[k * shape[1] + hook].abs()
+        });
+        vec![out.run.a("contact_force").col(0)[i], drift, release]
+    }
+}
+
+/// The detent's numbers (Q.0's row 29): the spring's preload P on the
+/// nose, the flank's angle a to the travel (its sine and cosine), the
+/// flank's mu, the flank's normal force N = P / (cos a - mu sin a) and the
+/// release force N (sin a + mu cos a), the carriage's pull's rate.
+struct Notch {
+    p: f64,
+    sin_a: f64,
+    cos_a: f64,
+    mu: f64,
+    n: f64,
+    release: f64,
+    rate: f64,
+}
+
+impl Notch {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn of(scene: &Json) -> Notch {
+        no_gravity(scene);
+        let z = axis_of(scene, "Plunger");
+        let (dir, rate) = ramp(scene, "Carriage");
+        let s = axis_of(scene, "Carriage");
+        assert!(
+            dot(z, s).abs() <= 0.0 && norm(sub(dir, s)) <= 1e-12,
+            "the plunger across the carriage's travel, the pull along it"
+        );
+        let sps = arr(path(scene, &["tendons", "springs"]));
+        assert_eq!(sps.len(), 1, "one spring, the plunger's");
+        let spring = &sps[0];
+        assert!(
+            st(spring, "body_a") == "Plunger" && spring.get("body_b").is_none(),
+            "the plunger's spring on the world"
+        );
+        let line = sub(
+            v3(path(spring, &["point_b"])),
+            body_point(scene, "Plunger", v3(path(spring, &["point_a"]))),
+        );
+        assert!(
+            norm(sub(line, scale(dot(line, z), z))) <= 1e-15 && dot(line, z) > 0.0,
+            "the spring along the plunger, its far end up the plunger's axis"
+        );
+        // a compressed spring (its force at the lay, positive stretched, < 0) pushes the plunger
+        // away from its far end, down into the V
+        let p = -num(path(spring, &["preload"]));
+        assert!(p > 0.0, "a preload pressing the nose into the V");
+        let cs = contacts(scene);
+        assert_eq!(cs.len(), 2, "the nose against each flank of the V");
+        for c in &cs {
+            assert_eq!((c.a.as_str(), c.b.as_str()), ("Plunger", "Carriage"));
+            assert!(
+                c.gap.abs() <= 1e-12,
+                "the nose seated on both flanks at the pose"
+            );
+        }
+        // the flank the pull drives into the nose: its normal along the pull
+        let flank: Vec<&Contact> = cs.iter().filter(|c| dot(c.n, s) > 0.0).collect();
+        assert_eq!(flank.len(), 1, "one flank resists the pull");
+        let c = flank[0];
+        let (sin_a, cos_a) = (dot(c.n, s), dot(c.n, z));
+        let k = wedge(sin_a, cos_a, c.mu);
+        let n = p / (cos_a - c.mu * sin_a);
+        let release = p * k;
+        assert!(
+            release / rate < num(path(scene, &["scenario", "duration"])),
+            "the pull passes the release force within the run"
+        );
+        Notch {
+            p,
+            sin_a,
+            cos_a,
+            mu: c.mu,
+            n,
+            release,
+            rate,
+        }
+    }
+}
+
+// The proposal (the section's head): scenario.contacts[] = the nose against each flank of the V,
+// {"body_a": "Plunger", "guide_a": "nose", "body_b": "Carriage", "guide_b": "left" | "right",
+// "mu": mu}; refused today naming scenario.contacts (RED).
+/// Q.0's row 29 (rung Q.5), "a detent: a spring-loaded ball in a V notch":
+/// `Plunger`, a slide across the travel pressed down by a spring at its
+/// preload P (a linear spring, as today), seats its round nose (a
+/// `cylinder`) in a V of two `face`s on `Carriage`, a slide pulled along
+/// by a load ramping from zero.  The flank the pull drives into the nose
+/// is at the angle a to the travel (30 deg); as the carriage starts to
+/// move, the nose rides up that flank and leaves the other, the friction
+/// mu N down the flank against it:
+///
+/// - across the travel, the plunger's balance at the onset (the spring at
+///   its preload): N (cos a - mu sin a) = P, so **the flank's normal force
+///   N = P / (cos a - mu sin a)**, read as its contact's `contact_force` at
+///   the release;
+/// - along it, **the release force F = N (sin a + mu cos a) = P (sin a + mu
+///   cos a) / (cos a - mu sin a)** (Q.0's 4.39414 N; [`wedge`]), read as
+///   the load at the frame the carriage has moved [`ONSET`].
+///
+/// Static.  Tolerances: the ramp's step over one frame, carried onto N by
+/// N / F, besides the static tier's `newton_tol`.  Red until contact
+/// between patches runs (`RED`).
+struct Detent;
+
+impl Case for Detent {
+    fn name(&self) -> &'static str {
+        "detent"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let d = Notch::of(scene);
+        let tol = newton_tol_of(scene);
+        let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        let f_tol = d.rate * frame + tol;
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "flank's normal force at the release, P / (cos a - mu sin a), P = {} N, a = \
+                     {:.6} rad, mu = {} (N; contact_force)",
+                    d.p,
+                    d.sin_a.atan2(d.cos_a),
+                    d.mu
+                )),
+                value: d.n,
+                tol: f_tol * d.n / d.release,
+            },
+            Expected {
+                quantity: "carriage's release force, N (sin a + mu cos a) = P (sin a + mu cos a) \
+                           / (cos a - mu sin a) (N)",
+                value: d.release,
+                tol: f_tol,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let d = Notch::of(sc);
+        let t = &out.run.t;
+        let x = out.run.dof("q", "Carriage");
+        let release = onset(&x, |k| d.rate * t[k]);
+        let flank = contacts(sc)
+            .iter()
+            .position(|c| dot(c.n, axis_of(sc, "Carriage")) > 0.0)
+            .unwrap_or_default();
+        let i = frame_at(out, release / d.rate);
+        vec![out.run.a("contact_force").col(flank)[i], release]
+    }
+}
+
+/// One of the snap-fit's two pairs (Q.0's row 30): a tip, a slide across
+/// the insertion on its beam's spring, against one face of the lip on a
+/// catch pushed along by a ramping load.
+struct SnapPair {
+    tip: String,
+    spring: String,
+    /// The beam's tip stiffness, 3 E I / L^3.
+    k: f64,
+    /// The lip's undercut: how far the face lifts the tip from where the
+    /// nose rests at the pose to the face's end.
+    y: f64,
+    sin_a: f64,
+    cos_a: f64,
+    mu: f64,
+    /// The push over the face, P (sin a + mu cos a) / (cos a - mu sin a).
+    force: f64,
+    rate: f64,
+}
+
+/// The snap-fit's pairs, in the scene's contacts' order: insertion, then
+/// retention.
+fn snap_pairs(scene: &Json) -> Vec<SnapPair> {
+    no_gravity(scene);
+    let sps = arr(path(scene, &["tendons", "springs"]));
+    contacts(scene)
+        .iter()
+        .map(|c| {
+            assert!(
+                c.gap.abs() <= 1e-12,
+                "{}: the nose on the lip's face at the pose",
+                c.a
+            );
+            let z = axis_of(scene, &c.a);
+            let s = axis_of(scene, &c.b);
+            assert!(
+                dot(z, s).abs() <= 0.0,
+                "{}: the tip across the insertion",
+                c.a
+            );
+            let (dir, rate) = ramp(scene, &c.b);
+            assert!(
+                (dot(dir, s).abs() - 1.0).abs() <= 1e-12,
+                "{}: the catch pushed along its slide",
+                c.b
+            );
+            let spring = sps
+                .iter()
+                .find(|sp| st(sp, "body_a") == c.a)
+                .unwrap_or_else(|| panic!("{}: its beam's spring", c.a));
+            assert!(
+                spring.get("body_b").is_none(),
+                "{}: its beam on the world",
+                c.a
+            );
+            let line = sub(
+                v3(path(spring, &["point_b"])),
+                body_point(scene, &c.a, v3(path(spring, &["point_a"]))),
+            );
+            assert!(
+                norm(sub(line, scale(dot(line, z), z))) <= 1e-15
+                    && (norm(line) - num(path(spring, &["rest_length"]))).abs() <= 1e-15,
+                "{}: its beam along the tip's slide, at rest at the pose",
+                c.a
+            );
+            let [modulus, width, thick, length] =
+                ["modulus", "width", "thickness", "length"].map(|key| {
+                    let x = num(path(spring, &["flexure", key]));
+                    assert!(x > 0.0, "the flexure's {key} > 0");
+                    x
+                });
+            let k = 3.0 * modulus * (width * thick.powi(3) / 12.0) / length.powi(3);
+            let y = dot(sub(add(c.origin, scale(c.u1, c.u)), c.p), z);
+            assert!(y > 0.0, "{}: the face lifts the tip", c.a);
+            // the face the push drives into the nose: its normal along the push
+            let (sin_a, cos_a) = (dot(c.n, dir), dot(c.n, z));
+            let force = k * y * wedge(sin_a, cos_a, c.mu);
+            assert!(
+                force / rate < num(path(scene, &["scenario", "duration"])),
+                "{}: the push passes the lip within the run",
+                c.b
+            );
+            SnapPair {
+                tip: c.a.clone(),
+                spring: st(spring, "name").to_string(),
+                k,
+                y,
+                sin_a,
+                cos_a,
+                mu: c.mu,
+                force,
+                rate,
+            }
+        })
+        .collect()
+}
+
+// The proposal (the section's head): scenario.contacts[] = each tip's nose against its face of the
+// lip, {"body_a": "TipIn" | "TipOut", "guide_a": "nose", "body_b": "CatchIn" | "CatchOut",
+// "guide_b": "lead_in" | "lead_out", "mu": mu}, and each beam a tendons.springs[] entry giving
+// `flexure` {"modulus", "width", "thickness", "length"} in place of `stiffness`; refused today
+// naming scenario.contacts, read before the springs (RED, waiting for both capabilities).
+/// Q.0's row 30 (rung Q.5), "a snap-fit": the flexure's tip as a slide
+/// across the insertion, on a spring of the cantilever's tip stiffness k =
+/// 3 E I / L^3, I = b t^3 / 12 (Q.0's beam, 4375 N/m), its round nose
+/// against a face of the lip on a catch pushed along by a load ramping
+/// from zero.  Two pairs, one lip (asserted: one beam, one undercut y): the
+/// tip in front of the lip pushed in over its insertion face (30 deg to the
+/// travel), and the tip behind it pulled out over its retention face (60
+/// deg).  As each catch moves the nose rides up its face, the beam pushing
+/// back P = k z at the deflection z, until the face ends at z = y and the
+/// tip snaps over (the crest is a corner, not declared; nothing is read
+/// past it):
+///
+/// - **the beam's stiffness, 3 E I / L^3**, read as `spring_force` over the
+///   tip's deflection halfway up the insertion face;
+/// - **the insertion force, P (tan a + mu) / (1 - mu tan a) with P = 3 E I
+///   y / L^3** at the insertion face's angle (Q.0's 4.64251 N; [`wedge`]),
+///   read as the push at the frame of the tip's deepest deflection;
+/// - **the retention force**, the same at the retention face's angle
+///   (18.5065 N).
+///
+/// Static.  Tolerances: the ramp's step over one frame, besides the static
+/// tier's `newton_tol` (on the stiffness, over half the undercut).  Red
+/// until contact between patches and the torsion spring's `flexure` run
+/// (`RED`).
+struct SnapFit;
+
+impl SnapFit {
+    fn setting(scene: &Json) -> (SnapPair, SnapPair) {
+        let mut pairs = snap_pairs(scene).into_iter();
+        let (Some(insert), Some(retain), None) = (pairs.next(), pairs.next(), pairs.next()) else {
+            panic!("two pairs: insertion, then retention");
+        };
+        assert!(
+            (insert.k - retain.k).abs() <= 0.0 && (insert.y - retain.y).abs() <= 1e-15,
+            "one hook: one beam, one undercut"
+        );
+        assert!(
+            insert.sin_a < retain.sin_a,
+            "the insertion face shallower than the retention face"
+        );
+        (insert, retain)
+    }
+}
+
+impl Case for SnapFit {
+    fn name(&self) -> &'static str {
+        "snap_fit"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (insert, retain) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        let force = |p: &SnapPair, what: &str| Expected {
+            quantity: label(format!(
+                "snap-fit's {what} force, P (tan a + mu) / (1 - mu tan a), P = 3 E I y / L^3 = {:.6} \
+                 N, y = {:.6} m, a = {:.6} rad, mu = {} (N)",
+                p.k * p.y,
+                p.y,
+                p.sin_a.atan2(p.cos_a),
+                p.mu
+            )),
+            value: p.force,
+            tol: p.rate * frame + tol,
+        };
+        vec![
+            Expected {
+                quantity: "beam's tip stiffness, 3 E I / L^3, I = b t^3 / 12, read as \
+                           spring_force over the deflection (N/m)",
+                value: insert.k,
+                tol: tol / (0.5 * insert.y),
+            },
+            force(&insert, "insertion"),
+            force(&retain, "retention"),
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (insert, retain) = Self::setting(&out.run.scene);
+        let t = &out.run.t;
+        let push = |p: &SnapPair| {
+            let z = out.run.dof("q", &p.tip);
+            p.rate * t[common::argmax(&z)]
+        };
+        let i = frame_at(out, 0.5 * insert.force / insert.rate);
+        let z = out.run.dof("q", &insert.tip)[i];
+        let spring = out
+            .run
+            .a("spring_force")
+            .col(out.run.idx("springs", &insert.spring))[i];
+        vec![spring.abs() / z, push(&insert), push(&retain)]
+    }
+}
+
 // -- the energy tier -------------------------------------------------------------------------------------
 
 /// The share of the balance at h that its second-order term may take (the
@@ -11753,8 +12750,9 @@ const CAPABILITIES: [&str; 11] = [
 
 /// The cases that wait for a capability the model does not have (rung
 /// Q.2, 1.11.0; `CONTRIBUTING.md`, "Adding a capability"): (the case, the
-/// capability in [`CAPABILITIES`]' words, the proposed field or kind the
-/// reader's refusal must name).  Each is written in
+/// capability in [`CAPABILITIES`]' words, or (rung Q.5) several of them
+/// joined by " and " for a case that waits for each, the proposed field or
+/// kind the reader's refusal must name).  Each is written in
 /// its capability's proposed fields, and the reader refuses it by name
 /// today: `every_ladder_case_holds` runs no tier on a `RED` case, derives
 /// it on its raw `scene.json` (every value and tolerance finite, printed
@@ -11770,7 +12768,13 @@ const CAPABILITIES: [&str; 11] = [
 /// pattern not used again).
 // rung G.3b's RED (a case that ran and failed a row) emptied at J.3; rung Q.2: three columns, the
 // coupling's four; rung Q.3: the closed loop's five; rung Q.4: the screw joint's two (refused
-// naming the kind, `screw`) and the torsion spring's two
+// naming the kind, `screw`) and the torsion spring's two; rung Q.5: contact between patches' five,
+// the snap-fit's capability two of CAPABILITIES joined by " and " (it waits for both; the reader
+// refuses the first it meets, `scenario` before `tendons`).  Not formatted by rustfmt: the list's
+// readers (`files.rs`, `fixtures.rs`, `docs_mechanisms.rs`, `tools/run_examples.sh` and
+// `tools/pack_examples.sh`) read one row a line, and rustfmt breaks a row past its tuple width
+// (the snap-fit's) over four
+#[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
     ("gear_hoist", "the coupling", "tendons.couplings"),
     ("rack_pinion", "the coupling", "tendons.couplings"),
@@ -11785,6 +12789,11 @@ const RED: &[(&str, &str, &str)] = &[
     ("lead_screw_selflock", "the screw joint", "screw"),
     ("torsion_lid", "the torsion spring", ".joint"),
     ("living_hinge", "the torsion spring", ".joint"),
+    ("lever_block", "contact between patches", "scenario.contacts"),
+    ("pin_slot", "contact between patches", "scenario.contacts"),
+    ("latch_hook", "contact between patches", "scenario.contacts"),
+    ("detent", "contact between patches", "scenario.contacts"),
+    ("snap_fit", "contact between patches and the torsion spring", "scenario.contacts"),
 ];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
@@ -12382,7 +13391,8 @@ fn is_red(name: &str) -> bool {
 
 /// One [`RED`] row held (rung Q.2), or why not: the case is a case of
 /// [`CASES`] (so a folder: `every_ladder_case_holds` holds the two equal),
-/// its capability one of [`CAPABILITIES`] and not "none"; its `derive` on
+/// its capability one of [`CAPABILITIES`] and not "none" (or, rung Q.5,
+/// several, joined by " and ", none twice); its `derive` on
 /// its raw `scene.json` (as JSON: the reader refuses the scene, so nothing
 /// else reads it) gives at least one quantity, every value and tolerance
 /// finite and every tolerance above zero, returned as rows with got = NaN
@@ -12398,9 +13408,18 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
     let Some(case) = CASES.iter().find(|c| c.name() == name) else {
         return Err(format!("RED names {name}, which is no case of CASES"));
     };
-    if capability == "none" || !CAPABILITIES.contains(&capability) {
+    // (rung Q.5) a case may wait for several capabilities, joined by " and ": each part one of
+    // CAPABILITIES but "none", none twice (no capability's own words hold " and ", which
+    // `a_wrong_red_row_fails_by_name` asserts, so the split cannot cut one in two)
+    let parts: Vec<&str> = capability.split(" and ").collect();
+    if parts
+        .iter()
+        .any(|c| *c == "none" || !CAPABILITIES.contains(c))
+        || (1..parts.len()).any(|k| parts[..k].contains(&parts[k]))
+    {
         return Err(format!(
-            "{name}: RED's capability {capability:?} is not one of {CAPABILITIES:?} but \"none\""
+            "{name}: RED's capability {capability:?} is not one of {CAPABILITIES:?} but \"none\", \
+             or several of them joined by \" and \""
         ));
     }
     let scene_path = folder(name).join("scene.json");
@@ -12498,13 +13517,19 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
 /// refusal does not name; (rung Q.3) a key of the refused array's echo,
 /// `body_a`, which the message shows but does not name; and (rung Q.4)
 /// for a refused kind, another kind, `lead` (on the joint's entry, not
-/// read before the kind is refused) and the bare `.kind`.
+/// read before the kind is refused) and the bare `.kind`; and (rung Q.5) a
+/// capability of several whose parts are not each one of [`CAPABILITIES`]
+/// but "none", or name one twice.
 #[test]
 fn a_wrong_red_row_fails_by_name() {
     let (red, ..) = *RED.first().expect(
         "a RED case to test the check with (when RED empties, this test's first row needs one)",
     );
-    let wrong: [((&'static str, &str, &str), &str); 10] = [
+    assert!(
+        CAPABILITIES.iter().all(|c| !c.contains(" and ")),
+        "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
+    );
+    let wrong: [((&'static str, &str, &str), &str); 13] = [
         ((red, "the coupling", "tendons.pins"), "not 65 naming"),
         // the case's own name is in the refusal's path, not in what it names
         ((red, "the coupling", red), "not 65 naming"),
@@ -12525,6 +13550,31 @@ fn a_wrong_red_row_fails_by_name() {
             "not 65 naming",
         ),
         ((red, "the gears", "tendons.couplings"), "is not one of"),
+        // (rung Q.5) several capabilities: each part one of CAPABILITIES, none "none", none twice
+        (
+            (
+                "snap_fit",
+                "contact between patches and the gears",
+                "scenario.contacts",
+            ),
+            "is not one of",
+        ),
+        (
+            (
+                "snap_fit",
+                "contact between patches and none",
+                "scenario.contacts",
+            ),
+            "is not one of",
+        ),
+        (
+            (
+                "snap_fit",
+                "contact between patches and contact between patches",
+                "scenario.contacts",
+            ),
+            "is not one of",
+        ),
         (
             ("tackle", "the coupling", "tendons.couplings"),
             "gives no quantity",

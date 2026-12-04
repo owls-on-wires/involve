@@ -21,8 +21,10 @@
 //! 3. a name on the page that is no case (no folder under `tests/ladders/`);
 //! 4. a row's state not the lists' ("runs" for a live case, "waits for
 //!    {capability}" for a `RED` one);
-//! 5. a row's capability not the lists' (not one of `CAPABILITIES`; a
-//!    waiting row's not its `RED` row's; a running row's not "none").
+//! 5. a row's capability not the lists' (not one of `CAPABILITIES`, or,
+//!    rung Q.5, several of them joined by " and ", as a case that waits
+//!    for each is on `RED`; a waiting row's not its `RED` row's; a running
+//!    row's not "none").
 //!
 //! A case named twice, a waiting row naming more than one case, and a
 //! capability the page's "The capabilities" section does not name are
@@ -196,9 +198,15 @@ fn mismatches(page: &str, l: &Lists) -> Vec<String> {
             out.push(format!("no case: {mechanism:?} names no case"));
         }
         let known: Vec<&String> = cases.iter().filter(|n| named(n, &mut out)).collect();
-        if !l.capabilities.contains(capability) {
+        // (rung Q.5) a row waiting for several capabilities names each, joined by " and " as its
+        // RED row does (the snap-fit's): each part one of CAPABILITIES
+        if !capability
+            .split(" and ")
+            .all(|c| l.capabilities.iter().any(|k| k == c))
+        {
             out.push(format!(
-                "capability: {mechanism:?}'s {capability:?} is not one of CAPABILITIES"
+                "capability: {mechanism:?}'s {capability:?} is not one of CAPABILITIES, or several \
+                 joined by \" and \""
             ));
         }
         let red: Vec<&&String> = known.iter().filter(|n| l.red.contains_key(**n)).collect();
@@ -348,4 +356,22 @@ fn the_check_fails_on_each_mismatch() {
             "the page changed to a {kind} mismatch passes, or fails another way: {m:?}"
         );
     }
+}
+
+/// The page writes down what the catalogue leaves out (rung Q.5,
+/// goal-v1.11.0's boundary): a mechanism whose parts meet wherever their
+/// printed shapes touch needs collision between meshes, which no case
+/// builds; the finding is on the page, under its own heading, naming it.
+#[test]
+fn the_page_writes_down_what_the_catalogue_leaves_out() {
+    let page = read("docs/mechanisms.md");
+    let words = table_free_section(&page, "What the catalogue leaves out")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    println!("What the catalogue leaves out: {words}");
+    assert!(
+        words.contains("collision between the meshes"),
+        "the section names collision between meshes"
+    );
 }
