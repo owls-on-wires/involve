@@ -33,10 +33,13 @@ members = [
 exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
-# 1.10.0 (rung K.10, the runner: a cord's node that slides along a
-# cylinder guide of its body with Coulomb friction against it, so a
-# sleeve or a band on a part is in the run, pressing on it, held by
-# friction, bunching where friction holds it; 1.9.0 was rung J.9's, the
+# 1.11.0 (rung Q.8, the mechanisms a maker prints written down as
+# ladder cases, each with the answer it must give, the ones the model
+# cannot run yet on the harness's RED list naming what they wait for; no
+# solver change; 1.10.0 was rung K.10's, the runner: a cord's node that
+# slides along a cylinder guide of its body with Coulomb friction against
+# it, so a sleeve or a band on a part is in the run, pressing on it, held
+# by friction, bunching where friction holds it; 1.9.0 was rung J.9's, the
 # twisted segment: a cord's segment between two
 # ends whose length is the helix of its twist, so a fabric sleeve or a
 # twisted string pulls as its stretch says and goes slack where its path
@@ -65,7 +68,7 @@ exclude = ["fuzz", "vendor/tiny_http"]
 # masks that field as it masks summary.md's wall time, so a version bump
 # moves no golden (rung C.3 of goal-v1.4.0, which removed the hidden hook
 # that set the stamp back to the digests' 0.2.0).
-version = "1.10.0"
+version = "1.11.0"
 license = "Apache-2.0"
 # Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
 edition = "2024"

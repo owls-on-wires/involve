@@ -51,9 +51,9 @@ is fixed when the issue is picked up and does not change after.
 
 | label | the next version is | for |
 |---|---|---|
-| `bug` (or none) | the next patch (`1.10.0` to `1.10.1`) | a defect, a message, a doc: behaviour already promised |
-| `enhancement` | the next minor (`1.10.0` to `1.11.0`) | a new capability, element, output or option |
-| `breaking` | the next major (`1.10.0` to `2.0.0`) | a scene written for the last release would read differently, or a CLI flag or output changes meaning |
+| `bug` (or none) | the next patch (`1.11.0` to `1.11.1`) | a defect, a message, a doc: behaviour already promised |
+| `enhancement` | the next minor (`1.11.0` to `1.12.0`) | a new capability, element, output or option |
+| `breaking` | the next major (`1.11.0` to `2.0.0`) | a scene written for the last release would read differently, or a CLI flag or output changes meaning |
 
 With more than one kind label the largest bump wins. `breaking` is rare on
 purpose: a scene written for the last release runs and means the same
