@@ -212,8 +212,9 @@ Q.8,10.5,609090c7
 # U.7 measured 11.8 s on the first pass and 10.6 on a second, alone: the
 # first was the contended host (its "finished in" 8.93 against the
 # second's 9.15), and the row is the second, as Q.4's was. The batch's
-# seven coupling cases leave RED and run, and the time hardly moves: the target is still the docs examples'
-# energy walk's, 14-gearbox among them from U.8. The suite's own
+# seven coupling cases leave RED and run, and the time hardly moves: the
+# target is still the docs examples' energy walk's, 14-gearbox among them
+# from U.8. The suite's own
 # "finished in" ran 8.62 s (U.5) to 9.26 (U.3), 8.83 at U.8, 1.11.0's
 # 8.86.
 U.1,10.6,f5d8e689
