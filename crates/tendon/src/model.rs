@@ -590,6 +590,10 @@ pub struct Coupling {
     /// `q_b - rho q_a` at the lay, the band's centre (set by the solver at
     /// t = 0, from each given coordinate's table there).
     pub lay: f64,
+    /// The loss's bound per transmitted force, c = 1 / eta - 1 (rung U.4,
+    /// U.0's section 5): 0 for an ideal mesh (no loss row), else the step's
+    /// loss row bounds its friction by c |rho lc| on a's coordinate.
+    pub loss: f64,
 }
 
 /// A rack's metres of slide per radian of its pinion, `s r`, with `s =
@@ -699,12 +703,9 @@ fn coupling_ratio(
 }
 
 /// The scene's couplings compiled (rung U.3).  The step's row holds the
-/// ratio and the band at efficiency 1 (U.3's item 1); a coupling with a
-/// loss is refused by name until the loss row lands (goal-v1.12.0's item
-/// 1, its next rung): a run of it would turn the gears as if no power were
-/// lost, silently.  The message names the section's path before ":
-/// expected", the reader's form, so the ladder's `RED` rows for the lossy
-/// cases (`crates/involve/tests/ladders.rs`) still name `tendons.couplings`.
+/// ratio and the band (U.3's item 1), and since rung U.4 a coupling of
+/// efficiency eta < 1 runs with its loss row (`Coupling::loss`, c = 1 / eta
+/// - 1; [`crate::solver`]'s module doc), where U.3 refused it by name.
 fn couplings(
     td: &involve_scene::tendons::Tendons,
     bodies: &[Body],
@@ -712,18 +713,6 @@ fn couplings(
     td.couplings
         .iter()
         .map(|c| {
-            #[expect(
-                clippy::float_cmp,
-                reason = "efficiency 1 exactly is the ideal mesh the row holds; anything else has a loss"
-            )]
-            if c.efficiency != 1.0 {
-                return Err(Error::Scene(format!(
-                    "tendons.couplings: expected an efficiency of 1: the tendon mode's coupling row \
-                     holds the ratio and the backlash but has no loss row yet; found coupling {:?} \
-                     ({} to {}) of efficiency {}",
-                    c.name, c.body_a, c.body_b, c.efficiency
-                )));
-            }
             let body = |n: &str| {
                 bodies
                     .iter()
@@ -739,7 +728,9 @@ fn couplings(
             };
             let (ba, bb) = (body(&c.body_a)?, body(&c.body_b)?);
             let (Some(a), Some(b)) = (ba.dof(), bb.dof()) else {
-                return Err(Error::Scene("tendons.couplings: a body with no coordinate".into()));
+                return Err(Error::Scene(
+                    "tendons.couplings: a body with no coordinate".into(),
+                ));
             };
             Ok(Coupling {
                 name: c.name.clone(),
@@ -748,6 +739,9 @@ fn couplings(
                 rho: coupling_ratio(c, &ba.frame, &bb.frame)?,
                 beta: c.backlash / 2.0,
                 lay: 0.0,
+                // the reader holds the efficiency in (0, 1] (`validate`), so c >= 0, 0 exactly
+                // at an ideal mesh (1 / 1 - 1)
+                loss: 1.0 / c.efficiency - 1.0,
             })
         })
         .collect()
@@ -891,6 +885,11 @@ pub struct Model {
     /// the step's coupling block, after the runner block; empty for a
     /// scene without one, whose step is as before.
     pub couplings: Vec<Coupling>,
+    /// The couplings with a loss (rung U.4: c > 0, an efficiency under 1),
+    /// their indices in `couplings`, in order: each one unknown of the
+    /// step's loss block, after the coupling block; empty where every mesh
+    /// is ideal, whose step is U.3's to the bit.
+    pub lossy: Vec<usize>,
     /// The number of inner nodes (the material coordinates the step solves).
     pub ns: usize,
     /// The runners (rung K.3), cable after cable: each has two unknowns of
@@ -1525,10 +1524,14 @@ impl Model {
             .collect::<Result<Vec<_>, Error>>()?;
         let bears = bearings(&td.cables, &cables)?;
         let couplings = couplings(td, &bodies)?;
+        let lossy = (0..couplings.len())
+            .filter(|&k| couplings[k].loss > 0.0)
+            .collect();
         Ok(Model {
             bears,
             springs,
             couplings,
+            lossy,
             coupled: dofs.iter().map(|&b| tree.in_chain(b)).collect(),
             tree,
             bodies,
@@ -1743,10 +1746,9 @@ mod tests {
     }
 
     /// Rung U.2 read a coupling and the model refused it; rung U.3 runs one
-    /// at efficiency 1 and refuses a lossy one by name (the section's path
-    /// before ": expected", so the ladder's `RED` rows for the lossy cases
-    /// still name `tendons.couplings`), and a pose its pitch radii do not
-    /// fit (`MESH_FIT`) by name; the gears' rho is derived from the radii
+    /// at efficiency 1 (and refused a lossy one, which rung U.4 runs, its c =
+    /// 1 / eta - 1), and refuses a pose its pitch radii do not fit
+    /// (`MESH_FIT`) by name; the gears' rho is derived from the radii
     /// and the pose: -0.01 / 0.02 outside each other on parallel axes.  The
     /// name is U.2's, which `STABILITY.md`'s scene row cites.
     #[test]
@@ -1789,13 +1791,15 @@ mod tests {
             (m.couplings[0].rho + ra / rb).abs() <= 0.0,
             "rho -r_a / r_b"
         );
-        let Err(crate::Error::Scene(msg)) = Model::new(&scene(ra + rb, &spur(0.9)), None) else {
-            panic!("a lossy coupling is refused");
+        assert!(m.couplings[0].loss <= 0.0 && m.lossy.is_empty(), "ideal");
+        // rung U.4: a lossy coupling runs (U.3 refused it), its c = 1 / eta - 1
+        let m = match Model::new(&scene(ra + rb, &spur(0.9)), None) {
+            Ok(m) => m,
+            Err(e) => panic!("{e}"),
         };
         assert!(
-            msg.starts_with("tendons.couplings: expected an efficiency of 1")
-                && msg.contains("coupling \"spur\" (Pinion to Gear) of efficiency 0.9"),
-            "{msg}"
+            (m.couplings[0].loss - (1.0 / 0.9 - 1.0)).abs() <= 0.0 && m.lossy == [0],
+            "c = 1 / eta - 1"
         );
         // a centre distance off by a tooth's play: neither r_a + r_b nor |r_b - r_a|
         let off = (ra + rb) * (1.0 + 1e3 * involve_geom::consts::MESH_FIT);

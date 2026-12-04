@@ -274,7 +274,12 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          each have one joint coordinate (a `hinge`, a `driven` hinge or a `slide`), their \
          joints on one parent (a planetary train's moving carrier is refused), not both given \
          by a drive; couplings close no cycle over the bodies.  A scene with one is written as \
-         version 8.  The tendon mode refuses a coupling until its law is in the solver.",
+         version 8.  The tendon mode runs it (rungs U.3 and U.4): the ratio and the band as a \
+         row of the step with its multiplier, the torque or force on `body_b`, and an \
+         `efficiency` under 1 as a friction on `body_a`'s coordinate bounded by (1 / \
+         efficiency - 1) times the torque the mesh passes, so a mesh under one half cannot be \
+         driven back (a worm's self-locking); its loss is booked in the energy record's \
+         `slide`.  A pose the pitch radii do not fit is refused by name.",
     ),
     (
         "tendons.settings",

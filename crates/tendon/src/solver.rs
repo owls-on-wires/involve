@@ -41,7 +41,15 @@
 //!   open inside the band (`lc = 0`, phi free) and seated at an edge as a
 //!   stop seats; at backlash 0 the equality `phi / gam`.  Its force `J^T
 //!   lc` (lc on b, `-rho lc` on a) is in Q.  `Solver::coupling_rows` says
-//!   why one row and not two stops.
+//!   why one row and not two stops;
+//! - a lossy coupling's (rung U.4: an efficiency eta under 1), one unknown
+//!   each appended after the coupling block, the mesh's friction f in the
+//!   friction row's box form on a's coordinate, its bound c |rho lc|, c =
+//!   1 / eta - 1, so a's torque is `rho lc (1 + c)` driving and `rho lc (1 -
+//!   c)` driven: an efficiency of one half or less holds a still under any
+//!   load on b (a worm's self-locking).  Where a is given, f is on b's
+//!   coordinate, its bound scaled by 1 / |rho|; `Solver::loss_rows` says
+//!   how.  Its work is booked in the energy record's `slide`.
 //!
 //! **Signs.**  A segment's tension P is positive in tension and never
 //! negative (a cord never pushes).  A stop's gap g is face a's normal
@@ -286,6 +294,11 @@ pub struct Eval {
     /// coupling's multiplier, the force or torque on its body b (N, or N m
     /// on a hinge); its `J^T lc` is in `qtot`.  Empty without a coupling.
     pub lc: Vec<f64>,
+    /// The loss block the evaluation was made at (rung U.4): each lossy
+    /// coupling's friction force (`Model::lossy`'s order), on a's
+    /// coordinate, or on b's where a is given at the step
+    /// ([`Solver::loss_coord`]); in `qtot`.  Empty where every mesh is ideal.
+    pub fl: Vec<f64>,
     /// d(cords' force)/d(runner block), nq x nr (rung K.3); empty without
     /// a runner.
     pub kqr: Vec<f64>,
@@ -490,6 +503,10 @@ pub struct Solver {
     /// a hinge; the reaction `-rho` times it on a); empty without a
     /// coupling.
     pub lc: Vec<f64>,
+    /// The loss block (rung U.4): each lossy coupling's friction force at
+    /// the last committed step (`Eval::fl`); empty where every mesh is
+    /// ideal.
+    pub fl: Vec<f64>,
     /// The last committed step's strains, a cable each (the damping's
     /// rate).
     eps_prev: Vec<Vec<f64>>,
@@ -1094,6 +1111,7 @@ impl Solver {
             rz: model.rz0.clone(),
             drz: zeros(model.rz0.len()),
             lc: zeros(model.couplings.len()),
+            fl: zeros(model.lossy.len()),
             eps_prev: vec![Vec::new(); nc],
             spring_len: Vec::new(),
             spring_dir: Vec::new(),
@@ -1954,6 +1972,7 @@ impl Solver {
             sleeves,
             rz1: rz1.to_vec(),
             lc: Vec::new(),
+            fl: Vec::new(),
             kqr,
             runner_f,
         })
@@ -2004,12 +2023,16 @@ impl Solver {
         let nr = self.rz.len();
         let rz1 = &x[rb..rb + nr];
         let cb = rb + nr;
-        let lc = &x[cb..];
-        let nc = lc.len();
+        let nc = self.model.couplings.len();
+        let lc = &x[cb..cb + nc];
+        // the loss block (rung U.4): one unknown a lossy coupling, empty where every mesh is ideal
+        let lb = cb + nc;
+        let fl = &x[lb..];
+        let nl = fl.len();
         let mut ev = self.evaluate(&q1, &v1, s1, lam, ff, rz1, h, ctx.t1, None, false)?;
         // the couplings' force J^T lc (rung U.3): lc on b's coordinate, -rho lc on a's, in Q
         // wherever Q is read (a free coordinate's momentum row, the chain's Kane rows, a given
-        // coordinate's drive force in `commit`)
+        // coordinate's drive force in `commit`); each loss's force on its coordinate (rung U.4)
         if nc > 0 {
             for (c, &l) in self.model.couplings.iter().zip(lc) {
                 ev.qtot[c.b] += l;
@@ -2017,12 +2040,18 @@ impl Solver {
             }
             ev.lc = lc.to_vec();
         }
+        if nl > 0 {
+            for (&k, &f) in self.model.lossy.iter().zip(fl) {
+                ev.qtot[self.loss_coord(k, ctx)] += f;
+            }
+            ev.fl = fl.to_vec();
+        }
         // the active set, for the rescue's search (rung G.3)
         let rescue = self.rescue != Rescue::Off;
         let hold = matches!(self.rescue, Rescue::Off | Rescue::Hold);
         let mu = self.smooth;
         let mut sig: Vec<u8> = Vec::new();
-        let n = cb + nc;
+        let n = lb + nl;
         let mut r = zeros(n);
         let mut jm = zeros(n * n);
         // the chain's inertia (rung M.4b): its inertial forces and its mass matrix at q1
@@ -2059,7 +2088,7 @@ impl Solver {
                 for m in 0..nr {
                     jm[a * n + rb + m] = -ev.kqr[i * nr + m];
                 }
-                self.coupling_cols(i, &mut jm[a * n + cb..(a + 1) * n]);
+                self.coupling_cols(i, ctx, &mut jm[a * n + cb..(a + 1) * n]);
                 continue;
             }
             r[a] = m[i] * (v1[i] - self.v[i]) / h - ev.qtot[i];
@@ -2084,7 +2113,7 @@ impl Solver {
             for m in 0..nr {
                 jm[a * n + rb + m] = -ev.kqr[i * nr + m];
             }
-            self.coupling_cols(i, &mut jm[a * n + cb..(a + 1) * n]);
+            self.coupling_cols(i, ctx, &mut jm[a * n + cb..(a + 1) * n]);
         }
         // node rows (capstan stick / slide), scaled by 1 / gamma into N
         let cd = NODE_DRAG / h;
@@ -2279,9 +2308,18 @@ impl Solver {
         if nr > 0 {
             self.runner_rows(&ev, ctx, rb, (&mut r, &mut jm), rescue.then_some(&mut sig));
         }
-        // the couplings' rows (rung U.3)
+        // the couplings' rows (rung U.3), then their losses' (rung U.4)
         if nc > 0 {
             self.coupling_rows(
+                &ev,
+                ctx,
+                (cb, gam_of(m, h)),
+                (&mut r, &mut jm),
+                rescue.then_some(&mut sig),
+            );
+        }
+        if nl > 0 {
+            self.loss_rows(
                 &ev,
                 ctx,
                 (cb, gam_of(m, h)),
@@ -2503,14 +2541,127 @@ impl Solver {
     /// Coordinate i's momentum row's columns on the coupling block (rung
     /// U.3): `-J_i` a coupling, `J = dphi/dq` (1 on b's coordinate, `-rho` on
     /// a's), as a stop's column is `-jg_i`: the row is `m dv / h - Q` and Q
-    /// holds `J^T lc`.
-    fn coupling_cols(&self, i: usize, cols: &mut [f64]) {
-        for (c, col) in self.model.couplings.iter().zip(cols) {
+    /// holds `J^T lc`; then on the loss block (rung U.4), -1 where the loss
+    /// is on coordinate i (`cols` runs from the coupling block to the row's
+    /// end).
+    fn coupling_cols(&self, i: usize, ctx: &Ctx, cols: &mut [f64]) {
+        let nc = self.model.couplings.len();
+        let (cc, lcols) = cols.split_at_mut(nc);
+        for (c, col) in self.model.couplings.iter().zip(cc) {
             if i == c.b {
                 *col -= 1.0;
             }
             if i == c.a {
                 *col += c.rho;
+            }
+        }
+        for (&k, col) in self.model.lossy.iter().zip(lcols) {
+            if self.loss_coord(k, ctx) == i {
+                *col -= 1.0;
+            }
+        }
+    }
+
+    /// The coordinate coupling k's loss acts on at the step (rung U.4): a's,
+    /// where a is free; b's where a is given (or held) at the step, since a
+    /// given coordinate's friction enters no free row (rung 5.2) and the
+    /// loss would be lost ([`Solver::loss_rows`]).
+    fn loss_coord(&self, k: usize, ctx: &Ctx) -> usize {
+        let c = &self.model.couplings[k];
+        if ctx.presi.contains(&c.a) { c.b } else { c.a }
+    }
+
+    /// The couplings' loss rows (rung U.4, goal-v1.12.0's item 1, U.0's
+    /// section 5), one a lossy coupling from row `cb + nc` on, each in N (or
+    /// N m), after the coupling rows: the mesh's friction, bounded by the
+    /// force it transmits, c = 1 / eta - 1 times it, in the friction row's
+    /// box form.
+    ///
+    /// **a free** (its coordinate the loss's): `f = clip(f - k v_a, -N, N)`,
+    /// N = c |rho lc|, k = `m_a` / h, the friction row's (`system`'s "slide
+    /// friction rows") with its bound moving with the step's own multiplier:
+    /// the slip branch `r = f - N sign(tr)` has the column `-sign(tr) c |rho|
+    /// sign(lc)` on lc (rung E.1's lesson: the bound's own derivative).
+    /// Driving from a, a's torque is `rho lc (1 + c)`, so eta of a's power
+    /// reaches b; driven from b, a receives `rho lc (1 - c)`, 2 - 1 / eta of
+    /// it; at eta <= 1/2 (c >= 1) the stick branch holds `v_a` = 0 under any
+    /// load on b, and the coupling holds b with it: the worm's lock, a
+    /// consequence of the bound, not a flag.
+    ///
+    /// **a given at the step** (a table, a held no-back), b free: a given
+    /// coordinate's friction enters no free row (rung 5.2's `r = f`), so the
+    /// loss is on b's coordinate, a's bound c |rho L| scaled by 1 / |rho| to
+    /// c |L|, L the force the mesh passes to b net of its loss.  On b the
+    /// multiplier carries the loss too (b's balance is lc + f + the rest), so
+    /// L = lc + f and the row is the slip at the given rate's sign, `r = f +
+    /// c |lc + f| sign(w)`, w = rho `v_a` (b's rate through the mesh): a stick
+    /// row would repeat the coupling's own `v_b` row, singular; `r = f` where
+    /// the given rate is 0 (no work).  The given drive then reads `rho W (1 +
+    /// c)` driving a load W and `rho W (1 - c)` driven by it, a free a's law;
+    /// with the bound c |lc| alone, b's balance driving would be `lc (1 - c)
+    /// = W`, the share 2 - 1 / eta forward and no solution at all at c >= 1
+    /// (`lc - c |lc| <= 0`: a given worm could not lift).  The block in (lc,
+    /// f) is `[[-1, -1], [c s, 1 + c s]]`, s = sign(w) sign(L), det -1.
+    ///
+    /// Open band (the coupling row's `lc` alone): `r = f`, no force through
+    /// the teeth and no loss.  The rescue's active set gets a code a row (0
+    /// stick, open or given at rest, 1 slipping down, 2 up).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the row's quantities, named as in the doc"
+    )]
+    fn loss_rows(
+        &self,
+        ev: &Eval,
+        ctx: &Ctx,
+        (cb, gam): (usize, f64),
+        (r, jm): (&mut [f64], &mut [f64]),
+        mut sig: Option<&mut Vec<u8>>,
+    ) {
+        let n = r.len();
+        let h = ctx.h;
+        let nc = self.model.couplings.len();
+        let lb = cb + nc;
+        for (j, &k) in self.model.lossy.iter().enumerate() {
+            let row = lb + j;
+            let c = &self.model.couplings[k];
+            let (f, l) = (ev.fl[j], ev.lc[k]);
+            let open = Self::coupling_seat(c, &ev.q1, l, gam).1 == 0;
+            let mut code = 0;
+            if open {
+                r[row] = f;
+                jm[row * n + row] = 1.0;
+            } else if ctx.presi.contains(&c.a) {
+                let w = c.rho * ev.v1[c.a];
+                if w == 0.0 {
+                    r[row] = f;
+                    jm[row * n + row] = 1.0;
+                } else {
+                    let (sw, sl) = (1.0f64.copysign(w), 1.0f64.copysign(l + f));
+                    r[row] = f + c.loss * (l + f).abs() * sw;
+                    jm[row * n + row] = 1.0 + c.loss * sw * sl;
+                    jm[row * n + cb + k] = c.loss * sw * sl;
+                    code = if w > 0.0 { 1 } else { 2 };
+                }
+            } else {
+                let kf = self.model.m[c.a].max(1e-12) / h;
+                let tr = f - kf * ev.v1[c.a];
+                let bound = c.loss * (c.rho * l).abs();
+                if tr.abs() <= bound {
+                    r[row] = kf * ev.v1[c.a];
+                    if let Some(a_) = ctx.free.iter().position(|&fi| fi == c.a) {
+                        jm[row * n + a_] = kf;
+                    }
+                } else {
+                    let st = 1.0f64.copysign(tr);
+                    r[row] = f - bound * st;
+                    jm[row * n + row] = 1.0;
+                    jm[row * n + cb + k] = -st * c.loss * c.rho.abs() * 1.0f64.copysign(l);
+                    code = 1 + u8::from(tr > 0.0);
+                }
+            }
+            if let Some(sig) = sig.as_deref_mut() {
+                sig.push(code);
             }
         }
     }
@@ -2717,8 +2868,10 @@ impl Solver {
         x.extend_from_slice(&self.ff);
         // the runner block (rung K.3) carried on at its last rate, as `s`: empty without a runner
         x.extend(self.rz.iter().zip(&self.drz).map(|(z, d)| z + ratio * d));
-        // the coupling block (rung U.3) as it was, as the stops' forces: empty without a coupling
+        // the coupling block (rung U.3) as it was, as the stops' forces: empty without a coupling;
+        // the loss block (rung U.4) as it was, as the friction's forces: empty without a loss
         x.extend_from_slice(&self.lc);
+        x.extend_from_slice(&self.fl);
         if self.rescue == Rescue::Smooth {
             return Ok(self.smooth_newton(x, &ctx)?.map(|e| (e, ctx)));
         }
@@ -3098,8 +3251,16 @@ impl Solver {
                 "friction"
             } else if i < nf + ns + nst + self.model.fric.len() + self.rz.len() {
                 "runner"
-            } else {
+            } else if i < nf
+                + ns
+                + nst
+                + self.model.fric.len()
+                + self.rz.len()
+                + self.model.couplings.len()
+            {
                 "coupling"
+            } else {
+                "coupling loss"
             }
         };
         let (mut big, mut at) = (0.0f64, 0usize);
@@ -3987,6 +4148,18 @@ impl Solver {
                 .collect();
             self.e_slide += pairwise_sum(&terms);
         }
+        // the couplings' losses (rung U.4, U.0's section 6: `slide`, the mesh a pair of joints'
+        // friction), each its force times its coordinate's move, as a friction row's -f (jf . dq)
+        if !ev.fl.is_empty() {
+            let terms: Vec<f64> = self
+                .model
+                .lossy
+                .iter()
+                .zip(&ev.fl)
+                .map(|(&k, f)| -(f * dq[self.loss_coord(k, ctx)]))
+                .collect();
+            self.e_slide += pairwise_sum(&terms);
+        }
         // the prescribed coordinates' drive force; a motor's own torque where its joint is free
         let mut df: Vec<f64> = (0..nq)
             .map(|i| {
@@ -4019,6 +4192,7 @@ impl Solver {
         self.lam = ev.lam.clone();
         self.ff = ev.ff.clone();
         self.lc.clone_from(&ev.lc);
+        self.fl.clone_from(&ev.fl);
         // before the time moves on: the loads in the bearing's pull are read at the step's start,
         // as _commit calls _set_thrust before the time moves
         self.set_thrust(&ev);
@@ -4537,6 +4711,7 @@ fn empty_eval() -> Eval {
         sleeves: Vec::new(),
         rz1: Vec::new(),
         lc: Vec::new(),
+        fl: Vec::new(),
         kqr: Vec::new(),
         runner_f: Vec::new(),
     }
@@ -6866,5 +7041,356 @@ mod tests {
             turn <= tol * gam / R,
             "the pinion's turn differs by {turn:e} rad"
         );
+    }
+
+    /// The loss row's scene (rung U.4): `Pinion` (a hinge about x at (0, 0,
+    /// 0.3), `I_P` about its axis) meshing `Load` (a vertical slide of mass
+    /// `M_L` whose pitch line lies `R_P` off the pinion's axis, at (0, `R_P`,
+    /// 0.3)) by the pinion's pitch radius (`coupling_backdrive`'s rack, U.0's
+    /// section 8: s = +1, so rho = +`R_P`, the load rising `R_P` a radian),
+    /// efficiency `eta`, no backlash, the pinion's `drive` as given, and the
+    /// tie cord every tendon scene has.  Gravity on the load, -z.
+    const I_P: f64 = 2e-5;
+    const M_L: f64 = 0.5;
+    const R_P: f64 = 0.01;
+    const G: f64 = 9.81;
+
+    fn racked(eta: f64, drive: &str) -> Solver {
+        let text = format!(
+            r#"{{"involve_scene": 8,
+             "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                        {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
+                        {{"name": "Pinion", "kind": "hinge", "position": [0, 0, 0.3], "axis": [1, 0, 0],
+                          "mass": 0.01, "inertia": [[{I_P}, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}},
+                        {{"name": "Load", "kind": "slide", "position": [0, {R_P}, 0.3], "axis": [0, 0, 1],
+                          "mass": {M_L}}}],
+             "drives": [{drive}],
+             "scenario": {{"gravity": [0, 0, -{G}]}},
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+                          "couplings": [{{"name": "rack", "body_a": "Pinion", "body_b": "Load",
+                                          "pitch_radius_a": {R_P}, "efficiency": {eta}}}]}},
+             "settings": {{"step": 0.0005}}}}"#
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        sc.validate().unwrap();
+        Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+    }
+
+    /// Each block of `system`'s Jacobian at x against the central difference
+    /// of its residual, the worst share of each row's scale (held under
+    /// 1e-6), as rung U.3's test of the coupling's blocks takes it.
+    fn worst_block(sol: &mut Solver, x: &[f64], ctx: &Ctx) -> f64 {
+        let (r0, jm, _) = sol.system(x, ctx).unwrap();
+        let n = x.len();
+        let mut worst = 0.0_f64;
+        for col in 0..n {
+            let d = 1e-7 * x[col].abs().max(1e-3);
+            let (mut xp, mut xm) = (x.to_vec(), x.to_vec());
+            xp[col] += d;
+            xm[col] -= d;
+            let (rp, _, _) = sol.system(&xp, ctx).unwrap();
+            let (rm, _, _) = sol.system(&xm, ctx).unwrap();
+            for row in 0..n {
+                let fd = (rp[row] - rm[row]) / (2.0 * d);
+                let an = jm[row * n + col];
+                let scale = (0..n)
+                    .map(|cc| jm[row * n + cc].abs())
+                    .fold(r0[row].abs(), f64::max);
+                worst = worst.max((fd - an).abs() / scale);
+            }
+        }
+        worst
+    }
+
+    /// Rung U.4's pass line, the loss row's bound and its lc column: in the
+    /// scene's numbers (c = 1 / eta - 1 at eta 0.8, rho = +`R_P`, k = `I_P` / h),
+    /// the row is the friction row's clip with the bound c |rho lc| (its
+    /// value in each slip, to the bit's rounding), its lc column `-sign(tr)
+    /// c |rho| sign(lc)` from the constants, and every block of the 4 x 4
+    /// system x = (`v_P`, `v_L`, lc, f) matches its central difference in each
+    /// piece: stick, slip up, slip down, slip up at a negative lc.  The loss
+    /// block sits after the coupling's, one unknown a lossy coupling.
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "each block is one product of the scene's constants: equal to the bit"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the row's quantities, named as in the doc"
+    )]
+    fn a_couplings_loss_rows_bound_is_c_times_the_ratio_times_lc_and_its_lc_column_its_central_difference()
+     {
+        let eta = 0.8;
+        let mut sol = racked(eta, "");
+        let (c, rho) = (1.0 / eta - 1.0, R_P);
+        let cp = &sol.model.couplings[0];
+        assert_eq!(
+            (cp.rho, cp.loss, sol.model.lossy.as_slice()),
+            (rho, c, &[0][..])
+        );
+        let h = 5e-4;
+        let ctx = Ctx {
+            free: vec![0, 1],
+            presi: Vec::new(),
+            qp: Vec::new(),
+            vp: vec![0.0, 0.0],
+            h,
+            t1: h,
+            gref: Vec::new(),
+            mom0: Vec::new(),
+        };
+        let kf = I_P / h;
+        let (va, lc) = (1.0, 2.0);
+        let bound = c * (rho * lc).abs();
+        // (piece, lc, f): tr = f - kf v_a against the bound; a negative lc's column flips
+        for (piece, l, tr) in [
+            ("stick", lc, 0.2 * bound),
+            ("slip up", lc, 4.0 * bound),
+            ("slip down", lc, -4.0 * bound),
+            ("slip up, lc < 0", -lc, 4.0 * bound),
+        ] {
+            let x = [va, rho * va, l, kf * va + tr];
+            let (r, jm, _) = sol.system(&x, &ctx).unwrap();
+            let n = 4;
+            assert_eq!(
+                (jm[3], jm[n + 3]),
+                (-1.0, 0.0),
+                "the loss on a's momentum row"
+            );
+            let row = &jm[3 * n..];
+            if piece == "stick" {
+                assert_eq!(row, &[kf, 0.0, 0.0, 0.0], "stick: r = k v_a");
+                assert_eq!(r[3], kf * va);
+            } else {
+                let st = tr.signum();
+                assert_eq!(
+                    row,
+                    &[0.0, 0.0, -st * c * rho.abs() * l.signum(), 1.0],
+                    "{piece}: the slip's columns"
+                );
+                let want = x[3] - c * (rho * l).abs() * st;
+                assert!(
+                    (r[3] - want).abs() <= 4.0 * f64::EPSILON * x[3].abs(),
+                    "{piece}: r = f - c |rho lc| sign(tr): {} for {want}",
+                    r[3]
+                );
+            }
+            let worst = worst_block(&mut sol, &x, &ctx);
+            println!(
+                "the loss row, {piece}: worst {worst:e} of each row's scale against the central difference"
+            );
+            assert!(worst < 1e-6, "{piece}: {worst:e}");
+        }
+    }
+
+    /// Rung U.4's pass line, back-driving at 2 - 1/eta (and driving at eta):
+    /// the load falls from rest through a lossy rack (eta 0.7, c 3/7), so of
+    /// the torque r |lc| the mesh puts on the pinion the loss takes c r |lc|:
+    /// `I_P` theta'' = (1 - c) r |lc| = (2 - 1/eta) r |lc|, `M_L` a = `M_L` g - |lc|,
+    /// a = r theta'', so a = `M_L` g / (`M_L` + `I_P` / ((2 - 1/eta) r^2)), constant,
+    /// and backward Euler's rate exact: `v_L` = -a t.  Driving: the pinion's
+    /// motor at its `torque_limit` T lifts it (eta 0.8, c 1/4), a's torque
+    /// `rho lc (1 + c)`, alpha = (T - (1 + c) r `M_L` g) / (`I_P` + (1 + c) r^2
+    /// `M_L`), lc = `M_L` (g + r alpha), f = -c rho lc: of the mesh's torque at
+    /// a, `rho lc (1 + c)`, b gets `rho lc`, the share 1 / (1 + c) = eta.  Each
+    /// rate held to the solve (`newton_tol` t / `M_L` carried through the
+    /// steps), and the back-driven record's `slide` to the loss's work c r
+    /// |lc| |theta|.
+    #[test]
+    fn a_lossy_coupling_back_drives_at_two_less_one_over_eta_and_drives_at_eta() {
+        let t = 0.1;
+        // back-driven: the load falls
+        let eta: f64 = 0.7;
+        let (c, share) = (1.0 / eta - 1.0, 2.0 - 1.0 / eta);
+        assert!(share > 0.0 && (share - (1.0 - c)).abs() <= 1e-15);
+        let mut sol = racked(eta, "");
+        sol.advance(t).unwrap();
+        let a = M_L * G / (M_L + I_P / (share * R_P * R_P));
+        let tol = sol.model.newton_tol * t / M_L;
+        let lc = M_L * (G - a);
+        let theta = sol.q[0];
+        println!(
+            "back-driven at eta {eta}: v_L {} m/s for -a t {} (a {a} m/s^2, the ideal mesh's {}); \
+             slide {:e} J for c lc R_P |theta| {:e}; {:?}",
+            sol.v[1],
+            -a * t,
+            M_L * G / (M_L + I_P / (R_P * R_P)),
+            sol.e_slide,
+            c * lc * R_P * theta.abs(),
+            sol.counters
+        );
+        assert!(
+            (sol.v[1] + a * t).abs() <= tol,
+            "the fall at the back share"
+        );
+        assert!(
+            (sol.lc[0] - lc).abs() <= 1e-6 * lc,
+            "lc {} for M_L (g - a) {lc}",
+            sol.lc[0]
+        );
+        let loss = c * lc * R_P * theta.abs();
+        assert!(
+            (sol.e_slide - loss).abs() <= 1e-6 * loss,
+            "slide the loss's work"
+        );
+        assert_eq!((sol.counters.halvings, sol.counters.least_norm), (0, 0));
+        // driven: the motor at its torque limit lifts the load
+        let eta: f64 = 0.8;
+        let c = 1.0 / eta - 1.0;
+        let tq = 0.1;
+        let mut sol = racked(
+            eta,
+            &format!(
+                r#"{{"body": "Pinion", "type": "motor", "stall_torque": 10, "noload_speed": 1e5, "torque_limit": {tq}}}"#
+            ),
+        );
+        sol.advance(t).unwrap();
+        let alpha = (tq - (1.0 + c) * R_P * M_L * G) / (I_P + (1.0 + c) * R_P * R_P * M_L);
+        assert!(alpha > 0.0);
+        let lc = M_L * (G + R_P * alpha);
+        println!(
+            "driving at eta {eta}: v_P {} rad/s for alpha t {}; the mesh's torque at a rho lc (1 + c) \
+             {} N m, of which b gets rho lc {}: share {}",
+            sol.v[0],
+            alpha * t,
+            R_P * lc * (1.0 + c),
+            R_P * lc,
+            1.0 / (1.0 + c)
+        );
+        assert!((sol.v[0] - alpha * t).abs() <= R_P * tol / I_P * M_L * t);
+        assert!((sol.lc[0] - lc).abs() <= 1e-6 * lc);
+        assert!(
+            (sol.fl[0] + c * R_P * lc).abs() <= 1e-6 * c * R_P * lc,
+            "f = -c rho lc"
+        );
+        assert!((1.0 / (1.0 + c) - eta).abs() <= 1e-15);
+    }
+
+    /// Rung U.4's pass line, `v_a` held at eta <= 1/2: the load hangs from
+    /// rest on a rack of eta 0.4 (c 1.5, the worm's) and of eta 1/2 (c 1, the
+    /// edge); the loss's bound c r |lc| covers the transmitted r |lc|, so the
+    /// stick branch holds the pinion (`v_P` under `newton_tol` h / `I_P`, the
+    /// stick row's own resolution, k = `I_P` / h) and the coupling the load (its
+    /// travel under the run's steps times `R_P` of that turn a step plus the
+    /// row's `newton_tol` gam): lc = `M_L` g, f = rho lc, |f| <= c |rho lc| with
+    /// 1 / c of it used.  At eta 0.6 (c 2/3) it falls.
+    #[test]
+    fn a_coupling_of_efficiency_at_most_one_half_holds_a_still() {
+        let t = 0.05;
+        for eta in [0.4, 0.5] {
+            let c = 1.0 / eta - 1.0;
+            let mut sol = racked(eta, "");
+            let (h, tol) = (sol.model.h, sol.model.newton_tol);
+            let mut worst = 0.0_f64;
+            sol.advance_until(t, &mut |s: &Solver| {
+                worst = worst.max(s.v[0].abs());
+                None
+            })
+            .unwrap();
+            let gam = h * h / M_L;
+            let steps = (t / h).round();
+            println!(
+                "eta {eta}: |v_P| at most {worst:e} rad/s against newton_tol h / I_P {:e}; q_L {:e} m; \
+                 lc {} N, f {} N m of the bound {}; {:?}",
+                tol * h / I_P,
+                sol.q[1],
+                sol.lc[0],
+                sol.fl[0],
+                c * R_P * sol.lc[0].abs(),
+                sol.counters
+            );
+            assert!(worst <= tol * h / I_P, "the pinion held");
+            assert!(sol.q[1].abs() <= steps * R_P * tol * h * h / I_P + tol * gam);
+            assert!((sol.lc[0] - M_L * G).abs() <= 1e-6 * M_L * G);
+            assert!((sol.fl[0] - R_P * sol.lc[0]).abs() <= 1e-6 * R_P * M_L * G);
+            assert!(sol.fl[0].abs() <= c * R_P * sol.lc[0].abs() * (1.0 + 1e-12));
+        }
+        let mut sol = racked(0.6, "");
+        sol.advance(t).unwrap();
+        assert!(sol.v[1] < -0.1, "at eta 0.6 it falls: {}", sol.v[1]);
+    }
+
+    /// Rung U.4's pass line, the loss on b's coordinate where a is given: the
+    /// pinion turned by an angle table at a constant rate w lifts the load
+    /// (and, the table run backwards, lowers it), eta 0.8 and 0.4.  A given
+    /// coordinate's friction enters no free row (rung 5.2), so the loss is
+    /// on b's, its bound a's c |rho L| scaled by 1 / |rho|, c |L|, L = lc + f
+    /// the force the mesh passes net of its loss: in steady motion L = `M_L` g
+    /// (the load's balance), f = -sign(w) c `M_L` g on the load, lc = `M_L` g
+    /// (1 + sign(w) c), and the drive reads rho lc: rho `M_L` g (1 + c) lifting
+    /// (share 1 / (1 + c) = eta) and rho `M_L` g (1 - c) lowering (2 - 1/eta,
+    /// a push where c > 1: the given worm must drive the load down), a free
+    /// a's law.  The loss's work c `M_L` g |travel| in `slide`.  With c |lc|
+    /// alone as the bound, the steady lift would need lc (1 - c) = `M_L` g:
+    /// no lc at c = 1.5 (`Solver::loss_rows`).  The blocks in the given form,
+    /// x = (`v_L`, lc, f), against their central difference.
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the row's quantities, named as in the doc"
+    )]
+    fn a_couplings_loss_rides_on_bs_coordinate_scaled_by_one_over_the_ratio_where_a_is_given() {
+        let w = 2.0;
+        let t = 0.1;
+        for eta in [0.8, 0.4] {
+            let c = 1.0 / eta - 1.0;
+            for dir in [1.0, -1.0] {
+                let drive = format!(
+                    r#"{{"body": "Pinion", "type": "angle", "angle": [[0, 0], [1, {}]]}}"#,
+                    dir * w
+                );
+                let mut sol = racked(eta, &drive);
+                let h = sol.model.h;
+                let ctx = Ctx {
+                    free: vec![1],
+                    presi: vec![0],
+                    qp: vec![dir * w * h],
+                    vp: vec![dir * w, 0.0],
+                    h,
+                    t1: h,
+                    gref: Vec::new(),
+                    mom0: Vec::new(),
+                };
+                assert_eq!(sol.loss_coord(0, &ctx), 1, "the loss on b's coordinate");
+                let x = [dir * w * R_P, M_L * G * 1.3, -dir * 0.7 * c * M_L * G];
+                let worst = worst_block(&mut sol, &x, &ctx);
+                assert!(worst < 1e-6, "{worst:e}");
+                sol.advance(t).unwrap();
+                let tq = sol.motor_torque()[2];
+                let lc = M_L * G * (1.0 + dir * c);
+                let travel = sol.q[1];
+                println!(
+                    "given a, eta {eta}, {}: the drive {tq} N m for rho M_L g (1 {} c) {}; lc {} N, f {} N \
+                     on the load; slide {:e} J for c M_L g |travel| {:e} and the first step's jump; blocks' worst {worst:e}; {:?}",
+                    if dir > 0.0 { "lifting" } else { "lowering" },
+                    if dir > 0.0 { "+" } else { "-" },
+                    R_P * lc,
+                    sol.lc[0],
+                    sol.fl[0],
+                    sol.e_slide,
+                    c * M_L * G * travel.abs(),
+                    sol.counters
+                );
+                assert!(
+                    (tq - R_P * lc).abs() <= 1e-6 * R_P * M_L * G,
+                    "the drive's torque"
+                );
+                assert!((sol.lc[0] - lc).abs() <= 1e-6 * M_L * G);
+                assert!((sol.fl[0] + dir * c * M_L * G).abs() <= 1e-6 * M_L * G);
+                // the first step's corner: the load jumps from rest to w R_P, so that step's L is
+                // M_L (g + dir w R_P / h), its loss c |L| w R_P h; every later step's c M_L g w R_P h
+                let jump = w * R_P;
+                let loss = c * M_L * (G + dir * jump / h).abs() * jump * h
+                    + c * M_L * G * (travel.abs() - jump * h);
+                assert!(
+                    (sol.e_slide - loss).abs() <= 1e-9 * loss,
+                    "slide the loss's work"
+                );
+            }
+        }
     }
 }
