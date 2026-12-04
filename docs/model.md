@@ -1807,6 +1807,7 @@ and `tests/design/spring/above_solid`),
 `each_ladder_loop_closes_to_its_closed_form_at_every_pose`,
 `a_loop_a_motor_alone_drives_is_held_at_rest`,
 `the_loops_and_their_measure_are_the_runs`,
+`an_over_constrained_loop_is_closed_by_least_squares`,
 `a_pin_the_drives_leave_open_is_refused_at_the_first_pose_past_eps_p` (the
 fixture pair `tests/design/pin/open` and `tests/design/pin/closed`),
 `the_toggle_draws_singular_at_its_toggle_and_none_before_it` (the

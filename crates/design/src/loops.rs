@@ -740,6 +740,33 @@ mod tests {
         }
     }
 
+    /// The least-norm arm (decision rule 4): `tests/design/pin/closed`, the
+    /// parallelogram with its rocker driven too, has two rows over one free
+    /// column (the coupler) past t = 2 s, so its padded block has a zero
+    /// column, the LU refuses it and every direction is the least-norm
+    /// solve's: the closure is the least-squares one, its gap at the end
+    /// pose the closed form's `eps_p` / 2 (make.py's delta), and at every
+    /// pose within `eps_p`.
+    #[test]
+    fn an_over_constrained_loop_is_closed_by_least_squares() {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/design/pin/closed/scene.json");
+        let sc = involve_scene::Scene::parse(&std::fs::read_to_string(&p).unwrap(), None).unwrap();
+        let st = Stroke::new(&sc).unwrap().unwrap();
+        let c = st.closer.as_ref().unwrap();
+        assert_eq!((c.sets[0].rows.len(), c.sets[0].cols.len()), (2, 3));
+        assert!(st.gaps.iter().flatten().all(|g| *g <= PIN_GAP.hi));
+        let end = st.gaps.last().unwrap()[0];
+        println!(
+            "pin/closed: the end pose's least-squares gap {end:e} m, eps_p / 2 = {:e}",
+            PIN_GAP.hi / 2.0
+        );
+        assert!((end - PIN_GAP.hi / 2.0).abs() < 1e-12, "{end:e}");
+        // the over-constrained loop is the pin's: no singular measure
+        let set = &c.sets[0];
+        assert!(sigma_free(&st.model, set, &st.prescribed, &st.poses[0].q).is_none());
+    }
+
     #[test]
     fn the_least_singular_value_is_jacobis() {
         // a diagonal: its least entry
