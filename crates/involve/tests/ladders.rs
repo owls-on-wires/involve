@@ -8378,7 +8378,8 @@ impl Case for BacklashReversal {
 //   pose ([`pins`]) so its closed form starts where the scene does;
 // - a slot holds `body_a`'s `point_a` on the line through `body_b`'s `point_b` along `axis` (`body_b`'s
 //   frame): two rows.  No case here needs one (the scissor's top platform is left out, its height
-//   read at a top pin's point); Q.0's A.2' shows `tendons.slots` refused by name the same way.
+//   read at the top arm's end, where the load is); Q.0's A.2' shows `tendons.slots` refused by name
+//   the same way.
 //
 // Every linkage below lies in the x-z plane, each hinge turning about [0, -1, 0], so a hinge's
 // angle turns +x toward +z and [`plane_angle`] measures it.  Today `tendons` holds cables, joints,
