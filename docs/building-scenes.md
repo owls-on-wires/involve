@@ -936,6 +936,14 @@ not because you need them.
   `bears_on` a cord's via inside adds that pressure's friction to the
   via. "A sleeve on its core, whole" below builds one
   (`examples/13-sheath-core/`).
+- **A gearbox.** A motor on a `hinge` (step 4's motor) driving shafts
+  that are `hinge` bodies, each mesh between two of them an entry of
+  `tendons.couplings` with the pitch radii it is drawn with and its
+  `efficiency`; a rack, or a rope on a drum that does not stretch, is a
+  coupling from a hinge to a `slide` at the pitch radius. At a steady
+  speed the output torque is the motor's times the efficiencies over the
+  reduction, and the motor runs where its line meets that torque. "A
+  gearbox, whole" below builds one (`examples/14-gearbox/`).
 - **An arm.** Step 6's chain of `hinge` or `driven` bodies on `parent`s,
   lifted by cords from drums (step 5) over `wrap` pulleys coaxial with
   the joints: a cord over a pulley of radius r at a joint changes length
@@ -1587,6 +1595,106 @@ notes:
   note: friction strings/node 1 (via on Stack): the pressure of sleeve/node 19 adds mu N = 1.4085 N to its holding bound at rest, up to 1.4085 N at t = 0.0000 s (mu 0.3; at the 17 poses judged: 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085, 1.4085 N)
 ```
 
+### A gearbox, whole
+
+The sketch: a small DC motor, 0.02 N m at stall and 1000 rad/s with no
+load, drives a two-stage spur reduction. Each stage is a 5 mm pinion on
+a 20 mm gear, so the motor turns 16 times for one turn of the drum
+(G = 4 x 4), and each mesh passes 0.9 of the power it carries. The
+drum, 10 mm in radius, lifts a 1 kg load on a vertical slide.
+
+The fields: each mesh is an entry of `tendons.couplings` (`model.md`,
+"Couplings"), `body_a` the shaft that drives it and `body_b` the one it
+drives, with the two pitch radii it is drawn with, `pitch_radius_a` and
+`pitch_radius_b`, from which the ratio is derived (-0.25: gears meshing
+outside turn opposite ways), and its `efficiency`. The shafts are
+`hinge` bodies with an `inertia`, laid 25 mm apart, the sum of the pitch
+radii; the layshaft carries both the first stage's gear and the second
+stage's pinion, one body with a pitch circle in each coupling. The rope
+the drum winds is a third coupling, from the drum to the load's slide at
+the drum's radius (`pitch_radius_a` alone, a rack's form): a rope that
+does not stretch lifts its load the drum's radius a radian, as a rack
+does. A cord on a `drum` node would wind it too, with its stretch, and
+a stiff cord's ring would be in every reading here. The tendon mode
+needs a cord, so a slack `stay` joins two fixed bodies and carries
+nothing. A scene with a coupling is version 8 of the format
+(`scene-format.md`). The run writes each coupling's torque or force,
+its backlash's coordinate and its loss, `coupling_force`, `coupling_d`
+and `coupling_loss`, a column a coupling (`outputs.md`).
+
+`examples/14-gearbox/scene.json`:
+
+```json
+{
+  "involve_scene": 8,
+  "bodies": [
+    {"name": "Frame", "kind": "fixed"},
+    {"name": "Bracket", "kind": "fixed", "position": [0, 0.1, 0]},
+    {"name": "Motor", "kind": "hinge", "position": [0, 0, 0.3], "axis": [1, 0, 0],
+     "mass": 0.02, "inertia": [[2e-7, 0, 0], [0, 2e-7, 0], [0, 0, 2e-7]]},
+    {"name": "Layshaft", "kind": "hinge", "position": [0, 0.025, 0.3], "axis": [1, 0, 0],
+     "mass": 0.02, "inertia": [[4e-6, 0, 0], [0, 3e-6, 0], [0, 0, 3e-6]]},
+    {"name": "Drum", "kind": "hinge", "position": [0, 0.05, 0.3], "axis": [1, 0, 0],
+     "mass": 0.05, "inertia": [[1.6e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
+    {"name": "Load", "kind": "slide", "position": [0, 0.06, 0.2], "axis": [0, 0, 1],
+     "mass": 1}
+  ],
+  "drives": [
+    {"body": "Motor", "type": "motor", "stall_torque": 0.02, "noload_speed": 1000}
+  ],
+  "scenario": {"gravity": [0, 0, -9.81], "duration": 1, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+       "nodes": [
+         {"type": "end", "body": "Frame", "point": [0, 0, 0]},
+         {"type": "end", "body": "Bracket", "point": [0, 0, 0]}
+       ]}
+    ],
+    "couplings": [
+      {"name": "first", "body_a": "Motor", "body_b": "Layshaft",
+       "pitch_radius_a": 0.005, "pitch_radius_b": 0.02, "efficiency": 0.9},
+      {"name": "second", "body_a": "Layshaft", "body_b": "Drum",
+       "pitch_radius_a": 0.005, "pitch_radius_b": 0.02, "efficiency": 0.9},
+      {"name": "rope", "body_a": "Drum", "body_b": "Load", "pitch_radius_a": 0.01}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/14-gearbox/scene.json
+involve run docs/examples/14-gearbox/scene.json --out gearbox-run
+```
+
+The check passes with no finding, and the run gives no event. The motor
+starts from rest and comes up to its operating point in a few tenths of
+a second; by the last frame, at 1 s:
+
+- The drum's torque is the load's weight at the drum's radius, m g r_d = 1 x 9.81 x 0.01 = 0.0981 N m: the second stage's `coupling_force`, the gearbox's output torque, within 0.00000001 N m (`coupling_force[second]@last`);
+- The motor works at m g r_d / (G eta_1 eta_2) = 0.0981 / (16 x 0.81) = 0.00756944 N m, `motor_torque` within 0.00000001 N m (`motor_torque[Motor]@last`),
+- where its line meets that torque, at w_0 (1 - T_m / T_s) = 1000 x (1 - 0.00756944 / 0.02) = 621.5278 rad/s within 0.0001 rad/s (`v[Motor]@last`);
+- so the load rises at r_d w_m / G = 0.01 x 621.5278 / 16 = 0.3884549 m/s, within 0.0000001 m/s (`v[Load]@last`).
+- The meshes take (1 / (eta_1 eta_2) - 1) m g v = (1 / 0.81 - 1) x 9.81 x 0.3884549 = 0.893878 W, the energy record's `slide` over the last tenth of a second, within 0.000001 W (`(energy[slide]@last - energy[slide]@t=0.9) / 0.1`),
+- and the load gets eta_1 eta_2 = 0.81 of the motor's power, m g v / (T_m w_m), within 0.000001 (`1 * 9.81 * v[Load]@last / (motor_torque[Motor]@last * v[Motor]@last)`).
+
+`examples/14-gearbox/README.md` derives each of these from the scene,
+and says why the last frame is the steady state to the tolerances
+given.
+
+With a motor of 0.001 N m stall torque, too weak to hold the load, and the second stage at an efficiency of 0.45, under one half, the second stage locks and the load hangs: still, `v` 0 within 0.000000001 m/s (`v[Load]@last`), and where it was laid, `q` 0 within 0.000000001 m (`q[Load]@last`).
+Driven back from the drum, a stage at 0.9 passes 2 - 1 / 0.9 = 0.888889
+of the power, so with both stages at 0.9 the gearbox would bring
+0.0981 x 0.888889^2 / 16 = 0.00484444 N m back to the motor, more than
+its 0.001 N m stall: the load would run the motor backwards. At 0.45,
+2 - 1 / 0.45 is below zero: the second stage cannot be driven back at
+all, whatever the load, and holds the drum.
+
+With the drum 1 mm further from the layshaft, the second stage's pitch circles no longer meet, and `involve check` and `involve run` refuse the scene (exit 65), naming the coupling and the distance.
+
 ## Reading a scene back
 
 - A packed scene (`.iscene`) or run (`.isim`) is a zip archive:
@@ -1679,6 +1787,14 @@ default, which `scene-format.md` gives.
   and its stalls should be judged, as events (`model.md`, "Drives").
   Gravity and `scenario.loads` push too: each load names its `body` and
   its `force` table.
+- **Does one joint turn another?** Gears, a rack and its pinion, a worm
+  and its wheel: a `tendons.couplings` entry each mesh, its `name`, the
+  `body_a` that drives and the `body_b` it drives (each a `hinge` or a
+  `slide`), and the ratio: `pitch_radius_a` and `pitch_radius_b` for two
+  gears as drawn (the shafts laid their sum apart), `pitch_radius_a` alone
+  for a pinion on a rack, or a typed `ratio` (`q_b` per `q_a`, signed) on
+  two hinges or two slides. `efficiency` and `backlash` default to a
+  perfect mesh ("A gearbox, whole"; `model.md`, "Couplings").
 - **What limits it?** A `scenario.stops` entry for two faces that meet,
   `body_a`, `face_a`, `body_b` and `face_b`, each face a `face` guide
   (step 4): face a, a plane, on the fixed or larger part, face b, a

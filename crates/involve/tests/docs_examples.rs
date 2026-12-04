@@ -37,6 +37,8 @@
 //! (a slack window's edges, read between frames, not at them).  In a run
 //! with a runner (rung K.9, 1.10.0) `runner_z[CORD:K:BODY:GUIDE]`,
 //! `runner_friction[...]` and `runner_normal[...]`, named by `meta.runners`.
+//! In a run with a coupling (rung U.8, 1.12.0) `coupling_force[NAME]`,
+//! `coupling_d[NAME]` and `coupling_loss[NAME]`, named by `meta.couplings`.
 //! These combine with numbers, `+ - * /` and brackets.
 
 #![allow(
@@ -172,6 +174,15 @@ const RUNNER_COLUMNS: [(&str, &str); 3] = [
     ("runner_normal", "runners"),
 ];
 
+/// `tendon.npz`'s couplings' arrays (rung U.5, 1.12.0), written only by a
+/// run with a coupling, and the meta list that names their columns (rung
+/// U.8: the example 14 reads them).
+const COUPLING_COLUMNS: [(&str, &str); 3] = [
+    ("coupling_force", "couplings"),
+    ("coupling_d", "couplings"),
+    ("coupling_loss", "couplings"),
+];
+
 /// `trajectory.npz`'s arrays a claim may read, besides `x`.
 const TRAJECTORY: [&str; 6] = ["X", "V", "W", "Q", "angle", "motor_torque"];
 
@@ -220,6 +231,20 @@ impl Outputs {
                 continue;
             };
             assert!(runners, "tendon.npz has {a} and its meta names no runners");
+            arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
+            columns.insert(a.to_string(), names(&meta, key));
+        }
+        // the couplings' arrays (rung U.8), only in a run with one: all three or none
+        let coupled = meta.get("couplings").is_some();
+        for (a, key) in COUPLING_COLUMNS {
+            let Ok(arr) = z.array(a) else {
+                assert!(!coupled, "tendon.npz names couplings and has no {a}");
+                continue;
+            };
+            assert!(
+                coupled,
+                "tendon.npz has {a} and its meta names no couplings"
+            );
             arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
             columns.insert(a.to_string(), names(&meta, key));
         }
@@ -916,7 +941,7 @@ fn a_claims_quantity_is_read_as_written() {
 /// writes in a tendon scene; the particle solver's `cables[]` and a
 /// motor's `current` line (read for monitors the tendon mode has not) are
 /// left out.
-const MAKERS_SECTIONS: [&str; 13] = [
+const MAKERS_SECTIONS: [&str; 14] = [
     "The document",
     "acknowledged[]",
     "bodies[]",
@@ -930,6 +955,8 @@ const MAKERS_SECTIONS: [&str; 13] = [
     "tendons.cables[].nodes[]",
     "tendons.cables[].nodes[].twist",
     "tendons.joints[]",
+    // rung U.8 (1.12.0): the gearbox's meshes
+    "tendons.couplings[]",
 ];
 
 /// Fields with no default a scene needs all the same (a moving body's
@@ -1388,5 +1415,227 @@ fn the_sheath_cores_pressure_bunch_and_runner_count_are_derived_from_its_scene()
          {:.5} N (runner {k}), the bunch's middle {} m within {tol} m",
         mu * normal,
         s / 2.0
+    );
+}
+
+// -- rung U.8 (1.12.0): the gearbox's example, derived from its scene ---------------------------
+
+/// `docs/examples/14-gearbox/README.md`, read once.
+fn gearbox_readme() -> String {
+    std::fs::read_to_string(examples_dir().join("14-gearbox").join("README.md")).unwrap()
+}
+
+/// The pitch radii's ratio of a coupling named `name` of the scene, two
+/// hinges meshing outside on parallel axes laid the radii's sum apart (the
+/// reader's rule, `model.md`'s "Couplings": `-(r_a / r_b)`), with its
+/// efficiency.
+fn stage(sc: &Json, index: usize, name: &str, from: &str, to: &str) -> (f64, f64) {
+    let mesh = at(sc, &["tendons", "couplings", &index.to_string()]);
+    assert_eq!(at(mesh, &["name"]).as_str(), Some(name));
+    assert_eq!(
+        (
+            at(mesh, &["body_a"]).as_str(),
+            at(mesh, &["body_b"]).as_str()
+        ),
+        (Some(from), Some(to)),
+        "{name}: its bodies"
+    );
+    let (ra, rb) = (f(mesh, &["pitch_radius_a"]), f(mesh, &["pitch_radius_b"]));
+    let body = |n: &str| {
+        let Json::Array(bs) = at(sc, &["bodies"]) else {
+            panic!("no bodies")
+        };
+        bs.iter()
+            .find(|x| x.get("name").and_then(Json::as_str) == Some(n))
+            .unwrap_or_else(|| panic!("no body {n}"))
+            .clone()
+    };
+    let (pa, pb) = (body(from), body(to));
+    assert_eq!(
+        at(&pa, &["axis"]),
+        at(&pb, &["axis"]),
+        "{name}: parallel axes"
+    );
+    let dist = (0..3)
+        .map(|axis: usize| {
+            let axis = axis.to_string();
+            f(&pb, &["position", &axis]) - f(&pa, &["position", &axis])
+        })
+        .map(|d| d * d)
+        .sum::<f64>()
+        .sqrt();
+    assert!(
+        (dist - (ra + rb)).abs() < 1e-12,
+        "{name}: laid at the radii's sum (outside), {dist} m"
+    );
+    (-(ra / rb), f(mesh, &["efficiency"]))
+}
+
+/// docs/examples/14-gearbox: at the steady speed every mesh slips forward,
+/// each stage's loss row at its bound (`model.md`, "Couplings"), so from
+/// the load back to the motor the drum's torque is m g `r_d`, the motor's
+/// `T_m` = m g `r_d` / (G `eta_1` `eta_2`), its speed where its line meets
+/// that, `w_m` = `w_0` (1 - `T_m` / `T_s`), the load's v = `r_d` `w_m` / G, and the
+/// meshes' loss (1 / (`eta_1` `eta_2`) - 1) m g v, every number from the
+/// scene and held to `claims.json` as written and to the README.  The
+/// start's transient: the motor line's slope k = `T_s` / `w_0` against the
+/// train's inertia carried to the motor, I = `I_m` + `rho_1`^2 (`I_l` + `rho_2`^2
+/// (`I_d` + m `r_d`^2) / `eta_2`) / `eta_1`, decays under backward Euler as (1 + h
+/// / tau)^-N, tau = I / k; what it leaves at 1 s and at 0.9 s (the loss's
+/// window) is held at a tenth of each claim's tolerance or under (a guard:
+/// a heavier drum or a later window would fail here, not drift).  The held
+/// variant's two thresholds (lifting and back-driving) are derived too.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the gearbox's derivation in the README's order, one number after another"
+)]
+fn the_gearboxs_operating_point_is_derived_from_its_scene() {
+    let name = "14-gearbox";
+    let (sc, ex) = scene_and_expects(name);
+    let readme = flat(&gearbox_readme());
+    let page = flat(&page());
+    let drive = at(&sc, &["drives", "0"]);
+    assert_eq!(at(drive, &["body"]).as_str(), Some("Motor"));
+    let (ts, w0) = (f(drive, &["stall_torque"]), f(drive, &["noload_speed"]));
+    let (rho1, eta1) = stage(&sc, 0, "first", "Motor", "Layshaft");
+    let (rho2, eta2) = stage(&sc, 1, "second", "Layshaft", "Drum");
+    let rope = at(&sc, &["tendons", "couplings", "2"]);
+    assert_eq!(
+        (
+            at(rope, &["body_a"]).as_str(),
+            at(rope, &["body_b"]).as_str()
+        ),
+        (Some("Drum"), Some("Load"))
+    );
+    assert!(
+        rope.get("efficiency").is_none(),
+        "the rope is an ideal mesh"
+    );
+    let rd = f(rope, &["pitch_radius_a"]);
+    let m = f(&sc, &["bodies", "5", "mass"]);
+    let g = -f(&sc, &["scenario", "gravity", "2"]);
+    let inertia = |k: &str| f(&sc, &["bodies", k, "inertia", "0", "0"]);
+    let (im, il, id) = (inertia("2"), inertia("3"), inertia("4"));
+    let t_end = f(&sc, &["scenario", "duration"]);
+    assert!(
+        at(&sc, &["tendons"]).get("settings").is_none(),
+        "the step is the default"
+    );
+    let h = involve_geom::consts::STEP;
+    // the operating point
+    let gr = 1.0 / (rho1 * rho2);
+    assert!(
+        gr > 0.0,
+        "the two reversals cancel: the drum turns the motor's way"
+    );
+    let eta = eta1 * eta2;
+    let t_out = m * g * rd;
+    let t_m = t_out / (gr * eta);
+    assert!(t_m < ts, "the motor lifts the load");
+    let w_m = w0 * (1.0 - t_m / ts);
+    let v = rd * w_m / gr;
+    let p_out = m * g * v;
+    let p_in = t_m * w_m;
+    let loss = (1.0 / eta - 1.0) * p_out;
+    assert!(
+        (p_in - p_out - loss).abs() < 1e-12,
+        "the loss is what the motor gives less what the load gets"
+    );
+    // the claims, in claims.json's order
+    rounds_to("the output torque", t_out, &ex[0]);
+    rounds_to("the motor's torque", t_m, &ex[1]);
+    rounds_to("the motor's speed", w_m, &ex[2]);
+    rounds_to("the load's speed", v, &ex[3]);
+    rounds_to("the meshes' loss", loss, &ex[4]);
+    rounds_to("the efficiency", eta, &ex[5]);
+    // the start's transient, at the end and at the loss's window
+    let tau =
+        (im + rho1 * rho1 * (il + rho2 * rho2 * (id + m * rd * rd) / eta2) / eta1) / (ts / w0);
+    let left = |t: f64| (1.0 + h / tau).powf(-(t / h).round());
+    let window: f64 = "0.9".parse().unwrap();
+    let claims_json =
+        loads(&std::fs::read_to_string(examples_dir().join(name).join("claims.json")).unwrap())
+            .unwrap();
+    let Some(Json::Array(cs)) = claims_json.get("claims") else {
+        panic!("{name}: no claims")
+    };
+    let tols: Vec<f64> = cs.iter().map(|c| number(c, "tol").1).collect();
+    let values = [t_out, t_m, w_m, v, loss, eta];
+    for (k, (x, tol)) in values.iter().zip(&tols).enumerate() {
+        // the loss is read from the window's start on, the rest at the end
+        let share = if k == 4 { left(window) } else { left(t_end) };
+        assert!(
+            x.abs() * share * 10.0 <= *tol,
+            "{name}: claim {k}'s transient leaves {} of its {x}, over a tenth of its tolerance {tol}",
+            x.abs() * share
+        );
+        let written: f64 = ex[k].parse().unwrap();
+        assert!(
+            (written - x).abs() < *tol,
+            "{name}: claim {k} written {written} for {x}, its rounding over its tolerance {tol}"
+        );
+    }
+    // the held variant: too weak to lift through the locking stage, and back-driven at 0.9 the
+    // gearbox would bring the motor more than its stall
+    let weak: f64 = "0.001".parse().unwrap();
+    let locking: f64 = "0.45".parse().unwrap();
+    let back = |e: f64| 2.0 - 1.0 / e;
+    assert!(
+        back(locking) < 0.0 && back(eta2) > 0.0,
+        "0.45 locks, 0.9 does not"
+    );
+    let lift_needs = t_out / (gr * eta1 * locking);
+    let brought = t_out * back(eta1) * back(eta2) / gr;
+    assert!(
+        lift_needs > weak && brought > weak,
+        "the weak motor neither lifts nor holds at 0.9"
+    );
+    // Rust writes an exponent bare (e-6); the README as a reader expects it (e-06)
+    let two = |x: String| {
+        let (mant, exp) = x.split_once("e-").unwrap();
+        format!("{mant}e-{exp:0>2}")
+    };
+    let inertia = tau * ts / w0;
+    let (left_end, left_window, back) = (left(t_end), left(window), back(eta1));
+    for said in [
+        format!("m g r_d = {m} x {g} x {rd} = {t_out:.4} N m"),
+        format!("0.0981 / ({gr} x {eta:.2}) = {t_m:.8} N m"),
+        format!("{w0} x (1 - {t_m:.8} / {ts}) = {w_m:.4} rad/s"),
+        format!("The drum turns w_m / G = {:.5} rad/s", w_m / gr),
+        format!("0.01 x {w_m:.4} / {gr} = {v:.7} m/s"),
+        format!("m g v = {p_out:.6} W"),
+        format!("T_m w_m = {p_in:.6} W"),
+        format!("(1 / (eta_1 eta_2) - 1) m g v = {loss:.6} W"),
+        format!("= {} kg m^2", two(format!("{inertia:.6e}"))),
+        format!("tau = I / k = {tau:.5} s"),
+        format!("{} of it", two(format!("{left_end:.1e}"))),
+        format!(
+            "at 0.9 s, where the loss's window opens, {}",
+            two(format!("{left_window:.1e}"))
+        ),
+        format!("0.0981 x {back:.6}^2 / 16 = {brought:.8} N m"),
+        format!("0.0981 / (16 x 0.9 x 0.45) = {lift_needs:.7} N m"),
+    ] {
+        assert!(
+            readme.contains(&said),
+            "{name}/README.md does not say {said:?}"
+        );
+    }
+    for said in [
+        format!("2 - 1 / 0.9 = {back:.6}"),
+        format!("0.0981 x {back:.6}^2 / 16 = {brought:.8} N m"),
+    ] {
+        assert!(
+            page.contains(&said),
+            "building-scenes.md does not say {said:?}"
+        );
+    }
+    println!(
+        "14-gearbox: G {gr}, eta {eta}, T_out {t_out} N m, T_m {t_m:.10} N m, w_m {w_m:.6} rad/s, \
+         v {v:.9} m/s, loss {loss:.9} W; tau {tau:.6} s, left at T {:.2e}, at the window {:.2e}; \
+         the weak motor {weak} N m against lifting {lift_needs:.7} and back-driven {brought:.8}",
+        left(t_end),
+        left(window)
     );
 }

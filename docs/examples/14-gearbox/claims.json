@@ -1,0 +1,113 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "The drum's torque is the load's weight at the drum's radius, m g r_d = 1 x 9.81 x 0.01 = 0.0981 N m: the second stage's `coupling_force`, the gearbox's output torque, within 0.00000001 N m",
+      "of": "coupling_force[second]@last",
+      "expect": "0.0981",
+      "tol": "0.00000001"
+    },
+    {
+      "says": "The motor works at m g r_d / (G eta_1 eta_2) = 0.0981 / (16 x 0.81) = 0.00756944 N m, `motor_torque` within 0.00000001 N m",
+      "of": "motor_torque[Motor]@last",
+      "expect": "0.00756944",
+      "tol": "0.00000001"
+    },
+    {
+      "says": "where its line meets that torque, at w_0 (1 - T_m / T_s) = 1000 x (1 - 0.00756944 / 0.02) = 621.5278 rad/s within 0.0001 rad/s",
+      "of": "v[Motor]@last",
+      "expect": "621.5278",
+      "tol": "0.0001"
+    },
+    {
+      "says": "so the load rises at r_d w_m / G = 0.01 x 621.5278 / 16 = 0.3884549 m/s, within 0.0000001 m/s",
+      "of": "v[Load]@last",
+      "expect": "0.3884549",
+      "tol": "0.0000001"
+    },
+    {
+      "says": "The meshes take (1 / (eta_1 eta_2) - 1) m g v = (1 / 0.81 - 1) x 9.81 x 0.3884549 = 0.893878 W, the energy record's `slide` over the last tenth of a second, within 0.000001 W",
+      "of": "(energy[slide]@last - energy[slide]@t=0.9) / 0.1",
+      "expect": "0.893878",
+      "tol": "0.000001"
+    },
+    {
+      "says": "and the load gets eta_1 eta_2 = 0.81 of the motor's power, m g v / (T_m w_m), within 0.000001",
+      "of": "1 * 9.81 * v[Load]@last / (motor_torque[Motor]@last * v[Motor]@last)",
+      "expect": "0.81",
+      "tol": "0.000001"
+    }
+  ],
+  "variants": [
+    {
+      "says": "With a motor of 0.001 N m stall torque, too weak to hold the load, and the second stage at an efficiency of 0.45, under one half, the second stage locks and the load hangs",
+      "replace": [
+        "\"stall_torque\": 0.02",
+        "\"stall_torque\": 0.001",
+        "\"efficiency\": 0.9},\n      {\"name\": \"rope\"",
+        "\"efficiency\": 0.45},\n      {\"name\": \"rope\""
+      ],
+      "commands": [
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT"
+          ],
+          "output": [
+            "0 events"
+          ]
+        }
+      ],
+      "events": [],
+      "claims": [
+        {
+          "says": "still, `v` 0 within 0.000000001 m/s",
+          "of": "v[Load]@last",
+          "expect": "0",
+          "tol": "0.000000001"
+        },
+        {
+          "says": "and where it was laid, `q` 0 within 0.000000001 m",
+          "of": "q[Load]@last",
+          "expect": "0",
+          "tol": "0.000000001"
+        }
+      ],
+      "exit": 0
+    },
+    {
+      "says": "With the drum 1 mm further from the layshaft, the second stage's pitch circles no longer meet, and `involve check` and `involve run` refuse the scene (exit 65), naming the coupling and the distance",
+      "replace": [
+        "\"position\": [0, 0.05, 0.3]",
+        "\"position\": [0, 0.051, 0.3]"
+      ],
+      "commands": [
+        {
+          "args": [
+            "check"
+          ],
+          "output": [
+            "coupling \"second\" (Layshaft to Drum)",
+            "meets neither r_a + r_b = 0.025 m (outside) nor |r_b - r_a| = 0.015 m (inside)"
+          ]
+        },
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT"
+          ],
+          "output": [
+            "coupling \"second\" (Layshaft to Drum)"
+          ]
+        }
+      ],
+      "exit": 65
+    }
+  ]
+}

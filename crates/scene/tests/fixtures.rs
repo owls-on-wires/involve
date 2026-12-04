@@ -2227,8 +2227,8 @@ fn a_coupling_raises_the_version_written() {
 /// runner's with a runner or a `bears_on`, the twist's with a twist, else
 /// 1.8.0's); each one whose file is Involve's written form (the golden
 /// runs, the smoke subset) is written back to its own bytes.  The scenes
-/// with one are rung U.1's seven ladder cases, written as the coupling's
-/// version.  The digest of every written form, printed, is the rung's
+/// with one are rung U.1's seven ladder cases and rung U.8's docs example
+/// `14-gearbox`, written as the coupling's version.  The digest of every written form, printed, is the rung's
 /// before-and-after record (`runners_leave_every_scene_before_them_
 /// byte_identical`'s digest, the same at the rung's parent and after it,
 /// covers the same scenes).
@@ -2309,10 +2309,13 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
         all.hex()
     );
     with.sort();
+    // rung U.8: the docs example 14-gearbox is the eighth, a scene written for 1.12.0
+    let mut want = coupling_cases();
+    want.push("14-gearbox".to_string());
+    want.sort();
     assert_eq!(
-        with,
-        coupling_cases(),
-        "the scenes with a coupling: rung U.1's seven ladder cases"
+        with, want,
+        "the scenes with a coupling: rung U.1's seven ladder cases and U.8's docs example"
     );
     assert!(
         own >= 58 && n > own,
