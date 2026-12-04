@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { RunSummary, SpringInfo } from "./api";
-import { CARRIED, COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, couplingSectionHtml, SPRING_MARK_STEP, carriedBy, carriers, columnColours, columnSections, cordRunners, elementKinds, hovered, runnerShown, sectionTitle, springMarkColour, springWords, twistShown, twistWords, twistsOf, unlisted } from "./components";
+import { CARRIED, COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, SPRING_MARK_STEP, carriedBy, carriers, columnColours, columnSections, cordRunners, elementKinds, hovered, runnerShown, sectionTitle, springMarkColour, springWords, twistShown, twistWords, twistsOf, unlisted } from "./components";
 import { runnersOf as runnersOfScene } from "./runner";
 import type { TwistInfo } from "./twist";
 import * as path from "node:path";
@@ -306,26 +306,30 @@ describe("the couplings, a section after Springs (rung U.7)", () => {
   });
 });
 
-// rung U.7: the Couplings section is not in index.html (the rung may not
-// change the page); main.ts lays `couplingSectionHtml` after the springs'
-// section.  It is the springs' markup with the couplings' ids and title,
-// so the two fold, count and list alike.
-describe("the Couplings section's markup (couplingSectionHtml)", () => {
+// rung U.7: the Couplings section is the springs' markup with the
+// couplings' ids and title, so the two fold, count and list alike; rung U.9
+// wrote it into index.html after the springs' (U.7 laid it from the script)
+// and the page's titles name the couplings.
+describe("index.html's Couplings section", () => {
   const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8");
-  const springs = /<div class="section">\s*<h3 class="section-title"><button id="secSprings"[\s\S]*?<div id="springList" class="section-body"><\/div>\s*<\/div>/.exec(html);
-  it("is index.html's Springs section, its ids and title the couplings'", () => {
+  const section = (id: string, list: string) =>
+    new RegExp(`<div class="section">\\s*<h3 class="section-title"><button id="${id}"[\\s\\S]*?<div id="${list}" class="section-body"><\\/div>\\s*<\\/div>`).exec(html);
+  const springs = section("secSprings", "springList");
+  const couplings = section("secCouplings", "couplingList");
+  it("is index.html's Springs section, its ids and title the couplings', after it", () => {
     expect(springs, "index.html's Springs section found").not.toBeNull();
+    expect(couplings, "index.html's Couplings section found").not.toBeNull();
     const asCouplings = springs![0]
-      .replace(/>\s+</g, "><")
       .replaceAll("secSprings", "secCouplings")
       .replaceAll("springList", "couplingList")
       .replaceAll("springCount", "couplingCount")
       .replace("<span>Springs</span>", "<span>Couplings</span>");
-    expect(couplingSectionHtml()).toBe(asCouplings);
+    expect(couplings![0]).toBe(asCouplings);
+    expect(couplings!.index).toBeGreaterThan(springs!.index);
+    expect(html.match(/id="couplingList"/g)).toHaveLength(1);
   });
-  it("is not also in index.html, and the titles name the couplings after index.html's springs", () => {
-    expect(html).not.toContain("couplingList");
-    expect(html).toContain(`title="${COMPONENTS_TITLE.replace(", springs and couplings", " and springs")}"`);
-    expect(html).toContain(`title="${COMPONENTS_ICON_TITLE.replace(", couplings", "")}"`);
+  it("and the page's titles name the couplings", () => {
+    expect(html).toContain(`<h2 id="componentsTitle" title="${COMPONENTS_TITLE}">`);
+    expect(html).toContain(`title="${COMPONENTS_ICON_TITLE}"`);
   });
 });

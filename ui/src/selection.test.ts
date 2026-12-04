@@ -12,7 +12,6 @@ import { READOUT_HINT, SELECTION_KINDS, clearWords, clickSelection, eventSelecti
 import type { RunEvent } from "./api";
 import type { EventMark } from "./eventmark";
 import { TAP_PIXELS } from "./keys";
-import { couplingSectionHtml } from "./components";
 
 const body = (index: number): Selection => ({ kind: "body", index });
 const cable = (index: number): Selection => ({ kind: "cable", index });
@@ -49,10 +48,9 @@ describe("the selection: a kind and an index", () => {
     expect(SELECTION_KINDS).toEqual(["body", "cable", "spring", "coupling"]);
     expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList", "couplingList"]);
     expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings", "secCouplings"]);
-    // each id one of index.html's, or of the Couplings section main.ts
-    // lays after the springs' (components.ts; rung U.7): the section a
-    // selection unfolds
-    const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8") + couplingSectionHtml();
+    // each id one of index.html's (the Couplings section's there since
+    // rung U.9): the section a selection unfolds
+    const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8");
     for (const k of SELECTION_KINDS) {
       expect(html, kindSection(k).list).toContain(`id="${kindSection(k).list}"`);
       expect(html, kindSection(k).head).toContain(`id="${kindSection(k).head}"`);
