@@ -1790,3 +1790,100 @@ fn the_runners_section_states_its_rules() {
     }
     println!("Runners: its rules stated; Proved by names {cases:?}, K.3's tests and the example");
 }
+
+/// `docs/model.md`'s section `title`, its heading to the next, flattened.
+fn section(text: &str, title: &str) -> String {
+    let at = text
+        .find(&format!("\n## {title}\n"))
+        .unwrap_or_else(|| panic!("docs/model.md has its section {title:?}"));
+    let rest = &text[at + 1..];
+    let sec = &rest[..rest[3..].find("\n## ").map_or(rest.len(), |e| e + 3)];
+    sec.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Rung U.8 (1.12.0): "Couplings" states the law, the band, the loss
+/// booked in `slide`, self-locking as the bound's consequence, the chain
+/// rule, the held train's indeterminacy and what is refused, and its
+/// Proved-by names the seven coupling ladder cases (every case
+/// `tests/ladders/coupling_*`, read from the folder), U.3's and U.4's unit
+/// tests of the rows, the event's and the design check's tests and the
+/// docs example with its derivation; "The energy balance" says `slide`
+/// holds the mesh's loss.
+#[test]
+fn the_couplings_section_states_its_rules() {
+    let page = page();
+    let text = prose(&page);
+    let flat = section(text, "Couplings");
+    for said in [
+        "**The law.** The coupling holds `q_b - ratio q_a = d`, with `d` within the band \
+         `[-backlash / 2, backlash / 2]`, centred where the coupling is laid",
+        "**The band.** The coupling is one row of the step",
+        "Inside the band the row is open: `lam` is zero and `d` moves freely",
+        "At a backlash of zero the row is the equality `d = 0` at every step",
+        "**The loss, in `slide`.**",
+        "its bound `c |ratio lam|` with `c = 1 / eta - 1`",
+        "`body_a` receives `2 - 1 / eta` of `body_b`'s power",
+        "The loss's work is booked in the energy record's `slide`",
+        "**Self-locking is a consequence, not a flag.**",
+        "**The chain rule.**",
+        "`T_out = T_in eta_1 eta_2 / |ratio_1 ratio_2|`",
+        "**A held train is statically indeterminate.**",
+        "a stage's own `coupling_force` is one admissible split; the totals (the output torque, \
+         the speed, the loss) are determinate",
+        "**What is refused.**",
+    ] {
+        assert!(
+            flat.contains(said),
+            "docs/model.md's \"Couplings\" does not say {said:?}"
+        );
+    }
+    let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
+    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.starts_with("coupling_"))
+        .collect();
+    cases.sort();
+    assert_eq!(cases.len(), 7, "the seven coupling ladder cases: {cases:?}");
+    for name in cases.iter().map(|c| format!("`tests/ladders/{c}/`")).chain(
+        [
+            "`every_ladder_case_holds`",
+            // U.3: the band's row
+            "`a_coupling_at_backlash_zero_is_the_equality_and_takes_no_least_norm_direction`",
+            "`a_couplings_jacobian_blocks_are_their_rows_central_difference_in_each_piece`",
+            "`a_coupling_rack_written_slide_first_is_the_same_mesh`",
+            "`a_couplings_row_is_in_the_rescues_sig_and_fixed_reach`",
+            // U.4: the loss row
+            "`a_couplings_loss_rows_bound_is_c_times_the_ratio_times_lc_and_its_lc_column_its_central_difference`",
+            "`a_lossy_coupling_back_drives_at_two_less_one_over_eta_and_drives_at_eta`",
+            "`a_coupling_of_efficiency_at_most_one_half_holds_a_still`",
+            "`a_couplings_loss_rides_on_bs_coordinate_scaled_by_one_over_the_ratio_where_a_is_given`",
+            "`a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load`",
+            // the energy walk, the event, the design check
+            "`the_energy_balance_holds_on_every_ladder_case`",
+            "`the_energy_balance_holds_on_every_docs_example`",
+            "`coupling_band_is_one_event_a_reversal_and_none_at_backlash_zero`",
+            "`a_coupling_band_crossing_is_one_event_row`",
+            "`a_rack_not_across_its_pinion_is_refused_by_the_coupling_class`",
+            "`a_self_locking_mesh_driven_from_its_b_side_is_warned_by_the_coupling_class`",
+            // the example
+            "`docs/examples/14-gearbox/claims.json`",
+            "`the_gearboxs_operating_point_is_derived_from_its_scene`",
+        ]
+        .map(String::from),
+    ) {
+        assert!(
+            proved.contains(&name),
+            "docs/model.md's \"Couplings\" does not name {name} in its Proved by"
+        );
+    }
+    let energy = section(text, "The energy balance");
+    assert!(
+        energy.contains("`slide` (lost to joint friction and to a coupling's mesh"),
+        "docs/model.md's \"The energy balance\" does not say `slide` holds the mesh's loss"
+    );
+    println!(
+        "Couplings: its rules stated; Proved by names {cases:?}, U.3's and U.4's tests, the \
+         event, the design check and the example; the energy balance books the mesh in slide"
+    );
+}

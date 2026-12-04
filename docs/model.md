@@ -889,6 +889,169 @@ stiffness and the damping refused by name past their bounds),
 `the_method_loss_on_the_spring_cases` (rung E.5: the step's own loss on
 the five cases, the energy record's balance, first order in the step).
 
+## Couplings
+
+A coupling (`tendons.couplings[]`, rung U.2 of 1.12.0) says that one
+joint turns another: two gears, a rack and its pinion, a worm and its
+wheel, a stage of a gear train. It joins `body_a`'s joint coordinate,
+`q_a`, to `body_b`'s, `q_b`: each body a `hinge`, a `driven` hinge or a
+`slide`, its coordinate the angle or the travel about or along its own
+axis relative to its parent, from the scene's pose. No teeth are
+modelled. The teeth decide three numbers, the ratio, the efficiency and
+the backlash; the scene states them, as the maker knows them from the
+gears they drew, and the mechanism is held to them.
+
+**The law.** The coupling holds `q_b - ratio q_a = d`, with `d` within
+the band `[-backlash / 2, backlash / 2]`, centred where the coupling is
+laid (the scene's pose). Its multiplier `lam` is the torque (N m, on a
+hinge) or the force (N, on a slide) the mesh puts on `body_b`; the
+reaction on `body_a` is `-ratio lam`. `ratio` is `q_b` per `q_a`,
+signed: two gears meshing outside turn opposite ways. It may be typed,
+on two hinges or two slides, or derived from the pitch radii, which is
+how a maker who drew the gears knows it:
+
+- two hinges on parallel axes with `pitch_radius_a` and
+  `pitch_radius_b`: `-(r_a / r_b)` meshing outside, at the centre
+  distance `r_a + r_b`, and `+(r_a / r_b)` inside (a ring gear), at
+  `|r_b - r_a|`, each sign turned over when the axes point opposite
+  ways;
+- a hinge and a slide (a rack and its pinion): the hinge's pitch radius
+  alone, the metres of rack a radian, its sign from the side of the
+  pinion the rack lies on (a typed `ratio` there is refused).
+
+A pose the pitch radii do not fit (the axes' distance neither their
+sum nor their difference, or a rack's pitch line off the pinion's
+circle, within the share `mesh_fit` of `docs/limits.md`) is refused,
+naming the coupling and the distance it found.
+
+**The band.** The coupling is one row of the step, with `lam` its
+unknown beside the stops' and the friction's, in the same solve. Inside
+the band the row is open: `lam` is zero and `d` moves freely, the teeth
+apart. At an edge it seats and holds, as a stop seats ("Stops"), with
+`lam` of the sign that keeps `d` in the band. At a backlash of zero the
+row is the equality `d = 0` at every step. It is one row and not two
+stops because two stops at zero backlash would hold the same rate
+twice, a singular step. Teeth that meet across the band take the
+kinetic energy their closing speed had, as a stop's catch does, and the
+band books nothing: it shows in the energy record's `balance` (the
+energy walk names that catch).
+
+**The loss, in `slide`.** An `efficiency` eta in `(0, 1]` (default
+one) is a friction in the mesh: on `body_a`'s coordinate, in the box
+form of a joint's friction ("Friction at a joint"), its bound
+`c |ratio lam|` with `c = 1 / eta - 1`, moving with the torque the mesh
+passes. Driving from `body_a`, `body_a`'s torque is `ratio lam (1 + c)`,
+so eta of its power reaches `body_b`. Driven back from `body_b`,
+`body_a` receives `2 - 1 / eta` of `body_b`'s power, a little less than
+eta (by `(1 - eta)^2 / eta`), so the order of the two
+bodies matters for a lossy mesh: a worm is `body_a`. Where `body_a` is
+given by a drive (an angle table or a velocity), the loss rides on
+`body_b`'s coordinate instead, its bound scaled by one over the ratio,
+and the drive supplies the loss, as a free `body_a`'s torque would. The loss's work is booked in the
+energy record's `slide`, with the joints' friction ("The energy
+balance"), and each coupling's own share is `tendon.npz`'s
+`coupling_loss`. A new account would have changed the record every run
+writes, so the mesh's loss joins the account the joints' friction
+already keeps.
+
+This is the lossy gear of Modelica's standard library (a Coulomb
+friction whose bound is proportional to the torque passed) on the step's
+own friction rows. A textbook spur mesh loses about the same either way;
+here the back share is `2 - 1 / eta`, within `(1 - eta)^2 / eta` of it.
+A textbook worm passes `tan L / tan (L + phi)` forward (L its lead
+angle, phi its friction angle, `mu = tan phi`) and locks at `L <= phi`,
+where its forward efficiency is `(1 - mu^2) / 2`, a little under one
+half; here the line is one half exactly, so a worm whose stated
+efficiency falls between the two locks here and would just back-drive
+in the textbook's form.
+
+**Self-locking is a consequence, not a flag.** At eta of one half or
+less, `2 - 1 / eta` is not positive: driven back from `body_b`, the
+mesh's friction on `body_a` can take all `body_b` pushes with, and its
+stick holds `body_a` still under any load on `body_b`, the coupling
+holding `body_b` with it. A worm that cannot be back-driven is a
+coupling of such an efficiency with the worm as `body_a`. The design
+check warns when a self-locking mesh's only drive is on `body_b`'s side
+("The design check", `coupling`).
+
+**The chain rule.** Couplings chain: the `body_b` of one may be the
+`body_a` of the next, a gear train, each stage its own row. Along a
+chain the ratios multiply, `q_c = ratio_2 ratio_1 q_a`, and so do the
+efficiencies, driving forward. At a steady speed the output torque is
+the input times the efficiencies over the ratio's size,
+`T_out = T_in eta_1 eta_2 / |ratio_1 ratio_2|`, and the mesh's loss is
+`(1 / (eta_1 eta_2) - 1)` times the output power
+(`docs/examples/14-gearbox/`, whose README derives each). Couplings
+that close a cycle over the bodies (two on one pair included) are
+refused: a closed loop is a later capability.
+
+**A held train is statically indeterminate.** A chain of lossy stages
+held still (a self-locking train with its load on it) can be held by
+any split of the holding between its stages within their bounds. The
+step takes the textbook's split, the stage nearest the load holding it,
+and where no stage holds with room to spare (the first step from rest,
+a stage exactly at its bound) the least-norm one. So in a held lossy
+chain a stage's own `coupling_force` is one admissible split; the
+totals (the output torque, the speed, the loss) are determinate, and
+those are what a claim reads.
+
+**What is refused.** The reader refuses by name (exit 65,
+`scene-format.md`'s rules): a coupling whose body has no joint
+coordinate (a `fixed` body), both ends on one body, joints on different
+parents (a planetary train's moving carrier), both ends given by a
+drive, couplings that close a cycle, a ratio of zero or past its bounds
+(`RATIO`), an efficiency outside `(0, 1]`, a negative backlash, a typed
+`ratio` beside a pitch radius or on a rack, and a pose the radii do not
+fit. The design check's `coupling` class refuses a rack whose slide is
+not across its pinion's axis, and warns on a self-locking mesh driven
+only from `body_b`'s side.
+
+**What a run writes.** `tendon.npz` has each coupling's
+`coupling_force` (N m or N, `lam` above, on `body_b`), `coupling_d` (the
+relative coordinate less its value at the lay, in `body_b`'s units) and
+`coupling_loss` (J, its share of `slide`), named by `meta.couplings`; a
+run with no coupling writes none of them, nor the meta's key. A
+reversal that takes the backlash up the other way is a `coupling_band`
+event ("The events"). The viewer draws a coupling as its pitch circles,
+or a rack's pitch line, turning with the bodies, and names it with its
+ratio, its torque and its band under the pointer. The scene crate's
+writer raises the version it writes for a scene with a coupling to the
+format's newest (`scene-format.md`).
+
+Proved by: `every_ladder_case_holds` (the seven coupling cases:
+`tests/ladders/coupling_arm/`, `tests/ladders/coupling_backdrive/`,
+`tests/ladders/coupling_backlash/`, `tests/ladders/coupling_hoist/`,
+`tests/ladders/coupling_rack/`, `tests/ladders/coupling_train/`,
+`tests/ladders/coupling_worm/`),
+`a_coupling_at_backlash_zero_is_the_equality_and_takes_no_least_norm_direction`,
+`a_couplings_jacobian_blocks_are_their_rows_central_difference_in_each_piece`,
+`a_coupling_rack_written_slide_first_is_the_same_mesh`,
+`a_couplings_row_is_in_the_rescues_sig_and_fixed_reach` (rung U.3: the
+band's row),
+`a_couplings_loss_rows_bound_is_c_times_the_ratio_times_lc_and_its_lc_column_its_central_difference`,
+`a_lossy_coupling_back_drives_at_two_less_one_over_eta_and_drives_at_eta`,
+`a_coupling_of_efficiency_at_most_one_half_holds_a_still`,
+`a_couplings_loss_rides_on_bs_coordinate_scaled_by_one_over_the_ratio_where_a_is_given`,
+`a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load`
+(rung U.4: the loss row),
+`the_energy_balance_holds_on_every_ladder_case`,
+`the_energy_balance_holds_on_every_docs_example`,
+`a_coupling_is_refused_by_name`,
+`a_couplings_numbers_are_held_to_their_bounds`,
+`a_coupling_raises_the_version_written`,
+`a_coupling_run_writes_its_columns_named_by_the_meta`,
+`coupling_band_is_one_event_a_reversal_and_none_at_backlash_zero`,
+`a_coupling_band_crossing_is_one_event_row` (the event),
+`a_rack_not_across_its_pinion_is_refused_by_the_coupling_class`,
+`a_self_locking_mesh_driven_from_its_b_side_is_warned_by_the_coupling_class`
+(the design check),
+`a_coupling_scene_alone_and_its_run_answer_the_same_couplings` (the
+viewer's couplings, `ui/e2e/coupling.spec.ts` drawing and naming them),
+`docs/examples/14-gearbox/claims.json` (a motor through a two-stage
+reduction to a drum lifting a load: the output torque, the speed and
+the loss) and
+`the_gearboxs_operating_point_is_derived_from_its_scene`.
+
 ## Twisted segments
 
 A cord's segment may be twisted (1.9.0): its length is then the helix a
