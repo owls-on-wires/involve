@@ -64,7 +64,7 @@ each hinge carries, which is what its row asks.
 | a load that runs its gear backwards, slowed by the mesh's loss | none | `coupling_backdrive` | runs |
 | a train of three gears: its speed and its torque | none | `coupling_train` | runs |
 | a four-bar linkage: a crank turning a rocker through a coupler | none | `fourbar` | runs |
-| a crank and slider (a piston) | the closed loop | `crank_slider` | waits for the closed loop |
+| a crank and slider (a piston) | none | `crank_slider` | runs |
 | a parallelogram linkage whose top stays level | none | `parallelogram` | runs |
 | a scissor lift raised by an actuator at its foot | none | `scissor_lift` | runs |
 | a toggle clamp, its force growing as the links straighten | none | `toggle_clamp` | runs |

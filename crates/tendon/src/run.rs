@@ -46,6 +46,11 @@ pub struct Run {
     /// whose model has no coupling, so such a run holds and writes what it
     /// did before.
     pub couplings: Vec<CouplingFrame>,
+    /// The pins' and slots' reactions at every frame (rung W.3,
+    /// goal-v1.13.0's item 5; [`pin_frame`]), one a frame beside `frames`;
+    /// empty for a run whose model has no pin or slot, so such a run holds
+    /// and writes what it did before.
+    pub pins: Vec<Vec<f64>>,
     /// The steps whose couplings' loss [`LossBook`] booked at the step's
     /// end force over the whole step's move, the solver having halved or
     /// split the step into parts (rung U.5: summary.md says how many, only
@@ -378,6 +383,43 @@ impl LossBook {
     }
 }
 
+/// The pins' and slots' reactions at the solver's committed state (rung
+/// W.3, goal-v1.13.0's item 5): three numbers a loop in the model's order
+/// (`Model::loops`, `meta.pins`: every pin, then every slot), the world
+/// force (N; x, y, z) the loop's multipliers put on its `body_a` at its
+/// point, `Loop::force` of the committed `lp` (`lp_1 t1 + lp_2 t2` a pin,
+/// `lp m` a slot); its negative is on `body_b`.  tendon.npz's `pin_force`.
+#[must_use]
+pub fn pin_frame(sol: &Solver) -> Vec<f64> {
+    let joints = sol.model.tree.at(&sol.q);
+    let mut out = Vec::with_capacity(3 * sol.model.loops.len());
+    let mut row = 0;
+    for lp in &sol.model.loops {
+        let n = lp.rows();
+        let lam = sol.lp.get(row..row + n).unwrap_or(&[]);
+        out.extend(lp.force(&joints, lam));
+        row += n;
+    }
+    out
+}
+
+/// tendon.npz's meta key `pins` (rung W.3): the names of `pin_force`'s
+/// column triples, each loop's scene `name` in the model's order; None for
+/// a model without a pin or a slot.
+fn pins_meta(sol: &Solver) -> Option<(String, Json)> {
+    has_loop(sol).then(|| {
+        let names = sol.model.loops.iter().map(|l| Json::Str(l.name.clone()));
+        ("pins".to_string(), Json::Array(names.collect()))
+    })
+}
+
+/// Whether the model has a pin or a slot (rung W.3): `pin_force` and the
+/// meta's `pins` are written only then.
+#[must_use]
+pub fn has_loop(sol: &Solver) -> bool {
+    !sol.model.loops.is_empty()
+}
+
 /// Whether the model has a coupling (rung U.5): the couplings' arrays
 /// and meta key are written only then.
 #[must_use]
@@ -530,8 +572,9 @@ pub fn prepare(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<P
 /// The frames a run keeps beside `TState` for the elements only some
 /// models have ([`Prepared::run`]): each kept only where the model has
 /// one, so every other run allocates and holds nothing more - the twisted
-/// segments' (rung J.4), the runners' (rung K.6) and the couplings' (rung
-/// U.5, their losses booked at every step by `book`).
+/// segments' (rung J.4), the runners' (rung K.6), the couplings' (rung
+/// U.5, their losses booked at every step by `book`) and the pins' and
+/// slots' reactions (rung W.3).
 struct Extra {
     twisted: bool,
     running: bool,
@@ -539,6 +582,7 @@ struct Extra {
     twists: Vec<TwistFrame>,
     runners: Vec<RunnerFrame>,
     couplings: Vec<CouplingFrame>,
+    pins: Vec<Vec<f64>>,
     book: LossBook,
 }
 
@@ -554,6 +598,7 @@ impl Extra {
             twists: Vec::with_capacity(cap(twisted)),
             runners: Vec::with_capacity(cap(running)),
             couplings: Vec::with_capacity(cap(coupled)),
+            pins: Vec::with_capacity(cap(has_loop(sol))),
             book: LossBook::new(sol),
         }
     }
@@ -568,6 +613,11 @@ impl Extra {
         }
         if self.coupled {
             self.couplings.push(coupling_frame(sol, &self.book));
+        }
+        // (rung W.3: the model's loops are the solver's, so `has_loop` is asked here rather
+        // than kept, a fourth flag past clippy's three)
+        if has_loop(sol) {
+            self.pins.push(pin_frame(sol));
         }
     }
 }
@@ -700,6 +750,7 @@ impl Prepared {
             twists: extra.twists,
             runners: extra.runners,
             couplings: extra.couplings,
+            pins: extra.pins,
             loss_split: extra.book.split,
             traj,
             traj_meta,
@@ -713,7 +764,8 @@ impl Prepared {
 /// scene=sc.path)`), its keys in the Python's order, then, on a run with a
 /// spring, `springs` (rung E.3), on a run with a twisted segment,
 /// `twists` (rung J.4), on a run with a runner, `runners` (rung K.6), and
-/// on a run with a coupling, `couplings` (rung U.5).
+/// on a run with a coupling, `couplings` (rung U.5), and on a run with a
+/// pin or a slot, `pins` (rung W.3).
 pub fn tendon_meta(sol: &Solver) -> Json {
     let md = &sol.model;
     let s = |v: String| Json::Str(v);
@@ -822,5 +874,9 @@ pub fn tendon_meta(sol: &Solver) -> Json {
             Json::Array(md.couplings.iter().map(|c| s(c.name.clone())).collect()),
         ));
     }
+    // the pins and slots (rung W.3, goal-v1.13.0's item 5): the names of `pin_force`'s column
+    // triples, each loop's scene `name` in the model's order (every pin, then every slot),
+    // after `couplings` and only on a run with one, so every other run's meta is as it was
+    meta.extend(pins_meta(sol));
     Json::Object(meta)
 }

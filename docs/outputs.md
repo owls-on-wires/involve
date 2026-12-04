@@ -113,10 +113,22 @@ coupling's `coupling_loss` at the step's end force over the whole step
 any); on every other step the losses add up to the record's mesh loss to
 the bit.
 
+A run with a pin or a slot (`tendons.pins[]`, `tendons.slots[]`: a loop
+of parts closed by joining a point of one to a point or a line of
+another; `docs/scene-format.md`) adds one array after those, and a run
+without one writes neither it nor `meta.pins`:
+
+| Array | Shape | What it is |
+|---|---|---|
+| `pin_force` | F x 3 loops | the force the pin or the slot puts on its `body_a` at its point, in the world (N; x, y, z, three columns a loop), its negative on `body_b`: a pin's lies in the plane normal to its `axis` (the pin holds the two points together in that plane only), a slot's along the normal to its line in that plane; 0 at frame 0 (no step has solved it yet) |
+
+`meta.pins` names the column triples, each pin's and slot's `name`, every
+pin in the scene's order, then every slot.
+
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
 `scene`, then, in a run with a spring, `springs`, in a run with a
-twisted segment, `twists`, in a run with a runner, `runners`, and in a
-run with a coupling, `couplings`.
+twisted segment, `twists`, in a run with a runner, `runners`, in a run
+with a coupling, `couplings`, and in a run with a pin or a slot, `pins`.
 
 The viewer shows the quantities some of these arrays hold, over the
 run: a cord's tension, a moving body's coordinate and speed, a drive, a

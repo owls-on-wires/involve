@@ -25,6 +25,9 @@
 //!   (`RUNNER_FIELDS`, named by `meta.runners`) are the K.0 §4 laws on the
 //!   columns beside them, and a runner at its track's end is one
 //!   `runner_end` event a spell.
+//! - rung W.3 (1.13.0), in the fast tier: a pin run's column (`PIN_FIELDS`,
+//!   `pin_force`, named by `meta.pins`) is the pin's reaction, in the plane
+//!   normal to its axis and the crank-slider's at its dead centre.
 //!
 //! The arrays of trajectory.npz and tendon.npz are held to the bit by
 //! `golden.rs` (the 58 golden runs' digests) and `smoke.rs` (the committed
@@ -1370,5 +1373,122 @@ fn a_coupling_band_crossing_is_one_event_row() {
         docs.contains(&format!("\n{row}\n")),
         "docs/outputs.md's coupling_band row is not this run's: {row}"
     );
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+// ---- rung W.3 (1.13.0's item 5, by the owner's ruling on W.3's first attempt): a pin's column ----
+
+/// Rung W.3's column through the binary, on `crank_slider` (a crank turned
+/// two turns at the steady rate omega by its angle table, a rod on its end
+/// pinned to a slider on a frictionless line through the crank's axis).
+/// tendon.npz ends with `pin_force` (the output crate's `PIN_FIELDS`), F x 3,
+/// after `energy` and nothing else, its triple named `rod_slider` by
+/// `meta.pins`, the meta's last key, and the page that documents tendon.npz
+/// lists it.  The column against what the run holds of it:
+///
+/// - frame 0 is 0: no step has solved the multipliers yet;
+/// - at every frame the force lies in the plane normal to the pin's axis
+///   (the pin's two rows are the only directions it has): its component
+///   along the axis is rounding, at most 4 eps of its size;
+/// - at the last frame the crank is at its top dead centre (the table's
+///   end, 2 turns, asserted from the scene), where the slider, alone on its
+///   line, is pushed back by the pin alone: the force on the rod along the
+///   line is -`m_s` x'' = `m_s` omega^2 r (1 + r / l) (the slider's place r
+///   cos(th) + sqrt(l^2 - r^2 sin^2(th)) twice differentiated at th = 0),
+///   within twice the step's first-order scale `m_s` omega^3 r (1 + r / l)
+///   h (the ladder's `CrankSlider` holds the order itself; x''' is 0 at the
+///   dead centre, so the error there is smaller still).
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the laws the doc states (h, r, l, t, f, z), beside the arrays' own names"
+)]
+fn a_pin_run_writes_its_column_named_by_the_meta() {
+    let root = involve_testkit::repo_root();
+    let scene = root.join("tests/ladders/crank_slider/scene.json");
+    let out = scratch("pin-column");
+    run_unchecked(&scene, &out);
+    let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+    let h = number_at(&sc, &["tendons", "settings", "step"]);
+    let r = number_at(&sc, &["bodies", "3", "position", "0"]);
+    let l = number_at(&sc, &["tendons", "pins", "0", "point_a", "0"]);
+    let ms = number_at(&sc, &["bodies", "4", "mass"]);
+    let (t1, th1) = (
+        number_at(&sc, &["drives", "0", "angle", "1", "0"]),
+        number_at(&sc, &["drives", "0", "angle", "1", "1"]),
+    );
+    let omega = th1 / t1;
+    let turns = th1 / std::f64::consts::TAU;
+    assert!(
+        (turns - turns.round()).abs() <= 1e-12,
+        "the table ends at a dead centre: {turns} turns"
+    );
+    let axis: Vec<f64> = (0..3)
+        .map(|k| number_at(&sc, &["tendons", "pins", "0", "axis", &k.to_string()]))
+        .collect();
+    let line: Vec<f64> = (0..3)
+        .map(|k| number_at(&sc, &["bodies", "4", "axis", &k.to_string()]))
+        .collect();
+    let src = std::fs::read_to_string(root.join("crates/output/src/tendon.rs")).unwrap();
+    let (fields, count) = output_list(&src, "PIN_FIELDS");
+    assert_eq!(fields.len(), count);
+    let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+    let files = z.files();
+    let n = files.len();
+    assert_eq!(files[n - count..], fields[..], "{files:?}");
+    assert_eq!(
+        files[n - count - 1],
+        "energy",
+        "after the fifteen fields, no other element"
+    );
+    let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let Json::Object(kv) = &meta else {
+        panic!("{meta:?}")
+    };
+    assert_eq!(kv.last().map(|x| x.0.as_str()), Some("pins"));
+    assert_eq!(
+        meta.get("pins"),
+        Some(&Json::Array(vec![Json::Str("rod_slider".into())]))
+    );
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    let section = &docs[docs.find("## tendon.npz").unwrap()..docs.find("## events.csv").unwrap()];
+    for a in &fields {
+        assert!(
+            section.contains(&format!("`{a}`")),
+            "docs/outputs.md does not list `{a}`"
+        );
+    }
+    let (_, t) = npz_col(&mut z, "t");
+    let nf = t.len();
+    let (shape, f) = npz_col(&mut z, "pin_force");
+    assert_eq!(shape, [nf, 3]);
+    assert!(
+        f[..3].iter().all(|x| x.to_bits() == 0),
+        "frame 0: {:?}",
+        &f[..3]
+    );
+    let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+    let worst = (0..nf)
+        .map(|i| {
+            let fi = &f[i * 3..i * 3 + 3];
+            let size = dot(fi, fi).sqrt();
+            if size > 0.0 {
+                dot(fi, &axis).abs() / size
+            } else {
+                0.0
+            }
+        })
+        .fold(0.0_f64, f64::max);
+    println!("the force along the pin's axis: at most {worst:e} of its size");
+    assert!(worst <= 4.0 * f64::EPSILON, "{worst:e}");
+    let along = dot(&f[(nf - 1) * 3..], &line);
+    let want = ms * omega * omega * r * (1.0 + r / l);
+    let tol = 2.0 * ms * omega.powi(3) * r * (1.0 + r / l) * h;
+    println!(
+        "at the top dead centre (t = {}): the force on the rod along the line {along} N against \
+         m_s omega^2 r (1 + r / l) = {want} N, within {tol:e}",
+        t[nf - 1]
+    );
+    assert!((along - want).abs() <= tol, "{along} against {want}");
     let _ = std::fs::remove_dir_all(&out);
 }

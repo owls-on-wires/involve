@@ -22,7 +22,10 @@
 //! those, [`COUPLING_FIELDS`]: `coupling_force`, `coupling_d` and
 //! `coupling_loss` (F x couplings), its columns named by the meta's
 //! `couplings`; a run without one writes none of them (no golden run has a
-//! coupling).
+//! coupling).  A run with a pin or a slot (rung W.3, goal-v1.13.0's item 5)
+//! adds, after those, [`PIN_FIELDS`]: `pin_force` (F x 3 loops), its column
+//! triples named by the meta's `pins`; a run without one writes none (no
+//! golden run has a pin).
 
 use std::io::{Seek, Write};
 use std::path::Path;
@@ -80,6 +83,13 @@ pub const RUNNER_FIELDS: [&str; 3] = ["runner_z", "runner_friction", "runner_nor
 /// and the energy its mesh's loss has taken since t = 0 (J), a column a
 /// coupling in the scene's order (`meta.couplings`, each its `name`).
 pub const COUPLING_FIELDS: [&str; 3] = ["coupling_force", "coupling_d", "coupling_loss"];
+
+/// The pins' and slots' array (rung W.3, goal-v1.13.0's item 5), after
+/// [`COUPLING_FIELDS`], written only when the run has a pin or a slot: the
+/// world force (N) each loop's multipliers put on its `body_a`, three
+/// columns a loop (x, y, z), its negative on `body_b`, in the model's order
+/// (`meta.pins`, each its `name`: every pin, then every slot).
+pub const PIN_FIELDS: [&str; 1] = ["pin_force"];
 
 /// A coupling array at one frame (rung U.5): `k` one of
 /// [`COUPLING_FIELDS`].
@@ -223,6 +233,19 @@ pub fn write_tendon<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
                 data.extend_from_slice(coupling_field(f, k));
             }
             let shape = vec![run.couplings.len(), width];
+            z.add(k, &Array::F64 { shape, data: &data })?;
+        }
+    }
+    // the pins' and slots' array (rung W.3) only where the run has one (`Run::pins`): every
+    // other run's bytes hold
+    if !run.pins.is_empty() {
+        for k in PIN_FIELDS {
+            let width = run.pins.first().map_or(0, Vec::len);
+            let mut data = Vec::with_capacity(run.pins.len() * width);
+            for f in &run.pins {
+                data.extend_from_slice(f);
+            }
+            let shape = vec![run.pins.len(), width];
             z.add(k, &Array::F64 { shape, data: &data })?;
         }
     }

@@ -9194,14 +9194,13 @@ impl Case for CouplingTrain {
 // Every linkage below lies in one plane, each hinge turning about its pins' axis, and each case
 // reads its angles and heights in the loop's own frame ([`Plane`]: the axis, a line of the
 // mechanism, their cross product), so its derivation is the same under the invariance motion
-// (`the_red_loop_cases_derive_the_same_moved`).  Each case holds its read poses off the dead
+// (`the_loop_cases_derive_the_same_moved`).  Each case holds its read poses off the dead
 // points W.0's measure finds (sigma_free over `sqrt(eps_p / L)`, [`singular_bound`]) where a
 // closed form gives it.  Since rung W.2 the reader reads `pins` and `slots`; since rung W.3 the
-// step holds their rows (`involve_tendon::loops`), and four cases run green.  The crank-slider
-// runs too, but its reaction is read from tendon.npz's `pin_force`, a column goal-v1.13.0's
-// item 5 writes: until then its read fails naming it, which is what `RED` expects of it (rung
-// Q.7's output row), and the reaction's first order through two turns is held in process by
-// `crates/tendon/tests/crank_slider.rs`.
+// step holds their rows (`involve_tendon::loops`), and the five cases run green, the
+// crank-slider's reaction read from tendon.npz's `pin_force` (rung W.3's second attempt, the
+// owner's ruling: the column goal-v1.13.0's item 5 names, written with the rows); its first
+// order through two turns is held in process too, by `crates/tendon/tests/crank_slider.rs`.
 
 /// How far apart a pin's two points may lie at the scene's pose (m): the
 /// scenes' coordinates are written to 17 digits from their link lengths,
@@ -9795,12 +9794,11 @@ impl Case for FourBar {
 /// section 4: `lp_1 t1 + lp_2 t2`, the multipliers on the pin's two rows).
 /// Read from tendon.npz's `pin_force`, three columns a pin (x, y, z) in the
 /// order of the meta's `pins` (as `coupling_force` is read by `couplings`,
-/// rung U.5): goal-v1.13.0's item 5 writes the columns, and the rung that
-/// does may name them otherwise, this reader moving with it.
+/// rung U.5), written since rung W.3 (goal-v1.13.0's item 5).
 fn pin_force(out: &Out, name: &str, i: usize) -> [f64; 3] {
-    // the array first, so a run that does not write it yet fails naming it, as
-    // [`Out::array`] does trajectory.npz's (`RED`'s third column, rung W.3: the step has the
-    // reaction, tendon.npz's column is goal-v1.13.0's item 5)
+    // the array first, so a run that does not write it fails naming it, as [`Out::array`] does
+    // trajectory.npz's (`RED`'s third column; the crank-slider waited on it at rung W.3's
+    // first attempt)
     let Some(a) = out.run.arrays.get("pin_force") else {
         panic!("tendon.npz has no pin_force")
     };
@@ -9832,8 +9830,8 @@ fn jet_sqrt(a: Jet) -> Jet {
 
 // goal-v1.13.0's fields (rung W.1): tendons.pins[] = {"name": "rod_slider", "body_a": "Rod",
 // "point_a": the rod's far end, "body_b": "Slider", "point_b": its origin, "axis": [0, -1, 0]},
-// the pin closing crank, rod and slide; since rung W.3 it runs, its read waiting for tendon.npz's
-// pin_force (RED).
+// the pin closing crank, rod and slide; green since rung W.3, its reaction read from tendon.npz's
+// pin_force.
 /// Q.0's row 18 (rung Q.3; rung W.1 to W.0's derivation and the owner's
 /// ruling 5 (a)), "a crank and slider" (a piston): `Crank`, a driven hinge
 /// on an angle table (half a turn at the constant rate omega), carries
@@ -9881,10 +9879,11 @@ fn jet_sqrt(a: Jet) -> Jet {
 /// span L is (l / L) cos(psi), psi the rod's angle off the line, cos(psi)
 /// at least sqrt(1 - r^2 / l^2) over the stroke, so its least singular value
 /// is 0.6984 against `sqrt(eps_p / L)` = 3.92e-3 (L = 0.065 m), which the
-/// derive asserts.  On `RED` since rung W.3 for its read alone: the run
-/// holds the loop, and its reaction waits for tendon.npz's `pin_force`
-/// (goal-v1.13.0's item 5); `crates/tendon/tests/crank_slider.rs` holds the
-/// reaction's ratio in process meanwhile, over the scene's two turns.
+/// derive asserts.  Green since rung W.3, its reaction read from
+/// tendon.npz's `pin_force` (goal-v1.13.0's item 5, written with the rows
+/// by the owner's ruling on W.3's first attempt);
+/// `crates/tendon/tests/crank_slider.rs` holds the reaction's ratio in
+/// process too, over the scene's two turns.
 struct CrankSlider;
 
 /// The crank-slider's setting, read from its scene ([`CrankSlider`]).
@@ -14664,6 +14663,11 @@ const CORNERS: &[(&str, &str)] = &[
         "the jaw's travel table, rows a second apart from 0 to 5 s, the links jumping with it \
          as the pin holds them (rung W.3, `corners`)",
     ),
+    (
+        "crank_slider",
+        "the crank's angle table, rows at 0 and 4 s, the rod and the slider jumping with it as \
+         the pin holds them (rung W.3, `corners`)",
+    ),
 ];
 
 /// A drum's angle table in T1, a row every 1e-4 s.
@@ -17041,8 +17045,9 @@ const CAPABILITIES: [&str; 11] = [
 /// pattern not used again).
 // rung G.3b's RED (a case that ran and failed a row) emptied at J.3; rung Q.2: three columns, the
 // coupling's four (rung U.1: renamed coupling_*, and three more, seven; rung U.3 took three off,
-// rung U.4 the last four, so the coupling waits for nothing); rung Q.3: the closed loop's five (rung W.3 took four off, the crank-slider moved to wait for
-// tendon.npz's pin_force beside the joint reactions' output row); rung Q.4: the screw joint's two (refused
+// rung U.4 the last four, so the coupling waits for nothing); rung Q.3: the closed loop's five (rung W.3 took them off: four with the rows, the crank-slider,
+// which waited beside the joint reactions' output row on tendon.npz's pin_force, with the
+// column); rung Q.4: the screw joint's two (refused
 // naming the kind, `screw`) and the torsion spring's two; rung Q.5: contact between patches' five,
 // the snap-fit's capability two of CAPABILITIES joined by " and " (it waits for both; the reader
 // refuses the first it meets, `scenario` before `tendons`); rung Q.6: a law between two coordinates'
@@ -17070,7 +17075,6 @@ const RED: &[(&str, &str, &str)] = &[
     ("ratchet_clicks", "a law between two coordinates", "tendons.laws"),
     ("belt_ratio", "the belt", ".closed"),
     ("belt_slip", "the belt", ".closed"),
-    ("crank_slider", "the closed loop", "pin_force"),
     ("chain_reactions", "joint reactions", "reaction_force"),
     ("pin_friction", "joint reactions", ".pin"),
     ("conical_pendulum", "a joint of more than one axis", "ball"),
@@ -17952,19 +17956,32 @@ fn a_law_s_profile_is_its_table_s_hermite() {
 /// motions equals its derivation on the scene as written, to
 /// [`MOVED_DERIVATION`] of the value (or of the tolerance, for a value of
 /// zero), as the Static and Convergence tiers hold it of a moved run once
-/// the case runs.  `moved` is pure, so this holds while the cases are on
-/// [`RED`] and no run is made: a derivation that read world x and z (Q.3's
-/// did) fails here, by case and quantity, before the green rung meets it.
+/// the case runs.  `moved` is pure, so this held while the cases were on
+/// [`RED`] and no run was made: a derivation that read world x and z (Q.3's
+/// did) failed here, by case and quantity, before the green rung met it.
+/// Since rung W.3 none is on `RED` (asserted), and the cases walked are
+/// every case whose scene has a pin or a slot (read from the scenes, so a
+/// loop case added later is walked too; five at W.3, asserted not fewer).
 #[test]
-fn the_red_loop_cases_derive_the_same_moved() {
-    let loops: Vec<&str> = RED
+fn the_loop_cases_derive_the_same_moved() {
+    assert!(
+        !RED.iter().any(|r| r.1 == "the closed loop"),
+        "rung W.3 took the closed loop's cases off RED: {RED:?}"
+    );
+    let loops: Vec<&str> = CASES
         .iter()
-        .filter(|r| r.1 == "the closed loop")
-        .map(|r| r.0)
+        .map(|c| c.name())
+        .filter(|name| {
+            let p = folder(name).join("scene.json");
+            p.exists() && {
+                let t = read_json(&p);
+                ["pins", "slots"]
+                    .iter()
+                    .any(|k| t.get("tendons").and_then(|td| td.get(k)).is_some())
+            }
+        })
         .collect();
-    // rung W.3: four of the five left RED, their tiers' moved runs holding them; the
-    // crank-slider waits for its reaction's column (tendon.npz's `pin_force`, item 5)
-    assert_eq!(loops, ["crank_slider"], "the closed loop's case on RED");
+    assert!(loops.len() >= 5, "the closed loop's five cases: {loops:?}");
     for name in loops {
         let case = CASES
             .iter()
