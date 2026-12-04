@@ -10405,8 +10405,9 @@ impl Scissor {
 /// arms' angle, and the force grows as the arms lie down.  The free
 /// Jacobian (four hinges, four rows) is least at the last hold, 0.1039
 /// against `sqrt(eps_p / L)` = 2.84e-3 over the span L = 0.1237 m (W.0's
-/// section 8, by its probe: a 4 x 4 has no closed form the derive could
-/// hold, so this one is the design check's to compute, rung W.1's report).
+/// section 8, by its probe: a 4 x 4 with no closed form; since rung W.3 the
+/// derive computes it at each hold's closed pose and asserts the margin,
+/// [`scissor_least_sigma`], W.1's verify minor note 4).
 ///
 /// Static (step-free): the drive holds the loop still at each hold, so the
 /// force is the static one; the height held as [`CrankSlider`]'s place,
@@ -10426,6 +10427,19 @@ impl Case for ScissorLift {
     fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
         let s = Scissor::of(scene);
         let tol = newton_tol_of(scene);
+        // the free Jacobian's margin at each hold (rung W.3; W.1's verify, minor note 4): the
+        // arms' four hinges against the pins' four rows, the foot given, at the closed pose
+        let (least, span) = scissor_least_sigma(scene, &s);
+        assert!(
+            least > singular_bound(span),
+            "scissor_lift: a hold at a dead point: sigma_free {least}, under sqrt(eps_p / L) = {}",
+            singular_bound(span)
+        );
+        println!(
+            "scissor_lift: span {span:.4} m, least sigma_free over the holds {least:.4}, \
+             sqrt(eps_p / L) = {:.3e}",
+            singular_bound(span)
+        );
         let m = mass(scene, &s.top.0);
         s.holds
             .iter()
@@ -10463,6 +10477,104 @@ impl Case for ScissorLift {
             })
             .collect()
     }
+}
+
+/// The least singular value of a symmetric matrix's square root, the
+/// least eigenvalue of `a` (n x n, symmetric) by Jacobi's rotations
+/// (cyclic, to the off-diagonal's 1e-30 of the trace's square), its root.
+#[expect(
+    clippy::many_single_char_names,
+    clippy::needless_range_loop,
+    reason = "Jacobi's rotation, its indices and quantities named as in Golub and Van Loan's 8.5"
+)]
+fn least_root_eigen(mut a: Vec<Vec<f64>>) -> f64 {
+    let n = a.len();
+    let trace: f64 = (0..n).map(|i| a[i][i]).sum();
+    for _ in 0..100 {
+        let off: f64 = (0..n)
+            .flat_map(|i| (0..n).filter(move |&j| j != i).map(move |j| (i, j)))
+            .map(|(i, j)| a[i][j] * a[i][j])
+            .sum();
+        if off <= 1e-30 * trace * trace {
+            break;
+        }
+        for p in 0..n {
+            for q in p + 1..n {
+                if a[p][q] == 0.0 {
+                    continue;
+                }
+                let theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q]);
+                let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
+                let t = if theta == 0.0 { 1.0 } else { t };
+                let (c, s) = (1.0 / (t * t + 1.0).sqrt(), t / (t * t + 1.0).sqrt());
+                for k in 0..n {
+                    let (akp, akq) = (a[k][p], a[k][q]);
+                    a[k][p] = c * akp - s * akq;
+                    a[k][q] = s * akp + c * akq;
+                }
+                for k in 0..n {
+                    let (apk, aqk) = (a[p][k], a[q][k]);
+                    a[p][k] = c * apk - s * aqk;
+                    a[q][k] = s * apk + c * aqk;
+                }
+            }
+        }
+    }
+    (0..n)
+        .map(|i| a[i][i])
+        .fold(f64::INFINITY, f64::min)
+        .max(0.0)
+        .sqrt()
+}
+
+/// The scissor's free Jacobian's least singular value over its holds, and
+/// the span L it is scaled by (rung W.3; W.0-derive's section 8, W.1's
+/// verify minor note 4): at each hold the pose with the pins closed
+/// ([`closed_pose`]), the pins' rows over the arms' hinges ([`CornerPin`]'s
+/// rates, each hinge's column over L), J^T J's least eigenvalue's root
+/// ([`least_root_eigen`]).  A 4 x 4 with no closed form, computed so its
+/// margin over `sqrt(eps_p / L)` is held rather than cited.
+fn scissor_least_sigma(scene: &Json, s: &Scissor) -> (f64, f64) {
+    let (names, links) = links(scene);
+    let pins = corner_pins(scene, &names, &links);
+    let (given, _) = given_motions(scene, &names);
+    let arms: Vec<usize> = (0..links.len())
+        .filter(|&j| links[j].kind == "hinge" && pins.iter().any(|p| p.coords(&links).contains(&j)))
+        .collect();
+    let ps = loop_pins(scene);
+    let arm_names: Vec<&str> = arms.iter().map(|&j| names[j].as_str()).collect();
+    let span = loop_span(scene, &arm_names, &ps);
+    let least = s
+        .holds
+        .iter()
+        .map(|&(t, _)| {
+            let coords = closed_pose(&links, &pins, &given, &arms, t);
+            let j: Vec<Vec<f64>> = pins
+                .iter()
+                .flat_map(|p| {
+                    let cols: Vec<[f64; 3]> = arms
+                        .iter()
+                        .map(|&f| {
+                            let mut e = vec![0.0; links.len()];
+                            e[f] = 1.0 / span;
+                            p.gap_rate(&links, &coords, &e)
+                        })
+                        .collect();
+                    [0, 1].map(|k| cols.iter().map(|c| dot(p.t[k], *c)).collect::<Vec<f64>>())
+                })
+                .collect();
+            let n = arms.len();
+            let a: Vec<Vec<f64>> = (0..n)
+                .map(|x| {
+                    (0..n)
+                        .map(|y| j.iter().map(|r| r[x] * r[y]).sum())
+                        .collect()
+                })
+                .collect();
+            least_root_eigen(a)
+        })
+        .fold(f64::INFINITY, f64::min);
+    (least, span)
 }
 
 /// A toggle clamp laid in the plane (Q.0's row 21): two links of length L
