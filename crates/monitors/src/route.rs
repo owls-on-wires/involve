@@ -44,7 +44,9 @@
 //!   its `sigma_s` = sqrt(`eps_p` / L), or the step's Newton direction
 //!   least-norm with a loop row present; one event a spell.  Found by the
 //!   solver at the clock step it begins (`involve_tendon::solver::LoopWatch`),
-//!   at that step's time, and taken at the next output frame; on its first
+//!   at that step's time, and taken at the next output frame, or, when the
+//!   run fails or stops before one, at the run's closing call (the watch's
+//!   `closing`, which judges nothing else); on its first
 //!   loop's `body_a`, its values `pins` (the loop's pins' and slots' names,
 //!   `|`-joined, the model's order), `sigma`, `bound` (`sigma_s`) and
 //!   `least_norm` (True when the step took a least-norm direction).
@@ -300,6 +302,11 @@ impl RouteMonitor {
             });
         }
         self.loop_seen = sol.loop_watch.spells.len();
+        // the run's closing call (rung W.4, attempt 4: ended early with spells since its last
+        // frame): no frame, so nothing else is judged at it
+        if sol.loop_watch.closing {
+            return self.events.len() - new0;
+        }
         for ((c, gc), sg) in md.cables.iter().zip(&ev.geo).zip(&ev.segs) {
             let nm = c.name.as_str();
             for (k, n) in c.nodes.iter().enumerate() {
@@ -1408,5 +1415,66 @@ mod tests {
                 assert!(f.2 > bound, "a tenth of a radian from the flat pose: {f:?}");
             }
         }
+    }
+
+    /// Rung W.4, attempt 4 (its verifier's defect 1): a spell found at a
+    /// step after the run's last output frame is the run's event when the
+    /// run ends there.  The `parallelogram` change point of
+    /// [`loop_singular_is_one_event_through_a_change_point`], stopped by the
+    /// step hook at the step its spell begins (between two frames, asserted):
+    /// the run is stopped, no frame follows, and the event is there, at that
+    /// step's time, through the run's closing call; nothing else is judged
+    /// at it (the closing call's events are the spells alone).
+    #[test]
+    fn a_spell_after_the_last_frame_is_the_stopped_runs_event() {
+        const TABLE: &str = r#""angle": [[0, 0], [1, -0.7853981633974483], [2, 0.39269908169872414], [3, 0.7853981633974483]]"#;
+        let sc = ladder("parallelogram", |t| {
+            assert!(t.contains(TABLE), "the case's table");
+            t.replace(TABLE, r#""angle": [[0, 0], [1, 2]]"#)
+                .replace(r#""duration": 3"#, r#""duration": 1"#)
+        });
+        let rate = sc.scenario.output_rate;
+        let mut mon = RouteMonitor::new(&sc).unwrap();
+        let mut frames = Vec::new();
+        let mut at = None;
+        let run = involve_tendon::prepare(&sc, None, None).unwrap().run(
+            &mut |sol, last| {
+                let before = mon.events.len();
+                mon.check(sol, 0.0, last);
+                frames.push((sol.t, sol.loop_watch.closing, mon.events.len() - before));
+            },
+            &mut |sol| {
+                if sol.loop_watch.spells.is_empty() {
+                    return None;
+                }
+                at = Some(sol.t);
+                Some("the spell began".into())
+            },
+        );
+        let Some(t) = at else { panic!("no spell") };
+        println!("stopped at {t} s; calls {frames:?}");
+        let stopped = run.stopped.as_ref().map(|s| s.t);
+        assert_eq!(stopped, Some(t), "the run stopped at the spell's step");
+        // between frames: the step is not on the output grid
+        assert!(((t * rate).round() / rate - t).abs() > 1e-9, "{t}");
+        let ev: Vec<&Event> = mon
+            .events
+            .iter()
+            .filter(|e| e.monitor == "loop_singular")
+            .collect();
+        assert_eq!(ev.len(), 1, "{:?}", mon.events);
+        assert_eq!(ev[0].t.to_bits(), t.to_bits());
+        assert_eq!(ev[0].place(), "Coupler");
+        // the closing call is the last, past every frame, and brought the spell alone
+        let Some(&(tc, closing, new)) = frames.last() else {
+            panic!("no call")
+        };
+        assert!(
+            closing && new == 1 && tc.to_bits() == t.to_bits(),
+            "{frames:?}"
+        );
+        assert!(frames[..frames.len() - 1].iter().all(|f| !f.1 && f.0 < t));
+        assert!(!run.solver.loop_watch.closing, "reset after the call");
+        assert_eq!(mon.events.len(), 1, "{:?}", mon.events);
     }
 }

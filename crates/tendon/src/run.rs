@@ -576,7 +576,9 @@ pub fn run(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<Run, 
 /// `check`), `last` true at the run's last frame (never at the first, as in
 /// the Python, even when the run has no other).  A run that stops keeps the
 /// frames it has: the frame the step failed on is neither checked nor
-/// recorded.
+/// recorded.  One more call, no frame, where a run with a closed loop ends
+/// early with `loop_singular` spells found at its steps since its last
+/// frame (rung W.4): the watch's `closing` set through it, `last` true.
 ///
 /// # Errors
 ///
@@ -745,6 +747,8 @@ impl Prepared {
         extra.push(&solver);
         let mut error = None;
         let mut stopped = None;
+        // the loop spells (rung W.4) the last `on_frame` saw
+        let mut spells_seen = solver.loop_watch.spells.len();
         for f in 1..=nfr {
             // the frame's time from its index (rung S.1), which the solver's clock lands on
             let t_frame = f as f64 / rate;
@@ -776,6 +780,7 @@ impl Prepared {
                 break;
             }
             on_frame(&solver, f == nfr);
+            spells_seen = solver.loop_watch.spells.len();
             traj.push(solver.traj_frame());
             frames.push(solver.tstate());
             extra.push(&solver);
@@ -788,6 +793,16 @@ impl Prepared {
                 });
                 break;
             }
+        }
+        // a run ended early (an error, or a stop between frames) with loop spells found at its
+        // steps since its last frame (rung W.4, attempt 4): one closing call of `on_frame`, no
+        // frame, flagged on the watch so the monitor takes only the spells (`ran_out`'s
+        // precedent: an event found at a step is the run's even when no frame follows it); a
+        // run with no pin or slot has no spell and no such call
+        if (error.is_some() || stopped.is_some()) && solver.loop_watch.spells.len() > spells_seen {
+            solver.loop_watch.closing = true;
+            on_frame(&solver, true);
+            solver.loop_watch.closing = false;
         }
         // the nodes' slides' energy terms (rung P.2), where any node slid
         let nt = solver.node_terms;

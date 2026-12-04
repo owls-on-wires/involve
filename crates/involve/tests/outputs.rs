@@ -1704,3 +1704,82 @@ fn a_change_point_is_one_loop_singular_row() {
     );
     let _ = std::fs::remove_dir_all(&out);
 }
+
+/// Rung W.4, attempt 4 (its verifier's defect 1) through the binary: the
+/// `toggle_clamp` ladder case with its jaw driven past the straight pose
+/// (two links of length l from the hinge at the origin, the jaw laid at x0:
+/// straight at 2 l - x0, read from the scene) in a second, at an output
+/// rate of 10.  The step fails just past the dead point, between two
+/// frames; events.csv still has its one `loop_singular` row, on Link2
+/// naming the jaw's pin, between two frames (the second never reached), and
+/// the row is the same, to the byte, as the run's at an output rate of
+/// 400 (whose frames are on the same clock steps): the spell is the step's,
+/// not the frame's.
+#[test]
+fn a_spell_found_after_the_last_frame_is_written_when_the_run_fails() {
+    const TABLE: &str = r#""angle": [[0, 0], [1, 0], [2, 0.0022773890159075052], [3, 0.0022773890159075052], [4, 0.002848093713929956], [5, 0.002848093713929956]]"#;
+    const COARSE: u32 = 10;
+    const FINE: u32 = 400;
+    // how far past the straight pose the table drives the jaw, a share of its travel there
+    const PAST: f64 = 1.15;
+    let root = involve_testkit::repo_root();
+    let text = std::fs::read_to_string(root.join("tests/ladders/toggle_clamp/scene.json")).unwrap();
+    assert!(text.contains(TABLE) && text.contains(r#""output_rate": 100"#));
+    let d = loads(&text).unwrap();
+    let l = (0..3)
+        .map(|i| number_at(&d, &["bodies", "3", "position", &i.to_string()]).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    let x0 = number_at(&d, &["bodies", "4", "position", "0"]);
+    let straight = 2.0 * l - x0;
+    println!("links {l} m, jaw at {x0} m: straight at a travel of {straight} m");
+    let out = scratch("loop-singular-fails");
+    std::fs::create_dir_all(&out).unwrap();
+    let row = |rate: u32| {
+        let t = text
+            .replace(
+                TABLE,
+                &format!(r#""angle": [[0, 0], [1, {}]]"#, PAST * straight),
+            )
+            .replace(r#""duration": 5"#, r#""duration": 1"#)
+            .replace(
+                r#""output_rate": 100"#,
+                &format!(r#""output_rate": {rate}"#),
+            );
+        let scene = out.join(format!("past-{rate}.json"));
+        std::fs::write(&scene, &t).unwrap();
+        let dir = out.join(format!("run-{rate}"));
+        let (code, stdout) = involve(&[
+            "run",
+            "--quiet",
+            "--no-check",
+            scene.to_str().unwrap(),
+            "--out",
+            dir.to_str().unwrap(),
+        ]);
+        assert_ne!(code, 0, "the step past the dead point fails: {stdout}");
+        let events = std::fs::read_to_string(dir.join("events.csv")).unwrap();
+        let rows: Vec<String> = events
+            .lines()
+            .filter(|l| l.split(',').nth(1) == Some("loop_singular"))
+            .map(String::from)
+            .collect();
+        assert_eq!(rows.len(), 1, "rate {rate}: {events}");
+        let summary = std::fs::read_to_string(dir.join("summary.md")).unwrap();
+        (rows[0].clone(), summary)
+    };
+    let (coarse, summary) = row(COARSE);
+    let t: f64 = coarse.split(',').next().unwrap().parse().unwrap();
+    // the last frame before the spell, and the next, which the run never reached
+    let last = (t * f64::from(COARSE)).floor() / f64::from(COARSE);
+    println!("rate {COARSE}: {coarse} (frames at {last} s and every 1/{COARSE} s)");
+    assert!(
+        coarse.contains(",loop_singular,Link2,pins=jaw sigma=") && t > last + 1e-9,
+        "{coarse}"
+    );
+    assert!(summary.contains("loop_singular x 1"), "{summary}");
+    let (fine, _) = row(FINE);
+    println!("rate {FINE}: {fine}");
+    assert_eq!(coarse, fine);
+    let _ = std::fs::remove_dir_all(&out);
+}

@@ -4869,6 +4869,13 @@ pub struct LoopWatch {
     active: Vec<bool>,
     /// Every spell so far, in the order found.
     pub spells: Vec<LoopSpell>,
+    /// Set by [`crate::run::Prepared::run`] for its one closing call of
+    /// `on_frame` when the run ends early (an error, or a stop between
+    /// frames) with spells found since its last frame (rung W.4, attempt 4:
+    /// the toggle driven into its dead point stopped between two frames and
+    /// its spell, found at a step, was lost): that call is no frame, and a
+    /// monitor reading it takes only the spells.  False through the run.
+    pub closing: bool,
 }
 
 impl LoopWatch {
@@ -4970,6 +4977,7 @@ impl LoopWatch {
             active: vec![false; sets.len()],
             sets,
             spells: Vec::new(),
+            closing: false,
         }
     }
 
