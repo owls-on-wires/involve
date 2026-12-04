@@ -9388,8 +9388,10 @@ impl Screw {
 ///   the load lifts at p w / (2 pi).
 ///
 /// Static: read at three quarters of the run, the lift steady (the
-/// transient's time constant, the screw's inertia over the motor's slope
-/// `T_s` / `w0`, is a few hundredths of a second at the scene's numbers).
+/// transient's time constant, I / (`T_s` / `w0`), the screw's inertia
+/// about its axis over the motor's slope, is about 0.012 s at the scene's
+/// numbers, 2e-5 / (0.05 / 30), the load's reflected inertia m (p / (2
+/// pi))^2 adding 2e-7 kg m^2 to I; rung Q.5: Q.4's verify, minor note 3).
 /// Tolerances: the static tier's `newton_tol`, a force on the load, carried
 /// through the thread onto the torque (p / (2 pi eta) times it), onto the
 /// speed by the motor's slope, and onto the efficiency as the torque's
