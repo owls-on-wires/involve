@@ -690,4 +690,29 @@ pub(crate) mod tests {
         let m = Model::new(&linkage(&dragged), None).unwrap();
         assert!(m.fric.iter().any(|f| f.drag > 0.0 && f.mu <= 0.0));
     }
+
+    /// A slot whose axis lies along its line has no direction normal to
+    /// both, so no row: refused by name at its axis (W.2's verify note 4:
+    /// the reader takes it, both vectors being non-zero; rung W.3's build
+    /// refuses it).  The slot's `axis` is made its own `line_dir`, as the
+    /// scene's text has it.
+    #[test]
+    fn a_slot_whose_axis_is_along_its_line_is_refused() {
+        let along = |t: String| {
+            let s = slot();
+            let line = &s[s.find("\"line_dir\": ").unwrap()..s.find(", \"axis\"").unwrap()];
+            let dir = line.trim_start_matches("\"line_dir\": ");
+            let made = s.replace("\"axis\": [0, -1, 0]", &format!("\"axis\": {dir}"));
+            assert_ne!(made, s);
+            t.replace(&s, &made)
+        };
+        let msg = refused(&along);
+        println!("{msg}");
+        assert!(
+            msg.starts_with(
+                "tendons.slots[0](guide).axis: expected an axis across the slot's line"
+            ) && msg.contains("along line_dir"),
+            "{msg}"
+        );
+    }
 }

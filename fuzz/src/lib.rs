@@ -69,8 +69,13 @@ pub fn scratch(target: &str) -> PathBuf {
 /// and renamed is the fifth) with a fixed body beside them, so an edit
 /// reaches the loops' reader, each of their refusals (a body missing or
 /// with no coordinate on its chain, both one body, a zero `axis` or
-/// `line_dir`, a name twice, a gap at the pose, a loop past `PINS`) and the
-/// model's refusal of a pin and a slot.
+/// `line_dir`, a name twice, a gap at the pose, a loop past `PINS`) and,
+/// since rung W.3, the loops' rows and their start refusals: the four-bar
+/// builds and steps, the linkage as given is refused as a redundant pin
+/// (`tab` and `knee` closing one loop, the pair named; its hinges were
+/// given an inertia at W.3 so it gets past the model's mass check to the
+/// loops), and an edit tilting the four-bar's rocker hinge is a spatial
+/// loop.
 #[must_use]
 pub fn seeds() -> &'static [(PathBuf, Json)] {
     static SEEDS: OnceLock<Vec<(PathBuf, Json)>> = OnceLock::new();
@@ -108,7 +113,8 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
             // ratio and by pitch radii, each with a loss
             ladders().join("coupling_train/scene.json"),
             // rung W.2 (1.13.0): a loop closed by a pin, and a linkage of
-            // three pins and a slot, the loops' bound
+            // three pins and a slot, the loops' bound (rung W.3: with an
+            // inertia on its hinges, so the model reaches its loops)
             ladders().join("fourbar/scene.json"),
             smoke().join("../../crates/scene/tests/fixtures/loop_scene.json"),
         ] {

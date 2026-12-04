@@ -2,8 +2,8 @@
  "involve_scene": 9,
  "bodies": [
   {"name": "Frame", "kind": "fixed"},
-  {"name": "Crank", "kind": "hinge", "position": [0, 0, 0], "axis": [0, -1, 0], "mass": 0.01},
-  {"name": "Rocker", "kind": "hinge", "position": [0.06, 0, 0], "axis": [0, -1, 0], "mass": 0.01},
+  {"name": "Crank", "kind": "hinge", "position": [0, 0, 0], "axis": [0, -1, 0], "mass": 0.01, "inertia": [[1e-06, 0, 0], [0, 1e-06, 0], [0, 0, 1e-06]]},
+  {"name": "Rocker", "kind": "hinge", "position": [0.06, 0, 0], "axis": [0, -1, 0], "mass": 0.01, "inertia": [[1e-06, 0, 0], [0, 1e-06, 0], [0, 0, 1e-06]]},
   {"name": "Slider", "kind": "slide", "position": [0.03, 0, 0.1], "axis": [1, 0, 0], "mass": 0.01},
   {"name": "Tab", "kind": "fixed", "position": [0.03, 0, 0.04], "parent": "Crank"}
  ],
