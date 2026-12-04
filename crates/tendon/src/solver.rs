@@ -6788,4 +6788,83 @@ mod tests {
             assert!(code == 0 || reach[2] > 0.0);
         }
     }
+
+    /// The rack of `tests/ladders/coupling_rack` written either way round
+    /// (rung U.3, attempt 1's verifier's finding: the slide-first form, a
+    /// slide a and a hinge b given `pitch_radius_b`, which U.2's reader
+    /// takes, was refused): the slide-first rho is the pinion-first one's
+    /// inverse from the same pose, and the two runs of the motor are one
+    /// motion, the rack's travel `-r q_P` in both, to the solve's
+    /// tolerance on the row (`newton_tol` gam, in each form's own b units).
+    #[test]
+    fn a_coupling_rack_written_slide_first_is_the_same_mesh() {
+        const R: f64 = 0.01;
+        const M_RACK: f64 = 0.2;
+        let rack = |first: &str, second: &str, key: &str| {
+            let text = format!(
+                r#"{{"involve_scene": 8,
+                 "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                            {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
+                            {{"name": "Pinion", "kind": "hinge", "position": [0, 0, {R}], "axis": [0, 1, 0],
+                              "mass": 0.01, "inertia": [[2e-6, 0, 0], [0, 2e-6, 0], [0, 0, 2e-6]]}},
+                            {{"name": "Rack", "kind": "slide", "axis": [1, 0, 0], "mass": {M_RACK}}}],
+                 "drives": [{{"body": "Pinion", "type": "motor", "stall_torque": 0.01, "noload_speed": 50}}],
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                                         "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                                   {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+                              "couplings": [{{"name": "mesh", "body_a": "{first}", "body_b": "{second}",
+                                              "{key}": {R}}}]}}}}"#
+            );
+            let sc = involve_scene::Scene::parse(&text, None).unwrap();
+            sc.validate().unwrap();
+            Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+        };
+        let mut fwd = rack("Pinion", "Rack", "pitch_radius_a");
+        let mut back = rack("Rack", "Pinion", "pitch_radius_b");
+        let (rf, rb) = (fwd.model.couplings[0].rho, back.model.couplings[0].rho);
+        // the pose: the pitch line (the slide's origin) lies R below the
+        // pinion's axis, n = u_P x e_R = y x x = -z, off = R, s = -1
+        assert!((rf + R).abs() <= 0.0, "pinion first: rho -r, {rf}");
+        assert!(
+            (rb - 1.0 / -R).abs() <= 0.0,
+            "slide first: rho -1 / r, {rb}"
+        );
+        fwd.advance(0.05).unwrap();
+        back.advance(0.05).unwrap();
+        let (p, s) = (fwd.model.couplings[0].a, fwd.model.couplings[0].b);
+        assert_eq!(
+            (back.model.couplings[0].a, back.model.couplings[0].b),
+            (s, p)
+        );
+        let tol = fwd.model.newton_tol;
+        // gam = h^2 / mmax, mmax the rack's mass (the pinion's 2e-6 kg m^2 the other)
+        let gam = fwd.model.h * fwd.model.h / M_RACK;
+        let travel = (fwd.q[s] - back.q[s]).abs();
+        let turn = (fwd.q[p] - back.q[p]).abs();
+        println!(
+            "rack either way: q_P {} and {} rad (|diff| {turn:e}), x_R {} and {} m (|diff| {travel:e}); \
+             newton_tol gam {:e}; {:?} / {:?}",
+            fwd.q[p],
+            back.q[p],
+            fwd.q[s],
+            back.q[s],
+            tol * gam,
+            fwd.counters,
+            back.counters
+        );
+        assert!(fwd.q[p] > 0.1, "the pinion turned");
+        assert!((fwd.q[s] - rf * fwd.q[p]).abs() <= tol * gam);
+        assert!((back.q[p] - rb * back.q[s]).abs() <= tol * gam);
+        // one motion: the travel within the row's tolerance in metres, the
+        // turn within it carried through the pitch radius (rad = m / r)
+        assert!(
+            travel <= tol * gam,
+            "the rack's travel differs by {travel:e} m"
+        );
+        assert!(
+            turn <= tol * gam / R,
+            "the pinion's turn differs by {turn:e} rad"
+        );
+    }
 }

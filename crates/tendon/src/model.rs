@@ -592,6 +592,34 @@ pub struct Coupling {
     pub lay: f64,
 }
 
+/// A rack's metres of slide per radian of its pinion, `s r`, with `s =
+/// -sign((p_s - c_h) . (u_h x e_s))` from the pose (`coupling_ratio`'s
+/// reading, below): `hinge` the pinion's frame, `slide` the rack's, `r`
+/// the pinion's pitch radius.  The pose's misfit, for the caller's refusal
+/// by name, when the rack's axis is not across the pinion's or its pitch
+/// line does not lie `r` from the pinion's axis within `MESH_FIT` (rung
+/// U.3, either end of the coupling the pinion).
+fn rack(hinge: &Frame, slide: &Frame, r: f64) -> Result<f64, String> {
+    use involve_geom::consts::MESH_FIT;
+    use involve_geom::num::{cross, norm};
+    let fits = |x: f64, w: f64| (x - w).abs() <= MESH_FIT * w;
+    let n = cross(hinge.axis, slide.axis);
+    if !fits(norm(n), 1.0) {
+        return Err(format!(
+            "the rack's axis is not across the pinion's (|u_h x e_s| = {})",
+            norm(n)
+        ));
+    }
+    let off = dot(sub(slide.p0, hinge.p0), n);
+    if !fits(off.abs(), r) {
+        return Err(format!(
+            "the rack's pitch line is {} m from the pinion's axis, its pitch radius {r} m",
+            off.abs()
+        ));
+    }
+    Ok(-off.signum() * r)
+}
+
 /// A coupling's rho from the scene's ratio or pitch radii and the pose
 /// (rung U.3; U.0's section 8, the owner's ruling 2 (a)): a `ratio` as
 /// written; two hinges on parallel axes, `-(r_a / r_b) sign(u_a . u_b)`
@@ -604,14 +632,16 @@ pub struct Coupling {
 /// length is the scene's pose's, q = 0 (each frame's `p0` and `axis`).  A
 /// pose whose geometry meets neither form within `MESH_FIT` of the radii
 /// is refused by name: the sign cannot be told from it, and the run of a
-/// mesh that does not meet would be another mechanism's.
+/// mesh that does not meet would be another mechanism's.  A slide a and a
+/// hinge b (the rack written slide first, `pitch_radius_b`) is the same
+/// pose's `s r_b` read the other way, rho = `1 / (s r_b)` radians a metre.
 fn coupling_ratio(
     c: &involve_scene::tendons::TendonCoupling,
     fa: &Frame,
     fb: &Frame,
 ) -> Result<f64, Error> {
     use involve_geom::consts::MESH_FIT;
-    use involve_geom::num::{cross, norm, scale};
+    use involve_geom::num::{norm, scale};
     use involve_scene::tendons::CouplingRatio;
     let refuse = |what: String| {
         Error::Scene(format!(
@@ -623,26 +653,20 @@ fn coupling_ratio(
     let fits = |x: f64, r: f64| (x - r).abs() <= MESH_FIT * r;
     match c.ratio {
         CouplingRatio::Given(r) => Ok(r),
+        // a rack either way round (U.2's reader takes both, `pitch_radius_a`
+        // on a hinge a or `pitch_radius_b` on a hinge b; attempt 1's
+        // verifier found the slide-first form refused here): the slide's
+        // metres a radian of the hinge is the same s r from the same pose,
+        // so a hinge a gives rho = s r_a (m / rad) and a hinge b its inverse
+        // 1 / (s r_b) (rad / m), the one mechanism written from either end
         CouplingRatio::Radii {
             a: Some(ra),
             b: None,
-        } => {
-            let n = cross(fa.axis, fb.axis);
-            if !fits(norm(n), 1.0) {
-                return Err(refuse(format!(
-                    "the rack's axis is not across the pinion's (|u_a x e_b| = {})",
-                    norm(n)
-                )));
-            }
-            let off = dot(sub(fb.p0, fa.p0), n);
-            if !fits(off.abs(), ra) {
-                return Err(refuse(format!(
-                    "the rack's pitch line is {} m from the pinion's axis, its pitch radius {ra} m",
-                    off.abs()
-                )));
-            }
-            Ok(-off.signum() * ra)
-        }
+        } => rack(fa, fb, ra).map_err(refuse),
+        CouplingRatio::Radii {
+            a: None,
+            b: Some(rb),
+        } => rack(fb, fa, rb).map(|s_r| 1.0 / s_r).map_err(refuse),
         CouplingRatio::Radii {
             a: Some(ra),
             b: Some(rb),
@@ -668,8 +692,8 @@ fn coupling_ratio(
                 )))
             }
         }
-        CouplingRatio::Radii { .. } => Err(refuse(
-            "the pitch radii given are neither a rack's (a's alone) nor a mesh's (both)".into(),
+        CouplingRatio::Radii { a: None, b: None } => Err(refuse(
+            "no pitch radius and no ratio (the reader takes one or the other)".into(),
         )),
     }
 }
