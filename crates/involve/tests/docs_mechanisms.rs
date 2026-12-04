@@ -1,0 +1,351 @@
+//! `docs/mechanisms.md`, "what Involve models" (goal-v1.11.0's item 5, rung
+//! Q.2): the catalogue of the mechanisms a maker prints, each row's state
+//! held to the ladder harness's own lists (ground rule 9: a page's facts
+//! come from the code).
+//!
+//! The lists are read from `crates/involve/tests/ladders.rs`'s text, as
+//! `files.rs` reads `RED`: `RED`'s rows (the case, the capability it waits
+//! for, the field its refusal names), one a line, and `CAPABILITIES`, the
+//! eleven words of the goal's item 1.  The live cases are the folders under
+//! `tests/ladders/` less `RED`'s (`every_ladder_case_holds` holds the folders
+//! and the harness's `CASES` equal, so the folders are the cases).
+//!
+//! The page has two tables: "The catalogue" (mechanism, capability, case or
+//! cases, state) and "The ladder's other cases" (case, what it holds,
+//! state).  [`mismatches`] lists every way the page and the lists differ;
+//! the page is right when it lists none.  The five mismatches, each shown
+//! by `the_check_fails_on_each_mismatch` on the real page changed one way:
+//!
+//! 1. a `RED` case missing from the page;
+//! 2. a live case missing from the page;
+//! 3. a name on the page that is no case (no folder under `tests/ladders/`);
+//! 4. a row's state not the lists' ("runs" for a live case, "waits for
+//!    {capability}" for a `RED` one);
+//! 5. a row's capability not the lists' (not one of `CAPABILITIES`; a
+//!    waiting row's not its `RED` row's; a running row's not "none").
+//!
+//! A case named twice, a waiting row naming more than one case, and a
+//! capability the page's "The capabilities" section does not name are
+//! mismatches too.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+fn root() -> PathBuf {
+    involve_testkit::repo_root()
+}
+
+fn read(rel: &str) -> String {
+    let p = root().join(rel);
+    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
+/// The string literals of a line of Rust, in order, their escapes undone
+/// (`files.rs`'s, copied: a test crate's helpers are its own).
+fn string_literals(line: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if c != '"' {
+            continue;
+        }
+        let mut s = String::new();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => s.extend(chars.next()),
+                '"' => break,
+                c => s.push(c),
+            }
+        }
+        out.push(s);
+    }
+    out
+}
+
+/// The lines of `ladders.rs` from `head` to the next line that is `];`,
+/// the head's own line left out.
+fn block<'a>(harness: &'a str, head: &str) -> Vec<&'a str> {
+    let at = harness
+        .find(head)
+        .unwrap_or_else(|| panic!("ladders.rs has no `{head}`"));
+    let rest = &harness[at..];
+    rest[..rest.find("\n];").expect("the list's end")]
+        .lines()
+        .skip(1)
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with("//"))
+        .collect()
+}
+
+/// What the harness says: `RED` (case -> capability), `CAPABILITIES`, and
+/// the folders under `tests/ladders/`.
+struct Lists {
+    red: BTreeMap<String, String>,
+    capabilities: Vec<String>,
+    folders: Vec<String>,
+}
+
+fn lists() -> Lists {
+    let harness = read("crates/involve/tests/ladders.rs");
+    let mut red = BTreeMap::new();
+    for line in block(&harness, "const RED: &[(&str, &str, &str)] = &[") {
+        let cols = string_literals(line);
+        assert_eq!(cols.len(), 3, "ladders.rs's RED: three columns: {line}");
+        red.insert(cols[0].clone(), cols[1].clone());
+    }
+    let capabilities: Vec<String> = block(&harness, "const CAPABILITIES: [&str; ")
+        .iter()
+        .flat_map(|l| string_literals(l))
+        .collect();
+    assert!(
+        capabilities.first().is_some_and(|c| c == "none"),
+        "CAPABILITIES starts with \"none\": {capabilities:?}"
+    );
+    let mut folders: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+        .unwrap()
+        .map(|e| e.unwrap())
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    folders.sort();
+    Lists {
+        red,
+        capabilities,
+        folders,
+    }
+}
+
+/// A table's rows under the page's `## {title}`: each row's cells, the
+/// header and the rule left out.
+fn table(page: &str, title: &str) -> Vec<Vec<String>> {
+    let head = format!("## {title}\n");
+    let at = page
+        .find(&head)
+        .unwrap_or_else(|| panic!("docs/mechanisms.md has no section {title:?}"));
+    let rest = &page[at + head.len()..];
+    let section = &rest[..rest.find("\n## ").unwrap_or(rest.len())];
+    section
+        .lines()
+        .filter(|l| l.starts_with("| "))
+        .skip(1)
+        .map(|l| {
+            l.trim_matches('|')
+                .split(" | ")
+                .map(|c| c.trim().to_string())
+                .collect()
+        })
+        .collect()
+}
+
+/// The case names a cell gives, each in backticks.
+fn names(cell: &str) -> Vec<String> {
+    cell.split('`')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_string)
+        .collect()
+}
+
+/// The state the lists give a case: "runs", or "waits for {capability}".
+fn state_of(l: &Lists, case: &str) -> String {
+    l.red
+        .get(case)
+        .map_or_else(|| "runs".to_string(), |c| format!("waits for {c}"))
+}
+
+/// Every way the page and the lists differ (the module's doc).
+fn mismatches(page: &str, l: &Lists) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    let mut named = |n: &str, out: &mut Vec<String>| {
+        *seen.entry(n.to_string()).or_default() += 1;
+        if !l.folders.iter().any(|f| f == n) {
+            out.push(format!(
+                "no case: the page names `{n}`, which is no folder under tests/ladders/"
+            ));
+            return false;
+        }
+        true
+    };
+    // the section's words, its line breaks read as spaces
+    let caps_section = table_free_section(page, "The capabilities")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for c in &l.capabilities {
+        if !caps_section.contains(c.as_str()) {
+            out.push(format!(
+                "capability: \"The capabilities\" does not name {c:?}"
+            ));
+        }
+    }
+    for row in table(page, "The catalogue") {
+        let [mechanism, capability, cases, state] = &row[..] else {
+            out.push(format!("a catalogue row of four cells: {row:?}"));
+            continue;
+        };
+        let cases = names(cases);
+        if cases.is_empty() {
+            out.push(format!("no case: {mechanism:?} names no case"));
+        }
+        let known: Vec<&String> = cases.iter().filter(|n| named(n, &mut out)).collect();
+        if !l.capabilities.contains(capability) {
+            out.push(format!(
+                "capability: {mechanism:?}'s {capability:?} is not one of CAPABILITIES"
+            ));
+        }
+        let red: Vec<&&String> = known.iter().filter(|n| l.red.contains_key(**n)).collect();
+        if red.len() > 1 || (!red.is_empty() && cases.len() > 1) {
+            out.push(format!(
+                "state: {mechanism:?} names a waiting case among others: one waiting case a row"
+            ));
+        }
+        for n in &known {
+            let want = state_of(l, n);
+            if *state != want {
+                out.push(format!(
+                    "state: {mechanism:?} says {state:?}, and `{n}`'s is {want:?}"
+                ));
+            }
+            let cap = l.red.get(*n).map_or("none", String::as_str);
+            if capability != cap {
+                out.push(format!(
+                    "capability: {mechanism:?} says {capability:?}, and `{n}`'s is {cap:?}"
+                ));
+            }
+        }
+    }
+    for row in table(page, "The ladder's other cases") {
+        let [case, _, state] = &row[..] else {
+            out.push(format!("an other-cases row of three cells: {row:?}"));
+            continue;
+        };
+        for n in names(case) {
+            if named(&n, &mut out) && *state != state_of(l, &n) {
+                out.push(format!(
+                    "state: `{n}` says {state:?}, and its is {:?}",
+                    state_of(l, &n)
+                ));
+            }
+        }
+    }
+    for f in &l.folders {
+        match (seen.get(f), l.red.contains_key(f)) {
+            (None, true) => out.push(format!("missing: RED's `{f}` is not on the page")),
+            (None, false) => out.push(format!("missing: the live case `{f}` is not on the page")),
+            (Some(k), _) if *k > 1 => out.push(format!("twice: `{f}` is named {k} times")),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A section's text, `## {title}` to the next `## `.
+fn table_free_section<'a>(page: &'a str, title: &str) -> &'a str {
+    let head = format!("## {title}\n");
+    let at = page
+        .find(&head)
+        .unwrap_or_else(|| panic!("docs/mechanisms.md has no section {title:?}"));
+    let rest = &page[at + head.len()..];
+    &rest[..rest.find("\n## ").unwrap_or(rest.len())]
+}
+
+/// The page lists every case, each in the state and with the capability
+/// the harness's lists give it.
+#[test]
+fn the_mechanisms_page_is_the_harness_s_lists() {
+    let l = lists();
+    let page = read("docs/mechanisms.md");
+    let m = mismatches(&page, &l);
+    let rows = table(&page, "The catalogue").len();
+    println!(
+        "docs/mechanisms.md: {rows} catalogue rows, {} cases, {} waiting (RED), {} mismatches",
+        l.folders.len(),
+        l.red.len(),
+        m.len()
+    );
+    assert!(
+        m.is_empty(),
+        "docs/mechanisms.md and the harness's lists differ:\n{}",
+        m.join("\n")
+    );
+}
+
+/// The check fails on each of the five mismatches (the module's doc), each
+/// made on the real page: a `RED` case's row taken out, a live case's row
+/// taken out, a case renamed to no case, a waiting row's state written
+/// "runs", and a waiting row's capability written as another.  Each must
+/// give a mismatch of its kind naming the case.
+#[test]
+fn the_check_fails_on_each_mismatch() {
+    let l = lists();
+    let page = read("docs/mechanisms.md");
+    let row_of = |case: &str| -> String {
+        page.lines()
+            .find(|line| line.starts_with("| ") && names(line).iter().any(|n| n == case))
+            .unwrap_or_else(|| panic!("the page has no row naming `{case}`"))
+            .to_string()
+    };
+    let (red, red_cap) = l.red.iter().next().expect("a RED case to test with");
+    let live = l
+        .folders
+        .iter()
+        .find(|f| !l.red.contains_key(*f))
+        .expect("a live case to test with");
+    let other_cap = l
+        .capabilities
+        .iter()
+        .find(|c| *c != red_cap && *c != "none")
+        .unwrap();
+    let red_row = row_of(red);
+    let cases: [(&str, String, String); 5] = [
+        (
+            "missing",
+            page.replace(&format!("{red_row}\n"), ""),
+            format!("RED's `{red}`"),
+        ),
+        (
+            "missing",
+            page.replace(&format!("{}\n", row_of(live)), ""),
+            format!("live case `{live}`"),
+        ),
+        (
+            "no case",
+            page.replace(&format!("`{live}`"), "`no_such_case`"),
+            "`no_such_case`".to_string(),
+        ),
+        (
+            "state",
+            page.replace(
+                &red_row,
+                &red_row.replace(&format!("waits for {red_cap} |"), "runs |"),
+            ),
+            format!("`{red}`"),
+        ),
+        (
+            "capability",
+            page.replace(
+                &red_row,
+                &red_row.replacen(&format!("| {red_cap} |"), &format!("| {other_cap} |"), 1),
+            ),
+            format!("`{red}`"),
+        ),
+    ];
+    for (kind, changed, says) in cases {
+        assert_ne!(changed, page, "the {kind} change changed nothing");
+        let m = mismatches(&changed, &l);
+        println!("{kind} ({says}): {m:?}");
+        assert!(
+            m.iter()
+                .any(|x| x.starts_with(&format!("{kind}:")) && x.contains(&says)),
+            "the page changed to a {kind} mismatch passes, or fails another way: {m:?}"
+        );
+    }
+}
