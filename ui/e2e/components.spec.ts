@@ -26,6 +26,12 @@
 // tube is hidden and shown with its cord's box (not drawn, not picked).
 // On the ladder's stroke (tests/ladders/twist_stroke/scene.json), run.
 //
+// Rung U.7 (1.12.0): `/api/nodes?couplings=1` reports the couplings, a
+// list of named objects, the spring's peer: a kind with a section of its
+// own after Springs, a row a coupling with show and hide, the hover tied
+// both ways.  On the ladder's gear train
+// (tests/ladders/coupling_train/scene.json), run.
+//
 // The root holds the spring fixture (fixtures/spring.json: two springs) as
 // a scene alone and run, and the shipped faults example run (cords, no
 // spring: its Springs section counts 0), and the colour fixture run
@@ -48,18 +54,27 @@ const COLOUR = path.join(REPO, "ui", "e2e", "fixtures", "colour.json");
 const TWIST = path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json");
 /** Rung K.8: the ladder's bunch, three sleeves over runners. */
 const SLEEVE = path.join(REPO, "tests", "ladders", "sleeve_bunch", "scene.json");
+/** Rung U.7: the ladder's gear train, two couplings over three gears. */
+const TRAIN = path.join(REPO, "tests", "ladders", "coupling_train", "scene.json");
 
 test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "" };
+const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "", train: "" };
 
 test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-components-"));
-  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve", "train"]) fs.mkdirSync(path.join(tmp, d));
+  fs.copyFileSync(TRAIN, path.join(tmp, "train", "scene.json"));
+  try {
+    // --no-check: the ladder's gears carry no mesh
+    execFileSync(BINARY, ["run", path.join(tmp, "train", "scene.json"), "--no-check"], { stdio: "ignore" });
+  } catch {
+    // a run whose monitors fired exits non-zero and still writes its .isim
+  }
   fs.copyFileSync(SLEEVE, path.join(tmp, "sleeve", "scene.json"));
   try {
     // --no-check: the ladder's cores carry guides and no mesh, which the
@@ -89,6 +104,7 @@ test.beforeAll(async () => {
   ids.colour = list.runs.find((r) => r.path.startsWith("colour/") && r.kind !== "scene")?.id ?? "";
   ids.twist = list.runs.find((r) => r.path.startsWith("twist/") && r.kind !== "scene")?.id ?? "";
   ids.sleeve = list.runs.find((r) => r.path.startsWith("sleeve/") && r.kind !== "scene")?.id ?? "";
+  ids.train = list.runs.find((r) => r.path.startsWith("train/") && r.kind !== "scene")?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -235,20 +251,23 @@ function kindsOf(answers: Record<string, unknown>[]): Map<string, string[]> {
 
 const title = (kind: string): string => kind.charAt(0).toUpperCase() + kind.slice(1);
 
-for (const which of ["scene", "run", "faults", "colour", "twist"] as const) {
+for (const which of ["scene", "run", "faults", "colour", "twist", "train"] as const) {
   test(`the column lists every kind the server reports, a row an element: ${which}`, async ({ browser }) => {
     const id = ids[which];
     const q = `run=${encodeURIComponent(id)}`;
     const run = (await (await fetch(`${server.url}api/run?${q}`)).json()) as Record<string, unknown>;
     // rung J.7: with the twisted segments (`twists=1`), a kind of its own
     // in the answers, carried by the cords
-    const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1`)).json()) as Record<string, unknown>;
+    // rung U.7: and the couplings (`couplings=1`), a kind of their own
+    const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1&couplings=1`)).json()) as Record<string, unknown>;
     const kinds = kindsOf([run, nodes]);
+    expect(kinds.has("couplings"), `${which}: the answers report the couplings (none or some)`).toBe(true);
+    if (which === "train") expect(kinds.get("couplings"), "the train's couplings").toEqual(JSON.parse(fs.readFileSync(TRAIN, "utf8")).tendons.couplings.map((c: { name: string }) => c.name));
     expect(kinds.has("twists"), `${which}: the answers report the twisted segments (none or some)`).toBe(true);
     if (which === "twist") expect(kinds.get("twists"), "the stroke's twisted segment").toEqual(["sleeve:0"]);
     // the derivation finds something: the summary's bodies at least
     expect(kinds.get("bodies")?.length, "the bodies the summary reports").toBeGreaterThan(0);
-    if (which !== "faults" && which !== "twist") expect(kinds.get("springs")?.length, "the fixture's springs").toBeGreaterThan(0);
+    if (which !== "faults" && which !== "twist" && which !== "train") expect(kinds.get("springs")?.length, "the fixture's springs").toBeGreaterThan(0);
     const p = await Page.make(browser);
     await p.open(id);
     const column = await p.column();
@@ -281,6 +300,8 @@ for (const which of ["scene", "run", "faults", "colour", "twist"] as const) {
       bodyList: lrun.bodies.map((b) => (b.color ? { colour: b.color, source: "scene" } : { colour: b.colour, source: "kind" })),
       cableList: lrun.cables.map((c) => (!alone ? { colour: null, source: "tension" } : c.color ? { colour: c.color, source: "scene" } : { colour: pal.route, source: "route" })),
       springList: lnodes.springs.map((sp) => (sp.color ? { colour: sp.color, source: "scene" } : { colour: pal.spring, source: "viewer" })),
+      // rung U.7: a coupling in the theme's brass, the viewer's
+      couplingList: ((nodes.couplings as unknown[]) ?? []).map(() => ({ colour: pal.coupling, source: "viewer" })),
     };
     const rows = (await p.ev<any>("window.__involve.colours()")).rows as Record<string, { colour: string; source: string; words: string; name: string }[]>;
     for (const [list, uses] of Object.entries(want)) {
@@ -513,6 +534,90 @@ for (const [w, h] of [
     expect(t2.drawn[0]!.axis, "the tube drawn again").not.toBeNull();
     expect(t2.drawn[0]!.vertices).toBe(t0.drawn[0]!.vertices);
     console.log(`${w} x ${h}: the sleeve's tube ${t0.drawn[0]!.vertices} vertices shown, 0 hidden, ${t2.drawn[0]!.vertices} shown again; its row "${title}"`);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+    await p.close();
+  });
+}
+
+// ---- the couplings' rows (rung U.7, 1.12.0) ----------------------------------
+//
+// A coupling's row, as a spring's: its title says what it is; its box
+// shows and hides its drawn lines (not drawn, not picked); the pointer on
+// a row marks its lines (drawn in the mark's colour) and the pointer on
+// its lines marks its row; the card counts the couplings shown.  On the
+// ladder's train, at 1400 x 900 and 360 x 740, screenshots in both themes.
+type CouplingsDrawn = { couplings: { name: string; lines: number[][][] | null; colour: string | null }[]; marked: number | null; visible: boolean[]; rows: string[] };
+const couplings = (p: Page): Promise<CouplingsDrawn> => p.ev("window.__involve.couplings()");
+const crow = (k: number): string => `#couplingList .component-item:nth-child(${k + 1})`;
+
+for (const [w, h] of [
+  [1400, 900],
+  [360, 740],
+] as const) {
+  test(`a coupling's row shows and hides it, and its hover marks its lines and its lines' its row, ${w} x ${h}`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    await p.open(ids.train);
+    const scene = JSON.parse(fs.readFileSync(TRAIN, "utf8"));
+    // the camera on the gears: the ladder's frame holds a far anchor
+    const B = scene.bodies.find((b: { name: string }) => b.name === "B").position;
+    await p.ev(`window.__involve.focus(${B[0]}, ${B[1]}, ${B[2]}, ${w < 600 ? 0.4 : 0.25})`);
+    const d0 = await couplings(p);
+    const names = d0.couplings.map((c) => c.name);
+    expect(names).toEqual(scene.tendons.couplings.map((c: { name: string }) => c.name));
+    expect(d0.rows.length, "a row a coupling").toBe(names.length);
+    const card = (): Promise<string> => p.ev("document.getElementById('info').textContent");
+    expect(await card()).toContain(`Couplings: ${names.length}`);
+    await p.shot(`couplings-${w}`);
+    for (const [k, name] of names.entries()) {
+      const title = await p.page.getAttribute(`${crow(k)} .component-name`, "title");
+      expect(title, `${name}'s row title`).toMatch(new RegExp(`^${name}: coupling from `));
+      const plain = await p.ev<string>(`getComputedStyle(document.querySelector(${JSON.stringify(crow(k))})).backgroundColor`);
+      await p.page.hover(crow(k));
+      await expect.poll(async () => (await couplings(p)).marked, { message: `${name}: its row pointed at marks it` }).toBe(k);
+      const m = await couplings(p);
+      expect(m.rows[k]).toContain("hovered");
+      expect(m.rows.filter((r) => r.includes("hovered")).length).toBe(1);
+      expect(m.couplings[k]!.colour, `${name}: drawn in the mark's colour`).not.toBe(m.couplings[(k + 1) % names.length]!.colour);
+      expect(await p.ev<string>(`getComputedStyle(document.querySelector(${JSON.stringify(crow(k))})).backgroundColor`), `${name}: its row drawn marked`).not.toBe(plain);
+      await p.shot(`coupling-row-hover-${w}-${name}`);
+      // its box hides it: not drawn, not picked, counted; and shows it again
+      const ring = m.couplings[k]!.lines![0]!;
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${ring[16]!.join(", ")})`);
+      await p.page.click(`${crow(k)} input[type=checkbox]`);
+      const hidden = await couplings(p);
+      expect(hidden.visible[k], `${name} hidden`).toBe(false);
+      expect(hidden.couplings[k]!.lines, `${name}: not drawn while hidden`).toBeNull();
+      expect(await card()).toContain(`Couplings: ${names.length} (${names.length - 1} of ${names.length} shown)`);
+      if (w === 1400) {
+        const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+        expect(pick.coupling, `${name}: not picked while hidden`).not.toBe(k);
+        await p.shot(`coupling-hidden-${w}-${name}`);
+      }
+      await p.page.click(`${crow(k)} input[type=checkbox]`);
+      expect((await couplings(p)).visible[k]).toBe(true);
+      expect((await couplings(p)).couplings[k]!.lines).not.toBeNull();
+      await p.page.mouse.move(2, h - 2);
+      await expect.poll(async () => (await couplings(p)).marked, { message: `${name}: the pointer off its row` }).toBeNull();
+    }
+    // the other way: the pointer on its lines marks its row (at 360 px the
+    // column, which covers the view, closed first, as the springs' test does)
+    if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
+    for (const [k, name] of names.entries()) {
+      const d = await couplings(p);
+      // a point of b's ring away from the mesh (the ring's middle point)
+      const ring = d.couplings[k]!.lines![2]!;
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${ring[Math.floor(ring.length / 2)]!.join(", ")})`);
+      await p.page.mouse.move(at.x, at.y);
+      await expect.poll(async () => (await couplings(p)).marked, { message: `${name}: the pointer on its lines marks it` }).toBe(k);
+      const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+      expect(pick.coupling, `${name} under the pointer`).toBe(k);
+      const m = await couplings(p);
+      expect(m.rows[k], `${name}: its row marked from the view`).toContain("hovered");
+      await p.shot(`coupling-view-hover-${w}-${name}`);
+    }
+    if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
+    await p.page.mouse.move(2, h - 2);
+    await expect.poll(async () => (await couplings(p)).marked).toBeNull();
     expect(p.errors, p.errors.join("\n")).toEqual([]);
     await p.close();
   });

@@ -87,18 +87,23 @@ const SHOTS = path.join(OUT, "selection");
 const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
 const FAULTS = path.join(REPO, "examples", "faults.iscene");
 const RELAY = path.join(REPO, "ui", "e2e", "fixtures", "relay.iscene");
+/** Rung U.7: the ladder's gear train and its backlash pair. */
+const TRAIN = path.join(REPO, "tests", "ladders", "coupling_train", "scene.json");
+const BACKLASH = path.join(REPO, "tests", "ladders", "coupling_backlash", "scene.json");
 
 test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { run: "", travel: "", faults: "", scene: "", named: "", relay: "" };
+const ids = { run: "", travel: "", faults: "", scene: "", named: "", relay: "", train: "", backlash: "" };
 
 test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-selection-"));
-  for (const d of ["run", "travel", "faults", "alone", "relay"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["run", "travel", "faults", "alone", "relay", "train", "backlash"]) fs.mkdirSync(path.join(tmp, d));
+  fs.copyFileSync(TRAIN, path.join(tmp, "train", "scene.json"));
+  fs.copyFileSync(BACKLASH, path.join(tmp, "backlash", "scene.json"));
   fs.copyFileSync(RELAY, path.join(tmp, "relay", "relay.iscene"));
   fs.copyFileSync(SPRING, path.join(tmp, "run", "scene.json"));
   fs.copyFileSync(SPRING, path.join(tmp, "alone", "scene.json"));
@@ -121,7 +126,7 @@ test.beforeAll(async () => {
   const shared = [...named.bodies.map((b: { name: string }) => b.name), ...named.tendons.cables.map((c: { name: string }) => c.name)] as string[];
   named.tendons.springs = shared.map((n, i) => ({ name: n, body_a: fixed, point_a: [0, 0, 0], point_b: [0, 0, 0.01 * (i + 1)], stiffness: 1, rest_length: 0.01 * (i + 1) }));
   fs.writeFileSync(path.join(tmp, "named", "scene.json"), JSON.stringify(named, null, 1));
-  for (const f of [path.join(tmp, "run", "scene.json"), path.join(tmp, "travel", "scene.json"), path.join(tmp, "faults", "faults.iscene"), path.join(tmp, "named", "scene.json"), path.join(tmp, "relay", "relay.iscene")]) {
+  for (const f of [path.join(tmp, "run", "scene.json"), path.join(tmp, "travel", "scene.json"), path.join(tmp, "faults", "faults.iscene"), path.join(tmp, "named", "scene.json"), path.join(tmp, "relay", "relay.iscene"), path.join(tmp, "train", "scene.json"), path.join(tmp, "backlash", "scene.json")]) {
     try {
       execFileSync(BINARY, ["run", "--no-check", f], { stdio: "ignore" });
     } catch {
@@ -130,7 +135,7 @@ test.beforeAll(async () => {
   }
   server = await startServer([tmp]);
   const list = (await (await fetch(server.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
-  for (const k of ["run", "travel", "faults", "named", "relay"] as const) ids[k] = list.runs.find((r) => r.path.startsWith(`${k}/`) && r.kind !== "scene")?.id ?? "";
+  for (const k of ["run", "travel", "faults", "named", "relay", "train", "backlash"] as const) ids[k] = list.runs.find((r) => r.path.startsWith(`${k}/`) && r.kind !== "scene")?.id ?? "";
   ids.scene = list.runs.find((r) => r.path.startsWith("alone/"))?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -1847,4 +1852,85 @@ test("J.7: a twisted segment is selected as its cord, from the view, from its ro
   }
   await own.stop();
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// Rung U.7 (1.12.0): a coupling, the spring's peer, selected as a spring
+// is: by a click on its lines in the view, a click on its row's name, or
+// its coupling_band event's Frame; marked (its lines drawn again over
+// everything in the selection's colour, measured on its brass as a
+// spring's sleeve is on its coil: theme.ts cordMarks), its row selected
+// and revealed, read out on the card (what it carries, its band state,
+// its loss), its force or torque the plot's quantity; a second click lets
+// it go; nothing moves the view.  On the ladder's train and backlash pair.
+test("a coupling is selected from the view, its row and its event's Frame: marked, its row selected, read out and plotted, the view still", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.train, 6);
+    const train = JSON.parse(fs.readFileSync(TRAIN, "utf8"));
+    const B = train.bodies.find((b: { name: string }) => b.name === "B").position;
+    await p.ev(`window.__involve.focus(${B[0]}, ${B[1]}, ${B[2]}, 0.25)`);
+    await p.frames();
+    type Drawn = { couplings: { name: string; lines: number[][][] | null }[]; mark: { index: number; colour: string; opacity: number; chosen: string } | null };
+    const drawn = (): Promise<Drawn> => p.ev("window.__involve.couplings()");
+    const k = 1;
+    const name = train.tendons.couplings[k].name as string;
+    const ring = (await drawn()).couplings[k]!.lines![2]!;
+    const at = await p.ev<Pt>(`window.__involve.toClient(${ring[Math.floor(ring.length / 2)]!.join(", ")})`);
+    const still = await p.still();
+    // from the view
+    await p.click(at);
+    let s = await p.sel();
+    expect(s.key, "a click on its lines").toBe(`coupling:${k}`);
+    expect(s.name).toBe(name);
+    expect(s.rows.coupling[k], "its row selected").toBe(true);
+    expect(s.sections.coupling).toBe(true);
+    const m = (await drawn()).mark!;
+    expect(m.index).toBe(k);
+    const want = cordMarks(PALETTES.dark, PALETTES.dark.coupling, "hairline").selection;
+    expect({ colour: m.colour, opacity: m.opacity, chosen: m.chosen }, "marked in the selection's colour").toEqual(want);
+    const ro = await p.readout();
+    console.log(`selected ${name}: ${ro}`);
+    expect(ro).toContain(`${name} (coupling)`);
+    expect(ro).toMatch(/torque on C: -?[\d.]+ m?N m/);
+    expect(ro).toContain("meshed, no backlash");
+    expect(ro).toContain("loss since t = 0");
+    const plot = await p.ev<any>("window.__involve.plot()");
+    expect(plot.key, "the plot's quantity its torque").toBe(`coupling_force:${k}`);
+    expect(await p.still(), "the view did not move").toEqual(still);
+    await p.shot("coupling-selected");
+    // a second click lets it go
+    await p.click(at);
+    s = await p.sel();
+    expect(s.key).toBe("");
+    expect((await drawn()).mark).toBeNull();
+    // from its row
+    await showView(p.page, "bodies");
+    await p.page.locator("#couplingList .component-name").nth(0).click();
+    await p.frames();
+    s = await p.sel();
+    expect(s.key, "a click on its row").toBe("coupling:0");
+    expect((await drawn()).mark?.index).toBe(0);
+    expect(await p.page.locator("#couplingList .component-name").nth(0).getAttribute("aria-pressed")).toBe("true");
+    await p.shot("coupling-row-selected");
+    // its event's Frame (the backlash pair's coupling_band)
+    await p.open(ids.backlash);
+    await showView(p.page, "controls");
+    const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+    const e = evs.findIndex((t) => t.includes("coupling_band"));
+    expect(e, `coupling_band among ${evs.length} events`).toBeGreaterThanOrEqual(0);
+    await p.page.locator("#eventList .event-item").nth(e).click();
+    await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+    expect((await p.sel()).key, "choosing the event selects nothing").toBe("");
+    await p.page.click("#eventFrame");
+    await p.frames();
+    s = await p.sel();
+    console.log(`coupling_band: Frame selected ${s.key} (${s.name})`);
+    expect(s.key).toBe("coupling:0");
+    expect(s.sections.coupling, "its section unfolded").toBe(true);
+    expect((await drawn()).mark?.index).toBe(0);
+    await p.shot("coupling-event-selected");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
 });

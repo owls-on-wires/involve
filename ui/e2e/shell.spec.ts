@@ -84,6 +84,15 @@
 //    and let go, a runner hovered (its tooltip), its place, friction and
 //    normal force plotted and the plot let go, a twist_slack on one of its
 //    segments chosen, and every panel closed: held as item 9 holds a run.
+// 11. A coupling (rung U.7, 1.12.0; ground rule 11): the ladder's backlash
+//    pair (tests/ladders/coupling_backlash/scene.json) at the three sizes,
+//    both themes: its pitch circles loaded, Components opened, the
+//    Couplings section folded and unfolded, its row pointed at, unticked
+//    (its circles gone) and ticked, chosen from its row and let go, its
+//    lines hovered (its tooltip), its torque, d and loss plotted and the
+//    plot let go, its coupling_band chosen (its dot where the teeth mesh)
+//    and every panel closed: held as item 9 holds a run.  Item 1's pass
+//    folds the faults run's Couplings section ("none") with every other.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -1255,6 +1264,110 @@ for (const scheme of ["dark", "light"] as const) {
         expect((await p.ev<any[]>("window.__involve.twistMarks()")).map((m) => m.as)).toEqual(["event"]);
         same(`${label}: twist_slack chosen`, base, await still(p), false);
         await p.shot(`noshift_${w}_${scheme}_sleeve_event`);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: every panel closed`, base, await still(p), false);
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+// Item 11 (rung U.7, 1.12.0): a coupling held as item 9 holds a twisted run.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on a coupling while its row hides, shows and chooses it, its lines hovered, its quantities plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-coupling-"));
+      fs.copyFileSync(path.join(REPO, "tests", "ladders", "coupling_backlash", "scene.json"), path.join(dir, "scene.json"));
+      try {
+        // --no-check: its gears carry no mesh
+        execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
+      } catch {
+        // its monitors fired: non-zero, the .isim written
+      }
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string }[] };
+        const id = list.runs.find((r) => r.kind !== "scene")?.id ?? "";
+        expect(id, JSON.stringify(list)).not.toBe("");
+        const FRAME = 600;
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}&frame=${FRAME}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        // the circles drawn before the base is taken
+        type C = { couplings: { lines: number[][][] | null; mesh: number[] | null }[]; marked: number | null; mark: unknown };
+        const cp = (): Promise<C> => p.ev("window.__involve.couplings()");
+        const c0 = await cp();
+        expect(c0.couplings.length, "the pair's coupling").toBe(1);
+        expect(c0.couplings[0]!.lines, "drawn").not.toBeNull();
+        const label = `${w} x ${h} ${scheme} (coupling)`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        await p.page.click("#secCouplings");
+        same(`${label}: Couplings folded`, base, await still(p));
+        await p.page.click("#secCouplings");
+        same(`${label}: Couplings unfolded`, base, await still(p));
+        await p.page.hover("#couplingList .component-item:nth-child(1)");
+        await expect.poll(async () => (await cp()).marked).toBe(0);
+        same(`${label}: its row pointed at`, base, await still(p), false);
+        await p.page.click("#couplingList .component-item:nth-child(1) input[type=checkbox]");
+        expect((await cp()).couplings[0]!.lines, "hidden").toBeNull();
+        same(`${label}: hidden`, base, await still(p), false);
+        await p.page.click("#couplingList .component-item:nth-child(1) input[type=checkbox]");
+        expect((await cp()).couplings[0]!.lines, "shown again").not.toBeNull();
+        await p.page.click("#couplingList .component-item:nth-child(1) .component-name");
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("coupling:0");
+        same(`${label}: chosen from its row`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_coupling_chosen`);
+        await p.page.click("#couplingList .component-item:nth-child(1) .component-name");
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+        await p.page.hover("#componentsTitle");
+        same(`${label}: let go`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // its lines hovered: its tooltip, the view still
+        const ring = (await cp()).couplings[0]!.lines![2]!;
+        const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${ring[Math.floor(ring.length / 2)]!.join(", ")})`);
+        await p.page.mouse.move(at.x, at.y);
+        await p.page.waitForTimeout(150);
+        const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        expect(tip.hidden).toBe(false);
+        expect(tip.text).toContain("coupling, ");
+        same(`${label}: its lines hovered`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_coupling_hover`);
+        await p.page.mouse.move(1, h - 1);
+        for (const q of ["coupling_force:0", "coupling_d:0", "coupling_loss:0"]) {
+          await p.page.selectOption("#plotQuantity", q);
+          expect((await p.ev<any>("window.__involve.plot()")).key).toBe(q);
+          same(`${label}: ${q} plotted`, base, await still(p));
+        }
+        await p.shot(`noshift_${w}_${scheme}_coupling_plot`);
+        await p.page.selectOption("#plotQuantity", "");
+        same(`${label}: the plot let go`, base, await still(p));
+        // its coupling_band chosen (the picture moves with the frame, by design)
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+        const k = evs.findIndex((t) => t.includes("coupling_band"));
+        expect(k, JSON.stringify(evs)).toBeGreaterThanOrEqual(0);
+        await p.page.locator("#eventList .event-item").nth(k).click();
+        await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+        expect((await p.ev<any>("window.__involve.eventMark()")).drawn.eventDot, "its dot").not.toBeNull();
+        same(`${label}: coupling_band chosen`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_coupling_event`);
         await p.ev(`window.__involve.togglePanel("controls")`);
         same(`${label}: every panel closed`, base, await still(p), false);
         expect(p.errors).toEqual([]);

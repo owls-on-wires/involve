@@ -45,6 +45,10 @@ const TWIST_SCENE = path.join(REPO, "tests", "ladders", "twist_stroke", "scene.j
 /** The ladder's bunch run (rung K.8): three sleeves over runners. */
 const SLEEVE = "0/sleeve/sleeve.isim";
 const SLEEVE_SCENE = path.join(REPO, "tests", "ladders", "sleeve_bunch", "scene.json");
+/** Rung U.7: the ladder's hoist, a spur pair (a torque) and a rack (a
+ *  force), as a run. */
+const HOIST = "0/hoist/hoist.isim";
+const HOIST_SCENE = path.join(REPO, "tests", "ladders", "coupling_hoist", "scene.json");
 /** float32's relative rounding: the frames' X are float32. */
 const F32 = 2 ** -24;
 
@@ -96,6 +100,15 @@ test.beforeAll(async () => {
   fs.copyFileSync(SLEEVE_SCENE, path.join(tmp, "sleeve", "scene.json"));
   try {
     execFileSync(BINARY, ["run", path.join(tmp, "sleeve", "scene.json"), "--no-check"], { stdio: "ignore" });
+  } catch {
+    // its events fired
+  }
+  // rung U.7: the ladder's hoist, its couplings (--no-check: its bodies
+  // carry no mesh)
+  fs.mkdirSync(path.join(tmp, "hoist"));
+  fs.copyFileSync(HOIST_SCENE, path.join(tmp, "hoist", "scene.json"));
+  try {
+    execFileSync(BINARY, ["run", path.join(tmp, "hoist", "scene.json"), "--no-check", "--out", path.join(tmp, "hoist", "hoist.isim")], { stdio: "ignore" });
   } catch {
     // its events fired
   }
@@ -930,3 +943,65 @@ test("a run of one frame: Loop and Pin disabled, the words singular", async ({ b
   }
 });
 
+
+// Rung U.7 (1.12.0): a coupling's force or torque, its d and its loss are
+// plotted per coupling and exported, equal to tendon.npz's coupling_force,
+// coupling_d and coupling_loss number for number (a torque in N m and an
+// angle in deg on a hinge body_b, a force in N and a length in mm on a
+// slide, the loss in J), and the coupling's selection carries its three in
+// the read-out table.  On the ladder's hoist: a spur pair and a rack.
+test("a coupling's force or torque, d and loss plotted, and in the CSV equal to tendon.npz's coupling arrays", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    const s = await p.open(HOIST, 20);
+    const n = s.frames;
+    const { tendon } = files(HOIST);
+    const names = tendon.meta().couplings as string[];
+    const scene = JSON.parse(fs.readFileSync(HOIST_SCENE, "utf8"));
+    expect(names).toEqual(scene.tendons.couplings.map((c: { name: string }) => c.name));
+    const C = names.length;
+    const arrays = { coupling_force: tendon.num("coupling_force"), coupling_d: tendon.num("coupling_d"), coupling_loss: tendon.num("coupling_loss") };
+    expect(arrays.coupling_force.length).toBe(n * C);
+    const slide = (k: number): boolean => scene.bodies.find((b: { name: string }) => b.name === scene.tendons.couplings[k].body_b).kind === "slide";
+    const opts = (await p.ev<any>("window.__involve.plot()")).options as { key: string; label: string }[];
+    const near = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(Math.abs(b) * 1e-12, 1e-300);
+    await showView(p.page, "controls");
+    await p.page.click("#exportToggle");
+    for (let k = 0; k < C; k++) {
+      const lin = slide(k);
+      const words: Record<keyof typeof arrays, [string, string, number]> = {
+        coupling_force: [lin ? "coupling force" : "coupling torque", lin ? "N" : "N m", 1],
+        coupling_d: ["coupling d", lin ? "mm" : "deg", lin ? 1000 : 180 / Math.PI],
+        coupling_loss: ["coupling loss", "J", 1],
+      };
+      for (const [kind, [what, unit, scale]] of Object.entries(words)) {
+        const key = `${kind}:${k}`;
+        expect(opts.find((o) => o.key === key)?.label, key).toBe(`plot ${names[k]}: ${what}, ${unit}`);
+        await p.page.selectOption("#plotQuantity", key);
+        await p.frames();
+        const plot = await p.ev<any>("window.__involve.plot()");
+        expect(plot.key).toBe(key);
+        const col = arrays[kind as keyof typeof arrays];
+        for (let f = 0; f < n; f++) expect(near(plot.values[f], col[f * C + k]! * scale), `${key} f${f}: ${plot.values[f]} against ${col[f * C + k]! * scale}`).toBe(true);
+        await p.page.selectOption("#tableWhat", "plot");
+        const t = await saved(p, "#saveTable");
+        const rows = parseCsv(t.bytes.toString("utf8"));
+        expect(rows[0]!.slice(1)).toEqual(["frame", `${names[k]}: ${what} (${unit})`]);
+        expect(rows.length).toBe(n + 1);
+        for (let f = 0; f < n; f++) expect(near(Number(rows[f + 1]![2]), col[f * C + k]! * scale), `csv ${key} f${f}: ${rows[f + 1]![2]} against ${col[f * C + k]! * scale}`).toBe(true);
+        console.log(`${key}: ${(col[k]! * scale).toPrecision(6)} to ${(col[(n - 1) * C + k]! * scale).toPrecision(6)} ${unit} over ${n} frames; ${t.name}`);
+        await p.shot(`coupling-${kind}-${k}-plot`);
+      }
+    }
+    // the coupling selected: the read-out table carries its three
+    await p.ev("window.__involve.choose('coupling', 1)");
+    await p.page.selectOption("#tableWhat", "readout");
+    const ro = await saved(p, "#saveTable");
+    const head = parseCsv(ro.bytes.toString("utf8"))[0]!;
+    console.log(`read-out table, ${names[1]} chosen: ${head.join(" | ")}`);
+    expect(head.slice(-3)).toEqual([`${names[1]}: coupling ${slide(1) ? "force (N)" : "torque (N m)"}`, `${names[1]}: coupling d (${slide(1) ? "mm" : "deg"})`, `${names[1]}: coupling loss (J)`]);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
