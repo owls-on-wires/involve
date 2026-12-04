@@ -289,8 +289,10 @@ fn the_mechanisms_page_is_the_harness_s_lists() {
 /// The check fails on each of the five mismatches (the module's doc), each
 /// made on the real page: a `RED` case's row taken out, a live case's row
 /// taken out, a case renamed to no case, a waiting row's state written
-/// "runs", and a waiting row's capability written as another.  Each must
-/// give a mismatch of its kind naming the case.
+/// "runs", and a waiting row's capability written as another, and (rung
+/// Q.6) a row waiting for two whose second is written as no capability
+/// ("the gears").  Each must give a mismatch of its kind naming the case,
+/// or the capability that is none.
 #[test]
 fn the_check_fails_on_each_mismatch() {
     let l = lists();
@@ -313,7 +315,17 @@ fn the_check_fails_on_each_mismatch() {
         .find(|c| *c != red_cap && *c != "none")
         .unwrap();
     let red_row = row_of(red);
-    let cases: [(&str, String, String); 5] = [
+    // (rung Q.6: Q.5's verify, minor note 4) a waiting row of several capabilities, one part of
+    // which is no capability
+    let (two, two_cap) = l
+        .red
+        .iter()
+        .find(|(_, c)| c.contains(" and "))
+        .expect("a RED case waiting for two capabilities to test with");
+    let two_row = row_of(two);
+    let (first, _) = two_cap.split_once(" and ").unwrap();
+    let wrong_two = format!("{first} and the gears");
+    let cases: [(&str, String, String); 6] = [
         (
             "missing",
             page.replace(&format!("{red_row}\n"), ""),
@@ -344,6 +356,14 @@ fn the_check_fails_on_each_mismatch() {
                 &red_row.replacen(&format!("| {red_cap} |"), &format!("| {other_cap} |"), 1),
             ),
             format!("`{red}`"),
+        ),
+        (
+            "capability",
+            page.replace(
+                &two_row,
+                &two_row.replacen(&format!("| {two_cap} |"), &format!("| {wrong_two} |"), 1),
+            ),
+            format!("{wrong_two:?} is not one of CAPABILITIES"),
         ),
     ];
     for (kind, changed, says) in cases {
