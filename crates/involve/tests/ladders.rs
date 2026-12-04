@@ -1047,6 +1047,19 @@ struct Bounds {
 /// body's orientation never moves, so this is all its row allows.
 const QUAT_ROUND: f64 = 16.0 * f64::EPSILON;
 
+/// What rounding alone moves a point or a velocity of a given chain by
+/// between the run as written and a moved one, the motion undone (rung U.3,
+/// `coupling_arm`), in epsilons of its scale: a body a `driven` joint
+/// carries moves by its table's angle exactly in both runs, so the solve's
+/// tolerance gives it no term, and what differs is the moved geometry's
+/// rounding - each point a rotation and a translation of the scene's (a few
+/// epsilons of the largest coordinate, L = the run's largest |X| plus the
+/// motion's |t|), each velocity its rate times a lever whose ends carry
+/// that rounding (|W| L of them, plus |V|'s own turn).  16, as
+/// [`QUAT_ROUND`]'s products: measured on `coupling_arm` 2.6e-16 m and
+/// 2.9e-16 m/s against 5.3e-15 m and 9.1e-15 m/s.
+const GIVEN_ROUND: f64 = 16.0 * f64::EPSILON;
+
 /// A hinge's terms for the invariance bound (rung E.1): its inertia about
 /// its axis (kg m^2), the farthest point it carries from its axis (its
 /// centre of mass or a cord's node on it, m), and the least moment arm about
@@ -1063,6 +1076,14 @@ const QUAT_ROUND: f64 = 16.0 * f64::EPSILON;
 /// the hinge by `delta / arm`, arm = |((p - o) x u) . a| for the node's
 /// point p, the span's direction u, the pivot o; read from the run's cord
 /// points at every frame, so the least is the run's, not the lay's.
+///
+/// Rung U.3 (`coupling_arm`): a hinge on a parent whose chain is given
+/// (every joint above it `driven` or fixed) is read as one on the world:
+/// its momentum row is the chain's (Kane's), and with no free coordinate
+/// above it the row's mass on its own rate is its inertia about its axis,
+/// the parent's turn exact (the table's) in both runs.  A hinge no cord
+/// reaches has no stretch to turn it: its arm is infinite, and the bound's
+/// stretch term `stretch / arm` zero.
 #[expect(
     clippy::many_single_char_names,
     reason = "the derivation's quantities, named as in the doc"
@@ -1070,10 +1091,16 @@ const QUAT_ROUND: f64 = 16.0 * f64::EPSILON;
 fn hinge_terms(out: &Out, name: &str) -> (f64, f64, f64) {
     let sc = &out.run.scene;
     let b = body(sc, name);
-    assert!(
-        b.get("parent").is_none(),
-        "the hinge's invariance bound is written for a hinge on the world"
-    );
+    let mut up = b.get("parent").and_then(Json::as_str);
+    while let Some(p) = up {
+        let pb = body(sc, p);
+        assert!(
+            matches!(st(pb, "kind"), "driven" | "fixed"),
+            "the hinge's invariance bound is written for a hinge on the world or on a given chain: \
+             {name}'s parent {p} is a free joint"
+        );
+        up = pb.get("parent").and_then(Json::as_str);
+    }
     let o = b.get("position").map_or([0.0; 3], v3);
     let a = axis_of(sc, name);
     let com = add(o, qrot(body_turn(b), b.get("com").map_or([0.0; 3], v3)));
@@ -1119,10 +1146,60 @@ fn hinge_terms(out: &Out, name: &str) -> (f64, f64, f64) {
     }
     assert_eq!(start, n, "every cord point is a node's");
     assert!(
-        arm > 0.0 && arm.is_finite(),
+        arm > 0.0,
         "{name}: a cord on it with no moment arm ({arm} m): the bound has no turn to take"
     );
     (inertia, reach, arm)
+}
+
+/// The largest rate error a coupling (rung U.3) lets the solve leave on
+/// body `name`'s coordinate over the run (rad/s on a hinge, m/s on a
+/// slide), 0 for a body in none: a coupled pair moves along its ratio,
+/// `q_b = rho q_a`, so its one free rate `s = q_a'` has the reduced inertia
+/// `M_a + rho^2 M_b` (each the coordinate's own: a hinge's inertia about
+/// its axis, a slide's mass), and the two momentum rows' residuals of up to
+/// `newton_tol` each act on it as `(1 + |rho|) newton_tol`, so s is exact
+/// to `dur (1 + |rho|) newton_tol / (M_a + rho^2 M_b)`, a's rate to that
+/// and b's to |rho| times it.  The coupling's own row is exact to
+/// `newton_tol gam` in phi, `gam = h^2 / mmax`, which the step's next rate
+/// carries over h: `newton_tol gam / h` on b's rate.  This can exceed the
+/// lone coordinate's `dur newton_tol / M` (a light b on a heavy a), so a
+/// coupled body takes the larger.
+fn coupled_rate(sc: &Json, name: &str, dur: f64, tol: f64, h: f64) -> f64 {
+    let Some(Json::Array(cs)) = sc.get("tendons").and_then(|t| t.get("couplings")) else {
+        return 0.0;
+    };
+    let own = |n: &str| {
+        if st(body(sc, n), "kind") == "slide" {
+            mass(sc, n)
+        } else {
+            hinge_inertia(sc, n)
+        }
+    };
+    let mmax = arr(path(sc, &["bodies"]))
+        .iter()
+        .filter(|b| {
+            matches!(
+                b.get("kind").and_then(Json::as_str),
+                Some("slide" | "hinge" | "driven")
+            )
+        })
+        .map(|b| own(st(b, "name")))
+        .fold(1e-12, f64::max);
+    let gam = h * h / mmax;
+    let mut w = 0.0_f64;
+    for c in cs {
+        let cp = Coupling::named(sc, st(c, "name"));
+        let rho = cp.rho.abs();
+        let s = dur * (1.0 + rho) * tol / (own(&cp.a) + rho * rho * own(&cp.b));
+        if cp.a == name {
+            w = w.max(s);
+        }
+        if cp.b == name {
+            w = w.max(rho * s + tol * gam / h);
+        }
+    }
+    w
 }
 
 fn bounds(out: &Out) -> Bounds {
@@ -1134,11 +1211,13 @@ fn bounds(out: &Out) -> Bounds {
     let h = step_of(sc);
     let dur = num(path(sc, &["scenario", "duration"]));
     let bodies = arr(path(sc, &["bodies"]));
+    // (rung U.3) a `driven` joint is given: its coordinate is its table's in both runs, so it adds
+    // no term of its own, and a hinge it carries is bounded as on the world ([`hinge_terms`])
     assert!(
         bodies
             .iter()
-            .all(|b| matches!(kind(b), "slide" | "hinge" | "fixed")),
-        "the invariance bound is written for slides and hinges"
+            .all(|b| matches!(kind(b), "slide" | "hinge" | "driven" | "fixed")),
+        "the invariance bound is written for slides, hinges and given joints"
     );
     let masses: Vec<f64> = bodies
         .iter()
@@ -1195,18 +1274,38 @@ fn bounds(out: &Out) -> Bounds {
         dv = dur * tol / m + stretch / h;
         dq = dur * dv + stretch;
     }
+    // a slide in a coupling (rung U.3): the coupled pair's reduced inertia ([`coupled_rate`])
+    for b in bodies.iter().filter(|b| kind(b) == "slide") {
+        let v = coupled_rate(sc, st(b, "name"), dur, tol, h) + stretch / h;
+        dv = dv.max(v);
+        dq = dq.max(dur * v + stretch);
+    }
     // each hinge (rung E.1): its rate from its torque residual over its inertia and the cords'
     // stretch over its least moment arm, its angle as a slide's travel is, and a point it carries
     // R from its axis moves R times either
     let (mut dw, mut dang) = (0.0_f64, 0.0_f64);
     for b in bodies.iter().filter(|b| kind(b) == "hinge") {
         let (inertia, reach, arm) = hinge_terms(out, st(b, "name"));
-        let w = dur * tol / inertia + stretch / (h * arm);
+        let w = (dur * tol / inertia).max(coupled_rate(sc, st(b, "name"), dur, tol, h))
+            + stretch / (h * arm);
         let ang = dur * w + stretch / arm;
         dw = dw.max(w);
         dang = dang.max(ang);
         dv = dv.max(reach * w);
         dq = dq.max(reach * ang);
+    }
+    // a given chain (rung U.3): its own motion differs by the moved geometry's rounding alone
+    if bodies.iter().any(|b| kind(b) == "driven") {
+        let most = |n: &str| {
+            out.traj[n]
+                .1
+                .chunks(3)
+                .map(|c| norm([c[0], c[1], c[2]]))
+                .fold(0.0, f64::max)
+        };
+        let lever = most("X") + motions().iter().map(|m| norm(m.t)).fold(0.0, f64::max);
+        dq = dq.max(GIVEN_ROUND * lever);
+        dv = dv.max(GIVEN_ROUND * (most("V") + most("W") * lever));
     }
     let k = (ea_max / l0 * (1.0 + damp / h)).max(k_spring);
     Bounds {
@@ -1254,9 +1353,15 @@ fn differences(a: &Out, b: &Out, m: &Motion) -> Differences {
     let both = |n: &str| (&a.run.a(n).data, &b.run.a(n).data);
     // a coordinate is a slide's travel (m) or a hinge's angle (rad): its columns by its body's kind
     let dofs = a.run.names("dofs");
+    // (rung U.3) a given hinge (`driven`) is an angle too
     let hinge: Vec<bool> = dofs
         .iter()
-        .map(|d| body(&a.run.scene, d).get("kind").and_then(Json::as_str) == Some("hinge"))
+        .map(|d| {
+            matches!(
+                body(&a.run.scene, d).get("kind").and_then(Json::as_str),
+                Some("hinge" | "driven")
+            )
+        })
         .collect();
     let by_kind = |n: &str| {
         let (x, y) = (a.run.a(n), b.run.a(n));
@@ -14078,9 +14183,95 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
     }
     if CATCHES.iter().any(|(n, _)| *n == walked.name) {
         cord_catches(walked, &kinetic, &gain, &mut k, &mut times);
+        coupling_catches(walked, &kinetic, &gain, &mut k, &mut times);
     }
     (k, times)
 }
+
+/// A coupling's catches (rung U.3, the owner's ruling 3 (a)), for a run
+/// named in [`CATCHES`] only: at each frame where a coupling with a
+/// backlash stands at its band's edge and stood inside the band the frame
+/// before - the teeth meeting across the play - what the catch can take,
+/// added to `k` with [`catches`]' cut, the frame's time to `times`.  The
+/// band's state is read from `q`: d = `q_b` - rho `q_a` less its value at
+/// the first frame (the lay, the band's centre), at the edge when |d| is
+/// within `BAND_EDGE` of b / 2 (the row holds a seated edge to `newton_tol`
+/// gam, a few 1e-10 rad on `coupling_backlash`).
+///
+/// What a catch can take.  Unlike a stop's between two free bodies, the
+/// side that drives may be given (`coupling_backlash`'s driver), so the
+/// caught body's energy before the catch does not bound it: a body at
+/// rest caught by a given driver at rate v takes 1/2 I v^2 of the drive's
+/// work.  The catch takes 1/2 m dv^2 of the relative jump dv = v1 - v0 of
+/// the bodies it reaches ([`reach`]'s rule: the free joints in either
+/// body's chain), and 1/2 m (v1 - v0)^2 <= m (v0^2 + v1^2), so twice their
+/// kinetic energy at the frame before and the most at the frame of the
+/// catch or the next, plus those two frames' work on them ([`catches`]'
+/// gain).  The next frame too: the teeth can reach the edge on a frame and
+/// carry the jump in the step after it (`coupling_backlash`'s first touch,
+/// at 0.05 s, a whole number of steps and of frames, read at the edge
+/// with the driven still at rest).
+fn coupling_catches(
+    walked: &Walked,
+    kinetic: &[f64],
+    gain: &[f64],
+    k: &mut [f64],
+    times: &mut Vec<f64>,
+) {
+    let run = &walked.run;
+    let Some(Json::Array(cs)) = run.scene.get("tendons").and_then(|t| t.get("couplings")) else {
+        return;
+    };
+    let (names, links) = links(&run.scene);
+    let of = |n: &str| names.iter().position(|x| x == n).unwrap();
+    let free = |j: &usize| matches!(links[*j].kind.as_str(), "slide" | "hinge");
+    let nb = names.len();
+    let [inn, st_] = ["in", "start"].map(|c| ecol(run, c));
+    let mut acc = 0.0;
+    for c in cs {
+        let cp = Coupling::named(&run.scene, st(c, "name"));
+        if cp.backlash <= 0.0 {
+            continue;
+        }
+        let edge = cp.backlash / 2.0 * (1.0 - BAND_EDGE);
+        let (qa, qb) = (run.dof("q", &cp.a), run.dof("q", &cp.b));
+        let d: Vec<f64> = qa.iter().zip(&qb).map(|(a, b)| b - cp.rho * a).collect();
+        let joints: Vec<usize> = [of(&cp.a), of(&cp.b)]
+            .iter()
+            .flat_map(|&b| chain_of(&links, b))
+            .filter(free)
+            .collect();
+        let bodies: Vec<usize> = (0..nb)
+            .filter(|&y| chain_of(&links, y).iter().any(|j| joints.contains(j)))
+            .collect();
+        for i in 1..run.t.len() {
+            if (d[i - 1] - d[0]).abs() < edge && (d[i] - d[0]).abs() >= edge {
+                let next = (i + 1).min(run.t.len() - 1);
+                let sum = |e: &[f64], f: usize| bodies.iter().map(|&b| e[f * nb + b]).sum::<f64>();
+                let had = sum(kinetic, i - 1);
+                let now = sum(kinetic, i).max(sum(kinetic, next));
+                let gained = sum(gain, i).max(0.0)
+                    + if next > i {
+                        sum(gain, next).max(0.0)
+                    } else {
+                        0.0
+                    };
+                acc += 2.0 * (had + now) + gained;
+                times.push(run.t[i]);
+            }
+            k[i] = (k[i] + acc).min((inn[i] + st_[i]).max(0.0));
+        }
+    }
+}
+
+/// The share of a coupling's half band within which [`coupling_catches`]
+/// reads it at its edge (rung U.3): the row holds a seated edge to
+/// `newton_tol` gam (`gam` = h^2 / mmax: 3.1e-10 rad on `coupling_backlash`,
+/// 1.3e-8 of its half band of 0.025 rad), and a frame inside the band
+/// stands at least one step's travel from it (the driver at 0.5 rad/s a
+/// step of 5e-4 s, 2.5e-4 rad, 1e-2 of it), so 1e-6 parts the two by
+/// orders either way.
+const BAND_EDGE: f64 = 1e-6;
 
 /// A cord's catches (rung G.3), for a run named in [`CATCHES`] only: at
 /// each frame where a segment that carried nothing the frame before pulls,
@@ -14619,21 +14810,64 @@ fn chain_of(links: &[Link], body: usize) -> Vec<usize> {
 /// stop's catch does.  A jump under `FLOOR_ULPS` times the rounding the
 /// rates either side carry ([`rate_and_rounding`]: their angles' and times'
 /// over the rows' spacing) is the table's rounding, not a corner, and a jump of a body with no
-/// mass about its joint takes nothing.  A coordinate that moves free in a
-/// chain with a given one would take part of the jump; no run has one, and
-/// the derivation refuses it rather than guess.
+/// mass about its joint takes nothing.
+///
+/// A free coordinate in a chain with a given one takes part of the jump
+/// (rung U.3, `coupling_arm`: two gears on a given arm), and so does one a
+/// rigid coupling (backlash 0) joins to such a coordinate or to a given
+/// one.  Their jumps are Kelvin's (Gauss's principle for impulsive motion):
+/// of every jump the workless constraints allow (each rigid coupling's
+/// `dv_b = rho dv_a`), the one whose 1/2 dv^T M dv is least ([`kelvin`]), and
+/// backward Euler's step across the corner takes that energy, as it takes
+/// a given joint's alone (the drive's work dv^T M v1 less the kinetic
+/// change, the constraints' impulses doing no work at v1).  Before U.3 the
+/// derivation refused such a coordinate; no run before it had one.  A
+/// coupling with a backlash is taken as parting at the corner, not carrying
+/// the jump: true of `coupling_backlash`'s three (its driver's start, with
+/// the teeth apart at the lay's centred band, and its turn and its stop,
+/// each moving the driver away from the flank it drove).
 fn corners(scene: &Json) -> Vec<(f64, f64)> {
     let (names, links) = links(scene);
     let (given, mut jumps) = given_motions(scene, &names);
     let is_given = |j: usize| given.iter().any(|g| g.0 == j);
-    for (body, name) in names.iter().enumerate() {
+    // a free coordinate: a slide or a hinge no drive gives (a `velocity` drive gives a slide)
+    let free = |j: usize| matches!(links[j].kind.as_str(), "slide" | "hinge") && !is_given(j);
+    let at = |n: &str| names.iter().position(|x| x == n).unwrap();
+    let rigid: Vec<(usize, usize, f64)> =
+        match scene.get("tendons").and_then(|t| t.get("couplings")) {
+            Some(Json::Array(cs)) => cs
+                .iter()
+                .map(|c| Coupling::named(scene, st(c, "name")))
+                .filter(|c| c.backlash <= 0.0)
+                .map(|c| (at(&c.a), at(&c.b), c.rho))
+                .collect(),
+            _ => Vec::new(),
+        };
+    let mut moved: Vec<usize> = Vec::new();
+    for body in 0..names.len() {
         let chain = chain_of(&links, body);
         if chain.iter().any(|j| is_given(*j)) {
-            assert!(
-                chain.iter().all(|&j| is_given(j)
-                    || !matches!(links[j].kind.as_str(), "slide" | "hinge" | "driven")),
-                "body {name}: a free coordinate in a chain with a given one (the corners' derivation has none)"
-            );
+            for &j in &chain {
+                if free(j) && !moved.contains(&j) {
+                    moved.push(j);
+                }
+            }
+        }
+    }
+    loop {
+        let reached = |j: usize| is_given(j) || moved.contains(&j);
+        let next = rigid.iter().find_map(|&(a, b, _)| {
+            if reached(a) && free(b) && !moved.contains(&b) {
+                Some(b)
+            } else if reached(b) && free(a) && !moved.contains(&a) {
+                Some(a)
+            } else {
+                None
+            }
+        });
+        match next {
+            Some(j) => moved.push(j),
+            None => break,
         }
     }
     jumps.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -14651,12 +14885,103 @@ fn corners(scene: &Json) -> Vec<(f64, f64)> {
         for (body, motion) in &given {
             coords[*body] = motion.at(time);
         }
-        let energy = jump_energy(&links, &coords, &dv);
+        let energy = if moved.is_empty() {
+            jump_energy(&links, &coords, &dv)
+        } else {
+            kelvin(&links, &coords, &dv, &moved, &rigid)
+        };
         if energy > 0.0 {
             out.push((time, energy));
         }
     }
     out
+}
+
+/// The least jump energy 1/2 dv^T M dv over the free coordinates `moved`,
+/// the given jumps `dv` held, subject to each rigid coupling (a, b, rho)
+/// with an end among them, `dv_b = rho dv_a` (rung U.3, [`corners`]'s
+/// Kelvin).  E is a quadratic form in dv ([`jump_energy`]), so its matrix
+/// on `moved` and its cross term with the given jumps are exact by
+/// polarisation, `A_fg = E(e_f + e_g) - E(e_f) - E(e_g)` and `c_f = E(dv +
+/// e_f) - E(dv) - E(e_f)`; the minimum of `E(dv) + c . x + x^T A x / 2`
+/// under `C x = d` is the KKT system `[[A, C^T], [C, 0]] [x, mu] = [-c,
+/// d]`, solved by Gaussian elimination with partial pivoting (a handful of
+/// unknowns).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's quantities, named as in the doc"
+)]
+fn kelvin(
+    links: &[Link],
+    coords: &[f64],
+    dv: &[f64],
+    moved: &[usize],
+    rigid: &[(usize, usize, f64)],
+) -> f64 {
+    let e = |v: &[f64]| jump_energy(links, coords, v);
+    let unit = |f: usize| {
+        let mut v = vec![0.0; links.len()];
+        v[f] = 1.0;
+        v
+    };
+    let nf = moved.len();
+    let rows: Vec<&(usize, usize, f64)> = rigid
+        .iter()
+        .filter(|(a, b, _)| moved.contains(a) || moved.contains(b))
+        .collect();
+    let n = nf + rows.len();
+    let mut m = vec![vec![0.0; n + 1]; n];
+    let e0 = e(dv);
+    for (i, &f) in moved.iter().enumerate() {
+        let ef = e(&unit(f));
+        for (k, &g) in moved.iter().enumerate() {
+            m[i][k] = if i == k {
+                2.0 * ef
+            } else {
+                let both: Vec<f64> = unit(f).iter().zip(unit(g)).map(|(x, y)| x + y).collect();
+                e(&both) - ef - e(&unit(g))
+            };
+        }
+        let mut plus = dv.to_vec();
+        plus[f] += 1.0;
+        m[i][n] = -(e(&plus) - e0 - ef);
+    }
+    for (r, &&(a, b, rho)) in rows.iter().enumerate() {
+        // dv_b - rho dv_a = 0: a moved end's column, a given end's value to the right
+        let row = nf + r;
+        for (j, w) in [(b, 1.0), (a, -rho)] {
+            if let Some(i) = moved.iter().position(|&f| f == j) {
+                m[row][i] = w;
+                m[i][row] = w;
+            } else {
+                m[row][n] -= w * dv[j];
+            }
+        }
+    }
+    for col in 0..n {
+        let p = (col..n)
+            .max_by(|&x, &y| m[x][col].abs().total_cmp(&m[y][col].abs()))
+            .unwrap();
+        m.swap(col, p);
+        assert!(
+            m[col][col].abs() > 0.0,
+            "the corner's jump is not determined: a moved coordinate with no mass and no coupling"
+        );
+        let pivot = m[col].clone();
+        for (r, row) in m.iter_mut().enumerate() {
+            if r != col {
+                let k = row[col] / pivot[col];
+                for (x, p) in row[col..].iter_mut().zip(&pivot[col..]) {
+                    *x -= k * p;
+                }
+            }
+        }
+    }
+    let mut full = dv.to_vec();
+    for (i, &f) in moved.iter().enumerate() {
+        full[f] = m[i][n] / m[i][i];
+    }
+    e(&full)
 }
 
 /// `x <= bound`, false for a NaN: what a share or a sign must meet.
