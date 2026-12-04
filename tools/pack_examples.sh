@@ -24,6 +24,20 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:?usage: tools/pack_examples.sh OUT [VERSION]}"
 version="${2:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/Cargo.toml" | head -1)}"
+# red_cases: the cases on crates/involve/tests/ladders.rs's RED (rung Q.2), one a line: each
+# waits for a capability, written in its proposed fields, which the reader refuses by name (the
+# harness holds that it does), so it has no run to ship and is skipped here, as
+# crates/involve/tests/files.rs's example-parity pair skips it.  RED's rows are one a line,
+# ("case", "capability", "field"); the list not found is an error, not an empty list.
+red_cases() {
+    local harness="$here/crates/involve/tests/ladders.rs"
+    grep -q '^const RED: &\[(&str, &str, &str)\] = &\[' "$harness" || {
+        echo "$0: no three-column RED in $harness" >&2
+        return 66
+    }
+    sed -n '/^const RED: &\[(&str, &str, &str)\] = &\[/,/^\];/p' "$harness" \
+        | sed -nE 's/^[[:space:]]*\("([A-Za-z0-9_]+)",.*/\1/p'
+}
 missing=()
 shopt -s nullglob
 for scene in "$here"/examples/*.iscene; do
@@ -32,8 +46,10 @@ done
 for scene in "$here"/examples/ladders/*.iscene; do
     [ -f "${scene%.iscene}.isim" ] || missing+=("examples/ladders/$(basename "${scene%.iscene}").isim")
 done
+red="$(red_cases)"
 for dir in "$here"/tests/ladders/*/; do
     case_name="$(basename "$dir")"
+    grep -qxF "$case_name" <<< "$red" && continue
     [ -f "$here/examples/ladders/$case_name.iscene" ] || missing+=("examples/ladders/$case_name.iscene")
 done
 if [ "${#missing[@]}" -gt 0 ]; then

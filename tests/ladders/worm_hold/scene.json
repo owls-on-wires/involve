@@ -1,0 +1,26 @@
+{
+ "involve_scene": 3,
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Worm", "kind": "hinge", "position": [0, -0.03, 0.32], "axis": [0, 1, 0], "mass": 0.01,
+   "inertia": [[5e-7, 0, 0], [0, 2e-7, 0], [0, 0, 5e-7]]},
+  {"name": "Wheel", "kind": "hinge", "position": [0, 0, 0.3], "axis": [1, 0, 0], "mass": 0.05,
+   "inertia": [[2e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
+  {"name": "Load", "kind": "slide", "axis": [0, 0, 1], "mass": 1}
+ ],
+ "drives": [{"body": "Worm", "type": "motor", "stall_torque": 0.05, "noload_speed": 100,
+             "duty": [[0, -1], [0.6, -1], [0.61, 0], [1.2, 0]]}],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 1.2, "output_rate": 100},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [
+   {"name": "line", "EA": 4000, "diameter": 0.001, "damping": 0.002,
+    "nodes": [
+     {"type": "drum", "body": "Wheel", "point": [0, 0, 0], "axis": [1, 0, 0], "ref": [0, 0, 1], "radius": 0.02, "pitch": 0, "wound": 20},
+     {"type": "end", "body": "Load", "point": [0, -0.02, 0]}
+    ]}
+  ],
+  "couplings": [{"body_a": "Worm", "body_b": "Wheel", "ratio": 30, "efficiency": 0.4, "backlash": 0}],
+  "settings": {"step": 0.0005}
+ }
+}

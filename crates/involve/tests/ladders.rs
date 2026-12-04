@@ -321,8 +321,8 @@ const CASES: &[&dyn Case] = &[
     &TwistActuator,
     &TwistSwing,
     // rung K.1 (1.10.0): the runner's three, committed red and not on RED (the rung's pass line:
-    // every_ladder_case_holds fails on them until the reader and the model read them); out of the
-    // energy walk until they run (REFUSED)
+    // every_ladder_case_holds failed on them until the reader and the model read them); out of the
+    // energy walk until they ran (K.1's REFUSED, emptied at K.4 and removed at Q.2)
     &SleeveFriction,
     &SleeveBunch,
     &SleeveStrings,
@@ -333,6 +333,11 @@ const CASES: &[&dyn Case] = &[
     &CounterweightLid,
     &PendulumDrag,
     &GimbalAngles,
+    // rung Q.2 (1.11.0): the coupling's four, on RED (Q.0's rows 13 to 16)
+    &GearHoist,
+    &RackPinion,
+    &WormHold,
+    &BacklashReversal,
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -7703,6 +7708,651 @@ impl Case for WinchStall {
     }
 }
 
+// -- the coupling (rung Q.2, 1.11.0: red, each case waiting for the coupling) ----------------------------
+
+// The proposal (goal-v1.11.0's item 4; Q.0's appendix A.1, under the owner's rulings of 2026-11-30),
+// which the batch that turns these cases green may rename, the cases moving with it:
+//
+//   "tendons": {"couplings": [{"body_a": DRIVER, "body_b": DRIVEN, "ratio": n,
+//                              "efficiency": eta, "backlash": b,
+//                              "pitch_radius_a": r_a?, "pitch_radius_b": r_b?}]}
+//
+// - the coupling holds q_a = n q_b (each coordinate about or along its own body's axis, so an
+//   external mesh's reversal is written by the driven axis's sign), a holonomic row between two
+//   coordinates of the tree;
+// - `efficiency` eta, in (0, 1]: the mesh's friction, a loss proportional to the load it carries
+//   and the same whichever side drives, so driving from a, M_a = M_b / (n eta), and driving from b
+//   the power reaching a is (2 - 1 / eta) of b's (eta = 1 / (1 + f) forward, 1 - f backward); at
+//   eta <= 1/2 that is not positive and the mesh holds b with a free (a worm's self-locking);
+// - `backlash` b (rad, at a): the teeth's play, a dead band q_a - n q_b in [-b/2, b/2] centred at the
+//   scene's pose, inside which the coupling carries nothing;
+// - `pitch_radius_a` r_a: a hinge driving a slide (a rack), x_b = r_a q_a, the ratio 1 / r_a left
+//   out (`ratio` and a pitch radius together are refused); `pitch_radius_b` the same the other way.
+//
+// Today `tendons` holds cables, joints, springs and settings, and refuses the field by name
+// (`tendons.couplings: expected one of tendons section's fields: ...`, exit 65): that refusal is
+// what `RED` expects of each case below.
+
+/// A scene's one coupling, as the proposal writes it (above).
+struct Coupling {
+    a: String,
+    b: String,
+    /// `q_a` / `q_b`: `ratio`, or 1 / `pitch_radius_a` for a rack.
+    ratio: f64,
+    efficiency: f64,
+    backlash: f64,
+}
+
+impl Coupling {
+    fn of(scene: &Json) -> Coupling {
+        let cs = arr(path(scene, &["tendons", "couplings"]));
+        assert_eq!(cs.len(), 1, "one coupling");
+        let c = &cs[0];
+        let ratio = match (c.get("ratio"), c.get("pitch_radius_a")) {
+            (Some(n), None) => num(n),
+            (None, Some(r)) => 1.0 / num(r),
+            _ => panic!("a coupling gives its ratio or its pitch radius, one of them"),
+        };
+        assert!(c.get("pitch_radius_b").is_none(), "no pitch radius at b");
+        let efficiency = num(path(c, &["efficiency"]));
+        let backlash = num(path(c, &["backlash"]));
+        assert!(ratio > 0.0, "a positive ratio");
+        assert!(
+            efficiency > 0.0 && efficiency <= 1.0,
+            "an efficiency in (0, 1]"
+        );
+        assert!(backlash >= 0.0, "a backlash not negative");
+        Coupling {
+            a: st(c, "body_a").to_string(),
+            b: st(c, "body_b").to_string(),
+            ratio,
+            efficiency,
+            backlash,
+        }
+    }
+
+    /// The power share reaching a when b drives: 2 - 1 / eta (above).
+    fn back_efficiency(&self) -> f64 {
+        2.0 - 1.0 / self.efficiency
+    }
+}
+
+/// A coordinate's table as rows, and the rate of its last stretch.
+fn table_rate(scene: &Json, name: &str) -> (Vec<(f64, f64)>, f64) {
+    let rows = angle_rows(scene, name).unwrap_or_else(|| panic!("{name}: an angle table"));
+    assert!(rows.len() >= 2, "{name}: a table of two rows or more");
+    let (p, q) = (rows[rows.len() - 2], rows[rows.len() - 1]);
+    let rate = (q.1 - p.1) / (q.0 - p.0);
+    (rows, rate)
+}
+
+/// The time a piecewise-linear table first reaches `angle` (the table's own
+/// interpolation inverted on the first stretch that crosses it).
+fn table_time(rows: &[(f64, f64)], angle: f64) -> f64 {
+    let Some(w) = rows
+        .windows(2)
+        .find(|w| (w[0].1 - angle) * (w[1].1 - angle) <= 0.0 && (w[1].1 - w[0].1).abs() > 0.0)
+    else {
+        panic!("the table never reaches {angle}")
+    };
+    w[0].0 + (angle - w[0].1) / (w[1].1 - w[0].1) * (w[1].0 - w[0].0)
+}
+
+/// A drum on body `drum` winding a cord to a weight on a slide, as
+/// `winch_stall`'s (rung Q.1): (r, the weight's mass m, m g, the cord's
+/// `EA`).  The cord leaves the drum along the slide, laid at rest.
+fn drum_line(scene: &Json, drum: &str) -> (f64, f64, f64, f64) {
+    let cab = cable0(scene);
+    let nodes = arr(path(cab, &["nodes"]));
+    assert_eq!(nodes.len(), 2, "drum to weight");
+    assert_eq!(
+        (st(&nodes[0], "type"), st(&nodes[0], "body")),
+        ("drum", drum)
+    );
+    assert!(
+        num(path(&nodes[0], &["pitch"])).abs() <= 0.0,
+        "one turn's radius: no pitch"
+    );
+    let weight = st(&nodes[1], "body");
+    let g = gravity(scene);
+    assert!(
+        (dot(axis_of(scene, weight), g) / norm(g) + 1.0).abs() <= 1e-12,
+        "the weight lifts against gravity"
+    );
+    let m = mass(scene, weight);
+    (
+        num(path(&nodes[0], &["radius"])),
+        m,
+        m * norm(g),
+        num(path(cab, &["EA"])),
+    )
+}
+
+/// The moment a cord of tension T (N) makes on a drum of radius r: the
+/// wound cord keeps the strain it was laid at (`docs/model.md`, "Drums"),
+/// so the cord leaving the drum carries its share of the rest length and
+/// the moment is r (T + T^2 / (2 `EA`)), as `winch_stall` derives it
+/// (rung Q.1); the speed it leaves at, r w (1 + T / `EA`).
+fn drum_moment(r: f64, t: f64, ea: f64) -> f64 {
+    r * (t + t * t / (2.0 * ea))
+}
+
+// The proposal (the section's head): tendons.couplings[] = {"body_a": "Pinion", "body_b": "Gear",
+// "ratio": n, "efficiency": eta, "backlash": 0}, refused today naming tendons.couplings (RED).
+/// Q.0's row 13 (rung Q.2), "a two-gear hoist": `Pinion`, a driven hinge on
+/// an angle table at the rate `w_a`, drives `Gear` through a coupling of ratio
+/// n and efficiency eta; `Gear` carries a drum of radius `r_d` winding a cord
+/// that lifts `Load`, m, on a slide against gravity.  In steady lift the
+/// cord's tension is m g, so the drum's moment is `M_d` = `r_d` m g (1 + m g /
+/// (2 `EA`)) ([`drum_moment`]), and:
+///
+/// - the gear turns at `w_a` / n (the speed ratio n: the coupling's row);
+/// - the load lifts at `r_d` (`w_a` / n) (1 + m g / `EA`);
+/// - the pinion's drive torque is `M_d` / (n eta): the torque ratio is eta n,
+///   the speed ratio n less the mesh's loss, so the gear's moment is eta n
+///   times the pinion's (Q.0's rigid-cord `m g r_d / (n eta)`, 0.0181667 N m,
+///   is its `EA` -> infinity limit);
+/// - the mesh loses `M_d` (`w_a` / n) (1 / eta - 1) W, the drive's power less
+///   the drum's.
+///
+/// Static: read at the table's end, the lift steady.  The tolerance is the
+/// static tier's `newton_tol` carried onto each quantity (a force
+/// `newton_tol`, its moment on the drum `r_d` times it, a speed what it
+/// moves the load in a step, h `newton_tol` / m); the transient's share at
+/// the frame read, which `winch_stall` bounds with [`modal_left`], is added
+/// by the rung that runs the coupling.  Red until then (`RED`, the coupling).
+struct GearHoist;
+
+impl GearHoist {
+    /// (`w_a`, the coupling, `r_d`, m, m g, `EA`, the end's time).
+    fn setting(scene: &Json) -> (f64, Coupling, f64, f64, f64, f64, f64) {
+        let c = Coupling::of(scene);
+        assert_eq!((c.a.as_str(), c.b.as_str()), ("Pinion", "Gear"));
+        let (rows, rate) = table_rate(scene, "Pinion");
+        assert_eq!(rows.len(), 2, "one steady stretch");
+        let (r, m, mg, ea) = drum_line(scene, "Gear");
+        (
+            rate.abs(),
+            c,
+            r,
+            m,
+            mg,
+            ea,
+            num(path(scene, &["scenario", "duration"])),
+        )
+    }
+}
+
+impl Case for GearHoist {
+    fn name(&self) -> &'static str {
+        "gear_hoist"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (w_a, c, r, m, mg, ea, _) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let (n, eta) = (c.ratio, c.efficiency);
+        let m_d = drum_moment(r, mg, ea);
+        let w_b = w_a / n;
+        let torque_tol = r * tol / (n * eta);
+        vec![
+            Expected {
+                quantity: "gear's rate, w_a / n (rad/s)",
+                value: w_b,
+                tol: h * tol / (m * r),
+            },
+            Expected {
+                quantity: "load's lift speed, r_d (w_a / n)(1 + m g / EA) (m/s)",
+                value: r * w_b * (1.0 + mg / ea),
+                tol: h * tol / m,
+            },
+            Expected {
+                quantity: "pinion's torque, M_d / (n eta) (N m)",
+                value: m_d / (n * eta),
+                tol: torque_tol,
+            },
+            Expected {
+                quantity: "mesh's loss, M_d (w_a / n)(1 / eta - 1) (W)",
+                value: m_d * w_b * (1.0 / eta - 1.0),
+                tol: torque_tol * w_a + r * tol * w_b,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let (w_a, _, r, _, _, ea, _) = Self::setting(sc);
+        let last = out.run.t.len() - 1;
+        let dt = 1.0 / out.run.rate();
+        let q = out.run.dof("q", "Gear");
+        let w_b = ((q[last] - q[last - 1]) / dt).abs();
+        let x = out.run.dof("q", "Load");
+        let (shape, torque) = &out.traj["motor_torque"];
+        let m_a = torque[(shape[0] - 1) * shape[1] + body_index(sc, "Pinion")].abs();
+        let t = out.run.a("tension").last()[0];
+        vec![
+            w_b,
+            (x[last] - x[last - 1]) / dt,
+            m_a,
+            m_a * w_a - drum_moment(r, t, ea) * w_b,
+        ]
+    }
+}
+
+// The proposal (the section's head): tendons.couplings[] = {"body_a": "Pinion", "body_b": "Rack",
+// "pitch_radius_a": r_p, "efficiency": 1, "backlash": 0}, a hinge driving a slide, the ratio 1 / r_p
+// left out; refused today naming tendons.couplings (RED).
+/// Q.0's row 14 (rung Q.2), "a rack and pinion": `Pinion`, a driven hinge on
+/// an angle table, drives `Rack`, a level slide, through a coupling with
+/// `pitch_radius_a` `r_p` (metres of rack a radian of pinion).  The rack's
+/// travel is `r_p` times the pinion's angle: 2 pi `r_p` a turn (Q.0's
+/// 0.0502655 m), read at the time the table reaches 2 pi, and `r_p` `th_end`
+/// at the table's end (1.5 turns: 3 pi `r_p`, 0.0753982 m).  A kinematic row,
+/// so the step does not move it: static, each held within the travel a
+/// residual of `newton_tol` makes over the run, `newton_tol` T^2 / m, T the
+/// time read.  Red until the coupling runs (`RED`).
+struct RackPinion;
+
+impl RackPinion {
+    /// (`r_p`, the time the table reaches one turn, the table's end row).
+    fn setting(scene: &Json) -> (f64, f64, (f64, f64)) {
+        let c = Coupling::of(scene);
+        assert_eq!((c.a.as_str(), c.b.as_str()), ("Pinion", "Rack"));
+        let g = gravity(scene);
+        assert!(
+            dot(axis_of(scene, "Rack"), g).abs() <= 1e-12 * norm(g),
+            "a level rack"
+        );
+        let (rows, _) = table_rate(scene, "Pinion");
+        let end = rows[rows.len() - 1];
+        assert!(end.1.abs() >= 2.0 * PI, "the table turns the pinion once");
+        let turn = table_time(&rows, 2.0 * PI * end.1.signum());
+        (1.0 / c.ratio, turn, end)
+    }
+}
+
+impl Case for RackPinion {
+    fn name(&self) -> &'static str {
+        "rack_pinion"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (r_p, turn, end) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let m = mass(scene, "Rack");
+        vec![
+            Expected {
+                quantity: "rack's travel at one turn, 2 pi r_p (m)",
+                value: 2.0 * PI * r_p,
+                tol: tol * turn * turn / m,
+            },
+            Expected {
+                quantity: "rack's travel at the table's end, r_p th_end (m)",
+                value: r_p * end.1.abs(),
+                tol: tol * end.0 * end.0 / m,
+            },
+        ]
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a frame's index, a positive integer"
+    )]
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (_, turn, end) = Self::setting(&out.run.scene);
+        let x = out.run.dof("q", "Rack");
+        let at = |t: f64| (x[(t * out.run.rate()).round() as usize] - x[0]).abs();
+        vec![at(turn), at(end.0)]
+    }
+}
+
+// The proposal (the section's head): tendons.couplings[] = {"body_a": "Worm", "body_b": "Wheel",
+// "ratio": n, "efficiency": eta, "backlash": 0}, eta < 1/2 making it self-locking; refused today
+// naming tendons.couplings (RED).
+/// Q.0's row 15 (rung Q.2), "a worm drive that will not back-drive": `Worm`,
+/// a hinge with a motor (stall torque `T_s`, no-load speed `w0`, its duty u
+/// on, then 0), drives `Wheel` through a coupling of ratio n and efficiency
+/// eta; `Wheel` carries a drum of radius `r_d` lifting `Load`, m.  The drum's
+/// moment lifting is `M_d` = `r_d` m g (1 + m g / (2 `EA`)) ([`drum_moment`]).
+///
+/// - Lifting, the worm's torque is `M_w` = `M_d` / (n eta) and the motor's
+///   line gives its speed, w = `w0` (1 - `M_w` / (`T_s` |u|)); the load lifts
+///   at `r_d` (w / n) (1 + m g / `EA`).
+/// - With the motor off, the load drives the wheel, and the power reaching
+///   the worm is (2 - 1 / eta) of the wheel's (the coupling's proposal: the
+///   mesh's friction proportional to its load, eta = 1 / (1 + f) forward,
+///   1 - f backward).  **The back-drive criterion: eta < 1/2** makes that
+///   negative, so the mesh holds the load with no torque on the worm, and
+///   the wheel's drift is 0; lowering it takes a torque `M_d` (1 / eta - 2) /
+///   n on the worm.  The scene's eta = 0.4 gives 2 - 1 / eta = -0.5 (Q.0).
+///   The derivation asserts eta < 1/2: at or above it the case is not this
+///   mechanism.
+///
+/// Static: the lift read half way through the duty's on-stretch, the drift
+/// over the hold's second half.  Tolerances: the static tier's `newton_tol`
+/// carried onto each quantity (the worm's torque `r_d` `newton_tol` / (n
+/// eta), its speed that over the motor's slope `T_s` |u| / `w0`, the drift
+/// a residual's turn over the half, `newton_tol` `r_d` T^2 / I); the
+/// transient's share is the green rung's (as [`GearHoist`]).  Red until the
+/// coupling runs (`RED`).
+struct WormHold;
+
+/// The worm's numbers, read from the scene.
+struct Worm {
+    c: Coupling,
+    r: f64,
+    m: f64,
+    mg: f64,
+    ea: f64,
+    /// `T_s` |u| while on.
+    torque: f64,
+    w0: f64,
+    /// When the duty turns to 0, and the run's end.
+    off: f64,
+    end: f64,
+}
+
+impl Worm {
+    #[expect(
+        clippy::many_single_char_names,
+        clippy::float_cmp,
+        reason = "the derivation's quantities, named as in the doc; a duty table's rows read as \
+                  written, compared as the same numbers"
+    )]
+    fn of(scene: &Json) -> Worm {
+        let c = Coupling::of(scene);
+        assert_eq!((c.a.as_str(), c.b.as_str()), ("Worm", "Wheel"));
+        let drives = arr(path(scene, &["drives"]));
+        assert_eq!(drives.len(), 1, "one drive, the worm's motor");
+        let d = &drives[0];
+        assert_eq!((st(d, "body"), st(d, "type")), ("Worm", "motor"));
+        let duty: Vec<(f64, f64)> = arr(path(d, &["duty"]))
+            .iter()
+            .map(|r| {
+                let r = common::nums(r);
+                (r[0], r[1])
+            })
+            .collect();
+        let u = duty[0].1;
+        let on = duty.iter().take_while(|r| r.1 == u).count();
+        assert!(
+            u != 0.0 && on >= 2 && duty[on..].iter().all(|r| r.1 == 0.0),
+            "the duty on at u, then off"
+        );
+        let (r, m, mg, ea) = drum_line(scene, "Wheel");
+        Worm {
+            c,
+            r,
+            m,
+            mg,
+            ea,
+            torque: num(path(d, &["stall_torque"])) * u.abs(),
+            w0: num(path(d, &["noload_speed"])),
+            off: duty[on].0,
+            end: num(path(scene, &["scenario", "duration"])),
+        }
+    }
+
+    /// (`M_d`, `M_w`, the worm's speed) lifting.
+    fn lifting(&self) -> (f64, f64, f64) {
+        let m_d = drum_moment(self.r, self.mg, self.ea);
+        let m_w = m_d / (self.c.ratio * self.c.efficiency);
+        let w = self.w0 * (1.0 - m_w / self.torque);
+        assert!(w > 0.0, "the motor lifts the load");
+        (m_d, m_w, w)
+    }
+
+    /// The times read: the lift (half way through the on-stretch) and the
+    /// hold's second half.
+    fn times(&self) -> (f64, f64) {
+        (self.off / 2.0, self.off + (self.end - self.off) / 2.0)
+    }
+}
+
+impl Case for WormHold {
+    fn name(&self) -> &'static str {
+        "worm_hold"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let wo = Worm::of(scene);
+        let back = wo.c.back_efficiency();
+        assert!(
+            wo.c.efficiency < 0.5 && back < 0.0,
+            "the back-drive criterion eta < 1/2: eta = {}, 2 - 1 / eta = {back}",
+            wo.c.efficiency
+        );
+        let tol = newton_tol_of(scene);
+        let (_, m_w, w) = wo.lifting();
+        let n = wo.c.ratio;
+        let torque_tol = wo.r * tol / (n * wo.c.efficiency);
+        let speed_tol = torque_tol * wo.w0 / wo.torque;
+        let (_, hold) = wo.times();
+        let span = wo.end - hold;
+        vec![
+            Expected {
+                quantity: "worm's speed lifting, w0 (1 - M_w / T_s) (rad/s)",
+                value: w,
+                tol: speed_tol,
+            },
+            Expected {
+                quantity: "worm's torque lifting, M_d / (n eta) (N m)",
+                value: m_w,
+                tol: torque_tol,
+            },
+            Expected {
+                quantity: "load's lift speed, r_d (w / n)(1 + m g / EA) (m/s)",
+                value: wo.r * w / n * (1.0 + wo.mg / wo.ea),
+                tol: wo.r * speed_tol / n + tol * wo.r / wo.m,
+            },
+            Expected {
+                quantity: "wheel's drift motor off, 0 since 2 - 1 / eta < 0 (rad)",
+                value: 0.0,
+                tol: tol * wo.r * span * span / hinge_inertia(scene, "Wheel"),
+            },
+        ]
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a frame's index, a positive integer"
+    )]
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let wo = Worm::of(sc);
+        let (lift, hold) = wo.times();
+        let rate = out.run.rate();
+        let (i, j) = (
+            (lift * rate).round() as usize,
+            (hold * rate).round() as usize,
+        );
+        let last = out.run.t.len() - 1;
+        let (worm, wheel, load) = (
+            out.run.dof("q", "Worm"),
+            out.run.dof("q", "Wheel"),
+            out.run.dof("q", "Load"),
+        );
+        let (shape, torque) = &out.traj["motor_torque"];
+        vec![
+            ((worm[i + 1] - worm[i - 1]) * rate / 2.0).abs(),
+            torque[i * shape[1] + body_index(sc, "Worm")].abs(),
+            (load[i + 1] - load[i - 1]) * rate / 2.0,
+            wheel[last] - wheel[j],
+        ]
+    }
+}
+
+// The proposal (the section's head): tendons.couplings[] = {"body_a": "Driver", "body_b": "Driven",
+// "ratio": n, "efficiency": 1, "backlash": b}, b the play at the driver, centred at the scene's
+// pose; refused today naming tendons.couplings (RED).
+/// Q.0's row 16 (rung Q.2), "gears reversing through their backlash":
+/// `Driver`, a driven hinge on an angle table, forward at `w_1` to `th_1`,
+/// then back at `w_2` to `th_end`, held; `Driven`, a hinge with a constant
+/// friction torque `M_f` (`tendons.joints[]` `drag`) and inertia I about its
+/// axis, coupled with ratio n and backlash b (at the driver, the band
+/// centred at the scene's pose).  The teeth touch when `th_a` - n `th_b` = +-b
+/// / 2, so:
+///
+/// - the driven starts when the driver has crossed half the band, at t = b
+///   / (2 `w_1`);
+/// - at the turn the driven stands at (`th_1` - b/2) / n, and coasts on, its
+///   rate `w_1` / n stopped by the drag over the angle `th_c` = I (`w_1` /
+///   n)^2 / (2 `M_f`);
+/// - **the dead angle**: the driver crosses the band back, and the driven
+///   stands still, until it reaches `th_1` - b + n `th_c` (Q.0's `th_1` - b,
+///   0.95 rad, less the coast's n `th_c` at the driver), **the dead time**
+///   (b - n `th_c`) / `w_2` after the turn: b / w, the band over the driver's
+///   speed, with no coast;
+/// - at the end the driven stands at (`th_end` + b/2) / n, less its coast
+///   from `w_2` / n.
+///
+/// Static (each a kinematic position or a time read at a frame).  The
+/// teeth meet and part at a step's end, so each event is resolved to a step
+/// h: a driven angle within its rate's travel over a step (`w_1` / n or
+/// `w_2` / n, times h; the coast, under a step at the scene's numbers, is
+/// inside it and is carried in the value), a time within a frame and a step,
+/// the driver's angle within its speed over the two.  Red until the coupling
+/// runs (`RED`).
+struct BacklashReversal;
+
+/// The reversal's numbers: (n, b, I, `M_f`, `w_1`, `th_1`, the turn's time,
+/// `w_2`, `th_end`, the end's time).
+struct Reversal {
+    n: f64,
+    b: f64,
+    inertia: f64,
+    m_f: f64,
+    w1: f64,
+    th1: f64,
+    t1: f64,
+    w2: f64,
+    th_end: f64,
+    t_end: f64,
+}
+
+impl Reversal {
+    fn of(scene: &Json) -> Reversal {
+        let c = Coupling::of(scene);
+        assert_eq!((c.a.as_str(), c.b.as_str()), ("Driver", "Driven"));
+        assert!(c.backlash > 0.0, "a backlash");
+        let rows = angle_rows(scene, "Driver").expect("the driver's table");
+        assert_eq!(rows.len(), 3, "out and back");
+        let (r0, r1, r2) = (rows[0], rows[1], rows[2]);
+        assert!(r0.1.abs() <= 0.0, "from the scene's pose");
+        let joints = arr(path(scene, &["tendons", "joints"]));
+        assert_eq!(joints.len(), 1, "the driven's drag");
+        assert_eq!(st(&joints[0], "body"), "Driven");
+        let w1 = (r1.1 - r0.1) / (r1.0 - r0.0);
+        let w2 = (r2.1 - r1.1) / (r2.0 - r1.0);
+        assert!(w1 > 0.0 && w2 < 0.0, "forward, then back");
+        assert!(
+            r1.1 - r2.1 > c.backlash,
+            "the return crosses the band and drives the driven back"
+        );
+        Reversal {
+            n: c.ratio,
+            b: c.backlash,
+            inertia: hinge_inertia(scene, "Driven"),
+            m_f: num(path(&joints[0], &["drag"])),
+            w1,
+            th1: r1.1,
+            t1: r1.0,
+            w2: -w2,
+            th_end: r2.1,
+            t_end: r2.0,
+        }
+    }
+
+    /// The coast at a driven rate w: I w^2 / (2 `M_f`).
+    fn coast(&self, w: f64) -> f64 {
+        self.inertia * w * w / (2.0 * self.m_f)
+    }
+}
+
+impl Case for BacklashReversal {
+    fn name(&self) -> &'static str {
+        "backlash_reversal"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let rv = Reversal::of(scene);
+        let duration = num(path(scene, &["scenario", "duration"]));
+        assert!(duration > rv.t_end, "the end is held");
+        let dt = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        let th_c = rv.coast(rv.w1 / rv.n);
+        let resume = rv.th1 - rv.b + rv.n * th_c;
+        assert!(
+            resume < rv.th1 && resume > rv.th_end,
+            "the driven resumes on the way back"
+        );
+        vec![
+            Expected {
+                quantity: "driven's start, b / (2 w_1) (s)",
+                value: rv.b / (2.0 * rv.w1),
+                tol: dt + h,
+            },
+            Expected {
+                quantity: "driven at the turn, (th_1 - b/2) / n + its coast (rad)",
+                value: (rv.th1 - rv.b / 2.0) / rv.n + th_c,
+                tol: rv.w1 / rv.n * h,
+            },
+            Expected {
+                quantity: "dead angle's end at the driver, th_1 - b + n th_c (rad)",
+                value: resume,
+                tol: rv.w2 * (dt + h),
+            },
+            Expected {
+                quantity: "dead time after the turn, (b - n th_c) / w_2 (s)",
+                value: (rv.b - rv.n * th_c) / rv.w2,
+                tol: dt + h,
+            },
+            Expected {
+                quantity: "driven at the end, (th_end + b/2) / n less its coast (rad)",
+                value: (rv.th_end + rv.b / 2.0) / rv.n - rv.coast(rv.w2 / rv.n),
+                tol: rv.w2 / rv.n * h,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let rv = Reversal::of(&out.run.scene);
+        let t = &out.run.t;
+        let q = out.run.dof("q", "Driven");
+        let driver = |time: f64| {
+            let rows = angle_rows(&out.run.scene, "Driver").expect("the driver's table");
+            let x: Vec<f64> = rows.iter().map(|r| r.0).collect();
+            let y: Vec<f64> = rows.iter().map(|r| r.1).collect();
+            common::interp(time, &x, &y)
+        };
+        let moved = |from: usize, sign: f64| {
+            (from + 1..q.len())
+                .find(|&i| sign * (q[i] - q[i - 1]) > 0.0)
+                .expect("the driven moves")
+        };
+        let start = moved(0, 1.0);
+        let turn = t.iter().position(|&x| x >= rv.t1).expect("the turn");
+        // the driven at rest after its coast: the last frame before it moves back
+        let back = moved(turn, -1.0);
+        vec![
+            t[start - 1],
+            q[back - 1],
+            driver(t[back - 1]),
+            t[back - 1] - rv.t1,
+            q[q.len() - 1],
+        ]
+    }
+}
+
 // -- the energy tier -------------------------------------------------------------------------------------
 
 /// The share of the balance at h that its second-order term may take (the
@@ -9636,42 +10286,63 @@ fn books(case: &dyn Case) -> Vec<Row> {
     rows
 }
 
-/// The cases committed red (`CONTRIBUTING.md`, "Adding a capability": the
-/// cases first, failing), with why: `every_ladder_case_holds` runs them and
-/// prints their rows, and fails on a red case only when it no longer fails
-/// (rung G.3b, the owner's ruling of 2026-11-21: the fast tier stays green
-/// while a case waits for its fix, and the commit that fixes it must take
-/// it off this list); the energy walk, which needs a run to finish, leaves
-/// them out until the solver answers them, and says so.  The rung that
-/// fixes the solver empties this list, and the walk then holds them like
-/// every case (goal-v1.7.1's item 3: "the energy walk over the new cases is
-/// green").
-// rung G.3: emptied, the solver's rescue answering both of G.1's cases (friction_handover and
-// chain_catch, issue 0001's class), which the walk now holds like every case; rung G.3b: emptied
-// again, the rescue's third pass (the smoothing) answering handover_corner; rung J.2: the twisted
-// segment's four cases; rung J.3: emptied, the model running the twisted segment
-const RED: &[(&str, &str)] = &[];
+/// The capabilities a ladder case may wait for, in goal-v1.11.0's item 1's
+/// words (rung Q.2): a [`RED`] row's second column is one of them, and
+/// `docs/mechanisms.md`'s test reads this list, so the harness and the page
+/// cannot spell a capability two ways.  "none" is a live case's.
+const CAPABILITIES: [&str; 11] = [
+    "none",
+    "the coupling",
+    "the closed loop",
+    "the screw joint",
+    "the torsion spring",
+    "contact between patches",
+    "a law between two coordinates",
+    "joint reactions",
+    "the belt",
+    "a joint of more than one axis",
+    "a force law",
+];
 
-/// The cases whose scenes the binary's reader refuses, with why (rung K.1):
-/// unlike [`RED`]'s, `every_ladder_case_holds` fails on them (the rung's
-/// pass line: committed red), and only the energy walk, which needs a run,
-/// leaves them out, and says so.  The rung whose binary runs them takes them
-/// off; the walk then holds them like every case (K.0's tiers: the energy
-/// walk over all three, the runners' friction booked as `node`).
-// rung K.3: sleeve_friction taken off (the solver runs the runner); rung K.4: sleeve_strings
-// taken off (the solver adds a bears_on's pressure to its via's holding bound)
-const REFUSED: &[(&str, &str)] = &[];
+/// The cases that wait for a capability the model does not have (rung
+/// Q.2, 1.11.0; `CONTRIBUTING.md`, "Adding a capability"): (the case, the
+/// capability in [`CAPABILITIES`]' words, the text the reader's refusal
+/// must contain, the proposed field or kind it names).  Each is written in
+/// its capability's proposed fields, and the reader refuses it by name
+/// today: `every_ladder_case_holds` runs no tier on a `RED` case, derives
+/// it on its raw `scene.json` (every value and tolerance finite, printed
+/// with got = NaN) and holds that `involve run` exits 65 with a message
+/// containing the third column ([`red_check`]); a case on the list that
+/// runs fails, so a case leaves `RED` in the commit that turns it green.
+/// `files.rs`'s example-parity pair, `fixtures.rs`'s ladder walk,
+/// `tools/run_examples.sh` and `tools/pack_examples.sh` read this list
+/// (one row a line, three string literals) and skip its cases; the energy
+/// walk leaves them out and says so.  The cases outlive a release:
+/// goal-v1.11.0's catalogue waits here for the batches that add each
+/// capability (K.1's `REFUSED`, red within its own batch, is gone, its
+/// pattern not used again).
+// rung G.3b's RED (a case that ran and failed a row) emptied at J.3; rung Q.2: three columns, the
+// coupling's four
+const RED: &[(&str, &str, &str)] = &[
+    ("gear_hoist", "the coupling", "tendons.couplings"),
+    ("rack_pinion", "the coupling", "tendons.couplings"),
+    ("worm_hold", "the coupling", "tendons.couplings"),
+    ("backlash_reversal", "the coupling", "tendons.couplings"),
+];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
-/// bound and the records at every frame (but the [`RED`] cases').
+/// bound and the records at every frame (but the [`RED`] cases', which
+/// have no run).
 #[test]
 fn the_energy_balance_holds_on_every_ladder_case() {
-    for (name, why) in RED.iter().chain(REFUSED) {
-        println!("left out of the walk: {name}, {why}");
+    for (name, capability, field) in RED {
+        println!(
+            "left out of the walk: {name}, red: waits for {capability} (refused naming {field})"
+        );
     }
     let scenes: Vec<(String, PathBuf, Vec<String>)> = CASES
         .iter()
-        .filter(|c| !RED.iter().chain(REFUSED).any(|(n, _)| *n == c.name()))
+        .filter(|c| !RED.iter().any(|(n, ..)| *n == c.name()))
         .map(|c| (c.name().to_string(), folder(c.name()), flags(c.name())))
         .collect();
     walk("ladders", &scenes, false);
@@ -10135,6 +10806,7 @@ fn every_ladder_case_holds() {
     let results: Vec<Vec<Row>> = std::thread::scope(|s| {
         let hs: Vec<_> = CASES
             .iter()
+            .filter(|c| !is_red(c.name()))
             .flat_map(|c| c.tiers().iter().map(move |t| (*c, *t)))
             .map(|(c, t)| {
                 (
@@ -10174,14 +10846,38 @@ fn every_ladder_case_holds() {
             })
             .collect()
     });
-    let rows: Vec<&Row> = results.iter().flatten().collect();
+    // the red cases (rung Q.2): derived on their raw scenes, refused by name, no tier run
+    let (red_rows, red_faults) = red_rows();
+    let rows: Vec<&Row> = results.iter().chain(&red_rows).flatten().collect();
+    println!("{}", table(&rows, t0));
+    let failed: Vec<String> = rows
+        .iter()
+        .filter(|r| !r.pass() && !is_red(r.case))
+        .map(|r| format!("{} {}", r.case, r.quantity))
+        .collect();
+    assert!(
+        failed.is_empty(),
+        "ladder rows outside their tolerance: {failed:?}"
+    );
+    for (name, capability, field) in RED {
+        println!("red: {name} waits for {capability}: refused naming {field}");
+    }
+    assert!(
+        red_faults.is_empty(),
+        "RED rows that do not hold: {red_faults:#?}"
+    );
+}
+
+/// The harness's table: a row a quantity, its pass `yes`, `NO`, or `red`
+/// for a [`RED`] case's (derived, not run: got is NaN).
+fn table(rows: &[&Row], t0: Instant) -> String {
     let mut table = String::new();
     let _ = writeln!(
         table,
         "{:<13} {:<70} {:>16} {:>16} {:>11} {:>10}  pass",
         "case", "quantity", "expected", "got", "error", "tolerance"
     );
-    for r in &rows {
+    for r in rows {
         let _ = writeln!(
             table,
             "{:<13} {:<70} {:>16.10e} {:>16.10e} {:>11.3e} {:>10.3e}  {}",
@@ -10191,7 +10887,13 @@ fn every_ladder_case_holds() {
             r.got,
             r.error(),
             r.tol,
-            if r.pass() { "yes" } else { "NO" }
+            if is_red(r.case) {
+                "red"
+            } else if r.pass() {
+                "yes"
+            } else {
+                "NO"
+            }
         );
     }
     let _ = writeln!(
@@ -10200,37 +10902,137 @@ fn every_ladder_case_holds() {
         rows.len(),
         t0.elapsed().as_secs_f64()
     );
-    println!("{table}");
-    let red = |c: &str| RED.iter().any(|(n, _)| *n == c);
-    let failed: Vec<String> = rows
-        .iter()
-        .filter(|r| !r.pass() && !red(r.case))
-        .map(|r| format!("{} {}", r.case, r.quantity))
-        .collect();
-    assert!(
-        failed.is_empty(),
-        "ladder rows outside their tolerance: {failed:?}"
-    );
-    red_cases_still_fail(&rows);
+    table
 }
 
-/// Each [`RED`] case is a case (its folder and its harness entry) and still
-/// fails a row of `rows` (rung G.3b): a red case that passes is taken off
-/// the list in the commit that fixed it.
-fn red_cases_still_fail(rows: &[&Row]) {
-    for (name, why) in RED {
-        assert!(
-            CASES.iter().any(|c| c.name() == *name),
-            "RED names {name}, which is no case"
-        );
-        let still = rows.iter().any(|r| r.case == *name && !r.pass());
+/// Every [`RED`] row through [`red_check`]: the rows of those that hold,
+/// and why each other does not.
+fn red_rows() -> (Vec<Vec<Row>>, Vec<String>) {
+    let (mut rows, mut faults) = (Vec::new(), Vec::new());
+    for row in RED {
+        match red_check(*row) {
+            Ok(r) => rows.push(r),
+            Err(e) => faults.push(e),
+        }
+    }
+    (rows, faults)
+}
+
+/// Whether a case is on [`RED`].
+fn is_red(name: &str) -> bool {
+    RED.iter().any(|(n, ..)| *n == name)
+}
+
+/// One [`RED`] row held (rung Q.2), or why not: the case is a case of
+/// [`CASES`] (so a folder: `every_ladder_case_holds` holds the two equal),
+/// its capability one of [`CAPABILITIES`] and not "none"; its `derive` on
+/// its raw `scene.json` (as JSON: the reader refuses the scene, so nothing
+/// else reads it) gives at least one quantity, every value and tolerance
+/// finite and every tolerance above zero, returned as rows with got = NaN
+/// for the table; and `involve run` on the scene with the case's flags
+/// exits 65 (the reader's refusal, `docs/cli.md`'s exit statuses) with a
+/// message containing `field`.  A run that exits 0 fails: the case runs,
+/// and leaves `RED` in the commit that turned it green.  Not moved: the
+/// motion refuses a field it does not know ([`moved`]), and a proposal is
+/// such a field; the rung that turns a case green holds it moved through
+/// its tier.
+fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Vec<Row>, String> {
+    let Some(case) = CASES.iter().find(|c| c.name() == name) else {
+        return Err(format!("RED names {name}, which is no case of CASES"));
+    };
+    if capability == "none" || !CAPABILITIES.contains(&capability) {
+        return Err(format!(
+            "{name}: RED's capability {capability:?} is not one of {CAPABILITIES:?} but \"none\""
+        ));
+    }
+    let scene_path = folder(name).join("scene.json");
+    let scene = read_json(&scene_path);
+    let derived = case.derive(&scene, step_of(&scene));
+    if derived.is_empty() {
+        return Err(format!(
+            "{name}: its derive gives no quantity: a red case derives what it will read"
+        ));
+    }
+    for e in &derived {
+        if !(e.value.is_finite() && e.tol.is_finite() && e.tol > 0.0) {
+            return Err(format!(
+                "{name}: its derive's {} is {} +- {}: not finite, or no tolerance",
+                e.quantity, e.value, e.tol
+            ));
+        }
         println!(
-            "red: {name} ({why}): {}",
-            if still { "still fails" } else { "passes" }
+            "red derive: {name}: {} = {:.10e} +- {:.3e}",
+            e.quantity, e.value, e.tol
         );
+    }
+    let out = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("ladders-red-{name}"));
+    let o = Command::new(BIN)
+        .arg("run")
+        .arg(&scene_path)
+        .arg("--out")
+        .arg(&out)
+        .args(flags(name))
+        .output()
+        .expect("the binary runs");
+    let _ = std::fs::remove_dir_all(&out);
+    let said = String::from_utf8_lossy(&o.stderr);
+    let first = said.lines().next().unwrap_or("");
+    match o.status.code() {
+        Some(0) => Err(format!(
+            "{name} runs (exit 0): take it off RED in the commit that turned it green"
+        )),
+        Some(65) if said.contains(field) => {
+            println!("red run: {name}: exit 65: {first}");
+            Ok(derived
+                .into_iter()
+                .map(|e| Row {
+                    case: name,
+                    quantity: format!("waits for {capability}: {}", e.quantity),
+                    expected: e.value,
+                    got: f64::NAN,
+                    tol: e.tol,
+                })
+                .collect())
+        }
+        code => Err(format!(
+            "{name}: involve run exits {code:?}, not 65 naming {field:?}: {first}"
+        )),
+    }
+}
+
+/// [`red_check`] fails on a wrong row, by name (rung Q.2): so the check that
+/// keeps `RED` honest cannot erode to a pass.  Each wrong row is a real
+/// case's with one column wrong, and each must fail saying why: a field the
+/// refusal does not name, a capability not of [`CAPABILITIES`], a case
+/// whose derive gives nothing (an invariance case), a case that runs (a
+/// live case: the run exits 0), and a name that is no case.
+#[test]
+fn a_wrong_red_row_fails_by_name() {
+    let (red, ..) = RED[0];
+    let wrong: [((&'static str, &str, &str), &str); 5] = [
+        ((red, "the coupling", "tendons.pins"), "not 65 naming"),
+        ((red, "the gears", "tendons.couplings"), "is not one of"),
+        (
+            ("tackle", "the coupling", "tendons.couplings"),
+            "gives no quantity",
+        ),
+        (
+            ("drawer_slide", "the coupling", "tendons.couplings"),
+            "runs (exit 0)",
+        ),
+        (
+            ("no_such_case", "the coupling", "tendons.couplings"),
+            "no case of CASES",
+        ),
+    ];
+    for (row, says) in wrong {
+        let e = red_check(row)
+            .err()
+            .unwrap_or_else(|| panic!("{row:?} holds as a RED row"));
+        println!("{row:?}: {e}");
         assert!(
-            still,
-            "{name} is listed in RED but every row of it passes: take it off the list"
+            e.contains(says),
+            "{row:?} fails, but not saying {says:?}: {e}"
         );
     }
 }

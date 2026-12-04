@@ -68,6 +68,20 @@ same_but_timing() {
         && cmp -s <(mask_timing "$ua/summary.md") <(mask_timing "$ub/summary.md")
 }
 
+# red_cases: the cases on crates/involve/tests/ladders.rs's RED (rung Q.2), one a line: each
+# waits for a capability, written in its proposed fields, which the reader refuses by name (the
+# harness holds that it does), so it has no run to ship and is skipped here, as
+# crates/involve/tests/files.rs's example-parity pair skips it.  RED's rows are one a line,
+# ("case", "capability", "field"); the list not found is an error, not an empty list.
+red_cases() {
+    local harness="$here/crates/involve/tests/ladders.rs"
+    grep -q '^const RED: &\[(&str, &str, &str)\] = &\[' "$harness" || {
+        echo "$0: no three-column RED in $harness" >&2
+        return 66
+    }
+    sed -n '/^const RED: &\[(&str, &str, &str)\] = &\[/,/^\];/p' "$harness" \
+        | sed -nE 's/^[[:space:]]*\("([A-Za-z0-9_]+)",.*/\1/p'
+}
 # keep REL: a copy of examples/REL as it was, for `note` to compare.
 # note FILE REL: print FILE's size (also left in $last) and whether it
 # moved against the copy `keep` took of examples/REL before it was written.
@@ -117,9 +131,15 @@ for scene in "${scenes[@]}"; do
 done
 
 # The ladder cases (F.1).
+red="$(red_cases)"
 cases=()
 for dir in "$here"/tests/ladders/*/; do
-    cases+=("$(basename "$dir")")
+    case_name="$(basename "$dir")"
+    if grep -qxF "$case_name" <<< "$red"; then
+        printf '%-32s %9s        red: waits on RED, no run\n' "ladders/$case_name" ""
+        continue
+    fi
+    cases+=("$case_name")
 done
 if [ "${#cases[@]}" -eq 0 ]; then
     echo "tools/run_examples.sh: tests/ladders/ holds no case" >&2
@@ -129,9 +149,9 @@ mkdir -p "$here/examples/ladders"
 cd "$here/examples/ladders"
 for f in *; do
     case_name="${f%.*}"
-    if [ ! -d "$here/tests/ladders/$case_name" ]; then
+    if [ ! -d "$here/tests/ladders/$case_name" ] || grep -qxF "$case_name" <<< "$red"; then
         rm -- "$f"
-        printf '%-32s %9s        removed (no case under tests/ladders/)\n' "ladders/$f" ""
+        printf '%-32s %9s        removed (no case under tests/ladders/, or a RED one)\n' "ladders/$f" ""
         moved=$((moved + 1))
     fi
 done

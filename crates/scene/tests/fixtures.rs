@@ -896,11 +896,18 @@ fn springs_leave_every_scene_before_them_byte_identical() {
         written >= 58,
         "the golden runs and the smoke subset: {written} scenes"
     );
-    let ladders = scenes_under(&root.join("tests/ladders"));
+    // rung Q.2: a case on ladders.rs's RED is written in a capability's proposed fields, which the
+    // reader refuses by name (the harness holds that it does), so it is skipped by name here, not
+    // by its read failing: a live scene the reader refuses still fails below
+    let red = red_ladder_cases();
+    let ladders: Vec<_> = scenes_under(&root.join("tests/ladders"))
+        .into_iter()
+        .filter(|p| !red.contains(&case_of(p)))
+        .collect();
     let mut sprung = std::collections::BTreeSet::new();
     for p in &ladders {
         // rung K.1's skip of its three red cases, which the reader refused by a field's name,
-        // is lifted: rung K.2's reader reads every ladder scene
+        // is lifted: rung K.2's reader reads every ladder scene but RED's (above)
         let s = Scene::load(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         let n = s.tendons.as_ref().map_or(0, |t| t.springs.len());
         if n == 0 {
@@ -930,6 +937,36 @@ fn springs_leave_every_scene_before_them_byte_identical() {
         .chain(["drawer_slide".to_string()])
         .collect();
     assert_eq!(sprung, want, "the ladder scenes with a spring");
+}
+
+/// The cases on `crates/involve/tests/ladders.rs`'s `RED` (rung Q.2): its
+/// rows, one a line, each `("case", "capability", "field"),`, the first
+/// string of each.  `files.rs`'s `red_ladder_cases` reads the same list the
+/// same way and holds each row to its three columns; this walk needs the
+/// names only, and holds that each is a folder under `tests/ladders/`.
+fn red_ladder_cases() -> Vec<String> {
+    let root = involve_testkit::repo_root();
+    let harness = std::fs::read_to_string(root.join("crates/involve/tests/ladders.rs")).unwrap();
+    let at = harness
+        .find("const RED: &[(&str, &str, &str)] = &[")
+        .expect("ladders.rs's RED, of three columns");
+    let list = &harness[at..at + harness[at..].find("\n];").unwrap()];
+    let names: Vec<String> = list
+        .lines()
+        .skip(1)
+        .filter_map(|l| l.trim().strip_prefix("(\""))
+        .map(|l| l[..l.find('"').unwrap()].to_string())
+        .collect();
+    for n in &names {
+        assert!(
+            root.join("tests/ladders")
+                .join(n)
+                .join("scene.json")
+                .is_file(),
+            "ladders.rs's RED names {n}, which is no folder under tests/ladders/"
+        );
+    }
+    names
 }
 
 /// A ladder scene's case: the name of its folder under `tests/ladders/`.

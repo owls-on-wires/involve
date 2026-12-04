@@ -894,22 +894,34 @@ fn ladder_cases() -> Vec<String> {
 }
 
 /// The cases `ladders.rs` commits red, read from its `RED` list (one place:
-/// the harness asserts each still fails, and the change that fixes one
-/// takes it off), each a folder under `tests/ladders/` (rung J.2).
+/// the harness holds each refused by name, and the change that turns one
+/// green takes it off), each a folder under `tests/ladders/` (rung J.2).
+/// From rung Q.2 a row has three columns, (the case, the capability it
+/// waits for, the field the refusal names), one row a line: each is parsed
+/// as three string literals and held to be three, non-empty, so a row
+/// written another way fails here rather than being skipped.
 fn red_ladder_cases() -> Vec<String> {
     let harness = std::fs::read_to_string(
         involve_testkit::repo_root().join("crates/involve/tests/ladders.rs"),
     )
     .unwrap();
     let at = harness
-        .find("const RED: &[(&str, &str)] = &[")
-        .expect("ladders.rs's RED");
-    let list = &harness[at..at + harness[at..].find("];").unwrap()];
-    let names: Vec<String> = list
-        .split("(\"")
-        .skip(1)
-        .map(|x| x[..x.find('"').unwrap()].to_string())
-        .collect();
+        .find("const RED: &[(&str, &str, &str)] = &[")
+        .expect("ladders.rs's RED, of three columns");
+    let list = &harness[at..at + harness[at..].find("\n];").unwrap()];
+    let mut names = Vec::new();
+    for line in list.lines().skip(1) {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with("//") {
+            continue;
+        }
+        let cols = string_literals(line);
+        assert!(
+            line.starts_with("(\"") && cols.len() == 3 && cols.iter().all(|c| !c.is_empty()),
+            "ladders.rs's RED: a row of three non-empty strings, one a line: {line}"
+        );
+        names.push(cols[0].clone());
+    }
     for n in &names {
         assert!(
             ladder_case_dir(n).join("scene.json").is_file(),
@@ -917,6 +929,28 @@ fn red_ladder_cases() -> Vec<String> {
         );
     }
     names
+}
+
+/// The string literals of a line of Rust, in order, their escapes (`\"`,
+/// `\\`) undone.
+fn string_literals(line: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if c != '"' {
+            continue;
+        }
+        let mut s = String::new();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => s.extend(chars.next()),
+                '"' => break,
+                c => s.push(c),
+            }
+        }
+        out.push(s);
+    }
+    out
 }
 
 /// A case's `involve run` flags: its `flags` file's one line, split as the
