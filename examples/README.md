@@ -68,7 +68,9 @@ it runs with, and a test there (the ladder harness) runs it
 and holds what the run gives to the answer derived from the scene's own
 numbers. That is how a new capability enters Involve: its cases with known
 answers first, failing, then the solver that makes them pass
-(`CONTRIBUTING.md`, "Adding a capability").
+(`CONTRIBUTING.md`, "Adding a capability"). A case that waits for a
+capability Involve does not have yet has no run, so it ships no example
+here; `docs/mechanisms.md` lists it and what it waits for.
 
 ```
 involve view examples/ladders/CASE.isim
