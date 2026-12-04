@@ -318,6 +318,20 @@ const fn bisections_to(share: f64) -> usize {
 /// calibrations ask.
 pub const SPLIT_TOL: f64 = 1e-6;
 
+/// Relative: a coupling given by pitch radii (rung U.3, 1.12.0; the owner's
+/// ruling 2 (a)) has its sign from the scene's pose, and the pose must fit
+/// the radii within this share of them: two hinges' centre distance `r_a +
+/// r_b` (outside) or `|r_b - r_a|` (inside) and their axes parallel, a
+/// rack's pitch line `r_a` from the pinion's axis and its axis across it;
+/// otherwise the model refuses the coupling by name.  Why this share: a
+/// scene's positions are typed to a few digits and a distance between two
+/// of them carries their rounding, a few 1e-16 of the larger relative to
+/// the radius (a ladder case moved 0.5 m with a 10 mm radius: 1e-14), so a
+/// mesh drawn to a micrometre on a 1 m radius still fits, while a mesh off
+/// by a tooth's play (0.05 mm on 10 mm, 5e-3) is refused - it is another
+/// mechanism, whose sign the pose cannot tell.
+pub const MESH_FIT: f64 = 1e-6;
+
 #[cfg(test)]
 mod tests {
     #[test]

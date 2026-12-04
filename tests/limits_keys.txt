@@ -244,3 +244,4 @@ scene_bounds.STRETCH
 scene_bounds.PITCH_RADIUS
 scene_bounds.RATIO
 scene_bounds.BACKLASH
+solver.mesh_fit

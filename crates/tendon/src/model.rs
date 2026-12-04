@@ -567,25 +567,166 @@ fn sleeve_of(
     })
 }
 
-/// Rung U.2 (1.12.0): the scene reads `tendons.couplings[]`, and the model
-/// refuses a scene with one by name until the step has the coupling's row
-/// (goal-v1.12.0's item 1): a run of it would otherwise turn each body as
-/// if nothing joined them, silently.  The message names the section's path
-/// before ": expected", the form the reader's refusals take, so the
-/// ladder's `RED` rows (`crates/involve/tests/ladders.rs`), which read the
-/// path a refusal names, still name `tendons.couplings`.
-fn refuse_couplings(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
-    let Some(c) = td.couplings.first() else {
-        return Ok(());
+/// One compiled coupling (rung U.3, 1.12.0's item 1; `involve_scene::tendons::TendonCoupling`):
+/// a ratio between body a's and body b's joint coordinates, `q_b - rho q_a -
+/// lay = d` with d held within `[-beta, beta]` by a multiplier, the
+/// force or torque on b (the reaction `-rho` times it on a).  The step's
+/// row is [`crate::solver`]'s, one unknown a coupling appended to the
+/// step's x after the runner block.
+#[derive(Clone, Debug)]
+pub struct Coupling {
+    /// The scene's name.
+    pub name: String,
+    /// Body a's coordinate (its index in q).
+    pub a: usize,
+    /// Body b's coordinate.
+    pub b: usize,
+    /// `q_b` per `q_a`, signed: the scene's `ratio`, or derived from the
+    /// pitch radii and the pose ([`coupling_ratio`]).
+    pub rho: f64,
+    /// Half the backlash (rad, or m on a slide b): the band's half width,
+    /// centred at the lay (the owner's ruling 3 (a)).
+    pub beta: f64,
+    /// `q_b - rho q_a` at the lay, the band's centre (set by the solver at
+    /// t = 0, from each given coordinate's table there).
+    pub lay: f64,
+}
+
+/// A coupling's rho from the scene's ratio or pitch radii and the pose
+/// (rung U.3; U.0's section 8, the owner's ruling 2 (a)): a `ratio` as
+/// written; two hinges on parallel axes, `-(r_a / r_b) sign(u_a . u_b)`
+/// meshing outside each other at a centre distance `r_a + r_b`, `+(r_a /
+/// r_b) sign(u_a . u_b)` inside at `|r_b - r_a|`; a hinge a and a slide b
+/// (a rack, its axis across the pinion's), `s r_a` metres a radian with `s
+/// = -sign((p_b - c_a) . (u_a x e_b))`, `p_b` the slide's position on its
+/// pitch line, which lies `r_a` from a's axis: the pitch point's no-slip
+/// `x_b' = q_a' (u_a x r) . e_b` with `u_a x (u_a x e_b) = -e_b`.  Every
+/// length is the scene's pose's, q = 0 (each frame's `p0` and `axis`).  A
+/// pose whose geometry meets neither form within `MESH_FIT` of the radii
+/// is refused by name: the sign cannot be told from it, and the run of a
+/// mesh that does not meet would be another mechanism's.
+fn coupling_ratio(
+    c: &involve_scene::tendons::TendonCoupling,
+    fa: &Frame,
+    fb: &Frame,
+) -> Result<f64, Error> {
+    use involve_geom::consts::MESH_FIT;
+    use involve_geom::num::{cross, norm, scale};
+    use involve_scene::tendons::CouplingRatio;
+    let refuse = |what: String| {
+        Error::Scene(format!(
+            "tendons.couplings: expected a mesh its pitch radii fit at the scene's pose (within \
+             {MESH_FIT:e} of them); found coupling {:?} ({} to {}): {what}",
+            c.name, c.body_a, c.body_b
+        ))
     };
-    Err(Error::Scene(format!(
-        "tendons.couplings: expected no coupling: the tendon mode reads a coupling but has no \
-         row for it yet; found {} coupling(s), the first {:?} ({} to {})",
-        td.couplings.len(),
-        c.name,
-        c.body_a,
-        c.body_b
-    )))
+    let fits = |x: f64, r: f64| (x - r).abs() <= MESH_FIT * r;
+    match c.ratio {
+        CouplingRatio::Given(r) => Ok(r),
+        CouplingRatio::Radii {
+            a: Some(ra),
+            b: None,
+        } => {
+            let n = cross(fa.axis, fb.axis);
+            if !fits(norm(n), 1.0) {
+                return Err(refuse(format!(
+                    "the rack's axis is not across the pinion's (|u_a x e_b| = {})",
+                    norm(n)
+                )));
+            }
+            let off = dot(sub(fb.p0, fa.p0), n);
+            if !fits(off.abs(), ra) {
+                return Err(refuse(format!(
+                    "the rack's pitch line is {} m from the pinion's axis, its pitch radius {ra} m",
+                    off.abs()
+                )));
+            }
+            Ok(-off.signum() * ra)
+        }
+        CouplingRatio::Radii {
+            a: Some(ra),
+            b: Some(rb),
+        } => {
+            let par = dot(fa.axis, fb.axis);
+            if !fits(par.abs(), 1.0) {
+                return Err(refuse(format!(
+                    "the two hinges' axes are not parallel (u_a . u_b = {par})"
+                )));
+            }
+            let d = sub(fb.p0, fa.p0);
+            let dist = norm(sub(d, scale(dot(d, fa.axis), fa.axis)));
+            if fits(dist, ra + rb) {
+                Ok(-(ra / rb) * par.signum())
+            } else if fits(dist, (rb - ra).abs()) {
+                Ok((ra / rb) * par.signum())
+            } else {
+                Err(refuse(format!(
+                    "the centre distance {dist} m meets neither r_a + r_b = {} m (outside) nor \
+                     |r_b - r_a| = {} m (inside)",
+                    ra + rb,
+                    (rb - ra).abs()
+                )))
+            }
+        }
+        CouplingRatio::Radii { .. } => Err(refuse(
+            "the pitch radii given are neither a rack's (a's alone) nor a mesh's (both)".into(),
+        )),
+    }
+}
+
+/// The scene's couplings compiled (rung U.3).  The step's row holds the
+/// ratio and the band at efficiency 1 (U.3's item 1); a coupling with a
+/// loss is refused by name until the loss row lands (goal-v1.12.0's item
+/// 1, its next rung): a run of it would turn the gears as if no power were
+/// lost, silently.  The message names the section's path before ":
+/// expected", the reader's form, so the ladder's `RED` rows for the lossy
+/// cases (`crates/involve/tests/ladders.rs`) still name `tendons.couplings`.
+fn couplings(
+    td: &involve_scene::tendons::Tendons,
+    bodies: &[Body],
+) -> Result<Vec<Coupling>, Error> {
+    td.couplings
+        .iter()
+        .map(|c| {
+            #[expect(
+                clippy::float_cmp,
+                reason = "efficiency 1 exactly is the ideal mesh the row holds; anything else has a loss"
+            )]
+            if c.efficiency != 1.0 {
+                return Err(Error::Scene(format!(
+                    "tendons.couplings: expected an efficiency of 1: the tendon mode's coupling row \
+                     holds the ratio and the backlash but has no loss row yet; found coupling {:?} \
+                     ({} to {}) of efficiency {}",
+                    c.name, c.body_a, c.body_b, c.efficiency
+                )));
+            }
+            let body = |n: &str| {
+                bodies
+                    .iter()
+                    .find(|b| b.name == n)
+                    .filter(|b| b.dof().is_some())
+                    .ok_or_else(|| {
+                        Error::Scene(format!(
+                            "tendons.couplings: expected a body with a joint coordinate; found \
+                             coupling {:?}'s {n:?}",
+                            c.name
+                        ))
+                    })
+            };
+            let (ba, bb) = (body(&c.body_a)?, body(&c.body_b)?);
+            let (Some(a), Some(b)) = (ba.dof(), bb.dof()) else {
+                return Err(Error::Scene("tendons.couplings: a body with no coordinate".into()));
+            };
+            Ok(Coupling {
+                name: c.name.clone(),
+                a,
+                b,
+                rho: coupling_ratio(c, &ba.frame, &bb.frame)?,
+                beta: c.backlash / 2.0,
+                lay: 0.0,
+            })
+        })
+        .collect()
 }
 
 /// A cable's twisted segment from its first node's `twist` (rung J.3): the
@@ -722,6 +863,10 @@ pub struct Model {
     pub cables: Vec<Cable>,
     /// The springs (rung E.2), in the scene's order.
     pub springs: Vec<Spring>,
+    /// The couplings (rung U.3), in the scene's order: each one unknown of
+    /// the step's coupling block, after the runner block; empty for a
+    /// scene without one, whose step is as before.
+    pub couplings: Vec<Coupling>,
     /// The number of inner nodes (the material coordinates the step solves).
     pub ns: usize,
     /// The runners (rung K.3), cable after cable: each has two unknowns of
@@ -805,7 +950,6 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
-        refuse_couplings(td)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -1356,9 +1500,11 @@ impl Model {
             })
             .collect::<Result<Vec<_>, Error>>()?;
         let bears = bearings(&td.cables, &cables)?;
+        let couplings = couplings(td, &bodies)?;
         Ok(Model {
             bears,
             springs,
+            couplings,
             coupled: dofs.iter().map(|&b| tree.in_chain(b)).collect(),
             tree,
             bodies,
@@ -1572,45 +1718,79 @@ mod tests {
         );
     }
 
-    /// Rung U.2: the scene reads a coupling, and the model refuses it by
-    /// name (the section's path before ": expected", the coupling and its
-    /// bodies) until the step has its row; the same scene without one
-    /// builds.
+    /// Rung U.2 read a coupling and the model refused it; rung U.3 runs one
+    /// at efficiency 1 and refuses a lossy one by name (the section's path
+    /// before ": expected", so the ladder's `RED` rows for the lossy cases
+    /// still name `tendons.couplings`), and a pose its pitch radii do not
+    /// fit (`MESH_FIT`) by name; the gears' rho is derived from the radii
+    /// and the pose: -0.01 / 0.02 outside each other on parallel axes.  The
+    /// name is U.2's, which `STABILITY.md`'s scene row cites.
     #[test]
     fn a_coupling_is_refused_by_name() {
-        let scene = |couplings: &str| {
+        let scene = |gear_y: f64, couplings: &str| {
             let text = format!(
                 r#"{{"involve_scene": 8,
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
                             {{"name": "Pinion", "kind": "hinge", "position": [0, 0, 0.1],
                               "axis": [1, 0, 0], "mass": 0.01,
                               "inertia": [1e-6, 0, 0, 0, 1e-6, 0, 0, 0, 1e-6]}},
-                            {{"name": "Gear", "kind": "hinge", "position": [0, 0.03, 0.1],
+                            {{"name": "Gear", "kind": "hinge", "position": [0, {gear_y}, 0.1],
                               "axis": [1, 0, 0], "mass": 0.03,
                               "inertia": [1e-6, 0, 0, 0, 1e-6, 0, 0, 0, 1e-6]}}],
                  "solver": {{"mode": "tendon"}},
                  "tendons": {{"cables": [
                    {{"name": "cord", "EA": 2000, "diameter": 0.001,
                      "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
-                               {{"type": "end", "body": "Gear", "point": [0, 0.03, 0.12]}}]}}]
+                               {{"type": "end", "body": "Gear", "point": [0, 0, 0.02]}}]}}]
                    {couplings}}}}}"#
             );
             let s = involve_scene::Scene::parse(&text, None).unwrap();
             s.validate().unwrap();
             s
         };
-        let spur = r#", "couplings": [{"name": "spur", "body_a": "Pinion", "body_b": "Gear",
-                                         "ratio": -0.5}]"#;
-        let Err(crate::Error::Scene(msg)) = Model::new(&scene(spur), None) else {
-            panic!("a coupling is refused");
+        let spur = |eta: f64| {
+            format!(
+                r#", "couplings": [{{"name": "spur", "body_a": "Pinion", "body_b": "Gear",
+                                     "pitch_radius_a": 0.01, "pitch_radius_b": 0.02,
+                                     "efficiency": {eta}}}]"#
+            )
+        };
+        let (ra, rb) = (0.01, 0.02);
+        let m = match Model::new(&scene(ra + rb, &spur(1.0)), None) {
+            Ok(m) => m,
+            Err(e) => panic!("{e}"),
+        };
+        assert_eq!(m.couplings.len(), 1);
+        assert!(
+            (m.couplings[0].rho + ra / rb).abs() <= 0.0,
+            "rho -r_a / r_b"
+        );
+        let Err(crate::Error::Scene(msg)) = Model::new(&scene(ra + rb, &spur(0.9)), None) else {
+            panic!("a lossy coupling is refused");
         };
         assert!(
-            msg.starts_with("tendons.couplings: expected no coupling")
-                && msg.contains("the first \"spur\" (Pinion to Gear)"),
+            msg.starts_with("tendons.couplings: expected an efficiency of 1")
+                && msg.contains("coupling \"spur\" (Pinion to Gear) of efficiency 0.9"),
             "{msg}"
         );
-        if let Err(e) = Model::new(&scene(""), None) {
-            panic!("{e}");
-        }
+        // a centre distance off by a tooth's play: neither r_a + r_b nor |r_b - r_a|
+        let off = (ra + rb) * (1.0 + 1e3 * involve_geom::consts::MESH_FIT);
+        let Err(crate::Error::Scene(msg)) = Model::new(&scene(off, &spur(1.0)), None) else {
+            panic!("a mesh off its radii is refused");
+        };
+        assert!(
+            msg.starts_with("tendons.couplings: expected a mesh its pitch radii fit")
+                && msg.contains("meets neither"),
+            "{msg}"
+        );
+        // inside each other, at |r_b - r_a|: rho +r_a / r_b
+        let m = match Model::new(&scene(rb - ra, &spur(1.0)), None) {
+            Ok(m) => m,
+            Err(e) => panic!("{e}"),
+        };
+        assert!(
+            (m.couplings[0].rho - ra / rb).abs() <= 0.0,
+            "rho +r_a / r_b"
+        );
     }
 }

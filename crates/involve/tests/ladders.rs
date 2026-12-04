@@ -8169,7 +8169,7 @@ fn drum_moment(r: f64, t: f64, ea: f64) -> f64 {
 }
 
 // tendons.couplings[] = {"name": "mesh", "body_a": "Pinion", "body_b": "Rack", "pitch_radius_a":
-// r, "efficiency": 1, "backlash": 0}, refused today naming tendons.couplings (RED).
+// r, "efficiency": 1, "backlash": 0}; runs since rung U.3 (off RED).
 /// Q.0's row 14, "a rack and pinion" (rung Q.2's `rack_pinion`, rung U.1:
 /// `coupling_rack`, a convergence case): `Pinion`, a hinge driven by a
 /// motor on its line at full duty (stall torque `T_s`, no-load speed `w0`,
@@ -8185,6 +8185,18 @@ fn drum_moment(r: f64, t: f64, ea: f64) -> f64 {
 /// - the rack's force at T (the coupling's lam, N), m r theta''(T) = m r
 ///   (`w0` / tau) e^(-T / tau).
 ///
+/// The force is read through the pinion's balance (rung U.3): the
+/// coupling's own column, `coupling_force`, is goal-v1.12.0's item 4 (an
+/// output of `crates/output`, a later rung's), so until it is written the
+/// read takes the motor's own torque at the last step, `T_m` (`drive`, the
+/// pinion's: a free coordinate's motor writes its own torque), and splits
+/// it as the coupled inertia does: M theta'' = `T_m`, so the rack's m r
+/// theta'' is m r `T_m` / M - backward Euler's step gives the same split of
+/// the same step's torque, so the read is the step's lam to the solve's
+/// tolerance (`solver.rs`'s unit test
+/// `a_coupling_at_backlash_zero_is_the_equality_and_takes_no_least_norm_direction`
+/// holds lc against the driven body's own balance).
+///
 /// The step.  Backward Euler's answer is the same form with e^(-T / tau)
 /// replaced by (1 + h / tau)^-(T / h) ([`approach`]): its error is first
 /// order, `w0` T h e^(-T / tau) / (2 tau) to leading order in the angle,
@@ -8197,7 +8209,7 @@ fn drum_moment(r: f64, t: f64, ea: f64) -> f64 {
 /// (`.external`'s `U.1-check.py`) stepped the reduced system at h, h / 2
 /// and h / 4: errors 3.686e-05, 1.844e-05, 9.221e-06 m on the travel
 /// (ratios 1.9990, 1.9995) and 6.092e-04, 3.047e-04, 1.524e-04 N on the
-/// force.  Red until the coupling runs (`RED`).
+/// force.  Red until the coupling ran (rung U.3 took it off `RED`).
 struct CouplingRack;
 
 impl CouplingRack {
@@ -8257,16 +8269,20 @@ impl Case for CouplingRack {
         ]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
         let x = out.run.dof("q", "Rack");
+        let (r, m) = (Coupling::named(sc, "mesh").rho.abs(), mass(sc, "Rack"));
+        let inertia = hinge_inertia(sc, "Pinion") + m * r * r;
+        let torque = *out.run.dof("drive", "Pinion").last().unwrap();
         vec![
             (x[x.len() - 1] - x[0]).abs(),
-            coupling_force(out, "mesh").last().unwrap().abs(),
+            (m * r * torque / inertia).abs(),
         ]
     }
 }
 
 // tendons.couplings[] = {"name": "mesh", "body_a": "Driver", "body_b": "Driven", "ratio": rho,
-// "efficiency": 1, "backlash": b}, refused today naming tendons.couplings (RED).
+// "efficiency": 1, "backlash": b}; runs since rung U.3 (off RED).
 /// Q.0's row 16, "gears reversing through their backlash" (rung Q.2's
 /// `backlash_reversal`, rung U.1: `coupling_backlash`, a convergence
 /// case): `Driver`, a driven hinge on an angle table, forward at `w_1` to
@@ -8301,7 +8317,7 @@ impl Case for CouplingRack {
 /// that rest.  U.1's check stepped it: the dwell's errors 5.0e-4, 2.5e-4,
 /// 1.25e-4 s, ratios 2.  The catch at each meeting of the teeth (1/2 I
 /// (rho w)^2 lost) is the energy walk's to name in `CATCHES` when the case
-/// runs (ruling 3 (a)).  Red until the coupling runs (`RED`).
+/// runs (ruling 3 (a)): it is, since rung U.3 took the case off `RED`.
 struct CouplingBacklash;
 
 /// The reversal's numbers: (rho, b, I, `M_f`, `w_1`, `th_1`, `t_1`, `w_2`,
@@ -8410,8 +8426,8 @@ impl Case for CouplingBacklash {
 }
 
 // tendons.couplings[] = {"name": "mesh", "body_a": "Pinion", "body_b": "Gear", "pitch_radius_a":
-// r_a, "pitch_radius_b": r_b, "efficiency": 1, "backlash": 0}, both gears on `Arm`; refused today
-// naming tendons.couplings (RED).
+// r_a, "pitch_radius_b": r_b, "efficiency": 1, "backlash": 0}, both gears on `Arm`; runs since
+// rung U.3 (off RED).
 /// Two gears on a swinging arm (rung U.1, an invariance case: goal-v1.12.0's
 /// item 3, "a coupling on a chain"): `Arm`, a driven hinge on an angle
 /// table, carries `Pinion` and `Gear`, hinges whose `parent` is `Arm`, on
@@ -8438,7 +8454,8 @@ impl Case for CouplingBacklash {
 /// is what `red_check` holds of a red case, the gears' turns at the
 /// table's rows and half way between, each within the turn a residual of
 /// `newton_tol` makes over the time read, `newton_tol` t^2 / I.  Red until
-/// the coupling runs (`RED`).
+/// the coupling ran (rung U.3 took it off `RED`); its given chain's corners
+/// carry the gears' jumps ([`corners`]).
 struct CouplingArm;
 
 impl CouplingArm {
@@ -13668,6 +13685,12 @@ const CATCHES: &[(&str, &str)] = &[
         "winch_stall",
         "the winch's load, lifted at its steady speed, arrives at its top stop (rung Q.1)",
     ),
+    (
+        "coupling_backlash",
+        "the driver's teeth meet the driven's across the backlash, from the band's centre at the \
+         start and after the turn's dwell (rung U.3, the owner's ruling 3 (a): a coupling's \
+         catch, `coupling_catches`)",
+    ),
     ("T1/stop", "the block falls onto its stop"),
     ("T1/step_stop_x0.5", "T1/stop at half its step"),
     ("T1/step_stop_x2", "T1/stop at twice its step"),
@@ -13773,6 +13796,15 @@ const CORNERS: &[(&str, &str)] = &[
     (
         "gimbal_angles",
         "the outer and the inner bodies' angle tables, rows at 0, 1 and 2 s (rung Q.1)",
+    ),
+    (
+        "coupling_backlash",
+        "the driver's angle table, rows at 0, 1 and 2.2 s (rung U.3)",
+    ),
+    (
+        "coupling_arm",
+        "the arm's angle table, rows at 0, 1 and 2 s, the gears it carries jumping with it by \
+         Kelvin's least energy (rung U.3, `corners`)",
     ),
     (
         "docs/10-spring",
@@ -15828,9 +15860,6 @@ const CAPABILITIES: [&str; 11] = [
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
-    ("coupling_rack", "the coupling", "tendons.couplings"),
-    ("coupling_backlash", "the coupling", "tendons.couplings"),
-    ("coupling_arm", "the coupling", "tendons.couplings"),
     ("coupling_hoist", "the coupling", "tendons.couplings"),
     ("coupling_worm", "the coupling", "tendons.couplings"),
     ("coupling_backdrive", "the coupling", "tendons.couplings"),

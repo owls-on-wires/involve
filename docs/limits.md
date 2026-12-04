@@ -142,6 +142,7 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `splits_per_segment` | 1 |  | the most times one step is split for one segment coming taut (a step where several come taut splits at the earliest, and its remainder may split again for another) |
 | `split_iters` | 60 |  | the most solves of a split step's first part spent locating the instant its segment comes taut: three times the halvings that bring the step to split_tol (wherever two solves together did not halve the bracket the next is at its middle, so any three halve it) |
 | `split_tol` | 1e-06 |  | a split's instant is located when the bracket its solves leave (a slack point and a taut or failed one) is within this share of the step; the first part ends at its slack end |
+| `mesh_fit` | 1e-06 |  | a coupling given by pitch radii has its sign from the scene's pose, which must fit the radii within this share of them (two hinges' axes parallel at a centre distance of the radii's sum or their difference, a rack's axis across the pinion's with its pitch line r_a from the pinion's axis); otherwise the run refuses the coupling (65) |
 
 ## start
 

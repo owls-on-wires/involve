@@ -505,6 +505,13 @@ const SOLVER: &[Constant] = &[
         "a split's instant is located when the bracket its solves leave (a slack point and a taut or failed one) is within this share of the step; the first part ends at its slack end",
         "crates/geom/src/consts.rs: SPLIT_TOL",
     ),
+    c(
+        "mesh_fit",
+        Value::Float(solver::MESH_FIT),
+        "",
+        "a coupling given by pitch radii has its sign from the scene's pose, which must fit the radii within this share of them (two hinges' axes parallel at a centre distance of the radii's sum or their difference, a rack's axis across the pinion's with its pitch line r_a from the pinion's axis); otherwise the run refuses the coupling (65)",
+        "crates/geom/src/consts.rs: MESH_FIT",
+    ),
 ];
 
 /// The design check's thresholds (`involve check`, `crates/design`).

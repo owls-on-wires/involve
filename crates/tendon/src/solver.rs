@@ -32,7 +32,16 @@
 //! - a stop's: `min(g - g_ref, gam_g lam) = 0`, `g_ref` the roundoff gap a
 //!   seated stop holds (`GAP_HOLD`);
 //! - a friction row's: `f = clip(f - k v_rel, -N, N)` written piecewise;
-//!   a row whose joint has no free coordinate is `f = 0`.
+//!   a row whose joint has no free coordinate is `f = 0`;
+//! - a coupling's (rung U.3, 1.12.0: gears, a rack, a worm), one unknown
+//!   a coupling appended after the runner block (rung K.3's), its
+//!   multiplier `lc`, the force or torque on body b: `phi = q_b - rho q_a -
+//!   lay`, held within the backlash's band `[-beta, beta]` in the mid form
+//!   `(phi - mid(-beta, phi - gam lc, beta)) / gam` (`gam` the stop's), so
+//!   open inside the band (`lc = 0`, phi free) and seated at an edge as a
+//!   stop seats; at backlash 0 the equality `phi / gam`.  Its force `J^T
+//!   lc` (lc on b, `-rho lc` on a) is in Q.  `Solver::coupling_rows` says
+//!   why one row and not two stops.
 //!
 //! **Signs.**  A segment's tension P is positive in tension and never
 //! negative (a cord never pushes).  A stop's gap g is face a's normal
@@ -273,6 +282,10 @@ pub struct Eval {
     pub sleeves: Vec<Option<SleeveEval>>,
     /// The runner block the evaluation was made at (z, psi a runner).
     pub rz1: Vec<f64>,
+    /// The coupling block the evaluation was made at (rung U.3): each
+    /// coupling's multiplier, the force or torque on its body b (N, or N m
+    /// on a hinge); its `J^T lc` is in `qtot`.  Empty without a coupling.
+    pub lc: Vec<f64>,
     /// d(cords' force)/d(runner block), nq x nr (rung K.3); empty without
     /// a runner.
     pub kqr: Vec<f64>,
@@ -472,6 +485,11 @@ pub struct Solver {
     /// The runner block's change over the last committed step (the
     /// predictor's, as `ds`).
     drz: Vec<f64>,
+    /// The coupling block (rung U.3): each coupling's multiplier at the
+    /// last committed step, the force or torque on its body b (N, or N m on
+    /// a hinge; the reaction `-rho` times it on a); empty without a
+    /// coupling.
+    pub lc: Vec<f64>,
     /// The last committed step's strains, a cable each (the damping's
     /// rate).
     eps_prev: Vec<Vec<f64>>,
@@ -1017,6 +1035,19 @@ fn smooth_max(z: f64, mu: f64) -> (f64, f64) {
 }
 
 /// The largest |r| (NaN where any is NaN): Newton's convergence measure.
+/// The stops' compliance at the step h (N per m of gap, inverted): `h^2 /
+/// mmax`, mmax the largest generalized mass (rung U.3: one function, read by
+/// the stops' rows, the couplings' and their reach, so the three cannot
+/// part).
+fn gam_of(m: &[f64], h: f64) -> f64 {
+    let mmax = m
+        .iter()
+        .copied()
+        .fold(f64::NEG_INFINITY, f64::max)
+        .max(1e-12);
+    h * h / mmax
+}
+
 fn max_abs(r: &[f64]) -> f64 {
     r.iter().fold(0.0f64, |m, v| {
         if v.abs() > m || v.is_nan() {
@@ -1062,6 +1093,7 @@ impl Solver {
             ff: zeros(model.fric.len()),
             rz: model.rz0.clone(),
             drz: zeros(model.rz0.len()),
+            lc: zeros(model.couplings.len()),
             eps_prev: vec![Vec::new(); nc],
             spring_len: Vec::new(),
             spring_dir: Vec::new(),
@@ -1094,6 +1126,11 @@ impl Solver {
             q,
             model,
         };
+        // each coupling's band centred at the lay (the owner's ruling 3 (a)): q_b - rho q_a at t
+        // = 0, a given coordinate at its table's value there
+        for c in &mut sol.model.couplings {
+            c.lay = sol.q[c.b] - c.rho * sol.q[c.a];
+        }
         let (geo, joints, sleeves) = sol.geometry(&sol.q.clone(), &sol.rz.clone(), true);
         sol.refs = geo.iter().map(|g| g.refs.clone()).collect();
         sol.lay(&geo)?;
@@ -1916,6 +1953,7 @@ impl Solver {
             inertial: Vec::new(),
             sleeves,
             rz1: rz1.to_vec(),
+            lc: Vec::new(),
             kqr,
             runner_f,
         })
@@ -1960,17 +1998,31 @@ impl Solver {
         let s1 = &x[nf..nf + ns];
         let lam = &x[nf + ns..nf + ns + nst];
         let ff = &x[nf + ns + nst..nf + ns + nst + nfr];
-        // the runner block (rung K.3): empty without a runner
-        let rz1 = &x[nf + ns + nst + nfr..];
-        let nr = rz1.len();
+        // the runner block (rung K.3): empty without a runner; then the coupling block (rung
+        // U.3), empty without a coupling
+        let rb = nf + ns + nst + nfr;
+        let nr = self.rz.len();
+        let rz1 = &x[rb..rb + nr];
+        let cb = rb + nr;
+        let lc = &x[cb..];
+        let nc = lc.len();
         let mut ev = self.evaluate(&q1, &v1, s1, lam, ff, rz1, h, ctx.t1, None, false)?;
+        // the couplings' force J^T lc (rung U.3): lc on b's coordinate, -rho lc on a's, in Q
+        // wherever Q is read (a free coordinate's momentum row, the chain's Kane rows, a given
+        // coordinate's drive force in `commit`)
+        if nc > 0 {
+            for (c, &l) in self.model.couplings.iter().zip(lc) {
+                ev.qtot[c.b] += l;
+                ev.qtot[c.a] -= c.rho * l;
+            }
+            ev.lc = lc.to_vec();
+        }
         // the active set, for the rescue's search (rung G.3)
         let rescue = self.rescue != Rescue::Off;
         let hold = matches!(self.rescue, Rescue::Off | Rescue::Hold);
         let mu = self.smooth;
         let mut sig: Vec<u8> = Vec::new();
-        let n = nf + ns + nst + nfr + nr;
-        let rb = nf + ns + nst + nfr;
+        let n = cb + nc;
         let mut r = zeros(n);
         let mut jm = zeros(n * n);
         // the chain's inertia (rung M.4b): its inertial forces and its mass matrix at q1
@@ -2007,6 +2059,7 @@ impl Solver {
                 for m in 0..nr {
                     jm[a * n + rb + m] = -ev.kqr[i * nr + m];
                 }
+                self.coupling_cols(i, &mut jm[a * n + cb..(a + 1) * n]);
                 continue;
             }
             r[a] = m[i] * (v1[i] - self.v[i]) / h - ev.qtot[i];
@@ -2031,6 +2084,7 @@ impl Solver {
             for m in 0..nr {
                 jm[a * n + rb + m] = -ev.kqr[i * nr + m];
             }
+            self.coupling_cols(i, &mut jm[a * n + cb..(a + 1) * n]);
         }
         // node rows (capstan stick / slide), scaled by 1 / gamma into N
         let cd = NODE_DRAG / h;
@@ -2163,14 +2217,9 @@ impl Solver {
         }
         // stop rows: min(g - g_ref, gamma_g lam) = 0, in N (GAP_HOLD: a seated stop holds its
         // roundoff gap, g_ref)
-        let mmax = m
-            .iter()
-            .copied()
-            .fold(f64::NEG_INFINITY, f64::max)
-            .max(1e-12);
         for i in 0..nst {
             let row = nf + ns + i;
-            let gam = h * h / mmax;
+            let gam = gam_of(m, h);
             let engaged = ev.g[i] - ctx.gref[i] < gam * lam[i];
             if rescue {
                 sig.push(u8::from(engaged));
@@ -2229,6 +2278,16 @@ impl Solver {
         // the runners' rows (rung K.3)
         if nr > 0 {
             self.runner_rows(&ev, ctx, rb, (&mut r, &mut jm), rescue.then_some(&mut sig));
+        }
+        // the couplings' rows (rung U.3)
+        if nc > 0 {
+            self.coupling_rows(
+                &ev,
+                ctx,
+                (cb, gam_of(m, h)),
+                (&mut r, &mut jm),
+                rescue.then_some(&mut sig),
+            );
         }
         if rescue {
             self.sig = sig;
@@ -2441,6 +2500,115 @@ impl Solver {
         }
     }
 
+    /// Coordinate i's momentum row's columns on the coupling block (rung
+    /// U.3): `-J_i` a coupling, `J = dphi/dq` (1 on b's coordinate, `-rho` on
+    /// a's), as a stop's column is `-jg_i`: the row is `m dv / h - Q` and Q
+    /// holds `J^T lc`.
+    fn coupling_cols(&self, i: usize, cols: &mut [f64]) {
+        for (c, col) in self.model.couplings.iter().zip(cols) {
+            if i == c.b {
+                *col -= 1.0;
+            }
+            if i == c.a {
+                *col += c.rho;
+            }
+        }
+    }
+
+    /// A coupling's `phi = q_b - rho q_a - lay` at `q1` and its piece of the
+    /// mid form at the multiplier `lc` (rung U.3, [`Solver::coupling_rows`]):
+    /// 0 open, -1 seated at the band's bottom edge, 1 at its top, 2 the
+    /// equality of backlash 0 (every `lc`).
+    fn coupling_seat(c: &crate::model::Coupling, q1: &[f64], lc: f64, gam: f64) -> (f64, i8) {
+        let phi = q1[c.b] - c.rho * q1[c.a] - c.lay;
+        if c.beta <= 0.0 {
+            return (phi, 2);
+        }
+        let z = phi - gam * lc;
+        let side = if z > c.beta {
+            1
+        } else if z < -c.beta {
+            -1
+        } else {
+            0
+        };
+        (phi, side)
+    }
+
+    /// The couplings' rows of the step's system (rung U.3, goal-v1.12.0's
+    /// item 1, U.0's section 4), one a coupling from row `cb` on, each in N
+    /// (or N m): the band `|phi| <= beta` in mid form,
+    ///
+    /// ```text
+    /// r = (phi - mid(-beta, phi - gam lc, beta)) / gam,   gam = h^2 / mmax
+    /// ```
+    ///
+    /// the stop's two branches on one multiplier of either sign: inside the
+    /// band `r = lc` (the teeth apart, no force, phi free; `dr/dlc` 1), past
+    /// the top `r = (phi - beta) / gam` (b led as far as the teeth let it,
+    /// lc < 0 holds it), past the bottom `r = (phi + beta) / gam` (lc > 0),
+    /// each seated branch `h J_i / gam` on a free rate (`q1 = q0 + h v1`),
+    /// as a seated stop's is.  At backlash 0 the row is the equality `phi /
+    /// gam`, d = 0 at every step, whatever `lc`.
+    ///
+    /// Why one row and not two stops (U.0's section 4): the band as two
+    /// stops, `beta - phi >= 0` and `phi + beta >= 0` each with its own force,
+    /// has at backlash 0 two rows `-h J / gam` and `h J / gam` on columns
+    /// `+J^T` and `-J^T`, one minus the other, so only the forces' difference
+    /// is determined: the Jacobian singular (U.0's 3 x 3 on `gear_hoist`'s
+    /// numbers, det 0), every step a least-norm direction, and just above
+    /// backlash 0 the two rows chattering across a gap of roundoff.  The mid
+    /// form's saddle `[[M/h + K, -J^T], [h J / gam, 0]]` has determinant
+    /// `(h / gam) J (M/h + K)^-1 J^T det(M/h + K)`, nonzero whenever J has a
+    /// free coordinate.  A seated edge holds phi at the edge exactly (the
+    /// row is linear in q), so unlike a stop it needs no `GAP_HOLD`.
+    ///
+    /// The rescue's active set gets a code a coupling (0 open, 1 seated at
+    /// the bottom, 2 at the top, 3 the equality), and [`Solver::fixed_reach`]
+    /// a seated row's reach from q0.
+    fn coupling_rows(
+        &self,
+        ev: &Eval,
+        ctx: &Ctx,
+        (cb, gam): (usize, f64),
+        (r, jm): (&mut [f64], &mut [f64]),
+        mut sig: Option<&mut Vec<u8>>,
+    ) {
+        let n = r.len();
+        let h = ctx.h;
+        for (k, c) in self.model.couplings.iter().enumerate() {
+            let row = cb + k;
+            let (phi, side) = Self::coupling_seat(c, &ev.q1, ev.lc[k], gam);
+            if let Some(sig) = sig.as_deref_mut() {
+                sig.push(match side {
+                    0 => 0,
+                    -1 => 1,
+                    1 => 2,
+                    _ => 3,
+                });
+            }
+            if side == 0 {
+                r[row] = ev.lc[k];
+                jm[row * n + row] = 1.0;
+                continue;
+            }
+            let edge = match side {
+                1 => c.beta,
+                -1 => -c.beta,
+                _ => 0.0,
+            };
+            r[row] = (phi - edge) / gam;
+            for (a_, &fi) in ctx.free.iter().enumerate() {
+                if fi == c.b {
+                    jm[row * n + a_] += h / gam;
+                }
+                if fi == c.a {
+                    jm[row * n + a_] -= h * c.rho / gam;
+                }
+            }
+        }
+    }
+
     /// One step of h (`_solve`): the evaluation at its end and its
     /// context, or None when Newton fails.  The no-back's hold while a
     /// motor's duty is 0: a two-way no-back holds its joint; a one-way
@@ -2482,6 +2650,10 @@ impl Solver {
     /// with its backtracking line search.  `t1` is the step's end on the
     /// run's clock (rung S.1: computed from a count of steps by the caller,
     /// not `t + h`).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the predictor and Newton's loop in one procedure, as the original's; rung U.3's coupling block took it past the limit by its line"
+    )]
     fn solve_held(
         &mut self,
         h: f64,
@@ -2545,6 +2717,8 @@ impl Solver {
         x.extend_from_slice(&self.ff);
         // the runner block (rung K.3) carried on at its last rate, as `s`: empty without a runner
         x.extend(self.rz.iter().zip(&self.drz).map(|(z, d)| z + ratio * d));
+        // the coupling block (rung U.3) as it was, as the stops' forces: empty without a coupling
+        x.extend_from_slice(&self.lc);
         if self.rescue == Rescue::Smooth {
             return Ok(self.smooth_newton(x, &ctx)?.map(|e| (e, ctx)));
         }
@@ -2922,8 +3096,10 @@ impl Solver {
                 "stop"
             } else if i < nf + ns + nst + self.model.fric.len() {
                 "friction"
-            } else {
+            } else if i < nf + ns + nst + self.model.fric.len() + self.rz.len() {
                 "runner"
+            } else {
+                "coupling"
             }
         };
         let (mut big, mut at) = (0.0f64, 0usize);
@@ -3176,16 +3352,22 @@ impl Solver {
                 out[nf + i] += (1.0 + e) * (dp[k - 1] + dp[k]);
             }
         }
-        let mmax =
-            md.m.iter()
-                .copied()
-                .fold(f64::NEG_INFINITY, f64::max)
-                .max(1e-12);
-        let gam = h * h / mmax;
+        let gam = gam_of(&md.m, h);
         for (i, st) in md.stops.iter().enumerate() {
             if ev.g[i] - ctx.gref[i] < gam * ev.lam[i] {
                 let (pa, pb) = (&ev.joints.poses[st.a], &ev.joints.poses[st.b]);
                 out[nf + ns + i] = (far(pa.point(st.pa)) + far(pb.point(st.pb))) / gam;
+            }
+        }
+        // a coupling's row (rung U.3): seated (or the equality at backlash 0) it is phi / gam
+        // less the edge, phi = q_b - rho q_a - lay from the step's end coordinates q1 = q0 + h
+        // v1, so it resolves to one double of each q1 and of the lay over gam: q0's reach,
+        // which no unknown's covers.  Open, it is lc, an unknown's alone: 0
+        let cb = nf + ns + md.stops.len() + md.fric.len() + self.rz.len();
+        for (k, c) in md.couplings.iter().enumerate() {
+            if Self::coupling_seat(c, &ev.q1, ev.lc.get(k).copied().unwrap_or(0.0), gam).1 != 0 {
+                let u = crate::linalg::ulp;
+                out[cb + k] = (u(ev.q1[c.b]) + c.rho.abs() * u(ev.q1[c.a]) + u(c.lay)) / gam;
             }
         }
         out
@@ -3836,6 +4018,7 @@ impl Solver {
         self.s = ev.s1.clone();
         self.lam = ev.lam.clone();
         self.ff = ev.ff.clone();
+        self.lc.clone_from(&ev.lc);
         // before the time moves on: the loads in the bearing's pull are read at the step's start,
         // as _commit calls _set_thrust before the time moves
         self.set_thrust(&ev);
@@ -4353,6 +4536,7 @@ fn empty_eval() -> Eval {
         inertial: Vec::new(),
         sleeves: Vec::new(),
         rz1: Vec::new(),
+        lc: Vec::new(),
         kqr: Vec::new(),
         runner_f: Vec::new(),
     }
@@ -6364,5 +6548,244 @@ mod tests {
             "the angles slip: more than a quarter of the work"
         );
         assert!(worst <= 1.0, "each step's node its rows' work");
+    }
+
+    /// The coupling's scene (rung U.3): `Pinion` (a hinge about x at (0, 0,
+    /// 0.1), inertia `I_A` about its axis) and `Gear` (about x at (0, 0.03,
+    /// 0.1), `I_B`) meshing outside each other by their pitch radii
+    /// `R_A` and `R_B` (centre distance 0.03 = `R_A` + `R_B`, so rho = -`R_A` /
+    /// `R_B`, U.0's section 8), with `backlash` and the pinion's `drive` as
+    /// given, and the tie cord between two fixed bodies every tendon scene
+    /// has.  Centres of mass on the axes: gravity turns neither gear.
+    const I_A: f64 = 2e-6;
+    const I_B: f64 = 1e-5;
+    const R_A: f64 = 0.01;
+    const R_B: f64 = 0.02;
+
+    fn geared(backlash: f64, drive: &str) -> Solver {
+        let text = format!(
+            r#"{{"involve_scene": 8,
+             "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                        {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
+                        {{"name": "Pinion", "kind": "hinge", "position": [0, 0, 0.1], "axis": [1, 0, 0],
+                          "mass": 0.01, "inertia": [[{I_A}, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}},
+                        {{"name": "Gear", "kind": "hinge", "position": [0, 0.03, 0.1], "axis": [1, 0, 0],
+                          "mass": 0.03, "inertia": [[{I_B}, 0, 0], [0, 5e-6, 0], [0, 0, 5e-6]]}}],
+             "drives": [{drive}],
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+                          "couplings": [{{"name": "mesh", "body_a": "Pinion", "body_b": "Gear",
+                                          "pitch_radius_a": {R_A}, "pitch_radius_b": {R_B},
+                                          "backlash": {backlash}}}]}}}}"#
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        sc.validate().unwrap();
+        Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+    }
+
+    /// Both gears free, a step of h from the solver's state.
+    fn geared_ctx(sol: &Solver, h: f64) -> Ctx {
+        Ctx {
+            free: vec![0, 1],
+            presi: Vec::new(),
+            qp: Vec::new(),
+            vp: vec![0.0, 0.0],
+            h,
+            t1: sol.t + h,
+            gref: Vec::new(),
+            mom0: Vec::new(),
+        }
+    }
+
+    /// Rung U.3's pass line (a): the coupling's Jacobian blocks against the
+    /// central difference of the rows, in each of the mid form's three
+    /// pieces (open inside the band, seated at its top, at its bottom),
+    /// every block of the 3 x 3 system x = (`v_A`, `v_B`, lc), and the
+    /// blocks' values derived from the scene's constants: rho = -`R_A` /
+    /// `R_B`, gam = h^2 / mmax with mmax = `I_B` (the larger inertia), the
+    /// momentum rows' columns `-J` (-1 on b's, rho on a's), the seated row's
+    /// `h J / gam`, the open row's 1 on lc.  The band is the backlash's
+    /// half, beta = b / 2, and each piece's x is chosen by its own test on
+    /// z = phi - gam lc, phi = h (`v_B` - rho `v_A`) from the lay.
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "each block is one product of the scene's constants: equal to the bit"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the row's quantities, named as in the doc"
+    )]
+    fn a_couplings_jacobian_blocks_are_their_rows_central_difference_in_each_piece() {
+        let b = 0.02;
+        let mut sol = geared(b, "");
+        let h = 1e-3;
+        let ctx = geared_ctx(&sol, h);
+        let rho = -R_A / R_B;
+        let c = &sol.model.couplings[0];
+        assert_eq!((c.a, c.b, c.rho, c.beta), (0, 1, rho, b / 2.0));
+        const { assert!(I_B > I_A, "mmax is the gear's") };
+        let gam = h * h / I_B;
+        let beta = b / 2.0;
+        // (piece, x), lc in units of beta / gam: open (phi = 0.4 beta, gam lc = 0.3 beta, z =
+        // 0.1 beta), seated at the top (phi = 1.5 beta, gam lc = -2 beta), at the bottom
+        let at = |phi: f64, lc: f64| vec![0.25 * phi / h / -rho, 0.75 * phi / h, lc * beta / gam];
+        for (piece, x) in [
+            (0_i8, at(0.4 * beta, 0.3)),
+            (1, at(1.5 * beta, -2.0)),
+            (-1, at(-1.5 * beta, 2.0)),
+        ] {
+            let phi = h * (x[1] - rho * x[0]);
+            let z = phi - gam * x[2];
+            let want = if z > beta {
+                1
+            } else if z < -beta {
+                -1
+            } else {
+                0
+            };
+            assert_eq!(want, piece, "x {x:?} is in its piece");
+            let (r0, jm, _) = sol.system(&x, &ctx).unwrap();
+            let n = x.len();
+            assert_eq!(n, 3);
+            // the blocks from the constants
+            assert_eq!((jm[2], jm[n + 2]), (rho, -1.0), "momentum rows' -J");
+            if piece == 0 {
+                assert_eq!(&jm[2 * n..], &[0.0, 0.0, 1.0], "open: r = lc");
+                assert_eq!(r0[2], x[2]);
+            } else {
+                assert_eq!(
+                    &jm[2 * n..],
+                    &[-h * rho / gam, h / gam, 0.0],
+                    "seated: h J / gam"
+                );
+                let edge = f64::from(piece) * beta;
+                assert!(((r0[2] - (phi - edge) / gam) / r0[2]).abs() < 1e-12);
+            }
+            let mut worst = 0.0_f64;
+            for col in 0..n {
+                let d = 1e-7 * x[col].abs().max(1e-3);
+                let (mut xp, mut xm) = (x.clone(), x.clone());
+                xp[col] += d;
+                xm[col] -= d;
+                let (rp, _, _) = sol.system(&xp, &ctx).unwrap();
+                let (rm, _, _) = sol.system(&xm, &ctx).unwrap();
+                for row in 0..n {
+                    let fd = (rp[row] - rm[row]) / (2.0 * d);
+                    let an = jm[row * n + col];
+                    let scale = (0..n)
+                        .map(|cc| jm[row * n + cc].abs())
+                        .fold(r0[row].abs(), f64::max);
+                    let e = (fd - an).abs() / scale;
+                    worst = worst.max(e);
+                    assert!(
+                        e < 1e-6,
+                        "piece {piece}: row {row}, column {col}: the Jacobian {an}, the central difference {fd}"
+                    );
+                }
+            }
+            println!(
+                "the coupling's blocks, piece {piece}: worst {worst:e} of each row's scale against the central difference"
+            );
+        }
+    }
+
+    /// Rung U.3's pass line (b): at backlash 0 the coupling's row is the
+    /// equality d = 0, `phi / gam` whatever the multiplier (the mid form's
+    /// open branch never taken), and a run of the pinion on a motor (stall
+    /// torque 0.01 N m, no-load 50 rad/s, the rack case's line) holds d to
+    /// within the solve's tolerance, `newton_tol gam` (the row's residual
+    /// `phi / gam` under `newton_tol`), with no least-norm direction taken
+    /// and no step halved.  The gear's motion is the ratio's: `q_B` = rho `q_A`.
+    /// The reduced inertia at the pinion, `I_A` + rho^2 `I_B`, takes the motor's
+    /// torque, so the multiplier at the last step is the gear's own balance,
+    /// `I_B` `dv_B` / h (no other torque on the gear).
+    #[test]
+    fn a_coupling_at_backlash_zero_is_the_equality_and_takes_no_least_norm_direction() {
+        let mut sol = geared(
+            0.0,
+            r#"{"body": "Pinion", "type": "motor", "stall_torque": 0.01, "noload_speed": 50}"#,
+        );
+        let h = sol.model.h;
+        let ctx = geared_ctx(&sol, h);
+        let rho = -R_A / R_B;
+        let gam = h * h / I_B;
+        // the row at the tie z = 0 and either side: phi / gam, never lc
+        for (va, lc) in [(1.0, 0.0), (1.0, h * (0.5 - rho) / gam), (-3.0, 5.0)] {
+            let x = [va, 0.5, lc];
+            let (r, jm, _) = sol.system(&x, &ctx).unwrap();
+            let phi = h * (x[1] - rho * x[0]);
+            assert!((r[2] - phi / gam).abs() <= 1e-12 * (phi / gam).abs());
+            assert!(jm[2 * 3 + 2].abs() <= 0.0, "no lc column");
+        }
+        sol.advance(0.05).unwrap();
+        let tol = sol.model.newton_tol;
+        let d = sol.q[1] - rho * sol.q[0];
+        println!(
+            "backlash 0: q_A {} rad, d {d:e} rad against newton_tol gam {:e}; {:?}",
+            sol.q[0],
+            tol * gam,
+            sol.counters
+        );
+        assert!(sol.q[0] > 0.1, "the pinion turned");
+        assert!(d.abs() <= tol * gam, "d = 0 to the solve");
+        assert_eq!(sol.counters.least_norm, 0, "no least-norm direction");
+        assert_eq!(sol.counters.halvings, 0, "no step halved");
+        let lb = I_B * sol.dv[1] / h;
+        assert!(
+            (sol.lc[0] - lb).abs() <= 1e-6 * lb.abs(),
+            "lc {} is the gear's balance {lb}",
+            sol.lc[0]
+        );
+    }
+
+    /// Rung U.3's pass line (c): the rescue's active set (`sig`) carries a
+    /// code a coupling (0 open, 1 seated at the bottom, 2 at the top, 3 the
+    /// equality), and `fixed_reach` the seated row's reach from the step's
+    /// start coordinates, (ulp(`q1_B`) + |rho| ulp(`q1_A`) + ulp(lay)) / gam,
+    /// 0 for an open row (lc, an unknown's alone).  The scene is turned
+    /// first (q away from 0, so each ulp is the coordinates', not the
+    /// smallest double's).
+    #[test]
+    fn a_couplings_row_is_in_the_rescues_sig_and_fixed_reach() {
+        let b = 0.02;
+        let beta = b / 2.0;
+        for (backlash, phi, lc, code) in [
+            (b, 0.4 * beta, 0.3, 0_u8),
+            (b, -1.5 * beta, 2.0, 1),
+            (b, 1.5 * beta, -2.0, 2),
+            (0.0, 0.3 * beta, 0.0, 3),
+        ] {
+            let mut sol = geared(backlash, "");
+            sol.q = vec![0.7, -0.35];
+            let h = 1e-3;
+            let ctx = geared_ctx(&sol, h);
+            let rho = -R_A / R_B;
+            let gam = h * h / I_B;
+            // lc in units of beta / gam, as the Jacobian's test takes each piece
+            let x = [0.25 * phi / h / -rho, 0.75 * phi / h, lc * beta / gam];
+            sol.rescue = Rescue::Slide;
+            let (r, _, ev) = sol.system(&x, &ctx).unwrap();
+            sol.rescue = Rescue::Off;
+            // the tie cord's one segment (taut or not), then the coupling's code
+            assert_eq!(sol.sig.len(), 2, "{:?}", sol.sig);
+            assert_eq!(sol.sig[1], code, "the coupling's code");
+            let reach = sol.fixed_reach(&ev, &ctx, r.len());
+            let lay = sol.model.couplings[0].lay;
+            let want = if code == 0 {
+                0.0
+            } else {
+                (ulp(ev.q1[1]) + rho.abs() * ulp(ev.q1[0]) + ulp(lay)) / gam
+            };
+            println!("code {code}: the row's reach {:e} N m", reach[2]);
+            assert!(
+                (reach[2] - want).abs() <= 0.0,
+                "code {code}: reach {} for {want}",
+                reach[2]
+            );
+            assert!(code == 0 || reach[2] > 0.0);
+        }
     }
 }
