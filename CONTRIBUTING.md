@@ -285,6 +285,29 @@ its bound's derivative, and now
 `a_damped_catch_over_a_rough_via_onto_a_rough_slide_runs_at_h_and_its_halves`
 runs it at h, h/2 and h/4 with no step halved.
 
+**Cases that wait for a capability, across releases** (rung Q.2,
+1.11.0). A case whose capability is not in the model yet is written in
+the fields the capability would add (a proposal: the batch that adds it
+may rename them, and the case moves with it), with its `derive` and its
+`read` like any case, and put on the harness's `RED` list with three
+columns: the case, the capability it waits for (one of `CAPABILITIES`,
+the catalogue's eleven words) and the field or kind the reader's refusal
+must name. `every_ladder_case_holds` runs no tier on a `RED` case: it
+derives it on its raw `scene.json` (every value finite, printed with got
+NaN) and holds that `involve run` refuses it, exit 65, naming that field;
+a `RED` case that runs fails the test. So the fast tier stays green while
+a case waits, for as many releases as it waits, and the refusal cannot
+drift to another field unseen. The example-parity tests, the fixtures'
+ladder walk, `tools/run_examples.sh` and `tools/pack_examples.sh` read
+`RED` and skip its cases (no run to ship); the energy walk leaves them
+out and says so; `docs/mechanisms.md` shows each as "waits for" its
+capability, held by `docs_mechanisms.rs`. A case leaves `RED` in the
+commit that turns it green, its example and README row added in that
+commit. If the reader would accept a proposed field silently (a field
+outside the sections that refuse unknown ones), the field is placed
+where the reader refuses it, or the batch asks before the reader
+changes: a case that runs as something else is not waiting.
+
 **Then the vertical slice**, in the change that adds the law:
 
 - the scene field in the reader's tables (`crates/scene`), with every
