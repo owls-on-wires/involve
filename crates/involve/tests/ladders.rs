@@ -9195,25 +9195,6 @@ impl Case for CouplingTrain {
 /// catches a pin mis-written by any length a maker could print.
 const PIN_CLOSED: f64 = 1e-12;
 
-/// A scene's pins, as the proposal writes them (the section's head):
-/// (`body_a`, `point_a`, `body_b`, `point_b`), each held closed at the pose
-/// within [`PIN_CLOSED`].
-fn pins(scene: &Json) -> Vec<(String, [f64; 3], String, [f64; 3])> {
-    arr(path(scene, &["tendons", "pins"]))
-        .iter()
-        .map(|p| {
-            let (a, b) = (st(p, "body_a"), st(p, "body_b"));
-            let (pa, pb) = (v3(path(p, &["point_a"])), v3(path(p, &["point_b"])));
-            let gap = norm(sub(body_point(scene, a, pa), body_point(scene, b, pb)));
-            assert!(
-                gap <= PIN_CLOSED,
-                "the pin {a}-{b} is open by {gap} m at the pose"
-            );
-            (a.to_string(), pa, b.to_string(), pb)
-        })
-        .collect()
-}
-
 /// A body's frame origin (its joint) in the world at the pose.
 fn origin(scene: &Json, name: &str) -> [f64; 3] {
     body_point(scene, name, [0.0; 3])
@@ -10393,7 +10374,8 @@ impl Case for ScissorLift {
 
 /// A toggle clamp laid in the plane (Q.0's row 21): two links of length L
 /// from O to the knee and the knee to the jaw, alpha off the straight line
-/// O -> jaw; `F_in` at the knee across the line.
+/// O -> jaw; `F_in` at the knee across the line.  Angles in the loop's
+/// [`Plane`], e1 the jaw's line (rung W.1).
 struct Toggle {
     l: f64,
     alpha0: f64,
@@ -10402,22 +10384,26 @@ struct Toggle {
     knee: [f64; 3],
     /// The jaw's holds: (time, travel).
     holds: Vec<(f64, f64)>,
+    /// The loop's frame and span L.
+    plane: Plane,
+    span: f64,
 }
 
 impl Toggle {
     fn of(scene: &Json) -> Toggle {
-        planar(scene, &["Link1", "Link2", "Jaw"]);
-        assert_eq!(st(body(scene, "Link2"), "parent"), "Link1");
-        let ps = pins(scene);
+        let ps = loop_pins(scene);
         assert_eq!(ps.len(), 1, "one pin closes the loop, at the jaw");
-        let (l2, p2, jaw, pj) = &ps[0];
-        assert_eq!((l2.as_str(), jaw.as_str()), ("Link2", "Jaw"));
+        let (pin, names) = (&ps[0], ["Link1", "Link2", "Jaw"]);
+        assert_eq!((pin.body_a.as_str(), pin.body_b.as_str()), ("Link2", "Jaw"));
+        let u = axis_of(scene, "Jaw");
+        let plane = Plane::of(&ps, u);
+        plane.holds(scene, &names);
+        assert_eq!(st(body(scene, "Link2"), "parent"), "Link1");
         let o = origin(scene, "Link1");
         let knee = sub(origin(scene, "Link2"), o);
-        let (l, l_2) = (norm(knee), norm(arm_of(scene, "Link2", *p2)));
+        let (l, l_2) = (norm(knee), norm(arm_of(scene, "Link2", pin.point_a)));
         assert!((l - l_2).abs() <= 1e-12, "the two links equal: {l}, {l_2}");
-        let line = sub(body_point(scene, "Jaw", *pj), o);
-        let u = axis_of(scene, "Jaw");
+        let line = sub(body_point(scene, "Jaw", pin.point_b), o);
         assert!(
             norm(cross(u, line)) <= 1e-12 && dot(u, line) > 0.0,
             "the jaw slides along the line O -> jaw, away from O"
@@ -10447,13 +10433,15 @@ impl Toggle {
             norm(gravity(scene)) <= 0.0,
             "no gravity: the links carry the push alone"
         );
-        let alpha0 = plane_angle(knee) - plane_angle(u);
+        let span = loop_span(scene, &names, &ps);
         Toggle {
             l,
-            alpha0,
+            alpha0: plane.angle(knee),
             f_in: norm(f),
             knee: at,
             holds: holds(&angle_rows(scene, "Jaw").expect("the jaw's table")),
+            plane,
+            span,
         }
     }
 
@@ -10464,31 +10452,61 @@ impl Toggle {
         assert!(c < 1.0, "the jaw's travel {u} short of the toggle");
         c.acos()
     }
+
+    /// The free Jacobian's least singular value at alpha (W.0-derive's
+    /// sections 4 and 8): the jaw prescribed, the free coordinates `Link1`'s
+    /// hinge at O and `Link2`'s at the knee K, the pin's two rows at the jaw
+    /// P.  In the plane's frame (e1 along the line) the columns at P are n x
+    /// (P - O) = (0, 2 L cos(alpha)) and n x (P - K) = (L sin(alpha), L
+    /// cos(alpha)), over the span `L_s`: determinant 2 L^2 sin(alpha)
+    /// cos(alpha) / `L_s^2`, Frobenius norm squared L^2 (sin^2(alpha) + 5
+    /// cos^2(alpha)) / `L_s^2` ([`least_singular2`]); as alpha goes to 0 it
+    /// falls as 2 L alpha / (sqrt(5) `L_s`), the drive meeting the toggle.
+    fn sigma_free(&self, alpha: f64) -> f64 {
+        let (s, c, k) = (alpha.sin(), alpha.cos(), (self.l / self.span).powi(2));
+        least_singular2(2.0 * s * c * k, (s * s + 5.0 * c * c) * k)
+    }
 }
 
-// The proposal (the section's head): tendons.pins[] = {"body_a": "Link2", "point_a": its far end,
-// "body_b": "Jaw", "point_b": its origin}, the pin at the jaw; refused today naming tendons.pins
-// (RED).
-/// Q.0's row 21 (rung Q.3), "a toggle clamp": `Link1`, a hinge on the world
-/// at O, carries `Link2` on a hinge at the knee; `Link2`'s far end is pinned
-/// to `Jaw`, a slide along the line from O, which an angle table (metres)
-/// holds still, moves and holds again.  The handle pushes the knee across
-/// the line toward straight with `F_in` (a load); the links' length L and
-/// the laid angle alpha0 off straight are read from the scene (L = 0.1,
-/// alpha0 = 10 deg, `F_in` = 10 N).  At the jaw's travel u the angle is
-/// cos(alpha) = cos(alpha0) + u / (2 L), and by virtual work (`F_in` L
-/// cos(alpha) d alpha = `F_out` 2 L sin(alpha) d alpha) the clamp's force
-/// on the jaw is
+// goal-v1.13.0's fields (rung W.1): tendons.pins[] = {"name": "jaw", "body_a": "Link2",
+// "point_a": its far end, "body_b": "Jaw", "point_b": its origin, "axis": [0, -1, 0]}, the pin
+// at the jaw; refused today naming tendons.pins (RED).
+/// Q.0's row 21 (rung Q.3; rung W.1 to W.0's derivation), "a toggle clamp":
+/// `Link1`, a hinge on the world at O, carries `Link2` on a hinge at the
+/// knee; `Link2`'s far end is pinned to `Jaw` (the pin `jaw`), a slide
+/// along the line from O, which an angle table (metres) holds still, moves,
+/// holds, moves and holds again.  The handle pushes the knee across the
+/// line toward straight with `F_in` (a load); the links' length L and the
+/// laid angle alpha0 off straight are read from the scene (L = 0.1, alpha0
+/// = 10 deg, `F_in` = 10 N).  At the jaw's travel u the angle is cos(alpha)
+/// = cos(alpha0) + u / (2 L), and by virtual work (`F_in` L cos(alpha) d
+/// alpha = `F_out` 2 L sin(alpha) d alpha) the clamp's force on the jaw is
 ///
 ///   `F_out` / `F_in` = 1 / (2 tan(alpha)),
 ///
-/// read at the table's two holds, alpha = 10 deg and 5 deg (the jaw moved
-/// 2 L (cos 5 deg - cos 10 deg) toward the toggle): 28.3564 N and 57.1503
-/// N, the force nearly doubling as alpha halves near the toggle (1/tan
-/// grows as 1/alpha).  The angles are read too: `Link1`'s at each hold.
+/// the force amplification, read at the table's three holds, alpha = 10,
+/// 5 and 2.5 deg (the jaw moved 2 L (cos(alpha) - cos(alpha0)) toward the
+/// toggle, the table's rows computed so): 28.3564, 57.1503 and 114.519 N
+/// (W.0-derive's section 6 gives the same force from the pin's static
+/// multipliers), the force doubling as alpha halves near the toggle (1/tan
+/// grows as 1/alpha).  The angles are read too: `Link1`'s at each hold, in
+/// the loop's plane from the jaw's line.
 ///
-/// Static: the jaw's drive holds the loop still, so its force is the
-/// static clamp force, held within `newton_tol`; the angle as
+/// Three poses short of the toggle, held so: at the toggle itself, `u_t` = 2
+/// L (1 - cos(alpha0)) = 3.0384e-3 m, the amplification is unbounded and the
+/// free Jacobian (`Link1` and `Link2`, the jaw prescribed) singular while
+/// the mechanism's own is not (W.0's section 8: `sigma_all` stays 1, the
+/// drive meets a dead point); its least singular value
+/// ([`Toggle::sigma_free`]) falls as 0.454 alpha, and the derive asserts that
+/// at each hold it is above `sqrt(eps_p / L)` = 2.25e-3 over the span L =
+/// 0.19696 m (2 L cos(alpha0), O to the jaw), where the design check's
+/// `singular` WARN starts (alpha = 0.284 deg): 0.0788, 0.0396 and 0.0198 at
+/// the three holds.  The WARN itself needs a pose under 0.284 deg, a
+/// design-check variant of the scene (W.0's finding F2), the design check's
+/// rung's.
+///
+/// Static (step-free): the jaw's drive holds the loop still, so its force
+/// is the static clamp force, held within `newton_tol`; the angle as
 /// [`FourBar`]'s.  Red until the closed loop runs (`RED`).
 struct ToggleClamp;
 
@@ -10503,11 +10521,25 @@ impl Case for ToggleClamp {
         let tg = Toggle::of(scene);
         let tol = newton_tol_of(scene);
         let m = mass(scene, "Link1");
+        let bound = singular_bound(tg.span);
+        assert_eq!(tg.holds.len(), 3, "three poses short of the toggle");
         tg.holds
             .iter()
             .flat_map(|&(t, u)| {
                 let alpha = tg.alpha(u);
                 let deg = alpha.to_degrees();
+                let sigma = tg.sigma_free(alpha);
+                assert!(
+                    sigma > bound,
+                    "toggle_clamp: the hold at {deg} deg is at the toggle: sigma_free {sigma}, \
+                     under sqrt(eps_p / L) = {bound}"
+                );
+                println!(
+                    "toggle_clamp: hold at {deg:.2} deg: sigma_free {sigma:.4}, {:.1} times \
+                     sqrt(eps_p / L) = {bound:.3e} (span {:.5} m)",
+                    sigma / bound,
+                    tg.span
+                );
                 [
                     Expected {
                         quantity: label(format!(
@@ -10529,14 +10561,13 @@ impl Case for ToggleClamp {
     }
     fn read(&self, out: &Out) -> Vec<f64> {
         let tg = Toggle::of(&out.run.scene);
-        let u = axis_of(&out.run.scene, "Jaw");
         let drive = out.run.dof("drive", "Jaw");
         tg.holds
             .iter()
             .flat_map(|&(t, _)| {
                 let i = frame_at(out, t);
                 [
-                    plane_angle(arm_at(out, "Link1", tg.knee, i)) - plane_angle(u),
+                    tg.plane.angle(arm_at(out, "Link1", tg.knee, i)),
                     drive[i].abs(),
                 ]
             })
@@ -17419,7 +17450,13 @@ fn a_law_s_profile_is_its_table_s_hermite() {
 /// did) fails here, by case and quantity, before the green rung meets it.
 #[test]
 fn the_red_loop_cases_derive_the_same_moved() {
-    let loops = ["fourbar", "crank_slider", "parallelogram", "scissor_lift"];
+    let loops = [
+        "fourbar",
+        "crank_slider",
+        "parallelogram",
+        "scissor_lift",
+        "toggle_clamp",
+    ];
     for name in loops {
         let case = CASES
             .iter()
