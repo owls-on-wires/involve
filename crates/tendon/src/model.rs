@@ -567,6 +567,27 @@ fn sleeve_of(
     })
 }
 
+/// Rung U.2 (1.12.0): the scene reads `tendons.couplings[]`, and the model
+/// refuses a scene with one by name until the step has the coupling's row
+/// (goal-v1.12.0's item 1): a run of it would otherwise turn each body as
+/// if nothing joined them, silently.  The message names the section's path
+/// before ": expected", the form the reader's refusals take, so the
+/// ladder's `RED` rows (`crates/involve/tests/ladders.rs`), which read the
+/// path a refusal names, still name `tendons.couplings`.
+fn refuse_couplings(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
+    let Some(c) = td.couplings.first() else {
+        return Ok(());
+    };
+    Err(Error::Scene(format!(
+        "tendons.couplings: expected no coupling: the tendon mode reads a coupling but has no \
+         row for it yet; found {} coupling(s), the first {:?} ({} to {})",
+        td.couplings.len(),
+        c.name,
+        c.body_a,
+        c.body_b
+    )))
+}
+
 /// A cable's twisted segment from its first node's `twist` (rung J.3): the
 /// surface from its `point`, `axis` and `radius`, n0 from its `turns`, and
 /// each node's chain's hinges with their share of the turn about the axis
@@ -784,6 +805,7 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
+        refuse_couplings(td)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -1548,5 +1570,47 @@ mod tests {
             ),
             "{msg}"
         );
+    }
+
+    /// Rung U.2: the scene reads a coupling, and the model refuses it by
+    /// name (the section's path before ": expected", the coupling and its
+    /// bodies) until the step has its row; the same scene without one
+    /// builds.
+    #[test]
+    fn a_coupling_is_refused_by_name() {
+        let scene = |couplings: &str| {
+            let text = format!(
+                r#"{{"involve_scene": 8,
+                 "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                            {{"name": "Pinion", "kind": "hinge", "position": [0, 0, 0.1],
+                              "axis": [1, 0, 0], "mass": 0.01,
+                              "inertia": [1e-6, 0, 0, 0, 1e-6, 0, 0, 0, 1e-6]}},
+                            {{"name": "Gear", "kind": "hinge", "position": [0, 0.03, 0.1],
+                              "axis": [1, 0, 0], "mass": 0.03,
+                              "inertia": [1e-6, 0, 0, 0, 1e-6, 0, 0, 0, 1e-6]}}],
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [
+                   {{"name": "cord", "EA": 2000, "diameter": 0.001,
+                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
+                               {{"type": "end", "body": "Gear", "point": [0, 0.03, 0.12]}}]}}]
+                   {couplings}}}}}"#
+            );
+            let s = involve_scene::Scene::parse(&text, None).unwrap();
+            s.validate().unwrap();
+            s
+        };
+        let spur = r#", "couplings": [{"name": "spur", "body_a": "Pinion", "body_b": "Gear",
+                                         "ratio": -0.5}]"#;
+        let Err(crate::Error::Scene(msg)) = Model::new(&scene(spur), None) else {
+            panic!("a coupling is refused");
+        };
+        assert!(
+            msg.starts_with("tendons.couplings: expected no coupling")
+                && msg.contains("the first \"spur\" (Pinion to Gear)"),
+            "{msg}"
+        );
+        if let Err(e) = Model::new(&scene(""), None) {
+            panic!("{e}");
+        }
     }
 }

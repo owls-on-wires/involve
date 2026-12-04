@@ -268,8 +268,9 @@ fn malformed_documents() {
     let dir = std::env::temp_dir().join(format!("involve-scene-bad-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("bad.json");
-    // (the version past the newest read: 7 until rung K.2 made 7 the runner's)
-    let past = involve_scene::RUNNER_SCENE_VERSION + 1;
+    // (the version past the newest read: 7 until rung K.2 made 7 the runner's, 8 until rung U.2
+    // made 8 the coupling's)
+    let past = involve_scene::COUPLING_SCENE_VERSION + 1;
     std::fs::write(&p, format!("{{\"involve_scene\": {past}}}")).unwrap();
     let e = Scene::load(&p).unwrap_err();
     assert_eq!(e.file.as_deref(), Some(p.display().to_string().as_str()));
@@ -761,7 +762,7 @@ fn misspelled_tendon_fields_are_refused_by_name() {
     refused(
         |d| *at(d, &["tendons", "cable"]) = j("[]"),
         "tendons.cable",
-        "one of tendons section's fields: cables, joints, springs, settings",
+        "one of tendons section's fields: cables, joints, springs, couplings, settings",
     );
 }
 
@@ -848,6 +849,33 @@ fn runners(s: &Scene) -> bool {
         .flat_map(|t| &t.cables)
         .flat_map(|c| &c.nodes)
         .any(|x| x.runner.is_some() || x.twist.as_ref().is_some_and(|w| !w.bears_on.is_empty()))
+}
+
+/// A scene with a coupling (rung U.2's field; rung U.1's ladder cases the
+/// first committed ones): its `tendons` gives `couplings`, not null (an
+/// empty list raises the version as one coupling does).
+fn coupled(s: &Scene) -> bool {
+    s.doc()
+        .get("tendons")
+        .and_then(|t| t.get("couplings"))
+        .is_some_and(|c| !matches!(c, Json::Null))
+}
+
+/// Rung U.2's skip in the walks of the rungs before it: a scene with a
+/// coupling is written as the coupling's version (its own walk,
+/// `couplings_leave_every_scene_before_them_byte_identical`, holds the rest);
+/// true when `s` is one, so the walk goes on to the next.
+fn coupled_skipped(s: &Scene, p: &std::path::Path) -> bool {
+    if !coupled(s) {
+        return false;
+    }
+    assert_eq!(
+        j(&s.to_json()).get("involve_scene"),
+        Some(&Json::Int(involve_scene::COUPLING_SCENE_VERSION)),
+        "{}: a coupled scene written as the coupling's version",
+        p.display()
+    );
+    true
 }
 
 /// The version a twisted scene is written as: the runner's with a runner
@@ -1261,12 +1289,12 @@ fn a_size_or_a_colour_raises_the_version_written() {
     use involve_scene::{APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(APPEARANCE_SCENE_VERSION, 5);
     // the newest read was this one until rung J.1 added the twist's, the one after it (and
-    // rung K.2 the runner's after that)
+    // rung K.2 the runner's after that, rung U.2 the coupling's after that)
     assert!(READ_VERSIONS.contains(&(APPEARANCE_SCENE_VERSION + 1)));
     assert!(
         READ_VERSIONS
             .iter()
-            .all(|v| *v <= involve_scene::RUNNER_SCENE_VERSION)
+            .all(|v| *v <= involve_scene::COUPLING_SCENE_VERSION)
     );
     let version = |doc: &Json| {
         let s = read_valid(doc).unwrap();
@@ -1360,6 +1388,9 @@ fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
+        if coupled_skipped(&s, &p) {
+            continue;
+        }
         // rung J.2's twisted ladder cases come after this rule: written as the twist's version,
         // held by their own (`a_twist_raises_the_version_written`); rung K.1's, with a runner or
         // a bears_on, as the runner's (`a_runner_raises_the_version_written`)
@@ -1717,7 +1748,8 @@ fn a_twist_raises_the_version_written() {
     assert!(!s.to_json().contains("\"twist\""));
     // the version past the newest read (the twist's until rung K.2 added the runner's) is
     // refused by its number, naming the versions read
-    let past = involve_scene::RUNNER_SCENE_VERSION + 1;
+    // (past the newest read: the coupling's since rung U.2)
+    let past = involve_scene::COUPLING_SCENE_VERSION + 1;
     let mut next = d.clone();
     *at(&mut next, &["involve_scene"]) = Json::Int(past);
     let err = read_valid(&next).unwrap_err().to_string();
@@ -1786,6 +1818,9 @@ fn twists_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
+        if coupled_skipped(&s, &p) {
+            continue;
+        }
         // rung J.2's twisted ladder cases come after this rule: written as the twist's version,
         // held by their own (`a_twist_raises_the_version_written`); rung K.1's, with a runner or
         // a bears_on, as the runner's (`a_runner_raises_the_version_written`)
@@ -1865,7 +1900,12 @@ fn ladder_doc(name: &str) -> Json {
 fn a_runner_raises_the_version_written() {
     use involve_scene::{READ_VERSIONS, RUNNER_SCENE_VERSION, TWIST_SCENE_VERSION};
     assert_eq!(RUNNER_SCENE_VERSION, TWIST_SCENE_VERSION + 1);
-    assert_eq!(READ_VERSIONS.iter().max(), Some(&RUNNER_SCENE_VERSION));
+    // the newest read was this one until rung U.2 added the coupling's, the one after it
+    assert!(READ_VERSIONS.contains(&RUNNER_SCENE_VERSION));
+    assert_eq!(
+        READ_VERSIONS.iter().max(),
+        Some(&involve_scene::COUPLING_SCENE_VERSION)
+    );
     let cables = |d: &Json| d.get("tendons").and_then(|t| t.get("cables")).cloned();
     let written = |doc: &Json| {
         let s = read_valid(doc).unwrap();
@@ -1982,6 +2022,9 @@ fn runners_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
+        if coupled_skipped(&s, &p) {
+            continue;
+        }
         let written = s.to_json();
         if runners(&s) {
             assert_eq!(
@@ -2044,6 +2087,232 @@ fn runners_leave_every_scene_before_them_byte_identical() {
         ],
         "the scenes with a runner or a bears_on: rung K.1's three and K.9's docs example, the \
          sheath on its core"
+    );
+    assert!(
+        own >= 58 && n > own,
+        "{n} scenes, {own} in the written form"
+    );
+}
+
+// -- the coupling (rung U.2, 1.12.0) ------------------------------------------------------------
+
+/// Rung U.1's coupling cases, the scenes committed with a coupling before
+/// the reader took one: each a folder under `tests/ladders/` named
+/// `coupling_*`, read here from the folders, not typed.
+fn coupling_cases() -> Vec<String> {
+    let root = involve_testkit::repo_root().join("tests/ladders");
+    let mut out: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .filter(|n| n.starts_with("coupling_"))
+        .collect();
+    out.sort();
+    out
+}
+
+/// Rung U.2 raised the version with its field, as rungs E.3, F.3, J.1 and
+/// K.2 did: a scene with a coupling (rung U.1's seven ladder cases, which
+/// state 3) is written as `COUPLING_SCENE_VERSION`, the one after
+/// `RUNNER_SCENE_VERSION`, whatever version it states, and reads back as
+/// itself, its couplings as written key for key; an empty `couplings` list
+/// raises it too (1.11.0's reader refuses the key); without the key, the
+/// version of before.  The typed read of the hoist: a ratio and a rack's
+/// pitch radius, kept in the form given.
+#[test]
+fn a_coupling_raises_the_version_written() {
+    use involve_scene::tendons::CouplingRatio;
+    use involve_scene::{COUPLING_SCENE_VERSION, READ_VERSIONS, RUNNER_SCENE_VERSION};
+    assert_eq!(COUPLING_SCENE_VERSION, RUNNER_SCENE_VERSION + 1);
+    assert_eq!(READ_VERSIONS.iter().max(), Some(&COUPLING_SCENE_VERSION));
+    let couplings = |d: &Json| d.get("tendons").and_then(|t| t.get("couplings")).cloned();
+    let written = |doc: &Json| {
+        let s = read_valid(doc).unwrap();
+        let w = s.to_json();
+        let again = Scene::parse(&w, None).unwrap();
+        assert_eq!(again.to_json(), w, "a fixed point");
+        assert_eq!(again.tendons, s.tendons);
+        assert_eq!(
+            couplings(again.doc()),
+            couplings(doc),
+            "the couplings as written"
+        );
+        match j(&w).get("involve_scene") {
+            Some(Json::Int(v)) => *v,
+            x => panic!("{x:?}"),
+        }
+    };
+    let cases = coupling_cases();
+    assert_eq!(cases.len(), 7, "rung U.1's seven: {cases:?}");
+    for name in &cases {
+        let d = ladder_doc(name);
+        assert!(couplings(&d).is_some(), "{name}: a coupling");
+        for v in READ_VERSIONS {
+            let mut e = d.clone();
+            *at(&mut e, &["involve_scene"]) = Json::Int(v);
+            assert_eq!(written(&e), COUPLING_SCENE_VERSION, "{name}, stated {v}");
+        }
+        // without its couplings, the version 1.11.0 wrote it as (no case has a spring, a
+        // colour, a twist or a runner: the tendons' version)
+        let mut none = d.clone();
+        remove(&mut none, &["tendons", "couplings"]);
+        let s = read_valid(&none).unwrap();
+        assert!(!s.to_json().contains("\"couplings\""), "{name}");
+        assert_eq!(
+            j(&s.to_json()).get("involve_scene"),
+            Some(&Json::Int(involve_scene::TENDON_SCENE_VERSION)),
+            "{name} without its couplings"
+        );
+        let mut empty = d.clone();
+        *at(&mut empty, &["tendons", "couplings"]) = j("[]");
+        assert_eq!(
+            written(&empty),
+            COUPLING_SCENE_VERSION,
+            "{name}, an empty list"
+        );
+    }
+    // the hoist's two, typed: the spur by its ratio, the rack by the gear's pitch radius
+    let s = read_valid(&ladder_doc("coupling_hoist")).unwrap();
+    let c = &s.tendons.as_ref().unwrap().couplings;
+    let got: Vec<(&str, &str, &str, CouplingRatio, f64, f64)> = c
+        .iter()
+        .map(|x| {
+            (
+                x.name.as_str(),
+                x.body_a.as_str(),
+                x.body_b.as_str(),
+                x.ratio,
+                x.efficiency,
+                x.backlash,
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (
+                "spur",
+                "Pinion",
+                "Gear",
+                CouplingRatio::Given(0.25),
+                0.9,
+                0.0
+            ),
+            (
+                "rack",
+                "Gear",
+                "Load",
+                CouplingRatio::Radii {
+                    a: Some(0.01),
+                    b: None
+                },
+                1.0,
+                0.0
+            )
+        ]
+    );
+    // the defaults: an efficiency of 1 and no backlash when left out
+    let mut bare = ladder_doc("coupling_backlash");
+    remove(&mut bare, &["tendons", "couplings", "0", "efficiency"]);
+    remove(&mut bare, &["tendons", "couplings", "0", "backlash"]);
+    let s = read_valid(&bare).unwrap();
+    let c = &s.tendons.as_ref().unwrap().couplings[0];
+    assert_eq!((c.efficiency, c.backlash), (1.0, 0.0));
+}
+
+/// Rung U.2's field leaves every scene before it as it was (ground rule 2):
+/// every smoke, golden, ladder and docs scene, and in the full tier every
+/// scene of the reference set, that has no coupling is written as a fixed
+/// point with no `couplings` key and as the version 1.11.0 wrote it (the
+/// runner's with a runner or a `bears_on`, the twist's with a twist, else
+/// 1.8.0's); each one whose file is Involve's written form (the golden
+/// runs, the smoke subset) is written back to its own bytes.  The scenes
+/// with one are rung U.1's seven ladder cases, written as the coupling's
+/// version.  The digest of every written form, printed, is the rung's
+/// before-and-after record (`runners_leave_every_scene_before_them_
+/// byte_identical`'s digest, the same at the rung's parent and after it,
+/// covers the same scenes).
+#[test]
+fn couplings_leave_every_scene_before_them_byte_identical() {
+    let root = involve_testkit::repo_root();
+    let mut dirs = vec![
+        root.join("tests/golden"),
+        root.join("tests/smoke"),
+        root.join("tests/ladders"),
+        root.join("docs/examples"),
+    ];
+    if let Some(r) = involve_testkit::reference("every reference scene written as before") {
+        dirs.push(r);
+    }
+    let (mut n, mut own) = (0, 0);
+    let mut with = Vec::new();
+    let mut all = involve_testkit::Sha256::default();
+    for p in dirs.iter().flat_map(|d| scenes_under(d)) {
+        let text = std::fs::read_to_string(&p).unwrap();
+        let Ok(doc) = json::loads(&text) else {
+            continue;
+        };
+        if !matches!(doc.get("bodies"), Some(Json::Array(_))) {
+            continue;
+        }
+        let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
+            continue;
+        };
+        let written = s.to_json();
+        if coupled(&s) {
+            assert_eq!(
+                j(&written).get("involve_scene"),
+                Some(&Json::Int(involve_scene::COUPLING_SCENE_VERSION)),
+                "{}",
+                p.display()
+            );
+            with.push(case_of(&p));
+            continue;
+        }
+        let again = Scene::parse(&written, None).unwrap();
+        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert!(!written.contains("\"couplings\""), "{}", p.display());
+        assert!(
+            s.tendons.as_ref().is_none_or(|t| t.couplings.is_empty()),
+            "{}",
+            p.display()
+        );
+        let before = if runners(&s) {
+            involve_scene::RUNNER_SCENE_VERSION
+        } else if twisted(&s) {
+            involve_scene::TWIST_SCENE_VERSION
+        } else {
+            version_before_twists(&s)
+        };
+        assert_eq!(
+            j(&written).get("involve_scene"),
+            Some(&Json::Int(before)),
+            "{}: the version 1.11.0 wrote",
+            p.display()
+        );
+        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+            assert_eq!(written, text, "{}: read and written", p.display());
+            own += 1;
+        }
+        all.update(
+            p.strip_prefix(&root)
+                .unwrap_or(&p)
+                .to_string_lossy()
+                .as_bytes(),
+        );
+        all.update(written.as_bytes());
+        n += 1;
+    }
+    println!(
+        "{n} scenes written as 1.11.0 wrote them, {own} of them to their own bytes; the written \
+         forms' digest {}",
+        all.hex()
+    );
+    with.sort();
+    assert_eq!(
+        with,
+        coupling_cases(),
+        "the scenes with a coupling: rung U.1's seven ladder cases"
     );
     assert!(
         own >= 58 && n > own,

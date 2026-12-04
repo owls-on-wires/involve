@@ -987,3 +987,362 @@ fn a_runner_and_a_bears_on_are_refused_by_name() {
     );
     refused_text(&on("null"), &format!("{runner}.bears_on"), "left out");
 }
+
+// -- the coupling (rung U.2, 1.12.0) ------------------------------------------------------------
+
+/// Bodies to couple (rung U.2): two hinges (`Pinion`, `Gear`), a third
+/// (`Idler`), a slide (`Rack`), two slides (`Bar`, `Rod`), a carrier on
+/// the world with a planet on it (`Carrier`, `Planet`: a planetary train's
+/// parts), and the fixed `Frame` a cord hangs from.  One coupling, a spur
+/// from the pinion to the gear by a ratio; every refusal below edits it or
+/// adds one.
+const GEARS: &str = r#"{"involve_scene": 8,
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Pinion", "kind": "hinge", "position": [0, 0, 0.1], "axis": [1, 0, 0], "mass": 0.01},
+  {"name": "Gear", "kind": "hinge", "position": [0, 0.03, 0.1], "axis": [1, 0, 0], "mass": 0.03},
+  {"name": "Idler", "kind": "hinge", "position": [0, 0.06, 0.1], "axis": [1, 0, 0], "mass": 0.01},
+  {"name": "Rack", "kind": "slide", "position": [0, 0, 0.09], "axis": [0, 1, 0], "mass": 0.1},
+  {"name": "Bar", "kind": "slide", "position": [0, 0.1, 0], "axis": [0, 0, 1], "mass": 0.1},
+  {"name": "Rod", "kind": "slide", "position": [0, 0.2, 0], "axis": [0, 0, 1], "mass": 0.1},
+  {"name": "Carrier", "kind": "hinge", "position": [0, 0.3, 0], "axis": [1, 0, 0], "mass": 0.05},
+  {"name": "Planet", "kind": "hinge", "position": [0, 0.33, 0], "axis": [1, 0, 0], "mass": 0.01,
+   "parent": "Carrier"}
+ ],
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [{"name": "cord", "EA": 2000, "diameter": 0.001,
+              "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.3]},
+                        {"type": "end", "body": "Frame", "point": [0, 0, 0.2]}]}],
+  "couplings": [{"name": "spur", "body_a": "Pinion", "body_b": "Gear", "ratio": -0.5}]}}"#;
+
+/// The first coupling's path, and the couplings' list.
+const SPUR: [&str; 3] = ["tendons", "couplings", "0"];
+const COUPLINGS: [&str; 2] = ["tendons", "couplings"];
+
+/// [`GEARS`] edited by `edit`, as text.
+fn gears(edit: impl FnOnce(&mut Json)) -> String {
+    let mut d = json::loads(GEARS).unwrap();
+    edit(&mut d);
+    json::dumps(&d, &DumpOptions::compact())
+}
+
+/// [`GEARS`] with its couplings the JSON list `list`, as text.
+fn coupled(list: &str) -> String {
+    gears(|d| *at(d, &COUPLINGS) = j(list))
+}
+
+/// [`GEARS`] with the spur's `key` set to the JSON text `value` (as text,
+/// so `1e999` reaches the reader as a file holds it).
+fn spur_with(key: &str, value: &str) -> String {
+    let mut d = json::loads(GEARS).unwrap();
+    *at(&mut d, &under(&SPUR, &[key])) = Json::Str("\u{1}MARK\u{1}".into());
+    json::dumps(&d, &DumpOptions::compact()).replace("\"\\u0001MARK\\u0001\"", value)
+}
+
+/// Rung U.2: the gears read, the spur typed with its defaults (an
+/// efficiency of 1, no backlash), and each form of the ratio the pair
+/// takes reads: a ratio or both radii on two hinges, the hinge's radius on
+/// a rack either way round, a ratio on two slides, and a chain of
+/// couplings that closes no cycle.
+#[test]
+fn the_gears_pass_with_their_couplings_read() {
+    use involve_scene::tendons::CouplingRatio;
+    let s = Scene::parse(GEARS, None).unwrap();
+    s.validate().unwrap();
+    let c = &s.tendons.as_ref().unwrap().couplings;
+    assert_eq!(c.len(), 1);
+    assert_eq!(
+        (
+            c[0].name.as_str(),
+            c[0].body_a.as_str(),
+            c[0].body_b.as_str(),
+            c[0].ratio,
+            c[0].efficiency,
+            c[0].backlash
+        ),
+        (
+            "spur",
+            "Pinion",
+            "Gear",
+            CouplingRatio::Given(-0.5),
+            1.0,
+            0.0
+        )
+    );
+    let read = |list: &str| {
+        let s = Scene::parse(&coupled(list), None).unwrap_or_else(|e| panic!("{list}: {e}"));
+        s.validate().unwrap_or_else(|e| panic!("{list}: {e}"));
+        s.tendons.unwrap().couplings
+    };
+    let radii = read(
+        r#"[{"name": "mesh", "body_a": "Pinion", "body_b": "Gear", "pitch_radius_a": 0.01,
+             "pitch_radius_b": 0.02, "efficiency": 0.95, "backlash": 0.002}]"#,
+    );
+    assert_eq!(
+        (radii[0].ratio, radii[0].efficiency, radii[0].backlash),
+        (
+            CouplingRatio::Radii {
+                a: Some(0.01),
+                b: Some(0.02)
+            },
+            0.95,
+            0.002
+        )
+    );
+    let rack =
+        read(r#"[{"name": "rack", "body_a": "Pinion", "body_b": "Rack", "pitch_radius_a": 0.01}]"#);
+    assert_eq!(
+        rack[0].ratio,
+        CouplingRatio::Radii {
+            a: Some(0.01),
+            b: None
+        }
+    );
+    let back =
+        read(r#"[{"name": "rack", "body_a": "Rack", "body_b": "Pinion", "pitch_radius_b": 0.01}]"#);
+    assert_eq!(
+        back[0].ratio,
+        CouplingRatio::Radii {
+            a: None,
+            b: Some(0.01)
+        }
+    );
+    let slides = read(r#"[{"name": "lever", "body_a": "Bar", "body_b": "Rod", "ratio": 2}]"#);
+    assert_eq!(slides[0].ratio, CouplingRatio::Given(2.0));
+    // a train: pinion to gear to idler to the rack, and the planet on its own carrier's chain
+    // would be refused (below); three couplings in a chain close no cycle
+    let train = read(
+        r#"[{"name": "first", "body_a": "Pinion", "body_b": "Gear", "ratio": 0.5},
+            {"name": "second", "body_a": "Gear", "body_b": "Idler", "ratio": -1},
+            {"name": "out", "body_a": "Idler", "body_b": "Rack", "pitch_radius_a": 0.005}]"#,
+    );
+    assert_eq!(train.len(), 3);
+    // a driven hinge is a hinge: an angle table on one side of the coupling
+    let driven = gears(|d| {
+        *at(d, &["bodies", "1", "kind"]) = j("\"driven\"");
+        *at(d, &["drives"]) =
+            j(r#"[{"body": "Pinion", "type": "angle", "angle": [[0, 0], [1, 1]]}]"#);
+    });
+    Scene::parse(&driven, None).unwrap().validate().unwrap();
+}
+
+/// Rung U.2's pass line: a coupling refused by name, each at its field's
+/// path with the words that say why: a body with no coordinate (fixed) or
+/// not of the scene; both on one body; a cycle of couplings (and a second
+/// coupling on one pair); a ratio of zero or not finite; an efficiency
+/// outside (0, 1]; a negative backlash; a pitch radius on a pair that is
+/// not a hinge and a slide or two hinges (two slides), on a rack's slide,
+/// alone on two hinges, or beside a ratio; a ratio on a hinge and a slide;
+/// both coordinates given by a drive's table; bodies on different parents
+/// (a planetary train's moving carrier); a name twice; a field the format
+/// does not list.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the table of refusals, one row a case, read down"
+)]
+fn a_coupling_is_refused_by_name() {
+    let spur = "tendons.couplings[0](spur)";
+    let at_spur = |k: &str| format!("{spur}.{k}");
+    let set = |key: &'static str, value: &'static str| {
+        gears(move |d| *at(d, &under(&SPUR, &[key])) = j(value))
+    };
+    // no coordinate: a fixed body, either side; a body the scene does not have
+    let msg = refused_text(
+        &set("body_a", "\"Frame\""),
+        &at_spur("body_a"),
+        "the name of a body with one joint coordinate (a hinge, a driven hinge or a slide)",
+    );
+    assert!(
+        msg.contains("\"Frame\", fixed (it has no joint coordinate)"),
+        "{msg}"
+    );
+    refused_text(
+        &set("body_b", "\"Frame\""),
+        &at_spur("body_b"),
+        "fixed (it has no joint coordinate)",
+    );
+    refused_text(
+        &set("body_b", "\"Nowhere\""),
+        &at_spur("body_b"),
+        "the name of a body with one joint coordinate",
+    );
+    let gone = gears(|d| {
+        if let Json::Object(kv) = at(d, &SPUR) {
+            kv.retain(|(k, _)| k != "body_a");
+        }
+    });
+    refused_text(&gone, &at_spur("body_a"), "the name of a body");
+    // both on one body
+    refused_text(
+        &set("body_b", "\"Pinion\""),
+        &at_spur("body_b"),
+        "a body other than body_a",
+    );
+    // a cycle: three couplings round three hinges, named at the one that closes it, with the
+    // couplings that already join its bodies
+    let msg = refused_text(
+        &coupled(
+            r#"[{"name": "first", "body_a": "Pinion", "body_b": "Gear", "ratio": 0.5},
+                {"name": "second", "body_a": "Gear", "body_b": "Idler", "ratio": -1},
+                {"name": "third", "body_a": "Idler", "body_b": "Pinion", "ratio": 2}]"#,
+        ),
+        "tendons.couplings[2](third).body_b",
+        "a coupling that closes no cycle of couplings",
+    );
+    assert!(
+        msg.contains("\"Pinion\", joined to body_a Idler already by \"second\", \"first\""),
+        "{msg}"
+    );
+    // a second coupling on one pair is a cycle of two
+    refused_text(
+        &coupled(
+            r#"[{"name": "first", "body_a": "Pinion", "body_b": "Gear", "ratio": 0.5},
+                {"name": "again", "body_a": "Gear", "body_b": "Pinion", "ratio": 2}]"#,
+        ),
+        "tendons.couplings[1](again).body_b",
+        "a coupling that closes no cycle of couplings",
+    );
+    // a ratio of zero, or not finite (1e999 is past float64's range: infinite)
+    for bad in ["0", "-0.0", "1e999", "-1e999"] {
+        refused_text(
+            &spur_with("ratio", bad),
+            &at_spur("ratio"),
+            "a ratio other than 0 and finite",
+        );
+    }
+    // an efficiency outside (0, 1]
+    for bad in ["0", "-0.5", "1.0001", "2"] {
+        refused_text(
+            &set("efficiency", bad),
+            &at_spur("efficiency"),
+            "an efficiency in (0, 1]",
+        );
+    }
+    // a negative backlash
+    refused_text(
+        &set("backlash", "-0.001"),
+        &at_spur("backlash"),
+        "a backlash >= 0",
+    );
+    // a pitch radius on two slides; a ratio's absence there
+    let msg = refused_text(
+        &coupled(
+            r#"[{"name": "lever", "body_a": "Bar", "body_b": "Rod", "pitch_radius_a": 0.01}]"#,
+        ),
+        "tendons.couplings[0](lever).pitch_radius_a",
+        "a pitch radius on a hinge only: two slides are coupled by a ratio",
+    );
+    assert!(msg.contains("a pitch radius on two slides"), "{msg}");
+    refused_text(
+        &coupled(r#"[{"name": "lever", "body_a": "Bar", "body_b": "Rod"}]"#),
+        "tendons.couplings[0](lever).ratio",
+        "a ratio (q_b per q_a) on two slides",
+    );
+    // a ratio on a hinge and a slide (a rack), either way round; the slide's radius; no radius
+    for (a, b) in [("Pinion", "Rack"), ("Rack", "Pinion")] {
+        refused_text(
+            &coupled(&format!(
+                r#"[{{"name": "rack", "body_a": "{a}", "body_b": "{b}", "ratio": 0.01}}]"#
+            )),
+            "tendons.couplings[0](rack).ratio",
+            "no ratio on a hinge and a slide (a rack)",
+        );
+    }
+    refused_text(
+        &coupled(
+            r#"[{"name": "rack", "body_a": "Pinion", "body_b": "Rack", "pitch_radius_a": 0.01,
+                 "pitch_radius_b": 0.01}]"#,
+        ),
+        "tendons.couplings[0](rack).pitch_radius_b",
+        "a pitch radius on the hinge only (a rack has a pitch line, not a circle)",
+    );
+    refused_text(
+        &coupled(r#"[{"name": "rack", "body_a": "Pinion", "body_b": "Rack"}]"#),
+        "tendons.couplings[0](rack).pitch_radius_a",
+        "the hinge's pitch radius (m), which gives a rack's ratio",
+    );
+    // two hinges: one radius alone, a radius beside a ratio, neither, a radius not > 0
+    refused_text(
+        &coupled(
+            r#"[{"name": "mesh", "body_a": "Pinion", "body_b": "Gear", "pitch_radius_a": 0.01}]"#,
+        ),
+        "tendons.couplings[0](mesh).pitch_radius_b",
+        "both pitch radii on two hinges",
+    );
+    refused_text(
+        &coupled(
+            r#"[{"name": "mesh", "body_a": "Pinion", "body_b": "Gear", "pitch_radius_b": 0.01}]"#,
+        ),
+        "tendons.couplings[0](mesh).pitch_radius_a",
+        "both pitch radii on two hinges",
+    );
+    refused_text(
+        &set("pitch_radius_a", "0.01"),
+        &at_spur("pitch_radius_a"),
+        "a ratio or the pitch radii it is derived from, not both",
+    );
+    let bare = gears(|d| {
+        if let Json::Object(kv) = at(d, &SPUR) {
+            kv.retain(|(k, _)| k != "ratio");
+        }
+    });
+    refused_text(
+        &bare,
+        &at_spur("ratio"),
+        "a ratio (q_b per q_a), or both pitch radii, on two hinges",
+    );
+    refused_text(
+        &coupled(
+            r#"[{"name": "mesh", "body_a": "Pinion", "body_b": "Gear", "pitch_radius_a": 0,
+                 "pitch_radius_b": 0.02}]"#,
+        ),
+        "tendons.couplings[0](mesh).pitch_radius_a",
+        "a pitch radius > 0 (m), finite",
+    );
+    // both coordinates given by a drive's table: nothing left for the coupling to hold
+    let tables = gears(|d| {
+        *at(d, &["bodies", "1", "kind"]) = j("\"driven\"");
+        *at(d, &["bodies", "2", "kind"]) = j("\"driven\"");
+        *at(d, &["drives"]) = j(r#"[
+            {"body": "Pinion", "type": "angle", "angle": [[0, 0], [1, 1]]},
+            {"body": "Gear", "type": "angle", "angle": [[0, 0], [1, -0.5]]}]"#);
+    });
+    let msg = refused_text(
+        &tables,
+        &at_spur("body_b"),
+        "at most one of the two coordinates given by a drive (an angle table or a velocity)",
+    );
+    assert!(
+        msg.contains("\"Gear\", whose coordinate a drive gives, as it gives body_a Pinion's"),
+        "{msg}"
+    );
+    // different parents: the planet on its carrier against a gear on the world, the planetary case
+    let msg = refused_text(
+        &set("body_b", "\"Planet\""),
+        &at_spur("body_b"),
+        "a planetary train's, is not one ratio between two coordinates",
+    );
+    assert!(
+        msg.contains(
+            "\"Planet\", whose joint is on body Carrier, where body_a Pinion's is on the world"
+        ),
+        "{msg}"
+    );
+    // a name twice, a field the format does not list
+    refused_text(
+        &coupled(
+            r#"[{"name": "spur", "body_a": "Pinion", "body_b": "Gear", "ratio": 0.5},
+                {"name": "spur", "body_a": "Bar", "body_b": "Rod", "ratio": 1}]"#,
+        ),
+        "tendons.couplings[1](spur).name",
+        "a name unique among the couplings",
+    );
+    refused_text(
+        &set("ratoi", "2"),
+        &at_spur("ratoi"),
+        "one of coupling's fields: name, body_a, body_b, ratio, pitch_radius_a, pitch_radius_b, \
+         efficiency, backlash",
+    );
+}

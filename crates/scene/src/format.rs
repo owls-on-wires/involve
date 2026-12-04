@@ -261,6 +261,22 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          check judges them.",
     ),
     (
+        "tendons.couplings[]",
+        "tendons.couplings[]: gears, racks and worms",
+        "A ratio between two bodies' joint coordinates, as two gears, a rack and its pinion, a \
+         worm and its wheel or a gear train's mesh holds it, with a loss and a dead band (rung \
+         U.2, 1.12.0): `body_b`'s coordinate follows `body_a`'s at the ratio, within the \
+         `backlash` either way of where they are laid.  No teeth are modelled: the teeth \
+         decide the ratio, the efficiency and the backlash, and the scene says them.  The \
+         ratio is given as a number (`ratio`, q_b per q_a) on two hinges or two slides, or \
+         derived from the pitch radii: both on two hinges, the hinge's alone on a hinge and a \
+         slide (a rack, its metres a radian; a `ratio` there is refused).  The two bodies \
+         each have one joint coordinate (a `hinge`, a `driven` hinge or a `slide`), their \
+         joints on one parent (a planetary train's moving carrier is refused), not both given \
+         by a drive; couplings close no cycle over the bodies.  A scene with one is written as \
+         version 8.  The tendon mode refuses a coupling until its law is in the solver.",
+    ),
+    (
         "tendons.settings",
         "tendons.settings: the step",
         "The implicit step (backward Euler, a semi-smooth Newton) and the route checks.  Left \
@@ -276,10 +292,10 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2, 3, 4, 5, 6 or 7 (the scene crate's writer, \
+        "The format's version: 1, 2, 3, 4, 5, 6, 7 or 8 (the scene crate's writer, \
          `Scene::to_json`, writes a scene with `tendons` as 3, one with a spring as 4, one \
          that gives a spring's size or a `color` as 5, one with a node's `twist` as 6, one \
-         with a `runner` or a `bears_on` as 7; `involve pack` and `involve run` keep the \
+         with a `runner` or a `bears_on` as 7, one with a coupling as 8; `involve pack` and `involve run` keep the \
          version the file states).  Every version reads the same way; later versions only \
          added optional fields.",
     ),
@@ -1259,6 +1275,13 @@ pub const FIELDS: &[Field] = &[
         "Linear springs (below; rung E.2, 1.6.0).",
     ),
     f(
+        "tendons.couplings",
+        "list of objects",
+        D("[]"),
+        &[],
+        "Couplings between two joint coordinates (below; rung U.2, 1.12.0).",
+    ),
+    f(
         "tendons.settings",
         "object",
         D("every field its default"),
@@ -1748,6 +1771,70 @@ pub const FIELDS: &[Field] = &[
          The viewer draws the coil in it as given (rung F.9), and in its own magenta when it \
          is left out.  A scene with one is written as version 5.",
     ),
+    // tendons.couplings[] (rung U.2, 1.12.0): the reader's checks are its own (a ratio's form
+    // and sign, a range of (0, 1]), so no LIMITS bound is named
+    f(
+        "tendons.couplings[].name",
+        "string",
+        R,
+        &[],
+        "Its name, unique among the couplings.",
+    ),
+    f(
+        "tendons.couplings[].body_a",
+        "string",
+        R,
+        &[],
+        "The body whose coordinate drives (q_a): a `hinge`, a `driven` hinge or a `slide`.",
+    ),
+    f(
+        "tendons.couplings[].body_b",
+        "string",
+        R,
+        &[],
+        "The body whose coordinate follows (q_b): a `hinge`, a `driven` hinge or a `slide`, \
+         another than `body_a`, its joint on `body_a`'s parent.",
+    ),
+    f(
+        "tendons.couplings[].ratio",
+        "number",
+        W("on two slides, and on two hinges without both pitch radii"),
+        &[],
+        "q_b per q_a, signed (an external mesh's reversal is written by the driven axis's \
+         sign), not 0.  Refused on a hinge and a slide, and beside a pitch radius.",
+    ),
+    f(
+        "tendons.couplings[].pitch_radius_a",
+        "number (m)",
+        W("on a hinge and a slide whose hinge is `body_a`, and on two hinges without a `ratio`"),
+        &[],
+        "`body_a`'s pitch radius, > 0: the ratio is derived from it (two hinges: the radii's \
+         quotient, its sign from the axes and the mesh; a rack: the metres of rack a radian, \
+         its sign from the pose).  Refused on a slide.",
+    ),
+    f(
+        "tendons.couplings[].pitch_radius_b",
+        "number (m)",
+        W("on a hinge and a slide whose hinge is `body_b`, and on two hinges without a `ratio`"),
+        &[],
+        "`body_b`'s pitch radius, > 0, as `pitch_radius_a` is `body_a`'s.",
+    ),
+    f(
+        "tendons.couplings[].efficiency",
+        "number",
+        D("1"),
+        &[],
+        "The share of the power crossing it that it passes, in (0, 1], in whichever direction \
+         the power flows: under one half it cannot be driven back (a worm's self-locking).",
+    ),
+    f(
+        "tendons.couplings[].backlash",
+        "number (rad or m)",
+        D("0"),
+        &[],
+        "Its dead band, >= 0, in `body_b`'s units (rad on a hinge, m on a slide), centred \
+         where the coupling is laid: within it the coupling holds nothing.",
+    ),
     // tendons.settings
     f(
         "tendons.settings.step",
@@ -1879,8 +1966,8 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
          reader takes versions {} of the format, and the scene crate's writer \
-         (`Scene::to_json`) writes version {} (a scene with a runner or a `bears_on`), {} (a \
-         scene with a twisted segment), {} (a scene that gives a spring's size or a colour), {} \
+         (`Scene::to_json`) writes version {} (a scene with a coupling), {} (a scene with a \
+         runner or a `bears_on`), {} (a scene with a twisted segment), {} (a scene that gives a spring's size or a colour), {} \
          (a scene with a spring), {} (a scene with `tendons`) or {}; `involve pack` and \
          `involve run` keep the version the file states.\n",
         crate::READ_VERSIONS
@@ -1888,6 +1975,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "),
+        crate::COUPLING_SCENE_VERSION,
         crate::RUNNER_SCENE_VERSION,
         crate::TWIST_SCENE_VERSION,
         crate::APPEARANCE_SCENE_VERSION,
@@ -2132,11 +2220,32 @@ mod tests {
          "twist": {"turns": 1}, "bears_on": [{"cable": "rope", "node": 2}]},
         {"type": "end", "body": "Frame", "point": [0.01, 0, 0.01]}]}"#;
 
+    /// The couplings of rung U.2 (1.12.0), spliced into the fixture's
+    /// `tendons` as [`SPRINGS`] is (its file is outside rung U.2's paths
+    /// too), with the two hinges they need beside the fixture's arm and
+    /// slider ([`COUPLED_BODIES`]): a rack from the arm to the slider by the
+    /// arm's pitch radius, a mesh between the two hinges by both radii, and
+    /// a ratio from the arm to the pinion with every optional field given.
+    const COUPLINGS: &str = r#"[
+        {"name": "rack", "body_a": "Arm", "body_b": "Slider", "pitch_radius_a": 0.01},
+        {"name": "mesh", "body_a": "Pinion", "body_b": "Wheel", "pitch_radius_a": 0.006,
+         "pitch_radius_b": 0.018},
+        {"name": "drive", "body_a": "Arm", "body_b": "Pinion", "ratio": -2, "efficiency": 0.9,
+         "backlash": 0.001}
+    ]"#;
+    /// The two hinges [`COUPLINGS`] meshes, on the world as the arm is.
+    const COUPLED_BODIES: &str = r#"[
+        {"name": "Pinion", "kind": "hinge", "position": [0.2, 0.0, 0.0], "axis": [0.0, 1.0, 0.0],
+         "mass": 0.01},
+        {"name": "Wheel", "kind": "hinge", "position": [0.2, 0.0, 0.024],
+         "axis": [0.0, 1.0, 0.0], "mass": 0.03}
+    ]"#;
+
     /// The fixture that holds every field at least once
     /// (`tests/format/every_field.json`, with [`SPRINGS`] in its `tendons`,
     /// rung F.3's colours on its first body and first tendon cable, and
     /// rung J.1's [`TWISTED`] cable and rung K.2's [`SHEATH`] last among its
-    /// cables).
+    /// cables, and rung U.2's [`COUPLINGS`] with their [`COUPLED_BODIES`]).
     fn every_field() -> Json {
         let p = repo().join("tests/format/every_field.json");
         let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
@@ -2152,6 +2261,11 @@ mod tests {
             "the fixture holds springs: SPRINGS has moved into it, remove it here"
         );
         t.push(("springs".into(), loads(SPRINGS).unwrap()));
+        assert!(
+            !t.iter().any(|(k, _)| k == "couplings"),
+            "the fixture holds couplings: COUPLINGS has moved into it, remove it here"
+        );
+        t.push(("couplings".into(), loads(COUPLINGS).unwrap()));
         let first = |v: &mut Json| -> Vec<(String, Json)> {
             let Json::Array(a) = v else { panic!("a list") };
             let Json::Object(kv) = &a[0] else {
@@ -2186,6 +2300,13 @@ mod tests {
         list.push(loads(SHEATH).unwrap());
         let bodies = &mut top.iter_mut().find(|(k, _)| k == "bodies").unwrap().1;
         put(bodies, "color", BODY_COLOR);
+        let Json::Array(list) = bodies else {
+            panic!("a list of bodies")
+        };
+        let Json::Array(more) = loads(COUPLED_BODIES).unwrap() else {
+            panic!("a list of bodies")
+        };
+        list.extend(more);
         doc
     }
 
@@ -2375,9 +2496,10 @@ mod tests {
         assert!(nodes.contains(&format!(
             "A scene with one is written as version {version}."
         )));
+        // (rung U.2 put the coupling's version first in the sentence)
         assert!(page.contains(&format!(
-            "writes version {version} (a scene with a runner or a `bears_on`), {} (a scene with a \
-             twisted segment)",
+            "{version} (a scene with a runner or a `bears_on`), {} (a scene with a twisted \
+             segment)",
             crate::TWIST_SCENE_VERSION
         )));
         for rule in [
@@ -2387,6 +2509,56 @@ mod tests {
         ] {
             assert!(page.contains(rule), "{rule}");
         }
+    }
+
+    /// The page shows the coupling (rung U.2, 1.12.0): its section after the
+    /// springs', each of its eight fields in it, the version a scene with
+    /// one is written as (first in the writer's sentence, and in the
+    /// section's words, from [`crate::COUPLING_SCENE_VERSION`]), and the
+    /// rule that states its refusals.
+    #[test]
+    fn the_page_shows_the_coupling_and_its_version() {
+        let page = reference(25.8);
+        let fields: Vec<&str> = FIELDS
+            .iter()
+            .map(|x| x.path)
+            .filter(|p| section_of(p) == "tendons.couplings[]")
+            .map(name_of)
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                "name",
+                "body_a",
+                "body_b",
+                "ratio",
+                "pitch_radius_a",
+                "pitch_radius_b",
+                "efficiency",
+                "backlash"
+            ]
+        );
+        let at = page
+            .find("## tendons.couplings[]: gears, racks and worms")
+            .expect("the couplings' section");
+        let section = &page[at..at + page[at..].find("\n## tendons.settings").unwrap()];
+        for k in &fields {
+            assert!(section.contains(&format!("| `{k}` |")), "{k}");
+        }
+        let version = crate::COUPLING_SCENE_VERSION;
+        assert!(
+            section.contains(&format!(
+                "A scene with one is written as version {version}."
+            )),
+            "{section}"
+        );
+        assert!(page.contains(&format!(
+            "writes version {version} (a scene with a coupling), {} (a scene with a runner or a \
+             `bears_on`)",
+            crate::RUNNER_SCENE_VERSION
+        )));
+        assert!(page.contains("a coupling's `body_a` and `body_b` are two bodies of the scene"));
+        assert!(page.contains("| `couplings` | list of objects | [] |"));
     }
 
     /// The versions in words (rung E.3): the rule's line and the version
@@ -2404,7 +2576,7 @@ mod tests {
             format!(
                 "{} or {}",
                 all[..all.len() - 1].join(", "),
-                crate::RUNNER_SCENE_VERSION
+                crate::COUPLING_SCENE_VERSION
             )
         );
         assert!(

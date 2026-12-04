@@ -803,7 +803,7 @@ impl Scene {
                     "\"tendon\" (a scene with tendons runs in the tendon mode)",
                 ));
             }
-            let t = parse_tendons(t, &p, &s.bodies)?;
+            let t = parse_tendons(t, &p, &s.bodies, &s.drives)?;
             if let Some((i, b)) = s
                 .bodies
                 .iter()

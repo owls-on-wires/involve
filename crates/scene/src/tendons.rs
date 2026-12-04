@@ -26,7 +26,7 @@ use crate::error::{Path, SceneError};
 use crate::format::{FIELDS, name_of, section_of};
 use crate::guides::{Guide, Shape};
 use crate::json::Json;
-use crate::model::Body;
+use crate::model::{Body, Drive, DriveKind, Kind};
 use crate::read::{Obj, color, int, num, nums, table, unlisted};
 
 /// The node types (`tendon.NODE_TYPES`; rung K.2, 1.10.0, adds `runner`).
@@ -102,8 +102,60 @@ pub struct Tendons {
     /// The linear springs (rung E.2, 1.6.0): none when the section has no
     /// `springs`.
     pub springs: Vec<TendonSpring>,
+    /// The couplings between two joint coordinates (rung U.2, 1.12.0): none
+    /// when the section has no `couplings`.
+    pub couplings: Vec<TendonCoupling>,
     /// The step and its tolerances.
     pub settings: TendonSettings,
+}
+
+/// A coupling (rung U.2, 1.12.0): a ratio between two bodies' joint
+/// coordinates, as two gears, a rack and its pinion or a worm and its
+/// wheel hold them, with a loss and a dead band.  Its law (U.0's
+/// derivation, `.external` rung U.0 §0) is `q_b - rho q_a - d_lay = d`, `d`
+/// within `[-backlash / 2, backlash / 2]`, held through a multiplier (the
+/// force or torque transmitted to b); the efficiency takes `1 - efficiency`
+/// of the power crossing it in whichever direction it flows.  The reader
+/// keeps the ratio in the form given ([`CouplingRatio`]): a rack's sign and
+/// two radii's mesh (external or internal) come from the pose, which the
+/// model reads, and the radii's centre distance is the design check's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TendonCoupling {
+    /// Its name, unique among the couplings.
+    pub name: String,
+    /// The body whose coordinate drives (`q_a`).
+    pub body_a: String,
+    /// The body whose coordinate follows (`q_b`), on the same parent as
+    /// `body_a`.
+    pub body_b: String,
+    /// The ratio, given or from the pitch radii.
+    pub ratio: CouplingRatio,
+    /// The share of the power crossing it that it passes, in (0, 1]
+    /// (default 1).
+    pub efficiency: f64,
+    /// Its dead band, in b's units (rad, or m on a slide), >= 0 (default 0).
+    pub backlash: f64,
+}
+
+/// How a coupling's ratio is given (rung U.2; the owner's ruling 2 (a) on
+/// goal-v1.12.0): a number, or the pitch radii it is derived from, so a
+/// rack's metres per radian is a radius the maker drew, not a number typed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CouplingRatio {
+    /// `ratio`: `q_b` per `q_a`, signed (an external mesh's reversal is written
+    /// as the driven axis's sign makes it), not 0, finite.  Between two
+    /// hinges or two slides.
+    Given(f64),
+    /// `pitch_radius_a` and `pitch_radius_b` (m), each > 0: both on two
+    /// hinges (the ratio their quotient, its sign from the axes and the
+    /// centre distance), the hinge's alone on a hinge and a slide (a rack:
+    /// the radius is the metres of rack a radian, its sign from the pose).
+    Radii {
+        /// `body_a`'s pitch radius, if it is a hinge given one.
+        a: Option<f64>,
+        /// `body_b`'s pitch radius, if it is a hinge given one.
+        b: Option<f64>,
+    },
 }
 
 /// A linear spring with a damper (rung E.2, 1.6.0: the lightsaber's blade
@@ -1334,6 +1386,324 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
     })
 }
 
+/// What a body's joint coordinate is, for a coupling (rung U.2): an angle
+/// (a hinge, or a driven hinge), a length (a slide), or none (a fixed body;
+/// a free one has six, not one).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Coordinate {
+    /// A hinge's or a driven hinge's angle.
+    Angle,
+    /// A slide's travel.
+    Travel,
+}
+
+/// The coordinate of `b`, or the words that refuse it.
+fn coordinate(b: &Body) -> Result<Coordinate, &'static str> {
+    match b.kind {
+        Kind::Hinge | Kind::Driven => Ok(Coordinate::Angle),
+        Kind::Slide => Ok(Coordinate::Travel),
+        Kind::Fixed => Err("fixed (it has no joint coordinate)"),
+        Kind::Free => Err("free (six coordinates, not one)"),
+    }
+}
+
+/// The words every refusal of a coupling's body says it expected.
+const COUPLED_BODY: &str =
+    "the name of a body with one joint coordinate (a hinge, a driven hinge or a slide)";
+
+/// A coupling (rung U.2, 1.12.0): its fields' types, its bodies two of the
+/// scene's with a joint coordinate each, on one parent, not both given by a
+/// drive; its ratio's form the pair's (a number or both pitch radii on two
+/// hinges, the hinge's radius on a hinge and a slide, a number on two
+/// slides); its ratio not 0 and finite, its radii > 0, its efficiency in
+/// (0, 1], its backlash >= 0.  The cycle a set of couplings may close is
+/// [`couplings_acyclic`]'s.  Each range is written as a negated test, so
+/// NaN fails it too.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one refusal a rule, read down in the order the format page states them"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a and b are the coupling's two bodies, as its fields body_a and body_b name them"
+)]
+fn coupling(
+    v: &Json,
+    path: Path,
+    all: &[Body],
+    drives: &[Drive],
+) -> Result<TendonCoupling, SceneError> {
+    let o = Obj::of(
+        v,
+        path,
+        "a coupling {name, body_a, body_b, ratio or pitch radii, ...}",
+    )?;
+    listed(&o, "tendons.couplings[]", "coupling")?;
+    let name = o.string("name")?;
+    let body = |key: &str| -> Result<(&Body, Coordinate), SceneError> {
+        let b = match o.get(key) {
+            Some(Json::Str(n)) => all.iter().find(|b| &b.name == n),
+            None => return Err(SceneError::missing(&o.at(key), COUPLED_BODY)),
+            Some(_) => None,
+        };
+        let Some(b) = b else {
+            return Err(SceneError::value(
+                &o.at(key),
+                o.get(key).unwrap_or(&Json::Null),
+                COUPLED_BODY,
+            ));
+        };
+        let c = coordinate(b).map_err(|why| {
+            SceneError::new(&o.at(key), format!("{:?}, {why}", b.name), COUPLED_BODY)
+        })?;
+        Ok((b, c))
+    };
+    let (a, ca) = body("body_a")?;
+    let (b, cb) = body("body_b")?;
+    if a.name == b.name {
+        return Err(SceneError::new(
+            &o.at("body_b"),
+            format!("{:?}, body_a's too", b.name),
+            "a body other than body_a (a coupling is between two bodies' coordinates)",
+        ));
+    }
+    if a.parent != b.parent {
+        let on = |x: &Body| {
+            x.parent
+                .as_deref()
+                .map_or("the world".to_string(), |p| format!("body {p}"))
+        };
+        return Err(SceneError::new(
+            &o.at("body_b"),
+            format!(
+                "{:?}, whose joint is on {}, where body_a {}'s is on {}",
+                b.name,
+                on(b),
+                a.name,
+                on(a)
+            ),
+            "a body whose joint is on body_a's parent (both on the world, or both on one body): \
+             a coupling across a moving carrier, a planetary train's, is not one ratio between \
+             two coordinates (Willis's row has three), and the tendon mode has none",
+        ));
+    }
+    // both coordinates given (rung U.0 §11 item 9): the row would have no free coordinate to
+    // hold, its multiplier undetermined, and a table that breaks the ratio could not be held
+    let given = |x: &Body| {
+        drives
+            .iter()
+            .any(|d| d.body == x.name && matches!(d.kind, DriveKind::Angle | DriveKind::Velocity))
+    };
+    if given(a) && given(b) {
+        return Err(SceneError::new(
+            &o.at("body_b"),
+            format!(
+                "{:?}, whose coordinate a drive gives, as it gives body_a {}'s",
+                b.name, a.name
+            ),
+            "at most one of the two coordinates given by a drive (an angle table or a \
+             velocity): with both given the coupling holds nothing",
+        ));
+    }
+    let ratio_given = o.f64_strict("ratio")?;
+    let radius = |key: &str| -> Result<Option<f64>, SceneError> {
+        match o.f64_strict(key)? {
+            Some(r) if !(r > 0.0 && r.is_finite()) => Err(SceneError::new(
+                &o.at(key),
+                r.to_string(),
+                "a pitch radius > 0 (m), finite",
+            )),
+            r => Ok(r),
+        }
+    };
+    let (ra, rb) = (radius("pitch_radius_a")?, radius("pitch_radius_b")?);
+    let pair = match (ca, cb) {
+        (Coordinate::Angle, Coordinate::Angle) => "two hinges",
+        (Coordinate::Travel, Coordinate::Travel) => "two slides",
+        _ => "a hinge and a slide",
+    };
+    let ratio = match (ca, cb, ratio_given) {
+        // a hinge and a slide, a rack: the hinge's radius gives the ratio, never a number
+        (Coordinate::Angle, Coordinate::Travel, _) | (Coordinate::Travel, Coordinate::Angle, _)
+            if ratio_given.is_some() =>
+        {
+            return Err(SceneError::new(
+                &o.at("ratio"),
+                format!("{} on a hinge and a slide", ratio_given.unwrap_or(0.0)),
+                "no ratio on a hinge and a slide (a rack): the hinge's pitch radius \
+                 (pitch_radius_a or pitch_radius_b) gives it, metres of rack a radian",
+            ));
+        }
+        (Coordinate::Angle, Coordinate::Travel, None)
+        | (Coordinate::Travel, Coordinate::Angle, None) => {
+            let (hinge, slide) = if ca == Coordinate::Angle {
+                (("pitch_radius_a", ra), ("pitch_radius_b", rb))
+            } else {
+                (("pitch_radius_b", rb), ("pitch_radius_a", ra))
+            };
+            if slide.1.is_some() {
+                return Err(SceneError::new(
+                    &o.at(slide.0),
+                    format!("a pitch radius on the slide of {pair}"),
+                    "a pitch radius on the hinge only (a rack has a pitch line, not a circle)",
+                ));
+            }
+            if hinge.1.is_none() {
+                return Err(SceneError::missing(
+                    &o.at(hinge.0),
+                    "the hinge's pitch radius (m), which gives a rack's ratio",
+                ));
+            }
+            CouplingRatio::Radii { a: ra, b: rb }
+        }
+        (_, _, Some(r)) => {
+            if ra.is_some() || rb.is_some() {
+                let key = if ra.is_some() {
+                    "pitch_radius_a"
+                } else {
+                    "pitch_radius_b"
+                };
+                return Err(SceneError::new(
+                    &o.at(key),
+                    "a pitch radius beside a ratio",
+                    "a ratio or the pitch radii it is derived from, not both",
+                ));
+            }
+            if !(r != 0.0 && r.is_finite()) {
+                return Err(SceneError::new(
+                    &o.at("ratio"),
+                    r.to_string(),
+                    "a ratio other than 0 and finite (q_b per q_a)",
+                ));
+            }
+            CouplingRatio::Given(r)
+        }
+        (Coordinate::Angle, Coordinate::Angle, None) => match (ra, rb) {
+            (Some(_), Some(_)) => CouplingRatio::Radii { a: ra, b: rb },
+            (None, None) => {
+                return Err(SceneError::missing(
+                    &o.at("ratio"),
+                    "a ratio (q_b per q_a), or both pitch radii, on two hinges",
+                ));
+            }
+            (Some(_), None) => {
+                return Err(SceneError::missing(
+                    &o.at("pitch_radius_b"),
+                    "both pitch radii on two hinges (the ratio is their quotient)",
+                ));
+            }
+            (None, Some(_)) => {
+                return Err(SceneError::missing(
+                    &o.at("pitch_radius_a"),
+                    "both pitch radii on two hinges (the ratio is their quotient)",
+                ));
+            }
+        },
+        (Coordinate::Travel, Coordinate::Travel, None) => {
+            if ra.is_some() || rb.is_some() {
+                let key = if ra.is_some() {
+                    "pitch_radius_a"
+                } else {
+                    "pitch_radius_b"
+                };
+                return Err(SceneError::new(
+                    &o.at(key),
+                    format!("a pitch radius on {pair}"),
+                    "a pitch radius on a hinge only: two slides are coupled by a ratio",
+                ));
+            }
+            return Err(SceneError::missing(
+                &o.at("ratio"),
+                "a ratio (q_b per q_a) on two slides",
+            ));
+        }
+    };
+    let efficiency = o.f64_or("efficiency", 1.0)?;
+    if !(efficiency > 0.0 && efficiency <= 1.0) {
+        return Err(SceneError::new(
+            &o.at("efficiency"),
+            efficiency.to_string(),
+            "an efficiency in (0, 1]: over 0, at most 1",
+        ));
+    }
+    let backlash = o.f64_or("backlash", 0.0)?;
+    if !(backlash >= 0.0 && backlash.is_finite()) {
+        return Err(SceneError::new(
+            &o.at("backlash"),
+            backlash.to_string(),
+            "a backlash >= 0, finite (in body_b's units: rad on a hinge, m on a slide)",
+        ));
+    }
+    Ok(TendonCoupling {
+        name,
+        body_a: a.name.clone(),
+        body_b: b.name.clone(),
+        ratio,
+        efficiency,
+        backlash,
+    })
+}
+
+/// Refuses the first coupling that closes a cycle of couplings (rung U.2):
+/// over the bodies as a graph, each coupling an edge, a coupling whose two
+/// bodies other couplings already join (a second coupling on one pair
+/// included) would hold the same coordinates twice, and its ratio could
+/// break the others'.  Named at that coupling's `body_b`, with the
+/// couplings that already join them.
+fn couplings_acyclic(couplings: &[TendonCoupling], at: &Path) -> Result<(), SceneError> {
+    // the couplings so far, as an undirected graph: the path between two bodies is found by a
+    // walk (a scene has a handful; no index needed)
+    for (i, c) in couplings.iter().enumerate() {
+        let before = &couplings[..i];
+        // breadth first from body_a over the couplings before this one, each body's way in
+        let mut came: Vec<(&str, Option<usize>)> = vec![(c.body_a.as_str(), None)];
+        let mut k = 0;
+        while k < came.len() {
+            let here = came[k].0;
+            for (j, x) in before.iter().enumerate() {
+                let next = if x.body_a == here {
+                    x.body_b.as_str()
+                } else if x.body_b == here {
+                    x.body_a.as_str()
+                } else {
+                    continue;
+                };
+                if !came.iter().any(|(b, _)| *b == next) {
+                    came.push((next, Some(j)));
+                }
+            }
+            k += 1;
+        }
+        if came.iter().any(|(b, _)| *b == c.body_b) {
+            // the couplings on the way back from body_b to body_a
+            let mut names = Vec::new();
+            let mut here = c.body_b.as_str();
+            while let Some((_, Some(j))) = came.iter().find(|(b, _)| *b == here) {
+                let x = &before[*j];
+                names.push(format!("{:?}", x.name));
+                here = if x.body_a == here {
+                    x.body_b.as_str()
+                } else {
+                    x.body_a.as_str()
+                };
+            }
+            names.reverse();
+            return Err(SceneError::new(
+                &at.item(i, Some(&c.name)).key("body_b"),
+                format!(
+                    "{:?}, joined to body_a {} already by {}",
+                    c.body_b,
+                    c.body_a,
+                    names.join(", ")
+                ),
+                "a coupling that closes no cycle of couplings (two bodies are joined by one \
+                 chain of couplings at most: a cycle holds a coordinate twice)",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// An optional number of a spring that must be > 0 (its travel's ends,
 /// rung E.3; its sizes, rung F.3): absent `None`, null refused
 /// ([`Obj::strict`]), not > 0 (NaN included) refused saying `what`.
@@ -1365,13 +1735,18 @@ fn color_strict(o: &Obj) -> Result<Option<String>, SceneError> {
 ///
 /// A field missing, of the wrong type or out of range, or a body name the scene does not have; the
 /// error names its path.
-pub fn parse_tendons(v: &Json, path: &Path, all: &[Body]) -> Result<Tendons, SceneError> {
+pub fn parse_tendons(
+    v: &Json,
+    path: &Path,
+    all: &[Body],
+    drives: &[Drive],
+) -> Result<Tendons, SceneError> {
     let names: Vec<&str> = all.iter().map(|b| b.name.as_str()).collect();
     let bodies = names.as_slice();
     let o = Obj::of(
         v,
         path.clone(),
-        "the tendons section {cables, joints, springs, settings}",
+        "the tendons section {cables, joints, springs, couplings, settings}",
     )?;
     listed(&o, "tendons", "tendons section")?;
     if !o.get("cables").is_some_and(Json::truthy) {
@@ -1408,6 +1783,22 @@ pub fn parse_tendons(v: &Json, path: &Path, all: &[Body]) -> Result<Tendons, Sce
             ));
         }
     }
+    // the couplings (rung U.2, 1.12.0): each read, its name one of its own, and no cycle
+    let couplings: Vec<TendonCoupling> = o
+        .list("couplings", "couplings")?
+        .into_iter()
+        .map(|(p, c)| coupling(c, p, all, drives))
+        .collect::<Result<_, _>>()?;
+    for (i, c) in couplings.iter().enumerate() {
+        if couplings[..i].iter().any(|x| x.name == c.name) {
+            return Err(SceneError::new(
+                &o.at("couplings").item(i, Some(&c.name)).key("name"),
+                format!("{:?}, a second time", c.name),
+                "a name unique among the couplings",
+            ));
+        }
+    }
+    couplings_acyclic(&couplings, &o.at("couplings"))?;
     let settings = match o.get("settings") {
         None => TendonSettings {
             step: None,
@@ -1437,6 +1828,7 @@ pub fn parse_tendons(v: &Json, path: &Path, all: &[Body]) -> Result<Tendons, Sce
         cables,
         joints,
         springs,
+        couplings,
         settings,
     })
 }

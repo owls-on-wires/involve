@@ -515,18 +515,20 @@ pub const GUIDE: Limit = lim(
 /// each refusal has its test (this crate's `tests/`, the V.3 record).
 pub const RULES: &[&str] = &[
     // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5,
-    // J.1 to 6); a test below holds this line to it, so a version added to READ_VERSIONS fails it here
-    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6 or 7;",
+    // J.1 to 6, K.2 to 7, U.2 to 8); a test below holds this line to it, so a version added to
+    // READ_VERSIONS fails it here
+    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7 or 8;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
      (or a float with no fraction), a vector three numbers, a quaternion four;",
     "`bodies[]`, `cables[]`, `drives[]`, `scenario`, `solver` and `tendons` (the section, \
-     its cables, their nodes, its joints and its settings) hold only the fields this page \
+     its cables, their nodes, its joints, its springs, its couplings and its settings) hold only the fields this page \
      lists for them (any other is refused, naming the fields they have); elsewhere a field \
      the format does not read is kept as written and not read;",
     "there is at least one body, and the bodies' names are unique, as are the cables' (each \
-     list), the tendon joints' bodies (one entry a body) and the springs' names;",
+     list), the tendon joints' bodies (one entry a body), the springs' names and the \
+     couplings' names;",
     "every body a node, a joint (`body` and `parent`), a drive, a load or a stop names is a \
      body of the scene, and a stop's `face_a` and `face_b` are `face` guides of its bodies;",
     "a body's `parent` is another body of the scene, and its chain of parents ends at the \
@@ -555,6 +557,16 @@ pub const RULES: &[&str] = &[
      `rest_length` > 0, not both; its travel's `min_length` and `max_length`, each > 0, are \
      given with `min_length` < `max_length` when both are; its `diameter`, `wire_diameter` \
      and `turns`, when given, are > 0; its `body_a` and `body_b` are bodies of the scene;",
+    // rung U.2 (1.12.0)
+    "a coupling's `body_a` and `body_b` are two bodies of the scene, each a `hinge`, a \
+     `driven` hinge or a `slide` (not `fixed`), whose joints are on one parent (both on the \
+     world or both on one body: a planetary train's moving carrier is refused), not both \
+     given by a drive's angle table or velocity; no set of couplings closes a cycle over the \
+     bodies (two couplings on one pair included); its `ratio` is not 0 and finite, given on \
+     two hinges or two slides, or derived from `pitch_radius_a` and `pitch_radius_b` (each \
+     > 0) on two hinges, or from the hinge's pitch radius alone on a hinge and a slide (a \
+     rack, where `ratio` and the slide's radius are refused); its `efficiency` is in (0, 1] \
+     and its `backlash` >= 0;",
     "a `color` (a body's, a tendon cable's, a spring's) is a string `\"#rrggbb\"`: a `#` and \
      six hexadecimal digits;",
     "a joint's `noback` is true, 1 or -1; its `duty_cap` rows have increasing angles and caps \
