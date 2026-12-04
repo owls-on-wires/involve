@@ -7,7 +7,8 @@
 //! errors, not crashes).  The viewer's lay of a valid scene (rung N.4:
 //! a scene alone's cords as laid and `/api/nodes`, which read the same
 //! scene; `involve_viewer::lay`) never panics either, nor its springs
-//! (rung E.3, 1.6.0: `/api/nodes?springs=1`).
+//! (rung E.3, 1.6.0: `/api/nodes?springs=1`), nor its couplings' pitch
+//! circles (rung U.9, 1.12.0: `/api/nodes?couplings=1`).
 #![no_main]
 
 use involve_fuzz::Mutation;
@@ -34,6 +35,9 @@ libfuzzer_sys::fuzz_target!(|m: Mutation| {
     // and its springs (rung E.3, 1.6.0: `/api/nodes?springs=1`, each rest
     // length the solver's lay)
     let _ = involve_viewer::lay::springs_json(&s, involve_viewer::app::TURNS_VALUES_MAX);
+    // and its couplings (rung U.9, 1.12.0: `/api/nodes?couplings=1`, the
+    // pitch circles and the rack's line at the pose)
+    let _ = involve_viewer::lay::couplings_json(&s, involve_viewer::app::TURNS_VALUES_MAX);
     if !m.run {
         let _ = involve_tendon::model::Model::new(&s, None);
         return;

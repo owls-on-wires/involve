@@ -58,7 +58,11 @@ pub fn scratch(target: &str) -> PathBuf {
 /// sizes' and the colours' readers and bounds; and (rung J.1, 1.9.0) the
 /// scene crate's `twist_scene.json`, a version-6 sleeve twisted between a
 /// ring and a tip, so an edit reaches the twist's reader, its placement
-/// rules, its bounds and the model's refusal of it.
+/// rules, its bounds and the model's refusal of it; and (rung U.9, 1.12.0)
+/// the ladder's `coupling_train`, a version-8 train of two lossy couplings
+/// on three hinges, one by its ratio and one by its pitch radii, so an edit
+/// reaches the couplings' reader, their refusals and bounds, the pose's fit
+/// of the radii, the viewer's pitch circles and the coupling's rows.
 #[must_use]
 pub fn seeds() -> &'static [(PathBuf, Json)] {
     static SEEDS: OnceLock<Vec<(PathBuf, Json)>> = OnceLock::new();
@@ -92,6 +96,9 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
             smoke().join("../design/spring/above_solid/scene.json"),
             // rung J.1 (1.9.0): a twisted segment, the scene crate's fixture
             smoke().join("../../crates/scene/tests/fixtures/twist_scene.json"),
+            // rung U.9 (1.12.0): a running train of two couplings, by a
+            // ratio and by pitch radii, each with a loss
+            ladders().join("coupling_train/scene.json"),
         ] {
             if let Ok(Ok(doc)) = std::fs::read_to_string(&f).map(|t| json::loads(&t)) {
                 out.push((f, doc));
