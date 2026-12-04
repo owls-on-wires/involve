@@ -4810,8 +4810,9 @@ fn spring_ends(sp: &Spring, joints: &Joints) -> (V3, V3) {
 }
 
 /// A spell of `loop_singular` (rung W.4, goal-v1.13.0's item 5): its first
-/// clock step, found by [`LoopWatch::step`]; the route monitor turns each
-/// into an event at the next output frame (`involve_monitors::route`).
+/// clock step, found by the [`LoopWatch`] at each clock step's end; the
+/// route monitor turns each into an event at the next output frame
+/// (`involve_monitors::route`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoopSpell {
     /// The step's end (s).
