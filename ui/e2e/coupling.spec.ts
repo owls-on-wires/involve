@@ -18,6 +18,10 @@
 // - The backlash pair: "in its backlash" while the multiplier is 0, "at
 //   the upper edge" or "lower" while it carries; the coupling_band
 //   event's dot where its teeth mesh at the frame shown.
+// - A rack (the ladder's hoist): its pitch line slides with its body by the
+//   run's own travel, tangent to its pinion's pitch circle at every frame,
+//   and its travel is the pinion's radius times the pinion's spoke's turn:
+//   the line rolls on the circle without slipping.
 // - A scene alone: the circles where the scene lays them, touching.
 //
 // Screenshots in both themes (support.ts's shoot), at 1400 x 900 and at
@@ -32,6 +36,7 @@ import { BINARY, Npz, OUT, REPO, quatRotate, startServer, type Server, shoot } f
 const SHOTS = path.join(OUT, "coupling");
 const TRAIN = path.join(REPO, "tests", "ladders", "coupling_train", "scene.json");
 const BACKLASH = path.join(REPO, "tests", "ladders", "coupling_backlash", "scene.json");
+const HOIST = path.join(REPO, "tests", "ladders", "coupling_hoist", "scene.json");
 /** The most a drawn point may lie off where the run's pose puts it (m):
  *  the frames are float32 (a pose at 0.2 m rounds at about 1.5e-8 m, a
  *  quaternion's component at 6e-8, which moves a 25 mm radius's rim by
@@ -47,7 +52,7 @@ test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { alone: "", run: "", backlash: "" };
+const ids = { alone: "", run: "", backlash: "", hoist: "" };
 const scene = JSON.parse(fs.readFileSync(TRAIN, "utf8"));
 const lash = JSON.parse(fs.readFileSync(BACKLASH, "utf8"));
 let frames = 0;
@@ -58,11 +63,12 @@ test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-coupling-"));
-  for (const d of ["alone", "run", "backlash"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["alone", "run", "backlash", "hoist"]) fs.mkdirSync(path.join(tmp, d));
+  fs.copyFileSync(HOIST, path.join(tmp, "hoist", "scene.json"));
   fs.copyFileSync(TRAIN, path.join(tmp, "alone", "scene.json"));
   fs.copyFileSync(TRAIN, path.join(tmp, "run", "scene.json"));
   fs.copyFileSync(BACKLASH, path.join(tmp, "backlash", "scene.json"));
-  for (const d of ["run", "backlash"]) {
+  for (const d of ["run", "backlash", "hoist"]) {
     try {
       // --no-check: the ladder's bodies carry no mesh, which the start
       // checks refuse for a moving body (examples/README.md)
@@ -78,6 +84,7 @@ test.beforeAll(async () => {
   ids.alone = find("alone", true);
   ids.run = find("run", false);
   ids.backlash = find("backlash", false);
+  ids.hoist = find("hoist", false);
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   frames = list.runs.find((r) => r.id === ids.run)!.frames;
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -349,6 +356,63 @@ test("the backlash pair: in its band while it carries nothing, at an edge while 
     console.log(`coupling_band at t ${band[0]!.t}, frame ${frame} of ${n}: the dot ${off.toExponential(2)} m off the mesh at ${mesh.map((v) => v.toFixed(5)).join(", ")}`);
     expect(off).toBeLessThanOrEqual(1e-9);
     await p.shot("backlash-event");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("a rack's pitch line slides with its body, tangent to its pinion's circle, rolling on it without slipping", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.hoist);
+    const hoist = JSON.parse(fs.readFileSync(HOIST, "utf8"));
+    const k = hoist.tendons.couplings.findIndex((c: { name: string }) => c.name === "rack");
+    const gear = hoist.bodies.find((b: { name: string }) => b.name === hoist.tendons.couplings[k].body_a).position as V3;
+    await p.look(gear, 0.2);
+    const { traj } = files("hoist");
+    const X = traj.num("X");
+    const B = traj.get("X").shape[1]!;
+    const first = await p.couplings();
+    const info = first.info[k]!;
+    const r = first.couplings[k]!.radii.a!.radius;
+    expect(first.couplings[k]!.radii.a!.from).toBe("scene");
+    expect(first.couplings[k]!.radii.b, "the rack's side has no circle").toBeNull();
+    // [the gear's ring, its spoke, the rack's line, its ticks...]
+    const at0 = first.couplings[k]!.lines!;
+    const n = traj.num("t").length;
+    let worst = 0;
+    for (const i of [0, Math.round(n / 2), n - 1]) {
+      await p.seek(i);
+      const ls = (await p.couplings()).couplings[k]!.lines!;
+      const travel = sub([X[(i * B + info.body_b_index) * 3]!, X[(i * B + info.body_b_index) * 3 + 1]!, X[(i * B + info.body_b_index) * 3 + 2]!], [X[info.body_b_index * 3]!, X[info.body_b_index * 3 + 1]!, X[info.body_b_index * 3 + 2]!]);
+      // the line and every tick moved by the rack's travel
+      for (let j = 2; j < ls.length; j++)
+        for (let q = 0; q < ls[j]!.length; q++) {
+          const off = dist(ls[j]![q]!, add(at0[j]![q]!, travel));
+          worst = Math.max(worst, off);
+          expect(off, `frame ${i}: the rack's line ${j} point ${q}`).toBeLessThanOrEqual(ON_POSE);
+        }
+      // tangent: the gear's centre r from the line
+      const c = ls[1]![0]!;
+      const [a, b] = ls[2]!;
+      const u = sub(b!, a!);
+      const t = dot(sub(c, a!), u) / dot(u, u);
+      const foot = add(a!, [u[0] * t, u[1] * t, u[2] * t]);
+      expect(Math.abs(dist(c, foot) - r), `frame ${i}: tangent`).toBeLessThanOrEqual(ON_POSE);
+      // rolling: the travel along the line is r times the spoke's turn
+      const turn = angleAbout(sub(at0[1]![1]!, at0[1]![0]!), sub(ls[1]![1]!, ls[1]![0]!), info.pitch_a.axis);
+      const along = dot(travel, info.pitch_b.axis);
+      // (a spoke's angle is known modulo a turn: the travel's is not, so the
+      // two agree to whole turns of the circle, 2 pi r each; the ratio's
+      // sign, the run's, relates the two signs)
+      const e0 = along / (r * Math.sign(info.ratio)) - turn;
+      const e = e0 - 2 * Math.PI * Math.round(e0 / (2 * Math.PI));
+      console.log(`frame ${i}: the rack slid ${(along * 1000).toFixed(4)} mm, the gear's spoke turned ${turn.toFixed(5)} rad (modulo a turn), ${Math.round(e0 / (2 * Math.PI))} whole turns more, r times the remainder off by ${(r * Math.abs(e)).toExponential(2)} m`);
+      expect(r * Math.abs(e), `frame ${i}: rolling`).toBeLessThanOrEqual(1e-6);
+      await p.shot(`rack-frame-${i}`);
+    }
+    console.log(`the largest rack point off the run's travel ${worst.toExponential(2)} m`);
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();
