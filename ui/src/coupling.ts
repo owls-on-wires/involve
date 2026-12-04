@@ -406,6 +406,14 @@ export function effWords(eta: number): string {
   return `${Number((eta * 100).toPrecision(3))} %`;
 }
 
+/** A coupling's d (and its backlash) in its driven body's coordinate's
+ *  unit: a length on a slide, in the settings' unit (`fmtLength`), and on a
+ *  hinge degrees to three significant figures (rung U.8: U.7's verifier's
+ *  minor note 4 moved it here from main.ts, which only wires). */
+export function fmtCouplingD(c: CouplingInfo, fmtLength: (m: number) => string): (v: number) => string {
+  return (v) => (c.joint_b === "slide" ? fmtLength(v) : `${Number(((v * 180) / Math.PI).toPrecision(3))} deg`);
+}
+
 /** A coupling's row in the column: its ratio beside its name, and its
  *  bodies and joints, efficiency and backlash in its title. */
 export function couplingWords(c: CouplingInfo, fmtLength: (m: number) => string, fmtD: (v: number) => string): { detail: string; title: string } {

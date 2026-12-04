@@ -35,7 +35,7 @@ import { ApiError, decodeColor, getBinary, getEvents, getNodes, getRun, getRunLi
 import { CABLE_COLOURING_HELP, DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, widthLabel, type SettingId, type Settings, type Store } from "./settings";
 import { undrawnNote } from "./rope";
 import { clockTime, fmtForce, fmtLength, fmtLengthNumber, fmtTorque, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
-import { couplingReadout, couplingTip, couplingWords, couplingsOf, type CouplingInfo } from "./coupling";
+import { couplingReadout, couplingTip, couplingWords, couplingsOf, fmtCouplingD, type CouplingInfo } from "./coupling";
 import { currentRow, eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowValues } from "./events";
 import { PALETTES, colourWords, type CableColouring, type ColourUse } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
@@ -510,15 +510,10 @@ function fillCouplingList(): void {
   choose(S.selection, "kept");
 }
 
-/** A coupling's d (rad or m) in its driven body's coordinate's unit. */
-function fmtCouplingD(c: CouplingInfo): (v: number) => string {
-  return (v) => (c.joint_b === "slide" ? fmtLength(v) : `${Number(((v * 180) / Math.PI).toPrecision(3))} deg`);
-}
-
 /** A coupling's row: its name and ratio, its bodies, joints, efficiency
  *  and backlash in its title, in the settings' units (coupling.ts). */
 function couplingRowWords(el: HTMLElement, c: CouplingInfo, k: number): void {
-  const w = couplingWords(c, (m) => fmtLength(m), fmtCouplingD(c));
+  const w = couplingWords(c, (m) => fmtLength(m), fmtCouplingD(c, (m) => fmtLength(m)));
   el.innerHTML = `${esc(c.name)}<span class="component-kind">${esc(w.detail)}</span>`;
   el.title = `${w.title}, ${colourWords(useOf("couplings", k))}. Click to read its ${c.joint_b === "slide" ? "force" : "torque"}, d and loss`;
 }
@@ -1193,7 +1188,7 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     const pi = couplingPlotIndex(sel.index);
     const fc = pi !== null ? f?.couplings : undefined;
     const at = (v: ArrayLike<number> | undefined): number | null => (v && pi !== null ? (v[pi.index] ?? null) : null);
-    return couplingReadout(c, { scene, force: at(fc?.force), d: at(fc?.d), loss: at(fc?.loss) }, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(c) });
+    return couplingReadout(c, { scene, force: at(fc?.force), d: at(fc?.d), loss: at(fc?.loss) }, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(c, (m) => fmtLength(m)) });
   }
   const s = S.springs[sel.index];
   if (!s) return null;
@@ -2716,7 +2711,7 @@ function updateTooltip(): void {
     const pi = couplingPlotIndex(coupling.coupling);
     const fc = pi !== null ? viewer.current?.couplings : undefined;
     const at = fc && pi !== null ? { force: fc.force[pi.index] ?? null, d: fc.d[pi.index] ?? null } : null;
-    const t = couplingTip(cp, at, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(cp) }, viewer.couplingRadiiOf(coupling.coupling));
+    const t = couplingTip(cp, at, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(cp, (m) => fmtLength(m)) }, viewer.couplingRadiiOf(coupling.coupling));
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("couplings", coupling.coupling))].map(esc).join("<br>")}`;
     tip.hidden = false;
     const pos = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());

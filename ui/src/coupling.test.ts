@@ -22,6 +22,7 @@ import {
   couplingsOf,
   decodeCouplings,
   dirIn,
+  fmtCouplingD,
   meshPoint,
   pitchRadii,
   radiiWords,
@@ -289,6 +290,18 @@ describe("the band state and the words", () => {
     const { info } = answered("coupling_train", { second: -0.4 });
     expect(couplingWords(info[0]!, mm, deg)).toEqual({ detail: "ratio 0.5", title: "first: coupling from A (hinge) to B (hinge), ratio 0.5, efficiency 95 %, no backlash" });
     expect(couplingWords({ ...info[0]!, backlash: 0.05 }, mm, deg).title).toContain("backlash 2.86 deg");
+  });
+
+  it("d in the driven body's unit: degrees to three figures on a hinge, the settings' length on a slide (rung U.8)", () => {
+    const gear = answered("coupling_train", { second: -0.4 }).info[0]!;
+    const rack = answered("coupling_rack", { mesh: -0.01 }).info[0]!;
+    expect([gear.joint_b, rack.joint_b]).toEqual(["hinge", "slide"]);
+    expect(fmtCouplingD(gear, mm)(0.05)).toBe("2.86 deg");
+    expect(fmtCouplingD(gear, mm)(-Math.PI)).toBe("-180 deg");
+    expect(fmtCouplingD(gear, mm)(0)).toBe("0 deg");
+    expect(fmtCouplingD(rack, mm)(0.0125)).toBe("12.5 mm");
+    // the row's backlash through it, as main.ts wires it
+    expect(couplingWords({ ...gear, backlash: 0.05 }, mm, fmtCouplingD(gear, mm)).title).toContain("backlash 2.86 deg");
   });
 });
 
