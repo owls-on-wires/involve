@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { NodeInfo, RunEvent } from "./api";
-import { eventLine, rowValues } from "./events";
+import { eventLine, eventValueWords, rowValues } from "./events";
 import { fmtLength } from "./units";
 import { formatNewtons } from "./tension";
 import { boxEdges, eventMark, markWords, markedPoint, markedSegments, nodePoints, type MarkNames } from "./eventmark";
@@ -205,5 +205,31 @@ describe("a runner's event (runner_end, rung K.8)", () => {
   it("a twisted segment's event on a sleeve names that segment's twist", () => {
     const slack = { t: 0.2, kind: "twist_slack", cable: null, body: nodes[2]!.body, where: `${cord.name}/${nodes[2]!.body}`, values: { segment: 2, length: 0.09, rest: 0.1, slack: 0.01 }, cord: cord.name };
     expect(eventMark(slack, names)!.twist).toBe(2);
+  });
+});
+
+// Rung U.7 (1.12.0): a coupling_band event (a reversal crossing the
+// backlash, crates/monitors) names its coupling in its values and its
+// driven body in `where`: the mark is the coupling's (its dot where its
+// teeth mesh, viewer.ts), no body boxed.  The event is the ladder's
+// backlash run's own (tests/ladders/coupling_backlash: the server's
+// /api/events answer printed in this rung's notes).
+describe("a coupling's event (coupling_band, rung U.7)", () => {
+  const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "coupling_backlash", "scene.json"), "utf8"));
+  const bodies: string[] = scene.bodies.map((b: { name: string }) => b.name);
+  const couplings: string[] = scene.tendons.couplings.map((c: { name: string }) => c.name);
+  const c0 = scene.tendons.couplings[0];
+  const band = ev("coupling_band", c0.body_b, { coupling: c0.name, edge: "upper", d: c0.backlash / 2, force: -0.00199997 }, null, c0.body_b);
+  const names: MarkNames = { bodies, cables: scene.tendons.cables.map((c: { name: string }) => c.name), starts: [null], nodes: [null], couplings };
+
+  it("names its coupling by its value, the dot its own, no body boxed", () => {
+    expect(eventMark(band, names)).toEqual({ body: null, cable: null, segment: null, node: null, point: null, coupling: couplings.indexOf(c0.name) });
+    expect(markWords(eventMark(band, names)!, bodies, names.cables, couplings)).toBe(`marked in the view: ${c0.name}, where its teeth mesh`);
+    // a run whose couplings are not known (a server before U.6): its body
+    expect(eventMark(band, { ...names, couplings: undefined })).toEqual({ body: bodies.indexOf(c0.body_b), cable: null, segment: null, node: null, point: null });
+  });
+
+  it("reads as a sentence: its coupling, the edge its teeth met and its body; its d and force after", () => {
+    expect(eventLine("1.199 s", band)).toBe(`1.199 s  coupling_band  ${c0.body_b}: coupling ${c0.name}'s teeth met the upper edge of its backlash, on ${c0.body_b}, ${eventValueWords("d", c0.backlash / 2, "coupling_band")}, ${eventValueWords("force", -0.00199997, "coupling_band")}`);
   });
 });

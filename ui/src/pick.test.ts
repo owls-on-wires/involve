@@ -12,7 +12,8 @@
 // the rules it keeps.  The depths are display units along the view, as
 // viewer.ts measures them.
 import { describe, expect, it } from "vitest";
-import { clickChooses, pickWinner, type CordDepth, type LineChoice } from "./pick";
+import { clickChooses, cordOrSpring, pickWinner, type CordDepth, type LineChoice } from "./pick";
+import { COUPLING_PICK_DEPTH } from "./viewer";
 
 /** A cord's nearest point at `depth`, drawn `radius` thick, its segment
  *  ending on the bodies `ends`. */
@@ -102,5 +103,32 @@ describe("the pick: what is drawn nearest under the pointer (rung L.1)", () => {
     expect(click(cord(120, 0.4), null)).toEqual(CABLE);
     // the ray met the next part drawn behind it instead: the depths decide
     expect(pickWinner(cord(120, 0.4), hit(6, 130))).toBe("cord");
+  });
+});
+
+// Rung U.7 (1.12.0): a coupling's pitch circles and lines, the spring's
+// peer.  They are drawn over everything (viewer.ts: a pitch circle lies in
+// its gear's own plane, inside its mesh), so main.ts's pickAt asks them
+// first and at COUPLING_PICK_DEPTH, in front of anything: against a cord
+// within reach by cordOrSpring (on its line as drawn wins; on neither, the
+// nearer on screen), against the body under the pointer by pickWinner,
+// which it always wins; a click chooses the coupling.
+describe("a coupling under the pointer (rung U.7)", () => {
+  const COUPLING: LineChoice = { kind: "coupling", index: 1 };
+  /** A coupling's line as pickAt passes it: in front of all. */
+  const line = (offPx: number, radiusPx = 1) => ({ depth: COUPLING_PICK_DEPTH, radius: 0.01, ends: [2, 3], offPx, radiusPx });
+  const reach = (offPx: number, radiusPx: number, depth: number) => ({ offPx, radiusPx, depth });
+
+  it("is chosen by a click on it, nothing in front", () => {
+    expect(clickChooses(pickWinner(line(0.5), null), null, null, COUPLING)).toEqual({ kind: "coupling", index: 1 });
+  });
+  it("against a cord: on its line as drawn, it wins even where the cord is nearer the eye; on neither, the nearer on screen", () => {
+    expect(cordOrSpring(reach(0.5, 1, 1), line(0.5))).toBe("spring");
+    expect(cordOrSpring(reach(4, 1, 1), line(0.5))).toBe("spring");
+    expect(cordOrSpring(reach(0.5, 1, 1), line(5))).toBe("cord");
+    expect(cordOrSpring(reach(7, 1, 1), line(5))).toBe("spring");
+  });
+  it("against a body: drawn over it, the coupling, wherever the body's surface is", () => {
+    for (const d of [-1e9, 0, 5, 1e9]) expect(clickChooses(pickWinner(line(0.5), hit(3, d)), null, hit(3, d), COUPLING)).toEqual({ kind: "coupling", index: 1 });
   });
 });

@@ -55,6 +55,7 @@ import { chooseSegment, pickWinner } from "./pick";
 import { coil, coilSize, helixRadius, nearestOnSegment, springEnds, type CoilSize } from "./spring";
 import { springLooks } from "./api";
 import { runnerShown, springMarkColour } from "./components";
+import { couplingShape, meshPoint, pitchRadii, sideAt, type CouplingInfo, type CouplingSide, type PitchRadius } from "./coupling";
 import { COLLAR_RADII, COLLAR_WIDTH_RADII, collarMesh, nearestVertices, segmentChords, sleeveFrames, type RunnerInfo } from "./runner";
 import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
@@ -158,6 +159,19 @@ const MARK_BOX_MARGIN = 0.05;
 const MARK_SLEEVE_RADII = 2.5;
 const MARK_SLEEVE_PX = 8;
 const MARK_DOT_PX = 5;
+/** A coupling's pitch circles and lines on screen (rung U.7, 1.12.0): a
+ *  screen-space line this many pixels wide at any zoom, the hairline's
+ *  material (camera.ts HAIRLINE_PX) a little heavier, so a gear's circle
+ *  reads over a cord's hairline beside it. */
+export const COUPLING_PX = 2;
+/** A coupling's lines are drawn over the bodies, so a pick takes them in
+ *  front of anything: the depth a coupling under the pointer is given
+ *  against a cord or a body (pick.ts cordOrSpring, pickWinner). */
+export const COUPLING_PICK_DEPTH = -Infinity;
+/** The selected coupling's mark: its lines again in the selection's
+ *  colour this many times as wide, over everything, the line still read
+ *  through it (the cords' see-through sleeve, MARK_SLEEVE_OPACITY). */
+export const COUPLING_MARK_WIDTHS = 3;
 const RULER_DOT_PX = 4;
 const MARK_ORDER = 10;
 /** The twisted tubes' wall and fibres (rung J.7): drawn after the cords
@@ -386,6 +400,21 @@ export class Viewer {
   // `meta.runners` is not the scene's), each laid at its place along its
   // guide at the frame (null: not drawn) with the tube's axis and radius
   // there, and drawn as a collar round its sleeve; the collars one mesh
+  // rung U.7 (1.12.0): the scene's couplings (/api/nodes?couplings=1,
+  // coupling.ts), each one's drawn radii and its sides in their bodies'
+  // frames laid once (setCouplings; again when the scene's size is known,
+  // fit), its world polylines at the frame shown (null: hidden or not
+  // drawn), all drawn as one screen-space line (couplingLines); the one
+  // hovered and the one selected, and the selected one's mark
+  private couplingInfo: CouplingInfo[] = [];
+  private couplingRadii: { a: PitchRadius | null; b: PitchRadius | null }[] = [];
+  private couplingSides: CouplingSide[][] = [];
+  private couplingAt: (V3[][] | null)[] = [];
+  couplingVisible: boolean[] = [];
+  private couplingMarked: number | null = null;
+  private couplingChosen: number | null = null;
+  private couplingLines: LineSegments2 | null = null;
+  private couplingMarkLines: LineSegments2 | null = null;
   private runnerInfo: RunnerInfo[] = [];
   private runnerAt: ({ place: V3; centre: V3; u: V3; e1: V3; e2: V3; radius: number; colour: string } | null)[] = [];
   private runnerMesh: THREE.Mesh | null = null;
@@ -1042,6 +1071,14 @@ export class Viewer {
     this.dropRunnerMesh();
     this.runnerInfo = [];
     this.runnerAt = [];
+    this.dropCouplingLines();
+    this.couplingInfo = [];
+    this.couplingRadii = [];
+    this.couplingSides = [];
+    this.couplingAt = [];
+    this.couplingVisible = [];
+    this.couplingMarked = null;
+    this.couplingChosen = null;
     this.layTwistMarks();
     this.ropes = [];
     this.ropeNodes = [];
@@ -1150,6 +1187,12 @@ export class Viewer {
     if (this.springInfo.length) {
       this.springCoil = this.springInfo.map((sp) => coilSize(springLooks(sp), this.size));
       this.laySprings(this.current);
+    }
+    // a coupling's radius the scene and its ratio cannot give is the
+    // viewer's share of this size too (rung U.7, coupling.ts pitchRadii)
+    if (this.couplingInfo.length) {
+      this.shapeCouplings();
+      this.layCouplings(this.current);
     }
     box.getCenter(this.centre);
     const s = FIT_UNITS / this.size;
@@ -1757,6 +1800,8 @@ export class Viewer {
     if (this.springInfo.length) this.laySprings(this.current);
     // a twisted tube on it too (rung J.6)
     if (this.twistInfo.length) this.layTwists(this.current);
+    // a coupling's side on it (rung U.7)
+    if (this.couplingInfo.length) this.layCouplings(this.current);
   }
 
   setBodyOpacity(i: number, opacity: number): void {
@@ -1837,7 +1882,7 @@ export class Viewer {
   /** The cords' materials cut too, when the section says so. */
   private applyCordClip(): void {
     const planes = this.cutting && this.section.cutCords ? [this.clipPlane] : [];
-    for (const o of [this.cables, this.hair, this.springMesh, this.twistMesh, this.twistLines, this.runnerMesh]) {
+    for (const o of [this.cables, this.hair, this.springMesh, this.twistMesh, this.twistLines, this.runnerMesh, this.couplingLines]) {
       if (!o) continue;
       const m = o.material as THREE.Material;
       if ((m.clippingPlanes?.length ?? 0) !== planes.length) {
@@ -2019,6 +2064,8 @@ export class Viewer {
     this.applyCordClip();
     // the springs with the cords: the same frame, the same pixel size
     this.laySprings(f);
+    // the couplings with them (rung U.7)
+    this.layCouplings(f);
     // the twisted tubes with them (rung J.6), before the event's mark: a
     // sleeve's runners are where its event marks (rung K.8)
     this.layTwists(f);
@@ -2168,6 +2215,249 @@ export class Viewer {
     this.applyCordClip();
     // the cord or the coil selected (rung F.8), laid with them
     this.layChosen();
+  }
+
+  // ---- the couplings (rung U.7, 1.12.0; coupling.ts) ---------------------------
+
+  /** The scene's couplings to draw (`/api/nodes?couplings=1`), in its
+   *  order, which is the run's series' (the server refuses a file whose
+   *  `meta.couplings` is not the scene's).  Nothing is framed again: the
+   *  circles join the view as drawn, as the springs do. */
+  setCouplings(list: CouplingInfo[]): void {
+    this.couplingInfo = list;
+    this.couplingVisible = list.map(() => true);
+    this.couplingMarked = null;
+    this.couplingChosen = null;
+    this.shapeCouplings();
+    this.layCouplings(this.current);
+    this.needsRender = true;
+  }
+
+  /** Each coupling's radii and sides, from the scene's poses (the lay)
+   *  and the scene's size (coupling.ts pitchRadii, couplingShape). */
+  private shapeCouplings(): void {
+    const lay = (i: number): ReturnType<Viewer["poseAt"]> => this.poseAt(null, i);
+    this.couplingRadii = this.couplingInfo.map((c) => pitchRadii(c, lay, this.size));
+    this.couplingSides = this.couplingInfo.map((c, k) => couplingShape(c, this.couplingRadii[k]!, lay, this.size));
+  }
+
+  private dropCouplingLines(): void {
+    for (const l of [this.couplingLines, this.couplingMarkLines]) {
+      if (!l) continue;
+      this.world.remove(l);
+      l.geometry.dispose();
+      l.material.dispose();
+    }
+    this.couplingLines = null;
+    this.couplingMarkLines = null;
+  }
+
+  /** A screen-space line through `pos` (pairs of world points), at
+   *  `width` px, in vertex colours `col` or one colour. */
+  private couplingLine(pos: number[], width: number, col: number[] | { colour: string; opacity: number }): LineSegments2 {
+    const W = this.container.clientWidth || window.innerWidth;
+    const H = this.container.clientHeight || window.innerHeight;
+    const g = new LineSegmentsGeometry();
+    g.setPositions(pos);
+    const one = !Array.isArray(col);
+    if (!one) g.setColors(col);
+    // over the bodies (no depth test): a pitch circle lies in its gear's
+    // own plane, inside the gear's mesh (or a marker), where a depth-tested
+    // line is never seen; it is the coupling's schematic, drawn as the
+    // marks are, the selected one's mark above it
+    const mat = one
+      ? new LineMaterial({ linewidth: width, color: new THREE.Color(col.colour).getHex(), transparent: true, opacity: col.opacity, depthTest: false, depthWrite: false, worldUnits: false })
+      : new LineMaterial({ linewidth: width, vertexColors: true, depthTest: false, depthWrite: false, worldUnits: false });
+    mat.resolution.set(W, H);
+    const l = new LineSegments2(g, mat);
+    l.frustumCulled = false;
+    l.renderOrder = one ? MARK_ORDER : MARK_ORDER - 1;
+    if (one) l.userData.mark = true;
+    this.world.add(l);
+    return l;
+  }
+
+  /** Every coupling at a frame (null: the scene's poses): each side's
+   *  polylines placed by its body's pose (a side on a hidden body hidden
+   *  with it, as a spring's end is), in the palette's brass, the hovered
+   *  one in its mark colour (components.ts springMarkColour, the lines'
+   *  rule); then the selected one's mark and the event's dot on one. */
+  private layCouplings(f: Frame | null): void {
+    this.couplingAt = this.couplingInfo.map((_, k) => {
+      if (this.couplingVisible[k] === false) return null;
+      const lines: V3[][] = [];
+      for (const side of this.couplingSides[k] ?? []) {
+        if (this.bodies[side.body]?.visible === false) continue;
+        const pose = this.poseAt(f, side.body);
+        if (pose) lines.push(...sideAt(side, pose));
+      }
+      return lines.length ? lines : null;
+    });
+    this.dropCouplingLines();
+    const pos: number[] = [];
+    const col: number[] = [];
+    const base = this.palette.coupling;
+    const rgbOf = (c: string): RGB => new THREE.Color(c).toArray([0, 0, 0]) as RGB;
+    this.couplingAt.forEach((ls, k) => {
+      if (!ls) return;
+      const c = rgbOf(k === this.couplingMarked ? springMarkColour(this.palette, base) : base);
+      for (const l of ls)
+        for (let i = 0; i + 1 < l.length; i++) {
+          pos.push(...l[i]!, ...l[i + 1]!);
+          col.push(...c, ...c);
+        }
+    });
+    if (pos.length) this.couplingLines = this.couplingLine(pos, COUPLING_PX, col);
+    const k = this.couplingChosen;
+    const chosen = k === null ? null : this.couplingAt[k];
+    if (chosen) {
+      const sel = cordMarks(this.palette, base, "hairline").selection;
+      const mp: number[] = [];
+      for (const l of chosen) for (let i = 0; i + 1 < l.length; i++) mp.push(...l[i]!, ...l[i + 1]!);
+      this.couplingMarkLines = this.couplingLine(mp, COUPLING_PX * COUPLING_MARK_WIDTHS, sel);
+      this.couplingMarkLines.userData.chosenAs = sel.chosen;
+    }
+    this.applyCordClip();
+    if (this.eventMark?.coupling !== undefined) this.layEventMark();
+    this.needsRender = true;
+  }
+
+  /** Where coupling `k`'s teeth mesh at the frame shown (the world, m;
+   *  coupling.ts meshPoint), or null. */
+  private couplingMeshAt(k: number): V3 | null {
+    const c = this.couplingInfo[k];
+    const r = this.couplingRadii[k];
+    if (!c || !r) return null;
+    return meshPoint(c, r, (i) => this.poseAt(this.current, i));
+  }
+
+  /** Coupling `k`'s drawn radii and whose (the tooltip's), or null. */
+  couplingRadiiOf(k: number): { a: PitchRadius | null; b: PitchRadius | null } | null {
+    return this.couplingRadii[k] ?? null;
+  }
+
+  /** Coupling `k` shown or hidden (its row's box in the column). */
+  setCouplingVisible(k: number, on: boolean): void {
+    if (k < 0 || k >= this.couplingInfo.length) return;
+    this.couplingVisible[k] = on;
+    this.layCouplings(this.current);
+  }
+
+  /** Coupling `k` marked as hovered (its row pointed at, or its lines
+   *  under the pointer in the view), or none. */
+  setCouplingMark(k: number | null): void {
+    if (k === this.couplingMarked) return;
+    this.couplingMarked = k;
+    this.layCouplings(this.current);
+  }
+
+  /** The coupling marked as hovered, for the tests. */
+  get couplingMark(): number | null {
+    return this.couplingMarked;
+  }
+
+  /** The coupling selected (selection.ts; null: none), its lines marked in
+   *  the selection's colour over everything as a selected cord is
+   *  sleeved. */
+  setChosenCoupling(k: number | null): void {
+    if (k === this.couplingChosen) return;
+    this.couplingChosen = k;
+    this.layCouplings(this.current);
+  }
+
+  /** The coupling nearest the pointer on screen (pick.ts, cordOrSpring):
+   *  within the pick's reach (HOVER_PIXELS) of any segment of its drawn
+   *  lines plus half their width; of those the pointer is on as drawn,
+   *  the one in front.  Its bodies are its ends, as a spring's are, for
+   *  pickWinner. */
+  pickCoupling(clientX: number, clientY: number): { coupling: number; depth: number; front: number; radius: number; offPx: number; radiusPx: number; ends: number[] } | null {
+    if (!this.couplingAt.some((a) => a !== null)) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const cam = this.drawCamera;
+    cam.updateMatrixWorld();
+    this.world.updateMatrixWorld(true);
+    const m = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(this.world.matrixWorld);
+    const dv = new THREE.Matrix4().multiplyMatrices(cam.matrixWorldInverse, this.world.matrixWorld).elements;
+    const screen = (p: V3): [number, number] | null => {
+      const v = new THREE.Vector4(p[0], p[1], p[2], 1).applyMatrix4(m);
+      if (v.w <= 0) return null;
+      return [((v.x / v.w + 1) / 2) * rect.width, ((1 - v.y / v.w) / 2) * rect.height];
+    };
+    const depthOf = (p: V3): number => -(dv[2]! * p[0] + dv[6]! * p[1] + dv[10]! * p[2] + dv[14]!);
+    const P: [number, number] = [clientX - rect.left, clientY - rect.top];
+    const radiusPx = COUPLING_PX / 2;
+    const cands: { k: number; offPx: number; radiusPx: number; depth: number }[] = [];
+    this.couplingAt.forEach((ls, k) => {
+      if (!ls) return;
+      let best: { offPx: number; depth: number } | null = null;
+      for (const l of ls)
+        for (let i = 0; i + 1 < l.length; i++) {
+          const A = screen(l[i]!);
+          const B = screen(l[i + 1]!);
+          if (!A || !B) continue;
+          const { t, d } = nearestOnSegment(A, B, P);
+          if (best && d >= best.offPx) continue;
+          const a = l[i]!;
+          const b = l[i + 1]!;
+          best = { offPx: d, depth: depthOf([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])]) };
+        }
+      if (best && best.offPx <= radiusPx + HOVER_PIXELS) cands.push({ k, offPx: best.offPx, radiusPx, depth: best.depth });
+    });
+    if (!cands.length) return null;
+    const chosen = cands[chooseSegment(cands).index]!;
+    const c = this.couplingInfo[chosen.k]!;
+    const ends = [c.body_a_index, c.body_b_index].filter((i): i is number => i !== null);
+    // its drawn half-width at its depth, in display units (a screen-space
+    // line is as wide on screen at any depth); `depth` the point's own,
+    // `front` the depth it is picked at: in front of all, as it is drawn
+    return { coupling: chosen.k, depth: chosen.depth, front: COUPLING_PICK_DEPTH, radius: radiusPx * this.pixelAtDepth(Math.max(chosen.depth, 0)), offPx: chosen.offPx, radiusPx, ends };
+  }
+
+  /** For the tests (rung U.7): each coupling as drawn at the frame shown:
+   *  its name, its radii and where they came from, its polylines (the
+   *  world, m; null: not drawn), where its teeth mesh, its colour, and
+   *  the selected one's mark (its colour, opacity and width). */
+  couplingsDrawn(): {
+    couplings: { name: string; radii: { a: PitchRadius | null; b: PitchRadius | null }; lines: V3[][] | null; mesh: V3 | null; colour: string | null }[];
+    mark: { index: number; colour: string; opacity: number; width: number; chosen: string } | null;
+    width: number;
+  } {
+    const ml = this.couplingMarkLines;
+    return {
+      couplings: this.couplingInfo.map((c, k) => {
+        const lines = this.couplingAt[k] ?? null;
+        return {
+          name: c.name,
+          radii: this.couplingRadii[k] ?? { a: null, b: null },
+          lines,
+          mesh: this.couplingMeshAt(k),
+          colour: lines ? (k === this.couplingMarked ? springMarkColour(this.palette, this.palette.coupling) : this.palette.coupling) : null,
+        };
+      }),
+      mark:
+        ml && this.couplingChosen !== null
+          ? { index: this.couplingChosen, colour: "#" + ml.material.color.getHexString(), opacity: ml.material.opacity, width: ml.material.linewidth, chosen: ml.userData.chosenAs as string }
+          : null,
+      width: this.couplingLines?.material.linewidth ?? COUPLING_PX,
+    };
+  }
+
+  /** Coupling `k`'s drawn points on screen (the popup's anchor, rung L.4's
+   *  form for a line): every point of its lines, null where behind the
+   *  camera. */
+  couplingAnchorPoints(k: number): ({ x: number; y: number } | null)[] {
+    const ls = this.couplingAt[k];
+    if (!ls) return [];
+    this.world.updateMatrixWorld(true);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector3();
+    const out: ({ x: number; y: number } | null)[] = [];
+    for (const l of ls)
+      for (const p of l) {
+        v.set(p[0], p[1], p[2]).applyMatrix4(this.world.matrixWorld).project(this.drawCamera);
+        out.push(v.z >= -1 && v.z <= 1 ? { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } : null);
+      }
+    return out;
   }
 
   /** The scene's twisted segments to draw (rung J.6, 1.9.0; twist.ts), in
@@ -2695,6 +2985,8 @@ export class Viewer {
       view[i] = now[i]!;
     }
     if (this.hair) this.hair.material.resolution.set(W, H);
+    // the couplings' lines are screen-space too (rung U.7)
+    for (const l of [this.couplingLines, this.couplingMarkLines]) l?.material.resolution.set(W, H);
     if (same) return;
     this.hairDirty = false;
     const nc = this.segCount;
@@ -3219,6 +3511,18 @@ export class Viewer {
   private layEventMark(): void {
     this.dropEventDrawn();
     const m = this.eventMark;
+    // a coupling's event (coupling_band, rung U.7): the dot where its teeth
+    // mesh at the frame shown, in the event's colour measured on the
+    // coupling's (theme.ts cordMarks, as a cord's dot is)
+    if (m?.coupling !== undefined) {
+      const at = this.couplingMeshAt(m.coupling);
+      if (!at) return;
+      const ev = cordMarks(this.palette, this.palette.coupling, "hairline").eventDot;
+      const dot = this.dot(at, ev.colour, MARK_DOT_PX);
+      dot.userData.chosenAs = ev.chosen;
+      this.eventDrawn.push(dot);
+      return;
+    }
     if (!m || m.cable === null) return;
     const rope = this.ropes[m.cable];
     if (!rope) return;

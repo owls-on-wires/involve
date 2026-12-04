@@ -265,3 +265,43 @@ describe("a sleeve's runners, carried by its cord", () => {
     expect(twistWords([tw], fmt).detail).toBe("twisted");
   });
 });
+
+// Rung U.7 (1.12.0): a coupling is an element of its own, the spring's
+// peer: `/api/nodes?couplings=1` reports `couplings`, a list of named
+// objects, so the derivation finds a kind, and the column lists it in a
+// section of its own after Springs, a row each, in the server's order.
+// The couplings are the ladder's train's (tests/ladders/coupling_train,
+// read from there); e2e/components.spec.ts holds the same against the
+// server's own answer.
+describe("the couplings, a section after Springs (rung U.7)", () => {
+  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "coupling_train", "scene.json"), "utf8"));
+  const couplings = (scene.tendons.couplings as { name: string }[]).map((c) => ({ name: c.name }));
+  const trainRun = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: (scene.tendons.cables as { name: string }[]).map((c) => ({ name: c.name })) };
+  const answers = [trainRun, { cables: [], springs: [], couplings }];
+
+  it("the derivation finds the kind and the column lists it: no kind unlisted", () => {
+    const kinds = elementKinds(answers);
+    expect(kinds.get("couplings")).toEqual(couplings.map((c) => c.name));
+    expect(unlisted(kinds, carriers(answers))).toEqual([]);
+    expect(carriedBy("couplings")).toBeNull();
+  });
+
+  it("is a section after Springs, titled by its key, a row a coupling in the server's order", () => {
+    const sections = columnSections(trainRun, [], couplings);
+    expect(COLUMN_KINDS).toEqual(["bodies", "cables", "springs", "couplings"]);
+    const titles = sections.map((s) => s.title);
+    expect(titles.indexOf("Couplings")).toBe(titles.indexOf("Springs") + 1);
+    expect(sections.find((s) => s.kind === "couplings")!.names).toEqual(couplings.map((c) => c.name));
+    // a run with none keeps the section, empty (its count 0)
+    expect(columnSections(trainRun, []).find((s) => s.kind === "couplings")!.names).toEqual([]);
+  });
+
+  it("colours each row in the theme's brass, the viewer's (the scene gives a coupling none)", () => {
+    for (const p of Object.values(PALETTES)) {
+      const c = columnColours({ bodies: [], cables: [] }, [], "tension", false, p, couplings);
+      expect(c.couplings).toEqual(couplings.map(() => ({ colour: p.coupling, source: "viewer" })));
+      // and its hovered mark stands off it (the lines' rule)
+      expect(deltaE(springMarkColour(p, p.coupling), p.coupling)).toBeGreaterThanOrEqual(MIN_DELTA_E);
+    }
+  });
+});

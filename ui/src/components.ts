@@ -34,6 +34,12 @@
 // its title (`twistWords`), and shows and hides them with the cord's tubes
 // and line (`runnerShown`): the whole cord, runners included.
 //
+// A coupling (rung U.7, 1.12.0) is an element of its own, the spring's
+// peer: `/api/nodes?couplings=1` reports `couplings`, a list of named
+// objects, and the column lists it in a Couplings section after Springs,
+// a row each with show and hide (`couplingWords` in coupling.ts says the
+// row's words).
+//
 // Plain data, no DOM: main.ts builds each row's elements from it (ground
 // rule 10).
 
@@ -41,12 +47,13 @@ import type { SpringInfo } from "./api";
 import { formatStiffness } from "./spring";
 import type { RunnerInfo } from "./runner";
 import type { TwistInfo } from "./twist";
-import { MARK_STEP, bodyColour, cableColour, lineMarkColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
+import { MARK_STEP, bodyColour, cableColour, couplingColour, lineMarkColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
 
 /** The kinds the column lists, in its order: the field each comes from in
  *  the server's answers (`/api/run`'s `bodies` and `cables`,
- *  `/api/nodes?springs=1`'s `springs`). */
-export const COLUMN_KINDS = ["bodies", "cables", "springs"] as const;
+ *  `/api/nodes?springs=1`'s `springs`, `/api/nodes?couplings=1`'s
+ *  `couplings` since rung U.7). */
+export const COLUMN_KINDS = ["bodies", "cables", "springs", "couplings"] as const;
 export type ColumnKind = (typeof COLUMN_KINDS)[number];
 
 /** A section of the column: its kind, its title (the kind's key with its
@@ -81,11 +88,12 @@ export function elementKinds(answers: readonly unknown[]): Map<string, string[]>
   return kinds;
 }
 
-/** The column for a run: its bodies and cables (`/api/run`) and its
- *  springs (`/api/nodes?springs=1`; none from a server before rung E.3),
- *  a section each, in `COLUMN_KINDS`' order. */
-export function columnSections(run: { bodies: readonly { name: string }[]; cables: readonly { name: string }[] }, springs: readonly { name: string }[]): ColumnSection[] {
-  const of: Record<ColumnKind, readonly { name: string }[]> = { bodies: run.bodies, cables: run.cables, springs };
+/** The column for a run: its bodies and cables (`/api/run`), its
+ *  springs (`/api/nodes?springs=1`; none from a server before rung E.3)
+ *  and its couplings (`/api/nodes?couplings=1`; none from a server before
+ *  rung U.6), a section each, in `COLUMN_KINDS`' order. */
+export function columnSections(run: { bodies: readonly { name: string }[]; cables: readonly { name: string }[] }, springs: readonly { name: string }[], couplings: readonly { name: string }[] = []): ColumnSection[] {
+  const of: Record<ColumnKind, readonly { name: string }[]> = { bodies: run.bodies, cables: run.cables, springs, couplings };
   return COLUMN_KINDS.map((kind) => ({ kind, title: sectionTitle(kind), names: of[kind].map((e) => e.name) }));
 }
 
@@ -239,11 +247,14 @@ export function columnColours(
   by: CableColouring,
   routeOnly: boolean,
   p: Palette,
+  couplings: readonly unknown[] = [],
 ): Record<ColumnKind, ColourUse[]> {
   return {
     bodies: run.bodies.map((b) => bodyColour(b)),
     cables: run.cables.map((c) => cableColour(c.color, by, routeOnly, p)),
     springs: springs.map((s) => springColour(s.color, p)),
+    // rung U.7: the viewer's brass (a coupling has no `color` in the scene)
+    couplings: couplings.map(() => couplingColour(p)),
   };
 }
 

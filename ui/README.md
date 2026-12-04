@@ -458,7 +458,8 @@ or standard view.
 - A plot: the menu beside the speed plots one quantity over the
   run in a strip under the timeline (a cord's tension, the most along
   it; each spring's force, in the settings' force, and its length, in
-  the settings' length; a body's travel, angle or speed; a drive; a
+  the settings' length; each coupling's torque or force, its d and its
+  loss in J; a body's travel, angle or speed; a drive; a
   stop's force), its
   least and most at the side; the playhead is the timeline's, the
   pointer on the strip reads the value at its frame, and a press or a
@@ -485,7 +486,8 @@ or standard view.
   row, and its tension's plot draws that limit, dashed, across it; a
   spring's length plot draws its travel the same way (its `min_length`
   and `max_length`, where the scene gives them, what `spring_travel`
-  judges), and its force plot none, as no rating judges it.
+  judges), and its force plot none, as no rating judges it; a
+  coupling's d plot draws its backlash's two edges the same way.
 - A time is given as many decimals as the run's frame step
   needs, at most the standard 3 in ms or 4 in s ("250 ms", "0.54 s"),
   the settings' digits on
@@ -559,6 +561,49 @@ the run's card counts the springs shown as it counts the cables
 nodes (`/api/nodes?springs=1`); an older server refuses the parameter
 and the app draws the cords without them (the Springs section then
 says none).
+
+A coupling (the scene's `tendons.couplings`, 1.12.0: two gears, a rack
+and its pinion, a worm and its wheel) is drawn as its pitch circles: on
+each hinge a circle about its axis, on a rack's slide its pitch line
+along the slide, each placed by its body's pose at every frame, so the
+circles turn and the line slides with their bodies, and the circles
+meet where the teeth mesh. Each circle carries one spoke, from its
+centre toward the other body at the lay, so its turning shows; a rack's
+line is drawn 1 turn of its pinion long and carries 12 ticks. The lines
+are 2 px wide at any zoom, in a brass no cord is drawn in. A circle's
+radius is the scene's `pitch_radius_a` or `pitch_radius_b`; a coupling
+given by a typed `ratio` has none, and the viewer draws one: a rack's
+pinion at the ratio itself (metres of rack a radian, exact), the other
+gear of a pair from the one given by the ratio, a pair given neither by
+splitting the distance between their centres at the lay by the ratio
+(an external mesh meeting on the line of centres), and two gears on one
+axis at 2 % of the scene's size. A worm's circles drawn so are a
+drawing (a worm's ratio is its lead, not a quotient of radii). The
+pointer on its lines names it: its bodies, its ratio and efficiency,
+the torque it carries at the frame shown (a force, on a slide), its band
+state (meshed, with no backlash; in its backlash, the teeth apart and
+nothing carried; or at the upper or lower edge, the teeth touching), and
+its radii and whose they are. Components lists the couplings after the
+springs, their peer: a count, and a row a coupling with its show / hide
+box, its name and ratio, and in its title its bodies and joints,
+efficiency and backlash; the pointer on a row marks its lines, and on
+its lines its row. A coupling hidden from its row is neither drawn nor
+picked, is kept hidden by a reload, and the run's card counts the
+couplings shown ("Couplings: 2 (1 of 2 shown)"). A click on its lines,
+or on its row's name, selects it as a spring is selected: its lines
+drawn again over everything in the selection's colour, its read-out on
+the card (what it carries, its d and band state, its loss since t = 0,
+its ratio and efficiency), its popup with show and hide, and its force
+or torque the plot's quantity. A `coupling_band` event (a reversal
+crossing the backlash) selects its coupling at Frame, its dot drawn
+where the teeth mesh at the frame shown. A side on a hidden body is
+hidden with it. The lines are drawn over the bodies, as the marks are
+(a pitch circle lies in its gear's own plane, inside the gear's mesh or
+marker), and are picked in front of them.
+The server sends the couplings with the nodes (`/api/nodes?couplings=1`)
+and their series with the turns (`/api/turns?couplings=1`); an older
+server refuses the parameter and the app draws the rest without them
+(the Couplings section then says none).
 
 A twisted segment (a cord's segment with a `twist`, 1.9.0: a fabric
 sleeve, a twisted string pair) is drawn as the fabric's tube: a tube of

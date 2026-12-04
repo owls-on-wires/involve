@@ -1,5 +1,8 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { describe, expect, it } from "vitest";
-import { bodiesLine, brandText, cablesLine, detailLabel, emptyRootText, meshFailure, meshProgress, springsLine, widthNote } from "./info";
+import { couplingTip, couplingsOf } from "./coupling";
+import { bodiesLine, brandText, cablesLine, couplingsLine, detailLabel, emptyRootText, meshFailure, meshProgress, springsLine, widthNote } from "./info";
 
 describe("the info panel's lines (B-9)", () => {
   it("counts what is shown, not what is hidden", () => {
@@ -16,6 +19,13 @@ describe("the info panel's lines (B-9)", () => {
     expect(springsLine(2, 1)).toBe("Springs: 2 (1 of 2 shown)");
     expect(springsLine(2, 0)).toBe("Springs: 2 (0 of 2 shown)");
     expect(springsLine(0, 0)).toBe("");
+  });
+  // rung U.7 (1.12.0): the couplings counted as the springs, their peer
+  it("counts the couplings shown, as the springs", () => {
+    expect(couplingsLine(2, 2)).toBe("Couplings: 2");
+    expect(couplingsLine(2, 1)).toBe("Couplings: 2 (1 of 2 shown)");
+    expect(couplingsLine(1, 0)).toBe("Couplings: 1 (0 of 1 shown)");
+    expect(couplingsLine(0, 0)).toBe("");
   });
 
   // rung F.7: every cable and spring at its true size; the card says so
@@ -80,5 +90,26 @@ describe("brandText", () => {
     expect(brandText("1.1.0", "abc123def456")).toEqual({ version: "1.1.0", title: "Involve 1.1.0, commit abc123def456" });
     expect(brandText("1.1.0", null)).toEqual({ version: "1.1.0", title: "Involve 1.1.0" });
     expect(brandText(null, null).version).toBe("");
+  });
+});
+
+// Rung U.7 (1.12.0): a coupling under the pointer is named with its ratio,
+// what it carries at the frame shown and its band state (coupling.ts
+// couplingTip; main.ts writes it into the tooltip, the e2e coupling.spec
+// reads it there).  The ladder's backlash pair, as the server answers it.
+describe("a coupling's tooltip (rung U.7)", () => {
+  const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "coupling_backlash", "scene.json"), "utf8"));
+  const c0 = scene.tendons.couplings[0];
+  const [c] = couplingsOf({ couplings: [{ ...c0, body_a_index: 2, body_b_index: 3, joint_a: "hinge", joint_b: "hinge", pitch_a: null, pitch_b: null }] });
+  const fmt = { length: (m: number) => `${m * 1000} mm`, force: (n: number) => `${n} N`, torque: (n: number) => `${n} N m`, d: (v: number) => `${v} rad` };
+  it("names its ratio, its torque and its band state: in the band while the multiplier is 0, at an edge while it carries", () => {
+    const apart = couplingTip(c!, { force: 0, d: 0.01 }, fmt);
+    expect(apart.name).toBe(c0.name);
+    expect(apart.lines[0]).toBe(`coupling, ${c0.body_a} to ${c0.body_b}, ratio ${c0.ratio}, efficiency ${c0.efficiency * 100} %`);
+    expect(apart.lines[1]).toBe(`torque 0 N m on ${c0.body_b}`);
+    expect(apart.lines[2]).toBe(`in its backlash of ${c0.backlash} rad: the teeth apart, nothing carried`);
+    const touching = couplingTip(c!, { force: -0.002, d: c0.backlash / 2 }, fmt);
+    expect(touching.lines[1]).toBe(`torque -0.002 N m on ${c0.body_b}`);
+    expect(touching.lines[2]).toBe(`at the upper edge of its backlash of ${c0.backlash} rad: the teeth touching`);
   });
 });

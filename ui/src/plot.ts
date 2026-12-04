@@ -47,7 +47,24 @@ export type Quantity =
   | { kind: "twist_length"; twist: number }
   | { kind: "runner_z"; runner: number }
   | { kind: "runner_friction"; runner: number }
-  | { kind: "runner_normal"; runner: number };
+  | { kind: "runner_normal"; runner: number }
+  | { kind: "coupling_force"; coupling: number; linear: boolean }
+  | { kind: "coupling_d"; coupling: number; linear: boolean }
+  | { kind: "coupling_loss"; coupling: number };
+
+/** A coupling as the plot names it (rung U.7, 1.12.0): its name and
+ *  whether its driven body (`body_b`) slides, which makes its force a
+ *  force (N) and its d a length, else a torque (N m) and an angle; in the
+ *  run's series order (tendon.npz `meta.couplings`, the store's
+ *  `couplingNames`). */
+export interface PlotCoupling {
+  name: string;
+  linear: boolean;
+}
+
+/** A coupling's three quantities (rung U.7: plotted per coupling and
+ *  exported, the spring's peer surfaces). */
+export const COUPLING_KINDS = ["coupling_force", "coupling_d", "coupling_loss"] as const;
 
 /** A runner as the plot names it (rung K.8, 1.10.0): its cord's name and
  *  its node, in the run's series order (tendon.npz `meta.runners`, the
@@ -101,6 +118,10 @@ export function quantityKey(q: Quantity): string {
     case "runner_friction":
     case "runner_normal":
       return `${q.kind}:${q.runner}`;
+    case "coupling_force":
+    case "coupling_d":
+    case "coupling_loss":
+      return `${q.kind}:${q.coupling}`;
   }
 }
 
@@ -129,7 +150,15 @@ export function menuKey(opts: readonly QuantityOption[]): string {
  *  length after its cord's peers, every moving body's coordinate and
  *  speed, and where the run's joints are known (`meta`, null: none) each
  *  driven body's drive and each stop's force. */
-export function quantityOptions(bodies: JointBody[], cables: { name: string }[], meta: JointsMeta | null, springs: SpringsMeta | null = null, twists: readonly PlotTwist[] | null = null, runners: readonly PlotRunner[] | null = null): QuantityOption[] {
+export function quantityOptions(
+  bodies: JointBody[],
+  cables: { name: string }[],
+  meta: JointsMeta | null,
+  springs: SpringsMeta | null = null,
+  twists: readonly PlotTwist[] | null = null,
+  runners: readonly PlotRunner[] | null = null,
+  couplings: readonly PlotCoupling[] | null = null,
+): QuantityOption[] {
   const out: QuantityOption[] = [];
   const add = (quantity: Quantity, label: string): void => {
     out.push({ key: quantityKey(quantity), label, quantity });
@@ -162,6 +191,15 @@ export function quantityOptions(bodies: JointBody[], cables: { name: string }[],
     add({ kind: "runner_z", runner: k }, `${who}: place along its guide, ${coordinateUnit("slide")}`);
     add({ kind: "runner_friction", runner: k }, `${who}: friction, ${F}`);
     add({ kind: "runner_normal", runner: k }, `${who}: normal force, ${F}`);
+  });
+  // a coupling after the springs' peers (rung U.7): what it carries (a
+  // torque on a hinge body_b, a force on a slide), its d in body_b's
+  // coordinate's unit, and its loss in J
+  couplings?.forEach((c, k) => {
+    const kind = c.linear ? "slide" : "hinge";
+    add({ kind: "coupling_force", coupling: k, linear: c.linear }, `${c.name}: coupling ${c.linear ? `force, ${F}` : `torque, ${torque}`}`);
+    add({ kind: "coupling_d", coupling: k, linear: c.linear }, `${c.name}: coupling d, ${coordinateUnit(kind)}`);
+    add({ kind: "coupling_loss", coupling: k }, `${c.name}: coupling loss, J`);
   });
   bodies.forEach((b, i) => {
     if (!hasJoint(b.kind)) return;
@@ -203,6 +241,10 @@ export interface PlotFrame {
    *  store's `runnerNames` order (/api/turns?runners=1, rung K.8; decode.ts
    *  Frame's own field). */
   runners?: { z: ArrayLike<number>; friction: ArrayLike<number>; normal: ArrayLike<number> };
+  /** Its couplings' force (N or N m), d (m or rad) and loss (J), in the
+   *  store's `couplingNames` order (/api/turns?couplings=1, rung U.7;
+   *  decode.ts Frame's own field). */
+  couplings?: { force: ArrayLike<number>; d: ArrayLike<number>; loss: ArrayLike<number> };
 }
 
 /** The value of `q` at frame `i` (in the units shown), or null when the
@@ -272,6 +314,15 @@ export function valueAt(
     case "runner_normal": {
       const v = q.kind === "runner_friction" ? f?.runners?.friction[q.runner] : f?.runners?.normal[q.runner];
       return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    case "coupling_force":
+    case "coupling_loss": {
+      const v = q.kind === "coupling_force" ? f?.couplings?.force[q.coupling] : f?.couplings?.loss[q.coupling];
+      return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    case "coupling_d": {
+      const v = f?.couplings?.d[q.coupling];
+      return typeof v === "number" && Number.isFinite(v) ? shownCoordinate(q.linear ? "slide" : "hinge", v) : null;
     }
   }
 }
@@ -394,6 +445,14 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
       return `${fmtNumber(v)} ${Math.abs(v) === 1 ? "turn" : "turns"}`;
     case "drive":
       return fmtDrive(bodies[q.body]?.kind ?? "hinge", v);
+    case "coupling_force":
+      return fmtDrive(q.linear ? "slide" : "hinge", v);
+    case "coupling_d": {
+      const kind = q.linear ? "slide" : "hinge";
+      return `${fmtNumber(v, kind)} ${coordinateUnit(kind)}`;
+    }
+    case "coupling_loss":
+      return `${fmtNumber(v)} J`;
     case "coordinate":
     case "speed": {
       const kind = bodies[q.body]?.kind ?? "";
@@ -449,8 +508,15 @@ export function quantityScale(q: Quantity, bodies: JointBody[], s: RunScale, val
       dim = shownCoordinate("slide", size);
       break;
     case "twist_angle":
-      // a twist has no size the run's give it: its own values say
+    case "coupling_loss":
+      // a twist, an energy lost: no size the run's give it, its own values say
       dim = 0;
+      break;
+    case "coupling_force":
+      dim = q.linear ? force : force * size;
+      break;
+    case "coupling_d":
+      dim = q.linear ? shownCoordinate("slide", size) : 180;
       break;
   }
   let own = 0;
@@ -517,7 +583,19 @@ export function plotLimits(
   springs: readonly { name: string; min_length: number | null; max_length: number | null }[],
   springsMeta: SpringsMeta | null,
   twists: readonly { rest_length: number | null; max_stretch: number | null }[] = [],
+  couplings: readonly { backlash: number }[] = [],
 ): PlotLimit[] {
+  // rung U.7: a coupling's d between its backlash's edges, dashed across
+  // its strip as a spring's travel is (in the couplings' series order)
+  if (q.kind === "coupling_d") {
+    const b = couplings[q.coupling]?.backlash ?? 0;
+    if (!(b > 0) || !Number.isFinite(b)) return [];
+    const at = shownCoordinate(q.linear ? "slide" : "hinge", b / 2);
+    return [
+      { value: -at, label: `band edge ${fmtValue(q, -at, [])}`, lower: true },
+      { value: at, label: `band edge ${fmtValue(q, at, [])}`, lower: false },
+    ];
+  }
   if (q.kind === "tension") {
     const c = cables[q.cable];
     const lim = c ? overloadLimit(c) : null;

@@ -31,6 +31,11 @@ export interface ViewMemory {
    *  kept (a reload just after an upgrade still restores the bodies and
    *  cables). */
   hiddenSprings?: string[];
+  /** The couplings hidden, by name (rung U.7, 1.12.0: the spring's peer,
+   *  kept hidden as a spring is).  Optional, and written only where one is
+   *  hidden: a memory with none, or one an older app wrote, is read and
+   *  written as it was. */
+  hiddenCouplings?: string[];
   /** The camera, world metres: where it is and what it looks at; null
    *  while the camera is as the run's framing left it (a reload frames it
    *  afresh). */
@@ -114,10 +119,11 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   // absent in a memory an older app wrote (none hidden then); present and
   // not a list of names, no memory at all, as for the other lists
   const hs = m.hiddenSprings === undefined ? undefined : names(m.hiddenSprings);
+  const hk = m.hiddenCouplings === undefined ? undefined : names(m.hiddenCouplings);
   // rung L.3: absent, every body at 1; present and not opacities by name,
   // no memory at all
   const op = m.opacity === undefined ? undefined : opacities(m.opacity);
-  if (hb === null || hc === null || hs === null || op === null || typeof m.orthographic !== "boolean") return null;
+  if (hb === null || hc === null || hs === null || hk === null || op === null || typeof m.orthographic !== "boolean") return null;
   let camera: ViewMemory["camera"] = null;
   if (m.camera !== null) {
     if (typeof m.camera !== "object" || m.camera === undefined) return null;
@@ -131,6 +137,7 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   }
   const out: ViewMemory = { run, hiddenBodies: hb, hiddenCables: hc, camera, orthographic: m.orthographic };
   if (hs !== undefined) out.hiddenSprings = hs;
+  if (hk !== undefined) out.hiddenCouplings = hk;
   if (op !== undefined) out.opacity = op;
   return out;
 }

@@ -2,6 +2,7 @@
 // (pick.ts, clickChooses with the line under the pointer).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { clickChooses } from "./pick";
 import { quantityKey, quantityOptions } from "./plot";
@@ -32,18 +33,27 @@ describe("the selection: a kind and an index", () => {
     expect(toggled(spring(0), null)).toBeNull();
   });
   it("is kept only while the run has the element", () => {
-    const counts = { body: 3, cable: 1, spring: 2 };
+    const counts = { body: 3, cable: 1, spring: 2, coupling: 1 };
     expect(validSelection(spring(1), counts)).toEqual(spring(1));
     expect(validSelection(spring(2), counts)).toBeNull();
     expect(validSelection(cable(-1), counts)).toBeNull();
     expect(validSelection(body(0.5), counts)).toBeNull();
     expect(validSelection({ kind: "damper" as never, index: 0 }, counts)).toBeNull();
     expect(validSelection(null, counts)).toBeNull();
+    // rung U.7: a coupling as a spring
+    expect(validSelection({ kind: "coupling", index: 0 }, counts)).toEqual({ kind: "coupling", index: 0 });
+    expect(validSelection({ kind: "coupling", index: 1 }, counts)).toBeNull();
   });
   it("gives each kind its section in the column, in the column's order", () => {
-    expect(SELECTION_KINDS).toEqual(["body", "cable", "spring"]);
-    expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList"]);
-    expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings"]);
+    expect(SELECTION_KINDS).toEqual(["body", "cable", "spring", "coupling"]);
+    expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList", "couplingList"]);
+    expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings", "secCouplings"]);
+    // each id one of index.html's (the section a selection unfolds)
+    const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8");
+    for (const k of SELECTION_KINDS) {
+      expect(html, kindSection(k).list).toContain(`id="${kindSection(k).list}"`);
+      expect(html, kindSection(k).head).toContain(`id="${kindSection(k).head}"`);
+    }
   });
   it("is keyed and read by kind", () => {
     expect(selectionKey(spring(1))).toBe("spring:1");
@@ -120,6 +130,18 @@ describe("the plot's default follows the selection", () => {
     expect(plotDefault(spring(1))).toEqual({ kind: "spring_force", spring: 1 });
     expect(plotDefault(body(1))).toBeNull();
     expect(plotDefault(null)).toBeNull();
+  });
+  it("a coupling (rung U.7) plots its force or torque by its index in the turns' series, and reads out its three", () => {
+    const coupling = (index: number): Selection => ({ kind: "coupling", index });
+    const at = (k: number): { index: number; linear: boolean } | null => [{ index: 1, linear: false }, { index: 0, linear: true }][k] ?? null;
+    expect(plotDefault(coupling(0), undefined, at)).toEqual({ kind: "coupling_force", coupling: 1, linear: false });
+    expect(plotDefault(coupling(1), undefined, at)).toEqual({ kind: "coupling_force", coupling: 0, linear: true });
+    expect(plotDefault(coupling(2), undefined, at)).toBeNull();
+    expect(plotDefault(coupling(0))).toBeNull(); // the series not come
+    expect(selectionQuantities(coupling(0), undefined, undefined, undefined, at)).toEqual(["coupling_force:1", "coupling_d:1", "coupling_loss:1"]);
+    expect(selectionQuantities(coupling(2), undefined, undefined, undefined, at)).toEqual([]);
+    expect(plotAfterSelect(coupling(1), null, false, all, undefined, at)).toEqual({ plot: { kind: "coupling_force", coupling: 0, linear: true }, auto: true });
+    expect(clearWords(coupling(0))).toBe("clear the selected coupling");
   });
   it("a spring's force by its index in the turns' series, none where the series does not name it", () => {
     expect(plotDefault(spring(0), (k) => [1, 0][k] ?? null)).toEqual({ kind: "spring_force", spring: 1 });
@@ -198,6 +220,13 @@ describe("an event's Frame selects the cord or the spring it names", () => {
     expect(eventSelection(ev("B"), mark(null, 1), ["B"])).toBeNull();
     expect(eventSelection(ev("tie/Plate", { segment: 0 }), mark(0, 1), ["tie"])).toEqual(cable(0));
     expect(eventSelection(ev("side/Frame"), mark(null, 1), ["hang", "side"])).toBeNull();
+  });
+  it("a coupling_band event (rung U.7): the coupling its value names, by that value alone", () => {
+    const c = (index: number): Selection => ({ kind: "coupling", index });
+    expect(eventSelection(ev("Driven", { coupling: "mesh", edge: "upper", d: 0.025 }), null, [], ["first", "mesh"])).toEqual(c(1));
+    // a body named as a coupling in the where is not the coupling
+    expect(eventSelection(ev("mesh"), mark(null, 1), [], ["mesh"])).toBeNull();
+    expect(eventSelection(ev("Driven", { coupling: "gone" }), null, [], ["mesh"])).toBeNull();
   });
   it("a cord's event: the cord its mark is on", () => {
     expect(eventSelection(ev("lift/Wall", { segment: 0 }), mark(0, 3), [])).toEqual(cable(0));

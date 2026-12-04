@@ -1,0 +1,387 @@
+// A coupling drawn (rung U.7, 1.12.0; ui/src/coupling.ts): the ladder's
+// gear train (tests/ladders/coupling_train/scene.json, read from there:
+// one scene, the ladder's and this suite's) as its run, which this binary
+// writes, and as a scene alone; and the ladder's backlash pair
+// (coupling_backlash) for its band state and its coupling_band event.
+//
+// - Each pitch circle laid on its body at every frame checked: its centre
+//   where the run's own pose (trajectory.npz's X and Q, read here, not the
+//   app's) puts the server's pitch point, its spoke turned by that body's
+//   own rotation since frame 0, and the two circles of a pair touching
+//   (their centres the sum of their radii apart).  The spokes' angles
+//   give the ratios: B's over A's the first coupling's typed ratio, C's
+//   over B's the second's from its radii (no backlash: d stays 0).
+// - Hovered (1400 x 900) and tapped (360 x 740): named with its bodies,
+//   its ratio and efficiency, the torque it carries at the frame shown
+//   (the run's coupling_force, tendon.npz's own), its band state and its
+//   radii and whose.
+// - The backlash pair: "in its backlash" while the multiplier is 0, "at
+//   the upper edge" or "lower" while it carries; the coupling_band
+//   event's dot where its teeth mesh at the frame shown.
+// - A scene alone: the circles where the scene lays them, touching.
+//
+// Screenshots in both themes (support.ts's shoot), at 1400 x 900 and at
+// 360 x 740, go to out/e2e/coupling/.
+import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { BINARY, Npz, OUT, REPO, quatRotate, startServer, type Server, shoot } from "./support";
+
+const SHOTS = path.join(OUT, "coupling");
+const TRAIN = path.join(REPO, "tests", "ladders", "coupling_train", "scene.json");
+const BACKLASH = path.join(REPO, "tests", "ladders", "coupling_backlash", "scene.json");
+/** The most a drawn point may lie off where the run's pose puts it (m):
+ *  the frames are float32 (a pose at 0.2 m rounds at about 1.5e-8 m, a
+ *  quaternion's component at 6e-8, which moves a 25 mm radius's rim by
+ *  about 3e-9 m); a micrometre is far below what a wrong transform makes
+ *  (a pitch point taken about the body's origin instead of its centre of
+ *  mass, or a spoke not turned, is millimetres off).  The test prints the
+ *  largest met. */
+const ON_POSE = 1e-6;
+
+type V3 = [number, number, number];
+
+test.describe.configure({ mode: "serial" });
+
+let server: Server;
+let tmp: string;
+const ids = { alone: "", run: "", backlash: "" };
+const scene = JSON.parse(fs.readFileSync(TRAIN, "utf8"));
+const lash = JSON.parse(fs.readFileSync(BACKLASH, "utf8"));
+let frames = 0;
+/** The middle of the train's three gears (B's place: A and C either side). */
+const GEARS = (scene.bodies.find((b: { name: string }) => b.name === "B").position ?? [0, 0, 0]) as V3;
+
+test.beforeAll(async () => {
+  test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
+  test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-coupling-"));
+  for (const d of ["alone", "run", "backlash"]) fs.mkdirSync(path.join(tmp, d));
+  fs.copyFileSync(TRAIN, path.join(tmp, "alone", "scene.json"));
+  fs.copyFileSync(TRAIN, path.join(tmp, "run", "scene.json"));
+  fs.copyFileSync(BACKLASH, path.join(tmp, "backlash", "scene.json"));
+  for (const d of ["run", "backlash"]) {
+    try {
+      // --no-check: the ladder's bodies carry no mesh, which the start
+      // checks refuse for a moving body (examples/README.md)
+      execFileSync(BINARY, ["run", path.join(tmp, d, "scene.json"), "--no-check"], { stdio: "ignore" });
+    } catch {
+      // a run whose monitors fired exits non-zero and still writes its .isim
+    }
+    expect(fs.readdirSync(path.join(tmp, d)).some((f) => f.endsWith(".isim")), `${d}: the run written`).toBe(true);
+  }
+  server = await startServer([tmp]);
+  const list = (await (await fetch(server.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string; frames: number }[] };
+  const find = (dir: string, alone: boolean): string => list.runs.find((r) => r.path.startsWith(`${dir}/`) && (r.kind === "scene") === alone)?.id ?? "";
+  ids.alone = find("alone", true);
+  ids.run = find("run", false);
+  ids.backlash = find("backlash", false);
+  for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
+  frames = list.runs.find((r) => r.id === ids.run)!.frames;
+  fs.mkdirSync(SHOTS, { recursive: true });
+});
+
+test.afterAll(async () => {
+  await server?.stop();
+  if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+interface Drawn {
+  couplings: { name: string; radii: { a: { radius: number; from: string } | null; b: { radius: number; from: string } | null }; lines: V3[][] | null; mesh: V3 | null; colour: string | null }[];
+  mark: { index: number; colour: string; opacity: number; width: number; chosen: string } | null;
+  width: number;
+  info: { name: string; body_a_index: number; body_b_index: number; ratio: number; backlash: number; pitch_a: { axis: V3; point: V3 }; pitch_b: { axis: V3; point: V3 } }[];
+  names: string[] | null;
+  error: string | null;
+  frame: { force: number[]; d: number[]; loss: number[] } | null;
+  marked: number | null;
+  visible: boolean[];
+  rows: string[];
+}
+
+class Page {
+  ctx!: BrowserContext;
+  page!: PwPage;
+  errors: string[] = [];
+  static async make(browser: Browser, opts: BrowserContextOptions = {}): Promise<Page> {
+    const p = new Page();
+    p.ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, ...opts });
+    p.page = await p.ctx.newPage();
+    p.page.on("console", (m) => {
+      if (m.type() === "error") p.errors.push(m.text());
+    });
+    p.page.on("pageerror", (e) => p.errors.push(String(e)));
+    return p;
+  }
+  async open(id: string, frame = 0): Promise<void> {
+    await this.page.goto(`${server.url}?run=${encodeURIComponent(id)}&frame=${frame}`);
+    await this.page.waitForFunction(
+      "(() => { const s = window.__involve && window.__involve.state(); return s && s.run && (s.error || (s.ready && s.complete)); })()",
+      undefined,
+      { timeout: 120_000 },
+    );
+    await this.page.waitForTimeout(300);
+    expect((await this.ev("window.__involve.state()")).error).toBeNull();
+  }
+  ev<T = any>(js: string): Promise<T> {
+    return this.page.evaluate(js) as Promise<T>;
+  }
+  async seek(i: number, settle = 200): Promise<void> {
+    await this.ev(`window.__involve.seek(${i})`);
+    await this.page.waitForFunction(`(() => window.__involve.state().frame === ${i})()`);
+    await this.page.waitForTimeout(settle);
+  }
+  /** The camera on the gears (the ladder's frame holds a far anchor, so
+   *  the home view shows them small): looking at `at` from `d` metres. */
+  async look(at: V3, d: number): Promise<void> {
+    await this.ev(`window.__involve.focus(${at[0]}, ${at[1]}, ${at[2]}, ${d})`);
+    await this.page.waitForTimeout(150);
+  }
+  couplings(): Promise<Drawn> {
+    return this.ev("window.__involve.couplings()");
+  }
+  toClient(p: V3): Promise<{ x: number; y: number }> {
+    return this.ev(`window.__involve.toClient(${p[0]}, ${p[1]}, ${p[2]})`);
+  }
+  shot(name: string): Promise<Buffer> {
+    return shoot(this.page, path.join(SHOTS, `${name}.png`));
+  }
+  close(): Promise<void> {
+    return this.ctx.close();
+  }
+}
+
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const dist = (a: V3, b: V3): number => Math.hypot(...sub(a, b));
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** The angle from u to v about `axis`, signed by the right hand. */
+const angleAbout = (u: V3, v: V3, axis: V3): number => Math.atan2(dot(cross(u, v), axis), dot(u, v));
+
+/** The run's files, from its .isim. */
+function files(dir: string): { traj: Npz; tendon: Npz } {
+  const f = path.join(tmp, dir, fs.readdirSync(path.join(tmp, dir)).find((x) => x.endsWith(".isim"))!);
+  return { traj: new Npz(f, "trajectory.npz"), tendon: new Npz(f, "tendon.npz") };
+}
+
+test("each pitch circle laid on its body by the run's pose, turned with it, the pairs touching, the spokes' angles the ratios", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    await p.look(GEARS, 0.25);
+    const { traj } = files("run");
+    const X = traj.num("X");
+    const Q = traj.num("Q");
+    const B = traj.get("X").shape[1]!;
+    const run = (await (await fetch(`${server.url}api/run?run=${encodeURIComponent(ids.run)}&chain=1`)).json()) as { bodies: { com: V3 | null; axis: V3 | null }[] };
+    const poseOf = (f: number, b: number, pt: V3): V3 => {
+      const com = run.bodies[b]!.com ?? [0, 0, 0];
+      const q = [Q[(f * B + b) * 4]!, Q[(f * B + b) * 4 + 1]!, Q[(f * B + b) * 4 + 2]!, Q[(f * B + b) * 4 + 3]!];
+      const r = quatRotate(q, sub(pt, com)) as V3;
+      return add([X[(f * B + b) * 3]!, X[(f * B + b) * 3 + 1]!, X[(f * B + b) * 3 + 2]!], r);
+    };
+    const first = await p.couplings();
+    expect(first.error, "the couplings' series is not refused").toBeNull();
+    expect(first.names).toEqual(scene.tendons.couplings.map((c: { name: string }) => c.name));
+    expect(first.couplings.map((c) => c.name)).toEqual(first.names);
+    // the spokes at frame 0, each side's: [ring, spoke] a hinge
+    const spokes0 = first.couplings.map((c) => [c.lines![1]!, c.lines![3]!].map((s) => sub(s[1]!, s[0]!)));
+    let worst = 0;
+    const log: string[] = [];
+    const checked = [0, Math.round(frames / 3), Math.round((2 * frames) / 3), frames - 1];
+    const turned: number[][] = [];
+    for (const i of checked) {
+      await p.seek(i);
+      const d = await p.couplings();
+      turned.push([]);
+      d.couplings.forEach((c, k) => {
+        const info = d.info[k]!;
+        const sides = [
+          { body: info.body_a_index, pitch: info.pitch_a, r: c.radii.a!.radius, ring: c.lines![0]!, spoke: c.lines![1]! },
+          { body: info.body_b_index, pitch: info.pitch_b, r: c.radii.b!.radius, ring: c.lines![2]!, spoke: c.lines![3]! },
+        ];
+        const centres = sides.map((s, j) => {
+          const want = poseOf(i, s.body, s.pitch.point);
+          worst = Math.max(worst, dist(s.spoke[0]!, want));
+          expect(dist(s.spoke[0]!, want), `${c.name} side ${j} at frame ${i}: its centre`).toBeLessThanOrEqual(ON_POSE);
+          // every ring point its radius from the centre, across the axis
+          const axis = quatRotate([Q[(i * B + s.body) * 4]!, Q[(i * B + s.body) * 4 + 1]!, Q[(i * B + s.body) * 4 + 2]!, Q[(i * B + s.body) * 4 + 3]!], s.pitch.axis) as V3;
+          for (const q of s.ring) {
+            expect(Math.abs(dist(q, want) - s.r)).toBeLessThanOrEqual(ON_POSE);
+            expect(Math.abs(dot(sub(q, want), axis))).toBeLessThanOrEqual(ON_POSE);
+          }
+          // its spoke turned by the body's own rotation since frame 0
+          const q0 = [Q[s.body * 4]!, Q[s.body * 4 + 1]!, Q[s.body * 4 + 2]!, -Q[s.body * 4 + 3]!];
+          const qi = [Q[(i * B + s.body) * 4]!, Q[(i * B + s.body) * 4 + 1]!, Q[(i * B + s.body) * 4 + 2]!, Q[(i * B + s.body) * 4 + 3]!];
+          const want0 = quatRotate(qi, quatRotate(q0, spokes0[k]![j]!)) as V3;
+          const got = sub(s.spoke[1]!, s.spoke[0]!);
+          worst = Math.max(worst, dist(got, want0));
+          expect(dist(got, want0), `${c.name} side ${j} at frame ${i}: its spoke`).toBeLessThanOrEqual(ON_POSE);
+          turned[turned.length - 1]![2 * k + j] = angleAbout(spokes0[k]![j]!, got, axis);
+          return want;
+        });
+        // the pair touching: centres the sum of their radii apart
+        expect(Math.abs(dist(centres[0]!, centres[1]!) - (sides[0]!.r + sides[1]!.r)), `${c.name} at frame ${i}: touching`).toBeLessThanOrEqual(ON_POSE);
+      });
+      log.push(`frame ${i}: A ${turned[turned.length - 1]![0]!.toFixed(5)} rad, B ${turned[turned.length - 1]![1]!.toFixed(5)}, C ${turned[turned.length - 1]![3]!.toFixed(5)}`);
+      await p.shot(`train-frame-${i}`);
+    }
+    console.log(`${log.join("; ")}; the largest drawn point off the run's pose ${worst.toExponential(2)} m`);
+    // the ratios, from the spokes drawn: B turns first's ratio of A, C the
+    // second's of B (a spoke's angle is known within a half turn, so the
+    // first checked frame past 0 is read; A turns under a turn by then)
+    const t = turned[1]!;
+    const ratios = first.info.map((c) => c.ratio);
+    console.log(`at frame ${checked[1]}: B/A ${(t[1]! / t[0]!).toFixed(6)} (ratio ${ratios[0]}), C/B ${(t[3]! / t[2]!).toFixed(6)} (ratio ${ratios[1]})`);
+    expect(Math.abs(t[0]!), "A has turned").toBeGreaterThan(0.1);
+    expect(Math.abs(t[0]!), "within a half turn").toBeLessThan(Math.PI);
+    expect(t[1]! / t[0]!).toBeCloseTo(ratios[0]!, 4);
+    expect(t[3]! / t[2]!).toBeCloseTo(ratios[1]!, 4);
+    // B is one body on two couplings: its two spokes turned alike
+    expect(t[2]!).toBeCloseTo(t[1]!, 6);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+for (const [w, h, tap] of [
+  [1400, 900, false],
+  [360, 740, true],
+] as const) {
+  test(`a coupling hovered names its bodies, ratio, efficiency, the torque it carries at the frame and its band state, ${w} x ${h}`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: w, height: h }, hasTouch: tap, isMobile: tap });
+    try {
+      const i = frames - 1;
+      await p.open(ids.run, i);
+      await p.look(GEARS, w < 600 ? 0.4 : 0.25);
+      const d = await p.couplings();
+      const k = 1; // the second: C's circle, the train's largest
+      const c = d.couplings[k]!;
+      // C's rim point opposite the mesh (its ring's middle point)
+      const ring = c.lines![2]!;
+      const at = await p.toClient(ring[Math.floor(ring.length / 2)]!);
+      if (tap) await p.page.touchscreen.tap(at.x, at.y);
+      else await p.page.mouse.move(at.x, at.y);
+      await p.page.waitForTimeout(250);
+      const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+      expect(pick.coupling, JSON.stringify(pick)).toBe(k);
+      const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+      expect(tip.hidden).toBe(false);
+      console.log(`${w} px: ${tip.text}`);
+      const sc = scene.tendons.couplings[k];
+      expect(tip.text.startsWith(sc.name)).toBe(true);
+      expect(tip.text).toContain(`coupling, ${sc.body_a} to ${sc.body_b}, ratio ${Number(d.info[k]!.ratio.toPrecision(4))}, efficiency ${sc.efficiency * 100} %`);
+      expect(tip.text).toContain("meshed, no backlash");
+      expect(tip.text).toContain(`pitch radii ${sc.pitch_radius_a * 1000}.00 mm and ${sc.pitch_radius_b * 1000}.00 mm, the scene's`);
+      // the torque: the run's own number at the frame (tendon.npz)
+      const { tendon } = files("run");
+      const F = tendon.num("coupling_force")[i * d.couplings.length + k]!;
+      const m = /torque (-?[\d.]+) (mN m|N m) on /.exec(tip.text);
+      expect(m, tip.text).not.toBeNull();
+      const shown = Number(m![1]) / (m![2] === "mN m" ? 1000 : 1);
+      expect(Math.abs(shown - F) / Math.abs(F), `the torque ${shown} against the run's ${F}`).toBeLessThanOrEqual(5e-3);
+      expect((await p.couplings()).marked, "its lines marked as hovered").toBe(k);
+      await p.shot(`hover_${w}`);
+      expect(p.errors, p.errors.join("\n")).toEqual([]);
+    } finally {
+      await p.close();
+    }
+  });
+}
+
+test("the backlash pair: in its band while it carries nothing, at an edge while it does; the coupling_band event's dot where its teeth mesh", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.backlash);
+    // between the pair (the driver at -y of the driven)
+    const pa = lash.bodies.find((b: { name: string }) => b.name === lash.tendons.couplings[0].body_a).position as V3;
+    const pb = lash.bodies.find((b: { name: string }) => b.name === lash.tendons.couplings[0].body_b).position as V3;
+    await p.look([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2], 0.2);
+    const { tendon } = files("backlash");
+    const force = tendon.num("coupling_force");
+    const dcol = tendon.num("coupling_d");
+    const n = force.length;
+    const c0 = lash.tendons.couplings[0];
+    // a frame in the band (the multiplier 0 past frame 0) and one at an edge
+    const inBand = [...force].findIndex((v, f) => f > 0 && v === 0);
+    const atEdge = [...force].findIndex((v) => v !== 0);
+    expect(inBand, "a frame in the band").toBeGreaterThan(0);
+    expect(atEdge, "a frame at an edge").toBeGreaterThan(0);
+    for (const [f, words] of [
+      [inBand, "in its backlash of"],
+      [atEdge, dcol[atEdge]! >= 0 ? "at the upper edge of its backlash" : "at the lower edge of its backlash"],
+    ] as const) {
+      await p.seek(f);
+      const d = await p.couplings();
+      expect(d.frame!.force[0]).toBe(force[f]);
+      const ring = d.couplings[0]!.lines![2]!;
+      const at = await p.toClient(ring[Math.floor(ring.length / 2)]!);
+      await p.page.mouse.move(at.x, at.y);
+      await p.page.waitForTimeout(250);
+      const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+      console.log(`frame ${f} (force ${force[f]}, d ${dcol[f]}): ${tip.text}`);
+      expect(tip.text).toContain(words);
+      await p.shot(`backlash-frame-${f}`);
+    }
+    await p.page.mouse.move(2, 2);
+    // the event: its row, then its dot at the mesh at the frame shown
+    const events = ((await (await fetch(`${server.url}api/events?run=${encodeURIComponent(ids.backlash)}`)).json()) as { events: { kind: string; t: number; values: Record<string, unknown> }[] }).events;
+    const band = events.filter((e) => e.kind === "coupling_band");
+    expect(band.length, "the backlash run's reversal").toBeGreaterThan(0);
+    expect(band[0]!.values.coupling).toBe(c0.name);
+    await p.ev(`window.__involve.togglePanel("controls")`);
+    const rows = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+    const k = rows.findIndex((t) => t.includes("coupling_band"));
+    expect(k, JSON.stringify(rows)).toBeGreaterThanOrEqual(0);
+    expect(rows[k]).toContain(`coupling ${c0.name}'s teeth met the ${String(band[0]!.values.edge)} edge of its backlash`);
+    await p.page.locator("#eventList .event-item").nth(k).click();
+    await p.page.waitForTimeout(400);
+    const marks = await p.ev<{ mark: { coupling?: number; body: number | null }; drawn: { eventDot: number[] | null; eventBox: unknown } }>("window.__involve.eventMark()");
+    expect(marks.mark.coupling, "the mark is the coupling's").toBe(0);
+    expect(marks.drawn.eventBox, "no body boxed").toBeNull();
+    const mesh = (await p.couplings()).couplings[0]!.mesh!;
+    const off = Math.hypot(marks.drawn.eventDot![0]! - mesh[0], marks.drawn.eventDot![1]! - mesh[1], marks.drawn.eventDot![2]! - mesh[2]);
+    const frame = (await p.ev<{ frame: number }>("window.__involve.state()")).frame;
+    console.log(`coupling_band at t ${band[0]!.t}, frame ${frame} of ${n}: the dot ${off.toExponential(2)} m off the mesh at ${mesh.map((v) => v.toFixed(5)).join(", ")}`);
+    expect(off).toBeLessThanOrEqual(1e-9);
+    await p.shot("backlash-event");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+for (const [w, h] of [
+  [1400, 900],
+  [360, 740],
+] as const) {
+  test(`a scene alone: the circles where the scene lays them, touching, named without a frame's numbers, ${w} x ${h}`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    try {
+      await p.open(ids.alone);
+      await p.look(GEARS, w < 600 ? 0.4 : 0.25);
+      const d = await p.couplings();
+      expect(d.couplings.map((c) => c.name)).toEqual(scene.tendons.couplings.map((c: { name: string }) => c.name));
+      const pos = (i: number): V3 => (scene.bodies[i].position ?? [0, 0, 0]) as V3;
+      for (const [k, c] of d.couplings.entries()) {
+        const info = d.info[k]!;
+        const ca = c.lines![1]![0]!;
+        const cb = c.lines![3]![0]!;
+        expect(dist(ca, add(pos(info.body_a_index), info.pitch_a.point))).toBeLessThanOrEqual(ON_POSE);
+        expect(dist(cb, add(pos(info.body_b_index), info.pitch_b.point))).toBeLessThanOrEqual(ON_POSE);
+        expect(Math.abs(dist(ca, cb) - (c.radii.a!.radius + c.radii.b!.radius))).toBeLessThanOrEqual(ON_POSE);
+        // and the radii say whose: the first's typed ratio has none
+        expect([c.radii.a!.from, c.radii.b!.from]).toEqual(k === 0 ? ["centres", "centres"] : ["scene", "scene"]);
+      }
+      expect(d.frame).toBeNull();
+      await p.shot(`alone_${w}`);
+      expect(p.errors, p.errors.join("\n")).toEqual([]);
+    } finally {
+      await p.close();
+    }
+  });
+}

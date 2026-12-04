@@ -107,9 +107,10 @@ export function pickWinner(cord: CordDepth | null, body: { body: number; depth: 
 
 /** The line under the pointer a click can choose (rung F.8): a cord by
  *  its index in the run's cables, a spring by its index in the scene's
- *  springs. */
+ *  springs, a coupling (rung U.7, 1.12.0: its pitch circles and lines,
+ *  picked as a spring's coil is) by its index in the scene's couplings. */
 export interface LineChoice {
-  kind: "cable" | "spring";
+  kind: "cable" | "spring" | "coupling";
   index: number;
 }
 

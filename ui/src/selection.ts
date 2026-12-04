@@ -43,12 +43,13 @@ import { TAP_PIXELS } from "./keys";
 import { quantityKey, type Quantity } from "./plot";
 
 /** The kinds of element that can be selected, in the column's order. */
-export const SELECTION_KINDS = ["body", "cable", "spring"] as const;
+export const SELECTION_KINDS = ["body", "cable", "spring", "coupling"] as const;
 export type SelectionKind = (typeof SELECTION_KINDS)[number];
 
 /** An element selected: its kind and its index in the run's list of that
  *  kind (the summary's bodies and cables, `/api/nodes?springs=1`'s
- *  springs). */
+ *  springs and, since rung U.7 of 1.12.0, `/api/nodes?couplings=1`'s
+ *  couplings: the spring's peer, selected as a spring is). */
 export interface Selection {
   readonly kind: SelectionKind;
   readonly index: number;
@@ -134,8 +135,16 @@ export function kindSection(kind: SelectionKind): { list: string; head: string }
       return { list: "cableList", head: "secCables" };
     case "spring":
       return { list: "springList", head: "secSprings" };
+    case "coupling":
+      return { list: "couplingList", head: "secCouplings" };
   }
 }
+
+/** A coupling's index in the plot's coupling series (the turns'
+ *  `meta.couplings` order) and whether its driven body slides (its force
+ *  a force, else a torque: plot.ts PlotCoupling), or null where the
+ *  series does not name it (rung U.7). */
+export type CouplingPlotIndex = (k: number) => { index: number; linear: boolean } | null;
 
 // ---- the plot's default ----------------------------------------------------------
 
@@ -145,12 +154,17 @@ export function kindSection(kind: SelectionKind): { list: string; head: string }
  *  did). `springPlotIndex` maps a spring's index in the column to its
  *  index in the plot's spring series (the turns' `meta.springs` order),
  *  null where the series does not name it. */
-export function plotDefault(sel: Selection | null, springPlotIndex: (k: number) => number | null = (k) => k): Quantity | null {
+export function plotDefault(sel: Selection | null, springPlotIndex: (k: number) => number | null = (k) => k, couplingPlotIndex: CouplingPlotIndex = () => null): Quantity | null {
   if (!sel) return null;
   if (sel.kind === "cable") return { kind: "tension", cable: sel.index };
   if (sel.kind === "spring") {
     const k = springPlotIndex(sel.index);
     return k === null ? null : { kind: "spring_force", spring: k };
+  }
+  // rung U.7: a coupling's force or torque, as a spring's force
+  if (sel.kind === "coupling") {
+    const c = couplingPlotIndex(sel.index);
+    return c === null ? null : { kind: "coupling_force", coupling: c.index, linear: c.linear };
   }
   return null;
 }
@@ -163,7 +177,13 @@ export function plotDefault(sel: Selection | null, springPlotIndex: (k: number) 
  *  series does not name them); a spring's force and length; a body's none
  *  (its own are every body's read-out already).  The read-out table of the
  *  CSV export carries them (export.ts, tableColumns). */
-export function selectionQuantities(sel: Selection | null, springPlotIndex: (k: number) => number | null = (k) => k, twistPlotIndices: (cable: number) => readonly number[] = () => [], runnerPlotIndices: (cable: number) => readonly number[] = () => []): string[] {
+export function selectionQuantities(
+  sel: Selection | null,
+  springPlotIndex: (k: number) => number | null = (k) => k,
+  twistPlotIndices: (cable: number) => readonly number[] = () => [],
+  runnerPlotIndices: (cable: number) => readonly number[] = () => [],
+  couplingPlotIndex: CouplingPlotIndex = () => null,
+): string[] {
   if (!sel) return [];
   if (sel.kind === "cable")
     return [
@@ -175,6 +195,11 @@ export function selectionQuantities(sel: Selection | null, springPlotIndex: (k: 
   if (sel.kind === "spring") {
     const k = springPlotIndex(sel.index);
     return k === null ? [] : [quantityKey({ kind: "spring_force", spring: k }), quantityKey({ kind: "spring_length", spring: k })];
+  }
+  // rung U.7: a coupling's force, d and loss
+  if (sel.kind === "coupling") {
+    const c = couplingPlotIndex(sel.index);
+    return c === null ? [] : [quantityKey({ kind: "coupling_force", coupling: c.index, linear: c.linear }), quantityKey({ kind: "coupling_d", coupling: c.index, linear: c.linear }), quantityKey({ kind: "coupling_loss", coupling: c.index })];
   }
   return [];
 }
@@ -192,9 +217,10 @@ export function plotAfterSelect(
   auto: boolean,
   offered: (key: string) => boolean,
   springPlotIndex?: (k: number) => number | null,
+  couplingPlotIndex?: CouplingPlotIndex,
 ): { plot: Quantity | null; auto: boolean } {
   if (current !== null && !auto) return { plot: current, auto: false };
-  const d = plotDefault(sel, springPlotIndex);
+  const d = plotDefault(sel, springPlotIndex, couplingPlotIndex);
   if (d && offered(quantityKey(d))) return { plot: d, auto: true };
   return { plot: null, auto: false };
 }
@@ -240,12 +266,17 @@ export function revealScroll(row: { top: number; bottom: number }, box: { top: n
  *  unique only within its own kind (validate.rs, duplicate, per list), so a
  *  body or a cable may share a spring's name, and no monitor writes a
  *  spring's name there (attempt 2 of rung F.8: a joint's event on a body
- *  named as a spring was, selected that spring). */
-export function eventSelection(e: RunEvent | null | undefined, mark: EventMark | null, springNames: readonly string[]): Selection | null {
+ *  named as a spring was, selected that spring).  Since rung U.7 (1.12.0)
+ *  the coupling its `coupling` value names (`coupling_band`, whose `where`
+ *  is its driven body), by the same rule: by that value alone. */
+export function eventSelection(e: RunEvent | null | undefined, mark: EventMark | null, springNames: readonly string[], couplingNames: readonly string[] = []): Selection | null {
   if (!e) return null;
   const named = typeof e.values?.spring === "string" ? e.values.spring : null;
   const k = named === null ? -1 : springNames.indexOf(named);
   if (k >= 0) return { kind: "spring", index: k };
+  const coupled = typeof e.values?.coupling === "string" ? e.values.coupling : null;
+  const c = coupled === null ? -1 : couplingNames.indexOf(coupled);
+  if (c >= 0) return { kind: "coupling", index: c };
   if (mark && mark.cable !== null) return { kind: "cable", index: mark.cable };
   return null;
 }

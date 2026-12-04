@@ -69,6 +69,14 @@ export function columnUnit(q: Quantity, bodies: readonly JointBody[], u: Units):
       return "turns";
     case "drive":
       return isLinear(bodies[q.body]?.kind ?? "") ? F : F === "lbf" ? "lbf in" : "N m";
+    // rung U.7: a coupling's force on a slide, its torque on a hinge, its
+    // d in its driven body's coordinate's unit, its loss in J
+    case "coupling_force":
+      return q.linear ? F : F === "lbf" ? "lbf in" : "N m";
+    case "coupling_d":
+      return coordinateUnit(q.linear ? "slide" : "hinge");
+    case "coupling_loss":
+      return "J";
     case "coordinate":
       return coordinateUnit(bodies[q.body]?.kind ?? "");
     case "speed":
@@ -103,15 +111,17 @@ export function column(o: QuantityOption, bodies: readonly JointBody[], u: Units
   const name = withColour(o.label.endsWith(`, ${unit}`) ? o.label.slice(0, -(unit.length + 2)) : o.label, colourOf(q));
   const lbf = forceUnitName(u) === "lbf";
   let convert: (v: number) => number = (v) => v;
-  if (lbf && (q.kind === "tension" || q.kind === "stop" || q.kind === "spring_force" || q.kind === "runner_friction" || q.kind === "runner_normal" || (q.kind === "drive" && isLinear(bodies[q.body]?.kind ?? "")))) convert = (v) => v / N_PER_LBF;
-  else if (lbf && q.kind === "drive") convert = (v) => v / N_PER_LBF / M_PER_IN;
+  const linearDrive = (q.kind === "drive" && isLinear(bodies[q.body]?.kind ?? "")) || (q.kind === "coupling_force" && q.linear);
+  if (lbf && (q.kind === "tension" || q.kind === "stop" || q.kind === "spring_force" || q.kind === "runner_friction" || q.kind === "runner_normal" || linearDrive)) convert = (v) => v / N_PER_LBF;
+  else if (lbf && (q.kind === "drive" || q.kind === "coupling_force")) convert = (v) => v / N_PER_LBF / M_PER_IN;
   return { quantity: q, header: `${name} (${unit})`, unit, convert };
 }
 
 /** The quantities of a line (a cord, a spring, a cord's twisted segment,
- *  a cord's runner since rung K.8): the read-out table carries them only
- *  for the line selected. */
-export const LINE_KINDS: readonly Quantity["kind"][] = ["tension", "spring_force", "spring_length", "twist_angle", "twist_length", "runner_z", "runner_friction", "runner_normal"];
+ *  a cord's runner since rung K.8, a coupling since rung U.7, the
+ *  spring's peer): the read-out table carries them only for the line
+ *  selected. */
+export const LINE_KINDS: readonly Quantity["kind"][] = ["tension", "spring_force", "spring_length", "twist_angle", "twist_length", "runner_z", "runner_friction", "runner_normal", "coupling_force", "coupling_d", "coupling_loss"];
 
 /** What a table holds: the plotted quantity (a spring's force or length
  *  too, rung F.6; a twisted segment's twist or length, rung J.7), or every

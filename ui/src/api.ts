@@ -177,6 +177,11 @@ export interface NodesAnswer {
    *  draws them from rung J.6: twist.ts); absent from a server before J.5,
    *  which refuses the parameter, and getNodes asks again without it. */
   twists?: TwistInfo[];
+  /** The couplings when asked for (`couplings=1`, rung U.6; the app draws
+   *  them from rung U.7: coupling.ts, which reads the list, `couplingsOf`);
+   *  absent from a server before U.6, which refuses the parameter, and
+   *  getNodes asks again without it. */
+  couplings?: unknown;
 }
 
 export interface RunEvent {
@@ -258,13 +263,27 @@ export async function getRun(id: string, looks = false): Promise<RunSummary> {
 
 /** `/api/nodes`' URL: `bends`, `springs` and (rung F.4, with `springs`)
  *  `looks`, each spring's sizes and colour. */
-export function nodesUrl(id: string, bends = false, springs = false, looks = false, twists = false): string {
-  return `/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${springs ? "&springs=1" : ""}${springs && looks ? "&looks=1" : ""}${twists ? "&twists=1" : ""}`;
+export function nodesUrl(id: string, bends = false, springs = false, looks = false, twists = false, couplings = false): string {
+  return `/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${springs ? "&springs=1" : ""}${springs && looks ? "&looks=1" : ""}${twists ? "&twists=1" : ""}${couplings ? "&couplings=1" : ""}`;
 }
 
-export async function getNodes(id: string, bends = false, springs = false, looks = false, twists = false): Promise<NodesAnswer> {
+export async function getNodes(id: string, bends = false, springs = false, looks = false, twists = false, couplings = false): Promise<NodesAnswer> {
+  if (!couplings) return getNodesWith(id, bends, springs, looks, twists, false);
+  try {
+    return await getNodesWith(id, bends, springs, looks, twists, true);
+  } catch (e) {
+    // rung U.7: a server before rung U.6 refuses `couplings` by name
+    // (422): asked again without it, everything else as before and no
+    // coupling drawn or listed, the refusal said
+    if (!(e instanceof ApiError && e.status === 422)) throw e;
+    console.warn(`couplings refused, nodes asked without them: ${e.message}`);
+    return getNodesWith(id, bends, springs, looks, twists, false);
+  }
+}
+
+async function getNodesWith(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean): Promise<NodesAnswer> {
   const ask = async (sp: boolean, tw: boolean): Promise<NodesAnswer> =>
-    (await (await get(nodesUrl(id, bends, sp, looks, tw))).json()) as NodesAnswer;
+    (await (await get(nodesUrl(id, bends, sp, looks, tw, couplings))).json()) as NodesAnswer;
   const refused = (e: unknown): boolean => e instanceof ApiError && e.status === 422;
   const withSprings = async (tw: boolean): Promise<NodesAnswer> => {
     if (!springs) return ask(false, tw);
@@ -296,9 +315,10 @@ export async function getNodes(id: string, bends = false, springs = false, looks
  *  `joints` (rung N.6) adds each moving body's drive and each stop's
  *  force over the same frames; `springs` (rung F.4) each spring's force
  *  and length. */
-export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false, twists = false, runners = false): string {
-  // the joints with their rates (rung M.6: the speed at the run's ends)
-  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}${twists ? "&twists=1" : ""}${runners ? "&runners=1" : ""}`;
+export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false, twists = false, runners = false, couplings = false): string {
+  // the joints with their rates (rung M.6: the speed at the run's ends);
+  // the couplings' series (rung U.7) on a request of its own
+  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}${twists ? "&twists=1" : ""}${runners ? "&runners=1" : ""}${couplings ? "&couplings=1" : ""}`;
 }
 
 /** One frame's runners, in their `names`' order (tendon.npz

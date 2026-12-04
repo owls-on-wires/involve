@@ -61,3 +61,14 @@ describe("the bodies' opacity, kept across a reload (rung L.3)", () => {
     expect(readMemory(JSON.stringify({ ...m, opacity: { Frame: NaN } }), run)).toBeNull();
   });
 });
+
+// Rung U.7 (1.12.0): the couplings kept hidden as the springs are, the
+// field written only where one is hidden.
+describe("the couplings hidden, kept across a reload (rung U.7)", () => {
+  it("reads back the couplings it wrote hidden; a memory with none is the bytes it was", () => {
+    const k: ViewMemory = { ...m, hiddenCouplings: ["mesh"] };
+    expect(readMemory(writeMemory(k), run)).toEqual(k);
+    expect(readMemory(writeMemory(m), run)!.hiddenCouplings).toBeUndefined();
+    for (const bad of [[1], "mesh", null, new Array(MEMORY_NAMES + 1).fill("c")]) expect(readMemory(JSON.stringify({ ...m, hiddenCouplings: bad }), run)).toBeNull();
+  });
+});

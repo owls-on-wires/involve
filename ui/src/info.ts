@@ -44,6 +44,14 @@ export function springsLine(total: number, shown: number, factor = 1): string {
   return `Springs: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}${factor === 1 ? "" : `, wire drawn ${Number(factor.toPrecision(3))}× its diameter`}`;
 }
 
+/** The card's couplings line (rung U.7, 1.12.0, the springs' peer):
+ *  "Couplings: 2" with how many are shown when some are hidden; nothing
+ *  for a run with none. */
+export function couplingsLine(total: number, shown: number): string {
+  if (total <= 0) return "";
+  return `Couplings: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}`;
+}
+
 /** The faces a detail level draws for a run: each body's mesh at no more
  *  than `cap` faces (the server's decimation gives the cap, or the mesh
  *  as written where it has fewer), summed.  The closing walk-through, item

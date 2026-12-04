@@ -69,3 +69,17 @@ export const RUNNER_PLOTTED = {
   runner_friction: "runner_friction",
   runner_normal: "runner_normal",
 } as const satisfies Record<string, Quantity["kind"]>;
+
+/** A coupling's arrays (rung U.5's `COUPLING_FIELDS`, 1.12.0) and the
+ *  plot quantity that shows each (rung U.7: plotted per coupling and
+ *  exported, the spring's peer surfaces), from `/api/turns`
+ *  (`couplings=1`), the file's own numbers.  A table of their own, as
+ *  the runners' is and for its reason: crates/involve/tests/outputs.rs
+ *  reads `PLOTTED` against `FIELDS`, `SPRING_FIELDS` and `TWIST_FIELDS`
+ *  only.  plotted.test.ts holds this table to `COUPLING_FIELDS`' own text
+ *  and to what `quantityOptions` offers. */
+export const COUPLING_PLOTTED = {
+  coupling_force: "coupling_force",
+  coupling_d: "coupling_d",
+  coupling_loss: "coupling_loss",
+} as const satisfies Record<string, Quantity["kind"]>;

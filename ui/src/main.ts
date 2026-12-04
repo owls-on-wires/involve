@@ -15,7 +15,7 @@ import { clockNote } from "./clock";
 import { compareLines, elementCompareLines, pinTitle, plotCompare, togglePin } from "./compare";
 import { paintPanels } from "./compose";
 import { imageName, imageScales, scaleLabel, tableColumns, tableCsv, tableHeader, tableName, tableSize, type TableKind } from "./export";
-import { bodiesLine, bodyTip, brandText, cablesLine, springsLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
+import { bodiesLine, bodyTip, brandText, cablesLine, couplingsLine, springsLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
 import { keyOwner, cameraKey, escapeAction, DoubleClick, pageStep, timelineKey, TAP_PIXELS } from "./keys";
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
@@ -34,7 +34,8 @@ import { failureStatus, retryDelay, retryable } from "./retry";
 import { ApiError, decodeColor, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type SpringInfo, type RunListing, type RunSummary } from "./api";
 import { CABLE_COLOURING_HELP, DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, widthLabel, type SettingId, type Settings, type Store } from "./settings";
 import { undrawnNote } from "./rope";
-import { clockTime, fmtLength, fmtLengthNumber, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
+import { clockTime, fmtForce, fmtLength, fmtLengthNumber, fmtTorque, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
+import { couplingReadout, couplingTip, couplingWords, couplingsOf, type CouplingInfo } from "./coupling";
 import { currentRow, eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowValues } from "./events";
 import { PALETTES, colourWords, type CableColouring, type ColourUse } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
@@ -45,7 +46,7 @@ import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT, NO_LOAD_TEXT, SCENE_COLOURS_TEXT,
 import { canCarry, clampOffset, defaultReference, describe, offsetValueText, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
 import { axisSum, bodyCoordinate, bodyForces, cableReadout, coordinateMagnitude, forcesWhy, kindWords, rateFloor, readout, solverRate, speedAt, springReadout, type ElementReadout, type JointBody, type Readout, type ReadoutScales } from "./readout";
-import { fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotLimits, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type PlotLimit, type PlotRunner, type PlotTwist, type Quantity, type RunScale } from "./plot";
+import { fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotLimits, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type PlotCoupling, type PlotLimit, type PlotRunner, type PlotTwist, type Quantity, type RunScale } from "./plot";
 import { Viewer } from "./viewer";
 
 // Meshes fetched at once: the server decimates a big STL on first request
@@ -120,6 +121,13 @@ interface State {
   // cords' nodes), each drawn as a collar at its place on its sleeve and
   // named under the pointer
   runners: RunnerInfo[];
+  // rung U.7 (1.12.0): the scene's couplings (/api/nodes?couplings=1),
+  // drawn as their pitch circles and lines (coupling.ts), the spring's
+  // peer: named under the pointer, listed with show and hide, selected,
+  // plotted and exported; the one whose row or lines the pointer is on
+  couplings: CouplingInfo[];
+  couplingRowHover: number | null;
+  couplingViewHover: number | null;
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, timeStep: null, frame: 0, want: 0,
@@ -128,6 +136,7 @@ const S: State = {
   selection: null, plotAuto: false, viewHover: null, rowHover: null, plot: null, eventShown: null,
   markNames: null, ruler: RULER_OFF, loop: false, pin: null, springs: [],
   springRowHover: null, springViewHover: null, twists: [], runners: [],
+  couplings: [], couplingRowHover: null, couplingViewHover: null,
 };
 
 // ---- status line ---------------------------------------------------------
@@ -234,7 +243,7 @@ async function refreshList(): Promise<void> {
 /** The column's sections for the run (components.ts): their counts, and
  *  the bodies', cables' and springs' rows. */
 function fillBodyList(run: RunSummary): void {
-  const sections = columnSections(run, S.springs);
+  const sections = columnSections(run, S.springs, S.couplings);
   const count = (kind: string): string => String(sections.find((x) => x.kind === kind)?.names.length ?? 0);
   const list = $("bodyList");
   list.innerHTML = "";
@@ -324,6 +333,9 @@ function fillBodyList(run: RunSummary): void {
 
   fillSpringList();
   $("springCount").textContent = count("springs");
+  // rung U.7: the couplings after the springs, their peer
+  fillCouplingList();
+  $("couplingCount").textContent = count("couplings");
   paintSwatches();
 }
 
@@ -340,7 +352,7 @@ function cableColouring(): CableColouring {
 function colourUses(): Record<ColumnKind, ColourUse[]> | null {
   const run = S.run;
   if (!run) return null;
-  return columnColours(run, S.springs, cableColouring(), run.kind !== "trajectory", PALETTES[theme]);
+  return columnColours(run, S.springs, cableColouring(), run.kind !== "trajectory", PALETTES[theme], S.couplings);
 }
 
 function useOf(kind: ColumnKind, i: number): ColourUse {
@@ -363,7 +375,7 @@ function swatch(): HTMLElement {
 function paintSwatches(): void {
   const uses = colourUses();
   if (!uses) return;
-  const lists: Record<ColumnKind, string> = { bodies: "bodyList", cables: "cableList", springs: "springList" };
+  const lists: Record<ColumnKind, string> = { bodies: "bodyList", cables: "cableList", springs: "springList", couplings: "couplingList" };
   for (const kind of COLUMN_KINDS) {
     document.querySelectorAll<HTMLElement>(`#${lists[kind]} .component-item`).forEach((row, i) => {
       const u = uses[kind][i];
@@ -462,6 +474,113 @@ function markSprings(): void {
   document.querySelectorAll<HTMLElement>("#springList .component-item").forEach((row, k) => row.classList.toggle("hovered", k === h));
 }
 
+/** The couplings' rows (rung U.7, 1.12.0; the spring's peer surfaces): a
+ *  show box, the name with its ratio, and the pointer on a row marking
+ *  the drawn coupling as the pointer on its lines marks its row. */
+function fillCouplingList(): void {
+  const cl = $("couplingList");
+  cl.innerHTML = "";
+  S.couplingRowHover = null;
+  S.couplingViewHover = null;
+  S.couplings.forEach((c, k) => {
+    const item = document.createElement("div");
+    item.className = "component-item";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = true;
+    cb.title = `show / hide ${c.name}`;
+    cb.setAttribute("aria-label", `show ${c.name}`);
+    cb.addEventListener("change", () => setCouplingShown(k, cb.checked));
+    const name = document.createElement("button");
+    name.type = "button";
+    name.className = "component-name";
+    name.setAttribute("aria-pressed", "false");
+    couplingRowWords(name, c, k);
+    name.addEventListener("click", () => choose(toggled(S.selection, { kind: "coupling", index: k })));
+    item.addEventListener("pointerenter", () => couplingRowHover(k));
+    item.addEventListener("pointerleave", () => couplingRowHover(null));
+    name.addEventListener("focus", () => couplingRowHover(k));
+    name.addEventListener("blur", () => couplingRowHover(null));
+    item.append(cb, swatch(), name);
+    cl.appendChild(item);
+  });
+  if (!S.couplings.length) cl.innerHTML = '<div class="list-note">none</div>';
+  paintSwatches();
+  markCouplings();
+  choose(S.selection, "kept");
+}
+
+/** A coupling's d (rad or m) in its driven body's coordinate's unit. */
+function fmtCouplingD(c: CouplingInfo): (v: number) => string {
+  return (v) => (c.joint_b === "slide" ? fmtLength(v) : `${Number(((v * 180) / Math.PI).toPrecision(3))} deg`);
+}
+
+/** A coupling's row: its name and ratio, its bodies, joints, efficiency
+ *  and backlash in its title, in the settings' units (coupling.ts). */
+function couplingRowWords(el: HTMLElement, c: CouplingInfo, k: number): void {
+  const w = couplingWords(c, (m) => fmtLength(m), fmtCouplingD(c));
+  el.innerHTML = `${esc(c.name)}<span class="component-kind">${esc(w.detail)}</span>`;
+  el.title = `${w.title}, ${colourWords(useOf("couplings", k))}. Click to read its ${c.joint_b === "slide" ? "force" : "torque"}, d and loss`;
+}
+
+/** The pointer (or the keyboard's focus) on a coupling's row, or off it. */
+function couplingRowHover(k: number | null): void {
+  S.couplingRowHover = k;
+  markCouplings();
+}
+
+/** The coupling under the pointer in the view, or none. */
+function setCouplingViewHover(k: number | null): void {
+  if (S.couplingViewHover === k) return;
+  S.couplingViewHover = k;
+  markCouplings();
+}
+
+/** The hovered coupling marked as the state says: its lines in the view
+ *  (viewer.ts setCouplingMark) and its row. */
+function markCouplings(): void {
+  const h = hoveredOf(S.couplingRowHover, S.couplingViewHover);
+  viewer.setCouplingMark(h);
+  document.querySelectorAll<HTMLElement>("#couplingList .component-item").forEach((row, k) => row.classList.toggle("hovered", k === h));
+}
+
+/** Coupling `k` shown or hidden, by its row's box or the popup's (or its
+ *  Hide), as a spring's. */
+function setCouplingShown(k: number, on: boolean): void {
+  const cb = document.querySelectorAll<HTMLInputElement>("#couplingList .component-item input[type=checkbox]")[k];
+  if (cb && cb.checked !== on) cb.checked = on;
+  viewer.setCouplingVisible(k, on);
+  if (!on && S.couplingViewHover === k) S.couplingViewHover = null;
+  markCouplings();
+  renderInfo();
+  renderPopup();
+  saveMemory();
+}
+
+/** A coupling's index in the turns' coupling series (`meta.couplings`,
+ *  the plot's) and whether its driven body slides, or null where the
+ *  series does not name it (not come yet, or refused). */
+function couplingPlotIndex(k: number): { index: number; linear: boolean } | null {
+  const c = S.couplings[k];
+  const i = c === undefined ? -1 : (S.store?.couplingNames?.indexOf(c.name) ?? -1);
+  return c && i >= 0 ? { index: i, linear: c.joint_b === "slide" } : null;
+}
+
+/** The run's couplings as the plot names them (plot.ts PlotCoupling), in
+ *  the series' order, each matched by name to the scene's for its joint;
+ *  null while the series has not named them. */
+function plotCouplings(): PlotCoupling[] | null {
+  const names = S.store?.couplingNames;
+  if (!names) return null;
+  return names.map((name) => ({ name, linear: S.couplings.find((c) => c.name === name)?.joint_b === "slide" }));
+}
+
+/** A line's points on screen for the popup's anchor: a cable's or a
+ *  spring's (rung L.4), a coupling's lines (rung U.7). */
+function lineAnchor(kind: "cable" | "spring" | "coupling", index: number): ({ x: number; y: number } | null)[] {
+  return kind === "coupling" ? viewer.couplingAnchorPoints(index) : viewer.lineAnchorPoints(kind, index);
+}
+
 /** A cord's row: its name, its peak and its overload limit (the closing
  *  walk-through, item 3: the rating an overload event is judged against
  *  was in no place the viewer showed), and in its title its points,
@@ -493,6 +612,11 @@ function refreshCableWords(): void {
     const el = springRows[k];
     if (el) springRowWords(el, s, k);
   });
+  const couplingRows = document.querySelectorAll<HTMLElement>("#couplingList .component-name");
+  S.couplings.forEach((c, k) => {
+    const el = couplingRows[k];
+    if (el) couplingRowWords(el, c, k);
+  });
 }
 
 // ---- the chosen body and the marks (rung N.6: F-1, F-3) --------------------
@@ -515,6 +639,7 @@ function selectedName(): string | null {
   if (!sel) return null;
   if (sel.kind === "body") return S.run?.bodies[sel.index]?.name ?? null;
   if (sel.kind === "cable") return S.run?.cables[sel.index]?.name ?? null;
+  if (sel.kind === "coupling") return S.couplings[sel.index]?.name ?? null;
   return S.springs[sel.index]?.name ?? null;
 }
 
@@ -525,7 +650,7 @@ function selectedBody(): number | null {
 
 /** How many of each kind the run has: what a selection is held to. */
 function selectionCounts(): Record<SelectionKind, number> {
-  return { body: S.run?.bodies.length ?? 0, cable: S.run?.cables.length ?? 0, spring: S.springs.length };
+  return { body: S.run?.bodies.length ?? 0, cable: S.run?.cables.length ?? 0, spring: S.springs.length, coupling: S.couplings.length };
 }
 
 /** A spring's index (in the column, /api/nodes' order) in the turns'
@@ -683,6 +808,7 @@ function setSpringShown(k: number, on: boolean): void {
 function setShown(sel: Selection, on: boolean): void {
   if (sel.kind === "body") setBodyShown(sel.index, on);
   else if (sel.kind === "cable") setCableShown(sel.index, on);
+  else if (sel.kind === "coupling") setCouplingShown(sel.index, on);
   else setSpringShown(sel.index, on);
 }
 
@@ -697,6 +823,10 @@ function subjectOf(sel: Selection): { name: string; shown: boolean; opacity: num
   if (sel.kind === "cable") {
     const c = S.run?.cables[sel.index];
     return c ? { name: c.name, shown: viewer.cableVisible[sel.index] !== false, opacity: 1 } : null;
+  }
+  if (sel.kind === "coupling") {
+    const c = S.couplings[sel.index];
+    return c ? { name: c.name, shown: viewer.couplingVisible[sel.index] !== false, opacity: 1 } : null;
   }
   const sp = S.springs[sel.index];
   return sp ? { name: sp.name, shown: viewer.springVisible[sel.index] !== false, opacity: 1 } : null;
@@ -771,7 +901,7 @@ function renderPopup(): void {
 function popupAnchorAt(p: PopupState, view: Box): { x: number; y: number } | null {
   const sel = p.sel;
   if (sel.kind !== "body") {
-    const line = viewer.lineAnchorPoints(sel.kind, sel.index);
+    const line = lineAnchor(sel.kind, sel.index);
     if (!line.length) return subjectOf(sel)?.shown === false ? popupAt : null;
     // the box of the part of it in sight (popup.ts lineCorner)
     const at = p.anchor.kind === "along" ? alongLine(line, p.anchor.f) : lineCorner(line, view);
@@ -865,9 +995,9 @@ function setupPopup(): void {
  *  nothing or the last selection's default; the user's choice kept. */
 function applyPlotDefault(): void {
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners()) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings()) : [];
   const keys = new Set(opts.map((o) => o.key));
-  const next = plotAfterSelect(S.selection, S.plot, S.plotAuto, (k) => keys.has(k), springPlotIndex);
+  const next = plotAfterSelect(S.selection, S.plot, S.plotAuto, (k) => keys.has(k), springPlotIndex, couplingPlotIndex);
   const same = next.plot === null ? S.plot === null : S.plot !== null && quantityKey(S.plot) === quantityKey(next.plot);
   S.plotAuto = next.auto;
   if (same) return;
@@ -915,8 +1045,10 @@ function markBodies(): void {
   const hovered = S.rowHover ?? S.viewHover;
   const body = selectedBody();
   viewer.setMarks(hovered, body);
-  const line = S.selection && S.selection.kind !== "body" ? { kind: S.selection.kind, index: S.selection.index } : null;
+  const line = S.selection && (S.selection.kind === "cable" || S.selection.kind === "spring") ? { kind: S.selection.kind, index: S.selection.index } : null;
   viewer.setChosenLine(line);
+  // a coupling's lines marked in the selection's colour (rung U.7)
+  viewer.setChosenCoupling(selectedOf(S.selection, "coupling"));
   document.querySelectorAll<HTMLElement>("#bodyList .component-item").forEach((row, i) => {
     row.classList.toggle("hovered", i === hovered);
   });
@@ -1053,6 +1185,16 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     });
     return cableReadout({ name: c.name, scene, tension: T, slack: T !== null && viewer.tensionScale.isSlack(T), length, limit: overloadLimit(c), twists: scene ? [] : twists, runners: scene ? [] : runners });
   }
+  if (sel.kind === "coupling") {
+    // rung U.7: what it carries, its d and band state, its loss, from the
+    // run's coupling series (coupling.ts couplingReadout)
+    const c = S.couplings[sel.index];
+    if (!c) return null;
+    const pi = couplingPlotIndex(sel.index);
+    const fc = pi !== null ? f?.couplings : undefined;
+    const at = (v: ArrayLike<number> | undefined): number | null => (v && pi !== null ? (v[pi.index] ?? null) : null);
+    return couplingReadout(c, { scene, force: at(fc?.force), d: at(fc?.d), loss: at(fc?.loss) }, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(c) });
+  }
   const s = S.springs[sel.index];
   if (!s) return null;
   const k = springPlotIndex(sel.index);
@@ -1117,6 +1259,8 @@ function clearPanels(): void {
   $("cableCount").textContent = "";
   $("springList").textContent = "";
   $("springCount").textContent = "";
+  $("couplingList").textContent = "";
+  $("couplingCount").textContent = "";
   $("eventBadge").hidden = true;
   $("legend").textContent = "";
   $("eventList").textContent = "";
@@ -1326,7 +1470,7 @@ function renderEventNote(): void {
   const lineShown = show || hint !== null;
   if (el.hidden === !show && el.textContent === text && line.hidden === !lineShown && hintEl.textContent === (hint ?? "") && $("eventFrame").hidden === !canFrame) return;
   el.textContent = text;
-  el.title = mark && S.run ? `${text}\n${markWords(mark, S.run.bodies.map((b) => b.name), S.run.cables.map((c) => c.name))}` : text;
+  el.title = mark && S.run ? `${text}\n${markWords(mark, S.run.bodies.map((b) => b.name), S.run.cables.map((c) => c.name), S.couplings.map((c) => c.name))}` : text;
   el.hidden = !show;
   $("eventFrame").hidden = !canFrame;
   hintEl.textContent = hint ?? "";
@@ -1360,7 +1504,7 @@ function frameEvent(): boolean {
   viewer.frameSphere(f.centre, f.radius, true);
   // an event naming a cord or a spring selects it (rung F.8,
   // selection.ts eventSelection); one naming a body alone selects nothing
-  const chosen = eventSelection(S.events[S.eventShown], markShown, S.springs.map((s) => s.name));
+  const chosen = eventSelection(S.events[S.eventShown], markShown, S.springs.map((s) => s.name), S.couplings.map((c) => c.name));
   if (chosen) choose(chosen);
   return true;
 }
@@ -1471,20 +1615,23 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   // the coil drawn at the scene's diameter, wire and turns)
   // (rung J.6: and the twisted segments, `twists`, a server before J.5
   // refusing it and getNodes asking again without)
-  const nd = await getNodes(run.id, true, true, true, true).catch((e: unknown): NodesAnswer => {
+  // (rung U.7: and the couplings, `couplings`, a server before U.6
+  // refusing it and getNodes asking again without)
+  const nd = await getNodes(run.id, true, true, true, true, true).catch((e: unknown): NodesAnswer => {
     console.warn(`nodes: ${errText(e)}`); // drawn without them: markers, cords through their points
     return { cables: [], exact: false };
   });
   if (gen !== S.generation) return;
   S.springs = nd.springs ?? [];
   S.twists = nd.twists ?? [];
+  S.couplings = couplingsOf(nd);
   // and its runners, nodes of its cords (rung K.8)
   S.runners = runnersOf(nd.cables);
   // a cord's row names the twist it carries (rung J.7)
   refreshCableWords();
   const ropeNodes = ropeNodesOf(run, nd);
   // and an event on a twisted segment names it (rung J.7, eventmark.ts)
-  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists, runners: S.runners };
+  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists, runners: S.runners, couplings: S.couplings.map((c) => c.name) };
   const n = run.kind === "trajectory" ? run.time.frames : 0;
   S.axis = n ? new TimeAxis(n, run.time.t, run.time.t0, run.time.t1) : null;
   // the frames' step, which says how many decimals a time needs (units.ts)
@@ -1504,7 +1651,8 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     const springs = S.springs.length > 0;
     // and the twisted segments' twist and length (rung J.6: the tube's)
     // and the runners' places with them (rung K.8: a sleeve's sections)
-    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0, S.runners.length > 0);
+    // and the couplings' force, d and loss (rung U.7), on their own request
+    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0, S.runners.length > 0, S.couplings.length > 0);
     S.store = store;
     let shownError: string | null = null;
     // the stroke's debt made once, at its last chunk (onChange runs on
@@ -1559,6 +1707,8 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   viewer.setSprings(S.springs);
   // the twisted tubes likewise (rung J.6)
   viewer.setTwists(S.twists, S.runners);
+  // and the couplings' pitch circles (rung U.7)
+  viewer.setCouplings(S.couplings);
   fillSectionRefs();
   viewer.setGlyphs(glyphPlan(run, nd), run.cables.map((c) => c.diameter ?? 0));
   syncSection();
@@ -2125,7 +2275,7 @@ track.addEventListener("pointermove", (ev) => {
 function fillPlotOptions(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners()) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings()) : [];
   const key = menuKey(opts);
   if (sel.dataset.key !== key) {
     sel.dataset.key = key;
@@ -2184,7 +2334,7 @@ function plotValues(): { values: Float64Array; shown: Float64Array; range: [numb
     // limit across its tension (item 3), what cable_overload judges; a
     // spring's min_length and max_length across its length (F.6, the
     // owner's ruling on attempt 1), what spring_travel judges
-    const limits = plotLimits(q, S.run?.cables ?? [], S.springs, st.springsMeta, plotTwists() ?? []);
+    const limits = plotLimits(q, S.run?.cables ?? [], S.springs, st.springsMeta, plotTwists() ?? [], (st.couplingNames ?? []).map((n) => ({ backlash: S.couplings.find((c) => c.name === n)?.backlash ?? 0 })));
     plotCache = { key, values, shown, range: plotRange(shown, limits.map((l) => l.value)), extent: plotExtent(shown), scale, limits };
   }
   return plotCache;
@@ -2328,7 +2478,7 @@ function setupPlot(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   sel.addEventListener("change", () => {
     const run = S.run;
-    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners()).find((x) => x.key === sel.value) : undefined;
+    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings()).find((x) => x.key === sel.value) : undefined;
     S.plot = o?.quantity ?? null;
     // the user's own choice: a selection never replaces it (rung F.8)
     S.plotAuto = false;
@@ -2432,6 +2582,8 @@ function renderInfo(): void {
   const f = viewer.current;
   const cablesShown = run.cables.filter((_, j) => viewer.cableVisible[j] !== false).length;
   const springs = springsLine(S.springs.length, S.springs.filter((_, k) => viewer.springVisible[k] !== false).length, viewer.thickness);
+  // rung U.7: the couplings counted as the springs are
+  const couplings = couplingsLine(S.couplings.length, S.couplings.filter((_, k) => viewer.couplingVisible[k] !== false).length);
   // the points the cords are drawn through, as the line says (rung M.3:
   // it counted the frame's points, and a laid wrap draws more)
   const particles = f || run.kind !== "trajectory" ? viewer.pointsDrawn : 0;
@@ -2442,6 +2594,7 @@ function renderInfo(): void {
     <div class="count">${esc(bodiesLine(run.bodies.length, shown.length, faces, S.meshesPending))}</div>
     <div class="count">${esc(cablesLine(run.cables.length, cablesShown, particles, viewer.thickness))}</div>
     ${springs ? `<div class="count">${esc(springs)}</div>` : ""}
+    ${couplings ? `<div class="count">${esc(couplings)}</div>` : ""}
     <div>Peak tension: ${run.kind === "trajectory" ? formatNewtons(run.tension.max) : "none (a scene alone)"}</div>
     ${S.playing && fps ? `<div class="count num">Playing: ${fps.toFixed(1)} frames drawn a second, ${renderMs.toFixed(1)} ms of script each</div>` : ""}`;
 }
@@ -2462,8 +2615,23 @@ let tapped = false;
  *  the cords and, where both are under the pointer, the one it is on as
  *  drawn, or in front, wins (pick.ts, cordOrSpring); then the body as a
  *  cord meets it. */
-function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; twist?: ReturnType<Viewer["pickTwist"]>; runner?: ReturnType<Viewer["pickRunner"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
+function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; twist?: ReturnType<Viewer["pickTwist"]>; runner?: ReturnType<Viewer["pickRunner"]>; coupling?: ReturnType<Viewer["pickCoupling"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
   const near = viewer.pick(x, y);
+  // a coupling (rung U.7): its pitch circles and lines are drawn over
+  // everything (viewer.ts: a pitch circle lies inside its gear), so they
+  // are picked first, in front of any cord, coil or body (`front`,
+  // COUPLING_PICK_DEPTH), by the coil's rule against the cord under the
+  // pointer (pick.ts cordOrSpring); a click chooses the coupling
+  const coupling = viewer.pickCoupling(x, y);
+  if (coupling) {
+    const front = { ...coupling, depth: coupling.front };
+    if (cordOrSpring(near, front) === "spring") {
+      const body = viewer.pickBodyHit(x, y);
+      const w = pickWinner(front, body);
+      const chooses = clickChooses(w, null, body, { kind: "coupling", index: coupling.coupling });
+      return { cord: null, spring: null, coupling, body: null, chooses, hit: body };
+    }
+  }
   const spring = viewer.pickSpring(x, y);
   if (spring && cordOrSpring(near, spring) === "spring") {
     // a spring (rung E.3): its ends fixed in its bodies, as a cord's are,
@@ -2525,17 +2693,37 @@ function updateTooltip(): void {
     tip.hidden = true;
     setViewHover(null);
     setSpringViewHover(null);
+    setCouplingViewHover(null);
     return;
   }
   if (S.ruler.mode !== "off") {
     setSpringViewHover(null);
+    setCouplingViewHover(null);
     rulerHover();
     return;
   }
-  const { cord: hit, spring, twist, runner, body } = pickAt(mouse.x, mouse.y);
+  const { cord: hit, spring, twist, runner, coupling, body } = pickAt(mouse.x, mouse.y);
   setViewHover(body);
   // the spring under the pointer marks its row too (rung F.5)
   setSpringViewHover(spring ? spring.spring : null);
+  // and a coupling its own (rung U.7)
+  setCouplingViewHover(coupling ? coupling.coupling : null);
+  const cp = coupling ? S.couplings[coupling.coupling] : undefined;
+  if (coupling && cp) {
+    // a coupling (rung U.7): its bodies, ratio and efficiency, what it
+    // carries at the frame shown and its band state (coupling.ts), the
+    // run's series; the radii drawn and whose; its colour's words
+    const pi = couplingPlotIndex(coupling.coupling);
+    const fc = pi !== null ? viewer.current?.couplings : undefined;
+    const at = fc && pi !== null ? { force: fc.force[pi.index] ?? null, d: fc.d[pi.index] ?? null } : null;
+    const t = couplingTip(cp, at, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(cp) }, viewer.couplingRadiiOf(coupling.coupling));
+    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("couplings", coupling.coupling))].map(esc).join("<br>")}`;
+    tip.hidden = false;
+    const pos = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
+    tip.style.left = `${pos.left}px`;
+    tip.style.top = `${pos.top}px`;
+    return;
+  }
   const sp = spring ? S.springs[spring.spring] : undefined;
   if (spring && sp) {
     // a spring (rung E.3): its name, k and length now, and its elastic
@@ -2738,7 +2926,7 @@ function clickView(x: number, y: number, t: number, moved: number, pointer: Popu
   // rung L.4: a cable or a spring clicked, the popup beside its point
   // nearest the click, kept as the fraction along its drawn points so it
   // follows the cord (popup.ts nearestOnLine, alongLine)
-  const along = next && next.kind !== "body" ? nearestOnLine(viewer.lineAnchorPoints(next.kind, next.index), { x, y }) : null;
+  const along = next && next.kind !== "body" ? nearestOnLine(lineAnchor(next.kind, next.index), { x, y }) : null;
   const anchor: PopupAnchor = local ? { kind: "point", local } : along ? { kind: "along", f: along.f } : { kind: "box" };
   if (double) choose(next, "kept");
   else if (!sameSelection(next, cur)) choose(next, "chosen", anchor, pointer);
@@ -2939,7 +3127,8 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
       const name = S.store?.springsMeta?.names[q.spring];
       return decodeColor(S.springs.find((sp) => sp.name === name)?.color);
     }
-    if (q.kind === "stop") return null;
+    // a stop's is no element's; a coupling's the scene gives none (rung U.7)
+    if (q.kind === "stop" || q.kind === "coupling_force" || q.kind === "coupling_d" || q.kind === "coupling_loss") return null;
     // a twisted segment's is its cord's (rung J.7: it has none of its own)
     if (q.kind === "twist_angle" || q.kind === "twist_length") return decodeColor(S.twists.find((t) => t.name === S.store?.twistNames?.[q.twist])?.color);
     // a runner's is its cord's too (rung K.8)
@@ -2949,7 +3138,7 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
     }
     return decodeColor(run.bodies[q.body]?.color);
   };
-  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners()), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices, runnerPlotIndices), colourOf);
+  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings()), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices, runnerPlotIndices, couplingPlotIndex), colourOf);
 }
 
 /** The table as text and its file's name, or null when it has no
@@ -2962,7 +3151,7 @@ function tableNow(kind: TableKind): { name: string; text: string } | null {
   if (!run || !ax || !st || !cols.length) return null;
   const bodies = jointBodies();
   const text = tableCsv(cols, ax.frames, (k) => ax.time(k), ax.t1 - ax.t0, units(), (c, k) => valueAt(c.quantity, k, ax.frames, (j) => st.plotFrame(j), (j) => ax.time(j), bodies, st.jointsMeta));
-  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists(), plotRunners());
+  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists(), plotRunners(), plotCouplings());
   const plotted = S.plot ? (opts.find((o) => o.key === quantityKey(S.plot!)) ?? null) : null;
   return { name: tableName(run.name, kind, plotted), text };
 }
@@ -3642,6 +3831,14 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setSpringVisible(k, false);
   });
+  // the couplings as the springs (rung U.7; none in a memory before 1.12.0)
+  const hideCouplings = new Set(recalled.hiddenCouplings ?? []);
+  S.couplings.forEach((c, k) => {
+    if (!hideCouplings.has(c.name)) return;
+    const cb = document.querySelectorAll<HTMLInputElement>("#couplingList .component-item input[type=checkbox]")[k];
+    if (cb) cb.checked = false;
+    viewer.setCouplingVisible(k, false);
+  });
   // the bodies faded (rung L.3, ruling 5 (a): absent, 1)
   run.bodies.forEach((b, i) => {
     const o = opacityOf(recalled!, b.name);
@@ -3692,6 +3889,9 @@ function writeMemoryNow(): void {
   // (rung L.3: a memory with nothing faded is as before)
   const faded = fadedOf(run.bodies.map((b, i) => ({ name: b.name, opacity: viewer.bodies[i]?.opacity ?? 1 })));
   if (faded) m.opacity = faded;
+  // the couplings hidden, the field left out when none is (rung U.7)
+  const hiddenCouplings = S.couplings.filter((_, k) => viewer.couplingVisible[k] === false).map((c) => c.name);
+  if (hiddenCouplings.length) m.hiddenCouplings = hiddenCouplings;
   try {
     sessionStore()?.setItem(MEMORY_KEY, writeMemory(m));
   } catch {
@@ -3758,6 +3958,20 @@ window.__involve = {
   // run's points: a sleeve's runners are vertices of it)
   runners: () => ({ drawn: viewer.runnersDrawn(), info: S.runners, names: S.store?.runnerNames ?? null, error: S.store?.runnersError ?? null, frame: viewer.current?.runners ?? null }),
   cordPoints: (j: number) => Array.from(viewer.current?.cables[j]?.points ?? []),
+  // rung U.7: the couplings as drawn at the frame shown (their lines,
+  // radii, mesh points and the selected one's mark), as the server gave
+  // them, the series' names and refusal, the frame's own readings, and the
+  // hovered one with each row's classes
+  couplings: () => ({
+    ...viewer.couplingsDrawn(),
+    info: S.couplings,
+    names: S.store?.couplingNames ?? null,
+    error: S.store?.couplingsError ?? null,
+    frame: viewer.current?.couplings ?? null,
+    marked: viewer.couplingMark,
+    visible: [...viewer.couplingVisible],
+    rows: [...document.querySelectorAll<HTMLElement>("#couplingList .component-item")].map((r) => r.className),
+  }),
   // the tubes' fibres shown or hidden (twist.spec.ts measures their drawn
   // contrast against the wall)
   twistFibres: (on: boolean) => viewer.showTwistFibres(on),
@@ -3768,7 +3982,7 @@ window.__involve = {
   colours: () => ({
     drawn: viewer.drawnColours,
     by: viewer.cableColouring,
-    rows: Object.fromEntries((["bodyList", "cableList", "springList"] as const).map((id) => [id, [...document.querySelectorAll<HTMLElement>(`#${id} .component-item`)].map((r) => {
+    rows: Object.fromEntries((["bodyList", "cableList", "springList", "couplingList"] as const).map((id) => [id, [...document.querySelectorAll<HTMLElement>(`#${id} .component-item`)].map((r) => {
       const sw = r.querySelector<HTMLElement>(".component-color");
       return { colour: sw?.dataset.colour ?? null, source: sw?.dataset.source ?? null, words: sw?.title ?? null, name: r.querySelector<HTMLElement>(".component-name")?.title ?? "" };
     })])),
@@ -3923,7 +4137,7 @@ window.__involve = {
   pickAt: (x: number, y: number) => {
     const r = pickAt(x, y);
     // rung J.7: and the twisted tube under it (pickTwist), which chooses its cord
-    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, twist: r.twist?.twist ?? null, runner: r.runner?.runner ?? null, body: r.body, chooses: r.chooses };
+    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, twist: r.twist?.twist ?? null, runner: r.runner?.runner ?? null, coupling: r.coupling?.coupling ?? null, body: r.body, chooses: r.chooses };
   },
   rulerClick: (x: number, y: number) => rulerClick(x, y),
   rulerSnap: (x: number, y: number) => rulerSnap(x, y),

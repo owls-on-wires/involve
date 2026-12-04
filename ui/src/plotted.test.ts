@@ -9,10 +9,10 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { NOT_PLOTTED, PLOTTED, RUNNER_PLOTTED } from "./plotted";
-import { RAD_PER_TURN, RUNNER_KINDS, quantityOptions, valueAt } from "./plot";
+import { COUPLING_PLOTTED, NOT_PLOTTED, PLOTTED, RUNNER_PLOTTED } from "./plotted";
+import { COUPLING_KINDS, RAD_PER_TURN, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
 import { LINE_KINDS, column } from "./export";
-import { units } from "./units";
+import { M_PER_IN, N_PER_LBF, units } from "./units";
 import type { JointBody } from "./readout";
 
 const bodies: JointBody[] = [
@@ -145,5 +145,75 @@ describe("a sleeve's several segments in the menu (K.8)", () => {
     expect(label("twist_angle:2")).toBe("rope: twist, turns");
     // no two options say the same
     expect(new Set(two.map((o) => o.label)).size).toBe(two.length);
+  });
+});
+
+// Rung U.7 (1.12.0): a coupling's force, d and loss are plotted per
+// coupling and exported, the spring's peer surfaces.  Their table,
+// COUPLING_PLOTTED, is held here to the output crate's own list
+// (`COUPLING_FIELDS` in crates/output/src/tendon.rs, read as text, as the
+// runners' are) and to the menu; each array's unit follows its driven
+// body's joint (a torque and an angle on a hinge, a force and a length on
+// a slide: PROTOCOL.md "The couplings' series").
+describe("COUPLING_PLOTTED against tendon.npz's coupling arrays and the plot's menu (U.7)", () => {
+  const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
+  const m = /pub const COUPLING_FIELDS: \[&str; (\d+)\] = \[([^\]]*)\];/.exec(src);
+  const fields = m ? [...m[2]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!) : [];
+  const couplings = [
+    { name: "spur", linear: false },
+    { name: "rack", linear: true },
+  ];
+  const opts = quantityOptions(bodies, [{ name: "tie" }], null, null, null, null, couplings);
+
+  it("names every coupling array tendon.npz writes, each as its own quantity, and no other", () => {
+    expect(m, "COUPLING_FIELDS in crates/output/src/tendon.rs").not.toBeNull();
+    expect(fields.length).toBe(Number(m![1]));
+    expect(Object.keys(COUPLING_PLOTTED).sort()).toEqual([...fields].sort());
+    for (const [a, kind] of Object.entries(COUPLING_PLOTTED)) expect(kind, a).toBe(a);
+    expect([...COUPLING_KINDS].sort()).toEqual([...fields].sort());
+    for (const a of fields) expect(Object.keys(PLOTTED).concat(Object.keys(NOT_PLOTTED), Object.keys(RUNNER_PLOTTED)), a).not.toContain(a);
+  });
+
+  it("offers each coupling's three, in its driven body's units, read from its own column", () => {
+    const frame = { X: [], angle: [], cables: [], couplings: { force: [0.05, 5.25], d: [Math.PI / 180, 0.002], loss: [1e-4, 0] } };
+    const shows: { key: string; words: RegExp; want: number }[] = [
+      { key: "coupling_force:0", words: /^spur: coupling torque, N m$/, want: 0.05 },
+      { key: "coupling_d:0", words: /^spur: coupling d, deg$/, want: 1 },
+      { key: "coupling_loss:0", words: /^spur: coupling loss, J$/, want: 1e-4 },
+      { key: "coupling_force:1", words: /^rack: coupling force, N$/, want: 5.25 },
+      { key: "coupling_d:1", words: /^rack: coupling d, mm$/, want: 2 },
+      { key: "coupling_loss:1", words: /^rack: coupling loss, J$/, want: 0 },
+    ];
+    for (const k of COUPLING_KINDS) expect(new Set(opts.map((o) => o.quantity.kind)).has(k), k).toBe(true);
+    for (const s of shows) {
+      const o = opts.find((x) => x.key === s.key);
+      expect(o, s.key).toBeDefined();
+      expect(o!.label).toMatch(s.words);
+      expect(valueAt(o!.quantity, 0, 1, () => frame, () => 0, bodies)!).toBeCloseTo(s.want, 12);
+      // a frame without the series is a gap, never a zero
+      expect(valueAt(o!.quantity, 0, 1, () => ({ X: [], angle: [], cables: [] }), () => 0, bodies)).toBeNull();
+    }
+  });
+
+  it("exports each as a column in its unit, lbf and lbf in under the imperial force, J always; carried by its selection", () => {
+    const heads = opts.filter((o) => o.key.startsWith("coupling_")).map((o) => column(o, bodies, units()).header);
+    expect(heads).toEqual(["spur: coupling torque (N m)", "spur: coupling d (deg)", "spur: coupling loss (J)", "rack: coupling force (N)", "rack: coupling d (mm)", "rack: coupling loss (J)"]);
+    const imperial = { ...units(), force: "lbf" as const };
+    const col = (k: string) => column(opts.find((o) => o.key === k)!, bodies, imperial);
+    expect(col("coupling_force:0").unit).toBe("lbf in");
+    expect(col("coupling_force:0").convert(N_PER_LBF * M_PER_IN)).toBeCloseTo(1, 12);
+    expect(col("coupling_force:1").unit).toBe("lbf");
+    expect(col("coupling_force:1").convert(N_PER_LBF)).toBeCloseTo(1, 12);
+    expect(col("coupling_loss:0").unit).toBe("J");
+    expect(col("coupling_loss:0").convert(2)).toBe(2);
+    for (const k of COUPLING_KINDS) expect(LINE_KINDS).toContain(k);
+  });
+
+  it("draws the d strip's band edges at plus and minus half the backlash", () => {
+    const d = opts.find((o) => o.key === "coupling_d:0")!.quantity;
+    const lim = plotLimits(d, [], [], null, [], [{ backlash: 0.05 }, { backlash: 0 }]);
+    expect(lim.map((l) => l.value)).toEqual([-(0.025 * 180) / Math.PI, (0.025 * 180) / Math.PI]);
+    expect(lim.map((l) => l.lower)).toEqual([true, false]);
+    expect(plotLimits(opts.find((o) => o.key === "coupling_d:1")!.quantity, [], [], null, [], [{ backlash: 0.05 }, { backlash: 0 }])).toEqual([]);
   });
 });

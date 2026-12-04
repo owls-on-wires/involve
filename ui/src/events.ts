@@ -88,6 +88,16 @@ const FLAG_WORDS: Record<string, [string, string]> = {
  *  settings' length (`slack` one of LENGTHS).  Null for every other kind,
  *  or for a run-out without its segment and node. */
 export function eventSentence(e: { kind: string; where: string; values: Record<string, number | string | boolean | null> }): string | null {
+  // a reversal crossing a coupling's backlash (rung U.5's `coupling_band`,
+  // said since rung U.7): its coupling, its driven body (`where`) and the
+  // edge its teeth met, "coupling mesh's teeth met the upper edge of its
+  // backlash, on Driven"; its d and force follow as written
+  if (e.kind === "coupling_band") {
+    const c = e.values.coupling;
+    const edge = e.values.edge;
+    if (typeof c !== "string" || c === "" || typeof edge !== "string" || edge === "") return null;
+    return `coupling ${c}'s teeth met the ${edge} edge of its backlash, on ${e.where}`;
+  }
   // a runner at its track's end (rung K.6's `runner_end`, said since rung
   // K.8): its cord, its node and which end, "cord rough's runner at node
   // 3 reached its track's end z1"; its place, friction and normal force
@@ -113,7 +123,7 @@ export function eventSentence(e: { kind: string; where: string; values: Record<s
 
 /** The keys an event's sentence says (`eventSentence`), left out of its
  *  values after it. */
-const SAID: Record<string, readonly string[]> = { route_run_out: ["segment", "node"], twist_slack: ["segment"], runner_end: ["node", "end"] };
+const SAID: Record<string, readonly string[]> = { route_run_out: ["segment", "node"], twist_slack: ["segment"], runner_end: ["node", "end"], coupling_band: ["coupling", "edge"] };
 
 /** A `runner_end`'s values (rung K.8): its place along the guide a length,
  *  its friction and normal force forces, in the settings' units; kept to

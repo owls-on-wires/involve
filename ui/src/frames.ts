@@ -55,6 +55,7 @@ import { getBinary, framesUrl, getJson, turnsUrl } from "./api";
 import { parseTurns, type CordTurns } from "./rope";
 import { parseJoints, type FrameJoints, type JointsMeta } from "./readout";
 import { decodeRunners, decodeSprings, decodeTwists, type FrameRunners, type FrameSprings, type FrameTwists, type SpringsMeta } from "./api";
+import { decodeCouplings, type FrameCouplings } from "./coupling";
 import type { PlotFrame } from "./plot";
 import { failureStatus, retryDelay, retryable, turnsWithoutJoints } from "./retry";
 
@@ -129,6 +130,17 @@ export class FrameStore {
   runnersError: string | null = null;
   private askRunners: boolean;
 
+  /** Rung U.7 (1.12.0): the run's couplings as its tendon.npz names them
+   *  (`meta.couplings`, the first answer's), or null: not known yet, none
+   *  asked, or refused.  Each chunk's couplings are their own request
+   *  (`/api/turns?couplings=1`), as the twists' are: a failure the server
+   *  may get over fails the chunk, which is asked again; a refusal costs
+   *  the couplings' numbers alone (`couplingsError`, never asked again),
+   *  the circles still drawn from the poses. */
+  couplingNames: string[] | null = null;
+  couplingsError: string | null = null;
+  private askCouplings: boolean;
+
   constructor(
     readonly runId: string,
     readonly total: number,
@@ -138,12 +150,14 @@ export class FrameStore {
     springs = false,
     twists = false,
     runners = false,
+    couplings = false,
   ) {
     this.frames = new Array<Frame | undefined>(total);
     this.springFrames = new Array<FrameSprings | undefined>(total);
     this.askSprings = springs;
     this.askTwists = twists;
     this.askRunners = twists && runners;
+    this.askCouplings = couplings;
     this.nChunks = Math.ceil(total / chunkFrames);
     this.chunkState = new Uint8Array(this.nChunks);
     const c0 = Math.min(Math.floor(startAt / chunkFrames), Math.max(this.nChunks - 1, 0));
@@ -187,7 +201,15 @@ export class FrameStore {
 
   /** A decoded chunk, from a fetch now or (phase 2) a live push, with
    *  its frames' turns if it has them (one a frame, from its first). */
-  add(buf: ArrayBuffer, turns: (CordTurns | null)[][] | null = null, joints: FrameJoints[] | null = null, springs: FrameSprings[] | null = null, twists: FrameTwists[] | null = null, runners: FrameRunners[] | null = null): void {
+  add(
+    buf: ArrayBuffer,
+    turns: (CordTurns | null)[][] | null = null,
+    joints: FrameJoints[] | null = null,
+    springs: FrameSprings[] | null = null,
+    twists: FrameTwists[] | null = null,
+    runners: FrameRunners[] | null = null,
+    couplings: FrameCouplings[] | null = null,
+  ): void {
     const { header, frames } = decodeChunk(buf);
     frames.forEach((f, k) => {
       const i = header.first + k;
@@ -195,6 +217,7 @@ export class FrameStore {
       if (joints?.[k]) f.joints = joints[k];
       if (twists?.[k]) f.twists = twists[k];
       if (runners?.[k]) f.runners = runners[k];
+      if (couplings?.[k]) f.couplings = couplings[k];
       if (i < this.total && this.frames[i] === undefined) {
         this.frames[i] = f;
         if (springs?.[k]) this.springFrames[i] = springs[k];
@@ -324,6 +347,26 @@ export class FrameStore {
     return ask(this.askRunners);
   }
 
+  /** One chunk's couplings (rung U.7), or null: none asked, or refused
+   *  (`couplingsError`); a failure worth asking again fails the chunk. */
+  private couplingsOf(start: number, count: number): Promise<FrameCouplings[] | null> {
+    if (!this.askCouplings) return Promise.resolve(null);
+    return getJson(turnsUrl(this.runId, start, count, false, false, false, false, true), this.abort.signal).then(
+      (j) => {
+        const c = decodeCouplings(j);
+        if (c && !this.couplingNames) this.couplingNames = c.names;
+        return c?.frames ?? null;
+      },
+      (e: unknown) => {
+        if (this.abort.signal.aborted || retryable(failureStatus(e))) throw e;
+        this.askCouplings = false;
+        this.couplingsError ??= e instanceof Error ? e.message : String(e);
+        console.warn(`couplings refused, their numbers not read: ${this.couplingsError}`);
+        return null;
+      },
+    );
+  }
+
   private refuseSprings(e: unknown): void {
     this.askSprings = false;
     this.springsError ??= e instanceof Error ? e.message : String(e);
@@ -348,9 +391,9 @@ export class FrameStore {
               return null;
             })
         : Promise.resolve(null);
-      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count)])
-        .then(([buf, tt, tw]) => {
-          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null);
+      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count), this.couplingsOf(start, count)])
+        .then(([buf, tt, tw, cp]) => {
+          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null, cp);
           this.chunkState[c] = 2;
           this.failed.delete(c);
           if (this.failing.delete(c) && this.failing.size === 0) this.error = null;

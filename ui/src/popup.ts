@@ -36,8 +36,9 @@ export const OPACITY_STEP = 0.05;
 /** The kinds that get the popup: bodies at rung L.3; a cable and a spring
  *  at rung L.4 (the batch's item 4, the peer rule: each with its row's
  *  controls, show or hide and Hide, no opacity; popupContent says what
- *  each shows).  At L.3 a cord or a spring chosen had no popup. */
-export const POPUP_KINDS: readonly SelectionKind[] = ["body", "cable", "spring"];
+ *  each shows); a coupling at rung U.7 (1.12.0), the spring's peer.  At
+ *  L.3 a cord or a spring chosen had no popup. */
+export const POPUP_KINDS: readonly SelectionKind[] = ["body", "cable", "spring", "coupling"];
 
 /** How the popup was asked for: by a mouse (a pen), or by a touch, which
  *  places it above the tap so the finger does not cover it (ruling 4 (b)

@@ -57,6 +57,11 @@ export interface Frame {
    *  with a runner, rung K.8), in the store's `runnerNames` order: what
    *  lays each runner's section of its sleeve. */
   runners?: { z: number[]; normal: number[]; friction: number[] };
+  /** Its couplings' force or torque (N, N m), relative coordinate d (m,
+   *  rad) and loss since t = 0 (J) (/api/turns?couplings=1, rung U.6;
+   *  frames.ts adds them for a run with one, rung U.7), in the store's
+   *  `couplingNames` order: what the tooltip, the plot and the export read. */
+  couplings?: { force: number[]; d: number[]; loss: number[] };
 }
 
 export interface Chunk {

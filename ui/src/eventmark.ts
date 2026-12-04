@@ -56,6 +56,13 @@
 // polyline holds no point a node for a sleeve, so the node's point there
 // (`markedPoint`) would be some other point of the helix.
 
+// A coupling (rung U.7, 1.12.0).  `coupling_band` (a reversal crossing
+// the backlash's band) names its coupling in `values.coupling` and its
+// driven body in `where`; the mark is the coupling's (`coupling`, its
+// index in `/api/nodes?couplings=1`'s list), its dot drawn where its teeth
+// mesh at the frame shown (coupling.ts meshPoint), and the body is not
+// boxed: the dot says where.
+
 import type { NodeInfo, RunEvent } from "./api";
 import type { Place } from "./rope";
 
@@ -80,6 +87,10 @@ export interface EventMark {
    *  list), where the node it names is a runner; absent otherwise (rung
    *  K.8). */
   runner?: number;
+  /** The coupling the event is on (its index in `/api/nodes?couplings=1`'s
+   *  list), where the event names one by its `coupling` value; absent
+   *  otherwise (rung U.7). */
+  coupling?: number;
 }
 
 /** The run's names an event is matched against: its bodies' and cords'
@@ -96,6 +107,9 @@ export interface MarkNames {
   /** The run's runners (rung K.8): each one's cord and node, in runner.ts
    *  `runnersOf`'s order; none where the run has none. */
   runners?: readonly { cable_index: number; node: number }[];
+  /** The run's couplings' names (rung U.7), in `/api/nodes?couplings=1`'s
+   *  order; none where the run has none. */
+  couplings?: readonly string[];
 }
 
 /** A whole number from an event's value, or null. */
@@ -118,6 +132,10 @@ export function eventMark(e: RunEvent, names: MarkNames): EventMark | null {
     }
     return -1;
   };
+  // a coupling's event (rung U.7): by its `coupling` value alone (a name
+  // is unique only within its kind), the dot at its mesh, no box
+  const coupled = typeof e.values?.coupling === "string" ? (names.couplings ?? []).indexOf(e.values.coupling) : -1;
+  if (coupled >= 0) return { body: null, cable: null, segment: null, node: null, point: null, coupling: coupled };
   const ci = find(names.cables, e.cord ?? e.cable);
   const bi = find(names.bodies, e.body);
   const cable = ci >= 0 ? ci : null;
@@ -215,7 +233,7 @@ export function markedPoint(mark: EventMark, nodes: readonly NodeInfo[] | null, 
 }
 
 /** The mark in words for its title (the event's own line says the rest). */
-export function markWords(mark: EventMark, bodies: readonly string[], cables: readonly string[]): string {
+export function markWords(mark: EventMark, bodies: readonly string[], cables: readonly string[], couplings: readonly string[] = []): string {
   const c = mark.cable !== null ? cables[mark.cable] ?? "" : "";
   const parts: string[] = [];
   if (mark.twist !== undefined && mark.segment !== null) parts.push(`${c}, twisted segment ${mark.segment}`);
@@ -225,6 +243,7 @@ export function markWords(mark: EventMark, bodies: readonly string[], cables: re
   else if (mark.point !== null) parts.push(`${c}, point ${mark.point}`);
   else if (mark.cable !== null) parts.push(c);
   if (mark.body !== null) parts.push(bodies[mark.body] ?? "");
+  if (mark.coupling !== undefined) parts.push(`${couplings[mark.coupling] ?? "a coupling"}, where its teeth mesh`);
   return `marked in the view: ${parts.join("; ")}`;
 }
 
