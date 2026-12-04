@@ -1,0 +1,30 @@
+{
+ "involve_scene": 3,
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+  {"name": "Worm", "kind": "hinge", "position": [0, -0.03, 0.32], "axis": [0, 1, 0], "mass": 0.01,
+   "inertia": [[5e-7, 0, 0], [0, 5e-7, 0], [0, 0, 5e-7]]},
+  {"name": "Wheel", "kind": "hinge", "position": [0, 0, 0.3], "axis": [1, 0, 0], "mass": 0.05,
+   "inertia": [[2e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
+  {"name": "Load", "kind": "slide", "position": [0, 0.02, 0.3], "axis": [0, 0, 1], "mass": 1}
+ ],
+ "drives": [{"body": "Worm", "type": "motor", "stall_torque": 0.05, "noload_speed": 100,
+             "duty": [[0, 1], [0.6, 1], [0.61, 0], [1.2, 0]]}],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 1.2, "output_rate": 100},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [
+   {"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05,
+    "nodes": [
+     {"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+     {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}
+    ]}
+  ],
+  "couplings": [
+   {"name": "worm", "body_a": "Worm", "body_b": "Wheel", "ratio": 0.03125, "efficiency": 0.4, "backlash": 0},
+   {"name": "rack", "body_a": "Wheel", "body_b": "Load", "pitch_radius_a": 0.02, "efficiency": 1, "backlash": 0}
+  ],
+  "settings": {"step": 0.0005}
+ }
+}

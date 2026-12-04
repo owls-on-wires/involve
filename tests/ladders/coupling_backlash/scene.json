@@ -6,7 +6,7 @@
   {"name": "Driver", "kind": "driven", "position": [0, -0.03, 0.1], "axis": [1, 0, 0], "mass": 0.01,
    "inertia": [[5e-7, 0, 0], [0, 3e-7, 0], [0, 0, 3e-7]]},
   {"name": "Driven", "kind": "hinge", "position": [0, 0, 0.1], "axis": [1, 0, 0], "mass": 0.02,
-   "inertia": [[1e-6, 0, 0], [0, 6e-7, 0], [0, 0, 6e-7]]}
+   "inertia": [[8e-6, 0, 0], [0, 4e-6, 0], [0, 0, 4e-6]]}
  ],
  "drives": [{"body": "Driver", "type": "angle", "angle": [[0, 0], [1, 1], [2.2, 0.4]]}],
  "scenario": {"gravity": [0, 0, -9.81], "duration": 2.4, "output_rate": 1000},
@@ -20,7 +20,7 @@
     ]}
   ],
   "joints": [{"body": "Driven", "drag": 0.002}],
-  "couplings": [{"body_a": "Driver", "body_b": "Driven", "ratio": 2, "efficiency": 1, "backlash": 0.05}],
+  "couplings": [{"name": "mesh", "body_a": "Driver", "body_b": "Driven", "ratio": 0.5, "efficiency": 1, "backlash": 0.05}],
   "settings": {"step": 0.0005}
  }
 }

@@ -333,11 +333,16 @@ const CASES: &[&dyn Case] = &[
     &CounterweightLid,
     &PendulumDrag,
     &GimbalAngles,
-    // rung Q.2 (1.11.0): the coupling's four, on RED (Q.0's rows 13 to 16)
-    &GearHoist,
-    &RackPinion,
-    &WormHold,
-    &BacklashReversal,
+    // rung Q.2 (1.11.0): the coupling's four, on RED (Q.0's rows 13 to 16); rung U.1 (1.12.0):
+    // renamed into goal-v1.12.0's fields and tiers (the rack, the backlash, the hoist, the worm),
+    // and three added (the arm, the back-drive, the train), all seven on RED
+    &CouplingRack,
+    &CouplingBacklash,
+    &CouplingArm,
+    &CouplingHoist,
+    &CouplingWorm,
+    &CouplingBackdrive,
+    &CouplingTrain,
     // rung Q.3 (1.11.0): the closed loop's five, on RED (Q.0's rows 17 to 21)
     &FourBar,
     &CrankSlider,
@@ -7778,72 +7783,223 @@ impl Case for WinchStall {
     }
 }
 
-// -- the coupling (rung Q.2, 1.11.0: red, each case waiting for the coupling) ----------------------------
+// -- the coupling (rung Q.2, 1.11.0, red; rung U.1, 1.12.0: renamed into this batch's fields, seven) ----
 
-// The proposal (goal-v1.11.0's item 4; Q.0's appendix A.1, under the owner's rulings of 2026-11-30),
-// which the batch that turns these cases green may rename, the cases moving with it:
+// The coupling as goal-v1.12.0 writes it (its item 2; U.0's derivation, `.external`'s record of
+// rung U.0, sections 0 to 8), which the Q.2 cases' proposal is renamed into (rung U.1: Q.2's four
+// cases, `gear_hoist`, `rack_pinion`, `worm_hold` and `backlash_reversal`, are `coupling_hoist`,
+// `coupling_rack`, `coupling_worm` and `coupling_backlash`, and three are added, `coupling_arm`,
+// `coupling_backdrive` and `coupling_train`):
 //
-//   "tendons": {"couplings": [{"body_a": DRIVER, "body_b": DRIVEN, "ratio": n,
+//   "tendons": {"couplings": [{"name": N, "body_a": A, "body_b": B, "ratio": rho,
 //                              "efficiency": eta, "backlash": b,
 //                              "pitch_radius_a": r_a?, "pitch_radius_b": r_b?}]}
 //
-// - the coupling holds q_a = n q_b (each coordinate about or along its own body's axis, so an
-//   external mesh's reversal is written by the driven axis's sign), a holonomic row between two
-//   coordinates of the tree;
-// - `efficiency` eta, in (0, 1]: the mesh's friction, a loss proportional to the load it carries
-//   and the same whichever side drives, so driving from a, M_a = M_b / (n eta), and driving from b
-//   the power reaching a is (2 - 1 / eta) of b's (eta = 1 / (1 + f) forward, 1 - f backward); at
-//   eta <= 1/2 that is not positive and the mesh holds b with a free (a worm's self-locking);
-// - `backlash` b (rad, at a): the teeth's play, a dead band q_a - n q_b in [-b/2, b/2] centred at the
-//   scene's pose, inside which the coupling carries nothing;
-// - `pitch_radius_a` r_a: a hinge driving a slide (a rack), x_b = r_a q_a, the ratio 1 / r_a left
-//   out (`ratio` and a pitch radius together are refused); `pitch_radius_b` the same the other way.
+// - the coupling holds q_b - rho q_a = d, d within [-b/2, b/2] (the band centred at the scene's pose:
+//   the owner's ruling 3 (a)), each coordinate about or along its own body's axis relative to its
+//   parent, through a multiplier lam, the force or torque on b (the reaction -rho lam on a).
+//   `ratio` is rho, **q_b per q_a** (the goal's words; Q.2 wrote q_a per q_b): every typed ratio
+//   below terminates in binary (0.5, 0.25, 0.03125, a 32-tooth wheel's single-start worm), and
+//   the others are derived from pitch radii, so no ratio is a transcribed decimal;
+// - `pitch_radius_a` and `pitch_radius_b` (ruling 2 (a)): with `ratio` left out, two hinges on
+//   parallel axes meshing at the centre distance r_a + r_b (external) have rho = -(r_a / r_b)
+//   sign(u_a . u_b), at |r_b - r_a| (internal) +(r_a / r_b) sign(u_a . u_b); a hinge a driving a
+//   slide b (a rack) has |rho| = r_a, metres of rack a radian, its sign from the pose, rho = s r_a
+//   with s = -sign((p_b - c_a) . (u_a x e_b)), p_b the rack's `position` on its pitch line, which
+//   lies r_a from a's axis ([`Coupling::named`], U.0's section 8);
+// - `efficiency` eta in (0, 1], default 1: the mesh's loss, a friction on a's coordinate bounded
+//   by c |rho lam|, c = 1 / eta - 1 (U.0's section 5).  Driving from a, a's torque is rho lam (1 +
+//   c), so eta of a's power reaches b; driving from b, a receives (1 - c) = 2 - 1 / eta of b's
+//   ([`Coupling::back_share`]); at eta <= 1/2 that is not positive and the mesh holds b with a free
+//   (a worm's self-locking, a consequence of the bound, not a flag).  The loss is booked in the
+//   energy record's `slide` (U.0's section 6);
+// - `backlash` b (default 0), in b's units (rad at a hinge, m along a rack).
+//
+// The outputs a case reads that the coupling's batch adds (its item 4): `tendon.npz`'s
+// `coupling_force`, a column a coupling (lam, N m on a hinge b, N on a slide b), named by
+// `meta.couplings`, as the spring's `spring_force` and `meta.springs` (rung E.3)
+// ([`coupling_force`]).
 //
 // Today `tendons` holds cables, joints, springs and settings, and refuses the field by name
 // (`tendons.couplings: expected one of tendons section's fields: ...`, exit 65): that refusal is
-// what `RED` expects of each case below.
+// what `RED` expects of each case below.  No case hangs its load on a cord: a cord's stiffness
+// rings, which would put a mode the step damps into every reading, so each load rides a rack (a
+// coupling to a vertical slide at the drum's pitch radius) and every closed form below is exact.
+// Each scene keeps the tie cord between two fixed bodies every tendon scene of the ladder has.
 
-/// A scene's one coupling, as the proposal writes it (above).
+/// A scene's coupling, as goal-v1.12.0's reader takes it (the section's
+/// head): its bodies, rho (`q_b` per `q_a`, signed), its efficiency and its
+/// backlash.
 struct Coupling {
     a: String,
     b: String,
-    /// `q_a` / `q_b`: `ratio`, or 1 / `pitch_radius_a` for a rack.
-    ratio: f64,
+    /// `q_b` per `q_a`: `ratio`, or derived from the pitch radii and the pose.
+    rho: f64,
     efficiency: f64,
     backlash: f64,
 }
 
 impl Coupling {
-    fn of(scene: &Json) -> Coupling {
+    /// The coupling named `name` in `tendons.couplings`, rho derived as the
+    /// section's head says.  The centre distance a pitch radius implies is
+    /// held to 1e-12 of it (the scenes write it to the digit, and the
+    /// motion's rounding is a few 1e-17 m), and a mesh it does not meet
+    /// fails, as the design check will refuse it (ruling 2 (a)).
+    fn named(scene: &Json, name: &str) -> Coupling {
         let cs = arr(path(scene, &["tendons", "couplings"]));
-        assert_eq!(cs.len(), 1, "one coupling");
-        let c = &cs[0];
-        let ratio = match (c.get("ratio"), c.get("pitch_radius_a")) {
-            (Some(n), None) => num(n),
-            (None, Some(r)) => 1.0 / num(r),
-            _ => panic!("a coupling gives its ratio or its pitch radius, one of them"),
+        let c = cs
+            .iter()
+            .find(|c| st(c, "name") == name)
+            .unwrap_or_else(|| panic!("a coupling named {name}"));
+        let (a, b) = (st(c, "body_a"), st(c, "body_b"));
+        let (ua, ub) = (axis_of(scene, a), axis_of(scene, b));
+        let at = |n: &str| body(scene, n).get("position").map_or([0.0; 3], v3);
+        let (pa, pb) = (at(a), at(b));
+        let close = |x: f64, r: f64| (x - r).abs() <= 1e-12 * r;
+        let rho = match (
+            c.get("ratio"),
+            c.get("pitch_radius_a"),
+            c.get("pitch_radius_b"),
+        ) {
+            (Some(r), None, None) => num(r),
+            (None, Some(ra), None) => {
+                // a rack: a a hinge, b a slide across its axis, b's position on the pitch line
+                assert_eq!(
+                    st(body(scene, b), "kind"),
+                    "slide",
+                    "{name}: a rack is a slide"
+                );
+                let n = cross(ua, ub);
+                assert!(
+                    close(norm(n), 1.0),
+                    "{name}: the rack runs across the pinion's axis"
+                );
+                let (ra, off) = (num(ra), dot(sub(pb, pa), n));
+                assert!(
+                    close(off.abs(), ra),
+                    "{name}: the rack's pitch line {} from the pinion's axis, not its pitch radius {ra}",
+                    off.abs()
+                );
+                -off.signum() * ra
+            }
+            (None, Some(ra), Some(rb)) => {
+                let (ra, rb) = (num(ra), num(rb));
+                let par = dot(ua, ub);
+                assert!(close(par.abs(), 1.0), "{name}: two gears on parallel axes");
+                let d = sub(pb, pa);
+                let dist = norm(sub(d, scale(dot(d, ua), ua)));
+                if close(dist, ra + rb) {
+                    -(ra / rb) * par.signum()
+                } else {
+                    assert!(
+                        close(dist, (rb - ra).abs()),
+                        "{name}: the centre distance {dist} meets neither r_a + r_b nor |r_b - r_a|"
+                    );
+                    (ra / rb) * par.signum()
+                }
+            }
+            _ => panic!("{name}: a ratio, a pitch_radius_a, or both pitch radii: one way"),
         };
-        assert!(c.get("pitch_radius_b").is_none(), "no pitch radius at b");
-        let efficiency = num(path(c, &["efficiency"]));
-        let backlash = num(path(c, &["backlash"]));
-        assert!(ratio > 0.0, "a positive ratio");
+        let efficiency = c.get("efficiency").map_or(1.0, num);
+        let backlash = c.get("backlash").map_or(0.0, num);
+        assert!(rho.abs() > 0.0, "{name}: a ratio not zero");
         assert!(
             efficiency > 0.0 && efficiency <= 1.0,
-            "an efficiency in (0, 1]"
+            "{name}: an efficiency in (0, 1]"
         );
-        assert!(backlash >= 0.0, "a backlash not negative");
+        assert!(backlash >= 0.0, "{name}: a backlash not negative");
         Coupling {
-            a: st(c, "body_a").to_string(),
-            b: st(c, "body_b").to_string(),
-            ratio,
+            a: a.to_string(),
+            b: b.to_string(),
+            rho,
             efficiency,
             backlash,
         }
     }
 
-    /// The power share reaching a when b drives: 2 - 1 / eta (above).
-    fn back_efficiency(&self) -> f64 {
+    /// Held to join `a` to `b`, with no backlash: a rigid mesh.
+    fn joins(self, a: &str, b: &str) -> Coupling {
+        assert_eq!((self.a.as_str(), self.b.as_str()), (a, b));
+        self
+    }
+
+    /// The loss's bound per transmitted torque, c = 1 / eta - 1.
+    fn loss(&self) -> f64 {
+        1.0 / self.efficiency - 1.0
+    }
+
+    /// The power share reaching a when b drives: 1 - c = 2 - 1 / eta.
+    fn back_share(&self) -> f64 {
         2.0 - 1.0 / self.efficiency
+    }
+}
+
+/// A coupling's multiplier lam at every frame (`tendon.npz`'s
+/// `coupling_force`, its column named in `meta.couplings`: the outputs the
+/// coupling's batch adds, the section's head).
+fn coupling_force(out: &Out, name: &str) -> Vec<f64> {
+    out.run
+        .a("coupling_force")
+        .col(out.run.idx("couplings", name))
+}
+
+/// A motor on `name`, full duty with no table: (`stall_torque`,
+/// `noload_speed`, `torque_limit` or none).
+fn motor_line(scene: &Json, name: &str) -> (f64, f64, Option<f64>) {
+    let d = arr(path(scene, &["drives"]))
+        .iter()
+        .find(|d| st(d, "body") == name)
+        .unwrap_or_else(|| panic!("{name}'s drive"));
+    assert_eq!(st(d, "type"), "motor", "{name}: a motor");
+    assert!(d.get("duty").is_none(), "{name}: full duty, no table");
+    (
+        num(path(d, &["stall_torque"])),
+        num(path(d, &["noload_speed"])),
+        d.get("torque_limit").map(num),
+    )
+}
+
+/// A load on a slide lifted against gravity: (its mass m, g).
+fn lifted(scene: &Json, name: &str) -> (f64, f64) {
+    let g = gravity(scene);
+    assert!(
+        (dot(axis_of(scene, name), g) / norm(g) + 1.0).abs() <= 1e-12,
+        "{name}'s axis is up, against gravity"
+    );
+    (mass(scene, name), norm(g))
+}
+
+/// An approach from rest to a speed `w` at the time constant `tau`, as a
+/// motor on its line drives an inertia M (tau = M `noload_speed` /
+/// `stall_torque`): the share left of the approach at t, e^(-t / tau),
+/// and backward Euler's at the step h, (1 + h / tau)^-(t / h).  Backward
+/// Euler's step on M w' = k (`w_ss` - w) is `w_n` = (`w_(n-1)` + (h / tau)
+/// `w_ss`) / (1 + h / tau), so the share left is the second, exactly, and
+/// the angle, h (`w_1` + ... + `w_n`) = `w_ss` (t - tau (1 - share)), takes
+/// it the same way: every quantity below is a closed form in the share,
+/// its backward Euler value the same form in the discrete one.  t is a
+/// whole number of steps (held).
+fn approach(tau: f64, t: f64, h: f64) -> (f64, f64) {
+    let n = t / h;
+    assert!(
+        (n - n.round()).abs() <= 1e-9,
+        "the time read, {t} s, is a whole number of steps of {h} s"
+    );
+    ((-t / tau).exp(), (1.0 + h / tau).powf(-n.round()))
+}
+
+/// The convergence tier's ratio, predicted (rung U.1, after `ringing`):
+/// `err` the closed form's backward Euler error at a step, its ratios at h /
+/// (h / 2) and (h / 2) / (h / 4) held within a quarter of [`ORDER_BAND`] of
+/// 2, so a scene whose step is too coarse for first order fails its own
+/// derivation, not the tier.
+fn first_order(what: &str, err: impl Fn(f64) -> f64, h: f64) {
+    let (e1, e2, e4) = (err(h), err(h / 2.0), err(h / 4.0));
+    for r in [e1 / e2, e2 / e4] {
+        assert!(
+            (r - 2.0).abs() <= ORDER_BAND / 4.0,
+            "{what}: backward Euler's error ratio {r} is not first order at h = {h}"
+        );
     }
 }
 
@@ -7907,221 +8063,525 @@ fn drum_moment(r: f64, t: f64, ea: f64) -> f64 {
     r * (t + t * t / (2.0 * ea))
 }
 
-// The proposal (the section's head): tendons.couplings[] = {"body_a": "Pinion", "body_b": "Gear",
-// "ratio": n, "efficiency": eta, "backlash": 0}, refused today naming tendons.couplings (RED).
-/// Q.0's row 13 (rung Q.2), "a two-gear hoist": `Pinion`, a driven hinge on
-/// an angle table at the rate `w_a`, drives `Gear` through a coupling of ratio
-/// n and efficiency eta; `Gear` carries a drum of radius `r_d` winding a cord
-/// that lifts `Load`, m, on a slide against gravity.  In steady lift the
-/// cord's tension is m g, so the drum's moment is `M_d` = `r_d` m g (1 + m g /
-/// (2 `EA`)) ([`drum_moment`]), and:
+// tendons.couplings[] = {"name": "mesh", "body_a": "Pinion", "body_b": "Rack", "pitch_radius_a":
+// r, "efficiency": 1, "backlash": 0}, refused today naming tendons.couplings (RED).
+/// Q.0's row 14, "a rack and pinion" (rung Q.2's `rack_pinion`, rung U.1:
+/// `coupling_rack`, a convergence case): `Pinion`, a hinge driven by a
+/// motor on its line at full duty (stall torque `T_s`, no-load speed `w0`,
+/// so k = `T_s` / `w0`), drives `Rack`, a level slide of mass m, through
+/// a coupling of pitch radius r: the rack travels r a radian of the
+/// pinion (|rho| = r, its sign from the pose: U.0's section 8).  The
+/// pinion and the rack move as one inertia at the pinion, M = `I_a` + m
+/// r^2, from rest, so the pinion's speed approaches `w0` at the time
+/// constant tau = M / k ([`approach`]):
 ///
-/// - the gear turns at `w_a` / n (the speed ratio n: the coupling's row);
-/// - the load lifts at `r_d` (`w_a` / n) (1 + m g / `EA`);
-/// - the pinion's drive torque is `M_d` / (n eta): the torque ratio is eta n,
-///   the speed ratio n less the mesh's loss, so the gear's moment is eta n
-///   times the pinion's (Q.0's rigid-cord `m g r_d / (n eta)`, 0.0181667 N m,
-///   is its `EA` -> infinity limit);
-/// - the mesh loses `M_d` (`w_a` / n) (1 / eta - 1) W, the drive's power less
-///   the drum's.
+/// - the rack's travel at T, r theta(T), theta(T) = `w0` (T - tau (1 -
+///   e^(-T / tau)));
+/// - the rack's force at T (the coupling's lam, N), m r theta''(T) = m r
+///   (`w0` / tau) e^(-T / tau).
 ///
-/// Static: read at the table's end, the lift steady.  The tolerance is the
-/// static tier's `newton_tol` carried onto each quantity (a force
-/// `newton_tol`, its moment on the drum `r_d` times it, a speed what it
-/// moves the load in a step, h `newton_tol` / m); the transient's share at
-/// the frame read, which `winch_stall` bounds with [`modal_left`], is added
-/// by the rung that runs the coupling.  Red until then (`RED`, the coupling).
-struct GearHoist;
+/// The step.  Backward Euler's answer is the same form with e^(-T / tau)
+/// replaced by (1 + h / tau)^-(T / h) ([`approach`]): its error is first
+/// order, `w0` T h e^(-T / tau) / (2 tau) to leading order in the angle,
+/// with D h / C of order h / tau (0.0045 at the scene's step), which the
+/// derivation holds within a quarter of `ORDER_BAND` ([`first_order`]).
+/// The tolerance is twice backward Euler's own error at the step, computed
+/// in closed form, so nothing else may enter: the rack is level (no weight
+/// along it) and the mesh is ideal (efficiency 1, no backlash), both held.
+/// Read at the last frame, T the duration.  U.1's check
+/// (`.external`'s `U.1-check.py`) stepped the reduced system at h, h / 2
+/// and h / 4: errors 3.686e-05, 1.844e-05, 9.221e-06 m on the travel
+/// (ratios 1.9990, 1.9995) and 6.092e-04, 3.047e-04, 1.524e-04 N on the
+/// force.  Red until the coupling runs (`RED`).
+struct CouplingRack;
 
-impl GearHoist {
-    /// (`w_a`, the coupling, `r_d`, m, m g, `EA`, the end's time).
-    fn setting(scene: &Json) -> (f64, Coupling, f64, f64, f64, f64, f64) {
-        let c = Coupling::of(scene);
-        assert_eq!((c.a.as_str(), c.b.as_str()), ("Pinion", "Gear"));
-        let (rows, rate) = table_rate(scene, "Pinion");
-        assert_eq!(rows.len(), 2, "one steady stretch");
-        let (r, m, mg, ea) = drum_line(scene, "Gear");
-        (
-            rate.abs(),
-            c,
-            r,
-            m,
-            mg,
-            ea,
-            num(path(scene, &["scenario", "duration"])),
-        )
+impl CouplingRack {
+    /// (r, m, `w0`, tau, T).
+    fn setting(scene: &Json) -> (f64, f64, f64, f64, f64) {
+        let c = Coupling::named(scene, "mesh").joins("Pinion", "Rack");
+        assert!(
+            c.efficiency >= 1.0 && c.backlash <= 0.0,
+            "an ideal mesh, no backlash"
+        );
+        let g = gravity(scene);
+        assert!(
+            dot(axis_of(scene, "Rack"), g).abs() <= 1e-12 * norm(g),
+            "a level rack"
+        );
+        let (ts, w0, limit) = motor_line(scene, "Pinion");
+        assert!(limit.is_none(), "the motor on its line, no limit");
+        let (r, m) = (c.rho.abs(), mass(scene, "Rack"));
+        let tau = (hinge_inertia(scene, "Pinion") + m * r * r) * w0 / ts;
+        (r, m, w0, tau, num(path(scene, &["scenario", "duration"])))
     }
 }
 
-impl Case for GearHoist {
+impl Case for CouplingRack {
     fn name(&self) -> &'static str {
-        "gear_hoist"
+        "coupling_rack"
     }
     fn tiers(&self) -> &'static [Tier] {
-        &[Tier::Static]
+        &[Tier::Convergence]
     }
     #[expect(
         clippy::many_single_char_names,
         reason = "the derivation's quantities, named as in the doc"
     )]
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
-        let (w_a, c, r, m, mg, ea, _) = Self::setting(scene);
-        let tol = newton_tol_of(scene);
-        let (n, eta) = (c.ratio, c.efficiency);
-        let m_d = drum_moment(r, mg, ea);
-        let w_b = w_a / n;
-        let torque_tol = r * tol / (n * eta);
+        let (r, m, w0, tau, t) = Self::setting(scene);
+        let travel = |share: f64| r * w0 * (t - tau * (1.0 - share));
+        let force = |share: f64| m * r * w0 / tau * share;
+        let err = |f: &dyn Fn(f64) -> f64, h: f64| {
+            let (e, d) = approach(tau, t, h);
+            f(d) - f(e)
+        };
+        first_order("the rack's travel", |h| err(&travel, h), h);
+        first_order("the rack's force", |h| err(&force, h), h);
+        let (e, _) = approach(tau, t, h);
         vec![
             Expected {
-                quantity: "gear's rate, w_a / n (rad/s)",
-                value: w_b,
-                tol: h * tol / (m * r),
+                quantity: "rack's travel at T, r w0 (T - tau (1 - e^(-T/tau))) (m)",
+                value: travel(e),
+                tol: 2.0 * err(&travel, h).abs(),
             },
             Expected {
-                quantity: "load's lift speed, r_d (w_a / n)(1 + m g / EA) (m/s)",
-                value: r * w_b * (1.0 + mg / ea),
-                tol: h * tol / m,
-            },
-            Expected {
-                quantity: "pinion's torque, M_d / (n eta) (N m)",
-                value: m_d / (n * eta),
-                tol: torque_tol,
-            },
-            Expected {
-                quantity: "mesh's loss, M_d (w_a / n)(1 / eta - 1) (W)",
-                value: m_d * w_b * (1.0 / eta - 1.0),
-                tol: torque_tol * w_a + r * tol * w_b,
+                quantity: "rack's force at T, m r (w0 / tau) e^(-T/tau) (N)",
+                value: force(e),
+                tol: 2.0 * err(&force, h).abs(),
             },
         ]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let sc = &out.run.scene;
-        let (w_a, _, r, _, _, ea, _) = Self::setting(sc);
-        let last = out.run.t.len() - 1;
-        let dt = 1.0 / out.run.rate();
-        let q = out.run.dof("q", "Gear");
-        let w_b = ((q[last] - q[last - 1]) / dt).abs();
-        let x = out.run.dof("q", "Load");
-        let (shape, torque) = &out.traj["motor_torque"];
-        let m_a = torque[(shape[0] - 1) * shape[1] + body_index(sc, "Pinion")].abs();
-        let t = out.run.a("tension").last()[0];
+        let x = out.run.dof("q", "Rack");
         vec![
-            w_b,
-            (x[last] - x[last - 1]) / dt,
-            m_a,
-            m_a * w_a - drum_moment(r, t, ea) * w_b,
+            (x[x.len() - 1] - x[0]).abs(),
+            coupling_force(out, "mesh").last().unwrap().abs(),
         ]
     }
 }
 
-// The proposal (the section's head): tendons.couplings[] = {"body_a": "Pinion", "body_b": "Rack",
-// "pitch_radius_a": r_p, "efficiency": 1, "backlash": 0}, a hinge driving a slide, the ratio 1 / r_p
-// left out; refused today naming tendons.couplings (RED).
-/// Q.0's row 14 (rung Q.2), "a rack and pinion": `Pinion`, a driven hinge on
-/// an angle table, drives `Rack`, a level slide, through a coupling with
-/// `pitch_radius_a` `r_p` (metres of rack a radian of pinion).  The rack's
-/// travel is `r_p` times the pinion's angle: 2 pi `r_p` a turn (Q.0's
-/// 0.0502655 m), read at the time the table reaches 2 pi, and `r_p` `th_end`
-/// at the table's end (1.5 turns: 3 pi `r_p`, 0.0753982 m).  A kinematic row,
-/// so the step does not move it: static, each held within the travel a
-/// residual of `newton_tol` makes over the run, `newton_tol` T^2 / m, T the
-/// time read.  Red until the coupling runs (`RED`).
-struct RackPinion;
+// tendons.couplings[] = {"name": "mesh", "body_a": "Driver", "body_b": "Driven", "ratio": rho,
+// "efficiency": 1, "backlash": b}, refused today naming tendons.couplings (RED).
+/// Q.0's row 16, "gears reversing through their backlash" (rung Q.2's
+/// `backlash_reversal`, rung U.1: `coupling_backlash`, a convergence
+/// case): `Driver`, a driven hinge on an angle table, forward at `w_1` to
+/// `th_1` at `t_1`, then back at `w_2`; `Driven`, a hinge of inertia I about
+/// its axis with a drag `M_f` (`tendons.joints[]`), coupled with rho > 0 and
+/// a backlash b (in the driven's units, the band centred at the pose).
+///
+/// - Forward, the teeth meet at the band's edge and the driven follows at
+///   rho `w_1`, the coupling's d at -b/2: at the turn it stands at rho
+///   `th_1` - b/2.
+/// - At the turn the driver goes back and the teeth part; the driven
+///   coasts on, rho `w_1` = `v_0` stopped by its drag at alpha = `M_f` / I,
+///   over `th_c` = `v_0`^2 / (2 alpha), and rests at **rho `th_1` - b/2 +
+///   `th_c`**.
+/// - **The dwell**: the driven rests until the driver has crossed the band
+///   less the coast, (b - `th_c`) / rho of it at `w_2`: **(b - `th_c`) / (rho
+///   `w_2`)** after the turn, the pass line's b / (|ratio| `w_a`) less the
+///   coast's share.  Then the teeth meet on the other flank, d at +b/2, and
+///   the driven goes back at rho `w_2`.
+///
+/// The step.  The coast is a constant deceleration: backward Euler's rate
+/// is exact, `v_k` = `v_0` - alpha h k, and if the coast's time `v_0` /
+/// alpha is a whole number of steps N (held at h, so at h / 2 and h / 4),
+/// it stops on a step and its length is h (`v_1` + ... + `v_N`) = `th_c` -
+/// `v_0` h / 2: the error exactly -`v_0` h / 2, first order with D = 0 (the
+/// capstan's form).  Every other position is the band's edge, which the
+/// coupling holds exactly whenever the teeth touch, whatever the step.  So
+/// the rest's error is -`v_0` h / 2 and the dwell's `v_0` h / (2 rho `w_2`),
+/// each held to twice it.  The read takes no event's frame: the rest is
+/// the driven's angle half way through the dwell, and the dwell's end is
+/// where the return's line (two frames after it, exact on the edge) meets
+/// that rest.  U.1's check stepped it: the dwell's errors 5.0e-4, 2.5e-4,
+/// 1.25e-4 s, ratios 2.  The catch at each meeting of the teeth (1/2 I
+/// (rho w)^2 lost) is the energy walk's to name in `CATCHES` when the case
+/// runs (ruling 3 (a)).  Red until the coupling runs (`RED`).
+struct CouplingBacklash;
 
-impl RackPinion {
-    /// (`r_p`, the time the table reaches one turn, the table's end row).
-    fn setting(scene: &Json) -> (f64, f64, (f64, f64)) {
-        let c = Coupling::of(scene);
-        assert_eq!((c.a.as_str(), c.b.as_str()), ("Pinion", "Rack"));
-        let g = gravity(scene);
+/// The reversal's numbers: (rho, b, I, `M_f`, `w_1`, `th_1`, `t_1`, `w_2`,
+/// `t_2` the return's end).
+struct Reversal {
+    rho: f64,
+    b: f64,
+    inertia: f64,
+    m_f: f64,
+    w1: f64,
+    th1: f64,
+    t1: f64,
+    w2: f64,
+    t2: f64,
+}
+
+impl Reversal {
+    fn of(scene: &Json) -> Reversal {
+        let c = Coupling::named(scene, "mesh");
+        assert_eq!((c.a.as_str(), c.b.as_str()), ("Driver", "Driven"));
         assert!(
-            dot(axis_of(scene, "Rack"), g).abs() <= 1e-12 * norm(g),
-            "a level rack"
+            c.backlash > 0.0 && c.efficiency >= 1.0 && c.rho > 0.0,
+            "a backlash, an ideal mesh, rho > 0"
         );
-        let (rows, _) = table_rate(scene, "Pinion");
-        let end = rows[rows.len() - 1];
-        assert!(end.1.abs() >= 2.0 * PI, "the table turns the pinion once");
-        let turn = table_time(&rows, 2.0 * PI * end.1.signum());
-        (1.0 / c.ratio, turn, end)
+        let rows = angle_rows(scene, "Driver").expect("the driver's table");
+        assert_eq!(rows.len(), 3, "out and back");
+        let (r0, r1, r2) = (rows[0], rows[1], rows[2]);
+        assert!(r0.0.abs() <= 0.0 && r0.1.abs() <= 0.0, "from the pose at 0");
+        let joints = arr(path(scene, &["tendons", "joints"]));
+        assert_eq!(joints.len(), 1, "the driven's drag");
+        assert_eq!(st(&joints[0], "body"), "Driven");
+        let (w1, w2) = ((r1.1 - r0.1) / (r1.0 - r0.0), (r1.1 - r2.1) / (r2.0 - r1.0));
+        assert!(w1 > 0.0 && w2 > 0.0, "forward, then back");
+        Reversal {
+            rho: c.rho,
+            b: c.backlash,
+            inertia: hinge_inertia(scene, "Driven"),
+            m_f: num(path(&joints[0], &["drag"])),
+            w1,
+            th1: r1.1,
+            t1: r1.0,
+            w2,
+            t2: r2.0,
+        }
+    }
+
+    /// (`v_0`, the coast's time, `th_c`).
+    fn coast(&self) -> (f64, f64, f64) {
+        let v0 = self.rho * self.w1;
+        let alpha = self.m_f / self.inertia;
+        (v0, v0 / alpha, v0 * v0 / (2.0 * alpha))
+    }
+
+    /// The dwell after the turn, (b - `th_c`) / (rho `w_2`).
+    fn dwell(&self) -> f64 {
+        (self.b - self.coast().2) / (self.rho * self.w2)
     }
 }
 
-impl Case for RackPinion {
+impl Case for CouplingBacklash {
     fn name(&self) -> &'static str {
-        "rack_pinion"
+        "coupling_backlash"
     }
     fn tiers(&self) -> &'static [Tier] {
-        &[Tier::Static]
+        &[Tier::Convergence]
     }
-    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
-        let (r_p, turn, end) = Self::setting(scene);
-        let tol = newton_tol_of(scene);
-        let m = mass(scene, "Rack");
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let rv = Reversal::of(scene);
+        let (v0, ts, th_c) = rv.coast();
+        let steps = ts / h;
+        assert!(
+            steps >= 1.0 - 1e-9 && (steps - steps.round()).abs() <= 1e-9,
+            "the coast's {ts} s is a whole number of steps of {h} s"
+        );
+        let dwell = rv.dwell();
+        assert!(dwell > 0.0, "the coast stops inside the band");
+        assert!(
+            rv.t1 + dwell < (rv.t1 + dwell + rv.t2) / 2.0 - h
+                && rv.t2 <= num(path(scene, &["scenario", "duration"])),
+            "the return's line is read after the dwell, within the run"
+        );
         vec![
             Expected {
-                quantity: "rack's travel at one turn, 2 pi r_p (m)",
-                value: 2.0 * PI * r_p,
-                tol: tol * turn * turn / m,
+                quantity: "dwell after the turn, (b - th_c) / (rho w_2) (s)",
+                value: dwell,
+                tol: v0 * h / (rv.rho * rv.w2),
             },
             Expected {
-                quantity: "rack's travel at the table's end, r_p th_end (m)",
-                value: r_p * end.1.abs(),
-                tol: tol * end.0 * end.0 / m,
+                quantity: "driven's rest in the dwell, rho th_1 - b/2 + th_c (rad)",
+                value: rv.rho * rv.th1 - rv.b / 2.0 + th_c,
+                tol: v0 * h,
             },
         ]
     }
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a frame's index, a positive integer"
-    )]
     fn read(&self, out: &Out) -> Vec<f64> {
-        let (_, turn, end) = Self::setting(&out.run.scene);
-        let x = out.run.dof("q", "Rack");
-        let at = |t: f64| (x[(t * out.run.rate()).round() as usize] - x[0]).abs();
-        vec![at(turn), at(end.0)]
+        let rv = Reversal::of(&out.run.scene);
+        let (t, q) = (&out.run.t, out.run.dof("q", "Driven"));
+        let rest = q[frame_at(out, rv.t1 + rv.dwell() / 2.0)];
+        let (i, j) = (
+            frame_at(out, (rv.t1 + rv.dwell() + rv.t2) / 2.0),
+            frame_at(out, rv.t2),
+        );
+        let slope = (q[j] - q[i]) / (t[j] - t[i]);
+        vec![t[i] + (rest - q[i]) / slope - rv.t1, rest]
     }
 }
 
-// The proposal (the section's head): tendons.couplings[] = {"body_a": "Worm", "body_b": "Wheel",
-// "ratio": n, "efficiency": eta, "backlash": 0}, eta < 1/2 making it self-locking; refused today
+// tendons.couplings[] = {"name": "mesh", "body_a": "Pinion", "body_b": "Gear", "pitch_radius_a":
+// r_a, "pitch_radius_b": r_b, "efficiency": 1, "backlash": 0}, both gears on `Arm`; refused today
 // naming tendons.couplings (RED).
-/// Q.0's row 15 (rung Q.2), "a worm drive that will not back-drive": `Worm`,
-/// a hinge with a motor (stall torque `T_s`, no-load speed `w0`, its duty u
-/// on, then 0), drives `Wheel` through a coupling of ratio n and efficiency
-/// eta; `Wheel` carries a drum of radius `r_d` lifting `Load`, m.  The drum's
-/// moment lifting is `M_d` = `r_d` m g (1 + m g / (2 `EA`)) ([`drum_moment`]).
+/// Two gears on a swinging arm (rung U.1, an invariance case: goal-v1.12.0's
+/// item 3, "a coupling on a chain"): `Arm`, a driven hinge on an angle
+/// table, carries `Pinion` and `Gear`, hinges whose `parent` is `Arm`, on
+/// axes parallel to the arm's, meshing externally at `r_a` + `r_b` (rho =
+/// -`r_a` / `r_b`, derived: ruling 2 (a)).  Each gear's centre of mass is on
+/// its own axis, so gravity has no moment on either coordinate and only
+/// the arm's turning moves them: a gear's turn in the world is the arm's
+/// theta plus its own q, so with `I_a` and `I_b` about their axes,
 ///
-/// - Lifting, the worm's torque is `M_w` = `M_d` / (n eta) and the motor's
-///   line gives its speed, w = `w0` (1 - `M_w` / (`T_s` |u|)); the load lifts
-///   at `r_d` (w / n) (1 + m g / `EA`).
-/// - With the motor off, the load drives the wheel, and the power reaching
-///   the worm is (2 - 1 / eta) of the wheel's (the coupling's proposal: the
-///   mesh's friction proportional to its load, eta = 1 / (1 + f) forward,
-///   1 - f backward).  **The back-drive criterion: eta < 1/2** makes that
-///   negative, so the mesh holds the load with no torque on the worm, and
-///   the wheel's drift is 0; lowering it takes a torque `M_d` (1 / eta - 2) /
-///   n on the worm.  The scene's eta = 0.4 gives 2 - 1 / eta = -0.5 (Q.0).
-///   The derivation asserts eta < 1/2: at or above it the case is not this
-///   mechanism.
+///   `I_a` (theta'' + `q_a`'') = -rho lam,   `I_b` (theta'' + `q_b`'') = lam,
+///   `q_b` = rho `q_a`
 ///
-/// Static: the lift read half way through the duty's on-stretch, the drift
-/// over the hold's second half.  Tolerances: the static tier's `newton_tol`
-/// carried onto each quantity (the worm's torque `r_d` `newton_tol` / (n
-/// eta), its speed that over the motor's slope `T_s` |u| / `w0`, the drift
-/// a residual's turn over the half, `newton_tol` `r_d` T^2 / I); the
-/// transient's share is the green rung's (as [`GearHoist`]).  Red until the
+/// (the coupling's force in the relative coordinates, J^T lam: U.0's
+/// section 7), whence (`I_a` + rho^2 `I_b`) `q_a`'' = -(`I_a` + rho `I_b`)
+/// theta'' and, from rest at the pose, **`q_a` = -K theta, `q_b` = -rho K
+/// theta, K = (`I_a` + rho `I_b`) / (`I_a` + rho^2 `I_b`)**.
+///
+/// The relation is linear in the arm's given angle, and backward Euler
+/// keeps it at every step whatever the step (each step's rates are the
+/// table's difference over h, the same linear map): the derivation is
+/// step-free (U.1's check: |`q_a` + K theta| at most 3.2e-14 rad over the
+/// run at h / 4).  The tier is invariance (the gears' turns, the arm's and
+/// every world quantity the same moved, turned and translated); the derive
+/// is what `red_check` holds of a red case, the gears' turns at the
+/// table's rows and half way between, each within the turn a residual of
+/// `newton_tol` makes over the time read, `newton_tol` t^2 / I.  Red until
+/// the coupling runs (`RED`).
+struct CouplingArm;
+
+impl CouplingArm {
+    /// (rho, K, the arm's table, the times read).
+    fn setting(scene: &Json) -> (f64, f64, Vec<(f64, f64)>, Vec<f64>) {
+        let c = Coupling::named(scene, "mesh").joins("Pinion", "Gear");
+        assert!(
+            c.efficiency >= 1.0 && c.backlash <= 0.0,
+            "an ideal mesh, no backlash"
+        );
+        for g in ["Pinion", "Gear"] {
+            assert_eq!(st(body(scene, g), "parent"), "Arm", "{g} on the arm");
+            assert!(
+                dot(axis_of(scene, g), axis_of(scene, "Arm")).abs() >= 1.0 - 1e-12,
+                "{g}'s axis parallel to the arm's"
+            );
+            assert!(
+                body(scene, g).get("com").is_none_or(|c| norm(v3(c)) <= 0.0),
+                "{g}'s centre of mass on its axis"
+            );
+        }
+        let (ia, ib) = (hinge_inertia(scene, "Pinion"), hinge_inertia(scene, "Gear"));
+        let rho = c.rho;
+        let k = (ia + rho * ib) / (ia + rho * rho * ib);
+        let rows = angle_rows(scene, "Arm").expect("the arm's table");
+        assert!(
+            rows[0].0.abs() <= 0.0 && rows[0].1.abs() <= 0.0,
+            "the table starts at the pose"
+        );
+        let mut times = Vec::new();
+        for w in rows.windows(2) {
+            times.extend([0.5 * (w[0].0 + w[1].0), w[1].0]);
+        }
+        assert!(
+            times[times.len() - 1] <= num(path(scene, &["scenario", "duration"])),
+            "the run reaches the table's last row"
+        );
+        (rho, k, rows, times)
+    }
+}
+
+impl Case for CouplingArm {
+    fn name(&self) -> &'static str {
+        "coupling_arm"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Invariance]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (rho, k, rows, times) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let x: Vec<f64> = rows.iter().map(|r| r.0).collect();
+        let y: Vec<f64> = rows.iter().map(|r| r.1).collect();
+        let (ia, ib) = (hinge_inertia(scene, "Pinion"), hinge_inertia(scene, "Gear"));
+        times
+            .iter()
+            .flat_map(|&t| {
+                let th = common::interp(t, &x, &y);
+                [
+                    Expected {
+                        quantity: label(format!(
+                            "pinion's turn on the arm at {t} s, -K theta (rad)"
+                        )),
+                        value: -k * th,
+                        tol: tol * t * t / ia,
+                    },
+                    Expected {
+                        quantity: label(format!(
+                            "gear's turn on the arm at {t} s, -rho K theta (rad)"
+                        )),
+                        value: -rho * k * th,
+                        tol: tol * t * t / ib,
+                    },
+                ]
+            })
+            .collect()
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (.., times) = Self::setting(&out.run.scene);
+        let (qa, qb) = (out.run.dof("q", "Pinion"), out.run.dof("q", "Gear"));
+        times
+            .iter()
+            .flat_map(|&t| {
+                let i = frame_at(out, t);
+                [qa[i], qb[i]]
+            })
+            .collect()
+    }
+}
+
+// tendons.couplings[] = [{"name": "spur", "body_a": "Pinion", "body_b": "Gear", "ratio": rho_1,
+// "efficiency": eta, "backlash": 0}, {"name": "rack", "body_a": "Gear", "body_b": "Load",
+// "pitch_radius_a": r_d}], refused today naming tendons.couplings (RED).
+/// Q.0's row 13, "a two-gear hoist" (rung Q.2's `gear_hoist`, rung U.1:
+/// `coupling_hoist`, a convergence and an energy case): `Pinion`, a hinge
+/// driven by a motor held at its `torque_limit` T (its line's torque above
+/// the limit over the whole run, held, so the torque is T: `solver.rs`'s
+/// motor, "past the limit it is the limit"), drives `Gear` through `spur`
+/// (`rho_1`, a reduction, efficiency eta < 1), and `Gear` lifts `Load`, m, on a
+/// vertical slide through `rack` (its drum's pitch radius `r_d`, an ideal
+/// mesh).  Lifting, the power goes from the pinion to the load, so the
+/// spur's loss is c `rho_1` `lam_1` on the pinion (c = 1 / eta - 1): with every
+/// inertia carried to the pinion,
+///
+///   T = `I_a` alpha + (`rho_1` / eta) (`I_b` `rho_1` alpha + `r_d` m (g + `r_d` `rho_1` alpha)),
+///
+///   alpha = (T - `rho_1` m g `r_d` / eta) / (`I_a` + `rho_1`^2 (`I_b` + m `r_d`^2) / eta),
+///
+/// **a constant acceleration**, the load's a = `r_d` `rho_1` alpha (0.70014
+/// m/s^2 at the scene's numbers; the loss divides the load's inertia and
+/// weight by eta).  From rest, at T the end:
+///
+/// - the load's lift a T^2 / 2 and the pinion's turn alpha T^2 / 2;
+/// - the spur's loss to T, c `rho_1` `lam_1` theta(T), `lam_1` = `I_b` `rho_1` alpha +
+///   `r_d` m (g + a) the spur's torque on the gear (constant), booked in
+///   the energy record's `slide` (U.0's section 6).
+///
+/// The step.  The acceleration is constant, so backward Euler's rates are
+/// exact and each position's error is exactly its acceleration times h T /
+/// 2 (the capstan's form, D = 0); the loss is a constant force times the
+/// pinion's turn, the same.  Each is held to twice it.  The energy tier
+/// holds `slide` to the loss's booking at every frame.  U.1's check: the
+/// lift's errors 8.752e-05, 4.376e-05, 2.188e-05 m, ratios 2.  Red until
+/// the coupling runs (`RED`).
+struct CouplingHoist;
+
+impl CouplingHoist {
+    /// (`rho_1`, `r_d`, c, alpha, a, `lam_1`, T).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn setting(scene: &Json) -> (f64, f64, f64, f64, f64, f64, f64) {
+        let spur = Coupling::named(scene, "spur").joins("Pinion", "Gear");
+        let rack = Coupling::named(scene, "rack").joins("Gear", "Load");
+        assert!(
+            spur.efficiency < 1.0 && spur.backlash <= 0.0,
+            "the spur loses, no backlash"
+        );
+        assert!(
+            rack.efficiency >= 1.0 && rack.backlash <= 0.0,
+            "the rack is ideal"
+        );
+        let (rho, rd) = (spur.rho, rack.rho);
+        assert!(rho * rd > 0.0, "the motor's positive torque lifts");
+        let (rho, rd, c, eta) = (rho.abs(), rd.abs(), spur.loss(), spur.efficiency);
+        let (m, g) = lifted(scene, "Load");
+        let (ts, w0, limit) = motor_line(scene, "Pinion");
+        let tq = limit.expect("the motor at its torque_limit");
+        let (ia, ib) = (hinge_inertia(scene, "Pinion"), hinge_inertia(scene, "Gear"));
+        let alpha = (tq - rho * m * g * rd / eta) / (ia + rho * rho * (ib + m * rd * rd) / eta);
+        assert!(alpha > 0.0, "the motor lifts the load");
+        let t = num(path(scene, &["scenario", "duration"]));
+        assert!(
+            ts * (1.0 - alpha * t / w0) > tq,
+            "the line's torque above the limit to the end"
+        );
+        let a = rd * rho * alpha;
+        (rho, rd, c, alpha, a, ib * rho * alpha + rd * m * (g + a), t)
+    }
+}
+
+impl Case for CouplingHoist {
+    fn name(&self) -> &'static str {
+        "coupling_hoist"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence, Tier::Energy]
+    }
+    fn dissipations(&self) -> &'static [&'static str] {
+        &["slide"]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (rho, _, c, alpha, a, lam, t) = Self::setting(scene);
+        vec![
+            Expected {
+                quantity: "load's lift, a T^2 / 2 (m)",
+                value: a * t * t / 2.0,
+                tol: a * h * t,
+            },
+            Expected {
+                quantity: "pinion's turn, alpha T^2 / 2 (rad)",
+                value: alpha * t * t / 2.0,
+                tol: alpha * h * t,
+            },
+            Expected {
+                quantity: "spur's loss to T, c rho_1 lam_1 alpha T^2 / 2 (J)",
+                value: c * rho * lam * alpha * t * t / 2.0,
+                tol: c * rho * lam * alpha * h * t,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        vec![
+            *out.run.dof("q", "Load").last().unwrap(),
+            *out.run.dof("q", "Pinion").last().unwrap(),
+            *ecol(&out.run, "slide").last().unwrap(),
+        ]
+    }
+}
+
+// tendons.couplings[] = [{"name": "worm", "body_a": "Worm", "body_b": "Wheel", "ratio": rho,
+// "efficiency": eta}, {"name": "rack", "body_a": "Wheel", "body_b": "Load", "pitch_radius_a":
+// r_d}], eta < 1/2 making it self-locking; refused today naming tendons.couplings (RED).
+/// Q.0's row 15, "a worm drive that will not back-drive" (rung Q.2's
+/// `worm_hold`, rung U.1: `coupling_worm`, a static case): `Worm`, a hinge
+/// with a motor (stall torque `T_s`, no-load speed `w0`, its duty u on, then
+/// 0), drives `Wheel` through `worm` (rho, a 32-tooth wheel's 1/32, efficiency
+/// eta = 0.4), and `Wheel` lifts `Load`, m, through `rack` (`r_d`, ideal).  The
+/// load's moment at the wheel is `M_d` = m g `r_d`.
+///
+/// - Lifting, steady: the worm's torque is `M_w` = rho `M_d` / eta, its speed on
+///   the motor's line w = `w0` (1 - `M_w` / (`T_s` |u|)), the load lifting at
+///   `r_d` rho w.
+/// - Motor off: the load would drive the wheel, and the share reaching the
+///   worm is 2 - 1 / eta = -0.5: not positive, so the mesh's loss holds the
+///   load with the worm free (U.0's section 5: c = 1.5, the friction's bound
+///   c rho lam covers the transmitted rho lam).  **The wheel's drift is 0,
+///   the load's speed 0, the worm's motor torque 0** (at rest the line
+///   gives none, and a brake is not what holds it: lowering would take
+///   rho `M_d` (1 / eta - 2) on the worm).
+///
+/// Two guards from the scene: eta < 1/2 (else the case is not this
+/// mechanism), and `I_w` > (c - 1) rho^2 (`I_wheel` + m `r_d`^2): U.0's verify's
+/// note 2, with c > 1 a worm coasting forward with its motor off has a
+/// second solution (the load driving it, Painleve's) when its inertia is
+/// under that; above it the coast-down is unique and ends in the lock.
+///
+/// Static.  The lift is read half way through the duty's on-stretch, the
+/// hold over the hold's second half.  The lift's approach is the motor's
+/// time constant tau = M `w0` / (`T_s` |u|), M = `I_w` + rho^2 (`I_wheel` + m
+/// `r_d`^2) / eta; the speed it leaves at the read, w (1 + h / tau)^-n, is
+/// asserted under a tenth of the speed's tolerance.  Tolerances: the static
+/// tier's `newton_tol` (a force on the load) carried onto each quantity,
+/// its moment `r_d` `newton_tol` at the wheel, rho / eta of it at the worm,
+/// that over the line's slope `T_s` |u| / `w0` in the worm's speed; the hold's
+/// drift the turn that moment makes over the half, `r_d` `newton_tol` T^2 /
+/// (`I_wheel` + m `r_d`^2), the load's speed `newton_tol` T / m.  Red until the
 /// coupling runs (`RED`).
-struct WormHold;
+struct CouplingWorm;
 
 /// The worm's numbers, read from the scene.
 struct Worm {
     c: Coupling,
-    r: f64,
+    rd: f64,
     m: f64,
-    mg: f64,
-    ea: f64,
-    /// `T_s` |u| while on.
+    g: f64,
+    /// `T_s` |u| while on, and the line's `w0`.
     torque: f64,
     w0: f64,
     /// When the duty turns to 0, and the run's end.
@@ -8131,14 +8591,19 @@ struct Worm {
 
 impl Worm {
     #[expect(
-        clippy::many_single_char_names,
         clippy::float_cmp,
-        reason = "the derivation's quantities, named as in the doc; a duty table's rows read as \
-                  written, compared as the same numbers"
+        clippy::many_single_char_names,
+        reason = "a duty table's rows read as written, compared as the same numbers; the \
+                  derivation's quantities, named as in the doc"
     )]
     fn of(scene: &Json) -> Worm {
-        let c = Coupling::of(scene);
-        assert_eq!((c.a.as_str(), c.b.as_str()), ("Worm", "Wheel"));
+        let c = Coupling::named(scene, "worm").joins("Worm", "Wheel");
+        let rack = Coupling::named(scene, "rack").joins("Wheel", "Load");
+        assert!(
+            rack.efficiency >= 1.0 && rack.backlash <= 0.0 && c.backlash <= 0.0,
+            "the rack ideal, no backlash"
+        );
+        assert!(c.rho * rack.rho > 0.0, "the motor's positive duty lifts");
         let drives = arr(path(scene, &["drives"]));
         assert_eq!(drives.len(), 1, "one drive, the worm's motor");
         let d = &drives[0];
@@ -8153,60 +8618,75 @@ impl Worm {
         let u = duty[0].1;
         let on = duty.iter().take_while(|r| r.1 == u).count();
         assert!(
-            u != 0.0 && on >= 2 && duty[on..].iter().all(|r| r.1 == 0.0),
-            "the duty on at u, then off"
+            u > 0.0 && on >= 2 && duty[on..].iter().all(|r| r.1 == 0.0),
+            "the duty on at u > 0, then off"
         );
-        let (r, m, mg, ea) = drum_line(scene, "Wheel");
+        let (m, g) = lifted(scene, "Load");
         Worm {
             c,
-            r,
+            rd: rack.rho.abs(),
             m,
-            mg,
-            ea,
-            torque: num(path(d, &["stall_torque"])) * u.abs(),
+            g,
+            torque: num(path(d, &["stall_torque"])) * u,
             w0: num(path(d, &["noload_speed"])),
             off: duty[on].0,
             end: num(path(scene, &["scenario", "duration"])),
         }
     }
 
-    /// (`M_d`, `M_w`, the worm's speed) lifting.
-    fn lifting(&self) -> (f64, f64, f64) {
-        let m_d = drum_moment(self.r, self.mg, self.ea);
-        let m_w = m_d / (self.c.ratio * self.c.efficiency);
+    /// The wheel's side's inertia, `I_wheel` + m `r_d`^2.
+    fn wheel_side(&self, scene: &Json) -> f64 {
+        hinge_inertia(scene, "Wheel") + self.m * self.rd * self.rd
+    }
+
+    /// (`M_w`, w) lifting.
+    fn lifting(&self) -> (f64, f64) {
+        let m_w = self.c.rho.abs() * self.m * self.g * self.rd / self.c.efficiency;
         let w = self.w0 * (1.0 - m_w / self.torque);
         assert!(w > 0.0, "the motor lifts the load");
-        (m_d, m_w, w)
+        (m_w, w)
     }
 
     /// The times read: the lift (half way through the on-stretch) and the
-    /// hold's second half.
+    /// hold's second half's start.
     fn times(&self) -> (f64, f64) {
         (self.off / 2.0, self.off + (self.end - self.off) / 2.0)
     }
 }
 
-impl Case for WormHold {
+impl Case for CouplingWorm {
     fn name(&self) -> &'static str {
-        "worm_hold"
+        "coupling_worm"
     }
     fn tiers(&self) -> &'static [Tier] {
         &[Tier::Static]
     }
-    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let wo = Worm::of(scene);
-        let back = wo.c.back_efficiency();
+        let (rho, eta, c) = (wo.c.rho.abs(), wo.c.efficiency, wo.c.loss());
         assert!(
-            wo.c.efficiency < 0.5 && back < 0.0,
-            "the back-drive criterion eta < 1/2: eta = {}, 2 - 1 / eta = {back}",
-            wo.c.efficiency
+            eta < 0.5 && wo.c.back_share() < 0.0,
+            "the back-drive criterion eta < 1/2: eta = {eta}, 2 - 1 / eta = {}",
+            wo.c.back_share()
+        );
+        let (i_w, side) = (hinge_inertia(scene, "Worm"), wo.wheel_side(scene));
+        assert!(
+            i_w > (c - 1.0) * rho * rho * side,
+            "the worm's inertia {i_w} over (c - 1) rho^2 (I_wheel + m r_d^2) = {}: one coast-down",
+            (c - 1.0) * rho * rho * side
         );
         let tol = newton_tol_of(scene);
-        let (_, m_w, w) = wo.lifting();
-        let n = wo.c.ratio;
-        let torque_tol = wo.r * tol / (n * wo.c.efficiency);
+        let (m_w, w) = wo.lifting();
+        let torque_tol = wo.rd * tol * rho / eta;
         let speed_tol = torque_tol * wo.w0 / wo.torque;
-        let (_, hold) = wo.times();
+        let (lift, hold) = wo.times();
+        let tau = (i_w + rho * rho * side / eta) * wo.w0 / wo.torque;
+        let (_, unsettled) = approach(tau, lift, h);
+        assert!(
+            w * unsettled < speed_tol / 10.0,
+            "the lift has settled at {lift} s: {} rad/s left",
+            w * unsettled
+        );
         let span = wo.end - hold;
         vec![
             Expected {
@@ -8215,36 +8695,38 @@ impl Case for WormHold {
                 tol: speed_tol,
             },
             Expected {
-                quantity: "worm's torque lifting, M_d / (n eta) (N m)",
+                quantity: "worm's torque lifting, rho M_d / eta (N m)",
                 value: m_w,
                 tol: torque_tol,
             },
             Expected {
-                quantity: "load's lift speed, r_d (w / n)(1 + m g / EA) (m/s)",
-                value: wo.r * w / n * (1.0 + wo.mg / wo.ea),
-                tol: wo.r * speed_tol / n + tol * wo.r / wo.m,
+                quantity: "load's lift speed, r_d rho w (m/s)",
+                value: wo.rd * rho * w,
+                tol: wo.rd * rho * speed_tol + h * tol / wo.m,
             },
             Expected {
                 quantity: "wheel's drift motor off, 0 since 2 - 1 / eta < 0 (rad)",
                 value: 0.0,
-                tol: tol * wo.r * span * span / hinge_inertia(scene, "Wheel"),
+                tol: wo.rd * tol * span * span / side,
+            },
+            Expected {
+                quantity: "load's speed motor off, held (m/s)",
+                value: 0.0,
+                tol: tol * span / wo.m,
+            },
+            Expected {
+                quantity: "worm's motor torque motor off, held by the mesh (N m)",
+                value: 0.0,
+                tol: torque_tol,
             },
         ]
     }
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a frame's index, a positive integer"
-    )]
     fn read(&self, out: &Out) -> Vec<f64> {
         let sc = &out.run.scene;
         let wo = Worm::of(sc);
         let (lift, hold) = wo.times();
         let rate = out.run.rate();
-        let (i, j) = (
-            (lift * rate).round() as usize,
-            (hold * rate).round() as usize,
-        );
+        let (i, j) = (frame_at(out, lift), frame_at(out, hold));
         let last = out.run.t.len() - 1;
         let (worm, wheel, load) = (
             out.run.dof("q", "Worm"),
@@ -8252,173 +8734,252 @@ impl Case for WormHold {
             out.run.dof("q", "Load"),
         );
         let (shape, torque) = &out.traj["motor_torque"];
+        let k = body_index(sc, "Worm");
         vec![
-            ((worm[i + 1] - worm[i - 1]) * rate / 2.0).abs(),
-            torque[i * shape[1] + body_index(sc, "Worm")].abs(),
+            (worm[i + 1] - worm[i - 1]) * rate / 2.0,
+            torque[i * shape[1] + k],
             (load[i + 1] - load[i - 1]) * rate / 2.0,
             wheel[last] - wheel[j],
+            *out.run.dof("v", "Load").last().unwrap(),
+            torque[last * shape[1] + k],
         ]
     }
 }
 
-// The proposal (the section's head): tendons.couplings[] = {"body_a": "Driver", "body_b": "Driven",
-// "ratio": n, "efficiency": 1, "backlash": b}, b the play at the driver, centred at the scene's
-// pose; refused today naming tendons.couplings (RED).
-/// Q.0's row 16 (rung Q.2), "gears reversing through their backlash":
-/// `Driver`, a driven hinge on an angle table, forward at `w_1` to `th_1`,
-/// then back at `w_2` to `th_end`, held; `Driven`, a hinge with a constant
-/// friction torque `M_f` (`tendons.joints[]` `drag`) and inertia I about its
-/// axis, coupled with ratio n and backlash b (at the driver, the band
-/// centred at the scene's pose).  The teeth touch when `th_a` - n `th_b` = +-b
-/// / 2, so:
+// tendons.couplings[] = {"name": "rack", "body_a": "Pinion", "body_b": "Load", "pitch_radius_a":
+// r, "efficiency": eta}, 1/2 < eta < 1; refused today naming tendons.couplings (RED).
+/// A load that back-drives its gear (rung U.1, `coupling_backdrive`, a
+/// convergence case): `Load`, m, on a vertical slide, meshes through
+/// `rack` (pitch radius r, efficiency eta = 0.7) with `Pinion`, a free hinge
+/// of inertia `I_a`, and falls from rest.  The power goes from the load to
+/// the pinion, so of the torque r |lam| the mesh puts on the pinion its
+/// loss takes c r |lam| (U.0's section 5): the pinion gets (2 - 1 / eta) of
+/// it, `I_a` theta'' = (2 - 1 / eta) r |lam|, while the load's m a = m g -
+/// |lam| and a = r theta''.  So the load **lowers at**
 ///
-/// - the driven starts when the driver has crossed half the band, at t = b
-///   / (2 `w_1`);
-/// - at the turn the driven stands at (`th_1` - b/2) / n, and coasts on, its
-///   rate `w_1` / n stopped by the drag over the angle `th_c` = I (`w_1` /
-///   n)^2 / (2 `M_f`);
-/// - **the dead angle**: the driver crosses the band back, and the driven
-///   stands still, until it reaches `th_1` - b + n `th_c` (Q.0's `th_1` - b,
-///   0.95 rad, less the coast's n `th_c` at the driver), **the dead time**
-///   (b - n `th_c`) / `w_2` after the turn: b / w, the band over the driver's
-///   speed, with no coast;
-/// - at the end the driven stands at (`th_end` + b/2) / n, less its coast
-///   from `w_2` / n.
+///   a = m g / (m + `I_a` / ((2 - 1 / eta) r^2)),
 ///
-/// Static (each a kinematic position or a time read at a frame).  The
-/// teeth meet and part at a step's end, so each event is resolved to a step
-/// h: a driven angle within its rate's travel over a step (`w_1` / n or
-/// `w_2` / n, times h; the coast, under a step at the scene's numbers, is
-/// inside it and is carried in the value), a time within a frame and a step,
-/// the driver's angle within its speed over the two.  Red until the coupling
-/// runs (`RED`).
-struct BacklashReversal;
+/// a constant acceleration, the pinion's inertia seen at the load divided
+/// by the back share 2 - 1 / eta (0.5714 here; 5.7706 m/s^2 against the
+/// ideal mesh's 7.0071).  At eta <= 1/2 the share is not positive and the
+/// load holds (`coupling_worm`); the derivation asserts 1/2 < eta < 1.
+/// From rest, at T the end:
+///
+/// - the load's fall a T^2 / 2;
+/// - the mesh's loss to T, c |lam| a T^2 / 2 (the friction c r |lam| on the
+///   pinion over its turn, the fall over r), |lam| = m (g - a), booked in
+///   `slide`.
+///
+/// The step: a constant acceleration, the error exactly a h T / 2 and c
+/// |lam| a h T / 2 (D = 0), each held to twice it.  With c < 1 the step's
+/// branch is unique (U.0's verify's note 2 needs c > 1).  U.1's check: the
+/// fall's errors 4.328e-04, 2.164e-04, 1.082e-04 m, ratios 2.  Red until the
+/// coupling runs (`RED`).
+struct CouplingBackdrive;
 
-/// The reversal's numbers: (n, b, I, `M_f`, `w_1`, `th_1`, the turn's time,
-/// `w_2`, `th_end`, the end's time).
-struct Reversal {
-    n: f64,
-    b: f64,
-    inertia: f64,
-    m_f: f64,
-    w1: f64,
-    th1: f64,
-    t1: f64,
-    w2: f64,
-    th_end: f64,
-    t_end: f64,
-}
-
-impl Reversal {
-    fn of(scene: &Json) -> Reversal {
-        let c = Coupling::of(scene);
-        assert_eq!((c.a.as_str(), c.b.as_str()), ("Driver", "Driven"));
-        assert!(c.backlash > 0.0, "a backlash");
-        let rows = angle_rows(scene, "Driver").expect("the driver's table");
-        assert_eq!(rows.len(), 3, "out and back");
-        let (r0, r1, r2) = (rows[0], rows[1], rows[2]);
-        assert!(r0.1.abs() <= 0.0, "from the scene's pose");
-        let joints = arr(path(scene, &["tendons", "joints"]));
-        assert_eq!(joints.len(), 1, "the driven's drag");
-        assert_eq!(st(&joints[0], "body"), "Driven");
-        let w1 = (r1.1 - r0.1) / (r1.0 - r0.0);
-        let w2 = (r2.1 - r1.1) / (r2.0 - r1.0);
-        assert!(w1 > 0.0 && w2 < 0.0, "forward, then back");
+impl CouplingBackdrive {
+    /// (a, c |lam|, T).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn setting(scene: &Json) -> (f64, f64, f64) {
+        let c = Coupling::named(scene, "rack").joins("Pinion", "Load");
+        let share = c.back_share();
         assert!(
-            r1.1 - r2.1 > c.backlash,
-            "the return crosses the band and drives the driven back"
+            share > 0.0 && c.efficiency < 1.0 && c.backlash <= 0.0,
+            "1/2 < eta < 1, no backlash: it back-drives, with a loss"
         );
-        Reversal {
-            n: c.ratio,
-            b: c.backlash,
-            inertia: hinge_inertia(scene, "Driven"),
-            m_f: num(path(&joints[0], &["drag"])),
-            w1,
-            th1: r1.1,
-            t1: r1.0,
-            w2: -w2,
-            th_end: r2.1,
-            t_end: r2.0,
-        }
-    }
-
-    /// The coast at a driven rate w: I w^2 / (2 `M_f`).
-    fn coast(&self, w: f64) -> f64 {
-        self.inertia * w * w / (2.0 * self.m_f)
+        let (m, g) = lifted(scene, "Load");
+        let r = c.rho.abs();
+        let a = m * g / (m + hinge_inertia(scene, "Pinion") / (share * r * r));
+        (
+            a,
+            c.loss() * m * (g - a),
+            num(path(scene, &["scenario", "duration"])),
+        )
     }
 }
 
-impl Case for BacklashReversal {
+impl Case for CouplingBackdrive {
     fn name(&self) -> &'static str {
-        "backlash_reversal"
+        "coupling_backdrive"
     }
     fn tiers(&self) -> &'static [Tier] {
-        &[Tier::Static]
+        &[Tier::Convergence]
     }
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
-        let rv = Reversal::of(scene);
-        let duration = num(path(scene, &["scenario", "duration"]));
-        assert!(duration > rv.t_end, "the end is held");
-        let dt = 1.0 / num(path(scene, &["scenario", "output_rate"]));
-        let th_c = rv.coast(rv.w1 / rv.n);
-        let resume = rv.th1 - rv.b + rv.n * th_c;
-        assert!(
-            resume < rv.th1 && resume > rv.th_end,
-            "the driven resumes on the way back"
-        );
+        let (a, loss, t) = Self::setting(scene);
         vec![
             Expected {
-                quantity: "driven's start, b / (2 w_1) (s)",
-                value: rv.b / (2.0 * rv.w1),
-                tol: dt + h,
+                quantity: "load's fall, a T^2 / 2, a with the back share 2 - 1 / eta (m)",
+                value: a * t * t / 2.0,
+                tol: a * h * t,
             },
             Expected {
-                quantity: "driven at the turn, (th_1 - b/2) / n + its coast (rad)",
-                value: (rv.th1 - rv.b / 2.0) / rv.n + th_c,
-                tol: rv.w1 / rv.n * h,
-            },
-            Expected {
-                quantity: "dead angle's end at the driver, th_1 - b + n th_c (rad)",
-                value: resume,
-                tol: rv.w2 * (dt + h),
-            },
-            Expected {
-                quantity: "dead time after the turn, (b - n th_c) / w_2 (s)",
-                value: (rv.b - rv.n * th_c) / rv.w2,
-                tol: dt + h,
-            },
-            Expected {
-                quantity: "driven at the end, (th_end + b/2) / n less its coast (rad)",
-                value: (rv.th_end + rv.b / 2.0) / rv.n - rv.coast(rv.w2 / rv.n),
-                tol: rv.w2 / rv.n * h,
+                quantity: "mesh's loss to T, c |lam| a T^2 / 2 (J)",
+                value: loss * a * t * t / 2.0,
+                tol: loss * a * h * t,
             },
         ]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let rv = Reversal::of(&out.run.scene);
-        let t = &out.run.t;
-        let q = out.run.dof("q", "Driven");
-        let driver = |time: f64| {
-            let rows = angle_rows(&out.run.scene, "Driver").expect("the driver's table");
-            let x: Vec<f64> = rows.iter().map(|r| r.0).collect();
-            let y: Vec<f64> = rows.iter().map(|r| r.1).collect();
-            common::interp(time, &x, &y)
-        };
-        let moved = |from: usize, sign: f64| {
-            (from + 1..q.len())
-                .find(|&i| sign * (q[i] - q[i - 1]) > 0.0)
-                .expect("the driven moves")
-        };
-        let start = moved(0, 1.0);
-        let turn = t.iter().position(|&x| x >= rv.t1).expect("the turn");
-        // the driven at rest after its coast: the last frame before it moves back
-        let back = moved(turn, -1.0);
         vec![
-            t[start - 1],
-            q[back - 1],
-            driver(t[back - 1]),
-            t[back - 1] - rv.t1,
-            q[q.len() - 1],
+            -*out.run.dof("q", "Load").last().unwrap(),
+            *ecol(&out.run, "slide").last().unwrap(),
+        ]
+    }
+}
+
+// tendons.couplings[] = [{"name": "first", "body_a": "A", "body_b": "B", "ratio": rho_1,
+// "efficiency": eta_1}, {"name": "second", "body_a": "B", "body_b": "C", "pitch_radius_a": r_B,
+// "pitch_radius_b": r_C, "efficiency": eta_2}], refused today naming tendons.couplings (RED).
+/// A train of three gears (rung U.1, `coupling_train`, a convergence case:
+/// goal-v1.12.0's item 3, "a gear train of three"): `A`, a hinge with a
+/// motor on its line (k = `T_s` / `w0`), drives `B` through `first` (`rho_1`,
+/// typed, `eta_1`), and `B` drives `C` through `second` (`rho_2` = -`r_B` / `r_C`, an
+/// external mesh, derived from the pitch radii: ruling 2 (a)); `C` carries
+/// a drag `M_f`.  The power flows A to B to C, so each stage's loss is on
+/// its driver: with |`lam_2`| = `I_C` |`alpha_C`| + `M_f` and |`lam_1`| = `I_B` |`alpha_B`| +
+/// |`rho_2`| |`lam_2`| / `eta_2`,
+///
+///   M `alpha_A` = `T_s` - k `w_A` - |`rho_1` `rho_2`| `M_f` / (`eta_1` `eta_2`),
+///   M = `I_A` + `rho_1`^2 `I_B` / `eta_1` + (`rho_1` `rho_2`)^2 `I_C` / (`eta_1` `eta_2`),
+///
+/// each inertia carried to A through the stages before it with their
+/// efficiencies (the textbook's train value and train efficiency, the
+/// product of the stages' ratios and of their efficiencies, here with
+/// the inertias that make it a transient).  From rest A approaches
+/// `w_ss` = (`T_s` - |`rho_1` `rho_2`| `M_f` / (`eta_1` `eta_2`)) / k at tau = M / k
+/// ([`approach`]); at T, the end:
+///
+/// - **the output speed, |`rho_1` `rho_2`| `w_A`(T)**: C's speed, the product of
+///   the ratios times the input's;
+/// - the input torque, A's motor, `T_s` - k `w_A`(T);
+/// - **the output torque, the product of the efficiencies**: the torque
+///   the train delivers to C (`second`'s `lam_2`), `eta_1` `eta_2` (`T_A` - (`I_A` +
+///   `rho_1`^2 `I_B` / `eta_1`) `alpha_A`) / |`rho_1` `rho_2`|, the input torque less
+///   what A and B take to accelerate, times `eta_1` `eta_2` over the train's
+///   value (equal to `I_C` |`alpha_C`| + `M_f`, C's own balance; in steady running
+///   `M_f` = `eta_1` `eta_2` `T_A` / |`rho_1` `rho_2`|).
+///
+/// The step: as the rack's ([`CouplingRack`]), backward Euler's answer
+/// is the same closed form in (1 + h / tau)^-(T / h), each held to twice
+/// its error at the step, the ratio predicted first order
+/// ([`first_order`]; D h / C of order h / tau, 0.0084 here).  U.1's check:
+/// C's speed's errors -3.451e-02, -1.727e-02, -8.637e-03 rad/s, ratios
+/// 1.9986, 1.9993.  Red until the coupling runs (`RED`).
+struct CouplingTrain;
+
+/// The train's numbers: |`rho_1` `rho_2`|, `eta_1`, (`I_A`, `I_B`), `rho_1`, k,
+/// `w_ss`, tau, T.
+struct Train {
+    p: f64,
+    eta1: f64,
+    eta2: f64,
+    i_a: f64,
+    i_b: f64,
+    rho1: f64,
+    ts: f64,
+    k: f64,
+    w_ss: f64,
+    tau: f64,
+    t: f64,
+}
+
+impl Train {
+    fn of(scene: &Json) -> Train {
+        let first = Coupling::named(scene, "first").joins("A", "B");
+        let second = Coupling::named(scene, "second").joins("B", "C");
+        assert!(
+            first.backlash <= 0.0 && second.backlash <= 0.0,
+            "no backlash"
+        );
+        let joints = arr(path(scene, &["tendons", "joints"]));
+        assert_eq!(joints.len(), 1, "C's drag");
+        assert_eq!(st(&joints[0], "body"), "C");
+        let m_f = num(path(&joints[0], &["drag"]));
+        let (ts, w0, limit) = motor_line(scene, "A");
+        assert!(limit.is_none(), "the motor on its line, no limit");
+        let (e1, e2) = (first.efficiency, second.efficiency);
+        let (rho1, p) = (first.rho, (first.rho * second.rho).abs());
+        let (i_a, i_b, i_c) = (
+            hinge_inertia(scene, "A"),
+            hinge_inertia(scene, "B"),
+            hinge_inertia(scene, "C"),
+        );
+        let k = ts / w0;
+        let mm = i_a + rho1 * rho1 * i_b / e1 + p * p * i_c / (e1 * e2);
+        let w_ss = (ts - p * m_f / (e1 * e2)) / k;
+        assert!(w_ss > 0.0, "the motor turns the train against C's drag");
+        Train {
+            p,
+            eta1: e1,
+            eta2: e2,
+            i_a,
+            i_b,
+            rho1,
+            ts,
+            k,
+            w_ss,
+            tau: mm / k,
+            t: num(path(scene, &["scenario", "duration"])),
+        }
+    }
+
+    /// (C's speed, A's torque, C's mesh torque) at T, the share left of the
+    /// approach `share` (the continuous one or backward Euler's).
+    fn at(&self, share: f64) -> [f64; 3] {
+        let w_a = self.w_ss * (1.0 - share);
+        let alpha = self.w_ss / self.tau * share;
+        let t_a = self.ts - self.k * w_a;
+        let m_in = self.i_a + self.rho1 * self.rho1 * self.i_b / self.eta1;
+        [
+            self.p * w_a,
+            t_a,
+            self.eta1 * self.eta2 * (t_a - m_in * alpha) / self.p,
+        ]
+    }
+}
+
+impl Case for CouplingTrain {
+    fn name(&self) -> &'static str {
+        "coupling_train"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let tr = Train::of(scene);
+        let err = |k: usize, h: f64| {
+            let (e, d) = approach(tr.tau, tr.t, h);
+            tr.at(d)[k] - tr.at(e)[k]
+        };
+        let names = [
+            "C's speed at T, |rho_1 rho_2| w_A (rad/s)",
+            "A's motor torque at T, T_s - k w_A (N m)",
+            "C's mesh torque at T, eta_1 eta_2 (T_A - M_in alpha_A) / |rho_1 rho_2| (N m)",
+        ];
+        let (e, _) = approach(tr.tau, tr.t, h);
+        let value = tr.at(e);
+        (0..3)
+            .map(|k| {
+                first_order(names[k], |h| err(k, h), h);
+                Expected {
+                    quantity: names[k],
+                    value: value[k],
+                    tol: 2.0 * err(k, h).abs(),
+                }
+            })
+            .collect()
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let (shape, torque) = &out.traj["motor_torque"];
+        vec![
+            out.run.dof("v", "C").last().unwrap().abs(),
+            torque[(shape[0] - 1) * shape[1] + body_index(sc, "A")],
+            coupling_force(out, "second").last().unwrap().abs(),
         ]
     }
 }
@@ -14929,7 +15490,7 @@ const CAPABILITIES: [&str; 11] = [
 /// capability (K.1's `REFUSED`, red within its own batch, is gone, its
 /// pattern not used again).
 // rung G.3b's RED (a case that ran and failed a row) emptied at J.3; rung Q.2: three columns, the
-// coupling's four; rung Q.3: the closed loop's five; rung Q.4: the screw joint's two (refused
+// coupling's four (rung U.1: renamed coupling_*, and three more, seven); rung Q.3: the closed loop's five; rung Q.4: the screw joint's two (refused
 // naming the kind, `screw`) and the torsion spring's two; rung Q.5: contact between patches' five,
 // the snap-fit's capability two of CAPABILITIES joined by " and " (it waits for both; the reader
 // refuses the first it meets, `scenario` before `tendons`); rung Q.6: a law between two coordinates'
@@ -14942,10 +15503,13 @@ const CAPABILITIES: [&str; 11] = [
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
-    ("gear_hoist", "the coupling", "tendons.couplings"),
-    ("rack_pinion", "the coupling", "tendons.couplings"),
-    ("worm_hold", "the coupling", "tendons.couplings"),
-    ("backlash_reversal", "the coupling", "tendons.couplings"),
+    ("coupling_rack", "the coupling", "tendons.couplings"),
+    ("coupling_backlash", "the coupling", "tendons.couplings"),
+    ("coupling_arm", "the coupling", "tendons.couplings"),
+    ("coupling_hoist", "the coupling", "tendons.couplings"),
+    ("coupling_worm", "the coupling", "tendons.couplings"),
+    ("coupling_backdrive", "the coupling", "tendons.couplings"),
+    ("coupling_train", "the coupling", "tendons.couplings"),
     ("fourbar", "the closed loop", "tendons.pins"),
     ("crank_slider", "the closed loop", "tendons.pins"),
     ("parallelogram", "the closed loop", "tendons.pins"),
