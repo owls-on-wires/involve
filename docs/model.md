@@ -1626,6 +1626,18 @@ note says so). Between two poses the routes are re-laid in sub-steps of
 at most `design.hinge_substep` (0.39269908169872414) rad of any body's
 turn.
 
+A closed loop (pins and slots) is closed at every pose: the joints its
+rows read that no drive gives follow the drives. At each sub-step,
+Newton on the loop's rows moves them from where the last sub-step left
+them, at most `solver.newton_max_default` (30) iterations, stopping when
+the largest gap stops falling; each direction is the run's own (LU, or
+the least-norm solve where the rows are singular or outnumber the free
+joints). A sub-step Newton cannot close within eps_p
+(`scene_bounds.PIN_GAP.high` (1e-6) m), or over which a joint it moves turns more
+than the sub-step allows beyond the drives' own turn, is halved, at most
+`solver.halvings` (8) times. A loop no drive's table or rate moves (a
+motor alone) is held at rest with its joints, under the motor's note.
+
 Each finding has a level:
 
 - REFUSE: the design cannot work as the model says. Enforced, a REFUSE
@@ -1728,6 +1740,26 @@ The classes, each with its rule:
   driven back from b the mesh passes `2 - 1 / efficiency` of the power,
   which is not positive there, so it locks in the drive's own direction.
   Regions `coupling NAME: rack axis` and `coupling NAME: self-locking`.
+- `pin` (REFUSE): a pin's two points, or a slot's point and its line,
+  left more than eps_p (`scene_bounds.PIN_GAP.high` (1e-6) m) apart by the closure
+  at a pose the drives give, or on the way to it from the pose before:
+  the drives over-constrain the loop (two joints of a one-joint linkage
+  driven by tables that disagree; the closure is then the least-squares
+  one) or drive it past its reach (a toggle pushed past straight). At
+  the first such pose; region `pin NAME` or `slot NAME`, its reason the
+  gap in millimetres and the pose's time.
+- `singular` (WARN): the first pose where a loop's rows, the columns of
+  the joints a drive gives removed, have a least singular value (a
+  hinge's column over the loop's span L, the largest distance at the
+  scene's pose from one of its joints to a pin's point) under sqrt(eps_p
+  / L): a dead point of the loop as its drives move it, the toggle at
+  straight, where the drive no longer moves the other joints and a run
+  takes least-norm steps (`loop_singular`, "The events"). A loop here is
+  the run's: the pins and slots joined by a joint their rows read. Its
+  region `loop PINS: JOINTS` names the loop's pins and slots and the
+  driven joints; the reason gives the pose's time, the value and the
+  bound. A loop with more rows than free joints is the `pin` class's, and
+  one no drive moves is not judged.
 - `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
   `design.mass_most` (1000) kg; mass over the mesh's volume outside
   `design.density_least` (50) to `design.density_most` (25000) kg/m^3;
@@ -1771,7 +1803,15 @@ and `tests/design/spring/above_solid`),
 `the_friction_a_sleeve_adds_is_mu_times_its_pressure`,
 `the_friction_a_sleeve_adds_to_its_bears_on_node_is_noted`,
 `a_rack_not_across_its_pinion_is_refused_by_the_coupling_class`,
-`a_self_locking_mesh_driven_from_its_b_side_is_warned_by_the_coupling_class`.
+`a_self_locking_mesh_driven_from_its_b_side_is_warned_by_the_coupling_class`,
+`each_ladder_loop_closes_to_its_closed_form_at_every_pose`,
+`a_loop_a_motor_alone_drives_is_held_at_rest`,
+`the_loops_and_their_measure_are_the_runs`,
+`a_pin_the_drives_leave_open_is_refused_at_the_first_pose_past_eps_p` (the
+fixture pair `tests/design/pin/open` and `tests/design/pin/closed`),
+`the_toggle_draws_singular_at_its_toggle_and_none_before_it` (the
+fixtures `tests/design/singular/toggle`, `tests/design/singular/near` and
+`tests/design/singular/short`).
 
 ## The events
 
