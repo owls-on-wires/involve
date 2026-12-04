@@ -105,6 +105,12 @@ pub struct Tendons {
     /// The couplings between two joint coordinates (rung U.2, 1.12.0): none
     /// when the section has no `couplings`.
     pub couplings: Vec<TendonCoupling>,
+    /// The pins closing a loop of the bodies' tree (rung W.2, 1.13.0): none
+    /// when the section has no `pins`.
+    pub pins: Vec<TendonPin>,
+    /// The slots closing a loop of the bodies' tree (rung W.2, 1.13.0):
+    /// none when the section has no `slots`.
+    pub slots: Vec<TendonSlot>,
     /// The step and its tolerances.
     pub settings: TendonSettings,
 }
@@ -135,6 +141,58 @@ pub struct TendonCoupling {
     pub efficiency: f64,
     /// Its dead band, in b's units (rad, or m on a slide), >= 0 (default 0).
     pub backlash: f64,
+}
+
+/// A pin (rung W.2, 1.13.0, goal-v1.13.0's item 3): a point of `body_a` and
+/// a point of `body_b`, each in its own body's frame, made one point in the
+/// plane normal to `axis` (declared in `body_a`'s frame, W.0's finding F3),
+/// which closes a loop of the bodies' tree as a cut joint does (Featherstone's
+/// chapter 8; the cut is the maker's, the pin they declare).  The scene is
+/// drawn closed: the two points meet at the scene's pose within
+/// [`crate::validate::PIN_GAP`], and the reader never moves a body to close
+/// it (the owner's ruling 4 (a) with (i)).  Its law (two rows, the reaction
+/// their multipliers) is the tendon mode's; until the step has it,
+/// `Model::new` refuses a pin by name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TendonPin {
+    /// Its name, unique among the pins and the slots.
+    pub name: String,
+    /// The first body, with a joint coordinate on its chain to the world.
+    pub body_a: String,
+    /// The pin's point in `body_a`'s frame (m).
+    pub point_a: [f64; 3],
+    /// The second body, another than `body_a`, with a joint coordinate on
+    /// its chain to the world.
+    pub body_b: String,
+    /// The pin's point in `body_b`'s frame (m).
+    pub point_b: [f64; 3],
+    /// The pin's axis in `body_a`'s frame, not zero (made unit by its
+    /// reader).
+    pub axis: [f64; 3],
+}
+
+/// A slot (rung W.2, 1.13.0): a point of `body_a` held on a line of
+/// `body_b` (through `line_point` along `line_dir`, both in `body_b`'s
+/// frame), in the one direction normal to the line and to `axis` (in
+/// `body_b`'s frame too, W.0's finding F3): a pin riding in a slot.  Drawn
+/// closed as a pin is: the point on the line at the scene's pose within
+/// [`crate::validate::PIN_GAP`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct TendonSlot {
+    /// Its name, unique among the pins and the slots.
+    pub name: String,
+    /// The body whose point rides in the slot.
+    pub body_a: String,
+    /// That point in `body_a`'s frame (m).
+    pub point_a: [f64; 3],
+    /// The slotted body, another than `body_a`.
+    pub body_b: String,
+    /// A point of the slot's line in `body_b`'s frame (m).
+    pub line_point: [f64; 3],
+    /// The line's direction in `body_b`'s frame, not zero.
+    pub line_dir: [f64; 3],
+    /// The axis the loop turns about, in `body_b`'s frame, not zero.
+    pub axis: [f64; 3],
 }
 
 /// How a coupling's ratio is given (rung U.2; the owner's ruling 2 (a) on
@@ -1704,6 +1762,129 @@ fn couplings_acyclic(couplings: &[TendonCoupling], at: &Path) -> Result<(), Scen
     Ok(())
 }
 
+/// The words every refusal of a loop's body (a pin's or a slot's) says it
+/// expected.
+const LOOP_BODY: &str = "the name of a body of the scene";
+
+/// A loop's two bodies (rung W.2, 1.13.0): each a body of the scene, and
+/// not one body (a pin between a body and itself holds nothing).  Whether
+/// each has a joint coordinate on its chain to the world is the validator's
+/// (it walks the parents, which its structure rule has held to end).
+fn loop_bodies(o: &Obj, bodies: &[&str]) -> Result<(String, String), SceneError> {
+    let known = |key: &str| match o.get(key) {
+        Some(Json::Str(b)) if bodies.contains(&b.as_str()) => Ok(b.clone()),
+        Some(x) => Err(SceneError::value(&o.at(key), x, LOOP_BODY)),
+        None => Err(SceneError::missing(&o.at(key), LOOP_BODY)),
+    };
+    let a = known("body_a")?;
+    let b = known("body_b")?;
+    if a == b {
+        return Err(SceneError::new(
+            &o.at("body_b"),
+            format!("{b:?}, body_a's too"),
+            "a body other than body_a (a pin or a slot joins two bodies: on one body it \
+             holds nothing)",
+        ));
+    }
+    Ok((a, b))
+}
+
+/// A loop's direction (a pin's `axis`, a slot's `line_dir` and `axis`;
+/// rung W.2): three numbers, not all zero (a zero vector has no direction
+/// to make unit).  Its length's bounds are the validator's (`DIRECTION`).
+fn loop_direction(o: &Obj, key: &str, what: &str) -> Result<[f64; 3], SceneError> {
+    let v = o.vec3(key)?;
+    if v.iter().all(|x| *x == 0.0) {
+        return Err(SceneError::new(
+            &o.at(key),
+            format!("{v:?}, the zero vector"),
+            format!("{what}, not zero (it is made unit)"),
+        ));
+    }
+    Ok(v)
+}
+
+/// A pin (rung W.2, 1.13.0): its fields' types, its bodies two of the
+/// scene's, its axis not zero.
+fn pin(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonPin, SceneError> {
+    let o = Obj::of(
+        v,
+        path,
+        "a pin {name, body_a, point_a, body_b, point_b, axis}",
+    )?;
+    listed(&o, "tendons.pins[]", "pin")?;
+    let name = o.string("name")?;
+    let (body_a, body_b) = loop_bodies(&o, bodies)?;
+    Ok(TendonPin {
+        name,
+        body_a,
+        point_a: o.vec3("point_a")?,
+        body_b,
+        point_b: o.vec3("point_b")?,
+        axis: loop_direction(&o, "axis", "the pin's axis in body_a's frame")?,
+    })
+}
+
+/// A slot (rung W.2, 1.13.0): its fields' types, its bodies two of the
+/// scene's, its line's direction and its axis not zero.
+fn slot(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSlot, SceneError> {
+    let o = Obj::of(
+        v,
+        path,
+        "a slot {name, body_a, point_a, body_b, line_point, line_dir, axis}",
+    )?;
+    listed(&o, "tendons.slots[]", "slot")?;
+    let name = o.string("name")?;
+    let (body_a, body_b) = loop_bodies(&o, bodies)?;
+    Ok(TendonSlot {
+        name,
+        body_a,
+        point_a: o.vec3("point_a")?,
+        body_b,
+        line_point: o.vec3("line_point")?,
+        line_dir: loop_direction(
+            &o,
+            "line_dir",
+            "the slot's line direction in body_b's frame",
+        )?,
+        axis: loop_direction(&o, "axis", "the slot's axis in body_b's frame")?,
+    })
+}
+
+/// The pins and the slots (rung W.2, 1.13.0): each read, its name one of its
+/// own among both lists (a later rung's outputs and events name a loop by it
+/// in one list), its bodies two; what needs the whole scene (each body's
+/// chain, the points meeting at the pose, the count) is the validator's.
+fn loops(o: &Obj, bodies: &[&str]) -> Result<(Vec<TendonPin>, Vec<TendonSlot>), SceneError> {
+    let pins: Vec<TendonPin> = o
+        .list("pins", "pins")?
+        .into_iter()
+        .map(|(p, x)| pin(x, p, bodies))
+        .collect::<Result<_, _>>()?;
+    let slots: Vec<TendonSlot> = o
+        .list("slots", "slots")?
+        .into_iter()
+        .map(|(p, x)| slot(x, p, bodies))
+        .collect::<Result<_, _>>()?;
+    let each = pins
+        .iter()
+        .map(|x| ("pins", x.name.as_str()))
+        .chain(slots.iter().map(|x| ("slots", x.name.as_str())));
+    let mut seen: Vec<(&str, &str)> = Vec::new();
+    for (list, name) in each {
+        if let Some((first, _)) = seen.iter().find(|(_, n)| *n == name) {
+            let i = seen.iter().filter(|(l, _)| *l == list).count();
+            return Err(SceneError::new(
+                &o.at(list).item(i, Some(name)).key("name"),
+                format!("{name:?}, a second time (the first among the {first})"),
+                "a name unique among the pins and the slots",
+            ));
+        }
+        seen.push((list, name));
+    }
+    Ok((pins, slots))
+}
+
 /// An optional number of a spring that must be > 0 (its travel's ends,
 /// rung E.3; its sizes, rung F.3): absent `None`, null refused
 /// ([`Obj::strict`]), not > 0 (NaN included) refused saying `what`.
@@ -1746,7 +1927,7 @@ pub fn parse_tendons(
     let o = Obj::of(
         v,
         path.clone(),
-        "the tendons section {cables, joints, springs, couplings, settings}",
+        "the tendons section {cables, joints, springs, couplings, pins, slots, settings}",
     )?;
     listed(&o, "tendons", "tendons section")?;
     if !o.get("cables").is_some_and(Json::truthy) {
@@ -1799,6 +1980,7 @@ pub fn parse_tendons(
         }
     }
     couplings_acyclic(&couplings, &o.at("couplings"))?;
+    let (pins, slots) = loops(&o, bodies)?;
     let settings = match o.get("settings") {
         None => TendonSettings {
             step: None,
@@ -1829,6 +2011,8 @@ pub fn parse_tendons(
         joints,
         springs,
         couplings,
+        pins,
+        slots,
         settings,
     })
 }

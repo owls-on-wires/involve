@@ -201,6 +201,17 @@ pub const RUNNER_SCENE_VERSION: i64 = TWIST_SCENE_VERSION + 1;
 /// (rung U.1's ladder cases state 3) is read all the same, and written as
 /// this one.
 pub const COUPLING_SCENE_VERSION: i64 = RUNNER_SCENE_VERSION + 1;
+/// What a scene with a pin or a slot is written as (rung W.2, 1.13.0:
+/// `tendons.pins[]` and `tendons.slots[]`, the closed loop), the version
+/// after [`COUPLING_SCENE_VERSION`], raised as that one was: a reader of
+/// 1.12.0 or before refuses such a scene by its version rather than by a
+/// field its tendons section does not have, and every scene without one is
+/// written as it was (2 to 8), byte for byte.  A `pins` or `slots` key
+/// given and not null raises it, an empty list included (1.12.0's reader
+/// refuses the key itself).  A file that states an earlier version and
+/// holds one (rung Q.3's ladder cases state 3) is read all the same, and
+/// written as this one.
+pub const LOOP_SCENE_VERSION: i64 = COUPLING_SCENE_VERSION + 1;
 /// The fields that raise the version written to
 /// [`APPEARANCE_SCENE_VERSION`] (rung F.3), as (the list, its items'
 /// fields): a body's colour, a tendon cable's, and a spring's sizes and
@@ -216,7 +227,7 @@ pub const APPEARANCE_FIELDS: &[(&str, &[&str])] = &[
 ];
 /// The versions this reader takes (`scene.READ_VERSIONS`: version 1 files
 /// load unchanged, every later addition being optional).
-pub const READ_VERSIONS: [i64; 8] = [
+pub const READ_VERSIONS: [i64; 9] = [
     1,
     2,
     3,
@@ -225,6 +236,7 @@ pub const READ_VERSIONS: [i64; 8] = [
     TWIST_SCENE_VERSION,
     RUNNER_SCENE_VERSION,
     COUPLING_SCENE_VERSION,
+    LOOP_SCENE_VERSION,
 ];
 
 /// Whether a node of the document `d` holds what `has` looks for.
@@ -277,7 +289,7 @@ fn appearance(d: &Json) -> bool {
     })
 }
 
-/// The versions read, in words: "1, 2, 3, 4, 5, 6, 7 or 8" (from [`READ_VERSIONS`],
+/// The versions read, in words: "1, 2, 3, 4, 5, 6, 7, 8 or 9" (from [`READ_VERSIONS`],
 /// so a refusal's text follows the list).
 #[must_use]
 pub fn read_versions_words() -> String {
@@ -391,9 +403,13 @@ pub(crate) fn normalize(d: &Json) -> Result<(Json, i64), SceneError> {
         .and_then(|t| t.get("springs"))
         .is_some_and(|x| matches!(x, Json::Array(a) if !a.is_empty()));
     // a spring's size or a colour raises it again (rung F.3), a twist once more (rung J.1), a
-    // runner or a bears_on once more (rung K.2), a coupling once more (rung U.2)
+    // runner or a bears_on once more (rung K.2), a coupling once more (rung U.2), a pin or a slot
+    // once more (rung W.2)
     let coupled = tendons.is_some_and(|t| given(t, "couplings"));
-    let version = if coupled {
+    let looped = tendons.is_some_and(|t| given(t, "pins") || given(t, "slots"));
+    let version = if looped {
+        LOOP_SCENE_VERSION
+    } else if coupled {
         COUPLING_SCENE_VERSION
     } else if runners(d) {
         RUNNER_SCENE_VERSION

@@ -677,15 +677,17 @@ fn the_written_versions_are_the_sentences() {
     let twist = f64::from(i32::try_from(involve_scene::TWIST_SCENE_VERSION).unwrap());
     let runner = f64::from(i32::try_from(involve_scene::RUNNER_SCENE_VERSION).unwrap());
     let coupling = f64::from(i32::try_from(involve_scene::COUPLING_SCENE_VERSION).unwrap());
-    // the newest read is the coupling's (rung U.2; the runner's from rung K.2 and the twist's
-    // from rung J.1 until then), the runner's, the twist's and the appearance's below it, and
-    // the order the sentence states holds
-    assert_eq!(read.last().copied(), Some(coupling));
+    let looped = f64::from(i32::try_from(involve_scene::LOOP_SCENE_VERSION).unwrap());
+    // the newest read is the loop's (rung W.2; the coupling's from rung U.2, the runner's from
+    // rung K.2 and the twist's from rung J.1 until then), the coupling's, the runner's, the
+    // twist's and the appearance's below it, and the order the sentence states holds
+    assert_eq!(read.last().copied(), Some(looped));
     assert!(
         read.contains(&spring)
             && read.contains(&appearance)
             && read.contains(&twist)
-            && read.contains(&runner),
+            && read.contains(&runner)
+            && read.contains(&coupling),
         "{read:?}"
     );
     assert!(
@@ -693,8 +695,9 @@ fn the_written_versions_are_the_sentences() {
             && spring < appearance
             && appearance < twist
             && twist < runner
-            && runner < coupling,
-        "{tendon} {spring} {appearance} {twist} {runner} {coupling}"
+            && runner < coupling
+            && coupling < looped,
+        "{tendon} {spring} {appearance} {twist} {runner} {coupling} {looped}"
     );
     let what = written.get("what").and_then(Json::as_str).unwrap();
     assert!(
@@ -707,7 +710,13 @@ fn the_written_versions_are_the_sentences() {
             && what.contains(
                 "a `runner` or a `bears_on` to `crates/scene/src/normalize.rs: RUNNER_SCENE_VERSION`"
             )
-            && what.contains("a coupling (`tendons.couplings`) to the newest of `scene_read`"),
+            && what.contains(
+                "a coupling (`tendons.couplings`) to `crates/scene/src/normalize.rs: \
+                 COUPLING_SCENE_VERSION`"
+            )
+            && what.contains(
+                "a pin or a slot (`tendons.pins`, `tendons.slots`) to the newest of `scene_read`"
+            ),
         "{what}"
     );
     // the writer is the library's (the owner's ruling on attempt 3's question 4): the sentence
@@ -720,6 +729,6 @@ fn the_written_versions_are_the_sentences() {
     );
     println!(
         "written {tendon}, a spring {spring}, a size or a colour {appearance}, a twist {twist}, a \
-         runner {runner}, a coupling {coupling} (the newest of {read:?})"
+         runner {runner}, a coupling {coupling}, a pin or a slot {looped} (the newest of {read:?})"
     );
 }

@@ -43,7 +43,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::error::{Path, SceneError};
 use crate::json::Json;
-use crate::model::{CablePretension, Scene};
+use crate::model::{CablePretension, Kind, Scene};
 use crate::read::label;
 use crate::tendons::{CouplingRatio, NodeKind, SpringLay, TendonPretension};
 
@@ -515,20 +515,21 @@ pub const GUIDE: Limit = lim(
 /// each refusal has its test (this crate's `tests/`, the V.3 record).
 pub const RULES: &[&str] = &[
     // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5,
-    // J.1 to 6, K.2 to 7, U.2 to 8); a test below holds this line to it, so a version added to
-    // READ_VERSIONS fails it here
-    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7 or 8;",
+    // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9); a test below holds this line to it, so a version
+    // added to READ_VERSIONS fails it here
+    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8 or 9;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
      (or a float with no fraction), a vector three numbers, a quaternion four;",
     "`bodies[]`, `cables[]`, `drives[]`, `scenario`, `solver` and `tendons` (the section, \
-     its cables, their nodes, its joints, its springs, its couplings and its settings) hold only the fields this page \
+     its cables, their nodes, its joints, its springs, its couplings, its pins, its slots and \
+     its settings) hold only the fields this page \
      lists for them (any other is refused, naming the fields they have); elsewhere a field \
      the format does not read is kept as written and not read;",
     "there is at least one body, and the bodies' names are unique, as are the cables' (each \
-     list), the tendon joints' bodies (one entry a body), the springs' names and the \
-     couplings' names;",
+     list), the tendon joints' bodies (one entry a body), the springs' names, the \
+     couplings' names and the names of the pins and the slots (one list);",
     "every body a node, a joint (`body` and `parent`), a drive, a load or a stop names is a \
      body of the scene, and a stop's `face_a` and `face_b` are `face` guides of its bodies;",
     "a body's `parent` is another body of the scene, and its chain of parents ends at the \
@@ -567,6 +568,13 @@ pub const RULES: &[&str] = &[
      > 0) on two hinges, or from the hinge's pitch radius alone on a hinge and a slide (a \
      rack, where `ratio` and the slide's radius are refused); its `efficiency` is in (0, 1] \
      and its `backlash` >= 0;",
+    // rung W.2 (1.13.0)
+    "a pin's or a slot's `body_a` and `body_b` are two bodies of the scene, each with a \
+     joint coordinate on its chain to the world (a `hinge`, a `driven` hinge or a `slide`, \
+     itself or a parent); a pin's `axis` and a slot's `line_dir` and `axis` are not zero; the \
+     scene is drawn closed: a pin's two points meet, and a slot's point lies on its line, at \
+     the scene's pose within PIN_GAP (the distance named when they do not); a scene has at \
+     most PINS pins and slots together;",
     "a `color` (a body's, a tendon cable's, a spring's) is a string `\"#rrggbb\"`: a `#` and \
      six hexadecimal digits;",
     "a joint's `noback` is true, 1 or -1; its `duty_cap` rows have increasing angles and caps \
@@ -635,6 +643,8 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("PITCH_RADIUS", PITCH_RADIUS),
     ("RATIO", RATIO),
     ("BACKLASH", BACKLASH),
+    ("PIN_GAP", PIN_GAP),
+    ("PINS", PINS),
 ];
 
 type R = Result<(), SceneError>;
@@ -698,6 +708,68 @@ fn check_dir(p: &Path, v: [f64; 3]) -> R {
 /// (Python's repr: `1e+300`, `NaN`, `Infinity`).
 fn num_text(x: f64) -> String {
     crate::json::dumps(&Json::Float(x), &crate::json::DumpOptions::compact())
+}
+
+/// A world vector as a message shows it: three numbers as the scene's JSON
+/// writes them.
+fn show3(v: [f64; 3]) -> String {
+    format!(
+        "[{}, {}, {}]",
+        num_text(v[0]),
+        num_text(v[1]),
+        num_text(v[2])
+    )
+}
+
+fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn norm(a: [f64; 3]) -> f64 {
+    dot(a, a).sqrt()
+}
+
+fn scale(k: f64, a: [f64; 3]) -> [f64; 3] {
+    [k * a[0], k * a[1], k * a[2]]
+}
+
+/// A body-frame vector `v` turned into the world at the scene's pose: by
+/// the body's quaternion (x, y, z, w) made unit, as the model normalises
+/// it (`QUATERNION` holds its length in [0.5, 2]); `v + 2 w (u x v) + 2 u x
+/// (u x v)`, u the quaternion's vector part.
+fn turn(body: &crate::model::Body, v: [f64; 3]) -> [f64; 3] {
+    let q = body.quaternion;
+    let len = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+    let (axis, w) = ([q[0] / len, q[1] / len, q[2] / len], q[3] / len);
+    let cross = |a: [f64; 3], c: [f64; 3]| {
+        [
+            a[1] * c[2] - a[2] * c[1],
+            a[2] * c[0] - a[0] * c[2],
+            a[0] * c[1] - a[1] * c[0],
+        ]
+    };
+    let twice = scale(2.0, cross(axis, v));
+    let more = cross(axis, twice);
+    [
+        v[0] + w * twice[0] + more[0],
+        v[1] + w * twice[1] + more[1],
+        v[2] + w * twice[2] + more[2],
+    ]
+}
+
+/// A body-frame point `p` in the world at the scene's pose: the body's
+/// `position` (a world point, a child's too) and its turn.
+fn world(body: &crate::model::Body, p: [f64; 3]) -> [f64; 3] {
+    let t = turn(body, p);
+    [
+        body.position[0] + t[0],
+        body.position[1] + t[1],
+        body.position[2] + t[2],
+    ]
 }
 
 /// Rule 1: every number in `v` finite, the first that is not named.
@@ -886,7 +958,145 @@ impl Scene {
         let root = Path::root();
         finite(self.doc(), &root)?;
         self.structure(&root)?;
-        self.ranges(&root)
+        self.ranges(&root)?;
+        self.loops(&root)
+    }
+
+    /// The pins' and the slots' rules that need the whole scene (rung W.2,
+    /// 1.13.0), after the structure (every parent chain ends) and the
+    /// ranges (every point and direction in its bound): at most [`PINS`]
+    /// loops; each body with a joint coordinate on its chain to the world;
+    /// the scene drawn closed, a pin's two points one and a slot's point on
+    /// its line at the scene's pose within [`PIN_GAP`], the distance named.
+    fn loops(&self, root: &Path) -> R {
+        let Some(t) = &self.tendons else {
+            return Ok(());
+        };
+        let tp = root.key("tendons");
+        // (its path, body_a, body_b): pins first, then slots, the order the count names
+        let all: Vec<(Path, &str, &str)> = t
+            .pins
+            .iter()
+            .enumerate()
+            .map(|(i, x)| {
+                let p = tp.key("pins").item(i, Some(&x.name));
+                (p, x.body_a.as_str(), x.body_b.as_str())
+            })
+            .chain(t.slots.iter().enumerate().map(|(i, x)| {
+                let p = tp.key("slots").item(i, Some(&x.name));
+                (p, x.body_a.as_str(), x.body_b.as_str())
+            }))
+            .collect();
+        // a count as PINS compares it (exact: a list's length is far under 2^32)
+        let count = |n: usize| u32::try_from(n).map_or(f64::INFINITY, f64::from);
+        if let Some(past) = (0..all.len()).find(|k| !PINS.admits(count(k + 1))) {
+            // named at the first loop past the bound
+            return Err(SceneError::new(
+                &all[past].0,
+                format!(
+                    "{} loops ({} pins and {} slots), this the {}th",
+                    all.len(),
+                    t.pins.len(),
+                    t.slots.len(),
+                    past + 1
+                ),
+                PINS.expected(),
+            ));
+        }
+        for (p, a, b) in &all {
+            for (key, body) in [("body_a", a), ("body_b", b)] {
+                if let Some(chain) = self.fixed_chain(body) {
+                    return Err(SceneError::new(
+                        &p.key(key),
+                        format!("{body:?}, with no joint coordinate on its chain {chain}"),
+                        "a body with a joint coordinate on its chain to the world (a `hinge`, \
+                         a `driven` hinge or a `slide`, itself or a parent): a pin or a slot \
+                         on a body that cannot move closes its loop on the world",
+                    ));
+                }
+            }
+        }
+        self.loop_gaps(&tp, t)
+    }
+
+    /// The scene drawn closed (rung W.2): each pin's two points one, and
+    /// each slot's point on its line, at the scene's pose within
+    /// [`PIN_GAP`]; the distance and the world points named when not, at the
+    /// pin's `point_b` or the slot's `point_a`.
+    fn loop_gaps(&self, tp: &Path, t: &crate::tendons::Tendons) -> R {
+        for (i, x) in t.pins.iter().enumerate() {
+            let (Some(body_a), Some(body_b)) = (self.body(&x.body_a), self.body(&x.body_b)) else {
+                continue;
+            };
+            let (wa, wb) = (world(body_a, x.point_a), world(body_b, x.point_b));
+            let gap = norm(sub(wa, wb));
+            if !PIN_GAP.admits(gap) {
+                return Err(SceneError::new(
+                    &tp.key("pins").item(i, Some(&x.name)).key("point_b"),
+                    format!(
+                        "open by {} m at the scene's pose: point_a at {} and point_b at {} in \
+                         the world (the scene is drawn closed; the reader does not move a body \
+                         to close a pin)",
+                        num_text(gap),
+                        show3(wa),
+                        show3(wb)
+                    ),
+                    PIN_GAP.expected(),
+                ));
+            }
+        }
+        for (i, x) in t.slots.iter().enumerate() {
+            let (Some(body_a), Some(body_b)) = (self.body(&x.body_a), self.body(&x.body_b)) else {
+                continue;
+            };
+            let point = world(body_a, x.point_a);
+            let on_line = world(body_b, x.line_point);
+            let dir = turn(body_b, x.line_dir);
+            let unit = scale(1.0 / norm(dir), dir);
+            let r = sub(point, on_line);
+            let gap = norm(sub(r, scale(dot(r, unit), unit)));
+            if !PIN_GAP.admits(gap) {
+                return Err(SceneError::new(
+                    &tp.key("slots").item(i, Some(&x.name)).key("point_a"),
+                    format!(
+                        "off its line by {} m at the scene's pose: point_a at {} in the world, \
+                         the line through {} along {} (the scene is drawn closed; the reader \
+                         does not move a body to close a slot)",
+                        num_text(gap),
+                        show3(point),
+                        show3(on_line),
+                        show3(unit)
+                    ),
+                    PIN_GAP.expected(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// The chain from the body named `name` to the world, in words
+    /// (`Frame -> the world`), when no body on it has a joint coordinate
+    /// (each `fixed`); `None` when one has, or when the name is no body's
+    /// (the reader refuses that first).  The structure rule has held every
+    /// chain to end; the walk stops past the bodies' count all the same.
+    fn fixed_chain(&self, name: &str) -> Option<String> {
+        let mut chain = Vec::new();
+        let mut at = self.body(name)?;
+        loop {
+            if matches!(at.kind, Kind::Hinge | Kind::Driven | Kind::Slide) {
+                return None;
+            }
+            chain.push(at.name.as_str());
+            if chain.len() > self.bodies.len() {
+                return None;
+            }
+            match at.parent.as_deref() {
+                Some(p) => at = self.body(p)?,
+                None => break,
+            }
+        }
+        chain.push("the world");
+        Some(chain.join(" -> "))
     }
 
     /// Rule 2 (module docs).
@@ -1193,6 +1403,26 @@ impl Scene {
         Ok(())
     }
 
+    /// Rule 3 for the pins and the slots (rung W.2, 1.13.0): every point
+    /// LENGTH, every direction's length DIRECTION (the reader has refused
+    /// a zero one by its own words).
+    fn loop_ranges(tp: &Path, t: &crate::tendons::Tendons) -> R {
+        for (i, x) in t.pins.iter().enumerate() {
+            let p = tp.key("pins").item(i, Some(&x.name));
+            check_each(&p.key("point_a"), &x.point_a, &LENGTH)?;
+            check_each(&p.key("point_b"), &x.point_b, &LENGTH)?;
+            check_dir(&p.key("axis"), x.axis)?;
+        }
+        for (i, x) in t.slots.iter().enumerate() {
+            let p = tp.key("slots").item(i, Some(&x.name));
+            check_each(&p.key("point_a"), &x.point_a, &LENGTH)?;
+            check_each(&p.key("line_point"), &x.line_point, &LENGTH)?;
+            check_dir(&p.key("line_dir"), x.line_dir)?;
+            check_dir(&p.key("axis"), x.axis)?;
+        }
+        Ok(())
+    }
+
     /// Rule 3 for a node's twist (rung J.1, 1.9.0): its cylinder - the
     /// `radius`, each component of `axis` and of `point` - held to
     /// [`GUIDE`] as a cylinder guide's numbers are, its `turns` to
@@ -1288,6 +1518,7 @@ impl Scene {
         }
         Self::spring_ranges(&tp, t)?;
         Self::coupling_ranges(&tp, t)?;
+        Self::loop_ranges(&tp, t)?;
         let sp = tp.key("settings");
         let s = &t.settings;
         check_opt(&sp.key("step"), s.step, &STEP)?;
@@ -1421,6 +1652,41 @@ pub const BACKLASH: Limit = lim(
     "not negative (a band of no width is none); a printed gear's play is hundredths of a \
      radian (the gear cases' largest is 0.05 rad), so 1 rad (57 degrees) or 1 m of dead band \
      is a slip, degrees written as radians or millimetres as metres",
+);
+/// How far apart a pin's two points, or a slot's point and its line, may
+/// lie at the scene's pose (m; rung W.2, 1.13.0): `eps_p`, the owner's ruling
+/// 4 (a) with (i), refused beyond and never closed by the reader.  A scene's
+/// coordinates are typed or exported to six significant digits, half a unit
+/// of the sixth being 5e-7 of a coordinate under a metre, and each of a
+/// pin's two points carries one such rounding: 2 x 5e-7 m (W.0's
+/// derivation, section 9).
+pub const PIN_GAP: Limit = lim(
+    "a pin's or a slot's gap at the scene's pose",
+    "m",
+    0.0,
+    false,
+    2.0 * 0.5e-6,
+    "a scene is drawn closed: its points are written to about six digits, half a unit of \
+     the sixth on each of a pin's two points (2 x 5e-7 m on a mechanism under a metre), the \
+     model's own scale for a meaningful penetration; a pin open by more is another mechanism, \
+     and Involve does not move a body to close it",
+);
+/// The loops a scene may close (rung W.2, 1.13.0): its pins and slots
+/// together, each one loop.  W.0 timed the step's dense LU at the golden
+/// set's largest system (85 unknowns, mk2's cycle) plus four unknowns a
+/// loop (a pin's two multipliers and about two coordinates of its bodies):
+/// five loops cost 1.87 times the factor at 85 and six 2.07, so the
+/// largest count within twice the cost is 5, rounded down to a multiple of
+/// four: 4.
+pub const PINS: Limit = lim(
+    "a scene's loops (its pins and slots together)",
+    "",
+    0.0,
+    false,
+    4.0,
+    "each loop adds about four unknowns to the step's dense LU, whose cost is cubic: at the \
+     test scenes' largest step (85 unknowns) four loops keep the factor under twice its \
+     cost (five cost 1.87 times, six 2.07); a four-bar is one loop, a two-stage scissor two",
 );
 /// The particle solver's velocity damping (1/s).
 pub const DAMPING_RATE: Limit = lim(

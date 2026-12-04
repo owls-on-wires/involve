@@ -1427,6 +1427,337 @@ fn a_couplings_numbers_are_held_to_their_bounds() {
     reads(&spur_with("backlash", &written(BACKLASH.hi)));
 }
 
+// -- the pin and the slot (rung W.2, 1.13.0) ----------------------------------------------------
+
+/// A linkage to refuse pins and slots on: a crank and a rocker on the world
+/// whose links meet at the pose (the world's [0.03, 0, 0.04]) under one pin,
+/// `knee`, and a slider whose origin rides on the rocker's line through the
+/// world's x = 0.03 along z under one slot, `guide`; a fixed plate on the
+/// world and a fixed bracket on the plate (no joint coordinate on either's
+/// chain), a fixed tab on the crank (one on its chain), and the fixed
+/// `Frame` a cord hangs from.
+const LINKAGE: &str = r#"{"involve_scene": 9,
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Crank", "kind": "hinge", "position": [0, 0, 0], "axis": [0, -1, 0], "mass": 0.01},
+  {"name": "Rocker", "kind": "hinge", "position": [0.06, 0, 0], "axis": [0, -1, 0],
+   "mass": 0.01},
+  {"name": "Slider", "kind": "slide", "position": [0.03, 0, 0.1], "axis": [1, 0, 0],
+   "mass": 0.01},
+  {"name": "Plate", "kind": "fixed", "position": [0, 0, 0.2]},
+  {"name": "Bracket", "kind": "fixed", "position": [0, 0, 0.3], "parent": "Plate"},
+  {"name": "Tab", "kind": "fixed", "position": [0.03, 0, 0.04], "parent": "Crank"}
+ ],
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [{"name": "cord", "EA": 2000, "diameter": 0.001,
+              "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.3]},
+                        {"type": "end", "body": "Frame", "point": [0, 0, 0.2]}]}],
+  "pins": [{"name": "knee", "body_a": "Crank", "point_a": [0.03, 0, 0.04], "body_b": "Rocker",
+            "point_b": [-0.03, 0, 0.04], "axis": [0, -1, 0]}],
+  "slots": [{"name": "guide", "body_a": "Slider", "point_a": [0, 0, 0], "body_b": "Rocker",
+             "line_point": [-0.03, 0, 0], "line_dir": [0, 0, 1], "axis": [0, -1, 0]}]}}"#;
+
+/// The pin's and the slot's paths.
+const KNEE: [&str; 3] = ["tendons", "pins", "0"];
+const GUIDE: [&str; 3] = ["tendons", "slots", "0"];
+
+/// [`LINKAGE`] edited by `edit`, as text.
+fn linkage(edit: impl FnOnce(&mut Json)) -> String {
+    let mut d = json::loads(LINKAGE).unwrap();
+    edit(&mut d);
+    json::dumps(&d, &DumpOptions::compact())
+}
+
+/// The distance a refusal names, "open by D m" or "off its line by D m".
+fn named_gap(msg: &str) -> f64 {
+    let at = msg.find(" by ").unwrap() + 4;
+    msg[at..].split(" m").next().unwrap().parse().unwrap()
+}
+
+/// Rung W.2: the linkage reads, its pin and its slot typed as written (each
+/// point and direction in its body's frame); a body with a coordinate up
+/// its chain (the tab, fixed on the crank) is a loop's body; and a pin
+/// drawn on a turned body (the rocker turned a quarter about y, its point
+/// written in its own frame) closes at the pose as written.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "s the scene, t its tendons, p its pin and g its slot, as the scene names them"
+)]
+fn the_linkage_passes_with_its_loops_read() {
+    let s = Scene::parse(LINKAGE, None).unwrap();
+    s.validate().unwrap();
+    let t = s.tendons.as_ref().unwrap();
+    let p = &t.pins[0];
+    assert_eq!(
+        (
+            p.name.as_str(),
+            p.body_a.as_str(),
+            p.point_a,
+            p.body_b.as_str(),
+            p.point_b,
+            p.axis
+        ),
+        (
+            "knee",
+            "Crank",
+            [0.03, 0.0, 0.04],
+            "Rocker",
+            [-0.03, 0.0, 0.04],
+            [0.0, -1.0, 0.0]
+        )
+    );
+    let g = &t.slots[0];
+    assert_eq!(
+        (
+            g.name.as_str(),
+            g.body_a.as_str(),
+            g.point_a,
+            g.body_b.as_str(),
+            g.line_point,
+            g.line_dir,
+            g.axis
+        ),
+        (
+            "guide",
+            "Slider",
+            [0.0, 0.0, 0.0],
+            "Rocker",
+            [-0.03, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, -1.0, 0.0]
+        )
+    );
+    // the tab, fixed on the crank: its chain has the crank's hinge
+    let tab = linkage(|d| {
+        *at(d, &under(&KNEE, &["body_a"])) = j("\"Tab\"");
+        *at(d, &under(&KNEE, &["point_a"])) = j("[0, 0, 0]");
+    });
+    Scene::parse(&tab, None).unwrap().validate().unwrap();
+    // the rocker turned a quarter about y: R [-0.04, 0, -0.03] = [-0.03, 0, 0.04], its point
+    // written in its own frame (the slot, on the rocker too, left out)
+    let h = std::f64::consts::FRAC_PI_4;
+    let turned = linkage(|d| {
+        *at(d, &["bodies", "2", "quaternion"]) = Json::Array(
+            [0.0, h.sin(), 0.0, h.cos()]
+                .into_iter()
+                .map(Json::Float)
+                .collect(),
+        );
+        *at(d, &under(&KNEE, &["point_b"])) = j("[-0.04, 0, -0.03]");
+        *at(d, &["tendons", "slots"]) = j("[]");
+    });
+    Scene::parse(&turned, None).unwrap().validate().unwrap();
+    // and the same point unturned is open by the distance it lies off
+    let msg = refused_text(
+        &linkage(|d| {
+            *at(d, &under(&KNEE, &["point_b"])) = j("[-0.04, 0, -0.03]");
+        }),
+        "tendons.pins[0](knee).point_b",
+        "open by",
+    );
+    let off = (0.01_f64.powi(2) + 0.07_f64.powi(2)).sqrt();
+    assert!((named_gap(&msg) - off).abs() <= 1e-15, "{msg}");
+}
+
+/// Rung W.2's pass line: a pin or a slot refused by name, each at its
+/// field's path with the words that say why: a body missing (not of the
+/// scene, or not given); a body with no joint coordinate on its chain to
+/// the world (fixed on the world, or fixed on a fixed body); the two bodies
+/// one body; a zero axis or line direction; a name twice (in one list, and
+/// across the pins and the slots); the points not meeting at the scene's
+/// pose within `PIN_GAP` (the message carrying the distance); more than
+/// `PINS` loops; a field the format does not list.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the table of refusals, one row a case, read down"
+)]
+fn a_pin_or_a_slot_is_refused_by_name() {
+    use involve_scene::validate::{DIRECTION, PIN_GAP, PINS};
+    let knee = "tendons.pins[0](knee)";
+    let guide = "tendons.slots[0](guide)";
+    let at_knee = |k: &str| format!("{knee}.{k}");
+    let at_guide = |k: &str| format!("{guide}.{k}");
+    let set = |path: [&'static str; 3], key: &'static str, value: &'static str| {
+        linkage(move |d| *at(d, &under(&path, &[key])) = j(value))
+    };
+    // a missing body: not of the scene, or not given
+    refused_text(
+        &set(KNEE, "body_a", "\"Nowhere\""),
+        &at_knee("body_a"),
+        "the name of a body of the scene",
+    );
+    refused_text(
+        &set(GUIDE, "body_b", "\"Nowhere\""),
+        &at_guide("body_b"),
+        "the name of a body of the scene",
+    );
+    refused_text(
+        &linkage(|d| without(at(d, &KNEE), "body_b")),
+        &at_knee("body_b"),
+        "the name of a body of the scene",
+    );
+    // no joint coordinate on its chain to the world: fixed on the world, fixed on a fixed body
+    let msg = refused_text(
+        &set(KNEE, "body_b", "\"Plate\""),
+        &at_knee("body_b"),
+        "a body with a joint coordinate on its chain to the world",
+    );
+    assert!(
+        msg.contains("\"Plate\", with no joint coordinate on its chain Plate -> the world"),
+        "{msg}"
+    );
+    let msg = refused_text(
+        &set(GUIDE, "body_a", "\"Bracket\""),
+        &at_guide("body_a"),
+        "a body with a joint coordinate on its chain to the world",
+    );
+    assert!(
+        msg.contains("on its chain Bracket -> Plate -> the world"),
+        "{msg}"
+    );
+    refused_text(
+        &set(KNEE, "body_a", "\"Frame\""),
+        &at_knee("body_a"),
+        "closes its loop on the world",
+    );
+    // the two bodies one body
+    refused_text(
+        &set(KNEE, "body_b", "\"Crank\""),
+        &at_knee("body_b"),
+        "a body other than body_a",
+    );
+    refused_text(
+        &set(GUIDE, "body_b", "\"Slider\""),
+        &at_guide("body_b"),
+        "a body other than body_a",
+    );
+    // a zero axis or line direction, by the reader's words; a length past DIRECTION by its bound
+    let msg = refused_text(
+        &set(KNEE, "axis", "[0, 0, 0]"),
+        &at_knee("axis"),
+        "the pin's axis in body_a's frame, not zero",
+    );
+    assert!(msg.contains("the zero vector"), "{msg}");
+    refused_text(
+        &set(GUIDE, "line_dir", "[0, 0, 0.0]"),
+        &at_guide("line_dir"),
+        "the slot's line direction in body_b's frame, not zero",
+    );
+    refused_text(
+        &set(GUIDE, "axis", "[-0.0, 0, 0]"),
+        &at_guide("axis"),
+        "the slot's axis in body_b's frame, not zero",
+    );
+    refused_text(
+        &set(KNEE, "axis", "[0, -1e-9, 0]"),
+        &at_knee("axis"),
+        &DIRECTION.expected(),
+    );
+    // a name twice: in the pins, and across the pins and the slots
+    let pin_again = r#"{"name": "knee", "body_a": "Crank", "point_a": [0.03, 0, 0.04],
+                        "body_b": "Rocker", "point_b": [-0.03, 0, 0.04], "axis": [0, -1, 0]}"#;
+    let twice = linkage(|d| {
+        if let Json::Array(a) = at(d, &["tendons", "pins"]) {
+            a.push(j(pin_again));
+        }
+    });
+    refused_text(
+        &twice,
+        "tendons.pins[1](knee).name",
+        "a name unique among the pins and the slots",
+    );
+    let msg = refused_text(
+        &set(GUIDE, "name", "\"knee\""),
+        "tendons.slots[0](knee).name",
+        "a name unique among the pins and the slots",
+    );
+    assert!(msg.contains("(the first among the pins)"), "{msg}");
+    // the points not meeting at the pose: refused past PIN_GAP, the distance named; read within
+    let gap = |dz: f64| {
+        linkage(move |d| {
+            *at(d, &under(&KNEE, &["point_b"])) = Json::Array(
+                [-0.03, 0.0, 0.04 + dz]
+                    .into_iter()
+                    .map(Json::Float)
+                    .collect(),
+            );
+        })
+    };
+    let past = PIN_GAP.hi * 1.1;
+    let msg = refused_text(&gap(past), &at_knee("point_b"), &PIN_GAP.expected());
+    assert!(
+        msg.contains("open by ") && msg.contains("the reader does not move a body to close a pin"),
+        "{msg}"
+    );
+    assert!(
+        (named_gap(&msg) - past).abs() <= 1e-15,
+        "{msg}: the distance {past}"
+    );
+    let reads = |text: &str| Scene::parse(text, None).unwrap().validate().unwrap();
+    reads(&gap(PIN_GAP.hi * 0.9));
+    // the slot's point off its line, in the plane and along the axis
+    for off in [[past, 0.0, 0.0], [0.0, past, 0.0]] {
+        let text = linkage(move |d| {
+            *at(d, &under(&GUIDE, &["point_a"])) =
+                Json::Array(off.into_iter().map(Json::Float).collect());
+        });
+        let msg = refused_text(&text, &at_guide("point_a"), &PIN_GAP.expected());
+        assert!(msg.contains("off its line by "), "{msg}");
+        assert!((named_gap(&msg) - past).abs() <= 1e-15, "{msg}");
+    }
+    // along its line the slot's point is anywhere
+    reads(&set(GUIDE, "point_a", "[0, 0, 0.5]"));
+    // more than PINS loops: refused at the first past the bound, pins counted before slots
+    let pins = |n: usize| -> String {
+        let list: Vec<String> = (0..n)
+            .map(|i| pin_again.replacen("\"knee\"", &format!("\"knee{i}\""), 1))
+            .collect();
+        format!("[{}]", list.join(", "))
+    };
+    // PINS' top as a count: the largest count it admits
+    let bound = (0..100).take_while(|n| PINS.admits(f64::from(*n))).count() - 1;
+    assert!((f64::from(u32::try_from(bound).unwrap()) - PINS.hi).abs() <= 0.0);
+    let all_pins = pins(bound + 1);
+    let msg = refused_text(
+        &linkage(|d| {
+            *at(d, &["tendons", "pins"]) = j(&all_pins);
+            *at(d, &["tendons", "slots"]) = j("[]");
+        }),
+        &format!("tendons.pins[{bound}](knee{bound})"),
+        &PINS.expected(),
+    );
+    assert!(
+        msg.contains(&format!(
+            "{} loops ({} pins and 0 slots)",
+            bound + 1,
+            bound + 1
+        )),
+        "{msg}"
+    );
+    let at_bound = pins(bound - 1);
+    reads(&linkage(|d| *at(d, &["tendons", "pins"]) = j(&at_bound)));
+    let full = pins(bound);
+    refused_text(
+        &linkage(|d| *at(d, &["tendons", "pins"]) = j(&full)),
+        "tendons.slots[0](guide)",
+        &PINS.expected(),
+    );
+    // a field the format does not list
+    refused_text(
+        &set(KNEE, "radius", "0.002"),
+        &at_knee("radius"),
+        "one of pin's fields",
+    );
+    refused_text(
+        &set(GUIDE, "line", "[0, 0, 1]"),
+        &at_guide("line"),
+        "one of slot's fields",
+    );
+}
+
 /// Rung U.2, attempt 2: `STABILITY.md` counts the range bounds; the count is
 /// `validate::LIMITS`' length, so a bound added without the row's count fails here
 /// (attempt 1 added none and the row's 50 stood; the count went stale before).

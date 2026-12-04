@@ -181,14 +181,17 @@ const FORMATS: &[Constant] = &[
         // Rung K.2 (1.10.0): a runner or a bears_on added a newer one again, so the twist names
         // its constant by its source and the runner takes "the newest of `scene_read`".
         // Rung U.2 (1.12.0): a coupling added a newer one again, so the runner names its constant
-        // by its source and the coupling takes "the newest of `scene_read`"
+        // by its source and the coupling takes "the newest of `scene_read`".
+        // Rung W.2 (1.13.0): a pin or a slot added a newer one again, so the coupling names its
+        // constant by its source and the loop takes "the newest of `scene_read`"
         "the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` \
          and no spring as; a spring raises it to `crates/scene/src/normalize.rs: \
          SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/normalize.rs: \
          APPEARANCE_SCENE_VERSION`, a node's `twist` to `crates/scene/src/normalize.rs: \
          TWIST_SCENE_VERSION`, a `runner` or a `bears_on` to `crates/scene/src/normalize.rs: \
-         RUNNER_SCENE_VERSION`, and a coupling (`tendons.couplings`) to the newest of \
-         `scene_read`. \
+         RUNNER_SCENE_VERSION`, a coupling (`tendons.couplings`) to \
+         `crates/scene/src/normalize.rs: COUPLING_SCENE_VERSION`, and a pin or a slot \
+         (`tendons.pins`, `tendons.slots`) to the newest of `scene_read`. \
          `involve pack` and `involve run` keep the version the file states",
         "crates/scene/src/normalize.rs: TENDON_SCENE_VERSION",
     ),

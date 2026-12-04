@@ -3,8 +3,9 @@
 //! for a scene with a spring, 5 for one that gives a spring's size or a
 //! colour ([`APPEARANCE_SCENE_VERSION`]), 6 for one with a twisted
 //! segment ([`TWIST_SCENE_VERSION`], rung J.1), 7 for one with a runner
-//! or a `bears_on` ([`RUNNER_SCENE_VERSION`], rung K.2) and 8 for one with a
-//! coupling ([`COUPLING_SCENE_VERSION`], rung U.2), byte for byte as the
+//! or a `bears_on` ([`RUNNER_SCENE_VERSION`], rung K.2), 8 for one with a
+//! coupling ([`COUPLING_SCENE_VERSION`], rung U.2) and 9 for one with a pin
+//! or a slot ([`LOOP_SCENE_VERSION`], rung W.2), byte for byte as the
 //! Python writer does (the Python engine's `involve/scene.py`, `Scene.save`); STL
 //! meshes as the Python engine loads them; guides as data.  Rung R.1 of
 //! phase R's specification (CHANGELOG.md).
@@ -58,8 +59,8 @@ pub use model::{
     MODES, Mode, MotorCurrent, Scenario, Scene, SolverSettings, Stop, absolute,
 };
 pub use normalize::{
-    APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, COUPLING_SCENE_VERSION, READ_VERSIONS,
-    RUNNER_SCENE_VERSION, SCENE_VERSION, SPRING_SCENE_VERSION, TENDON_SCENE_VERSION,
+    APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, COUPLING_SCENE_VERSION, LOOP_SCENE_VERSION,
+    READ_VERSIONS, RUNNER_SCENE_VERSION, SCENE_VERSION, SPRING_SCENE_VERSION, TENDON_SCENE_VERSION,
     TWIST_SCENE_VERSION, read_versions_words,
 };
 pub use read::is_color;

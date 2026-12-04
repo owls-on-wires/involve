@@ -283,6 +283,34 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          `slide`.  A pose the pitch radii do not fit is refused by name.",
     ),
     (
+        "tendons.pins[]",
+        "tendons.pins[]: pins that close a loop",
+        "A pin joining a point of one body to a point of another (rung W.2, 1.13.0): a \
+         linkage's joint where its bodies' tree closes into a loop (a four-bar's coupler on its \
+         rocker, a crank-slider's rod on its slider).  Each body keeps its own joint on its own \
+         chain; the pin makes `body_a`'s `point_a` and `body_b`'s `point_b`, each in its own \
+         body's frame, one point in the plane normal to `axis` (given in `body_a`'s frame), \
+         about which the two turn freely.  Which joint of the loop is the pin is the maker's \
+         choice.  Each body has a joint coordinate on its chain to the world (a `hinge`, a \
+         `driven` hinge or a `slide`, itself or a parent), the two are not one body, the axis \
+         is not zero, and the scene is drawn closed: the two points meet at the scene's pose \
+         within PIN_GAP, the distance named when they do not (the reader never moves a body to \
+         close a pin).  Pins and slots together are at most PINS a scene, and their names are \
+         unique among both.  A scene with one is written as version 9.  The tendon mode refuses \
+         it by name until the step has its rows.",
+    ),
+    (
+        "tendons.slots[]",
+        "tendons.slots[]: slots that close a loop",
+        "A point of one body riding on a line of another (rung W.2, 1.13.0): a pin in a slot, a \
+         slotted lever.  `body_a`'s `point_a` (in its frame) stays on the line through \
+         `line_point` along `line_dir` (both in `body_b`'s frame), in the one direction normal \
+         to the line and to `axis` (in `body_b`'s frame too).  Its bodies, its directions, its \
+         name and the count are held as a pin's are, and the point lies on the line at the \
+         scene's pose within PIN_GAP.  A scene with one is written as version 9.  The tendon \
+         mode refuses it by name until the step has its row.",
+    ),
+    (
         "tendons.settings",
         "tendons.settings: the step",
         "The implicit step (backward Euler, a semi-smooth Newton) and the route checks.  Left \
@@ -298,11 +326,11 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2, 3, 4, 5, 6, 7 or 8 (the scene crate's writer, \
+        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8 or 9 (the scene crate's writer, \
          `Scene::to_json`, writes a scene with `tendons` as 3, one with a spring as 4, one \
          that gives a spring's size or a `color` as 5, one with a node's `twist` as 6, one \
-         with a `runner` or a `bears_on` as 7, one with a coupling as 8; `involve pack` and `involve run` keep the \
-         version the file states).  Every version reads the same way; later versions only \
+         with a `runner` or a `bears_on` as 7, one with a coupling as 8, one with a pin or a \
+         slot as 9; `involve pack` and `involve run` keep the version the file states).  Every version reads the same way; later versions only \
          added optional fields.",
     ),
     f(
@@ -1288,6 +1316,20 @@ pub const FIELDS: &[Field] = &[
         "Couplings between two joint coordinates (below; rung U.2, 1.12.0).",
     ),
     f(
+        "tendons.pins",
+        "list of objects",
+        D("[]"),
+        &["PINS"],
+        "Pins that close a loop (below; rung W.2, 1.13.0).",
+    ),
+    f(
+        "tendons.slots",
+        "list of objects",
+        D("[]"),
+        &["PINS"],
+        "Slots that close a loop (below; rung W.2, 1.13.0).",
+    ),
+    f(
         "tendons.settings",
         "object",
         D("every field its default"),
@@ -1844,6 +1886,105 @@ pub const FIELDS: &[Field] = &[
         "Its dead band, >= 0, in `body_b`'s units (rad on a hinge, m on a slide), centred \
          where the coupling is laid: within it the coupling holds nothing.",
     ),
+    // tendons.pins[] and tendons.slots[] (rung W.2, 1.13.0): the reader checks the form (the
+    // bodies of the scene and two, a direction not zero, a name once); the validator each body's
+    // chain, the points meeting at the pose (PIN_GAP) and the count (PINS), after the ranges
+    f(
+        "tendons.pins[].name",
+        "string",
+        R,
+        &[],
+        "Its name, unique among the pins and the slots.",
+    ),
+    f(
+        "tendons.pins[].body_a",
+        "string",
+        R,
+        &[],
+        "The first body: a body with a joint coordinate on its chain to the world.",
+    ),
+    f(
+        "tendons.pins[].point_a",
+        "[x, y, z] (m)",
+        R,
+        &["LENGTH", "PIN_GAP"],
+        "The pin's point in `body_a`'s frame.",
+    ),
+    f(
+        "tendons.pins[].body_b",
+        "string",
+        R,
+        &[],
+        "The second body, another than `body_a`, with a joint coordinate on its chain to the \
+         world.",
+    ),
+    f(
+        "tendons.pins[].point_b",
+        "[x, y, z] (m)",
+        R,
+        &["LENGTH", "PIN_GAP"],
+        "The pin's point in `body_b`'s frame: at the scene's pose, where `point_a` is.",
+    ),
+    f(
+        "tendons.pins[].axis",
+        "[x, y, z]",
+        R,
+        &["DIRECTION"],
+        "The axis the two bodies turn about at the pin, in `body_a`'s frame, not zero: the \
+         points are one in the plane normal to it.",
+    ),
+    f(
+        "tendons.slots[].name",
+        "string",
+        R,
+        &[],
+        "Its name, unique among the pins and the slots.",
+    ),
+    f(
+        "tendons.slots[].body_a",
+        "string",
+        R,
+        &[],
+        "The body whose point rides in the slot: a body with a joint coordinate on its chain \
+         to the world.",
+    ),
+    f(
+        "tendons.slots[].point_a",
+        "[x, y, z] (m)",
+        R,
+        &["LENGTH", "PIN_GAP"],
+        "That point in `body_a`'s frame: at the scene's pose, on the line.",
+    ),
+    f(
+        "tendons.slots[].body_b",
+        "string",
+        R,
+        &[],
+        "The slotted body, another than `body_a`, with a joint coordinate on its chain to the \
+         world.",
+    ),
+    f(
+        "tendons.slots[].line_point",
+        "[x, y, z] (m)",
+        R,
+        &["LENGTH"],
+        "A point of the slot's line in `body_b`'s frame.",
+    ),
+    f(
+        "tendons.slots[].line_dir",
+        "[x, y, z]",
+        R,
+        &["DIRECTION"],
+        "The slot's line's direction in `body_b`'s frame, not zero.",
+    ),
+    f(
+        "tendons.slots[].axis",
+        "[x, y, z]",
+        R,
+        &["DIRECTION"],
+        "The axis the loop turns about, in `body_b`'s frame, not zero: the point is held to \
+         the line in the direction normal to both.",
+    ),
     // tendons.settings
     f(
         "tendons.settings.step",
@@ -1975,7 +2116,8 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
          reader takes versions {} of the format, and the scene crate's writer \
-         (`Scene::to_json`) writes version {} (a scene with a coupling), {} (a scene with a \
+         (`Scene::to_json`) writes version {} (a scene with a pin or a slot), {} (a scene \
+         with a coupling), {} (a scene with a \
          runner or a `bears_on`), {} (a scene with a twisted segment), {} (a scene that gives a spring's size or a colour), {} \
          (a scene with a spring), {} (a scene with `tendons`) or {}; `involve pack` and \
          `involve run` keep the version the file states.\n",
@@ -1984,6 +2126,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "),
+        crate::LOOP_SCENE_VERSION,
         crate::COUPLING_SCENE_VERSION,
         crate::RUNNER_SCENE_VERSION,
         crate::TWIST_SCENE_VERSION,
@@ -2250,11 +2393,26 @@ mod tests {
          "axis": [0.0, 1.0, 0.0], "mass": 0.03}
     ]"#;
 
+    /// The pin and the slot of rung W.2 (1.13.0), spliced into the fixture's
+    /// `tendons` as [`COUPLINGS`] is (its file is outside rung W.2's paths
+    /// too): the arm pinned to the wheel where their points meet at the pose
+    /// (the world's [0.15, 0, 0.012]), and the slider's origin on the
+    /// arm's line through the world's origin along z, every field given.
+    const PINS: &str = r#"[
+        {"name": "knuckle", "body_a": "Arm", "point_a": [0.05, 0.0, 0.012], "body_b": "Wheel",
+         "point_b": [-0.05, 0.0, -0.012], "axis": [0.0, 1.0, 0.0]}
+    ]"#;
+    const SLOTS: &str = r#"[
+        {"name": "slot", "body_a": "Slider", "point_a": [0.0, 0.0, 0.0], "body_b": "Arm",
+         "line_point": [-0.1, 0.0, 0.0], "line_dir": [0.0, 0.0, 1.0], "axis": [0.0, 1.0, 0.0]}
+    ]"#;
+
     /// The fixture that holds every field at least once
     /// (`tests/format/every_field.json`, with [`SPRINGS`] in its `tendons`,
     /// rung F.3's colours on its first body and first tendon cable, and
     /// rung J.1's [`TWISTED`] cable and rung K.2's [`SHEATH`] last among its
-    /// cables, and rung U.2's [`COUPLINGS`] with their [`COUPLED_BODIES`]).
+    /// cables, and rung U.2's [`COUPLINGS`] with their [`COUPLED_BODIES`],
+    /// and rung W.2's [`PINS`] and [`SLOTS`]).
     fn every_field() -> Json {
         let p = repo().join("tests/format/every_field.json");
         let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
@@ -2275,6 +2433,12 @@ mod tests {
             "the fixture holds couplings: COUPLINGS has moved into it, remove it here"
         );
         t.push(("couplings".into(), loads(COUPLINGS).unwrap()));
+        assert!(
+            !t.iter().any(|(k, _)| k == "pins" || k == "slots"),
+            "the fixture holds pins or slots: PINS and SLOTS have moved into it, remove them here"
+        );
+        t.push(("pins".into(), loads(PINS).unwrap()));
+        t.push(("slots".into(), loads(SLOTS).unwrap()));
         let first = |v: &mut Json| -> Vec<(String, Json)> {
             let Json::Array(a) = v else { panic!("a list") };
             let Json::Object(kv) = &a[0] else {
@@ -2562,12 +2726,75 @@ mod tests {
             "{section}"
         );
         assert!(page.contains(&format!(
-            "writes version {version} (a scene with a coupling), {} (a scene with a runner or a \
-             `bears_on`)",
+            "{version} (a scene with a coupling), {} (a scene with a runner or a `bears_on`)",
             crate::RUNNER_SCENE_VERSION
         )));
         assert!(page.contains("a coupling's `body_a` and `body_b` are two bodies of the scene"));
         assert!(page.contains("| `couplings` | list of objects | [] |"));
+    }
+
+    /// The page shows the pin and the slot (rung W.2, 1.13.0): their
+    /// sections and fields in the reader's order, the lists in `tendons`
+    /// bounded by PINS, the version a scene with one is written as (first in
+    /// the writer's sentence, and in each section's words, from
+    /// [`crate::LOOP_SCENE_VERSION`]), and the rule that states their
+    /// refusals.
+    #[test]
+    fn the_page_shows_the_pin_and_the_slot_and_their_version() {
+        let page = reference(25.8);
+        let version = crate::LOOP_SCENE_VERSION;
+        for (section, title, want) in [
+            (
+                "tendons.pins[]",
+                "## tendons.pins[]: pins that close a loop",
+                &["name", "body_a", "point_a", "body_b", "point_b", "axis"][..],
+            ),
+            (
+                "tendons.slots[]",
+                "## tendons.slots[]: slots that close a loop",
+                &[
+                    "name",
+                    "body_a",
+                    "point_a",
+                    "body_b",
+                    "line_point",
+                    "line_dir",
+                    "axis",
+                ][..],
+            ),
+        ] {
+            let fields: Vec<&str> = FIELDS
+                .iter()
+                .map(|x| x.path)
+                .filter(|p| section_of(p) == section)
+                .map(name_of)
+                .collect();
+            assert_eq!(fields, want, "{section}");
+            let at = page.find(title).expect(title);
+            let end = page[at + 1..]
+                .find("\n## ")
+                .map_or(page.len(), |e| at + 1 + e);
+            let text = &page[at..end];
+            for k in &fields {
+                assert!(text.contains(&format!("| `{k}` |")), "{section}: {k}");
+            }
+            assert!(
+                text.contains(&format!(
+                    "A scene with one is written as version {version}."
+                )),
+                "{text}"
+            );
+        }
+        assert!(page.contains(&format!(
+            "writes version {version} (a scene with a pin or a slot), {} (a scene with a coupling)",
+            crate::COUPLING_SCENE_VERSION
+        )));
+        assert!(page.contains("a pin's or a slot's `body_a` and `body_b` are two bodies"));
+        let pins = limit("PINS").unwrap().expected();
+        assert!(page.contains(&format!("| `pins` | list of objects | [] | PINS: {pins} |")));
+        assert!(page.contains(&format!(
+            "| `slots` | list of objects | [] | PINS: {pins} |"
+        )));
     }
 
     /// The versions in words (rung E.3): the rule's line and the version
@@ -2585,7 +2812,7 @@ mod tests {
             format!(
                 "{} or {}",
                 all[..all.len() - 1].join(", "),
-                crate::COUPLING_SCENE_VERSION
+                crate::LOOP_SCENE_VERSION
             )
         );
         assert!(

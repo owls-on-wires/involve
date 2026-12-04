@@ -9196,9 +9196,10 @@ impl Case for CouplingTrain {
 // mechanism, their cross product), so its derivation is the same under the invariance motion
 // (`the_red_loop_cases_derive_the_same_moved`).  Each case holds its read poses off the dead
 // points W.0's measure finds (sigma_free over `sqrt(eps_p / L)`, [`singular_bound`]) where a
-// closed form gives it.  Today `tendons` holds cables, joints, springs, couplings and settings,
-// and refuses the field by name (`tendons.pins: expected one of tendons section's fields: ...`,
-// exit 65): that refusal is what `RED` expects of each case below.
+// closed form gives it.  Since rung W.2 the reader reads `pins` and `slots` and the tendon model
+// refuses a scene with either by name until the step has their rows (`tendons.pins: expected no
+// pin: the tendon mode reads a pin but has no row for it yet; ...`, exit 65; before it the
+// reader refused the field itself): that refusal is what `RED` expects of each case below.
 
 /// How far apart a pin's two points may lie at the scene's pose (m): the
 /// scenes' coordinates are written to 17 digits from their link lengths,
@@ -9291,10 +9292,11 @@ fn wrap(x: f64) -> f64 {
 /// 9).  A coordinate typed or exported to six significant digits is
 /// rounded by at most half a unit in the sixth, 0.5e-6 of it, so 0.5e-6 m
 /// on a maker's mechanism under a metre from the origin; a pin's two points
-/// each carry that, so a pin drawn closed is open by at most twice it.  The
-/// reader's own constant arrives with item 3 (a later rung); until then the
-/// cases derive from this one, and that rung reads it from the binary.
-const PIN_PRECISION: f64 = 2.0 * 0.5e-6;
+/// each carry that, so a pin drawn closed is open by at most twice it.  Rung
+/// W.2 gave the reader that bound (`validate::PIN_GAP`, `involve limits`'
+/// `scene_bounds.PIN_GAP`), and the cases derive from it (W.1's verify,
+/// note 5), so the two cannot drift apart.
+const PIN_PRECISION: f64 = involve_scene::validate::PIN_GAP.hi;
 
 /// The singular bound `sigma_s` of a loop whose span is `span` (m; the owner's
 /// ruling 3 (a), W.0-derive's section 9): near a simple dead point the
