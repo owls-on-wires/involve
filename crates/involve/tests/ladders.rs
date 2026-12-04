@@ -361,7 +361,8 @@ const CASES: &[&dyn Case] = &[
     &CouplingWorm,
     &CouplingBackdrive,
     &CouplingTrain,
-    // rung Q.3 (1.11.0): the closed loop's five, on RED (Q.0's rows 17 to 21)
+    // rung Q.3 (1.11.0): the closed loop's five, on RED (Q.0's rows 17 to 21); rung W.1 (1.13.0):
+    // rewritten into goal-v1.13.0's fields and W.0's tiers, still on RED
     &FourBar,
     &CrankSlider,
     &Parallelogram,
@@ -9161,32 +9162,43 @@ impl Case for CouplingTrain {
     }
 }
 
-// -- the closed loop (rung Q.3, 1.11.0: red, each case waiting for the closed loop) ------------------------
+// -- the closed loop (rung Q.3, 1.11.0: red, each case waiting for the closed loop; rung W.1,
+// 1.13.0: in goal-v1.13.0's fields and W.0's derivation, still red) ------------------------------
 
-// The proposal (goal-v1.11.0's item 4; Q.0's appendix A.2, under the owner's rulings of 2026-11-30),
-// which the batch that turns these cases green may rename, the cases moving with it:
+// goal-v1.13.0's fields (its item 3; rung W.1 rewrote Q.0's proposal of goal-v1.11.0's item 4 into
+// them, under the owner's rulings of 2026-11-30 and W.0's derivation):
 //
-//   "tendons": {"pins":  [{"body_a": A, "point_a": [x, y, z], "body_b": B, "point_b": [x, y, z]}],
-//               "slots": [{"body_a": A, "point_a": p, "body_b": B, "point_b": q, "axis": u}]}
+//   "tendons": {"pins":  [{"name": N, "body_a": A, "point_a": [x, y, z], "body_b": B,
+//                          "point_b": [x, y, z], "axis": n}],
+//               "slots": [{"name": N, "body_a": A, "point_a": p, "body_b": B, "line_point": q,
+//                          "line_dir": d, "axis": n}]}
 //
-// - a pin makes `body_a`'s `point_a` and `body_b`'s `point_b` (each in its body's frame) one point:
-//   three rows between two bodies of the tree, which turn about it freely (MuJoCo's `connect`; the
-//   loop joint of Featherstone's chapter 8, the tree a spanning tree of the linkage and the pin its
-//   cut joint).  A planar linkage's pin repeats one row its hinges already hold (the one out of the
-//   plane): the batch that runs pins says how it takes that row (least-norm, as a dependent row
-//   today, or the pin's rows reduced to the hinges' plane);
-// - the scene's pose closes every pin (its two points one in the world), as a cord's laid route is
-//   the scene's: a pin is not an assembly step, and each case below holds its pins closed at the
-//   pose ([`pins`]) so its closed form starts where the scene does;
-// - a slot holds `body_a`'s `point_a` on the line through `body_b`'s `point_b` along `axis` (`body_b`'s
-//   frame): two rows.  No case here needs one (the scissor's top platform is left out, its height
-//   read at the top arm's end, where the load is); Q.0's A.2' shows `tendons.slots` refused by name
-//   the same way.
+// - a pin makes `body_a`'s `point_a` and `body_b`'s `point_b` (each in its body's frame) one point
+//   in the plane normal to `axis` (declared in `body_a`'s frame, W.0's finding F3): two rows
+//   between two bodies of the tree, which turn about it freely (the loop joint of Featherstone's
+//   chapter 8, the tree a spanning tree of the linkage and the pin its cut joint, the maker's
+//   choice; MuJoCo's `connect` less the row out of the plane).  A planar linkage's third row is
+//   zero at every pose (W.0-derive's section 5: every hinge about the axis, every slide normal
+//   to it), so it is never formed; a spatial loop is refused by name (the owner's ruling 7 (a));
+// - the scene's pose closes every pin (its two points one in the world, within `eps_p` =
+//   [`PIN_PRECISION`] for the reader, refused beyond and never snapped: ruling 4 (a) with (i)),
+//   as a cord's laid route is the scene's: a pin is not an assembly step, and each case below
+//   holds its pins closed at the pose within [`PIN_CLOSED`] ([`loop_pins`]) so its closed form
+//   starts where the scene does;
+// - a slot holds `body_a`'s `point_a` on the line through `body_b`'s `line_point` along
+//   `line_dir` (both in `body_b`'s frame): one row, normal to the line and to `axis`.  No case
+//   here needs one (the scissor's top platform is left out, its height read at the top arm's
+//   end, where the load is; the crank-slider's slider is a slide of the tree, the pin closing
+//   its rod to it).
 //
-// Every linkage below lies in the x-z plane, each hinge turning about [0, -1, 0], so a hinge's
-// angle turns +x toward +z and [`plane_angle`] measures it.  Today `tendons` holds cables, joints,
-// springs and settings, and refuses the field by name (`tendons.pins: expected one of tendons
-// section's fields: ...`, exit 65): that refusal is what `RED` expects of each case below.
+// Every linkage below lies in one plane, each hinge turning about its pins' axis, and each case
+// reads its angles and heights in the loop's own frame ([`Plane`]: the axis, a line of the
+// mechanism, their cross product), so its derivation is the same under the invariance motion
+// (`the_red_loop_cases_derive_the_same_moved`).  Each case holds its read poses off the dead
+// points W.0's measure finds (sigma_free over `sqrt(eps_p / L)`, [`singular_bound`]) where a
+// closed form gives it.  Today `tendons` holds cables, joints, springs, couplings and settings,
+// and refuses the field by name (`tendons.pins: expected one of tendons section's fields: ...`,
+// exit 65): that refusal is what `RED` expects of each case below.
 
 /// How far apart a pin's two points may lie at the scene's pose (m): the
 /// scenes' coordinates are written to 17 digits from their link lengths,
@@ -9323,7 +9335,8 @@ struct LoopPin {
     axis: [f64; 3],
 }
 
-/// A scene's pins (`tendons.pins[]`), each held closed at the pose within
+/// A scene's pins (`tendons.pins[]`, each with its `name` and `axis`), each
+/// held closed at the pose within
 /// [`PIN_CLOSED`] (six orders inside the reader's [`PIN_PRECISION`]) and its
 /// axis not zero.
 fn loop_pins(scene: &Json) -> Vec<LoopPin> {
@@ -9332,16 +9345,13 @@ fn loop_pins(scene: &Json) -> Vec<LoopPin> {
         .map(|p| {
             let (a, b) = (st(p, "body_a"), st(p, "body_b"));
             let (pa, pb) = (v3(path(p, &["point_a"])), v3(path(p, &["point_b"])));
-            let name = p
-                .get("name")
-                .and_then(Json::as_str)
-                .map_or_else(|| format!("{a}-{b}"), str::to_string);
+            let name = st(p, "name").to_string();
             let gap = norm(sub(body_point(scene, a, pa), body_point(scene, b, pb)));
             assert!(
                 gap <= PIN_CLOSED,
                 "the pin {name} is open by {gap} m at the pose"
             );
-            let axis = arm_of(scene, a, p.get("axis").map_or([0.0, -1.0, 0.0], v3));
+            let axis = arm_of(scene, a, v3(path(p, &["axis"])));
             assert!(norm(axis) > 0.0, "the pin {name}: an axis, not zero");
             LoopPin {
                 name,
@@ -17450,13 +17460,22 @@ fn a_law_s_profile_is_its_table_s_hermite() {
 /// did) fails here, by case and quantity, before the green rung meets it.
 #[test]
 fn the_red_loop_cases_derive_the_same_moved() {
-    let loops = [
-        "fourbar",
-        "crank_slider",
-        "parallelogram",
-        "scissor_lift",
-        "toggle_clamp",
-    ];
+    let loops: Vec<&str> = RED
+        .iter()
+        .filter(|r| r.1 == "the closed loop")
+        .map(|r| r.0)
+        .collect();
+    assert_eq!(
+        loops,
+        [
+            "fourbar",
+            "crank_slider",
+            "parallelogram",
+            "scissor_lift",
+            "toggle_clamp"
+        ],
+        "the closed loop's five cases on RED"
+    );
     for name in loops {
         let case = CASES
             .iter()
