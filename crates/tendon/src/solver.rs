@@ -2615,8 +2615,18 @@ impl Solver {
     /// upstream stage's row is `r = f` (f = 0, inside its box; a is held
     /// through its own coupling row).  Strict slack downstream: a stage at
     /// its bound exactly cannot hold alone, and the upstream stick takes the
-    /// rest (at eta = 1/2 exactly, the bound met, the least-norm solve
-    /// stays).
+    /// rest.  At eta = 1/2 exactly downstream (the bound met), measured by
+    /// rung U.9 (U.4's verifier's note 2) in
+    /// `a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load`:
+    /// with the upstream stage under one half (0.4 / 0.5) the textbook's
+    /// split still holds, one least-norm direction a run as at 0.4 / 0.4;
+    /// with both at one half (0.5 / 0.5) the split stays least-norm on 207
+    /// of 5000 steps.  So does a motor-loaded held lock (U.4's verifier's
+    /// question 1: a rising torque on a bringing the stage nearest the load
+    /// to its bound).  Both are the owner's ruling on that question: the
+    /// least-norm direction is the per-step path there, at most one a step,
+    /// the totals (the output torque, the speed, the loss) determinate and
+    /// the split between the stages one admissible one.
     ///
     /// Open band (the coupling row's `lc` alone): `r = f`, no force through
     /// the teeth and no loss.  The rescue's active set gets a code a row (0
@@ -7368,13 +7378,15 @@ mod tests {
     /// bound `c_1 |rho_1 lc_1|` covering B's share.  Every pair: the train
     /// still to `newton_tol h / I_P`, the load's drop to the hold test's
     /// bound, at most one least-norm direction (the first step from rest,
-    /// every bound 0) and no halving; where the last stage holds, the first
+    /// every bound 0; rung U.9 adds 0.4 / 0.5, the last stage at its bound,
+    /// which keeps it, and 0.5 / 0.5, both at it, held to at most one a
+    /// step, `Solver::loss_rows`) and no halving; where the last stage holds, the first
     /// carries nothing (`lc_1 = 0`, `f_1 = 0`) and the last `f_2 = R_P M_L g`.
     #[test]
     fn a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load() {
         const RHO_1: f64 = 0.5;
         let t = 0.5;
-        for (eta1, eta2) in [(0.4, 0.4), (0.9, 0.4), (0.4, 0.9)] {
+        for (eta1, eta2) in [(0.4, 0.4), (0.9, 0.4), (0.4, 0.9), (0.4, 0.5), (0.5, 0.5)] {
             let text = format!(
                 r#"{{"involve_scene": 8,
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
@@ -7412,16 +7424,30 @@ mod tests {
             let (c1, c2) = (1.0 / eta1 - 1.0, 1.0 / eta2 - 1.0);
             println!(
                 "eta {eta1} / {eta2}: |v_A|, |v_B| at most {worst:e} rad/s against {:e}; q_L {:e} m; \
-                 lc {:?} N, f {:?}; {:?}",
+                 lc_1 {:e} N m (hinge to hinge), lc_2 {:e} N (the rack); f_1 {:e} N m, f_2 {:e} N m \
+                 (each on its a, a hinge); {:?}",
                 tol * h / I_P,
                 sol.q[2],
-                sol.lc,
-                sol.fl,
+                sol.lc[0],
+                sol.lc[1],
+                sol.fl[0],
+                sol.fl[1],
                 sol.counters
             );
             assert!(worst <= tol * h / I_P, "the train held");
             assert!(sol.q[2].abs() <= steps * R_P * tol * h * h / I_P + tol * gam);
-            assert!(sol.counters.least_norm <= 1, "{:?}", sol.counters);
+            if eta1 < 0.5 || eta2 < 0.5 {
+                assert!(sol.counters.least_norm <= 1, "{:?}", sol.counters);
+            } else {
+                // both at one half (rung U.9): the split stays least-norm,
+                // at most one direction a step (the owner's ruling on U.4's
+                // question 1)
+                assert!(
+                    sol.counters.least_norm <= sol.counters.steps,
+                    "{:?}",
+                    sol.counters
+                );
+            }
             assert_eq!(sol.counters.halvings, 0);
             assert!(sol.fl[0].abs() <= c1 * (RHO_1 * sol.lc[0]).abs() * (1.0 + 1e-12) + 1e-15);
             assert!(sol.fl[1].abs() <= c2 * (R_P * sol.lc[1]).abs() * (1.0 + 1e-12) + 1e-15);
