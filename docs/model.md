@@ -1553,8 +1553,12 @@ The classes, each with its rule:
   axis is not across the hinge's (the two not perpendicular within the
   fit the model holds a rack's pitch radius to, `mesh_fit` in
   `docs/limits.md`): the pitch line would leave the plane the pinion turns
-  in. The model refuses that pose by name too, so `involve check` writes
-  the design report first and then exits 65 with the model's refusal.
+  in. The model refuses that pose by name too: `involve check` writes
+  the design report first, then, enforced (`--design` or the scene's
+  `design_check`), exits 2 and writes the refusal under `--out` as
+  `involve run --design` does (its gate refuses before the model is
+  built), and not enforced exits 65 with the model's refusal, as
+  `involve run` does.
   WARN when its `efficiency` is at or under one half and a drive is on
   `body_b`'s side of it (on `body_b`, or on a body reached from it through
   other couplings without passing `body_a`) with none on `body_a`'s:

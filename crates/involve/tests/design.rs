@@ -1185,10 +1185,14 @@ fn coupling_findings(sc: &Path) -> (Option<i32>, Vec<Json>) {
 /// `1 - |u_h x e_s|` is about k^2 / 2 against the fit `MESH_FIT`: at k^2 =
 /// 8 `MESH_FIT` (four times past it) `coupling mesh: rack axis` is
 /// refused on the rack, naming the angle and the 90 deg needed, and
-/// `check` exits 65 with the tendon model's own refusal on stderr (the
-/// design report on stdout first: the model cannot be built, so the
-/// stroke's classes say nothing); at k^2 = `MESH_FIT` / 2 (a quarter of
-/// it) there is no finding and the scene checks clean.
+/// `check` not enforced exits 65 with the tendon model's own refusal on
+/// stderr, as `run` does (the design report on stdout first: the model
+/// cannot be built, so the stroke's classes say nothing); enforced
+/// (`--design`) `check` gives `run --design`'s status, 2, and writes the
+/// same refusal files under `--out` (U.5 attempt 1's verifier's defect 1:
+/// N.6's rule, check refuses what run refuses with run's status); at k^2
+/// = `MESH_FIT` / 2 (a quarter of it) there is no finding and the scene
+/// checks clean.
 #[test]
 fn a_rack_not_across_its_pinion_is_refused_by_the_coupling_class() {
     use involve_geom::consts::MESH_FIT;
@@ -1229,6 +1233,50 @@ fn a_rack_not_across_its_pinion_is_refused_by_the_coupling_class() {
         "{}",
         text(&o.stderr)
     );
+    let o = run(&[&"run", &sc, &"--out", &d.join("run-plain")]);
+    assert_eq!(o.status.code(), Some(65), "run not enforced: the model's");
+    // enforced: check and run agree, 2, and write the same refusal
+    let (cout, rout) = (d.join("check-design"), d.join("run-design"));
+    let checked = run(&[&"check", &sc, &"--design", &"--out", &cout]);
+    let ran = run(&[&"run", &sc, &"--design", &"--out", &rout]);
+    println!(
+        "check --design: {:?} {}; run --design: {:?} {}",
+        checked.status.code(),
+        text(&checked.stderr).trim(),
+        ran.status.code(),
+        text(&ran.stderr).trim()
+    );
+    assert_eq!(checked.status.code(), Some(2), "{}", text(&checked.stderr));
+    assert_eq!(ran.status.code(), Some(2), "{}", text(&ran.stderr));
+    assert!(
+        text(&checked.stdout).contains("REFUSE  coupling  coupling mesh: rack axis"),
+        "{}",
+        text(&checked.stdout)
+    );
+    assert!(
+        text(&checked.stderr)
+            .contains("refused to start: the design check found 1 REFUSE finding(s)"),
+        "{}",
+        text(&checked.stderr)
+    );
+    assert!(
+        !text(&checked.stderr).contains("not across the pinion's"),
+        "enforced, the design gate refuses before the model, as run's does: {}",
+        text(&checked.stderr)
+    );
+    for file in ["events.csv", "summary.md"] {
+        let (from_check, from_run) = (
+            std::fs::read_to_string(cout.join(file)).unwrap(),
+            std::fs::read_to_string(rout.join(file)).unwrap(),
+        );
+        assert!(from_check.contains("coupling"), "{file}: {from_check}");
+        assert_eq!(
+            from_check, from_run,
+            "{file}: check --design's refusal is run --design's"
+        );
+    }
+    assert!(!rout.join("trajectory.npz").exists());
+    let _ = std::fs::remove_dir_all(&d);
 }
 
 /// Rung U.5's WARN: a mesh of efficiency at or under one half (its back

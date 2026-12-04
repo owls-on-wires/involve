@@ -573,26 +573,68 @@ fn design_report(
 }
 
 /// `involve check` on a scene the tendon model cannot be built from (rung
-/// U.5): the design check's classes that need no model (a coupling's rack
-/// across its pinion, which the model refuses by name too) say why with
-/// their adjustment, so their report is written to `out` first when it
-/// refuses; the caller's status is the model's refusal's, as before, and a
-/// scene with no such finding writes what it did.
+/// U.5): when the design report refuses (its `coupling` class judges from
+/// the scene alone, so a rack not across its pinion, which the model
+/// refuses by name too, is reached here), the whole report is written to
+/// `out` first, as `check` writes it on a scene that builds.  Then, as
+/// `involve run` would (N.6's rule: what run refuses, check refuses with
+/// run's words and status; U.5 attempt 1's verifier's defect 1): enforced
+/// (`--design` or the scene's `design_check`), run's design gate refuses
+/// before the model is built, so check gives `Some(2)`, its refusal's
+/// events.csv and summary.md written into `dir` when given; not enforced,
+/// run reaches the model and refuses with it (65), so `None` and the
+/// caller writes the model's refusal.  A report with no REFUSE writes
+/// nothing and gives `None`.
 fn unbuilt_design_refusals(
     sc: &involve_scene::Scene,
+    scene: &str,
+    dir: Option<&std::path::Path>,
     enforced: bool,
     json: bool,
     out: &mut dyn Write,
-) {
-    if let Ok(report) = involve_design::design_check(sc)
-        && report.refusals().next().is_some()
-    {
-        if json {
-            let _ = write!(out, "{}", report.json(enforced));
-        } else {
-            let _ = write!(out, "{}", report.table(enforced));
+    err: &mut dyn Write,
+) -> Option<i32> {
+    let report = involve_design::design_check(sc).ok()?;
+    let refusing = report.refusals().count();
+    if refusing == 0 {
+        return None;
+    }
+    if json {
+        let _ = write!(out, "{}", report.json(enforced));
+    } else {
+        let _ = write!(out, "{}", report.table(enforced));
+    }
+    if !enforced {
+        return None;
+    }
+    Some(design_refused(sc, scene, dir, refusing, err))
+}
+
+/// `involve check`'s status for an enforced design REFUSE (rung V.7):
+/// the refusal written into `dir` as `involve run` writes it (when given),
+/// the count on stderr, and 2 - or the status of a refusal that could not
+/// be written.
+fn design_refused(
+    sc: &involve_scene::Scene,
+    scene: &str,
+    dir: Option<&std::path::Path>,
+    refusing: usize,
+    err: &mut dyn Write,
+) -> i32 {
+    if dir.is_some() {
+        // the refusal written as involve run writes it
+        let mut quiet = std::io::sink();
+        if let Err(code) = design_gate(sc, scene, dir, &mut quiet)
+            && code != EXIT_REFUSED
+        {
+            return code;
         }
     }
+    let _ = writeln!(
+        err,
+        "refused to start: the design check found {refusing} REFUSE finding(s)"
+    );
+    EXIT_REFUSED
 }
 
 /// A design finding as one line (stderr's, summary.md's note): `design
@@ -1706,7 +1748,17 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 && let Err(e @ involve_tendon::Error::Scene(_)) =
                     involve_tendon::Model::new(&sc, None)
             {
-                unbuilt_design_refusals(&sc, design_enforced(&sc, design), json, out);
+                if let Some(code) = unbuilt_design_refusals(
+                    &sc,
+                    &scene,
+                    dir.as_deref(),
+                    design_enforced(&sc, design),
+                    json,
+                    out,
+                    err,
+                ) {
+                    return code;
+                }
                 let _ = writeln!(err, "involve check: {scene}: {e}");
                 return EXIT_DATA;
             }
@@ -1727,21 +1779,7 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 let _ = write!(out, "{}", report.table(enforced));
             }
             if enforced && report.refusals().next().is_some() {
-                if dir.is_some() {
-                    // the refusal written as involve run writes it
-                    let mut quiet = std::io::sink();
-                    if let Err(code) = design_gate(&sc, &scene, dir.as_deref(), &mut quiet)
-                        && code != EXIT_REFUSED
-                    {
-                        return code;
-                    }
-                }
-                let _ = writeln!(
-                    err,
-                    "refused to start: the design check found {} REFUSE finding(s)",
-                    report.refusals().count()
-                );
-                return EXIT_REFUSED;
+                return design_refused(&sc, &scene, dir.as_deref(), report.refusals().count(), err);
             }
             0
         }
