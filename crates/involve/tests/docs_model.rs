@@ -335,8 +335,11 @@ fn the_model_pages_prose_quotes_only_the_tables_numbers() {
     // a number typed in without its key
     let values = document_values(&doc);
     let table: Vec<f64> = rows.iter().map(|r| r.written.parse().unwrap()).collect();
-    for (s, x) in numbers_in(&plain) {
-        if values.contains(&x) {
+    for (at, s, x) in numbers_at(&plain) {
+        // a phrase of UNKEYED says what its number is when it is not the
+        // limit's (rung W.2: LOOP_SCENE_VERSION made 9 a value, and the
+        // damped catch's "9 to 29 % low" is a percentage)
+        if values.contains(&x) && !unkeyed_at(text, at) {
             assert!(
                 table.contains(&x),
                 "docs/model.md writes {s}, a value of involve limits --json, which its table of \
@@ -378,12 +381,6 @@ fn every_number_equal_to_a_limit_is_keyed_or_named() {
         Some(Json::Object(kv)) => kv.iter().filter_map(|(k, _)| k.parse().ok()).collect(),
         _ => panic!("no exit_statuses"),
     };
-    let covered = |at: usize| {
-        UNKEYED.iter().any(|(phrase, _)| {
-            text.match_indices(phrase)
-                .any(|(i, _)| i <= at && at < i + phrase.len())
-        })
-    };
     for (at, s, x) in numbers_at(&plain) {
         if !values.contains(&x) {
             continue;
@@ -402,7 +399,7 @@ fn every_number_equal_to_a_limit_is_keyed_or_named() {
                 || before.ends_with("exit")
                 || before.ends_with("exits"));
         assert!(
-            keyed || status || covered(at),
+            keyed || status || unkeyed_at(text, at),
             "docs/model.md writes {s} (a value of involve limits --json) without its key at \
              {:?}: write it as `key` ({s}), or add the phrase to UNKEYED saying what it is",
             &text[at.saturating_sub(40)..(end + 20).min(text.len())]
@@ -410,11 +407,20 @@ fn every_number_equal_to_a_limit_is_keyed_or_named() {
     }
 }
 
+/// Whether the byte at `at` of the page's prose lies in a phrase of
+/// [`UNKEYED`].
+fn unkeyed_at(text: &str, at: usize) -> bool {
+    UNKEYED.iter().any(|(phrase, _)| {
+        text.match_indices(phrase)
+            .any(|(i, _)| i <= at && at < i + phrase.len())
+    })
+}
+
 /// Phrases of `docs/model.md` holding a number that equals a value of
 /// `involve limits --json` but is not that key's: (the phrase, the key it
 /// quotes when it does).  A phrase that quotes a key has its number held to
 /// the key's value; the others say what their number is.
-const UNKEYED: [(&str, Option<&str>); 11] = [
+const UNKEYED: [(&str, Option<&str>); 12] = [
     // a quoted summary line: FLOOR_ULPS
     ("within 4 times one double's", Some("solver.floor_ulps")),
     // a word of a quoted refusal
@@ -435,6 +441,9 @@ const UNKEYED: [(&str, Option<&str>); 11] = [
     // TWIST_PARALLEL, not a key of the limits, held to it by
     // `the_twisted_segments_section_states_its_rules`
     ("hinge more than 1e-6 rad off", None),
+    // a percentage the damped catch came out low by before 1.3.1, not the
+    // scene format's version (rung W.2: LOOP_SCENE_VERSION is 9)
+    ("lower: 9 to 29 % low", None),
 ];
 
 /// The source files of the workspace's crates, read once.
