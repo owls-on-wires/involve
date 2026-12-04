@@ -2603,9 +2603,25 @@ impl Solver {
     /// (`lc - c |lc| <= 0`: a given worm could not lift).  The block in (lc,
     /// f) is `[[-1, -1], [c s, 1 + c s]]`, s = sign(w) sign(L), det -1.
     ///
+    /// **Held downstream** (rung U.4, attempt 2): a sticking stage whose b is
+    /// the a of a lossy stage sticking with strict slack.  Both stick rows
+    /// would hold the same rate twice (`v_b = rho v_a` through the coupling
+    /// row), the train held twice over and the split of the holding between
+    /// the stages undetermined: the least-norm solve (`SINGULAR_PIVOT`) on
+    /// about every other step of a held two-stage lock (attempt 1's
+    /// verifier's question 2).  The textbook's split is taken instead, as a
+    /// pivoting solver leaves a redundant row out of its basis: the load's
+    /// torque reaches the stage nearest it first, which holds it, so the
+    /// upstream stage's row is `r = f` (f = 0, inside its box; a is held
+    /// through its own coupling row).  Strict slack downstream: a stage at
+    /// its bound exactly cannot hold alone, and the upstream stick takes the
+    /// rest (at eta = 1/2 exactly, the bound met, the least-norm solve
+    /// stays).
+    ///
     /// Open band (the coupling row's `lc` alone): `r = f`, no force through
     /// the teeth and no loss.  The rescue's active set gets a code a row (0
-    /// stick, open or given at rest, 1 slipping down, 2 up).
+    /// stick, open or given at rest, 1 slipping down, 2 up, 3 held
+    /// downstream).
     #[expect(
         clippy::many_single_char_names,
         reason = "the row's quantities, named as in the doc"
@@ -2622,6 +2638,27 @@ impl Solver {
         let h = ctx.h;
         let nc = self.model.couplings.len();
         let lb = cb + nc;
+        // each loss row's free-a trial (rung U.4, attempt 2): (tr, N) where a
+        // is free and the band closed, None otherwise
+        let trial = |j: usize, k: usize| {
+            let c = &self.model.couplings[k];
+            let (f, l) = (ev.fl[j], ev.lc[k]);
+            if Self::coupling_seat(c, &ev.q1, l, gam).1 == 0 || ctx.presi.contains(&c.a) {
+                return None;
+            }
+            let kf = self.model.m[c.a].max(1e-12) / h;
+            Some((f - kf * ev.v1[c.a], c.loss * (c.rho * l).abs()))
+        };
+        // held downstream: a stage whose b is the a of a lossy stage sticking
+        // with strict slack (the held chain, U.4 attempt 1's verifier's
+        // question 2); `loss_rows`' doc says why its row is `f = 0`
+        let held = |k: usize| {
+            let b = self.model.couplings[k].b;
+            self.model.lossy.iter().enumerate().any(|(j2, &k2)| {
+                self.model.couplings[k2].a == b
+                    && trial(j2, k2).is_some_and(|(tr, bound)| tr.abs() < bound)
+            })
+        };
         for (j, &k) in self.model.lossy.iter().enumerate() {
             let row = lb + j;
             let c = &self.model.couplings[k];
@@ -2631,6 +2668,10 @@ impl Solver {
             if open {
                 r[row] = f;
                 jm[row * n + row] = 1.0;
+            } else if trial(j, k).is_some_and(|(tr, bound)| tr.abs() <= bound) && held(k) {
+                r[row] = f;
+                jm[row * n + row] = 1.0;
+                code = 3;
             } else if ctx.presi.contains(&c.a) {
                 let w = c.rho * ev.v1[c.a];
                 if w == 0.0 {
@@ -7312,6 +7353,87 @@ mod tests {
         let mut sol = racked(0.6, "");
         sol.advance(t).unwrap();
         assert!(sol.v[1] < -0.1, "at eta 0.6 it falls: {}", sol.v[1]);
+    }
+
+    /// A held two-stage train (rung U.4, attempt 2; attempt 1's verifier's
+    /// question 2): hinges `A` and `B` (`I_P` each about x) and `Load`, a
+    /// vertical slide of `M_L` on `B`'s pitch line; `A` turns `B` at
+    /// `RHO_1` (a number), `B` racks `Load` by `R_P`; no drive, the load
+    /// hanging.  Each stage at its efficiency; the stage nearest the load
+    /// holds it where it can alone (eta under one half, strict slack), the
+    /// upstream stage's row then `f = 0` (code 3, `Solver::loss_rows`), where
+    /// both stick rows held `v_B` twice and the least-norm solve split the
+    /// holding on about every other step (505 of 1000 at 0.5 s).  Where the
+    /// last stage cannot hold alone (0.9) the first holds through it, its
+    /// bound `c_1 |rho_1 lc_1|` covering B's share.  Every pair: the train
+    /// still to `newton_tol h / I_P`, the load's drop to the hold test's
+    /// bound, at most one least-norm direction (the first step from rest,
+    /// every bound 0) and no halving; where the last stage holds, the first
+    /// carries nothing (`lc_1 = 0`, `f_1 = 0`) and the last `f_2 = R_P M_L g`.
+    #[test]
+    fn a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load() {
+        const RHO_1: f64 = 0.5;
+        let t = 0.5;
+        for (eta1, eta2) in [(0.4, 0.4), (0.9, 0.4), (0.4, 0.9)] {
+            let text = format!(
+                r#"{{"involve_scene": 8,
+                 "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                            {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
+                            {{"name": "A", "kind": "hinge", "position": [0, 0, 0.3], "axis": [1, 0, 0],
+                              "mass": 0.01, "inertia": [[{I_P}, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}},
+                            {{"name": "B", "kind": "hinge", "position": [0, 0.03, 0.3], "axis": [1, 0, 0],
+                              "mass": 0.01, "inertia": [[{I_P}, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}},
+                            {{"name": "Load", "kind": "slide", "position": [0, {}, 0.3], "axis": [0, 0, 1],
+                              "mass": {M_L}}}],
+                 "scenario": {{"gravity": [0, 0, -{G}]}},
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                                         "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                                   {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+                              "couplings": [{{"name": "first", "body_a": "A", "body_b": "B",
+                                              "ratio": {RHO_1}, "efficiency": {eta1}}},
+                                            {{"name": "second", "body_a": "B", "body_b": "Load",
+                                              "pitch_radius_a": {R_P}, "efficiency": {eta2}}}]}},
+                 "settings": {{"step": 0.0005}}}}"#,
+                0.03 + R_P
+            );
+            let sc = involve_scene::Scene::parse(&text, None).unwrap();
+            sc.validate().unwrap();
+            let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+            let (h, tol) = (sol.model.h, sol.model.newton_tol);
+            let mut worst = 0.0_f64;
+            sol.advance_until(t, &mut |s: &Solver| {
+                worst = worst.max(s.v[0].abs()).max(s.v[1].abs());
+                None
+            })
+            .unwrap();
+            let gam = h * h / M_L;
+            let steps = (t / h).round();
+            let (c1, c2) = (1.0 / eta1 - 1.0, 1.0 / eta2 - 1.0);
+            println!(
+                "eta {eta1} / {eta2}: |v_A|, |v_B| at most {worst:e} rad/s against {:e}; q_L {:e} m; \
+                 lc {:?} N, f {:?}; {:?}",
+                tol * h / I_P,
+                sol.q[2],
+                sol.lc,
+                sol.fl,
+                sol.counters
+            );
+            assert!(worst <= tol * h / I_P, "the train held");
+            assert!(sol.q[2].abs() <= steps * R_P * tol * h * h / I_P + tol * gam);
+            assert!(sol.counters.least_norm <= 1, "{:?}", sol.counters);
+            assert_eq!(sol.counters.halvings, 0);
+            assert!(sol.fl[0].abs() <= c1 * (RHO_1 * sol.lc[0]).abs() * (1.0 + 1e-12) + 1e-15);
+            assert!(sol.fl[1].abs() <= c2 * (R_P * sol.lc[1]).abs() * (1.0 + 1e-12) + 1e-15);
+            if c2 > 1.0 {
+                assert!(
+                    sol.lc[0].abs() <= 1e-9 * M_L * G,
+                    "the first stage carries nothing"
+                );
+                assert!(sol.fl[0].abs() <= 1e-9 * R_P * M_L * G);
+                assert!((sol.fl[1] - R_P * M_L * G).abs() <= 1e-6 * R_P * M_L * G);
+            }
+        }
     }
 
     /// Rung U.4's pass line, the loss on b's coordinate where a is given: the
