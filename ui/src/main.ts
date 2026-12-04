@@ -23,7 +23,7 @@ import { clickChooses, cordOrSpring, pickWinner } from "./pick";
 import { SELECTION_KINDS, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, READOUT_HINT, type Selection, type SelectionKind } from "./selection";
 import { springTip } from "./spring";
 import { stretchLegend, stretchWords, twistTip, type TwistInfo } from "./twist";
-import { COLUMN_KINDS, columnColours, columnSections, cordRunners, hovered as hoveredOf, springWords, twistWords, twistsOf, type ColumnKind } from "./components";
+import { COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, columnColours, couplingSectionHtml, columnSections, cordRunners, hovered as hoveredOf, springWords, twistWords, twistsOf, type ColumnKind } from "./components";
 import { readingAt, runnerTip, runnersOf, type RunnerInfo } from "./runner";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
@@ -4172,7 +4172,7 @@ window.__involve = {
  *  icon's title gives while it is shown and while it is not. */
 const VIEW_EL: Record<PanelId, { pane: string; icon: string; name: string }> = {
   files: { pane: "paneFiles", icon: "filesToggle", name: "Files" },
-  bodies: { pane: "paneBodies", icon: "componentsToggle", name: "Components: bodies, cables, springs" },
+  bodies: { pane: "paneBodies", icon: "componentsToggle", name: COMPONENTS_ICON_TITLE },
   controls: { pane: "paneView", icon: "controlsToggle", name: "View: camera, section, display, events" },
   settings: { pane: "paneSettings", icon: "settingsOpen", name: "Settings: theme, typeface, units, the controls' defaults" },
 };
@@ -4451,6 +4451,10 @@ for (const id of ["column", "info", "plot", "eventLine", "view"]) panelSizes.obs
 // ---- start -----------------------------------------------------------------
 
 async function start(): Promise<void> {
+  // rung U.7: the Couplings section after the springs' (components.ts,
+  // couplingSectionHtml), before any section is wired or filled
+  $("springList").closest(".section")?.insertAdjacentHTML("afterend", couplingSectionHtml());
+  $("componentsTitle").title = COMPONENTS_TITLE;
   setupControls();
   setupSettings();
   setupShell();

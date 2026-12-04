@@ -40,6 +40,13 @@
 // a row each with show and hide (`couplingWords` in coupling.ts says the
 // row's words).
 //
+// Its section is not written into index.html, as the springs' is: the
+// rung that draws it (U.7) may change `ui/src/**` and not the page, so the
+// section's markup is `couplingSectionHtml` below, the springs' section's
+// with its ids, and main.ts lays it after the springs' before anything is
+// wired (`components.test.ts` holds it to the springs' markup in
+// index.html, so the two stay one shape).
+//
 // Plain data, no DOM: main.ts builds each row's elements from it (ground
 // rule 10).
 
@@ -258,3 +265,23 @@ export function columnColours(
   };
 }
 
+
+/** The Couplings section's markup (rung U.7): index.html's Springs
+ *  section, its ids and title the couplings', laid after the springs'
+ *  section by main.ts before the sections' heads are wired (so it folds
+ *  as theirs do).  Its ids are `kindSection("coupling")`'s. */
+export function couplingSectionHtml(): string {
+  return (
+    '<div class="section">' +
+    '<h3 class="section-title"><button id="secCouplings" class="section-head" aria-expanded="true" aria-controls="couplingList">' +
+    '<svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Couplings</span><span id="couplingCount" class="section-count"></span></button></h3>' +
+    '<div id="couplingList" class="section-body"></div>' +
+    "</div>"
+  );
+}
+
+/** The Components pane's heading's title once the couplings are listed
+ *  (index.html's names the bodies, cables and springs). */
+export const COMPONENTS_TITLE = "the run's bodies, cables, springs and couplings";
+/** The Components icon's title (main.ts' VIEW_EL). */
+export const COMPONENTS_ICON_TITLE = "Components: bodies, cables, springs, couplings";
