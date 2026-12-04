@@ -28,6 +28,12 @@
 //! - rung W.3 (1.13.0), in the fast tier: a pin run's column (`PIN_FIELDS`,
 //!   `pin_force`, named by `meta.pins`) is the pin's reaction, in the plane
 //!   normal to its axis and the crank-slider's at its dead centre.
+//! - rung W.4 (1.13.0's item 5), in the fast tier: the reactions'
+//!   components (`REACTION_FIELDS`: `pin_reaction` for a run with a pin,
+//!   `slot_reaction` for one with a slot) after every earlier array, named
+//!   by `meta.pins` and `meta.slots` with their normals, `pin_force` their
+//!   sum along them; a loop run without a singular pose writes no
+//!   `loop_singular`, and one driven through a change point writes one.
 //!
 //! The arrays of trajectory.npz and tendon.npz are held to the bit by
 //! `golden.rs` (the 58 golden runs' digests) and `smoke.rs` (the committed
@@ -1382,9 +1388,11 @@ fn a_coupling_band_crossing_is_one_event_row() {
 /// two turns at the steady rate omega by its angle table, a rod on its end
 /// pinned to a slider on a frictionless line through the crank's axis).
 /// tendon.npz ends with `pin_force` (the output crate's `PIN_FIELDS`), F x 3,
-/// after `energy` and nothing else, its triple named `rod_slider` by
-/// `meta.pins`, the meta's last key, and the page that documents tendon.npz
-/// lists it.  The column against what the run holds of it:
+/// after `energy` and nothing else, then (rung W.4) `pin_reaction` alone of
+/// `REACTION_FIELDS` (the run has a pin and no slot), its triple named
+/// `rod_slider` by `meta.pins`, the meta's last key, and the page that
+/// documents tendon.npz lists them.  The column against what the run holds
+/// of it:
 ///
 /// - frame 0 is 0: no step has solved the multipliers yet;
 /// - at every frame the force lies in the plane normal to the pin's axis
@@ -1398,10 +1406,21 @@ fn a_coupling_band_crossing_is_one_event_row() {
 ///   within twice the step's first-order scale `m_s` omega^3 r (1 + r / l)
 ///   h (the ladder's `CrankSlider` holds the order itself; x''' is 0 at the
 ///   dead centre, so the error there is smaller still).
+///
+/// And (rung W.4) the reactions' components: `pin_reaction` F x 2, the
+/// meta's entry's two `normals` unit, normal to each other and to the
+/// pin's axis, and `pin_force` their sum along them at every frame, to
+/// rounding (4 eps of the force's size); events.csv has no `loop_singular`
+/// (the crank-slider's least scaled sigma over its turn is 178 times its
+/// bound, W.0-derive's section 9).
 #[test]
 #[expect(
     clippy::many_single_char_names,
     reason = "the symbols of the laws the doc states (h, r, l, t, f, z), beside the arrays' own names"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one run read in the order its doc states: W.3's column, then W.4's reactions beside it"
 )]
 fn a_pin_run_writes_its_column_named_by_the_meta() {
     let root = involve_testkit::repo_root();
@@ -1432,12 +1451,15 @@ fn a_pin_run_writes_its_column_named_by_the_meta() {
     let src = std::fs::read_to_string(root.join("crates/output/src/tendon.rs")).unwrap();
     let (fields, count) = output_list(&src, "PIN_FIELDS");
     assert_eq!(fields.len(), count);
+    let (reactions, _) = output_list(&src, "REACTION_FIELDS");
     let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
     let files = z.files();
     let n = files.len();
-    assert_eq!(files[n - count..], fields[..], "{files:?}");
+    // W.3's arrays where they were (no array moves), then the pin's reaction alone
+    assert_eq!(files[n - 1], reactions[0], "{files:?}");
+    assert_eq!(files[n - 1 - count..n - 1], fields[..], "{files:?}");
     assert_eq!(
-        files[n - count - 1],
+        files[n - count - 2],
         "energy",
         "after the fifteen fields, no other element"
     );
@@ -1446,13 +1468,12 @@ fn a_pin_run_writes_its_column_named_by_the_meta() {
         panic!("{meta:?}")
     };
     assert_eq!(kv.last().map(|x| x.0.as_str()), Some("pins"));
-    assert_eq!(
-        meta.get("pins"),
-        Some(&Json::Array(vec![Json::Str("rod_slider".into())]))
-    );
+    assert!(meta.get("slots").is_none());
+    let normals = loop_entry(&meta, "pins", "rod_slider");
+    assert_eq!(normals.len(), 2);
     let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
     let section = &docs[docs.find("## tendon.npz").unwrap()..docs.find("## events.csv").unwrap()];
-    for a in &fields {
+    for a in fields.iter().chain(&reactions) {
         assert!(
             section.contains(&format!("`{a}`")),
             "docs/outputs.md does not list `{a}`"
@@ -1490,5 +1511,196 @@ fn a_pin_run_writes_its_column_named_by_the_meta() {
         t[nf - 1]
     );
     assert!((along - want).abs() <= tol, "{along} against {want}");
+    // rung W.4: the normals an orthonormal pair across the axis, and the force their components'
+    // sum along them
+    for (j, a) in normals.iter().enumerate() {
+        assert!((dot(a, a) - 1.0).abs() <= 4.0 * f64::EPSILON, "{a:?}");
+        assert!(dot(a, &axis).abs() <= 4.0 * f64::EPSILON, "{a:?}");
+        for b in &normals[j + 1..] {
+            assert!(dot(a, b).abs() <= 4.0 * f64::EPSILON, "{a:?} {b:?}");
+        }
+    }
+    let (shape, rc) = npz_col(&mut z, "pin_reaction");
+    assert_eq!(shape, [nf, 2]);
+    let worst = sum_along(&f, &rc, &normals, 2);
+    println!("pin_force against pin_reaction along the normals: at most {worst:e} of its size");
+    assert!(worst <= 4.0 * f64::EPSILON, "{worst:e}");
+    let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    assert!(!events.contains(",loop_singular,"), "{events}");
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+/// The `normals` of the meta's `key` (`pins` or `slots`) entry `name`
+/// (rung W.4): each a world direction, at the scene's pose.
+fn loop_entry(meta: &Json, key: &str, name: &str) -> Vec<Vec<f64>> {
+    let Some(Json::Array(entries)) = meta.get(key) else {
+        panic!("meta has no {key}: {meta:?}")
+    };
+    let entry = entries
+        .iter()
+        .find(|e| e.get("name") == Some(&Json::Str(name.into())))
+        .unwrap_or_else(|| panic!("{key} has no {name}: {entries:?}"));
+    let Some(Json::Array(normals)) = entry.get("normals") else {
+        panic!("{entry:?}")
+    };
+    normals
+        .iter()
+        .map(|v| {
+            let Json::Array(xs) = v else { panic!("{v:?}") };
+            xs.iter().map(|x| x.as_f64().unwrap()).collect()
+        })
+        .collect()
+}
+
+/// The largest gap, over the frames, between a one-loop run's `pin_force`
+/// (`f`, F x 3) and its reaction's `width` components (`rc`) along
+/// `normals` summed, as a share of the force's size (0 where it is 0).
+fn sum_along(f: &[f64], rc: &[f64], normals: &[Vec<f64>], width: usize) -> f64 {
+    let nf = f.len() / 3;
+    (0..nf)
+        .map(|i| {
+            let fi = &f[i * 3..i * 3 + 3];
+            let size = fi.iter().map(|x| x * x).sum::<f64>().sqrt();
+            let gap = (0..3)
+                .map(|c| {
+                    let s: f64 = (0..width).map(|j| rc[i * width + j] * normals[j][c]).sum();
+                    (s - fi[c]).abs()
+                })
+                .fold(0.0_f64, f64::max);
+            if size > 0.0 { gap / size } else { gap }
+        })
+        .fold(0.0_f64, f64::max)
+}
+
+/// Rung W.4's `slot_reaction` through the binary: `crank_slider` with its
+/// pin made a slot (the slider's point held on the rod's line through the
+/// rod's end, the slot's line along the rod), run a quarter of its stroke.
+/// tendon.npz ends with `pin_force` then `slot_reaction` alone (no pin, so
+/// no `pin_reaction`), F x 1; `meta.slots` names it with its one normal, a
+/// unit vector across the axis, and the meta has no `pins`.  Frame 0 is 0;
+/// at every frame `pin_force` is the reaction along the slot's normal as it
+/// has turned with the rod: its size is the reaction's to rounding, and it
+/// lies across the axis.
+#[test]
+fn a_slot_run_writes_its_reaction_named_by_the_meta() {
+    let root = involve_testkit::repo_root();
+    let text = std::fs::read_to_string(root.join("tests/ladders/crank_slider/scene.json")).unwrap();
+    let sc = loads(&text).unwrap();
+    let rod_end = number_at(&sc, &["tendons", "pins", "0", "point_a", "0"]);
+    let pin = &text[text.find("{\"name\": \"rod_slider\"").unwrap()..];
+    let pin = &pin[..=pin.find('}').unwrap()];
+    let slot = format!(
+        "{{\"name\": \"rod_slot\", \"body_a\": \"Slider\", \"point_a\": [0, 0, 0], \
+         \"body_b\": \"Rod\", \"line_point\": [{rod_end}, 0, 0], \"line_dir\": [1, 0, 0], \
+         \"axis\": [0, -1, 0]}}"
+    );
+    let t_end = number_at(&sc, &["scenario", "duration"]) / 8.0;
+    let text = text
+        .replace(
+            &format!("\"pins\": [\n   {pin}\n  ]"),
+            &format!("\"slots\": [{slot}]"),
+        )
+        .replace("\"duration\": 4,", &format!("\"duration\": {t_end},"));
+    assert!(
+        text.contains("rod_slot") && !text.contains("rod_slider"),
+        "{text}"
+    );
+    let out = scratch("slot-column");
+    std::fs::create_dir_all(&out).unwrap();
+    let scene = out.join("slotted.json");
+    std::fs::write(&scene, &text).unwrap();
+    run_unchecked(&scene, &out.join("run"));
+    let mut z = involve_viewer::npz::Npz::open(&out.join("run/tendon.npz")).unwrap();
+    let files = z.files();
+    let count = files.len();
+    assert_eq!(
+        files[count - 2..],
+        ["pin_force", "slot_reaction"],
+        "{files:?}"
+    );
+    let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let Json::Object(kv) = &meta else {
+        panic!("{meta:?}")
+    };
+    assert_eq!(kv.last().map(|x| x.0.as_str()), Some("slots"));
+    assert!(meta.get("pins").is_none());
+    let normals = loop_entry(&meta, "slots", "rod_slot");
+    assert_eq!(normals.len(), 1);
+    let axis = [0.0, -1.0, 0.0];
+    let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+    assert!((dot(&normals[0], &normals[0]) - 1.0).abs() <= 4.0 * f64::EPSILON);
+    assert!(dot(&normals[0], &axis).abs() <= 4.0 * f64::EPSILON);
+    let (_, t) = npz_col(&mut z, "t");
+    let nf = t.len();
+    let (shape, rc) = npz_col(&mut z, "slot_reaction");
+    assert_eq!(shape, [nf, 1]);
+    let (_, f) = npz_col(&mut z, "pin_force");
+    assert!(rc[0].to_bits() == 0 && f[..3].iter().all(|x| x.to_bits() == 0));
+    // at frame 0 the slot's normal is the meta's: the sum along it holds there (both 0) and the
+    // size at every frame
+    let mut worst = 0.0_f64;
+    for i in 0..nf {
+        let fi = &f[i * 3..i * 3 + 3];
+        let size = dot(fi, fi).sqrt();
+        worst = worst.max((size - rc[i].abs()) / size.max(f64::MIN_POSITIVE));
+        assert!(dot(fi, &axis).abs() <= 4.0 * f64::EPSILON * size, "{fi:?}");
+    }
+    let peak = rc.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+    println!(
+        "{nf} frames to {} s: |pin_force| against |slot_reaction| at most {worst:e} of its size, \
+         the reaction's peak {peak:e} N",
+        t[nf - 1]
+    );
+    assert!(peak > 0.0);
+    assert!(worst <= 4.0 * f64::EPSILON, "{worst:e}");
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+/// Rung W.4's `loop_singular` through the binary: the `parallelogram`
+/// ladder case with its crank turned at a steady 2 rad/s for a second,
+/// through the flat pose at a quarter turn where its branch and the
+/// antiparallelogram's meet (a change point): events.csv has one
+/// `loop_singular` row, on the coupler, naming the pin; summary.md lists
+/// it; the row `docs/outputs.md` shows is this run's, to the byte.
+/// (`crates/monitors`' route tests hold the rule: at the first step under
+/// the bound, one a spell, none on the ladder's own stroke.)
+#[test]
+fn a_change_point_is_one_loop_singular_row() {
+    const TABLE: &str = r#""angle": [[0, 0], [1, -0.7853981633974483], [2, 0.39269908169872414], [3, 0.7853981633974483]]"#;
+    let root = involve_testkit::repo_root();
+    let text =
+        std::fs::read_to_string(root.join("tests/ladders/parallelogram/scene.json")).unwrap();
+    assert!(text.contains(TABLE));
+    let text = text
+        .replace(TABLE, r#""angle": [[0, 0], [1, 2]]"#)
+        .replace(r#""duration": 3"#, r#""duration": 1"#);
+    let out = scratch("loop-singular");
+    std::fs::create_dir_all(&out).unwrap();
+    let scene = out.join("through.json");
+    std::fs::write(&scene, &text).unwrap();
+    run_unchecked(&scene, &out.join("run"));
+    let events = std::fs::read_to_string(out.join("run/events.csv")).unwrap();
+    let rows: Vec<&str> = events
+        .lines()
+        .filter(|l| l.split(',').nth(1) == Some("loop_singular"))
+        .collect();
+    assert_eq!(rows.len(), 1, "{events}");
+    let row = rows[0];
+    println!("{row}");
+    assert!(
+        row.contains(",loop_singular,Coupler,pins=coupler_rocker sigma=")
+            && row.ends_with(" least_norm=False"),
+        "{row}"
+    );
+    let summary = std::fs::read_to_string(out.join("run/summary.md")).unwrap();
+    assert!(
+        summary.contains("loop_singular x 1") && summary.contains("\n## loop_singular\n"),
+        "{summary}"
+    );
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    assert!(
+        docs.contains(&format!("\n{row}\n")),
+        "docs/outputs.md's loop_singular row is not this run's: {row}"
+    );
     let _ = std::fs::remove_dir_all(&out);
 }

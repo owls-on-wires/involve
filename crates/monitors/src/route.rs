@@ -38,6 +38,16 @@
 //!   `d` (b's units) and `force` (the multiplier, N or N m on b).  Judged
 //!   at the output frames, as every event here: a reversal and its return
 //!   within one frame's interval are not seen.
+//! - `loop_singular` (rung W.4, 1.13.0's item 5): a closed loop (the pins
+//!   and slots joined by a coordinate their rows read) at a singular pose,
+//!   its rows' least singular value over its free coordinates, scaled, under
+//!   its `sigma_s` = sqrt(`eps_p` / L), or the step's Newton direction
+//!   least-norm with a loop row present; one event a spell.  Found by the
+//!   solver at the clock step it begins (`involve_tendon::solver::LoopWatch`),
+//!   at that step's time, and taken at the next output frame; on its first
+//!   loop's `body_a`, its values `pins` (the loop's pins' and slots' names,
+//!   `|`-joined, the model's order), `sigma`, `bound` (`sigma_s`) and
+//!   `least_norm` (True when the step took a least-norm direction).
 //! - `spring_travel` (rung E.3, 1.6.0): a spring's length beyond its
 //!   travel, under its `min_length` or over its `max_length`
 //!   (`involve_scene::tendons::beyond_travel`, the design check's rule):
@@ -129,6 +139,9 @@ pub struct RouteMonitor {
     /// `coupling_band`: 1 the upper, -1 the lower), None before the first;
     /// empty until a frame of a model with a coupling.
     band: Vec<Option<i8>>,
+    /// How many of the solver's loop spells (rung W.4,
+    /// `LoopWatch::spells`) are events already.
+    loop_seen: usize,
 }
 
 /// Why the monitor could not be built: a body's mesh file that exists but
@@ -176,6 +189,7 @@ impl RouteMonitor {
             cpu: 0.0,
             motors: MotorMonitor::default(),
             band: Vec::new(),
+            loop_seen: 0,
         })
     }
 
@@ -255,6 +269,37 @@ impl RouteMonitor {
         let md = &sol.model;
         let ev = &sol.last;
         let t = sol.t;
+        // the closed loops' singular spells (rung W.4), found by the solver at their steps since
+        // the last frame, so at or before this frame's time and first among its events; a model
+        // without a loop (every golden run) has none
+        for sp in sol.loop_watch.spells.iter().skip(self.loop_seen) {
+            let Some(set) = sol.loop_watch.sets.get(sp.set) else {
+                continue;
+            };
+            let names: Vec<&str> = set
+                .loops
+                .iter()
+                .filter_map(|&k| md.loops.get(k).map(|l| l.name.as_str()))
+                .collect();
+            let body = set
+                .loops
+                .first()
+                .and_then(|&k| md.loops.get(k))
+                .map(|l| md.bodies[l.a].name.clone());
+            self.events.push(Event {
+                t: sp.t,
+                monitor: "loop_singular".into(),
+                cable: None,
+                body,
+                detail: vec![
+                    ("pins".into(), Value::Str(names.join("|"))),
+                    ("sigma".into(), Value::Float(sp.sigma)),
+                    ("bound".into(), Value::Float(set.bound)),
+                    ("least_norm".into(), Value::Bool(sp.least_norm)),
+                ],
+            });
+        }
+        self.loop_seen = sol.loop_watch.spells.len();
         for ((c, gc), sg) in md.cables.iter().zip(&ev.geo).zip(&ev.segs) {
             let nm = c.name.as_str();
             for (k, n) in c.nodes.iter().enumerate() {
@@ -1241,6 +1286,127 @@ mod tests {
             let (none, frames) = watch(&text(rows), r#""backlash": 0"#);
             assert!(none.is_empty(), "no band at backlash 0: {none:?}");
             assert!(frames.iter().all(|f| f.1.is_none()));
+        }
+    }
+
+    /// Rung W.4's `loop_singular` (goal-v1.13.0's item 5) through a change
+    /// point: the `parallelogram` ladder case (crank and rocker of one
+    /// length, the coupler as long as the ground), its crank driven by its
+    /// table from upright through a half turn and more at a steady rate, so
+    /// it passes the flat pose (crank, coupler and rocker on the ground's
+    /// line, at a quarter turn) where its branch and the antiparallelogram's
+    /// meet.  There the rows over the two free coordinates (coupler and
+    /// rocker) lose rank: one event, on the coupler (the pin's `body_a`),
+    /// naming the pin, at the first of the steps whose scaled sigma (read
+    /// at every step through the step hook) is under the bound, those
+    /// steps one run about the flat pose; every step a tenth of a radian or
+    /// more from it is above the bound.  The spell is shorter than an
+    /// output interval (asserted), so only the step watch sees it.  The
+    /// case as the ladder has it (a quarter turn either way of upright)
+    /// raises none, its least sigma above the bound.
+    #[test]
+    fn loop_singular_is_one_event_through_a_change_point() {
+        const TABLE: &str = r#""angle": [[0, 0], [1, -0.7853981633974483], [2, 0.39269908169872414], [3, 0.7853981633974483]]"#;
+        // a steady turn of OMEGA rad/s for DURATION s, past the flat pose at a quarter turn
+        const OMEGA: f64 = 2.0;
+        const DURATION: f64 = 1.0;
+        let flat = std::f64::consts::FRAC_PI_2;
+        assert!(
+            OMEGA * DURATION > flat + 0.1,
+            "the drive passes the flat pose"
+        );
+        let sc_rate = || ladder("parallelogram", |t| t).scenario.output_rate;
+        // the run's events, and at every clock step its time, crank angle and loop's sigma, and
+        // the loop's bound (the watch's own measure, read from the step hook)
+        let watch = |edit: &dyn Fn(String) -> String| {
+            let sc = ladder("parallelogram", |t| {
+                assert!(t.contains(TABLE), "the case's table");
+                edit(t)
+            });
+            let mut mon = RouteMonitor::new(&sc).unwrap();
+            let mut steps: Vec<(f64, f64, f64, f64)> = Vec::new();
+            let run = involve_tendon::prepare(&sc, None, None).unwrap().run(
+                &mut |sol, last| {
+                    mon.check(sol, 0.0, last);
+                },
+                &mut |sol| {
+                    let w = &sol.loop_watch;
+                    let s = w.sigmas(&sol.model, &sol.last.joints, sol.t)[0];
+                    steps.push((sol.t, sol.q[0], s, w.sets[0].bound));
+                    None
+                },
+            );
+            assert!(run.error.is_none(), "{:?}", run.error);
+            let ev: Vec<Event> = mon
+                .events
+                .into_iter()
+                .filter(|e| e.monitor == "loop_singular")
+                .collect();
+            (ev, steps)
+        };
+        let (none, steps) = watch(&|t| t);
+        assert!(none.is_empty(), "the ladder's stroke: {none:?}");
+        let least = steps.iter().map(|f| f.2).fold(f64::INFINITY, f64::min);
+        println!(
+            "the ladder's stroke: least sigma {least:e} against {:e}",
+            steps[0].3
+        );
+        assert!(least > steps[0].3);
+        let (ev, steps) = watch(&|t: String| {
+            t.replace(
+                TABLE,
+                &format!(r#""angle": [[0, 0], [{DURATION}, {}]]"#, OMEGA * DURATION),
+            )
+            .replace(r#""duration": 3"#, &format!(r#""duration": {DURATION}"#))
+        });
+        for e in &ev {
+            println!("{} {} {}", e.t, e.place(), e.values());
+        }
+        assert_eq!(ev.len(), 1, "{ev:?}");
+        let e = &ev[0];
+        assert_eq!(e.place(), "Coupler");
+        assert!(
+            e.values().starts_with("pins=coupler_rocker sigma=")
+                && e.values().contains(" bound=")
+                && e.values().ends_with(" least_norm=False"),
+            "{}",
+            e.values()
+        );
+        let bound = steps[0].3;
+        // the spell as the steps see it: the steps under the bound are one run about the flat
+        // pose, and the event is at the first of them, its sigma that step's
+        let under: Vec<usize> = (0..steps.len()).filter(|&k| steps[k].2 < bound).collect();
+        let (Some(&first), Some(&end)) = (under.first(), under.last()) else {
+            panic!("no step under the bound")
+        };
+        println!(
+            "{} steps under the bound {bound:e}, from {} s (crank {} rad) to {} s (crank {} rad); \
+             the flat pose at {flat} rad",
+            under.len(),
+            steps[first].0,
+            steps[first].1,
+            steps[end].0,
+            steps[end].1
+        );
+        assert_eq!(end - first + 1, under.len(), "one run of steps");
+        let interval = 1.0 / sc_rate();
+        assert!(
+            steps[end].0 - steps[first].0 < interval,
+            "the spell inside an output interval of {interval} s"
+        );
+        assert_eq!(e.t.to_bits(), steps[first].0.to_bits());
+        let Some((_, Value::Float(sigma))) = e.detail.iter().find(|d| d.0 == "sigma") else {
+            panic!("no sigma")
+        };
+        assert_eq!(sigma.to_bits(), steps[first].2.to_bits());
+        assert!(
+            steps[first].1 < flat && flat < steps[end].1,
+            "about the flat pose"
+        );
+        for f in &steps {
+            if (f.1 - flat).abs() >= 0.1 {
+                assert!(f.2 > bound, "a tenth of a radian from the flat pose: {f:?}");
+            }
         }
     }
 }

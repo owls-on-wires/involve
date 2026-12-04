@@ -1867,6 +1867,26 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   Values: `coupling` (its name, as `meta.couplings` names it), `edge`
   (`upper`, d at half the backlash, or `lower`), `d` (`body_b`'s units) and
   `force` (N or N m, the multiplier on `body_b`).
+- `loop_singular` (`body`, the loop's first pin's `body_a`): a closed
+  loop at a singular pose, once a spell. A loop here is the pins and slots
+  joined by a joint coordinate their rows read. Its rows' least singular
+  value is taken over the coordinates no drive gives at the step's end,
+  each hinge's column divided by the loop's span L (the largest distance
+  at the scene's pose from a joint of the loop to a pin's point, so the
+  value has no unit), and the loop is singular when that value is under
+  sqrt(eps_p / L), eps_p the largest gap a pin is drawn closed within,
+  `scene_bounds.PIN_GAP.high` (1e-6) m: the bound the start check holds a
+  scene's pose to (the pose within eps_p of a dead point cannot be told
+  from it at the scene's precision), or
+  when the step's Newton took the least-norm direction (its system
+  singular) with a loop row in it. That is a toggle at its dead point (the
+  drive meets it) and a parallelogram through its flat pose (a change
+  point, where two branches meet). Judged at every step, not at the
+  output frames: the event is at the step the spell begins, and a spell
+  shorter than an output interval is seen. Values: `pins` (the loop's
+  pins' and slots' names, `|`-joined, pins first), `sigma` (the scaled
+  least singular value at that step), `bound` and `least_norm` (True when
+  the step took the least-norm direction).
 
 A refusal's events.csv holds the start checks' events (`path_invalid`,
 `guide_off_mesh`, at time zero) or the design check's REFUSE and WARN
@@ -1891,7 +1911,9 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `runner_end_is_one_event_a_spell_at_its_tracks_end`,
 `a_runner_at_its_tracks_end_is_one_event_a_spell`,
 `coupling_band_is_one_event_a_reversal_and_none_at_backlash_zero`,
-`a_coupling_band_crossing_is_one_event_row`.
+`a_coupling_band_crossing_is_one_event_row`,
+`loop_singular_is_one_event_through_a_change_point`,
+`a_change_point_is_one_loop_singular_row`.
 
 ## The energy balance
 
@@ -2020,6 +2042,7 @@ fails when a value is not the binary's.
 | `exit_statuses.2` | 2 |  | refused to start |
 | `exit_statuses.65` | 65 |  | an input is not valid |
 | `scene_bounds.CHAIN.high` | 16 |  | the deepest chain of parents |
+| `scene_bounds.PIN_GAP.high` | 1e-6 | m | eps_p: a pin's or a slot's gap at the scene's pose, most; `loop_singular`'s bound sqrt(eps_p / L) |
 | `solver.step_default` | 0.0001 | s | the step left out |
 | `solver.newton_tol_default` | 1e-8 | N or N m | the residual a step is accepted at, left out |
 | `solver.newton_max_default` | 30 |  | Newton's iterations before a halving, left out |

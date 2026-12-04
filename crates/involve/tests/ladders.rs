@@ -9793,8 +9793,8 @@ impl Case for FourBar {
 /// pin applies to its `body_a` (N), its negative on `body_b` (W.0-derive's
 /// section 4: `lp_1 t1 + lp_2 t2`, the multipliers on the pin's two rows).
 /// Read from tendon.npz's `pin_force`, three columns a pin (x, y, z) in the
-/// order of the meta's `pins` (as `coupling_force` is read by `couplings`,
-/// rung U.5), written since rung W.3 (goal-v1.13.0's item 5).
+/// order of the meta's `pins` then `slots` (as `coupling_force` is read by
+/// `couplings`, rung U.5), written since rung W.3 (goal-v1.13.0's item 5).
 fn pin_force(out: &Out, name: &str, i: usize) -> [f64; 3] {
     // the array first, so a run that does not write it fails naming it, as [`Out::array`] does
     // trajectory.npz's (`RED`'s third column; the crank-slider waited on it at rung W.3's
@@ -9802,7 +9802,23 @@ fn pin_force(out: &Out, name: &str, i: usize) -> [f64; 3] {
     let Some(a) = out.run.arrays.get("pin_force") else {
         panic!("tendon.npz has no pin_force")
     };
-    let k = out.run.idx("pins", name);
+    // the triples are the meta's `pins` then its `slots`, each entry an object with its `name`
+    // (rung W.4; W.3 wrote the names alone)
+    let names: Vec<String> = ["pins", "slots"]
+        .iter()
+        .filter_map(|key| out.run.meta.get(key))
+        .flat_map(|list| match list {
+            Json::Array(entries) => entries.clone(),
+            _ => panic!("meta's loops: {list:?}"),
+        })
+        .map(|e| match e.get("name") {
+            Some(Json::Str(n)) => n.clone(),
+            _ => panic!("a loop's entry without its name: {e:?}"),
+        })
+        .collect();
+    let Some(k) = names.iter().position(|n| n == name) else {
+        panic!("{name} not in meta's pins or slots: {names:?}")
+    };
     [a.at(i, 3 * k), a.at(i, 3 * k + 1), a.at(i, 3 * k + 2)]
 }
 

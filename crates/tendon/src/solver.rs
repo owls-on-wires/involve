@@ -619,6 +619,9 @@ pub struct Solver {
     /// reset each time the span is longer than it; an end passing its node
     /// turns its span against it while the span is short.
     span_ref: Vec<Vec<(V3, f64)>>,
+    /// The closed loops' singular watch (rung W.4, `loop_singular`):
+    /// empty for a model without a pin or a slot.
+    pub loop_watch: LoopWatch,
 }
 
 /// The steps from `t0` to `t_end` at the step `h` (rung S.1, the clock as
@@ -1151,6 +1154,7 @@ impl Solver {
             seg_prev: Vec::new(),
             prev_spans: Vec::new(),
             span_ref: Vec::new(),
+            loop_watch: LoopWatch::new(&model),
             q,
             model,
         };
@@ -4556,7 +4560,14 @@ impl Solver {
             } else {
                 (h, t0 + i as f64 * h)
             };
+            let ln = self.counters.least_norm;
             self.step(hi, t1, 0)?;
+            // the closed loops' singular watch (rung W.4): nothing for a model without a loop
+            if !self.loop_watch.sets.is_empty() {
+                let taken = self.counters.least_norm > ln;
+                self.loop_watch
+                    .step(&self.model, &self.last.joints, self.t, taken);
+            }
             if let Some(reason) = on_step(self) {
                 return Ok(Some(reason));
             }
@@ -4796,6 +4807,224 @@ fn spring_ends(sp: &Spring, joints: &Joints) -> (V3, V3) {
     let xa = joints.poses[sp.a].point(sp.pa);
     let xb = sp.b.map_or(sp.pb, |b| joints.poses[b].point(sp.pb));
     (xa, xb)
+}
+
+/// A spell of `loop_singular` (rung W.4, goal-v1.13.0's item 5): its first
+/// clock step, found by [`LoopWatch::step`]; the route monitor turns each
+/// into an event at the next output frame (`involve_monitors::route`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoopSpell {
+    /// The step's end (s).
+    pub t: f64,
+    /// Which of [`LoopWatch::sets`].
+    pub set: usize,
+    /// The set's rows' least singular value over its free coordinates at
+    /// the step's end, scaled (dimensionless; [`LoopSet`]).
+    pub sigma: f64,
+    /// Whether the step's Newton took a least-norm direction.
+    pub least_norm: bool,
+}
+
+/// A loop as the run watches it (rung W.4): the pins and slots joined by a
+/// coordinate either one's rows read (the scissor lift's two pins are one
+/// mechanism, a second linkage in the scene another), with what its
+/// singular measure needs, made once at the scene's pose.
+#[derive(Clone, Debug)]
+pub struct LoopSet {
+    /// Its loops' indices in `Model::loops` (pins first, as the model has
+    /// them).
+    pub loops: Vec<usize>,
+    /// Its rows' indices in the stacked rows of every loop
+    /// ([`crate::loops::rows`], the loop block's order).
+    rows: Vec<usize>,
+    /// Its coordinates, each with its column's scale: 1 / L a hinge's (its
+    /// column is m / rad, so over the span it is dimensionless), 1 a
+    /// slide's (W.0-derive's section 8).
+    cols: Vec<(usize, f64)>,
+    /// Its span L (m): the largest distance at the scene's pose from a
+    /// joint of its coordinates (a hinge's pivot, a slide's origin) to a
+    /// loop's point `x_a`, at least `eps_p` (`PIN_GAP`'s top), as the start
+    /// check reckons a loop's (`crate::loops`, which keeps that private).
+    pub span: f64,
+    /// `sigma_s` = sqrt(`eps_p` / L) ([`crate::loops::singular_bound`], the
+    /// owner's ruling 3 (a)).
+    pub bound: f64,
+}
+
+/// The closed loops' singular watch (rung W.4, goal-v1.13.0's item 5:
+/// `loop_singular`): at every clock step's end ([`Solver::advance_until`]),
+/// a set of [`LoopSet`] is singular when its rows' least singular value
+/// over its free coordinates (those no drive gives at the step's end) is
+/// under its `sigma_s`, or when the step took a least-norm Newton direction
+/// (the saddle singular: with a loop row present it is blamed on every
+/// set, the pass line's "or").  One [`LoopSpell`] a spell: a set singular
+/// at a step after one where it was not.  Empty, and nothing computed, for
+/// a model with no pin or slot (every golden run).
+#[derive(Clone, Debug, Default)]
+pub struct LoopWatch {
+    /// The sets, in the order of their first loop.
+    pub sets: Vec<LoopSet>,
+    /// Whether each set was singular at the last clock step.
+    active: Vec<bool>,
+    /// Every spell so far, in the order found.
+    pub spells: Vec<LoopSpell>,
+}
+
+impl LoopWatch {
+    /// The watch of `model` (its sets made at the scene's pose, q = 0, as
+    /// the start check's).
+    fn new(model: &Model) -> LoopWatch {
+        use involve_geom::pose::Joint;
+        let loops = &model.loops;
+        if loops.is_empty() {
+            return LoopWatch::default();
+        }
+        let tree = &model.tree;
+        let joints = tree.at(&vec![0.0; model.nq()]);
+        // each loop's coordinates: every coordinate on either body's chain (the rows read no
+        // other), with the body whose joint it is
+        let coords: Vec<Vec<(usize, usize)>> = loops
+            .iter()
+            .map(|lp| {
+                let mut out: Vec<(usize, usize)> = Vec::new();
+                for &body in tree.chain(lp.a).iter().chain(tree.chain(lp.b)) {
+                    if let Some(i) = tree.frames()[body].dof
+                        && !out.iter().any(|&(_, j)| j == i)
+                    {
+                        out.push((body, i));
+                    }
+                }
+                out
+            })
+            .collect();
+        // the sets: a loop joins the first set it shares a coordinate with, and sets it joins
+        // together merge (a union by sweeping, the loops being few)
+        let mut set_of: Vec<usize> = (0..loops.len()).collect();
+        for k in 0..loops.len() {
+            for j in 0..k {
+                if coords[k]
+                    .iter()
+                    .any(|c| coords[j].iter().any(|d| d.1 == c.1))
+                {
+                    let (from, to) = (set_of[k], set_of[j]);
+                    for s in &mut set_of {
+                        if *s == from {
+                            *s = to;
+                        }
+                    }
+                }
+            }
+        }
+        let mut first_row = Vec::with_capacity(loops.len());
+        let mut r = 0;
+        for lp in loops {
+            first_row.push(r);
+            r += lp.rows();
+        }
+        let mut sets: Vec<LoopSet> = Vec::new();
+        let mut firsts: Vec<usize> = set_of.clone();
+        firsts.sort_unstable();
+        firsts.dedup();
+        for s in firsts {
+            let members: Vec<usize> = (0..loops.len()).filter(|&k| set_of[k] == s).collect();
+            let mut span = involve_scene::validate::PIN_GAP.hi;
+            let mut cs: Vec<(usize, usize)> = Vec::new();
+            let mut rows = Vec::new();
+            for &k in &members {
+                let xa = joints.poses[loops[k].a].point(loops[k].pa);
+                for &(body, i) in &coords[k] {
+                    let at = if joints.pivot.is_empty() {
+                        tree.frames()[body].p0
+                    } else {
+                        joints.pivot[body]
+                    };
+                    span = span.max(norm(sub(xa, at)));
+                    if !cs.iter().any(|&(_, j)| j == i) {
+                        cs.push((body, i));
+                    }
+                }
+                rows.extend(first_row[k]..first_row[k] + loops[k].rows());
+            }
+            cs.sort_by_key(|c| c.1);
+            let cols = cs
+                .iter()
+                .map(|&(body, i)| {
+                    let w = if tree.frames()[body].joint == Joint::Hinge {
+                        1.0 / span
+                    } else {
+                        1.0
+                    };
+                    (i, w)
+                })
+                .collect();
+            sets.push(LoopSet {
+                loops: members,
+                rows,
+                cols,
+                span,
+                bound: crate::loops::singular_bound(span),
+            });
+        }
+        LoopWatch {
+            active: vec![false; sets.len()],
+            sets,
+            spells: Vec::new(),
+        }
+    }
+
+    /// Each set's scaled least singular value over its coordinates free at
+    /// `t` (none of `model`'s drives giving it), at `joints`: the rows'
+    /// matrix over those columns, its least singular value (nalgebra's SVD:
+    /// it decides an event, never a step, so no step's arithmetic reads it,
+    /// as the start check's), 0 where the rows outnumber the columns.
+    #[must_use]
+    pub fn sigmas(&self, model: &Model, joints: &Joints, t: f64) -> Vec<f64> {
+        let nq = model.nq();
+        let (_, jac) = crate::loops::rows(&model.loops, &model.tree, joints, nq);
+        self.sets
+            .iter()
+            .map(|set| {
+                let free: Vec<(usize, f64)> = set
+                    .cols
+                    .iter()
+                    .copied()
+                    .filter(|&(i, _)| model.pres[i].is_none() || model.released(i, t))
+                    .collect();
+                if set.rows.len() > free.len() {
+                    return 0.0;
+                }
+                let m = nalgebra::DMatrix::from_fn(set.rows.len(), free.len(), |r, c| {
+                    jac[set.rows[r] * nq + free[c].0] * free[c].1
+                });
+                m.singular_values()
+                    .iter()
+                    .copied()
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .collect()
+    }
+
+    /// The clock step just committed by `sol` (at its time, its joints the
+    /// last evaluation's), `least_norm` whether its Newton took a
+    /// least-norm direction: a spell begun is kept.
+    fn step(&mut self, model: &Model, joints: &Joints, t: f64, least_norm: bool) {
+        if self.sets.is_empty() {
+            return;
+        }
+        let sigmas = self.sigmas(model, joints, t);
+        for (k, (set, &sigma)) in self.sets.iter().zip(&sigmas).enumerate() {
+            let on = least_norm || sigma < set.bound;
+            if on && !self.active[k] {
+                self.spells.push(LoopSpell {
+                    t,
+                    set: k,
+                    sigma,
+                    least_norm,
+                });
+            }
+            self.active[k] = on;
+        }
+    }
 }
 
 fn empty_eval() -> Eval {

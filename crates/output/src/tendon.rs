@@ -24,8 +24,12 @@
 //! `couplings`; a run without one writes none of them (no golden run has a
 //! coupling).  A run with a pin or a slot (rung W.3, goal-v1.13.0's item 5)
 //! adds, after those, [`PIN_FIELDS`]: `pin_force` (F x 3 loops), its column
-//! triples named by the meta's `pins`; a run without one writes none (no
-//! golden run has a pin).
+//! triples named by the meta's `pins` then `slots`; a run without one
+//! writes none (no golden run has a pin).  After it (rung W.4), a run with a
+//! pin writes `pin_reaction` (F x 2 pins) and a run with a slot
+//! `slot_reaction` (F x slots), [`REACTION_FIELDS`]: the reactions'
+//! components along each loop's normals, which the meta's `pins` and
+//! `slots` give with their names.
 
 use std::io::{Seek, Write};
 use std::path::Path;
@@ -88,8 +92,22 @@ pub const COUPLING_FIELDS: [&str; 3] = ["coupling_force", "coupling_d", "couplin
 /// [`COUPLING_FIELDS`], written only when the run has a pin or a slot: the
 /// world force (N) each loop's multipliers put on its `body_a`, three
 /// columns a loop (x, y, z), its negative on `body_b`, in the model's order
-/// (`meta.pins`, each its `name`: every pin, then every slot).
+/// (`meta.pins` then `meta.slots`, each entry its `name`).
 pub const PIN_FIELDS: [&str; 1] = ["pin_force"];
+
+/// The reactions' arrays (rung W.4, goal-v1.13.0's item 5), after
+/// [`PIN_FIELDS`]: `pin_reaction` (F x 2 pins: two columns a pin, side by
+/// side, as `pin_force` has three a loop; every tendon array is a row a
+/// frame, and the readers, the ladders' harness among them, take one or two
+/// dimensions), written only when the run has a pin, each pin's force on its
+/// `body_a` along its two normals (N; the meta's `pins` entry's `normals`,
+/// fixed for the run), and `slot_reaction`
+/// (F x slots), written only when the run has a slot, each slot's along
+/// its line's normal (N; `meta.slots`' `normals`, at the scene's pose: it
+/// turns with `body_b`).  Each is the loop's multipliers as the step
+/// solved them (`involve_tendon::run::reaction_frame`), so `pin_force` is
+/// their sum along the normals.
+pub const REACTION_FIELDS: [&str; 2] = ["pin_reaction", "slot_reaction"];
 
 /// A coupling array at one frame (rung U.5): `k` one of
 /// [`COUPLING_FIELDS`].
@@ -246,6 +264,30 @@ pub fn write_tendon<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
                 data.extend_from_slice(f);
             }
             let shape = vec![run.pins.len(), width];
+            z.add(k, &Array::F64 { shape, data: &data })?;
+        }
+    }
+    // the reactions (rung W.4) after it: the loop block split at its pins' rows, each array only
+    // where the run has one of its kind, so a run with a pin and no slot writes no empty
+    // `slot_reaction`
+    if !run.reactions.is_empty() {
+        let (pins, slots) = involve_tendon::run::loop_counts(&run.solver);
+        let frames = run.reactions.len();
+        for (k, rows, shape) in [
+            (REACTION_FIELDS[0], 0..2 * pins, vec![frames, 2 * pins]),
+            (
+                REACTION_FIELDS[1],
+                2 * pins..2 * pins + slots,
+                vec![frames, slots],
+            ),
+        ] {
+            if rows.is_empty() {
+                continue;
+            }
+            let mut data = Vec::with_capacity(frames * rows.len());
+            for f in &run.reactions {
+                data.extend_from_slice(f.get(rows.clone()).unwrap_or_default());
+            }
             z.add(k, &Array::F64 { shape, data: &data })?;
         }
     }

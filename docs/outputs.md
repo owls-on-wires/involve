@@ -115,20 +115,29 @@ the bit.
 
 A run with a pin or a slot (`tendons.pins[]`, `tendons.slots[]`: a loop
 of parts closed by joining a point of one to a point or a line of
-another; `docs/scene-format.md`) adds one array after those, and a run
-without one writes neither it nor `meta.pins`:
+another; `docs/scene-format.md`) adds an array after those, and the
+reactions' components after it, a run with a pin `pin_reaction` and a run
+with a slot `slot_reaction`; a run without one writes none of them (nor
+`meta.pins` or `meta.slots`):
 
 | Array | Shape | What it is |
 |---|---|---|
 | `pin_force` | F x 3 loops | the force the pin or the slot puts on its `body_a` at its point, in the world (N; x, y, z, three columns a loop), its negative on `body_b`: a pin's lies in the plane normal to its `axis` (the pin holds the two points together in that plane only), a slot's along the normal to its line in that plane; 0 at frame 0 (no step has solved it yet) |
+| `pin_reaction` | F x 2 pins | each pin's force on its `body_a` along its two normals (N; two columns a pin, side by side): the directions across its `axis` that `meta.pins` gives, fixed for the run, so `pin_force` is the sum of the two along them; 0 at frame 0 |
+| `slot_reaction` | F x slots | each slot's force on its `body_a` along its line's normal (N): the direction across both its `axis` and its line, which turns with `body_b` (`meta.slots` gives it at the scene's pose); 0 at frame 0 |
 
-`meta.pins` names the column triples, each pin's and slot's `name`, every
-pin in the scene's order, then every slot.
+`meta.pins` names the pins, in the scene's order, and `meta.slots` the
+slots, each key only in a run with one of its kind: each entry is an
+object, the pin's or slot's `name` and its `normals`, the unit directions
+its reaction's components are along, in the world at the scene's pose (a
+pin's two, a slot's one). `pin_force`'s column triples are every pin, then
+every slot, in that order.
 
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
 `scene`, then, in a run with a spring, `springs`, in a run with a
 twisted segment, `twists`, in a run with a runner, `runners`, in a run
-with a coupling, `couplings`, and in a run with a pin or a slot, `pins`.
+with a coupling, `couplings`, in a run with a pin, `pins`, and in a run
+with a slot, `slots`.
 
 The viewer shows the quantities some of these arrays hold, over the
 run: a cord's tension, a moving body's coordinate and speed, a drive, a
@@ -205,7 +214,15 @@ when it holds a comma or a quote).
   where the band is centred, is none, and a coupling with no backlash has
   none; on `body_b`, its values `coupling` (its `name`), `edge` (`upper`,
   d = backlash / 2, or `lower`), `d` and `force` (`coupling_d`'s and
-  `coupling_force`'s at that frame)); in a
+  `coupling_force`'s at that frame)) and `loop_singular` (a closed loop,
+  the pins and slots joined by a joint they move, at a singular pose: its
+  rows' least singular value over the joints no drive gives, each hinge's
+  column over the loop's span L, under sqrt(1e-6 m / L), or the step's
+  solve singular; a toggle at its dead point, a parallelogram passing
+  its flat pose; one event a spell, found at the step it begins, on the
+  first pin's `body_a`, its values `pins` (the loop's pins' and slots'
+  names, `|`-joined), `sigma`, `bound` and `least_norm` (`True` when the
+  step's solve was singular)); in a
   refusal, the start checks' `path_invalid` (a particle cable, `cables[]`,
   laid through a part; a tendon cord through a part is a
   `route_through_body` event of the run instead)
@@ -270,6 +287,17 @@ the other flanks meet:
 ```
 time,kind,where,value
 1.199000,coupling_band,Driven,coupling=mesh edge=upper d=0.025 force=-0.00199997
+```
+
+A `loop_singular` row: the `parallelogram` ladder case (crank and rocker
+of one length, coupler and ground of another) with its crank turned at a
+steady rate through its flat pose at a quarter turn, where its branch and
+the crossed one meet; the spell is shorter than an output interval, and
+the event is found at its step all the same:
+
+```
+time,kind,where,value
+0.781000,loop_singular,Coupler,pins=coupler_rocker sigma=0.00303319 bound=0.00304709 least_norm=False
 ```
 
 ## summary.md

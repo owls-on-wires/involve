@@ -51,6 +51,11 @@ pub struct Run {
     /// empty for a run whose model has no pin or slot, so such a run holds
     /// and writes what it did before.
     pub pins: Vec<Vec<f64>>,
+    /// The pins' and slots' multipliers at every frame (rung W.4,
+    /// goal-v1.13.0's item 5; [`reaction_frame`]), one a frame beside
+    /// `frames`, empty as `pins` is: tendon.npz's `pin_reaction` and
+    /// `slot_reaction`.
+    pub reactions: Vec<Vec<f64>>,
     /// The steps whose couplings' loss [`LossBook`] booked at the step's
     /// end force over the whole step's move, the solver having halved or
     /// split the step into parts (rung U.5: summary.md says how many, only
@@ -385,7 +390,7 @@ impl LossBook {
 
 /// The pins' and slots' reactions at the solver's committed state (rung
 /// W.3, goal-v1.13.0's item 5): three numbers a loop in the model's order
-/// (`Model::loops`, `meta.pins`: every pin, then every slot), the world
+/// (`Model::loops`, `meta.pins` then `meta.slots`: every pin, then every slot), the world
 /// force (N; x, y, z) the loop's multipliers put on its `body_a` at its
 /// point, `Loop::force` of the committed `lp` (`lp_1 t1 + lp_2 t2` a pin,
 /// `lp m` a slot); its negative is on `body_b`.  tendon.npz's `pin_force`.
@@ -403,14 +408,71 @@ pub fn pin_frame(sol: &Solver) -> Vec<f64> {
     out
 }
 
-/// tendon.npz's meta key `pins` (rung W.3): the names of `pin_force`'s
-/// column triples, each loop's scene `name` in the model's order; None for
-/// a model without a pin or a slot.
-fn pins_meta(sol: &Solver) -> Option<(String, Json)> {
-    has_loop(sol).then(|| {
-        let names = sol.model.loops.iter().map(|l| Json::Str(l.name.clone()));
-        ("pins".to_string(), Json::Array(names.collect()))
-    })
+/// The pins' and slots' multipliers at the solver's committed state (rung
+/// W.4, goal-v1.13.0's item 5): the loop block `lp` as committed, two a pin
+/// then one a slot, the model's order.  A pin's two are the components of
+/// its force on `body_a` along its two normals `t1`, `t2` (orthonormal and
+/// fixed for the run, so the component along each is its multiplier, no
+/// arithmetic: tendon.npz's `pin_reaction`); a slot's is the component
+/// along its line's normal `m`, which turns with `body_b`
+/// (`slot_reaction`).  N; 0 before the first step.
+#[must_use]
+pub fn reaction_frame(sol: &Solver) -> Vec<f64> {
+    let n: usize = sol.model.loops.iter().map(crate::loops::Loop::rows).sum();
+    (0..n)
+        .map(|k| sol.lp.get(k).copied().unwrap_or(0.0))
+        .collect()
+}
+
+/// How many of the model's loops are pins and how many slots (rung W.4):
+/// `pin_reaction`'s width (two columns a pin) and `slot_reaction`'s.  The
+/// model has every pin before every slot (`crate::loops::build`).
+#[must_use]
+pub fn loop_counts(sol: &Solver) -> (usize, usize) {
+    let pins = sol
+        .model
+        .loops
+        .iter()
+        .filter(|l| matches!(l.closes, crate::loops::Closes::Pin { .. }))
+        .count();
+    (pins, sol.model.loops.len() - pins)
+}
+
+/// tendon.npz's meta keys `pins` and `slots` (rung W.3's `pins`, rung W.4's
+/// entries): each loop an object, its scene `name` and its `normals`, the
+/// directions its reaction's components are along, in the world at the
+/// scene's pose (unit; a pin's two, `t1` and `t2`, fixed for the run, a
+/// slot's one, its line's normal, which turns with `body_b` after it).
+/// `pins` names `pin_reaction`'s rows of two, `slots` `slot_reaction`'s
+/// columns, and the two in turn `pin_force`'s column triples.  Each key
+/// only where the model has one of its kind.
+fn pins_meta(sol: &Solver) -> Vec<(String, Json)> {
+    let md = &sol.model;
+    let joints = md.tree.at(&vec![0.0; md.nq()]);
+    let vec3 = |v: [f64; 3]| Json::Array(v.iter().map(|&x| Json::Float(x)).collect());
+    let mut pins = Vec::new();
+    let mut slots = Vec::new();
+    for lp in &md.loops {
+        let (normals, to) = match &lp.closes {
+            crate::loops::Closes::Pin { t } => (t.to_vec(), &mut pins),
+            crate::loops::Closes::Slot { m, .. } => (vec![joints.poses[lp.b].dir(*m)], &mut slots),
+        };
+        to.push(Json::Object(vec![
+            ("name".into(), Json::Str(lp.name.clone())),
+            (
+                "normals".into(),
+                Json::Array(normals.into_iter().map(vec3).collect()),
+            ),
+        ]));
+    }
+    let mut out = Vec::new();
+    if !pins.is_empty() {
+        out.push(("pins".to_string(), Json::Array(pins)));
+    }
+    if !slots.is_empty() {
+        out.push(("slots".to_string(), Json::Array(slots)));
+    }
+    out
 }
 
 /// Whether the model has a pin or a slot (rung W.3): `pin_force` and the
@@ -583,6 +645,7 @@ struct Extra {
     runners: Vec<RunnerFrame>,
     couplings: Vec<CouplingFrame>,
     pins: Vec<Vec<f64>>,
+    reactions: Vec<Vec<f64>>,
     book: LossBook,
 }
 
@@ -599,6 +662,7 @@ impl Extra {
             runners: Vec::with_capacity(cap(running)),
             couplings: Vec::with_capacity(cap(coupled)),
             pins: Vec::with_capacity(cap(has_loop(sol))),
+            reactions: Vec::with_capacity(cap(has_loop(sol))),
             book: LossBook::new(sol),
         }
     }
@@ -618,6 +682,7 @@ impl Extra {
         // than kept, a fourth flag past clippy's three)
         if has_loop(sol) {
             self.pins.push(pin_frame(sol));
+            self.reactions.push(reaction_frame(sol));
         }
     }
 }
@@ -751,6 +816,7 @@ impl Prepared {
             runners: extra.runners,
             couplings: extra.couplings,
             pins: extra.pins,
+            reactions: extra.reactions,
             loss_split: extra.book.split,
             traj,
             traj_meta,
@@ -765,7 +831,7 @@ impl Prepared {
 /// spring, `springs` (rung E.3), on a run with a twisted segment,
 /// `twists` (rung J.4), on a run with a runner, `runners` (rung K.6), and
 /// on a run with a coupling, `couplings` (rung U.5), and on a run with a
-/// pin or a slot, `pins` (rung W.3).
+/// pin, `pins` (rung W.3), and on a run with a slot, `slots` (rung W.4).
 pub fn tendon_meta(sol: &Solver) -> Json {
     let md = &sol.model;
     let s = |v: String| Json::Str(v);
@@ -874,9 +940,10 @@ pub fn tendon_meta(sol: &Solver) -> Json {
             Json::Array(md.couplings.iter().map(|c| s(c.name.clone())).collect()),
         ));
     }
-    // the pins and slots (rung W.3, goal-v1.13.0's item 5): the names of `pin_force`'s column
-    // triples, each loop's scene `name` in the model's order (every pin, then every slot),
-    // after `couplings` and only on a run with one, so every other run's meta is as it was
+    // the pins and slots (rung W.3, goal-v1.13.0's item 5; rung W.4 their entries and `slots`):
+    // `pins` and `slots`, each loop's scene `name` and its normals, naming `pin_reaction`'s,
+    // `slot_reaction`'s and (the two in turn) `pin_force`'s columns, after `couplings` and each
+    // only on a run with one of its kind, so every other run's meta is as it was
     meta.extend(pins_meta(sol));
     Json::Object(meta)
 }
