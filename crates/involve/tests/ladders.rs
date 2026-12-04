@@ -326,6 +326,13 @@ const CASES: &[&dyn Case] = &[
     &SleeveFriction,
     &SleeveBunch,
     &SleeveStrings,
+    // rung Q.1 (1.11.0): the maker's mechanisms that run today (Q.0's catalogue, rows 1, 2, 3, 36
+    // and 41)
+    &DrawerSlide,
+    &WinchStall,
+    &CounterweightLid,
+    &PendulumDrag,
+    &GimbalAngles,
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -384,7 +391,8 @@ fn run(scene: &Path, flags: &[String], tag: &str) -> Out {
     let run = read_run(scene, &out, wall);
     let mut z = involve_viewer::npz::Npz::open(&out.join("trajectory.npz")).unwrap();
     let mut traj = BTreeMap::new();
-    for n in ["X", "V", "x", "Q", "W", "reaction", "angle"] {
+    // rung Q.1: `motor_torque`, the winch's stall
+    for n in ["X", "V", "x", "Q", "W", "reaction", "angle", "motor_torque"] {
         let a = z.array(n).unwrap();
         traj.insert(n.to_string(), (a.shape.clone(), a.to_f64().unwrap()));
     }
@@ -846,8 +854,10 @@ fn moved(scene: &Json, m: &Motion) -> Json {
                     let has_q = kv.iter().any(|(a, _)| a == "quaternion");
                     for (bk, bv) in kv.iter_mut() {
                         match bk.as_str() {
+                            // a body's `parent` is a name (rung Q.1's gimbal: its pose and axis are
+                            // given in the world at the scene's pose, so they move as any body's)
                             "name" | "kind" | "material" | "mass" | "com" | "inertia"
-                            | "guides" => {}
+                            | "guides" | "parent" => {}
                             "position" => *bv = jv3(m.point(v3(bv))),
                             "axis" => *bv = jv3(qrot(m.r, v3(bv))),
                             "quaternion" => {
@@ -6487,6 +6497,1212 @@ fn every_sleeve_case_derives_on_its_scene_and_moved() {
     }
 }
 
+// -- the maker's mechanisms that run today (rung Q.1, 1.11.0) ---------------------------------------
+
+/// The roots of the polynomial `c[0] z^n + c[1] z^(n-1) + ... + c[n]` (rung
+/// Q.1: the winch's modes), by the Durand-Kerner iteration from the points
+/// of a spiral inside Cauchy's bound `1 + max |c[i] / c[0]|`; each root's
+/// residual is asserted at the rounding of the polynomial's largest term.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's quantities, named as in the doc"
+)]
+fn poly_roots(c: &[f64]) -> Vec<Cx> {
+    let n = c.len() - 1;
+    assert!(n >= 1 && c[0] != 0.0, "a polynomial of degree one or more");
+    let a: Vec<f64> = c.iter().map(|x| x / c[0]).collect();
+    let bound = 1.0 + a[1..].iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+    let p = |z: Cx| {
+        a.iter()
+            .fold(Cx::re(0.0), |acc, &k| acc.mul(z).add(Cx::re(k)))
+    };
+    let mut z: Vec<Cx> = Vec::with_capacity(n);
+    let mut w = Cx::re(bound);
+    for _ in 0..n {
+        w = w.mul(Cx(0.4, 0.9));
+        z.push(w);
+    }
+    for _ in 0..2000 {
+        for i in 0..n {
+            let mut den = Cx::re(1.0);
+            for j in 0..n {
+                if j != i {
+                    den = den.mul(z[i].sub(z[j]));
+                }
+            }
+            z[i] = z[i].sub(p(z[i]).div(den));
+        }
+    }
+    for r in &z {
+        // the largest term of the polynomial at the root, |a_k| |z|^(n-k)
+        let scale = (0..=n).fold(0.0_f64, |m, k| {
+            m.max(a[k].abs() * r.abs().powi(i32::try_from(n - k).unwrap()))
+        });
+        assert!(
+            p(*r).abs() <= 1e3 * f64::EPSILON * scale,
+            "a root of {c:?}: residual {} at {r:?}",
+            p(*r).abs()
+        );
+    }
+    z
+}
+
+/// What a linear transient leaves after `steps` steps of backward Euler
+/// (rung Q.1), from an unbalanced `f0` at rest: a system whose modes are the
+/// distinct `roots` `l_i`, released from x(0) = x0 with every rate zero,
+/// moves as x0 times the sum of `c_i` e^(`l_i` t), `c_i` the product over j
+/// other than i of `l_j` / (`l_j` - `l_i`) (the Lagrange basis at zero);
+/// backward Euler maps each mode to (1 - h `l_i`)^-1 a step.  So after n
+/// steps |x| <= x0 (the sum of |`c_i`|) (the largest |1 - h `l_i`|^-n): for
+/// two roots the sum is (|`l_1`| + |`l_2`|) / |`l_1` - `l_2`|,
+/// `settled_left`'s w0 / `w_d` for a ringing, which this extends to the
+/// overdamped and the three-mode cases.
+fn modal_left(roots: &[Cx], f0: f64, h: f64, steps: f64) -> f64 {
+    let mut sum = 0.0;
+    for (i, li) in roots.iter().enumerate() {
+        let mut c = 1.0;
+        for (j, lj) in roots.iter().enumerate() {
+            if j != i {
+                let gap = lj.sub(*li).abs();
+                assert!(
+                    gap > 1e-9 * lj.abs().max(li.abs()),
+                    "the modes are distinct"
+                );
+                c *= lj.abs() / gap;
+            }
+        }
+        sum += c;
+    }
+    let rho = roots
+        .iter()
+        .map(|l| 1.0 / Cx::re(1.0).sub(Cx(h * l.0, h * l.1)).abs())
+        .fold(0.0_f64, f64::max);
+    f0 * sum * rho.powf(steps)
+}
+
+/// v turned by `th` about the unit axis n (Rodrigues).
+fn turn_about(n: [f64; 3], th: f64, v: [f64; 3]) -> [f64; 3] {
+    add(
+        add(scale(th.cos(), v), scale(th.sin(), cross(n, v))),
+        scale(dot(n, v) * (1.0 - th.cos()), n),
+    )
+}
+
+/// A body's index in the scene's `bodies` (trajectory.npz's order).
+fn body_index(scene: &Json, name: &str) -> usize {
+    arr(path(scene, &["bodies"]))
+        .iter()
+        .position(|b| st(b, "name") == name)
+        .unwrap_or_else(|| panic!("no body {name}"))
+}
+
+/// A stop between a fixed body's face (a) and a slide's (b), as
+/// [`SpringStop`] reads it: the slide's travel to the stop, `-gap0 /
+/// rate`, gap0 = `n_a` . (`x_b` - `x_a`) at the lay and rate = `n_a` .
+/// axis, the gap open and closing as the slide moves forward.
+fn travel_to_stop(scene: &Json, slide: &str) -> f64 {
+    let stops = arr(path(scene, &["scenario", "stops"]));
+    assert_eq!(stops.len(), 1, "one stop");
+    let stop = &stops[0];
+    assert_eq!(st(stop, "body_b"), slide, "face b is on the slide");
+    assert!(
+        body(scene, st(stop, "body_a"))
+            .get("kind")
+            .and_then(Json::as_str)
+            .is_none_or(|k| k == "fixed"),
+        "face a's body is fixed"
+    );
+    let face = |b: &str, f: &str| {
+        let g = arr(path(body(scene, b), &["guides"]))
+            .iter()
+            .find(|g| st(g, "name") == f)
+            .unwrap_or_else(|| panic!("{b}'s face {f}"));
+        (
+            body_point(scene, b, v3(path(g, &["point"]))),
+            qrot(body_turn(body(scene, b)), v3(path(g, &["normal"]))),
+        )
+    };
+    let (xa, na) = face(st(stop, "body_a"), st(stop, "face_a"));
+    let (xb, _) = face(slide, st(stop, "face_b"));
+    let na = scale(1.0 / norm(na), na);
+    let gap0 = dot(na, sub(xb, xa));
+    let rate = dot(na, axis_of(scene, slide));
+    assert!(
+        gap0 > 0.0 && rate < 0.0,
+        "the gap is open and closes as {slide} moves forward"
+    );
+    -gap0 / rate
+}
+
+/// A quantity's error at h and h / 2 as the derivation's model of backward
+/// Euler gives them, held first order (ratio within `ORDER_BAND` / 2 of 2,
+/// as [`SpringSlip`] holds its recurrence's), and the tolerance at h, twice
+/// the error there.
+fn method_tol(what: &str, e1: f64, e2: f64) -> f64 {
+    assert!(
+        (e1 / e2 - 2.0).abs() <= ORDER_BAND / 2.0,
+        "{what}: the method's error is first order at the step: ratio {}",
+        e1 / e2
+    );
+    2.0 * e1.abs()
+}
+
+/// Q.0's row 1 (rung Q.1), "a drawer that pops open on a spring, slides with
+/// friction and stops at its end": a drawer m on a level slide (its normal
+/// load m g, gravity across the axis), with Coulomb friction mu
+/// (`tendons.joints[]`), pushed by an undamped spring from the cabinet laid
+/// compressed (its pull along the slide at the lay, P0 = k s x0 in
+/// [`on_slide`]'s terms, over the friction's limit n = mu m g), released at
+/// rest at the closed end, and caught by an open-end stop at travel d (two
+/// `face` guides, [`travel_to_stop`]).  While it slides forward the
+/// friction is the constant n against it, so the travel s obeys m s'' =
+/// P0 - k s - n: a harmonic swing at w = sqrt(k / m) about A = (P0 - n) /
+/// k, s = A (1 - cos w t), and it reaches the stop (d < 2 A, asserted) at
+/// `t_d` = acos(1 - d / A) / w with the speed `v_d` = A w sin(w `t_d`).  The case
+/// reads that arrival, its time and its speed, where the stop closes: not
+/// the force the stop holds afterwards, which `spring_stop` already reads.
+///
+/// Backward Euler's map of the swing is exact for y = (s - A) + i v / w:
+/// y becomes y / (1 + i w h) a step, from -A (rest, the friction's sign
+/// fixed while v > 0).  The derivation runs that map at h and at h / 2,
+/// writes its frames at the scene's `output_rate` and reads them with the
+/// run's reader ([`DrawerSlide::arrival`]), so the read's own error is
+/// inside the method's; the tolerance is twice the error at h, held first
+/// order ([`method_tol`]).  The catch's energy, m `v_d`^2 / 2, is the energy
+/// walk's: the run is named in [`CATCHES`].
+struct DrawerSlide;
+
+impl DrawerSlide {
+    /// (d, A, w): the travel to the stop, the swing's centre, its rate.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn setting(scene: &Json) -> (f64, f64, f64) {
+        let sp = spring0(scene);
+        let (.., s) = on_slide(scene, &sp, "Drawer");
+        assert!(sp.c == 0.0, "the case's spring is undamped");
+        let a = axis_of(scene, "Drawer");
+        let g = gravity(scene);
+        assert!(dot(g, a).abs() <= 1e-12 * norm(g), "the slide is level");
+        let joints = arr(path(scene, &["tendons", "joints"]));
+        assert_eq!(joints.len(), 1, "one joint, the drawer's");
+        let m = mass(scene, "Drawer");
+        let n = num(path(&joints[0], &["mu"])) * m * norm(g);
+        let p0 = sp.k * s * (sp.lay() - sp.l0);
+        assert!(
+            p0 > n,
+            "the spring's push {p0} N overcomes the friction's {n} N"
+        );
+        let amp = (p0 - n) / sp.k;
+        let d = travel_to_stop(scene, "Drawer");
+        assert!(d < 2.0 * amp, "the drawer reaches the stop before it turns");
+        (d, amp, (sp.k / m).sqrt())
+    }
+
+    /// The arrival read off frames (t, s, v): the last frame before `caught`
+    /// (the first with the stop closed), frame k, its acceleration from the
+    /// rate's change over the frame before, a = (`v_k` - `v_(k-1)`) / dt, and
+    /// `s_k` + `v_k` tau + a tau^2 / 2 = d solved for tau: (`t_k` + tau, `v_k` + a
+    /// tau).  Its own error is of the jerk's order dt^3, the same in the
+    /// derivation's frames as in the run's.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn arrival(t: &[f64], s: &[f64], v: &[f64], caught: usize, d: f64) -> (f64, f64) {
+        assert!(caught >= 2, "frames before the catch");
+        let k = caught - 1;
+        assert!(s[k] < d, "the frame before the catch is short of the stop");
+        let a = (v[k] - v[k - 1]) / (t[k] - t[k - 1]);
+        let c = s[k] - d;
+        let tau = -2.0 * c / (v[k] + (v[k] * v[k] - 2.0 * a * c).sqrt());
+        (t[k] + tau, v[k] + a * tau)
+    }
+
+    /// Backward Euler's frames of the swing at the step h, every dt, to the
+    /// first frame past the stop, read by [`DrawerSlide::arrival`].
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the frames' spacing in steps, a small positive integer asserted"
+    )]
+    fn method(d: f64, amp: f64, w: f64, h: f64, dt: f64) -> (f64, f64) {
+        let every = (dt / h).round();
+        assert!(
+            every >= 1.0 && (every * h - dt).abs() <= 1e-9 * dt,
+            "the frames fall on steps"
+        );
+        let every = every as usize;
+        let z = Cx(1.0, w * h);
+        let mut y = Cx::re(-amp);
+        let (mut t, mut s, mut v) = (vec![0.0], vec![0.0], vec![0.0]);
+        let mut n = 0_usize;
+        while *s.last().unwrap() < d {
+            y = y.div(z);
+            n += 1;
+            if n.is_multiple_of(every) {
+                t.push(n as f64 * h);
+                s.push(y.0 + amp);
+                v.push(w * y.1);
+            }
+            assert!(n < 100_000_000, "the drawer reaches the stop");
+        }
+        Self::arrival(&t, &s, &v, s.len() - 1, d)
+    }
+}
+
+impl Case for DrawerSlide {
+    fn name(&self) -> &'static str {
+        "drawer_slide"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (d, amp, w) = Self::setting(scene);
+        let t_d = (1.0 - d / amp).acos() / w;
+        let v_d = amp * w * (w * t_d).sin();
+        let dt = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        let (t1, v1) = Self::method(d, amp, w, h, dt);
+        let (t2, v2) = Self::method(d, amp, w, h / 2.0, dt);
+        vec![
+            Expected {
+                quantity: "time it reaches the stop t_d (s)",
+                value: t_d,
+                tol: method_tol("t_d", t1 - t_d, t2 - t_d),
+            },
+            Expected {
+                quantity: "speed it reaches the stop at v_d (m/s)",
+                value: v_d,
+                tol: method_tol("v_d", v1 - v_d, v2 - v_d),
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (d, ..) = Self::setting(&out.run.scene);
+        let force = out.run.a("stop_force").col(0);
+        let caught = force
+            .iter()
+            .position(|&x| x > 0.0)
+            .expect("the drawer reaches its stop");
+        let (t, v) = Self::arrival(
+            &out.run.t,
+            &out.run.dof("q", "Drawer"),
+            &out.run.dof("v", "Drawer"),
+            caught,
+            d,
+        );
+        vec![t, v]
+    }
+}
+
+/// Q.0's row 36 (rung Q.1), "a pendulum slowed by its hinge's friction": a
+/// body m on a hinge on the world, its centre of mass c from the axis
+/// (gravity across the axis), with a constant friction torque `M_f` (the
+/// hinge's `drag`, `tendons.joints[]`), released at rest at th0 from the
+/// bottom (the angle between its centre's offset and gravity: level, pi /
+/// 2, in the scene).  At each turning point the kinetic energy is zero, so
+/// a half swing from `th_n` on one side to `th_(n+1)` on the other loses to the
+/// drag exactly its work over the arc: m g c (cos `th_(n+1)` - cos `th_n`) =
+/// `M_f` (`th_n` + `th_(n+1)`), whose one root in (0, `th_n`) is bisected (the
+/// left side's excess over the right is increasing there).  The case holds
+/// the first three turns, read as the swing's extremes.  The small-angle
+/// check: the same recurrence from a small amplitude, 8 `M_f` / (m g c) (two
+/// half swings before it sticks), loses 4 `M_f` / (m g c) a period, to within
+/// a share of the amplitude squared (cos's quartic term, asserted under
+/// th^2 / 4); at the scene's release the loss a period is larger (the
+/// swing is not small), so the exact roots are what is held.
+///
+/// Backward Euler's map of the swing: I (`w_1` - `w_0`) = -h (m g c sin(`phi_0` +
+/// h `w_1`) + `M_f` sign(`w_1`)), phi the angle from the bottom, I the
+/// hinge's inertia about its axis ([`hinge_inertia`]), solved by Newton at
+/// each step (the drag's sign the motion's, or none if neither sign is
+/// consistent: the hinge sticks).  The derivation runs it at h and h / 2,
+/// writes its frames at the scene's `output_rate` and reads them with the
+/// run's reader ([`PendulumDrag::turns`]); the tolerance is twice the
+/// error at h, held first order ([`method_tol`]).  Its error is the
+/// method's damping, of order th h w a half swing, w = sqrt(m g c / I):
+/// Q.0's probe measured 0.0087 rad at h = 5e-4 on the first turn.
+struct PendulumDrag;
+
+impl PendulumDrag {
+    /// (m g c, `M_f`, I, th0).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn setting(scene: &Json) -> (f64, f64, f64, f64) {
+        let b = body(scene, "Bob");
+        assert!(b.get("parent").is_none(), "a hinge on the world");
+        let n = axis_of(scene, "Bob");
+        let o = b.get("position").map_or([0.0; 3], v3);
+        let com = add(o, qrot(body_turn(b), b.get("com").map_or([0.0; 3], v3)));
+        let r = sub(com, o);
+        let r = sub(r, scale(dot(r, n), n));
+        let g = gravity(scene);
+        assert!(
+            dot(g, n).abs() <= 1e-12 * norm(g),
+            "gravity across the axis"
+        );
+        let joints = arr(path(scene, &["tendons", "joints"]));
+        assert_eq!(joints.len(), 1, "one joint, the hinge's");
+        assert!(joints[0].get("mu").is_none(), "the drag alone");
+        let m_f = num(path(&joints[0], &["drag"]));
+        let th0 = (dot(r, g) / (norm(r) * norm(g))).clamp(-1.0, 1.0).acos();
+        (
+            mass(scene, "Bob") * norm(g) * norm(r),
+            m_f,
+            hinge_inertia(scene, "Bob"),
+            th0,
+        )
+    }
+
+    /// The turns from th0: `count` roots of the half swing's energy balance.
+    fn exact(mgc: f64, m_f: f64, th0: f64, count: usize) -> Vec<f64> {
+        let mut th = vec![th0];
+        for _ in 0..count {
+            let a = *th.last().unwrap();
+            assert!(
+                mgc * (1.0 - a.cos()) > m_f * a,
+                "the swing from {a} rad passes the bottom"
+            );
+            th.push(bisect(
+                |x| m_f * (a + x) - mgc * (x.cos() - a.cos()),
+                0.0,
+                a,
+            ));
+        }
+        th.remove(0);
+        th
+    }
+
+    /// The turning points of a swing read off its frames: at each frame that
+    /// is an extreme of its neighbours, the vertex of the parabola through
+    /// the three, `phi_1` - (`phi_2` - `phi_0`)^2 / (8 (`phi_2` - 2 `phi_1` + `phi_0`)),
+    /// its size.
+    fn turns(phi: &[f64]) -> Vec<f64> {
+        phi.windows(3)
+            .filter(|w| (w[1] - w[0]) * (w[2] - w[1]) < 0.0)
+            .map(|w| (w[1] - (w[2] - w[0]).powi(2) / (8.0 * (w[2] - 2.0 * w[1] + w[0]))).abs())
+            .collect()
+    }
+
+    /// Backward Euler's swing at the step h over `duration`, its frames every
+    /// dt from phi = th0 at rest, read by [`PendulumDrag::turns`].
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "steps and the frames' spacing in steps, positive integers asserted"
+    )]
+    fn method(
+        (mgc, m_f, inertia, th0): (f64, f64, f64, f64),
+        h: f64,
+        dt: f64,
+        duration: f64,
+    ) -> Vec<f64> {
+        let every = (dt / h).round();
+        assert!(
+            every >= 1.0 && (every * h - dt).abs() <= 1e-9 * dt,
+            "the frames fall on steps"
+        );
+        let (every, steps) = (every as usize, (duration / h).round() as usize);
+        let (mut phi, mut w) = (th0, 0.0_f64);
+        let mut frames = vec![phi];
+        let solve = |phi: f64, w0: f64, s: f64| {
+            let mut w1 = w0;
+            for _ in 0..100 {
+                let f = inertia * (w1 - w0) + h * (mgc * (phi + h * w1).sin() + m_f * s);
+                let df = inertia + h * h * mgc * (phi + h * w1).cos();
+                let dw = f / df;
+                w1 -= dw;
+                if dw.abs() <= 4.0 * f64::EPSILON * w1.abs().max(1e-300) {
+                    break;
+                }
+            }
+            w1
+        };
+        for n in 1..=steps {
+            let s = if w == 0.0 {
+                -phi.sin().signum()
+            } else {
+                w.signum()
+            };
+            // the drag against the motion: a rate against the sign taken is solved the other way,
+            // and against both the hinge sticks
+            let mut w1 = solve(phi, w, s);
+            if w1 * s < 0.0 {
+                w1 = solve(phi, w, -s);
+                if w1 * s > 0.0 {
+                    w1 = 0.0;
+                }
+            }
+            w = w1;
+            phi += h * w;
+            if n.is_multiple_of(every) {
+                frames.push(phi);
+            }
+        }
+        Self::turns(&frames)
+    }
+}
+
+impl Case for PendulumDrag {
+    fn name(&self) -> &'static str {
+        "pendulum_drag"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let set = Self::setting(scene);
+        let (mgc, m_f, _, th0) = set;
+        // the small-angle check: from 8 M_f / (m g c), two half swings lose 4 M_f / (m g c)
+        let small = 8.0 * m_f / mgc;
+        let two = Self::exact(mgc, m_f, small, 2);
+        let per_period = 4.0 * m_f / mgc;
+        assert!(
+            ((small - two[1]) / per_period - 1.0).abs() <= small * small / 4.0,
+            "the recurrence's small-angle loss a period, {} rad, is 4 M_f / (m g c) = {per_period} rad",
+            small - two[1]
+        );
+        let exact = Self::exact(mgc, m_f, th0, 3);
+        let dt = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        let duration = num(path(scene, &["scenario", "duration"]));
+        let (b1, b2) = (
+            Self::method(set, h, dt, duration),
+            Self::method(set, h / 2.0, dt, duration),
+        );
+        assert!(b1.len() >= 3 && b2.len() >= 3, "the run holds three turns");
+        let names = [
+            "first turn th_1 from the bottom (rad)",
+            "second turn th_2 (rad)",
+            "third turn th_3 (rad)",
+        ];
+        (0..3)
+            .map(|i| Expected {
+                quantity: names[i],
+                value: exact[i],
+                tol: method_tol(names[i], b1[i] - exact[i], b2[i] - exact[i]),
+            })
+            .collect()
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (.., th0) = Self::setting(&out.run.scene);
+        let q = out.run.dof("q", "Bob");
+        // the hinge's angle from the release, turning toward the bottom first: phi = th0 - s q
+        let s = q[1].signum();
+        let phi: Vec<f64> = q.iter().map(|x| th0 - s * x).collect();
+        Self::turns(&phi)[..3].to_vec()
+    }
+}
+
+/// Q.0's row 41 (rung Q.1), "a gimbal": an outer body driven about one
+/// axis by an angle table a(t), and an inner body on it (`parent`), driven
+/// about a second axis, across the first, by its own table b(t).  The
+/// inner body's turn since the scene's pose is the composition q(`n_o`, a)
+/// q(`n_i`, b), the outer turn applied after the inner (`n_o` and `n_i` the
+/// axes in the world at the scene's pose; with `n_o` = z and `n_i` = x,
+/// `q_z(a) q_x(b)`): trajectory.npz's `Q` of the inner body at t, times its
+/// `Q` at zero's inverse, is that quaternion.  It is read in the scene's own
+/// frame, its vector part's components along `n_o`, `n_i` and `n_o` x `n_i`, and
+/// its w (the sign with w >= 0), so the moved run's (whose turn is the
+/// motion's conjugate) reads the same.  Read at each row of either table
+/// past zero and half way between: a frame-composition fault (the turns
+/// taken in the other order, or the inner axis left in the world) moves
+/// every one.
+///
+/// Every coordinate is given, so the pose at a frame is the tables' at that
+/// time whatever the step: the case is step-free ([`Case::step_free`]),
+/// each component held within the rounding of the composition,
+/// [`QUAT_ROUND`], plus each table's angle at t to `FLOOR_ULPS` epsilons of
+/// |angle| + |rate| t (the time a sum of steps, the angle an interpolation),
+/// halved in the quaternion.  Its energy walk names the tables' corners
+/// ([`CORNERS`]).
+struct GimbalAngles;
+
+impl GimbalAngles {
+    /// (the outer axis, the inner axis, the tables, the times read).
+    fn setting(scene: &Json) -> ([f64; 3], [f64; 3], Given, Given, Vec<f64>) {
+        assert!(
+            body(scene, "Outer").get("parent").is_none(),
+            "Outer is on the world"
+        );
+        assert_eq!(
+            st(body(scene, "Inner"), "parent"),
+            "Outer",
+            "Inner is on Outer"
+        );
+        let (no, ni) = (axis_of(scene, "Outer"), axis_of(scene, "Inner"));
+        assert!(dot(no, ni).abs() <= 1e-12, "the axes are across each other");
+        let table = |name: &str| {
+            let d = arr(path(scene, &["drives"]))
+                .iter()
+                .find(|d| st(d, "body") == name)
+                .unwrap_or_else(|| panic!("{name}'s drive"));
+            assert_eq!(st(d, "type"), "angle", "{name} on an angle table");
+            let rows: Vec<(f64, f64)> = arr(path(d, &["angle"]))
+                .iter()
+                .map(|r| {
+                    let r = common::nums(r);
+                    (r[0], r[1])
+                })
+                .collect();
+            assert!(
+                rows[0].0 == 0.0 && rows[0].1 == 0.0,
+                "{name}'s table starts at the pose"
+            );
+            rows
+        };
+        let (a, b) = (table("Outer"), table("Inner"));
+        let mut times: Vec<f64> = a
+            .iter()
+            .chain(&b)
+            .map(|r| r.0)
+            .filter(|&t| t > 0.0)
+            .collect();
+        times.sort_by(f64::total_cmp);
+        times.dedup();
+        let mut with_mid = Vec::new();
+        let mut before = 0.0;
+        for &t in &times {
+            with_mid.extend([0.5 * (before + t), t]);
+            before = t;
+        }
+        let duration = num(path(scene, &["scenario", "duration"]));
+        assert!(before <= duration, "the run reaches the tables' last rows");
+        (no, ni, Given::Table(a), Given::Table(b), with_mid)
+    }
+
+    /// A turn's components in the frame (`n_o`, `n_i`, `n_o` x `n_i`) and its w,
+    /// the sign taken with w >= 0.
+    fn components(q: [f64; 4], no: [f64; 3], ni: [f64; 3]) -> [f64; 4] {
+        let s = if q[3] < 0.0 { -1.0 } else { 1.0 };
+        let v = [q[0], q[1], q[2]];
+        [
+            s * dot(v, no),
+            s * dot(v, ni),
+            s * dot(v, cross(no, ni)),
+            s * q[3],
+        ]
+    }
+
+    /// The unit quaternion of a turn by `th` about the unit axis n.
+    fn about(n: [f64; 3], th: f64) -> [f64; 4] {
+        let s = (th / 2.0).sin();
+        [n[0] * s, n[1] * s, n[2] * s, (th / 2.0).cos()]
+    }
+}
+
+/// The quantities' names for the gimbal: each time and component.
+const GIMBAL_PARTS: [&str; 4] = [
+    "along the outer axis",
+    "along the inner axis",
+    "across both",
+    "w",
+];
+
+impl Case for GimbalAngles {
+    fn name(&self) -> &'static str {
+        "gimbal_angles"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn step_free(&self) -> bool {
+        true
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (no, ni, a, b, times) = Self::setting(scene);
+        let rate = |g: &Given, t: f64| {
+            let Given::Table(rows) = g else {
+                unreachable!("tables")
+            };
+            rows.windows(2)
+                .filter(|w| t >= w[0].0)
+                .map(|w| ((w[1].1 - w[0].1) / (w[1].0 - w[0].0)).abs())
+                .fold(0.0_f64, f64::max)
+        };
+        let mut out = Vec::new();
+        for &t in &times {
+            let want = qmul(Self::about(no, a.at(t)), Self::about(ni, b.at(t)));
+            assert!(want[3].abs() >= 0.1, "the turn's sign is plain at {t} s");
+            let c = Self::components(want, no, ni);
+            let tol = QUAT_ROUND
+                + [(&a, a.at(t)), (&b, b.at(t))]
+                    .iter()
+                    .map(|(g, x)| FLOOR_ULPS * f64::EPSILON * (x.abs() + rate(g, t) * t) / 2.0)
+                    .sum::<f64>();
+            for (k, part) in GIMBAL_PARTS.iter().enumerate() {
+                out.push(Expected {
+                    quantity: label(format!("inner turn at {t} s, {part}")),
+                    value: c[k],
+                    tol,
+                });
+            }
+        }
+        out
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a frame's index, a small positive integer asserted"
+    )]
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let (no, ni, _, _, times) = Self::setting(sc);
+        let inner = body_index(sc, "Inner");
+        let rate = out.run.rate();
+        let q0 = tv::<4>(&out.traj, "Q", 0, inner);
+        let mut got = Vec::new();
+        for &t in &times {
+            let i = (t * rate).round();
+            assert!((i / rate - t).abs() <= 1e-9, "a frame at {t} s");
+            let q = tv::<4>(&out.traj, "Q", i as usize, inner);
+            got.extend(Self::components(qmul(q, qinv(q0)), no, ni));
+        }
+        got
+    }
+}
+
+/// Q.0's row 3 (rung Q.1), "a lid on a hinge, held open by a counterweight
+/// on a cord through an eye": a lid m on a hinge on the world, its centre
+/// of mass at `r_c` from the axis, and a cord from the lid's point `r_p`
+/// through a frictionless eye (a `via`) at V on the frame, over a second to
+/// a counterweight W hanging on a slide along gravity.  With the lid at th
+/// (its points turned by th about the hinge's axis n), the cord from the
+/// lid to the eye is l(th) = |o + R(th) `r_p` - V| long, and the rest of the
+/// cord is the weight's drop, so the potential is U(th) = W |g| l(th) - m g
+/// . R(th) `r_c`, its derivative U' = W |g| (P - V) . (n x R `r_p`) / l - m g
+/// . (n x R `r_c`) and U'' its derivative again, in closed form.  The lid
+/// is released closed (th = 0).  The eye stands in front of and above the
+/// hinge, outside the circle the lid's point sweeps (Q.0, section 2.3), so
+/// U' < 0 at 0, > 0 at phi (the turn that points `r_p` at V), with one sign
+/// change between (asserted on 10^4 points) at th*, where U'' > 0: a
+/// minimum, the rest angle without friction.  Past phi U' turns back to
+/// zero at a maximum `th_max`, which the release cannot reach: U(`th_max`) >
+/// U(0) is asserted (Q.0's verifier's note 4).
+///
+/// The hinge's `drag` `M_f` is a constant friction torque, so the lid stops
+/// at its first rest where |U'| <= `M_f`, anywhere in the band from the root
+/// of U' = -`M_f` to that of U' = `M_f` (both on [0, phi]); the case holds
+/// the last frame's angle in the band (its centre, the band's half width
+/// plus the solve's `newton_tol` / U''(th*)), that the lid has not moved
+/// over the run's second half (a creep of at most `newton_tol` h / I a step
+/// held to T `newton_tol` h / (2 I) over it), and the cord's tension at the
+/// end, W |g|: the weight still on its slide.  The weight rings on the cord
+/// after the lid sticks; from the second half's start it is settled under
+/// backward Euler's decay ([`modal_left`]: W lambda^2 + c lambda + k = 0, k
+/// = `EA` / L the cord's stiffness at its longest over the band, c its
+/// damper's, from the largest ringing force the energy above the rest can
+/// give, sqrt(2 k (U(0) - U(th*))), with the damper's share 1 + c |lambda| /
+/// k), asserted under a tenth of `newton_tol`.
+struct CounterweightLid;
+
+/// The lid's geometry (rung Q.1): what [`CounterweightLid`]'s potential
+/// reads from the scene.
+struct Lid {
+    n: [f64; 3],
+    r_c: [f64; 3],
+    r_p: [f64; 3],
+    /// the lid's point's offset from the eye at the pose, o - V.
+    o_v: [f64; 3],
+    m: f64,
+    w: f64,
+    g: [f64; 3],
+    m_f: f64,
+    inertia: f64,
+}
+
+impl Lid {
+    fn of(scene: &Json) -> Lid {
+        let b = body(scene, "Lid");
+        assert!(b.get("parent").is_none(), "a hinge on the world");
+        assert!(scene.get("friction").is_none(), "the eyes have no friction");
+        let n = axis_of(scene, "Lid");
+        let o = b.get("position").map_or([0.0; 3], v3);
+        let com = add(o, qrot(body_turn(b), b.get("com").map_or([0.0; 3], v3)));
+        let cab = cable0(scene);
+        let nodes = arr(path(cab, &["nodes"]));
+        assert!(nodes.len() >= 3, "lid, eyes, weight");
+        assert_eq!(st(&nodes[0], "body"), "Lid", "the cord starts on the lid");
+        let last = &nodes[nodes.len() - 1];
+        assert_eq!(st(last, "body"), "Weight", "the cord ends on the weight");
+        for nd in &nodes[1..nodes.len() - 1] {
+            assert_eq!(st(nd, "type"), "via", "an eye");
+            assert!(nd.get("material").is_none(), "an eye without friction");
+            assert!(
+                body(scene, st(nd, "body"))
+                    .get("kind")
+                    .and_then(Json::as_str)
+                    == Some("fixed"),
+                "an eye on a fixed body"
+            );
+        }
+        let g = gravity(scene);
+        let aw = axis_of(scene, "Weight");
+        assert!(
+            (dot(aw, g) / norm(g) - 1.0).abs() <= 1e-12,
+            "the weight's slide is along gravity"
+        );
+        let drop = sub(
+            node_world(scene, last),
+            node_world(scene, &nodes[nodes.len() - 2]),
+        );
+        assert!(
+            norm(cross(drop, aw)) <= 1e-12 * norm(drop),
+            "the weight hangs from the last eye along its slide"
+        );
+        let joints = arr(path(scene, &["tendons", "joints"]));
+        assert_eq!(joints.len(), 1, "one joint, the lid's");
+        assert!(joints[0].get("mu").is_none(), "the drag alone");
+        let ev = node_world(scene, &nodes[1]);
+        Lid {
+            n,
+            r_c: sub(com, o),
+            r_p: sub(node_world(scene, &nodes[0]), o),
+            o_v: sub(o, ev),
+            m: mass(scene, "Lid"),
+            w: mass(scene, "Weight"),
+            g,
+            m_f: num(path(&joints[0], &["drag"])),
+            inertia: hinge_inertia(scene, "Lid"),
+        }
+    }
+
+    /// The lid's point from the eye at th, and its rate and acceleration of turn.
+    fn point(&self, th: f64) -> ([f64; 3], [f64; 3], [f64; 3]) {
+        let p = turn_about(self.n, th, self.r_p);
+        let dp = cross(self.n, p);
+        (add(self.o_v, p), dp, cross(self.n, dp))
+    }
+
+    fn u(&self, th: f64) -> f64 {
+        let (d, ..) = self.point(th);
+        -self.m * dot(self.g, turn_about(self.n, th, self.r_c)) + self.w * norm(self.g) * norm(d)
+    }
+
+    fn du(&self, th: f64) -> f64 {
+        let (d, dp, _) = self.point(th);
+        let rc = turn_about(self.n, th, self.r_c);
+        -self.m * dot(self.g, cross(self.n, rc)) + self.w * norm(self.g) * dot(d, dp) / norm(d)
+    }
+
+    fn ddu(&self, th: f64) -> f64 {
+        let (d, dp, ddp) = self.point(th);
+        let rc = turn_about(self.n, th, self.r_c);
+        let l = norm(d);
+        -self.m * dot(self.g, cross(self.n, cross(self.n, rc)))
+            + self.w
+                * norm(self.g)
+                * ((dot(dp, dp) + dot(d, ddp)) / l - dot(d, dp).powi(2) / (l * l * l))
+    }
+
+    /// phi: the turn that points the lid's point at the eye.
+    fn phi(&self) -> f64 {
+        let n = self.n;
+        let perp = |v: [f64; 3]| sub(v, scale(dot(v, n), n));
+        let (p, v) = (perp(self.r_p), perp(scale(-1.0, self.o_v)));
+        dot(n, cross(p, v)).atan2(dot(p, v))
+    }
+
+    /// (th*, the band's low and high ends).
+    fn rest(&self) -> (f64, f64, f64) {
+        let phi = self.phi();
+        assert!(phi > 0.0, "the eye is ahead of the lid's opening");
+        assert!(
+            self.du(0.0) < -self.m_f && self.du(phi) > self.m_f,
+            "U' at 0 ({}) and at phi ({}) bracket the band",
+            self.du(0.0),
+            self.du(phi)
+        );
+        let grid = 10_000;
+        let changes = (0..grid)
+            .filter(|&i| {
+                let (a, b) = (
+                    phi * f64::from(i) / f64::from(grid),
+                    phi * f64::from(i + 1) / f64::from(grid),
+                );
+                (self.du(a) < 0.0) != (self.du(b) < 0.0)
+            })
+            .count();
+        assert_eq!(changes, 1, "one sign change of U' on [0, phi]");
+        let star = bisect(|t| self.du(t), 0.0, phi);
+        assert!(self.ddu(star) > 0.0, "th* is a minimum");
+        // the maximum past phi, which the release cannot reach
+        assert!(self.du(PI) < 0.0, "U' turns back before pi");
+        let top = bisect(|t| -self.du(t), phi, PI);
+        assert!(
+            self.u(top) > self.u(0.0),
+            "the release cannot pass the maximum at {top} rad"
+        );
+        (
+            star,
+            bisect(|t| self.du(t) + self.m_f, 0.0, phi),
+            bisect(|t| self.du(t) - self.m_f, 0.0, phi),
+        )
+    }
+}
+
+impl Case for CounterweightLid {
+    fn name(&self) -> &'static str {
+        "counterweight_lid"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let lid = Lid::of(scene);
+        let (star, lo, hi) = lid.rest();
+        let tol = newton_tol_of(scene);
+        let duration = num(path(scene, &["scenario", "duration"]));
+        // the weight ringing on the cord from the second half's start
+        let cab = cable0(scene);
+        let (ea, beta) = (num(path(cab, &["EA"])), num(path(cab, &["damping"])));
+        let nodes = arr(path(cab, &["nodes"]));
+        let eyes: f64 = nodes[1..]
+            .windows(2)
+            .map(|w| norm(sub(node_world(scene, &w[1]), node_world(scene, &w[0]))))
+            .sum();
+        let wg = lid.w * norm(lid.g);
+        let longest = [lo, hi]
+            .iter()
+            .map(|&t| norm(lid.point(t).0))
+            .fold(0.0_f64, f64::max);
+        let k = ea * (1.0 + wg / ea) / (longest + eyes);
+        let c = beta * k;
+        let roots = poly_roots(&[lid.w, c, k]);
+        let fastest = roots.iter().map(|r| r.abs()).fold(0.0_f64, f64::max);
+        let f0 = (2.0 * k * (lid.u(0.0) - lid.u(star))).sqrt();
+        let left = modal_left(&roots, f0, h, duration / 2.0 / h) * (1.0 + c * fastest / k);
+        assert!(
+            left <= tol / 10.0,
+            "the weight's ringing left at the end ({left:e} N) is not under a tenth of newton_tol"
+        );
+        vec![
+            Expected {
+                quantity: "lid's angle at the end, in the drag's band (rad)",
+                value: 0.5 * (lo + hi),
+                tol: 0.5 * (hi - lo) + tol / lid.ddu(star),
+            },
+            Expected {
+                quantity: "lid's largest turn over the run's second half (rad)",
+                value: 0.0,
+                tol: duration * tol * h / (2.0 * lid.inertia),
+            },
+            Expected {
+                quantity: "cord's tension at the end, W g (N)",
+                value: wg,
+                tol: tol + left,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let q = out.run.dof("q", "Lid");
+        let end = *q.last().unwrap();
+        let half = num(path(&out.run.scene, &["scenario", "duration"])) / 2.0;
+        let moved = out
+            .run
+            .t
+            .iter()
+            .zip(&q)
+            .filter(|(t, _)| **t >= half)
+            .map(|(_, x)| (x - end).abs())
+            .fold(0.0_f64, f64::max);
+        vec![end, moved, out.run.a("tension").last()[0]]
+    }
+}
+
+/// Q.0's row 2 (rung Q.1), "a motor winch that lifts a weight until it
+/// stalls at the top": a drum on a hinge (inertia I), driven by a motor
+/// (`stall_torque` `T_s`, `noload_speed` w0, a constant duty u, winding in),
+/// winds a cord (`EA`, laid at rest, no pitch, radius r) whose free span
+/// hangs straight down its tangent to a load m on a frictionless slide
+/// along gravity; a stop above the load (two `face` guides) catches it at
+/// the lift H ([`travel_to_stop`]).
+///
+/// The drum winds the cord's rest length (`docs/model.md`, "drum": the
+/// wound cord keeps the strain it was laid at, zero here, and cord leaving
+/// the drum carries its share of the rest length): a radian takes r of rest
+/// length from the free span.  So with the span at tension T its length
+/// falls r (1 + T / `EA`) a radian, and the cord's moment on the drum is the
+/// span's elastic energy's rate with the drum's turn, r (T + T^2 / (2 `EA`)).
+/// Lifting at a steady speed (the load unaccelerated, T = m g; the strain
+/// constant, so the damper idle) the motor's line, `T_s` |u| - (`T_s` / w0) w,
+/// meets that moment: w = w0 (1 - r m g (1 + m g / (2 `EA`)) / (`T_s` |u|)),
+/// and the load rises at v = r w (1 + m g / `EA`).  At the stall (the load on
+/// the stop, the drum still) the motor gives `T_s` u, so T solves r (T + T^2
+/// / (2 `EA`)) = `T_s` |u|: T = `EA` (sqrt(1 + 2 `T_s` |u| / (r `EA`)) - 1), and
+/// the stop carries T - m g.  The rigid cord's `T_s` / r is the limit `EA` ->
+/// infinity; the scene's T / `EA` (about 3e-3) puts it 0.16 % above the
+/// model's (the report's documented limit).  `chain_catch` reads a motor's
+/// stall too; the steady lift on the motor's line is this case's own.
+///
+/// Both are static (an equilibrium of forces each, which backward Euler meets
+/// exactly): the lift read half way to the stop, the stall at the end.  The
+/// transients ([`modal_left`]): lifting, the drum and the load on the cord,
+/// det(lambda^2 M + lambda C + K) = lambda (I m lambda^3 + (I c + b m + r^2 m
+/// c) lambda^2 + (I k + b c + r^2 m k) lambda + b k), b = `T_s` |u| / w0 the
+/// motor's slope, k = `EA` / L and c its damper's for the span L at its
+/// longest and shortest (the worse taken), released from m g unbalanced; at
+/// the stall the drum alone on the cord, I lambda^2 + (b + c r^2) lambda + k
+/// r^2, from the catch's torque, b w + w sqrt(I k r^2) (the motor's line's
+/// change and the drum's momentum into the span).  The catch is at most
+/// five of the lift's slowest time constants after H / v (the reader asserts
+/// it), and each transient's force is asserted under a tenth of
+/// `newton_tol`.  The tolerances: a force `newton_tol` plus the transient
+/// left; the lift's speed that force over the motor's slope at the load,
+/// b / r^2; the motor's torque, r times the force plus its slope times the
+/// drum's rate left.  The catch is the energy walk's ([`CATCHES`]).
+struct WinchStall;
+
+/// The winch's numbers (rung Q.1), read from the scene.
+struct Winch {
+    r: f64,
+    /// `T_s` u, signed as the duty.
+    torque: f64,
+    w0: f64,
+    m: f64,
+    mg: f64,
+    ea: f64,
+    beta: f64,
+    lift: f64,
+    inertia: f64,
+    span: f64,
+}
+
+impl Winch {
+    #[expect(
+        clippy::many_single_char_names,
+        clippy::float_cmp,
+        reason = "the derivation's quantities, named as in the doc; a duty table's rows and a pitch \
+                  read as written, compared as the same numbers"
+    )]
+    fn of(scene: &Json) -> Winch {
+        let drives = arr(path(scene, &["drives"]));
+        assert_eq!(drives.len(), 1, "one drive, the drum's motor");
+        let d = &drives[0];
+        assert_eq!((st(d, "body"), st(d, "type")), ("Drum", "motor"));
+        let duty: Vec<f64> = arr(path(d, &["duty"]))
+            .iter()
+            .map(|r| common::nums(r)[1])
+            .collect();
+        let u = duty[0];
+        assert!(
+            duty.iter().all(|&x| x == u) && u != 0.0 && u.abs() <= 1.0,
+            "a constant duty"
+        );
+        let cab = cable0(scene);
+        assert!(
+            cab.get("pretension").is_none() && cab.get("slack").is_none(),
+            "the cord laid at rest"
+        );
+        let nodes = arr(path(cab, &["nodes"]));
+        assert_eq!(nodes.len(), 2, "drum to load");
+        let (drum, end) = (&nodes[0], &nodes[1]);
+        assert_eq!((st(drum, "type"), st(drum, "body")), ("drum", "Drum"));
+        assert_eq!(
+            num(path(drum, &["pitch"])),
+            0.0,
+            "one turn's radius: no pitch"
+        );
+        assert_eq!(st(end, "body"), "Load");
+        let r = num(path(drum, &["radius"]));
+        let g = gravity(scene);
+        let a = axis_of(scene, "Load");
+        assert!(
+            (dot(a, g) / norm(g) + 1.0).abs() <= 1e-12,
+            "the load lifts against gravity"
+        );
+        assert!(
+            scene.get("tendons").and_then(|t| t.get("joints")).is_none(),
+            "the slide and the drum without friction"
+        );
+        // the span: from the drum's tangent to the load's end, along the slide
+        let n = qrot(body_turn(body(scene, "Drum")), v3(path(drum, &["axis"])));
+        let n = scale(1.0 / norm(n), n);
+        let e = sub(node_world(scene, end), node_world(scene, drum));
+        let e = sub(e, scale(dot(e, n), n));
+        let span = (dot(e, e) - r * r).sqrt();
+        let foot = sub(e, scale(-span, a));
+        assert!(
+            (norm(foot) - r).abs() <= 1e-12,
+            "the span hangs along the slide from the drum's tangent"
+        );
+        let m = mass(scene, "Load");
+        Winch {
+            r,
+            torque: num(path(d, &["stall_torque"])) * u,
+            w0: num(path(d, &["noload_speed"])),
+            m,
+            mg: m * norm(g),
+            ea: num(path(cab, &["EA"])),
+            beta: cab.get("damping").map_or(0.0, num),
+            lift: travel_to_stop(scene, "Load"),
+            inertia: hinge_inertia(scene, "Drum"),
+            span,
+        }
+    }
+
+    /// The motor's slope b.
+    fn slope(&self) -> f64 {
+        self.torque.abs() / self.w0
+    }
+
+    /// (the drum's rate, the lift's speed) lifting.
+    fn lifting(&self) -> (f64, f64) {
+        let t = self.mg;
+        let w = self.w0 * (1.0 - self.r * t * (1.0 + t / (2.0 * self.ea)) / self.torque.abs());
+        assert!(w > 0.0, "the motor lifts the load");
+        (w, self.r * w * (1.0 + t / self.ea))
+    }
+
+    /// The stalled tension.
+    fn stalled(&self) -> f64 {
+        self.ea * ((1.0 + 2.0 * self.torque.abs() / (self.r * self.ea)).sqrt() - 1.0)
+    }
+
+    /// The lift's modes for the span L.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn lift_modes(&self, l: f64) -> Vec<Cx> {
+        let (k, b, i, m, r) = (self.ea / l, self.slope(), self.inertia, self.m, self.r);
+        let c = self.beta * k;
+        poly_roots(&[
+            i * m,
+            i * c + b * m + r * r * m * c,
+            i * k + b * c + r * r * m * k,
+            b * k,
+        ])
+    }
+
+    /// The frame time the lift is read at, half way to the stop, and the
+    /// latest the catch may come (H / v and five of the lift's slowest time
+    /// constants).
+    fn times(&self) -> (f64, f64) {
+        let (_, v) = self.lifting();
+        let slowest = [self.span, self.span - self.lift]
+            .iter()
+            .flat_map(|&l| self.lift_modes(l))
+            .map(|r| -r.0)
+            .fold(f64::INFINITY, f64::min);
+        assert!(slowest > 0.0, "the lift's modes decay");
+        (self.lift / v / 2.0, self.lift / v + 5.0 / slowest)
+    }
+}
+
+impl Case for WinchStall {
+    fn name(&self) -> &'static str {
+        "winch_stall"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let wi = Winch::of(scene);
+        let tol = newton_tol_of(scene);
+        let (w, v) = wi.lifting();
+        let (read_at, caught_by) = wi.times();
+        let duration = num(path(scene, &["scenario", "duration"]));
+        assert!(caught_by < duration, "the load is caught before the end");
+        let b = wi.slope();
+        // lifting: the worse of the span's two ends
+        let lift_left = [wi.span, wi.span - wi.lift]
+            .iter()
+            .map(|&l| {
+                let roots = wi.lift_modes(l);
+                let fastest = roots.iter().map(|r| r.abs()).fold(0.0_f64, f64::max);
+                modal_left(&roots, wi.mg, h, read_at / h) * (1.0 + wi.beta * fastest)
+            })
+            .fold(0.0_f64, f64::max);
+        // the stall: the drum on the span at its longest
+        let k = wi.ea / wi.span;
+        let c = wi.beta * k;
+        let roots = poly_roots(&[wi.inertia, b + c * wi.r * wi.r, k * wi.r * wi.r]);
+        let fastest = roots.iter().map(|r| r.abs()).fold(0.0_f64, f64::max);
+        let kick = (b * w + w * (wi.inertia * k * wi.r * wi.r).sqrt()) / wi.r;
+        let stall_left =
+            modal_left(&roots, kick, h, (duration - caught_by) / h) * (1.0 + wi.beta * fastest);
+        for (what, left) in [("lifting", lift_left), ("stalled", stall_left)] {
+            assert!(
+                left <= tol / 10.0,
+                "the transient left {what} ({left:e} N) is not under a tenth of newton_tol"
+            );
+        }
+        let stalled = wi.stalled();
+        let rate_left = stall_left * fastest / (k * wi.r);
+        vec![
+            Expected {
+                quantity: "lift speed half way, r w (1 + m g / EA) (m/s)",
+                value: v,
+                tol: wi.r * wi.r * (tol + lift_left) / b,
+            },
+            Expected {
+                quantity: "cord's tension half way, m g (N)",
+                value: wi.mg,
+                tol: tol + lift_left,
+            },
+            Expected {
+                quantity: "cord's tension stalled (N)",
+                value: stalled,
+                tol: tol + stall_left,
+            },
+            Expected {
+                quantity: "stop's force stalled, T - m g (N)",
+                value: stalled - wi.mg,
+                tol: tol + stall_left,
+            },
+            Expected {
+                quantity: "motor's torque stalled, T_s u (N m)",
+                value: wi.torque,
+                tol: wi.r * (tol + stall_left) + b * rate_left,
+            },
+        ]
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a frame's index, a positive integer"
+    )]
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let wi = Winch::of(sc);
+        let (read_at, caught_by) = wi.times();
+        let i = (read_at * out.run.rate()).round() as usize;
+        let force = out.run.a("stop_force").col(0);
+        let caught = force
+            .iter()
+            .position(|&x| x > 0.0)
+            .expect("the load reaches its stop");
+        assert!(
+            i < caught && out.run.t[caught] <= caught_by,
+            "the lift is read before the catch, and the catch is at {} s, by {caught_by} s",
+            out.run.t[caught]
+        );
+        let tension = out.run.a("tension");
+        let drum = body_index(sc, "Drum");
+        let (shape, torque) = &out.traj["motor_torque"];
+        let last = shape[0] - 1;
+        vec![
+            out.run.dof("v", "Load")[i],
+            tension.at(i, 0),
+            tension.last()[0],
+            *force.last().unwrap(),
+            torque[last * shape[1] + drum],
+        ]
+    }
+}
+
 // -- the energy tier -------------------------------------------------------------------------------------
 
 /// The share of the balance at h that its second-order term may take (the
@@ -6523,6 +7739,14 @@ const CATCHES: &[(&str, &str)] = &[
     (
         "spring_stop",
         "the weight falls onto its stop on its spring (rung E.2)",
+    ),
+    (
+        "drawer_slide",
+        "the drawer, pushed open by its spring, arrives at its open stop (rung Q.1)",
+    ),
+    (
+        "winch_stall",
+        "the winch's load, lifted at its steady speed, arrives at its top stop (rung Q.1)",
     ),
     ("T1/stop", "the block falls onto its stop"),
     ("T1/step_stop_x0.5", "T1/stop at half its step"),
@@ -6625,6 +7849,10 @@ const CORNERS: &[(&str, &str)] = &[
     (
         "sleeve_strings",
         "the ring's angle table, rows at 0.05 and 0.75 s (rung K.4)",
+    ),
+    (
+        "gimbal_angles",
+        "the outer and the inner bodies' angle tables, rows at 0, 1 and 2 s (rung Q.1)",
     ),
     (
         "docs/10-spring",

@@ -866,7 +866,9 @@ fn twisted_version(s: &Scene) -> i64 {
 /// bytes, as it did before `tendons.springs[]` existed (the writer writes
 /// the document as read, so a scene without springs gains no key); and a
 /// scene with springs (the ladder's five cases) writes a form that reads
-/// back to itself, its springs as written, key for key.
+/// back to itself, its springs as written, key for key (rung Q.1: the
+/// spring's five cases and `drawer_slide`, named, so the next case to bring
+/// a spring is named in the failure).
 #[test]
 fn springs_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
@@ -895,7 +897,7 @@ fn springs_leave_every_scene_before_them_byte_identical() {
         "the golden runs and the smoke subset: {written} scenes"
     );
     let ladders = scenes_under(&root.join("tests/ladders"));
-    let mut sprung = 0;
+    let mut sprung = std::collections::BTreeSet::new();
     for p in &ladders {
         // rung K.1's skip of its three red cases, which the reader refused by a field's name,
         // is lifted: rung K.2's reader reads every ladder scene
@@ -904,7 +906,7 @@ fn springs_leave_every_scene_before_them_byte_identical() {
         if n == 0 {
             continue;
         }
-        sprung += 1;
+        sprung.insert(case_of(p));
         let once = s.to_json();
         let again = Scene::parse(&once, None).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         assert_eq!(again.to_json(), once, "{}: a fixed point", p.display());
@@ -918,7 +920,24 @@ fn springs_leave_every_scene_before_them_byte_identical() {
             p.display()
         );
     }
-    assert_eq!(sprung, 5, "the spring's five ladder cases");
+    // the ladder scenes that read with a spring (rung Q.1, 1.11.0): the spring's cases (rung
+    // E.2), the folders named spring_*, and drawer_slide; a case that brings a spring later is
+    // added here in the commit that turns it green
+    let want: std::collections::BTreeSet<String> = ladders
+        .iter()
+        .map(|p| case_of(p))
+        .filter(|n| n.starts_with("spring_"))
+        .chain(["drawer_slide".to_string()])
+        .collect();
+    assert_eq!(sprung, want, "the ladder scenes with a spring");
+}
+
+/// A ladder scene's case: the name of its folder under `tests/ladders/`.
+fn case_of(p: &std::path::Path) -> String {
+    p.parent().and_then(std::path::Path::file_name).map_or_else(
+        || panic!("{}: a case's folder", p.display()),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }
 
 /// A spring scene to edit (rung E.3): the ladder's preloaded spring, its
