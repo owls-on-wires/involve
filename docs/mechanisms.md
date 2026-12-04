@@ -52,6 +52,11 @@ an air damper).
 | a rack and pinion | the coupling | `rack_pinion` | waits for the coupling |
 | a worm drive that will not back-drive | the coupling | `worm_hold` | waits for the coupling |
 | gears reversing through their backlash | the coupling | `backlash_reversal` | waits for the coupling |
+| a four-bar linkage: a crank turning a rocker through a coupler | the closed loop | `fourbar` | waits for the closed loop |
+| a crank and slider (a piston) | the closed loop | `crank_slider` | waits for the closed loop |
+| a parallelogram linkage whose top stays level | the closed loop | `parallelogram` | waits for the closed loop |
+| a scissor lift raised by an actuator at its foot | the closed loop | `scissor_lift` | waits for the closed loop |
+| a toggle clamp, its force growing as the links straighten | the closed loop | `toggle_clamp` | waits for the closed loop |
 
 ## The ladder's other cases
 

@@ -338,6 +338,12 @@ const CASES: &[&dyn Case] = &[
     &RackPinion,
     &WormHold,
     &BacklashReversal,
+    // rung Q.3 (1.11.0): the closed loop's five, on RED (Q.0's rows 17 to 21)
+    &FourBar,
+    &CrankSlider,
+    &Parallelogram,
+    &ScissorLift,
+    &ToggleClamp,
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -8353,6 +8359,865 @@ impl Case for BacklashReversal {
     }
 }
 
+// -- the closed loop (rung Q.3, 1.11.0: red, each case waiting for the closed loop) ------------------------
+
+// The proposal (goal-v1.11.0's item 4; Q.0's appendix A.2, under the owner's rulings of 2026-11-30),
+// which the batch that turns these cases green may rename, the cases moving with it:
+//
+//   "tendons": {"pins":  [{"body_a": A, "point_a": [x, y, z], "body_b": B, "point_b": [x, y, z]}],
+//               "slots": [{"body_a": A, "point_a": p, "body_b": B, "point_b": q, "axis": u}]}
+//
+// - a pin makes `body_a`'s `point_a` and `body_b`'s `point_b` (each in its body's frame) one point:
+//   three rows between two bodies of the tree, which turn about it freely (MuJoCo's `connect`; the
+//   loop joint of Featherstone's chapter 8, the tree a spanning tree of the linkage and the pin its
+//   cut joint).  A planar linkage's pin repeats one row its hinges already hold (the one out of the
+//   plane): the batch that runs pins says how it takes that row (least-norm, as a dependent row
+//   today, or the pin's rows reduced to the hinges' plane);
+// - the scene's pose closes every pin (its two points one in the world), as a cord's laid route is
+//   the scene's: a pin is not an assembly step, and each case below holds its pins closed at the
+//   pose ([`pins`]) so its closed form starts where the scene does;
+// - a slot holds `body_a`'s `point_a` on the line through `body_b`'s `point_b` along `axis` (`body_b`'s
+//   frame): two rows.  No case here needs one (the scissor's top platform is left out, its height
+//   read at a top pin's point); Q.0's A.2' shows `tendons.slots` refused by name the same way.
+//
+// Every linkage below lies in the x-z plane, each hinge turning about [0, -1, 0], so a hinge's
+// angle turns +x toward +z and [`plane_angle`] measures it.  Today `tendons` holds cables, joints,
+// springs and settings, and refuses the field by name (`tendons.pins: expected one of tendons
+// section's fields: ...`, exit 65): that refusal is what `RED` expects of each case below.
+
+/// How far apart a pin's two points may lie at the scene's pose (m): the
+/// scenes' coordinates are written to 17 digits from their link lengths,
+/// so a closed pin's two points agree to a few 1e-17 m on links of a tenth
+/// of a metre; 1e-12 m leaves that rounding four orders of room and still
+/// catches a pin mis-written by any length a maker could print.
+const PIN_CLOSED: f64 = 1e-12;
+
+/// A scene's pins, as the proposal writes them (the section's head):
+/// (`body_a`, `point_a`, `body_b`, `point_b`), each held closed at the pose
+/// within [`PIN_CLOSED`].
+fn pins(scene: &Json) -> Vec<(String, [f64; 3], String, [f64; 3])> {
+    arr(path(scene, &["tendons", "pins"]))
+        .iter()
+        .map(|p| {
+            let (a, b) = (st(p, "body_a"), st(p, "body_b"));
+            let (pa, pb) = (v3(path(p, &["point_a"])), v3(path(p, &["point_b"])));
+            let gap = norm(sub(body_point(scene, a, pa), body_point(scene, b, pb)));
+            assert!(
+                gap <= PIN_CLOSED,
+                "the pin {a}-{b} is open by {gap} m at the pose"
+            );
+            (a.to_string(), pa, b.to_string(), pb)
+        })
+        .collect()
+}
+
+/// A body's frame origin (its joint) in the world at the pose.
+fn origin(scene: &Json, name: &str) -> [f64; 3] {
+    body_point(scene, name, [0.0; 3])
+}
+
+/// A body's point in its frame, as a world vector from its origin at the pose.
+fn arm_of(scene: &Json, name: &str, p: [f64; 3]) -> [f64; 3] {
+    sub(body_point(scene, name, p), origin(scene, name))
+}
+
+/// The angle of a vector in the linkages' plane, from +x toward +z: what a
+/// turn about [0, -1, 0] adds to.
+fn plane_angle(v: [f64; 3]) -> f64 {
+    v[2].atan2(v[0])
+}
+
+/// Each named body a hinge (or driven) about [0, -1, 0] or a slide along a
+/// direction of the x-z plane: the linkage is planar, so its closed forms
+/// are the plane's.
+fn planar(scene: &Json, names: &[&str]) {
+    for n in names {
+        let u = axis_of(scene, n);
+        if st(body(scene, n), "kind") == "slide" {
+            assert!(u[1].abs() <= 1e-12, "{n}: a slide in the x-z plane");
+        } else {
+            assert!(
+                norm(sub(u, [0.0, -1.0, 0.0])) <= 1e-12,
+                "{n}: a hinge about [0, -1, 0]"
+            );
+        }
+    }
+}
+
+/// A body's point (its frame) in the world at frame `i` of a run: its
+/// centre of mass (trajectory.npz's `X`) plus the point's offset from it
+/// turned by `Q`.
+fn point_at(out: &Out, name: &str, p: [f64; 3], i: usize) -> [f64; 3] {
+    let sc = &out.run.scene;
+    let b = body_index(sc, name);
+    let com = body(sc, name).get("com").map_or([0.0; 3], v3);
+    add(
+        tv::<3>(&out.traj, "X", i, b),
+        qrot(tv::<4>(&out.traj, "Q", i, b), sub(p, com)),
+    )
+}
+
+/// A body's point as a world vector from its origin at frame `i`.
+fn arm_at(out: &Out, name: &str, p: [f64; 3], i: usize) -> [f64; 3] {
+    sub(point_at(out, name, p, i), point_at(out, name, [0.0; 3], i))
+}
+
+/// The frame at time `t` of a run.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a frame's index, a positive integer"
+)]
+fn frame_at(out: &Out, t: f64) -> usize {
+    (t * out.run.rate()).round() as usize
+}
+
+/// The times a table holds still and its value there: each row that
+/// repeats the one before it (the end of a hold), where a closed loop
+/// whose every coordinate the held drive fixes is at rest, so a force read
+/// there is the static one.
+fn holds(rows: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    rows.windows(2)
+        .filter(|w| (w[1].1 - w[0].1).abs() <= 0.0 && w[1].0 > w[0].0)
+        .map(|w| w[1])
+        .collect()
+}
+
+/// A linkage's angles to compare, wrapped to (-pi, pi] as `atan2` gives them.
+fn wrap(x: f64) -> f64 {
+    let y = x.rem_euclid(2.0 * PI);
+    if y > PI { y - 2.0 * PI } else { y }
+}
+
+/// A four-bar laid in the plane (Q.0's row 17): crank a from the crank's
+/// axis O2 to the coupler's hinge, coupler b from there to the pin, rocker
+/// c from its axis O4 to the pin, ground d from O2 to O4, all read from
+/// the scene: the hinges' positions and the pin's two points.
+struct FourBarSet {
+    a: f64,
+    b: f64,
+    c: f64,
+    d: f64,
+    /// The crank's angle at the pose, from the ground line.
+    t2_0: f64,
+    /// The branch of Freudenstein's root holding the pose: +1 or -1.
+    branch: f64,
+    /// The crank's table.
+    rows: Vec<(f64, f64)>,
+    /// The pin's points on the coupler and the rocker (their frames).
+    pa: [f64; 3],
+    pb: [f64; 3],
+}
+
+impl FourBarSet {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "Freudenstein's link lengths, named as in the doc"
+    )]
+    fn of(scene: &Json) -> FourBarSet {
+        planar(scene, &["Crank", "Coupler", "Rocker"]);
+        assert_eq!(st(body(scene, "Coupler"), "parent"), "Crank");
+        let ps = pins(scene);
+        assert_eq!(ps.len(), 1, "one pin closes the loop");
+        let (coupler, pa, rocker, pb) = &ps[0];
+        assert_eq!((coupler.as_str(), rocker.as_str()), ("Coupler", "Rocker"));
+        let o2 = origin(scene, "Crank");
+        let ground = sub(origin(scene, "Rocker"), o2);
+        assert!(
+            plane_angle(ground).abs() <= 1e-12,
+            "the ground line O2 -> O4 along +x"
+        );
+        let crank = sub(origin(scene, "Coupler"), o2);
+        let (a, b, c, d) = (
+            norm(crank),
+            norm(arm_of(scene, "Coupler", *pa)),
+            norm(arm_of(scene, "Rocker", *pb)),
+            norm(ground),
+        );
+        // Grashof: the shortest link plus the longest at most the other two, the shortest the
+        // crank, so the crank turns a full turn (a crank-rocker)
+        let mut l = [a, b, c, d];
+        l.sort_by(f64::total_cmp);
+        assert!(
+            l[0] + l[3] <= l[1] + l[2] && (a - l[0]).abs() <= 0.0,
+            "a Grashof crank-rocker: {l:?}"
+        );
+        let (rows, _) = table_rate(scene, "Crank");
+        let t2_0 = plane_angle(crank);
+        let t4_0 = plane_angle(arm_of(scene, "Rocker", *pb));
+        let mut set = FourBarSet {
+            a,
+            b,
+            c,
+            d,
+            t2_0,
+            branch: 1.0,
+            rows,
+            pa: *pa,
+            pb: *pb,
+        };
+        let plus = set.rocker(t2_0);
+        set.branch = -1.0;
+        let minus = set.rocker(t2_0);
+        assert!(
+            (wrap(plus - minus)).abs() > 1e-6,
+            "the pose is not at a dead point (its two roots apart)"
+        );
+        set.branch = if wrap(plus - t4_0).abs() <= 1e-9 {
+            1.0
+        } else {
+            assert!(
+                wrap(minus - t4_0).abs() <= 1e-9,
+                "the pose's rocker angle {t4_0} is a root of Freudenstein's equation"
+            );
+            -1.0
+        };
+        set
+    }
+
+    /// The rocker's angle t4 at the crank's t2: Freudenstein's equation
+    /// K1 cos t4 - K2 cos t2 + K3 = cos(t2 - t4), with K1 = d/a, K2 = d/c and
+    /// K3 = (a^2 - b^2 + c^2 + d^2)/(2 a c), written P cos t4 + Q sin t4 = R
+    /// with P = K1 - cos t2, Q = -sin t2 and R = K2 cos t2 - K3, so that t4 is
+    /// atan2(Q, P) plus or minus acos(R / sqrt(P^2 + Q^2)), the sign the
+    /// branch's.
+    fn rocker(&self, t2: f64) -> f64 {
+        let (k1, k2) = (self.d / self.a, self.d / self.c);
+        let k3 = (self.a.powi(2) - self.b.powi(2) + self.c.powi(2) + self.d.powi(2))
+            / (2.0 * self.a * self.c);
+        let (p, q, r) = (k1 - t2.cos(), -t2.sin(), k2 * t2.cos() - k3);
+        let cos = r / p.hypot(q);
+        assert!(cos.abs() <= 1.0, "the loop closes at the crank's {t2}");
+        let t4 = wrap(q.atan2(p) + self.branch * cos.acos());
+        let residual = k1 * t4.cos() - k2 * t2.cos() + k3 - (t2 - t4).cos();
+        assert!(
+            residual.abs() <= 1e-12,
+            "Freudenstein's residual {residual}"
+        );
+        t4
+    }
+
+    /// The coupler's angle t3 at the crank's t2 and the rocker's t4: the
+    /// loop a e^(i t2) + b e^(i t3) = d + c e^(i t4) solved for its one
+    /// unknown direction.
+    fn coupler(&self, t2: f64, t4: f64) -> f64 {
+        (self.c * t4.sin() - self.a * t2.sin())
+            .atan2(self.d + self.c * t4.cos() - self.a * t2.cos())
+    }
+
+    /// The three crank turns read, from the pose: a quarter, a half and
+    /// three quarters of a turn, each a time on the crank's table.
+    fn turns(&self) -> [(f64, f64); 3] {
+        [0.5, 1.0, 1.5].map(|k| {
+            let turn = k * PI * self.rows[self.rows.len() - 1].1.signum();
+            (turn, table_time(&self.rows, turn))
+        })
+    }
+}
+
+// The proposal (the section's head): tendons.pins[] = {"body_a": "Coupler", "point_a": the
+// coupler's far end, "body_b": "Rocker", "point_b": the rocker's end}, the one pin closing the
+// loop the tree (crank, coupler on the crank, rocker on the world) leaves open; refused today
+// naming tendons.pins (RED).
+/// Q.0's row 17 (rung Q.3), "a four-bar linkage": `Crank`, a driven hinge
+/// on an angle table (one turn), carries `Coupler` on a hinge at its end;
+/// `Rocker`, a hinge on the world, meets the coupler's far end at a pin.
+/// The links' lengths a (crank), b (coupler), c (rocker) and d (ground) are
+/// read from the scene (the hinges' positions and the pin's points: 0.02,
+/// 0.07, 0.05, 0.06), a Grashof crank-rocker.  The rocker's angle t4 at the
+/// crank's t2 is the root of Freudenstein's equation
+///
+///   K1 cos(phi) - K2 cos(psi) + K3 = cos(phi - psi), phi = t4, psi = t2,
+///   K1 = d / a, K2 = d / c, K3 = (a^2 - b^2 + c^2 + d^2) / (2 a c),
+///
+/// ([`FourBarSet::rocker`]), its branch the one the scene's pose lies on
+/// (the "+" root of t4 = atan2(Q, P) +- acos(R / sqrt(P^2 + Q^2)) here:
+/// the rocker above the ground line, the loop open, not crossed; the pose's
+/// 1.36944 rad is that root at t2 = 0, and the derive holds the other root
+/// away from it); the coupler's angle t3 from the loop's closure
+/// ([`FourBarSet::coupler`]).  Read at the crank turned a quarter, a half
+/// and three quarters from the pose (t2 = pi/2, pi, 3 pi/2): the rocker at
+/// 1.50481, 2.09440, 2.14831 rad and the coupler at 0.44119, 0.66695,
+/// 1.08469 rad, each angle from +x toward +z.
+///
+/// Static: a kinematic loop, the crank's table fixing every angle, so the
+/// step does not move them; each held within the turn a residual of
+/// `newton_tol` makes on the link over the time read, `newton_tol` T^2 /
+/// (m l).  The transient's share is the green rung's.  Red until the closed
+/// loop runs (`RED`).
+struct FourBar;
+
+impl Case for FourBar {
+    fn name(&self) -> &'static str {
+        "fourbar"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let s = FourBarSet::of(scene);
+        let tol = newton_tol_of(scene);
+        let mut rows = Vec::new();
+        for (turn, t) in s.turns() {
+            let at = s.t2_0 + turn;
+            let t2 = wrap(at);
+            let t4 = s.rocker(t2);
+            rows.push(Expected {
+                quantity: label(format!(
+                    "rocker's angle at the crank's {at:.4}, Freudenstein's root (rad)"
+                )),
+                value: t4,
+                tol: tol * t * t / (mass(scene, "Rocker") * s.c),
+            });
+            rows.push(Expected {
+                quantity: label(format!(
+                    "coupler's angle at the crank's {at:.4}, the loop's closure (rad)"
+                )),
+                value: wrap(s.coupler(t2, t4)),
+                tol: tol * t * t / (mass(scene, "Coupler") * s.b),
+            });
+        }
+        rows
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let s = FourBarSet::of(&out.run.scene);
+        s.turns()
+            .iter()
+            .flat_map(|&(_, t)| {
+                let i = frame_at(out, t);
+                [
+                    plane_angle(arm_at(out, "Rocker", s.pb, i)),
+                    plane_angle(arm_at(out, "Coupler", s.pa, i)),
+                ]
+            })
+            .collect()
+    }
+}
+
+// The proposal (the section's head): tendons.pins[] = {"body_a": "Rod", "point_a": the rod's far
+// end, "body_b": "Slider", "point_b": its origin}, the pin closing crank, rod and slide; refused
+// today naming tendons.pins (RED).
+/// Q.0's row 18 (rung Q.3), "a crank and slider" (a piston): `Crank`, a
+/// driven hinge on an angle table (half a turn), carries `Rod` on a hinge
+/// at its end r from the crank's axis; the rod's far end, l along it, is
+/// pinned to `Slider`, a slide whose line passes through the crank's axis
+/// (an in-line crank-slider, read from the scene: r = 0.015, l = 0.05, the
+/// crank laid along the line at its top dead centre).  The slider's place
+/// along its line from the crank's axis at the crank's angle th is
+///
+///   x(th) = r cos(th) + sqrt(l^2 - r^2 sin^2(th))
+///
+/// (the crank's projection on the line plus the rod's), read at th = pi/3,
+/// pi/2 and pi: 0.0557830, 0.0476970 and 0.035 m (l - r at the bottom dead
+/// centre).
+///
+/// Static: kinematic, the step does not move it; each held within the
+/// travel a residual of `newton_tol` makes over the time read, `newton_tol`
+/// T^2 / m.  Red until the closed loop runs (`RED`).
+struct CrankSlider;
+
+impl CrankSlider {
+    /// (r, l, the slider's pin point, the line's direction, the crank's
+    /// axis, the three reads' (th, time)).
+    #[expect(
+        clippy::type_complexity,
+        reason = "the setting's parts, named in the doc"
+    )]
+    fn setting(scene: &Json) -> (f64, f64, [f64; 3], [f64; 3], [f64; 3], [(f64, f64); 3]) {
+        planar(scene, &["Crank", "Rod", "Slider"]);
+        assert_eq!(st(body(scene, "Rod"), "parent"), "Crank");
+        let ps = pins(scene);
+        assert_eq!(ps.len(), 1, "one pin closes the loop");
+        let (rod, pr, slider, pslider) = &ps[0];
+        assert_eq!((rod.as_str(), slider.as_str()), ("Rod", "Slider"));
+        let o2 = origin(scene, "Crank");
+        let crank = sub(origin(scene, "Rod"), o2);
+        let (r, l) = (norm(crank), norm(arm_of(scene, "Rod", *pr)));
+        let u = axis_of(scene, "Slider");
+        let to_pin = sub(body_point(scene, "Slider", *pslider), o2);
+        assert!(
+            norm(cross(u, to_pin)) <= 1e-12,
+            "the slider's line through the crank's axis (in line, no offset)"
+        );
+        assert!(
+            norm(sub(scale(r, u), crank)) <= 1e-12,
+            "the crank laid along the line at its top dead centre (th = 0)"
+        );
+        let (rows, _) = table_rate(scene, "Crank");
+        let reads = [PI / 3.0, PI / 2.0, PI].map(|th| (th, table_time(&rows, th)));
+        (r, l, *pslider, u, o2, reads)
+    }
+
+    fn place(r: f64, l: f64, th: f64) -> f64 {
+        r * th.cos() + (l * l - (r * th.sin()).powi(2)).sqrt()
+    }
+}
+
+impl Case for CrankSlider {
+    fn name(&self) -> &'static str {
+        "crank_slider"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (r, l, _, _, _, reads) = Self::setting(scene);
+        let (tol, m) = (newton_tol_of(scene), mass(scene, "Slider"));
+        reads
+            .iter()
+            .map(|&(th, t)| Expected {
+                quantity: label(format!(
+                    "slider at the crank's {th:.4}, r cos(th) + sqrt(l^2 - r^2 sin^2(th)) (m)"
+                )),
+                value: Self::place(r, l, th),
+                tol: tol * t * t / m,
+            })
+            .collect()
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (.., p, u, o2, reads) = Self::setting(&out.run.scene);
+        reads
+            .iter()
+            .map(|&(_, t)| dot(sub(point_at(out, "Slider", p, frame_at(out, t)), o2), u))
+            .collect()
+    }
+}
+
+// The proposal (the section's head): tendons.pins[] = {"body_a": "Coupler", "point_a": its far
+// end, "body_b": "Rocker", "point_b": the rocker's end}; refused today naming tendons.pins (RED).
+/// Q.0's row 19 (rung Q.3), "a parallelogram linkage whose top stays
+/// level": a four-bar whose opposite sides are equal, read from the scene
+/// (crank = rocker = 0.04, coupler = ground = 0.1) and laid uncrossed (the
+/// rocker parallel to the crank at the pose).  On the parallelogram's
+/// branch the coupler translates: its angle stays the one it is laid at
+/// (0 rad here, the pin's point on the coupler along +x) at every crank
+/// angle, and the rocker turns with the crank, t4 = t2.  The branch is
+/// held: at a change point (the crank along the ground line, t2 = 0 or pi)
+/// the antiparallelogram's branch meets this one, and the derive holds that
+/// the crank's table keeps t2 inside (0, pi) (here pi/4 to 3 pi/4).  Read at
+/// each row of the table past the first, the crank at pi/4, 5 pi/8 and
+/// 3 pi/4: the coupler at its laid angle, the rocker at the crank's.
+///
+/// Static: kinematic; held as [`FourBar`]'s angles.  Red until the closed
+/// loop runs (`RED`).
+struct Parallelogram;
+
+impl Parallelogram {
+    /// (the pin's points on the coupler and the rocker, the coupler's laid
+    /// angle, the crank's angle at the pose, the reads' (crank turn, time)).
+    #[expect(
+        clippy::type_complexity,
+        reason = "the setting's parts, named in the doc"
+    )]
+    fn setting(scene: &Json) -> ([f64; 3], [f64; 3], f64, f64, Vec<(f64, f64)>) {
+        planar(scene, &["Crank", "Coupler", "Rocker"]);
+        assert_eq!(st(body(scene, "Coupler"), "parent"), "Crank");
+        let ps = pins(scene);
+        assert_eq!(ps.len(), 1, "one pin closes the loop");
+        let (cb, pa, rb, pb) = &ps[0];
+        assert_eq!((cb.as_str(), rb.as_str()), ("Coupler", "Rocker"));
+        let o2 = origin(scene, "Crank");
+        let crank = sub(origin(scene, "Coupler"), o2);
+        let ground = sub(origin(scene, "Rocker"), o2);
+        let (coupler, rocker) = (arm_of(scene, "Coupler", *pa), arm_of(scene, "Rocker", *pb));
+        assert!(
+            norm(sub(crank, rocker)) <= 1e-12 && norm(sub(coupler, ground)) <= 1e-12,
+            "a parallelogram laid uncrossed: the rocker the crank's twin, the coupler the ground's"
+        );
+        let t2_0 = plane_angle(crank) - plane_angle(ground);
+        let (rows, _) = table_rate(scene, "Crank");
+        for r in &rows {
+            let t2 = t2_0 + r.1;
+            assert!(
+                t2 > 0.0 && t2 < PI,
+                "the crank kept off the change points: {t2} in (0, pi)"
+            );
+        }
+        let reads = rows[1..].iter().map(|r| (r.1, r.0)).collect();
+        (*pa, *pb, plane_angle(coupler), plane_angle(crank), reads)
+    }
+}
+
+impl Case for Parallelogram {
+    fn name(&self) -> &'static str {
+        "parallelogram"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (pa, pb, laid, crank0, reads) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let (coupler, rocker) = (
+            norm(arm_of(scene, "Coupler", pa)),
+            norm(arm_of(scene, "Rocker", pb)),
+        );
+        let mut rows = Vec::new();
+        for (turn, t) in reads {
+            let t2 = crank0 + turn;
+            rows.push(Expected {
+                quantity: label(format!(
+                    "coupler's angle at the crank's {t2:.4}, its laid angle (rad)"
+                )),
+                value: laid,
+                tol: tol * t * t / (mass(scene, "Coupler") * coupler),
+            });
+            rows.push(Expected {
+                quantity: label(format!(
+                    "rocker's angle at the crank's {t2:.4}, the crank's, t4 = t2 (rad)"
+                )),
+                value: t2,
+                tol: tol * t * t / (mass(scene, "Rocker") * rocker),
+            });
+        }
+        rows
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (pa, pb, .., reads) = Self::setting(&out.run.scene);
+        reads
+            .iter()
+            .flat_map(|&(_, t)| {
+                let i = frame_at(out, t);
+                [
+                    plane_angle(arm_at(out, "Coupler", pa, i)),
+                    plane_angle(arm_at(out, "Rocker", pb, i)),
+                ]
+            })
+            .collect()
+    }
+}
+
+/// A scissor lift laid in the plane (Q.0's row 20): n stages of arms L
+/// crossing at their middles, the base's fixed arm on the world at the
+/// origin O, its crossing arm on `Foot` (the actuator, a driven slide) s0
+/// away; W the load at the top.
+struct Scissor {
+    n: f64,
+    l: f64,
+    s0: f64,
+    w: f64,
+    /// The load's body and point (its frame): the top.
+    top: (String, [f64; 3]),
+    /// The base's height.
+    base: f64,
+    /// The actuator's holds: (time, travel).
+    holds: Vec<(f64, f64)>,
+}
+
+impl Scissor {
+    fn of(scene: &Json) -> Scissor {
+        let ps = pins(scene);
+        let arms: Vec<&str> = ps
+            .iter()
+            .flat_map(|(a, _, b, _)| [a.as_str(), b.as_str()])
+            .collect();
+        planar(scene, &arms);
+        planar(scene, &["Foot"]);
+        // each pin joins two arms at their middles: its points L/2 from each arm's hinge, the
+        // same L for every arm
+        let halves: Vec<f64> = ps
+            .iter()
+            .flat_map(|(a, pa, b, pb)| [norm(arm_of(scene, a, *pa)), norm(arm_of(scene, b, *pb))])
+            .collect();
+        let half = halves[0];
+        assert!(
+            halves.iter().all(|x| (x - half).abs() <= 1e-12),
+            "every arm crossed at its middle, one length: {halves:?}"
+        );
+        let o = origin(scene, "ArmA1");
+        let u = axis_of(scene, "Foot");
+        assert!(
+            u[2].abs() <= 1e-12,
+            "the actuator moves the foot level, along the base"
+        );
+        let to_foot = sub(origin(scene, "Foot"), o);
+        assert!(
+            norm(cross(u, to_foot)) <= 1e-12,
+            "the foot on the base's line"
+        );
+        let (l, s0) = (2.0 * half, dot(to_foot, u));
+        let loads = arr(path(scene, &["scenario", "loads"]));
+        assert_eq!(loads.len(), 1, "one load, at the top");
+        let top = (
+            st(&loads[0], "body").to_string(),
+            v3(path(&loads[0], &["point"])),
+        );
+        let force: Vec<Vec<f64>> = arr(path(&loads[0], &["force"]))
+            .iter()
+            .map(common::nums)
+            .collect();
+        assert!(
+            force
+                .iter()
+                .all(|f| f[1..] == force[0][1..] && f[1].abs() + f[2].abs() <= 0.0),
+            "the load steady and vertical"
+        );
+        assert!(
+            norm(gravity(scene)) <= 0.0,
+            "no gravity: the load the arms carry is W alone"
+        );
+        let n = f64::from(u32::try_from(ps.len()).expect("a few stages"));
+        let sc = Scissor {
+            n,
+            l,
+            s0,
+            w: -force[0][3],
+            base: o[2],
+            holds: holds(&angle_rows(scene, "Foot").expect("the actuator's table")),
+            top,
+        };
+        let laid = body_point(scene, &sc.top.0, sc.top.1)[2] - sc.base;
+        assert!(
+            (laid - sc.height(0.0)).abs() <= 1e-12,
+            "the load at the top: laid at {laid}, n sqrt(L^2 - s0^2) is {}",
+            sc.height(0.0)
+        );
+        sc
+    }
+
+    /// The height at the actuator's travel u: n sqrt(L^2 - s^2), s = s0 + u.
+    fn height(&self, u: f64) -> f64 {
+        let s = self.s0 + u;
+        self.n * (self.l * self.l - s * s).sqrt()
+    }
+
+    /// The actuator's force holding W at travel u, by virtual work: W n s /
+    /// sqrt(L^2 - s^2), the arms massless.
+    fn force(&self, u: f64) -> f64 {
+        let s = self.s0 + u;
+        self.w * self.n * s / (self.l * self.l - s * s).sqrt()
+    }
+}
+
+// The proposal (the section's head): tendons.pins[] = two pins, one a stage, each joining the
+// stage's two arms at their middles (the arms' ends joined by the tree: each upper arm a hinge on
+// the lower arm of the other side); refused today naming tendons.pins (RED).
+/// Q.0's row 20 (rung Q.3), "a scissor lift": n stages of two arms of length
+/// L crossing at their middles; the first stage's arms hinge on the world at
+/// O and on `Foot`, a slide on the base's line driven by an angle table
+/// (the actuator, in metres), s0 from O; each upper arm hinges on the lower
+/// arm's top of the other side, and a pin joins each stage's two arms where
+/// they cross.  All read from the scene: n = 2 (its pins), L = 0.1 (twice
+/// each pin's reach from its arm's hinge), s0 = 0.06.  At the actuator's
+/// travel u the span is s = s0 + u and
+///
+///   the height of the top = n sqrt(L^2 - s^2),
+///   the actuator's force = W n s / sqrt(L^2 - s^2)
+///
+/// (by virtual work: W dH = F ds, the arms massless and no gravity, W = 5 N
+/// at the top).  Read at the table's three holds, u = 0, 0.01 and 0.02 m:
+/// 0.16, 0.142829 and 0.12 m; 7.5, 9.80196 and 13.3333 N (Q.0's 0.16 and
+/// 0.12 m, 7.5 and 13.3333 N at s = 0.06 and 0.08).  The height falls as
+/// the actuator spreads the foot: the lift's whole stroke is the arms'
+/// angle, and the force grows as the arms lie down.
+///
+/// Static: the drive holds the loop still at each hold, so the force is the
+/// static one; the height held as [`CrankSlider`]'s place, the force within
+/// `newton_tol`.  Red until the closed loop runs (`RED`).
+struct ScissorLift;
+
+impl Case for ScissorLift {
+    fn name(&self) -> &'static str {
+        "scissor_lift"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let s = Scissor::of(scene);
+        let tol = newton_tol_of(scene);
+        let m = mass(scene, &s.top.0);
+        s.holds
+            .iter()
+            .flat_map(|&(t, u)| {
+                [
+                    Expected {
+                        quantity: label(format!(
+                            "top's height at the actuator's {u:.3} m, n sqrt(L^2 - s^2) (m)"
+                        )),
+                        value: s.height(u),
+                        tol: tol * t * t / m,
+                    },
+                    Expected {
+                        quantity: label(format!(
+                            "actuator's force at its {u:.3} m, W n s / sqrt(L^2 - s^2) (N)"
+                        )),
+                        value: s.force(u),
+                        tol,
+                    },
+                ]
+            })
+            .collect()
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let s = Scissor::of(&out.run.scene);
+        let drive = out.run.dof("drive", "Foot");
+        s.holds
+            .iter()
+            .flat_map(|&(t, _)| {
+                let i = frame_at(out, t);
+                [
+                    point_at(out, &s.top.0, s.top.1, i)[2] - s.base,
+                    drive[i].abs(),
+                ]
+            })
+            .collect()
+    }
+}
+
+/// A toggle clamp laid in the plane (Q.0's row 21): two links of length L
+/// from O to the knee and the knee to the jaw, alpha off the straight line
+/// O -> jaw; `F_in` at the knee across the line.
+struct Toggle {
+    l: f64,
+    alpha0: f64,
+    f_in: f64,
+    /// The knee's point on `Link1` (its frame).
+    knee: [f64; 3],
+    /// The jaw's holds: (time, travel).
+    holds: Vec<(f64, f64)>,
+}
+
+impl Toggle {
+    fn of(scene: &Json) -> Toggle {
+        planar(scene, &["Link1", "Link2", "Jaw"]);
+        assert_eq!(st(body(scene, "Link2"), "parent"), "Link1");
+        let ps = pins(scene);
+        assert_eq!(ps.len(), 1, "one pin closes the loop, at the jaw");
+        let (l2, p2, jaw, pj) = &ps[0];
+        assert_eq!((l2.as_str(), jaw.as_str()), ("Link2", "Jaw"));
+        let o = origin(scene, "Link1");
+        let knee = sub(origin(scene, "Link2"), o);
+        let (l, l_2) = (norm(knee), norm(arm_of(scene, "Link2", *p2)));
+        assert!((l - l_2).abs() <= 1e-12, "the two links equal: {l}, {l_2}");
+        let line = sub(body_point(scene, "Jaw", *pj), o);
+        let u = axis_of(scene, "Jaw");
+        assert!(
+            norm(cross(u, line)) <= 1e-12 && dot(u, line) > 0.0,
+            "the jaw slides along the line O -> jaw, away from O"
+        );
+        let loads = arr(path(scene, &["scenario", "loads"]));
+        assert_eq!(loads.len(), 1, "one load, the handle's at the knee");
+        assert_eq!(st(&loads[0], "body"), "Link1");
+        let at = v3(path(&loads[0], &["point"]));
+        assert!(
+            norm(sub(body_point(scene, "Link1", at), add(o, knee))) <= 1e-12,
+            "the handle pushes at the knee"
+        );
+        let force: Vec<Vec<f64>> = arr(path(&loads[0], &["force"]))
+            .iter()
+            .map(common::nums)
+            .collect();
+        let f = [force[0][1], force[0][2], force[0][3]];
+        assert!(
+            force.iter().all(|r| r[1..] == force[0][1..]),
+            "the handle's push steady"
+        );
+        assert!(
+            dot(f, u).abs() <= 1e-12 * norm(f) && dot(f, knee) < 0.0,
+            "the push across the line, toward straight"
+        );
+        assert!(
+            norm(gravity(scene)) <= 0.0,
+            "no gravity: the links carry the push alone"
+        );
+        let alpha0 = plane_angle(knee) - plane_angle(u);
+        Toggle {
+            l,
+            alpha0,
+            f_in: norm(f),
+            knee: at,
+            holds: holds(&angle_rows(scene, "Jaw").expect("the jaw's table")),
+        }
+    }
+
+    /// The angle off straight at the jaw's travel u: the jaw at 2 L cos(alpha)
+    /// from O, so cos(alpha) = cos(alpha0) + u / (2 L).
+    fn alpha(&self, u: f64) -> f64 {
+        let c = self.alpha0.cos() + u / (2.0 * self.l);
+        assert!(c < 1.0, "the jaw's travel {u} short of the toggle");
+        c.acos()
+    }
+}
+
+// The proposal (the section's head): tendons.pins[] = {"body_a": "Link2", "point_a": its far end,
+// "body_b": "Jaw", "point_b": its origin}, the pin at the jaw; refused today naming tendons.pins
+// (RED).
+/// Q.0's row 21 (rung Q.3), "a toggle clamp": `Link1`, a hinge on the world
+/// at O, carries `Link2` on a hinge at the knee; `Link2`'s far end is pinned
+/// to `Jaw`, a slide along the line from O, which an angle table (metres)
+/// holds still, moves and holds again.  The handle pushes the knee across
+/// the line toward straight with `F_in` (a load); the links' length L and
+/// the laid angle alpha0 off straight are read from the scene (L = 0.1,
+/// alpha0 = 10 deg, `F_in` = 10 N).  At the jaw's travel u the angle is
+/// cos(alpha) = cos(alpha0) + u / (2 L), and by virtual work (`F_in` L
+/// cos(alpha) d alpha = `F_out` 2 L sin(alpha) d alpha) the clamp's force
+/// on the jaw is
+///
+///   `F_out` / `F_in` = 1 / (2 tan(alpha)),
+///
+/// read at the table's two holds, alpha = 10 deg and 5 deg (the jaw moved
+/// 2 L (cos 5 deg - cos 10 deg) toward the toggle): 28.3564 N and 57.1503
+/// N, the force nearly doubling as alpha halves near the toggle (1/tan
+/// grows as 1/alpha).  The angles are read too: `Link1`'s at each hold.
+///
+/// Static: the jaw's drive holds the loop still, so its force is the
+/// static clamp force, held within `newton_tol`; the angle as
+/// [`FourBar`]'s.  Red until the closed loop runs (`RED`).
+struct ToggleClamp;
+
+impl Case for ToggleClamp {
+    fn name(&self) -> &'static str {
+        "toggle_clamp"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let tg = Toggle::of(scene);
+        let tol = newton_tol_of(scene);
+        let m = mass(scene, "Link1");
+        tg.holds
+            .iter()
+            .flat_map(|&(t, u)| {
+                let alpha = tg.alpha(u);
+                let deg = alpha.to_degrees();
+                [
+                    Expected {
+                        quantity: label(format!(
+                            "knee's angle off straight at the jaw's {u:.5} m, {deg:.2} deg (rad)"
+                        )),
+                        value: alpha,
+                        tol: tol * t * t / (m * tg.l),
+                    },
+                    Expected {
+                        quantity: label(format!(
+                            "clamp force at {deg:.2} deg, F_in / (2 tan(alpha)) (N)"
+                        )),
+                        value: tg.f_in / (2.0 * alpha.tan()),
+                        tol,
+                    },
+                ]
+            })
+            .collect()
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let tg = Toggle::of(&out.run.scene);
+        let u = axis_of(&out.run.scene, "Jaw");
+        let drive = out.run.dof("drive", "Jaw");
+        tg.holds
+            .iter()
+            .flat_map(|&(t, _)| {
+                let i = frame_at(out, t);
+                [
+                    plane_angle(arm_at(out, "Link1", tg.knee, i)) - plane_angle(u),
+                    drive[i].abs(),
+                ]
+            })
+            .collect()
+    }
+}
+
 // -- the energy tier -------------------------------------------------------------------------------------
 
 /// The share of the balance at h that its second-order term may take (the
@@ -10322,12 +11187,17 @@ const CAPABILITIES: [&str; 11] = [
 /// capability (K.1's `REFUSED`, red within its own batch, is gone, its
 /// pattern not used again).
 // rung G.3b's RED (a case that ran and failed a row) emptied at J.3; rung Q.2: three columns, the
-// coupling's four
+// coupling's four; rung Q.3: the closed loop's five
 const RED: &[(&str, &str, &str)] = &[
     ("gear_hoist", "the coupling", "tendons.couplings"),
     ("rack_pinion", "the coupling", "tendons.couplings"),
     ("worm_hold", "the coupling", "tendons.couplings"),
     ("backlash_reversal", "the coupling", "tendons.couplings"),
+    ("fourbar", "the closed loop", "tendons.pins"),
+    ("crank_slider", "the closed loop", "tendons.pins"),
+    ("parallelogram", "the closed loop", "tendons.pins"),
+    ("scissor_lift", "the closed loop", "tendons.pins"),
+    ("toggle_clamp", "the closed loop", "tendons.pins"),
 ];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
