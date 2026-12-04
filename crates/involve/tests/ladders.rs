@@ -9752,47 +9752,137 @@ impl Case for FourBar {
     }
 }
 
-// The proposal (the section's head): tendons.pins[] = {"body_a": "Rod", "point_a": the rod's far
-// end, "body_b": "Slider", "point_b": its origin}, the pin closing crank, rod and slide; refused
-// today naming tendons.pins (RED).
-/// Q.0's row 18 (rung Q.3), "a crank and slider" (a piston): `Crank`, a
-/// driven hinge on an angle table (half a turn), carries `Rod` on a hinge
-/// at its end r from the crank's axis; the rod's far end, l along it, is
-/// pinned to `Slider`, a slide whose line passes through the crank's axis
-/// (an in-line crank-slider, read from the scene: r = 0.015, l = 0.05, the
-/// crank laid along the line at its top dead centre).  The slider's place
-/// along its line from the crank's axis at the crank's angle th is
+/// A pin's reaction at frame `i` of a run (rung W.1): the world force the
+/// pin applies to its `body_a` (N), its negative on `body_b` (W.0-derive's
+/// section 4: `lp_1 t1 + lp_2 t2`, the multipliers on the pin's two rows).
+/// Read from tendon.npz's `pin_force`, three columns a pin (x, y, z) in the
+/// order of the meta's `pins` (as `coupling_force` is read by `couplings`,
+/// rung U.5): goal-v1.13.0's item 5 writes the columns, and the rung that
+/// does may name them otherwise, this reader moving with it.
+fn pin_force(out: &Out, name: &str, i: usize) -> [f64; 3] {
+    let k = out.run.idx("pins", name);
+    let a = out.run.a("pin_force");
+    [a.at(i, 3 * k), a.at(i, 3 * k + 1), a.at(i, 3 * k + 2)]
+}
+
+/// A truncated Taylor series in e, the coefficients of e^0 to e^4: the
+/// crank-slider's place and its derivatives to the fourth, exact to
+/// rounding, with no finite difference (W.0-derive's section 6 evaluates
+/// them the same way, by Taylor-mode arithmetic).
+type Jet = [f64; 5];
+
+fn jet_mul(a: Jet, b: Jet) -> Jet {
+    std::array::from_fn(|k| (0..=k).map(|i| a[i] * b[k - i]).sum())
+}
+
+/// sqrt of a series whose constant is positive: `s_0 = sqrt(a_0)`, `s_k =
+/// (a_k - sum of s_j s_(k-j) for j from 1 to k - 1) / (2 s_0)`.
+fn jet_sqrt(a: Jet) -> Jet {
+    let mut s = [0.0; 5];
+    s[0] = a[0].sqrt();
+    for k in 1..5 {
+        let cross: f64 = (1..k).map(|j| s[j] * s[k - j]).sum();
+        s[k] = (a[k] - cross) / (2.0 * s[0]);
+    }
+    s
+}
+
+// goal-v1.13.0's fields (rung W.1): tendons.pins[] = {"name": "rod_slider", "body_a": "Rod",
+// "point_a": the rod's far end, "body_b": "Slider", "point_b": its origin, "axis": [0, -1, 0]},
+// the pin closing crank, rod and slide; refused today naming tendons.pins (RED).
+/// Q.0's row 18 (rung Q.3; rung W.1 to W.0's derivation and the owner's
+/// ruling 5 (a)), "a crank and slider" (a piston): `Crank`, a driven hinge
+/// on an angle table (half a turn at the constant rate omega), carries
+/// `Rod` on a hinge at its end r from the crank's axis; the rod's far end,
+/// l along it, is pinned to `Slider` (the pin `rod_slider`), a slide whose
+/// line passes through the crank's axis (an in-line crank-slider, read from
+/// the scene: r = 0.015, l = 0.05, omega = pi rad/s, the crank laid along
+/// the line at its top dead centre).  The slider's place along its line
+/// from the crank's axis at the crank's angle th = omega t is
 ///
 ///   x(th) = r cos(th) + sqrt(l^2 - r^2 sin^2(th))
 ///
 /// (the crank's projection on the line plus the rod's), read at th = pi/3,
 /// pi/2 and pi: 0.0557830, 0.0476970 and 0.035 m (l - r at the bottom dead
-/// centre).
+/// centre).  The slider is alone on a frictionless slide, so along its line
+/// the pin is the only force on it, and the pin's reaction on the rod along
+/// the line is
 ///
-/// Static: kinematic, the step does not move it; each held within the
-/// travel a residual of `newton_tol` makes over the time read, `newton_tol`
-/// T^2 / m.  Red until the closed loop runs (`RED`).
+///   R(t) = -`m_s` x''(t),   x^(k)(t) = omega^k d^k x / d th^k
+///
+/// (`m_s` the slider's mass, 0.05 kg; the derivatives by [`Jet`]), read at
+/// th = pi/3 and pi/2: 0.0025929 N and -0.0023279 N (W.0-derive's section
+/// 6).
+///
+/// Convergence, ruling 5 (a): the place is step-free, the crank's table
+/// giving its angle at every step end and the pin closing the loop there
+/// to the solve's tolerance (`newton_tol` gam), so each `x_n` is exact and
+/// its three errors agree within `newton_tol` T^2 / `m_s`
+/// ([`Case::step_free_quantity`]); the reaction is the slider's momentum row
+/// over those exact places, -`m_s` (`x_n` - 2 `x_(n-1)` + `x_(n-2)`) / h^2,
+/// whose error is C h + D h^2 with C = `m_s` x'''(t) and D = -(7/12) `m_s`
+/// x''''(t), first order, held within 2 |C| h + `newton_tol` and its ratios
+/// within `ORDER_BAND` of 2.  The derive holds that at each read |D h / C| is
+/// within a tenth of the band (0.0010 at most here, at th = pi/2) and C h
+/// at least a hundred `newton_tol` (the step's error above the solve's: 9.7e-6
+/// N at least here),
+/// so a read is never at a dead centre (x''' = 0 there, the error second
+/// order) nor where x''' changes sign (near 5 pi/6).  And that the step
+/// divides the frame interval (W.0's finding F1: `steps_to` ends a frame
+/// with a short step otherwise, and a rate over unequal steps carries
+/// `(h_1 + h_0) / (2 h_1)`, 25 % of the reaction at the scene's 120 frames/s
+/// and 5e-4 s): the scene's step is 1/2400 s, 20, 40 and 80 steps a frame.
+/// The free Jacobian (the rod's hinge and the slider) keeps full rank
+/// through both dead centres (W.0's section 7): its determinant over the
+/// span L is (l / L) cos(psi), psi the rod's angle off the line, cos(psi)
+/// at least sqrt(1 - r^2 / l^2) over the stroke, so its least singular value
+/// is 0.6984 against `sqrt(eps_p / L)` = 3.92e-3 (L = 0.065 m), which the
+/// derive asserts.  Red until the closed loop runs (`RED`).
 struct CrankSlider;
 
+/// The crank-slider's setting, read from its scene ([`CrankSlider`]).
+struct SliderSet {
+    r: f64,
+    l: f64,
+    /// The crank's rate (rad/s), one straight stretch from 0.
+    omega: f64,
+    /// The slider's mass.
+    m: f64,
+    /// The pin's name, its point on the slider, the line's direction, the
+    /// crank's axis.
+    pin: String,
+    p: [f64; 3],
+    u: [f64; 3],
+    o2: [f64; 3],
+    /// The places' reads and the reaction's: (th, time).
+    places: [(f64, f64); 3],
+    reactions: [(f64, f64); 2],
+    /// The span L and the least `sigma_free` over the stroke.
+    span: f64,
+    least: f64,
+}
+
 impl CrankSlider {
-    /// (r, l, the slider's pin point, the line's direction, the crank's
-    /// axis, the three reads' (th, time)).
-    #[expect(
-        clippy::type_complexity,
-        reason = "the setting's parts, named in the doc"
-    )]
-    fn setting(scene: &Json) -> (f64, f64, [f64; 3], [f64; 3], [f64; 3], [(f64, f64); 3]) {
-        planar(scene, &["Crank", "Rod", "Slider"]);
-        assert_eq!(st(body(scene, "Rod"), "parent"), "Crank");
-        let ps = pins(scene);
+    /// The quantity name's head of a place row: what
+    /// [`Case::step_free_quantity`] knows a place by.
+    const PLACE: &'static str = "slider at the crank's";
+
+    fn setting(scene: &Json) -> SliderSet {
+        let ps = loop_pins(scene);
         assert_eq!(ps.len(), 1, "one pin closes the loop");
-        let (rod, pr, slider, pslider) = &ps[0];
-        assert_eq!((rod.as_str(), slider.as_str()), ("Rod", "Slider"));
+        let (pin, names) = (&ps[0], ["Crank", "Rod", "Slider"]);
+        assert_eq!(
+            (pin.body_a.as_str(), pin.body_b.as_str()),
+            ("Rod", "Slider")
+        );
+        let u = axis_of(scene, "Slider");
+        let plane = Plane::of(&ps, u);
+        plane.holds(scene, &names);
+        assert_eq!(st(body(scene, "Rod"), "parent"), "Crank");
         let o2 = origin(scene, "Crank");
         let crank = sub(origin(scene, "Rod"), o2);
-        let (r, l) = (norm(crank), norm(arm_of(scene, "Rod", *pr)));
-        let u = axis_of(scene, "Slider");
-        let to_pin = sub(body_point(scene, "Slider", *pslider), o2);
+        let (r, l) = (norm(crank), norm(arm_of(scene, "Rod", pin.point_a)));
+        let to_pin = sub(body_point(scene, "Slider", pin.point_b), o2);
         assert!(
             norm(cross(u, to_pin)) <= 1e-12,
             "the slider's line through the crank's axis (in line, no offset)"
@@ -9801,13 +9891,57 @@ impl CrankSlider {
             norm(sub(scale(r, u), crank)) <= 1e-12,
             "the crank laid along the line at its top dead centre (th = 0)"
         );
-        let (rows, _) = table_rate(scene, "Crank");
-        let reads = [PI / 3.0, PI / 2.0, PI].map(|th| (th, table_time(&rows, th)));
-        (r, l, *pslider, u, o2, reads)
+        let (rows, omega) = table_rate(scene, "Crank");
+        assert!(
+            rows.len() == 2 && rows[0] == (0.0, 0.0),
+            "the crank one straight stretch from rest at 0, so th = omega t"
+        );
+        let at = |th: f64| (th, table_time(&rows, th));
+        let span = loop_span(scene, &names, &ps);
+        // the free Jacobian (W.0-derive's section 7): det (l / L) cos(psi), Frobenius^2 (l / L)^2
+        // + 1, least where cos(psi)^2 = 1 - (r / l)^2 sin(th)^2 is, at th's largest sin^2 over the
+        // table
+        let (cmin, cmax) = cos_range(rows[0].1.min(rows[1].1), rows[0].1.max(rows[1].1));
+        let cos2 = if cmin <= 0.0 && cmax >= 0.0 {
+            0.0
+        } else {
+            (cmin * cmin).min(cmax * cmax)
+        };
+        let cos_psi = (1.0 - (r / l).powi(2) * (1.0 - cos2)).sqrt();
+        let least = least_singular2(l / span * cos_psi, (l / span).powi(2) + 1.0);
+        assert!(
+            least > singular_bound(span),
+            "the crank-slider's free Jacobian at a dead point: sigma_free {least}, under {}",
+            singular_bound(span)
+        );
+        SliderSet {
+            r,
+            l,
+            omega,
+            m: mass(scene, "Slider"),
+            pin: pin.name.clone(),
+            p: pin.point_b,
+            u,
+            o2,
+            places: [PI / 3.0, PI / 2.0, PI].map(at),
+            reactions: [PI / 3.0, PI / 2.0].map(at),
+            span,
+            least,
+        }
     }
 
-    fn place(r: f64, l: f64, th: f64) -> f64 {
-        r * th.cos() + (l * l - (r * th.sin()).powi(2)).sqrt()
+    /// The place x(th) and its derivatives in th to the fourth: x^(k) = k!
+    /// times the series' k-th coefficient.
+    fn place(r: f64, l: f64, th: f64) -> [f64; 5] {
+        let (ct, st) = (th.cos(), th.sin());
+        let cos: Jet = [ct, -st, -ct / 2.0, st / 6.0, ct / 24.0];
+        let sin: Jet = [st, ct, -st / 2.0, -ct / 6.0, st / 24.0];
+        let s2 = jet_mul(sin, sin);
+        let mut g: Jet = s2.map(|x| -r * r * x);
+        g[0] += l * l;
+        let root = jet_sqrt(g);
+        let x: Jet = std::array::from_fn(|k| r * cos[k] + root[k]);
+        [x[0], x[1], 2.0 * x[2], 6.0 * x[3], 24.0 * x[4]]
     }
 }
 
@@ -9816,28 +9950,81 @@ impl Case for CrankSlider {
         "crank_slider"
     }
     fn tiers(&self) -> &'static [Tier] {
-        &[Tier::Static]
+        &[Tier::Convergence]
     }
-    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
-        let (r, l, _, _, _, reads) = Self::setting(scene);
-        let (tol, m) = (newton_tol_of(scene), mass(scene, "Slider"));
-        reads
+    fn step_free_quantity(&self, quantity: &str) -> bool {
+        quantity.starts_with(Self::PLACE)
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let set = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        // W.0's finding F1: the step divides the frame interval, so no frame ends on a short step
+        let per = 1.0 / (num(path(scene, &["scenario", "output_rate"])) * h);
+        assert!(
+            (per - per.round()).abs() <= 1e-9 * per,
+            "crank_slider: the frame interval is {per} steps of {h} s, not a whole number"
+        );
+        let mut rows: Vec<Expected> = set
+            .places
             .iter()
             .map(|&(th, t)| Expected {
                 quantity: label(format!(
-                    "slider at the crank's {th:.4}, r cos(th) + sqrt(l^2 - r^2 sin^2(th)) (m)"
+                    "{} {th:.4}, r cos(th) + sqrt(l^2 - r^2 sin^2(th)) (m)",
+                    Self::PLACE
                 )),
-                value: Self::place(r, l, th),
-                tol: tol * t * t / m,
+                value: Self::place(set.r, set.l, th)[0],
+                tol: tol * t * t / set.m,
             })
-            .collect()
+            .collect();
+        for &(th, _) in &set.reactions {
+            let x = Self::place(set.r, set.l, th);
+            let omega = set.omega;
+            let (c, d) = (
+                set.m * x[3] * omega.powi(3),
+                -7.0 / 12.0 * set.m * x[4] * omega.powi(4),
+            );
+            assert!(
+                (d * h / c).abs() <= ORDER_BAND / 10.0 && (c * h).abs() >= 100.0 * tol,
+                "crank_slider: the reaction at {th} is not first order at h = {h}: C h = {}, D h \
+                 / C = {}",
+                c * h,
+                d * h / c
+            );
+            println!(
+                "crank_slider: reaction at th = {th:.4}: C = {c:.6e} N/s, D h / C = {:.5}, C h = \
+                 {:.3e} N",
+                d * h / c,
+                c * h
+            );
+            rows.push(Expected {
+                quantity: label(format!(
+                    "pin's reaction along the line at the crank's {th:.4}, -m_s x'' (N)"
+                )),
+                value: -set.m * x[2] * omega * omega,
+                tol: 2.0 * c.abs() * h + tol,
+            });
+        }
+        println!(
+            "crank_slider: span {:.4} m, least sigma_free {:.4}, sqrt(eps_p / L) = {:.3e}",
+            set.span,
+            set.least,
+            singular_bound(set.span)
+        );
+        rows
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let (.., p, u, o2, reads) = Self::setting(&out.run.scene);
-        reads
+        let s = Self::setting(&out.run.scene);
+        let places = s.places.iter().map(|&(_, t)| {
+            dot(
+                sub(point_at(out, "Slider", s.p, frame_at(out, t)), s.o2),
+                s.u,
+            )
+        });
+        let reactions = s
+            .reactions
             .iter()
-            .map(|&(_, t)| dot(sub(point_at(out, "Slider", p, frame_at(out, t)), o2), u))
-            .collect()
+            .map(|&(_, t)| dot(pin_force(out, &s.pin, frame_at(out, t)), s.u));
+        places.chain(reactions).collect()
     }
 }
 
@@ -17151,7 +17338,7 @@ fn a_law_s_profile_is_its_table_s_hermite() {
 /// did) fails here, by case and quantity, before the green rung meets it.
 #[test]
 fn the_red_loop_cases_derive_the_same_moved() {
-    let loops = ["fourbar"];
+    let loops = ["fourbar", "crank_slider"];
     for name in loops {
         let case = CASES
             .iter()
