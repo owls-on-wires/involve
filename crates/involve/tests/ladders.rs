@@ -11008,7 +11008,9 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
 /// live case: the run exits 0), and a name that is no case.
 #[test]
 fn a_wrong_red_row_fails_by_name() {
-    let (red, ..) = RED[0];
+    let (red, ..) = *RED.first().expect(
+        "a RED case to test the check with (when RED empties, this test's first row needs one)",
+    );
     let wrong: [((&'static str, &str, &str), &str); 5] = [
         ((red, "the coupling", "tendons.pins"), "not 65 naming"),
         ((red, "the gears", "tendons.couplings"), "is not one of"),
