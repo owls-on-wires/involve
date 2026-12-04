@@ -14259,8 +14259,11 @@ fn coupling_catches(
     let free = |j: &usize| matches!(links[*j].kind.as_str(), "slide" | "hinge");
     let nb = names.len();
     let [inn, st_] = ["in", "start"].map(|c| ecol(run, c));
-    let mut acc = 0.0;
     for c in cs {
+        // each coupling's own running sum of its catches' bounds, added to k
+        // once a frame (U.3 attempt 1's verifier's note 6: one sum across
+        // the couplings would add the first's catches again with the second's)
+        let mut acc = 0.0;
         let cp = Coupling::named(&run.scene, st(c, "name"));
         if cp.backlash <= 0.0 {
             continue;
