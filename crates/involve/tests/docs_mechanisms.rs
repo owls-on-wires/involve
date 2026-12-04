@@ -265,13 +265,14 @@ fn table_free_section<'a>(page: &'a str, title: &str) -> &'a str {
     &rest[..rest.find("\n## ").unwrap_or(rest.len())]
 }
 
-/// The page lists every case, each in the state and with the capability
-/// the harness's lists give it.
 /// The catalogue's least size: goal-v1.11.0's item 1, "at least twenty
 /// mechanisms a maker prints" (rung Q.7's pass line, "the page has at least
-/// twenty rows"), held so the page cannot shrink under it unnoticed.
+/// twenty rows"), held so the page cannot shrink under it unnoticed (moved
+/// above the test's own doc at rung Q.8: Q.7's verify, minor note 2).
 const CATALOGUE_AT_LEAST: usize = 20;
 
+/// The page lists every case, each in the state and with the capability
+/// the harness's lists give it.
 #[test]
 fn the_mechanisms_page_is_the_harness_s_lists() {
     let l = lists();
