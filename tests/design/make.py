@@ -25,6 +25,7 @@ import json
 import math
 import os
 import struct
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -402,6 +403,170 @@ def units():
     write("units/gravity_near", sc, "units", "none", "gravity 4 % over 9.81", m)
 
 
+# Rung W.5 (1.13.0): the closed loops' classes, `pin` and `singular`, made
+# from the ladder's loop cases (tests/ladders/), each listed beside its
+# scenes (`pin/fixtures.json`, `singular/fixtures.json`, as twist's):
+#
+#     python3 -I tests/design/make.py loops
+#
+# writes those alone; the default run above is the 1.0.0 one, unchanged.
+
+LADDERS = os.path.join(HERE, "..", "ladders")
+# crates/scene: PIN_GAP's top, eps_p (m), the scene's precision for a pin
+# drawn closed (the owner's ruling 4 (a)); the singular bound is
+# sqrt(eps_p / L) (ruling 3 (a))
+EPS_P = 1e-6
+
+
+def ladder(case):
+    with open(os.path.join(LADDERS, case, "scene.json")) as f:
+        return json.load(f)
+
+
+def write_listed(rel, sc, cls, want, why, listing):
+    d = os.path.join(HERE, rel)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "scene.json"), "w") as f:
+        json.dump(sc, f, indent=1)
+        f.write("\n")
+    listing.append({"scene": rel + "/scene.json", "class": cls,
+                    "want": want, "why": why})
+
+
+def write_listing(cls, listing):
+    with open(os.path.join(HERE, cls, "fixtures.json"), "w") as f:
+        json.dump(listing, f, indent=1)
+        f.write("\n")
+
+
+def rotate(v, axis, th):
+    """v turned by th about the unit `axis` (Rodrigues)."""
+    n = math.sqrt(sum(a * a for a in axis))
+    a = [x / n for x in axis]
+    c, s = math.cos(th), math.sin(th)
+    ad = sum(a[i] * v[i] for i in range(3))
+    ax = [a[1] * v[2] - a[2] * v[1], a[2] * v[0] - a[0] * v[2],
+          a[0] * v[1] - a[1] * v[0]]
+    return [v[i] * c + ax[i] * s + a[i] * ad * (1 - c) for i in range(3)]
+
+
+def bisect(f, lo, hi):
+    """The root of f between lo and hi (f changing sign), to the double."""
+    flo = f(lo)
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if mid in (lo, hi):
+            break
+        fm = f(mid)
+        if (fm > 0) == (flo > 0):
+            lo, flo = mid, fm
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def parallelogram_gap(sc, th, rocker):
+    """The parallelogram's pin gap (m) with its crank at th and its rocker
+    at `rocker` (both about their axes, from the scene's pose): the rocker
+    end's distance from the circle the coupler's end sweeps about the crank
+    end, | |P - B| - g |, the least-squares closure over the coupler's one
+    free angle."""
+    b = {x["name"]: x for x in sc["bodies"]}
+    pin = sc["tendons"]["pins"][0]
+    crank, coupler, rk = b["Crank"], b["Coupler"], b["Rocker"]
+    bpos = coupler["position"]
+    g = math.dist(pin["point_a"], [0, 0, 0])
+    B = rotate(bpos, crank["axis"], th)
+    G = rk["position"]
+    P = [G[i] + x for i, x in enumerate(rotate(pin["point_b"], rk["axis"], rocker))]
+    return abs(math.dist(P, B) - g)
+
+
+def pin_scene(delta):
+    """The parallelogram with its rocker driven too, by the crank's own
+    table but its last angle `delta` further: two joints of a one-joint
+    linkage driven, agreeing to t = 2 s and over-constraining it after."""
+    sc = ladder("parallelogram")
+    crank = sc["drives"][0]["angle"]
+    rocker = [list(r) for r in crank]
+    rocker[-1][1] += delta
+    sc["drives"].append({"body": "Rocker", "type": "angle", "angle": rocker})
+    return sc
+
+
+def pin_fixtures():
+    listing = []
+    sc = ladder("parallelogram")
+    end = sc["drives"][0]["angle"][-1][1]
+    # delta from the closed-form gap at the end pose: 2 eps_p (REFUSE) and
+    # eps_p / 2 (none: the least-squares closure stays within eps_p)
+    for rel, share, want, why in (
+        ("pin/open", 2.0, "REFUSE",
+         "the rocker driven past the crank's table: its pin left 2 eps_p open at the end pose"),
+        ("pin/closed", 0.5, "none",
+         "the rocker driven past the crank's table: its pin left eps_p / 2 open at the end pose"),
+    ):
+        delta = bisect(lambda d: parallelogram_gap(sc, end, end + d) - share * EPS_P,
+                       0.0, 0.01)
+        write_listed(rel, pin_scene(delta), "pin", want, why, listing)
+    write_listing("pin", listing)
+
+
+def toggle_sigma(sc, alpha):
+    """The toggle's scaled least singular value with both links at alpha
+    from straight, Jaw's column removed: its rows over Link1 and Link2,
+    (l / L) [[0, sin a], [2 cos a, cos a]], L the loop's span at the
+    scene's pose (the jaw's point from Link1's hinge, the farthest joint)."""
+    b = {x["name"]: x for x in sc["bodies"]}
+    l = math.dist(b["Link2"]["position"], [0, 0, 0])
+    span = math.dist(b["Jaw"]["position"], [0, 0, 0])
+    k = l / span
+    m = [[0.0, k * math.sin(alpha)], [2 * k * math.cos(alpha), k * math.cos(alpha)]]
+    f2 = sum(x * x for r in m for x in r)
+    det = abs(m[0][0] * m[1][1] - m[0][1] * m[1][0])
+    smax = math.sqrt((f2 + math.sqrt(f2 * f2 - 4 * det * det)) / 2)
+    return det / smax
+
+
+def toggle_scene(u_end):
+    """The toggle clamp's scene with its jaw driven on, one second past its
+    last hold, to `u_end`."""
+    sc = ladder("toggle_clamp")
+    table = sc["drives"][0]["angle"]
+    t_end = table[-1][0] + 1
+    table.append([t_end, u_end])
+    sc["scenario"]["duration"] = t_end
+    return sc
+
+
+def singular_fixtures():
+    listing = []
+    sc = ladder("toggle_clamp")
+    b = {x["name"]: x for x in sc["bodies"]}
+    l = math.dist(b["Link2"]["position"], [0, 0, 0])
+    x0 = b["Jaw"]["position"][0]
+    span = math.dist(b["Jaw"]["position"], [0, 0, 0])
+    sigma_s = math.sqrt(EPS_P / span)
+    # the jaw where both links lie straight: 2 l - x0
+    write_listed("singular/toggle", toggle_scene(2 * l - x0), "singular", "WARN",
+                 "the toggle clamp's jaw driven to its toggle, the links straight",
+                 listing)
+    # the jaw where sigma is 5 % under and over sigma_s (alpha by bisection
+    # on the closed form)
+    for rel, share, want in (("singular/near", 0.95, "WARN"),
+                             ("singular/short", 1.05, "none")):
+        alpha = bisect(lambda a: toggle_sigma(sc, a) - share * sigma_s, 0.0, 0.1)
+        write_listed(rel, toggle_scene(2 * l * math.cos(alpha) - x0), "singular", want,
+                     "the jaw driven to where the links' least singular value is %g sigma_s"
+                     % share, listing)
+    write_listing("singular", listing)
+
+
+def loops():
+    pin_fixtures()
+    singular_fixtures()
+
+
 def main():
     cord_clearance()
     bend_radius()
@@ -419,4 +584,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["loops"]:
+        loops()
+    else:
+        main()

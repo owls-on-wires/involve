@@ -81,10 +81,16 @@ fn check_json(sc: &Path, extra: &[&str]) -> (Option<i32>, Json) {
 fn each_class_triggers_and_just_does_not() {
     // rung J.4 (1.9.0): the twist class's fixtures list themselves beside their scenes
     // (`tests/design/twist/fixtures.json`, in the same form), their paths from `tests/design/`
-    let lists: Vec<Json> = ["fixtures.json", "twist/fixtures.json"]
-        .iter()
-        .map(|l| loads(&std::fs::read_to_string(fixtures_dir().join(l)).unwrap()).unwrap())
-        .collect();
+    // rung W.5 (1.13.0): the closed loops' classes likewise (`pin/`, `singular/`)
+    let lists: Vec<Json> = [
+        "fixtures.json",
+        "twist/fixtures.json",
+        "pin/fixtures.json",
+        "singular/fixtures.json",
+    ]
+    .iter()
+    .map(|l| loads(&std::fs::read_to_string(fixtures_dir().join(l)).unwrap()).unwrap())
+    .collect();
     let mut classes = std::collections::BTreeMap::<String, (usize, usize)>::new();
     for f in lists.iter().flat_map(arr) {
         let (scene, class, want) = (s(f, "scene"), s(f, "class"), s(f, "want"));
@@ -147,6 +153,10 @@ fn each_class_triggers_and_just_does_not() {
         // rung J.4 (1.9.0): a twisted segment past its max_stretch, under
         // tests/design/twist/
         "twist",
+        // rung W.5 (1.13.0): a pin the drives leave open, a loop at its dead point, under
+        // tests/design/pin/ and tests/design/singular/
+        "pin",
+        "singular",
     ] {
         let (hit, miss) = classes.get(c).copied().unwrap_or_default();
         assert!(hit > 0 && miss > 0, "{c}: {hit} triggering, {miss} not");
@@ -1337,4 +1347,310 @@ fn a_self_locking_mesh_driven_from_its_b_side_is_warned_by_the_coupling_class() 
             "{f:?}"
         );
     }
+}
+
+/// The findings of `class` in `check --json`'s document of `sc` (not
+/// enforced: status 0).
+fn findings_of(sc: &Path, class: &str) -> Vec<Json> {
+    let (code, j) = check_json(sc, &[]);
+    assert_eq!(code, Some(0), "{}", sc.display());
+    arr(j.get("findings").unwrap())
+        .iter()
+        .filter(|x| s(x, "class") == class)
+        .cloned()
+        .collect()
+}
+
+/// A scene's JSON.
+fn scene_json(sc: &Path) -> Json {
+    loads(&std::fs::read_to_string(sc).unwrap()).unwrap()
+}
+
+/// An angle table's value at t (linear between its rows, its ends held).
+fn table_at(rows: &[Json], t: f64) -> f64 {
+    let row = |k: usize| (at(&rows[k], &["0"]), at(&rows[k], &["1"]));
+    let (t0, q0) = row(0);
+    if t <= t0 {
+        return q0;
+    }
+    for k in 1..rows.len() {
+        let ((ta, qa), (tb, qb)) = (row(k - 1), row(k));
+        if t <= tb {
+            return qa + (qb - qa) * (t - ta) / (tb - ta);
+        }
+    }
+    row(rows.len() - 1).1
+}
+
+/// The stroke's times of a scene whose drives are angle tables: rest, the
+/// evenly spaced poses to its duration and each table's least and
+/// greatest value's time within it (`involve_design::stroke::times`).
+fn stroke_times(j: &Json) -> Vec<f64> {
+    let d = at(j, &["scenario", "duration"]);
+    let n = stroke_poses();
+    let mut ts: Vec<f64> = (0..=n).map(|k| d * f64::from(k) / f64::from(n)).collect();
+    for dr in arr(j.get("drives").unwrap()) {
+        let rows = arr(dr.get("angle").unwrap());
+        let v = |k: usize| at(&rows[k], &["1"]);
+        let lo = (0..rows.len()).fold(0, |b, k| if v(k) < v(b) { k } else { b });
+        let hi = (0..rows.len()).fold(0, |b, k| if v(k) > v(b) { k } else { b });
+        for k in [lo, hi] {
+            let tk = at(&rows[k], &["0"]);
+            if tk > 0.0 && tk < d {
+                ts.push(tk);
+            }
+        }
+    }
+    ts.sort_by(f64::total_cmp);
+    ts.dedup();
+    ts
+}
+
+/// `v` turned by `th` about the unit `axis` (Rodrigues).
+#[expect(clippy::many_single_char_names, reason = "Rodrigues's symbols")]
+fn turned(v: [f64; 3], axis: [f64; 3], th: f64) -> [f64; 3] {
+    let n = axis.iter().map(|a| a * a).sum::<f64>().sqrt();
+    let a = axis.map(|x| x / n);
+    let (c, s) = (th.cos(), th.sin());
+    let ad = a[0] * v[0] + a[1] * v[1] + a[2] * v[2];
+    let ax = [
+        a[1] * v[2] - a[2] * v[1],
+        a[2] * v[0] - a[0] * v[2],
+        a[0] * v[1] - a[1] * v[0],
+    ];
+    [0, 1, 2].map(|i| v[i] * c + ax[i] * s + a[i] * ad * (1.0 - c))
+}
+
+fn vec3(j: &Json, path: &[&str]) -> [f64; 3] {
+    [0, 1, 2].map(|i| {
+        let mut p = path.to_vec();
+        let k = i.to_string();
+        p.push(&k);
+        at(j, &p)
+    })
+}
+
+/// Rung W.5's `pin` REFUSE (item 5): the parallelogram (the ladder's case)
+/// with its rocker driven too, by the crank's table but its last angle
+/// further, is over-constrained past t = 2 s.  Its pin's gap at a pose,
+/// the least-squares closure over the coupler's one free angle, is the
+/// rocker end's distance from the circle the coupler's end sweeps about
+/// the crank's end, `| |P - B| - g |`.  `pin/open` (2 `eps_p` at its end) is
+/// refused at the first stroke pose whose closed-form gap is past `eps_p`
+/// (`PIN_GAP`'s top), naming the pin, its body and the pose; `pin/closed`
+/// (`eps_p` / 2 at its end) has no finding, its least-squares closure being
+/// within `eps_p`.  Enforced, `check --design` refuses (2).  The toggle
+/// driven past its straight pose (the jaw at 1.15 times its straight
+/// travel, rung W.4's case) is a drive past the loop's reach: refused at
+/// the pose that drives it there, naming its pin.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the closed form's points and the finding, as the doc names them"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the over-constrained pair, then the toggle past its reach"
+)]
+fn a_pin_the_drives_leave_open_is_refused_at_the_first_pose_past_eps_p() {
+    use involve_scene::validate::PIN_GAP;
+    let eps = PIN_GAP.hi;
+    let gap = |j: &Json, t: f64| {
+        let body = |name: &str| {
+            arr(j.get("bodies").unwrap())
+                .iter()
+                .find(|b| s(b, "name") == name)
+                .unwrap()
+                .clone()
+        };
+        let drive = |name: &str| {
+            arr(j.get("drives").unwrap())
+                .iter()
+                .find(|d| s(d, "body") == name)
+                .map(|d| table_at(arr(d.get("angle").unwrap()), t))
+                .unwrap()
+        };
+        let (crank, coupler, rocker) = (body("Crank"), body("Coupler"), body("Rocker"));
+        let b = turned(
+            vec3(&coupler, &["position"]),
+            vec3(&crank, &["axis"]),
+            drive("Crank"),
+        );
+        let g0 = vec3(&rocker, &["position"]);
+        let pb = turned(
+            vec3(j, &["tendons", "pins", "0", "point_b"]),
+            vec3(&rocker, &["axis"]),
+            drive("Rocker"),
+        );
+        let p = [0, 1, 2].map(|i| g0[i] + pb[i]);
+        let pa = vec3(j, &["tendons", "pins", "0", "point_a"]);
+        let g = pa.iter().map(|x| x * x).sum::<f64>().sqrt();
+        let d = [0, 1, 2].map(|i| p[i] - b[i]);
+        ((d.iter().map(|x| x * x).sum::<f64>()).sqrt() - g).abs()
+    };
+    let open = fixture("pin/open");
+    let j = scene_json(&open);
+    let times = stroke_times(&j);
+    let end = *times.last().unwrap();
+    assert!(
+        (gap(&j, end) / (2.0 * eps) - 1.0).abs() < 1e-6,
+        "{}",
+        gap(&j, end)
+    );
+    let first = *times.iter().find(|&&t| gap(&j, t) > eps).unwrap();
+    let found = findings_of(&open, "pin");
+    println!(
+        "pin/open: closed-form gap at its end {:e} m; first pose past eps_p {first} s (gap {:e} \
+         m, the pose before it {:e} m): {found:?}",
+        gap(&j, end),
+        gap(&j, first),
+        gap(
+            &j,
+            times[times
+                .iter()
+                .position(|&t| t.to_bits() == first.to_bits())
+                .unwrap()
+                - 1]
+        )
+    );
+    let [f] = found.as_slice() else {
+        panic!("one pin finding: {found:?}")
+    };
+    assert_eq!(s(f, "level"), "REFUSE");
+    assert_eq!(s(f, "region"), "pin coupler_rocker");
+    assert_eq!(s(f, "body"), "Coupler");
+    assert_eq!(f.get("t").and_then(Json::as_f64), Some(first));
+    assert!(
+        s(f, "reason").starts_with("tendons.pins[0](coupler_rocker): its points stay ")
+            && s(f, "reason").contains(&format!("at the pose the drives give at t = {first} s")),
+        "{f:?}"
+    );
+    let (code, _) = check_json(&open, &["--design"]);
+    assert_eq!(code, Some(2), "enforced, the pin's REFUSE refuses");
+
+    let closed = fixture("pin/closed");
+    let j = scene_json(&closed);
+    let end = *stroke_times(&j).last().unwrap();
+    assert!(
+        (gap(&j, end) / (0.5 * eps) - 1.0).abs() < 1e-6,
+        "{}",
+        gap(&j, end)
+    );
+    assert!(findings_of(&closed, "pin").is_empty());
+    assert!(
+        findings_of(&closed, "singular").is_empty(),
+        "over-constrained is the pin's alone"
+    );
+
+    // the toggle past straight: the jaw's last value 1.15 times its straight travel
+    let toggle = fixture("singular/toggle");
+    let j = scene_json(&toggle);
+    let rows = arr(arr(j.get("drives").unwrap())[0].get("angle").unwrap());
+    let straight = at(&rows[rows.len() - 1], &["1"]);
+    let d = tmp("toggle-past");
+    let past = copy_with(&toggle, &d, |t| {
+        t.replacen(&format!("{straight}"), &format!("{}", 1.15 * straight), 1)
+    });
+    let found = findings_of(&past, "pin");
+    println!("the toggle past straight: {found:?}");
+    let [f] = found.as_slice() else {
+        panic!("one pin finding: {found:?}")
+    };
+    assert_eq!((s(f, "level"), s(f, "region")), ("REFUSE", "pin jaw"));
+    // its gap the jaw's overshoot past straight at that pose, the first past eps_p: the least
+    // squares closure there has the links straight, its Jacobian singular, so Newton's
+    // least-norm steps approach the overshoot from above, linearly, and stop where the gap
+    // stops falling (within 1e-4 of it, measured 2e-5)
+    let jp = scene_json(&past);
+    let rows = arr(arr(jp.get("drives").unwrap())[0].get("angle").unwrap());
+    let over = |t: f64| table_at(rows, t) - straight;
+    let first = *stroke_times(&jp).iter().find(|&&t| over(t) > eps).unwrap();
+    assert_eq!(f.get("t").and_then(Json::as_f64), Some(first));
+    let r = s(f, "reason");
+    let head = "its points stay ";
+    let at = r.find(head).unwrap() + head.len();
+    let gap_mm: f64 = r[at..at + r[at..].find(' ').unwrap()].parse().unwrap();
+    let g = gap_mm * 1e-3;
+    println!("its gap {g:e} m, the overshoot {:e} m", over(first));
+    assert!(
+        g >= over(first) - 1e-12 && g <= over(first) * (1.0 + 1e-4),
+        "{gap_mm} mm, {} m",
+        over(first)
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Rung W.5's `singular` WARN (item 2's design half, the toggle case's
+/// finding): the toggle clamp's ladder scene, its jaw held at 10 and 5 deg
+/// short of straight, draws no `singular`; the same scene with its jaw
+/// driven on to the toggle (`singular/toggle`, the links straight at its
+/// last pose) draws it at that pose and none before it (the class keeps
+/// the first pose it finds), on the jaw's coordinate, naming the loop's
+/// pin.  The pair beside it straddles the bound sqrt(`eps_p` / L), L the
+/// loop's span (the jaw's point from Link1's hinge at the scene's pose):
+/// `singular/near` (0.95 of it at its last pose) warns with that value,
+/// `singular/short` (1.05) does not.
+#[test]
+fn the_toggle_draws_singular_at_its_toggle_and_none_before_it() {
+    use involve_scene::validate::PIN_GAP;
+    let laid = involve_testkit::repo_root().join("tests/ladders/toggle_clamp/scene.json");
+    assert!(findings_of(&laid, "singular").is_empty());
+    let toggle = fixture("singular/toggle");
+    let j = scene_json(&toggle);
+    let rows = arr(arr(j.get("drives").unwrap())[0].get("angle").unwrap());
+    let t_toggle = at(&rows[rows.len() - 1], &["0"]);
+    let times = stroke_times(&j);
+    assert_eq!(
+        times.last().unwrap().to_bits(),
+        t_toggle.to_bits(),
+        "the toggle is the last pose"
+    );
+    let found = findings_of(&toggle, "singular");
+    println!("singular/toggle: {found:?}");
+    let [f] = found.as_slice() else {
+        panic!("one singular finding: {found:?}")
+    };
+    assert_eq!(
+        (s(f, "level"), s(f, "region"), s(f, "body")),
+        ("WARN", "loop jaw: Jaw", "Jaw")
+    );
+    // at the toggle's pose, so at none of the poses before it
+    assert_eq!(f.get("t").and_then(Json::as_f64), Some(t_toggle));
+    assert!(
+        s(f, "reason").contains(&format!("as Jaw drives it at t = {t_toggle} s")),
+        "{f:?}"
+    );
+    // the bound and the value the reason gives
+    let jaw = arr(j.get("bodies").unwrap())
+        .iter()
+        .find(|b| s(b, "name") == "Jaw")
+        .unwrap()
+        .clone();
+    let span = vec3(&jaw, &["position"])
+        .iter()
+        .map(|x| x * x)
+        .sum::<f64>()
+        .sqrt();
+    let bound = (PIN_GAP.hi / span).sqrt();
+    let value = |f: &Json| -> f64 {
+        let r = s(f, "reason");
+        let head = "a least singular value of ";
+        let at = r.find(head).unwrap() + head.len();
+        r[at..at + r[at..].find(' ').unwrap()].parse().unwrap()
+    };
+    assert!(s(f, "reason").contains(&format!("under sqrt(eps_p / L) = {bound:.3e}")));
+    // a double root is found to the square root of the precision: the closure's gap L a^2 at
+    // float's floor leaves the links within about sqrt(eps) rad of straight
+    assert!(value(f) < f64::EPSILON.sqrt(), "{}", value(f));
+    let near = findings_of(&fixture("singular/near"), "singular");
+    let [n] = near.as_slice() else {
+        panic!("one singular finding: {near:?}")
+    };
+    println!(
+        "singular/near: {} against 0.95 bound {}",
+        value(n),
+        0.95 * bound
+    );
+    assert!((value(n) / (0.95 * bound) - 1.0).abs() < 1e-3);
+    assert!(findings_of(&fixture("singular/short"), "singular").is_empty());
 }

@@ -35,3 +35,21 @@ at half its outer diameter) and `spring/wire_under_half` (none, the wire
 the solid height of 10 active coils and the two end coils of 1 mm wire,
 12 mm) and `spring/above_solid` (none, 10 um over it; its carriage, cord
 and spring also carry a `color`, which the check does not read).
+
+The closed loops' classes (rung W.5, 1.13.0) are made from the ladder's
+loop cases by the same script, its `loops` step alone (the default run
+above is left as it was):
+
+    python3 -I tests/design/make.py loops
+
+Each lists itself beside its scenes, as twist's: `pin/fixtures.json` and
+`singular/fixtures.json`. `pin/open` and `pin/closed` are the
+parallelogram (`tests/ladders/parallelogram`) with its rocker driven too,
+by the crank's table but its last angle further, by the delta that leaves
+the pin open by 2 eps_p and eps_p / 2 at the end pose (the closed form of
+the least-squares gap, `| |P - B| - g |`; eps_p is `PIN_GAP`'s top, 1 um).
+`singular/toggle`, `singular/near` and `singular/short` are the toggle
+clamp (`tests/ladders/toggle_clamp`) with its jaw driven on, a second past
+its last hold, to its toggle (the links straight), and to where the
+links' closed-form least singular value is 0.95 and 1.05 of the bound
+sqrt(eps_p / L).

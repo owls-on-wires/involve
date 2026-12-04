@@ -1,0 +1,758 @@
+//! The closed loops in the design check (rung W.5, goal-v1.13.0's item 2's
+//! design half and item 5's design check): the stroke closes each loop at
+//! every pose ([`Closer`], called from [`crate::stroke`]), and two classes
+//! judge what the closure found ([`check`]):
+//!
+//! - **`pin`** (REFUSE): a pin's two points (a slot's point and its line)
+//!   left more than `eps_p` (`PIN_GAP`'s top, the scene's own precision for
+//!   a pin drawn closed, the owner's ruling 4 (a)) apart at a pose the
+//!   drives give, or on the way to it: the drives over-constrain the loop
+//!   (two joints of a one-joint linkage driven by tables that disagree) or
+//!   drive it past its reach (a toggle pushed past straight).  Its region
+//!   `pin NAME` or `slot NAME`, at the first pose found.
+//! - **`singular`** (WARN): the first pose where a loop's rows, the columns
+//!   of the coordinates a drive gives there removed, have a scaled least
+//!   singular value under `sigma_s` = sqrt(`eps_p` / L) (the owner's
+//!   rulings 2 (a) and 3 (a), W.0-derive's sections 8 and 9): a dead point
+//!   of the loop as those drives move it (the toggle at straight), where
+//!   the drive no longer determines the other joints and a run takes
+//!   least-norm steps (`loop_singular`).  Its region `loop PINS: COORDS`,
+//!   naming the loop's pins and slots and the driven coordinates.
+//!
+//! **The loops as the run watches them.**  A loop here is rung W.4's
+//! `LoopSet`: the pins and slots joined by a coordinate either one's rows
+//! read, its span L (the largest distance at the scene's pose from a joint
+//! of its coordinates to a loop's point `x_a`, at least `eps_p`), its
+//! columns scaled (a hinge's by 1 / L, a slide's by 1) and its bound
+//! [`involve_tendon::loops::singular_bound`].  The tendon crate keeps the
+//! set's builder private, so [`sets`] makes them the same way, and a test
+//! holds the two equal (span, bound and the least singular value against
+//! `LoopWatch::sigmas`).  What differs: the stroke holds a table handed to
+//! its motor at the table's last value, so a coordinate with a drive is
+//! removed at every pose, where the run frees it once released.
+//!
+//! **The closure** (Nikravesh's and Haug's kinematic analysis: the drivers
+//! fix some coordinates, Newton-Raphson finds the dependent ones from the
+//! last instant's solution; notes.md): at each sub-step the prescribed
+//! coordinates are where their drives put them, and Newton on the rows of
+//! every loop a drive moves, over that loop's unprescribed coordinates,
+//! moves those from where the last sub-step left them.  Each direction is
+//! the solver's own (`involve_tendon::linalg::newton_dir`: LU, else the
+//! least-norm solve where singular), the rows-by-free-columns block padded
+//! square with zero rows or columns, so a loop with fewer free columns than
+//! rows gets the least-squares closure, whose residual is the `pin` class's
+//! gap.  Newton stops when the largest gap stops falling, after at most
+//! `NEWTON_MAX` iterations.  A loop no drive's angle moves (a motor alone)
+//! is held at rest, as the stroke holds a motor's joint, with the stroke's
+//! note; the reader has it closed within `eps_p` there.
+//!
+//! **The least singular value** is one-sided Jacobi (Hestenes's) on the at
+//! most 2 x `PINS` rows: the design crate has no SVD of its own, and the
+//! method has high relative accuracy (Demmel and Veselic, 1992), so a
+//! value near zero is resolved, not lost under the largest's roundoff.
+
+use involve_geom::consts::NEWTON_MAX;
+use involve_geom::num::{norm, sub};
+use involve_geom::pose::Joint;
+use involve_scene::validate::PIN_GAP;
+use involve_tendon::Model;
+use involve_tendon::linalg::newton_dir;
+use involve_tendon::loops::{Closes, rows, singular_bound};
+
+use crate::stroke::Stroke;
+use crate::{Class, Finding, Findings, Level, mm};
+
+/// A gap in millimetres to the nanometre: the pin's bound, `eps_p`, is a
+/// micrometre, the last digit [`mm`] prints.
+fn fine_mm(x: f64) -> String {
+    format!("{:.6} mm", x * 1e3)
+}
+
+/// The most one-sided Jacobi sweeps: each sweep at least squares the
+/// off-diagonal's relative size once the rows are near orthogonal
+/// (quadratic convergence), so a matrix of at most 2 x `PINS` rows is
+/// orthogonal to roundoff in under ten; the cap only ends a matrix that is
+/// not finite.
+const SWEEPS: usize = 64;
+
+/// A loop as the run watches it (rung W.4's `LoopSet`; the module doc).
+#[derive(Clone, Debug)]
+pub struct LoopSet {
+    /// Its loops' indices in `Model::loops` (pins first).
+    pub loops: Vec<usize>,
+    /// Its rows' indices in the stacked rows of every loop.
+    pub rows: Vec<usize>,
+    /// Its coordinates, in index order: (coordinate, its body, its
+    /// column's scale: 1 / L a hinge's, 1 a slide's).
+    pub cols: Vec<(usize, usize, f64)>,
+    /// Its span L (m).
+    pub span: f64,
+    /// `sigma_s` = sqrt(`eps_p` / L).
+    pub bound: f64,
+    /// Whether a drive gives any of its coordinates (false: held at rest).
+    pub driven: bool,
+}
+
+/// The coordinates a loop's rows read: every coordinate on either body's
+/// chain, as (its index, its body), a body on both chains once.
+fn coords(model: &Model, k: usize) -> Vec<(usize, usize)> {
+    let lp = &model.loops[k];
+    let tree = &model.tree;
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    for &body in tree.chain(lp.a).iter().chain(tree.chain(lp.b)) {
+        if let Some(i) = tree.frames()[body].dof
+            && !out.iter().any(|&(j, _)| j == i)
+        {
+            out.push((i, body));
+        }
+    }
+    out
+}
+
+/// The loops of `model` as the run watches them, made at the scene's pose
+/// (q = 0), in the order of their first loop; `prescribed` says which
+/// coordinates a drive gives.
+#[must_use]
+pub fn sets(model: &Model, prescribed: &[bool]) -> Vec<LoopSet> {
+    let loops = &model.loops;
+    if loops.is_empty() {
+        return Vec::new();
+    }
+    let tree = &model.tree;
+    let joints = tree.at(&vec![0.0; model.nq()]);
+    let cs: Vec<Vec<(usize, usize)>> = (0..loops.len()).map(|k| coords(model, k)).collect();
+    // a loop joins every earlier set it shares a coordinate with (a union by sweeping, the
+    // loops being few)
+    let mut set_of: Vec<usize> = (0..loops.len()).collect();
+    for k in 0..loops.len() {
+        for j in 0..k {
+            if cs[k].iter().any(|c| cs[j].iter().any(|d| d.0 == c.0)) {
+                let (from, to) = (set_of[k], set_of[j]);
+                for s in &mut set_of {
+                    if *s == from {
+                        *s = to;
+                    }
+                }
+            }
+        }
+    }
+    let mut first_row = Vec::with_capacity(loops.len());
+    let mut r = 0;
+    for lp in loops {
+        first_row.push(r);
+        r += lp.rows();
+    }
+    let mut firsts = set_of.clone();
+    firsts.sort_unstable();
+    firsts.dedup();
+    firsts
+        .into_iter()
+        .map(|s| {
+            let members: Vec<usize> = (0..loops.len()).filter(|&k| set_of[k] == s).collect();
+            let mut span = PIN_GAP.hi;
+            let mut all: Vec<(usize, usize)> = Vec::new();
+            let mut rs = Vec::new();
+            for &k in &members {
+                let xa = joints.poses[loops[k].a].point(loops[k].pa);
+                for &(i, body) in &cs[k] {
+                    let at = if joints.pivot.is_empty() {
+                        tree.frames()[body].p0
+                    } else {
+                        joints.pivot[body]
+                    };
+                    span = span.max(norm(sub(xa, at)));
+                    if !all.iter().any(|&(j, _)| j == i) {
+                        all.push((i, body));
+                    }
+                }
+                rs.extend(first_row[k]..first_row[k] + loops[k].rows());
+            }
+            all.sort_by_key(|c| c.0);
+            let cols = all
+                .iter()
+                .map(|&(i, body)| {
+                    let w = if tree.frames()[body].joint == Joint::Hinge {
+                        1.0 / span
+                    } else {
+                        1.0
+                    };
+                    (i, body, w)
+                })
+                .collect::<Vec<_>>();
+            LoopSet {
+                driven: cols.iter().any(|c| prescribed[c.0]),
+                loops: members,
+                rows: rs,
+                cols,
+                span,
+                bound: singular_bound(span),
+            }
+        })
+        .collect()
+}
+
+/// The least singular value of the `m` x `n` row-major matrix `a`: 0 when
+/// it has more rows than columns, infinite with no row (one-sided Jacobi on
+/// its rows; the module doc).
+#[must_use]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (a matrix, its sizes, its rows)"
+)]
+pub fn least_singular(a: &[f64], m: usize, n: usize) -> f64 {
+    if m == 0 {
+        return f64::INFINITY;
+    }
+    if m > n {
+        return 0.0;
+    }
+    let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).map(|(p, q)| p * q).sum::<f64>();
+    let mut v: Vec<Vec<f64>> = (0..m).map(|r| a[r * n..(r + 1) * n].to_vec()).collect();
+    for _ in 0..SWEEPS {
+        let mut turned = false;
+        for p in 0..m {
+            for q in p + 1..m {
+                let (al, be, ga) = (dot(&v[p], &v[p]), dot(&v[q], &v[q]), dot(&v[p], &v[q]));
+                if ga == 0.0 || ga.abs() <= f64::EPSILON * (al * be).sqrt() {
+                    continue;
+                }
+                turned = true;
+                // the rotation that makes rows p and q orthogonal: t the smaller root of t^2 +
+                // 2 zeta t - 1 = 0
+                let zeta = (be - al) / (2.0 * ga);
+                let t = zeta.signum() / (zeta.abs() + zeta.hypot(1.0));
+                let c = 1.0 / t.hypot(1.0);
+                let s = c * t;
+                let (head, tail) = v.split_at_mut(q);
+                for (x, y) in head[p].iter_mut().zip(tail[0].iter_mut()) {
+                    (*x, *y) = (c * *x - s * *y, s * *x + c * *y);
+                }
+            }
+        }
+        if !turned {
+            break;
+        }
+    }
+    v.iter()
+        .map(|x| dot(x, x).sqrt())
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// A set's scaled least singular value at `q` over its coordinates no
+/// drive gives (the `singular` class's measure), or None where it is not
+/// judged: a set no drive moves (held at rest), or one with no free
+/// column, or more rows than free columns (over-constrained: the `pin`
+/// class's).
+#[must_use]
+pub fn sigma_free(model: &Model, set: &LoopSet, prescribed: &[bool], q: &[f64]) -> Option<f64> {
+    let free: Vec<&(usize, usize, f64)> = set.cols.iter().filter(|c| !prescribed[c.0]).collect();
+    if !set.driven || free.is_empty() || set.rows.len() > free.len() {
+        return None;
+    }
+    let nq = model.nq();
+    let (_, jac) = rows(&model.loops, &model.tree, &model.tree.at(q), nq);
+    let n = free.len();
+    let a: Vec<f64> = set
+        .rows
+        .iter()
+        .flat_map(|&r| free.iter().map(move |c| (r, c)))
+        .map(|(r, c)| jac[r * nq + c.0] * c.2)
+        .collect();
+    Some(least_singular(&a, set.rows.len(), n))
+}
+
+/// The stroke's closure of the loops (module doc): the rows and columns of
+/// the loops a drive moves.
+#[derive(Clone, Debug)]
+pub struct Closer {
+    /// The loops as watched.
+    pub sets: Vec<LoopSet>,
+    /// The rows Newton holds at zero: every row of a driven set.
+    rows: Vec<usize>,
+    /// The coordinates Newton moves: a driven set's unprescribed ones.
+    free: Vec<usize>,
+    /// Each loop's first row.
+    first_row: Vec<usize>,
+}
+
+impl Closer {
+    /// The closure of `model`'s loops; None for a model with none (the
+    /// stroke then takes its path of before rung W.5, untouched).
+    #[must_use]
+    pub fn new(model: &Model, prescribed: &[bool]) -> Option<Closer> {
+        if model.loops.is_empty() {
+            return None;
+        }
+        let sets = sets(model, prescribed);
+        let mut rs: Vec<usize> = Vec::new();
+        let mut free: Vec<usize> = Vec::new();
+        for s in sets.iter().filter(|s| s.driven) {
+            rs.extend(&s.rows);
+            free.extend(s.cols.iter().map(|c| c.0).filter(|&i| !prescribed[i]));
+        }
+        rs.sort_unstable();
+        free.sort_unstable();
+        let mut first_row = Vec::with_capacity(model.loops.len());
+        let mut r = 0;
+        for lp in &model.loops {
+            first_row.push(r);
+            r += lp.rows();
+        }
+        Some(Closer {
+            sets,
+            rows: rs,
+            free,
+            first_row,
+        })
+    }
+
+    /// Whether coordinate i follows a loop a drive moves (so it is not
+    /// held at rest, whatever its motor).
+    #[must_use]
+    pub fn follows(&self, i: usize) -> bool {
+        self.free.contains(&i)
+    }
+
+    /// Each loop's gap at `q` (m): the norm of its rows' residuals, a pin's
+    /// two, a slot's one.
+    #[must_use]
+    pub fn gaps(&self, model: &Model, q: &[f64]) -> Vec<f64> {
+        let (phi, _) = rows(&model.loops, &model.tree, &model.tree.at(q), model.nq());
+        self.gaps_of(model, &phi)
+    }
+
+    fn gaps_of(&self, model: &Model, phi: &[f64]) -> Vec<f64> {
+        model
+            .loops
+            .iter()
+            .zip(&self.first_row)
+            .map(|(lp, &r)| {
+                phi[r..r + lp.rows()]
+                    .iter()
+                    .map(|x| x * x)
+                    .sum::<f64>()
+                    .sqrt()
+            })
+            .collect()
+    }
+
+    /// The largest gap of a driven loop's rows in `phi`.
+    fn worst(&self, model: &Model, phi: &[f64]) -> f64 {
+        let gaps = self.gaps_of(model, phi);
+        self.sets
+            .iter()
+            .filter(|s| s.driven)
+            .flat_map(|s| s.loops.iter().map(|&k| gaps[k]))
+            .fold(0.0, f64::max)
+    }
+
+    /// Newton on the driven loops' rows over their free coordinates from
+    /// `q` (the module doc), `q` left at the best iterate: its largest
+    /// driven gap (m).
+    #[expect(
+        clippy::neg_cmp_op_on_partial_ord,
+        reason = "a negated comparison stops on a NaN gap too"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of Newton's method (q, its rows m, its free columns f, the padded n)"
+    )]
+    pub fn close(&self, model: &Model, q: &mut [f64]) -> f64 {
+        let nq = model.nq();
+        let (m, f) = (self.rows.len(), self.free.len());
+        let n = m.max(f);
+        let (mut phi, mut jac) = rows(&model.loops, &model.tree, &model.tree.at(q), nq);
+        let mut gap = self.worst(model, &phi);
+        if f == 0 {
+            return gap;
+        }
+        for _ in 0..NEWTON_MAX {
+            if gap == 0.0 {
+                break;
+            }
+            // the block padded square: zero rows past m, zero columns past f
+            let mut j = vec![0.0; n * n];
+            let mut r = vec![0.0; n];
+            for (a, &row) in self.rows.iter().enumerate() {
+                r[a] = phi[row];
+                for (c, &i) in self.free.iter().enumerate() {
+                    j[a * n + c] = jac[row * nq + i];
+                }
+            }
+            let Ok((dx, _)) = newton_dir(&j, &r) else {
+                break;
+            };
+            let mut tried = q.to_vec();
+            for (c, &i) in self.free.iter().enumerate() {
+                tried[i] += dx[c];
+            }
+            let (p, jc) = rows(&model.loops, &model.tree, &model.tree.at(&tried), nq);
+            let g = self.worst(model, &p);
+            // the largest gap stopped falling (or is not finite): the best iterate stands
+            if !(g < gap) {
+                break;
+            }
+            q.copy_from_slice(&tried);
+            (phi, jac, gap) = (p, jc, g);
+        }
+        gap
+    }
+}
+
+/// The `pin` and `singular` classes (module doc) on the stroke's closed
+/// poses: nothing for a scene with no pin or slot.
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison never warns on a NaN value"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the two classes, each its finding's words"
+)]
+pub fn check(st: &Stroke, found: &mut Findings) {
+    let model = &st.model;
+    if model.loops.is_empty() {
+        return;
+    }
+    let name = |i: usize| model.bodies[model.dofs[i]].name.as_str();
+    for (k, pose) in st.poses.iter().enumerate() {
+        let Some(gaps) = st.gaps.get(k) else { continue };
+        for (lp, &gap) in model.loops.iter().zip(gaps) {
+            // a NaN gap is no closure either
+            if gap <= PIN_GAP.hi {
+                continue;
+            }
+            let what = match lp.closes {
+                Closes::Pin { .. } => "pin",
+                Closes::Slot { .. } => "slot",
+            };
+            let way = if k == 0 {
+                "at rest (or on the way to it from the scene's pose)".to_string()
+            } else {
+                format!(
+                    "at the pose the drives give at t = {} s (or on the way to it from t = {} s)",
+                    pose.t,
+                    st.poses[k - 1].t
+                )
+            };
+            found.add(
+                Finding::new(
+                    Level::Refuse,
+                    Class::Pin,
+                    format!("{what} {}", lp.name),
+                    format!(
+                        "{}: its points stay {} apart {way}, over eps_p = {} (the scene's \
+                         precision for a pin drawn closed): the drives give the loop's joints a \
+                         pose it cannot close, an over-constrained table or a drive past the \
+                         loop's reach",
+                        lp.at,
+                        fine_mm(gap),
+                        fine_mm(PIN_GAP.hi)
+                    ),
+                )
+                .body(&model.bodies[lp.a].name)
+                .at(pose.t)
+                .adjust(
+                    "drive one joint of the loop and let the others follow it, or keep the \
+                     drives' tables within the poses the loop closes at"
+                        .into(),
+                ),
+            );
+        }
+    }
+    let Some(closer) = &st.closer else { return };
+    for set in &closer.sets {
+        let pins: Vec<&str> = set
+            .loops
+            .iter()
+            .map(|&k| model.loops[k].name.as_str())
+            .collect();
+        let driven: Vec<&str> = set
+            .cols
+            .iter()
+            .filter(|c| st.prescribed[c.0])
+            .map(|c| name(c.0))
+            .collect();
+        for pose in &st.poses {
+            let Some(sigma) = sigma_free(model, set, &st.prescribed, &pose.q) else {
+                continue;
+            };
+            if !(sigma < set.bound) {
+                continue;
+            }
+            found.add(
+                Finding::new(
+                    Level::Warn,
+                    Class::Singular,
+                    format!("loop {}: {}", pins.join(", "), driven.join(", ")),
+                    format!(
+                        "the loop of {} is at a dead point as {} drive{} it at t = {} s: its \
+                         rows over the other joints, the driven column{} removed, have a least \
+                         singular value of {sigma:.3e} (hinge columns over its span L = {}), \
+                         under sqrt(eps_p / L) = {:.3e}; there the drive no longer moves the \
+                         other joints, and a run near it takes least-norm steps (loop_singular)",
+                        pins.join(", "),
+                        driven.join(" and "),
+                        if driven.len() == 1 { "s" } else { "" },
+                        pose.t,
+                        if driven.len() == 1 { "" } else { "s" },
+                        mm(set.span),
+                        set.bound
+                    ),
+                )
+                .body(name(
+                    set.cols
+                        .iter()
+                        .find(|c| st.prescribed[c.0])
+                        .map_or(set.cols[0].0, |c| c.0),
+                ))
+                .at(pose.t)
+                .adjust(
+                    "stop the drive short of the dead point, or drive another joint of the loop \
+                     through it"
+                        .into(),
+                ),
+            );
+            // the first pose only: the region keeps its first finding
+            break;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{least_singular, sets, sigma_free};
+    use crate::stroke::Stroke;
+    use involve_geom::num::V3;
+    use involve_scene::validate::PIN_GAP;
+
+    /// A ladder case's scene (`tests/ladders/CASE/scene.json`), edited by
+    /// `edit`, and its stroke.
+    fn ladder(case: &str, edit: impl Fn(String) -> String) -> Stroke {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/ladders")
+            .join(case)
+            .join("scene.json");
+        let text = edit(std::fs::read_to_string(&p).unwrap());
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        Stroke::new(&sc).unwrap().unwrap()
+    }
+
+    fn body(st: &Stroke, name: &str) -> usize {
+        st.model.bodies.iter().position(|b| b.name == name).unwrap()
+    }
+
+    fn coord(st: &Stroke, name: &str) -> usize {
+        st.model.bodies[body(st, name)].dof().unwrap()
+    }
+
+    /// A point of body `name` (its frame) in the world at pose k.
+    fn at(st: &Stroke, k: usize, name: &str, p: V3) -> V3 {
+        st.poses[k].poses[body(st, name)].point(p)
+    }
+
+    /// The scene's pose of a point of a body (q = 0), to read a link's
+    /// length off the scene rather than retype it.
+    fn laid(st: &Stroke, name: &str, p: V3) -> V3 {
+        st.model.tree.at(&vec![0.0; st.model.nq()]).poses[body(st, name)].point(p)
+    }
+
+    fn dist(a: V3, b: V3) -> f64 {
+        (a[0] - b[0]).hypot(a[2] - b[2])
+    }
+
+    /// Every pose's gaps closed far inside `eps_p`, and the largest error
+    /// against the closed form `err` gives at each pose.
+    fn closes(st: &Stroke, err: &dyn Fn(usize) -> f64) -> f64 {
+        assert_eq!(st.gaps.len(), st.poses.len());
+        for (k, g) in st.gaps.iter().enumerate() {
+            assert!(g.iter().all(|x| *x <= PIN_GAP.hi * 1e-6), "pose {k}: {g:?}");
+        }
+        (0..st.poses.len()).map(err).fold(0.0, f64::max)
+    }
+
+    /// Rung W.5's closure, held to each ladder loop's closed form at every
+    /// pose of its stroke (decision rule 3): the four-bar's rocker end the
+    /// intersection of its two circles on the branch it is laid on (the
+    /// four-bar's Freudenstein equation solved for the rocker), the
+    /// crank-slider's slider `c cos th + sqrt(l^2 - (c sin th)^2)`, the
+    /// parallelogram's coupler level, the scissor lift's top at twice
+    /// `sqrt(L^2 - w^2)` over its foot's span w, the toggle's links at
+    /// `cos a = (x0 + u) / (2 l)`.  Each link's length is read off the scene
+    /// at its pose.
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the closed forms' symbols: link lengths, points, angles"
+    )]
+    fn each_ladder_loop_closes_to_its_closed_form_at_every_pose() {
+        // the four-bar: crank end B, rocker pivot G, rocker end P
+        let st = ladder("fourbar", |t| t);
+        let pb = [0.009_999_999_999_999_995, 0.0, 0.048_989_794_855_663_57];
+        let g0 = laid(&st, "Rocker", [0.0; 3]);
+        let p0 = laid(&st, "Rocker", pb);
+        let b0 = laid(&st, "Coupler", [0.0; 3]);
+        let (r, g) = (dist(p0, g0), dist(p0, b0));
+        let side = |b: V3, p: V3| (g0[0] - b[0]) * (p[2] - b[2]) - (g0[2] - b[2]) * (p[0] - b[0]);
+        let s0 = side(b0, p0).signum();
+        let e = closes(&st, &|k| {
+            let b = at(&st, k, "Coupler", [0.0; 3]);
+            let d = dist(g0, b);
+            let a = (g * g - r * r + d * d) / (2.0 * d);
+            let h = (g * g - a * a).sqrt();
+            let (ux, uz) = ((g0[0] - b[0]) / d, (g0[2] - b[2]) / d);
+            let p = at(&st, k, "Rocker", pb);
+            let want = [
+                [b[0] + a * ux - h * uz, 0.0, b[2] + a * uz + h * ux],
+                [b[0] + a * ux + h * uz, 0.0, b[2] + a * uz - h * ux],
+            ]
+            .into_iter()
+            .find(|w| side(b, *w) * s0 > 0.0)
+            .unwrap();
+            dist(p, want)
+        });
+        println!(
+            "fourbar: {} poses, rocker end against the circles' intersection {e:e} m",
+            st.poses.len()
+        );
+        assert!(e < 1e-12, "{e}");
+        // the crank and its turn: a whole turn is posed
+        let th = st.poses.last().unwrap().q[coord(&st, "Crank")];
+        assert!((th.abs() - std::f64::consts::TAU).abs() < 1e-12, "{th}");
+
+        let st = ladder("crank_slider", |t| t);
+        let (o, b0) = (laid(&st, "Crank", [0.0; 3]), laid(&st, "Rod", [0.0; 3]));
+        let c = dist(o, b0);
+        let l = dist(b0, laid(&st, "Slider", [0.0; 3]));
+        let x0 = laid(&st, "Slider", [0.0; 3])[0];
+        let e = closes(&st, &|k| {
+            let b = at(&st, k, "Rod", [0.0; 3]);
+            let x = b[0] + (l * l - b[2] * b[2]).sqrt();
+            // the crank's own angle, the closed form's input
+            let th = st.poses[k].q[coord(&st, "Crank")];
+            assert!((b[0] - c * th.cos()).abs() < 1e-15, "{k}");
+            (st.poses[k].q[coord(&st, "Slider")] - (x - x0)).abs()
+        });
+        println!(
+            "crank_slider: {} poses, slider against c cos th + sqrt(l^2 - (c sin th)^2) {e:e} m",
+            st.poses.len()
+        );
+        assert!(e < 1e-12, "{e}");
+
+        let st = ladder("parallelogram", |t| t);
+        let e = closes(&st, &|k| {
+            let d = st.poses[k].poses[body(&st, "Coupler")].dir([1.0, 0.0, 0.0]);
+            d[2].abs().max((d[0] - 1.0).abs())
+        });
+        println!(
+            "parallelogram: {} poses, the coupler off level by {e:e}",
+            st.poses.len()
+        );
+        assert!(e < 1e-12, "{e}");
+
+        let st = ladder("scissor_lift", |t| t);
+        let top = [-0.06, 0.0, 0.080_000_000_000_000_02];
+        let (a0, f0) = (laid(&st, "ArmA1", [0.0; 3]), laid(&st, "Foot", [0.0; 3]));
+        let arm = dist(a0, laid(&st, "ArmB2", [0.0; 3]));
+        let e = closes(&st, &|k| {
+            let w = f0[0] - a0[0] + st.poses[k].q[coord(&st, "Foot")];
+            (at(&st, k, "ArmB2", top)[2] - 2.0 * (arm * arm - w * w).sqrt()).abs()
+        });
+        println!(
+            "scissor_lift: {} poses, the top against 2 sqrt(L^2 - w^2) {e:e} m",
+            st.poses.len()
+        );
+        assert!(e < 1e-12, "{e}");
+
+        let st = ladder("toggle_clamp", |t| t);
+        let knee = [0.098_480_775_301_220_8, 0.0, 0.017_364_817_766_693_033];
+        let l = dist([0.0; 3], laid(&st, "Link1", knee));
+        let x0 = laid(&st, "Jaw", [0.0; 3])[0];
+        let e = closes(&st, &|k| {
+            let u = st.poses[k].q[coord(&st, "Jaw")];
+            let ca = (x0 + u) / (2.0 * l);
+            let p = at(&st, k, "Link1", knee);
+            dist(p, [l * ca, 0.0, l * (1.0 - ca * ca).sqrt()])
+        });
+        println!(
+            "toggle_clamp: {} poses, the knee against cos a = (x0 + u) / (2 l) {e:e} m",
+            st.poses.len()
+        );
+        assert!(e < 1e-12, "{e}");
+    }
+
+    /// A loop a motor alone drives is held at rest, every joint of it, and
+    /// the stroke's note says so (the pass line's "with the existing
+    /// note").
+    #[test]
+    fn a_loop_a_motor_alone_drives_is_held_at_rest() {
+        let st = ladder("fourbar", |t| {
+            t.replace(
+                r#""type": "angle", "angle": [[0, 0], [2, 6.283185307179586]]"#,
+                r#""type": "motor", "stall_torque": 0.05, "noload_speed": 30, "duty": [[0, 1], [2, 1]]"#,
+            )
+        });
+        assert!(st.poses.iter().all(|p| p.q.iter().all(|x| *x == 0.0)));
+        assert!(st.gaps.iter().flatten().all(|g| *g <= PIN_GAP.hi));
+        let c = st.closer.as_ref().unwrap();
+        assert!(!c.sets[0].driven);
+        assert!(
+            st.notes[0].ends_with("a motor alone prescribes no angle, so Crank held at rest"),
+            "{:?}",
+            st.notes
+        );
+    }
+
+    /// The design check's loops are the run's (rung W.4's `LoopWatch`,
+    /// whose builder is the tendon crate's own): the same sets, spans and
+    /// bounds, and at each pose of the toggle's stroke (its jaw driven to
+    /// the dead point and back past its holds) the same least singular
+    /// value over the free columns as `LoopWatch::sigmas`, nalgebra's SVD,
+    /// to 1e-12 of the set's bound.
+    #[test]
+    fn the_loops_and_their_measure_are_the_runs() {
+        for case in ["scissor_lift", "toggle_clamp", "fourbar"] {
+            let st = ladder(case, |t| t);
+            let watch = involve_tendon::Solver::new(st.model.clone())
+                .unwrap()
+                .loop_watch;
+            let ours = sets(&st.model, &st.prescribed);
+            assert_eq!(ours.len(), watch.sets.len(), "{case}");
+            for (a, b) in ours.iter().zip(&watch.sets) {
+                assert_eq!(a.loops, b.loops, "{case}");
+                assert_eq!(a.span.to_bits(), b.span.to_bits(), "{case}");
+                assert_eq!(a.bound.to_bits(), b.bound.to_bits(), "{case}");
+            }
+            let mut n = 0;
+            for p in &st.poses {
+                let theirs = watch.sigmas(&st.model, &st.model.tree.at(&p.q), p.t);
+                for (set, s) in ours.iter().zip(theirs) {
+                    let mine = sigma_free(&st.model, set, &st.prescribed, &p.q).unwrap();
+                    assert!(
+                        (mine - s).abs() <= 1e-12 * set.bound,
+                        "{case} t {}: {mine} {s}",
+                        p.t
+                    );
+                    n += 1;
+                }
+            }
+            println!("{case}: {n} poses' least singular values equal LoopWatch::sigmas's");
+        }
+    }
+
+    #[test]
+    fn the_least_singular_value_is_jacobis() {
+        // a diagonal: its least entry
+        assert!((least_singular(&[3.0, 0.0, 0.0, 0.0, 0.5, 0.0], 2, 3) - 0.5).abs() < 1e-15);
+        // more rows than columns: rank short, 0; no row: no constraint
+        assert!(least_singular(&[1.0, 2.0], 2, 1) == 0.0);
+        assert!(least_singular(&[], 0, 3).is_infinite());
+        // the 2 x 2 [[a, b], [0, d]]: sigma_min^2 the smaller root of s^2 - F^2 s + det^2
+        let (a, b, d) = (1.0_f64, 1e3_f64, 1e-6_f64);
+        let f2 = a * a + b * b + d * d;
+        let det = a * d;
+        let want = det.abs() / f64::midpoint(f2, (f2 * f2 - 4.0 * det * det).sqrt()).sqrt();
+        let got = least_singular(&[a, b, 0.0, d], 2, 2);
+        assert!(((got - want) / want).abs() < 1e-12, "{got:e} {want:e}");
+    }
+}

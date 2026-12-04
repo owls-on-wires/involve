@@ -1,0 +1,14 @@
+[
+ {
+  "scene": "pin/open/scene.json",
+  "class": "pin",
+  "want": "REFUSE",
+  "why": "the rocker driven past the crank's table: its pin left 2 eps_p open at the end pose"
+ },
+ {
+  "scene": "pin/closed/scene.json",
+  "class": "pin",
+  "want": "none",
+  "why": "the rocker driven past the crank's table: its pin left eps_p / 2 open at the end pose"
+ }
+]

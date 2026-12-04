@@ -17,12 +17,28 @@
 //! (`CableGeometry::commit_refs`) as the solver commits them after a step:
 //! a wrap's or a drum's angle is found nearest its last, so a jump of more
 //! than half a turn between two evaluations would land on the wrong turn.
+//!
+//! A closed loop (rung W.5) is closed at every pose: a pin or slot's rows
+//! read joints no drive gives, and the stroke's 0 for them would open the
+//! loop at every pose but rest.  [`crate::loops::Closer`] moves them, by
+//! Newton on the loop's rows, continued from the last sub-step; a sub-step
+//! Newton cannot close, or over which a joint it moves turns more than
+//! [`HINGE_SUBSTEP`] beyond the drives' own turn, is halved, at most
+//! `HALVINGS` times (the solver's), and past that the gap it leaves is
+//! recorded for the `pin` class ([`Stroke::gaps`]).  Rest is reached the
+//! same way from the scene's pose (where the reader has every pin closed),
+//! its routes then laid from scratch as before.  A scene with no pin or
+//! slot takes the path it took before, untouched.
 
+use involve_geom::consts::HALVINGS;
 use involve_geom::pose::{Joint, Pose};
 use involve_geom::route::{CableGeometry, Refs, Warm, cable_geometry};
+use involve_scene::validate::PIN_GAP;
 use involve_scene::{DriveKind, Scene};
 use involve_tendon::Model;
 use involve_tendon::model::Prescribed;
+
+use crate::loops::Closer;
 
 /// The stroke's evenly spaced instants after rest (1.0.0's V.7 scope:
 /// K = 16).  Sixteen is a pose every 6 % of the run - finer than a
@@ -66,6 +82,13 @@ pub struct Stroke {
     pub prescribed: Vec<bool>,
     /// How the stroke was posed (for the report).
     pub notes: Vec<String>,
+    /// The closure of the scene's loops (rung W.5); None without a pin or
+    /// slot.
+    pub closer: Option<Closer>,
+    /// Each pose's loops' gaps (m), by pose then by loop (`Model::loops`'
+    /// order): the largest a closed sub-step left on the way to the pose
+    /// and at it.  Empty for a scene with no pin or slot.
+    pub gaps: Vec<Vec<f64>>,
 }
 
 /// The coordinates at the stroke's time t: the prescribed ones from their
@@ -159,8 +182,11 @@ impl Stroke {
                 )
             })
             .collect();
+        let closer = Closer::new(&model, &prescribed);
+        // a motor's joint a driven loop moves follows the loop, so it is not held (rung W.5)
         let held: Vec<&str> = (0..nq)
             .filter(|&i| model.pres[i].is_none() && model.motor[i].is_some())
+            .filter(|&i| !closer.as_ref().is_some_and(|c| c.follows(i)))
             .map(|i| model.bodies[model.dofs[i]].name.as_str())
             .collect();
         let duration = scene.scenario.duration;
@@ -204,7 +230,16 @@ impl Stroke {
             (joints.poses, geo)
         };
         let mut out = Vec::with_capacity(ts.len());
-        let q0 = q_at(&model, 0.0);
+        let mut gaps = Vec::new();
+        let mut turned = false;
+        let mut q0 = q_at(&model, 0.0);
+        if let Some(c) = &closer {
+            // rest reached from the scene's pose, its loops closed on the way (no routes laid)
+            let w = walk(&model, c, &vec![0.0; nq], &q0, &mut |_| {});
+            turned |= w.turned;
+            q0 = w.q;
+            gaps.push(w.gaps);
+        }
         let (p0, g0) = lay(&q0, None, None);
         let mut refs: Vec<Refs> = g0.iter().map(|g| g.refs.clone()).collect();
         let mut warm: Vec<Warm> = g0.iter().map(|g| g.warm.clone()).collect();
@@ -218,31 +253,42 @@ impl Stroke {
         let mut jumped = false;
         for &t in ts.iter().skip(1) {
             let q = q_at(&model, t);
-            let n = substeps(chain_turn(&model, &q_prev, &q));
-            if n == MAX_SUBSTEPS {
-                jumped = true;
-            }
             let mut last = None;
-            for s in 1..=n {
-                let qs: Vec<f64> = (0..nq).map(|i| lerp(q_prev[i], q[i], s, n)).collect();
-                let (poses, geo) = lay(&qs, Some(&refs), Some(&warm));
+            let mut each = |qs: &[f64]| {
+                let (poses, geo) = lay(qs, Some(&refs), Some(&warm));
                 refs = geo
                     .iter()
                     .zip(&model.cables)
                     .map(|(g, c)| g.commit_refs(&c.nodes))
                     .collect();
                 warm = geo.iter().map(|g| g.warm.clone()).collect();
-                last = Some((poses, geo));
+                last = Some((qs.to_vec(), poses, geo));
+            };
+            if let Some(c) = &closer {
+                let w = walk(&model, c, &q_prev, &q, &mut each);
+                jumped |= w.jumped;
+                turned |= w.turned;
+                gaps.push(w.gaps);
+            } else {
+                let n = substeps(chain_turn(&model, &q_prev, &q));
+                if n == MAX_SUBSTEPS {
+                    jumped = true;
+                }
+                for s in 1..=n {
+                    let qs: Vec<f64> = (0..nq).map(|i| lerp(q_prev[i], q[i], s, n)).collect();
+                    each(&qs);
+                }
             }
-            if let Some((poses, geo)) = last {
-                out.push(PoseRoutes {
-                    t,
-                    q: q.clone(),
-                    poses,
-                    geo,
-                });
+            if let Some((q, poses, geo)) = last {
+                q_prev.clone_from(&q);
+                out.push(PoseRoutes { t, q, poses, geo });
             }
-            q_prev = q;
+        }
+        if turned {
+            notes.push(format!(
+                "a closed loop's joint turned more than {HINGE_SUBSTEP} rad within a sub-step \
+                 halved {HALVINGS} times: its wraps and drums may have changed turn there"
+            ));
         }
         if jumped {
             notes.push(format!(
@@ -255,8 +301,102 @@ impl Stroke {
             poses: out,
             prescribed,
             notes,
+            closer,
+            gaps,
         }))
     }
+}
+
+/// What [`walk`] did between two poses.
+struct Walked {
+    /// The pose's coordinates, its loops closed.
+    q: Vec<f64>,
+    /// Each loop's largest gap over the sub-steps (m).
+    gaps: Vec<f64>,
+    /// The sub-steps hit [`MAX_SUBSTEPS`].
+    jumped: bool,
+    /// A closed joint turned more than [`HINGE_SUBSTEP`] (beyond the drives'
+    /// own turn) within a sub-step halved `HALVINGS` times.
+    turned: bool,
+}
+
+/// From `q_prev` (closed) to the pose whose drives `q` gives (its other
+/// coordinates the stroke's 0), the loops closed at each sub-step by
+/// `closer` (rung W.5; the module doc): the sub-steps as before, each
+/// halved while Newton cannot close it or a joint it moves turns more than
+/// [`HINGE_SUBSTEP`] beyond the drives' own turn over it, at most
+/// `HALVINGS` times, and once a sub-step fails at that depth the rest of
+/// the way is taken without halving (its gap recorded).  `each` is called
+/// with every sub-step's coordinates, the last the pose's.
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison keeps a NaN gap"
+)]
+fn walk(
+    model: &Model,
+    closer: &Closer,
+    q_prev: &[f64],
+    q: &[f64],
+    each: &mut dyn FnMut(&[f64]),
+) -> Walked {
+    let nq = model.nq();
+    // the drives' coordinates at fraction f of the way (exactly q's at 1), the closed ones where
+    // the last sub-step left them
+    let at = |f: f64, last: &[f64]| -> Vec<f64> {
+        (0..nq)
+            .map(|i| {
+                if closer.follows(i) {
+                    last[i]
+                } else if f >= 1.0 {
+                    q[i]
+                } else {
+                    q_prev[i] + (q[i] - q_prev[i]) * f
+                }
+            })
+            .collect()
+    };
+    let n = substeps(chain_turn(model, q_prev, &at(1.0, q_prev)));
+    let mut w = Walked {
+        q: q_prev.to_vec(),
+        gaps: vec![0.0; model.loops.len()],
+        jumped: n == MAX_SUBSTEPS,
+        turned: false,
+    };
+    let mut failed = false;
+    // the pieces still to take, the next on top: (from, to, halvings)
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "sub-step counts at most MAX_SUBSTEPS: exact in f64"
+    )]
+    let mut todo: Vec<(f64, f64, usize)> = (1..=n)
+        .rev()
+        .map(|s| ((s - 1) as f64 / n as f64, s as f64 / n as f64, 0))
+        .collect();
+    while let Some((lo, hi, depth)) = todo.pop() {
+        let mut qs = at(hi, &w.q);
+        let own = chain_turn(model, &w.q, &qs);
+        let gap = closer.close(model, &mut qs);
+        let turn = chain_turn(model, &w.q, &qs);
+        let met = gap <= PIN_GAP.hi;
+        let within = turn <= HINGE_SUBSTEP.max(own);
+        if !(met && within) && depth < HALVINGS && !failed {
+            let mid = lo + (hi - lo) / 2.0;
+            todo.push((mid, hi, depth + 1));
+            todo.push((lo, mid, depth + 1));
+            continue;
+        }
+        failed |= !met;
+        w.turned |= !within;
+        for (g, x) in w.gaps.iter_mut().zip(closer.gaps(model, &qs)) {
+            // a NaN gap is kept: no closure at all
+            if !(x <= *g) {
+                *g = x;
+            }
+        }
+        each(&qs);
+        w.q = qs;
+    }
+    w
 }
 
 /// The most any body turns in the world between coordinates `q0` and `q1`, bounded by the

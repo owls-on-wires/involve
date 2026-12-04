@@ -19,6 +19,9 @@
 //! - [`couplings`]: `coupling` (rung U.5, 1.12.0), each coupling's rack
 //!   axis against its pinion's, and its self-locking against where its
 //!   drives are;
+//! - [`loops`]: `pin` and `singular` (rung W.5, 1.13.0), each closed loop
+//!   closed at every pose of the stroke: a pin the drives leave open, a
+//!   loop at a dead point as its drives move it;
 //! - [`bodies`]: `plausible` and `units`, the numbers a scene states;
 //! - [`stroke`]: the poses the check judges (rest, then the scene's drives
 //!   sampled without solving) and the routes laid at them.
@@ -49,6 +52,7 @@ pub mod bodies;
 pub mod clearance;
 pub mod couplings;
 pub mod fnmatch;
+pub mod loops;
 pub mod routes;
 pub mod springs;
 pub mod stops;
@@ -103,6 +107,12 @@ pub enum Class {
     /// A coupling whose rack is not across its pinion, or whose mesh
     /// self-locks against its own drive (rung U.5, 1.12.0).
     Coupling,
+    /// A pin or slot the drives leave open at a pose: an over-constrained
+    /// table, or a drive past the loop's reach (rung W.5, 1.13.0).
+    Pin,
+    /// A closed loop at a dead point as its drives move it (rung W.5,
+    /// 1.13.0).
+    Singular,
     /// A mass, inertia, stiffness, strength or friction out of range.
     Plausible,
     /// A size or gravity that looks like the wrong unit.
@@ -110,7 +120,7 @@ pub enum Class {
 }
 
 /// Every class, in the order the report lists them.
-pub const CLASSES: [Class; 12] = [
+pub const CLASSES: [Class; 14] = [
     Class::CordClearance,
     Class::BendRadius,
     Class::WrapAngle,
@@ -121,6 +131,8 @@ pub const CLASSES: [Class; 12] = [
     Class::Spring,
     Class::Twist,
     Class::Coupling,
+    Class::Pin,
+    Class::Singular,
     Class::Plausible,
     Class::Units,
 ];
@@ -141,6 +153,8 @@ impl Class {
             Class::Spring => "spring",
             Class::Twist => "twist",
             Class::Coupling => "coupling",
+            Class::Pin => "pin",
+            Class::Singular => "singular",
             Class::Plausible => "plausible",
             Class::Units => "units",
         }
@@ -516,6 +530,8 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
             notes.extend(st.notes.iter().cloned());
             routes::check(scene, &st, &meshes, &mut found, &mut notes);
             stops::check(scene, &st, &mut found);
+            // the closed loops (rung W.5, 1.13.0): nothing for a scene without a pin or slot
+            loops::check(&st, &mut found);
             springs::check(&st, &mut found);
             // a twisted segment's stretch and slack (rung J.4, 1.9.0): nothing for a scene
             // without one
