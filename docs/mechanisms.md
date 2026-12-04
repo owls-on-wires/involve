@@ -56,13 +56,13 @@ each hinge carries, which is what its row asks.
 | a two-stage telescoping hoist on one cord | none | `chain_catch`, `friction_handover`, `handover_corner` | runs |
 | a pendulum slowed by its hinge's friction | none | `pendulum_drag` | runs |
 | a gimbal | none | `gimbal_angles` | runs |
-| a two-gear hoist | the coupling | `coupling_hoist` | waits for the coupling |
+| a two-gear hoist | none | `coupling_hoist` | runs |
 | a rack and pinion | none | `coupling_rack` | runs |
-| a worm drive that will not back-drive | the coupling | `coupling_worm` | waits for the coupling |
+| a worm drive that will not back-drive | none | `coupling_worm` | runs |
 | gears reversing through their backlash | none | `coupling_backlash` | runs |
 | two gears on a swinging arm | none | `coupling_arm` | runs |
-| a load that runs its gear backwards, slowed by the mesh's loss | the coupling | `coupling_backdrive` | waits for the coupling |
-| a train of three gears: its speed and its torque | the coupling | `coupling_train` | waits for the coupling |
+| a load that runs its gear backwards, slowed by the mesh's loss | none | `coupling_backdrive` | runs |
+| a train of three gears: its speed and its torque | none | `coupling_train` | runs |
 | a four-bar linkage: a crank turning a rocker through a coupler | the closed loop | `fourbar` | waits for the closed loop |
 | a crank and slider (a piston) | the closed loop | `crank_slider` | waits for the closed loop |
 | a parallelogram linkage whose top stays level | the closed loop | `parallelogram` | waits for the closed loop |

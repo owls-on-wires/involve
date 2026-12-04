@@ -294,6 +294,13 @@ trait Case: Sync {
     fn read(&self, _run: &Out) -> Vec<f64> {
         Vec::new()
     }
+    /// A loss row's work the energy tier holds the record's `slide` to at
+    /// every frame (rung U.4, the coupling's loss: [`books`]), (expected,
+    /// tolerance) at time `t` of a run at step `h` of `scene`; None for a
+    /// case that derives none.
+    fn slide_work(&self, _scene: &Json, _h: f64, _t: f64) -> Option<(f64, f64)> {
+        None
+    }
 }
 
 /// Every case.  A folder under `tests/ladders/` without one here fails.
@@ -8063,7 +8070,13 @@ impl Coupling {
 
 /// A coupling's multiplier lam at every frame (`tendon.npz`'s
 /// `coupling_force`, its column named in `meta.couplings`: the outputs the
-/// coupling's batch adds, the section's head).
+/// coupling's batch adds, the section's head).  No case reads it until item
+/// 4 writes the column (rung U.4: the rack's force and the train's mesh
+/// torque are read through their motors' balances meanwhile).
+#[expect(
+    dead_code,
+    reason = "the coupling's output column, goal-v1.12.0's item 4 (crates/output, a later rung's)"
+)]
 fn coupling_force(out: &Out, name: &str) -> Vec<f64> {
     out.run
         .a("coupling_force")
@@ -8570,7 +8583,7 @@ impl Case for CouplingArm {
 
 // tendons.couplings[] = [{"name": "spur", "body_a": "Pinion", "body_b": "Gear", "ratio": rho_1,
 // "efficiency": eta, "backlash": 0}, {"name": "rack", "body_a": "Gear", "body_b": "Load",
-// "pitch_radius_a": r_d}], refused today naming tendons.couplings (RED).
+// "pitch_radius_a": r_d}]; runs since rung U.4 (off RED).
 /// Q.0's row 13, "a two-gear hoist" (rung Q.2's `gear_hoist`, rung U.1:
 /// `coupling_hoist`, a convergence and an energy case): `Pinion`, a hinge
 /// driven by a motor held at its `torque_limit` T (its line's torque above
@@ -8601,7 +8614,7 @@ impl Case for CouplingArm {
 /// pinion's turn, the same.  Each is held to twice it.  The energy tier
 /// holds `slide` to the loss's booking at every frame.  U.1's check: the
 /// lift's errors 8.752e-05, 4.376e-05, 2.188e-05 m, ratios 2.  Red until
-/// the coupling runs (`RED`).
+/// the coupling's loss ran (rung U.4 took it off `RED`).
 struct CouplingHoist;
 
 impl CouplingHoist {
@@ -8677,11 +8690,27 @@ impl Case for CouplingHoist {
             *ecol(&out.run, "slide").last().unwrap(),
         ]
     }
+    /// The spur's loss row's work at t (rung U.4's pass line: the energy tier
+    /// holds `slide` to it): c `rho_1` `lam_1` times the pinion's turn, which
+    /// under a constant acceleration backward Euler gives exactly, its rates
+    /// exact, alpha t (t + h) / 2 (the sum of h alpha `t_k` over the steps).
+    /// The tolerance is the solve's: the slip row's residual and each
+    /// balance's under `newton_tol`, a force of that size on the loss
+    /// carried through the spur and the rack, (1 + c `rho_1` (1 + `r_d`))
+    /// `newton_tol` over the turn, and the record's rounding, 8 eps of it.
+    fn slide_work(&self, scene: &Json, h: f64, t: f64) -> Option<(f64, f64)> {
+        let (rho, rd, c, alpha, _, lam, _) = Self::setting(scene);
+        let turn = alpha * t * (t + h) / 2.0;
+        let want = c * rho * lam * turn;
+        let tol =
+            (1.0 + c * rho * (1.0 + rd)) * newton_tol_of(scene) * turn + 8.0 * f64::EPSILON * want;
+        Some((want, tol.max(f64::MIN_POSITIVE)))
+    }
 }
 
 // tendons.couplings[] = [{"name": "worm", "body_a": "Worm", "body_b": "Wheel", "ratio": rho,
 // "efficiency": eta}, {"name": "rack", "body_a": "Wheel", "body_b": "Load", "pitch_radius_a":
-// r_d}], eta < 1/2 making it self-locking; refused today naming tendons.couplings (RED).
+// r_d}], eta < 1/2 making it self-locking; runs since rung U.4 (off RED).
 /// Q.0's row 15, "a worm drive that will not back-drive" (rung Q.2's
 /// `worm_hold`, rung U.1: `coupling_worm`, a static case): `Worm`, a hinge
 /// with a motor (stall torque `T_s`, no-load speed `w0`, its duty u on, then
@@ -8716,7 +8745,7 @@ impl Case for CouplingHoist {
 /// that over the line's slope `T_s` |u| / `w0` in the worm's speed; the hold's
 /// drift the turn that moment makes over the half, `r_d` `newton_tol` T^2 /
 /// (`I_wheel` + m `r_d`^2), the load's speed `newton_tol` T / m.  Red until the
-/// coupling runs (`RED`).
+/// coupling's loss ran (rung U.4 took it off `RED`).
 struct CouplingWorm;
 
 /// The worm's numbers, read from the scene.
@@ -8891,7 +8920,7 @@ impl Case for CouplingWorm {
 }
 
 // tendons.couplings[] = {"name": "rack", "body_a": "Pinion", "body_b": "Load", "pitch_radius_a":
-// r, "efficiency": eta}, 1/2 < eta < 1; refused today naming tendons.couplings (RED).
+// r, "efficiency": eta}, 1/2 < eta < 1; runs since rung U.4 (off RED).
 /// A load that back-drives its gear (rung U.1, `coupling_backdrive`, a
 /// convergence case): `Load`, m, on a vertical slide, meshes through
 /// `rack` (pitch radius r, efficiency eta = 0.7) with `Pinion`, a free hinge
@@ -8918,7 +8947,7 @@ impl Case for CouplingWorm {
 /// |lam| a h T / 2 (D = 0), each held to twice it.  With c < 1 the step's
 /// branch is unique (U.0's verify's note 2 needs c > 1).  U.1's check: the
 /// fall's errors 4.328e-04, 2.164e-04, 1.082e-04 m, ratios 2.  Red until the
-/// coupling runs (`RED`).
+/// coupling's loss ran (rung U.4 took it off `RED`).
 struct CouplingBackdrive;
 
 impl CouplingBackdrive {
@@ -8977,7 +9006,7 @@ impl Case for CouplingBackdrive {
 
 // tendons.couplings[] = [{"name": "first", "body_a": "A", "body_b": "B", "ratio": rho_1,
 // "efficiency": eta_1}, {"name": "second", "body_a": "B", "body_b": "C", "pitch_radius_a": r_B,
-// "pitch_radius_b": r_C, "efficiency": eta_2}], refused today naming tendons.couplings (RED).
+// "pitch_radius_b": r_C, "efficiency": eta_2}]; runs since rung U.4 (off RED).
 /// A train of three gears (rung U.1, `coupling_train`, a convergence case:
 /// goal-v1.12.0's item 3, "a gear train of three"): `A`, a hinge with a
 /// motor on its line (k = `T_s` / `w0`), drives `B` through `first` (`rho_1`,
@@ -9012,12 +9041,25 @@ impl Case for CouplingBackdrive {
 /// its error at the step, the ratio predicted first order
 /// ([`first_order`]; D h / C of order h / tau, 0.0084 here).  U.1's check:
 /// C's speed's errors -3.451e-02, -1.727e-02, -8.637e-03 rad/s, ratios
-/// 1.9986, 1.9993.  Red until the coupling runs (`RED`).
+/// 1.9986, 1.9993.  The mesh torque is read through A's balance (rung
+/// U.4), as the rack's force is through its pinion's ([`CouplingRack`]):
+/// the coupling's own column, `coupling_force`, is goal-v1.12.0's item 4
+/// (an output of `crates/output`, a later rung's), so until it is written
+/// the read takes A's motor torque at the last step, `T_A`, and carries it
+/// through the train's reduced balance, M `alpha_A` = `T_A` - |`rho_1`
+/// `rho_2`| `M_f` / (`eta_1` `eta_2`) (backward Euler's step is linear in its
+/// rates, so the step's own alpha), to `eta_1` `eta_2` (`T_A` - `M_in` `alpha_A`)
+/// / |`rho_1` `rho_2`|: it holds the loss rows' slip at their bounds through
+/// the step's torque, each stage's lc to the solve's tolerance (`solver.rs`'s
+/// unit tests hold lc against the driven body's own balance).  Red until
+/// the coupling's loss ran (rung U.4 took it off `RED`).
 struct CouplingTrain;
 
 /// The train's numbers: |`rho_1` `rho_2`|, `eta_1`, (`I_A`, `I_B`), `rho_1`, k,
-/// `w_ss`, tau, T.
+/// `w_ss`, tau, T, and (rung U.4, the read through A's balance) M and `M_f`.
 struct Train {
+    mm: f64,
+    m_f: f64,
     p: f64,
     eta1: f64,
     eta2: f64,
@@ -9057,6 +9099,8 @@ impl Train {
         let w_ss = (ts - p * m_f / (e1 * e2)) / k;
         assert!(w_ss > 0.0, "the motor turns the train against C's drag");
         Train {
+            mm,
+            m_f,
             p,
             eta1: e1,
             eta2: e2,
@@ -9119,11 +9163,16 @@ impl Case for CouplingTrain {
     }
     fn read(&self, out: &Out) -> Vec<f64> {
         let sc = &out.run.scene;
+        let tr = Train::of(sc);
         let (shape, torque) = &out.traj["motor_torque"];
+        let t_a = torque[(shape[0] - 1) * shape[1] + body_index(sc, "A")];
+        // C's mesh torque through A's balance (the case's doc): coupling_force is item 4's
+        let alpha = (t_a - tr.p * tr.m_f / (tr.eta1 * tr.eta2)) / tr.mm;
+        let m_in = tr.i_a + tr.rho1 * tr.rho1 * tr.i_b / tr.eta1;
         vec![
             out.run.dof("v", "C").last().unwrap().abs(),
-            torque[(shape[0] - 1) * shape[1] + body_index(sc, "A")],
-            coupling_force(out, "second").last().unwrap().abs(),
+            t_a,
+            tr.eta1 * tr.eta2 * (t_a - m_in * alpha) / tr.p,
         ]
     }
 }
@@ -15690,12 +15739,21 @@ impl Case for Books {
 fn from_state(run: &Run) -> [f64; 3] {
     let sc = &run.scene;
     let bodies = arr(path(sc, &["bodies"]));
+    // rung U.4 (`coupling_hoist`): a hinge on the world whose centre of mass is on its axis
+    // (gravity does no work on it), its kinetic energy 1/2 I w^2 about the axis
     assert!(
-        bodies.iter().all(|b| matches!(
-            b.get("kind").and_then(Json::as_str),
-            Some("slide" | "fixed")
-        )),
-        "an energy case's derivation is written for slides"
+        bodies
+            .iter()
+            .all(|b| match b.get("kind").and_then(Json::as_str) {
+                Some("slide" | "fixed") => true,
+                Some("hinge") => {
+                    b.get("parent").is_none()
+                        && b.get("com").is_none_or(|c| v3(c).iter().all(|x| *x == 0.0))
+                }
+                _ => false,
+            }),
+        "an energy case's derivation is written for slides and hinges on the world, each \
+         hinge's centre of mass on its axis"
     );
     assert!(
         sc.get("scenario").and_then(|s| s.get("loads")).is_none()
@@ -15706,8 +15764,15 @@ fn from_state(run: &Run) -> [f64; 3] {
     let g = gravity(sc);
     let ms: Vec<(f64, f64)> = dofs
         .iter()
-        .map(|d| (mass(sc, d), dot(g, axis_of(sc, d))))
+        .map(|d| {
+            if st(body(sc, d), "kind") == "hinge" {
+                (hinge_inertia(sc, d), 0.0)
+            } else {
+                (mass(sc, d), dot(g, axis_of(sc, d)))
+            }
+        })
         .collect();
+    let motors = held_motors(run, &dofs);
     let segs = run.names("segments");
     let ea = segment_ea(run);
     let sps = springs(sc);
@@ -15722,7 +15787,11 @@ fn from_state(run: &Run) -> [f64; 3] {
             .iter()
             .enumerate()
             .map(|(j, (m, ga))| m * ga * (q.at(i, j) - q.at(0, j)))
-            .sum();
+            .sum::<f64>()
+            + motors
+                .iter()
+                .map(|&(j, tq)| tq * (q.at(i, j) - q.at(0, j)))
+                .sum::<f64>();
         let steps = run.steps as f64 * run.t[i] / t_end;
         worst[0] = worst[0].max(share(
             (inn[i] - work).abs(),
@@ -15761,6 +15830,38 @@ fn from_state(run: &Run) -> [f64; 3] {
         ));
     }
     worst
+}
+
+/// Each motor of an energy case's scene (rung U.4, `coupling_hoist`), its
+/// coordinate's index in `dofs` and its torque: one held at its
+/// `torque_limit` T over the run turns with a constant torque, so its work
+/// is T times the turn ([`from_state`]), the record's `drive` T at every
+/// frame after the first (the motor's own torque, written where its joint
+/// is free), held here to the bit.
+#[expect(
+    clippy::float_cmp,
+    reason = "the record's torque is the limit itself, written as read"
+)]
+fn held_motors(run: &Run, dofs: &[String]) -> Vec<(usize, f64)> {
+    let sc = &run.scene;
+    sc.get("drives")
+        .map(|d| arr(d).to_vec())
+        .unwrap_or_default()
+        .iter()
+        .filter(|d| st(d, "type") == "motor")
+        .map(|d| {
+            let name = st(d, "body");
+            let (_, _, limit) = motor_line(sc, name);
+            let tq = limit.expect("an energy case's motor is held at its torque_limit");
+            let j = dofs.iter().position(|x| x == name).unwrap();
+            let drive = run.a("drive");
+            assert!(
+                (1..run.t.len()).all(|i| drive.at(i, j) == tq),
+                "an energy case's motor at its torque_limit at every frame"
+            );
+            (j, tq)
+        })
+        .collect()
 }
 
 /// An energy case: the walk's rows and the state's (the [`Books`] doc).
@@ -15829,6 +15930,27 @@ fn books(case: &dyn Case) -> Vec<Row> {
                 1.0,
             ));
         }
+        // a loss row's work, held at every frame (rung U.4: the coupling's loss in `slide`)
+        let h = num(path(&x.run.meta, &["step"]));
+        if case.slide_work(&x.run.scene, h, 0.0).is_some() {
+            let slide = ecol(&x.run, "slide");
+            let (mut worst, mut at_t, mut err) = (0.0_f64, 0.0, 0.0);
+            for (&t, &v) in x.run.t.iter().zip(&slide) {
+                let (want, tol) = case.slide_work(&x.run.scene, h, t).unwrap();
+                let share = (v - want).abs() / tol;
+                if share > worst {
+                    (worst, at_t, err) = (share, t, v - want);
+                }
+            }
+            rows.push(row(
+                format!(
+                    "at {at}: slide the loss row's work at every frame, worst share of its \
+                     tolerance ({err:.3e} J at {at_t} s)"
+                ),
+                worst,
+                1.0,
+            ));
+        }
     }
     rows
 }
@@ -15872,7 +15994,8 @@ const CAPABILITIES: [&str; 11] = [
 /// capability (K.1's `REFUSED`, red within its own batch, is gone, its
 /// pattern not used again).
 // rung G.3b's RED (a case that ran and failed a row) emptied at J.3; rung Q.2: three columns, the
-// coupling's four (rung U.1: renamed coupling_*, and three more, seven); rung Q.3: the closed loop's five; rung Q.4: the screw joint's two (refused
+// coupling's four (rung U.1: renamed coupling_*, and three more, seven; rung U.3 took three off,
+// rung U.4 the last four, so the coupling waits for nothing); rung Q.3: the closed loop's five; rung Q.4: the screw joint's two (refused
 // naming the kind, `screw`) and the torsion spring's two; rung Q.5: contact between patches' five,
 // the snap-fit's capability two of CAPABILITIES joined by " and " (it waits for both; the reader
 // refuses the first it meets, `scenario` before `tendons`); rung Q.6: a law between two coordinates'
@@ -15885,10 +16008,6 @@ const CAPABILITIES: [&str; 11] = [
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
-    ("coupling_hoist", "the coupling", "tendons.couplings"),
-    ("coupling_worm", "the coupling", "tendons.couplings"),
-    ("coupling_backdrive", "the coupling", "tendons.couplings"),
-    ("coupling_train", "the coupling", "tendons.couplings"),
     ("fourbar", "the closed loop", "tendons.pins"),
     ("crank_slider", "the closed loop", "tendons.pins"),
     ("parallelogram", "the closed loop", "tendons.pins"),
@@ -16810,7 +16929,9 @@ fn a_wrong_red_row_fails_by_name() {
         "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
     );
     let wrong: [((&'static str, &str, &str), &str); 18] = [
-        ((red, "the coupling", "tendons.pins"), "not 65 naming"),
+        // (rung U.4) the coupling's cases left RED, so its first case is the closed loop's, whose
+        // refusal names tendons.pins: the coupling's section is a field it does not name
+        ((red, "the coupling", "tendons.couplings"), "not 65 naming"),
         // the case's own name is in the refusal's path, not in what it names
         ((red, "the coupling", red), "not 65 naming"),
         // a key of the refused array is in the message's echo of it, not in what it names
