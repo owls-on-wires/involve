@@ -1882,8 +1882,10 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   singular) with a loop row in it. That is a toggle at its dead point (the
   drive meets it) and a parallelogram through its flat pose (a change
   point, where two branches meet). Judged at every step, not at the
-  output frames: the event is at the step the spell begins, and a spell
-  shorter than an output interval is seen. Values: `pins` (the loop's
+  output frames: the event is at the step the spell begins, a spell
+  shorter than an output interval is seen, and a spell begun after the
+  last frame is written when the run then fails or stops (a toggle driven
+  past its dead point fails just beyond it). Values: `pins` (the loop's
   pins' and slots' names, `|`-joined, pins first), `sigma` (the scaled
   least singular value at that step), `bound` and `least_norm` (True when
   the step took the least-norm direction).
@@ -1913,7 +1915,9 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `coupling_band_is_one_event_a_reversal_and_none_at_backlash_zero`,
 `a_coupling_band_crossing_is_one_event_row`,
 `loop_singular_is_one_event_through_a_change_point`,
-`a_change_point_is_one_loop_singular_row`.
+`a_change_point_is_one_loop_singular_row`,
+`a_spell_after_the_last_frame_is_the_stopped_runs_event`,
+`a_spell_found_after_the_last_frame_is_written_when_the_run_fails`.
 
 ## The energy balance
 

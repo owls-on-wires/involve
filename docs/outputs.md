@@ -217,9 +217,12 @@ when it holds a comma or a quote).
   `coupling_force`'s at that frame)) and `loop_singular` (a closed loop,
   the pins and slots joined by a joint they move, at a singular pose: its
   rows' least singular value over the joints no drive gives, each hinge's
-  column over the loop's span L, under sqrt(1e-6 m / L), or the step's
-  solve singular; a toggle at its dead point, a parallelogram passing
-  its flat pose; one event a spell, found at the step it begins, on the
+  column over the loop's span L, under sqrt(eps_p / L), eps_p the largest
+  gap a pin is drawn closed within (`scene_bounds.PIN_GAP.high` in
+  `involve limits`), or the step's solve singular; a toggle at its dead
+  point, a parallelogram passing its flat pose; one event a spell, found
+  at the step it begins, written even when the run fails or stops before
+  the next output frame (a toggle driven past its dead point), on the
   first pin's `body_a`, its values `pins` (the loop's pins' and slots'
   names, `|`-joined), `sigma`, `bound` and `least_norm` (`True` when the
   step's solve was singular)); in a
