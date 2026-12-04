@@ -582,7 +582,7 @@ pub struct Coupling {
     /// Body b's coordinate.
     pub b: usize,
     /// `q_b` per `q_a`, signed: the scene's `ratio`, or derived from the
-    /// pitch radii and the pose ([`coupling_ratio`]).
+    /// pitch radii and the pose (the model's `coupling_ratio`).
     pub rho: f64,
     /// Half the backlash (rad, or m on a slide b): the band's half width,
     /// centred at the lay (the owner's ruling 3 (a)).
