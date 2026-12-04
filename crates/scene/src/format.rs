@@ -276,8 +276,9 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          by a drive; couplings close no cycle over the bodies.  A scene with one is written as \
          version 8.  The tendon mode runs it (rungs U.3 and U.4): the ratio and the band as a \
          row of the step with its multiplier, the torque or force on `body_b`, and an \
-         `efficiency` under 1 as a friction on `body_a`'s coordinate bounded by (1 / \
-         efficiency - 1) times the torque the mesh passes, so a mesh under one half cannot be \
+         `efficiency` under 1 as a friction bounded by (1 / efficiency - 1) times the torque \
+         the mesh passes, on `body_a`'s coordinate, or on `body_b`'s (the bound scaled by 1 / \
+         |ratio|) where `body_a` is given by a drive, so a mesh under one half cannot be \
          driven back (a worm's self-locking); its loss is booked in the energy record's \
          `slide`.  A pose the pitch radii do not fit is refused by name.",
     ),
@@ -1830,8 +1831,10 @@ pub const FIELDS: &[Field] = &[
         "number",
         D("1"),
         &[],
-        "The share of the power crossing it that it passes, in (0, 1], in whichever direction \
-         the power flows: under one half it cannot be driven back (a worm's self-locking).",
+        "The share of the power it passes when `body_a` drives, in (0, 1]; driven back from \
+         `body_b` it passes 2 - 1 / efficiency, so the order of the two bodies matters for a \
+         lossy mesh (a worm is `body_a`), and under one half it cannot be driven back (a \
+         worm's self-locking).",
     ),
     f(
         "tendons.couplings[].backlash",
