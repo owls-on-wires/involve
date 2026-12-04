@@ -53,10 +53,260 @@ version name (v1.3, say) is not always its release (1.2.1):
 | J | the twisted segment | 1.9.0 | the 1.9.0 section |
 | K | the runner | 1.10.0 | the 1.10.0 section |
 | Q | the mechanisms a maker prints | 1.11.0 | the 1.11.0 section |
+| U | the coupling | 1.12.0 | the 1.12.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.12.0 - the coupling (tag `involve-v1.12.0`, 2026-12-04)
+
+The batch "the coupling" (rungs U.0-U.9), a capability entered by its
+ladder. In a maker's words: **two gears, a rack, a worm: say the ratio
+and the loss, and the mechanism turns as the teeth would make it.**
+Gears are the most printed mechanism there is, and Involve had no way to
+say that one joint turns another. A gear pair, a rack and pinion, a worm
+drive and a gear train are, to the mechanism, one thing: a ratio between
+two joint coordinates, with a loss and a dead band. No teeth need
+meeting for the ratio to hold; the teeth decide the ratio's value, the
+efficiency and the backlash, and the maker knows all three from the
+gears they drew. The step carried inequality rows (a stop's force, a
+friction force in box form) and no equality row between coordinates;
+the coupling is the smallest such row, and the closed loop's rows (the
+batch after) are built on the same mechanism.
+
+What did not move: no golden byte (below), and a scene without a
+coupling reaches none of the new code: it is read, written and run as
+1.11.0 did (`couplings_leave_every_scene_before_them_byte_identical`
+holds every committed scene's written form), its `tendon.npz` keeps
+every byte, and every viewer answer without the new parameter is byte
+for byte the old one (the 150 frozen responses hold). No dependency was
+added or moved, and no budget moved.
+
+### The derivation first (rung U.0)
+
+Before any code, each case was given a closed form from its scene's own
+numbers, checked by an independent script (kept with the rung's record
+outside the repository), under the owner's rulings of the planning
+session: worked after goal-v1.11.0; optional `pitch_radius_a` and
+`pitch_radius_b`, the ratio derived from them when `ratio` is left out,
+a rack's sign from the pose; the dead band centred at the lay. Borrowed:
+the stop's seated row and its catch ("Stops"), the joint friction's box
+form with a bound that moves with the unknowns ("Friction at a joint"),
+the lossy gear of Modelica's standard library (a Coulomb friction whose
+bound is proportional to the torque passed). Different: one row a
+coupling, not two stops (two stops at zero backlash hold one rate twice,
+a singular step), and one declared efficiency, not a lead angle and a
+friction coefficient.
+
+### The law (rungs U.3 and U.4)
+
+- **The row.** A coupling between `body_a` and `body_b` holds `q_b -
+  ratio q_a = d`, `d` within `[-backlash / 2, backlash / 2]` centred at
+  the scene's pose, through a multiplier `lam`: the torque or force on
+  `body_b`, the reaction `-ratio lam` on `body_a`. It is one appended
+  unknown a coupling in the step's one solve, beside the stops' and the
+  friction's, in the mid form a stop seats by: inside the band the row
+  is open (`lam` 0, `d` free), at an edge it seats and holds; at a
+  backlash of zero it is the equality `d = 0`. No second solve, no
+  change to the LU's layout. Teeth that meet across the band take the
+  kinetic energy their closing speed had, as a stop's catch does (the
+  energy walk names it, `CATCHES`' `coupling_backlash`).
+- **The ratio** is `q_b` per `q_a`, typed, or derived from the pitch
+  radii (two hinges: `-(r_a / r_b)` outside at `r_a + r_b`, `+(r_a /
+  r_b)` inside at `|r_b - r_a|`; a rack: the pinion's radius, its sign
+  from the side the rack lies on). A pose the radii do not fit within
+  `mesh_fit` (1e-6 of them) is refused by name.
+- **The loss, in `slide`.** An `efficiency` eta is a friction in the mesh
+  on `body_a`'s coordinate, in the joint friction's box form, its bound
+  `c |ratio lam|`, `c = 1 / eta - 1`: driving from `body_a`, eta of the
+  power reaches `body_b`; driven back, `2 - 1 / eta` reaches `body_a`.
+  Where `body_a` is given by a drive the loss rides on `body_b`'s
+  coordinate, its bound scaled by one over the ratio. The loss's work is
+  booked in the energy record's `slide`, with the joints' friction: the
+  record is `[f64; 8]` in every run's `tendon.npz` and `summary.md`, and a
+  ninth account would have moved 116 of the 232 golden files (U.0's
+  count); each coupling's own share is the new `coupling_loss`.
+- **Self-locking is a consequence, not a flag**: at eta of one half or
+  less `2 - 1 / eta` is not positive, the mesh's stick holds `body_a`
+  under any load on `body_b`, and a worm written as `body_a` cannot be
+  back-driven.
+- **A held train** (rung U.4): a chain of lossy stages held still takes
+  the textbook's split, the stage nearest the load holding it (the
+  upstream stage's row `f = 0`, as a pivoting solver leaves a redundant
+  row out of its basis), not the least-norm split it took on 505 of
+  1000 steps before (U.4's probe at 0.5 s).
+
+### The format (rung U.2)
+
+`tendons.couplings[]`: `name`, `body_a`, `body_b`, `ratio` or
+`pitch_radius_a` / `pitch_radius_b`, `efficiency` (0 to 1, default 1),
+`backlash` (in `body_b`'s units, default 0). A scene with one is written
+as format version 8; every scene without the key is written as 1.11.0
+wrote it. Refused by name (exit 65): a body with no joint coordinate,
+both on one body, joints on different parents (a moving carrier, named
+so), both coordinates given by drives, a coupling closing a cycle of
+couplings, a ratio of 0, an efficiency outside (0, 1], a negative
+backlash, a pitch radius where the pair has none, a name twice; three
+range bounds (`RATIO`, `PITCH_RADIUS`, `BACKLASH`). `STABILITY.md` names
+each; the `scene_json` corpus holds the seven cases and the refusals,
+and since U.9 `scene_mutate`'s seeds hold `coupling_train`.
+
+### The ladder cases (rungs U.1, U.3, U.4)
+
+The four cases goal-v1.11.0 wrote on `RED` were renamed into this
+batch's fields and three added (U.1), each red first and leaving `RED`
+in the commit that turned it green:
+
+- `coupling_hoist`: a motor through a lossy spur mesh (eta 0.9) to a
+  gear racking a load up, the load's rise from the motor's line through
+  the ratio and the loss, its Energy tier holding `slide` to the loss
+  row's work at every frame;
+- `coupling_rack`: a pinion's motor driving a rack, its travel `r
+  theta`, its sign from the pose;
+- `coupling_worm`: a worm (eta 0.4) lifting a load through its wheel's
+  rack, and holding it still once its motor is cut;
+- `coupling_backlash`: a driven gear reversing through a dead band of
+  0.05 rad, the coast's time across it and the catch at the edge;
+- `coupling_arm`: two gears by their pitch radii on a swinging arm (a
+  coupling on a chain), their turns invariant to the step;
+- `coupling_backdrive`: a hanging load running its pinion backwards
+  through a rack of eta 0.7, at `2 - 1 / eta` of its power;
+- `coupling_train`: a train of three gears, by a ratio and by pitch
+  radii, its speed and its torque through both lossy stages.
+
+`docs/mechanisms.md`'s seven rows say "runs"; `RED` holds no coupling
+case.
+
+### The outputs, the events and the design check (rung U.5)
+
+`tendon.npz` gains `coupling_force`, `coupling_d` and `coupling_loss`
+(F x couplings), named by `meta.couplings`, written only for a run that
+has one. The event `coupling_band`, one per crossing of the dead band,
+names the coupling, its edge, `d` and the force. The design check's
+`coupling` class REFUSEs a rack whose slide is not across its pinion
+and WARNs on a mesh of efficiency at or under one half driven from
+`body_b`'s side alone.
+
+### The viewer (rungs U.6 to U.8)
+
+`couplings=1` on `/api/nodes` (each coupling's bodies, joints, ratio,
+efficiency, backlash, pitch radii and pitch geometry) and `/api/turns`
+(its force, `d` and loss a frame), written into `ui/PROTOCOL.md`,
+bounded by the springs' cap, refused by name and fuzzed; the 150 frozen
+responses hold. A coupling is drawn as its pitch circles on each body (a
+rack as its pitch line), turning with the bodies, hovered and named with
+its ratio, torque and band state, listed in the Components column's
+Couplings section with show and hide, its three arrays plotted and in
+the CSV export. The read-out's hint names it.
+
+### The docs and the example (rung U.8)
+
+`docs/model.md`'s "Couplings" section with its "Proved by", the scene
+format reference regenerated, `CONTRIBUTING.md`'s peer row, and
+`docs/examples/14-gearbox/`: a motor through a two-stage reduction to a
+drum lifting a load, its `claims.json` holding the output torque (m g
+r_d), the motor's torque and speed on its line, the load's speed, the
+meshes' loss in `slide` and the efficiency, each derived from the scene
+by `the_gearboxs_operating_point_is_derived_from_its_scene`; a variant
+with a weak motor and a self-locking second stage holding the load, and
+one with the drum moved off its mesh, refused naming the coupling.
+
+### The close (rung U.9)
+
+- The version is 1.12.0 in the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock` (`cargo update --workspace --offline`, only the
+  workspace's own crates moved); README's release names are 1.12.0's.
+- The seven examples are packed by 1.12.0 and `tools/run_examples.sh`
+  rewrote every run and ladder scene after the bump: "total of the runs
+  5974936 bytes 43 runs; 79 of 79 files new or moved" (by their version
+  stamp), the 26 `RED` cases skipped; a second run printed 0 of 79.
+  `examples/README.md`'s rows follow their files (`coupling_arm`'s scene
+  0.9 KB, `loaded_wrap`'s run 16.6 KB, `spring_preload`'s 17.8 KB).
+- `docs/cli.md` is regenerated by `tools/gen_format_docs.sh` (its
+  version; `scene-format.md`, `limits.md`, `viewer.md` and `protocol.md`
+  did not move at the close, each regenerated by the rung that changed
+  it), and the docs archive is packed by `tools/pack_docs.sh`.
+- `tests/runtimes.csv` has the U rows: the ladders target's wall time
+  on each U rung's last commit's tree, 10.1 to 10.7 s from U.1 to U.8
+  (1.11.0's tag 10.3 s in the same configuration): the seven coupling
+  cases run, and the time is still the docs examples' energy walk's.
+- The earlier rungs' notes closed here: `scene_mutate`'s seeds gain
+  `coupling_train`, two corpus inputs choosing it (one run, one
+  edited), and the target lays each scene's couplings (the owner's
+  ruling on U.4's note 6); `loss_rows`' doc says what was measured at eta
+  one half (0.4 / 0.5 keeps the textbook's split, 0.5 / 0.5 stays
+  least-norm), its test running both pairs and labelling each stage's
+  units (U.4's notes 2 and 3); the gearbox's derivation test reads the
+  held variant's numbers and the loss's window from `claims.json`, none
+  typed (U.8's note 7); the Couplings section and the Components titles
+  written into `ui/index.html`, where U.7 had to lay them from the
+  script (U.7's note 3).
+
+### What moved
+
+No golden byte. `regen-golden --rung U.9 --cause "the close"
+--dry-run` at 571ca076, the close's last product commit (the version
+bump, the examples and the pages in it), against the golden digests as
+G.3 left them (binary_commit 5c2a8c3bf4a0, 232 of 232 files the digests
+file's), printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 571ca076d48d)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) The comparison is against the
+digests G.3 wrote, so a byte any U rung had moved would show here. New: the scene
+format's version 8 and `tendons.couplings[]`, the three `tendon.npz`
+arrays and `meta.couplings`, the `coupling_band` event, the design
+check's `coupling` class and the `couplings` parameter; none moves an
+earlier byte. The seven cases' packed scenes and runs are examples
+written by `tools/run_examples.sh`, not goldens.
+
+### Known limits
+
+- **One declared efficiency, no lead angle.** The loss row is the
+  textbook's leading order in `mu tan L`: its back share is `2 - 1 /
+  eta`, not an independent number (Modelica's LossyGear takes both), and
+  it locks at eta of one half exactly where a textbook worm locks at
+  `(1 - mu^2) / 2` (0.495 at mu 0.1): a worm stated between the two
+  locks here and would just back-drive in the textbook. The gap is
+  bounded by `mu^2 / 2` in eta.
+- **No moving carrier.** A coupling's two joints must share a parent: a
+  planetary train with a moving carrier needs Willis's three-coordinate
+  row and is refused by name.
+- **No teeth.** The ratio, efficiency and backlash are declared; tooth
+  contact, bending and the mesh's stiffness are not modelled. A worm's
+  pitch circles, and those of a typed ratio between two hinges, are a
+  drawing (the centre distance split by the ratio), and a body on two
+  couplings can be drawn with two circles that disagree.
+- **A held self-locking train is statically indeterminate** (the
+  owner's ruling on U.4's question). Where no stage holds with room to
+  spare (the first step from rest, a stage exactly at its bound, both
+  stages at eta one half, a motor's rising torque bringing the stage
+  nearest the load to its bound) the step takes the least-norm split, at
+  most one least-norm direction a step: `coupling_train` takes one a run
+  at h, h/2 and h/4, the held pair at 0.5 / 0.5 207 of 5000 steps
+  (`a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load`),
+  and before U.4's rule a held two-stage lock took 505 of 1000. A stage's
+  `coupling_force` there is one admissible split; the totals are
+  determinate, and `14-gearbox` claims only those. Two lossy drivers into
+  one body (not a chain) are not covered by the rule.
+- **`coupling_backlash` takes least-norm directions** where the driven
+  gear's drag sticks while the coupling is seated (33, 32 and 2 at h,
+  h/2 and h/4), and halves once at its return catch.
+- **Outputs.** A halved or split step's `coupling_loss` books its end
+  force over the whole step (counted in `summary.md`; no lossy ladder
+  case halves); `coupling_loss` sums to `slide` only without joint
+  friction; `coupling_band` is judged at output frames; the self-locking
+  WARN reads `drives[]` only.
+- **The reader's cycle check is cubic on a chain of couplings**: a chain
+  of 45,000 couplings was not read in 10 minutes (not a panic; any
+  scene that large is far past a printed mechanism).
+- **No belt, no closed loop**: a belt or a chain is a later batch's
+  closed cord, and a coupling across a closed loop the batch after's.
 
 ## 1.11.0 - the mechanisms a maker prints (tag `involve-v1.11.0`, 2026-12-04)
 
