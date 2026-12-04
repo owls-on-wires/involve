@@ -32,6 +32,7 @@ import {
   type CouplingInfo,
 } from "./coupling";
 import type { BodyPose } from "./rope";
+import { COUPLING_PX } from "./viewer";
 import type { V3 } from "./spring";
 
 const ladder = (name: string): { bodies: { name: string; kind: string; position?: V3; axis?: V3 }[]; tendons: { couplings: Record<string, unknown>[] } } =>
@@ -315,5 +316,18 @@ describe("decodeCouplings: the series a frame at a time", () => {
     expect(s.frames[1]!.loss).toEqual([1e-4, 2]);
     expect(decodeCouplings({ count: 1 })).toBeNull();
     expect(decodeCouplings(null)).toBeNull();
+  });
+});
+
+// The viewer's guide (ui/README.md, copied to docs/viewer.md) says what is
+// drawn; its numbers are these constants' (ground rule 9), so a change to
+// one fails here until the words follow (rung U.7's block, restored at U.8
+// with the paragraph, U.7's verifier's note 2).
+describe("the guide's coupling sentences", () => {
+  const text = readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
+  it("states the rack's length and ticks, the lines' width and the viewer's radius from the constants", () => {
+    expect(text).toContain(`a rack's line is drawn ${RACK_TURNS} ${RACK_TURNS === 1 ? "turn" : "turns"} of its pinion long and carries ${RACK_TICKS} ticks`);
+    expect(text).toContain(`The lines are ${COUPLING_PX} px wide at any zoom`);
+    expect(text).toContain(`two gears on one axis at ${DEFAULT_PITCH_SCENE_FRACTION * 100} % of the scene's size`);
   });
 });
