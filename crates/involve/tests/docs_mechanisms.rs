@@ -267,6 +267,11 @@ fn table_free_section<'a>(page: &'a str, title: &str) -> &'a str {
 
 /// The page lists every case, each in the state and with the capability
 /// the harness's lists give it.
+/// The catalogue's least size: goal-v1.11.0's item 1, "at least twenty
+/// mechanisms a maker prints" (rung Q.7's pass line, "the page has at least
+/// twenty rows"), held so the page cannot shrink under it unnoticed.
+const CATALOGUE_AT_LEAST: usize = 20;
+
 #[test]
 fn the_mechanisms_page_is_the_harness_s_lists() {
     let l = lists();
@@ -283,6 +288,11 @@ fn the_mechanisms_page_is_the_harness_s_lists() {
         m.is_empty(),
         "docs/mechanisms.md and the harness's lists differ:\n{}",
         m.join("\n")
+    );
+    assert!(
+        rows >= CATALOGUE_AT_LEAST,
+        "docs/mechanisms.md's catalogue has {rows} rows, under the {CATALOGUE_AT_LEAST} \
+         goal-v1.11.0's item 1 asks for"
     );
 }
 
