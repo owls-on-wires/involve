@@ -10375,6 +10375,14 @@ impl Latch {
             bar_mass: mass(scene, "Bar"),
         }
     }
+    /// When the hold is read (rung Q.6: Q.5's verify, minor note 2): where the motor's torque is
+    /// half the pull's own closing moment, `T_s` u = F |e| / 2, so the seat still carries the
+    /// other half and the hook is not on the edge of lifting (at half the release time, as Q.5 read
+    /// it, the torque was 0.5 F (mu d - e), which at Q.5's numbers is F |e| exactly, the seat's
+    /// reaction 0).
+    fn hold_time(&self) -> f64 {
+        -0.5 * self.f * self.e / self.rate
+    }
 }
 
 // The proposal (the section's head): scenario.contacts[] = {"body_a": "Bar", "guide_a": "nose",
@@ -10389,8 +10397,9 @@ impl Latch {
 /// the hook ramps its torque from zero (`T_s` u(t), at stall):
 ///
 /// - **the latch's holding force: it holds F with no torque**, read as the
-///   contact's normal force at half the release time (`contact_force`),
-///   with the bar's drift 0 there;
+///   contact's normal force where the motor's torque is half F |e|, the
+///   pull's own closing moment ([`Latch::hold_time`]: the seat still
+///   carries the hook there), with the bar's drift 0 there;
 /// - **the release torque, F (mu d - e)** (Q.0's 0.08 N m), read as the
 ///   motor's torque at the frame the hook leaves its seat by [`ONSET`].
 ///
@@ -10410,13 +10419,16 @@ impl Case for LatchHook {
     fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
         let l = Latch::of(scene);
         let tol = newton_tol_of(scene);
-        let t_hold = 0.5 * l.release / l.rate;
+        let t_hold = l.hold_time();
         let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        assert!(t_hold >= frame, "the hold read on a frame after the first");
         vec![
             Expected {
                 quantity: label(format!(
-                    "latch's holding force, the bar's pull F held with no torque at t = {t_hold:.6} \
-                     s: N's arm e = {} m closes it (N; contact_force)",
+                    "latch's holding force, the bar's pull F held shut by its own moment F |e| = \
+                     {:.6} N m at t = {t_hold:.6} s, the motor's torque there half of it: N's arm e \
+                     = {} m closes it (N; contact_force)",
+                    -l.f * l.e,
                     l.e
                 )),
                 value: l.f,
@@ -10440,7 +10452,7 @@ impl Case for LatchHook {
     fn read(&self, out: &Out) -> Vec<f64> {
         let sc = &out.run.scene;
         let l = Latch::of(sc);
-        let i = frame_at(out, 0.5 * l.release / l.rate);
+        let i = frame_at(out, l.hold_time());
         let drift = dot(
             sub(
                 point_at(out, "Bar", [0.0; 3], i),
