@@ -780,7 +780,7 @@ fn pitch_json(own: &Frame, other: &Frame, first: bool) -> Json {
 /// `backlash` as the scene gives them (their defaults 1 and 0 where it
 /// leaves them out), its `pitch_radius_a` and `pitch_radius_b` as the scene
 /// gives them (null where it gives none) and each side's pitch geometry in
-/// its body's frame (`pitch_a`, `pitch_b`: [`pitch_json`]; null for a body
+/// its body's frame (`pitch_a`, `pitch_b`: `pitch_json`; null for a body
 /// whose frame cannot be built): what the app draws a coupling's pitch
 /// circles, or a rack's pitch line, from and names it with.
 ///
