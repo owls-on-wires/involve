@@ -9163,7 +9163,7 @@ impl Case for CouplingTrain {
 }
 
 // -- the closed loop (rung Q.3, 1.11.0: red, each case waiting for the closed loop; rung W.1,
-// 1.13.0: in goal-v1.13.0's fields and W.0's derivation, still red) ------------------------------
+// 1.13.0: in goal-v1.13.0's fields and W.0's derivation; rung W.3: green but the crank-slider) ---
 
 // goal-v1.13.0's fields (its item 3; rung W.1 rewrote Q.0's proposal of goal-v1.11.0's item 4 into
 // them, under the owner's rulings of 2026-11-30 and W.0's derivation):
@@ -9196,10 +9196,12 @@ impl Case for CouplingTrain {
 // mechanism, their cross product), so its derivation is the same under the invariance motion
 // (`the_red_loop_cases_derive_the_same_moved`).  Each case holds its read poses off the dead
 // points W.0's measure finds (sigma_free over `sqrt(eps_p / L)`, [`singular_bound`]) where a
-// closed form gives it.  Since rung W.2 the reader reads `pins` and `slots` and the tendon model
-// refuses a scene with either by name until the step has their rows (`tendons.pins: expected no
-// pin: the tendon mode reads a pin but has no row for it yet; ...`, exit 65; before it the
-// reader refused the field itself): that refusal is what `RED` expects of each case below.
+// closed form gives it.  Since rung W.2 the reader reads `pins` and `slots`; since rung W.3 the
+// step holds their rows (`involve_tendon::loops`), and four cases run green.  The crank-slider
+// runs too, but its reaction is read from tendon.npz's `pin_force`, a column goal-v1.13.0's
+// item 5 writes: until then its read fails naming it, which is what `RED` expects of it (rung
+// Q.7's output row), and the reaction's first order through two turns is held in process by
+// `crates/tendon/tests/crank_slider.rs`.
 
 /// How far apart a pin's two points may lie at the scene's pose (m): the
 /// scenes' coordinates are written to 17 digits from their link lengths,
@@ -9319,6 +9321,49 @@ fn singular_bound(span: f64) -> f64 {
 fn least_singular2(det: f64, frob2: f64) -> f64 {
     let d2 = det * det;
     (2.0 * d2 / (frob2 + (frob2 * frob2 - 4.0 * d2).max(0.0).sqrt())).sqrt()
+}
+
+/// How far the solve's residual moves a drive's force read through a
+/// closed loop's multipliers (rung W.3; W.1's verify, question 2): at a
+/// hold every free coordinate's momentum row is held within `newton_tol`
+/// (N m on a hinge), and by virtual work the drive's force on its
+/// coordinate u takes each row's residual times that coordinate's rate per
+/// unit rate of u, `dq_i/du` (the loop's influence coefficients, `-J_f^-1
+/// J_u`): so the force is held within `newton_tol` times the sum of their
+/// sizes, not `newton_tol` alone, which the rows near a dead point
+/// multiply (1 / (2 L sin(alpha)) a hinge of the toggle).  `rates` is that
+/// sum (rad / m, or a pure number for a hinge drive).
+fn through_loop(newton_tol: f64, rates: f64) -> f64 {
+    newton_tol * rates
+}
+
+/// Each named arm's turn per unit turn of the mechanism's one angle, in its
+/// sense (+1 or -1, `lean` of the arm's direction in the loop's plane), less
+/// its parent's (0 for a parent that is no arm: the world, a slide), summed
+/// in size: the sum of `|dq_i / d theta|` over the arms' own (relative)
+/// coordinates of a linkage whose every arm turns by plus or minus theta
+/// (the scissor's arms, the toggle's links).  `arms` gives each arm's name
+/// and a point of it off its hinge.
+fn relative_rates(
+    scene: &Json,
+    plane: &Plane,
+    arms: &[(&str, [f64; 3])],
+    lean: fn(f64) -> f64,
+) -> f64 {
+    let sense = |name: &str| {
+        arms.iter()
+            .find(|a| a.0 == name)
+            .map_or(0.0, |a| lean(plane.angle(arm_of(scene, a.0, a.1))))
+    };
+    arms.iter()
+        .map(|&(name, _)| {
+            let parent = body(scene, name)
+                .get("parent")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            (sense(name) - sense(parent)).abs()
+        })
+        .sum()
 }
 
 /// A pin as goal-v1.13.0's reader takes it (item 3; rung W.1): its `name`,
@@ -9649,7 +9694,7 @@ impl FourBarSet {
 // goal-v1.13.0's fields (rung W.1): tendons.pins[] = {"name": "coupler_rocker", "body_a":
 // "Coupler", "point_a": the coupler's far end, "body_b": "Rocker", "point_b": the rocker's end,
 // "axis": [0, -1, 0]}, the one pin closing the loop the tree (crank, coupler on the crank, rocker
-// on the world) leaves open; refused today naming tendons.pins (RED).
+// on the world) leaves open; green since rung W.3.
 /// Q.0's row 17 (rung Q.3; rung W.1 to W.0's derivation), "a four-bar
 /// linkage": `Crank`, a driven hinge on an angle table (one turn), carries
 /// `Coupler` on a hinge at its end; `Rocker`, a hinge on the world, meets
@@ -9687,7 +9732,7 @@ impl FourBarSet {
 /// (W.0-derive's section 4: phi(q1) = 0 within `newton_tol` gam), so the
 /// step does not move them; each held within the turn a residual of
 /// `newton_tol` makes on the link over the time read, `newton_tol` T^2 /
-/// (m l).  Red until the closed loop runs (`RED`).
+/// (m l).  Green since rung W.3.
 struct FourBar;
 
 impl Case for FourBar {
@@ -9753,8 +9798,13 @@ impl Case for FourBar {
 /// rung U.5): goal-v1.13.0's item 5 writes the columns, and the rung that
 /// does may name them otherwise, this reader moving with it.
 fn pin_force(out: &Out, name: &str, i: usize) -> [f64; 3] {
+    // the array first, so a run that does not write it yet fails naming it, as
+    // [`Out::array`] does trajectory.npz's (`RED`'s third column, rung W.3: the step has the
+    // reaction, tendon.npz's column is goal-v1.13.0's item 5)
+    let Some(a) = out.run.arrays.get("pin_force") else {
+        panic!("tendon.npz has no pin_force")
+    };
     let k = out.run.idx("pins", name);
-    let a = out.run.a("pin_force");
     [a.at(i, 3 * k), a.at(i, 3 * k + 1), a.at(i, 3 * k + 2)]
 }
 
@@ -9782,7 +9832,8 @@ fn jet_sqrt(a: Jet) -> Jet {
 
 // goal-v1.13.0's fields (rung W.1): tendons.pins[] = {"name": "rod_slider", "body_a": "Rod",
 // "point_a": the rod's far end, "body_b": "Slider", "point_b": its origin, "axis": [0, -1, 0]},
-// the pin closing crank, rod and slide; refused today naming tendons.pins (RED).
+// the pin closing crank, rod and slide; since rung W.3 it runs, its read waiting for tendon.npz's
+// pin_force (RED).
 /// Q.0's row 18 (rung Q.3; rung W.1 to W.0's derivation and the owner's
 /// ruling 5 (a)), "a crank and slider" (a piston): `Crank`, a driven hinge
 /// on an angle table (half a turn at the constant rate omega), carries
@@ -9830,7 +9881,10 @@ fn jet_sqrt(a: Jet) -> Jet {
 /// span L is (l / L) cos(psi), psi the rod's angle off the line, cos(psi)
 /// at least sqrt(1 - r^2 / l^2) over the stroke, so its least singular value
 /// is 0.6984 against `sqrt(eps_p / L)` = 3.92e-3 (L = 0.065 m), which the
-/// derive asserts.  Red until the closed loop runs (`RED`).
+/// derive asserts.  On `RED` since rung W.3 for its read alone: the run
+/// holds the loop, and its reaction waits for tendon.npz's `pin_force`
+/// (goal-v1.13.0's item 5); `crates/tendon/tests/crank_slider.rs` holds the
+/// reaction's ratio in process meanwhile, over the scene's two turns.
 struct CrankSlider;
 
 /// The crank-slider's setting, read from its scene ([`CrankSlider`]).
@@ -10023,7 +10077,7 @@ impl Case for CrankSlider {
 
 // goal-v1.13.0's fields (rung W.1): tendons.pins[] = {"name": "coupler_rocker", "body_a":
 // "Coupler", "point_a": its far end, "body_b": "Rocker", "point_b": the rocker's end, "axis": [0,
-// -1, 0]}; refused today naming tendons.pins (RED).
+// -1, 0]}; green since rung W.3.
 /// Q.0's row 19 (rung Q.3; rung W.1 to W.0's derivation), "a parallelogram
 /// linkage whose top stays level": a four-bar whose opposite sides are
 /// equal, read from the scene (crank = rocker = 0.04, coupler = ground =
@@ -10049,8 +10103,8 @@ impl Case for CrankSlider {
 /// Read at each row of the table past the first, the crank at pi/4, 5 pi/8
 /// and 3 pi/4: the coupler at its laid angle, the rocker at the crank's.
 ///
-/// Static (step-free): kinematic; held as [`FourBar`]'s angles.  Red until
-/// the closed loop runs (`RED`).
+/// Static (step-free): kinematic; held as [`FourBar`]'s angles.  Green since
+/// rung W.3.
 struct Parallelogram;
 
 /// The parallelogram's setting, read from its scene ([`Parallelogram`]).
@@ -10200,6 +10254,9 @@ struct Scissor {
     plane: Plane,
     /// The actuator's holds: (time, travel).
     holds: Vec<(f64, f64)>,
+    /// The arms' relative turns per unit turn of their angle theta, summed
+    /// ([`relative_rates`]).
+    rates: f64,
 }
 
 impl Scissor {
@@ -10261,6 +10318,18 @@ impl Scissor {
             "no gravity: the load the arms carry is W alone"
         );
         let n = f64::from(u32::try_from(ps.len()).expect("a few stages"));
+        // each arm leans forward (theta from the foot's line) or back (pi - theta): its
+        // direction's cosine's sign in the plane, at the pin's point
+        let leaning: Vec<(&str, [f64; 3])> = ps
+            .iter()
+            .flat_map(|p| {
+                [
+                    (p.body_a.as_str(), p.point_a),
+                    (p.body_b.as_str(), p.point_b),
+                ]
+            })
+            .collect();
+        let rates = relative_rates(scene, &plane, &leaning, |a| a.cos().signum());
         let sc = Scissor {
             n,
             l,
@@ -10270,6 +10339,7 @@ impl Scissor {
             plane,
             holds: holds(&angle_rows(scene, "Foot").expect("the actuator's table")),
             top,
+            rates,
         };
         assert!(sc.w > 0.0, "the load presses the lift down");
         let laid = sc.height_of(body_point(scene, &sc.top.0, sc.top.1));
@@ -10298,12 +10368,20 @@ impl Scissor {
         let s = self.s0 + u;
         self.w * self.n * s / (self.l * self.l - s * s).sqrt()
     }
+
+    /// The arms' relative coordinates' rates per unit travel of the foot,
+    /// summed in size: each arm turns by plus or minus theta, s = L cos(theta),
+    /// so |d theta / du| = 1 / sqrt(L^2 - s^2), times [`Scissor::rates`].
+    fn influence(&self, u: f64) -> f64 {
+        let s = self.s0 + u;
+        self.rates / (self.l * self.l - s * s).sqrt()
+    }
 }
 
 // goal-v1.13.0's fields (rung W.1): tendons.pins[] = two pins, one a stage ("stage_1",
 // "stage_2"), each joining the stage's two arms at their middles with its axis [0, -1, 0] (the
 // arms' ends joined by the tree: each upper arm a hinge on the lower arm of the other side);
-// refused today naming tendons.pins (RED).
+// green since rung W.3.
 /// Q.0's row 20 (rung Q.3; rung W.1 to W.0's derivation), "a scissor lift":
 /// n stages of two arms of length L crossing at their middles; the first
 /// stage's arms hinge on the world at O and on `Foot`, a slide on the
@@ -10332,7 +10410,10 @@ impl Scissor {
 ///
 /// Static (step-free): the drive holds the loop still at each hold, so the
 /// force is the static one; the height held as [`CrankSlider`]'s place,
-/// the force within `newton_tol`.  Red until the closed loop runs (`RED`).
+/// the force, read through the pins' multipliers, within `newton_tol` times
+/// the arms' rates per unit travel of the foot ([`through_loop`],
+/// [`Scissor::influence`]: rung W.3, W.1's verify question 2).  Green since
+/// rung W.3.
 struct ScissorLift;
 
 impl Case for ScissorLift {
@@ -10362,7 +10443,7 @@ impl Case for ScissorLift {
                             "actuator's force at its {u:.3} m, W n s / sqrt(L^2 - s^2) (N)"
                         )),
                         value: s.force(u),
-                        tol,
+                        tol: through_loop(tol, s.influence(u)),
                     },
                 ]
             })
@@ -10399,6 +10480,9 @@ struct Toggle {
     /// The loop's frame and span L.
     plane: Plane,
     span: f64,
+    /// The links' relative turns per unit turn of alpha, summed
+    /// ([`relative_rates`]).
+    rates: f64,
 }
 
 impl Toggle {
@@ -10446,6 +10530,14 @@ impl Toggle {
             "no gravity: the links carry the push alone"
         );
         let span = loop_span(scene, &names, &ps);
+        // Link1 turns by alpha off the line, Link2 (on it) by -alpha: each link's sense the sign
+        // of its angle off the line in the plane
+        let rates = relative_rates(
+            scene,
+            &plane,
+            &[("Link1", at), ("Link2", pin.point_a)],
+            f64::signum,
+        );
         Toggle {
             l,
             alpha0: plane.angle(knee),
@@ -10454,6 +10546,7 @@ impl Toggle {
             holds: holds(&angle_rows(scene, "Jaw").expect("the jaw's table")),
             plane,
             span,
+            rates,
         }
     }
 
@@ -10474,6 +10567,10 @@ impl Toggle {
     /// cos(alpha) / `L_s^2`, Frobenius norm squared L^2 (sin^2(alpha) + 5
     /// cos^2(alpha)) / `L_s^2` ([`least_singular2`]); as alpha goes to 0 it
     /// falls as 2 L alpha / (sqrt(5) `L_s`), the drive meeting the toggle.
+    fn influence(&self, alpha: f64) -> f64 {
+        self.rates / (2.0 * self.l * alpha.sin())
+    }
+
     fn sigma_free(&self, alpha: f64) -> f64 {
         let (s, c, k) = (alpha.sin(), alpha.cos(), (self.l / self.span).powi(2));
         least_singular2(2.0 * s * c * k, (s * s + 5.0 * c * c) * k)
@@ -10482,7 +10579,7 @@ impl Toggle {
 
 // goal-v1.13.0's fields (rung W.1): tendons.pins[] = {"name": "jaw", "body_a": "Link2",
 // "point_a": its far end, "body_b": "Jaw", "point_b": its origin, "axis": [0, -1, 0]}, the pin
-// at the jaw; refused today naming tendons.pins (RED).
+// at the jaw; green since rung W.3.
 /// Q.0's row 21 (rung Q.3; rung W.1 to W.0's derivation), "a toggle clamp":
 /// `Link1`, a hinge on the world at O, carries `Link2` on a hinge at the
 /// knee; `Link2`'s far end is pinned to `Jaw` (the pin `jaw`), a slide
@@ -10518,8 +10615,10 @@ impl Toggle {
 /// rung's.
 ///
 /// Static (step-free): the jaw's drive holds the loop still, so its force
-/// is the static clamp force, held within `newton_tol`; the angle as
-/// [`FourBar`]'s.  Red until the closed loop runs (`RED`).
+/// is the static clamp force, held within `newton_tol` times the links' rates
+/// per unit travel of the jaw, 3 / (2 L sin(alpha)) ([`through_loop`]: rung
+/// W.3, W.1's verify question 2, 1.7e-6 N at 5 deg); the angle as
+/// [`FourBar`]'s.  Green since rung W.3.
 struct ToggleClamp;
 
 impl Case for ToggleClamp {
@@ -10565,7 +10664,7 @@ impl Case for ToggleClamp {
                             "clamp force at {deg:.2} deg, F_in / (2 tan(alpha)) (N)"
                         )),
                         value: tg.f_in / (2.0 * alpha.tan()),
-                        tol,
+                        tol: through_loop(tol, tg.influence(alpha)),
                     },
                 ]
             })
@@ -14432,6 +14531,27 @@ const CORNERS: &[(&str, &str)] = &[
         "the hand's velocity drive pulling the carriage out against its spring, from rest to \
          speed at t zero (rung E.3)",
     ),
+    (
+        "fourbar",
+        "the crank's angle table, rows at 0 and 2 s, the coupler and the rocker jumping with it \
+         as the pin holds them, by Kelvin's least energy at the closed pose (rung W.3, \
+         `corners`)",
+    ),
+    (
+        "parallelogram",
+        "the crank's angle table, rows at 0, 1, 2 and 3 s, the coupler and the rocker jumping \
+         with it as the pin holds them (rung W.3, `corners`)",
+    ),
+    (
+        "scissor_lift",
+        "the foot's travel table, rows a second apart from 0 to 5 s, the arms jumping with it \
+         as the two pins hold them (rung W.3, `corners`)",
+    ),
+    (
+        "toggle_clamp",
+        "the jaw's travel table, rows a second apart from 0 to 5 s, the links jumping with it \
+         as the pin holds them (rung W.3, `corners`)",
+    ),
 ];
 
 /// A drum's angle table in T1, a row every 1e-4 s.
@@ -15499,6 +15619,9 @@ fn corners(scene: &Json) -> Vec<(f64, f64)> {
                 .collect(),
             _ => Vec::new(),
         };
+    // (rung W.3) the pins: a loop a given or moved coordinate reaches moves every free
+    // coordinate on its two bodies' chains, and holds their jumps to its rows
+    let pins = corner_pins(scene, &names, &links);
     let mut moved: Vec<usize> = Vec::new();
     for body in 0..names.len() {
         let chain = chain_of(&links, body);
@@ -15512,15 +15635,27 @@ fn corners(scene: &Json) -> Vec<(f64, f64)> {
     }
     loop {
         let reached = |j: usize| is_given(j) || moved.contains(&j);
-        let next = rigid.iter().find_map(|&(a, b, _)| {
-            if reached(a) && free(b) && !moved.contains(&b) {
-                Some(b)
-            } else if reached(b) && free(a) && !moved.contains(&a) {
-                Some(a)
-            } else {
-                None
-            }
-        });
+        let next = rigid
+            .iter()
+            .find_map(|&(a, b, _)| {
+                if reached(a) && free(b) && !moved.contains(&b) {
+                    Some(b)
+                } else if reached(b) && free(a) && !moved.contains(&a) {
+                    Some(a)
+                } else {
+                    None
+                }
+            })
+            .or_else(|| {
+                pins.iter().find_map(|p| {
+                    let on = p.coords(&links);
+                    if on.iter().any(|&j| reached(j)) {
+                        on.into_iter().find(|&j| free(j) && !moved.contains(&j))
+                    } else {
+                        None
+                    }
+                })
+            });
         match next {
             Some(j) => moved.push(j),
             None => break,
@@ -15541,16 +15676,241 @@ fn corners(scene: &Json) -> Vec<(f64, f64)> {
         for (body, motion) in &given {
             coords[*body] = motion.at(time);
         }
+        // (rung W.3) a loop's free coordinates where its pins close at that time
+        if !pins.is_empty() {
+            coords = closed_pose(&links, &pins, &given, &moved, time);
+        }
         let energy = if moved.is_empty() {
             jump_energy(&links, &coords, &dv)
         } else {
-            kelvin(&links, &coords, &dv, &moved, &rigid)
+            kelvin(&links, &coords, &dv, &moved, (&rigid, &pins))
         };
         if energy > 0.0 {
             out.push((time, energy));
         }
     }
     out
+}
+
+/// A pin as the corner derivation reads it (rung W.3): its two bodies'
+/// indices and points (each in its body's frame) and the two directions of
+/// its rows, normal to its axis (taken to the world by `body_a`'s scene
+/// pose; a planar loop never turns it, the solver's `crate::loops`).
+struct CornerPin {
+    a: usize,
+    pa: [f64; 3],
+    b: usize,
+    pb: [f64; 3],
+    t: [[f64; 3]; 2],
+}
+
+impl CornerPin {
+    /// The coordinates its rows read: every body on its two bodies' chains.
+    fn coords(&self, links: &[Link]) -> Vec<usize> {
+        let mut on = chain_of(links, self.a);
+        for j in chain_of(links, self.b) {
+            if !on.contains(&j) {
+                on.push(j);
+            }
+        }
+        on
+    }
+
+    /// Its point on `body` (`p` in that body's frame) in the world at `coords`.
+    fn world(links: &[Link], coords: &[f64], body: usize, p: [f64; 3]) -> [f64; 3] {
+        let at = add(links[body].pivot, qrot(links[body].turn, p));
+        let m = pose(links, coords, body);
+        add(qrot(m.0, at), m.1)
+    }
+
+    /// Its gap, a's point less b's, in the world at `coords`.
+    fn gap(&self, links: &[Link], coords: &[f64]) -> [f64; 3] {
+        sub(
+            Self::world(links, coords, self.a, self.pa),
+            Self::world(links, coords, self.b, self.pb),
+        )
+    }
+
+    /// The gap's rate at `coords` under the coordinate rates `dv`: each
+    /// body's point's velocity, as [`jump_energy`] moves a body's centre.
+    fn gap_rate(&self, links: &[Link], coords: &[f64], dv: &[f64]) -> [f64; 3] {
+        let vel = |body: usize, p: [f64; 3]| {
+            let x = Self::world(links, coords, body, p);
+            chain_of(links, body)
+                .into_iter()
+                .filter(|&j| dv[j] != 0.0)
+                .fold([0.0; 3], |v, j| {
+                    let carry = links[j]
+                        .parent
+                        .map_or(([0.0, 0.0, 0.0, 1.0], [0.0; 3]), |q| pose(links, coords, q));
+                    let axis = qrot(carry.0, links[j].axis);
+                    if links[j].kind == "slide" {
+                        add(v, scale(dv[j], axis))
+                    } else if matches!(links[j].kind.as_str(), "hinge" | "driven") {
+                        let pivot = add(qrot(carry.0, links[j].pivot), carry.1);
+                        add(v, scale(dv[j], cross(axis, sub(x, pivot))))
+                    } else {
+                        v
+                    }
+                })
+        };
+        sub(vel(self.a, self.pa), vel(self.b, self.pb))
+    }
+}
+
+/// The scene's pins for the corner derivation (rung W.3): `t1` = unit(n x
+/// `e_k`), `e_k` the world axis of n's smallest component, `t2` = n x `t1`,
+/// as the solver makes them.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the pin's bodies, axis and directions, named as in the solver's doc"
+)]
+fn corner_pins(scene: &Json, names: &[String], links: &[Link]) -> Vec<CornerPin> {
+    let Some(Json::Array(ps)) = scene.get("tendons").and_then(|t| t.get("pins")) else {
+        return Vec::new();
+    };
+    let at = |n: &str| names.iter().position(|x| x == n).unwrap();
+    ps.iter()
+        .map(|p| {
+            let (a, b) = (at(st(p, "body_a")), at(st(p, "body_b")));
+            let n = qrot(links[a].turn, v3(path(p, &["axis"])));
+            let n = scale(1.0 / norm(n), n);
+            let k = (0..3)
+                .min_by(|&i, &j| n[i].abs().total_cmp(&n[j].abs()))
+                .unwrap();
+            let mut e = [0.0; 3];
+            e[k] = 1.0;
+            let t1 = cross(n, e);
+            let t1 = scale(1.0 / norm(t1), t1);
+            CornerPin {
+                a,
+                pa: v3(path(p, &["point_a"])),
+                b,
+                pb: v3(path(p, &["point_b"])),
+                t: [t1, cross(n, t1)],
+            }
+        })
+        .collect()
+}
+
+/// How many steps [`closed_pose`] follows the given motion in, each closed
+/// by Newton from the last: a turn of the crank in 512 steps of 0.7 deg,
+/// within each of which the loop's Newton starts 1e-4 of its angle off (a
+/// quadratic step's 1e-8, then the float's floor).
+const CLOSURE_STEPS: usize = 512;
+
+/// The coordinates at `time` with the loops closed (rung W.3): the given
+/// coordinates at their motions' values, the loops' free coordinates
+/// (`moved`) where every pin's two in-plane rows are zero, followed from the
+/// scene's pose (q = 0, where the reader holds every pin closed) along the
+/// given motion in [`CLOSURE_STEPS`] steps, each closed by Newton's least
+/// norm step (the rows' Jacobian from [`CornerPin::gap_rate`], exact) to
+/// 1e-15 m.  A loop that does not close is a derivation that cannot be
+/// made: it fails by name.
+fn closed_pose(
+    links: &[Link],
+    pins: &[CornerPin],
+    given: &[(usize, Given)],
+    moved: &[usize],
+    time: f64,
+) -> Vec<f64> {
+    let mut coords = vec![0.0; links.len()];
+    let unknowns: Vec<usize> = moved
+        .iter()
+        .copied()
+        .filter(|j| pins.iter().any(|p| p.coords(links).contains(j)))
+        .collect();
+    let nr = 2 * pins.len();
+    let path_at = |k: usize| {
+        // first from 0 to the motions' values at t = 0, then along them to `time`
+        let half = CLOSURE_STEPS / 2;
+        given
+            .iter()
+            .map(|(body, g)| {
+                let v = if k <= half {
+                    g.at(0.0) * f64::from(u32::try_from(k).unwrap())
+                        / f64::from(u32::try_from(half).unwrap())
+                } else {
+                    g.at(time * f64::from(u32::try_from(k - half).unwrap())
+                        / f64::from(u32::try_from(half).unwrap()))
+                };
+                (*body, v)
+            })
+            .collect::<Vec<_>>()
+    };
+    for k in 1..=CLOSURE_STEPS {
+        for (body, v) in path_at(k) {
+            coords[body] = v;
+        }
+        for _ in 0..50 {
+            let r: Vec<f64> = pins
+                .iter()
+                .flat_map(|p| {
+                    let g = p.gap(links, &coords);
+                    [dot(p.t[0], g), dot(p.t[1], g)]
+                })
+                .collect();
+            if r.iter().all(|x| x.abs() <= 1e-15) {
+                break;
+            }
+            // J (nr x unknowns), the least-norm step J^T (J J^T)^-1 (-r)
+            let jac: Vec<Vec<f64>> = pins
+                .iter()
+                .flat_map(|p| {
+                    let cols: Vec<[f64; 3]> = unknowns
+                        .iter()
+                        .map(|&f| {
+                            let mut e = vec![0.0; links.len()];
+                            e[f] = 1.0;
+                            p.gap_rate(links, &coords, &e)
+                        })
+                        .collect();
+                    [0, 1].map(|j| cols.iter().map(|c| dot(p.t[j], *c)).collect::<Vec<f64>>())
+                })
+                .collect();
+            let mut m: Vec<Vec<f64>> = (0..nr)
+                .map(|i| {
+                    let mut row: Vec<f64> = (0..nr)
+                        .map(|j| jac[i].iter().zip(&jac[j]).map(|(x, y)| x * y).sum())
+                        .collect();
+                    row.push(-r[i]);
+                    row
+                })
+                .collect();
+            for col in 0..nr {
+                let p = (col..nr)
+                    .max_by(|&x, &y| m[x][col].abs().total_cmp(&m[y][col].abs()))
+                    .unwrap();
+                m.swap(col, p);
+                assert!(
+                    m[col][col].abs() > 0.0,
+                    "the loop's rows lose rank on the given motion's path at {time} s"
+                );
+                let pivot = m[col].clone();
+                for (i, row) in m.iter_mut().enumerate() {
+                    if i != col {
+                        let f = row[col] / pivot[col];
+                        for (x, q) in row[col..].iter_mut().zip(&pivot[col..]) {
+                            *x -= f * q;
+                        }
+                    }
+                }
+            }
+            let y: Vec<f64> = (0..nr).map(|i| m[i][nr] / m[i][i]).collect();
+            for (c, &f) in unknowns.iter().enumerate() {
+                coords[f] += (0..nr).map(|i| jac[i][c] * y[i]).sum::<f64>();
+            }
+        }
+        let worst = pins
+            .iter()
+            .map(|p| norm(p.gap(links, &coords)))
+            .fold(0.0, f64::max);
+        assert!(
+            worst <= 1e-12,
+            "the loop does not close on the given motion's path at {time} s: a pin open by {worst} m"
+        );
+    }
+    coords
 }
 
 /// The least jump energy 1/2 dv^T M dv over the free coordinates `moved`,
@@ -15572,7 +15932,7 @@ fn kelvin(
     coords: &[f64],
     dv: &[f64],
     moved: &[usize],
-    rigid: &[(usize, usize, f64)],
+    (rigid, pins): (&[(usize, usize, f64)], &[CornerPin]),
 ) -> f64 {
     let e = |v: &[f64]| jump_energy(links, coords, v);
     let unit = |f: usize| {
@@ -15585,7 +15945,14 @@ fn kelvin(
         .iter()
         .filter(|(a, b, _)| moved.contains(a) || moved.contains(b))
         .collect();
-    let n = nf + rows.len();
+    // (rung W.3) each pin a moved coordinate is on: its two rows, t_j . (the jump's velocity of
+    // its point on a less on b) = 0, a moved coordinate's column, the given jumps' value to
+    // the right
+    let held: Vec<&CornerPin> = pins
+        .iter()
+        .filter(|p| p.coords(links).iter().any(|j| moved.contains(j)))
+        .collect();
+    let n = nf + rows.len() + 2 * held.len();
     let mut m = vec![vec![0.0; n + 1]; n];
     let e0 = e(dv);
     for (i, &f) in moved.iter().enumerate() {
@@ -15612,6 +15979,23 @@ fn kelvin(
             } else {
                 m[row][n] -= w * dv[j];
             }
+        }
+    }
+    for (k, p) in held.iter().enumerate() {
+        for (j, t) in p.t.iter().enumerate() {
+            let row = nf + rows.len() + 2 * k + j;
+            for (i, &f) in moved.iter().enumerate() {
+                let mut e = vec![0.0; links.len()];
+                e[f] = 1.0;
+                let w = dot(*t, p.gap_rate(links, coords, &e));
+                m[row][i] = w;
+                m[i][row] = w;
+            }
+            let mut given = dv.to_vec();
+            for &f in moved {
+                given[f] = 0.0;
+            }
+            m[row][n] -= dot(*t, p.gap_rate(links, coords, &given));
         }
     }
     for col in 0..n {
@@ -16545,7 +16929,8 @@ const CAPABILITIES: [&str; 11] = [
 /// pattern not used again).
 // rung G.3b's RED (a case that ran and failed a row) emptied at J.3; rung Q.2: three columns, the
 // coupling's four (rung U.1: renamed coupling_*, and three more, seven; rung U.3 took three off,
-// rung U.4 the last four, so the coupling waits for nothing); rung Q.3: the closed loop's five; rung Q.4: the screw joint's two (refused
+// rung U.4 the last four, so the coupling waits for nothing); rung Q.3: the closed loop's five (rung W.3 took four off, the crank-slider moved to wait for
+// tendon.npz's pin_force beside the joint reactions' output row); rung Q.4: the screw joint's two (refused
 // naming the kind, `screw`) and the torsion spring's two; rung Q.5: contact between patches' five,
 // the snap-fit's capability two of CAPABILITIES joined by " and " (it waits for both; the reader
 // refuses the first it meets, `scenario` before `tendons`); rung Q.6: a law between two coordinates'
@@ -16558,11 +16943,6 @@ const CAPABILITIES: [&str; 11] = [
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
-    ("fourbar", "the closed loop", "tendons.pins"),
-    ("crank_slider", "the closed loop", "tendons.pins"),
-    ("parallelogram", "the closed loop", "tendons.pins"),
-    ("scissor_lift", "the closed loop", "tendons.pins"),
-    ("toggle_clamp", "the closed loop", "tendons.pins"),
     ("lead_screw_lift", "the screw joint", "screw"),
     ("lead_screw_selflock", "the screw joint", "screw"),
     ("torsion_lid", "the torsion spring", ".joint"),
@@ -16578,6 +16958,7 @@ const RED: &[(&str, &str, &str)] = &[
     ("ratchet_clicks", "a law between two coordinates", "tendons.laws"),
     ("belt_ratio", "the belt", ".closed"),
     ("belt_slip", "the belt", ".closed"),
+    ("crank_slider", "the closed loop", "pin_force"),
     ("chain_reactions", "joint reactions", "reaction_force"),
     ("pin_friction", "joint reactions", ".pin"),
     ("conical_pendulum", "a joint of more than one axis", "ball"),
@@ -17282,9 +17663,11 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
         }
     };
     let awaited = format!("trajectory.npz has no {field}");
+    // (rung W.3) or tendon.npz's: the crank-slider's pin reaction, `pin_force`
+    let awaited_tendon = format!("tendon.npz has no {field}");
     match (o.status.code(), read_fails) {
         // the read's message is the array's missing, whole: `reaction` is not `reaction_force`
-        (Some(0), Some(Some(why))) if why == awaited => {
+        (Some(0), Some(Some(why))) if why == awaited || why == awaited_tendon => {
             println!("red run: {name}: exit 0, its read fails: {why}");
             Ok(red_table_rows(name, capability, derived))
         }
@@ -17467,17 +17850,9 @@ fn the_red_loop_cases_derive_the_same_moved() {
         .filter(|r| r.1 == "the closed loop")
         .map(|r| r.0)
         .collect();
-    assert_eq!(
-        loops,
-        [
-            "fourbar",
-            "crank_slider",
-            "parallelogram",
-            "scissor_lift",
-            "toggle_clamp"
-        ],
-        "the closed loop's five cases on RED"
-    );
+    // rung W.3: four of the five left RED, their tiers' moved runs holding them; the
+    // crank-slider waits for its reaction's column (tendon.npz's `pin_force`, item 5)
+    assert_eq!(loops, ["crank_slider"], "the closed loop's case on RED");
     for name in loops {
         let case = CASES
             .iter()
@@ -17538,8 +17913,10 @@ fn a_wrong_red_row_fails_by_name() {
         "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
     );
     let wrong: [((&'static str, &str, &str), &str); 18] = [
-        // (rung U.4) the coupling's cases left RED, so its first case is the closed loop's, whose
-        // refusal names tendons.pins: the coupling's section is a field it does not name
+        // (rung U.4) the coupling's cases left RED, so its first case was the closed loop's; (rung
+        // W.3) the closed loop's left RED or wait for an output (RED's rows awaiting an output sit
+        // with the joint reactions'), so it is the screw joint's, whose refusal names the kind:
+        // the coupling's section is a field it does not name
         ((red, "the coupling", "tendons.couplings"), "not 65 naming"),
         // the case's own name is in the refusal's path, not in what it names
         ((red, "the coupling", red), "not 65 naming"),

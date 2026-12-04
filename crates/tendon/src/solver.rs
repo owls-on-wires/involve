@@ -299,6 +299,10 @@ pub struct Eval {
     /// coordinate, or on b's where a is given at the step
     /// (`Solver::loss_coord`); in `qtot`.  Empty where every mesh is ideal.
     pub fl: Vec<f64>,
+    /// The loop block the evaluation was made at (rung W.3): each pin's two
+    /// multipliers and each slot's one ([`crate::loops`]), its `J^T lp` in
+    /// `qtot`.  Empty without a pin or a slot.
+    pub lp: Vec<f64>,
     /// d(cords' force)/d(runner block), nq x nr (rung K.3); empty without
     /// a runner.
     pub kqr: Vec<f64>,
@@ -507,6 +511,11 @@ pub struct Solver {
     /// the last committed step (`Eval::fl`); empty where every mesh is
     /// ideal.
     pub fl: Vec<f64>,
+    /// The loop block (rung W.3): each pin's two multipliers and each
+    /// slot's one at the last committed step, the reaction along each row's
+    /// direction ([`crate::loops::Loop::force`]); empty without a pin or a
+    /// slot.
+    pub lp: Vec<f64>,
     /// The last committed step's strains, a cable each (the damping's
     /// rate).
     eps_prev: Vec<Vec<f64>>,
@@ -1112,6 +1121,7 @@ impl Solver {
             drz: zeros(model.rz0.len()),
             lc: zeros(model.couplings.len()),
             fl: zeros(model.lossy.len()),
+            lp: zeros(model.loops.iter().map(crate::loops::Loop::rows).sum()),
             eps_prev: vec![Vec::new(); nc],
             spring_len: Vec::new(),
             spring_dir: Vec::new(),
@@ -1973,6 +1983,7 @@ impl Solver {
             rz1: rz1.to_vec(),
             lc: Vec::new(),
             fl: Vec::new(),
+            lp: Vec::new(),
             kqr,
             runner_f,
         })
@@ -2027,8 +2038,12 @@ impl Solver {
         let lc = &x[cb..cb + nc];
         // the loss block (rung U.4): one unknown a lossy coupling, empty where every mesh is ideal
         let lb = cb + nc;
-        let fl = &x[lb..];
-        let nl = fl.len();
+        let nl = self.model.lossy.len();
+        let fl = &x[lb..lb + nl];
+        // the loop block (rung W.3): a pin's two multipliers, a slot's one, empty without either
+        let pb = lb + nl;
+        let lp = &x[pb..];
+        let np = lp.len();
         let mut ev = self.evaluate(&q1, &v1, s1, lam, ff, rz1, h, ctx.t1, None, false)?;
         // the couplings' force J^T lc (rung U.3): lc on b's coordinate, -rho lc on a's, in Q
         // wherever Q is read (a free coordinate's momentum row, the chain's Kane rows, a given
@@ -2046,12 +2061,26 @@ impl Solver {
             }
             ev.fl = fl.to_vec();
         }
+        // the loops' rows at q1 and their force J^T lp in Q, as the couplings' (rung W.3,
+        // `crate::loops`): every reader of Q takes the loop's force
+        let (phi, jp) = if np > 0 {
+            let (phi, jp) = crate::loops::rows(&self.model.loops, &self.model.tree, &ev.joints, nq);
+            for (k, &l) in lp.iter().enumerate() {
+                for i in 0..nq {
+                    ev.qtot[i] += jp[k * nq + i] * l;
+                }
+            }
+            ev.lp = lp.to_vec();
+            (phi, jp)
+        } else {
+            (Vec::new(), Vec::new())
+        };
         // the active set, for the rescue's search (rung G.3)
         let rescue = self.rescue != Rescue::Off;
         let hold = matches!(self.rescue, Rescue::Off | Rescue::Hold);
         let mu = self.smooth;
         let mut sig: Vec<u8> = Vec::new();
-        let n = lb + nl;
+        let n = pb + np;
         let mut r = zeros(n);
         let mut jm = zeros(n * n);
         // the chain's inertia (rung M.4b): its inertial forces and its mass matrix at q1
@@ -2089,6 +2118,9 @@ impl Solver {
                     jm[a * n + rb + m] = -ev.kqr[i * nr + m];
                 }
                 self.coupling_cols(i, ctx, &mut jm[a * n + cb..(a + 1) * n]);
+                for k in 0..np {
+                    jm[a * n + pb + k] = -jp[k * nq + i];
+                }
                 continue;
             }
             r[a] = m[i] * (v1[i] - self.v[i]) / h - ev.qtot[i];
@@ -2114,6 +2146,9 @@ impl Solver {
                 jm[a * n + rb + m] = -ev.kqr[i * nr + m];
             }
             self.coupling_cols(i, ctx, &mut jm[a * n + cb..(a + 1) * n]);
+            for k in 0..np {
+                jm[a * n + pb + k] = -jp[k * nq + i];
+            }
         }
         // node rows (capstan stick / slide), scaled by 1 / gamma into N
         let cd = NODE_DRAG / h;
@@ -2326,6 +2361,19 @@ impl Solver {
                 (&mut r, &mut jm),
                 rescue.then_some(&mut sig),
             );
+        }
+        // the loops' rows (rung W.3): each the equality phi(q1) / gam, the coupling's at backlash
+        // 0, its columns h J / gam on the free rates (q1 = q0 + h v1); always seated, so no code
+        // in the rescue's active set
+        if np > 0 {
+            let gam = gam_of(m, h);
+            for k in 0..np {
+                let row = pb + k;
+                r[row] = phi[k] / gam;
+                for (a_, &fi) in free.iter().enumerate() {
+                    jm[row * n + a_] = h * jp[k * nq + fi] / gam;
+                }
+            }
         }
         if rescue {
             self.sig = sig;
@@ -2923,6 +2971,8 @@ impl Solver {
         // the loss block (rung U.4) as it was, as the friction's forces: empty without a loss
         x.extend_from_slice(&self.lc);
         x.extend_from_slice(&self.fl);
+        // the loop block (rung W.3) as it was, as the couplings': empty without a pin or a slot
+        x.extend_from_slice(&self.lp);
         if self.rescue == Rescue::Smooth {
             return Ok(self.smooth_newton(x, &ctx)?.map(|e| (e, ctx)));
         }
@@ -3310,8 +3360,17 @@ impl Solver {
                 + self.model.couplings.len()
             {
                 "coupling"
-            } else {
+            } else if i < nf
+                + ns
+                + nst
+                + self.model.fric.len()
+                + self.rz.len()
+                + self.model.couplings.len()
+                + self.model.lossy.len()
+            {
                 "coupling loss"
+            } else {
+                "loop"
             }
         };
         let (mut big, mut at) = (0.0f64, 0usize);
@@ -3580,6 +3639,16 @@ impl Solver {
             if Self::coupling_seat(c, &ev.q1, ev.lc.get(k).copied().unwrap_or(0.0), gam).1 != 0 {
                 let u = crate::linalg::ulp;
                 out[cb + k] = (u(ev.q1[c.b]) + c.rho.abs() * u(ev.q1[c.a]) + u(c.lay)) / gam;
+            }
+        }
+        // a loop's row (rung W.3): phi / gam from two world points, so one double of each over
+        // gam, as a seated stop's
+        let mut row = cb + md.couplings.len() + md.lossy.len();
+        for lp in &md.loops {
+            let (xa, xr) = lp.ends(&ev.joints);
+            for _ in 0..lp.rows() {
+                out[row] = (far(xa) + far(xr)) / gam;
+                row += 1;
             }
         }
         out
@@ -4244,6 +4313,7 @@ impl Solver {
         self.ff = ev.ff.clone();
         self.lc.clone_from(&ev.lc);
         self.fl.clone_from(&ev.fl);
+        self.lp.clone_from(&ev.lp);
         // before the time moves on: the loads in the bearing's pull are read at the step's start,
         // as _commit calls _set_thrust before the time moves
         self.set_thrust(&ev);
@@ -4763,6 +4833,7 @@ fn empty_eval() -> Eval {
         rz1: Vec::new(),
         lc: Vec::new(),
         fl: Vec::new(),
+        lp: Vec::new(),
         kqr: Vec::new(),
         runner_f: Vec::new(),
     }
@@ -4778,6 +4849,7 @@ mod tests {
 
     use crate::linalg::ulp;
     use crate::model::Model;
+    use involve_geom::num::{dot, norm, sub};
 
     /// A 0.2 kg slide hung on 0.4 m of cord (EA 2000 N) from a post at
     /// `x` along the world's x, laid at rest, `damping` as given (or none).
@@ -7540,5 +7612,183 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The loop tests' linkage ([`crate::loops::tests::linkage`]) as a
+    /// solver, every coordinate free.
+    fn linked() -> (Solver, Ctx) {
+        let sc = crate::loops::tests::linkage(&|t| t);
+        let sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+        let nq = sol.model.nq();
+        let ctx = Ctx {
+            free: (0..nq).collect(),
+            presi: Vec::new(),
+            qp: Vec::new(),
+            vp: vec![0.0; nq],
+            h: 1e-3,
+            t1: sol.t + 1e-3,
+            gref: Vec::new(),
+            mom0: sol.momenta(&sol.last.joints, &sol.v),
+        };
+        (sol, ctx)
+    }
+
+    /// Rung W.3's pass line: the pin's and the slot's blocks of the step's
+    /// system against their central difference, on the loop tests' linkage
+    /// (the pin on `Coupler`, a hinge carried by `Crank`, and `Rocker`; the
+    /// slot's line along the coupler, `Peg` riding in it): x = (the four
+    /// rates, the pin's two multipliers, the slot's one), at rates that
+    /// open the loop within the step (the rows are exact while Newton has it
+    /// open, each body's velocity at its own point).  The blocks are the
+    /// loop rows' (every column: `h J / gam` on the rates, 0 on the
+    /// multipliers) and the momentum rows' columns on the loop block (`-J`);
+    /// a momentum row's columns on the rates are the step's as before (the
+    /// loop force's turn with q, `h (dJ/dq)^T lp`, is left out as the stops'
+    /// is).  At the pose (rates 0) the blocks are derived from the scene's
+    /// constants: the pin's rows along t1 = z and t2 = -x (n = [0, -1, 0],
+    /// its smallest component x: t1 = n x x, t2 = n x t1), a hinge's column
+    /// at a point `w x (x - pivot)` = (-z, 0, x) from its pivot, the slot's
+    /// normal m = (-(R - C), 0, G) / L in the plane (L the coupler's length
+    /// to the pin), and gam = h^2 / mmax, mmax the peg's mass (the hinges'
+    /// inertias 1e-6 about y, under it).
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the linkage's lengths, named as in the doc"
+    )]
+    fn a_pins_and_a_slots_jacobian_blocks_are_their_rows_central_difference() {
+        use crate::loops::tests::{CRANK, GROUND, ROCKER};
+        let (mut sol, ctx) = linked();
+        let h = ctx.h;
+        let nq = sol.model.nq();
+        let np = 3;
+        let n = nq + np;
+        let mmax = sol.model.m.iter().copied().fold(0.0, f64::max);
+        assert!((mmax - 0.01).abs() <= 0.0, "the peg's mass is mmax");
+        let gam = h * h / mmax;
+        // the blocks at the pose, from the constants
+        let (c, g, r) = (CRANK, GROUND, ROCKER);
+        let l = g.hypot(r - c);
+        let (pz, px) = (c + (r - c) / 2.0, g / 2.0);
+        let want: [[f64; 4]; 3] = [
+            [g, g, 0.0, 0.0],
+            [r, r - c, -r, 0.0],
+            [-((r - c) * pz + g * px) / l, -l / 2.0, 0.0, g / l],
+        ];
+        let x0 = vec![0.0, 0.0, 0.0, 0.0, 0.5, -0.3, 0.2];
+        let (_, jm, _) = sol.system(&x0, &ctx).unwrap();
+        for (k, row) in want.iter().enumerate() {
+            for (i, &j) in row.iter().enumerate() {
+                let scale: f64 = row.iter().map(|v| v.abs()).sum();
+                let tol = 8.0 * f64::EPSILON * scale;
+                assert!(
+                    (jm[(nq + k) * n + i] - h * j / gam).abs() <= tol * h / gam,
+                    "row {k}, coordinate {i}: {} against h J / gam = {}",
+                    jm[(nq + k) * n + i],
+                    h * j / gam
+                );
+                assert!(
+                    (jm[i * n + nq + k] + j).abs() <= tol,
+                    "momentum row {i}, multiplier {k}: {} against -J = {}",
+                    jm[i * n + nq + k],
+                    -j
+                );
+            }
+        }
+        // open within the step: the central difference of every block
+        let x = vec![0.3, -0.2, 0.25, 0.01, 0.5, -0.3, 0.2];
+        let (r0, jm, _) = sol.system(&x, &ctx).unwrap();
+        assert_eq!(r0.len(), n);
+        let mut worst = 0.0_f64;
+        for col in 0..n {
+            // a rate's difference moves q by h d: at 1e-7 of a rate that is 3e-11 rad, and the
+            // row's phi / gam rounds to eps of a 0.06 m point over gam = 1e-4, 1e-13, over 2 d
+            // already 1e-6 of the row; 1e-4 of it leaves the rounding 1e-9, the truncation (h
+            // d)^2 of the row's curvature 1e-14
+            let d = 1e-4 * x[col].abs().max(1e-2);
+            let (mut xp, mut xm) = (x.clone(), x.clone());
+            xp[col] += d;
+            xm[col] -= d;
+            let (rp, _, _) = sol.system(&xp, &ctx).unwrap();
+            let (rm, _, _) = sol.system(&xm, &ctx).unwrap();
+            for row in 0..n {
+                // the loop rows every column; the momentum rows the loop block's
+                if row < nq && col < nq {
+                    continue;
+                }
+                let fd = (rp[row] - rm[row]) / (2.0 * d);
+                let an = jm[row * n + col];
+                let scale = (0..n)
+                    .map(|cc| jm[row * n + cc].abs())
+                    .fold(r0[row].abs(), f64::max);
+                let e = (fd - an).abs() / scale;
+                worst = worst.max(e);
+                assert!(
+                    e < 1e-6,
+                    "row {row}, column {col}: the Jacobian {an}, the central difference {fd}"
+                );
+            }
+        }
+        println!(
+            "the pin's and the slot's blocks: worst {worst:e} of each row's scale against the \
+             central difference; at the pose equal to the constants' within 8 eps"
+        );
+    }
+
+    /// Rung W.3's pass line: a planar pin's third row, `n . (col_a(x_a) -
+    /// col_b(x_b))` over every coordinate, is zero at every pose
+    /// (W.0-derive's section 5: every hinge about n, every slide across it),
+    /// which is why it is not formed, and `n . (x_a - x_b)` keeps its value at
+    /// the pose: on the loop tests' linkage at the pose and at poses each
+    /// coordinate moved (the loop open, as within Newton), within 4 eps of
+    /// the row's scale (it is exactly 0.0 here, the axes along y).
+    #[test]
+    fn a_planar_pins_third_row_is_zero_at_every_pose() {
+        let (sol, _) = linked();
+        let md = &sol.model;
+        let nq = md.nq();
+        let lp = &md.loops[0];
+        let (mut worst, mut drift) = (0.0_f64, 0.0_f64);
+        let gap = |q: &[f64]| {
+            let joints = md.tree.at(q);
+            let (xa, xb) = lp.ends(&joints);
+            dot(lp.n, sub(xa, xb))
+        };
+        let g0 = gap(&vec![0.0; nq]);
+        for q in [
+            vec![0.0; nq],
+            vec![0.4, -0.3, 0.7, 0.01],
+            vec![-1.2, 2.5, -0.6, -0.02],
+            vec![3.0, -3.0, 1.5, 0.05],
+        ] {
+            let joints = md.tree.at(&q);
+            let kin = md.tree.kin(&joints);
+            let (xa, xb) = lp.ends(&joints);
+            let mut row = vec![0.0; nq];
+            let mut scale = 0.0;
+            kin.each_col(lp.a, xa, &mut |i, c| {
+                row[i] += dot(lp.n, c);
+                scale += norm(c);
+            });
+            kin.each_col(lp.b, xb, &mut |i, c| {
+                row[i] -= dot(lp.n, c);
+                scale += norm(c);
+            });
+            for v in &row {
+                assert!(
+                    v.abs() <= 4.0 * f64::EPSILON * scale,
+                    "the third row at q = {q:?}: {row:?}"
+                );
+                worst = worst.max(v.abs());
+            }
+            drift = drift.max((gap(&q) - g0).abs());
+        }
+        assert!(
+            drift <= 4.0 * f64::EPSILON,
+            "n . (x_a - x_b) moved by {drift}"
+        );
+        println!(
+            "the pin's third row: largest entry {worst:e}; n . (x_a - x_b) moved by {drift:e}"
+        );
     }
 }

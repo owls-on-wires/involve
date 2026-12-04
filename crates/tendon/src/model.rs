@@ -747,38 +747,6 @@ fn couplings(
         .collect()
 }
 
-/// Rung W.2 (1.13.0): the scene reads `tendons.pins[]` and
-/// `tendons.slots[]`, and the model refuses a scene with either by name
-/// until the step has their rows (goal-v1.13.0's item 1): a run of it would
-/// otherwise move each body on its own chain as if nothing closed the loop,
-/// silently.  The message names the section's path before ": expected", the
-/// form the reader's refusals take (rung U.2's coupling did the same), so the
-/// ladder's `RED` rows (`crates/involve/tests/ladders.rs`), which read the
-/// path a refusal names, still name `tendons.pins`.
-fn refuse_loops(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
-    if let Some(p) = td.pins.first() {
-        return Err(Error::Scene(format!(
-            "tendons.pins: expected no pin: the tendon mode reads a pin but has no row for it \
-             yet; found {} pin(s), the first {:?} ({} to {})",
-            td.pins.len(),
-            p.name,
-            p.body_a,
-            p.body_b
-        )));
-    }
-    if let Some(s) = td.slots.first() {
-        return Err(Error::Scene(format!(
-            "tendons.slots: expected no slot: the tendon mode reads a slot but has no row for \
-             it yet; found {} slot(s), the first {:?} ({} on a line of {})",
-            td.slots.len(),
-            s.name,
-            s.body_a,
-            s.body_b
-        )));
-    }
-    Ok(())
-}
-
 /// A cable's twisted segment from its first node's `twist` (rung J.3): the
 /// surface from its `point`, `axis` and `radius`, n0 from its `turns`, and
 /// each node's chain's hinges with their share of the turn about the axis
@@ -917,6 +885,11 @@ pub struct Model {
     /// the step's coupling block, after the runner block; empty for a
     /// scene without one, whose step is as before.
     pub couplings: Vec<Coupling>,
+    /// The pins and slots (rung W.3, goal-v1.13.0's item 1), pins first,
+    /// each in the scene's order: a pin two unknowns of the step's loop
+    /// block, a slot one, after the loss block; empty for a scene without
+    /// one, whose step is as before ([`crate::loops`]).
+    pub loops: Vec<crate::loops::Loop>,
     /// The couplings with a loss (rung U.4: c > 0, an efficiency under 1),
     /// their indices in `couplings`, in order: each one unknown of the
     /// step's loss block, after the coupling block; empty where every mesh
@@ -1005,7 +978,6 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
-        refuse_loops(td)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -1556,6 +1528,10 @@ impl Model {
             })
             .collect::<Result<Vec<_>, Error>>()?;
         let bears = bearings(&td.cables, &cables)?;
+        // the pins and slots (rung W.3): compiled and checked at the scene's pose (a spatial loop,
+        // a change point at rest, a redundant pin), and a mu on a joint one moves refused
+        let loops = crate::loops::build(td, &bodies, &tree)?;
+        crate::loops::refuse_looped_mu(&loops, &fric, &bodies, &tree)?;
         let couplings = couplings(td, &bodies)?;
         let lossy = (0..couplings.len())
             .filter(|&k| couplings[k].loss > 0.0)
@@ -1563,6 +1539,7 @@ impl Model {
         Ok(Model {
             bears,
             springs,
+            loops,
             couplings,
             lossy,
             coupled: dofs.iter().map(|&b| tree.in_chain(b)).collect(),
@@ -1853,61 +1830,5 @@ mod tests {
             (m.couplings[0].rho - ra / rb).abs() <= 0.0,
             "rho +r_a / r_b"
         );
-    }
-
-    /// Rung W.2 (1.13.0): the scene reads a pin and a slot, and the model
-    /// refuses each by name (the section's path before ": expected", the
-    /// loop and its bodies) until the step has their rows; the same scene
-    /// without either builds.  Two hinges on the world with a link each,
-    /// their ends meeting at the pose: a pin there, or the second's end on a
-    /// line of the first.
-    #[test]
-    fn a_pin_and_a_slot_are_refused_by_name() {
-        let scene = |loops: &str| {
-            let text = format!(
-                r#"{{"involve_scene": 9,
-                 "bodies": [{{"name": "Frame", "kind": "fixed"}},
-                            {{"name": "Crank", "kind": "hinge", "position": [0, 0, 0],
-                              "axis": [0, -1, 0], "mass": 0.01,
-                              "inertia": [1e-6, 0, 0, 0, 1e-6, 0, 0, 0, 1e-6]}},
-                            {{"name": "Rocker", "kind": "hinge", "position": [0.06, 0, 0],
-                              "axis": [0, -1, 0], "mass": 0.01,
-                              "inertia": [1e-6, 0, 0, 0, 1e-6, 0, 0, 0, 1e-6]}}],
-                 "solver": {{"mode": "tendon"}},
-                 "tendons": {{"cables": [
-                   {{"name": "cord", "EA": 2000, "diameter": 0.001,
-                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
-                               {{"type": "end", "body": "Crank", "point": [0, 0, 0.02]}}]}}]
-                   {loops}}}}}"#
-            );
-            let s = involve_scene::Scene::parse(&text, None).unwrap();
-            s.validate().unwrap();
-            s
-        };
-        let pin = r#", "pins": [{"name": "knee", "body_a": "Crank", "point_a": [0.03, 0, 0.04],
-                                  "body_b": "Rocker", "point_b": [-0.03, 0, 0.04],
-                                  "axis": [0, -1, 0]}]"#;
-        let Err(crate::Error::Scene(msg)) = Model::new(&scene(pin), None) else {
-            panic!("a pin is refused");
-        };
-        assert!(
-            msg.starts_with("tendons.pins: expected no pin")
-                && msg.contains("the first \"knee\" (Crank to Rocker)"),
-            "{msg}"
-        );
-        let slot = r#", "slots": [{"name": "guide", "body_a": "Crank", "point_a": [0.03, 0, 0.04],
-                                    "body_b": "Rocker", "line_point": [-0.03, 0, 0],
-                                    "line_dir": [0, 0, 1], "axis": [0, -1, 0]}]"#;
-        let Err(crate::Error::Scene(msg)) = Model::new(&scene(slot), None) else {
-            panic!("a slot is refused");
-        };
-        assert!(
-            msg.starts_with("tendons.slots: expected no slot")
-                && msg.contains("the first \"guide\" (Crank on a line of Rocker)"),
-            "{msg}"
-        );
-        if let Err(e) = Model::new(&scene(""), None) {
-            panic!("{e}");
-        }
     }
 }

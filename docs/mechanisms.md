@@ -63,11 +63,11 @@ each hinge carries, which is what its row asks.
 | two gears on a swinging arm | none | `coupling_arm` | runs |
 | a load that runs its gear backwards, slowed by the mesh's loss | none | `coupling_backdrive` | runs |
 | a train of three gears: its speed and its torque | none | `coupling_train` | runs |
-| a four-bar linkage: a crank turning a rocker through a coupler | the closed loop | `fourbar` | waits for the closed loop |
+| a four-bar linkage: a crank turning a rocker through a coupler | none | `fourbar` | runs |
 | a crank and slider (a piston) | the closed loop | `crank_slider` | waits for the closed loop |
-| a parallelogram linkage whose top stays level | the closed loop | `parallelogram` | waits for the closed loop |
-| a scissor lift raised by an actuator at its foot | the closed loop | `scissor_lift` | waits for the closed loop |
-| a toggle clamp, its force growing as the links straighten | the closed loop | `toggle_clamp` | waits for the closed loop |
+| a parallelogram linkage whose top stays level | none | `parallelogram` | runs |
+| a scissor lift raised by an actuator at its foot | none | `scissor_lift` | runs |
+| a toggle clamp, its force growing as the links straighten | none | `toggle_clamp` | runs |
 | a lead screw lifting a load, and the torque it takes | the screw joint | `lead_screw_lift` | waits for the screw joint |
 | a lead screw that holds its load with no torque, or slips, by its lead against its thread's friction | the screw joint | `lead_screw_selflock` | waits for the screw joint |
 | a lid on a torsion spring, resting where the spring holds its weight | the torsion spring | `torsion_lid` | waits for the torsion spring |

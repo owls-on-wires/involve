@@ -63,6 +63,7 @@
 
 pub mod interp;
 pub mod linalg;
+pub mod loops;
 pub mod model;
 pub mod run;
 pub mod runner;
