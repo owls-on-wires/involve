@@ -178,3 +178,27 @@ K.7,5.2,f6ecc5d3
 K.8,5.1,c0742f1c
 K.9,10.2,84f12a95
 K.10,10.2,10445513
+# The Q rows (rung Q.8, 1.11.0): what the K rows measured, the ladders
+# target alone, `cargo test -j 8 -p involve --test ladders` (its binary
+# built first by `--no-run`, the run alone timed, through nix-shell) on
+# each rung's last commit's tree by git archive, one tree at a time, each
+# with a fresh target folder removed after its run, measured one after
+# another at Q.8 in one configuration, where 1.10.0's tag took 10.2 s
+# (K.10's row said 10.2 too). Q.0 wrote no product commit (a
+# derivation), so it has no row. Every row exits 0: the batch's waiting
+# cases sit on RED, refused by name, from the commit that wrote them. Q.4
+# measured 12.6 s on the first pass and 10.1 on a second, alone, with Q.5
+# again beside it (10.3 both times): the first was the contended host
+# (its "finished in" 11.26 against 8.76), and the row is the second. The
+# batch adds 5 live cases and 30 waiting ones, each a run of the binary
+# that refuses it, and the time hardly moves: the target is the docs
+# examples' energy walk's, as K.9 found. The suite's own "finished in"
+# ran 8.83 s (Q.1) to 9.20 (Q.3), 9.08 at Q.8, 1.10.0's 8.86.
+Q.1,10.2,5f72c880
+Q.2,10.4,3b2c551b
+Q.3,10.5,5b7eed99
+Q.4,10.1,2739e1ec
+Q.5,10.3,b91604d6
+Q.6,10.4,7674d94e
+Q.7,10.4,a6cdf66e
+Q.8,10.5,609090c7
