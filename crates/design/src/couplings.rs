@@ -9,8 +9,11 @@
 //!   axes are perpendicular, `|u_h x e_s| = 1`.  Held within
 //!   [`MESH_FIT`], the fit the tendon model holds a rack given by its pitch
 //!   radius to (`involve_tendon::model`'s `rack`, which refuses such a
-//!   scene by name at load); a rack given by a typed `ratio` is not
-//!   checked by the model, so this is the only place its pose is judged.
+//!   scene by name at load; the reader refuses a typed `ratio` on a rack,
+//!   so every rack's pose is the model's too).  This REFUSE always
+//!   coincides with the model's refusal; it adds the angle and the
+//!   adjustment, and `run --design` and `check --design` refuse with it
+//!   before the model is built.
 //!   A rack whose axis leans out of the pinion's plane would mesh along a
 //!   helix, not the line the ratio says.
 //! - **WARN** a coupling of `efficiency` at or under one half driven from
