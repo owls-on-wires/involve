@@ -1771,3 +1771,30 @@ fn stability_counts_every_range_bound() {
         "STABILITY.md does not count the {n} range bounds of validate::LIMITS"
     );
 }
+
+/// Rung W.2, attempt 2: the fuzz seed `tests/fixtures/loop_scene.json`
+/// (`fuzz/src/lib.rs`'s `seeds()`, the `scene_mutate` target's) reads and
+/// passes the rules, and holds `PINS`' bound of loops exactly. The corpus
+/// inputs that choose it reach each loop refusal through one or two edits,
+/// and one of them repeats a pin and renames it to make the loop past the
+/// bound. If the fixture stopped passing, or held fewer loops than the
+/// bound, those inputs would land on another refusal and nothing would say
+/// so. This test fails instead.
+#[test]
+fn the_loop_fuzz_seed_passes_at_the_loops_bound() {
+    use involve_scene::validate::PINS;
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/loop_scene.json");
+    let s = Scene::load(&path).unwrap();
+    s.validate().unwrap();
+    let t = s.tendons.as_ref().unwrap();
+    let loops = t.pins.len() + t.slots.len();
+    // PINS' top as a count: the largest count it admits
+    let bound = (0..100).take_while(|n| PINS.admits(f64::from(*n))).count() - 1;
+    assert_eq!(
+        (loops, t.slots.is_empty()),
+        (bound, false),
+        "the seed's pins and slots"
+    );
+    // a fixed body on the world, for the no-chain refusal's edit
+    assert!(s.bodies.iter().any(|b| b.name == "Frame"));
+}

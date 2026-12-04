@@ -62,7 +62,15 @@ pub fn scratch(target: &str) -> PathBuf {
 /// the ladder's `coupling_train`, a version-8 train of two lossy couplings
 /// on three hinges, one by its ratio and one by its pitch radii, so an edit
 /// reaches the couplings' reader, their refusals and bounds, the pose's fit
-/// of the radii, the viewer's pitch circles and the coupling's rows.
+/// of the radii, the viewer's pitch circles and the coupling's rows; and
+/// (rung W.2, 1.13.0) the ladder's `fourbar`, a crank-rocker closed by one
+/// pin, and the scene crate's `loop_scene.json`, a version-9 linkage of
+/// three pins and a slot (four loops, `PINS`'s bound, so one loop repeated
+/// and renamed is the fifth) with a fixed body beside them, so an edit
+/// reaches the loops' reader, each of their refusals (a body missing or
+/// with no coordinate on its chain, both one body, a zero `axis` or
+/// `line_dir`, a name twice, a gap at the pose, a loop past `PINS`) and the
+/// model's refusal of a pin and a slot.
 #[must_use]
 pub fn seeds() -> &'static [(PathBuf, Json)] {
     static SEEDS: OnceLock<Vec<(PathBuf, Json)>> = OnceLock::new();
@@ -99,6 +107,10 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
             // rung U.9 (1.12.0): a running train of two couplings, by a
             // ratio and by pitch radii, each with a loss
             ladders().join("coupling_train/scene.json"),
+            // rung W.2 (1.13.0): a loop closed by a pin, and a linkage of
+            // three pins and a slot, the loops' bound
+            ladders().join("fourbar/scene.json"),
+            smoke().join("../../crates/scene/tests/fixtures/loop_scene.json"),
         ] {
             if let Ok(Ok(doc)) = std::fs::read_to_string(&f).map(|t| json::loads(&t)) {
                 out.push((f, doc));
