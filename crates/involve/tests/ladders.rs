@@ -285,6 +285,17 @@ trait Case: Sync {
     fn step_free(&self) -> bool {
         false
     }
+    /// Whether the quantity named `quantity` (a row of [`Case::derive`]) is
+    /// step-free (rung W.1, 1.13.0): the case's [`Case::step_free`] for
+    /// every quantity, but where one case holds a step-free answer beside a
+    /// first-order one, as the crank-slider does under the owner's ruling 5
+    /// (a) of goal-v1.13.0 (its slider's place exact at every step end, the
+    /// loop closed there to the solve's tolerance; its pin's reaction a
+    /// backward difference of those places, first order: W.0-derive's
+    /// section 6 and finding F1').
+    fn step_free_quantity(&self, _quantity: &str) -> bool {
+        self.step_free()
+    }
     /// Each quantity's expected value from the scene at step `h`, with its
     /// tolerance there.  An invariance case has none.
     fn derive(&self, _scene: &Json, _h: f64) -> Vec<Expected> {
@@ -723,9 +734,10 @@ fn convergence(case: &dyn Case) -> Vec<Row> {
     rows.extend(mine);
     let quantities: Vec<&str> = ex0.iter().map(|e| e.quantity).collect();
     for (i, q) in quantities.iter().enumerate() {
-        if case.step_free() {
+        if case.step_free_quantity(q) {
             // rung K.1: the step does not move the answer ([`Case::step_free`]), so the three
-            // errors agree within its tolerance, not in a ratio
+            // errors agree within its tolerance, not in a ratio (rung W.1: a quantity's, where a
+            // case holds both kinds, [`Case::step_free_quantity`])
             let e: Vec<f64> = errs.iter().map(|x| x[i]).collect();
             step_free_ratios(name, q, &e);
             rows.push(Row {
@@ -9280,10 +9292,219 @@ fn wrap(x: f64) -> f64 {
     if y > PI { y - 2.0 * PI } else { y }
 }
 
+/// How far apart a pin's two points may lie at the scene's pose for the
+/// reader (m): goal-v1.13.0's `eps_p`, the owner's ruling 4 (a) with (i), an
+/// absolute bound, refused beyond and never snapped (W.0-derive's section
+/// 9).  A coordinate typed or exported to six significant digits is
+/// rounded by at most half a unit in the sixth, 0.5e-6 of it, so 0.5e-6 m
+/// on a maker's mechanism under a metre from the origin; a pin's two points
+/// each carry that, so a pin drawn closed is open by at most twice it.  The
+/// reader's own constant arrives with item 3 (a later rung); until then the
+/// cases derive from this one, and that rung reads it from the binary.
+const PIN_PRECISION: f64 = 2.0 * 0.5e-6;
+
+/// The singular bound `sigma_s` of a loop whose span is `span` (m; the owner's
+/// ruling 3 (a), W.0-derive's section 9): near a simple dead point the
+/// closure is quadratic in the coordinate's distance alpha from it (the
+/// toggle's jaw stands L alpha^2 short of straight), so a pose with L
+/// alpha^2 under `eps_p` cannot be told from the dead point at the scene's
+/// precision, `alpha_p = sqrt(eps_p / L)`; the constraint Jacobian's least
+/// singular value (hinge columns over the span, so dimensionless) falls as
+/// alpha there, so its bound is the same expression.  A pose whose free
+/// Jacobian's least singular value is under it is where the design check's
+/// `singular` WARN falls; every loop case's read poses stand above it.
+fn singular_bound(span: f64) -> f64 {
+    (PIN_PRECISION / span).sqrt()
+}
+
+/// The least singular value of a 2 x 2 matrix whose determinant is `det`
+/// and whose Frobenius norm squared is `frob2`: the root of s^2 - frob2 s +
+/// det^2 = 0 below the other, s^2 = (frob2 - sqrt(frob2^2 - 4 det^2)) / 2,
+/// written so the difference does not cancel: 2 det^2 / (frob2 + sqrt(...)).
+fn least_singular2(det: f64, frob2: f64) -> f64 {
+    let d2 = det * det;
+    (2.0 * d2 / (frob2 + (frob2 * frob2 - 4.0 * d2).max(0.0).sqrt())).sqrt()
+}
+
+/// A pin as goal-v1.13.0's reader takes it (item 3; rung W.1): its `name`,
+/// `body_a`'s `point_a` and `body_b`'s `point_b` (each in its body's frame)
+/// made one point in the plane normal to `axis`, declared in `body_a`'s
+/// frame (W.0-derive's finding F3: every `tendons` point and direction is
+/// in a body's frame, so the invariance motion moves it with its body and
+/// needs no branch of its own).
+struct LoopPin {
+    name: String,
+    body_a: String,
+    point_a: [f64; 3],
+    body_b: String,
+    point_b: [f64; 3],
+    /// The axis in the world at the pose, unit.
+    axis: [f64; 3],
+}
+
+/// A scene's pins (`tendons.pins[]`), each held closed at the pose within
+/// [`PIN_CLOSED`] (six orders inside the reader's [`PIN_PRECISION`]) and its
+/// axis not zero.
+fn loop_pins(scene: &Json) -> Vec<LoopPin> {
+    arr(path(scene, &["tendons", "pins"]))
+        .iter()
+        .map(|p| {
+            let (a, b) = (st(p, "body_a"), st(p, "body_b"));
+            let (pa, pb) = (v3(path(p, &["point_a"])), v3(path(p, &["point_b"])));
+            let name = p
+                .get("name")
+                .and_then(Json::as_str)
+                .map_or_else(|| format!("{a}-{b}"), str::to_string);
+            let gap = norm(sub(body_point(scene, a, pa), body_point(scene, b, pb)));
+            assert!(
+                gap <= PIN_CLOSED,
+                "the pin {name} is open by {gap} m at the pose"
+            );
+            let axis = arm_of(scene, a, p.get("axis").map_or([0.0, -1.0, 0.0], v3));
+            assert!(norm(axis) > 0.0, "the pin {name}: an axis, not zero");
+            LoopPin {
+                name,
+                body_a: a.to_string(),
+                point_a: pa,
+                body_b: b.to_string(),
+                point_b: pb,
+                axis: scale(1.0 / norm(axis), axis),
+            }
+        })
+        .collect()
+}
+
+/// A planar loop's own frame (rung W.1): `n` its pins' axis in the world,
+/// `e1` a line of the mechanism (its ground line, its slide's), `e2` = n x
+/// e1, so a hinge turning about n turns e1 toward e2 and [`Plane::angle`]
+/// measures it.  Q.3's derivations read world x and z (every scene laid in
+/// the x-z plane, each hinge about [0, -1, 0]); in the plane's frame they
+/// read the same numbers there, and the same under the invariance motion,
+/// which every green case's tier runs.
+struct Plane {
+    n: [f64; 3],
+    e1: [f64; 3],
+    e2: [f64; 3],
+}
+
+impl Plane {
+    /// The frame of `pins`' loop with `line` (any length) its first
+    /// direction: every pin's axis the first's (a planar loop: a spatial one
+    /// is refused, the owner's ruling 7 (a)) and `line` in the plane, each
+    /// within roundoff (1e-12, the tolerance Q.3's `planar` held).
+    fn of(pins: &[LoopPin], line: [f64; 3]) -> Plane {
+        let n = pins[0].axis;
+        for p in pins {
+            assert!(
+                norm(cross(p.axis, n)) <= 1e-12 && dot(p.axis, n) > 0.0,
+                "the pin {}'s axis the loop's {n:?}",
+                p.name
+            );
+        }
+        let e1 = scale(1.0 / norm(line), line);
+        assert!(dot(e1, n).abs() <= 1e-12, "the line {line:?} in the plane");
+        Plane {
+            n,
+            e1,
+            e2: cross(n, e1),
+        }
+    }
+
+    /// The angle of a vector in the plane, from e1 toward e2.
+    fn angle(&self, v: [f64; 3]) -> f64 {
+        dot(v, self.e2).atan2(dot(v, self.e1))
+    }
+
+    /// Each named body a hinge (or driven) about n, in its sense, or a slide
+    /// along a direction of the plane: the linkage is planar (W.0-derive's
+    /// section 5: then the pin's third row is zero at every pose, which is
+    /// why it is two rows), so its closed forms are the plane's.
+    fn holds(&self, scene: &Json, names: &[&str]) {
+        for name in names {
+            let u = axis_of(scene, name);
+            if st(body(scene, name), "kind") == "slide" {
+                assert!(
+                    dot(u, self.n).abs() <= 1e-12,
+                    "{name}: a slide in the plane"
+                );
+            } else {
+                assert!(
+                    norm(cross(u, self.n)) <= 1e-12 && dot(u, self.n) > 0.0,
+                    "{name}: a hinge about the pins' axis {:?}",
+                    self.n
+                );
+            }
+        }
+    }
+}
+
+/// A loop's span L (m; W.0-derive's section 8): the largest distance at the
+/// pose from a hinge of the loop's coordinates (the named bodies that turn)
+/// to a pin's point, the length its hinge columns are divided by so that
+/// both singular measures are dimensionless and compare with
+/// [`singular_bound`].
+fn loop_span(scene: &Json, names: &[&str], pins: &[LoopPin]) -> f64 {
+    names
+        .iter()
+        .filter(|n| st(body(scene, n), "kind") != "slide")
+        .flat_map(|n| {
+            let o = origin(scene, n);
+            pins.iter()
+                .map(move |p| norm(sub(body_point(scene, &p.body_a, p.point_a), o)))
+        })
+        .fold(0.0, f64::max)
+}
+
+/// The range of cos(t) over t in [lo, hi]: its ends', or -1 or 1 where a
+/// multiple of pi lies inside.
+fn cos_range(lo: f64, hi: f64) -> (f64, f64) {
+    let (mut cmin, mut cmax) = (lo.cos().min(hi.cos()), lo.cos().max(hi.cos()));
+    let mut k = (lo / PI).ceil();
+    while k * PI <= hi {
+        if k.rem_euclid(2.0) == 0.0 {
+            cmax = 1.0;
+        } else {
+            cmin = -1.0;
+        }
+        k += 1.0;
+    }
+    (cmin, cmax)
+}
+
+/// A four-bar's free Jacobian's least singular value over its crank's
+/// stroke (W.0-derive's sections 4 and 8, rung W.1): the crank prescribed,
+/// the free coordinates the coupler's hinge at B and the rocker's at O4,
+/// and the pin's two rows at its point P.  A hinge's column at P is n x
+/// (P less its hinge), b and c long, normal to the coupler and to the rocker; over
+/// the span L the matrix's determinant is b c sin(mu) / L^2, mu the
+/// transmission angle between the coupler and the rocker, and its
+/// Frobenius norm squared (b^2 + c^2) / L^2, so its least singular value
+/// ([`least_singular2`]) rises with |sin(mu)| and is least where |sin(mu)|
+/// is.  With the diagonal f from B to O4, f^2 = a^2 + d^2 - 2 a d cos(t2),
+/// cos(mu) = (b^2 + c^2 - f^2) / (2 b c) is monotone in cos(t2), and
+/// |sin(mu)| is least at an end of cos(t2)'s range ([`cos_range`]) over the
+/// crank's angles `t2s`.  Returns (the least `sigma_free`, the transmission
+/// angle there, in rad).
+fn four_bar_least_sigma(a: f64, b: f64, c: f64, d: f64, span: f64, t2s: (f64, f64)) -> (f64, f64) {
+    let (cmin, cmax) = cos_range(t2s.0, t2s.1);
+    [cmin, cmax]
+        .map(|ct| {
+            let f2 = a * a + d * d - 2.0 * a * d * ct;
+            let mu = ((b * b + c * c - f2) / (2.0 * b * c))
+                .clamp(-1.0, 1.0)
+                .acos();
+            let det = b * c * mu.sin() / (span * span);
+            (least_singular2(det, (b * b + c * c) / (span * span)), mu)
+        })
+        .into_iter()
+        .fold((f64::INFINITY, 0.0), |m, x| if x.0 < m.0 { x } else { m })
+}
+
 /// A four-bar laid in the plane (Q.0's row 17): crank a from the crank's
 /// axis O2 to the coupler's hinge, coupler b from there to the pin, rocker
 /// c from its axis O4 to the pin, ground d from O2 to O4, all read from
-/// the scene: the hinges' positions and the pin's two points.
+/// the scene: the hinges' positions and the pin's two points.  Every angle
+/// in the loop's own [`Plane`], from the ground line O2 -> O4 (rung W.1).
 struct FourBarSet {
     a: f64,
     b: f64,
@@ -9298,6 +9519,12 @@ struct FourBarSet {
     /// The pin's points on the coupler and the rocker (their frames).
     pa: [f64; 3],
     pb: [f64; 3],
+    /// The loop's frame, e1 along the ground line.
+    plane: Plane,
+    /// The loop's span L (m) and its least `sigma_free` over the crank's
+    /// table, with the transmission angle there.
+    span: f64,
+    least: (f64, f64),
 }
 
 impl FourBarSet {
@@ -9306,23 +9533,24 @@ impl FourBarSet {
         reason = "Freudenstein's link lengths, named as in the doc"
     )]
     fn of(scene: &Json) -> FourBarSet {
-        planar(scene, &["Crank", "Coupler", "Rocker"]);
-        assert_eq!(st(body(scene, "Coupler"), "parent"), "Crank");
-        let ps = pins(scene);
+        let ps = loop_pins(scene);
         assert_eq!(ps.len(), 1, "one pin closes the loop");
-        let (coupler, pa, rocker, pb) = &ps[0];
-        assert_eq!((coupler.as_str(), rocker.as_str()), ("Coupler", "Rocker"));
+        let (pin, names) = (&ps[0], ["Crank", "Coupler", "Rocker"]);
+        assert_eq!(
+            (pin.body_a.as_str(), pin.body_b.as_str()),
+            ("Coupler", "Rocker")
+        );
         let o2 = origin(scene, "Crank");
         let ground = sub(origin(scene, "Rocker"), o2);
-        assert!(
-            plane_angle(ground).abs() <= 1e-12,
-            "the ground line O2 -> O4 along +x"
-        );
+        let plane = Plane::of(&ps, ground);
+        plane.holds(scene, &names);
+        assert_eq!(st(body(scene, "Coupler"), "parent"), "Crank");
         let crank = sub(origin(scene, "Coupler"), o2);
+        let (pa, pb) = (pin.point_a, pin.point_b);
         let (a, b, c, d) = (
             norm(crank),
-            norm(arm_of(scene, "Coupler", *pa)),
-            norm(arm_of(scene, "Rocker", *pb)),
+            norm(arm_of(scene, "Coupler", pa)),
+            norm(arm_of(scene, "Rocker", pb)),
             norm(ground),
         );
         // Grashof: the shortest link plus the longest at most the other two, the shortest the
@@ -9334,8 +9562,14 @@ impl FourBarSet {
             "a Grashof crank-rocker: {l:?}"
         );
         let (rows, _) = table_rate(scene, "Crank");
-        let t2_0 = plane_angle(crank);
-        let t4_0 = plane_angle(arm_of(scene, "Rocker", *pb));
+        let t2_0 = plane.angle(crank);
+        let t4_0 = plane.angle(arm_of(scene, "Rocker", pb));
+        let span = loop_span(scene, &names, &ps);
+        let turned = rows.iter().map(|r| t2_0 + r.1);
+        let t2s = (
+            turned.clone().fold(f64::INFINITY, f64::min),
+            turned.fold(f64::NEG_INFINITY, f64::max),
+        );
         let mut set = FourBarSet {
             a,
             b,
@@ -9344,8 +9578,11 @@ impl FourBarSet {
             t2_0,
             branch: 1.0,
             rows,
-            pa: *pa,
-            pb: *pb,
+            pa,
+            pb,
+            plane,
+            span,
+            least: four_bar_least_sigma(a, b, c, d, span, t2s),
         };
         let plus = set.rocker(t2_0);
         set.branch = -1.0;
@@ -9363,6 +9600,16 @@ impl FourBarSet {
             );
             -1.0
         };
+        // no toggle within the stroke (W.0-derive's finding F7): the free Jacobian's least
+        // singular value over the crank's table above the bound the design check warns under
+        assert!(
+            set.least.0 > singular_bound(span),
+            "the four-bar's crank meets a dead point: sigma_free {} at a transmission angle of \
+             {} rad, under sqrt(eps_p / L) = {}",
+            set.least.0,
+            set.least.1,
+            singular_bound(span)
+        );
         set
     }
 
@@ -9406,36 +9653,48 @@ impl FourBarSet {
     }
 }
 
-// The proposal (the section's head): tendons.pins[] = {"body_a": "Coupler", "point_a": the
-// coupler's far end, "body_b": "Rocker", "point_b": the rocker's end}, the one pin closing the
-// loop the tree (crank, coupler on the crank, rocker on the world) leaves open; refused today
-// naming tendons.pins (RED).
-/// Q.0's row 17 (rung Q.3), "a four-bar linkage": `Crank`, a driven hinge
-/// on an angle table (one turn), carries `Coupler` on a hinge at its end;
-/// `Rocker`, a hinge on the world, meets the coupler's far end at a pin.
-/// The links' lengths a (crank), b (coupler), c (rocker) and d (ground) are
-/// read from the scene (the hinges' positions and the pin's points: 0.02,
-/// 0.07, 0.05, 0.06), a Grashof crank-rocker.  The rocker's angle t4 at the
-/// crank's t2 is the root of Freudenstein's equation
+// goal-v1.13.0's fields (rung W.1): tendons.pins[] = {"name": "coupler_rocker", "body_a":
+// "Coupler", "point_a": the coupler's far end, "body_b": "Rocker", "point_b": the rocker's end,
+// "axis": [0, -1, 0]}, the one pin closing the loop the tree (crank, coupler on the crank, rocker
+// on the world) leaves open; refused today naming tendons.pins (RED).
+/// Q.0's row 17 (rung Q.3; rung W.1 to W.0's derivation), "a four-bar
+/// linkage": `Crank`, a driven hinge on an angle table (one turn), carries
+/// `Coupler` on a hinge at its end; `Rocker`, a hinge on the world, meets
+/// the coupler's far end at the pin `coupler_rocker` (two rows normal to
+/// its axis, W.0-derive's sections 4 and 5).  The links' lengths a
+/// (crank), b (coupler), c (rocker) and d (ground) are read from the scene
+/// (the hinges' positions and the pin's points: 0.02, 0.07, 0.05, 0.06), a
+/// Grashof crank-rocker.  The rocker's angle t4 at the crank's t2 is the
+/// root of Freudenstein's equation
 ///
 ///   K1 cos(phi) - K2 cos(psi) + K3 = cos(phi - psi), phi = t4, psi = t2,
 ///   K1 = d / a, K2 = d / c, K3 = (a^2 - b^2 + c^2 + d^2) / (2 a c),
 ///
-/// ([`FourBarSet::rocker`]), its branch the one the scene's pose lies on
-/// (the "+" root of t4 = atan2(Q, P) +- acos(R / sqrt(P^2 + Q^2)) here:
-/// the rocker above the ground line, the loop open, not crossed; the pose's
-/// 1.36944 rad is that root at t2 = 0, and the derive holds the other root
-/// away from it); the coupler's angle t3 from the loop's closure
-/// ([`FourBarSet::coupler`]).  Read at the crank turned a quarter, a half
-/// and three quarters from the pose (t2 = pi/2, pi, 3 pi/2): the rocker at
-/// 1.50481, 2.09440, 2.14831 rad and the coupler at 0.44119, 0.66695,
-/// 1.08469 rad, each angle from +x toward +z.
+/// (here K1 = 3, K2 = 1.2 and K3 = 0.8 to rounding, as
+/// [`FourBarSet::rocker`] evaluates it: W.0-derive's section 6;
+/// its verify's minor note 1: the last digit of K3 is the evaluation
+/// order's), its branch the one the scene's pose lies on (the "+" root of
+/// t4 = atan2(Q, P) +- acos(R / sqrt(P^2 + Q^2)) here: the rocker above the
+/// ground line, the loop open, not crossed; the pose's 1.36944 rad is that
+/// root at t2 = 0, and the derive holds the other root away from it); the
+/// coupler's angle t3 from the loop's closure ([`FourBarSet::coupler`]).
+/// Read at the crank turned a quarter, a half and three quarters from the
+/// pose (t2 = pi/2, pi, 3 pi/2): the rocker at 1.50481, 2.09440, 2.14831
+/// rad and the coupler at 0.44119, 0.66695, 1.08469 rad, each angle in the
+/// loop's plane from the ground line, turning as the hinges do.  No toggle
+/// within the turn (W.0's F7): the transmission angle mu between the
+/// coupler and the rocker stays at or above its least, acos((b^2 + c^2 -
+/// (d - a)^2) / (2 b c)) = 34.05 deg at t2 = 0, and the free Jacobian's
+/// least singular value over the turn ([`four_bar_least_sigma`]) is 0.2773
+/// against `sqrt(eps_p / L)` = 3.42e-3 over the span L = 0.0854 m (the crank's
+/// axis to the pin at the pose), which the derive asserts.
 ///
-/// Static: a kinematic loop, the crank's table fixing every angle, so the
+/// Static (step-free): a kinematic loop, the crank's table fixing every
+/// angle and the loop closed at each step's end to the solve's tolerance
+/// (W.0-derive's section 4: phi(q1) = 0 within `newton_tol` gam), so the
 /// step does not move them; each held within the turn a residual of
 /// `newton_tol` makes on the link over the time read, `newton_tol` T^2 /
-/// (m l).  The transient's share is the green rung's.  Red until the closed
-/// loop runs (`RED`).
+/// (m l).  Red until the closed loop runs (`RED`).
 struct FourBar;
 
 impl Case for FourBar {
@@ -9468,6 +9727,14 @@ impl Case for FourBar {
                 tol: tol * t * t / (mass(scene, "Coupler") * s.b),
             });
         }
+        println!(
+            "fourbar: span {:.4} m, least sigma_free {:.4} at mu = {:.2} deg, sqrt(eps_p / L) = \
+             {:.3e}",
+            s.span,
+            s.least.0,
+            s.least.1.to_degrees(),
+            singular_bound(s.span)
+        );
         rows
     }
     fn read(&self, out: &Out) -> Vec<f64> {
@@ -9477,8 +9744,8 @@ impl Case for FourBar {
             .flat_map(|&(_, t)| {
                 let i = frame_at(out, t);
                 [
-                    plane_angle(arm_at(out, "Rocker", s.pb, i)),
-                    plane_angle(arm_at(out, "Coupler", s.pa, i)),
+                    s.plane.angle(arm_at(out, "Rocker", s.pb, i)),
+                    s.plane.angle(arm_at(out, "Coupler", s.pa, i)),
                 ]
             })
             .collect()
@@ -16872,6 +17139,50 @@ fn a_law_s_profile_is_its_table_s_hermite() {
         }
     }
     assert_eq!(seen, 5, "the five laws of the four cases");
+}
+
+/// The closed loop's cases derive the same moved (rung W.1, 1.13.0): each
+/// case's derivation on its scene under each of the invariance tier's three
+/// motions equals its derivation on the scene as written, to
+/// [`MOVED_DERIVATION`] of the value (or of the tolerance, for a value of
+/// zero), as the Static and Convergence tiers hold it of a moved run once
+/// the case runs.  `moved` is pure, so this holds while the cases are on
+/// [`RED`] and no run is made: a derivation that read world x and z (Q.3's
+/// did) fails here, by case and quantity, before the green rung meets it.
+#[test]
+fn the_red_loop_cases_derive_the_same_moved() {
+    let loops = ["fourbar"];
+    for name in loops {
+        let case = CASES
+            .iter()
+            .find(|c| c.name() == name)
+            .unwrap_or_else(|| panic!("{name}: a case"));
+        let scene = read_json(&folder(name).join("scene.json"));
+        let h = step_of(&scene);
+        let ex0 = case.derive(&scene, h);
+        assert!(!ex0.is_empty(), "{name}: derives its quantities");
+        for m in motions() {
+            let exm = case.derive(&moved(&scene, &m), h);
+            assert_eq!(
+                ex0.len(),
+                exm.len(),
+                "{name} {}: the same quantities",
+                m.label
+            );
+            for (e0, em) in ex0.iter().zip(&exm) {
+                let d = (em.value - e0.value).abs();
+                println!("{name} {}: {}: moved by {d:.3e}", m.label, e0.quantity);
+                assert!(
+                    d <= MOVED_DERIVATION * e0.value.abs().max(e0.tol),
+                    "{name} {}: {} is {} moved, {} as written",
+                    m.label,
+                    e0.quantity,
+                    em.value,
+                    e0.value
+                );
+            }
+        }
+    }
 }
 
 /// [`red_check`] fails on a wrong row, by name (rung Q.2): so the check that
