@@ -10306,8 +10306,8 @@ const CAPABILITIES: [&str; 11] = [
 
 /// The cases that wait for a capability the model does not have (rung
 /// Q.2, 1.11.0; `CONTRIBUTING.md`, "Adding a capability"): (the case, the
-/// capability in [`CAPABILITIES`]' words, the text the reader's refusal
-/// must contain, the proposed field or kind it names).  Each is written in
+/// capability in [`CAPABILITIES`]' words, the proposed field or kind the
+/// reader's refusal must name).  Each is written in
 /// its capability's proposed fields, and the reader refuses it by name
 /// today: `every_ladder_case_holds` runs no tier on a `RED` case, derives
 /// it on its raw `scene.json` (every value and tolerance finite, printed
@@ -10975,13 +10975,18 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
         .output()
         .expect("the binary runs");
     let _ = std::fs::remove_dir_all(&out);
+    // The refusal starts with the scene's path, which holds `ladders`,
+    // `scene` and the case's own name: the field is looked for in what
+    // follows the path, so a third column that is part of the path cannot
+    // pass whatever the refusal names (rung Q.2, attempt 1's verify, note 3).
     let said = String::from_utf8_lossy(&o.stderr);
+    let named = said.replace(&scene_path.display().to_string(), "");
     let first = said.lines().next().unwrap_or("");
     match o.status.code() {
         Some(0) => Err(format!(
             "{name} runs (exit 0): take it off RED in the commit that turned it green"
         )),
-        Some(65) if said.contains(field) => {
+        Some(65) if named.contains(field) => {
             println!("red run: {name}: exit 65: {first}");
             Ok(derived
                 .into_iter()
@@ -11005,14 +11010,18 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
 /// case's with one column wrong, and each must fail saying why: a field the
 /// refusal does not name, a capability not of [`CAPABILITIES`], a case
 /// whose derive gives nothing (an invariance case), a case that runs (a
-/// live case: the run exits 0), and a name that is no case.
+/// live case: the run exits 0), and a name that is no case; and a field
+/// that is only in the scene's path (the case's own name), which the
+/// refusal does not name.
 #[test]
 fn a_wrong_red_row_fails_by_name() {
     let (red, ..) = *RED.first().expect(
         "a RED case to test the check with (when RED empties, this test's first row needs one)",
     );
-    let wrong: [((&'static str, &str, &str), &str); 5] = [
+    let wrong: [((&'static str, &str, &str), &str); 6] = [
         ((red, "the coupling", "tendons.pins"), "not 65 naming"),
+        // the case's own name is in the refusal's path, not in what it names
+        ((red, "the coupling", red), "not 65 naming"),
         ((red, "the gears", "tendons.couplings"), "is not one of"),
         (
             ("tackle", "the coupling", "tendons.couplings"),
