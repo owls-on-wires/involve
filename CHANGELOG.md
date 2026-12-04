@@ -78,8 +78,8 @@ these cases, not guessed.
 
 What did not move: no solver, reader, output or viewer change (no file
 under `crates/*/src` changed in the batch); no golden byte (below); no
-dependency; no budget. Every scene written for 1.10.0 reads, writes and
-runs as it did.
+dependency added (one lock pin moved at the close, below); no budget.
+Every scene written for 1.10.0 reads, writes and runs as it did.
 
 ### The catalogue (rung Q.0, and every rung after it)
 
@@ -217,6 +217,13 @@ case, following the later plans' rulings of 2026-11-30:
 - The version is 1.11.0 in the workspace, `Cargo.lock` and
   `fuzz/Cargo.lock` (`cargo update --workspace --offline`); README's
   release names are 1.11.0's.
+- `Cargo.lock`'s `pin-project-lite` moved from 0.2.17, yanked on
+  crates.io after the bump, to 0.2.19 (`cargo update -p
+  pin-project-lite`), so `cargo audit` is clean again. It sits under
+  wgpu's wasm side only and is in no release target's default graph, so
+  no binary byte depended on it; `regen-golden --dry-run` at that commit
+  (b82a08a1) printed 0 of 232 again, and a run of
+  `tools/run_examples.sh` moved 0 of 65.
 - The seven examples are packed by 1.11.0 and `tools/run_examples.sh`
   rewrote every run and ladder scene after the bump: 65 of 65 files moved
   by their version stamp, 36 runs of 5684813 B, the 30 `RED` cases
