@@ -288,8 +288,9 @@ describe("the CSV export's read-out table carries the selected cable or spring (
 });
 
 describe("the read-out's hint", () => {
-  it("names the three kinds and is no longer than 1.6.0's (the card's height frames the home view)", () => {
-    for (const w of ["body", "cable", "spring"]) expect(READOUT_HINT).toContain(w);
+  it("names the four kinds and is no longer than 1.6.0's (the card's height frames the home view)", () => {
+    // rung U.8: the coupling (U.7's verifier's note 1), the spring's peer
+    for (const w of ["body", "cable", "spring", "coupling"]) expect(READOUT_HINT).toContain(w);
     const html = readFileSync(fileURLToPath(new URL("../index.html", import.meta.url)), "utf8");
     const old = /<div id="readoutHint"[^>]*>([^<]*)<\/div>/.exec(html)?.[1] ?? "";
     expect(old.length, "index.html's hint found").toBeGreaterThan(0);
