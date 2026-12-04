@@ -12627,8 +12627,13 @@ impl Drop {
 /// that over k A (k = EA / L0, A = x - m g / k the catch's amplitude about
 /// its rest); and the catch, an undamped mode of rate W = sqrt(k / m) that
 /// backward Euler decays at h W^2 / 2, over at most half its period, pi /
-/// W, A short by at most A h W pi / 2.  The frames are the steps (the
-/// output rate 1 / h), so the peak is the run's.  A slide in place of the
+/// W, A short by at most A h W pi / 2.  The peak is read at the frames,
+/// spaced dt = max(1 / rate, h) (a frame a step at the scene's own step,
+/// the output rate 1 / h; one each step at the tier's h / 2 and h / 4,
+/// whose rate is unchanged), so a frame lies within dt / 2 of the peak
+/// and misses it by at most A W^2 dt^2 / 8, added to the lag (rung Q.8:
+/// Q.7's verify, minor note 1, the derive asserting rate h = 1 would fail
+/// at the tier's halved steps).  A slide in place of the
 /// free body (the proposal taken out, rung Q.7's probe) gave the peak
 /// tension 10.796, 10.865 and 10.899 N at h, h / 2 and h / 4, the derive's
 /// 10.934 less 0.138, 0.069 and 0.035: first order, inside the tolerance.
@@ -12645,6 +12650,15 @@ impl FreeDrop {
         let catch = amp * h * (k / d.m).sqrt() * PI / 2.0;
         fall + catch
     }
+
+    /// The most the frames, spaced dt, miss the peak stretch by (the
+    /// case's doc): the catch is A cos(W t) about its rest near the peak,
+    /// a frame within dt / 2 of it, short by A W^2 (dt / 2)^2 / 2.
+    fn sampled(d: &Drop, dt: f64) -> f64 {
+        let k = d.ea / d.l0;
+        let amp = d.peak() - d.m * d.g / k;
+        amp * (k / d.m) * dt * dt / 8.0
+    }
 }
 
 impl Case for FreeDrop {
@@ -12657,12 +12671,8 @@ impl Case for FreeDrop {
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let d = Drop::of(scene);
         let rate = num(path(scene, &["scenario", "output_rate"]));
-        assert!(
-            (rate * h - 1.0).abs() <= 1e-9,
-            "a frame a step: the peak is the run's"
-        );
         let x = d.peak();
-        let tol = 2.0 * Self::lag(&d, h);
+        let tol = 2.0 * (Self::lag(&d, h) + Self::sampled(&d, (1.0 / rate).max(h)));
         vec![
             Expected {
                 quantity: label(format!(
