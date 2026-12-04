@@ -1158,6 +1158,11 @@ fn every_example_has_its_run_beside_it_as_this_binary_writes_it() {
 fn every_ladder_case_is_an_example_packed_from_its_scene() {
     let cases = ladder_cases();
     assert!(!cases.is_empty(), "tests/ladders/ holds cases");
+    // rung U.1: the red cases the parity leaves out, named, so the record shows which wait (the
+    // coupling's seven among them) rather than a silent skip
+    for red in red_ladder_cases() {
+        println!("not packed, on RED: {red}");
+    }
     assert_eq!(
         scene_names(&ladder_examples_dir()),
         cases,
