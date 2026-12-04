@@ -128,12 +128,12 @@ frames (a cord's tension and a body's pose, as float32) and from
 this file's own numbers), not from `tendon.npz` itself. The arrays it
 does not plot (the time, which is its axis, and the others) are each
 listed with the reason in the viewer's source (`ui/src/plotted.ts`),
-and a test fails on an array in neither list. A runner's three arrays are
-not in either list yet: the viewer does not read them before 1.10.0's
-viewer work (goal-v1.10.0's item 6), and until then the peer test holds
-them to this page only. A coupling's three arrays are not in either list yet either: the
-viewer reads them from 1.12.0's viewer work (goal-v1.12.0's item 5), and
-until then the peer test holds them to this page only.
+and a test fails on an array in neither list. A runner's three arrays
+(1.10.0) and a coupling's three (1.12.0) are plotted too, each per
+element and exported, from `/api/turns` (`runners=1`, `couplings=1`):
+they are in tables of their own beside that list (`RUNNER_PLOTTED` and
+`COUPLING_PLOTTED` in `ui/src/plotted.ts`), which the viewer's tests
+hold to the output crate's own lists of them.
 
 **Reading the balance.** The step is implicit (backward Euler), and an
 implicit step damps: a bounce or a swing loses a share of its energy
