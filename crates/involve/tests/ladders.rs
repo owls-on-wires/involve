@@ -1448,9 +1448,31 @@ fn invariance(case: &dyn Case) -> Vec<Row> {
     let scene = read_json(&scene_path);
     let fl = flags(name);
     let base = run(&scene_path, &fl, &format!("{name}-base"));
-    telemetry(name, "as written", &base, &[]);
+    // an invariance case that derives what its run must be (rung U.3,
+    // attempt 1's verifier's note: `coupling_arm`'s turns, -K theta and -rho
+    // K theta, were read only while it sat on RED) holds the run as written
+    // to it, each quantity within its own tolerance; a case deriving
+    // nothing (the trait's default) adds no row
+    let derived = case.derive(&scene, step_of(&scene));
+    let got = case.read(&base);
+    assert_eq!(
+        derived.len(),
+        got.len(),
+        "{name}: its read gives what its derive does"
+    );
+    let mut rows: Vec<Row> = derived
+        .iter()
+        .zip(&got)
+        .map(|(e, &g)| Row {
+            case: name,
+            quantity: format!("as written: {}", e.quantity),
+            expected: e.value,
+            got: g,
+            tol: e.tol,
+        })
+        .collect();
+    telemetry(name, "as written", &base, &rows);
     let b = bounds(&base);
-    let mut rows = Vec::new();
     for m in motions() {
         let p = write_scene(
             &moved(&scene, &m),
