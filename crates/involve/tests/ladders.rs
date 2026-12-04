@@ -10192,7 +10192,8 @@ impl Case for Parallelogram {
 /// A scissor lift laid in the plane (Q.0's row 20): n stages of arms L
 /// crossing at their middles, the base's fixed arm on the world at the
 /// origin O, its crossing arm on `Foot` (the actuator, a driven slide) s0
-/// away; W the load at the top.
+/// away; W the load at the top.  Heights are read along e2 of the loop's
+/// [`Plane`], e1 the foot's line (rung W.1).
 struct Scissor {
     n: f64,
     l: f64,
@@ -10200,26 +10201,35 @@ struct Scissor {
     w: f64,
     /// The load's body and point (its frame): the top.
     top: (String, [f64; 3]),
-    /// The base's height.
-    base: f64,
+    /// The base's hinge O, from which heights are read.
+    base: [f64; 3],
+    /// The loop's frame, e1 along the foot's line, e2 up.
+    plane: Plane,
     /// The actuator's holds: (time, travel).
     holds: Vec<(f64, f64)>,
 }
 
 impl Scissor {
     fn of(scene: &Json) -> Scissor {
-        let ps = pins(scene);
+        let ps = loop_pins(scene);
+        let u = axis_of(scene, "Foot");
+        let plane = Plane::of(&ps, u);
         let arms: Vec<&str> = ps
             .iter()
-            .flat_map(|(a, _, b, _)| [a.as_str(), b.as_str()])
+            .flat_map(|p| [p.body_a.as_str(), p.body_b.as_str()])
             .collect();
-        planar(scene, &arms);
-        planar(scene, &["Foot"]);
+        plane.holds(scene, &arms);
+        plane.holds(scene, &["Foot"]);
         // each pin joins two arms at their middles: its points L/2 from each arm's hinge, the
         // same L for every arm
         let halves: Vec<f64> = ps
             .iter()
-            .flat_map(|(a, pa, b, pb)| [norm(arm_of(scene, a, *pa)), norm(arm_of(scene, b, *pb))])
+            .flat_map(|p| {
+                [
+                    norm(arm_of(scene, &p.body_a, p.point_a)),
+                    norm(arm_of(scene, &p.body_b, p.point_b)),
+                ]
+            })
             .collect();
         let half = halves[0];
         assert!(
@@ -10227,11 +10237,6 @@ impl Scissor {
             "every arm crossed at its middle, one length: {halves:?}"
         );
         let o = origin(scene, "ArmA1");
-        let u = axis_of(scene, "Foot");
-        assert!(
-            u[2].abs() <= 1e-12,
-            "the actuator moves the foot level, along the base"
-        );
         let to_foot = sub(origin(scene, "Foot"), o);
         assert!(
             norm(cross(u, to_foot)) <= 1e-12,
@@ -10244,15 +10249,19 @@ impl Scissor {
             st(&loads[0], "body").to_string(),
             v3(path(&loads[0], &["point"])),
         );
-        let force: Vec<Vec<f64>> = arr(path(&loads[0], &["force"]))
+        let force: Vec<[f64; 3]> = arr(path(&loads[0], &["force"]))
             .iter()
-            .map(common::nums)
+            .map(|r| {
+                let r = common::nums(r);
+                [r[1], r[2], r[3]]
+            })
             .collect();
         assert!(
             force
                 .iter()
-                .all(|f| f[1..] == force[0][1..] && f[1].abs() + f[2].abs() <= 0.0),
-            "the load steady and vertical"
+                .all(|f| norm(sub(*f, force[0])) <= 0.0
+                    && norm(cross(*f, plane.e2)) <= 1e-12 * norm(*f)),
+            "the load steady and across the base, along the lift's height"
         );
         assert!(
             norm(gravity(scene)) <= 0.0,
@@ -10263,18 +10272,25 @@ impl Scissor {
             n,
             l,
             s0,
-            w: -force[0][3],
-            base: o[2],
+            w: -dot(force[0], plane.e2),
+            base: o,
+            plane,
             holds: holds(&angle_rows(scene, "Foot").expect("the actuator's table")),
             top,
         };
-        let laid = body_point(scene, &sc.top.0, sc.top.1)[2] - sc.base;
+        assert!(sc.w > 0.0, "the load presses the lift down");
+        let laid = sc.height_of(body_point(scene, &sc.top.0, sc.top.1));
         assert!(
             (laid - sc.height(0.0)).abs() <= 1e-12,
             "the load at the top: laid at {laid}, n sqrt(L^2 - s0^2) is {}",
             sc.height(0.0)
         );
         sc
+    }
+
+    /// A world point's height over the base, along e2.
+    fn height_of(&self, p: [f64; 3]) -> f64 {
+        dot(sub(p, self.base), self.plane.e2)
     }
 
     /// The height at the actuator's travel u: n sqrt(L^2 - s^2), s = s0 + u.
@@ -10291,31 +10307,39 @@ impl Scissor {
     }
 }
 
-// The proposal (the section's head): tendons.pins[] = two pins, one a stage, each joining the
-// stage's two arms at their middles (the arms' ends joined by the tree: each upper arm a hinge on
-// the lower arm of the other side); refused today naming tendons.pins (RED).
-/// Q.0's row 20 (rung Q.3), "a scissor lift": n stages of two arms of length
-/// L crossing at their middles; the first stage's arms hinge on the world at
-/// O and on `Foot`, a slide on the base's line driven by an angle table
-/// (the actuator, in metres), s0 from O; each upper arm hinges on the lower
-/// arm's top of the other side, and a pin joins each stage's two arms where
-/// they cross.  All read from the scene: n = 2 (its pins), L = 0.1 (twice
-/// each pin's reach from its arm's hinge), s0 = 0.06.  At the actuator's
-/// travel u the span is s = s0 + u and
+// goal-v1.13.0's fields (rung W.1): tendons.pins[] = two pins, one a stage ("stage_1",
+// "stage_2"), each joining the stage's two arms at their middles with its axis [0, -1, 0] (the
+// arms' ends joined by the tree: each upper arm a hinge on the lower arm of the other side);
+// refused today naming tendons.pins (RED).
+/// Q.0's row 20 (rung Q.3; rung W.1 to W.0's derivation), "a scissor lift":
+/// n stages of two arms of length L crossing at their middles; the first
+/// stage's arms hinge on the world at O and on `Foot`, a slide on the
+/// base's line driven by an angle table (the actuator, in metres), s0 from
+/// O; each upper arm hinges on the lower arm's top of the other side, and a
+/// pin joins each stage's two arms where they cross (`stage_1`, `stage_2`:
+/// two loops, two rows each).  All read from the scene: n = 2 (its pins), L
+/// = 0.1 (twice each pin's reach from its arm's hinge), s0 = 0.06.  At the
+/// actuator's travel u the span is s = s0 + u and
 ///
 ///   the height of the top = n sqrt(L^2 - s^2),
 ///   the actuator's force = W n s / sqrt(L^2 - s^2)
 ///
 /// (by virtual work: W dH = F ds, the arms massless and no gravity, W = 5 N
-/// at the top).  Read at the table's three holds, u = 0, 0.01 and 0.02 m:
-/// 0.16, 0.142829 and 0.12 m; 7.5, 9.80196 and 13.3333 N (Q.0's 0.16 and
-/// 0.12 m, 7.5 and 13.3333 N at s = 0.06 and 0.08).  The height falls as
-/// the actuator spreads the foot: the lift's whole stroke is the arms'
-/// angle, and the force grows as the arms lie down.
+/// at the top, its height read along the loop's plane normal to the foot's
+/// line).  Read at the table's three holds, u = 0, 0.01 and 0.02 m: 0.16,
+/// 0.142829 and 0.12 m; 7.5, 9.80196 and 13.3333 N (W.0-derive's section 6
+/// gives the same force from the pins' static multipliers, `J_f^T lam = -Q_f`,
+/// to 1e-9 of it: the loop's force path is the virtual work's).  The height
+/// falls as the actuator spreads the foot: the lift's whole stroke is the
+/// arms' angle, and the force grows as the arms lie down.  The free
+/// Jacobian (four hinges, four rows) is least at the last hold, 0.1039
+/// against `sqrt(eps_p / L)` = 2.84e-3 over the span L = 0.1237 m (W.0's
+/// section 8, by its probe: a 4 x 4 has no closed form the derive could
+/// hold, so this one is the design check's to compute, rung W.1's report).
 ///
-/// Static: the drive holds the loop still at each hold, so the force is the
-/// static one; the height held as [`CrankSlider`]'s place, the force within
-/// `newton_tol`.  Red until the closed loop runs (`RED`).
+/// Static (step-free): the drive holds the loop still at each hold, so the
+/// force is the static one; the height held as [`CrankSlider`]'s place,
+/// the force within `newton_tol`.  Red until the closed loop runs (`RED`).
 struct ScissorLift;
 
 impl Case for ScissorLift {
@@ -10359,7 +10383,7 @@ impl Case for ScissorLift {
             .flat_map(|&(t, _)| {
                 let i = frame_at(out, t);
                 [
-                    point_at(out, &s.top.0, s.top.1, i)[2] - s.base,
+                    s.height_of(point_at(out, &s.top.0, s.top.1, i)),
                     drive[i].abs(),
                 ]
             })
@@ -17395,7 +17419,7 @@ fn a_law_s_profile_is_its_table_s_hermite() {
 /// did) fails here, by case and quantity, before the green rung meets it.
 #[test]
 fn the_red_loop_cases_derive_the_same_moved() {
-    let loops = ["fourbar", "crank_slider", "parallelogram"];
+    let loops = ["fourbar", "crank_slider", "parallelogram", "scissor_lift"];
     for name in loops {
         let case = CASES
             .iter()

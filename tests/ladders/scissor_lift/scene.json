@@ -15,8 +15,8 @@
  "tendons": {
   "cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05, "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}, {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
   "pins": [
-   {"body_a": "ArmA1", "point_a": [0.03, 0, 0.04000000000000001], "body_b": "ArmB1", "point_b": [-0.03, 0, 0.04000000000000001]},
-   {"body_a": "ArmA2", "point_a": [0.03, 0, 0.04000000000000001], "body_b": "ArmB2", "point_b": [-0.03, 0, 0.04000000000000001]}
+   {"name": "stage_1", "body_a": "ArmA1", "point_a": [0.03, 0, 0.04000000000000001], "body_b": "ArmB1", "point_b": [-0.03, 0, 0.04000000000000001], "axis": [0, -1, 0]},
+   {"name": "stage_2", "body_a": "ArmA2", "point_a": [0.03, 0, 0.04000000000000001], "body_b": "ArmB2", "point_b": [-0.03, 0, 0.04000000000000001], "axis": [0, -1, 0]}
   ],
   "settings": {"step": 0.0005}
  }
