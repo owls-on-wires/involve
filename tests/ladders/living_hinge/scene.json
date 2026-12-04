@@ -1,0 +1,18 @@
+{
+ "involve_scene": 3,
+ "bodies": [
+  {"name": "Base", "kind": "fixed"},
+  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+  {"name": "Flap", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.002, "com": [0.015, 0, 0],
+   "inertia": [[1e-9, 0, 0], [0, 1e-8, 0], [0, 0, 1e-8]]}
+ ],
+ "drives": [{"body": "Flap", "type": "motor", "stall_torque": 0.015, "noload_speed": 10, "duty": [[0, 1], [0.5, 1]]}],
+ "scenario": {"gravity": [0, 0, 0], "duration": 0.5, "output_rate": 100},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05, "nodes": [{"type": "end", "body": "Base", "point": [0, 0, 0.1]}, {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
+  "springs": [{"name": "flexure", "joint": "Flap",
+               "flexure": {"modulus": 1.5e9, "width": 0.01, "thickness": 0.0005, "length": 0.002}}],
+  "settings": {"step": 0.0005}
+ }
+}
