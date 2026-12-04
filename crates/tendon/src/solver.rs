@@ -297,7 +297,7 @@ pub struct Eval {
     /// The loss block the evaluation was made at (rung U.4): each lossy
     /// coupling's friction force (`Model::lossy`'s order), on a's
     /// coordinate, or on b's where a is given at the step
-    /// ([`Solver::loss_coord`]); in `qtot`.  Empty where every mesh is ideal.
+    /// (`Solver::loss_coord`); in `qtot`.  Empty where every mesh is ideal.
     pub fl: Vec<f64>,
     /// d(cords' force)/d(runner block), nq x nr (rung K.3); empty without
     /// a runner.
