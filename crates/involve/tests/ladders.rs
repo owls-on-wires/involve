@@ -6817,8 +6817,8 @@ impl Case for DrawerSlide {
 /// `M_f` (`th_n` + `th_(n+1)`), whose one root in (0, `th_n`) is bisected (the
 /// left side's excess over the right is increasing there).  The case holds
 /// the first three turns, read as the swing's extremes.  The small-angle
-/// check: the same recurrence from a small amplitude, 8 `M_f` / (m g c) (two
-/// half swings before it sticks), loses 4 `M_f` / (m g c) a period, to within
+/// check: the same recurrence from a small amplitude, 8 `M_f` / (m g c), loses
+/// 4 `M_f` / (m g c) over its first two half swings, a period, to within
 /// a share of the amplitude squared (cos's quartic term, asserted under
 /// th^2 / 4); at the scene's release the loss a period is larger (the
 /// swing is not small), so the exact roots are what is held.
