@@ -986,32 +986,9 @@ fn hinge_terms(out: &Out, name: &str) -> (f64, f64, f64) {
     );
     let o = b.get("position").map_or([0.0; 3], v3);
     let a = axis_of(sc, name);
-    let turn = body_turn(b);
-    let m = mass(sc, name);
-    let com = add(o, qrot(turn, b.get("com").map_or([0.0; 3], v3)));
-    let ab = qrot(qinv(turn), a);
-    let i_body = b.get("inertia").map_or(vec![0.0; 9], |x| {
-        let n: Vec<f64> = match x {
-            Json::Array(rows) if rows.iter().all(|r| matches!(r, Json::Array(_))) => {
-                rows.iter().flat_map(common::nums).collect()
-            }
-            other => common::nums(other),
-        };
-        assert_eq!(n.len(), 9, "{name}: an inertia is 3x3");
-        n
-    });
-    let mut iab = 0.0;
-    for r in 0..3 {
-        for c in 0..3 {
-            iab += ab[r] * i_body[r * 3 + c] * ab[c];
-        }
-    }
+    let com = add(o, qrot(body_turn(b), b.get("com").map_or([0.0; 3], v3)));
     let off = |p: [f64; 3]| norm(cross(sub(p, o), a));
-    let inertia = iab + m * off(com).powi(2);
-    assert!(
-        inertia > 0.0,
-        "{name}: no inertia about its axis (the binary refuses it)"
-    );
+    let inertia = hinge_inertia(sc, name);
     // the cords' points: an end's or a via's one point each, in the nodes' order (trajectory.npz's
     // `x`), so a node's index is its point's, offset by the cords before it
     let (shape, x) = &out.traj["x"];
@@ -1330,6 +1307,45 @@ fn invariance(case: &dyn Case) -> Vec<Row> {
 
 /// The world position of a node's `point` on its body (the body's
 /// `position` and `quaternion`, identity when left out).
+/// A hinge's inertia about its axis (kg m^2): `a_b^T I a_b + m d^2`, as
+/// [`hinge_terms`]'s doc derives it (rung E.1; a function of its own since
+/// rung Q.1, whose pendulum and lid read it from the scene alone).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's quantities, named as in the doc"
+)]
+fn hinge_inertia(sc: &Json, name: &str) -> f64 {
+    let b = body(sc, name);
+    let o = b.get("position").map_or([0.0; 3], v3);
+    let a = axis_of(sc, name);
+    let turn = body_turn(b);
+    let m = mass(sc, name);
+    let com = add(o, qrot(turn, b.get("com").map_or([0.0; 3], v3)));
+    let ab = qrot(qinv(turn), a);
+    let i_body = b.get("inertia").map_or(vec![0.0; 9], |x| {
+        let n: Vec<f64> = match x {
+            Json::Array(rows) if rows.iter().all(|r| matches!(r, Json::Array(_))) => {
+                rows.iter().flat_map(common::nums).collect()
+            }
+            other => common::nums(other),
+        };
+        assert_eq!(n.len(), 9, "{name}: an inertia is 3x3");
+        n
+    });
+    let mut iab = 0.0;
+    for r in 0..3 {
+        for c in 0..3 {
+            iab += ab[r] * i_body[r * 3 + c] * ab[c];
+        }
+    }
+    let inertia = iab + m * norm(cross(sub(com, o), a)).powi(2);
+    assert!(
+        inertia > 0.0,
+        "{name}: no inertia about its axis (the binary refuses it)"
+    );
+    inertia
+}
+
 fn node_world(scene: &Json, node: &Json) -> [f64; 3] {
     let b = body(scene, st(node, "body"));
     let pos = b.get("position").map_or([0.0; 3], v3);
