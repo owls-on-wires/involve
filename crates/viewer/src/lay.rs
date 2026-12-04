@@ -703,6 +703,177 @@ pub fn twists_json(sc: &Scene, cap: usize) -> Result<Json, TooManyTwists> {
     ))
 }
 
+/// A couplings' answer past its cap (rung U.6, [`couplings_json`]): the
+/// scene's couplings, the values their answer would hold, and the cap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooManyCouplings {
+    /// The scene's couplings.
+    pub couplings: usize,
+    /// The values (numbers, names and nulls) their answer would hold.
+    pub values: usize,
+    /// The most an answer may hold.
+    pub cap: usize,
+}
+
+/// A coupled body's joint as the tendon mode moves it (`Model::new`'s
+/// reading of its kind: a `driven` body is a hinge), its frame at the
+/// scene's pose, or `None` for a body with no joint coordinate (a `fixed`
+/// or `free` one, which the scene's reader refuses on a coupling: this is
+/// the viewer not trusting it) or whose frame cannot be built.
+fn coupled_frame(sc: &Scene, name: &str) -> Option<Frame> {
+    use involve_scene::Kind;
+    let b = sc.body(name)?;
+    let joint = match b.kind {
+        Kind::Slide => Joint::Slide,
+        Kind::Hinge | Kind::Driven => Joint::Hinge,
+        Kind::Fixed | Kind::Free => return None,
+    };
+    Frame::new(joint, b.position, b.quaternion, b.axis, Some(0)).ok()
+}
+
+/// One side's pitch geometry in its body's own frame (rung U.6; the
+/// owner's ruling 2 (a) on goal-v1.12.0): `{axis, point}`, the joint's unit
+/// axis and a point of its pitch circle's centre (a hinge) or of its pitch
+/// line (a slide), from `own` and the other side's frame `other` at the
+/// scene's pose, as `Model::new` reads the mesh (U.3's `coupling_ratio`:
+/// every length the scene's pose's, q = 0).  `first` is whether `own` is
+/// `body_a`.
+///
+/// - A hinge's centre lies on its axis, in the mesh's plane: across its
+///   axis through the other body's position when the other is a slide (a
+///   rack's pinion: the slide's position lies on its pitch line) or when it
+///   is `body_a` of two hinges; `body_b` of two hinges its own position
+///   (the plane through it across `body_a`'s axis is the mesh's).
+/// - A rack's slide (the other a hinge): the pitch line's point nearest the
+///   pinion's axis, `p_s - ((p_s - p_h) . e_s) e_s`.
+/// - A slide coupled to a slide: its own position.
+fn pitch_json(own: &Frame, other: &Frame, first: bool) -> Json {
+    use involve_geom::num::{add, dot, matvec, scale, sub, transpose};
+    let world = match (own.joint, other.joint) {
+        // a rack's pinion, or body_a of two hinges
+        (Joint::Hinge, o) if o == Joint::Slide || first => add(
+            own.p0,
+            scale(dot(sub(other.p0, own.p0), own.axis), own.axis),
+        ),
+        (Joint::Slide, Joint::Hinge) => sub(
+            own.p0,
+            scale(dot(sub(own.p0, other.p0), own.axis), own.axis),
+        ),
+        _ => own.p0,
+    };
+    let rt = transpose(&own.r0);
+    Json::Object(vec![
+        ("axis".into(), vec3(matvec(&rt, own.axis))),
+        ("point".into(), vec3(matvec(&rt, sub(world, own.p0)))),
+    ])
+}
+
+/// `/api/nodes`' `couplings` (rung U.6, goal-v1.12.0's item 5, its server
+/// half; `ui/PROTOCOL.md` has the fields): every coupling of the scene's
+/// `tendons.couplings` in its order (an empty list for a scene with none,
+/// or with no `tendons`), each with its two bodies by name and index and
+/// their joints (`hinge` or `slide`: a `driven` body is a hinge; null for a
+/// body with none), its `ratio` (`q_b` per `q_a`, signed, as the run reads
+/// it: the model's own `rho`, a rack's and an internal mesh's sign from the
+/// pose; where the tendon model refuses the scene, a typed `ratio` as
+/// written and null for one the pitch radii give), its `efficiency` and
+/// `backlash` as the scene gives them (their defaults 1 and 0 where it
+/// leaves them out), its `pitch_radius_a` and `pitch_radius_b` as the scene
+/// gives them (null where it gives none) and each side's pitch geometry in
+/// its body's frame (`pitch_a`, `pitch_b`: [`pitch_json`]; null for a body
+/// whose frame cannot be built): what the app draws a coupling's pitch
+/// circles, or a rack's pitch line, from and names it with.
+///
+/// # Errors
+///
+/// The answer would hold more than `cap` values (its leaves, counted on
+/// the answer as built): the format sets no count of couplings, and a
+/// scene file's size is not bounded, so the answer is.  Counted before the
+/// model is built, which a refused answer never pays.
+pub fn couplings_json(sc: &Scene, cap: usize) -> Result<Json, TooManyCouplings> {
+    use involve_scene::tendons::CouplingRatio;
+    let Some(td) = sc.tendons.as_ref().filter(|t| !t.couplings.is_empty()) else {
+        return Ok(Json::Array(Vec::new()));
+    };
+    let body_index = |name: &str| {
+        sc.bodies
+            .iter()
+            .position(|b| b.name == name)
+            .map_or(Json::Null, |i| Json::Int(i64::try_from(i).unwrap_or(-1)))
+    };
+    let num = |v: Option<f64>| v.map_or(Json::Null, Json::Float);
+    let joint = |f: Option<&Frame>| match f.map(|f| f.joint) {
+        Some(Joint::Hinge) => Json::Str("hinge".into()),
+        Some(Joint::Slide) => Json::Str("slide".into()),
+        _ => Json::Null,
+    };
+    // each coupling with its ratio left as typed (or null) until the count
+    // is known
+    let mut out: Vec<Vec<(String, Json)>> = td
+        .couplings
+        .iter()
+        .map(|c| {
+            let fa = coupled_frame(sc, &c.body_a);
+            let fb = coupled_frame(sc, &c.body_b);
+            let (ratio, ra, rb) = match c.ratio {
+                CouplingRatio::Given(r) => (Some(r), None, None),
+                CouplingRatio::Radii { a, b } => (None, a, b),
+            };
+            let pitch = |own: Option<&Frame>, other: Option<&Frame>, first: bool| match (own, other)
+            {
+                (Some(o), Some(t)) => pitch_json(o, t, first),
+                _ => Json::Null,
+            };
+            vec![
+                ("name".into(), Json::Str(c.name.clone())),
+                ("body_a".into(), Json::Str(c.body_a.clone())),
+                ("body_a_index".into(), body_index(&c.body_a)),
+                ("joint_a".into(), joint(fa.as_ref())),
+                ("body_b".into(), Json::Str(c.body_b.clone())),
+                ("body_b_index".into(), body_index(&c.body_b)),
+                ("joint_b".into(), joint(fb.as_ref())),
+                ("ratio".into(), num(ratio)),
+                ("efficiency".into(), Json::Float(c.efficiency)),
+                ("backlash".into(), Json::Float(c.backlash)),
+                ("pitch_radius_a".into(), num(ra)),
+                ("pitch_radius_b".into(), num(rb)),
+                ("pitch_a".into(), pitch(fa.as_ref(), fb.as_ref(), true)),
+                ("pitch_b".into(), pitch(fb.as_ref(), fa.as_ref(), false)),
+            ]
+        })
+        .collect();
+    let held: usize = out
+        .iter()
+        .flat_map(|o| o.iter().map(|(_, v)| values(v)))
+        .sum();
+    if held > cap {
+        return Err(TooManyCouplings {
+            couplings: out.len(),
+            values: held,
+            cap,
+        });
+    }
+    // the ratio as the run reads it: the model's own rho (U.3), matched by
+    // name; where the model refuses the scene the typed ratio stays
+    if let Ok(md) = involve_tendon::Model::new(sc, None) {
+        for o in &mut out {
+            let name = match o.first() {
+                Some((_, Json::Str(n))) => n.clone(),
+                _ => continue,
+            };
+            let Some(c) = md.couplings.iter().find(|c| c.name == name) else {
+                continue;
+            };
+            for (k, v) in o.iter_mut() {
+                if k == "ratio" {
+                    *v = Json::Float(c.rho);
+                }
+            }
+        }
+    }
+    Ok(Json::Array(out.into_iter().map(Json::Object).collect()))
+}
+
 /// A polyline as the summary's `route`: `[[x, y, z], ...]`.
 #[must_use]
 pub fn route_json(pts: &[V3]) -> Json {

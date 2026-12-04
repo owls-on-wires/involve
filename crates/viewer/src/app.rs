@@ -18,14 +18,16 @@
 //!                                        &springs=1 the springs (rung E.3), &looks=1 with
 //!                                        it their sizes and colours (rung F.4); &twists=1
 //!                                        the twisted segments (rung J.5); a runner as one,
-//!                                        with its guide, and bears_on (rung K.7)
+//!                                        with its guide, and bears_on (rung K.7);
+//!                                        &couplings=1 the couplings (rung U.6)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
 //!                                        from tendon.npz (rung N.3); &joints=1 adds each
 //!                                        joint's drive and each stop's force (rung N.6);
 //!                                        &springs=1 each spring's force and length (F.4);
 //!                                        &twists=1 each twisted segment's angle and length (J.5);
 //!                                        &runners=1 each runner's place, normal force and
-//!                                        friction (K.7)
+//!                                        friction (K.7); &couplings=1 each coupling's
+//!                                        force, d and loss (U.6)
 //! GET /api/status                        the server's bounds and load (rung V.5)
 //! GET /                                  the web app (compiled in), if built
 //! ```
@@ -73,7 +75,7 @@ use crate::meshes::{
 use crate::paths::{Refused, check, relpath, text};
 use crate::py::{pydantic_int, str_repr};
 use crate::traj::{TrajectoryError, TrajectoryView};
-use crate::turns::{Joints, Rates, Runners, Springs, TENDON, Turns, TurnsError, Twists};
+use crate::turns::{Couplings, Joints, Rates, Runners, Springs, TENDON, Turns, TurnsError, Twists};
 
 /// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
 /// (the app reads them from the summary).  Fixed parts recede (grey), the
@@ -240,9 +242,21 @@ struct Joined {
     /// `&springs=1` (rung F.4) and `&twists=1` (rung J.5): each spring's
     /// force and length, each twisted segment's angle and length.
     items: Items,
+    /// `&runners=1` (rung K.7) and `&couplings=1` (rung U.6).
+    solved: Solved,
+}
+
+/// The series of the solver's own unknowns `/api/turns` adds after the
+/// scene's items, each a last field (`runners`, then `couplings`): a struct
+/// of their own so a call site names them.
+#[derive(Clone, Copy, Debug)]
+struct Solved {
     /// `&runners=1` (rung K.7): each runner's place, normal force and
-    /// friction (the last field, after `twists`).
+    /// friction (after `twists`).
     runners: bool,
+    /// `&couplings=1` (rung U.6): each coupling's force, d and loss (after
+    /// `runners`).
+    couplings: bool,
 }
 
 /// The scene's items an answer adds after its cords' own, each a last
@@ -270,6 +284,7 @@ pub struct App {
     springs: Mutex<Lru<FileKey, Arc<Springs>>>,
     twists: Mutex<Lru<FileKey, Arc<Twists>>>,
     runners: Mutex<Lru<FileKey, Arc<Runners>>>,
+    couplings: Mutex<Lru<FileKey, Arc<Couplings>>>,
     scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
     containers: Mutex<Lru<FileKey, Arc<Container>>>,
     meshes: MeshCache,
@@ -542,6 +557,10 @@ impl App {
                 items: Vec::new(),
                 cap: VIEWS_KEPT,
             }),
+            couplings: Mutex::new(Lru {
+                items: Vec::new(),
+                cap: VIEWS_KEPT,
+            }),
             scenes: Mutex::new(Lru {
                 items: Vec::new(),
                 cap: SCENES_KEPT,
@@ -624,6 +643,7 @@ impl App {
                     ("springs", Some(0)),
                     ("looks", Some(0)),
                     ("twists", Some(0)),
+                    ("couplings", Some(0)),
                 ],
                 |s, run, ints| {
                     let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
@@ -635,6 +655,7 @@ impl App {
                             springs: on(1),
                             twists: on(3),
                         },
+                        on(4),
                     )
                 },
             ),
@@ -648,6 +669,7 @@ impl App {
                     ("springs", Some(0)),
                     ("twists", Some(0)),
                     ("runners", Some(0)),
+                    ("couplings", Some(0)),
                 ],
                 |s, run, ints| {
                     let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
@@ -662,7 +684,10 @@ impl App {
                                 springs: on(4),
                                 twists: on(5),
                             },
-                            runners: on(6),
+                            solved: Solved {
+                                runners: on(6),
+                                couplings: on(7),
+                            },
                         },
                     )
                 },
@@ -1673,7 +1698,15 @@ impl App {
     /// segment is in `twists`, and each runner and twisted segment gives
     /// its `bears_on` when the scene names one anywhere: all of it only in
     /// a scene that has them, so every other answer is what it was.
-    fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items) -> R<Reply> {
+    ///
+    /// `couplings` (rung U.6, 1.12.0, `&couplings=1`, read as `bends` is)
+    /// adds a last field, `couplings` (after `twists` when both are asked):
+    /// the scene's couplings with their bodies, joints, ratio as the run
+    /// reads it, efficiency, backlash, pitch radii and each side's pitch
+    /// geometry in its body's frame ([`crate::lay::couplings_json`]), what
+    /// the app draws a coupling's pitch circles from; bounded as the
+    /// springs are; without it the answer is byte for byte what it was.
+    fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items, couplings: bool) -> R<Reply> {
         let Items { springs, twists } = items;
         let Some(sc) = self.scene_of(r)? else {
             return Err(Stop(Reply::detail(
@@ -1723,6 +1756,23 @@ impl App {
             })?;
             o.push(("twists".into(), list));
         }
+        if couplings && let Json::Object(o) = &mut j {
+            // the ratio is the model's (Model::new): the answer's time is
+            // checked before it
+            on_time(&r.id)?;
+            // bounded as the springs are (TURNS_VALUES_MAX values an answer)
+            let list = crate::lay::couplings_json(&sc, TURNS_VALUES_MAX).map_err(|e| {
+                Stop(Reply::detail(
+                    422,
+                    format!(
+                        "{}: couplings: its {} couplings take {} values to answer, more than \
+                         the viewer's {} (ask without couplings)",
+                        r.id, e.couplings, e.values, e.cap
+                    ),
+                ))
+            })?;
+            o.push(("couplings".into(), list));
+        }
         Ok(Reply::json(200, &j))
     }
 
@@ -1759,12 +1809,18 @@ impl App {
     /// ([`Runners`], matched by `meta.runners`, a mismatch refused naming
     /// the file), counted in the frames' values; without it the answer is
     /// what it was, byte for byte.
+    ///
+    /// `couplings` (rung U.6, 1.12.0, `&couplings=1`) adds `couplings`
+    /// after them, each coupling's transmitted force or torque, its `d` and
+    /// its loss ([`Couplings`], matched by `meta.couplings`, a mismatch
+    /// refused naming the file), counted in the frames' values; without it
+    /// the answer is what it was, byte for byte.
     fn turns(&self, r: &Run, start: usize, count: Option<usize>, with: Joined) -> R<Reply> {
         let Joined {
             joints,
             rates,
             items: Items { springs, twists },
-            runners,
+            solved: Solved { runners, couplings },
         } = with;
         let v = self.view_of(r)?;
         let frames = v.len();
@@ -1822,13 +1878,21 @@ impl App {
         } else {
             None
         };
+        let co = if couplings {
+            Some(self.tendon_cached(r, &self.couplings, |src, label| {
+                Couplings::read(src, label, &sc, frames)
+            })?)
+        } else {
+            None
+        };
         on_time(&r.id)?;
         let per = t.per_frame()
             + j.as_ref().map_or(0, |j| j.per_frame())
             + v.as_ref().map_or(0, |v| v.per_frame())
             + sp.as_ref().map_or(0, |s| s.per_frame())
             + tw.as_ref().map_or(0, |t| t.per_frame())
-            + ru.as_ref().map_or(0, |r| r.per_frame());
+            + ru.as_ref().map_or(0, |r| r.per_frame())
+            + co.as_ref().map_or(0, |c| c.per_frame());
         let cap = (TURNS_VALUES_MAX / per.max(1)).max(1);
         let count = count.unwrap_or(cap).min(cap);
         let mut body = t.json(start, count);
@@ -1849,6 +1913,11 @@ impl App {
         // segments when both are asked
         if let (Some(ru), Json::Object(items)) = (&ru, &mut body) {
             items.push(("runners".into(), ru.json(start, count)));
+        }
+        // rung U.6: the couplings' series, the last field, after the
+        // runners when both are asked
+        if let (Some(co), Json::Object(items)) = (&co, &mut body) {
+            items.push(("couplings".into(), co.json(start, count)));
         }
         Ok(Reply::json(200, &body))
     }

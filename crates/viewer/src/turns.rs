@@ -748,6 +748,16 @@ const RUNNER_PAIR: Pair = Pair {
     arrays: &["runner_z", "runner_friction", "runner_normal"],
 };
 
+/// The couplings' columns (rung U.6, goal-v1.12.0's item 5):
+/// tendon.npz's `COUPLING_FIELDS` (rung U.5, `crates/output/src/tendon.rs`),
+/// in the file's order.
+const COUPLING_PAIR: Pair = Pair {
+    key: "couplings",
+    noun: "couplings",
+    what: "force, d and loss",
+    arrays: &["coupling_force", "coupling_d", "coupling_loss"],
+};
+
 /// Float64 arrays of frames x items from a run's `tendon.npz`, their
 /// columns named by `meta.<key>`, which must be `want` (the scene's items
 /// in order) - the springs' reader of rung F.4, shared by the twisted
@@ -1064,6 +1074,120 @@ impl Runners {
                 ("normal", &self.normal),
                 ("friction", &self.friction),
             ],
+            start,
+            count,
+        )
+    }
+}
+
+/// Each coupling's transmitted force, relative coordinate and loss, frame
+/// by frame, from a run's `tendon.npz` (`coupling_force`, `coupling_d` and
+/// `coupling_loss`, frames x `meta.couplings`; `docs/outputs.md`, rung
+/// U.5) - what `/api/turns?couplings=1` adds as its last field (rung U.6,
+/// goal-v1.12.0's item 5, its server half): the app names a coupling
+/// under the pointer with its torque and its band state, and plots and
+/// exports the three.
+///
+/// **Why from this file.**  The multiplier is the solver's unknown (no
+/// pose gives it), `d` is read against the band's centre at the lay (the
+/// solver's own, the owner's ruling 3 (a)), and the loss is the energy
+/// record's booking; the app shows the solver's numbers, never a second
+/// reckoning.  Nothing is added to any file (ground rule 1).
+///
+/// **What is checked.**  As [`Springs::read`]: `meta.couplings` must be
+/// the scene's `tendons.couplings` by name in order, so a torque is never
+/// shown on the wrong mesh; a run with none writes neither the arrays nor
+/// `meta.couplings` (U.5); the shapes are checked from the headers before
+/// any data is read, and the three arrays within
+/// [`crate::config::VIEW_FIELDS_MAX`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Couplings {
+    /// The number of frames.
+    pub frames: usize,
+    /// The couplings (`meta.couplings`, the scene's order).
+    pub names: Vec<String>,
+    /// Each one's multiplier lam: the force (N, a slide `body_b`) or torque
+    /// (N m, a hinge `body_b`) its mesh holds `body_b` by, frames x
+    /// couplings.
+    pub force: Vec<f64>,
+    /// Each one's relative coordinate `q_b - ratio q_a` less its value at
+    /// the lay (`body_b`'s units), frames x couplings.
+    pub d: Vec<f64>,
+    /// The energy each one's loss has taken since t = 0 (J), frames x
+    /// couplings.
+    pub loss: Vec<f64>,
+}
+
+impl Couplings {
+    /// Reads the couplings' series of a run of `scene` from its
+    /// `tendon.npz`, which must hold `frames` frames (the trajectory's).
+    ///
+    /// # Errors
+    ///
+    /// As [`Turns::read`]; or `meta.couplings` is not the scene's
+    /// couplings.
+    pub fn read(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+    ) -> Result<Couplings, TurnsError> {
+        Self::read_within(src, label, scene, frames, crate::config::VIEW_FIELDS_MAX)
+    }
+
+    /// [`Couplings::read`] with the bytes the three arrays may take given,
+    /// so the bound is tested at its edge without a file of its size.
+    ///
+    /// # Errors
+    ///
+    /// As [`Couplings::read`], `max` in place of the viewer's bound.
+    pub fn read_within(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+        max: u64,
+    ) -> Result<Couplings, TurnsError> {
+        // the writer's names (`tendon_meta`, U.5): each coupling's `name`,
+        // the scene's order
+        let want: Vec<String> = scene
+            .tendons
+            .as_ref()
+            .map_or(&[][..], |t| t.couplings.as_slice())
+            .iter()
+            .map(|c| c.name.clone())
+            .collect();
+        let mut cols = pair_read(src, label, frames, max, &want, &COUPLING_PAIR)?;
+        // COUPLING_PAIR's order: force, d, loss
+        let loss = cols.cols.pop().unwrap_or_default();
+        let d = cols.cols.pop().unwrap_or_default();
+        let force = cols.cols.pop().unwrap_or_default();
+        Ok(Couplings {
+            frames,
+            names: cols.names,
+            force,
+            d,
+            loss,
+        })
+    }
+
+    /// The numbers one frame takes in an answer (a force, a d and a loss a
+    /// coupling).
+    #[must_use]
+    pub fn per_frame(&self) -> usize {
+        COUPLING_PAIR.arrays.len() * self.names.len()
+    }
+
+    /// `/api/turns?couplings=1`'s `couplings` for frames `start .. start +
+    /// count` (clamped to the run): `[{name, force, d, loss}]`, each a
+    /// value a frame (null for one not finite, which the solver does not
+    /// write).
+    #[must_use]
+    pub fn json(&self, start: usize, count: usize) -> Json {
+        pair_json(
+            &self.names,
+            self.frames,
+            &[("force", &self.force), ("d", &self.d), ("loss", &self.loss)],
             start,
             count,
         )

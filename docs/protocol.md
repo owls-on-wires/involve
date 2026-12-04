@@ -61,8 +61,8 @@ listed.
 | `GET /api/mesh?run=ID&body=NAME&faces=B` | the body's mesh (`IVM1`, below) at no more than B faces (default `display_faces`, 50 000; `0` = as written), header `X-Involve-Faces` |
 | `GET /api/events?run=ID[&cords=1]` | `{events: [{t, kind, cable, body, where, values: {k: v}}]}` from events.csv. `cords=1` (rung M.4a, an addition within protocol 1) adds a last field to each event, `cord`: the tendon cord its `where` names (the first of `where`'s parts that is one of the scene's `tendons.cables`), or null. A tendon run's cords are not the scene's top-level `cables`, so its events' `cable` is null and the cord was left in `where` for the app to find; `cable` keeps that meaning. `cords` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `cords=0`, the answer is byte for byte what it was. Bounded as the plain answer is (events.csv at most 64 MiB) |
 | `GET /api/summary?run=ID` | summary.md, text |
-| `GET /api/nodes?run=ID&bends=1[&springs=1][&looks=1][&twists=1]` | the scene's tendon cords with their nodes, each in its body's frame (below) - an addition within protocol 1 (rung N.4); `bends=1` adds each via's `bend_radius` (rung N.3; without it, or with `bends=0`, the answer is N.4's byte for byte). `springs=1` (rung E.3, an addition within protocol 1) adds a last field, `springs`: the scene's linear springs (`tendons.springs`) with their ends, stiffness, damping, travel and rest length at the lay (below). `springs` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `springs=0`, the answer is byte for byte what it was. Bounded as the turns are: the springs' answer holds at most 1,048,576 values (each number, name and null of it), and a scene whose springs would take more (the format sets no count of springs, and a loose scene file's size is not bounded) is 422 naming `springs`, its count of springs, the values and the cap; asked without `springs` it answers as before. `looks=1` with `springs=1` (rung F.4, 1.7.0, an addition within protocol 1) adds to each spring, after `max_length`, the scene's `diameter`, `wire_diameter`, `turns` and `color` (each null where the scene leaves it out), counted in the same cap; `looks` is read as `bends` is (422 naming it otherwise); without it, with `looks=0`, or without `springs` (there is then no spring to add them to), the answer is byte for byte what it was. `twists=1` (rung J.5, 1.9.0, an addition within protocol 1) adds a last field, `twists` (after `springs` when both are asked): the scene's twisted segments with their cords, bodies, surface, laid turns, `max_stretch`, rest length at the lay and their cord's colour (below); read as `bends` is (422 naming `twists` otherwise); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `twists`, its count of twisted segments, the values and the cap; without it, or with `twists=0`, the answer is byte for byte what it was. Since rung K.7 (1.10.0, an addition within protocol 1) a `runner` node answers as one, with its guide and its laid place, `twists` lists a sleeve's every twisted segment, and a runner and a twisted segment give their `bears_on`, each only in a scene that has them (below): every other scene's answer is byte for byte what it was |
-| `GET /api/turns?run=ID&start=I&count=N[&joints=1][&springs=1][&twists=1][&runners=1]` | each tendon cord's wrap angles and drums' wound lengths for frames I .. I+N-1, read from the run's `tendon.npz` (below) - an addition within protocol 1 (rung N.3); `count` defaults to, and is capped at, as many frames as fit in 1,048,576 values (clamped to the run; with `joints=1` the joints' values count too); 416 if I is past the end; 404 for a scene alone or a run with no `tendon.npz`; 422 naming the file if it is not a tendon.npz of this scene's cords. `joints=1` (rung N.6) adds each moving body's drive and each stop's force over the same frames (below); `joints` is read as `bends` is, a whole number with any value above 0 meaning 1 (422 naming it if it is not a whole number 0 or more: `-1`, `x`, empty); 422 naming the file if the file's `dofs` and `stops` are not the scene's joints. Without it the answer is byte for byte what it was. `rates=1` with `joints=1` (rung M.6) adds each moving body's `rate` (below), read as `joints` is and refused by name as it is; its values count toward the cap too; without it, or without `joints`, the answer is byte for byte what it was. `springs=1` (rung F.4, 1.7.0) adds a last field, `springs`: each linear spring's force and length over the same frames, from the file's `spring_force` and `spring_length` (below), after `joints` when both are asked; read as `joints` is and refused by name as it is (422 naming `springs`); 422 naming the file if its `meta.springs` are not the scene's springs; its values (two a spring a frame) count toward the cap; without it, or with `springs=0`, the answer is byte for byte what it was. `twists=1` (rung J.5, 1.9.0) adds a last field, `twists`: each twisted segment's twist angle and helix length over the same frames, from the file's `twist_angle` and `twist_length` (below), after `springs` when both are asked; read as `joints` is and refused by name as it is (422 naming `twists`); 422 naming the file if its `meta.twists` are not the scene's twisted segments; its values (two a twisted segment a frame) count toward the cap; without it, or with `twists=0`, the answer is byte for byte what it was. `runners=1` (rung K.7, 1.10.0) adds a last field, `runners`: each runner's place along its guide, normal force and friction over the same frames, from the file's `runner_z`, `runner_normal` and `runner_friction` (below), after `twists` when both are asked; read as `joints` is and refused by name as it is (422 naming `runners`); 422 naming the file if its `meta.runners` are not the scene's runners; its values (three a runner a frame) count toward the cap, its three arrays within `VIEW_FIELDS_MAX` bytes; without it, or with `runners=0`, the answer is byte for byte what it was |
+| `GET /api/nodes?run=ID&bends=1[&springs=1][&looks=1][&twists=1][&couplings=1]` | the scene's tendon cords with their nodes, each in its body's frame (below) - an addition within protocol 1 (rung N.4); `bends=1` adds each via's `bend_radius` (rung N.3; without it, or with `bends=0`, the answer is N.4's byte for byte). `springs=1` (rung E.3, an addition within protocol 1) adds a last field, `springs`: the scene's linear springs (`tendons.springs`) with their ends, stiffness, damping, travel and rest length at the lay (below). `springs` is read as `bends` is (a whole number, above 0 meaning 1; 422 naming it otherwise); without it, or with `springs=0`, the answer is byte for byte what it was. Bounded as the turns are: the springs' answer holds at most 1,048,576 values (each number, name and null of it), and a scene whose springs would take more (the format sets no count of springs, and a loose scene file's size is not bounded) is 422 naming `springs`, its count of springs, the values and the cap; asked without `springs` it answers as before. `looks=1` with `springs=1` (rung F.4, 1.7.0, an addition within protocol 1) adds to each spring, after `max_length`, the scene's `diameter`, `wire_diameter`, `turns` and `color` (each null where the scene leaves it out), counted in the same cap; `looks` is read as `bends` is (422 naming it otherwise); without it, with `looks=0`, or without `springs` (there is then no spring to add them to), the answer is byte for byte what it was. `twists=1` (rung J.5, 1.9.0, an addition within protocol 1) adds a last field, `twists` (after `springs` when both are asked): the scene's twisted segments with their cords, bodies, surface, laid turns, `max_stretch`, rest length at the lay and their cord's colour (below); read as `bends` is (422 naming `twists` otherwise); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `twists`, its count of twisted segments, the values and the cap; without it, or with `twists=0`, the answer is byte for byte what it was. Since rung K.7 (1.10.0, an addition within protocol 1) a `runner` node answers as one, with its guide and its laid place, `twists` lists a sleeve's every twisted segment, and a runner and a twisted segment give their `bears_on`, each only in a scene that has them (below): every other scene's answer is byte for byte what it was. `couplings=1` (rung U.6, 1.12.0, an addition within protocol 1) adds a last field, `couplings` (after `twists` when both are asked): the scene's couplings (`tendons.couplings`) with their bodies, joints, ratio as the run reads it, efficiency, backlash, pitch radii and each side's pitch geometry in its body's frame (below); read as `springs` is (422 naming `couplings` otherwise); bounded as the springs are, at most 1,048,576 values, a scene past it 422 naming `couplings`, its count of couplings, the values and the cap; a scene with none answers `couplings: []`; without it, or with `couplings=0`, the answer is byte for byte what it was |
+| `GET /api/turns?run=ID&start=I&count=N[&joints=1][&springs=1][&twists=1][&runners=1][&couplings=1]` | each tendon cord's wrap angles and drums' wound lengths for frames I .. I+N-1, read from the run's `tendon.npz` (below) - an addition within protocol 1 (rung N.3); `count` defaults to, and is capped at, as many frames as fit in 1,048,576 values (clamped to the run; with `joints=1` the joints' values count too); 416 if I is past the end; 404 for a scene alone or a run with no `tendon.npz`; 422 naming the file if it is not a tendon.npz of this scene's cords. `joints=1` (rung N.6) adds each moving body's drive and each stop's force over the same frames (below); `joints` is read as `bends` is, a whole number with any value above 0 meaning 1 (422 naming it if it is not a whole number 0 or more: `-1`, `x`, empty); 422 naming the file if the file's `dofs` and `stops` are not the scene's joints. Without it the answer is byte for byte what it was. `rates=1` with `joints=1` (rung M.6) adds each moving body's `rate` (below), read as `joints` is and refused by name as it is; its values count toward the cap too; without it, or without `joints`, the answer is byte for byte what it was. `springs=1` (rung F.4, 1.7.0) adds a last field, `springs`: each linear spring's force and length over the same frames, from the file's `spring_force` and `spring_length` (below), after `joints` when both are asked; read as `joints` is and refused by name as it is (422 naming `springs`); 422 naming the file if its `meta.springs` are not the scene's springs; its values (two a spring a frame) count toward the cap; without it, or with `springs=0`, the answer is byte for byte what it was. `twists=1` (rung J.5, 1.9.0) adds a last field, `twists`: each twisted segment's twist angle and helix length over the same frames, from the file's `twist_angle` and `twist_length` (below), after `springs` when both are asked; read as `joints` is and refused by name as it is (422 naming `twists`); 422 naming the file if its `meta.twists` are not the scene's twisted segments; its values (two a twisted segment a frame) count toward the cap; without it, or with `twists=0`, the answer is byte for byte what it was. `runners=1` (rung K.7, 1.10.0) adds a last field, `runners`: each runner's place along its guide, normal force and friction over the same frames, from the file's `runner_z`, `runner_normal` and `runner_friction` (below), after `twists` when both are asked; read as `joints` is and refused by name as it is (422 naming `runners`); 422 naming the file if its `meta.runners` are not the scene's runners; its values (three a runner a frame) count toward the cap, its three arrays within `VIEW_FIELDS_MAX` bytes; without it, or with `runners=0`, the answer is byte for byte what it was. `couplings=1` (rung U.6, 1.12.0) adds a last field, `couplings`: each coupling's transmitted force or torque, its relative coordinate `d` and its loss over the same frames, from the file's `coupling_force`, `coupling_d` and `coupling_loss` (below), after `runners` when both are asked; read as `springs` is and refused by name as it is (422 naming `couplings`); 422 naming the file if its `meta.couplings` are not the scene's couplings; its values (three a coupling a frame) count toward the cap, its three arrays within `VIEW_FIELDS_MAX` bytes; a run with none answers `couplings: []`; without it, or with `couplings=0`, the answer is byte for byte what it was |
 | `GET /api/status` | the server's bounds and load (rung V.5; not cached): `{involve, commit, protocol, requests: {in_flight, answer_s}, mesh_cache: {entries, bytes, limit, disk, corrupt_removed}, decimation: {jobs, running, faces, faces_limit, waiting, queue, wait_s, timeout_s, refused}, limits: {...}}` - an addition within protocol 1; `involve` is the binary's version and `commit` the commit it was built from (rung N.7; `unknown` when the build had none), as `involve version` prints them: the app's title shows both |
 | `GET /api/docs` | the generated OpenAPI page |
 | `GET /` | the web app (`ui/dist`, compiled into the binary), or a placeholder if it is not built |
@@ -292,6 +292,47 @@ has no colour of its own: `color` is its cord's (`tendons.cables[].color`).
 A scene with no twisted segment answers `twists: []`. Everything is the
 scene's or the lay's, so a run and its scene alone give the same answer.
 
+With `couplings=1` (rung U.6, 1.12.0) the answer has a last field, after
+`twists` when both are asked:
+
+```
+  couplings: [{name,                            # tendons.couplings, in order: tendon.npz meta.couplings' name for it
+               body_a, body_a_index, joint_a,   # the driving body by name and index, its joint: "hinge" or "slide"
+                                                #   (a driven body is a hinge; null for a body with none)
+               body_b, body_b_index, joint_b,   # the driven body, likewise
+               ratio,                           # q_b per q_a, signed, as the run reads it, or null (below)
+               efficiency, backlash,            # as the scene gives them (1 and 0 where it leaves them out);
+                                                #   the backlash in body_b's units (rad, or m on a slide)
+               pitch_radius_a, pitch_radius_b,  # as the scene gives them (m), each null if absent
+               pitch_a: {axis, point},          # body_a's pitch geometry in its own frame (below), or null
+               pitch_b: {axis, point}}]         # body_b's, likewise
+```
+
+A coupling holds `q_b - ratio q_a = d`, `d` within `[-backlash / 2,
+backlash / 2]` about its value at the scene's pose (`docs/outputs.md`,
+`coupling_d`). `ratio` is the model's own when the tendon model builds the
+scene: a typed `ratio` as written, two hinges' pitch radii as their
+quotient with its sign from the axes and the centre distance (an
+external mesh's negative), a rack's pinion radius as metres of rack a
+radian with its sign from the pose. When the model refuses the scene
+(`exact` false) a typed `ratio` is as written and one the pitch radii
+give is null: its sign is the model's reading of the pose.
+
+Each side's `axis` is its joint's unit axis and `point` a point in its
+body's frame (m), placed as that body's mesh is: on a hinge the centre
+of its pitch circle, on its axis in the mesh's plane (the plane across
+the axis through the other body's position for a rack's pinion and for
+`body_a` of two hinges; `body_b`'s own position for `body_b`); on a
+rack's slide the point of its pitch line nearest the pinion's axis (the
+slide's position lies on its pitch line); on a slide coupled to a slide
+its own position. The app draws a hinge's pitch circle of
+`pitch_radius_*` about `point` across `axis` where the scene gives the
+radius (a coupling given by a typed `ratio` has none to draw), and a
+rack's pitch line through `point` along `axis`, each turning or sliding
+with its body. A scene with no coupling answers `couplings: []`.
+Everything is the scene's or the model's, so a run and its scene alone
+give the same answer.
+
 Everything is the scene's, or worked out from it as the solver works it
 out; nothing comes from a run's files, so a run and its scene alone give
 the same answer. The app draws from it what a body with no mesh would
@@ -439,6 +480,34 @@ the scene of a run that had none). The arrays are bounded as every
 viewer read is (`VIEW_FIELDS_MAX` bytes the three) and the reader is
 fuzzed (`fuzz/`, the `api` target over the packed `sleeve_friction`
 run).
+
+### The couplings' series (`/api/turns?couplings=1`, rung U.6)
+
+```
+{ ...the answer above...,
+  couplings: [{name,                   # tendon.npz meta.couplings: the scene's tendons.couplings, in order
+               force: [N or N m...],   # a value a frame: tendon.npz `coupling_force`, the multiplier lam
+               d: [rad or m...],       # a value a frame: tendon.npz `coupling_d`, q_b - ratio q_a less its lay
+               loss: [J...]}] }        # a value a frame: tendon.npz `coupling_loss`, since t = 0
+```
+
+What the frames cannot say about a coupling: the force or torque its
+mesh holds `body_b` by (the multiplier of its row, N on a slide `body_b`
+and N m on a hinge, the reaction `-ratio` times it on `body_a`; 0 while
+the teeth are apart inside the backlash), its relative coordinate `d`
+against the band's centre at the lay (in the band, `[-backlash / 2,
+backlash / 2]`, to the solve's tolerance: at an edge while the teeth
+touch) and the energy its efficiency's loss has taken (`docs/outputs.md`
+has each array's reading). The values are the file's float64 columns,
+number for number; one that is not finite is null. A run with no
+coupling writes neither the arrays nor `meta.couplings`
+(`docs/outputs.md`), and its answer is `couplings: []`; otherwise the
+file's `meta.couplings` must be the scene's couplings by name in order,
+or the answer is 422 naming the file (a coupling renamed, added or taken
+off the scene beside the run). The arrays are bounded as every viewer
+read is (`VIEW_FIELDS_MAX` bytes the three) and the reader is fuzzed
+(`fuzz/`, the `api` target's corpus seeded with both parameters and
+their refusals).
 
 ## Frames: `IVF1`
 
