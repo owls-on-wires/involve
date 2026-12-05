@@ -2526,7 +2526,7 @@ export class Viewer {
     const lay = (i: number): ReturnType<Viewer["poseAt"]> => this.poseAt(null, i);
     this.pinSlot = this.pinInfo.map((p) => slotLine(p, lay, this.size));
     const { diameter, length } = pinSize(this.size);
-    const mesh = (r: number, len: number, colour: string, opacity: number, order: number): THREE.Mesh => {
+    const mesh = (r: number, len: number, colour: string, opacity: number, order: number, px: number): THREE.Mesh => {
       // a cylinder along y, turned onto the pin's axis each frame; drawn
       // over the bodies (no depth test): a pin lies inside the two links'
       // meshes at the joint, where a depth-tested pin is never seen, as a
@@ -2536,13 +2536,15 @@ export class Viewer {
       m.frustumCulled = false;
       m.visible = false;
       m.userData.mark = true;
-      this.sizeOnScreen(m, r, PIN_MIN_PX, false);
+      this.sizeOnScreen(m, r, px, false);
       this.world.add(m);
       return m;
     };
-    this.pinMeshes = this.pinInfo.map(() => mesh(diameter / 2, length, this.palette.pin, 1, MARK_ORDER - 1));
+    this.pinMeshes = this.pinInfo.map(() => mesh(diameter / 2, length, this.palette.pin, 1, MARK_ORDER - 1, PIN_MIN_PX));
     const sel = cordMarks(this.palette, this.palette.pin, "tube").selection;
-    this.pinMarkMesh = mesh((PIN_MARK_RADII * diameter) / 2, PIN_MARK_RADII * length, sel.colour, sel.opacity, MARK_ORDER);
+    // the mark's least size on screen the pin's times PIN_MARK_RADII, so a
+    // pin held at its least size zoomed out is still marked round it
+    this.pinMarkMesh = mesh((PIN_MARK_RADII * diameter) / 2, PIN_MARK_RADII * length, sel.colour, sel.opacity, MARK_ORDER, PIN_MIN_PX * PIN_MARK_RADII);
     this.pinMarkMesh.userData.chosenAs = sel.chosen;
     this.layPins(this.current);
   }

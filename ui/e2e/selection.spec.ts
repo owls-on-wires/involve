@@ -78,6 +78,7 @@ import { DOUBLE_MS } from "../src/keys";
 import { PALETTES, cordMarks, type LineMark } from "../src/theme";
 import { POPUP_GAP_PX } from "../src/popup";
 import { twistMarkOn } from "../src/twist";
+import { PIN_MARK_RADII } from "../src/viewer";
 
 /** A selected line's sleeve as the viewer reports it (viewer.ts
  *  chosenMark), as a measured mark: its colour, opacity and which it is. */
@@ -1956,7 +1957,7 @@ test("a pin is selected from the view, its row and its event's Frame: marked, it
     const fourbar = JSON.parse(fs.readFileSync(FOURBAR, "utf8"));
     await p.ev("window.__involve.focus(0.035, 0, 0.025, 0.15)");
     await p.frames();
-    type Drawn = { pins: { name: string; centre: number[] | null }[]; mark: { index: number; colour: string; opacity: number; chosen: string; centre: number[] } | null };
+    type Drawn = { pins: { name: string; centre: number[] | null; radius: number }[]; mark: { index: number; colour: string; opacity: number; chosen: string; centre: number[]; radius: number } | null };
     const drawn = (): Promise<Drawn> => p.ev("window.__involve.pins()");
     const name = fourbar.tendons.pins[0].name as string;
     const at = await p.ev<Pt>(`window.__involve.toClient(${(await drawn()).pins[0]!.centre!.join(", ")})`);
@@ -1977,7 +1978,7 @@ test("a pin is selected from the view, its row and its event's Frame: marked, it
     console.log(`selected ${name}: ${ro}`);
     expect(ro).toContain(`${name} (pin)`);
     expect(ro).toMatch(/reaction on Coupler: -?[\d.]+ m?N/);
-    expect(ro).toMatch(/along \(0, 0, 1\)/);
+    expect(ro).toMatch(/along \(0 0 1\)/);
     const plot = await p.ev<any>("window.__involve.plot()");
     expect(plot.key, "the plot's quantity its reaction's first component").toBe("pin_reaction:0:0");
     expect(await p.still(), "the view did not move").toEqual(still);
@@ -2013,6 +2014,15 @@ test("a pin is selected from the view, its row and its event's Frame: marked, it
     expect(s.sections.pin, "its section unfolded").toBe(true);
     expect((await drawn()).mark?.index).toBe(0);
     await p.shot("pin-event-selected");
+    // the mark stands round the pin at any zoom: PIN_MARK_RADII its radius,
+    // also where the pin is held at its least size on screen far out
+    for (const d of [0.2, 20]) {
+      await p.ev(`window.__involve.focus(0.03, 0, 0.02, ${d})`);
+      await p.frames();
+      const now = await drawn();
+      console.log(`from ${d} m: the pin drawn ${(now.pins[0]!.radius * 1000).toFixed(3)} mm in radius, its mark ${(now.mark!.radius * 1000).toFixed(3)} mm`);
+      expect(now.mark!.radius, `from ${d} m: the mark round the pin`).toBeGreaterThanOrEqual(PIN_MARK_RADII * now.pins[0]!.radius * (1 - 1e-9));
+    }
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();

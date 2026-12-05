@@ -434,23 +434,38 @@ for (const scheme of ["dark", "light"] as const) {
         await p.ev(`window.__involve.togglePanel("bodies")`);
         same(`${label}: Components opened`, atEvent, await still(p));
         const col = await p.ev<{ client: number; scroll: number }>("(() => { const b = document.getElementById('components'); return { client: b.clientHeight, scroll: b.scrollHeight }; })()");
+        // whether a row is whole inside the column's box (page px)
+        const inSight = (row: string): Promise<boolean> =>
+          p.ev<boolean>(`(() => { const b = document.getElementById('components').getBoundingClientRect(); const r = document.querySelector(${JSON.stringify(row)}).getBoundingClientRect(); return r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5; })()`);
         await p.ev("document.getElementById('components').scrollTop = 0");
         const lastCable = (await p.ev<number>("document.querySelectorAll('#cableList .component-item').length")) - 1;
+        const cableRow = `#cableList .component-item:nth-child(${lastCable + 1})`;
+        const cableSeen = await inSight(cableRow);
         await p.ev(`window.__involve.choose("cable", ${lastCable})`);
         const toCable = (await p.ev<any>("window.__involve.selection()")).scroll as number;
+        expect(await inSight(cableRow), `${label}: the last cable's row in sight`).toBe(true);
         same(`${label}: a cable chosen, the column scrolled to its row`, atEvent, await still(p), false);
         await p.ev("document.getElementById('components').scrollTop = 1e6");
+        const bodyRow = "#bodyList .component-item:nth-child(1)";
+        const bodySeen = await inSight(bodyRow);
+        const fromBottom = await p.ev<number>("document.getElementById('components').scrollTop");
         await p.ev(`window.__involve.choose("body", 0)`);
         const toBody = (await p.ev<any>("window.__involve.selection()")).scroll as number;
         same(`${label}: a body chosen, the column scrolled to its row`, atEvent, await still(p), false);
-        console.log(`${label}: the column shows ${col.client} of ${col.scroll} px; scrolled to ${toCable} for the last cable, to ${toBody} for the first body`);
+        console.log(`${label}: the column shows ${col.client} of ${col.scroll} px; scrolled to ${toCable} for the last cable (its row ${cableSeen ? "in sight already" : "out of sight"}), to ${toBody} for the first body (from ${fromBottom})`);
         expect(await p.ev<number>("document.scrollingElement.scrollTop"), `${label}: the page not scrolled`).toBe(0);
-        // where the column does hold more than it shows, the choice
-        // scrolls it (item 8 requires that at its own sizes)
-        if (col.scroll > col.client + 40) {
-          expect(toCable, `${label}: the column scrolled down to the cable`).toBeGreaterThan(0);
-          expect(toBody, `${label}: and up to the first body`).toBe(0);
-        } else console.log(`${label}: the column holds every row, nothing to scroll (item 8 scrolls it)`);
+        // the chosen row is brought into sight, and the column scrolls only
+        // when it was out of sight (selection.ts revealScroll); rung W.7:
+        // the Pins section made the faults run's column overflow at 360 x
+        // 740 with its last cable's row still in sight, where this asked
+        // for a scroll whenever the column overflowed at all (item 8 holds
+        // the column scrolling at its own sizes)
+        expect(await inSight(bodyRow), `${label}: the first body's row in sight`).toBe(true);
+        if (bodySeen) expect(toBody, `${label}: the first body in sight, nothing scrolled`).toBe(fromBottom);
+        else expect(toBody, `${label}: the column scrolled up to the first body`).toBeLessThan(fromBottom);
+        if (cableSeen) expect(toCable, `${label}: the cable's row in sight, nothing scrolled`).toBe(0);
+        else expect(toCable, `${label}: the column scrolled down to the cable`).toBeGreaterThan(0);
+        if (col.scroll <= col.client + 40) console.log(`${label}: the column holds every row, nothing to scroll (item 8 scrolls it)`);
         await p.shot(`noshift_${w}_${scheme}_${mouse}_chosen_row`);
         await p.ev("window.__involve.choose(null)");
         await p.ev(`window.__involve.togglePanel("bodies")`);
