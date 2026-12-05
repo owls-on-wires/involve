@@ -12,7 +12,7 @@
       "tol": "0.00001"
     },
     {
-      "says": "The pin's reaction peaks at 6.4265 N, with the crank 1.4 degrees past pointing straight away from the rocker's pivot, near where the coupler meets the rocker furthest from square, within 0.0001 N",
+      "says": "The pin's reaction peaks at 6.4265 N, with the crank 1.4 degrees past pointing straight at the rocker's pivot, near where the coupler meets the rocker furthest from square, within 0.0001 N",
       "of": "max(pin_force[rocker_pin])",
       "expect": "6.4265",
       "tol": "0.0001"

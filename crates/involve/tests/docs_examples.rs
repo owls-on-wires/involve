@@ -2153,7 +2153,8 @@ fn the_linkages_sweep_and_peak_reaction_are_derived_from_its_scene() {
         "{name}: the start's time constant {tau} s against the {} s to the peak's pose",
         peak_at / w_hi
     );
-    // the transmission angle at the crank on the frame's line, pointing away from the rocker
+    // the transmission angle at the crank on the frame's line: mu_near with the crank pointing
+    // at the rocker's pivot (A then d - a from O4), mu_far pointing away from it (d + a)
     let mu = |l: f64| {
         ((b * b + c * c - l * l) / (2.0 * b * c))
             .acos()
@@ -2161,8 +2162,27 @@ fn the_linkages_sweep_and_peak_reaction_are_derived_from_its_scene() {
     };
     let (mu_near, mu_far) = (mu(d - a), mu(d + a));
     let (s0, c0) = (fb.p[1], fb.p[0]);
+
     assert_eq!(s0, 0.0, "the load is along the frame's line");
     let deg = |x: f64| x.to_degrees();
+    // which way the crank points at the peak, from A's distance to O4 there: the words the claim
+    // and the README say it in are held to the pose, not written beside it (W.8, attempt 2's
+    // pages said "away from" where the crank points at the pivot)
+    let a_o4 = norm2(sub2(fb.o4, fb.kin(peak_at).0));
+    let toward = if (a_o4 - (d - a)).abs() < (a_o4 - (d + a)).abs() {
+        "at"
+    } else {
+        "away from"
+    };
+    let says = cs[1].get("says").and_then(Json::as_str).unwrap();
+    let pose = format!(
+        "{:.1} degrees past pointing straight {toward} the rocker's pivot",
+        deg(peak_at)
+    );
+    assert!(
+        says.contains(&pose),
+        "{name}: claim 1 does not say {pose:?}"
+    );
     // Rust writes an exponent bare (e-6); the README as a reader expects it (e-06)
     let two = |x: String| {
         let (mant, exp) = x.split_once("e-").unwrap();
@@ -2191,8 +2211,15 @@ fn the_linkages_sweep_and_peak_reaction_are_derived_from_its_scene() {
         format!("{folded:.7} rad ({:.3} degrees)", deg(folded)),
         format!("{sweep:.7} rad, {:.3} degrees", deg(sweep)),
         format!("{} N", -c0),
-        format!("{mu_near:.2} degrees"),
-        format!("{mu_far:.2} degrees"),
+        format!(
+            "pointing at the rocker's pivot (A then d - a = {:.2} m from O4): {mu_near:.2} degrees",
+            d - a
+        ),
+        format!(
+            "{mu_far:.2} degrees with the crank pointing away from it (A then d + a = {:.2} m from \
+             O4)",
+            d + a
+        ),
         format!("{qs_peak:.4} N at {:.3} degrees", deg(qs_at)),
         format!("{peak:.6} N at {:.3} degrees", deg(peak_at)),
         format!("{w_lo:.4} to {w_hi:.4} rad/s"),

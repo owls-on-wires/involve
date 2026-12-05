@@ -1794,7 +1794,7 @@ starts the crank from rest and turns it a little over twice in the
 5 s:
 
 - The rocker swings between the two poses where the crank and the coupler lie in one line, the pin then b + a = 0.12 m and b - a = 0.06 m from the crank's pivot: arccos((d^2 + c^2 - (b - a)^2) / (2 d c)) - arccos((d^2 + c^2 - (b + a)^2) / (2 d c)) = 1.6375125 - 0.5856855 = 1.051827 rad (60.265 degrees), the rocker's `angle` from its least to its greatest within 0.00001 rad (`max(angle[Rocker]) - min(angle[Rocker])`).
-- The pin's reaction peaks at 6.4265 N, with the crank 1.4 degrees past pointing straight away from the rocker's pivot, near where the coupler meets the rocker furthest from square, within 0.0001 N (`max(pin_force[rocker_pin])`, the size of `pin_force`, the force on the coupler).
+- The pin's reaction peaks at 6.4265 N, with the crank 1.4 degrees past pointing straight at the rocker's pivot, near where the coupler meets the rocker furthest from square, within 0.0001 N (`max(pin_force[rocker_pin])`, the size of `pin_force`, the force on the coupler).
 
 `examples/15-linkage/README.md` derives both from the scene: the sweep
 by the law of cosines at the two poses where the crank and the coupler

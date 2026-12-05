@@ -26,6 +26,9 @@ reaction, and says why the run's frames read them to the tolerances the claims g
 - The motor: `stall_torque` T_s = 10 N m, `noload_speed` w_0 = 3 rad/s, its line
   T = T_s (1 - w / w_0): a gearmotor of a few tens of turns a minute.
 - The load: a constant 5 N on the rocker at B, along -x, back towards the crank.
+- The `Bracket` and the `stay`: the tendon mode, which carries the pin's rows, needs a cord, so a
+  slack `stay` joins two fixed bodies and carries nothing (`building-scenes.md`, "A linkage,
+  whole").
 
 ## A crank-rocker
 
@@ -60,8 +63,9 @@ With light links turning slowly, the coupler carries only its two pin forces, so
 lies along the coupler, and the rocker's moment about O4 balances the load's: the force is the
 load's moment over the rocker's length times the sine of the angle between coupler and rocker,
 the transmission angle. That angle is furthest from square with the crank along the frame's line
-pointing away from the rocker (the pin then d - a = 0.07 m from A's pivot side): 50.98 degrees,
-against 118.78 degrees with the crank pointing at the rocker. So the force peaks near there,
+pointing at the rocker's pivot (A then d - a = 0.07 m from O4): 50.98 degrees, against
+118.78 degrees with the crank pointing away from it (A then d + a = 0.13 m from O4). So the
+force peaks near there,
 where the rocker also stands nearly square to the load: 6.4303 N at 1.491 degrees of the crank's
 turn from the lay, the quasi-static peak.
 
