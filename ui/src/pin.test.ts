@@ -208,3 +208,15 @@ describe("a loop_singular's pins value (singularPin)", () => {
     expect(singularPin(3, ["a"])).toBe(-1);
   });
 });
+
+// The viewer's guide (ui/README.md, copied to docs/viewer.md) gives the
+// drawn sizes in words: held to the constants they come from, so a change
+// to one fails here (a number on a docs page comes from the code).
+describe("the guide's words for the pin's sizes", () => {
+  const text = fs.readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
+  it("names the pin's diameter, its length in diameters, its least radius on screen and the slot's length as the code has them", async () => {
+    const { PIN_MIN_PX } = await import("./viewer");
+    const pct = (f: number): string => `${Number((f * 100).toPrecision(3))} %`;
+    expect(text).toContain(`A pin is drawn ${pct(PIN_DIAMETER_SCENE_FRACTION)} of the scene's size across and ${PIN_LENGTH_DIAMETERS} of its diameters long, never under ${PIN_MIN_PX} px in radius on screen, and a slot's line ${pct(SLOT_SCENE_FRACTION)} of the scene's size long`);
+  });
+});

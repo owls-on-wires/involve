@@ -456,7 +456,9 @@ or standard view.
   run in a strip under the timeline (a cord's tension, the most along
   it; each spring's force, in the settings' force, and its length, in
   the settings' length; each coupling's torque or force, its d and its
-  loss in J; a body's travel, angle or speed; a drive; a
+  loss in J; each pin's reaction along each of its two normals and a
+  slot's along its one, in the settings' force; a body's travel, angle
+  or speed; a drive; a
   stop's force), its
   least and most at the side; the playhead is the timeline's, the
   pointer on the strip reads the value at its frame, and a press or a
@@ -601,6 +603,42 @@ The server sends the couplings with the nodes (`/api/nodes?couplings=1`)
 and their series with the turns (`/api/turns?couplings=1`); an older
 server refuses the parameter and the app draws the rest without them
 (the Couplings section then says none).
+
+A pin (the scene's `tendons.pins`, 1.13.0: the joint that closes a
+loop of parts, a four-bar's coupler to its rocker, a crank and slider's
+rod to its slider) is drawn as a short pin along its axis at the joined
+point, laid from its first body's (`body_a`'s) pose at every frame, so
+it turns and moves with that part; the second body's point meets it, as
+the solver closes the loop. A slot (`tendons.slots`) is drawn as its
+line on its slotted body (`body_b`), moving with it, and the point that
+rides it as a pin on the other body, so the point is seen to slide along
+the line. A pin is drawn 1 % of the scene's size across and 3 of its
+diameters long, never under 4 px in radius on screen, and a slot's line
+50 % of the scene's size long, centred where the point rides it at the
+lay, in a colour no cord, spring or coupling is drawn in. The pointer on
+a pin or a slot's line names it: what it joins and its axis, the
+reaction it holds its loop closed with at the frame shown (its size on
+the first body, the second taking its negative) and that force's
+components along the pin's two normals (a slot's one, along its
+normal). Components lists the pins and slots after the couplings, the
+springs' peers: a count, and a row each, the pins first, with its
+show / hide box, its name and kind, and in its title its bodies, points
+and axis; the pointer on a row marks its pin, and on its pin its row. A
+pin hidden from its row is neither drawn nor picked, is kept hidden by a
+reload, and the run's card counts the pins shown ("Pins: 2 (1 of 2
+shown)"). A click on its pin, or on its row's name, selects it as a
+spring is selected: a see-through pin drawn about it over everything in
+the selection's colour, its read-out on the card (the reaction's size
+and components), its popup with show and hide, and the reaction's first
+component the plot's quantity. A `loop_singular` event (a loop at a
+singular pose, a toggle at its dead point) selects its first pin at
+Frame, its dot drawn at the pin at the frame shown. A pin on a hidden
+body is hidden with it. Pins are drawn over the bodies, as the marks
+are (a pin lies inside the two parts it joins), and are picked in front
+of them. The server sends the pins and slots with the nodes
+(`/api/nodes?pins=1`) and their reactions with the turns
+(`/api/turns?pins=1`); an older server refuses the parameter and the app
+draws the rest without them (the Pins section then says none).
 
 A twisted segment (a cord's segment with a `twist`, 1.9.0: a fabric
 sleeve, a twisted string pair) is drawn as the fabric's tube: a tube of
