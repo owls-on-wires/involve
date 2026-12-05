@@ -1897,6 +1897,20 @@ The classes, each with its rule:
   driven joints; the reason gives the pose's time, the value and the
   bound. A loop with more rows than free joints is the `pin` class's, and
   one no drive moves is not judged.
+- `screw`: judged from the scene alone, before the stroke, as the
+  coupling's lock is. A screw's thread self-locks when its lead angle is
+  at or under its friction angle, mu_eff = `mu / cos(flank_angle)` at or
+  over tan(lambda), the `pitch` over the thread's circumference at its
+  `radius` (its `tendons.joints[]` entry's `mu`, or the friction table's
+  for the nut it names): its load along the axis cannot turn it, the edge
+  the run holds it to. WARN when such a screw has no drive: whatever
+  moves it along its axis moves it the way it locks, so it stays where it
+  is laid; its adjustment is a motor on it or a pitch over that
+  circumference times mu_eff. Where a drive turns it, a note instead,
+  naming the angles and its raising efficiency tan(lambda) / tan(lambda +
+  phi): the lead screw that holds its load with the motor off. Region
+  `screw NAME: self-locking`. A frictionless thread never locks; a
+  `pitch` of zero or a `hand` not named the scene's reader refuses first.
 - `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
   `design.mass_most` (1000) kg; mass over the mesh's volume outside
   `design.density_least` (50) to `design.density_most` (25000) kg/m^3;
@@ -1941,6 +1955,8 @@ and `tests/design/spring/above_solid`),
 `the_friction_a_sleeve_adds_to_its_bears_on_node_is_noted`,
 `a_rack_not_across_its_pinion_is_refused_by_the_coupling_class`,
 `a_self_locking_mesh_driven_from_its_b_side_is_warned_by_the_coupling_class`,
+`a_thread_self_locks_at_and_under_its_friction_angle`,
+`a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one`,
 `each_ladder_loop_closes_to_its_closed_form_at_every_pose`,
 `a_loop_a_motor_alone_drives_is_held_at_rest`,
 `the_loops_and_their_measure_are_the_runs`,
