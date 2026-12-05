@@ -11,6 +11,8 @@
 //! - [`routes`]: `bend_radius`, `wrap_angle`, `via_angle`, `capstan` and
 //!   `drum_capacity`, each guide of each route;
 //! - [`stops`]: `stop`, each stop's gap, motion and faces;
+//! - [`contacts`]: `stop` extended to the contacts (rung Y.6, 1.15.0), each
+//!   contact's gap, motion and patches, and a line contact a joint tilts;
 //! - [`springs`]: `spring` (rung E.3, 1.6.0), each spring's length against
 //!   its travel, and (rung F.3, 1.7.0) its sizes: its wire against its
 //!   coil, its travel's shortest against its solid height;
@@ -52,6 +54,7 @@ use involve_scene::stl::Mesh;
 
 pub mod bodies;
 pub mod clearance;
+pub mod contacts;
 pub mod couplings;
 pub mod fnmatch;
 pub mod loops;
@@ -99,7 +102,8 @@ pub enum Class {
     /// A drum whose winding runs out, off its groove or onto another.
     DrumCapacity,
     /// A stop past at rest, driven through, never closing, or whose faces
-    /// miss.
+    /// miss; since rung Y.6 (1.15.0) a contact the same, or whose patches
+    /// miss, or a line contact a joint tilts.
     Stop,
     /// A spring beyond its travel at rest or along the stroke (rung E.3,
     /// 1.6.0).
@@ -541,6 +545,8 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
             notes.extend(st.notes.iter().cloned());
             routes::check(scene, &st, &meshes, &mut found, &mut notes);
             stops::check(scene, &st, &mut found);
+            // the contacts, in the stop's class (rung Y.6, 1.15.0): nothing for a scene without one
+            contacts::check(scene, &st, &mut found);
             // the closed loops (rung W.5, 1.13.0): nothing for a scene without a pin or slot
             loops::check(&st, &mut found);
             springs::check(&st, &mut found);

@@ -87,6 +87,8 @@ fn each_class_triggers_and_just_does_not() {
         "twist/fixtures.json",
         "pin/fixtures.json",
         "singular/fixtures.json",
+        // rung Y.6 (1.15.0): the stop class extended to the contacts (`contact/`)
+        "contact/fixtures.json",
     ]
     .iter()
     .map(|l| loads(&std::fs::read_to_string(fixtures_dir().join(l)).unwrap()).unwrap())

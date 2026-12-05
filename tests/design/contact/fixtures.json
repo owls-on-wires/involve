@@ -1,0 +1,26 @@
+[
+ {
+  "scene": "contact/past/scene.json",
+  "class": "stop",
+  "want": "REFUSE",
+  "why": "the collar's point 1.5 um past the land at rest"
+ },
+ {
+  "scene": "contact/seated/scene.json",
+  "class": "stop",
+  "want": "none",
+  "why": "0.5 um into the land: within STOP_PAST"
+ },
+ {
+  "scene": "contact/beside/scene.json",
+  "class": "stop",
+  "want": "REFUSE",
+  "why": "the collar's point 10 um beyond the land's edge: the patches do not meet"
+ },
+ {
+  "scene": "contact/on_edge/scene.json",
+  "class": "stop",
+  "want": "none",
+  "why": "the collar's point 10 um inside the land's edge"
+ }
+]

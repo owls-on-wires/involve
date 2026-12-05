@@ -567,6 +567,57 @@ def loops():
     singular_fixtures()
 
 
+# Rung Y.6 (1.15.0): the stop class extended to the contacts, made from the
+# stop's scene above with its stop turned into a contact, the collar's
+# `point` (its centre) on the land (a point on a face, the stop's twin),
+# listed beside its scenes (`contact/fixtures.json`, as twist's):
+#
+#     python3 -I tests/design/make.py contacts
+#
+# writes those alone.  A contact needs the format version that reads
+# `scenario.contacts` (crates/scene, CONTACT_SCENE_VERSION).
+
+CONTACT_SCENE_VERSION = 11
+
+
+def contact_scene(offset, shift=0.0):
+    sc, m = stop_scene(offset, shift)
+    sc["involve_scene"] = CONTACT_SCENE_VERSION
+    sc["scenario"]["stops"] = []
+    sc["scenario"]["contacts"] = [{"name": "collar_on_land", "body_a": "B",
+                                   "guide_a": "collar", "body_b": "A",
+                                   "guide_b": "land"}]
+    return sc, m
+
+
+def write_meshes(rel, meshes):
+    for name, data in meshes.items():
+        with open(os.path.join(HERE, rel, name), "wb") as f:
+            f.write(data)
+
+
+def contacts():
+    listing = []
+    # STOP_PAST = 1 um; 0.5 um either side, as stop()
+    for rel, (offset, shift), want, why in [
+        ("contact/past", (-1.5e-6, 0.0), "REFUSE",
+         "the collar's point 1.5 um past the land at rest"),
+        ("contact/seated", (-0.5e-6, 0.0), "none",
+         "0.5 um into the land: within STOP_PAST"),
+        # the land 20 mm square: its edge at 10 mm; the point 10 um either
+        # side, 0.5 um clear (beyond the edge its gap is the distance to it,
+        # so the collar's slide still closes it)
+        ("contact/beside", (0.5e-6, 0.01001), "REFUSE",
+         "the collar's point 10 um beyond the land's edge: the patches do not meet"),
+        ("contact/on_edge", (0.5e-6, 0.00999), "none",
+         "the collar's point 10 um inside the land's edge"),
+    ]:
+        sc, m = contact_scene(offset, shift)
+        write_listed(rel, sc, "stop", want, why, listing)
+        write_meshes(rel, m)
+    write_listing("contact", listing)
+
+
 def main():
     cord_clearance()
     bend_radius()
@@ -586,5 +637,7 @@ def main():
 if __name__ == "__main__":
     if sys.argv[1:] == ["loops"]:
         loops()
+    elif sys.argv[1:] == ["contacts"]:
+        contacts()
     else:
         main()

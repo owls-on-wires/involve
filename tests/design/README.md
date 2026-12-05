@@ -53,3 +53,20 @@ clamp (`tests/ladders/toggle_clamp`) with its jaw driven on, a second past
 its last hold, to its toggle (the links straight), and to where the
 links' closed-form least singular value is 0.95 and 1.05 of the bound
 sqrt(eps_p / L).
+
+The contacts (rung Y.6, 1.15.0) are judged in the stop class, and their
+fixtures are made from the stop's scene by the same script, its
+`contacts` step alone:
+
+    python3 -I tests/design/make.py contacts
+
+The stop is turned into a contact, `collar_on_land`: the collar's
+`point` (its centre) on the land, a point on a face (the stop's twin),
+and the scene's version is the one that reads `scenario.contacts`. They
+list themselves in `contact/fixtures.json`. `contact/past` (REFUSE)
+and `contact/seated` (none) set the point 1.5 um and 0.5 um into the
+land, either side of `STOP_PAST`. `contact/beside` (REFUSE) and
+`contact/on_edge` (none) set it 10 um beyond and 10 um inside the land's
+edge, 0.5 um clear of it. Beyond the edge the gap is the distance to the
+edge, so the collar's slide still closes it, and the patches do not meet
+where it closes.
