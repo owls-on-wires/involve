@@ -232,8 +232,9 @@ when it holds a comma or a quote).
   and `guide_off_mesh` (a guide face not on its part's mesh); in a
   refusal by the design check (`--design`), the finding's class
   (`cord_clearance`, `bend_radius`, `wrap_angle`, `via_angle`, `capstan`,
-  `drum_capacity`, `stop`, `spring`, `twist`, `coupling`, `plausible`, `units`), its `value` holding
-  `level`, `region`, `reason` and `adjustment`;
+  `drum_capacity`, `stop`, `spring`, `twist`, `coupling`, `pin`,
+  `singular`, `plausible`, `units`), its `value` holding `level`,
+  `region`, `reason` and `adjustment`;
 - `where`: the cord and the body, `cable/body` (or one of them);
 - `value`: the details as `key=value` pairs (`segment=0 tension=8.50428
   limit=5`). A `route_through_body` event's `depth` (and summary.md's

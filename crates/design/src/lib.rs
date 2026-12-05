@@ -599,7 +599,29 @@ pub fn at_mm(p: [f64; 3]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Class, Finding, Findings, Level};
+    use super::{CLASSES, Class, Finding, Findings, Level};
+
+    /// `docs/outputs.md` lists the classes an events.csv carries in a
+    /// refusal by the design check, as `Class::name` writes them, in
+    /// `CLASSES`' order.  J.4 and U.5 each added their class to that list
+    /// by hand, and W.5's `pin` and `singular` were missed until its verify
+    /// (attempt 1's defect): this holds the list to the enum, so a class
+    /// added without its line fails here (rung W.5).
+    #[test]
+    fn outputs_md_lists_every_class_in_order() {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/outputs.md");
+        let doc = std::fs::read_to_string(&p).unwrap();
+        let head = "refusal by the design check (`--design`), the finding's class";
+        let at = doc.find(head).unwrap() + head.len();
+        let open = at + doc[at..].find('(').unwrap() + 1;
+        let close = open + doc[open..].find(')').unwrap();
+        let listed: Vec<&str> = doc[open..close]
+            .split(',')
+            .map(|w| w.trim().trim_matches('`'))
+            .collect();
+        let names: Vec<&str> = CLASSES.iter().map(|c| c.name()).collect();
+        assert_eq!(listed, names, "docs/outputs.md's design classes");
+    }
 
     #[test]
     fn a_region_keeps_its_worst_finding() {
