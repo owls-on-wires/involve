@@ -72,6 +72,15 @@
 
 import type { NodeInfo, RunEvent } from "./api";
 import { singularPin } from "./pin";
+import { jointSpringOfEvent } from "./jointspring";
+
+// A joint spring (rung X.7, 1.14.0).  `spring_travel` on a joint spring
+// (rung X.5: its joint's q past its rest by more than its
+// `max_deflection`) names it in `values.spring` and its body in `where`;
+// the mark is the joint spring's (`jointSpring`, its index in
+// jointspring.ts jointSpringsOf's list), its dot drawn at its coil's centre
+// (the joint's axis point placed by the body's pose at the frame shown),
+// and the body is not boxed: the dot says where.
 import type { Place } from "./rope";
 
 /** What an event names, by index into the run's bodies and cords. */
@@ -103,6 +112,10 @@ export interface EventMark {
    *  where a `loop_singular` names one the run lists; absent otherwise
    *  (rung W.7). */
   pin?: number;
+  /** The joint spring the event is on (its index in jointspring.ts
+   *  jointSpringsOf's list), where a `spring_travel` names one the run
+   *  lists; absent otherwise (rung X.7). */
+  jointSpring?: number;
 }
 
 /** The run's names an event is matched against: its bodies' and cords'
@@ -125,6 +138,9 @@ export interface MarkNames {
   /** The run's pins' and slots' names (rung W.7), in pin.ts pinsOf's
    *  order; none where the run has none. */
   pins?: readonly string[];
+  /** The run's joint springs' names (rung X.7), in jointSpringsOf's
+   *  order; none where the run has none. */
+  jointSprings?: readonly string[];
 }
 
 /** A whole number from an event's value, or null. */
@@ -155,6 +171,10 @@ export function eventMark(e: RunEvent, names: MarkNames): EventMark | null {
   // first one the run lists, no box
   const pinned = e.kind === "loop_singular" ? singularPin(e.values?.pins, names.pins ?? []) : -1;
   if (pinned >= 0) return { body: null, cable: null, segment: null, node: null, point: null, pin: pinned };
+  // a joint spring's travel (rung X.7): by its `spring` value alone, the
+  // dot at its coil, no box
+  const jointSpring = e.kind === "spring_travel" ? jointSpringOfEvent(e.values, names.jointSprings ?? []) : -1;
+  if (jointSpring >= 0) return { body: null, cable: null, segment: null, node: null, point: null, jointSpring };
   const ci = find(names.cables, e.cord ?? e.cable);
   const bi = find(names.bodies, e.body);
   const cable = ci >= 0 ? ci : null;
@@ -252,7 +272,7 @@ export function markedPoint(mark: EventMark, nodes: readonly NodeInfo[] | null, 
 }
 
 /** The mark in words for its title (the event's own line says the rest). */
-export function markWords(mark: EventMark, bodies: readonly string[], cables: readonly string[], couplings: readonly string[] = [], pins: readonly string[] = []): string {
+export function markWords(mark: EventMark, bodies: readonly string[], cables: readonly string[], couplings: readonly string[] = [], pins: readonly string[] = [], jointSprings: readonly string[] = []): string {
   const c = mark.cable !== null ? cables[mark.cable] ?? "" : "";
   const parts: string[] = [];
   if (mark.twist !== undefined && mark.segment !== null) parts.push(`${c}, twisted segment ${mark.segment}`);
@@ -264,6 +284,7 @@ export function markWords(mark: EventMark, bodies: readonly string[], cables: re
   if (mark.body !== null) parts.push(bodies[mark.body] ?? "");
   if (mark.coupling !== undefined) parts.push(`${couplings[mark.coupling] ?? "a coupling"}, where its teeth mesh`);
   if (mark.pin !== undefined) parts.push(`${pins[mark.pin] ?? "a pin"}, at its joined point`);
+  if (mark.jointSpring !== undefined) parts.push(`${jointSprings[mark.jointSpring] ?? "a joint spring"}, at its coil`);
   return `marked in the view: ${parts.join("; ")}`;
 }
 

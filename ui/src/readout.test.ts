@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { formatNewtons } from "./tension";
 import { elementCompareLines } from "./compare";
 import { setUnits, units } from "./units";
-import { bodyForces, cableReadout, springReadout, coordinate, fmtDrive, forcesWhy, fmtNumber, parseJoints, rate, readout, shownCoordinate, type JointBody, type JointsMeta } from "./readout";
+import { bodyCoordinate, bodyForces, cableReadout, coordinateUnit, hasJoint, isLinear, springReadout, coordinate, fmtDrive, forcesWhy, fmtNumber, parseJoints, rate, readout, shownCoordinate, type JointBody, type JointsMeta } from "./readout";
 
 // A slide along a tilted axis whose scene pose is turned 90 deg about z,
 // its com off the frame's origin: the travel must be measured along the
@@ -242,5 +242,25 @@ describe("the pinned frame's comparison of a cable or a spring (rung F.8)", () =
     expect(elementCompareLines(a, a, "frame 3")).toEqual([]);
     const b = cableReadout({ name: "c", scene: false, tension: 3, slack: false, length: null, limit: null });
     expect(elementCompareLines(b, a, "frame 3")).toEqual(["pinned frame 3:", "tension: 3.00 N now, - pinned, difference -"]);
+  });
+});
+
+// Rung X.7 (1.14.0): a screw is a linear joint with a turn.  Its frame's
+// `angle` is its turn (crates/tendon traj.rs), not its coordinate: its
+// coordinate is its travel along its axis, measured as a slide's (a turn
+// about the axis leaves the axial component of X - X0 as it was).
+describe("a screw read out as a slide (rung X.7)", () => {
+  const nut: JointBody = { name: "Nut", kind: "screw", axis: [0, 0, 1], position: [0, 0, 0.1], quaternion: [0, 0, 0, 1], com: [0.01, 0, 0] };
+  it("is a joint, linear, measured along its axis whatever its turn", () => {
+    expect(hasJoint("screw")).toBe(true);
+    expect(isLinear("screw")).toBe(true);
+    // turned by 3.96 rad about z and risen 1.26 mm: its com (off the axis)
+    // swung round, its axial component the travel
+    const th = 3.96;
+    const q = (0.002 * th) / (2 * Math.PI);
+    const X: [number, number, number] = [0.01 * Math.cos(th), 0.01 * Math.sin(th), 0.1 + q];
+    expect(coordinate(nut, X, th)).toBeCloseTo(q, 15);
+    expect(bodyCoordinate([nut], 0, { X, angle: [th] })).toBeCloseTo(q, 15);
+    expect(coordinateUnit("screw")).toBe(coordinateUnit("slide"));
   });
 });

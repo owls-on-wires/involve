@@ -20,7 +20,7 @@ import { keyOwner, cameraKey, escapeAction, DoubleClick, pageStep, timelineKey, 
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { clickChooses, cordOrSpring, pickWinner } from "./pick";
-import { SELECTION_KINDS, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, READOUT_HINT, type Selection, type SelectionKind } from "./selection";
+import { JOINT_SPRING_ROW, SELECTION_KINDS, kindRows, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, READOUT_HINT, type Selection, type SelectionKind } from "./selection";
 import { springTip } from "./spring";
 import { stretchLegend, stretchWords, twistTip, type TwistInfo } from "./twist";
 import { COLUMN_KINDS, COMPONENTS_ICON_TITLE, columnColours, columnSections, cordRunners, hovered as hoveredOf, springWords, twistWords, twistsOf, type ColumnKind } from "./components";
@@ -37,6 +37,8 @@ import { undrawnNote } from "./rope";
 import { clockTime, fmtForce, fmtLength, fmtLengthNumber, fmtTorque, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
 import { couplingReadout, couplingTip, couplingWords, couplingsOf, fmtCouplingD, type CouplingInfo } from "./coupling";
 import { pinReadout, pinTip, pinWords, pinsOf, type PinInfo } from "./pin";
+import { screwReadoutLines, screwTip, screwWords, screwsOf, type ScrewInfo } from "./screw";
+import { coordinateKind, jointSpringReadout, jointSpringTip, jointSpringWords, jointSpringsOf, type JointSpringInfo } from "./jointspring";
 import { currentRow, eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowParts } from "./events";
 import { PALETTES, colourWords, type CableColouring, type ColourUse } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
@@ -47,7 +49,7 @@ import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT, NO_LOAD_TEXT, SCENE_COLOURS_TEXT,
 import { canCarry, clampOffset, defaultReference, describe, offsetValueText, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
 import { axisSum, bodyCoordinate, bodyForces, cableReadout, coordinateMagnitude, forcesWhy, kindWords, rateFloor, readout, solverRate, speedAt, springReadout, type ElementReadout, type JointBody, type Readout, type ReadoutScales } from "./readout";
-import { fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotLimits, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type PlotCoupling, type PlotPin, type PlotLimit, type PlotRunner, type PlotTwist, type Quantity, type RunScale } from "./plot";
+import { type PlotScrewParts, fmtValue, frameAtX, limitLabelPlace, menuKey, overloadLimit, plotExtent, plotLimits, plotPath, plotRange, quantityKey, quantityOptions, quantityScale, runForceScale, series, seriesKey, valueAt, xOfFrame, yOfValue, type PlotCoupling, type PlotPin, type PlotLimit, type PlotRunner, type PlotTwist, type Quantity, type RunScale } from "./plot";
 import { Viewer } from "./viewer";
 
 // Meshes fetched at once: the server decimates a big STL on first request
@@ -138,6 +140,15 @@ interface State {
   pins: PinInfo[];
   pinRowHover: number | null;
   pinViewHover: number | null;
+  // rung X.7 (1.14.0): the scene's screws (/api/nodes?screws=1, screw.ts),
+  // each drawn as its pitch line, carried by its body's row; and its joint
+  // springs (/api/nodes?joint_springs=1, jointspring.ts), each a coil about
+  // its joint's axis, the spring's peer: rows in Springs after the point
+  // springs', the one whose row or coil the pointer is on
+  screws: ScrewInfo[];
+  jointSprings: JointSpringInfo[];
+  jsRowHover: number | null;
+  jsViewHover: number | null;
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, timeStep: null, frame: 0, want: 0,
@@ -148,6 +159,7 @@ const S: State = {
   springRowHover: null, springViewHover: null, twists: [], runners: [],
   couplings: [], couplingRowHover: null, couplingViewHover: null,
   pins: [], pinRowHover: null, pinViewHover: null,
+  screws: [], jointSprings: [], jsRowHover: null, jsViewHover: null,
 };
 
 // ---- status line ---------------------------------------------------------
@@ -254,7 +266,7 @@ async function refreshList(): Promise<void> {
 /** The column's sections for the run (components.ts): their counts, and
  *  the bodies', cables' and springs' rows. */
 function fillBodyList(run: RunSummary): void {
-  const sections = columnSections(run, S.springs, S.couplings, S.pins);
+  const sections = columnSections(run, S.springs, S.couplings, S.pins, S.jointSprings);
   const count = (kind: string): string => String(sections.find((x) => x.kind === kind)?.names.length ?? 0);
   const list = $("bodyList");
   list.innerHTML = "";
@@ -281,7 +293,9 @@ function fillBodyList(run: RunSummary): void {
     name.innerHTML = `${esc(b.name)}<span class="component-kind">${esc(kindWords(b))}</span>`;
     name.setAttribute("aria-pressed", "false");
     const mesh = b.mesh && "url" in b.mesh ? `${b.mesh.faces.toLocaleString()} faces in the STL` : b.mesh ? b.mesh.error : "no mesh";
-    name.title = `${b.name}: ${kindWords(b)}${b.material ? `, ${b.material}` : ""}, ${colourWords(bodyUse(i))}; ${mesh}. Click to read its joint`;
+    // rung X.7: a screw's body says it carries its pitch line (screw.ts)
+    const screw = S.screws.find((sc) => sc.index === i);
+    name.title = `${b.name}: ${kindWords(b)}${b.material ? `, ${b.material}` : ""}, ${colourWords(bodyUse(i))}; ${mesh}${screw ? `; ${screwWords(screw, (m) => fmtLength(m))}` : ""}. Click to read its joint`;
     name.addEventListener("click", () => choose(toggled(S.selection, { kind: "body", index: i })));
     // a row pointed at, or its name focused from the keyboard, marks its
     // body in the view (F-3's reverse)
@@ -366,7 +380,7 @@ function cableColouring(): CableColouring {
 function colourUses(): Record<ColumnKind, ColourUse[]> | null {
   const run = S.run;
   if (!run) return null;
-  return columnColours(run, S.springs, cableColouring(), run.kind !== "trajectory", PALETTES[theme], S.couplings, S.pins);
+  return columnColours(run, S.springs, cableColouring(), run.kind !== "trajectory", PALETTES[theme], S.couplings, S.pins, S.jointSprings);
 }
 
 function useOf(kind: ColumnKind, i: number): ColourUse {
@@ -451,9 +465,37 @@ function fillSpringList(): void {
     item.append(cb, swatch(), name);
     sl.appendChild(item);
   });
-  if (!S.springs.length) sl.innerHTML = '<div class="list-note">none</div>';
+  // rung X.7: the joint springs' rows after the point springs', the
+  // spring's peer (a class of their own tells them apart: selection.ts
+  // kindRows)
+  S.jsRowHover = null;
+  S.jsViewHover = null;
+  S.jointSprings.forEach((js, k) => {
+    const item = document.createElement("div");
+    item.className = `component-item ${JOINT_SPRING_ROW}`;
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = true;
+    cb.title = `show / hide ${js.name}`;
+    cb.setAttribute("aria-label", `show ${js.name}`);
+    cb.addEventListener("change", () => setJointSpringShown(k, cb.checked));
+    const name = document.createElement("button");
+    name.type = "button";
+    name.className = "component-name";
+    name.setAttribute("aria-pressed", "false");
+    jointSpringRowWords(name, js, k);
+    name.addEventListener("click", () => choose(toggled(S.selection, { kind: "joint_spring", index: k })));
+    item.addEventListener("pointerenter", () => jointSpringRowHover(k));
+    item.addEventListener("pointerleave", () => jointSpringRowHover(null));
+    name.addEventListener("focus", () => jointSpringRowHover(k));
+    name.addEventListener("blur", () => jointSpringRowHover(null));
+    item.append(cb, swatch(), name);
+    sl.appendChild(item);
+  });
+  if (!S.springs.length && !S.jointSprings.length) sl.innerHTML = '<div class="list-note">none</div>';
   paintSwatches();
   markSprings();
+  markJointSprings();
   // a spring selected before the list came (or one the new list lacks)
   choose(S.selection, "kept");
 }
@@ -485,7 +527,97 @@ function setSpringViewHover(k: number | null): void {
 function markSprings(): void {
   const h = hoveredOf(S.springRowHover, S.springViewHover);
   viewer.setSpringMark(h);
-  document.querySelectorAll<HTMLElement>("#springList .component-item").forEach((row, k) => row.classList.toggle("hovered", k === h));
+  document.querySelectorAll<HTMLElement>(kindRows("spring")).forEach((row, k) => row.classList.toggle("hovered", k === h));
+}
+
+// ---- the joint springs (rung X.7, 1.14.0; the spring's peer surfaces) -------
+
+/** A joint spring's row: its name and stiffness, its joint, damping, rest
+ *  and travel in its title (jointspring.ts jointSpringWords). */
+function jointSpringRowWords(el: HTMLElement, js: JointSpringInfo, k: number): void {
+  const w = jointSpringWords(js);
+  el.innerHTML = `${esc(js.name)}<span class="component-kind">${esc(w.detail)}</span>`;
+  el.title = `${w.title}, ${colourWords(useOf("springs", S.springs.length + k))}. Click to read its ${js.joint === "hinge" ? "moment" : "force"} and q`;
+}
+
+/** The pointer (or the keyboard's focus) on a joint spring's row, or off it. */
+function jointSpringRowHover(k: number | null): void {
+  S.jsRowHover = k;
+  markJointSprings();
+}
+
+/** The joint spring under the pointer in the view, or none. */
+function setJointSpringViewHover(k: number | null): void {
+  if (S.jsViewHover === k) return;
+  S.jsViewHover = k;
+  markJointSprings();
+}
+
+/** The hovered joint spring marked as the state says: its coil in the view
+ *  and its row. */
+function markJointSprings(): void {
+  const h = hoveredOf(S.jsRowHover, S.jsViewHover);
+  viewer.setJointSpringMark(h);
+  document.querySelectorAll<HTMLElement>(kindRows("joint_spring")).forEach((row, k) => row.classList.toggle("hovered", k === h));
+}
+
+/** Joint spring `k` shown or hidden, by its row's box or the popup's (or
+ *  its Hide), kept for a reload (`hiddenJointSprings`), as a spring's. */
+function setJointSpringShown(k: number, on: boolean): void {
+  const cb = document.querySelectorAll<HTMLInputElement>(`${kindRows("joint_spring")} input[type=checkbox]`)[k];
+  if (cb && cb.checked !== on) cb.checked = on;
+  viewer.setJointSpringVisible(k, on);
+  if (!on && S.jsViewHover === k) S.jsViewHover = null;
+  markJointSprings();
+  renderInfo();
+  renderPopup();
+  saveMemory();
+}
+
+/** A joint spring's index in the turns' joint spring series (the store's
+ *  `jointSpringNames`, the plot's) and whether its joint is linear, or
+ *  null where the series does not name it (not come yet, or refused). */
+function jointSpringPlotIndex(k: number): { index: number; linear: boolean } | null {
+  const js = S.jointSprings[k];
+  const i = js === undefined ? -1 : (S.store?.jointSpringNames?.indexOf(js.name) ?? -1);
+  return js && i >= 0 ? { index: i, linear: coordinateKind(js.joint) === "slide" } : null;
+}
+
+/** A screw's index in the turns' screw series (the store's `screwNames`,
+ *  each screw's body), or -1. */
+function screwPlotIndex(s: ScrewInfo): number {
+  return S.store?.screwNames?.indexOf(s.name) ?? -1;
+}
+
+/** The run's screws and joint springs as the plot names them (plot.ts
+ *  PlotScrewParts), in the series' order, each joint spring matched by
+ *  name to the scene's for its joint; null while the series has named
+ *  neither. */
+function plotScrewParts(): PlotScrewParts | null {
+  const st = S.store;
+  if (!st?.screwNames && !st?.jointSpringNames) return null;
+  return {
+    screws: st.screwNames ?? [],
+    jointSprings: (st.jointSpringNames ?? []).map((name) => {
+      const js = S.jointSprings.find((x) => x.name === name);
+      return { name, linear: js ? coordinateKind(js.joint) === "slide" : false };
+    }),
+  };
+}
+
+/** A screw's turn and friction torque at a frame, from the run's series
+ *  (null where not read). */
+function screwReadingAt(s: ScrewInfo, f: { screws?: { turn: ArrayLike<number>; torque: ArrayLike<number> } } | null | undefined): { turn: number | null; torque: number | null } {
+  const i = screwPlotIndex(s);
+  const num = (v: number | undefined): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return i < 0 ? { turn: null, torque: null } : { turn: num(f?.screws?.turn[i]), torque: num(f?.screws?.torque[i]) };
+}
+
+/** A joint spring's moment and q at a frame, from the run's series. */
+function jointSpringReadingAt(k: number, f: { jointSprings?: { moment: ArrayLike<number>; q: ArrayLike<number> } } | null | undefined): { moment: number | null; q: number | null } {
+  const at = jointSpringPlotIndex(k);
+  const num = (v: number | undefined): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return at === null ? { moment: null, q: null } : { moment: num(f?.jointSprings?.moment[at.index]), q: num(f?.jointSprings?.q[at.index]) };
 }
 
 /** The couplings' rows (rung U.7, 1.12.0; the spring's peer surfaces): a
@@ -587,8 +719,10 @@ function plotCouplings(): PlotCoupling[] | null {
 /** A line's points on screen for the popup's anchor: a cable's or a
  *  spring's (rung L.4), a coupling's lines (rung U.7), a pin's ends and a
  *  slot's line (rung W.7). */
-function lineAnchor(kind: "cable" | "spring" | "coupling" | "pin", index: number): ({ x: number; y: number } | null)[] {
+function lineAnchor(kind: "cable" | "spring" | "coupling" | "pin" | "joint_spring", index: number): ({ x: number; y: number } | null)[] {
   if (kind === "pin") return viewer.pinAnchorPoints(index);
+  // rung X.7: a joint spring's coil
+  if (kind === "joint_spring") return viewer.jointSpringAnchorPoints(index);
   return kind === "coupling" ? viewer.couplingAnchorPoints(index) : viewer.lineAnchorPoints(kind, index);
 }
 
@@ -723,10 +857,16 @@ function refreshCableWords(): void {
     const el = rows[j];
     if (el) cableWords(el, c, j);
   });
-  const springRows = document.querySelectorAll<HTMLElement>("#springList .component-name");
+  const springRows = document.querySelectorAll<HTMLElement>(`${kindRows("spring")} .component-name`);
   S.springs.forEach((s, k) => {
     const el = springRows[k];
     if (el) springRowWords(el, s, k);
+  });
+  // rung X.7: the joint springs' rows, in the settings' units
+  const jsRows = document.querySelectorAll<HTMLElement>(`${kindRows("joint_spring")} .component-name`);
+  S.jointSprings.forEach((js, k) => {
+    const el = jsRows[k];
+    if (el) jointSpringRowWords(el, js, k);
   });
   const couplingRows = document.querySelectorAll<HTMLElement>("#couplingList .component-name");
   S.couplings.forEach((c, k) => {
@@ -762,6 +902,7 @@ function selectedName(): string | null {
   if (sel.kind === "cable") return S.run?.cables[sel.index]?.name ?? null;
   if (sel.kind === "coupling") return S.couplings[sel.index]?.name ?? null;
   if (sel.kind === "pin") return S.pins[sel.index]?.name ?? null;
+  if (sel.kind === "joint_spring") return S.jointSprings[sel.index]?.name ?? null;
   return S.springs[sel.index]?.name ?? null;
 }
 
@@ -772,7 +913,7 @@ function selectedBody(): number | null {
 
 /** How many of each kind the run has: what a selection is held to. */
 function selectionCounts(): Record<SelectionKind, number> {
-  return { body: S.run?.bodies.length ?? 0, cable: S.run?.cables.length ?? 0, spring: S.springs.length, coupling: S.couplings.length, pin: S.pins.length };
+  return { body: S.run?.bodies.length ?? 0, cable: S.run?.cables.length ?? 0, spring: S.springs.length, coupling: S.couplings.length, pin: S.pins.length, joint_spring: S.jointSprings.length };
 }
 
 /** A spring's index (in the column, /api/nodes' order) in the turns'
@@ -911,7 +1052,7 @@ function setCableShown(j: number, on: boolean): void {
 /** Spring `k` shown or hidden, by its row's box or the popup's (or its
  *  Hide; rung L.4), kept for a reload (`hiddenSprings`), as a cable's. */
 function setSpringShown(k: number, on: boolean): void {
-  const cb = document.querySelectorAll<HTMLInputElement>("#springList .component-item input[type=checkbox]")[k];
+  const cb = document.querySelectorAll<HTMLInputElement>(`${kindRows("spring")} input[type=checkbox]`)[k];
   if (cb && cb.checked !== on) cb.checked = on;
   viewer.setSpringVisible(k, on);
   // a hidden spring is not under the pointer any more
@@ -932,6 +1073,7 @@ function setShown(sel: Selection, on: boolean): void {
   else if (sel.kind === "cable") setCableShown(sel.index, on);
   else if (sel.kind === "coupling") setCouplingShown(sel.index, on);
   else if (sel.kind === "pin") setPinShown(sel.index, on);
+  else if (sel.kind === "joint_spring") setJointSpringShown(sel.index, on);
   else setSpringShown(sel.index, on);
 }
 
@@ -954,6 +1096,10 @@ function subjectOf(sel: Selection): { name: string; shown: boolean; opacity: num
   if (sel.kind === "pin") {
     const p = S.pins[sel.index];
     return p ? { name: p.name, shown: viewer.pinVisible[sel.index] !== false, opacity: 1 } : null;
+  }
+  if (sel.kind === "joint_spring") {
+    const js = S.jointSprings[sel.index];
+    return js ? { name: js.name, shown: viewer.jointSpringVisible[sel.index] !== false, opacity: 1 } : null;
   }
   const sp = S.springs[sel.index];
   return sp ? { name: sp.name, shown: viewer.springVisible[sel.index] !== false, opacity: 1 } : null;
@@ -1122,9 +1268,9 @@ function setupPopup(): void {
  *  nothing or the last selection's default; the user's choice kept. */
 function applyPlotDefault(): void {
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins()) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts()) : [];
   const keys = new Set(opts.map((o) => o.key));
-  const next = plotAfterSelect(S.selection, S.plot, S.plotAuto, (k) => keys.has(k), springPlotIndex, couplingPlotIndex, pinPlotIndex);
+  const next = plotAfterSelect(S.selection, S.plot, S.plotAuto, (k) => keys.has(k), springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex);
   const same = next.plot === null ? S.plot === null : S.plot !== null && quantityKey(S.plot) === quantityKey(next.plot);
   S.plotAuto = next.auto;
   if (same) return;
@@ -1153,7 +1299,7 @@ function revealSelected(): void {
     queueFitEvents();
   }
   if ($("paneBodies").hidden) return;
-  const row = $(sec.list).querySelectorAll<HTMLElement>(".component-item")[sel.index];
+  const row = document.querySelectorAll<HTMLElement>(kindRows(sel.kind))[sel.index];
   const box = $("components");
   if (!row) return;
   const r = row.getBoundingClientRect();
@@ -1178,12 +1324,14 @@ function markBodies(): void {
   viewer.setChosenCoupling(selectedOf(S.selection, "coupling"));
   // a pin marked in the selection's colour (rung W.7)
   viewer.setChosenPin(selectedOf(S.selection, "pin"));
+  // a joint spring's coil likewise (rung X.7)
+  viewer.setChosenJointSpring(selectedOf(S.selection, "joint_spring"));
   document.querySelectorAll<HTMLElement>("#bodyList .component-item").forEach((row, i) => {
     row.classList.toggle("hovered", i === hovered);
   });
   for (const kind of SELECTION_KINDS) {
     const on = selectedOf(S.selection, kind);
-    document.querySelectorAll<HTMLElement>(`#${kindSection(kind).list} .component-item`).forEach((row, i) => {
+    document.querySelectorAll<HTMLElement>(kindRows(kind)).forEach((row, i) => {
       row.classList.toggle("selected", i === on);
       row.querySelector(".component-name")?.setAttribute("aria-pressed", String(i === on));
     });
@@ -1234,7 +1382,13 @@ function currentReadout(frame = S.frame): Readout | null {
     jointsError: st?.jointsError ?? null,
   });
   const forces = meta ? bodyForces(b.name, meta, st?.frames[frame]?.joints) : null;
-  return readout(b, coord, speed, forces, why, run.kind !== "trajectory", { ...readoutScales(i, b.name), speedFloor });
+  const r = readout(b, coord, speed, forces, why, run.kind !== "trajectory", { ...readoutScales(i, b.name), speedFloor });
+  // rung X.7: a screw read out as a slide, its turn and friction torque
+  // beside (screw.ts screwReadoutLines, the run's series)
+  const screw = S.screws.find((sc) => sc.index === i);
+  if (!screw) return r;
+  const reading = screwReadingAt(screw, st?.frames[frame]);
+  return { ...r, lines: [...r.lines, ...screwReadoutLines(screw, { scene: run.kind !== "trajectory", ...reading }, { length: (m) => fmtLength(m), torque: fmtTorque })] };
 }
 
 /** The sizes that tell the solver's residue from a value in body `i`'s
@@ -1331,6 +1485,13 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     if (!p) return null;
     const r = pinReadingAt(sel.index, f);
     return pinReadout(p, { scene, components: r.components, normals: r.normals }, fmtForce);
+  }
+  if (sel.kind === "joint_spring") {
+    // rung X.7: its moment and its joint's coordinate, from the run's
+    // joint spring series (jointspring.ts jointSpringReadout)
+    const js = S.jointSprings[sel.index];
+    if (!js) return null;
+    return jointSpringReadout(js, { scene, ...jointSpringReadingAt(sel.index, f) }, { force: fmtForce, torque: fmtTorque });
   }
   const s = S.springs[sel.index];
   if (!s) return null;
@@ -1612,7 +1773,7 @@ function renderEventNote(): void {
   const lineShown = show || hint !== null;
   if (el.hidden === !show && el.textContent === text && line.hidden === !lineShown && hintEl.textContent === (hint ?? "") && $("eventFrame").hidden === !canFrame) return;
   el.textContent = text;
-  el.title = mark && S.run ? `${text}\n${markWords(mark, S.run.bodies.map((b) => b.name), S.run.cables.map((c) => c.name), S.couplings.map((c) => c.name), S.pins.map((p) => p.name))}` : text;
+  el.title = mark && S.run ? `${text}\n${markWords(mark, S.run.bodies.map((b) => b.name), S.run.cables.map((c) => c.name), S.couplings.map((c) => c.name), S.pins.map((p) => p.name), S.jointSprings.map((js) => js.name))}` : text;
   el.hidden = !show;
   $("eventFrame").hidden = !canFrame;
   hintEl.textContent = hint ?? "";
@@ -1646,7 +1807,7 @@ function frameEvent(): boolean {
   viewer.frameSphere(f.centre, f.radius, true);
   // an event naming a cord or a spring selects it (rung F.8,
   // selection.ts eventSelection); one naming a body alone selects nothing
-  const chosen = eventSelection(S.events[S.eventShown], markShown, S.springs.map((s) => s.name), S.couplings.map((c) => c.name), S.pins.map((p) => p.name));
+  const chosen = eventSelection(S.events[S.eventShown], markShown, S.springs.map((s) => s.name), S.couplings.map((c) => c.name), S.pins.map((p) => p.name), S.jointSprings.map((js) => js.name));
   if (chosen) choose(chosen);
   return true;
 }
@@ -1761,7 +1922,10 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   // refusing it and getNodes asking again without)
   // (rung W.7: and the pins and slots, `pins`, a server before W.6
   // refusing it and getNodes asking again without)
-  const nd = await getNodes(run.id, true, true, true, true, true, true).catch((e: unknown): NodesAnswer => {
+  // (rung X.7: and the screws and joint springs, `screws` and
+  // `joint_springs`, a server before X.6 refusing them and getNodes asking
+  // again without)
+  const nd = await getNodes(run.id, true, true, true, true, true, true, true).catch((e: unknown): NodesAnswer => {
     console.warn(`nodes: ${errText(e)}`); // drawn without them: markers, cords through their points
     return { cables: [], exact: false };
   });
@@ -1770,13 +1934,15 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.twists = nd.twists ?? [];
   S.couplings = couplingsOf(nd);
   S.pins = pinsOf(nd);
+  S.screws = screwsOf(nd);
+  S.jointSprings = jointSpringsOf(nd);
   // and its runners, nodes of its cords (rung K.8)
   S.runners = runnersOf(nd.cables);
   // a cord's row names the twist it carries (rung J.7)
   refreshCableWords();
   const ropeNodes = ropeNodesOf(run, nd);
   // and an event on a twisted segment names it (rung J.7, eventmark.ts)
-  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists, runners: S.runners, couplings: S.couplings.map((c) => c.name), pins: S.pins.map((p) => p.name) };
+  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists, runners: S.runners, couplings: S.couplings.map((c) => c.name), pins: S.pins.map((p) => p.name), jointSprings: S.jointSprings.map((js) => js.name) };
   const n = run.kind === "trajectory" ? run.time.frames : 0;
   S.axis = n ? new TimeAxis(n, run.time.t, run.time.t0, run.time.t1) : null;
   // the frames' step, which says how many decimals a time needs (units.ts)
@@ -1797,7 +1963,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     // and the twisted segments' twist and length (rung J.6: the tube's)
     // and the runners' places with them (rung K.8: a sleeve's sections)
     // and the couplings' force, d and loss (rung U.7), on their own request
-    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0, S.runners.length > 0, S.couplings.length > 0, S.pins.length > 0);
+    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0, S.runners.length > 0, S.couplings.length > 0, S.pins.length > 0, S.screws.length > 0 || S.jointSprings.length > 0);
     S.store = store;
     let shownError: string | null = null;
     // the stroke's debt made once, at its last chunk (onChange runs on
@@ -1829,6 +1995,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
       // the pinned frame come in: its ghost; the export's counts
       syncPin();
       fillExport();
+      // the joint springs' series named and their colour's scale grown
+      // (rung X.7)
+      viewer.setJointSpringSeries(store.jointSpringNames);
     };
     // wait for the first chunk (the one holding the frame asked for)
     first = await waitFor(store, S.frame, gen);
@@ -1856,6 +2025,11 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   viewer.setCouplings(S.couplings);
   // and the pins and slots (rung W.7)
   viewer.setPins(S.pins);
+  // and the screws' pitch lines and the joint springs' coils (rung X.7)
+  viewer.setScrews(S.screws);
+  const jsStore = S.store;
+  viewer.setJointSprings(S.jointSprings, jsStore ? () => jsStore.jointSpringPeaks : null);
+  viewer.setJointSpringSeries(jsStore?.jointSpringNames ?? null);
   fillSectionRefs();
   viewer.setGlyphs(glyphPlan(run, nd), run.cables.map((c) => c.diameter ?? 0));
   syncSection();
@@ -2422,7 +2596,7 @@ track.addEventListener("pointermove", (ev) => {
 function fillPlotOptions(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins()) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts()) : [];
   const key = menuKey(opts);
   if (sel.dataset.key !== key) {
     sel.dataset.key = key;
@@ -2625,7 +2799,7 @@ function setupPlot(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   sel.addEventListener("change", () => {
     const run = S.run;
-    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins()).find((x) => x.key === sel.value) : undefined;
+    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts()).find((x) => x.key === sel.value) : undefined;
     S.plot = o?.quantity ?? null;
     // the user's own choice: a selection never replaces it (rung F.8)
     S.plotAuto = false;
@@ -2728,7 +2902,9 @@ function renderInfo(): void {
   const faces = shown.reduce((a, b) => a + b.faces, 0);
   const f = viewer.current;
   const cablesShown = run.cables.filter((_, j) => viewer.cableVisible[j] !== false).length;
-  const springs = springsLine(S.springs.length, S.springs.filter((_, k) => viewer.springVisible[k] !== false).length, viewer.thickness);
+  // rung X.7: the joint springs counted with the springs, their section's
+  const jsShown = S.jointSprings.filter((_, k) => viewer.jointSpringVisible[k] !== false).length;
+  const springs = springsLine(S.springs.length + S.jointSprings.length, S.springs.filter((_, k) => viewer.springVisible[k] !== false).length + jsShown, viewer.thickness);
   // rung U.7: the couplings counted as the springs are
   const couplings = couplingsLine(S.couplings.length, S.couplings.filter((_, k) => viewer.couplingVisible[k] !== false).length);
   // rung W.7: the pins and slots too
@@ -2765,7 +2941,7 @@ let tapped = false;
  *  the cords and, where both are under the pointer, the one it is on as
  *  drawn, or in front, wins (pick.ts, cordOrSpring); then the body as a
  *  cord meets it. */
-function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; twist?: ReturnType<Viewer["pickTwist"]>; runner?: ReturnType<Viewer["pickRunner"]>; coupling?: ReturnType<Viewer["pickCoupling"]>; loopPin?: ReturnType<Viewer["pickPin"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
+function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; twist?: ReturnType<Viewer["pickTwist"]>; runner?: ReturnType<Viewer["pickRunner"]>; coupling?: ReturnType<Viewer["pickCoupling"]>; loopPin?: ReturnType<Viewer["pickPin"]>; screw?: ReturnType<Viewer["pickScrew"]>; jointSpring?: ReturnType<Viewer["pickJointSpring"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
   const near = viewer.pick(x, y);
   // a pin or slot (rung W.7): drawn over everything as a coupling is (a
   // pin lies inside its links at the joint), so picked first, in front of
@@ -2779,6 +2955,27 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
       const w = pickWinner(front, body);
       const chooses = clickChooses(w, null, body, { kind: "pin", index: loopPin.pin });
       return { cord: null, spring: null, loopPin, body: null, chooses, hit: body };
+    }
+  }
+  // a screw's pitch line and a joint spring's coil (rung X.7): drawn over
+  // everything as a coupling's lines are, so picked as they are, in front
+  // of any coil or body by the coil's rule against the cord under the
+  // pointer.  A screw is carried by its body: under the pointer it is its
+  // body's (hovered with it), and a click chooses the body; a click on a
+  // joint spring chooses the spring
+  const screw = viewer.pickScrew(x, y);
+  if (screw && cordOrSpring(near, { ...screw, depth: screw.front }) === "spring") {
+    const body = viewer.pickBodyHit(x, y);
+    return { cord: null, spring: null, screw, body: screw.body, chooses: { kind: "body", index: screw.body }, hit: body };
+  }
+  const jointSpring = viewer.pickJointSpring(x, y);
+  if (jointSpring) {
+    const front = { ...jointSpring, depth: jointSpring.front };
+    if (cordOrSpring(near, front) === "spring") {
+      const body = viewer.pickBodyHit(x, y);
+      const w = pickWinner(front, body);
+      const chooses = clickChooses(w, null, body, { kind: "joint_spring", index: jointSpring.jointSpring });
+      return { cord: null, spring: null, jointSpring, body: null, chooses, hit: body };
     }
   }
   // a coupling (rung U.7): its pitch circles and lines are drawn over
@@ -2859,16 +3056,18 @@ function updateTooltip(): void {
     setSpringViewHover(null);
     setCouplingViewHover(null);
     setPinViewHover(null);
+    setJointSpringViewHover(null);
     return;
   }
   if (S.ruler.mode !== "off") {
     setSpringViewHover(null);
     setCouplingViewHover(null);
     setPinViewHover(null);
+    setJointSpringViewHover(null);
     rulerHover();
     return;
   }
-  const { cord: hit, spring, twist, runner, coupling, loopPin, body } = pickAt(mouse.x, mouse.y);
+  const { cord: hit, spring, twist, runner, coupling, loopPin, screw, jointSpring, body } = pickAt(mouse.x, mouse.y);
   setViewHover(body);
   // the spring under the pointer marks its row too (rung F.5)
   setSpringViewHover(spring ? spring.spring : null);
@@ -2876,6 +3075,27 @@ function updateTooltip(): void {
   setCouplingViewHover(coupling ? coupling.coupling : null);
   // and a pin or slot its own (rung W.7)
   setPinViewHover(loopPin ? loopPin.pin : null);
+  // and a joint spring its own (rung X.7)
+  setJointSpringViewHover(jointSpring ? jointSpring.jointSpring : null);
+  const sc = screw ? S.screws[screw.screw] : undefined;
+  const js = jointSpring ? S.jointSprings[jointSpring.jointSpring] : undefined;
+  if ((screw && sc) || (jointSpring && js)) {
+    // a screw (rung X.7): its pitch, hand and axis, its turn and friction
+    // torque at the frame shown (screw.ts screwTip), its body's colour; a
+    // joint spring: its joint, stiffness and rest, its moment and its
+    // joint's coordinate (jointspring.ts jointSpringTip), its colour's
+    // words; the run's series
+    const t = sc
+      ? screwTip(sc, screwReadingAt(sc, viewer.current).turn, screwReadingAt(sc, viewer.current).torque, { length: (m) => fmtLength(m), torque: fmtTorque })
+      : jointSpringTip(js!, jointSpringReadingAt(jointSpring!.jointSpring, viewer.current).moment, jointSpringReadingAt(jointSpring!.jointSpring, viewer.current).q, { force: fmtForce, torque: fmtTorque });
+    const words = sc ? colourWords(bodyUse(sc.index)) : colourWords(useOf("springs", S.springs.length + jointSpring!.jointSpring));
+    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, words].map(esc).join("<br>")}`;
+    tip.hidden = false;
+    const pos = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
+    tip.style.left = `${pos.left}px`;
+    tip.style.top = `${pos.top}px`;
+    return;
+  }
   const lp = loopPin ? S.pins[loopPin.pin] : undefined;
   if (loopPin && lp) {
     // a pin or slot (rung W.7): what it joins and its axis, its
@@ -3309,6 +3529,12 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
       const name = S.store?.springsMeta?.names[q.spring];
       return decodeColor(S.springs.find((sp) => sp.name === name)?.color);
     }
+    // rung X.7: a screw's is its body's; a joint spring's its own
+    if (q.kind === "screw_turn" || q.kind === "screw_torque") {
+      const sc = S.screws.find((x) => x.name === S.store?.screwNames?.[q.screw]);
+      return sc ? decodeColor(run.bodies[sc.index]?.color) : null;
+    }
+    if (q.kind === "joint_spring_moment" || q.kind === "joint_spring_q") return S.jointSprings.find((x) => x.name === S.store?.jointSpringNames?.[q.spring])?.color ?? null;
     // a stop's is no element's; a coupling's the scene gives none (rung U.7)
     // nor a pin's (rung W.7)
     if (q.kind === "stop" || q.kind === "coupling_force" || q.kind === "coupling_d" || q.kind === "coupling_loss" || q.kind === "pin_reaction" || q.kind === "slot_reaction") return null;
@@ -3321,7 +3547,7 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
     }
     return decodeColor(run.bodies[q.body]?.color);
   };
-  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins()), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices, runnerPlotIndices, couplingPlotIndex, pinPlotIndex), colourOf);
+  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts()), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices, runnerPlotIndices, couplingPlotIndex, pinPlotIndex), colourOf);
 }
 
 /** The table as text and its file's name, or null when it has no
@@ -3334,7 +3560,7 @@ function tableNow(kind: TableKind): { name: string; text: string } | null {
   if (!run || !ax || !st || !cols.length) return null;
   const bodies = jointBodies();
   const text = tableCsv(cols, ax.frames, (k) => ax.time(k), ax.t1 - ax.t0, units(), (c, k) => valueAt(c.quantity, k, ax.frames, (j) => st.plotFrame(j), (j) => ax.time(j), bodies, st.jointsMeta));
-  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists(), plotRunners(), plotCouplings(), plotPins());
+  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts());
   const plotted = S.plot ? (opts.find((o) => o.key === quantityKey(S.plot!)) ?? null) : null;
   return { name: tableName(run.name, kind, plotted), text };
 }
@@ -4010,9 +4236,17 @@ function recallView(run: RunSummary): void {
   const hideSprings = new Set(recalled.hiddenSprings ?? []);
   S.springs.forEach((s, k) => {
     if (!hideSprings.has(s.name)) return;
-    const cb = document.querySelectorAll<HTMLInputElement>("#springList .component-item input[type=checkbox]")[k];
+    const cb = document.querySelectorAll<HTMLInputElement>(`${kindRows("spring")} input[type=checkbox]`)[k];
     if (cb) cb.checked = false;
     viewer.setSpringVisible(k, false);
+  });
+  // the joint springs as the springs (rung X.7; none in a memory before 1.14.0)
+  const hideJointSprings = new Set(recalled.hiddenJointSprings ?? []);
+  S.jointSprings.forEach((js, k) => {
+    if (!hideJointSprings.has(js.name)) return;
+    const cb = document.querySelectorAll<HTMLInputElement>(`${kindRows("joint_spring")} input[type=checkbox]`)[k];
+    if (cb) cb.checked = false;
+    viewer.setJointSpringVisible(k, false);
   });
   // the couplings as the springs (rung U.7; none in a memory before 1.12.0)
   const hideCouplings = new Set(recalled.hiddenCouplings ?? []);
@@ -4086,6 +4320,9 @@ function writeMemoryNow(): void {
   // the pins and slots hidden, likewise (rung W.7)
   const hiddenPins = S.pins.filter((_, k) => viewer.pinVisible[k] === false).map((p) => p.name);
   if (hiddenPins.length) m.hiddenPins = hiddenPins;
+  // the joint springs hidden, likewise (rung X.7)
+  const hiddenJointSprings = S.jointSprings.filter((_, k) => viewer.jointSpringVisible[k] === false).map((js) => js.name);
+  if (hiddenJointSprings.length) m.hiddenJointSprings = hiddenJointSprings;
   try {
     sessionStore()?.setItem(MEMORY_KEY, writeMemory(m));
   } catch {
@@ -4181,6 +4418,29 @@ window.__involve = {
     visible: [...viewer.pinVisible],
     rows: [...document.querySelectorAll<HTMLElement>("#pinList .component-item")].map((r) => r.className),
   }),
+  // rung X.7: the screws as drawn at the frame shown (each one's helix's
+  // ends, its spoke, its size and colour, whether it is marked as its
+  // body's chosen), as the server gave them, the series' names and the
+  // frame's own readings; the joint springs likewise, with the hovered one
+  // and each row's classes
+  screws: () => ({
+    drawn: viewer.screwsDrawn(),
+    info: S.screws,
+    names: S.store?.screwNames ?? null,
+    error: S.store?.screwsError ?? null,
+    frame: viewer.current?.screws ?? null,
+  }),
+  jointSprings: () => ({
+    ...viewer.jointSpringsDrawn(),
+    info: S.jointSprings,
+    names: S.store?.jointSpringNames ?? null,
+    peaks: S.store?.jointSpringPeaks ?? null,
+    error: S.store?.screwsError ?? null,
+    frame: viewer.current?.jointSprings ?? null,
+    marked: viewer.jointSpringMark,
+    visible: [...viewer.jointSpringVisible],
+    rows: [...document.querySelectorAll<HTMLElement>(kindRows("joint_spring"))].map((r) => r.className),
+  }),
   // the tubes' fibres shown or hidden (twist.spec.ts measures their drawn
   // contrast against the wall)
   twistFibres: (on: boolean) => viewer.showTwistFibres(on),
@@ -4202,7 +4462,7 @@ window.__involve = {
   // cable's and spring's) and its width in pixels
   hairlines: () => viewer.hairlines(),
   // rung F.5: the spring marked as hovered, and each one's row's classes
-  springMarks: () => ({ marked: viewer.springMark, visible: [...viewer.springVisible], rows: [...document.querySelectorAll<HTMLElement>("#springList .component-item")].map((r) => r.className) }),
+  springMarks: () => ({ marked: viewer.springMark, visible: [...viewer.springVisible], rows: [...document.querySelectorAll<HTMLElement>(kindRows("spring"))].map((r) => r.className) }),
   focus: (x: number, y: number, z: number, d: number) => viewer.focus(x, y, z, d),
   toClient: (x: number, y: number, z: number) => viewer.toClient(x, y, z),
   seek, play, pause, openRun, viewer,
@@ -4278,7 +4538,7 @@ window.__involve = {
   choose: (kind: SelectionKind | null, index = 0) => choose(kind === null ? null : toggled(S.selection, { kind, index })),
   selection: () => ({
     key: selectionKey(S.selection), name: selectedName(), plotAuto: S.plotAuto, chosen: viewer.chosenMark,
-    rows: Object.fromEntries(SELECTION_KINDS.map((k) => [k, [...document.querySelectorAll<HTMLElement>(`#${kindSection(k).list} .component-item`)].map((r) => r.classList.contains("selected"))])),
+    rows: Object.fromEntries(SELECTION_KINDS.map((k) => [k, [...document.querySelectorAll<HTMLElement>(kindRows(k))].map((r) => r.classList.contains("selected"))])),
     sections: Object.fromEntries(SELECTION_KINDS.map((k) => [k, $(kindSection(k).head).getAttribute("aria-expanded") === "true"])),
     scroll: $("components").scrollTop,
   }),
@@ -4346,7 +4606,7 @@ window.__involve = {
   pickAt: (x: number, y: number) => {
     const r = pickAt(x, y);
     // rung J.7: and the twisted tube under it (pickTwist), which chooses its cord
-    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, twist: r.twist?.twist ?? null, runner: r.runner?.runner ?? null, coupling: r.coupling?.coupling ?? null, pin: r.loopPin?.pin ?? null, body: r.body, chooses: r.chooses };
+    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, twist: r.twist?.twist ?? null, runner: r.runner?.runner ?? null, coupling: r.coupling?.coupling ?? null, pin: r.loopPin?.pin ?? null, screw: r.screw?.screw ?? null, jointSpring: r.jointSpring?.jointSpring ?? null, body: r.body, chooses: r.chooses };
   },
   rulerClick: (x: number, y: number) => rulerClick(x, y),
   rulerSnap: (x: number, y: number) => rulerSnap(x, y),

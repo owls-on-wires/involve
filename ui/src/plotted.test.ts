@@ -9,8 +9,8 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { COUPLING_PLOTTED, NOT_PLOTTED, PIN_NOT_PLOTTED, PIN_PLOTTED, PLOTTED, RUNNER_PLOTTED } from "./plotted";
-import { COUPLING_KINDS, PIN_KINDS, RAD_PER_TURN, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
+import { COUPLING_PLOTTED, NOT_PLOTTED, PIN_NOT_PLOTTED, PIN_PLOTTED, PLOTTED, RUNNER_PLOTTED, SCREW_PLOTTED } from "./plotted";
+import { COUPLING_KINDS, PIN_KINDS, RAD_PER_TURN, SCREW_KINDS, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
 import { LINE_KINDS, column, tableName } from "./export";
 import { M_PER_IN, N_PER_LBF, units } from "./units";
 import type { JointBody } from "./readout";
@@ -287,5 +287,77 @@ describe("PIN_PLOTTED against tendon.npz's reaction arrays and the plot's menu (
     const names = two.filter((o) => o.key.startsWith("pin_")).map((o) => tableName("run", "plot", o));
     expect(names).toEqual(["run_p_pin_reaction_along_0_0_1_.csv", "run_p_pin_reaction_along_0_1_0_.csv"]);
     expect(new Set(names).size).toBe(2);
+  });
+});
+
+// Rung X.7 (1.14.0): a screw's turn and friction torque and a joint
+// spring's moment and its joint's coordinate are plotted and exported, the
+// slide's and the spring's peer surfaces.  Their table, SCREW_PLOTTED, is
+// held here to the output crate's own lists (`SCREW_FIELDS` and
+// `JOINT_SPRING_FIELDS` in crates/output/src/tendon.rs, read as text, as
+// the pins' are); the values are read from the frame's own columns.
+describe("SCREW_PLOTTED against tendon.npz's screw and joint spring arrays and the plot's menu (X.7)", () => {
+  const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
+  const listOf = (name: string): string[] | null => {
+    const m = new RegExp(`pub const ${name}: \\[&str; (\\d+)\\] = \\[([^\\]]*)\\];`).exec(src);
+    if (!m) return null;
+    const f = [...m[2]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!);
+    expect(f.length, name).toBe(Number(m[1]));
+    return f;
+  };
+  const screwFields = listOf("SCREW_FIELDS");
+  const springFields = listOf("JOINT_SPRING_FIELDS");
+  const parts = { screws: ["Nut"], jointSprings: [{ name: "torsion", linear: false }, { name: "return", linear: true }] };
+  const screwBodies: JointBody[] = [...bodies, { name: "Nut", kind: "screw", axis: [0, 0, 1], position: [0, 0, 0.1], quaternion: [0, 0, 0, 1], com: [0, 0, 0] }];
+  const opts = quantityOptions(screwBodies, [{ name: "tie" }], null, null, null, null, null, null, parts);
+
+  it("names every screw and joint spring array tendon.npz writes as its own quantity, and no other", () => {
+    expect(screwFields, "SCREW_FIELDS in crates/output/src/tendon.rs").not.toBeNull();
+    expect(springFields, "JOINT_SPRING_FIELDS in crates/output/src/tendon.rs").not.toBeNull();
+    expect(Object.keys(SCREW_PLOTTED).sort()).toEqual([...screwFields!, ...springFields!].sort());
+    for (const [a, kind] of Object.entries(SCREW_PLOTTED)) expect(kind, a).toBe(a);
+    expect([...SCREW_KINDS].sort()).toEqual([...screwFields!, ...springFields!].sort());
+    for (const a of [...screwFields!, ...springFields!]) expect(Object.keys(PLOTTED).concat(Object.keys(NOT_PLOTTED), Object.keys(RUNNER_PLOTTED), Object.keys(COUPLING_PLOTTED), Object.keys(PIN_PLOTTED)), a).not.toContain(a);
+  });
+
+  it("offers a screw's turn and torque and each joint spring's moment and q in its joint's units, read from the frame's own column", () => {
+    const frame = { X: [], angle: [], cables: [], screws: { turn: [3 * RAD_PER_TURN], torque: [0.0123] }, jointSprings: { moment: [-0.0567, 2.5], q: [Math.PI / 2, 0.004] } };
+    const shows: { key: string; label: string; want: number }[] = [
+      { key: "joint_spring_moment:0", label: "torsion: joint spring moment, N m", want: -0.0567 },
+      { key: "joint_spring_q:0", label: "torsion: joint spring q, deg", want: 90 },
+      { key: "joint_spring_moment:1", label: "return: joint spring force, N", want: 2.5 },
+      { key: "joint_spring_q:1", label: "return: joint spring q, mm", want: 4 },
+      { key: "screw_turn:0", label: "Nut: screw turn, turns", want: 3 },
+      { key: "screw_torque:0", label: "Nut: screw friction torque, N m", want: 0.0123 },
+    ];
+    expect(opts.filter((o) => (SCREW_KINDS as readonly string[]).includes(o.quantity.kind)).map((o) => o.key)).toEqual(shows.map((s) => s.key));
+    for (const s of shows) {
+      const o = opts.find((x) => x.key === s.key)!;
+      expect(o.label).toBe(s.label);
+      expect(valueAt(o.quantity, 0, 1, () => frame, () => 0, screwBodies)).toBeCloseTo(s.want, 12);
+      // a frame without the series is a gap, never a zero
+      expect(valueAt(o.quantity, 0, 1, () => ({ X: [], angle: [], cables: [] }), () => 0, screwBodies)).toBeNull();
+    }
+    // the screw itself a linear joint with a turn: its travel and speed in
+    // the settings' length (readout.ts isLinear), as a slide's
+    expect(opts.find((o) => o.key === "coordinate:3")?.label).toBe("Nut: travel, mm");
+    expect(opts.find((o) => o.key === "speed:3")?.label).toBe("Nut: speed, mm/s");
+  });
+
+  it("exports each as a column in its unit, lbf and lbf in under the imperial force, turns always; a joint spring's carried by its selection, a screw's by every body's table", () => {
+    const heads = opts.filter((o) => (SCREW_KINDS as readonly string[]).includes(o.quantity.kind)).map((o) => column(o, screwBodies, units()).header);
+    expect(heads).toEqual(["torsion: joint spring moment (N m)", "torsion: joint spring q (deg)", "return: joint spring force (N)", "return: joint spring q (mm)", "Nut: screw turn (turns)", "Nut: screw friction torque (N m)"]);
+    const imperial = { ...units(), force: "lbf" as const };
+    const c = (k: string) => column(opts.find((o) => o.key === k)!, screwBodies, imperial);
+    expect(c("joint_spring_moment:1").unit).toBe("lbf");
+    expect(c("joint_spring_moment:1").convert(N_PER_LBF)).toBeCloseTo(1, 12);
+    expect(c("joint_spring_moment:0").unit).toBe("lbf in");
+    expect(c("screw_torque:0").unit).toBe("lbf in");
+    expect(c("screw_torque:0").convert(N_PER_LBF * M_PER_IN)).toBeCloseTo(1, 12);
+    expect(c("screw_turn:0").unit).toBe("turns");
+    expect(LINE_KINDS).toContain("joint_spring_moment");
+    expect(LINE_KINDS).toContain("joint_spring_q");
+    expect(LINE_KINDS).not.toContain("screw_turn");
+    expect(LINE_KINDS).not.toContain("screw_torque");
   });
 });

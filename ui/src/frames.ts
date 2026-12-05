@@ -57,6 +57,8 @@ import { parseJoints, type FrameJoints, type JointsMeta } from "./readout";
 import { decodeRunners, decodeSprings, decodeTwists, type FrameRunners, type FrameSprings, type FrameTwists, type SpringsMeta } from "./api";
 import { decodeCouplings, type FrameCouplings } from "./coupling";
 import { decodePins, type FramePins, type PinSeries } from "./pin";
+import { decodeScrewParts, type FrameJointSprings, type FrameScrews } from "./screw";
+import { momentPeaks } from "./jointspring";
 import type { PlotFrame } from "./plot";
 import { failureStatus, retryDelay, retryable, turnsWithoutJoints } from "./retry";
 
@@ -152,6 +154,21 @@ export class FrameStore {
   pinsError: string | null = null;
   private askPins: boolean;
 
+  /** Rung X.7 (1.14.0): the run's screws (each one's body) and joint
+   *  springs as `/api/turns?screws=1&joint_springs=1` names them (the
+   *  first answer's meta.screws and meta.joint_springs), or null: not
+   *  known yet, none asked, or refused.  Their own request each chunk, as
+   *  the pins'; a refusal costs their numbers alone (`screwsError`, never
+   *  asked again), the pitch lines and coils still drawn from the poses. */
+  screwNames: string[] | null = null;
+  jointSpringNames: string[] | null = null;
+  screwsError: string | null = null;
+  private askScrews: boolean;
+  /** Each joint spring's largest |moment| over the frames loaded (the
+   *  run's once it is complete: jointspring.ts momentPeaks), the top of
+   *  its coil's colour scale. */
+  jointSpringPeaks: number[] = [];
+
   constructor(
     readonly runId: string,
     readonly total: number,
@@ -163,6 +180,7 @@ export class FrameStore {
     runners = false,
     couplings = false,
     pins = false,
+    screws = false,
   ) {
     this.frames = new Array<Frame | undefined>(total);
     this.springFrames = new Array<FrameSprings | undefined>(total);
@@ -171,6 +189,7 @@ export class FrameStore {
     this.askRunners = twists && runners;
     this.askCouplings = couplings;
     this.askPins = pins;
+    this.askScrews = screws;
     this.nChunks = Math.ceil(total / chunkFrames);
     this.chunkState = new Uint8Array(this.nChunks);
     const c0 = Math.min(Math.floor(startAt / chunkFrames), Math.max(this.nChunks - 1, 0));
@@ -223,6 +242,7 @@ export class FrameStore {
     runners: FrameRunners[] | null = null,
     couplings: FrameCouplings[] | null = null,
     pins: FramePins[] | null = null,
+    screws: { screws: FrameScrews[] | null; jointSprings: FrameJointSprings[] | null } | null = null,
   ): void {
     const { header, frames } = decodeChunk(buf);
     frames.forEach((f, k) => {
@@ -233,12 +253,21 @@ export class FrameStore {
       if (runners?.[k]) f.runners = runners[k];
       if (couplings?.[k]) f.couplings = couplings[k];
       if (pins?.[k]) f.pins = pins[k];
+      if (screws?.screws?.[k]) f.screws = screws.screws[k];
+      if (screws?.jointSprings?.[k]) f.jointSprings = screws.jointSprings[k];
       if (i < this.total && this.frames[i] === undefined) {
         this.frames[i] = f;
         if (springs?.[k]) this.springFrames[i] = springs[k];
         this.loaded++;
       }
     });
+    // the joint springs' colour scale grows with the frames come in
+    // (rung X.7)
+    if (screws?.jointSprings?.length) {
+      const n = screws.jointSprings[0]!.moment.length;
+      const now = momentPeaks(n, screws.jointSprings);
+      this.jointSpringPeaks = now.map((m, k) => Math.max(m, this.jointSpringPeaks[k] ?? 0));
+    }
   }
 
   /** Frame i as the plot reads it (plot.ts `PlotFrame`): the frame with
@@ -382,6 +411,28 @@ export class FrameStore {
     );
   }
 
+  /** One chunk's screws and joint springs (rung X.7), or null: none
+   *  asked, or refused (`screwsError`); a failure worth asking again fails
+   *  the chunk. */
+  private screwsOf(start: number, count: number): Promise<{ screws: FrameScrews[] | null; jointSprings: FrameJointSprings[] | null } | null> {
+    if (!this.askScrews) return Promise.resolve(null);
+    return getJson(turnsUrl(this.runId, start, count, false, false, false, false, false, false, true), this.abort.signal).then(
+      (j) => {
+        const p = decodeScrewParts(j);
+        if (p?.screws && !this.screwNames) this.screwNames = p.screws.names;
+        if (p?.jointSprings && !this.jointSpringNames) this.jointSpringNames = p.jointSprings.names;
+        return p ? { screws: p.screws?.frames ?? null, jointSprings: p.jointSprings?.frames ?? null } : null;
+      },
+      (e: unknown) => {
+        if (this.abort.signal.aborted || retryable(failureStatus(e))) throw e;
+        this.askScrews = false;
+        this.screwsError ??= e instanceof Error ? e.message : String(e);
+        console.warn(`screws and joint springs refused, their series not read: ${this.screwsError}`);
+        return null;
+      },
+    );
+  }
+
   /** One chunk's couplings (rung U.7), or null: none asked, or refused
    *  (`couplingsError`); a failure worth asking again fails the chunk. */
   private couplingsOf(start: number, count: number): Promise<FrameCouplings[] | null> {
@@ -426,9 +477,9 @@ export class FrameStore {
               return null;
             })
         : Promise.resolve(null);
-      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count), this.couplingsOf(start, count), this.pinsOf(start, count)])
-        .then(([buf, tt, tw, cp, pn]) => {
-          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null, cp, pn);
+      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count), this.couplingsOf(start, count), this.pinsOf(start, count), this.screwsOf(start, count)])
+        .then(([buf, tt, tw, cp, pn, sc]) => {
+          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null, cp, pn, sc);
           this.chunkState[c] = 2;
           this.failed.delete(c);
           if (this.failing.delete(c) && this.failing.size === 0) this.error = null;

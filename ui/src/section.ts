@@ -155,9 +155,18 @@ export function turnAbout(v: V3, a: V3, angle: number): V3 {
 
 // ---- references ---------------------------------------------------------------
 
-/** A body the tool can take its axis from: one with a joint axis. */
+/** A body the tool can take its axis from: one with a joint axis (rung
+ *  X.7, 1.14.0: a screw's too, the axis it travels along and turns
+ *  about). */
 export function hasAxis(b: SectionBody): boolean {
-  return (b.kind === "slide" || b.kind === "hinge" || b.kind === "driven") && b.axis !== null && unit(b.axis) !== null;
+  return (b.kind === "slide" || b.kind === "hinge" || b.kind === "driven" || b.kind === "screw") && b.axis !== null && unit(b.axis) !== null;
+}
+
+/** A body that travels along its axis: a slide, and a screw (rung X.7: a
+ *  linear joint with a turn), whose shared axis is the default
+ *  reference's. */
+export function travelsAlong(b: SectionBody): boolean {
+  return b.kind === "slide" || b.kind === "screw";
 }
 
 /** A reference as a string (a select's value; the tests' handle). */
@@ -196,7 +205,7 @@ export function upAxis(up: V3): 0 | 1 | 2 {
 /** The default reference and why (the file header): the slides' shared
  *  axis, or the world axis most nearly up. */
 export function defaultReference(bodies: SectionBody[], up: V3): { reference: Reference; reason: string } {
-  const slides = bodies.map((b, i) => ({ b, i })).filter(({ b }) => b.kind === "slide" && hasAxis(b));
+  const slides = bodies.map((b, i) => ({ b, i })).filter(({ b }) => travelsAlong(b) && hasAxis(b));
   const world = (why: string): { reference: Reference; reason: string } => {
     const k = upAxis(up);
     return { reference: { kind: "world", axis: k }, reason: `world ${WORLD_NAMES[k]} (up), as ${why}` };

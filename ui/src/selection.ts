@@ -42,9 +42,10 @@ import type { EventMark } from "./eventmark";
 import { TAP_PIXELS } from "./keys";
 import { quantityKey, type Quantity } from "./plot";
 import { singularPin } from "./pin";
+import { jointSpringOfEvent } from "./jointspring";
 
 /** The kinds of element that can be selected, in the column's order. */
-export const SELECTION_KINDS = ["body", "cable", "spring", "coupling", "pin"] as const;
+export const SELECTION_KINDS = ["body", "cable", "spring", "coupling", "pin", "joint_spring"] as const;
 export type SelectionKind = (typeof SELECTION_KINDS)[number];
 
 /** An element selected: its kind and its index in the run's list of that
@@ -52,7 +53,9 @@ export type SelectionKind = (typeof SELECTION_KINDS)[number];
  *  springs and, since rung U.7 of 1.12.0, `/api/nodes?couplings=1`'s
  *  couplings: the spring's peer, selected as a spring is; since rung W.7
  *  of 1.13.0, `/api/nodes?pins=1`'s pins then slots, pin.ts pinsOf's
- *  one list, its peer too). */
+ *  one list, its peer too; since rung X.7 of 1.14.0,
+ *  `/api/nodes?joint_springs=1`'s joint springs, the spring's peer, whose
+ *  rows are in Springs after the point springs'). */
 export interface Selection {
   readonly kind: SelectionKind;
   readonly index: number;
@@ -128,6 +131,21 @@ export function selectedOf(sel: Selection | null, kind: SelectionKind): number |
   return sel && sel.kind === kind ? sel.index : null;
 }
 
+/** The class a joint spring's row carries in Springs (rung X.7), which
+ *  tells it from a point spring's row in the same list. */
+export const JOINT_SPRING_ROW = "joint-spring";
+
+/** A kind's rows in the column, as a selector: its list's items, a point
+ *  spring's those of Springs that are not a joint spring's and a joint
+ *  spring's those that are (rung X.7: two kinds' rows in one list, each
+ *  indexed in its own kind's order). */
+export function kindRows(kind: SelectionKind): string {
+  const list = kindSection(kind).list;
+  if (kind === "spring") return `#${list} .component-item:not(.${JOINT_SPRING_ROW})`;
+  if (kind === "joint_spring") return `#${list} .component-item.${JOINT_SPRING_ROW}`;
+  return `#${list} .component-item`;
+}
+
 /** Where a kind's rows are in the column: the list's id and its section
  *  header's (index.html), the section a selection unfolds. */
 export function kindSection(kind: SelectionKind): { list: string; head: string } {
@@ -142,8 +160,17 @@ export function kindSection(kind: SelectionKind): { list: string; head: string }
       return { list: "couplingList", head: "secCouplings" };
     case "pin":
       return { list: "pinList", head: "secPins" };
+    // rung X.7: a joint spring's row is in Springs, after the point springs'
+    case "joint_spring":
+      return { list: "springList", head: "secSprings" };
   }
 }
+
+/** A joint spring's index in the plot's joint spring series (the turns'
+ *  `meta.joint_springs` order) and whether its joint is linear (a slide's
+ *  or a screw's: its moment a force), or null where the series does not
+ *  name it (rung X.7). */
+export type JointSpringPlotIndex = (k: number) => { index: number; linear: boolean } | null;
 
 /** A coupling's index in the plot's coupling series (the turns'
  *  `meta.couplings` order) and whether its driven body slides (its force
@@ -171,7 +198,13 @@ export function pinQuantity(at: { index: number; kind: "pin" | "slot" }, c: numb
  *  did). `springPlotIndex` maps a spring's index in the column to its
  *  index in the plot's spring series (the turns' `meta.springs` order),
  *  null where the series does not name it. */
-export function plotDefault(sel: Selection | null, springPlotIndex: (k: number) => number | null = (k) => k, couplingPlotIndex: CouplingPlotIndex = () => null, pinPlotIndex: PinPlotIndex = () => null): Quantity | null {
+export function plotDefault(
+  sel: Selection | null,
+  springPlotIndex: (k: number) => number | null = (k) => k,
+  couplingPlotIndex: CouplingPlotIndex = () => null,
+  pinPlotIndex: PinPlotIndex = () => null,
+  jointSpringPlotIndex: JointSpringPlotIndex = () => null,
+): Quantity | null {
   if (!sel) return null;
   if (sel.kind === "cable") return { kind: "tension", cable: sel.index };
   if (sel.kind === "spring") {
@@ -187,6 +220,11 @@ export function plotDefault(sel: Selection | null, springPlotIndex: (k: number) 
   if (sel.kind === "pin") {
     const at = pinPlotIndex(sel.index);
     return at === null ? null : pinQuantity(at, 0);
+  }
+  // rung X.7: a joint spring's moment, as a spring's force
+  if (sel.kind === "joint_spring") {
+    const at = jointSpringPlotIndex(sel.index);
+    return at === null ? null : { kind: "joint_spring_moment", spring: at.index, linear: at.linear };
   }
   return null;
 }
@@ -206,6 +244,7 @@ export function selectionQuantities(
   runnerPlotIndices: (cable: number) => readonly number[] = () => [],
   couplingPlotIndex: CouplingPlotIndex = () => null,
   pinPlotIndex: PinPlotIndex = () => null,
+  jointSpringPlotIndex: JointSpringPlotIndex = () => null,
 ): string[] {
   if (!sel) return [];
   if (sel.kind === "cable")
@@ -232,6 +271,11 @@ export function selectionQuantities(
     for (let c = 0; c < at.components; c++) out.push(quantityKey(pinQuantity(at, c)));
     return out;
   }
+  // rung X.7: a joint spring's moment and its joint's coordinate
+  if (sel.kind === "joint_spring") {
+    const at = jointSpringPlotIndex(sel.index);
+    return at === null ? [] : [quantityKey({ kind: "joint_spring_moment", spring: at.index, linear: at.linear }), quantityKey({ kind: "joint_spring_q", spring: at.index, linear: at.linear })];
+  }
   return [];
 }
 
@@ -250,9 +294,10 @@ export function plotAfterSelect(
   springPlotIndex?: (k: number) => number | null,
   couplingPlotIndex?: CouplingPlotIndex,
   pinPlotIndex?: PinPlotIndex,
+  jointSpringPlotIndex?: JointSpringPlotIndex,
 ): { plot: Quantity | null; auto: boolean } {
   if (current !== null && !auto) return { plot: current, auto: false };
-  const d = plotDefault(sel, springPlotIndex, couplingPlotIndex, pinPlotIndex);
+  const d = plotDefault(sel, springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex);
   if (d && offered(quantityKey(d))) return { plot: d, auto: true };
   return { plot: null, auto: false };
 }
@@ -303,12 +348,24 @@ export function revealScroll(row: { top: number; bottom: number }, box: { top: n
  *  is its driven body), by the same rule: by that value alone; since rung
  *  W.7 (1.13.0) the first pin or slot a `loop_singular`'s `pins` value
  *  names (the loop's, joined by `|`; its `where` is the first's body_a),
- *  by that value alone too. */
-export function eventSelection(e: RunEvent | null | undefined, mark: EventMark | null, springNames: readonly string[], couplingNames: readonly string[] = [], pinNames: readonly string[] = []): Selection | null {
+ *  by that value alone too; since rung X.7 (1.14.0) the joint spring a
+ *  `spring_travel`'s `spring` value names (its `where` the spring's body),
+ *  a spring's name being unique across the point and the joint springs
+ *  (one `tendons.springs` list). */
+export function eventSelection(
+  e: RunEvent | null | undefined,
+  mark: EventMark | null,
+  springNames: readonly string[],
+  couplingNames: readonly string[] = [],
+  pinNames: readonly string[] = [],
+  jointSpringNames: readonly string[] = [],
+): Selection | null {
   if (!e) return null;
   const named = typeof e.values?.spring === "string" ? e.values.spring : null;
   const k = named === null ? -1 : springNames.indexOf(named);
   if (k >= 0) return { kind: "spring", index: k };
+  const js = jointSpringOfEvent(e.values, jointSpringNames);
+  if (js >= 0) return { kind: "joint_spring", index: js };
   const coupled = typeof e.values?.coupling === "string" ? e.values.coupling : null;
   const c = coupled === null ? -1 : couplingNames.indexOf(coupled);
   if (c >= 0) return { kind: "coupling", index: c };
@@ -330,5 +387,5 @@ export const READOUT_HINT = "Click a body, cable, spring, coupling or pin to rea
 /** The words for what is selected, for the read-out's clear button
  *  ("clear the selected cable"). */
 export function clearWords(sel: Selection | null): string {
-  return sel ? `clear the selected ${sel.kind}` : "clear the selection";
+  return sel ? `clear the selected ${sel.kind.replace("_", " ")}` : "clear the selection";
 }

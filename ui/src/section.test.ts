@@ -214,6 +214,13 @@ group("the references offered and the default", () => {
     expect(referenceOptions([coaxial[0]!]).map((o) => o.key)).toEqual(["world:0", "world:1", "world:2", "view"]);
   });
 
+  it("a screw (rung X.7): a body with an axis, and a sliding one, its axis the default's", () => {
+    const lift: SectionBody[] = [coaxial[0]!, { name: "Nut", kind: "screw", axis: [0, 0, 1], position: [0, 0, 0.1], quaternion: I }];
+    expect(referenceOptions(lift).map((o) => o.key)).toEqual(["world:0", "world:1", "world:2", "body:1", "view"]);
+    expect(referenceOptions(lift)[3]!.label).toBe("Nut (screw)");
+    expect(defaultReference(lift, [0, 1, 0]).reference).toEqual({ kind: "body", body: 1 });
+  });
+
   it("slides sharing one axis: that axis, so a telescoping mechanism opens as it did", () => {
     const d = defaultReference(coaxial, [0, 0, 1]);
     expect(d.reference).toEqual({ kind: "body", body: 1 });

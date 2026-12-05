@@ -53,7 +53,27 @@ export type Quantity =
   | { kind: "coupling_d"; coupling: number; linear: boolean }
   | { kind: "coupling_loss"; coupling: number }
   | { kind: "pin_reaction"; pin: number; component: number }
-  | { kind: "slot_reaction"; pin: number };
+  | { kind: "slot_reaction"; pin: number }
+  | { kind: "screw_turn"; screw: number }
+  | { kind: "screw_torque"; screw: number }
+  | { kind: "joint_spring_moment"; spring: number; linear: boolean }
+  | { kind: "joint_spring_q"; spring: number; linear: boolean };
+
+/** The screws and the joint springs as the plot names them (rung X.7,
+ *  1.14.0), in the run's series order (`/api/turns?screws=1&
+ *  joint_springs=1`: meta.screws, each screw's body, and meta.joint_springs,
+ *  the store's `screwNames` and `jointSpringNames`); `screw` and `spring`
+ *  in a quantity are these indices.  A joint spring on a slide or a screw
+ *  is `linear`: its moment a force, its q a length. */
+export interface PlotScrewParts {
+  screws: readonly string[];
+  jointSprings: readonly { name: string; linear: boolean }[];
+}
+
+/** A screw's and a joint spring's quantities (rung X.7: plotted and
+ *  exported, the slide's and the spring's peer surfaces), named after
+ *  tendon.npz's arrays. */
+export const SCREW_KINDS = ["screw_turn", "screw_torque", "joint_spring_moment", "joint_spring_q"] as const;
 
 /** A pin or a slot as the plot names it (rung W.7, 1.13.0): its kind,
  *  its name and its normals (unit, the world at the scene's pose), in the
@@ -144,6 +164,12 @@ export function quantityKey(q: Quantity): string {
       return `${q.kind}:${q.pin}:${q.component}`;
     case "slot_reaction":
       return `${q.kind}:${q.pin}`;
+    case "screw_turn":
+    case "screw_torque":
+      return `${q.kind}:${q.screw}`;
+    case "joint_spring_moment":
+    case "joint_spring_q":
+      return `${q.kind}:${q.spring}`;
   }
 }
 
@@ -181,6 +207,7 @@ export function quantityOptions(
   runners: readonly PlotRunner[] | null = null,
   couplings: readonly PlotCoupling[] | null = null,
   pins: readonly PlotPin[] | null = null,
+  screwParts: PlotScrewParts | null = null,
 ): QuantityOption[] {
   const out: QuantityOption[] = [];
   const add = (quantity: Quantity, label: string): void => {
@@ -233,6 +260,18 @@ export function quantityOptions(
     }
     p.normals.forEach((n, c) => add({ kind: "pin_reaction", pin: k, component: c }, `${p.name}: pin reaction along ${dirWords(n)}, ${F}`));
   });
+  // a joint spring after the pins (rung X.7, the spring's peer): its
+  // moment (a force on a slide or a screw) and its joint's coordinate
+  screwParts?.jointSprings.forEach((js, k) => {
+    add({ kind: "joint_spring_moment", spring: k, linear: js.linear }, `${js.name}: joint spring ${js.linear ? `force, ${F}` : `moment, ${torque}`}`);
+    add({ kind: "joint_spring_q", spring: k, linear: js.linear }, `${js.name}: joint spring q, ${coordinateUnit(js.linear ? "slide" : "hinge")}`);
+  });
+  // a screw by its body's name (rung X.7: carried by its body, the slide's
+  // peer): its turn in turns, as a twist's, and its friction torque
+  screwParts?.screws.forEach((name, k) => {
+    add({ kind: "screw_turn", screw: k }, `${name}: screw turn, turns`);
+    add({ kind: "screw_torque", screw: k }, `${name}: screw friction torque, ${torque}`);
+  });
   bodies.forEach((b, i) => {
     if (!hasJoint(b.kind)) return;
     const lin = isLinear(b.kind);
@@ -281,6 +320,13 @@ export interface PlotFrame {
    *  `pinSeries` order, its components along its normals
    *  (/api/turns?pins=1, rung W.7; decode.ts Frame's own field). */
   pins?: readonly (ArrayLike<number> | undefined)[];
+  /** Its screws' turn (rad) and friction torque (N m), in the store's
+   *  `screwNames` order (/api/turns?screws=1, rung X.7; decode.ts Frame's
+   *  own field). */
+  screws?: { turn: ArrayLike<number>; torque: ArrayLike<number> };
+  /** Its joint springs' moment (N m or N) and q (rad or m), in the store's
+   *  `jointSpringNames` order (/api/turns?joint_springs=1, rung X.7). */
+  jointSprings?: { moment: ArrayLike<number>; q: ArrayLike<number> };
 }
 
 /** The value of `q` at frame `i` (in the units shown), or null when the
@@ -363,6 +409,23 @@ export function valueAt(
     }
     case "coupling_d": {
       const v = f?.couplings?.d[q.coupling];
+      return typeof v === "number" && Number.isFinite(v) ? shownCoordinate(q.linear ? "slide" : "hinge", v) : null;
+    }
+    // rung X.7: a screw's turn in turns (a twist's unit), its torque as it is
+    case "screw_turn": {
+      const v = f?.screws?.turn[q.screw];
+      return typeof v === "number" && Number.isFinite(v) ? v / RAD_PER_TURN : null;
+    }
+    case "screw_torque": {
+      const v = f?.screws?.torque[q.screw];
+      return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    case "joint_spring_moment": {
+      const v = f?.jointSprings?.moment[q.spring];
+      return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    case "joint_spring_q": {
+      const v = f?.jointSprings?.q[q.spring];
       return typeof v === "number" && Number.isFinite(v) ? shownCoordinate(q.linear ? "slide" : "hinge", v) : null;
     }
   }
@@ -485,7 +548,16 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
     case "runner_z":
       return `${fmtNumber(v, "slide")} ${coordinateUnit("slide")}`;
     case "twist_angle":
+    case "screw_turn":
       return `${fmtNumber(v)} ${Math.abs(v) === 1 ? "turn" : "turns"}`;
+    case "screw_torque":
+      return fmtDrive("hinge", v);
+    case "joint_spring_moment":
+      return fmtDrive(q.linear ? "slide" : "hinge", v);
+    case "joint_spring_q": {
+      const kind = q.linear ? "slide" : "hinge";
+      return `${fmtNumber(v, kind)} ${coordinateUnit(kind)}`;
+    }
     case "drive":
       return fmtDrive(bodies[q.body]?.kind ?? "hinge", v);
     case "coupling_force":
@@ -554,8 +626,19 @@ export function quantityScale(q: Quantity, bodies: JointBody[], s: RunScale, val
       break;
     case "twist_angle":
     case "coupling_loss":
-      // a twist, an energy lost: no size the run's give it, its own values say
+    case "screw_turn":
+      // a twist, an energy lost, a screw's turn: no size the run's give
+      // it, its own values say
       dim = 0;
+      break;
+    case "screw_torque":
+      dim = force * size;
+      break;
+    case "joint_spring_moment":
+      dim = q.linear ? force : force * size;
+      break;
+    case "joint_spring_q":
+      dim = q.linear ? shownCoordinate("slide", size) : 180;
       break;
     case "coupling_force":
       dim = q.linear ? force : force * size;

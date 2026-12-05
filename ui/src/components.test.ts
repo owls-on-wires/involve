@@ -396,3 +396,53 @@ describe("index.html's Pins section", () => {
     expect(COMPONENTS_ICON_TITLE).toContain("pins");
   });
 });
+
+// Rung X.7 (1.14.0): a screw is carried by its body (its pitch line shown
+// and hidden with the body's row, chosen as the body), a joint spring is a
+// row in Springs after the point springs', the spring's peer.  The scenes
+// are the ladder's lead screw and torsion lid (tests/ladders/screw_lift
+// and torsion_lid), their answers' shapes PROTOCOL.md's.
+describe("a screw, carried by its body, and a joint spring, a row in Springs (rung X.7)", () => {
+  const read = (name: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", name, "scene.json"), "utf8"));
+  const lift = read("screw_lift");
+  const lid = read("torsion_lid");
+  const runOf = (sc: { bodies: { name: string; kind: string }[]; tendons: { cables: { name: string }[] } }) => ({ bodies: sc.bodies.map((b) => ({ name: b.name })), cables: sc.tendons.cables.map((c) => ({ name: c.name })) });
+  const screws = (lift.bodies as { name: string; kind: string }[]).filter((b) => b.kind === "screw").map((b) => ({ name: b.name, index: 2 }));
+  const jointSprings = (lid.tendons.springs as { name: string; joint: string }[]).map((s) => ({ name: s.name, body: s.joint }));
+
+  it("the derivation finds both kinds and the column lists them: no kind unlisted", () => {
+    const answers = [runOf(lift), { cables: [], screws }];
+    const kinds = elementKinds(answers);
+    expect(kinds.get("screws")).toEqual(["Nut"]);
+    expect(carriedBy("screws")).toBe("bodies");
+    expect(CARRIED.screws.field).toBe("name");
+    expect(unlisted(kinds, carriers(answers))).toEqual([]);
+    // a screw naming a body the answers do not list still fails the column
+    const stray = [runOf(lift), { cables: [], screws: [{ name: "Gone", index: 9 }] }];
+    expect(unlisted(elementKinds(stray), carriers(stray))).toEqual(["screws"]);
+    const lidAnswers = [runOf(lid), { cables: [], joint_springs: jointSprings }];
+    const lk = elementKinds(lidAnswers);
+    expect(lk.get("joint_springs")).toEqual(["torsion"]);
+    expect(listedIn("joint_springs")).toBe("springs");
+    expect(carriedBy("joint_springs")).toBeNull();
+    expect(unlisted(lk, carriers(lidAnswers))).toEqual([]);
+  });
+
+  it("lists a joint spring in Springs after the point springs, a row each", () => {
+    const sections = columnSections(runOf(lid), [{ name: "hang" }], [], [], jointSprings);
+    expect(sections.find((s) => s.kind === "springs")!.names).toEqual(["hang", "torsion"]);
+    expect(sections.map((s) => s.kind)).toEqual([...COLUMN_KINDS]);
+    // a screw is no row of its own: the bodies' section lists its body once
+    const ls = columnSections(runOf(lift), []);
+    expect(ls.find((s) => s.kind === "bodies")!.names.filter((n) => n === "Nut")).toHaveLength(1);
+  });
+
+  it("colours a joint spring's row by its moment in a run, its scene colour or the spring magenta in a scene alone", () => {
+    for (const p of Object.values(PALETTES)) {
+      const inRun = columnColours({ bodies: [], cables: [] }, [{ color: null }], "tension", false, p, [], [], [{ color: null }, { color: "#AABBCC" }]);
+      expect(inRun.springs).toEqual([{ colour: p.spring, source: "viewer" }, { colour: null, source: "moment" }, { colour: null, source: "moment" }]);
+      const alone = columnColours({ bodies: [], cables: [] }, [], "tension", true, p, [], [], [{ color: null }, { color: "#AABBCC" }]);
+      expect(alone.springs).toEqual([{ colour: p.spring, source: "viewer" }, { colour: "#aabbcc", source: "scene" }]);
+    }
+  });
+});

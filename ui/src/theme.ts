@@ -405,7 +405,7 @@ export function colourSpread(levels = SPREAD_LEVELS): string[] {
  *  kind (the server's palette), the cable's tension (the ramp), the
  *  route's grey (a cable drawn by the scene's colours that gives none), or
  *  the viewer's spring colour (a spring that gives none). */
-export type ColourSource = "scene" | "kind" | "tension" | "route" | "viewer";
+export type ColourSource = "scene" | "kind" | "tension" | "route" | "viewer" | "moment";
 
 /** The colour an element is drawn in and where it came from: `colour`
  *  "#rrggbb", null only for `tension` (a colour a frame, the ramp's). */
@@ -449,6 +449,13 @@ export function pinColour(p: Palette): ColourUse {
   return { colour: p.pin, source: "viewer" };
 }
 
+/** A joint spring's colour (rung X.7, 1.14.0): in a run, a colour a frame
+ *  on the cords' ramp at its moment (jointspring.ts); in a scene alone (no
+ *  moment), a spring's: the scene's, else the palette's magenta. */
+export function jointSpringColour(color: string | null | undefined, run: boolean, p: Palette): ColourUse {
+  return run ? { colour: null, source: "moment" } : springColour(color, p);
+}
+
 /** A spring's colour: the scene's when it gives one, the palette's
  *  magenta otherwise. */
 export function springColour(color: string | null | undefined, p: Palette): ColourUse {
@@ -470,6 +477,10 @@ export function colourWords(u: ColourUse): string {
       return `colour ${u.colour}, the route's grey (the scene gives it none)`;
     case "viewer":
       return `colour ${u.colour}, the viewer's (the scene gives it none)`;
+    // rung X.7: a joint spring in a run, its coil on the tension ramp at
+    // its moment (jointspring.ts)
+    case "moment":
+      return "coloured by its moment";
   }
 }
 

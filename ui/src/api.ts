@@ -189,6 +189,13 @@ export interface NodesAnswer {
    *  without it. */
   pins?: unknown;
   slots?: unknown;
+  /** The screws and the joint springs when asked for (`screws=1&
+   *  joint_springs=1`, rung X.6; the app draws them from rung X.7:
+   *  screw.ts screwsOf, jointspring.ts jointSpringsOf), each only in a
+   *  scene with one; absent from a server before X.6, which refuses the
+   *  parameters, and getNodes asks again without them. */
+  screws?: unknown;
+  joint_springs?: unknown;
 }
 
 export interface RunEvent {
@@ -270,41 +277,57 @@ export async function getRun(id: string, looks = false): Promise<RunSummary> {
 
 /** `/api/nodes`' URL: `bends`, `springs` and (rung F.4, with `springs`)
  *  `looks`, each spring's sizes and colour. */
-export function nodesUrl(id: string, bends = false, springs = false, looks = false, twists = false, couplings = false, pins = false): string {
-  return `/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${springs ? "&springs=1" : ""}${springs && looks ? "&looks=1" : ""}${twists ? "&twists=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}`;
+export function nodesUrl(id: string, bends = false, springs = false, looks = false, twists = false, couplings = false, pins = false, screws = false): string {
+  // rung X.7: the screws and the joint springs asked together (one rung of
+  // the server gave both, X.6)
+  return `/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${springs ? "&springs=1" : ""}${springs && looks ? "&looks=1" : ""}${twists ? "&twists=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}`;
 }
 
-export async function getNodes(id: string, bends = false, springs = false, looks = false, twists = false, couplings = false, pins = false): Promise<NodesAnswer> {
-  if (!pins) return getNodesCoupled(id, bends, springs, looks, twists, couplings, false);
+export async function getNodes(id: string, bends = false, springs = false, looks = false, twists = false, couplings = false, pins = false, screws = false): Promise<NodesAnswer> {
+  if (!screws) return getNodesPinned(id, bends, springs, looks, twists, couplings, pins, false);
   try {
-    return await getNodesCoupled(id, bends, springs, looks, twists, couplings, true);
+    return await getNodesPinned(id, bends, springs, looks, twists, couplings, pins, true);
+  } catch (e) {
+    // rung X.7: a server before rung X.6 refuses `screws` by name (422):
+    // asked again without the screws and the joint springs, everything
+    // else as before and neither drawn nor listed, the refusal said
+    if (!(e instanceof ApiError && e.status === 422)) throw e;
+    console.warn(`screws and joint springs refused, nodes asked without them: ${e.message}`);
+    return getNodesPinned(id, bends, springs, looks, twists, couplings, pins, false);
+  }
+}
+
+async function getNodesPinned(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins: boolean, screws: boolean): Promise<NodesAnswer> {
+  if (!pins) return getNodesCoupled(id, bends, springs, looks, twists, couplings, false, screws);
+  try {
+    return await getNodesCoupled(id, bends, springs, looks, twists, couplings, true, screws);
   } catch (e) {
     // rung W.7: a server before rung W.6 refuses `pins` by name (422):
     // asked again without it, everything else as before and no pin or
     // slot drawn or listed, the refusal said
     if (!(e instanceof ApiError && e.status === 422)) throw e;
     console.warn(`pins refused, nodes asked without them: ${e.message}`);
-    return getNodesCoupled(id, bends, springs, looks, twists, couplings, false);
+    return getNodesCoupled(id, bends, springs, looks, twists, couplings, false, screws);
   }
 }
 
-async function getNodesCoupled(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins: boolean): Promise<NodesAnswer> {
-  if (!couplings) return getNodesWith(id, bends, springs, looks, twists, false, pins);
+async function getNodesCoupled(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins: boolean, screws = false): Promise<NodesAnswer> {
+  if (!couplings) return getNodesWith(id, bends, springs, looks, twists, false, pins, screws);
   try {
-    return await getNodesWith(id, bends, springs, looks, twists, true, pins);
+    return await getNodesWith(id, bends, springs, looks, twists, true, pins, screws);
   } catch (e) {
     // rung U.7: a server before rung U.6 refuses `couplings` by name
     // (422): asked again without it, everything else as before and no
     // coupling drawn or listed, the refusal said
     if (!(e instanceof ApiError && e.status === 422)) throw e;
     console.warn(`couplings refused, nodes asked without them: ${e.message}`);
-    return getNodesWith(id, bends, springs, looks, twists, false, pins);
+    return getNodesWith(id, bends, springs, looks, twists, false, pins, screws);
   }
 }
 
-async function getNodesWith(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins = false): Promise<NodesAnswer> {
+async function getNodesWith(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins = false, screws = false): Promise<NodesAnswer> {
   const ask = async (sp: boolean, tw: boolean): Promise<NodesAnswer> =>
-    (await (await get(nodesUrl(id, bends, sp, looks, tw, couplings, pins))).json()) as NodesAnswer;
+    (await (await get(nodesUrl(id, bends, sp, looks, tw, couplings, pins, screws))).json()) as NodesAnswer;
   const refused = (e: unknown): boolean => e instanceof ApiError && e.status === 422;
   const withSprings = async (tw: boolean): Promise<NodesAnswer> => {
     if (!springs) return ask(false, tw);
@@ -336,11 +359,11 @@ async function getNodesWith(id: string, bends: boolean, springs: boolean, looks:
  *  `joints` (rung N.6) adds each moving body's drive and each stop's
  *  force over the same frames; `springs` (rung F.4) each spring's force
  *  and length. */
-export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false, twists = false, runners = false, couplings = false, pins = false): string {
+export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false, twists = false, runners = false, couplings = false, pins = false, screws = false): string {
   // the joints with their rates (rung M.6: the speed at the run's ends);
   // the couplings' series (rung U.7) and the pins' (rung W.7) each on a
   // request of its own
-  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}${twists ? "&twists=1" : ""}${runners ? "&runners=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}`;
+  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}${twists ? "&twists=1" : ""}${runners ? "&runners=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}`;
 }
 
 /** One frame's runners, in their `names`' order (tendon.npz

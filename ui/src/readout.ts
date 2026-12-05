@@ -53,14 +53,18 @@ export interface JointBody {
   parent?: string | null;
 }
 
-/** A body moves on a joint the read-out can measure. */
+/** A body moves on a joint the read-out can measure (rung X.7, 1.14.0: a
+ *  screw too, its coordinate its travel). */
 export function hasJoint(kind: string): boolean {
-  return kind === "slide" || kind === "hinge" || kind === "driven";
+  return kind === "slide" || kind === "hinge" || kind === "driven" || kind === "screw";
 }
 
-/** A slide measures in metres, a hinge in radians. */
+/** A slide measures in metres, a hinge in radians; a screw (rung X.7) is a
+ *  linear joint with a turn: its coordinate is its travel along its axis in
+ *  metres (tendon.npz's `q`), its drive a force on that travel
+ *  (docs/outputs.md, `drive`), and its turn beside it (screw.ts). */
 export function isLinear(kind: string): boolean {
-  return kind === "slide";
+  return kind === "slide" || kind === "screw";
 }
 
 function rotate(q: Q4, v: V3): V3 {
@@ -81,7 +85,10 @@ function rotate(q: Q4, v: V3): V3 {
  *  slide with no axis). */
 export function coordinate(b: JointBody, X: V3, angle: number): number | null {
   if (b.kind === "hinge" || b.kind === "driven") return Number.isFinite(angle) ? angle : null;
-  if (b.kind !== "slide" || !b.axis) return null;
+  // a screw's travel is a slide's (rung X.7): its turn about its axis
+  // leaves X - X0's component along the axis as it was (the frame's
+  // `angle` is its turn, not its coordinate)
+  if (!isLinear(b.kind) || !b.axis) return null;
   const n = Math.hypot(b.axis[0], b.axis[1], b.axis[2]);
   if (!(n > 0)) return null;
   const c = rotate(b.quaternion, b.com ?? [0, 0, 0]);
@@ -138,7 +145,7 @@ export function bodyCoordinate(bodies: readonly JointBody[], i: number, f: Poses
   if (!b) return null;
   const X: V3 = [f.X[3 * i] as number, f.X[3 * i + 1] as number, f.X[3 * i + 2] as number];
   const k = parentIndex(bodies, i);
-  if (k < 0 || b.kind !== "slide") return coordinate(b, X, f.angle[i] as number);
+  if (k < 0 || !isLinear(b.kind)) return coordinate(b, X, f.angle[i] as number);
   if (!b.axis || !f.Q) return null;
   const n = Math.hypot(b.axis[0], b.axis[1], b.axis[2]);
   if (!(n > 0)) return null;

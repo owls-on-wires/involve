@@ -55,6 +55,16 @@
 // the answers report and the column lists in another kind's section
 // (`LISTED_IN`): not carried (a slot names no pin), listed beside the pins.
 //
+// A screw and a joint spring (rung X.7, 1.14.0).  `/api/nodes?screws=1`
+// reports `screws`, a list named by each screw's body: a screw is its
+// body's joint, not an element of its own, so it is carried by its body's
+// row (`CARRIED`, the field `name`): the body's row shows and hides its
+// pitch line, and a click on the line chooses the body.  `/api/nodes?
+// joint_springs=1` reports `joint_springs`, springs on a body's joint: the
+// spring's peer, listed in the Springs section after the point springs'
+// rows (`LISTED_IN`), a row each with show and hide (jointspring.ts says
+// the row's words).
+//
 // Plain data, no DOM: main.ts builds each row's elements from it (ground
 // rule 10).
 
@@ -62,7 +72,7 @@ import type { SpringInfo } from "./api";
 import { formatStiffness } from "./spring";
 import type { RunnerInfo } from "./runner";
 import type { TwistInfo } from "./twist";
-import { MARK_STEP, bodyColour, cableColour, couplingColour, lineMarkColour, pinColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
+import { MARK_STEP, bodyColour, cableColour, couplingColour, jointSpringColour, lineMarkColour, pinColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
 
 /** The kinds the column lists, in its order: the field each comes from in
  *  the server's answers (`/api/run`'s `bodies` and `cables`,
@@ -75,7 +85,7 @@ export type ColumnKind = (typeof COLUMN_KINDS)[number];
 /** The kinds the answers report that the column lists in another kind's
  *  section, after its own rows (rung W.7: the slots in the Pins section,
  *  after the pins). */
-export const LISTED_IN = { slots: "pins" } as const satisfies Record<string, ColumnKind>;
+export const LISTED_IN = { slots: "pins", joint_springs: "springs" } as const satisfies Record<string, ColumnKind>;
 
 /** The section `kind`'s elements are rows of, other than its own, or null. */
 export function listedIn(kind: string): ColumnKind | null {
@@ -125,15 +135,17 @@ export function columnSections(
   springs: readonly { name: string }[],
   couplings: readonly { name: string }[] = [],
   pins: readonly { name: string }[] = [],
+  jointSprings: readonly { name: string }[] = [],
 ): ColumnSection[] {
-  const of: Record<ColumnKind, readonly { name: string }[]> = { bodies: run.bodies, cables: run.cables, springs, couplings, pins };
+  // rung X.7: the joint springs listed in Springs, after the point springs
+  const of: Record<ColumnKind, readonly { name: string }[]> = { bodies: run.bodies, cables: run.cables, springs: [...springs, ...jointSprings], couplings, pins };
   return COLUMN_KINDS.map((kind) => ({ kind, title: sectionTitle(kind), names: of[kind].map((e) => e.name) }));
 }
 
 /** The kinds the column lists through another's rows (rung J.7): each
  *  one's carrier, and the field of its elements naming the carrier's
  *  element.  A twisted segment is its cord's (`cable`, the cord's name). */
-export const CARRIED = { twists: { by: "cables", field: "cable" } } as const satisfies Record<string, { by: ColumnKind; field: string }>;
+export const CARRIED = { twists: { by: "cables", field: "cable" }, screws: { by: "bodies", field: "name" } } as const satisfies Record<string, { by: ColumnKind; field: string }>;
 export type CarriedKind = keyof typeof CARRIED;
 
 /** The kind that carries `kind` in the column, or null: one it lists in a
@@ -282,11 +294,14 @@ export function columnColours(
   p: Palette,
   couplings: readonly unknown[] = [],
   pins: readonly unknown[] = [],
+  jointSprings: readonly { color?: string | null }[] = [],
 ): Record<ColumnKind, ColourUse[]> {
   return {
     bodies: run.bodies.map((b) => bodyColour(b)),
     cables: run.cables.map((c) => cableColour(c.color, by, routeOnly, p)),
-    springs: springs.map((s) => springColour(s.color, p)),
+    // rung X.7: the joint springs' rows after the point springs', each
+    // coloured by its moment in a run (routeOnly: a scene alone, no moment)
+    springs: [...springs.map((s) => springColour(s.color, p)), ...jointSprings.map((js) => jointSpringColour(js.color, !routeOnly, p))],
     // rung U.7: the viewer's brass (a coupling has no `color` in the scene)
     couplings: couplings.map(() => couplingColour(p)),
     // rung W.7: the viewer's (a pin has no `color` in the scene)

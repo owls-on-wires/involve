@@ -110,9 +110,10 @@ export function pickWinner(cord: CordDepth | null, body: { body: number; depth: 
  *  springs, a coupling (rung U.7, 1.12.0: its pitch circles and lines,
  *  picked as a spring's coil is) by its index in the scene's couplings, a
  *  pin or slot (rung W.7, 1.13.0: its drawn pin and a slot's line) by its
- *  index in pin.ts pinsOf's list. */
+ *  index in pin.ts pinsOf's list, a joint spring (rung X.7, 1.14.0: its
+ *  coil) by its index in jointspring.ts jointSpringsOf's list. */
 export interface LineChoice {
-  kind: "cable" | "spring" | "coupling" | "pin";
+  kind: "cable" | "spring" | "coupling" | "pin" | "joint_spring";
   index: number;
 }
 

@@ -102,3 +102,17 @@ export const PIN_PLOTTED = {
 export const PIN_NOT_PLOTTED: Readonly<Record<string, string>> = {
   pin_force: "each loop's force in the world, the sum of its components along its normals: /api/turns sends the components and the normals (W.6), which the plot shows, not the sum",
 };
+
+/** A screw's and a joint spring's arrays (rung X.3's `SCREW_FIELDS` and
+ *  `JOINT_SPRING_FIELDS`, 1.14.0) and the plot quantity that shows each
+ *  (rung X.7: plotted and exported, the slide's and the spring's peer
+ *  surfaces), from `/api/turns` (`screws=1`, `joint_springs=1`), the
+ *  file's own numbers.  A table of its own for the couplings' reason;
+ *  plotted.test.ts holds it to `SCREW_FIELDS`' and `JOINT_SPRING_FIELDS`'
+ *  own text and to what `quantityOptions` offers. */
+export const SCREW_PLOTTED = {
+  screw_turn: "screw_turn",
+  screw_torque: "screw_torque",
+  joint_spring_moment: "joint_spring_moment",
+  joint_spring_q: "joint_spring_q",
+} as const satisfies Record<string, Quantity["kind"]>;

@@ -8,7 +8,7 @@ import { clickChooses } from "./pick";
 import { quantityKey, quantityOptions } from "./plot";
 import { tableColumns } from "./export";
 import { STANDARD_UNITS } from "./units";
-import { READOUT_HINT, SELECTION_KINDS, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, plotDefault, revealScroll, selectionQuantities, sameSelection, selectedOf, selectionKey, toggled, validSelection, type Selection } from "./selection";
+import { JOINT_SPRING_ROW, kindRows, READOUT_HINT, SELECTION_KINDS, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, plotDefault, revealScroll, selectionQuantities, sameSelection, selectedOf, selectionKey, toggled, validSelection, type Selection } from "./selection";
 import type { RunEvent } from "./api";
 import type { EventMark } from "./eventmark";
 import { TAP_PIXELS } from "./keys";
@@ -33,7 +33,7 @@ describe("the selection: a kind and an index", () => {
     expect(toggled(spring(0), null)).toBeNull();
   });
   it("is kept only while the run has the element", () => {
-    const counts = { body: 3, cable: 1, spring: 2, coupling: 1, pin: 2 };
+    const counts = { body: 3, cable: 1, spring: 2, coupling: 1, pin: 2, joint_spring: 1 };
     expect(validSelection(spring(1), counts)).toEqual(spring(1));
     expect(validSelection(spring(2), counts)).toBeNull();
     expect(validSelection(cable(-1), counts)).toBeNull();
@@ -43,11 +43,19 @@ describe("the selection: a kind and an index", () => {
     // rung U.7: a coupling as a spring
     expect(validSelection({ kind: "coupling", index: 0 }, counts)).toEqual({ kind: "coupling", index: 0 });
     expect(validSelection({ kind: "coupling", index: 1 }, counts)).toBeNull();
+    // rung X.7: a joint spring as a spring
+    expect(validSelection({ kind: "joint_spring", index: 0 }, counts)).toEqual({ kind: "joint_spring", index: 0 });
+    expect(validSelection({ kind: "joint_spring", index: 1 }, counts)).toBeNull();
   });
   it("gives each kind its section in the column, in the column's order", () => {
-    expect(SELECTION_KINDS).toEqual(["body", "cable", "spring", "coupling", "pin"]);
-    expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList", "couplingList", "pinList"]);
-    expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings", "secCouplings", "secPins"]);
+    expect(SELECTION_KINDS).toEqual(["body", "cable", "spring", "coupling", "pin", "joint_spring"]);
+    // rung X.7: a joint spring's rows are Springs', after the point springs'
+    expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList", "couplingList", "pinList", "springList"]);
+    expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings", "secCouplings", "secPins", "secSprings"]);
+    // two kinds in one list, each its own rows by the joint spring's class
+    expect(kindRows("spring")).toBe(`#springList .component-item:not(.${JOINT_SPRING_ROW})`);
+    expect(kindRows("joint_spring")).toBe(`#springList .component-item.${JOINT_SPRING_ROW}`);
+    expect(kindRows("pin")).toBe("#pinList .component-item");
     // each id one of index.html's (the Couplings section's there since
     // rung U.9): the section a selection unfolds
     const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8");
@@ -156,6 +164,17 @@ describe("the plot's default follows the selection", () => {
     expect(plotAfterSelect(pin(0), null, false, all, undefined, undefined, at)).toEqual({ plot: { kind: "pin_reaction", pin: 1, component: 0 }, auto: true });
     expect(clearWords(pin(0))).toBe("clear the selected pin");
   });
+  it("a joint spring (rung X.7) plots its moment by its index in the turns' series, and reads out its moment and q", () => {
+    const js = (index: number): Selection => ({ kind: "joint_spring", index });
+    const at = (k: number) => ([{ index: 1, linear: false }, { index: 0, linear: true }][k] ?? null);
+    expect(plotDefault(js(0), undefined, undefined, undefined, at)).toEqual({ kind: "joint_spring_moment", spring: 1, linear: false });
+    expect(plotDefault(js(1), undefined, undefined, undefined, at)).toEqual({ kind: "joint_spring_moment", spring: 0, linear: true });
+    expect(plotDefault(js(2), undefined, undefined, undefined, at)).toBeNull();
+    expect(plotDefault(js(0))).toBeNull(); // the series not come
+    expect(selectionQuantities(js(0), undefined, undefined, undefined, undefined, undefined, at)).toEqual(["joint_spring_moment:1", "joint_spring_q:1"]);
+    expect(plotAfterSelect(js(1), null, false, all, undefined, undefined, undefined, at)).toEqual({ plot: { kind: "joint_spring_moment", spring: 0, linear: true }, auto: true });
+    expect(clearWords(js(0))).toBe("clear the selected joint spring");
+  });
   it("a spring's force by its index in the turns' series, none where the series does not name it", () => {
     expect(plotDefault(spring(0), (k) => [1, 0][k] ?? null)).toEqual({ kind: "spring_force", spring: 1 });
     expect(plotDefault(spring(2), (k) => [1, 0][k] ?? null)).toBeNull();
@@ -242,6 +261,15 @@ describe("an event's Frame selects the cord or the spring it names", () => {
     // another kind's `pins` value is not a loop's; a body named as a pin is not the pin
     expect(eventSelection({ ...loop("coupler_rocker"), kind: "x" }, null, [], [], ["coupler_rocker"])).toBeNull();
     expect(eventSelection(ev("coupler_rocker"), null, [], [], ["coupler_rocker"])).toBeNull();
+  });
+  it("a spring_travel on a joint spring (rung X.7): the joint spring its value names, by that value alone", () => {
+    const travel = ev("Lid", { spring: "torsion", q: -0.31, deflection: -0.31, max_deflection: 0.3 });
+    expect(eventSelection({ ...travel, kind: "spring_travel" }, null, [], [], [], ["torsion"])).toEqual({ kind: "joint_spring", index: 0 });
+    // a point spring of the name is the point spring's (one tendons.springs
+    // list: a name is not both)
+    expect(eventSelection({ ...travel, kind: "spring_travel" }, null, ["torsion"], [], [], [])).toEqual(spring(0));
+    // its body named in the where is not the spring
+    expect(eventSelection(ev("torsion"), mark(null, 1), [], [], [], ["torsion"])).toBeNull();
   });
   it("a coupling_band event (rung U.7): the coupling its value names, by that value alone", () => {
     const c = (index: number): Selection => ({ kind: "coupling", index });

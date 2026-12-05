@@ -57,6 +57,8 @@ import { springLooks } from "./api";
 import { runnerShown, springMarkColour } from "./components";
 import { couplingShape, meshPoint, pitchRadii, sideAt, type CouplingInfo, type CouplingSide, type PitchRadius } from "./coupling";
 import { pinAt, pinSize, pointBAt, slotLine, type PinInfo } from "./pin";
+import { screwHelix, screwRadius, screwSpoke, screwTurns, type ScrewInfo } from "./screw";
+import { jointCoil, jointCoilSize, type JointSpringInfo } from "./jointspring";
 import { COLLAR_RADII, COLLAR_WIDTH_RADII, collarMesh, nearestVertices, segmentChords, sleeveFrames, type RunnerInfo } from "./runner";
 import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
@@ -443,6 +445,27 @@ export class Viewer {
   private pinMarkMesh: THREE.Mesh | null = null;
   private pinLines: LineSegments2 | null = null;
   private pinMarkLines: LineSegments2 | null = null;
+  // rung X.7 (1.14.0): the scene's screws (/api/nodes?screws=1, screw.ts),
+  // each its pitch line and spoke in its body's frame (laid once), at the
+  // frame shown in the world (null: its body hidden or not drawn), all of
+  // them one screen-space line (the couplings' material) and the selected
+  // body's screw drawn again wider; and the joint springs
+  // (/api/nodes?joint_springs=1, jointspring.ts), each a coil about its
+  // joint's axis in its body's frame, coloured by its moment
+  private screwInfo: ScrewInfo[] = [];
+  private screwShape: { helix: Float32Array; spoke: [V3, V3] }[] = [];
+  private screwNow: ({ helix: V3[]; spoke: [V3, V3] } | null)[] = [];
+  private screwLines: LineSegments2 | null = null;
+  private screwMarkLines: LineSegments2 | null = null;
+  private jsInfo: JointSpringInfo[] = [];
+  private jsShape: Float32Array[] = [];
+  private jsNow: ({ coil: V3[]; centre: V3; colour: string } | null)[] = [];
+  private jsVisible: boolean[] = [];
+  private jsMarked: number | null = null;
+  private jsChosen: number | null = null;
+  private jsPeaks: (() => readonly number[]) | null = null;
+  private jsLines: LineSegments2 | null = null;
+  private jsMarkLines: LineSegments2 | null = null;
   private runnerInfo: RunnerInfo[] = [];
   private runnerAt: ({ place: V3; centre: V3; u: V3; e1: V3; e2: V3; radius: number; colour: string } | null)[] = [];
   private runnerMesh: THREE.Mesh | null = null;
@@ -1114,6 +1137,19 @@ export class Viewer {
     this.pinVisible = [];
     this.pinMarked = null;
     this.pinChosen = null;
+    this.dropScrewLines();
+    this.screwInfo = [];
+    this.screwShape = [];
+    this.screwNow = [];
+    this.dropJointSpringLines();
+    this.jsInfo = [];
+    this.jsShape = [];
+    this.jsNow = [];
+    this.jsVisible = [];
+    this.jsMarked = null;
+    this.jsChosen = null;
+    this.jsPeaks = null;
+    this.jsSeriesNames = null;
     this.layTwistMarks();
     this.ropes = [];
     this.ropeNodes = [];
@@ -1232,6 +1268,9 @@ export class Viewer {
     // a pin's size and a slot's length are the viewer's share of it too
     // (rung W.7, pin.ts pinSize, slotLine)
     if (this.pinInfo.length) this.shapePins();
+    // and a screw's helix length and a joint spring's coil (rung X.7)
+    if (this.screwInfo.length) this.shapeScrews();
+    if (this.jsInfo.length) this.shapeJointSprings();
     box.getCenter(this.centre);
     const s = FIT_UNITS / this.size;
     this.radius = (size.length() / 2) * s;
@@ -1545,6 +1584,9 @@ export class Viewer {
     this.layCables(this.current);
     // the pins in the theme's colour, their mark measured on it (rung W.7)
     if (this.pinInfo.length) this.shapePins();
+    // the screws and joint springs in the theme's marks and ramp (rung X.7)
+    if (this.screwInfo.length) this.layScrews(this.current);
+    if (this.jsInfo.length) this.layJointSprings(this.current);
     // the marks in the theme's colours
     this.paintBoxes();
     this.drawRuler();
@@ -1844,6 +1886,9 @@ export class Viewer {
     if (this.couplingInfo.length) this.layCouplings(this.current);
     // a pin or slot on it (rung W.7)
     if (this.pinInfo.length) this.layPins(this.current);
+    // its screw's pitch line, its joint spring's coil (rung X.7)
+    if (this.screwInfo.length) this.layScrews(this.current);
+    if (this.jsInfo.length) this.layJointSprings(this.current);
   }
 
   setBodyOpacity(i: number, opacity: number): void {
@@ -1924,7 +1969,7 @@ export class Viewer {
   /** The cords' materials cut too, when the section says so. */
   private applyCordClip(): void {
     const planes = this.cutting && this.section.cutCords ? [this.clipPlane] : [];
-    for (const o of [this.cables, this.hair, this.springMesh, this.twistMesh, this.twistLines, this.runnerMesh, this.couplingLines, this.pinLines]) {
+    for (const o of [this.cables, this.hair, this.springMesh, this.twistMesh, this.twistLines, this.runnerMesh, this.couplingLines, this.pinLines, this.screwLines, this.jsLines]) {
       if (!o) continue;
       const m = o.material as THREE.Material;
       if ((m.clippingPlanes?.length ?? 0) !== planes.length) {
@@ -2110,6 +2155,9 @@ export class Viewer {
     this.layCouplings(f);
     // and the pins and slots (rung W.7)
     this.layPins(f);
+    // and the screws and joint springs (rung X.7)
+    this.layScrews(f);
+    this.layJointSprings(f);
     // the twisted tubes with them (rung J.6), before the event's mark: a
     // sleeve's runners are where its event marks (rung K.8)
     this.layTwists(f);
@@ -2502,6 +2550,340 @@ export class Viewer {
         out.push(v.z >= -1 && v.z <= 1 ? { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } : null);
       }
     return out;
+  }
+
+  // ---- the screws and the joint springs (rung X.7, 1.14.0; screw.ts, jointspring.ts)
+
+  /** The scene's screws to draw (`/api/nodes?screws=1`, screw.ts screwsOf),
+   *  each its pitch line in its body's frame, laid at the frame shown from
+   *  its body's pose; nothing is framed again: they join the view as
+   *  drawn. */
+  setScrews(list: ScrewInfo[]): void {
+    this.screwInfo = list;
+    this.shapeScrews();
+  }
+
+  /** Each screw's helix and spoke in its body's frame at the scene's size
+   *  (screw.ts screwRadius, screwTurns, screwHelix, screwSpoke), then laid
+   *  at the frame. */
+  private shapeScrews(): void {
+    this.screwShape = this.screwInfo.map((s) => {
+      const { radius } = screwRadius(s, this.size);
+      return { helix: screwHelix(s, radius, screwTurns(s.pitch, this.size)), spoke: screwSpoke(s, radius) };
+    });
+    this.layScrews(this.current);
+  }
+
+  private dropScrewLines(): void {
+    for (const l of [this.screwLines, this.screwMarkLines]) {
+      if (!l) continue;
+      this.world.remove(l);
+      l.geometry.dispose();
+      l.material.dispose();
+    }
+    this.screwLines = null;
+    this.screwMarkLines = null;
+  }
+
+  /** Every screw at a frame (null: the scene's poses): its helix and spoke
+   *  placed by its body's pose (hidden with the body: it is carried by the
+   *  body's row), in its body's colour, the hovered body's in its mark
+   *  colour (components.ts springMarkColour, the lines' rule), the
+   *  selected body's drawn again wider in the selection's colour measured
+   *  on it (theme.ts cordMarks), as a selected coupling's lines are. */
+  private layScrews(f: Frame | null): void {
+    this.dropScrewLines();
+    if (!this.screwInfo.length) return;
+    const pose = (i: number): ReturnType<Viewer["poseAt"]> => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i));
+    this.screwNow = this.screwInfo.map((s, k) => {
+      const p = pose(s.index);
+      const sh = this.screwShape[k];
+      if (!p || !sh) return null;
+      const pts: V3[] = [];
+      for (let j = 0; j < sh.helix.length; j += 3) pts.push(endAt([sh.helix[j]!, sh.helix[j + 1]!, sh.helix[j + 2]!], p));
+      return { helix: pts, spoke: [endAt(sh.spoke[0], p), endAt(sh.spoke[1], p)] as [V3, V3] };
+    });
+    const pos: number[] = [];
+    const col: number[] = [];
+    const rgbOf = (c: string): RGB => new THREE.Color(c).toArray([0, 0, 0]) as RGB;
+    const segs = (at: { helix: V3[]; spoke: [V3, V3] }, out: number[]): void => {
+      for (let j = 1; j < at.helix.length; j++) out.push(...at.helix[j - 1]!, ...at.helix[j]!);
+      out.push(...at.spoke[0], ...at.spoke[1]);
+    };
+    this.screwNow.forEach((at, k) => {
+      if (!at) return;
+      const s = this.screwInfo[k]!;
+      const base = this.screwColour(k);
+      const c = rgbOf(s.index === this.hovered ? springMarkColour(this.palette, base) : base);
+      const n0 = pos.length;
+      segs(at, pos);
+      for (let j = n0; j < pos.length; j += 3) col.push(...c);
+    });
+    if (pos.length) this.screwLines = this.couplingLine(pos, COUPLING_PX, col);
+    const chosen = this.screwInfo.findIndex((s, k) => s.index === this.selected && this.screwNow[k]);
+    if (chosen >= 0) {
+      const mp: number[] = [];
+      segs(this.screwNow[chosen]!, mp);
+      const sel = cordMarks(this.palette, this.screwColour(chosen), "hairline").selection;
+      this.screwMarkLines = this.couplingLine(mp, COUPLING_PX * COUPLING_MARK_WIDTHS, sel);
+      this.screwMarkLines.userData.chosenAs = sel.chosen;
+    }
+    this.applyCordClip();
+    this.needsRender = true;
+  }
+
+  /** A screw's pitch line's colour: its body's as drawn (its kind's or its
+   *  scene's: theme.ts bodyColour). */
+  private screwColour(k: number): string {
+    const b = this.bodies[this.screwInfo[k]?.index ?? -1];
+    return b ? bodyColour(b.info).colour! : this.palette.spring;
+  }
+
+  /** The screw whose pitch line is nearest the pointer on screen, within
+   *  the pick's reach (HOVER_PIXELS) of a chord of it, the one in front
+   *  of those; picked in front of everything, as drawn over the bodies
+   *  (COUPLING_PICK_DEPTH, `front`).  Its body is its one end. */
+  pickScrew(clientX: number, clientY: number): { screw: number; body: number; depth: number; front: number; radius: number; offPx: number; radiusPx: number; ends: number[] } | null {
+    const lines = this.screwNow.map((at) => (at ? [...at.helix.slice(1).map((p, j) => [at.helix[j]!, p] as [V3, V3]), at.spoke] : null));
+    const hit = this.pickLines(lines, clientX, clientY);
+    if (!hit) return null;
+    const body = this.screwInfo[hit.k]!.index;
+    return { screw: hit.k, body, depth: hit.depth, front: COUPLING_PICK_DEPTH, radius: hit.radiusPx * this.pixelAtDepth(Math.max(hit.depth, 0)), offPx: hit.offPx, radiusPx: hit.radiusPx, ends: [body] };
+  }
+
+  /** The line nearest the pointer of `lines` (each element's segments in
+   *  the world; null: not drawn), within the pick's reach of one segment
+   *  (COUPLING_PX / 2 plus HOVER_PIXELS), the one in front of those
+   *  (pick.ts chooseSegment). */
+  private pickLines(lines: ([V3, V3][] | null)[], clientX: number, clientY: number): { k: number; offPx: number; radiusPx: number; depth: number } | null {
+    if (!lines.some((l) => l !== null)) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const cam = this.drawCamera;
+    cam.updateMatrixWorld();
+    this.world.updateMatrixWorld(true);
+    const m = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(this.world.matrixWorld);
+    const dv = new THREE.Matrix4().multiplyMatrices(cam.matrixWorldInverse, this.world.matrixWorld).elements;
+    const screen = (p: V3): [number, number] | null => {
+      const v = new THREE.Vector4(p[0], p[1], p[2], 1).applyMatrix4(m);
+      if (v.w <= 0) return null;
+      return [((v.x / v.w + 1) / 2) * rect.width, ((1 - v.y / v.w) / 2) * rect.height];
+    };
+    const depthOf = (p: V3): number => -(dv[2]! * p[0] + dv[6]! * p[1] + dv[10]! * p[2] + dv[14]!);
+    const P: [number, number] = [clientX - rect.left, clientY - rect.top];
+    const cands: { k: number; offPx: number; radiusPx: number; depth: number }[] = [];
+    lines.forEach((segs, k) => {
+      if (!segs) return;
+      let best: { offPx: number; depth: number } | null = null;
+      for (const [a, b] of segs) {
+        const A = screen(a);
+        const B = screen(b);
+        if (!A || !B) continue;
+        const { t, d } = nearestOnSegment(A, B, P);
+        if (d <= COUPLING_PX / 2 + HOVER_PIXELS && (!best || d < best.offPx)) best = { offPx: d, depth: depthOf([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]) };
+      }
+      if (best) cands.push({ k, offPx: best.offPx, radiusPx: COUPLING_PX / 2, depth: best.depth });
+    });
+    if (!cands.length) return null;
+    return cands[chooseSegment(cands).index]!;
+  }
+
+  /** For the tests (rung X.7): each screw as drawn at the frame shown: its
+   *  name and body, its helix's first and last points, its spoke (the
+   *  world, m; null: not drawn), its point count, radius and turns, its
+   *  colour, and whether it is drawn marked as chosen. */
+  screwsDrawn(): { name: string; body: number; helix: { first: V3; last: V3; points: number } | null; spoke: [V3, V3] | null; radius: number; turns: number; colour: string; chosen: boolean }[] {
+    return this.screwInfo.map((s, k) => {
+      const at = this.screwNow[k] ?? null;
+      return {
+        name: s.name,
+        body: s.index,
+        helix: at ? { first: at.helix[0]!, last: at.helix[at.helix.length - 1]!, points: at.helix.length } : null,
+        spoke: at ? at.spoke : null,
+        radius: screwRadius(s, this.size).radius,
+        turns: screwTurns(s.pitch, this.size),
+        colour: this.screwColour(k),
+        chosen: this.screwMarkLines !== null && s.index === this.selected && at !== null,
+      };
+    });
+  }
+
+  /** The scene's joint springs to draw (`/api/nodes?joint_springs=1`,
+   *  jointspring.ts jointSpringsOf), each a coil about its joint's axis in
+   *  its body's frame; `peaks` gives each one's largest |moment| known
+   *  (the store's: its colour's scale), null in a scene alone. */
+  setJointSprings(list: JointSpringInfo[], peaks: (() => readonly number[]) | null): void {
+    this.jsInfo = list;
+    this.jsPeaks = peaks;
+    this.jsVisible = list.map(() => true);
+    this.jsMarked = null;
+    this.jsChosen = null;
+    this.shapeJointSprings();
+  }
+
+  private shapeJointSprings(): void {
+    this.jsShape = this.jsInfo.map((js) => jointCoil(js, jointCoilSize(js, this.size)));
+    this.layJointSprings(this.current);
+  }
+
+  private dropJointSpringLines(): void {
+    for (const l of [this.jsLines, this.jsMarkLines]) {
+      if (!l) continue;
+      this.world.remove(l);
+      l.geometry.dispose();
+      l.material.dispose();
+    }
+    this.jsLines = null;
+    this.jsMarkLines = null;
+  }
+
+  /** A joint spring's colour at frame `f`: on the cords' ramp (the theme's,
+   *  tension.ts TensionScale) at |moment| over its largest known, in a run;
+   *  its scene colour or the spring magenta in a scene alone or where its
+   *  moment is not read. */
+  private jointSpringColour(k: number, f: Frame | null): string {
+    const js = this.jsInfo[k]!;
+    const m = f?.jointSprings?.moment[this.jsSeries(k)];
+    const peak = this.jsPeaks?.()[this.jsSeries(k)];
+    if (m === undefined || !Number.isFinite(m) || peak === undefined) return springColour(js.color, this.palette).colour!;
+    const rgb = new TensionScale(peak, this.palette.ramp, this.palette.slack).colour(Math.abs(m));
+    return "#" + new THREE.Color(rgb[0], rgb[1], rgb[2]).getHexString();
+  }
+
+  /** A joint spring's index in the run's series (its name in the store's
+   *  jointSpringNames, which the server holds to the scene's: PROTOCOL.md),
+   *  the scene's index where the names are not known. */
+  private jsSeriesNames: readonly string[] | null = null;
+
+  /** The joint springs' names in the run's series (the store's, its
+   *  first answer's meta.joint_springs; null: not known yet): each coil
+   *  laid again at the frame shown, its colour's scale grown with the
+   *  frames come in. */
+  setJointSpringSeries(names: readonly string[] | null): void {
+    this.jsSeriesNames = names;
+    if (this.jsInfo.length) this.layJointSprings(this.current);
+  }
+
+  private jsSeries(k: number): number {
+    const i = this.jsSeriesNames?.indexOf(this.jsInfo[k]?.name ?? "") ?? -1;
+    return i >= 0 ? i : k;
+  }
+
+  /** Every joint spring at a frame: its coil placed by its body's pose
+   *  (hidden with the body, or by its row), coloured by its moment, the
+   *  hovered one in its mark colour, the selected one drawn again wider in
+   *  the selection's colour. */
+  private layJointSprings(f: Frame | null): void {
+    this.dropJointSpringLines();
+    if (!this.jsInfo.length) return;
+    this.jsNow = this.jsInfo.map((js, k) => {
+      if (this.jsVisible[k] === false || js.body_index === null || this.bodies[js.body_index]?.visible === false) return null;
+      const p = this.poseAt(f, js.body_index);
+      const sh = this.jsShape[k];
+      if (!p || !sh) return null;
+      const pts: V3[] = [];
+      for (let j = 0; j < sh.length; j += 3) pts.push(endAt([sh[j]!, sh[j + 1]!, sh[j + 2]!], p));
+      return { coil: pts, centre: endAt(js.point, p), colour: this.jointSpringColour(k, f) };
+    });
+    const pos: number[] = [];
+    const col: number[] = [];
+    const rgbOf = (c: string): RGB => new THREE.Color(c).toArray([0, 0, 0]) as RGB;
+    this.jsNow.forEach((at, k) => {
+      if (!at) return;
+      const c = rgbOf(k === this.jsMarked ? springMarkColour(this.palette, at.colour) : at.colour);
+      for (let j = 1; j < at.coil.length; j++) {
+        pos.push(...at.coil[j - 1]!, ...at.coil[j]!);
+        col.push(...c, ...c);
+      }
+    });
+    if (pos.length) this.jsLines = this.couplingLine(pos, COUPLING_PX, col);
+    const chosen = this.jsChosen === null ? null : (this.jsNow[this.jsChosen] ?? null);
+    if (chosen) {
+      const mp: number[] = [];
+      for (let j = 1; j < chosen.coil.length; j++) mp.push(...chosen.coil[j - 1]!, ...chosen.coil[j]!);
+      const sel = cordMarks(this.palette, chosen.colour, "hairline").selection;
+      this.jsMarkLines = this.couplingLine(mp, COUPLING_PX * COUPLING_MARK_WIDTHS, sel);
+      this.jsMarkLines.userData.chosenAs = sel.chosen;
+    }
+    this.applyCordClip();
+    if (this.eventMark?.jointSpring !== undefined) this.layEventMark();
+    this.needsRender = true;
+  }
+
+  /** Joint spring `k` shown or hidden (its row's box in Springs). */
+  setJointSpringVisible(k: number, on: boolean): void {
+    if (k < 0 || k >= this.jsInfo.length) return;
+    this.jsVisible[k] = on;
+    this.layJointSprings(this.current);
+  }
+
+  /** Joint spring `k` marked as hovered (its row, or its coil under the
+   *  pointer), or none. */
+  setJointSpringMark(k: number | null): void {
+    if (k === this.jsMarked) return;
+    this.jsMarked = k;
+    this.layJointSprings(this.current);
+  }
+
+  get jointSpringMark(): number | null {
+    return this.jsMarked;
+  }
+
+  get jointSpringVisible(): readonly boolean[] {
+    return this.jsVisible;
+  }
+
+  /** The joint spring selected (null: none), drawn again wider in the
+   *  selection's colour as a selected coupling's lines are. */
+  setChosenJointSpring(k: number | null): void {
+    if (k === this.jsChosen) return;
+    this.jsChosen = k;
+    this.layJointSprings(this.current);
+  }
+
+  /** The joint spring whose coil is nearest the pointer (pickLines' rule),
+   *  picked in front of everything as drawn; its body its one end. */
+  pickJointSpring(clientX: number, clientY: number): { jointSpring: number; depth: number; front: number; radius: number; offPx: number; radiusPx: number; ends: number[] } | null {
+    const lines = this.jsNow.map((at) => (at ? at.coil.slice(1).map((p, j) => [at.coil[j]!, p] as [V3, V3]) : null));
+    const hit = this.pickLines(lines, clientX, clientY);
+    if (!hit) return null;
+    const b = this.jsInfo[hit.k]!.body_index;
+    return { jointSpring: hit.k, depth: hit.depth, front: COUPLING_PICK_DEPTH, radius: hit.radiusPx * this.pixelAtDepth(Math.max(hit.depth, 0)), offPx: hit.offPx, radiusPx: hit.radiusPx, ends: b === null ? [] : [b] };
+  }
+
+  /** For the tests (rung X.7): each joint spring as drawn at the frame
+   *  shown: its centre (its joint's point placed by its body's pose), its
+   *  coil's first point and point count (null: not drawn), its colour, its
+   *  coil's size; and the selected one's mark. */
+  jointSpringsDrawn(): {
+    springs: { name: string; centre: V3 | null; first: V3 | null; points: number; colour: string | null; diameter: number; wire: number; turns: number }[];
+    mark: { index: number; colour: string; opacity: number; chosen: string } | null;
+  } {
+    const mk = this.jsMarkLines;
+    return {
+      springs: this.jsInfo.map((js, k) => {
+        const at = this.jsNow[k] ?? null;
+        const size = jointCoilSize(js, this.size);
+        return { name: js.name, centre: at?.centre ?? null, first: at?.coil[0] ?? null, points: at?.coil.length ?? 0, colour: at ? (k === this.jsMarked ? springMarkColour(this.palette, at.colour) : at.colour) : null, diameter: size.diameter, wire: size.wire, turns: size.turns };
+      }),
+      mark: mk && this.jsChosen !== null ? { index: this.jsChosen, colour: "#" + mk.material.color.getHexString(), opacity: mk.material.opacity, chosen: mk.userData.chosenAs as string } : null,
+    };
+  }
+
+  /** Joint spring `k`'s coil's points on screen (the popup's anchor):
+   *  every few of its points, null where behind the camera. */
+  jointSpringAnchorPoints(k: number): ({ x: number; y: number } | null)[] {
+    const at = this.jsNow[k];
+    if (!at) return [];
+    this.world.updateMatrixWorld(true);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector3();
+    const step = Math.max(1, Math.floor(at.coil.length / 24));
+    return at.coil
+      .filter((_, j) => j % step === 0)
+      .map((p) => {
+        v.set(p[0], p[1], p[2]).applyMatrix4(this.world.matrixWorld).project(this.drawCamera);
+        return v.z >= -1 && v.z <= 1 ? { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } : null;
+      });
   }
 
   // ---- the pins and slots (rung W.7, 1.13.0; pin.ts) ------------------------------
@@ -3574,6 +3956,8 @@ export class Viewer {
     this.hovered = hovered;
     this.selected = selected;
     this.bodies.forEach((b, i) => this.paintMark(b, i));
+    // a screw's pitch line marked with its body (rung X.7)
+    if (this.screwInfo.length) this.layScrews(this.current);
     // the body chosen boxed (rung M.2; rounds 1 and 3: only its row was
     // marked, the lightened surface lost on a small or hidden part)
     if (was !== selected) {
@@ -3836,6 +4220,17 @@ export class Viewer {
     // coupling's (theme.ts cordMarks, as a cord's dot is)
     // a loop's event (loop_singular, rung W.7): the dot at its first
     // pin's joined point at the frame shown, measured on the pin's colour
+    // a joint spring's travel (spring_travel, rung X.7): the dot at its
+    // coil's centre at the frame shown, measured on its colour now
+    if (m?.jointSpring !== undefined) {
+      const at = this.jsNow[m.jointSpring];
+      if (!at) return;
+      const ev = cordMarks(this.palette, at.colour, "hairline").eventDot;
+      const dot = this.dot(at.centre, ev.colour, MARK_DOT_PX);
+      dot.userData.chosenAs = ev.chosen;
+      this.eventDrawn.push(dot);
+      return;
+    }
     if (m?.pin !== undefined) {
       const info = this.pinInfo[m.pin];
       const at = info ? pinAt(info, (i) => this.poseAt(this.current, i)) : null;

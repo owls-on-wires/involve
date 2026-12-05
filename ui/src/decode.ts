@@ -67,6 +67,14 @@ export interface Frame {
    *  normals (/api/turns?pins=1, rung W.6; frames.ts adds them for a run
    *  with one, rung W.7): what the tooltip, the plot and the export read. */
   pins?: number[][];
+  /** Its screws' turn (rad) and friction torque (N m), in the store's
+   *  `screwNames` order (/api/turns?screws=1, rung X.6; frames.ts adds them
+   *  for a run with one, rung X.7). */
+  screws?: { turn: number[]; torque: number[] };
+  /** Its joint springs' moment (N m, or N on a slide or a screw) and their
+   *  joints' coordinate q (rad or m), in the store's `jointSpringNames`
+   *  order (/api/turns?joint_springs=1, rung X.6; rung X.7). */
+  jointSprings?: { moment: number[]; q: number[] };
 }
 
 export interface Chunk {
