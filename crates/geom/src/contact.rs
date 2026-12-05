@@ -817,15 +817,30 @@ mod tests {
 
     /// The least of `f` over a grid of `m x m` samples of [0, 1]^2: the
     /// brute force the found point is checked against.
-    fn brute(m: usize, f: &dyn Fn(f64, f64) -> f64) -> f64 {
-        let mut best = f64::INFINITY;
+    /// The least of `f` over an (m + 1) x (m + 1) grid of its two
+    /// parameters in [0, 1], and the patch's point where it is (rung Y.3,
+    /// attempt 3, the verifier's minor note 4 of attempt 2: the found point
+    /// (its drawn point `p`) is held to the sampling's arg-min, not the gap's value alone).
+    fn brute(m: usize, f: &dyn Fn(f64, f64) -> (f64, V3)) -> (f64, V3) {
+        let mut best = (f64::INFINITY, [f64::NAN; 3]);
         #[expect(clippy::cast_precision_loss, reason = "a sample index, small")]
         for i in 0..=m {
             for j in 0..=m {
-                best = best.min(f(i as f64 / m as f64, j as f64 / m as f64));
+                let v = f(i as f64 / m as f64, j as f64 / m as f64);
+                if v.0 < best.0 {
+                    best = v;
+                }
             }
         }
         best
+    }
+
+    /// The distance between two points across the directions `drop`
+    /// leaves out (a line contact's or a pin's axis, along which the least
+    /// is not one point but a segment).
+    fn off(p: V3, q: V3, drop: V3) -> f64 {
+        let d = sub(p, q);
+        norm(sub(d, scale(dot(d, drop), drop)))
     }
 
     /// Y.0 5.1's worked number: the latch's nose (0.01, 0, 0.002) on the
@@ -917,16 +932,23 @@ mod tests {
         let moved = rect([0.07, 0.0, 0.0], Z, X, [-0.05, 0.05, -0.05, 0.05]);
         let g = gap(&tip(c, Y), &moved).unwrap();
         // the brute force: the tube's points' least height over the plane
-        let b = brute(720, &|i, j| {
+        let (b, at) = brute(720, &|i, j| {
             let a = 2.0 * PI * i;
             let z = -0.005 + 0.01 * j;
             let pt = add(add(c, scale(z, Y)), scale(0.004, [a.cos(), 0.0, a.sin()]));
-            pt[2]
+            (pt[2], pt)
         });
         assert!(
             g.g >= b - 1e-16 && g.g - b <= 0.004 * (PI / 720.0).powi(2),
             "{} {b}",
             g.g
+        );
+        // a line contact: the least along y is a segment, so the point is held across it, within
+        // one sample's arc r (2 pi / 720)
+        assert!(
+            off(g.p, at, Y) <= 0.004 * 2.0 * PI / 720.0,
+            "{:?} {at:?}",
+            g.p
         );
     }
 
@@ -950,7 +972,7 @@ mod tests {
             arc: full(X, k),
         };
         let g = gap(&cyl, &top).unwrap();
-        let b = brute(400, &|i, j| {
+        let (b, at) = brute(400, &|i, j| {
             let a = 2.0 * PI * i;
             let z = -0.004 + 0.008 * j;
             let e1 = X;
@@ -959,12 +981,18 @@ mod tests {
                 add([0.0, 0.0, 0.01], scale(z, k)),
                 scale(0.001, add(scale(a.cos(), e1), scale(a.sin(), e2))),
             );
-            pt[2]
+            (pt[2], pt)
         });
         assert!(
             g.inside && (g.g - b).abs() <= 0.001 * (PI / 400.0).powi(2),
             "{} {b}",
             g.g
+        );
+        // one point, the lower end's facing generator: within one sample's arc and step along k
+        assert!(
+            norm(sub(g.p, at)) <= (0.001 * 2.0 * PI / 400.0).hypot(0.008 / 400.0),
+            "{:?} {at:?}",
+            g.p
         );
         // an arc of a quarter turn about y from x toward z (the top quarter): the nearest end
         let k = Y;
@@ -1046,15 +1074,28 @@ mod tests {
         let g = gap(&pin([0.0; 3]), &bore([-0.0007, 0.0, 0.0])).unwrap();
         assert!((g.g + 0.0002).abs() <= 1e-18, "{g:?}");
         // the brute force: the least clearance over the pin's rim against the wall
-        let b = brute(3600, &|i, _| {
+        let (b, at) = brute(3600, &|i, _| {
             let a = 2.0 * PI * i;
-            let pt = [0.0025 * a.cos() + 0.0007, 0.0025 * a.sin(), 0.0];
-            0.003 - norm(pt)
+            // the rim's point from the bore's centre, and the wall's point on its ray (the drawn
+            // point, `p`, of a bore's pair)
+            let from = add(
+                [0.0025 * a.cos(), 0.0025 * a.sin(), 0.0],
+                [0.0007, 0.0, 0.0],
+            );
+            let wall = add([-0.0007, 0.0, 0.0], scale(0.003 / norm(from), from));
+            (0.003 - norm(from), wall)
         });
         assert!(
             (g.g - b).abs() <= 0.0025 * (PI / 3600.0).powi(2),
             "{} {b}",
             g.g
+        );
+        // the wall's point, held across the axis (along it the least is a segment), within one
+        // sample's arc on the wall, R (2 pi / 3600)
+        assert!(
+            off(g.p, at, Z) <= 0.003 * 2.0 * PI / 3600.0,
+            "{:?} {at:?}",
+            g.p
         );
         let g = gap(&pin([0.0; 3]), &bore([0.0; 3])).unwrap();
         assert!((g.g - 0.0005).abs() <= 1e-18 && g.nu == [-1.0, 0.0, 0.0]);
@@ -1091,36 +1132,51 @@ mod tests {
         );
         let c = [0.0002, 0.0001, z + 0.0003];
         let g = gap(&torus(c, 0.0, 2.0 * PI), &flank).unwrap();
-        let b = brute(720, &|i, j| {
+        let (b, at) = brute(720, &|i, j| {
             let (a, t) = (2.0 * PI * i, 2.0 * PI * j);
             let er = [a.cos(), a.sin(), 0.0];
             let pt = add(
                 add(c, scale(0.001, er)),
                 scale(0.0015, add(scale(t.cos(), er), scale(t.sin(), Z))),
             );
-            dot(n, pt)
+            (dot(n, pt), pt)
         });
         assert!(
             g.g >= b - 1e-16 && g.g - b <= 0.0025 * (PI / 720.0).powi(2) * 2.0,
             "{} {b}",
             g.g
         );
+        // one point: within one sample's arc round the rim, (R_m + rho) 2 pi / 720, and round
+        // the tube, rho 2 pi / 720
+        let step = 2.0 * PI / 720.0;
+        assert!(
+            norm(sub(g.p, at)) <= (0.0025 * step).hypot(0.0015 * step),
+            "{:?} {at:?}",
+            g.p
+        );
         // the tube's range only its upper half (b in [0, pi]): -n's angle (below) is not in it,
         // so the nearer end bears, the outward radial's (b = 0) or the inward one's (b = pi)
         let g = gap(&torus([0.0, 0.0, z], 0.0, PI), &flank).unwrap();
-        let b = brute(720, &|i, j| {
+        let (b, at) = brute(720, &|i, j| {
             let (a, t) = (2.0 * PI * i, PI * j);
             let er = [a.cos(), a.sin(), 0.0];
             let pt = add(
                 add([0.0, 0.0, z], scale(0.001, er)),
                 scale(0.0015, add(scale(t.cos(), er), scale(t.sin(), Z))),
             );
-            dot(n, pt)
+            (dot(n, pt), pt)
         });
         assert!(
             (g.g - b).abs() <= 0.0025 * (PI / 720.0).powi(2) * 2.0,
             "{} {b}",
             g.g
+        );
+        // the range's end b = 0 bears at a = pi, one point: within one sample's arc round the rim
+        // and half one round the tube's half turn
+        assert!(
+            norm(sub(g.p, at)) <= (0.0025 * step).hypot(0.0015 * step / 2.0),
+            "{:?} {at:?}",
+            g.p
         );
     }
 
