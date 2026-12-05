@@ -117,8 +117,9 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          1.14.0) travels along `axis` and turns about it through its `position` as it \
          travels, a turn a `pitch`, its coordinate the travel (m) and its `hand` the turn's \
          sign; `free` (six degrees of freedom) is the particle solver's and refused by the \
-         tendon mode.  A scene with a screw is written as version 10.  The tendon mode refuses \
-         a screw by name until the step has its thread.",
+         tendon mode.  A scene with a screw is written as version 10.  The tendon mode runs it \
+         since rung X.3, its thread's friction its `tendons.joints[]` entry (`model.md`, \
+         \"Friction at a joint\").",
     ),
     (
         "bodies[].guides[]",
@@ -270,7 +271,7 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          rest q0 toward +q (a torsion spring on a lid, a living hinge's web); it is laid at a \
          `preload` (q0 = -preload / k) or at a `rest` (q0), not both, and its travel is \
          `max_deflection`.  A scene with one is written as version 10.  The tendon mode \
-         refuses it by name until the step has its row.",
+         runs it since rung X.4 (`model.md`, \"Springs\").",
     ),
     (
         "tendons.couplings[]",
