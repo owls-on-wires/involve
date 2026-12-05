@@ -245,3 +245,24 @@ W.5,10.9,968f7b5a
 W.6,10.0,f04fac80
 W.7,10.3,2658b0d7
 W.8,10.4,a126bd12
+# The X rows (rung X.9, 1.14.0): Q.8's method, the ladders target alone,
+# `cargo test -j 8 -p involve --test ladders` (its binary built first by
+# `--no-run`, the run alone timed, through nix-shell) on each rung's last
+# commit's tree by git archive, one tree at a time, each with a fresh
+# target folder (in /dev/shm, the disk being near full; 1.8 GB each)
+# removed after its run, measured one after another at X.9 in one
+# configuration, where 1.13.0's tag took 10.9 s (W.8's row said 10.4).
+# X.0 wrote no product commit (a derivation), so it has no row. Every row
+# exits 0 on its first pass. The batch's five screw and joint-spring
+# cases leave RED and run (X.3, X.4), and 16-lead-screw joins the docs
+# examples' energy walk (X.8), and the time hardly moves: the target is
+# still the walk's. The suite's own "finished in" ran 8.78 s (X.2) to
+# 9.55 (X.4), 9.50 at X.8, 1.13.0's 9.25.
+X.1,10.7,f79e673c
+X.2,10.2,b49b6492
+X.3,10.8,bea0552b
+X.4,11.0,5e7700f1
+X.5,10.6,4d46fbe1
+X.6,10.7,585e0b22
+X.7,10.9,d931c3bc
+X.8,11.0,911cbf80
