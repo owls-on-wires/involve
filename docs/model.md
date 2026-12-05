@@ -61,6 +61,18 @@ Each body has one joint, its `kind`, and at most one coordinate q:
   right-hand rule: a hinge about +y turns a point on its +x side toward
   -z as q grows. To hinge a part about a pin, put the body's `position`
   on the pin's axis.
+- `screw` (rung X.3, 1.14.0): q is the travel along the unit `axis`,
+  in metres, and the body turns about the same axis through its
+  `position` as it travels, by `2 pi q / pitch` (rad): `pitch` is its
+  travel a turn (a lead screw's lead), and its `hand` the turn's sign,
+  a `right` one turning positively about the axis by the right-hand
+  rule as q grows, a `left` one negatively. A lead screw, a bolt, a
+  threaded lid: the travel is the coordinate and the turn follows it.
+  A screw is on the world: one in a chain (a `parent` on it, or a body
+  that names it as its `parent`) is refused (65) with "bodies[i](B).parent:
+  expected a screw on the world, in no chain", and one in a closed loop
+  ("Closed loops") is refused too. Its thread's friction is its
+  `tendons.joints[]` entry ("Friction at a joint").
 - `driven`: a hinge whose motion a drive gives. It must have a drive (an
   `angle` table, a `velocity` or a `motor`); without one the scene is
   refused (65) with "body B: driven without a drive (an angle table, a
@@ -82,6 +94,10 @@ What resists a joint's motion, its generalised mass:
   `inertia` (about the centre of mass, in the body's frame) turned into
   the world, plus `mass` times the square of the centre of mass's
   distance from the axis;
+- a screw's is its `mass` plus its inertia about its axis (the hinge's,
+  above) times the square of its turn per metre, `(2 pi / pitch)^2`:
+  the turn's inertia felt on the travel, which on a fine thread is most
+  of it;
 - a fixed body has none.
 
 Left out, `com` is the body's origin and `inertia` is zero (the tendon
@@ -105,7 +121,8 @@ the mesh by `involve check --design`'s density finding (below).
 
 Gravity acts on each body's mass at its centre of mass: along a slide's
 axis as `mass` times gravity's component along it, and about a hinge's
-axis as the weight's moment. A body's `material` names it in the
+axis as the weight's moment; on a screw both, the weight along the
+axis and its moment about it times the turn per metre. A body's `material` names it in the
 friction table. Its mesh is drawn, checked against its guides and
 against every cord's spans, but the solver never touches it: parts do
 not collide, except where a stop says two faces meet.
@@ -115,7 +132,18 @@ Proved by: `hang_static_stretch`,
 `exit_65_check_refuses_what_run_refuses`,
 `a_mass_from_density_is_refused_saying_to_give_the_mass`,
 `docs/examples/4-lever/claims.json` (a hinge about +y lifted by a
-negative angle, its weight's moment at its centre of mass).
+negative angle, its weight's moment at its centre of mass); the screw
+(rung X.8): `every_ladder_case_holds` (`tests/ladders/screw_lift` and `tests/ladders/screw_lock`,
+its travel and its turn read apart from the body's pose),
+`a_screws_pose_travels_and_turns_and_its_column_is_its_difference`,
+`a_screws_generalised_mass_is_its_momentum_rows`,
+`a_screws_generalised_mass_turn_and_thread_are_its_constants`,
+`a_screw_where_it_cannot_go_is_refused_by_name`,
+`a_screw_in_a_loop_is_refused_as_a_spatial_joint`,
+`a_screw_is_refused_by_name`,
+`a_screw_run_writes_its_turn_and_friction_torque_named_by_the_meta`,
+`docs/examples/16-lead-screw/claims.json` (a platform lifted on a lead
+screw, its speed and its lift time).
 
 ## Parents and chains
 
@@ -645,6 +673,44 @@ slides and the friction is the bound, against the motion.
   and nothing else.
 - `friction` false switches the entry's friction off.
 
+A screw's entry is its thread's (rung X.3, 1.14.0): its `mu` (or, with
+none, the friction table's between the screw's material and the fixed
+body its entry names as its `parent`, the nut its thread turns in; a
+`parent` that moves is refused (65)), the thread's mean `radius` (half
+its pitch diameter; a `mu` without one is refused (65)), and an
+optional `flank_angle` alpha_n, which makes the thread's coefficient
+mu_eff = mu / cos(alpha_n), the square thread's form for a thread with
+flanks (the owner's ruling). Its lead angle is
+`lambda = atan(pitch / (2 pi radius))` and its friction angle `phi =
+atan(mu_eff)`. The thread's friction is the slide's row on the travel,
+Coulomb in box form: the thread presses its flank with a normal force
+N, the axial force on the body, its torque about the axis and its
+acceleration's share (`cos(lambda) (m - I / r^2)` times it), all read
+within the step itself, not from the step before; along the thread the
+friction is at most mu_eff |N|, which on the travel is a bound of
+mu_eff |N| / sin(lambda). What follows is the textbook square thread's:
+
+- raising a load W at a steady speed takes the torque W r
+  tan(lambda + phi), r the `radius`, of which `W pitch / (2 pi)` lifts
+  the load and the rest is the thread's friction: the raising
+  efficiency is tan(lambda) / tan(lambda + phi);
+- lowering it takes W r tan(phi - lambda) held against the motion. When
+  lambda is at or under phi (mu_eff at least tan(lambda)) that is a
+  torque the screw must be turned with, and with none it holds its
+  load: the thread sticks, its friction carrying the weight's moment
+  `W pitch / (2 pi)`, and a lead screw stays where its motor left it with
+  the motor off (self-locking). Over phi it runs back, its weight
+  turning it and whatever it drives;
+- a `drag` adds a constant bound, N along the travel.
+
+A self-locking thread with too little inertia about its axis has two
+ways to slip, and no step can say which it takes (its Painleve case:
+it is unique only while `mu_eff tan(lambda) |m r^2 - I| < tan(lambda)^2
+m r^2 + I`); such a screw is refused (65) with
+"tendons.joints[](B).mu: expected a thread inside its Painleve bound
+... give the screw its inertia about its axis". A screw's travel is not
+an angle, so a `noback` or a `duty_cap` on one is refused (65).
+
 A hinge has `drag` (a constant friction torque, N m) and a thrust
 bearing: with a `radius`, the bearing's torque is at most `mu` x
 `radius` x the pull along the hinge's axis (its cords', weight and
@@ -661,7 +727,9 @@ friction does no work. `tendon.npz`'s `friction` holds each row's force
 along its coordinate (N or N m), negative against positive motion;
 `meta.friction` names the rows `body|parent`: the `parent` the entry
 names for a body on the world, empty after the bar when it names none
-(the world). A chained body's row is `body|` whether or not its entry
+(the world); a screw's row is the generalised force on its travel (N),
+and `tendon.npz`'s `screw_torque` is that times `pitch / (2 pi)`, the
+friction's torque about the axis. A chained body's row is `body|` whether or not its entry
 names its `bodies[].parent`: its drag acts on its joint, against its
 parent, all the same. The dissipated work is the energy record's
 `slide`.
@@ -674,7 +742,22 @@ Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 `seated_stop_with_stuck_friction`,
 `motor_noback_duty_cap_drag_thrust_as_python` (against a patched copy
 of the Python engine, "Cords"),
-`docs/examples/2-incline/claims.json`.
+`docs/examples/2-incline/claims.json`; the screw's thread (rung X.8):
+`every_ladder_case_holds` (`tests/ladders/screw_lift`, the lifting
+torque, its efficiency, the rate of turn and the lift speed;
+`tests/ladders/screw_lock`, a screw on each side of lambda = phi, one
+holding and one falling from rest),
+`the_energy_balance_holds_on_every_ladder_case` (the thread's work
+booked as slide),
+`a_screws_thread_bound_gives_the_raising_and_lowering_torques`,
+`a_screw_self_locks_at_mu_eff_tan_lambda_on_either_side`,
+`a_screws_thread_row_is_its_central_difference`,
+`a_screw_where_it_cannot_go_is_refused_by_name` (the Painleve bound, the
+nut that moves, the noback),
+`docs/examples/16-lead-screw/claims.json` (the platform held by its
+thread's friction with the duty at zero, the friction torque the
+weight's moment through the thread, and with a coarser lead running
+back down).
 
 ## Drives
 
@@ -688,12 +771,17 @@ is refused (65) with "the body has no joint".
   drawn one: a cord from a driven body's tip to a post has, at the first
   frame, the length the table's first value gives it.
 - `velocity`: q is the rate times t, from zero.
-- `motor` (a hinge only; on a slide refused with "motor on B: a hinge"):
+- `motor` (a hinge, or a screw, which counts as one for the motor's
+  line, by the owner's ruling; on a slide refused with "motor on B:
+  a hinge"):
   a DC motor's torque line, torque = `stall_torque` x u -
   (`stall_torque` / `noload_speed`) x the joint's rate, u the duty. The
   duty is the `duty` table's value at t (linear, held at its ends), or a
   full positive duty with no table; its sign is the way the motor turns
-  the joint. Past `torque_limit` the torque is held at the limit. A
+  the joint. On a screw the torque turns it about its axis and the
+  rate in the line is its rate of turn, so the motor's force on the
+  travel is its torque times `2 pi / pitch` (negative for a `left`
+  hand). Past `torque_limit` the torque is held at the limit. A
   motor does not give the motion: the mechanism and the motor's line
   decide it.
 
@@ -760,7 +848,13 @@ split, "Cords"),
 `docs/examples/4-lever/claims.json` (a motor stalled at its torque),
 `docs/examples/5-drum/claims.json` and `docs/examples/6-arm/claims.json`
 (angle tables, the drives' moments),
-`docs/examples/7-design-check/claims.json` (a velocity drive's force).
+`docs/examples/7-design-check/claims.json` (a velocity drive's force);
+a motor on a screw (rung X.8): `every_ladder_case_holds`
+(`tests/ladders/screw_lift`, the motor's line meeting the lifting
+torque), `a_screws_generalised_mass_turn_and_thread_are_its_constants`
+(the motor taken on a screw),
+`docs/examples/16-lead-screw/claims.json` (the lift's speed and time
+from rest, and the motor's line braking a screw that runs back).
 
 ## Loads
 
@@ -879,6 +973,44 @@ scene's order; a run with no spring writes neither, nor the meta's key.
 The viewer draws each spring as a coil between its two ends and names
 it under the pointer.
 
+A spring may act on a joint instead (rung X.4, 1.14.0): one that names
+a body's `joint` and no points is a joint spring, on that body's own
+coordinate q. A torsion spring on a lid's hinge, a clothes-peg's, a
+return spring along a slide, an axial spring on a screw:
+
+- M = k (q - q0) + c dq/dt, in N m on a hinge (k in N m/rad, c in N m
+  s/rad) and in N on a slide or a screw (k in N/m, c in N s/m), positive
+  wound past its rest q0 toward +q; the joint feels -M, so it is pushed
+  back toward q0 either way;
+- it is laid at a `preload`, its moment or force at the lay, so q0 is
+  -preload / k (a positive preload pushes the joint toward -q, as a
+  stretched spring pulls its ends together; a lid held up toward +q is
+  laid with a negative one), or at a `rest`, q0 itself; not both (65).
+  With neither it is laid at rest, q0 zero, the scene's pose;
+- k zero with a damping is a pure damper, which takes no `preload` or
+  `rest`; a stiffness of zero with no damping is refused (65), and so
+  is a joint spring on a fixed body, or one that gives a point, a
+  `body_a`, a `body_b` or a `rest_length` beside its `joint`, each by
+  its field;
+- on a screw it is axial: its force is along the travel, so it presses
+  the thread as any axial load does ("Friction at a joint").
+
+Its energy, half of k times (q - q0) squared, is in `elastic` and its
+damper's work in `damp`, as a point spring's. Its travel is
+`max_deflection`, the largest |q - q0| the part allows (`min_length`
+and `max_length` are refused on it, by the owner's ruling): judged
+by the design check (`spring`) and the run's `spring_travel` event,
+not enforced. A living hinge, a thin printed web that bends, is a
+hinge with a joint spring of the web's stiffness, `E b t^3 / (12 L)` for a
+web of modulus E, width b, thickness t and length L, the beam's; the
+model takes the `stiffness` the scene gives and computes none from a
+web. The scene crate's writer raises the version it writes, to the
+format's newest, for a scene with a joint spring or a screw
+(`scene-format.md`). `tendon.npz` has each joint spring's
+`joint_spring_moment` (M) and `joint_spring_q` (its body's q) at every
+frame, named by `meta.joint_springs`; the viewer draws one as a coil
+about its joint's axis, coloured by its moment.
+
 Proved by: `every_ladder_case_holds` (the five spring cases: a
 preloaded equilibrium, the natural frequency and damped decay, in series
 with a cord, against a stop, and slipping under Coulomb friction),
@@ -898,7 +1030,26 @@ and travel, its event and its refusal),
 `a_springs_stiffness_and_damping_are_bounded_by_name` (rung E.5: the
 stiffness and the damping refused by name past their bounds),
 `the_method_loss_on_the_spring_cases` (rung E.5: the step's own loss on
-the five cases, the energy record's balance, first order in the step).
+the five cases, the energy record's balance, first order in the step);
+the joint spring (rung X.8): `every_ladder_case_holds`
+(`tests/ladders/torsion_lid`, a lid's rest angle on its torsion spring
+under its weight; `tests/ladders/living_hinge`, a web's deflection
+under a weight, its stiffness the beam's;
+`tests/ladders/torsion_swing`, the lid released and swinging to rest
+under its damper, its decay and its period),
+`the_energy_balance_holds_on_every_ladder_case`,
+`a_joint_springs_moment_energy_and_stiffness_are_its_law_on_each_joint`,
+`a_joint_springs_rest_is_its_rest_or_minus_its_preload_over_k`,
+`a_joint_springs_damper_books_its_work_a_step`,
+`a_joint_spring_on_a_screw_enters_the_threads_normal_force_axially`,
+`a_joint_spring_is_built_on_its_bodys_coordinate_with_its_rest`,
+`a_joint_spring_is_refused_by_name`,
+`a_screw_or_a_joint_spring_raises_the_version_written`,
+`a_joint_spring_run_writes_its_moment_and_coordinate_named_by_the_meta`,
+`a_joint_spring_past_its_travel_is_one_event_and_one_inside_none`,
+`a_joint_springs_travel_is_refused_at_rest_and_along_the_stroke`,
+`docs/examples/16-lead-screw/claims.json` (a lid held open on its
+torsion spring, its rest angle and its spring's moment there).
 
 ## Couplings
 
