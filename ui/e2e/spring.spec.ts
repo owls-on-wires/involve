@@ -339,11 +339,18 @@ test("the view does not move when the springs load", async ({ browser }) => {
   expect(withSprings.cam.target).toEqual(without.cam.target);
 });
 
+/** The query's `springs` parameter and not `joint_springs` (rung X.7),
+ *  which a substring match on "springs=" also hits. */
+const SPRINGS_PARAM = /[?&]springs=/;
+
 test("a server that refuses springs: the cords drawn, no springs, the app goes on", async ({ browser }) => {
   const p = await Page.make(browser);
   let refused = 0;
   await p.page.route("**/api/nodes?*", (r) => {
-    if (!r.request().url().includes("springs=")) return r.continue();
+    // the `springs` parameter itself: rung X.7's app also asks
+    // `joint_springs=1`, a parameter of its own that a substring match
+    // would refuse too (and every fallback request after it)
+    if (!SPRINGS_PARAM.test(r.request().url())) return r.continue();
     refused++;
     return r.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: [{ type: "extra", loc: ["query", "springs"] }] }) });
   });
@@ -497,7 +504,7 @@ test("a server that refuses the springs' series: the springs not offered, the jo
   try {
     let refused = 0;
     await p.page.route("**/api/turns?*", (r) => {
-      if (!r.request().url().includes("springs=1")) return r.continue();
+      if (!SPRINGS_PARAM.test(r.request().url())) return r.continue();
       refused++;
       return r.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: [{ type: "extra", loc: ["query", "springs"] }] }) });
     });
