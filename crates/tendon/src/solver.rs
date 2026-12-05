@@ -262,7 +262,15 @@ pub struct Eval {
     /// the coordinates and the nodes' material coordinates (rung E.1,
     /// `Solver::evaluate`), the springs' forces with the coordinates (rung
     /// E.2); zero for a hinge's thrust bearing (lagged a step) and a drag.
+    /// A screw's thread (rung X.3) moves its bound with Q and the axial
+    /// force as well, both through q and s.
     pub dnf: Vec<f64>,
+    /// d(each friction row's bound)/d(its own body's rate v1), nfr, apart
+    /// from the rate's part through q1 = q0 + h v1 (which `dnf` carries):
+    /// a screw's thread's normal force moves with the step's acceleration
+    /// (v1 - v0) / h and with its motor's slope (rung X.3, X.0-derive
+    /// section d.6, form (1)); zero for every other row.
+    pub dnfv: Vec<f64>,
     /// The total generalized force.
     pub qtot: Vec<f64>,
     /// The cords' elastic energy (J), the wound cord's included.
@@ -1402,6 +1410,11 @@ impl Solver {
             let i = b.dof().unwrap_or(0);
             if b.is_slide() {
                 qe[i] += b.mass * dot(md.g, b.frame.axis);
+            } else if b.turn().is_some() {
+                // a screw's weight along its axis and its moment about it, per metre of travel
+                // (rung X.3): the column at its centre of mass dotted with m g
+                let c = poses[bi].point(b.com);
+                qe[i] += dot(b.frame.jac_col(c), scale(b.mass, md.g));
             } else {
                 let d = matvec(&poses[bi].r, b.com);
                 qe[i] += dot(
@@ -1439,6 +1452,23 @@ impl Solver {
         let mut dqq = zeros(nq);
         for (i, m) in md.motor.iter().enumerate() {
             let Some(m) = m else { continue };
+            // a motor on a screw turns it (the owner's ruling 4 (a), rung X.3): its speed is
+            // the turn's rate k v, its torque tau on the turn is k tau on the travel, so its
+            // line's slope on the travel's rate is k^2 its own (k the turn per metre)
+            if let Some(k) = md.bodies[md.dofs[i]].turn() {
+                let (u, _) = md.duty_at(i, m, t, q);
+                let mut tau = m.stall * u - m.stall / m.w0 * (k * v[i]);
+                let mut dt = -m.stall / m.w0 * k * k;
+                if let Some(lim) = m.torque_limit
+                    && tau.abs() > lim
+                {
+                    tau = lim.copysign(tau);
+                    dt = 0.0;
+                }
+                qm[i] = k * tau;
+                dqv[i] = dt;
+                continue;
+            }
             let (u, du) = md.duty_at(i, m, t, q);
             let mut tau = m.stall * u - m.stall / m.w0 * v[i];
             let (mut dt, mut dq_) = (-m.stall / m.w0, m.stall * du);
@@ -1478,7 +1508,7 @@ impl Solver {
         let mut thrust = std::mem::take(&mut self.thrust);
         for fr in &md.fric {
             let b = &md.bodies[fr.body];
-            if fr.mu > 0.0 && !b.is_slide() {
+            if fr.mu > 0.0 && !b.is_slide() && fr.thread.is_none() {
                 let f = self.add_loads(fr.body, add(ev.f3[fr.body], scale(b.mass, md.g)), self.t);
                 thrust[fr.body] = dot(f, b.frame.axis).abs();
             }
@@ -1842,6 +1872,7 @@ impl Solver {
         let mut jf = zeros(nfr * nq);
         let mut nf = zeros(nfr);
         let mut dnf = zeros(nfr * (nq + ns));
+        let mut dnfv = zeros(nfr);
         for (i, fr) in md.fric.iter().enumerate() {
             let b = &md.bodies[fr.body];
             let bdof = b.dof().unwrap_or(0);
@@ -1860,7 +1891,77 @@ impl Solver {
                 }
             }
             nf[i] = fr.drag;
-            if fr.mu > 0.0 {
+            if let Some(th) = &fr.thread {
+                // A screw's thread (rung X.3, 1.14.0's item 1; `model::Thread`): the bound
+                // mu_eff |N| / sin(lambda) on the slide's row, N the thread's normal force in the
+                // step itself (the owner's ruling 3 (a): the acceleration (v1 - v0) / h, the axial
+                // force F_z of the cords, weight and loads, and the generalised force Q = qc + qe
+                // + qm on the travel, all at the step's end).  As the slide's normal force leaves
+                // out a stop's force, N leaves out the stops', couplings' and loops' multipliers
+                // and the friction rows' own forces (X.0's question d).
+                let ax = b.frame.axis;
+                let ftot = self.add_loads(fr.body, add(f3[fr.body], scale(b.mass, md.g)), t1);
+                let fz = dot(ftot, ax);
+                let qd = qc[bdof] + qe[bdof] + qm[bdof];
+                let acc = (v1[bdof] - self.v[bdof]) / h;
+                let n = th.normal(acc, fz, qd);
+                let per = fr.mu * th.per_normal();
+                nf[i] += per * n.abs();
+                // The bound's derivative (rung E.1's lesson; X.0-derive section d.6): dB = per
+                // sign(N) dN, dN = (inertia / h + sin tan dqv) dv1 directly (`dnfv`), and through
+                // q1 and s1 sin tan dQ - dF_z / cos, dQ the step's own kqq and kqs rows, dF_z the
+                // cords' and springs' tensions along the axis (their directions' turn left out,
+                // as the slide's block leaves it).  At N = 0 (the load changing flanks) none, as
+                // the slide's at |f_perp| = 0.
+                if n != 0.0 {
+                    let c = per.copysign(n);
+                    let w = nq + ns;
+                    dnfv[i] = c * (th.inertia / h + th.sin * th.tan * dqv[bdof]);
+                    let (cq, cz) = (c * th.sin * th.tan, -c / th.cos);
+                    for a in 0..nq {
+                        dnf[i * w + a] += cq * kqq[bdof * nq + a];
+                    }
+                    for col in 0..ns {
+                        dnf[i * w + nq + col] += cq * kqs[bdof * ns + col];
+                    }
+                    for (gc, sg) in geo.iter().zip(&segs) {
+                        for sp in &gc.spans {
+                            let pull = gc.pull(sp);
+                            let mut cc = 0.0;
+                            if sp.body_a == fr.body {
+                                cc += cz * dot(ax, pull);
+                            }
+                            if sp.body_b == fr.body {
+                                cc -= cz * dot(ax, pull);
+                            }
+                            if cc == 0.0 {
+                                continue;
+                            }
+                            for a in 0..nq {
+                                dnf[i * w + a] += cc * sg.dpdq[sp.j * nq + a];
+                            }
+                            for col in 0..ns {
+                                dnf[i * w + nq + col] += cc * sg.dpds[sp.j * ns + col];
+                            }
+                        }
+                    }
+                    for (sp, se) in md.springs.iter().zip(&springs) {
+                        let mut cc = 0.0;
+                        if sp.a == fr.body {
+                            cc += cz * dot(ax, se.dir);
+                        }
+                        if sp.b == Some(fr.body) {
+                            cc -= cz * dot(ax, se.dir);
+                        }
+                        if cc == 0.0 {
+                            continue;
+                        }
+                        for a in 0..nq {
+                            dnf[i * w + a] += cc * se.kk * se.g[a];
+                        }
+                    }
+                }
+            } else if fr.mu > 0.0 {
                 if !b.is_slide() {
                     // a hinge's thrust bearing: its normal force lagged a step - the axial pull the
                     // cords put on the body at the last committed step (THRUST_LAG's reason)
@@ -1973,6 +2074,7 @@ impl Solver {
             jf,
             nf,
             dnf,
+            dnfv,
             qtot,
             u,
             f3,
@@ -2337,6 +2439,15 @@ impl Solver {
                 let w = nq + ns;
                 for (a, &fi) in free.iter().enumerate() {
                     jm[row * n + a] -= sgn * h * ev.dnf[i * w + fi];
+                }
+                // a screw's thread's bound on its own rate directly (rung X.3; zero elsewhere,
+                // and skipped there, so no other row's Jacobian moves)
+                let dv = ev.dnfv[i];
+                if dv != 0.0 {
+                    let own = self.model.bodies[self.model.fric[i].body].dof();
+                    if let Some(a) = free.iter().position(|&fi| Some(fi) == own) {
+                        jm[row * n + a] -= sgn * dv;
+                    }
                 }
                 for c in 0..ns {
                     jm[row * n + nf + c] -= sgn * ev.dnf[i * w + nq + c];
@@ -4701,7 +4812,9 @@ impl Solver {
 
     /// Each body's motor torque for the trajectory (`state()`'s
     /// `motor_torque`): a hinge's drive force (a motor's torque, or the
-    /// torque prescribing it), 0 on slides and fixed bodies.
+    /// torque prescribing it), a screw's on its turn (its drive force on
+    /// the travel over its turn per metre; rung X.3), 0 on slides and fixed
+    /// bodies.
     /// trajectory.npz itself is written from rung R.5 on.
     #[must_use]
     pub fn motor_torque(&self) -> Vec<f64> {
@@ -4709,6 +4822,11 @@ impl Solver {
         md.bodies
             .iter()
             .map(|b| match b.dof() {
+                // a screw's drive force is on its travel, k tau: its torque is that over k (rung
+                // X.3)
+                Some(i) if b.turn().is_some() => {
+                    self.drive_force.as_ref().map_or(0.0, |d| d[i]) / b.turn().unwrap_or(1.0)
+                }
                 Some(i) if !b.is_slide() => self.drive_force.as_ref().map_or(0.0, |d| d[i]),
                 _ => 0.0,
             })
@@ -4727,7 +4845,7 @@ impl Solver {
         md.bodies
             .iter()
             .map(|b| match b.dof() {
-                Some(i) if md.motor[i].is_some() => self.motor_own[i],
+                Some(i) if md.motor[i].is_some() => self.motor_own[i] / b.turn().unwrap_or(1.0),
                 _ => 0.0,
             })
             .collect()
@@ -5057,6 +5175,7 @@ fn empty_eval() -> Eval {
         jf: Vec::new(),
         nf: Vec::new(),
         dnf: Vec::new(),
+        dnfv: Vec::new(),
         qtot: Vec::new(),
         u: 0.0,
         f3: Vec::new(),
@@ -5080,8 +5199,8 @@ fn empty_eval() -> Eval {
 #[cfg(test)]
 mod tests {
     use super::{
-        Ctx, HALVINGS, NODE_DRAG, RESCUE_ARMED, RESCUE_DEPTH, Rescue, SPLIT_ITERS, SPLIT_LEAST,
-        SPLIT_TOL, Solver, smooth_max, steps_to,
+        Ctx, Eval, HALVINGS, NODE_DRAG, RESCUE_ARMED, RESCUE_DEPTH, Rescue, SPLIT_ITERS,
+        SPLIT_LEAST, SPLIT_TOL, Solver, smooth_max, steps_to,
     };
     use std::fmt::Write as _;
 
@@ -8027,6 +8146,322 @@ mod tests {
         );
         println!(
             "the pin's third row: largest entry {worst:e}; n . (x_a - x_b) moved by {drift:e}"
+        );
+    }
+
+    /// The screw's constants for its unit tests (rung X.3), the ladder's
+    /// `screw_lift` nut's: m (kg), I about the axis (kg m^2), p (m a turn),
+    /// r the thread's mean radius (m), |g| (m/s^2).
+    const SCREW: (f64, f64, f64, f64, f64) = (2.0, 2e-5, 0.002, 0.004, 9.81);
+
+    /// A nut on a screw with its axis up (the `SCREW` constants), on a
+    /// thread of `mu` and `flank` (rad) when `mu` > 0, its `hand`, driven
+    /// by `motor` (stall torque, no-load speed, its duty throughout) where
+    /// given, and held from above by a point spring of `spring` N/m along
+    /// its axis where given (its point on the axis, so its line never
+    /// turns); a cord between two fixed posts, the tendon mode's one cable.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn screwed(
+        mu: f64,
+        flank: f64,
+        hand: &str,
+        motor: Option<(f64, f64, f64)>,
+        spring: Option<f64>,
+    ) -> Solver {
+        let (m, i, p, r, g) = SCREW;
+        let joints = if mu > 0.0 {
+            format!(
+                r#", "joints": [{{"body": "Nut", "mu": {mu}, "radius": {r}, "flank_angle": {flank}}}]"#
+            )
+        } else {
+            String::new()
+        };
+        let drives = motor.map_or(String::new(), |(ts, w0, u)| {
+            format!(
+                r#""drives": [{{"body": "Nut", "type": "motor", "stall_torque": {ts},
+                               "noload_speed": {w0}, "duty": [[0, {u}], [1, {u}]]}}],"#
+            )
+        });
+        let springs = spring.map_or(String::new(), |k| {
+            format!(
+                r#", "springs": [{{"name": "hold", "body_a": "Nut", "point_a": [0, 0, 0],
+                                  "point_b": [0, 0, 0.3], "stiffness": {k}}}]"#
+            )
+        });
+        let text = format!(
+            r#"{{"involve_scene": 10,
+             "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                        {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
+                        {{"name": "Nut", "kind": "screw", "position": [0, 0, 0.1], "axis": [0, 0, 1],
+                          "pitch": {p}, "hand": "{hand}", "mass": {m},
+                          "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, {i}]]}}],
+             {drives}
+             "scenario": {{"gravity": [0, 0, -{g}], "duration": 1}},
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}]
+                         {joints}{springs}}}}}"#
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        sc.validate().unwrap();
+        let sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+        assert_eq!(sol.model.ns, 0, "no material coordinate: x = (v, ff)");
+        sol
+    }
+
+    /// The lead angle lambda = atan(p / (2 pi r)) of the `SCREW` constants.
+    fn lead_angle() -> f64 {
+        let (_, _, p, r, _) = SCREW;
+        (p / (2.0 * std::f64::consts::PI * r)).atan()
+    }
+
+    /// The screw's system at the step's end with the nut moving at `v0`
+    /// before and `v1` after, its thread's force `ff`: (R, J, the eval).
+    fn screw_system(sol: &mut Solver, v0: f64, v1: f64, ff: f64) -> (Vec<f64>, Vec<f64>, Eval) {
+        let h = sol.model.h;
+        sol.v[0] = v0;
+        let ctx = Ctx {
+            vp: vec![v0],
+            ..slide_ctx(h)
+        };
+        let x = if sol.model.fric.is_empty() {
+            vec![v1]
+        } else {
+            vec![v1, ff]
+        };
+        sol.system(&x, &ctx).unwrap()
+    }
+
+    /// Rung X.3 (X.0-derive section d.2): a screw's generalised mass is its
+    /// mass and its turn's inertia on the travel, M = m + I (2 pi / p)^2,
+    /// and it is the momentum row's: a frictionless nut falling from rest
+    /// under its weight alone takes v1 = -m g h / M in a step (backward
+    /// Euler at a constant force), the row's residual zero there and its
+    /// column M / h; the turn follows the travel by s 2 pi / p, mirrored
+    /// by the hand, and the kinetic energy is M v^2 / 2.
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn a_screws_generalised_mass_is_its_momentum_rows() {
+        let (m, i, p, _, g) = SCREW;
+        let k = 2.0 * std::f64::consts::PI / p;
+        let big_m = m + i * k * k;
+        for (hand, s) in [("right", 1.0), ("left", -1.0)] {
+            let mut sol = screwed(0.0, 0.0, hand, None, None);
+            let h = sol.model.h;
+            assert!(
+                (sol.model.m[0] - big_m).abs() <= 1e-12 * big_m,
+                "{hand}: M {} against m + I (2 pi / p)^2 = {big_m}",
+                sol.model.m[0]
+            );
+            assert_eq!(sol.model.bodies[2].turn(), Some(s * k), "{hand}: its turn");
+            let v1 = -m * g * h / big_m;
+            let (r, jm, _) = screw_system(&mut sol, 0.0, v1, 0.0);
+            assert!(
+                r[0].abs() <= 1e-12 * m * g,
+                "{hand}: the row's residual {}",
+                r[0]
+            );
+            assert!(
+                (jm[0] - big_m / h).abs() <= 1e-12 * big_m / h,
+                "{hand}: column {}",
+                jm[0]
+            );
+            sol.step(h, h, 0).unwrap();
+            assert!(
+                (sol.v[0] - v1).abs() <= 1e-9 * v1.abs(),
+                "{hand}: the step's v1 {} against -m g h / M = {v1}",
+                sol.v[0]
+            );
+            let ke = sol.kinetic();
+            assert!(
+                (ke - big_m * v1 * v1 / 2.0).abs() <= 1e-9 * ke,
+                "{hand}: KE {ke}"
+            );
+        }
+    }
+
+    /// Rung X.3 (X.0-derive section d.4): the thread's row's bound gives
+    /// Shigley's torques.  The nut (the `SCREW` constants, mu 0.2 on a
+    /// square thread, so `mu_eff` = mu) moving steadily (a = 0) under its
+    /// weight W = m g and its motor's torque T: the generalised force on the
+    /// travel, Q = -W + s 2 pi T / p, is held by the friction at its bound B
+    /// exactly where
+    ///
+    /// - lifting (the nut rising, the friction down), T = `T_R` = W r tan(lambda
+    ///   + phi): Q = B;
+    /// - lowering (the nut falling, the friction up), T = -`T_L`, `T_L` = W r
+    ///   tan(phi - lambda) the torque it takes to lower it: Q = -B;
+    ///
+    /// phi = atan(mu).  The motor's line is set to give each torque at the
+    /// rate it runs (its duty from the line, tau = stall u - stall / w0 w),
+    /// for both hands (a left hand's torque and rate the right's mirrored).
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn a_screws_thread_bound_gives_the_raising_and_lowering_torques() {
+        let (m, _, p, r, g) = SCREW;
+        let (mu, ts, w0) = (0.2, 0.05, 30.0);
+        let (lambda, phi) = (lead_angle(), f64::atan(mu));
+        let w = m * g;
+        let (t_r, t_l) = (w * r * (lambda + phi).tan(), w * r * (phi - lambda).tan());
+        assert!(
+            t_r > 0.0 && t_l > 0.0,
+            "a self-locking thread: phi > lambda"
+        );
+        let k = 2.0 * std::f64::consts::PI / p;
+        for (hand, s) in [("right", 1.0), ("left", -1.0)] {
+            for (what, tau, rate, sense) in
+                [("lifting", t_r, 12.0, 1.0), ("lowering", -t_l, -12.0, -1.0)]
+            {
+                // the turn's rate and torque, mirrored by the hand; the duty that gives tau there
+                let (tau, wt) = (s * tau, s * rate);
+                let u = (tau + ts / w0 * wt) / ts;
+                let mut sol = screwed(mu, 0.0, hand, Some((ts, w0, u)), None);
+                let v = wt / (s * k);
+                assert!(v * sense > 0.0, "{hand} {what}: the travel's sense");
+                let (_, _, ev) = screw_system(&mut sol, v, v, 0.0);
+                let q = ev.qc[0] + ev.qe[0] + ev.qm[0];
+                let want = -w + s * k * tau;
+                assert!(
+                    (q - want).abs() <= 1e-12 * w,
+                    "{hand} {what}: Q {q} against -W + s k T = {want}"
+                );
+                let bound = ev.nf[0];
+                assert!(
+                    (q - sense * bound).abs() <= 1e-9 * w,
+                    "{hand} {what}: Q = {q} against the bound {bound} (T = {tau} N m)"
+                );
+            }
+        }
+        println!(
+            "T_R = {t_r:e} N m, T_L = {t_l:e} N m (W = {w} N, r = {r} m, lambda {lambda}, phi {phi})"
+        );
+    }
+
+    /// Rung X.3 (X.0-derive section d.4): the self-locking edge.  The nut at
+    /// rest with no torque presses its thread with N = W cos(lambda), so the
+    /// bound is `mu_eff` W / tan(lambda) against its weight W on the travel:
+    /// it holds at `mu_eff` >= tan(lambda) and slips under it.  Read on both
+    /// sides of the edge, a part in a million either way, with a flank angle
+    /// (`mu_eff` = mu / cos(`alpha_n`), the owner's ruling 2 (a)): the bound
+    /// itself against W, and the step from rest (the nut still after it
+    /// above the edge, falling below it).
+    #[test]
+    fn a_screw_self_locks_at_mu_eff_tan_lambda_on_either_side() {
+        let (m, _, _, _, g) = SCREW;
+        let (lambda, flank) = (lead_angle(), 0.25_f64);
+        let w = m * g;
+        for (side, by) in [("above", 1.0 + 1e-6), ("below", 1.0 - 1e-6)] {
+            let mu = lambda.tan() * flank.cos() * by;
+            let mut sol = screwed(mu, flank, "right", None, None);
+            let h = sol.model.h;
+            let (_, _, ev) = screw_system(&mut sol, 0.0, 0.0, 0.0);
+            let want = mu / flank.cos() * w / lambda.tan();
+            assert!(
+                (ev.nf[0] - want).abs() <= 1e-12 * w,
+                "{side}: the bound {} against mu_eff W / tan(lambda) = {want}",
+                ev.nf[0]
+            );
+            assert_eq!(ev.nf[0] >= w, by > 1.0, "{side}: the bound against W");
+            sol.v[0] = 0.0;
+            sol.step(h, h, 0).unwrap();
+            if by > 1.0 {
+                assert!(sol.v[0].abs() <= 1e-15, "{side}: held, v {}", sol.v[0]);
+            } else {
+                assert!(sol.v[0] < 0.0, "{side}: slips down, v {}", sol.v[0]);
+            }
+        }
+    }
+
+    /// Rung X.3 (X.0-derive section d.6, the notes' decision rule 1): the
+    /// thread's row in slip, `ff - B sign`, carries the bound's whole
+    /// derivative on the nut's rate.  B = `mu_eff` |N| / sin(lambda), N =
+    /// cos(lambda) (m - I / r^2) a - `F_z` / cos(lambda) + Q sin(lambda)
+    /// tan(lambda), and v1 moves it three ways:
+    ///
+    /// - the inertia's term, a = (v1 - v0) / h: cos(lambda) (m - I / r^2) / h;
+    /// - the motor's, Q's slope -(stall / w0) k^2 on the rate: sin(lambda)
+    ///   tan(lambda) times it;
+    /// - through q1 = q0 + h v1, the spring along the axis (`k_s` N/m): `F_z`
+    ///   and Q each move by -`k_s` a metre, so N by `k_s` cos(lambda), times h.
+    ///
+    /// The row's column is held to the central difference of the row and
+    /// both to the derivation from the scene's constants.
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn a_screws_thread_row_is_its_central_difference() {
+        let (m, i, p, r, _) = SCREW;
+        let (mu, ts, w0, ks) = (0.2, 0.05, 30.0, 500.0);
+        let k = 2.0 * std::f64::consts::PI / p;
+        let lambda = lead_angle();
+        let (sl, cl, tl) = (lambda.sin(), lambda.cos(), lambda.tan());
+        let mut sol = screwed(mu, 0.0, "right", Some((ts, w0, 1.0)), Some(ks));
+        let h = sol.model.h;
+        let (v0, v1, dv) = (0.0, 0.05, 1e-7);
+        let row = |sol: &mut Solver, v: f64| {
+            let (r, jm, ev) = screw_system(sol, v0, v, 0.0);
+            let n = jm.len().isqrt();
+            assert_eq!(n, 2, "(v, ff)");
+            (r[1], jm[n], ev.nf[0])
+        };
+        let (_, col, bound) = row(&mut sol, v1);
+        assert!(bound > 0.0, "the thread presses: N > 0");
+        let (up, ..) = row(&mut sol, v1 + dv);
+        let (down, ..) = row(&mut sol, v1 - dv);
+        let fd = (up - down) / (2.0 * dv);
+        // ff = 0 against a rate up: tr = -kf v1 < 0, so r = ff + B and dr/dv1 = dB/dv1 (N > 0)
+        let want = mu / sl * (cl * (m - i / (r * r)) / h - sl * tl * ts / w0 * k * k + h * ks * cl);
+        assert!(
+            (fd - want).abs() <= 1e-6 * want.abs(),
+            "the row's difference {fd} against its derivation {want}"
+        );
+        assert!(
+            (col - fd).abs() <= 1e-6 * fd.abs(),
+            "the slip row's column {col} against its difference {fd}"
+        );
+        // the inertia's and the motor's terms are each there, neither negligible in the column
+        for (what, term) in [
+            ("inertia", cl * (m - i / (r * r)) / h),
+            ("motor", sl * tl * ts / w0 * k * k),
+        ] {
+            assert!(
+                mu / sl * term > 1e-2 * want.abs(),
+                "the {what}'s term {term} is not negligible against {want}"
+            );
+        }
+        // d bound / dq alone (the spring's term is h times it in the column above, under the
+        // difference's reach there): the bound's q-column `dnf` against its central difference
+        // in the coordinate, the rates held, and both against mu_eff k_s cos(lambda) / sin(lambda)
+        let dq = 1e-7;
+        let at = |sol: &mut Solver, q: f64| {
+            sol.q[0] = q;
+            let (_, _, ev) = screw_system(sol, v0, v1, 0.0);
+            (ev.nf[0], ev.dnf[0])
+        };
+        let (_, dnf) = at(&mut sol, 0.0);
+        let (up, _) = at(&mut sol, dq);
+        let (down, _) = at(&mut sol, -dq);
+        let fd = (up - down) / (2.0 * dq);
+        let want = mu / sl * ks * cl;
+        assert!(
+            (fd - want).abs() <= 1e-6 * want,
+            "d bound / dq's difference {fd} against its derivation {want}"
+        );
+        assert!(
+            (dnf - fd).abs() <= 1e-6 * want,
+            "the bound's q-column {dnf} against its difference {fd}"
         );
     }
 }

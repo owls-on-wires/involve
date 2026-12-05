@@ -86,10 +86,22 @@ impl Body {
         self.frame.dof
     }
 
-    /// A slide (as opposed to a hinge or a fixed body).
+    /// A slide (as opposed to a hinge, a screw or a fixed body).
     #[must_use]
     pub fn is_slide(&self) -> bool {
         self.frame.joint == Joint::Slide
+    }
+
+    /// A screw's turn per metre of its travel (rad/m, s 2 pi / p, signed by
+    /// its hand; rung X.3), None for every other joint: a motor's torque on
+    /// it is this times the torque on its travel, its rate of turn this
+    /// times its coordinate's rate.
+    #[must_use]
+    pub fn turn(&self) -> Option<f64> {
+        match self.frame.joint {
+            Joint::Screw(k) => Some(k.get()),
+            _ => None,
+        }
     }
 }
 
@@ -134,8 +146,74 @@ pub struct Fric {
     pub drag: f64,
     /// A hinge thrust bearing's radius (m; 0 on a slide): its bound is
     /// `mu` x this x the axial pull of the last committed step
-    /// (`THRUST_LAG`).
+    /// (`THRUST_LAG`).  A screw's thread's mean radius (rung X.3).
     pub radius: f64,
+    /// A screw's thread (rung X.3), None on a slide or a hinge: its row is
+    /// the slide's on the screw's travel, with `mu` the effective
+    /// coefficient and its bound from [`Thread::normal`].
+    pub thread: Option<Thread>,
+}
+
+/// A screw's thread as its friction row reads it (rung X.3, 1.14.0's item
+/// 1; X.0-derive section d): a square thread of lead p on the mean radius
+/// r, the lead angle lambda = atan(p / (2 pi r)), the effective coefficient
+/// `mu_eff` = mu / cos(`alpha_n`) (ruling 2 (a)), the body's mass m and its
+/// inertia I about the axis.  Unrolled at r, the thread's normal force with
+/// the screw's axial acceleration a, the axial force `F_z` on the body (its
+/// cords', weight's and loads') and the generalised force Q on its travel
+/// (the cords', gravity's, loads' and motor's, the step's own sum) is
+///
+///   N = cos(lambda) (m - I / r^2) a - `F_z` / cos(lambda) + Q sin(lambda) tan(lambda)
+///
+/// (the turn's equation eliminated; the hand's sign cancels), and the
+/// friction `mu_eff` |N| along the thread does f / sin(lambda) of work a
+/// metre of travel while N does none, so the generalised friction's bound
+/// on the travel is `mu_eff` |N| / sin(lambda).  Steady, it gives Shigley's
+/// raising torque F r tan(lambda + phi), the lowering torque F r tan(phi -
+/// lambda) and the self-locking at tan(lambda) <= `mu_eff`, phi =
+/// atan(`mu_eff`): consequences of the bound, not flags.
+#[derive(Clone, Copy, Debug)]
+pub struct Thread {
+    /// sin(lambda).
+    pub sin: f64,
+    /// cos(lambda).
+    pub cos: f64,
+    /// tan(lambda), p / (2 pi r).
+    pub tan: f64,
+    /// The inertia term's coefficient, cos(lambda) (m - I / r^2) (kg).
+    pub inertia: f64,
+}
+
+impl Thread {
+    /// The thread of lead `p` (m a turn) on the mean radius `r` (m) of a
+    /// body of mass `m` and inertia `i` about the axis.
+    #[must_use]
+    pub fn new(p: f64, r: f64, m: f64, i: f64) -> Thread {
+        let tan = p / (2.0 * std::f64::consts::PI * r);
+        let lambda = tan.atan();
+        let cos = lambda.cos();
+        Thread {
+            sin: lambda.sin(),
+            cos,
+            tan,
+            inertia: cos * (m - i / (r * r)),
+        }
+    }
+
+    /// The thread's normal force N at the axial acceleration `a` (m/s^2),
+    /// the axial force `fz` (N) and the generalised force `q` on the travel
+    /// (N).
+    #[must_use]
+    pub fn normal(&self, a: f64, fz: f64, q: f64) -> f64 {
+        self.inertia * a - fz / self.cos + q * self.sin * self.tan
+    }
+
+    /// The bound on the generalised friction, `mu_eff` |N| / sin(lambda),
+    /// per unit `mu_eff` |N|: 1 / sin(lambda).
+    #[must_use]
+    pub fn per_normal(&self) -> f64 {
+        1.0 / self.sin
+    }
 }
 
 /// A motor drive on a hinge (`scene.Drive` of type `motor`, as `_q_ext`
@@ -748,25 +826,15 @@ fn couplings(
 }
 
 /// Rung X.2 (1.14.0): the scene reads a body of kind `screw` and a spring
-/// on a joint (`tendons.springs[]` naming `joint`), and the model refuses a
-/// scene with either by name until the step has the screw's thread (rung
-/// X.3) and the joint spring's row (rung X.4): a run of it would otherwise
-/// move a screw as nothing or a hinged lid as if no spring held it,
+/// on a joint (`tendons.springs[]` naming `joint`), and the model refused a
+/// scene with either by name until the step had the screw's thread (rung
+/// X.3, which takes the screw) and the joint spring's row (rung X.4): a run
+/// of it would otherwise move a hinged lid as if no spring held it,
 /// silently.  The message names the field's path before ": expected", the
-/// form the reader's refusals take, and a refused kind ends with its value
-/// (`; found "screw"`), so the ladder's `RED` rows
-/// (`crates/involve/tests/ladders.rs`), which read the path a refusal names
-/// (and a kind by its value), still name `screw` and `.joint`.  Bodies are
-/// refused before springs, in the order the reader reads them.
-fn refuse_screws(sc: &Scene, td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
-    if let Some((i, b)) = sc
-        .bodies
-        .iter()
-        .enumerate()
-        .find(|(_, b)| b.kind == Kind::Screw)
-    {
-        return Err(screw_refused(i, b));
-    }
+/// form the reader's refusals take, so the ladder's `RED` rows
+/// (`crates/involve/tests/ladders.rs`), which read the path a refusal
+/// names, still name `.joint`.
+fn refuse_joint_springs(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
     if let Some(x) = td.joint_springs.first() {
         return Err(Error::Scene(format!(
             "tendons.springs[{}]({}).joint: expected a spring between two points: the tendon \
@@ -781,14 +849,115 @@ fn refuse_screws(sc: &Scene, td: &involve_scene::tendons::Tendons) -> Result<(),
     Ok(())
 }
 
-/// [`refuse_screws`]'s refusal of the screw `b`, the scene's `i`th body
-/// (also the body's joint arm's in `Model::new`, which it never reaches).
-fn screw_refused(i: usize, b: &involve_scene::Body) -> Error {
-    Error::Scene(format!(
-        "bodies[{i}]({}).kind: expected a joint the tendon mode steps (slide, hinge, driven or \
-         fixed): it reads a screw but has no thread for it yet; found \"screw\"",
-        b.name
-    ))
+/// A screw's friction row from its `tendons.joints[]` entry (rung X.3,
+/// 1.14.0's item 1), or None where it has neither a mu nor a drag: its `mu`
+/// (given, or the friction table's between the screw and the fixed body
+/// its entry names as its nut) over cos(`flank_angle`) (ruling 2 (a)), on
+/// the thread's mean `radius` (required with a mu, as the reader requires
+/// it), and its `drag` a constant bound in N on the travel, as a slide's.
+/// Refused by name: a nut that moves (the row reads the screw's own rate),
+/// and a thread outside its Painleve bound (X.0-derive section d.5): with
+/// rho = I / (m r^2) the slip is unique only while `mu_eff` tan(lambda) |1 -
+/// rho| < tan(lambda)^2 + rho; outside it (a self-locking screw with too
+/// little inertia about its axis) the box has two slips and the step's
+/// answer is not the screw's.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's quantities, named as in the doc"
+)]
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison refuses a NaN bound too"
+)]
+fn thread_fric(
+    sc: &Scene,
+    b: &Body,
+    j: &involve_scene::tendons::TendonJoint,
+    k: f64,
+    body: &dyn Fn(&str) -> Result<usize, Error>,
+    bodies: &[Body],
+) -> Result<Option<Fric>, Error> {
+    let nut = j.parent.as_deref().map(body).transpose()?;
+    if let Some(n) = nut.filter(|&n| bodies[n].dof().is_some()) {
+        return Err(Error::Scene(format!(
+            "tendons.joints[]({}).parent: expected the fixed body the screw's thread turns in; \
+             found {}, a body that moves",
+            b.name, bodies[n].name
+        )));
+    }
+    let mu = match (j.mu, nut) {
+        (Some(mu), _) => mu,
+        (None, Some(n)) => sc.mu(&b.material, &bodies[n].material),
+        (None, None) => 0.0,
+    };
+    let (drag, r) = (j.drag, j.radius);
+    if !(mu > 0.0 || drag > 0.0) {
+        return Ok(None);
+    }
+    let thread = if mu > 0.0 {
+        if !(r > 0.0 && r.is_finite()) {
+            return Err(Error::Scene(format!(
+                "tendons.joints[]({}).radius: expected the thread's mean radius (m, > 0) beside its \
+                 mu; found {r}",
+                b.name
+            )));
+        }
+        let mu_eff = mu / j.flank_angle.unwrap_or(0.0).cos();
+        let i = axial_inertia(&b.frame, b.mass, b.com, &b.inertia);
+        let th = Thread::new(2.0 * std::f64::consts::PI / k.abs(), r, b.mass, i);
+        let mr2 = b.mass * r * r;
+        let (lhs, rhs) = (mu_eff * th.tan * (mr2 - i).abs(), th.tan * th.tan * mr2 + i);
+        if !(lhs < rhs) {
+            return Err(Error::Scene(format!(
+                "tendons.joints[]({}).mu: expected a thread inside its Painleve bound, mu_eff \
+                 tan(lambda) |m r^2 - I| < tan(lambda)^2 m r^2 + I (its slip unique); found {lhs:e} \
+                 >= {rhs:e} (mu_eff {mu_eff}, I {i:e} kg m^2 about the axis): give the screw its \
+                 inertia about its axis",
+                b.name
+            )));
+        }
+        (mu_eff, Some(th))
+    } else {
+        (0.0, None)
+    };
+    Ok(Some(Fric {
+        body: b.i,
+        parent: None,
+        mu: thread.0,
+        drag,
+        radius: if thread.1.is_some() { r } else { 0.0 },
+        thread: thread.1,
+    }))
+}
+
+/// The inertia about a turning body's axis through its position (the
+/// hinge's generalised mass since 1.0): `a @ Iw @ a + m (d.d - (a.d)^2)`,
+/// `Iw = R0 I R0^T` the inertia in the world, `d = R0 com`.
+fn axial_inertia(frame: &Frame, mass: f64, com: V3, inertia: &M3) -> f64 {
+    let a = frame.axis;
+    let d = matvec(&frame.r0, com);
+    let iw = matmul(&matmul(&frame.r0, inertia), &transpose(&frame.r0));
+    let ia: V3 = std::array::from_fn(|c| a[0] * iw[0][c] + a[1] * iw[1][c] + a[2] * iw[2][c]);
+    dot(ia, a) + mass * (dot(d, d) - dot(a, d) * dot(a, d))
+}
+
+/// A screw's joint from its body (rung X.3): its turn per metre of
+/// travel, s 2 pi / p.  The reader requires a screw's `pitch` (> 0, finite)
+/// and `hand`; a scene built otherwise is refused here by the field's name
+/// rather than run with a guessed thread.
+fn screw_joint(i: usize, b: &involve_scene::Body) -> Result<Joint, Error> {
+    let (Some(p), Some(hand)) = (b.pitch.filter(|p| p.is_finite() && *p > 0.0), b.hand) else {
+        return Err(Error::Scene(format!(
+            "bodies[{i}]({}).pitch: expected a screw's pitch (m a turn, > 0) and its hand \
+             (right or left); found {:?} and {:?}",
+            b.name,
+            b.pitch,
+            b.hand.map(involve_scene::Hand::name)
+        )));
+    };
+    Ok(Joint::Screw(involve_geom::pose::Turn::new(
+        hand.sign() * 2.0 * std::f64::consts::PI / p,
+    )))
 }
 
 /// A cable's twisted segment from its first node's `twist` (rung J.3): the
@@ -1022,7 +1191,7 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
-        refuse_screws(sc, td)?;
+        refuse_joint_springs(td)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -1041,8 +1210,8 @@ impl Model {
                 Kind::Slide => Joint::Slide,
                 Kind::Hinge | Kind::Driven => Joint::Hinge,
                 Kind::Fixed => Joint::Fixed,
-                // refused above by name (rung X.2), until the step has its thread (rung X.3)
-                Kind::Screw => return Err(screw_refused(i, b)),
+                // its travel the coordinate, its turn following by its pitch and hand (rung X.3)
+                Kind::Screw => screw_joint(i, b)?,
                 Kind::Free => {
                     return Err(Error::Scene(format!(
                         "tendon mode: body {} is free - tier-1 joints only (slide, hinge, driven, fixed)",
@@ -1090,20 +1259,15 @@ impl Model {
             let com = b.com.unwrap_or([0.0; 3]);
             let inertia: M3 = b.inertia.unwrap_or([[0.0; 3]; 3]);
             let gmass = match joint {
-                Joint::Hinge => {
-                    // a @ Iw @ a + m (d.d - (a.d)^2): the inertia about the axis through the body's
-                    // position, Iw = R0 I R0^T the inertia in the world, d = R0 com
-                    let a = frame.axis;
-                    let d = matvec(&frame.r0, com);
-                    let iw = matmul(&matmul(&frame.r0, &inertia), &transpose(&frame.r0));
-                    let ia: V3 = std::array::from_fn(|c| {
-                        a[0] * iw[0][c] + a[1] * iw[1][c] + a[2] * iw[2][c]
-                    });
-                    dot(ia, a) + mass * (dot(d, d) - dot(a, d) * dot(a, d))
+                Joint::Hinge => axial_inertia(&frame, mass, com, &inertia),
+                // the turn's kinetic energy on the travel's rate (rung X.3, X.0-derive section
+                // d.2): the centre of mass's along-axis and across-axis velocities are
+                // orthogonal, so KE = (m + I k^2) v^2 / 2, k the turn per metre
+                Joint::Screw(k) => {
+                    mass + axial_inertia(&frame, mass, com, &inertia) * k.get() * k.get()
                 }
                 Joint::Slide => mass,
-                // refused above by name (rung X.2) until the step has its thread (rung X.3)
-                Joint::Fixed | Joint::Screw(_) => 0.0,
+                Joint::Fixed => 0.0,
             };
             if dof.is_some() {
                 dofs.push(i);
@@ -1136,6 +1300,31 @@ impl Model {
             .collect::<Result<_, _>>()?;
         let tree = Tree::new(bodies.iter().map(|b| b.frame.clone()).collect(), parent)
             .map_err(|e| Error::Scene(format!("bodies' parents: {e}")))?;
+        // A screw in a chain (rung X.3, X.0's question c): its thread's normal force reads the
+        // forces on the screw alone, which a parent's motion or a child's inertia would carry
+        // past it (as a slide's mu in a chain is refused below), and the trajectory's turn reads
+        // its own coordinate.  Refused by name, the body on or under it named.
+        if let Some(b) = bodies
+            .iter()
+            .find(|b| b.turn().is_some() && tree.in_chain(b.i))
+        {
+            let on = if tree.parent(b.i).is_some() {
+                format!(
+                    "it has the parent {}",
+                    sc.bodies[b.i].parent.as_deref().unwrap_or("")
+                )
+            } else {
+                let child = (0..bodies.len())
+                    .find(|&c| tree.parent(c) == Some(b.i))
+                    .map_or("", |c| bodies[c].name.as_str());
+                format!("{child} has it for its parent")
+            };
+            return Err(Error::Scene(format!(
+                "bodies[{}]({}).parent: expected a screw on the world, in no chain: {on}; a \
+                 screw in a chain (bodies[].parent on it or under it) is not in this engine",
+                b.i, b.name
+            )));
+        }
         let nq = dofs.len();
         let m: Vec<f64> = dofs.iter().map(|&i| bodies[i].gmass).collect();
         // drives
@@ -1173,7 +1362,9 @@ impl Model {
                     pres[i] = Some(Prescribed::Velocity(v));
                 }
                 DriveKind::Motor => {
-                    if !matches!(b.kind, Kind::Hinge | Kind::Driven) {
+                    // a screw counts as a hinge for the motor's line (the owner's ruling 4 (a) of
+                    // 2026-11-30, rung X.3): its torque turns the screw, its speed the rate of turn
+                    if !matches!(b.kind, Kind::Hinge | Kind::Driven | Kind::Screw) {
                         return Err(Error::Scene(format!("motor on {}: a hinge", d.body)));
                     }
                     // float(d.stall_torque), float(d.noload_speed) in _q_ext: Python stops there
@@ -1258,6 +1449,20 @@ impl Model {
                     Ok(())
                 }
             };
+            // a no-back and a duty cap read the coordinate as a hinge's angle (a cap's table is
+            // in radians): on a screw, whose coordinate is its travel, refused by name (rung X.3)
+            if b.turn().is_some() && (j.noback.is_some() || j.duty_cap.is_some()) {
+                return Err(Error::Scene(format!(
+                    "{} on {}: a motor-driven hinge's; a screw's coordinate is its travel, not an \
+                     angle",
+                    if j.noback.is_some() {
+                        "noback"
+                    } else {
+                        "duty_cap"
+                    },
+                    b.name
+                )));
+            }
             if let Some(nb) = j.noback {
                 if !has_motor {
                     return Err(Error::Scene(format!(
@@ -1289,6 +1494,12 @@ impl Model {
                 return Err(Error::Scene(format!("drag on {}: >= 0", b.name)));
             }
             if !j.friction || b.dof().is_none() {
+                continue;
+            }
+            if let Some(k) = b.turn() {
+                if let Some(f) = thread_fric(sc, b, j, k, &body, &bodies)? {
+                    fric.push(f);
+                }
                 continue;
             }
             if b.is_slide() {
@@ -1354,6 +1565,7 @@ impl Model {
                         mu,
                         drag,
                         radius: 0.0,
+                        thread: None,
                     });
                 }
             } else {
@@ -1385,6 +1597,7 @@ impl Model {
                         mu,
                         drag,
                         radius: rad,
+                        thread: None,
                     });
                 }
             }
@@ -1881,14 +2094,14 @@ mod tests {
     }
 
     /// Rung X.2 (1.14.0): the scene reads a screw and a joint spring, and
-    /// the model refuses each by name (the field's path before ": expected",
-    /// a screw's kind by its value at the end, as `RED` reads them) until
-    /// the step has the screw's thread (X.3) and the joint spring's row
-    /// (X.4); a scene with both is refused at its screw (bodies before
-    /// springs); the same scene with neither builds.  A lid on a hinge and
-    /// a nut on a screw beside it.
+    /// the model refused each by name until the step had the screw's thread
+    /// (X.3, which takes the screw: the scene with a screw and no joint
+    /// spring builds) and the joint spring's row (X.4: refused by name, the
+    /// field's path before ": expected", as `RED` reads it, with a screw
+    /// beside it or a slide).  A lid on a hinge and a nut on a screw beside
+    /// it.
     #[test]
-    fn a_screw_and_a_joint_spring_are_refused_by_name() {
+    fn a_joint_spring_is_refused_by_name_and_a_screw_builds() {
         let scene = |nut: &str, springs: &str| {
             let text = format!(
                 r#"{{"involve_scene": 10,
@@ -1918,13 +2131,14 @@ mod tests {
             Err(e) => panic!("{e}"),
             Ok(_) => panic!("built"),
         };
-        let msg = refused(&scene(screw, ""));
+        if let Err(e) = Model::new(&scene(screw, ""), None) {
+            panic!("{e}");
+        }
+        let msg = refused(&scene(screw, torsion));
         assert!(
-            msg.starts_with("bodies[2](Nut).kind: expected a joint the tendon mode steps")
-                && msg.ends_with("; found \"screw\""),
+            msg.starts_with("tendons.springs[0](torsion).joint: expected"),
             "{msg}"
         );
-        assert_eq!(refused(&scene(screw, torsion)), msg, "the screw first");
         let msg = refused(&scene(slide, torsion));
         assert!(
             msg.starts_with(
@@ -1941,6 +2155,140 @@ mod tests {
             "{msg}"
         );
         if let Err(e) = Model::new(&scene(slide, point), None) {
+            panic!("{e}");
+        }
+    }
+
+    /// A nut on a screw (axis up through (0.2, 0, 0)) beside a slide, with
+    /// the body's extra fields, the screw's `tendons.joints[]` entries and
+    /// the scene's drives as given.
+    fn screwed(nut: &str, joints: &str, drives: &str) -> involve_scene::Scene {
+        let text = format!(
+            r#"{{"involve_scene": 10,
+             "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                        {{"name": "Rail", "kind": "slide", "axis": [1, 0, 0], "mass": 1}},
+                        {{"name": "Nut", "kind": "screw", "pitch": 0.002, "hand": "left",
+                          "position": [0.2, 0, 0], "axis": [0, 0, 1], "mass": 2{nut}}}],
+             "drives": [{drives}],
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [
+               {{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                 "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
+                           {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}],
+               "joints": [{joints}]}}}}"#
+        );
+        let s = involve_scene::Scene::parse(&text, None).unwrap();
+        s.validate().unwrap();
+        s
+    }
+
+    /// Rung X.3 (1.14.0's item 1; X.0-derive section d.2): a screw's
+    /// generalised mass on its travel is m + I (2 pi / p)^2, I its inertia
+    /// about its axis through its position (an off-axis centre of mass's m
+    /// d^2 in it, as a hinge's), whatever its hand; its joint turns by s 2
+    /// pi / p a metre, s = -1 for this left hand; a motor on it is taken
+    /// (the owner's ruling 4 (a)), and its thread's row carries mu / cos
+    /// (`flank_angle`) (ruling 2 (a)) and the lead angle atan(p / (2 pi r)).
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn a_screws_generalised_mass_turn_and_thread_are_its_constants() {
+        let (m, p, i_axis, d, r, mu, flank) = (2.0, 0.002, 2e-5, 0.01, 0.004, 0.2, 0.25_f64);
+        let k = 2.0 * std::f64::consts::PI / p;
+        let sc = screwed(
+            &format!(
+                r#", "com": [{d}, 0, 0], "inertia": [1e-4, 0, 0, 0, 1e-4, 0, 0, 0, {i_axis}]"#
+            ),
+            &format!(r#"{{"body": "Nut", "mu": {mu}, "radius": {r}, "flank_angle": {flank}}}"#),
+            r#"{"body": "Nut", "type": "motor", "stall_torque": 0.05, "noload_speed": 30}"#,
+        );
+        let md = Model::new(&sc, None).unwrap();
+        let nut = &md.bodies[2];
+        let want = m + (i_axis + m * d * d) * k * k;
+        assert!(
+            (nut.gmass - want).abs() <= 1e-12 * want,
+            "gmass {} against m + I (2 pi / p)^2 = {want}",
+            nut.gmass
+        );
+        assert_eq!(
+            nut.turn(),
+            Some(-k),
+            "a left hand turns by -2 pi / p a metre"
+        );
+        assert!(md.motor[nut.dof().unwrap()].is_some(), "a motor on a screw");
+        let fr = &md.fric[0];
+        let th = fr.thread.unwrap();
+        assert!(
+            (fr.mu - mu / flank.cos()).abs() <= 1e-15,
+            "mu_eff {}",
+            fr.mu
+        );
+        let lambda = (p / (2.0 * std::f64::consts::PI * r)).atan();
+        assert!((th.sin - lambda.sin()).abs() <= 1e-15);
+        assert!((th.tan * 2.0 * std::f64::consts::PI * r - p).abs() <= 1e-18);
+    }
+
+    /// Rung X.3: where a screw cannot go in 1.14.0, refused by name (its
+    /// notes' decision rules 3 and 4): in a chain, with a no-back or a duty
+    /// cap (each reads an angle), with a nut that moves, and a thread
+    /// outside its Painleve bound - a self-locking screw (mu 0.2 over tan
+    /// lambda = p / (2 pi r)) with the reader's least inertia about its axis, whose
+    /// box has two slips (X.0-derive section d.5); the same thread with the
+    /// inertia is taken.
+    #[test]
+    fn a_screw_where_it_cannot_go_is_refused_by_name() {
+        let refused = |sc: &involve_scene::Scene| match Model::new(sc, None) {
+            Err(crate::Error::Scene(msg)) => msg,
+            Err(e) => panic!("{e}"),
+            Ok(_) => panic!("built"),
+        };
+        let motor = r#"{"body": "Nut", "type": "motor", "stall_torque": 0.05, "noload_speed": 30}"#;
+        let thread = r#"{"body": "Nut", "mu": 0.2, "radius": 0.004}"#;
+        let msg = refused(&screwed(r#", "parent": "Rail""#, "", ""));
+        assert!(
+            msg.starts_with("bodies[2](Nut).parent: expected a screw on the world")
+                && msg.contains("it has the parent Rail"),
+            "{msg}"
+        );
+        let msg = refused(&screwed("", r#"{"body": "Nut", "noback": true}"#, motor));
+        assert!(msg.starts_with("noback on Nut:"), "{msg}");
+        let msg = refused(&screwed(
+            "",
+            r#"{"body": "Nut", "duty_cap": [[0, 1, 1], [1, 1, 1]]}"#,
+            motor,
+        ));
+        assert!(msg.starts_with("duty_cap on Nut:"), "{msg}");
+        let msg = refused(&screwed(
+            r#", "inertia": [1e-4, 0, 0, 0, 1e-4, 0, 0, 0, 2e-5]"#,
+            r#"{"body": "Nut", "parent": "Rail", "mu": 0.2, "radius": 0.004}"#,
+            "",
+        ));
+        assert!(
+            msg.starts_with("tendons.joints[](Nut).parent:")
+                && msg.contains("Rail, a body that moves"),
+            "{msg}"
+        );
+        let msg = refused(&screwed(
+            r#", "inertia": [1e-4, 0, 0, 0, 1e-4, 0, 0, 0, 1e-15]"#,
+            thread,
+            "",
+        ));
+        assert!(
+            msg.starts_with(
+                "tendons.joints[](Nut).mu: expected a thread inside its Painleve bound"
+            ),
+            "{msg}"
+        );
+        if let Err(e) = Model::new(
+            &screwed(
+                r#", "inertia": [1e-4, 0, 0, 0, 1e-4, 0, 0, 0, 2e-5]"#,
+                thread,
+                "",
+            ),
+            None,
+        ) {
             panic!("{e}");
         }
     }

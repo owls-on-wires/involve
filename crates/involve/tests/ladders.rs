@@ -958,8 +958,10 @@ fn moved(scene: &Json, m: &Motion) -> Json {
                         match bk.as_str() {
                             // a body's `parent` is a name (rung Q.1's gimbal: its pose and axis are
                             // given in the world at the scene's pose, so they move as any body's)
+                            // a screw's `pitch` (m a turn) and `hand` (rung X.3) are its thread's,
+                            // not the world's: a proper rotation keeps a right hand right
                             "name" | "kind" | "material" | "mass" | "com" | "inertia"
-                            | "guides" | "parent" => {}
+                            | "guides" | "parent" | "pitch" | "hand" => {}
                             "position" => *bv = jv3(m.point(v3(bv))),
                             "axis" => *bv = jv3(qrot(m.r, v3(bv))),
                             "quaternion" => {
@@ -10817,7 +10819,7 @@ impl Case for ToggleClamp {
 
 // -- the screw joint and the joint spring (rung Q.4, 1.11.0: red, each case waiting for its
 // capability; rung X.1, 1.14.0: rewritten into goal-v1.14.0's fields on X.0's derivation, the lid's
-// swing added, still red) ---------------------------------------------------------------------------
+// swing added, still red; rung X.3: the screw's two cases green) -------------------------------------
 
 // The fields (goal-v1.14.0's items 1 and 2, under the owner's rulings 2 (a), 5, 6 (a) and 7 (a) of
 // 2026-11-30 and X.0's derivation, `X.0-derive.md` sections d and e), as rung X.2's reader reads
@@ -10849,9 +10851,9 @@ impl Case for ToggleClamp {
 // - the thread's `pitch` and `hand` sit on the screw's body (rung X.2's reader; rung X.1 had put
 //   them on the joint's entry while the reader refused a body's `pitch` before its kind), its `mu`,
 //   `radius` and `flank_angle` on its `tendons.joints[]` entry.  The reader takes the screw since
-//   rung X.2, and the tendon model refuses its kind by name until the step has its thread
-//   (`bodies[2](Nut).kind: expected ...; found "screw"`, exit 65), which `RED` expects of the screw's
-//   cases;
+//   rung X.2, and the step since rung X.3: its thread's friction the slide's row on its travel,
+//   bounded by `mu_eff` |N| / sin(lambda) with N in the step (the owner's ruling 3 (a)), its work
+//   booked as `slide`; the screw's two cases left `RED` there;
 // - a spring naming `joint` in place of `body_a` and `point_a` is a joint spring on that body's own
 //   coordinate q (rad on a hinge, m on a slide or a screw): its moment (or force) M = k (q - q0) + c
 //   q', -M on the joint (MuJoCo's joint `stiffness`, `springref` and `damping`), q0 its `rest` or,
@@ -11074,8 +11076,8 @@ impl Screw {
 /// Tolerances: the static tier's `newton_tol`, a force on the load, plus
 /// that transient, carried through the thread onto the torque (p / (2 pi
 /// eta) times it), onto the rate by the motor's slope, and onto the
-/// efficiency as the torque's share.  Red until the screw joint runs
-/// (`RED`).
+/// efficiency as the torque's share.  Green since rung X.3 (red, on `RED`,
+/// from Q.4 until the screw joint ran).
 struct ScrewLift;
 
 impl ScrewLift {
@@ -11222,8 +11224,8 @@ impl Case for ScrewLift {
 ///
 /// The derivation asserts each screw on its side of the threshold, in both
 /// of its forms.  Static: each read at the run's end.  Tolerances: the drift
-/// a residual of `newton_tol` makes over the run, `newton_tol` T^2 / m.  Red
-/// until the screw joint runs (`RED`).
+/// a residual of `newton_tol` makes over the run, `newton_tol` T^2 / m.
+/// Green since rung X.3 (red, on `RED`, from Q.4 until the screw joint ran).
 struct ScrewLock;
 
 impl ScrewLock {
@@ -17443,8 +17445,6 @@ const CAPABILITIES: [&str; 11] = [
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
-    ("screw_lift", "the screw joint", "screw"),
-    ("screw_lock", "the screw joint", "screw"),
     ("torsion_lid", "the torsion spring", ".joint"),
     ("living_hinge", "the torsion spring", ".joint"),
     ("torsion_swing", "the torsion spring", ".joint"),
@@ -18437,10 +18437,22 @@ fn a_wrong_red_row_fails_by_name() {
         ((red, "the coupling", "body_a"), "not 65 naming"),
         // (rung Q.4) a refused kind is named by its value: another kind, the key the thread's
         // lead sits under (rung X.2: goal-v1.14.0's `pitch`, on the body), and the bare
-        // `kind` are not what the refusal names
-        (("screw_lift", "the screw joint", "hinge"), "not 65 naming"),
-        (("screw_lift", "the screw joint", "pitch"), "not 65 naming"),
-        (("screw_lift", "the screw joint", ".kind"), "not 65 naming"),
+        // `kind` are not what the refusal names.  Rung X.3 took the screw's cases off RED, so
+        // the rows are the ball's, refused by its kind's value ("ball") with the kinds the
+        // reader takes listed in its words: another kind there, the screw (which runs now) and
+        // the bare `kind` are not what it names
+        (
+            ("conical_pendulum", "a joint of more than one axis", "hinge"),
+            "not 65 naming",
+        ),
+        (
+            ("conical_pendulum", "a joint of more than one axis", "screw"),
+            "not 65 naming",
+        ),
+        (
+            ("conical_pendulum", "a joint of more than one axis", ".kind"),
+            "not 65 naming",
+        ),
         ((red, "the gears", "tendons.couplings"), "is not one of"),
         // (rung Q.5) several capabilities: each part one of CAPABILITIES, none "none", none twice
         (

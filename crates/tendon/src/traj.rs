@@ -44,7 +44,7 @@
 //! Frames and signs: world frame, metres, radians, right-handed; a hinge's
 //! angle and rate by the right-hand rule about its unit axis.
 
-use involve_geom::num::{V3, cross, scale, sub};
+use involve_geom::num::{V3, add, cross, scale, sub};
 use involve_geom::pose::quat_mul;
 use involve_scene::json::Json;
 
@@ -136,7 +136,20 @@ impl Solver {
             }
             let Some(dof) = b.dof() else { continue };
             let axis = b.frame.axis;
-            if b.is_slide() {
+            if let Some(k) = b.turn() {
+                // a screw (rung X.3): turned by k q about its axis as it travels q along it, its
+                // `angle` the turn (X.0's section c.4), its centre of mass's velocity the travel's
+                // and the turn's about the axis through its position carried
+                let th = k * self.q[dof];
+                let half = th / 2.0;
+                let (s, c) = (half.sin(), half.cos());
+                q_body[b.i] = quat_mul([axis[0] * s, axis[1] * s, axis[2] * s, c], b.q0);
+                let w = scale(k * self.v[dof], axis);
+                w_body[b.i] = w;
+                v_body[b.i] = add(scale(self.v[dof], axis), cross(w, sub(xb, b.frame.p0)));
+                angle[b.i] = th;
+                motor_torque[b.i] = mt[b.i];
+            } else if b.is_slide() {
                 v_body[b.i] = scale(self.v[dof], axis);
             } else {
                 let th = self.q[dof];

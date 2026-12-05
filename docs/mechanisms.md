@@ -68,8 +68,8 @@ each hinge carries, which is what its row asks.
 | a parallelogram linkage whose top stays level | none | `parallelogram` | runs |
 | a scissor lift raised by an actuator at its foot | none | `scissor_lift` | runs |
 | a toggle clamp, its force growing as the links straighten | none | `toggle_clamp` | runs |
-| a lead screw lifting a load, and the torque it takes | the screw joint | `screw_lift` | waits for the screw joint |
-| a lead screw that holds its load with no torque, or slips, by its lead against its thread's friction | the screw joint | `screw_lock` | waits for the screw joint |
+| a lead screw lifting a load, and the torque it takes | none | `screw_lift` | runs |
+| a lead screw that holds its load with no torque, or slips, by its lead against its thread's friction | none | `screw_lock` | runs |
 | a lid on a torsion spring, resting where the spring holds its weight | the torsion spring | `torsion_lid` | waits for the torsion spring |
 | a living hinge: a printed flap bending on its thin web | the torsion spring | `living_hinge` | waits for the torsion spring |
 | a lid released on its torsion spring, swinging to rest under its damper | the torsion spring | `torsion_swing` | waits for the torsion spring |
