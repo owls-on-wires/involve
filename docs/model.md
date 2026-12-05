@@ -1183,7 +1183,11 @@ and the start's refusals),
 `the_toggle_draws_singular_at_its_toggle_and_none_before_it` (rung
 W.5: the design check),
 `a_pin_scene_alone_and_its_run_answer_the_same_pins_and_slots` (the
-viewer's pins, `ui/e2e/pin.spec.ts` drawing and naming them).
+viewer's pins, `ui/e2e/pin.spec.ts` drawing and naming them),
+`docs/examples/15-linkage/claims.json` (a crank-rocker four-bar with a
+motor and a load on its rocker: the rocker's sweep and the pin's peak
+reaction) and
+`the_linkages_sweep_and_peak_reaction_are_derived_from_its_scene`.
 
 ## Twisted segments
 

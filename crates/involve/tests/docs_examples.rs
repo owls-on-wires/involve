@@ -1038,7 +1038,7 @@ fn a_claims_quantity_is_read_as_written() {
 /// writes in a tendon scene; the particle solver's `cables[]` and a
 /// motor's `current` line (read for monitors the tendon mode has not) are
 /// left out.
-const MAKERS_SECTIONS: [&str; 14] = [
+const MAKERS_SECTIONS: [&str; 16] = [
     "The document",
     "acknowledged[]",
     "bodies[]",
@@ -1054,6 +1054,9 @@ const MAKERS_SECTIONS: [&str; 14] = [
     "tendons.joints[]",
     // rung U.8 (1.12.0): the gearbox's meshes
     "tendons.couplings[]",
+    // rung W.8 (1.13.0): the linkage's pin, and its peer the slot
+    "tendons.pins[]",
+    "tendons.slots[]",
 ];
 
 /// Fields with no default a scene needs all the same (a moving body's
@@ -1765,4 +1768,459 @@ fn the_gearboxs_operating_point_is_derived_from_its_scene() {
         left(t_end),
         left(window)
     );
+}
+
+// -- rung W.8 (1.13.0): the linkage's example, derived from its scene ----------------------------
+
+/// The scene's body named `name`.
+fn body_of<'a>(sc: &'a Json, name: &str) -> &'a Json {
+    let Json::Array(bs) = at(sc, &["bodies"]) else {
+        panic!("no bodies")
+    };
+    bs.iter()
+        .find(|x| x.get("name").and_then(Json::as_str) == Some(name))
+        .unwrap_or_else(|| panic!("no body {name}"))
+}
+
+/// A body's in-plane triple `key` (`position`, `com`) as x, y, with its z
+/// held to zero: the linkage lies in the plane z = 0.
+fn planar(b: &Json, key: &str) -> [f64; 2] {
+    let Some(Json::Array(xs)) = b.get(key) else {
+        return [0.0, 0.0];
+    };
+    let v: Vec<f64> = xs.iter().map(|x| x.as_f64().unwrap()).collect();
+    assert_eq!(v[2], 0.0, "{key} lies in the plane z = 0");
+    [v[0], v[1]]
+}
+
+fn cross2(u: [f64; 2], v: [f64; 2]) -> f64 {
+    u[0] * v[1] - u[1] * v[0]
+}
+
+fn sub2(u: [f64; 2], v: [f64; 2]) -> [f64; 2] {
+    [u[0] - v[0], u[1] - v[1]]
+}
+
+fn norm2(u: [f64; 2]) -> f64 {
+    u[0].hypot(u[1])
+}
+
+fn turn2(u: [f64; 2], t: f64) -> [f64; 2] {
+    let (s, c) = t.sin_cos();
+    [u[0] * c - u[1] * s, u[0] * s + u[1] * c]
+}
+
+/// The crank-rocker of `docs/examples/15-linkage`, read from its scene: the
+/// crank's pivot at the origin, its tip A (the coupler's hinge), the pin B
+/// joining the coupler to the rocker, the rocker's pivot `o4`; each moving
+/// link's mass, its inertia about the hinges' axis z and its centre of mass
+/// in its own frame; the load `p` at B; the motor's line.
+struct FourBar {
+    a: f64,
+    b: f64,
+    c: f64,
+    d: f64,
+    /// the crank's angle at the lay, and the sign of the pin's branch
+    lay: f64,
+    branch: f64,
+    o4: [f64; 2],
+    p: [f64; 2],
+    crank: (f64, f64, [f64; 2]),
+    coupler: (f64, f64, [f64; 2]),
+    rocker: (f64, f64, [f64; 2]),
+    /// the coupler's angle at the lay
+    phi0: f64,
+    ts: f64,
+    w0: f64,
+}
+
+/// A step of the second differences in the crank's angle (rad): their
+/// truncation, h^2 times the fourth derivative, and their rounding, eps
+/// over h^2 of a number near one, both far under the claims' tolerances.
+const KIN_H: f64 = 1e-4;
+
+impl FourBar {
+    fn read(sc: &Json) -> FourBar {
+        for n in ["Crank", "Coupler", "Rocker"] {
+            let b = body_of(sc, n);
+            assert_eq!(at(b, &["kind"]).as_str(), Some("hinge"), "{n} is a hinge");
+            assert_eq!(
+                (0..3)
+                    .map(|k| f(b, &["axis", &k.to_string()]))
+                    .collect::<Vec<_>>(),
+                vec![0.0, 0.0, 1.0],
+                "{n} turns about z"
+            );
+        }
+        // gravity along the hinges' axes: it does no work on the loop, the hinges hold it
+        assert_eq!(f(sc, &["scenario", "gravity", "0"]), 0.0);
+        assert_eq!(f(sc, &["scenario", "gravity", "1"]), 0.0);
+        let (crank, coupler, rocker) = (
+            body_of(sc, "Crank"),
+            body_of(sc, "Coupler"),
+            body_of(sc, "Rocker"),
+        );
+        assert_eq!(at(coupler, &["parent"]).as_str(), Some("Crank"));
+        assert_eq!(planar(crank, "position"), [0.0, 0.0], "the crank's pivot");
+        let tip = planar(coupler, "position");
+        let o4 = planar(rocker, "position");
+        let pin = at(sc, &["tendons", "pins", "0"]);
+        assert_eq!(
+            (at(pin, &["body_a"]).as_str(), at(pin, &["body_b"]).as_str()),
+            (Some("Coupler"), Some("Rocker"))
+        );
+        let (pa, pb) = (planar(pin, "point_a"), planar(pin, "point_b"));
+        let pin_at = [tip[0] + pa[0], tip[1] + pa[1]];
+        assert!(
+            norm2(sub2(pin_at, [o4[0] + pb[0], o4[1] + pb[1]])) < 1e-15,
+            "the scene is drawn closed: the pin's two points meet"
+        );
+        // the load: a constant force in the world at the pin's point on the rocker
+        let load = at(sc, &["scenario", "loads", "0"]);
+        assert_eq!(at(load, &["body"]).as_str(), Some("Rocker"));
+        assert_eq!(planar(load, "point"), pb, "the load acts at the pin");
+        let Json::Array(rows) = at(load, &["force"]) else {
+            panic!("the load's table")
+        };
+        let row = |r: &Json| (1..4).map(|k| f(r, &[&k.to_string()])).collect::<Vec<_>>();
+        assert!(
+            rows.iter().all(|r| row(r) == row(&rows[0])),
+            "the load is constant"
+        );
+        let p = row(&rows[0]);
+        assert_eq!(p[2], 0.0, "the load lies in the plane");
+        let link = |b: &Json| {
+            (
+                f(b, &["mass"]),
+                f(b, &["inertia", "2", "2"]),
+                planar(b, "com"),
+            )
+        };
+        let drive = at(sc, &["drives", "0"]);
+        assert_eq!(
+            (at(drive, &["body"]).as_str(), at(drive, &["type"]).as_str()),
+            (Some("Crank"), Some("motor"))
+        );
+        let mut fb = FourBar {
+            a: norm2(tip),
+            b: norm2(pa),
+            c: norm2(pb),
+            d: norm2(o4),
+            lay: tip[1].atan2(tip[0]),
+            branch: 1.0,
+            o4,
+            p: [p[0], p[1]],
+            crank: link(crank),
+            coupler: link(coupler),
+            rocker: link(rocker),
+            phi0: pa[1].atan2(pa[0]),
+            ts: f(drive, &["stall_torque"]),
+            w0: f(drive, &["noload_speed"]),
+        };
+        assert_eq!(o4[1], 0.0, "the frame's line is x");
+        // the branch the scene is drawn on
+        if norm2(sub2(fb.kin(0.0).1, pin_at)) > 1e-12 {
+            fb.branch = -1.0;
+        }
+        assert!(
+            norm2(sub2(fb.kin(0.0).1, pin_at)) < 1e-12,
+            "the lay is on a branch"
+        );
+        fb
+    }
+
+    /// At the crank's turn `th` from the lay: A, B, the coupler's angle and
+    /// the rocker's (each B's direction from its link's hinge).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the four-bar's points and lengths, named as on the README's figure"
+    )]
+    fn kin(&self, th: f64) -> ([f64; 2], [f64; 2], f64, f64) {
+        let (s, c) = (th + self.lay).sin_cos();
+        let a = [self.a * c, self.a * s];
+        let to = sub2(self.o4, a);
+        let l = norm2(to);
+        let gam = ((self.b * self.b + l * l - self.c * self.c) / (2.0 * self.b * l)).acos();
+        let ang = to[1].atan2(to[0]) + self.branch * gam;
+        let b = [a[0] + self.b * ang.cos(), a[1] + self.b * ang.sin()];
+        let r = sub2(b, self.o4);
+        (a, b, ang, r[1].atan2(r[0]))
+    }
+
+    /// The coupler's centre of mass in the world at `th`.
+    fn coupler_com(&self, th: f64) -> [f64; 2] {
+        let (a, _, phi, _) = self.kin(th);
+        let g = turn2(self.coupler.2, phi - self.phi0);
+        [a[0] + g[0], a[1] + g[1]]
+    }
+
+    /// The force on the coupler at the pin and the motor's torque, the
+    /// crank turning at `w` and speeding up at `al`: the rocker's moment
+    /// about its pivot, `(B - O4) x (P - F) = I_O4 alpha_r`, and the
+    /// coupler's about its moving hinge A, `(B - A) x F = I_c alpha_c + (G -
+    /// A) x m_c a_G` (each link's accelerations its positions' derivatives in
+    /// the crank's angle times `w^2`, and their first times `al`); the
+    /// crank's, `T = I_O2 al + A x (m_c a_G - F)`.
+    fn reaction(&self, th: f64, w: f64, al: f64) -> ([f64; 2], f64) {
+        let h = KIN_H;
+        let acc = |g: &dyn Fn(f64) -> f64| {
+            let (lo, mid, hi) = (g(th - h), g(th), g(th + h));
+            (hi - 2.0 * mid + lo) / (h * h) * w * w + (hi - lo) / (2.0 * h) * al
+        };
+        let (a, b, _, _) = self.kin(th);
+        let al_c = acc(&|t| self.kin(t).2);
+        let al_r = acc(&|t| self.kin(t).3);
+        let ag = [
+            acc(&|t| self.coupler_com(t)[0]),
+            acc(&|t| self.coupler_com(t)[1]),
+        ];
+        let (mc, ic, _) = self.coupler;
+        let (mr, ir, gr) = self.rocker;
+        let (mk, ik, gk) = self.crank;
+        let i_o4 = ir + mr * (gr[0] * gr[0] + gr[1] * gr[1]);
+        let i_o2 = ik + mk * (gk[0] * gk[0] + gk[1] * gk[1]);
+        let (rb, rab, rag) = (sub2(b, self.o4), sub2(b, a), sub2(self.coupler_com(th), a));
+        // rb x F = rb x P - I_O4 al_r ; rab x F = I_c al_c + m_c rag x a_G
+        let (a11, a12, r1) = (-rb[1], rb[0], cross2(rb, self.p) - i_o4 * al_r);
+        let (a21, a22, r2) = (-rab[1], rab[0], ic * al_c + mc * cross2(rag, ag));
+        let det = a11 * a22 - a12 * a21;
+        let force = [(r1 * a22 - a12 * r2) / det, (a11 * r2 - a21 * r1) / det];
+        let fa = [mc * ag[0] - force[0], mc * ag[1] - force[1]];
+        (force, i_o2 * al + cross2(a, fa))
+    }
+
+    /// The linkage's inertia at the crank at `th`: its kinetic energy at a
+    /// unit speed of the crank, twice over, `I_O2 + I_c phi'^2 + m_c |G'|^2 +
+    /// I_O4 psi'^2` (each `'` a derivative in the crank's angle).
+    fn inertia(&self, th: f64) -> f64 {
+        let h = KIN_H;
+        let d1 = |g: &dyn Fn(f64) -> f64| (g(th + h) - g(th - h)) / (2.0 * h);
+        let (mk, ik, gk) = self.crank;
+        let (mc, ic, _) = self.coupler;
+        let (mr, ir, gr) = self.rocker;
+        let phi = d1(&|t| self.kin(t).2);
+        let psi = d1(&|t| self.kin(t).3);
+        let gx = d1(&|t| self.coupler_com(t)[0]);
+        let gy = d1(&|t| self.coupler_com(t)[1]);
+        ik + mk * (gk[0] * gk[0] + gk[1] * gk[1])
+            + ic * phi * phi
+            + mc * (gx * gx + gy * gy)
+            + (ir + mr * (gr[0] * gr[0] + gr[1] * gr[1])) * psi * psi
+    }
+
+    /// The crank's speed at `th` where the motor's line meets the torque
+    /// the linkage asks at that speed (its acceleration's share left out:
+    /// a second order here), a fixed point reached in a few rounds: the
+    /// motor's line is steep against the load's torque.
+    fn speed(&self, th: f64) -> f64 {
+        let mut w = self.w0;
+        for _ in 0..16 {
+            w = self.w0 * (1.0 - self.reaction(th, w, 0.0).1 / self.ts);
+        }
+        w
+    }
+
+    /// The pin's reaction's size at `th`: quasi-static (no link's inertia)
+    /// or with the crank's speed and acceleration on the motor's line.
+    fn force(&self, th: f64, dynamic: bool) -> f64 {
+        if !dynamic {
+            return norm2(self.reaction(th, 0.0, 0.0).0);
+        }
+        let h = KIN_H;
+        let w = self.speed(th);
+        let al = w * (self.speed(th + h) - self.speed(th - h)) / (2.0 * h);
+        norm2(self.reaction(th, w, al).0)
+    }
+}
+
+/// `g`'s greatest over a turn: a grid of `n`, then a golden-section search
+/// about its best, to a nanoradian. Returns (where, the value).
+fn turn_max(g: &dyn Fn(f64) -> f64, n: u32) -> (f64, f64) {
+    let step = std::f64::consts::TAU / f64::from(n);
+    let best = (0..n)
+        .map(|k| f64::from(k) * step)
+        .max_by(|x, y| g(*x).total_cmp(&g(*y)))
+        .unwrap();
+    let (mut lo, mut hi) = (best - step, best + step);
+    let r = (5f64.sqrt() - 1.0) / 2.0;
+    while hi - lo > 1e-9 {
+        let (x1, x2) = (hi - r * (hi - lo), lo + r * (hi - lo));
+        if g(x1) < g(x2) {
+            lo = x1;
+        } else {
+            hi = x2;
+        }
+    }
+    let x = f64::midpoint(lo, hi);
+    (x, g(x))
+}
+
+/// `g`'s second derivative at `x`.
+fn second(g: &dyn Fn(f64) -> f64, x: f64) -> f64 {
+    let h = 1e-3;
+    (g(x + h) - 2.0 * g(x) + g(x - h)) / (h * h)
+}
+
+/// docs/examples/15-linkage: a crank-rocker four-bar (Grashof's s + l <=
+/// p + q, the crank the shortest), driven by a motor, a constant load at
+/// the rocker's pin. The rocker's sweep is the law of cosines at the two
+/// poses where crank and coupler lie in one line; the pin's peak reaction
+/// is the coupler's and the rocker's moment balance at each pose (Norton,
+/// "Design of Machinery", the four-bar's force analysis), with each link's
+/// inertia at the speed the motor's line gives there, maximised over a
+/// turn. Every number from the scene, held to `claims.json` as written and
+/// to the README; each claim's tolerance over the frames' sampling of its
+/// extreme (half its curvature times half a frame's turn, squared) and
+/// the written number's rounding.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the linkage's derivation in the README's order, one number after another"
+)]
+fn the_linkages_sweep_and_peak_reaction_are_derived_from_its_scene() {
+    let name = "15-linkage";
+    let (sc, ex) = scene_and_expects(name);
+    let readme =
+        flat(&std::fs::read_to_string(examples_dir().join(name).join("README.md")).unwrap());
+    let fb = FourBar::read(&sc);
+    let (a, b, c, d) = (fb.a, fb.b, fb.c, fb.d);
+    // Grashof: the shortest and the longest no longer than the other two, the crank the shortest
+    let mut ls = [a, b, c, d];
+    ls.sort_by(f64::total_cmp);
+    assert!(ls[0] + ls[3] < ls[1] + ls[2], "Grashof's condition");
+    assert_eq!(ls[0], a, "the crank is the shortest: a crank-rocker");
+    // the sweep
+    let ext = |r: f64| ((d * d + c * c - r * r) / (2.0 * d * c)).acos();
+    let (open, folded) = (ext(b + a), ext(b - a));
+    let sweep = open - folded;
+    let psi = |t: f64| fb.kin(t).3;
+    let (at_max, psi_max) = turn_max(&psi, 3600);
+    let (at_min, neg_min) = turn_max(&|t| -psi(t), 3600);
+    assert!(
+        (psi_max + neg_min - sweep).abs() < 1e-9,
+        "the turn's sweep {} is the closed form's {sweep}",
+        psi_max + neg_min
+    );
+    // the peak, quasi-static and with the links' inertia
+    let (qs_at, qs_peak) = turn_max(&|t| fb.force(t, false), 3600);
+    let (peak_at, peak) = turn_max(&|t| fb.force(t, true), 3600);
+    let speeds: Vec<f64> = (0..360)
+        .map(|k| fb.speed(f64::from(k).to_radians()))
+        .collect();
+    let w_lo = speeds.iter().copied().fold(f64::INFINITY, f64::min);
+    let w_hi = speeds.iter().copied().fold(0.0, f64::max);
+    // the claims, in claims.json's order
+    rounds_to("the rocker's sweep", sweep, &ex[0]);
+    rounds_to("the pin's peak reaction", peak, &ex[1]);
+    // each tolerance over the sampling of its extreme and the written rounding
+    let rate = f(&sc, &["scenario", "output_rate"]);
+    let half = w_hi / rate / 2.0;
+    let claims_json =
+        loads(&std::fs::read_to_string(examples_dir().join(name).join("claims.json")).unwrap())
+            .unwrap();
+    let Some(Json::Array(cs)) = claims_json.get("claims") else {
+        panic!("{name}: no claims")
+    };
+    let tols: Vec<f64> = cs.iter().map(|c| number(c, "tol").1).collect();
+    let sampled = [
+        0.5 * (second(&psi, at_max).abs() + second(&psi, at_min).abs()) * half * half,
+        0.5 * second(&|t| fb.force(t, true), peak_at).abs() * half * half,
+    ];
+    for (k, (x, bound)) in [sweep, peak].iter().zip(sampled).enumerate() {
+        let written: f64 = ex[k].parse().unwrap();
+        let off = (written - x).abs() + bound;
+        assert!(
+            2.0 * off <= tols[k],
+            "{name}: claim {k}: rounding {} and sampling {bound} over half its tolerance {}",
+            (written - x).abs(),
+            tols[k]
+        );
+    }
+    // the run covers a whole turn after the start: the least speed over the duration
+    let t_end = f(&sc, &["scenario", "duration"]);
+    assert!(
+        w_lo * t_end > 2.0 * std::f64::consts::TAU,
+        "{name}: two turns in the run"
+    );
+    // the start: the motor's line against the linkage's greatest inertia at the crank, its time
+    // constant a small share of the time the crank takes to reach the peak's pose
+    let i_most = (0..360)
+        .map(|k| fb.inertia(f64::from(k).to_radians()))
+        .fold(0.0, f64::max);
+    let tau = i_most / (fb.ts / fb.w0);
+    assert!(
+        100.0 * tau < peak_at / w_hi,
+        "{name}: the start's time constant {tau} s against the {} s to the peak's pose",
+        peak_at / w_hi
+    );
+    // the transmission angle at the crank on the frame's line, pointing away from the rocker
+    let mu = |l: f64| {
+        ((b * b + c * c - l * l) / (2.0 * b * c))
+            .acos()
+            .to_degrees()
+    };
+    let (mu_near, mu_far) = (mu(d - a), mu(d + a));
+    let (s0, c0) = (fb.p[1], fb.p[0]);
+    assert_eq!(s0, 0.0, "the load is along the frame's line");
+    let deg = |x: f64| x.to_degrees();
+    // Rust writes an exponent bare (e-6); the README as a reader expects it (e-06)
+    let two = |x: String| {
+        let (mant, exp) = x.split_once("e-").unwrap();
+        format!("{mant}e-{exp:0>2}")
+    };
+    println!(
+        "15-linkage: a {a} b {b} c {c} d {d}; sweep {sweep:.9} rad ({:.4} deg) from {open:.7} and \
+         {folded:.7}, sampled within {:.2e}; peak quasi-static {qs_peak:.7} N at {:.4} deg, with \
+         the inertia {peak:.7} N at {:.4} deg, sampled within {:.2e}; speed {w_lo:.5} to {w_hi:.5} \
+         rad/s; transmission {mu_near:.3} and {mu_far:.3} deg; inertia at the crank at most \
+         {i_most:.3e} kg m^2, tau {tau:.2e} s",
+        deg(sweep),
+        sampled[0],
+        deg(qs_at),
+        deg(peak_at),
+        sampled[1]
+    );
+    for said in [
+        format!("d = {d} m"),
+        format!("a = {a} m"),
+        format!("b = {b} m"),
+        format!("c = {c} m"),
+        format!("s + l = {a} + {d} = {} m", a + d),
+        format!("p + q = {b} + {c} = {} m", b + c),
+        format!("{open:.7} rad ({:.3} degrees)", deg(open)),
+        format!("{folded:.7} rad ({:.3} degrees)", deg(folded)),
+        format!("{sweep:.7} rad, {:.3} degrees", deg(sweep)),
+        format!("{} N", -c0),
+        format!("{mu_near:.2} degrees"),
+        format!("{mu_far:.2} degrees"),
+        format!("{qs_peak:.4} N at {:.3} degrees", deg(qs_at)),
+        format!("{peak:.6} N at {:.3} degrees", deg(peak_at)),
+        format!("{w_lo:.4} to {w_hi:.4} rad/s"),
+        format!("{:.4} N", qs_peak - peak),
+        format!(
+            "{:.0} times the claim's tolerance",
+            (qs_peak - peak) / tols[1]
+        ),
+        format!(
+            "{} rad, the two extremes together",
+            two(format!("{:.1e}", sampled[0]))
+        ),
+        format!("leaves {} N", two(format!("{:.1e}", sampled[1]))),
+        format!(
+            "rounded by {} N",
+            two(format!(
+                "{:.1e}",
+                (ex[1].parse::<f64>().unwrap() - peak).abs()
+            ))
+        ),
+        format!("{:.1} N m s", fb.ts / fb.w0),
+        format!("{} kg m^2", two(format!("{i_most:.2e}"))),
+        format!("tau = I / (T_s / w_0) = {} s", two(format!("{tau:.1e}"))),
+        format!("{:.1} ms", 1000.0 * peak_at / w_hi),
+    ] {
+        assert!(
+            readme.contains(&said),
+            "{name}/README.md does not say {said:?}"
+        );
+    }
 }

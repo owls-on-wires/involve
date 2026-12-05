@@ -1903,8 +1903,8 @@ fn the_couplings_section_states_its_rules() {
 /// rank and singular poses and what is refused, and its Proved-by names the
 /// five loop ladder cases (every case whose scene has a pin or a slot, read
 /// from the folder), W.3's unit tests of the rows and the start's
-/// refusals, W.5's design check tests and the energy walk; "Parents and
-/// chains" ends, before its proofs, with
+/// refusals, W.5's design check tests, the energy walk and the docs example
+/// with its derivation; "Parents and chains" ends, before its proofs, with
 /// the paragraph that a loop is closed by a pin's force and each body keeps
 /// one parent.
 #[test]
@@ -1966,6 +1966,9 @@ fn the_closed_loops_section_states_its_rules() {
             "`each_ladder_loop_closes_to_its_closed_form_at_every_pose`",
             "`a_pin_the_drives_leave_open_is_refused_at_the_first_pose_past_eps_p`",
             "`the_toggle_draws_singular_at_its_toggle_and_none_before_it`",
+            // the example
+            "`docs/examples/15-linkage/claims.json`",
+            "`the_linkages_sweep_and_peak_reaction_are_derived_from_its_scene`",
         ]
         .map(String::from),
     ) {
@@ -1987,6 +1990,6 @@ fn the_closed_loops_section_states_its_rules() {
     );
     println!(
         "Closed loops: its rules stated; Proved by names {cases:?}, W.3's and W.5's tests, the \
-         energy walk; Parents and chains ends with the pin's force"
+         energy walk and the example; Parents and chains ends with the pin's force"
     );
 }

@@ -944,6 +944,14 @@ not because you need them.
   speed the output torque is the motor's times the efficiencies over the
   reduction, and the motor runs where its line meets that torque. "A
   gearbox, whole" below builds one (`examples/14-gearbox/`).
+- **A linkage.** A loop of parts: a four-bar, a crank and slider, a
+  toggle clamp, a parallelogram. Each part is a body on its own chain
+  (step 6's `parent`s), and one entry of `tendons.pins` closes the loop,
+  joining a point of one part to a point of another; a pin riding in a
+  slot is an entry of `tendons.slots`. The run writes each pin's
+  reaction, and a loop at a dead point is the `loop_singular` event and
+  the design check's `singular` finding. "A linkage, whole" below builds
+  a crank-rocker (`examples/15-linkage/`).
 - **An arm.** Step 6's chain of `hinge` or `driven` bodies on `parent`s,
   lifted by cords from drums (step 5) over `wrap` pulleys coaxial with
   the joints: a cord over a pulley of radius r at a joint changes length
@@ -1695,6 +1703,107 @@ all, whatever the load, and holds the drum.
 
 With the drum 1 mm further from the layshaft, the second stage's pitch circles no longer meet, and `involve check` and `involve run` refuse the scene (exit 65), naming the coupling and the distance.
 
+### A linkage, whole
+
+The sketch: a four-bar linkage lying flat on a table. A crank 30 mm
+long, turned by a small gearmotor (10 N m at stall, 3 rad/s with no
+load), drives a coupler 90 mm long, whose far end is pinned to the tip
+of a rocker 60 mm long on its own pivot 100 mm from the crank's. A
+constant 5 N pushes the rocker's tip back towards the crank. The crank
+is the shortest link and the shortest and the longest together are
+shorter than the other two (30 + 100 < 90 + 60), so the crank turns all
+the way round and the rocker swings back and forth.
+
+The fields: each link is a `hinge` body with its `mass`, `com` and
+`inertia`, every axis z, the way gravity points, so the linkage's weight
+rests on its hinges. The crank turns on the world and carries the
+coupler (the coupler's `parent` is the crank, its `position` the
+crank's tip); the rocker turns on the world at its own pivot. The
+bodies are a tree, a parent each, and the loop is closed by one entry
+of `tendons.pins` (`model.md`, "Closed loops"): its `name`, the
+`body_a` and `body_b` it joins, the point of each in its own body's
+frame, `point_a` and `point_b`, and the `axis` the two turn about there.
+Which joint of the loop is the pin is your choice; here the coupler's
+far end on the rocker. The scene is drawn closed: at the scene's pose
+the two points are one, to within 1e-06 m (`scene_bounds.PIN_GAP.high`
+in `involve limits`), where a circle of the coupler's length about the
+crank's tip meets a circle of the rocker's about its pivot; the reader
+refuses a pin drawn open and moves no body to close it. The motor is a
+`drives` entry of type `motor` on the crank, and the load a
+`scenario.loads` entry at the pin's point on the rocker. The tendon mode
+needs a cord, so a slack `stay` joins two fixed bodies and carries
+nothing. A scene with a pin is version 9 of the format
+(`scene-format.md`). The run writes the pin's force on its `body_a` in
+the world, `pin_force`, and its two components across its axis,
+`pin_reaction` (`outputs.md`).
+
+`examples/15-linkage/scene.json`:
+
+```json
+{
+  "involve_scene": 9,
+  "bodies": [
+    {"name": "Frame", "kind": "fixed"},
+    {"name": "Bracket", "kind": "fixed", "position": [0, 0.1, 0]},
+    {"name": "Crank", "kind": "hinge", "axis": [0, 0, 1],
+     "mass": 0.01, "com": [0.015, 0, 0],
+     "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]},
+    {"name": "Coupler", "kind": "hinge", "parent": "Crank", "position": [0.03, 0, 0],
+     "axis": [0, 0, 1], "mass": 0.02, "com": [0.03357142857142857, 0.02996596709057576, 0],
+     "inertia": [[1.35e-5, 0, 0], [0, 1.35e-5, 0], [0, 0, 1.35e-5]]},
+    {"name": "Rocker", "kind": "hinge", "position": [0.1, 0, 0], "axis": [0, 0, 1],
+     "mass": 0.015, "com": [-0.0014285714285714284, 0.02996596709057576, 0],
+     "inertia": [[4.5e-6, 0, 0], [0, 4.5e-6, 0], [0, 0, 4.5e-6]]}
+  ],
+  "drives": [
+    {"body": "Crank", "type": "motor", "stall_torque": 10, "noload_speed": 3}
+  ],
+  "scenario": {"gravity": [0, 0, -9.81], "duration": 5, "output_rate": 1000,
+    "loads": [
+      {"body": "Rocker", "point": [-0.002857142857142857, 0.05993193418115152, 0],
+       "force": [[0, -5, 0, 0], [5, -5, 0, 0]]}
+    ]},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+       "nodes": [
+         {"type": "end", "body": "Frame", "point": [0, 0, 0]},
+         {"type": "end", "body": "Bracket", "point": [0, 0, 0]}
+       ]}
+    ],
+    "pins": [
+      {"name": "rocker_pin", "body_a": "Coupler",
+       "point_a": [0.06714285714285714, 0.05993193418115152, 0],
+       "body_b": "Rocker", "point_b": [-0.002857142857142857, 0.05993193418115152, 0],
+       "axis": [0, 0, 1]}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/15-linkage/scene.json
+involve run docs/examples/15-linkage/scene.json --out linkage-run
+```
+
+The check passes with no finding, and the run gives no event. The motor
+starts the crank from rest and turns it a little over twice in the
+5 s:
+
+- The rocker swings between the two poses where the crank and the coupler lie in one line, the pin then b + a = 0.12 m and b - a = 0.06 m from the crank's pivot: arccos((d^2 + c^2 - (b - a)^2) / (2 d c)) - arccos((d^2 + c^2 - (b + a)^2) / (2 d c)) = 1.6375125 - 0.5856855 = 1.051827 rad (60.265 degrees), the rocker's `angle` from its least to its greatest within 0.00001 rad (`max(angle[Rocker]) - min(angle[Rocker])`).
+- The pin's reaction peaks at 6.4265 N, with the crank 1.4 degrees past pointing straight away from the rocker's pivot, near where the coupler meets the rocker furthest from square, within 0.0001 N (`max(pin_force[rocker_pin])`, the size of `pin_force`, the force on the coupler).
+
+`examples/15-linkage/README.md` derives both from the scene: the sweep
+by the law of cosines at the two poses where the crank and the coupler
+lie in one line, and the peak from the rocker's and the coupler's
+moments at each pose with each link's inertia at the speed the motor's
+line gives there, 0.0037 N under the quasi-static peak.
+
+With the rocker's pivot 1 mm further from the crank's, the pin's two points no longer meet where the scene draws them, and `involve check` and `involve run` refuse the scene (exit 65), naming the pin and its gap: the scene is drawn closed, and the reader does not close it.
+
 ## Reading a scene back
 
 - A packed scene (`.iscene`) or run (`.isim`) is a zip archive:
@@ -1795,6 +1904,14 @@ default, which `scene-format.md` gives.
   for a pinion on a rack, or a typed `ratio` (`q_b` per `q_a`, signed) on
   two hinges or two slides. `efficiency` and `backlash` default to a
   perfect mesh ("A gearbox, whole"; `model.md`, "Couplings").
+- **Do the parts close a loop?** A linkage: a `tendons.pins` entry for
+  the joint that closes it, its `name`, the `body_a` and `body_b` it
+  joins (each on a chain of hinges or slides to the world), `point_a`
+  and `point_b` (the joint's point in each body's frame, one point where
+  the scene draws them) and the `axis` the two turn about; a point
+  riding in a slot is a `tendons.slots` entry, its `line_point` and
+  `line_dir` on `body_b` ("A linkage, whole"; `model.md`, "Closed
+  loops").
 - **What limits it?** A `scenario.stops` entry for two faces that meet,
   `body_a`, `face_a`, `body_b` and `face_b`, each face a `face` guide
   (step 4): face a, a plane, on the fixed or larger part, face b, a

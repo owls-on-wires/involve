@@ -1,0 +1,52 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "The rocker swings between the two poses where the crank and the coupler lie in one line, the pin then b + a = 0.12 m and b - a = 0.06 m from the crank's pivot: arccos((d^2 + c^2 - (b - a)^2) / (2 d c)) - arccos((d^2 + c^2 - (b + a)^2) / (2 d c)) = 1.6375125 - 0.5856855 = 1.051827 rad (60.265 degrees), the rocker's `angle` from its least to its greatest within 0.00001 rad",
+      "of": "max(angle[Rocker]) - min(angle[Rocker])",
+      "expect": "1.051827",
+      "tol": "0.00001"
+    },
+    {
+      "says": "The pin's reaction peaks at 6.4265 N, with the crank 1.4 degrees past pointing straight away from the rocker's pivot, near where the coupler meets the rocker furthest from square, within 0.0001 N",
+      "of": "max(pin_force[rocker_pin])",
+      "expect": "6.4265",
+      "tol": "0.0001"
+    }
+  ],
+  "variants": [
+    {
+      "says": "With the rocker's pivot 1 mm further from the crank's, the pin's two points no longer meet where the scene draws them, and `involve check` and `involve run` refuse the scene (exit 65), naming the pin and its gap: the scene is drawn closed, and the reader does not close it",
+      "replace": [
+        "\"position\": [0.1, 0, 0]",
+        "\"position\": [0.101, 0, 0]"
+      ],
+      "commands": [
+        {
+          "args": [
+            "check"
+          ],
+          "output": [
+            "tendons.pins[0](rocker_pin).point_b",
+            "found open by 0.0010000000000000009 m at the scene's pose"
+          ]
+        },
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT"
+          ],
+          "output": [
+            "tendons.pins[0](rocker_pin).point_b"
+          ]
+        }
+      ],
+      "exit": 65
+    }
+  ]
+}

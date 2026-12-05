@@ -2386,6 +2386,27 @@ fn loop_cases() -> Vec<String> {
     out
 }
 
+/// The docs examples whose scene gives `tendons.pins` or `tendons.slots`
+/// (rung W.8, 1.13.0: the linkage), each a folder under `docs/examples/`,
+/// read here from the folders, not typed.
+fn docs_loop_examples() -> Vec<String> {
+    let root = involve_testkit::repo_root().join("docs/examples");
+    let mut out: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            std::fs::read_to_string(e.path().join("scene.json"))
+                .ok()
+                .and_then(|t| json::loads(&t).ok())
+                .and_then(|d| d.get("tendons").cloned())
+                .is_some_and(|t| t.get("pins").is_some() || t.get("slots").is_some())
+        })
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .collect();
+    out.sort();
+    out
+}
+
 /// Rung W.2 raised the version with its fields, as rungs E.3, F.3, J.1, K.2
 /// and U.2 did: a scene with a pin (the closed loop's five ladder cases,
 /// which state 3) is written as `LOOP_SCENE_VERSION`, the one after
@@ -2616,7 +2637,12 @@ fn loops_leave_every_scene_before_them_byte_identical() {
         all.hex()
     );
     with.sort();
-    assert_eq!(with, loop_cases(), "the scenes with a pin or a slot");
+    // the ladder's loop cases and, from rung W.8 (1.13.0), the docs examples with a pin
+    // (`docs/examples/15-linkage`), each read from its folder
+    let mut looped_scenes = loop_cases();
+    looped_scenes.extend(docs_loop_examples());
+    looped_scenes.sort();
+    assert_eq!(with, looped_scenes, "the scenes with a pin or a slot");
     assert!(
         own >= 58 && n > own,
         "{n} scenes, {own} in the written form"

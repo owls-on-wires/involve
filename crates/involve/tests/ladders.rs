@@ -14684,6 +14684,12 @@ const CORNERS: &[(&str, &str)] = &[
         "the crank's angle table, rows at 0 and 4 s, the rod and the slider jumping with it as \
          the pin holds them (rung W.3, `corners`)",
     ),
+    (
+        "docs/15-linkage",
+        "the crank's motor from rest at full duty, its spin-up under the step (rung W.8, \
+         `motor_start`), the coupler and the rocker jumping with it as the pin holds them, by \
+         Kelvin's least energy (`corners`)",
+    ),
 ];
 
 /// A drum's angle table in T1, a row every 1e-4 s.
@@ -15737,7 +15743,10 @@ fn chain_of(links: &[Link], body: usize) -> Vec<usize> {
 fn corners(scene: &Json) -> Vec<(f64, f64)> {
     let (names, links) = links(scene);
     let (given, mut jumps) = given_motions(scene, &names);
-    let is_given = |j: usize| given.iter().any(|g| g.0 == j);
+    // (rung W.8) a motor that starts at speed ([`motor_start`]) jumps its joint as a given
+    // motion does: the coordinates its chain and its loops move take their share of the jump
+    // by Kelvin's least energy, and its own jump is held, not chosen
+    let is_given = |j: usize| given.iter().any(|g| g.0 == j) || jumps.iter().any(|x| x.1 == j);
     // a free coordinate: a slide or a hinge no drive gives (a `velocity` drive gives a slide)
     let free = |j: usize| matches!(links[j].kind.as_str(), "slide" | "hinge") && !is_given(j);
     let at = |n: &str| names.iter().position(|x| x == n).unwrap();
