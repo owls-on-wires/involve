@@ -113,8 +113,12 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
         "bodies[]: the parts",
         "Each rigid part: its joint (`kind`), its pose, its mass and its mesh.  A `fixed` body \
          never moves; `slide` translates along `axis`; `hinge` turns about `axis` through its \
-         `position`; `driven` is a hinge whose angle a drive prescribes; `free` (six degrees of \
-         freedom) is the particle solver's and refused by the tendon mode.",
+         `position`; `driven` is a hinge whose angle a drive prescribes; `screw` (rung X.2, \
+         1.14.0) travels along `axis` and turns about it through its `position` as it \
+         travels, a turn a `pitch`, its coordinate the travel (m) and its `hand` the turn's \
+         sign; `free` (six degrees of freedom) is the particle solver's and refused by the \
+         tendon mode.  A scene with a screw is written as version 10.  The tendon mode refuses \
+         a screw by name until the step has its thread.",
     ),
     (
         "bodies[].guides[]",
@@ -245,7 +249,9 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
         "tendons.joints[]",
         "tendons.joints[]: joint friction and limits",
         "One entry for each body whose joint has friction, drag, a thrust bearing, a no-back \
-         or a duty cap.",
+         or a duty cap.  On a screw (rung X.2, 1.14.0) it is the thread's: its `mu` with the \
+         thread's mean `radius` (refused without it) and an optional `flank_angle`, the \
+         effective coefficient `mu / cos(flank_angle)`, and its `drag` in N along the travel.",
     ),
     (
         "tendons.springs[]",
@@ -258,7 +264,13 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          rest or along the stroke, and a run's `spring_travel` event says when it leaves it.  \
          Its sizes, `diameter`, `wire_diameter` and `turns` (rung F.3, 1.7.0), are optional \
          and read by no solver and no output: the stiffness stays `stiffness`, and the design \
-         check judges them.",
+         check judges them.  A spring that names a `joint` (rung X.2, 1.14.0) is a joint \
+         spring: no points, it acts on that body's own coordinate q (rad on a hinge, m on a \
+         slide or a screw), its moment or force k (q - q0) + c dq/dt, positive wound past its \
+         rest q0 toward +q (a torsion spring on a lid, a living hinge's web); it is laid at a \
+         `preload` (q0 = -preload / k) or at a `rest` (q0), not both, and its travel is \
+         `max_deflection`.  A scene with one is written as version 10.  The tendon mode \
+         refuses it by name until the step has its row.",
     ),
     (
         "tendons.couplings[]",
@@ -328,11 +340,11 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8 or 9 (the scene crate's writer, \
+        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9 or 10 (the scene crate's writer, \
          `Scene::to_json`, writes a scene with `tendons` as 3, one with a spring as 4, one \
          that gives a spring's size or a `color` as 5, one with a node's `twist` as 6, one \
          with a `runner` or a `bears_on` as 7, one with a coupling as 8, one with a pin or a \
-         slot as 9; `involve pack` and `involve run` keep the version the file states).  Every version reads the same way; later versions only \
+         slot as 9, one with a screw or a joint spring as 10; `involve pack` and `involve run` keep the version the file states).  Every version reads the same way; later versions only \
          added optional fields.",
     ),
     f(
@@ -442,7 +454,7 @@ pub const FIELDS: &[Field] = &[
     ),
     f(
         "bodies[].kind",
-        "\"fixed\", \"slide\", \"hinge\", \"driven\" or \"free\"",
+        "\"fixed\", \"slide\", \"hinge\", \"driven\", \"screw\" or \"free\"",
         T,
         &[],
         "Its joint (the section's text).",
@@ -520,8 +532,31 @@ pub const FIELDS: &[Field] = &[
         "[x, y, z] or null",
         T,
         &["DIRECTION"],
-        "A slide's direction or a hinge's (or driven body's) axis, world frame (at the scene's \
-         pose: with a `parent` it moves with the parent).  Required for those kinds.",
+        "A slide's direction, a hinge's (or driven body's) axis or a screw's, world frame (at \
+         the scene's pose: with a `parent` it moves with the parent).  Required for those \
+         kinds.",
+    ),
+    // a screw's thread (rung X.2, 1.14.0): written only when given (WRITTEN_WHEN_SET), required
+    // on a screw and refused on any other kind; the pitch's form is the reader's, its size
+    // SCREW_PITCH
+    f(
+        "bodies[].pitch",
+        "number (m) or null",
+        T,
+        &["SCREW_PITCH"],
+        "A screw's pitch: its travel a turn, > 0 (a lead screw's lead; a multi-start thread's \
+         lead, not its thread spacing).  Its turn is 2 pi q / `pitch` for a travel q.  Required \
+         on a screw, refused on any other kind.  Written only when given; a scene with one is \
+         written as version 10.",
+    ),
+    f(
+        "bodies[].hand",
+        "\"right\", \"left\" or null",
+        T,
+        &[],
+        "A screw's hand: a `right`-hand screw turning positively about its `axis` (the right \
+         hand's rule) advances along +`axis`, a `left`-hand one along -`axis`.  Required on a \
+         screw, refused on any other kind.  Written only when given.",
     ),
     f(
         "bodies[].parent",
@@ -1665,21 +1700,32 @@ pub const FIELDS: &[Field] = &[
         D("the friction table's"),
         &["MU"],
         "A slide's coefficient against its `parent`, or against the world with none; a \
-         hinge's thrust bearing's (with `radius`, no parent needed).",
+         hinge's thrust bearing's (with `radius`, no parent needed); a screw's thread's (with \
+         its `radius`, refused without it; rung X.2).",
     ),
     f(
         "tendons.joints[].drag",
         "number",
         D("0"),
         &["DRAG"],
-        "A constant Coulomb drag (N on a slide, N m on a hinge).",
+        "A constant Coulomb drag (N on a slide or along a screw's travel, N m on a hinge).",
     ),
     f(
         "tendons.joints[].radius",
         "number (m)",
         D("0 (no bearing)"),
         &["BEARING"],
-        "A hinge's thrust bearing radius.",
+        "A hinge's thrust bearing radius; a screw's thread's mean radius (half its pitch \
+         diameter), from which its lead angle atan(pitch / (2 pi radius)) (rung X.2).",
+    ),
+    f(
+        "tendons.joints[].flank_angle",
+        "number (rad)",
+        D("0 (a square thread)"),
+        &["FLANK_ANGLE"],
+        "A screw's thread's flank angle in the plane normal to the thread (rung X.2, 1.14.0): \
+         the thread's friction is `mu / cos(flank_angle)` (a metric thread's is about 0.52, \
+         an Acme thread's 0.25).  Refused on a joint that is not a screw's.",
     ),
     f(
         "tendons.joints[].noback",
@@ -1708,17 +1754,28 @@ pub const FIELDS: &[Field] = &[
         "Its name, unique among the springs (tendon.npz's `meta.springs`, its events and the \
          viewer name it).",
     ),
+    // a joint spring (rung X.2, 1.14.0) gives `joint` in place of the points
+    f(
+        "tendons.springs[].joint",
+        "string",
+        D("null (a spring between two points)"),
+        &[],
+        "The body whose joint it acts on (a joint spring, rung X.2, 1.14.0): one with a joint \
+         coordinate, a `hinge`, a `driven` hinge, a `slide` or a `screw` (not `fixed`).  \
+         Refused beside `body_a`, `point_a`, `body_b`, `point_b`, `rest_length`, `min_length` \
+         and `max_length`.  A scene with one is written as version 10.",
+    ),
     f(
         "tendons.springs[].body_a",
         "string",
-        R,
+        W("without `joint`"),
         &[],
         "The body at its first end.",
     ),
     f(
         "tendons.springs[].point_a",
         "[x, y, z] (m)",
-        R,
+        W("without `joint`"),
         &["LENGTH"],
         "Its first end (`body_a`'s frame).",
     ),
@@ -1732,31 +1789,43 @@ pub const FIELDS: &[Field] = &[
     f(
         "tendons.springs[].point_b",
         "[x, y, z] (m)",
-        R,
+        W("without `joint`"),
         &["LENGTH"],
         "Its second end (`body_b`'s frame, or the world's without `body_b`).",
     ),
     f(
         "tendons.springs[].stiffness",
-        "number (N/m)",
+        "number (N/m; a joint spring's N m/rad on a hinge)",
         R,
-        &["STIFFNESS"],
-        "Its stiffness k, > 0.",
+        &["STIFFNESS", "JOINT_STIFFNESS"],
+        "Its stiffness k, > 0; a joint spring's >= 0, 0 only beside a damping > 0 (a pure \
+         damper).",
     ),
     f(
         "tendons.springs[].damping",
-        "number (N s/m)",
+        "number (N s/m; a joint spring's N m s/rad on a hinge)",
         D("0"),
-        &["SPRING_DAMPING"],
+        &["SPRING_DAMPING", "JOINT_DAMPING"],
         "Its damper's coefficient c, >= 0.",
     ),
     f(
         "tendons.springs[].preload",
-        "number (N)",
+        "number (N; a joint spring's N m on a hinge)",
         D("0 (laid at rest)"),
-        &["FORCE"],
+        &["FORCE", "JOINT_PRELOAD"],
         "Its force at the lay, positive stretched: the rest length is the lay's length less \
-         preload / k.  Not with `rest_length`.",
+         preload / k.  Not with `rest_length`.  A joint spring's is its moment or force at the \
+         lay, positive wound past its rest toward +q, so its rest is q0 = -preload / k (a lid \
+         held up at +q is laid at a negative preload); not with `rest`, nor on a stiffness of \
+         0.",
+    ),
+    f(
+        "tendons.springs[].rest",
+        "number (rad on a hinge, m on a slide or a screw)",
+        D("from `preload`"),
+        &["ANGLE", "LENGTH"],
+        "A joint spring's rest coordinate q0, where its elastic moment or force is zero (rung \
+         X.2).  Not with `preload`, nor on a stiffness of 0; refused without `joint`.",
     ),
     f(
         "tendons.springs[].rest_length",
@@ -1780,6 +1849,15 @@ pub const FIELDS: &[Field] = &[
         &["LENGTH"],
         "Its travel's longest length, > 0 and over `min_length` (an extension spring's \
          longest before it yields): judged, not enforced.",
+    ),
+    f(
+        "tendons.springs[].max_deflection",
+        "number (rad on a hinge, m on a slide or a screw)",
+        D("null (no largest)"),
+        &["ANGLE", "LENGTH"],
+        "A joint spring's travel: its largest deflection from its rest, |q - q0|, > 0 (rung \
+         X.2; the owner's ruling 9 (a): `min_length` and `max_length` are refused on a joint \
+         spring).  Judged, not enforced; refused without `joint`.",
     ),
     // a spring's sizes and colour (rung F.3, 1.7.0): two of them judged by the design check,
     // read by no solver (the stiffness stays `stiffness`) and no output.  Rung F.7 draws the
@@ -2118,8 +2196,8 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
          reader takes versions {} of the format, and the scene crate's writer \
-         (`Scene::to_json`) writes version {} (a scene with a pin or a slot), {} (a scene \
-         with a coupling), {} (a scene with a \
+         (`Scene::to_json`) writes version {} (a scene with a screw or a joint spring), {} (a \
+         scene with a pin or a slot), {} (a scene with a coupling), {} (a scene with a \
          runner or a `bears_on`), {} (a scene with a twisted segment), {} (a scene that gives a spring's size or a colour), {} \
          (a scene with a spring), {} (a scene with `tendons`) or {}; `involve pack` and \
          `involve run` keep the version the file states.\n",
@@ -2128,6 +2206,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "),
+        crate::SCREW_SCENE_VERSION,
         crate::LOOP_SCENE_VERSION,
         crate::COUPLING_SCENE_VERSION,
         crate::RUNNER_SCENE_VERSION,
@@ -2409,12 +2488,32 @@ mod tests {
          "line_point": [-0.1, 0.0, 0.0], "line_dir": [0.0, 0.0, 1.0], "axis": [0.0, 1.0, 0.0]}
     ]"#;
 
+    /// The screw and the joint springs of rung X.2 (1.14.0), spliced into
+    /// the fixture as [`PINS`] is (its file is outside rung X.2's paths
+    /// too): a screw on the world beside the fixture's bodies with its
+    /// thread's entry in `tendons.joints` (every thread field given), a
+    /// torsion spring on the arm laid at a `rest` with its travel, and a
+    /// damper on the screw's travel laid at a preload.
+    const SCREW_BODY: &str = r#"{"name": "Lead", "kind": "screw", "position": [0.3, 0.0, 0.0],
+        "axis": [0.0, 0.0, 1.0], "pitch": 0.002, "hand": "left", "mass": 0.05,
+        "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 2e-7]]}"#;
+    const SCREW_JOINT: &str = r#"{"body": "Lead", "mu": 0.2, "radius": 0.004,
+        "flank_angle": 0.25, "drag": 0.01}"#;
+    const JOINT_SPRINGS: &str = r##"[
+        {"name": "lid", "joint": "Arm", "stiffness": 0.2, "damping": 0.02, "rest": 1.2,
+         "max_deflection": 1.5, "diameter": 0.01, "wire_diameter": 0.001, "turns": 4,
+         "color": "#336699"},
+        {"name": "nut", "joint": "Lead", "stiffness": 50, "preload": 0.5}
+    ]"##;
+
     /// The fixture that holds every field at least once
     /// (`tests/format/every_field.json`, with [`SPRINGS`] in its `tendons`,
     /// rung F.3's colours on its first body and first tendon cable, and
     /// rung J.1's [`TWISTED`] cable and rung K.2's [`SHEATH`] last among its
     /// cables, and rung U.2's [`COUPLINGS`] with their [`COUPLED_BODIES`],
-    /// and rung W.2's [`PINS`] and [`SLOTS`]).
+    /// and rung W.2's [`PINS`] and [`SLOTS`], and rung X.2's [`SCREW_BODY`]
+    /// with its [`SCREW_JOINT`] and the [`JOINT_SPRINGS`] after the
+    /// springs).
     fn every_field() -> Json {
         let p = repo().join("tests/format/every_field.json");
         let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
@@ -2429,7 +2528,23 @@ mod tests {
             !t.iter().any(|(k, _)| k == "springs"),
             "the fixture holds springs: SPRINGS has moved into it, remove it here"
         );
-        t.push(("springs".into(), loads(SPRINGS).unwrap()));
+        let Json::Array(mut springs) = loads(SPRINGS).unwrap() else {
+            panic!("a list of springs")
+        };
+        let Json::Array(joint_springs) = loads(JOINT_SPRINGS).unwrap() else {
+            panic!("a list of springs")
+        };
+        springs.extend(joint_springs);
+        t.push(("springs".into(), Json::Array(springs)));
+        let Some((_, Json::Array(joints))) = t.iter_mut().find(|(k, _)| k == "joints") else {
+            panic!("{}: a tendons.joints list", p.display())
+        };
+        assert!(
+            !text.contains("\"screw\""),
+            "the fixture holds a screw: SCREW_BODY and SCREW_JOINT have moved into it, remove \
+             them here"
+        );
+        joints.push(loads(SCREW_JOINT).unwrap());
         assert!(
             !t.iter().any(|(k, _)| k == "couplings"),
             "the fixture holds couplings: COUPLINGS has moved into it, remove it here"
@@ -2482,6 +2597,7 @@ mod tests {
             panic!("a list of bodies")
         };
         list.extend(more);
+        list.push(loads(SCREW_BODY).unwrap());
         doc
     }
 
@@ -2497,7 +2613,8 @@ mod tests {
             .map(|x| x.path)
             .filter(|p| p.starts_with("tendons.springs[]."))
             .collect();
-        assert_eq!(fields.len(), 11 + 4, "{fields:?}");
+        // rung X.2 (1.14.0): the joint spring's three, `joint`, `rest` and `max_deflection`
+        assert_eq!(fields.len(), 11 + 4 + 3, "{fields:?}");
         let at = page
             .find("## tendons.springs[]: linear springs")
             .expect("the springs' section");
@@ -2788,7 +2905,7 @@ mod tests {
             );
         }
         assert!(page.contains(&format!(
-            "writes version {version} (a scene with a pin or a slot), {} (a scene with a coupling)",
+            "{version} (a scene with a pin or a slot), {} (a scene with a coupling)",
             crate::COUPLING_SCENE_VERSION
         )));
         assert!(page.contains("a pin's or a slot's `body_a` and `body_b` are two bodies"));
@@ -2797,6 +2914,74 @@ mod tests {
         assert!(page.contains(&format!(
             "| `slots` | list of objects | [] | PINS: {pins} |"
         )));
+    }
+
+    /// The page shows the screw and the joint spring (rung X.2, 1.14.0): the
+    /// screw's `pitch` and `hand` among the bodies' fields after `axis`, its
+    /// thread's `flank_angle` among the joints', the joint spring's
+    /// `joint`, `rest` and `max_deflection` among the springs', the version
+    /// a scene with one is written as (first in the writer's sentence, and
+    /// in each section's words, from [`crate::SCREW_SCENE_VERSION`]), and the
+    /// rules that state their refusals.
+    #[test]
+    fn the_page_shows_the_screw_and_the_joint_spring_and_their_version() {
+        let page = reference(25.8);
+        let version = crate::SCREW_SCENE_VERSION;
+        let names = |section: &str| -> Vec<&str> {
+            FIELDS
+                .iter()
+                .map(|x| x.path)
+                .filter(|p| section_of(p) == section)
+                .map(name_of)
+                .collect()
+        };
+        let bodies = names("bodies[]");
+        let axis = bodies.iter().position(|k| *k == "axis").unwrap();
+        assert_eq!(&bodies[axis..axis + 3], ["axis", "pitch", "hand"]);
+        assert!(names("tendons.joints[]").contains(&"flank_angle"));
+        for k in ["joint", "rest", "max_deflection"] {
+            assert!(names("tendons.springs[]").contains(&k), "{k}");
+        }
+        for (title, k) in [
+            ("## bodies[]: the parts", "pitch"),
+            (
+                "## tendons.joints[]: joint friction and limits",
+                "flank_angle",
+            ),
+            ("## tendons.springs[]: linear springs", "joint"),
+        ] {
+            let at = page.find(title).expect(title);
+            let end = page[at + 1..]
+                .find("\n## ")
+                .map_or(page.len(), |e| at + 1 + e);
+            let text = &page[at..end];
+            assert!(text.contains(&format!("| `{k}` |")), "{title}: {k}");
+        }
+        for section in ["bodies[]", "tendons.springs[]"] {
+            let (_, _, words) = SECTIONS.iter().find(|(p, _, _)| *p == section).unwrap();
+            assert!(
+                words.contains(&format!(
+                    "A scene with one is written as version {version}."
+                )) || words.contains(&format!(
+                    "A scene with a screw is written as version {version}."
+                )),
+                "{section}: {words}"
+            );
+        }
+        for k in ["pitch", "joint"] {
+            let f = FIELDS
+                .iter()
+                .find(|x| name_of(x.path) == k && x.doc.contains("version"))
+                .unwrap();
+            assert!(f.doc.contains(&format!("version {version}")), "{}", f.doc);
+        }
+        assert!(page.contains(&format!(
+            "writes version {version} (a scene with a screw or a joint spring), {} (a scene with \
+             a pin or a slot)",
+            crate::LOOP_SCENE_VERSION
+        )));
+        assert!(page.contains("a `screw` body has a `pitch` > 0 and a `hand`"));
+        assert!(page.contains("a spring that names a `joint` (a joint spring)"));
     }
 
     /// The versions in words (rung E.3): the rule's line and the version
@@ -2814,7 +2999,7 @@ mod tests {
             format!(
                 "{} or {}",
                 all[..all.len() - 1].join(", "),
-                crate::LOOP_SCENE_VERSION
+                crate::SCREW_SCENE_VERSION
             )
         );
         assert!(

@@ -247,3 +247,8 @@ scene_bounds.BACKLASH
 solver.mesh_fit
 scene_bounds.PIN_GAP
 scene_bounds.PINS
+scene_bounds.SCREW_PITCH
+scene_bounds.FLANK_ANGLE
+scene_bounds.JOINT_STIFFNESS
+scene_bounds.JOINT_DAMPING
+scene_bounds.JOINT_PRELOAD

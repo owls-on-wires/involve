@@ -10820,12 +10820,13 @@ impl Case for ToggleClamp {
 // swing added, still red) ---------------------------------------------------------------------------
 
 // The fields (goal-v1.14.0's items 1 and 2, under the owner's rulings 2 (a), 5, 6 (a) and 7 (a) of
-// 2026-11-30 and X.0's derivation, `X.0-derive.md` sections d and e), which X.3's reader may move,
-// the cases moving with it:
+// 2026-11-30 and X.0's derivation, `X.0-derive.md` sections d and e), as rung X.2's reader reads
+// them (its pass line: the screw's `pitch` and `hand` on its body, its thread's mean `radius`, d_m
+// / 2, on its joint's entry):
 //
-//   "bodies":  [{"name": NUT, "kind": "screw", "axis": u, "mass": m, "inertia": I}]
-//   "tendons": {"joints":  [{"body": NUT, "pitch": p, "hand": "right" | "left",
-//                            "pitch_diameter": d_m, "mu": mu, "flank_angle": alpha_n}],
+//   "bodies":  [{"name": NUT, "kind": "screw", "axis": u, "pitch": p, "hand": "right" | "left",
+//                "mass": m, "inertia": I}]
+//   "tendons": {"joints":  [{"body": NUT, "mu": mu, "radius": d_m / 2, "flank_angle": alpha_n}],
 //               "springs": [{"name": S, "joint": BODY, "stiffness": k, "damping": c,
 //                            "rest": q0 | "preload": P}]}
 //
@@ -10835,7 +10836,7 @@ impl Case for ToggleClamp {
 //   its coordinate; Simscape's `hand`): a right-hand screw turning positively about `axis` advances
 //   along +`axis`.  Its generalised mass is m + I (2 pi / p)^2, I its inertia about the axis;
 // - its thread is a square thread of lead p (the goal's `pitch`, metres a turn) on the pitch diameter
-//   `d_m` (r = `d_m` / 2), with the effective coefficient `mu_eff` = mu / cos(`alpha_n`) (ruling 2
+//   `d_m` (its entry's `radius` r = `d_m` / 2), with the effective coefficient `mu_eff` = mu / cos(`alpha_n`) (ruling 2
 //   (a): the table's mu, the flank angle `alpha_n` optional, 0 left out): the lead angle lambda =
 //   atan(p / (pi `d_m`)) and the friction angle phi = atan(`mu_eff`).  Raising a load F along the axis
 //   takes the torque F r tan(lambda + phi) = F p / (2 pi eta), eta = tan(lambda) / tan(lambda + phi),
@@ -10845,12 +10846,12 @@ impl Case for ToggleClamp {
 //   inertia term (section d.3), so the slip is unique only inside the thread's Painleve bound,
 //   `mu_eff` tan(lambda) |1 - rho| < tan(lambda)^2 + rho, rho = I / (m r^2) (section d.5): each case
 //   asserts its screws inside it;
-// - the thread's `pitch` and `hand` sit on the screw's `tendons.joints[]` entry beside its friction,
-//   not on the body: the reader checks a body's fields before its kind, so a body with `pitch` is
-//   refused naming `pitch` (rung X.1's measure, its notes' decision rule 1), and goal-v1.14.0's X.1
-//   asks the refusal to name `screw` (Q.4 put its `lead` there for the same reason).  `bodies` are
-//   read before `tendons`, so the kind is refused (`bodies[2](Nut).kind: expected a body kind, ...;
-//   found "screw"`, exit 65), which `RED` expects of the screw's cases;
+// - the thread's `pitch` and `hand` sit on the screw's body (rung X.2's reader; rung X.1 had put
+//   them on the joint's entry while the reader refused a body's `pitch` before its kind), its `mu`,
+//   `radius` and `flank_angle` on its `tendons.joints[]` entry.  The reader takes the screw since
+//   rung X.2, and the tendon model refuses its kind by name until the step has its thread
+//   (`bodies[2](Nut).kind: expected ...; found "screw"`, exit 65), which `RED` expects of the screw's
+//   cases;
 // - a spring naming `joint` in place of `body_a` and `point_a` is a joint spring on that body's own
 //   coordinate q (rad on a hinge, m on a slide or a screw): its moment (or force) M = k (q - q0) + c
 //   q', -M on the joint (MuJoCo's joint `stiffness`, `springref` and `damping`), q0 its `rest` or,
@@ -10860,12 +10861,13 @@ impl Case for ToggleClamp {
 //   e).  A living hinge is such a spring of the beam's stiffness k = E b t^3 / (12 L), E, b, t, L the
 //   case's constants and `stiffness` the scene's (ruling 7 (a)).
 //
-// Today a spring's `joint` is refused by name (`tendons.springs[0](S).joint: expected one of
-// spring's fields: ...`, exit 65), which `RED` expects of the joint spring's cases.
+// The reader takes a spring's `joint` since rung X.2, and the tendon model refuses it by name until
+// the step has its row (`tendons.springs[0](S).joint: expected ...`, exit 65), which `RED` expects
+// of the joint spring's cases.
 
-/// A screw as the section's head writes it: its body's axis and mass, its
-/// inertia about the axis, and its thread from its `tendons.joints[]`
-/// entry.
+/// A screw as the section's head writes it: its body's axis, pitch, hand
+/// and mass, its inertia about the axis, and its thread's friction from its
+/// `tendons.joints[]` entry.
 struct Screw {
     name: &'static str,
     axis: [f64; 3],
@@ -10898,14 +10900,15 @@ impl Screw {
             .iter()
             .find(|j| st(j, "body") == name)
             .unwrap_or_else(|| panic!("{name}: its thread on its tendons.joints[] entry"));
-        let hand = match st(j, "hand") {
+        let hand = match st(b, "hand") {
             "right" => 1.0,
             "left" => -1.0,
             other => panic!("{name}: a hand right or left, not {other:?}"),
         };
+        // the entry's `radius` is the thread's mean radius, half the pitch diameter
         let (p, d_m, mu) = (
-            num(path(j, &["pitch"])),
-            num(path(j, &["pitch_diameter"])),
+            num(path(b, &["pitch"])),
+            2.0 * num(path(j, &["radius"])),
             num(path(j, &["mu"])),
         );
         let flank = j.get("flank_angle").map_or(0.0, num);
@@ -18433,7 +18436,7 @@ fn a_wrong_red_row_fails_by_name() {
         // a key of the refused array is in the message's echo of it, not in what it names
         ((red, "the coupling", "body_a"), "not 65 naming"),
         // (rung Q.4) a refused kind is named by its value: another kind, the key the thread's
-        // lead sits under (rung X.1: goal-v1.14.0's `pitch`, on the joint's entry), and the bare
+        // lead sits under (rung X.2: goal-v1.14.0's `pitch`, on the body), and the bare
         // `kind` are not what the refusal names
         (("screw_lift", "the screw joint", "hinge"), "not 65 naming"),
         (("screw_lift", "the screw joint", "pitch"), "not 65 naming"),

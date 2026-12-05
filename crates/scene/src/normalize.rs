@@ -12,7 +12,8 @@
 //! as `bool(x)`, `acknowledged` as `list(x)`; the version is 3 when the
 //! scene has a `tendons` section (not null), else 2, whatever was read;
 //! 4 when it has a spring (rung E.3), and 5 when it gives a spring's size
-//! or a colour (rung F.3).
+//! or a colour (rung F.3); each later rung's version is its constant below
+//! (the screw's and the joint spring's, rung X.2, the last).
 
 use crate::error::{Path, SceneError};
 use crate::json::Json;
@@ -58,6 +59,9 @@ pub(crate) const BODY: &[Field] = &[
     ("inertia", Some(null)),
     ("density", Some(null)),
     ("axis", Some(null)),
+    // rung X.2 (1.14.0): a screw's thread, written only when set (WRITTEN_WHEN_SET)
+    ("pitch", Some(null)),
+    ("hand", Some(null)),
     // rung M.4b: written only when set (WRITTEN_WHEN_SET)
     ("parent", Some(null)),
     ("samples", Some(null)),
@@ -79,8 +83,11 @@ pub(crate) const BODY: &[Field] = &[
 /// for the world).  The Python dataclasses have no such field; Involve's
 /// format grows by them alone (1.2.0's ground rule 1, its named exception: M.4's serial joints).
 /// A body's `color` (rung F.3, 1.7.0) is the second: every scene without
-/// one writes the bytes it did.
-pub(crate) const WRITTEN_WHEN_SET: &[&str] = &["parent", "color"];
+/// one writes the bytes it did.  A screw's `pitch` and `hand` (rung X.2,
+/// 1.14.0) are the third and fourth: no body before them has either, so
+/// none writes them.  The names are looked up in every dataclass section,
+/// none of whose others has a field of these names.
+pub(crate) const WRITTEN_WHEN_SET: &[&str] = &["parent", "color", "pitch", "hand"];
 
 /// `scene.Cable`'s fields (the particle solver's cables).
 pub(crate) const CABLE: &[Field] = &[
@@ -212,6 +219,16 @@ pub const COUPLING_SCENE_VERSION: i64 = RUNNER_SCENE_VERSION + 1;
 /// holds one (rung Q.3's ladder cases state 3) is read all the same, and
 /// written as this one.
 pub const LOOP_SCENE_VERSION: i64 = COUPLING_SCENE_VERSION + 1;
+/// What a scene with a screw or a joint spring is written as (rung X.2,
+/// 1.14.0: a body of kind `screw`, or one giving a screw's `pitch` or
+/// `hand`; a `tendons.springs[]` entry giving `joint`), the version after
+/// [`LOOP_SCENE_VERSION`], raised as that one was: a reader of 1.13.0 or
+/// before refuses such a scene by its version rather than by a kind or a
+/// field it does not have, and every scene without one is written as it was
+/// (2 to 9), byte for byte.  A file that states an earlier version and holds
+/// one (rung X.1's ladder cases state 3) is read all the same, and written
+/// as this one.
+pub const SCREW_SCENE_VERSION: i64 = LOOP_SCENE_VERSION + 1;
 /// The fields that raise the version written to
 /// [`APPEARANCE_SCENE_VERSION`] (rung F.3), as (the list, its items'
 /// fields): a body's colour, a tendon cable's, and a spring's sizes and
@@ -227,7 +244,7 @@ pub const APPEARANCE_FIELDS: &[(&str, &[&str])] = &[
 ];
 /// The versions this reader takes (`scene.READ_VERSIONS`: version 1 files
 /// load unchanged, every later addition being optional).
-pub const READ_VERSIONS: [i64; 9] = [
+pub const READ_VERSIONS: [i64; 10] = [
     1,
     2,
     3,
@@ -237,6 +254,7 @@ pub const READ_VERSIONS: [i64; 9] = [
     RUNNER_SCENE_VERSION,
     COUPLING_SCENE_VERSION,
     LOOP_SCENE_VERSION,
+    SCREW_SCENE_VERSION,
 ];
 
 /// Whether a node of the document `d` holds what `has` looks for.
@@ -289,7 +307,29 @@ fn appearance(d: &Json) -> bool {
     })
 }
 
-/// The versions read, in words: "1, 2, 3, 4, 5, 6, 7, 8 or 9" (from [`READ_VERSIONS`],
+/// Whether the document `d` has a screw or a joint spring (rung X.2): a
+/// body of kind `screw` or giving `pitch` or `hand` (not null; refused on
+/// any other kind, after the version is chosen), or a spring giving `joint`
+/// (not null).
+fn screws(d: &Json) -> bool {
+    fn items(v: Option<&Json>) -> &[Json] {
+        match v {
+            Some(Json::Array(a)) => a,
+            _ => &[],
+        }
+    }
+    let bodies = items(d.get("bodies")).iter().any(|b| {
+        matches!(b.get("kind"), Some(Json::Str(k)) if k == "screw")
+            || given(b, "pitch")
+            || given(b, "hand")
+    });
+    let springs = d
+        .get("tendons")
+        .is_some_and(|t| items(t.get("springs")).iter().any(|x| given(x, "joint")));
+    bodies || springs
+}
+
+/// The versions read, in words: "1, 2, 3, 4, 5, 6, 7, 8, 9 or 10" (from [`READ_VERSIONS`],
 /// so a refusal's text follows the list).
 #[must_use]
 pub fn read_versions_words() -> String {
@@ -404,10 +444,12 @@ pub(crate) fn normalize(d: &Json) -> Result<(Json, i64), SceneError> {
         .is_some_and(|x| matches!(x, Json::Array(a) if !a.is_empty()));
     // a spring's size or a colour raises it again (rung F.3), a twist once more (rung J.1), a
     // runner or a bears_on once more (rung K.2), a coupling once more (rung U.2), a pin or a slot
-    // once more (rung W.2)
+    // once more (rung W.2), a screw or a joint spring once more (rung X.2)
     let coupled = tendons.is_some_and(|t| given(t, "couplings"));
     let looped = tendons.is_some_and(|t| given(t, "pins") || given(t, "slots"));
-    let version = if looped {
+    let version = if screws(d) {
+        SCREW_SCENE_VERSION
+    } else if looped {
         LOOP_SCENE_VERSION
     } else if coupled {
         COUPLING_SCENE_VERSION

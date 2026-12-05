@@ -678,16 +678,19 @@ fn the_written_versions_are_the_sentences() {
     let runner = f64::from(i32::try_from(involve_scene::RUNNER_SCENE_VERSION).unwrap());
     let coupling = f64::from(i32::try_from(involve_scene::COUPLING_SCENE_VERSION).unwrap());
     let looped = f64::from(i32::try_from(involve_scene::LOOP_SCENE_VERSION).unwrap());
-    // the newest read is the loop's (rung W.2; the coupling's from rung U.2, the runner's from
-    // rung K.2 and the twist's from rung J.1 until then), the coupling's, the runner's, the
-    // twist's and the appearance's below it, and the order the sentence states holds
-    assert_eq!(read.last().copied(), Some(looped));
+    let screw = f64::from(i32::try_from(involve_scene::SCREW_SCENE_VERSION).unwrap());
+    // the newest read is the screw's (rung X.2; the loop's from rung W.2, the coupling's from
+    // rung U.2, the runner's from rung K.2 and the twist's from rung J.1 until then), the
+    // loop's, the coupling's, the runner's, the twist's and the appearance's below it, and the
+    // order the sentence states holds
+    assert_eq!(read.last().copied(), Some(screw));
     assert!(
         read.contains(&spring)
             && read.contains(&appearance)
             && read.contains(&twist)
             && read.contains(&runner)
-            && read.contains(&coupling),
+            && read.contains(&coupling)
+            && read.contains(&looped),
         "{read:?}"
     );
     assert!(
@@ -696,8 +699,9 @@ fn the_written_versions_are_the_sentences() {
             && appearance < twist
             && twist < runner
             && runner < coupling
-            && coupling < looped,
-        "{tendon} {spring} {appearance} {twist} {runner} {coupling} {looped}"
+            && coupling < looped
+            && looped < screw,
+        "{tendon} {spring} {appearance} {twist} {runner} {coupling} {looped} {screw}"
     );
     let what = written.get("what").and_then(Json::as_str).unwrap();
     assert!(
@@ -715,7 +719,12 @@ fn the_written_versions_are_the_sentences() {
                  COUPLING_SCENE_VERSION`"
             )
             && what.contains(
-                "a pin or a slot (`tendons.pins`, `tendons.slots`) to the newest of `scene_read`"
+                "a pin or a slot (`tendons.pins`, `tendons.slots`) to \
+                 `crates/scene/src/normalize.rs: LOOP_SCENE_VERSION`"
+            )
+            && what.contains(
+                "a screw (a body of kind `screw`) or a joint spring (a `tendons.springs` entry \
+                 with `joint`) to the newest of `scene_read`"
             ),
         "{what}"
     );
@@ -729,6 +738,7 @@ fn the_written_versions_are_the_sentences() {
     );
     println!(
         "written {tendon}, a spring {spring}, a size or a colour {appearance}, a twist {twist}, a \
-         runner {runner}, a coupling {coupling}, a pin or a slot {looped} (the newest of {read:?})"
+         runner {runner}, a coupling {coupling}, a pin or a slot {looped}, a screw or a joint \
+         spring {screw} (the newest of {read:?})"
     );
 }

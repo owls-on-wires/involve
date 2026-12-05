@@ -100,8 +100,14 @@ pub struct Tendons {
     /// Joint friction, drag, thrust bearings, no-backs and duty caps.
     pub joints: Vec<TendonJoint>,
     /// The linear springs (rung E.2, 1.6.0): none when the section has no
-    /// `springs`.
+    /// `springs`.  A spring between two points only: one on a joint (rung
+    /// X.2) is in [`Tendons::joint_springs`].
     pub springs: Vec<TendonSpring>,
+    /// The springs on a joint (rung X.2, 1.14.0: a `tendons.springs[]` entry
+    /// naming `joint`), in an array of their own (the owner's ruling 8 (a))
+    /// so that every reader of [`Tendons::springs`] still reads springs
+    /// between two points only; each knows its place in the scene's list.
+    pub joint_springs: Vec<TendonJointSpring>,
     /// The couplings between two joint coordinates (rung U.2, 1.12.0): none
     /// when the section has no `couplings`.
     pub couplings: Vec<TendonCoupling>,
@@ -267,6 +273,78 @@ pub struct TendonSpring {
     /// The colour the viewer draws it in, `#rrggbb`, if given (rung F.3);
     /// absent, the viewer's spring colour.  Read by nothing else.
     pub color: Option<String>,
+}
+
+impl Tendons {
+    /// The place in the scene's `tendons.springs[]` of the `i`th spring of
+    /// [`Tendons::springs`] (rung X.2): its index in the list, the joint
+    /// springs' places skipped, so a refusal of a point spring names the
+    /// entry the file holds.  `i` itself in a scene without a joint spring.
+    #[must_use]
+    pub fn spring_index(&self, i: usize) -> usize {
+        let mut at = 0;
+        let mut seen = 0;
+        loop {
+            if !self.joint_springs.iter().any(|j| j.index == at) {
+                if seen == i {
+                    return at;
+                }
+                seen += 1;
+            }
+            at += 1;
+        }
+    }
+}
+
+/// A spring on a body's joint (rung X.2, 1.14.0): a torsion spring on a
+/// hinge, a living hinge's web, a linear spring on a slide's or a screw's
+/// travel.  It acts on the body's own coordinate q (rad on a hinge or a
+/// driven hinge, m on a slide or a screw, relative to the body's `parent`
+/// when it has one): its moment (N m) or force (N) is `M = k (q - q0) + c
+/// dq/dt`, positive wound past its rest toward +q, and the joint feels -M
+/// (X.0's derivation, section e; `MuJoCo`'s joint `stiffness`, `springref`
+/// and `damping`).  Its energy is `k (q - q0)^2 / 2`.  The tendon mode
+/// refuses it by name until the step has its row (rung X.4).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TendonJointSpring {
+    /// Its name, unique among all the springs.
+    pub name: String,
+    /// Its place in the scene's `tendons.springs[]`.
+    pub index: usize,
+    /// The body whose joint it is on: one with a joint coordinate.
+    pub joint: String,
+    /// Its stiffness k (N m/rad on a hinge, N/m on a slide or a screw),
+    /// >= 0, and > 0 unless it damps.
+    pub stiffness: f64,
+    /// Its damper's coefficient c (N m s/rad, or N s/m), >= 0 (default 0).
+    pub damping: f64,
+    /// How its rest is given.
+    pub lay: JointSpringLay,
+    /// Its travel's largest deflection from its rest, |q - q0| (rad or m),
+    /// above zero, if the scene gives one (the owner's ruling 9 (a): a
+    /// joint spring's `min_length` and `max_length` are refused): judged,
+    /// not enforced, as a point spring's travel is.
+    pub max_deflection: Option<f64>,
+    /// Its coil's outer diameter (m), > 0, if given: drawn, not solved.
+    pub diameter: Option<f64>,
+    /// Its wire's diameter (m), > 0, if given: drawn and judged, not solved.
+    pub wire_diameter: Option<f64>,
+    /// Its active coils, > 0, if given: drawn, not solved.
+    pub turns: Option<f64>,
+    /// The colour the viewer draws it in, `#rrggbb`, if given.
+    pub color: Option<String>,
+}
+
+/// How a joint spring's rest q0 is given (rung X.2; the owner's ruling 5:
+/// both fields, refused together).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum JointSpringLay {
+    /// Its moment or force at the lay, q = 0 (N m or N; positive wound past
+    /// its rest toward +q, so it pushes toward -q; the default 0: laid at
+    /// rest): q0 = -preload / k.
+    Preload(f64),
+    /// The rest coordinate q0 itself (rad or m).
+    Rest(f64),
 }
 
 impl TendonSpring {
@@ -546,10 +624,18 @@ pub struct TendonJoint {
     /// The friction coefficient if given (a slide: else the table's; a
     /// hinge: the thrust bearing's, with `radius`).
     pub mu: Option<f64>,
-    /// A constant Coulomb drag (N on a slide, N m on a hinge; default 0).
+    /// A constant Coulomb drag (N on a slide or a screw's travel, N m on a
+    /// hinge; default 0).
     pub drag: f64,
-    /// A hinge thrust bearing's radius (m; default 0).
+    /// A hinge thrust bearing's radius, or a screw's thread's mean radius
+    /// (rung X.2: half its pitch diameter, from which its lead angle
+    /// `atan(pitch / (2 pi radius))`) (m; default 0).
     pub radius: f64,
+    /// A screw's thread's flank angle `alpha_n` in the plane normal to the
+    /// thread (rad; rung X.2, the owner's ruling 2 (a)): its friction's
+    /// effective coefficient is `mu / cos(alpha_n)`.  `None` (a square
+    /// thread, 0) when not given; refused on a body that is not a screw.
+    pub flank_angle: Option<f64>,
     /// The no-back law, if any.
     pub noback: Option<NoBack>,
     /// The duty capped by the joint's angle: rows [angle, cap out, cap in].
@@ -1276,7 +1362,13 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
     clippy::cast_possible_truncation,
     reason = "the no-back's direction is exactly 1 or -1 here"
 )]
-fn joint(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonJoint, SceneError> {
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison refuses NaN too"
+)]
+fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> {
+    let names: Vec<&str> = all.iter().map(|b| b.name.as_str()).collect();
+    let bodies = names.as_slice();
     let o = Obj::of(v, path, "a joint {body, parent, mu, ...}")?;
     listed(&o, "tendons.joints[]", "tendon joint")?;
     let known = |key: &str, x: Option<&Json>| match x {
@@ -1331,22 +1423,262 @@ fn joint(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonJoint, SceneErro
             "a drag >= 0",
         ));
     }
+    // a slide reads float(j["mu"]) whenever the key is there, so null is refused
+    let mu = o.f64_strict("mu")?;
+    let radius = or_zero(&o, "radius")?;
+    // a screw's thread (rung X.2, 1.14.0): its flank angle on a screw only, and a mu given with
+    // the thread's mean radius, without which its lead angle is not known
+    let kind = all.iter().find(|b| b.name == body).map(|b| b.kind);
+    let flank_angle = o.f64_strict("flank_angle")?;
+    if kind != Some(Kind::Screw) {
+        if let Some(a) = flank_angle {
+            return Err(SceneError::new(
+                &o.at("flank_angle"),
+                format!(
+                    "{a} on body {body}, a {} body",
+                    kind.map_or("?", Kind::name)
+                ),
+                "no flank_angle: a screw's thread only (the body's `kind` \"screw\")",
+            ));
+        }
+    } else if let Some(m) = mu
+        && !(radius > 0.0)
+    {
+        return Err(SceneError::new(
+            &o.at("radius"),
+            match o.get("radius") {
+                None => format!("nothing, beside mu {m}"),
+                Some(r) => format!("{}, beside mu {m}", r.brief()),
+            },
+            "the thread's mean radius > 0 (m; half its pitch diameter) beside a screw's mu: its \
+             lead angle, atan(pitch / (2 pi radius)), sets the thread's friction",
+        ));
+    }
     Ok(TendonJoint {
         body,
         parent,
         friction: o.get("friction").is_none_or(Json::truthy),
-        // a slide reads float(j["mu"]) whenever the key is there, so null is refused
-        mu: o.f64_strict("mu")?,
+        mu,
         drag,
-        radius: or_zero(&o, "radius")?,
+        radius,
+        flank_angle,
         noback,
         duty_cap,
     })
 }
 
-/// A spring (rung E.2): its fields' types, its bodies the scene's, its
-/// stiffness positive, its damping not negative, its rest length positive,
-/// and a preload or a rest length, not both.
+/// A `tendons.springs[]` entry as read: between two points, or on a joint
+/// (rung X.2).
+enum AnySpring {
+    Points(TendonSpring),
+    Joint(TendonJointSpring),
+}
+
+impl AnySpring {
+    fn name(&self) -> &str {
+        match self {
+            AnySpring::Points(x) => &x.name,
+            AnySpring::Joint(x) => &x.name,
+        }
+    }
+}
+
+/// A `tendons.springs[]` entry, the `index`th: on a joint when it names
+/// `joint` (rung X.2, [`joint_spring`]), else between two points
+/// ([`spring`]).  Null is refused as every optional field of the section's
+/// is.
+fn any_spring(v: &Json, path: Path, index: usize, all: &[Body]) -> Result<AnySpring, SceneError> {
+    let o = Obj::of(
+        v,
+        path.clone(),
+        "a spring {name, body_a, point_a, point_b, stiffness, ...} or {name, joint, stiffness, ...}",
+    )?;
+    listed(&o, "tendons.springs[]", "spring")?;
+    if o.strict("joint")?.is_some() {
+        joint_spring(&o, index, all).map(AnySpring::Joint)
+    } else {
+        // a joint spring's own fields, refused on a spring between two points
+        for (key, why) in [
+            ("rest", "a spring between two points rests at `rest_length`"),
+            (
+                "max_deflection",
+                "a spring between two points has its travel in `min_length` and `max_length`",
+            ),
+        ] {
+            if let Some(x) = o.get(key) {
+                return Err(SceneError::new(
+                    &o.at(key),
+                    format!("{}, on a spring with no joint", x.brief()),
+                    format!("no {key} without `joint`: {why}"),
+                ));
+            }
+        }
+        let names: Vec<&str> = all.iter().map(|b| b.name.as_str()).collect();
+        spring(v, path, &names).map(AnySpring::Points)
+    }
+}
+
+/// The fields a joint spring does not have (rung X.2), each with why: it
+/// acts on its joint's coordinate, not between two points, its rest is
+/// `rest` and its travel `max_deflection` (the owner's ruling 9 (a)).
+const NOT_ON_A_JOINT: &[(&str, &str)] = &[
+    (
+        "body_a",
+        "it acts on its joint's coordinate, not between two points",
+    ),
+    (
+        "point_a",
+        "it acts on its joint's coordinate, not between two points",
+    ),
+    (
+        "body_b",
+        "it acts on its joint's coordinate, not between two points",
+    ),
+    (
+        "point_b",
+        "it acts on its joint's coordinate, not between two points",
+    ),
+    ("rest_length", "its rest is `rest`, a coordinate"),
+    (
+        "min_length",
+        "its travel is `max_deflection`, from its rest",
+    ),
+    (
+        "max_length",
+        "its travel is `max_deflection`, from its rest",
+    ),
+];
+
+/// A spring on a joint (rung X.2, 1.14.0): `joint` a body of the scene with
+/// one joint coordinate (not `fixed` or `free`), no point field beside it
+/// ([`NOT_ON_A_JOINT`]), its stiffness >= 0 and its damping >= 0, not both 0
+/// (a spring of neither holds nothing), laid at a `preload` or at a `rest`,
+/// not both, and neither on a pure damper (stiffness 0: no rest either
+/// could give), its `max_deflection` > 0.  Each refusal names its field.
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison fails NaN too"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one refusal a rule, read down in the order the format page states them"
+)]
+fn joint_spring(o: &Obj, index: usize, all: &[Body]) -> Result<TendonJointSpring, SceneError> {
+    let name = o.string("name")?;
+    let given = o.req("joint", "the name of a body of the scene")?;
+    let joint = match given
+        .as_str()
+        .and_then(|n| all.iter().find(|b| b.name == n))
+    {
+        None => {
+            return Err(SceneError::value(
+                &o.at("joint"),
+                given,
+                "the name of a body of the scene",
+            ));
+        }
+        Some(b) if !b.kind.has_coordinate() => {
+            return Err(SceneError::new(
+                &o.at("joint"),
+                format!("{:?}, a {} body", b.name, b.kind.name()),
+                "the name of a body with one joint coordinate (a hinge, a driven hinge, a slide \
+                 or a screw): a joint spring acts on it",
+            ));
+        }
+        Some(b) => b,
+    };
+    for (key, why) in NOT_ON_A_JOINT {
+        if let Some(x) = o.get(key) {
+            return Err(SceneError::new(
+                &o.at(key),
+                format!("{}, beside joint {:?}", x.brief(), joint.name),
+                format!("no {key} on a joint spring: {why}"),
+            ));
+        }
+    }
+    // its units, the joint's: a hinge's moment on an angle, a slide's or a screw's force on a travel
+    let turns_by = matches!(joint.kind, Kind::Hinge | Kind::Driven);
+    let (k_unit, c_unit) = if turns_by {
+        ("N m/rad", "N m s/rad")
+    } else {
+        ("N/m", "N s/m")
+    };
+    let stiffness = o.f64("stiffness")?;
+    if !(stiffness >= 0.0) {
+        return Err(SceneError::new(
+            &o.at("stiffness"),
+            stiffness.to_string(),
+            format!("a stiffness >= 0 ({k_unit})"),
+        ));
+    }
+    let damping = o.f64_or("damping", 0.0)?;
+    if !(damping >= 0.0) {
+        return Err(SceneError::new(
+            &o.at("damping"),
+            damping.to_string(),
+            format!("a damping coefficient >= 0 ({c_unit})"),
+        ));
+    }
+    if stiffness == 0.0 && damping == 0.0 {
+        return Err(SceneError::new(
+            &o.at("stiffness"),
+            "0, with no damping",
+            format!(
+                "a stiffness > 0 ({k_unit}), or a damping > 0 beside a stiffness of 0 (a pure \
+                 damper): a joint spring of neither holds nothing"
+            ),
+        ));
+    }
+    let preload = o.f64_strict("preload")?;
+    let rest = o.f64_strict("rest")?;
+    let lay = match (preload, rest) {
+        (Some(_), Some(_)) => {
+            return Err(SceneError::new(
+                &o.at("rest"),
+                "both preload and rest",
+                "laid either at a preload or at a rest, not both",
+            ));
+        }
+        (Some(_), None) | (None, Some(_)) if stiffness == 0.0 => {
+            let key = if preload.is_some() { "preload" } else { "rest" };
+            return Err(SceneError::new(
+                &o.at(key),
+                format!("a {key} on a spring of stiffness 0"),
+                "no preload or rest on a pure damper (stiffness 0): it has no rest to give",
+            ));
+        }
+        (None, Some(q0)) => JointSpringLay::Rest(q0),
+        (p, None) => JointSpringLay::Preload(p.unwrap_or(0.0)),
+    };
+    let unit = if turns_by { "rad" } else { "m" };
+    let max_deflection = above_zero(
+        o,
+        "max_deflection",
+        &format!("a largest deflection from its rest > 0 ({unit})"),
+    )?;
+    Ok(TendonJointSpring {
+        name,
+        index,
+        joint: joint.name.clone(),
+        stiffness,
+        damping,
+        lay,
+        max_deflection,
+        diameter: above_zero(o, "diameter", "a coil's outer diameter > 0 (m)")?,
+        wire_diameter: above_zero(o, "wire_diameter", "a wire diameter > 0 (m)")?,
+        turns: above_zero(
+            o,
+            "turns",
+            "active coils > 0 (a count, which may be a fraction)",
+        )?,
+        color: color_strict(o)?,
+    })
+}
+
+/// A spring between two points (rung E.2): its fields' types, its bodies
+/// the scene's, its stiffness positive, its damping not negative, its rest
+/// length positive, and a preload or a rest length, not both (a joint
+/// spring's own fields are refused on it by [`any_spring`]).
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
     reason = "a negated comparison fails NaN too"
@@ -1357,7 +1689,6 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
         path,
         "a spring {name, body_a, point_a, point_b, stiffness, ...}",
     )?;
-    listed(&o, "tendons.springs[]", "spring")?;
     let known = |key: &str, x: Option<&Json>| match x {
         Some(Json::Str(b)) if bodies.contains(&b.as_str()) => Ok(b.clone()),
         Some(x) => Err(SceneError::value(
@@ -1462,6 +1793,10 @@ fn coordinate(b: &Body) -> Result<Coordinate, &'static str> {
         Kind::Slide => Ok(Coordinate::Travel),
         Kind::Fixed => Err("fixed (it has no joint coordinate)"),
         Kind::Free => Err("free (six coordinates, not one)"),
+        // rung X.2 (1.14.0): a screw's travel and its turn are one coordinate, and a coupling on
+        // one is not in 1.14.0's goal (a nut on a turning screw is a slide coupled to the
+        // screw's hinge, 1.12.0's)
+        Kind::Screw => Err("a screw (a coupling on a screw's travel and turn is not read)"),
     }
 }
 
@@ -1947,21 +2282,30 @@ pub fn parse_tendons(
     let joints = o
         .list("joints", "joints")?
         .into_iter()
-        .map(|(p, j)| joint(j, p, bodies))
+        .map(|(p, j)| joint(j, p, all))
         .collect::<Result<_, _>>()?;
-    let springs: Vec<TendonSpring> = o
+    let any: Vec<AnySpring> = o
         .list("springs", "springs")?
         .into_iter()
-        .map(|(p, sp)| spring(sp, p, bodies))
+        .enumerate()
+        .map(|(i, (p, sp))| any_spring(sp, p, i, all))
         .collect::<Result<_, _>>()?;
-    // a spring's name is how a run's outputs and events will name it (rung E.3): one each
-    for (i, sp) in springs.iter().enumerate() {
-        if springs[..i].iter().any(|x| x.name == sp.name) {
+    // a spring's name is how a run's outputs and events will name it (rung E.3): one each, a
+    // joint spring's among them (rung X.2)
+    for (i, sp) in any.iter().enumerate() {
+        if any[..i].iter().any(|x| x.name() == sp.name()) {
             return Err(SceneError::new(
-                &o.at("springs").item(i, Some(&sp.name)).key("name"),
-                format!("{:?}, a second time", sp.name),
+                &o.at("springs").item(i, Some(sp.name())).key("name"),
+                format!("{:?}, a second time", sp.name()),
                 "a name unique among the springs",
             ));
+        }
+    }
+    let (mut springs, mut joint_springs) = (Vec::new(), Vec::new());
+    for sp in any {
+        match sp {
+            AnySpring::Points(x) => springs.push(x),
+            AnySpring::Joint(x) => joint_springs.push(x),
         }
     }
     // the couplings (rung U.2, 1.12.0): each read, its name one of its own, and no cycle
@@ -2010,6 +2354,7 @@ pub fn parse_tendons(
         cables,
         joints,
         springs,
+        joint_springs,
         couplings,
         pins,
         slots,

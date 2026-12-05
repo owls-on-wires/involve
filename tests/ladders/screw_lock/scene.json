@@ -3,9 +3,9 @@
  "bodies": [
   {"name": "Frame", "kind": "fixed"},
   {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
-  {"name": "Hold", "kind": "screw", "position": [0, 0, 0.1], "axis": [0, 0, 1], "mass": 2,
+  {"name": "Hold", "kind": "screw", "position": [0, 0, 0.1], "axis": [0, 0, 1], "pitch": 0.002, "hand": "right", "mass": 2,
    "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 2e-5]]},
-  {"name": "Slip", "kind": "screw", "position": [0.05, 0, 0.1], "axis": [0, 0, 1], "mass": 2,
+  {"name": "Slip", "kind": "screw", "position": [0.05, 0, 0.1], "axis": [0, 0, 1], "pitch": 0.008, "hand": "right", "mass": 2,
    "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 2e-5]]}
  ],
  "scenario": {"gravity": [0, 0, -9.81], "duration": 1, "output_rate": 100},
@@ -13,8 +13,8 @@
  "tendons": {
   "cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05, "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}, {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
   "joints": [
-   {"body": "Hold", "pitch": 0.002, "hand": "right", "pitch_diameter": 0.008, "mu": 0.2},
-   {"body": "Slip", "pitch": 0.008, "hand": "right", "pitch_diameter": 0.008, "mu": 0.2}
+   {"body": "Hold", "mu": 0.2, "radius": 0.004},
+   {"body": "Slip", "mu": 0.2, "radius": 0.004}
   ],
   "settings": {"step": 0.0005}
  }

@@ -25,7 +25,7 @@ use crate::guides::{Guide, parse_guide};
 use crate::json::{self, DumpOptions, Json};
 use crate::members::MemberSource;
 use crate::normalize::normalize;
-use crate::read::{Obj, color, int, nums, string, table, vec3};
+use crate::read::{Obj, color, int, num, nums, string, table, vec3};
 use crate::stl::{Mesh, StlError, load_stl_valid, read_stl_valid};
 use crate::tendons::{Tendons, parse_tendons};
 
@@ -43,6 +43,42 @@ pub enum Kind {
     Hinge,
     /// A hinge whose angle a drive prescribes.
     Driven,
+    /// Travels along `axis` and turns about it as it travels, by a turn a
+    /// `pitch` (rung X.2, 1.14.0: a lead screw, a threaded lid): its one
+    /// coordinate is the travel, in metres as a slide's, the turn
+    /// following it by `2 pi q / pitch`, its sign the `hand`'s.
+    Screw,
+}
+
+/// A screw's hand (rung X.2, 1.14.0): which way it turns as it advances.
+/// A right-hand screw turning positively about its `axis` (by the right
+/// hand's rule) advances along +`axis`; a left-hand one along -`axis`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hand {
+    /// `"right"`: the turn's sign +1.
+    Right,
+    /// `"left"`: the turn's sign -1.
+    Left,
+}
+
+impl Hand {
+    /// The hand as the scene names it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Hand::Right => "right",
+            Hand::Left => "left",
+        }
+    }
+
+    /// The turn's sign per travel: +1 right, -1 left.
+    #[must_use]
+    pub fn sign(self) -> f64 {
+        match self {
+            Hand::Right => 1.0,
+            Hand::Left => -1.0,
+        }
+    }
 }
 
 impl Kind {
@@ -55,18 +91,29 @@ impl Kind {
             Kind::Slide => "slide",
             Kind::Hinge => "hinge",
             Kind::Driven => "driven",
+            Kind::Screw => "screw",
         }
     }
 
-    /// True for the kinds with an axis (slide, hinge, driven).
+    /// True for the kinds with an axis (slide, hinge, driven, and since
+    /// rung X.2 the screw).
     #[must_use]
     pub fn has_axis(self) -> bool {
-        matches!(self, Kind::Slide | Kind::Hinge | Kind::Driven)
+        matches!(self, Kind::Slide | Kind::Hinge | Kind::Driven | Kind::Screw)
+    }
+
+    /// True for the kinds with one joint coordinate (a hinge's or a driven
+    /// hinge's angle, a slide's or a screw's travel): what a joint spring
+    /// acts on (rung X.2), every kind but `fixed` and `free`.
+    #[must_use]
+    pub fn has_coordinate(self) -> bool {
+        !matches!(self, Kind::Fixed | Kind::Free)
     }
 }
 
-/// The body kinds' names, in `scene.KINDS`'s order.
-pub const KINDS: [&str; 5] = ["fixed", "free", "slide", "hinge", "driven"];
+/// The body kinds' names, in `scene.KINDS`'s order (the screw, rung X.2,
+/// last).
+pub const KINDS: [&str; 6] = ["fixed", "free", "slide", "hinge", "driven", "screw"];
 /// The solver modes (`scene.MODES`).
 pub const MODES: [&str; 3] = ["dynamic", "quasistatic", "tendon"];
 
@@ -105,9 +152,15 @@ pub struct Body {
     pub inertia: Option<[[f64; 3]; 3]>,
     /// Its density (kg/m^3), used when `mass` is not given.
     pub density: Option<f64>,
-    /// A slide's, hinge's or driven body's axis, world frame (at the
-    /// scene's pose; with a `parent`, it moves with the parent).
+    /// A slide's, hinge's, driven body's or screw's axis, world frame (at
+    /// the scene's pose; with a `parent`, it moves with the parent).
     pub axis: Option<[f64; 3]>,
+    /// A screw's pitch (m a turn, the travel a turn), > 0 (rung X.2,
+    /// 1.14.0); `None` on every other kind, which the reader refuses one
+    /// on.
+    pub pitch: Option<f64>,
+    /// A screw's hand (rung X.2); `None` on every other kind.
+    pub hand: Option<Hand>,
     /// The body its joint is on (rung M.4b, serial joints): None is the
     /// world, as every scene before M.4b means.  Its pose, axis and joint
     /// are given at the scene's pose and move with the parent's; its
@@ -368,6 +421,7 @@ fn kind(o: &Obj) -> Result<Kind, SceneError> {
         Some("slide") => Ok(Kind::Slide),
         Some("hinge") => Ok(Kind::Hinge),
         Some("driven") => Ok(Kind::Driven),
+        Some("screw") => Ok(Kind::Screw),
         _ => Err(SceneError::value(
             &o.at("kind"),
             v,
@@ -403,6 +457,42 @@ fn rows2(o: &Obj, key: &str, what: &str) -> Result<Option<Vec<[f64; 2]>>, SceneE
                 .collect())
         })
         .transpose()
+}
+
+/// A screw's thread on its body (rung X.2, 1.14.0): its `pitch`, the
+/// travel a turn, > 0 and finite, and its `hand`, `"right"` or `"left"`,
+/// both required on a screw and refused by name on every other kind (a
+/// pitch on a hinge is a slip, not a screw).  Null is "not given", as a
+/// `parent`'s is: both are written only when set.
+fn thread(o: &Obj, kind: Kind) -> Result<(Option<f64>, Option<Hand>), SceneError> {
+    let (pitch, hand) = (o.some("pitch"), o.some("hand"));
+    if kind != Kind::Screw {
+        if let Some((key, v)) = [("pitch", pitch), ("hand", hand)]
+            .into_iter()
+            .find_map(|(k, v)| v.map(|v| (k, v)))
+        {
+            return Err(SceneError::new(
+                &o.at(key),
+                format!("{} on a {} body", v.brief(), kind.name()),
+                format!("no {key}: a screw's thread only (`kind` \"screw\")"),
+            ));
+        }
+        return Ok((None, None));
+    }
+    let what = "a screw's pitch, its travel a turn, > 0 and finite (m)";
+    let p = num(o.req("pitch", what)?, &o.at("pitch"))?;
+    if !(p > 0.0 && p.is_finite()) {
+        return Err(SceneError::new(&o.at("pitch"), p.to_string(), what));
+    }
+    let what = "a screw's hand, \"right\" or \"left\" (a right-hand screw turning positively \
+                about its axis advances along it)";
+    let h = o.req("hand", what)?;
+    let hand = match h.as_str() {
+        Some("right") => Hand::Right,
+        Some("left") => Hand::Left,
+        _ => return Err(SceneError::value(&o.at("hand"), h, what)),
+    };
+    Ok((Some(p), Some(hand)))
 }
 
 #[expect(
@@ -446,9 +536,12 @@ fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
         .into_iter()
         .map(|(p, g)| parse_guide(g, &p))
         .collect::<Result<_, _>>()?;
+    let name = o.string("name")?;
+    let kind = kind(&o)?;
+    let (pitch, hand) = thread(&o, kind)?;
     Ok(Body {
-        name: o.string("name")?,
-        kind: kind(&o)?,
+        name,
+        kind,
         mesh: o.string_opt("mesh")?,
         material: o.string("material")?,
         position: o.vec3("position")?,
@@ -458,6 +551,8 @@ fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
         inertia,
         density: o.f64_opt("density")?,
         axis: o.vec3_opt("axis")?,
+        pitch,
+        hand,
         parent: o.string_opt("parent")?,
         samples: o.f64_opt("samples")?,
         grooves: o.get("grooves").cloned().unwrap_or(Json::Null),

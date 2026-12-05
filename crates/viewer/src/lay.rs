@@ -725,14 +725,15 @@ pub struct TooManyCouplings {
 /// reading of its kind: a `driven` body is a hinge), its frame at the
 /// scene's pose, or `None` for a body with no joint coordinate (a `fixed`
 /// or `free` one, which the scene's reader refuses on a coupling: this is
-/// the viewer not trusting it) or whose frame cannot be built.
+/// the viewer not trusting it), a screw (rung X.2: the reader refuses a
+/// coupling on one too), or one whose frame cannot be built.
 fn coupled_frame(sc: &Scene, name: &str) -> Option<Frame> {
     use involve_scene::Kind;
     let b = sc.body(name)?;
     let joint = match b.kind {
         Kind::Slide => Joint::Slide,
         Kind::Hinge | Kind::Driven => Joint::Hinge,
-        Kind::Fixed | Kind::Free => return None,
+        Kind::Fixed | Kind::Free | Kind::Screw => return None,
     };
     Frame::new(joint, b.position, b.quaternion, b.axis, Some(0)).ok()
 }

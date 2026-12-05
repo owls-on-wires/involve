@@ -747,6 +747,50 @@ fn couplings(
         .collect()
 }
 
+/// Rung X.2 (1.14.0): the scene reads a body of kind `screw` and a spring
+/// on a joint (`tendons.springs[]` naming `joint`), and the model refuses a
+/// scene with either by name until the step has the screw's thread (rung
+/// X.3) and the joint spring's row (rung X.4): a run of it would otherwise
+/// move a screw as nothing or a hinged lid as if no spring held it,
+/// silently.  The message names the field's path before ": expected", the
+/// form the reader's refusals take, and a refused kind ends with its value
+/// (`; found "screw"`), so the ladder's `RED` rows
+/// (`crates/involve/tests/ladders.rs`), which read the path a refusal names
+/// (and a kind by its value), still name `screw` and `.joint`.  Bodies are
+/// refused before springs, in the order the reader reads them.
+fn refuse_screws(sc: &Scene, td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
+    if let Some((i, b)) = sc
+        .bodies
+        .iter()
+        .enumerate()
+        .find(|(_, b)| b.kind == Kind::Screw)
+    {
+        return Err(screw_refused(i, b));
+    }
+    if let Some(x) = td.joint_springs.first() {
+        return Err(Error::Scene(format!(
+            "tendons.springs[{}]({}).joint: expected a spring between two points: the tendon \
+             mode reads a spring on a joint but has no row for it yet; found {:?} ({} joint \
+             spring(s))",
+            x.index,
+            x.name,
+            x.joint,
+            td.joint_springs.len()
+        )));
+    }
+    Ok(())
+}
+
+/// [`refuse_screws`]'s refusal of the screw `b`, the scene's `i`th body
+/// (also the body's joint arm's in `Model::new`, which it never reaches).
+fn screw_refused(i: usize, b: &involve_scene::Body) -> Error {
+    Error::Scene(format!(
+        "bodies[{i}]({}).kind: expected a joint the tendon mode steps (slide, hinge, driven or \
+         fixed): it reads a screw but has no thread for it yet; found \"screw\"",
+        b.name
+    ))
+}
+
 /// A cable's twisted segment from its first node's `twist` (rung J.3): the
 /// surface from its `point`, `axis` and `radius`, n0 from its `turns`, and
 /// each node's chain's hinges with their share of the turn about the axis
@@ -978,6 +1022,7 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
+        refuse_screws(sc, td)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -996,6 +1041,8 @@ impl Model {
                 Kind::Slide => Joint::Slide,
                 Kind::Hinge | Kind::Driven => Joint::Hinge,
                 Kind::Fixed => Joint::Fixed,
+                // refused above by name (rung X.2), until the step has its thread (rung X.3)
+                Kind::Screw => return Err(screw_refused(i, b)),
                 Kind::Free => {
                     return Err(Error::Scene(format!(
                         "tendon mode: body {} is free - tier-1 joints only (slide, hinge, driven, fixed)",
@@ -1830,5 +1877,70 @@ mod tests {
             (m.couplings[0].rho - ra / rb).abs() <= 0.0,
             "rho +r_a / r_b"
         );
+    }
+
+    /// Rung X.2 (1.14.0): the scene reads a screw and a joint spring, and
+    /// the model refuses each by name (the field's path before ": expected",
+    /// a screw's kind by its value at the end, as `RED` reads them) until
+    /// the step has the screw's thread (X.3) and the joint spring's row
+    /// (X.4); a scene with both is refused at its screw (bodies before
+    /// springs); the same scene with neither builds.  A lid on a hinge and
+    /// a nut on a screw beside it.
+    #[test]
+    fn a_screw_and_a_joint_spring_are_refused_by_name() {
+        let scene = |nut: &str, springs: &str| {
+            let text = format!(
+                r#"{{"involve_scene": 10,
+                 "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                            {{"name": "Lid", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.1,
+                              "com": [0.08, 0, 0],
+                              "inertia": [1e-5, 0, 0, 0, 1e-4, 0, 0, 0, 1e-4]}},
+                            {{"name": "Nut", {nut}, "position": [0.2, 0, 0],
+                              "axis": [0, 0, 1], "mass": 2,
+                              "inertia": [1e-4, 0, 0, 0, 1e-4, 0, 0, 0, 2e-5]}}],
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [
+                   {{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
+                               {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}],
+                   "springs": [{springs}]}}}}"#
+            );
+            let s = involve_scene::Scene::parse(&text, None).unwrap();
+            s.validate().unwrap();
+            s
+        };
+        let screw = r#""kind": "screw", "pitch": 0.002, "hand": "right""#;
+        let slide = r#""kind": "slide""#;
+        let torsion = r#"{"name": "torsion", "joint": "Lid", "stiffness": 0.2, "rest": 1.2}"#;
+        let refused = |sc: &involve_scene::Scene| match Model::new(sc, None) {
+            Err(crate::Error::Scene(msg)) => msg,
+            Err(e) => panic!("{e}"),
+            Ok(_) => panic!("built"),
+        };
+        let msg = refused(&scene(screw, ""));
+        assert!(
+            msg.starts_with("bodies[2](Nut).kind: expected a joint the tendon mode steps")
+                && msg.ends_with("; found \"screw\""),
+            "{msg}"
+        );
+        assert_eq!(refused(&scene(screw, torsion)), msg, "the screw first");
+        let msg = refused(&scene(slide, torsion));
+        assert!(
+            msg.starts_with(
+                "tendons.springs[0](torsion).joint: expected a spring between two points"
+            ) && msg.contains("found \"Lid\" (1 joint spring(s))"),
+            "{msg}"
+        );
+        // its place in the list: after a point spring, the second entry
+        let point = r#"{"name": "pull", "body_a": "Nut", "point_a": [0, 0, 0],
+                        "point_b": [0.2, 0, 0.1], "stiffness": 10}"#;
+        let msg = refused(&scene(slide, &format!("{point}, {torsion}")));
+        assert!(
+            msg.starts_with("tendons.springs[1](torsion).joint"),
+            "{msg}"
+        );
+        if let Err(e) = Model::new(&scene(slide, point), None) {
+            panic!("{e}");
+        }
     }
 }

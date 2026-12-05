@@ -1798,3 +1798,460 @@ fn the_loop_fuzz_seed_passes_at_the_loops_bound() {
     // a fixed body on the world, for the no-chain refusal's edit
     assert!(s.bodies.iter().any(|b| b.name == "Frame"));
 }
+
+// -- the screw and the joint spring (rung X.2, 1.14.0) ------------------------------------------
+
+/// A lead screw's nut on the world with its thread's entry (every field
+/// given), a lid on a hinge, a carriage on a slide, and four springs: one
+/// between two points first, then a torsion spring on the lid laid at a
+/// `rest` with its travel, a pure damper on the carriage, and a spring on
+/// the screw's travel laid at a `preload`.
+const LEADSCREW: &str = r#"{"involve_scene": 10,
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Nut", "kind": "screw", "position": [0, 0, 0.1], "axis": [0, 0, 1], "pitch": 0.002,
+   "hand": "right", "mass": 2, "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 2e-5]]},
+  {"name": "Lid", "kind": "hinge", "position": [0.1, 0, 0], "axis": [0, -1, 0], "mass": 0.1,
+   "com": [0.08, 0, 0]},
+  {"name": "Carriage", "kind": "slide", "position": [0.2, 0, 0], "axis": [1, 0, 0], "mass": 0.1}
+ ],
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [{"name": "cord", "EA": 2000, "diameter": 0.001,
+              "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.3]},
+                        {"type": "end", "body": "Frame", "point": [0, 0, 0.2]}]}],
+  "joints": [{"body": "Nut", "mu": 0.2, "radius": 0.004, "flank_angle": 0.25, "drag": 0.01}],
+  "springs": [
+   {"name": "pull", "body_a": "Carriage", "point_a": [0, 0, 0], "point_b": [0.3, 0, 0],
+    "stiffness": 10},
+   {"name": "torsion", "joint": "Lid", "stiffness": 0.2, "damping": 0.02, "rest": 1.2,
+    "max_deflection": 1.5},
+   {"name": "damper", "joint": "Carriage", "stiffness": 0, "damping": 0.5},
+   {"name": "lift", "joint": "Nut", "stiffness": 50, "preload": -0.5}]}}"#;
+
+/// The nut's, its thread's entry's and the torsion spring's paths.
+const NUT: [&str; 2] = ["bodies", "1"];
+const THREAD: [&str; 3] = ["tendons", "joints", "0"];
+const TORSION: [&str; 3] = ["tendons", "springs", "1"];
+
+/// [`LEADSCREW`] edited by `edit`, as text.
+fn leadscrew(edit: impl FnOnce(&mut Json)) -> String {
+    let mut d = json::loads(LEADSCREW).unwrap();
+    edit(&mut d);
+    json::dumps(&d, &DumpOptions::compact())
+}
+
+/// [`LEADSCREW`] with `key` under `path` set to the JSON text `value`.
+fn screw_set(path: &[&str], key: &str, value: &str) -> String {
+    leadscrew(|d| *at(d, &under(path, &[key])) = j(value))
+}
+
+/// Rung X.2: the lead screw reads, the nut's pitch and hand on its body,
+/// its thread's mean radius and flank angle on its entry, and the three
+/// joint springs typed in their own array, each with its place in the
+/// list, the spring between two points in `springs` alone.
+#[test]
+fn the_screw_and_the_joint_springs_pass_read_typed() {
+    use involve_scene::tendons::JointSpringLay;
+    use involve_scene::{Hand, Kind};
+    let s = Scene::parse(LEADSCREW, None).unwrap();
+    s.validate().unwrap();
+    let nut = s.body("Nut").unwrap();
+    assert_eq!(
+        (nut.kind, nut.pitch, nut.hand),
+        (Kind::Screw, Some(0.002), Some(Hand::Right))
+    );
+    assert!(nut.kind.has_axis() && nut.kind.has_coordinate());
+    assert_eq!((Hand::Right.sign(), Hand::Left.sign()), (1.0, -1.0));
+    let lid = s.body("Lid").unwrap();
+    assert_eq!((lid.pitch, lid.hand), (None, None));
+    let t = s.tendons.as_ref().unwrap();
+    let thread = &t.joints[0];
+    assert_eq!(
+        (thread.mu, thread.radius, thread.flank_angle, thread.drag),
+        (Some(0.2), 0.004, Some(0.25), 0.01)
+    );
+    assert_eq!(t.springs.len(), 1);
+    assert_eq!((t.springs[0].name.as_str(), t.spring_index(0)), ("pull", 0));
+    let got: Vec<_> = t
+        .joint_springs
+        .iter()
+        .map(|x| {
+            (
+                x.name.as_str(),
+                x.index,
+                x.joint.as_str(),
+                x.stiffness,
+                x.damping,
+                x.lay,
+                x.max_deflection,
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (
+                "torsion",
+                1,
+                "Lid",
+                0.2,
+                0.02,
+                JointSpringLay::Rest(1.2),
+                Some(1.5)
+            ),
+            (
+                "damper",
+                2,
+                "Carriage",
+                0.0,
+                0.5,
+                JointSpringLay::Preload(0.0),
+                None
+            ),
+            (
+                "lift",
+                3,
+                "Nut",
+                50.0,
+                0.0,
+                JointSpringLay::Preload(-0.5),
+                None
+            ),
+        ]
+    );
+    // a point spring after the joint springs is named at its own place in the list
+    let last = leadscrew(|d| {
+        let Json::Array(a) = at(d, &["tendons", "springs"]) else {
+            panic!("the springs")
+        };
+        let pull = a.remove(0);
+        a.push(pull);
+    });
+    let s = Scene::parse(&last, None).unwrap();
+    s.validate().unwrap();
+    assert_eq!(s.tendons.as_ref().unwrap().spring_index(0), 3);
+    let past = leadscrew(|d| {
+        let Json::Array(a) = at(d, &["tendons", "springs"]) else {
+            panic!("the springs")
+        };
+        let mut pull = a.remove(0);
+        *at(&mut pull, &["damping"]) = j("1e7");
+        a.push(pull);
+    });
+    refused_text(
+        &past,
+        "tendons.springs[3](pull).damping",
+        "a spring's damping >= 0 and <= 1e6 N s/m",
+    );
+}
+
+/// Rung X.2: each misuse of the screw refused by name at its field: a
+/// pitch zero, negative, not finite or missing; a hand missing or not
+/// right or left; a pitch or a hand on another kind; a thread's `mu`
+/// without its mean radius (absent or 0); a flank angle on a joint that is
+/// not a screw's; a coupling on a screw.
+#[test]
+fn a_screw_is_refused_by_name() {
+    let nut = |k: &str| format!("bodies[1](Nut).{k}");
+    let pitch = "a screw's pitch, its travel a turn, > 0 and finite (m)";
+    for value in ["0", "-0.002", "NaN", "Infinity"] {
+        refused_text(&screw_set(&NUT, "pitch", value), &nut("pitch"), pitch);
+    }
+    refused_text(
+        &leadscrew(|d| without(at(d, &NUT), "pitch")),
+        &nut("pitch"),
+        pitch,
+    );
+    let hand = "a screw's hand, \"right\" or \"left\"";
+    for value in ["\"up\"", "\"Right\"", "1"] {
+        refused_text(&screw_set(&NUT, "hand", value), &nut("hand"), hand);
+    }
+    refused_text(
+        &leadscrew(|d| without(at(d, &NUT), "hand")),
+        &nut("hand"),
+        hand,
+    );
+    // a thread on a body that is no screw
+    let msg = refused_text(
+        &screw_set(&["bodies", "2"], "pitch", "0.002"),
+        "bodies[2](Lid).pitch",
+        "no pitch: a screw's thread only",
+    );
+    assert!(msg.contains("0.002 on a hinge body"), "{msg}");
+    refused_text(
+        &screw_set(&["bodies", "3"], "hand", "\"left\""),
+        "bodies[3](Carriage).hand",
+        "no hand: a screw's thread only",
+    );
+    // the thread's mu with no mean radius: absent, or 0
+    let radius = "the thread's mean radius > 0 (m; half its pitch diameter) beside a screw's mu";
+    let msg = refused_text(
+        &leadscrew(|d| without(at(d, &THREAD), "radius")),
+        "tendons.joints[0](Nut).radius",
+        radius,
+    );
+    assert!(msg.contains("found nothing, beside mu 0.2"), "{msg}");
+    refused_text(
+        &screw_set(&THREAD, "radius", "0"),
+        "tendons.joints[0](Nut).radius",
+        radius,
+    );
+    // without mu the radius may be left out (a frictionless thread)
+    let s = Scene::parse(
+        &leadscrew(|d| {
+            without(at(d, &THREAD), "mu");
+            without(at(d, &THREAD), "radius");
+        }),
+        None,
+    )
+    .unwrap();
+    s.validate().unwrap();
+    // a flank angle on a slide's entry
+    let msg = refused_text(
+        &leadscrew(|d| {
+            let Json::Array(a) = at(d, &["tendons", "joints"]) else {
+                panic!("the joints")
+            };
+            a.push(j(r#"{"body": "Carriage", "mu": 0.1, "flank_angle": 0.25}"#));
+        }),
+        "tendons.joints[1](Carriage).flank_angle",
+        "no flank_angle: a screw's thread only",
+    );
+    assert!(msg.contains("0.25 on body Carriage, a slide body"), "{msg}");
+    // a coupling on a screw
+    refused_text(
+        &leadscrew(|d| {
+            *at(d, &["tendons", "couplings"]) =
+                j(r#"[{"name": "nut", "body_a": "Lid", "body_b": "Nut", "ratio": 1}]"#);
+        }),
+        "tendons.couplings[0](nut).body_b",
+        "\"Nut\", a screw (a coupling on a screw's travel and turn is not read)",
+    );
+}
+
+/// Rung X.2: each misuse of the joint spring refused by name at its field:
+/// a joint that is no body, a fixed one or null; a point field, a rest
+/// length or a point spring's travel beside `joint`; a stiffness below 0,
+/// or 0 with no damping; `preload` and `rest` together; either on a pure
+/// damper; a `max_deflection` not > 0; `rest` or `max_deflection` on a
+/// spring between two points; a name a point spring has.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "each refusal of the joint spring, one after the other in the order the format page states them"
+)]
+fn a_joint_spring_is_refused_by_name() {
+    let torsion = |k: &str| format!("tendons.springs[1](torsion).{k}");
+    let body = "the name of a body of the scene";
+    refused_text(
+        &screw_set(&TORSION, "joint", "\"Nowhere\""),
+        &torsion("joint"),
+        body,
+    );
+    refused_text(&screw_set(&TORSION, "joint", "3"), &torsion("joint"), body);
+    refused_text(
+        &screw_set(&TORSION, "joint", "null"),
+        &torsion("joint"),
+        "a value, or the field left out",
+    );
+    let msg = refused_text(
+        &screw_set(&TORSION, "joint", "\"Frame\""),
+        &torsion("joint"),
+        "the name of a body with one joint coordinate (a hinge, a driven hinge, a slide or a \
+         screw)",
+    );
+    assert!(msg.contains("found \"Frame\", a fixed body"), "{msg}");
+    // a point spring's field beside the joint
+    for (key, value, why) in [
+        ("body_a", "\"Lid\"", "not between two points"),
+        ("point_a", "[0, 0, 0]", "not between two points"),
+        ("body_b", "\"Frame\"", "not between two points"),
+        ("point_b", "[0, 0, 0]", "not between two points"),
+        ("rest_length", "0.01", "its rest is `rest`"),
+        ("min_length", "0.01", "its travel is `max_deflection`"),
+        ("max_length", "0.01", "its travel is `max_deflection`"),
+    ] {
+        let msg = refused_text(
+            &screw_set(&TORSION, key, value),
+            &torsion(key),
+            &format!("no {key} on a joint spring: "),
+        );
+        assert!(
+            msg.contains(why) && msg.contains("beside joint \"Lid\""),
+            "{msg}"
+        );
+    }
+    refused_text(
+        &screw_set(&TORSION, "stiffness", "-0.2"),
+        &torsion("stiffness"),
+        "a stiffness >= 0 (N m/rad)",
+    );
+    refused_text(
+        &screw_set(&["tendons", "springs", "3"], "stiffness", "-50"),
+        "tendons.springs[3](lift).stiffness",
+        "a stiffness >= 0 (N/m)",
+    );
+    refused_text(
+        &screw_set(&["tendons", "springs", "2"], "damping", "0"),
+        "tendons.springs[2](damper).stiffness",
+        "a joint spring of neither holds nothing",
+    );
+    refused_text(
+        &leadscrew(|d| {
+            let x = at(d, &TORSION);
+            *at(x, &["stiffness"]) = j("0");
+            without(x, "damping");
+            without(x, "rest");
+        }),
+        &torsion("stiffness"),
+        "a joint spring of neither holds nothing",
+    );
+    refused_text(
+        &screw_set(&TORSION, "damping", "-0.02"),
+        &torsion("damping"),
+        "a damping coefficient >= 0 (N m s/rad)",
+    );
+    refused_text(
+        &screw_set(&TORSION, "preload", "-0.24"),
+        &torsion("rest"),
+        "laid either at a preload or at a rest, not both",
+    );
+    for (key, value) in [("preload", "0.1"), ("rest", "0.1")] {
+        refused_text(
+            &screw_set(&["tendons", "springs", "2"], key, value),
+            &format!("tendons.springs[2](damper).{key}"),
+            "no preload or rest on a pure damper (stiffness 0)",
+        );
+    }
+    for value in ["0", "-1.5"] {
+        refused_text(
+            &screw_set(&TORSION, "max_deflection", value),
+            &torsion("max_deflection"),
+            "a largest deflection from its rest > 0 (rad)",
+        );
+    }
+    refused_text(
+        &screw_set(&["tendons", "springs", "3"], "max_deflection", "0"),
+        "tendons.springs[3](lift).max_deflection",
+        "a largest deflection from its rest > 0 (m)",
+    );
+    // a joint spring's own fields on a spring between two points
+    let pull = ["tendons", "springs", "0"];
+    refused_text(
+        &screw_set(&pull, "rest", "0.1"),
+        "tendons.springs[0](pull).rest",
+        "no rest without `joint`",
+    );
+    refused_text(
+        &screw_set(&pull, "max_deflection", "0.1"),
+        "tendons.springs[0](pull).max_deflection",
+        "no max_deflection without `joint`",
+    );
+    // one name among all the springs
+    refused_text(
+        &screw_set(&TORSION, "name", "\"pull\""),
+        "tendons.springs[1](pull).name",
+        "a name unique among the springs",
+    );
+}
+
+/// Rung X.2: the screw's and the joint spring's numbers held to their
+/// bounds, each refused past it at its field and read at its edge: the
+/// pitch [`SCREW_PITCH`], the flank angle [`FLANK_ANGLE`], a joint spring's
+/// stiffness, damping and preload, and its `rest` and `max_deflection` in
+/// its joint's unit ([`ANGLE`] on a hinge, [`LENGTH`] on a slide).
+///
+/// [`SCREW_PITCH`]: involve_scene::validate::SCREW_PITCH
+/// [`FLANK_ANGLE`]: involve_scene::validate::FLANK_ANGLE
+/// [`ANGLE`]: involve_scene::validate::ANGLE
+/// [`LENGTH`]: involve_scene::validate::LENGTH
+#[test]
+fn the_screws_and_the_joint_springs_numbers_are_held_to_their_bounds() {
+    use involve_scene::validate::{
+        ANGLE, FLANK_ANGLE, JOINT_DAMPING, JOINT_PRELOAD, JOINT_STIFFNESS, LENGTH, Limit,
+        SCREW_PITCH,
+    };
+    let reads = |text: &str| {
+        let s = Scene::parse(text, None).unwrap();
+        s.validate().unwrap();
+    };
+    // (the path, the key, the field's name, its limit): past it each way it is held, at its edges
+    // it reads (the reader's own refusal of a value not > 0 comes first where it has one)
+    let cases: [(&[&str], &str, &str, &Limit); 7] = [
+        (&NUT, "pitch", "bodies[1](Nut).pitch", &SCREW_PITCH),
+        (
+            &THREAD,
+            "flank_angle",
+            "tendons.joints[0](Nut).flank_angle",
+            &FLANK_ANGLE,
+        ),
+        (
+            &TORSION,
+            "stiffness",
+            "tendons.springs[1](torsion).stiffness",
+            &JOINT_STIFFNESS,
+        ),
+        (
+            &TORSION,
+            "damping",
+            "tendons.springs[1](torsion).damping",
+            &JOINT_DAMPING,
+        ),
+        (&TORSION, "rest", "tendons.springs[1](torsion).rest", &ANGLE),
+        (
+            &TORSION,
+            "max_deflection",
+            "tendons.springs[1](torsion).max_deflection",
+            &ANGLE,
+        ),
+        (
+            &["tendons", "springs", "3"],
+            "preload",
+            "tendons.springs[3](lift).preload",
+            &JOINT_PRELOAD,
+        ),
+    ];
+    for (path, key, field, l) in cases {
+        let over = l.hi * 2.0 + 1.0;
+        refused_text(&screw_set(path, key, &written(over)), field, &l.expected());
+        reads(&screw_set(path, key, &written(l.hi)));
+        if l.lo > 0.0 {
+            refused_text(
+                &screw_set(path, key, &written(l.lo / 2.0)),
+                field,
+                &l.expected(),
+            );
+            reads(&screw_set(path, key, &written(l.lo)));
+        } else if l.lo < 0.0 && key != "max_deflection" {
+            // (a max_deflection not > 0 is the reader's own refusal, before its bound's low end)
+            let under = l.lo * 2.0 - 1.0;
+            refused_text(&screw_set(path, key, &written(under)), field, &l.expected());
+            reads(&screw_set(path, key, &written(l.lo)));
+        }
+    }
+    // a flank angle below 0, refused by its bound
+    refused_text(
+        &screw_set(&THREAD, "flank_angle", "-0.1"),
+        "tendons.joints[0](Nut).flank_angle",
+        &FLANK_ANGLE.expected(),
+    );
+    // on a slide's travel a rest and a travel are lengths: LENGTH, not ANGLE
+    let carriage = ["tendons", "springs", "2"];
+    let slide_rest = leadscrew(|d| {
+        let x = at(d, &carriage);
+        *at(x, &["stiffness"]) = j("5");
+        *at(x, &["rest"]) = j(&written(LENGTH.hi * 2.0));
+    });
+    refused_text(
+        &slide_rest,
+        "tendons.springs[2](damper).rest",
+        &LENGTH.expected(),
+    );
+    refused_text(
+        &screw_set(&carriage, "max_deflection", &written(LENGTH.hi * 2.0)),
+        "tendons.springs[2](damper).max_deflection",
+        &LENGTH.expected(),
+    );
+    reads(&screw_set(&carriage, "max_deflection", &written(LENGTH.hi)));
+}

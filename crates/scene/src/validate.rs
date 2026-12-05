@@ -45,7 +45,7 @@ use crate::error::{Path, SceneError};
 use crate::json::Json;
 use crate::model::{CablePretension, Kind, Scene};
 use crate::read::label;
-use crate::tendons::{CouplingRatio, NodeKind, SpringLay, TendonPretension};
+use crate::tendons::{CouplingRatio, JointSpringLay, NodeKind, SpringLay, TendonPretension};
 
 /// One quantity's bounds: `lo <= x <= hi`, or `lo < x` when `open_lo`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -515,9 +515,9 @@ pub const GUIDE: Limit = lim(
 /// each refusal has its test (this crate's `tests/`, the V.3 record).
 pub const RULES: &[&str] = &[
     // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5,
-    // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9); a test below holds this line to it, so a version
-    // added to READ_VERSIONS fails it here
-    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8 or 9;",
+    // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9, X.2 to 10); a test below holds this line to it, so
+    // a version added to READ_VERSIONS fails it here
+    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8, 9 or 10;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
@@ -534,7 +534,12 @@ pub const RULES: &[&str] = &[
      body of the scene, and a stop's `face_a` and `face_b` are `face` guides of its bodies;",
     "a body's `parent` is another body of the scene, and its chain of parents ends at the \
      world (no body is its own parent, directly or round a cycle) within CHAIN;",
-    "a `slide`, `hinge` or `driven` body has an `axis`; the tendon mode has no `free` body;",
+    // rung X.2 (1.14.0): the screw
+    "a `slide`, `hinge`, `driven` or `screw` body has an `axis`; the tendon mode has no `free` \
+     body;",
+    "a `screw` body has a `pitch` > 0 and a `hand`, \"right\" or \"left\", and no other kind \
+     has either; a screw's `tendons.joints[]` entry that gives `mu` gives the thread's mean \
+     `radius` > 0, and only a screw's gives `flank_angle`; a coupling's body is not a screw;",
     "a scene with a `tendons` section has at least one tendon cable and `solver.mode` \
      \"tendon\", and a scene whose `solver.mode` is \"tendon\" has the section;",
     "a tendon cable's route has at least two nodes, an `end` or a `drum` at each end and \
@@ -558,6 +563,14 @@ pub const RULES: &[&str] = &[
      `rest_length` > 0, not both; its travel's `min_length` and `max_length`, each > 0, are \
      given with `min_length` < `max_length` when both are; its `diameter`, `wire_diameter` \
      and `turns`, when given, are > 0; its `body_a` and `body_b` are bodies of the scene;",
+    // rung X.2 (1.14.0): the joint spring
+    "a spring that names a `joint` (a joint spring) names a body of the scene with one joint \
+     coordinate (a `hinge`, a `driven` hinge, a `slide` or a `screw`: not `fixed`), and gives \
+     none of `body_a`, `point_a`, `body_b`, `point_b`, `rest_length`, `min_length` and \
+     `max_length`; its `stiffness` and `damping` are >= 0, not both 0; it is laid at a \
+     `preload` or at a `rest`, not both, and neither on a stiffness of 0; its \
+     `max_deflection`, when given, is > 0; `rest` and `max_deflection` are a joint spring's \
+     only;",
     // rung U.2 (1.12.0)
     "a coupling's `body_a` and `body_b` are two bodies of the scene, each a `hinge`, a \
      `driven` hinge or a `slide` (not `fixed`), whose joints are on one parent (both on the \
@@ -645,6 +658,11 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("BACKLASH", BACKLASH),
     ("PIN_GAP", PIN_GAP),
     ("PINS", PINS),
+    ("SCREW_PITCH", SCREW_PITCH),
+    ("FLANK_ANGLE", FLANK_ANGLE),
+    ("JOINT_STIFFNESS", JOINT_STIFFNESS),
+    ("JOINT_DAMPING", JOINT_DAMPING),
+    ("JOINT_PRELOAD", JOINT_PRELOAD),
 ];
 
 type R = Result<(), SceneError>;
@@ -1083,7 +1101,7 @@ impl Scene {
         let mut chain = Vec::new();
         let mut at = self.body(name)?;
         loop {
-            if matches!(at.kind, Kind::Hinge | Kind::Driven | Kind::Slide) {
+            if at.kind.has_coordinate() {
                 return None;
             }
             chain.push(at.name.as_str());
@@ -1228,6 +1246,8 @@ impl Scene {
             if let Some(a) = b.axis {
                 check_dir(&p.key("axis"), a)?;
             }
+            // a screw's pitch (rung X.2, 1.14.0; the reader refuses one not > 0)
+            check_opt(&p.key("pitch"), b.pitch, &SCREW_PITCH)?;
             if b.parent.is_some()
                 && let Some(d) = depth(&self.bodies, i)
             {
@@ -1345,6 +1365,34 @@ impl Scene {
         }
         if let Some(t) = &self.tendons {
             Self::tendon_ranges(root, t)?;
+            self.joint_spring_ranges(&root.key("tendons"), t)?;
+        }
+        Ok(())
+    }
+
+    /// Rule 3 for the joint springs (rung X.2, 1.14.0): the stiffness
+    /// [`JOINT_STIFFNESS`], the damping [`JOINT_DAMPING`], the preload
+    /// [`JOINT_PRELOAD`], and the `rest` and the `max_deflection` in the
+    /// joint's own unit, [`ANGLE`] on a hinge or a driven hinge and
+    /// [`LENGTH`] on a slide or a screw; the coil's sizes as a point
+    /// spring's.
+    fn joint_spring_ranges(&self, tp: &Path, t: &crate::tendons::Tendons) -> R {
+        for x in &t.joint_springs {
+            let p = tp.key("springs").item(x.index, Some(&x.name));
+            check(&p.key("stiffness"), x.stiffness, &JOINT_STIFFNESS)?;
+            check(&p.key("damping"), x.damping, &JOINT_DAMPING)?;
+            let turns = self
+                .body(&x.joint)
+                .is_some_and(|b| matches!(b.kind, Kind::Hinge | Kind::Driven));
+            let coordinate = if turns { &ANGLE } else { &LENGTH };
+            match x.lay {
+                JointSpringLay::Preload(m) => check(&p.key("preload"), m, &JOINT_PRELOAD)?,
+                JointSpringLay::Rest(q0) => check(&p.key("rest"), q0, coordinate)?,
+            }
+            check_opt(&p.key("max_deflection"), x.max_deflection, coordinate)?;
+            check_opt(&p.key("diameter"), x.diameter, &DIAMETER)?;
+            check_opt(&p.key("wire_diameter"), x.wire_diameter, &DIAMETER)?;
+            check_opt(&p.key("turns"), x.turns, &TURNS)?;
         }
         Ok(())
     }
@@ -1356,7 +1404,8 @@ impl Scene {
     /// and the active coils TURNS.
     fn spring_ranges(tp: &Path, t: &crate::tendons::Tendons) -> R {
         for (i, x) in t.springs.iter().enumerate() {
-            let p = tp.key("springs").item(i, Some(&x.name));
+            // its place in the scene's list, the joint springs' skipped (rung X.2)
+            let p = tp.key("springs").item(t.spring_index(i), Some(&x.name));
             check(&p.key("stiffness"), x.stiffness, &STIFFNESS)?;
             check(&p.key("damping"), x.damping, &SPRING_DAMPING)?;
             check_each(&p.key("point_a"), &x.point_a, &LENGTH)?;
@@ -1509,6 +1558,8 @@ impl Scene {
             check_opt(&p.key("mu"), j.mu, &MU)?;
             check(&p.key("drag"), j.drag, &DRAG)?;
             check(&p.key("radius"), j.radius, &BEARING)?;
+            // a screw's thread's flank angle (rung X.2, 1.14.0)
+            check_opt(&p.key("flank_angle"), j.flank_angle, &FLANK_ANGLE)?;
             for (k, r) in j.duty_cap.iter().flatten().enumerate() {
                 let rp = p.key("duty_cap").item(k, None);
                 check(&rp.item(0, None), r[0], &DRIVE_VALUE)?;
@@ -1687,6 +1738,71 @@ pub const PINS: Limit = lim(
     "each loop adds about four unknowns to the step's dense LU, whose cost is cubic: at the \
      test scenes' largest step (85 unknowns) four loops keep the factor under twice its \
      cost (five cost 1.87 times, six 2.07); a four-bar is one loop, a two-stage scissor two",
+);
+/// A screw's pitch, its travel a turn (m; rung X.2, 1.14.0).  Its turn per
+/// travel, 2 pi / pitch, enters the screw's generalised mass squared (m + I
+/// (2 pi / pitch)^2, X.0's derivation, section d.2): at the least pitch it
+/// is 3.9e11 times the inertia about the axis.
+pub const SCREW_PITCH: Limit = lim(
+    "a screw's pitch",
+    "m",
+    1e-5,
+    false,
+    1.0,
+    "a watch's M0.3 thread's 0.08 mm and a micrometer's 0.5 mm to a multi-start lead screw's \
+     tens of millimetres a turn (the ladder's screws: 2 and 8 mm); under 10 micrometres is a \
+     units slip (millimetres read as metres the other way), and its square divides the \
+     screw's inertia into its generalised mass, (2 pi / pitch)^2 = 3.9e11 there; past 1 m a \
+     turn the screw is a slide",
+);
+/// A screw's thread's flank angle `alpha_n` (rad; rung X.2, 1.14.0, the
+/// owner's ruling 2 (a)): its friction's effective coefficient is `mu /
+/// cos(alpha_n)`, 1 / cos(1) = 1.85 times `mu` at the top.
+pub const FLANK_ANGLE: Limit = lim(
+    "a thread's flank angle",
+    "rad",
+    0.0,
+    false,
+    1.0,
+    "a square thread's 0, a trapezoidal (Acme) thread's 14.5 degrees and a metric or unified \
+     thread's 30 (0.52 rad); at 1 rad (57 degrees) the effective coefficient mu / cos(alpha_n) \
+     is 1.85 times mu, a thread no screw is driven through; degrees written as radians (30 \
+     for 0.52) are far past it",
+);
+/// A joint spring's stiffness (N m/rad on a hinge, N/m on a slide or a
+/// screw; rung X.2, 1.14.0): zero allowed beside a damper (the reader
+/// refuses zero with none), up to a point spring's top.
+pub const JOINT_STIFFNESS: Limit = lim(
+    "a joint spring's stiffness",
+    "N m/rad or N/m",
+    0.0,
+    false,
+    STIFFNESS.hi,
+    "zero (a pure damper, beside its damping) to STIFFNESS's top: a living hinge's web is \
+     0.08 N m/rad (the ladder's) and a steel torsion bar's tens of thousands; past it a units \
+     slip, and its step's equations lose their digits as a stiff point spring's do",
+);
+/// A joint spring's damper coefficient (N m s/rad, or N s/m; rung X.2):
+/// a point spring's range.
+pub const JOINT_DAMPING: Limit = lim(
+    "a joint spring's damping",
+    "N m s/rad or N s/m",
+    SPRING_DAMPING.lo,
+    false,
+    SPRING_DAMPING.hi,
+    "as SPRING_DAMPING: not negative (a damper that gives energy), and a mechanism's damper \
+     far under its top",
+);
+/// A joint spring's preload, its moment or force at the lay (N m or N;
+/// rung X.2): either sign, the load's range.
+pub const JOINT_PRELOAD: Limit = lim(
+    "a joint spring's preload",
+    "N m or N",
+    FORCE.lo,
+    false,
+    FORCE.hi,
+    "either sign (its sign is the side of the lay its rest lies on); FORCE's range: the \
+     ladder's lid is laid at -0.24 N m, and 1e7 N m is no maker's mechanism's",
 );
 /// The particle solver's velocity damping (1/s).
 pub const DAMPING_RATE: Limit = lim(
