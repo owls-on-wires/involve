@@ -41,6 +41,12 @@
 //! lay (`Solver::new`'s own `l0`, so a preload is read as the run reads
 //! it).  The app draws a spring between its ends as it places a node, and
 //! names it under the pointer.
+//!
+//! **The pins and slots** ([`pins_json`], `/api/nodes?pins=1`, rung W.6,
+//! 1.13.0): each of `tendons.pins` and `tendons.slots` with its bodies, its
+//! points in their frames as the scene writes them, its axis and a slot's
+//! line made unit, only in a scene with one: what the app draws a pin and a
+//! slot from.
 
 use involve_geom::num::V3;
 use involve_geom::pose::{Frame, Joint, Pose};
@@ -872,6 +878,118 @@ pub fn couplings_json(sc: &Scene, cap: usize) -> Result<Json, TooManyCouplings> 
         }
     }
     Ok(Json::Array(out.into_iter().map(Json::Object).collect()))
+}
+
+/// A pins' answer past its cap (rung W.6, [`pins_json`]): the scene's pins
+/// and slots, the values their answer would hold, and the cap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooManyPins {
+    /// The scene's pins.
+    pub pins: usize,
+    /// The scene's slots.
+    pub slots: usize,
+    /// The values (numbers and names) their answer would hold.
+    pub values: usize,
+    /// The most an answer may hold.
+    pub cap: usize,
+}
+
+/// A loop's direction made unit, as the model reads it (rung W.6): the
+/// scene's reader refuses a zero one (`loop_direction`), so the length is
+/// not 0 for a scene it read; the viewer not trusting it, a zero vector
+/// stays zero.
+fn unit3(v: [f64; 3]) -> [f64; 3] {
+    let n = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+    if n > 0.0 { v.map(|x| x / n) } else { v }
+}
+
+/// `/api/nodes`' `pins` and `slots` (rung W.6, 1.13.0, goal-v1.13.0's item
+/// 6, its server half; `ui/PROTOCOL.md` has the fields): the fields to add,
+/// `pins` for a scene with a pin and `slots` for one with a slot, each in
+/// the scene's order (none for a scene with neither, whose answer is then
+/// what it was: the run's `meta.pins` and `meta.slots` follow the same
+/// rule, `docs/outputs.md`).  A pin: its `name`, `body_a` by name and
+/// index with `point_a` in its frame, `body_b` likewise with `point_b`, and
+/// its `axis` in `body_a`'s frame, made unit; a slot: its `name`, `body_a`
+/// by name and index with `point_a` in its frame, `body_b` likewise, and
+/// its line (`line_point`, `line_dir` made unit) and `axis` (made unit),
+/// in `body_b`'s frame, as the format declares them: what the app draws a
+/// pin (a short pin along its axis at the joined point) and a slot (its
+/// line on `body_b`) from and names them with.
+///
+/// # Errors
+///
+/// The answer would hold more than `cap` values (its leaves, counted on the
+/// answer as built): the format bounds the count (`PINS`), a scene file's
+/// size is not, and the answer is bounded as every other of this endpoint.
+pub fn pins_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyPins> {
+    let Some(td) = sc.tendons.as_ref() else {
+        return Ok(Vec::new());
+    };
+    let body_index = |name: &str| {
+        sc.bodies
+            .iter()
+            .position(|b| b.name == name)
+            .map_or(Json::Null, |i| Json::Int(i64::try_from(i).unwrap_or(-1)))
+    };
+    let ends = |a: &str, b: &str| {
+        (
+            vec![
+                ("body_a".to_string(), Json::Str(a.to_string())),
+                ("body_a_index".to_string(), body_index(a)),
+            ],
+            vec![
+                ("body_b".to_string(), Json::Str(b.to_string())),
+                ("body_b_index".to_string(), body_index(b)),
+            ],
+        )
+    };
+    let pins: Vec<Json> = td
+        .pins
+        .iter()
+        .map(|p| {
+            let (a, b) = ends(&p.body_a, &p.body_b);
+            let mut o = vec![("name".to_string(), Json::Str(p.name.clone()))];
+            o.extend(a);
+            o.push(("point_a".into(), vec3(p.point_a)));
+            o.extend(b);
+            o.push(("point_b".into(), vec3(p.point_b)));
+            o.push(("axis".into(), vec3(unit3(p.axis))));
+            Json::Object(o)
+        })
+        .collect();
+    let slots: Vec<Json> = td
+        .slots
+        .iter()
+        .map(|s| {
+            let (a, b) = ends(&s.body_a, &s.body_b);
+            let mut o = vec![("name".to_string(), Json::Str(s.name.clone()))];
+            o.extend(a);
+            o.push(("point_a".into(), vec3(s.point_a)));
+            o.extend(b);
+            o.push(("line_point".into(), vec3(s.line_point)));
+            o.push(("line_dir".into(), vec3(unit3(s.line_dir))));
+            o.push(("axis".into(), vec3(unit3(s.axis))));
+            Json::Object(o)
+        })
+        .collect();
+    let held: usize = pins.iter().chain(&slots).map(values).sum();
+    if held > cap {
+        return Err(TooManyPins {
+            pins: pins.len(),
+            slots: slots.len(),
+            values: held,
+            cap,
+        });
+    }
+    let mut out = Vec::new();
+    if !pins.is_empty() {
+        out.push(("pins".to_string(), Json::Array(pins)));
+    }
+    if !slots.is_empty() {
+        out.push(("slots".to_string(), Json::Array(slots)));
+    }
+    Ok(out)
 }
 
 /// A polyline as the summary's `route`: `[[x, y, z], ...]`.

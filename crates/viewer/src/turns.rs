@@ -29,6 +29,13 @@
 //! most [`crate::config::CONTAINER_TRAJECTORY_MAX`] bytes.  A file this
 //! reader refuses is a [`TurnsError`] naming the file and what is wrong
 //! (the server answers it with 422).
+//!
+//! The series beside the turns (each its own reader, its own parameter):
+//! a moving body's drive and a stop's force ([`Joints`], N.6), its rate
+//! ([`Rates`], M.6), a spring's ([`Springs`], F.4), a twisted segment's
+//! ([`Twists`], J.5), a runner's ([`Runners`], K.7), a coupling's
+//! ([`Couplings`], U.6), and since rung W.6 (1.13.0) a pin's and a slot's
+//! reaction ([`Pins`]), whose meta entries are objects, `{name, normals}`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -1192,6 +1199,322 @@ impl Couplings {
             count,
         )
     }
+}
+
+/// Each pin's and slot's reaction, frame by frame, from a run's
+/// `tendon.npz` (`pin_reaction`, frames x 2 pins, two columns a pin side by
+/// side, and `slot_reaction`, frames x slots, named by `meta.pins` and
+/// `meta.slots`; `docs/outputs.md`, rung W.4) - what `/api/turns?pins=1`
+/// adds as its last fields (rung W.6, 1.13.0, goal-v1.13.0's item 6, its
+/// server half): the app names a pin under the pointer with its reaction
+/// and plots and exports each component, as it does a spring's force.
+///
+/// **Why from this file.**  A reaction is the solver's multiplier: no
+/// body's pose gives it.  The app shows the solver's numbers, never a
+/// second reckoning, and the directions they are along travel with them
+/// (each meta entry's `normals`: a pin's two, fixed for the run, a slot's
+/// one at the scene's pose, which turns with `body_b`).  Nothing is added
+/// to any file (ground rule 1).
+///
+/// **What is checked.**  As [`Springs::read`], for two lists: `meta.pins`
+/// must be the scene's `tendons.pins` and `meta.slots` its `tendons.slots`,
+/// by name in order, each key only in a run with one of its kind (the
+/// writer's rule, W.4), so a reaction is never shown on the wrong pin.
+/// Unlike every earlier meta list, an entry is an object, `{name,
+/// normals}`: a string `name` and `normals` exactly as many triples of
+/// finite numbers as its kind has components (2 a pin, 1 a slot), or the
+/// file is refused naming the entry.  The shapes are checked from the
+/// headers before any data is read, and the two arrays within
+/// [`crate::config::VIEW_FIELDS_MAX`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pins {
+    /// The number of frames.
+    pub frames: usize,
+    /// The pins (`meta.pins`, the scene's order).
+    pub pins: Vec<PinEntry>,
+    /// The slots (`meta.slots`, the scene's order).
+    pub slots: Vec<PinEntry>,
+    /// The pins' reactions (N), frames x (2 x pins): a pin's two columns
+    /// side by side, along its two normals.
+    pub pin_reaction: Vec<f64>,
+    /// The slots' reactions (N), frames x slots, along each slot's normal.
+    pub slot_reaction: Vec<f64>,
+}
+
+/// A pin or a slot as `meta.pins` / `meta.slots` names it (rung W.4): its
+/// scene `name` and its `normals`, the unit directions its reaction's
+/// components are along, in the world at the scene's pose.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PinEntry {
+    /// The scene's name for it.
+    pub name: String,
+    /// Its normals: a pin's two, a slot's one.
+    pub normals: Vec<[f64; 3]>,
+}
+
+/// A pin's reaction components (`pin_reaction`'s columns a pin, W.4).
+const PIN_COMPONENTS: usize = 2;
+
+/// A slot's reaction components (`slot_reaction`'s columns a slot, W.4).
+const SLOT_COMPONENTS: usize = 1;
+
+impl Pins {
+    /// Reads the pins' and slots' series of a run of `scene` from its
+    /// `tendon.npz`, which must hold `frames` frames (the trajectory's).
+    ///
+    /// # Errors
+    ///
+    /// As [`Turns::read`]; or `meta.pins` / `meta.slots` is not the scene's
+    /// pins / slots, or an entry is not `{name, normals}` as its kind has
+    /// them.
+    pub fn read(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+    ) -> Result<Pins, TurnsError> {
+        Self::read_within(src, label, scene, frames, crate::config::VIEW_FIELDS_MAX)
+    }
+
+    /// [`Pins::read`] with the bytes the two arrays may take given, so the
+    /// bound is tested at its edge without a file of its size.
+    ///
+    /// # Errors
+    ///
+    /// As [`Pins::read`], `max` in place of the viewer's bound.
+    pub fn read_within(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+        max: u64,
+    ) -> Result<Pins, TurnsError> {
+        let td = scene.tendons.as_ref();
+        let want_pins: Vec<&str> = td
+            .map_or(&[][..], |t| t.pins.as_slice())
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect();
+        let want_slots: Vec<&str> = td
+            .map_or(&[][..], |t| t.slots.as_slice())
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect();
+        let (mut z, meta) = open(src, label)?;
+        let path = label;
+        let pins = entries(&meta, path, "pins", "pins", PIN_COMPONENTS, &want_pins)?;
+        let slots = entries(&meta, path, "slots", "slots", SLOT_COMPONENTS, &want_slots)?;
+        let (np, ns) = (pins.len(), slots.len());
+        if np + ns == 0 {
+            return Ok(Pins {
+                frames,
+                pins,
+                slots,
+                pin_reaction: Vec::new(),
+                slot_reaction: Vec::new(),
+            });
+        }
+        let columns = PIN_COMPONENTS * np + SLOT_COMPONENTS * ns;
+        let bytes = (frames as u64)
+            .saturating_mul(columns as u64)
+            .saturating_mul(8);
+        if bytes > max {
+            return Err(refuse(
+                path,
+                format!(
+                    "{frames} frames of {np} pins' and {ns} slots' reactions take {bytes} bytes, \
+                     more than the viewer's {max}"
+                ),
+            ));
+        }
+        array_f64(&mut z, path, "t", &[frames])?;
+        // each array only in a run with one of its kind (the writer's rule,
+        // W.4): its absence there is the header's refusal, naming it
+        let pin_reaction = if np > 0 {
+            array_f64(&mut z, path, "pin_reaction", &[frames, PIN_COMPONENTS * np])?
+        } else {
+            Vec::new()
+        };
+        let slot_reaction = if ns > 0 {
+            array_f64(
+                &mut z,
+                path,
+                "slot_reaction",
+                &[frames, SLOT_COMPONENTS * ns],
+            )?
+        } else {
+            Vec::new()
+        };
+        Ok(Pins {
+            frames,
+            pins,
+            slots,
+            pin_reaction,
+            slot_reaction,
+        })
+    }
+
+    /// The numbers one frame takes in an answer (two a pin, one a slot).
+    #[must_use]
+    pub fn per_frame(&self) -> usize {
+        PIN_COMPONENTS * self.pins.len() + SLOT_COMPONENTS * self.slots.len()
+    }
+
+    /// `/api/turns?pins=1`'s last fields for frames `start .. start +
+    /// count` (clamped to the run): `pins` for a run with a pin, `slots` for
+    /// one with a slot (neither for a run with none, whose answer is then
+    /// what it was), each `[{name, normals, reaction}]`: `normals` the
+    /// meta's, `reaction` a series a normal (a pin's two, a slot's one),
+    /// the component along it a frame (null for one not finite, which the
+    /// solver does not write).
+    #[must_use]
+    pub fn fields(&self, start: usize, count: usize) -> Vec<(String, Json)> {
+        let mut out = Vec::new();
+        for (key, list, v, k) in [
+            ("pins", &self.pins, &self.pin_reaction, PIN_COMPONENTS),
+            ("slots", &self.slots, &self.slot_reaction, SLOT_COMPONENTS),
+        ] {
+            if !list.is_empty() {
+                out.push((
+                    key.to_string(),
+                    entries_json(list, v, k, self.frames, start, count),
+                ));
+            }
+        }
+        out
+    }
+}
+
+/// The meta's list `key` of `{name, normals}` entries (rung W.4), which must
+/// name `want` in order, each with `k` normals of finite numbers: absent
+/// in a run with none of its kind (the writer's rule), so a scene with none
+/// whose file has no list reads as none.
+fn entries(
+    meta: &Json,
+    path: &Path,
+    key: &str,
+    noun: &str,
+    k: usize,
+    want: &[&str],
+) -> Result<Vec<PinEntry>, TurnsError> {
+    let absent = meta.get(key).is_none();
+    let entries = match meta.get(key) {
+        None => &[][..],
+        Some(Json::Array(a)) => a.as_slice(),
+        Some(v) => {
+            return Err(refuse(
+                path,
+                format!("meta.{key} is {}, not a list", v.type_name()),
+            ));
+        }
+    };
+    if entries.len() != want.len() {
+        return Err(refuse(
+            path,
+            format!(
+                "meta.{key} is not the scene's {noun} ({} {noun} against the scene's {}{})",
+                entries.len(),
+                want.len(),
+                if absent {
+                    format!("; the file has no meta.{key}")
+                } else {
+                    String::new()
+                }
+            ),
+        ));
+    }
+    let mut out = Vec::with_capacity(entries.len());
+    for (i, (e, w)) in entries.iter().zip(want).enumerate() {
+        let name = e.get("name").and_then(Json::as_str).ok_or_else(|| {
+            refuse(
+                path,
+                format!("meta.{key}[{i}] is not an object with a string name"),
+            )
+        })?;
+        if name != *w {
+            return Err(refuse(
+                path,
+                format!(
+                    "meta.{key} is not the scene's {noun} ({key}[{i}] is {name:?}, the scene's {w:?})"
+                ),
+            ));
+        }
+        let normals = match e.get("normals") {
+            Some(Json::Array(list)) if list.len() == k => {
+                list.iter().map(triple).collect::<Option<Vec<_>>>()
+            }
+            _ => None,
+        }
+        .ok_or_else(|| {
+            refuse(
+                path,
+                format!(
+                    "meta.{key}[{i}] ({name}): its normals are not {k} triples of finite numbers"
+                ),
+            )
+        })?;
+        out.push(PinEntry {
+            name: name.to_string(),
+            normals,
+        });
+    }
+    Ok(out)
+}
+
+/// A normal of a meta entry (rung W.6): three finite numbers, or `None`.
+fn triple(n: &Json) -> Option<[f64; 3]> {
+    let Json::Array(parts) = n else {
+        return None;
+    };
+    let v: Vec<f64> = parts.iter().filter_map(Json::as_f64).collect();
+    match v[..] {
+        [x0, x1, x2] if parts.len() == 3 && v.iter().all(|c| c.is_finite()) => Some([x0, x1, x2]),
+        _ => None,
+    }
+}
+
+/// One list's answer (rung W.6): `[{name, normals, reaction}]`, `reaction`
+/// `k` series, column `j * k + c` of `v` (frames x `k` items) its item
+/// `j`'s component `c`.
+fn entries_json(
+    list: &[PinEntry],
+    v: &[f64],
+    k: usize,
+    frames: usize,
+    start: usize,
+    count: usize,
+) -> Json {
+    let end = start.saturating_add(count).min(frames);
+    let start = start.min(end);
+    let width = k * list.len();
+    let vec3 = |n: &[f64; 3]| Json::Array(n.iter().map(|&x| Json::Float(x)).collect());
+    Json::Array(
+        list.iter()
+            .enumerate()
+            .map(|(j, item)| {
+                let series = (0..k)
+                    .map(|c| {
+                        Json::Array(
+                            (start..end)
+                                .map(|f| match v.get(f * width + j * k + c) {
+                                    Some(&x) if x.is_finite() => Json::Float(x),
+                                    _ => Json::Null,
+                                })
+                                .collect(),
+                        )
+                    })
+                    .collect();
+                Json::Object(vec![
+                    ("name".into(), Json::Str(item.name.clone())),
+                    (
+                        "normals".into(),
+                        Json::Array(item.normals.iter().map(vec3).collect()),
+                    ),
+                    ("reaction".into(), Json::Array(series)),
+                ])
+            })
+            .collect(),
+    )
 }
 
 /// A series' answer for frames `start .. start + count` (clamped to the

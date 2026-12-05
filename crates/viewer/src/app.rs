@@ -19,7 +19,8 @@
 //!                                        it their sizes and colours (rung F.4); &twists=1
 //!                                        the twisted segments (rung J.5); a runner as one,
 //!                                        with its guide, and bears_on (rung K.7);
-//!                                        &couplings=1 the couplings (rung U.6)
+//!                                        &couplings=1 the couplings (rung U.6); &pins=1
+//!                                        the pins and the slots (rung W.6)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
 //!                                        from tendon.npz (rung N.3); &joints=1 adds each
 //!                                        joint's drive and each stop's force (rung N.6);
@@ -27,7 +28,8 @@
 //!                                        &twists=1 each twisted segment's angle and length (J.5);
 //!                                        &runners=1 each runner's place, normal force and
 //!                                        friction (K.7); &couplings=1 each coupling's
-//!                                        force, d and loss (U.6)
+//!                                        force, d and loss (U.6); &pins=1 each pin's and
+//!                                        slot's reaction (W.6)
 //! GET /api/status                        the server's bounds and load (rung V.5)
 //! GET /                                  the web app (compiled in), if built
 //! ```
@@ -75,7 +77,9 @@ use crate::meshes::{
 use crate::paths::{Refused, check, relpath, text};
 use crate::py::{pydantic_int, str_repr};
 use crate::traj::{TrajectoryError, TrajectoryView};
-use crate::turns::{Couplings, Joints, Rates, Runners, Springs, TENDON, Turns, TurnsError, Twists};
+use crate::turns::{
+    Couplings, Joints, Pins, Rates, Runners, Springs, TENDON, Turns, TurnsError, Twists,
+};
 
 /// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
 /// (the app reads them from the summary).  Fixed parts recede (grey), the
@@ -257,6 +261,21 @@ struct Solved {
     /// `&couplings=1` (rung U.6): each coupling's force, d and loss (after
     /// `runners`).
     couplings: bool,
+    /// `&pins=1` (rung W.6): each pin's and slot's reaction (after
+    /// `couplings`).
+    pins: bool,
+}
+
+/// What `/api/nodes` adds after the scene's items, each a last field
+/// (`couplings`, then `pins` and `slots`): rung U.6's couplings and rung
+/// W.6's pins and slots, the bodies' ties beside their chains.  A struct of
+/// their own so a call site names them.
+#[derive(Clone, Copy, Debug)]
+struct Ties {
+    /// `&couplings=1` (rung U.6).
+    couplings: bool,
+    /// `&pins=1` (rung W.6).
+    pins: bool,
 }
 
 /// The scene's items an answer adds after its cords' own, each a last
@@ -285,6 +304,7 @@ pub struct App {
     twists: Mutex<Lru<FileKey, Arc<Twists>>>,
     runners: Mutex<Lru<FileKey, Arc<Runners>>>,
     couplings: Mutex<Lru<FileKey, Arc<Couplings>>>,
+    pins: Mutex<Lru<FileKey, Arc<Pins>>>,
     scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
     containers: Mutex<Lru<FileKey, Arc<Container>>>,
     meshes: MeshCache,
@@ -561,6 +581,10 @@ impl App {
                 items: Vec::new(),
                 cap: VIEWS_KEPT,
             }),
+            pins: Mutex::new(Lru {
+                items: Vec::new(),
+                cap: VIEWS_KEPT,
+            }),
             scenes: Mutex::new(Lru {
                 items: Vec::new(),
                 cap: SCENES_KEPT,
@@ -644,6 +668,7 @@ impl App {
                     ("looks", Some(0)),
                     ("twists", Some(0)),
                     ("couplings", Some(0)),
+                    ("pins", Some(0)),
                 ],
                 |s, run, ints| {
                     let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
@@ -655,7 +680,10 @@ impl App {
                             springs: on(1),
                             twists: on(3),
                         },
-                        on(4),
+                        Ties {
+                            couplings: on(4),
+                            pins: on(5),
+                        },
                     )
                 },
             ),
@@ -670,6 +698,7 @@ impl App {
                     ("twists", Some(0)),
                     ("runners", Some(0)),
                     ("couplings", Some(0)),
+                    ("pins", Some(0)),
                 ],
                 |s, run, ints| {
                     let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
@@ -687,6 +716,7 @@ impl App {
                             solved: Solved {
                                 runners: on(6),
                                 couplings: on(7),
+                                pins: on(8),
                             },
                         },
                     )
@@ -1706,8 +1736,18 @@ impl App {
     /// geometry in its body's frame ([`crate::lay::couplings_json`]), what
     /// the app draws a coupling's pitch circles from; bounded as the
     /// springs are; without it the answer is byte for byte what it was.
-    fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items, couplings: bool) -> R<Reply> {
+    ///
+    /// `pins` (rung W.6, 1.13.0, `&pins=1`, read as `bends` is) adds, in a
+    /// scene with a pin, a last field `pins`, and in a scene with a slot a
+    /// last field `slots` (after `couplings` and `pins` when asked): each
+    /// pin's and slot's name, bodies by name and index, points in their
+    /// bodies' frames, axis and (a slot's) line ([`crate::lay::pins_json`]),
+    /// what the app draws a pin and a slot from; bounded as the springs
+    /// are; a scene with neither answers what it did without it, byte for
+    /// byte, as does an answer without it.
+    fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items, ties: Ties) -> R<Reply> {
         let Items { springs, twists } = items;
+        let Ties { couplings, pins } = ties;
         let Some(sc) = self.scene_of(r)? else {
             return Err(Stop(Reply::detail(
                 404,
@@ -1773,6 +1813,21 @@ impl App {
             })?;
             o.push(("couplings".into(), list));
         }
+        if pins && let Json::Object(o) = &mut j {
+            on_time(&r.id)?;
+            // bounded as the springs are (TURNS_VALUES_MAX values an answer)
+            let fields = crate::lay::pins_json(&sc, TURNS_VALUES_MAX).map_err(|e| {
+                Stop(Reply::detail(
+                    422,
+                    format!(
+                        "{}: pins: its {} pins and {} slots take {} values to answer, more than \
+                         the viewer's {} (ask without pins)",
+                        r.id, e.pins, e.slots, e.values, e.cap
+                    ),
+                ))
+            })?;
+            o.extend(fields);
+        }
         Ok(Reply::json(200, &j))
     }
 
@@ -1815,12 +1870,25 @@ impl App {
     /// its loss ([`Couplings`], matched by `meta.couplings`, a mismatch
     /// refused naming the file), counted in the frames' values; without it
     /// the answer is what it was, byte for byte.
+    ///
+    /// `pins` (rung W.6, 1.13.0, `&pins=1`) adds, in a run with a pin, a
+    /// last field `pins`, and in a run with a slot a last field `slots`
+    /// (after `couplings` and `pins` when asked): each one's reaction
+    /// components a frame along its normals ([`Pins`], matched by
+    /// `meta.pins` and `meta.slots`, a mismatch refused naming the file),
+    /// counted in the frames' values; a run with neither answers what it
+    /// did without it, byte for byte, as does an answer without it.
     fn turns(&self, r: &Run, start: usize, count: Option<usize>, with: Joined) -> R<Reply> {
         let Joined {
             joints,
             rates,
             items: Items { springs, twists },
-            solved: Solved { runners, couplings },
+            solved:
+                Solved {
+                    runners,
+                    couplings,
+                    pins,
+                },
         } = with;
         let v = self.view_of(r)?;
         let frames = v.len();
@@ -1843,48 +1911,27 @@ impl App {
         let t = self.tendon_cached(r, &self.turns, |src, label| {
             Turns::read(src, label, &sc, frames)
         })?;
-        let j = if joints {
-            Some(self.tendon_cached(r, &self.joints, |src, label| {
-                Joints::read(src, label, &sc, frames)
-            })?)
-        } else {
-            None
-        };
-        let v = if joints && rates {
-            Some(self.tendon_cached(r, &self.rates, |src, label| {
-                Rates::read(src, label, &sc, frames)
-            })?)
-        } else {
-            None
-        };
-        let sp = if springs {
-            Some(self.tendon_cached(r, &self.springs, |src, label| {
-                Springs::read(src, label, &sc, frames)
-            })?)
-        } else {
-            None
-        };
-        let tw = if twists {
-            Some(self.tendon_cached(r, &self.twists, |src, label| {
-                Twists::read(src, label, &sc, frames)
-            })?)
-        } else {
-            None
-        };
-        let ru = if runners {
-            Some(self.tendon_cached(r, &self.runners, |src, label| {
-                Runners::read(src, label, &sc, frames)
-            })?)
-        } else {
-            None
-        };
-        let co = if couplings {
-            Some(self.tendon_cached(r, &self.couplings, |src, label| {
-                Couplings::read(src, label, &sc, frames)
-            })?)
-        } else {
-            None
-        };
+        let j = self.tendon_if(joints, r, &self.joints, |src, label| {
+            Joints::read(src, label, &sc, frames)
+        })?;
+        let v = self.tendon_if(joints && rates, r, &self.rates, |src, label| {
+            Rates::read(src, label, &sc, frames)
+        })?;
+        let sp = self.tendon_if(springs, r, &self.springs, |src, label| {
+            Springs::read(src, label, &sc, frames)
+        })?;
+        let tw = self.tendon_if(twists, r, &self.twists, |src, label| {
+            Twists::read(src, label, &sc, frames)
+        })?;
+        let ru = self.tendon_if(runners, r, &self.runners, |src, label| {
+            Runners::read(src, label, &sc, frames)
+        })?;
+        let co = self.tendon_if(couplings, r, &self.couplings, |src, label| {
+            Couplings::read(src, label, &sc, frames)
+        })?;
+        let pi = self.tendon_if(pins, r, &self.pins, |src, label| {
+            Pins::read(src, label, &sc, frames)
+        })?;
         on_time(&r.id)?;
         let per = t.per_frame()
             + j.as_ref().map_or(0, |j| j.per_frame())
@@ -1892,7 +1939,8 @@ impl App {
             + sp.as_ref().map_or(0, |s| s.per_frame())
             + tw.as_ref().map_or(0, |t| t.per_frame())
             + ru.as_ref().map_or(0, |r| r.per_frame())
-            + co.as_ref().map_or(0, |c| c.per_frame());
+            + co.as_ref().map_or(0, |c| c.per_frame())
+            + pi.as_ref().map_or(0, |p| p.per_frame());
         let cap = (TURNS_VALUES_MAX / per.max(1)).max(1);
         let count = count.unwrap_or(cap).min(cap);
         let mut body = t.json(start, count);
@@ -1919,7 +1967,29 @@ impl App {
         if let (Some(co), Json::Object(items)) = (&co, &mut body) {
             items.push(("couplings".into(), co.json(start, count)));
         }
+        // rung W.6: the pins' and the slots' series, the last fields, after
+        // the couplings when both are asked; neither for a run with none
+        if let (Some(pi), Json::Object(items)) = (&pi, &mut body) {
+            items.extend(pi.fields(start, count));
+        }
         Ok(Reply::json(200, &body))
+    }
+
+    /// [`App::tendon_cached`] when `on` (a parameter asked), `None`
+    /// otherwise: what `/api/turns` joins to the turns, each read only when
+    /// asked (rung W.6 named it, the turns' series having grown to seven).
+    fn tendon_if<T>(
+        &self,
+        on: bool,
+        r: &Run,
+        cache: &Mutex<Lru<FileKey, Arc<T>>>,
+        read: impl FnOnce(crate::turns::Src<'_>, &Path) -> Result<T, TurnsError>,
+    ) -> R<Option<Arc<T>>> {
+        if on {
+            self.tendon_cached(r, cache, read).map(Some)
+        } else {
+            Ok(None)
+        }
     }
 
     /// A run's `tendon.npz` read by `read` (the turns or the joints),
