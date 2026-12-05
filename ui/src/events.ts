@@ -248,7 +248,9 @@ export function rowValues(values: Record<string, number | string | boolean | nul
  *  line, was cut at the 1400 px column's edge).  A kind's sentence
  *  (`eventSentence`) is prose that grows with the scene's names, so it
  *  wraps between its words; every other value stays whole on its line
- *  (round 2, M.3), so no other row's layout moves. */
+ *  (round 2, M.3).  A sentence that fits its row lays out as before; one
+ *  too long for it, a cord's or a coupling's as well as loop_singular's,
+ *  now wraps where it was cut (W.9: W.7's verifier's minor note 1). */
 export function rowParts(values: Record<string, number | string | boolean | null>, e?: { kind: string; where: string }): { words: string; wraps: boolean }[] {
   const said = e ? eventSentence({ ...e, values }) !== null : false;
   return rowValues(values, e).map((words, k) => ({ words, wraps: said && k === 0 }));
