@@ -1784,3 +1784,109 @@ fn a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one() {
     );
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Rung X.5's `spring` class on a joint spring's travel through the binary,
+/// the point spring's peer (`the_spring_class_triggers_along_the_stroke_and_just_does_not`):
+/// the ladder's `torsion_lid`, its torsion spring given a `max_deflection`.
+/// Laid at q = 0 with its rest 1.2 rad from it, a travel under that is
+/// passed at rest (the finding at t = 0, its deflection `0 - rest`), one at
+/// the rest's size is not (at it is within, the run's
+/// `joint_beyond_travel`).  Its rest moved to the lay and the lid driven by
+/// an angle table to `TURN` at the run's end, a travel under `TURN` is passed
+/// at the stroke's last pose, where it is farthest beyond.  Enforced, the run
+/// refuses to start and its events.csv holds the finding on the lid.
+#[test]
+fn a_joint_springs_travel_is_refused_at_rest_and_along_the_stroke() {
+    const REST: f64 = 1.2;
+    const TURN: f64 = 1.0;
+    let root = involve_testkit::repo_root();
+    let lid = root.join("tests/ladders/torsion_lid/scene.json");
+    let d = tmp("design-joint-spring");
+    let rest_line = format!(r#""rest": {REST}}}"#);
+    let edit = |dir: &str, rest: f64, max: f64, drive: bool| {
+        let line = format!(r#""rest": {rest}, "max_deflection": {max}}}"#);
+        copy_with(&lid, &d.join(dir), |t| {
+            assert!(t.contains(&rest_line), "torsion_lid's rest is {REST}");
+            let t = t.replace(&rest_line, &line);
+            if drive {
+                let dur = num_at(&scene_json(&lid), &["scenario", "duration"]);
+                t.replace(
+                    r#" "scenario""#,
+                    &format!(
+                        r#" "drives": [{{"body": "Lid", "type": "angle", "angle": [[0, 0], [{dur}, {TURN}]]}}],
+ "scenario""#
+                    ),
+                )
+            } else {
+                t
+            }
+        })
+    };
+    let one = |sc: &Path| -> Json {
+        let found = findings_of(sc, "spring");
+        let [f] = found.as_slice() else {
+            panic!("one spring finding: {found:?}")
+        };
+        println!(
+            "{} {} at t = {}: {}",
+            s(f, "level"),
+            s(f, "region"),
+            f.get("t").and_then(Json::as_f64).unwrap_or(f64::NAN),
+            s(f, "reason")
+        );
+        println!("  -> {}", s(f, "adjustment"));
+        assert_eq!(
+            (s(f, "level"), s(f, "region"), s(f, "body")),
+            ("REFUSE", "spring torsion", "Lid")
+        );
+        f.clone()
+    };
+    // at rest: laid 1.2 rad from its rest
+    let max = REST / 2.0;
+    let past = edit("rest", REST, max, false);
+    let f = one(&past);
+    assert_eq!(f.get("t").and_then(Json::as_f64), Some(0.0), "{f:?}");
+    let rad = |x: f64| format!("{x:.4} rad ({:.2} deg)", x.to_degrees());
+    let want = format!(
+        "is {} from its rest at rest (q {}, its rest {})",
+        rad(-REST),
+        rad(0.0),
+        rad(REST)
+    );
+    assert!(s(&f, "reason").contains(&want), "{f:?} against {want}");
+    assert!(
+        s(&f, "reason").contains(&format!("max_deflection {}", rad(max))),
+        "{f:?}"
+    );
+    assert!(findings_of(&edit("at", REST, REST, false), "spring").is_empty());
+    // along the stroke: driven to TURN at the run's end
+    let max = TURN / 2.0;
+    let f = one(&edit("stroke", 0.0, max, true));
+    let dur = num_at(&scene_json(&lid), &["scenario", "duration"]);
+    assert_eq!(f.get("t").and_then(Json::as_f64), Some(dur), "{f:?}");
+    assert!(
+        s(&f, "reason").contains(&format!(
+            "is {} from its rest at t = {dur:.4} s of the stroke",
+            rad(TURN)
+        )),
+        "{f:?}"
+    );
+    assert!(findings_of(&edit("stroke_in", 0.0, TURN, true), "spring").is_empty());
+    // enforced: refused before the solve, the finding its event at rest
+    let out = d.join("out");
+    let o = run(&[&"run", &past, &"--design", &"--out", &out]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
+    let ev = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    assert!(ev.contains("0.000000,spring,Lid,"), "{ev}");
+    assert!(!out.join("trajectory.npz").exists());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// The number at `path` in a scene's JSON.
+fn num_at(sc: &Json, path: &[&str]) -> f64 {
+    let mut j = sc;
+    for k in path {
+        j = j.get(k).unwrap_or_else(|| panic!("{k}"));
+    }
+    j.as_f64().unwrap()
+}

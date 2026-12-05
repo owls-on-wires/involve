@@ -1841,6 +1841,12 @@ The classes, each with its rule:
   `crates/design/src/springs.rs` cites the row). Each is judged only when the
   sizes it needs are given, and each has its own region (`spring
   NAME: wire`, `spring NAME: solid height`), beside the travel's.
+  A joint spring (one naming a `joint`) has no length: it is REFUSEd,
+  in the travel's region `spring NAME`, when its deflection from its
+  rest, the size of `q - q0`, is over its `max_deflection` (rad on a
+  hinge, m on a slide or a screw) at rest or at a pose of the stroke,
+  by the rule the run's `spring_travel` reads, so a spring laid farther
+  from its rest than its travel is refused as laid.
 - `twist`: REFUSE when a twisted segment's helix over its rest length
   is past its `max_stretch` at rest or at a pose of the stroke, at the
   pose where it is past most; a note where the poses find it slack. A
@@ -1957,6 +1963,7 @@ and `tests/design/spring/above_solid`),
 `a_self_locking_mesh_driven_from_its_b_side_is_warned_by_the_coupling_class`,
 `a_thread_self_locks_at_and_under_its_friction_angle`,
 `a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one`,
+`a_joint_springs_travel_is_refused_at_rest_and_along_the_stroke`,
 `each_ladder_loop_closes_to_its_closed_form_at_every_pose`,
 `a_loop_a_motor_alone_drives_is_held_at_rest`,
 `the_loops_and_their_measure_are_the_runs`,

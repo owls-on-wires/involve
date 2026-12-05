@@ -22,9 +22,21 @@
 //! touching, is a travel the part cannot reach.  They are warnings because
 //! the model does not hold a spring to its sizes (its stiffness is the
 //! scene's `k`), so a run is not wrong, only the part it stands for.
+//!
+//! A joint spring (rung X.5, 1.14.0: a `tendons.springs[]` entry naming a
+//! `joint`) has no length: its travel is its `max_deflection` from its rest
+//! (the owner's ruling 9 (a)), rad on a hinge and m on a slide or a screw.
+//! It is judged as the point spring is, by [`joints`]: its deflection
+//! `q - q0` at rest and at every pose of the stroke, by the run's own rule
+//! ([`involve_monitors::route::joint_beyond_travel`], NaN beyond), so the
+//! check and a run's `spring_travel` judge one deflection by one rule; a
+//! REFUSE at its worst pose, its region the point spring's `spring
+//! <name>`.  A joint no drive moves is held at its lay (`crate::stroke`),
+//! so a spring laid farther from its rest than its travel is refused there.
 
 use involve_geom::num::{norm, sub};
-use involve_geom::pose::Pose;
+use involve_geom::pose::{Joint, Pose};
+use involve_monitors::route::joint_beyond_travel;
 use involve_scene::tendons::beyond_travel;
 use involve_tendon::model::Spring;
 
@@ -189,6 +201,79 @@ pub fn check(s: &Stroke, found: &mut Findings) {
                 .at(pr.t)
                 .adjust(adjust)
                 .severity(beyond(len, sp.travel)),
+            );
+        }
+    }
+}
+
+/// A joint spring's deflection or travel as a finding prints it: degrees
+/// on a hinge, millimetres on a slide or a screw (rung X.5).
+fn deflection_text(hinge: bool, x: f64) -> String {
+    if hinge {
+        format!("{x:.4} rad ({})", crate::deg(x))
+    } else {
+        mm(x)
+    }
+}
+
+/// `spring` over the stroke for the joint springs (rung X.5): a REFUSE for
+/// each whose scene gives a `max_deflection` and whose deflection from its
+/// rest is beyond it at rest or at a pose, its worst pose kept (the
+/// finding's severity is how far beyond, rad or m).  The travel is the
+/// scene's (the model's `JointSpring` carries the law, not the travel), read
+/// by the spring's name as the run's monitor reads it.
+pub fn joints(scene: &Scene, s: &Stroke, found: &mut Findings) {
+    let Some(t) = &scene.tendons else { return };
+    for js in &s.model.joint_springs {
+        let Some(max) = t
+            .joint_springs
+            .iter()
+            .find(|j| j.name == js.name)
+            .and_then(|j| j.max_deflection)
+        else {
+            continue;
+        };
+        let body = &s.model.bodies[js.body];
+        let hinge = matches!(body.frame.joint, Joint::Hinge);
+        for pr in &s.poses {
+            let q = pr.q.get(js.dof).copied().unwrap_or(f64::NAN);
+            let d = q - js.q0;
+            if !joint_beyond_travel(d, max) {
+                continue;
+            }
+            let at = if pr.t == 0.0 {
+                "at rest".to_string()
+            } else {
+                format!("at t = {:.4} s of the stroke", pr.t)
+            };
+            let reason = format!(
+                "spring {} on {}'s joint is {} from its rest {at} (q {}, its rest {}), past its \
+                 travel's max_deflection {} (the model does not hold a spring to its travel: a \
+                 run would go past what the part allows)",
+                js.name,
+                body.name,
+                deflection_text(hinge, d),
+                deflection_text(hinge, q),
+                deflection_text(hinge, js.q0),
+                deflection_text(hinge, max),
+            );
+            let adjust = format!(
+                "lay the joint within {} of the spring's rest, or give a max_deflection that \
+                 reaches {}",
+                deflection_text(hinge, max),
+                deflection_text(hinge, d.abs()),
+            );
+            found.add(
+                Finding::new(
+                    Level::Refuse,
+                    Class::Spring,
+                    format!("spring {}", js.name),
+                    reason,
+                )
+                .body(&body.name)
+                .at(pr.t)
+                .adjust(adjust)
+                .severity((d.abs() - max).max(0.0)),
             );
         }
     }

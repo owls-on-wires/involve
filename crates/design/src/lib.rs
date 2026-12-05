@@ -544,6 +544,9 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
             // the closed loops (rung W.5, 1.13.0): nothing for a scene without a pin or slot
             loops::check(&st, &mut found);
             springs::check(&st, &mut found);
+            // a joint spring's travel (rung X.5, 1.14.0): nothing for one without a
+            // max_deflection
+            springs::joints(scene, &st, &mut found);
             // a twisted segment's stretch and slack (rung J.4, 1.9.0): nothing for a scene
             // without one
             twists::check(&st, &mut found, &mut notes);
