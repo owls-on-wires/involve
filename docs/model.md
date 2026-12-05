@@ -1914,7 +1914,9 @@ The classes, each with its rule:
   is laid; its adjustment is a motor on it or a pitch over that
   circumference times mu_eff. Where a drive turns it, a note instead,
   naming the angles and its raising efficiency tan(lambda) / tan(lambda +
-  phi): the lead screw that holds its load with the motor off. Region
+  phi): the lead screw that holds its load with the motor off (an angle
+  table or a velocity turns it whatever the thread's friction, and the
+  note says it would hold the load undriven). Region
   `screw NAME: self-locking`. A frictionless thread never locks; a
   `pitch` of zero or a `hand` not named the scene's reader refuses first.
 - `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
@@ -1963,6 +1965,7 @@ and `tests/design/spring/above_solid`),
 `a_self_locking_mesh_driven_from_its_b_side_is_warned_by_the_coupling_class`,
 `a_thread_self_locks_at_and_under_its_friction_angle`,
 `a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one`,
+`a_self_locking_screws_note_names_what_its_drive_does`,
 `a_joint_springs_travel_is_refused_at_rest_and_along_the_stroke`,
 `each_ladder_loop_closes_to_its_closed_form_at_every_pose`,
 `a_loop_a_motor_alone_drives_is_held_at_rest`,

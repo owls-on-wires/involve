@@ -112,6 +112,23 @@ pub fn thread(scene: &Scene, body: &involve_scene::Body, j: &TendonJoint) -> Opt
     })
 }
 
+/// What a self-locking screw's drives leave it doing with its load (rung
+/// X.5): a motor is a torque, so the thread holds the load with the motor
+/// off; an angle table or a velocity prescribes the turn whatever the
+/// thread's friction, so it is only undriven that the thread would hold it
+/// (X.5's verifier's minor note 4: "its velocity off" read as a motor's
+/// words).
+fn holds(drives: &[&str]) -> String {
+    if drives.contains(&"motor") {
+        "it holds its load with its motor off".into()
+    } else {
+        format!(
+            "it would hold its load undriven (its {} turns it whatever the thread's friction)",
+            drives.join(", ")
+        )
+    }
+}
+
 /// The `screw` class (module doc): each screw's self-locking against
 /// whether a drive turns it, a WARN or a note.
 pub fn check(scene: &Scene, found: &mut Findings, notes: &mut Vec<String>) {
@@ -148,10 +165,10 @@ pub fn check(scene: &Scene, found: &mut Findings, notes: &mut Vec<String>) {
             .collect();
         if !drives.is_empty() {
             notes.push(format!(
-                "screw {} self-locks: {angles}, so it holds its load with its {} off; its \
-                 raising efficiency tan(lambda) / tan(lambda + phi) is {:.1} %",
+                "screw {} self-locks: {angles}, so {}; its raising efficiency tan(lambda) / \
+                 tan(lambda + phi) is {:.1} %",
                 b.name,
-                drives.join(", "),
+                holds(&drives),
                 100.0 * th.efficiency()
             ));
             continue;
@@ -183,7 +200,25 @@ pub fn check(scene: &Scene, found: &mut Findings, notes: &mut Vec<String>) {
 
 #[cfg(test)]
 mod tests {
-    use super::Thread;
+    use super::{Thread, holds};
+
+    /// A motor's screw holds its load with the motor off; a prescribed
+    /// drive's is said to turn it, never to be "off" (X.5's verifier's
+    /// minor note 4).
+    #[test]
+    fn a_self_locking_screws_note_names_what_its_drive_does() {
+        assert_eq!(holds(&["motor"]), "it holds its load with its motor off");
+        assert_eq!(
+            holds(&["angle table", "motor"]),
+            "it holds its load with its motor off"
+        );
+        let v = holds(&["velocity"]);
+        assert!(
+            v.contains("undriven") && v.contains("its velocity turns it"),
+            "{v}"
+        );
+        assert!(!v.contains(" off"), "{v}");
+    }
 
     /// The lock's edge is `mu_eff = tan(lambda)` and the efficiency the
     /// textbook's: `screw_lock`'s `Hold` (p 2 mm, r 4 mm, mu 0.2) locks at
