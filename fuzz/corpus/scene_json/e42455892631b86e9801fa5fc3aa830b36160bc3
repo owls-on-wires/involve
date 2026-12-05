@@ -1,0 +1,24 @@
+{
+ "involve_scene": 3,
+ "mesh_deflection": 1e-06,
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+  {"name": "Lever", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.05, "com": [0.03, 0, 0.002],
+   "inertia": [[1e-6, 0, 0], [0, 2e-5, 0], [0, 0, 2e-5]],
+   "guides": [{"kind": "cylinder", "name": "tip", "point": [0.06, 0, 0.004], "axis": [0, 1, 0], "radius": 0.004,
+               "z0": -0.005, "z1": 0.005}]},
+  {"name": "Block", "kind": "slide", "position": [0.06, 0, -0.01], "axis": [1, 0, 0], "mass": 0.2,
+   "guides": [{"kind": "face", "name": "top", "point": [0, 0, 0.01], "normal": [0, 0, 1], "u": [1, 0, 0],
+               "u0": -0.05, "u1": 0.05, "v0": -0.01, "v1": 0.01}]}
+ ],
+ "drives": [{"body": "Lever", "type": "motor", "stall_torque": 0.3, "noload_speed": 10, "duty": [[0, -1], [0.1, -1]]}],
+ "scenario": {"gravity": [0, 0, 0], "duration": 0.1, "output_rate": 1000,
+              "loads": [{"body": "Block", "force": [[0, 1, 0, 0], [0.1, 1, 0, 0]]}],
+              "contacts": [{"name": "tip_on_block", "body_a": "Lever", "guide_a": "tip", "body_b": "Block", "guide_b": "top", "mu": 0.25}]},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05, "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}, {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
+  "settings": {"step": 0.0001}
+ }
+}
