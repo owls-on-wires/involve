@@ -316,12 +316,34 @@ export function slottedCrank(): string {
  *  point): crates/involve/tests/outputs.rs'
  *  `a_change_point_is_one_loop_singular_row` variant, whose one
  *  loop_singular row docs/outputs.md shows. */
-export function parallelogramThrough(): string {
+export function parallelogramThrough(pinName?: string): string {
   const s = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "parallelogram", "scene.json"), "utf8"));
+  // a name of the test's (pin.spec: a long one, the event row's sentence
+  // growing with it)
+  if (pinName !== undefined) s.tendons.pins[0].name = pinName;
   s.drives[0].angle = [
     [0, 0],
     [1, 2],
   ];
   s.scenario.duration = 1;
   return JSON.stringify(s, null, 1);
+}
+
+/** Rung W.7, attempt 3's verifier: how far (CSS px) any value of the
+ *  Events list's row `k` reaches past its row's content edge, 0 when every
+ *  value ends inside it.  loop_singular's sentence, kept on one line, was
+ *  cut at the 1400 px column's edge ("…, on Couple"); a kind's sentence
+ *  wraps between its words (events.ts rowParts, style.css .event-sentence).
+ *  Each line box of each value is measured (getClientRects), so a value
+ *  wrapped onto two lines is measured on both. */
+export async function eventRowOverflow(page: import("@playwright/test").Page, k: number): Promise<number> {
+  return page.evaluate((k) => {
+    const row = document.querySelectorAll("#eventList .event-item")[k] as HTMLElement | undefined;
+    if (!row) return Number.POSITIVE_INFINITY;
+    const box = row.getBoundingClientRect();
+    const edge = box.right - parseFloat(getComputedStyle(row).paddingRight);
+    let over = 0;
+    for (const v of row.querySelectorAll(".event-value")) for (const r of v.getClientRects()) over = Math.max(over, r.right - edge);
+    return over;
+  }, k);
 }

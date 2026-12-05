@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { NodeInfo, RunEvent } from "./api";
-import { eventLine, eventValueWords, rowValues } from "./events";
+import { eventLine, eventValueWords, rowParts, rowValues } from "./events";
 import { fmtLength } from "./units";
 import { formatNewtons } from "./tension";
 import { boxEdges, eventMark, markWords, markedPoint, markedSegments, nodePoints, type MarkNames } from "./eventmark";
@@ -258,5 +258,20 @@ describe("a loop's event (loop_singular, rung W.7)", () => {
   it("reads as a sentence: the loop's pins at a singular pose, on its body; its sigma and bound after", () => {
     expect(eventLine("781 ms", loop)).toBe(`781 ms  loop_singular  ${p0.body_a}: ${p0.name}'s loop at a singular pose, on ${p0.body_a}, ${eventValueWords("sigma", 0.00303319, "loop_singular")}, ${eventValueWords("bound", 0.00304709, "loop_singular")}, ${eventValueWords("least_norm", "False", "loop_singular")}`);
     expect(eventLine("1 s", { ...loop, values: { pins: "a|b|c" } })).toContain("the loop of a, b and c at a singular pose");
+  });
+
+  // attempt 3's verifier: the sentence, kept on one line, was cut at the
+  // 1400 px column's edge; it grows with the names, so its row wraps it
+  // and keeps each other value whole (style.css .event-sentence;
+  // pin.spec and shell.spec item 12 hold it in the browser)
+  it("its row wraps the sentence and keeps every other value whole", () => {
+    const parts = rowParts(loop.values, loop);
+    expect(parts.map((v) => v.words)).toEqual(rowValues(loop.values, loop));
+    expect(parts.map((v) => v.wraps)).toEqual(parts.map((_, k) => k === 0));
+    expect(parts[0]!.words).toBe(`${p0.name}'s loop at a singular pose, on ${p0.body_a}`);
+    // a kind with no sentence: nothing wraps (M.3's rows unchanged)
+    const plain = { kind: "cable_overload", where: "c", values: { segment: 0, tension: 13.2, limit: 11.1 } };
+    expect(rowParts(plain.values, plain).some((v) => v.wraps)).toBe(false);
+    expect(rowParts({ segment: 0 }).some((v) => v.wraps)).toBe(false);
   });
 });

@@ -37,7 +37,7 @@ import { undrawnNote } from "./rope";
 import { clockTime, fmtForce, fmtLength, fmtLengthNumber, fmtTorque, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
 import { couplingReadout, couplingTip, couplingWords, couplingsOf, fmtCouplingD, type CouplingInfo } from "./coupling";
 import { pinReadout, pinTip, pinWords, pinsOf, type PinInfo } from "./pin";
-import { currentRow, eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowValues } from "./events";
+import { currentRow, eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowParts } from "./events";
 import { PALETTES, colourWords, type CableColouring, type ColourUse } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
@@ -1549,8 +1549,11 @@ function fillEvents(): void {
     // fell on two lines); the short values first and the long after them
     // (events.ts rowValues, rung M.3: "segment 0," was stranded on a line
     // of its own); the title and the line under the track keep the file's
-    // order
-    const parts = rowValues(e.values, e).map((w) => `<span class="event-value">${esc(w)}</span>`).join(", ");
+    // order; a kind's sentence wraps between its words (events.ts
+    // rowParts, rung W.7: loop_singular's was cut at 1400 px)
+    const parts = rowParts(e.values, e)
+      .map((v) => `<span class="event-value${v.wraps ? " event-sentence" : ""}">${esc(v.words)}</span>`)
+      .join(", ");
     item.innerHTML = `<b>${esc(fmtTime(e.t))}</b> ${esc(e.kind)} <span class="component-kind">${esc(e.where)}</span>${vals ? `<span class="event-values">${parts}</span>` : ""}`;
     item.title = lines[k] ?? "";
     item.dataset.event = String(k); // its event, by index (syncCurrentRow, the e2e suite)

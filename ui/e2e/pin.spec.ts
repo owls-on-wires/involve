@@ -17,7 +17,8 @@
 // - The slot: its line laid on body_b by the run's pose, the riding point
 //   on it at every checked frame, and its reaction named.
 // - loop_singular: its row's sentence, and its dot at the pin's joined
-//   point at the frame shown.
+//   point at the frame shown; the sentence wrapped inside its row at 1400
+//   x 860 and 360 x 740, with a pin named 40 characters long too.
 // - A scene alone: the pin where the scene lays it.
 //
 // Screenshots in both themes (support.ts's shoot), at 1400 x 900 and at
@@ -27,7 +28,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, parallelogramThrough, quatRotate, slottedCrank, startServer, type Server, shoot } from "./support";
+import { BINARY, Npz, OUT, REPO, eventRowOverflow, parallelogramThrough, quatRotate, slottedCrank, startServer, type Server, shoot } from "./support";
 
 const SHOTS = path.join(OUT, "pin");
 const FOURBAR = path.join(REPO, "tests", "ladders", "fourbar", "scene.json");
@@ -45,7 +46,10 @@ test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { alone: "", run: "", slot: "", singular: "" };
+const ids = { alone: "", run: "", slot: "", singular: "", long: "" };
+/** A pin's name of 40 characters (attempt 3's verifier: the event row's
+ *  sentence grows with the scene's names, so no fixed shortening fits). */
+const LONG_PIN = "coupler_to_rocker_pin_at_the_far_end_xyz";
 const scene = JSON.parse(fs.readFileSync(FOURBAR, "utf8"));
 let frames = 0;
 /** Each run's frames, by its id (`/api/runs`). */
@@ -63,12 +67,13 @@ test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-pin-"));
-  for (const d of ["alone", "run", "slot", "singular"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["alone", "run", "slot", "singular", "long"]) fs.mkdirSync(path.join(tmp, d));
   fs.copyFileSync(FOURBAR, path.join(tmp, "alone", "scene.json"));
   fs.copyFileSync(FOURBAR, path.join(tmp, "run", "scene.json"));
   fs.writeFileSync(path.join(tmp, "slot", "scene.json"), slotted());
   fs.writeFileSync(path.join(tmp, "singular", "scene.json"), through());
-  for (const d of ["run", "slot", "singular"]) {
+  fs.writeFileSync(path.join(tmp, "long", "scene.json"), through(LONG_PIN));
+  for (const d of ["run", "slot", "singular", "long"]) {
     try {
       // --no-check: the ladder's links carry no mesh, which the start
       // checks refuse for a moving body (examples/README.md)
@@ -85,6 +90,7 @@ test.beforeAll(async () => {
   ids.run = find("run", false);
   ids.slot = find("slot", false);
   ids.singular = find("singular", false);
+  ids.long = find("long", false);
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   for (const r of list.runs) framesOf[r.id] = r.frames;
   frames = framesOf[ids.run]!;
@@ -372,6 +378,43 @@ test("loop_singular: its row says the loop and its pin, and its dot is at the pi
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();
+  }
+});
+
+// Attempt 3's verifier: the row's sentence wraps, never cut, at the
+// default desktop size and at 360 px, with the ladder's name and with a
+// pin named 40 characters long (the column at 1400 px is narrower than
+// the 360 px one, and the sentence grows with the names)
+test("loop_singular's row: its sentence wraps inside the row at 1400 and 360 px, a long name too", async ({ browser }) => {
+  expect(LONG_PIN.length).toBe(40);
+  for (const [w, h] of [
+    [1400, 860],
+    [360, 740],
+  ] as const) {
+    for (const [run, name] of [
+      [ids.singular, JSON.parse(through()).tendons.pins[0].name as string],
+      [ids.long, LONG_PIN],
+    ] as const) {
+      const p = await Page.make(browser, { viewport: { width: w, height: h } });
+      try {
+        await p.open(run);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        const rows = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+        const k = rows.findIndex((t) => t.includes("loop_singular"));
+        expect(k, JSON.stringify(rows)).toBeGreaterThanOrEqual(0);
+        expect(rows[k]).toContain(`${name}'s loop at a singular pose, on `);
+        const lines = await p.ev<number>(`(() => { const v = document.querySelectorAll('#eventList .event-item')[${k}].querySelector('.event-sentence'); return v ? v.getClientRects().length : 0; })()`);
+        const over = await eventRowOverflow(p.page, k);
+        console.log(`${w} x ${h}, pin ${name} (${name.length} chars): the sentence on ${lines} line(s), ${over.toFixed(1)} px past the row's edge`);
+        expect(lines, "the sentence is the row's .event-sentence").toBeGreaterThanOrEqual(1);
+        expect(over, "every value ends inside its row").toBeLessThanOrEqual(0.5);
+        await p.page.locator("#eventList .event-item").nth(k).scrollIntoViewIfNeeded();
+        await p.shot(`singular-row-${w}${name === LONG_PIN ? "-long" : ""}`);
+        expect(p.errors, p.errors.join("\n")).toEqual([]);
+      } finally {
+        await p.close();
+      }
+    }
   }
 });
 

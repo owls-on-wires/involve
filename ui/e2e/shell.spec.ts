@@ -113,7 +113,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, SAMPLE_ROOT, parallelogramThrough, sampleId, samplesPresent, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, SAMPLE_ROOT, eventRowOverflow, parallelogramThrough, sampleId, samplesPresent, startServer, type Server, shoot } from "./support";
 
 const SHOTS = path.join(OUT, "shell");
 const EXAMPLES = path.join(REPO, "examples");
@@ -1392,6 +1392,9 @@ for (const scheme of ["dark", "light"] as const) {
         await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
         expect((await p.ev<any>("window.__involve.eventMark()")).drawn.eventDot, "its dot").not.toBeNull();
         same(`${label}: loop_singular chosen`, base, await still(p), false);
+        // its row's sentence wraps inside the row (attempt 3's verifier:
+        // cut at 1400 px when kept on one line)
+        expect(await eventRowOverflow(p.page, k), `${label}: the loop_singular row's values end inside it`).toBeLessThanOrEqual(0.5);
         await p.shot(`noshift_${w}_${scheme}_pin_event`);
         await p.ev(`window.__involve.togglePanel("controls")`);
         same(`${label}: every panel closed`, base, await still(p), false);

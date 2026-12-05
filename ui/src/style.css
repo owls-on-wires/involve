@@ -523,6 +523,10 @@ body.narrow #bodyList .component-opacity-value, body.slim #bodyList .component-o
    closing walk-through, item 3: they were in the browser's tooltip alone),
    wrapped rather than cut */
 .event-value { white-space: nowrap; }
+/* a kind's sentence is prose that grows with the scene's names (rung
+   W.7, attempt 3: loop_singular's, kept on one line, was cut at the
+   1400 px column's edge), so it wraps between its words (events.ts rowParts) */
+.event-value.event-sentence { white-space: normal; }
 .event-values { display: block; white-space: normal; color: var(--muted-color); font-size: var(--fs-xs); font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
 /* ---- the settings: as VS Code's settings editor lays a setting ------------- */

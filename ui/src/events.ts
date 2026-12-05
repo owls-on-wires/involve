@@ -95,8 +95,10 @@ export function eventSentence(e: { kind: string; where: string; values: Record<s
   // a closed loop at a singular pose (rung W.4's `loop_singular`, said
   // since rung W.7): its pins and slots (`pins`, joined by `|`) and the
   // first's body_a (`where`), "coupler_rocker's loop at a singular pose,
-  // on Coupler" (short, so a 360 px row shows it whole: a row keeps a
-  // value on one line and clips it); its sigma, bound and least_norm follow
+  // on Coupler"; it grows with the scene's names and the loop's pins, so
+  // its row wraps it between its words (`rowParts`, W.7 attempt 3: kept
+  // on one line it was cut at 1400 px); its sigma, bound and least_norm
+  // follow
   if (e.kind === "loop_singular") {
     const p = e.values.pins;
     if (typeof p !== "string" || p === "") return null;
@@ -239,6 +241,17 @@ export function rowValues(values: Record<string, number | string | boolean | nul
   // a kind's sentence first, whatever its length (rung S.1)
   const head = lead !== null ? [lead] : [];
   return [...head, ...words.filter((w) => w.length <= ROW_LONG_CHARS), ...words.filter((w) => w.length > ROW_LONG_CHARS)];
+}
+
+/** An event's row values (`rowValues`) each with whether it wraps (rung
+ *  W.7, attempt 3's verifier: the loop_singular sentence, kept on one
+ *  line, was cut at the 1400 px column's edge).  A kind's sentence
+ *  (`eventSentence`) is prose that grows with the scene's names, so it
+ *  wraps between its words; every other value stays whole on its line
+ *  (round 2, M.3), so no other row's layout moves. */
+export function rowParts(values: Record<string, number | string | boolean | null>, e?: { kind: string; where: string }): { words: string; wraps: boolean }[] {
+  const said = e ? eventSentence({ ...e, values }) !== null : false;
+  return rowValues(values, e).map((words, k) => ({ words, wraps: said && k === 0 }));
 }
 
 /** The track's marks (rung M.6, the stranger's walk 3, finding 3): the
