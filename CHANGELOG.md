@@ -54,10 +54,274 @@ version name (v1.3, say) is not always its release (1.2.1):
 | K | the runner | 1.10.0 | the 1.10.0 section |
 | Q | the mechanisms a maker prints | 1.11.0 | the 1.11.0 section |
 | U | the coupling | 1.12.0 | the 1.12.0 section |
+| W | the closed loop | 1.13.0 | the 1.13.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.13.0 - the closed loop (tag `involve-v1.13.0`, 2026-12-05)
+
+The batch "the closed loop" (rungs W.0-W.9), a capability entered by its
+ladder. In a maker's words: **a linkage: join two parts with a pin, and
+the loop closes.** A maker's first mechanism is a linkage: a four-bar, a
+crank and slider, a toggle clamp, a scissor lift, a parallelogram keeping
+a tray level. Involve's bodies are a tree (a parent each, a loop of
+parents refused), so none of these could be written. What closes a loop
+is one constraint: a point of one body coincides with a point of
+another, or rides on a line of it. With the coupling's equality row in
+place (1.12.0), the pin is the same row made geometric: a residual that is
+a difference of two world points, its multiplier the pin's reaction.
+
+What did not move: no golden byte (below), and a scene without a pin or
+a slot reaches none of the new code: it is read, written and run as
+1.12.0 did (`loops_leave_every_scene_before_them_byte_identical` holds
+every committed scene's written form), its `tendon.npz` keeps every
+byte, and every viewer answer without the new parameter is byte for byte
+the old one (the 150 frozen responses hold). No dependency was added or
+moved, and no budget moved.
+
+### The derivation first (rung W.0)
+
+Before any code, each of the five loop cases goal-v1.11.0 wrote on `RED`
+was given a closed form from its scene's own numbers, checked by an
+independent script (kept with the rung's record outside the
+repository), under the owner's rulings of the planning session. It
+proved that a planar pin's third row (along its axis) is zero at every
+pose of a planar loop, so a pin has two rows, not three; derived the
+precision a scene is drawn closed to and the singular bound from it
+(below); and timed the step's LU to set the loop bound. Borrowed: the
+cut joint of the multibody codes (Lagrange multipliers on a spanning
+tree; Featherstone's loop joints, MuJoCo's `connect`, Drake's and
+Adams' point-coincidence constraints), the stop's two-branch point
+Jacobian, and the coupling's equality row and its place in the one
+solve. Different: the joint that is cut is the maker's, the pin they
+declare, never one the program picks; and the loop is closed by force
+alone, each body keeping its one coordinate on its own chain, so the
+chain inertia's handling did not change.
+
+### The law (rung W.3)
+
+- **The rows and the reaction.** A pin between `point_a` of `body_a` and
+  `point_b` of `body_b` holds `t_j . (x_a - x_b) = 0` for the two unit
+  directions `t_1`, `t_2` normal to its `axis` (made at the scene's
+  pose, fixed for the run); a slot holds `m . (x_a - x_l) = 0`, one row,
+  `m` the unit `axis x line_dir` turning with `body_b`. Each row's
+  multiplier is the reaction: the pin's force on `body_a` is `lam_1 t_1 +
+  lam_2 t_2`, the slot's `lam m`, and `body_b` takes its negative at the
+  same point. The rows are rows of the step beside the stops' and the
+  couplings', unknowns of the same solve, linearised at each Newton
+  iterate; the loop is closed by force, and a pin does no work (the
+  energy walk holds every loop case and the linkage example to that).
+- **The two singular measures** (the owner's ruling 2 (a)). `sigma_all`,
+  the least singular value of the loop's own rows over every coordinate,
+  is checked at the start: a redundant pin (two pins closing one loop in
+  one plane) is refused with the pair named, and a change point at rest
+  (a parallelogram laid flat) is refused. `sigma_free`, over the
+  coordinates no drive gives, is the step's and the design check's: a
+  toggle at its dead point drops in `sigma_free` alone (0.454 alpha)
+  while its `sigma_all` stays 1. Both are held against the bound
+  `sigma_s = sqrt(eps_p / L)` (ruling 3 (a)), `L` the loop's span and
+  `eps_p` = 1e-6 m (`scene_bounds.PIN_GAP`, ruling 4 (a) with (i)): a
+  scene's coordinates carry six digits, half a unit of the sixth on each
+  of a pin's two points; on the toggle the bound is met 0.284 deg short
+  of straight against the precision's 0.181 deg.
+- **What the step refuses at its start**: a spatial loop (a joint off
+  the loop's plane by more than `eps_p / (2 L)`, naming the more-joints
+  batch, ruling 7 (a)), a slot whose axis lies along its line, a change
+  point at rest, a redundant pin, and a `mu` on a joint a loop moves (its
+  bound's normal force does not read the pin's reaction; a `drag` is
+  taken; ruling 6 (a)).
+
+### The loop bound
+
+At most `scene_bounds.PINS` = 4 pins and slots together a scene, set
+from the LU's cost (W.0): the step's dense LU timed at the golden set's
+largest system (85 unknowns, mk2's cycle) plus four unknowns a loop
+(a pin's two multipliers and about two coordinates of its bodies); the
+largest count whose factor stays within twice the cost at 85 is five
+(1.87 times; six cost 2.07), rounded down to a multiple of four: 4. A
+scene at the bound costs at most 1.67 times the dearest LU the gate
+already pays. A fifth loop is refused by name at the first past the
+bound.
+
+### The format (rung W.2)
+
+`tendons.pins[]` (`name`, `body_a`, `point_a`, `body_b`, `point_b`,
+`axis`, the axis in `body_a`'s frame) and `tendons.slots[]` (`name`,
+`body_a`, `point_a`, `body_b`, `line_point`, `line_dir`, `axis`, the
+line and axis in `body_b`'s frame). A scene with one is written as
+format version 9; every scene without them is written as 1.12.0 wrote
+it. Refused by name (exit 65): a body that is none of the scene's, a
+body with no joint coordinate on its chain to the world (the chain
+named), both ends on one body, a zero axis or line, a name twice among
+the pins and slots, a pin whose points (a slot's point and its line) do
+not meet at the scene's pose within `PIN_GAP`, the gap and the world
+points named (the scene is drawn closed; the reader never closes it),
+more than `PINS` loops, and a field the format does not list.
+`STABILITY.md` names each; the `scene_json` corpus holds the five cases
+and 16 refusals, and `scene_mutate`'s seeds hold the `fourbar` and a
+fixture at `PINS`' bound.
+
+### The ladder cases (rungs W.1 and W.3)
+
+Each left `RED` in the commit that turned it green:
+
+- `fourbar`: a crank-rocker, the rocker's angle against Freudenstein's
+  equation (K1 = 3, K2 = 1.2, K3 = 0.8 from its lengths) at each pose of
+  an angle table, Static; its `sigma_free` over the turn at least 0.2773,
+  81 times the bound;
+- `crank_slider`: the slider's place against its closed form through a
+  turn, step-free, and the pin's reaction `-m_s x''` at first order in
+  the step (ruling 5 (a)), Convergence: error ratios 2.00003 to 2.0010 at
+  pi/3 and pi/2 against `ORDER_BAND` 0.2, its step 1/2400 s so the step
+  divides the frame;
+- `parallelogram`: the coupler's angle constant, its change points kept
+  out of the table (`sigma_free` at least 0.2520);
+- `scissor_lift`: the height against its actuator's travel and the
+  actuator's force through the multipliers (7.5, 9.80196 and 13.3333 N);
+- `toggle_clamp`: the force amplification `1 / (2 tan alpha)` at poses
+  short of the toggle (28.356, 57.150 and 114.519 N at 10, 5 and 2.5
+  deg), with the design check's `singular` finding at the toggle.
+
+`docs/mechanisms.md`'s five rows say "runs"; `RED` holds no loop case.
+
+### The outputs, the events and the design check (rungs W.4 and W.5)
+
+`tendon.npz` gains `pin_force` (F x 3 loops, each pin's and slot's
+force on its `body_a` in the world), `pin_reaction` (F x 2 pins, the
+components along the pin's two normals) and `slot_reaction` (F x slots),
+named by `meta.pins` and `meta.slots` (`{name, normals}`), written only
+for a run that has one. The event `loop_singular`, once a spell, at a
+step whose loop rows' least singular value is under the bound or whose
+solve took the least-norm fallback with a loop row in it, names the
+loop's pins with `sigma`, `bound` and `least_norm`; a spell found after
+the last output frame is written when the run then fails or stops. The
+design check closes each loop at the stroke's poses by Newton over the
+coordinates no drive gives: its `pin` class REFUSEs a pin the drives
+leave open (an over-constrained table) at the first pose past `eps_p`,
+and its `singular` class WARNs at a dead point, naming the loop's
+coordinate and the pose (the toggle at straight).
+
+### The viewer (rungs W.6 and W.7)
+
+`pins=1` on `/api/nodes` (each pin's and slot's bodies, points, axis and
+line) and `/api/turns` (each one's normals and reaction components a
+frame), written into `ui/PROTOCOL.md`, bounded by the springs' cap,
+refused by name and fuzzed; the 150 frozen responses hold. A pin is
+drawn as a short pin along its axis at the joined point, a slot as its
+line on `body_b` with its riding point; hovered and named with its
+reaction; listed in the Components column's Pins section with show and
+hide; `pin_reaction` and `slot_reaction` plotted and in the CSV export;
+a `loop_singular` row selects its pin. The peer is the spring.
+
+### The docs and the example (rung W.8)
+
+`docs/model.md`'s "Closed loops" section with its "Proved by" and
+"Parents and chains"' last paragraph (a loop is closed by a pin's force,
+each body keeping one parent), the scene format reference regenerated,
+`CONTRIBUTING.md`'s peer row, and `docs/examples/15-linkage/`: a
+crank-rocker four-bar on a gearmotor with a 5 N load on its rocker, its
+`claims.json` holding the rocker's sweep (1.051827 rad, from the two
+poses where crank and coupler lie in one line) and the pin's peak
+reaction (6.4265 N, the crank 1.4 deg past pointing at the rocker's
+pivot), each derived from the scene by
+`the_linkages_sweep_and_peak_reaction_are_derived_from_its_scene`, and a
+variant with the rocker's pivot moved 1 mm, refused naming the pin.
+
+### The close (rung W.9)
+
+- The version is 1.13.0 in the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock` (`cargo update --workspace --offline`, only the
+  workspace's own crates moved); README's release names are 1.13.0's,
+  and `ISSUES.md`'s version examples start from it.
+- The seven examples are packed by 1.13.0 and `tools/run_examples.sh`
+  rewrote every run and ladder scene after the bump: "total of the runs
+  6368968 bytes 48 runs; 89 of 89 files new or moved" (by their version
+  stamp), the 21 `RED` cases skipped; a second run printed 0 of 89.
+  `examples/README.md`'s rows follow their files (`loaded_wrap`'s run
+  16.7 KB, `parallelogram`'s 61.4 KB).
+- `docs/cli.md` is regenerated by `tools/gen_format_docs.sh` (its
+  version; `scene-format.md`, `limits.md`, `viewer.md` and `protocol.md`
+  did not move at the close, each regenerated by the rung that changed
+  it), and the docs archive is packed by `tools/pack_docs.sh` (72
+  members, `docs/examples/15-linkage/` among them).
+- `tests/runtimes.csv` has the W rows: the ladders target's wall time
+  on each W rung's last commit's tree, 10.0 to 10.9 s from W.1 to W.8
+  (1.12.0's tag 10.6 s in the same configuration): the five loop cases
+  run, and the time is still the docs examples' energy walk's.
+- The earlier rungs' notes closed here: the design check's `pin` refusal
+  through `check --design` and `run --design` writes the same
+  `events.csv` and `summary.md`, held as the coupling's is (W.5's note
+  1); the run-failing `loop_singular` test compares the closing call's
+  row with a rate of 1000, whose frame on the spell's step is written
+  before the step fails, so the frame path is compared too (W.4's note
+  4); `STABILITY.md`'s viewer row names `pins=1` and its design row the
+  `pin` and `singular` classes (W.6's and W.7's notes); README's
+  design-check table gains `twist`, `coupling`, `pin` and `singular`
+  (W.5's note 2); `rowParts`' comment says a sentence that fits lays out
+  as before (W.7's note 1); and 15-linkage's README paragraph is
+  reflowed (W.8's note 5).
+
+### What moved
+
+No golden byte. `regen-golden --rung W.9 --cause "the close"
+--dry-run` at 4be22776, the close's last product commit before this
+section (the version bump, the examples and the pages in it), against
+the golden digests as G.3 left them (binary_commit 5c2a8c3bf4a0, 232 of
+232 files the digests file's), printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 4be22776cbe0)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) The comparison is against the
+digests G.3 wrote, so a byte any W rung had moved would show here. New:
+the scene format's version 9 with `tendons.pins[]` and
+`tendons.slots[]`, the three `tendon.npz` arrays and `meta.pins` and
+`meta.slots`, the `loop_singular` event, the design check's `pin` and
+`singular` classes and the `pins` parameter; none moves an earlier byte.
+The five cases' packed scenes and runs are examples written by
+`tools/run_examples.sh`, not goldens.
+
+### Known limits
+
+- **Planar only.** A pin holds its two points in the plane across its
+  axis, two rows; every joint on a loop's chains must turn about that
+  axis or slide across it (within `eps_p / (2 L)`). A spatial loop (a pin
+  of three rows, a spherical joint between chains) is refused by name,
+  naming the later batch (more joints).
+- **No clearance at the pin.** A pin is exact: no play, rattle or
+  contact in its bore, and no friction in it (a `mu` on a joint a loop
+  moves is refused; a `drag` is taken). Contact at the pin is the
+  contact batch's.
+- **A motor-only loop is judged at rest.** The design check poses only
+  the scene's drives' tables; a loop that only a motor moves is held at
+  its rest pose through the stroke (a note says so), so its dead points
+  and its `pin` gaps along the motion are the run's to find
+  (`loop_singular`), not the check's. A table handed to its motor is
+  held at its last value.
+- **The singular class judges poses, not the steps between them**: on
+  the toggle the bound is met within 0.284 deg of straight, and at a
+  double root `sigma` is resolved to about sqrt(eps) (5.5e-9 left at
+  straight).
+- **The reaction is first order in the step**, as backward Euler's
+  forces are; at a dead centre (x''' = 0) its error is second order, and
+  the crank-slider's two-turn test leaves out 15 of 47 reads where `|C|
+  h` is under 100 `newton_tol`. A momentum row's Jacobian leaves out the
+  loop force's turn with q (`h (dJ/dq)^T lam`), as the stops' columns
+  do; Newton still converges in about two iterations a step.
+- **A least-norm step is blamed on every loop of the model**, whatever
+  made it singular; no committed scene takes one (every loop run's
+  summary shows 0 least-norm directions), so the event's
+  `least_norm=True` arm is not exercised by a test.
+- **No slot scene is committed as a file**: the slot's reader, rows and
+  outputs are held by tests that build one (`viewer/tests/pins.rs`'s
+  slotted crank-slider, W.4's variant), and the `api` fuzz root has
+  none.
+- **More than four loops** a scene is refused (the loop bound, above).
 
 ## 1.12.0 - the coupling (tag `involve-v1.12.0`, 2026-12-04)
 
