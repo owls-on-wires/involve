@@ -54,6 +54,10 @@ const HOIST_SCENE = path.join(REPO, "tests", "ladders", "coupling_hoist", "scene
 const FOURBAR = "0/fourbar/fourbar.isim";
 const FOURBAR_SCENE = path.join(REPO, "tests", "ladders", "fourbar", "scene.json");
 const SLOT = "0/slot/slot.isim";
+/** Rung X.7: the ladder's lead screw (a screw) and its torsion lid (a
+ *  joint spring), as runs. */
+const LIFT = "0/lift/lift.isim";
+const LID = "0/lid/lid.isim";
 /** float32's relative rounding: the frames' X are float32. */
 const F32 = 2 ** -24;
 
@@ -125,6 +129,16 @@ test.beforeAll(async () => {
   ] as const) {
     fs.mkdirSync(path.join(tmp, d));
     fs.writeFileSync(path.join(tmp, d, "scene.json"), text);
+    try {
+      execFileSync(BINARY, ["run", path.join(tmp, d, "scene.json"), "--no-check", "--out", path.join(tmp, d, `${d}.isim`)], { stdio: "ignore" });
+    } catch {
+      // its events fired
+    }
+  }
+  // rung X.7: the lead screw's and the lid's runs (--no-check: no mesh)
+  for (const d of ["lift", "lid"] as const) {
+    fs.mkdirSync(path.join(tmp, d));
+    fs.copyFileSync(path.join(REPO, "tests", "ladders", d === "lift" ? "screw_lift" : "torsion_lid", "scene.json"), path.join(tmp, d, "scene.json"));
     try {
       execFileSync(BINARY, ["run", path.join(tmp, d, "scene.json"), "--no-check", "--out", path.join(tmp, d, `${d}.isim`)], { stdio: "ignore" });
     } catch {
@@ -1078,6 +1092,74 @@ test("a pin's and a slot's reaction plotted, and in the CSV equal to tendon.npz'
       );
       await p.ev("window.__involve.choose(null)");
     }
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+// Rung X.7 (1.14.0): a screw's turn and friction torque and a joint
+// spring's moment and its joint's coordinate are plotted and exported,
+// equal to tendon.npz's screw_turn, screw_torque, joint_spring_moment and
+// joint_spring_q number for number (the float64 the file holds, in the
+// plot's units: the turn in turns, the q in degrees on the lid's hinge),
+// the joint spring's selection carrying its two in the read-out table and
+// every body's table carrying the screw's.  On the ladder's lead screw and
+// torsion lid.
+test("a screw's turn and torque and a joint spring's moment and q plotted, and in the CSV equal to tendon.npz's arrays", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    const near = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(Math.abs(b) * 1e-12, 1e-300);
+    for (const [run, array, key, label, unit, scale] of [
+      [LIFT, "screw_turn", "screw_turn:0", "Nut: screw turn", "turns", 1 / (2 * Math.PI)],
+      [LIFT, "screw_torque", "screw_torque:0", "Nut: screw friction torque", "N m", 1],
+      [LID, "joint_spring_moment", "joint_spring_moment:0", "torsion: joint spring moment", "N m", 1],
+      [LID, "joint_spring_q", "joint_spring_q:0", "torsion: joint spring q", "deg", 180 / Math.PI],
+    ] as const) {
+      const s = await p.open(run, 20);
+      const n = s.frames;
+      const col = files(run).tendon.num(array);
+      expect(col.length, array).toBe(n);
+      const opts = (await p.ev<any>("window.__involve.plot()")).options as { key: string; label: string }[];
+      expect(opts.find((o) => o.key === key)?.label, key).toBe(`plot ${label}, ${unit}`);
+      await showView(p.page, "controls");
+      if (!(await p.page.isVisible("#tableWhat"))) await p.page.click("#exportToggle");
+      await p.page.selectOption("#plotQuantity", key);
+      await p.frames();
+      const plot = await p.ev<any>("window.__involve.plot()");
+      expect(plot.key).toBe(key);
+      const want = (f: number): number => col[f]! * scale;
+      for (let f = 0; f < n; f++) expect(near(plot.values[f], want(f)), `${key} f${f}: ${plot.values[f]} against ${want(f)}`).toBe(true);
+      await p.page.selectOption("#tableWhat", "plot");
+      const t = await saved(p, "#saveTable");
+      const rows = parseCsv(t.bytes.toString("utf8"));
+      expect(rows[0]!.slice(1)).toEqual(["frame", `${label} (${unit})`]);
+      expect(rows.length).toBe(n + 1);
+      for (let f = 0; f < n; f++) expect(near(Number(rows[f + 1]![2]), want(f)), `csv ${key} f${f}: ${rows[f + 1]![2]} against ${want(f)}`).toBe(true);
+      console.log(`${key}: ${col[0]!.toPrecision(6)} to ${col[n - 1]!.toPrecision(6)} over ${n} frames, ${n} values number for number; ${t.name}`);
+      await p.shot(`${array}-plot`);
+      await p.page.selectOption("#plotQuantity", "");
+    }
+    // the read-out table: every body's, the screw's turn and torque with
+    // them; the joint spring's two carried by its selection
+    await p.open(LIFT, 20);
+    await showView(p.page, "controls");
+    if (!(await p.page.isVisible("#tableWhat"))) await p.page.click("#exportToggle");
+    await p.page.selectOption("#tableWhat", "readout");
+    const lh = parseCsv((await saved(p, "#saveTable")).bytes.toString("utf8"))[0]!;
+    console.log(`read-out table, the lead screw: ${lh.join(" | ")}`);
+    expect(lh).toContain("Nut: screw turn (turns)");
+    expect(lh).toContain("Nut: screw friction torque (N m)");
+    expect(lh).toContain("Nut: travel (mm)");
+    await p.open(LID, 20);
+    await p.ev("window.__involve.choose('joint_spring', 0)");
+    await showView(p.page, "controls");
+    if (!(await p.page.isVisible("#tableWhat"))) await p.page.click("#exportToggle");
+    await p.page.selectOption("#tableWhat", "readout");
+    const jh = parseCsv((await saved(p, "#saveTable")).bytes.toString("utf8"))[0]!;
+    console.log(`read-out table, torsion chosen: ${jh.join(" | ")}`);
+    expect(jh.slice(-2)).toEqual(["torsion: joint spring moment (N m)", "torsion: joint spring q (deg)"]);
+    await p.ev("window.__involve.choose(null)");
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();
