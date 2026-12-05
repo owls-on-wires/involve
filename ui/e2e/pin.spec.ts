@@ -27,12 +27,10 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, quatRotate, startServer, type Server, shoot } from "./support";
+import { BINARY, Npz, OUT, REPO, parallelogramThrough, quatRotate, slottedCrank, startServer, type Server, shoot } from "./support";
 
 const SHOTS = path.join(OUT, "pin");
 const FOURBAR = path.join(REPO, "tests", "ladders", "fourbar", "scene.json");
-const CRANK_SLIDER = path.join(REPO, "tests", "ladders", "crank_slider", "scene.json");
-const PARALLELOGRAM = path.join(REPO, "tests", "ladders", "parallelogram", "scene.json");
 /** The most a drawn point may lie off where the run's pose puts it (m):
  *  the frames are float32 (a pose at 0.06 m rounds at about 4e-9 m, a
  *  quaternion's component at 6e-8, which moves a 50 mm arm by 3e-9 m); a
@@ -56,31 +54,10 @@ const framesOf: Record<string, number> = {};
  *  ladder's frame holds a far anchor at y 0.5 m). */
 const MECH: V3 = [0.035, 0, 0.025];
 
-/** The slotted crank: crank_slider with its pin made a slot (the slider's
- *  origin held on the rod's line through the rod's end, along the rod),
- *  as crates/viewer/tests/pins.rs builds it, an eighth of its stroke. */
-function slotted(): string {
-  const s = JSON.parse(fs.readFileSync(CRANK_SLIDER, "utf8"));
-  const pin = s.tendons.pins[0];
-  delete s.tendons.pins;
-  s.tendons.slots = [{ name: "rod_slot", body_a: "Slider", point_a: [0, 0, 0], body_b: pin.body_a, line_point: [pin.point_a[0], 0, 0], line_dir: [2, 0, 0], axis: [0, -3, 0] }];
-  s.scenario.duration = s.scenario.duration / 8;
-  s.drives[0].angle = s.drives[0].angle.map(([t, a]: [number, number]) => [t / 8, a / 8]);
-  return JSON.stringify(s, null, 1);
-}
-
-/** The parallelogram driven through its flat pose at a quarter turn (a
- *  change point): outputs.rs' variant, whose loop_singular row
- *  docs/outputs.md shows. */
-function through(): string {
-  const s = JSON.parse(fs.readFileSync(PARALLELOGRAM, "utf8"));
-  s.drives[0].angle = [
-    [0, 0],
-    [1, 2],
-  ];
-  s.scenario.duration = 1;
-  return JSON.stringify(s, null, 1);
-}
+/** The slotted crank and the parallelogram through its flat pose, the
+ *  suite's own (support.ts). */
+const slotted = slottedCrank;
+const through = parallelogramThrough;
 
 test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
@@ -374,7 +351,7 @@ test("loop_singular: its row says the loop and its pin, and its dot is at the pi
     const rows = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
     const k = rows.findIndex((t) => t.includes("loop_singular"));
     expect(k, JSON.stringify(rows)).toBeGreaterThanOrEqual(0);
-    expect(rows[k]).toContain(`the loop closed by ${p0.name} at a singular pose, on ${p0.body_a}`);
+    expect(rows[k]).toContain(`${p0.name}'s loop at a singular pose, on ${p0.body_a}`);
     await p.page.locator("#eventList .event-item").nth(k).click();
     await p.page.waitForTimeout(400);
     const marks = await p.ev<{ mark: { pin?: number; body: number | null }; drawn: { eventDot: number[] | null; eventBox: unknown } }>("window.__involve.eventMark()");
@@ -416,6 +393,29 @@ test("a scene alone: the pin where the scene lays it, no reaction to name", asyn
     const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
     expect(tip.text).toContain("holds its two points together across its axis");
     await p.shot("alone");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("a pin hidden from its row is kept hidden by a reload, the card counting it", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.run);
+    await p.ev(`window.__involve.togglePanel("bodies")`);
+    await p.page.click("#pinList .component-item:nth-child(1) input[type=checkbox]");
+    expect((await p.pins()).visible[0]).toBe(false);
+    // the memory is written a moment after a change (main.ts saveMemory)
+    await p.page.waitForTimeout(800);
+    await p.page.reload();
+    await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && s.run && s.ready && s.complete; })()", undefined, { timeout: 120_000 });
+    await p.page.waitForTimeout(300);
+    const d = await p.pins();
+    expect(d.visible[0], "hidden after the reload").toBe(false);
+    expect(d.pins[0]!.centre, "not drawn").toBeNull();
+    expect(await p.page.isChecked("#pinList .component-item:nth-child(1) input[type=checkbox]")).toBe(false);
+    expect(await p.ev<string>("document.getElementById('info').textContent")).toContain("Pins: 1 (0 of 1 shown)");
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();

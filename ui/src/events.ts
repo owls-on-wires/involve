@@ -94,14 +94,15 @@ export function eventSentence(e: { kind: string; where: string; values: Record<s
   // backlash, on Driven"; its d and force follow as written
   // a closed loop at a singular pose (rung W.4's `loop_singular`, said
   // since rung W.7): its pins and slots (`pins`, joined by `|`) and the
-  // first's body_a (`where`), "the loop closed by coupler_rocker at a
-  // singular pose, on Coupler"; its sigma, bound and least_norm follow
+  // first's body_a (`where`), "coupler_rocker's loop at a singular pose,
+  // on Coupler" (short, so a 360 px row shows it whole: a row keeps a
+  // value on one line and clips it); its sigma, bound and least_norm follow
   if (e.kind === "loop_singular") {
     const p = e.values.pins;
     if (typeof p !== "string" || p === "") return null;
     const names = p.split("|");
-    const list = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]!}`;
-    return `the loop closed by ${list} at a singular pose, on ${e.where}`;
+    const who = names.length === 1 ? `${names[0]!}'s loop` : `the loop of ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]!}`;
+    return `${who} at a singular pose, on ${e.where}`;
   }
   if (e.kind === "coupling_band") {
     const c = e.values.coupling;

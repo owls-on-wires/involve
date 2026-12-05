@@ -93,6 +93,16 @@
 //    plot let go, its coupling_band chosen (its dot where the teeth mesh)
 //    and every panel closed: held as item 9 holds a run.  Item 1's pass
 //    folds the faults run's Couplings section ("none") with every other.
+// 12. A pin (rung W.7, 1.13.0; ground rule 11): the ladder's parallelogram
+//    driven through its flat pose (support.ts parallelogramThrough, its
+//    loop_singular) at the three sizes, both themes: its pin loaded,
+//    Components opened, the Pins section folded and unfolded, its row
+//    pointed at, unticked (its pin gone) and ticked, chosen from its row
+//    and let go, its pin hovered (its tooltip), its two reaction
+//    components plotted and the plot let go, its loop_singular chosen (its
+//    dot at the pin) and every panel closed: held as item 9 holds a run.
+//    Item 1's pass folds the faults run's Pins section ("none") with every
+//    other.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -103,7 +113,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, SAMPLE_ROOT, sampleId, samplesPresent, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, SAMPLE_ROOT, parallelogramThrough, sampleId, samplesPresent, startServer, type Server, shoot } from "./support";
 
 const SHOTS = path.join(OUT, "shell");
 const EXAMPLES = path.join(REPO, "examples");
@@ -1264,6 +1274,110 @@ for (const scheme of ["dark", "light"] as const) {
         expect((await p.ev<any[]>("window.__involve.twistMarks()")).map((m) => m.as)).toEqual(["event"]);
         same(`${label}: twist_slack chosen`, base, await still(p), false);
         await p.shot(`noshift_${w}_${scheme}_sleeve_event`);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: every panel closed`, base, await still(p), false);
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+// Item 12 (rung W.7, 1.13.0): a pin held as item 11 holds a coupling.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on a pin while its row hides, shows and chooses it, its pin hovered, its reaction plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-pin-"));
+      fs.writeFileSync(path.join(dir, "scene.json"), parallelogramThrough());
+      try {
+        // --no-check: its links carry no mesh
+        execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
+      } catch {
+        // its monitors fired: non-zero, the .isim written
+      }
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string }[] };
+        const id = list.runs.find((r) => r.kind !== "scene")?.id ?? "";
+        expect(id, JSON.stringify(list)).not.toBe("");
+        const FRAME = 50;
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}&frame=${FRAME}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        // the pin drawn before the base is taken
+        type P = { pins: { centre: number[] | null }[]; marked: number | null };
+        const pn = (): Promise<P> => p.ev("window.__involve.pins()");
+        const p0 = await pn();
+        expect(p0.pins.length, "the parallelogram's pin").toBe(1);
+        expect(p0.pins[0]!.centre, "drawn").not.toBeNull();
+        const label = `${w} x ${h} ${scheme} (pin)`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        await p.page.click("#secPins");
+        same(`${label}: Pins folded`, base, await still(p));
+        await p.page.click("#secPins");
+        same(`${label}: Pins unfolded`, base, await still(p));
+        await p.page.hover("#pinList .component-item:nth-child(1)");
+        await expect.poll(async () => (await pn()).marked).toBe(0);
+        same(`${label}: its row pointed at`, base, await still(p), false);
+        await p.page.click("#pinList .component-item:nth-child(1) input[type=checkbox]");
+        expect((await pn()).pins[0]!.centre, "hidden").toBeNull();
+        same(`${label}: hidden`, base, await still(p), false);
+        await p.page.click("#pinList .component-item:nth-child(1) input[type=checkbox]");
+        expect((await pn()).pins[0]!.centre, "shown again").not.toBeNull();
+        await p.page.click("#pinList .component-item:nth-child(1) .component-name");
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("pin:0");
+        same(`${label}: chosen from its row`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_pin_chosen`);
+        await p.page.click("#pinList .component-item:nth-child(1) .component-name");
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+        await p.page.hover("#componentsTitle");
+        same(`${label}: let go`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // its pin hovered: its tooltip, the view still
+        const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${(await pn()).pins[0]!.centre!.join(", ")})`);
+        await p.page.mouse.move(at.x, at.y);
+        await p.page.waitForTimeout(150);
+        const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        expect(tip.hidden).toBe(false);
+        expect(tip.text).toContain("pin, ");
+        expect(tip.text).toContain("reaction ");
+        same(`${label}: its pin hovered`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_pin_hover`);
+        await p.page.mouse.move(1, h - 1);
+        for (const q of ["pin_reaction:0:0", "pin_reaction:0:1"]) {
+          await p.page.selectOption("#plotQuantity", q);
+          expect((await p.ev<any>("window.__involve.plot()")).key).toBe(q);
+          same(`${label}: ${q} plotted`, base, await still(p));
+        }
+        await p.shot(`noshift_${w}_${scheme}_pin_plot`);
+        await p.page.selectOption("#plotQuantity", "");
+        same(`${label}: the plot let go`, base, await still(p));
+        // its loop_singular chosen (the picture moves with the frame, by design)
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+        const k = evs.findIndex((t) => t.includes("loop_singular"));
+        expect(k, JSON.stringify(evs)).toBeGreaterThanOrEqual(0);
+        await p.page.locator("#eventList .event-item").nth(k).click();
+        await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+        expect((await p.ev<any>("window.__involve.eventMark()")).drawn.eventDot, "its dot").not.toBeNull();
+        same(`${label}: loop_singular chosen`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_pin_event`);
         await p.ev(`window.__involve.togglePanel("controls")`);
         same(`${label}: every panel closed`, base, await still(p), false);
         expect(p.errors).toEqual([]);

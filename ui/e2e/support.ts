@@ -295,3 +295,33 @@ export async function showView(page: import("@playwright/test").Page, id: keyof 
   if (tap) await page.tap(VIEW_ICON[id]);
   else await page.click(VIEW_ICON[id]);
 }
+
+/** Rung W.7 (1.13.0): the ladder's crank and slider with its pin made a
+ *  slot (the slider's origin held on the rod's line through the rod's end,
+ *  along the rod), as crates/viewer/tests/pins.rs' `slotted` builds it
+ *  (W.4's variant), an eighth of its stroke: the one slot the e2e suite
+ *  runs (no slot scene is a file of the repository). */
+export function slottedCrank(): string {
+  const s = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "crank_slider", "scene.json"), "utf8"));
+  const pin = s.tendons.pins[0];
+  delete s.tendons.pins;
+  s.tendons.slots = [{ name: "rod_slot", body_a: "Slider", point_a: [0, 0, 0], body_b: pin.body_a, line_point: [pin.point_a[0], 0, 0], line_dir: [2, 0, 0], axis: [0, -3, 0] }];
+  s.scenario.duration = s.scenario.duration / 8;
+  s.drives[0].angle = s.drives[0].angle.map(([t, a]: [number, number]) => [t / 8, a / 8]);
+  return JSON.stringify(s, null, 1);
+}
+
+/** Rung W.7: the ladder's parallelogram with its crank turned at a steady
+ *  2 rad/s for a second, through its flat pose at a quarter turn (a change
+ *  point): crates/involve/tests/outputs.rs'
+ *  `a_change_point_is_one_loop_singular_row` variant, whose one
+ *  loop_singular row docs/outputs.md shows. */
+export function parallelogramThrough(): string {
+  const s = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "parallelogram", "scene.json"), "utf8"));
+  s.drives[0].angle = [
+    [0, 0],
+    [1, 2],
+  ];
+  s.scenario.duration = 1;
+  return JSON.stringify(s, null, 1);
+}

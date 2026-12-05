@@ -256,7 +256,7 @@ describe("a loop's event (loop_singular, rung W.7)", () => {
   });
 
   it("reads as a sentence: the loop's pins at a singular pose, on its body; its sigma and bound after", () => {
-    expect(eventLine("781 ms", loop)).toBe(`781 ms  loop_singular  ${p0.body_a}: the loop closed by ${p0.name} at a singular pose, on ${p0.body_a}, ${eventValueWords("sigma", 0.00303319, "loop_singular")}, ${eventValueWords("bound", 0.00304709, "loop_singular")}, ${eventValueWords("least_norm", "False", "loop_singular")}`);
-    expect(eventLine("1 s", { ...loop, values: { pins: "a|b|c" } })).toContain("the loop closed by a, b and c at a singular pose");
+    expect(eventLine("781 ms", loop)).toBe(`781 ms  loop_singular  ${p0.body_a}: ${p0.name}'s loop at a singular pose, on ${p0.body_a}, ${eventValueWords("sigma", 0.00303319, "loop_singular")}, ${eventValueWords("bound", 0.00304709, "loop_singular")}, ${eventValueWords("least_norm", "False", "loop_singular")}`);
+    expect(eventLine("1 s", { ...loop, values: { pins: "a|b|c" } })).toContain("the loop of a, b and c at a singular pose");
   });
 });

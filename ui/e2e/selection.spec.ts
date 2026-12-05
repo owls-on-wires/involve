@@ -72,7 +72,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot, showView } from "./support";
+import { BINARY, OUT, REPO, parallelogramThrough, startServer, type Server, shoot, showView } from "./support";
 import { parseCsv } from "../src/export";
 import { DOUBLE_MS } from "../src/keys";
 import { PALETTES, cordMarks, type LineMark } from "../src/theme";
@@ -90,18 +90,23 @@ const RELAY = path.join(REPO, "ui", "e2e", "fixtures", "relay.iscene");
 /** Rung U.7: the ladder's gear train and its backlash pair. */
 const TRAIN = path.join(REPO, "tests", "ladders", "coupling_train", "scene.json");
 const BACKLASH = path.join(REPO, "tests", "ladders", "coupling_backlash", "scene.json");
+/** Rung W.7: the ladder's four-bar, and its parallelogram driven through
+ *  its flat pose (support.ts parallelogramThrough: its loop_singular). */
+const FOURBAR = path.join(REPO, "tests", "ladders", "fourbar", "scene.json");
 
 test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { run: "", travel: "", faults: "", scene: "", named: "", relay: "", train: "", backlash: "" };
+const ids = { run: "", travel: "", faults: "", scene: "", named: "", relay: "", train: "", backlash: "", fourbar: "", flat: "" };
 
 test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-selection-"));
-  for (const d of ["run", "travel", "faults", "alone", "relay", "train", "backlash"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["run", "travel", "faults", "alone", "relay", "train", "backlash", "fourbar", "flat"]) fs.mkdirSync(path.join(tmp, d));
+  fs.copyFileSync(FOURBAR, path.join(tmp, "fourbar", "scene.json"));
+  fs.writeFileSync(path.join(tmp, "flat", "scene.json"), parallelogramThrough());
   fs.copyFileSync(TRAIN, path.join(tmp, "train", "scene.json"));
   fs.copyFileSync(BACKLASH, path.join(tmp, "backlash", "scene.json"));
   fs.copyFileSync(RELAY, path.join(tmp, "relay", "relay.iscene"));
@@ -126,7 +131,7 @@ test.beforeAll(async () => {
   const shared = [...named.bodies.map((b: { name: string }) => b.name), ...named.tendons.cables.map((c: { name: string }) => c.name)] as string[];
   named.tendons.springs = shared.map((n, i) => ({ name: n, body_a: fixed, point_a: [0, 0, 0], point_b: [0, 0, 0.01 * (i + 1)], stiffness: 1, rest_length: 0.01 * (i + 1) }));
   fs.writeFileSync(path.join(tmp, "named", "scene.json"), JSON.stringify(named, null, 1));
-  for (const f of [path.join(tmp, "run", "scene.json"), path.join(tmp, "travel", "scene.json"), path.join(tmp, "faults", "faults.iscene"), path.join(tmp, "named", "scene.json"), path.join(tmp, "relay", "relay.iscene"), path.join(tmp, "train", "scene.json"), path.join(tmp, "backlash", "scene.json")]) {
+  for (const f of [path.join(tmp, "run", "scene.json"), path.join(tmp, "travel", "scene.json"), path.join(tmp, "faults", "faults.iscene"), path.join(tmp, "named", "scene.json"), path.join(tmp, "relay", "relay.iscene"), path.join(tmp, "train", "scene.json"), path.join(tmp, "backlash", "scene.json"), path.join(tmp, "fourbar", "scene.json"), path.join(tmp, "flat", "scene.json")]) {
     try {
       execFileSync(BINARY, ["run", "--no-check", f], { stdio: "ignore" });
     } catch {
@@ -135,7 +140,7 @@ test.beforeAll(async () => {
   }
   server = await startServer([tmp]);
   const list = (await (await fetch(server.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
-  for (const k of ["run", "travel", "faults", "named", "relay", "train", "backlash"] as const) ids[k] = list.runs.find((r) => r.path.startsWith(`${k}/`) && r.kind !== "scene")?.id ?? "";
+  for (const k of ["run", "travel", "faults", "named", "relay", "train", "backlash", "fourbar", "flat"] as const) ids[k] = list.runs.find((r) => r.path.startsWith(`${k}/`) && r.kind !== "scene")?.id ?? "";
   ids.scene = list.runs.find((r) => r.path.startsWith("alone/"))?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -1929,6 +1934,85 @@ test("a coupling is selected from the view, its row and its event's Frame: marke
     expect(s.sections.coupling, "its section unfolded").toBe(true);
     expect((await drawn()).mark?.index).toBe(0);
     await p.shot("coupling-event-selected");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+// Rung W.7 (1.13.0): a pin, the spring's peer, selected as a spring is: by
+// a click on its pin in the view, a click on its row's name, or its
+// loop_singular event's Frame; marked (a see-through pin about it over
+// everything in the selection's colour, measured on the pin's colour as a
+// spring's sleeve is on its coil: theme.ts cordMarks), its row selected
+// and revealed, read out on the card (its reaction's size and components),
+// its reaction's first component the plot's quantity; a second click lets
+// it go; nothing moves the view.  On the ladder's four-bar and the
+// parallelogram through its flat pose.
+test("a pin is selected from the view, its row and its event's Frame: marked, its row selected, read out and plotted, the view still", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.fourbar, 60);
+    const fourbar = JSON.parse(fs.readFileSync(FOURBAR, "utf8"));
+    await p.ev("window.__involve.focus(0.035, 0, 0.025, 0.15)");
+    await p.frames();
+    type Drawn = { pins: { name: string; centre: number[] | null }[]; mark: { index: number; colour: string; opacity: number; chosen: string; centre: number[] } | null };
+    const drawn = (): Promise<Drawn> => p.ev("window.__involve.pins()");
+    const name = fourbar.tendons.pins[0].name as string;
+    const at = await p.ev<Pt>(`window.__involve.toClient(${(await drawn()).pins[0]!.centre!.join(", ")})`);
+    const still = await p.still();
+    // from the view
+    await p.click(at);
+    let s = await p.sel();
+    expect(s.key, "a click on its pin").toBe("pin:0");
+    expect(s.name).toBe(name);
+    expect(s.rows.pin[0], "its row selected").toBe(true);
+    expect(s.sections.pin).toBe(true);
+    const m = (await drawn()).mark!;
+    expect(m.index).toBe(0);
+    expect(m.centre, "the mark about the pin").toEqual((await drawn()).pins[0]!.centre);
+    const want = cordMarks(PALETTES.dark, PALETTES.dark.pin, "tube").selection;
+    expect({ colour: m.colour, opacity: m.opacity, chosen: m.chosen }, "marked in the selection's colour").toEqual(want);
+    const ro = await p.readout();
+    console.log(`selected ${name}: ${ro}`);
+    expect(ro).toContain(`${name} (pin)`);
+    expect(ro).toMatch(/reaction on Coupler: -?[\d.]+ m?N/);
+    expect(ro).toMatch(/along \(0, 0, 1\)/);
+    const plot = await p.ev<any>("window.__involve.plot()");
+    expect(plot.key, "the plot's quantity its reaction's first component").toBe("pin_reaction:0:0");
+    expect(await p.still(), "the view did not move").toEqual(still);
+    await p.shot("pin-selected");
+    // a second click lets it go
+    await p.click(at);
+    s = await p.sel();
+    expect(s.key).toBe("");
+    expect((await drawn()).mark).toBeNull();
+    // from its row
+    await showView(p.page, "bodies");
+    await p.page.locator("#pinList .component-name").nth(0).click();
+    await p.frames();
+    s = await p.sel();
+    expect(s.key, "a click on its row").toBe("pin:0");
+    expect((await drawn()).mark?.index).toBe(0);
+    expect(await p.page.locator("#pinList .component-name").nth(0).getAttribute("aria-pressed")).toBe("true");
+    await p.shot("pin-row-selected");
+    // its event's Frame (the parallelogram through its flat pose)
+    await p.open(ids.flat);
+    await showView(p.page, "controls");
+    const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+    const e = evs.findIndex((t) => t.includes("loop_singular"));
+    expect(e, `loop_singular among ${evs.length} events`).toBeGreaterThanOrEqual(0);
+    await p.page.locator("#eventList .event-item").nth(e).click();
+    await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+    expect((await p.sel()).key, "choosing the event selects nothing").toBe("");
+    await p.page.click("#eventFrame");
+    await p.frames();
+    s = await p.sel();
+    console.log(`loop_singular: Frame selected ${s.key} (${s.name})`);
+    expect(s.key).toBe("pin:0");
+    expect(s.sections.pin, "its section unfolded").toBe(true);
+    expect((await drawn()).mark?.index).toBe(0);
+    await p.shot("pin-event-selected");
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();

@@ -32,6 +32,15 @@
 // both ways.  On the ladder's gear train
 // (tests/ladders/coupling_train/scene.json), run.
 //
+// Rung W.7 (1.13.0): `/api/nodes?pins=1` reports the pins and the slots,
+// two lists of named objects (each only in a scene with one), the
+// spring's peer: one Pins section after the Couplings (so after Springs),
+// the pins' rows then the slots' (`slots` a kind listed in the pins'
+// section, components.ts LISTED_IN), a row each with show and hide, the
+// hover tied both ways.  On the ladder's four-bar
+// (tests/ladders/fourbar/scene.json), run, and the slotted crank
+// (support.ts slottedCrank) as a scene alone.
+//
 // The root holds the spring fixture (fixtures/spring.json: two springs) as
 // a scene alone and run, and the shipped faults example run (cords, no
 // spring: its Springs section counts 0), and the colour fixture run
@@ -41,11 +50,11 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, slottedCrank, startServer, type Server, shoot } from "./support";
 import { PALETTES, colourWords, type ColourUse } from "../src/theme";
 // the kinds the column lists through another's rows (rung J.7), read from
 // the module that lists them
-import { CARRIED, carriedBy } from "../src/components";
+import { CARRIED, carriedBy, listedIn } from "../src/components";
 
 const SHOTS = path.join(OUT, "components");
 const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
@@ -56,18 +65,29 @@ const TWIST = path.join(REPO, "tests", "ladders", "twist_stroke", "scene.json");
 const SLEEVE = path.join(REPO, "tests", "ladders", "sleeve_bunch", "scene.json");
 /** Rung U.7: the ladder's gear train, two couplings over three gears. */
 const TRAIN = path.join(REPO, "tests", "ladders", "coupling_train", "scene.json");
+/** Rung W.7: the ladder's four-bar, one pin closing its loop. */
+const FOURBAR = path.join(REPO, "tests", "ladders", "fourbar", "scene.json");
 
 test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "", train: "" };
+const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "", train: "", fourbar: "", slot: "" };
 
 test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-components-"));
-  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve", "train"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve", "train", "fourbar", "slot"]) fs.mkdirSync(path.join(tmp, d));
+  fs.copyFileSync(FOURBAR, path.join(tmp, "fourbar", "scene.json"));
+  try {
+    // --no-check: the ladder's links carry no mesh
+    execFileSync(BINARY, ["run", path.join(tmp, "fourbar", "scene.json"), "--no-check"], { stdio: "ignore" });
+  } catch {
+    // a run whose monitors fired exits non-zero and still writes its .isim
+  }
+  // the slotted crank as a scene alone (its slot listed beside the pins)
+  fs.writeFileSync(path.join(tmp, "slot", "scene.json"), slottedCrank());
   fs.copyFileSync(TRAIN, path.join(tmp, "train", "scene.json"));
   try {
     // --no-check: the ladder's gears carry no mesh
@@ -105,6 +125,8 @@ test.beforeAll(async () => {
   ids.twist = list.runs.find((r) => r.path.startsWith("twist/") && r.kind !== "scene")?.id ?? "";
   ids.sleeve = list.runs.find((r) => r.path.startsWith("sleeve/") && r.kind !== "scene")?.id ?? "";
   ids.train = list.runs.find((r) => r.path.startsWith("train/") && r.kind !== "scene")?.id ?? "";
+  ids.fourbar = list.runs.find((r) => r.path.startsWith("fourbar/") && r.kind !== "scene")?.id ?? "";
+  ids.slot = list.runs.find((r) => r.path.startsWith("slot/"))?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -251,7 +273,7 @@ function kindsOf(answers: Record<string, unknown>[]): Map<string, string[]> {
 
 const title = (kind: string): string => kind.charAt(0).toUpperCase() + kind.slice(1);
 
-for (const which of ["scene", "run", "faults", "colour", "twist", "train"] as const) {
+for (const which of ["scene", "run", "faults", "colour", "twist", "train", "fourbar", "slot"] as const) {
   test(`the column lists every kind the server reports, a row an element: ${which}`, async ({ browser }) => {
     const id = ids[which];
     const q = `run=${encodeURIComponent(id)}`;
@@ -259,15 +281,19 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train"] as co
     // rung J.7: with the twisted segments (`twists=1`), a kind of its own
     // in the answers, carried by the cords
     // rung U.7: and the couplings (`couplings=1`), a kind of their own
-    const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1&couplings=1`)).json()) as Record<string, unknown>;
+    // rung W.7: and the pins and slots (`pins=1`), each only in a scene with one
+    const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1&couplings=1&pins=1`)).json()) as Record<string, unknown>;
     const kinds = kindsOf([run, nodes]);
     expect(kinds.has("couplings"), `${which}: the answers report the couplings (none or some)`).toBe(true);
     if (which === "train") expect(kinds.get("couplings"), "the train's couplings").toEqual(JSON.parse(fs.readFileSync(TRAIN, "utf8")).tendons.couplings.map((c: { name: string }) => c.name));
+    if (which === "fourbar") expect(kinds.get("pins"), "the four-bar's pin").toEqual(JSON.parse(fs.readFileSync(FOURBAR, "utf8")).tendons.pins.map((x: { name: string }) => x.name));
+    if (which === "slot") expect(kinds.get("slots"), "the slotted crank's slot").toEqual(["rod_slot"]);
+    expect(kinds.has("pins") || kinds.has("slots"), `${which}: pins or slots reported only in a scene with one`).toBe(which === "fourbar" || which === "slot");
     expect(kinds.has("twists"), `${which}: the answers report the twisted segments (none or some)`).toBe(true);
     if (which === "twist") expect(kinds.get("twists"), "the stroke's twisted segment").toEqual(["sleeve:0"]);
     // the derivation finds something: the summary's bodies at least
     expect(kinds.get("bodies")?.length, "the bodies the summary reports").toBeGreaterThan(0);
-    if (which !== "faults" && which !== "twist" && which !== "train") expect(kinds.get("springs")?.length, "the fixture's springs").toBeGreaterThan(0);
+    if (which !== "faults" && which !== "twist" && which !== "train" && which !== "fourbar" && which !== "slot") expect(kinds.get("springs")?.length, "the fixture's springs").toBeGreaterThan(0);
     const p = await Page.make(browser);
     await p.open(id);
     const column = await p.column();
@@ -282,10 +308,21 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train"] as co
         for (const el of nodes[kind] as Record<string, unknown>[]) expect(carrier.names, `${which}: ${String(el.name)} carried by the ${by} row "${String(el[field])}"`).toContain(el[field]);
         continue;
       }
+      // a kind listed in another's section (rung W.7: the slots in the
+      // Pins section): its rows after that kind's own, in order
+      const into = listedIn(kind);
+      if (into !== null) {
+        expect(column.find((c) => c.title === title(kind)), `${which}: ${kind} listed in ${into}, no section of its own`).toBeUndefined();
+        const host = column.find((c) => c.title === title(into))!;
+        expect(host.names.slice(host.names.length - names.length), `${which}: ${kind}' rows after the ${into}' in their section`).toEqual(names);
+        continue;
+      }
+      // and a kind's own section holds the kinds listed in it after its rows
+      const withListed = [...names, ...[...kinds].filter(([k]) => listedIn(k) === kind).flatMap(([, n]) => n)];
       const s = column.find((c) => c.title === title(kind));
       expect(s, `${which}: a section "${title(kind)}" for the ${names.length} ${kind} the server reports (${names.join(", ")}); the column has ${column.map((c) => `"${c.title}"`).join(", ")}`).toBeDefined();
-      expect(s!.count, `${which}: ${kind}' count`).toBe(String(names.length));
-      expect(s!.names, `${which}: ${kind}' rows, one an element, in order`).toEqual(names);
+      expect(s!.count, `${which}: ${kind}' count`).toBe(String(withListed.length));
+      expect(s!.names, `${which}: ${kind}' rows, one an element, in order`).toEqual(withListed);
     }
     // rung F.9: each row names its colour where it names its kind, from
     // the server's colours (`looks=1`) and the theme's palette: a body's
@@ -302,6 +339,8 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train"] as co
       springList: lnodes.springs.map((sp) => (sp.color ? { colour: sp.color, source: "scene" } : { colour: pal.spring, source: "viewer" })),
       // rung U.7: a coupling in the theme's brass, the viewer's
       couplingList: ((nodes.couplings as unknown[]) ?? []).map(() => ({ colour: pal.coupling, source: "viewer" })),
+      // rung W.7: a pin or slot in the theme's pin colour, the viewer's
+      pinList: [...((nodes.pins as unknown[]) ?? []), ...((nodes.slots as unknown[]) ?? [])].map(() => ({ colour: pal.pin, source: "viewer" })),
     };
     const rows = (await p.ev<any>("window.__involve.colours()")).rows as Record<string, { colour: string; source: string; words: string; name: string }[]>;
     for (const [list, uses] of Object.entries(want)) {
@@ -618,6 +657,86 @@ for (const [w, h] of [
     if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
     await p.page.mouse.move(2, h - 2);
     await expect.poll(async () => (await couplings(p)).marked).toBeNull();
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+    await p.close();
+  });
+}
+
+// ---- the pins' rows (rung W.7, 1.13.0) ---------------------------------------
+//
+// A pin's row, as a spring's: its title says what it is; its box shows and
+// hides its drawn pin (not drawn, not picked); the pointer on a row marks
+// its pin (drawn in the mark's colour) and the pointer on its pin marks its
+// row; the card counts the pins shown.  On the ladder's four-bar, at 1400 x
+// 900 and 360 x 740, screenshots in both themes.
+type PinsDrawn = { pins: { name: string; centre: number[] | null; colour: string | null }[]; marked: number | null; visible: boolean[]; rows: string[] };
+const pinsNow = (p: Page): Promise<PinsDrawn> => p.ev("window.__involve.pins()");
+const prow = (k: number): string => `#pinList .component-item:nth-child(${k + 1})`;
+
+for (const [w, h] of [
+  [1400, 900],
+  [360, 740],
+] as const) {
+  test(`a pin's row shows and hides it, and its hover marks its pin and its pin's its row, ${w} x ${h}`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    await p.open(ids.fourbar);
+    const scene = JSON.parse(fs.readFileSync(FOURBAR, "utf8"));
+    // the camera on the linkage: the ladder's frame holds a far anchor
+    await p.ev(`window.__involve.focus(0.035, 0, 0.025, ${w < 600 ? 0.3 : 0.15})`);
+    const d0 = await pinsNow(p);
+    const names = d0.pins.map((x) => x.name);
+    expect(names).toEqual(scene.tendons.pins.map((x: { name: string }) => x.name));
+    expect(d0.rows.length, "a row a pin").toBe(names.length);
+    const card = (): Promise<string> => p.ev("document.getElementById('info').textContent");
+    expect(await card()).toContain(`Pins: ${names.length}`);
+    await p.shot(`pins-${w}`);
+    for (const [k, name] of names.entries()) {
+      const title = await p.page.getAttribute(`${prow(k)} .component-name`, "title");
+      expect(title, `${name}'s row title`).toMatch(new RegExp(`^${name}: pin joining `));
+      const plain = await p.ev<string>(`getComputedStyle(document.querySelector(${JSON.stringify(prow(k))})).backgroundColor`);
+      const before = (await pinsNow(p)).pins[k]!.colour;
+      await p.page.hover(prow(k));
+      await expect.poll(async () => (await pinsNow(p)).marked, { message: `${name}: its row pointed at marks it` }).toBe(k);
+      const m = await pinsNow(p);
+      expect(m.rows[k]).toContain("hovered");
+      expect(m.rows.filter((r) => r.includes("hovered")).length).toBe(1);
+      expect(m.pins[k]!.colour, `${name}: drawn in the mark's colour`).not.toBe(before);
+      expect(await p.ev<string>(`getComputedStyle(document.querySelector(${JSON.stringify(prow(k))})).backgroundColor`), `${name}: its row drawn marked`).not.toBe(plain);
+      await p.shot(`pin-row-hover-${w}-${name}`);
+      // its box hides it: not drawn, not picked, counted; and shows it again
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${m.pins[k]!.centre!.join(", ")})`);
+      await p.page.click(`${prow(k)} input[type=checkbox]`);
+      const hidden = await pinsNow(p);
+      expect(hidden.visible[k], `${name} hidden`).toBe(false);
+      expect(hidden.pins[k]!.centre, `${name}: not drawn while hidden`).toBeNull();
+      expect(await card()).toContain(`Pins: ${names.length} (${names.length - 1} of ${names.length} shown)`);
+      if (w === 1400) {
+        const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+        expect(pick.pin, `${name}: not picked while hidden`).not.toBe(k);
+        await p.shot(`pin-hidden-${w}-${name}`);
+      }
+      await p.page.click(`${prow(k)} input[type=checkbox]`);
+      expect((await pinsNow(p)).visible[k]).toBe(true);
+      expect((await pinsNow(p)).pins[k]!.centre).not.toBeNull();
+      await p.page.mouse.move(2, h - 2);
+      await expect.poll(async () => (await pinsNow(p)).marked, { message: `${name}: the pointer off its row` }).toBeNull();
+    }
+    // the other way: the pointer on its pin marks its row (at 360 px the
+    // column, which covers the view, closed first, as the springs' test does)
+    if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
+    for (const [k, name] of names.entries()) {
+      const d = await pinsNow(p);
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${d.pins[k]!.centre!.join(", ")})`);
+      await p.page.mouse.move(at.x, at.y);
+      await expect.poll(async () => (await pinsNow(p)).marked, { message: `${name}: the pointer on its pin marks it` }).toBe(k);
+      const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+      expect(pick.pin, `${name} under the pointer`).toBe(k);
+      expect((await pinsNow(p)).rows[k], `${name}: its row marked from the view`).toContain("hovered");
+      await p.shot(`pin-view-hover-${w}-${name}`);
+    }
+    if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
+    await p.page.mouse.move(2, h - 2);
+    await expect.poll(async () => (await pinsNow(p)).marked).toBeNull();
     expect(p.errors, p.errors.join("\n")).toEqual([]);
     await p.close();
   });

@@ -32,7 +32,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, startServer, unzip, type Server, shoot, showView } from "./support";
+import { BINARY, Npz, OUT, REPO, slottedCrank, startServer, unzip, type Server, shoot, showView } from "./support";
 import { parseCsv } from "../src/export";
 
 const SHOTS = path.join(OUT, "export");
@@ -49,6 +49,11 @@ const SLEEVE_SCENE = path.join(REPO, "tests", "ladders", "sleeve_bunch", "scene.
  *  force), as a run. */
 const HOIST = "0/hoist/hoist.isim";
 const HOIST_SCENE = path.join(REPO, "tests", "ladders", "coupling_hoist", "scene.json");
+/** Rung W.7: the ladder's four-bar (a pin) and the slotted crank (a slot,
+ *  support.ts slottedCrank), as runs. */
+const FOURBAR = "0/fourbar/fourbar.isim";
+const FOURBAR_SCENE = path.join(REPO, "tests", "ladders", "fourbar", "scene.json");
+const SLOT = "0/slot/slot.isim";
 /** float32's relative rounding: the frames' X are float32. */
 const F32 = 2 ** -24;
 
@@ -111,6 +116,20 @@ test.beforeAll(async () => {
     execFileSync(BINARY, ["run", path.join(tmp, "hoist", "scene.json"), "--no-check", "--out", path.join(tmp, "hoist", "hoist.isim")], { stdio: "ignore" });
   } catch {
     // its events fired
+  }
+  // rung W.7: the four-bar's pin and the slotted crank's slot
+  // (--no-check: their links carry no mesh)
+  for (const [d, text] of [
+    ["fourbar", fs.readFileSync(FOURBAR_SCENE, "utf8")],
+    ["slot", slottedCrank()],
+  ] as const) {
+    fs.mkdirSync(path.join(tmp, d));
+    fs.writeFileSync(path.join(tmp, d, "scene.json"), text);
+    try {
+      execFileSync(BINARY, ["run", path.join(tmp, d, "scene.json"), "--no-check", "--out", path.join(tmp, d, `${d}.isim`)], { stdio: "ignore" });
+    } catch {
+      // its events fired
+    }
   }
   server = await startServer([tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -1000,6 +1019,65 @@ test("a coupling's force or torque, d and loss plotted, and in the CSV equal to 
     const head = parseCsv(ro.bytes.toString("utf8"))[0]!;
     console.log(`read-out table, ${names[1]} chosen: ${head.join(" | ")}`);
     expect(head.slice(-3)).toEqual([`${names[1]}: coupling ${slide(1) ? "force (N)" : "torque (N m)"}`, `${names[1]}: coupling d (${slide(1) ? "mm" : "deg"})`, `${names[1]}: coupling loss (J)`]);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+// Rung W.7 (1.13.0): a pin's reaction along each of its two normals and a
+// slot's along its one are plotted and exported, equal to tendon.npz's
+// pin_reaction and slot_reaction number for number (the float64 the file
+// holds, in N), and the pin's selection carries its components in the
+// read-out table.  On the ladder's four-bar and the slotted crank.
+test("a pin's and a slot's reaction plotted, and in the CSV equal to tendon.npz's pin_reaction and slot_reaction", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    const near = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(Math.abs(b) * 1e-12, 1e-300);
+    for (const [run, array, cols] of [
+      [FOURBAR, "pin_reaction", 2],
+      [SLOT, "slot_reaction", 1],
+    ] as const) {
+      const s = await p.open(run, 20);
+      const n = s.frames;
+      const { tendon } = files(run);
+      const meta = tendon.meta() as { pins?: { name: string; normals: number[][] }[]; slots?: { name: string; normals: number[][] }[] };
+      const entry = (array === "pin_reaction" ? meta.pins : meta.slots)![0]!;
+      const col = tendon.num(array);
+      expect(col.length).toBe(n * cols);
+      const opts = (await p.ev<any>("window.__involve.plot()")).options as { key: string; label: string }[];
+      await showView(p.page, "controls");
+      // the export's controls open (a reload of the page keeps them as left)
+      if (!(await p.page.isVisible("#tableWhat"))) await p.page.click("#exportToggle");
+      for (let c = 0; c < cols; c++) {
+        const key = array === "pin_reaction" ? `pin_reaction:0:${c}` : "slot_reaction:0";
+        const along = array === "pin_reaction" ? `pin reaction along (${entry.normals[c]!.map((v) => Number(v.toFixed(3)) + 0).join(", ")})` : "slot reaction along its normal";
+        expect(opts.find((o) => o.key === key)?.label, key).toBe(`plot ${entry.name}: ${along}, N`);
+        await p.page.selectOption("#plotQuantity", key);
+        await p.frames();
+        const plot = await p.ev<any>("window.__involve.plot()");
+        expect(plot.key).toBe(key);
+        for (let f = 0; f < n; f++) expect(near(plot.values[f], col[f * cols + c]!), `${key} f${f}: ${plot.values[f]} against ${col[f * cols + c]}`).toBe(true);
+        await p.page.selectOption("#tableWhat", "plot");
+        const t = await saved(p, "#saveTable");
+        const rows = parseCsv(t.bytes.toString("utf8"));
+        expect(rows[0]!.slice(1)).toEqual(["frame", `${entry.name}: ${along} (N)`]);
+        expect(rows.length).toBe(n + 1);
+        for (let f = 0; f < n; f++) expect(near(Number(rows[f + 1]![2]), col[f * cols + c]!), `csv ${key} f${f}: ${rows[f + 1]![2]} against ${col[f * cols + c]}`).toBe(true);
+        console.log(`${key}: ${col[c]!.toPrecision(6)} to ${col[(n - 1) * cols + c]!.toPrecision(6)} N over ${n} frames, ${n} values number for number; ${t.name}`);
+        await p.shot(`${array}-${c}-plot`);
+      }
+      // the pin selected: the read-out table carries its components
+      await p.ev("window.__involve.choose('pin', 0)");
+      await p.page.selectOption("#tableWhat", "readout");
+      const ro = await saved(p, "#saveTable");
+      const head = parseCsv(ro.bytes.toString("utf8"))[0]!;
+      console.log(`read-out table, ${entry.name} chosen: ${head.join(" | ")}`);
+      expect(head.slice(-cols)).toEqual(
+        array === "pin_reaction" ? entry.normals.map((nv) => `${entry.name}: pin reaction along (${nv.map((v) => Number(v.toFixed(3)) + 0).join(", ")}) (N)`) : [`${entry.name}: slot reaction along its normal (N)`],
+      );
+      await p.ev("window.__involve.choose(null)");
+    }
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();
