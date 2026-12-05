@@ -1713,13 +1713,18 @@ fn a_change_point_is_one_loop_singular_row() {
 /// frames; events.csv still has its one `loop_singular` row, on Link2
 /// naming the jaw's pin, between two frames (the second never reached), and
 /// the row is the same, to the byte, as the run's at an output rate of
-/// 400 (whose frames are on the same clock steps): the spell is the step's,
-/// not the frame's.
+/// 1000, whose frame on the spell's own step (t = 0.869 s) is written
+/// before the step fails (at 0.8696 s), so one row comes through the
+/// closing call and the other through the frame's path: the spell is the
+/// step's, not the frame's.  (Rung W.9, W.4's verifier's minor note 4: at
+/// 400 the run failed before its 0.870 s frame, so both rows came through
+/// the closing call; the summary's frame count now holds the fine run to
+/// the frame path.)
 #[test]
 fn a_spell_found_after_the_last_frame_is_written_when_the_run_fails() {
     const TABLE: &str = r#""angle": [[0, 0], [1, 0], [2, 0.0022773890159075052], [3, 0.0022773890159075052], [4, 0.002848093713929956], [5, 0.002848093713929956]]"#;
     const COARSE: u32 = 10;
-    const FINE: u32 = 400;
+    const FINE: u32 = 1000;
     // how far past the straight pose the table drives the jaw, a share of its travel there
     const PAST: f64 = 1.15;
     let root = involve_testkit::repo_root();
@@ -1778,8 +1783,13 @@ fn a_spell_found_after_the_last_frame_is_written_when_the_run_fails() {
         "{coarse}"
     );
     assert!(summary.contains("loop_singular x 1"), "{summary}");
-    let (fine, _) = row(FINE);
+    let (fine, fine_summary) = row(FINE);
     println!("rate {FINE}: {fine}");
+    // at the fine rate the run reached the frame on the spell's own step
+    // (frames 0, 1/FINE, ..., t: t FINE + 1 of them), so its row came
+    // through the frame's path, not the closing call's
+    let frames = format!(" {} frames", (t * f64::from(FINE)).round() + 1.0);
+    assert!(fine_summary.contains(&frames), "{frames}: {fine_summary}");
     assert_eq!(coarse, fine);
     let _ = std::fs::remove_dir_all(&out);
 }
