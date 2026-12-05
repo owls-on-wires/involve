@@ -343,8 +343,16 @@ fn planar(lp: &Loop, bodies: &[Body], tree: &Tree, joints: &Joints) -> Result<()
             Joint::Hinge => (norm(cross(u, lp.n)).asin(), "hinge"),
             Joint::Slide => (dot(u, lp.n).abs().asin(), "slide"),
             Joint::Fixed => continue,
-            // a screw turns as it travels along its axis: no planar loop's joint (rung X.3)
-            Joint::Screw(_) => (f64::INFINITY, "screw"),
+            // a screw turns as it travels along its axis: no planar loop's joint (rung X.3),
+            // named as a spatial joint, with no angle (rung X.4, X.3's verifier's note 5: its
+            // message read "inf rad off the loop's axis", a sentinel)
+            Joint::Screw(_) => {
+                return Err(refuse(format!(
+                    "body {}'s screw (its axis {u:?}), which travels along its axis as it turns \
+                     about it, a spatial joint",
+                    bodies[body].name
+                )));
+            }
         };
         if !(off <= tol) {
             return Err(refuse(format!(
@@ -664,6 +672,29 @@ pub(crate) mod tests {
             msg.starts_with("tendons.pins[0](knee): expected a planar loop")
                 && msg.contains("body Rocker's hinge axis")
                 && msg.contains("waits for a later batch (more joints)"),
+            "{msg}"
+        );
+    }
+
+    /// A screw on a loop's chain is refused as a spatial joint, by name and
+    /// with no angle (rung X.4, X.3's verifier's note 5): the rocker a screw
+    /// about the pin's own axis.
+    #[test]
+    fn a_screw_in_a_loop_is_refused_as_a_spatial_joint() {
+        let msg = refused(&|t| {
+            t.replacen(r#""involve_scene": 9"#, r#""involve_scene": 10"#, 1)
+                .replacen(
+                    r#""name": "Rocker", "kind": "hinge","#,
+                    r#""name": "Rocker", "kind": "screw", "pitch": 0.002, "hand": "right","#,
+                    1,
+                )
+        });
+        println!("{msg}");
+        assert!(
+            msg.starts_with("tendons.pins[0](knee): expected a planar loop")
+                && msg.contains("found body Rocker's screw (its axis [")
+                && msg.contains("a spatial joint: a spatial loop")
+                && !msg.contains("inf"),
             "{msg}"
         );
     }
