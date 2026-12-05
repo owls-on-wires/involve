@@ -342,6 +342,11 @@ fn edit(doc: &mut Json, path: &[Step], value: &Value, names: &[String]) {
 /// (1.9.0) the ladder's twist scenes alone (`/api/nodes?twists=1` lays
 /// each) and its packed `twist_statics` run (`examples/ladders/`, an
 /// `.isim` Involve wrote), whose `tendon.npz` answers `/api/turns?twists=1`.
+/// Since rung W.6 (1.13.0) the ladder's loop scenes alone (`fourbar`,
+/// `crank_slider`, `parallelogram`, `scissor_lift`, `toggle_clamp`:
+/// `/api/nodes?pins=1` answers each one's pins) and its packed `fourbar`
+/// run, whose `tendon.npz` answers `/api/turns?pins=1` (`pin_reaction`,
+/// `meta.pins`' `{name, normals}` entries).
 #[must_use]
 pub fn app_root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -374,9 +379,13 @@ pub fn app_root() -> &'static Path {
             for e in rd.flatten() {
                 let scene = e.path().join("scene.json");
                 let name = e.file_name();
-                // rung J.5 (1.9.0): and the twists' scenes
+                // rung J.5 (1.9.0): and the twists' scenes; rung W.6
+                // (1.13.0): and the loops'
                 let n = name.to_string_lossy();
-                if (n.starts_with("spring_") || n.starts_with("twist_")) && scene.is_file() {
+                let looped = LOOP_CASES.contains(&n.as_ref());
+                if (n.starts_with("spring_") || n.starts_with("twist_") || looped)
+                    && scene.is_file()
+                {
                     let dst = root.join(&name);
                     let _ = std::fs::create_dir_all(&dst);
                     let _ = std::fs::copy(&scene, dst.join("scene.json"));
@@ -388,9 +397,24 @@ pub fn app_root() -> &'static Path {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/ladders/twist_statics.isim"),
             root.join("twist_statics.isim"),
         );
+        // a looped run (rung W.6): the packed ladder four-bar, a container
+        let _ = std::fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/ladders/fourbar.isim"),
+            root.join("fourbar.isim"),
+        );
         root
     })
 }
+
+/// The ladder's loop cases (rung W.1, 1.13.0), whose scenes alone
+/// [`app_root`] holds since rung W.6: each closes a loop by a pin.
+const LOOP_CASES: [&str; 5] = [
+    "fourbar",
+    "crank_slider",
+    "parallelogram",
+    "scissor_lift",
+    "toggle_clamp",
+];
 
 /// The viewer's state over [`app_root`], with the run ids its listing
 /// gives.

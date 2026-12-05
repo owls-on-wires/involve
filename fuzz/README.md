@@ -21,7 +21,7 @@ it belongs to**, not only here.
 | `container_parts` | the manifest (`involve.json`) and `check_member_name` | arbitrary bytes |
 | `npz` | `Npz` (every member's header and array), `TrajectoryView`, each display field, frame chunks (the IVF1 encoder); the same bytes as a `tendon.npz`'s turns (`/api/turns`, rung N.3) and joints (`&joints=1`, rung N.6) against the faults smoke scene, and its springs' series (`&springs=1`, rung F.4) against the faults scene and the smoke spring run's | arbitrary bytes |
 | `events_csv` | `csv_rows`, `read_events` | arbitrary text |
-| `api` | every endpoint through `App::handle` (since rung E.3, `/api/nodes`' `springs` among the parameters; since rung F.4 `looks`, and the smoke spring run in its root for `/api/turns?springs=1`) | a method, a path and a query built from the run ids, the parameters and arbitrary values (`arbitrary`), or raw text; a reply must not be a 5xx |
+| `api` | every endpoint through `App::handle` (since rung E.3, `/api/nodes`' `springs` among the parameters; since rung F.4 `looks`, and the smoke spring run in its root for `/api/turns?springs=1`; since rung W.6 the ladder's loop scenes alone and its packed `fourbar` run in the shared root, its corpus seeded with `pins` on `/api/nodes` and `/api/turns`, its refusals (`-1`, `x`, empty, `1.5`) and a value past i64, read as 1 as every such flag is) | a method, a path and a query built from the run ids, the parameters and arbitrary values (`arbitrary`), or raw text; a reply must not be a 5xx |
 | `http` | `involve serve`'s HTTP layer (`tiny_http`'s parser, the URL split, the headers it reads) over a socket | arbitrary bytes; an answer and a close within 5 s |
 
 IVF1 has no decoder in Involve (the web app decodes it); its encoder is
