@@ -369,11 +369,13 @@ const CASES: &[&dyn Case] = &[
     &ScissorLift,
     &ToggleClamp,
     // rung Q.4 (1.11.0): the screw joint's two and the torsion spring's two, on RED (Q.0's rows 22
-    // to 25)
-    &LeadScrewLift,
-    &LeadScrewSelflock,
+    // to 25); rung X.1 (1.14.0): rewritten into goal-v1.14.0's fields on X.0's derivation (the
+    // screw's two renamed screw_lift and screw_lock) and the lid's swing added, all five on RED
+    &ScrewLift,
+    &ScrewLock,
     &TorsionLid,
     &LivingHinge,
+    &TorsionSwing,
     // rung Q.5 (1.11.0): contact between patches' five, on RED (Q.0's rows 26 to 30), the snap-fit
     // waiting for the torsion spring's `flexure` too
     &LeverBlock,
@@ -10813,55 +10815,67 @@ impl Case for ToggleClamp {
     }
 }
 
-// -- the screw joint and the torsion spring (rung Q.4, 1.11.0: red, each case waiting for its
-// capability) ----------------------------------------------------------------------------------------
+// -- the screw joint and the joint spring (rung Q.4, 1.11.0: red, each case waiting for its
+// capability; rung X.1, 1.14.0: rewritten into goal-v1.14.0's fields on X.0's derivation, the lid's
+// swing added, still red) ---------------------------------------------------------------------------
 
-// The proposal (goal-v1.11.0's item 4; Q.0's appendix A.3 and A.4, under the owner's rulings of
-// 2026-11-30), which the batch that turns these cases green may rename, the cases moving with it:
+// The fields (goal-v1.14.0's items 1 and 2, under the owner's rulings 2 (a), 5, 6 (a) and 7 (a) of
+// 2026-11-30 and X.0's derivation, `X.0-derive.md` sections d and e), which X.3's reader may move,
+// the cases moving with it:
 //
-//   "bodies":  [{"name": NUT, "kind": "screw", "axis": u, ...}]
-//   "tendons": {"joints":  [{"body": NUT, "lead": p, "pitch_diameter": d_m, "mu": mu}],
-//               "springs": [{"name": S, "joint": BODY, "stiffness": k, "rest_angle": th0,
-//                            "damping": c},
-//                           {"name": S, "joint": BODY,
-//                            "flexure": {"modulus": E, "width": b, "thickness": t, "length": L}}]}
+//   "bodies":  [{"name": NUT, "kind": "screw", "axis": u, "mass": m, "inertia": I}]
+//   "tendons": {"joints":  [{"body": NUT, "pitch": p, "hand": "right" | "left",
+//                            "pitch_diameter": d_m, "mu": mu, "flank_angle": alpha_n}],
+//               "springs": [{"name": S, "joint": BODY, "stiffness": k, "damping": c,
+//                            "rest": q0 | "preload": P}]}
 //
-// - a body of kind `screw` turns about `axis` through its `position` as a hinge does and moves along
-//   it by p th / (2 pi) as it turns (one coordinate, its angle th: Drake's `ScrewJoint`), a
-//   right-handed thread, so a positive turn about `axis` moves the body along +`axis`;
-// - its thread is a square thread of lead p (m a turn) on the pitch diameter `d_m`, with the friction
-//   coefficient mu, all three on its `tendons.joints[]` entry beside the friction a joint has there
-//   today: the lead angle lambda = atan(p / (pi `d_m`)) and the friction angle phi = atan(mu), so
-//   raising a load F along the axis takes the torque F p / (2 pi eta), eta = tan(lambda) /
-//   tan(lambda + phi) (Shigley, 8-2), and lowering it F (`d_m` / 2) tan(phi - lambda): at lambda <
-//   phi (mu > p / (pi `d_m`)) that is positive and the screw holds its load with no torque (it
-//   self-locks).  Q.0's A.3 put `lead` on the body; the reader checks a body's fields before its
-//   kind, so a body with `lead` is refused naming `lead` (Q.0's probe A.3'), and goal-v1.11.0's
-//   Q.4 asks the refusal to name `screw`: the lead sits on the joint's entry, and `bodies` read
-//   before `tendons` refuse the kind (`bodies[1](Nut).kind: expected a body kind, ...; found
-//   "screw"`, exit 65), which `RED` expects of the screw's cases;
-// - a spring naming `joint` in place of `body_a`/`point_a` is a torsion spring on that body's hinge:
-//   its torque on the coordinate th is k (th0 - th) - c th' (MuJoCo's joint `stiffness` with
-//   `springref` and `damping`; Drake's `RevoluteSpring`), `rest_angle` th0 in the joint's
-//   coordinate (0 at the scene's pose, its default) and `damping` c (N m s/rad, 0 left out);
-// - a living hinge's spring gives `flexure` in place of `stiffness`: the beam the hinge is printed
-//   as, of modulus E, width b, thickness t and length L, whose stiffness is the short flexural
-//   pivot's k = E b t^3 / (12 L) (Howell's pseudo-rigid-body model; E I / L with I = b t^3 / 12).
-//   A spring gives one of `stiffness` and `flexure`.
+// - a body of kind `screw` has one coordinate, q, its travel along the unit `axis` from the pose (m,
+//   as a slide's), and turns about the same axis through its `position` by s 2 pi q / p as it
+//   travels, s = +1 for a `right` hand and -1 for a `left` (Drake's `ScrewJoint` with the travel for
+//   its coordinate; Simscape's `hand`): a right-hand screw turning positively about `axis` advances
+//   along +`axis`.  Its generalised mass is m + I (2 pi / p)^2, I its inertia about the axis;
+// - its thread is a square thread of lead p (the goal's `pitch`, metres a turn) on the pitch diameter
+//   `d_m` (r = `d_m` / 2), with the effective coefficient `mu_eff` = mu / cos(`alpha_n`) (ruling 2
+//   (a): the table's mu, the flank angle `alpha_n` optional, 0 left out): the lead angle lambda =
+//   atan(p / (pi `d_m`)) and the friction angle phi = atan(`mu_eff`).  Raising a load F along the axis
+//   takes the torque F r tan(lambda + phi) = F p / (2 pi eta), eta = tan(lambda) / tan(lambda + phi),
+//   and lowering it F r tan(phi - lambda), so at lambda <= phi it holds its load with no torque
+//   (self-locking): Shigley's power screw, X.0-derive section d.4.  The thread's friction is a box
+//   row on the coordinate bounded by `mu_eff` |N| / sin(lambda), N the thread's normal force with its
+//   inertia term (section d.3), so the slip is unique only inside the thread's Painleve bound,
+//   `mu_eff` tan(lambda) |1 - rho| < tan(lambda)^2 + rho, rho = I / (m r^2) (section d.5): each case
+//   asserts its screws inside it;
+// - the thread's `pitch` and `hand` sit on the screw's `tendons.joints[]` entry beside its friction,
+//   not on the body: the reader checks a body's fields before its kind, so a body with `pitch` is
+//   refused naming `pitch` (rung X.1's measure, its notes' decision rule 1), and goal-v1.14.0's X.1
+//   asks the refusal to name `screw` (Q.4 put its `lead` there for the same reason).  `bodies` are
+//   read before `tendons`, so the kind is refused (`bodies[2](Nut).kind: expected a body kind, ...;
+//   found "screw"`, exit 65), which `RED` expects of the screw's cases;
+// - a spring naming `joint` in place of `body_a` and `point_a` is a joint spring on that body's own
+//   coordinate q (rad on a hinge, m on a slide or a screw): its moment (or force) M = k (q - q0) + c
+//   q', -M on the joint (MuJoCo's joint `stiffness`, `springref` and `damping`), q0 its `rest` or,
+//   from a `preload` P (its moment at the lay, q = 0, the point spring's sign: positive wound past
+//   its rest toward +q, so it pushes toward -q), q0 = -P / k; `rest` and `preload` are refused
+//   together (ruling 5), and neither gives q0 = 0, the spring at rest at the lay (X.0-derive section
+//   e).  A living hinge is such a spring of the beam's stiffness k = E b t^3 / (12 L), E, b, t, L the
+//   case's constants and `stiffness` the scene's (ruling 7 (a)).
 //
 // Today a spring's `joint` is refused by name (`tendons.springs[0](S).joint: expected one of
-// spring's fields: ...`, exit 65), which `RED` expects of the torsion spring's cases.
+// spring's fields: ...`, exit 65), which `RED` expects of the joint spring's cases.
 
-/// A screw as the proposal writes it (the section's head): its body's axis
-/// and mass, its inertia about the axis, and its thread from its
-/// `tendons.joints[]` entry.
+/// A screw as the section's head writes it: its body's axis and mass, its
+/// inertia about the axis, and its thread from its `tendons.joints[]`
+/// entry.
 struct Screw {
     name: &'static str,
     axis: [f64; 3],
-    /// The lead p (m a turn).
+    /// The lead p (m a turn), the goal's `pitch`.
     p: f64,
+    /// The hand's sign s: +1 right, -1 left.
+    hand: f64,
     /// The pitch diameter `d_m` (m).
     d_m: f64,
+    /// The effective coefficient mu / cos(`alpha_n`).
     mu: f64,
     m: f64,
     /// |g|.
@@ -10871,6 +10885,10 @@ struct Screw {
 }
 
 impl Screw {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
     fn of(scene: &Json, name: &'static str) -> Screw {
         let b = body(scene, name);
         assert_eq!(st(b, "kind"), "screw", "{name}: a body of kind screw");
@@ -10880,14 +10898,20 @@ impl Screw {
             .iter()
             .find(|j| st(j, "body") == name)
             .unwrap_or_else(|| panic!("{name}: its thread on its tendons.joints[] entry"));
+        let hand = match st(j, "hand") {
+            "right" => 1.0,
+            "left" => -1.0,
+            other => panic!("{name}: a hand right or left, not {other:?}"),
+        };
         let (p, d_m, mu) = (
-            num(path(j, &["lead"])),
+            num(path(j, &["pitch"])),
             num(path(j, &["pitch_diameter"])),
             num(path(j, &["mu"])),
         );
+        let flank = j.get("flank_angle").map_or(0.0, num);
         assert!(
-            p > 0.0 && d_m > 0.0 && mu > 0.0,
-            "{name}: a lead, a pitch diameter and a mu"
+            p > 0.0 && d_m > 0.0 && mu > 0.0 && (0.0..PI / 2.0).contains(&flank),
+            "{name}: a pitch, a pitch diameter, a mu and a flank angle under pi/2"
         );
         let g = gravity(scene);
         let axis = axis_of(scene, name);
@@ -10895,16 +10919,36 @@ impl Screw {
             (dot(axis, g) / norm(g) + 1.0).abs() <= 1e-12,
             "{name}: its axis up, the screw lifting against gravity"
         );
-        Screw {
+        let s = Screw {
             name,
             axis,
             p,
+            hand,
             d_m,
-            mu,
+            mu: mu / flank.cos(),
             m: mass(scene, name),
             g: norm(g),
             inertia: hinge_inertia(scene, name),
-        }
+        };
+        let (t, rho) = (s.lambda().tan(), s.rho());
+        assert!(
+            s.mu * t * (1.0 - rho).abs() < t * t + rho,
+            "{name}: inside the thread's Painleve bound, mu_eff tan(lambda) |1 - rho| = {} < \
+             tan(lambda)^2 + rho = {}",
+            s.mu * t * (1.0 - rho).abs(),
+            t * t + rho
+        );
+        s
+    }
+
+    /// r, the pitch radius.
+    fn r(&self) -> f64 {
+        self.d_m / 2.0
+    }
+
+    /// rho = I / (m r^2).
+    fn rho(&self) -> f64 {
+        self.inertia / (self.m * self.r() * self.r())
     }
 
     /// The lead angle, atan(p / (pi `d_m`)).
@@ -10912,7 +10956,7 @@ impl Screw {
         (self.p / (PI * self.d_m)).atan()
     }
 
-    /// The friction angle, atan(mu).
+    /// The friction angle, atan(`mu_eff`).
     fn phi(&self) -> f64 {
         self.mu.atan()
     }
@@ -10922,29 +10966,48 @@ impl Screw {
         self.lambda().tan() / (self.lambda() + self.phi()).tan()
     }
 
-    /// The torque raising its own weight F = m g: F p / (2 pi eta).
+    /// The torque raising its own weight F = m g: F p / (2 pi eta), which is
+    /// F r tan(lambda + phi).
     fn lift_torque(&self) -> f64 {
         self.m * self.g * self.p / (2.0 * PI * self.efficiency())
+    }
+
+    /// The generalised mass on the travel, m + I (2 pi / p)^2.
+    fn gmass(&self) -> f64 {
+        self.m + self.inertia * (2.0 * PI / self.p).powi(2)
     }
 
     /// The axial acceleration (down) of a screw that back-drives (lambda >
     /// phi) with no torque, from rest: the thread unrolled at r = `d_m` / 2,
     /// its point moving along (cos lambda, sin lambda) (across, along the
     /// axis), the thread's normal force N along (-sin lambda, cos lambda) and
-    /// its friction mu N along the thread against the slide, the turn's
-    /// inertia I / r^2 across:
+    /// its friction `mu_eff` N along the thread against the slide, the
+    /// turn's inertia I / r^2 across:
     ///
     /// - along: -m g + N cos lambda + mu N sin lambda = m s'' sin lambda;
     /// - across: -N sin lambda + mu N cos lambda = (I / r^2) s'' cos lambda;
     ///
     /// N eliminated, z'' = -g / (1 + (I / (m r^2)) cot(lambda) cot(lambda -
-    /// phi)), with N > 0 there; at mu = 0 the frictionless screw's g / (1 + I
-    /// / (m (p / 2 pi)^2)).
+    /// phi)) (X.0-derive section d.4 derived it again from the generalised
+    /// friction `mu_eff` |N| / sin(lambda)); at mu = 0 the frictionless
+    /// screw's g / (1 + I / (m (p / 2 pi)^2)).
     fn slip_acceleration(&self) -> f64 {
         let (l, f) = (self.lambda(), self.phi());
         assert!(l > f, "{}: lambda > phi, the screw back-drives", self.name);
-        let r = self.d_m / 2.0;
-        self.g / (1.0 + self.inertia / (self.m * r * r) / (l.tan() * (l - f).tan()))
+        self.g / (1.0 + self.rho() / (l.tan() * (l - f).tan()))
+    }
+
+    /// The thread's normal force while it slides at the axial acceleration
+    /// `a` (up positive) under its weight and the generalised drive `q_d`
+    /// (the motor's s (2 pi / p) T): N = cos(lambda) (m - I / r^2) a - `F_z` /
+    /// cos(lambda) + Q sin(lambda) tan(lambda), `F_z` = -m g, Q = `F_z` +
+    /// `q_d` (X.0-derive section d.3).
+    fn normal(&self, a: f64, q_d: f64) -> f64 {
+        let l = self.lambda();
+        let r = self.r();
+        let fz = -self.m * self.g;
+        l.cos() * (self.m - self.inertia / (r * r)) * a - fz / l.cos()
+            + (fz + q_d) * l.sin() * l.tan()
     }
 
     /// The screw's travel along its axis from the pose at frame `i`.
@@ -10957,37 +11020,62 @@ impl Screw {
             self.axis,
         )
     }
+
+    /// The turn (rad) about its axis from frame `i` to frame `j`, read from
+    /// the body's own rotation (a body point across the axis), not from its
+    /// coordinate, so the turn is measured apart from the travel; |turn| <
+    /// pi between the two frames.
+    fn turn(&self, out: &Out, i: usize, j: usize) -> f64 {
+        let sc = &out.run.scene;
+        let across = if self.axis[0].abs() < 0.9 {
+            [1.0, 0.0, 0.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        let across = sub(across, scale(dot(across, self.axis), self.axis));
+        let point = qrot(qinv(body_turn(body(sc, self.name))), across);
+        let flat = |k: usize| {
+            let v = arm_at(out, self.name, point, k);
+            sub(v, scale(dot(v, self.axis), self.axis))
+        };
+        let (u, v) = (flat(i), flat(j));
+        dot(self.axis, cross(u, v)).atan2(dot(u, v))
+    }
 }
 
-// The proposal (the section's head): a body of kind screw and its thread on its tendons.joints[]
-// entry, {"body": "Nut", "lead": p, "pitch_diameter": d_m, "mu": mu}; refused today naming the kind
-// screw (RED).
-/// Q.0's row 22 (rung Q.4), "a lead screw lifting a load": `Nut`, a body of
-/// kind `screw` with its axis up, carrying its load (its mass m, F = m g),
-/// is turned by a motor (stall torque `T_s` at duty u = 1 throughout, no-load
-/// speed `w0`).  In steady lift:
+/// Q.0's row 22 (rung Q.4; rung X.1 in goal-v1.14.0's fields), "a lead screw
+/// lifting a load": `Nut`, a right-hand screw with its axis up, carrying its
+/// load (its mass m, F = m g), is turned by a motor (stall torque `T_s` at
+/// duty u = 1 throughout, no-load speed `w0`).  In steady lift (the thread
+/// sliding, its friction at its bound, X.0-derive section d.4):
 ///
 /// - **the torque, tau = F p / (2 pi eta), eta = tan(lambda) / tan(lambda +
-///   phi)**, lambda = atan(p / (pi `d_m`)), phi = atan(mu) (the section's
-///   head; Q.0's 0.0222961 N m at eta = 0.280105);
+///   phi)**, lambda = atan(p / (pi `d_m`)), phi = atan(`mu_eff`) (the
+///   section's head; X.0's 0.0222961 N m at eta = 0.280105);
 /// - the efficiency itself, read as the work out over the work in, F v /
 ///   (tau w);
-/// - the motor's line gives the screw's speed, w = `w0` (1 - tau / `T_s`), and
-///   the load lifts at p w / (2 pi).
+/// - the motor's line gives the screw's rate of turn, w = `w0` (1 - tau /
+///   `T_s`), read from the body's rotation;
+/// - the load lifts at v = p w / (2 pi), read from its travel.
 ///
-/// Static: read at three quarters of the run, the lift steady (the
-/// transient's time constant, I / (`T_s` / `w0`), the screw's inertia
-/// about its axis over the motor's slope, is about 0.012 s at the scene's
-/// numbers, 2e-5 / (0.05 / 30), the load's reflected inertia m (p / (2
-/// pi))^2 adding 2e-7 kg m^2 to I; rung Q.5: Q.4's verify, minor note 3).
-/// Tolerances: the static tier's `newton_tol`, a force on the load, carried
-/// through the thread onto the torque (p / (2 pi eta) times it), onto the
-/// speed by the motor's slope, and onto the efficiency as the torque's
-/// share; the transient's share is the green rung's (as [`GearHoist`]).  Red
-/// until the screw joint runs (`RED`).
-struct LeadScrewLift;
+/// Static: read at three quarters of the run, the lift steady.  The settle
+/// (X.0-derive section f.1, its notes' decision rule 3): with the thread at
+/// its bound the travel's rate obeys `M'` v' = (1 - `mu_eff` tan(lambda))
+/// (Q(v) - Q(v*)), linear in v, Q's slope the motor's -b = -(`T_s` / `w0`)
+/// / (r tan(lambda))^2 on the travel, `M'` = M + `mu_eff` cot(lambda) (m -
+/// I / r^2) (the normal force's inertia term carried into the bound), so v
+/// approaches v* at kappa = b (1 - `mu_eff` tan(lambda)) / `M'` (80.4 /s at
+/// the scene's numbers), backward Euler's (1 + h kappa)^-1 a step; the
+/// generalised force unbalanced at the release, kappa `M'` v*, left after
+/// the read's n steps is asserted under a tenth of `newton_tol`.
+/// Tolerances: the static tier's `newton_tol`, a force on the load, plus
+/// that transient, carried through the thread onto the torque (p / (2 pi
+/// eta) times it), onto the rate by the motor's slope, and onto the
+/// efficiency as the torque's share.  Red until the screw joint runs
+/// (`RED`).
+struct ScrewLift;
 
-impl LeadScrewLift {
+impl ScrewLift {
     /// (the screw, `T_s` |u|, `w0`, the time read).
     #[expect(
         clippy::float_cmp,
@@ -10995,6 +11083,10 @@ impl LeadScrewLift {
     )]
     fn setting(scene: &Json) -> (Screw, f64, f64, f64) {
         let s = Screw::of(scene, "Nut");
+        assert!(
+            s.hand > 0.0,
+            "a right-hand screw: a positive turn about its axis lifts it"
+        );
         let drives = arr(path(scene, &["drives"]));
         assert_eq!(drives.len(), 1, "one drive, the screw's motor");
         let d = &drives[0];
@@ -11017,21 +11109,54 @@ impl LeadScrewLift {
     }
 }
 
-impl Case for LeadScrewLift {
+impl Case for ScrewLift {
     fn name(&self) -> &'static str {
-        "lead_screw_lift"
+        "screw_lift"
     }
     fn tiers(&self) -> &'static [Tier] {
         &[Tier::Static]
     }
-    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
-        let (s, torque, w0, _) = Self::setting(scene);
+    fn dissipations(&self) -> &'static [&'static str] {
+        &["slide"]
+    }
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (s, torque, w0, read_at) = Self::setting(scene);
         let tol = newton_tol_of(scene);
         let eta = s.efficiency();
         let tau = s.lift_torque();
         let w = w0 * (1.0 - tau / torque);
         assert!(w > 0.0, "the motor lifts the load");
-        let tau_tol = s.p / (2.0 * PI * eta) * tol;
+        let v = s.p * w / (2.0 * PI);
+        // the settle: the travel's rate approaches v at kappa, the thread at its bound throughout
+        // (its normal force positive at the release and in the steady lift)
+        let (l, r) = (s.lambda(), s.r());
+        let per_turn = 1.0 / (r * l.tan());
+        let b = torque / w0 * per_turn * per_turn;
+        let m_eff = s.gmass() + s.mu / l.tan() * (s.m - s.inertia / (r * r));
+        let kappa = b * (1.0 - s.mu * l.tan()) / m_eff;
+        assert!(kappa > 0.0, "the lift's transient decays");
+        let a0 = kappa * v;
+        for (what, a, drive) in [
+            ("at the release", a0, torque * per_turn),
+            ("lifting", 0.0, tau * per_turn),
+        ] {
+            assert!(
+                s.normal(a, drive) > 0.0,
+                "the thread's normal force {what} is positive: one flank carries the load"
+            );
+        }
+        let left = kappa * m_eff * v * (1.0 + h * kappa).powf(-(read_at / h));
+        assert!(
+            left <= tol / 10.0,
+            "the transient left at the read ({left:e} N) is not under a tenth of newton_tol: the \
+             case has not settled"
+        );
+        let force = tol + left;
+        let tau_tol = s.p / (2.0 * PI * eta) * force;
         let w_tol = tau_tol * w0 / torque;
         vec![
             Expected {
@@ -11048,13 +11173,13 @@ impl Case for LeadScrewLift {
                 tol: eta * tau_tol / tau,
             },
             Expected {
-                quantity: "screw's speed, w0 (1 - tau / T_s) (rad/s)",
+                quantity: "screw's rate of turn, w0 (1 - tau / T_s) (rad/s)",
                 value: w,
                 tol: w_tol,
             },
             Expected {
                 quantity: "load's lift speed, p w / (2 pi) (m/s)",
-                value: s.p * w / (2.0 * PI),
+                value: v,
                 tol: s.p * w_tol / (2.0 * PI),
             },
         ]
@@ -11064,8 +11189,7 @@ impl Case for LeadScrewLift {
         let (screw, .., read_at) = Self::setting(sc);
         let i = frame_at(out, read_at);
         let rate = out.run.rate();
-        let turn = out.run.dof("q", "Nut");
-        let w = (turn[i + 1] - turn[i - 1]) * rate / 2.0;
+        let w = screw.turn(out, i - 1, i + 1) * rate / 2.0;
         let v = (screw.travel(out, i + 1) - screw.travel(out, i - 1)) * rate / 2.0;
         let (shape, torque) = &out.traj["motor_torque"];
         let tau = torque[i * shape[1] + body_index(sc, "Nut")].abs();
@@ -11073,31 +11197,33 @@ impl Case for LeadScrewLift {
     }
 }
 
-// The proposal (the section's head): two bodies of kind screw, Hold and Slip, their threads on
-// their tendons.joints[] entries, one pitch diameter and one mu, Hold's lead under the threshold
-// and Slip's over it; refused today naming the kind screw (RED).
-/// Q.0's row 23 (rung Q.4), "a lead screw that holds its load with the motor
-/// off", as **the self-locking threshold, lambda < phi (mu > p / (pi
-/// `d_m`)), a hold and a slip on either side**: two screws, `Hold` and
-/// `Slip`, each of kind `screw` with its axis up and carrying its load, on
-/// the same thread (pitch diameter `d_m`, mu) but for the lead, released at
-/// rest with no torque on either (no drive):
+/// Q.0's row 23 (rung Q.4; rung X.1 in goal-v1.14.0's fields), "a lead screw
+/// that holds its load with the motor off", as **the self-locking
+/// threshold, lambda <= phi (`mu_eff` >= p / (pi `d_m`)), a hold and a slip
+/// on either side**: two right-hand screws, `Hold` and `Slip`, each with its
+/// axis up and carrying its load, on the same thread (pitch diameter `d_m`,
+/// mu) but for the lead, released at rest with no torque on either (no
+/// drive):
 ///
-/// - `Hold`'s lead puts lambda under phi (Q.0's lambda - phi = -0.117985 rad):
-///   lowering takes a torque F (`d_m` / 2) tan(phi - lambda) > 0, so with
-///   none it holds, its drift 0;
+/// - `Hold`'s lead puts lambda under phi (X.0's lambda - phi = -0.117985
+///   rad): lowering takes a torque F r tan(phi - lambda) > 0, so with none
+///   it holds, its drift 0 (the thread's box row sticks from the first
+///   step: no transient);
 /// - `Slip`'s lead puts lambda over phi: it back-drives, falling from rest
 ///   at the constant a = g / (1 + (I / (m r^2)) cot(lambda) cot(lambda -
-///   phi)) ([`Screw::slip_acceleration`]), so at the run's end T it has
-///   dropped a T^2 / 2.
+///   phi)) ([`Screw::slip_acceleration`], its normal force asserted
+///   positive), and backward Euler from rest at a constant a gives `v_n` =
+///   -n h a and `q_n` = -a h^2 n (n + 1) / 2 exactly, so after the run's n = T /
+///   h steps it has dropped that (X.0's finding: -a T^2 / 2 misses the
+///   method's own a h T / 2, 1.3e-4 m, 26 000 times the tolerance).
 ///
 /// The derivation asserts each screw on its side of the threshold, in both
-/// of its forms.  Static: each read at the run's end.  Tolerances: the
-/// drift a residual of `newton_tol` makes over the run, `newton_tol` T^2 /
-/// m.  Red until the screw joint runs (`RED`).
-struct LeadScrewSelflock;
+/// of its forms.  Static: each read at the run's end.  Tolerances: the drift
+/// a residual of `newton_tol` makes over the run, `newton_tol` T^2 / m.  Red
+/// until the screw joint runs (`RED`).
+struct ScrewLock;
 
-impl LeadScrewSelflock {
+impl ScrewLock {
     /// (`Hold`, `Slip`, T).
     fn setting(scene: &Json) -> (Screw, Screw, f64) {
         let (hold, slip) = (Screw::of(scene, "Hold"), Screw::of(scene, "Slip"));
@@ -11110,11 +11236,11 @@ impl LeadScrewSelflock {
             "one thread but for the lead"
         );
         for (s, holds) in [(&hold, true), (&slip, false)] {
-            let below = s.lambda() < s.phi();
+            let below = s.lambda() <= s.phi();
             assert_eq!(
                 below,
-                s.mu > s.p / (PI * s.d_m),
-                "{}: lambda < phi is mu > p / (pi d_m)",
+                s.mu >= s.p / (PI * s.d_m),
+                "{}: lambda <= phi is mu_eff >= p / (pi d_m)",
                 s.name
             );
             assert_eq!(
@@ -11129,22 +11255,35 @@ impl LeadScrewSelflock {
     }
 }
 
-impl Case for LeadScrewSelflock {
+impl Case for ScrewLock {
     fn name(&self) -> &'static str {
-        "lead_screw_selflock"
+        "screw_lock"
     }
     fn tiers(&self) -> &'static [Tier] {
         &[Tier::Static]
     }
-    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+    fn dissipations(&self) -> &'static [&'static str] {
+        &["slide"]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let (hold, slip, t) = Self::setting(scene);
         let tol = newton_tol_of(scene);
         let a = slip.slip_acceleration();
+        assert!(
+            slip.normal(-a, 0.0) > 0.0,
+            "Slip's thread's normal force is positive falling: one flank carries the load"
+        );
+        let n = (t / h).round();
+        assert!(
+            (n * h - t).abs() <= 1e-9 * t,
+            "the run is a whole number of steps"
+        );
+        let lower = hold.m * hold.g * hold.r() * (hold.phi() - hold.lambda()).tan();
         vec![
             Expected {
                 quantity: label(format!(
-                    "Hold's drift at the end, 0: lambda - phi = {:.6} rad < 0, mu = {} > p / (pi \
-                     d_m) = {:.6} (m)",
+                    "Hold's drift at the end, 0: lambda - phi = {:.6} rad < 0, mu_eff = {} > p / \
+                     (pi d_m) = {:.6}; lowering takes F r tan(phi - lambda) = {lower:.6e} N m (m)",
                     hold.lambda() - hold.phi(),
                     hold.mu,
                     hold.p / (PI * hold.d_m)
@@ -11154,14 +11293,14 @@ impl Case for LeadScrewSelflock {
             },
             Expected {
                 quantity: label(format!(
-                    "Slip's drop at the end, -a T^2 / 2, a = g / (1 + I cot(lambda) cot(lambda - \
-                     phi) / (m r^2)) = {a:.6} m/s^2: lambda - phi = {:.6} rad > 0, mu = {} < p / \
-                     (pi d_m) = {:.6} (m)",
+                    "Slip's drop at the end, -a h^2 n (n + 1) / 2, n = T / h = {n}, a = g / (1 + I \
+                     cot(lambda) cot(lambda - phi) / (m r^2)) = {a:.6} m/s^2: lambda - phi = {:.6} \
+                     rad > 0, mu_eff = {} < p / (pi d_m) = {:.6} (m)",
                     slip.lambda() - slip.phi(),
                     slip.mu,
                     slip.p / (PI * slip.d_m)
                 )),
-                value: -a * t * t / 2.0,
+                value: -a * h * h * n * (n + 1.0) / 2.0,
                 tol: tol * t * t / slip.m,
             },
         ]
@@ -11173,44 +11312,46 @@ impl Case for LeadScrewSelflock {
     }
 }
 
-/// A torsion spring as the proposal writes it (the section's head): the
-/// scene's one spring, naming `joint`, its stiffness k (given, or from its
-/// `flexure`), its rest angle and its damping.
-struct Torsion {
+/// A joint spring as the section's head writes it: the scene's one spring,
+/// naming `joint`, its stiffness k, its damping c, and its rest q0 from
+/// `rest` or `preload` (refused together; neither, q0 = 0).
+struct JointSpring {
     joint: String,
     k: f64,
-    rest: f64,
-    /// The flexure's (E, b, t, L), when it gives one.
-    flexure: Option<[f64; 4]>,
+    c: f64,
+    q0: f64,
+    /// Whether it gave a `preload` (else a `rest`, or neither).
+    preloaded: bool,
 }
 
-impl Torsion {
-    fn of(scene: &Json) -> Torsion {
+impl JointSpring {
+    fn of(scene: &Json) -> JointSpring {
         let sps = arr(path(scene, &["tendons", "springs"]));
         assert_eq!(sps.len(), 1, "one spring, on the joint");
         let spring = &sps[0];
-        assert!(
-            spring.get("body_a").is_none() && spring.get("point_a").is_none(),
-            "a spring on a joint, not between points"
-        );
-        let flexure = spring.get("flexure").map(|f| {
-            ["modulus", "width", "thickness", "length"].map(|k| {
-                let x = num(path(f, &[k]));
-                assert!(x > 0.0, "the flexure's {k} > 0");
-                x
-            })
-        });
-        let k = match (spring.get("stiffness"), flexure) {
-            (Some(k), None) => num(k),
-            (None, Some([e, b, t, l])) => e * b * t.powi(3) / (12.0 * l),
-            _ => panic!("a torsion spring gives its stiffness or its flexure, one of them"),
-        };
+        for k in ["body_a", "point_a", "body_b", "point_b", "rest_length"] {
+            assert!(
+                spring.get(k).is_none(),
+                "a spring on a joint, not between points: no {k}"
+            );
+        }
+        let k = num(path(spring, &["stiffness"]));
         assert!(k > 0.0, "a stiffness > 0");
-        Torsion {
+        let c = spring.get("damping").map_or(0.0, num);
+        assert!(c >= 0.0, "a damping >= 0");
+        let q0 = match (spring.get("rest"), spring.get("preload")) {
+            (Some(_), Some(_)) => panic!("rest and preload are refused together (ruling 5)"),
+            (Some(r), None) => num(r),
+            // its moment at the lay, k (0 - q0): positive wound past its rest toward +q
+            (None, Some(p)) => -num(p) / k,
+            (None, None) => 0.0,
+        };
+        JointSpring {
             joint: st(spring, "joint").to_string(),
             k,
-            rest: spring.get("rest_angle").map_or(0.0, num),
-            flexure,
+            c,
+            q0,
+            preloaded: spring.get("preload").is_some(),
         }
     }
 }
@@ -11232,45 +11373,49 @@ fn level_arm(scene: &Json, name: &str) -> ([f64; 3], f64) {
     (com, arm[0])
 }
 
-// The proposal (the section's head): tendons.springs[] = {"name": "torsion", "joint": "Lid",
-// "stiffness": k, "rest_angle": th0, "damping": c}; refused today naming its joint (RED).
-/// Q.0's row 24 (rung Q.4), "a lid on a torsion spring": `Lid`, a hinge on
-/// the world about [0, -1, 0], level at the pose, its mass m at c from the
-/// axis, lifted by a torsion spring on its joint, stiffness k toward the rest
-/// angle `th0`, with a damper, released at rest level.  It settles where the
-/// spring's torque holds its weight's:
+/// Q.0's row 24 (rung Q.4; rung X.1 in goal-v1.14.0's fields), "a lid on a
+/// torsion spring": `Lid`, a hinge on the world about [0, -1, 0], level at
+/// the pose, its mass m at c from the axis, lifted by a joint spring of
+/// stiffness k toward its `rest` `th0`, with a damper, released at rest
+/// level.  It settles where the spring's moment holds its weight's:
 ///
 /// - **the rest angle, the root of k (`th0` - th) = m g c cos(th)** on (-pi/2,
-///   pi/2) (Q.0's 0.982114 rad), one root there: the derivation asserts m g c
-///   < k, so k (`th0` - th) - m g c cos(th) falls monotonically, and `th0` in
-///   (-pi/2, pi/2), so it changes sign; bisected to rounding ([`bisect`]);
-/// - a stable rest: the stiffness there, k + m g c sin(th), positive.
+///   pi/2) (X.0's 0.982114 rad), one root there: the derivation asserts m g
+///   c < k, so k (`th0` - th) - m g c cos(th) falls monotonically, and `th0`
+///   in (-pi/2, pi/2), so it changes sign; bisected to rounding ([`bisect`]);
+/// - a stable rest: the stiffness there, K = k + m g c sin(th), positive.
 ///
-/// Static: read at the run's end, the damper (zeta about 0.7 at the
-/// scene's numbers) having settled it.  Tolerance: the static tier's
-/// `newton_tol` as a force at the com, its moment c `newton_tol` over the
-/// stiffness at rest.  Red until the torsion spring runs (`RED`).
+/// Static: read at the run's end.  The settle (X.0-derive section f.3):
+/// linearised at the rest, J th'' = -K (th - th*) - `c_d` th', J the lid's
+/// inertia about the axis, `c_d` the spring's damping, from the moment
+/// unbalanced at the release, |k `th0` - m g c|, its moment left after the
+/// run's steps ([`settled_left`]) asserted under a tenth of `newton_tol`
+/// (N m: the hinge's momentum row is a torque).  Tolerance: `newton_tol`
+/// plus that, a moment, over K.  Red until the joint spring runs (`RED`).
 struct TorsionLid;
 
 impl TorsionLid {
-    /// (the com's body point, the root, the tolerance's scale c / K).
-    fn setting(scene: &Json) -> ([f64; 3], f64, f64) {
-        let sp = Torsion::of(scene);
+    /// (the com's body point, the root, K, the moment left at the end).
+    fn setting(scene: &Json, h: f64) -> ([f64; 3], f64, f64, f64) {
+        let sp = JointSpring::of(scene);
         assert_eq!(sp.joint, "Lid");
-        assert!(sp.flexure.is_none(), "a coiled spring: its stiffness given");
+        assert!(!sp.preloaded, "the lid's spring given by its rest");
         let (com, c) = level_arm(scene, "Lid");
         let g = gravity(scene);
         assert!(
             norm(sub(g, [0.0, 0.0, g[2]])) <= 0.0 && g[2] < 0.0,
             "gravity down -z"
         );
-        let (k, th0, mgc) = (sp.k, sp.rest, mass(scene, "Lid") * norm(g) * c);
+        let (k, th0, mgc) = (sp.k, sp.q0, mass(scene, "Lid") * norm(g) * c);
         assert!(mgc < k, "m g c < k: one rest angle");
         assert!(th0.abs() < PI / 2.0, "th0 in (-pi/2, pi/2)");
         let th = bisect(|x| mgc * x.cos() - k * (th0 - x), -PI / 2.0, PI / 2.0);
         let stiff = k + mgc * th.sin();
         assert!(stiff > 0.0, "a stable rest");
-        (com, th, c / stiff)
+        let f0 = (k * th0 - mgc).abs();
+        assert!(f0 > 0.0, "the lid is released off its balance");
+        let left = settled_left(scene, stiff, sp.c, hinge_inertia(scene, "Lid"), f0, h);
+        (com, th, stiff, left)
     }
 }
 
@@ -11281,76 +11426,218 @@ impl Case for TorsionLid {
     fn tiers(&self) -> &'static [Tier] {
         &[Tier::Static]
     }
-    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
-        let (_, th, per) = Self::setting(scene);
+    fn dissipations(&self) -> &'static [&'static str] {
+        &["damp"]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (_, th, stiff, left) = Self::setting(scene, h);
+        let tol = newton_tol_of(scene);
+        assert!(
+            left <= tol / 10.0,
+            "the transient left at the end ({left:e} N m) is not under a tenth of newton_tol: \
+             the case has not settled"
+        );
         vec![Expected {
             quantity: "lid's rest angle, the root of k (th0 - th) = m g c cos(th) (rad)",
             value: th,
-            tol: per * newton_tol_of(scene),
+            tol: (tol + left) / stiff,
         }]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let (com, ..) = Self::setting(&out.run.scene);
+        let h = step_of(&out.run.scene);
+        let (com, ..) = Self::setting(&out.run.scene, h);
         let last = out.run.t.len() - 1;
         vec![plane_angle(arm_at(out, "Lid", com, last))]
     }
 }
 
-// The proposal (the section's head): tendons.springs[] = {"name": "flexure", "joint": "Flap",
-// "flexure": {"modulus": E, "width": b, "thickness": t, "length": L}}; refused today naming its
-// joint (RED).
-/// Q.0's row 25 (rung Q.4), "a living hinge": `Flap`, a hinge on the world
-/// about [0, -1, 0], printed flat (the spring's rest angle 0, the pose),
-/// with the flexure's beam as its torsion spring and no gravity, bent by a
-/// moment M: a motor of stall torque `T_s` at a constant duty u holds M =
-/// `T_s` |u| at rest, whatever the angle (`scenario.loads` are forces, whose
-/// moment a turning flap changes; Q.0's F = 0.5 N at 0.03 m is this M).
+/// The living hinge's beam (ruling 7 (a) of goal-v1.14.0: the case's
+/// constants, the scene's `stiffness` asserted equal to the beam's): a
+/// polypropylene web, E = 1.5e9 Pa, b = 10 mm wide, t = 0.5 mm thick, L = 2 mm
+/// long ((E, b, t, L), Q.4's `flexure` numbers).
+const LIVING_WEB: [f64; 4] = [1.5e9, 0.01, 5e-4, 2e-3];
+
+/// Q.0's row 25 (rung Q.4; rung X.1 in goal-v1.14.0's fields, under ruling 6
+/// (a)), "a living hinge": `Flap`, a hinge on the world printed flat (its
+/// spring's rest the pose), its centre of mass on its axis, bent by a weight
+/// on a drum: a cord laid at rest, wound on a drum of radius r on the flap
+/// about the flap's own axis, hangs straight down its tangent to `Weight`,
+/// m on a frictionless slide along gravity.  At rest the span's tension is
+/// m g, and the cord's moment on the drum is the model's r (T + T^2 / (2
+/// `EA`)) ([`WinchStall`]'s: the wound cord keeps the strain it was laid
+/// at, zero here, and cord leaving the drum carries its share of the rest
+/// length, so the moment is the span's elastic energy's rate with the turn;
+/// the T^2 / (2 `EA`) is 2.5e-4 of the moment at the scene's numbers, far
+/// over the tolerance), whatever the angle while the cord is on the drum.
+/// The flap's own weight has no moment about its axis.  So:
 ///
-/// - **the hinge's stiffness k = E b t^3 / (12 L)** (Q.0's 0.078125 N m/rad),
-///   read as M over the deflection;
-/// - **its deflection M / k** (0.192 rad at the scene's numbers), the
-///   flexure's whole bend under an end moment.
+/// - **the hinge's stiffness k = E b t^3 / (12 L)** (0.078125 N m/rad), the
+///   scene's `stiffness` asserted equal to it from [`LIVING_WEB`], read as M
+///   over the deflection, M from the span's tension;
+/// - **its deflection M / k** (0.188 rad at the scene's numbers), the web's
+///   whole bend under an end moment (exact for an Euler-Bernoulli beam, not
+///   the pseudo-rigid-body model's approximation: X.0's notes, Howell).
 ///
-/// Static: read at the run's end, the motor's slope `T_s` / `w0` damping the
-/// flap to rest (overdamped at the scene's numbers, its slow time constant
-/// the slope over k, about 0.02 s).  Tolerance: the static tier's
-/// `newton_tol` as a force at the com, its moment c `newton_tol` over k.
-/// Red until the torsion spring runs (`RED`).
+/// The flap turns positively about the drum's axis as the weight pays the
+/// cord out (`docs/model.md`, "drum"); the drum's axis is the flap's, so the
+/// flap's coordinate is +th (measured on the base binary with the spring
+/// left out: X.1's notes, decision rule 4).  Static: read at the run's end.
+/// The settle: the flap (J), the cord's span (`k_c` = `EA` / L, its damper
+/// `damping` `k_c`) and the weight (m) are two coordinates, the flap's angle
+/// and the weight's travel, whose modes are the roots of det(M s^2 + C s +
+/// K) = (J s^2 + `c_s` s + k)(m s^2 + `c_c` s + `k_c`) + r^2 m s^2 (`c_c` s + `k_c`), a
+/// quartic ([`poly_roots`]), for the span at its shortest and longest (the
+/// lay's and the bent flap's, r th longer); the force the release leaves
+/// (the weight's m g unbalanced, the cord laid at rest) after the run's
+/// steps ([`modal_left`], with the cord damper's share as [`WinchStall`]
+/// takes it) is asserted under a tenth of `newton_tol`.  Tolerances: the
+/// hinge's row's `newton_tol` (N m) and the weight's (N) through the drum,
+/// r times it, plus the transient's, a moment over k for the angle, and for
+/// the stiffness the moment's and the angle's shares.  Red until the joint
+/// spring runs (`RED`).
 struct LivingHinge;
 
-impl LivingHinge {
-    /// (the com's body point, k, M, the deflection's tolerance).
+/// The living hinge's numbers (rung X.1), read from the scene.
+struct Flap {
+    k: f64,
+    c_s: f64,
+    r: f64,
+    m: f64,
+    mg: f64,
+    ea: f64,
+    beta: f64,
+    inertia: f64,
+    span: f64,
+}
+
+impl Flap {
     #[expect(
         clippy::float_cmp,
-        reason = "a duty table's rows read as written, compared as the same numbers"
+        clippy::many_single_char_names,
+        reason = "a drum's pitch read as written, compared as the same number; the derivation's \
+                  quantities, named as in the doc"
     )]
-    fn setting(scene: &Json) -> ([f64; 3], f64, f64, f64) {
-        let sp = Torsion::of(scene);
+    fn of(scene: &Json) -> Flap {
+        let sp = JointSpring::of(scene);
         assert_eq!(sp.joint, "Flap");
         assert!(
-            sp.flexure.is_some(),
-            "the flexure's beam gives the stiffness"
+            sp.q0.abs() <= 0.0 && !sp.preloaded,
+            "printed flat: its rest at the pose"
         );
-        assert!(sp.rest.abs() <= 0.0, "printed flat: its rest at the pose");
-        let (com, c) = level_arm(scene, "Flap");
+        let [e, b, t, l] = LIVING_WEB;
+        let beam = e * b * t.powi(3) / (12.0 * l);
         assert!(
-            norm(gravity(scene)) <= 0.0,
-            "no gravity: the moment is the motor's alone"
+            (sp.k - beam).abs() <= 4.0 * f64::EPSILON * beam,
+            "the scene's stiffness {} is the web's E b t^3 / (12 L) = {beam}",
+            sp.k
         );
-        let drives = arr(path(scene, &["drives"]));
-        assert_eq!(drives.len(), 1, "one drive, the moment's motor");
-        let d = &drives[0];
-        assert_eq!((st(d, "body"), st(d, "type")), ("Flap", "motor"));
-        let duty: Vec<f64> = arr(path(d, &["duty"]))
+        let fb = body(scene, "Flap");
+        assert!(fb.get("parent").is_none(), "a hinge on the world");
+        let a = axis_of(scene, "Flap");
+        let o = fb.get("position").map_or([0.0; 3], v3);
+        let com = body_point(scene, "Flap", fb.get("com").map_or([0.0; 3], v3));
+        assert!(
+            norm(cross(sub(com, o), a)) <= 0.0,
+            "the flap's centre of mass on its axis: its weight has no moment"
+        );
+        assert!(
+            scene.get("drives").is_none_or(|d| arr(d).is_empty())
+                && scene.get("tendons").and_then(|t| t.get("joints")).is_none(),
+            "no drive, and the flap's hinge and the weight's slide without friction"
+        );
+        let cab = cable0(scene);
+        assert!(
+            cab.get("pretension").is_none() && cab.get("slack").is_none(),
+            "the cord laid at rest"
+        );
+        let nodes = arr(path(cab, &["nodes"]));
+        assert_eq!(nodes.len(), 2, "drum to weight");
+        let (drum, end) = (&nodes[0], &nodes[1]);
+        assert_eq!((st(drum, "type"), st(drum, "body")), ("drum", "Flap"));
+        assert_eq!(
+            num(path(drum, &["pitch"])),
+            0.0,
+            "one turn's radius: no pitch"
+        );
+        assert_eq!(st(end, "body"), "Weight");
+        let n = qrot(body_turn(fb), v3(path(drum, &["axis"])));
+        let n = scale(1.0 / norm(n), n);
+        assert!(
+            norm(sub(n, a)) <= 1e-12,
+            "the drum's axis is the flap's: paying out turns the flap positively"
+        );
+        let centre = node_world(scene, drum);
+        assert!(
+            norm(cross(sub(centre, o), a)) <= 1e-12,
+            "the drum's centre on the flap's axis"
+        );
+        let r = num(path(drum, &["radius"]));
+        let g = gravity(scene);
+        let up = axis_of(scene, "Weight");
+        assert!(
+            (dot(up, g) / norm(g) + 1.0).abs() <= 1e-12,
+            "the weight's slide is along gravity"
+        );
+        // the span: from the drum's tangent to the weight's end, along the slide
+        let d = sub(node_world(scene, end), centre);
+        let d = sub(d, scale(dot(d, n), n));
+        let span = (dot(d, d) - r * r).sqrt();
+        let foot = sub(d, scale(-span, up));
+        assert!(
+            (norm(foot) - r).abs() <= 1e-12,
+            "the span hangs along the slide from the drum's tangent"
+        );
+        let m = mass(scene, "Weight");
+        Flap {
+            k: sp.k,
+            c_s: sp.c,
+            r,
+            m,
+            mg: m * norm(g),
+            ea: num(path(cab, &["EA"])),
+            beta: cab.get("damping").map_or(0.0, num),
+            inertia: hinge_inertia(scene, "Flap"),
+            span,
+        }
+    }
+
+    /// The cord's moment on the drum at rest, r (T + T^2 / (2 `EA`)), T = m g.
+    fn moment(&self) -> f64 {
+        self.r * (self.mg + self.mg * self.mg / (2.0 * self.ea))
+    }
+
+    /// The modes for the span L.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn modes(&self, l: f64) -> Vec<Cx> {
+        let (j, cs, k, m, r) = (self.inertia, self.c_s, self.k, self.m, self.r);
+        let kc = self.ea / l;
+        let cc = self.beta * kc;
+        poly_roots(&[
+            j * m,
+            j * cc + cs * m + r * r * m * cc,
+            j * kc + cs * cc + k * m + r * r * m * kc,
+            cs * kc + k * cc,
+            k * kc,
+        ])
+    }
+
+    /// The force the release leaves at the end of the run, the worse of the
+    /// span's two ends.
+    fn left(&self, scene: &Json, h: f64) -> f64 {
+        let duration = num(path(scene, &["scenario", "duration"]));
+        let bent = self.moment() / self.k;
+        [self.span, self.span + self.r * bent]
             .iter()
-            .map(|r| common::nums(r)[1])
-            .collect();
-        assert!(
-            duty.iter().all(|&u| u == duty[0]) && duty[0] > 0.0,
-            "a constant duty, one way, throughout"
-        );
-        let m = num(path(d, &["stall_torque"])) * duty[0];
-        (com, sp.k, m, c * newton_tol_of(scene) / sp.k)
+            .map(|&l| {
+                let roots = self.modes(l);
+                assert!(roots.iter().all(|z| z.0 < 0.0), "the modes decay");
+                let fastest = roots.iter().map(|z| z.abs()).fold(0.0_f64, f64::max);
+                modal_left(&roots, self.mg, h, duration / h) * (1.0 + self.beta * fastest)
+            })
+            .fold(0.0_f64, f64::max)
     }
 }
 
@@ -11361,30 +11648,97 @@ impl Case for LivingHinge {
     fn tiers(&self) -> &'static [Tier] {
         &[Tier::Static]
     }
-    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
-        let (_, k, m, th_tol) = Self::setting(scene);
-        let th = m / k;
+    fn dissipations(&self) -> &'static [&'static str] {
+        &["damp"]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let f = Flap::of(scene);
+        let tol = newton_tol_of(scene);
+        let left = f.left(scene, h);
+        assert!(
+            left <= tol / 10.0,
+            "the transient left at the end ({left:e} N) is not under a tenth of newton_tol: the \
+             case has not settled"
+        );
+        let m = f.moment();
+        let th = m / f.k;
+        let m_tol = tol + f.r * (tol + left) * (1.0 + f.mg / f.ea);
+        let th_tol = m_tol / f.k;
         vec![
             Expected {
                 quantity: "hinge's stiffness, E b t^3 / (12 L), read as M / th (N m/rad)",
-                value: k,
-                tol: k * th_tol / th,
+                value: f.k,
+                tol: (m_tol + f.k * th_tol) / th,
             },
             Expected {
-                quantity: "flap's deflection, M / k, M = T_s |u| (rad)",
+                quantity: "flap's deflection, M / k, M = r (T + T^2 / (2 EA)), T = m g (rad)",
                 value: th,
                 tol: th_tol,
             },
         ]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let sc = &out.run.scene;
-        let (com, ..) = Self::setting(sc);
-        let last = out.run.t.len() - 1;
-        let th = plane_angle(arm_at(out, "Flap", com, last));
-        let (shape, torque) = &out.traj["motor_torque"];
-        let m = torque[last * shape[1] + body_index(sc, "Flap")].abs();
+        let f = Flap::of(&out.run.scene);
+        let th = out.run.dof("q", "Flap").last().copied().unwrap();
+        let t = out.run.a("tension").last()[0];
+        let m = f.r * (t + t * t / (2.0 * f.ea));
         vec![m / th, th]
+    }
+}
+
+/// Goal-v1.14.0's item 4's Convergence case (rung X.1, X.0-derive section
+/// f.5), "a lid released on its torsion spring, swinging to rest under its
+/// damper": `Lid`, a hinge on the world whose axis is along gravity (so its
+/// weight has no moment about it, and the swing is linear), its inertia J
+/// about the axis (the body's, plus m c^2 for its centre of mass c off the
+/// axis), on a joint spring of stiffness k and damping c laid at a
+/// `preload` P (its moment at the lay, so its rest is q0 = -P / k off the
+/// lay), released at rest at the lay.  It rings about q0: J q'' = -k (q -
+/// q0) - c q', [`SpringRing`]'s law on a hinge, its decay sigma = c / (2 J)
+/// and its period 2 pi / `omega_d`, `omega_d` = sqrt(k / J - sigma^2)
+/// (X.0's 1.3514 /s and 0.3835 s), each held as the damped hang's
+/// ([`ringing`]: backward Euler's decay sigma + h (`omega_d`^2 - sigma^2) /
+/// 2 and period P (1 + h sigma) to first order, each tolerance twice its
+/// leading term, D h / C asserted under a quarter of [`ORDER_BAND`]: -1.4e-3
+/// and 3.3e-2 at the scene's step).  The damping is a tenth of the static
+/// lid's, so the swing rings for several periods (X.0: the static lid's
+/// rings 0.11 of a cycle in 1 / sigma, too few to read a period).  The
+/// reader is the hang's ([`prony`]) on the lid's coordinate, the spring's
+/// constant moment dropping out of its differences.  Red until the joint
+/// spring runs (`RED`).
+struct TorsionSwing;
+
+impl Case for TorsionSwing {
+    fn name(&self) -> &'static str {
+        "torsion_swing"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn dissipations(&self) -> &'static [&'static str] {
+        &["damp"]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let sp = JointSpring::of(scene);
+        assert_eq!(sp.joint, "Lid");
+        assert!(sp.preloaded, "the swing's spring laid at a preload");
+        assert!(sp.q0.abs() > 0.0, "the lid is laid off its spring's rest");
+        let b = body(scene, "Lid");
+        assert!(b.get("parent").is_none(), "a hinge on the world");
+        let g = gravity(scene);
+        assert!(
+            (dot(axis_of(scene, "Lid"), g).abs() / norm(g) - 1.0).abs() <= 1e-12,
+            "the lid's axis along gravity: its weight has no moment"
+        );
+        let j = hinge_inertia(scene, "Lid");
+        let sigma = sp.c / (2.0 * j);
+        let wd = (sp.k / j - sigma * sigma).sqrt();
+        assert!(wd > 0.0, "the swing rings");
+        ringing(sigma, wd, h)
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (sigma, period) = prony(&out.run.dof("q", "Lid"), 1.0 / out.run.rate());
+        vec![sigma, period]
     }
 }
 
@@ -17073,7 +17427,8 @@ const CAPABILITIES: [&str; 11] = [
 // rung U.4 the last four, so the coupling waits for nothing); rung Q.3: the closed loop's five (rung W.3 took them off: four with the rows, the crank-slider,
 // which waited beside the joint reactions' output row on tendon.npz's pin_force, with the
 // column); rung Q.4: the screw joint's two (refused
-// naming the kind, `screw`) and the torsion spring's two; rung Q.5: contact between patches' five,
+// naming the kind, `screw`) and the torsion spring's two (rung X.1: the screw's two renamed
+// screw_lift and screw_lock, and the torsion spring's swing added, naming `.joint`); rung Q.5: contact between patches' five,
 // the snap-fit's capability two of CAPABILITIES joined by " and " (it waits for both; the reader
 // refuses the first it meets, `scenario` before `tendons`); rung Q.6: a law between two coordinates'
 // four (refused naming tendons.laws) and the belt's two (naming the cable's .closed); rung Q.7:
@@ -17085,10 +17440,11 @@ const CAPABILITIES: [&str; 11] = [
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
-    ("lead_screw_lift", "the screw joint", "screw"),
-    ("lead_screw_selflock", "the screw joint", "screw"),
+    ("screw_lift", "the screw joint", "screw"),
+    ("screw_lock", "the screw joint", "screw"),
     ("torsion_lid", "the torsion spring", ".joint"),
     ("living_hinge", "the torsion spring", ".joint"),
+    ("torsion_swing", "the torsion spring", ".joint"),
     ("lever_block", "contact between patches", "scenario.contacts"),
     ("pin_slot", "contact between patches", "scenario.contacts"),
     ("latch_hook", "contact between patches", "scenario.contacts"),
@@ -18049,8 +18405,8 @@ fn the_loop_cases_derive_the_same_moved() {
 /// that is only in the scene's path (the case's own name), which the
 /// refusal does not name; (rung Q.3) a key of the refused array's echo,
 /// `body_a`, which the message shows but does not name; and (rung Q.4)
-/// for a refused kind, another kind, `lead` (on the joint's entry, not
-/// read before the kind is refused) and the bare `.kind`; and (rung Q.5) a
+/// for a refused kind, another kind, `pitch` (rung X.1; Q.4's `lead`: on the
+/// joint's entry, not read before the kind is refused) and the bare `.kind`; and (rung Q.5) a
 /// capability of several whose parts are not each one of [`CAPABILITIES`]
 /// but "none", or name one twice; and (rung Q.6) the belt's `.closed` on a
 /// law's case, which its refusal (`tendons.laws`) does not name; and (rung
@@ -18076,20 +18432,12 @@ fn a_wrong_red_row_fails_by_name() {
         ((red, "the coupling", red), "not 65 naming"),
         // a key of the refused array is in the message's echo of it, not in what it names
         ((red, "the coupling", "body_a"), "not 65 naming"),
-        // (rung Q.4) a refused kind is named by its value: another kind, the key the proposal
-        // puts its lead under, and the bare `kind` are not what the refusal names
-        (
-            ("lead_screw_lift", "the screw joint", "hinge"),
-            "not 65 naming",
-        ),
-        (
-            ("lead_screw_lift", "the screw joint", "lead"),
-            "not 65 naming",
-        ),
-        (
-            ("lead_screw_lift", "the screw joint", ".kind"),
-            "not 65 naming",
-        ),
+        // (rung Q.4) a refused kind is named by its value: another kind, the key the thread's
+        // lead sits under (rung X.1: goal-v1.14.0's `pitch`, on the joint's entry), and the bare
+        // `kind` are not what the refusal names
+        (("screw_lift", "the screw joint", "hinge"), "not 65 naming"),
+        (("screw_lift", "the screw joint", "pitch"), "not 65 naming"),
+        (("screw_lift", "the screw joint", ".kind"), "not 65 naming"),
         ((red, "the gears", "tendons.couplings"), "is not one of"),
         // (rung Q.5) several capabilities: each part one of CAPABILITIES, none "none", none twice
         (

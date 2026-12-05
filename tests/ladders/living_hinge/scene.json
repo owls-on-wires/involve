@@ -2,17 +2,17 @@
  "involve_scene": 3,
  "bodies": [
   {"name": "Base", "kind": "fixed"},
-  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
-  {"name": "Flap", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.002, "com": [0.015, 0, 0],
-   "inertia": [[1e-9, 0, 0], [0, 1e-8, 0], [0, 0, 1e-8]]}
+  {"name": "Flap", "kind": "hinge", "position": [0, 0, 0.2], "axis": [0, -1, 0], "mass": 0.002,
+   "inertia": [[1e-9, 0, 0], [0, 1e-8, 0], [0, 0, 1e-8]]},
+  {"name": "Weight", "kind": "slide", "position": [-0.015, 0, 0.1], "axis": [0, 0, 1], "mass": 0.1}
  ],
- "drives": [{"body": "Flap", "type": "motor", "stall_torque": 0.015, "noload_speed": 10, "duty": [[0, 1], [0.5, 1]]}],
- "scenario": {"gravity": [0, 0, 0], "duration": 0.5, "output_rate": 100},
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 1, "output_rate": 100},
  "solver": {"mode": "tendon"},
  "tendons": {
-  "cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05, "nodes": [{"type": "end", "body": "Base", "point": [0, 0, 0.1]}, {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
-  "springs": [{"name": "flexure", "joint": "Flap",
-               "flexure": {"modulus": 1.5e9, "width": 0.01, "thickness": 0.0005, "length": 0.002}}],
+  "cables": [{"name": "line", "EA": 2000, "diameter": 0.001, "damping": 0.002,
+              "nodes": [{"type": "drum", "body": "Flap", "point": [0, 0, 0], "axis": [0, -1, 0], "ref": [1, 0, 0], "radius": 0.015, "pitch": 0, "wound": 12},
+                        {"type": "end", "body": "Weight", "point": [0, 0, 0]}]}],
+  "springs": [{"name": "web", "joint": "Flap", "stiffness": 0.078125, "damping": 0.002}],
   "settings": {"step": 0.0005}
  }
 }
