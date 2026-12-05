@@ -133,13 +133,19 @@ pub const SCREW_FIELDS: [&str; 2] = ["screw_turn", "screw_torque"];
 /// `involve_tendon::run::joint_spring_frame`).
 pub const JOINT_SPRING_FIELDS: [&str; 2] = ["joint_spring_moment", "joint_spring_q"];
 
-/// The contacts' arrays (rung Y.3, 1.15.0; goal-v1.15.0's item 4, the
-/// first two of its columns), after [`JOINT_SPRING_FIELDS`], written only
-/// when the run has a contact: each contact's normal force (N, never
-/// negative) and its gap (m, positive open), a column a contact in the
-/// scene's order (`meta.contacts`, each its `name`;
-/// `involve_tendon::run::contact_frame`).
-pub const CONTACT_FIELDS: [&str; 2] = ["contact_force", "contact_gap"];
+/// The contacts' arrays (rung Y.3, 1.15.0; goal-v1.15.0's item 4), after
+/// [`JOINT_SPRING_FIELDS`], written only when the run has a contact: each
+/// contact's normal force (N, never negative) and its gap (m, positive
+/// open), a column a contact, then (rung Y.4, the owner's ruling 3 (a)) its
+/// friction force on body a (N) and its drawn contact point (m), each a
+/// world vector, three columns a contact (x, y, z); the scene's order
+/// (`meta.contacts`, each its `name`; `involve_tendon::run::contact_frame`).
+pub const CONTACT_FIELDS: [&str; 4] = [
+    "contact_force",
+    "contact_gap",
+    "contact_friction",
+    "contact_point",
+];
 
 /// Writes one array a frame's row of `rows` gives (`row(frame, k)`), F x
 /// its width, under `k` (rung X.5: the screws' and the joint springs'
@@ -174,6 +180,8 @@ fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Re
     if !run.contacts.is_empty() {
         add_rows(z, CONTACT_FIELDS[0], &run.contacts, |f| &f.force)?;
         add_rows(z, CONTACT_FIELDS[1], &run.contacts, |f| &f.gap)?;
+        add_rows(z, CONTACT_FIELDS[2], &run.contacts, |f| &f.friction)?;
+        add_rows(z, CONTACT_FIELDS[3], &run.contacts, |f| &f.point)?;
     }
     Ok(())
 }
@@ -949,7 +957,8 @@ mod tests {
     }
 
     /// Rung Y.3's arrays: a run with a contact writes `contact_force` and
-    /// `contact_gap` after the fifteen fields, F x contacts, named by the
+    /// `contact_gap` after the fifteen fields, F x contacts, and rung Y.4's
+    /// `contact_friction` and `contact_point`, F x 3 contacts, named by the
     /// meta's last key, `contacts` (each its name).  The ladder's pin in its
     /// slot (`tests/ladders/contact_pin_slot`), its first frames: the pin
     /// bears on the slot's forward wall at the pose (its gap 0, force 0 at
@@ -982,6 +991,7 @@ mod tests {
         assert!(run.contacts[0].force[0] == 0.0);
         for f in &run.contacts[1..] {
             assert!(f.force[0] > 0.0 && f.gap[0].abs() <= 1e-9, "{f:?}");
+            assert_eq!((f.friction.len(), f.point.len()), (3, 3), "{f:?}");
         }
     }
 }

@@ -562,26 +562,35 @@ pub struct JointSpringFrame {
     pub q: Vec<f64>,
 }
 
-/// One frame's contacts (rung Y.3, 1.15.0; goal-v1.15.0's item 4, the
-/// first two of its columns): each contact's normal force (N, on a along
-/// its normal, never negative) and its gap (m, positive open; open by its
-/// behind flag, `max(|g'|, -h)`: [`crate::solver::ContactEval::column`]),
-/// the model's order (`meta.contacts`).  tendon.npz's `contact_force` and
-/// `contact_gap`.
+/// One frame's contacts (rung Y.3, 1.15.0; goal-v1.15.0's item 4): each
+/// contact's normal force (N, on a along its normal, never negative), its
+/// gap (m, positive open; open by its behind flag, `max(|g'|, -h)`:
+/// [`crate::solver::ContactEval::column`]), and (rung Y.4, the owner's
+/// ruling 3 (a)) its friction force on a and its drawn point, each a world
+/// vector, three numbers a contact, the model's order (`meta.contacts`).
+/// tendon.npz's `contact_force`, `contact_gap`, `contact_friction` and
+/// `contact_point`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ContactFrame {
     /// Each contact's normal force.
     pub force: Vec<f64>,
     /// Each contact's gap.
     pub gap: Vec<f64>,
+    /// Each contact's friction force on a (x, y, z; N).
+    pub friction: Vec<f64>,
+    /// Each contact's drawn point (x, y, z; m).
+    pub point: Vec<f64>,
 }
 
-/// The contacts at the last committed step (rung Y.3).
+/// The contacts at the last committed step (rung Y.3; Y.4's friction and
+/// point).
 #[must_use]
 pub fn contact_frame(sol: &Solver) -> ContactFrame {
     ContactFrame {
         force: sol.contact_force().to_vec(),
         gap: sol.contact_gap(),
+        friction: sol.contact_friction().concat(),
+        point: sol.contact_point().concat(),
     }
 }
 

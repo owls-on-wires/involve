@@ -177,10 +177,12 @@ pub fn estimate(p: &Prepared) -> Estimate {
     let mut contact_width = 0;
     if involve_tendon::run::has_contact(sol) {
         let cf = involve_tendon::run::contact_frame(sol);
-        contact_width = cf.gap.len();
+        contact_width = cf.point.len();
         tendon_frame += std::mem::size_of::<involve_tendon::run::ContactFrame>()
             + block(cf.force.capacity() * 8)
-            + block(cf.gap.capacity() * 8);
+            + block(cf.gap.capacity() * 8)
+            + block(cf.friction.capacity() * 8)
+            + block(cf.point.capacity() * 8);
     }
     // the largest array written: a trajectory field over every frame (the
     // route points, x and reaction: 3 numbers a point) or a tendon field

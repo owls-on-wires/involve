@@ -408,3 +408,297 @@ fn a_point_on_a_face_with_mu_0_is_the_stop() {
         "{most:?}"
     );
 }
+
+// Rung Y.4's tests of the contacts' friction rows (Y.0's section 6).
+
+/// The lever's tip on the block (the lever cases' pair), turned by `turn`
+/// rad about z with the whole scene: the lever a hinge about `-y`, its tip
+/// a cylinder of `LEVER_R` about y at `(LEVER_X, 0, tip_z)`, on the top face
+/// (normal z) of a block sliding along x through the tip's lowest line, so
+/// the pair touches at the pose; `mu` on the contact.  At `turn` 0 its
+/// first tangent is the tip's axis y, which moves nothing (the null row),
+/// and its second `z x y = -x`; turned, the same, with every zero by
+/// geometry now a roundoff.
+const LEVER_X: f64 = 0.06;
+const LEVER_R: f64 = 0.004;
+const LEVER_I: f64 = 1e-4;
+const BLOCK_M: f64 = 0.2;
+
+fn lever_on_block(mu: f64, tip_z: f64, turn: f64, loads: &str) -> involve_scene::Scene {
+    let (s, c) = turn.sin_cos();
+    let r = |v: V3| [c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]];
+    let (hinge, tip_axis, slide) = (r([0.0, -1.0, 0.0]), r([0.0, 1.0, 0.0]), r([1.0, 0.0, 0.0]));
+    let tip = r([LEVER_X, 0.0, tip_z]);
+    let block = r([LEVER_X, 0.0, tip_z - LEVER_R]);
+    scene(
+        &format!(
+            r#"{{"name": "Lever", "kind": "hinge", "axis": {hinge:?}, "mass": 0.1,
+                 "inertia": [[{LEVER_I}, 0, 0], [0, {LEVER_I}, 0], [0, 0, {LEVER_I}]],
+                 "guides": [{{"kind": "cylinder", "name": "tip", "point": {tip:?},
+                              "axis": {tip_axis:?}, "radius": {LEVER_R},
+                              "z0": -0.005, "z1": 0.005}}]}},
+               {{"name": "Block", "kind": "slide", "axis": {slide:?}, "mass": {BLOCK_M},
+                 "position": {block:?},
+                 "guides": [{{"kind": "face", "name": "top", "normal": [0, 0, 1],
+                              "u": {slide:?}, "u0": -0.05, "u1": 0.05,
+                              "v0": -0.05, "v1": 0.05}}]}}"#
+        ),
+        &format!(
+            r#""contacts": [{{"name": "tip_on_block", "body_a": "Lever", "guide_a": "tip",
+                "body_b": "Block", "guide_b": "top", "mu": {mu}}}], "loads": [{loads}]"#
+        ),
+        "",
+    )
+}
+
+/// A step's context at the solver's state: every coordinate free (the
+/// lever's scenes prescribe none and have no chain or stop).
+fn free_ctx(sol: &Solver, h: f64) -> super::Ctx {
+    let nq = sol.model.nq();
+    super::Ctx {
+        free: (0..nq).collect(),
+        presi: Vec::new(),
+        qp: Vec::new(),
+        vp: vec![0.0; nq],
+        h,
+        t1: sol.t + h,
+        gref: Vec::new(),
+        mom0: Vec::new(),
+    }
+}
+
+/// The friction rows' blocks against the central difference of the
+/// residual (rung Y.4's pass line; Y.0's section 6), every column of the
+/// three rows (the normal's and the two friction rows) and the momentum
+/// rows' friction columns, on the lever's tip raised so that its slip row
+/// reaches both coordinates: the tip's contact point `p = (LEVER_X, 0,
+/// tip_z - r)`, the hinge about -y, so `J_t2 = (-x . (-y x p), block's -(-x
+/// . x)) = (p_z, 1)`, and `k = 1 / (h (p_z^2 / I + 1 / m))`, each from the
+/// scene's constants.  At three states of the unknowns (`v_lever`,
+/// `v_block`, lk, f1, f2):
+///
+/// - **stick**, at rest pressed (lk 5 N, f2 0.3 N under mu lk): the row `k
+///   J_t2 . v`, its columns `k J_t2` (the frame's turn and k's left out:
+///   their terms carry v, zero here);
+/// - **slip**, f2 10 N over mu lk: `f2 - mu lk`, its columns 1 on f2 and
+///   **-mu on lk, the bound's own derivative**;
+/// - **open**, the lever lifting off at 0.01 rad/s (the gap `h J_g v` open,
+///   lk 0): `f`, 1 on each f.
+///
+/// The first tangent, the tip's axis, moves nothing: its row is `f1` in all
+/// three (the null row).
+#[test]
+fn the_friction_rows_blocks_are_their_central_difference() {
+    let (mu, tip_z, h) = (0.25, 0.02, 1e-4);
+    let mut sol = solver(&lever_on_block(mu, tip_z, 0.0, ""));
+    let ctx = free_ctx(&sol, h);
+    let (lever, block) = (0, 1);
+    assert_eq!(
+        (sol.model.bodies[2].dof(), sol.model.bodies[3].dof()),
+        (Some(lever), Some(block))
+    );
+    assert_eq!(sol.model.m, vec![LEVER_I, BLOCK_M]);
+    let pz = tip_z - LEVER_R;
+    let jt2 = [pz, 1.0];
+    let k = 1.0 / (h * (pz * pz / LEVER_I + 1.0 / BLOCK_M));
+    let (lk, f1, f2) = (2, 3, 4);
+    let n = 5;
+    let d = 1e-6;
+    for (state, x) in [
+        ("stick", [0.0, 0.0, 5.0, 0.0, 0.3]),
+        ("slip", [0.0, 0.0, 5.0, 0.0, 10.0]),
+        ("open", [0.01, 0.0, 0.0, 0.0, 0.3]),
+    ] {
+        let (r, jm, ev) = sol.system(&x, &ctx).unwrap();
+        assert_eq!(r.len(), n);
+        let c = &ev.ck[0];
+        assert!(close(&c.jt[0], &[0.0, 0.0], 1e-18), "{state}: {:?}", c.jt);
+        // (the open state's lever turned h v = 1e-6 rad by q1: its row moved by that)
+        assert!(
+            close(&c.jt[1], &jt2, 1e-15 + x[0] * h),
+            "{state}: {:?}",
+            c.jt
+        );
+        let fd: Vec<Vec<f64>> = (0..n)
+            .map(|col| {
+                let (mut xp, mut xm) = (x, x);
+                xp[col] += d;
+                xm[col] -= d;
+                let (rp, ..) = sol.system(&xp, &ctx).unwrap();
+                let (rm, ..) = sol.system(&xm, &ctx).unwrap();
+                (0..n).map(|row| (rp[row] - rm[row]) / (2.0 * d)).collect()
+            })
+            .collect();
+        for row in [lk, f1, f2] {
+            for col in 0..n {
+                let (a, b) = (jm[row * n + col], fd[col][row]);
+                assert!(
+                    (a - b).abs() <= 1e-6 * a.abs().max(1.0),
+                    "{state}: d r[{row}] / d x[{col}]: {a} against its difference {b}"
+                );
+            }
+        }
+        // the momentum rows' friction columns, -J_t, and the null row's own
+        for row in [lever, block] {
+            assert_eq!(jm[row * n + f1], -c.jt[0][row]);
+            assert_eq!(jm[row * n + f2], -c.jt[1][row]);
+        }
+        assert_eq!(r[f1], x[f1], "{state}: the null row is f1");
+        assert_eq!(&jm[f1 * n..f1 * n + n], &[0.0, 0.0, 0.0, 1.0, 0.0]);
+        let row2 = &jm[f2 * n..f2 * n + n];
+        match state {
+            "stick" => {
+                assert!(r[f2].abs() <= 0.0, "{state}: at rest, k J v = 0");
+                assert!(
+                    (row2[lever] - k * jt2[0]).abs() <= 1e-9 * k
+                        && (row2[block] - k * jt2[1]).abs() <= 1e-9 * k
+                        && row2[2..] == [0.0; 3],
+                    "{state}: {row2:?} against k J_t2 = {:?}",
+                    [k * jt2[0], k * jt2[1]]
+                );
+            }
+            "slip" => {
+                assert_eq!(r[f2], x[f2] - mu * x[lk]);
+                assert_eq!(row2, &[0.0, 0.0, -mu, 0.0, 1.0], "{state}: d(mu lk)/dlk");
+            }
+            _ => {
+                assert_eq!(r[f2], x[f2]);
+                assert_eq!(row2, &[0.0, 0.0, 0.0, 0.0, 1.0]);
+            }
+        }
+        println!(
+            "{state}: the friction rows' blocks and their central differences agree (k = {k:.6e}, \
+             J_t2 = {jt2:?})"
+        );
+    }
+}
+
+/// The null row on a planar pair (rung Y.4; Y.0's section 6): the lever's
+/// tip on the block is planar, every motion in the plane across the tip's
+/// axis, so the first tangent (the axis) moves no coordinate and its row is
+/// `f = 0`, never undetermined.  Turned about z with the whole scene, that
+/// row's columns may carry a roundoff of the turned axes (measured,
+/// printed: 0 at 30 degrees and at 0.7 rad, the turned axes' products
+/// cancelling to the bit), held under `NULL_ROW` of the normal row's scale,
+/// so the turned scene takes the null branch the unturned one takes:
+/// its row is `f1` with the one column 1 on f1, in both.
+#[test]
+fn a_planar_pairs_out_of_plane_row_is_null() {
+    for turn in [0.0, std::f64::consts::PI / 6.0, 0.7] {
+        let mut sol = solver(&lever_on_block(0.25, 0.0, turn, ""));
+        let ctx = free_ctx(&sol, sol.model.h);
+        let (_, jm, ev) = sol.system(&[0.0, 0.0, 5.0, 0.0, 0.3], &ctx).unwrap();
+        let c = &ev.ck[0];
+        let col = c.jt[0].iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        let scale = c.j.iter().fold(1.0f64, |m, x| m.max(x.abs()));
+        println!("turned {turn:.4} rad: the axis row's largest column {col:e}");
+        assert!(col <= super::NULL_ROW * scale, "{col:e}");
+        assert_eq!(&jm[3 * 5..4 * 5], &[0.0, 0.0, 0.0, 1.0, 0.0]);
+    }
+}
+
+/// A contact's friction books its work as `slide` (rung Y.4; Y.0's section
+/// 11): the block dragged under the still tip (the lever case's drag, the
+/// pull F over mu N) loses `mu N` times its travel to friction, and the
+/// solver's `e_slide` is that, each step's `-f (J_t dq)` summed, within the
+/// sum's rounding; the run's energy balance holds.
+#[test]
+fn a_contacts_friction_is_booked_as_slide() {
+    let (mu, n, f) = (0.25, 5.0, 2.0);
+    // the lever pressed down by a load at its tip's centre, so N = n (its moment about the
+    // hinge, at the arm LEVER_X, the contact's); the block pulled along x over mu N
+    let loads = format!(
+        r#"{{"body": "Lever", "point": [{LEVER_X}, 0, {LEVER_R}], "force": [[0, 0, 0, {m}], [1, 0, 0, {m}]]}},
+           {{"body": "Block", "force": [[0, {f}, 0, 0], [1, {f}, 0, 0]]}}"#,
+        m = -n
+    );
+    let sc = lever_on_block(mu, LEVER_R, 0.0, &loads);
+    let mut sol = solver(&sc);
+    sol.advance_until(0.02, &mut |_: &Solver| None).unwrap();
+    let travel = sol.q[1];
+    let want = mu * n * travel;
+    println!(
+        "slide booked {:.12e} J, mu N x = {want:.12e} J, travel {travel:e} m",
+        sol.e_slide
+    );
+    assert!(travel > 0.0);
+    assert!(
+        (sol.e_slide - want).abs() <= 1e-9 * want,
+        "{} {want}",
+        sol.e_slide
+    );
+}
+
+/// The record (rung Y.4's pass line; Y.0's sections 6 and 7): each contact
+/// case of the ladder (`tests/ladders/contact_*`), run whole with the point
+/// re-found at every evaluation (the solver's) and frozen at each step's
+/// start (`frozen_contacts`, `MuJoCo`'s practice), prints its Newton
+/// iterations a step, its halvings, rescues and least-norm directions, and
+/// each contact's tangent rows' largest Jacobian entry over the run (`|J_t1|`,
+/// `|J_t2|`, m/m or m/rad).  The re-found runs end every case without a
+/// rescue (the stop condition "stick-slip stalls Newton" is a run that
+/// stops, or one the rescue had to finish); the frozen runs are recorded as
+/// they end.
+#[test]
+fn the_contact_cases_record() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ladders");
+    let mut names: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| n.starts_with("contact_"))
+        .collect();
+    names.sort();
+    assert!(names.len() >= 7, "{names:?}");
+    for name in &names {
+        let sc = involve_scene::Scene::load(root.join(name).join("scene.json")).unwrap();
+        sc.validate().unwrap();
+        let t_end = sc.scenario.duration;
+        for frozen in [false, true] {
+            let mut sol = solver(&sc);
+            sol.frozen_contacts = frozen;
+            let nk = sol.model.contacts.len();
+            let mut most = vec![[0.0f64; 2]; nk];
+            let end = sol.advance_until(t_end, &mut |s: &Solver| {
+                for (m, c) in most.iter_mut().zip(s.contacts_at()) {
+                    for (mj, jt) in m.iter_mut().zip(&c.jt) {
+                        *mj = jt.iter().fold(*mj, |a, x| a.max(x.abs()));
+                    }
+                }
+                None
+            });
+            let c = &sol.counters;
+            // (counts under 2^52, exact as doubles)
+            #[expect(clippy::cast_precision_loss, reason = "counts under 2^52, exact")]
+            let per = c.newton_iters as f64 / c.steps.max(1) as f64;
+            let norms: Vec<String> = sol
+                .model
+                .contacts
+                .iter()
+                .zip(&most)
+                .map(|(k, m)| format!("{} |J_t1| {:.4e} |J_t2| {:.4e}", k.name, m[0], m[1]))
+                .collect();
+            println!(
+                "record {name} {}: t {:.4} of {t_end}, {} steps, {per:.4} Newton iterations a \
+                 step, {} halved, {} rescued, {} least-norm; {}{}",
+                if frozen { "frozen" } else { "re-found" },
+                sol.t,
+                c.steps,
+                c.halvings,
+                c.rescued,
+                c.least_norm,
+                norms.join(", "),
+                match &end {
+                    Ok(None) => String::new(),
+                    Ok(Some(why)) => format!("; stopped: {why}"),
+                    Err(e) => format!("; failed: {e}"),
+                }
+            );
+            if !frozen {
+                assert!(
+                    matches!(end, Ok(None)) && c.rescued == 0 && sol.t >= t_end - 1e-9,
+                    "{name}: the re-found run ends without a rescue"
+                );
+            }
+        }
+    }
+}

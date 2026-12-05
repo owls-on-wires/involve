@@ -12111,6 +12111,18 @@ fn contact_friction(out: &Out, name: &str, i: usize) -> [f64; 3] {
     [row[k], row[k + 1], row[k + 2]]
 }
 
+/// A contact's force on its body a along `dir` at frame `i` (N; rung
+/// Y.4): its normal force along the face's normal `n` (the world's, at the
+/// pose: the face's body a slide, so the normal does not turn) plus its
+/// friction (`contact_force`, `contact_friction`).  It is the push the face
+/// gives the patch, which a pushed body's own inertia is not part of: the
+/// read of a force the contact resists with, where the load that drives the
+/// body also accelerates it.
+fn contact_push(out: &Out, name: &str, n: [f64; 3], i: usize, dir: [f64; 3]) -> f64 {
+    let f = contact_friction(out, name, i);
+    dot(add(scale(contact_force(out, name)[i], n), f), dir)
+}
+
 /// The contact named `name`.
 fn contact_named<'a>(cs: &'a [Contact], name: &str) -> &'a Contact {
     cs.iter()
@@ -12343,8 +12355,8 @@ impl LeverTip {
 ///
 /// Static.  Tolerances: the static tier's `newton_tol`, the lever's
 /// balance a torque (over the arm onto N), the block's a force (the drift
-/// it makes over the run, `newton_tol` T^2 / m).  Red until contact
-/// between patches runs (`RED`).
+/// it makes over the run, `newton_tol` T^2 / m).  Runs since rung Y.4's
+/// friction rows.
 struct ContactLeverHold;
 
 impl Case for ContactLeverHold {
@@ -12414,7 +12426,7 @@ impl Case for ContactLeverHold {
 ///
 /// The tip's found point moves along the block's face as it slides (a
 /// cylinder on a face, the point on b moving: Y.0's 5.2).  Convergence.
-/// Red until contact between patches runs (`RED`).
+/// Runs since rung Y.4's friction rows.
 struct ContactLeverDrag;
 
 impl Case for ContactLeverDrag {
@@ -12673,7 +12685,7 @@ impl Case for ContactPinSlot {
 /// torque over r).
 ///
 /// Static.  Tolerance: the ramp's step over one frame and `newton_tol` r.
-/// Red until the contacts' friction runs (`RED`).
+/// Runs since rung Y.4's friction rows.
 struct ContactJournal;
 
 impl Case for ContactJournal {
@@ -12824,8 +12836,8 @@ impl Latch {
 ///
 /// Static.  Tolerances: the static tier's `newton_tol` (a force on the
 /// bar; the drift it makes over the time, `newton_tol` t^2 / m), and on
-/// the release the ramp's step over one frame besides.  Red until contact
-/// between patches runs (`RED`).
+/// the release the ramp's step over one frame besides.  Runs since rung
+/// Y.4's friction rows.
 struct ContactLatch;
 
 impl Case for ContactLatch {
@@ -12888,9 +12900,13 @@ impl Case for ContactLatch {
 /// drives into the nose (its contact), the spring's preload P on the nose,
 /// the flank's angle a to the travel (its sine and cosine), the flank's
 /// mu, the flank's normal force N = P / (cos a - mu sin a) and the release
-/// force N (sin a + mu cos a), the carriage's pull's rate.
+/// force N (sin a + mu cos a), the carriage's pull's rate; the flank's
+/// normal in the world and the carriage's travel (rung Y.4: the release is
+/// read as the flank's own push along the travel, [`contact_push`]).
 struct Notch {
     flank: String,
+    normal: [f64; 3],
+    travel: [f64; 3],
     p: f64,
     sin_a: f64,
     cos_a: f64,
@@ -12965,6 +12981,8 @@ impl Notch {
         );
         Notch {
             flank: c.name.clone(),
+            normal: c.n,
+            travel: s,
             p,
             sin_a,
             cos_a,
@@ -12997,14 +13015,26 @@ impl Notch {
 ///   the release;
 /// - along it, **the release force F = N (sin a + mu cos a) = P (sin a + mu
 ///   cos a) / (cos a - mu sin a)** (Q.0's 4.39414 N; [`wedge`]), read as
-///   the load at the frame the carriage has moved [`ONSET`].
+///   the flank's own push on the nose along the travel, its normal force
+///   and its friction ([`contact_push`]), at the frame the carriage has
+///   moved [`ONSET`].
+///
+/// Rung Y.4's finding on Y.1's read, the load at that frame: the carriage
+/// is stuck until the load reaches F, then accelerates from rest under the
+/// load's excess over F, which grows at the ramp's rate, so it has moved
+/// `ONSET` only `(6 m ONSET / rate)^(1/3)` later (m the carriage's 0.1 kg
+/// with the plunger's share, `m_c + m_p W tan a` = 0.105 kg: 3.98 ms, the
+/// load 0.0398 N past F, four times the frame's step).  The run read
+/// 4.4350 N there, 0.0409 over F: the carriage's inertia, not the
+/// contact's.  The flank's push is the force the detent resists with, and
+/// the load's excess is not part of it.
 ///
 /// The answer reads the flank's normal alone: the edge moves the found
 /// point (Y.0's 5.4: 2.02 mm up the flank), not the force.  Static.
 /// Tolerances: the ramp's step over one frame, carried onto N by N / F,
 /// besides the static tier's `newton_tol`.  The run ends 0.06 s past the
 /// release (Y.0's deferred note: the plunger, with no floor, falls behind
-/// the flank once clear).  Red until contact between patches runs (`RED`).
+/// the flank once clear).  Runs since rung Y.4's friction rows.
 struct ContactDetent;
 
 impl Case for ContactDetent {
@@ -13045,7 +13075,10 @@ impl Case for ContactDetent {
         let x = out.run.dof("q", "Carriage");
         let release = onset(&x, |k| d.rate * t[k]);
         let i = frame_at(out, release / d.rate);
-        vec![contact_force(out, &d.flank)[i], release]
+        vec![
+            contact_force(out, &d.flank)[i],
+            contact_push(out, &d.flank, d.normal, i, d.travel),
+        ]
     }
 }
 
@@ -13053,7 +13086,6 @@ impl Case for ContactDetent {
 /// slide across the insertion on its beam's joint spring, against one face
 /// of the lip on a catch pushed along by a ramping load.
 struct SnapPair {
-    tip: String,
     spring: String,
     /// The beam's tip stiffness, 3 E I / L^3.
     k: f64,
@@ -13066,6 +13098,58 @@ struct SnapPair {
     /// The push over the face, P (sin a + mu cos a) / (cos a - mu sin a).
     force: f64,
     rate: f64,
+    /// Rung Y.4's read ([`SnapPair::push_at_crest`]): the contact's name,
+    /// its face's normal, origin, first direction and end `u1` in the world
+    /// at the pose, the catch and its push's direction.
+    contact: String,
+    normal: [f64; 3],
+    origin: [f64; 3],
+    u: [f64; 3],
+    u1: f64,
+    catch: String,
+    dir: [f64; 3],
+    /// The most the tip's own inertia adds to the face's push before the
+    /// crest (N): `W m_t tan a` times the catch's largest acceleration
+    /// under the ramp from rest, `rate w / k_eff`, the catch and the tip a
+    /// linear oscillator on the face, `(m_c + W m_t tan a) x'' + W k tan a
+    /// x = rate t` (W the wedge, `w^2` its stiffness over its mass), whose
+    /// response is `x = rate (t - sin(w t) / w) / k_eff`.
+    tip_inertia: f64,
+}
+
+impl SnapPair {
+    /// The face's push on the nose along the catch's push at the crest (N;
+    /// rung Y.4): [`contact_push`] at the two last frames whose found point
+    /// is on the face, extrapolated along the face's `u` to its end `u1`
+    /// (the face carried with the catch, a slide).  On the face the push is
+    /// `W (k z + m_t z'')`, linear in u but for the tip's inertia, so the
+    /// line through two frames meets the crest's `W k y` within
+    /// `tip_inertia` (Y.0's 9.5: nothing is read past the crest).
+    fn push_at_crest(&self, out: &Out) -> f64 {
+        let xc = out.run.dof("q", &self.catch);
+        let travel = axis_of(&out.run.scene, &self.catch);
+        let col = 3 * out.run.idx("contacts", &self.contact);
+        let pts = out.run.a("contact_point");
+        let normal = contact_force(out, &self.contact);
+        let u_at = |i: usize| {
+            let row = pts.row(i);
+            let origin = add(self.origin, scale(xc[i] - xc[0], travel));
+            dot(sub([row[col], row[col + 1], row[col + 2]], origin), self.u)
+        };
+        let end = (0..xc.len())
+            .find(|&i| u_at(i) >= self.u1 - 1e-12)
+            .unwrap_or_else(|| panic!("{}: the nose reaches the crest", self.contact));
+        let on: Vec<usize> = (0..end).filter(|&i| normal[i] > 0.0).collect();
+        let [a, b] = on[on.len() - 2..] else {
+            panic!("{}: two frames pushing on the face", self.contact)
+        };
+        let (fa, fb) = (
+            contact_push(out, &self.contact, self.normal, a, self.dir),
+            contact_push(out, &self.contact, self.normal, b, self.dir),
+        );
+        let (ua, ub) = (u_at(a), u_at(b));
+        fb + (fb - fa) / (ub - ua) * (self.u1 - ub)
+    }
 }
 
 /// The snap-fit's pairs, in the scene's contacts' order: insertion, then
@@ -13130,14 +13214,18 @@ fn snap_pairs(scene: &Json) -> Vec<SnapPair> {
             assert!(y > 0.0, "{}: the face lifts the tip", c.a);
             // the face the push drives into the nose: its normal along the push
             let (sin_a, cos_a) = (dot(c.n, dir), dot(c.n, z));
-            let force = k * y * wedge(sin_a, cos_a, c.mu);
+            let w = wedge(sin_a, cos_a, c.mu);
+            let force = k * y * w;
+            let (m_t, m_c) = (mass(scene, &c.a), mass(scene, &c.b));
+            let k_eff = w * k * sin_a / cos_a;
+            let omega = (k_eff / (m_c + w * m_t * sin_a / cos_a)).sqrt();
+            let tip_inertia = w * m_t * sin_a / cos_a * rate * omega / k_eff;
             assert!(
                 force / rate < num(path(scene, &["scenario", "duration"])),
                 "{}: the push passes the lip within the run",
                 c.b
             );
             SnapPair {
-                tip: c.a.clone(),
                 spring: st(spring, "name").to_string(),
                 k,
                 y,
@@ -13146,6 +13234,14 @@ fn snap_pairs(scene: &Json) -> Vec<SnapPair> {
                 mu: c.mu,
                 force,
                 rate,
+                contact: c.name.clone(),
+                normal: c.n,
+                origin: f.origin,
+                u: f.u,
+                u1: f.u1,
+                catch: c.b.clone(),
+                dir,
+                tip_inertia,
             }
         })
         .collect()
@@ -13173,15 +13269,26 @@ fn snap_pairs(scene: &Json) -> Vec<SnapPair> {
 ///   over `joint_spring_q` halfway up the insertion face;
 /// - **the insertion force, P (tan a + mu) / (1 - mu tan a) with P = 3 E I
 ///   y / L^3** at the insertion face's angle (Q.0's 4.64251 N; [`wedge`]),
-///   read as the push at the frame of the tip's deepest deflection;
+///   read as the face's own push on the nose along the catch's travel at
+///   the crest ([`SnapPair::push_at_crest`]);
 /// - **the retention force**, the same at the retention face's angle
 ///   (18.5065 N).
 ///
+/// Rung Y.4's finding on Y.1's read, the load at the frame of the tip's
+/// deepest deflection: that frame is past the crest, where the nose rounds
+/// the face's end as a corner (Y.0's 9.5: nothing is read there), and the
+/// load there carries the catch's inertia: undamped, the catch and the tip
+/// are an oscillator on the face (`tip_inertia`'s), and the ramp from rest
+/// sets it swinging about the quasi-static path by `rate / w`, 0.217 N on
+/// the insertion's `w` = 230 rad/s.  The run read 4.875 N and 18.675 N
+/// there, 0.233 N and 0.169 N over, against a tolerance of 0.025 N.  The
+/// face's push at the crest is the force the lip resists with: the catch's
+/// inertia is not part of it, the tip's is, under `tip_inertia` (asserted
+/// under the tolerance).
+///
 /// Static.  Tolerances: the ramp's step over one frame, besides the static
-/// tier's `newton_tol` (on the stiffness, over half the undercut).  Red
-/// until contact between patches runs (`RED`): its beam, 1.14.0's joint
-/// spring, runs today
-/// ([`the_snap_fit_waits_for_its_contacts_alone`]).
+/// tier's `newton_tol` (on the stiffness, over half the undercut).  Runs
+/// since rung Y.4's friction rows (its beam, 1.14.0's joint spring).
 struct ContactSnap;
 
 impl ContactSnap {
@@ -13213,6 +13320,14 @@ impl Case for ContactSnap {
         let (insert, retain) = Self::setting(scene);
         let tol = newton_tol_of(scene);
         let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        for p in [&insert, &retain] {
+            assert!(
+                p.tip_inertia < p.rate * frame,
+                "{}: the tip's inertia in the face's push, {} N, under the tolerance",
+                p.contact,
+                p.tip_inertia
+            );
+        }
         let force = |p: &SnapPair, what: &str| Expected {
             quantity: label(format!(
                 "snap-fit's {what} force, P (tan a + mu) / (1 - mu tan a), P = 3 E I y / L^3 = {:.6} \
@@ -13238,11 +13353,7 @@ impl Case for ContactSnap {
     }
     fn read(&self, out: &Out) -> Vec<f64> {
         let (insert, retain) = Self::setting(&out.run.scene);
-        let t = &out.run.t;
-        let push = |p: &SnapPair| {
-            let z = out.run.dof("q", &p.tip);
-            p.rate * t[common::argmax(&z)]
-        };
+        let push = |p: &SnapPair| p.push_at_crest(out);
         let i = frame_at(out, 0.5 * insert.force / insert.rate);
         let at = out.run.idx("joint_springs", &insert.spring);
         let moment = out.run.a("joint_spring_moment").col(at)[i];
@@ -15651,6 +15762,7 @@ const ENERGY_FINDINGS: &[(&str, Frames, &str)] = &[
     ("L5/sweep_mu0.15", Frames::RampEnd, RAMP_END),
     ("L5/push_mu0", Frames::Windows(PUSH_RINGING), PUSH_START),
     ("T1/faults", Frames::All, START_PUSH),
+    ("contact_snap", Frames::Snapped, SNAP_RINGING),
 ];
 
 /// The frames a finding leaves out of the verdict.
@@ -15666,6 +15778,11 @@ enum Frames {
     /// The frames from each first time to its second (s), both included:
     /// measured, the finding's reason says how.
     Windows(&'static [(f64, f64)]),
+    /// The snap-fit's frames from its insertion's crest to the run's end
+    /// (rung Y.4, [`SNAP_RINGING`]): from the quasi-static time the push
+    /// reaches the crest's, its force over its ramp's rate, read from the
+    /// scene ([`snap_pairs`]).
+    Snapped,
 }
 
 /// `L5/push_mu0`'s window, named for the phenomenon rather than fitted to the
@@ -15687,6 +15804,13 @@ impl Frames {
         match self {
             Frames::All => vec![(f64::NEG_INFINITY, f64::INFINITY)],
             Frames::Windows(w) => w.to_vec(),
+            Frames::Snapped => {
+                let first = snap_pairs(scene)
+                    .iter()
+                    .map(|p| p.force / p.rate)
+                    .fold(f64::INFINITY, f64::min);
+                vec![(first, f64::INFINITY)]
+            }
             Frames::RampEnd => {
                 let motors: Vec<&Json> = scene
                     .get("drives")
@@ -15733,6 +15857,22 @@ const RAMP_END: &str = "at h / 2 and h / 4 the frame at the motor's duty ramp's 
 /// band at these steps, for a reason this rung did not find.
 const PUSH_START: &str = "the push from rest without friction: at h / 2 and h / 4 the step's part of the balance \
      is not first order to the band from 0.072 s (ratio 1.72 there and 1.78 at 0.1 s, for 2)";
+
+/// A finding's reason (rung Y.4, measured on its first run): past the
+/// insertion's crest the snap-fit's tip, let go over the lip's edge, rings
+/// on its beam undamped at `w = sqrt(k / m_t)` (4375 N/m on 1 g: 2092
+/// rad/s, 333 Hz) with the elastic energy it held, `k y^2 / 2` (2.2e-3 J at
+/// the 1 mm undercut).  Backward Euler damps a mode at `w^2 h / 2` per
+/// second (in `w h`, 0.105 at the case's 50 us), so the ring dies in about
+/// 9 ms at h and 18 ms at h / 2, and once it has died at both steps its
+/// energy is lost at both: the loss does not shrink with the step (B0, the
+/// bound's model's step-free part), as `L5/push_mu0`'s ringing is past first
+/// order over its window.  The walk's out-of-bound frames start at 0.1275 s
+/// (the insertion's crest at 0.0945 s), its share 5.76 of the bound; before
+/// the crest the friction's booking on both faces (`slide`) is judged at
+/// every frame.  The retention's crest, at 0.37 s, rings the same way.
+const SNAP_RINGING: &str = "the snap-fit's tip, let go over the lip's edge, rings undamped at sqrt(k / m_t) = 2092 \
+     rad/s, a mode the step damps past first order (w h = 0.105), so its energy is lost at every step";
 
 /// A finding's reason (C.5, C.4b's verifier's fault 2): `T1/faults` starts
 /// with body B 1 mm into its stop, and the first step pushes it out, an
@@ -17998,7 +18138,9 @@ const CAPABILITIES: [&str; 11] = [
 // split the lever's in two, six, and the snap-fit, its beam now 1.14.0's joint spring, waits for
 // contact alone: `the_snap_fit_waits_for_its_contacts_alone`; rung Y.3 ran the contacts' normal
 // row, took the pin's slot off and put its journal on as a case of its own, each of the six
-// refused at its contact's `.mu` until the contacts' friction); rung Q.6: a law between two coordinates'
+// refused at its contact's `.mu` until the contacts' friction; rung Y.4 ran the friction rows and
+// took the six off, with `the_snap_fit_waits_for_its_contacts_alone`, which held the snap-fit's
+// row to contact alone while it waited); rung Q.6: a law between two coordinates'
 // four (refused naming tendons.laws) and the belt's two (naming the cable's .closed); rung Q.7:
 // joint reactions' chain (it runs; its read fails naming reaction_force) and pin (naming .pin), a joint of more than
 // one axis' two (refused naming the kinds, `ball` and `free`) and a force law's two (naming
@@ -18008,12 +18150,6 @@ const CAPABILITIES: [&str; 11] = [
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
-    ("contact_lever_hold", "contact between patches", ".mu"),
-    ("contact_lever_drag", "contact between patches", ".mu"),
-    ("contact_journal", "contact between patches", ".mu"),
-    ("contact_latch", "contact between patches", ".mu"),
-    ("contact_detent", "contact between patches", ".mu"),
-    ("contact_snap", "contact between patches", ".mu"),
     ("cam_lift", "a law between two coordinates", "tendons.laws"),
     ("cam_liftoff", "a law between two coordinates", "tendons.laws"),
     ("ratchet_hold", "a law between two coordinates", "tendons.laws"),
@@ -18779,63 +18915,6 @@ fn output_awaited(case: &dyn Case, scene: &Path, out: &Path) -> Option<String> {
     })
 }
 
-/// A case waits for each capability its `RED` row names, and for no other
-/// (rung Q.6: Q.5's verify, minor note 3, which held the snap-fit's " and "
-/// to the reader: without its contacts it was refused naming the torsion
-/// spring's `flexure`).  Rung Y.1: the snap-fit's beam is now 1.14.0's
-/// joint spring (Y.0's M1), which runs, so its row waits for contact alone,
-/// and this holds that it does: refused today naming `scenario.contacts`
-/// (`every_ladder_case_holds`), the scene with its contacts taken out runs
-/// (exit 0), so nothing else it uses is waited for.  A row still naming
-/// the torsion spring would pass `red_check` (each part a capability, the
-/// refusal the contacts'), so the run is what tells the row is true.
-#[test]
-fn the_snap_fit_waits_for_its_contacts_alone() {
-    let (name, capability, _) = *RED
-        .iter()
-        .find(|r| r.0 == "contact_snap")
-        .unwrap_or_else(|| panic!("contact_snap on RED"));
-    assert_eq!(
-        capability, "contact between patches",
-        "the snap-fit waits for contact alone: its joint spring runs"
-    );
-    let mut scene = read_json(&folder(name).join("scene.json"));
-    let Json::Object(kv) = path_mut(&mut scene, &["scenario"]) else {
-        panic!("a scenario")
-    };
-    let before = kv.len();
-    kv.retain(|(k, _)| k != "contacts");
-    assert_eq!(kv.len(), before - 1, "the contacts taken out");
-    let p = write_scene(&scene, "snap-fit-no-contacts");
-    let out = p.with_file_name("out");
-    let o = Command::new(BIN)
-        .arg("run")
-        .arg(&p)
-        .arg("--out")
-        .arg(&out)
-        .args(flags(name))
-        .output()
-        .expect("the binary runs");
-    let said = String::from_utf8_lossy(&o.stderr);
-    let first = said.lines().next().unwrap_or("");
-    println!(
-        "{name} without its contacts: exit {:?}: {first}",
-        o.status.code()
-    );
-    assert!(
-        o.status.code() == Some(0),
-        "{name} without its contacts runs, its beams 1.14.0's joint springs: {first}"
-    );
-    // the beams are in the run: each a joint spring, named
-    let run = read_out(&p, &out, 0.0);
-    let _ = std::fs::remove_dir_all(p.parent().unwrap());
-    assert_eq!(
-        run.run.names("joint_springs"),
-        vec!["beam_in".to_string(), "beam_out".to_string()],
-        "{name}'s two beams, joint springs"
-    );
-}
-
 /// A law's profile is its table's Hermite, and its max(-y'') is exact at
 /// the pieces' ends (rung Q.6, the section's head; `cam_liftoff`'s `w_c` reads
 /// it): on every law of the ladder's scenes, each piece passes through its
@@ -18971,24 +19050,23 @@ fn the_loop_cases_derive_the_same_moved() {
 }
 
 /// The contact cases derive the same moved (rung Y.1, as rung W.1 held the
-/// closed loop's): each case on `RED` waiting for contact between patches,
-/// derived on its scene under each of the invariance tier's three motions,
-/// gives its derivation on the scene as written, to [`MOVED_DERIVATION`] of
-/// the value (or of the tolerance, for a value of zero), as the Static and
-/// Convergence tiers will hold it of a moved run once the case runs.  The
-/// contacts name guides in their bodies' frames, so [`moved`] leaves them
-/// as it leaves the stops; a derivation that read a world axis for a body
-/// one, or asserted a geometric zero exactly, fails here by case and
-/// quantity while the cases are red, not at the rung that turns them
-/// green.  The cases are read from `RED` (six at Y.1, asserted not fewer).
+/// closed loop's): each contact case, derived on its scene under each of the
+/// invariance tier's three motions, gives its derivation on the scene as
+/// written, to [`MOVED_DERIVATION`] of the value (or of the tolerance, for a
+/// value of zero).  The contacts name guides in their bodies' frames, so
+/// [`moved`] leaves them as it leaves the stops; a derivation that read a
+/// world axis for a body one, or asserted a geometric zero exactly, fails
+/// here by case and quantity.  Rung Y.1 read the cases from `RED` while they
+/// waited; rung Y.4 ran them all, so they are the cases named `contact_*`
+/// (seven since rung Y.3's journal, asserted not fewer).
 #[test]
 fn the_contact_cases_derive_the_same_moved() {
-    let cases: Vec<&str> = RED
+    let cases: Vec<&str> = CASES
         .iter()
-        .filter(|r| r.1.split(" and ").any(|c| c == "contact between patches"))
-        .map(|r| r.0)
+        .map(|c| c.name())
+        .filter(|n| n.starts_with("contact_"))
         .collect();
-    assert!(cases.len() >= 6, "the contact cases on RED: {cases:?}");
+    assert!(cases.len() >= 7, "the contact cases: {cases:?}");
     for name in cases {
         let case = CASES
             .iter()

@@ -153,13 +153,15 @@ scene's body order, and `meta.joint_springs` the joint springs', each
 its `name`, in the scene's order.
 
 A run with a contact (a `scenario.contacts[]` entry: a pin in its slot,
-a lever's tip on a block) adds two arrays after those; a run without one
-writes neither (nor the meta key).
+a lever's tip on a block) adds four arrays after those; a run without one
+writes none of them (nor the meta key).
 
 | Array | Shape | What it is |
 |---|---|---|
 | `contact_force` | F x contacts | each contact's normal force (N, never negative): the push on `body_a`'s patch along the normal from `body_b`'s surface toward it, its negative on `body_b`; 0 while the gap is open, and 0 at frame 0 |
 | `contact_gap` | F x contacts | each contact's gap (m): positive open, 0 touching, negative past, between the two patches' nearest points found at the frame's pose; a patch that came round its face's edge from behind reads, until it is clear of the face, how far it still is from clear, always open |
+| `contact_friction` | F x 3 contacts | each contact's friction force on `body_a` (N), a world vector, three columns a contact (x, y, z): Coulomb's, at most `mu` times the normal force along each of two tangents fixed in `body_a`, against the two patches' slip; its negative on `body_b`; 0 while the gap is open |
+| `contact_point` | F x 3 contacts | each contact's point (m, world), three columns a contact: `body_a`'s surface point nearest `body_b`'s on a face, the wall's on a bore, found at the frame's pose, whether the gap is open or closed |
 
 `meta.contacts` names the contacts' columns, each its `name`, in the
 scene's order.

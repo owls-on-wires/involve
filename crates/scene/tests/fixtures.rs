@@ -1043,12 +1043,14 @@ fn springs_leave_every_scene_before_them_byte_identical() {
     }
     // the ladder scenes that read with a spring (rung Q.1, 1.11.0): the spring's cases (rung
     // E.2), the folders named spring_*, and drawer_slide; a case that brings a spring later is
-    // added here in the commit that turns it green
+    // added here in the commit that turns it green: rung Y.4's contact_detent, its plunger's
+    // spring between points (contact_snap's springs are on joints, typed apart from these as
+    // the torsion cases' are)
     let want: std::collections::BTreeSet<String> = ladders
         .iter()
         .map(|p| case_of(p))
         .filter(|n| n.starts_with("spring_"))
-        .chain(["drawer_slide".to_string()])
+        .chain(["drawer_slide".to_string(), "contact_detent".to_string()])
         .collect();
     assert_eq!(sprung, want, "the ladder scenes with a spring");
 }
@@ -2739,13 +2741,16 @@ fn loops_leave_every_scene_before_them_byte_identical() {
 /// spring naming `joint`, read here from the folders, not typed.  Rung Y.1:
 /// but a case on `RED` ([`red_ladder_cases`]), written in fields the reader
 /// refuses (the snap-fit, `contact_snap`, its beams joint springs and its
-/// contacts awaited), which the walk below skips as unreadable: it joins
-/// these when its capability's rung takes it off `RED`.
+/// contacts awaited), which the walk below skips as unreadable.  Rung Y.4
+/// took the snap-fit off `RED`: a scene with a contact is written as the
+/// contact's version, so it is not one of these but one of
+/// [`contact_cases`], held by `a_contact_raises_the_version_written`.
 fn screw_cases() -> Vec<String> {
     let red = red_ladder_cases();
+    let contacts = contact_cases();
     screwed_folders("tests/ladders")
         .into_iter()
-        .filter(|n| !red.contains(n))
+        .filter(|n| !red.contains(n) && !contacts.contains(n))
         .collect()
 }
 

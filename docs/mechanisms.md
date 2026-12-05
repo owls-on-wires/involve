@@ -32,8 +32,8 @@ an air damper).
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
-waited for the torsion spring as well, now waits for contact between
-patches alone, its printed beam a joint spring that runs.
+waited for the torsion spring and contact between patches, runs, its
+printed beam a joint spring and its hook a contact.
 
 A mechanism may also run today and still wait: the two-link arm runs,
 its cords holding it level, but Involve does not yet write the force
@@ -74,13 +74,13 @@ each hinge carries, which is what its row asks.
 | a lid on a torsion spring, resting where the spring holds its weight | none | `torsion_lid` | runs |
 | a living hinge: a printed flap bending on its thin web | none | `living_hinge` | runs |
 | a lid released on its torsion spring, swinging to rest under its damper | none | `torsion_swing` | runs |
-| a lever's round tip pressing on a block, its friction holding the block against a pull | contact between patches | `contact_lever_hold` | waits for contact between patches |
-| a lever's round tip pressing on a block that slides under it, its friction dragging the block | contact between patches | `contact_lever_drag` | waits for contact between patches |
+| a lever's round tip pressing on a block, its friction holding the block against a pull | none | `contact_lever_hold` | runs |
+| a lever's round tip pressing on a block that slides under it, its friction dragging the block | none | `contact_lever_drag` | runs |
 | a pin in a slot with play: the travel lost when the drive reverses | none | `contact_pin_slot` | runs |
-| a shaft in its bearing: the torque to start it turning against the bearing's friction | contact between patches | `contact_journal` | waits for contact between patches |
-| a latch hook catching a bar: it holds the bar's pull with no effort, and takes a torque to open | contact between patches | `contact_latch` | waits for contact between patches |
-| a detent: a spring-loaded nose in a V notch, and the push that clicks it out | contact between patches | `contact_detent` | waits for contact between patches |
-| a snap-fit: a printed hook flexing over a lip, the force to push it in and to pull it out | contact between patches | `contact_snap` | waits for contact between patches |
+| a shaft in its bearing: the torque to start it turning against the bearing's friction | none | `contact_journal` | runs |
+| a latch hook catching a bar: it holds the bar's pull with no effort, and takes a torque to open | none | `contact_latch` | runs |
+| a detent: a spring-loaded nose in a V notch, and the push that clicks it out | none | `contact_detent` | runs |
+| a snap-fit: a printed hook flexing over a lip, the force to push it in and to pull it out | none | `contact_snap` | runs |
 | a cam and follower: the lift its profile gives the follower as the cam turns | a law between two coordinates | `cam_lift` | waits for a law between two coordinates |
 | the speed at which the follower jumps off its cam, against its return spring | a law between two coordinates | `cam_liftoff` | waits for a law between two coordinates |
 | a ratchet and pawl holding a load from running back | a law between two coordinates | `ratchet_hold` | waits for a law between two coordinates |

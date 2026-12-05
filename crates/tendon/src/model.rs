@@ -302,7 +302,9 @@ pub struct Stop {
 /// derivation, section 5): a's convex patch and b's surface, each in its
 /// body's frame, carried into the world at each evaluation and met in
 /// closed form ([`involve_geom::contact::gap`]).  Its normal row is the
-/// stop's; the model refuses a contact with friction until its rows exist.
+/// stop's; its two friction rows (rung Y.4; Y.0's section 6) the slide's
+/// clip at `mu` times its normal force, in a frame fixed in body a
+/// ([`Contact::e`]).
 #[derive(Clone, Debug)]
 pub struct Contact {
     /// Its name (the scene's, unique among the contacts).
@@ -315,9 +317,18 @@ pub struct Contact {
     pub pa: involve_geom::contact::Convex,
     /// The surface, body b's frame.
     pub pb: involve_geom::contact::Surface,
-    /// Its friction coefficient (0 at this rung: the model refuses any
-    /// other).
+    /// Its friction coefficient: the contact's own `mu`, else the friction
+    /// table's for the two bodies' materials, else 0
+    /// (`involve_scene::Scene::contact_mu`).
     pub mu: f64,
+    /// The friction frame's direction fixed in body a, its frame (rung Y.4;
+    /// Y.0's section 6, the owner's ruling 4 (a)), then its fallback: a
+    /// cylinder's or an edge's axis, then the body's x; a face's point, its
+    /// face's `u` (an annulus's angle 0), then the face's normal.  The first
+    /// tangent is the first made normal to the contact's normal, the
+    /// fallback where the first lies within `FRAME_PARALLEL` of it, so the
+    /// frame never flips with roundoff.
+    pub e: [V3; 2],
 }
 
 /// One compiled cable (`_compile`'s dict and what `_lay` adds).
@@ -1060,12 +1071,10 @@ fn arc_of(
 /// patches of their pair, in their bodies' frames.  The reader has checked
 /// the names, the kinds, the bore's full turn and parallel axes and its
 /// clearance (`involve_scene::validate`); a guide that is still not one
-/// of the pair's (a scene built in code) is refused by name here.  A
-/// contact whose friction coefficient is above 0 is refused by name at its
-/// `mu` (rung Y.3): its friction rows are not in the step yet, and a run
-/// of it would move a latch's bar along the tooth as if it were greased,
-/// silently.  The message names the field's path before ": expected", the
-/// form the reader's refusals take, so the ladder's `RED` rows read it.
+/// of the pair's (a scene built in code) is refused by name here.  Its
+/// friction coefficient is the contact's, else the table's (rung Y.4: Y.3
+/// refused any above 0 until the friction rows were in the step), and its
+/// friction frame's body-a directions ([`Contact::e`]).
 #[expect(
     clippy::many_single_char_names,
     reason = "the contact's sides, a and b, and their guides, as the derivation names them"
@@ -1094,15 +1103,34 @@ fn contact_of(sc: &Scene, i: usize, bi: &HashMap<&str, usize>) -> Result<Contact
             c.guide_a, c.body_a, c.guide_b, c.body_b
         )));
     };
+    // the friction coefficient (rung Y.4): the contact's own, else the table's for the two
+    // bodies' materials, else 0 (the reader has bounded it)
     let mu = sc.contact_mu(c);
-    if mu != 0.0 {
-        return Err(Error::Scene(format!(
-            "{at}.mu: expected 0: the tendon mode runs a contact's normal force but has no \
-             friction row for it yet; found {mu}"
-        )));
-    }
+    let x_axis = [1.0, 0.0, 0.0];
+    let mut e = [x_axis; 2];
     let pa = match &ga.shape {
-        Shape::Annulus { .. } | Shape::Rectangle { .. } => Convex::Point { x: ga.point },
+        Shape::Rectangle { normal, u, .. } => {
+            let n = unit_or(*normal)?;
+            e = [
+                unit_or(sub(*u, involve_geom::num::scale(dot(*u, n), n)))?,
+                n,
+            ];
+            Convex::Point { x: ga.point }
+        }
+        Shape::Annulus {
+            normal, reference, ..
+        } => {
+            let (n, arc) = arc_of(
+                *normal,
+                *reference,
+                involve_scene::guides::Span {
+                    a0: 0.0,
+                    a1: 2.0 * std::f64::consts::PI,
+                },
+            )?;
+            e = [arc.e1, n];
+            Convex::Point { x: ga.point }
+        }
         Shape::Cylinder {
             inside: false,
             axis,
@@ -1113,6 +1141,7 @@ fn contact_of(sc: &Scene, i: usize, bi: &HashMap<&str, usize>) -> Result<Contact
             a,
         } => {
             let (k, arc) = arc_of(*axis, *reference, *a)?;
+            e[0] = k;
             Convex::Cylinder {
                 c: ga.point,
                 k,
@@ -1131,6 +1160,7 @@ fn contact_of(sc: &Scene, i: usize, bi: &HashMap<&str, usize>) -> Result<Contact
             b,
         } => {
             let (k, arc) = arc_of(*axis, *reference, *b)?;
+            e[0] = k;
             Convex::Cylinder {
                 c: ga.point,
                 k,
@@ -1149,6 +1179,7 @@ fn contact_of(sc: &Scene, i: usize, bi: &HashMap<&str, usize>) -> Result<Contact
             b,
         } => {
             let (k, arc) = arc_of(*axis, *reference, *a)?;
+            e[0] = k;
             Convex::Torus {
                 c: ga.point,
                 k,
@@ -1237,6 +1268,7 @@ fn contact_of(sc: &Scene, i: usize, bi: &HashMap<&str, usize>) -> Result<Contact
         pa,
         pb,
         mu,
+        e,
     })
 }
 
@@ -2650,26 +2682,27 @@ mod tests {
         }
     }
 
-    /// Rung Y.2 (1.15.0) refused every contact; rung Y.3 builds a contact
-    /// whose `mu` is 0 (given, or the friction table's for its bodies'
-    /// materials) and refuses one with friction by name, at its `mu`
-    /// (`scenario.contacts[0](tip_on_block).mu` before ": expected", the
-    /// path `RED` reads), until the friction rows; the same scene without
-    /// its contacts builds.  A lever's tip, a cylinder, on a block's top
-    /// face, the lever case's pair.
+    /// A contact's friction coefficient is its own `mu`, else the friction
+    /// table's for its two bodies' materials, else 0 (rung Y.4: Y.3 refused
+    /// any above 0); its friction frame's body-a directions are the tip's
+    /// axis, then the body's x.  A lever's tip, a cylinder, on a block's top
+    /// face, the lever case's pair; the table's mu and the contact's are the
+    /// scene's own numbers, read back, never written twice.
     #[test]
-    fn a_contact_is_refused_by_name() {
-        let scene = |contacts: &str| {
+    fn a_contacts_mu_is_its_own_or_the_tables() {
+        let (own, table) = (0.25f64, 0.4f64);
+        let scene = |contacts: &str, friction: &str| {
             let text = format!(
-                r#"{{"involve_scene": 11, "mesh_deflection": 1e-6,
+                r#"{{"involve_scene": 11, "mesh_deflection": 1e-6, "friction": [{friction}],
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
                             {{"name": "Lever", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.1,
+                              "material": "steel",
                               "inertia": [1e-5, 0, 0, 0, 1e-4, 0, 0, 0, 1e-4],
                               "guides": [{{"kind": "cylinder", "name": "tip",
                                            "point": [0.05, 0, 0], "axis": [0, 1, 0],
                                            "radius": 0.004, "z0": -0.005, "z1": 0.005}}]}},
                             {{"name": "Block", "kind": "slide", "axis": [1, 0, 0], "mass": 0.2,
-                              "position": [0.05, 0, -0.004],
+                              "position": [0.05, 0, -0.004], "material": "nylon",
                               "guides": [{{"kind": "face", "name": "top", "normal": [0, 0, 1],
                                            "u": [1, 0, 0], "u0": -0.01, "u1": 0.01,
                                            "v0": -0.01, "v1": 0.01}}]}}],
@@ -2684,28 +2717,29 @@ mod tests {
             s.validate().unwrap();
             s
         };
-        let tip = r#"{"name": "tip_on_block", "body_a": "Lever", "guide_a": "tip",
-                      "body_b": "Block", "guide_b": "top", "mu": 0.25}"#;
-        let msg = match Model::new(&scene(tip), None) {
-            Err(crate::Error::Scene(msg)) => msg,
-            Err(e) => panic!("{e}"),
-            Ok(_) => panic!("built"),
-        };
-        assert!(
-            msg.starts_with("scenario.contacts[0](tip_on_block).mu: expected 0")
-                && msg.ends_with("found 0.25"),
-            "{msg}"
+        let tip = format!(
+            r#"{{"name": "tip_on_block", "body_a": "Lever", "guide_a": "tip",
+                 "body_b": "Block", "guide_b": "top", "mu": {own}}}"#
         );
-        for ok in [
-            "",
-            &tip.replace("0.25", "0"),
-            &tip.replace(r#", "mu": 0.25"#, ""),
+        let bare = tip.replace(&format!(r#", "mu": {own}"#), "");
+        let row = format!(r#"["nylon", "steel", {table}]"#);
+        for (contacts, friction, want) in [
+            (tip.as_str(), "", own),
+            (tip.as_str(), row.as_str(), own),
+            (bare.as_str(), row.as_str(), table),
+            (bare.as_str(), "", 0.0),
         ] {
-            match Model::new(&scene(ok), None) {
-                Err(e) => panic!("{e}"),
-                Ok(md) => assert_eq!(md.contacts.len(), usize::from(!ok.is_empty())),
-            }
+            let md = Model::new(&scene(contacts, friction), None).unwrap();
+            assert_eq!(md.contacts.len(), 1);
+            assert_eq!(
+                md.contacts[0].mu.to_bits(),
+                want.to_bits(),
+                "{contacts} {friction}"
+            );
+            assert_eq!(md.contacts[0].e, [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0]]);
         }
+        let md = Model::new(&scene("", ""), None).unwrap();
+        assert!(md.contacts.is_empty());
     }
 
     /// A pin whose joint turns it about another axis is refused by name at

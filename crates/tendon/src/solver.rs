@@ -334,6 +334,11 @@ pub struct Eval {
     /// contact's normal force (N), its `J^T lk` in `qtot`.  Empty without a
     /// contact.
     pub lk: Vec<f64>,
+    /// The contacts' friction block the evaluation was made at (rung Y.4):
+    /// each contact's two friction forces on a along its tangents
+    /// ([`ContactEval::t`], N), its `J_t^T fk` in `qtot`.  Empty without a
+    /// contact.
+    pub fk: Vec<f64>,
     /// Each contact at the evaluation (rung Y.3), the model's order; empty
     /// without one.
     pub ck: Vec<ContactEval>,
@@ -366,6 +371,52 @@ pub struct ContactEval {
     /// -h)`, which exceeds `STOP_PAST` there (the patch's overlap with the
     /// face or the core's depth behind its plane: never past).
     pub column: f64,
+    /// Its friction frame's two unit tangents (rung Y.4; Y.0's section 6):
+    /// `t1` body a's direction ([`crate::model::Contact::e`]) made normal
+    /// to nu, `t2 = nu x t1`.
+    pub t: [V3; 2],
+    /// Each tangent's slip row over the coordinates, `t . (jac(a, p) -
+    /// jac(b, p))`: the two bodies' relative velocity at the drawn contact
+    /// point p along it (a's surface point, whose slip a rolling patch's
+    /// core does not share), nq each.
+    pub jt: [Vec<f64>; 2],
+    /// Its friction coefficient ([`crate::model::Contact::mu`]).
+    pub mu: f64,
+}
+
+/// A friction frame's body-a direction this close to the contact's normal
+/// (`|e x nu|`, unit vectors) gives way to its fallback (rung Y.4; Y.0's
+/// section 6): a fixed rule, so that the frame never flips with roundoff,
+/// and a million times the invariance tier's roundoff in a component zero by
+/// geometry.  No case's direction comes near it: a cylinder's and an edge's
+/// axis lie in the face's plane or across it at the detent's 30 degrees, a
+/// point's face's `u` in its plane.
+pub const FRAME_PARALLEL: f64 = 1e-6;
+
+/// A friction row moves no free coordinate (the null row, `r = f`: zero,
+/// not undetermined; rung Y.4 after rung 5.2's slide) where none of its
+/// free columns exceeds this times `max(1, |J_g|_inf)`, its contact's
+/// normal row's largest (Y.0's section 6): relative, so that the invariance
+/// tier's rotated scenes, whose zero-by-geometry columns carry 1e-17 of
+/// roundoff, take the branch the unrotated scene takes.
+pub const NULL_ROW: f64 = 1e-12;
+
+/// A contact's friction frame at a pose (rung Y.4; Y.0's section 6, the
+/// owner's ruling 4 (a)): body a's direction `e[0]` turned into the world
+/// and made normal to nu, or its fallback `e[1]` where `e[0]` lies within
+/// [`FRAME_PARALLEL`] of nu; then `t2 = nu x t1`.  A NaN normal (no pair)
+/// gives NaN tangents, which no Newton accepts.
+fn friction_frame(pose: &involve_geom::pose::Pose, e: [V3; 2], nu: V3) -> [V3; 2] {
+    let pick = |d: V3| {
+        let w = pose.dir(d);
+        sub(w, scale(dot(w, nu), nu))
+    };
+    let mut w = pick(e[0]);
+    if norm(w) < FRAME_PARALLEL {
+        w = pick(e[1]);
+    }
+    let t1 = scale(1.0 / norm(w), w);
+    [t1, involve_geom::num::cross(nu, t1)]
 }
 
 /// An evaluation's geometry: every cable's route, every body's pose, and
@@ -575,11 +626,21 @@ pub struct Solver {
     /// The contact block (rung Y.3): each contact's normal force at the
     /// last committed step (`Eval::lk`); empty without a contact.
     pub lk: Vec<f64>,
+    /// The contacts' friction block (rung Y.4): each contact's two friction
+    /// forces at the last committed step (`Eval::fk`); empty without a
+    /// contact.
+    pub fk: Vec<f64>,
     /// Each contact's behind flag at the last committed pose (rung Y.3; Y.0
     /// 5.0, rule 3): set where its core is beyond the face's extent and
     /// more than `STOP_PAST` behind the face's plane, kept until the patch
     /// is clear of the face; empty without a contact.
     behind: Vec<bool>,
+    /// The record's frozen point (rung Y.4, a test's switch only): each
+    /// contact found at the step's start and its two material points carried
+    /// with their bodies to q1, `MuJoCo`'s practice, against which the
+    /// re-found point's Newton iterations are measured (Y.0's section 7).
+    /// Never set outside `contact_tests`.
+    pub(crate) frozen_contacts: bool,
     /// The last committed step's strains, a cable each (the damping's
     /// rate).
     eps_prev: Vec<Vec<f64>>,
@@ -1190,7 +1251,9 @@ impl Solver {
             fl: zeros(model.lossy.len()),
             lp: zeros(model.loops.iter().map(crate::loops::Loop::rows).sum()),
             lk: zeros(model.contacts.len()),
+            fk: zeros(2 * model.contacts.len()),
             behind: vec![false; model.contacts.len()],
+            frozen_contacts: false,
             eps_prev: vec![Vec::new(); nc],
             spring_len: Vec::new(),
             spring_dir: Vec::new(),
@@ -1268,6 +1331,7 @@ impl Solver {
             sol.open_by_flag(&mut ck);
             sol.last.ck = ck;
             sol.last.lk.clone_from(&sol.lk);
+            sol.last.fk.clone_from(&sol.fk);
         }
         sol.track_spans();
         Ok(sol)
@@ -1620,21 +1684,42 @@ impl Solver {
     /// coordinates, `nu . (jac(a, pa) - jac(b, pb))` (Danskin's: the two
     /// found material points' relative velocity along the normal, through a
     /// chain's columns as the stop's), with `open` false and `column` the
-    /// gap; [`Solver::open_by_flag`] sets those two.
+    /// gap; [`Solver::open_by_flag`] sets those two.  Its friction frame and
+    /// the frame's slip rows at the drawn point (rung Y.4).  Under the
+    /// record's frozen point (`frozen_contacts`, a test's) each is found at
+    /// the step's start instead and carried ([`Solver::carried`]).
     fn contact_evals(&self, joints: &Joints) -> Vec<ContactEval> {
+        if self.frozen_contacts && !self.last.ck.is_empty() {
+            let found = self.found(&self.last.joints);
+            return self.carried(&found, joints);
+        }
+        self.found(joints)
+    }
+
+    /// A body's velocity at x along d, times sign, into j (a chained body's
+    /// through every coordinate that moves x, as `stop_gap` takes it).
+    fn along(
+        &self,
+        kin: &involve_geom::chain::Kin,
+        at: (usize, V3),
+        d: V3,
+        sign: f64,
+        j: &mut [f64],
+    ) {
+        let md = &self.model;
+        let (body, x) = at;
+        if md.tree.in_chain(body) {
+            kin.each_col(body, x, &mut |i, c| j[i] += sign * dot(d, c));
+        } else if let Some(i) = md.bodies[body].dof() {
+            j[i] += sign * dot(d, md.bodies[body].frame.jac_col(x));
+        }
+    }
+
+    /// Each contact found at `joints` ([`Solver::contact_evals`]).
+    fn found(&self, joints: &Joints) -> Vec<ContactEval> {
         let md = &self.model;
         let nq = md.nq();
-        let tree = &md.tree;
-        let kin = tree.kin(joints);
-        // a body's velocity at x along nu, times sign, into j (a chained body's through every
-        // coordinate that moves x, as `stop_gap` takes it)
-        let along = |body: usize, x: V3, nu: V3, sign: f64, j: &mut Vec<f64>| {
-            if tree.in_chain(body) {
-                kin.each_col(body, x, &mut |i, c| j[i] += sign * dot(nu, c));
-            } else if let Some(i) = md.bodies[body].dof() {
-                j[i] += sign * dot(nu, md.bodies[body].frame.jac_col(x));
-            }
-        };
+        let kin = md.tree.kin(joints);
         md.contacts
             .iter()
             .map(|c| {
@@ -1653,14 +1738,64 @@ impl Solver {
                         h: f64::NAN,
                     });
                 let mut j = zeros(nq);
-                along(c.a, gap.pa, gap.nu, 1.0, &mut j);
-                along(c.b, gap.pb, gap.nu, -1.0, &mut j);
+                self.along(&kin, (c.a, gap.pa), gap.nu, 1.0, &mut j);
+                self.along(&kin, (c.b, gap.pb), gap.nu, -1.0, &mut j);
+                let t = friction_frame(&joints.poses[c.a], c.e, gap.nu);
+                let jt = t.map(|tj| {
+                    let mut row = zeros(nq);
+                    self.along(&kin, (c.a, gap.p), tj, 1.0, &mut row);
+                    self.along(&kin, (c.b, gap.p), tj, -1.0, &mut row);
+                    row
+                });
                 ContactEval {
                     gap,
                     j,
                     open: false,
                     column: gap.g,
+                    t,
+                    jt,
+                    mu: c.mu,
                 }
+            })
+            .collect()
+    }
+
+    /// The record's frozen point (rung Y.4, a test's switch; Y.0's section
+    /// 7): each contact `found` at the step's start, its two found points
+    /// and its drawn point carried with their bodies to `joints` as
+    /// material points, its normal and frame held; the gap the start's plus
+    /// the carried points' relative move along the held normal, each row at
+    /// the carried points.
+    fn carried(&self, found: &[ContactEval], joints: &Joints) -> Vec<ContactEval> {
+        let md = &self.model;
+        let nq = md.nq();
+        let kin = md.tree.kin(joints);
+        let p0 = &self.last.joints.poses;
+        // a world point at the step's start, fixed in `body`, at `joints`
+        let carry = |body: usize, x: V3| {
+            let local = matvec(&transpose(&p0[body].r), sub(x, p0[body].p));
+            joints.poses[body].point(local)
+        };
+        md.contacts
+            .iter()
+            .zip(found)
+            .map(|(c, f)| {
+                let mut e = f.clone();
+                let (xa, xb) = (carry(c.a, f.gap.pa), carry(c.b, f.gap.pb));
+                let moved = sub(sub(xa, f.gap.pa), sub(xb, f.gap.pb));
+                e.gap.g = f.gap.g + dot(f.gap.nu, moved);
+                e.column = e.gap.g;
+                e.j = zeros(nq);
+                self.along(&kin, (c.a, xa), f.gap.nu, 1.0, &mut e.j);
+                self.along(&kin, (c.b, xb), f.gap.nu, -1.0, &mut e.j);
+                let (pa, pb) = (carry(c.a, f.gap.p), carry(c.b, f.gap.p));
+                e.jt = f.t.map(|tj| {
+                    let mut row = zeros(nq);
+                    self.along(&kin, (c.a, pa), tj, 1.0, &mut row);
+                    self.along(&kin, (c.b, pb), tj, -1.0, &mut row);
+                    row
+                });
+                e
             })
             .collect()
     }
@@ -1693,12 +1828,121 @@ impl Solver {
         })
     }
 
+    /// The contacts' friction rows (rung Y.4; Y.0's section 6): each
+    /// contact's two, `f = clip(f - k v_t, -mu lk, mu lk)` in Alart and
+    /// Curnier's form, the slide's clip with its bound `B = mu lk` on the
+    /// same step's normal force, `k = m_eff / h` of the row's own direction:
+    ///
+    /// - **open** (`r = f`): the normal row not engaged at the iterate (or
+    ///   open by its behind flag), or `B <= 0`; without it the stick branch
+    ///   would hold a contact that does not touch at zero slip;
+    /// - **null** (`r = f`): no free column above [`NULL_ROW`] of the
+    ///   normal row's scale: the row moves nothing free (the lever's tip's
+    ///   axis), so its force is zero, not undetermined (rung 5.2's slide);
+    /// - **stick**, `|f - k v| <= B`: `r = k v`, columns `k J_t` on the free
+    ///   rates (the frame's turn with q, and k's, left out, as the slide's
+    ///   `u` turn is: the rows' error at a stuck v is zero);
+    /// - **slip**: `r = f - B sign(f - k v)`, 1 on f and the bound's own
+    ///   column `-sign mu` on lk (rung E.1's lesson, the lossy coupling's
+    ///   `lc` column): the bound has no q column.
+    ///
+    /// The block is `(kb, x[kb..])`, the normal forces then the friction
+    /// forces; its rows follow the normal rows.  Each row's branch joins the
+    /// rescue's active set.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the derivation it implements (Y.0 section 6: r, n, f, k, m, h)"
+    )]
+    fn contact_friction_rows(
+        &self,
+        ev: &Eval,
+        ctx: &Ctx,
+        block: (usize, &[f64]),
+        out: (&mut [f64], &mut [f64]),
+        sig: &mut Vec<u8>,
+    ) {
+        let (kb, xk) = block;
+        let (r, jm) = out;
+        let n = r.len();
+        let nk = ev.ck.len();
+        let (lk, fk) = xk.split_at(nk);
+        let (free, h) = (&ctx.free, ctx.h);
+        let m = &self.model.m;
+        let gam = gam_of(m, h);
+        let rescue = self.rescue != Rescue::Off;
+        for (k, c) in ev.ck.iter().enumerate() {
+            let engaged = !c.open && c.gap.g - self.contact_gref(k) < gam * lk[k];
+            let bound = c.mu * lk[k];
+            let scale_g = free.iter().map(|&fi| c.j[fi].abs()).fold(1.0, f64::max);
+            for (j, jt) in c.jt.iter().enumerate() {
+                let row = kb + nk + 2 * k + j;
+                let f = fk[2 * k + j];
+                let null = !free.iter().any(|&fi| jt[fi].abs() > NULL_ROW * scale_g);
+                // the row's effective mass along its tangent over the free coordinates it reaches,
+                // each its generalised mass (the slide's gmass on a lone slide, J = 1)
+                let inv: f64 = free
+                    .iter()
+                    .map(|&fi| jt[fi] * jt[fi] / m[fi].max(1e-12))
+                    .sum();
+                let kf = if inv > 0.0 { 1.0 / (inv * h) } else { 0.0 };
+                let vr = (0..jt.len())
+                    .map(|i| jt[i] * ev.v1[i])
+                    .fold(0.0, |s, x| s + x);
+                let tr = f - kf * vr;
+                if rescue {
+                    sig.push(if null || !engaged || bound <= 0.0 {
+                        3
+                    } else if tr.abs() <= bound {
+                        0
+                    } else {
+                        1 + u8::from(tr > 0.0)
+                    });
+                }
+                if null || !engaged || bound <= 0.0 {
+                    r[row] = f;
+                    jm[row * n + row] = 1.0;
+                } else if tr.abs() <= bound {
+                    r[row] = kf * vr;
+                    for (a, &fi) in free.iter().enumerate() {
+                        jm[row * n + a] = kf * jt[fi];
+                    }
+                } else {
+                    let sgn = 1.0f64.copysign(tr);
+                    r[row] = f - sgn * bound;
+                    jm[row * n + row] = 1.0;
+                    jm[row * n + kb + k] = -sgn * c.mu;
+                }
+            }
+        }
+    }
+
     /// Each contact's normal force at the last committed step (N; rung
     /// Y.3), the model's order: the force on a along the normal, on b
     /// against it.
     #[must_use]
     pub fn contact_force(&self) -> &[f64] {
         &self.lk
+    }
+
+    /// Each contact's friction force on its body a at the last committed
+    /// step (N; rung Y.4), a world vector, `f1 t1 + f2 t2` (the owner's
+    /// ruling 3 (a)); on b it is the opposite.
+    #[must_use]
+    pub fn contact_friction(&self) -> Vec<V3> {
+        self.last
+            .ck
+            .iter()
+            .zip(self.fk.chunks(2))
+            .map(|(c, f)| add(scale(f[0], c.t[0]), scale(f[1], c.t[1])))
+            .collect()
+    }
+
+    /// Each contact's drawn point at the last committed pose (m, world;
+    /// rung Y.4, the owner's ruling 3 (a)): a's surface point nearest b on a
+    /// face, the wall point in a bore ([`involve_geom::contact::Gap::p`]).
+    #[must_use]
+    pub fn contact_point(&self) -> Vec<V3> {
+        self.last.ck.iter().map(|c| c.gap.p).collect()
     }
 
     /// Each contact's gap at the last committed pose (m; rung Y.3), as its
@@ -2301,6 +2545,7 @@ impl Solver {
             fl: Vec::new(),
             lp: Vec::new(),
             lk: Vec::new(),
+            fk: Vec::new(),
             ck: Vec::new(),
             kqr,
             runner_f,
@@ -2359,13 +2604,15 @@ impl Solver {
         let nl = self.model.lossy.len();
         let fl = &x[lb..lb + nl];
         // the loop block (rung W.3): a pin's two multipliers, a slot's one, empty without either;
-        // then the contact block (rung Y.3), one normal force a contact, empty without one
+        // then the contact block (rung Y.3), one normal force a contact, empty without one, and
+        // after every normal force each contact's two friction forces (rung Y.4)
         let pb = lb + nl;
         let nk = self.model.contacts.len();
-        let kb = x.len() - nk;
+        let kb = x.len() - 3 * nk;
         let lp = &x[pb..kb];
         let np = lp.len();
-        let lk = &x[kb..];
+        let lk = &x[kb..kb + nk];
+        let fk = &x[kb + nk..];
         let mut ev = self.evaluate(&q1, &v1, s1, lam, ff, rz1, h, ctx.t1, None, false)?;
         // the couplings' force J^T lc (rung U.3): lc on b's coordinate, -rho lc on a's, in Q
         // wherever Q is read (a free coordinate's momentum row, the chain's Kane rows, a given
@@ -2407,15 +2654,24 @@ impl Solver {
                     ev.qtot[i] += c.j[i] * l;
                 }
             }
+            // each contact's friction J_t^T fk (rung Y.4), the frame's turn with q in the force
+            for (c, f) in ck.iter().zip(fk.chunks(2)) {
+                for (jt, &fj) in c.jt.iter().zip(f) {
+                    for i in 0..nq {
+                        ev.qtot[i] += jt[i] * fj;
+                    }
+                }
+            }
             ev.ck = ck;
             ev.lk = lk.to_vec();
+            ev.fk = fk.to_vec();
         }
         // the active set, for the rescue's search (rung G.3)
         let rescue = self.rescue != Rescue::Off;
         let hold = matches!(self.rescue, Rescue::Off | Rescue::Hold);
         let mu = self.smooth;
         let mut sig: Vec<u8> = Vec::new();
-        let n = kb + nk;
+        let n = kb + 3 * nk;
         let mut r = zeros(n);
         let mut jm = zeros(n * n);
         // the chain's inertia (rung M.4b): its inertial forces and its mass matrix at q1
@@ -2458,6 +2714,8 @@ impl Solver {
                 }
                 for (k, c) in ev.ck.iter().enumerate() {
                     jm[a * n + kb + k] = -c.j[i];
+                    jm[a * n + kb + nk + 2 * k] = -c.jt[0][i];
+                    jm[a * n + kb + nk + 2 * k + 1] = -c.jt[1][i];
                 }
                 continue;
             }
@@ -2489,6 +2747,8 @@ impl Solver {
             }
             for (k, c) in ev.ck.iter().enumerate() {
                 jm[a * n + kb + k] = -c.j[i];
+                jm[a * n + kb + nk + 2 * k] = -c.jt[0][i];
+                jm[a * n + kb + nk + 2 * k + 1] = -c.jt[1][i];
             }
         }
         // node rows (capstan stick / slide), scaled by 1 / gamma into N
@@ -2747,6 +3007,7 @@ impl Solver {
                     jm[row * n + row] = 1.0;
                 }
             }
+            self.contact_friction_rows(&ev, ctx, (kb, &x[kb..]), (&mut r, &mut jm), &mut sig);
         }
         if rescue {
             self.sig = sig;
@@ -3346,8 +3607,10 @@ impl Solver {
         x.extend_from_slice(&self.fl);
         // the loop block (rung W.3) as it was, as the couplings': empty without a pin or a slot
         x.extend_from_slice(&self.lp);
-        // the contact block (rung Y.3) as it was, as the stops' forces: empty without a contact
+        // the contact block (rung Y.3) as it was, as the stops' forces, then its friction forces
+        // (rung Y.4) as the slides' are: empty without a contact
         x.extend_from_slice(&self.lk);
+        x.extend_from_slice(&self.fk);
         if self.rescue == Rescue::Smooth {
             return Ok(self.smooth_newton(x, &ctx)?.map(|e| (e, ctx)));
         }
@@ -3744,10 +4007,12 @@ impl Solver {
                 + self.model.lossy.len()
             {
                 "coupling loss"
-            } else if i < r.len() - self.model.contacts.len() {
+            } else if i < r.len() - 3 * self.model.contacts.len() {
                 "loop"
-            } else {
+            } else if i < r.len() - 2 * self.model.contacts.len() {
                 "contact"
+            } else {
+                "contact friction"
             }
         };
         let (mut big, mut at) = (0.0f64, 0usize);
@@ -4656,6 +4921,19 @@ impl Solver {
                 .collect();
             self.e_slide += pairwise_sum(&terms);
         }
+        // the contacts' friction (rung Y.4; Y.0's section 11: `slide`, sliding between two
+        // bodies' surfaces), each row's force times its slip over the step, -f (J_t . dq), as a
+        // friction row's; none without a contact
+        if !ev.ck.is_empty() {
+            let terms: Vec<f64> = ev
+                .ck
+                .iter()
+                .zip(ev.fk.chunks(2))
+                .flat_map(|(c, f)| c.jt.iter().zip(f))
+                .map(|(jt, f)| -(f * (0..nq).map(|i| jt[i] * dq[i]).fold(0.0, |s, x| s + x)))
+                .collect();
+            self.e_slide += pairwise_sum(&terms);
+        }
         // the couplings' losses (rung U.4, U.0's section 6: `slide`, the mesh a pair of joints'
         // friction), each its force times its coordinate's move, as a friction row's -f (jf . dq)
         if !ev.fl.is_empty() {
@@ -4708,6 +4986,7 @@ impl Solver {
         // are within H; none without a contact
         if !ev.ck.is_empty() {
             self.lk.clone_from(&ev.lk);
+            self.fk.clone_from(&ev.fk);
             for (flag, c) in self.behind.iter_mut().zip(&ev.ck) {
                 let (g, h_) = (c.gap.g, c.gap.h);
                 *flag = (!c.gap.inside && h_ < -STOP_PAST)
@@ -5478,6 +5757,7 @@ fn empty_eval() -> Eval {
         fl: Vec::new(),
         lp: Vec::new(),
         lk: Vec::new(),
+        fk: Vec::new(),
         ck: Vec::new(),
         kqr: Vec::new(),
         runner_f: Vec::new(),
