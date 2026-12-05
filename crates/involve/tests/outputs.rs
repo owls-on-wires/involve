@@ -34,6 +34,11 @@
 //!   by `meta.pins` and `meta.slots` with their normals, `pin_force` their
 //!   sum along them; a loop run without a singular pose writes no
 //!   `loop_singular`, and one driven through a change point writes one.
+//! - rung X.5 (1.14.0's item 5), in the fast tier: a screw run's columns
+//!   (`SCREW_FIELDS`, named by `meta.screws`) are its turn and its friction
+//!   row's torque, the lifting torque split as the textbook's, and a joint
+//!   spring run's (`JOINT_SPRING_FIELDS`, `meta.joint_springs`) its law on
+//!   the columns beside them, each pair after the fifteen fields alone.
 //!
 //! The arrays of trajectory.npz and tendon.npz are held to the bit by
 //! `golden.rs` (the 58 golden runs' digests) and `smoke.rs` (the committed
@@ -1791,5 +1796,205 @@ fn a_spell_found_after_the_last_frame_is_written_when_the_run_fails() {
     let frames = format!(" {} frames", (t * f64::from(FINE)).round() + 1.0);
     assert!(fine_summary.contains(&frames), "{frames}: {fine_summary}");
     assert_eq!(coarse, fine);
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+/// Rung X.5: the run of the ladder case `case` (into a scratch folder,
+/// `out`), its tendon.npz's members held to the fifteen fields untouched
+/// and then `pair` (the output crate's list of that name) alone, its meta's
+/// last key `key`, naming `names`, and neither `springs` nor `other` in it
+/// (the owner's ruling 8 (a): a joint spring's arrays are its own); the
+/// pair is listed by `docs/outputs.md`.  The scene's JSON and the open
+/// file.
+fn x5_columns(
+    case: &str,
+    out: &Path,
+    pair: &str,
+    key: &str,
+    names: &[&str],
+    other: &str,
+) -> (Json, involve_viewer::npz::Npz) {
+    let root = involve_testkit::repo_root();
+    let src = std::fs::read_to_string(root.join("crates/output/src/tendon.rs")).unwrap();
+    let (fields, _) = output_list(&src, "FIELDS");
+    let (arrays, n) = output_list(&src, pair);
+    assert_eq!(arrays.len(), n);
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    let section = &docs[docs.find("## tendon.npz").unwrap()..docs.find("## events.csv").unwrap()];
+    for a in &arrays {
+        assert!(
+            section.contains(&format!("`{a}`")),
+            "docs/outputs.md does not list `{a}`"
+        );
+    }
+    let scene = root.join(format!("tests/ladders/{case}/scene.json"));
+    run_unchecked(&scene, out);
+    let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+    let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+    let mut want: Vec<String> = vec!["meta".into()];
+    want.extend(fields);
+    want.extend(arrays);
+    assert_eq!(z.files(), want, "{case}");
+    let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let Json::Object(kv) = &meta else {
+        panic!("{meta:?}")
+    };
+    assert_eq!(kv.last().map(|x| x.0.as_str()), Some(key), "{case}");
+    assert_eq!(
+        meta.get(key),
+        Some(&Json::Array(
+            names.iter().map(|x| Json::Str((*x).into())).collect()
+        ))
+    );
+    assert!(
+        meta.get("springs").is_none() && meta.get(other).is_none(),
+        "{meta:?}"
+    );
+    (sc, z)
+}
+
+/// Rung X.5's screw columns through the binary, on the ladder's
+/// `screw_lift` (a motor lifting a 2 kg nut through a right-hand thread of
+/// p 2 mm on r 4 mm, mu 0.2): the fifteen fields untouched, then
+/// `screw_turn` and `screw_torque`, named by the meta's last key, `screws`
+/// (`["Nut"]`), and no joint spring's arrays (`x5_columns`).  Every frame
+/// the turn is 2 pi q / p of the `q` column and the torque the `friction`
+/// column's row over the turn per metre, 2 pi / p; 0 at frame 0.  And the
+/// lifting torque splits as the textbook's: once the motor has come to its
+/// speed, its torque (trajectory.npz's `motor_torque`) less the load's own,
+/// W p / (2 pi), is the thread's friction torque, so the friction torque is
+/// W r tan(lambda + phi) - W p / (2 pi), each from the scene.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the screw's symbols as the doc names them (m, g, p, r, w, k)"
+)]
+fn a_screw_run_writes_its_turn_and_friction_torque_named_by_the_meta() {
+    use std::f64::consts::PI;
+    let out = scratch("screw-columns");
+    let (sc, mut z) = x5_columns(
+        "screw_lift",
+        &out,
+        "SCREW_FIELDS",
+        "screws",
+        &["Nut"],
+        "joint_springs",
+    );
+    let (m, p) = (
+        number_at(&sc, &["bodies", "2", "mass"]),
+        number_at(&sc, &["bodies", "2", "pitch"]),
+    );
+    let g = -number_at(&sc, &["scenario", "gravity", "2"]);
+    let (mu, r) = (
+        number_at(&sc, &["tendons", "joints", "0", "mu"]),
+        number_at(&sc, &["tendons", "joints", "0", "radius"]),
+    );
+    let (_, t) = npz_col(&mut z, "t");
+    let nf = t.len();
+    let (_, q) = npz_col(&mut z, "q");
+    let (_, fr) = npz_col(&mut z, "friction");
+    let (ts, turn) = npz_col(&mut z, "screw_turn");
+    let (tq, torque) = npz_col(&mut z, "screw_torque");
+    assert_eq!((ts, tq), (vec![nf, 1], vec![nf, 1]));
+    let k = 2.0 * PI / p;
+    for f in 0..nf {
+        assert!(
+            (turn[f] - k * q[f]).abs() <= 1e-12 * k * q[f].abs().max(1e-3),
+            "frame {f}"
+        );
+        assert!(
+            (torque[f] * k - fr[f]).abs() <= 1e-12 * fr[f].abs().max(1.0),
+            "frame {f}"
+        );
+    }
+    assert_eq!(torque[0].to_bits(), 0, "no step at frame 0");
+    let mut tz = involve_viewer::npz::Npz::open(&out.join("trajectory.npz")).unwrap();
+    let (mshape, motor) = npz_col(&mut tz, "motor_torque");
+    let nut = mshape[1] - 1;
+    let w = m * g;
+    let tan_l = p / (2.0 * PI * r);
+    let lift = w * r * (tan_l.atan() + mu.atan()).tan();
+    let (tau, fric) = (motor[(nf - 1) * mshape[1] + nut], torque[nf - 1]);
+    println!(
+        "lifting: motor {tau:e} N m = load W p / (2 pi) {:e} + friction {:e} (the textbook's \
+         W r tan(lambda + phi) {lift:e}); turned {:e} rad",
+        w / k,
+        -fric,
+        turn[nf - 1]
+    );
+    // the nut at its speed: the motor's line has settled (its time constant J_g w0 / T_s a few
+    // milliseconds against the run's second), so the split holds to the solve's tolerance;
+    // 1e-9 N m is a part in twenty million of the torque
+    assert!(
+        (tau - w / k + fric).abs() <= 1e-9,
+        "{tau} against {} + {}",
+        w / k,
+        -fric
+    );
+    assert!(
+        (-fric - (lift - w / k)).abs() <= 1e-9,
+        "{fric} against {}",
+        lift - w / k
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+/// Rung X.5's joint spring columns through the binary, on the ladder's
+/// `torsion_lid` (a lid on a damped torsion spring, rest 1.2 rad): the
+/// fifteen fields untouched, then `joint_spring_moment` and
+/// `joint_spring_q`, named by the meta's last key, `joint_springs`
+/// (`["torsion"]`), and no screw's arrays, `spring_force` or
+/// `meta.springs` (`x5_columns`).  Every frame its q is the lid's `q`
+/// column to the bit and its moment the law k (q - q0) + c dq/dt on the
+/// columns beside it, the rate the step's own (q1 - q) / h, which is the
+/// `v` column (backward Euler's q1 = q + h v1), to the rounding of that
+/// difference (1e-16 rad over h 5e-4 s, times c, far under 1e-12 N m); at
+/// frame 0, no rate, k (0 - q0).
+#[test]
+fn a_joint_spring_run_writes_its_moment_and_coordinate_named_by_the_meta() {
+    let out = scratch("joint-spring-columns");
+    let (sc, mut z) = x5_columns(
+        "torsion_lid",
+        &out,
+        "JOINT_SPRING_FIELDS",
+        "joint_springs",
+        &["torsion"],
+        "screws",
+    );
+    let (ks, q0, damping) = (
+        number_at(&sc, &["tendons", "springs", "0", "stiffness"]),
+        number_at(&sc, &["tendons", "springs", "0", "rest"]),
+        number_at(&sc, &["tendons", "springs", "0", "damping"]),
+    );
+    let (_, q) = npz_col(&mut z, "q");
+    let (_, v) = npz_col(&mut z, "v");
+    let (ms, moment) = npz_col(&mut z, "joint_spring_moment");
+    let (qs, jq) = npz_col(&mut z, "joint_spring_q");
+    assert_eq!(ms, qs);
+    assert_eq!(ms[1], 1);
+    for (f, (a, b)) in q.iter().zip(&jq).enumerate() {
+        assert_eq!(a.to_bits(), b.to_bits(), "frame {f}");
+        let rate = if f == 0 { 0.0 } else { v[f] };
+        let law = ks * (b - q0) + damping * rate;
+        assert!(
+            (moment[f] - law).abs() <= 1e-12,
+            "frame {f}: {} against {law}",
+            moment[f]
+        );
+    }
+    assert!(
+        (moment[0] - ks * (0.0 - q0)).abs() <= 1e-15,
+        "{}",
+        moment[0]
+    );
+    let n = moment.len();
+    println!(
+        "the lid: moment {} N m at the lay, {} at the end (k (q - q0) {} + c v {}), q {}",
+        moment[0],
+        moment[n - 1],
+        ks * (jq[n - 1] - q0),
+        damping * v[n - 1],
+        jq[n - 1]
+    );
     let _ = std::fs::remove_dir_all(&out);
 }

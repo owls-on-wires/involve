@@ -133,11 +133,31 @@ its reaction's components are along, in the world at the scene's pose (a
 pin's two, a slot's one). `pin_force`'s column triples are every pin, then
 every slot, in that order.
 
+A run with a screw (a body of `kind` `screw`: a lead screw, a bolt as an
+axis, a threaded lid) adds two arrays after those, and a run with a
+spring on a joint (a `tendons.springs[]` entry naming a `joint`: a
+torsion spring on a lid, a living hinge) two more after them; a run
+without one writes none of its pair (nor its meta key). A joint spring's
+arrays are its own: `spring_force`, `spring_length` and `meta.springs`
+stay the springs between two points.
+
+| Array | Shape | What it is |
+|---|---|---|
+| `screw_turn` | F x screws | each screw's turn about its axis since the scene's pose (rad): its travel `q` times 2 pi / `pitch`, negative for a left `hand` |
+| `screw_torque` | F x screws | the thread's friction torque about the axis (N m): the friction on the screw's travel (`friction`'s row for it, N) times `pitch` / (2 pi), signed as `screw_turn`, the torque that does the friction's work on the turn (a motor lifting through the thread pays it beside the load's own `W pitch / (2 pi)`); 0 for a screw without friction, and 0 at frame 0 |
+| `joint_spring_moment` | F x joint springs | each joint spring's moment (N m on a hinge) or force (N on a slide or a screw), k (q - q0) + c dq/dt, positive wound past its rest toward +q (the joint feels its negative); at frame 0 its preload, k (0 - q0) |
+| `joint_spring_q` | F x joint springs | its body's coordinate q (rad on a hinge, m on a slide or a screw), the same number as that body's `q` column |
+
+`meta.screws` names the screws' columns, each screw's body, in the
+scene's body order, and `meta.joint_springs` the joint springs', each
+its `name`, in the scene's order.
+
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
 `scene`, then, in a run with a spring, `springs`, in a run with a
 twisted segment, `twists`, in a run with a runner, `runners`, in a run
-with a coupling, `couplings`, in a run with a pin, `pins`, and in a run
-with a slot, `slots`.
+with a coupling, `couplings`, in a run with a pin, `pins`, in a run
+with a slot, `slots`, in a run with a screw, `screws`, and in a run with
+a joint spring, `joint_springs`.
 
 The viewer shows the quantities some of these arrays hold, over the
 run: a cord's tension, a moving body's coordinate and speed, a drive, a
@@ -196,7 +216,8 @@ when it holds a comma or a quote).
   `stall_window`), `motor_current` (a motor's current over its
   `current.limit`; `model.md`, "Drives" and "The events") and
   `spring_travel` (a spring's length beyond its `min_length` or
-  `max_length`; `model.md`, "Springs") and `twist_slack` (a twisted
+  `max_length`, or a joint spring's deflection from its rest beyond its
+  `max_deflection`; `model.md`, "Springs") and `twist_slack` (a twisted
   segment gone slack: its helix shorter than its rest length, the fabric
   or the string bunching; one event a spell, at the first output frame
   it is slack, on the cord and its first node's body, its values

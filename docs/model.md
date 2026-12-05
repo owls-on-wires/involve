@@ -1996,7 +1996,12 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   beyond its travel, under its `min_length` or over its `max_length`
   (see "Springs"), again after it has come back within it. Values:
   `spring` (its name), `length` (m), `min_length` and `max_length` (m;
-  None where the scene gives no end).
+  None where the scene gives no end). A spring on a joint (one that
+  names a `joint`) has no length: its travel is its `max_deflection`,
+  and the event is its deflection from its rest, |q - q0|, over it (NaN
+  past it), once a spell, on its joint's body. Values: `spring`, `q`
+  (rad or m, its body's coordinate), `deflection` (q - q0) and
+  `max_deflection`.
 - `motor_stall` (`body`, the motor's): a motor stalled for its
   `stall_window` (see "Drives"), once a spell: a frame not stalled ends
   the spell. Values: `speed` (rad/s, the joint's), `threshold` (rad/s,
@@ -2095,7 +2100,8 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `loop_singular_is_one_event_through_a_change_point`,
 `a_change_point_is_one_loop_singular_row`,
 `a_spell_after_the_last_frame_is_the_stopped_runs_event`,
-`a_spell_found_after_the_last_frame_is_written_when_the_run_fails`.
+`a_spell_found_after_the_last_frame_is_written_when_the_run_fails`,
+`a_joint_spring_past_its_travel_is_one_event_and_one_inside_none`.
 
 ## The energy balance
 
