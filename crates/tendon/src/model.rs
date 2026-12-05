@@ -1240,6 +1240,53 @@ fn contact_of(sc: &Scene, i: usize, bi: &HashMap<&str, usize>) -> Result<Contact
     })
 }
 
+/// A cylinder in a bore keeps its axis along the bore's however the two
+/// bodies move (rung Y.3, attempt 3; its verifier's defect 1 of attempt 2).
+/// The bore's gap (Y.0 §5.3, `involve_geom::contact`'s `in_bore`) reads
+/// the axes' offset alone and holds only while they stay parallel; the
+/// reader checks them parallel at the scene's pose (`AXES_PARALLEL`), but
+/// a hinge (or a screw, which turns as it travels) on either body's chain
+/// about another axis would tilt the pin as it turns, and the gap would
+/// read the offset of two crossing axes while the pin's rim went through
+/// the wall: Y.0's edge in a bore, not one of the four pairs.  So every
+/// turning joint on both chains must turn about the pin's own line, within
+/// `TWIST_PARALLEL` (1e-6 rad, a scene's seven digits on two axes written
+/// the same, as the twisted segment's hinges are held), or the contact is
+/// refused by name at its `guide_a`.  What a hinge that far off costs: a
+/// turn of it tilts the pin by at most `2 x TWIST_PARALLEL`, its rim moving
+/// by that times its farthest end's `|z|` (6e-9 m on the pin case's 3 mm),
+/// against a clearance of at least `CLEARANCE`'s floor.  Slides carry the
+/// axis without turning it, and a hinge about the pin's line, even offset
+/// from it, moves the axis round parallel to itself, which the offset
+/// reads.  A common parent's hinge is refused too, though it turns both
+/// axes together: no case needs it and the check stays a chain walk.
+fn pin_stays_parallel(i: usize, c: &Contact, bodies: &[Body], tree: &Tree) -> Result<(), Error> {
+    use involve_geom::twist::{TWIST_PARALLEL, off_axis};
+    let (Convex::Cylinder { k, .. }, Surface::Bore { .. }) = (&c.pa, &c.pb) else {
+        return Ok(());
+    };
+    let pin = matvec(&bodies[c.a].frame.r0, *k);
+    for side in [c.a, c.b] {
+        for &j in tree.chain(side) {
+            let f = &tree.frames()[j];
+            if !matches!(f.joint, Joint::Hinge | Joint::Screw(_)) || f.dof.is_none() {
+                continue;
+            }
+            let off = off_axis(f.axis, pin);
+            if off.is_nan() || off > TWIST_PARALLEL {
+                return Err(Error::Scene(format!(
+                    "scenario.contacts[{i}]({}).guide_a: expected a pin whose bodies turn about \
+                     its own axis only (within {TWIST_PARALLEL:e} rad): a turn about another \
+                     tilts it in its bore, an edge in a bore, not one of the four pairs; found \
+                     body {}'s joint turning {off:.3e} rad off the pin's axis",
+                    c.name, bodies[j].name
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A cable's twisted segment from its first node's `twist` (rung J.3): the
 /// surface from its `point`, `axis` and `radius`, n0 from its `turns`, and
 /// each node's chain's hinges with their share of the turn about the axis
@@ -1938,6 +1985,9 @@ impl Model {
         let contacts = (0..sc.scenario.contacts.len())
             .map(|i| contact_of(sc, i, &bi))
             .collect::<Result<Vec<_>, Error>>()?;
+        for (i, c) in contacts.iter().enumerate() {
+            pin_stays_parallel(i, c, &bodies, &tree)?;
+        }
         // loads
         let mut loads = Vec::new();
         for ld in &sc.scenario.loads {
@@ -2654,6 +2704,79 @@ mod tests {
             match Model::new(&scene(ok), None) {
                 Err(e) => panic!("{e}"),
                 Ok(md) => assert_eq!(md.contacts.len(), usize::from(!ok.is_empty())),
+            }
+        }
+    }
+
+    /// A pin whose joint turns it about another axis is refused by name at
+    /// its `guide_a` (rung Y.3, attempt 3; attempt 2's verifier's probe:
+    /// a pin of 2.5 mm, z +-3 mm, on a hinge about x in a fixed bore of
+    /// 3 mm, which a turn of 0.5 rad puts 3 mm sin 0.5 + 2.5 mm cos 0.5
+    /// out, past the bore's 3 mm, while the bore's gap read 0.5 mm).  The
+    /// same pin on a hinge about its own axis z, offset from it or not, or
+    /// on a slide, or in a bore whose body turns about z, builds.
+    #[test]
+    fn a_pin_its_joint_would_tilt_is_refused_by_name() {
+        let scene = |pin: &str, bore: &str| {
+            let text = format!(
+                r#"{{"involve_scene": 11, "mesh_deflection": 1e-6,
+                 "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                            {{"name": "Pin", {pin}, "mass": 0.01,
+                              "inertia": [1e-6, 0, 0, 0, 1e-6, 0, 0, 0, 1e-6],
+                              "guides": [{{"kind": "cylinder", "name": "pin",
+                                           "point": [0, 0, 0], "axis": [0, 0, 1],
+                                           "radius": 0.0025, "z0": -0.003, "z1": 0.003}}]}},
+                            {{"name": "Hole", {bore}, "mass": 0.01,
+                              "inertia": [1e-6, 0, 0, 0, 1e-6, 0, 0, 0, 1e-6],
+                              "guides": [{{"kind": "bore", "name": "bore",
+                                           "point": [0, 0, 0], "axis": [0, 0, 1],
+                                           "radius": 0.003, "z0": -0.003, "z1": 0.003}}]}}],
+                 "scenario": {{"gravity": [0, 0, 0], "contacts": [
+                   {{"name": "pin_in_bore", "body_a": "Pin", "guide_a": "pin",
+                     "body_b": "Hole", "guide_b": "bore", "mu": 0}}]}},
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [
+                   {{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
+                               {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}]}}}}"#
+            );
+            let s = involve_scene::Scene::parse(&text, None).unwrap();
+            s.validate().unwrap();
+            s
+        };
+        let fixed = r#""kind": "fixed""#;
+        let about = |axis: &str| format!(r#""kind": "hinge", "axis": {axis}"#);
+        for (pin, bore, who) in [
+            (about("[1, 0, 0]"), fixed.to_owned(), "Pin"),
+            (fixed.to_owned(), about("[0, 1, 0]"), "Hole"),
+            (about("[0, 0.001, 1]"), fixed.to_owned(), "Pin"),
+        ] {
+            let msg = match Model::new(&scene(&pin, &bore), None) {
+                Err(crate::Error::Scene(msg)) => msg,
+                Err(e) => panic!("{e}"),
+                Ok(_) => panic!("built: {pin} in {bore}"),
+            };
+            assert!(
+                msg.starts_with("scenario.contacts[0](pin_in_bore).guide_a: expected a pin")
+                    && msg.contains(&format!("found body {who}'s joint turning")),
+                "{msg}"
+            );
+        }
+        for (pin, bore) in [
+            (about("[0, 0, 1]"), fixed.to_owned()),
+            (about("[0, 0, -1]"), about("[0, 0, 1]")),
+            (
+                format!(r#"{}, "position": [0.0005, 0, 0]"#, about("[0, 0, 1]")),
+                fixed.to_owned(),
+            ),
+            (
+                r#""kind": "slide", "axis": [1, 0, 0]"#.to_owned(),
+                fixed.to_owned(),
+            ),
+        ] {
+            match Model::new(&scene(&pin, &bore), None) {
+                Err(e) => panic!("{pin} in {bore}: {e}"),
+                Ok(md) => assert_eq!(md.contacts.len(), 1),
             }
         }
     }
