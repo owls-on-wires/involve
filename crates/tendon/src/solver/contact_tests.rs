@@ -638,7 +638,42 @@ fn a_contacts_friction_is_booked_as_slide() {
 /// `|J_t2|`, m/m or m/rad).  The re-found runs end every case without a
 /// rescue (the stop condition "stick-slip stalls Newton" is a run that
 /// stops, or one the rescue had to finish); the frozen runs are recorded as
-/// they end.
+/// they end.  The counts are this test's runs through
+/// [`Solver::advance_until`], one call to the scene's duration; `involve
+/// run` advances frame by frame, so its counts differ by a few (Y.4's
+/// verifier: the detent's 17023 Newton iterations from the binary, against
+/// 17067 here).
+///
+/// Rung Y.5 adds each case's friction dissipation (the re-found run's), three
+/// sums over the committed steps (h each step's length, `t - t_prev`, v the
+/// rates at its end, the step's `dq / h` for a free coordinate):
+///
+/// - `booked`, the friction's own work, `sum_k -f_k . (J_t,k v) h` (each
+///   row's force times its slip, what `e_slide` books for a contact);
+/// - `coulomb`, Coulomb's loss on the cone, `sum_k mu_k lam_k |J_t,k v| h`
+///   (the slip's length in the tangent plane), which a slipping contact's
+///   friction dissipates and a stuck one (`v_t = 0`) does not: the identity
+///   `-f . v_t = mu lam |v_t|` of maximal dissipation;
+/// - `box`, the box law's bound `sum_k mu_k lam_k (|v_1| + |v_2|) h`, which
+///   exceeds `coulomb` only on a slip diagonal to the frame (ruling 4 (a)'s
+///   anisotropy; every case slips along one tangent, the other a null row).
+///
+/// `booked` is held to `coulomb` within [`DISSIPATION_AGREE`] of the
+/// larger of the case's loss and, where the loss is nil (the stuck cases),
+/// the work the Newton tolerance leaves, `newton_tol` (a slip's, m/s) times
+/// the run's length times `mu lam`'s largest;
+/// `box` to `coulomb` within the same, and the solver's `e_slide` to
+/// `booked` where the scene has no other friction (no joint friction, no
+/// lossy coupling), within [`DISSIPATION_AGREE`] too: the booking uses each
+/// coordinate's `dq`, the record `v h`, equal on a free coordinate.
+/// How closely the record's friction dissipations agree (rung Y.5's notes,
+/// decision rule 1), a share of their scale: the stick row holds the slip at
+/// zero to Newton's tolerance and the slip row the force at `mu lam` to it,
+/// so the identity is a few `newton_tol`'s off in a share; a millionth is
+/// the rule's bound, far above that and far below any branch's error (a
+/// stuck row booked as slipping is the whole loss).
+const DISSIPATION_AGREE: f64 = 1e-6;
+
 #[test]
 fn the_contact_cases_record() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ladders");
@@ -658,11 +693,27 @@ fn the_contact_cases_record() {
             sol.frozen_contacts = frozen;
             let nk = sol.model.contacts.len();
             let mut most = vec![[0.0f64; 2]; nk];
+            // the friction's dissipation (rung Y.5): booked, coulomb, box; the largest mu lam and
+            // slip seen, for the agreement's scale
+            let mut diss = [0.0f64; 3];
+            let (mut most_bound, mut most_slip) = (0.0f64, 0.0f64);
+            let mut t_prev = sol.t;
             let end = sol.advance_until(t_end, &mut |s: &Solver| {
-                for (m, c) in most.iter_mut().zip(s.contacts_at()) {
-                    for (mj, jt) in m.iter_mut().zip(&c.jt) {
+                let h = s.t - t_prev;
+                t_prev = s.t;
+                for (k, c) in s.contacts_at().iter().enumerate() {
+                    for (mj, jt) in most[k].iter_mut().zip(&c.jt) {
                         *mj = jt.iter().fold(*mj, |a, x| a.max(x.abs()));
                     }
+                    let slip = |jt: &[f64]| jt.iter().zip(&s.v).map(|(j, v)| j * v).sum::<f64>();
+                    let vt = [slip(&c.jt[0]), slip(&c.jt[1])];
+                    let f = [s.last.fk[2 * k], s.last.fk[2 * k + 1]];
+                    let bound = c.mu * s.last.lk[k];
+                    diss[0] -= (f[0] * vt[0] + f[1] * vt[1]) * h;
+                    diss[1] += bound * vt[0].hypot(vt[1]) * h;
+                    diss[2] += bound * (vt[0].abs() + vt[1].abs()) * h;
+                    most_bound = most_bound.max(bound.abs());
+                    most_slip = most_slip.max(vt[0].hypot(vt[1]));
                 }
                 None
             });
@@ -697,6 +748,31 @@ fn the_contact_cases_record() {
                 assert!(
                     matches!(end, Ok(None)) && c.rescued == 0 && sol.t >= t_end - 1e-9,
                     "{name}: the re-found run ends without a rescue"
+                );
+                let [booked, coulomb, boxed] = diss;
+                let other = !sol.model.fric.is_empty() || !sol.model.lossy.is_empty();
+                let scale = coulomb.abs().max(most_bound * sol.model.newton_tol * t_end);
+                println!(
+                    "dissipation {name}: friction booked {booked:.10e} J, coulomb sum mu lam \
+                     |v_slip| h {coulomb:.10e} J (differs {:.3e}), box {boxed:.10e} J (differs \
+                     {:.3e}), e_slide {:.10e} J{}; scale {scale:.3e} J (mu lam up to \
+                     {most_bound:.4e} N, slip up to {most_slip:.4e} m/s)",
+                    booked - coulomb,
+                    boxed - coulomb,
+                    sol.e_slide,
+                    if other { " (with other friction)" } else { "" },
+                );
+                assert!(
+                    (booked - coulomb).abs() <= DISSIPATION_AGREE * scale,
+                    "{name}: the friction's work is Coulomb's loss"
+                );
+                assert!(
+                    (boxed - coulomb).abs() <= DISSIPATION_AGREE * scale,
+                    "{name}: no slip diagonal to the frame"
+                );
+                assert!(
+                    other || (sol.e_slide - booked).abs() <= DISSIPATION_AGREE * scale,
+                    "{name}: e_slide is the friction's work"
                 );
             }
         }
