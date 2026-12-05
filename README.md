@@ -595,6 +595,10 @@ classes:
 | `drum_capacity` | a drum paid out past its anchor, its winding off its grooved length, two windings over each other (REFUSE) |
 | `stop` | past at rest, driven through, faces that do not meet where the gap closes (REFUSE); a gap that never closes (WARN) |
 | `spring` | a spring's length beyond its travel, `min_length` to `max_length`, at rest or along the stroke (REFUSE) |
+| `twist` | a twisted segment's stretch, its helix's length over its rest length, past its `max_stretch` at a pose (REFUSE, where it is stretched most); where it goes slack, a note |
+| `coupling` | a rack whose slide is not across its pinion's hinge (REFUSE); a mesh of efficiency at or under one half driven from its `body_b` side alone, so self-locking (WARN) |
+| `pin` | a pin or slot the drives leave open: its points apart by more than the gap a pin is drawn closed within at a pose of the stroke, an over-constrained table (REFUSE, at the first such pose) |
+| `singular` | a closed loop at a dead point: its rows' least singular value under sqrt(eps_p / L), L the loop's span, at a pose (WARN, naming the loop's coordinate; a toggle at its straight pose) |
 | `plausible`, `units` | masses, densities, inertias, cords' stiffness and strength, friction, sizes and gravity outside documented ranges (WARN) |
 
 `check` prints the table on stdout (`--json`: the findings as a JSON
