@@ -815,12 +815,13 @@ mod tests {
         }
     }
 
-    /// The least of `f` over a grid of `m x m` samples of [0, 1]^2: the
-    /// brute force the found point is checked against.
     /// The least of `f` over an (m + 1) x (m + 1) grid of its two
-    /// parameters in [0, 1], and the patch's point where it is (rung Y.3,
-    /// attempt 3, the verifier's minor note 4 of attempt 2: the found point
-    /// (its drawn point `p`) is held to the sampling's arg-min, not the gap's value alone).
+    /// parameters in [0, 1], and the patch's point where it is: the brute
+    /// force the found point is checked against (rung Y.3, attempt 3, the
+    /// verifier's minor note 4 of attempt 2: the found point, its drawn
+    /// point `p`, is held to the sampling's arg-min, not the gap's value
+    /// alone; rung Y.4 took out the first sentence's `m x m`, Y.3's verifier's
+    /// minor note 1 of attempt 3).
     fn brute(m: usize, f: &dyn Fn(f64, f64) -> (f64, V3)) -> (f64, V3) {
         let mut best = (f64::INFINITY, [f64::NAN; 3]);
         #[expect(clippy::cast_precision_loss, reason = "a sample index, small")]
