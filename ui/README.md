@@ -460,8 +460,10 @@ or standard view.
   it; each spring's force, in the settings' force, and its length, in
   the settings' length; each coupling's torque or force, its d and its
   loss in J; each pin's reaction along each of its two normals and a
-  slot's along its one, in the settings' force; a body's travel, angle
-  or speed; a drive; a
+  slot's along its one, in the settings' force; each joint spring's
+  moment (a force on a slide or a screw) and its joint's coordinate;
+  each screw's turn, in turns, and its friction torque; a body's travel
+  (a screw's too), angle or speed; a drive; a
   stop's force), its
   least and most at the side; the playhead is the timeline's, the
   pointer on the strip reads the value at its frame, and a press or a
@@ -642,6 +644,52 @@ of them. The server sends the pins and slots with the nodes
 (`/api/nodes?pins=1`) and their reactions with the turns
 (`/api/turns?pins=1`); an older server refuses the parameter and the app
 draws the rest without them (the Pins section then says none).
+
+A screw (a body of `kind` `screw`, 1.14.0: a lead screw, a bolt as an
+axis, a threaded lid) is drawn as its thread's pitch line: a helix of
+its pitch a turn about its axis, at its thread's radius (the scene's
+`tendons.joints[]` radius; without one, half a spring's coil diameter),
+in the body's own frame, so it turns with the body and travels with it
+at every frame, with a spoke from the axis to the helix that is seen to
+turn (the thread of a nut running along a fixed screw maps onto its own
+line). The helix is drawn 10 % of the scene's size long, never fewer than
+4 turns nor more than 100, at the screw's own pitch, in its body's
+colour, over the bodies. A screw is its body's joint, not a part of its
+own: its body's row in Components carries it (its title names the
+pitch, hand and thread radius), its box shows and hides the pitch line
+with the body, and a click on the line chooses the body. The pointer on
+it names the screw: its pitch, hand and axis, and at the frame shown its
+turn (rad, degrees and turns) and its friction torque. The body's
+read-out reads a screw as a slide, its travel along its axis and its
+speed, with its turn and friction torque beside; the plot and the CSV
+export offer its turn and its torque, and its travel as a slide's.
+
+A joint spring (a `tendons.springs[]` entry naming a `joint`, 1.14.0: a
+torsion spring on a lid, a living hinge, a spring on a slide's travel)
+is drawn as a coil about its joint's axis, centred on the joint, in its
+body's frame (it turns with a hinge and travels with a slide), at the
+scene's `diameter`, `wire_diameter` and `turns` or a spring's viewer
+sizes, its turns 2 wires apart along the axis. It is coloured by its
+moment: the cords' tension ramp at its moment's size over the largest
+it carries in the run (the frames loaded so far until the run is all in);
+alone, a scene has no moment and it is drawn in its scene colour or the
+springs' magenta. The pointer on its coil names it: its joint, stiffness
+and rest, and at the frame shown its moment (a force on a slide or a
+screw) and its joint's coordinate, and how far that is from its rest.
+Components lists the joint springs in Springs after the point springs, a
+row each with its show / hide box, its name and stiffness, and in its
+title its joint, damping, rest and travel; the pointer on a row marks
+its coil and on its coil its row, a hidden one is neither drawn nor
+picked and is kept hidden by a reload, and the run's card counts it with
+the springs. A click on its coil or its row's name selects it: its coil
+drawn again wider in the selection's colour, its read-out on the card
+(its moment and q), its popup, and its moment the plot's quantity. A
+`spring_travel` on it (its joint past its `max_deflection`) selects it at
+Frame, its dot drawn at the coil at the frame shown. The server sends the
+screws and the joint springs with the nodes (`/api/nodes?screws=1&
+joint_springs=1`) and their series with the turns (`/api/turns?screws=1&
+joint_springs=1`); an older server refuses the parameters and the app
+draws the rest without them.
 
 A twisted segment (a cord's segment with a `twist`, 1.9.0: a fabric
 sleeve, a twisted string pair) is drawn as the fabric's tube: a tube of

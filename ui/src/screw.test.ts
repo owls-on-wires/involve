@@ -132,3 +132,16 @@ describe("the words", () => {
     expect(turnWords(-Math.PI)).toBe("-3.14 rad (-180 deg, -0.5 turns)");
   });
 });
+
+// The viewer's guide (ui/README.md, copied to docs/viewer.md) gives the
+// drawn sizes in words: held to the constants they come from, so a change
+// to one fails here (a number on a docs page comes from the code).
+describe("the guide's words for the screw's and the joint spring's sizes", () => {
+  const text = fs.readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
+  it("names the helix's length, its least and most turns and the coil's spacing as the code has them", async () => {
+    const { JOINT_COIL_PITCH_WIRES } = await import("./jointspring");
+    const pct = (f: number): string => `${Number((f * 100).toPrecision(3))} %`;
+    expect(text).toContain(`The helix is drawn ${pct(SCREW_LENGTH_SCENE_FRACTION)} of the scene's size long, never fewer than ${SCREW_MIN_TURNS} turns nor more than ${SCREW_MAX_TURNS}, at the screw's own pitch`);
+    expect(text).toContain(`its turns ${JOINT_COIL_PITCH_WIRES} wires apart along the axis`);
+  });
+});
