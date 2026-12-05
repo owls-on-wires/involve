@@ -346,7 +346,13 @@ fn edit(doc: &mut Json, path: &[Step], value: &Value, names: &[String]) {
 /// `crank_slider`, `parallelogram`, `scissor_lift`, `toggle_clamp`:
 /// `/api/nodes?pins=1` answers each one's pins) and its packed `fourbar`
 /// run, whose `tendon.npz` answers `/api/turns?pins=1` (`pin_reaction`,
-/// `meta.pins`' `{name, normals}` entries).
+/// `meta.pins`' `{name, normals}` entries).  Since rung X.6 (1.14.0) the
+/// ladder's screw and joint-spring scenes alone ([`JOINT_CASES`]:
+/// `/api/nodes?screws=1` and `&joint_springs=1` answer each one's, and
+/// `/api/run` a screw's `kind_colours`) and its packed `screw_lift` and
+/// `torsion_lid` runs, whose `tendon.npz` answers `/api/turns?screws=1`
+/// (`screw_turn`, `screw_torque`) and `&joint_springs=1`
+/// (`joint_spring_moment`, `joint_spring_q`).
 #[must_use]
 pub fn app_root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -380,10 +386,12 @@ pub fn app_root() -> &'static Path {
                 let scene = e.path().join("scene.json");
                 let name = e.file_name();
                 // rung J.5 (1.9.0): and the twists' scenes; rung W.6
-                // (1.13.0): and the loops'
+                // (1.13.0): and the loops'; rung X.6 (1.14.0): and the
+                // screws' and the joint springs'
                 let n = name.to_string_lossy();
                 let looped = LOOP_CASES.contains(&n.as_ref());
-                if (n.starts_with("spring_") || n.starts_with("twist_") || looped)
+                let jointed = JOINT_CASES.contains(&n.as_ref());
+                if (n.starts_with("spring_") || n.starts_with("twist_") || looped || jointed)
                     && scene.is_file()
                 {
                     let dst = root.join(&name);
@@ -402,6 +410,15 @@ pub fn app_root() -> &'static Path {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/ladders/fourbar.isim"),
             root.join("fourbar.isim"),
         );
+        // a screw's run and a joint spring's (rung X.6): the packed ladder
+        // runs, containers
+        for run in ["screw_lift", "torsion_lid"] {
+            let _ = std::fs::copy(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join(format!("../examples/ladders/{run}.isim")),
+                root.join(format!("{run}.isim")),
+            );
+        }
         root
     })
 }
@@ -414,6 +431,18 @@ const LOOP_CASES: [&str; 5] = [
     "parallelogram",
     "scissor_lift",
     "toggle_clamp",
+];
+
+/// The ladder's screw and joint-spring cases (rung X.1, 1.14.0), whose
+/// scenes alone [`app_root`] holds since rung X.6: two screws (one lifting
+/// under a motor, one self-locking), and three springs on a hinge (a lid,
+/// a lid released to swing, a living hinge).
+const JOINT_CASES: [&str; 5] = [
+    "screw_lift",
+    "screw_lock",
+    "torsion_lid",
+    "torsion_swing",
+    "living_hinge",
 ];
 
 /// The viewer's state over [`app_root`], with the run ids its listing
