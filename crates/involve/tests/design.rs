@@ -1527,6 +1527,32 @@ fn a_pin_the_drives_leave_open_is_refused_at_the_first_pose_past_eps_p() {
     );
     let (code, _) = check_json(&open, &["--design"]);
     assert_eq!(code, Some(2), "enforced, the pin's REFUSE refuses");
+    // enforced, check and run agree and write the same refusal, carrying
+    // `pin`, as the coupling's do (rung W.9: W.5's verifier's minor note 1)
+    let d = tmp("pin-open-out");
+    let (cout, rout) = (d.join("check-design"), d.join("run-design"));
+    let checked = run(&[&"check", &open, &"--design", &"--out", &cout]);
+    let ran = run(&[&"run", &open, &"--design", &"--out", &rout]);
+    assert_eq!(checked.status.code(), Some(2), "{}", text(&checked.stderr));
+    assert_eq!(ran.status.code(), Some(2), "{}", text(&ran.stderr));
+    for file in ["events.csv", "summary.md"] {
+        let (from_check, from_run) = (
+            std::fs::read_to_string(cout.join(file)).unwrap(),
+            std::fs::read_to_string(rout.join(file)).unwrap(),
+        );
+        assert!(from_check.contains("pin"), "{file}: {from_check}");
+        assert_eq!(
+            from_check, from_run,
+            "{file}: check --design's refusal is run --design's"
+        );
+    }
+    let events = std::fs::read_to_string(rout.join("events.csv")).unwrap();
+    assert!(
+        events.contains(",pin,Coupler,\"level=REFUSE region=pin coupler_rocker"),
+        "{events}"
+    );
+    assert!(!rout.join("trajectory.npz").exists());
+    let _ = std::fs::remove_dir_all(&d);
 
     let closed = fixture("pin/closed");
     let j = scene_json(&closed);
