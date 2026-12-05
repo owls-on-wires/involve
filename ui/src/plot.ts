@@ -32,6 +32,7 @@
 import type { FrameSprings, SpringsMeta } from "./api";
 import { bodyCoordinate, coordinateUnit, fmtDrive, fmtNumber, hasJoint, isLinear, shownCoordinate, solverRate, speedAt, type JointBody, type JointsMeta, type V3 } from "./readout";
 import { formatNewtons } from "./tension";
+import { dirWords } from "./pin";
 import { forceUnitName, type Units } from "./units";
 
 /** What is plotted. */
@@ -50,7 +51,24 @@ export type Quantity =
   | { kind: "runner_normal"; runner: number }
   | { kind: "coupling_force"; coupling: number; linear: boolean }
   | { kind: "coupling_d"; coupling: number; linear: boolean }
-  | { kind: "coupling_loss"; coupling: number };
+  | { kind: "coupling_loss"; coupling: number }
+  | { kind: "pin_reaction"; pin: number; component: number }
+  | { kind: "slot_reaction"; pin: number };
+
+/** A pin or a slot as the plot names it (rung W.7, 1.13.0): its kind,
+ *  its name and its normals (unit, the world at the scene's pose), in the
+ *  run's series order (`/api/turns?pins=1`'s pins then slots, the store's
+ *  `pinSeries`); `pin` in a quantity is this index. */
+export interface PlotPin {
+  kind: "pin" | "slot";
+  name: string;
+  normals: readonly (readonly number[])[];
+}
+
+/** A pin's and a slot's quantities (rung W.7: plotted per component and
+ *  exported, the spring's peer surfaces), named after tendon.npz's
+ *  arrays. */
+export const PIN_KINDS = ["pin_reaction", "slot_reaction"] as const;
 
 /** A coupling as the plot names it (rung U.7, 1.12.0): its name and
  *  whether its driven body (`body_b`) slides, which makes its force a
@@ -122,6 +140,10 @@ export function quantityKey(q: Quantity): string {
     case "coupling_d":
     case "coupling_loss":
       return `${q.kind}:${q.coupling}`;
+    case "pin_reaction":
+      return `${q.kind}:${q.pin}:${q.component}`;
+    case "slot_reaction":
+      return `${q.kind}:${q.pin}`;
   }
 }
 
@@ -158,6 +180,7 @@ export function quantityOptions(
   twists: readonly PlotTwist[] | null = null,
   runners: readonly PlotRunner[] | null = null,
   couplings: readonly PlotCoupling[] | null = null,
+  pins: readonly PlotPin[] | null = null,
 ): QuantityOption[] {
   const out: QuantityOption[] = [];
   const add = (quantity: Quantity, label: string): void => {
@@ -200,6 +223,15 @@ export function quantityOptions(
     add({ kind: "coupling_force", coupling: k, linear: c.linear }, `${c.name}: coupling ${c.linear ? `force, ${F}` : `torque, ${torque}`}`);
     add({ kind: "coupling_d", coupling: k, linear: c.linear }, `${c.name}: coupling d, ${coordinateUnit(kind)}`);
     add({ kind: "coupling_loss", coupling: k }, `${c.name}: coupling loss, J`);
+  });
+  // a pin's reaction along each of its normals, a slot's along its one
+  // (rung W.7, after the couplings): the force on its body_a, in force
+  pins?.forEach((p, k) => {
+    if (p.kind === "slot") {
+      add({ kind: "slot_reaction", pin: k }, `${p.name}: slot reaction along its normal, ${F}`);
+      return;
+    }
+    p.normals.forEach((n, c) => add({ kind: "pin_reaction", pin: k, component: c }, `${p.name}: pin reaction along ${dirWords(n)}, ${F}`));
   });
   bodies.forEach((b, i) => {
     if (!hasJoint(b.kind)) return;
@@ -245,6 +277,10 @@ export interface PlotFrame {
    *  store's `couplingNames` order (/api/turns?couplings=1, rung U.7;
    *  decode.ts Frame's own field). */
   couplings?: { force: ArrayLike<number>; d: ArrayLike<number>; loss: ArrayLike<number> };
+  /** Its pins' and slots' reactions (N), an entry each in the store's
+   *  `pinSeries` order, its components along its normals
+   *  (/api/turns?pins=1, rung W.7; decode.ts Frame's own field). */
+  pins?: readonly (ArrayLike<number> | undefined)[];
 }
 
 /** The value of `q` at frame `i` (in the units shown), or null when the
@@ -318,6 +354,11 @@ export function valueAt(
     case "coupling_force":
     case "coupling_loss": {
       const v = q.kind === "coupling_force" ? f?.couplings?.force[q.coupling] : f?.couplings?.loss[q.coupling];
+      return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    case "pin_reaction":
+    case "slot_reaction": {
+      const v = f?.pins?.[q.pin]?.[q.kind === "pin_reaction" ? q.component : 0];
       return typeof v === "number" && Number.isFinite(v) ? v : null;
     }
     case "coupling_d": {
@@ -436,6 +477,8 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
     case "spring_force":
     case "runner_friction":
     case "runner_normal":
+    case "pin_reaction":
+    case "slot_reaction":
       return formatNewtons(v);
     case "spring_length":
     case "twist_length":
@@ -500,6 +543,8 @@ export function quantityScale(q: Quantity, bodies: JointBody[], s: RunScale, val
     case "spring_force":
     case "runner_friction":
     case "runner_normal":
+    case "pin_reaction":
+    case "slot_reaction":
       dim = force;
       break;
     case "spring_length":

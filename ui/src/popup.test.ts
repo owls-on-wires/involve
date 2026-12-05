@@ -163,7 +163,10 @@ describe("popupAfter: when the popup comes and goes (rung L.3)", () => {
     expect(popupAfter(null, { kind: "body", index: 4 }, "kept")).toEqual({ sel: { kind: "body", index: 4 }, anchor: { kind: "box" }, pointer: "mouse" });
   });
   it("for every kind chosen: a body (L.3), a cable and a spring (rung L.4; at L.3 these had none)", () => {
-    expect(POPUP_KINDS).toEqual(["body", "cable", "spring", "coupling"]);
+    expect(POPUP_KINDS).toEqual(["body", "cable", "spring", "coupling", "pin"]);
+    // rung W.7: a pin or slot, the spring's peer, as a spring
+    expect(popupAfter(null, { kind: "pin", index: 0 }, "chosen")).toEqual({ sel: { kind: "pin", index: 0 }, anchor: { kind: "box" }, pointer: "mouse" });
+    expect(popupContent({ kind: "pin", name: "coupler_rocker", shown: true, opacity: 1 }).opacity).toBeNull();
     // rung U.7: a coupling, the spring's peer, as a spring
     expect(popupAfter(null, { kind: "coupling", index: 0 }, "chosen")).toEqual({ sel: { kind: "coupling", index: 0 }, anchor: { kind: "box" }, pointer: "mouse" });
     expect(popupContent({ kind: "coupling", name: "mesh", shown: true, opacity: 1 }).opacity).toBeNull();

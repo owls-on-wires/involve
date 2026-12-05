@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { couplingTip, couplingsOf } from "./coupling";
-import { bodiesLine, brandText, cablesLine, couplingsLine, detailLabel, emptyRootText, meshFailure, meshProgress, springsLine, widthNote } from "./info";
+import { bodiesLine, brandText, cablesLine, couplingsLine, pinsLine, detailLabel, emptyRootText, meshFailure, meshProgress, springsLine, widthNote } from "./info";
 
 describe("the info panel's lines (B-9)", () => {
   it("counts what is shown, not what is hidden", () => {
@@ -19,6 +19,12 @@ describe("the info panel's lines (B-9)", () => {
     expect(springsLine(2, 1)).toBe("Springs: 2 (1 of 2 shown)");
     expect(springsLine(2, 0)).toBe("Springs: 2 (0 of 2 shown)");
     expect(springsLine(0, 0)).toBe("");
+  });
+  // rung W.7 (1.13.0): the pins and slots counted as the springs, their peer
+  it("counts the pins and slots shown, as the springs", () => {
+    expect(pinsLine(2, 2)).toBe("Pins: 2");
+    expect(pinsLine(2, 1)).toBe("Pins: 2 (1 of 2 shown)");
+    expect(pinsLine(0, 0)).toBe("");
   });
   // rung U.7 (1.12.0): the couplings counted as the springs, their peer
   it("counts the couplings shown, as the springs", () => {

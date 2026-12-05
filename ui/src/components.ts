@@ -46,6 +46,15 @@
 // shape, and the page's titles to `COMPONENTS_TITLE` and
 // `COMPONENTS_ICON_TITLE`).
 //
+// A pin and a slot (rung W.7, 1.13.0) are elements of one section, the
+// spring's peer: `/api/nodes?pins=1` reports `pins` and `slots`, two lists
+// of named objects (each only in a scene with one of its kind), and the
+// column lists both in a Pins section after the Couplings (so after
+// Springs), the pins' rows first then the slots', a row each with show and
+// hide (`pinWords` in pin.ts says the row's words).  So `slots` is a kind
+// the answers report and the column lists in another kind's section
+// (`LISTED_IN`): not carried (a slot names no pin), listed beside the pins.
+//
 // Plain data, no DOM: main.ts builds each row's elements from it (ground
 // rule 10).
 
@@ -53,14 +62,25 @@ import type { SpringInfo } from "./api";
 import { formatStiffness } from "./spring";
 import type { RunnerInfo } from "./runner";
 import type { TwistInfo } from "./twist";
-import { MARK_STEP, bodyColour, cableColour, couplingColour, lineMarkColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
+import { MARK_STEP, bodyColour, cableColour, couplingColour, lineMarkColour, pinColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
 
 /** The kinds the column lists, in its order: the field each comes from in
  *  the server's answers (`/api/run`'s `bodies` and `cables`,
  *  `/api/nodes?springs=1`'s `springs`, `/api/nodes?couplings=1`'s
- *  `couplings` since rung U.7). */
-export const COLUMN_KINDS = ["bodies", "cables", "springs", "couplings"] as const;
+ *  `couplings` since rung U.7, `/api/nodes?pins=1`'s `pins` since rung W.7,
+ *  with its `slots` in the same section: `LISTED_IN`). */
+export const COLUMN_KINDS = ["bodies", "cables", "springs", "couplings", "pins"] as const;
 export type ColumnKind = (typeof COLUMN_KINDS)[number];
+
+/** The kinds the answers report that the column lists in another kind's
+ *  section, after its own rows (rung W.7: the slots in the Pins section,
+ *  after the pins). */
+export const LISTED_IN = { slots: "pins" } as const satisfies Record<string, ColumnKind>;
+
+/** The section `kind`'s elements are rows of, other than its own, or null. */
+export function listedIn(kind: string): ColumnKind | null {
+  return Object.hasOwn(LISTED_IN, kind) ? LISTED_IN[kind as keyof typeof LISTED_IN] : null;
+}
 
 /** A section of the column: its kind, its title (the kind's key with its
  *  first letter raised: the e2e test finds it so), and its rows' names. */
@@ -97,9 +117,16 @@ export function elementKinds(answers: readonly unknown[]): Map<string, string[]>
 /** The column for a run: its bodies and cables (`/api/run`), its
  *  springs (`/api/nodes?springs=1`; none from a server before rung E.3)
  *  and its couplings (`/api/nodes?couplings=1`; none from a server before
- *  rung U.6), a section each, in `COLUMN_KINDS`' order. */
-export function columnSections(run: { bodies: readonly { name: string }[]; cables: readonly { name: string }[] }, springs: readonly { name: string }[], couplings: readonly { name: string }[] = []): ColumnSection[] {
-  const of: Record<ColumnKind, readonly { name: string }[]> = { bodies: run.bodies, cables: run.cables, springs, couplings };
+ *  rung U.6) and its pins and slots (`/api/nodes?pins=1`, pin.ts pinsOf:
+ *  the pins then the slots; none from a server before rung W.6), a
+ *  section each, in `COLUMN_KINDS`' order. */
+export function columnSections(
+  run: { bodies: readonly { name: string }[]; cables: readonly { name: string }[] },
+  springs: readonly { name: string }[],
+  couplings: readonly { name: string }[] = [],
+  pins: readonly { name: string }[] = [],
+): ColumnSection[] {
+  const of: Record<ColumnKind, readonly { name: string }[]> = { bodies: run.bodies, cables: run.cables, springs, couplings, pins };
   return COLUMN_KINDS.map((kind) => ({ kind, title: sectionTitle(kind), names: of[kind].map((e) => e.name) }));
 }
 
@@ -140,7 +167,7 @@ export function carriers(answers: readonly unknown[]): Map<string, string[]> {
 export function unlisted(kinds: Map<string, string[]>, carried: Map<string, string[]> = new Map()): string[] {
   const listed: readonly string[] = COLUMN_KINDS;
   return [...kinds.keys()].filter((k) => {
-    if (listed.includes(k)) return false;
+    if (listed.includes(k) || listedIn(k) !== null) return false;
     const by = carriedBy(k);
     if (by === null) return true;
     // every element named with its carrier, each carrier one the answers list
@@ -254,6 +281,7 @@ export function columnColours(
   routeOnly: boolean,
   p: Palette,
   couplings: readonly unknown[] = [],
+  pins: readonly unknown[] = [],
 ): Record<ColumnKind, ColourUse[]> {
   return {
     bodies: run.bodies.map((b) => bodyColour(b)),
@@ -261,13 +289,15 @@ export function columnColours(
     springs: springs.map((s) => springColour(s.color, p)),
     // rung U.7: the viewer's brass (a coupling has no `color` in the scene)
     couplings: couplings.map(() => couplingColour(p)),
+    // rung W.7: the viewer's (a pin has no `color` in the scene)
+    pins: pins.map(() => pinColour(p)),
   };
 }
 
 
 /** The Components pane's heading's title, the couplings listed (rung
  *  U.7; index.html's own since rung U.9, held to it by
- *  components.test.ts). */
-export const COMPONENTS_TITLE = "the run's bodies, cables, springs and couplings";
+ *  components.test.ts) and the pins (rung W.7). */
+export const COMPONENTS_TITLE = "the run's bodies, cables, springs, couplings and pins";
 /** The Components icon's title (main.ts' VIEW_EL). */
-export const COMPONENTS_ICON_TITLE = "Components: bodies, cables, springs, couplings";
+export const COMPONENTS_ICON_TITLE = "Components: bodies, cables, springs, couplings, pins";

@@ -9,8 +9,8 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { COUPLING_PLOTTED, NOT_PLOTTED, PLOTTED, RUNNER_PLOTTED } from "./plotted";
-import { COUPLING_KINDS, RAD_PER_TURN, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
+import { COUPLING_PLOTTED, NOT_PLOTTED, PIN_NOT_PLOTTED, PIN_PLOTTED, PLOTTED, RUNNER_PLOTTED } from "./plotted";
+import { COUPLING_KINDS, PIN_KINDS, RAD_PER_TURN, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
 import { LINE_KINDS, column } from "./export";
 import { M_PER_IN, N_PER_LBF, units } from "./units";
 import type { JointBody } from "./readout";
@@ -215,5 +215,70 @@ describe("COUPLING_PLOTTED against tendon.npz's coupling arrays and the plot's m
     expect(lim.map((l) => l.value)).toEqual([-(0.025 * 180) / Math.PI, (0.025 * 180) / Math.PI]);
     expect(lim.map((l) => l.lower)).toEqual([true, false]);
     expect(plotLimits(opts.find((o) => o.key === "coupling_d:1")!.quantity, [], [], null, [], [{ backlash: 0.05 }, { backlash: 0 }])).toEqual([]);
+  });
+});
+
+// Rung W.7 (1.13.0): a pin's reaction (its two components along its
+// normals) and a slot's (its one) are plotted per component and exported,
+// the spring's peer surfaces.  Their table, PIN_PLOTTED, is held here to
+// the output crate's own list (`REACTION_FIELDS` in
+// crates/output/src/tendon.rs, read as text, as the couplings' are), and
+// PIN_NOT_PLOTTED to `PIN_FIELDS` (the world sum the protocol does not
+// send); the values are read from the frame's own column, in N.
+describe("PIN_PLOTTED against tendon.npz's reaction arrays and the plot's menu (W.7)", () => {
+  const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
+  const listOf = (name: string): string[] | null => {
+    const m = new RegExp(`pub const ${name}: \\[&str; (\\d+)\\] = \\[([^\\]]*)\\];`).exec(src);
+    if (!m) return null;
+    const f = [...m[2]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!);
+    expect(f.length, name).toBe(Number(m[1]));
+    return f;
+  };
+  const reactions = listOf("REACTION_FIELDS");
+  const world = listOf("PIN_FIELDS");
+  const pins = [
+    { kind: "pin" as const, name: "coupler_rocker", normals: [[-0, 0, 1], [-1, -0, 0]] },
+    { kind: "slot" as const, name: "slot", normals: [[0, 0, 1]] },
+  ];
+  const opts = quantityOptions(bodies, [{ name: "tie" }], null, null, null, null, null, pins);
+
+  it("names every reaction array tendon.npz writes as its own quantity, and the world sum with its reason", () => {
+    expect(reactions, "REACTION_FIELDS in crates/output/src/tendon.rs").not.toBeNull();
+    expect(world, "PIN_FIELDS in crates/output/src/tendon.rs").not.toBeNull();
+    expect(Object.keys(PIN_PLOTTED).sort()).toEqual([...reactions!].sort());
+    for (const [a, kind] of Object.entries(PIN_PLOTTED)) expect(kind, a).toBe(a);
+    expect([...PIN_KINDS].sort()).toEqual([...reactions!].sort());
+    expect(Object.keys(PIN_NOT_PLOTTED).sort()).toEqual([...world!].sort());
+    for (const a of [...reactions!, ...world!]) expect(Object.keys(PLOTTED).concat(Object.keys(NOT_PLOTTED), Object.keys(RUNNER_PLOTTED), Object.keys(COUPLING_PLOTTED)), a).not.toContain(a);
+  });
+
+  it("offers a pin's two components along its normals and a slot's one, in N, read from the frame's own column", () => {
+    const frame = { X: [], angle: [], cables: [], pins: [[0.102697416311855, -0.011900265512277018], [0.25]] };
+    const shows: { key: string; label: string; want: number }[] = [
+      { key: "pin_reaction:0:0", label: "coupler_rocker: pin reaction along (0, 0, 1), N", want: 0.102697416311855 },
+      { key: "pin_reaction:0:1", label: "coupler_rocker: pin reaction along (-1, 0, 0), N", want: -0.011900265512277018 },
+      { key: "slot_reaction:1", label: "slot: slot reaction along its normal, N", want: 0.25 },
+    ];
+    expect(opts.filter((o) => o.key.startsWith("pin_") || o.key.startsWith("slot_")).map((o) => o.key)).toEqual(shows.map((s) => s.key));
+    for (const s of shows) {
+      const o = opts.find((x) => x.key === s.key)!;
+      expect(o.label).toBe(s.label);
+      // the file's float64 as it came, not a float32's rounding
+      expect(valueAt(o.quantity, 0, 1, () => frame, () => 0, bodies)).toBe(s.want);
+      // a frame without the series is a gap, never a zero
+      expect(valueAt(o.quantity, 0, 1, () => ({ X: [], angle: [], cables: [] }), () => 0, bodies)).toBeNull();
+    }
+  });
+
+  it("exports each as a column in N, lbf under the imperial force; carried by its selection", () => {
+    const heads = opts.filter((o) => o.key.startsWith("pin_") || o.key.startsWith("slot_")).map((o) => column(o, bodies, units()).header);
+    expect(heads).toEqual(["coupler_rocker: pin reaction along (0, 0, 1) (N)", "coupler_rocker: pin reaction along (-1, 0, 0) (N)", "slot: slot reaction along its normal (N)"]);
+    const imperial = { ...units(), force: "lbf" as const };
+    for (const k of ["pin_reaction:0:1", "slot_reaction:1"]) {
+      const c = column(opts.find((o) => o.key === k)!, bodies, imperial);
+      expect(c.unit).toBe("lbf");
+      expect(c.convert(N_PER_LBF)).toBeCloseTo(1, 12);
+    }
+    for (const k of PIN_KINDS) expect(LINE_KINDS).toContain(k);
   });
 });

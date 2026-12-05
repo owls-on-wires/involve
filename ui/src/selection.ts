@@ -41,15 +41,18 @@ import type { RunEvent } from "./api";
 import type { EventMark } from "./eventmark";
 import { TAP_PIXELS } from "./keys";
 import { quantityKey, type Quantity } from "./plot";
+import { singularPin } from "./pin";
 
 /** The kinds of element that can be selected, in the column's order. */
-export const SELECTION_KINDS = ["body", "cable", "spring", "coupling"] as const;
+export const SELECTION_KINDS = ["body", "cable", "spring", "coupling", "pin"] as const;
 export type SelectionKind = (typeof SELECTION_KINDS)[number];
 
 /** An element selected: its kind and its index in the run's list of that
  *  kind (the summary's bodies and cables, `/api/nodes?springs=1`'s
  *  springs and, since rung U.7 of 1.12.0, `/api/nodes?couplings=1`'s
- *  couplings: the spring's peer, selected as a spring is). */
+ *  couplings: the spring's peer, selected as a spring is; since rung W.7
+ *  of 1.13.0, `/api/nodes?pins=1`'s pins then slots, pin.ts pinsOf's
+ *  one list, its peer too). */
 export interface Selection {
   readonly kind: SelectionKind;
   readonly index: number;
@@ -137,6 +140,8 @@ export function kindSection(kind: SelectionKind): { list: string; head: string }
       return { list: "springList", head: "secSprings" };
     case "coupling":
       return { list: "couplingList", head: "secCouplings" };
+    case "pin":
+      return { list: "pinList", head: "secPins" };
   }
 }
 
@@ -146,6 +151,18 @@ export function kindSection(kind: SelectionKind): { list: string; head: string }
  *  series does not name it (rung U.7). */
 export type CouplingPlotIndex = (k: number) => { index: number; linear: boolean } | null;
 
+/** A pin's or slot's index in the plot's pin series (the turns' `pins`
+ *  then `slots`, pin.ts decodePins' order), its kind and its components
+ *  (a pin's two, a slot's one), or null where the series does not name it
+ *  (rung W.7). */
+export type PinPlotIndex = (k: number) => { index: number; kind: "pin" | "slot"; components: number } | null;
+
+/** A pin's quantities in the plot's terms: a pin's component `c` of its
+ *  `pin_reaction`, a slot's `slot_reaction` (rung W.7). */
+export function pinQuantity(at: { index: number; kind: "pin" | "slot" }, c: number): Quantity {
+  return at.kind === "pin" ? { kind: "pin_reaction", pin: at.index, component: c } : { kind: "slot_reaction", pin: at.index };
+}
+
 // ---- the plot's default ----------------------------------------------------------
 
 /** The quantity a selection plots by default: a cord's tension (the most
@@ -154,7 +171,7 @@ export type CouplingPlotIndex = (k: number) => { index: number; linear: boolean 
  *  did). `springPlotIndex` maps a spring's index in the column to its
  *  index in the plot's spring series (the turns' `meta.springs` order),
  *  null where the series does not name it. */
-export function plotDefault(sel: Selection | null, springPlotIndex: (k: number) => number | null = (k) => k, couplingPlotIndex: CouplingPlotIndex = () => null): Quantity | null {
+export function plotDefault(sel: Selection | null, springPlotIndex: (k: number) => number | null = (k) => k, couplingPlotIndex: CouplingPlotIndex = () => null, pinPlotIndex: PinPlotIndex = () => null): Quantity | null {
   if (!sel) return null;
   if (sel.kind === "cable") return { kind: "tension", cable: sel.index };
   if (sel.kind === "spring") {
@@ -165,6 +182,11 @@ export function plotDefault(sel: Selection | null, springPlotIndex: (k: number) 
   if (sel.kind === "coupling") {
     const c = couplingPlotIndex(sel.index);
     return c === null ? null : { kind: "coupling_force", coupling: c.index, linear: c.linear };
+  }
+  // rung W.7: a pin's first component of its reaction, a slot's one
+  if (sel.kind === "pin") {
+    const at = pinPlotIndex(sel.index);
+    return at === null ? null : pinQuantity(at, 0);
   }
   return null;
 }
@@ -183,6 +205,7 @@ export function selectionQuantities(
   twistPlotIndices: (cable: number) => readonly number[] = () => [],
   runnerPlotIndices: (cable: number) => readonly number[] = () => [],
   couplingPlotIndex: CouplingPlotIndex = () => null,
+  pinPlotIndex: PinPlotIndex = () => null,
 ): string[] {
   if (!sel) return [];
   if (sel.kind === "cable")
@@ -201,6 +224,14 @@ export function selectionQuantities(
     const c = couplingPlotIndex(sel.index);
     return c === null ? [] : [quantityKey({ kind: "coupling_force", coupling: c.index, linear: c.linear }), quantityKey({ kind: "coupling_d", coupling: c.index, linear: c.linear }), quantityKey({ kind: "coupling_loss", coupling: c.index })];
   }
+  // rung W.7: a pin's or slot's every component
+  if (sel.kind === "pin") {
+    const at = pinPlotIndex(sel.index);
+    if (at === null) return [];
+    const out: string[] = [];
+    for (let c = 0; c < at.components; c++) out.push(quantityKey(pinQuantity(at, c)));
+    return out;
+  }
   return [];
 }
 
@@ -218,9 +249,10 @@ export function plotAfterSelect(
   offered: (key: string) => boolean,
   springPlotIndex?: (k: number) => number | null,
   couplingPlotIndex?: CouplingPlotIndex,
+  pinPlotIndex?: PinPlotIndex,
 ): { plot: Quantity | null; auto: boolean } {
   if (current !== null && !auto) return { plot: current, auto: false };
-  const d = plotDefault(sel, springPlotIndex, couplingPlotIndex);
+  const d = plotDefault(sel, springPlotIndex, couplingPlotIndex, pinPlotIndex);
   if (d && offered(quantityKey(d))) return { plot: d, auto: true };
   return { plot: null, auto: false };
 }
@@ -268,8 +300,11 @@ export function revealScroll(row: { top: number; bottom: number }, box: { top: n
  *  spring's name there (attempt 2 of rung F.8: a joint's event on a body
  *  named as a spring was, selected that spring).  Since rung U.7 (1.12.0)
  *  the coupling its `coupling` value names (`coupling_band`, whose `where`
- *  is its driven body), by the same rule: by that value alone. */
-export function eventSelection(e: RunEvent | null | undefined, mark: EventMark | null, springNames: readonly string[], couplingNames: readonly string[] = []): Selection | null {
+ *  is its driven body), by the same rule: by that value alone; since rung
+ *  W.7 (1.13.0) the first pin or slot a `loop_singular`'s `pins` value
+ *  names (the loop's, joined by `|`; its `where` is the first's body_a),
+ *  by that value alone too. */
+export function eventSelection(e: RunEvent | null | undefined, mark: EventMark | null, springNames: readonly string[], couplingNames: readonly string[] = [], pinNames: readonly string[] = []): Selection | null {
   if (!e) return null;
   const named = typeof e.values?.spring === "string" ? e.values.spring : null;
   const k = named === null ? -1 : springNames.indexOf(named);
@@ -277,6 +312,8 @@ export function eventSelection(e: RunEvent | null | undefined, mark: EventMark |
   const coupled = typeof e.values?.coupling === "string" ? e.values.coupling : null;
   const c = coupled === null ? -1 : couplingNames.indexOf(coupled);
   if (c >= 0) return { kind: "coupling", index: c };
+  const p = e.kind === "loop_singular" ? singularPin(e.values?.pins, pinNames) : -1;
+  if (p >= 0) return { kind: "pin", index: p };
   if (mark && mark.cable !== null) return { kind: "cable", index: mark.cable };
   return null;
 }
@@ -288,7 +325,7 @@ export function eventSelection(e: RunEvent | null | undefined, mark: EventMark |
  *  beside, and a hint that wrapped to one more line moved the home view
  *  of spring.spec.ts's "the view does not move when the springs load"
  *  (rung F.8's record: 51.01 against 51.94 in the camera's x). */
-export const READOUT_HINT = "Click a body, cable, spring or coupling to read it out.";
+export const READOUT_HINT = "Click a body, cable, spring, coupling or pin to read it.";
 
 /** The words for what is selected, for the read-out's clear button
  *  ("clear the selected cable"). */

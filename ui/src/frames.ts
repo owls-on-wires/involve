@@ -56,6 +56,7 @@ import { parseTurns, type CordTurns } from "./rope";
 import { parseJoints, type FrameJoints, type JointsMeta } from "./readout";
 import { decodeRunners, decodeSprings, decodeTwists, type FrameRunners, type FrameSprings, type FrameTwists, type SpringsMeta } from "./api";
 import { decodeCouplings, type FrameCouplings } from "./coupling";
+import { decodePins, type FramePins, type PinSeries } from "./pin";
 import type { PlotFrame } from "./plot";
 import { failureStatus, retryDelay, retryable, turnsWithoutJoints } from "./retry";
 
@@ -141,6 +142,16 @@ export class FrameStore {
   couplingsError: string | null = null;
   private askCouplings: boolean;
 
+  /** Rung W.7 (1.13.0): the run's pins and slots as `/api/turns?pins=1`
+   *  names them (the pins then the slots, each with its normals: pin.ts
+   *  decodePins, the first answer's), or null: not known yet, none asked,
+   *  or refused.  Their own request each chunk, as the couplings'; a
+   *  refusal costs their numbers alone (`pinsError`, never asked again),
+   *  the pins still drawn from the poses. */
+  pinSeries: PinSeries[] | null = null;
+  pinsError: string | null = null;
+  private askPins: boolean;
+
   constructor(
     readonly runId: string,
     readonly total: number,
@@ -151,6 +162,7 @@ export class FrameStore {
     twists = false,
     runners = false,
     couplings = false,
+    pins = false,
   ) {
     this.frames = new Array<Frame | undefined>(total);
     this.springFrames = new Array<FrameSprings | undefined>(total);
@@ -158,6 +170,7 @@ export class FrameStore {
     this.askTwists = twists;
     this.askRunners = twists && runners;
     this.askCouplings = couplings;
+    this.askPins = pins;
     this.nChunks = Math.ceil(total / chunkFrames);
     this.chunkState = new Uint8Array(this.nChunks);
     const c0 = Math.min(Math.floor(startAt / chunkFrames), Math.max(this.nChunks - 1, 0));
@@ -209,6 +222,7 @@ export class FrameStore {
     twists: FrameTwists[] | null = null,
     runners: FrameRunners[] | null = null,
     couplings: FrameCouplings[] | null = null,
+    pins: FramePins[] | null = null,
   ): void {
     const { header, frames } = decodeChunk(buf);
     frames.forEach((f, k) => {
@@ -218,6 +232,7 @@ export class FrameStore {
       if (twists?.[k]) f.twists = twists[k];
       if (runners?.[k]) f.runners = runners[k];
       if (couplings?.[k]) f.couplings = couplings[k];
+      if (pins?.[k]) f.pins = pins[k];
       if (i < this.total && this.frames[i] === undefined) {
         this.frames[i] = f;
         if (springs?.[k]) this.springFrames[i] = springs[k];
@@ -347,6 +362,26 @@ export class FrameStore {
     return ask(this.askRunners);
   }
 
+  /** One chunk's pins and slots (rung W.7), or null: none asked, or
+   *  refused (`pinsError`); a failure worth asking again fails the chunk. */
+  private pinsOf(start: number, count: number): Promise<FramePins[] | null> {
+    if (!this.askPins) return Promise.resolve(null);
+    return getJson(turnsUrl(this.runId, start, count, false, false, false, false, false, true), this.abort.signal).then(
+      (j) => {
+        const p = decodePins(j);
+        if (p && !this.pinSeries) this.pinSeries = p.series;
+        return p?.frames ?? null;
+      },
+      (e: unknown) => {
+        if (this.abort.signal.aborted || retryable(failureStatus(e))) throw e;
+        this.askPins = false;
+        this.pinsError ??= e instanceof Error ? e.message : String(e);
+        console.warn(`pins refused, their reactions not read: ${this.pinsError}`);
+        return null;
+      },
+    );
+  }
+
   /** One chunk's couplings (rung U.7), or null: none asked, or refused
    *  (`couplingsError`); a failure worth asking again fails the chunk. */
   private couplingsOf(start: number, count: number): Promise<FrameCouplings[] | null> {
@@ -391,9 +426,9 @@ export class FrameStore {
               return null;
             })
         : Promise.resolve(null);
-      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count), this.couplingsOf(start, count)])
-        .then(([buf, tt, tw, cp]) => {
-          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null, cp);
+      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count), this.couplingsOf(start, count), this.pinsOf(start, count)])
+        .then(([buf, tt, tw, cp, pn]) => {
+          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null, cp, pn);
           this.chunkState[c] = 2;
           this.failed.delete(c);
           if (this.failing.delete(c) && this.failing.size === 0) this.error = null;

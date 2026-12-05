@@ -62,6 +62,11 @@ export interface Frame {
    *  frames.ts adds them for a run with one, rung U.7), in the store's
    *  `couplingNames` order: what the tooltip, the plot and the export read. */
   couplings?: { force: number[]; d: number[]; loss: number[] };
+  /** Its pins' and slots' reactions (N), an entry each in the store's
+   *  `pinSeries` order (the pins then the slots), its components along its
+   *  normals (/api/turns?pins=1, rung W.6; frames.ts adds them for a run
+   *  with one, rung W.7): what the tooltip, the plot and the export read. */
+  pins?: number[][];
 }
 
 export interface Chunk {

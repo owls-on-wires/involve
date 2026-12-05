@@ -36,6 +36,11 @@ export interface ViewMemory {
    *  hidden: a memory with none, or one an older app wrote, is read and
    *  written as it was. */
   hiddenCouplings?: string[];
+  /** The pins and slots hidden, by name (rung W.7, 1.13.0: the spring's
+   *  peer, kept hidden as a spring is; a pin's and a slot's names are one
+   *  list's, the scene's reader refusing a name used twice across them).
+   *  Optional, written only where one is hidden, as the couplings'. */
+  hiddenPins?: string[];
   /** The camera, world metres: where it is and what it looks at; null
    *  while the camera is as the run's framing left it (a reload frames it
    *  afresh). */
@@ -120,10 +125,11 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   // not a list of names, no memory at all, as for the other lists
   const hs = m.hiddenSprings === undefined ? undefined : names(m.hiddenSprings);
   const hk = m.hiddenCouplings === undefined ? undefined : names(m.hiddenCouplings);
+  const hp = m.hiddenPins === undefined ? undefined : names(m.hiddenPins);
   // rung L.3: absent, every body at 1; present and not opacities by name,
   // no memory at all
   const op = m.opacity === undefined ? undefined : opacities(m.opacity);
-  if (hb === null || hc === null || hs === null || hk === null || op === null || typeof m.orthographic !== "boolean") return null;
+  if (hb === null || hc === null || hs === null || hk === null || hp === null || op === null || typeof m.orthographic !== "boolean") return null;
   let camera: ViewMemory["camera"] = null;
   if (m.camera !== null) {
     if (typeof m.camera !== "object" || m.camera === undefined) return null;
@@ -138,6 +144,7 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   const out: ViewMemory = { run, hiddenBodies: hb, hiddenCables: hc, camera, orthographic: m.orthographic };
   if (hs !== undefined) out.hiddenSprings = hs;
   if (hk !== undefined) out.hiddenCouplings = hk;
+  if (hp !== undefined) out.hiddenPins = hp;
   if (op !== undefined) out.opacity = op;
   return out;
 }

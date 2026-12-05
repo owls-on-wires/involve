@@ -92,6 +92,17 @@ export function eventSentence(e: { kind: string; where: string; values: Record<s
   // said since rung U.7): its coupling, its driven body (`where`) and the
   // edge its teeth met, "coupling mesh's teeth met the upper edge of its
   // backlash, on Driven"; its d and force follow as written
+  // a closed loop at a singular pose (rung W.4's `loop_singular`, said
+  // since rung W.7): its pins and slots (`pins`, joined by `|`) and the
+  // first's body_a (`where`), "the loop closed by coupler_rocker at a
+  // singular pose, on Coupler"; its sigma, bound and least_norm follow
+  if (e.kind === "loop_singular") {
+    const p = e.values.pins;
+    if (typeof p !== "string" || p === "") return null;
+    const names = p.split("|");
+    const list = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]!}`;
+    return `the loop closed by ${list} at a singular pose, on ${e.where}`;
+  }
   if (e.kind === "coupling_band") {
     const c = e.values.coupling;
     const edge = e.values.edge;
@@ -123,7 +134,7 @@ export function eventSentence(e: { kind: string; where: string; values: Record<s
 
 /** The keys an event's sentence says (`eventSentence`), left out of its
  *  values after it. */
-const SAID: Record<string, readonly string[]> = { route_run_out: ["segment", "node"], twist_slack: ["segment"], runner_end: ["node", "end"], coupling_band: ["coupling", "edge"] };
+const SAID: Record<string, readonly string[]> = { route_run_out: ["segment", "node"], twist_slack: ["segment"], runner_end: ["node", "end"], coupling_band: ["coupling", "edge"], loop_singular: ["pins"] };
 
 /** A `runner_end`'s values (rung K.8): its place along the guide a length,
  *  its friction and normal force forces, in the settings' units; kept to

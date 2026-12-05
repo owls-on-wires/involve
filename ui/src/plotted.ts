@@ -83,3 +83,22 @@ export const COUPLING_PLOTTED = {
   coupling_d: "coupling_d",
   coupling_loss: "coupling_loss",
 } as const satisfies Record<string, Quantity["kind"]>;
+
+/** A pin's and a slot's arrays (rung W.3/W.4's `REACTION_FIELDS`,
+ *  1.13.0) and the plot quantity that shows each (rung W.7: plotted per
+ *  component and exported, the spring's peer surfaces), from `/api/turns`
+ *  (`pins=1`), the file's own numbers.  A table of its own for the
+ *  couplings' reason: crates/involve/tests/outputs.rs reads `PLOTTED`
+ *  against `FIELDS`, `SPRING_FIELDS` and `TWIST_FIELDS` only.
+ *  plotted.test.ts holds this table and `PIN_NOT_PLOTTED` to
+ *  `REACTION_FIELDS`' and `PIN_FIELDS`' own text and to what
+ *  `quantityOptions` offers. */
+export const PIN_PLOTTED = {
+  pin_reaction: "pin_reaction",
+  slot_reaction: "slot_reaction",
+} as const satisfies Record<string, Quantity["kind"]>;
+
+/** A pin's array the plot does not show, and why (rung W.7). */
+export const PIN_NOT_PLOTTED: Readonly<Record<string, string>> = {
+  pin_force: "each loop's force in the world, the sum of its components along its normals: /api/turns sends the components and the normals (W.6), which the plot shows, not the sum",
+};

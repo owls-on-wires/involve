@@ -44,6 +44,14 @@ export function springsLine(total: number, shown: number, factor = 1): string {
   return `Springs: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}${factor === 1 ? "" : `, wire drawn ${Number(factor.toPrecision(3))}× its diameter`}`;
 }
 
+/** The card's pins line (rung W.7, 1.13.0, the springs' peer): "Pins: 2"
+ *  (a pin and a slot each one), with how many are shown when some are
+ *  hidden; nothing for a run with none. */
+export function pinsLine(total: number, shown: number): string {
+  if (total <= 0) return "";
+  return `Pins: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}`;
+}
+
 /** The card's couplings line (rung U.7, 1.12.0, the springs' peer):
  *  "Couplings: 2" with how many are shown when some are hidden; nothing
  *  for a run with none. */

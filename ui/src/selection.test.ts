@@ -33,7 +33,7 @@ describe("the selection: a kind and an index", () => {
     expect(toggled(spring(0), null)).toBeNull();
   });
   it("is kept only while the run has the element", () => {
-    const counts = { body: 3, cable: 1, spring: 2, coupling: 1 };
+    const counts = { body: 3, cable: 1, spring: 2, coupling: 1, pin: 2 };
     expect(validSelection(spring(1), counts)).toEqual(spring(1));
     expect(validSelection(spring(2), counts)).toBeNull();
     expect(validSelection(cable(-1), counts)).toBeNull();
@@ -45,9 +45,9 @@ describe("the selection: a kind and an index", () => {
     expect(validSelection({ kind: "coupling", index: 1 }, counts)).toBeNull();
   });
   it("gives each kind its section in the column, in the column's order", () => {
-    expect(SELECTION_KINDS).toEqual(["body", "cable", "spring", "coupling"]);
-    expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList", "couplingList"]);
-    expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings", "secCouplings"]);
+    expect(SELECTION_KINDS).toEqual(["body", "cable", "spring", "coupling", "pin"]);
+    expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList", "couplingList", "pinList"]);
+    expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings", "secCouplings", "secPins"]);
     // each id one of index.html's (the Couplings section's there since
     // rung U.9): the section a selection unfolds
     const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8");
@@ -144,6 +144,18 @@ describe("the plot's default follows the selection", () => {
     expect(plotAfterSelect(coupling(1), null, false, all, undefined, at)).toEqual({ plot: { kind: "coupling_force", coupling: 0, linear: true }, auto: true });
     expect(clearWords(coupling(0))).toBe("clear the selected coupling");
   });
+  it("a pin (rung W.7) plots its reaction's first component by its index in the turns' series, and reads out every component; a slot its one", () => {
+    const pin = (index: number): Selection => ({ kind: "pin", index });
+    const at = (k: number) => ([{ index: 1, kind: "pin" as const, components: 2 }, { index: 0, kind: "slot" as const, components: 1 }][k] ?? null);
+    expect(plotDefault(pin(0), undefined, undefined, at)).toEqual({ kind: "pin_reaction", pin: 1, component: 0 });
+    expect(plotDefault(pin(1), undefined, undefined, at)).toEqual({ kind: "slot_reaction", pin: 0 });
+    expect(plotDefault(pin(2), undefined, undefined, at)).toBeNull();
+    expect(plotDefault(pin(0))).toBeNull(); // the series not come
+    expect(selectionQuantities(pin(0), undefined, undefined, undefined, undefined, at)).toEqual(["pin_reaction:1:0", "pin_reaction:1:1"]);
+    expect(selectionQuantities(pin(1), undefined, undefined, undefined, undefined, at)).toEqual(["slot_reaction:0"]);
+    expect(plotAfterSelect(pin(0), null, false, all, undefined, undefined, at)).toEqual({ plot: { kind: "pin_reaction", pin: 1, component: 0 }, auto: true });
+    expect(clearWords(pin(0))).toBe("clear the selected pin");
+  });
   it("a spring's force by its index in the turns' series, none where the series does not name it", () => {
     expect(plotDefault(spring(0), (k) => [1, 0][k] ?? null)).toEqual({ kind: "spring_force", spring: 1 });
     expect(plotDefault(spring(2), (k) => [1, 0][k] ?? null)).toBeNull();
@@ -222,6 +234,15 @@ describe("an event's Frame selects the cord or the spring it names", () => {
     expect(eventSelection(ev("tie/Plate", { segment: 0 }), mark(0, 1), ["tie"])).toEqual(cable(0));
     expect(eventSelection(ev("side/Frame"), mark(null, 1), ["hang", "side"])).toBeNull();
   });
+  it("a loop_singular event (rung W.7): the first pin or slot its pins value names, by that value alone", () => {
+    const p = (index: number): Selection => ({ kind: "pin", index });
+    const loop = (pins: string, where = "Coupler"): RunEvent => ({ t: 0, kind: "loop_singular", cable: null, body: null, where, values: { pins, sigma: 0.003, bound: 0.003 } });
+    expect(eventSelection(loop("coupler_rocker"), null, [], [], ["coupler_rocker"])).toEqual(p(0));
+    expect(eventSelection(loop("gone|slot"), null, [], [], ["coupler_rocker", "slot"])).toEqual(p(1));
+    // another kind's `pins` value is not a loop's; a body named as a pin is not the pin
+    expect(eventSelection({ ...loop("coupler_rocker"), kind: "x" }, null, [], [], ["coupler_rocker"])).toBeNull();
+    expect(eventSelection(ev("coupler_rocker"), null, [], [], ["coupler_rocker"])).toBeNull();
+  });
   it("a coupling_band event (rung U.7): the coupling its value names, by that value alone", () => {
     const c = (index: number): Selection => ({ kind: "coupling", index });
     expect(eventSelection(ev("Driven", { coupling: "mesh", edge: "upper", d: 0.025 }), null, [], ["first", "mesh"])).toEqual(c(1));
@@ -286,9 +307,10 @@ describe("the CSV export's read-out table carries the selected cable or spring (
 });
 
 describe("the read-out's hint", () => {
-  it("names the four kinds and is no longer than 1.6.0's (the card's height frames the home view)", () => {
-    // rung U.8: the coupling (U.7's verifier's note 1), the spring's peer
-    for (const w of ["body", "cable", "spring", "coupling"]) expect(READOUT_HINT).toContain(w);
+  it("names the five kinds and is no longer than 1.6.0's (the card's height frames the home view)", () => {
+    // rung U.8: the coupling (U.7's verifier's note 1), the spring's peer;
+    // rung W.7: the pin, its peer too
+    for (const w of ["body", "cable", "spring", "coupling", "pin"]) expect(READOUT_HINT).toContain(w);
     const html = readFileSync(fileURLToPath(new URL("../index.html", import.meta.url)), "utf8");
     const old = /<div id="readoutHint"[^>]*>([^<]*)<\/div>/.exec(html)?.[1] ?? "";
     expect(old.length, "index.html's hint found").toBeGreaterThan(0);

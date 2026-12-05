@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { RunSummary, SpringInfo } from "./api";
-import { CARRIED, COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, SPRING_MARK_STEP, carriedBy, carriers, columnColours, columnSections, cordRunners, elementKinds, hovered, runnerShown, sectionTitle, springMarkColour, springWords, twistShown, twistWords, twistsOf, unlisted } from "./components";
+import { CARRIED, COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, SPRING_MARK_STEP, carriedBy, carriers, columnColours, columnSections, cordRunners, elementKinds, hovered, listedIn, runnerShown, sectionTitle, springMarkColour, springWords, twistShown, twistWords, twistsOf, unlisted } from "./components";
 import { runnersOf as runnersOfScene } from "./runner";
 import type { TwistInfo } from "./twist";
 import * as path from "node:path";
@@ -288,7 +288,7 @@ describe("the couplings, a section after Springs (rung U.7)", () => {
 
   it("is a section after Springs, titled by its key, a row a coupling in the server's order", () => {
     const sections = columnSections(trainRun, [], couplings);
-    expect(COLUMN_KINDS).toEqual(["bodies", "cables", "springs", "couplings"]);
+    expect(COLUMN_KINDS).toEqual(["bodies", "cables", "springs", "couplings", "pins"]);
     const titles = sections.map((s) => s.title);
     expect(titles.indexOf("Couplings")).toBe(titles.indexOf("Springs") + 1);
     expect(sections.find((s) => s.kind === "couplings")!.names).toEqual(couplings.map((c) => c.name));
@@ -331,5 +331,68 @@ describe("index.html's Couplings section", () => {
   it("and the page's titles name the couplings", () => {
     expect(html).toContain(`<h2 id="componentsTitle" title="${COMPONENTS_TITLE}">`);
     expect(html).toContain(`title="${COMPONENTS_ICON_TITLE}"`);
+  });
+});
+
+// Rung W.7 (1.13.0): a pin and a slot are elements of one section, the
+// spring's peer: `/api/nodes?pins=1` reports `pins` and `slots` (each only
+// in a scene with one), and the column lists both in a Pins section after
+// the Couplings (so after Springs), the pins' rows first; `slots` is a
+// kind listed in another's section (LISTED_IN), so no kind is unlisted.
+// The pins are the ladder's four-bar's (tests/ladders/fourbar, read from
+// there); e2e/components.spec.ts holds the same against the server's own
+// answer.
+describe("the pins and slots, a section after Springs (rung W.7)", () => {
+  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "fourbar", "scene.json"), "utf8"));
+  const pins = (scene.tendons.pins as { name: string }[]).map((p) => ({ name: p.name }));
+  const slots = [{ name: "slot" }];
+  const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: (scene.tendons.cables as { name: string }[]).map((c) => ({ name: c.name })) };
+  const answers = [run, { cables: [], pins, slots }];
+
+  it("the derivation finds both kinds and the column lists them: no kind unlisted", () => {
+    const kinds = elementKinds(answers);
+    expect(kinds.get("pins")).toEqual(pins.map((p) => p.name));
+    expect(kinds.get("slots")).toEqual(["slot"]);
+    expect(unlisted(kinds, carriers(answers))).toEqual([]);
+    expect(listedIn("slots")).toBe("pins");
+    expect(listedIn("pins")).toBeNull();
+    expect(carriedBy("slots")).toBeNull();
+    // a kind listed nowhere is still caught
+    expect(unlisted(new Map([...kinds, ["dampers", ["d"]]]), carriers(answers))).toEqual(["dampers"]);
+  });
+
+  it("is a section after Springs and after the Couplings, a row a pin then a row a slot", () => {
+    const sections = columnSections(run, [], [], [...pins, ...slots]);
+    const titles = sections.map((s) => s.title);
+    expect(titles.indexOf("Pins")).toBeGreaterThan(titles.indexOf("Springs"));
+    expect(titles.indexOf("Pins")).toBe(titles.indexOf("Couplings") + 1);
+    expect(sections.find((s) => s.kind === "pins")!.names).toEqual([...pins.map((p) => p.name), "slot"]);
+    expect(columnSections(run, []).find((s) => s.kind === "pins")!.names).toEqual([]);
+  });
+
+  it("colours each row in the theme's pin colour, the viewer's (the scene gives a pin none), its hover mark standing off it", () => {
+    for (const p of Object.values(PALETTES)) {
+      const c = columnColours({ bodies: [], cables: [] }, [], "tension", false, p, [], pins);
+      expect(c.pins).toEqual(pins.map(() => ({ colour: p.pin, source: "viewer" })));
+      expect(deltaE(springMarkColour(p, p.pin), p.pin)).toBeGreaterThanOrEqual(MIN_DELTA_E);
+    }
+  });
+});
+
+describe("index.html's Pins section", () => {
+  const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8");
+  const section = (id: string, list: string) =>
+    new RegExp(`<div class="section">\\s*<h3 class="section-title"><button id="${id}"[\\s\\S]*?<div id="${list}" class="section-body"><\\/div>\\s*<\\/div>`).exec(html);
+  it("is index.html's Springs section, its ids and title the pins', after the Couplings'", () => {
+    const springs = section("secSprings", "springList");
+    const couplings = section("secCouplings", "couplingList");
+    const pinsSec = section("secPins", "pinList");
+    expect(pinsSec, "index.html's Pins section found").not.toBeNull();
+    const asPins = springs![0].replaceAll("secSprings", "secPins").replaceAll("springList", "pinList").replaceAll("springCount", "pinCount").replace("<span>Springs</span>", "<span>Pins</span>");
+    expect(pinsSec![0]).toBe(asPins);
+    expect(pinsSec!.index).toBeGreaterThan(couplings!.index);
+    expect(html.match(/id="pinList"/g)).toHaveLength(1);
+    expect(COMPONENTS_TITLE).toContain("pins");
+    expect(COMPONENTS_ICON_TITLE).toContain("pins");
   });
 });

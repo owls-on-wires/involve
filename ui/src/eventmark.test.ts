@@ -233,3 +233,30 @@ describe("a coupling's event (coupling_band, rung U.7)", () => {
     expect(eventLine("1.199 s", band)).toBe(`1.199 s  coupling_band  ${c0.body_b}: coupling ${c0.name}'s teeth met the upper edge of its backlash, on ${c0.body_b}, ${eventValueWords("d", c0.backlash / 2, "coupling_band")}, ${eventValueWords("force", -0.00199997, "coupling_band")}`);
   });
 });
+
+// Rung W.7 (1.13.0): a loop_singular event (a closed loop at a singular
+// pose, crates/monitors route.rs) names its loop's pins and slots in its
+// `pins` value and the first's body_a in `where`: the mark is the pin's
+// (its dot at its joined point, viewer.ts), no body boxed.  The row is the
+// one docs/outputs.md shows (the parallelogram driven through its flat
+// pose, held to that run's events.csv by crates/involve/tests/outputs.rs).
+describe("a loop's event (loop_singular, rung W.7)", () => {
+  const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "parallelogram", "scene.json"), "utf8"));
+  const bodies: string[] = scene.bodies.map((b: { name: string }) => b.name);
+  const pins: string[] = scene.tendons.pins.map((p: { name: string }) => p.name);
+  const p0 = scene.tendons.pins[0];
+  const loop = ev("loop_singular", p0.body_a, { pins: p0.name, sigma: 0.00303319, bound: 0.00304709, least_norm: "False" }, null, p0.body_a);
+  const names: MarkNames = { bodies, cables: scene.tendons.cables.map((c: { name: string }) => c.name), starts: [null], nodes: [null], pins };
+
+  it("names its pin by its value, the dot its own, no body boxed", () => {
+    expect(eventMark(loop, names)).toEqual({ body: null, cable: null, segment: null, node: null, point: null, pin: 0 });
+    expect(markWords(eventMark(loop, names)!, bodies, names.cables, [], pins)).toBe(`marked in the view: ${p0.name}, at its joined point`);
+    // a run whose pins are not known (a server before W.6): its body
+    expect(eventMark(loop, { ...names, pins: undefined })).toEqual({ body: bodies.indexOf(p0.body_a), cable: null, segment: null, node: null, point: null });
+  });
+
+  it("reads as a sentence: the loop's pins at a singular pose, on its body; its sigma and bound after", () => {
+    expect(eventLine("781 ms", loop)).toBe(`781 ms  loop_singular  ${p0.body_a}: the loop closed by ${p0.name} at a singular pose, on ${p0.body_a}, ${eventValueWords("sigma", 0.00303319, "loop_singular")}, ${eventValueWords("bound", 0.00304709, "loop_singular")}, ${eventValueWords("least_norm", "False", "loop_singular")}`);
+    expect(eventLine("1 s", { ...loop, values: { pins: "a|b|c" } })).toContain("the loop closed by a, b and c at a singular pose");
+  });
+});

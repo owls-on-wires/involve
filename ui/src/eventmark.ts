@@ -63,7 +63,15 @@
 // mesh at the frame shown (coupling.ts meshPoint), and the body is not
 // boxed: the dot says where.
 
+// A pin or a slot (rung W.7, 1.13.0).  `loop_singular` (a closed loop at a
+// singular pose) names its loop's pins and slots in `values.pins`, joined
+// by `|`, and the first's body_a in `where`; the mark is the first one's
+// the run lists (`pin`, its index in pin.ts pinsOf's list: the pins then
+// the slots), its dot drawn at its joined point at the frame shown (pin.ts
+// pinAt), and the body is not boxed: the dot says where.
+
 import type { NodeInfo, RunEvent } from "./api";
+import { singularPin } from "./pin";
 import type { Place } from "./rope";
 
 /** What an event names, by index into the run's bodies and cords. */
@@ -91,6 +99,10 @@ export interface EventMark {
    *  list), where the event names one by its `coupling` value; absent
    *  otherwise (rung U.7). */
   coupling?: number;
+  /** The pin or slot the event is on (its index in pin.ts pinsOf's list),
+   *  where a `loop_singular` names one the run lists; absent otherwise
+   *  (rung W.7). */
+  pin?: number;
 }
 
 /** The run's names an event is matched against: its bodies' and cords'
@@ -110,6 +122,9 @@ export interface MarkNames {
   /** The run's couplings' names (rung U.7), in `/api/nodes?couplings=1`'s
    *  order; none where the run has none. */
   couplings?: readonly string[];
+  /** The run's pins' and slots' names (rung W.7), in pin.ts pinsOf's
+   *  order; none where the run has none. */
+  pins?: readonly string[];
 }
 
 /** A whole number from an event's value, or null. */
@@ -136,6 +151,10 @@ export function eventMark(e: RunEvent, names: MarkNames): EventMark | null {
   // is unique only within its kind), the dot at its mesh, no box
   const coupled = typeof e.values?.coupling === "string" ? (names.couplings ?? []).indexOf(e.values.coupling) : -1;
   if (coupled >= 0) return { body: null, cable: null, segment: null, node: null, point: null, coupling: coupled };
+  // a loop's event (rung W.7): by its `pins` value alone, the dot at the
+  // first one the run lists, no box
+  const pinned = e.kind === "loop_singular" ? singularPin(e.values?.pins, names.pins ?? []) : -1;
+  if (pinned >= 0) return { body: null, cable: null, segment: null, node: null, point: null, pin: pinned };
   const ci = find(names.cables, e.cord ?? e.cable);
   const bi = find(names.bodies, e.body);
   const cable = ci >= 0 ? ci : null;
@@ -233,7 +252,7 @@ export function markedPoint(mark: EventMark, nodes: readonly NodeInfo[] | null, 
 }
 
 /** The mark in words for its title (the event's own line says the rest). */
-export function markWords(mark: EventMark, bodies: readonly string[], cables: readonly string[], couplings: readonly string[] = []): string {
+export function markWords(mark: EventMark, bodies: readonly string[], cables: readonly string[], couplings: readonly string[] = [], pins: readonly string[] = []): string {
   const c = mark.cable !== null ? cables[mark.cable] ?? "" : "";
   const parts: string[] = [];
   if (mark.twist !== undefined && mark.segment !== null) parts.push(`${c}, twisted segment ${mark.segment}`);
@@ -244,6 +263,7 @@ export function markWords(mark: EventMark, bodies: readonly string[], cables: re
   else if (mark.cable !== null) parts.push(c);
   if (mark.body !== null) parts.push(bodies[mark.body] ?? "");
   if (mark.coupling !== undefined) parts.push(`${couplings[mark.coupling] ?? "a coupling"}, where its teeth mesh`);
+  if (mark.pin !== undefined) parts.push(`${pins[mark.pin] ?? "a pin"}, at its joined point`);
   return `marked in the view: ${parts.join("; ")}`;
 }
 

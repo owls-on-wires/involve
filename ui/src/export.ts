@@ -59,6 +59,9 @@ export function columnUnit(q: Quantity, bodies: readonly JointBody[], u: Units):
     case "spring_force":
     case "runner_friction":
     case "runner_normal":
+    // rung W.7: a pin's or slot's reaction, a force
+    case "pin_reaction":
+    case "slot_reaction":
       return F;
     case "spring_length":
     case "twist_length":
@@ -112,16 +115,16 @@ export function column(o: QuantityOption, bodies: readonly JointBody[], u: Units
   const lbf = forceUnitName(u) === "lbf";
   let convert: (v: number) => number = (v) => v;
   const linearDrive = (q.kind === "drive" && isLinear(bodies[q.body]?.kind ?? "")) || (q.kind === "coupling_force" && q.linear);
-  if (lbf && (q.kind === "tension" || q.kind === "stop" || q.kind === "spring_force" || q.kind === "runner_friction" || q.kind === "runner_normal" || linearDrive)) convert = (v) => v / N_PER_LBF;
+  if (lbf && (q.kind === "tension" || q.kind === "stop" || q.kind === "spring_force" || q.kind === "runner_friction" || q.kind === "runner_normal" || q.kind === "pin_reaction" || q.kind === "slot_reaction" || linearDrive)) convert = (v) => v / N_PER_LBF;
   else if (lbf && (q.kind === "drive" || q.kind === "coupling_force")) convert = (v) => v / N_PER_LBF / M_PER_IN;
   return { quantity: q, header: `${name} (${unit})`, unit, convert };
 }
 
 /** The quantities of a line (a cord, a spring, a cord's twisted segment,
- *  a cord's runner since rung K.8, a coupling since rung U.7, the
- *  spring's peer): the read-out table carries them only for the line
- *  selected. */
-export const LINE_KINDS: readonly Quantity["kind"][] = ["tension", "spring_force", "spring_length", "twist_angle", "twist_length", "runner_z", "runner_friction", "runner_normal", "coupling_force", "coupling_d", "coupling_loss"];
+ *  a cord's runner since rung K.8, a coupling since rung U.7 and a pin or
+ *  slot since rung W.7, the spring's peers): the read-out table carries
+ *  them only for the line selected. */
+export const LINE_KINDS: readonly Quantity["kind"][] = ["tension", "spring_force", "spring_length", "twist_angle", "twist_length", "runner_z", "runner_friction", "runner_normal", "coupling_force", "coupling_d", "coupling_loss", "pin_reaction", "slot_reaction"];
 
 /** What a table holds: the plotted quantity (a spring's force or length
  *  too, rung F.6; a twisted segment's twist or length, rung J.7), or every

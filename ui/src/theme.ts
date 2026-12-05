@@ -83,6 +83,14 @@ export interface Palette {
    *  the dark theme and 4.5 on the light (WCAG's text ratio: a line two
    *  pixels wide is read as text is); theme.test.ts holds it apart. */
   coupling: string;
+  /** A pin's drawn pin and a slot's line (pin.ts, rung W.7 of 1.13.0):
+   *  searched as the coupling's brass was, over an 18-level sRGB grid for
+   *  the most CIEDE2000 from every colour a theme keeps apart (the
+   *  coupling's now among them) and from its selection, event, ruler,
+   *  route and edge colours, at the same contrasts with the background
+   *  (6 on the dark theme, 4.5 on the light): a pink on the dark, a deep
+   *  green on the light; theme.test.ts holds it apart. */
+  pin: string;
   /** The theme's ink and paper (rung F.9): near white and near black,
    *  two of the candidates a mark that no step of its palette colour
    *  shows on falls back to (`fallbackCandidates`, after the palette's
@@ -111,6 +119,7 @@ export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
     ruler: "#7cf29a",
     spring: "#e879f9",
     coupling: "#889900",
+    pin: "#ffa5b4",
     ink: "#ffffff",
     paper: "#000000",
   },
@@ -131,6 +140,7 @@ export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
     ruler: "#1a7f37",
     spring: "#b5179e",
     coupling: "#665500",
+    pin: "#002d00",
     ink: "#000000",
     paper: "#ffffff",
   },
@@ -224,7 +234,8 @@ export function contrast(a: RGB | string, b: RGB | string): number {
 
 /** The colours a theme must keep apart, by name: the ramp's light end,
  *  middle and peak (each a loaded cord), slack, stored, background, and
- *  since rung E.3 a spring's coil, since rung U.7 a coupling's lines. */
+ *  since rung E.3 a spring's coil, since rung U.7 a coupling's lines,
+ *  since rung W.7 a pin. */
 export function distinctColours(p: Palette): { name: string; colour: string }[] {
   const r = p.ramp;
   return [
@@ -237,6 +248,8 @@ export function distinctColours(p: Palette): { name: string; colour: string }[] 
     { name: "spring", colour: p.spring },
     // rung U.7: a coupling's pitch circles
     { name: "coupling", colour: p.coupling },
+    // rung W.7: a pin and a slot's line
+    { name: "pin", colour: p.pin },
   ];
 }
 
@@ -383,7 +396,7 @@ export function colourSpread(levels = SPREAD_LEVELS): string[] {
     for (let g = 0; g < levels; g++)
       for (let b = 0; b < levels; b++) out.add(rgbToHex([step(r) / 255, step(g) / 255, step(b) / 255]));
   for (const p of Object.values(PALETTES)) {
-    for (const c of [p.background, p.edges, p.markedEdges, p.route, p.slack, p.stored, p.selection, p.eventMark, p.spring, p.coupling, ...p.ramp]) out.add(c.toLowerCase());
+    for (const c of [p.background, p.edges, p.markedEdges, p.route, p.slack, p.stored, p.selection, p.eventMark, p.spring, p.coupling, p.pin, ...p.ramp]) out.add(c.toLowerCase());
   }
   return [...out];
 }
@@ -428,6 +441,12 @@ export function cableColour(color: string | null | undefined, by: CableColouring
  *  coupling none. */
 export function couplingColour(p: Palette): ColourUse {
   return { colour: p.coupling, source: "viewer" };
+}
+
+/** A pin's or slot's colour (rung W.7): the palette's; the scene gives a
+ *  pin none. */
+export function pinColour(p: Palette): ColourUse {
+  return { colour: p.pin, source: "viewer" };
 }
 
 /** A spring's colour: the scene's when it gives one, the palette's

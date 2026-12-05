@@ -72,3 +72,15 @@ describe("the couplings hidden, kept across a reload (rung U.7)", () => {
     for (const bad of [[1], "mesh", null, new Array(MEMORY_NAMES + 1).fill("c")]) expect(readMemory(JSON.stringify({ ...m, hiddenCouplings: bad }), run)).toBeNull();
   });
 });
+
+// Rung W.7 (1.13.0): the pins and slots kept hidden as the couplings are,
+// the field written only where one is hidden.
+describe("the pins hidden, kept across a reload (rung W.7)", () => {
+  it("reads back the pins it wrote hidden; a memory with none is the bytes it was", () => {
+    const k: ViewMemory = { ...m, hiddenPins: ["coupler_rocker"] };
+    expect(readMemory(writeMemory(k), run)).toEqual(k);
+    expect(writeMemory(m)).not.toContain("hiddenPins");
+    expect(readMemory(writeMemory(m), run)!.hiddenPins).toBeUndefined();
+    for (const bad of [[1], "coupler_rocker", null, new Array(MEMORY_NAMES + 1).fill("p")]) expect(readMemory(JSON.stringify({ ...m, hiddenPins: bad }), run)).toBeNull();
+  });
+});

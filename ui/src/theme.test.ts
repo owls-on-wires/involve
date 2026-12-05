@@ -90,6 +90,21 @@ describe("a coupling's colour (rung U.7)", () => {
   }
 });
 
+// Rung W.7 (1.13.0): a pin's colour, held to what theme.ts says it was
+// searched for: apart from every colour the theme keeps apart (the
+// coupling's among them; the closest pair above holds it with them) and
+// from its marks, the ruler, the route and the edges, at the coupling's
+// contrasts with the background.
+describe("a pin's colour (rung W.7)", () => {
+  for (const name of ["dark", "light"] as const) {
+    it(`${name}: told from the marks, the ruler, the route, the edges and the coupling, and read on the background`, () => {
+      const p = PALETTES[name];
+      for (const c of [p.selection, p.eventMark, p.ruler, p.route, p.edges, p.spring, p.coupling, ...p.ramp]) expect(deltaE(p.pin, c), `${p.pin} against ${c}`).toBeGreaterThanOrEqual(MIN_DELTA_E);
+      expect(contrast(p.pin, p.background)).toBeGreaterThanOrEqual(name === "dark" ? 6 : 4.5);
+    });
+  }
+});
+
 describe("a lit surface's range (litFactors, from the viewer's lights)", () => {
   it("the darkest is the ambient light alone over pi; the relay plate's measured grey is inside", () => {
     const [lo, mid, hi] = litFactors();
