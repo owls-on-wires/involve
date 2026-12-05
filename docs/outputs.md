@@ -40,7 +40,7 @@ cords, one after another).
 | `angle` | F x nb | a hinge's angle (rad), its joint's own (on a parent, relative to it); 0 for other bodies |
 | `x` | F x n x 3 | each cord's points as drawn: an end's or a via's point, a wrap's tangent points and the point between, a drum's take-off |
 | `tension` | F x n | the tension of the segment that starts at each point (N); a cord's last point carries 0 |
-| `motor_torque` | F x nb | a hinge's drive torque (N m: a motor's, or what holds a prescribed or held joint); 0 elsewhere |
+| `motor_torque` | F x nb | a hinge's drive torque (N m: a motor's, or what holds a prescribed or held joint), and a screw's about its axis (its drive force on the travel over its turn per metre); 0 elsewhere |
 | `ctype`, `cbody` | F x n, int32 | the particle solver's contact fields, at their neutral values here (0, -1) |
 | `reaction` | F x n x 3 | the particle solver's contact reactions: zero here |
 | `bb_depth_end` | F x 0 | the particle solver's samples: none here |
@@ -61,8 +61,8 @@ quantity, a row a frame, and a `meta` JSON naming the columns.
 | Array | Shape | What it is |
 |---|---|---|
 | `t` | F | time (s) |
-| `q`, `v` | F x nq | each moving joint's coordinate (m on a slide, rad on a hinge) and its rate, relative to its parent for a body with one (`bodies[].parent`); `meta.dofs` names the bodies |
-| `drive` | F x nq | each prescribed joint's drive force or torque (N, N m) |
+| `q`, `v` | F x nq | each moving joint's coordinate (m on a slide, rad on a hinge, m on a screw: its travel along its axis, its turn `screw_turn` below) and its rate, relative to its parent for a body with one (`bodies[].parent`); `meta.dofs` names the bodies |
+| `drive` | F x nq | each prescribed joint's drive force or torque (N, N m), in its coordinate's terms: on a screw the force on its travel (N), the motor's torque times its turn per metre, 2 pi / `pitch` (negative for a left `hand`); the torque itself is trajectory.npz's `motor_torque` |
 | `tension`, `length`, `rest` | F x segments | each cord segment's tension (N), length and rest length (m); `meta.segments` names them (`cord:k`) |
 | `theta` | F x nodes | each node's turn: the angle the cord wraps or bends through there (rad); `meta.nodes` (`cord:k:type:body`) |
 | `s`, `slide` | F x inner nodes | at each via and wrap, the cord's arc position there and how far it has slid from where it was laid (m); `meta.inner_nodes`. A runner is an inner node too: the fabric does not run through it, so its `s` stays where it was laid and its `slide` is 0 (its place is `runner_z`, below) |
