@@ -55,10 +55,387 @@ version name (v1.3, say) is not always its release (1.2.1):
 | Q | the mechanisms a maker prints | 1.11.0 | the 1.11.0 section |
 | U | the coupling | 1.12.0 | the 1.12.0 section |
 | W | the closed loop | 1.13.0 | the 1.13.0 section |
+| X | the screw and the joint spring | 1.14.0 | the 1.14.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.14.0 - the screw and the joint spring (tag `involve-v1.14.0`, 2026-12-05)
+
+The batch "the screw and the joint spring" (rungs X.0-X.9), a capability
+entered by its ladder. In a maker's words: **a lead screw that lifts and
+holds, a spring on a hinge, a living hinge as the spring it is.** A lead
+screw on a printer's Z axis, a bolt, a threaded lid: each is one joint
+whose travel and turn are tied by a pitch, and whose thread's friction
+decides whether a load can turn it back. A torsion spring on a lid, a
+clothes-peg's coil, a living hinge's printed web: each is a spring on a
+joint's own coordinate, not between two points. Involve's springs joined
+two points, and its joints were a slide or a hinge; neither could be
+written. The screw is one joint with one coordinate, its travel, the
+turn following it; its thread is the slide's friction row on that
+travel with a bound of its own, so the efficiency and the self-locking
+follow from the bound and are no flag. The joint spring is the point
+spring's law on q in place of a length.
+
+What did not move: no golden byte (below), and a scene without a screw
+or a joint spring reaches none of the new code: it is read, written and
+run as 1.13.0 did (`screws_leave_every_scene_before_them_byte_identical`
+holds every committed scene's written form: 115 scenes written as 1.13.0
+wrote them, the written forms' digest the same at the rung's parent),
+its `tendon.npz` keeps every byte, and every viewer answer without the
+new parameters is byte for byte the old one (the 150 frozen responses
+hold). No dependency was added or moved, and no budget's baseline or
+limit moved (the dearest measure, `mk2_cycle`, at +2.80 % on its
+baseline at X.4 against the +5 % limit).
+
+### The derivation first (rung X.0)
+
+Before any code, each of the five cases was given a closed form from its
+scene's own numbers, checked by an independent script (kept with the
+rung's record outside the repository), under the owner's rulings of the
+planning session. It derived the screw's kinematics (the turn `s 2 pi q
+/ p`, the Jacobian column `axis + s (2 pi / p) axis x (x - p0)`), its
+generalised mass, and the thread's normal force with its inertia term,
+every quantity of which the step already knows, so the batch's stop
+condition (the axial load an unknown) was not met; it found the thread's
+Painleve condition (below), and that backward Euler's own `a h T / 2`
+(1.3e-4 m, about 26 000 times the tolerance) is missing from a slip's
+drop written as `-a T^2 / 2`, so the self-lock case derives its drop
+with h. Borrowed: Shigley's power screws (the raising and lowering
+torques, the self-locking criterion, the efficiency, `mu / cos alpha_n`
+for a thread with flanks), Drake's `ScrewJoint` (one joint, turn and
+travel tied by the pitch), Simscape's lead screw (`hand` as a named
+field), MuJoCo's joint `stiffness` and `springref` (the law and its
+`rest`), Howell's pseudo-rigid-body pivot (`K = E I / L`), and the
+coupling's loss row (self-locking as a consequence of a bound, U.4).
+Different: the normal force has an inertia term (Shigley's is statics);
+the coordinate is the travel, not the turn; the box row sticks exactly,
+with no velocity threshold, so a self-locking screw holds at zero rate,
+not at a creep; a joint spring may be laid at a `preload`, the point
+springs' convention; and the living hinge's bend under an end moment is
+the beam's exact one, not the pivot model's approximation.
+
+The rulings the record cites: 2 (a), the thread's coefficient `mu_eff =
+mu / cos(alpha_n)` with an optional `flank_angle`; 3 (a), the normal
+force exact within the step (3 (c), the hinge's lagged thrust, the
+recorded fallback, was not needed and not built, below); 4 (a), a screw
+counts as a hinge for the motor's line; 5, a joint spring laid at
+`rest` or at `preload`, refused together; 6 (a), the living hinge's
+moment from a weight on a drum; 7 (a), the web's E, b, t and L the
+case's constants and its `stiffness` in the scene (no `flexure` block);
+8 (a), joint springs in arrays of their own; 9 (a), `min_length` and
+`max_length` refused on a joint spring, its travel `max_deflection`;
+10 (a), the example's lid a second body. Two of X.0's questions were
+answered at X.2: the thread's mean `radius` (half its pitch diameter) on
+the screw's `tendons.joints[]` entry, required with a `mu`, and the
+screw's `pitch` and `hand` on its body.
+
+### The law (rungs X.3 and X.4)
+
+- **The screw.** A body of kind `screw` is `Joint::Screw`: q its travel
+  along its `axis` (m), its turn `2 pi q / pitch` about the same axis
+  through its position, positive by the right-hand rule for a `right`
+  hand, negative for a `left`. Its generalised mass is `m + I (2 pi /
+  p)^2`, I its inertia about the axis (the hinge's form): 199.39 kg on
+  the lift case's 2 kg nut, the turn's inertia most of it on a fine
+  thread. Its weight and loads act through its column, along the axis
+  and as a moment about it.
+- **The thread's row.** The slide's friction row on the travel (`jf` =
+  1, `kf` = M / h), Coulomb in box form, its bound `mu_eff |N| /
+  sin(lambda)` (plus a `drag`, a constant bound in N), lambda =
+  `atan(pitch / (2 pi radius))` and phi = `atan(mu_eff)`, with `N = cos
+  lambda (m - I / r^2) a - F_z / cos lambda + Q sin lambda tan lambda`
+  computed in the step, a the step's own `(v1 - v0) / h` (ruling 3 (a)).
+  The bound moves with v1 itself, so its rate column is a new
+  `Eval::dnfv` beside `dnf`, skipped where it is zero, so no other row's
+  Jacobian moves. From the bound: raising a load W takes `W r tan(lambda
+  + phi)`, of which `W p / (2 pi)` lifts it, the raising efficiency
+  `tan(lambda) / tan(lambda + phi)`; lowering takes `W r tan(phi -
+  lambda)`; the thread self-locks when lambda is at or under phi
+  (`mu_eff >= tan(lambda) = p / (2 pi r)`), held a part in a million on
+  either side of the edge. Exact in-step N was kept by the decision rule
+  written before the run: `screw_lift` at h, h/2 and h/4 took 0
+  halvings, no rescue, its torque at `newton_tol`'s level at each h.
+- **The Painleve refusal.** A self-locking thread with too little inertia
+  about its axis has two ways to slip; it is unique only while `mu_eff
+  tan(lambda) |m r^2 - I| < tan(lambda)^2 m r^2 + I`, and a screw outside
+  it is refused (65) at the model, naming the inertia to give. Both
+  ladder screws are inside it (rho = I / (m r^2) 0.625 against 0.00943 at
+  the lift's thread).
+- **The motor on a screw** (ruling 4 (a)): its torque turns the screw,
+  its force on the travel `k tau` with k = s 2 pi / p, its line's slope on
+  the travel `-(stall / w0) k^2`; `motor_torque` reads tau in N m, the
+  `drive` series the force on the travel in N.
+- **Where a screw cannot go in 1.14.0**, each refused (65) by name: in a
+  chain, in a coupling (the reader), in a closed loop (as a spatial
+  joint, no angle named), with a `noback` or a `duty_cap` (each reads an
+  angle), and with a nut that moves.
+- **The joint spring** (rung X.4). A `tendons.springs[]` entry naming a
+  body's `joint` acts on that body's coordinate: `M = k (q - q0) + c
+  dq/dt`, the rate the step's difference, -M on the coordinate and `k +
+  c / h` on `kqq`'s diagonal (the point spring's form, rung E.2), in N m
+  on a hinge and N on a slide or a screw. q0 is its `rest`, or `-preload
+  / k` (a positive preload pushes toward -q, the point spring's sign; the
+  lid held up is laid at -0.24 N m), 0 with neither and on a pure damper.
+  Its energy `k (q - q0)^2 / 2` is in `elastic`, its damper's `c dq^2 /
+  h` a step in `damp`, and the record closes on backward Euler's own
+  loss. On a screw it is axial: it enters the thread's N through F_z (M
+  cos lambda in all), held equal to a point spring along the axis. A
+  scene without one runs none of it.
+
+### The format (rung X.2)
+
+`bodies[].kind` `screw` with `pitch` (m a turn, > 0) and `hand` (`right`
+or `left`), each required on a screw and refused on any other kind; a
+screw's `tendons.joints[]` entry with `mu`, `radius` (the thread's mean
+radius, required with a `mu`), `drag` and `flank_angle` (a screw's
+only); and a `tendons.springs[]` entry naming `joint`, with `stiffness`,
+`damping`, `preload` or `rest`, and `max_deflection`, typed in
+`Tendons::joint_springs` with its place in the list (ruling 8 (a)), so
+every reader of the point springs sees none of them. A scene with a
+screw or a joint spring is written as format version 10; every scene
+without them is written as 1.13.0 wrote it. Refused by name (exit 65): a
+pitch zero, negative, not finite or missing, a hand missing or not
+`right` or `left`, a pitch or a hand on another kind, a screw's `mu`
+without its `radius`, a `flank_angle` on another kind, a coupling on a
+screw; a `joint` naming no body, a fixed one or a free one, a `joint`
+beside `body_a`, `point_a`, `body_b`, `point_b`, `rest_length`,
+`min_length` or `max_length` (ruling 9 (a)), `preload` and `rest`
+together, a stiffness under zero or zero with no damping, a `preload` or
+`rest` on a pure damper, a `max_deflection` not over zero, `rest` or
+`max_deflection` without `joint`, a name twice among the springs, and a
+field the format does not list. Five bounds: `SCREW_PITCH` (1e-5 to 1
+m), `FLANK_ANGLE` (0 to 1 rad), `JOINT_STIFFNESS`, `JOINT_DAMPING` and
+`JOINT_PRELOAD`, with `rest` and `max_deflection` held to `ANGLE` on a
+hinge and `LENGTH` on a slide or a screw; `STABILITY.md` names each and
+counts 60 range bounds (55 before). The `scene_json` corpus holds 32
+seeds: a lead screw scene (a screw, its thread, a torsion spring, a pure
+damper and a spring on the screw's travel), the five cases and 26
+refusals, each checked through `involve check` to refuse at its field.
+
+### The ladder cases (rungs X.1, X.3 and X.4)
+
+Each left `RED` in the commit that turned it green (`screw_lift` and
+`screw_lock` at X.3, the other three at X.4). `screw_lift` and
+`screw_lock` are 1.11.0's `lead_screw_lift` and `lead_screw_selflock`,
+renamed and rewritten into 1.14.0's fields:
+
+- `screw_lift`: a motor lifting a 2 kg nut on a 2 mm right-hand thread
+  (mu 0.2 on r 4 mm), Static: the lifting torque `F p / (2 pi eta)`
+  0.0222961 N m (its error -6.9e-13 against 1.136e-11), the efficiency
+  0.280105, the rate of turn 16.62234 rad/s and the lift speed
+  5.291056e-3 m/s;
+- `screw_lock`: two screws, Static: `Hold` (2 mm, lead angle 4.55 deg
+  under the friction angle 11.31 deg) drifts 0, `Slip` (8 mm, 17.66 deg)
+  drops -0.2630953 m, backward Euler's own `-a h^2 n (n + 1) / 2` at a =
+  0.525928 m/s^2 and n = 2000;
+- `torsion_lid`: a lid on a torsion spring (k 0.2 N m/rad, `rest` 1.2
+  rad) against its own weight, Static: the root of `k (theta_0 - theta)
+  = m g c cos(theta)`, 0.982114 rad (error -1.84e-8 against 3.77e-8);
+- `living_hinge`: a flap whose web's stiffness `E b t^3 / (12 L)` is
+  0.078125 N m/rad, under a 0.1 kg weight on a 15 mm drum (ruling 6 (a)),
+  Static: the stiffness read as M / theta and the deflection 0.188398 rad
+  (X.0's 0.188352 corrected at X.1 by the drum's `T^2 / (2 EA)`, the
+  winch's moment of a span on its drum);
+- `torsion_swing`: the lid's hinge with its axis along gravity, c 0.002,
+  laid at a `preload` of -0.24 N m (q0 1.2 rad), Convergence: the decay
+  1.3514 /s and the period 0.3835 s, error ratios 1.99859 to 2.03254
+  against `ORDER_BAND` 0.2, the measured h-level departures (-1.41e-3,
+  3.25e-2) X.0's derived `D h / C` (-1.36e-3, 3.31e-2) to their leading
+  term.
+
+Each Static case asserts its transient left at the read is under a tenth
+of `newton_tol` (the lift's 1.8e-24 N, the lid's 1.03e-12 N m, the
+flap's 1.8e-16 N). The energy walk holds all five: the thread's work is
+booked as `slide`, the joint springs' as `damp`. `docs/mechanisms.md`'s
+five rows say "runs"; `RED` holds none of them (`snap_fit` stays on it,
+waiting for contact between patches). The wrong-`RED`-row guard's kind
+rows moved from `screw_lift`, which runs, to `conical_pendulum`. The
+ladders target's wall time and halvings did not rise at X.3 (10.72 s and
+1493 halvings at X.1, 10.49 s and 1493 at X.3; the four screw runs 0
+halvings).
+
+### The outputs, the events and the design check (rung X.5)
+
+`tendon.npz` gains `screw_turn` and `screw_torque` (F x screws: the turn
+k q, and the thread's and a `drag`'s friction on the travel over k, the
+friction's torque about the axis), named by `meta.screws`, and
+`joint_spring_moment` and `joint_spring_q` (F x joint springs: M and the
+body's q), named by `meta.joint_springs`, each block after
+`slot_reaction` and written only for a run that has one; `meta.springs`
+and `spring_force` stay the point springs' (ruling 8 (a)). On
+`screw_lift` the motor's torque is the load's `W p / (2 pi)` plus the
+friction's, within 1e-9 N m, and the textbook's `W r tan(lambda + phi)`
+to 1.3e-12. The event `spring_travel` takes a joint spring past its
+`max_deflection` (|q - q0|, NaN beyond), once a spell on its joint's
+body with `spring`, `q`, `deflection` and `max_deflection`. The design
+check gains the `screw` class (15 classes): a thread that self-locks is
+noted with its angles and raising efficiency where a drive turns it
+("its raising efficiency tan(lambda) / tan(lambda + phi) is 28.0 %" on
+the lift) and WARNed, region `screw NAME: self-locking`, where none
+does, its adjustment a motor or a pitch over `2 pi r mu_eff` (5.027 mm
+on `screw_lock`'s `Hold`); and the `spring` class judges a joint
+spring's travel at rest and at each pose of the stroke by the run's own
+rule, a REFUSE in rad on a hinge and mm on a slide or a screw. The five
+ladder runs were repacked by `tools/run_examples.sh` (5 of 99 files, each
+`tendon.npz` gaining its pair and its meta key, every earlier array
+byte-identical).
+
+### The viewer (rungs X.6 and X.7)
+
+`screws=1` on `/api/nodes` (each screw's body, axis and point in its
+frame, pitch, hand and thread radius) and `/api/turns` (its turn and
+friction torque a frame), and `joint_springs=1` (each joint spring's
+body, joint, axis, stiffness, damping, rest (the model's q0), travel and
+coil's looks; its moment and q a frame), written into `ui/PROTOCOL.md`,
+read as `springs` is (422 naming the parameter), bounded
+(`TURNS_VALUES_MAX` 2^20 values, `VIEW_FIELDS_MAX` bytes), each series
+held to `tendon.npz` bit for bit (`crates/viewer/tests/screws.rs`), and
+fuzzed (17 `api` seeds). The summary's `kind_colours` gains `screw`
+(last, `#d0782c`) only in a scene with one; the 150 frozen responses
+hold. A screw is drawn as its pitch line, a helix of its pitch about its
+axis at its thread's radius with a spoke, placed by its body's pose each
+frame (the spoke's turn within 4.4e-8 rad of `screw_turn`), carried by
+its body's row, hovered with its turn and friction torque, and read out,
+plotted and exported as a linear joint with a turn; a joint spring as a
+coil about its joint's axis coloured by its moment, a row in Springs
+with show and hide, hovered, selected, its `spring_travel` dot at its
+coil. The four arrays are plotted and in the CSV export, number for
+number with `tendon.npz`. The peers are the slide (the screw) and the
+spring (the joint spring).
+
+### The docs and the example (rung X.8)
+
+`docs/model.md`'s "Bodies and their joints" (the screw's travel and
+turn, its generalised mass, on the world), "Friction at a joint" (the
+thread: the box row on `mu_eff |N| / sin(lambda)`, the raising and
+lowering torques, self-locking, the Painleve refusal), "Drives" (the
+motor on a screw) and "Springs" (the joint form, preload or rest, the
+living hinge's stiffness), each with its "Proved by"; the scene format
+reference regenerated (the screw and the joint spring run, not "refused
+by name until the step has" them); `CONTRIBUTING.md`'s two peer rows;
+and `docs/examples/16-lead-screw/`: a gearmotor turning a lead screw
+that lifts a 1 kg platform (pitch 2 mm, mu 0.2 on r 4 mm) and holds it
+with the duty at zero, and a lid on a torsion spring, its `claims.json`
+holding the lift's speed (0.00565649 m/s, the lifting torque 0.0111480 N
+m against the motor's line), the time to 10 mm from rest (`H / v + 1 /
+kappa` = 1.769953 s, backward Euler's lag `h rho / (1 - rho)` exactly `1
+/ kappa`), the hold (no drift, the thread's friction torque `W p / (2
+pi)` = 0.00312262 N m), the lid's rest angle (0.982114 rad) and its
+spring's moment (-0.0435773 N m), each derived from the scene by
+`the_lead_screws_lift_hold_and_lid_are_derived_from_its_scene`, and a
+variant with an 8 mm lead that no longer holds, falling at 0.00111144
+m/s; `building-scenes.md`'s "A lead screw, whole" and its recipe.
+
+### The close (rung X.9)
+
+- The version is 1.14.0 in the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock` (`cargo update --workspace --offline`, only the
+  workspace's own crates moved); README's release names are 1.14.0's.
+  `ISSUES.md`'s version examples still start from 1.13.0: the file was
+  outside the close's paths (a doc no test reads; the next batch's).
+- The seven examples are packed by 1.14.0 and `tools/run_examples.sh`
+  rewrote every run and ladder scene after the bump: "total of the runs
+  6507897 bytes 53 runs; 99 of 99 files new or moved" (by their version
+  stamp), the 17 `RED` cases skipped; a second run printed 0 of 99.
+  `examples/README.md`'s rows follow their files (`hinge_lever`'s run
+  73.6 KB, `parallelogram`'s 61.5 KB).
+- `docs/cli.md` is regenerated by `tools/gen_format_docs.sh` (its
+  version; `scene-format.md`, `limits.md`, `viewer.md` and `protocol.md`
+  did not move at the close, each regenerated by the rung that changed
+  it), and the docs archive is packed by `tools/pack_docs.sh` (76
+  members, `docs/examples/16-lead-screw/` among them).
+- `tests/runtimes.csv` has the X rows: the ladders target's wall time
+  on each X rung's last commit's tree, 10.2 to 11.0 s from X.1 to X.8
+  (1.13.0's tag 10.9 s in the same configuration): the five cases run,
+  and the time is still the docs examples' energy walk's.
+- The earlier rungs' notes closed here: `docs/model.md`'s "Bodies and
+  their joints" names X.3's chained screw test (X.8's note 1), and
+  16-lead-screw's README says the lid creeps in just past critical at
+  the slower root, not at `c / (2 I_l)` (X.8's note 2, its words; the
+  test's rate is left as it is). The notes whose files lay outside the
+  close's paths are left open (the reader's words for `max_deflection`
+  and a null `hand`, X.2's notes 5 and 6; the slide-on-a-screw friction
+  message and the pose test's doc, X.3's notes 4 and 6; the
+  `/api/nodes` doc's ordinals and its cap through `App::handle`, X.6's
+  notes 2 and 3; the design fixtures under `tests/design/`, X.5's note
+  2).
+
+### What moved
+
+No golden byte. `regen-golden --rung X.9 --cause "close" --dry-run` at
+fe3f3035, the close's last commit before this section (the version
+bump, the examples, the pages and the runtimes in it), against the
+golden digests as G.3 left them (binary_commit 5c2a8c3bf4a0, 232 of 232
+files the digests file's), printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new fe3f3035e2a0)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) The comparison is against the
+digests G.3 wrote, so a byte any X rung had moved would show here. New:
+the scene format's version 10 with the `screw` kind and the joint
+spring, the four `tendon.npz` arrays and `meta.screws` and
+`meta.joint_springs`, `spring_travel` on a joint spring, the design
+check's `screw` class and the `screws` and `joint_springs` parameters;
+none moves an earlier byte. The five cases' packed scenes and runs are
+examples written by `tools/run_examples.sh`, not goldens.
+
+### Known limits
+
+- **A square or flank-corrected thread only.** The thread is its pitch,
+  its mean radius and an effective coefficient `mu / cos(flank_angle)`;
+  thread geometry beyond pitch and an effective coefficient is out (no
+  collar friction is given to a screw).
+- **Linear springs only.** A joint spring's moment is `k (q - q0) + c
+  dq/dt`: no nonlinear torsion spring, and no spring with stops (a stop
+  beside a spring does that). Its `max_deflection` is judged (the design
+  check, `spring_travel`), not enforced. The model takes the `stiffness`
+  the scene gives and computes none from a web.
+- **No nut body.** A screw turns and travels as one body on the world; a
+  nut travelling on a turning screw is a slide body coupled to the
+  screw's hinge, 1.12.0's coupling. A screw in a chain, a coupling or a
+  closed loop is refused by name.
+- **The thread's N leaves out the multipliers**: the stops', the
+  couplings' and the loops' and the friction rows' own forces, as the
+  slide's normal force does, so a screw clamped against a stop shows no
+  torque-tension (the clamp load is the stop's). A joint spring on a
+  screw enters N fully, being a force of the step's evaluation.
+- **A self-locking screw with too little inertia about its axis is
+  refused** (its Painleve case): at the lift's thread, I under about
+  3.0e-7 kg m^2 for a 2 kg nut (rho under 0.0094).
+- **A screw's momentum row can sit under its own rounding** at
+  `newton_tol`: when `M_g |v| / h` is over about 4.5e7 N (one ulp of the
+  row over 1e-8 N) the step halves to its floor, failing by halving, not
+  by name. The ladder's screws are at about 2e3 N, four orders under.
+- **The `motor_stall` monitor reads a screw's rate as a turn rate**: it
+  compares |v| (m/s on a screw) with `stall_fraction w0` (rad/s); it
+  matters only on a screw whose motor sets `stall_window`, and no case
+  does (found at X.3; `crates/monitors/src/motor.rs` reads the coordinate's
+  rate unscaled at the close).
+- **The design check judges a joint spring on a joint no drive moves at
+  its lay alone**, as the point spring's: a lid that falls past its
+  travel under gravity is left to the run's `spring_travel`.
+- **`screw_torque` is the friction's torque only** (the thread's and a
+  drag's), 0 at frame 0 as `coupling_force` and `pin_force` are; the
+  motor's is `trajectory.npz`'s `motor_torque`.
+- **A joint spring's colour scale in the viewer** is the largest |moment|
+  over the frames loaded, so a coil's colour can step as later chunks
+  raise it, until the run is all in. Its coil is drawn in its body's
+  frame at its joint, and only the hinge's form is exercised end to end
+  (the slide's and the screw's by vitest). No test drives an older
+  server refusing `screws=1` (the app's fallback), as none does for the
+  pins' or couplings'.
+- **The `scene_mutate` fuzz corpus has no screw** that steps; the
+  `scene_json` corpus (a reader's target, 29 seeds with a screw) and the
+  `api` corpus (12) have them.
+- **The example claims no stopping point** after its duty drops (the coast under the motor's
+  braking line and the thread's friction has no closed form worth the
+  page), only the hold and its torque.
 
 ## 1.13.0 - the closed loop (tag `involve-v1.13.0`, 2026-12-05)
 
