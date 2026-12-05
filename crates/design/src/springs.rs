@@ -281,7 +281,19 @@ pub fn joints(scene: &Scene, s: &Stroke, found: &mut Findings) {
 
 #[cfg(test)]
 mod tests {
-    use super::{END_COILS, beyond, solid_height};
+    use super::{END_COILS, beyond, deflection_text, solid_height};
+
+    /// A joint spring's deflection prints in its joint's unit (rung X.5):
+    /// rad beside degrees on a hinge, millimetres on a slide or a screw.
+    #[test]
+    fn a_joint_springs_deflection_prints_in_its_joints_unit() {
+        let half = std::f64::consts::FRAC_PI_2;
+        assert_eq!(
+            deflection_text(true, half),
+            format!("{half:.4} rad ({:.2} deg)", half.to_degrees())
+        );
+        assert_eq!(deflection_text(false, 0.015), crate::mm(0.015));
+    }
 
     /// The solid height is (active + end coils) x wire, `END_COILS` the
     /// squared-and-ground ends' 2 (rung F.3).
