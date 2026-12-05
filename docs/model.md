@@ -1633,8 +1633,8 @@ them, at most `solver.newton_max_default` (30) iterations, stopping when
 the largest gap stops falling; each direction is the run's own (LU, or
 the least-norm solve where the rows are singular or outnumber the free
 joints). A sub-step Newton cannot close within eps_p
-(`scene_bounds.PIN_GAP.high` (1e-6) m), or over which a joint it moves turns more
-than the sub-step allows beyond the drives' own turn, is halved, at most
+(`scene_bounds.PIN_GAP.high` (1e-6) m), or over which any body turns more
+than the larger of the sub-step's turn and the drives' own turn over it, is halved, at most
 `solver.halvings` (8) times. A loop no drive's table or rate moves (a
 motor alone) is held at rest with its joints, under the motor's note.
 

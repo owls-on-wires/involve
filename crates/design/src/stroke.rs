@@ -22,8 +22,9 @@
 //! read joints no drive gives, and the stroke's 0 for them would open the
 //! loop at every pose but rest.  [`crate::loops::Closer`] moves them, by
 //! Newton on the loop's rows, continued from the last sub-step; a sub-step
-//! Newton cannot close, or over which a joint it moves turns more than
-//! [`HINGE_SUBSTEP`] beyond the drives' own turn, is halved, at most
+//! Newton cannot close, or over which any body turns ([`chain_turn`]) more
+//! than the larger of [`HINGE_SUBSTEP`] and the drives' own turn over it
+//! (a drive may itself turn a hinge further in one sub-step), is halved, at most
 //! `HALVINGS` times (the solver's), and past that the gap it leaves is
 //! recorded for the `pin` class ([`Stroke::gaps`]).  Rest is reached the
 //! same way from the scene's pose (where the reader has every pin closed),
@@ -315,16 +316,17 @@ struct Walked {
     gaps: Vec<f64>,
     /// The sub-steps hit [`MAX_SUBSTEPS`].
     jumped: bool,
-    /// A closed joint turned more than [`HINGE_SUBSTEP`] (beyond the drives'
-    /// own turn) within a sub-step halved `HALVINGS` times.
+    /// A body turned more than the larger of [`HINGE_SUBSTEP`] and the
+    /// drives' own turn within a sub-step halved `HALVINGS` times.
     turned: bool,
 }
 
 /// From `q_prev` (closed) to the pose whose drives `q` gives (its other
 /// coordinates the stroke's 0), the loops closed at each sub-step by
 /// `closer` (rung W.5; the module doc): the sub-steps as before, each
-/// halved while Newton cannot close it or a joint it moves turns more than
-/// [`HINGE_SUBSTEP`] beyond the drives' own turn over it, at most
+/// halved while Newton cannot close it or any body turns ([`chain_turn`])
+/// more than the larger of [`HINGE_SUBSTEP`] and the drives' own turn over
+/// it, at most
 /// `HALVINGS` times, and once a sub-step fails at that depth the rest of
 /// the way is taken without halving (its gap recorded).  `each` is called
 /// with every sub-step's coordinates, the last the pose's.
