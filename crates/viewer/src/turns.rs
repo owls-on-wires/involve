@@ -34,8 +34,11 @@
 //! a moving body's drive and a stop's force ([`Joints`], N.6), its rate
 //! ([`Rates`], M.6), a spring's ([`Springs`], F.4), a twisted segment's
 //! ([`Twists`], J.5), a runner's ([`Runners`], K.7), a coupling's
-//! ([`Couplings`], U.6), and since rung W.6 (1.13.0) a pin's and a slot's
-//! reaction ([`Pins`]), whose meta entries are objects, `{name, normals}`.
+//! ([`Couplings`], U.6), since rung W.6 (1.13.0) a pin's and a slot's
+//! reaction ([`Pins`]), whose meta entries are objects, `{name, normals}`,
+//! and since rung X.6 (1.14.0) a screw's turn and friction torque
+//! ([`Screws`]) and a joint spring's moment and coordinate
+//! ([`JointSprings`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -1198,6 +1201,252 @@ impl Couplings {
             start,
             count,
         )
+    }
+}
+
+/// The screws' columns (rung X.6, goal-v1.14.0's item 6): tendon.npz's
+/// `SCREW_FIELDS` (rung X.5, `crates/output/src/tendon.rs`), in the file's
+/// order.
+const SCREW_PAIR: Pair = Pair {
+    key: "screws",
+    noun: "screws",
+    what: "turn and friction torque",
+    arrays: &["screw_turn", "screw_torque"],
+};
+
+/// The joint springs' columns (rung X.6): tendon.npz's
+/// `JOINT_SPRING_FIELDS` (rung X.5), in the file's order.
+const JOINT_SPRING_PAIR: Pair = Pair {
+    key: "joint_springs",
+    noun: "joint springs",
+    what: "moment and coordinate",
+    arrays: &["joint_spring_moment", "joint_spring_q"],
+};
+
+/// Each screw's turn and friction torque, frame by frame, from a run's
+/// `tendon.npz` (`screw_turn` and `screw_torque`, frames x `meta.screws`;
+/// `docs/outputs.md`, rung X.5) - what `/api/turns?screws=1` adds as its
+/// last field (rung X.6, 1.14.0, goal-v1.14.0's item 6, its server half):
+/// the app turns a screw's pitch line by its turn and names it under the
+/// pointer with its turn and torque, and plots and exports both.
+///
+/// **Why from this file.**  The turn is the travel times `2 pi / pitch`
+/// signed by the hand, which the app could work out; the friction torque is
+/// the solver's rows, which it could not; the app shows the solver's
+/// numbers, never a second reckoning.  Nothing is added to any file (ground
+/// rule 1).
+///
+/// **What is checked.**  As [`Springs::read`]: `meta.screws` must be the
+/// scene's screws (each `kind: "screw"` body, by name, in the scene's body
+/// order: the writer's `screw_names`), so a torque is never shown on the
+/// wrong screw; a run with none writes neither array nor `meta.screws`
+/// (X.5); the shapes are checked from the headers before any data is read,
+/// and the two arrays within [`crate::config::VIEW_FIELDS_MAX`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Screws {
+    /// The number of frames.
+    pub frames: usize,
+    /// The screws' bodies (`meta.screws`, the scene's body order).
+    pub names: Vec<String>,
+    /// Each one's turn about its axis since the scene's pose (rad), frames
+    /// x screws.
+    pub turn: Vec<f64>,
+    /// Each one's friction torque about its axis (N m), frames x screws.
+    pub torque: Vec<f64>,
+}
+
+/// The scene's screws as `meta.screws` names them (rung X.5's
+/// `screw_names`): each `kind: "screw"` body's name, in the scene's order.
+#[must_use]
+pub fn screw_names(scene: &Scene) -> Vec<String> {
+    scene
+        .bodies
+        .iter()
+        .filter(|b| b.kind == involve_scene::Kind::Screw)
+        .map(|b| b.name.clone())
+        .collect()
+}
+
+impl Screws {
+    /// Reads the screws' series of a run of `scene` from its `tendon.npz`,
+    /// which must hold `frames` frames (the trajectory's).
+    ///
+    /// # Errors
+    ///
+    /// As [`Turns::read`]; or `meta.screws` is not the scene's screws.
+    pub fn read(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+    ) -> Result<Screws, TurnsError> {
+        Self::read_within(src, label, scene, frames, crate::config::VIEW_FIELDS_MAX)
+    }
+
+    /// [`Screws::read`] with the bytes the two arrays may take given, so the
+    /// bound is tested at its edge without a file of its size.
+    ///
+    /// # Errors
+    ///
+    /// As [`Screws::read`], `max` in place of the viewer's bound.
+    pub fn read_within(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+        max: u64,
+    ) -> Result<Screws, TurnsError> {
+        let want = screw_names(scene);
+        let mut cols = pair_read(src, label, frames, max, &want, &SCREW_PAIR)?;
+        // SCREW_PAIR's order: turn, torque
+        let torque = cols.cols.pop().unwrap_or_default();
+        let turn = cols.cols.pop().unwrap_or_default();
+        Ok(Screws {
+            frames,
+            names: cols.names,
+            turn,
+            torque,
+        })
+    }
+
+    /// The numbers one frame takes in an answer (a turn and a torque a
+    /// screw).
+    #[must_use]
+    pub fn per_frame(&self) -> usize {
+        SCREW_PAIR.arrays.len() * self.names.len()
+    }
+
+    /// `/api/turns?screws=1`'s last fields for frames `start .. start +
+    /// count` (clamped to the run): `screws`, `[{name, turn, torque}]`, each
+    /// a value a frame (null for one not finite, which the solver does not
+    /// write), for a run with a screw; none for a run with none, whose
+    /// answer is then what it was.
+    #[must_use]
+    pub fn fields(&self, start: usize, count: usize) -> Vec<(String, Json)> {
+        if self.names.is_empty() {
+            return Vec::new();
+        }
+        vec![(
+            SCREW_PAIR.key.to_string(),
+            pair_json(
+                &self.names,
+                self.frames,
+                &[("turn", &self.turn), ("torque", &self.torque)],
+                start,
+                count,
+            ),
+        )]
+    }
+}
+
+/// Each joint spring's moment (or force) and its joint's coordinate, frame
+/// by frame, from a run's `tendon.npz` (`joint_spring_moment` and
+/// `joint_spring_q`, frames x `meta.joint_springs`; `docs/outputs.md`, rung
+/// X.5) - what `/api/turns?joint_springs=1` adds as its last field (rung
+/// X.6, 1.14.0, goal-v1.14.0's item 6, its server half): the app colours a
+/// joint spring's coil by its moment and names it under the pointer, and
+/// plots and exports both.
+///
+/// **Why from this file.**  The moment is `k (q - q0) + c dq/dt`, whose
+/// rate term is the solver's; the app shows the solver's numbers, never a
+/// second reckoning.  Nothing is added to any file (ground rule 1).
+///
+/// **What is checked.**  As [`Springs::read`]: `meta.joint_springs` must be
+/// the scene's `tendons.springs[]` entries that name a `joint` (the
+/// reader's `Tendons::joint_springs`, the owner's ruling 8 (a): arrays of
+/// their own), by name in order; a run with none writes neither array nor
+/// the meta's list (X.5); the shapes are checked from the headers before
+/// any data is read, and the two arrays within
+/// [`crate::config::VIEW_FIELDS_MAX`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct JointSprings {
+    /// The number of frames.
+    pub frames: usize,
+    /// The joint springs (`meta.joint_springs`, the scene's order).
+    pub names: Vec<String>,
+    /// Each one's moment (N m on a hinge) or force (N on a slide or a
+    /// screw), positive wound past its rest toward +q, frames x springs.
+    pub moment: Vec<f64>,
+    /// Its joint's coordinate q (rad or m), frames x springs.
+    pub q: Vec<f64>,
+}
+
+impl JointSprings {
+    /// Reads the joint springs' series of a run of `scene` from its
+    /// `tendon.npz`, which must hold `frames` frames (the trajectory's).
+    ///
+    /// # Errors
+    ///
+    /// As [`Turns::read`]; or `meta.joint_springs` is not the scene's
+    /// joint springs.
+    pub fn read(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+    ) -> Result<JointSprings, TurnsError> {
+        Self::read_within(src, label, scene, frames, crate::config::VIEW_FIELDS_MAX)
+    }
+
+    /// [`JointSprings::read`] with the bytes the two arrays may take given,
+    /// so the bound is tested at its edge without a file of its size.
+    ///
+    /// # Errors
+    ///
+    /// As [`JointSprings::read`], `max` in place of the viewer's bound.
+    pub fn read_within(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+        max: u64,
+    ) -> Result<JointSprings, TurnsError> {
+        let want: Vec<String> = scene
+            .tendons
+            .as_ref()
+            .map_or(&[][..], |t| t.joint_springs.as_slice())
+            .iter()
+            .map(|s| s.name.clone())
+            .collect();
+        let mut cols = pair_read(src, label, frames, max, &want, &JOINT_SPRING_PAIR)?;
+        // JOINT_SPRING_PAIR's order: moment, q
+        let q = cols.cols.pop().unwrap_or_default();
+        let moment = cols.cols.pop().unwrap_or_default();
+        Ok(JointSprings {
+            frames,
+            names: cols.names,
+            moment,
+            q,
+        })
+    }
+
+    /// The numbers one frame takes in an answer (a moment and a q a joint
+    /// spring).
+    #[must_use]
+    pub fn per_frame(&self) -> usize {
+        JOINT_SPRING_PAIR.arrays.len() * self.names.len()
+    }
+
+    /// `/api/turns?joint_springs=1`'s last fields for frames `start ..
+    /// start + count` (clamped to the run): `joint_springs`, `[{name,
+    /// moment, q}]`, each a value a frame (null for one not finite), for a
+    /// run with a joint spring; none for a run with none, whose answer is
+    /// then what it was.
+    #[must_use]
+    pub fn fields(&self, start: usize, count: usize) -> Vec<(String, Json)> {
+        if self.names.is_empty() {
+            return Vec::new();
+        }
+        vec![(
+            JOINT_SPRING_PAIR.key.to_string(),
+            pair_json(
+                &self.names,
+                self.frames,
+                &[("moment", &self.moment), ("q", &self.q)],
+                start,
+                count,
+            ),
+        )]
     }
 }
 

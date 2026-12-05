@@ -998,3 +998,202 @@ pub fn pins_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyP
 pub fn route_json(pts: &[V3]) -> Json {
     Json::Array(pts.iter().map(|&p| vec3(p)).collect())
 }
+
+/// An answer of the joints' own items past its cap (rung X.6,
+/// [`screws_json`] and [`joint_springs_json`]): the scene's items of the
+/// kind, the values their answer would hold, and the cap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooManyItems {
+    /// The scene's items (screws, or joint springs).
+    pub items: usize,
+    /// The values (numbers, names and nulls) their answer would hold.
+    pub values: usize,
+    /// The most an answer may hold.
+    pub cap: usize,
+}
+
+/// A body's joint axis in its own frame (rung X.6): the scene's world axis
+/// at its pose, `R0^T a`, made unit (zero for a body the reader gave none,
+/// which it refuses on a moving body: the viewer not trusting it).
+fn own_axis(b: &involve_scene::Body) -> [f64; 3] {
+    use involve_geom::num::{matvec, transpose};
+    let r0 = involve_geom::pose::quat_mat(b.quaternion);
+    unit3(matvec(&transpose(&r0), b.axis.unwrap_or([0.0; 3])))
+}
+
+/// The point of a body's joint axis in its own frame (rung X.6): its
+/// origin, as a hinge and a screw turn about their axis through the body's
+/// position (`involve_geom::pose::Joint`).
+const AXIS_POINT: [f64; 3] = [0.0; 3];
+
+/// The items' fields, or the cap's refusal: the answer counted as built
+/// (`values`), before anything else is paid for.
+fn within(key: &str, items: Vec<Json>, cap: usize) -> Result<Vec<(String, Json)>, TooManyItems> {
+    let held: usize = items.iter().map(values).sum();
+    if held > cap {
+        return Err(TooManyItems {
+            items: items.len(),
+            values: held,
+            cap,
+        });
+    }
+    Ok(if items.is_empty() {
+        Vec::new()
+    } else {
+        vec![(key.to_string(), Json::Array(items))]
+    })
+}
+
+/// `/api/nodes`' `screws` (rung X.6, 1.14.0, goal-v1.14.0's item 6, its
+/// server half; `ui/PROTOCOL.md` has the fields): the field to add,
+/// `screws`, for a scene with a `kind: "screw"` body (none for a scene
+/// without one, whose answer is then what it was: the run's
+/// `meta.screws` follows the same rule, `docs/outputs.md`), each screw in
+/// the scene's body order with its `name` and `index` (the body's), its
+/// `axis` (unit) and a `point` of it (the body's origin) in the body's own
+/// frame, its `pitch` (m a turn) and `hand` (`right` or `left`) as the
+/// scene gives them, and its thread's mean `radius` (m; its
+/// `tendons.joints[]` entry's, null where none gives one): what the app
+/// draws a screw's pitch line (a helix of its pitch about its axis, in the
+/// body's frame, so the body's pose turns and carries it) from and names
+/// it with.
+///
+/// # Errors
+///
+/// The answer would hold more than `cap` values (its leaves, counted on the
+/// answer as built): a scene file's size is not bounded, so the answer is,
+/// as every other of this endpoint.
+pub fn screws_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyItems> {
+    let num = |v: Option<f64>| v.map_or(Json::Null, Json::Float);
+    let radius = |name: &str| {
+        sc.tendons
+            .as_ref()
+            .and_then(|t| t.joints.iter().find(|j| j.body == name))
+            .map(|j| j.radius)
+            .filter(|r| *r > 0.0)
+    };
+    let items = sc
+        .bodies
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| b.kind == involve_scene::Kind::Screw)
+        .map(|(i, b)| {
+            Json::Object(vec![
+                ("name".into(), Json::Str(b.name.clone())),
+                ("index".into(), Json::Int(i64::try_from(i).unwrap_or(-1))),
+                ("axis".into(), vec3(own_axis(b))),
+                ("point".into(), vec3(AXIS_POINT)),
+                ("pitch".into(), num(b.pitch)),
+                (
+                    "hand".into(),
+                    b.hand.map_or(Json::Null, |h| Json::Str(h.name().into())),
+                ),
+                ("radius".into(), num(radius(&b.name))),
+            ])
+        })
+        .collect();
+    within("screws", items, cap)
+}
+
+/// Each joint spring's rest q0 (rad or m), in `tendons.joint_springs`
+/// order: the model's own (`Model::new` resolves it, `JointSpring::q0`),
+/// or, where the tendon model refuses the scene, the model's rule on the
+/// scene's fields: its `rest`, else `-preload / k`, 0 for a pure damper.
+fn joint_rests(sc: &Scene, td: &involve_scene::tendons::Tendons) -> Vec<f64> {
+    use involve_scene::tendons::JointSpringLay;
+    let md = involve_tendon::Model::new(sc, None).ok();
+    td.joint_springs
+        .iter()
+        .map(|js| {
+            md.as_ref()
+                .and_then(|m| m.joint_springs.iter().find(|m| m.name == js.name))
+                .map_or_else(
+                    || match js.lay {
+                        JointSpringLay::Rest(r) => r,
+                        JointSpringLay::Preload(p) if js.stiffness > 0.0 => -p / js.stiffness,
+                        JointSpringLay::Preload(_) => 0.0,
+                    },
+                    |m| m.q0,
+                )
+        })
+        .collect()
+}
+
+/// `/api/nodes`' `joint_springs` (rung X.6, 1.14.0, goal-v1.14.0's item 6,
+/// its server half; `ui/PROTOCOL.md` has the fields): the field to add,
+/// `joint_springs`, for a scene with a spring on a joint (none for a scene
+/// without one, whose answer is then what it was), each in the scene's
+/// order with its `name`, its `body` by name and `body_index`, its body's
+/// `joint` (`hinge`, `slide` or `screw`: a `driven` body is a hinge), the
+/// joint's `axis` (unit) and a `point` of it in the body's own frame, its
+/// `stiffness` (N m/rad on a hinge, N/m on a slide or a screw) and
+/// `damping`, its `rest` q0 (rad or m: `joint_rests`), its `travel` (the
+/// scene's `max_deflection`, null where none), and the coil's `diameter`,
+/// `wire_diameter`, `turns` and `color` (null where the scene leaves one
+/// out): what the app draws a joint spring's coil about its axis from and
+/// names it with.
+///
+/// # Errors
+///
+/// As [`screws_json`].  Counted before the model is built, which a refused
+/// answer never pays.
+pub fn joint_springs_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyItems> {
+    use involve_scene::Kind;
+    let Some(td) = sc.tendons.as_ref().filter(|t| !t.joint_springs.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let num = |v: Option<f64>| v.map_or(Json::Null, Json::Float);
+    let mut items: Vec<Json> = td
+        .joint_springs
+        .iter()
+        .map(|js| {
+            let at = sc.bodies.iter().position(|b| b.name == js.joint);
+            let b = at.and_then(|i| sc.bodies.get(i));
+            let joint = match b.map(|b| b.kind) {
+                Some(Kind::Hinge | Kind::Driven) => Json::Str("hinge".into()),
+                Some(Kind::Slide) => Json::Str("slide".into()),
+                Some(Kind::Screw) => Json::Str("screw".into()),
+                _ => Json::Null,
+            };
+            Json::Object(vec![
+                ("name".into(), Json::Str(js.name.clone())),
+                ("body".into(), Json::Str(js.joint.clone())),
+                (
+                    "body_index".into(),
+                    at.map_or(Json::Null, |i| Json::Int(i64::try_from(i).unwrap_or(-1))),
+                ),
+                ("joint".into(), joint),
+                ("axis".into(), b.map_or(Json::Null, |b| vec3(own_axis(b)))),
+                ("point".into(), vec3(AXIS_POINT)),
+                ("stiffness".into(), Json::Float(js.stiffness)),
+                ("damping".into(), Json::Float(js.damping)),
+                ("rest".into(), Json::Null),
+                ("travel".into(), num(js.max_deflection)),
+                ("diameter".into(), num(js.diameter)),
+                ("wire_diameter".into(), num(js.wire_diameter)),
+                ("turns".into(), num(js.turns)),
+                (
+                    "color".into(),
+                    js.color.clone().map_or(Json::Null, Json::Str),
+                ),
+            ])
+        })
+        .collect();
+    // the rest left null until the count is known (a number in its place
+    // is one value, as the null is)
+    let rests = if items.iter().map(values).sum::<usize>() <= cap {
+        joint_rests(sc, td)
+    } else {
+        Vec::new()
+    };
+    for (o, q0) in items.iter_mut().zip(rests) {
+        if let Json::Object(o) = o {
+            for (k, v) in o.iter_mut() {
+                if k == "rest" {
+                    *v = Json::Float(q0);
+                }
+            }
+        }
+    }
+    within("joint_springs", items, cap)
+}

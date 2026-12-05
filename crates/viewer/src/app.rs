@@ -20,7 +20,9 @@
 //!                                        the twisted segments (rung J.5); a runner as one,
 //!                                        with its guide, and bears_on (rung K.7);
 //!                                        &couplings=1 the couplings (rung U.6); &pins=1
-//!                                        the pins and the slots (rung W.6)
+//!                                        the pins and the slots (rung W.6); &screws=1
+//!                                        the screws, &joint_springs=1 the joint springs
+//!                                        (rung X.6)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
 //!                                        from tendon.npz (rung N.3); &joints=1 adds each
 //!                                        joint's drive and each stop's force (rung N.6);
@@ -29,7 +31,9 @@
 //!                                        &runners=1 each runner's place, normal force and
 //!                                        friction (K.7); &couplings=1 each coupling's
 //!                                        force, d and loss (U.6); &pins=1 each pin's and
-//!                                        slot's reaction (W.6)
+//!                                        slot's reaction (W.6); &screws=1 each screw's turn
+//!                                        and friction torque, &joint_springs=1 each joint
+//!                                        spring's moment and coordinate (X.6)
 //! GET /api/status                        the server's bounds and load (rung V.5)
 //! GET /                                  the web app (compiled in), if built
 //! ```
@@ -78,19 +82,72 @@ use crate::paths::{Refused, check, relpath, text};
 use crate::py::{pydantic_int, str_repr};
 use crate::traj::{TrajectoryError, TrajectoryView};
 use crate::turns::{
-    Couplings, Joints, Pins, Rates, Runners, Springs, TENDON, Turns, TurnsError, Twists,
+    Couplings, JointSprings, Joints, Pins, Rates, Runners, Screws, Springs, TENDON, Turns,
+    TurnsError, Twists,
 };
 
 /// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
 /// (the app reads them from the summary).  Fixed parts recede (grey), the
-/// moving kinds stand apart.
-pub const KIND_COLOURS: [(&str, &str); 5] = [
+/// moving kinds stand apart.  The screw (rung X.6, 1.14.0) is the last,
+/// and the summary's `kind_colours` lists it only for a scene with a screw
+/// body, so every answer of a scene without one is what it was, byte for
+/// byte (the 150 frozen responses hold five of them).
+pub const KIND_COLOURS: [(&str, &str); 6] = [
     ("fixed", "#8a8f98"),
     ("free", "#e0a040"),
     ("slide", "#4f8fd8"),
     ("hinge", "#5cb85c"),
     ("driven", "#c060c0"),
+    (SCREW_KIND, "#d0782c"),
 ];
+
+/// `/api/nodes`' integer parameters and their defaults, in the order its
+/// handler reads them by index (rung X.6 named the list, its ninth and
+/// tenth the screws' and joint springs').
+const NODES_PARAMS: [(&str, Option<i64>); 8] = [
+    ("bends", Some(0)),
+    ("springs", Some(0)),
+    ("looks", Some(0)),
+    ("twists", Some(0)),
+    ("couplings", Some(0)),
+    ("pins", Some(0)),
+    ("screws", Some(0)),
+    ("joint_springs", Some(0)),
+];
+
+/// `/api/turns`' integer parameters and their defaults, in the order its
+/// handler reads them by index (rung X.6 named the list).
+const TURNS_PARAMS: [(&str, Option<i64>); 11] = [
+    ("start", Some(0)),
+    ("count", None),
+    ("joints", Some(0)),
+    ("rates", Some(0)),
+    ("springs", Some(0)),
+    ("twists", Some(0)),
+    ("runners", Some(0)),
+    ("couplings", Some(0)),
+    ("pins", Some(0)),
+    ("screws", Some(0)),
+    ("joint_springs", Some(0)),
+];
+
+/// The screw's kind (rung X.6): the one [`KIND_COLOURS`] entry the summary
+/// lists only for a scene that has one.
+const SCREW_KIND: &str = "screw";
+
+/// The summary's `kind_colours` for a scene whose bodies' kinds are
+/// `kinds` (rung X.6): every entry of [`KIND_COLOURS`] in its order, the
+/// screw's only when one of `kinds` is a screw.
+fn kind_colours<'a>(mut kinds: impl Iterator<Item = &'a str>) -> Json {
+    let screw = kinds.any(|k| k == SCREW_KIND);
+    Json::Object(
+        KIND_COLOURS
+            .iter()
+            .filter(|(k, _)| screw || *k != SCREW_KIND)
+            .map(|(k, c)| ((*k).to_string(), Json::Str((*c).into())))
+            .collect(),
+    )
+}
 /// The particle solver's per-point contact states (`solver.C_FREE ...
 /// C_SLIP = 0 .. 4`; the Python server reads them from solver.py's source).
 pub const CONTACT_STATES: [(i64, &str); 5] = [
@@ -254,6 +311,10 @@ struct Joined {
 /// scene's items, each a last field (`runners`, then `couplings`): a struct
 /// of their own so a call site names them.
 #[derive(Clone, Copy, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each a query parameter the endpoint reads, named at its call site"
+)]
 struct Solved {
     /// `&runners=1` (rung K.7): each runner's place, normal force and
     /// friction (after `twists`).
@@ -264,18 +325,33 @@ struct Solved {
     /// `&pins=1` (rung W.6): each pin's and slot's reaction (after
     /// `couplings`).
     pins: bool,
+    /// `&screws=1` (rung X.6): each screw's turn and friction torque
+    /// (after `pins`).
+    screws: bool,
+    /// `&joint_springs=1` (rung X.6): each joint spring's moment and
+    /// coordinate (after `screws`).
+    joint_springs: bool,
 }
 
 /// What `/api/nodes` adds after the scene's items, each a last field
-/// (`couplings`, then `pins` and `slots`): rung U.6's couplings and rung
-/// W.6's pins and slots, the bodies' ties beside their chains.  A struct of
-/// their own so a call site names them.
+/// (`couplings`, then `pins` and `slots`, then `screws`, then
+/// `joint_springs`): rung U.6's couplings, rung W.6's pins and slots and
+/// rung X.6's screws and joint springs, the bodies' ties and joints beside
+/// their chains.  A struct of their own so a call site names them.
 #[derive(Clone, Copy, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each a query parameter the endpoint reads, named at its call site"
+)]
 struct Ties {
     /// `&couplings=1` (rung U.6).
     couplings: bool,
     /// `&pins=1` (rung W.6).
     pins: bool,
+    /// `&screws=1` (rung X.6).
+    screws: bool,
+    /// `&joint_springs=1` (rung X.6).
+    joint_springs: bool,
 }
 
 /// The scene's items an answer adds after its cords' own, each a last
@@ -305,6 +381,8 @@ pub struct App {
     runners: Mutex<Lru<FileKey, Arc<Runners>>>,
     couplings: Mutex<Lru<FileKey, Arc<Couplings>>>,
     pins: Mutex<Lru<FileKey, Arc<Pins>>>,
+    screws: Mutex<Lru<FileKey, Arc<Screws>>>,
+    joint_springs: Mutex<Lru<FileKey, Arc<JointSprings>>>,
     scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
     containers: Mutex<Lru<FileKey, Arc<Container>>>,
     meshes: MeshCache,
@@ -585,6 +663,14 @@ impl App {
                 items: Vec::new(),
                 cap: VIEWS_KEPT,
             }),
+            screws: Mutex::new(Lru {
+                items: Vec::new(),
+                cap: VIEWS_KEPT,
+            }),
+            joint_springs: Mutex::new(Lru {
+                items: Vec::new(),
+                cap: VIEWS_KEPT,
+            }),
             scenes: Mutex::new(Lru {
                 items: Vec::new(),
                 cap: SCENES_KEPT,
@@ -660,68 +746,47 @@ impl App {
                 s.events(&run, cords)
             }),
             "/api/summary" => self.with_run(&q, &[], |s, run, _| s.summary(&run)),
-            "/api/nodes" => self.with_run(
-                &q,
-                &[
-                    ("bends", Some(0)),
-                    ("springs", Some(0)),
-                    ("looks", Some(0)),
-                    ("twists", Some(0)),
-                    ("couplings", Some(0)),
-                    ("pins", Some(0)),
-                ],
-                |s, run, ints| {
-                    let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
-                    s.nodes(
-                        &run,
-                        on(0),
-                        on(2),
-                        Items {
-                            springs: on(1),
-                            twists: on(3),
+            "/api/nodes" => self.with_run(&q, &NODES_PARAMS, |s, run, ints| {
+                let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
+                s.nodes(
+                    &run,
+                    on(0),
+                    on(2),
+                    Items {
+                        springs: on(1),
+                        twists: on(3),
+                    },
+                    Ties {
+                        couplings: on(4),
+                        pins: on(5),
+                        screws: on(6),
+                        joint_springs: on(7),
+                    },
+                )
+            }),
+            "/api/turns" => self.with_run(&q, &TURNS_PARAMS, |s, run, ints| {
+                let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
+                s.turns(
+                    &run,
+                    ints[0].as_ref().map_or(0, as_count),
+                    ints[1].as_ref().map(as_count),
+                    Joined {
+                        joints: on(2),
+                        rates: on(3),
+                        items: Items {
+                            springs: on(4),
+                            twists: on(5),
                         },
-                        Ties {
-                            couplings: on(4),
-                            pins: on(5),
+                        solved: Solved {
+                            runners: on(6),
+                            couplings: on(7),
+                            pins: on(8),
+                            screws: on(9),
+                            joint_springs: on(10),
                         },
-                    )
-                },
-            ),
-            "/api/turns" => self.with_run(
-                &q,
-                &[
-                    ("start", Some(0)),
-                    ("count", None),
-                    ("joints", Some(0)),
-                    ("rates", Some(0)),
-                    ("springs", Some(0)),
-                    ("twists", Some(0)),
-                    ("runners", Some(0)),
-                    ("couplings", Some(0)),
-                    ("pins", Some(0)),
-                ],
-                |s, run, ints| {
-                    let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
-                    s.turns(
-                        &run,
-                        ints[0].as_ref().map_or(0, as_count),
-                        ints[1].as_ref().map(as_count),
-                        Joined {
-                            joints: on(2),
-                            rates: on(3),
-                            items: Items {
-                                springs: on(4),
-                                twists: on(5),
-                            },
-                            solved: Solved {
-                                runners: on(6),
-                                couplings: on(7),
-                                pins: on(8),
-                            },
-                        },
-                    )
-                },
-            ),
+                    },
+                )
+            }),
             _ => Ok(Self::static_file(path)),
         };
         r.unwrap_or_else(|Stop(reply)| reply)
@@ -1494,12 +1559,7 @@ impl App {
             ),
             (
                 "kind_colours".into(),
-                Json::Object(
-                    KIND_COLOURS
-                        .iter()
-                        .map(|(k, c)| (k.to_string(), Json::Str((*c).into())))
-                        .collect(),
-                ),
+                kind_colours(sc.bodies.iter().map(|b| b.kind.name())),
             ),
             (
                 "gravity".into(),
@@ -1745,9 +1805,27 @@ impl App {
     /// what the app draws a pin and a slot from; bounded as the springs
     /// are; a scene with neither answers what it did without it, byte for
     /// byte, as does an answer without it.
+    ///
+    /// `screws` (rung X.6, 1.14.0, `&screws=1`, read as `bends` is) adds,
+    /// in a scene with a screw, a last field `screws` (after `pins` and
+    /// `slots` when asked): each screw's body by name and index, its axis
+    /// and a point of it in the body's frame, its pitch, hand and thread
+    /// radius ([`crate::lay::screws_json`]), what the app draws a screw's
+    /// pitch line from; `joint_springs` (`&joint_springs=1`) adds, in a
+    /// scene with a spring on a joint, a last field `joint_springs` (after
+    /// `screws` when both are asked): each one's body, joint, axis,
+    /// stiffness, damping, rest and travel and its coil's looks
+    /// ([`crate::lay::joint_springs_json`]), what the app draws its coil
+    /// from.  Each bounded as the springs are; a scene without one answers
+    /// what it did without it, byte for byte, as does an answer without it.
     fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items, ties: Ties) -> R<Reply> {
         let Items { springs, twists } = items;
-        let Ties { couplings, pins } = ties;
+        let Ties {
+            couplings,
+            pins,
+            screws,
+            joint_springs,
+        } = ties;
         let Some(sc) = self.scene_of(r)? else {
             return Err(Stop(Reply::detail(
                 404,
@@ -1828,6 +1906,9 @@ impl App {
             })?;
             o.extend(fields);
         }
+        if let Json::Object(o) = &mut j {
+            o.extend(Self::joints_fields(r, &sc, screws, joint_springs)?);
+        }
         Ok(Reply::json(200, &j))
     }
 
@@ -1878,6 +1959,17 @@ impl App {
     /// `meta.pins` and `meta.slots`, a mismatch refused naming the file),
     /// counted in the frames' values; a run with neither answers what it
     /// did without it, byte for byte, as does an answer without it.
+    ///
+    /// `screws` (rung X.6, 1.14.0, `&screws=1`) adds, in a run with a
+    /// screw, a last field `screws` (after the pins' when asked): each
+    /// screw's turn and friction torque a frame ([`Screws`], matched by
+    /// `meta.screws`); `joint_springs` (`&joint_springs=1`) adds, in a run
+    /// with a spring on a joint, a last field `joint_springs` (after
+    /// `screws`): each one's moment and coordinate a frame
+    /// ([`JointSprings`], matched by `meta.joint_springs`); a mismatch
+    /// refused naming the file, each counted in the frames' values; a run
+    /// without one answers what it did without it, byte for byte, as does
+    /// an answer without it.
     fn turns(&self, r: &Run, start: usize, count: Option<usize>, with: Joined) -> R<Reply> {
         let Joined {
             joints,
@@ -1888,6 +1980,8 @@ impl App {
                     runners,
                     couplings,
                     pins,
+                    screws,
+                    joint_springs,
                 },
         } = with;
         let v = self.view_of(r)?;
@@ -1932,6 +2026,12 @@ impl App {
         let pi = self.tendon_if(pins, r, &self.pins, |src, label| {
             Pins::read(src, label, &sc, frames)
         })?;
+        let sw = self.tendon_if(screws, r, &self.screws, |src, label| {
+            Screws::read(src, label, &sc, frames)
+        })?;
+        let js = self.tendon_if(joint_springs, r, &self.joint_springs, |src, label| {
+            JointSprings::read(src, label, &sc, frames)
+        })?;
         on_time(&r.id)?;
         let per = t.per_frame()
             + j.as_ref().map_or(0, |j| j.per_frame())
@@ -1940,7 +2040,9 @@ impl App {
             + tw.as_ref().map_or(0, |t| t.per_frame())
             + ru.as_ref().map_or(0, |r| r.per_frame())
             + co.as_ref().map_or(0, |c| c.per_frame())
-            + pi.as_ref().map_or(0, |p| p.per_frame());
+            + pi.as_ref().map_or(0, |p| p.per_frame())
+            + sw.as_ref().map_or(0, |s| s.per_frame())
+            + js.as_ref().map_or(0, |s| s.per_frame());
         let cap = (TURNS_VALUES_MAX / per.max(1)).max(1);
         let count = count.unwrap_or(cap).min(cap);
         let mut body = t.json(start, count);
@@ -1972,7 +2074,54 @@ impl App {
         if let (Some(pi), Json::Object(items)) = (&pi, &mut body) {
             items.extend(pi.fields(start, count));
         }
+        // rung X.6: the screws' series, then the joint springs', the last
+        // fields; neither for a run with none
+        if let (Some(sw), Json::Object(items)) = (&sw, &mut body) {
+            items.extend(sw.fields(start, count));
+        }
+        if let (Some(js), Json::Object(items)) = (&js, &mut body) {
+            items.extend(js.fields(start, count));
+        }
         Ok(Reply::json(200, &body))
+    }
+
+    /// `/api/nodes`' fields of rung X.6 (1.14.0): the screws, then the
+    /// joint springs, each when asked and the scene has one, each bounded
+    /// as the springs are ([`TURNS_VALUES_MAX`] values an answer) and refused
+    /// past it naming its parameter.
+    fn joints_fields(
+        r: &Run,
+        sc: &Scene,
+        screws: bool,
+        joint_springs: bool,
+    ) -> R<Vec<(String, Json)>> {
+        type Lay = fn(&Scene, usize) -> Result<Vec<(String, Json)>, crate::lay::TooManyItems>;
+        let joints: [(bool, &str, &str, Lay); 2] = [
+            (screws, "screws", "screws", crate::lay::screws_json),
+            (
+                joint_springs,
+                "joint_springs",
+                "joint springs",
+                crate::lay::joint_springs_json,
+            ),
+        ];
+        let mut out = Vec::new();
+        for (on, key, noun, lay) in joints {
+            if on {
+                on_time(&r.id)?;
+                out.extend(lay(sc, TURNS_VALUES_MAX).map_err(|e| {
+                    Stop(Reply::detail(
+                        422,
+                        format!(
+                            "{}: {key}: its {} {noun} take {} values to answer, more than the \
+                             viewer's {} (ask without {key})",
+                            r.id, e.items, e.values, e.cap
+                        ),
+                    ))
+                })?);
+            }
+        }
+        Ok(out)
     }
 
     /// [`App::tendon_cached`] when `on` (a parameter asked), `None`
