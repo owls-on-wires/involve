@@ -56,7 +56,11 @@
 //!   the model does not hold a spring to its travel, so the run goes on and
 //!   says when it left it.  On the spring's first body, its values `spring`
 //!   (its name), `length`, `min_length` and `max_length` (m; None where the
-//!   scene gives no end).
+//!   scene gives no end).  Since rung X.5 (1.14.0's item 5) a joint spring
+//!   too: its deflection from its rest, |q - q0|, over its `max_deflection`
+//!   ([`joint_beyond_travel`]; NaN beyond it), once a spell, on its joint's
+//!   body, its values `spring` (its name), `q` (rad or m), `deflection` (q -
+//!   q0) and `max_deflection`.
 //! - `route_run_out` (rung S.1, 1.3.0's item 3): a segment that ran out,
 //!   its span through zero length or the step failing with it within one
 //!   step of zero ([`involve_tendon::RunOut`]).  Found by the solver at the
@@ -109,6 +113,9 @@ enum Key {
     Stop(usize),
     /// A spring beyond its travel (rung E.3), by its index.
     Spring(usize),
+    /// A joint spring beyond its travel (rung X.5), by its index in the
+    /// model's joint springs.
+    JointSpring(usize),
     /// ("through", cable, segment, body).
     Through(String, usize, String),
     /// A twisted segment slack (rung J.3), by its cable and segment.
@@ -144,6 +151,24 @@ pub struct RouteMonitor {
     /// How many of the solver's loop spells (rung W.4,
     /// `LoopWatch::spells`) are events already.
     loop_seen: usize,
+    /// Each joint spring's `max_deflection` by its name (rung X.5), from
+    /// the scene: the model's `JointSpring` carries its law, not its
+    /// travel, which only this monitor and the design check judge.  Empty
+    /// for a scene with no joint spring that gives one.
+    joint_travel: BTreeMap<String, f64>,
+}
+
+/// Whether a joint spring's deflection from its rest, `q - q0`, is beyond
+/// its travel `max_deflection` (rung X.5; the owner's ruling 9 (a)): its
+/// size over it, at it within; NaN beyond it, as [`involve_scene::tendons::beyond_travel`]
+/// holds a NaN length beyond a point spring's.
+#[must_use]
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison holds NaN beyond the travel too"
+)]
+pub fn joint_beyond_travel(deflection: f64, max_deflection: f64) -> bool {
+    !(deflection.abs() <= max_deflection)
 }
 
 /// Why the monitor could not be built: a body's mesh file that exists but
@@ -192,6 +217,12 @@ impl RouteMonitor {
             motors: MotorMonitor::default(),
             band: Vec::new(),
             loop_seen: 0,
+            joint_travel: sc
+                .tendons
+                .iter()
+                .flat_map(|t| &t.joint_springs)
+                .filter_map(|j| Some((j.name.clone(), j.max_deflection?)))
+                .collect(),
         })
     }
 
@@ -554,6 +585,30 @@ impl RouteMonitor {
                 detail,
             );
         }
+        // the joint springs' travel (rung X.5): judged only for one whose scene gives a
+        // `max_deflection`, so a run without (every golden run) makes no key and no event
+        for (i, (js, je)) in md.joint_springs.iter().zip(&ev.jsprings).enumerate() {
+            let Some(&max) = self.joint_travel.get(&js.name) else {
+                continue;
+            };
+            let deflection = je.q - js.q0;
+            let detail = vec![
+                ("spring", Value::Str(js.name.clone())),
+                ("q", Value::Float(je.q)),
+                ("deflection", Value::Float(deflection)),
+                ("max_deflection", Value::Float(max)),
+            ];
+            let body = md.bodies[js.body].name.clone();
+            self.fire(
+                Key::JointSpring(i),
+                joint_beyond_travel(deflection, max),
+                t,
+                "spring_travel",
+                None,
+                Some(&body),
+                detail,
+            );
+        }
         let due = match self.t_route {
             None => true,
             Some(tr) => t >= tr + route_interval - 1e-12 || last,
@@ -883,6 +938,65 @@ mod tests {
         assert_eq!(get("max_length"), Some(Value::Float(0.105)));
         assert!(events(&hung(r#", "min_length": 0.05, "max_length": 0.2"#)).is_empty());
         assert!(events(&hung("")).is_empty());
+    }
+
+    /// `torsion_lid`'s lid (m 0.1 kg, its centre c = 0.08 m out, a
+    /// torsion spring of k 0.2 N m/rad, c 0.02 N m s/rad) laid at its rest,
+    /// q0 = 0, its travel given as `{TRAVEL}`: its weight's moment m g c cos
+    /// q turns it down to the root of k q = -m g c cos q, about -0.36 rad
+    /// (|q| under m g c / k = 0.39), well damped (its overshoot a few
+    /// hundredths of that).
+    fn lid(travel: &str) -> involve_scene::Scene {
+        let text = r#"{"involve_scene": 10,
+         "bodies": [{"name": "Frame", "kind": "fixed"},
+                    {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+                    {"name": "Lid", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.1, "com": [0.08, 0, 0],
+                     "inertia": [[1e-5, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]}],
+         "scenario": {"gravity": [0, 0, -9.81], "duration": 1, "output_rate": 100},
+         "solver": {"mode": "tendon"},
+         "tendons": {"cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                                 "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+                                           {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
+                     "springs": [{"name": "torsion", "joint": "Lid", "stiffness": 0.2, "damping": 0.02 {TRAVEL}}],
+                     "settings": {"step": 0.0005}}}"#
+            .replace("{TRAVEL}", travel);
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        sc.validate().unwrap();
+        sc
+    }
+
+    /// Rung X.5's `spring_travel` on a joint spring: the lid passes a
+    /// `max_deflection` of 0.3 rad on its way down to its rest's -0.36 and
+    /// stays past it, one event, on its body, with its values (`deflection`
+    /// q - q0, here q itself, past -0.3 and short of m g c / k); a travel of
+    /// 0.5 rad it never reaches, or none, gives none.  The rule itself
+    /// (`joint_beyond_travel`) holds at the end and NaN beyond it.
+    #[test]
+    fn a_joint_spring_past_its_travel_is_one_event_and_one_inside_none() {
+        let ev = events(&lid(r#", "max_deflection": 0.3"#));
+        assert_eq!(ev.len(), 1, "{ev:?}");
+        let e = &ev[0];
+        assert_eq!(e.monitor, "spring_travel");
+        assert_eq!(e.body.as_deref(), Some("Lid"));
+        assert!(e.t > 0.0, "{e:?}");
+        let get = |k: &str| {
+            e.detail
+                .iter()
+                .find(|(n, _)| n == k)
+                .map(|(_, v)| v.clone())
+        };
+        assert_eq!(get("spring"), Some(Value::Str("torsion".into())));
+        let q = get("q").and_then(|v| v.as_f64()).unwrap();
+        let d = get("deflection").and_then(|v| v.as_f64()).unwrap();
+        assert_eq!(q.to_bits(), d.to_bits(), "q0 = 0");
+        let bound = 0.1 * 9.81 * 0.08 / 0.2;
+        assert!(d < -0.3 && d > -bound, "{d}");
+        assert_eq!(get("max_deflection"), Some(Value::Float(0.3)));
+        println!("spring_travel at t = {}: q {q}", e.t);
+        assert!(events(&lid(r#", "max_deflection": 0.5"#)).is_empty());
+        assert!(events(&lid("")).is_empty());
+        assert!(!joint_beyond_travel(-0.3, 0.3) && !joint_beyond_travel(0.3, 0.3));
+        assert!(joint_beyond_travel(f64::NAN, 0.3));
     }
 
     /// An ASCII STL of the box [lo, hi], its faces wound outward.
