@@ -30,9 +30,10 @@ ratchet), joint reactions (the force a joint carries, and friction from
 it), the belt, a joint of more than one axis, and a force law (a magnet,
 an air damper).
 
-A mechanism may wait for two, and its row names both: a snap-fit's hook
-meets its lip as contact between patches, and its printed beam is a
-flexure, which comes with the torsion spring.
+A mechanism may wait for more than one capability, and its row then
+names each, joined by "and". None does today: the snap-fit, which once
+waited for the torsion spring as well, now waits for contact between
+patches alone, its printed beam a joint spring that runs.
 
 A mechanism may also run today and still wait: the two-link arm runs,
 its cords holding it level, but Involve does not yet write the force
