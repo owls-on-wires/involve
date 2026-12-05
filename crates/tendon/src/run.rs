@@ -568,12 +568,14 @@ pub struct JointSpringFrame {
 /// [`crate::solver::ContactEval::column`]), and (rung Y.4, the owner's
 /// ruling 3 (a)) its friction force on a and its drawn point, each a world
 /// vector, three numbers a contact, the model's order (`meta.contacts`).
-/// tendon.npz's `contact_force`, `contact_gap`, `contact_friction` and
+/// tendon.npz's `contact_normal` (named `contact_force` until rung Y.6,
+/// which gave it the runners' word beside `runner_friction`: no release
+/// carried the old name), `contact_gap`, `contact_friction` and
 /// `contact_point`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ContactFrame {
     /// Each contact's normal force.
-    pub force: Vec<f64>,
+    pub normal: Vec<f64>,
     /// Each contact's gap.
     pub gap: Vec<f64>,
     /// Each contact's friction force on a (x, y, z; N).
@@ -587,7 +589,7 @@ pub struct ContactFrame {
 #[must_use]
 pub fn contact_frame(sol: &Solver) -> ContactFrame {
     ContactFrame {
-        force: sol.contact_force().to_vec(),
+        normal: sol.contact_force().to_vec(),
         gap: sol.contact_gap(),
         friction: sol.contact_friction().concat(),
         point: sol.contact_point().concat(),

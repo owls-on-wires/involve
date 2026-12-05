@@ -136,12 +136,17 @@ pub const JOINT_SPRING_FIELDS: [&str; 2] = ["joint_spring_moment", "joint_spring
 /// The contacts' arrays (rung Y.3, 1.15.0; goal-v1.15.0's item 4), after
 /// [`JOINT_SPRING_FIELDS`], written only when the run has a contact: each
 /// contact's normal force (N, never negative) and its gap (m, positive
-/// open), a column a contact, then (rung Y.4, the owner's ruling 3 (a)) its
+/// open), F x contacts, then (rung Y.4, the owner's ruling 3 (a)) its
 /// friction force on body a (N) and its drawn contact point (m), each a
-/// world vector, three columns a contact (x, y, z); the scene's order
-/// (`meta.contacts`, each its `name`; `involve_tendon::run::contact_frame`).
+/// world vector, F x contacts x 3 (rung Y.6: three dimensions, a frame's
+/// contact's vector its last axis, as the pass line of goal-v1.15.0's item
+/// 4 states it; Y.4 wrote them F x 3 contacts, the same numbers in the same
+/// order); the scene's order (`meta.contacts`, each its `name`;
+/// `involve_tendon::run::contact_frame`).  The normal force is
+/// `contact_normal` since rung Y.6 (Y.3 named it `contact_force`; no
+/// release carried that name), the runners' `runner_normal`'s word.
 pub const CONTACT_FIELDS: [&str; 4] = [
-    "contact_force",
+    "contact_normal",
     "contact_gap",
     "contact_friction",
     "contact_point",
@@ -156,12 +161,31 @@ fn add_rows<W: Write + Seek, T>(
     rows: &[T],
     row: impl Fn(&T) -> &[f64],
 ) -> std::io::Result<()> {
+    add_blocks(z, k, rows, 1, row)
+}
+
+/// Writes one array a frame's row of `rows` gives, its row cut into blocks
+/// of `each` numbers: F x (width / each) x `each`, or F x width where
+/// `each` is 1 (rung Y.6: a contact's friction and point, a world vector a
+/// contact).  The bytes of the data are [`add_rows`]'s; only the header's
+/// shape differs.
+fn add_blocks<W: Write + Seek, T>(
+    z: &mut NpzWriter<W>,
+    k: &str,
+    rows: &[T],
+    each: usize,
+    row: impl Fn(&T) -> &[f64],
+) -> std::io::Result<()> {
     let width = rows.first().map_or(0, |f| row(f).len());
     let mut data = Vec::with_capacity(rows.len() * width);
     for f in rows {
         data.extend_from_slice(row(f));
     }
-    let shape = vec![rows.len(), width];
+    let shape = if each == 1 {
+        vec![rows.len(), width]
+    } else {
+        vec![rows.len(), width / each, each]
+    };
     z.add(k, &Array::F64 { shape, data: &data })
 }
 
@@ -178,10 +202,10 @@ fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Re
         add_rows(z, JOINT_SPRING_FIELDS[1], &run.joint_springs, |f| &f.q)?;
     }
     if !run.contacts.is_empty() {
-        add_rows(z, CONTACT_FIELDS[0], &run.contacts, |f| &f.force)?;
+        add_rows(z, CONTACT_FIELDS[0], &run.contacts, |f| &f.normal)?;
         add_rows(z, CONTACT_FIELDS[1], &run.contacts, |f| &f.gap)?;
-        add_rows(z, CONTACT_FIELDS[2], &run.contacts, |f| &f.friction)?;
-        add_rows(z, CONTACT_FIELDS[3], &run.contacts, |f| &f.point)?;
+        add_blocks(z, CONTACT_FIELDS[2], &run.contacts, 3, |f| &f.friction)?;
+        add_blocks(z, CONTACT_FIELDS[3], &run.contacts, 3, |f| &f.point)?;
     }
     Ok(())
 }
@@ -956,16 +980,19 @@ mod tests {
         assert!((run.joint_springs[0].moment[0] + k * q0).abs() <= 1e-15);
     }
 
-    /// Rung Y.3's arrays: a run with a contact writes `contact_force` and
-    /// `contact_gap` after the fifteen fields, F x contacts, and rung Y.4's
-    /// `contact_friction` and `contact_point`, F x 3 contacts, named by the
-    /// meta's last key, `contacts` (each its name).  The ladder's pin in its
-    /// slot (`tests/ladders/contact_pin_slot`), its first frames: the pin
-    /// bears on the slot's forward wall at the pose (its gap 0, force 0 at
-    /// the lay), and from the first step it pushes the follower against its
-    /// drag, its force positive and its gap held under a nanometre (a
-    /// thousandth of `STOP_PAST`: the row holds it to `GAP_HOLD`, which this
-    /// crate does not depend on the geometry crate to read).
+    /// Rung Y.3's arrays: a run with a contact writes `contact_normal` (Y.3's
+    /// `contact_force`, renamed at rung Y.6) and `contact_gap` after the
+    /// fifteen fields, F x contacts, and rung Y.4's `contact_friction` and
+    /// `contact_point`, F x contacts x 3 since rung Y.6 (each frame's
+    /// contact's world vector its last axis: the headers' shapes are read
+    /// here), named by the meta's last key, `contacts` (each its name).  The
+    /// ladder's pin in its slot (`tests/ladders/contact_pin_slot`), its
+    /// first frames: the pin bears on the slot's forward wall at the pose
+    /// (its gap 0, force 0 at the lay), and from the first step it pushes
+    /// the follower against its drag, its force positive and its gap held
+    /// under a nanometre (a thousandth of `STOP_PAST`: the row holds it to
+    /// `GAP_HOLD`, which this crate does not depend on the geometry crate
+    /// to read).
     #[test]
     fn a_contact_adds_its_arrays() {
         use involve_scene::json::Json;
@@ -976,21 +1003,48 @@ mod tests {
         let run = involve_tendon::run(&sc, Some(0.02), None).unwrap();
         assert!(run.error.is_none(), "{:?}", run.error);
         let w = write_tendon(std::io::Cursor::new(Vec::new()), &run).unwrap();
+        let bytes = w.into_inner();
         let npy = |ks: &[&str]| -> Vec<String> { ks.iter().map(|k| format!("{k}.npy")).collect() };
         let mut want = npy(&["meta"]);
         want.extend(npy(&FIELDS));
         want.extend(npy(&CONTACT_FIELDS));
-        assert_eq!(members(&w.into_inner()), want);
+        assert_eq!(members(&bytes), want);
+        assert_eq!(
+            CONTACT_FIELDS,
+            [
+                "contact_normal",
+                "contact_gap",
+                "contact_friction",
+                "contact_point"
+            ]
+        );
+        // each array's header shape (the members deflated, as np.savez_compressed's): F x 1 for
+        // the two scalars, F x 1 x 3 for the two vectors (one contact)
+        let nf = run.frames.len();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
+        let mut shape = |k: &str| -> String {
+            let mut b = Vec::new();
+            std::io::Read::read_to_end(&mut zip.by_name(&format!("{k}.npy")).unwrap(), &mut b)
+                .unwrap();
+            let text = String::from_utf8_lossy(&b);
+            let at = text.find("'shape': (").unwrap() + 10;
+            text[at..at + text[at..].find(')').unwrap()].to_string()
+        };
+        let (two, three) = (format!("{nf}, 1"), format!("{nf}, 1, 3"));
+        assert_eq!(
+            CONTACT_FIELDS.map(&mut shape),
+            [two.clone(), two, three.clone(), three]
+        );
         let meta = tendon_meta(&run.solver);
         assert_eq!(
             meta.get("contacts"),
             Some(&Json::Array(vec![Json::Str("pin_in_slot".into())]))
         );
-        assert_eq!(run.contacts.len(), run.frames.len());
+        assert_eq!(run.contacts.len(), nf);
         assert!(run.contacts[0].gap[0].abs() <= 1e-9);
-        assert!(run.contacts[0].force[0] == 0.0);
+        assert!(run.contacts[0].normal[0] == 0.0);
         for f in &run.contacts[1..] {
-            assert!(f.force[0] > 0.0 && f.gap[0].abs() <= 1e-9, "{f:?}");
+            assert!(f.normal[0] > 0.0 && f.gap[0].abs() <= 1e-9, "{f:?}");
             assert_eq!((f.friction.len(), f.point.len()), (3, 3), "{f:?}");
         }
     }

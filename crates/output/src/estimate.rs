@@ -179,7 +179,7 @@ pub fn estimate(p: &Prepared) -> Estimate {
         let cf = involve_tendon::run::contact_frame(sol);
         contact_width = cf.point.len();
         tendon_frame += std::mem::size_of::<involve_tendon::run::ContactFrame>()
-            + block(cf.force.capacity() * 8)
+            + block(cf.normal.capacity() * 8)
             + block(cf.gap.capacity() * 8)
             + block(cf.friction.capacity() * 8)
             + block(cf.point.capacity() * 8);

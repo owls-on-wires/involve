@@ -11803,9 +11803,9 @@ impl Case for TorsionSwing {
 //   for the two bodies' materials (every case here gives it).  Nothing else collides: a part meets
 //   another only at a contact the scene declares;
 // - its outputs follow the stops' (`stop_gap`, `stop_force`): tendon.npz `contact_gap` (m) and
-//   `contact_force` (the normal force on a, N), a column a contact, and (the owner's ruling 3 (a))
+//   `contact_normal` (the normal force on a, N), a column a contact, and (the owner's ruling 3 (a))
 //   `contact_friction` (the friction force on body a, N) and `contact_point` (m), each a world
-//   vector, three columns a contact (x, y, z), `meta.contacts` naming them (each its `name`) in the
+//   vector, F x contacts x 3 (x, y, z; rung Y.6), `meta.contacts` naming them (each its `name`) in the
 //   scene's order ([`contact_force`], [`contact_friction`]);
 // - (the snap-fit, Y.0's M1) each beam is 1.14.0's joint spring on its tip's slide, its
 //   `stiffness` the cantilever's 3 E I / L^3 from the case's (E, b, t, L) ([`SNAP_BEAM`], as
@@ -12094,17 +12094,18 @@ fn contacts(scene: &Json) -> Vec<Contact> {
         .collect()
 }
 
-/// A contact's normal force at every frame (tendon.npz's `contact_force`,
+/// A contact's normal force at every frame (tendon.npz's `contact_normal`,
 /// its column by `meta.contacts`).
 fn contact_force(out: &Out, name: &str) -> Vec<f64> {
     out.run
-        .a("contact_force")
+        .a("contact_normal")
         .col(out.run.idx("contacts", name))
 }
 
 /// A contact's friction force on its body a at frame `i`, a world vector
-/// (tendon.npz's `contact_friction`, three columns a contact; the owner's
-/// ruling 3 (a)).
+/// (tendon.npz's `contact_friction`, F x contacts x 3 since rung Y.6, read a
+/// row a frame with its trailing axes flattened, so three numbers a contact
+/// as Y.4 wrote it; the owner's ruling 3 (a)).
 fn contact_friction(out: &Out, name: &str, i: usize) -> [f64; 3] {
     let k = 3 * out.run.idx("contacts", name);
     let row = out.run.a("contact_friction").row(i);
@@ -12362,7 +12363,7 @@ impl LeverTip {
 ///
 /// - **the block's normal force, N = tau / arm**, the arm the face's
 ///   normal's moment arm about the hinge (Q.0's M / a = 5 N), read as the
-///   contact's `contact_force` at the run's end;
+///   contact's `contact_normal` at the run's end;
 /// - **the block's drift, 0**: it sticks;
 /// - **the friction holding it, F** (along the slide, on the lever: the
 ///   block's balance F - f . s = 0), below mu N (asserted), read from
@@ -12392,7 +12393,7 @@ impl Case for ContactLeverHold {
             Expected {
                 quantity: label(format!(
                     "block's normal force, tau / arm, arm = {} m, its friction's moment 0 (N; \
-                     contact_force)",
+                     contact_normal)",
                     l.arm
                 )),
                 value: l.n,
@@ -12875,7 +12876,7 @@ impl Case for ContactLatch {
                 quantity: label(format!(
                     "latch's holding force, the bar's pull F held shut by its own moment F |e| = \
                      {:.6} N m at t = {t_hold:.6} s, the motor's torque there half of it: N's arm e \
-                     = {} m closes it (N; contact_force)",
+                     = {} m closes it (N; contact_normal)",
                     -l.f * l.e,
                     l.e
                 )),
@@ -13028,7 +13029,7 @@ impl Notch {
 ///
 /// - across the travel, the plunger's balance at the onset (the spring at
 ///   its preload): N (cos a - mu sin a) = P, so **the flank's normal force
-///   N = P / (cos a - mu sin a)**, read as its contact's `contact_force` at
+///   N = P / (cos a - mu sin a)**, read as its contact's `contact_normal` at
 ///   the release;
 /// - along it, **the release force F = N (sin a + mu cos a) = P (sin a + mu
 ///   cos a) / (cos a - mu sin a)** (Q.0's 4.39414 N; [`wedge`]), read as
@@ -13088,7 +13089,7 @@ impl Case for ContactDetent {
             Expected {
                 quantity: label(format!(
                     "flank's normal force at the release, P / (cos a - mu sin a), P = {} N, a = \
-                     {:.6} rad, mu = {} (N; contact_force)",
+                     {:.6} rad, mu = {} (N; contact_normal)",
                     d.p,
                     d.sin_a.atan2(d.cos_a),
                     d.mu
@@ -16134,10 +16135,10 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
         walked.name
     );
     // a contact's catch (rung Y.3; Y.0's section 11), read as a stop's: its force from zero
-    // where its gap was open the frame before, from tendon.npz's `contact_force` and
+    // where its gap was open the frame before, from tendon.npz's `contact_normal` and
     // `contact_gap` (written only for a run with a contact)
     let touch = match (
-        run.arrays.get("contact_force"),
+        run.arrays.get("contact_normal"),
         run.arrays.get("contact_gap"),
     ) {
         (Some(cf), Some(cg)) => {

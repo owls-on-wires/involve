@@ -564,9 +564,13 @@ pub fn read_run(scene: &Path, out: &Path, wall: f64) -> Run {
             t = data;
             continue;
         }
+        // a row a frame: a three-dimensional array (rung Y.6: a contact's friction and point,
+        // F x contacts x 3) is read with its trailing axes flattened, its frame's row the same
+        // numbers in the same order as Y.4's F x 3 contacts
         let (rows, cols) = match a.shape.as_slice() {
             [r, c] => (*r, *c),
             [r] => (*r, 1),
+            [r, c, k] => (*r, c * k),
             s => panic!("{n}: shape {s:?}"),
         };
         arrays.insert(n, Mat { rows, cols, data });

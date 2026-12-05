@@ -566,7 +566,8 @@ impl Ran {
     /// Array `name`'s row `f` (the last for `usize::MAX`).
     fn row(&self, name: &str, f: usize) -> Vec<f64> {
         let (_, shape, data) = self.arrays.iter().find(|(n, _, _)| n == name).unwrap();
-        let w = shape.get(1).copied().unwrap_or(1);
+        // a row a frame, its trailing axes flattened (rung Y.6: F x contacts x 3)
+        let w: usize = shape[1..].iter().product();
         let f = f.min(shape[0] - 1);
         data[f * w..(f + 1) * w].to_vec()
     }
