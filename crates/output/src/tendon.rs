@@ -29,7 +29,14 @@
 //! pin writes `pin_reaction` (F x 2 pins) and a run with a slot
 //! `slot_reaction` (F x slots), [`REACTION_FIELDS`]: the reactions'
 //! components along each loop's normals, which the meta's `pins` and
-//! `slots` give with their names.
+//! `slots` give with their names.  After them (rung X.5, goal-v1.14.0's
+//! item 5), a run with a screw writes [`SCREW_FIELDS`], `screw_turn` and
+//! `screw_torque` (F x screws, named by the meta's `screws`), and a run
+//! with a joint spring [`JOINT_SPRING_FIELDS`], `joint_spring_moment` and
+//! `joint_spring_q` (F x joint springs, named by the meta's
+//! `joint_springs`; the owner's ruling 8 (a): arrays of their own, so
+//! `spring_force` and `meta.springs` stay the point springs'); a run
+//! without one writes none of them (no golden run has either).
 
 use std::io::{Seek, Write};
 use std::path::Path;
@@ -108,6 +115,56 @@ pub const PIN_FIELDS: [&str; 1] = ["pin_force"];
 /// solved them (`involve_tendon::run::reaction_frame`), so `pin_force` is
 /// their sum along the normals.
 pub const REACTION_FIELDS: [&str; 2] = ["pin_reaction", "slot_reaction"];
+
+/// The screws' arrays (rung X.5, goal-v1.14.0's item 5), after
+/// [`REACTION_FIELDS`], written only when the run has a screw: each
+/// screw's turn about its axis since the lay (rad, its travel times s 2 pi
+/// / p) and its thread's friction torque about the axis (N m, the friction
+/// rows on its travel over its turn per metre), a column a screw in the
+/// model's body order (`meta.screws`, each its body's name;
+/// `involve_tendon::run::screw_frame`).
+pub const SCREW_FIELDS: [&str; 2] = ["screw_turn", "screw_torque"];
+
+/// The joint springs' arrays (rung X.5), after [`SCREW_FIELDS`], written
+/// only when the run has a joint spring: each one's moment or force M = k
+/// (q - q0) + c dq/dt (N m on a hinge, N on a slide or a screw) and its
+/// body's coordinate q (rad or m), a column a joint spring in the scene's
+/// order (`meta.joint_springs`, each its `name`;
+/// `involve_tendon::run::joint_spring_frame`).
+pub const JOINT_SPRING_FIELDS: [&str; 2] = ["joint_spring_moment", "joint_spring_q"];
+
+/// Writes one array a frame's row of `rows` gives (`row(frame, k)`), F x
+/// its width, under `k` (rung X.5: the screws' and the joint springs'
+/// blocks).
+fn add_rows<W: Write + Seek, T>(
+    z: &mut NpzWriter<W>,
+    k: &str,
+    rows: &[T],
+    row: impl Fn(&T) -> &[f64],
+) -> std::io::Result<()> {
+    let width = rows.first().map_or(0, |f| row(f).len());
+    let mut data = Vec::with_capacity(rows.len() * width);
+    for f in rows {
+        data.extend_from_slice(row(f));
+    }
+    let shape = vec![rows.len(), width];
+    z.add(k, &Array::F64 { shape, data: &data })
+}
+
+/// The screws' arrays and the joint springs' (rung X.5), after the
+/// reactions, each only where the run has one (`Run::screws`,
+/// `Run::joint_springs`): every other run's bytes hold.
+fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Result<()> {
+    if !run.screws.is_empty() {
+        add_rows(z, SCREW_FIELDS[0], &run.screws, |f| &f.turn)?;
+        add_rows(z, SCREW_FIELDS[1], &run.screws, |f| &f.torque)?;
+    }
+    if !run.joint_springs.is_empty() {
+        add_rows(z, JOINT_SPRING_FIELDS[0], &run.joint_springs, |f| &f.moment)?;
+        add_rows(z, JOINT_SPRING_FIELDS[1], &run.joint_springs, |f| &f.q)?;
+    }
+    Ok(())
+}
 
 /// A coupling array at one frame (rung U.5): `k` one of
 /// [`COUPLING_FIELDS`].
@@ -291,6 +348,7 @@ pub fn write_tendon<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
             z.add(k, &Array::F64 { shape, data: &data })?;
         }
     }
+    write_joints(&mut z, run)?;
     z.finish()
 }
 
@@ -742,5 +800,139 @@ mod tests {
         );
         assert!(notes[6].starts_with("1 step halved or split"), "{notes:?}");
         assert!(notes[7].starts_with("wall time"), "{notes:?}");
+    }
+
+    /// A self-locking screw (`screw_lock`'s `Hold`: m 2 kg, p 2 mm, mu 0.2
+    /// on r 4 mm, so `mu_eff` 0.2 >= tan(lambda) = p / (2 pi r) = 0.0796) at
+    /// rest under its weight beside a lid on a torsion spring
+    /// (`torsion_lid`'s, its damper off so its moment at a frame is k (q -
+    /// q0) alone), over a few frames (rung X.5).
+    const SCREWED: &str = r#"{"involve_scene": 10,
+     "bodies": [{"name": "Frame", "kind": "fixed"},
+                {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+                {"name": "Hold", "kind": "screw", "position": [0, 0, 0.1], "axis": [0, 0, 1],
+                 "pitch": 0.002, "hand": "left", "mass": 2,
+                 "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 2e-5]]},
+                {"name": "Lid", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.1, "com": [0.08, 0, 0],
+                 "inertia": [[1e-5, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]}],
+     "scenario": {"gravity": [0, 0, -9.81], "duration": 0.02, "output_rate": 100},
+     "solver": {"mode": "tendon"},
+     "tendons": {"cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                             "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+                                       {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
+                 "joints": [{"body": "Hold", "mu": 0.2, "radius": 0.004}],
+                 "springs": [{"name": "torsion", "joint": "Lid", "stiffness": 0.2, "rest": 1.2}],
+                 "settings": {"step": 0.0005}}}"#;
+
+    /// Rung X.5's arrays: a run with a screw and a joint spring writes
+    /// `screw_turn`, `screw_torque`, then `joint_spring_moment` and
+    /// `joint_spring_q`, after the fifteen fields (no `spring_force`: the
+    /// owner's ruling 8 (a)), named by the meta's last two keys, `screws`
+    /// (the body) and `joint_springs` (the spring's name), and no
+    /// `springs` key; the plain runs' members are the spring test's above.
+    /// The frames carry the laws, each number from the scene's: the turn is
+    /// s 2 pi q / p of the travel the `q` column holds (left hand, s = -1);
+    /// the held screw's friction holds its weight on the travel, m g, so
+    /// its torque is m g over the turn per metre, s m g p / (2 pi), from
+    /// the first step on (0 at the lay, before any step); the joint spring's
+    /// coordinate is the lid's `q` column to the bit and its moment k (q -
+    /// q0), -k q0 = -0.24 N m at the lay.
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the laws' symbols as the doc names them (m, p, g, k, w)"
+    )]
+    fn a_screw_and_a_joint_spring_add_their_arrays_and_nothing_else_does() {
+        use involve_scene::json::Json;
+        let sc = involve_scene::Scene::parse(SCREWED, None).unwrap();
+        sc.validate().unwrap();
+        let run = involve_tendon::run(&sc, None, None).unwrap();
+        assert!(run.error.is_none(), "{:?}", run.error);
+        let w = write_tendon(std::io::Cursor::new(Vec::new()), &run).unwrap();
+        let npy = |ks: &[&str]| -> Vec<String> { ks.iter().map(|k| format!("{k}.npy")).collect() };
+        let mut want = npy(&["meta"]);
+        want.extend(npy(&FIELDS));
+        want.extend(npy(&SCREW_FIELDS));
+        want.extend(npy(&JOINT_SPRING_FIELDS));
+        assert_eq!(members(&w.into_inner()), want);
+        let meta = tendon_meta(&run.solver);
+        let Json::Object(kv) = &meta else {
+            panic!("an object")
+        };
+        let keys: Vec<&str> = kv.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys[keys.len() - 2..], ["screws", "joint_springs"]);
+        assert!(meta.get("springs").is_none(), "{keys:?}");
+        assert_eq!(
+            meta.get("screws"),
+            Some(&Json::Array(vec![Json::Str("Hold".into())]))
+        );
+        assert_eq!(
+            meta.get("joint_springs"),
+            Some(&Json::Array(vec![Json::Str("torsion".into())]))
+        );
+        let doc = sc.doc();
+        let num = |path: &[&str]| -> f64 {
+            let mut j = doc;
+            for k in path {
+                j = match k.parse::<usize>() {
+                    Ok(i) => match j {
+                        Json::Array(v) => &v[i],
+                        _ => panic!("{k}"),
+                    },
+                    Err(_) => j.get(k).unwrap(),
+                };
+            }
+            j.as_f64().unwrap()
+        };
+        let (m, p) = (
+            num(&["bodies", "2", "mass"]),
+            num(&["bodies", "2", "pitch"]),
+        );
+        let g = -num(&["scenario", "gravity", "2"]);
+        let (k, q0) = (
+            num(&["tendons", "springs", "0", "stiffness"]),
+            num(&["tendons", "springs", "0", "rest"]),
+        );
+        let turn = -2.0 * std::f64::consts::PI / p;
+        let dofs: Vec<String> = run
+            .solver
+            .model
+            .dofs
+            .iter()
+            .map(|&i| run.solver.model.bodies[i].name.clone())
+            .collect();
+        assert_eq!(dofs, ["Hold", "Lid"]);
+        assert_eq!(run.screws.len(), run.frames.len());
+        assert_eq!(run.joint_springs.len(), run.frames.len());
+        let hold = m * g / turn;
+        for (f, ((ts, sf), jf)) in run
+            .frames
+            .iter()
+            .zip(&run.screws)
+            .zip(&run.joint_springs)
+            .enumerate()
+        {
+            assert_eq!((sf.turn.len(), sf.torque.len()), (1, 1));
+            assert!(
+                (sf.turn[0] - turn * ts.q[0]).abs() <= 1e-12,
+                "frame {f}: {sf:?}"
+            );
+            let want = if f == 0 { 0.0 } else { hold };
+            assert!(
+                (sf.torque[0] - want).abs() <= 1e-9 * hold.abs(),
+                "frame {f}: torque {} against {want}",
+                sf.torque[0]
+            );
+            assert_eq!(jf.q[0].to_bits(), ts.q[1].to_bits(), "frame {f}");
+            assert!(
+                (jf.moment[0] - k * (ts.q[1] - q0)).abs() <= 1e-12,
+                "frame {f}: {jf:?}"
+            );
+        }
+        println!(
+            "held: torque {:e} N m against s m g p / (2 pi) {hold:e}; the lid's moment at the lay {}",
+            run.screws[1].torque[0], run.joint_springs[0].moment[0]
+        );
+        assert!((run.joint_springs[0].moment[0] + k * q0).abs() <= 1e-15);
     }
 }

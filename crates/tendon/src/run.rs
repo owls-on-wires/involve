@@ -56,6 +56,15 @@ pub struct Run {
     /// `frames`, empty as `pins` is: tendon.npz's `pin_reaction` and
     /// `slot_reaction`.
     pub reactions: Vec<Vec<f64>>,
+    /// The screws at every frame (rung X.5, goal-v1.14.0's item 5;
+    /// [`screw_frame`]), one a frame beside `frames`; empty for a run whose
+    /// model has no screw, so such a run holds and writes what it did
+    /// before.
+    pub screws: Vec<ScrewFrame>,
+    /// The joint springs at every frame (rung X.5; [`joint_spring_frame`]),
+    /// one a frame beside `frames`; empty for a run whose model has no joint
+    /// spring.
+    pub joint_springs: Vec<JointSpringFrame>,
     /// The steps whose couplings' loss [`LossBook`] booked at the step's
     /// end force over the whole step's move, the solver having halved or
     /// split the step into parts (rung U.5: summary.md says how many, only
@@ -475,6 +484,130 @@ fn pins_meta(sol: &Solver) -> Vec<(String, Json)> {
     out
 }
 
+/// One frame's screws (rung X.5, goal-v1.14.0's item 5): each screw's
+/// turn about its axis since the lay (rad) and its thread's friction
+/// torque about the axis (N m), in the model's body order (`meta.screws`).
+/// tendon.npz's `screw_turn` and `screw_torque`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ScrewFrame {
+    /// Each screw's turn, k q (rad), k = s 2 pi / p its turn per metre.
+    pub turn: Vec<f64>,
+    /// Each screw's friction torque about its axis (N m).
+    pub torque: Vec<f64>,
+}
+
+/// The screws at the solver's committed state (rung X.5): each one's turn
+/// k q, its travel q times its turn per metre k = s 2 pi / p (`Body::turn`,
+/// s its hand's sign: the turn the pose gives it, rung X.3), and its
+/// friction torque, the friction rows on its travel (its thread's, and a
+/// `drag`: rows the model puts on the screw's own coordinate) as committed,
+/// each force on the travel (N) over k: the torque about the axis that does
+/// the same work on the turn, as `Solver::motor_torque` reads a screw's
+/// drive (X.3).  0 for a screw with no friction row and before the first
+/// step.
+#[must_use]
+pub fn screw_frame(sol: &Solver) -> ScrewFrame {
+    let md = &sol.model;
+    let mut out = ScrewFrame::default();
+    for b in &md.bodies {
+        let (Some(k), Some(i)) = (b.turn(), b.dof()) else {
+            continue;
+        };
+        out.turn.push(k * sol.q[i]);
+        let force: f64 = md
+            .fric
+            .iter()
+            .zip(&sol.ff)
+            .filter(|(fr, _)| fr.body == b.i)
+            .map(|(_, f)| f)
+            .sum();
+        out.torque.push(force / k);
+    }
+    out
+}
+
+/// Whether the model has a screw (rung X.5): the screws' arrays and meta
+/// key are written only then.
+#[must_use]
+pub fn has_screw(sol: &Solver) -> bool {
+    sol.model.bodies.iter().any(|b| b.turn().is_some())
+}
+
+/// Each screw's body name, the model's body order (rung X.5): the meta's
+/// `screws`, naming `screw_turn`'s and `screw_torque`'s columns.
+#[must_use]
+pub fn screw_names(sol: &Solver) -> Vec<String> {
+    sol.model
+        .bodies
+        .iter()
+        .filter(|b| b.turn().is_some())
+        .map(|b| b.name.clone())
+        .collect()
+}
+
+/// One frame's joint springs (rung X.5, goal-v1.14.0's item 5): each one's
+/// moment or force M = k (q - q0) + c dq/dt (N m on a hinge, N on a slide
+/// or a screw; positive wound past its rest toward +q, the joint feels -M)
+/// and its body's coordinate q (rad or m), the model's order
+/// (`meta.joint_springs`).  tendon.npz's `joint_spring_moment` and
+/// `joint_spring_q`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct JointSpringFrame {
+    /// Each joint spring's moment or force.
+    pub moment: Vec<f64>,
+    /// Each joint spring's coordinate.
+    pub q: Vec<f64>,
+}
+
+/// The joint springs at the solver's last evaluation (the one its `tstate`
+/// reads, so a frame's moment and its tensions are one state; rung X.4's
+/// `Eval::jsprings`).  At the lay its damper has no rate, so the moment is
+/// k (0 - q0), the preload.
+#[must_use]
+pub fn joint_spring_frame(sol: &Solver) -> JointSpringFrame {
+    JointSpringFrame {
+        moment: sol.last.jsprings.iter().map(|j| j.m).collect(),
+        q: sol.last.jsprings.iter().map(|j| j.q).collect(),
+    }
+}
+
+/// Whether the model has a joint spring (rung X.5): their arrays and meta
+/// key are written only then.
+#[must_use]
+pub fn has_joint_spring(sol: &Solver) -> bool {
+    !sol.model.joint_springs.is_empty()
+}
+
+/// tendon.npz's meta keys `screws` and `joint_springs` (rung X.5,
+/// goal-v1.14.0's item 5): `screws` names `screw_turn`'s and
+/// `screw_torque`'s columns, each screw's body, and `joint_springs`
+/// `joint_spring_moment`'s and `joint_spring_q`'s, each joint spring's
+/// scene `name` (the owner's ruling 8 (a): arrays of their own, `springs`
+/// stays the point springs'); after `slots`, each only on a run with one,
+/// so every other run's meta is as it was.
+fn joints_meta(sol: &Solver) -> Vec<(String, Json)> {
+    let mut out = Vec::new();
+    if has_screw(sol) {
+        out.push((
+            "screws".to_string(),
+            Json::Array(screw_names(sol).into_iter().map(Json::Str).collect()),
+        ));
+    }
+    if has_joint_spring(sol) {
+        out.push((
+            "joint_springs".to_string(),
+            Json::Array(
+                sol.model
+                    .joint_springs
+                    .iter()
+                    .map(|j| Json::Str(j.name.clone()))
+                    .collect(),
+            ),
+        ));
+    }
+    out
+}
+
 /// Whether the model has a pin or a slot (rung W.3): `pin_force` and the
 /// meta's `pins` are written only then.
 #[must_use]
@@ -648,6 +781,8 @@ struct Extra {
     couplings: Vec<CouplingFrame>,
     pins: Vec<Vec<f64>>,
     reactions: Vec<Vec<f64>>,
+    screws: Vec<ScrewFrame>,
+    joint_springs: Vec<JointSpringFrame>,
     book: LossBook,
 }
 
@@ -665,6 +800,8 @@ impl Extra {
             couplings: Vec::with_capacity(cap(coupled)),
             pins: Vec::with_capacity(cap(has_loop(sol))),
             reactions: Vec::with_capacity(cap(has_loop(sol))),
+            screws: Vec::with_capacity(cap(has_screw(sol))),
+            joint_springs: Vec::with_capacity(cap(has_joint_spring(sol))),
             book: LossBook::new(sol),
         }
     }
@@ -685,6 +822,13 @@ impl Extra {
         if has_loop(sol) {
             self.pins.push(pin_frame(sol));
             self.reactions.push(reaction_frame(sol));
+        }
+        // the screws and the joint springs (rung X.5), asked as `has_loop` is
+        if has_screw(sol) {
+            self.screws.push(screw_frame(sol));
+        }
+        if has_joint_spring(sol) {
+            self.joint_springs.push(joint_spring_frame(sol));
         }
     }
 }
@@ -832,6 +976,8 @@ impl Prepared {
             couplings: extra.couplings,
             pins: extra.pins,
             reactions: extra.reactions,
+            screws: extra.screws,
+            joint_springs: extra.joint_springs,
             loss_split: extra.book.split,
             traj,
             traj_meta,
@@ -846,7 +992,9 @@ impl Prepared {
 /// spring, `springs` (rung E.3), on a run with a twisted segment,
 /// `twists` (rung J.4), on a run with a runner, `runners` (rung K.6), and
 /// on a run with a coupling, `couplings` (rung U.5), and on a run with a
-/// pin, `pins` (rung W.3), and on a run with a slot, `slots` (rung W.4).
+/// pin, `pins` (rung W.3), and on a run with a slot, `slots` (rung W.4),
+/// and on a run with a screw, `screws`, and on a run with a joint spring,
+/// `joint_springs` (rung X.5).
 pub fn tendon_meta(sol: &Solver) -> Json {
     let md = &sol.model;
     let s = |v: String| Json::Str(v);
@@ -960,5 +1108,6 @@ pub fn tendon_meta(sol: &Solver) -> Json {
     // `slot_reaction`'s and (the two in turn) `pin_force`'s columns, after `couplings` and each
     // only on a run with one of its kind, so every other run's meta is as it was
     meta.extend(pins_meta(sol));
+    meta.extend(joints_meta(sol));
     Json::Object(meta)
 }

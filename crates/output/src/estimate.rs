@@ -155,12 +155,36 @@ pub fn estimate(p: &Prepared) -> Estimate {
             + block(pf.capacity() * 8)
             + block(rf.capacity() * 8);
     }
+    // the screws' and the joint springs' frames beside it (rung X.5, `Run::screws`,
+    // `Run::joint_springs`), each only where the model has one
+    let mut screw_width = 0;
+    if involve_tendon::run::has_screw(sol) {
+        let sf = involve_tendon::run::screw_frame(sol);
+        screw_width = sf.turn.len();
+        tendon_frame += std::mem::size_of::<involve_tendon::run::ScrewFrame>()
+            + block(sf.turn.capacity() * 8)
+            + block(sf.torque.capacity() * 8);
+    }
+    let mut jspring_width = 0;
+    if involve_tendon::run::has_joint_spring(sol) {
+        let jf = involve_tendon::run::joint_spring_frame(sol);
+        jspring_width = jf.q.len();
+        tendon_frame += std::mem::size_of::<involve_tendon::run::JointSpringFrame>()
+            + block(jf.moment.capacity() * 8)
+            + block(jf.q.capacity() * 8);
+    }
     // the largest array written: a trajectory field over every frame (the
     // route points, x and reaction: 3 numbers a point) or a tendon field
     let widest = [tf.x.len() * 3, tf.q_body.len() * 4]
         .into_iter()
         .chain(sizes.iter().map(|&(n, _)| n))
-        .chain([twist_width, runner_width, pin_width])
+        .chain([
+            twist_width,
+            runner_width,
+            pin_width,
+            screw_width,
+            jspring_width,
+        ])
         .max()
         .unwrap_or(0);
     Estimate {
