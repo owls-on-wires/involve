@@ -22,15 +22,13 @@
  "scenario": {"gravity": [0, 0, 0], "duration": 0.5, "output_rate": 2000,
               "loads": [{"body": "CatchIn", "force": [[0, 0, 0, 0], [0.5, 25, 0, 0]]},
                         {"body": "CatchOut", "force": [[0, 0, 0, 0], [0.5, -25, 0, 0]]}],
-              "contacts": [{"body_a": "TipIn", "guide_a": "nose", "body_b": "CatchIn", "guide_b": "lead_in", "mu": 0.3},
-                           {"body_a": "TipOut", "guide_a": "nose", "body_b": "CatchOut", "guide_b": "lead_out", "mu": 0.3}]},
+              "contacts": [{"name": "nose_on_lead_in", "body_a": "TipIn", "guide_a": "nose", "body_b": "CatchIn", "guide_b": "lead_in", "mu": 0.3},
+                           {"name": "nose_on_lead_out", "body_a": "TipOut", "guide_a": "nose", "body_b": "CatchOut", "guide_b": "lead_out", "mu": 0.3}]},
  "solver": {"mode": "tendon"},
  "tendons": {
   "cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05, "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}, {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
-  "springs": [{"name": "beam_in", "body_a": "TipIn", "point_a": [0, 0, 0], "point_b": [0, 0, -0.01], "rest_length": 0.01,
-               "flexure": {"modulus": 3.5e9, "width": 0.005, "thickness": 0.0015, "length": 0.015}},
-              {"name": "beam_out", "body_a": "TipOut", "point_a": [0, 0, 0], "point_b": [0, 0.01, -0.01], "rest_length": 0.01,
-               "flexure": {"modulus": 3.5e9, "width": 0.005, "thickness": 0.0015, "length": 0.015}}],
+  "springs": [{"name": "beam_in", "joint": "TipIn", "stiffness": 4375},
+              {"name": "beam_out", "joint": "TipOut", "stiffness": 4375}],
   "settings": {"step": 0.00005}
  }
 }

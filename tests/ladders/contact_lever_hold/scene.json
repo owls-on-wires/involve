@@ -14,8 +14,8 @@
  ],
  "drives": [{"body": "Lever", "type": "motor", "stall_torque": 0.3, "noload_speed": 10, "duty": [[0, -1], [0.1, -1]]}],
  "scenario": {"gravity": [0, 0, 0], "duration": 0.1, "output_rate": 1000,
-              "loads": [{"body": "Block", "force": [[0, 2, 0, 0], [0.1, 2, 0, 0]]}],
-              "contacts": [{"body_a": "Lever", "guide_a": "tip", "body_b": "Block", "guide_b": "top", "mu": 0.25}]},
+              "loads": [{"body": "Block", "force": [[0, 1, 0, 0], [0.1, 1, 0, 0]]}],
+              "contacts": [{"name": "tip_on_block", "body_a": "Lever", "guide_a": "tip", "body_b": "Block", "guide_b": "top", "mu": 0.25}]},
  "solver": {"mode": "tendon"},
  "tendons": {
   "cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05, "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}, {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],

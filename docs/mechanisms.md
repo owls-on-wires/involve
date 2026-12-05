@@ -73,11 +73,12 @@ each hinge carries, which is what its row asks.
 | a lid on a torsion spring, resting where the spring holds its weight | none | `torsion_lid` | runs |
 | a living hinge: a printed flap bending on its thin web | none | `living_hinge` | runs |
 | a lid released on its torsion spring, swinging to rest under its damper | none | `torsion_swing` | runs |
-| a lever's round tip pressing on a block that slides under it, its friction dragging the block | contact between patches | `lever_block` | waits for contact between patches |
-| a pin in a slot with play: the travel lost when the drive reverses | contact between patches | `pin_slot` | waits for contact between patches |
-| a latch hook catching a bar: it holds the bar's pull with no effort, and takes a torque to open | contact between patches | `latch_hook` | waits for contact between patches |
-| a detent: a spring-loaded nose in a V notch, and the push that clicks it out | contact between patches | `detent` | waits for contact between patches |
-| a snap-fit: a printed hook flexing over a lip, the force to push it in and to pull it out | contact between patches and the torsion spring | `snap_fit` | waits for contact between patches and the torsion spring |
+| a lever's round tip pressing on a block, its friction holding the block against a pull | contact between patches | `contact_lever_hold` | waits for contact between patches |
+| a lever's round tip pressing on a block that slides under it, its friction dragging the block | contact between patches | `contact_lever_drag` | waits for contact between patches |
+| a pin in a slot with play: the travel lost when the drive reverses, and the torque to turn a shaft in its bearing | contact between patches | `contact_pin_slot` | waits for contact between patches |
+| a latch hook catching a bar: it holds the bar's pull with no effort, and takes a torque to open | contact between patches | `contact_latch` | waits for contact between patches |
+| a detent: a spring-loaded nose in a V notch, and the push that clicks it out | contact between patches | `contact_detent` | waits for contact between patches |
+| a snap-fit: a printed hook flexing over a lip, the force to push it in and to pull it out | contact between patches | `contact_snap` | waits for contact between patches |
 | a cam and follower: the lift its profile gives the follower as the cam turns | a law between two coordinates | `cam_lift` | waits for a law between two coordinates |
 | the speed at which the follower jumps off its cam, against its return spring | a law between two coordinates | `cam_liftoff` | waits for a law between two coordinates |
 | a ratchet and pawl holding a load from running back | a law between two coordinates | `ratchet_hold` | waits for a law between two coordinates |
@@ -106,9 +107,10 @@ their own.
 
 ## What the catalogue leaves out
 
-Contact in the catalogue is between surfaces the scene declares: a pin,
-a round tip or a nose against a flat face, each a named patch of its
-part, the way a cord meets the guides it is routed over. A mechanism
+Contact in the catalogue is between surfaces the scene declares: a
+point, a pin, a round tip or a nose's rounded rim against a flat face,
+or a pin in its bore, each a named patch of its part, the way a cord
+meets the guides it is routed over. A mechanism
 whose parts meet wherever their printed shapes happen to touch needs
 collision between the meshes themselves, and the catalogue does not
 write one as a case: a print-in-place chain or hinge whose links knock

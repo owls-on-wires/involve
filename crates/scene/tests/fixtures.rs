@@ -2691,9 +2691,17 @@ fn loops_leave_every_scene_before_them_byte_identical() {
 /// The ladder cases committed with a screw or a joint spring before the
 /// reader took one (rung X.1's five, on `RED` until X.3 and X.4): each a
 /// folder under `tests/ladders/` whose scene has a body of kind `screw` or a
-/// spring naming `joint`, read here from the folders, not typed.
+/// spring naming `joint`, read here from the folders, not typed.  Rung Y.1:
+/// but a case on `RED` ([`red_ladder_cases`]), written in fields the reader
+/// refuses (the snap-fit, `contact_snap`, its beams joint springs and its
+/// contacts awaited), which the walk below skips as unreadable: it joins
+/// these when its capability's rung takes it off `RED`.
 fn screw_cases() -> Vec<String> {
+    let red = red_ladder_cases();
     screwed_folders("tests/ladders")
+        .into_iter()
+        .filter(|n| !red.contains(n))
+        .collect()
 }
 
 /// The docs examples with a screw or a joint spring (rung X.8, 1.14.0:
