@@ -65,9 +65,8 @@ load's moment over the rocker's length times the sine of the angle between coupl
 the transmission angle. That angle is furthest from square with the crank along the frame's line
 pointing at the rocker's pivot (A then d - a = 0.07 m from O4): 50.98 degrees, against
 118.78 degrees with the crank pointing away from it (A then d + a = 0.13 m from O4). So the
-force peaks near there,
-where the rocker also stands nearly square to the load: 6.4303 N at 1.491 degrees of the crank's
-turn from the lay, the quasi-static peak.
+force peaks near there, where the rocker also stands nearly square to the load: 6.4303 N at
+1.491 degrees of the crank's turn from the lay, the quasi-static peak.
 
 The links are not weightless, and the crank does not turn at a constant speed: the motor's line
 gives the speed at each pose from the torque the linkage asks of it there, from 2.9485 to
