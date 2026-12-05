@@ -26,6 +26,9 @@
 //! - [`twist`]: the twisted segment (rung J.3, 1.9.0): a fibre's helix
 //!   between two bodies turning about one axis, its length, its per-node
 //!   derivative and its polyline, on a surface given as a parameter.
+//! - [`contact`]: a contact's gap between two declared patches (rung Y.3,
+//!   1.15.0): the four pairs' closed forms, the face's extent, the found
+//!   points the Danskin Jacobian is taken at.
 //! - [`consts`]: the tendon mode's named constants, with their reasons.
 //!
 //! **Frames and sign conventions** (tendon.py's, restated where each is
@@ -46,6 +49,7 @@
 
 pub mod chain;
 pub mod consts;
+pub mod contact;
 pub mod mesh;
 pub mod num;
 pub mod pose;
