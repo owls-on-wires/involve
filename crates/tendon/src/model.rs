@@ -1590,8 +1590,16 @@ impl Model {
                 if let Some(pi) =
                     p.filter(|&pi| bodies[pi].dof().is_some() && !bodies[pi].is_slide())
                 {
+                    // a screw is named as one (rung X.4, X.3's verifier's note 4: the filter
+                    // catches a screw too, which the words called a hinge); a hinge's words as
+                    // they were
+                    let kind = if bodies[pi].turn().is_some() {
+                        "a screw"
+                    } else {
+                        "a hinge"
+                    };
                     return Err(Error::Scene(format!(
-                        "slide friction on {}: its entry names the parent {}, a hinge on the world \
+                        "slide friction on {}: its entry names the parent {}, {kind} on the world \
                          that does not carry {}; a slide's parent for friction is the body it \
                          slides on (a fixed body, a slide on the world, or its own \
                          bodies[].parent)",
@@ -2321,6 +2329,19 @@ mod tests {
         assert!(
             msg.starts_with(
                 "tendons.joints[](Nut).mu: expected a thread inside its Painleve bound"
+            ),
+            "{msg}"
+        );
+        // a slide naming the screw as the body it slides on: a screw named as one (rung X.4, X.3's
+        // verifier's note 4: the words called it a hinge)
+        let msg = refused(&screwed(
+            "",
+            r#"{"body": "Rail", "mu": 0.3, "parent": "Nut"}"#,
+            "",
+        ));
+        assert!(
+            msg.starts_with(
+                "slide friction on Rail: its entry names the parent Nut, a screw on the world"
             ),
             "{msg}"
         );
