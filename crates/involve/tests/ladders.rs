@@ -12232,13 +12232,28 @@ fn no_gravity(scene: &Json) {
 /// than [`ONSET`], the frame before it, and the mean of `f` at the two: an
 /// onset read, the onset within one frame.
 fn onset(q: &[f64], f: impl Fn(usize) -> f64) -> f64 {
+    onset_past(q, ONSET, f)
+}
+
+/// [`onset`] past `eps` rather than [`ONSET`] (rung Y.5: the detent's
+/// carriage leaving rest, [`REST`]).
+fn onset_past(q: &[f64], eps: f64, f: impl Fn(usize) -> f64) -> f64 {
     let i = q
         .iter()
-        .position(|x| x - q[0] > ONSET)
+        .position(|x| x - q[0] > eps)
         .unwrap_or_else(|| panic!("the part never moves"));
     assert!(i > 0, "the part moves from the first frame");
     0.5 * (f(i - 1) + f(i))
 }
+
+/// How far a part held by stuck contact friction may have moved and still be
+/// at rest (m; rung Y.5, Y.4's verifier's note 3): a stick row holds its slip
+/// at zero to Newton's tolerance, so a stuck carriage moves by roundoff
+/// alone (Y.4's verifier read |x| < 1e-18 m on the detent's to its release),
+/// and a part accelerating from rest under a ramp's excess reaches this only
+/// `(6 m REST / rate)^(1/3)` after its release, which [`ContactDetent`]'s
+/// derive holds under a tenth of its tolerance.
+const REST: f64 = 1e-12;
 
 /// The wedge's factor, the push along a slide that drives a nose up a
 /// face at the angle a to the travel against a load P across it, with
@@ -13031,6 +13046,15 @@ impl Notch {
 /// contact's.  The flank's push is the force the detent resists with, and
 /// the load's excess is not part of it.
 ///
+/// Rung Y.5 (Y.4's verifier's note 3): the flank's push is tied to its
+/// normal force by the friction law at its bound, `N (sin a + mu cos a)`, so
+/// the two rows above check the friction's bound, not the load at which the
+/// carriage lets go.  A third row reads that load, `rate t` at the last
+/// frame the carriage is at rest (moved no more than [`REST`]) and the
+/// first it has moved past it, their mean: the release within one frame,
+/// against the same F.  Its lag, `(6 m REST / rate)^(1/3)` with the mass
+/// above, is held under a tenth of the tolerance (the derive asserts it).
+///
 /// The answer reads the flank's normal alone: the edge moves the found
 /// point (Y.0's 5.4: 2.02 mm up the flank), not the force.  Static.
 /// Tolerances: the ramp's step over one frame, carried onto N by N / F,
@@ -13051,6 +13075,15 @@ impl Case for ContactDetent {
         let tol = newton_tol_of(scene);
         let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
         let f_tol = d.rate * frame + tol;
+        // the load's lag past F at the read of rest (REST): the carriage with the plunger's share
+        // through the wedge, m_c + m_p W tan a, from rest under the excess rate t
+        let m =
+            mass(scene, "Carriage") + mass(scene, "Plunger") * d.release / d.p * d.sin_a / d.cos_a;
+        let lag = (6.0 * m * REST / d.rate).cbrt() * d.rate;
+        assert!(
+            lag <= 0.1 * f_tol,
+            "the rest read's lag {lag:e} N within a tenth of {f_tol:e} N"
+        );
         vec![
             Expected {
                 quantity: label(format!(
@@ -13069,6 +13102,12 @@ impl Case for ContactDetent {
                 value: d.release,
                 tol: f_tol,
             },
+            Expected {
+                quantity: "carriage's load at the release, its last frame at rest and its first \
+                           moved, against F (N)",
+                value: d.release,
+                tol: f_tol,
+            },
         ]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
@@ -13080,6 +13119,7 @@ impl Case for ContactDetent {
         vec![
             contact_force(out, &d.flank)[i],
             contact_push(out, &d.flank, d.normal, i, d.travel),
+            onset_past(&x, REST, |k| d.rate * t[k]),
         ]
     }
 }
