@@ -2289,8 +2289,10 @@ on the mechanism by the drives, gravity and the loads), `node` (lost to
 friction at vias, wraps and runners, the slides' drag included), `damp` (lost
 in the cords' damping, with the stored energy a damped cord carries over
 its nodes: "Friction at a node"),
-`slide` (lost to joint friction and to a coupling's mesh: each
-coupling's own share is `tendon.npz`'s `coupling_loss`), `kinetic` (the bodies'; cords have no
+`slide` (lost to joint friction and to a coupling's mesh, and since
+1.15.0 to a contact's friction, its force times its slip over the step: each
+coupling's own share is `tendon.npz`'s `coupling_loss`, each contact's
+force `contact_friction`), `kinetic` (the bodies'; cords have no
 mass), `elastic` (in the stretched cords, the cord wound on drums
 included), `start` (kinetic plus elastic at the start) and `balance`,
 which is `in` less the change in kinetic plus elastic less what was
@@ -2336,7 +2338,8 @@ Proved by: `the_energy_balance_holds_on_every_ladder_case`,
 `the_energy_balance_holds_on_every_golden_run` (full tier),
 `a_catch_counted_twice_leaves_the_bound` (full tier),
 `every_ladder_case_holds` (its two energy cases, each account from the
-state), `hang_static_stretch`,
+state), `a_contacts_friction_is_booked_as_slide` (a block dragged under
+a lever's tip books mu N times its travel), `hang_static_stretch`,
 `t_1_work` (full tier).
 
 ## The output quantities

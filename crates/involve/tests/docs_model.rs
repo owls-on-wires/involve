@@ -1891,6 +1891,12 @@ fn the_couplings_section_states_its_rules() {
         energy.contains("`slide` (lost to joint friction and to a coupling's mesh"),
         "docs/model.md's \"The energy balance\" does not say `slide` holds the mesh's loss"
     );
+    // rung Y.4: and a contact's friction (Y.0's section 11), proved by its booking's test
+    assert!(
+        energy.contains("to a contact's friction")
+            && energy.contains("`a_contacts_friction_is_booked_as_slide`"),
+        "docs/model.md's \"The energy balance\" does not say `slide` holds a contact's friction"
+    );
     println!(
         "Couplings: its rules stated; Proved by names {cases:?}, U.3's and U.4's tests, the \
          event, the design check and the example; the energy balance books the mesh in slide"
