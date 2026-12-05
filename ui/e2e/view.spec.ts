@@ -1004,11 +1004,20 @@ async function viewPoints(p: Page, fraction = 1): Promise<{ x: number; y: number
 
 /** A point on a body, the one furthest from the pivot's place now (so a
  *  pivot fixed there is not the target), with a body under every point
- *  within 8 px of it (a surface, not an edge). */
+ *  within 8 px of it (a surface, not an edge), and no cord within the
+ *  pick's reach of it (rung W.7, attempt 2: the info card's hint naming
+ *  the pins made the card wider, the free part narrower and the relay's
+ *  home view a little further off, and the point this chose fell where a
+ *  cord is drawn over the body; the app's pick (pick.ts, pickWinner)
+ *  rightly took the cord, and test 11 compared its pivot with the body's
+ *  hit behind it.  A point on a body's surface is one with nothing drawn
+ *  over it, as emptyPoint's has no cord near it). */
 async function bodyPoint(p: Page, fraction = 1): Promise<Pt> {
   const pts = await viewPoints(p, fraction);
   const on = new Set(pts.filter((q) => q.body !== null).map((q) => `${q.x},${q.y}`));
-  const inner = pts.filter((q) => q.body !== null && [[12, 0], [-12, 0], [0, 12], [0, -12]].every(([dx, dy]) => on.has(`${q.x + dx!},${q.y + dy!}`)));
+  const candidates = pts.filter((q) => q.body !== null && [[12, 0], [-12, 0], [0, 12], [0, -12]].every(([dx, dy]) => on.has(`${q.x + dx!},${q.y + dy!}`)));
+  const corded = await p.ev<boolean[]>(`${JSON.stringify(candidates.map((q) => [q.x, q.y]))}.map(([x, y]) => window.__involve.viewer.pick(x, y) !== null)`);
+  const inner = candidates.filter((_, k) => !corded[k]);
   expect(inner.length, "points on a body's surface").toBeGreaterThan(0);
   const c = (await p.ev<any>("window.__involve.pivot()")).client as Pt;
   inner.sort((a, b) => Math.hypot(b.x - c.x, b.y - c.y) - Math.hypot(a.x - c.x, a.y - c.y));
