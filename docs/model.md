@@ -156,6 +156,15 @@ carries only a `drag`. A `drag` on a joint in a chain is taken: it acts
 along the joint's own coordinate, against its motion on its parent, and
 its row in `meta.friction` is `body|` (see "Friction at a joint").
 
+A loop of parents is refused, and a loop of parts is not: a linkage (a
+four-bar, a crank and slider, a toggle clamp) keeps its bodies a tree,
+each body with one parent and its one joint, and the loop is closed by
+a pin's force (`tendons.pins[]`, or a slot's, `tendons.slots[]`): the
+pin holds a point of one body on a point of another, its reaction the
+force that does it, and gives no body a second parent, so the chain's
+inertia above is each body's on its own chain, loop or no loop ("Closed
+loops").
+
 Proved by: `a_two_link_arm_stands_at_its_static_angles`,
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
 `a_two_link_arm_swings_at_its_modes_frequencies`,
@@ -163,7 +172,9 @@ Proved by: `a_two_link_arm_stands_at_its_static_angles`,
 `a_world_slides_friction_on_a_chained_body_is_refused`,
 `a_chained_joints_drag_is_taken_and_a_slide_on_it_refused`,
 `a_child_is_carried_by_its_parent`, `a_bad_tree_is_refused`,
-`docs/examples/6-arm/claims.json`.
+`docs/examples/6-arm/claims.json`,
+`the_linkage_builds_with_its_pin_and_its_slot` (a loop closed by a pin,
+each body on its own chain).
 
 ## Cords
 
@@ -983,7 +994,8 @@ the input times the efficiencies over the ratio's size,
 `(1 / (eta_1 eta_2) - 1)` times the output power
 (`docs/examples/14-gearbox/`, whose README derives each). Couplings
 that close a cycle over the bodies (two on one pair included) are
-refused: a closed loop is a later capability.
+refused: a loop of parts is closed by a pin ("Closed loops"), not by a
+coupling.
 
 **A held train is statically indeterminate.** A chain of lossy stages
 held still (a self-locking train with its load on it) can be held by
@@ -1051,6 +1063,127 @@ viewer's couplings, `ui/e2e/coupling.spec.ts` drawing and naming them),
 reduction to a drum lifting a load: the output torque, the speed and
 the loss) and
 `the_gearboxs_operating_point_is_derived_from_its_scene`.
+
+## Closed loops
+
+A pin (`tendons.pins[]`, rung W.3 of 1.13.0) closes a loop of parts:
+a four-bar's coupler on its rocker, a crank and slider's rod on its
+slider, a toggle clamp's link on its jaw, a scissor lift's arms where
+they cross. It joins `body_a`'s `point_a` to `body_b`'s `point_b`,
+each in its own body's frame, about an `axis` (in `body_a`'s frame); a
+slot (`tendons.slots[]`) holds `body_a`'s `point_a` on a line of
+`body_b`, through `line_point` along `line_dir`, about an `axis` (both
+in `body_b`'s frame): a pin in a slot, a slotted lever. Each of the two
+bodies has its own joint on its own chain to the world, and the scene
+is drawn closed.
+
+**The law.** A pin holds the two points together in the plane normal
+to its axis n: two rows `t_j . (x_a - x_b) = 0`, `t_1` and `t_2` a unit
+pair normal to n, made at the scene's pose and fixed for the run. The
+third direction, along n, is the hinges' own: in a planar loop, every
+hinge about n and every slide across it, it is zero at every pose, and
+a row for it would make every step singular, so there is none. A slot
+holds the point on the line in the one direction normal to both the
+line and the axis: one row `m . (x_a - x_l) = 0`, `m` the unit `axis x
+line_dir`, turning with `body_b`. Each row's multiplier is the
+reaction: the pin's force on `body_a` at its point is `lam_1 t_1 + lam_2
+t_2`, the slot's `lam m`, and `body_b` takes its negative at the same
+point.
+
+**Closed by force.** The rows are rows of the step, beside the stops'
+and the couplings', their multipliers unknowns of the same solve, held
+at zero as a coupling's equality is held ("Couplings") and linearised at
+each Newton iterate. The bodies stay a tree ("Parents and chains"): each
+keeps its one coordinate on its own chain, the chain's inertia is
+unchanged, and the loop is closed by the pin's force alone. This is the
+cut joint of the multibody codes (Lagrange multipliers on a spanning
+tree, Featherstone's loop joints), with one difference: the joint that
+is cut is the maker's, the pin they declare, never one the program
+picks.
+
+**A pin does no work.** Its forces on its two bodies are equal and
+opposite at one point, which moves as one point while the loop is
+closed, so the energy record has no account for it: whatever a pin
+passes from one body to the other shows in the bodies' kinetic energy
+and the drives' work ("The energy balance"), and the energy walk holds
+every loop case to that.
+
+**Rank and singular poses.** At the start the loop's rows are checked
+at the scene's pose. Two pins that close one loop in one plane hold the
+same thing twice (a redundant pin): refused with the pair named. A loop
+whose rows lose rank there (a parallelogram laid flat, at the change
+point where its two branches meet) is refused: the motion from it is
+not determined. Within the stroke the design check lays the mechanism
+at its poses and warns, `singular`, at a dead point the drives bring it
+to (a toggle at straight), and refuses, `pin`, a loop the drives
+over-constrain or pull open ("The design check"). In a run, a step at
+a singular pose, its rows' least singular value under sqrt(eps_p / L)
+(`scene_bounds.PIN_GAP.high` (1e-6) m, L the loop's span), or one whose
+Newton took the least-norm direction with a loop row in it, is a
+`loop_singular` event, once a spell ("The events").
+
+**What is refused.** The reader refuses by name (exit 65,
+`scene-format.md`'s rules): a body with no joint on its chain to the
+world, both ends on one body, an axis or a line of zero, a pin whose
+two points (or a slot's point and its line) are more than eps_p apart
+at the scene's pose, named with the gap (the scene is drawn closed: the
+reader never moves a body to close a pin), and more pins and slots
+together than `scene_bounds.PINS.high` (4). The step refuses at its
+start: a spatial loop (a joint on either chain about another axis than
+the loop's, a pin of three rows or a spherical joint, which wait for a
+later batch, more joints), a slot whose axis lies along its line, a
+change point at rest, a redundant pin, and a `mu` on a joint a loop
+moves (the bound's normal force does not read the pin's reaction; a
+`drag` there is taken).
+
+**What a run writes.** `tendon.npz` has `pin_force`, each pin's and
+slot's force on its `body_a` in the world, three columns a loop, the
+pins then the slots; `pin_reaction`, each pin's two components along
+its normals; and `slot_reaction`, each slot's along its line's normal;
+named by `meta.pins` and `meta.slots`, whose entries give each one's
+name and normals. A run with no pin or slot writes none of them, nor
+the meta's keys. The reaction is the step's multiplier: first order in
+the step, as backward Euler's forces are. The viewer draws a pin as a
+short pin along its axis at the joined point and a slot as its line,
+names each with its reaction under the pointer, lists them in
+Components, and plots and exports their reactions. The scene crate's
+writer raises the version it writes for a scene with a pin or a slot
+to the format's newest (`scene-format.md`).
+
+Proved by: `every_ladder_case_holds` (the five loop cases:
+`tests/ladders/fourbar/`, the four-bar's angles against Freudenstein's
+equation at each pose; `tests/ladders/crank_slider/`, the slider's
+place against its closed form through a turn;
+`tests/ladders/parallelogram/`, the coupler's angle constant;
+`tests/ladders/scissor_lift/`, the height against the actuator's
+travel; `tests/ladders/toggle_clamp/`, the force amplification short of
+the toggle),
+`the_crank_sliders_pin_reaction_converges_at_first_order_through_two_turns`,
+`the_loop_cases_derive_the_same_moved`,
+`a_pins_and_a_slots_jacobian_blocks_are_their_rows_central_difference`,
+`a_planar_pins_third_row_is_zero_at_every_pose`,
+`the_linkage_builds_with_its_pin_and_its_slot`,
+`a_redundant_pin_is_refused_naming_the_pair`,
+`a_change_point_at_rest_is_refused`,
+`a_spatial_loop_is_refused_naming_the_later_batch`,
+`a_mu_on_a_looped_joint_is_refused_and_its_drag_taken`,
+`a_slot_whose_axis_is_along_its_line_is_refused` (rung W.3: the rows
+and the start's refusals),
+`a_pin_or_a_slot_is_refused_by_name`,
+`a_loop_raises_the_version_written` (the reader and the writer),
+`the_energy_balance_holds_on_every_ladder_case`,
+`the_energy_balance_holds_on_every_docs_example` (a pin does no work),
+`loop_singular_is_one_event_through_a_change_point`,
+`a_change_point_is_one_loop_singular_row`,
+`a_spell_after_the_last_frame_is_the_stopped_runs_event` (the event),
+`a_pin_run_writes_its_column_named_by_the_meta`,
+`a_slot_run_writes_its_reaction_named_by_the_meta` (the outputs),
+`each_ladder_loop_closes_to_its_closed_form_at_every_pose`,
+`a_pin_the_drives_leave_open_is_refused_at_the_first_pose_past_eps_p`,
+`the_toggle_draws_singular_at_its_toggle_and_none_before_it` (rung
+W.5: the design check),
+`a_pin_scene_alone_and_its_run_answer_the_same_pins_and_slots` (the
+viewer's pins, `ui/e2e/pin.spec.ts` drawing and naming them).
 
 ## Twisted segments
 
@@ -2088,6 +2221,7 @@ fails when a value is not the binary's.
 | `exit_statuses.65` | 65 |  | an input is not valid |
 | `scene_bounds.CHAIN.high` | 16 |  | the deepest chain of parents |
 | `scene_bounds.PIN_GAP.high` | 1e-6 | m | eps_p: a pin's or a slot's gap at the scene's pose, most; `loop_singular`'s bound sqrt(eps_p / L) |
+| `scene_bounds.PINS.high` | 4 |  | a scene's pins and slots together, most |
 | `solver.step_default` | 0.0001 | s | the step left out |
 | `solver.newton_tol_default` | 1e-8 | N or N m | the residual a step is accepted at, left out |
 | `solver.newton_max_default` | 30 |  | Newton's iterations before a halving, left out |

@@ -1896,3 +1896,97 @@ fn the_couplings_section_states_its_rules() {
          event, the design check and the example; the energy balance books the mesh in slide"
     );
 }
+
+/// Rung W.8 (1.13.0): "Closed loops" states the law (a pin's two rows, a
+/// slot's one, the multipliers the reactions), that the loop is closed by
+/// force with each body on its own chain, that a pin does no work, the
+/// rank and singular poses and what is refused, and its Proved-by names the
+/// five loop ladder cases (every case whose scene has a pin or a slot, read
+/// from the folder), W.3's unit tests of the rows and the start's
+/// refusals, W.5's design check tests and the energy walk; "Parents and
+/// chains" ends, before its proofs, with
+/// the paragraph that a loop is closed by a pin's force and each body keeps
+/// one parent.
+#[test]
+fn the_closed_loops_section_states_its_rules() {
+    let page = page();
+    let text = prose(&page);
+    let flat = section(text, "Closed loops");
+    for said in [
+        "**The law.** A pin holds the two points together in the plane normal to its axis n: two \
+         rows `t_j . (x_a - x_b) = 0`",
+        "one row `m . (x_a - x_l) = 0`",
+        "Each row's multiplier is the reaction",
+        "**Closed by force.**",
+        "each keeps its one coordinate on its own chain, the chain's inertia is unchanged, and \
+         the loop is closed by the pin's force alone",
+        "the joint that is cut is the maker's, the pin they declare, never one the program picks",
+        "**A pin does no work.**",
+        "**Rank and singular poses.**",
+        "a redundant pin): refused with the pair named",
+        "`loop_singular` event, once a spell",
+        "**What is refused.**",
+        "the reader never moves a body to close a pin",
+        "**What a run writes.**",
+    ] {
+        assert!(
+            flat.contains(said),
+            "docs/model.md's \"Closed loops\" does not say {said:?}"
+        );
+    }
+    let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
+    let ladders = root().join("tests/ladders");
+    let mut cases: Vec<String> = std::fs::read_dir(&ladders)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| {
+            std::fs::read_to_string(ladders.join(n).join("scene.json"))
+                .is_ok_and(|s| s.contains("\"pins\"") || s.contains("\"slots\""))
+        })
+        .collect();
+    cases.sort();
+    assert_eq!(cases.len(), 5, "the five loop cases: {cases:?}");
+    for name in cases.iter().map(|c| format!("`tests/ladders/{c}/`")).chain(
+        [
+            "`every_ladder_case_holds`",
+            // W.3: the rows and the start's refusals
+            "`a_pins_and_a_slots_jacobian_blocks_are_their_rows_central_difference`",
+            "`a_planar_pins_third_row_is_zero_at_every_pose`",
+            "`the_linkage_builds_with_its_pin_and_its_slot`",
+            "`a_redundant_pin_is_refused_naming_the_pair`",
+            "`a_change_point_at_rest_is_refused`",
+            "`a_spatial_loop_is_refused_naming_the_later_batch`",
+            "`a_mu_on_a_looped_joint_is_refused_and_its_drag_taken`",
+            "`a_slot_whose_axis_is_along_its_line_is_refused`",
+            "`the_crank_sliders_pin_reaction_converges_at_first_order_through_two_turns`",
+            // the energy walk: a pin does no work
+            "`the_energy_balance_holds_on_every_ladder_case`",
+            "`the_energy_balance_holds_on_every_docs_example`",
+            // W.5: the design check
+            "`each_ladder_loop_closes_to_its_closed_form_at_every_pose`",
+            "`a_pin_the_drives_leave_open_is_refused_at_the_first_pose_past_eps_p`",
+            "`the_toggle_draws_singular_at_its_toggle_and_none_before_it`",
+        ]
+        .map(String::from),
+    ) {
+        assert!(
+            proved.contains(&name),
+            "docs/model.md's \"Closed loops\" does not name {name} in its Proved by"
+        );
+    }
+    // "Parents and chains": its last paragraph before its proofs
+    let parents = section(text, "Parents and chains");
+    let body = &parents[..parents.find("Proved by:").expect("its Proved by")];
+    assert!(
+        body.trim_end().ends_with(
+            "and gives no body a second parent, so the chain's inertia above is each body's on \
+             its own chain, loop or no loop (\"Closed loops\")."
+        ) && body.contains("the loop is closed by a pin's force"),
+        "docs/model.md's \"Parents and chains\" does not end with the loop closed by a pin's \
+         force, each body keeping one parent"
+    );
+    println!(
+        "Closed loops: its rules stated; Proved by names {cases:?}, W.3's and W.5's tests, the \
+         energy walk; Parents and chains ends with the pin's force"
+    );
+}
