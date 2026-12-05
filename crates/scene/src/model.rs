@@ -25,7 +25,7 @@ use crate::guides::{Guide, parse_guide};
 use crate::json::{self, DumpOptions, Json};
 use crate::members::MemberSource;
 use crate::normalize::normalize;
-use crate::read::{Obj, color, int, num, nums, string, table, vec3};
+use crate::read::{Obj, color, int, num, nums, string, table, unlisted, vec3};
 use crate::stl::{Mesh, StlError, load_stl_valid, read_stl_valid};
 use crate::tendons::{Tendons, parse_tendons};
 
@@ -307,6 +307,79 @@ pub struct Stop {
     pub face_b: String,
 }
 
+/// The four pairs a contact may be (rung Y.2, 1.15.0; Y.0's derivation,
+/// section 5): fixed by its two guides' kinds, `guide_a` the convex patch
+/// (a face's `point`, a cylinder, an edge) and `guide_b` the surface it
+/// meets (a face, or a bore).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContactPair {
+    /// A face's `point` on a face: the stop's pair, with friction.
+    PointOnFace,
+    /// A cylinder on a face: the line of the cylinder nearest the face.
+    CylinderOnFace,
+    /// A cylinder in a bore (parallel, full turn), the clearance their
+    /// radii's difference.
+    CylinderInBore,
+    /// An edge (a torus, or a straight fillet) on a face.
+    EdgeOnFace,
+}
+
+/// The pairs by their guides' kinds, (`guide_a`'s, `guide_b`'s, the pair):
+/// every other combination is refused by name (rung Y.2).  The kinds are
+/// [`Guide::kind`]'s words.
+pub const CONTACT_PAIRS: [(&str, &str, ContactPair); 4] = [
+    ("face", "face", ContactPair::PointOnFace),
+    ("cylinder", "face", ContactPair::CylinderOnFace),
+    ("cylinder", "bore", ContactPair::CylinderInBore),
+    ("edge", "face", ContactPair::EdgeOnFace),
+];
+
+impl ContactPair {
+    /// The pair `guide_a`'s kind `a` and `guide_b`'s kind `b` make, if
+    /// one of [`CONTACT_PAIRS`].
+    #[must_use]
+    pub fn of(a: &str, b: &str) -> Option<ContactPair> {
+        CONTACT_PAIRS
+            .iter()
+            .find(|(x, y, _)| *x == a && *y == b)
+            .map(|(_, _, p)| *p)
+    }
+
+    /// The pair in words, as the format page and a refusal say it.
+    #[must_use]
+    pub fn words(self) -> &'static str {
+        match self {
+            ContactPair::PointOnFace => "a point on a face",
+            ContactPair::CylinderOnFace => "a cylinder on a face",
+            ContactPair::CylinderInBore => "a cylinder in a bore",
+            ContactPair::EdgeOnFace => "an edge on a face",
+        }
+    }
+}
+
+/// Two patches that touch (`Scenario.contacts`, rung Y.2, 1.15.0): a named
+/// pair of guides on two bodies, one-sided (a normal force never negative,
+/// zero while the gap is open), with Coulomb friction in the tangent plane.
+/// The reader holds its names (each a body of the scene and one guide of
+/// it, of the kind its side needs, the two bodies two); the validator the
+/// rest ([`crate::validate`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Contact {
+    /// Its name, unique among the contacts (outputs and events name it).
+    pub name: String,
+    /// The body of the convex patch.
+    pub body_a: String,
+    /// Its guide: a `face` (its `point`), a `cylinder` or an `edge`.
+    pub guide_a: String,
+    /// The body of the surface it meets.
+    pub body_b: String,
+    /// Its guide: a `face` or a `bore`.
+    pub guide_b: String,
+    /// The friction coefficient, if given; else the friction table's for
+    /// the two bodies' materials ([`Scene::contact_mu`]).
+    pub mu: Option<f64>,
+}
+
 /// The scenario (`scene.Scenario`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scenario {
@@ -324,6 +397,8 @@ pub struct Scenario {
     pub taut: Json,
     /// Joint stops.
     pub stops: Vec<Stop>,
+    /// Contacts between patches (rung Y.2, 1.15.0).
+    pub contacts: Vec<Contact>,
 }
 
 /// The solver settings (`scene.SolverSettings`).  The particle solver's
@@ -692,6 +767,7 @@ fn scenario(v: &Json, path: Path) -> Result<Scenario, SceneError> {
             })
         })
         .collect::<Result<_, SceneError>>()?;
+    let contacts = contacts(&o)?;
     Ok(Scenario {
         gravity: o.vec3("gravity")?,
         duration: o.f64("duration")?,
@@ -700,7 +776,59 @@ fn scenario(v: &Json, path: Path) -> Result<Scenario, SceneError> {
         expect: o.get("expect").cloned().unwrap_or(Json::Null),
         taut: o.get("taut").cloned().unwrap_or(Json::Null),
         stops,
+        contacts,
     })
+}
+
+/// The scenario's contacts (rung Y.2, 1.15.0): each an object of the
+/// fields the format's table lists for `scenario.contacts[]` (any other
+/// refused, as the tendons section's are since rung M.6), its names
+/// strings, its `mu` a number when given (null refused: left out, it is
+/// the friction table's); the names unique among the contacts.  What needs
+/// the bodies (each name a body and one guide of it, the kinds, the pair,
+/// the geometry) is the validator's.
+fn contacts(o: &Obj) -> Result<Vec<Contact>, SceneError> {
+    let names: Vec<&str> = crate::format::FIELDS
+        .iter()
+        .filter(|f| crate::format::section_of(f.path) == "scenario.contacts[]")
+        .map(|f| crate::format::name_of(f.path))
+        .collect();
+    let out: Vec<Contact> = o
+        .list(
+            "contacts",
+            "contacts {name, body_a, guide_a, body_b, guide_b, mu}",
+        )?
+        .into_iter()
+        .map(|(p, c)| {
+            let c = Obj::of(
+                c,
+                p,
+                "a contact {name, body_a, guide_a, body_b, guide_b, mu}",
+            )?;
+            unlisted(c.kv, &c.path, &names, "contact")?;
+            Ok(Contact {
+                name: c.string("name")?,
+                body_a: c.string("body_a")?,
+                guide_a: c.string("guide_a")?,
+                body_b: c.string("body_b")?,
+                guide_b: c.string("guide_b")?,
+                mu: c.f64_strict("mu")?,
+            })
+        })
+        .collect::<Result<_, SceneError>>()?;
+    let mut seen = std::collections::HashSet::new();
+    if let Some((i, c)) = out
+        .iter()
+        .enumerate()
+        .find(|(_, c)| !seen.insert(c.name.as_str()))
+    {
+        return Err(SceneError::new(
+            &o.at("contacts").item(i, Some(&c.name)).key("name"),
+            format!("{:?}, a second time", c.name),
+            "a name unique among the contacts (outputs and events name a contact by it)",
+        ));
+    }
+    Ok(out)
 }
 
 fn solver(v: &Json, path: Path) -> Result<SolverSettings, SceneError> {
@@ -1029,6 +1157,37 @@ impl Scene {
     #[must_use]
     pub fn body(&self, name: &str) -> Option<&Body> {
         self.bodies.iter().find(|b| b.name == name)
+    }
+
+    /// A contact's friction coefficient (rung Y.2; Y.0's section 11): its
+    /// `mu` when given, else the friction table's for its two bodies'
+    /// materials ([`Scene::mu`], 0 when the table has none); 0 for a body
+    /// the scene does not have (the validator refuses that first).
+    #[must_use]
+    pub fn contact_mu(&self, c: &Contact) -> f64 {
+        c.mu.unwrap_or_else(|| match (self.body(&c.body_a), self.body(&c.body_b)) {
+            (Some(a), Some(b)) => self.mu(&a.material, &b.material),
+            _ => 0.0,
+        })
+    }
+
+    /// A contact's pair and its two guides: `None` when a body or a guide
+    /// is not the scene's, a name is shared by several patches, or the
+    /// kinds are not one of [`CONTACT_PAIRS`] (each refused by the
+    /// validator, by name).
+    #[must_use]
+    pub fn contact_pair(&self, c: &Contact) -> Option<(ContactPair, &Guide, &Guide)> {
+        let one = |body: &str, guide: &str| {
+            let mut it = self
+                .body(body)?
+                .guides
+                .iter()
+                .filter(|g| g.name.as_deref() == Some(guide));
+            let g = it.next()?;
+            it.next().is_none().then_some(g)
+        };
+        let (a, b) = (one(&c.body_a, &c.guide_a)?, one(&c.body_b, &c.guide_b)?);
+        Some((ContactPair::of(a.kind(), b.kind())?, a, b))
     }
 
     /// The friction coefficient between two materials (`Scene.mu`): the

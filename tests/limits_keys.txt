@@ -252,3 +252,5 @@ scene_bounds.FLANK_ANGLE
 scene_bounds.JOINT_STIFFNESS
 scene_bounds.JOINT_DAMPING
 scene_bounds.JOINT_PRELOAD
+scene_bounds.AXES_PARALLEL
+scene_bounds.CLEARANCE

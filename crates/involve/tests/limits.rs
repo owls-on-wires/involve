@@ -679,18 +679,20 @@ fn the_written_versions_are_the_sentences() {
     let coupling = f64::from(i32::try_from(involve_scene::COUPLING_SCENE_VERSION).unwrap());
     let looped = f64::from(i32::try_from(involve_scene::LOOP_SCENE_VERSION).unwrap());
     let screw = f64::from(i32::try_from(involve_scene::SCREW_SCENE_VERSION).unwrap());
-    // the newest read is the screw's (rung X.2; the loop's from rung W.2, the coupling's from
-    // rung U.2, the runner's from rung K.2 and the twist's from rung J.1 until then), the
-    // loop's, the coupling's, the runner's, the twist's and the appearance's below it, and the
-    // order the sentence states holds
-    assert_eq!(read.last().copied(), Some(screw));
+    let contact = f64::from(i32::try_from(involve_scene::CONTACT_SCENE_VERSION).unwrap());
+    // the newest read is the contact's (rung Y.2; the screw's from rung X.2, the loop's from
+    // rung W.2, the coupling's from rung U.2, the runner's from rung K.2 and the twist's from
+    // rung J.1 until then), the screw's, the loop's, the coupling's, the runner's, the twist's
+    // and the appearance's below it, and the order the sentence states holds
+    assert_eq!(read.last().copied(), Some(contact));
     assert!(
         read.contains(&spring)
             && read.contains(&appearance)
             && read.contains(&twist)
             && read.contains(&runner)
             && read.contains(&coupling)
-            && read.contains(&looped),
+            && read.contains(&looped)
+            && read.contains(&screw),
         "{read:?}"
     );
     assert!(
@@ -700,8 +702,9 @@ fn the_written_versions_are_the_sentences() {
             && twist < runner
             && runner < coupling
             && coupling < looped
-            && looped < screw,
-        "{tendon} {spring} {appearance} {twist} {runner} {coupling} {looped} {screw}"
+            && looped < screw
+            && screw < contact,
+        "{tendon} {spring} {appearance} {twist} {runner} {coupling} {looped} {screw} {contact}"
     );
     let what = written.get("what").and_then(Json::as_str).unwrap();
     assert!(
@@ -724,8 +727,9 @@ fn the_written_versions_are_the_sentences() {
             )
             && what.contains(
                 "a screw (a body of kind `screw`) or a joint spring (a `tendons.springs` entry \
-                 with `joint`) to the newest of `scene_read`"
-            ),
+                 with `joint`) to `crates/scene/src/normalize.rs: SCREW_SCENE_VERSION`"
+            )
+            && what.contains("a contact (`scenario.contacts`) to the newest of `scene_read`"),
         "{what}"
     );
     // the writer is the library's (the owner's ruling on attempt 3's question 4): the sentence
@@ -739,6 +743,24 @@ fn the_written_versions_are_the_sentences() {
     println!(
         "written {tendon}, a spring {spring}, a size or a colour {appearance}, a twist {twist}, a \
          runner {runner}, a coupling {coupling}, a pin or a slot {looped}, a screw or a joint \
-         spring {screw} (the newest of {read:?})"
+         spring {screw}, a contact {contact} (the newest of {read:?})"
     );
+}
+
+/// Rung Y.2 (1.15.0): a contact's clearance in its bore is refused at or
+/// under the step's held gap, `involve_geom::consts::GAP_HOLD` (Y.0's
+/// derivation, section 5.3: a pin that fills its bore is a hinge).  The
+/// scene crate does not depend on the geometry's, so its `CLEARANCE` states
+/// the number again; this holds the two equal, and the bound open there, so
+/// either moving alone fails.
+#[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the two are one constant written twice: equal exactly or not"
+)]
+fn the_clearance_floor_is_the_held_gap() {
+    let c = involve_scene::validate::CLEARANCE;
+    assert_eq!(c.lo, involve_geom::consts::GAP_HOLD);
+    assert!(c.open_lo, "a clearance of GAP_HOLD itself is refused");
+    assert!(!c.admits(involve_geom::consts::GAP_HOLD));
 }

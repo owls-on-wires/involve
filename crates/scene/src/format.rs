@@ -163,7 +163,8 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
     (
         "scenario",
         "scenario: what happens",
-        "How long the run is, how often it records a frame, gravity, loads and the stops.",
+        "How long the run is, how often it records a frame, gravity, loads, the stops and \
+         the contacts.",
     ),
     (
         "scenario.loads[]",
@@ -174,6 +175,19 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
         "scenario.stops[]",
         "scenario.stops[]: faces that meet",
         "Two face guides (on two bodies) that stop a joint when they meet.",
+    ),
+    (
+        "scenario.contacts[]",
+        "scenario.contacts[]: patches that touch",
+        "Two guides on two bodies that touch (rung Y.2, 1.15.0): a latch's hook on its \
+         catch, a detent's nose on its notch, a pin in its slot.  The contact is one-sided, a \
+         normal force that pushes and never pulls and is zero while the gap is open, with \
+         Coulomb friction in the plane where they touch; it takes no energy back.  The two \
+         guides' kinds make one of four pairs: a point on a face (`guide_a` a `face`, its \
+         `point`), a cylinder on a face, a cylinder in a bore (a full turn, parallel to the \
+         cylinder, the clearance their radii's difference), an edge on a face (a torus, or a \
+         straight fillet).  A scene with one is written as version 11.  The tendon mode \
+         refuses a contact by name until the step has its rows.",
     ),
     (
         "solver",
@@ -341,11 +355,12 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9 or 10 (the scene crate's writer, \
+        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 or 11 (the scene crate's writer, \
          `Scene::to_json`, writes a scene with `tendons` as 3, one with a spring as 4, one \
          that gives a spring's size or a `color` as 5, one with a node's `twist` as 6, one \
          with a `runner` or a `bears_on` as 7, one with a coupling as 8, one with a pin or a \
-         slot as 9, one with a screw or a joint spring as 10; `involve pack` and `involve run` keep the version the file states).  Every version reads the same way; later versions only \
+         slot as 9, one with a screw or a joint spring as 10, one with a contact as 11; \
+         `involve pack` and `involve run` keep the version the file states).  Every version reads the same way; later versions only \
          added optional fields.",
     ),
     f(
@@ -1160,6 +1175,15 @@ pub const FIELDS: &[Field] = &[
         &[],
         "Joint stops (below).",
     ),
+    // rung Y.2 (1.15.0): written only when given (WRITTEN_WHEN_SET)
+    f(
+        "scenario.contacts",
+        "list of objects",
+        T,
+        &[],
+        "Contacts between patches (below).  Written only when given; a scene with one (an \
+         empty list included) is written as version 11.",
+    ),
     // scenario.loads[]
     f(
         "scenario.loads[].body",
@@ -1204,6 +1228,51 @@ pub const FIELDS: &[Field] = &[
         R,
         &[],
         "The name of a `face` guide on `body_b`: the joint stops where the two faces meet.",
+    ),
+    // scenario.contacts[] (rung Y.2, 1.15.0)
+    f(
+        "scenario.contacts[].name",
+        "string",
+        R,
+        &[],
+        "Its name, unique among the contacts (outputs and events name it).",
+    ),
+    f(
+        "scenario.contacts[].body_a",
+        "string",
+        R,
+        &[],
+        "The body of the convex side.",
+    ),
+    f(
+        "scenario.contacts[].guide_a",
+        "string",
+        R,
+        &[],
+        "The name of one guide on `body_a`: a `face` (its `point` is what touches), a \
+         `cylinder` or an `edge`.",
+    ),
+    f(
+        "scenario.contacts[].body_b",
+        "string",
+        R,
+        &[],
+        "The body of the surface it meets, not `body_a`.",
+    ),
+    f(
+        "scenario.contacts[].guide_b",
+        "string",
+        R,
+        &["AXES_PARALLEL", "CLEARANCE"],
+        "The name of one guide on `body_b`: a `face`, or a `bore` for a `cylinder`; the two \
+         make one of the four pairs (the section's text).",
+    ),
+    f(
+        "scenario.contacts[].mu",
+        "number",
+        D("the friction table's for the two bodies' materials, else 0"),
+        &["MU"],
+        "The friction coefficient between the two patches.",
     ),
     // solver
     f(
@@ -2197,8 +2266,8 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
          reader takes versions {} of the format, and the scene crate's writer \
-         (`Scene::to_json`) writes version {} (a scene with a screw or a joint spring), {} (a \
-         scene with a pin or a slot), {} (a scene with a coupling), {} (a scene with a \
+         (`Scene::to_json`) writes version {} (a scene with a contact), {} (a scene with a \
+         screw or a joint spring), {} (a scene with a pin or a slot), {} (a scene with a coupling), {} (a scene with a \
          runner or a `bears_on`), {} (a scene with a twisted segment), {} (a scene that gives a spring's size or a colour), {} \
          (a scene with a spring), {} (a scene with `tendons`) or {}; `involve pack` and \
          `involve run` keep the version the file states.\n",
@@ -2207,6 +2276,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "),
+        crate::CONTACT_SCENE_VERSION,
         crate::SCREW_SCENE_VERSION,
         crate::LOOP_SCENE_VERSION,
         crate::COUPLING_SCENE_VERSION,
@@ -2507,6 +2577,15 @@ mod tests {
         {"name": "nut", "joint": "Lead", "stiffness": 50, "preload": 0.5}
     ]"##;
 
+    /// The contact of rung Y.2 (1.15.0), spliced into the fixture's
+    /// scenario as [`PINS`] is into its tendons (its file is outside rung
+    /// Y.2's paths too): the slider's stop face's point on the frame's
+    /// plate, a point on a face, every contact field given.
+    const CONTACTS: &str = r#"[
+        {"name": "touch", "body_a": "Slider", "guide_a": "stop_face", "body_b": "Frame",
+         "guide_b": "plate", "mu": 0.2}
+    ]"#;
+
     /// The fixture that holds every field at least once
     /// (`tests/format/every_field.json`, with [`SPRINGS`] in its `tendons`,
     /// rung F.3's colours on its first body and first tendon cable, and
@@ -2599,6 +2678,15 @@ mod tests {
         };
         list.extend(more);
         list.push(loads(SCREW_BODY).unwrap());
+        let Some((_, Json::Object(scenario))) = top.iter_mut().find(|(k, _)| k == "scenario")
+        else {
+            panic!("{}: a scenario", p.display())
+        };
+        assert!(
+            !scenario.iter().any(|(k, _)| k == "contacts"),
+            "the fixture holds contacts: CONTACTS has moved into it, remove it here"
+        );
+        scenario.push(("contacts".into(), loads(CONTACTS).unwrap()));
         doc
     }
 
@@ -2977,12 +3065,78 @@ mod tests {
             assert!(f.doc.contains(&format!("version {version}")), "{}", f.doc);
         }
         assert!(page.contains(&format!(
-            "writes version {version} (a scene with a screw or a joint spring), {} (a scene with \
+            "{version} (a scene with a screw or a joint spring), {} (a scene with \
              a pin or a slot)",
             crate::LOOP_SCENE_VERSION
         )));
         assert!(page.contains("a `screw` body has a `pitch` > 0 and a `hand`"));
         assert!(page.contains("a spring that names a `joint` (a joint spring)"));
+    }
+
+    /// The page shows the contact (rung Y.2, 1.15.0): its section after the
+    /// stops', each of its six fields in it, the scenario's `contacts` row,
+    /// the version a scene with one is written as (in the section's words,
+    /// the field's and the page's first sentence) and the rule that names
+    /// the four pairs and the two bounds.
+    #[test]
+    fn the_page_shows_the_contact_and_its_version() {
+        let page = reference(25.8);
+        let version = crate::CONTACT_SCENE_VERSION;
+        let fields: Vec<&str> = FIELDS
+            .iter()
+            .map(|x| x.path)
+            .filter(|p| section_of(p) == "scenario.contacts[]")
+            .map(name_of)
+            .collect();
+        assert_eq!(
+            fields,
+            ["name", "body_a", "guide_a", "body_b", "guide_b", "mu"]
+        );
+        let at = page
+            .find("## scenario.contacts[]: patches that touch")
+            .expect("the contacts' section");
+        assert!(
+            page[..at].contains("## scenario.stops[]: faces that meet"),
+            "after the stops"
+        );
+        let end = page[at + 1..]
+            .find("\n## ")
+            .map_or(page.len(), |e| at + 1 + e);
+        for k in &fields {
+            assert!(page[at..end].contains(&format!("| `{k}` |")), "{k}");
+        }
+        let (_, _, words) = SECTIONS
+            .iter()
+            .find(|(p, _, _)| *p == "scenario.contacts[]")
+            .unwrap();
+        assert!(
+            words.contains(&format!(
+                "A scene with one is written as version {version}."
+            )),
+            "{words}"
+        );
+        for (_, _, pair) in crate::CONTACT_PAIRS {
+            assert!(words.contains(pair.words()), "{}", pair.words());
+        }
+        let f = FIELDS
+            .iter()
+            .find(|x| x.path == "scenario.contacts")
+            .unwrap();
+        assert!(f.doc.contains(&format!("version {version}")), "{}", f.doc);
+        assert!(page.contains(&format!(
+            "writes version {version} (a scene with a contact), {} (a scene with a screw or a \
+             joint spring)",
+            crate::SCREW_SCENE_VERSION
+        )));
+        let rule = crate::validate::RULES
+            .iter()
+            .find(|r| r.starts_with("a contact's `name`"))
+            .unwrap();
+        for (_, _, pair) in crate::CONTACT_PAIRS {
+            assert!(rule.contains(pair.words()), "{}", pair.words());
+        }
+        assert!(rule.contains("AXES_PARALLEL") && rule.contains("CLEARANCE"));
+        assert!(page.contains("a contact's `name` is unique among the contacts"));
     }
 
     /// The versions in words (rung E.3): the rule's line and the version
@@ -3000,7 +3154,7 @@ mod tests {
             format!(
                 "{} or {}",
                 all[..all.len() - 1].join(", "),
-                crate::SCREW_SCENE_VERSION
+                crate::CONTACT_SCENE_VERSION
             )
         );
         assert!(

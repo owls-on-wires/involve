@@ -13,7 +13,7 @@
 //! scene has a `tendons` section (not null), else 2, whatever was read;
 //! 4 when it has a spring (rung E.3), and 5 when it gives a spring's size
 //! or a colour (rung F.3); each later rung's version is its constant below
-//! (the screw's and the joint spring's, rung X.2, the last).
+//! (the contact's, rung Y.2, the last).
 
 use crate::error::{Path, SceneError};
 use crate::json::Json;
@@ -85,9 +85,11 @@ pub(crate) const BODY: &[Field] = &[
 /// A body's `color` (rung F.3, 1.7.0) is the second: every scene without
 /// one writes the bytes it did.  A screw's `pitch` and `hand` (rung X.2,
 /// 1.14.0) are the third and fourth: no body before them has either, so
-/// none writes them.  The names are looked up in every dataclass section,
-/// none of whose others has a field of these names.
-pub(crate) const WRITTEN_WHEN_SET: &[&str] = &["parent", "color", "pitch", "hand"];
+/// none writes them.  The scenario's `contacts` (rung Y.2, 1.15.0) is the
+/// fifth: no scenario before it has one, so none writes it.  The names are
+/// looked up in every dataclass section, none of whose others has a field
+/// of these names.
+pub(crate) const WRITTEN_WHEN_SET: &[&str] = &["parent", "color", "pitch", "hand", "contacts"];
 
 /// `scene.Cable`'s fields (the particle solver's cables).
 pub(crate) const CABLE: &[Field] = &[
@@ -131,6 +133,8 @@ pub(crate) const SCENARIO: &[Field] = &[
     ("expect", Some(empty)),
     ("taut", Some(empty)),
     ("stops", Some(empty)),
+    // rung Y.2 (1.15.0): contacts between patches, written only when set (WRITTEN_WHEN_SET)
+    ("contacts", Some(empty)),
 ];
 
 /// `scene.SolverSettings`'s fields.
@@ -229,6 +233,17 @@ pub const LOOP_SCENE_VERSION: i64 = COUPLING_SCENE_VERSION + 1;
 /// one (rung X.1's ladder cases state 3) is read all the same, and written
 /// as this one.
 pub const SCREW_SCENE_VERSION: i64 = LOOP_SCENE_VERSION + 1;
+/// What a scene with a contact is written as (rung Y.2, 1.15.0:
+/// `scenario.contacts[]`, a named pair of guides on two bodies), the version
+/// after [`SCREW_SCENE_VERSION`], raised as that one was: a reader of 1.14.0
+/// or before refuses such a scene by its version rather than by a field its
+/// scenario does not have, and every scene without one is written as it was
+/// (2 to 10), byte for byte.  A `contacts` key given and not null raises it,
+/// an empty list included (1.14.0's reader refuses the key itself, as rung
+/// U.2 held for an empty `couplings`).  A file that states an earlier version
+/// and holds one (rung Y.1's ladder cases state 3) is read all the same, and
+/// written as this one.
+pub const CONTACT_SCENE_VERSION: i64 = SCREW_SCENE_VERSION + 1;
 /// The fields that raise the version written to
 /// [`APPEARANCE_SCENE_VERSION`] (rung F.3), as (the list, its items'
 /// fields): a body's colour, a tendon cable's, and a spring's sizes and
@@ -244,7 +259,7 @@ pub const APPEARANCE_FIELDS: &[(&str, &[&str])] = &[
 ];
 /// The versions this reader takes (`scene.READ_VERSIONS`: version 1 files
 /// load unchanged, every later addition being optional).
-pub const READ_VERSIONS: [i64; 10] = [
+pub const READ_VERSIONS: [i64; 11] = [
     1,
     2,
     3,
@@ -255,6 +270,7 @@ pub const READ_VERSIONS: [i64; 10] = [
     COUPLING_SCENE_VERSION,
     LOOP_SCENE_VERSION,
     SCREW_SCENE_VERSION,
+    CONTACT_SCENE_VERSION,
 ];
 
 /// Whether a node of the document `d` holds what `has` looks for.
@@ -329,7 +345,7 @@ fn screws(d: &Json) -> bool {
     bodies || springs
 }
 
-/// The versions read, in words: "1, 2, 3, 4, 5, 6, 7, 8, 9 or 10" (from [`READ_VERSIONS`],
+/// The versions read, in words: "1, 2, 3, 4, 5, 6, 7, 8, 9, 10 or 11" (from [`READ_VERSIONS`],
 /// so a refusal's text follows the list).
 #[must_use]
 pub fn read_versions_words() -> String {
@@ -444,10 +460,14 @@ pub(crate) fn normalize(d: &Json) -> Result<(Json, i64), SceneError> {
         .is_some_and(|x| matches!(x, Json::Array(a) if !a.is_empty()));
     // a spring's size or a colour raises it again (rung F.3), a twist once more (rung J.1), a
     // runner or a bears_on once more (rung K.2), a coupling once more (rung U.2), a pin or a slot
-    // once more (rung W.2), a screw or a joint spring once more (rung X.2)
+    // once more (rung W.2), a screw or a joint spring once more (rung X.2), a contact once more
+    // (rung Y.2: the scenario's `contacts`, given and not null)
+    let contacted = d.get("scenario").is_some_and(|x| given(x, "contacts"));
     let coupled = tendons.is_some_and(|t| given(t, "couplings"));
     let looped = tendons.is_some_and(|t| given(t, "pins") || given(t, "slots"));
-    let version = if screws(d) {
+    let version = if contacted {
+        CONTACT_SCENE_VERSION
+    } else if screws(d) {
         SCREW_SCENE_VERSION
     } else if looped {
         LOOP_SCENE_VERSION

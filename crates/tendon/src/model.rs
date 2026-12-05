@@ -1007,6 +1007,28 @@ fn screw_joint(i: usize, b: &involve_scene::Body) -> Result<Joint, Error> {
     )))
 }
 
+/// Rung Y.2 (1.15.0): the scene reads `scenario.contacts[]`, and the model
+/// refuses a scene with a contact by name until the step has its rows (rung
+/// Y.3): a run of it would otherwise move a latch's hook through its bar as
+/// if nothing were there, silently.  The message names the field's path
+/// before ": expected", the form the reader's refusals take, so the ladder's
+/// `RED` rows (`crates/involve/tests/ladders.rs`), which read the path a
+/// refusal names, still name `scenario.contacts`; it ends with the
+/// contacts' names.
+fn refuse_contacts(sc: &Scene) -> Result<(), Error> {
+    let contacts = &sc.scenario.contacts;
+    if contacts.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<&str> = contacts.iter().map(|c| c.name.as_str()).collect();
+    Err(Error::Scene(format!(
+        "scenario.contacts: expected no contact: the tendon mode reads a contact between \
+         patches but has no row for it yet; found {} contact(s): {}",
+        contacts.len(),
+        names.join(", ")
+    )))
+}
+
 /// A cable's twisted segment from its first node's `twist` (rung J.3): the
 /// surface from its `point`, `axis` and `radius`, n0 from its `turns`, and
 /// each node's chain's hinges with their share of the turn about the axis
@@ -1241,6 +1263,7 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
+        refuse_contacts(sc)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -2354,6 +2377,55 @@ mod tests {
             ),
             None,
         ) {
+            panic!("{e}");
+        }
+    }
+
+    /// Rung Y.2 (1.15.0): the scene reads a contact, and the model refuses
+    /// a scene with one by name (`scenario.contacts` before ": expected",
+    /// the path `RED` reads, its names at the end) until the step has its
+    /// rows (Y.3); the same scene without its contacts builds.  A lever's
+    /// tip, a cylinder, on a block's top face, the lever case's pair.
+    #[test]
+    fn a_contact_is_refused_by_name() {
+        let scene = |contacts: &str| {
+            let text = format!(
+                r#"{{"involve_scene": 11, "mesh_deflection": 1e-6,
+                 "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                            {{"name": "Lever", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.1,
+                              "inertia": [1e-5, 0, 0, 0, 1e-4, 0, 0, 0, 1e-4],
+                              "guides": [{{"kind": "cylinder", "name": "tip",
+                                           "point": [0.05, 0, 0], "axis": [0, 1, 0],
+                                           "radius": 0.004, "z0": -0.005, "z1": 0.005}}]}},
+                            {{"name": "Block", "kind": "slide", "axis": [1, 0, 0], "mass": 0.2,
+                              "position": [0.05, 0, -0.004],
+                              "guides": [{{"kind": "face", "name": "top", "normal": [0, 0, 1],
+                                           "u": [1, 0, 0], "u0": -0.01, "u1": 0.01,
+                                           "v0": -0.01, "v1": 0.01}}]}}],
+                 "scenario": {{"gravity": [0, 0, 0], "contacts": [{contacts}]}},
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [
+                   {{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
+                               {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}]}}}}"#
+            );
+            let s = involve_scene::Scene::parse(&text, None).unwrap();
+            s.validate().unwrap();
+            s
+        };
+        let tip = r#"{"name": "tip_on_block", "body_a": "Lever", "guide_a": "tip",
+                      "body_b": "Block", "guide_b": "top", "mu": 0.25}"#;
+        let msg = match Model::new(&scene(tip), None) {
+            Err(crate::Error::Scene(msg)) => msg,
+            Err(e) => panic!("{e}"),
+            Ok(_) => panic!("built"),
+        };
+        assert!(
+            msg.starts_with("scenario.contacts: expected no contact")
+                && msg.ends_with("found 1 contact(s): tip_on_block"),
+            "{msg}"
+        );
+        if let Err(e) = Model::new(&scene(""), None) {
             panic!("{e}");
         }
     }

@@ -515,15 +515,15 @@ pub const GUIDE: Limit = lim(
 /// each refusal has its test (this crate's `tests/`, the V.3 record).
 pub const RULES: &[&str] = &[
     // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5,
-    // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9, X.2 to 10); a test below holds this line to it, so
-    // a version added to READ_VERSIONS fails it here
-    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8, 9 or 10;",
+    // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9, X.2 to 10, Y.2 to 11); a test below holds this line
+    // to it, so a version added to READ_VERSIONS fails it here
+    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 or 11;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
      (or a float with no fraction), a vector three numbers, a quaternion four;",
-    "`bodies[]`, `cables[]`, `drives[]`, `scenario`, `solver` and `tendons` (the section, \
-     its cables, their nodes, its joints, its springs, its couplings, its pins, its slots and \
+    "`bodies[]`, `cables[]`, `drives[]`, `scenario` (and its contacts), `solver` and \
+     `tendons` (the section, its cables, their nodes, its joints, its springs, its couplings, its pins, its slots and \
      its settings) hold only the fields this page \
      lists for them (any other is refused, naming the fields they have); elsewhere a field \
      the format does not read is kept as written and not read;",
@@ -588,6 +588,14 @@ pub const RULES: &[&str] = &[
      scene is drawn closed: a pin's two points meet, and a slot's point lies on its line, at \
      the scene's pose within PIN_GAP (the distance named when they do not); a scene has at \
      most PINS pins and slots together;",
+    // rung Y.2 (1.15.0)
+    "a contact's `name` is unique among the contacts; its `body_a` and `body_b` are two \
+     bodies of the scene (not one), and its `guide_a` and `guide_b` each the one guide of \
+     its body with that name; `guide_a` is a `face` (its `point`), a `cylinder` or an \
+     `edge` and `guide_b` a `face` or a `bore`, and the two make one of the four pairs: a \
+     point on a face, a cylinder on a face, a cylinder in a bore, an edge on a face; a bore \
+     is a full turn, its axis and its cylinder's parallel at the scene's pose within \
+     AXES_PARALLEL, and its radius over the cylinder's by CLEARANCE;",
     "a `color` (a body's, a tendon cable's, a spring's) is a string `\"#rrggbb\"`: a `#` and \
      six hexadecimal digits;",
     "a joint's `noback` is true, 1 or -1; its `duty_cap` rows have increasing angles and caps \
@@ -663,6 +671,8 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("JOINT_STIFFNESS", JOINT_STIFFNESS),
     ("JOINT_DAMPING", JOINT_DAMPING),
     ("JOINT_PRELOAD", JOINT_PRELOAD),
+    ("AXES_PARALLEL", AXES_PARALLEL),
+    ("CLEARANCE", CLEARANCE),
 ];
 
 type R = Result<(), SceneError>;
@@ -977,7 +987,221 @@ impl Scene {
         finite(self.doc(), &root)?;
         self.structure(&root)?;
         self.ranges(&root)?;
-        self.loops(&root)
+        self.loops(&root)?;
+        self.contacts(&root)
+    }
+
+    /// The contacts' rules (rung Y.2, 1.15.0), after the ranges (every
+    /// guide's numbers and every `mu` in its bound): each contact's bodies
+    /// two of the scene's, each guide the one of its body with that name and
+    /// of the kind its side needs, the two kinds one of the four pairs
+    /// ([`crate::CONTACT_PAIRS`]); a cylinder in a bore a full-turn bore whose
+    /// axis is its cylinder's at the scene's pose within [`AXES_PARALLEL`],
+    /// and whose radius is over the cylinder's by [`CLEARANCE`].  Each
+    /// refused by name at the field: the body's or the guide's.
+    fn contacts(&self, root: &Path) -> R {
+        let cp = root.key("scenario").key("contacts");
+        for (i, c) in self.scenario.contacts.iter().enumerate() {
+            let p = cp.item(i, Some(&c.name));
+            let mut found = Vec::with_capacity(2);
+            for (bk, gk, body, guide, kinds, side) in [
+                (
+                    "body_a",
+                    "guide_a",
+                    &c.body_a,
+                    &c.guide_a,
+                    &["face", "cylinder", "edge"][..],
+                    "a `face` (its `point`), a `cylinder` or an `edge`: the convex side of a \
+                     contact",
+                ),
+                (
+                    "body_b",
+                    "guide_b",
+                    &c.body_b,
+                    &c.guide_b,
+                    &["face", "bore"][..],
+                    "a `face` or a `bore`: the surface a contact's `guide_a` meets",
+                ),
+            ] {
+                let Some(b) = self.body(body) else {
+                    return Err(SceneError::new(
+                        &p.key(bk),
+                        format!("{body:?}"),
+                        "the name of a body of the scene",
+                    ));
+                };
+                if bk == "body_b" && c.body_a == c.body_b {
+                    return Err(SceneError::new(
+                        &p.key(bk),
+                        format!("{body:?}, body_a too"),
+                        "a body other than body_a: a contact's two guides are on two bodies \
+                         (two patches of one body never move apart)",
+                    ));
+                }
+                let g = Self::contact_guide(&p.key(gk), b, guide, kinds, side)?;
+                found.push((b, g));
+            }
+            let [(body_a, a), (body_b, b)] = found[..] else {
+                continue;
+            };
+            let Some(pair) = crate::ContactPair::of(a.kind(), b.kind()) else {
+                let four: Vec<&str> = crate::CONTACT_PAIRS
+                    .iter()
+                    .map(|(_, _, x)| x.words())
+                    .collect();
+                return Err(SceneError::new(
+                    &p.key("guide_b"),
+                    format!(
+                        "{} {} in a {}, a pair not in the four",
+                        if a.kind() == "edge" { "an" } else { "a" },
+                        a.kind(),
+                        b.kind()
+                    ),
+                    format!("one of the four pairs: {}", four.join(", ")),
+                ));
+            };
+            if pair == crate::ContactPair::CylinderInBore {
+                Self::bore(&p, (body_a, a), (body_b, b))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A contact's guide on `b` named `guide`, at the path `at` (rung Y.2):
+    /// the one guide of the body with that name (none, or several patches
+    /// sharing it, refused) and one of `kinds`, its side's (else refused
+    /// saying `side`).
+    fn contact_guide<'s>(
+        at: &Path,
+        b: &'s crate::model::Body,
+        guide: &str,
+        kinds: &[&str],
+        side: &str,
+    ) -> Result<&'s crate::guides::Guide, SceneError> {
+        let body = &b.name;
+        let named: Vec<&crate::guides::Guide> = b
+            .guides
+            .iter()
+            .filter(|g| g.name.as_deref() == Some(guide))
+            .collect();
+        let g = match named.as_slice() {
+            [g] => *g,
+            [] => {
+                let all: Vec<String> = b
+                    .guides
+                    .iter()
+                    .filter_map(|g| g.name.as_ref().map(|n| format!("{n} ({})", g.kind())))
+                    .collect();
+                return Err(SceneError::new(
+                    at,
+                    format!(
+                        "{guide:?} (body {body}'s named guides: {})",
+                        if all.is_empty() {
+                            "none".into()
+                        } else {
+                            all.join(", ")
+                        }
+                    ),
+                    format!("the name of a guide on body {body}"),
+                ));
+            }
+            more => {
+                return Err(SceneError::new(
+                    at,
+                    format!(
+                        "{guide:?}, the name of {} guides on body {body}",
+                        more.len()
+                    ),
+                    "the name of one guide of its body: a contact's point is found on one patch",
+                ));
+            }
+        };
+        if !kinds.contains(&g.kind()) {
+            return Err(SceneError::new(
+                at,
+                format!("{guide:?}, a {} guide", g.kind()),
+                side,
+            ));
+        }
+        Ok(g)
+    }
+
+    /// A cylinder in a bore's own rules (rung Y.2): the bore a full turn,
+    /// the two axes parallel at the scene's pose within [`AXES_PARALLEL`],
+    /// the clearance within [`CLEARANCE`]; each named at `guide_b`.
+    fn bore(
+        p: &Path,
+        (body_a, a): (&crate::model::Body, &crate::guides::Guide),
+        (body_b, b): (&crate::model::Body, &crate::guides::Guide),
+    ) -> R {
+        use crate::guides::Shape;
+        let (
+            Shape::Cylinder {
+                axis: ka,
+                radius: r,
+                ..
+            },
+            Shape::Cylinder {
+                axis: kb,
+                radius: big,
+                a: span,
+                ..
+            },
+        ) = (&a.shape, &b.shape)
+        else {
+            return Ok(());
+        };
+        let at = p.key("guide_b");
+        let turn_of = span.a1 - span.a0;
+        if turn_of < crate::guides::TWO_PI {
+            return Err(SceneError::new(
+                &at,
+                format!(
+                    "a bore over {} rad (a0 {}, a1 {})",
+                    num_text(turn_of),
+                    num_text(span.a0),
+                    num_text(span.a1)
+                ),
+                "a full-turn bore (a1 - a0 >= 2 pi): a partial bore's ends are edges inside \
+                 it, not one of the four pairs (a slot's round end is a bore of its own, its \
+                 flats faces)",
+            ));
+        }
+        let unit = |v: [f64; 3]| scale(1.0 / norm(v), v);
+        let (wa, wb) = (unit(turn(body_a, *ka)), unit(turn(body_b, *kb)));
+        let cross = [
+            wa[1] * wb[2] - wa[2] * wb[1],
+            wa[2] * wb[0] - wa[0] * wb[2],
+            wa[0] * wb[1] - wa[1] * wb[0],
+        ];
+        let sine = norm(cross);
+        if !AXES_PARALLEL.admits(sine) {
+            return Err(SceneError::new(
+                &at,
+                format!(
+                    "a bore along {} and its cylinder along {} in the world at the scene's \
+                     pose, the sine between them {}",
+                    show3(wb),
+                    show3(wa),
+                    num_text(sine)
+                ),
+                AXES_PARALLEL.expected(),
+            ));
+        }
+        let clearance = big - r;
+        if !CLEARANCE.admits(clearance) {
+            return Err(SceneError::new(
+                &at,
+                format!(
+                    "a bore of radius {} m on a cylinder of radius {} m, the clearance {} m",
+                    num_text(*big),
+                    num_text(*r),
+                    num_text(clearance)
+                ),
+                CLEARANCE.expected(),
+            ));
+        }
+        Ok(())
     }
 
     /// The pins' and the slots' rules that need the whole scene (rung W.2,
@@ -1362,6 +1586,11 @@ impl Scene {
         check_opt(&root.key("min_wall"), self.min_wall, &MIN_WALL)?;
         for (i, f) in self.friction.iter().enumerate() {
             check(&root.key("friction").item(i, None).item(2, None), f.mu, &MU)?;
+        }
+        // rung Y.2: a contact's own coefficient, when given
+        for (i, c) in self.scenario.contacts.iter().enumerate() {
+            let p = root.key("scenario").key("contacts").item(i, Some(&c.name));
+            check_opt(&p.key("mu"), c.mu, &MU)?;
         }
         if let Some(t) = &self.tendons {
             Self::tendon_ranges(root, t)?;
@@ -1803,6 +2032,35 @@ pub const JOINT_PRELOAD: Limit = lim(
     FORCE.hi,
     "either sign (its sign is the side of the lay its rest lies on); FORCE's range: the \
      ladder's lid is laid at -0.24 N m, and 1e7 N m is no maker's mechanism's",
+);
+/// How far from parallel a contact's pin and its bore may be at the
+/// scene's pose (rung Y.2, 1.15.0; Y.0's derivation, section 5.3): the
+/// sine of the angle between their world axes, `|k_a x k_b|` of the two
+/// made unit.  The pair's gap is the distance between two parallel axes
+/// less the clearance; a pin tilted in its bore bears at its end's rim, an
+/// edge in a bore, which is not one of the four pairs.  A single-axis joint
+/// keeps the two parallel through the run (a hinge's axis along them, or a
+/// slide), so the pose is where it is checked.
+pub const AXES_PARALLEL: Limit = lim(
+    "the sine of the angle between a contact's pin and its bore",
+    "",
+    0.0,
+    false,
+    1e-12,
+    "a pin is drawn in its bore with the same axis, which a body's quaternion turns with a      few ulps of roundoff (1e-16 on a unit axis); 1e-12 is 1e4 of those, and an axis written      off by a digit is far past it",
+);
+/// A contact's clearance in its bore, the bore's radius less the pin's (m;
+/// rung Y.2, 1.15.0; Y.0's derivation, section 5.3): over the solver's
+/// held gap, `involve_geom::consts::GAP_HOLD` (1e-12 m, a test in
+/// `crates/involve/tests/limits.rs` holds the two equal: this crate does not
+/// depend on the geometry's).  A pin that fills its bore is a hinge.
+pub const CLEARANCE: Limit = lim(
+    "a pin's clearance in its bore (the bore's radius less the pin's)",
+    "m",
+    1e-12,
+    true,
+    GUIDE.hi,
+    "over the step's held gap (GAP_HOLD, 1e-12 m): a pin that fills its bore is a hinge,      and one wider than its bore is not in it; a printed pin's is a tenth of a millimetre,      the ladder's half of one",
 );
 /// The particle solver's velocity damping (1/s).
 pub const DAMPING_RATE: Limit = lim(

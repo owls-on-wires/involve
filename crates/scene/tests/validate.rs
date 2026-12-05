@@ -2255,3 +2255,325 @@ fn the_screws_and_the_joint_springs_numbers_are_held_to_their_bounds() {
     );
     reads(&screw_set(&carriage, "max_deflection", &written(LENGTH.hi)));
 }
+
+/// Rung Y.2 (1.15.0): a scene with each of the four contact pairs, gravity
+/// off: a lever's tip (a cylinder) on a block's top (a face), a pin (a
+/// cylinder) in a bore with a clearance of 0.5 mm, a plunger's nose (an
+/// edge, a torus) on a frame's face, and the plunger's end face's point on
+/// the block's side face.  Every refusal below breaks one field of it.
+const TOUCH: &str = r#"{"involve_scene": 11, "mesh_deflection": 1e-6,
+ "friction": [["steel", "brass", 0.3]],
+ "bodies": [
+  {"name": "Frame", "kind": "fixed",
+   "guides": [{"kind": "face", "name": "seat", "point": [0, 0, -0.01], "normal": [0, 0, 1],
+               "u": [1, 0, 0], "u0": -0.02, "u1": 0.02, "v0": -0.02, "v1": 0.02},
+              {"kind": "bore", "name": "bore", "point": [0.1, 0, 0], "axis": [0, 0, 1],
+               "radius": 0.003, "z0": -0.003, "z1": 0.003},
+              {"kind": "cylinder", "name": "post", "point": [0, 0.1, 0], "axis": [0, 0, 1],
+               "radius": 0.002, "z0": -0.003, "z1": 0.003}]},
+  {"name": "Lever", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.1, "material": "steel",
+   "guides": [{"kind": "cylinder", "name": "tip", "point": [0.05, 0, 0.004], "axis": [0, 1, 0],
+               "radius": 0.004, "z0": -0.005, "z1": 0.005}]},
+  {"name": "Block", "kind": "slide", "axis": [1, 0, 0], "mass": 0.2, "material": "brass",
+   "position": [0.05, 0, 0],
+   "guides": [{"kind": "face", "name": "top", "point": [0, 0, 0], "normal": [0, 0, 1],
+               "u": [1, 0, 0], "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01},
+              {"kind": "face", "name": "side", "point": [0.01, 0, 0], "normal": [1, 0, 0],
+               "u": [0, 0, 1], "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]},
+  {"name": "Pin", "kind": "slide", "axis": [1, 0, 0], "mass": 0.01, "position": [0.1, 0, 0],
+   "guides": [{"kind": "cylinder", "name": "pin", "point": [0, 0, 0], "axis": [0, 0, 1],
+               "radius": 0.0025, "z0": -0.003, "z1": 0.003}]},
+  {"name": "Plunger", "kind": "slide", "axis": [0, 0, 1], "mass": 0.01,
+   "position": [0, 0, 0.0025],
+   "guides": [{"kind": "edge", "name": "nose", "point": [0, 0, 0], "axis": [0, 0, 1],
+               "radius_major": 0.001, "radius_minor": 0.0015},
+              {"kind": "face", "name": "end", "point": [0.08, 0, 0], "normal": [-1, 0, 0],
+               "u": [0, 0, 1], "u0": -0.001, "u1": 0.001, "v0": -0.001, "v1": 0.001}]}
+ ],
+ "scenario": {"gravity": [0, 0, 0], "duration": 0.1,
+  "contacts": [
+   {"name": "tip_on_top", "body_a": "Lever", "guide_a": "tip", "body_b": "Block",
+    "guide_b": "top", "mu": 0.25},
+   {"name": "pin_in_bore", "body_a": "Pin", "guide_a": "pin", "body_b": "Frame",
+    "guide_b": "bore", "mu": 0.2},
+   {"name": "nose_on_seat", "body_a": "Plunger", "guide_a": "nose", "body_b": "Frame",
+    "guide_b": "seat"},
+   {"name": "end_on_side", "body_a": "Plunger", "guide_a": "end", "body_b": "Block",
+    "guide_b": "side", "mu": 0}]},
+ "solver": {"mode": "tendon"},
+ "tendons": {"cables": [{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+   "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.3]},
+             {"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}]}]}}"#;
+
+/// [`TOUCH`] edited by `edit`, as text.
+fn touch(edit: impl FnOnce(&mut Json)) -> String {
+    let mut d = json::loads(TOUCH).unwrap();
+    edit(&mut d);
+    json::dumps(&d, &DumpOptions::compact())
+}
+
+/// The path of [`TOUCH`]'s contact `i`.
+fn contact(i: usize) -> [&'static str; 3] {
+    const I: [&str; 4] = ["0", "1", "2", "3"];
+    ["scenario", "contacts", I[i]]
+}
+
+/// [`TOUCH`] with contact `i`'s `key` set to the JSON text `value`.
+fn touch_set(i: usize, key: &'static str, value: &'static str) -> String {
+    touch(move |d| *at(d, &under(&contact(i), &[key])) = j(value))
+}
+
+/// Rung Y.2: the four pairs read, each contact typed as written, its pair
+/// found from its guides' kinds and its coefficient its own or, left out,
+/// the friction table's for its bodies' materials (0 with none: the nose
+/// on the frame, whose two bodies are "default").
+#[test]
+fn the_four_pairs_pass_with_their_contacts_read() {
+    use involve_scene::ContactPair;
+    let s = Scene::parse(TOUCH, None).unwrap();
+    s.validate().unwrap();
+    let got: Vec<(&str, ContactPair, f64)> = s
+        .scenario
+        .contacts
+        .iter()
+        .map(|c| {
+            (
+                c.name.as_str(),
+                s.contact_pair(c).unwrap().0,
+                s.contact_mu(c),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("tip_on_top", ContactPair::CylinderOnFace, 0.25),
+            ("pin_in_bore", ContactPair::CylinderInBore, 0.2),
+            ("nose_on_seat", ContactPair::EdgeOnFace, 0.0),
+            ("end_on_side", ContactPair::PointOnFace, 0.0)
+        ]
+    );
+    // the tip's mu left out: the table's steel on brass
+    let s = Scene::parse(&touch(|d| without(at(d, &contact(0)), "mu")), None).unwrap();
+    s.validate().unwrap();
+    assert!((s.contact_mu(&s.scenario.contacts[0]) - 0.3).abs() <= 0.0);
+    // a pin and a bore both turned a quarter about x, their axes along -y: parallel still
+    let q = std::f64::consts::FRAC_PI_4;
+    let turned = touch(|d| {
+        for b in ["0", "3"] {
+            *at(d, &["bodies", b, "quaternion"]) = Json::Array(
+                [q.sin(), 0.0, 0.0, q.cos()]
+                    .into_iter()
+                    .map(Json::Float)
+                    .collect(),
+            );
+        }
+    });
+    Scene::parse(&turned, None).unwrap().validate().unwrap();
+}
+
+/// Rung Y.2's pass line: a contact refused by name, each at its field's
+/// path with the words that say why: a pair not in the four (a face's
+/// point and an edge in a bore); two guides on one body; a guide missing
+/// (not on its body, or a name two patches share) or not the kind its side
+/// needs (a bore as `guide_a`, a cylinder as `guide_b`); a body
+/// not of the scene; a bore and a cylinder whose axes are not parallel at
+/// the pose (as written, and through a body's turn) or whose clearance is
+/// not positive (a pin as wide as its bore, and wider); a partial bore; a
+/// duplicate name; a `mu` past `MU` or null; a field the format does not
+/// list.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the table of refusals, one row a case, read down"
+)]
+fn a_contact_is_refused_by_name() {
+    use involve_scene::validate::{AXES_PARALLEL, CLEARANCE, MU};
+    let at_c = |i: usize, name: &str, k: &str| format!("scenario.contacts[{i}]({name}).{k}");
+    // a pair not in the four: each side's kind is one its side takes, but not together
+    let four = "one of the four pairs: a point on a face, a cylinder on a face, a cylinder in a \
+                bore, an edge on a face";
+    let msg = refused_text(
+        &touch(|d| {
+            *at(d, &under(&contact(1), &["body_a"])) = j("\"Plunger\"");
+            *at(d, &under(&contact(1), &["guide_a"])) = j("\"end\"");
+        }),
+        &at_c(1, "pin_in_bore", "guide_b"),
+        four,
+    );
+    assert!(
+        msg.contains("found a face in a bore, a pair not in the four"),
+        "{msg}"
+    );
+    let msg = refused_text(
+        &touch(|d| {
+            *at(d, &under(&contact(1), &["body_a"])) = j("\"Plunger\"");
+            *at(d, &under(&contact(1), &["guide_a"])) = j("\"nose\"");
+        }),
+        &at_c(1, "pin_in_bore", "guide_b"),
+        four,
+    );
+    assert!(msg.contains("found an edge in a bore"), "{msg}");
+    // two guides on one body
+    let msg = refused_text(
+        &touch(|d| {
+            *at(d, &under(&contact(3), &["body_b"])) = j("\"Plunger\"");
+        }),
+        &at_c(3, "end_on_side", "body_b"),
+        "a body other than body_a: a contact's two guides are on two bodies",
+    );
+    assert!(msg.contains("found \"Plunger\", body_a too"), "{msg}");
+    // a body not of the scene, on either side
+    for key in ["body_a", "body_b"] {
+        refused_text(
+            &touch_set(0, key, "\"Nowhere\""),
+            &at_c(0, "tip_on_top", key),
+            "the name of a body of the scene",
+        );
+    }
+    // a guide missing: not on its body (the guides it has named), or not given
+    let msg = refused_text(
+        &touch_set(0, "guide_b", "\"bottom\""),
+        &at_c(0, "tip_on_top", "guide_b"),
+        "the name of a guide on body Block",
+    );
+    assert!(
+        msg.contains("found \"bottom\" (body Block's named guides: top (face), side (face))"),
+        "{msg}"
+    );
+    refused_text(
+        &touch_set(0, "guide_a", "\"top\""),
+        &at_c(0, "tip_on_top", "guide_a"),
+        "the name of a guide on body Lever",
+    );
+    refused_text(
+        &touch(|d| without(at(d, &contact(0)), "guide_a")),
+        &at_c(0, "tip_on_top", "guide_a"),
+        "a string",
+    );
+    // a name two patches of the body share
+    let msg = refused_text(
+        &touch(|d| {
+            *at(d, &["bodies", "2", "guides", "1", "name"]) = j("\"top\"");
+        }),
+        &at_c(0, "tip_on_top", "guide_b"),
+        "the name of one guide of its body: a contact's point is found on one patch",
+    );
+    assert!(msg.contains("the name of 2 guides on body Block"), "{msg}");
+    // a guide not the kind its side needs
+    let msg = refused_text(
+        &touch(|d| {
+            *at(d, &under(&contact(1), &["body_a"])) = j("\"Frame\"");
+            *at(d, &under(&contact(1), &["guide_a"])) = j("\"bore\"");
+            *at(d, &under(&contact(1), &["body_b"])) = j("\"Block\"");
+            *at(d, &under(&contact(1), &["guide_b"])) = j("\"top\"");
+        }),
+        &at_c(1, "pin_in_bore", "guide_a"),
+        "a `face` (its `point`), a `cylinder` or an `edge`: the convex side of a contact",
+    );
+    assert!(msg.contains("found \"bore\", a bore guide"), "{msg}");
+    let msg = refused_text(
+        &touch(|d| {
+            *at(d, &under(&contact(1), &["guide_b"])) = j("\"post\"");
+        }),
+        &at_c(1, "pin_in_bore", "guide_b"),
+        "a `face` or a `bore`: the surface a contact's `guide_a` meets",
+    );
+    assert!(msg.contains("found \"post\", a cylinder guide"), "{msg}");
+    // the bore and its cylinder not parallel: as written, and through the pin's body's turn
+    let msg = refused_text(
+        &touch(|d| {
+            *at(d, &["bodies", "3", "guides", "0", "axis"]) = j("[0, 1e-9, 1]");
+        }),
+        &at_c(1, "pin_in_bore", "guide_b"),
+        &AXES_PARALLEL.expected(),
+    );
+    assert!(msg.contains("the sine between them 1e-09"), "{msg}");
+    let q = std::f64::consts::FRAC_PI_4;
+    refused_text(
+        &touch(|d| {
+            *at(d, &["bodies", "3", "quaternion"]) = Json::Array(
+                [q.sin(), 0.0, 0.0, q.cos()]
+                    .into_iter()
+                    .map(Json::Float)
+                    .collect(),
+            );
+        }),
+        &at_c(1, "pin_in_bore", "guide_b"),
+        &AXES_PARALLEL.expected(),
+    );
+    // the clearance not positive: as wide as its bore, and wider; at CLEARANCE's edge it reads
+    for r in ["0.003", "0.0035"] {
+        let msg = refused_text(
+            &touch(|d| {
+                *at(d, &["bodies", "3", "guides", "0", "radius"]) = j(r);
+            }),
+            &at_c(1, "pin_in_bore", "guide_b"),
+            &CLEARANCE.expected(),
+        );
+        assert!(
+            msg.contains(&format!("on a cylinder of radius {r} m")),
+            "{msg}"
+        );
+    }
+    let edge = touch(|d| {
+        *at(d, &["bodies", "0", "guides", "1", "radius"]) =
+            Json::Float(0.0025 + 2.0 * CLEARANCE.lo);
+    });
+    Scene::parse(&edge, None).unwrap().validate().unwrap();
+    // a partial bore
+    let msg = refused_text(
+        &touch(|d| {
+            *at(d, &["bodies", "0", "guides", "1", "a1"]) = j("3");
+        }),
+        &at_c(1, "pin_in_bore", "guide_b"),
+        "a full-turn bore (a1 - a0 >= 2 pi)",
+    );
+    assert!(
+        msg.contains("found a bore over 3.0 rad (a0 0.0, a1 3.0)"),
+        "{msg}"
+    );
+    // a duplicate name
+    let msg = refused_text(
+        &touch_set(2, "name", "\"tip_on_top\""),
+        "scenario.contacts[2](tip_on_top).name",
+        "a name unique among the contacts",
+    );
+    assert!(msg.contains("a second time"), "{msg}");
+    // mu past MU, below it, and null
+    refused_text(
+        &touch_set(0, "mu", "-0.1"),
+        &at_c(0, "tip_on_top", "mu"),
+        &MU.expected(),
+    );
+    refused_text(
+        &touch_set(0, "mu", "1000"),
+        &at_c(0, "tip_on_top", "mu"),
+        &MU.expected(),
+    );
+    refused_text(
+        &touch_set(0, "mu", "null"),
+        &at_c(0, "tip_on_top", "mu"),
+        "a value, or the field left out",
+    );
+    // a field the format does not list, and a contact that is no object
+    let msg = refused_text(
+        &touch_set(0, "restitution", "0.5"),
+        &at_c(0, "tip_on_top", "restitution"),
+        "one of contact's fields: name, body_a, guide_a, body_b, guide_b, mu",
+    );
+    assert!(
+        msg.contains("a field the format's contact does not have"),
+        "{msg}"
+    );
+    refused_text(
+        &touch(|d| *at(d, &["scenario", "contacts"]) = j("[3]")),
+        "scenario.contacts[0]",
+        "an object (a contact",
+    );
+    refused_text(
+        &touch(|d| *at(d, &["scenario", "contacts"]) = j("{}")),
+        "scenario.contacts",
+        "a list of contacts",
+    );
+}

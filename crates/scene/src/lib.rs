@@ -5,8 +5,9 @@
 //! segment ([`TWIST_SCENE_VERSION`], rung J.1), 7 for one with a runner
 //! or a `bears_on` ([`RUNNER_SCENE_VERSION`], rung K.2), 8 for one with a
 //! coupling ([`COUPLING_SCENE_VERSION`], rung U.2), 9 for one with a pin
-//! or a slot ([`LOOP_SCENE_VERSION`], rung W.2) and 10 for one with a screw
-//! or a joint spring ([`SCREW_SCENE_VERSION`], rung X.2), byte for byte as the
+//! or a slot ([`LOOP_SCENE_VERSION`], rung W.2), 10 for one with a screw
+//! or a joint spring ([`SCREW_SCENE_VERSION`], rung X.2) and 11 for one with
+//! a contact ([`CONTACT_SCENE_VERSION`], rung Y.2), byte for byte as the
 //! Python writer does (the Python engine's `involve/scene.py`, `Scene.save`); STL
 //! meshes as the Python engine loads them; guides as data.  Rung R.1 of
 //! phase R's specification (CHANGELOG.md).
@@ -56,13 +57,14 @@ pub mod validate;
 pub use error::SceneError;
 pub use members::{MemberSource, Members};
 pub use model::{
-    Acknowledged, Body, Cable, CablePretension, Drive, DriveKind, Friction, Hand, KINDS, Kind,
-    Load, MODES, Mode, MotorCurrent, Scenario, Scene, SolverSettings, Stop, absolute,
+    Acknowledged, Body, CONTACT_PAIRS, Cable, CablePretension, Contact, ContactPair, Drive,
+    DriveKind, Friction, Hand, KINDS, Kind, Load, MODES, Mode, MotorCurrent, Scenario, Scene,
+    SolverSettings, Stop, absolute,
 };
 pub use normalize::{
-    APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, COUPLING_SCENE_VERSION, LOOP_SCENE_VERSION,
-    READ_VERSIONS, RUNNER_SCENE_VERSION, SCENE_VERSION, SCREW_SCENE_VERSION, SPRING_SCENE_VERSION,
-    TENDON_SCENE_VERSION, TWIST_SCENE_VERSION, read_versions_words,
+    APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, CONTACT_SCENE_VERSION, COUPLING_SCENE_VERSION,
+    LOOP_SCENE_VERSION, READ_VERSIONS, RUNNER_SCENE_VERSION, SCENE_VERSION, SCREW_SCENE_VERSION,
+    SPRING_SCENE_VERSION, TENDON_SCENE_VERSION, TWIST_SCENE_VERSION, read_versions_words,
 };
 pub use read::is_color;
 pub use stl::{Mesh, StlError, load_stl, load_stl_valid, read_stl, read_stl_valid};

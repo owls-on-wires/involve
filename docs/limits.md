@@ -30,7 +30,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | TURNS | turns >= 0 and <= 10000 | `tendons.cables[].nodes[].turns`, `tendons.springs[].turns` |
 | WOUND | a wound angle >= 0 and <= 10000 rad | `tendons.cables[].nodes[].wound` |
 | ANGLE | an angle >= -10000 and <= 10000 rad | `tendons.cables[].nodes[].anchor`, `tendons.springs[].rest`, `tendons.springs[].max_deflection` |
-| MU | a friction coefficient >= 0 and <= 100 | `friction`, `tendons.joints[].mu` |
+| MU | a friction coefficient >= 0 and <= 100 | `friction`, `scenario.contacts[].mu`, `tendons.joints[].mu` |
 | DRAG | a drag >= 0 and <= 1e6 N or N m | `tendons.joints[].drag` |
 | STEP | a step >= 1e-7 and <= 1 s | `solver.substep`, `solver.step`, `tendons.settings.step` |
 | DURATION | a duration > 0 and <= 3600 s | `scenario.duration` |
@@ -72,6 +72,8 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | JOINT_STIFFNESS | a joint spring's stiffness >= 0 and <= 1e9 N m/rad or N/m | `tendons.springs[].stiffness` |
 | JOINT_DAMPING | a joint spring's damping >= 0 and <= 1e6 N m s/rad or N s/m | `tendons.springs[].damping` |
 | JOINT_PRELOAD | a joint spring's preload >= -1e7 and <= 1e7 N m or N | `tendons.springs[].preload` |
+| AXES_PARALLEL | the sine of the angle between a contact's pin and its bore >= 0 and <= 1e-12 | `scenario.contacts[].guide_b` |
+| CLEARANCE | a pin's clearance in its bore (the bore's radius less the pin's) > 1e-12 and <= 1000 m | `scenario.contacts[].guide_b` |
 
 ## scene_rules
 
@@ -83,8 +85,8 @@ The file formats' versions read and written.  Each key is an object: `value`, `u
 
 | Key | Value | Unit | What |
 |---|---|---|---|
-| `scene_read` | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
-| `scene_written` | 3 |  | the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` and no spring as; a spring raises it to `crates/scene/src/normalize.rs: SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/normalize.rs: APPEARANCE_SCENE_VERSION`, a node's `twist` to `crates/scene/src/normalize.rs: TWIST_SCENE_VERSION`, a `runner` or a `bears_on` to `crates/scene/src/normalize.rs: RUNNER_SCENE_VERSION`, a coupling (`tendons.couplings`) to `crates/scene/src/normalize.rs: COUPLING_SCENE_VERSION`, a pin or a slot (`tendons.pins`, `tendons.slots`) to `crates/scene/src/normalize.rs: LOOP_SCENE_VERSION`, and a screw (a body of kind `screw`) or a joint spring (a `tendons.springs` entry with `joint`) to the newest of `scene_read`. `involve pack` and `involve run` keep the version the file states |
+| `scene_read` | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
+| `scene_written` | 3 |  | the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` and no spring as; a spring raises it to `crates/scene/src/normalize.rs: SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/normalize.rs: APPEARANCE_SCENE_VERSION`, a node's `twist` to `crates/scene/src/normalize.rs: TWIST_SCENE_VERSION`, a `runner` or a `bears_on` to `crates/scene/src/normalize.rs: RUNNER_SCENE_VERSION`, a coupling (`tendons.couplings`) to `crates/scene/src/normalize.rs: COUPLING_SCENE_VERSION`, a pin or a slot (`tendons.pins`, `tendons.slots`) to `crates/scene/src/normalize.rs: LOOP_SCENE_VERSION`, a screw (a body of kind `screw`) or a joint spring (a `tendons.springs` entry with `joint`) to `crates/scene/src/normalize.rs: SCREW_SCENE_VERSION`, and a contact (`scenario.contacts`) to the newest of `scene_read`. `involve pack` and `involve run` keep the version the file states |
 | `scene_written_without_tendons` | 2 |  | the version `Scene::to_json` writes a scene without `tendons` as |
 | `container` | 1 |  | the .iscene and .isim manifest's version (involve.json); a newer one is refused by name |
 | `trajectory` | 1 |  | trajectory.npz's `involve_trajectory` version |
