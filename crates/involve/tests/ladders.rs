@@ -15909,10 +15909,17 @@ const PUSH_START: &str = "the push from rest without friction: at h / 2 and h / 
 /// 9 ms at h and 18 ms at h / 2, and once it has died at both steps its
 /// energy is lost at both: the loss does not shrink with the step (B0, the
 /// bound's model's step-free part), as `L5/push_mu0`'s ringing is past first
-/// order over its window.  The walk's out-of-bound frames start at 0.1275 s
-/// (the insertion's crest at 0.0945 s), its share 5.76 of the bound; before
-/// the crest the friction's booking on both faces (`slide`) is judged at
-/// every frame.  The retention's crest, at 0.37 s, rings the same way.
+/// order over its window.  The walk's first out-of-bound frame is at 0.102 s
+/// and its worst at 0.1275 s, a share of 5.76 of the bound (Y.4's verifier's
+/// note 1: Y.4 quoted the worst as the first); the window opens at the
+/// insertion's quasi-static crest, its push over its rate (`4.6425 / 50` =
+/// 0.0929 s).  Before it, the friction's booking on both faces (`slide`) is
+/// judged at every frame.  The retention's crest, at 0.37 s, rings the same
+/// way.  The retention's approach, inside the window, is not judged by the
+/// walk (Y.4's verifier's note 2); its friction's work is held at every step
+/// of the whole run by the record's dissipation (rung Y.5,
+/// `the_contact_cases_record` in `crates/tendon/src/solver/contact_tests.rs`:
+/// the work booked against Coulomb's `sum mu lam |v_slip| h`).
 const SNAP_RINGING: &str = "the snap-fit's tip, let go over the lip's edge, rings undamped at sqrt(k / m_t) = 2092 \
      rad/s, a mode the step damps past first order (w h = 0.105), so its energy is lost at every step";
 
