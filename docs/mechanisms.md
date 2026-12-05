@@ -70,9 +70,9 @@ each hinge carries, which is what its row asks.
 | a toggle clamp, its force growing as the links straighten | none | `toggle_clamp` | runs |
 | a lead screw lifting a load, and the torque it takes | none | `screw_lift` | runs |
 | a lead screw that holds its load with no torque, or slips, by its lead against its thread's friction | none | `screw_lock` | runs |
-| a lid on a torsion spring, resting where the spring holds its weight | the torsion spring | `torsion_lid` | waits for the torsion spring |
-| a living hinge: a printed flap bending on its thin web | the torsion spring | `living_hinge` | waits for the torsion spring |
-| a lid released on its torsion spring, swinging to rest under its damper | the torsion spring | `torsion_swing` | waits for the torsion spring |
+| a lid on a torsion spring, resting where the spring holds its weight | none | `torsion_lid` | runs |
+| a living hinge: a printed flap bending on its thin web | none | `living_hinge` | runs |
+| a lid released on its torsion spring, swinging to rest under its damper | none | `torsion_swing` | runs |
 | a lever's round tip pressing on a block that slides under it, its friction dragging the block | contact between patches | `lever_block` | waits for contact between patches |
 | a pin in a slot with play: the travel lost when the drive reverses | contact between patches | `pin_slot` | waits for contact between patches |
 | a latch hook catching a bar: it holds the bar's pull with no effort, and takes a torque to open | contact between patches | `latch_hook` | waits for contact between patches |

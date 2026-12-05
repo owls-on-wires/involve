@@ -226,6 +226,22 @@ pub struct SpringEval {
     pub kk: f64,
 }
 
+/// One joint spring at an evaluation (rung X.4, 1.14.0's item 2;
+/// [`crate::model::JointSpring`]): its coordinate, its moment and its
+/// damper's part of it, and its stiffness at the step, dM/dq = k + c / h.
+#[derive(Clone, Debug)]
+pub struct JointSpringEval {
+    /// Its body's coordinate q (rad, or m on a slide or a screw).
+    pub q: f64,
+    /// Its moment M = k (q - q0) + c dq/dt (N m, or N), positive wound
+    /// past its rest toward +q; the joint feels -M.
+    pub m: f64,
+    /// Its damper's part of M.
+    pub damp: f64,
+    /// dM/dq at the step.
+    pub kk: f64,
+}
+
 /// Everything at one evaluation (`_evaluate`'s dict, and what `_system`
 /// adds).
 #[derive(Clone, Debug)]
@@ -279,6 +295,9 @@ pub struct Eval {
     pub f3: Vec<V3>,
     /// Every spring at the evaluation (rung E.2), the scene's order.
     pub springs: Vec<SpringEval>,
+    /// Every joint spring at the evaluation (rung X.4), the model's order;
+    /// empty without one.
+    pub jsprings: Vec<JointSpringEval>,
     /// The step's end values the evaluation was made at.
     pub v1: Vec<f64>,
     /// The coordinates.
@@ -1853,6 +1872,30 @@ impl Solver {
                 });
             }
         }
+        // The joint springs (rung X.4, 1.14.0's item 2; `model::JointSpring`): the point spring's
+        // law on a body's own coordinate, M = k (q - q0) + c dq/dt, its rate the coordinate's
+        // change over the step as the point spring's length's is (none at the lay's evaluation),
+        // so its generalised force -M on that coordinate alone (G = e_dof) and its stiffness at
+        // the step k + c / h on kqq's diagonal; its elastic energy k (q - q0)^2 / 2 in u, its
+        // damper's work booked in `commit`.  On a screw it is a force along the axis, which the
+        // thread's normal force reads below.  A scene without one runs none of this: its bits are
+        // what they were.
+        let mut jsprings = Vec::with_capacity(md.joint_springs.len());
+        for js in &md.joint_springs {
+            let i = js.dof;
+            let q = q1[i];
+            let (damp, kk) = if first {
+                (0.0, js.k)
+            } else {
+                (js.c * (q - self.q[i]) / h, js.k + js.c / h)
+            };
+            let x = q - js.q0;
+            let m = js.k * x + damp;
+            qc[i] -= m;
+            kqq[i * nq + i] -= kk;
+            u += js.k * x * x / 2.0;
+            jsprings.push(JointSpringEval { q, m, damp, kk });
+        }
         let (qe, dqv, qm, dqq) = self.q_ext(q1, v1, t1, &joints);
         for i in 0..nq {
             kqq[i * nq + i] += dqq[i];
@@ -1901,7 +1944,15 @@ impl Solver {
                 // and the friction rows' own forces (X.0's question d).
                 let ax = b.frame.axis;
                 let ftot = self.add_loads(fr.body, add(f3[fr.body], scale(b.mass, md.g)), t1);
-                let fz = dot(ftot, ax);
+                // a joint spring on the screw (rung X.4) pushes along its axis, -M: an axial
+                // force, so it enters N through F_z as well as through Q (X.0-derive section e:
+                // M cos(lambda) in N in all)
+                let mut fz = dot(ftot, ax);
+                for (js, je) in md.joint_springs.iter().zip(&jsprings) {
+                    if js.axial && js.body == fr.body {
+                        fz -= je.m;
+                    }
+                }
                 let qd = qc[bdof] + qe[bdof] + qm[bdof];
                 let acc = (v1[bdof] - self.v[bdof]) / h;
                 let n = th.normal(acc, fz, qd);
@@ -1958,6 +2009,13 @@ impl Solver {
                         }
                         for a in 0..nq {
                             dnf[i * w + a] += cc * se.kk * se.g[a];
+                        }
+                    }
+                    // a joint spring on the screw (rung X.4): dF_z = -(k + c / h) dq on its own
+                    // coordinate
+                    for (js, je) in md.joint_springs.iter().zip(&jsprings) {
+                        if js.axial && js.body == fr.body {
+                            dnf[i * w + js.dof] -= cz * je.kk;
                         }
                     }
                 }
@@ -2079,6 +2137,7 @@ impl Solver {
             u,
             f3,
             springs,
+            jsprings,
             v1: v1.to_vec(),
             q1: q1.to_vec(),
             s1: s1.to_vec(),
@@ -4371,6 +4430,10 @@ impl Solver {
         for (se, lc) in ev.springs.iter().zip(&self.spring_len) {
             self.e_damp += se.damp * (se.len - lc);
         }
+        // the joint springs' dampers (rung X.4): c dq / h times dq, each never negative
+        for (js, je) in self.model.joint_springs.iter().zip(&ev.jsprings) {
+            self.e_damp += je.damp * dq[js.dof];
+        }
         let nfr = self.model.fric.len();
         if nfr > 0 {
             let terms: Vec<f64> = (0..nfr)
@@ -5180,6 +5243,7 @@ fn empty_eval() -> Eval {
         u: 0.0,
         f3: Vec::new(),
         springs: Vec::new(),
+        jsprings: Vec::new(),
         v1: Vec::new(),
         q1: Vec::new(),
         s1: Vec::new(),
@@ -8160,16 +8224,34 @@ mod tests {
     /// given, and held from above by a point spring of `spring` N/m along
     /// its axis where given (its point on the axis, so its line never
     /// turns); a cord between two fixed posts, the tendon mode's one cable.
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "the derivation's quantities, named as in the doc"
-    )]
     fn screwed(
         mu: f64,
         flank: f64,
         hand: &str,
         motor: Option<(f64, f64, f64)>,
         spring: Option<f64>,
+    ) -> Solver {
+        let springs = spring.map_or(String::new(), |k| {
+            format!(
+                r#", "springs": [{{"name": "hold", "body_a": "Nut", "point_a": [0, 0, 0],
+                                  "point_b": [0, 0, 0.3], "stiffness": {k}}}]"#
+            )
+        });
+        screwed_with(mu, flank, hand, motor, &springs)
+    }
+
+    /// [`screwed`] with its `tendons` section's springs as given (`, "springs":
+    /// [...]`, or nothing): a joint spring on the nut's travel (rung X.4).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn screwed_with(
+        mu: f64,
+        flank: f64,
+        hand: &str,
+        motor: Option<(f64, f64, f64)>,
+        springs: &str,
     ) -> Solver {
         let (m, i, p, r, g) = SCREW;
         let joints = if mu > 0.0 {
@@ -8183,12 +8265,6 @@ mod tests {
             format!(
                 r#""drives": [{{"body": "Nut", "type": "motor", "stall_torque": {ts},
                                "noload_speed": {w0}, "duty": [[0, {u}], [1, {u}]]}}],"#
-            )
-        });
-        let springs = spring.map_or(String::new(), |k| {
-            format!(
-                r#", "springs": [{{"name": "hold", "body_a": "Nut", "point_a": [0, 0, 0],
-                                  "point_b": [0, 0, 0.3], "stiffness": {k}}}]"#
             )
         });
         let text = format!(
@@ -8463,5 +8539,335 @@ mod tests {
             (dnf - fd).abs() <= 1e-6 * want,
             "the bound's q-column {dnf} against its difference {fd}"
         );
+    }
+
+    /// The joint springs' unit tests' body (rung X.4): its mass m (kg), its
+    /// centre of mass's distance c from its axis (m), and its inertia about
+    /// the axis through its centre of mass (kg m^2).
+    const ARM: (f64, f64, f64) = (0.5, 0.1, 2e-4);
+
+    /// `Arm`, a body of `kind` (its kind's fields as given: a screw's pitch
+    /// and hand) at (0, 0, 0.1) with its axis up, of the [`ARM`] constants,
+    /// its centre of mass along x, on the joint spring of `spring`'s fields
+    /// (`"name"` and `"joint"` added); no gravity, so the spring is the only
+    /// force on its coordinate; a slack cord between two fixed posts, the
+    /// tendon mode's one cable, which carries nothing.
+    fn jointed(kind: &str, spring: &str) -> Solver {
+        let (m, c, i) = ARM;
+        let text = format!(
+            r#"{{"involve_scene": 10,
+             "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                        {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
+                        {{"name": "Arm", {kind}, "position": [0, 0, 0.1], "axis": [0, 0, 1],
+                          "mass": {m}, "com": [{c}, 0, 0],
+                          "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, {i}]]}}],
+             "scenario": {{"gravity": [0, 0, 0], "duration": 1}},
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+                         "springs": [{{"name": "js", "joint": "Arm", {spring}}}]}}}}"#
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        sc.validate().unwrap();
+        let sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+        assert_eq!(sol.model.ns, 0, "no material coordinate: x = (v)");
+        assert_eq!(sol.model.fric.len(), 0, "no friction row");
+        sol
+    }
+
+    /// The three joints a joint spring is on (rung X.4), each with its
+    /// spring's (k, c, preload) and the generalised mass derived from the
+    /// [`ARM`] constants: a hinge's I + m c^2 (N m/rad and N m s/rad), a
+    /// slide's m (N/m and N s/m), a screw's m + (I + m c^2) (2 pi / p)^2 on
+    /// its travel (N/m and N s/m; p = 2 mm).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn three_joints() -> [(&'static str, String, [f64; 3], f64); 3] {
+        let (m, c, i) = ARM;
+        let p = 0.002;
+        let k = 2.0 * std::f64::consts::PI / p;
+        [
+            (
+                "hinge",
+                r#""kind": "hinge""#.to_owned(),
+                [0.2, 0.002, -0.24],
+                i + m * c * c,
+            ),
+            (
+                "slide",
+                r#""kind": "slide""#.to_owned(),
+                [500.0, 2.0, 3.0],
+                m,
+            ),
+            (
+                "screw",
+                format!(r#""kind": "screw", "pitch": {p}, "hand": "right""#),
+                [500.0, 2.0, 3.0],
+                m + (i + m * c * c) * k * k,
+            ),
+        ]
+    }
+
+    /// Rung X.4 (1.14.0's item 2, X.0-derive section e): on a hinge, a slide
+    /// and a screw, the joint spring at a step's end is its law, each figure
+    /// from the scene's constants: with the body at q, moving at v0, solved
+    /// at v1 (q1 = q + h v1),
+    ///
+    /// - its rest q0 = -preload / k (its moment at the pose, k (0 - q0), the
+    ///   preload);
+    /// - its moment M = k (q1 - q0) + c (q1 - q) / h, its stiffness at the
+    ///   step dM/dq = k + c / h;
+    /// - its stored energy, `elastic`'s, k (q1 - q0)^2 / 2 (the slack cord's
+    ///   none);
+    /// - the momentum row `M_g` (v1 - v0) / h + M, `M_g` the joint's
+    ///   generalised mass, and its column on the rate `M_g` / h + h k + c, held
+    ///   to the row's central difference.
+    #[test]
+    fn a_joint_springs_moment_energy_and_stiffness_are_its_law_on_each_joint() {
+        for (what, kind, [k, c, preload], gm) in three_joints() {
+            let mut sol = jointed(
+                &kind,
+                &format!(r#""stiffness": {k}, "damping": {c}, "preload": {preload}"#),
+            );
+            let h = sol.model.h;
+            let js = &sol.model.joint_springs[0];
+            let q0 = -preload / k;
+            assert!(
+                (js.q0 - q0).abs() <= 4.0 * f64::EPSILON * q0.abs(),
+                "{what}: q0 {} against -preload / k {q0}",
+                js.q0
+            );
+            assert!(
+                (k * (0.0 - js.q0) - preload).abs() <= 4.0 * f64::EPSILON * preload.abs(),
+                "{what}: its moment at the pose is its preload"
+            );
+            assert!(
+                (sol.model.m[0] - gm).abs() <= 1e-12 * gm,
+                "{what}: the generalised mass {} against {gm}",
+                sol.model.m[0]
+            );
+            let (q, v0, v1) = (0.01, 0.2, 0.3);
+            sol.q[0] = q;
+            sol.v[0] = v0;
+            let ctx = slide_ctx(h);
+            let (r, jm, ev) = sol.system(&[v1], &ctx).unwrap();
+            let q1 = q + h * v1;
+            let mm = k * (q1 - q0) + c * (q1 - q) / h;
+            let je = &ev.jsprings[0];
+            assert!(
+                je.q.to_bits() == q1.to_bits(),
+                "{what}: its coordinate {} against {q1}",
+                je.q
+            );
+            assert!(
+                (je.m - mm).abs() <= 1e-12 * mm.abs(),
+                "{what}: M {} against {mm}",
+                je.m
+            );
+            assert!(
+                (je.damp - c * (q1 - q) / h).abs() <= 1e-12 * je.damp.abs(),
+                "{what}: its damper's part {}",
+                je.damp
+            );
+            assert!(
+                (je.kk - (k + c / h)).abs() <= 1e-12 * je.kk,
+                "{what}: dM/dq {} against k + c / h",
+                je.kk
+            );
+            let u = k * (q1 - q0) * (q1 - q0) / 2.0;
+            assert!(
+                (ev.u - u).abs() <= 1e-12 * u,
+                "{what}: elastic {} against k (q - q0)^2 / 2 = {u}",
+                ev.u
+            );
+            let row = gm * (v1 - v0) / h + mm;
+            assert!(
+                (r[0] - row).abs() <= 1e-9 * row.abs(),
+                "{what}: the row {} against {row}",
+                r[0]
+            );
+            let col = gm / h + h * k + c;
+            assert!(
+                (jm[0] - col).abs() <= 1e-12 * col,
+                "{what}: the column {} against M_g / h + h k + c = {col}",
+                jm[0]
+            );
+            let dv = 1e-6;
+            let fd = (sol.system(&[v1 + dv], &ctx).unwrap().0[0]
+                - sol.system(&[v1 - dv], &ctx).unwrap().0[0])
+                / (2.0 * dv);
+            assert!(
+                (fd - col).abs() <= 1e-6 * col,
+                "{what}: the row's difference {fd} against its column {col}"
+            );
+            println!("{what}: q0 {q0:e}, M {mm:e}, elastic {u:e}, column {col:e}");
+        }
+    }
+
+    /// Rung X.4: a joint spring's rest is its `rest` as given, or minus its
+    /// `preload` over its stiffness (the default preload 0: laid at rest), and
+    /// a pure damper's (k = 0) is never read: 0, its moment c dq/dt alone.
+    #[test]
+    fn a_joint_springs_rest_is_its_rest_or_minus_its_preload_over_k() {
+        for (lay, want) in [
+            (r#""stiffness": 0.2, "rest": 1.2"#, 1.2),
+            (r#""stiffness": 0.2, "preload": -0.24"#, -(-0.24) / 0.2),
+            (r#""stiffness": 0.2"#, 0.0),
+            (r#""stiffness": 0, "damping": 0.002"#, 0.0),
+        ] {
+            let mut sol = jointed(r#""kind": "hinge""#, lay);
+            let js = sol.model.joint_springs[0].clone();
+            assert!(
+                (js.q0 - want).abs() <= 4.0 * f64::EPSILON,
+                "{lay}: q0 {} against {want}",
+                js.q0
+            );
+            let h = sol.model.h;
+            let (_, _, ev) = sol.system(&[0.5], &slide_ctx(h)).unwrap();
+            let je = &ev.jsprings[0];
+            let (k, c) = (js.k, js.c);
+            let want = k * (h * 0.5 - js.q0) + c * 0.5;
+            assert!(
+                (je.m - want).abs() <= 1e-12 * want.abs().max(1e-300),
+                "{lay}: M {} against {want}",
+                je.m
+            );
+        }
+    }
+
+    /// Rung X.4: a joint spring's damper does c dq^2 / h of work a step,
+    /// booked in `damp`, and the step's energy record closes on backward
+    /// Euler's own loss: with no force but the spring's, `M_g` (v1 - v0) = -h
+    /// (k x1 + c v1) (x the coordinate less q0, its step h v1), so (kinetic +
+    /// elastic) falls by h c v1^2 + `M_g` dv^2 / 2 + k dx^2 / 2 a step, the
+    /// damper's work and the method's, and the balance is the method's part.
+    /// From rest at the pose on each joint, launched at v0, one step.
+    #[test]
+    fn a_joint_springs_damper_books_its_work_a_step() {
+        for (what, kind, [k, c, preload], gm) in three_joints() {
+            let mut sol = jointed(
+                &kind,
+                &format!(r#""stiffness": {k}, "damping": {c}, "preload": {preload}"#),
+            );
+            let h = sol.model.h;
+            let tol = sol.model.newton_tol;
+            // launched at 0.3 rad/s of its turn: a screw at 0.3 m/s would hold M_g v / h = 1.5e8 N
+            // in its momentum row, whose rounding (an ulp 3e-8 N) is over newton_tol (rung X.4's
+            // first run halved 254 times there; the report's documented limit)
+            let v0 = sol.model.bodies[2].turn().map_or(0.3, |turn| 0.3 / turn);
+            sol.v[0] = v0;
+            sol.e0 = sol.kinetic() + sol.last.u;
+            sol.step(h, h, 0).unwrap();
+            assert_eq!(sol.counters.halvings, 0, "{what}: one step, never halved");
+            let dq = sol.q[0];
+            let want = c * dq * dq / h;
+            assert!(want > 0.0, "{what}: the damper did work");
+            assert!(
+                (sol.e_damp - want).abs() <= 1e-12 * want,
+                "{what}: damp {} against c dq^2 / h = {want}",
+                sol.e_damp
+            );
+            let [e_in, _, damp, _, kin, el, _, balance] = sol.energy();
+            assert!(e_in == 0.0, "{what}: nothing put in");
+            assert!(damp.to_bits() == sol.e_damp.to_bits());
+            let x1 = dq + preload / k;
+            assert!(
+                (el - k * x1 * x1 / 2.0).abs() <= 1e-12 * el,
+                "{what}: elastic {el}"
+            );
+            assert!(
+                (kin - gm * sol.v[0] * sol.v[0] / 2.0).abs() <= 1e-12 * kin,
+                "{what}: kinetic {kin}"
+            );
+            let method = gm * (sol.v[0] - v0).powi(2) / 2.0 + k * dq * dq / 2.0;
+            // the momentum row is solved to newton_tol (N or N m), its force's error times the
+            // step's move h v1 the energy's
+            let reach = 2.0 * tol * dq.abs() + 1e-12 * method;
+            assert!(
+                (balance - method).abs() <= reach,
+                "{what}: the balance {balance} against the method's loss {method} (within {reach})"
+            );
+            println!("{what}: damp {want:e} J, the method's {method:e} J, balance {balance:e} J");
+        }
+    }
+
+    /// Rung X.4 (X.0-derive section e): a joint spring on a screw is a force
+    /// along its axis, -M, so it enters the thread's normal force through `F_z`
+    /// as well as through Q: N = `N_0` + M cos(lambda) (-(-M) / cos(lambda) + (-M)
+    /// sin(lambda) tan(lambda)), `N_0` the thread's without it.  Held three ways
+    /// on `screw_lift`'s nut ([`SCREW`]) slipping up at v1 against its weight:
+    ///
+    /// - its bound is `mu` |`N_0` + k q1 cos(lambda)| / sin(lambda), from the
+    ///   constants;
+    /// - its evaluation (bound, its q-column, the row and its Jacobian) is the
+    ///   point spring's along the axis of the same stiffness laid at rest, to
+    ///   rounding: the same force on the same body;
+    /// - its q-column (`dnf`) is its central difference in q, and both `mu` k
+    ///   cos(lambda) / sin(lambda).
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn a_joint_spring_on_a_screw_enters_the_threads_normal_force_axially() {
+        let (m, i, _, r, g) = SCREW;
+        let (mu, ks) = (0.2, 500.0);
+        let lambda = lead_angle();
+        let (sl, cl, tl) = (lambda.sin(), lambda.cos(), lambda.tan());
+        let joint =
+            format!(r#", "springs": [{{"name": "hold", "joint": "Nut", "stiffness": {ks}}}]"#);
+        let mut js = screwed_with(mu, 0.0, "right", None, &joint);
+        let mut pt = screwed(mu, 0.0, "right", None, Some(ks));
+        let h = js.model.h;
+        let (q, v0, v1) = (0.01, 0.0, 0.05);
+        let at = |sol: &mut Solver, q: f64| {
+            sol.q[0] = q;
+            screw_system(sol, v0, v1, 0.0)
+        };
+        let (rj, jj, ej) = at(&mut js, q);
+        let q1 = q + h * v1;
+        let n0 = cl * (m - i / (r * r)) * (v1 - v0) / h + m * g / cl - m * g * sl * tl;
+        let n = n0 + ks * q1 * cl;
+        let want = mu * n.abs() / sl;
+        assert!(n > 0.0 && n0 > 0.0, "the thread presses: N > 0");
+        assert!(
+            (ej.nf[0] - want).abs() <= 1e-12 * want,
+            "the bound {} against mu |N_0 + M cos(lambda)| / sin(lambda) = {want}",
+            ej.nf[0]
+        );
+        let (rp, jp, ep) = at(&mut pt, q);
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1e-300);
+        assert!(close(ej.nf[0], ep.nf[0]), "{} {}", ej.nf[0], ep.nf[0]);
+        assert!(close(ej.dnf[0], ep.dnf[0]), "{} {}", ej.dnf[0], ep.dnf[0]);
+        assert!(
+            close(ej.dnfv[0], ep.dnfv[0]),
+            "{} {}",
+            ej.dnfv[0],
+            ep.dnfv[0]
+        );
+        for (a, b) in rj.iter().zip(&rp).chain(jj.iter().zip(&jp)) {
+            assert!(
+                close(*a, *b),
+                "the joint spring's system {a} against the point spring's {b}"
+            );
+        }
+        let dq = 1e-7;
+        let (.., up) = at(&mut js, q + dq);
+        let (.., down) = at(&mut js, q - dq);
+        let fd = (up.nf[0] - down.nf[0]) / (2.0 * dq);
+        let want = mu * ks * cl / sl;
+        assert!(
+            (fd - want).abs() <= 1e-6 * want,
+            "d bound / dq's difference {fd} against mu k cos(lambda) / sin(lambda) = {want}"
+        );
+        assert!(
+            (ej.dnf[0] - fd).abs() <= 1e-6 * want,
+            "the bound's q-column {} against its difference {fd}",
+            ej.dnf[0]
+        );
+        println!("the screw's N: {n0:e} N without, {n:e} N with the spring; d bound/dq {fd:e}");
     }
 }

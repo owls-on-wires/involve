@@ -825,28 +825,74 @@ fn couplings(
         .collect()
 }
 
-/// Rung X.2 (1.14.0): the scene reads a body of kind `screw` and a spring
-/// on a joint (`tendons.springs[]` naming `joint`), and the model refused a
-/// scene with either by name until the step had the screw's thread (rung
-/// X.3, which takes the screw) and the joint spring's row (rung X.4): a run
-/// of it would otherwise move a hinged lid as if no spring held it,
-/// silently.  The message names the field's path before ": expected", the
-/// form the reader's refusals take, so the ladder's `RED` rows
-/// (`crates/involve/tests/ladders.rs`), which read the path a refusal
-/// names, still name `.joint`.
-fn refuse_joint_springs(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
-    if let Some(x) = td.joint_springs.first() {
-        return Err(Error::Scene(format!(
-            "tendons.springs[{}]({}).joint: expected a spring between two points: the tendon \
-             mode reads a spring on a joint but has no row for it yet; found {:?} ({} joint \
-             spring(s))",
-            x.index,
-            x.name,
-            x.joint,
-            td.joint_springs.len()
-        )));
-    }
-    Ok(())
+/// A spring on a body's joint (rung X.4, 1.14.0's item 2; the scene's
+/// [`involve_scene::tendons::TendonJointSpring`]): on the body's own
+/// coordinate q (rad on a hinge or a driven hinge, m on a slide or a screw,
+/// relative to its parent in a chain, which is what the coordinate is), its
+/// moment or force is `M = k (q - q0) + c dq/dt`, positive wound past its rest
+/// toward +q, and the joint feels -M (X.0-derive section e; `MuJoCo`'s joint
+/// `stiffness`, `springref` and `damping`).  `dq/dt` is the coordinate's change
+/// over the step, as the point spring's length's is ([`crate::solver`]'s
+/// evaluation), so its stiffness at the step is k + c / h; its stored energy
+/// `k (q - q0)^2 / 2` is `elastic`'s and its damper's work `c dq^2 / h` a step
+/// `damp`'s.
+#[derive(Clone, Debug)]
+pub struct JointSpring {
+    /// The scene's name.
+    pub name: String,
+    /// The body whose joint it is on (its index).
+    pub body: usize,
+    /// That body's coordinate.
+    pub dof: usize,
+    /// Stiffness k (N m/rad on a hinge, N/m on a slide or a screw).
+    pub k: f64,
+    /// Damping c (N m s/rad, or N s/m).
+    pub c: f64,
+    /// Its rest q0 (rad or m): the scene's `rest`, or `-preload / k` (its
+    /// moment at the pose q = 0 is the preload, `k (0 - q0)`, as a point
+    /// spring's force at the lay is its preload); 0 on a pure damper (k = 0),
+    /// where it is never read.
+    pub q0: f64,
+    /// A screw's (rung X.3): its force is along the axis, so the thread's
+    /// normal force takes it as an axial force (X.0-derive section e).
+    pub axial: bool,
+}
+
+/// The joint springs of the scene (rung X.4), in the order `Tendons` holds
+/// them: each one's body by index and its rest resolved.  The reader has
+/// held its body to one with a joint coordinate, so a missing coordinate is
+/// refused here by name, never met.
+fn joint_springs(
+    td: &involve_scene::tendons::Tendons,
+    bodies: &[Body],
+) -> Result<Vec<JointSpring>, Error> {
+    td.joint_springs
+        .iter()
+        .map(|x| {
+            let b = bodies.iter().find(|b| b.name == x.joint);
+            let Some((b, dof)) = b.and_then(|b| Some((b, b.dof()?))) else {
+                return Err(Error::Scene(format!(
+                    "tendons.springs[{}]({}).joint: expected the name of a body with one joint                      coordinate; found {:?}",
+                    x.index, x.name, x.joint
+                )));
+            };
+            let q0 = match x.lay {
+                involve_scene::tendons::JointSpringLay::Rest(q0) => q0,
+                // a pure damper carries no preload (the reader refuses one) and has no rest
+                involve_scene::tendons::JointSpringLay::Preload(_) if x.stiffness == 0.0 => 0.0,
+                involve_scene::tendons::JointSpringLay::Preload(p) => -p / x.stiffness,
+            };
+            Ok(JointSpring {
+                name: x.name.clone(),
+                body: b.i,
+                dof,
+                k: x.stiffness,
+                c: x.damping,
+                q0,
+                axial: b.turn().is_some(),
+            })
+        })
+        .collect()
 }
 
 /// A screw's friction row from its `tendons.joints[]` entry (rung X.3,
@@ -1094,6 +1140,9 @@ pub struct Model {
     pub cables: Vec<Cable>,
     /// The springs (rung E.2), in the scene's order.
     pub springs: Vec<Spring>,
+    /// The springs on a joint (rung X.4), in the scene's order: empty for
+    /// a scene without one, whose step is as before.
+    pub joint_springs: Vec<JointSpring>,
     /// The couplings (rung U.3), in the scene's order: each one unknown of
     /// the step's coupling block, after the runner block; empty for a
     /// scene without one, whose step is as before.
@@ -1191,7 +1240,6 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
-        refuse_joint_springs(td)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -1788,6 +1836,7 @@ impl Model {
                 })
             })
             .collect::<Result<Vec<_>, Error>>()?;
+        let joint_springs = joint_springs(td, &bodies)?;
         let bears = bearings(&td.cables, &cables)?;
         // the pins and slots (rung W.3): compiled and checked at the scene's pose (a spatial loop,
         // a change point at rest, a redundant pin), and a mu on a joint one moves refused
@@ -1800,6 +1849,7 @@ impl Model {
         Ok(Model {
             bears,
             springs,
+            joint_springs,
             loops,
             couplings,
             lossy,
@@ -2093,15 +2143,14 @@ mod tests {
         );
     }
 
-    /// Rung X.2 (1.14.0): the scene reads a screw and a joint spring, and
-    /// the model refused each by name until the step had the screw's thread
-    /// (X.3, which takes the screw: the scene with a screw and no joint
-    /// spring builds) and the joint spring's row (X.4: refused by name, the
-    /// field's path before ": expected", as `RED` reads it, with a screw
-    /// beside it or a slide).  A lid on a hinge and a nut on a screw beside
-    /// it.
+    /// Rung X.4 (1.14.0's item 2): the model builds a joint spring on its
+    /// body's coordinate, its rest resolved (X.2 and X.3 refused it by name
+    /// until the step had its row): a lid's torsion spring by its rest, a
+    /// nut's (a screw's, axial; a slide's, not) by its preload, q0 = -preload
+    /// / k, after a point spring in the list.  A lid on a hinge and a nut on a
+    /// screw or a slide beside it.
     #[test]
-    fn a_joint_spring_is_refused_by_name_and_a_screw_builds() {
+    fn a_joint_spring_is_built_on_its_bodys_coordinate_with_its_rest() {
         let scene = |nut: &str, springs: &str| {
             let text = format!(
                 r#"{{"involve_scene": 10,
@@ -2126,36 +2175,30 @@ mod tests {
         let screw = r#""kind": "screw", "pitch": 0.002, "hand": "right""#;
         let slide = r#""kind": "slide""#;
         let torsion = r#"{"name": "torsion", "joint": "Lid", "stiffness": 0.2, "rest": 1.2}"#;
-        let refused = |sc: &involve_scene::Scene| match Model::new(sc, None) {
-            Err(crate::Error::Scene(msg)) => msg,
+        let built = |sc: &involve_scene::Scene| match Model::new(sc, None) {
+            Ok(m) => m,
             Err(e) => panic!("{e}"),
-            Ok(_) => panic!("built"),
         };
-        if let Err(e) = Model::new(&scene(screw, ""), None) {
-            panic!("{e}");
-        }
-        let msg = refused(&scene(screw, torsion));
-        assert!(
-            msg.starts_with("tendons.springs[0](torsion).joint: expected"),
-            "{msg}"
-        );
-        let msg = refused(&scene(slide, torsion));
-        assert!(
-            msg.starts_with(
-                "tendons.springs[0](torsion).joint: expected a spring between two points"
-            ) && msg.contains("found \"Lid\" (1 joint spring(s))"),
-            "{msg}"
-        );
-        // its place in the list: after a point spring, the second entry
+        assert!(built(&scene(screw, "")).joint_springs.is_empty());
         let point = r#"{"name": "pull", "body_a": "Nut", "point_a": [0, 0, 0],
                         "point_b": [0.2, 0, 0.1], "stiffness": 10}"#;
-        let msg = refused(&scene(slide, &format!("{point}, {torsion}")));
-        assert!(
-            msg.starts_with("tendons.springs[1](torsion).joint"),
-            "{msg}"
-        );
-        if let Err(e) = Model::new(&scene(slide, point), None) {
-            panic!("{e}");
+        let nut = r#"{"name": "nut", "joint": "Nut", "stiffness": 500, "preload": 3}"#;
+        for (kind, axial) in [(screw, true), (slide, false)] {
+            let m = built(&scene(kind, &format!("{point}, {torsion}, {nut}")));
+            assert_eq!(m.springs.len(), 1, "the point spring its own");
+            let [lid, on_nut] = &m.joint_springs[..] else {
+                panic!("two joint springs: {:?}", m.joint_springs);
+            };
+            assert_eq!(
+                (lid.name.as_str(), lid.body, lid.dof, lid.q0, lid.axial),
+                ("torsion", 1, m.bodies[1].dof().unwrap(), 1.2, false)
+            );
+            assert_eq!(
+                (on_nut.name.as_str(), on_nut.body, on_nut.dof),
+                ("nut", 2, m.bodies[2].dof().unwrap())
+            );
+            assert_eq!((on_nut.k, on_nut.c, on_nut.axial), (500.0, 0.0, axial));
+            assert!((on_nut.q0 - -3.0 / 500.0).abs() <= f64::EPSILON * 3.0 / 500.0);
         }
     }
 

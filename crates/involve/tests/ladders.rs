@@ -370,7 +370,8 @@ const CASES: &[&dyn Case] = &[
     &ToggleClamp,
     // rung Q.4 (1.11.0): the screw joint's two and the torsion spring's two, on RED (Q.0's rows 22
     // to 25); rung X.1 (1.14.0): rewritten into goal-v1.14.0's fields on X.0's derivation (the
-    // screw's two renamed screw_lift and screw_lock) and the lid's swing added, all five on RED
+    // screw's two renamed screw_lift and screw_lock) and the lid's swing added, all five on RED;
+    // rung X.3 turned the screw's two green, rung X.4 the torsion spring's three
     &ScrewLift,
     &ScrewLock,
     &TorsionLid,
@@ -930,7 +931,8 @@ fn moved(scene: &Json, m: &Motion) -> Json {
             // of the world leaves as it is
             "involve_scene" | "friction" | "solver" | "mesh_deflection" | "drives" => {}
             // the tendon section is in the bodies' frames (a node's point and axis) but for a
-            // spring on the world (rung E.2): its `point_b`, with no `body_b`, is a world point
+            // spring on the world (rung E.2): its `point_b`, with no `body_b` (and no `joint`), is
+            // a world point
             "tendons" => {
                 let Some(Json::Array(sps)) = v.get("springs").cloned() else {
                     continue;
@@ -938,7 +940,9 @@ fn moved(scene: &Json, m: &Motion) -> Json {
                 let sps: Vec<Json> = sps
                     .into_iter()
                     .map(|mut sp| {
-                        if sp.get("body_b").is_none() {
+                        // a spring on a joint (rung X.4) acts on its body's own coordinate, which a
+                        // rigid motion of the world leaves as it is: it has no point
+                        if sp.get("body_b").is_none() && sp.get("joint").is_none() {
                             let p = m.point(v3(path(&sp, &["point_b"])));
                             *path_mut(&mut sp, &["point_b"]) = jv3(p);
                         }
@@ -2093,13 +2097,16 @@ fn body_point(scene: &Json, name: &str, p: [f64; 3]) -> [f64; 3] {
     add(pos, qrot(body_turn(b), p))
 }
 
-/// The scene's springs, in its order.
+/// The scene's springs between two points, in its order: a spring on a
+/// joint (rung X.4; its entry names `joint`, no point) is left out, which
+/// [`JointSpring::of`] reads.
 fn springs(scene: &Json) -> Vec<Spring> {
     let Some(list) = scene.get("tendons").and_then(|t| t.get("springs")) else {
         return Vec::new();
     };
     arr(list)
         .iter()
+        .filter(|s| s.get("joint").is_none())
         .map(|s| {
             let body_a = st(s, "body_a").to_string();
             let body_b = s.get("body_b").and_then(Json::as_str).map(str::to_string);
@@ -9223,12 +9230,6 @@ fn arm_of(scene: &Json, name: &str, p: [f64; 3]) -> [f64; 3] {
     sub(body_point(scene, name, p), origin(scene, name))
 }
 
-/// The angle of a vector in the linkages' plane, from +x toward +z: what a
-/// turn about [0, -1, 0] adds to.
-fn plane_angle(v: [f64; 3]) -> f64 {
-    v[2].atan2(v[0])
-}
-
 /// Each named body a hinge (or driven) about [0, -1, 0] or a slide along a
 /// direction of the x-z plane: the linkage is planar, so its closed forms
 /// are the plane's.
@@ -11363,8 +11364,8 @@ impl JointSpring {
 
 /// A hinge on the world about [0, -1, 0] carrying its centre of mass across
 /// its axis, level at the pose: (the com's body point, its arm c from the
-/// axis).  [`plane_angle`] of the arm is then the hinge's angle, 0 at the
-/// pose, a positive angle lifting the com.
+/// axis).  The arm's angle from +x toward +z is then the hinge's angle, 0
+/// at the pose, a positive angle lifting the com.
 fn level_arm(scene: &Json, name: &str) -> ([f64; 3], f64) {
     planar(scene, &[name]);
     let b = body(scene, name);
@@ -11379,7 +11380,8 @@ fn level_arm(scene: &Json, name: &str) -> ([f64; 3], f64) {
 }
 
 /// Q.0's row 24 (rung Q.4; rung X.1 in goal-v1.14.0's fields), "a lid on a
-/// torsion spring": `Lid`, a hinge on the world about [0, -1, 0], level at
+/// torsion spring": `Lid`, a hinge on the world (about [0, -1, 0] in the
+/// scene, its angle read in its own plane, [`TorsionLid::plane`]), level at
 /// the pose, its mass m at c from the axis, lifted by a joint spring of
 /// stiffness k toward its `rest` `th0`, with a damper, released at rest
 /// level.  It settles where the spring's moment holds its weight's:
@@ -11396,21 +11398,45 @@ fn level_arm(scene: &Json, name: &str) -> ([f64; 3], f64) {
 /// unbalanced at the release, |k `th0` - m g c|, its moment left after the
 /// run's steps ([`settled_left`]) asserted under a tenth of `newton_tol`
 /// (N m: the hinge's momentum row is a torque).  Tolerance: `newton_tol`
-/// plus that, a moment, over K.  Red until the joint spring runs (`RED`).
+/// plus that, a moment, over K.  Green since the joint spring runs (rung X.4).
 struct TorsionLid;
 
 impl TorsionLid {
-    /// (the com's body point, the root, K, the moment left at the end).
-    fn setting(scene: &Json, h: f64) -> ([f64; 3], f64, f64, f64) {
+    /// The lid's own plane (rung X.4: X.1's case read it in the world's x-z
+    /// plane, which the invariance motion turns, so its moved run failed
+    /// before it was read): its axis a, the level arm's direction e1 from the
+    /// axis to its centre of mass at the pose (across the axis), and e2 = a x
+    /// e1, which a positive turn takes e1 toward; gravity asserted along -e2,
+    /// so the lid lies level at the pose and lifts as it turns positively.
+    /// (the com's body point, c, e1, e2).
+    fn plane(scene: &Json) -> ([f64; 3], f64, [f64; 3], [f64; 3]) {
+        let b = body(scene, "Lid");
+        assert!(b.get("parent").is_none(), "Lid: a hinge on the world");
+        assert_eq!(st(b, "kind"), "hinge", "Lid: a hinge");
+        let a = axis_of(scene, "Lid");
+        let com = b.get("com").map_or([0.0; 3], v3);
+        let arm = arm_of(scene, "Lid", com);
+        let arm = sub(arm, scale(dot(arm, a), a));
+        let c = norm(arm);
+        assert!(c > 0.0, "Lid: its centre of mass off its axis");
+        let e1 = scale(1.0 / c, arm);
+        let e2 = cross(a, e1);
+        let g = gravity(scene);
+        assert!(
+            (dot(e2, g) / norm(g) + 1.0).abs() <= 1e-12,
+            "Lid: level at the pose, gravity along -(a x e1): a positive turn lifts it"
+        );
+        (com, c, e1, e2)
+    }
+
+    /// (the com's body point, e1, e2, the root, K, the moment left at the
+    /// end).
+    fn setting(scene: &Json, h: f64) -> ([f64; 3], [f64; 3], [f64; 3], f64, f64, f64) {
         let sp = JointSpring::of(scene);
         assert_eq!(sp.joint, "Lid");
         assert!(!sp.preloaded, "the lid's spring given by its rest");
-        let (com, c) = level_arm(scene, "Lid");
+        let (com, c, e1, e2) = Self::plane(scene);
         let g = gravity(scene);
-        assert!(
-            norm(sub(g, [0.0, 0.0, g[2]])) <= 0.0 && g[2] < 0.0,
-            "gravity down -z"
-        );
         let (k, th0, mgc) = (sp.k, sp.q0, mass(scene, "Lid") * norm(g) * c);
         assert!(mgc < k, "m g c < k: one rest angle");
         assert!(th0.abs() < PI / 2.0, "th0 in (-pi/2, pi/2)");
@@ -11420,7 +11446,7 @@ impl TorsionLid {
         let f0 = (k * th0 - mgc).abs();
         assert!(f0 > 0.0, "the lid is released off its balance");
         let left = settled_left(scene, stiff, sp.c, hinge_inertia(scene, "Lid"), f0, h);
-        (com, th, stiff, left)
+        (com, e1, e2, th, stiff, left)
     }
 }
 
@@ -11435,7 +11461,7 @@ impl Case for TorsionLid {
         &["damp"]
     }
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
-        let (_, th, stiff, left) = Self::setting(scene, h);
+        let (.., th, stiff, left) = Self::setting(scene, h);
         let tol = newton_tol_of(scene);
         assert!(
             left <= tol / 10.0,
@@ -11450,9 +11476,10 @@ impl Case for TorsionLid {
     }
     fn read(&self, out: &Out) -> Vec<f64> {
         let h = step_of(&out.run.scene);
-        let (com, ..) = Self::setting(&out.run.scene, h);
+        let (com, e1, e2, ..) = Self::setting(&out.run.scene, h);
         let last = out.run.t.len() - 1;
-        vec![plane_angle(arm_at(out, "Lid", com, last))]
+        let v = arm_at(out, "Lid", com, last);
+        vec![dot(v, e2).atan2(dot(v, e1))]
     }
 }
 
@@ -11498,8 +11525,8 @@ const LIVING_WEB: [f64; 4] = [1.5e9, 0.01, 5e-4, 2e-3];
 /// takes it) is asserted under a tenth of `newton_tol`.  Tolerances: the
 /// hinge's row's `newton_tol` (N m) and the weight's (N) through the drum,
 /// r times it, plus the transient's, a moment over k for the angle, and for
-/// the stiffness the moment's and the angle's shares.  Red until the joint
-/// spring runs (`RED`).
+/// the stiffness the moment's and the angle's shares.  Green since the
+/// joint spring runs (rung X.4).
 struct LivingHinge;
 
 /// The living hinge's numbers (rung X.1), read from the scene.
@@ -11709,8 +11736,8 @@ impl Case for LivingHinge {
 /// lid's, so the swing rings for several periods (X.0: the static lid's
 /// rings 0.11 of a cycle in 1 / sigma, too few to read a period).  The
 /// reader is the hang's ([`prony`]) on the lid's coordinate, the spring's
-/// constant moment dropping out of its differences.  Red until the joint
-/// spring runs (`RED`).
+/// constant moment dropping out of its differences.  Green since the joint
+/// spring runs (rung X.4).
 struct TorsionSwing;
 
 impl Case for TorsionSwing {
@@ -17433,7 +17460,8 @@ const CAPABILITIES: [&str; 11] = [
 // which waited beside the joint reactions' output row on tendon.npz's pin_force, with the
 // column); rung Q.4: the screw joint's two (refused
 // naming the kind, `screw`) and the torsion spring's two (rung X.1: the screw's two renamed
-// screw_lift and screw_lock, and the torsion spring's swing added, naming `.joint`); rung Q.5: contact between patches' five,
+// screw_lift and screw_lock, and the torsion spring's swing added, naming `.joint`; rung X.3
+// took the screw's two off, rung X.4 the torsion spring's three); rung Q.5: contact between patches' five,
 // the snap-fit's capability two of CAPABILITIES joined by " and " (it waits for both; the reader
 // refuses the first it meets, `scenario` before `tendons`); rung Q.6: a law between two coordinates'
 // four (refused naming tendons.laws) and the belt's two (naming the cable's .closed); rung Q.7:
@@ -17445,9 +17473,6 @@ const CAPABILITIES: [&str; 11] = [
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
-    ("torsion_lid", "the torsion spring", ".joint"),
-    ("living_hinge", "the torsion spring", ".joint"),
-    ("torsion_swing", "the torsion spring", ".joint"),
     ("lever_block", "contact between patches", "scenario.contacts"),
     ("pin_slot", "contact between patches", "scenario.contacts"),
     ("latch_hook", "contact between patches", "scenario.contacts"),
