@@ -240,9 +240,12 @@ export function reactionMagnitude(components: readonly number[] | null | undefin
 
 // ---- the words ------------------------------------------------------------------------
 
-/** A direction in words, to 3 decimals: "(0, 0, 1)". */
+/** A direction in words, to 3 decimals, its components apart by spaces:
+ *  "(0 0 1)".  No commas: the plot's label names a component by its
+ *  normal, and a table's file name is that label up to its first comma
+ *  (export.ts tableName), so "(0, 0, 1)" and "(0, 1, 0)" named one file. */
 export function dirWords(v: readonly number[]): string {
-  return `(${v.map((x) => String(Number(x.toFixed(3)) + 0)).join(", ")})`;
+  return `(${v.map((x) => String(Number(x.toFixed(3)) + 0)).join(" ")})`;
 }
 
 /** What it is, in words: "pin, Coupler to Rocker" or "slot, Slider's
@@ -251,8 +254,8 @@ export function kindWords(p: Pick<PinInfo, "kind" | "body_a" | "body_b">): strin
   return p.kind === "pin" ? `pin, ${p.body_a} to ${p.body_b}` : `slot, ${p.body_a}'s point on ${p.body_b}'s line`;
 }
 
-/** The components along the normals in words: "0.12 N along (1, 0, 0),
- *  -0.05 N along (0, 0, 1)" (a slot's normal turns with its body_b: "along
+/** The components along the normals in words: "0.12 N along (1 0 0),
+ *  -0.05 N along (0 0 1)" (a slot's normal turns with its body_b: "along
  *  its normal"). */
 export function componentWords(kind: PinKind, components: readonly number[], normals: readonly V3[] | null, fmtForce: (n: number) => string): string {
   return components.map((c, k) => `${fmtForce(c)} along ${kind === "slot" ? "its normal" : normals?.[k] ? dirWords(normals[k]!) : `normal ${k + 1}`}`).join(", ");

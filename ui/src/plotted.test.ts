@@ -11,7 +11,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { COUPLING_PLOTTED, NOT_PLOTTED, PIN_NOT_PLOTTED, PIN_PLOTTED, PLOTTED, RUNNER_PLOTTED } from "./plotted";
 import { COUPLING_KINDS, PIN_KINDS, RAD_PER_TURN, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
-import { LINE_KINDS, column } from "./export";
+import { LINE_KINDS, column, tableName } from "./export";
 import { M_PER_IN, N_PER_LBF, units } from "./units";
 import type { JointBody } from "./readout";
 
@@ -255,8 +255,8 @@ describe("PIN_PLOTTED against tendon.npz's reaction arrays and the plot's menu (
   it("offers a pin's two components along its normals and a slot's one, in N, read from the frame's own column", () => {
     const frame = { X: [], angle: [], cables: [], pins: [[0.102697416311855, -0.011900265512277018], [0.25]] };
     const shows: { key: string; label: string; want: number }[] = [
-      { key: "pin_reaction:0:0", label: "coupler_rocker: pin reaction along (0, 0, 1), N", want: 0.102697416311855 },
-      { key: "pin_reaction:0:1", label: "coupler_rocker: pin reaction along (-1, 0, 0), N", want: -0.011900265512277018 },
+      { key: "pin_reaction:0:0", label: "coupler_rocker: pin reaction along (0 0 1), N", want: 0.102697416311855 },
+      { key: "pin_reaction:0:1", label: "coupler_rocker: pin reaction along (-1 0 0), N", want: -0.011900265512277018 },
       { key: "slot_reaction:1", label: "slot: slot reaction along its normal, N", want: 0.25 },
     ];
     expect(opts.filter((o) => o.key.startsWith("pin_") || o.key.startsWith("slot_")).map((o) => o.key)).toEqual(shows.map((s) => s.key));
@@ -272,7 +272,7 @@ describe("PIN_PLOTTED against tendon.npz's reaction arrays and the plot's menu (
 
   it("exports each as a column in N, lbf under the imperial force; carried by its selection", () => {
     const heads = opts.filter((o) => o.key.startsWith("pin_") || o.key.startsWith("slot_")).map((o) => column(o, bodies, units()).header);
-    expect(heads).toEqual(["coupler_rocker: pin reaction along (0, 0, 1) (N)", "coupler_rocker: pin reaction along (-1, 0, 0) (N)", "slot: slot reaction along its normal (N)"]);
+    expect(heads).toEqual(["coupler_rocker: pin reaction along (0 0 1) (N)", "coupler_rocker: pin reaction along (-1 0 0) (N)", "slot: slot reaction along its normal (N)"]);
     const imperial = { ...units(), force: "lbf" as const };
     for (const k of ["pin_reaction:0:1", "slot_reaction:1"]) {
       const c = column(opts.find((o) => o.key === k)!, bodies, imperial);
@@ -280,5 +280,12 @@ describe("PIN_PLOTTED against tendon.npz's reaction arrays and the plot's menu (
       expect(c.convert(N_PER_LBF)).toBeCloseTo(1, 12);
     }
     for (const k of PIN_KINDS) expect(LINE_KINDS).toContain(k);
+  });
+
+  it("names each component's table a file of its own, two normals that start alike included", () => {
+    const two = quantityOptions(bodies, [], null, null, null, null, null, [{ kind: "pin", name: "p", normals: [[0, 0, 1], [0, 1, 0]] }]);
+    const names = two.filter((o) => o.key.startsWith("pin_")).map((o) => tableName("run", "plot", o));
+    expect(names).toEqual(["run_p_pin_reaction_along_0_0_1_.csv", "run_p_pin_reaction_along_0_1_0_.csv"]);
+    expect(new Set(names).size).toBe(2);
   });
 });

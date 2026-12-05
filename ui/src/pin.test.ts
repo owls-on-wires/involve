@@ -157,16 +157,16 @@ describe("a pin under the pointer, named with its reaction (pinTip)", () => {
   it("names what it joins and its axis, the reaction's size on body_a and each component along its normal", () => {
     const t = pinTip(p, comps, normals, fmtN);
     expect(t.name).toBe(pin0.name);
-    expect(t.lines[0]).toBe(`pin, ${pin0.body_a} to ${pin0.body_b}, about (0, -1, 0) in ${pin0.body_a}'s frame`);
+    expect(t.lines[0]).toBe(`pin, ${pin0.body_a} to ${pin0.body_b}, about (0 -1 0) in ${pin0.body_a}'s frame`);
     const m = Math.hypot(comps[0]!, comps[1]!);
     expect(t.lines[1]).toBe(`reaction ${fmtN(m)} on ${pin0.body_a}`);
-    expect(t.lines[2]).toBe(`${fmtN(comps[0]!)} along (0, 0, 1), ${fmtN(comps[1]!)} along (-1, 0, 0)`);
+    expect(t.lines[2]).toBe(`${fmtN(comps[0]!)} along (0 0 1), ${fmtN(comps[1]!)} along (-1 0 0)`);
   });
   it("without the run's numbers says what it holds", () => {
     expect(pinTip(p, null, null, fmtN).lines[1]).toBe("holds its two points together across its axis");
     const [s] = pinsOf({ slots: [slotAnswer] }) as [PinInfo];
     const t = pinTip(s, [-0.25], [[0, 0, 1]], fmtN);
-    expect(t.lines[0]).toBe("slot, Slider's point on Crank's line, about (0, -1, 0) in Crank's frame");
+    expect(t.lines[0]).toBe("slot, Slider's point on Crank's line, about (0 -1 0) in Crank's frame");
     expect(t.lines[1]).toBe("reaction 0.25 N on Slider");
     expect(t.lines[2]).toBe("-0.25 N along its normal");
   });
@@ -176,7 +176,7 @@ describe("a pin under the pointer, named with its reaction (pinTip)", () => {
     expect(reactionMagnitude([1, NaN])).toBeNull();
     expect(reactionMagnitude(null)).toBeNull();
     expect(componentWords("pin", [1, 2], null, fmtN)).toBe("1 N along normal 1, 2 N along normal 2");
-    expect(dirWords([-0.0004, 1, 0.12345])).toBe("(0, 1, 0.123)");
+    expect(dirWords([-0.0004, 1, 0.12345])).toBe("(0 1 0.123)");
   });
 });
 
@@ -185,7 +185,7 @@ describe("a pin's row and its read-out", () => {
   it("its row: its kind beside its name, its bodies, points and axis in its title", () => {
     const w = pinWords(p, (m) => `${Number((m * 1000).toPrecision(4))} mm`);
     expect(w.detail).toBe("pin");
-    expect(w.title).toBe(`${pin0.name}: pin joining Coupler at (50 mm, 0 mm, 48.99 mm) to Rocker at (10 mm, 0 mm, 48.99 mm), axis (0, -1, 0) in Coupler's frame`);
+    expect(w.title).toBe(`${pin0.name}: pin joining Coupler at (50 mm, 0 mm, 48.99 mm) to Rocker at (10 mm, 0 mm, 48.99 mm), axis (0 -1 0) in Coupler's frame`);
   });
   it("its read-out: the reaction's size and each component, compared as values", () => {
     const r = pinReadout(p, { scene: false, components: [3, -4], normals: [[0, 0, 1], [-1, 0, 0]] }, fmtN);

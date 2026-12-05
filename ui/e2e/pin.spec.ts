@@ -250,7 +250,7 @@ for (const [w, h, tap] of [
       console.log(`${w} px: ${tip.text}`);
       const sp = scene.tendons.pins[0];
       expect(tip.text.startsWith(sp.name)).toBe(true);
-      expect(tip.text).toContain(`pin, ${sp.body_a} to ${sp.body_b}, about (0, -1, 0) in ${sp.body_a}'s frame`);
+      expect(tip.text).toContain(`pin, ${sp.body_a} to ${sp.body_b}, about (0 -1 0) in ${sp.body_a}'s frame`);
       // the reaction: the run's own numbers at the frame (tendon.npz)
       const { tendon } = files("run");
       const R = tendon.num("pin_reaction");
@@ -271,7 +271,7 @@ for (const [w, h, tap] of [
       const normals = (await p.pins()).series![0]!.normals;
       comps.forEach((x, k) => {
         expect(Math.abs(num(x[1]!) - c[k]!), `component ${k} ${x[1]} against the run's ${c[k]}`).toBeLessThanOrEqual(Math.max(5e-3 * Math.abs(c[k]!), 5e-7));
-        expect(x[2]!.split(", ").map(Number)).toEqual(normals[k]!.map((v) => Number(v.toFixed(3)) + 0));
+        expect(x[2]!.split(" ").map(Number)).toEqual(normals[k]!.map((v) => Number(v.toFixed(3)) + 0));
       });
       expect((await p.pins()).marked, "its pin marked as hovered").toBe(0);
       expect((await p.pins()).pins[0]!.colour, "drawn in the mark's colour").not.toBe(d.pins[0]!.colour);

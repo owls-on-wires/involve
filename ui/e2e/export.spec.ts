@@ -1051,7 +1051,7 @@ test("a pin's and a slot's reaction plotted, and in the CSV equal to tendon.npz'
       if (!(await p.page.isVisible("#tableWhat"))) await p.page.click("#exportToggle");
       for (let c = 0; c < cols; c++) {
         const key = array === "pin_reaction" ? `pin_reaction:0:${c}` : "slot_reaction:0";
-        const along = array === "pin_reaction" ? `pin reaction along (${entry.normals[c]!.map((v) => Number(v.toFixed(3)) + 0).join(", ")})` : "slot reaction along its normal";
+        const along = array === "pin_reaction" ? `pin reaction along (${entry.normals[c]!.map((v) => Number(v.toFixed(3)) + 0).join(" ")})` : "slot reaction along its normal";
         expect(opts.find((o) => o.key === key)?.label, key).toBe(`plot ${entry.name}: ${along}, N`);
         await p.page.selectOption("#plotQuantity", key);
         await p.frames();
@@ -1074,7 +1074,7 @@ test("a pin's and a slot's reaction plotted, and in the CSV equal to tendon.npz'
       const head = parseCsv(ro.bytes.toString("utf8"))[0]!;
       console.log(`read-out table, ${entry.name} chosen: ${head.join(" | ")}`);
       expect(head.slice(-cols)).toEqual(
-        array === "pin_reaction" ? entry.normals.map((nv) => `${entry.name}: pin reaction along (${nv.map((v) => Number(v.toFixed(3)) + 0).join(", ")}) (N)`) : [`${entry.name}: slot reaction along its normal (N)`],
+        array === "pin_reaction" ? entry.normals.map((nv) => `${entry.name}: pin reaction along (${nv.map((v) => Number(v.toFixed(3)) + 0).join(" ")}) (N)`) : [`${entry.name}: slot reaction along its normal (N)`],
       );
       await p.ev("window.__involve.choose(null)");
     }
