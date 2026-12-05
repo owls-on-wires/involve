@@ -1680,3 +1680,107 @@ fn the_toggle_draws_singular_at_its_toggle_and_none_before_it() {
     assert!((value(n) / (0.95 * bound) - 1.0).abs() < 1e-3);
     assert!(findings_of(&fixture("singular/short"), "singular").is_empty());
 }
+
+/// Rung X.5's `screw` class through the binary, on the ladder's two screw
+/// cases, each number from the case's own scene.  `screw_lock`'s `Hold`
+/// (p 2 mm on r 4 mm, mu 0.2: `mu_eff` >= tan(lambda) = p / (2 pi r)) has
+/// no drive, so it is warned, `screw Hold: self-locking`, on its body, the
+/// adjustment naming a motor and the pitch 2 pi r `mu_eff` its lead angle
+/// would clear the friction angle at; its `Slip` (p 8 mm, over that) is
+/// not.  `screw_lift`'s `Nut` (the same thread, a motor on it) is no
+/// finding but a note giving its raising efficiency tan(lambda) /
+/// tan(lambda + phi); with its drive taken away it is warned.  A WARN never
+/// refuses (status 0).
+#[test]
+fn a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one() {
+    use std::f64::consts::PI;
+    let root = involve_testkit::repo_root();
+    let d = tmp("screw-self-locking");
+    let num = |sc: &Json, path: &[&str]| -> f64 {
+        let mut j = sc;
+        for k in path {
+            j = match (k.parse::<usize>(), j) {
+                (Ok(i), Json::Array(v)) => &v[i],
+                _ => j.get(k).unwrap_or_else(|| panic!("{k}")),
+            };
+        }
+        j.as_f64().unwrap()
+    };
+    let lock = root.join("tests/ladders/screw_lock/scene.json");
+    let sc = scene_json(&lock);
+    let (p_hold, p_slip) = (
+        num(&sc, &["bodies", "2", "pitch"]),
+        num(&sc, &["bodies", "3", "pitch"]),
+    );
+    let (mu, r) = (
+        num(&sc, &["tendons", "joints", "0", "mu"]),
+        num(&sc, &["tendons", "joints", "0", "radius"]),
+    );
+    assert!(mu >= p_hold / (2.0 * PI * r) && mu < p_slip / (2.0 * PI * r));
+    let (code, j) = check_json(&lock, &[]);
+    assert_eq!(code, Some(0), "a WARN never refuses");
+    let found: Vec<Json> = arr(j.get("findings").unwrap())
+        .iter()
+        .filter(|x| s(x, "class") == "screw")
+        .cloned()
+        .collect();
+    let [f] = found.as_slice() else {
+        panic!("one screw finding: {found:?}")
+    };
+    println!("{} {}: {}", s(f, "level"), s(f, "region"), s(f, "reason"));
+    println!("  -> {}", s(f, "adjustment"));
+    assert_eq!(s(f, "level"), "WARN");
+    assert_eq!(s(f, "region"), "screw Hold: self-locking");
+    assert_eq!(s(f, "body"), "Hold");
+    assert!(s(f, "reason").contains("no drive turns it"), "{f:?}");
+    let clear = format!("{:.3} mm", 2.0 * PI * r * mu * 1e3);
+    assert!(
+        s(f, "adjustment").contains("put a motor on Hold") && s(f, "adjustment").contains(&clear),
+        "{f:?} against {clear}"
+    );
+    // the motor's screw: a note, no finding
+    let lift = root.join("tests/ladders/screw_lift/scene.json");
+    let (code, j) = check_json(&lift, &[]);
+    assert_eq!(code, Some(0));
+    assert!(
+        !arr(j.get("findings").unwrap())
+            .iter()
+            .any(|x| s(x, "class") == "screw"),
+        "{j:?}"
+    );
+    let sc = scene_json(&lift);
+    let tan_l = num(&sc, &["bodies", "2", "pitch"])
+        / (2.0 * PI * num(&sc, &["tendons", "joints", "0", "radius"]));
+    let phi = num(&sc, &["tendons", "joints", "0", "mu"]).atan();
+    let eta = format!("{:.1} %", 100.0 * tan_l / (tan_l.atan() + phi).tan());
+    let notes: Vec<&str> = arr(j.get("notes").unwrap())
+        .iter()
+        .filter_map(Json::as_str)
+        .filter(|n| n.starts_with("screw Nut self-locks"))
+        .collect();
+    let [note] = notes.as_slice() else {
+        panic!("one screw note: {j:?}")
+    };
+    println!("note: {note}");
+    assert!(
+        note.contains("with its motor off") && note.contains(&eta),
+        "{note} against {eta}"
+    );
+    // the same screw with its motor taken away: warned
+    let bare = copy_with(&lift, &d.join("bare"), |t| {
+        let lines: Vec<&str> = t
+            .lines()
+            .filter(|l| !l.trim_start().starts_with(r#""drives": ["#))
+            .collect();
+        lines.join("\n")
+    });
+    let found = findings_of(&bare, "screw");
+    let [f] = found.as_slice() else {
+        panic!("one screw finding: {found:?}")
+    };
+    assert_eq!(
+        (s(f, "level"), s(f, "region")),
+        ("WARN", "screw Nut: self-locking")
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}

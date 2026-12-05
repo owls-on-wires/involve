@@ -19,6 +19,8 @@
 //! - [`couplings`]: `coupling` (rung U.5, 1.12.0), each coupling's rack
 //!   axis against its pinion's, and its self-locking against where its
 //!   drives are;
+//! - [`screws`]: `screw` (rung X.5, 1.14.0), each screw's thread
+//!   self-locking: a WARN where no drive turns it, a note where one does;
 //! - [`loops`]: `pin` and `singular` (rung W.5, 1.13.0), each closed loop
 //!   closed at every pose of the stroke: a pin the drives leave open, a
 //!   loop at a dead point as its drives move it;
@@ -54,6 +56,7 @@ pub mod couplings;
 pub mod fnmatch;
 pub mod loops;
 pub mod routes;
+pub mod screws;
 pub mod springs;
 pub mod stops;
 pub mod stroke;
@@ -113,6 +116,9 @@ pub enum Class {
     /// A closed loop at a dead point as its drives move it (rung W.5,
     /// 1.13.0).
     Singular,
+    /// A screw that self-locks with no drive to turn it (rung X.5,
+    /// 1.14.0).
+    Screw,
     /// A mass, inertia, stiffness, strength or friction out of range.
     Plausible,
     /// A size or gravity that looks like the wrong unit.
@@ -120,7 +126,7 @@ pub enum Class {
 }
 
 /// Every class, in the order the report lists them.
-pub const CLASSES: [Class; 14] = [
+pub const CLASSES: [Class; 15] = [
     Class::CordClearance,
     Class::BendRadius,
     Class::WrapAngle,
@@ -133,6 +139,7 @@ pub const CLASSES: [Class; 14] = [
     Class::Coupling,
     Class::Pin,
     Class::Singular,
+    Class::Screw,
     Class::Plausible,
     Class::Units,
 ];
@@ -155,6 +162,7 @@ impl Class {
             Class::Coupling => "coupling",
             Class::Pin => "pin",
             Class::Singular => "singular",
+            Class::Screw => "screw",
             Class::Plausible => "plausible",
             Class::Units => "units",
         }
@@ -514,6 +522,9 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
     // a coupling's rack axis and self-locking (rung U.5, 1.12.0) are the scene's alone too: a
     // rack the model refuses leaves no stroke to pose
     couplings::check(scene, &mut found);
+    // a screw's self-locking (rung X.5, 1.14.0) is its thread's numbers alone, judged as the
+    // coupling's is: a WARN where no drive turns it, a note where one does
+    screws::check(scene, &mut found, &mut notes);
     let mut poses = 1;
     match stroke::Stroke::new(scene) {
         Ok(None) => notes.push(
