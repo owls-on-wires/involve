@@ -296,8 +296,9 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          is not zero, and the scene is drawn closed: the two points meet at the scene's pose \
          within PIN_GAP, the distance named when they do not (the reader never moves a body to \
          close a pin).  Pins and slots together are at most PINS a scene, and their names are \
-         unique among both.  A scene with one is written as version 9.  The tendon mode refuses \
-         it by name until the step has its rows.",
+         unique among both.  A scene with one is written as version 9.  The tendon mode closes \
+         the loop by the pin's force (rung W.3): its two rows enter the step, their \
+         multipliers the pin's reaction (`model.md`, \"Closed loops\").",
     ),
     (
         "tendons.slots[]",
@@ -308,7 +309,8 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          to the line and to `axis` (in `body_b`'s frame too).  Its bodies, its directions, its \
          name and the count are held as a pin's are, and the point lies on the line at the \
          scene's pose within PIN_GAP.  A scene with one is written as version 9.  The tendon \
-         mode refuses it by name until the step has its row.",
+         mode closes the loop by the slot's force (rung W.3): its one row enters the step, its \
+         multiplier the slot's reaction (`model.md`, \"Closed loops\").",
     ),
     (
         "tendons.settings",
