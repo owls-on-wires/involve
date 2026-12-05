@@ -872,7 +872,8 @@ fn joint_springs(
             let b = bodies.iter().find(|b| b.name == x.joint);
             let Some((b, dof)) = b.and_then(|b| Some((b, b.dof()?))) else {
                 return Err(Error::Scene(format!(
-                    "tendons.springs[{}]({}).joint: expected the name of a body with one joint                      coordinate; found {:?}",
+                    "tendons.springs[{}]({}).joint: expected the name of a body with one joint \
+                     coordinate; found {:?}",
                     x.index, x.name, x.joint
                 )));
             };
