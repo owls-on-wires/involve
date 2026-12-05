@@ -144,7 +144,7 @@ stay the springs between two points.
 | Array | Shape | What it is |
 |---|---|---|
 | `screw_turn` | F x screws | each screw's turn about its axis since the scene's pose (rad): its travel `q` times 2 pi / `pitch`, negative for a left `hand` |
-| `screw_torque` | F x screws | the thread's friction torque about the axis (N m): the friction on the screw's travel (`friction`'s row for it, N) times `pitch` / (2 pi), signed as `screw_turn`, the torque that does the friction's work on the turn (a motor lifting through the thread pays it beside the load's own `W pitch / (2 pi)`); 0 for a screw without friction, and 0 at frame 0 |
+| `screw_torque` | F x screws | the friction torque about the axis (N m), the thread's and a `drag` on the screw's joint together: the friction rows on the screw's travel (`friction`'s row for it, N) times `pitch` / (2 pi), signed as `screw_turn`, the torque that does the friction's work on the turn (a motor lifting through the thread pays it beside the load's own `W pitch / (2 pi)`); 0 for a screw with neither a thread's `mu` nor a `drag`, and 0 at frame 0 |
 | `joint_spring_moment` | F x joint springs | each joint spring's moment (N m on a hinge) or force (N on a slide or a screw), k (q - q0) + c dq/dt, positive wound past its rest toward +q (the joint feels its negative); at frame 0 its preload, k (0 - q0) |
 | `joint_spring_q` | F x joint springs | its body's coordinate q (rad on a hinge, m on a slide or a screw), the same number as that body's `q` column |
 
