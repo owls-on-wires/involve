@@ -41,6 +41,15 @@
 // (tests/ladders/fourbar/scene.json), run, and the slotted crank
 // (support.ts slottedCrank) as a scene alone.
 //
+// Rung X.7 (1.14.0): `/api/nodes?screws=1&joint_springs=1` reports the
+// screws, named by each one's body, and the joint springs.  A screw is
+// carried by its body (components.ts CARRIED, the field `name`): no
+// section of its own, its body's row shows and hides its pitch line.  A
+// joint spring is the spring's peer, listed in Springs after the point
+// springs (LISTED_IN), a row each with show and hide, the hover tied both
+// ways.  On the ladder's lead screw and torsion lid
+// (tests/ladders/screw_lift and torsion_lid), run.
+//
 // The root holds the spring fixture (fixtures/spring.json: two springs) as
 // a scene alone and run, and the shipped faults example run (cords, no
 // spring: its Springs section counts 0), and the colour fixture run
@@ -67,18 +76,33 @@ const SLEEVE = path.join(REPO, "tests", "ladders", "sleeve_bunch", "scene.json")
 const TRAIN = path.join(REPO, "tests", "ladders", "coupling_train", "scene.json");
 /** Rung W.7: the ladder's four-bar, one pin closing its loop. */
 const FOURBAR = path.join(REPO, "tests", "ladders", "fourbar", "scene.json");
+/** Rung X.7: the ladder's lead screw and its torsion lid. */
+const LIFT = path.join(REPO, "tests", "ladders", "screw_lift", "scene.json");
+const LID = path.join(REPO, "tests", "ladders", "torsion_lid", "scene.json");
 
 test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "", train: "", fourbar: "", slot: "" };
+const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "", train: "", fourbar: "", slot: "", lift: "", lid: "" };
 
 test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-components-"));
-  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve", "train", "fourbar", "slot"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve", "train", "fourbar", "slot", "lift", "lid"]) fs.mkdirSync(path.join(tmp, d));
+  // rung X.7: the lead screw and the lid, run (--no-check: no mesh)
+  for (const [d, from] of [
+    ["lift", LIFT],
+    ["lid", LID],
+  ] as const) {
+    fs.copyFileSync(from, path.join(tmp, d, "scene.json"));
+    try {
+      execFileSync(BINARY, ["run", path.join(tmp, d, "scene.json"), "--no-check"], { stdio: "ignore" });
+    } catch {
+      // a run whose monitors fired exits non-zero and still writes its .isim
+    }
+  }
   fs.copyFileSync(FOURBAR, path.join(tmp, "fourbar", "scene.json"));
   try {
     // --no-check: the ladder's links carry no mesh
@@ -127,6 +151,8 @@ test.beforeAll(async () => {
   ids.train = list.runs.find((r) => r.path.startsWith("train/") && r.kind !== "scene")?.id ?? "";
   ids.fourbar = list.runs.find((r) => r.path.startsWith("fourbar/") && r.kind !== "scene")?.id ?? "";
   ids.slot = list.runs.find((r) => r.path.startsWith("slot/"))?.id ?? "";
+  ids.lift = list.runs.find((r) => r.path.startsWith("lift/") && r.kind !== "scene")?.id ?? "";
+  ids.lid = list.runs.find((r) => r.path.startsWith("lid/") && r.kind !== "scene")?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -273,7 +299,7 @@ function kindsOf(answers: Record<string, unknown>[]): Map<string, string[]> {
 
 const title = (kind: string): string => kind.charAt(0).toUpperCase() + kind.slice(1);
 
-for (const which of ["scene", "run", "faults", "colour", "twist", "train", "fourbar", "slot"] as const) {
+for (const which of ["scene", "run", "faults", "colour", "twist", "train", "fourbar", "slot", "lift", "lid"] as const) {
   test(`the column lists every kind the server reports, a row an element: ${which}`, async ({ browser }) => {
     const id = ids[which];
     const q = `run=${encodeURIComponent(id)}`;
@@ -282,18 +308,23 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
     // in the answers, carried by the cords
     // rung U.7: and the couplings (`couplings=1`), a kind of their own
     // rung W.7: and the pins and slots (`pins=1`), each only in a scene with one
-    const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1&couplings=1&pins=1`)).json()) as Record<string, unknown>;
+    // rung X.7: and the screws and joint springs, each only in a scene with one
+    const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1&couplings=1&pins=1&screws=1&joint_springs=1`)).json()) as Record<string, unknown>;
     const kinds = kindsOf([run, nodes]);
     expect(kinds.has("couplings"), `${which}: the answers report the couplings (none or some)`).toBe(true);
     if (which === "train") expect(kinds.get("couplings"), "the train's couplings").toEqual(JSON.parse(fs.readFileSync(TRAIN, "utf8")).tendons.couplings.map((c: { name: string }) => c.name));
     if (which === "fourbar") expect(kinds.get("pins"), "the four-bar's pin").toEqual(JSON.parse(fs.readFileSync(FOURBAR, "utf8")).tendons.pins.map((x: { name: string }) => x.name));
     if (which === "slot") expect(kinds.get("slots"), "the slotted crank's slot").toEqual(["rod_slot"]);
     expect(kinds.has("pins") || kinds.has("slots"), `${which}: pins or slots reported only in a scene with one`).toBe(which === "fourbar" || which === "slot");
+    if (which === "lift") expect(kinds.get("screws"), "the lead screw, named by its body").toEqual(["Nut"]);
+    if (which === "lid") expect(kinds.get("joint_springs"), "the lid's torsion spring").toEqual(JSON.parse(fs.readFileSync(LID, "utf8")).tendons.springs.map((x: { name: string }) => x.name));
+    expect(kinds.has("screws"), `${which}: screws reported only in a scene with one`).toBe(which === "lift");
+    expect(kinds.has("joint_springs"), `${which}: joint springs reported only in a scene with one`).toBe(which === "lid");
     expect(kinds.has("twists"), `${which}: the answers report the twisted segments (none or some)`).toBe(true);
     if (which === "twist") expect(kinds.get("twists"), "the stroke's twisted segment").toEqual(["sleeve:0"]);
     // the derivation finds something: the summary's bodies at least
     expect(kinds.get("bodies")?.length, "the bodies the summary reports").toBeGreaterThan(0);
-    if (which !== "faults" && which !== "twist" && which !== "train" && which !== "fourbar" && which !== "slot") expect(kinds.get("springs")?.length, "the fixture's springs").toBeGreaterThan(0);
+    if (which !== "faults" && which !== "twist" && which !== "train" && which !== "fourbar" && which !== "slot" && which !== "lift" && which !== "lid") expect(kinds.get("springs")?.length, "the fixture's springs").toBeGreaterThan(0);
     const p = await Page.make(browser);
     await p.open(id);
     const column = await p.column();
@@ -336,7 +367,12 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
     const want: Record<string, ColourUse[]> = {
       bodyList: lrun.bodies.map((b) => (b.color ? { colour: b.color, source: "scene" } : { colour: b.colour, source: "kind" })),
       cableList: lrun.cables.map((c) => (!alone ? { colour: null, source: "tension" } : c.color ? { colour: c.color, source: "scene" } : { colour: pal.route, source: "route" })),
-      springList: lnodes.springs.map((sp) => (sp.color ? { colour: sp.color, source: "scene" } : { colour: pal.spring, source: "viewer" })),
+      // rung X.7: a joint spring's row after the point springs', coloured
+      // by its moment in a run
+      springList: [
+        ...lnodes.springs.map((sp): ColourUse => (sp.color ? { colour: sp.color, source: "scene" } : { colour: pal.spring, source: "viewer" })),
+        ...((nodes.joint_springs as { color: string | null }[]) ?? []).map((js): ColourUse => (!alone ? { colour: null, source: "moment" } : js.color ? { colour: js.color, source: "scene" } : { colour: pal.spring, source: "viewer" })),
+      ],
       // rung U.7: a coupling in the theme's brass, the viewer's
       couplingList: ((nodes.couplings as unknown[]) ?? []).map(() => ({ colour: pal.coupling, source: "viewer" })),
       // rung W.7: a pin or slot in the theme's pin colour, the viewer's
@@ -737,6 +773,102 @@ for (const [w, h] of [
     if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
     await p.page.mouse.move(2, h - 2);
     await expect.poll(async () => (await pinsNow(p)).marked).toBeNull();
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+    await p.close();
+  });
+}
+
+// ---- a screw carried by its body's row, a joint spring a row in Springs (rung X.7)
+
+for (const [w, h] of [
+  [1400, 900],
+  [360, 740],
+] as const) {
+  test(`a screw's pitch line shows and hides with its body's row, and a click on it chooses the body, ${w} x ${h}`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    await p.open(ids.lift);
+    type S = { drawn: { body: number; helix: unknown; spoke: number[][] | null }[]; info: { name: string; index: number }[] };
+    const sc = (): Promise<S> => p.ev("window.__involve.screws()");
+    const s0 = await sc();
+    const b = s0.info[0]!.index;
+    expect(s0.drawn[0]!.helix, "drawn").not.toBeNull();
+    // its body's row says it carries it
+    const brow = `#bodyList .component-item:nth-child(${b + 1})`;
+    const title = (await p.page.getAttribute(`${brow} .component-name`, "title")) ?? "";
+    expect(title).toContain("screw, pitch ");
+    expect(title).toContain("drawn as its pitch line, shown and hidden with the body");
+    expect(await p.page.locator(`${brow} .component-kind`).textContent()).toBe("screw");
+    // a click on its spoke chooses the body (1400: the column beside the view)
+    if (w === 1400) {
+      const sp = s0.drawn[0]!.spoke!;
+      await p.ev(`window.__involve.focus(${sp[0]!.join(", ")}, 0.03)`);
+      const d = (await sc()).drawn[0]!.spoke!;
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${(d[0]![0]! + d[1]![0]!) / 2}, ${(d[0]![1]! + d[1]![1]!) / 2}, ${(d[0]![2]! + d[1]![2]!) / 2})`);
+      const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+      expect(pick.screw).toBe(0);
+      expect(pick.chooses).toEqual({ kind: "body", index: b });
+    }
+    // the body's box hides the pitch line, and shows it again
+    await p.page.click(`${brow} input[type=checkbox]`);
+    expect((await sc()).drawn[0]!.helix, "hidden with its body").toBeNull();
+    await p.shot(`screw-hidden-${w}`);
+    await p.page.click(`${brow} input[type=checkbox]`);
+    expect((await sc()).drawn[0]!.helix, "shown with its body").not.toBeNull();
+    await p.shot(`screw-shown-${w}`);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+    await p.close();
+  });
+
+  test(`a joint spring's row in Springs shows and hides it, and its hover marks its coil and its coil's its row, ${w} x ${h}`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    await p.open(ids.lid);
+    type J = { springs: { name: string; centre: number[] | null; first: number[] | null; colour: string | null }[]; marked: number | null; visible: boolean[]; rows: string[] };
+    const js = (): Promise<J> => p.ev("window.__involve.jointSprings()");
+    const j0 = await js();
+    const name = j0.springs[0]!.name;
+    expect(j0.rows.length, "a row a joint spring").toBe(1);
+    // its row in Springs, after the point springs' (the lid has none)
+    const column = await p.column();
+    expect(column.find((c) => c.title === "Springs")!.names).toEqual([name]);
+    const jrow = "#springList .component-item.joint-spring";
+    const title = (await p.page.getAttribute(`${jrow} .component-name`, "title")) ?? "";
+    expect(title).toMatch(new RegExp(`^${name}: torsion spring on Lid's hinge, k 0\\.2 N m/rad`));
+    expect(title).toContain("coloured by its moment");
+    const card = (): Promise<string> => p.ev("document.getElementById('info').textContent");
+    expect(await card()).toContain("Springs: 1");
+    await p.ev(`window.__involve.focus(${j0.springs[0]!.centre!.join(", ")}, ${w < 600 ? 0.06 : 0.03})`);
+    // the pointer on its row marks the coil and the row
+    const before = (await js()).springs[0]!.colour;
+    await p.page.hover(jrow);
+    await expect.poll(async () => (await js()).marked, { message: "its row pointed at marks it" }).toBe(0);
+    expect((await js()).rows[0]).toContain("hovered");
+    expect((await js()).springs[0]!.colour, "drawn in the mark's colour").not.toBe(before);
+    await p.shot(`joint-spring-row-hover-${w}`);
+    // its box hides it: not drawn, not picked, counted; and shows it again
+    const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${(await js()).springs[0]!.first!.join(", ")})`);
+    await p.page.click(`${jrow} input[type=checkbox]`);
+    expect((await js()).visible[0]).toBe(false);
+    expect((await js()).springs[0]!.centre, "not drawn while hidden").toBeNull();
+    expect(await card()).toContain("Springs: 1 (0 of 1 shown)");
+    if (w === 1400) {
+      const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+      expect(pick.jointSpring, "not picked while hidden").toBeNull();
+    }
+    await p.shot(`joint-spring-hidden-${w}`);
+    await p.page.click(`${jrow} input[type=checkbox]`);
+    expect((await js()).visible[0]).toBe(true);
+    expect((await js()).springs[0]!.centre).not.toBeNull();
+    await p.page.mouse.move(2, h - 2);
+    await expect.poll(async () => (await js()).marked).toBeNull();
+    // the other way: the pointer on its coil marks its row (at 360 px the
+    // column, which covers the view, closed first)
+    if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
+    const on = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${(await js()).springs[0]!.first!.join(", ")})`);
+    await p.page.mouse.move(on.x, on.y);
+    await expect.poll(async () => (await js()).marked, { message: "the pointer on its coil marks it" }).toBe(0);
+    expect((await js()).rows[0], "its row marked from the view").toContain("hovered");
+    await p.shot(`joint-spring-view-hover-${w}`);
+    if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
     expect(p.errors, p.errors.join("\n")).toEqual([]);
     await p.close();
   });
