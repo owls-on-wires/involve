@@ -1979,6 +1979,20 @@ The classes, each with its rule:
   when the faces do not meet where the gap closes; WARN when no joint
   can close it (its gap changing slower than `design.stop_rate_none`
   (1e-12) per unit of every coordinate) or the drives never close it.
+  Since 1.15.0 a contact (`scenario.contacts[]`) is judged in the same
+  class, its region `contact NAME` and its body `body_a`, its gap the
+  pair's own found at each pose (the run's, its rate its row): REFUSE when
+  past at rest (a patch that starts behind its face beyond the face's
+  extent is open, never past, and is not refused), when the drives alone
+  move it past, or when its patches do not meet where the gap closes (the
+  point found beyond the face's extent, a pin outside its bore's length,
+  or `body_a`'s patch not facing the surface there: an arc or a tube
+  range that leaves its edge to bear); WARN when no joint can close it or
+  the drives never close it, and where a line contact is not exact: a
+  cylinder whose axis lies in the face's plane, or an edge's rim square to
+  it, touches along a line (a circle) and the run bears it at one point
+  of it, so a joint that tilts that line gets a moment from the one point
+  that is not the parts'.
 - `spring`: REFUSE when a spring's length, the distance
   between its two ends at the pose, is under its `min_length` or over
   its `max_length` at rest or at a pose of the stroke; the finding is
@@ -2120,6 +2134,14 @@ and `tests/design/spring/above_solid`),
 `a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one`,
 `a_self_locking_screws_note_names_what_its_drive_does`,
 `a_joint_springs_travel_is_refused_at_rest_and_along_the_stroke`,
+`the_ladders_contact_cases_draw_no_finding`,
+`a_contact_past_at_rest_is_refused_and_one_within_stop_past_is_not`,
+`a_contact_no_joint_closes_is_warned`,
+`a_contact_the_drives_move_past_or_never_close_is_judged_as_a_stop`,
+`a_patch_that_does_not_face_where_the_gap_closes_is_refused`,
+`a_line_contact_a_joint_tilts_is_warned` (and the fixture pairs
+`tests/design/contact/past` and `tests/design/contact/seated`,
+`tests/design/contact/beside` and `tests/design/contact/on_edge`),
 `each_ladder_loop_closes_to_its_closed_form_at_every_pose`,
 `a_loop_a_motor_alone_drives_is_held_at_rest`,
 `the_loops_and_their_measure_are_the_runs`,
@@ -2171,6 +2193,19 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
 - `joint_past_stop` (`body`, the stop's `body_b`): a stop's gap below
   minus `solver.stop_past` (1e-6) m. Values: `stop`
   (`A.face_a|B.face_b`), `gap` (m).
+- `contact_close` and `contact_open` (`body`, the contact's `body_a`): a
+  contact's normal force rising above zero, and falling back to zero,
+  once a spell each. Closed is the force, not the gap: an open contact's
+  force is exactly zero, and a pair touching with no load carries nothing,
+  as a stop's touch is no event. The first frame's force is zero, so a contact
+  loaded from the start closes at the first frame after it. Judged at the
+  output frames: a spell shorter than an output interval is not seen.
+  Values: `contact` (its name), `gap` (m), and on a close `normal` and
+  `friction` (N, the size of its friction vector).
+- `contact_past` (`body`, the contact's `body_a`): a contact's gap below
+  minus `solver.stop_past` (1e-6) m, as `joint_past_stop`. A patch open
+  because it came round its face's edge from behind reads a gap that is
+  never past, and raises none. Values: `contact`, `gap` (m).
 - `spring_travel` (`body`, the spring's `body_a`): a spring's length
   beyond its travel, under its `min_length` or over its `max_length`
   (see "Springs"), again after it has come back within it. Values:
@@ -2280,7 +2315,11 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `a_change_point_is_one_loop_singular_row`,
 `a_spell_after_the_last_frame_is_the_stopped_runs_event`,
 `a_spell_found_after_the_last_frame_is_written_when_the_run_fails`,
-`a_joint_spring_past_its_travel_is_one_event_and_one_inside_none`.
+`a_joint_spring_past_its_travel_is_one_event_and_one_inside_none`,
+`contact_close_and_open_are_one_event_a_spell`,
+`contact_past_is_one_event_below_stop_past`,
+`a_contact_run_writes_its_columns_and_its_close_and_open_rows`,
+`a_contact_past_at_the_start_is_one_contact_past_row`.
 
 ## The energy balance
 

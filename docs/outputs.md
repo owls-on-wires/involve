@@ -158,10 +158,10 @@ writes none of them (nor the meta key).
 
 | Array | Shape | What it is |
 |---|---|---|
-| `contact_force` | F x contacts | each contact's normal force (N, never negative): the push on `body_a`'s patch along the normal from `body_b`'s surface toward it, its negative on `body_b`; 0 while the gap is open, and 0 at frame 0 |
+| `contact_normal` | F x contacts | each contact's normal force (N, never negative): the push on `body_a`'s patch along the normal from `body_b`'s surface toward it, its negative on `body_b`; 0 while the gap is open, and 0 at frame 0 |
 | `contact_gap` | F x contacts | each contact's gap (m): positive open, 0 touching, negative past, between the two patches' nearest points found at the frame's pose; a patch that came round its face's edge from behind reads, until it is clear of the face, how far it still is from clear, always open |
-| `contact_friction` | F x 3 contacts | each contact's friction force on `body_a` (N), a world vector, three columns a contact (x, y, z): Coulomb's, at most `mu` times the normal force along each of two tangents fixed in `body_a`, against the two patches' slip; its negative on `body_b`; 0 while the gap is open |
-| `contact_point` | F x 3 contacts | each contact's point (m, world), three columns a contact: `body_a`'s surface point nearest `body_b`'s on a face, the wall's on a bore, found at the frame's pose, whether the gap is open or closed |
+| `contact_friction` | F x contacts x 3 | each contact's friction force on `body_a` (N), a world vector (x, y, z): Coulomb's, at most `mu` times the normal force along each of two tangents fixed in `body_a`, against the two patches' slip; its negative on `body_b`; 0 while the gap is open |
+| `contact_point` | F x contacts x 3 | each contact's point (m, world, x, y, z): `body_a`'s surface point nearest `body_b`'s on a face, the wall's on a bore, found at the frame's pose, whether the gap is open or closed |
 
 `meta.contacts` names the contacts' columns, each its `name`, in the
 scene's order.
@@ -227,6 +227,14 @@ when it holds a comma or a quote).
   or an end gone past its node close beside it; the run stops there,
   exit 1, and the event is its last), `cable_overload` (tension past
   `break_load / safety_factor`), `joint_past_stop` (a joint past its stop's faces),
+  `contact_close` and `contact_open` (a contact's normal force rising above
+  zero and falling back to it: once a spell each, judged at the output
+  frames, on the contact's `body_a`, its values `contact` (its `name`) and
+  `gap` (m), and on a close `normal` and `friction` (N, the friction
+  vector's size); frame 0's force is 0, so a contact loaded from the start
+  closes at the first frame after it), `contact_past` (a contact's gap below
+  minus `solver.stop_past`, as `joint_past_stop`; on `body_a`, its values
+  `contact` and `gap`),
   `motor_stall` (a motor turning slower than its stall threshold for its
   `stall_window`), `motor_current` (a motor's current over its
   `current.limit`; `model.md`, "Drives" and "The events") and
@@ -327,6 +335,28 @@ the other flanks meet:
 ```
 time,kind,where,value
 1.199000,coupling_band,Driven,coupling=mesh edge=upper d=0.025 force=-0.00199997
+```
+
+The contacts' rows: the ladder's pin in its slot (`contact_pin_slot`: a
+driver's pin in a follower's bore with 0.5 mm of clearance, the driver
+turned forward and back on an angle table, the follower held by a drag)
+bears on the forward wall from the first step, lets go at the reversal,
+crosses the dead travel and bears on the other wall:
+
+```
+time,kind,where,value
+0.001000,contact_close,Driver,contact=pin_in_slot gap=6.50521e-19 normal=0.2 friction=0
+0.501000,contact_open,Driver,contact=pin_in_slot gap=1.08e-05
+0.600000,contact_close,Driver,contact=pin_in_slot gap=-4.33681e-19 normal=0.6 friction=0
+```
+
+and a collar's point set 1.5 um into its land at the scene's pose
+(`tests/design/contact/past`, which the design check refuses) is past at
+the start, and the contact pushes it out:
+
+```
+time,kind,where,value
+0.000000,contact_past,B,contact=collar_on_land gap=-1.5e-06
 ```
 
 A `loop_singular` row: the `parallelogram` ladder case (crank and rocker

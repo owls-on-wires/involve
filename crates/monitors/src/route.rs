@@ -12,6 +12,10 @@
 //! - `cable_overload`: a segment's tension over the cord's breaking load
 //!   over its safety factor.
 //! - `joint_past_stop`: a stop's gap below `-STOP_PAST`.
+//! - `contact_close`, `contact_open` and `contact_past` (rung Y.6,
+//!   goal-v1.15.0's item 4): a contact's normal force rising above zero and
+//!   falling back to it, once a spell each, and its gap below `-STOP_PAST`
+//!   as a stop's; on its `body_a` (`RouteMonitor`'s `contacts`).
 //! - `twist_slack` (rung J.3, 1.9.0): a twisted segment's helix shorter
 //!   than its rest length (the fabric bunching: its strain below zero, so
 //!   a cord laid at rest is not slack at its lay), one event a spell, on
@@ -122,6 +126,9 @@ enum Key {
     TwistSlack(String, usize),
     /// A runner at its track's end (rung K.6), by its cable and node.
     RunnerEnd(String, usize),
+    /// A contact past its gap (rung Y.6, `contact_past`), by its index in
+    /// the model's contacts.
+    ContactPast(usize),
 }
 
 /// The route monitor of one run (`RouteMonitor`).
@@ -156,6 +163,10 @@ pub struct RouteMonitor {
     /// travel, which only this monitor and the design check judge.  Empty
     /// for a scene with no joint spring that gives one.
     joint_travel: BTreeMap<String, f64>,
+    /// Each contact closed at the last frame (rung Y.6: its normal force
+    /// above zero), the model's order; empty until a frame of a model with
+    /// a contact, and every contact open before its first frame.
+    closed: Vec<bool>,
 }
 
 /// Whether a joint spring's deflection from its rest, `q - q0`, is beyond
@@ -223,6 +234,7 @@ impl RouteMonitor {
                 .flat_map(|t| &t.joint_springs)
                 .filter_map(|j| Some((j.name.clone(), j.max_deflection?)))
                 .collect(),
+            closed: Vec::new(),
         })
     }
 
@@ -256,6 +268,79 @@ impl RouteMonitor {
             self.active.insert(key);
         } else {
             self.active.remove(&key);
+        }
+    }
+
+    /// The contacts' events at one frame (rung Y.6; goal-v1.15.0's item 4),
+    /// each on the contact's `body_a` (the convex patch's body: the point's,
+    /// as `joint_past_stop` is on the stop's `body_b`, its point's):
+    ///
+    /// - `contact_close` when a contact's normal force rises above zero,
+    ///   `contact_open` when it falls back to zero, once a spell each (the
+    ///   peers: Bullet's contact started and ended callbacks, a collision's
+    ///   enter and exit).  Closed is the force, not the gap: an open row
+    ///   solves to a force of exactly zero, while a pair touching with no
+    ///   load carries nothing, as a stop's touch is no event.  Frame 0's
+    ///   force is zero (the outputs' rule), so a contact loaded from the
+    ///   start closes at the first frame after it.  Values: `contact` (its
+    ///   name), `gap` (m), and on a close `normal` and `friction` (N, the
+    ///   friction vector's size).
+    /// - `contact_past`: its gap below `-STOP_PAST`, the limits'
+    ///   `solver.stop_past`, edge-triggered as `joint_past_stop`.  Values:
+    ///   `contact`, `gap`.  A pair open by its behind flag reads its column,
+    ///   which is never past (Y.0's section 10).
+    ///
+    /// Judged at the output frames, as every event here: a spell shorter
+    /// than an output interval is not seen.
+    fn contacts(&mut self, sol: &Solver, t: f64) {
+        let md = &sol.model;
+        self.closed.resize(md.contacts.len(), false);
+        let (gap, normal, friction) = (
+            sol.contact_gap(),
+            sol.contact_force(),
+            sol.contact_friction(),
+        );
+        for (k, c) in md.contacts.iter().enumerate() {
+            let g = gap.get(k).copied().unwrap_or(f64::NAN);
+            let n = normal.get(k).copied().unwrap_or(0.0);
+            let body = md.bodies[c.a].name.clone();
+            let closed = n > 0.0;
+            if closed != self.closed[k] {
+                let mut detail = vec![
+                    ("contact".to_string(), Value::Str(c.name.clone())),
+                    ("gap".to_string(), Value::Float(g)),
+                ];
+                if closed {
+                    let f = friction.get(k).map_or(0.0, |f| norm(*f));
+                    detail.push(("normal".into(), Value::Float(n)));
+                    detail.push(("friction".into(), Value::Float(f)));
+                }
+                self.events.push(Event {
+                    t,
+                    monitor: if closed {
+                        "contact_close"
+                    } else {
+                        "contact_open"
+                    }
+                    .into(),
+                    cable: None,
+                    body: Some(body.clone()),
+                    detail,
+                });
+                self.closed[k] = closed;
+            }
+            self.fire(
+                Key::ContactPast(k),
+                g < -STOP_PAST,
+                t,
+                "contact_past",
+                None,
+                Some(&body),
+                vec![
+                    ("contact", Value::Str(c.name.clone())),
+                    ("gap", Value::Float(g)),
+                ],
+            );
         }
     }
 
@@ -560,6 +645,11 @@ impl RouteMonitor {
                 Some(&body),
                 detail,
             );
+        }
+        // the contacts (rung Y.6, goal-v1.15.0's item 4): a model without one (every golden run)
+        // holds no state and makes no event
+        if !md.contacts.is_empty() {
+            self.contacts(sol, t);
         }
         // the springs' travel (rung E.3): judged only for a spring that has one, so a run without
         // (every golden run) makes no key and no event
@@ -1590,5 +1680,102 @@ mod tests {
         assert!(frames[..frames.len() - 1].iter().all(|f| !f.1 && f.0 < t));
         assert!(!run.solver.loop_watch.closing, "reset after the call");
         assert_eq!(mon.events.len(), 1, "{:?}", mon.events);
+    }
+
+    /// A ladder contact case's text (`tests/ladders/<case>/scene.json`).
+    fn case_text(case: &str) -> String {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/ladders")
+            .join(case)
+            .join("scene.json");
+        std::fs::read_to_string(p).unwrap()
+    }
+
+    fn case_scene(text: &str) -> involve_scene::Scene {
+        let sc = involve_scene::Scene::parse(text, None).unwrap();
+        sc.validate().unwrap();
+        sc
+    }
+
+    fn detail(e: &Event, k: &str) -> Option<Value> {
+        e.detail
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, v)| v.clone())
+    }
+
+    /// Rung Y.6's `contact_close` and `contact_open`: the ladder's pin in
+    /// its slot (`contact_pin_slot`: a driver's pin in a follower's bore
+    /// with 0.5 mm of clearance, R - r, the driver turned on an angle table
+    /// that reverses at 0.5 s, the follower held by a drag).  The pin bears
+    /// on the forward wall from the first step (its force from 0 at frame
+    /// 0), lets go at the reversal and crosses the dead travel 2 (R - r),
+    /// then bears on the other wall: close, open, close, each once, on the
+    /// driver (`body_a`), nothing past.  Each close carries its normal and
+    /// friction forces (the pin's friction rows are null rows, Y.4: 0).
+    #[test]
+    fn contact_close_and_open_are_one_event_a_spell() {
+        let ev = events(&case_scene(&case_text("contact_pin_slot")));
+        let kinds: Vec<&str> = ev.iter().map(|e| e.monitor.as_str()).collect();
+        assert_eq!(
+            kinds,
+            ["contact_close", "contact_open", "contact_close"],
+            "{ev:?}"
+        );
+        for e in &ev {
+            assert_eq!(e.body.as_deref(), Some("Driver"));
+            assert_eq!(detail(e, "contact"), Some(Value::Str("pin_in_slot".into())));
+        }
+        let (close, open, back) = (&ev[0], &ev[1], &ev[2]);
+        // the first frame after 0 (the scene's 1000 frames a second)
+        assert!((close.t - 1e-3).abs() <= 1e-12, "{close:?}");
+        assert!(open.t > 0.5 && back.t > open.t, "{ev:?}");
+        for e in [close, back] {
+            let n = detail(e, "normal").and_then(|v| v.as_f64()).unwrap();
+            let g = detail(e, "gap").and_then(|v| v.as_f64()).unwrap();
+            assert!(n > 0.0 && g.abs() <= 1e-9, "{e:?}");
+            assert_eq!(detail(e, "friction"), Some(Value::Float(0.0)), "{e:?}");
+        }
+        // open: the gap opened, no force named
+        let g = detail(open, "gap").and_then(|v| v.as_f64()).unwrap();
+        assert!(g > 0.0 && g < 1e-3, "{open:?}");
+        assert_eq!(detail(open, "normal"), None);
+        println!(
+            "pin_in_slot: close at {} s, open at {} s (gap {g:e} m), close at {} s",
+            close.t, open.t, back.t
+        );
+    }
+
+    /// Rung Y.6's `contact_past`: `contact_lever_hold` (a lever's tip on a
+    /// block's top, the lever's motor pressing it down) with the block
+    /// raised 1.5 um into the tip at the scene's pose, past `STOP_PAST`:
+    /// one event at frame 0 with the gap, as `joint_past_stop` is, on the
+    /// lever (`body_a`), before its close; 0.5 um, within it, none.
+    #[test]
+    fn contact_past_is_one_event_below_stop_past() {
+        let at = r#""position": [0.06, 0, -0.01]"#;
+        let raised = |z: &str| {
+            let t = case_text("contact_lever_hold");
+            assert!(t.contains(at));
+            case_scene(&t.replacen(at, &format!(r#""position": [0.06, 0, {z}]"#), 1))
+        };
+        let ev = events(&raised("-0.0099985"));
+        let past: Vec<&Event> = ev.iter().filter(|e| e.monitor == "contact_past").collect();
+        assert_eq!(past.len(), 1, "{ev:?}");
+        assert_eq!(past[0].t.to_bits(), 0, "at frame 0");
+        assert_eq!(past[0].body.as_deref(), Some("Lever"));
+        let g = detail(past[0], "gap").and_then(|v| v.as_f64()).unwrap();
+        assert!((g + 1.5e-6).abs() <= 1e-12, "{g}");
+        assert_eq!(ev[0].monitor, "contact_past", "{ev:?}");
+        let within = events(&raised("-0.0099995"));
+        assert!(
+            within.iter().all(|e| e.monitor != "contact_past"),
+            "{within:?}"
+        );
+        // the lever pressed on from the first step: closed once in each
+        for e in [&ev, &within] {
+            let closes = e.iter().filter(|x| x.monitor == "contact_close").count();
+            assert_eq!(closes, 1, "{e:?}");
+        }
     }
 }

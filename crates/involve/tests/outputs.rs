@@ -1998,3 +1998,139 @@ fn a_joint_spring_run_writes_its_moment_and_coordinate_named_by_the_meta() {
     );
     let _ = std::fs::remove_dir_all(&out);
 }
+
+// ---- rung Y.6 (goal-v1.15.0's item 4): a contact's columns and its events ----
+
+/// Rung Y.6's columns and events through the binary, on the ladder's
+/// `contact_pin_slot` (a driver's pin in a follower's bore, its clearance
+/// 0.5 mm, the driver turned on an angle table that reverses at 0.5 s,
+/// the follower held by a drag): the fifteen fields untouched, then
+/// `contact_normal` and `contact_gap` (F x 1) and `contact_friction` and
+/// `contact_point` (F x 1 x 3), named by the meta's last key, `contacts`
+/// (`["pin_in_slot"]`), no screw's or joint spring's arrays (`x5_columns`).
+/// The columns against the law: the normal force never negative and 0 at
+/// frame 0, the gap held within a nanometre wherever the force is above
+/// zero (the row holds it to `GAP_HOLD`), and the friction zero at every
+/// frame (the pin's two friction rows are null rows, Y.4: neither slide
+/// moves along them).  events.csv holds `contact_close`, `contact_open`,
+/// `contact_close` (the pin on the forward wall, let go at the reversal,
+/// across the dead travel 2 (R - r) onto the other), on the driver, each
+/// close's `normal` the `contact_normal` of its frame to the row's six
+/// digits; summary.md counts them; and `docs/outputs.md` shows these rows,
+/// to the byte.
+#[test]
+fn a_contact_run_writes_its_columns_and_its_close_and_open_rows() {
+    let out = scratch("contact-columns");
+    let (sc, mut z) = x5_columns(
+        "contact_pin_slot",
+        &out,
+        "CONTACT_FIELDS",
+        "contacts",
+        &["pin_in_slot"],
+        "screws",
+    );
+    assert!(z.files().iter().all(|f| !f.starts_with("joint_spring")));
+    let rate = number_at(&sc, &["scenario", "output_rate"]);
+    let (_, t) = npz_col(&mut z, "t");
+    let nf = t.len();
+    let (ns, normal) = npz_col(&mut z, "contact_normal");
+    let (gs, gap) = npz_col(&mut z, "contact_gap");
+    let (fs, friction) = npz_col(&mut z, "contact_friction");
+    let (ps, point) = npz_col(&mut z, "contact_point");
+    assert_eq!((ns, gs), (vec![nf, 1], vec![nf, 1]));
+    assert_eq!((fs, ps), (vec![nf, 1, 3], vec![nf, 1, 3]));
+    assert_eq!(point.len(), 3 * nf);
+    assert_eq!(normal[0].to_bits(), 0, "no step at frame 0");
+    for f in 0..nf {
+        assert!(normal[f] >= 0.0, "frame {f}: {}", normal[f]);
+        if normal[f] > 0.0 {
+            assert!(gap[f].abs() <= 1e-9, "frame {f}: {}", gap[f]);
+        }
+    }
+    assert!(friction.iter().all(|&x| x == 0.0), "the null rows");
+    let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    let rows: Vec<&str> = events.lines().skip(1).collect();
+    let kinds: Vec<&str> = rows.iter().filter_map(|r| r.split(',').nth(1)).collect();
+    assert_eq!(
+        kinds,
+        ["contact_close", "contact_open", "contact_close"],
+        "{events}"
+    );
+    for row in &rows {
+        println!("{row}");
+        assert!(row.contains(",Driver,contact=pin_in_slot gap="), "{row}");
+        let at: f64 = row.split(',').next().unwrap().parse().unwrap();
+        let f = (at * rate).round();
+        assert!((f / rate - at).abs() <= 1e-9, "{row}: at a frame");
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a frame index, a small whole number"
+        )]
+        let f = f as usize;
+        if let Some((_, n)) = row.split_once(" normal=") {
+            let n: f64 = n.split(' ').next().unwrap().parse().unwrap();
+            assert!(
+                (n - normal[f]).abs() <= 1e-5 * normal[f],
+                "{row}: contact_normal {}",
+                normal[f]
+            );
+        } else {
+            assert!(normal[f] == 0.0 && normal[f - 1] > 0.0, "{row}");
+        }
+    }
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains("contact_close x 2, contact_open x 1")
+            && summary.contains("\n## contact_close\n")
+            && summary.contains("\n## contact_open\n"),
+        "{summary}"
+    );
+    let docs =
+        std::fs::read_to_string(involve_testkit::repo_root().join("docs/outputs.md")).unwrap();
+    let block = rows.join("\n");
+    assert!(
+        docs.contains(&format!("\n{block}\n")),
+        "docs/outputs.md's contact rows are not this run's:\n{block}"
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+/// Rung Y.6's `contact_past` through the binary, on the design check's
+/// `tests/design/contact/past` (a collar's point on a land, 1.5 um past it
+/// at the scene's pose, which the check refuses and a run not enforcing it
+/// starts): one row at time 0 with its gap, on the collar's body (`body_a`),
+/// as `joint_past_stop` is on the stop's twin `tests/design/stop/past`;
+/// and the row `docs/outputs.md` shows is this run's, to the byte.
+#[test]
+fn a_contact_past_at_the_start_is_one_contact_past_row() {
+    let root = involve_testkit::repo_root();
+    let out = scratch("contact-past");
+    let (code, stdout) = involve(&[
+        "run",
+        "--quiet",
+        root.join("tests/design/contact/past/scene.json")
+            .to_str()
+            .unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "{stdout}");
+    let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    let rows: Vec<&str> = events
+        .lines()
+        .filter(|l| l.split(',').nth(1) == Some("contact_past"))
+        .collect();
+    assert_eq!(
+        rows,
+        ["0.000000,contact_past,B,contact=collar_on_land gap=-1.5e-06"],
+        "{events}"
+    );
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    assert!(
+        docs.contains(&format!("\n{}\n", rows[0])),
+        "docs/outputs.md's contact_past row is not this run's: {}",
+        rows[0]
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}
