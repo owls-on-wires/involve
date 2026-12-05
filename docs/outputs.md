@@ -152,12 +152,25 @@ stay the springs between two points.
 scene's body order, and `meta.joint_springs` the joint springs', each
 its `name`, in the scene's order.
 
+A run with a contact (a `scenario.contacts[]` entry: a pin in its slot,
+a lever's tip on a block) adds two arrays after those; a run without one
+writes neither (nor the meta key).
+
+| Array | Shape | What it is |
+|---|---|---|
+| `contact_force` | F x contacts | each contact's normal force (N, never negative): the push on `body_a`'s patch along the normal from `body_b`'s surface toward it, its negative on `body_b`; 0 while the gap is open, and 0 at frame 0 |
+| `contact_gap` | F x contacts | each contact's gap (m): positive open, 0 touching, negative past, between the two patches' nearest points found at the frame's pose; a patch that came round its face's edge from behind reads, until it is clear of the face, how far it still is from clear, always open |
+
+`meta.contacts` names the contacts' columns, each its `name`, in the
+scene's order.
+
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
 `scene`, then, in a run with a spring, `springs`, in a run with a
 twisted segment, `twists`, in a run with a runner, `runners`, in a run
 with a coupling, `couplings`, in a run with a pin, `pins`, in a run
-with a slot, `slots`, in a run with a screw, `screws`, and in a run with
-a joint spring, `joint_springs`.
+with a slot, `slots`, in a run with a screw, `screws`, in a run with
+a joint spring, `joint_springs`, and in a run with a contact,
+`contacts`.
 
 The viewer shows the quantities some of these arrays hold, over the
 run: a cord's tension, a moving body's coordinate and speed, a drive, a

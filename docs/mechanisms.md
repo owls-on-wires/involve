@@ -76,7 +76,8 @@ each hinge carries, which is what its row asks.
 | a lid released on its torsion spring, swinging to rest under its damper | none | `torsion_swing` | runs |
 | a lever's round tip pressing on a block, its friction holding the block against a pull | contact between patches | `contact_lever_hold` | waits for contact between patches |
 | a lever's round tip pressing on a block that slides under it, its friction dragging the block | contact between patches | `contact_lever_drag` | waits for contact between patches |
-| a pin in a slot with play: the travel lost when the drive reverses, and the torque to turn a shaft in its bearing | contact between patches | `contact_pin_slot` | waits for contact between patches |
+| a pin in a slot with play: the travel lost when the drive reverses | none | `contact_pin_slot` | runs |
+| a shaft in its bearing: the torque to start it turning against the bearing's friction | contact between patches | `contact_journal` | waits for contact between patches |
 | a latch hook catching a bar: it holds the bar's pull with no effort, and takes a torque to open | contact between patches | `contact_latch` | waits for contact between patches |
 | a detent: a spring-loaded nose in a V notch, and the push that clicks it out | contact between patches | `contact_detent` | waits for contact between patches |
 | a snap-fit: a printed hook flexing over a lip, the force to push it in and to pull it out | contact between patches | `contact_snap` | waits for contact between patches |

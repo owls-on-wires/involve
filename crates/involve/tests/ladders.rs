@@ -384,6 +384,8 @@ const CASES: &[&dyn Case] = &[
     &ContactLeverHold,
     &ContactLeverDrag,
     &ContactPinSlot,
+    // rung Y.3: the journal split from the pin's case, on RED until the contacts' friction
+    &ContactJournal,
     &ContactLatch,
     &ContactDetent,
     &ContactSnap,
@@ -12459,39 +12461,22 @@ impl Case for ContactLeverDrag {
     }
 }
 
-/// The pin in its slot and the journal in its bearing (Q.0's row 27; Y.0's
-/// 9.2): the slot's dead travel 2 (R - r), the driver's turn time, the
-/// follower's mass, T; and the journal's break-away torque mu N r with its
-/// motor's ramp.
-struct PinBore {
+/// The pin in its slot (Q.0's row 27; Y.0's 9.2): the slot's dead travel 2
+/// (R - r), the driver's turn time, the follower's mass, T.
+struct SlotPlay {
     /// The slot's radial clearance R - r, and the dead travel 2 (R - r).
     clearance: f64,
     dead: f64,
     turn: f64,
     follower_mass: f64,
     t: f64,
-    /// The journal's normal force N (the bushing's pull), its mu, its
-    /// radius r and the break-away torque mu N r.
-    n: f64,
-    mu: f64,
-    r: f64,
-    breakaway: f64,
-    rate: f64,
 }
 
-impl PinBore {
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "the derivation's quantities, named as in the doc"
-    )]
-    fn of(scene: &Json) -> PinBore {
+impl SlotPlay {
+    fn of(scene: &Json) -> SlotPlay {
         no_gravity(scene);
         let cs = contacts(scene);
-        assert_eq!(
-            cs.len(),
-            2,
-            "the pin in its slot, the journal in its bearing"
-        );
+        assert_eq!(cs.len(), 1, "the pin in its slot");
         // the dead travel: the pin of a prescribed slide in the bore of a slide held by its drag
         let slot = contact_named(&cs, "pin_in_slot");
         assert_eq!(
@@ -12534,7 +12519,38 @@ impl PinBore {
             .find(|j| st(j, "body") == "Follower")
             .map_or(0.0, |j| num(path(j, &["drag"])));
         assert!(drag > 0.0, "the follower held by its drag");
-        // the journal: a shaft turning about its own axis in the bore of a slide pulled across it
+        SlotPlay {
+            clearance,
+            dead: 2.0 * clearance,
+            turn: rows[1].0,
+            follower_mass: mass(scene, "Follower"),
+            t: num(path(scene, &["scenario", "duration"])),
+        }
+    }
+}
+
+/// The journal in its bearing (Q.0's row 27's second half; Y.0's 9.2, M2;
+/// rung Y.3 split it from the slot): the journal's normal force N (the
+/// bushing's pull), its mu, its radius r, the break-away torque mu N r and
+/// its motor's ramp.
+struct Journal {
+    n: f64,
+    mu: f64,
+    r: f64,
+    breakaway: f64,
+    rate: f64,
+}
+
+impl Journal {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn of(scene: &Json) -> Journal {
+        no_gravity(scene);
+        let cs = contacts(scene);
+        assert_eq!(cs.len(), 1, "the journal in its bearing");
+        // a shaft turning about its own axis in the bore of a slide pulled across it
         let j = contact_named(&cs, "journal_in_bearing");
         assert_eq!(
             (j.a.as_str(), j.b.as_str(), j.pair),
@@ -12559,7 +12575,10 @@ impl PinBore {
             "the bushing pulled onto the journal along the normal"
         );
         assert!(
-            arr(path(scene, &["tendons", "joints"]))
+            scene
+                .get("tendons")
+                .and_then(|t| t.get("joints"))
+                .map_or(&[][..], arr)
                 .iter()
                 .all(|t| !["Shaft", "Bushing"].contains(&st(t, "body"))),
             "the shaft's hinge and the bushing's slide without friction: the torque is the \
@@ -12578,12 +12597,7 @@ impl PinBore {
             breakaway / rate < t,
             "the ramp passes the break-away torque within the run"
         );
-        PinBore {
-            clearance,
-            dead: 2.0 * clearance,
-            turn: rows[1].0,
-            follower_mass: mass(scene, "Follower"),
-            t,
+        Journal {
             n,
             mu: j.mu,
             r,
@@ -12594,36 +12608,25 @@ impl PinBore {
 }
 
 // The proposal (the section's head): scenario.contacts[] = {"name": "pin_in_slot", "body_a":
-// "Driver", "guide_a": "pin", "body_b": "Follower", "guide_b": "slot", "mu": mu} and {"name":
-// "journal_in_bearing", "body_a": "Shaft", "guide_a": "journal", "body_b": "Bushing", "guide_b":
-// "bearing", "mu": mu}, each a cylinder in a bore; refused today naming scenario.contacts (RED).
-/// Q.0's row 27 (rung Q.5's `pin_slot`; rung Y.1, Y.0's 9.2 and its M2,
-/// M6), "a pin in a slot with play", two assemblies side by side
-/// ([`PinBore`]):
+// "Driver", "guide_a": "pin", "body_b": "Follower", "guide_b": "slot", "mu": 0}, a cylinder in a
+// bore; runs since rung Y.3 (off RED).
+/// Q.0's row 27 (rung Q.5's `pin_slot`; rung Y.1, Y.0's 9.2; rung Y.3 moved
+/// its journal to [`ContactJournal`]), "a pin in a slot with play"
+/// ([`SlotPlay`]): `Driver`, a slide whose position a drive prescribes (an
+/// `angle` drive, read in metres on a slide), carries a pin of radius r (a
+/// `cylinder` across the travel) in `Follower`'s slot, a `bore` of radius
+/// R; the follower, a slide held by a Coulomb `drag`, moves only when the
+/// pin pushes it.  The driver pushes forward, the pin on the slot's forward
+/// wall, then reverses: it crosses the slot before it bears on the back wall
+/// and the follower comes back.  **The slot's dead travel, 2 (R - r)** (the
+/// radial clearance R - r is the pair's gap at concentric; Q.0's 0.001 m),
+/// read as the driver's back travel less the follower's, from the driver's
+/// turn to the run's end (whatever the follower coasted after the turn).
+/// The slot's friction would move neither slide (asserted), so its `mu` is
+/// 0: the case runs on the contact's normal row alone (rung Y.3).
 ///
-/// - `Driver`, a slide whose position a drive prescribes (an `angle` drive,
-///   read in metres on a slide), carries a pin of radius r (a `cylinder`
-///   across the travel) in `Follower`'s slot, a `bore` of radius R; the
-///   follower, a slide held by a Coulomb `drag`, moves only when the pin
-///   pushes it.  The driver pushes forward, the pin on the slot's forward
-///   wall, then reverses: it crosses the slot before it bears on the back
-///   wall and the follower comes back.  **The slot's dead travel, 2 (R -
-///   r)** (the radial clearance R - r is the pair's gap at concentric; Q.0's
-///   0.001 m), read as the driver's back travel less the follower's, from
-///   the driver's turn to the run's end (whatever the follower coasted
-///   after the turn).  The slot's friction moves neither slide (asserted).
-/// - `Shaft`, a hinge on the world about its journal's own axis, in
-///   `Bushing`'s bearing (a `bore`), the bushing a slide pulled across the
-///   shaft by a constant load, so the journal carries N; a motor on the
-///   shaft ramps its torque from zero.  **The break-away torque, mu N r**,
-///   read as the motor's torque at the frame the shaft has turned
-///   [`ONSET`]: the friction of a pin in a bore (Y.0's 5.3, its t2 = n x
-///   axis, the shaft's torque over r).
-///
-/// Static.  Tolerances: the drift a residual of `newton_tol` makes on the
-/// follower over the run, `newton_tol` T^2 / m; on the torque the ramp's
-/// step over one frame and `newton_tol` r.  Red until contact between
-/// patches runs (`RED`).
+/// Static.  Tolerance: the drift a residual of `newton_tol` makes on the
+/// follower over the run, `newton_tol` T^2 / m.
 struct ContactPinSlot;
 
 impl Case for ContactPinSlot {
@@ -12634,37 +12637,69 @@ impl Case for ContactPinSlot {
         &[Tier::Static]
     }
     fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
-        let p = PinBore::of(scene);
+        let p = SlotPlay::of(scene);
         let tol = newton_tol_of(scene);
-        let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
-        vec![
-            Expected {
-                quantity: label(format!(
-                    "slot's dead travel, 2 (R - r), its radial clearance R - r = {} m, the \
-                     driver's back travel less the follower's (m)",
-                    p.clearance
-                )),
-                value: p.dead,
-                tol: tol * p.t * p.t / p.follower_mass,
-            },
-            Expected {
-                quantity: label(format!(
-                    "journal's break-away torque, mu N r, mu = {}, N = {} N, r = {} m (N m; \
-                     motor_torque)",
-                    p.mu, p.n, p.r
-                )),
-                value: p.breakaway,
-                tol: p.rate * frame + tol * p.r,
-            },
-        ]
+        vec![Expected {
+            quantity: label(format!(
+                "slot's dead travel, 2 (R - r), its radial clearance R - r = {} m, the driver's \
+                 back travel less the follower's (m)",
+                p.clearance
+            )),
+            value: p.dead,
+            tol: tol * p.t * p.t / p.follower_mass,
+        }]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let p = PinBore::of(&out.run.scene);
+        let p = SlotPlay::of(&out.run.scene);
         let (i, last) = (frame_at(out, p.turn), out.run.t.len() - 1);
         let (xd, xf) = (out.run.dof("q", "Driver"), out.run.dof("q", "Follower"));
+        vec![(xd[i] - xd[last]) - (xf[i] - xf[last])]
+    }
+}
+
+// The proposal (the section's head): scenario.contacts[] = {"name": "journal_in_bearing",
+// "body_a": "Shaft", "guide_a": "journal", "body_b": "Bushing", "guide_b": "bearing", "mu": mu},
+// a cylinder in a bore with friction; refused naming its mu (RED) until the contacts' friction.
+/// Q.0's row 27's second half (rung Y.1's journal in `contact_pin_slot`,
+/// Y.0's 9.2 and its M2; rung Y.3 made it a case of its own, so that the
+/// slot's dead travel runs on the normal row while this waits for the
+/// friction), "the torque to turn a shaft in its bearing" ([`Journal`]):
+/// `Shaft`, a hinge on the world about its journal's own axis, in
+/// `Bushing`'s bearing (a `bore`), the bushing a slide pulled across the
+/// shaft by a constant load, so the journal carries N; a motor on the shaft
+/// ramps its torque from zero.  **The break-away torque, mu N r**, read as
+/// the motor's torque at the frame the shaft has turned [`ONSET`]: the
+/// friction of a pin in a bore (Y.0's 5.3, its t2 = n x axis, the shaft's
+/// torque over r).
+///
+/// Static.  Tolerance: the ramp's step over one frame and `newton_tol` r.
+/// Red until the contacts' friction runs (`RED`).
+struct ContactJournal;
+
+impl Case for ContactJournal {
+    fn name(&self) -> &'static str {
+        "contact_journal"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let p = Journal::of(scene);
+        let tol = newton_tol_of(scene);
+        let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        vec![Expected {
+            quantity: label(format!(
+                "journal's break-away torque, mu N r, mu = {}, N = {} N, r = {} m (N m; \
+                 motor_torque)",
+                p.mu, p.n, p.r
+            )),
+            value: p.breakaway,
+            tol: p.rate * frame + tol * p.r,
+        }]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
         let torque = motor_torque(out, "Shaft");
-        let breakaway = onset(&out.run.dof("q", "Shaft"), |k| torque[k].abs());
-        vec![(xd[i] - xd[last]) - (xf[i] - xf[last]), breakaway]
+        vec![onset(&out.run.dof("q", "Shaft"), |k| torque[k].abs())]
     }
 }
 
@@ -15364,6 +15399,12 @@ const CATCHES: &[(&str, &str)] = &[
          start and after the turn's dwell (rung U.3, the owner's ruling 3 (a): a coupling's \
          catch, `coupling_catches`)",
     ),
+    (
+        "contact_pin_slot",
+        "the follower, at rest against the pin, taken to the driver's rate at the start, and the \
+         pin crossing the slot's play to strike its far wall at the turn (rung Y.3, Y.0's 9.2: a \
+         contact's catch, at most m_f v^2 / 2 a strike, as a stop's)",
+    ),
     ("T1/stop", "the block falls onto its stop"),
     ("T1/step_stop_x0.5", "T1/stop at half its step"),
     ("T1/step_stop_x2", "T1/stop at twice its step"),
@@ -15435,6 +15476,10 @@ const CORNERS: &[(&str, &str)] = &[
     (
         "docs/6-arm",
         "the arm's two angle tables, rows at 0, 0.5 and 1.5 s",
+    ),
+    (
+        "contact_pin_slot",
+        "the driver's angle table (metres on a slide), rows at 0, 0.5 and 1.5 s (rung Y.3)",
     ),
     (
         "docs/7-design-check",
@@ -15892,13 +15937,33 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
         return (k, times);
     };
     let hold = limit("gap_hold");
-    let reach = reach(&run.scene);
+    let stops = reach(&run.scene, "stops");
     assert_eq!(
-        reach.len(),
+        stops.len(),
         f.cols,
         "{}: a stop in the scene for each of tendon.npz's stops",
         walked.name
     );
+    // a contact's catch (rung Y.3; Y.0's section 11), read as a stop's: its force from zero
+    // where its gap was open the frame before, from tendon.npz's `contact_force` and
+    // `contact_gap` (written only for a run with a contact)
+    let touch = match (
+        run.arrays.get("contact_force"),
+        run.arrays.get("contact_gap"),
+    ) {
+        (Some(cf), Some(cg)) => {
+            let by = reach(&run.scene, "contacts");
+            assert_eq!(
+                by.len(),
+                cf.cols,
+                "{}: a contact in the scene for each of tendon.npz's contacts",
+                walked.name
+            );
+            Some((cf, cg, by))
+        }
+        _ => None,
+    };
+    let touch = touch.as_slice();
     let (kinetic, gain) = (
         body_kinetic(&run.scene, &walked.traj),
         body_gain(&run.scene, &walked.traj, &run.t),
@@ -15907,13 +15972,24 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
     let [inn, st] = ["in", "start"].map(|c| ecol(run, c));
     let mut acc = 0.0;
     for i in 1..n {
-        for (j, bodies) in reach.iter().enumerate() {
+        for (j, bodies) in stops.iter().enumerate() {
             let (before, now) = (f.at(i - 1, j).abs(), f.at(i, j).abs());
             if before <= 0.0 && now > 0.0 && g.at(i - 1, j) > hold {
                 let had: f64 = bodies.iter().map(|&b| kinetic[(i - 1) * nb + b]).sum();
                 let gained: f64 = bodies.iter().map(|&b| gain[i * nb + b]).sum();
                 acc += had + gained.max(0.0);
                 times.push(run.t[i]);
+            }
+        }
+        for (cf, cg, by) in touch {
+            for (j, bodies) in by.iter().enumerate() {
+                let (before, now) = (cf.at(i - 1, j).abs(), cf.at(i, j).abs());
+                if before <= 0.0 && now > 0.0 && cg.at(i - 1, j) > hold {
+                    let had: f64 = bodies.iter().map(|&b| kinetic[(i - 1) * nb + b]).sum();
+                    let gained: f64 = bodies.iter().map(|&b| gain[i * nb + b]).sum();
+                    acc += had + gained.max(0.0);
+                    times.push(run.t[i]);
+                }
             }
         }
         k[i] = acc.min((inn[i] + st[i]).max(0.0));
@@ -16102,20 +16178,35 @@ fn cord_reach(scene: &Json, segments: &[String]) -> Vec<Vec<usize>> {
         .collect()
 }
 
-/// Each stop's reach (in `scenario.stops`' order): the bodies whose motion a
-/// push between its two bodies can change, every body carried by a free
-/// joint (a slide or a hinge) in either body's chain.
-fn reach(scene: &Json) -> Vec<Vec<usize>> {
+/// Each stop's reach (in `scenario.stops`' order), or with `of_what`
+/// "contacts" each contact's (rung Y.3, `scenario.contacts`' order): the
+/// bodies whose motion a push between its two bodies can change, every body
+/// carried by a free joint (a slide or a hinge) in either body's chain.
+fn reach(scene: &Json, of_what: &str) -> Vec<Vec<usize>> {
     let model = involve_scene::Scene::from_json(scene, None).unwrap();
     let (names, links) = links(scene);
     let of = |n: &str| names.iter().position(|x| x == n).unwrap();
     let free = |j: &usize| matches!(links[*j].kind.as_str(), "slide" | "hinge");
-    model
-        .scenario
-        .stops
-        .iter()
-        .map(|s| {
-            let joints: Vec<usize> = [&s.body_a, &s.body_b]
+    // the stops' two bodies, or (rung Y.3) the contacts'
+    let pairs: Vec<(&String, &String)> = if of_what == "contacts" {
+        model
+            .scenario
+            .contacts
+            .iter()
+            .map(|c| (&c.body_a, &c.body_b))
+            .collect()
+    } else {
+        model
+            .scenario
+            .stops
+            .iter()
+            .map(|s| (&s.body_a, &s.body_b))
+            .collect()
+    };
+    pairs
+        .into_iter()
+        .map(|(a, b)| {
+            let joints: Vec<usize> = [a, b]
                 .iter()
                 .flat_map(|b| chain_of(&links, of(b)))
                 .filter(free)
@@ -17905,7 +17996,9 @@ const CAPABILITIES: [&str; 11] = [
 // the snap-fit's capability two of CAPABILITIES joined by " and " (it waits for both; the reader
 // refuses the first it meets, `scenario` before `tendons`; rung Y.1 renamed the five contact_* and
 // split the lever's in two, six, and the snap-fit, its beam now 1.14.0's joint spring, waits for
-// contact alone: `the_snap_fit_waits_for_its_contacts_alone`); rung Q.6: a law between two coordinates'
+// contact alone: `the_snap_fit_waits_for_its_contacts_alone`; rung Y.3 ran the contacts' normal
+// row, took the pin's slot off and put its journal on as a case of its own, each of the six
+// refused at its contact's `.mu` until the contacts' friction); rung Q.6: a law between two coordinates'
 // four (refused naming tendons.laws) and the belt's two (naming the cable's .closed); rung Q.7:
 // joint reactions' chain (it runs; its read fails naming reaction_force) and pin (naming .pin), a joint of more than
 // one axis' two (refused naming the kinds, `ball` and `free`) and a force law's two (naming
@@ -17915,12 +18008,12 @@ const CAPABILITIES: [&str; 11] = [
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
-    ("contact_lever_hold", "contact between patches", "scenario.contacts"),
-    ("contact_lever_drag", "contact between patches", "scenario.contacts"),
-    ("contact_pin_slot", "contact between patches", "scenario.contacts"),
-    ("contact_latch", "contact between patches", "scenario.contacts"),
-    ("contact_detent", "contact between patches", "scenario.contacts"),
-    ("contact_snap", "contact between patches", "scenario.contacts"),
+    ("contact_lever_hold", "contact between patches", ".mu"),
+    ("contact_lever_drag", "contact between patches", ".mu"),
+    ("contact_journal", "contact between patches", ".mu"),
+    ("contact_latch", "contact between patches", ".mu"),
+    ("contact_detent", "contact between patches", ".mu"),
+    ("contact_snap", "contact between patches", ".mu"),
     ("cam_lift", "a law between two coordinates", "tendons.laws"),
     ("cam_liftoff", "a law between two coordinates", "tendons.laws"),
     ("ratchet_hold", "a law between two coordinates", "tendons.laws"),

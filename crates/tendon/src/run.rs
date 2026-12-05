@@ -65,6 +65,9 @@ pub struct Run {
     /// one a frame beside `frames`; empty for a run whose model has no joint
     /// spring.
     pub joint_springs: Vec<JointSpringFrame>,
+    /// The contacts at every frame (rung Y.3; [`contact_frame`]), one a
+    /// frame beside `frames`; empty for a run whose model has no contact.
+    pub contacts: Vec<ContactFrame>,
     /// The steps whose couplings' loss [`LossBook`] booked at the step's
     /// end force over the whole step's move, the solver having halved or
     /// split the step into parts (rung U.5: summary.md says how many, only
@@ -559,6 +562,36 @@ pub struct JointSpringFrame {
     pub q: Vec<f64>,
 }
 
+/// One frame's contacts (rung Y.3, 1.15.0; goal-v1.15.0's item 4, the
+/// first two of its columns): each contact's normal force (N, on a along
+/// its normal, never negative) and its gap (m, positive open; open by its
+/// behind flag, `max(|g'|, -h)`: [`crate::solver::ContactEval::column`]),
+/// the model's order (`meta.contacts`).  tendon.npz's `contact_force` and
+/// `contact_gap`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ContactFrame {
+    /// Each contact's normal force.
+    pub force: Vec<f64>,
+    /// Each contact's gap.
+    pub gap: Vec<f64>,
+}
+
+/// The contacts at the last committed step (rung Y.3).
+#[must_use]
+pub fn contact_frame(sol: &Solver) -> ContactFrame {
+    ContactFrame {
+        force: sol.contact_force().to_vec(),
+        gap: sol.contact_gap(),
+    }
+}
+
+/// Whether the model has a contact (rung Y.3): its arrays and meta key are
+/// written only then.
+#[must_use]
+pub fn has_contact(sol: &Solver) -> bool {
+    !sol.model.contacts.is_empty()
+}
+
 /// The joint springs at the solver's last evaluation (the one its `tstate`
 /// reads, so a frame's moment and its tensions are one state; rung X.4's
 /// `Eval::jsprings`).  At the lay its damper has no rate, so the moment is
@@ -601,6 +634,19 @@ fn joints_meta(sol: &Solver) -> Vec<(String, Json)> {
                     .joint_springs
                     .iter()
                     .map(|j| Json::Str(j.name.clone()))
+                    .collect(),
+            ),
+        ));
+    }
+    // the contacts (rung Y.3), after the joint springs, only on a run with one: each its name
+    if has_contact(sol) {
+        out.push((
+            "contacts".to_string(),
+            Json::Array(
+                sol.model
+                    .contacts
+                    .iter()
+                    .map(|c| Json::Str(c.name.clone()))
                     .collect(),
             ),
         ));
@@ -783,6 +829,7 @@ struct Extra {
     reactions: Vec<Vec<f64>>,
     screws: Vec<ScrewFrame>,
     joint_springs: Vec<JointSpringFrame>,
+    contacts: Vec<ContactFrame>,
     book: LossBook,
 }
 
@@ -802,6 +849,7 @@ impl Extra {
             reactions: Vec::with_capacity(cap(has_loop(sol))),
             screws: Vec::with_capacity(cap(has_screw(sol))),
             joint_springs: Vec::with_capacity(cap(has_joint_spring(sol))),
+            contacts: Vec::with_capacity(cap(has_contact(sol))),
             book: LossBook::new(sol),
         }
     }
@@ -829,6 +877,10 @@ impl Extra {
         }
         if has_joint_spring(sol) {
             self.joint_springs.push(joint_spring_frame(sol));
+        }
+        // the contacts (rung Y.3), asked as `has_loop` is
+        if has_contact(sol) {
+            self.contacts.push(contact_frame(sol));
         }
     }
 }
@@ -978,6 +1030,7 @@ impl Prepared {
             reactions: extra.reactions,
             screws: extra.screws,
             joint_springs: extra.joint_springs,
+            contacts: extra.contacts,
             loss_split: extra.book.split,
             traj,
             traj_meta,

@@ -173,6 +173,15 @@ pub fn estimate(p: &Prepared) -> Estimate {
             + block(jf.moment.capacity() * 8)
             + block(jf.q.capacity() * 8);
     }
+    // the contacts' frames (rung Y.3, `Run::contacts`), only where the model has one
+    let mut contact_width = 0;
+    if involve_tendon::run::has_contact(sol) {
+        let cf = involve_tendon::run::contact_frame(sol);
+        contact_width = cf.gap.len();
+        tendon_frame += std::mem::size_of::<involve_tendon::run::ContactFrame>()
+            + block(cf.force.capacity() * 8)
+            + block(cf.gap.capacity() * 8);
+    }
     // the largest array written: a trajectory field over every frame (the
     // route points, x and reaction: 3 numbers a point) or a tendon field
     let widest = [tf.x.len() * 3, tf.q_body.len() * 4]
@@ -184,6 +193,7 @@ pub fn estimate(p: &Prepared) -> Estimate {
             pin_width,
             screw_width,
             jspring_width,
+            contact_width,
         ])
         .max()
         .unwrap_or(0);

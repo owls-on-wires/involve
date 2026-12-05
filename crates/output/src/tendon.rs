@@ -133,6 +133,14 @@ pub const SCREW_FIELDS: [&str; 2] = ["screw_turn", "screw_torque"];
 /// `involve_tendon::run::joint_spring_frame`).
 pub const JOINT_SPRING_FIELDS: [&str; 2] = ["joint_spring_moment", "joint_spring_q"];
 
+/// The contacts' arrays (rung Y.3, 1.15.0; goal-v1.15.0's item 4, the
+/// first two of its columns), after [`JOINT_SPRING_FIELDS`], written only
+/// when the run has a contact: each contact's normal force (N, never
+/// negative) and its gap (m, positive open), a column a contact in the
+/// scene's order (`meta.contacts`, each its `name`;
+/// `involve_tendon::run::contact_frame`).
+pub const CONTACT_FIELDS: [&str; 2] = ["contact_force", "contact_gap"];
+
 /// Writes one array a frame's row of `rows` gives (`row(frame, k)`), F x
 /// its width, under `k` (rung X.5: the screws' and the joint springs'
 /// blocks).
@@ -162,6 +170,10 @@ fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Re
     if !run.joint_springs.is_empty() {
         add_rows(z, JOINT_SPRING_FIELDS[0], &run.joint_springs, |f| &f.moment)?;
         add_rows(z, JOINT_SPRING_FIELDS[1], &run.joint_springs, |f| &f.q)?;
+    }
+    if !run.contacts.is_empty() {
+        add_rows(z, CONTACT_FIELDS[0], &run.contacts, |f| &f.force)?;
+        add_rows(z, CONTACT_FIELDS[1], &run.contacts, |f| &f.gap)?;
     }
     Ok(())
 }
@@ -934,5 +946,42 @@ mod tests {
             run.screws[1].torque[0], run.joint_springs[0].moment[0]
         );
         assert!((run.joint_springs[0].moment[0] + k * q0).abs() <= 1e-15);
+    }
+
+    /// Rung Y.3's arrays: a run with a contact writes `contact_force` and
+    /// `contact_gap` after the fifteen fields, F x contacts, named by the
+    /// meta's last key, `contacts` (each its name).  The ladder's pin in its
+    /// slot (`tests/ladders/contact_pin_slot`), its first frames: the pin
+    /// bears on the slot's forward wall at the pose (its gap 0, force 0 at
+    /// the lay), and from the first step it pushes the follower against its
+    /// drag, its force positive and its gap held under a nanometre (a
+    /// thousandth of `STOP_PAST`: the row holds it to `GAP_HOLD`, which this
+    /// crate does not depend on the geometry crate to read).
+    #[test]
+    fn a_contact_adds_its_arrays() {
+        use involve_scene::json::Json;
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/ladders/contact_pin_slot/scene.json");
+        let sc = involve_scene::Scene::load(&path).unwrap();
+        sc.validate().unwrap();
+        let run = involve_tendon::run(&sc, Some(0.02), None).unwrap();
+        assert!(run.error.is_none(), "{:?}", run.error);
+        let w = write_tendon(std::io::Cursor::new(Vec::new()), &run).unwrap();
+        let npy = |ks: &[&str]| -> Vec<String> { ks.iter().map(|k| format!("{k}.npy")).collect() };
+        let mut want = npy(&["meta"]);
+        want.extend(npy(&FIELDS));
+        want.extend(npy(&CONTACT_FIELDS));
+        assert_eq!(members(&w.into_inner()), want);
+        let meta = tendon_meta(&run.solver);
+        assert_eq!(
+            meta.get("contacts"),
+            Some(&Json::Array(vec![Json::Str("pin_in_slot".into())]))
+        );
+        assert_eq!(run.contacts.len(), run.frames.len());
+        assert!(run.contacts[0].gap[0].abs() <= 1e-9);
+        assert!(run.contacts[0].force[0] == 0.0);
+        for f in &run.contacts[1..] {
+            assert!(f.force[0] > 0.0 && f.gap[0].abs() <= 1e-9, "{f:?}");
+        }
     }
 }

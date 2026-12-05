@@ -3051,8 +3051,8 @@ fn screws_leave_every_scene_before_them_byte_identical() {
 }
 
 /// The ladder folders whose `scene.json` gives `scenario.contacts` (rung
-/// Y.1's six contact cases, on `RED` until rung Y.3 gives the step its
-/// rows), read from the folders, not typed.
+/// Y.1's six contact cases, the pin's journal split into a seventh at rung
+/// Y.3), read from the folders, not typed.
 fn contact_cases() -> Vec<String> {
     let root = involve_testkit::repo_root().join("tests/ladders");
     let mut out: Vec<String> = std::fs::read_dir(&root)
@@ -3100,13 +3100,14 @@ fn a_contact_raises_the_version_written() {
         cases,
         [
             "contact_detent",
+            "contact_journal",
             "contact_latch",
             "contact_lever_drag",
             "contact_lever_hold",
             "contact_pin_slot",
             "contact_snap"
         ],
-        "rung Y.1's six"
+        "rung Y.1's six, the pin's journal a case of its own since rung Y.3"
     );
     for name in &cases {
         let d = ladder_doc(name);
@@ -3165,7 +3166,7 @@ fn a_contact_raises_the_version_written() {
         (involve_scene::ContactPair::PointOnFace, "face", "face")
     );
     assert!((s.contact_mu(c) - 0.2).abs() <= 0.0);
-    // each of the four pairs is among the six
+    // each of the four pairs is among the seven
     let mut pairs = std::collections::BTreeSet::new();
     for name in &cases {
         let s = read_valid(&ladder_doc(name)).unwrap();

@@ -80,7 +80,7 @@
 use involve_geom::chain::Joints;
 use involve_geom::consts::{
     FLOOR_ULPS, GAP_HOLD, HALVINGS, NODE_DRAG, RUN_OUT_PASS, RUN_OUT_STEPS, SPLIT_ITERS,
-    SPLIT_LEAST, SPLIT_STRAIN, SPLIT_TOL, SPLITS_PER_SEGMENT, STEP_ABSORB,
+    SPLIT_LEAST, SPLIT_STRAIN, SPLIT_TOL, SPLITS_PER_SEGMENT, STEP_ABSORB, STOP_PAST,
 };
 use involve_geom::num::{V3, add, dot, matmul, matvec, norm, pairwise_sum, scale, sub, transpose};
 use involve_geom::route::{self, CableGeometry, Refs, Warm};
@@ -330,6 +330,13 @@ pub struct Eval {
     /// multipliers and each slot's one ([`crate::loops`]), its `J^T lp` in
     /// `qtot`.  Empty without a pin or a slot.
     pub lp: Vec<f64>,
+    /// The contact block the evaluation was made at (rung Y.3): each
+    /// contact's normal force (N), its `J^T lk` in `qtot`.  Empty without a
+    /// contact.
+    pub lk: Vec<f64>,
+    /// Each contact at the evaluation (rung Y.3), the model's order; empty
+    /// without one.
+    pub ck: Vec<ContactEval>,
     /// d(cords' force)/d(runner block), nq x nr (rung K.3); empty without
     /// a runner.
     pub kqr: Vec<f64>,
@@ -337,6 +344,28 @@ pub struct Eval {
     /// its force along the guide, about it at its radius and its normal
     /// force, for the outputs; empty without a runner.
     pub runner_f: Vec<[f64; 3]>,
+}
+
+/// One contact at an evaluation (rung Y.3, 1.15.0; Y.0's derivation,
+/// sections 5 and 5.0): its gap found at q1, the gap's row over the
+/// coordinates (Danskin's: the two found points' relative velocity along
+/// the normal), whether the behind flag opens it for this step, and what
+/// its gap column reads.
+#[derive(Clone, Debug)]
+pub struct ContactEval {
+    /// The gap, its normal and its found points
+    /// ([`involve_geom::contact::gap`]).
+    pub gap: involve_geom::contact::Gap,
+    /// d(gap)/dq, nq.
+    pub j: Vec<f64>,
+    /// Open by the behind flag (Y.0 5.0, rule 3): the flag set at the
+    /// step's start, and the step starting through the face or the core
+    /// inside the extent at q1.  Its row is then `lk = 0`.
+    pub open: bool,
+    /// What its gap reads (m): the gap, or, open by the flag, `max(|g'|,
+    /// -h)`, which exceeds `STOP_PAST` there (the patch's overlap with the
+    /// face or the core's depth behind its plane: never past).
+    pub column: f64,
 }
 
 /// An evaluation's geometry: every cable's route, every body's pose, and
@@ -543,6 +572,14 @@ pub struct Solver {
     /// direction ([`crate::loops::Loop::force`]); empty without a pin or a
     /// slot.
     pub lp: Vec<f64>,
+    /// The contact block (rung Y.3): each contact's normal force at the
+    /// last committed step (`Eval::lk`); empty without a contact.
+    pub lk: Vec<f64>,
+    /// Each contact's behind flag at the last committed pose (rung Y.3; Y.0
+    /// 5.0, rule 3): set where its core is beyond the face's extent and
+    /// more than `STOP_PAST` behind the face's plane, kept until the patch
+    /// is clear of the face; empty without a contact.
+    behind: Vec<bool>,
     /// The last committed step's strains, a cable each (the damping's
     /// rate).
     eps_prev: Vec<Vec<f64>>,
@@ -1152,6 +1189,8 @@ impl Solver {
             lc: zeros(model.couplings.len()),
             fl: zeros(model.lossy.len()),
             lp: zeros(model.loops.iter().map(crate::loops::Loop::rows).sum()),
+            lk: zeros(model.contacts.len()),
+            behind: vec![false; model.contacts.len()],
             eps_prev: vec![Vec::new(); nc],
             spring_len: Vec::new(),
             spring_dir: Vec::new(),
@@ -1218,6 +1257,18 @@ impl Solver {
         sol.set_thrust(&ev);
         sol.e0 = sol.kinetic_at(&ev.joints) + ev.u;
         sol.last = ev;
+        // the contacts at the scene's pose (rung Y.3): each flag from the pose alone (Y.0 5.0,
+        // rule 3: beyond the extent and more than STOP_PAST behind the plane), then each
+        // contact as a step's start reads it; none without a contact
+        if !sol.model.contacts.is_empty() {
+            let mut ck = sol.contact_evals(&sol.last.joints);
+            for (flag, c) in sol.behind.iter_mut().zip(&ck) {
+                *flag = !c.gap.inside && c.gap.h < -STOP_PAST;
+            }
+            sol.open_by_flag(&mut ck);
+            sol.last.ck = ck;
+            sol.last.lk.clone_from(&sol.lk);
+        }
         sol.track_spans();
         Ok(sol)
     }
@@ -1561,6 +1612,106 @@ impl Solver {
             jg[i] -= dot(na, md.bodies[st.a].frame.jac_col(xb));
         }
         (g, jg)
+    }
+
+    /// Each contact at `joints` (rung Y.3; Y.0 section 5): its two patches
+    /// carried into the world, its gap found in closed form
+    /// ([`involve_geom::contact::gap`]), and the gap's row over the
+    /// coordinates, `nu . (jac(a, pa) - jac(b, pb))` (Danskin's: the two
+    /// found material points' relative velocity along the normal, through a
+    /// chain's columns as the stop's), with `open` false and `column` the
+    /// gap; [`Solver::open_by_flag`] sets those two.
+    fn contact_evals(&self, joints: &Joints) -> Vec<ContactEval> {
+        let md = &self.model;
+        let nq = md.nq();
+        let tree = &md.tree;
+        let kin = tree.kin(joints);
+        // a body's velocity at x along nu, times sign, into j (a chained body's through every
+        // coordinate that moves x, as `stop_gap` takes it)
+        let along = |body: usize, x: V3, nu: V3, sign: f64, j: &mut Vec<f64>| {
+            if tree.in_chain(body) {
+                kin.each_col(body, x, &mut |i, c| j[i] += sign * dot(nu, c));
+            } else if let Some(i) = md.bodies[body].dof() {
+                j[i] += sign * dot(nu, md.bodies[body].frame.jac_col(x));
+            }
+        };
+        md.contacts
+            .iter()
+            .map(|c| {
+                let a = c.pa.at(&joints.poses[c.a]);
+                let b = c.pb.at(&joints.poses[c.b]);
+                // the model compiles only the four pairs, so a gap always exists; a NaN gap
+                // otherwise, which no Newton accepts
+                let gap =
+                    involve_geom::contact::gap(&a, &b).unwrap_or(involve_geom::contact::Gap {
+                        g: f64::NAN,
+                        nu: [f64::NAN; 3],
+                        pa: [f64::NAN; 3],
+                        pb: [f64::NAN; 3],
+                        p: [f64::NAN; 3],
+                        inside: false,
+                        h: f64::NAN,
+                    });
+                let mut j = zeros(nq);
+                along(c.a, gap.pa, gap.nu, 1.0, &mut j);
+                along(c.b, gap.pb, gap.nu, -1.0, &mut j);
+                ContactEval {
+                    gap,
+                    j,
+                    open: false,
+                    column: gap.g,
+                }
+            })
+            .collect()
+    }
+
+    /// Each contact's behind flag applied to its evaluation (rung Y.3; Y.0
+    /// 5.0, rule 3): with the flag `F` and `S` (the step started through:
+    /// its gap at the step's start under `-STOP_PAST`) both the step
+    /// start's, the pair is open where `F and (S or inside)`, inside the
+    /// extent at q1; its column then reads `max(|g'|, -h)`.
+    fn open_by_flag(&self, ck: &mut [ContactEval]) {
+        for (k, c) in ck.iter_mut().enumerate() {
+            let through = self.last.ck.get(k).is_some_and(|c0| c0.gap.g < -STOP_PAST);
+            c.open = self.behind[k] && (through || c.gap.inside);
+            if c.open {
+                c.column = c.gap.g.abs().max(-c.gap.h);
+            }
+        }
+    }
+
+    /// Contact k's held gap (rung Y.3), the stop's `g_ref`: its gap at the
+    /// step's start where that is within `GAP_HOLD` of zero (and the pair
+    /// not open by its flag there), else 0.
+    fn contact_gref(&self, k: usize) -> f64 {
+        self.last.ck.get(k).map_or(0.0, |c| {
+            if !c.open && c.gap.g.abs() <= GAP_HOLD {
+                c.gap.g
+            } else {
+                0.0
+            }
+        })
+    }
+
+    /// Each contact's normal force at the last committed step (N; rung
+    /// Y.3), the model's order: the force on a along the normal, on b
+    /// against it.
+    #[must_use]
+    pub fn contact_force(&self) -> &[f64] {
+        &self.lk
+    }
+
+    /// Each contact's gap at the last committed pose (m; rung Y.3), as its
+    /// column reads it ([`ContactEval::column`]).
+    #[must_use]
+    pub fn contact_gap(&self) -> Vec<f64> {
+        self.last.ck.iter().map(|c| c.column).collect()
+    }
+
+    /// Each contact at the last committed pose (rung Y.3).
+    #[must_use]
+    pub fn contacts_at(&self) -> &[ContactEval] {
+        &self.last.ck
     }
 
     /// Everything at the end of a step (`_evaluate`): tensions, forces,
@@ -2149,6 +2300,8 @@ impl Solver {
             lc: Vec::new(),
             fl: Vec::new(),
             lp: Vec::new(),
+            lk: Vec::new(),
+            ck: Vec::new(),
             kqr,
             runner_f,
         })
@@ -2205,10 +2358,14 @@ impl Solver {
         let lb = cb + nc;
         let nl = self.model.lossy.len();
         let fl = &x[lb..lb + nl];
-        // the loop block (rung W.3): a pin's two multipliers, a slot's one, empty without either
+        // the loop block (rung W.3): a pin's two multipliers, a slot's one, empty without either;
+        // then the contact block (rung Y.3), one normal force a contact, empty without one
         let pb = lb + nl;
-        let lp = &x[pb..];
+        let nk = self.model.contacts.len();
+        let kb = x.len() - nk;
+        let lp = &x[pb..kb];
         let np = lp.len();
+        let lk = &x[kb..];
         let mut ev = self.evaluate(&q1, &v1, s1, lam, ff, rz1, h, ctx.t1, None, false)?;
         // the couplings' force J^T lc (rung U.3): lc on b's coordinate, -rho lc on a's, in Q
         // wherever Q is read (a free coordinate's momentum row, the chain's Kane rows, a given
@@ -2240,12 +2397,25 @@ impl Solver {
         } else {
             (Vec::new(), Vec::new())
         };
+        // the contacts at q1 and their force J^T lk in Q, as the loops' (rung Y.3): each found
+        // afresh at every evaluation (Y.0 section 7), the behind flag the step start's
+        if nk > 0 {
+            let mut ck = self.contact_evals(&ev.joints);
+            self.open_by_flag(&mut ck);
+            for (c, &l) in ck.iter().zip(lk) {
+                for i in 0..nq {
+                    ev.qtot[i] += c.j[i] * l;
+                }
+            }
+            ev.ck = ck;
+            ev.lk = lk.to_vec();
+        }
         // the active set, for the rescue's search (rung G.3)
         let rescue = self.rescue != Rescue::Off;
         let hold = matches!(self.rescue, Rescue::Off | Rescue::Hold);
         let mu = self.smooth;
         let mut sig: Vec<u8> = Vec::new();
-        let n = pb + np;
+        let n = kb + nk;
         let mut r = zeros(n);
         let mut jm = zeros(n * n);
         // the chain's inertia (rung M.4b): its inertial forces and its mass matrix at q1
@@ -2286,6 +2456,9 @@ impl Solver {
                 for k in 0..np {
                     jm[a * n + pb + k] = -jp[k * nq + i];
                 }
+                for (k, c) in ev.ck.iter().enumerate() {
+                    jm[a * n + kb + k] = -c.j[i];
+                }
                 continue;
             }
             r[a] = m[i] * (v1[i] - self.v[i]) / h - ev.qtot[i];
@@ -2313,6 +2486,9 @@ impl Solver {
             self.coupling_cols(i, ctx, &mut jm[a * n + cb..(a + 1) * n]);
             for k in 0..np {
                 jm[a * n + pb + k] = -jp[k * nq + i];
+            }
+            for (k, c) in ev.ck.iter().enumerate() {
+                jm[a * n + kb + k] = -c.j[i];
             }
         }
         // node rows (capstan stick / slide), scaled by 1 / gamma into N
@@ -2546,6 +2722,29 @@ impl Solver {
                 r[row] = phi[k] / gam;
                 for (a_, &fi) in free.iter().enumerate() {
                     jm[row * n + a_] = h * jp[k * nq + fi] / gam;
+                }
+            }
+        }
+        // the contacts' rows (rung Y.3; Y.0 section 3): each the stop's, min(g - g_ref, gam lk) =
+        // 0 in N, g_ref the gap the contact held at the step's start where that is within
+        // GAP_HOLD; a contact open by its behind flag is lk = 0
+        if nk > 0 {
+            let gam = gam_of(m, h);
+            for (k, c) in ev.ck.iter().enumerate() {
+                let row = kb + k;
+                let gref = self.contact_gref(k);
+                let engaged = !c.open && c.gap.g - gref < gam * lk[k];
+                if rescue {
+                    sig.push(u8::from(engaged));
+                }
+                if engaged {
+                    r[row] = (c.gap.g - gref) / gam;
+                    for (a_, &fi) in free.iter().enumerate() {
+                        jm[row * n + a_] = h * c.j[fi] / gam;
+                    }
+                } else {
+                    r[row] = lk[k];
+                    jm[row * n + row] = 1.0;
                 }
             }
         }
@@ -3147,6 +3346,8 @@ impl Solver {
         x.extend_from_slice(&self.fl);
         // the loop block (rung W.3) as it was, as the couplings': empty without a pin or a slot
         x.extend_from_slice(&self.lp);
+        // the contact block (rung Y.3) as it was, as the stops' forces: empty without a contact
+        x.extend_from_slice(&self.lk);
         if self.rescue == Rescue::Smooth {
             return Ok(self.smooth_newton(x, &ctx)?.map(|e| (e, ctx)));
         }
@@ -3543,8 +3744,10 @@ impl Solver {
                 + self.model.lossy.len()
             {
                 "coupling loss"
-            } else {
+            } else if i < r.len() - self.model.contacts.len() {
                 "loop"
+            } else {
+                "contact"
             }
         };
         let (mut big, mut at) = (0.0f64, 0usize);
@@ -3823,6 +4026,13 @@ impl Solver {
             for _ in 0..lp.rows() {
                 out[row] = (far(xa) + far(xr)) / gam;
                 row += 1;
+            }
+        }
+        // a contact's row (rung Y.3), engaged, is (g - g_ref) / gam from its two found points: one
+        // double of each over gam, as a seated stop's
+        for (k, c) in ev.ck.iter().enumerate() {
+            if !c.open && c.gap.g - self.contact_gref(k) < gam * ev.lk[k] {
+                out[row + k] = (far(c.gap.pa) + far(c.gap.pb)) / gam;
             }
         }
         out
@@ -4492,6 +4702,18 @@ impl Solver {
         self.lc.clone_from(&ev.lc);
         self.fl.clone_from(&ev.fl);
         self.lp.clone_from(&ev.lp);
+        // the contacts' forces and behind flags (rung Y.3; Y.0 5.0, rule 3) at the accepted pose:
+        // set beyond the extent more than H behind the plane, kept while the core is more than H
+        // behind the plane or the patch overlaps the face by more than H, cleared only where both
+        // are within H; none without a contact
+        if !ev.ck.is_empty() {
+            self.lk.clone_from(&ev.lk);
+            for (flag, c) in self.behind.iter_mut().zip(&ev.ck) {
+                let (g, h_) = (c.gap.g, c.gap.h);
+                *flag = (!c.gap.inside && h_ < -STOP_PAST)
+                    || (*flag && (h_ < -STOP_PAST || g < -STOP_PAST));
+            }
+        }
         // before the time moves on: the loads in the bearing's pull are read at the step's start,
         // as _commit calls _set_thrust before the time moves
         self.set_thrust(&ev);
@@ -5255,10 +5477,15 @@ fn empty_eval() -> Eval {
         lc: Vec::new(),
         fl: Vec::new(),
         lp: Vec::new(),
+        lk: Vec::new(),
+        ck: Vec::new(),
         kqr: Vec::new(),
         runner_f: Vec::new(),
     }
 }
+
+#[cfg(test)]
+mod contact_tests;
 
 #[cfg(test)]
 mod tests {

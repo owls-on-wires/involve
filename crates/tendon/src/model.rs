@@ -40,6 +40,7 @@ use std::path::PathBuf;
 
 use involve_geom::chain::Tree;
 use involve_geom::consts::STEP;
+use involve_geom::contact::{Arc, Convex, Surface};
 use involve_geom::num::{M3, V3, dot, matmul, matvec, sub, transpose};
 use involve_geom::pose::{Frame, Joint, unit};
 use involve_geom::route::{self, Circle, NodeGeom, RouteNode};
@@ -295,6 +296,28 @@ pub struct Stop {
     pub pb: V3,
     /// `A.face_a|B.face_b`, as tendon.npz's meta names it.
     pub name: String,
+}
+
+/// A contact between two declared patches (rung Y.3, 1.15.0; Y.0's
+/// derivation, section 5): a's convex patch and b's surface, each in its
+/// body's frame, carried into the world at each evaluation and met in
+/// closed form ([`involve_geom::contact::gap`]).  Its normal row is the
+/// stop's; the model refuses a contact with friction until its rows exist.
+#[derive(Clone, Debug)]
+pub struct Contact {
+    /// Its name (the scene's, unique among the contacts).
+    pub name: String,
+    /// The convex patch's body.
+    pub a: usize,
+    /// The surface's body.
+    pub b: usize,
+    /// The convex patch, body a's frame.
+    pub pa: involve_geom::contact::Convex,
+    /// The surface, body b's frame.
+    pub pb: involve_geom::contact::Surface,
+    /// Its friction coefficient (0 at this rung: the model refuses any
+    /// other).
+    pub mu: f64,
 }
 
 /// One compiled cable (`_compile`'s dict and what `_lay` adds).
@@ -1007,26 +1030,214 @@ fn screw_joint(i: usize, b: &involve_scene::Body) -> Result<Joint, Error> {
     )))
 }
 
-/// Rung Y.2 (1.15.0): the scene reads `scenario.contacts[]`, and the model
-/// refuses a scene with a contact by name until the step has its rows (rung
-/// Y.3): a run of it would otherwise move a latch's hook through its bar as
-/// if nothing were there, silently.  The message names the field's path
-/// before ": expected", the form the reader's refusals take, so the ladder's
-/// `RED` rows (`crates/involve/tests/ladders.rs`), which read the path a
-/// refusal names, still name `scenario.contacts`; it ends with the
-/// contacts' names.
-fn refuse_contacts(sc: &Scene) -> Result<(), Error> {
-    let contacts = &sc.scenario.contacts;
-    if contacts.is_empty() {
-        return Ok(());
+/// An angle range's frame and extent (`guides._frame` and `guides._span`):
+/// the unit axis, angle 0 along `reference` made perpendicular to it (else
+/// the default, `pose::perp`, the rule `guides.default_ref` has), and the
+/// range's width at most a turn.
+fn arc_of(
+    axis: V3,
+    reference: Option<V3>,
+    a: involve_scene::guides::Span,
+) -> Result<(V3, Arc), Error> {
+    let k = unit_or(axis)?;
+    let e1 = match reference {
+        Some(r) => unit_or(sub(r, involve_geom::num::scale(dot(r, k), k)))?,
+        None => involve_geom::pose::perp(k),
+    };
+    let da = (a.a1 - a.a0).min(2.0 * std::f64::consts::PI);
+    Ok((
+        k,
+        Arc {
+            e1,
+            e2: involve_geom::num::cross(k, e1),
+            a0: a.a0,
+            da,
+        },
+    ))
+}
+
+/// Contact `i` of the scene compiled ([`Contact`]): its two guides as the
+/// patches of their pair, in their bodies' frames.  The reader has checked
+/// the names, the kinds, the bore's full turn and parallel axes and its
+/// clearance (`involve_scene::validate`); a guide that is still not one
+/// of the pair's (a scene built in code) is refused by name here.  A
+/// contact whose friction coefficient is above 0 is refused by name at its
+/// `mu` (rung Y.3): its friction rows are not in the step yet, and a run
+/// of it would move a latch's bar along the tooth as if it were greased,
+/// silently.  The message names the field's path before ": expected", the
+/// form the reader's refusals take, so the ladder's `RED` rows read it.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the contact's sides, a and b, and their guides, as the derivation names them"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one match a side over the guide kinds the four pairs take; split, each arm would pass \
+              its guide's fields along"
+)]
+fn contact_of(sc: &Scene, i: usize, bi: &HashMap<&str, usize>) -> Result<Contact, Error> {
+    use involve_scene::guides::Shape;
+    let c = &sc.scenario.contacts[i];
+    let at = format!("scenario.contacts[{i}]({})", c.name);
+    let body = |name: &str| {
+        bi.get(name).copied().ok_or_else(|| {
+            Error::Scene(format!(
+                "{at}: expected a body of the scene; found {name:?}"
+            ))
+        })
+    };
+    let (a, b) = (body(&c.body_a)?, body(&c.body_b)?);
+    let Some((_, ga, gb)) = sc.contact_pair(c) else {
+        return Err(Error::Scene(format!(
+            "{at}: expected guides on its two bodies that make one of the four pairs; found \
+             {:?} on {:?} and {:?} on {:?}",
+            c.guide_a, c.body_a, c.guide_b, c.body_b
+        )));
+    };
+    let mu = sc.contact_mu(c);
+    if mu != 0.0 {
+        return Err(Error::Scene(format!(
+            "{at}.mu: expected 0: the tendon mode runs a contact's normal force but has no \
+             friction row for it yet; found {mu}"
+        )));
     }
-    let names: Vec<&str> = contacts.iter().map(|c| c.name.as_str()).collect();
-    Err(Error::Scene(format!(
-        "scenario.contacts: expected no contact: the tendon mode reads a contact between \
-         patches but has no row for it yet; found {} contact(s): {}",
-        contacts.len(),
-        names.join(", ")
-    )))
+    let pa = match &ga.shape {
+        Shape::Annulus { .. } | Shape::Rectangle { .. } => Convex::Point { x: ga.point },
+        Shape::Cylinder {
+            inside: false,
+            axis,
+            reference,
+            radius,
+            z0,
+            z1,
+            a,
+        } => {
+            let (k, arc) = arc_of(*axis, *reference, *a)?;
+            Convex::Cylinder {
+                c: ga.point,
+                k,
+                r: *radius,
+                z0: *z0,
+                z1: *z1,
+                arc,
+            }
+        }
+        Shape::Fillet {
+            axis,
+            reference,
+            radius_minor,
+            z0,
+            z1,
+            b,
+        } => {
+            let (k, arc) = arc_of(*axis, *reference, *b)?;
+            Convex::Cylinder {
+                c: ga.point,
+                k,
+                r: *radius_minor,
+                z0: *z0,
+                z1: *z1,
+                arc,
+            }
+        }
+        Shape::Torus {
+            axis,
+            reference,
+            radius_major,
+            radius_minor,
+            a,
+            b,
+        } => {
+            let (k, arc) = arc_of(*axis, *reference, *a)?;
+            Convex::Torus {
+                c: ga.point,
+                k,
+                rm: *radius_major,
+                rho: *radius_minor,
+                arc,
+                b0: b.a0,
+                db: (b.a1 - b.a0).min(2.0 * std::f64::consts::PI),
+            }
+        }
+        _ => {
+            return Err(Error::Scene(format!(
+                "{at}.guide_a: expected a face, a cylinder or an edge; found a {}",
+                ga.kind()
+            )));
+        }
+    };
+    let pb = match &gb.shape {
+        Shape::Rectangle {
+            normal,
+            u,
+            u0,
+            u1,
+            v0,
+            v1,
+        } => {
+            let n = unit_or(*normal)?;
+            let uu = unit_or(sub(*u, involve_geom::num::scale(dot(*u, n), n)))?;
+            Surface::Rect {
+                o: gb.point,
+                n,
+                u: uu,
+                v: involve_geom::num::cross(n, uu),
+                u0: *u0,
+                u1: *u1,
+                v0: *v0,
+                v1: *v1,
+            }
+        }
+        Shape::Annulus {
+            normal,
+            reference,
+            radius_in,
+            radius_out,
+            a,
+        } => {
+            let (n, arc) = arc_of(*normal, *reference, *a)?;
+            Surface::Annulus {
+                o: gb.point,
+                n,
+                rin: *radius_in,
+                rout: *radius_out,
+                arc,
+            }
+        }
+        Shape::Cylinder {
+            inside: true,
+            axis,
+            reference,
+            radius,
+            z0,
+            z1,
+            a,
+        } => {
+            let (k, arc) = arc_of(*axis, *reference, *a)?;
+            Surface::Bore {
+                c: gb.point,
+                k,
+                e1: arc.e1,
+                big_r: *radius,
+                z0: *z0,
+                z1: *z1,
+            }
+        }
+        _ => {
+            return Err(Error::Scene(format!(
+                "{at}.guide_b: expected a face or a bore; found a {}",
+                gb.kind()
+            )));
+        }
+    };
+    Ok(Contact {
+        name: c.name.clone(),
+        a,
+        b,
+        pa,
+        pb,
+        mu,
+    })
 }
 
 /// A cable's twisted segment from its first node's `twist` (rung J.3): the
@@ -1159,6 +1370,10 @@ pub struct Model {
     pub fric: Vec<Fric>,
     /// The stops.
     pub stops: Vec<Stop>,
+    /// The contacts (rung Y.3), in the scene's order: each one unknown of
+    /// the step's contact block, after the loop block; empty for a scene
+    /// without one, whose step is as before.
+    pub contacts: Vec<Contact>,
     /// The cables.
     pub cables: Vec<Cable>,
     /// The springs (rung E.2), in the scene's order.
@@ -1263,7 +1478,6 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
-        refuse_contacts(sc)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -1720,6 +1934,10 @@ impl Model {
                 name: format!("{}.{}|{}.{}", s.body_a, s.face_a, s.body_b, s.face_b),
             });
         }
+        // contacts (rung Y.3): two declared patches, each compiled in its body's frame
+        let contacts = (0..sc.scenario.contacts.len())
+            .map(|i| contact_of(sc, i, &bi))
+            .collect::<Result<Vec<_>, Error>>()?;
         // loads
         let mut loads = Vec::new();
         for ld in &sc.scenario.loads {
@@ -1898,6 +2116,7 @@ impl Model {
             duty_cap,
             fric,
             stops,
+            contacts,
             cables,
             ns,
             runners,
@@ -2381,11 +2600,13 @@ mod tests {
         }
     }
 
-    /// Rung Y.2 (1.15.0): the scene reads a contact, and the model refuses
-    /// a scene with one by name (`scenario.contacts` before ": expected",
-    /// the path `RED` reads, its names at the end) until the step has its
-    /// rows (Y.3); the same scene without its contacts builds.  A lever's
-    /// tip, a cylinder, on a block's top face, the lever case's pair.
+    /// Rung Y.2 (1.15.0) refused every contact; rung Y.3 builds a contact
+    /// whose `mu` is 0 (given, or the friction table's for its bodies'
+    /// materials) and refuses one with friction by name, at its `mu`
+    /// (`scenario.contacts[0](tip_on_block).mu` before ": expected", the
+    /// path `RED` reads), until the friction rows; the same scene without
+    /// its contacts builds.  A lever's tip, a cylinder, on a block's top
+    /// face, the lever case's pair.
     #[test]
     fn a_contact_is_refused_by_name() {
         let scene = |contacts: &str| {
@@ -2421,12 +2642,19 @@ mod tests {
             Ok(_) => panic!("built"),
         };
         assert!(
-            msg.starts_with("scenario.contacts: expected no contact")
-                && msg.ends_with("found 1 contact(s): tip_on_block"),
+            msg.starts_with("scenario.contacts[0](tip_on_block).mu: expected 0")
+                && msg.ends_with("found 0.25"),
             "{msg}"
         );
-        if let Err(e) = Model::new(&scene(""), None) {
-            panic!("{e}");
+        for ok in [
+            "",
+            &tip.replace("0.25", "0"),
+            &tip.replace(r#", "mu": 0.25"#, ""),
+        ] {
+            match Model::new(&scene(ok), None) {
+                Err(e) => panic!("{e}"),
+                Ok(md) => assert_eq!(md.contacts.len(), usize::from(!ok.is_empty())),
+            }
         }
     }
 }
