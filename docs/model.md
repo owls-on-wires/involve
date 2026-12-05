@@ -2475,7 +2475,7 @@ fails when a value is not the binary's.
 | `solver.fold_margin` | 0.017453292519943295 | rad | a via folds within this of pi |
 | `solver.stop_opposed` | -0.999 |  | the most a stop's normals' dot product may be |
 | `solver.gap_hold` | 1e-12 | m | a closed stop's gap held |
-| `solver.stop_past` | 1e-6 | m | a gap past this is `joint_past_stop` |
+| `solver.stop_past` | 1e-6 | m | a stop's gap past this is `joint_past_stop`, a contact's `contact_past` |
 | `solver.route_clearance_radii` | 1 | cord radii | `route_through_body`'s depth |
 | `solver.route_depth_radii` | 4 | cord radii | the depth measured, past it `inf` |
 | `start.guide_tolerance_deflections` | 2 | deflections | a guide's samples' reach of its mesh |
