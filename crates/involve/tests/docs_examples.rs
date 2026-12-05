@@ -39,6 +39,13 @@
 //! `runner_friction[...]` and `runner_normal[...]`, named by `meta.runners`.
 //! In a run with a coupling (rung U.8, 1.12.0) `coupling_force[NAME]`,
 //! `coupling_d[NAME]` and `coupling_loss[NAME]`, named by `meta.couplings`.
+//! In a run with a pin or a slot (rung W.8, 1.13.0) `pin_force[NAME.x]` (`.y`,
+//! `.z`: the force on its `body_a`, in the world) and `pin_force[NAME]`, that
+//! force's size, the root of the sum of its three components' squares (a
+//! loop's peak reaction is a size, and the grammar has no root); a pin's
+//! `pin_reaction[NAME:0]` and `pin_reaction[NAME:1]` (along its two normals)
+//! and a slot's `slot_reaction[NAME]`, every name read from `meta.pins` and
+//! `meta.slots`, whose entries are objects (`{name, normals}`).
 //! These combine with numbers, `+ - * /` and brackets.
 
 #![allow(
@@ -183,6 +190,94 @@ const COUPLING_COLUMNS: [(&str, &str); 3] = [
     ("coupling_loss", "couplings"),
 ];
 
+/// The names of `meta`'s loop list `key` (`pins` or `slots`), whose entries
+/// are objects `{name, normals}` (rung W.4), not strings.
+fn loop_names(meta: &Json, key: &str) -> Vec<String> {
+    match meta.get(key) {
+        Some(Json::Array(xs)) => xs
+            .iter()
+            .map(|x| {
+                x.get("name")
+                    .and_then(Json::as_str)
+                    .unwrap_or_else(|| panic!("meta.{key}: an entry with no name"))
+                    .to_string()
+            })
+            .collect(),
+        None => Vec::new(),
+        Some(other) => panic!("meta.{key} is a list, found {}", other.brief()),
+    }
+}
+
+/// `tendon.npz`'s loop arrays (rung W.8, 1.13.0), read only in a run whose
+/// meta names a pin or a slot, every one or none (`docs/outputs.md`):
+/// `pin_force` (F x 3 loops, the pins then the slots) as `NAME.x`, `.y`,
+/// `.z`, with each loop's size `NAME` after them, `pin_reaction` (F x 2
+/// pins) as `NAME:0`, `NAME:1`, and `slot_reaction` (F x slots) as `NAME`.
+fn loops(
+    z: &mut Npz,
+    meta: &Json,
+    arrays: &mut BTreeMap<String, (Vec<usize>, Vec<f64>)>,
+    columns: &mut BTreeMap<String, Vec<String>>,
+) {
+    let (pins, slots) = (loop_names(meta, "pins"), loop_names(meta, "slots"));
+    let present = |a: &str, z: &mut Npz| z.array(a).ok();
+    let force = present("pin_force", z);
+    assert_eq!(
+        force.is_some(),
+        !pins.is_empty() || !slots.is_empty(),
+        "tendon.npz has pin_force exactly when its meta names a pin or a slot"
+    );
+    let Some(force) = force else { return };
+    let named: Vec<&String> = pins.iter().chain(&slots).collect();
+    let data = force.to_f64().unwrap();
+    let frames = force.shape[0];
+    let width = 3 * named.len();
+    assert_eq!(
+        force.shape.iter().skip(1).product::<usize>(),
+        width,
+        "pin_force is F x 3 loops"
+    );
+    // each frame's components, then each loop's size
+    let mut wide = Vec::with_capacity(frames * 4 * named.len());
+    for row in data.chunks(width) {
+        wide.extend_from_slice(row);
+        wide.extend(
+            row.chunks(3)
+                .map(|f| f.iter().map(|x| x * x).sum::<f64>().sqrt()),
+        );
+    }
+    let mut cols: Vec<String> = named
+        .iter()
+        .flat_map(|n| ["x", "y", "z"].map(|c| format!("{n}.{c}")))
+        .collect();
+    cols.extend(named.iter().map(|n| (*n).clone()));
+    arrays.insert("pin_force".into(), (vec![frames, 4 * named.len()], wide));
+    columns.insert("pin_force".into(), cols);
+    for (a, list, per) in [("pin_reaction", &pins, 2), ("slot_reaction", &slots, 1)] {
+        let arr = present(a, z);
+        assert_eq!(
+            arr.is_some(),
+            !list.is_empty(),
+            "tendon.npz has {a} exactly when its meta names one of its kind"
+        );
+        let Some(arr) = arr else { continue };
+        let cols: Vec<String> = if per == 1 {
+            list.clone()
+        } else {
+            list.iter()
+                .flat_map(|n| (0..per).map(move |k| format!("{n}:{k}")))
+                .collect()
+        };
+        assert_eq!(
+            arr.shape.iter().skip(1).product::<usize>(),
+            cols.len(),
+            "{a}'s width is its columns'"
+        );
+        arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
+        columns.insert(a.to_string(), cols);
+    }
+}
+
 /// `trajectory.npz`'s arrays a claim may read, besides `x`.
 const TRAJECTORY: [&str; 6] = ["X", "V", "W", "Q", "angle", "motor_torque"];
 
@@ -248,6 +343,8 @@ impl Outputs {
             arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
             columns.insert(a.to_string(), names(&meta, key));
         }
+        // the loops' arrays (rung W.8), only in a run with a pin or a slot
+        loops(&mut z, &meta, &mut arrays, &mut columns);
         let t = z.array("t").unwrap().to_f64().unwrap();
         let mut z = Npz::open(&out.join("trajectory.npz")).unwrap();
         let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
