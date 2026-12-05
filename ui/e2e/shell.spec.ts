@@ -103,6 +103,18 @@
 //    dot at the pin) and every panel closed: held as item 9 holds a run.
 //    Item 1's pass folds the faults run's Pins section ("none") with every
 //    other.
+// 13. A screw and a joint spring (rung X.7, 1.14.0; ground rule 11): the
+//    ladder's lead screw (tests/ladders/screw_lift/scene.json) and its
+//    torsion lid laid at its rest with a travel it passes (its
+//    spring_travel) at the three sizes, both themes: the pitch line and the
+//    coil loaded, Components opened, the screw's body row pointed at,
+//    unticked (its pitch line gone) and ticked, chosen from its row and
+//    let go, its pitch line hovered (its tooltip), its turn and torque
+//    plotted and the plot let go; the Springs section folded and unfolded,
+//    the joint spring's row pointed at, unticked (its coil gone) and
+//    ticked, chosen from its row and let go, its coil hovered, its moment
+//    and q plotted and the plot let go, its spring_travel chosen (its dot
+//    at the coil) and every panel closed: held as item 9 holds a run.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -1595,6 +1607,173 @@ for (const scheme of ["dark", "light"] as const) {
         expect((await p.ev<any[]>("window.__involve.twistMarks()")).map((m) => m.as)).toEqual(["event"]);
         same(`${label}: twist_slack chosen`, base, await still(p), false);
         await p.shot(`noshift_${w}_${scheme}_twist_event`);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: every panel closed`, base, await still(p), false);
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+// Item 13 (rung X.7, 1.14.0): a screw and a joint spring held as item 12
+// holds a pin.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on a screw and a joint spring while their rows hide, show and choose them, hovered, plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-screw-"));
+      fs.mkdirSync(path.join(dir, "lift"));
+      fs.mkdirSync(path.join(dir, "lid"));
+      fs.copyFileSync(path.join(REPO, "tests", "ladders", "screw_lift", "scene.json"), path.join(dir, "lift", "scene.json"));
+      // the lid at its rest (q0 = 0) with a travel of 0.3 rad it passes on
+      // its way down (crates/monitors route.rs' `lid`): one spring_travel
+      const lid = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "torsion_lid", "scene.json"), "utf8"));
+      delete lid.tendons.springs[0].rest;
+      lid.tendons.springs[0].max_deflection = 0.3;
+      lid.scenario.duration = 1;
+      fs.writeFileSync(path.join(dir, "lid", "scene.json"), JSON.stringify(lid, null, 1));
+      for (const d of ["lift", "lid"]) {
+        try {
+          // --no-check: their bodies carry no mesh
+          execFileSync(BINARY, ["run", path.join(dir, d, "scene.json"), "--no-check"], { stdio: "ignore" });
+        } catch {
+          // its monitors fired: non-zero, the .isim written
+        }
+      }
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
+        const idOf = (d: string): string => list.runs.find((r) => r.kind !== "scene" && r.path.startsWith(`${d}/`))?.id ?? "";
+        const open = async (d: string): Promise<void> => {
+          const id = idOf(d);
+          expect(id, JSON.stringify(list)).not.toBe("");
+          await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}&frame=40`);
+          await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+          await p.page.waitForTimeout(350);
+          expect((await p.state()).error).toBeNull();
+          for (const v of VIEWS) {
+            const lay = await p.ev<any>("window.__involve.layout()");
+            if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+          }
+        };
+        const plotted = async (label: string, base: Awaited<ReturnType<typeof still>>, keys: string[]): Promise<void> => {
+          for (const q of keys) {
+            await p.page.selectOption("#plotQuantity", q);
+            expect((await p.ev<any>("window.__involve.plot()")).key).toBe(q);
+            same(`${label}: ${q} plotted`, base, await still(p));
+          }
+          await p.shot(`noshift_${w}_${scheme}_${keys[0]!.split(":")[0]}_plot`);
+          await p.page.selectOption("#plotQuantity", "");
+          same(`${label}: the plot let go`, base, await still(p));
+        };
+        // the lead screw: its pitch line drawn before the base is taken
+        await open("lift");
+        type Sc = { drawn: { body: number; helix: unknown; spoke: number[][] | null }[] };
+        const sc = (): Promise<Sc> => p.ev("window.__involve.screws()");
+        const s0 = await sc();
+        expect(s0.drawn.length, "the lead screw").toBe(1);
+        expect(s0.drawn[0]!.helix, "drawn").not.toBeNull();
+        const nut = s0.drawn[0]!.body;
+        let label = `${w} x ${h} ${scheme} (screw)`;
+        let base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        const brow = `#bodyList .component-item:nth-child(${nut + 1})`;
+        await p.page.hover(brow);
+        same(`${label}: its body's row pointed at`, base, await still(p), false);
+        await p.page.click(`${brow} input[type=checkbox]`);
+        expect((await sc()).drawn[0]!.helix, "hidden with its body").toBeNull();
+        same(`${label}: hidden`, base, await still(p), false);
+        await p.page.click(`${brow} input[type=checkbox]`);
+        expect((await sc()).drawn[0]!.helix, "shown again").not.toBeNull();
+        await p.page.click(`${brow} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`body:${nut}`);
+        same(`${label}: chosen from its row`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_screw_chosen`);
+        await p.page.click(`${brow} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+        await p.page.hover("#componentsTitle");
+        same(`${label}: let go`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // its pitch line hovered (its spoke's middle): its tooltip, the view still
+        const sp = (await sc()).drawn[0]!.spoke!;
+        const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${(sp[0]![0]! + sp[1]![0]!) / 2}, ${(sp[0]![1]! + sp[1]![1]!) / 2}, ${(sp[0]![2]! + sp[1]![2]!) / 2})`);
+        await p.page.mouse.move(at.x, at.y);
+        await p.page.waitForTimeout(150);
+        const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        expect(tip.hidden, "its tooltip shown").toBe(false);
+        expect(tip.text).toContain("screw, pitch ");
+        expect(tip.text).toContain("friction torque ");
+        same(`${label}: its pitch line hovered`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_screw_hover`);
+        await p.page.mouse.move(1, h - 1);
+        await plotted(label, base, ["screw_turn:0", "screw_torque:0"]);
+        // the lid: its coil drawn before the base is taken
+        await open("lid");
+        type Js = { springs: { centre: number[] | null; first: number[] | null }[]; marked: number | null };
+        const js = (): Promise<Js> => p.ev("window.__involve.jointSprings()");
+        const j0 = await js();
+        expect(j0.springs.length, "the lid's torsion spring").toBe(1);
+        expect(j0.springs[0]!.centre, "drawn").not.toBeNull();
+        label = `${w} x ${h} ${scheme} (joint spring)`;
+        base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        await p.page.click("#secSprings");
+        same(`${label}: Springs folded`, base, await still(p));
+        await p.page.click("#secSprings");
+        same(`${label}: Springs unfolded`, base, await still(p));
+        const jrow = "#springList .component-item.joint-spring";
+        await p.page.hover(jrow);
+        await expect.poll(async () => (await js()).marked).toBe(0);
+        same(`${label}: its row pointed at`, base, await still(p), false);
+        await p.page.click(`${jrow} input[type=checkbox]`);
+        expect((await js()).springs[0]!.centre, "hidden").toBeNull();
+        same(`${label}: hidden`, base, await still(p), false);
+        await p.page.click(`${jrow} input[type=checkbox]`);
+        expect((await js()).springs[0]!.centre, "shown again").not.toBeNull();
+        await p.page.click(`${jrow} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("joint_spring:0");
+        same(`${label}: chosen from its row`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_joint_spring_chosen`);
+        await p.page.click(`${jrow} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+        await p.page.hover("#componentsTitle");
+        same(`${label}: let go`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // its coil hovered: its tooltip where the pointer meets it, the view still
+        const on = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${(await js()).springs[0]!.first!.join(", ")})`);
+        await p.page.mouse.move(on.x, on.y);
+        await p.page.waitForTimeout(150);
+        const jtip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        expect(jtip.hidden, "its tooltip shown").toBe(false);
+        expect((await js()).marked, "its coil marked").toBe(0);
+        expect(jtip.text).toContain("torsion spring on ");
+        same(`${label}: its coil hovered`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_joint_spring_hover`);
+        await p.page.mouse.move(1, h - 1);
+        await plotted(label, base, ["joint_spring_moment:0", "joint_spring_q:0"]);
+        // its spring_travel chosen (the picture moves with the frame, by design)
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+        const k = evs.findIndex((t) => t.includes("spring_travel"));
+        expect(k, JSON.stringify(evs)).toBeGreaterThanOrEqual(0);
+        await p.page.locator("#eventList .event-item").nth(k).click();
+        await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+        expect((await p.ev<any>("window.__involve.eventMark()")).drawn.eventDot, "its dot").not.toBeNull();
+        same(`${label}: spring_travel chosen`, base, await still(p), false);
+        expect(await eventRowOverflow(p.page, k), `${label}: the spring_travel row's values end inside it`).toBeLessThanOrEqual(0.5);
+        await p.shot(`noshift_${w}_${scheme}_joint_spring_event`);
         await p.ev(`window.__involve.togglePanel("controls")`);
         same(`${label}: every panel closed`, base, await still(p), false);
         expect(p.errors).toEqual([]);
