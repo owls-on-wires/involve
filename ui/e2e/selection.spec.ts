@@ -94,18 +94,31 @@ const BACKLASH = path.join(REPO, "tests", "ladders", "coupling_backlash", "scene
 /** Rung W.7: the ladder's four-bar, and its parallelogram driven through
  *  its flat pose (support.ts parallelogramThrough: its loop_singular). */
 const FOURBAR = path.join(REPO, "tests", "ladders", "fourbar", "scene.json");
+/** Rung X.7: the ladder's lead screw and its torsion lid, and the lid laid
+ *  at its rest with a travel it passes (its spring_travel). */
+const LIFT = path.join(REPO, "tests", "ladders", "screw_lift", "scene.json");
+const LID = path.join(REPO, "tests", "ladders", "torsion_lid", "scene.json");
 
 test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { run: "", travel: "", faults: "", scene: "", named: "", relay: "", train: "", backlash: "", fourbar: "", flat: "" };
+const ids = { run: "", travel: "", faults: "", scene: "", named: "", relay: "", train: "", backlash: "", fourbar: "", flat: "", lift: "", lid: "", lidtravel: "" };
 
 test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-selection-"));
-  for (const d of ["run", "travel", "faults", "alone", "relay", "train", "backlash", "fourbar", "flat"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["run", "travel", "faults", "alone", "relay", "train", "backlash", "fourbar", "flat", "lift", "lid", "lidtravel"]) fs.mkdirSync(path.join(tmp, d));
+  fs.copyFileSync(LIFT, path.join(tmp, "lift", "scene.json"));
+  fs.copyFileSync(LID, path.join(tmp, "lid", "scene.json"));
+  // the lid at its rest (q0 = 0) with a travel of 0.3 rad it passes on its
+  // way down (crates/monitors route.rs' `lid`): one spring_travel
+  const lidScene = JSON.parse(fs.readFileSync(LID, "utf8"));
+  delete lidScene.tendons.springs[0].rest;
+  lidScene.tendons.springs[0].max_deflection = 0.3;
+  lidScene.scenario.duration = 1;
+  fs.writeFileSync(path.join(tmp, "lidtravel", "scene.json"), JSON.stringify(lidScene, null, 1));
   fs.copyFileSync(FOURBAR, path.join(tmp, "fourbar", "scene.json"));
   fs.writeFileSync(path.join(tmp, "flat", "scene.json"), parallelogramThrough());
   fs.copyFileSync(TRAIN, path.join(tmp, "train", "scene.json"));
@@ -132,7 +145,7 @@ test.beforeAll(async () => {
   const shared = [...named.bodies.map((b: { name: string }) => b.name), ...named.tendons.cables.map((c: { name: string }) => c.name)] as string[];
   named.tendons.springs = shared.map((n, i) => ({ name: n, body_a: fixed, point_a: [0, 0, 0], point_b: [0, 0, 0.01 * (i + 1)], stiffness: 1, rest_length: 0.01 * (i + 1) }));
   fs.writeFileSync(path.join(tmp, "named", "scene.json"), JSON.stringify(named, null, 1));
-  for (const f of [path.join(tmp, "run", "scene.json"), path.join(tmp, "travel", "scene.json"), path.join(tmp, "faults", "faults.iscene"), path.join(tmp, "named", "scene.json"), path.join(tmp, "relay", "relay.iscene"), path.join(tmp, "train", "scene.json"), path.join(tmp, "backlash", "scene.json"), path.join(tmp, "fourbar", "scene.json"), path.join(tmp, "flat", "scene.json")]) {
+  for (const f of [path.join(tmp, "run", "scene.json"), path.join(tmp, "travel", "scene.json"), path.join(tmp, "faults", "faults.iscene"), path.join(tmp, "named", "scene.json"), path.join(tmp, "relay", "relay.iscene"), path.join(tmp, "train", "scene.json"), path.join(tmp, "backlash", "scene.json"), path.join(tmp, "fourbar", "scene.json"), path.join(tmp, "flat", "scene.json"), path.join(tmp, "lift", "scene.json"), path.join(tmp, "lid", "scene.json"), path.join(tmp, "lidtravel", "scene.json")]) {
     try {
       execFileSync(BINARY, ["run", "--no-check", f], { stdio: "ignore" });
     } catch {
@@ -141,7 +154,7 @@ test.beforeAll(async () => {
   }
   server = await startServer([tmp]);
   const list = (await (await fetch(server.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
-  for (const k of ["run", "travel", "faults", "named", "relay", "train", "backlash", "fourbar", "flat"] as const) ids[k] = list.runs.find((r) => r.path.startsWith(`${k}/`) && r.kind !== "scene")?.id ?? "";
+  for (const k of ["run", "travel", "faults", "named", "relay", "train", "backlash", "fourbar", "flat", "lift", "lid", "lidtravel"] as const) ids[k] = list.runs.find((r) => r.path.startsWith(`${k}/`) && r.kind !== "scene")?.id ?? "";
   ids.scene = list.runs.find((r) => r.path.startsWith("alone/"))?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -2023,6 +2036,104 @@ test("a pin is selected from the view, its row and its event's Frame: marked, it
       console.log(`from ${d} m: the pin drawn ${(now.pins[0]!.radius * 1000).toFixed(3)} mm in radius, its mark ${(now.mark!.radius * 1000).toFixed(3)} mm`);
       expect(now.mark!.radius, `from ${d} m: the mark round the pin`).toBeGreaterThanOrEqual(PIN_MARK_RADII * now.pins[0]!.radius * (1 - 1e-9));
     }
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+// Rung X.7 (1.14.0): a screw is carried by its body, a joint spring is the
+// spring's peer.  A click on the screw's pitch line selects its body (the
+// body's row selected, its box drawn, the pitch line drawn again wider in
+// the selection's colour measured on the body's: theme.ts cordMarks), read
+// out as a slide with its turn and friction torque; a joint spring is
+// selected by a click on its coil, its row's name in Springs, or its
+// spring_travel's Frame: marked (its coil drawn again wider in the
+// selection's colour measured on its colour now), its row selected, read
+// out (its moment and q), its moment the plot's quantity; nothing moves
+// the view.  On the ladder's lead screw and torsion lid.
+test("a screw selects its body from its pitch line, marked and read out with its turn; a joint spring from its coil, its row and its event's Frame: marked, read out and plotted, the view still", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    await p.open(ids.lift, 50);
+    type Sc = { drawn: { body: number; spoke: number[][] | null; colour: string; chosen: boolean }[] };
+    const sc = (): Promise<Sc> => p.ev("window.__involve.screws()");
+    const sp = (await sc()).drawn[0]!.spoke!;
+    await p.ev(`window.__involve.focus(${sp[0]!.join(", ")}, 0.03)`);
+    await p.frames();
+    const d = (await sc()).drawn[0]!.spoke!;
+    const at = await p.ev<Pt>(`window.__involve.toClient(${(d[0]![0]! + d[1]![0]!) / 2}, ${(d[0]![1]! + d[1]![1]!) / 2}, ${(d[0]![2]! + d[1]![2]!) / 2})`);
+    let still = await p.still();
+    await p.click(at);
+    let s = await p.sel();
+    const nut = (await sc()).drawn[0]!.body;
+    expect(s.key, "a click on its pitch line selects its body").toBe(`body:${nut}`);
+    expect(s.rows.body[nut], "its body's row selected").toBe(true);
+    expect((await sc()).drawn[0]!.chosen, "its pitch line marked").toBe(true);
+    let ro = await p.readout();
+    console.log(`selected the screw's body: ${ro}`);
+    expect(ro).toMatch(/travel from frame 0: -?[\d.]+ mm/);
+    expect(ro).toMatch(/turn: -?[\d.]+ rad \(/);
+    expect(ro).toMatch(/friction torque: -?[\d.]+ m?N m/);
+    expect(await p.still(), "the view did not move").toEqual(still);
+    await p.shot("screw-selected");
+    await p.click(at);
+    expect((await p.sel()).key).toBe("");
+    expect((await sc()).drawn[0]!.chosen).toBe(false);
+    // the joint spring, from its coil
+    await p.open(ids.lid, 50);
+    type Js = { springs: { centre: number[] | null; first: number[] | null; colour: string | null }[]; mark: { index: number; colour: string; opacity: number; chosen: string } | null };
+    const js = (): Promise<Js> => p.ev("window.__involve.jointSprings()");
+    await p.ev(`window.__involve.focus(${(await js()).springs[0]!.centre!.join(", ")}, 0.03)`);
+    await p.frames();
+    const on = await p.ev<Pt>(`window.__involve.toClient(${(await js()).springs[0]!.first!.join(", ")})`);
+    still = await p.still();
+    await p.click(on);
+    s = await p.sel();
+    expect(s.key, "a click on its coil").toBe("joint_spring:0");
+    expect(s.name).toBe("torsion");
+    expect(s.rows.joint_spring[0], "its row selected").toBe(true);
+    expect(s.rows.spring, "no point spring's row").toEqual([]);
+    expect(s.sections.joint_spring).toBe(true);
+    const m = (await js()).mark!;
+    expect(m.index).toBe(0);
+    const want = cordMarks(PALETTES.dark, (await js()).springs[0]!.colour!, "hairline").selection;
+    expect({ colour: m.colour, opacity: m.opacity, chosen: m.chosen }, "marked in the selection's colour measured on its colour").toEqual(want);
+    ro = await p.readout();
+    console.log(`selected the joint spring: ${ro}`);
+    expect(ro).toContain("torsion (joint spring)");
+    expect(ro).toMatch(/moment: -?[\d.]+ m?N m/);
+    expect(ro).toMatch(/q: -?[\d.]+ deg, -?[\d.]+ deg from its rest/);
+    expect((await p.ev<any>("window.__involve.plot()")).key, "the plot's quantity its moment").toBe("joint_spring_moment:0");
+    expect(await p.still(), "the view did not move").toEqual(still);
+    await p.shot("joint-spring-selected");
+    await p.click(on);
+    expect((await p.sel()).key).toBe("");
+    expect((await js()).mark).toBeNull();
+    // from its row in Springs
+    await showView(p.page, "bodies");
+    await p.page.locator("#springList .joint-spring .component-name").nth(0).click();
+    await p.frames();
+    expect((await p.sel()).key, "a click on its row").toBe("joint_spring:0");
+    expect((await js()).mark?.index).toBe(0);
+    expect(await p.page.locator("#springList .joint-spring .component-name").nth(0).getAttribute("aria-pressed")).toBe("true");
+    await p.shot("joint-spring-row-selected");
+    // its spring_travel's Frame
+    await p.open(ids.lidtravel);
+    await showView(p.page, "controls");
+    const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+    const e = evs.findIndex((t) => t.includes("spring_travel"));
+    expect(e, `spring_travel among ${evs.length} events`).toBeGreaterThanOrEqual(0);
+    await p.page.locator("#eventList .event-item").nth(e).click();
+    await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+    await p.page.click("#eventFrame");
+    await p.frames();
+    s = await p.sel();
+    console.log(`spring_travel: Frame selected ${s.key} (${s.name})`);
+    expect(s.key).toBe("joint_spring:0");
+    expect(s.sections.joint_spring, "its section unfolded").toBe(true);
+    expect((await js()).mark?.index).toBe(0);
+    await p.shot("joint-spring-event-selected");
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();
