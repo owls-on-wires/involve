@@ -12620,8 +12620,8 @@ impl Journal {
 }
 
 // The proposal (the section's head): scenario.contacts[] = {"name": "pin_in_slot", "body_a":
-// "Driver", "guide_a": "pin", "body_b": "Follower", "guide_b": "slot", "mu": 0}, a cylinder in a
-// bore; runs since rung Y.3 (off RED).
+// "Driver", "guide_a": "pin", "body_b": "Follower", "guide_b": "slot", "mu": 0.2}, a cylinder in
+// a bore; runs since rung Y.3 (off RED).
 /// Q.0's row 27 (rung Q.5's `pin_slot`; rung Y.1, Y.0's 9.2; rung Y.3 moved
 /// its journal to [`ContactJournal`]), "a pin in a slot with play"
 /// ([`SlotPlay`]): `Driver`, a slide whose position a drive prescribes (an
@@ -12634,8 +12634,10 @@ impl Journal {
 /// radial clearance R - r is the pair's gap at concentric; Q.0's 0.001 m),
 /// read as the driver's back travel less the follower's, from the driver's
 /// turn to the run's end (whatever the follower coasted after the turn).
-/// The slot's friction would move neither slide (asserted), so its `mu` is
-/// 0: the case runs on the contact's normal row alone (rung Y.3).
+/// The slot's friction moves neither slide (asserted): its two rows are
+/// null rows, so its `mu` (Y.1's 0.2; rung Y.3 ran it at 0, before the
+/// friction rows, and rung Y.4 put it back) carries nothing, and the run is
+/// the same to the byte at 0 and at 0.2 (rung Y.4's record).
 ///
 /// Static.  Tolerance: the drift a residual of `newton_tol` makes on the
 /// follower over the run, `newton_tol` T^2 / m.
