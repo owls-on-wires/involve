@@ -74,6 +74,14 @@ impl Motion {
                     t: sub(frame.p0, matvec(&r, frame.p0)),
                 }
             }
+            // a screw's (rung X.3): the hinge's turn by `turn x q` and the slide's travel
+            (Joint::Screw(k), Some(i)) => {
+                let r = rot(frame.axis, k.get() * q[i]);
+                Motion {
+                    r,
+                    t: add(sub(frame.p0, matvec(&r, frame.p0)), scale(q[i], frame.axis)),
+                }
+            }
             _ => Motion::IDENTITY,
         }
     }
@@ -326,21 +334,35 @@ impl Kin<'_> {
             Joint::Fixed => [0.0; 3],
             Joint::Slide => self.st.axis[a],
             Joint::Hinge => cross(self.st.axis[a], sub(x, self.st.pivot[a])),
+            // the pivot is the screw's scene position carried by its parent: on its axis at
+            // any travel, which the cross product's line needs (rung X.3)
+            Joint::Screw(k) => add(
+                self.st.axis[a],
+                scale(k.get(), cross(self.st.axis[a], sub(x, self.st.pivot[a]))),
+            ),
         }
     }
 
     /// Body a's angular velocity per unit rate of its own coordinate: a
-    /// hinge's world axis at q, zero for a slide or a fixed body.
+    /// hinge's world axis at q, a screw's times its turn per metre (rung
+    /// X.3), zero for a slide or a fixed body.
     #[must_use]
     pub fn spin(&self, a: usize) -> V3 {
         let f = &self.tree.frames[a];
-        if f.joint != Joint::Hinge {
-            return [0.0; 3];
-        }
-        if !self.tree.chained || self.tree.parent[a].is_none() {
+        let per = match f.joint {
+            Joint::Hinge => 1.0,
+            Joint::Screw(k) => k.get(),
+            Joint::Slide | Joint::Fixed => return [0.0; 3],
+        };
+        let axis = if !self.tree.chained || self.tree.parent[a].is_none() {
             f.axis
         } else {
             self.st.axis[a]
+        };
+        if f.joint == Joint::Hinge {
+            axis
+        } else {
+            scale(per, axis)
         }
     }
 

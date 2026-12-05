@@ -121,6 +121,33 @@ pub enum Joint {
     /// Turns about its axis through its position (q in rad); a `driven`
     /// body is a hinge whose angle is prescribed.
     Hinge,
+    /// Travels along its axis (q in m) and turns about the same axis
+    /// through its position by `turn x q` as it travels (rung X.3, 1.14.0's
+    /// item 1: a lead screw, `turn` = s 2 pi / p, s +1 for a right hand, -1
+    /// for a left, p the pitch in metres a turn).  Drake's `ScrewJoint`
+    /// with the travel for its coordinate.
+    Screw(Turn),
+}
+
+/// A screw's turn per metre of travel (rad/m), signed by its hand: s 2 pi
+/// / p.  Held as the double's bits so [`Joint`] stays `Eq` (every reader
+/// compares joints by `==`); two screws are the same joint only where
+/// their turns are the same double.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Turn(u64);
+
+impl Turn {
+    /// The turn `per_m` (rad/m).
+    #[must_use]
+    pub fn new(per_m: f64) -> Turn {
+        Turn(per_m.to_bits())
+    }
+
+    /// The turn per metre (rad/m).
+    #[must_use]
+    pub fn get(self) -> f64 {
+        f64::from_bits(self.0)
+    }
 }
 
 /// A body as the geometry needs it (`tendon._B`'s kinematic part): its pose
@@ -224,6 +251,12 @@ impl Frame {
                 r: matmul(&rot(self.axis, q[i]), &self.r0),
                 p: self.p0,
             },
+            // the turn about the axis through p0 and the travel along it at once: the travel
+            // along the axis leaves the turn's axis where it was (rung X.3)
+            (Joint::Screw(k), Some(i)) => Pose {
+                r: matmul(&rot(self.axis, k.get() * q[i]), &self.r0),
+                p: add(self.p0, scale(q[i], self.axis)),
+            },
             _ => Pose {
                 r: self.r0,
                 p: self.p0,
@@ -240,6 +273,10 @@ impl Frame {
             Joint::Fixed => [0.0; 3],
             Joint::Slide => self.axis,
             Joint::Hinge => cross(self.axis, sub(x, self.p0)),
+            // the travel's axis and the turn's `axis x (x - p0)` per radian times the turn per
+            // metre: the cross product drops the travel's own part of x - p0, so the column is
+            // the same from the pose at q as from the scene's (rung X.3)
+            Joint::Screw(k) => add(self.axis, scale(k.get(), cross(self.axis, sub(x, self.p0)))),
         }
     }
 
@@ -251,6 +288,8 @@ impl Frame {
     pub fn vel(&self, x: V3, u: V3) -> f64 {
         if self.joint == Joint::Slide {
             dot(u, self.axis)
+        } else if let Joint::Screw(_) = self.joint {
+            dot(u, self.jac_col(x))
         } else {
             let a = self.axis;
             let r = sub(x, self.p0);
@@ -272,5 +311,122 @@ impl Frame {
             }
         }
         j
+    }
+}
+
+#[cfg(test)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a test's quantities, named as in their derivation"
+)]
+mod tests {
+    use super::{Frame, Joint, Turn};
+    use crate::chain::Tree;
+    use crate::num::{V3, dot, norm, sub};
+
+    /// A screw of pitch p and hand s about a tilted axis through a point off
+    /// the origin, its body turned at the pose.
+    fn screw(p: f64, s: f64) -> Frame {
+        let k = s * 2.0 * std::f64::consts::PI / p;
+        Frame::new(
+            Joint::Screw(Turn::new(k)),
+            [0.03, -0.01, 0.1],
+            [0.1, 0.2, -0.3, 0.927_361_849_549_570_4],
+            Some([0.0, 0.6, 0.8]),
+            Some(0),
+        )
+        .unwrap()
+    }
+
+    /// Rung X.3: a screw's pose travels q along its axis and turns its body
+    /// by s 2 pi q / p about the axis through its position, so a point on
+    /// the axis travels and nothing else, a turn of one pitch brings every
+    /// point back across the axis, and the hand mirrors the turn; its
+    /// Jacobian column (and `vel`, and the flat tree's column) is the pose's
+    /// central difference.
+    #[test]
+    fn a_screws_pose_travels_and_turns_and_its_column_is_its_difference() {
+        let (p, x0): (f64, V3) = (0.002, [0.004, 0.002, -0.003]);
+        for s in [1.0, -1.0] {
+            let f = screw(p, s);
+            let a = f.axis;
+            // one pitch: the same point across the axis, p along it
+            let (at0, at1) = (f.pose(&[0.0]).point(x0), f.pose(&[p]).point(x0));
+            let d = sub(at1, at0);
+            assert!((dot(d, a) - p).abs() < 1e-15, "{s}: travels one pitch");
+            assert!(
+                norm(sub(d, crate::num::scale(dot(d, a), a))) < 1e-15,
+                "{s}: a whole turn back across the axis"
+            );
+            for q in [0.0, 3e-4, -7e-4] {
+                let pose = f.pose(&[q]);
+                let x = pose.point(x0);
+                let col = f.jac_col(x);
+                let dq = 1e-7;
+                let up = f.pose(&[q + dq]).point(x0);
+                let down = f.pose(&[q - dq]).point(x0);
+                let fd: Vec<f64> = (0..3).map(|c| (up[c] - down[c]) / (2.0 * dq)).collect();
+                for c in 0..3 {
+                    assert!(
+                        (fd[c] - col[c]).abs() < 1e-6 * (1.0 + col[c].abs()),
+                        "{s} at q {q}: column {col:?} against {fd:?}"
+                    );
+                }
+                let u = [0.3, -0.4, 0.5];
+                assert!((f.vel(x, u) - dot(u, col)).abs() < 1e-15);
+                let tree = Tree::flat(vec![f.clone()]);
+                let st = tree.at(&[q]);
+                let flat = tree.kin(&st).col(0, x);
+                assert!((0..3).all(|c| flat[c].to_bits() == col[c].to_bits()));
+            }
+            // the hand: the turn's sense about the axis by the right-hand rule is s
+            let w = tree_spin(&f);
+            assert!((dot(w, a) - s * 2.0 * std::f64::consts::PI / p).abs() < 1e-9);
+        }
+    }
+
+    fn tree_spin(f: &Frame) -> V3 {
+        let tree = Tree::flat(vec![f.clone()]);
+        let st = tree.at(&[0.0]);
+        tree.kin(&st).spin(0)
+    }
+
+    /// Rung X.3: a screw carried by a parent (a slide) has the flat screw's
+    /// column with its axis and pivot carried, so its chained column is the
+    /// chained pose's central difference.
+    #[test]
+    fn a_chained_screws_column_is_its_chained_poses_difference() {
+        let base = Frame::new(
+            Joint::Hinge,
+            [0.0; 3],
+            [0.0, 0.0, 0.0, 1.0],
+            Some([1.0, 0.0, 0.0]),
+            Some(0),
+        )
+        .unwrap();
+        let mut s = screw(0.004, 1.0);
+        s.dof = Some(1);
+        let tree = Tree::new(vec![base, s], vec![None, Some(0)]).unwrap();
+        let x0 = [0.004, 0.002, -0.003];
+        let q = [0.3, 2e-4];
+        let st = tree.at(&q);
+        let x = st.poses[1].point(x0);
+        let col = tree.kin(&st).col(1, x);
+        let dq = 1e-7;
+        let mut up = q;
+        up[1] += dq;
+        let mut down = q;
+        down[1] -= dq;
+        let (pu, pd) = (
+            tree.at(&up).poses[1].point(x0),
+            tree.at(&down).poses[1].point(x0),
+        );
+        for c in 0..3 {
+            let fd = (pu[c] - pd[c]) / (2.0 * dq);
+            assert!(
+                (fd - col[c]).abs() < 1e-6 * (1.0 + col[c].abs()),
+                "column {col:?}, difference {fd} at {c}"
+            );
+        }
     }
 }

@@ -1102,7 +1102,8 @@ impl Model {
                     dot(ia, a) + mass * (dot(d, d) - dot(a, d) * dot(a, d))
                 }
                 Joint::Slide => mass,
-                Joint::Fixed => 0.0,
+                // refused above by name (rung X.2) until the step has its thread (rung X.3)
+                Joint::Fixed | Joint::Screw(_) => 0.0,
             };
             if dof.is_some() {
                 dofs.push(i);

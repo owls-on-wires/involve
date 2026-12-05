@@ -343,6 +343,8 @@ fn planar(lp: &Loop, bodies: &[Body], tree: &Tree, joints: &Joints) -> Result<()
             Joint::Hinge => (norm(cross(u, lp.n)).asin(), "hinge"),
             Joint::Slide => (dot(u, lp.n).abs().asin(), "slide"),
             Joint::Fixed => continue,
+            // a screw turns as it travels along its axis: no planar loop's joint (rung X.3)
+            Joint::Screw(_) => (f64::INFINITY, "screw"),
         };
         if !(off <= tol) {
             return Err(refuse(format!(
