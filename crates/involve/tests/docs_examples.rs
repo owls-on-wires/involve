@@ -46,6 +46,10 @@
 //! `pin_reaction[NAME:0]` and `pin_reaction[NAME:1]` (along its two normals)
 //! and a slot's `slot_reaction[NAME]`, every name read from `meta.pins` and
 //! `meta.slots`, whose entries are objects (`{name, normals}`).
+//! In a run with a screw (rung X.8, 1.14.0) `screw_turn[BODY]` and
+//! `screw_torque[BODY]`, named by `meta.screws`, and with a joint spring
+//! `joint_spring_moment[NAME]` and `joint_spring_q[NAME]`, named by
+//! `meta.joint_springs`.
 //! These combine with numbers, `+ - * /` and brackets.
 
 #![allow(
@@ -190,6 +194,16 @@ const COUPLING_COLUMNS: [(&str, &str); 3] = [
     ("coupling_loss", "couplings"),
 ];
 
+/// `tendon.npz`'s screws' and joint springs' arrays (rung X.5, 1.14.0), each
+/// pair written only by a run with a screw or a joint spring, and the meta
+/// list that names their columns (rung X.8: the example 16 reads them).
+const SCREW_COLUMNS: [(&str, &str); 4] = [
+    ("screw_turn", "screws"),
+    ("screw_torque", "screws"),
+    ("joint_spring_moment", "joint_springs"),
+    ("joint_spring_q", "joint_springs"),
+];
+
 /// The names of `meta`'s loop list `key` (`pins` or `slots`), whose entries
 /// are objects `{name, normals}` (rung W.4), not strings.
 fn loop_names(meta: &Json, key: &str) -> Vec<String> {
@@ -281,6 +295,26 @@ fn loops(
 /// `trajectory.npz`'s arrays a claim may read, besides `x`.
 const TRAJECTORY: [&str; 6] = ["X", "V", "W", "Q", "angle", "motor_torque"];
 
+/// The screws' and joint springs' arrays (rung X.8), each pair only in a run
+/// with one: both of a pair or neither, as its meta names it.
+fn screws(
+    z: &mut Npz,
+    meta: &Json,
+    arrays: &mut BTreeMap<String, (Vec<usize>, Vec<f64>)>,
+    columns: &mut BTreeMap<String, Vec<String>>,
+) {
+    for (a, key) in SCREW_COLUMNS {
+        let named = meta.get(key).is_some();
+        let Ok(arr) = z.array(a) else {
+            assert!(!named, "tendon.npz names {key} and has no {a}");
+            continue;
+        };
+        assert!(named, "tendon.npz has {a} and its meta names no {key}");
+        arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
+        columns.insert(a.to_string(), names(meta, key));
+    }
+}
+
 fn names(meta: &Json, key: &str) -> Vec<String> {
     strings(meta.get(key))
 }
@@ -343,6 +377,8 @@ impl Outputs {
             arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
             columns.insert(a.to_string(), names(&meta, key));
         }
+        // the screws' and joint springs' arrays (rung X.8)
+        screws(&mut z, &meta, &mut arrays, &mut columns);
         // the loops' arrays (rung W.8), only in a run with a pin or a slot
         loops(&mut z, &meta, &mut arrays, &mut columns);
         let t = z.array("t").unwrap().to_f64().unwrap();
@@ -2250,4 +2286,285 @@ fn the_linkages_sweep_and_peak_reaction_are_derived_from_its_scene() {
             "{name}/README.md does not say {said:?}"
         );
     }
+}
+
+// -- rung X.8 (1.14.0): the lead screw's example, derived from its scene --------------------------
+
+/// The claims of a variant `k` of an example, their `expect`s in order.
+fn variant_expects(name: &str, k: usize) -> Vec<String> {
+    let dir = examples_dir().join(name);
+    let claims = loads(&std::fs::read_to_string(dir.join("claims.json")).unwrap()).unwrap();
+    let Some(Json::Array(cs)) = at(&claims, &["variants", &k.to_string()]).get("claims") else {
+        panic!("{name}: variant {k} has no claims")
+    };
+    cs.iter().map(|c| number(c, "expect").0).collect()
+}
+
+/// A lead screw's numbers, from its body and its thread's entry (the
+/// square thread of Shigley's "the mechanics of power screws", the
+/// ladder's `Screw` in `ladders.rs`, X.0-derive section d).
+struct LeadScrew {
+    /// The lead, m a turn.
+    p: f64,
+    /// The thread's mean radius, m.
+    r: f64,
+    /// The thread's coefficient (no flank angle: a square thread).
+    mu: f64,
+    /// The mass, kg, and the inertia about the axis, kg m^2.
+    m: f64,
+    i: f64,
+    /// The weight, N.
+    w: f64,
+}
+
+impl LeadScrew {
+    /// The platform's screw from the scene, with the lead `p` (the scene's,
+    /// or the variant's).
+    fn read(sc: &Json, p: f64) -> LeadScrew {
+        let body = body_of(sc, "Platform");
+        assert_eq!(at(body, &["kind"]).as_str(), Some("screw"));
+        assert_eq!(
+            at(body, &["hand"]).as_str(),
+            Some("right"),
+            "a right hand: it rises turning +"
+        );
+        assert_eq!(
+            [
+                f(body, &["axis", "0"]),
+                f(body, &["axis", "1"]),
+                f(body, &["axis", "2"])
+            ],
+            [0.0, 0.0, 1.0],
+            "its axis up"
+        );
+        let gravity = -f(sc, &["scenario", "gravity", "2"]);
+        let thread = at(sc, &["tendons", "joints", "0"]);
+        assert_eq!(at(thread, &["body"]).as_str(), Some("Platform"));
+        assert!(thread.get("flank_angle").is_none(), "a square thread");
+        let m = f(body, &["mass"]);
+        LeadScrew {
+            p,
+            r: f(thread, &["radius"]),
+            mu: f(thread, &["mu"]),
+            m,
+            i: f(body, &["inertia", "2", "2"]),
+            w: m * gravity,
+        }
+    }
+
+    fn lambda(&self) -> f64 {
+        (self.p / (2.0 * std::f64::consts::PI * self.r)).atan()
+    }
+
+    fn phi(&self) -> f64 {
+        self.mu.atan()
+    }
+
+    /// The generalised mass on the travel, m + I (2 pi / p)^2.
+    fn gmass(&self) -> f64 {
+        self.m + self.i * (2.0 * std::f64::consts::PI / self.p).powi(2)
+    }
+
+    /// The motor's slope on the travel, (`T_s` / w0) / (r tan(lambda))^2.
+    fn slope(&self, ts: f64, w0: f64) -> f64 {
+        ts / w0 / (self.r * self.lambda().tan()).powi(2)
+    }
+
+    /// The thread's share of the acceleration in its bound, `mu` cot(lambda)
+    /// (m - I / r^2), added raising (the friction against +q) and taken off
+    /// lowering.
+    fn share(&self) -> f64 {
+        self.mu / self.lambda().tan() * (self.m - self.i / (self.r * self.r))
+    }
+}
+
+/// docs/examples/16-lead-screw: a motor lifts a platform on a lead screw
+/// and the screw holds it when the duty drops, and a lid rests on its
+/// torsion spring. The lift's torque, speed and time from rest (the
+/// steady lift's time plus backward Euler's lag, 1 / kappa exactly), the
+/// hold's friction torque, a coarser lead's fall, and the lid's rest
+/// angle and moment, every number from the scene, held to `claims.json`
+/// as written and to the README; each claim's transient asserted gone by
+/// the frame it reads, at the default step.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "the example's derivation in the README's order, one number after another, its \
+              quantities named as the README names them"
+)]
+fn the_lead_screws_lift_hold_and_lid_are_derived_from_its_scene() {
+    use std::f64::consts::PI;
+    let name = "16-lead-screw";
+    let (sc, ex) = scene_and_expects(name);
+    let readme =
+        flat(&std::fs::read_to_string(examples_dir().join(name).join("README.md")).unwrap());
+    let h = involve_geom::consts::STEP;
+    assert!(
+        sc.get("tendons").unwrap().get("settings").is_none(),
+        "the default step"
+    );
+    let s = LeadScrew::read(&sc, f(body_of(&sc, "Platform"), &["pitch"]));
+    let d = at(&sc, &["drives", "0"]);
+    let (ts, w0) = (f(d, &["stall_torque"]), f(d, &["noload_speed"]));
+    let duty: Vec<[f64; 2]> = (0..3)
+        .map(|k| {
+            let k = k.to_string();
+            [f(d, &["duty", &k, "0"]), f(d, &["duty", &k, "1"])]
+        })
+        .collect();
+    assert_eq!(
+        (duty[0][1], duty[1][1], duty[2][1]),
+        (1.0, 1.0, 0.0),
+        "full duty, then none"
+    );
+    let (on_until, off_at) = (duty[1][0], duty[2][0]);
+    let (l, ph) = (s.lambda(), s.phi());
+    assert!(l < ph, "a self-locking thread");
+    // the thread's Painleve bound: the slip unique (model.md, "Friction at a joint")
+    let rho = s.i / (s.m * s.r * s.r);
+    assert!(rho > l.tan() * (ph - l).tan() && rho < 1.0);
+    // the lift
+    let tau = s.w * s.r * (l + ph).tan();
+    let eta = l.tan() / (l + ph).tan();
+    let w = w0 * (1.0 - tau / ts);
+    let v = s.p * w / (2.0 * PI);
+    let b = s.slope(ts, w0);
+    let m_up = s.gmass() + s.share();
+    let kappa = b * (1.0 - s.mu * l.tan()) / m_up;
+    let height = 0.01;
+    let t_h = height / v + 1.0 / kappa;
+    assert!(t_h < on_until, "the platform passes H while the duty is on");
+    // the transient left at the speed's first read (1 s) and at the crossing
+    let left = |t: f64, k: f64| (1.0 + h * k).powf(-t / h);
+    assert!(left(1.0, kappa) < 1e-200, "the lift has settled by 1 s");
+    assert!(left(t_h, kappa) * v / kappa < 1e-12, "and long before H");
+    // the hold
+    let hold = s.w * s.p / (2.0 * PI);
+    let lower = s.w * s.r * (ph - l).tan();
+    assert!(lower > 0.0, "lowering takes a torque: it holds");
+    // the coarser lead's fall
+    let ex_v = variant_expects(name, 0);
+    let coarse = LeadScrew::read(&sc, 0.008);
+    let (l2, m_down) = (coarse.lambda(), coarse.gmass() - coarse.share());
+    assert!(l2 > ph, "the coarser lead back-drives");
+    let drive = coarse.w * coarse.r * (l2 - ph).tan();
+    let w_down = w0 * drive / ts;
+    let v_down = coarse.p * w_down / (2.0 * PI);
+    let kappa_down = coarse.slope(ts, w0) * (1.0 + coarse.mu * l2.tan()) / m_down;
+    assert!(m_down > 0.0 && kappa_down > 0.0);
+    assert!(
+        left(3.0 - off_at, kappa_down) < 1e-100,
+        "the fall is steady by 3 s"
+    );
+    // the lid
+    let lid = body_of(&sc, "Lid");
+    assert_eq!(
+        [
+            f(lid, &["axis", "0"]),
+            f(lid, &["axis", "1"]),
+            f(lid, &["axis", "2"])
+        ],
+        [0.0, -1.0, 0.0],
+        "a positive q lifts its free end"
+    );
+    let sp = at(&sc, &["tendons", "springs", "0"]);
+    assert_eq!(at(sp, &["joint"]).as_str(), Some("Lid"));
+    let (k, c, rest) = (f(sp, &["stiffness"]), f(sp, &["damping"]), f(sp, &["rest"]));
+    let (ml, dl) = (f(lid, &["mass"]), f(lid, &["com", "0"]));
+    let g = -f(&sc, &["scenario", "gravity", "2"]);
+    let mut th = rest;
+    for _ in 0..50 {
+        let fx = k * (rest - th) - ml * g * dl * th.cos();
+        th -= fx / (-k + ml * g * dl * th.sin());
+    }
+    assert!((k * (rest - th) - ml * g * dl * th.cos()).abs() < 1e-15);
+    let moment = k * (th - rest);
+    let il = f(lid, &["inertia", "1", "1"]) + ml * dl * dl;
+    let duration = f(&sc, &["scenario", "duration"]);
+    assert!(
+        (-c / (2.0 * il) * duration).exp() < 1e-20,
+        "the lid has settled by the end"
+    );
+    // the claims, in claims.json's order
+    rounds_to("the lift speed", v, &ex[0]);
+    rounds_to("the time to H", t_h, &ex[1]);
+    assert_eq!(ex[2], "0", "the hold: no drift");
+    rounds_to("the hold's friction torque", hold, &ex[3]);
+    rounds_to("the lid's rest angle", th, &ex[4]);
+    rounds_to("the lid spring's moment", moment, &ex[5]);
+    rounds_to("the coarser lead's fall", v_down, &ex_v[0]);
+    let deg = f64::to_degrees;
+    for said in [
+        format!("p = {} m", s.p),
+        format!("I = {:e} kg m^2", s.i),
+        format!("mu = {}", s.mu),
+        format!("r = {} m", s.r),
+        format!(
+            "lambda = atan(p / (2 pi r)) = {l:.7} rad ({:.3} degrees)",
+            deg(l)
+        ),
+        format!("phi = atan(mu) = {ph:.7} rad ({:.3} degrees)", deg(ph)),
+        format!("T_s = {ts} N m"),
+        format!("w0 = {w0} rad/s"),
+        format!("1 to {on_until} s, falls to 0 by {off_at} s"),
+        format!("theta_rest = {rest} rad"),
+        format!("W = m g = {} N", s.w),
+        format!("W r tan(lambda + phi) = {tau:.7} N m"),
+        format!("W p / (2 pi) = {hold:.8} N m lifts"),
+        format!("tan(lambda) / tan(lambda + phi) is {eta:.6}"),
+        format!("w = w0 (1 - tau / T_s) = {w:.5} rad/s"),
+        format!("v = p w / (2 pi) = {v:.8} m/s"),
+        format!("M = m + I (2 pi / p)^2 = {:.3} kg", s.gmass()),
+        format!("(r tan(lambda))^2 = {b:.1} N s/m"),
+        format!("M' = M + mu cot(lambda) (m - I / r^2) = {m_up:.3} kg"),
+        format!("kappa = b (1 - mu tan(lambda)) / M' = {kappa:.3} /s"),
+        format!("1 / kappa = {:.7} s", 1.0 / kappa),
+        format!("H = {height} m at H / v + 1 / kappa = {t_h:.6} s"),
+        format!("W r tan(phi - lambda) = {lower:.8} N m"),
+        format!("W p / (2 pi) = {hold:.8} N m, and the platform"),
+        format!("rho = I / (m r^2) = {rho:.3}"),
+        format!(
+            "tan(lambda) tan(phi - lambda) = {:.5}",
+            l.tan() * (ph - l).tan()
+        ),
+        format!("(`pitch` {} m, the variant)", coarse.p),
+        format!("= {l2:.7} rad ({:.3} degrees)", deg(l2)),
+        format!("W r tan(lambda - phi) = {drive:.8} N m"),
+        format!("p w / (2 pi) = {v_down:.8} m/s"),
+        format!("b (1 + mu tan(lambda)) / M'' = {kappa_down:.3} /s"),
+        format!("theta = {th:.6} rad ({:.2} degrees)", deg(th)),
+        format!("k (theta - theta_rest) = {moment:.7} N m"),
+        format!("k (0 - theta_rest) = {} N m", -k * rest),
+        format!("I_l = {il:.5} kg m^2"),
+    ] {
+        assert!(
+            readme.contains(&said),
+            "{name}/README.md does not say {said:?}"
+        );
+    }
+    // building-scenes.md's sketch and the design check's efficiency, from the same numbers
+    let page = flat(&page());
+    for said in [
+        format!("({ts} N m at stall, {w0} rad/s with no load)"),
+        format!(
+            "turns an {} mm lead screw with a {} mm lead",
+            2000.0 * s.r,
+            1000.0 * s.p
+        ),
+        format!("carries a {} kg platform up. After {on_until} s", s.m),
+        format!("the inertia about the axis (here {:e} kg m^2)", s.i),
+        format!("pitch diameter, {} m)", s.r),
+        format!("its raising efficiency, {:.1} %", 100.0 * eta),
+    ] {
+        assert!(
+            page.contains(&said),
+            "building-scenes.md (\"A lead screw, whole\") does not say {said:?}"
+        );
+    }
+    println!(
+        "{name}: lambda {l:.7} phi {ph:.7}; tau {tau:.7} N m, eta {eta:.6}, w {w:.5} rad/s, v \
+         {v:.8} m/s; kappa {kappa:.3} /s, H at {t_h:.6} s; hold {hold:.8} N m, lowering {lower:.8} \
+         N m; coarse fall {v_down:.8} m/s (kappa {kappa_down:.3}); lid {th:.6} rad, {moment:.7} N m"
+    );
 }

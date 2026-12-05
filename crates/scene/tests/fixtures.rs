@@ -2693,7 +2693,20 @@ fn loops_leave_every_scene_before_them_byte_identical() {
 /// folder under `tests/ladders/` whose scene has a body of kind `screw` or a
 /// spring naming `joint`, read here from the folders, not typed.
 fn screw_cases() -> Vec<String> {
-    let root = involve_testkit::repo_root().join("tests/ladders");
+    screwed_folders("tests/ladders")
+}
+
+/// The docs examples with a screw or a joint spring (rung X.8, 1.14.0:
+/// `docs/examples/16-lead-screw`), read from their folders as the ladder's
+/// are, as `docs_loop_examples` reads the ones with a pin.
+fn docs_screw_examples() -> Vec<String> {
+    screwed_folders("docs/examples")
+}
+
+/// The folders under `dir` (from the repository's root) whose `scene.json`
+/// has a body of kind `screw` or a spring naming `joint`.
+fn screwed_folders(dir: &str) -> Vec<String> {
+    let root = involve_testkit::repo_root().join(dir);
     let mut out: Vec<String> = std::fs::read_dir(&root)
         .unwrap()
         .flatten()
@@ -2961,9 +2974,12 @@ fn screws_leave_every_scene_before_them_byte_identical() {
         all.hex()
     );
     with.sort();
+    // the ladder's five and, from rung X.8, the docs examples with a screw or a joint spring
+    let mut screwed_scenes = screw_cases();
+    screwed_scenes.extend(docs_screw_examples());
+    screwed_scenes.sort();
     assert_eq!(
-        with,
-        screw_cases(),
+        with, screwed_scenes,
         "the scenes with a screw or a joint spring"
     );
     assert!(

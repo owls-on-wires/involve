@@ -952,6 +952,16 @@ not because you need them.
   reaction, and a loop at a dead point is the `loop_singular` event and
   the design check's `singular` finding. "A linkage, whole" below builds
   a crank-rocker (`examples/15-linkage/`).
+- **A lead screw.** A `screw` body: it travels along its `axis` and
+  turns about it, a turn a `pitch`, its `hand` the turn's sign. A
+  `motor` on it lifts what it carries; its `tendons.joints` entry is its
+  thread, a `mu` on the thread's mean `radius`. Raising a load W takes
+  W r tan(lambda + phi), lambda the lead angle and phi the friction
+  angle, and a thread whose lead angle is under its friction angle holds
+  its load with the motor off. A torsion spring (a lid held open, a
+  clothes-peg, a living hinge's web) is a `tendons.springs` entry that
+  names a hinge's `joint`. "A lead screw, whole" below builds both
+  (`examples/16-lead-screw/`).
 - **An arm.** Step 6's chain of `hinge` or `driven` bodies on `parent`s,
   lifted by cords from drums (step 5) over `wrap` pulleys coaxial with
   the joints: a cord over a pulley of radius r at a joint changes length
@@ -1804,6 +1814,107 @@ line gives there, 0.0037 N under the quasi-static peak.
 
 With the rocker's pivot 1 mm further from the crank's, the pin's two points no longer meet where the scene draws them, and `involve check` and `involve run` refuse the scene (exit 65), naming the pin and its gap: the scene is drawn closed, and the reader does not close it.
 
+### A lead screw, whole
+
+The sketch: a small lift. A gearmotor (0.1 N m at stall, 20 rad/s with
+no load) turns an 8 mm lead screw with a 2 mm lead, and the screw,
+running in a fixed nut, carries a 1 kg platform up. After 2 s the duty
+drops to zero, and the platform must stay where it stopped: the thread's
+friction holds it, as a fine lead screw holds its load with the motor
+off. Beside it, a lid on a hinge is held open by a torsion spring
+against its own weight.
+
+The fields: the platform is a body of `kind` `screw` with its `axis`
+up, its `pitch` (the travel a turn, the lead: 0.002 m) and its `hand`
+(`right`: it rises as it turns positively about its axis). Its
+coordinate is its travel, and it turns as it travels (`model.md`,
+"Bodies and their joints"); it is the screw and the platform at once,
+so its `mass` is the platform's and its `inertia` gives the turn's,
+the inertia about the axis (here 1e-5 kg m^2). The thread is its
+`tendons.joints` entry: `mu` with the thread's mean `radius` (half the
+pitch diameter, 0.004 m), and a `flank_angle` for a thread with flanks
+(left out: a square thread). The motor is a `drives` entry of type
+`motor` on the screw, which counts as a hinge for the motor's line: its
+torque turns the screw, its speed is the screw's rate of turn, and its
+`duty` table turns it off at 2 s. The lid is a `hinge` with its `mass`,
+`com` and `inertia`, and its torsion spring a `tendons.springs` entry
+that names the lid's `joint` instead of two points: its `stiffness` in
+N m/rad, its `damping` and its `rest`, the angle at which it holds no
+moment (a `preload` instead gives its moment at the scene's pose). The
+tendon mode needs a cord, so a slack `stay` joins two fixed bodies and
+carries nothing. A scene with a screw or a joint spring is version 10
+of the format (`scene-format.md`). The run writes the screw's turn and
+its thread's friction torque, `screw_turn` and `screw_torque`, and the
+joint spring's moment and angle, `joint_spring_moment` and
+`joint_spring_q` (`outputs.md`).
+
+`examples/16-lead-screw/scene.json`:
+
+```json
+{
+  "involve_scene": 10,
+  "bodies": [
+    {"name": "Frame", "kind": "fixed"},
+    {"name": "Bracket", "kind": "fixed", "position": [0, 0.1, 0]},
+    {"name": "Platform", "kind": "screw", "position": [0, 0, 0.05], "axis": [0, 0, 1],
+     "pitch": 0.002, "hand": "right", "mass": 1,
+     "inertia": [[2e-4, 0, 0], [0, 2e-4, 0], [0, 0, 1e-5]]},
+    {"name": "Lid", "kind": "hinge", "position": [0.1, 0, 0.05], "axis": [0, -1, 0],
+     "mass": 0.1, "com": [0.08, 0, 0],
+     "inertia": [[1e-5, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]}
+  ],
+  "drives": [
+    {"body": "Platform", "type": "motor", "stall_torque": 0.1, "noload_speed": 20,
+     "duty": [[0, 1], [2, 1], [2.01, 0]]}
+  ],
+  "scenario": {"gravity": [0, 0, -9.81], "duration": 4, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+       "nodes": [
+         {"type": "end", "body": "Frame", "point": [0, 0, 0]},
+         {"type": "end", "body": "Bracket", "point": [0, 0, 0]}
+       ]}
+    ],
+    "joints": [
+      {"body": "Platform", "mu": 0.2, "radius": 0.004}
+    ],
+    "springs": [
+      {"name": "lid_spring", "joint": "Lid", "stiffness": 0.2, "damping": 0.02, "rest": 1.2}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/16-lead-screw/scene.json
+involve run docs/examples/16-lead-screw/scene.json --out lift-run
+```
+
+The check passes with no finding, and the run gives no event. The
+design check (`involve check --design`) notes that the screw self-locks
+and that its motor turns it, with its raising efficiency, 28.0 %. The
+motor starts the platform from rest:
+
+- The platform lifts at the motor's speed against the thread: the lifting torque W r tan(lambda + phi) = 0.0111480 N m slows the motor to w0 (1 - tau / T_s) = 17.77039 rad/s, so the platform rises at p w / (2 pi) = 0.00565649 m/s, its `q` from 1 s to 2 s within 0.00000001 m/s (`(q[Platform]@t=2 - q[Platform]@t=1) / 1`).
+- Started from rest, the platform reaches 10 mm at H / v + 1 / kappa = 1.769953 s, the steady lift's time plus the start's lag 1 / kappa = 0.0020723 s, the time its `q` passes 0.01 m within 0.000002 s (`last_below(q[Platform], 0.01)`).
+- With the duty at zero the platform stops and holds: its `q` at the end is its `q` at 2.5 s, 0 within 0.000000001 m (`q[Platform]@last - q[Platform]@t=2.5`).
+- What holds it is the thread's friction: its `screw_torque` at rest is the weight's moment through the thread, W p / (2 pi) = 0.00312262 N m, within 0.00000001 N m (`screw_torque[Platform]@last`).
+- The lid rests where its spring's moment holds its weight's, k (theta_rest - theta) = m g d cos(theta): its `joint_spring_q` 0.982114 rad within 0.000001 rad (`joint_spring_q[lid_spring]@last`).
+- There the spring's `joint_spring_moment` is k (theta - theta_rest) = -0.0435773 N m within 0.0000001 N m (`joint_spring_moment[lid_spring]@last`).
+
+`examples/16-lead-screw/README.md` derives each from the scene: the
+lifting torque and its efficiency from the thread's lead and friction
+angles, the motor's speed where its line meets that torque, the start's
+lag from the motor's slope over the screw's generalised mass, the hold
+from the lead angle under the friction angle, and the lid's angle from
+its spring's moment against its weight's.
+
+With an 8 mm lead the screw no longer holds: its lead angle is over its friction angle, and when the duty drops the platform runs back down, turning the motor, whose line brakes it at W r tan(lambda - phi): it falls at p w0 W r tan(lambda - phi) / (2 pi T_s) = 0.00111144 m/s, its `q` from 3 s to 4 s, within 0.00000002 m/s (`(q[Platform]@t=3 - q[Platform]@last) / 1`).
+
 ## Reading a scene back
 
 - A packed scene (`.iscene`) or run (`.isim`) is a zip archive:
@@ -1843,7 +1954,10 @@ default, which `scene-format.md` gives.
   part that never moves is `fixed` (the default `kind`); one that
   translates is a `slide` with its `axis`; one that turns is a `hinge`
   with its `axis` through its `position` (put the position on the pin),
-  or `driven` when a drive gives its motion. A moving body needs a
+  or `driven` when a drive gives its motion; one that travels along an
+  axis as it turns about it (a lead screw, a bolt) is a `screw` with
+  its `axis`, its `pitch` (its travel a turn) and its `hand` (`right` or
+  `left`). A moving body needs a
   `mass`; a hinge also its `com` off the axis or an `inertia` (step 4),
   unless an `angle` table or a `velocity` gives its motion. Write each
   body where it is at the start, `position` and, for a part drawn turned,
@@ -1887,10 +2001,12 @@ default, which `scene-format.md` gives.
   matching the cord's `material` against the node's body's (step 3).
   At a joint, a `tendons.joints` entry naming its `body`, with its own
   `mu` or the table's for the body and its `parent`, and a `drag` (step
-  2).
+  2). On a `screw`, the entry is its thread: its `mu` with the thread's
+  mean `radius`, and a `flank_angle` for a thread with flanks ("A lead
+  screw, whole").
 - **What drives it?** A `drives` entry with the `body` and its `type`:
   `angle` with its `angle` table, `velocity` with its `velocity`, or
-  `motor` (a hinge only) with `stall_torque` and `noload_speed`, and a
+  `motor` (a hinge or a screw) with `stall_torque` and `noload_speed`, and a
   `duty` table for its sign and size (without one it runs at full
   positive duty); a `current` line and a `stall_window` if its current
   and its stalls should be judged, as events (`model.md`, "Drives").
@@ -1912,6 +2028,14 @@ default, which `scene-format.md` gives.
   riding in a slot is a `tendons.slots` entry, its `line_point` and
   `line_dir` on `body_b` ("A linkage, whole"; `model.md`, "Closed
   loops").
+- **Is there a spring?** Between two points, a `tendons.springs` entry
+  with its `name`, `body_a` and `point_a` (and `body_b` and `point_b`,
+  or a point of the world), its `stiffness` and a `preload` or a
+  `rest_length` ("A return spring, whole"). On a joint (a torsion
+  spring on a lid, a living hinge's web), an entry with its `name`, the
+  `joint` it acts on (the body whose coordinate it springs) and its
+  `stiffness`, laid at a `preload` or a `rest` ("A lead screw, whole";
+  `model.md`, "Springs").
 - **What limits it?** A `scenario.stops` entry for two faces that meet,
   `body_a`, `face_a`, `body_b` and `face_b`, each face a `face` guide
   (step 4): face a, a plane, on the fixed or larger part, face b, a

@@ -1,0 +1,75 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "The platform lifts at the motor's speed against the thread: the lifting torque W r tan(lambda + phi) = 0.0111480 N m slows the motor to w0 (1 - tau / T_s) = 17.77039 rad/s, so the platform rises at p w / (2 pi) = 0.00565649 m/s, its `q` from 1 s to 2 s within 0.00000001 m/s",
+      "of": "(q[Platform]@t=2 - q[Platform]@t=1) / 1",
+      "expect": "0.00565649",
+      "tol": "0.00000001"
+    },
+    {
+      "says": "Started from rest, the platform reaches 10 mm at H / v + 1 / kappa = 1.769953 s, the steady lift's time plus the start's lag 1 / kappa = 0.0020723 s, the time its `q` passes 0.01 m within 0.000002 s",
+      "of": "last_below(q[Platform], 0.01)",
+      "expect": "1.769953",
+      "tol": "0.000002"
+    },
+    {
+      "says": "With the duty at zero the platform stops and holds: its `q` at the end is its `q` at 2.5 s, 0 within 0.000000001 m",
+      "of": "q[Platform]@last - q[Platform]@t=2.5",
+      "expect": "0",
+      "tol": "0.000000001"
+    },
+    {
+      "says": "What holds it is the thread's friction: its `screw_torque` at rest is the weight's moment through the thread, W p / (2 pi) = 0.00312262 N m, within 0.00000001 N m",
+      "of": "screw_torque[Platform]@last",
+      "expect": "0.00312262",
+      "tol": "0.00000001"
+    },
+    {
+      "says": "The lid rests where its spring's moment holds its weight's, k (theta_rest - theta) = m g d cos(theta): its `joint_spring_q` 0.982114 rad within 0.000001 rad",
+      "of": "joint_spring_q[lid_spring]@last",
+      "expect": "0.982114",
+      "tol": "0.000001"
+    },
+    {
+      "says": "There the spring's `joint_spring_moment` is k (theta - theta_rest) = -0.0435773 N m within 0.0000001 N m",
+      "of": "joint_spring_moment[lid_spring]@last",
+      "expect": "-0.0435773",
+      "tol": "0.0000001"
+    }
+  ],
+  "variants": [
+    {
+      "says": "With an 8 mm lead the screw no longer holds: its lead angle is over its friction angle, and when the duty drops the platform runs back down, turning the motor, whose line brakes it at W r tan(lambda - phi)",
+      "replace": [
+        "\"pitch\": 0.002",
+        "\"pitch\": 0.008"
+      ],
+      "commands": [
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT",
+            "-q"
+          ],
+          "output": []
+        }
+      ],
+      "exit": 0,
+      "events": [],
+      "claims": [
+        {
+          "says": "it falls at p w0 W r tan(lambda - phi) / (2 pi T_s) = 0.00111144 m/s, its `q` from 3 s to 4 s, within 0.00000002 m/s",
+          "of": "(q[Platform]@t=3 - q[Platform]@last) / 1",
+          "expect": "0.00111144",
+          "tol": "0.00000002"
+        }
+      ]
+    }
+  ]
+}
