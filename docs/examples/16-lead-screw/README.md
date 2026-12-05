@@ -87,6 +87,8 @@ The lid rests where its spring's moment holds its weight's:
 k (theta_rest - theta) = m_l g d cos(theta). Solved for theta (Newton's method, from the
 spring's rest), theta = 0.982114 rad (56.27 degrees), where the spring's moment
 k (theta - theta_rest) = -0.0435773 N m; it was laid flat (q = 0) at k (0 - theta_rest) =
--0.24 N m, so the lid rises from the scene's pose and settles under its damper. Its swing
-decays at about c / (2 I_l), I_l = 0.00074 kg m^2 its inertia about the hinge, so by 4 s it is
-below the claim's tolerance by many orders.
+-0.24 N m, so the lid rises from the scene's pose and settles under its damper. It does not
+swing: its damper holds it just past critical (the ratio c / (2 sqrt(K I_l)) a hair over 1, K
+the spring's k less the slope of its weight's moment at theta, I_l = 0.00074 kg m^2 its inertia
+about the hinge), so it creeps in at the slower root a - sqrt(a^2 - K / I_l), a = c / (2 I_l),
+and by 4 s it is below the claim's tolerance by many orders.
