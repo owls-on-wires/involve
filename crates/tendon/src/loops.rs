@@ -135,6 +135,17 @@ impl Loop {
             .fold([0.0; 3], |f, (d, &l)| add(f, scale(l, *d)))
     }
 
+    /// The world points its force acts at, at `joints` (rung AA.3, the
+    /// joints' reactions): [`Loop::force`] on `body_a` at `x_a`, its negative
+    /// on `body_b` at the point whose velocity the row reads there (a pin's
+    /// `x_b`, a slot's `x_a`: the row's column on `body_b`, so the pass
+    /// resolves the force the step solved with).
+    #[must_use]
+    pub fn force_points(&self, joints: &Joints) -> (V3, V3) {
+        let (xa, xb, _) = self.points(joints);
+        (xa, xb)
+    }
+
     /// The world points a row reads at `joints`: `x_a` and the residual's
     /// point on `body_b` (for a row's reach from the positions).
     #[must_use]

@@ -1583,6 +1583,11 @@ pub struct Model {
     pub newton_max: usize,
     /// The scene's file, as given (tendon.npz's meta).
     pub scene_path: Option<String>,
+    /// Whether each body's `tendons.joints[]` entry declares a pin (rung
+    /// AA.3, 1.17.0: a `pin_radius` or a `pin`, read since rung AA.2), by
+    /// body index: with a chain, what makes a run compute and write its
+    /// joints' reactions ([`Model::reacting`], the owner's ruling 5 (a)).
+    pub pinned: Vec<bool>,
 }
 
 /// An external load as arrays (`TendonSolver._load`'s table).
@@ -2301,6 +2306,13 @@ impl Model {
         let lossy = (0..couplings.len())
             .filter(|&k| couplings[k].loss > 0.0)
             .collect();
+        // each body's joint's pin (rung AA.3): a `pin_radius` or a `pin` on its entry
+        let mut pinned = vec![false; bodies.len()];
+        for j in &td.joints {
+            if j.pin_radius.is_some() || j.pin.is_some() {
+                pinned[body(&j.body)?] = true;
+            }
+        }
         Ok(Model {
             bears,
             springs,
@@ -2332,7 +2344,18 @@ impl Model {
             newton_tol,
             newton_max,
             scene_path: sc.path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+            pinned,
         })
+    }
+
+    /// Whether the run computes its joints' reactions and writes them (rung
+    /// AA.3, 1.17.0; the owner's ruling 5 (a)): its scene has a body in a
+    /// chain or a joint with a pin.  No golden scene has either (AA.0's
+    /// derivation, section 2.3), so every golden run steps and writes as
+    /// before, none of its bytes moving.
+    #[must_use]
+    pub fn reacting(&self) -> bool {
+        self.tree.has_chains() || self.pinned.contains(&true)
     }
 
     /// The number of coordinates.

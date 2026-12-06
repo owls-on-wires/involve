@@ -731,6 +731,16 @@ pub struct Solver {
     thrust: Vec<f64>,
     /// The last committed evaluation.
     pub last: Eval,
+    /// Each body's joint reaction force at the last committed step (rung
+    /// AA.3, 1.17.0; [`mod@reaction`]): the force its parent, or the world,
+    /// exerts on it through its joint (N, world), by body index; at the lay
+    /// the statics.  Empty on a model that does not
+    /// [`Model::reacting`], which computes none.
+    pub reaction_force: Vec<V3>,
+    /// Each body's joint reaction moment about its joint's point at the
+    /// last committed step (N m, world; rung AA.3), as
+    /// [`Solver::reaction_force`].
+    pub reaction_moment: Vec<V3>,
     /// The counters.
     pub counters: Counters,
     /// Whether the step being solved is at the halving's floor (depth
@@ -1314,6 +1324,8 @@ impl Solver {
             positions_reach: std::env::var_os("INVOLVE_TEST_NO_POSITIONS_REACH").is_none(),
             thrust: vec![0.0; model.bodies.len()],
             last: empty_eval(),
+            reaction_force: Vec::new(),
+            reaction_moment: Vec::new(),
             counters: Counters::default(),
             floor_ok: false,
             rescue: Rescue::Off,
@@ -1359,6 +1371,8 @@ impl Solver {
             true,
         )?;
         sol.set_thrust(&ev);
+        // the joints' reactions at the lay (rung AA.3): the statics, dp = dl = 0
+        sol.set_reactions(&ev, None, h, 0.0);
         sol.e0 = sol.kinetic_at(&ev.joints) + ev.u;
         sol.last = ev;
         // the contacts at the scene's pose (rung Y.3): each flag from the pose alone (Y.0 5.0,
@@ -4965,6 +4979,12 @@ impl Solver {
     )]
     fn commit(&mut self, ev: Eval, ctx: &Ctx, h: f64) {
         let nq = self.model.nq();
+        // every body's momentum at the step's start, for the joints' reactions (rung AA.3), read
+        // before the state moves on; none on a model that computes no reactions
+        let mom0 = self
+            .model
+            .reacting()
+            .then(|| self.momenta_every(&self.last.joints, &self.v));
         let dq: Vec<f64> = (0..nq).map(|i| ev.q1[i] - self.q[i]).collect();
         // the prescribed coordinates' drive force (a coordinate in a chain: its inertial force
         // less Q, as its momentum row; rung M.4b)
@@ -5211,6 +5231,8 @@ impl Solver {
             self.law_watch
                 .step(self.t, &ev.law, &ev.q1, &self.model.laws);
         }
+        // the joints' reactions at the step's end (rung AA.3), the loads read at t1
+        self.set_reactions(&ev, mom0.as_deref(), h, ctx.t1);
         self.last = ev;
     }
 
@@ -6627,6 +6649,8 @@ fn empty_eval() -> Eval {
         runner_f: Vec::new(),
     }
 }
+
+mod reaction;
 
 #[cfg(test)]
 mod contact_tests;
@@ -11106,5 +11130,243 @@ mod law_tests {
         assert_eq!(l.knot(2), Some((0, 0.5)), "the seam, a period on");
         assert_eq!(l.knot(-1), Some((1, -0.25)));
         assert_eq!(l.knot(5), Some((1, 1.25)));
+    }
+}
+
+/// Rung AA.3's tests of the joints' reactions (1.17.0; [`mod@reaction`]):
+/// the projection identity after every accepted step, and the lay's
+/// statics against the scene's own numbers.
+#[cfg(test)]
+mod reaction_tests {
+    use involve_geom::num::{V3, add, cross, dot, matvec, norm, scale, sub};
+    use involve_geom::pose::quat_mat;
+
+    use super::Solver;
+    use crate::model::Model;
+
+    /// The two-link arm of the chain tests (rung M.4b): `Upper` on the
+    /// world, `Fore` on `Upper`, a pretensioned cord from `Anchor` to
+    /// `Fore`'s tip.
+    const TWO_LINK: &str = include_str!("../../../tests/chain/two_link.json");
+
+    /// The ladder's two-link chain held level by two cords (AA.0's 6.1).
+    const CHAIN_REACTIONS: &str = include_str!("../../../tests/ladders/chain_reactions/scene.json");
+
+    fn solver(text: &str) -> Solver {
+        let sc = involve_scene::Scene::parse(text, None).unwrap();
+        Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+    }
+
+    /// The two-link arm with a given angle at the shoulder (an `angle`
+    /// drive: the drive's force is the coordinate's) and a drag at the
+    /// elbow (a friction row on a chained joint), so that the identity is
+    /// checked against a drive and a friction that are not zero.
+    fn driven_two_link() -> String {
+        let t = TWO_LINK.replacen(
+            "\"scenario\": {",
+            "\"drives\": [{\"body\": \"Upper\", \"type\": \"angle\", \"angle\": [[0, 0], [0.05, \
+             0.2]]}],\n \"scenario\": {",
+            1,
+        );
+        let t = t.replacen(
+            "\"settings\": {",
+            "\"joints\": [{\"body\": \"Fore\", \"drag\": 0.002}],\n  \"settings\": {",
+            1,
+        );
+        assert!(t.contains("\"drag\"") && t.contains("\"angle\""), "{t}");
+        t
+    }
+
+    /// The worst, over the coordinates in a chain, of the gap between the
+    /// reaction's component along the joint's free direction (`S^T w`: the
+    /// force along the column of its joint's point and the moment along its
+    /// spin, at q1) and the coordinate's drive plus its friction rows'
+    /// force, at the solver's committed state.
+    ///
+    /// The third number is the worst gap less the row's own residual
+    /// (`inertial - Q` of a free coordinate; a given coordinate's drive is
+    /// that difference, so its residual is in its drive), over the row's
+    /// size `1 + |inertial| + |Q|`: the pass equals the row to rounding,
+    /// not only to the tolerance the step accepted it at.
+    fn projection_gap(sol: &Solver) -> (f64, f64, f64) {
+        let md = &sol.model;
+        let ev = &sol.last;
+        let nq = md.nq();
+        let kin = md.tree.kin(&ev.joints);
+        let given: Vec<bool> = (0..nq)
+            .map(|i| md.pres[i].is_some() && !md.released(i, sol.t))
+            .collect();
+        let (mut worst, mut size, mut exact) = (0.0_f64, 0.0_f64, 0.0_f64);
+        for (i, &bi) in md.dofs.iter().enumerate() {
+            if !md.tree.in_chain(bi) {
+                continue;
+            }
+            let o = ev.joints.poses[bi].p;
+            let along = dot(kin.col(bi, o), sol.reaction_force[bi])
+                + dot(kin.spin(bi), sol.reaction_moment[bi]);
+            let drive = sol.drive_force.as_ref().map_or(0.0, |d| d[i]);
+            let friction: f64 = (0..md.fric.len())
+                .map(|r| ev.jf[r * nq + i] * ev.ff[r])
+                .sum();
+            worst = worst.max((along - drive - friction).abs());
+            size = size.max(drive.abs() + friction.abs());
+            let r = if given[i] {
+                0.0
+            } else {
+                ev.inertial[i] - ev.qtot[i]
+            };
+            let row = 1.0 + ev.inertial[i].abs() + ev.qtot[i].abs();
+            exact = exact.max((along - drive - friction - r).abs() / row);
+        }
+        (worst, size, exact)
+    }
+
+    /// Rung AA.3's projection identity (AA.0's section 3.3): after every
+    /// accepted step, on the two-link arm swinging under its cord, on the
+    /// same arm with its shoulder given and a drag at its elbow, and on
+    /// `chain_reactions` settling, each chained coordinate's reaction along
+    /// its free direction is its drive plus its friction to `newton_tol`
+    /// (Kane's row, which the step holds to it).  The pass resolves every
+    /// other force the step has into a 3-D force at a point, so a sign or a
+    /// point wrong in it shows here.
+    #[test]
+    fn a_chained_joints_reaction_along_its_free_direction_is_its_drive_and_friction() {
+        for (name, text, t_end) in [
+            ("two_link", TWO_LINK.to_string(), 0.05),
+            ("two_link driven", driven_two_link(), 0.05),
+            ("chain_reactions", CHAIN_REACTIONS.to_string(), 0.5),
+        ] {
+            let mut sol = solver(&text);
+            let tol = sol.model.newton_tol;
+            let (mut worst, mut size, mut exact, mut steps) = (0.0_f64, 0.0_f64, 0.0_f64, 0_usize);
+            let mut check = |s: &Solver| {
+                let (gap, sz, ex) = projection_gap(s);
+                worst = worst.max(gap);
+                size = size.max(sz);
+                exact = exact.max(ex);
+                steps += 1;
+                None
+            };
+            sol.advance_until(t_end, &mut check).unwrap();
+            println!(
+                "{name}: {steps} steps, worst |S^T w - (drive + friction)| {worst:.3e} \
+                 against newton_tol {tol:.1e}; largest drive + friction {size:.3e}; less the \
+                 row's residual, {exact:.1e} of the row"
+            );
+            assert!(steps > 0);
+            assert!(worst <= tol, "{name}: {worst} > {tol}");
+            // rounding: 512 doubles of the row's size (the pass sums each force once, the row
+            // through every column, so the two differ by rounding alone; measured 2.0e-16, about
+            // one double)
+            assert!(
+                exact <= 512.0 * f64::EPSILON,
+                "{name}: {exact:e} of the row"
+            );
+            if name == "two_link driven" {
+                assert!(
+                    size > 100.0 * tol,
+                    "{name}: the drive and drag are not zero"
+                );
+            }
+        }
+    }
+
+    /// Rung AA.3's lay: the reactions at frame 0 are the statics at the
+    /// scene's pose (dp = dl = 0), on `tests/chain/two_link.json` against
+    /// the scene's own numbers: `Fore` carries its weight and the cord's
+    /// pull at its tip, `f_F = -(m_F g + T u)` with u the unit vector from
+    /// the tip to `Anchor` and T the cord's laid tension, its moment about
+    /// its elbow `-((c_F - o_F) x m_F g + (x_tip - o_F) x T u)`; `Upper`
+    /// carries its weight and `Fore`'s reaction, `f_U = -m_U g + f_F`,
+    /// `n_U = -(c_U - o_U) x m_U g + n_F + (o_F - o_U) x f_F`, each body's
+    /// points its `position` plus its `quaternion` turning its `com` and
+    /// the cord's point.  `Frame` and `Anchor` carry no weight; `Anchor`
+    /// carries the cord's pull, `-T (-u) = T u`, and the moment of it about
+    /// its origin, which is the cord's point, zero.
+    #[test]
+    fn the_lays_reactions_are_the_statics_at_the_scenes_pose() {
+        let sc = involve_scene::json::loads(TWO_LINK).unwrap();
+        let num = |v: &involve_scene::json::Json| v.as_f64().unwrap();
+        let body = |name: &str| {
+            let Some(involve_scene::json::Json::Array(bs)) = sc.get("bodies") else {
+                panic!()
+            };
+            bs.iter()
+                .find(|b| b.get("name").and_then(|n| n.as_str()) == Some(name))
+                .unwrap()
+                .clone()
+        };
+        let v3 = |b: &involve_scene::json::Json, k: &str, d: V3| -> V3 {
+            match b.get(k) {
+                Some(involve_scene::json::Json::Array(a)) => [num(&a[0]), num(&a[1]), num(&a[2])],
+                _ => d,
+            }
+        };
+        let quat = |b: &involve_scene::json::Json| match b.get("quaternion") {
+            Some(involve_scene::json::Json::Array(a)) => {
+                quat_mat([num(&a[0]), num(&a[1]), num(&a[2]), num(&a[3])])
+            }
+            _ => quat_mat([0.0, 0.0, 0.0, 1.0]),
+        };
+        let (up, fore, anchor) = (body("Upper"), body("Fore"), body("Anchor"));
+        let (o_u, o_f) = (
+            v3(&up, "position", [0.0; 3]),
+            v3(&fore, "position", [0.0; 3]),
+        );
+        let (m_u, m_f) = (num(up.get("mass").unwrap()), num(fore.get("mass").unwrap()));
+        let c_u = add(o_u, matvec(&quat(&up), v3(&up, "com", [0.0; 3])));
+        let c_f = add(o_f, matvec(&quat(&fore), v3(&fore, "com", [0.0; 3])));
+        let tip = add(o_f, matvec(&quat(&fore), [0.0, 0.0, -0.25]));
+        let x_anchor = v3(&anchor, "position", [0.0; 3]);
+        let sol = solver(TWO_LINK);
+        let g = sol.model.g;
+        // the cord's laid tension, its pretension (the lay solves the rest length for it)
+        let t = sol.last.segs[0].p[0];
+        assert!((t - 1.0).abs() <= 1e-9, "laid at {t} N");
+        let u = scale(1.0 / norm(sub(x_anchor, tip)), sub(x_anchor, tip));
+        let pull = scale(t, u);
+        let w_f = scale(m_f, g);
+        let w_u = scale(m_u, g);
+        let f_f = scale(-1.0, add(w_f, pull));
+        let n_f = scale(
+            -1.0,
+            add(cross(sub(c_f, o_f), w_f), cross(sub(tip, o_f), pull)),
+        );
+        let f_u = add(scale(-1.0, w_u), f_f);
+        let n_u = add(
+            add(scale(-1.0, cross(sub(c_u, o_u), w_u)), n_f),
+            cross(sub(o_f, o_u), f_f),
+        );
+        let idx = |n: &str| sol.model.bodies.iter().position(|b| b.name == n).unwrap();
+        let close = |a: V3, b: V3, what: &str| {
+            let d = norm(sub(a, b));
+            println!("{what}: {a:?} against the statics' {b:?} ({d:.1e})");
+            assert!(d <= 1e-12 * norm(b).max(1.0), "{what}: {a:?} against {b:?}");
+        };
+        close(sol.reaction_force[idx("Fore")], f_f, "Fore's force");
+        close(sol.reaction_moment[idx("Fore")], n_f, "Fore's moment");
+        close(sol.reaction_force[idx("Upper")], f_u, "Upper's force");
+        close(sol.reaction_moment[idx("Upper")], n_u, "Upper's moment");
+        close(sol.reaction_force[idx("Anchor")], pull, "Anchor's force");
+        close(
+            sol.reaction_moment[idx("Anchor")],
+            [0.0; 3],
+            "Anchor's moment",
+        );
+        close(sol.reaction_force[idx("Frame")], [0.0; 3], "Frame's force");
+    }
+
+    /// A model with neither a chain nor a pin computes no reaction (the
+    /// owner's ruling 5 (a): every golden scene is one), and its meta's
+    /// omissions are empty.
+    #[test]
+    fn a_scene_without_a_chain_or_a_pin_computes_no_reaction() {
+        let sc = TWO_LINK.replace("  \"parent\": \"Upper\",\n", "");
+        assert!(!sc.contains("\"parent\""));
+        let mut sol = solver(&sc);
+        assert!(!sol.model.reacting());
+        sol.advance_until(0.001, &mut |_| None).unwrap();
+        assert!(sol.reaction_force.is_empty() && sol.reaction_moment.is_empty());
+        assert!(sol.reaction_omits().is_empty());
     }
 }
