@@ -2756,9 +2756,16 @@ fn screw_cases() -> Vec<String> {
 
 /// The docs examples with a screw or a joint spring (rung X.8, 1.14.0:
 /// `docs/examples/16-lead-screw`), read from their folders as the ladder's
-/// are, as `docs_loop_examples` reads the ones with a pin.
+/// are, as `docs_loop_examples` reads the ones with a pin; one with a
+/// contact too is the contacts' (rung Y.9: `docs/examples/17-latch`, its
+/// hook's and lid's joint springs beside its contact), as [`screw_cases`]
+/// leaves the ladder's snap-fit to them.
 fn docs_screw_examples() -> Vec<String> {
+    let contacts = contact_folders("docs/examples");
     screwed_folders("docs/examples")
+        .into_iter()
+        .filter(|n| !contacts.contains(n))
+        .collect()
 }
 
 /// The folders under `dir` (from the repository's root) whose `scene.json`
@@ -3059,7 +3066,13 @@ fn screws_leave_every_scene_before_them_byte_identical() {
 /// Y.1's six contact cases, the pin's journal split into a seventh at rung
 /// Y.3), read from the folders, not typed.
 fn contact_cases() -> Vec<String> {
-    let root = involve_testkit::repo_root().join("tests/ladders");
+    contact_folders("tests/ladders")
+}
+
+/// The folders under `dir` (from the repository's root) whose `scene.json`
+/// gives `scenario.contacts` (rung Y.9: the ladder's and the docs examples').
+fn contact_folders(dir: &str) -> Vec<String> {
+    let root = involve_testkit::repo_root().join(dir);
     let mut out: Vec<String> = std::fs::read_dir(&root)
         .unwrap()
         .flatten()
@@ -3210,7 +3223,8 @@ fn a_contacts_mu_left_out_is_the_tables() {
 /// a runner or a `bears_on`, the twist's with a twist, else 1.8.0's); each
 /// one whose file is Involve's written form (the golden runs, the smoke
 /// subset) is written back to its own bytes.  The scenes with one are rung
-/// Y.1's six ladder cases, written as the contact's version.  The screws'
+/// Y.1's six ladder cases (seven since Y.3's journal) and rung Y.9's docs
+/// example, `docs/examples/17-latch`, written as the contact's version.  The screws'
 /// walk above prints the digest of its scenes (every one without a screw,
 /// a joint spring, a coupling or a contact): the same at this rung's
 /// parent, where the reader refused the six (rung Y.2's report).
@@ -3289,7 +3303,11 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
         "{n} scenes without a contact written as 1.14.0 wrote them, {own} of them to their own bytes"
     );
     with.sort();
-    assert_eq!(with, contact_cases(), "the scenes with a contact");
+    // the ladder's seven and, from rung Y.9, the docs examples with a contact
+    let mut contact_scenes = contact_cases();
+    contact_scenes.extend(contact_folders("docs/examples"));
+    contact_scenes.sort();
+    assert_eq!(with, contact_scenes, "the scenes with a contact");
     assert!(
         own >= 58 && n > own,
         "{n} scenes, {own} in the written form"

@@ -50,6 +50,14 @@
 //! `screw_torque[BODY]`, named by `meta.screws`, and with a joint spring
 //! `joint_spring_moment[NAME]` and `joint_spring_q[NAME]`, named by
 //! `meta.joint_springs`.
+//! In a run with a contact (rung Y.9, 1.15.0) `contact_normal[NAME]` and
+//! `contact_gap[NAME]`, `contact_friction[NAME.x]` (`.y`, `.z`: the friction
+//! on its `body_a`, in the world) and `contact_friction[NAME]`, that
+//! vector's size, and `contact_point[NAME.x]` (`.y`, `.z`), every name read
+//! from `meta.contacts`; and a read of a column at a time,
+//! `at(ARRAY[NAME], SECONDS)`, linear between the frames either side (a
+//! motor's torque where another column crosses a value, the time any of the
+//! reads above gives).
 //! These combine with numbers, `+ - * /` and brackets.
 
 #![allow(
@@ -203,6 +211,69 @@ const SCREW_COLUMNS: [(&str, &str); 4] = [
     ("joint_spring_moment", "joint_springs"),
     ("joint_spring_q", "joint_springs"),
 ];
+
+/// `tendon.npz`'s contacts' arrays (rung Y.6, 1.15.0), written only by a run
+/// with a contact, and read only in a run whose meta names one (rung Y.9:
+/// the example 17 reads them): `contact_normal` and `contact_gap` (F x
+/// contacts) as `NAME`, `contact_friction` (F x contacts x 3) as `NAME.x`,
+/// `.y`, `.z` with each one's size `NAME` after them, as `pin_force`'s, and
+/// `contact_point` (F x contacts x 3) as `NAME.x`, `.y`, `.z`.
+fn contacts(
+    z: &mut Npz,
+    meta: &Json,
+    arrays: &mut BTreeMap<String, (Vec<usize>, Vec<f64>)>,
+    columns: &mut BTreeMap<String, Vec<String>>,
+) {
+    let named = meta.get("contacts").is_some();
+    let list = names(meta, "contacts");
+    for a in [
+        "contact_normal",
+        "contact_gap",
+        "contact_friction",
+        "contact_point",
+    ] {
+        let Ok(arr) = z.array(a) else {
+            assert!(!named, "tendon.npz names contacts and has no {a}");
+            continue;
+        };
+        assert!(named, "tendon.npz has {a} and its meta names no contacts");
+        let data = arr.to_f64().unwrap();
+        let frames = arr.shape[0];
+        let per = arr.shape.iter().skip(2).product::<usize>();
+        assert_eq!(
+            arr.shape.get(1).copied().unwrap_or(0),
+            list.len(),
+            "{a} has a column a contact"
+        );
+        if per == 1 {
+            arrays.insert(a.to_string(), (arr.shape.clone(), data));
+            columns.insert(a.to_string(), list.clone());
+            continue;
+        }
+        assert_eq!(per, 3, "{a} is F x contacts x 3");
+        let mut cols: Vec<String> = list
+            .iter()
+            .flat_map(|n| ["x", "y", "z"].map(|c| format!("{n}.{c}")))
+            .collect();
+        let width = 3 * list.len();
+        if a == "contact_friction" {
+            // each frame's components, then each contact's size
+            let mut wide = Vec::with_capacity(frames * 4 * list.len());
+            for row in data.chunks(width) {
+                wide.extend_from_slice(row);
+                wide.extend(
+                    row.chunks(3)
+                        .map(|f| f.iter().map(|x| x * x).sum::<f64>().sqrt()),
+                );
+            }
+            cols.extend(list.iter().cloned());
+            arrays.insert(a.to_string(), (vec![frames, 4 * list.len()], wide));
+        } else {
+            arrays.insert(a.to_string(), (vec![frames, width], data));
+        }
+        columns.insert(a.to_string(), cols);
+    }
+}
 
 /// The names of `meta`'s loop list `key` (`pins` or `slots`), whose entries
 /// are objects `{name, normals}` (rung W.4), not strings.
@@ -381,6 +452,8 @@ impl Outputs {
         screws(&mut z, &meta, &mut arrays, &mut columns);
         // the loops' arrays (rung W.8), only in a run with a pin or a slot
         loops(&mut z, &meta, &mut arrays, &mut columns);
+        // the contacts' arrays (rung Y.9), only in a run with a contact
+        contacts(&mut z, &meta, &mut arrays, &mut columns);
         let t = z.array("t").unwrap().to_f64().unwrap();
         let mut z = Npz::open(&out.join("trajectory.npz")).unwrap();
         let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
@@ -600,6 +673,15 @@ impl Expr<'_> {
             };
             return at;
         }
+        // `at(ARRAY[NAME], SECONDS)` (rung Y.9): the column at a time, linear between frames
+        if w == "at" && self.peek() == Some(b'(') {
+            self.i += 1;
+            let (array, name) = self.column();
+            self.eat(b',');
+            let time = self.sum();
+            self.eat(b')');
+            return value_at(&self.out.series(&array, &name), &self.out.t, time);
+        }
         if (w == "max" || w == "min") && self.peek() == Some(b'(') {
             self.i += 1;
             let (array, name) = self.column();
@@ -656,6 +738,20 @@ fn at_min(xs: &[f64], t: &[f64]) -> f64 {
         t[least]
     );
     t[least] + (t[least + 1] - t[least]) * (before - after) / (2.0 * curve)
+}
+
+/// `xs` at the time `time`, linear between the frame before and the frame
+/// after it (rung Y.9); a time on a frame is that frame's value.
+fn value_at(xs: &[f64], t: &[f64], time: f64) -> f64 {
+    assert!(
+        time >= t[0] && time <= t[t.len() - 1],
+        "at: {time} s is outside the run's {} to {} s",
+        t[0],
+        t[t.len() - 1]
+    );
+    let b = t.partition_point(|x| *x < time).max(1);
+    let a = b - 1;
+    xs[a] + (xs[b] - xs[a]) * (time - t[a]) / (t[b] - t[a])
 }
 
 /// The time where `xs` first falls under `x` (`first`) or last comes back
@@ -2566,5 +2662,249 @@ fn the_lead_screws_lift_hold_and_lid_are_derived_from_its_scene() {
         "{name}: lambda {l:.7} phi {ph:.7}; tau {tau:.7} N m, eta {eta:.6}, w {w:.5} rad/s, v \
          {v:.8} m/s; kappa {kappa:.3} /s, H at {t_h:.6} s; hold {hold:.8} N m, lowering {lower:.8} \
          N m; coarse fall {v_down:.8} m/s (kappa {kappa_down:.3}); lid {th:.6} rad, {moment:.7} N m"
+    );
+}
+
+/// `body`'s guide `name`.
+fn guide<'a>(sc: &'a Json, body: &str, name: &str) -> &'a Json {
+    let Json::Array(gs) = at(body_of(sc, body), &["guides"]) else {
+        panic!("{body} has no guides")
+    };
+    gs.iter()
+        .find(|g| g.get("name").and_then(Json::as_str) == Some(name))
+        .unwrap_or_else(|| panic!("{body} has no guide {name}"))
+}
+
+/// A guide's `key` triple (`point`, `normal`, `u`) of `body`'s guide `name`.
+fn guide_of(sc: &Json, body: &str, name: &str, key: &str) -> [f64; 3] {
+    let g = guide(sc, body, name);
+    [0, 1, 2].map(|k| f(g, &[key, &k.to_string()]))
+}
+
+/// A body's triple `key` (`position`, `com`, `axis`), zero where left out.
+fn triple(b: &Json, key: &str) -> [f64; 3] {
+    if b.get(key).is_none() {
+        return [0.0; 3];
+    }
+    [0, 1, 2].map(|k| f(b, &[key, &k.to_string()]))
+}
+
+/// docs/examples/17-latch: a spring-loaded hook holds a lid its spring
+/// pushes open, and a motor ramping its torque from zero releases it. In
+/// the plane y = 0, both hinges about -y (a positive turn opens each), the
+/// opening moment of a force F at r from a hinge is `r_x F_z - r_z F_x`:
+///
+/// - the hold: the nose's friction line (along x) runs through the lid's
+///   hinge (the nose at its height), so the lid's balance alone gives the
+///   normal force, `N L = k theta_rest - m g d` (the lid spring's moment at
+///   the closed pose less the weight's), whatever the stuck friction and
+///   the seat share on the hook;
+/// - the release: the hook leaves its seat where the motor's torque meets
+///   the nose's closing moment N b, the tooth's friction mu N a (the
+///   tooth slides along x as the hook opens, a below the pivot), the
+///   spring's preload `k_h (0 - theta_h)` and the weight's `m_h g x_h`; the
+///   motor at stall (the hook still) gives `T_s` times its duty, so the
+///   read's tolerance is the ramp's torque over one output frame;
+/// - the open lid: `k (theta_rest - theta) = m g (d cos(theta) + e sin(theta))`,
+///   e the lid's centre of mass below its hinge's line, settled by the end
+///   (the slower root of its overdamped swing from the duty's plateau on).
+///
+/// Every number from the scene, held to `claims.json` as written and to
+/// the README.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "the example's derivation in the README's order, one number after another, its \
+              quantities named as the README names them"
+)]
+fn the_latchs_hold_release_and_open_lid_are_derived_from_its_scene() {
+    let name = "17-latch";
+    let (sc, ex) = scene_and_expects(name);
+    let dir = examples_dir().join(name);
+    let readme = flat(&std::fs::read_to_string(dir.join("README.md")).unwrap());
+    let claims = loads(&std::fs::read_to_string(dir.join("claims.json")).unwrap()).unwrap();
+    assert!(
+        sc.get("tendons").unwrap().get("settings").is_none(),
+        "the default step"
+    );
+    let g = -f(&sc, &["scenario", "gravity", "2"]);
+    assert_eq!(
+        [
+            f(&sc, &["scenario", "gravity", "0"]),
+            f(&sc, &["scenario", "gravity", "1"])
+        ],
+        [0.0, 0.0],
+        "gravity down z"
+    );
+    let (hook, lid) = (body_of(&sc, "Hook"), body_of(&sc, "Lid"));
+    for b in [hook, lid] {
+        assert_eq!(triple(b, "axis"), [0.0, -1.0, 0.0], "about -y");
+        assert!(b.get("quaternion").is_none(), "laid in the world's frame");
+    }
+    // the contact: the lid's nose, a point, on the hook's tooth
+    let c = at(&sc, &["scenario", "contacts", "0"]);
+    assert_eq!(
+        [
+            at(c, &["body_a"]).as_str(),
+            at(c, &["guide_a"]).as_str(),
+            at(c, &["body_b"]).as_str(),
+            at(c, &["guide_b"]).as_str()
+        ],
+        [Some("Lid"), Some("nose"), Some("Hook"), Some("tooth")]
+    );
+    let mu = f(c, &["mu"]);
+    let (pl, ph) = (triple(lid, "position"), triple(hook, "position"));
+    let nose = guide_of(&sc, "Lid", "nose", "point");
+    let nose = [pl[0] + nose[0], pl[1] + nose[1], pl[2] + nose[2]];
+    let tooth = guide_of(&sc, "Hook", "tooth", "point");
+    let tooth_z = ph[2] + tooth[2];
+    assert_eq!(nose[1], 0.0, "in the plane y = 0");
+    assert!(
+        (nose[2] - tooth_z).abs() < 1e-15,
+        "the nose seated on the tooth"
+    );
+    assert_eq!(
+        guide_of(&sc, "Hook", "tooth", "normal"),
+        [0.0, 0.0, -1.0],
+        "the tooth faces down onto the nose: N pushes the lid down, the hook up"
+    );
+    assert_eq!(
+        guide_of(&sc, "Hook", "tooth", "u"),
+        [1.0, 0.0, 0.0],
+        "the tooth's friction along x (its frame's first direction; the second, y, moves nothing)"
+    );
+    // the hold: the lid's balance about its hinge
+    assert_eq!(
+        nose[2], pl[2],
+        "the nose at the lid hinge's height: the friction's line through the hinge"
+    );
+    let l = nose[0] - pl[0];
+    let sp = |k: usize| at(&sc, &["tendons", "springs", &k.to_string()]);
+    let (hs, ls) = (sp(0), sp(1));
+    assert_eq!(at(hs, &["joint"]).as_str(), Some("Hook"));
+    assert_eq!(at(ls, &["joint"]).as_str(), Some("Lid"));
+    let (k, c_l, rest) = (f(ls, &["stiffness"]), f(ls, &["damping"]), f(ls, &["rest"]));
+    let (m, d, e) = (
+        f(lid, &["mass"]),
+        f(lid, &["com", "0"]),
+        -f(lid, &["com", "2"]),
+    );
+    let n = (k * rest - m * g * d) / l;
+    assert!(n > 0.0, "the spring lifts the lid against its weight");
+    // the release: the hook's balance about its pivot as it starts to open
+    let r = [nose[0] - ph[0], nose[2] - ph[2]];
+    let moment = |rx: f64, rz: f64, fx: f64, fz: f64| rx * fz - rz * fx;
+    let normal = moment(r[0], r[1], 0.0, n);
+    assert!(normal < 0.0, "the nose's push closes the hook: it holds");
+    // opening, the tooth at the nose moves (-r_z, r_x) a radian: along x by -r_z
+    let slip = -r[1];
+    assert!(
+        slip > 0.0,
+        "opening slides the tooth along +x past the nose"
+    );
+    let friction = moment(r[0], r[1], -mu * n, 0.0);
+    let (a, b) = (-r[1], -r[0]);
+    let (kh, th_h) = (f(hs, &["stiffness"]), f(hs, &["rest"]));
+    assert!(th_h < 0.0, "the hook's spring preloaded onto its seat");
+    let (mh, xh) = (f(hook, &["mass"]), f(hook, &["com", "0"]));
+    let weight = moment(xh, f(hook, &["com", "2"]), 0.0, -mh * g);
+    let release = -(normal + friction + kh * th_h + weight);
+    assert!(
+        (release - (n * (mu * a + b) - kh * th_h + mh * g * xh)).abs() < 1e-15,
+        "the README's form"
+    );
+    let stops = at(&sc, &["scenario", "stops", "0"]);
+    assert_eq!(at(stops, &["body_b"]).as_str(), Some("Hook"), "its seat");
+    // the motor's ramp: T_s times a duty rising linearly from zero
+    let dr = at(&sc, &["drives", "0"]);
+    let ts = f(dr, &["stall_torque"]);
+    let duty = |k: usize, j: usize| f(dr, &["duty", &k.to_string(), &j.to_string()]);
+    assert_eq!((duty(0, 0), duty(0, 1)), (0.0, 0.0), "from zero");
+    let (t_plateau, u_plateau) = (duty(1, 0), duty(1, 1));
+    assert_eq!(duty(2, 1), u_plateau, "then held");
+    let rate = ts * u_plateau / t_plateau;
+    let t_release = release / rate;
+    assert!(
+        t_release > 0.35 && t_release < t_plateau,
+        "released on the ramp, after the hold's reads (0.2 s, 0.35 s)"
+    );
+    let frame = 1.0 / f(&sc, &["scenario", "output_rate"]);
+    let tol = number(at(&claims, &["claims", "2"]), "tol").1;
+    assert!(
+        (tol - rate * frame).abs() < 1e-18,
+        "the release's tolerance is the ramp's torque over one frame"
+    );
+    // the hook clears the nose by the plateau: the tooth's end past it
+    let lip = ph[0] + tooth[0] + f(guide(&sc, "Hook", "tooth"), &["u0"]) - nose[0];
+    let clear_angle = -lip / a;
+    assert!(clear_angle > 0.0, "the tooth's lip over the nose");
+    let clear_torque = n * (mu * a + b) + kh * (clear_angle - th_h) + mh * g * xh;
+    assert!(
+        clear_torque < ts * u_plateau,
+        "the plateau's torque turns the hook past the lip"
+    );
+    // the open lid
+    let mut th = rest;
+    for _ in 0..50 {
+        let fx = k * (rest - th) - m * g * (d * th.cos() + e * th.sin());
+        th -= fx / (-k + m * g * (d * th.sin() - e * th.cos()));
+    }
+    assert!((k * (rest - th) - m * g * (d * th.cos() + e * th.sin())).abs() < 1e-15);
+    let i_l = f(lid, &["inertia", "1", "1"]) + m * (d * d + e * e);
+    let k_eff = k - m * g * (d * th.sin() - e * th.cos());
+    let disc = c_l * c_l - 4.0 * k_eff * i_l;
+    assert!(
+        disc > 0.0,
+        "overdamped: the lid does not swing past its rest"
+    );
+    let slow = (-c_l + disc.sqrt()) / (2.0 * i_l);
+    let duration = f(&sc, &["scenario", "duration"]);
+    assert!(
+        (slow * (duration - t_plateau)).exp() * rest < 1e-9,
+        "the lid has settled by the end"
+    );
+    // the claims, in claims.json's order
+    rounds_to("the holding force", n, &ex[0]);
+    assert_eq!(ex[1], "0", "the hold: no drift");
+    rounds_to("the release torque", release, &ex[2]);
+    rounds_to("the lid's open angle", th, &ex[3]);
+    for said in [
+        format!("L = {l} m"),
+        format!("d = {d} m"),
+        format!("e = {e} m"),
+        format!("m = {m} kg"),
+        format!("k = {k} N m/rad"),
+        format!("theta_rest = {rest} rad"),
+        format!("N = (k theta_rest - m g d) / L = {n:.6} N"),
+        format!("mu = {mu}"),
+        format!("a = {a} m"),
+        format!("b = {b} m"),
+        format!("k_h = {kh} N m/rad"),
+        format!("theta_h = {th_h} rad"),
+        format!("m_h = {mh} kg"),
+        format!("x_h = {xh} m"),
+        format!("mu N a = {:.7} N m", mu * n * a),
+        format!("N b = {:.7} N m", n * b),
+        format!("k_h (0 - theta_h) = {:.3} N m", -kh * th_h),
+        format!("m_h g x_h = {:.3e} N m", mh * g * xh),
+        format!("= {release:.7} N m"),
+        format!("T_s = {ts} N m"),
+        format!("{rate:.1} N m/s"),
+        format!("at {t_release:.6} s"),
+        format!("{:.4} N m over one", rate * frame),
+        format!("theta = {th:.6} rad ({:.2} degrees)", th.to_degrees()),
+        format!("I_l = {i_l:.4e} kg m^2"),
+        format!("{slow:.1} /s"),
+    ] {
+        assert!(
+            readme.contains(&said),
+            "{name}/README.md does not say {said:?}"
+        );
+    }
+    println!(
+        "{name}: N {n:.6} N; release {release:.7} N m at {t_release:.6} s (tol {} N m); clear \
+         at {clear_angle:.4} rad, {clear_torque:.5} N m; lid open {th:.6} rad, slow root {slow:.1} /s",
+        rate * frame
     );
 }

@@ -15806,6 +15806,11 @@ const ENERGY_FINDINGS: &[(&str, Frames, &str)] = &[
     ("L5/push_mu0", Frames::Windows(PUSH_RINGING), PUSH_START),
     ("T1/faults", Frames::All, START_PUSH),
     ("contact_snap", Frames::Snapped, SNAP_RINGING),
+    (
+        "docs/17-latch",
+        Frames::Windows(LATCH_RELEASE),
+        LATCH_LET_GO,
+    ),
 ];
 
 /// The frames a finding leaves out of the verdict.
@@ -15923,6 +15928,37 @@ const PUSH_START: &str = "the push from rest without friction: at h / 2 and h / 
 /// the work booked against Coulomb's `sum mu lam |v_slip| h`).
 const SNAP_RINGING: &str = "the snap-fit's tip, let go over the lip's edge, rings undamped at sqrt(k / m_t) = 2092 \
      rad/s, a mode the step damps past first order (w h = 0.105), so its energy is lost at every step";
+
+/// `docs/17-latch`'s window, its one frame (rung Y.9): the first frame after
+/// the hook's tooth passes the lid's nose and lets the loaded lid go (the
+/// run's `contact_open`, at 0.728 s at h and at h / 2), [`LATCH_LET_GO`].
+const LATCH_RELEASE: &[(f64, f64)] = &[(0.728, 0.728)];
+
+/// A finding's reason (rung Y.9, measured on the example's first runs, as
+/// [`RAMP_END`]'s): the lid's nose, a point, leaves the tooth's border
+/// within one step, so the contact's normal force, 7.75 N, falls to zero
+/// in that step and the lid, pushed by its spring's 0.73 N m, starts from
+/// rest at about 4500 rad/s^2.  The step that lets it go is a corner of
+/// the force, and the release's own instant is a step's multiple at each
+/// step: the run at h lets go up to h before the run at h / 2 (the lid's
+/// `q` 3.3e-5 rad ahead at 0.728 s).  So the frame after the release holds
+/// a balance that is that fraction of a millisecond's alone, and not yet
+/// first order: the balance rises over that frame by 2.03e-5 J at h and
+/// 6.69e-6 J at h / 2, a ratio of 3.03 for 2, and by 1.41e-4 and 7.22e-5 J
+/// over the next frame, 1.95.  The frame is 2.6 of its bound and the only
+/// one outside it (`walk`'s table); every frame before it, the hold and the
+/// tooth's slide with its friction booked in `slide`, and every frame after
+/// it, the lid's swing, are judged.  A rounded nose was tried for a release
+/// over a roll rather than an edge (rung Y.9's report): a quarter round (a
+/// cylinder over a quarter turn) stalls Newton where its axis crosses the
+/// tooth's border (the arc's clamp and the beyond rule's full cylinder
+/// disagree there), and a keeper rod (a cylinder over three quarters) lets
+/// go over the corner in 6 ms, but its slide's booking leaves the balance
+/// negative and the release takes it through zero at a frame, where the
+/// bound, a share of the balance, is nothing (23 of it).
+const LATCH_LET_GO: &str = "the lid's nose, a point, leaves the tooth's border within a step, so its 7.75 N falls \
+     to zero in one step: the frame after the release holds that step's balance alone, not yet first order \
+     (ratio 3.03 for 2 there, 1.95 at the next frame)";
 
 /// A finding's reason (C.5, C.4b's verifier's fault 2): `T1/faults` starts
 /// with body B 1 mm into its stop, and the first step pushes it out, an

@@ -962,6 +962,17 @@ not because you need them.
   clothes-peg, a living hinge's web) is a `tendons.springs` entry that
   names a hinge's `joint`. "A lead screw, whole" below builds both
   (`examples/16-lead-screw/`).
+- **A latch.** A hook on a `hinge` catching a part's edge under its
+  tooth, a spring holding it shut on a stop (step 4's stop, a joint
+  spring as the lead screw's lid has): the tooth and the edge are two
+  guides of their parts, named as a pair in `scenario.contacts` with the
+  friction between them (`model.md`, "Contacts"). The hook holds without
+  effort when the push it takes closes it: its pivot beside the part's
+  edge, on the side away from the part. Opening it takes the friction
+  along the tooth times the pivot's height over it, the push's closing
+  moment, and the spring's preload. A detent, a snap-fit and a pin in a
+  slot are pairs of the same kinds. "A latch, whole" below builds one
+  (`examples/17-latch/`).
 - **An arm.** Step 6's chain of `hinge` or `driven` bodies on `parent`s,
   lifted by cords from drums (step 5) over `wrap` pulleys coaxial with
   the joints: a cord over a pulley of radius r at a joint changes length
@@ -1914,6 +1925,120 @@ from the lead angle under the friction angle, and the lid's angle from
 its spring's moment against its weight's.
 
 With an 8 mm lead the screw no longer holds: its lead angle is over its friction angle, and when the duty drops the platform runs back down, turning the motor, whose line brakes it at W r tan(lambda - phi): it falls at p w0 W r tan(lambda - phi) / (2 pi T_s) = 0.00111144 m/s, its `q` from 3 s to 4 s, within 0.00000002 m/s (`(q[Platform]@t=3 - q[Platform]@last) / 1`).
+
+### A latch, whole
+
+The sketch: a box's catch. A lid on a hinge, 100 mm long, is pushed open
+by a torsion spring, and a small steel hook, pivoted beside the lid's
+front edge and held shut by a spring of its own, catches that edge
+under its tooth. The latch must hold the lid with no effort, and a
+gearmotor on the hook's pivot (0.1 N m at stall) must turn it off the
+edge as its torque ramps up, so the lid swings open.
+
+The fields: the lid and the hook are `hinge` bodies with their `mass`,
+`com` and `inertia` (from `make_meshes.py`, which writes their meshes
+and prints them), each about -y so that a positive turn opens it. The
+lid's front edge is its `nose`, a `face` guide on its top whose `point`
+is where it touches; the hook's underside is its `tooth`, a `face`
+guide facing down. The contact is one entry of `scenario.contacts`:
+its `name` (`catch`), the convex side's body and guide (`body_a`,
+`guide_a`: the lid's nose, a point) and the flat side's (`body_b`,
+`guide_b`: the hook's tooth), and the `mu` between them (left out, the
+friction table's for the two bodies' materials). A face guide used as
+`guide_a` stands for its `point`; a `cylinder` (a pin, a round tip), an
+`edge` (a rounded rim) and, on the flat side, a `bore` make the other
+pairs (`model.md`, "Contacts"). The hook's seat is a stop, as step 4's
+lever's is, and both springs are `tendons.springs` entries naming a
+`joint`. Guides need meshes: each body with a guide has one, and the
+scene gives `mesh_deflection`. A scene with a contact is version 11 of
+the format (`scene-format.md`). The run writes each contact's normal
+force, friction (a world vector), gap and point, `contact_normal`,
+`contact_friction`, `contact_gap` and `contact_point` (`outputs.md`),
+and its `contact_close` and `contact_open` events.
+
+`examples/17-latch/scene.json`:
+
+```json
+{
+  "involve_scene": 11,
+  "mesh_deflection": 1e-6,
+  "bodies": [
+    {"name": "Frame", "kind": "fixed", "mesh": "frame.stl",
+     "guides": [
+       {"kind": "face", "name": "seat", "point": [0.0045, 0, 0.014],
+        "normal": [-1, 0, 0], "u": [0, 0, 1],
+        "u0": -0.002, "u1": 0.002, "v0": -0.005, "v1": 0.005}
+     ]},
+    {"name": "Hook", "kind": "hinge", "mesh": "hook.stl", "position": [0.002, 0, 0.01],
+     "axis": [0, -1, 0], "mass": 0.0056, "com": [0.00016, 0, -0.0027],
+     "inertia": [[1.8e-7, 0, -1.1e-8], [0, 1.4e-7, 0], [-1.1e-8, 0, 6e-8]],
+     "guides": [
+       {"kind": "face", "name": "tooth", "point": [-0.002, 0, -0.01],
+        "normal": [0, 0, -1], "u": [1, 0, 0],
+        "u0": -0.002, "u1": 0.0045, "v0": -0.005, "v1": 0.005},
+       {"kind": "face", "name": "back", "point": [0.0025, 0, 0.004],
+        "normal": [1, 0, 0], "u": [0, 0, 1],
+        "u0": -0.002, "u1": 0.002, "v0": -0.005, "v1": 0.005}
+     ]},
+    {"name": "Lid", "kind": "hinge", "mesh": "lid.stl", "position": [-0.1, 0, 0],
+     "axis": [0, -1, 0], "mass": 0.0486, "com": [0.05, 0, -0.0015],
+     "inertia": [[1.462e-5, 0, 0], [0, 4.054e-5, 0], [0, 0, 5.508e-5]],
+     "guides": [
+       {"kind": "face", "name": "nose", "point": [0.1, 0, 0],
+        "normal": [0, 0, 1], "u": [1, 0, 0],
+        "u0": -0.004, "u1": 0, "v0": -0.005, "v1": 0.005}
+     ]},
+    {"name": "Anchor", "kind": "fixed", "position": [0, 0.1, 0]}
+  ],
+  "drives": [
+    {"body": "Hook", "type": "motor", "stall_torque": 0.1, "noload_speed": 20,
+     "duty": [[0, 0], [0.8, 0.8], [1.5, 0.8]]}
+  ],
+  "scenario": {
+    "gravity": [0, 0, -9.81], "duration": 1.5, "output_rate": 1000,
+    "stops": [{"body_a": "Frame", "face_a": "seat", "body_b": "Hook", "face_b": "back"}],
+    "contacts": [{"name": "catch", "body_a": "Lid", "guide_a": "nose",
+                  "body_b": "Hook", "guide_b": "tooth", "mu": 0.2}]
+  },
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+       "nodes": [
+         {"type": "end", "body": "Frame", "point": [0, 0, -0.1]},
+         {"type": "end", "body": "Anchor", "point": [0, 0, -0.1]}
+       ]}
+    ],
+    "springs": [
+      {"name": "hook_spring", "joint": "Hook", "stiffness": 0.08, "rest": -0.1},
+      {"name": "lid_spring", "joint": "Lid", "stiffness": 0.5, "damping": 0.02, "rest": 1.5}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/17-latch/scene.json
+involve run docs/examples/17-latch/scene.json --out latch-run
+```
+
+The check passes with no finding. The run's events are the contact's
+`contact_close`, at the first frame after the start (its force is zero
+at frame 0), and its `contact_open` when the hook's tooth clears the
+lid's edge:
+
+- The latch holds the lid with the motor at rest: the nose presses up on the tooth with the lid spring's moment less the lid's weight's over the nose's arm, N = (k theta_rest - m g d) / L = 7.261617 N, the contact's `contact_normal` at 0.2 s within 0.000001 N (`contact_normal[catch]@t=0.2`).
+- The lid does not move while it is held: its `q` at 0.35 s is its `q` at the start, 0 within 0.000000001 rad (`q[Lid]@t=0.35 - q[Lid]@first`).
+- The motor opens the hook at the release torque N (mu a + b) + k_h (0 - theta_h) + m_h g x_h = 0.03706 N m, the hook's friction and the nose's closing moment, its spring's preload and its weight's, read as the motor's `motor_torque` at the time the hook's `q` passes 0.000001 rad, within 0.0001 N m (`at(motor_torque[Hook], last_below(q[Hook], 0.000001))`).
+- Let go, the lid swings open and rests where its spring's moment holds its weight's, k (theta_rest - theta) = m g (d cos(theta) + e sin(theta)): its `q` 1.494962 rad within 0.000001 rad (`q[Lid]@last`).
+
+`examples/17-latch/README.md` derives each from the scene: the holding
+force from the lid's balance about its hinge (the nose's friction runs
+through it), the release torque from the hook's balance about its pivot
+as it leaves its seat, and the open lid's angle from its spring's moment
+against its weight's.
 
 ## Reading a scene back
 

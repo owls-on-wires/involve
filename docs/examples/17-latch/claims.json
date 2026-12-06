@@ -1,0 +1,36 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [
+    "contact_close Lid",
+    "contact_open Lid"
+  ],
+  "claims": [
+    {
+      "says": "The latch holds the lid with the motor at rest: the nose presses up on the tooth with the lid spring's moment less the lid's weight's over the nose's arm, N = (k theta_rest - m g d) / L = 7.261617 N, the contact's `contact_normal` at 0.2 s within 0.000001 N",
+      "of": "contact_normal[catch]@t=0.2",
+      "expect": "7.261617",
+      "tol": "0.000001"
+    },
+    {
+      "says": "The lid does not move while it is held: its `q` at 0.35 s is its `q` at the start, 0 within 0.000000001 rad",
+      "of": "q[Lid]@t=0.35 - q[Lid]@first",
+      "expect": "0",
+      "tol": "0.000000001"
+    },
+    {
+      "says": "The motor opens the hook at the release torque N (mu a + b) + k_h (0 - theta_h) + m_h g x_h = 0.03706 N m, the hook's friction and the nose's closing moment, its spring's preload and its weight's, read as the motor's `motor_torque` at the time the hook's `q` passes 0.000001 rad, within 0.0001 N m",
+      "of": "at(motor_torque[Hook], last_below(q[Hook], 0.000001))",
+      "expect": "0.03706",
+      "tol": "0.0001"
+    },
+    {
+      "says": "Let go, the lid swings open and rests where its spring's moment holds its weight's, k (theta_rest - theta) = m g (d cos(theta) + e sin(theta)): its `q` 1.494962 rad within 0.000001 rad",
+      "of": "q[Lid]@last",
+      "expect": "1.494962",
+      "tol": "0.000001"
+    }
+  ]
+}
