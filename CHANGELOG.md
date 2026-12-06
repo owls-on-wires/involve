@@ -57,10 +57,318 @@ version name (v1.3, say) is not always its release (1.2.1):
 | W | the closed loop | 1.13.0 | the 1.13.0 section |
 | X | the screw and the joint spring | 1.14.0 | the 1.14.0 section |
 | Y | contact | 1.15.0 | the 1.15.0 section |
+| Z | laws between joints | 1.16.0 | the 1.16.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.16.0 - laws between joints (tag `involve-v1.16.0`, 2026-12-06)
+
+The batch "laws between joints" (rungs Z.0-Z.9), a capability entered
+by its ladder. In a maker's words: **a cam from its table, a ratchet
+from its teeth: the follower lifts, lands and clicks as the real one
+would.** A cam is designed as a profile, lift against angle, drawn as a
+table and cut from it; a ratchet is a sawtooth, the pawl's angle against
+the wheel's. A maker who prints either has the table before the part.
+A law (`tendons.laws[]`) takes the part as that table: a named
+one-sided relation `q_b >= f(q_a)` (or `<=`) between two bodies' joint
+coordinates, `f` read from rows of (q_a, f), linear between them or a
+smooth spline through them, optionally repeated with a period (a
+ratchet's tooth pitch). The follower may lift off, the pawl may ride
+over a tooth, and the force that holds either on its table is never
+negative. Cams, ratchets, escapement-like catches and wedges run without
+their geometry being meshed or their patches paired: 1.15.0's contact
+does the same work for the four shapes of patch it knows, and the law is
+the general shape, declared by its table.
+
+What did not move: no golden byte (below), and a scene without a law
+reaches none of the new code: it is read, written and run as 1.15.0 did
+(`laws_leave_every_scene_before_them_byte_identical`: 137 scenes without
+a law written as 1.15.0 wrote them, the walk's digest 7191a3ca the same
+at the rung's parent), its `tendon.npz` keeps every byte, and every
+viewer answer without the new parameter is the old one (the 150 frozen
+responses hold, `every_v_response` at Z.6). No dependency was added or
+moved (the two lock files differ from 1.15.0's by the workspace's own 13
+crates' version alone), and `tests/budgets.toml` did not move.
+
+### The derivation first (rung Z.0)
+
+Before any code, the law was derived from the stop's row and each case
+given a closed form from its scene's own numbers, checked by a script
+that read the scenes (kept with the rung's record outside the
+repository). With `s = 1` for `">="` and -1 for `"<="`: the gap
+`g = s (q_b - f(q_a))`, its Jacobian `(-s f', s)`, the generalised
+forces `s lam` on b and `-s f' lam` on a (their virtual work zero); the
+contact's normal force at a `point` of b, `kappa lam` with
+`kappa = |f' e - u| / |e x u|` (e the point's motion per unit q_b, u
+`body_a`'s surface's per unit q_a), which for a radial follower is the
+pressure angle's `tan(phi) = f' / (R_p + y)`; the slip along `t = f' e -
+u` and the friction box's bound `mu kappa lam`; the natural and the
+periodic C^2 spline, f'' linear between rows so its extremes are at
+rows; and the five cases below. It found eight mismatches with the plan
+(M1 to M8), each settled by a later rung: Q.6's four red cases written
+in older fields, a friction bound of `mu lam` that law_wedge's closed
+form contradicts (it is `mu kappa lam`), a sawtooth's vertical drop (a
+periodic table that closes, its face rows of finite slope, instead), a
+valley's two rows, cam_lift's damper taken out so its force's step term
+is exact, `law_past` for parity with `contact_past`, the outputs'
+names, and the `<=` sense's signs. Borrowed: the stop's one-sided row
+`min(g - g_ref, gam lam)` and `GAP_HOLD`, the contact's and the slide's
+Alart and Curnier box for the friction, the standard cam dynamics (the
+follower leaves where the deceleration the table asks passes what its
+return gives, `w* = sqrt(F / (m |f''|))` at a nose), and the cubic
+spline's moment equations with Sherman and Morrison's cyclic form for
+the periodic one. Different: the profile is the maker's table, not a
+surface found between meshes or patches, and the law reads two joint
+coordinates, not two bodies' poses.
+
+The owner's rulings of the planning session: `interp` linear or spline,
+linear by default, the spline what a lift-off claim reads (2 (a)); a
+two-sided law is two entries, no `sense: "both"` (3 (a)); a `point` on
+body b for friction, the pressure angle and the drawing (4 (a)); the
+design check REFUSEs where a face met in the drive's sense has a
+pressure angle at or past 90 deg less atan(mu) (5 (a)); the field is
+`tendons.laws[]` (6 (a)).
+
+### The format (rung Z.2)
+
+`tendons.laws[]`: `name`, `body_a`, `body_b`, `profile` (rows of
+[q_a, f], q_a strictly increasing, each in its body's unit), `sense`
+(`">="` or `"<="`), `period` (optional), `interp` (`"linear"`, the
+default, or `"spline"`: natural without a period, periodic with one),
+`point` (optional, on body_b in its frame) and `mu` (optional, else the
+friction table's for the two bodies' materials, `Scene::law_mu`). A
+scene with one is written as version 12 (`LAW_SCENE_VERSION`, an empty
+list included); every earlier scene is read and written byte-identical.
+Refused by name, each at its field: fewer than two rows, q_a not
+strictly increasing (at its row), a period that is not the table's
+span, a periodic table that does not close, a fixed or screw body, the
+two bodies one, both coordinates given by drives, a `mu` without a
+`point`, an unknown sense or interp, a name twice, an unlisted field;
+`LAW_ROWS` bounds the table at 2 to 1024 rows, and each q_a and f is
+held to its joint's `ANGLE` or `LENGTH`. The `scene_json` fuzz corpus
+is seeded with a cam and a ratchet as given and as written, the five
+cases and 30 refusals; `STABILITY.md` names each refusal.
+
+### The law in the step (rungs Z.3 and Z.4)
+
+`crates/tendon/src/law.rs` compiles each law: the table linear or the
+spline through its rows (its moments by Involve's own tridiagonal
+elimination and, periodic, Sherman and Morrison's cyclic form), past a
+table without a period its end piece's tangent, and a periodic table's
+q_a wrapped to its own double (Cody and Waite's reduction, the pair by
+TwoSum and the product's error by fma), so a wheel turned many times
+reads its tooth as finely as on its first turn (Z.4, after a staircase
+of ulp(0.519) on the face stalled ratchet_hold at the halvings' floor).
+Each law is two rows of the stop's form in the step, one each face's
+line at a tooth's foot, where the follower sits with both faces
+touching (Z.0's M4); `law_force` is their sum and `law_reaction` takes
+each through its own face's slope. A step whose q_a would pass a whole
+piece of the table below a corner is halved, and at the floor the run
+stops naming the law; a step that carries q_a over a crest and ends
+with the follower on the next face is split at the crest, counted apart
+(`Counters::law_splits`, summary.md's own words for it).
+
+The friction (Z.4), where a law has a `point` and a `mu`: one force along
+the slip `t` at the point, the contact's box with the bound
+`mu kappa (l_0 + l_1)`; with one coordinate given by a drive, the
+kinematic slip's capped row (the box's stick row would share the one
+free column with the gap's row); seated in a valley, open, the two
+faces locking the pair; its slip read from the line its contact is on,
+not a neighbour's across the knot. Its work is booked in the energy
+record's `slide`. A law with friction whose point has no normal at the
+scene's pose is refused at its `point`.
+
+Lift-off and landing are found at the step (`Solver::law_watch`): a law
+is open where its table's gap exceeds `GAP_HOLD` at a committed step's
+end, and its opens and closes are counted there, so a click between two
+frames is not missed (`ratchet_clicks_tenth` counts the same 24 clicks
+with a tenth of the frames).
+
+### The ladder cases (rungs Z.1, Z.3, Z.4 and Z.8)
+
+The five cases of the plan, each against its closed form from its
+scene's own numbers, written red at Z.1 on `RED` and taken off it in
+the commit that turned each green:
+
+- **cam_lift** (Convergence, off `RED` at Z.3): a natural spline of 9
+  rows, no damper, the lift step-free at each row (within 1.05e-12) and
+  the law's force first order at each piece's middle,
+  `N = m f'' w^2 + k (f + y0) + m g`, 2.5060 to 3.4750 N, its step term
+  C h 4.59e-6 to 2.33e-5 N and D = 0.
+- **cam_liftoff** (Static, a threshold, off `RED` at Z.4): two cams,
+  one turned 2.69 % under `w* = 58.70101 rad/s` (M* = -0.0202594 at
+  th* = pi/2, P* = 3.4905 N) and one 2.92 % over: the slow follower
+  never opens, the fast one leaves at its nose within its bound.
+- **ratchet_hold** (Static, off `RED` at Z.3): a closed periodic tooth,
+  face slope 40, two wheels loaded about the threshold `s_f m g c =
+  0.07848 N m`: at 0.075 N m (-4.43 %) the wheel holds (its travel back
+  0, `law_reaction` the load within 1.5e-10), at 0.081 N m (+3.21 %) it
+  slips past its face.
+- **ratchet_clicks** (Static, counts, off `RED` at Z.4): n z = 24
+  clicks, 12 a turn, each a `law_close` on the next tooth, the back's
+  rise 0.0317 rad under half the tooth.
+- **law_wedge** (Static, off `RED` at Z.4): a driven wedge under a
+  pressed follower, mu 0.2: `P tan(phi + atan mu) = 9.3037778 N`
+  forward and `P tan(phi - atan mu) = 3.2623636 N` back,
+  P = 11.962 N.
+
+Their siblings: `law_wedge_smooth` (mu = 0, P tan(phi) = 5.981 N each
+way, Z.3), `law_wedge_lock` (two free wedges at tan(phi) 0.192 and
+0.208 about mu = 0.2: the one under the friction angle holds, the other
+is driven back at `a = -F (sin phi - mu cos phi) / M`, Z.4),
+`ratchet_clicks_tenth` and `ratchet_clicks_mu` (the clicks with friction
+at the pawl's tip, its back never self-locking, 24 closes, Z.4), and
+`escapement_catch` (Z.8: a wound escape wheel of 12 teeth let go one
+tooth a lift of its driven pallet, three lifts, ending at -3 P within
+2.4e-13 with `law_reaction` its motor's `|u| T_s` within 2.4e-10).
+`every_law_case_derives_on_its_scene_and_moved` holds each derivation
+on its scene translated and turned. The energy walk runs over all of
+them: a law's catch (`law_touch`) is named in `CATCHES` (ratchet_hold
+at 0.421 of its bound, escapement_catch at 0.360), its corners in
+`CORNERS`.
+
+### The outputs, the events and the design check (rungs Z.4 and Z.5)
+
+`tendon.npz`'s `law_force` (b's unit), `law_reaction` (a's),
+`law_gap` (b's), `law_opens` and `law_closes`, and where a law has
+friction `law_friction` (N), named by `meta.laws`, written only for a run
+with one; a `"<="` law at rest writes 0, not -0. The events `law_open`
+and `law_close`, once a spell, at the step's time (not a frame's), on
+body_b, with the law and q_a, a close naming its tooth for a periodic
+law; `law_past` below `-stop_past`; a spell after the last frame
+written by the run's closing call; events.csv in time order where a
+loop's and a law's spells share an interval. The design check's `law`
+class: REFUSE a face the drive pushes up at or past the jam angle
+`90 deg - atan(mu)` (ruling 5 (a)), worded by the sense; REFUSE a law
+past at rest, its adjustment the move that seats it; WARN a lift-off
+along the stroke at the drive's rate, its adjustment the least w* over
+the stroke (cam_liftoff's 58.701008 rad/s, Z.0's omega*); WARN a
+spline's overshoot past its rows; ten scenes under `tests/design/law/`.
+`involve limits` names the law in `stop_past` and `gap_hold`.
+
+### The viewer (rungs Z.6 and Z.7)
+
+`/api/nodes?laws=1` answers each law's bodies, body_a's axis and point,
+its sense, interp, period, point, mu and its profile as drawn (the
+point's locus in body_a's frame through the solver's table, a degree a
+chord at most, a spline's piece eight chords at least);
+`/api/turns?laws=1` each law's force, gap, friction and wrapped q_a a
+frame, compared to `tendon.npz` bit for bit. Both are written into
+`ui/PROTOCOL.md`, bounded, refused by name and fuzzed (23 seeds, 120 s
+clean); the 150 frozen responses hold. The app draws the law as its
+profile on body_a, placed by its pose each frame so it turns with a
+hinge and travels with a slide, a periodic tooth repeated round the
+axis, the follower's point a mark on it while closed and off its colour
+while open, coloured by its force; hovered with what it bounds, its
+state, force, gap and friction; a Laws section after the Contacts with
+show and hide; selected, read out and compared as a stop is in its
+bodies' read-out; `law_force`, `law_gap` and `law_friction` plotted and
+exported equal to the file's; its events' dots at the follower's point.
+`ui/e2e/law.spec.ts`, `components.spec.ts`, `export.spec.ts` and the
+no-shift test's item 15 hold it, screenshots in both themes at 1400 and
+360 px; `CONTRIBUTING.md`'s peer table has the law's row, the contact
+its peer.
+
+### The docs and the example (rung Z.8)
+
+`docs/examples/18-cam/`: a motor's cam (an eccentric's rows, a periodic
+spline) lifting a spring-returned follower, and a one-tooth ratchet on
+the same shaft holding it when the duty goes to zero; its `claims.json`
+holds the lift at three rows (0.005, 0.01 and 0.005 m), the lift-off
+speed `w* = sqrt(F_n / (m |f''(pi)|)) = 52.22 rad/s` read at the second
+nose, and the hold (`law_reaction` 0.004278444 N m, the pawl's
+`law_force` 0.00193537 N m), every number derived from the scene; the
+energy walk names its pawl's five landings (0.191 of its bound).
+`docs/model.md` has a "Laws between joints" section with its "Proved
+by", and "The step" the law's crest split; `building-scenes.md` the
+recipe and "A cam, whole"; `docs/mechanisms.md`'s cam, ratchet,
+escapement and wedge rows read "runs".
+
+### The close (rung Z.9)
+
+- The version is 1.16.0 in the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock` (`cargo update --workspace --offline`, only the
+  workspace's own crates moved); README's release names are 1.16.0's.
+- The seven examples are packed by 1.16.0 and `tools/run_examples.sh`
+  rewrote every run and ladder scene after the bump: "total of the runs
+  8529587 bytes 70 runs; 133 of 133 files new or moved" (by their
+  version stamp), the 8 `RED` cases skipped; a second run printed 0 of
+  133. `examples/README.md`'s rows follow their files (`hinge_lever`'s
+  run 73.6 KB, `parallelogram`'s 61.5 KB).
+- `docs/cli.md` is regenerated by `tools/gen_format_docs.sh` (its
+  version; `scene-format.md`, `limits.md`, `viewer.md` and
+  `protocol.md` did not move at the close, each regenerated by the rung
+  that changed it), and the docs archive is packed by
+  `tools/pack_docs.sh` (88 members, `docs/examples/18-cam/` among them).
+- `tests/runtimes.csv` has the Z rows: the ladders target's wall time on
+  each Z rung's last commit's tree, 11.0 to 12.4 s from Z.1 to Z.8 but
+  Z.6's 13.4, the host's (1.15.0's tag 11.5 s in the same
+  configuration): the law's cases run, and the time is still the docs
+  examples' energy walk's.
+- The earlier rungs' notes closed here: `building-scenes.md`'s "A cam,
+  whole" rewrapped (Z.8's note 1). The notes whose files lay outside the
+  close's paths are left open: the format page's stale "The tendon mode
+  refuses a law by name until the step has its rows (rung Z.3)" and the
+  period tolerance's wording (`crates/scene/src`, Z.2's note 3 and
+  Z.8's); the design check's past threshold printed as "0.00 deg" and
+  the `<=` jam adjustment's sign (`crates/design/src/laws.rs`, Z.5's
+  notes 1 and 2); the `-period` sign in `ui/PROTOCOL.md` and a
+  `profile: null` test (Z.6's notes 1 and 2); 360 px shots of the law's
+  read-out (Z.7's note 2); no `solver.split` telemetry for a law's crest
+  split (Z.3's note 10).
+
+### What moved
+
+No golden byte. `regen-golden --rung Z.9 --cause "version 1.16.0"
+--dry-run` at 8aa740f9, the close's last commit before this section
+(the version bump, the examples, the pages and the runtimes in it),
+against the golden digests as G.3 left them (binary_commit
+5c2a8c3bf4a0, 232 of 232 files the digests file's), printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 8aa740f986c4)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) The comparison is against the
+digests G.3 wrote, so a byte any Z rung had moved would show here. New:
+the scene format's version 12 with `tendons.laws[]`, the law's six
+`tendon.npz` arrays and `meta.laws`, the three law events, the design
+check's `law` class, the `laws` parameter of `/api/nodes` and
+`/api/turns`; none moves an earlier byte. The law cases' packed scenes
+and runs are examples written by `tools/run_examples.sh`, not goldens.
+
+### Known limits
+
+- **One-sided.** A law holds one side of its table: a grooved cam or a
+  desmodromic follower is two laws, one each `sense` (ruling 3 (a)).
+- **Two coordinates.** A law reads two bodies' joint coordinates, each
+  body's one joint (a `hinge`, a `driven` hinge or a `slide`), not both
+  given by a drive; a law over more coordinates, or a body with more
+  than one, is a later batch's.
+- **A knife edge at `point`.** Friction, the pressure angle and the
+  drawing take the contact at one point of body_b, the law's `point`; a
+  roller's radius or a follower's face is the maker's to fold into the
+  table, which the law reads as the point's locus.
+- **The cam's geometry is not built from its table**: the viewer draws
+  the table, and the parts' meshes, if any, are not met.
+- **A linear table has corners**: its f'' is zero between rows, so a
+  lift-off speed is read from a spline (ruling 2 (a)); a natural
+  spline's end slope is not zero, so a cam turned from its table's first
+  row gives the follower a velocity step at t = 0, which the energy walk
+  books as a corner.
+- **No restitution.** A landing takes the follower's speed into the
+  table with it, as a stop's catch does.
+- **A driven follower must be seated before the wheel reaches the next
+  face**: a driven pallet still part-way down when the running wheel
+  strikes it can let the wheel through it, a tooth or more further,
+  with no `law_past` (Z.8's finding, `docs/model.md`); the step's to
+  answer in a later batch.
+- **The friction is a box on one slip**: the law's contact has one
+  tangent, along the profile, so no friction acts across it.
 
 ## 1.15.0 - contact (tag `involve-v1.15.0`, 2026-12-06)
 
