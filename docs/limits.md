@@ -138,10 +138,10 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `route_depth_radii` | 4.0 | cord radii | `route_through_body` measures a point's depth inside a body from the nearest face within this; with none that near the depth is written inf |
 | `route_reach` | 0.002 | m | a span's start is classed inside or outside by its nearest face within this |
 | `fold_margin` | 0.017453292519943295 | rad | a via without a normal folds when its spans are within this of 180 deg (`route_fold`) |
-| `stop_past` | 1e-06 | m | a stop's gap below minus this is `joint_past_stop`, and a contact's is `contact_past` |
+| `stop_past` | 1e-06 | m | a stop's gap below minus this is `joint_past_stop`, a contact's is `contact_past`, and a law's (in its body_b coordinate's unit, m or rad) is `law_past` |
 | `stop_opposed` | -0.999 |  | the most the dot product of a stop's two face normals (in the world, at the scene's pose) may be; a stop whose faces are not that opposed is refused (65) |
 | `thrust_lag` | 1 | steps | a hinge thrust bearing's normal force is the axial pull this many steps before |
-| `gap_hold` | 1e-12 | m | a closed stop's gap within this of zero is held through the step |
+| `gap_hold` | 1e-12 | m | a closed stop's gap within this of zero is held through the step; a law's gap (in its body_b coordinate's unit, m or rad) above it is open, its spells `law_open` and `law_close` |
 | `singular_pivot` | 1e-13 |  | an LU pivot under this fraction of the largest marks the step's Jacobian singular |
 | `node_drag` | 1e-07 | N s/m | the viscous drag on every node's slide rate |
 | `run_out_steps` | 10.0 | steps | a step failing at the smallest step is a segment's run-out (`route_run_out`) when a span or a rest length, shrinking at its last rate, would reach zero within this many steps |

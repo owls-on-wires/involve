@@ -425,7 +425,7 @@ const SOLVER: &[Constant] = &[
         "stop_past",
         Value::Float(solver::STOP_PAST),
         "m",
-        "a stop's gap below minus this is `joint_past_stop`, and a contact's is `contact_past`",
+        "a stop's gap below minus this is `joint_past_stop`, a contact's is `contact_past`, and a law's (in its body_b coordinate's unit, m or rad) is `law_past`",
         "crates/geom/src/consts.rs: STOP_PAST",
     ),
     c(
@@ -446,7 +446,7 @@ const SOLVER: &[Constant] = &[
         "gap_hold",
         Value::Float(solver::GAP_HOLD),
         "m",
-        "a closed stop's gap within this of zero is held through the step",
+        "a closed stop's gap within this of zero is held through the step; a law's gap (in its body_b coordinate's unit, m or rad) above it is open, its spells `law_open` and `law_close`",
         "crates/geom/src/consts.rs: GAP_HOLD",
     ),
     c(
