@@ -390,11 +390,13 @@ const CASES: &[&dyn Case] = &[
     &ContactDetent,
     &ContactSnap,
     // rung Q.6 (1.11.0): a law between two coordinates' four and the belt's two, on RED (Q.0's rows
-    // 31 to 34, 38 and 39)
+    // 31 to 34, 38 and 39); rung Z.1 (1.16.0): the law's four rewritten into goal-v1.16.0's fields
+    // on Z.0's derivation and the wedge added, all five on RED
     &CamLift,
     &CamLiftoff,
     &RatchetHold,
     &RatchetClicks,
+    &LawWedge,
     &BeltRatio,
     &BeltSlip,
     // rung Q.7 (1.11.0): joint reactions' two (the chain running, its read waiting for
@@ -4826,6 +4828,90 @@ fn every_twist_case_derives_on_its_scene_and_moved() {
     }
 }
 
+/// Rung Z.1: each law case's derivation runs on its scene and on the scene
+/// under each of the invariance tier's three motions, at every step its
+/// tier takes, and the two agree to [`MOVED_DERIVATION`] (of the value, or
+/// of the tolerance for a value of zero), before any run, as the twist
+/// cases' test above holds theirs.  The harness checks a moved derivation
+/// only after a run, and until the law runs (the reader at rung Z.2, the
+/// model at Z.3) each case is on `RED`.  So this is where the derivations,
+/// their asserts (the threshold's pair either side of the lift-off speed,
+/// its scan and the fast follower's flight, the ratchet's loads either side
+/// of its holding moment, the pawl's fall past mid-tooth, the wedge's
+/// landings, every law's e and u in one plane) and their numbers are held,
+/// and printed for the record.  The cases are every case whose scene has
+/// `tendons.laws` (read from the scenes, so a law case added later is
+/// walked too; five at Z.1, asserted).
+#[test]
+fn every_law_case_derives_on_its_scene_and_moved() {
+    let laws: Vec<&&dyn Case> = CASES
+        .iter()
+        .filter(|c| {
+            let p = folder(c.name()).join("scene.json");
+            p.exists()
+                && read_json(&p)
+                    .get("tendons")
+                    .and_then(|t| t.get("laws"))
+                    .is_some()
+        })
+        .collect();
+    assert_eq!(
+        laws.iter().map(|c| c.name()).collect::<Vec<_>>(),
+        [
+            "cam_lift",
+            "cam_liftoff",
+            "ratchet_hold",
+            "ratchet_clicks",
+            "law_wedge"
+        ],
+        "the law's five cases"
+    );
+    for c in laws {
+        let scene = read_json(&folder(c.name()).join("scene.json"));
+        let h = step_of(&scene);
+        let steps: &[f64] = if c.tiers().contains(&Tier::Convergence) {
+            &[1.0, 2.0, 4.0]
+        } else {
+            &[1.0]
+        };
+        for div in steps {
+            let hh = h / div;
+            let ex = c.derive(&scene, hh);
+            assert!(!ex.is_empty(), "{}: derives its quantities", c.name());
+            for m in motions() {
+                let exm = c.derive(&moved(&scene, &m), hh);
+                assert_eq!(
+                    ex.len(),
+                    exm.len(),
+                    "{} {}: the same quantities moved",
+                    c.name(),
+                    m.label
+                );
+                for (e, em) in ex.iter().zip(&exm) {
+                    println!(
+                        "{} at h/{div} {}: {} = {:.10e} +- {:.3e} (moved: {:.10e})",
+                        c.name(),
+                        m.label,
+                        e.quantity,
+                        e.value,
+                        e.tol,
+                        em.value
+                    );
+                    assert!(
+                        (em.value - e.value).abs() <= MOVED_DERIVATION * e.value.abs().max(e.tol),
+                        "{} {}: {} moved derives {} against {}",
+                        c.name(),
+                        m.label,
+                        e.quantity,
+                        em.value,
+                        e.value
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// Rung J.2's smallest case before the stroke: `twist_stroke` with its
 /// twist taken off, a plain cord between a ring and a tip whose every
 /// coordinate a table gives, steps (no free coordinate: the binary at 1.8.0
@@ -8191,45 +8277,6 @@ fn table_time(rows: &[(f64, f64)], angle: f64) -> f64 {
     w[0].0 + (angle - w[0].1) / (w[1].1 - w[0].1) * (w[1].0 - w[0].0)
 }
 
-/// A drum on body `drum` winding a cord to a weight on a slide, as
-/// `winch_stall`'s (rung Q.1): (r, the weight's mass m, m g, the cord's
-/// `EA`).  The cord leaves the drum along the slide, laid at rest.
-fn drum_line(scene: &Json, drum: &str) -> (f64, f64, f64, f64) {
-    let cab = cable0(scene);
-    let nodes = arr(path(cab, &["nodes"]));
-    assert_eq!(nodes.len(), 2, "drum to weight");
-    assert_eq!(
-        (st(&nodes[0], "type"), st(&nodes[0], "body")),
-        ("drum", drum)
-    );
-    assert!(
-        num(path(&nodes[0], &["pitch"])).abs() <= 0.0,
-        "one turn's radius: no pitch"
-    );
-    let weight = st(&nodes[1], "body");
-    let g = gravity(scene);
-    assert!(
-        (dot(axis_of(scene, weight), g) / norm(g) + 1.0).abs() <= 1e-12,
-        "the weight lifts against gravity"
-    );
-    let m = mass(scene, weight);
-    (
-        num(path(&nodes[0], &["radius"])),
-        m,
-        m * norm(g),
-        num(path(cab, &["EA"])),
-    )
-}
-
-/// The moment a cord of tension T (N) makes on a drum of radius r: the
-/// wound cord keeps the strain it was laid at (`docs/model.md`, "Drums"),
-/// so the cord leaving the drum carries its share of the rest length and
-/// the moment is r (T + T^2 / (2 `EA`)), as `winch_stall` derives it
-/// (rung Q.1); the speed it leaves at, r w (1 + T / `EA`).
-fn drum_moment(r: f64, t: f64, ea: f64) -> f64 {
-    r * (t + t * t / (2.0 * ea))
-}
-
 // tendons.couplings[] = {"name": "mesh", "body_a": "Pinion", "body_b": "Rack", "pitch_radius_a":
 // r, "efficiency": 1, "backlash": 0}; runs since rung U.3 (off RED).
 /// Q.0's row 14, "a rack and pinion" (rung Q.2's `rack_pinion`, rung U.1:
@@ -9235,23 +9282,6 @@ fn origin(scene: &Json, name: &str) -> [f64; 3] {
 /// A body's point in its frame, as a world vector from its origin at the pose.
 fn arm_of(scene: &Json, name: &str, p: [f64; 3]) -> [f64; 3] {
     sub(body_point(scene, name, p), origin(scene, name))
-}
-
-/// Each named body a hinge (or driven) about [0, -1, 0] or a slide along a
-/// direction of the x-z plane: the linkage is planar, so its closed forms
-/// are the plane's.
-fn planar(scene: &Json, names: &[&str]) {
-    for n in names {
-        let u = axis_of(scene, n);
-        if st(body(scene, n), "kind") == "slide" {
-            assert!(u[1].abs() <= 1e-12, "{n}: a slide in the x-z plane");
-        } else {
-            assert!(
-                norm(sub(u, [0.0, -1.0, 0.0])) <= 1e-12,
-                "{n}: a hinge about [0, -1, 0]"
-            );
-        }
-    }
 }
 
 /// A body's point (its frame) in the world at frame `i` of a run: its
@@ -11369,23 +11399,6 @@ impl JointSpring {
     }
 }
 
-/// A hinge on the world about [0, -1, 0] carrying its centre of mass across
-/// its axis, level at the pose: (the com's body point, its arm c from the
-/// axis).  The arm's angle from +x toward +z is then the hinge's angle, 0
-/// at the pose, a positive angle lifting the com.
-fn level_arm(scene: &Json, name: &str) -> ([f64; 3], f64) {
-    planar(scene, &[name]);
-    let b = body(scene, name);
-    assert!(b.get("parent").is_none(), "{name}: a hinge on the world");
-    let com = b.get("com").map_or([0.0; 3], v3);
-    let arm = arm_of(scene, name, com);
-    assert!(
-        arm[1].abs() <= 0.0 && arm[2].abs() <= 0.0 && arm[0] > 0.0,
-        "{name}: its com level along +x from the axis at the pose"
-    );
-    (com, arm[0])
-}
-
 /// Q.0's row 24 (rung Q.4; rung X.1 in goal-v1.14.0's fields), "a lid on a
 /// torsion spring": `Lid`, a hinge on the world (about [0, -1, 0] in the
 /// scene, its angle read in its own plane, [`TorsionLid::plane`]), level at
@@ -13405,177 +13418,301 @@ impl Case for ContactSnap {
     }
 }
 
-// -- a law between two coordinates (rung Q.6, 1.11.0: red, each case waiting for the law) -----------------
+// -- a law between two joints (rung Q.6, 1.11.0; rung Z.1, 1.16.0: in goal-v1.16.0's fields, red) ----------
 
-// The proposal (goal-v1.11.0's item 4; Q.0's appendix A.6, under the owner's rulings of 2026-11-30),
-// which the batch that turns these cases green may rename, the cases moving with it:
+// goal-v1.16.0's item 2 under the owner's rulings 2 (a) to 6 (a) (Z.0-derive's mismatch M1: Q.6's
+// `driver`, `follower`, three-column `table`, `kind` and `teeth` give way to the batch's fields):
 //
-//   "tendons": {"laws": [{"name": NAME, "driver": BODY, "follower": BODY,
-//                         "table": [[q_d, q_f, dq_f/dq_d], ...],
-//                         "kind": "ratchet"?, "teeth": z?}]}
+//   "tendons": {"laws": [{"name": NAME, "body_a": BODY, "body_b": BODY,
+//                         "profile": [[q_a, f], ...], "sense": ">=" | "<=",
+//                         "period": P?, "mu": MU?, "interp": "linear" | "spline"?,
+//                         "point": [x, y, z]}]}
 //
-// - a law holds the follower's coordinate on a profile of the driver's, one-sided: q_f >= f(q_d),
-//   its force on the follower >= 0, so a follower pressed onto its profile can leave it (a cam's
-//   follower lifting off; Adams's point-on-curve and MuJoCo's joint-coupling polynomial are
-//   two-sided, which is why the proposal is not);
-// - `table`: each row a driver coordinate (strictly increasing), the follower's there and the
-//   profile's slope there, read between rows as the cubic Hermite through each pair of rows' values
-//   and slopes (Norton's polynomial cam segments matched in y and y' at the knots). So y is C^1,
-//   and y'' is piecewise linear in q_d: on a piece of width d, at u in [0, 1],
-//   y'' = ((12u - 6) y_i + (6u - 4) d s_i + (6 - 12u) y_{i+1} + (6u - 2) d s_{i+1}) / d^2
-//   ([`Law::piece`]). A table read piecewise-linearly would have y'' zero inside each piece and a
-//   Dirac at each row: no follower's acceleration, no lift-off speed. Each row's slope is what
-//   defines the second derivative;
-// - `kind: "ratchet"` with `teeth` z: the table is one tooth, spanning the pitch 2 pi / z, the
-//   tooth's face the vertical drop at the span's end (from the last row's q_f to the first's),
-//   repeated z times round the driver: the pawl rides up each tooth's back as the driver turns
-//   forward and drops at its face, and the face stops the driver turning back. The pawl's phase at
-//   the pose is the table's start: rows from -phi0, so the pose is phi0 past the last face;
-// - its outputs (tendon.npz): `law_driver` and `law_follower`, the generalized force the law puts
-//   on each coordinate (N or N m, one column a law, `meta.laws` naming them), and `law_gap`,
-//   q_f - f(q_d) (0 in contact, > 0 lifted off).
+// - the law is one-sided, g = s (q_b - f(q_a)) >= 0 (s = +1 for ">=", -1 for "<="), its multiplier
+//   lam >= 0 the stop's: the generalised force s lam on b's coordinate and -s f'(q_a) lam on a's
+//   (Z.0-derive's section 3, M8), so a follower pressed onto its profile can leave it;
+// - `profile`: rows of (q_a, f), q_a strictly increasing, read linearly between rows (the
+//   default) or, with `interp: "spline"`, as the natural cubic spline through them (Z.0's section
+//   5, ruling 2 (a): the spline is what a lift-off claim needs), its moments M_i = f''(x_i) solved
+//   once: f'' is linear on each piece and f''' constant, so max(-f'') is at a knot exactly;
+// - `period`: a table whose span is its period and which closes (its last row's f its first's,
+//   M3), q_a wrapped into it, a ratchet's tooth pitch; its face is rows of finite slope (M3), and
+//   the foot between a face and the next back a convex knot, which the model holds by the
+//   valley's two rows (M4);
+// - `mu`: Coulomb friction at the contact, bounded by mu F = mu kappa lam (M2; Z.0's section 4,
+//   kappa = |f' e - u| / |e x u|), F the contact's normal force and lam its generalised share on b;
+// - `point`: a point of body_b in its frame (ruling 4 (a)): the knife edge, the roller's centre,
+//   the pawl's tip; from it e = dp/dq_b and u, a's material velocity there per unit q_a, which
+//   lie in the plane of the motion ([`law_frame`], Z.0's verify note 11);
+// - outputs (M7): `law_force` (the law's generalised force on b, b's unit), `law_reaction` (on
+//   a, a's unit, its normal and its friction together), `law_gap` (b's unit), one column a law,
+//   `meta.laws` naming them.
 //
-// Today `tendons` holds cables, joints, springs and settings, and refuses the field by name
-// (`tendons.laws: expected one of tendons section's fields: ...`, exit 65): that refusal is what
-// `RED` expects of each case below.
+// Today `tendons` refuses the field by name (`tendons.laws: expected one of tendons section's
+// fields: ...`, exit 65): that refusal is what `RED` expects of each case below; the reader
+// refuses laws until rung Z.2, the model until rung Z.3.
 
-/// A law as the proposal writes it (the section's head).
+/// A law as goal-v1.16.0 writes it (the section's head), with its spline's
+/// moments when it has one.
 struct Law {
     name: String,
-    driver: String,
-    follower: String,
-    /// The rows, (`q_d`, `q_f`, `dq_f` / `dq_d`).
-    rows: Vec<[f64; 3]>,
-    /// A ratchet's tooth count; `None` for a cam.
-    teeth: Option<f64>,
+    body_a: String,
+    body_b: String,
+    /// The rows, (`q_a`, f).
+    rows: Vec<[f64; 2]>,
+    /// s: +1 for ">=", -1 for "<=".
+    sense: f64,
+    period: Option<f64>,
+    mu: Option<f64>,
+    spline: bool,
+    /// The point on `body_b`, in its frame.
+    point: [f64; 3],
+    /// The natural spline's moments f''(`x_i`) (Z.0's section 5); zero on a linear table.
+    moments: Vec<f64>,
 }
 
 impl Law {
-    /// The scene's laws, in its order, each asserted well formed: two rows or more, the driver's
-    /// coordinate strictly increasing, the follower seated at the pose (f(0) = 0); a ratchet's table
-    /// one tooth, its span the pitch 2 pi / z, rising.
+    /// The scene's laws, in its order, each asserted well formed: two rows or more, `q_a` strictly
+    /// increasing, a sense of the two, a period that is the table's span with the table closed,
+    /// a spline of three rows or more on a table without a period (the ladder has no periodic
+    /// spline: the cyclic system is the model's, Z.0's section 5), and the follower seated at the
+    /// pose (both coordinates 0 there, so f(0) = 0).
     fn all(scene: &Json) -> Vec<Law> {
         arr(path(scene, &["tendons", "laws"]))
             .iter()
             .map(|l| {
-                let rows: Vec<[f64; 3]> = arr(path(l, &["table"]))
+                let rows: Vec<[f64; 2]> = arr(path(l, &["profile"]))
                     .iter()
                     .map(|r| {
                         let x = common::nums(r);
-                        assert_eq!(x.len(), 3, "a law's row: q_d, q_f, dq_f/dq_d");
-                        [x[0], x[1], x[2]]
+                        assert_eq!(x.len(), 2, "a law's row: q_a, f");
+                        [x[0], x[1]]
                     })
                     .collect();
-                assert!(rows.len() >= 2, "a law's table: two rows or more");
+                assert!(rows.len() >= 2, "a law's profile: two rows or more");
                 assert!(
                     rows.windows(2).all(|w| w[1][0] > w[0][0]),
-                    "the driver's coordinate strictly increasing"
+                    "q_a strictly increasing"
                 );
-                let teeth = match l.get("kind").and_then(Json::as_str) {
-                    None => None,
-                    Some("ratchet") => Some(num(path(l, &["teeth"]))),
-                    Some(k) => panic!("a law's kind: a cam (none) or a ratchet, not {k}"),
+                let sense = match st(l, "sense") {
+                    ">=" => 1.0,
+                    "<=" => -1.0,
+                    s => panic!("a law's sense: \">=\" or \"<=\", not {s}"),
                 };
-                let law = Law {
+                let spline = match l.get("interp").and_then(Json::as_str) {
+                    None | Some("linear") => false,
+                    Some("spline") => true,
+                    Some(k) => panic!("a law's interp: linear or spline, not {k}"),
+                };
+                let period = l.get("period").map(num);
+                let mut law = Law {
                     name: st(l, "name").to_string(),
-                    driver: st(l, "driver").to_string(),
-                    follower: st(l, "follower").to_string(),
+                    body_a: st(l, "body_a").to_string(),
+                    body_b: st(l, "body_b").to_string(),
+                    moments: vec![0.0; rows.len()],
                     rows,
-                    teeth,
+                    sense,
+                    period,
+                    mu: l.get("mu").map(num),
+                    spline,
+                    point: v3(path(l, &["point"])),
                 };
-                if let Some(z) = teeth {
-                    assert!(z >= 1.0 && z.fract() <= 0.0, "a whole number of teeth");
+                if let Some(p) = period {
                     assert!(
-                        (law.span() - 2.0 * PI / z).abs() <= 1e-12,
-                        "a ratchet's table is one tooth: its span 2 pi / z"
+                        (p - law.span()).abs() <= 1e-12 * p,
+                        "{}: the period {p} is the table's span {}",
+                        law.name,
+                        law.span()
                     );
-                    assert!(law.lift() > 0.0, "a ratchet's tooth rises to its face");
+                    let n = law.rows.len() - 1;
                     assert!(
-                        law.phase() >= 0.0 && law.phase() < law.span(),
-                        "phi0 in [0, 2 pi / z)"
+                        (law.rows[n][1] - law.rows[0][1]).abs() <= 0.0,
+                        "{}: a periodic table closes (M3)",
+                        law.name
                     );
                 }
+                if spline {
+                    assert!(
+                        law.rows.len() >= 3 && period.is_none(),
+                        "{}: a natural spline of three rows or more",
+                        law.name
+                    );
+                    law.moments = natural_moments(&law.rows);
+                }
                 assert!(
-                    law.at(0.0).0.abs() <= 1e-12,
-                    "the follower seated at the pose: f(0) = 0"
+                    law.at(0.0)[0].abs() <= 0.0,
+                    "{}: the follower seated at the pose: f(0) = 0",
+                    law.name
                 );
                 law
             })
             .collect()
     }
 
+    /// The scene's law named `name`.
+    fn named(scene: &Json, name: &str) -> Law {
+        Law::all(scene)
+            .into_iter()
+            .find(|l| l.name == name)
+            .unwrap_or_else(|| panic!("no law {name}"))
+    }
+
     fn span(&self) -> f64 {
         self.rows[self.rows.len() - 1][0] - self.rows[0][0]
     }
 
-    /// The tooth's height, its last row's `q_f` less its first's (a ratchet's).
-    fn lift(&self) -> f64 {
-        self.rows[self.rows.len() - 1][1] - self.rows[0][1]
+    /// The table's least and largest f (its rows': a spline's may pass them between rows, which
+    /// no case's read needs).
+    fn range(&self) -> (f64, f64) {
+        self.rows
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), r| {
+                (lo.min(r[1]), hi.max(r[1]))
+            })
     }
 
-    /// The pose's phase past the last face, phi0: the table's start below 0 (a ratchet's).
-    fn phase(&self) -> f64 {
-        -self.rows[0][0]
+    /// Piece i's polynomial at x (its own, past its ends too): [f, f', f'', f'''] (Z.0's section
+    /// 5; a linear piece's f'' and f''' are 0).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+    )]
+    fn on(&self, i: usize, x: f64) -> [f64; 4] {
+        let ([x0, y0], [x1, y1]) = (self.rows[i], self.rows[i + 1]);
+        let d = x1 - x0;
+        let (m0, m1) = (self.moments[i], self.moments[i + 1]);
+        let (a, b) = (x1 - x, x - x0);
+        [
+            m0 * a.powi(3) / (6.0 * d)
+                + m1 * b.powi(3) / (6.0 * d)
+                + (y0 / d - m0 * d / 6.0) * a
+                + (y1 / d - m1 * d / 6.0) * b,
+            -m0 * a * a / (2.0 * d) + m1 * b * b / (2.0 * d) + (y1 - y0) / d - (m1 - m0) * d / 6.0,
+            (m0 * a + m1 * b) / d,
+            (m1 - m0) / d,
+        ]
     }
 
-    /// The Hermite on piece i (rows i, i + 1) at u in [0, 1]: (y, y'') (the section's head).
-    fn piece(&self, i: usize, u: f64) -> (f64, f64) {
-        let ([q0, y0, s0], [q1, y1, s1]) = (self.rows[i], self.rows[i + 1]);
-        let d = q1 - q0;
-        let y = (2.0 * u.powi(3) - 3.0 * u * u + 1.0) * y0
-            + (u.powi(3) - 2.0 * u * u + u) * d * s0
-            + (-2.0 * u.powi(3) + 3.0 * u * u) * y1
-            + (u.powi(3) - u * u) * d * s1;
-        let ypp = ((12.0 * u - 6.0) * y0
-            + (6.0 * u - 4.0) * d * s0
-            + (6.0 - 12.0 * u) * y1
-            + (6.0 * u - 2.0) * d * s1)
-            / (d * d);
-        (y, ypp)
+    /// The piece holding `q_a` (wrapped into a periodic table), and `q_a` as wrapped; past a
+    /// table without a period, its end piece.
+    fn piece(&self, q: f64) -> (usize, f64) {
+        let x0 = self.rows[0][0];
+        let x = self.period.map_or(q, |p| x0 + (q - x0).rem_euclid(p));
+        let n = self.rows.len() - 1;
+        let i = self.rows[1..n]
+            .iter()
+            .position(|r| x < r[0])
+            .unwrap_or(n - 1);
+        (i, x)
     }
 
-    /// The profile at the driver's q: (y, y''); a ratchet's q is taken into its one tooth.
-    fn at(&self, q: f64) -> (f64, f64) {
-        let q0 = self.rows[0][0];
-        let q = if self.teeth.is_some() {
-            q0 + (q - q0).rem_euclid(self.span())
+    /// [f, f', f'', f'''] at `q_a`: past a table without a period its end piece's line (Z.0's
+    /// section 3: the line extended, f'' = f''' = 0 there).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+    )]
+    fn at(&self, q: f64) -> [f64; 4] {
+        let (i, x) = self.piece(q);
+        let n = self.rows.len() - 1;
+        let end = if x < self.rows[0][0] {
+            Some(0)
+        } else if x > self.rows[n][0] {
+            Some(n)
         } else {
-            q
+            None
         };
-        let i = self
-            .rows
-            .windows(2)
-            .position(|w| q <= w[1][0])
-            .unwrap_or_else(|| panic!("{q} past the table's end"));
-        assert!(q >= q0, "{q} before the table's start");
-        self.piece(
-            i,
-            (q - self.rows[i][0]) / (self.rows[i + 1][0] - self.rows[i][0]),
-        )
-    }
-
-    /// max(-y'') over the profile, exact (the section's head: y'' is linear on each piece, so its
-    /// extremes are at the pieces' ends): (the value, th*, y at th*), the first piece end that
-    /// gives it.
-    fn most_negative_curvature(&self) -> (f64, f64, f64) {
-        let mut best = (f64::NEG_INFINITY, 0.0, 0.0);
-        for i in 0..self.rows.len() - 1 {
-            for u in [0.0, 1.0] {
-                let (y, ypp) = self.piece(i, u);
-                if -ypp > best.0 {
-                    let q = self.rows[i][0] + u * (self.rows[i + 1][0] - self.rows[i][0]);
-                    best = (-ypp, q, y);
-                }
+        match end {
+            None => self.on(i, x),
+            Some(k) => {
+                let [f, fp, ..] = self.on(i, self.rows[k][0]);
+                [f + fp * (x - self.rows[k][0]), fp, 0.0, 0.0]
             }
         }
-        best
     }
+
+    /// The most negative moment, at a knot (f'' is linear on each piece): (-M*, the knot's index
+    /// k, its `q_a`, its f).
+    fn most_negative_moment(&self) -> (f64, usize, f64, f64) {
+        let k = (0..self.moments.len())
+            .min_by(|&a, &b| self.moments[a].total_cmp(&self.moments[b]))
+            .unwrap_or(0);
+        (-self.moments[k], k, self.rows[k][0], self.rows[k][1])
+    }
+}
+
+/// A natural cubic spline's moments through `rows` (Z.0's section 5): `M_0 = M_n = 0` and, at
+/// each interior knot, `h_{i-1} M_{i-1} + 2 (h_{i-1} + h_i) M_i + h_i M_{i+1} = 6 (s_i - s_{i-1})`,
+/// `s_i` the piece's chord slope; tridiagonal and diagonally dominant, solved by elimination down
+/// and back (no pivoting needed).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+)]
+fn natural_moments(rows: &[[f64; 2]]) -> Vec<f64> {
+    let n = rows.len() - 1;
+    let w: Vec<f64> = rows.windows(2).map(|p| p[1][0] - p[0][0]).collect();
+    let s: Vec<f64> = rows
+        .windows(2)
+        .zip(&w)
+        .map(|(p, d)| (p[1][1] - p[0][1]) / d)
+        .collect();
+    let (mut c, mut r) = (vec![0.0; n + 1], vec![0.0; n + 1]);
+    for i in 1..n {
+        let diag = 2.0 * (w[i - 1] + w[i]) - w[i - 1] * c[i - 1];
+        c[i] = w[i] / diag;
+        r[i] = (6.0 * (s[i] - s[i - 1]) - w[i - 1] * r[i - 1]) / diag;
+    }
+    let mut m = vec![0.0; n + 1];
+    for i in (1..n).rev() {
+        m[i] = r[i] - c[i] * m[i + 1];
+    }
+    m
+}
+
+/// The law's e and u at the pose (Z.0's section 4): e = `dp/dq_b`, the velocity of b's `point` p
+/// per unit of b's coordinate, and u, a's material velocity at p per unit of a's: a slide's
+/// unit axis, or a hinge's axis crossed with p's arm from it.  Both lie in the plane of the
+/// motion, which each derive asserts (Z.0's verify, note 11: Q.6's ratchet had its wheel and its
+/// pawl turning about crossed axes): a hinge's axis normal to the other body's vector, and e x u
+/// not zero, so the contact has a normal.  Read in the world from each body's turn, so the moved
+/// scene gives the same angles.
+fn law_frame(scene: &Json, law: &Law) -> ([f64; 3], [f64; 3]) {
+    let p = body_point(scene, &law.body_b, law.point);
+    let hinge = |name: &str| match st(body(scene, name), "kind") {
+        "hinge" | "driven" => true,
+        "slide" => false,
+        k => panic!("{name}: a law's body is a hinge, a driven hinge or a slide, not {k}"),
+    };
+    let rate = |name: &str| {
+        let a = axis_of(scene, name);
+        if hinge(name) {
+            cross(a, sub(p, origin(scene, name)))
+        } else {
+            a
+        }
+    };
+    let (e, u) = (rate(&law.body_b), rate(&law.body_a));
+    for (name, other) in [(&law.body_a, e), (&law.body_b, u)] {
+        assert!(
+            !hinge(name) || dot(axis_of(scene, name), other).abs() <= 1e-12 * norm(other),
+            "{}: {name}'s axis normal to the other body's motion at the point (one plane)",
+            law.name
+        );
+    }
+    assert!(
+        norm(cross(e, u)) > 1e-9 * norm(e) * norm(u),
+        "{}: e x u is not zero, so the contact has a normal",
+        law.name
+    );
+    (e, u)
 }
 
 /// A cam's follower: a slide lifted against gravity, pressed onto its cam by a return spring laid
 /// compressed along it, so the force holding it on at the lift y is k (y + y0) + m g, y0 the
 /// spring's compression at the pose ([`on_slide`]: its other end above the follower, x0 = L - L0 <
-/// 0 the stretch at the pose, y0 = -x0).  (m, k, y0, g.)
+/// 0 the stretch at the pose, y0 = -x0).  No damper (Z.0's M5: a damper's force c v adds a term
+/// whose D h / C is not zero, and C changes sign within a piece).  (m, k, y0, g.)
 fn cam_follower(scene: &Json, follower: &str) -> (f64, f64, f64, f64) {
     let g = gravity(scene);
     assert!(
@@ -13586,6 +13723,7 @@ fn cam_follower(scene: &Json, follower: &str) -> (f64, f64, f64, f64) {
         .into_iter()
         .find(|s| s.body_a == follower)
         .unwrap_or_else(|| panic!("{follower}: a return spring"));
+    assert!(sp.c <= 0.0, "{follower}'s return spring has no damper (M5)");
     let (_, _, s) = on_slide(scene, &sp, follower);
     assert!(
         s > 0.0,
@@ -13618,71 +13756,135 @@ fn cam_table(scene: &Json, cam: &str) -> (Vec<(f64, f64)>, f64) {
     (rows, w)
 }
 
-/// The frame at which the table reaches `angle`, asserted to fall on a frame (so the read there is
-/// not between frames).
+/// The time at which the table reaches `angle`, and its frame ([`on_frame`]).
+fn table_frame(scene: &Json, rows: &[(f64, f64)], angle: f64) -> (f64, usize) {
+    let t = table_time(rows, angle);
+    (t, on_frame(scene, t))
+}
+
+/// The frame at time `t`, asserted to be one (so the read there is not between frames).
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "a frame's index, a positive integer"
 )]
-fn table_frame(scene: &Json, rows: &[(f64, f64)], angle: f64) -> (f64, usize) {
-    let t = table_time(rows, angle);
+fn on_frame(scene: &Json, t: f64) -> usize {
     let f = t * num(path(scene, &["scenario", "output_rate"]));
-    assert!(
-        (f - f.round()).abs() <= 1e-9,
-        "the table reaches {angle} at {t} s, on a frame"
-    );
-    (t, f.round() as usize)
+    assert!((f - f.round()).abs() <= 1e-9, "{t} s is on a frame");
+    f.round() as usize
 }
 
-// The proposal (the section's head): tendons.laws[] = {"name": "profile", "driver": "Cam",
-// "follower": "Follower", "table": [[th_i, y_i, s_i], ...]}; refused today naming tendons.laws
-// (RED).
-/// Q.0's row 31 (rung Q.6), "a cam and follower": `Cam`, a driven hinge
-/// turned slowly through its rise at a constant rate, lifts `Follower`, a
-/// slide up, held on by its weight and a return spring.  The law's table is
-/// Q.0's harmonic rise, h = 0.01 m over beta = pi / 2, 9 rows at i beta / 8,
-/// each the harmonic's lift and exact slope.
+/// The step divides the frame interval (W.0's finding F1: no frame ends on a short step, so a
+/// frame's three-step stencil is three whole steps).
+fn whole_steps(scene: &Json, h: f64) {
+    let per = 1.0 / (num(path(scene, &["scenario", "output_rate"])) * h);
+    assert!(
+        (per - per.round()).abs() <= 1e-9 * per,
+        "the frame interval is {per} steps of {h} s, not a whole number"
+    );
+}
+
+/// The law's column `array` (`law_force`, `law_reaction`, `law_gap`) of the law named `law`.
+fn law_col(out: &Out, array: &str, law: &str) -> Vec<f64> {
+    out.run.a(array).col(out.run.idx("laws", law))
+}
+
+// tendons.laws[] = {"name": "profile", "body_a": "Cam", "body_b": "Follower", "sense": ">=",
+// "interp": "spline", "point": the follower's foot, "profile": [[th_i, y_i], ...]}; refused today
+// naming tendons.laws (RED).
+/// Q.0's row 31 (rung Q.6; rung Z.1 in goal-v1.16.0's fields on Z.0-derive's
+/// section 6.1), "a cam and follower": `Cam`, a driven hinge turned through
+/// its rise at the constant rate w its table gives, lifts `Follower`, a
+/// slide up of mass m, held on by its weight and a return spring of
+/// stiffness k laid compressed by y0, without a damper (M5).  The law's
+/// profile is Q.0's harmonic rise (h = 0.01 m over beta = pi / 2, 9 rows at i
+/// beta / 8), read as its natural cubic spline ([`natural_moments`]).
 ///
-/// - **the lift curve read back from the table at its rows**: at the frame
-///   the cam's table reaches the row's angle `th_i` (each a frame, asserted),
-///   the follower is at the row's lift `y_i`, one quantity a row.
+/// - **the lift at each row's frame, the row's f**: engaged, the law holds
+///   `q_b = f(w t_n) + g_ref` at every step's end, `g_ref` the gap held
+///   within `GAP_HOLD`, so the lift is the table's at any step (step-free,
+///   [`Case::step_free_quantity`]), within `solver.gap_hold` + `newton_tol`
+///   h^2 / m (the row's residual over its compliance h^2 / m);
+/// - **the law's force on the follower at each piece's middle, first
+///   order**: the follower's momentum row is `m (v_n - v_{n-1}) / h = lam -
+///   k (q_n + y0) - m g`, with `q_n = f(w t_n)` exact and `v_n` the backward
+///   difference, so `lam = m (q_n - 2 q_{n-1} + q_{n-2}) / h^2 + k (q_n +
+///   y0) + m g`; for a cubic the second difference is f'' w^2 - h f''' w^3
+///   exactly, so lam(h) = N + C h with N = m f''(th) w^2 + k (f(th) + y0) +
+///   m g and `C = -m f'''_i w^3`, D = 0: the ratio is 2 exactly (the derive
+///   prints each piece's C h, m w^3 computed from the table's rate: Z.0's
+///   six figures, its verify's note 9).
 ///
-/// The derive asserts the follower stays on: its least holding force, k
-/// (y + y0) + m g at the lowest row, above m max(-y'') w^2 at the cam's
-/// rate.
-/// Static: a kinematic row, so the step does not move it; each held within
-/// the travel a residual of `newton_tol` makes over the run, `newton_tol`
-/// (t + h)^2 / m (as [`RackPinion`]; the step h added, so the first row, the
-/// pose at t = 0, has one step's).  Red until the law runs (`RED`).
+/// The derive asserts each mid-piece frame's stencil inside its piece,
+/// |C| h above 100 `newton_tol` (a first-order error the solve's tolerance
+/// does not hide), the step dividing the frame interval, and the follower
+/// on its cam everywhere: k (min f + y0) + m g above m max(-f'') w^2 (Z.0:
+/// 2.4905 N against 4.65e-3 N).  Convergence.  Red until the law runs
+/// (`RED`).
 struct CamLift;
 
+/// [`CamLift`]'s setting: the law, the cam's rate, the follower's (m, k,
+/// y0, g), each row's frame and each piece's middle (its angle and frame).
+struct CamSet {
+    law: Law,
+    w: f64,
+    m: f64,
+    k: f64,
+    y0: f64,
+    g: f64,
+    rows: Vec<usize>,
+    mids: Vec<(f64, usize)>,
+}
+
 impl CamLift {
-    /// (the law, each row's (its time, its frame)).
-    fn setting(scene: &Json) -> (Law, Vec<(f64, usize)>) {
+    /// The quantity name's head of a lift row: what [`Case::step_free_quantity`] knows it by.
+    const LIFT: &'static str = "follower's lift at the table's row";
+
+    fn setting(scene: &Json) -> CamSet {
         let mut laws = Law::all(scene).into_iter();
         let (Some(law), None) = (laws.next(), laws.next()) else {
             panic!("one law, the cam's");
         };
-        assert!(law.teeth.is_none(), "a cam, not a ratchet");
+        assert!(
+            law.spline && law.period.is_none() && law.sense > 0.0,
+            "a cam's spline, the follower above it"
+        );
         assert_eq!(
-            (law.driver.as_str(), law.follower.as_str()),
+            (law.body_a.as_str(), law.body_b.as_str()),
             ("Cam", "Follower")
         );
-        let (rows, rate) = cam_table(scene, "Cam");
+        law_frame(scene, &law);
+        let (table, w) = cam_table(scene, "Cam");
         let (m, k, y0, g) = cam_follower(scene, "Follower");
-        let low = law.rows.iter().map(|r| r[1]).fold(f64::INFINITY, f64::min);
-        let (curv, ..) = law.most_negative_curvature();
+        let (lo, _) = law.range();
+        let (curv, ..) = law.most_negative_moment();
         assert!(
-            k * (low + y0) + m * g > m * curv * rate * rate,
+            k * (lo + y0) + m * g > m * curv * w * w,
             "the follower stays on its cam at the cam's rate"
         );
-        let frames = law
+        let rows = law
             .rows
             .iter()
-            .map(|r| table_frame(scene, &rows, r[0]))
+            .map(|r| table_frame(scene, &table, r[0]).1)
             .collect();
-        (law, frames)
+        let mids = law
+            .rows
+            .windows(2)
+            .map(|p| {
+                let th = 0.5 * (p[0][0] + p[1][0]);
+                (th, table_frame(scene, &table, th).1)
+            })
+            .collect();
+        CamSet {
+            law,
+            w,
+            m,
+            k,
+            y0,
+            g,
+            rows,
+            mids,
+        }
     }
 }
 
@@ -13691,32 +13893,68 @@ impl Case for CamLift {
         "cam_lift"
     }
     fn tiers(&self) -> &'static [Tier] {
-        &[Tier::Static]
+        &[Tier::Convergence]
+    }
+    fn step_free_quantity(&self, quantity: &str) -> bool {
+        quantity.starts_with(Self::LIFT)
     }
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
-        let (law, frames) = Self::setting(scene);
+        let s = Self::setting(scene);
         let tol = newton_tol_of(scene);
-        let m = mass(scene, "Follower");
-        law.rows
+        whole_steps(scene, h);
+        let mut out: Vec<Expected> = s
+            .law
+            .rows
             .iter()
-            .zip(&frames)
             .enumerate()
-            .map(|(i, (r, (t, _)))| Expected {
+            .map(|(i, r)| Expected {
                 quantity: label(format!(
-                    "follower's lift at the table's row {i}, th = {:.6} rad, read back from the \
-                     table (m)",
+                    "{} {i}, th = {:.6} rad: the row's f, step-free (m)",
+                    Self::LIFT,
                     r[0]
                 )),
                 value: r[1],
-                // the first row is the pose, t = 0: its travel is at least one step's
-                tol: tol * (t + h) * (t + h) / m,
+                tol: limit("gap_hold") + tol * h * h / s.m,
             })
-            .collect()
+            .collect();
+        for (i, &(th, _)) in s.mids.iter().enumerate() {
+            let [f, _, fpp, fppp] = s.law.on(i, th);
+            assert!(
+                th - 2.0 * s.w * h >= s.law.rows[i][0],
+                "cam_lift: the stencil at th = {th} leaves piece {i} at h = {h}"
+            );
+            let c = -s.m * fppp * s.w.powi(3);
+            assert!(
+                (c * h).abs() >= 100.0 * tol,
+                "cam_lift: piece {i}'s C h = {} under 100 newton_tol at h = {h}",
+                c * h
+            );
+            println!(
+                "cam_lift: piece {i}: f''' = {fppp:.6e} m/rad^3, m w^3 = {:.6}, C = {c:.6e} N/s, C \
+                 h = {:.3e} N, D h / C = 0",
+                s.m * s.w.powi(3),
+                c * h
+            );
+            out.push(Expected {
+                quantity: label(format!(
+                    "law's force on the follower at piece {i}'s middle, th = {th:.6} rad, m f'' w^2 \
+                     + k (f + y0) + m g, first order with C = -m f''' w^3 (N; law_force)"
+                )),
+                value: s.m * fpp * s.w * s.w + s.k * (f + s.y0) + s.m * s.g,
+                tol: 2.0 * c.abs() * h + tol,
+            });
+        }
+        out
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let (_, frames) = Self::setting(&out.run.scene);
+        let s = Self::setting(&out.run.scene);
         let y = out.run.dof("q", "Follower");
-        frames.iter().map(|(_, i)| y[*i] - y[0]).collect()
+        let force = law_col(out, "law_force", &s.law.name);
+        s.rows
+            .iter()
+            .map(|&i| y[i])
+            .chain(s.mids.iter().map(|&(_, i)| force[i]))
+            .collect()
     }
 }
 
@@ -13732,12 +13970,30 @@ struct CamRun {
     at: (f64, usize),
 }
 
+/// `cam_liftoff`'s threshold (Z.0's section 6.2): -M* the most negative
+/// moment, at the knot th* (index `knot`), y* = f(th*), P* = k (y* + y0) +
+/// m g, w* = sqrt(P* / (m (-M*))), and f''' on the piece left of th*,
+/// which the step's stencil reads.
+struct Critical {
+    curv: f64,
+    knot: usize,
+    th: f64,
+    y: f64,
+    p: f64,
+    w: f64,
+    fppp: f64,
+}
+
 impl CamRun {
     fn of(scene: &Json, law: Law) -> CamRun {
-        assert!(law.teeth.is_none(), "a cam, not a ratchet");
-        let (rows, w) = cam_table(scene, &law.driver);
-        let (m, k, y0, g) = cam_follower(scene, &law.follower);
-        let (_, th, _) = law.most_negative_curvature();
+        assert!(
+            law.spline && law.period.is_none() && law.sense > 0.0,
+            "a cam's spline, the follower above it (ruling 2 (a): a lift-off claim reads the spline)"
+        );
+        law_frame(scene, &law);
+        let (rows, w) = cam_table(scene, &law.body_a);
+        let (m, k, y0, g) = cam_follower(scene, &law.body_b);
+        let (_, _, th, _) = law.most_negative_moment();
         let at = table_frame(scene, &rows, th);
         CamRun {
             law,
@@ -13750,51 +14006,89 @@ impl CamRun {
         }
     }
 
-    /// (max(-y''), th*, y*, P* = k (y* + y0) + m g, `w_c`).
-    fn critical(&self) -> (f64, f64, f64, f64, f64) {
-        let (c, th, y) = self.law.most_negative_curvature();
+    fn critical(&self) -> Critical {
+        let (curv, knot, th, y) = self.law.most_negative_moment();
+        assert!(
+            curv > 0.0 && knot > 0,
+            "a negative moment, at an interior knot"
+        );
         let p = self.k * (y + self.y0) + self.m * self.g;
-        (c, th, y, p, (p / (self.m * c)).sqrt())
+        Critical {
+            curv,
+            knot,
+            th,
+            y,
+            p,
+            w: (p / (self.m * curv)).sqrt(),
+            fppp: self.law.on(knot - 1, th)[3],
+        }
+    }
+
+    /// The law's force at th* at rate `w` and step h, exactly (Z.0's section 6.2: the stencil in
+    /// the piece left of th*): P* + m w^2 M* - h m w^3 f'''.
+    fn force_at(&self, c: &Critical, w: f64, h: f64) -> f64 {
+        c.p - self.m * w * w * c.curv - h * self.m * w.powi(3) * c.fppp
+    }
+
+    /// The contact's force at `q_a` at rate w with no step (the follower on its cam).
+    fn seated(&self, q: f64, w: f64) -> f64 {
+        let [f, _, fpp, _] = self.law.at(q);
+        self.k * (f + self.y0) + self.m * self.g + self.m * fpp * w * w
     }
 }
 
-// The proposal (the section's head): tendons.laws[] = [{"name": "slow", "driver": "CamSlow",
-// "follower": "Slow", "table": ...}, {"name": "fast", "driver": "CamFast", "follower": "Fast",
-// "table": ...}], the one rise-and-return table twice; refused today naming tendons.laws (RED).
-/// Q.0's row 32 (rung Q.6), "the speed at which the follower jumps off the
-/// cam": two pairs, as Q.4's `Hold` and `Slip`, each a cam (a driven hinge
-/// at a constant rate w) lifting a follower (a slide up, m) against its
-/// weight and a return spring laid compressed by y0 (stiffness k), on one
-/// table: Q.0's harmonic rise (h = 0.01 m over beta = pi / 2, its rows at i
-/// beta / 8) and its mirror return, so the cam turns through the rise's top
-/// at speed and nothing stops there.  At a constant w the follower's
-/// acceleration on its cam is y''(th) w^2, so it stays on while m (-y'') w^2
-/// <= k (y + y0) + m g, and:
+/// How far either side of a threshold "just under and just over" reaches
+/// (goal-v1.16.0's item 3): each speed within 5 % of the threshold.  A
+/// pair that wide still reads the threshold's two sides (the derive holds
+/// each above Z.0's `eps_min`, the step's shift of the threshold and the
+/// solve's tolerance); one wider would hold a lift-off speed nobody
+/// designed near (Q.6's pair was 10.8 % either side).
+const JUST: f64 = 0.05;
+
+// tendons.laws[] = [{"name": "slow", "body_a": "CamSlow", "body_b": "Slow", ...}, {"name": "fast",
+// "body_a": "CamFast", "body_b": "Fast", ...}], the one rise-and-return profile twice, each a
+// natural spline; refused today naming tendons.laws (RED).
+/// Q.0's row 32 (rung Q.6; rung Z.1 on Z.0-derive's section 6.2), "the
+/// speed at which the follower jumps off the cam": two pairs, each a cam (a
+/// driven hinge at a constant rate w) lifting a follower (a slide up, m)
+/// against its weight and a return spring laid compressed by y0 (stiffness
+/// k, no damper), on one profile: Q.0's harmonic rise and its mirror return
+/// over [0, pi], 17 rows, its natural spline.  At a constant w the follower
+/// on its cam needs m f'' w^2, which the contact gives while lam = k (f +
+/// y0) + m g + m f'' w^2 >= 0, so:
 ///
-/// - **the lift-off speed, `w_c` = sqrt((k (y + y0) + m g) / (m max(-y'')))**:
-///   y'' is the table's Hermite's, piecewise linear in th (the section's
-///   head: each row's slope is what defines it), so max(-y'') is exact, the
-///   largest of the pieces' end values ([`Law::most_negative_curvature`]),
-///   at th* (the rise's top, a row), with y its lift there.  The derive
-///   asserts it is the least speed that lifts the follower anywhere: the
-///   ratio (k (y + y0) + m g) / (m (-y'')) scanned over every piece finds
-///   none below `w_c`^2.  Q.0's 58.7102 rad/s (the harmonic's own limit,
-///   59.0805, printed by Q.0 and not held).  Read from `Slow` at th*: its
-///   force on the cam there is N = P - m max(-y'') `w_s`^2, so `w_c` = `w_s`
-///   sqrt(P / (P - N));
-/// - `Slow` (`w_s` < `w_c`, asserted) stays on: its force on the cam at th*,
-///   P - m max(-y'') `w_s`^2 > 0;
-/// - `Fast` (`w_f` > `w_c`, asserted) has lifted off by th*: its force there
-///   0, where P - m max(-y'') `w_f`^2 < 0.
+/// - **the lift-off speed, w* = sqrt(P* / (m (-M*)))**: f'' is linear on
+///   each piece, so its most negative value is a moment M* at a knot th*
+///   (the rise's top, pi / 2: Z.0's `M_8` = -0.0202594 m/rad^2), y* its f
+///   there and P* = k (y* + y0) + m g; the derive asserts by a scan of
+///   20,000 points a piece that no point lifts the follower at a lower
+///   speed (Z.0: 58.70101 rad/s).  Read from `Slow` at th* through the
+///   force there (the next row);
+/// - **`Slow`'s force at th***, exactly P* + m `w_s`^2 M* - h m `w_s`^3
+///   f''' (the stencil's three points in the piece left of th*, f''' that
+///   piece's: the cubic's second difference is exact), within `newton_tol`;
+/// - **`Fast`'s force at th*, 0, and its gap there above 0**: lifted off
+///   before th* and still off at th* (the derive asserts it by the free
+///   flight from the first point where lam < 0, a harmonic about the
+///   spring and gravity's rest, the gap at th* positive).
 ///
-/// Each cam's table has a row at th*, a frame (asserted).  Static.
-/// Tolerances: the static tier's `newton_tol` on a force, carried onto `w_c`
-/// through its read, `newton_tol` `w_c` / (2 m max(-y'') `w_s`^2).  Red until
-/// the law runs (`RED`).
+/// The pair is "just under and just over" (goal-v1.16.0's item 3): `w_s` <
+/// w*(h) < `w_f`, w*(h) the step's threshold (the root of the force at th*,
+/// bisected), each side within [`JUST`] of w* and its margin above `eps_min`
+/// = |w*(h) / w* - 1| + `newton_tol` / (2 P*) (Z.0: 1.14e-3 at h = 1e-4).
+/// Each cam's table reaches th* on a frame and the step divides the frame
+/// interval (asserted).  Static, a threshold.  Tolerances: `newton_tol` on a
+/// force, carried onto w* through its read, `newton_tol` w* / (2 m (-M*)
+/// `w_s`^2).  Red until the law runs (`RED`).
 struct CamLiftoff;
 
 impl CamLiftoff {
-    fn setting(scene: &Json) -> (CamRun, CamRun) {
+    /// (the slow pair, the fast pair, the threshold).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+    )]
+    fn setting(scene: &Json, h: f64) -> (CamRun, CamRun, Critical) {
         let mut laws = Law::all(scene).into_iter();
         let (Some(a), Some(b), None) = (laws.next(), laws.next(), laws.next()) else {
             panic!("two laws: the slow pair's, then the fast's");
@@ -13809,28 +14103,87 @@ impl CamLiftoff {
                 && (slow.m, slow.k, slow.y0, slow.g) == (fast.m, fast.k, fast.y0, fast.g),
             "one cam and follower, run at two speeds"
         );
-        let (_, _, _, _, wc) = slow.critical();
+        whole_steps(scene, h);
+        let c = slow.critical();
         // the pass line's form is the true lift-off speed: no point of the profile lifts the
-        // follower at a lower speed (the numerator does not fall faster than -y'' grows)
-        let n = 1000;
+        // follower at a lower speed (Z.0's scan, 20,000 points a piece)
+        let n = 20_000;
         for i in 0..slow.law.rows.len() - 1 {
+            let (x0, x1) = (slow.law.rows[i][0], slow.law.rows[i + 1][0]);
             for j in 0..=n {
-                let (y, ypp) = slow.law.piece(i, f64::from(j) / f64::from(n));
+                let x = x0 + (x1 - x0) * f64::from(j) / f64::from(n);
+                let [y, _, ypp, _] = slow.law.on(i, x);
                 if ypp < 0.0 {
                     let ratio = (slow.k * (y + slow.y0) + slow.m * slow.g) / (slow.m * -ypp);
                     assert!(
-                        ratio >= wc * wc * (1.0 - 1e-12),
-                        "a point of piece {i} lifts the follower below w_c: {} < {wc}",
-                        ratio.sqrt()
+                        ratio >= c.w * c.w * (1.0 - 1e-12),
+                        "a point of piece {i} lifts the follower below w*: {} < {}",
+                        ratio.sqrt(),
+                        c.w
                     );
                 }
             }
         }
+        for r in [&slow, &fast] {
+            assert!(
+                c.th - 2.0 * r.w * h >= slow.law.rows[c.knot - 1][0],
+                "{}: the stencil at th* leaves the piece left of it at h = {h}",
+                r.law.name
+            );
+            assert!(
+                (r.w / c.w - 1.0).abs() <= JUST,
+                "{}: w = {} not within {JUST} of w* = {}",
+                r.law.name,
+                r.w,
+                c.w
+            );
+        }
+        let wh = bisect(|w| -slow.force_at(&c, w, h), slow.w, fast.w);
+        let tol = newton_tol_of(scene);
+        let eps_min = (wh / c.w - 1.0).abs() + tol / (2.0 * c.p);
+        for r in [&slow, &fast] {
+            assert!(
+                (r.w / c.w - 1.0).abs() > eps_min && slow.force_at(&c, r.w, h).abs() > tol,
+                "{}: w = {} within eps_min = {eps_min:.3e} of w* = {}",
+                r.law.name,
+                r.w,
+                c.w
+            );
+        }
+        // the fast follower leaves before th* and is still off there: its free flight from the
+        // first point of the rise where lam < 0 (the spring and gravity's harmonic about their
+        // rest), above the profile at th*
+        let first = (0..=n)
+            .map(|j| c.th * f64::from(j) / f64::from(n))
+            .find(|&q| fast.seated(q, fast.w) < 0.0)
+            .unwrap_or_else(|| panic!("fast: the follower leaves its cam before th*"));
+        let big = (fast.k / fast.m).sqrt();
+        let rest = fast.y0 + fast.m * fast.g / fast.k;
+        let [f0, fp0, ..] = fast.law.at(first);
+        let t = (c.th - first) / fast.w;
+        let y = (f0 + rest) * (big * t).cos() + fp0 * fast.w / big * (big * t).sin() - rest;
         assert!(
-            slow.w < wc && fast.w > wc,
-            "the two speeds either side of w_c"
+            y > c.y,
+            "fast: off its cam at th* (its flight from {first} at {y} m, the profile {} m)",
+            c.y
         );
-        (slow, fast)
+        println!(
+            "cam_liftoff: w* = {:.7} rad/s, M* = {:.7} m/rad^2 at th* = {:.6} rad, P* = {:.6} N, \
+             f''' = {:.6e} m/rad^3; at h = {h}: w*(h) = {wh:.7}, eps_min = {eps_min:.3e}; w_s = \
+             {:.6} ({:+.4}), w_f = {:.6} ({:+.4}); fast leaves at {first:.6} rad, {:.3e} m above at \
+             th*",
+            c.w,
+            -c.curv,
+            c.th,
+            c.p,
+            c.fppp,
+            slow.w,
+            slow.w / c.w - 1.0,
+            fast.w,
+            fast.w / c.w - 1.0,
+            y - c.y
+        );
+        (slow, fast, c)
     }
 }
 
@@ -13841,161 +14194,243 @@ impl Case for CamLiftoff {
     fn tiers(&self) -> &'static [Tier] {
         &[Tier::Static]
     }
-    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
-        let (slow, fast) = Self::setting(scene);
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (slow, fast, c) = Self::setting(scene, h);
         let tol = newton_tol_of(scene);
-        let (c, th, y, p, wc) = slow.critical();
-        let n_slow = p - slow.m * c * slow.w * slow.w;
-        let n_fast = p - fast.m * c * fast.w * fast.w;
-        assert!(
-            n_slow > 0.0 && n_fast < 0.0,
-            "the slow pair on, the fast off"
-        );
+        let n_slow = slow.force_at(&c, slow.w, h);
         vec![
             Expected {
                 quantity: label(format!(
-                    "follower's lift-off speed, w_c = sqrt((k (y + y0) + m g) / (m max(-y''))), \
-                     max(-y'') = {c:.6} m/rad^2 over the table's Hermite (y'' piecewise linear, \
-                     its max at a piece's end) at th* = {th:.6} rad, y = {y:.6} m, y0 = {:.6} m, \
-                     k = {}, m = {}; read from Slow at th*, w_s sqrt(P / (P - N)) (rad/s)",
-                    slow.y0, slow.k, slow.m
+                    "follower's lift-off speed, w* = sqrt((k (y* + y0) + m g) / (m (-M*))), M* = \
+                     {:.7} m/rad^2 the natural spline's moment at th* = {:.6} rad, y* = {:.6} m, y0 \
+                     = {:.6} m, k = {}, m = {}; read from Slow's force at th* (rad/s)",
+                    -c.curv, c.th, c.y, slow.y0, slow.k, slow.m
                 )),
-                value: wc,
-                tol: tol * wc / (2.0 * (p - n_slow)),
+                value: c.w,
+                tol: tol * c.w / (2.0 * slow.m * c.curv * slow.w * slow.w),
             },
             Expected {
                 quantity: label(format!(
-                    "Slow's force on its cam at th*, P - m max(-y'') w_s^2, w_s = {:.6} rad/s < w_c \
-                     (N; law_follower)",
-                    slow.w
+                    "Slow's force on its follower at th*, P* + m w_s^2 M* - h m w_s^3 f''' (f''' = \
+                     {:.6e} m/rad^3 left of th*), w_s = {:.6} rad/s under w* (N; law_force)",
+                    c.fppp, slow.w
                 )),
                 value: n_slow,
                 tol,
             },
             Expected {
                 quantity: label(format!(
-                    "Fast's force on its cam at th*, 0: lifted off, P - m max(-y'') w_f^2 = {n_fast:.6} \
-                     N < 0, w_f = {:.6} rad/s > w_c (N; law_follower)",
+                    "Fast's force on its follower at th*, 0: lifted off, P* + m w_f^2 M* - h m \
+                     w_f^3 f''' = {:.6} N < 0, w_f = {:.6} rad/s over w* (N; law_force)",
+                    fast.force_at(&c, fast.w, h),
                     fast.w
                 )),
                 value: 0.0,
                 tol,
             },
+            Expected {
+                quantity: "Fast's gap at th* above 0, 1 when it is (law_gap)",
+                value: 1.0,
+                tol: 0.5,
+            },
         ]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let (slow, fast) = Self::setting(&out.run.scene);
-        let force = out.run.a("law_follower");
-        let n = |r: &CamRun| force.col(out.run.idx("laws", &r.law.name))[r.at.1];
-        let i = slow.at.1;
-        let y = out.run.dof("q", &slow.law.follower)[i];
-        let p = slow.k * (y + slow.y0) + slow.m * slow.g;
-        let n_slow = n(&slow);
-        vec![slow.w * (p / (p - n_slow)).sqrt(), n_slow, n(&fast)]
+        let h = step_of(&out.run.scene);
+        let (slow, fast, crit) = Self::setting(&out.run.scene, h);
+        let at = slow.at.1;
+        let n_slow = law_col(out, "law_force", "slow")[at];
+        let lift = out.run.dof("q", &slow.law.body_b)[at];
+        let p = slow.k * (lift + slow.y0) + slow.m * slow.g;
+        let step = h * slow.m * slow.w.powi(3) * crit.fppp;
+        vec![
+            slow.w * (p / (p - n_slow - step)).sqrt(),
+            n_slow,
+            law_col(out, "law_force", "fast")[fast.at.1],
+            if law_col(out, "law_gap", "fast")[fast.at.1] > 0.0 {
+                1.0
+            } else {
+                0.0
+            },
+        ]
     }
 }
 
-/// A ratchet's law and its pawl (the section's head): the law, z, the
-/// pitch 2 pi / z, phi0, the tooth's height and its back's slope (rad of pawl
-/// a rad of wheel), and the pawl's (m g c, its inertia about its axis): a
-/// hinge whose weight presses it onto the wheel, a positive turn lifting it
-/// ([`level_arm`]).
+/// A ratchet's law and its pawl (Z.0's section 6.3, M3 and M4): one tooth a
+/// period 2 pi / z of the wheel's turn, closed, from its foot at the pose
+/// (`q_a` = 0, f = 0: the pawl level, seated in the valley) up its back
+/// (slope `s_b` over P - delta) to its crest Delta, and down its face
+/// (slope -`s_f` = -Delta / delta) to the next foot: three rows, linear.
+/// The pawl, a hinge whose weight (and spring, where it has one) presses it
+/// onto the teeth, its weight's moment m g c cos(`q_b`) (its com's arm c
+/// level at the pose, a positive turn lifting it), its inertia about its
+/// axis.
 struct Ratchet {
     law: Law,
     z: f64,
-    pitch: f64,
-    phi0: f64,
-    lift: f64,
-    slope: f64,
+    rise: f64,
+    back: f64,
+    face: f64,
+    width: f64,
     mgc: f64,
     inertia: f64,
 }
 
 impl Ratchet {
-    fn of(scene: &Json) -> Ratchet {
-        let mut laws = Law::all(scene).into_iter();
-        let (Some(law), None) = (laws.next(), laws.next()) else {
-            panic!("one law, the ratchet's");
-        };
-        let z = law
-            .teeth
-            .unwrap_or_else(|| panic!("a ratchet: its kind and teeth"));
-        assert_eq!(
-            (law.driver.as_str(), law.follower.as_str()),
-            ("Wheel", "Pawl")
-        );
-        assert_eq!(law.rows.len(), 2, "one tooth's back, a ramp");
-        let slope = law.rows[0][2];
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+    )]
+    fn of(scene: &Json, law: Law) -> Ratchet {
+        let pitch = law
+            .period
+            .unwrap_or_else(|| panic!("{}: a ratchet's period, its tooth's pitch", law.name));
         assert!(
-            (law.rows[1][2] - slope).abs() <= 0.0
-                && (law.lift() - slope * law.span()).abs() <= 1e-12,
-            "the tooth's back straight: its slope its height over the pitch"
+            !law.spline && law.sense > 0.0 && law.mu.is_none(),
+            "{}: a ratchet's linear tooth, the pawl above it, frictionless",
+            law.name
         );
-        let (_, c) = level_arm(scene, "Pawl");
+        let z = 2.0 * PI / pitch;
+        assert!(
+            (z - z.round()).abs() <= 1e-9 && z >= 1.0,
+            "{}: a whole number of teeth",
+            law.name
+        );
+        let r = &law.rows;
+        assert!(
+            r.len() == 3 && r[0] == [0.0, 0.0] && r[1][1] > 0.0,
+            "{}: one tooth from its foot at the pose: back, crest, face",
+            law.name
+        );
+        let (rise, width) = (r[1][1], r[2][0] - r[1][0]);
+        let (back, face) = (rise / r[1][0], rise / width);
+        assert!(
+            rise < PI / 2.0,
+            "{}: the pawl's moment m g c cos(q_b) falls up the face (Delta < pi / 2)",
+            law.name
+        );
+        law_frame(scene, &law);
+        let pawl = law.body_b.as_str();
+        let (o, w) = (origin(scene, pawl), axis_of(scene, pawl));
+        let b = body(scene, pawl);
+        let arm = sub(
+            body_point(scene, pawl, b.get("com").map_or([0.0; 3], v3)),
+            o,
+        );
+        let arm = sub(arm, scale(dot(arm, w), w));
         let g = gravity(scene);
         assert!(
-            norm(sub(g, [0.0, 0.0, g[2]])) <= 0.0 && g[2] < 0.0,
-            "gravity down -z, pressing the pawl on"
+            dot(arm, g).abs() <= 1e-12 * norm(arm) * norm(g) && dot(cross(w, arm), g) < 0.0,
+            "{pawl}: its com's arm level at the pose, a positive turn lifting it"
         );
         Ratchet {
-            z,
-            pitch: law.span(),
-            phi0: law.phase(),
-            lift: law.lift(),
-            slope,
-            mgc: mass(scene, "Pawl") * norm(g) * c,
-            inertia: hinge_inertia(scene, "Pawl"),
+            z: z.round(),
+            rise,
+            back,
+            face,
+            width,
+            mgc: mass(scene, pawl) * norm(g) * norm(arm),
+            inertia: hinge_inertia(scene, pawl),
             law,
         }
     }
 }
 
-// The proposal (the section's head): tendons.laws[] = {"name": "pawl", "driver": "Wheel",
-// "follower": "Pawl", "kind": "ratchet", "teeth": z, "table": [[-phi0, -s phi0, s], [2 pi / z -
-// phi0, lift - s phi0, s]]}; refused today naming tendons.laws (RED).
-/// Q.0's row 33 (rung Q.6), "a ratchet and pawl holding a load": `Wheel`, a
-/// hinge with z teeth (the law's) and a drum of radius `r_d` winding a cord
-/// to `Load`, m, on a slide against gravity, the load's weight turning it
-/// backward; `Pawl`, a hinge pressed onto the teeth by its weight, at the
-/// pose phi0 past the last face (the table's start).  Released at rest:
+/// A wheel's load (rung Z.1): its force's moment about the wheel's axis
+/// once the load's table has reached its last row, turning the wheel
+/// backward (asserted), and the load's arm from the axis: (T, r).  The
+/// force is the world's and the point the wheel's, so a turn of the wheel
+/// moves the arm: the derive reads the pose's, which the holding wheel
+/// keeps (its travel is held to zero).
+fn wheel_load(scene: &Json, wheel: &str) -> (f64, f64) {
+    let rows = load_rows(scene, wheel);
+    let n = rows.len() - 1;
+    assert!(
+        n >= 1 && norm(sub(rows[n].1, rows[n - 1].1)) <= 0.0 && rows[n].0 > rows[n - 1].0,
+        "{wheel}'s load ramps, then holds"
+    );
+    let load = arr(path(scene, &["scenario", "loads"]))
+        .iter()
+        .find(|l| st(l, "body") == wheel)
+        .map_or_else(
+            || panic!("{wheel}'s load's point"),
+            |l| v3(path(l, &["point"])),
+        );
+    let arm = sub(body_point(scene, wheel, load), origin(scene, wheel));
+    let w = axis_of(scene, wheel);
+    let arm = sub(arm, scale(dot(arm, w), w));
+    let t = -dot(cross(arm, rows[n].1), w);
+    assert!(t > 0.0, "{wheel}'s load turns it backward, into the face");
+    (t, norm(arm))
+}
+
+// tendons.laws[] = [{"name": "hold", "body_a": "WheelHold", "body_b": "PawlHold", "sense": ">=",
+// "period": 2 pi / z, "point": the pawl's tip, "profile": one tooth from its foot}, the same for
+// "slip"]; refused today naming tendons.laws (RED).
+/// Q.0's row 33 (rung Q.6; rung Z.1 on Z.0-derive's section 6.3), "a
+/// ratchet and pawl holding a load": two pairs on one tooth ([`Ratchet`]),
+/// each a wheel (a hinge) whose load, ramped and then held, turns it
+/// backward into a face with a moment T, and a pawl on its weight seated at
+/// the foot at the pose.  At the foot (a convex knot: the valley's two
+/// rows, M4) the law holds any wheel moment up to `s_f` tau(0), tau(`q_b`) =
+/// m g c cos(`q_b`) the pawl's moment, and past it the pawl climbs the face,
+/// its moment falling, and goes over:
 ///
-/// - **the wheel turns back phi0 and the face holds it**: the backward
-///   travel before the pawl holds, phi0, at most 2 pi / z (Q.0's bound,
-///   0.523599 rad; the scene's phase makes it exact: Q.0's verify, note 3);
-/// - **the ratchet's holding torque, the load's moment on the wheel, `r_d`
-///   m g (1 + m g / (2 `EA`))** ([`drum_moment`], as `winch_stall`'s: Q.0's
-///   pawl force at the tooth tip, m g `r_d` / `r_t`, is that over the tip's
-///   radius, which a law between coordinates does not have), read as the
-///   law's force on its driver (`law_driver`).
+/// - **the ratchet holds a load moment T iff T <= `s_f` m g c** (Z.0's
+///   threshold, the foot level); `WheelHold`'s T under it, `WheelSlip`'s
+///   over it, each within [`JUST`] (asserted);
+/// - **`WheelHold`'s travel back at the end, 0** within r `newton_tol`
+///   `T_run`^2 / I (the load's residual as a force at its arm r, over the
+///   run);
+/// - **its law's force on the wheel at the end, T** (`law_reaction`) within
+///   r `newton_tol`, and on the pawl, m g c (`law_force`, the pawl level:
+///   the valley's two rows carry its weight between them) within
+///   `newton_tol`;
+/// - **`WheelSlip` passes its face**: its travel back over the face's width
+///   delta (1 when it does).
 ///
-/// The derive asserts the load's moment turns the wheel backward (the
-/// cord's line on the side whose pull is a negative moment about the
-/// wheel's axis).  Static, read at the run's end.  Tolerances: the static
-/// tier's `newton_tol` as a force on the cord (its moment `r_d` `newton_tol`;
-/// the turn it leaves over the run, `r_d` `newton_tol` T^2 / I).  Red until
-/// the law runs (`RED`).
+/// Static, read at the run's end.  Red until the law runs (`RED`).
 struct RatchetHold;
 
 impl RatchetHold {
-    /// (the ratchet, `r_d`, m g, `EA`).
-    fn setting(scene: &Json) -> (Ratchet, f64, f64, f64) {
-        let r = Ratchet::of(scene);
-        let (rd, _, mg, ea) = drum_line(scene, "Wheel");
-        let (o, axis) = hinge_on_world(scene, "Wheel");
-        let nodes = arr(path(cable0(scene), &["nodes"]));
-        let g = gravity(scene);
-        let down = scale(1.0 / norm(g), g);
-        let e = sub(node_world(scene, &nodes[1]), o);
-        let arm = sub(e, scale(dot(e, down), down));
+    /// (hold's ratchet, slip's, their loads' (T, r)).
+    fn setting(scene: &Json) -> (Ratchet, Ratchet, (f64, f64), (f64, f64)) {
+        let hold = Ratchet::of(scene, Law::named(scene, "hold"));
+        let slip = Ratchet::of(scene, Law::named(scene, "slip"));
         assert!(
-            (norm(arm) - rd).abs() <= 1e-12 && dot(arm, axis).abs() <= 1e-12,
-            "the cord hangs straight down off the drum"
+            hold.law.rows == slip.law.rows && (hold.mgc - slip.mgc).abs() <= 1e-12 * hold.mgc,
+            "one tooth and one pawl, at two loads"
         );
+        let (th, ts) = (
+            wheel_load(scene, &hold.law.body_a),
+            wheel_load(scene, &slip.law.body_a),
+        );
+        let limit = hold.face * hold.mgc;
         assert!(
-            dot(cross(arm, scale(mg, down)), axis) < 0.0,
-            "the load's weight turns the wheel backward, into the face"
+            th.0 < limit && ts.0 > limit,
+            "the hold's load under s_f m g c = {limit}, the slip's over it"
         );
-        (r, rd, mg, ea)
+        for t in [th.0, ts.0] {
+            assert!(
+                (t / limit - 1.0).abs() <= JUST,
+                "a load {t} within {JUST} of {limit}"
+            );
+        }
+        println!(
+            "ratchet_hold: z = {}, Delta = {} rad, delta = {} rad, s_b = {:.6}, s_f = {:.6}, m g c \
+             = {:.6e} N m, s_f m g c = {limit:.6} N m; T hold {:.6} ({:+.4}), T slip {:.6} ({:+.4})",
+            hold.z,
+            hold.rise,
+            hold.width,
+            hold.back,
+            hold.face,
+            hold.mgc,
+            th.0,
+            th.0 / limit - 1.0,
+            ts.0,
+            ts.0 / limit - 1.0
+        );
+        (hold, slip, th, ts)
     }
 }
 
@@ -14007,82 +14442,117 @@ impl Case for RatchetHold {
         &[Tier::Static]
     }
     fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
-        let (r, rd, mg, ea) = Self::setting(scene);
+        let (hold, slip, (t, r), _) = Self::setting(scene);
         let tol = newton_tol_of(scene);
-        let t = num(path(scene, &["scenario", "duration"]));
+        let run = num(path(scene, &["scenario", "duration"]));
         vec![
             Expected {
                 quantity: label(format!(
-                    "wheel's backward travel before the pawl's face holds, phi0, at most 2 pi / z \
-                     = {:.6} rad, z = {} (rad)",
-                    r.pitch, r.z
+                    "WheelHold's travel back at the end, 0: its load's moment T = {t:.6} N m under \
+                     s_f m g c = {:.6} N m (rad)",
+                    hold.face * hold.mgc
                 )),
-                value: r.phi0,
-                tol: rd * tol * t * t / hinge_inertia(scene, "Wheel"),
+                value: 0.0,
+                tol: r * tol * run * run / hinge_inertia(scene, &hold.law.body_a),
             },
             Expected {
-                quantity: "ratchet's holding torque, the load's moment on the wheel, r_d m g (1 + \
-                           m g / (2 EA)) (N m; law_driver)",
-                value: drum_moment(rd, mg, ea),
-                tol: rd * tol,
+                quantity: "the hold's force on its wheel at the end, the load's moment T (N m; \
+                           law_reaction)",
+                value: t,
+                tol: r * tol,
+            },
+            Expected {
+                quantity: "the hold's force on its pawl at the end, the pawl's moment m g c, level \
+                           at the foot (N m; law_force)",
+                value: hold.mgc,
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "WheelSlip past its face, its travel back over delta = {} rad: 1 when it is",
+                    slip.width
+                )),
+                value: 1.0,
+                tol: 0.5,
             },
         ]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let (r, ..) = Self::setting(&out.run.scene);
+        let (hold, slip, ..) = Self::setting(&out.run.scene);
         let last = out.run.t.len() - 1;
-        let q = out.run.dof("q", "Wheel");
-        let torque = out
-            .run
-            .a("law_driver")
-            .col(out.run.idx("laws", &r.law.name))[last];
-        vec![q[0] - q[last], torque.abs()]
+        let q = out.run.dof("q", &hold.law.body_a);
+        let qs = out.run.dof("q", &slip.law.body_a);
+        let back = qs
+            .iter()
+            .map(|x| qs[0] - x)
+            .fold(f64::NEG_INFINITY, f64::max);
+        vec![
+            q[0] - q[last],
+            law_col(out, "law_reaction", "hold")[last],
+            law_col(out, "law_force", "hold")[last],
+            if back > slip.width { 1.0 } else { 0.0 },
+        ]
     }
 }
 
-// The proposal (the section's head): tendons.laws[] = {"name": "pawl", "driver": "Wheel",
-// "follower": "Pawl", "kind": "ratchet", "teeth": z, "table": one tooth from -phi0}, the wheel
-// driven; refused today naming tendons.laws (RED).
-/// Q.0's row 34 (rung Q.6), "the pawl's clicks as the wheel turns
-/// forward": `Wheel`, a driven hinge with z teeth turned forward through n
-/// whole turns at a constant rate w, then held; `Pawl` on its weight, at
-/// the pose phi0 past the last face.
+// tendons.laws[] = {"name": "pawl", "body_a": "Wheel", "body_b": "Pawl", "sense": ">=", "period":
+// 2 pi / z, "point": the pawl's tip, "profile": one tooth from its foot}, the wheel driven, the
+// pawl on its weight and a joint spring; refused today naming tendons.laws (RED).
+/// Q.0's row 34 (rung Q.6; rung Z.1 on Z.0-derive's section 6.4), "the
+/// pawl's clicks as the wheel turns forward": `Wheel`, a driven hinge with
+/// z teeth ([`Ratchet`]) turned forward through n whole turns at a constant
+/// rate w, then held; `Pawl` pressed on by its weight and a joint spring
+/// (stiffness k, rest `q_r` below the foot), seated at the foot at the pose.
 ///
-/// - **clicks per turn equal to the tooth count, z**: the faces the pawl
-///   drops off lie at (k + 1) 2 pi / z - phi0, k = 0, 1, ..., and over a
-///   whole turn from the pose exactly z of them are in (0, 2 pi] whatever
-///   phi0 in [0, 2 pi / z) (the next is 2 pi + 2 pi / z - phi0), so the
-///   count does not depend on the phase (Q.0's verify, note 3: `floor(dth z
-///   / (2 pi))` over a part turn did);
-/// - the clicks over the drive's turns, n z.
+/// - **clicks per turn equal to the tooth count, z**: the faces lie at k 2
+///   pi / z - delta to k 2 pi / z, k = 1, 2, ..., so a whole turn from the
+///   foot crosses exactly z of them;
+/// - **the clicks over the drive's turns, n z** (the last face's fall ends
+///   as the drive holds).
 ///
-/// A click is counted when the pawl falls through its tooth's mid-height,
-/// having ridden a quarter tooth above it (it rides to the top before each
-/// face, whatever the phase).
-/// The derive asserts it does each time: off a face the pawl falls the
-/// tooth's height `lift` under at least alpha = m g c cos(`q_max`) / I
-/// (`q_max` the table's largest tilt) while the next back rises under it at
-/// s w, so it meets the back after at most sqrt(2 lift / alpha), where the
-/// back has risen s w sqrt(2 lift / alpha), asserted below lift / 2.
-/// Static: counts, each held exactly (a tolerance of half a click).  Red
-/// until the law runs (`RED`).
+/// A click is the pawl falling through its tooth's mid-height having ridden
+/// a quarter tooth above it (Q.6's reading; in events, a `law_close` after a
+/// `law_open`).  The derive asserts each fall is one click: off a crest the
+/// pawl falls under at least alpha = (m g c cos(Delta) + k (0 - `q_r`)) /
+/// I, so it is at the foot's level within `t_f` <= delta / w + sqrt(2 Delta
+/// / alpha) (Z.0's section 6.4), when the next back has risen at most `s_b`
+/// w sqrt(2 Delta / alpha), asserted under Delta / 2.  Static: counts,
+/// each held exactly (half a click).  Red until the law runs (`RED`).
 struct RatchetClicks;
 
 impl RatchetClicks {
     /// (the ratchet, the turns n, the rate w).
     fn setting(scene: &Json) -> (Ratchet, f64, f64) {
-        let r = Ratchet::of(scene);
-        let (rows, w) = cam_table(scene, "Wheel");
+        let mut laws = Law::all(scene).into_iter();
+        let (Some(law), None) = (laws.next(), laws.next()) else {
+            panic!("one law, the ratchet's");
+        };
+        let r = Ratchet::of(scene, law);
+        let (rows, w) = cam_table(scene, &r.law.body_a);
         let n = rows[rows.len() - 1].1 / (2.0 * PI);
         assert!(
             n >= 1.0 && (n - n.round()).abs() <= 1e-12,
             "the wheel turned through whole turns"
         );
-        let tilt = r.law.rows.iter().map(|x| x[1].abs()).fold(0.0, f64::max);
-        let alpha = r.mgc * tilt.cos() / r.inertia;
+        let sp = JointSpring::of(scene);
         assert!(
-            r.slope * w * (2.0 * r.lift / alpha).sqrt() < 0.5 * r.lift,
-            "the pawl falls past mid-tooth off each face"
+            sp.joint == r.law.body_b && sp.q0 < 0.0 && sp.c <= 0.0,
+            "the pawl's spring, its rest below the foot, no damper"
+        );
+        let alpha = (r.mgc * r.rise.cos() + sp.k * -sp.q0) / r.inertia;
+        let fall = (2.0 * r.rise / alpha).sqrt();
+        let risen = r.back * w * fall;
+        assert!(
+            risen < 0.5 * r.rise,
+            "the pawl falls past mid-tooth off each face: the back rises {risen} under it"
+        );
+        println!(
+            "ratchet_clicks: z = {}, n = {}, w = {w:.6} rad/s, alpha = {alpha:.4} rad/s^2, t_f <= \
+             {:.6} s, the back's rise {risen:.6} rad under Delta / 2 = {:.6}",
+            r.z,
+            n.round(),
+            r.width / w + fall,
+            0.5 * r.rise
         );
         (r, n.round(), w)
     }
@@ -14100,9 +14570,8 @@ impl Case for RatchetClicks {
         vec![
             Expected {
                 quantity: label(format!(
-                    "pawl's clicks per turn, the tooth count z, whatever its phase phi0 = {:.6} \
-                     rad: its falls through mid-tooth, the wheel at w = {w:.6} rad/s",
-                    r.phi0
+                    "pawl's clicks per turn, the tooth count z: its falls through mid-tooth, the \
+                     wheel at w = {w:.6} rad/s"
                 )),
                 value: r.z,
                 tol: 0.5,
@@ -14116,13 +14585,11 @@ impl Case for RatchetClicks {
     }
     fn read(&self, out: &Out) -> Vec<f64> {
         let (r, n, _) = Self::setting(&out.run.scene);
-        // a fall through mid-tooth counts once the pawl has ridden a quarter tooth above it (it
-        // rides to the top before each face, whatever the phase), so a pawl settling a hair below
-        // mid-tooth at the pose is no click
-        let mid = 0.5 * (r.law.rows[0][1] + r.law.rows[1][1]);
+        let (lo, hi) = r.law.range();
+        let mid = 0.5 * (lo + hi);
         let (mut armed, mut clicks) = (false, 0.0);
-        for q in out.run.dof("q", "Pawl") {
-            if q > mid + 0.25 * r.lift {
+        for q in out.run.dof("q", &r.law.body_b) {
+            if q > mid + 0.25 * r.rise {
                 armed = true;
             } else if armed && q < mid {
                 armed = false;
@@ -14130,6 +14597,167 @@ impl Case for RatchetClicks {
             }
         }
         vec![clicks / n, clicks]
+    }
+}
+
+// tendons.laws[] = {"name": "incline", "body_a": "Wedge", "body_b": "Follower", "sense": ">=",
+// "mu": mu, "point": the follower's foot, "profile": [[0, 0], [x, x tan(phi)]]}; refused today
+// naming tendons.laws (RED).
+/// Rung Z.1's fifth case (Z.0-derive's section 6.5, M2), "a wedge pushed
+/// under a weighted follower": `Wedge`, a slide driven forward at a
+/// constant v, held, then back at a constant v; `Follower`, a slide
+/// normal to it on a frictionless guide, pressed down with P (its weight
+/// and its load along its axis); the law f(`q_a`) = `q_a` tan(phi), two
+/// rows, with friction mu at the contact.  Two orthogonal slides, so the
+/// pressure angle is phi (Z.0's section 4.2: tan(phi) = f') and kappa = 1
+/// / cos(phi); at a constant v the follower rises (or falls) at f' v, no
+/// acceleration, so its row is exact at every step:
+///
+/// - **forward, the drive's force P tan(phi + atan(mu))**, the law's
+///   `-law_reaction` (its normal and its friction on the wedge), at the
+///   forward stroke's middle;
+/// - **back, P tan(phi - atan(mu))** at the back stroke's middle (phi over
+///   atan(mu), asserted: the follower drives the wedge back).
+///
+/// A run whose friction were bounded by mu lam (lam the normal's share on
+/// the follower) would read (tan(phi) + mu cos(phi)) / (1 - mu sin(phi)) P
+/// forward (Z.0: 0.745571 P against 0.777778 P at tan(phi) = 0.5, mu =
+/// 0.2): the case M2 asks for.  The derive asserts the two slides normal,
+/// phi + atan(mu) under pi / 2 (no jam: ruling 5 (a)), the follower's
+/// guide frictionless (no joint entry), the reads on frames and each
+/// stroke's landing (the follower thrown at f' v as the wedge stops, or
+/// left as it backs, lands within 2 f' v / a, a = P / m) inside its first
+/// half.  Static, step-free.  Tolerances: `newton_tol` (2 + tan(phi +
+/// atan(mu))), the follower's row and the drive's carried through the
+/// contact.  Red until the law runs (`RED`).
+struct LawWedge;
+
+/// [`LawWedge`]'s setting: tan(phi), mu, P, the two reads' frames.
+struct WedgeSet {
+    slope: f64,
+    mu: f64,
+    p: f64,
+    forward: usize,
+    back: usize,
+}
+
+impl LawWedge {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+    )]
+    fn setting(scene: &Json) -> WedgeSet {
+        let mut laws = Law::all(scene).into_iter();
+        let (Some(law), None) = (laws.next(), laws.next()) else {
+            panic!("one law, the incline's");
+        };
+        assert!(
+            !law.spline && law.period.is_none() && law.sense > 0.0 && law.rows.len() == 2,
+            "the incline: one straight piece, the follower above it"
+        );
+        let (e, u) = law_frame(scene, &law);
+        assert!(
+            dot(e, u).abs() <= 1e-12 * norm(e) * norm(u)
+                && ["slide", "slide"]
+                    == [
+                        st(body(scene, &law.body_a), "kind"),
+                        st(body(scene, &law.body_b), "kind")
+                    ],
+            "two slides, normal to each other"
+        );
+        let follower = law.body_b.as_str();
+        assert!(
+            scene
+                .get("tendons")
+                .and_then(|t| t.get("joints"))
+                .map_or(&[][..], arr)
+                .iter()
+                .all(|j| st(j, "body") != follower),
+            "{follower}'s guide frictionless"
+        );
+        let e = scale(1.0 / norm(e), e);
+        let m = mass(scene, follower);
+        let p = -dot(
+            add(scale(m, gravity(scene)), steady_load(scene, follower)),
+            e,
+        );
+        assert!(p > 0.0, "{follower} pressed down onto the incline");
+        let slope = law.at(0.0)[1];
+        let mu = law.mu.unwrap_or_else(|| panic!("the incline's mu"));
+        let (phi, rho) = (slope.atan(), mu.atan());
+        assert!(
+            phi > rho && phi + rho < PI / 2.0,
+            "phi over atan(mu), so the follower drives the wedge back, and phi + atan(mu) under pi / \
+             2, so it does not jam"
+        );
+        let rows = angle_rows(scene, &law.body_a).unwrap_or_else(|| panic!("the wedge's table"));
+        assert!(
+            rows.len() == 4
+                && rows[0] == (0.0, 0.0)
+                && rows[1].1 > 0.0
+                && (rows[2].1 - rows[1].1).abs() <= 0.0
+                && rows[3].1.abs() <= 0.0,
+            "the wedge forward, held, back"
+        );
+        let (lo, hi) = (law.rows[0][0], law.rows[1][0]);
+        assert!(
+            lo <= 0.0 && hi >= rows[1].1,
+            "the stroke on the profile's rows"
+        );
+        let a = p / m;
+        for (v, from, to) in [
+            (rows[1].1 / rows[1].0, rows[1].0, rows[2].0),
+            (rows[1].1 / (rows[3].0 - rows[2].0), rows[2].0, rows[3].0),
+        ] {
+            assert!(
+                2.0 * slope * v / a < 0.5 * (to - from),
+                "the follower lands within the first half of the stroke from {from} s"
+            );
+        }
+        WedgeSet {
+            slope,
+            mu,
+            p,
+            forward: on_frame(scene, 0.5 * rows[1].0),
+            back: on_frame(scene, 0.5 * (rows[2].0 + rows[3].0)),
+        }
+    }
+}
+
+impl Case for LawWedge {
+    fn name(&self) -> &'static str {
+        "law_wedge"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let s = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let (phi, rho) = (s.slope.atan(), s.mu.atan());
+        let up = (phi + rho).tan();
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "the drive's force on the wedge forward, P tan(phi + atan(mu)), tan(phi) = {}, \
+                     mu = {}, P = {:.6} N (N; -law_reaction)",
+                    s.slope, s.mu, s.p
+                )),
+                value: s.p * up,
+                tol: tol * (2.0 + up),
+            },
+            Expected {
+                quantity: "the drive's force on the wedge back, P tan(phi - atan(mu)) (N; \
+                           -law_reaction)",
+                value: s.p * (phi - rho).tan(),
+                tol: tol * (2.0 + up),
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let s = Self::setting(&out.run.scene);
+        let r = law_col(out, "law_reaction", "incline");
+        vec![-r[s.forward], -r[s.back]]
     }
 }
 
@@ -18227,7 +18855,9 @@ const CAPABILITIES: [&str; 11] = [
 // refused at its contact's `.mu` until the contacts' friction; rung Y.4 ran the friction rows and
 // took the six off, with `the_snap_fit_waits_for_its_contacts_alone`, which held the snap-fit's
 // row to contact alone while it waited); rung Q.6: a law between two coordinates'
-// four (refused naming tendons.laws) and the belt's two (naming the cable's .closed); rung Q.7:
+// four (refused naming tendons.laws; rung Z.1 rewrote them in goal-v1.16.0's fields and added
+// law_wedge, five: the reader refuses laws until Z.2, the model until Z.3) and the belt's two
+// (naming the cable's .closed); rung Q.7:
 // joint reactions' chain (it runs; its read fails naming reaction_force) and pin (naming .pin), a joint of more than
 // one axis' two (refused naming the kinds, `ball` and `free`) and a force law's two (naming
 // tendons.forces).  Not formatted by rustfmt: the list's
@@ -18236,10 +18866,12 @@ const CAPABILITIES: [&str; 11] = [
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
+    // the law's five (rung Z.1): the reader refuses laws until Z.2, the model until Z.3
     ("cam_lift", "a law between two coordinates", "tendons.laws"),
     ("cam_liftoff", "a law between two coordinates", "tendons.laws"),
     ("ratchet_hold", "a law between two coordinates", "tendons.laws"),
     ("ratchet_clicks", "a law between two coordinates", "tendons.laws"),
+    ("law_wedge", "a law between two coordinates", "tendons.laws"),
     ("belt_ratio", "the belt", ".closed"),
     ("belt_slip", "the belt", ".closed"),
     ("chain_reactions", "joint reactions", "reaction_force"),
@@ -19001,74 +19633,113 @@ fn output_awaited(case: &dyn Case, scene: &Path, out: &Path) -> Option<String> {
     })
 }
 
-/// A law's profile is its table's Hermite, and its max(-y'') is exact at
-/// the pieces' ends (rung Q.6, the section's head; `cam_liftoff`'s `w_c` reads
-/// it): on every law of the ladder's scenes, each piece passes through its
-/// rows' lifts and slopes (the slope by a central difference), and a scan of
-/// y'' at 10^4 points a piece finds no -y'' above [`Law::most_negative_curvature`]'s,
-/// which is attained.  So the lift-off speed's maximum is the profile's, not
-/// a grid's.
+/// A law's profile is its table's (rung Z.1 on Z.0-derive's section 5; rung
+/// Q.6 held its Hermite's): on every law of the ladder's scenes, each piece
+/// passes through its two rows; a linear table's piece is its chord (f''
+/// and f''' zero); a spline's end moments are zero (natural), its f' and
+/// f'' agree across each interior knot (the two pieces' polynomials there),
+/// and a scan of f'' at 10^4 points a piece finds no -f'' above
+/// [`Law::most_negative_moment`]'s, which is attained at its knot: f'' is
+/// linear on each piece, so `cam_liftoff`'s w* is the profile's, not a
+/// grid's.
 #[test]
-fn a_law_s_profile_is_its_table_s_hermite() {
-    let mut seen = 0;
-    for name in ["cam_lift", "cam_liftoff", "ratchet_hold", "ratchet_clicks"] {
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+)]
+fn a_law_s_profile_is_its_table_s_spline() {
+    let (mut seen, mut splines) = (0, 0);
+    for name in [
+        "cam_lift",
+        "cam_liftoff",
+        "ratchet_hold",
+        "ratchet_clicks",
+        "law_wedge",
+    ] {
         let scene = read_json(&folder(name).join("scene.json"));
         for law in Law::all(&scene) {
             seen += 1;
-            for i in 0..law.rows.len() - 1 {
-                let ([q0, y0, s0], [q1, y1, s1]) = (law.rows[i], law.rows[i + 1]);
-                let d = q1 - q0;
-                assert!(
-                    (law.piece(i, 0.0).0 - y0).abs() <= 1e-15,
-                    "{name}: piece {i} at its row"
-                );
-                assert!(
-                    (law.piece(i, 1.0).0 - y1).abs() <= 1e-15,
-                    "{name}: piece {i} at the next"
-                );
-                let e = 1e-6;
-                for (u, s) in [(e, s0), (1.0 - e, s1)] {
-                    let slope = (law.piece(i, u + e).0 - law.piece(i, u - e).0) / (2.0 * e * d);
-                    assert!(
-                        (slope - s).abs() <= 1e-6 * (1.0 + s.abs()),
-                        "{name}: piece {i}'s slope at its end {slope} against the row's {s}"
-                    );
-                }
-            }
-            let (c, th, y) = law.most_negative_curvature();
-            let (y_at, ypp_at) = law.at(th);
-            assert!(
-                (-ypp_at - c).abs() <= 1e-9 * c.abs().max(1e-12) && (y_at - y).abs() <= 1e-15,
-                "{name}: max(-y'') attained at th* = {th}"
-            );
-            let n = 10_000;
-            let scanned = (0..law.rows.len() - 1)
-                .flat_map(|i| (0..=n).map(move |j| (i, f64::from(j) / f64::from(n))))
-                .map(|(i, u)| -law.piece(i, u).1)
-                .fold(f64::NEG_INFINITY, f64::max);
-            println!(
-                "{name} {}: max(-y'') {c:.12e} at th* = {th:.6}, scanned {scanned:.12e}",
-                law.name
-            );
-            // rounding's share: y'' is a sum of terms each up to 6 (|y| + d |s|) / d^2 (a straight
-            // ramp's is zero to rounding)
+            let n = law.rows.len() - 1;
+            // rounding's share: each of f, f' and f'' is a sum of terms up to (|y| / d + |M| d)
+            // times a few, over the widest of the pieces
             let rounding = 1e-12
                 * law
                     .rows
                     .windows(2)
-                    .map(|w| {
+                    .zip(law.moments.windows(2))
+                    .map(|(w, m)| {
                         let d = w[1][0] - w[0][0];
-                        6.0 * (w[0][1].abs() + w[1][1].abs() + d * (w[0][2].abs() + w[1][2].abs()))
-                            / (d * d)
+                        (w[0][1].abs() + w[1][1].abs()) / (d * d)
+                            + (m[0].abs() + m[1].abs()) * (1.0 + d)
                     })
                     .fold(0.0, f64::max);
+            for i in 0..n {
+                let ([x0, y0], [x1, y1]) = (law.rows[i], law.rows[i + 1]);
+                assert!(
+                    (law.on(i, x0)[0] - y0).abs() <= rounding
+                        && (law.on(i, x1)[0] - y1).abs() <= rounding,
+                    "{name} {}: piece {i} through its rows",
+                    law.name
+                );
+                if !law.spline {
+                    let [_, fp, fpp, fppp] = law.on(i, 0.5 * (x0 + x1));
+                    assert!(
+                        (fp - (y1 - y0) / (x1 - x0)).abs() <= rounding
+                            && fpp.abs() <= 0.0
+                            && fppp.abs() <= 0.0,
+                        "{name} {}: piece {i} its chord",
+                        law.name
+                    );
+                }
+            }
+            if !law.spline {
+                continue;
+            }
+            splines += 1;
+            assert!(
+                law.moments[0].abs() <= 0.0 && law.moments[n].abs() <= 0.0,
+                "{name} {}: a natural spline's end moments",
+                law.name
+            );
+            for i in 1..n {
+                let (l, r) = (law.on(i - 1, law.rows[i][0]), law.on(i, law.rows[i][0]));
+                assert!(
+                    (l[1] - r[1]).abs() <= rounding && (l[2] - r[2]).abs() <= rounding,
+                    "{name} {}: f' and f'' across knot {i}: {l:?} against {r:?}",
+                    law.name
+                );
+            }
+            let (c, k, th, y) = law.most_negative_moment();
+            let at = law.at(th);
+            assert!(
+                (-at[2] - c).abs() <= rounding && (at[0] - y).abs() <= rounding,
+                "{name} {}: max(-f'') attained at knot {k}, th* = {th}",
+                law.name
+            );
+            let m = 10_000;
+            let scanned = (0..n)
+                .flat_map(|i| (0..=m).map(move |j| (i, f64::from(j) / f64::from(m))))
+                .map(|(i, u)| {
+                    let x = law.rows[i][0] + u * (law.rows[i + 1][0] - law.rows[i][0]);
+                    -law.on(i, x)[2]
+                })
+                .fold(f64::NEG_INFINITY, f64::max);
+            println!(
+                "{name} {}: max(-f'') {c:.12e} at knot {k}, th* = {th:.6}, scanned {scanned:.12e}",
+                law.name
+            );
             assert!(
                 scanned <= c + rounding,
-                "{name}: a point between the pieces' ends has -y'' = {scanned} above {c}"
+                "{name} {}: a point between the knots has -f'' = {scanned} above {c}",
+                law.name
             );
         }
     }
-    assert_eq!(seen, 5, "the five laws of the four cases");
+    assert_eq!(
+        (seen, splines),
+        (7, 3),
+        "the seven laws of the five cases, three of them splines"
+    );
 }
 
 /// The closed loop's cases derive the same moved (rung W.1, 1.13.0): each

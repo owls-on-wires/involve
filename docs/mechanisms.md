@@ -85,6 +85,7 @@ each hinge carries, which is what its row asks.
 | the speed at which the follower jumps off its cam, against its return spring | a law between two coordinates | `cam_liftoff` | waits for a law between two coordinates |
 | a ratchet and pawl holding a load from running back | a law between two coordinates | `ratchet_hold` | waits for a law between two coordinates |
 | the pawl's clicks as the ratchet wheel turns forward, one a tooth | a law between two coordinates | `ratchet_clicks` | waits for a law between two coordinates |
+| a wedge pushed under a pressed follower: the push it takes to lift the follower against the incline's friction, and to hold it as it comes back down | a law between two coordinates | `law_wedge` | waits for a law between two coordinates |
 | a belt over two pulleys: how much slower the large one turns | the belt | `belt_ratio` | waits for the belt |
 | the torque at which a belt slips on its pulley | the belt | `belt_slip` | waits for the belt |
 | a two-link arm held level: the force each of its hinges carries | joint reactions | `chain_reactions` | waits for joint reactions |
