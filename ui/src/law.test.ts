@@ -15,6 +15,8 @@ import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   LAW_GAP_HOLD,
+  LAW_POINT_MIN_PX,
+  LAW_POINT_SCENE_FRACTION,
   LAW_POINTS_MAX,
   LAW_SLIDE_REPEAT,
   decodeLaws,
@@ -336,5 +338,19 @@ describe("its events, selection, plot, card line and memory (the contact's peer 
     const back = readMemory(writeMemory(m as never), "r");
     expect(back?.hiddenLaws).toEqual(["pawl"]);
     expect(readMemory(writeMemory({ ...m, hiddenLaws: [3] } as never), "r")).toBeNull();
+  });
+});
+
+// The viewer's guide (ui/README.md, copied to docs/viewer.md) gives the
+// follower's mark's sizes and the slide's repeat in words: held to the
+// constants they come from, so a change to one fails here (a number on a
+// docs page comes from the code).
+describe("the guide's words for the law's drawing", () => {
+  const text = fs.readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
+  it("names the follower's mark's size, its least size on screen and a rack's repeat as the code has them", () => {
+    const pct = (f: number): string => `${Number((f * 100).toPrecision(3))} %`;
+    expect(text).toContain(`round mark ${pct(LAW_POINT_SCENE_FRACTION)} of the scene's size in radius, never under ${LAW_POINT_MIN_PX} px on screen`);
+    const words = ["", "one period", "two periods", "three periods"];
+    expect(text).toContain(`along the axis, ${words[LAW_SLIDE_REPEAT]} either side, for a slide`);
   });
 });

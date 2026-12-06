@@ -461,7 +461,10 @@ or standard view.
   moment (a force on a slide or a screw) and its joint's coordinate;
   each screw's turn, in turns, and its friction torque; each contact's
   normal force and friction (the size of its friction force), in the
-  settings' force, and its gap, in the settings' length; a body's travel
+  settings' force, and its gap, in the settings' length; each law's
+  force on its follower (a moment where the follower turns on a hinge),
+  its gap in the follower's coordinate and its friction, in the
+  settings' force; a body's travel
   (a screw's too), angle or speed; a drive; a
   stop's force), its
   least and most at the side; the playhead is the timeline's, the
@@ -729,6 +732,45 @@ server sends the contacts with the nodes (`/api/nodes?contacts=1`) and
 their series with the turns (`/api/turns?contacts=1`); an older server
 refuses the parameter and the app draws the rest without them (the
 Contacts section then says none).
+
+A law (the scene's `tendons.laws`, 1.16.0: a cam lifting its follower,
+a ratchet's wheel under its pawl, a detent wheel) has no shape of its
+own: it is drawn as its profile, the curve its table makes on the part
+that turns, the cam's polar plot or the ratchet's sawtooth (the server
+lays it: the path the follower's point takes on the cam as the table
+runs). It is fixed to that part (`body_a`), so it turns with the cam
+or the wheel (and travels with a slide), and a table with a period has
+its drawn tooth repeated round the axis until the wheel is closed
+(along the axis, two periods either side, for a slide). The follower's
+point (`point` on `body_b`, its origin where the scene gives none) is a
+round mark 1 % of the scene's size in radius, never under 4 px on
+screen, placed by the follower's pose: on the profile while the law is
+closed, off it once the follower lifts or the pawl rides off a crest.
+The profile's colour is the cords' tension ramp at its force over the
+largest it carries in the run (a scene alone, with no force, draws it in
+the couplings' colour); the follower's mark is in the same colour while
+closed and in the slack colour while open. The pointer on the profile or
+the mark names it: what it bounds ("Pawl >= f(Wheel)"), its table's
+reading and period, its friction, and at the frame shown whether it is
+closed or open, its force (a moment on a hinged follower), its gap, its
+friction and where the cam reads its table. Components lists the laws
+after the contacts, a count and a row each with its show / hide box, its
+name and sense, and in its title what it bounds; the pointer on a row
+marks its profile, and on the profile its row. A law hidden from its
+row, or one on a hidden part, is neither drawn nor picked, is kept
+hidden by a reload, and the card counts the laws shown ("Laws: 2 (1 of
+2 shown)"). A click on it, or on its row's name, selects it as a contact
+is selected: its profile drawn again wider in the selection's colour,
+its read-out on the card (its force and whether it is closed, its gap
+and its friction), its popup with show and hide, and its force the
+plot's quantity; with a frame pinned its three values are compared both
+ways. A `law_open`, `law_close` (the pawl's click) or `law_past` event
+selects it at Frame, its dot drawn at the follower's point at the frame
+shown. Laws are drawn over the bodies, as the marks are, and are picked
+in front of them. The server sends the laws with the nodes
+(`/api/nodes?laws=1`) and their series with the turns
+(`/api/turns?laws=1`); an older server refuses the parameter and the
+app draws the rest without them (the Laws section then says none).
 
 A twisted segment (a cord's segment with a `twist`, 1.9.0: a fabric
 sleeve, a twisted string pair) is drawn as the fabric's tube: a tube of
