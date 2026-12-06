@@ -1986,6 +1986,17 @@ every equation balances there, by Newton's method.
   nothing. summary.md says "N steps split at the instant a damped segment
   came taut (each counted once above)", and the run's line on stdout
   adds "N split".
+- Since 1.16.0 a step is also split where a law's follower reaches a
+  crest of its table: a step that carries `body_a`'s coordinate over a
+  crest and ends with the follower on the next face, below whose line it
+  started, is split at the crest, the instant estimated along the step,
+  its parts one halving deeper and the step taken whole at the halvings'
+  floor ("Laws between joints"). These are counted with the others:
+  summary.md says "N steps split at the instant a law's follower reached
+  a crest of its table (each counted once above)", or both counts where
+  both kinds split the run, and the run's line on stdout adds "N split".
+  The damped segment's `solver.split` telemetry event is not written for
+  them.
 - A step that fails at that smallest step, its residual not at the
   floor, is solved once more before the run stops (1.7.1: slides
   stacked with drag, held by chain cords that go slack or come
