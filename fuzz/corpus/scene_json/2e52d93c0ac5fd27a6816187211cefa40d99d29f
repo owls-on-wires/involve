@@ -1,0 +1,375 @@
+{
+ "involve_scene": 12,
+ "friction": [
+  [
+   "steel",
+   "brass",
+   0.3
+  ]
+ ],
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": null,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": null,
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Cam",
+   "kind": "driven",
+   "mesh": null,
+   "material": "steel",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Follower",
+   "kind": "slide",
+   "mesh": null,
+   "material": "brass",
+   "position": [
+    0,
+    0,
+    0.03
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Wheel",
+   "kind": "hinge",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.1,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Pawl",
+   "kind": "hinge",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.07,
+    0,
+    0.02
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.01,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  },
+  {
+   "name": "Lead",
+   "kind": "screw",
+   "mesh": null,
+   "material": "default",
+   "position": [
+    0.4,
+    0,
+    0
+   ],
+   "quaternion": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "mass": 0.05,
+   "com": null,
+   "inertia": null,
+   "density": null,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "pitch": 0.002,
+   "hand": "right",
+   "samples": null,
+   "grooves": [],
+   "sample_subset": null,
+   "sample_margin": null,
+   "play": 0.0,
+   "joint_point": null,
+   "tilt": null,
+   "wrap": true,
+   "guides": []
+  }
+ ],
+ "cables": [],
+ "drives": [
+  {
+   "body": "Cam",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     1.5
+    ]
+   ],
+   "velocity": null,
+   "stall_torque": null,
+   "noload_speed": null,
+   "duty": null,
+   "torque_limit": null,
+   "current": null,
+   "stall_window": null,
+   "stall_fraction": 0.05
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.1,
+  "output_rate": 100.0,
+  "loads": [],
+  "expect": [],
+  "taut": [],
+  "stops": []
+ },
+ "solver": {
+  "spacing": 0.0003,
+  "substep": 0.0001,
+  "iterations": 2,
+  "contact_margin": 0.0002,
+  "penetration_target": 1e-06,
+  "slack_tension": 0.001,
+  "damping": 0.0,
+  "damping_until": null,
+  "theta": 0.5,
+  "beta_damping": 0.1,
+  "release_margin": 5e-05,
+  "friction_iterations": 4,
+  "lay_forces": false,
+  "crease": false,
+  "wrap": false,
+  "lay_settle": 0,
+  "adaptive": null,
+  "mode": "tendon",
+  "step": null,
+  "newton_tol": null,
+  "newton_max": null
+ },
+ "mesh_deflection": null,
+ "min_wall": null,
+ "design_check": false,
+ "acknowledged": [],
+ "tendons": {
+  "cables": [
+   {
+    "name": "cord",
+    "EA": 2000,
+    "diameter": 0.001,
+    "slack": 0.05,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0,
+       0,
+       0.3
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0,
+       0.5,
+       0.3
+      ]
+     }
+    ]
+   }
+  ],
+  "laws": [
+   {
+    "name": "lift",
+    "body_a": "Cam",
+    "body_b": "Follower",
+    "sense": ">=",
+    "interp": "spline",
+    "profile": [
+     [
+      0,
+      0
+     ],
+     [
+      0.5,
+      0.002
+     ],
+     [
+      1,
+      0.006
+     ],
+     [
+      1.5,
+      0.01
+     ]
+    ],
+    "point": [
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "name": "click",
+    "body_a": "Wheel",
+    "body_b": "Pawl",
+    "sense": ">=",
+    "interp": "linear",
+    "period": 0.5,
+    "profile": [
+     [
+      0,
+      0
+     ],
+     [
+      0.45,
+      0.2
+     ],
+     [
+      0.5,
+      0
+     ]
+    ],
+    "point": [
+     0.03,
+     0,
+     0
+    ],
+    "mu": 0.2
+   }
+  ]
+ }
+}
