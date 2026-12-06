@@ -1,0 +1,156 @@
+{
+ "involve_scene": 3,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "position": [
+    0,
+    0.5,
+    0
+   ]
+  },
+  {
+   "name": "Wedge",
+   "kind": "slide",
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.5
+  },
+  {
+   "name": "Follower",
+   "kind": "slide",
+   "position": [
+    0.01,
+    0,
+    0.02
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "mass": 0.2
+  }
+ ],
+ "drives": [
+  {
+   "body": "Wedge",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0.01
+    ],
+    [
+     1.5,
+     0.01
+    ],
+    [
+     2.5,
+     0
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 2.5,
+  "output_rate": 100,
+  "loads": [
+   {
+    "body": "Follower",
+    "force": [
+     [
+      0,
+      0,
+      0,
+      -10
+     ],
+     [
+      2.5,
+      0,
+      0,
+      -10
+     ]
+    ]
+   }
+  ]
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "tie",
+    "EA": 2000,
+    "diameter": 0.001,
+    "damping": 0.002,
+    "slack": 0.05,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0,
+       0,
+       0.1
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "point": [
+       0,
+       0,
+       0.1
+      ]
+     }
+    ]
+   }
+  ],
+  "laws": [
+   {
+    "name": "incline",
+    "body_a": "Wedge",
+    "body_b": "Follower",
+    "sense": ">=",
+    "mu": 0.2,
+    "point": [
+     0,
+     0,
+     0
+    ],
+    "profile": [
+     [
+      0,
+      0.002
+     ],
+     [
+      0.02,
+      0.012
+     ]
+    ]
+   }
+  ],
+  "settings": {
+   "step": 0.001
+  }
+ }
+}

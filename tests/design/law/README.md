@@ -24,3 +24,6 @@ forms.
 | `overshoot` | `cam_lift` | a dwell, a rise and a dwell, a spline | WARN: the spline dips under the dwell |
 | `overshoot_linear` | `cam_lift` | the same rows, linear | none |
 | `holding` | `ratchet_clicks_mu` | nothing | none, and a note: the tooth's face holds, with its margin |
+| `past` | `law_wedge` | its table raised 2 mm (the follower laid into it at rest) | REFUSE: past at rest |
+| `past_seated` | `law_wedge` | raised half of `solver.stop_past` | none |
+| `jam_down` | `law_wedge` | `jam` mirrored: sense `<=`, its table, gravity and load negated | REFUSE: driven forward down a face past the jam angle |

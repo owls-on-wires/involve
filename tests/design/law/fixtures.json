@@ -40,5 +40,23 @@
   "class": "law",
   "want": "none",
   "why": "a ratchet driven forward, its tooth's face held (a note, no finding)"
+ },
+ {
+  "scene": "law/past/scene.json",
+  "class": "law",
+  "want": "REFUSE",
+  "why": "the wedge's table raised 2 mm at rest: the follower laid 2 mm into it"
+ },
+ {
+  "scene": "law/past_seated/scene.json",
+  "class": "law",
+  "want": "none",
+  "why": "the table raised half of STOP_PAST: within it, seated"
+ },
+ {
+  "scene": "law/jam_down/scene.json",
+  "class": "law",
+  "want": "REFUSE",
+  "why": "jam mirrored: sense <= and its table negated, the follower pushed down past the jam angle"
  }
 ]

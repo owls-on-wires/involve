@@ -18,7 +18,13 @@ class's threshold (crates/design/src/laws.rs):
 - overshoot / overshoot_linear: cam_lift with a dwell, a rise and a dwell
   for its table, a spline (which swells past the rows) and linear (which
   does not);
-- holding: ratchet_clicks_mu as it is (its tooth's face held, a note).
+- holding: ratchet_clicks_mu as it is (its tooth's face held, a note);
+- past / past_seated (rung Z.5, attempt 2): law_wedge with its table raised
+  2 mm at rest (the follower laid into it: the stop's past at rest) and
+  raised half of STOP_PAST (1e-6 m), within it;
+- jam_down: jam mirrored through the wedge's plane: its sense "<=", its
+  table, gravity and load negated (the drive pushes the follower down its
+  table, and the follower is held up against it).
 
 `fixtures.json` lists each with the class and the level the check gives.
 """
@@ -49,6 +55,27 @@ def wedge(slope):
     law = sc["tendons"]["laws"][0]
     (x0, _), (x1, _) = law["profile"]
     law["profile"] = [[x0, 0], [x1, slope * (x1 - x0)]]
+    return sc
+
+
+def raised(dy):
+    """law_wedge with its table raised dy (m) along its whole length."""
+    sc = case("law_wedge")
+    law = sc["tendons"]["laws"][0]
+    law["profile"] = [[x, y + dy] for x, y in law["profile"]]
+    return sc
+
+
+def mirrored(slope):
+    """wedge(slope) mirrored: its sense "<=", its table, gravity and load negated."""
+    sc = wedge(slope)
+    law = sc["tendons"]["laws"][0]
+    law["sense"] = "<="
+    law["profile"] = [[x, -y] for x, y in law["profile"]]
+    scn = sc["scenario"]
+    scn["gravity"] = [-g for g in scn["gravity"]]
+    for ld in scn["loads"]:
+        ld["force"] = [[r[0]] + [-v for v in r[1:]] for r in ld["force"]]
     return sc
 
 
@@ -98,6 +125,14 @@ def main():
         "the same rows linear: no overshoot")
     add("holding", copy.deepcopy(case("ratchet_clicks_mu")), "none",
         "a ratchet driven forward, its tooth's face held (a note, no finding)")
+    # STOP_PAST (crates/geom/src/consts.rs), the stop's past, read in b's unit (m on this slide)
+    stop_past = 1e-6
+    add("past", raised(0.002), "REFUSE",
+        "the wedge's table raised 2 mm at rest: the follower laid 2 mm into it")
+    add("past_seated", raised(stop_past / 2), "none",
+        "the table raised half of STOP_PAST: within it, seated")
+    add("jam_down", mirrored(5.5), "REFUSE",
+        "jam mirrored: sense <= and its table negated, the follower pushed down past the jam angle")
     with open(os.path.join(HERE, "fixtures.json"), "w") as f:
         json.dump(fixtures, f, indent=1)
         f.write("\n")

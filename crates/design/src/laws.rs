@@ -15,6 +15,17 @@
 //!   drive pushing the follower up a face through a contact of friction
 //!   mu needs `P tan(phi + atan(mu))` (Z.0 section 4.3, the inclined
 //!   plane), which grows without bound as phi reaches it.
+//! - **REFUSE** (`law <name>: past at rest`, attempt 2's verify, defect 1:
+//!   the stop's and the contact's rule, `crate::stops`) a law whose gap at
+//!   the stroke's first pose, `s (q_b - f(q_a))` in b's unit (m or rad, as
+//!   `law_gap` is written), is below `-STOP_PAST`: the run would start with
+//!   `law_past` and the solver kick b out.  The adjustment names b's move
+//!   along its joint that seats it.
+//! - The stop's other past rule, the drives alone moving it past (both of
+//!   its bodies fixed or prescribed), has no case for a law: the reader
+//!   refuses a law whose two coordinates a drive gives (`body_b`, "at most
+//!   one of the two coordinates given by a drive"), and a law's two bodies
+//!   each have a coordinate; with b free the law moves b, as it must.
 //! - **REFUSE** (`law <name>: jam`) a face the drive pushes up at or past
 //!   the jam angle (ruling 5 (a)): `body_a`'s coordinate driven (an angle
 //!   table, a velocity or a motor), and a sample where turning it the way
@@ -56,8 +67,8 @@
 //! piece's, both sides of a knot judged).  A law without a `point` has no
 //! pressure angle and gets a note; a motor-driven `body_a` has no rate
 //! before the run, so its lift-off is not judged (a note says so).
-//! Regions: `law <name>: jam`, `law <name>: lift-off`, `law <name>:
-//! overshoot`.  Angles in degrees, lengths in millimetres.
+//! Regions: `law <name>: past at rest`, `law <name>: jam`, `law <name>:
+//! lift-off`, `law <name>: overshoot`.  Angles in degrees, lengths in millimetres.
 
 #![expect(
     clippy::many_single_char_names,
@@ -198,9 +209,49 @@ pub fn check(scene: &Scene, st: &Stroke, found: &mut Findings, notes: &mut Vec<S
         return;
     }
     for l in &st.model.laws {
+        past(st, l, &rest, found);
         faces(st, l, &rest, found, notes);
         lift_off(scene, st, l, &rest, found, notes);
         overshoot(st, l, found);
+    }
+}
+
+/// The past-at-rest REFUSE (module doc), the stop's rule (`crate::stops`)
+/// with the table's own gap `s (q_b - f(q_a))` in b's unit.
+fn past(st: &Stroke, l: &Law, rest: &[f64], found: &mut Findings) {
+    let md = &st.model;
+    let (ba, bb) = l.bodies;
+    let gap = |q: &[f64]| l.at(q[l.a], q[l.b]).gap;
+    let g0 = gap(rest);
+    let mk = |level, kind: &str, reason: String| {
+        Finding::new(level, Class::Law, format!("law {}: {kind}", l.name), reason)
+            .body(&md.bodies[bb].name)
+    };
+    if g0 < -STOP_PAST {
+        // b moved along its joint by -s g0 seats it on the table
+        let dq = -l.s * g0;
+        found.add(
+            mk(
+                Level::Refuse,
+                "past at rest",
+                format!(
+                    "law {}: past at rest: {} is {} into its table at q_a = {} (the gap s (q_b - \
+                     f(q_a)) below minus {}; the run would start with law_past and kick it out)",
+                    l.name,
+                    md.bodies[bb].name,
+                    coord(st, bb, -g0),
+                    coord(st, ba, rest[l.a]),
+                    coord(st, bb, STOP_PAST)
+                ),
+            )
+            .adjust(format!(
+                "move {} {}{} along its joint to seat it, or the table's row there",
+                md.bodies[bb].name,
+                if dq > 0.0 { "+" } else { "-" },
+                coord(st, bb, dq.abs())
+            ))
+            .severity(-g0),
+        );
     }
 }
 
@@ -257,12 +308,14 @@ fn faces(st: &Stroke, l: &Law, rest: &[f64], found: &mut Findings, notes: &mut V
                 Class::Law,
                 format!("law {}: jam", l.name),
                 format!(
-                    "law {}: the drive moving {a_name} {} pushes the follower up its table at \
-                     q_a = {} (piece {}, slope {:.6}) at a pressure angle of {}, at or past the \
+                    "law {}: the drive moving {a_name} {} pushes the follower {} its table (the \
+                     sense {}) at q_a = {} (piece {}, slope {:.6}) at a pressure angle of {}, at or past the \
                      jam angle 90 deg - atan(mu) = {} (mu {}): the drive's force P \
                      tan(phi + atan(mu)) has no bound there, so it stalls",
                     l.name,
                     if d > 0.0 { "forward" } else { "back" },
+                    if l.s > 0.0 { "up" } else { "down" },
+                    if l.s > 0.0 { ">=" } else { "<=" },
                     coord(st, ba, sm.qa),
                     sm.piece,
                     sm.fp,
@@ -911,5 +964,92 @@ mod tests {
             deg(least - jam)
         );
         println!("{note}");
+    }
+
+    /// The two rows of a fixture's first law, (x0, y0) and (x1, y1).
+    fn rows(doc: &Json) -> ((f64, f64), (f64, f64)) {
+        let rows = arr(law(doc).get("profile").unwrap());
+        let (r0, r1) = (arr(&rows[0]), arr(&rows[1]));
+        ((num(&r0[0]), num(&r0[1])), (num(&r1[0]), num(&r1[1])))
+    }
+
+    /// Rung Z.5, attempt 2 (its first verify's defect 1): the stop's "past
+    /// at rest" for a law.  `law/past`, `law_wedge`'s table raised 2 mm
+    /// (the follower, at its rest coordinate 0, laid 2 mm into it): REFUSE,
+    /// its severity the gap's depth and its adjustment the move up that
+    /// seats it, both from the table's first row; `law/past_seated`, raised
+    /// half of `STOP_PAST` (the run's own threshold for `law_past`): no law
+    /// finding.
+    #[test]
+    fn a_follower_laid_into_its_table_is_refused_past_at_rest() {
+        use involve_geom::consts::STOP_PAST;
+        let ((_, y0), _) = rows(&loads(&text("past")).unwrap());
+        let (found, _) = judged("past");
+        assert_eq!(found.len(), 1, "{found:?}");
+        let f = &found[0];
+        assert_eq!(
+            (f.level, f.region.as_str(), f.body.as_deref()),
+            (Level::Refuse, "law incline: past at rest", Some("Follower"))
+        );
+        assert!((f.severity - y0).abs() <= 1e-15, "{f:?} against {y0}");
+        let seat = f.adjustment.as_deref().unwrap();
+        assert!(
+            seat.starts_with(&format!("move Follower +{}", crate::mm(y0))),
+            "{seat}"
+        );
+        let ((_, y0), _) = rows(&loads(&text("past_seated")).unwrap());
+        assert!((y0 - STOP_PAST / 2.0).abs() <= 1e-18, "{y0}");
+        let (none, _) = judged("past_seated");
+        assert!(none.is_empty(), "{none:?}");
+        println!("past: {}\n  -> {seat}", f.reason);
+    }
+
+    /// Rung Z.5, attempt 2: the stop's "the drives move it past" has no
+    /// case for a law, since the reader refuses one whose follower a drive
+    /// gives as it gives its cam: `law_wedge` with its follower held at
+    /// rest by an angle table (the wedge's drive would bring its table
+    /// into it) is refused by name at the law's `body_b`, before any check.
+    #[test]
+    fn a_law_with_both_coordinates_driven_is_the_readers_refusal() {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/ladders/law_wedge/scene.json");
+        let text = std::fs::read_to_string(p).unwrap();
+        let drive = r#""drives": [{"body": "Wedge""#;
+        assert!(text.contains(drive), "the case's drive");
+        let held = text.replace(
+            drive,
+            r#""drives": [{"body": "Follower", "type": "angle", "angle": [[0, 0], [2.5, 0]]}, {"body": "Wedge""#,
+        );
+        let refused = Scene::parse(&held, None).and_then(|sc| sc.validate().map(|()| sc));
+        let Err(e) = refused else {
+            panic!("not refused")
+        };
+        let e = format!("{e:?}");
+        assert!(
+            e.contains("tendons.laws[0](incline).body_b")
+                && e.contains("at most one of the two coordinates given by a drive"),
+            "{e}"
+        );
+    }
+
+    /// The jam's wording follows the sense (attempt 1's verify, minor note
+    /// 4): `law/jam_down`, `law/jam` mirrored (sense `<=`, its table
+    /// negated), is refused at the same pressure angle with the follower
+    /// pushed down its table.
+    #[test]
+    fn a_mirrored_jam_is_refused_with_the_follower_pushed_down() {
+        let (up, _) = judged("jam");
+        let (down, _) = judged("jam_down");
+        assert_eq!((up.len(), down.len()), (1, 1), "{up:?} {down:?}");
+        assert_eq!(down[0].level, Level::Refuse);
+        assert!(
+            up[0].reason.contains("up its table (the sense >=)"),
+            "{up:?}"
+        );
+        assert!(
+            down[0].reason.contains("down its table (the sense <=)"),
+            "{down:?}"
+        );
+        assert!((up[0].severity - down[0].severity).abs() <= 1e-15);
     }
 }

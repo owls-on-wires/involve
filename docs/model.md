@@ -2216,13 +2216,19 @@ The classes, each with its rule:
 - `law`: each law between two joints, judged on its table and the
   geometry at its `point`, b laid on the table at each of its rows and
   at evenly spaced points of each piece between, every other joint at
-  rest. The
+  rest. REFUSE a law past at rest, as a stop or a contact: its gap at
+  rest, `s (q_b - f(q_a))` in b's unit, below minus `solver.stop_past`
+  (1e-6): the run would start with `law_past` and kick the follower out; its
+  adjustment is the move of b along its joint that seats it. The stop's
+  other past rule, the drives alone moving it past, has no case for a
+  law: the reader refuses a law whose two coordinates a drive gives. The
   pressure angle phi there is the angle between the contact's normal
   and b's motion e at the point: with u `body_a`'s surface's motion there
   and `t = f' e - u` the point's slip over it, `tan(phi) = |e . t| / |e x
   t|` (a wedge's f', a radial follower's f' over its radius, a pawl's f'
   times its arm over its radius about the wheel). The jam angle is 90 deg
-  less atan(mu): a drive pushing the follower up a face needs
+  less atan(mu): a drive pushing the follower up a face (down, for a
+  `<=` law) needs
   `P tan(phi + atan(mu))`, without bound as phi reaches it. REFUSE a face
   the drive pushes up (`body_a` driven by an angle table, a velocity or a
   motor, and turning it the way the drive does moves the table into the
@@ -2246,8 +2252,9 @@ The classes, each with its rule:
   note says its follower's lift-off is not judged. WARN a spline that
   leaves its two rows' range between them by more than `solver.stop_past`
   (1e-6) in b's unit (a cubic through a dwell and a rise dips under the
-  dwell), found at the roots of the piece's f'. Regions `law NAME: jam`,
-  `law NAME: lift-off`, `law NAME: overshoot`.
+  dwell), found at the roots of the piece's f'. Regions `law NAME: past
+  at rest`, `law NAME: jam`, `law NAME: lift-off`, `law NAME:
+  overshoot`.
 - `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
   `design.mass_most` (1000) kg; mass over the mesh's volume outside
   `design.density_least` (50) to `design.density_most` (25000) kg/m^3;
@@ -2308,11 +2315,15 @@ and `tests/design/spring/above_solid`),
 `a_face_pushed_up_past_the_jam_angle_is_refused_and_one_under_it_is_not`,
 `a_lift_off_at_the_drives_rate_is_warned_at_z0s_omega_star`,
 `a_splines_overshoot_past_its_rows_is_warned_and_a_linear_tables_not`,
-`a_holding_face_is_noted_with_its_margin_past_the_jam_angle` (and the
+`a_holding_face_is_noted_with_its_margin_past_the_jam_angle`,
+`a_follower_laid_into_its_table_is_refused_past_at_rest`,
+`a_law_with_both_coordinates_driven_is_the_readers_refusal`,
+`a_mirrored_jam_is_refused_with_the_follower_pushed_down` (and the
 fixture pairs `tests/design/law/jam` and `tests/design/law/jam_clear`,
 `tests/design/law/liftoff` and `tests/design/law/liftoff_under`,
 `tests/design/law/overshoot` and `tests/design/law/overshoot_linear`,
-and `tests/design/law/holding`),
+`tests/design/law/past` and `tests/design/law/past_seated`,
+and `tests/design/law/holding` and `tests/design/law/jam_down`),
 `each_ladder_loop_closes_to_its_closed_form_at_every_pose`,
 `a_loop_a_motor_alone_drives_is_held_at_rest`,
 `the_loops_and_their_measure_are_the_runs`,
