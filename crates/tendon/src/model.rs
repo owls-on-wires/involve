@@ -1075,6 +1075,26 @@ fn arc_of(
 /// friction coefficient is the contact's, else the table's (rung Y.4: Y.3
 /// refused any above 0 until the friction rows were in the step), and its
 /// friction frame's body-a directions ([`Contact::e`]).
+/// Rung Z.2 (1.16.0): the scene reads `tendons.laws[]`, and the model
+/// refuses a scene with a law by name until the step has its rows (rung
+/// Z.3): a run of it would otherwise let a follower fall through its cam,
+/// silently.  The message names the field's path before ": expected", the
+/// form the reader's refusals take, so the ladder's `RED` rows
+/// (`crates/involve/tests/ladders.rs`), which read the path a refusal names,
+/// still name `tendons.laws`; it ends with the laws' names.
+fn refuse_laws(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
+    if td.laws.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<&str> = td.laws.iter().map(|l| l.name.as_str()).collect();
+    Err(Error::Scene(format!(
+        "tendons.laws: expected no law: the tendon mode reads a law between two joint \
+         coordinates but has no row for it yet; found {} law(s): {}",
+        td.laws.len(),
+        names.join(", ")
+    )))
+}
+
 #[expect(
     clippy::many_single_char_names,
     reason = "the contact's sides, a and b, and their guides, as the derivation names them"
@@ -1557,6 +1577,7 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
+        refuse_laws(td)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -2812,6 +2833,53 @@ mod tests {
                 Err(e) => panic!("{pin} in {bore}: {e}"),
                 Ok(md) => assert_eq!(md.contacts.len(), 1),
             }
+        }
+    }
+
+    /// Rung Z.2 (1.16.0): the scene reads a law, and the model refuses a
+    /// scene with one by name (`tendons.laws` before ": expected", the path
+    /// `RED` reads, its names at the end) until the step has its rows (Z.3);
+    /// the same scene without its laws builds.  A driven cam lifting a slide
+    /// follower, `cam_lift`'s pair, and the same pair's other side.
+    #[test]
+    fn a_law_is_refused_by_name() {
+        let scene = |laws: &str| {
+            let text = format!(
+                r#"{{"involve_scene": 12,
+                 "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                            {{"name": "Cam", "kind": "driven", "axis": [0, 1, 0], "mass": 0.05,
+                              "inertia": [1e-5, 0, 0, 0, 1e-5, 0, 0, 0, 1e-5]}},
+                            {{"name": "Follower", "kind": "slide", "axis": [0, 0, 1],
+                              "position": [0, 0, 0.03], "mass": 0.05}}],
+                 "drives": [{{"body": "Cam", "type": "angle", "angle": [[0, 0], [1, 1.5]]}}],
+                 "scenario": {{"gravity": [0, 0, -9.81]}},
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [
+                   {{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.3]}},
+                               {{"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}}]}}],
+                   "laws": [{laws}]}}}}"#
+            );
+            let s = involve_scene::Scene::parse(&text, None).unwrap();
+            s.validate().unwrap();
+            s
+        };
+        let lift = r#"{"name": "lift", "body_a": "Cam", "body_b": "Follower", "sense": ">=",
+                       "profile": [[0, 0], [1.5, 0.01]], "point": [0, 0, 0]},
+                      {"name": "back", "body_a": "Cam", "body_b": "Follower", "sense": "<=",
+                       "profile": [[0, 0.002], [1.5, 0.012]]}"#;
+        let msg = match Model::new(&scene(lift), None) {
+            Err(crate::Error::Scene(msg)) => msg,
+            Err(e) => panic!("{e}"),
+            Ok(_) => panic!("built"),
+        };
+        assert!(
+            msg.starts_with("tendons.laws: expected no law")
+                && msg.ends_with("found 2 law(s): lift, back"),
+            "{msg}"
+        );
+        if let Err(e) = Model::new(&scene(""), None) {
+            panic!("{e}");
         }
     }
 }

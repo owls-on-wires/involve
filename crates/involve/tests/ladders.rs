@@ -13448,9 +13448,10 @@ impl Case for ContactSnap {
 //   a, a's unit, its normal and its friction together), `law_gap` (b's unit), one column a law,
 //   `meta.laws` naming them.
 //
-// Today `tendons` refuses the field by name (`tendons.laws: expected one of tendons section's
-// fields: ...`, exit 65): that refusal is what `RED` expects of each case below; the reader
-// refuses laws until rung Z.2, the model until rung Z.3.
+// Until rung Z.2 `tendons` refused the field by name (`tendons.laws: expected one of tendons
+// section's fields: ...`, exit 65); since Z.2 the reader takes it and the model refuses a law by
+// name (`tendons.laws: expected no law: ...`, exit 65): that refusal is what `RED` expects of
+// each case below, until rung Z.3 runs a law.
 
 /// A law as goal-v1.16.0 writes it (the section's head), with its spline's
 /// moments when it has one.
@@ -18856,7 +18857,7 @@ const CAPABILITIES: [&str; 11] = [
 // took the six off, with `the_snap_fit_waits_for_its_contacts_alone`, which held the snap-fit's
 // row to contact alone while it waited); rung Q.6: a law between two coordinates'
 // four (refused naming tendons.laws; rung Z.1 rewrote them in goal-v1.16.0's fields and added
-// law_wedge, five: the reader refuses laws until Z.2, the model until Z.3) and the belt's two
+// law_wedge, five: the reader refused laws until Z.2, the model refuses them until Z.3) and the belt's two
 // (naming the cable's .closed); rung Q.7:
 // joint reactions' chain (it runs; its read fails naming reaction_force) and pin (naming .pin), a joint of more than
 // one axis' two (refused naming the kinds, `ball` and `free`) and a force law's two (naming
@@ -18866,7 +18867,7 @@ const CAPABILITIES: [&str; 11] = [
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
-    // the law's five (rung Z.1): the reader refuses laws until Z.2, the model until Z.3
+    // the law's five (rung Z.1): the reader refused laws until Z.2, the model refuses them until Z.3
     ("cam_lift", "a law between two coordinates", "tendons.laws"),
     ("cam_liftoff", "a law between two coordinates", "tendons.laws"),
     ("ratchet_hold", "a law between two coordinates", "tendons.laws"),

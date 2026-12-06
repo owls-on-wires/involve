@@ -244,6 +244,17 @@ pub const SCREW_SCENE_VERSION: i64 = LOOP_SCENE_VERSION + 1;
 /// and holds one (rung Y.1's ladder cases state 3) is read all the same, and
 /// written as this one.
 pub const CONTACT_SCENE_VERSION: i64 = SCREW_SCENE_VERSION + 1;
+/// What a scene with a law is written as (rung Z.2, 1.16.0:
+/// `tendons.laws[]`, a one-sided table between two joint coordinates), the
+/// version after [`CONTACT_SCENE_VERSION`], raised as that one was: a reader
+/// of 1.15.0 or before refuses such a scene by its version rather than by a
+/// field its tendons section does not have, and every scene without one is
+/// written as it was (2 to 11), byte for byte.  A `laws` key given and not
+/// null raises it, an empty list included (1.15.0's reader refuses the key
+/// itself).  A file that states an earlier version and holds one (rung
+/// Z.1's ladder cases state 3) is read all the same, and written as this
+/// one.
+pub const LAW_SCENE_VERSION: i64 = CONTACT_SCENE_VERSION + 1;
 /// The fields that raise the version written to
 /// [`APPEARANCE_SCENE_VERSION`] (rung F.3), as (the list, its items'
 /// fields): a body's colour, a tendon cable's, and a spring's sizes and
@@ -259,7 +270,7 @@ pub const APPEARANCE_FIELDS: &[(&str, &[&str])] = &[
 ];
 /// The versions this reader takes (`scene.READ_VERSIONS`: version 1 files
 /// load unchanged, every later addition being optional).
-pub const READ_VERSIONS: [i64; 11] = [
+pub const READ_VERSIONS: [i64; 12] = [
     1,
     2,
     3,
@@ -271,6 +282,7 @@ pub const READ_VERSIONS: [i64; 11] = [
     LOOP_SCENE_VERSION,
     SCREW_SCENE_VERSION,
     CONTACT_SCENE_VERSION,
+    LAW_SCENE_VERSION,
 ];
 
 /// Whether a node of the document `d` holds what `has` looks for.
@@ -345,7 +357,7 @@ fn screws(d: &Json) -> bool {
     bodies || springs
 }
 
-/// The versions read, in words: "1, 2, 3, 4, 5, 6, 7, 8, 9, 10 or 11" (from [`READ_VERSIONS`],
+/// The versions read, in words: "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 or 12" (from [`READ_VERSIONS`],
 /// so a refusal's text follows the list).
 #[must_use]
 pub fn read_versions_words() -> String {
@@ -429,6 +441,48 @@ fn version(v: Option<&Json>) -> Option<i64> {
     }
 }
 
+/// The version a document is written as (rungs E.3 to Z.2): the newest
+/// whose field the document gives, `tendons` its tendons section when given
+/// and not null.
+fn written_version(d: &Json, tendons: Option<&Json>) -> i64 {
+    // a spring raises the version written (rung E.3): an empty list is no spring
+    let springs = tendons
+        .and_then(|t| t.get("springs"))
+        .is_some_and(|x| matches!(x, Json::Array(a) if !a.is_empty()));
+    // a spring's size or a colour raises it again (rung F.3), a twist once more (rung J.1), a
+    // runner or a bears_on once more (rung K.2), a coupling once more (rung U.2), a pin or a slot
+    // once more (rung W.2), a screw or a joint spring once more (rung X.2), a contact once more
+    // (rung Y.2: the scenario's `contacts`, given and not null), a law once more (rung Z.2: the
+    // tendons section's `laws`, given and not null)
+    let lawed = tendons.is_some_and(|t| given(t, "laws"));
+    let contacted = d.get("scenario").is_some_and(|x| given(x, "contacts"));
+    let coupled = tendons.is_some_and(|t| given(t, "couplings"));
+    let looped = tendons.is_some_and(|t| given(t, "pins") || given(t, "slots"));
+    if lawed {
+        LAW_SCENE_VERSION
+    } else if contacted {
+        CONTACT_SCENE_VERSION
+    } else if screws(d) {
+        SCREW_SCENE_VERSION
+    } else if looped {
+        LOOP_SCENE_VERSION
+    } else if coupled {
+        COUPLING_SCENE_VERSION
+    } else if runners(d) {
+        RUNNER_SCENE_VERSION
+    } else if twisted(d) {
+        TWIST_SCENE_VERSION
+    } else if appearance(d) {
+        APPEARANCE_SCENE_VERSION
+    } else if springs {
+        SPRING_SCENE_VERSION
+    } else if tendons.is_some() {
+        TENDON_SCENE_VERSION
+    } else {
+        SCENE_VERSION
+    }
+}
+
 /// The document Python's `Scene.load(path).to_dict()` would give for the
 /// parsed file `d` (see the module docs), with the version it was read as.
 pub(crate) fn normalize(d: &Json) -> Result<(Json, i64), SceneError> {
@@ -454,38 +508,7 @@ pub(crate) fn normalize(d: &Json) -> Result<(Json, i64), SceneError> {
         }
     })?;
     let tendons = d.get("tendons").filter(|t| !matches!(t, Json::Null));
-    // a spring raises the version written (rung E.3): an empty list is no spring
-    let springs = tendons
-        .and_then(|t| t.get("springs"))
-        .is_some_and(|x| matches!(x, Json::Array(a) if !a.is_empty()));
-    // a spring's size or a colour raises it again (rung F.3), a twist once more (rung J.1), a
-    // runner or a bears_on once more (rung K.2), a coupling once more (rung U.2), a pin or a slot
-    // once more (rung W.2), a screw or a joint spring once more (rung X.2), a contact once more
-    // (rung Y.2: the scenario's `contacts`, given and not null)
-    let contacted = d.get("scenario").is_some_and(|x| given(x, "contacts"));
-    let coupled = tendons.is_some_and(|t| given(t, "couplings"));
-    let looped = tendons.is_some_and(|t| given(t, "pins") || given(t, "slots"));
-    let version = if contacted {
-        CONTACT_SCENE_VERSION
-    } else if screws(d) {
-        SCREW_SCENE_VERSION
-    } else if looped {
-        LOOP_SCENE_VERSION
-    } else if coupled {
-        COUPLING_SCENE_VERSION
-    } else if runners(d) {
-        RUNNER_SCENE_VERSION
-    } else if twisted(d) {
-        TWIST_SCENE_VERSION
-    } else if appearance(d) {
-        APPEARANCE_SCENE_VERSION
-    } else if springs {
-        SPRING_SCENE_VERSION
-    } else if tendons.is_some() {
-        TENDON_SCENE_VERSION
-    } else {
-        SCENE_VERSION
-    };
+    let version = written_version(d, tendons);
     let section = |key: &str, fields: &[Field], what: &str| match d.get(key) {
         None => dataclass(&Json::Object(Vec::new()), &root.key(key), fields, what),
         Some(v) => dataclass(v, &root.key(key), fields, what),

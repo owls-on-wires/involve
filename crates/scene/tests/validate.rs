@@ -2577,3 +2577,437 @@ fn a_contact_is_refused_by_name() {
         "a list of contacts",
     );
 }
+
+// -- the laws between two joints (rung Z.2, 1.16.0) --------------------------------------------
+
+/// A motor-turned cam lifting a slide follower and, on a wheel beside it,
+/// a pawl over a ratchet's tooth: every law field given between the two
+/// laws, the cam's table read as a spline, the tooth's periodic and
+/// straight with its friction at the pawl's tip.
+const CAMS: &str = r#"{"involve_scene": 12,
+ "friction": [["steel", "brass", 0.3]],
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Cam", "kind": "driven", "axis": [0, 1, 0], "mass": 0.05, "material": "steel"},
+  {"name": "Follower", "kind": "slide", "position": [0, 0, 0.03], "axis": [0, 0, 1],
+   "mass": 0.05, "material": "brass"},
+  {"name": "Wheel", "kind": "hinge", "position": [0.1, 0, 0], "axis": [0, -1, 0], "mass": 0.05},
+  {"name": "Pawl", "kind": "hinge", "position": [0.07, 0, 0.02], "axis": [0, -1, 0],
+   "mass": 0.01},
+  {"name": "Lead", "kind": "screw", "position": [0.4, 0, 0], "axis": [0, 0, 1], "pitch": 0.002,
+   "hand": "right", "mass": 0.05}
+ ],
+ "drives": [{"body": "Cam", "type": "angle", "angle": [[0, 0], [1, 1.5]]}],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.1},
+ "solver": {"mode": "tendon"},
+ "tendons": {"cables": [{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+   "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.3]},
+             {"type": "end", "body": "Frame", "point": [0, 0.5, 0.3]}]}],
+  "laws": [
+   {"name": "lift", "body_a": "Cam", "body_b": "Follower", "sense": ">=", "interp": "spline",
+    "profile": [[0, 0], [0.5, 0.002], [1, 0.006], [1.5, 0.01]], "point": [0, 0, 0]},
+   {"name": "click", "body_a": "Wheel", "body_b": "Pawl", "sense": ">=", "interp": "linear",
+    "period": 0.5, "profile": [[0, 0], [0.45, 0.2], [0.5, 0]], "point": [0.03, 0, 0],
+    "mu": 0.2}]}}"#;
+
+/// The path of [`CAMS`]' law `i`.
+fn law_at(i: usize) -> [&'static str; 3] {
+    const I: [&str; 2] = ["0", "1"];
+    ["tendons", "laws", I[i]]
+}
+
+/// [`CAMS`] edited by `edit`, as text.
+fn cams(edit: impl FnOnce(&mut Json)) -> String {
+    let mut d = json::loads(CAMS).unwrap();
+    edit(&mut d);
+    json::dumps(&d, &DumpOptions::compact())
+}
+
+/// [`CAMS`] with law `i`'s `key` set to the JSON text `value`.
+fn cams_set(i: usize, key: &'static str, value: &'static str) -> String {
+    cams(move |d| *at(d, &under(&law_at(i), &[key])) = j(value))
+}
+
+/// Rung Z.2: the two laws read, each typed as written (the cam's spline
+/// and point, the tooth's period, its straight reading and its mu), its
+/// friction its own or, left out, the table's at its point (the cam's
+/// steel on brass) and none without one.
+#[test]
+fn the_cam_and_the_ratchet_pass_with_their_laws_read() {
+    use involve_scene::tendons::{LawInterp, LawSense};
+    let s = Scene::parse(CAMS, None).unwrap();
+    s.validate().unwrap();
+    let t = s.tendons.as_ref().unwrap();
+    let got: Vec<_> = t
+        .laws
+        .iter()
+        .map(|l| {
+            (
+                l.name.as_str(),
+                l.body_a.as_str(),
+                l.body_b.as_str(),
+                l.sense,
+                l.interp,
+                l.period,
+                l.profile.len(),
+                s.law_mu(l),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (
+                "lift",
+                "Cam",
+                "Follower",
+                LawSense::AtLeast,
+                LawInterp::Spline,
+                None,
+                4,
+                0.3
+            ),
+            (
+                "click",
+                "Wheel",
+                "Pawl",
+                LawSense::AtLeast,
+                LawInterp::Linear,
+                Some(0.5),
+                3,
+                0.2
+            )
+        ]
+    );
+    assert!((t.laws[1].span() - 0.5).abs() <= 0.0);
+    assert!((LawSense::AtMost.sign() + 1.0).abs() <= 0.0);
+    // interp left out is linear; "<=" read; the cam without its point has no friction
+    let s = Scene::parse(
+        &cams(|d| {
+            without(at(d, &law_at(1)), "interp");
+            *at(d, &under(&law_at(1), &["sense"])) = j("\"<=\"");
+            without(at(d, &law_at(0)), "point");
+        }),
+        None,
+    )
+    .unwrap();
+    s.validate().unwrap();
+    let t = s.tendons.as_ref().unwrap();
+    assert_eq!(
+        (t.laws[1].interp, t.laws[1].sense),
+        (LawInterp::Linear, LawSense::AtMost)
+    );
+    assert!(s.law_mu(&t.laws[0]).abs() <= 0.0, "no point, no friction");
+    // a period that is the span to its one subtraction's rounding: a table from 0.1 to 0.6
+    // whose span is 0.5 in doubles only to the last bit (0.7 - 0.2 is 0.49999999999999994)
+    let (q0, q1) = (0.2_f64, 0.7_f64);
+    let span = q1 - q0;
+    let shifted = cams(|d| {
+        *at(d, &under(&law_at(1), &["profile"])) = j(&format!(
+            "[[{}, 0], [{}, 0.2], [{}, 0]]",
+            written(q0),
+            written(q0 + 0.45),
+            written(q1)
+        ));
+        *at(d, &under(&law_at(1), &["period"])) = j(&written(0.5));
+    });
+    assert!(
+        (span - 0.5).abs() > 0.0,
+        "the case is one whose span rounds"
+    );
+    Scene::parse(&shifted, None).unwrap().validate().unwrap();
+}
+
+/// Rung Z.2's pass line: a law refused by name, each at its field's path
+/// with the words that say why: fewer than two rows; `q_a` not strictly
+/// increasing; a period that is not the span; unequal ends under a period;
+/// a fixed body; a and b the same body; both coordinates given by drives;
+/// a `mu` without a `point`; an unknown `sense` or `interp`.  And beside
+/// them: a screw, a body not of the scene, a sense left
+/// out, a row of three numbers, a profile that is no list, a name twice and
+/// a field the format does not list.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the table of refusals, one row a case, read down"
+)]
+fn a_law_is_refused_by_name() {
+    let at_l = |i: usize, name: &str, k: &str| format!("tendons.laws[{i}]({name}).{k}");
+    // fewer than two rows: one, and none
+    let msg = refused_text(
+        &cams_set(0, "profile", "[[0, 0]]"),
+        &at_l(0, "lift", "profile"),
+        "a table of two rows or more",
+    );
+    assert!(msg.contains("found 1 row(s)"), "{msg}");
+    refused_text(
+        &cams_set(0, "profile", "[]"),
+        &at_l(0, "lift", "profile"),
+        "a table of two rows or more",
+    );
+    // q_a not strictly increasing: a q_a twice (a drop), and a q_a falling, named at its row
+    let msg = refused_text(
+        &cams_set(
+            0,
+            "profile",
+            "[[0, 0], [0.5, 0.002], [0.5, 0.006], [1.5, 0.01]]",
+        ),
+        "tendons.laws[0](lift).profile[2][0]",
+        "q_a strictly increasing down the table",
+    );
+    assert!(msg.contains("q_a 0.5 after the row before's 0.5"), "{msg}");
+    refused_text(
+        &cams_set(0, "profile", "[[0, 0], [0.5, 0.002], [0.4, 0.006]]"),
+        "tendons.laws[0](lift).profile[2][0]",
+        "q_a strictly increasing",
+    );
+    // a period that is not the span: longer, shorter, and two ulps off a span that is exact (one
+    // is within the subtraction's rounding the rule allows, EPSILON times the larger end)
+    let msg = refused_text(
+        &cams_set(1, "period", "0.6"),
+        &at_l(1, "click", "period"),
+        "a period that is the table's span",
+    );
+    assert!(
+        msg.contains("where the table's span is 0.5 (0 to 0.5)"),
+        "{msg}"
+    );
+    refused_text(
+        &cams_set(1, "period", "0.25"),
+        &at_l(1, "click", "period"),
+        "a period that is the table's span",
+    );
+    let next = written(f64::from_bits(0.5_f64.to_bits() + 2));
+    refused_text(
+        &cams(|d| *at(d, &under(&law_at(1), &["period"])) = j(&next)),
+        &at_l(1, "click", "period"),
+        "a period that is the table's span",
+    );
+    // unequal ends under a period, named at the last row's f
+    let msg = refused_text(
+        &cams_set(1, "profile", "[[0, 0], [0.45, 0.2], [0.5, 0.01]]"),
+        "tendons.laws[1](click).profile[2][1]",
+        "a periodic table that closes, its last row's f its first's",
+    );
+    assert!(
+        msg.contains("f 0.01 at the last row, where the first's is 0"),
+        "{msg}"
+    );
+    // the same table without its period is read: the ends need not meet
+    Scene::parse(
+        &cams(|d| {
+            *at(d, &under(&law_at(1), &["profile"])) = j("[[0, 0], [0.45, 0.2], [0.5, 0.01]]");
+            without(at(d, &law_at(1)), "period");
+        }),
+        None,
+    )
+    .unwrap()
+    .validate()
+    .unwrap();
+    // a fixed body, either side; a screw; a body the scene does not have (a free body is
+    // refused by the tendon mode's own rule before any law is read)
+    let body = "the name of a body with one joint coordinate (a hinge, a driven hinge or a slide)";
+    let msg = refused_text(
+        &cams_set(0, "body_a", "\"Frame\""),
+        &at_l(0, "lift", "body_a"),
+        body,
+    );
+    assert!(
+        msg.contains("\"Frame\", fixed (it has no joint coordinate)"),
+        "{msg}"
+    );
+    refused_text(
+        &cams_set(0, "body_b", "\"Frame\""),
+        &at_l(0, "lift", "body_b"),
+        "fixed (it has no joint coordinate)",
+    );
+    refused_text(
+        &cams_set(0, "body_b", "\"Lead\""),
+        &at_l(0, "lift", "body_b"),
+        "a screw",
+    );
+    refused_text(
+        &cams_set(0, "body_a", "\"Nowhere\""),
+        &at_l(0, "lift", "body_a"),
+        body,
+    );
+    // a and b the same body
+    refused_text(
+        &cams_set(0, "body_b", "\"Cam\""),
+        &at_l(0, "lift", "body_b"),
+        "a body other than body_a (a law is between two bodies' coordinates)",
+    );
+    // both coordinates given by drives: the cam's angle table and a velocity on the follower;
+    // the follower alone given (the cam free) is read
+    let both = cams(|d| {
+        let Json::Array(drives) = at(d, &["drives"]) else {
+            panic!("a list of drives")
+        };
+        drives.push(j(
+            r#"{"body": "Follower", "type": "velocity", "velocity": 0.01}"#,
+        ));
+    });
+    let msg = refused_text(
+        &both,
+        &at_l(0, "lift", "body_b"),
+        "at most one of the two coordinates given by a drive",
+    );
+    assert!(
+        msg.contains("\"Follower\", whose coordinate a drive gives, as it gives body_a Cam's"),
+        "{msg}"
+    );
+    Scene::parse(
+        &cams(|d| {
+            *at(d, &["drives"]) =
+                j(r#"[{"body": "Follower", "type": "velocity", "velocity": 0.01}]"#);
+            *at(d, &["bodies", "1", "kind"]) = j("\"hinge\"");
+        }),
+        None,
+    )
+    .unwrap()
+    .validate()
+    .unwrap();
+    // a mu without a point
+    let msg = refused_text(
+        &cams(|d| without(at(d, &law_at(1)), "point")),
+        &at_l(1, "click", "mu"),
+        "a mu beside a point on body_b",
+    );
+    assert!(msg.contains("0.2 without a point"), "{msg}");
+    // an unknown sense: "both" (a two-sided law is two entries), ">" and left out
+    let sense = "the law's sense, \">=\" or \"<=\" (a two-sided law is two entries)";
+    refused_text(
+        &cams_set(0, "sense", "\"both\""),
+        &at_l(0, "lift", "sense"),
+        sense,
+    );
+    refused_text(
+        &cams_set(0, "sense", "\">\""),
+        &at_l(0, "lift", "sense"),
+        sense,
+    );
+    refused_text(
+        &cams(|d| without(at(d, &law_at(0)), "sense")),
+        &at_l(0, "lift", "sense"),
+        sense,
+    );
+    // an unknown interp, and null
+    let interp = "how the table is read between rows, \"linear\" or \"spline\"";
+    refused_text(
+        &cams_set(0, "interp", "\"cubic\""),
+        &at_l(0, "lift", "interp"),
+        interp,
+    );
+    refused_text(
+        &cams_set(0, "interp", "null"),
+        &at_l(0, "lift", "interp"),
+        "null",
+    );
+    // a row of three numbers, a row that is no list, a profile that is no list
+    refused_text(
+        &cams_set(0, "profile", "[[0, 0, 0], [1, 0.01, 0]]"),
+        "tendons.laws[0](lift).profile[0]",
+        "a row [q_a, f]: two numbers",
+    );
+    refused_text(
+        &cams_set(0, "profile", "[[0, 0], 1]"),
+        "tendons.laws[0](lift).profile[1]",
+        "a row [q_a, f]: two numbers",
+    );
+    refused_text(
+        &cams_set(0, "profile", "{\"0\": 0}"),
+        &at_l(0, "lift", "profile"),
+        "a list of rows [q_a, f], two or more",
+    );
+    // a name twice; a field the format does not list
+    refused_text(
+        &cams_set(1, "name", "\"lift\""),
+        &at_l(1, "lift", "name"),
+        "a name unique among the laws",
+    );
+    refused_text(
+        &cams_set(0, "teeth", "12"),
+        &at_l(0, "lift", "teeth"),
+        "one of law's fields: name, body_a, body_b, profile, sense, period, interp, point, mu",
+    );
+}
+
+/// Rung Z.2: a law's numbers held to their bounds (rule 3), each named at
+/// its field: the rows to `LAW_ROWS` (its upper edge read, one past it
+/// refused), each `q_a` by `body_a`'s joint (`ANGLE` on the cam's hinge,
+/// `LENGTH` on a slide) and each `f` by `body_b`'s, the `point` to `LENGTH`
+/// and the `mu` to `MU`.
+#[test]
+fn a_laws_numbers_are_held_to_their_bounds() {
+    use involve_scene::validate::{ANGLE, LAW_ROWS, LENGTH, MU};
+    // a table of n rows on the cam, q_a 1e-3 apart and f flat (inside every bound)
+    let rows = |n: usize| {
+        let text: Vec<String> = (0..n)
+            .map(|k| {
+                format!(
+                    "[{}, 0]",
+                    written(f64::from(u32::try_from(k).unwrap()) * 1e-3)
+                )
+            })
+            .collect();
+        format!("[{}]", text.join(", "))
+    };
+    let edge = f64_to_usize(LAW_ROWS.hi);
+    let at_edge = cams(|d| *at(d, &under(&law_at(0), &["profile"])) = j(&rows(edge)));
+    Scene::parse(&at_edge, None).unwrap().validate().unwrap();
+    let past = cams(|d| *at(d, &under(&law_at(0), &["profile"])) = j(&rows(edge + 1)));
+    let msg = refused_text(&past, "tendons.laws[0](lift).profile", &LAW_ROWS.expected());
+    assert!(msg.contains(&format!("found {} rows", edge + 1)), "{msg}");
+    // q_a on the cam's hinge: ANGLE; f on the follower's slide: LENGTH
+    let past_angle = written(ANGLE.hi * 2.0);
+    refused_text(
+        &cams(|d| {
+            *at(d, &under(&law_at(0), &["profile"])) =
+                j(&format!("[[0, 0], [{past_angle}, 0.01]]"));
+        }),
+        "tendons.laws[0](lift).profile[1][0]",
+        &ANGLE.expected(),
+    );
+    let past_length = written(LENGTH.hi * 2.0);
+    refused_text(
+        &cams(|d| {
+            *at(d, &under(&law_at(0), &["profile"])) = j(&format!("[[0, 0], [1, {past_length}]]"));
+        }),
+        "tendons.laws[0](lift).profile[1][1]",
+        &LENGTH.expected(),
+    );
+    // the pawl's f on a hinge: ANGLE
+    refused_text(
+        &cams(|d| {
+            *at(d, &under(&law_at(1), &["profile"])) =
+                j(&format!("[[0, 0], [0.45, {past_angle}], [0.5, 0]]"));
+        }),
+        "tendons.laws[1](click).profile[1][1]",
+        &ANGLE.expected(),
+    );
+    // the point and the mu
+    let far = written(LENGTH.hi * 2.0);
+    refused_text(
+        &cams(|d| *at(d, &under(&law_at(1), &["point"])) = j(&format!("[{far}, 0, 0]"))),
+        "tendons.laws[1](click).point[0]",
+        &LENGTH.expected(),
+    );
+    refused_text(
+        &cams(|d| *at(d, &under(&law_at(1), &["mu"])) = j(&written(MU.hi * 2.0))),
+        "tendons.laws[1](click).mu",
+        &MU.expected(),
+    );
+    refused_text(
+        &cams_set(1, "mu", "-0.1"),
+        "tendons.laws[1](click).mu",
+        &MU.expected(),
+    );
+}
+
+/// A bound's count as a length (`LAW_ROWS`' 1024), exact: a small whole
+/// number.
+fn f64_to_usize(x: f64) -> usize {
+    (0..=1 << 20)
+        .find(|n| f64::from(u32::try_from(*n).unwrap()) >= x)
+        .unwrap()
+}

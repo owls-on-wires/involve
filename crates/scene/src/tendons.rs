@@ -117,6 +117,9 @@ pub struct Tendons {
     /// The slots closing a loop of the bodies' tree (rung W.2, 1.13.0):
     /// none when the section has no `slots`.
     pub slots: Vec<TendonSlot>,
+    /// The laws between two joint coordinates (rung Z.2, 1.16.0, the owner's
+    /// ruling 6 (a)): none when the section has no `laws`.
+    pub laws: Vec<TendonLaw>,
     /// The step and its tolerances.
     pub settings: TendonSettings,
 }
@@ -147,6 +150,118 @@ pub struct TendonCoupling {
     pub efficiency: f64,
     /// Its dead band, in b's units (rad, or m on a slide), >= 0 (default 0).
     pub backlash: f64,
+}
+
+/// A law between two joint coordinates (rung Z.2, 1.16.0, goal-v1.16.0's
+/// item 2): `s (q_b - f(q_a)) >= 0`, one-sided, `f` the table `profile`
+/// read linearly between its rows or as the cubic spline through them, a
+/// cam's lift against its angle, a ratchet's pawl against its wheel.  Its
+/// multiplier, the stop's, is the normal force on b (Z.0's derivation,
+/// `.external` rung Z.0 section 3); a law that opens lets the follower
+/// leave its profile.  The reader holds the table's form (two rows or more,
+/// `q_a` strictly increasing, a period that is the span and a table that
+/// closes under it); the bodies' rule is the coupling's.  The tendon mode
+/// refuses a law by name until the step has its rows (rung Z.3).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TendonLaw {
+    /// Its name, unique among the laws.
+    pub name: String,
+    /// The body whose coordinate the table reads (`q_a`): the cam, the
+    /// wheel.
+    pub body_a: String,
+    /// The body whose coordinate the law bounds (`q_b`): the follower, the
+    /// pawl.
+    pub body_b: String,
+    /// The rows (`q_a`, f), `q_a` strictly increasing, two or more: `q_a`
+    /// in a's unit, f in b's (rad on a hinge, m on a slide).
+    pub profile: Vec<[f64; 2]>,
+    /// `q_b >= f(q_a)` or `q_b <= f(q_a)`.
+    pub sense: LawSense,
+    /// The period in `q_a` (the table's span, its ends equal), or none: a
+    /// ratchet's tooth pitch.
+    pub period: Option<f64>,
+    /// How the table is read between its rows (linear by default, the
+    /// owner's ruling 2 (a)).
+    pub interp: LawInterp,
+    /// The contact's point on `body_b`, in its frame (the owner's ruling 4
+    /// (a)): the knife edge, the roller's centre, the pawl's tip; what
+    /// friction, the pressure angle and the drawing read.
+    pub point: Option<[f64; 3]>,
+    /// Its friction coefficient at `point`, when given (refused without a
+    /// `point`); left out, [`crate::Scene::law_mu`] gives the friction
+    /// table's.
+    pub mu: Option<f64>,
+}
+
+impl TendonLaw {
+    /// The table's span, its last row's `q_a` less its first's (> 0: the
+    /// rows are two or more and strictly increasing).
+    #[must_use]
+    pub fn span(&self) -> f64 {
+        match (self.profile.first(), self.profile.last()) {
+            (Some(a), Some(b)) => b[0] - a[0],
+            _ => 0.0,
+        }
+    }
+}
+
+/// A law's sense (rung Z.2): which side of its table the follower keeps.
+/// A two-sided law (a grooved cam) is two entries, one of each (the owner's
+/// ruling 3 (a)), so there is no third.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LawSense {
+    /// `">="`: `q_b >= f(q_a)`, s = +1.
+    AtLeast,
+    /// `"<="`: `q_b <= f(q_a)`, s = -1.
+    AtMost,
+}
+
+/// The senses as the format writes them, in [`LawSense`]'s order.
+pub const LAW_SENSES: [&str; 2] = [">=", "<="];
+
+impl LawSense {
+    /// Its sign s in `g = s (q_b - f(q_a))`.
+    #[must_use]
+    pub fn sign(self) -> f64 {
+        match self {
+            LawSense::AtLeast => 1.0,
+            LawSense::AtMost => -1.0,
+        }
+    }
+
+    /// As the format writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            LawSense::AtLeast => LAW_SENSES[0],
+            LawSense::AtMost => LAW_SENSES[1],
+        }
+    }
+}
+
+/// How a law's table is read between its rows (rung Z.2, the owner's
+/// ruling 2 (a)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LawInterp {
+    /// Straight between rows (the default): f' is each piece's slope.
+    Linear,
+    /// The cubic spline through the rows, C^2 (natural without a period,
+    /// periodic with one): what a lift-off claim needs (Z.0's section 5).
+    Spline,
+}
+
+/// The interpolations as the format writes them, in [`LawInterp`]'s order.
+pub const LAW_INTERPS: [&str; 2] = ["linear", "spline"];
+
+impl LawInterp {
+    /// As the format writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            LawInterp::Linear => LAW_INTERPS[0],
+            LawInterp::Spline => LAW_INTERPS[1],
+        }
+    }
 }
 
 /// A pin (rung W.2, 1.13.0, goal-v1.13.0's item 3): a point of `body_a` and
@@ -2220,6 +2335,239 @@ fn loops(o: &Obj, bodies: &[&str]) -> Result<(Vec<TendonPin>, Vec<TendonSlot>), 
     Ok((pins, slots))
 }
 
+/// The words every refusal of a law's body says it expected (rung Z.2): the
+/// coupling's, a law being a relation between two coordinates as a
+/// coupling is.
+const LAW_BODY: &str = COUPLED_BODY;
+
+/// A law (rung Z.2, 1.16.0): its fields' types; its bodies two of the
+/// scene's, each with one joint coordinate (the coupling's rule), not one
+/// body and not both given by a drive; its `profile` two rows or more of two
+/// numbers, `q_a` strictly increasing; its `sense` and `interp` words of
+/// their two; a `period` the table's span, under which the table closes; a
+/// `mu` only beside a `point`.  The numbers' bounds are the validator's
+/// (rule 3: `LAW_ROWS`, `ANGLE` or `LENGTH` by the joint, `MU`).
+#[expect(
+    clippy::too_many_lines,
+    reason = "one refusal a rule, read down in the order the format page states them"
+)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "a and b are the law's two bodies, as its fields body_a and body_b name them; q and \
+              f a row's two columns, as the format writes them"
+)]
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison fails NaN too (the finite rule names it later, but the reader \
+              refuses no less)"
+)]
+fn law(v: &Json, path: Path, all: &[Body], drives: &[Drive]) -> Result<TendonLaw, SceneError> {
+    let o = Obj::of(
+        v,
+        path,
+        "a law {name, body_a, body_b, profile, sense, period, interp, point, mu}",
+    )?;
+    listed(&o, "tendons.laws[]", "law")?;
+    let name = o.string("name")?;
+    let body = |key: &str| -> Result<&Body, SceneError> {
+        let b = match o.get(key) {
+            Some(Json::Str(n)) => all.iter().find(|b| &b.name == n),
+            None => return Err(SceneError::missing(&o.at(key), LAW_BODY)),
+            Some(_) => None,
+        };
+        let Some(b) = b else {
+            return Err(SceneError::value(
+                &o.at(key),
+                o.get(key).unwrap_or(&Json::Null),
+                LAW_BODY,
+            ));
+        };
+        coordinate(b)
+            .map_err(|why| SceneError::new(&o.at(key), format!("{:?}, {why}", b.name), LAW_BODY))?;
+        Ok(b)
+    };
+    let a = body("body_a")?;
+    let b = body("body_b")?;
+    if a.name == b.name {
+        return Err(SceneError::new(
+            &o.at("body_b"),
+            format!("{:?}, body_a's too", b.name),
+            "a body other than body_a (a law is between two bodies' coordinates)",
+        ));
+    }
+    // both coordinates given: the row would have no free coordinate to hold, as a coupling's
+    // (rung U.0 section 11 item 9), and a table the drives break could not be held
+    let given = |x: &Body| {
+        drives
+            .iter()
+            .any(|d| d.body == x.name && matches!(d.kind, DriveKind::Angle | DriveKind::Velocity))
+    };
+    if given(a) && given(b) {
+        return Err(SceneError::new(
+            &o.at("body_b"),
+            format!(
+                "{:?}, whose coordinate a drive gives, as it gives body_a {}'s",
+                b.name, a.name
+            ),
+            "at most one of the two coordinates given by a drive (an angle table or a \
+             velocity): with both given the law holds nothing",
+        ));
+    }
+    let rows = match o.get("profile") {
+        None => {
+            return Err(SceneError::missing(
+                &o.at("profile"),
+                "the law's table, rows [q_a, f], two or more",
+            ));
+        }
+        Some(Json::Array(rows)) => rows,
+        Some(x) => {
+            return Err(SceneError::value(
+                &o.at("profile"),
+                x,
+                "a list of rows [q_a, f], two or more",
+            ));
+        }
+    };
+    let mut profile: Vec<[f64; 2]> = Vec::with_capacity(rows.len());
+    for (i, r) in rows.iter().enumerate() {
+        let p = o.at("profile").item(i, None);
+        let x = nums(r, &p, Some(2), "a row [q_a, f]: two numbers")?;
+        let (q, f) = (x[0], x[1]);
+        if let Some(prev) = profile.last()
+            && !(q > prev[0])
+        {
+            return Err(SceneError::new(
+                &p.item(0, None),
+                format!("q_a {q} after the row before's {}", prev[0]),
+                "q_a strictly increasing down the table (a q_a twice is a drop the law cannot \
+                 hold: write a face as rows of finite slope)",
+            ));
+        }
+        profile.push([q, f]);
+    }
+    if profile.len() < 2 {
+        return Err(SceneError::new(
+            &o.at("profile"),
+            format!("{} row(s)", profile.len()),
+            "a table of two rows or more (a span to read between)",
+        ));
+    }
+    let sense = match o.get("sense") {
+        Some(Json::Str(w)) if w == LAW_SENSES[0] => LawSense::AtLeast,
+        Some(Json::Str(w)) if w == LAW_SENSES[1] => LawSense::AtMost,
+        None => {
+            return Err(SceneError::missing(
+                &o.at("sense"),
+                format!(
+                    "the law's sense, {:?} or {:?} (a two-sided law is two entries)",
+                    LAW_SENSES[0], LAW_SENSES[1]
+                ),
+            ));
+        }
+        Some(x) => {
+            return Err(SceneError::value(
+                &o.at("sense"),
+                x,
+                format!(
+                    "the law's sense, {:?} or {:?} (a two-sided law is two entries)",
+                    LAW_SENSES[0], LAW_SENSES[1]
+                ),
+            ));
+        }
+    };
+    let interp = match o.strict("interp")? {
+        None => LawInterp::Linear,
+        Some(Json::Str(w)) if w == LAW_INTERPS[0] => LawInterp::Linear,
+        Some(Json::Str(w)) if w == LAW_INTERPS[1] => LawInterp::Spline,
+        Some(x) => {
+            return Err(SceneError::value(
+                &o.at("interp"),
+                x,
+                format!(
+                    "how the table is read between rows, {:?} or {:?}",
+                    LAW_INTERPS[0], LAW_INTERPS[1]
+                ),
+            ));
+        }
+    };
+    let period = o.f64_strict("period")?;
+    let (first, last) = (profile[0], profile[profile.len() - 1]);
+    if let Some(p) = period {
+        // the span to the rounding of its one subtraction, at most EPSILON times the larger end
+        // (the result is under twice it, and rounds by half an ulp of itself): a period written
+        // as the span is read whatever the table's first q_a, and one further off is refused
+        let span = last[0] - first[0];
+        let ulp = f64::EPSILON * first[0].abs().max(last[0].abs());
+        if !((p - span).abs() <= ulp) {
+            return Err(SceneError::new(
+                &o.at("period"),
+                format!(
+                    "{p}, where the table's span is {span} ({} to {})",
+                    first[0], last[0]
+                ),
+                "a period that is the table's span, its last row's q_a less its first's (a \
+                 periodic table is one period)",
+            ));
+        }
+        if !((last[1] - first[1]).abs() <= 0.0) {
+            let n = profile.len() - 1;
+            return Err(SceneError::new(
+                &o.at("profile").item(n, None).item(1, None),
+                format!(
+                    "f {} at the last row, where the first's is {}",
+                    last[1], first[1]
+                ),
+                "a periodic table that closes, its last row's f its first's (a jump at the \
+                 wrap is a drop the law cannot hold: write a face as rows of finite slope)",
+            ));
+        }
+    }
+    let point = match o.strict("point")? {
+        None => None,
+        Some(_) => Some(o.vec3("point")?),
+    };
+    let mu = o.f64_strict("mu")?;
+    if mu.is_some() && point.is_none() {
+        return Err(SceneError::new(
+            &o.at("mu"),
+            format!("{} without a point", mu.unwrap_or(0.0)),
+            "a mu beside a point on body_b (friction acts where the two touch, at the point)",
+        ));
+    }
+    Ok(TendonLaw {
+        name,
+        body_a: a.name.clone(),
+        body_b: b.name.clone(),
+        profile,
+        sense,
+        period,
+        interp,
+        point,
+        mu,
+    })
+}
+
+/// The laws (rung Z.2, 1.16.0): each read, its name one of its own (a later
+/// rung's outputs and events name a law by it).
+fn laws(o: &Obj, all: &[Body], drives: &[Drive]) -> Result<Vec<TendonLaw>, SceneError> {
+    let laws: Vec<TendonLaw> = o
+        .list("laws", "laws")?
+        .into_iter()
+        .map(|(p, x)| law(x, p, all, drives))
+        .collect::<Result<_, _>>()?;
+    for (i, x) in laws.iter().enumerate() {
+        if laws[..i].iter().any(|y| y.name == x.name) {
+            return Err(SceneError::new(
+                &o.at("laws").item(i, Some(&x.name)).key("name"),
+                format!("{:?}, a second time", x.name),
+                "a name unique among the laws",
+            ));
+        }
+    }
+    Ok(laws)
+}
+
 /// An optional number of a spring that must be > 0 (its travel's ends,
 /// rung E.3; its sizes, rung F.3): absent `None`, null refused
 /// ([`Obj::strict`]), not > 0 (NaN included) refused saying `what`.
@@ -2262,7 +2610,7 @@ pub fn parse_tendons(
     let o = Obj::of(
         v,
         path.clone(),
-        "the tendons section {cables, joints, springs, couplings, pins, slots, settings}",
+        "the tendons section {cables, joints, springs, couplings, pins, slots, laws, settings}",
     )?;
     listed(&o, "tendons", "tendons section")?;
     if !o.get("cables").is_some_and(Json::truthy) {
@@ -2358,6 +2706,8 @@ pub fn parse_tendons(
         couplings,
         pins,
         slots,
+        // the laws (rung Z.2, 1.16.0), read after the settings
+        laws: laws(&o, all, drives)?,
         settings,
     })
 }

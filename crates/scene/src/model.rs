@@ -1159,6 +1159,22 @@ impl Scene {
         self.bodies.iter().find(|b| b.name == name)
     }
 
+    /// A law's friction coefficient (rung Z.2, 1.16.0): 0 without a `point`
+    /// (the owner's ruling 4 (a) puts friction at the point, and the reader
+    /// refuses a `mu` without one); else its `mu` when given, and the
+    /// friction table's for its two bodies' materials when not, as a
+    /// contact's ([`Scene::contact_mu`]).
+    #[must_use]
+    pub fn law_mu(&self, l: &crate::tendons::TendonLaw) -> f64 {
+        if l.point.is_none() {
+            return 0.0;
+        }
+        l.mu.unwrap_or_else(|| match (self.body(&l.body_a), self.body(&l.body_b)) {
+            (Some(a), Some(b)) => self.mu(&a.material, &b.material),
+            _ => 0.0,
+        })
+    }
+
     /// A contact's friction coefficient (rung Y.2; Y.0's section 11): its
     /// `mu` when given, else the friction table's for its two bodies'
     /// materials ([`Scene::mu`], 0 when the table has none); 0 for a body

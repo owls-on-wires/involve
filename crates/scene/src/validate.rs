@@ -515,21 +515,21 @@ pub const GUIDE: Limit = lim(
 /// each refusal has its test (this crate's `tests/`, the V.3 record).
 pub const RULES: &[&str] = &[
     // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5,
-    // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9, X.2 to 10, Y.2 to 11); a test below holds this line
-    // to it, so a version added to READ_VERSIONS fails it here
-    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 or 11;",
+    // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9, X.2 to 10, Y.2 to 11, Z.2 to 12); a test below holds
+    // this line to it, so a version added to READ_VERSIONS fails it here
+    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 or 12;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
      (or a float with no fraction), a vector three numbers, a quaternion four;",
     "`bodies[]`, `cables[]`, `drives[]`, `scenario` (and its contacts), `solver` and \
-     `tendons` (the section, its cables, their nodes, its joints, its springs, its couplings, its pins, its slots and \
+     `tendons` (the section, its cables, their nodes, its joints, its springs, its couplings, its pins, its slots, its laws and \
      its settings) hold only the fields this page \
      lists for them (any other is refused, naming the fields they have); elsewhere a field \
      the format does not read is kept as written and not read;",
     "there is at least one body, and the bodies' names are unique, as are the cables' (each \
      list), the tendon joints' bodies (one entry a body), the springs' names, the \
-     couplings' names and the names of the pins and the slots (one list);",
+     couplings' names, the names of the pins and the slots (one list) and the laws' names;",
     "every body a node, a joint (`body` and `parent`), a drive, a load or a stop names is a \
      body of the scene, and a stop's `face_a` and `face_b` are `face` guides of its bodies;",
     "a body's `parent` is another body of the scene, and its chain of parents ends at the \
@@ -596,6 +596,17 @@ pub const RULES: &[&str] = &[
      point on a face, a cylinder on a face, a cylinder in a bore, an edge on a face; a bore \
      is a full turn, its axis and its cylinder's parallel at the scene's pose within \
      AXES_PARALLEL, and its radius over the cylinder's by CLEARANCE;",
+    // rung Z.2 (1.16.0)
+    "a law's `body_a` and `body_b` are two bodies of the scene, each a `hinge`, a `driven` \
+     hinge or a `slide` (not `fixed`, `free` or a `screw`), not both given by a drive's angle \
+     table or velocity; its `profile` has two rows or more and at most LAW_ROWS, each two \
+     numbers [q_a, f], `q_a` strictly increasing, each `q_a` held to ANGLE on a hinge \
+     `body_a` and to LENGTH on a slide, each `f` by `body_b`'s joint the same way; its \
+     `sense` is \">=\" or \"<=\" and its `interp`, when given, \"linear\" or \"spline\"; its \
+     `period`, when given, is the table's span (its last row's `q_a` less its first's, to \
+     the rounding of that subtraction) and the table closes under it (its last row's `f` \
+     its first's); its `point` is held to LENGTH, and a `mu` (held to MU) is given only \
+     beside a `point`;",
     "a `color` (a body's, a tendon cable's, a spring's) is a string `\"#rrggbb\"`: a `#` and \
      six hexadecimal digits;",
     "a joint's `noback` is true, 1 or -1; its `duty_cap` rows have increasing angles and caps \
@@ -673,6 +684,7 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("JOINT_PRELOAD", JOINT_PRELOAD),
     ("AXES_PARALLEL", AXES_PARALLEL),
     ("CLEARANCE", CLEARANCE),
+    ("LAW_ROWS", LAW_ROWS),
 ];
 
 type R = Result<(), SceneError>;
@@ -1595,6 +1607,49 @@ impl Scene {
         if let Some(t) = &self.tendons {
             Self::tendon_ranges(root, t)?;
             self.joint_spring_ranges(&root.key("tendons"), t)?;
+            self.law_ranges(&root.key("tendons"), t)?;
+        }
+        Ok(())
+    }
+
+    /// Rule 3 for the laws (rung Z.2, 1.16.0): the table's rows
+    /// [`LAW_ROWS`], each `q_a` in `body_a`'s joint unit and each `f` in
+    /// `body_b`'s ([`ANGLE`] on a hinge or a driven hinge, [`LENGTH`] on a
+    /// slide), the `period` in `body_a`'s, the `point` [`LENGTH`] and the
+    /// `mu` [`MU`].
+    fn law_ranges(&self, tp: &Path, t: &crate::tendons::Tendons) -> R {
+        let unit = |body: &str| {
+            if self
+                .body(body)
+                .is_some_and(|b| matches!(b.kind, Kind::Hinge | Kind::Driven))
+            {
+                &ANGLE
+            } else {
+                &LENGTH
+            }
+        };
+        for (i, x) in t.laws.iter().enumerate() {
+            let p = tp.key("laws").item(i, Some(&x.name));
+            // a count as LAW_ROWS compares it (exact: a list's length is far under 2^32)
+            let rows = u32::try_from(x.profile.len()).map_or(f64::INFINITY, f64::from);
+            if !LAW_ROWS.admits(rows) {
+                return Err(SceneError::new(
+                    &p.key("profile"),
+                    format!("{} rows", x.profile.len()),
+                    LAW_ROWS.expected(),
+                ));
+            }
+            let (ua, ub) = (unit(&x.body_a), unit(&x.body_b));
+            for (k, r) in x.profile.iter().enumerate() {
+                let rp = p.key("profile").item(k, None);
+                check(&rp.item(0, None), r[0], ua)?;
+                check(&rp.item(1, None), r[1], ub)?;
+            }
+            check_opt(&p.key("period"), x.period, ua)?;
+            if let Some(pt) = x.point {
+                check_each(&p.key("point"), &pt, &LENGTH)?;
+            }
+            check_opt(&p.key("mu"), x.mu, &MU)?;
         }
         Ok(())
     }
@@ -1967,6 +2022,24 @@ pub const PINS: Limit = lim(
     "each loop adds about four unknowns to the step's dense LU, whose cost is cubic: at the \
      test scenes' largest step (85 unknowns) four loops keep the factor under twice its \
      cost (five cost 1.87 times, six 2.07); a four-bar is one loop, a two-stage scissor two",
+);
+/// The rows a law's table may have (rung Z.2, 1.16.0): two at least (a span
+/// to read between; the reader refuses fewer by its own words first), and
+/// at most 1024.  A cam is tabulated at a degree or finer (Norton's s v a j
+/// tables): one row a degree over a full turn is 361 rows and two a degree
+/// 721, inside; three a degree, 1081, is past it.  A spline's moments are
+/// solved once, at the model's start (Z.0's derivation, section 5): a dense
+/// solve of 1024 rows is 1024^3 / 3 = 3.6e8 multiply-adds, a fraction of a
+/// second, once.
+pub const LAW_ROWS: Limit = lim(
+    "a law's table's rows",
+    "",
+    2.0,
+    false,
+    1024.0,
+    "a table at a degree a row over a full turn is 361 rows and at half a degree 721; a \
+     spline's moments are solved once at the model's start, a dense solve of 1024 rows a \
+     fraction of a second",
 );
 /// A screw's pitch, its travel a turn (m; rung X.2, 1.14.0).  Its turn per
 /// travel, 2 pi / pitch, enters the screw's generalised mass squared (m + I

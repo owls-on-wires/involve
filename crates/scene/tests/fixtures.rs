@@ -270,8 +270,8 @@ fn malformed_documents() {
     let p = dir.join("bad.json");
     // (the version past the newest read: 7 until rung K.2 made 7 the runner's, 8 until rung U.2
     // made 8 the coupling's, 9 until rung W.2 made 9 the loop's, 10 until rung X.2 made 10 the
-    // screw's, 11 until rung Y.2 made 11 the contact's)
-    let past = involve_scene::CONTACT_SCENE_VERSION + 1;
+    // screw's, 11 until rung Y.2 made 11 the contact's, 12 until rung Z.2 made 12 the law's)
+    let past = involve_scene::LAW_SCENE_VERSION + 1;
     std::fs::write(&p, format!("{{\"involve_scene\": {past}}}")).unwrap();
     let e = Scene::load(&p).unwrap_err();
     assert_eq!(e.file.as_deref(), Some(p.display().to_string().as_str()));
@@ -764,7 +764,7 @@ fn misspelled_tendon_fields_are_refused_by_name() {
         |d| *at(d, &["tendons", "cable"]) = j("[]"),
         "tendons.cable",
         "one of tendons section's fields: cables, joints, springs, couplings, pins, slots, \
-         settings",
+         laws, settings",
     );
 }
 
@@ -959,6 +959,35 @@ fn contacted_skipped(s: &Scene, p: &std::path::Path) -> bool {
         j(&s.to_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::CONTACT_SCENE_VERSION)),
         "{}: a scene with a contact written as the contact's version",
+        p.display()
+    );
+    true
+}
+
+/// A scene with a law (rung Z.2's field; rung Z.1's ladder cases the first
+/// committed in its fields): its `tendons` gives `laws`, not null (an empty
+/// list raises the version as one law does).
+fn lawed(s: &Scene) -> bool {
+    s.doc()
+        .get("tendons")
+        .and_then(|t| t.get("laws"))
+        .is_some_and(|c| !matches!(c, Json::Null))
+}
+
+/// Rung Z.2's skip in the walks of the rungs before it, as
+/// [`contacted_skipped`] is rung Y.2's: a scene with a law is written as the
+/// law's version (its own walk,
+/// `laws_leave_every_scene_before_them_byte_identical`, holds the rest).
+/// Until rung Z.2 the reader refused such a scene, and each walk skipped it
+/// at its parse; this skip keeps the walks over the same scenes.
+fn lawed_skipped(s: &Scene, p: &std::path::Path) -> bool {
+    if !lawed(s) {
+        return false;
+    }
+    assert_eq!(
+        j(&s.to_json()).get("involve_scene"),
+        Some(&Json::Int(involve_scene::LAW_SCENE_VERSION)),
+        "{}: a scene with a law written as the law's version",
         p.display()
     );
     true
@@ -1383,7 +1412,7 @@ fn a_size_or_a_colour_raises_the_version_written() {
     assert!(
         READ_VERSIONS
             .iter()
-            .all(|v| *v <= involve_scene::CONTACT_SCENE_VERSION)
+            .all(|v| *v <= involve_scene::LAW_SCENE_VERSION)
     );
     let version = |doc: &Json| {
         let s = read_valid(doc).unwrap();
@@ -1477,7 +1506,8 @@ fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        if contacted_skipped(&s, &p)
+        if lawed_skipped(&s, &p)
+            || contacted_skipped(&s, &p)
             || screwed_skipped(&s, &p)
             || looped_skipped(&s, &p)
             || coupled_skipped(&s, &p)
@@ -1842,8 +1872,8 @@ fn a_twist_raises_the_version_written() {
     // the version past the newest read (the twist's until rung K.2 added the runner's) is
     // refused by its number, naming the versions read
     // (past the newest read: the coupling's since rung U.2, the loop's since rung W.2, the screw's
-    // since rung X.2, the contact's since rung Y.2)
-    let past = involve_scene::CONTACT_SCENE_VERSION + 1;
+    // since rung X.2, the contact's since rung Y.2, the law's since rung Z.2)
+    let past = involve_scene::LAW_SCENE_VERSION + 1;
     let mut next = d.clone();
     *at(&mut next, &["involve_scene"]) = Json::Int(past);
     let err = read_valid(&next).unwrap_err().to_string();
@@ -1912,7 +1942,8 @@ fn twists_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        if contacted_skipped(&s, &p)
+        if lawed_skipped(&s, &p)
+            || contacted_skipped(&s, &p)
             || screwed_skipped(&s, &p)
             || looped_skipped(&s, &p)
             || coupled_skipped(&s, &p)
@@ -2001,9 +2032,10 @@ fn a_runner_raises_the_version_written() {
     // the newest read was this one until rung U.2 added the coupling's, the one after it (and
     // rung W.2 the loop's after that)
     assert!(READ_VERSIONS.contains(&RUNNER_SCENE_VERSION));
+    // (the newest read the law's since rung Z.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::CONTACT_SCENE_VERSION)
+        Some(&involve_scene::LAW_SCENE_VERSION)
     );
     let cables = |d: &Json| d.get("tendons").and_then(|t| t.get("cables")).cloned();
     let written = |doc: &Json| {
@@ -2121,7 +2153,8 @@ fn runners_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        if contacted_skipped(&s, &p)
+        if lawed_skipped(&s, &p)
+            || contacted_skipped(&s, &p)
             || screwed_skipped(&s, &p)
             || looped_skipped(&s, &p)
             || coupled_skipped(&s, &p)
@@ -2229,9 +2262,10 @@ fn a_coupling_raises_the_version_written() {
     assert_eq!(COUPLING_SCENE_VERSION, RUNNER_SCENE_VERSION + 1);
     // the newest read until rung W.2 added the loop's, the one after it (and rung X.2 the
     // screw's after that)
+    // (the newest read the law's since rung Z.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::CONTACT_SCENE_VERSION)
+        Some(&involve_scene::LAW_SCENE_VERSION)
     );
     let couplings = |d: &Json| d.get("tendons").and_then(|t| t.get("couplings")).cloned();
     let written = |doc: &Json| {
@@ -2369,7 +2403,11 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
         let written = s.to_json();
         // rung W.2: a scene with a pin or a slot (the closed loop's five ladder cases, read since
         // then) is written as the loop's version, held by its own walk
-        if contacted_skipped(&s, &p) || screwed_skipped(&s, &p) || looped_skipped(&s, &p) {
+        if lawed_skipped(&s, &p)
+            || contacted_skipped(&s, &p)
+            || screwed_skipped(&s, &p)
+            || looped_skipped(&s, &p)
+        {
             continue;
         }
         if coupled(&s) {
@@ -2499,9 +2537,10 @@ fn a_loop_raises_the_version_written() {
     // the newest read until rung X.2 added the screw's, the one after it (and rung Y.2 the
     // contact's after that)
     assert!(READ_VERSIONS.contains(&(LOOP_SCENE_VERSION + 1)));
+    // (the newest read the law's since rung Z.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::CONTACT_SCENE_VERSION)
+        Some(&involve_scene::LAW_SCENE_VERSION)
     );
     let loops = |d: &Json| {
         let t = d.get("tendons");
@@ -2654,7 +2693,7 @@ fn loops_leave_every_scene_before_them_byte_identical() {
         };
         // rung X.2's screws and joint springs: written as their own version, held by their walk
         // (and rung Y.2's contacts, by theirs)
-        if contacted_skipped(&s, &p) || screwed_skipped(&s, &p) {
+        if lawed_skipped(&s, &p) || contacted_skipped(&s, &p) || screwed_skipped(&s, &p) {
             continue;
         }
         let written = s.to_json();
@@ -2815,9 +2854,10 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
     assert_eq!(SCREW_SCENE_VERSION, LOOP_SCENE_VERSION + 1);
     // the newest read until rung Y.2 added the contact's, the one after it
     assert!(READ_VERSIONS.contains(&SCREW_SCENE_VERSION));
+    // (the newest read the law's since rung Z.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::CONTACT_SCENE_VERSION)
+        Some(&involve_scene::LAW_SCENE_VERSION)
     );
     let parts = |d: &Json| {
         (
@@ -2973,7 +3013,7 @@ fn screws_leave_every_scene_before_them_byte_identical() {
             continue;
         };
         // rung Y.2's contacts: written as their own version, held by their walk
-        if contacted_skipped(&s, &p) {
+        if lawed_skipped(&s, &p) || contacted_skipped(&s, &p) {
             continue;
         }
         let written = s.to_json();
@@ -3100,7 +3140,11 @@ fn contact_folders(dir: &str) -> Vec<String> {
 fn a_contact_raises_the_version_written() {
     use involve_scene::{CONTACT_SCENE_VERSION, READ_VERSIONS, SCREW_SCENE_VERSION};
     assert_eq!(CONTACT_SCENE_VERSION, SCREW_SCENE_VERSION + 1);
-    assert_eq!(READ_VERSIONS.iter().max(), Some(&CONTACT_SCENE_VERSION));
+    // (the newest read the law's since rung Z.2)
+    assert_eq!(
+        READ_VERSIONS.iter().max(),
+        Some(&involve_scene::LAW_SCENE_VERSION)
+    );
     let contacts = |d: &Json| d.get("scenario").and_then(|x| x.get("contacts")).cloned();
     let written = |doc: &Json, name: &str| {
         let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -3253,6 +3297,10 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
+        // rung Z.2's laws: written as their own version, held by their walk
+        if lawed_skipped(&s, &p) {
+            continue;
+        }
         let written = s.to_json();
         if contacted(&s) {
             assert_eq!(
@@ -3308,6 +3356,291 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
     contact_scenes.extend(contact_folders("docs/examples"));
     contact_scenes.sort();
     assert_eq!(with, contact_scenes, "the scenes with a contact");
+    assert!(
+        own >= 58 && n > own,
+        "{n} scenes, {own} in the written form"
+    );
+}
+
+/// The ladder folders whose `scene.json` gives `tendons.laws` (rung Z.1's
+/// five law cases), read from the folders, not typed.
+fn law_cases() -> Vec<String> {
+    law_folders("tests/ladders")
+}
+
+/// The folders under `dir` (from the repository's root) whose `scene.json`
+/// gives `tendons.laws` (rung Z.2).
+fn law_folders(dir: &str) -> Vec<String> {
+    let root = involve_testkit::repo_root().join(dir);
+    let mut out: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            std::fs::read_to_string(e.path().join("scene.json"))
+                .ok()
+                .and_then(|t| json::loads(&t).ok())
+                .is_some_and(|d| d.get("tendons").and_then(|x| x.get("laws")).is_some())
+        })
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .collect();
+    out.sort();
+    out
+}
+
+/// Rung Z.2 raised the version with its field, as rungs E.3 to Y.2 did: a
+/// scene with a law (rung Z.1's five ladder cases, which state 3) is written
+/// as `LAW_SCENE_VERSION`, the one after `CONTACT_SCENE_VERSION`, whatever
+/// version it states, and reads back as itself, its laws as written key for
+/// key and typed as written; an empty `laws` list raises it as one law
+/// does; without the key, the version of before (the screw's for the
+/// clicks, whose pawl's spring is a joint spring; the spring's or the
+/// tendon section's for the other four).
+#[test]
+fn a_law_raises_the_version_written() {
+    use involve_scene::tendons::{LawInterp, LawSense};
+    use involve_scene::{CONTACT_SCENE_VERSION, LAW_SCENE_VERSION, READ_VERSIONS};
+    assert_eq!(LAW_SCENE_VERSION, CONTACT_SCENE_VERSION + 1);
+    assert_eq!(READ_VERSIONS.iter().max(), Some(&LAW_SCENE_VERSION));
+    let laws = |d: &Json| d.get("tendons").and_then(|x| x.get("laws")).cloned();
+    let written = |doc: &Json, name: &str| {
+        let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let w = s.to_json();
+        let again = Scene::parse(&w, None).unwrap();
+        assert_eq!(again.to_json(), w, "{name}: a fixed point");
+        assert_eq!(again.tendons, s.tendons, "{name}");
+        match j(&w).get("involve_scene") {
+            Some(Json::Int(v)) => *v,
+            x => panic!("{x:?}"),
+        }
+    };
+    let cases = law_cases();
+    assert_eq!(
+        cases,
+        [
+            "cam_lift",
+            "cam_liftoff",
+            "law_wedge",
+            "ratchet_clicks",
+            "ratchet_hold"
+        ],
+        "rung Z.1's five"
+    );
+    for name in &cases {
+        let d = ladder_doc(name);
+        for v in READ_VERSIONS {
+            let mut e = d.clone();
+            *at(&mut e, &["involve_scene"]) = Json::Int(v);
+            assert_eq!(written(&e, name), LAW_SCENE_VERSION, "{name}, stated {v}");
+        }
+        let s = read_valid(&d).unwrap();
+        assert_eq!(
+            laws(&j(&s.to_json())),
+            laws(&d),
+            "{name}: the laws as written"
+        );
+        let mut empty = d.clone();
+        *at(&mut empty, &["tendons", "laws"]) = j("[]");
+        assert_eq!(written(&empty, name), LAW_SCENE_VERSION, "{name}: []");
+        let mut none = d.clone();
+        remove(&mut none, &["tendons", "laws"]);
+        let s = read_valid(&none).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let before = if screwed(&s) {
+            involve_scene::SCREW_SCENE_VERSION
+        } else {
+            version_before_twists(&s)
+        };
+        let w = s.to_json();
+        assert_eq!(
+            j(&w).get("involve_scene"),
+            Some(&Json::Int(before)),
+            "{name} without its laws"
+        );
+        assert!(!w.contains("\"laws\""), "{name}");
+    }
+    // typed as written: the cam's spline, its point given and no period; the ratchet's tooth,
+    // periodic and straight; the wedge's mu
+    let s = read_valid(&ladder_doc("cam_lift")).unwrap();
+    let l = &s.tendons.as_ref().unwrap().laws[0];
+    assert_eq!(
+        (
+            l.name.as_str(),
+            l.body_a.as_str(),
+            l.body_b.as_str(),
+            l.sense,
+            l.interp,
+            l.period,
+            l.point,
+            l.mu,
+            l.profile.len()
+        ),
+        (
+            "profile",
+            "Cam",
+            "Follower",
+            LawSense::AtLeast,
+            LawInterp::Spline,
+            None,
+            Some([0.0, 0.0, 0.0]),
+            None,
+            9
+        )
+    );
+    let s = read_valid(&ladder_doc("ratchet_hold")).unwrap();
+    for l in &s.tendons.as_ref().unwrap().laws {
+        assert_eq!(l.interp, LawInterp::Linear, "{}: linear by default", l.name);
+        assert!(
+            l.period.is_some_and(|p| (p - l.span()).abs() <= 0.0),
+            "{}: its period its span",
+            l.name
+        );
+    }
+    let s = read_valid(&ladder_doc("law_wedge")).unwrap();
+    let l = &s.tendons.as_ref().unwrap().laws[0];
+    assert!((s.law_mu(l) - 0.2).abs() <= 0.0, "the wedge's own mu");
+}
+
+/// A law's `mu` left out is the friction table's for its two bodies'
+/// materials, as a contact's is, when it has a `point`; without a `point`
+/// it has no friction, whatever the table says (the owner's ruling 4 (a):
+/// friction acts at the point).
+#[test]
+fn a_laws_mu_left_out_is_the_tables_at_its_point() {
+    let mut d = ladder_doc("law_wedge");
+    remove(&mut d, &["tendons", "laws", "0", "mu"]);
+    let mu = |d: &Json| {
+        let s = read_valid(d).unwrap();
+        s.law_mu(&s.tendons.as_ref().unwrap().laws[0])
+    };
+    assert!(mu(&d).abs() <= 0.0, "none");
+    let names: Vec<String> = match d.get("bodies") {
+        Some(Json::Array(bs)) => bs
+            .iter()
+            .map(|b| match b.get("name") {
+                Some(Json::Str(n)) => n.clone(),
+                x => panic!("{x:?}"),
+            })
+            .collect(),
+        x => panic!("{x:?}"),
+    };
+    let index = |n: &str| names.iter().position(|x| x == n).unwrap().to_string();
+    *at(&mut d, &["bodies", &index("Wedge"), "material"]) = j("\"steel\"");
+    *at(&mut d, &["bodies", &index("Follower"), "material"]) = j("\"brass\"");
+    *at(&mut d, &["friction"]) = j(r#"[["brass", "steel", 0.35]]"#);
+    assert!(
+        (mu(&d) - 0.35).abs() <= 0.0,
+        "the table's, the pair given the other way round"
+    );
+    remove(&mut d, &["tendons", "laws", "0", "point"]);
+    assert!(mu(&d).abs() <= 0.0, "no point, no friction");
+}
+
+/// Rung Z.2's field leaves every scene before it as it was (ground rule
+/// 2): every smoke, golden, ladder and docs scene, and in the full tier
+/// every scene of the reference set, that has no law is written as a fixed
+/// point with no `laws` in its tendons, and as the version 1.15.0 wrote it
+/// (the contact's with a contact, the screw's with a screw or a joint
+/// spring, the loop's with a pin or a slot, the coupling's with a coupling,
+/// the runner's with a runner or a `bears_on`, the twist's with a twist,
+/// else 1.8.0's); each one whose file is Involve's written form (the golden
+/// runs, the smoke subset) is written back to its own bytes.  The scenes
+/// with one are rung Z.1's five ladder cases, written as the law's version.
+/// The digest of every written form without a law is printed: the same at
+/// this rung's parent, where the reader refused the five and the walk
+/// skipped them at their parse (this rung's report).
+#[test]
+fn laws_leave_every_scene_before_them_byte_identical() {
+    let root = involve_testkit::repo_root();
+    let mut dirs = vec![
+        root.join("tests/golden"),
+        root.join("tests/smoke"),
+        root.join("tests/ladders"),
+        root.join("docs/examples"),
+    ];
+    if let Some(r) = involve_testkit::reference("every reference scene written as before") {
+        dirs.push(r);
+    }
+    let (mut n, mut own) = (0, 0);
+    let mut with = Vec::new();
+    let mut all = involve_testkit::Sha256::default();
+    for p in dirs.iter().flat_map(|d| scenes_under(d)) {
+        let text = std::fs::read_to_string(&p).unwrap();
+        let Ok(doc) = json::loads(&text) else {
+            continue;
+        };
+        if !matches!(doc.get("bodies"), Some(Json::Array(_))) {
+            continue;
+        }
+        let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
+            continue;
+        };
+        let written = s.to_json();
+        if lawed(&s) {
+            assert_eq!(
+                j(&written).get("involve_scene"),
+                Some(&Json::Int(involve_scene::LAW_SCENE_VERSION)),
+                "{}",
+                p.display()
+            );
+            with.push(case_of(&p));
+            continue;
+        }
+        let again = Scene::parse(&written, None).unwrap();
+        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert!(
+            s.tendons.as_ref().is_none_or(|t| t.laws.is_empty()),
+            "{}",
+            p.display()
+        );
+        let w = j(&written);
+        assert!(
+            w.get("tendons").is_none_or(|x| x.get("laws").is_none()),
+            "{}: tendons written with laws",
+            p.display()
+        );
+        let before = if contacted(&s) {
+            involve_scene::CONTACT_SCENE_VERSION
+        } else if screwed(&s) {
+            involve_scene::SCREW_SCENE_VERSION
+        } else if looped(&s) {
+            involve_scene::LOOP_SCENE_VERSION
+        } else if coupled(&s) {
+            involve_scene::COUPLING_SCENE_VERSION
+        } else if runners(&s) {
+            involve_scene::RUNNER_SCENE_VERSION
+        } else if twisted(&s) {
+            involve_scene::TWIST_SCENE_VERSION
+        } else {
+            version_before_twists(&s)
+        };
+        assert_eq!(
+            w.get("involve_scene"),
+            Some(&Json::Int(before)),
+            "{}: the version 1.15.0 wrote",
+            p.display()
+        );
+        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+            assert_eq!(written, text, "{}: read and written", p.display());
+            own += 1;
+        }
+        all.update(
+            p.strip_prefix(&root)
+                .unwrap_or(&p)
+                .to_string_lossy()
+                .as_bytes(),
+        );
+        all.update(written.as_bytes());
+        n += 1;
+    }
+    println!(
+        "{n} scenes without a law written as 1.15.0 wrote them, {own} of them to their own \
+         bytes; the written forms' digest {}",
+        all.hex()
+    );
+    with.sort();
+    let mut law_scenes = law_cases();
+    law_scenes.extend(law_folders("docs/examples"));
+    law_scenes.sort();
+    assert_eq!(with, law_scenes, "the scenes with a law");
     assert!(
         own >= 58 && n > own,
         "{n} scenes, {own} in the written form"

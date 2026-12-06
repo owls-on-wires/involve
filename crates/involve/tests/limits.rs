@@ -680,11 +680,13 @@ fn the_written_versions_are_the_sentences() {
     let looped = f64::from(i32::try_from(involve_scene::LOOP_SCENE_VERSION).unwrap());
     let screw = f64::from(i32::try_from(involve_scene::SCREW_SCENE_VERSION).unwrap());
     let contact = f64::from(i32::try_from(involve_scene::CONTACT_SCENE_VERSION).unwrap());
-    // the newest read is the contact's (rung Y.2; the screw's from rung X.2, the loop's from
-    // rung W.2, the coupling's from rung U.2, the runner's from rung K.2 and the twist's from
-    // rung J.1 until then), the screw's, the loop's, the coupling's, the runner's, the twist's
-    // and the appearance's below it, and the order the sentence states holds
-    assert_eq!(read.last().copied(), Some(contact));
+    let law = f64::from(i32::try_from(involve_scene::LAW_SCENE_VERSION).unwrap());
+    // the newest read is the law's (rung Z.2; the contact's from rung Y.2, the screw's from rung
+    // X.2, the loop's from rung W.2, the coupling's from rung U.2, the runner's from rung K.2
+    // and the twist's from rung J.1 until then), the contact's, the screw's, the loop's, the
+    // coupling's, the runner's, the twist's and the appearance's below it, and the order the
+    // sentence states holds
+    assert_eq!(read.last().copied(), Some(law));
     assert!(
         read.contains(&spring)
             && read.contains(&appearance)
@@ -692,7 +694,8 @@ fn the_written_versions_are_the_sentences() {
             && read.contains(&runner)
             && read.contains(&coupling)
             && read.contains(&looped)
-            && read.contains(&screw),
+            && read.contains(&screw)
+            && read.contains(&contact),
         "{read:?}"
     );
     assert!(
@@ -703,8 +706,10 @@ fn the_written_versions_are_the_sentences() {
             && runner < coupling
             && coupling < looped
             && looped < screw
-            && screw < contact,
-        "{tendon} {spring} {appearance} {twist} {runner} {coupling} {looped} {screw} {contact}"
+            && screw < contact
+            && contact < law,
+        "{tendon} {spring} {appearance} {twist} {runner} {coupling} {looped} {screw} {contact} \
+         {law}"
     );
     let what = written.get("what").and_then(Json::as_str).unwrap();
     assert!(
@@ -729,7 +734,11 @@ fn the_written_versions_are_the_sentences() {
                 "a screw (a body of kind `screw`) or a joint spring (a `tendons.springs` entry \
                  with `joint`) to `crates/scene/src/normalize.rs: SCREW_SCENE_VERSION`"
             )
-            && what.contains("a contact (`scenario.contacts`) to the newest of `scene_read`"),
+            && what.contains(
+                "a contact (`scenario.contacts`) to `crates/scene/src/normalize.rs: \
+                 CONTACT_SCENE_VERSION`"
+            )
+            && what.contains("a law (`tendons.laws`) to the newest of `scene_read`"),
         "{what}"
     );
     // the writer is the library's (the owner's ruling on attempt 3's question 4): the sentence
@@ -743,7 +752,7 @@ fn the_written_versions_are_the_sentences() {
     println!(
         "written {tendon}, a spring {spring}, a size or a colour {appearance}, a twist {twist}, a \
          runner {runner}, a coupling {coupling}, a pin or a slot {looped}, a screw or a joint \
-         spring {screw}, a contact {contact} (the newest of {read:?})"
+         spring {screw}, a contact {contact}, a law {law} (the newest of {read:?})"
     );
 }
 

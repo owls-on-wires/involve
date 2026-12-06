@@ -340,6 +340,28 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          multiplier the slot's reaction (`model.md`, \"Closed loops\").",
     ),
     (
+        "tendons.laws[]",
+        "tendons.laws[]: laws between two joints",
+        "A one-sided law between two bodies' joint coordinates, given as a table (rung Z.2, \
+         1.16.0): `body_b`'s coordinate stays on one side of `f(q_a)`, `f` read from \
+         `profile`, rows of (q_a, f) with `q_a` strictly increasing: a cam's lift against its \
+         angle, a ratchet's pawl against its wheel, a detent's notch.  The follower may leave \
+         its profile (the law opens) and land on it again; the force that holds it there is \
+         never negative.  `sense` says which side: `\">=\"` (q_b >= f(q_a), a follower \
+         pressed onto its cam) or `\"<=\"`; a two-sided law (a grooved cam) is two entries, \
+         one of each.  Between rows the table is read straight (`interp` `\"linear\"`, the \
+         default) or as the cubic spline through the rows (`\"spline\"`, smooth to its \
+         second derivative, what a lift-off claim reads).  A `period` makes the table repeat \
+         in `q_a` (a ratchet's tooth pitch): it is the table's span, its last row's `q_a` \
+         less its first's, and the table closes, its last row's `f` its first's; a tooth's \
+         face is written as rows of finite slope, not as a drop.  Each body has one joint \
+         coordinate (a `hinge`, a `driven` hinge or a `slide`), the two are not one body and \
+         not both given by a drive.  `point`, on `body_b` in its frame, is where the two \
+         touch (a knife edge, a roller's centre, a pawl's tip), and friction acts there: a \
+         `mu` is refused without one.  A scene with one is written as version 12.  The \
+         tendon mode refuses a law by name until the step has its rows (rung Z.3).",
+    ),
+    (
         "tendons.settings",
         "tendons.settings: the step",
         "The implicit step (backward Euler, a semi-smooth Newton) and the route checks.  Left \
@@ -355,11 +377,12 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 or 11 (the scene crate's writer, \
+        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 or 12 (the scene crate's writer, \
          `Scene::to_json`, writes a scene with `tendons` as 3, one with a spring as 4, one \
          that gives a spring's size or a `color` as 5, one with a node's `twist` as 6, one \
          with a `runner` or a `bears_on` as 7, one with a coupling as 8, one with a pin or a \
-         slot as 9, one with a screw or a joint spring as 10, one with a contact as 11; \
+         slot as 9, one with a screw or a joint spring as 10, one with a contact as 11, one \
+         with a law as 12; \
          `involve pack` and `involve run` keep the version the file states).  Every version reads the same way; later versions only \
          added optional fields.",
     ),
@@ -1437,6 +1460,14 @@ pub const FIELDS: &[Field] = &[
         "Slots that close a loop (below; rung W.2, 1.13.0).",
     ),
     f(
+        "tendons.laws",
+        "list of objects",
+        D("[]"),
+        &[],
+        "Laws between two joint coordinates: cams, ratchets, detents (below; rung Z.2, \
+         1.16.0).",
+    ),
+    f(
         "tendons.settings",
         "object",
         D("every field its default"),
@@ -2135,6 +2166,81 @@ pub const FIELDS: &[Field] = &[
         "The axis the loop turns about, in `body_b`'s frame, not zero: the point is held to \
          the line in the direction normal to both.",
     ),
+    // tendons.laws[] (rung Z.2, 1.16.0): the reader checks the form (the bodies' coordinates,
+    // the table's rows increasing, a period the span and closing, the words, a mu beside a
+    // point); the sizes are rule 3's (LAW_ROWS, each row's numbers by its joint's unit, MU)
+    f(
+        "tendons.laws[].name",
+        "string",
+        R,
+        &[],
+        "Its name, unique among the laws.",
+    ),
+    f(
+        "tendons.laws[].body_a",
+        "string",
+        R,
+        &[],
+        "The body whose coordinate the table reads (q_a: the cam, the wheel): a `hinge`, a \
+         `driven` hinge or a `slide`.",
+    ),
+    f(
+        "tendons.laws[].body_b",
+        "string",
+        R,
+        &[],
+        "The body whose coordinate the law bounds (q_b: the follower, the pawl): a `hinge`, \
+         a `driven` hinge or a `slide`, another than `body_a`, the two not both given by a \
+         drive.",
+    ),
+    f(
+        "tendons.laws[].profile",
+        "[[q_a, f], ...] (rad or m)",
+        R,
+        &["LAW_ROWS", "ANGLE", "LENGTH"],
+        "The table: two rows or more, `q_a` strictly increasing, each `q_a` in `body_a`'s \
+         unit and each `f` in `body_b`'s (rad on a hinge, held to ANGLE; m on a slide, held \
+         to LENGTH).",
+    ),
+    f(
+        "tendons.laws[].sense",
+        "string",
+        R,
+        &[],
+        "`\">=\"` (q_b >= f(q_a)) or `\"<=\"` (q_b <= f(q_a)).",
+    ),
+    f(
+        "tendons.laws[].period",
+        "number (rad or m)",
+        D("null (the table does not repeat)"),
+        &[],
+        "The period in q_a: the table's span (its last row's `q_a` less its first's, to the \
+         rounding of that subtraction), the table closing under it (its last row's `f` its \
+         first's).",
+    ),
+    f(
+        "tendons.laws[].interp",
+        "string",
+        D("\"linear\""),
+        &[],
+        "How the table is read between rows: `\"linear\"` or `\"spline\"` (the cubic \
+         spline through the rows, natural without a period and periodic with one).",
+    ),
+    f(
+        "tendons.laws[].point",
+        "[x, y, z] (m)",
+        D("null (none)"),
+        &["LENGTH"],
+        "Where the two touch, a point of `body_b` in its frame: what friction, the pressure \
+         angle and the drawing read.",
+    ),
+    f(
+        "tendons.laws[].mu",
+        "number",
+        D("the friction table's for the two bodies' materials (0 without a `point`)"),
+        &["MU"],
+        "The friction coefficient at `point`; refused without a `point`.",
+    ),
     // tendons.settings
     f(
         "tendons.settings.step",
@@ -2266,7 +2372,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
          reader takes versions {} of the format, and the scene crate's writer \
-         (`Scene::to_json`) writes version {} (a scene with a contact), {} (a scene with a \
+         (`Scene::to_json`) writes version {} (a scene with a law), {} (a scene with a contact), {} (a scene with a \
          screw or a joint spring), {} (a scene with a pin or a slot), {} (a scene with a coupling), {} (a scene with a \
          runner or a `bears_on`), {} (a scene with a twisted segment), {} (a scene that gives a spring's size or a colour), {} \
          (a scene with a spring), {} (a scene with `tendons`) or {}; `involve pack` and \
@@ -2276,6 +2382,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "),
+        crate::LAW_SCENE_VERSION,
         crate::CONTACT_SCENE_VERSION,
         crate::SCREW_SCENE_VERSION,
         crate::LOOP_SCENE_VERSION,
@@ -2586,6 +2693,20 @@ mod tests {
          "guide_b": "plate", "mu": 0.2}
     ]"#;
 
+    /// The laws of rung Z.2 (1.16.0), spliced into the fixture's `tendons`
+    /// as [`PINS`] is (its file is outside rung Z.2's paths too): a cam on
+    /// the pinion lifting the slider, read as a spline, its point and mu
+    /// given, and a ratchet's tooth from the pinion to the wheel, periodic,
+    /// read straight.  The first has no `period`, so a probe of its table's
+    /// last number reaches the bound and not the period's closing rule.
+    const LAWS: &str = r#"[
+        {"name": "lift", "body_a": "Pinion", "body_b": "Slider", "sense": ">=",
+         "profile": [[0.0, 0.0], [0.5, 0.004], [1.0, 0.01]], "interp": "spline",
+         "point": [0.0, 0.0, 0.01], "mu": 0.1},
+        {"name": "click", "body_a": "Pinion", "body_b": "Wheel", "sense": "<=",
+         "profile": [[0.0, 0.0], [0.5, 0.2], [0.52, 0.0]], "period": 0.52}
+    ]"#;
+
     /// The fixture that holds every field at least once
     /// (`tests/format/every_field.json`, with [`SPRINGS`] in its `tendons`,
     /// rung F.3's colours on its first body and first tendon cable, and
@@ -2593,7 +2714,7 @@ mod tests {
     /// cables, and rung U.2's [`COUPLINGS`] with their [`COUPLED_BODIES`],
     /// and rung W.2's [`PINS`] and [`SLOTS`], and rung X.2's [`SCREW_BODY`]
     /// with its [`SCREW_JOINT`] and the [`JOINT_SPRINGS`] after the
-    /// springs).
+    /// springs, and rung Z.2's [`LAWS`]).
     fn every_field() -> Json {
         let p = repo().join("tests/format/every_field.json");
         let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
@@ -2636,6 +2757,11 @@ mod tests {
         );
         t.push(("pins".into(), loads(PINS).unwrap()));
         t.push(("slots".into(), loads(SLOTS).unwrap()));
+        assert!(
+            !t.iter().any(|(k, _)| k == "laws"),
+            "the fixture holds laws: LAWS has moved into it, remove it here"
+        );
+        t.push(("laws".into(), loads(LAWS).unwrap()));
         let first = |v: &mut Json| -> Vec<(String, Json)> {
             let Json::Array(a) = v else { panic!("a list") };
             let Json::Object(kv) = &a[0] else {
@@ -3123,9 +3249,9 @@ mod tests {
             .find(|x| x.path == "scenario.contacts")
             .unwrap();
         assert!(f.doc.contains(&format!("version {version}")), "{}", f.doc);
+        // rung Z.2: the law's version comes first since, the contact's after it
         assert!(page.contains(&format!(
-            "writes version {version} (a scene with a contact), {} (a scene with a screw or a \
-             joint spring)",
+            "{version} (a scene with a contact), {} (a scene with a screw or a joint spring)",
             crate::SCREW_SCENE_VERSION
         )));
         let rule = crate::validate::RULES
@@ -3137,6 +3263,70 @@ mod tests {
         }
         assert!(rule.contains("AXES_PARALLEL") && rule.contains("CLEARANCE"));
         assert!(page.contains("a contact's `name` is unique among the contacts"));
+    }
+
+    /// The page shows the law (rung Z.2, 1.16.0): its section after the
+    /// slots', each of its nine fields in it, the tendons section's `laws`
+    /// row, the version a scene with one is written as (in the section's
+    /// words and the page's first sentence) and the rule that names its
+    /// bounds.
+    #[test]
+    fn the_page_shows_the_law_and_its_version() {
+        let page = reference(25.8);
+        let version = crate::LAW_SCENE_VERSION;
+        let fields: Vec<&str> = FIELDS
+            .iter()
+            .map(|x| x.path)
+            .filter(|p| section_of(p) == "tendons.laws[]")
+            .map(name_of)
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                "name", "body_a", "body_b", "profile", "sense", "period", "interp", "point", "mu"
+            ]
+        );
+        let at = page
+            .find("## tendons.laws[]: laws between two joints")
+            .expect("the laws' section");
+        assert!(
+            page[..at].contains("## tendons.slots[]: slots that close a loop"),
+            "after the slots"
+        );
+        let end = page[at + 1..]
+            .find("\n## ")
+            .map_or(page.len(), |e| at + 1 + e);
+        for k in &fields {
+            assert!(page[at..end].contains(&format!("| `{k}` |")), "{k}");
+        }
+        assert!(page.contains("| `laws` | list of objects | [] |"));
+        let (_, _, words) = SECTIONS
+            .iter()
+            .find(|(p, _, _)| *p == "tendons.laws[]")
+            .unwrap();
+        assert!(
+            words.contains(&format!(
+                "A scene with one is written as version {version}."
+            )),
+            "{words}"
+        );
+        for w in crate::tendons::LAW_SENSES
+            .iter()
+            .chain(crate::tendons::LAW_INTERPS.iter())
+        {
+            assert!(words.contains(&format!("`\"{w}\"`")), "{w}: {words}");
+        }
+        assert!(page.contains(&format!(
+            "writes version {version} (a scene with a law), {} (a scene with a contact)",
+            crate::CONTACT_SCENE_VERSION
+        )));
+        let rule = crate::validate::RULES
+            .iter()
+            .find(|r| r.starts_with("a law's `body_a`"))
+            .unwrap();
+        for bound in ["LAW_ROWS", "ANGLE", "LENGTH", "MU"] {
+            assert!(rule.contains(bound), "{bound}");
+        }
     }
 
     /// The versions in words (rung E.3): the rule's line and the version
@@ -3154,7 +3344,7 @@ mod tests {
             format!(
                 "{} or {}",
                 all[..all.len() - 1].join(", "),
-                crate::CONTACT_SCENE_VERSION
+                crate::LAW_SCENE_VERSION
             )
         );
         assert!(
