@@ -24,6 +24,7 @@ import {
   forcePeaks,
   forceShare,
   isOpen,
+  lawAt,
   lawOfEvent,
   lawReadout,
   lawTip,
@@ -223,6 +224,39 @@ describe("the profile, a polar curve about body_a's axis (profileLines)", () => 
     expect(lines[2]![0]).toEqual([0.005, 0, 0]);
     // the tooth one period back ends where the drawn one starts
     expect(dist(lines[1]![2]!, lines[0]![0]!)).toBeLessThan(1e-15);
+  });
+
+  it("turns with body_a: placed by a hinge's pose each frame, a polar curve about its axis at every angle; travels with a slide's", () => {
+    const [l] = lawsOf(camAnswer);
+    const lines = profileLines(l!, false);
+    // the cam turned by q about y (its joint), the follower slid up by s:
+    // a body's pose as the frames give it (X, a unit quaternion, its com)
+    const turned = (q: number) => ({ X: [0, 0, 0] as V3, Q: [0, Math.sin(q / 2), 0, Math.cos(q / 2)] as [number, number, number, number], com: [0, 0, 0] as V3 });
+    const slid = (s: number) => ({ X: [0, 0, R_CAM + s] as V3, Q: [0, 0, 0, 1] as [number, number, number, number], com: [0, 0, 0] as V3 });
+    for (const q of [0, 0.3, 1.2, -2.5]) {
+      const at = lawAt(lines, l!, turned(q), slid(0.004))!;
+      rows(camLaw).forEach(([qa, f], j) => {
+        const p = at.lines[0]![j]!;
+        // the same distance from the axis at every angle, turned by q
+        expect(Math.hypot(p[0], p[2])).toBeCloseTo(R_CAM + f, 14);
+        // turned by q: its angle qa - q (wrapped), the polar plot's sign
+        const d = Math.atan2(-p[0], p[2]) - (qa - q);
+        expect(Math.atan2(Math.sin(d), Math.cos(d))).toBeCloseTo(0, 12);
+      });
+      // the follower's point where its own pose puts it
+      expect(dist(at.point, [0, 0, R_CAM + 0.004])).toBeLessThan(1e-15);
+    }
+    // where the follower's point is on the drawn curve: the cam turned by
+    // q puts the table's row at q_a = q under the follower, at its radius
+    const q = rows(camLaw)[4]![0];
+    const at = lawAt(lines, l!, turned(q), slid(rows(camLaw)[4]![1]))!;
+    expect(dist(at.point, at.lines[0]![4]!)).toBeLessThan(1e-15);
+    // a slide's profile travels with it, unturned
+    const rack = lawAt([[[0, 0, 0], [0.01, 0, 0]]], { point: null }, { X: [0.25, 0, 0], Q: [0, 0, 0, 1], com: [0, 0, 0] }, slid(0))!;
+    expect(rack.lines[0]).toEqual([[0.25, 0, 0], [0.26, 0, 0]]);
+    // no pose for either body: not placed
+    expect(lawAt(lines, l!, null, slid(0))).toBeNull();
+    expect(lawAt(lines, l!, turned(0), null)).toBeNull();
   });
 
   it("puts the follower's point at its point on body_b, its origin where it gives none", () => {

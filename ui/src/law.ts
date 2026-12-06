@@ -45,7 +45,8 @@
 
 import type { ElementReadout, ElementValue } from "./readout";
 import { coordinateUnit, fmtNumber, shownCoordinate } from "./readout";
-import type { V3 } from "./spring";
+import { endAt, type V3 } from "./spring";
+import type { BodyPose } from "./rope";
 
 /** One law as `/api/nodes?laws=1` gives it (rung Z.6). */
 export interface LawInfo {
@@ -267,6 +268,16 @@ export function profileLines(law: Pick<LawInfo, "profile" | "period" | "axis" | 
  *  origin where it gives none. */
 export function followerPoint(law: Pick<LawInfo, "point">): V3 {
   return law.point ?? [0, 0, 0];
+}
+
+/** A law at a frame in the world: its profile's lines (`profileLines`, in
+ *  body_a's frame) placed by body_a's pose, so they turn with a hinge
+ *  body_a about its axis and travel with a slide's along it, and the
+ *  follower's point (`followerPoint`, in body_b's frame) placed by body_b's
+ *  pose; null where either body has no pose (hidden, or not placed). */
+export function lawAt(lines: readonly V3[][], law: Pick<LawInfo, "point">, poseA: BodyPose | null, poseB: BodyPose | null): { lines: V3[][]; point: V3 } | null {
+  if (!poseA || !poseB) return null;
+  return { lines: lines.map((line) => line.map((q) => endAt(q, poseA))), point: endAt(followerPoint(law), poseB) };
 }
 
 /** The follower's mark is a ball of this share of the scene's size in

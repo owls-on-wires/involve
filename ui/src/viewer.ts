@@ -59,7 +59,7 @@ import { couplingShape, meshPoint, pitchRadii, sideAt, type CouplingInfo, type C
 import { pinAt, pinSize, pointBAt, slotLine, type PinInfo } from "./pin";
 import { screwHelix, screwRadius, screwSpoke, screwTurns, type ScrewInfo } from "./screw";
 import { jointCoil, jointCoilSize, type JointSpringInfo } from "./jointspring";
-import { LAW_POINT_MIN_PX, LAW_POINT_SCENE_FRACTION, followerPoint, forceShare as lawForceShare, isOpen as lawIsOpen, profileLines, type LawInfo } from "./law";
+import { LAW_POINT_MIN_PX, LAW_POINT_SCENE_FRACTION, forceShare as lawForceShare, isOpen as lawIsOpen, lawAt, profileLines, type LawInfo } from "./law";
 import { CONTACT_MARK_SCENE_FRACTION, CONTACT_MIN_PX, forceShare, guideOutline, markRadius, type ContactInfo } from "./contact";
 import { COLLAR_RADII, COLLAR_WIDTH_RADII, collarMesh, nearestVertices, segmentChords, sleeveFrames, type RunnerInfo } from "./runner";
 import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
@@ -3055,8 +3055,7 @@ export class Viewer {
   private lawPointAt(k: number, f: Frame | null): V3 | null {
     const l = this.lwInfo[k];
     if (!l || l.body_b_index === null) return null;
-    const p = this.poseAt(f, l.body_b_index);
-    return p ? endAt(followerPoint(l), p) : null;
+    return lawAt([], l, this.poseAt(f, l.body_b_index), this.poseAt(f, l.body_b_index))?.point ?? null;
   }
 
   /** A law's colour at frame `f`: on the cords' ramp (the theme's,
@@ -3085,16 +3084,15 @@ export class Viewer {
     const hidden = (i: number | null): boolean => i === null || this.bodies[i]?.visible === false;
     this.lwNow = this.lwInfo.map((l, k) => {
       if (this.lwVisible[k] === false || hidden(l.body_a_index) || hidden(l.body_b_index)) return null;
-      const pa = this.poseAt(f, l.body_a_index!);
-      const point = this.lawPointAt(k, f);
       const sh = this.lwShape[k];
-      if (!pa || !point || !sh) return null;
+      const at = sh ? lawAt(sh, l, this.poseAt(f, l.body_a_index!), this.poseAt(f, l.body_b_index!)) : null;
+      if (!at) return null;
       const i = this.lwSeries(k);
       const force = i >= 0 ? f?.laws?.force[i] : undefined;
       const gap = i >= 0 ? f?.laws?.gap[i] : undefined;
       return {
-        lines: sh.map((line) => line.map((q) => endAt(q, pa))),
-        point,
+        lines: at.lines,
+        point: at.point,
         colour: this.lawColour(k, f),
         open: lawIsOpen(gap),
         force: typeof force === "number" && Number.isFinite(force) ? force : null,
