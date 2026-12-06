@@ -6203,10 +6203,14 @@ impl Solver {
 
     /// Each law's gap at the last committed step (rung Z.4): its table's,
     /// `s (q_b - f(q_a))`, b's unit (m on a slide, rad on a hinge), positive
-    /// where the follower is off the table; tendon.npz's `law_gap`.
+    /// where the follower is off the table; tendon.npz's `law_gap`.  A
+    /// seated follower's gap is its row's residual, within `newton_tol gam`
+    /// of 0 and of either sign (negative a residual penetration, as
+    /// `contact_gap`'s); `+ 0.0` writes a zero as 0, not -0 (rung Z.4's
+    /// first verify, note 3, as `law_force`'s).
     #[must_use]
     pub fn law_gap(&self) -> Vec<f64> {
-        self.last.law.iter().map(|a| a.gap).collect()
+        self.last.law.iter().map(|a| a.gap + 0.0).collect()
     }
 
     /// Each law at the last committed step (rung Z.3): the piece, the table
@@ -10299,6 +10303,18 @@ mod law_tests {
                 x[0]
             );
         }
+        // its gap seated at the table, s (q_b - f(q_a)) = -(0 - 0) = -0 (rung Z.4's first
+        // verify, note 3): written 0
+        let seated = lawed(
+            r#"{"name": "under", "body_a": "Wheel", "body_b": "Follower", "sense": "<=",
+                "profile": [[0, 0], [1, 0.1]]}"#,
+        );
+        let raw = seated.laws_now()[0].gap;
+        let gap = seated.law_gap()[0];
+        assert!(
+            raw == 0.0 && raw.is_sign_negative() && gap == 0.0 && gap.is_sign_positive(),
+            "the seated law's gap -0 {raw:?} written {gap:?}"
+        );
     }
 
     /// Rung Z.3's pass line (a): the law's rows and its columns in the
