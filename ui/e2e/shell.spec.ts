@@ -124,6 +124,16 @@
 //    normal force plotted and the plot let go, its contact_close chosen
 //    (its dot at the contact's point) and every panel closed: held as item
 //    9 holds a run.
+
+// 15. A law (rung Z.7, 1.16.0; ground rule 11): the ladder's ratchet
+//    (tests/ladders/ratchet_clicks/scene.json, its pawl riding the wheel's
+//    sawtooth and clicking over each tooth) at the three sizes, both
+//    themes: its profile and follower's point loaded, Components opened,
+//    the Laws section folded and unfolded, its row pointed at, unticked
+//    (its profile gone) and ticked, chosen from its row and let go, its
+//    follower's point hovered (its tooltip), its force, gap and friction
+//    plotted and the plot let go, its law_close chosen (its dot at the
+//    follower's point) and every panel closed: held as item 9 holds a run.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -1898,6 +1908,121 @@ for (const scheme of ["dark", "light"] as const) {
         same(`${label}: contact_close chosen`, base, await still(p), false);
         expect(await eventRowOverflow(p.page, k), `${label}: the contact_close row's values end inside it`).toBeLessThanOrEqual(0.5);
         await p.shot(`noshift_${w}_${scheme}_contact_event`);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: every panel closed`, base, await still(p), false);
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+// Item 15 (rung Z.7, 1.16.0; ground rule 11, each new panel added to M.1's
+// test): a law held as item 14 holds a contact.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on a law while its row hides, shows and chooses it, its follower's point hovered, its force plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-law-"));
+      const ratchet = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "ratchet_clicks", "scene.json"), "utf8"));
+      const name: string = ratchet.tendons.laws[0].name;
+      fs.copyFileSync(path.join(REPO, "tests", "ladders", "ratchet_clicks", "scene.json"), path.join(dir, "scene.json"));
+      try {
+        // --no-check: its bodies carry no mesh
+        execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
+      } catch {
+        // its monitors fired: non-zero, the .isim written
+      }
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string }[] };
+        const id = list.runs.find((r) => r.kind !== "scene")?.id ?? "";
+        expect(id, JSON.stringify(list)).not.toBe("");
+        // the pawl rides its first tooth until its first law_open (0.1655 s
+        // in the run's events): item 13's 40 is on it, closed
+        const FRAME = 40;
+        expect(FRAME, "inside the run").toBeLessThan(ratchet.scenario.duration * ratchet.scenario.output_rate);
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}&frame=${FRAME}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        // the law's profile and point drawn before the base is taken
+        type L = { laws: { lines: number[][][] | null; point: number[] | null; open: boolean | null }[]; marked: number | null; error: string | null };
+        const ln = (): Promise<L> => p.ev("window.__involve.laws()");
+        const l0 = await ln();
+        expect(l0.error, "the laws' series read").toBeNull();
+        expect(l0.laws.length, "the ratchet's law").toBe(1);
+        expect(l0.laws[0]!.lines, "drawn at frame 40").not.toBeNull();
+        expect(l0.laws[0]!.open, "riding its tooth at frame 40").toBe(false);
+        const label = `${w} x ${h} ${scheme} (law)`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        await p.page.click("#secLaws");
+        same(`${label}: Laws folded`, base, await still(p));
+        await p.page.click("#secLaws");
+        same(`${label}: Laws unfolded`, base, await still(p));
+        const row = "#lawList .component-item:nth-child(1)";
+        await p.page.hover(row);
+        await expect.poll(async () => (await ln()).marked).toBe(0);
+        same(`${label}: its row pointed at`, base, await still(p), false);
+        await p.page.click(`${row} input[type=checkbox]`);
+        expect((await ln()).laws[0]!.lines, "hidden").toBeNull();
+        same(`${label}: hidden`, base, await still(p), false);
+        await p.page.click(`${row} input[type=checkbox]`);
+        expect((await ln()).laws[0]!.lines, "shown again").not.toBeNull();
+        await p.page.click(`${row} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("law:0");
+        same(`${label}: chosen from its row`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_law_chosen`);
+        await p.page.click(`${row} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+        await p.page.hover("#componentsTitle");
+        same(`${label}: let go`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // its follower's point hovered: its tooltip, the view still
+        const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${(await ln()).laws[0]!.point!.join(", ")})`);
+        await p.page.mouse.move(at.x, at.y);
+        await p.page.waitForTimeout(150);
+        const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        expect(tip.hidden, "its tooltip shown").toBe(false);
+        expect((await ln()).marked, "marked").toBe(0);
+        expect(tip.text.startsWith(name), tip.text).toBe(true);
+        expect(tip.text).toContain("closed: force ");
+        same(`${label}: its point hovered`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_law_hover`);
+        await p.page.mouse.move(1, h - 1);
+        for (const q of ["law_force:0", "law_gap:0", "law_friction:0"]) {
+          await p.page.selectOption("#plotQuantity", q);
+          expect((await p.ev<any>("window.__involve.plot()")).key).toBe(q);
+          same(`${label}: ${q} plotted`, base, await still(p));
+        }
+        await p.shot(`noshift_${w}_${scheme}_law_plot`);
+        await p.page.selectOption("#plotQuantity", "");
+        same(`${label}: the plot let go`, base, await still(p));
+        // its law_close chosen (the picture moves with the frame, by design)
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+        const k = evs.findIndex((t) => t.includes("law_close"));
+        expect(k, JSON.stringify(evs)).toBeGreaterThanOrEqual(0);
+        await p.page.locator("#eventList .event-item").nth(k).click();
+        await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+        expect((await p.ev<any>("window.__involve.eventMark()")).drawn.eventDot, "its dot").not.toBeNull();
+        same(`${label}: law_close chosen`, base, await still(p), false);
+        expect(await eventRowOverflow(p.page, k), `${label}: the law_close row's values end inside it`).toBeLessThanOrEqual(0.5);
+        await p.shot(`noshift_${w}_${scheme}_law_event`);
         await p.ev(`window.__involve.togglePanel("controls")`);
         same(`${label}: every panel closed`, base, await still(p), false);
         expect(p.errors).toEqual([]);
