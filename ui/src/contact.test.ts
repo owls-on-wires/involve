@@ -29,6 +29,7 @@ import {
   muWords,
   normalPeaks,
   pairWords,
+  REF_FALLBACK_X,
   type ContactGuide,
 } from "./contact";
 import { eventValues } from "./events";
@@ -331,5 +332,16 @@ describe("its events' values in the settings' units, as the runner's", () => {
     const other = eventValues({ normal: 1.5 }, { kind: "slip_start", where: "Bar" });
     expect(other).toMatch(/^normal 1\.5/);
     expect(other).not.toMatch(/ N$|lbf/);
+  });
+});
+
+// The verifier's note 3: the outline's fallback perpendicular takes y where
+// crates/geom's pose::perp does, its threshold read from the Rust source.
+describe("the fallback ref's threshold is crates/geom's REF_FALLBACK_X", () => {
+  it("equals the constant in crates/geom/src/consts.rs", () => {
+    const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "geom", "src", "consts.rs"), "utf8");
+    const m = /pub const REF_FALLBACK_X: f64 = ([0-9.eE+-]+);/.exec(src);
+    expect(m).not.toBeNull();
+    expect(REF_FALLBACK_X).toBe(Number(m![1]));
   });
 });

@@ -255,11 +255,15 @@ const unit = (a: V3): V3 | null => {
   const l = Math.hypot(a[0], a[1], a[2]);
   return l > 0 && Number.isFinite(l) ? mul(a, 1 / l) : null;
 };
+/** crates/geom's `consts::REF_FALLBACK_X`: `pose::perp` takes y, not x,
+ *  where |k_x| is this or more; held to the Rust constant by
+ *  contact.test.ts (Y.8 attempt 2, the verifier's note 3). */
+export const REF_FALLBACK_X = 0.9;
 /** The server answers a guide's `ref` always (PROTOCOL.md: the solver's
  *  pose::perp where the scene gives none); an answer without one is drawn
- *  from this one, perpendicular to `k`. */
+ *  from this one, perpendicular to `k`, as pose::perp finds it. */
 function perp(k: V3): V3 {
-  const x: V3 = Math.abs(k[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const x: V3 = Math.abs(k[0]) < REF_FALLBACK_X ? [1, 0, 0] : [0, 1, 0];
   const d = x[0] * k[0] + x[1] * k[1] + x[2] * k[2];
   return unit([x[0] - d * k[0], x[1] - d * k[1], x[2] - d * k[2]]) ?? [1, 0, 0];
 }
