@@ -10989,6 +10989,66 @@ mod law_tests {
         sol.rescue = Rescue::Off;
     }
 
+    /// Rung Z.4, attempt 4 (attempt 3's verify, defect 1): the bound
+    /// `docs/outputs.md`'s `law_friction` row states is the one the run
+    /// holds.  `pawl_cam`'s wheel turned at 3 rad/s into its rising
+    /// profile, the pawl (a hinge) at rest on it, stepped `STEPS` times;
+    /// at each committed step the law's multiplier is read back from the
+    /// written columns as the page says, `s (law_force - J_t[b]
+    /// law_friction)`, and `|law_friction| <= mu kappa lam`, `kappa = |t| /
+    /// |e x u|`, with the pawl slipping at it (equal) on some step.  The
+    /// page said "`mu` times the push over the cosine of the pressure
+    /// angle": on a hinge the push is a moment (N m) and kappa carries the
+    /// lever arm, so the written ratio `|law_friction| / (mu |law_force|)`
+    /// is about kappa (1 / m), printed here, far from 1.
+    #[test]
+    fn a_laws_friction_is_at_most_mu_kappa_times_its_multiplier_as_written() {
+        const STEPS: usize = 40;
+        let mut sol = pawl_cam();
+        let qa = 0.5;
+        let on = sol.laws_at(&[qa, 0.0])[0].at.f;
+        sol.q = vec![qa, on];
+        sol.v = vec![3.0, 0.0];
+        sol.last.law = sol.laws_at(&sol.q);
+        let mu = sol.model.laws[0].mu;
+        let s = sol.model.laws[0].s;
+        let tol = sol.model.newton_tol;
+        let (mut at_bound, mut ratio) = (0usize, (f64::INFINITY, 0.0_f64));
+        for _ in 0..STEPS {
+            sol.step(H, sol.t + H, 0).unwrap();
+            let Some(Some(sl)) = sol.last.slip.first().copied() else {
+                continue;
+            };
+            let (fr, push) = (sol.law_friction()[0], sol.law_force()[0]);
+            let lam = sol.ll[0] + sol.ll[1];
+            let read = s * (push - sl.j[1] * fr);
+            assert!(
+                (read - lam).abs() <= 1e-12 * lam.abs().max(1e-12),
+                "the multiplier from the columns {read} against the solver's {lam}"
+            );
+            let bound = mu * sl.kappa * lam;
+            // the slip's row `f - sgn B` is met to newton_tol (N), not to the bit
+            assert!(
+                fr.abs() <= bound + tol,
+                "|law_friction| {fr} over mu kappa lam {bound} by more than newton_tol {tol}"
+            );
+            if bound > 0.0 && fr.abs() >= bound - tol {
+                at_bound += 1;
+            }
+            if push != 0.0 && fr != 0.0 {
+                let r = fr.abs() / (mu * push.abs());
+                ratio = (ratio.0.min(r), ratio.1.max(r));
+            }
+        }
+        println!(
+            "{at_bound} of {STEPS} steps slipping at mu kappa lam; |law_friction| / (mu \
+             |law_force|) from {:.3} to {:.3} (1 / m)",
+            ratio.0, ratio.1
+        );
+        assert!(at_bound > 0, "no step slipped at its bound");
+        assert!(ratio.0 > 2.0, "the push's ratio is the lever's, not 1");
+    }
+
     /// Rung Z.4, attempt 3 (Cody and Waite's reduction, `Law::line`): a
     /// periodic line read at a wheel angle just under 0 (-0.00473 rad, a
     /// double every 8.7e-19) moves with each double of it, not in steps of
