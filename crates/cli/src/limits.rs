@@ -422,7 +422,7 @@ const SOLVER: &[Constant] = &[
         "stop_past",
         Value::Float(solver::STOP_PAST),
         "m",
-        "a stop's gap below minus this is `joint_past_stop`",
+        "a stop's gap below minus this is `joint_past_stop`, and a contact's is `contact_past`",
         "crates/geom/src/consts.rs: STOP_PAST",
     ),
     c(

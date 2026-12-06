@@ -137,7 +137,7 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `route_depth_radii` | 4.0 | cord radii | `route_through_body` measures a point's depth inside a body from the nearest face within this; with none that near the depth is written inf |
 | `route_reach` | 0.002 | m | a span's start is classed inside or outside by its nearest face within this |
 | `fold_margin` | 0.017453292519943295 | rad | a via without a normal folds when its spans are within this of 180 deg (`route_fold`) |
-| `stop_past` | 1e-06 | m | a stop's gap below minus this is `joint_past_stop` |
+| `stop_past` | 1e-06 | m | a stop's gap below minus this is `joint_past_stop`, and a contact's is `contact_past` |
 | `stop_opposed` | -0.999 |  | the most the dot product of a stop's two face normals (in the world, at the scene's pose) may be; a stop whose faces are not that opposed is refused (65) |
 | `thrust_lag` | 1 | steps | a hinge thrust bearing's normal force is the axial pull this many steps before |
 | `gap_hold` | 1e-12 | m | a closed stop's gap within this of zero is held through the step |
