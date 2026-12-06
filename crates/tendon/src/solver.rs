@@ -5854,7 +5854,8 @@ impl Solver {
             .laws
             .iter()
             .zip(self.ll.chunks(2))
-            .map(|(l, x)| l.s * (x[0] + x[1]))
+            // + 0.0: a law "<=" with no force writes 0, not -0 (rung Z.3's verify, note 9)
+            .map(|(l, x)| l.s * (x[0] + x[1]) + 0.0)
             .collect()
     }
 
@@ -5867,7 +5868,7 @@ impl Solver {
     pub fn law_reaction(&self) -> Vec<f64> {
         let jw = self.law_jacobians(&self.last.law);
         (0..self.model.laws.len())
-            .map(|k| jw[2 * k].0 * self.ll[2 * k] + jw[2 * k + 1].0 * self.ll[2 * k + 1])
+            .map(|k| jw[2 * k].0 * self.ll[2 * k] + jw[2 * k + 1].0 * self.ll[2 * k + 1] + 0.0)
             .collect()
     }
 
@@ -9863,6 +9864,25 @@ mod law_tests {
             }
         }
         println!("{what}: worst {worst:e} of each row's scale against the central difference");
+    }
+
+    /// A law `"<="` with no force writes its force and its reaction as 0,
+    /// not -0 (rung Z.3's verify, note 9: `s (l_0 + l_1)` with s = -1 and
+    /// both multipliers zero is -0, which a CSV export prints as "-0").
+    #[test]
+    fn a_law_le_without_force_writes_plus_zero() {
+        let sol = lawed(
+            r#"{"name": "under", "body_a": "Wheel", "body_b": "Follower", "sense": "<=",
+                "profile": [[0, 0.1], [1, 0.2]]}"#,
+        );
+        assert!(sol.model.laws[0].s < 0.0, "the law \"<=\"");
+        for (what, x) in [("force", sol.law_force()), ("reaction", sol.law_reaction())] {
+            assert!(
+                x[0] == 0.0 && x[0].is_sign_positive(),
+                "the law's {what} at the lay: {:?}",
+                x[0]
+            );
+        }
     }
 
     /// Rung Z.3's pass line (a): the law's rows and its columns in the
