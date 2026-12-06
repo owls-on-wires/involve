@@ -921,7 +921,8 @@ larger box or the real mass clears.
 A stop is a contact without friction, and stays a stop. Since 1.15.0 a
 contact (`scenario.contacts[]`, "Contacts" below) between a `face`'s
 `point` on one body and a face of another is the same row with the same
-gap, and with a `mu` of zero it runs as the stop does, frame for frame
+gap, its sides swapped (the stop's `face_b`, its point, is the contact's
+`guide_a`, and the stop's `face_a`, its plane, the contact's `guide_b`), and with a `mu` of zero it runs as the stop does, frame for frame
 (`a_point_on_a_face_with_mu_0_is_the_stop`); where they differ, the stop
 is the simpler of the two: its face a is the whole plane through its
 point, where a contact's face ends at its extent and is met at its
