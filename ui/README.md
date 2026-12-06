@@ -767,9 +767,14 @@ is selected: its profile drawn again wider in the selection's colour,
 its read-out on the card (its force and whether it is closed, its gap
 and its friction), its popup with show and hide, and its force the
 plot's quantity; with a frame pinned its three values are compared both
-ways. A `law_open`, `law_close` (the pawl's click) or `law_past` event
-selects it at Frame, its dot drawn at the follower's point at the frame
-shown. Laws are drawn over the bodies, as the marks are, and are picked
+ways. Each of its bodies' read-out lists it after their contacts, as a
+stop, its force at the frame (in the follower's unit, and on the cam's
+or the wheel's card said to be the force on the follower), compared both
+ways with a frame pinned. A `law_open`, `law_close` (the pawl's click) or
+`law_past` event selects it at Frame, its dot drawn at the follower's
+point at the frame shown; its values say where the cam read its table
+(`q_a`, in degrees, or the length unit for a slide) and how far past it
+the follower went (`gap`, in the follower's unit). Laws are drawn over the bodies, as the marks are, and are picked
 in front of them. The server sends the laws with the nodes
 (`/api/nodes?laws=1`) and their series with the turns
 (`/api/turns?laws=1`); an older server refuses the parameter and the
