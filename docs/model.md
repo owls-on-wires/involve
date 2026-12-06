@@ -2213,6 +2213,41 @@ The classes, each with its rule:
   note says it would hold the load undriven). Region
   `screw NAME: self-locking`. A frictionless thread never locks; a
   `pitch` of zero or a `hand` not named the scene's reader refuses first.
+- `law`: each law between two joints, judged on its table and the
+  geometry at its `point`, b laid on the table at each of its rows and
+  at evenly spaced points of each piece between, every other joint at
+  rest. The
+  pressure angle phi there is the angle between the contact's normal
+  and b's motion e at the point: with u `body_a`'s surface's motion there
+  and `t = f' e - u` the point's slip over it, `tan(phi) = |e . t| / |e x
+  t|` (a wedge's f', a radial follower's f' over its radius, a pawl's f'
+  times its arm over its radius about the wheel). The jam angle is 90 deg
+  less atan(mu): a drive pushing the follower up a face needs
+  `P tan(phi + atan(mu))`, without bound as phi reaches it. REFUSE a face
+  the drive pushes up (`body_a` driven by an angle table, a velocity or a
+  motor, and turning it the way the drive does moves the table into the
+  follower) at or past the jam angle; its adjustment is the slope under
+  which the face clears it. A face no drive pushes up at or past the jam
+  angle holds a load turning `body_a` into it whatever the follower's
+  return (a ratchet's tooth face): a note, OK, with its least pressure
+  angle and its margin past the jam angle. A frictionless law's jam angle
+  is 90 deg: none of its faces jams or holds so (its hold is its
+  return's). WARN a lift-off within the stroke at the drive's rate:
+  `body_a` driven by an angle table (each segment's rate) or a velocity,
+  `body_b` a lone joint (not driven, in a chain or on a cord), and a
+  point the drive passes where the table asks more of the follower's
+  return than it gives, `s (M f'' w^2 - Q) < 0` (M b's generalized mass,
+  w the drive's rate, Q the generalized force on b from its gravity, the
+  loads, the springs and the joint springs on it); its adjustment is the
+  least rate over the stroke under which the return holds it,
+  `sqrt(-s Q / (-s M f''))`. A linear table's corners throw the follower
+  by the jump in its rate, which this rule does not judge (a ratchet's
+  click is by design); a motor's rate is not known before the run, and a
+  note says its follower's lift-off is not judged. WARN a spline that
+  leaves its two rows' range between them by more than `solver.stop_past`
+  (1e-6) in b's unit (a cubic through a dwell and a rise dips under the
+  dwell), found at the roots of the piece's f'. Regions `law NAME: jam`,
+  `law NAME: lift-off`, `law NAME: overshoot`.
 - `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
   `design.mass_most` (1000) kg; mass over the mesh's volume outside
   `design.density_least` (50) to `design.density_most` (25000) kg/m^3;
@@ -2269,6 +2304,15 @@ and `tests/design/spring/above_solid`),
 `a_line_contact_a_joint_tilts_is_warned` (and the fixture pairs
 `tests/design/contact/past` and `tests/design/contact/seated`,
 `tests/design/contact/beside` and `tests/design/contact/on_edge`),
+`the_pressure_angle_is_the_textbooks_and_the_jam_edge_is_one_over_mu`,
+`a_face_pushed_up_past_the_jam_angle_is_refused_and_one_under_it_is_not`,
+`a_lift_off_at_the_drives_rate_is_warned_at_z0s_omega_star`,
+`a_splines_overshoot_past_its_rows_is_warned_and_a_linear_tables_not`,
+`a_holding_face_is_noted_with_its_margin_past_the_jam_angle` (and the
+fixture pairs `tests/design/law/jam` and `tests/design/law/jam_clear`,
+`tests/design/law/liftoff` and `tests/design/law/liftoff_under`,
+`tests/design/law/overshoot` and `tests/design/law/overshoot_linear`,
+and `tests/design/law/holding`),
 `each_ladder_loop_closes_to_its_closed_form_at_every_pose`,
 `a_loop_a_motor_alone_drives_is_held_at_rest`,
 `the_loops_and_their_measure_are_the_runs`,

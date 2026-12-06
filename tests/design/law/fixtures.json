@@ -1,0 +1,44 @@
+[
+ {
+  "scene": "law/jam/scene.json",
+  "class": "law",
+  "want": "REFUSE",
+  "why": "a wedge's slope 5.5 driven forward at mu 0.2: atan(5.5) is past 90 deg - atan(0.2)"
+ },
+ {
+  "scene": "law/jam_clear/scene.json",
+  "class": "law",
+  "want": "none",
+  "why": "the same at a slope of 4.5: atan(4.5) is under the jam angle"
+ },
+ {
+  "scene": "law/liftoff/scene.json",
+  "class": "law",
+  "want": "WARN",
+  "why": "the cam turned at 1.02 omega*: the follower leaves the rise's top"
+ },
+ {
+  "scene": "law/liftoff_under/scene.json",
+  "class": "law",
+  "want": "none",
+  "why": "the cam turned at 0.97 omega*: the return holds it on"
+ },
+ {
+  "scene": "law/overshoot/scene.json",
+  "class": "law",
+  "want": "WARN",
+  "why": "a dwell, a rise and a dwell as a spline: it swells past the rows"
+ },
+ {
+  "scene": "law/overshoot_linear/scene.json",
+  "class": "law",
+  "want": "none",
+  "why": "the same rows linear: no overshoot"
+ },
+ {
+  "scene": "law/holding/scene.json",
+  "class": "law",
+  "want": "none",
+  "why": "a ratchet driven forward, its tooth's face held (a note, no finding)"
+ }
+]

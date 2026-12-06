@@ -26,6 +26,10 @@
 //! - [`loops`]: `pin` and `singular` (rung W.5, 1.13.0), each closed loop
 //!   closed at every pose of the stroke: a pin the drives leave open, a
 //!   loop at a dead point as its drives move it;
+//! - [`laws`]: `law` (rung Z.5, 1.16.0), each law between two joints: a
+//!   face its drive pushes up at or past the jam angle, a holding face's
+//!   margin (a note), a lift-off along the stroke at the drive's rate, and
+//!   a spline's overshoot;
 //! - [`bodies`]: `plausible` and `units`, the numbers a scene states;
 //! - [`stroke`]: the poses the check judges (rest, then the scene's drives
 //!   sampled without solving) and the routes laid at them.
@@ -57,6 +61,7 @@ pub mod clearance;
 pub mod contacts;
 pub mod couplings;
 pub mod fnmatch;
+pub mod laws;
 pub mod loops;
 pub mod routes;
 pub mod screws;
@@ -123,6 +128,10 @@ pub enum Class {
     /// A screw that self-locks with no drive to turn it (rung X.5,
     /// 1.14.0).
     Screw,
+    /// A law whose face its drive pushes up past the jam angle, whose
+    /// follower lifts off along the stroke, or whose spline overshoots its
+    /// rows (rung Z.5, 1.16.0).
+    Law,
     /// A mass, inertia, stiffness, strength or friction out of range.
     Plausible,
     /// A size or gravity that looks like the wrong unit.
@@ -130,7 +139,7 @@ pub enum Class {
 }
 
 /// Every class, in the order the report lists them.
-pub const CLASSES: [Class; 15] = [
+pub const CLASSES: [Class; 16] = [
     Class::CordClearance,
     Class::BendRadius,
     Class::WrapAngle,
@@ -144,6 +153,7 @@ pub const CLASSES: [Class; 15] = [
     Class::Pin,
     Class::Singular,
     Class::Screw,
+    Class::Law,
     Class::Plausible,
     Class::Units,
 ];
@@ -167,6 +177,7 @@ impl Class {
             Class::Pin => "pin",
             Class::Singular => "singular",
             Class::Screw => "screw",
+            Class::Law => "law",
             Class::Plausible => "plausible",
             Class::Units => "units",
         }
@@ -547,6 +558,8 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
             stops::check(scene, &st, &mut found);
             // the contacts, in the stop's class (rung Y.6, 1.15.0): nothing for a scene without one
             contacts::check(scene, &st, &mut found);
+            // the laws (rung Z.5, 1.16.0): nothing for a scene without one
+            laws::check(scene, &st, &mut found, &mut notes);
             // the closed loops (rung W.5, 1.13.0): nothing for a scene without a pin or slot
             loops::check(&st, &mut found);
             springs::check(&st, &mut found);

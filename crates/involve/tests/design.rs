@@ -89,6 +89,8 @@ fn each_class_triggers_and_just_does_not() {
         "singular/fixtures.json",
         // rung Y.6 (1.15.0): the stop class extended to the contacts (`contact/`)
         "contact/fixtures.json",
+        // rung Z.5 (1.16.0): the laws' class (`law/`, made by `law/make.py`)
+        "law/fixtures.json",
     ]
     .iter()
     .map(|l| loads(&std::fs::read_to_string(fixtures_dir().join(l)).unwrap()).unwrap())
@@ -159,6 +161,8 @@ fn each_class_triggers_and_just_does_not() {
         // tests/design/pin/ and tests/design/singular/
         "pin",
         "singular",
+        // rung Z.5 (1.16.0): a law's jam, lift-off and overshoot, under tests/design/law/
+        "law",
     ] {
         let (hit, miss) = classes.get(c).copied().unwrap_or_default();
         assert!(hit > 0 && miss > 0, "{c}: {hit} triggering, {miss} not");

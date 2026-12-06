@@ -1,0 +1,26 @@
+# The law class's fixtures
+
+Rung Z.5 (1.16.0): the design check's `law` class
+(`crates/design/src/laws.rs`), each finding a scene that triggers it and
+the same scene a step on the safe side. `make.py` wrote them once, by
+hand, from the ladder's cases (`tests/ladders/<case>/scene.json`, read by
+the script, not copied):
+
+    python3 -I tests/design/law/make.py
+
+No test runs it or any Python; the files are committed. `fixtures.json`
+lists each scene with the class and the level `involve check --json`
+gives it, read by `crates/involve/tests/design.rs`
+(`each_class_triggers_and_just_does_not`); the class's own tests in
+`crates/design/src/laws.rs` hold each finding's numbers to their closed
+forms.
+
+| Scene | From | Changed | The check |
+|---|---|---|---|
+| `jam` | `law_wedge` | the incline's slope 5.5, over 1 / mu (mu 0.2) | REFUSE: driven forward up a face past the jam angle |
+| `jam_clear` | `law_wedge` | the slope 4.5, under 1 / mu | none |
+| `liftoff` | `cam_liftoff` | its fast pair alone (over omega*) | WARN: the follower leaves the rise's top |
+| `liftoff_under` | `cam_liftoff` | its slow pair alone (under omega*) | none |
+| `overshoot` | `cam_lift` | a dwell, a rise and a dwell, a spline | WARN: the spline dips under the dwell |
+| `overshoot_linear` | `cam_lift` | the same rows, linear | none |
+| `holding` | `ratchet_clicks_mu` | nothing | none, and a note: the tooth's face holds, with its margin |
