@@ -86,6 +86,7 @@ each hinge carries, which is what its row asks.
 | a ratchet and pawl holding a load from running back | none | `ratchet_hold` | runs |
 | the pawl's clicks as the ratchet wheel turns forward, one a tooth | none | `ratchet_clicks` | runs |
 | the same clicks counted with a tenth of the frames written: each found at the step, so none is missed between frames | none | `ratchet_clicks_tenth` | runs |
+| the same clicks with friction at the pawl's tip: the pawl slides up each back against it, drops off the face and lands, one click a tooth | none | `ratchet_clicks_mu` | runs |
 | a wedge pushed under a pressed follower: the push it takes to lift the follower against the incline's friction, and to hold it as it comes back down | none | `law_wedge` | runs |
 | the same wedge without friction: the push it takes, the same forward and back | none | `law_wedge_smooth` | runs |
 | a wedge left to itself under a pressed follower: under the friction angle it holds, over it the follower drives it back | none | `law_wedge_lock` | runs |

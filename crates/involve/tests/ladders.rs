@@ -398,6 +398,9 @@ const CASES: &[&dyn Case] = &[
     &RatchetClicks("ratchet_clicks"),
     // rung Z.4: the clicks again at a tenth of the output rate, counted at the step
     &RatchetClicks("ratchet_clicks_tenth"),
+    // rung Z.4, attempt 2: the clicks again with friction at the pawl's tip (the first verify's
+    // defect 1: a law with friction on a hinge-hinge ratchet stopped at its first landing)
+    &RatchetClicks("ratchet_clicks_mu"),
     &LawWedge("law_wedge"),
     // rung Z.3: the wedge without friction, law_wedge's mu = 0 quantity
     &LawWedge("law_wedge_smooth"),
@@ -4869,12 +4872,14 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "ratchet_hold",
             "ratchet_clicks",
             "ratchet_clicks_tenth",
+            "ratchet_clicks_mu",
             "law_wedge",
             "law_wedge_smooth",
             "law_wedge_lock"
         ],
-        "the law's eight cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung Z.4: \
-         ratchet_clicks at a tenth of its output rate, and the wedges left to themselves)"
+        "the law's nine cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung Z.4: \
+         ratchet_clicks at a tenth of its output rate and with friction, and the wedges left to \
+         themselves)"
     );
     for c in laws {
         let scene = read_json(&folder(c.name()).join("scene.json"));
@@ -14347,13 +14352,13 @@ impl Ratchet {
         clippy::many_single_char_names,
         reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
     )]
-    fn of(scene: &Json, law: Law) -> Ratchet {
+    fn of(scene: &Json, law: Law, rough: bool) -> Ratchet {
         let pitch = law
             .period
             .unwrap_or_else(|| panic!("{}: a ratchet's period, its tooth's pitch", law.name));
         assert!(
-            !law.spline && law.sense > 0.0 && law.mu.is_none(),
-            "{}: a ratchet's linear tooth, the pawl above it, frictionless",
+            !law.spline && law.sense > 0.0 && law.mu.is_some() == rough,
+            "{}: a ratchet's linear tooth, the pawl above it, frictionless unless rough ({rough})",
             law.name
         );
         let z = 2.0 * PI / pitch;
@@ -14462,8 +14467,8 @@ struct RatchetHold;
 impl RatchetHold {
     /// (hold's ratchet, slip's, their loads' (T, r)).
     fn setting(scene: &Json) -> (Ratchet, Ratchet, (f64, f64), (f64, f64)) {
-        let hold = Ratchet::of(scene, Law::named(scene, "hold"));
-        let slip = Ratchet::of(scene, Law::named(scene, "slip"));
+        let hold = Ratchet::of(scene, Law::named(scene, "hold"), false);
+        let slip = Ratchet::of(scene, Law::named(scene, "slip"), false);
         assert!(
             hold.law.rows == slip.law.rows && (hold.mgc - slip.mgc).abs() <= 1e-12 * hold.mgc,
             "one tooth and one pawl, at two loads"
@@ -14634,11 +14639,44 @@ impl RatchetClicks {
                 "ratchet_clicks_tenth's step is ratchet_clicks'"
             );
         }
+        if self.0 == "ratchet_clicks_mu" {
+            let whole = read_json(&folder("ratchet_clicks").join("scene.json"));
+            for keys in [
+                &["drives"][..],
+                &["scenario", "duration"],
+                &["scenario", "output_rate"],
+                &["tendons", "springs"],
+            ] {
+                let d = |x: &Json| dumps(path(x, keys), &DumpOptions::scene());
+                assert!(
+                    d(&whole) == d(scene),
+                    "ratchet_clicks_mu's {keys:?} is ratchet_clicks'"
+                );
+            }
+            assert!(
+                (step_of(&whole) - step_of(scene)).abs() <= 0.0,
+                "ratchet_clicks_mu's step is ratchet_clicks'"
+            );
+            let (a, b) = (Law::named(&whole, "pawl"), Law::named(scene, "pawl"));
+            assert!(
+                a.rows == b.rows
+                    && (a.sense, a.period, a.point, a.spline)
+                        == (b.sense, b.period, b.point, b.spline)
+                    && (&a.body_a, &a.body_b) == (&b.body_a, &b.body_b)
+                    && a.mu.is_none()
+                    && b.mu.is_some(),
+                "ratchet_clicks_mu's law is ratchet_clicks' with a mu"
+            );
+        }
         let mut laws = Law::all(scene).into_iter();
         let (Some(law), None) = (laws.next(), laws.next()) else {
             panic!("one law, the ratchet's");
         };
-        let r = Ratchet::of(scene, law);
+        let rough = self.0 == "ratchet_clicks_mu";
+        let r = Ratchet::of(scene, law, rough);
+        if rough {
+            self.rough(scene, &r);
+        }
         let (rows, w) = cam_table(scene, &r.law.body_a);
         let n = rows[rows.len() - 1].1 / (2.0 * PI);
         assert!(
@@ -14666,6 +14704,54 @@ impl RatchetClicks {
             0.5 * r.rise
         );
         (r, n.round(), w)
+    }
+}
+
+impl RatchetClicks {
+    /// `ratchet_clicks_mu`'s back, not self-locking (rung Z.4, attempt 2;
+    /// the batch's ruling 5): the wheel driven forward, the pawl's tip
+    /// slips over the back at `v_t = T w > 0` (T = |`s_b` e - u|, Slip's `tn`),
+    /// so the friction on it is `-mu kappa lam` along t^, and the pawl's
+    /// lift is `lam (1 - mu kappa J_b)`, `J_b = t^ . e`, `kappa = T / |e x
+    /// u|`: the law holds the pawl on the back only while `mu kappa J_b <
+    /// 1` (a pressure angle under 90 degrees less atan(mu)).  Asserted over
+    /// the pawl's whole ride, its tip turned about its axis by `q_b` in [0,
+    /// Delta] (e turns with it; u, the wheel's motion at the tip, is `w_a x
+    /// (p - o_a)` at any wheel angle), its largest printed.  Off the back the
+    /// pawl falls free (no normal, no friction), so its fall, the derive's
+    /// `t_f`, is the frictionless case's.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's symbols (Z.0-derive's section 4: e, u, t, p, r)"
+    )]
+    fn rough(&self, scene: &Json, r: &Ratchet) {
+        let mu = r.law.mu.unwrap_or_else(|| panic!("{}: its mu", self.0));
+        let (pawl, wheel) = (r.law.body_b.as_str(), r.law.body_a.as_str());
+        let (ob, wb) = (origin(scene, pawl), axis_of(scene, pawl));
+        let (oa, wa) = (origin(scene, wheel), axis_of(scene, wheel));
+        let tip = sub(body_point(scene, pawl, r.law.point), ob);
+        let steps = 64;
+        let worst = (0..=steps)
+            .map(|i| {
+                let qb = r.rise * f64::from(i) / f64::from(steps);
+                let p = add(ob, turn_about(wb, qb, tip));
+                let (e, u) = (cross(wb, sub(p, ob)), cross(wa, sub(p, oa)));
+                let t = sub(scale(r.back, e), u);
+                let tn = norm(t);
+                let kappa = tn / norm(cross(e, u));
+                mu * kappa * dot(t, e) / tn
+            })
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            worst < 1.0,
+            "{}: the back self-locks, mu kappa J_b = {worst} at or past 1",
+            self.0
+        );
+        println!(
+            "{}: mu = {mu}, the back's mu kappa J_b at most {worst:.6} over the ride (under 1: \
+             not self-locking)",
+            self.0
+        );
     }
 }
 
@@ -16483,6 +16569,10 @@ const CATCHES: &[(&str, &str)] = &[
         "ratchet_clicks at a tenth of its output rate: the same landings (rung Z.4)",
     ),
     (
+        "ratchet_clicks_mu",
+        "ratchet_clicks with friction at the pawl's tip: its landings on each back (rung Z.4)",
+    ),
+    (
         "ratchet_hold",
         "the slipping pawl over its face, struck by the next tooth's face under its tip as the \
          wheel runs back, and landing at that tooth's foot (rung Z.3: a law's catch, `law_touch`)",
@@ -16590,6 +16680,10 @@ const CORNERS: &[(&str, &str)] = &[
     ),
     (
         "ratchet_clicks_tenth",
+        "ratchet_clicks' wheel's table (rung Z.4)",
+    ),
+    (
+        "ratchet_clicks_mu",
         "ratchet_clicks' wheel's table (rung Z.4)",
     ),
     (
