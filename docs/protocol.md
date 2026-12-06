@@ -434,8 +434,8 @@ With `contacts=1` (rung Y.7, 1.15.0) the answer has a last field
               mu_given}]                  # true where the scene gives the contact's own mu
   guide:     {name, kind, shape, point,   # the scene's guide name and kind ("face", "cylinder", "bore",
                                           #   "edge"); its shape (below); its point (m)
-              ...the shape's parameters}  # directions made unit, the reader's defaults applied
-    shape "rectangle" (a face):  normal, u, u0, u1, v0, v1          # point + x u + y (normal x u), m
+              ...the shape's parameters}  # directions as the solver takes them, the reader's defaults applied
+    shape "rectangle" (a face):  normal, u, u0, u1, v0, v1          # point + x u + y (normal x u), m; u in the face's plane
     shape "annulus" (a face):    normal, ref, radius_in, radius_out, a0, a1  # radius_out 1e30: unbounded
     shape "cylinder" (a cylinder or a bore): axis, ref, radius, z0, z1, a0, a1
     shape "torus" (an edge):     axis, ref, radius_major, radius_minor, a0, a1, b0, b1
@@ -446,11 +446,21 @@ A contact is two guides on two bodies that touch (`docs/model.md`,
 "Contacts"): `guide_a` the convex patch (a face's `point`, a cylinder, an
 edge), `guide_b` the surface it meets (a face, or a bore). Each guide is
 the scene's patch as the reader holds it: every field the shape has, its
-defaults filled in (an angle range the whole turn, `a0` 0 and `a1` 2 pi;
-`ref` null where the scene gives none), each direction made unit as the
-solver takes it, in its body's own frame as the scene writes it (a guide
-is fixed to its body, so the app places it by the body's pose each
-frame, as it places a node). Angles are in rad, lengths in m. A guide of
+defaults filled in (an angle range the whole turn, `a0` 0 and `a1` 2 pi),
+each direction as the solver takes it, in its body's own frame as the
+scene writes it: a `normal` or `axis` is the scene's made unit; a face's
+`u` and a guide's `ref` (the direction its angles about the axis or
+normal are measured from) are the scene's vector's part
+off that normal or axis, made unit (the reader accepts one tilted off it,
+and the solver uses that part alone), so `u`, `normal x u` and `normal`
+are an orthonormal frame and a rectangle's corners lie on its face; where
+the scene gives no `ref` it is the solver's default (`pose::perp` of the
+axis: the x axis's part off it, or the y axis's where the axis's x
+component is `REF_FALLBACK_X` or more in size), never null for a scene the reader accepts; and a
+span's end (`a1`, `b1`) is at most a turn past its start, `a0 + min(a1 -
+a0, 2 pi)`, as the solver clamps it (the reader accepts a wider one). A
+guide is fixed to its body, so the app places it by the body's pose each
+frame, as it places a node. Angles are in rad, lengths in m. A guide of
 a kind no contact pairs (`helix`, `aperture`, `rim`; the scene reader
 refuses it on a contact) answers its name, kind, shape and point alone.
 The app outlines a pair's two patches from them when the contact is

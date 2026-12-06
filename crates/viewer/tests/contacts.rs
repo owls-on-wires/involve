@@ -195,6 +195,40 @@ fn unit(v: [f64; 3]) -> [f64; 3] {
     v.map(|x| x / n)
 }
 
+fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.iter().zip(&b).map(|(x, y)| x * y).sum()
+}
+
+/// `v`'s part off the unit direction `k`, made unit: the solver's face `u`
+/// and guide `ref` (`involve_tendon::model`, `unit(v - (v.k) k)`), written
+/// out here, not taken from the viewer.
+fn off(v: [f64; 3], k: [f64; 3]) -> [f64; 3] {
+    let d = dot3(v, k);
+    unit([v[0] - d * k[0], v[1] - d * k[1], v[2] - d * k[2]])
+}
+
+/// Two directions equal within a few roundings (the test's arithmetic is
+/// its own, so the last bit may differ from the viewer's).
+fn near3(got: [f64; 3], want: [f64; 3], what: &str) {
+    for (g, w) in got.iter().zip(&want) {
+        assert!(
+            (g - w).abs() <= 4.0 * f64::EPSILON,
+            "{what}: {got:?} != {want:?}"
+        );
+    }
+}
+
+/// A guide's angle origin as the solver takes it: the scene's `ref` off the
+/// axis, else `pose::perp` (the solver's default, `arc_of`).
+fn origin(k: [f64; 3], reference: Option<&[f64; 3]>) -> [f64; 3] {
+    reference.map_or_else(|| involve_geom::pose::perp(k), |r| off(*r, k))
+}
+
+/// A span's end as the solver takes it: at most a turn past its start.
+fn span_end(a0: f64, a1: f64) -> f64 {
+    a0 + (a1 - a0).min(std::f64::consts::TAU)
+}
+
 /// The protocol's fields of a contact in `/api/nodes`, in order.
 const CONTACT_KEYS: [&str; 9] = [
     "name",
@@ -210,7 +244,10 @@ const CONTACT_KEYS: [&str; 9] = [
 
 /// A guide's answer checked against the reader's own guide, field by field:
 /// its kind, its shape's word and parameters, its point as written, its
-/// directions made unit.
+/// directions as the solver takes them (a normal or axis made unit, a
+/// face's `u` and a guide's `ref` their part off it made unit, `ref` the
+/// solver's default where the scene gives none; rung Y.7, attempt 2), its
+/// span's end at most a turn past its start.
 fn check_guide(g: &Json, want: &involve_scene::guides::Guide) {
     assert_eq!(g.get("name").and_then(Json::as_str), want.name.as_deref());
     assert_eq!(text(g, "kind"), want.kind());
@@ -228,8 +265,14 @@ fn check_guide(g: &Json, want: &involve_scene::guides::Guide) {
         } => {
             assert_eq!(text(g, "shape"), "rectangle");
             assert_eq!(k[4..], ["normal", "u", "u0", "u1", "v0", "v1"]);
-            assert_eq!(v3(g.get("normal")), unit(*normal));
-            assert_eq!(v3(g.get("u")), unit(*u));
+            let n = unit(*normal);
+            assert_eq!(v3(g.get("normal")), n);
+            let gu = v3(g.get("u"));
+            near3(gu, off(*u, n), "u");
+            // the page's rectangle, point + x u + y (normal x u): u unit and
+            // in the face's plane, so every corner is on the face
+            assert!((dot3(gu, gu) - 1.0).abs() <= 4.0 * f64::EPSILON, "{gu:?}");
+            assert!(dot3(gu, n).abs() <= 4.0 * f64::EPSILON, "{gu:?} off {n:?}");
             for (key, v) in [("u0", u0), ("u1", u1), ("v0", v0), ("v1", v1)] {
                 assert_eq!(num(g, key), *v, "{key}");
             }
@@ -246,19 +289,19 @@ fn check_guide(g: &Json, want: &involve_scene::guides::Guide) {
             assert_eq!(text(g, "shape"), "cylinder");
             assert_eq!(text(g, "kind"), if *inside { "bore" } else { "cylinder" });
             assert_eq!(k[4..], ["axis", "ref", "radius", "z0", "z1", "a0", "a1"]);
-            assert_eq!(v3(g.get("axis")), unit(*axis));
-            match reference {
-                Some(r) => assert_eq!(v3(g.get("ref")), unit(*r)),
-                None => assert_eq!(g.get("ref"), Some(&Json::Null)),
-            }
+            let k = unit(*axis);
+            assert_eq!(v3(g.get("axis")), k);
+            let e1 = v3(g.get("ref"));
+            near3(e1, origin(k, reference.as_ref()), "ref");
+            assert!(dot3(e1, k).abs() <= 4.0 * f64::EPSILON, "{e1:?} off {k:?}");
             for (key, v) in [
-                ("radius", radius),
-                ("z0", z0),
-                ("z1", z1),
-                ("a0", &a.a0),
-                ("a1", &a.a1),
+                ("radius", *radius),
+                ("z0", *z0),
+                ("z1", *z1),
+                ("a0", a.a0),
+                ("a1", span_end(a.a0, a.a1)),
             ] {
-                assert_eq!(num(g, key), *v, "{key}");
+                assert_eq!(num(g, key), v, "{key}");
             }
         }
         other => panic!("not a shape of this file's cases: {other:?}"),
@@ -363,6 +406,57 @@ fn a_guide_is_in_its_bodys_frame_and_mu_falls_back_to_the_table() {
     assert_eq!(v3(nose.get("point")), [0.002, 0.0, 0.0]);
     assert_eq!(v3(nose.get("normal")), [1.0, 0.0, 0.0]);
     println!("turned: guide_a {nose:?}, mu 0.35 from the table");
+}
+
+/// A face's `u` and a cylinder's `ref` tilted off their face and axis (the
+/// reader takes any with a part off them; rung Y.7, attempt 2, the
+/// verifier's probe): each answers the part the solver uses, made unit,
+/// not the scene's vector made unit, so the page's rectangle puts the
+/// tooth's corners on its face; and a span past a turn answers its end a
+/// turn past its start, as the solver clamps it.
+#[test]
+fn a_tilted_u_or_ref_answers_the_direction_the_solver_takes() {
+    let latch = case_text("contact_latch");
+    let from = "\"normal\": [-1, 0, 0], \"u\": [0, 0, 1],";
+    assert_eq!(latch.matches(from).count(), 1);
+    let latch = latch.replace(from, "\"normal\": [-1, 0, 0], \"u\": [1, 0, 1],");
+    let lever = case_text("contact_lever_drag");
+    let from = "\"axis\": [0, 1, 0], \"radius\": 0.004,";
+    assert_eq!(lever.matches(from).count(), 1);
+    let lever = lever.replace(
+        from,
+        "\"axis\": [0, 1, 0], \"ref\": [1, 1, 0], \"a0\": 0, \"a1\": 7, \"radius\": 0.004,",
+    );
+    for (name, scene, side, key) in [
+        ("contacts-tilted-u", &latch, "guide_b", "u"),
+        ("contacts-tilted-ref", &lever, "guide_a", "ref"),
+    ] {
+        let dir = root(name, scene);
+        let app = App::new(std::slice::from_ref(&dir), None);
+        let id = id_of(&app, "scene");
+        let body = ok(&app, "/api/nodes", &format!("run={id}&contacts=1"));
+        check_against_scene(scene, &body);
+        let g = list(&body, "contacts")[0].get(side).cloned().unwrap();
+        let got = v3(g.get(key));
+        // the solver's direction: the scene's [1, 0, 1] off the tooth's
+        // normal [-1, 0, 0] is [0, 0, 1]; the tip's [1, 1, 0] off its axis
+        // [0, 1, 0] is [1, 0, 0] (the scene's own, made unit, has a 1/sqrt 2
+        // part along them)
+        let want = if key == "u" {
+            [0.0, 0.0, 1.0]
+        } else {
+            [1.0, 0.0, 0.0]
+        };
+        assert_eq!(got, want, "{name}: {key}");
+        if key == "ref" {
+            assert_eq!(
+                num(&g, "a1"),
+                std::f64::consts::TAU,
+                "the span clamped to a turn"
+            );
+        }
+        println!("{name}: {side}.{key} {got:?}");
+    }
 }
 
 /// An npz's float64 array, with its shape.

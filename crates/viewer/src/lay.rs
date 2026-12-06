@@ -1205,10 +1205,36 @@ pub fn joint_springs_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>,
     within("joint_springs", items, cap)
 }
 
-/// A direction made unit, or null where the scene gave none (a guide's
-/// `ref`, rung Y.7).
-fn opt_unit(v: Option<[f64; 3]>) -> Json {
-    v.map_or(Json::Null, |v| vec3(unit3(v)))
+/// `v`'s part off the unit direction `k`, made unit, as the solver takes a
+/// face's `u` and a guide's `ref` (`involve_tendon::model`'s rectangle arms
+/// and `arc_of`: `unit(v - (v.k) k)`; rung Y.7, attempt 2: attempt 1
+/// answered the scene's vector made unit, which the reader accepts tilted
+/// off the plane, so the outline it implied left the face).  Null where
+/// the part is zero (the reader refuses it; the viewer not trusting it).
+fn in_plane(v: [f64; 3], k: [f64; 3]) -> Json {
+    let d = v.iter().zip(&k).map(|(a, b)| a * b).sum::<f64>();
+    let t = [v[0] - d * k[0], v[1] - d * k[1], v[2] - d * k[2]];
+    if t.iter().map(|x| x * x).sum::<f64>() > 0.0 {
+        vec3(unit3(t))
+    } else {
+        Json::Null
+    }
+}
+
+/// A guide's angle origin `e1` as the solver takes it (`arc_of`, rung
+/// Y.7): the scene's `ref` off the unit axis `k` made unit, else
+/// `pose::perp(k)`, the default the solver and `guides.default_ref` have.
+fn origin(k: [f64; 3], reference: Option<[f64; 3]>) -> Json {
+    match reference {
+        Some(r) => in_plane(r, k),
+        None => vec3(involve_geom::pose::perp(k)),
+    }
+}
+
+/// A span's end as the solver takes it (`arc_of` and the torus's tube
+/// span, rung Y.7): `a0 + min(a1 - a0, 2 pi)`, at most a turn.
+fn span_end(a: &involve_scene::guides::Span) -> Json {
+    Json::Float(a.a0 + (a.a1 - a.a0).min(2.0 * std::f64::consts::PI))
 }
 
 /// A guide as data (rung Y.7, `/api/nodes?contacts=1`): `{name, kind,
@@ -1217,8 +1243,11 @@ fn opt_unit(v: Option<[f64; 3]>) -> Json {
 /// `rectangle` for a face, `cylinder` for a cylinder and a bore, `torus` or
 /// `fillet` for an edge), then that shape's parameters as the reader holds
 /// them (its defaults applied: what the solver reads), in the body's own
-/// frame (a guide is fixed to its body; `guides.rs`), each direction made
-/// unit as the solver takes it.  Angles in rad, lengths in m; a face's
+/// frame (a guide is fixed to its body; `guides.rs`), each direction as
+/// the solver takes it: a normal or axis made unit, a face's `u` and a
+/// guide's `ref` their part off it made unit (`ref` the solver's default
+/// where the scene gives none), each span's end at most a turn past its
+/// start.  Angles in rad, lengths in m; a face's
 /// unbounded `radius_out` is the reader's `HUGE`, 1e30.  The kinds no
 /// contact pairs (`helix`, `aperture`, `rim`) answer their name, kind,
 /// shape and point alone: the validator refuses them on a contact.
@@ -1256,12 +1285,12 @@ fn shape_fields(g: &involve_scene::guides::Guide) -> (&'static str, Vec<(&'stati
             "cylinder",
             vec![
                 ("axis", vec3(unit3(*axis))),
-                ("ref", opt_unit(*reference)),
+                ("ref", origin(unit3(*axis), *reference)),
                 ("radius", f(*radius)),
                 ("z0", f(*z0)),
                 ("z1", f(*z1)),
                 ("a0", f(a.a0)),
-                ("a1", f(a.a1)),
+                ("a1", span_end(a)),
             ],
         ),
         Shape::Torus {
@@ -1275,13 +1304,13 @@ fn shape_fields(g: &involve_scene::guides::Guide) -> (&'static str, Vec<(&'stati
             "torus",
             vec![
                 ("axis", vec3(unit3(*axis))),
-                ("ref", opt_unit(*reference)),
+                ("ref", origin(unit3(*axis), *reference)),
                 ("radius_major", f(*radius_major)),
                 ("radius_minor", f(*radius_minor)),
                 ("a0", f(a.a0)),
-                ("a1", f(a.a1)),
+                ("a1", span_end(a)),
                 ("b0", f(b.a0)),
-                ("b1", f(b.a1)),
+                ("b1", span_end(b)),
             ],
         ),
         Shape::Fillet {
@@ -1295,12 +1324,12 @@ fn shape_fields(g: &involve_scene::guides::Guide) -> (&'static str, Vec<(&'stati
             "fillet",
             vec![
                 ("axis", vec3(unit3(*axis))),
-                ("ref", opt_unit(*reference)),
+                ("ref", origin(unit3(*axis), *reference)),
                 ("radius_minor", f(*radius_minor)),
                 ("z0", f(*z0)),
                 ("z1", f(*z1)),
                 ("b0", f(b.a0)),
-                ("b1", f(b.a1)),
+                ("b1", span_end(b)),
             ],
         ),
         Shape::Annulus {
@@ -1313,11 +1342,11 @@ fn shape_fields(g: &involve_scene::guides::Guide) -> (&'static str, Vec<(&'stati
             "annulus",
             vec![
                 ("normal", vec3(unit3(*normal))),
-                ("ref", opt_unit(*reference)),
+                ("ref", origin(unit3(*normal), *reference)),
                 ("radius_in", f(*radius_in)),
                 ("radius_out", f(*radius_out)),
                 ("a0", f(a.a0)),
-                ("a1", f(a.a1)),
+                ("a1", span_end(a)),
             ],
         ),
         Shape::Rectangle {
@@ -1331,7 +1360,7 @@ fn shape_fields(g: &involve_scene::guides::Guide) -> (&'static str, Vec<(&'stati
             "rectangle",
             vec![
                 ("normal", vec3(unit3(*normal))),
-                ("u", vec3(unit3(*u))),
+                ("u", in_plane(*u, unit3(*normal))),
                 ("u0", f(*u0)),
                 ("u1", f(*u1)),
                 ("v0", f(*v0)),
