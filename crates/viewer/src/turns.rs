@@ -40,7 +40,8 @@
 //! ([`Screws`]) and a joint spring's moment and coordinate
 //! ([`JointSprings`]), and since rung Y.7 (1.15.0) a contact's normal
 //! force, friction, gap and point ([`Contacts`]), the first series with a
-//! vector a frame.
+//! vector a frame, and since rung Z.6 (1.16.0) a law's force, gap,
+//! friction and wrapped `q_a` ([`Laws`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -1631,6 +1632,254 @@ impl Contacts {
                 .collect(),
         )
     }
+}
+
+/// Each law's force, gap and friction, and its `body_a`'s coordinate
+/// wrapped into its table, frame by frame, from a run's `tendon.npz`
+/// (`law_force`, `law_gap` and, in a run where a law has friction,
+/// `law_friction`, F x `meta.laws`; `q`, F x `meta.dofs`; `docs/outputs.md`,
+/// rungs Z.3 to Z.5) - what `/api/turns?laws=1` adds as its last field
+/// (rung Z.6, 1.16.0, goal-v1.16.0's item 5, its server half): the app puts
+/// the follower's point on the drawn profile at the frame's `q_a`, names
+/// the law under the pointer with its force and state (the gap open or
+/// closed), and plots and exports them.
+///
+/// **Why from this file.**  The force and the friction are the solver's
+/// multipliers and the gap its own `s (q_b - f(q_a))`: no body's pose gives
+/// them, and the app shows the solver's numbers, never a second reckoning.
+/// The wrapped `q_a` is `body_a`'s column of `q` through the solver's own
+/// wrap ([`involve_tendon::law::Law::wrap`], the table's period its span),
+/// so the point the app places on a ratchet's one drawn tooth is the tooth
+/// the solver read.  Nothing is added to any file (ground rule 1).
+///
+/// **What is checked.**  As [`Springs::read`]: `meta.laws` must be the
+/// scene's `tendons.laws` by name in order, so a force is never shown on the
+/// wrong law, and `meta.dofs` the scene's moving bodies (as
+/// [`Joints::read`]), so `q_a` is never another body's; a run with none
+/// writes neither the arrays nor `meta.laws` (Z.3), and reads as none; a
+/// run whose laws are all frictionless writes no `law_friction` (the
+/// writer's rule), and its friction reads 0 a frame, as the file would
+/// write for a frictionless law beside one with friction.  The arrays'
+/// shapes are checked from their headers before any data is read, and the
+/// arrays read within [`crate::config::VIEW_FIELDS_MAX`] together.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Laws {
+    /// The number of frames.
+    pub frames: usize,
+    /// The laws (`meta.laws`, the scene's order).
+    pub names: Vec<String>,
+    /// Each one's force on `body_b`'s coordinate (N or N m), frames x laws.
+    pub force: Vec<f64>,
+    /// Each one's gap (m or rad, positive open), frames x laws.
+    pub gap: Vec<f64>,
+    /// Each one's friction force at its point (N), frames x laws: the
+    /// file's `law_friction`, or zeros where the run writes none.
+    pub friction: Vec<f64>,
+    /// Each one's `body_a` coordinate wrapped into its table (rad or m),
+    /// frames x laws.
+    pub q_a: Vec<f64>,
+}
+
+/// The law arrays the series reads (`crates/output/src/tendon.rs`'s
+/// `LAW_FIELDS` and `LAW_FRICTION_FIELDS`, by name): each F x laws.
+const LAW_ARRAYS: [&str; 3] = ["law_force", "law_gap", "law_friction"];
+
+/// The values a law takes a frame in an answer: its force, gap, friction
+/// and wrapped `q_a`.
+const LAW_VALUES: usize = 4;
+
+impl Laws {
+    /// Reads the laws' series of a run of `scene` from its `tendon.npz`,
+    /// which must hold `frames` frames (the trajectory's).
+    ///
+    /// # Errors
+    ///
+    /// As [`Turns::read`]; or `meta.laws` is not the scene's laws, or
+    /// `meta.dofs` not its moving bodies.
+    pub fn read(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+    ) -> Result<Laws, TurnsError> {
+        Self::read_within(src, label, scene, frames, crate::config::VIEW_FIELDS_MAX)
+    }
+
+    /// [`Laws::read`] with the bytes the arrays may take given, so the
+    /// bound is tested at its edge without a file of its size.
+    ///
+    /// # Errors
+    ///
+    /// As [`Laws::read`], `max` in place of the viewer's bound.
+    pub fn read_within(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+        max: u64,
+    ) -> Result<Laws, TurnsError> {
+        let (mut z, meta) = open(src, label)?;
+        let path = label;
+        let list = scene
+            .tendons
+            .as_ref()
+            .map_or(&[][..], |t| t.laws.as_slice());
+        let want: Vec<String> = list.iter().map(|l| l.name.clone()).collect();
+        // absent on a run with none (the writer's rule, Z.3)
+        let absent = meta.get("laws").is_none();
+        let names = if absent {
+            Vec::new()
+        } else {
+            names(&meta, path, "laws")?
+        };
+        if names != want {
+            return Err(refuse(
+                path,
+                format!(
+                    "meta.laws is not the scene's laws ({} laws against the scene's {}{})",
+                    names.len(),
+                    want.len(),
+                    if absent {
+                        "; the file has no meta.laws"
+                    } else {
+                        ""
+                    }
+                ),
+            ));
+        }
+        let n = names.len();
+        if n == 0 {
+            return Ok(Laws {
+                frames,
+                names,
+                force: Vec::new(),
+                gap: Vec::new(),
+                friction: Vec::new(),
+                q_a: Vec::new(),
+            });
+        }
+        let (nq, cols) = law_columns(&meta, path, scene, list)?;
+        let rubbed = z.has(LAW_ARRAYS[2]);
+        let width = if rubbed { 3 } else { 2 };
+        let bytes = (frames as u64)
+            .saturating_mul((width * n + nq) as u64)
+            .saturating_mul(8);
+        if bytes > max {
+            return Err(refuse(
+                path,
+                format!(
+                    "{frames} frames of {n} laws' force, gap, friction and q_a take {bytes} \
+                     bytes, more than the viewer's {max}"
+                ),
+            ));
+        }
+        array_f64(&mut z, path, "t", &[frames])?;
+        let force = array_f64(&mut z, path, LAW_ARRAYS[0], &[frames, n])?;
+        let gap = array_f64(&mut z, path, LAW_ARRAYS[1], &[frames, n])?;
+        let friction = if rubbed {
+            array_f64(&mut z, path, LAW_ARRAYS[2], &[frames, n])?
+        } else {
+            vec![0.0; frames * n]
+        };
+        let q = array_f64(&mut z, path, "q", &[frames, nq])?;
+        // the solver's own wrap, the table's period its span (Law::new)
+        let tables = list
+            .iter()
+            .map(|l| {
+                involve_tendon::law::Law::new(l, &l.name, 0, 0)
+                    .map_err(|e| refuse(path, format!("law {:?}: {e}", l.name)))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut q_a = Vec::with_capacity(frames * n);
+        for f in 0..frames {
+            q_a.extend(
+                tables
+                    .iter()
+                    .zip(&cols)
+                    .map(|(t, &c)| t.wrap(q[f * nq + c]).0),
+            );
+        }
+        Ok(Laws {
+            frames,
+            names,
+            force,
+            gap,
+            friction,
+            q_a,
+        })
+    }
+
+    /// The numbers one frame takes in an answer: a force, a gap, a friction
+    /// and a wrapped `q_a` a law (4).
+    #[must_use]
+    pub fn per_frame(&self) -> usize {
+        LAW_VALUES * self.names.len()
+    }
+
+    /// `/api/turns?laws=1`'s `laws` for frames `start .. start + count`
+    /// (clamped to the run): `[{name, force, gap, friction, q_a}]`, each a
+    /// value a frame (null where not finite, which the solver does not
+    /// write); `[]` for a run with none, as `springs` answers.
+    #[must_use]
+    pub fn json(&self, start: usize, count: usize) -> Json {
+        pair_json(
+            &self.names,
+            self.frames,
+            &[
+                ("force", &self.force),
+                ("gap", &self.gap),
+                ("friction", &self.friction),
+                ("q_a", &self.q_a),
+            ],
+            start,
+            count,
+        )
+    }
+}
+
+/// Each law's column of `q` (its `body_a`'s, by `meta.dofs`) and the
+/// columns' count, `meta.dofs` checked to be the scene's moving bodies (as
+/// [`Joints::read`]), so a law's `q_a` is never another body's (rung Z.6).
+fn law_columns(
+    meta: &Json,
+    path: &Path,
+    scene: &Scene,
+    list: &[involve_scene::tendons::TendonLaw],
+) -> Result<(usize, Vec<usize>), TurnsError> {
+    let dofs = names(meta, path, "dofs")?;
+    let moving: Vec<&str> = scene
+        .bodies
+        .iter()
+        .filter(|b| b.kind.name() != "fixed")
+        .map(|b| b.name.as_str())
+        .collect();
+    if dofs != moving {
+        return Err(refuse(
+            path,
+            format!(
+                "meta.dofs is not the scene's moving bodies ({} bodies against the scene's {})",
+                dofs.len(),
+                moving.len()
+            ),
+        ));
+    }
+    // the reader holds body_a to a body with one coordinate, so it is among
+    // the moving bodies
+    let cols = list
+        .iter()
+        .map(|l| {
+            dofs.iter().position(|d| *d == l.body_a).ok_or_else(|| {
+                refuse(
+                    path,
+                    format!(
+                        "law {:?}'s body_a {:?} is not among meta.dofs",
+                        l.name, l.body_a
+                    ),
+                )
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((dofs.len(), cols))
 }
 
 /// Each pin's and slot's reaction, frame by frame, from a run's

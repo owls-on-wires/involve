@@ -1438,3 +1438,181 @@ pub fn contacts_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooM
     }
     Ok(vec![("contacts".to_string(), Json::Array(items))])
 }
+
+/// The most a drawn law's profile turns a hinge coordinate between two of
+/// its points (rung Z.6): a degree, `PI / 180` rad, so a cam's polar plot
+/// over a turn is 360 chords and reads round at any zoom the app offers.
+pub const LAW_DRAW_TURN: f64 = std::f64::consts::PI / 180.0;
+
+/// The fewest chords a spline table's piece is drawn with (rung Z.6): the
+/// spline bends inside a piece (its overshoot, Z.5's WARN, is there), so a
+/// piece is never drawn as its two rows' chord alone.
+pub const LAW_SPLINE_CHORDS: usize = 8;
+
+/// The values one point of a drawn profile takes (x, y, z).
+const POINT_VALUES: usize = 3;
+
+/// Whether a body's joint coordinate is an angle (a `hinge` or a `driven`
+/// hinge): the one the drawing's step is bounded on.
+fn angular(sc: &Scene, name: &str) -> bool {
+    sc.body(name).is_some_and(|b| {
+        matches!(
+            b.kind,
+            involve_scene::Kind::Hinge | involve_scene::Kind::Driven
+        )
+    })
+}
+
+/// The chords piece by piece a law's profile is drawn with (rung Z.6): each
+/// piece split so no chord turns a hinge coordinate (a's, or b's through
+/// the table) by more than [`LAW_DRAW_TURN`], a spline's into at least
+/// [`LAW_SPLINE_CHORDS`]; known from the table alone, so the answer's size
+/// is reckoned before any pose is laid.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a chord count from ceil of a finite, non-negative ratio; `as` saturates, and the \
+              count is held to the cap before anything is laid"
+)]
+fn law_chords(sc: &Scene, l: &involve_scene::tendons::TendonLaw) -> Vec<usize> {
+    let (ra, rb) = (angular(sc, &l.body_a), angular(sc, &l.body_b));
+    let least = if l.interp == involve_scene::tendons::LawInterp::Spline {
+        LAW_SPLINE_CHORDS
+    } else {
+        1
+    };
+    l.profile
+        .windows(2)
+        .map(|w| {
+            let da = if ra { (w[1][0] - w[0][0]).abs() } else { 0.0 };
+            let db = if rb { (w[1][1] - w[0][1]).abs() } else { 0.0 };
+            ((da.max(db) / LAW_DRAW_TURN).ceil() as usize).max(least)
+        })
+        .collect()
+}
+
+/// A law's profile as drawn (rung Z.6, `.external` Z.0's derivation,
+/// section 4.4): the locus of `body_b`'s `point` (its origin where the
+/// scene gives none) in `body_a`'s frame as `q_a` runs over the table's
+/// rows with `q_b = f(q_a)` (the solver's own table, [`involve_tendon::law::Law::at`]),
+/// every other coordinate held where a run starts; each piece split into
+/// `chords` (the last row closing the polyline).  `None` where the law is
+/// not the model's (the model refused the scene, or holds no law of that
+/// name at that place).
+fn law_profile(
+    md: &involve_tendon::Model,
+    k: usize,
+    l: &involve_scene::tendons::TendonLaw,
+    chords: &[usize],
+) -> Option<Json> {
+    use involve_geom::num::{matvec, sub, transpose};
+    let law = md.laws.get(k).filter(|m| m.name == l.name)?;
+    let point = l.point.unwrap_or(AXIS_POINT);
+    let (ba, bb) = law.bodies;
+    let mut q = q0(md);
+    let mut pts = Vec::with_capacity(chords.iter().sum::<usize>() + 1);
+    let mut lay = |x: f64| -> Option<()> {
+        *q.get_mut(law.a)? = x;
+        *q.get_mut(law.b)? = law.at(x, 0.0).at.f;
+        let joints = md.tree.at(&q);
+        let (pa, pb) = (joints.poses.get(ba)?, joints.poses.get(bb)?);
+        let p = pb.point(point);
+        pts.push(vec3(matvec(&transpose(&pa.r), sub(p, pa.p))));
+        Some(())
+    };
+    for (w, &n) in law.x.windows(2).zip(chords) {
+        for j in 0..n {
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "a chord's index and count, far under 2^52"
+            )]
+            let s = j as f64 / n as f64;
+            lay(w[0] + (w[1] - w[0]) * s)?;
+        }
+    }
+    lay(*law.x.last()?)?;
+    Some(Json::Array(pts))
+}
+
+/// `/api/nodes`' `laws` (rung Z.6, 1.16.0, goal-v1.16.0's item 5, its
+/// server half; `ui/PROTOCOL.md` has the fields): every law of the scene's
+/// `tendons.laws` in its order (`[]` for a scene with none, as `springs`
+/// answers), each with its `name`, `body_a` and `body_b` by name and index,
+/// `body_a`'s joint `axis` (unit) and a point of it (`axis_point`, the
+/// body's origin) in `body_a`'s own frame, its `sense` and `interp` as the
+/// format's words, its `period` (null for none), the follower's `point` on
+/// `body_b` in its frame as the scene gives it (null for none), its `mu` as
+/// the run reads it ([`Scene::law_mu`]) and its `profile` as drawn
+/// ([`law_profile`]: points in `body_a`'s frame, so the body's pose turns
+/// and carries it; null where the tendon model refuses the scene).  What the
+/// app draws a cam's polar plot or a ratchet's sawtooth from, with the
+/// follower's point on it, and names a law with.
+///
+/// # Errors
+///
+/// The answer would hold more than `cap` values (its leaves, counted with
+/// every profile laid, its points reckoned from the tables before any is):
+/// a table has at most `LAW_ROWS` rows but spans up to the format's bounds,
+/// so a hinge's profile at a degree a chord is bounded only here, and a
+/// scene file's size is not bounded either.
+pub fn laws_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyItems> {
+    let list = sc.tendons.as_ref().map_or(&[][..], |t| t.laws.as_slice());
+    let body_index = |name: &str| {
+        sc.bodies
+            .iter()
+            .position(|b| b.name == name)
+            .map_or(Json::Null, |i| Json::Int(i64::try_from(i).unwrap_or(-1)))
+    };
+    let num = |v: Option<f64>| v.map_or(Json::Null, Json::Float);
+    let chords: Vec<Vec<usize>> = list.iter().map(|l| law_chords(sc, l)).collect();
+    let fields = |l: &involve_scene::tendons::TendonLaw| {
+        vec![
+            ("name".to_string(), Json::Str(l.name.clone())),
+            ("body_a".into(), Json::Str(l.body_a.clone())),
+            ("body_a_index".into(), body_index(&l.body_a)),
+            ("body_b".into(), Json::Str(l.body_b.clone())),
+            ("body_b_index".into(), body_index(&l.body_b)),
+            (
+                "axis".into(),
+                vec3(sc.body(&l.body_a).map_or([0.0; 3], own_axis)),
+            ),
+            ("axis_point".into(), vec3(AXIS_POINT)),
+            ("sense".into(), Json::Str(l.sense.word().into())),
+            ("interp".into(), Json::Str(l.interp.word().into())),
+            ("period".into(), num(l.period)),
+            ("point".into(), opt3(l.point)),
+            ("mu".into(), Json::Float(sc.law_mu(l))),
+        ]
+    };
+    // the answer's size, every profile counted laid: its fields' leaves and
+    // three a point, before any pose is computed
+    let held = list.iter().zip(&chords).fold(0usize, |n, (l, c)| {
+        let points = c.iter().fold(1usize, |p, &k| p.saturating_add(k));
+        n.saturating_add(values(&Json::Object(fields(l))))
+            .saturating_add(points.saturating_mul(POINT_VALUES))
+    });
+    if held > cap {
+        return Err(TooManyItems {
+            items: list.len(),
+            values: held,
+            cap,
+        });
+    }
+    let md = if list.is_empty() {
+        None
+    } else {
+        involve_tendon::Model::new(sc, None).ok()
+    };
+    let items = list
+        .iter()
+        .zip(&chords)
+        .enumerate()
+        .map(|(k, (l, c))| {
+            let mut o = fields(l);
+            let profile = md.as_ref().and_then(|md| law_profile(md, k, l, c));
+            o.push(("profile".into(), profile.unwrap_or(Json::Null)));
+            Json::Object(o)
+        })
+        .collect();
+    Ok(vec![("laws".to_string(), Json::Array(items))])
+}
