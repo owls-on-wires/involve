@@ -357,7 +357,13 @@ fn edit(doc: &mut Json, path: &[Step], value: &Value, names: &[String]) {
 /// `/api/nodes?contacts=1` answers each one's pair and guides) and its
 /// packed `contact_latch` and `contact_pin_slot` runs, whose `tendon.npz`
 /// answers `/api/turns?contacts=1` (`contact_normal`, `contact_gap`, and
-/// the F x contacts x 3 `contact_friction` and `contact_point`).
+/// the F x contacts x 3 `contact_friction` and `contact_point`).  Since
+/// rung Z.6 (1.16.0) the ladder's law scenes alone (each case whose scene
+/// has `"laws"`: `/api/nodes?laws=1` lays each one's profile through the
+/// model) and its packed `cam_liftoff` (two frictionless cams: no
+/// `law_friction`) and `ratchet_clicks_mu` (a periodic table with friction)
+/// runs, whose `tendon.npz` answers `/api/turns?laws=1` (`law_force`,
+/// `law_gap`, `law_friction` and `q`).
 #[must_use]
 pub fn app_root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -393,16 +399,20 @@ pub fn app_root() -> &'static Path {
                 // rung J.5 (1.9.0): and the twists' scenes; rung W.6
                 // (1.13.0): and the loops'; rung X.6 (1.14.0): and the
                 // screws' and the joint springs'; rung Y.7 (1.15.0): and
-                // the contacts'
+                // the contacts'; rung Z.6 (1.16.0): and every scene with a
+                // law (by its text: the cases are named cam_, ratchet_ and
+                // law_, and a case added under another name is taken too)
                 let n = name.to_string_lossy();
                 let looped = LOOP_CASES.contains(&n.as_ref());
                 let jointed = JOINT_CASES.contains(&n.as_ref());
                 let touching = n.starts_with("contact_");
+                let lawful = std::fs::read_to_string(&scene).is_ok_and(|t| t.contains("\"laws\""));
                 if (n.starts_with("spring_")
                     || n.starts_with("twist_")
                     || looped
                     || jointed
-                    || touching)
+                    || touching
+                    || lawful)
                     && scene.is_file()
                 {
                     let dst = root.join(&name);
@@ -424,12 +434,15 @@ pub fn app_root() -> &'static Path {
         // a screw's run and a joint spring's (rung X.6): the packed ladder
         // runs, containers
         // and (rung Y.7) two contacts' runs: a point on a face, a cylinder
-        // in a bore
+        // in a bore; and (rung Z.6) two laws' runs: two cams without
+        // friction, a ratchet's periodic tooth with it
         for run in [
             "screw_lift",
             "torsion_lid",
             "contact_latch",
             "contact_pin_slot",
+            "cam_liftoff",
+            "ratchet_clicks_mu",
         ] {
             let _ = std::fs::copy(
                 Path::new(env!("CARGO_MANIFEST_DIR"))

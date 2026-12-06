@@ -22,7 +22,14 @@
 //! hand and radius, each joint spring's body, axis, stiffness, damping,
 //! rest and travel; `/api/turns`: their series), over the ladder's screw
 //! and joint-spring scenes alone and its packed `screw_lift` and
-//! `torsion_lid` runs (`involve_fuzz::app_root`).
+//! `torsion_lid` runs (`involve_fuzz::app_root`).  Since rung Y.7
+//! (1.15.0) and rung Z.6 (1.16.0) `contacts` and `laws` reach the target
+//! through its corpus's raw queries (`fuzz/corpus/api/`), not its keys, so
+//! every committed seed decodes as it did: over the ladder's contact and
+//! law scenes alone and its packed `contact_latch`, `contact_pin_slot`,
+//! `cam_liftoff` and `ratchet_clicks_mu` runs (`/api/nodes?laws=1` lays
+//! each law's profile through the model; `/api/turns?laws=1` reads its
+//! force, gap, friction and `q`).
 #![no_main]
 
 use std::fmt::Write;
