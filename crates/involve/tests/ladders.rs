@@ -13493,9 +13493,10 @@ struct Law {
 impl Law {
     /// The scene's laws, in its order, each asserted well formed: two rows or more, `q_a` strictly
     /// increasing, a sense of the two, a period that is the table's span with the table closed,
-    /// a spline of three rows or more on a table without a period (the ladder has no periodic
-    /// spline: the cyclic system is the model's, Z.0's section 5), and the follower seated at the
-    /// pose (both coordinates 0 there, so f(0) = 0).
+    /// a spline of three rows or more (natural without a period; periodic with one, which no
+    /// ladder case has and docs/examples/18-cam's cam is, rung Z.8: [`periodic_moments`]), and
+    /// the follower seated at the pose (both coordinates 0 there, so f(0) = 0, to
+    /// [`SEATED_ULPS`]).
     fn all(scene: &Json) -> Vec<Law> {
         arr(path(scene, &["tendons", "laws"]))
             .iter()
@@ -13552,14 +13553,24 @@ impl Law {
                 }
                 if spline {
                     assert!(
-                        law.rows.len() >= 3 && period.is_none(),
-                        "{}: a natural spline of three rows or more",
+                        law.rows.len() >= 3,
+                        "{}: a spline of three rows or more",
                         law.name
                     );
-                    law.moments = natural_moments(&law.rows);
+                    // rung Z.8: docs/examples/18-cam's cam is a periodic spline, the first a walk
+                    // reads; the ladder's cases are natural ones
+                    law.moments = if period.is_some() {
+                        periodic_moments(&law.rows)
+                    } else {
+                        natural_moments(&law.rows)
+                    };
                 }
+                // seated: f(0) = 0, to the rounding of a table read through its wrap and its
+                // piece's polynomial where 0 is not a row (rung Z.8: 18-cam's tooth starts at its
+                // foot, pi/4, and its ramp reads 3.5e-18 rad at the shaft's 0)
+                let scale = law.range().1 - law.range().0;
                 assert!(
-                    law.at(0.0)[0].abs() <= 0.0,
+                    law.at(0.0)[0].abs() <= SEATED_ULPS * f64::EPSILON * scale,
                     "{}: the follower seated at the pose: f(0) = 0",
                     law.name
                 );
@@ -13688,6 +13699,62 @@ fn natural_moments(rows: &[[f64; 2]]) -> Vec<f64> {
     }
     m
 }
+
+/// A periodic cubic spline's moments through `rows` (rung Z.8, for docs/examples/18-cam's cam):
+/// the last row closes the table (its f the first's), `M_n = M_0`, and every knot, the seam
+/// too, holds `h_{i-1} M_{i-1} + 2 (h_{i-1} + h_i) M_i + h_i M_{i+1} = 6 (s_i - s_{i-1})`, its
+/// neighbours across the seam the other end's; a cyclic system, solved densely with partial
+/// pivoting (the test's own arithmetic, not the model's Sherman and Morrison, for the same
+/// unique spline).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
+)]
+fn periodic_moments(rows: &[[f64; 2]]) -> Vec<f64> {
+    let n = rows.len() - 1;
+    let w: Vec<f64> = rows.windows(2).map(|p| p[1][0] - p[0][0]).collect();
+    let s: Vec<f64> = rows
+        .windows(2)
+        .zip(&w)
+        .map(|(p, d)| (p[1][1] - p[0][1]) / d)
+        .collect();
+    let mut a = vec![vec![0.0; n]; n];
+    let mut r = vec![0.0; n];
+    for i in 0..n {
+        let p = (i + n - 1) % n;
+        a[i][p] += w[p];
+        a[i][i] += 2.0 * (w[p] + w[i]);
+        a[i][(i + 1) % n] += w[i];
+        r[i] = 6.0 * (s[i] - s[p]);
+    }
+    for c in 0..n {
+        let k = (c..n)
+            .max_by(|&x, &y| a[x][c].abs().total_cmp(&a[y][c].abs()))
+            .unwrap_or(c);
+        a.swap(c, k);
+        r.swap(c, k);
+        let pivot = a[c].clone();
+        for i in c + 1..n {
+            let f = a[i][c] / pivot[c];
+            for (x, p) in a[i].iter_mut().zip(&pivot).skip(c) {
+                *x -= f * p;
+            }
+            r[i] -= f * r[c];
+        }
+    }
+    let mut m = vec![0.0; n + 1];
+    for c in (0..n).rev() {
+        let t: f64 = (c + 1..n).map(|j| a[c][j] * m[j]).sum();
+        m[c] = (r[c] - t) / a[c][c];
+    }
+    m[n] = m[0];
+    m
+}
+
+/// How far a law's f(0) may read from 0, in ulps of its table's range, for its follower to be
+/// seated at the pose (rung Z.8): a table read through its wrap and its piece's line or cubic
+/// rounds a few times; 18-cam's tooth reads 3.5e-18 rad at 0 on a range of 0.188 rad, 0.08 ulp.
+const SEATED_ULPS: f64 = 4.0;
 
 /// The law's e and u at the pose (Z.0's section 4): e = `dp/dq_b`, the velocity of b's `point` p
 /// per unit of b's coordinate, and u, a's material velocity at p per unit of a's: a slide's
@@ -16618,6 +16685,12 @@ const CATCHES: &[(&str, &str)] = &[
     ("T1/step_stop_x2", "T1/stop at twice its step"),
     ("docs/4-lever", "the lever's tip lands on the frame's pad"),
     ("docs/9-counterweight", "the car lands on its buffer"),
+    (
+        "docs/18-cam",
+        "the pawl falling off its one tooth's crest and landing on the ramp past the face, once a \
+         turn: four while the duty is full and one as the shaft crawls past the face (rung Z.8: \
+         a law's catch, `law_touch`, as ratchet_clicks')",
+    ),
     ("L5/cycle", "mk2's carriage on its end stops"),
     ("L5/cycle_down", "mk2's carriage on its end stops"),
     ("L5/cycle_h0.5ms", "mk2's carriage on its end stops"),

@@ -58,7 +58,13 @@
 //! `at(ARRAY[NAME], SECONDS)`, linear between the frames either side (a
 //! motor's torque where another column crosses a value, the time any of the
 //! reads above gives).
-//! These combine with numbers, `+ - * /` and brackets.
+//! In a run with a law (rung Z.8, 1.16.0) `law_force[NAME]`,
+//! `law_reaction[NAME]`, `law_gap[NAME]`, `law_opens[NAME]` and
+//! `law_closes[NAME]`, and `law_friction[NAME]` where one of its laws has
+//! friction, every name read from `meta.laws`.
+//! These combine with numbers, `+ - * /`, brackets and `sqrt(...)` (rung
+//! Z.8: a speed read from a force that goes as its square, the cam's
+//! lift-off speed).
 
 #![allow(
     clippy::unwrap_used,
@@ -211,6 +217,43 @@ const SCREW_COLUMNS: [(&str, &str); 4] = [
     ("joint_spring_moment", "joint_springs"),
     ("joint_spring_q", "joint_springs"),
 ];
+
+/// `tendon.npz`'s laws' arrays (rung Z.4, 1.16.0), written only by a run
+/// with a law (`law_friction` only where one of its laws has friction), and
+/// the meta list that names their columns (rung Z.8: the example 18 reads
+/// them).
+const LAW_COLUMNS: [(&str, &str); 6] = [
+    ("law_force", "laws"),
+    ("law_reaction", "laws"),
+    ("law_gap", "laws"),
+    ("law_opens", "laws"),
+    ("law_closes", "laws"),
+    ("law_friction", "laws"),
+];
+
+/// The laws' arrays ([`LAW_COLUMNS`]), read only in a run whose meta names
+/// a law: every one but `law_friction` is there, and none is in a run
+/// without one.
+fn laws(
+    z: &mut Npz,
+    meta: &Json,
+    arrays: &mut BTreeMap<String, (Vec<usize>, Vec<f64>)>,
+    columns: &mut BTreeMap<String, Vec<String>>,
+) {
+    let named = meta.get("laws").is_some();
+    for (a, key) in LAW_COLUMNS {
+        let Ok(arr) = z.array(a) else {
+            assert!(
+                !named || a == "law_friction",
+                "tendon.npz names laws and has no {a}"
+            );
+            continue;
+        };
+        assert!(named, "tendon.npz has {a} and its meta names no laws");
+        arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
+        columns.insert(a.to_string(), names(meta, key));
+    }
+}
 
 /// `tendon.npz`'s contacts' arrays (rung Y.6, 1.15.0), written only by a run
 /// with a contact, and read only in a run whose meta names one (rung Y.9:
@@ -454,6 +497,8 @@ impl Outputs {
         loops(&mut z, &meta, &mut arrays, &mut columns);
         // the contacts' arrays (rung Y.9), only in a run with a contact
         contacts(&mut z, &meta, &mut arrays, &mut columns);
+        // the laws' arrays (rung Z.8), only in a run with a law
+        laws(&mut z, &meta, &mut arrays, &mut columns);
         let t = z.array("t").unwrap().to_f64().unwrap();
         let mut z = Npz::open(&out.join("trajectory.npz")).unwrap();
         let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
@@ -672,6 +717,14 @@ impl Expr<'_> {
                 crossing(&xs, t, x, w == "first_below")
             };
             return at;
+        }
+        // `sqrt(EXPR)` (rung Z.8): a speed from a force that goes as its square
+        if w == "sqrt" && self.peek() == Some(b'(') {
+            self.i += 1;
+            let x = self.sum();
+            self.eat(b')');
+            assert!(x >= 0.0, "sqrt of {x}, under zero");
+            return x.sqrt();
         }
         // `at(ARRAY[NAME], SECONDS)` (rung Y.9): the column at a time, linear between frames
         if w == "at" && self.peek() == Some(b'(') {
@@ -1136,6 +1189,9 @@ fn a_claims_quantity_is_read_as_written() {
     assert_eq!(e("1e-3 * 1000"), 1.0);
     assert_eq!(e("max(q[A] from 0.5) - min(q[A] from 0.5)"), 2.0);
     assert_eq!(e("min(q[B|] from 1)"), 5.0);
+    // rung Z.8: a root, of a sum and inside one
+    assert_eq!(e("sqrt(q[B|]@last + 4)"), 3.0);
+    assert_eq!(e("2 * sqrt(9) - 1"), 5.0);
     // rung J.8: the times a column crosses a value and has its least
     let mut arrays = BTreeMap::new();
     let mut columns = BTreeMap::new();
@@ -1170,7 +1226,7 @@ fn a_claims_quantity_is_read_as_written() {
 /// writes in a tendon scene; the particle solver's `cables[]` and a
 /// motor's `current` line (read for monitors the tendon mode has not) are
 /// left out.
-const MAKERS_SECTIONS: [&str; 16] = [
+const MAKERS_SECTIONS: [&str; 17] = [
     "The document",
     "acknowledged[]",
     "bodies[]",
@@ -1189,6 +1245,8 @@ const MAKERS_SECTIONS: [&str; 16] = [
     // rung W.8 (1.13.0): the linkage's pin, and its peer the slot
     "tendons.pins[]",
     "tendons.slots[]",
+    // rung Z.8 (1.16.0): the cam's and the ratchet's laws
+    "tendons.laws[]",
 ];
 
 /// Fields with no default a scene needs all the same (a moving body's
@@ -2906,5 +2964,333 @@ fn the_latchs_hold_release_and_open_lid_are_derived_from_its_scene() {
         "{name}: N {n:.6} N; release {release:.7} N m at {t_release:.6} s (tol {} N m); clear \
          at {clear_angle:.4} rad, {clear_torque:.5} N m; lid open {th:.6} rad, slow root {slow:.1} /s",
         rate * frame
+    );
+}
+
+/// The moments of the periodic cubic spline through `x`, `y` (rows, the
+/// last row's `y` the first's), `m[i]` its second derivative at row i and
+/// `m[n] = m[0]`, solved densely (rung Z.8: the test's own arithmetic, not
+/// the solver's Sherman and Morrison, for the same unique spline).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the spline's symbols as the README and Z.0-derive's section 5 name them"
+)]
+fn periodic_moments(x: &[f64], y: &[f64]) -> Vec<f64> {
+    let n = x.len() - 1;
+    let h: Vec<f64> = x.windows(2).map(|w| w[1] - w[0]).collect();
+    let mut a = vec![vec![0.0; n]; n];
+    let mut b = vec![0.0; n];
+    for i in 0..n {
+        let (p, hp) = ((i + n - 1) % n, h[(i + n - 1) % n]);
+        a[i][p] += hp;
+        a[i][i] += 2.0 * (hp + h[i]);
+        a[i][(i + 1) % n] += h[i];
+        b[i] = 6.0 * ((y[i + 1] - y[i]) / h[i] - (y[i] - y[p]) / hp);
+    }
+    for c in 0..n {
+        let p = (c..n)
+            .max_by(|&r, &s| a[r][c].abs().total_cmp(&a[s][c].abs()))
+            .unwrap();
+        a.swap(c, p);
+        b.swap(c, p);
+        let pivot = a[c].clone();
+        for r in c + 1..n {
+            let k = a[r][c] / pivot[c];
+            for (x, p) in a[r].iter_mut().zip(&pivot).skip(c) {
+                *x -= k * p;
+            }
+            b[r] -= k * b[c];
+        }
+    }
+    let mut m = vec![0.0; n + 1];
+    for c in (0..n).rev() {
+        let s: f64 = (c + 1..n).map(|j| a[c][j] * m[j]).sum();
+        m[c] = (b[c] - s) / a[c][c];
+    }
+    m[n] = m[0];
+    m
+}
+
+/// The spline through `x`, `y` with moments `m` at `q` (wrapped into the
+/// table's span): (f, f', f'').
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the spline's symbols as the README and Z.0-derive's section 5 name them"
+)]
+fn spline_at(x: &[f64], y: &[f64], m: &[f64], q: f64) -> (f64, f64, f64) {
+    let span = x[x.len() - 1] - x[0];
+    let q = x[0] + (q - x[0]).rem_euclid(span);
+    let i = x.partition_point(|v| *v <= q).clamp(1, x.len() - 1) - 1;
+    let h = x[i + 1] - x[i];
+    let (a, b) = (x[i + 1] - q, q - x[i]);
+    let (c0, c1) = (y[i] / h - m[i] * h / 6.0, y[i + 1] / h - m[i + 1] * h / 6.0);
+    let f = m[i] * a.powi(3) / (6.0 * h) + m[i + 1] * b.powi(3) / (6.0 * h) + c0 * a + c1 * b;
+    let fp = -m[i] * a * a / (2.0 * h) + m[i + 1] * b * b / (2.0 * h) - c0 + c1;
+    (f, fp, (m[i] * a + m[i + 1] * b) / h)
+}
+
+/// A law's `profile` rows as (`q_a`, f).
+fn law_rows(law: &Json) -> (Vec<f64>, Vec<f64>) {
+    let Json::Array(rows) = at(law, &["profile"]) else {
+        panic!("a law's profile is rows")
+    };
+    rows.iter().map(|r| (f(r, &["0"]), f(r, &["1"]))).unzip()
+}
+
+/// docs/examples/18-cam (rung Z.8, 1.16.0's item 6): a motor turns a shaft
+/// carrying an eccentric's table (`lift`, a spline, periodic in a turn)
+/// under a follower on a slide, pressed down by its compression spring and
+/// its weight, and a one-tooth ratchet (`hold`, a sawtooth whose face is on
+/// the cam's rise) under a pawl pressed by its weight.  Every claim from the
+/// scene:
+///
+/// - the lift: at a row's angle the spline is the row's `f`, read where the
+///   cam's `q` crosses it on the first turn, linear between frames: within
+///   `(w dt)^2 max|f''| / 8`, w under w*;
+/// - w*: the follower's push at the nose (f' = 0, so the cam's own
+///   acceleration drops out) is `F_n - m |f''| w^2`, zero at `w* = sqrt(F_n /
+///   (m |f''|))`, f'' the spline's moment at the nose's row (not the
+///   eccentric's -e), the least over the turn (a scan agrees); the read's
+///   bound is the frames' linear read across the nose's knot, where the
+///   spline's f''' turns: `w*^2 |df'''| dt / (8 |f''|)`;
+/// - the motor's top speed: the fall's push adds to the motor's line,
+///   `w0 (1 + T_max / T_s)`, under w*: the follower never leaves the cam;
+/// - the hold: at the plateau's duty the motor's stall torque `u2 T_s` lies
+///   between the follower's push through the slope at the pawl's face and
+///   its greatest on the rise, so the cam crawls past the face and stops on
+///   the rise; as the duty falls it follows the balance back onto the face,
+///   whose reaction is then `F(f(th_f)) f'(th_f)`; the pawl, seated at the
+///   tooth's foot, presses with its weight's moment `m_p g c cos(q_p)`, and
+///   the face's slope keeps it down while `T < s1 W`.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "the example's derivation in the README's order, one number after another, its \
+              quantities named as the README names them"
+)]
+fn the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene() {
+    let name = "18-cam";
+    let (sc, ex) = scene_and_expects(name);
+    let dir = examples_dir().join(name);
+    let readme = flat(&std::fs::read_to_string(dir.join("README.md")).unwrap());
+    let claims = loads(&std::fs::read_to_string(dir.join("claims.json")).unwrap()).unwrap();
+    let claim = |k: usize| at(&claims, &["claims", &k.to_string()]);
+    let of = |k: usize| at(claim(k), &["of"]).as_str().unwrap().to_string();
+    let tol = |k: usize| number(claim(k), "tol").1;
+    let g = -f(&sc, &["scenario", "gravity", "2"]);
+    let (cam, follower, pawl) = (
+        body_of(&sc, "Cam"),
+        body_of(&sc, "Follower"),
+        body_of(&sc, "Pawl"),
+    );
+    assert_eq!(at(cam, &["kind"]).as_str(), Some("hinge"));
+    assert_eq!(at(follower, &["kind"]).as_str(), Some("slide"));
+    assert_eq!(
+        triple(follower, "axis"),
+        [0.0, 0.0, 1.0],
+        "the follower rises up z, against gravity"
+    );
+    // the laws: the cam's lift and the ratchet's hold, both on the cam's shaft
+    let law = |k: usize| at(&sc, &["tendons", "laws", &k.to_string()]);
+    let (lift, hold) = (law(0), law(1));
+    for (l, n, b, interp) in [
+        (lift, "lift", "Follower", Some("spline")),
+        (hold, "hold", "Pawl", None),
+    ] {
+        assert_eq!(at(l, &["name"]).as_str(), Some(n));
+        assert_eq!(at(l, &["body_a"]).as_str(), Some("Cam"));
+        assert_eq!(at(l, &["body_b"]).as_str(), Some(b));
+        assert_eq!(at(l, &["sense"]).as_str(), Some(">="));
+        assert_eq!(l.get("interp").and_then(Json::as_str), interp);
+        assert!(l.get("mu").is_none(), "{n}: frictionless");
+        assert_eq!(f(l, &["period"]), std::f64::consts::TAU, "{n}: a turn");
+    }
+    // the cam's table: an eccentric's rows, e (1 - cos), its nose at half a turn
+    let (x, y) = law_rows(lift);
+    let n = x.len() - 1;
+    let e = y[n / 2] / 2.0;
+    for (q, v) in x.iter().zip(&y) {
+        assert!(
+            (v - e * (1.0 - q.cos())).abs() <= 5e-10,
+            "the row at {q} is e (1 - cos) to the nanometre"
+        );
+    }
+    assert_eq!(x[n / 2], std::f64::consts::PI, "the nose's row");
+    let mm = periodic_moments(&x, &y);
+    // the return: the spring (laid compressed above the follower) and the weight
+    let sp = at(&sc, &["tendons", "springs", "0"]);
+    assert_eq!(at(sp, &["body_a"]).as_str(), Some("Follower"));
+    assert_eq!(at(sp, &["body_b"]).as_str(), Some("Frame"));
+    let above = f(sp, &["point_b", "2"]) - triple(follower, "position")[2];
+    assert!(above > 0.0, "the spring's far end above the follower");
+    let (k, pre, m) = (
+        f(sp, &["stiffness"]),
+        f(sp, &["preload"]),
+        f(follower, &["mass"]),
+    );
+    assert!(pre < 0.0, "laid compressed: it pushes the follower down");
+    let return_at = |q: f64| -pre + k * q + m * g;
+    // 1. the lift at three rows, read on the first turn
+    let dt = 1.0 / f(&sc, &["scenario", "output_rate"]);
+    let fpp_max = mm.iter().fold(0.0_f64, |a, v| a.max(v.abs()));
+    for (c, row) in [(0, n / 4), (1, n / 2), (2, 3 * n / 4)] {
+        rounds_to("the lift", y[row], &ex[c]);
+        assert_eq!(
+            of(c),
+            format!("at(q[Follower], last_below(q[Cam], {}))", x[row]),
+            "claim {c} reads the follower where the cam crosses the row's angle"
+        );
+        assert_eq!(
+            spline_at(&x, &y, &mm, x[row]).0,
+            y[row],
+            "the spline at its row"
+        );
+    }
+    // 2. w*: the push at the nose, F_n - m |f''| w^2, zero at w*
+    let nose = mm[n / 2];
+    assert!(nose < 0.0, "the nose curves down");
+    let f_n = return_at(y[n / 2]);
+    let w_star = (f_n / (m * -nose)).sqrt();
+    // the least over the turn: a scan of each piece
+    let mut least = f64::INFINITY;
+    for i in 0..n {
+        for j in 0..=200_u32 {
+            let q = x[i] + (x[i + 1] - x[i]) * f64::from(j) / 200.0;
+            let (fq, _, fpp) = spline_at(&x, &y, &mm, q);
+            if fpp < 0.0 {
+                least = least.min((return_at(fq) / (m * -fpp)).sqrt());
+            }
+        }
+    }
+    assert!(
+        (least - w_star).abs() <= 1e-12 * w_star,
+        "w* is the nose's, the least over the turn ({least} against {w_star})"
+    );
+    rounds_to("w*", w_star, &ex[3]);
+    assert_eq!(format!("{f_n:.3}"), "1.381");
+    assert!((f_n - 1.381).abs() <= 1e-12, "F_n as the claim writes it");
+    let pi = std::f64::consts::PI;
+    let nose_at = format!("last_below(q[Cam], 3 * {pi})");
+    assert_eq!(
+        of(3),
+        format!("at(v[Cam], {nose_at}) / sqrt(1 - at(law_force[lift], {nose_at}) / 1.381)"),
+        "claim 3 reads w and the law's force at the second nose"
+    );
+    let h = x[1] - x[0];
+    let jump = ((mm[n / 2 + 1] - nose) / h - (nose - mm[n / 2 - 1]) / h).abs();
+    let bound = w_star * w_star * jump * dt / (8.0 * -nose);
+    assert!(
+        tol(3) >= bound && tol(3) <= 2.0 * bound,
+        "w*'s tolerance {} covers the read across the knot, {bound}",
+        tol(3)
+    );
+    let lift_bound = (w_star * dt).powi(2) * fpp_max / 8.0;
+    for c in 0..3 {
+        assert!(
+            tol(c) >= 2.0 * lift_bound,
+            "the lift's tolerance over the frames' read, {lift_bound}"
+        );
+    }
+    // 3. the motor's top speed: its line, plus the fall's greatest push
+    let dr = at(&sc, &["drives", "0"]);
+    assert_eq!(at(dr, &["body"]).as_str(), Some("Cam"));
+    let (ts, w0) = (f(dr, &["stall_torque"]), f(dr, &["noload_speed"]));
+    let duty = |r: usize, c: usize| f(dr, &["duty", &r.to_string(), &c.to_string()]);
+    assert_eq!((duty(0, 1), duty(1, 1)), (1.0, 1.0), "full, first");
+    let push = |q: f64| {
+        let (fq, fp, _) = spline_at(&x, &y, &mm, q);
+        return_at(fq) * fp
+    };
+    let t_max = (0..=4000_u32)
+        .map(|j| push(2.0 * pi * f64::from(j) / 4000.0))
+        .fold(0.0_f64, f64::max);
+    let top = w0 * (1.0 + t_max / ts);
+    assert!(top < w_star, "the cam never reaches w*");
+    // 4. the hold: the pawl's face on the rise, its tooth's foot the table's first row
+    let (hx, hy) = law_rows(hold);
+    assert_eq!(
+        hx.len(),
+        3,
+        "one tooth: its foot, its crest, its foot again"
+    );
+    let (th_f, foot) = (hx[0], hy[0]);
+    assert_eq!(th_f, pi / 4.0, "the face at an eighth of a turn");
+    assert_eq!(x[n / 8], th_f, "a row of the cam's table");
+    let (lift_f, slope_f, _) = spline_at(&x, &y, &mm, th_f);
+    assert_eq!(lift_f, y[n / 8]);
+    assert!(
+        slope_f > 0.0,
+        "the face on the rise: the follower pushes the cam back there"
+    );
+    let f_hold = return_at(lift_f);
+    let t_hold = f_hold * slope_f;
+    rounds_to("the hold's torque", t_hold, &ex[4]);
+    // the pawl starts on its ramp, touching (q_p = 0 at q_a = 0)
+    let s0 = (hy[1] - hy[0]) / (hx[1] - hx[0]);
+    assert!(
+        (foot + s0 * (2.0 * pi - th_f)).abs() <= 1e-15,
+        "the ramp reaches 0 at the cam's 0"
+    );
+    let s1 = (hy[1] - hy[2]) / (hx[2] - hx[1]);
+    let (mp, c) = (f(pawl, &["mass"]), f(pawl, &["com", "0"]));
+    assert_eq!(
+        triple(pawl, "axis"),
+        [0.0, -1.0, 0.0],
+        "a positive turn lifts it"
+    );
+    let w_p = mp * g * c * foot.cos();
+    rounds_to("the pawl's push", w_p, &ex[5]);
+    assert!(t_hold < s1 * w_p, "the face's slope keeps the pawl down");
+    assert_eq!(ex[6], "0", "held: no drift");
+    // the plateau's duty traps the cam on the rise, past the face
+    let u2 = duty(2, 1);
+    assert_eq!(duty(3, 1), u2, "a plateau");
+    assert_eq!(duty(4, 1), 0.0, "then the ramp to zero");
+    let ramp_ratchet = w_p * s0;
+    assert!(
+        u2 * ts > t_hold + ramp_ratchet && u2 * ts < t_max,
+        "the plateau's stall torque between the face's push and the rise's greatest"
+    );
+    // the duty's zero and the read of the held cam after it
+    assert!(duty(4, 0) < 3.5 && f(&sc, &["scenario", "duration"]) > 3.5);
+    let missing = [
+        format!("e = {e} m"),
+        format!("m = {m} kg"),
+        format!("k = {k} N/m"),
+        format!("preload {pre} N"),
+        format!("F(y) = {} + {k} y + m g", -pre),
+        format!("F_n = F(2 e) = {f_n:.3} N"),
+        format!("f''(pi) = {nose:.9} m/rad^2"),
+        format!("w* = sqrt(F_n / (m |f''(pi)|)) = {w_star:.4} rad/s"),
+        format!("{jump:.6} m/rad^3"),
+        format!("w*^2 |df'''| dt / (8 |f''(pi)|) = {bound:.3} rad/s"),
+        format!("(w* dt)^2 max|f''| / 8 = {lift_bound:.1e} m"),
+        format!("T_s = {ts} N m"),
+        format!("w0 = {w0} rad/s"),
+        format!("T_max = {t_max:.6} N m"),
+        format!("w0 (1 + T_max / T_s) = {top:.1} rad/s"),
+        format!("f(pi/4) = {lift_f} m"),
+        format!("f'(pi/4) = {slope_f:.9} m/rad"),
+        format!("F(f(pi/4)) = {f_hold:.6} N"),
+        format!("T = {t_hold:.9} N m"),
+        format!("u2 T_s = {:.3} N m", u2 * ts),
+        format!("s1 = {s1:.1}"),
+        format!("m_p g c cos(q_p) = {w_p:.8} N m"),
+        format!("s1 W = {:.4} N m", s1 * w_p),
+    ]
+    .into_iter()
+    .filter(|said| !readme.contains(&flat(said)))
+    .collect::<Vec<_>>();
+    assert!(
+        missing.is_empty(),
+        "{name}/README.md does not say {missing:#?}"
+    );
+    println!(
+        "{name}: e {e} m; F_n {f_n} N, f''(pi) {nose:.12e}, w* {w_star:.6} rad/s (read's bound \
+         {bound:.4}, lift's {lift_bound:.2e} m); top speed {top:.3} rad/s; hold {t_hold:.12} N m \
+         at f {lift_f} f' {slope_f:.12}; pawl {w_p:.10} N m; plateau {} N m in ({}, {t_max:.6})",
+        u2 * ts,
+        t_hold + ramp_ratchet
     );
 }

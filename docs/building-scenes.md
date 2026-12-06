@@ -973,6 +973,24 @@ not because you need them.
   moment, and the spring's preload. A detent, a snap-fit and a pin in a
   slot are pairs of the same kinds. "A latch, whole" below builds one
   (`examples/17-latch/`).
+- **A cam, a ratchet, a detent wheel.** A part on a `hinge` (or a
+  `slide`) whose turn moves another's, one way: the follower rests on
+  the cam and may leave it, the pawl rides the wheel's teeth and drops
+  off each. Neither shape is drawn as a mesh: each is its table, the
+  follower's coordinate against the cam's, one entry of `tendons.laws`
+  (`model.md`, "Laws between joints"). Its `profile` is the rows a
+  maker draws the part from (a cam's lift each few degrees, a tooth's
+  foot, crest and foot again), its `sense` the side the follower stays
+  on, `">="` for one pressed onto its cam, `period` a turn for a cam or
+  the pitch for a wheel's teeth, `interp` `"spline"` where the follower
+  must ride smoothly (a lift-off speed is a spline's), linear for a
+  tooth's corners. The follower's return (a spring, its weight) keeps it
+  on: it leaves the cam where the profile asks more acceleration of it
+  than the return gives, at the nose at w* = sqrt(F / (m |f''|)). A
+  ratchet holds what turns its wheel back through its tooth's face; a
+  pawl's weight or spring keeps it down. A grooved cam is two laws, one
+  each way. "A cam, whole" below builds a cam and a ratchet on one shaft
+  (`examples/18-cam/`).
 - **An arm.** Step 6's chain of `hinge` or `driven` bodies on `parent`s,
   lifted by cords from drums (step 5) over `wrap` pulleys coaxial with
   the joints: a cord over a pulley of radius r at a joint changes length
@@ -2041,6 +2059,126 @@ through it), the release torque from the hook's balance about its pivot
 as it leaves its seat, and the open lid's angle from its spring's moment
 against its weight's.
 
+### A cam, whole
+
+The sketch: a cam shaft. A small gearmotor (0.05 N m at stall, 40 rad/s
+unloaded) turns a shaft carrying an eccentric cam, 5 mm off centre, under
+a 100 g follower on a slide that a compression spring and its weight hold
+down on it, and beside it a ratchet wheel of one tooth under a pawl its
+weight holds down. The cam must lift the follower 10 mm a turn without
+throwing it, and when the motor's duty falls to zero the ratchet must
+stop the follower's spring turning the shaft back.
+
+The fields: the shaft is a `hinge` with its `inertia` (the motor does not
+give the motion), the follower a `slide` with its `mass`, the pawl a
+`hinge` with its `mass` and `com`. The cam is one entry of
+`tendons.laws`: its `name` (`lift`), the body whose coordinate the table
+reads (`body_a`, the shaft) and the one it bounds (`body_b`, the
+follower), its `sense` (`">="`: the follower stays at or above the
+table), and its `profile`, rows of (shaft angle, lift): here the
+eccentric's e (1 - cos(theta)) each sixteenth of a turn, read as a
+spline (`interp`) and repeated each turn (`period`, the rows' span,
+whose last row's lift is its first's). The ratchet is a second entry on
+the same shaft: its table one tooth, a ramp from its foot to its crest
+and a steep face back down, linear between rows, also repeated each
+turn. A law's `point`, on `body_b`, is where the two touch: what the
+viewer marks on the drawn profile, and where friction acts if the law
+has a `mu`. The return is step 7's spring, laid compressed (a negative
+`preload`). A scene with a law is version 12 of the format
+(`scene-format.md`). The run writes each law's force on `body_b`, its
+reaction on `body_a`, its gap and its opens and closes so far,
+`law_force`, `law_reaction`, `law_gap`, `law_opens` and `law_closes`
+(`outputs.md`), and its `law_open` and `law_close` events.
+
+`examples/18-cam/scene.json`:
+
+```json
+{
+  "involve_scene": 12,
+  "bodies": [
+    {"name": "Frame", "kind": "fixed"},
+    {"name": "Bracket", "kind": "fixed", "position": [0, 0.1, 0]},
+    {"name": "Cam", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.03,
+     "inertia": [[1e-5, 0, 0], [0, 2e-5, 0], [0, 0, 1e-5]]},
+    {"name": "Follower", "kind": "slide", "position": [0, 0, 0.02], "axis": [0, 0, 1], "mass": 0.1},
+    {"name": "Pawl", "kind": "hinge", "position": [-0.03, 0.015, 0.02], "axis": [0, -1, 0],
+     "mass": 0.01, "com": [0.02, 0, 0],
+     "inertia": [[1e-7, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}
+  ],
+  "drives": [
+    {"body": "Cam", "type": "motor", "stall_torque": 0.05, "noload_speed": 40,
+     "duty": [[0, 1], [0.6, 1], [0.62, 0.12], [1.4, 0.12], [3.4, 0]]}
+  ],
+  "scenario": {"gravity": [0, 0, -9.81], "duration": 3.6, "output_rate": 2000},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+       "nodes": [
+         {"type": "end", "body": "Frame", "point": [0, 0, 0]},
+         {"type": "end", "body": "Bracket", "point": [0, 0, 0]}
+       ]}
+    ],
+    "springs": [
+      {"name": "return", "body_a": "Follower", "point_a": [0, 0, 0],
+       "body_b": "Frame", "point_b": [0, 0, 0.06], "stiffness": 20, "preload": -0.2}
+    ],
+    "laws": [
+      {"name": "lift", "body_a": "Cam", "body_b": "Follower", "sense": ">=",
+       "interp": "spline", "period": 6.283185307179586, "point": [0, 0, 0],
+       "profile": [
+                [0, 0],
+                [0.39269908169872414, 0.000380602],
+                [0.7853981633974483, 0.001464466],
+                [1.1780972450961724, 0.003086583],
+                [1.5707963267948966, 0.005],
+                [1.9634954084936207, 0.006913417],
+                [2.356194490192345, 0.008535534],
+                [2.748893571891069, 0.009619398],
+                [3.141592653589793, 0.01],
+                [3.5342917352885173, 0.009619398],
+                [3.9269908169872414, 0.008535534],
+                [4.319689898685965, 0.006913417],
+                [4.71238898038469, 0.005],
+                [5.105088062083414, 0.003086583],
+                [5.497787143782138, 0.001464466],
+                [5.890486225480862, 0.000380602],
+                [6.283185307179586, 0]]},
+      {"name": "hold", "body_a": "Cam", "body_b": "Pawl", "sense": ">=",
+       "period": 6.283185307179586, "point": [0.03, 0, 0],
+       "profile": [[0.7853981633974483, -0.16493361431346412], [7.058583470577035, 0.02326194490192346], [7.0685834705770345, -0.16493361431346412]]}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/18-cam/scene.json
+involve run docs/examples/18-cam/scene.json --out cam-run
+```
+
+The check passes with no finding; it notes that a motor's rate is not
+known before the run, so the follower's lift-off is not judged there.
+The run's events are the pawl's: a `law_open` as it leaves the tooth's
+crest and a `law_close` as it lands beyond the face, once a turn. The
+follower never leaves its cam:
+
+- The follower rides its cam's table: where the cam has turned a quarter turn, `q[Cam]` 1.5707963267948966 rad on its first turn, the follower's `q` is the table's row there, 0.005 m, within 0.000001 m (`at(q[Follower], last_below(q[Cam], 1.5707963267948966))`).
+- The follower rides its cam's table: where the cam has turned half a turn, to its nose, `q[Cam]` 3.141592653589793 rad on its first turn, the follower's `q` is the table's row there, 0.01 m, within 0.000001 m (`at(q[Follower], last_below(q[Cam], 3.141592653589793))`).
+- The follower rides its cam's table: where the cam has turned three quarters of a turn, `q[Cam]` 4.71238898038469 rad on its first turn, the follower's `q` is the table's row there, 0.005 m, within 0.000001 m (`at(q[Follower], last_below(q[Cam], 4.71238898038469))`).
+- At the nose the follower's force is its return's less what the table's curvature asks, F_n - m |f''| w^2, so it would leave the cam at w* = sqrt(F_n / (m |f''|)) = 52.22 rad/s: read at the second nose from the cam's speed and the law's force there, w / sqrt(1 - law_force / F_n) with F_n = 1.381 N, within 0.1 rad/s (`at(v[Cam], last_below(q[Cam], 3 * 3.141592653589793)) / sqrt(1 - at(law_force[lift], last_below(q[Cam], 3 * 3.141592653589793)) / 1.381)`).
+- With the duty at zero the ratchet holds the cam on its rise: the pawl's `law_reaction` is the follower's push turned through the table's slope at the face, F(f(pi/4)) f'(pi/4) = 0.004278444 N m, within 0.000000001 N m (`law_reaction[hold]@last`).
+- The pawl, seated at its tooth's foot, presses with its weight's moment, m_p g c cos(q_p) = 0.00193537 N m, its `law_force`, within 0.00000001 N m (`law_force[hold]@last`).
+- The cam does not move while it is held: its `q` at the end is its `q` at 3.5 s, 0 within 0.000000001 rad (`q[Cam]@last - q[Cam]@t=3.5`).
+
+`examples/18-cam/README.md` derives each from the scene: the lift from
+the table's rows, w* from the spline's curvature at the nose and the
+return there, the read's tolerance from the frames either side of the
+nose, the motor's top speed under w*, and the hold from the shaft's
+balance at the tooth's foot.
+
 ## Reading a scene back
 
 - A packed scene (`.iscene`) or run (`.isim`) is a zip archive:
@@ -2162,6 +2300,15 @@ default, which `scene-format.md` gives.
   `joint` it acts on (the body whose coordinate it springs) and its
   `stiffness`, laid at a `preload` or a `rest` ("A lead screw, whole";
   `model.md`, "Springs").
+- **Does one part's turn move another one way?** A cam under its
+  follower, a ratchet wheel under its pawl, a detent wheel: a
+  `tendons.laws` entry with its `name`, the `body_a` whose coordinate
+  its table reads and the `body_b` it bounds (each a `hinge`, a `driven`
+  hinge or a `slide`), the `profile` (rows of `body_a`'s coordinate and
+  `body_b`'s bound there) and the `sense` (`">="` or `"<="`); a
+  `period` for a table that repeats, `interp` `"spline"` for a smooth
+  one, a `point` on `body_b` where they touch and a `mu` there for its
+  friction ("A cam, whole"; `model.md`, "Laws between joints").
 - **What limits it?** A `scenario.stops` entry for two faces that meet,
   `body_a`, `face_a`, `body_b` and `face_b`, each face a `face` guide
   (step 4): face a, a plane, on the fixed or larger part, face b, a
