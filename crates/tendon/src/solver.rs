@@ -5736,12 +5736,6 @@ impl Solver {
     /// each), and one carried across a convex knot (the chord of a convex
     /// table above it), pass the check; a piece or less a step is never
     /// looked at.
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_possible_wrap,
-        clippy::cast_precision_loss,
-        reason = "piece indices under LAW_ROWS and wrap counts, each exact in an f64"
-    )]
     fn law_passed(&self, ev: &Eval) -> Option<String> {
         for (k, l) in self.model.laws.iter().enumerate() {
             let (Some(a0), Some(a1)) = (self.last.law.get(k), ev.law.get(k)) else {
@@ -5751,12 +5745,10 @@ impl Solver {
             if (g1 - g0).abs() < 2 {
                 continue;
             }
-            let n = l.pieces() as i64;
             let (qa0, qb0, qa1, qb1) = (self.q[l.a], self.q[l.b], ev.q1[l.a], ev.q1[l.b]);
             // the knots between the two pieces: knot kk lies between global pieces kk - 1 and kk
             for kk in g0.min(g1) + 1..=g0.max(g1) {
-                let (i, w) = (kk.rem_euclid(n) as usize, kk.div_euclid(n));
-                let xk = l.x[i] + l.period.map_or(0.0, |p| w as f64 * p);
+                let Some((i, xk)) = l.knot(kk) else { continue };
                 let t = (xk - qa0) / (qa1 - qa0);
                 if !(0.0..=1.0).contains(&t) {
                     continue;
@@ -5795,16 +5787,7 @@ impl Solver {
     /// part's rows are such lines.  A follower riding over a crest at its
     /// table's rate (`J_far v0 = (f'_near - f'_far) v_a`, at least `p / h`)
     /// is never split: its free motion clears the far line.
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_possible_wrap,
-        clippy::cast_precision_loss,
-        reason = "piece indices under LAW_ROWS and wrap counts, each exact in an f64"
-    )]
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "the doc's symbols: h, n, j, p, t, and the law l"
-    )]
+    #[expect(clippy::cast_possible_truncation, reason = "a piece's parity, 0 or 1")]
     fn law_split(&self, ev: &Eval, h: f64) -> Option<f64> {
         let mut first: Option<f64> = None;
         for (k, l) in self.model.laws.iter().enumerate() {
@@ -5815,7 +5798,6 @@ impl Solver {
             if g0 == g1 {
                 continue;
             }
-            let n = l.pieces() as i64;
             let (qa0, qb0, qa1) = (self.q[l.a], self.q[l.b], ev.q1[l.a]);
             let (va0, vb0) = (self.v[l.a], self.v[l.b]);
             // the far piece's row: its parity's, engaged at the end
@@ -5830,11 +5812,9 @@ impl Solver {
                 continue;
             }
             for kk in g0.min(g1) + 1..=g0.max(g1) {
-                if !l.concave(kk) {
+                let Some((_, xk)) = l.knot(kk).filter(|_| l.concave(kk)) else {
                     continue;
-                }
-                let (i, w) = (kk.rem_euclid(n) as usize, kk.div_euclid(n));
-                let xk = l.x[i] + l.period.map_or(0.0, |per| w as f64 * per);
+                };
                 let t = (xk - qa0) / (qa1 - qa0);
                 if t > 0.0 && t < 1.0 && first.is_none_or(|f| t < f) {
                     first = Some(t);
@@ -10168,5 +10148,64 @@ mod law_tests {
         );
         assert!((qa1 - knot).abs() <= near, "q_a1 {qa1} at the knot {knot}");
         assert!(rt.iter().map(|v| v * v).sum::<f64>() < merit);
+    }
+
+    /// The tunnelling stop `STABILITY.md` names (rung Z.3's
+    /// `Solver::law_passed`; rung Z.4 for Z.3's verify, minor note 7, which
+    /// found no test reaching it): a wheel turning so fast that even the
+    /// halving's floor, h / 2^`HALVINGS`, carries `q_a` past two whole
+    /// pieces of its table with the follower below the crests it passes
+    /// stops the run, naming the law and the step.  The tooth: period 0.5,
+    /// its back 0.49 wide; the wheel at `v_a` = 4 / (h / 2^`HALVINGS`), so
+    /// the floor's step turns it 4 rad, eight teeth.
+    #[test]
+    fn a_wheel_past_whole_teeth_at_the_halvings_floor_stops_naming_the_law() {
+        let mut sol = lawed(
+            r#"{"name": "teeth", "body_a": "Wheel", "body_b": "Follower", "sense": ">=",
+                "period": 0.5, "profile": [[0, 0], [0.49, 0.1], [0.5, 0]]}"#,
+        );
+        let floor = H / f64::from(1u32 << super::HALVINGS);
+        sol.v = vec![4.0 / floor, 0.0];
+        let err = match sol.step(H, H, 0) {
+            Err(e) => e.to_string(),
+            Ok(()) => panic!("the step was taken: q_a {}", sol.q[0]),
+        };
+        println!("{err}");
+        assert!(
+            err.contains(
+                "law \"teeth\"'s q_a passes a whole piece of its table below a knot in \
+                          one step at h = "
+            ),
+            "{err}"
+        );
+        let at = involve_scene::json::py_format_g(floor, 3);
+        assert!(
+            err.ends_with(&format!("at h = {at} s")),
+            "at the floor: {err}"
+        );
+    }
+
+    /// A table's knots ([`Law::knot`], rung Z.4 for Z.3's verify, note 6):
+    /// without a period, knots 0 to n are its rows (knot n its last row,
+    /// which `law_passed` had read as knot 0) and past them none; under a
+    /// period, knot g is row g mod n, a period on for each wrap.
+    #[test]
+    fn a_tables_knots_are_its_rows_and_none_past_its_ends() {
+        let open = lawed(
+            r#"{"name": "rise", "body_a": "Wheel", "body_b": "Follower", "sense": ">=",
+                "profile": [[0, 0], [0.4, 0.1], [0.5, 0.3]]}"#,
+        );
+        let l = &open.model.laws[0];
+        assert_eq!(l.knot(2), Some((2, 0.5)), "the last row");
+        assert_eq!(l.knot(0), Some((0, 0.0)));
+        assert_eq!((l.knot(-1), l.knot(3)), (None, None));
+        let closed = lawed(
+            r#"{"name": "teeth", "body_a": "Wheel", "body_b": "Follower", "sense": ">=",
+                "period": 0.5, "profile": [[0, 0], [0.25, 0.1], [0.5, 0]]}"#,
+        );
+        let l = &closed.model.laws[0];
+        assert_eq!(l.knot(2), Some((0, 0.5)), "the seam, a period on");
+        assert_eq!(l.knot(-1), Some((1, -0.25)));
+        assert_eq!(l.knot(5), Some((1, 1.25)));
     }
 }

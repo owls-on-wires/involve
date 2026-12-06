@@ -255,6 +255,31 @@ impl Law {
         }
     }
 
+    /// Knot `g`, the one between global pieces `g - 1` and `g`: its row's
+    /// index in the table and its `q_a` (unwrapped by its wraps under a
+    /// period); None past the ends of a table without a period, which has
+    /// knots 0 to n only (rung Z.4: rung Z.3's verify, note 6, found knot n
+    /// of such a table read as knot 0, `n mod n`).
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_possible_wrap,
+        clippy::cast_precision_loss,
+        reason = "piece indices under LAW_ROWS and wrap counts, each exact in an f64"
+    )]
+    pub fn knot(&self, g: i64) -> Option<(usize, f64)> {
+        let n = self.pieces() as i64;
+        match self.period {
+            Some(p) => {
+                let (i, w) = (g.rem_euclid(n) as usize, g.div_euclid(n));
+                Some((i, self.x[i] + w as f64 * p))
+            }
+            None if (0..=n).contains(&g) => Some((g as usize, self.x[g as usize])),
+            None => None,
+        }
+    }
+
     /// Whether the knot between global pieces `g - 1` and `g` is convex for
     /// the law's side: a linear table's corner where `s (f'_right -
     /// f'_left) > 0`, both pieces the table's (a table without a period
