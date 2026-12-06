@@ -1376,7 +1376,8 @@ impl Solver {
         }
         sol.last.law = sol.laws_at(&sol.q); // the first step's g_ref reads them (rung Z.3)
         sol.law_watch = LawWatch::at_lay(&sol.last.law);
-        sol.last.slip = sol.law_slips(&sol.last.joints, &sol.last.law);
+        let on = sol.law_contact_rows(&sol.last.law, &sol.q, &sol.ll, None);
+        sol.last.slip = sol.law_slips(&sol.last.joints, &sol.last.law, &on);
         sol.last.lf.clone_from(&sol.lf);
         sol.track_spans();
         Ok(sol)
@@ -2745,7 +2746,8 @@ impl Solver {
             // each law's friction J_t^T lf (rung Z.4; Z.0's section 4.3), on its two coordinates,
             // and the force's turn with q (the tangent's, through f'' and e and u) in kqq, so the
             // momentum rows' columns carry it, as the law's own f'' term
-            ev.slip = self.law_slips(&ev.joints, &ev.law);
+            let on = self.law_contact_rows(&ev.law, &ev.q1, ll, Some(gam_of(&self.model.m, h)));
+            ev.slip = self.law_slips(&ev.joints, &ev.law, &on);
             for ((lw, sl), &f) in self.model.laws.iter().zip(&ev.slip).zip(lf) {
                 let Some(sl) = sl else { continue };
                 let c = [lw.a, lw.b];
@@ -5736,9 +5738,54 @@ impl Solver {
         }
     }
 
+    /// The row each law's contact is on (rung Z.4, attempt 3): `Some(j)`
+    /// where row j alone is engaged, by the test [`Solver::law_rows`] makes
+    /// (`g - g_ref < gam l`, with `gam`; a committed state, without one, by
+    /// its multiplier `l > 0`), else None.
+    ///
+    /// Why: the friction's slip direction is the profile's tangent at the
+    /// contact, `t = f' e - u`, and the contact is on the engaged row's
+    /// line, not on whichever piece holds `q_a`.  A pawl seated in a valley
+    /// on its face alone (the face's row engaged, the back's open) sits on
+    /// the knot, and an iterate 1e-10 rad either side of it read the back's
+    /// slope (0.386) or the face's (-40): the friction's columns jumped
+    /// between iterates (the stick row's (0.461, 0.400) to (0.0089,
+    /// -0.799)) while the normal stayed on the face, and Newton went round
+    /// three iterates at every h down to the halvings' floor (`ratchet_hold`
+    /// with mu 0.1 at 7 N, t = 0.1584 s; attempt 3's sweep, 5 of 186 runs).
+    fn law_contact_rows(
+        &self,
+        at: &[crate::law::LawAt],
+        q: &[f64],
+        ll: &[f64],
+        gam: Option<f64>,
+    ) -> Vec<Option<usize>> {
+        self.model
+            .laws
+            .iter()
+            .zip(at)
+            .enumerate()
+            .map(|(k, (l, a))| {
+                let engaged = |j: usize| {
+                    let lam = ll.get(2 * k + j).copied().unwrap_or(0.0);
+                    a.row(j, l.s, q[l.b]).is_some_and(|(g, _)| match gam {
+                        Some(gam) => g - self.law_gref(k, j) < gam * lam,
+                        None => lam > 0.0,
+                    })
+                };
+                match (engaged(0), engaged(1)) {
+                    (true, false) => Some(0),
+                    (false, true) => Some(1),
+                    _ => None,
+                }
+            })
+            .collect()
+    }
+
     /// Each law's friction geometry at `joints` ([`crate::law::Slip`], rung
-    /// Z.4), from the table at `at` (the piece holding `q_a`: its f' and
-    /// f''): None for a law without friction.  b's point in the world, e
+    /// Z.4), from the line its contact is on (`on`, [`Solver::law_contact_rows`]:
+    /// the engaged row's; else the table at `at`, the piece holding `q_a`):
+    /// its f' and f''.  None for a law without friction.  b's point in the world, e
     /// and u its two bodies' columns of their coordinates there (a chained
     /// body's through its chain, the column of the law's own coordinate),
     /// and their turn along b's motion, each column's linear part applied to
@@ -5747,6 +5794,7 @@ impl Solver {
         &self,
         joints: &Joints,
         at: &[crate::law::LawAt],
+        on: &[Option<usize>],
     ) -> Vec<Option<crate::law::Slip>> {
         let md = &self.model;
         let rough = md.laws.iter().any(|l| l.mu > 0.0 && l.point.is_some());
@@ -5768,14 +5816,16 @@ impl Solver {
         md.laws
             .iter()
             .zip(at)
-            .map(|(l, a)| {
+            .zip(on)
+            .map(|((l, a), on)| {
                 let point = l.point.filter(|_| l.mu > 0.0)?;
+                let line = on.and_then(|j| a.rows[j]).unwrap_or(a.at);
                 let (ba, bb) = l.bodies;
                 let p = joints.poses[bb].point(point);
                 let (e, u) = (col(bb, l.b, p), col(ba, l.a, p));
                 let pe = add(p, e);
                 let (de, du) = (sub(col(bb, l.b, pe), e), sub(col(ba, l.a, pe), u));
-                Some(crate::law::slip((a.at.fp, a.at.fpp), (e, u), (de, du)))
+                Some(crate::law::slip((line.fp, line.fpp), (e, u), (de, du)))
             })
             .collect()
     }
@@ -5814,7 +5864,8 @@ impl Solver {
         let nlaw = self.model.laws.len();
         // the friction rows' k along the step start's slip (rung Z.4): none without friction
         let start = if ev.slip.iter().any(Option::is_some) {
-            self.law_slips(&self.last.joints, &self.last.law)
+            let on = self.law_contact_rows(&self.last.law, &self.q, &self.ll, None);
+            self.law_slips(&self.last.joints, &self.last.law, &on)
         } else {
             Vec::new()
         };
@@ -6005,8 +6056,8 @@ impl Solver {
     ) -> u8 {
         let n = r.len();
         let l = &self.model.laws[k];
-        let at = &ev.law[k].at;
-        let (fp, fpp) = (at.fp, at.fpp);
+        // the line the contact is on (rung Z.4, attempt 3: `Solver::law_contact_rows`)
+        let (fp, fpp) = (sl.fp, sl.fpp);
         let c = [l.a, l.b];
         let vo = ev.v1[c[1 - i]];
         let f = ev.lf[k];
@@ -10198,7 +10249,7 @@ mod tests {
 /// stepping to a knot with the piece in the active set.
 #[cfg(test)]
 mod law_tests {
-    use super::{Ctx, Rescue, Solver};
+    use super::{Ctx, GAP_HOLD, Rescue, Solver, gam_of};
     use crate::law::{Law, natural_moments, periodic_moments};
     use crate::model::Model;
     use involve_scene::tendons::{LawInterp, LawSense, TendonLaw};
@@ -10878,6 +10929,63 @@ mod law_tests {
                 "{what}: the friction's branch {b}, open only in the valley"
             );
         }
+        sol.rescue = Rescue::Off;
+    }
+
+    /// Rung Z.4, attempt 3: a law's friction reads its slip from the line
+    /// its contact is on (the engaged row's), not from the piece holding
+    /// `q_a`.  A follower seated on a V's right piece alone, `q_a` 1e-10
+    /// left of the valley's knot: the table there is the left piece (slope
+    /// -1/3), the contact on the right's line (+1/3).  The slip read the
+    /// left's, so an iterate either side of the knot turned the friction's
+    /// direction under a normal that stayed put, and Newton went round
+    /// three iterates to the halvings' floor (`ratchet_hold` with mu 0.1 at 7
+    /// N, the face's -40 against the back's 0.386).
+    #[test]
+    fn a_laws_friction_reads_its_slip_from_the_engaged_rows_line() {
+        let mut sol = lawed(
+            r#"{"name": "v", "body_a": "Wheel", "body_b": "Follower", "sense": ">=",
+                "mu": 0.3, "point": [-0.03, 0, 0.02],
+                "profile": [[0, 0.1], [0.3, 0], [0.6, 0.1]]}"#,
+        );
+        let qa = 0.3 - 1e-10;
+        // the follower on the table (the left piece's line, row 0), so the right's row 1 is
+        // 2e-10 / 3 under it: a gap over GAP_HOLD (its g_ref 0), engaged by a multiplier
+        let left = sol.laws_at(&[qa, 0.0])[0];
+        let on_table = left.rows[0].map_or(f64::NAN, |l| l.f);
+        sol.q = vec![qa, on_table];
+        sol.last.law = sol.laws_at(&sol.q);
+        sol.rescue = Rescue::Slide;
+        let c = ctx(&sol);
+        let at = sol.last.law[0];
+        let right = at.rows[1].unwrap_or_else(|| panic!("the right piece's line"));
+        let g1 = on_table - right.f;
+        assert!(g1 > GAP_HOLD, "the right row's gap {g1:e}, over GAP_HOLD");
+        let l1 = 2.0 * g1 / gam_of(&sol.model.m, H);
+        let x = [0.0, 0.0, 0.0, l1, 0.0];
+        let (_, jm, ev) = sol.system(&x, &c).unwrap();
+        assert_eq!(ev.law[0].at.piece, 0, "q_a in the left piece");
+        assert!(
+            (ev.law[0].at.fp + 1.0 / 3.0).abs() < 1e-12,
+            "the table's slope there"
+        );
+        let code = sol.sig[sol.sig.len() - 10];
+        assert_eq!(code, 2, "the right row alone engaged");
+        let sl = ev.slip[0].unwrap_or_else(|| panic!("the law's friction"));
+        assert!(
+            (sl.fp - right.fp).abs() <= 0.0,
+            "the slip from the right's line, f' {} (the table's {})",
+            sl.fp,
+            ev.law[0].at.fp
+        );
+        // the momentum rows' friction columns carry that slip (-J_t)
+        let n = x.len();
+        assert!(
+            (jm[4] + sl.j[0]).abs() + (jm[n + 4] + sl.j[1]).abs() <= 0.0,
+            "the friction's columns {:?} against -J_t {:?}",
+            [jm[4], jm[n + 4]],
+            sl.j
+        );
         sol.rescue = Rescue::Off;
     }
 

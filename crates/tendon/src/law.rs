@@ -522,6 +522,11 @@ pub struct Slip {
     pub tn: f64,
     /// `dT / dq[k]`: `f'' J_t[b]` over `q_a`, `t^ . (f' e' - u')` over `q_b`.
     pub dtn: [f64; 2],
+    /// The f' and f'' it was made from (rung Z.4, attempt 3): the slope of
+    /// the line the contact is on, which the kinematic slip's factor reads.
+    pub fp: f64,
+    /// f'' there.
+    pub fpp: f64,
 }
 
 /// [`Slip`] at a law's point from the table's f' and f'' there, b's
@@ -567,5 +572,7 @@ pub fn slip(
         t: th,
         tn,
         dtn: [fpp * jb, dtn],
+        fp,
+        fpp,
     }
 }
