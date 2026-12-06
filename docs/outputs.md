@@ -208,6 +208,23 @@ written before `meta.reactions` and only when the run has one, so a
 reaction across a joint is never short of a force without the file saying
 which.
 
+Along the free direction the reaction is the joint's drive and
+friction exactly for a joint in a chain: both come from the same
+momentum difference. For a hinge on the world, its row's mass about the
+axis is constant, while the reaction differences the body's full
+momentum. So the moment along its axis matches the drive only to first
+order in the step, off by about m r^2 |w0| h w1^2 / 2, where r is the
+centre's distance from the axis. The force across the axis, which is
+what the pin carries, is not affected.
+
+A joint whose `mu` reads its reaction (one in a chain, or a hinge with
+a pin radius) takes its normal force from these arrays, a step late:
+- a hinge reads the force across its axis at its `pin_radius`, and the
+  force along its axis at its thrust bearing's `radius`;
+- a slide reads the force across its axis.
+
+See `docs/model.md`, "Friction at a joint".
+
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
 `scene`, then, in a run with a spring, `springs`, in a run with a
 twisted segment, `twists`, in a run with a runner, `runners`, in a run
