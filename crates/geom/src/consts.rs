@@ -99,6 +99,23 @@ pub const STOP_OPPOSED: f64 = -0.999;
 /// changes by ~1e-2 N a step).
 pub const THRUST_LAG: usize = 1;
 
+/// The most a joint's friction that reads its reaction may feed back on
+/// itself through the lag (rung AA.4, 1.17.0; the owner's ruling 2 (a),
+/// AA.0-derive's section 5): a `mu` on a joint in a chain, or on a hinge
+/// on the world at a pin radius, is bounded by the joint's reaction of the
+/// last accepted step, and the friction it gives moves that reaction by
+/// `M d / I_a` per N m on a hinge (the bodies it carries turning about its
+/// axis, the parent held: M their mass, d their centre's distance from
+/// the axis, `I_a` their inertia about it), so the lagged bound iterates
+/// with the gain g = mu `pin_radius` M d / `I_a`, read at the scene's pose,
+/// and a gain at or past this is refused (65).  Why a half: the lag's error
+/// grows by 1 / (1 - g), at most 2 here; the ladder's cases sit at 1.25e-3
+/// (`chain_pendulum`, mu `pin_radius` / c for a point mass) and 9.0e-3
+/// (`pin_friction`).  A slide's mu and a thrust bearing's along the axis
+/// do not feed back: a force along the axis does not move the reaction
+/// across it, nor a torque about the axis the thrust along it.
+pub const PIN_LAG_GAIN: f64 = 0.5;
+
 /// m: a closed stop whose gap at the step's start is within this of zero
 /// holds that gap through the step instead of driving it to exactly zero
 /// (rung 5.2, attempt 3).  Why: the gap is a difference of poses ~1 m from

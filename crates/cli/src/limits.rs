@@ -446,6 +446,13 @@ const SOLVER: &[Constant] = &[
         "crates/geom/src/consts.rs: THRUST_LAG",
     ),
     c(
+        "pin_lag_gain",
+        Value::Float(solver::PIN_LAG_GAIN),
+        "",
+        "a joint's mu that reads its reaction (in a chain, or a hinge's at a pin radius) feeds back on itself through the lag with the gain mu pin_radius M d / I_a of the bodies it carries; one at or past this is refused (65)",
+        "crates/geom/src/consts.rs: PIN_LAG_GAIN",
+    ),
+    c(
         "gap_hold",
         Value::Float(solver::GAP_HOLD),
         "m",

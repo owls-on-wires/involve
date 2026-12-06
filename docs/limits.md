@@ -141,6 +141,7 @@ The tendon mode's numerical constants.  Each key is an object: `value`, `unit` (
 | `stop_past` | 1e-06 | m | a stop's gap below minus this is `joint_past_stop`, a contact's is `contact_past`, and a law's (in its body_b coordinate's unit, m or rad) is `law_past` |
 | `stop_opposed` | -0.999 |  | the most the dot product of a stop's two face normals (in the world, at the scene's pose) may be; a stop whose faces are not that opposed is refused (65) |
 | `thrust_lag` | 1 | steps | a hinge thrust bearing's normal force is the axial pull this many steps before |
+| `pin_lag_gain` | 0.5 |  | a joint's mu that reads its reaction (in a chain, or a hinge's at a pin radius) feeds back on itself through the lag with the gain mu pin_radius M d / I_a of the bodies it carries; one at or past this is refused (65) |
 | `gap_hold` | 1e-12 | m | a closed stop's gap within this of zero is held through the step; a law's gap (in its body_b coordinate's unit, m or rad) above it is open, its spells `law_open` and `law_close` |
 | `singular_pivot` | 1e-13 |  | an LU pivot under this fraction of the largest marks the step's Jacobian singular |
 | `node_drag` | 1e-07 | N s/m | the viscous drag on every node's slide rate |
