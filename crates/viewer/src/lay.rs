@@ -1543,7 +1543,7 @@ fn law_profile(
 /// format's words, its `period` (null for none), the follower's `point` on
 /// `body_b` in its frame as the scene gives it (null for none), its `mu` as
 /// the run reads it ([`Scene::law_mu`]) and its `profile` as drawn
-/// ([`law_profile`]: points in `body_a`'s frame, so the body's pose turns
+/// (`law_profile`: points in `body_a`'s frame, so the body's pose turns
 /// and carries it; null where the tendon model refuses the scene).  What the
 /// app draws a cam's polar plot or a ratchet's sawtooth from, with the
 /// follower's point on it, and names a law with.
