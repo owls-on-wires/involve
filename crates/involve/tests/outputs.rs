@@ -1459,6 +1459,9 @@ fn a_pin_run_writes_its_column_named_by_the_meta() {
     let (reactions, _) = output_list(&src, "REACTION_FIELDS");
     let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
     let files = z.files();
+    // (rung AA.3) the crank-slider is a chain: its joints' reactions after every other array,
+    // named by the meta's last key, and the arrays before them where they were
+    let files = joint_reactions_last(&src, &files);
     let n = files.len();
     // W.3's arrays where they were (no array moves), then the pin's reaction alone
     assert_eq!(files[n - 1], reactions[0], "{files:?}");
@@ -1472,7 +1475,8 @@ fn a_pin_run_writes_its_column_named_by_the_meta() {
     let Json::Object(kv) = &meta else {
         panic!("{meta:?}")
     };
-    assert_eq!(kv.last().map(|x| x.0.as_str()), Some("pins"));
+    assert_eq!(kv[kv.len() - 2].0, "pins");
+    assert_eq!(kv.last().map(|x| x.0.as_str()), Some("reactions"));
     assert!(meta.get("slots").is_none());
     let normals = loop_entry(&meta, "pins", "rod_slider");
     assert_eq!(normals.len(), 2);
@@ -1616,7 +1620,8 @@ fn a_slot_run_writes_its_reaction_named_by_the_meta() {
     std::fs::write(&scene, &text).unwrap();
     run_unchecked(&scene, &out.join("run"));
     let mut z = involve_viewer::npz::Npz::open(&out.join("run/tendon.npz")).unwrap();
-    let files = z.files();
+    let src = std::fs::read_to_string(root.join("crates/output/src/tendon.rs")).unwrap();
+    let files = joint_reactions_last(&src, &z.files());
     let count = files.len();
     assert_eq!(
         files[count - 2..],
@@ -1627,7 +1632,8 @@ fn a_slot_run_writes_its_reaction_named_by_the_meta() {
     let Json::Object(kv) = &meta else {
         panic!("{meta:?}")
     };
-    assert_eq!(kv.last().map(|x| x.0.as_str()), Some("slots"));
+    assert_eq!(kv[kv.len() - 2].0, "slots");
+    assert_eq!(kv.last().map(|x| x.0.as_str()), Some("reactions"));
     assert!(meta.get("pins").is_none());
     let normals = loop_entry(&meta, "slots", "rod_slot");
     assert_eq!(normals.len(), 1);
@@ -1937,6 +1943,18 @@ fn a_screw_run_writes_its_turn_and_friction_torque_named_by_the_meta() {
         lift - w / k
     );
     let _ = std::fs::remove_dir_all(&out);
+}
+
+/// A chained run's tendon.npz members (rung AA.3): its last two the joints'
+/// reactions, `JOINT_REACTION_FIELDS` in order, and the meta's last key
+/// `reactions` (held where the meta is read); the members before them,
+/// which the run wrote as before.
+fn joint_reactions_last(src: &str, files: &[String]) -> Vec<String> {
+    let (joint, count) = output_list(src, "JOINT_REACTION_FIELDS");
+    assert_eq!(joint.len(), count);
+    let n = files.len();
+    assert_eq!(files[n - count..], joint[..], "{files:?}");
+    files[..n - count].to_vec()
 }
 
 /// Rung X.5's joint spring columns through the binary, on the ladder's
@@ -2426,6 +2444,72 @@ fn a_rough_law_run_writes_law_friction_and_a_close_a_tooth() {
         teeth[teeth.len() - 1],
         friction.iter().copied().fold(f64::INFINITY, f64::min),
         friction.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+// ---- rung AA.3 (goal-v1.17.0's item 5): the joints' reactions ----
+
+/// Rung AA.3's arrays through the binary, on the ladder's `chain_reactions`
+/// (a two-link chain held level by two cords from the frame): the fifteen
+/// fields untouched, then `reaction_force` and `reaction_moment`, F x
+/// bodies x 3, every body of the scene in its order named by the meta's
+/// last key, `reactions`, and no `reaction_omits` (nothing in the scene
+/// acts but through a point the pass resolves).  The arrays against the
+/// force balance: the cords are internal to the scene's bodies, so what the
+/// world's joints carry together (`Frame`'s and `Link1`'s, the bodies
+/// without a parent) is the bodies' weight less their momentum's rate,
+/// `(m1 + m2) g` up exactly at frame 0, the lay's statics, and to the
+/// settled chain's `newton_tol` scale at the run's end; `Link2`'s is the
+/// world's on `Link1`'s child, so it is not in the sum.  `docs/outputs.md`
+/// lists both arrays and the meta's two keys.  A run with neither a chain
+/// nor a pin writes neither array nor key: every other columns test here
+/// holds its file's members and meta whole (`x5_columns`, the laws').
+#[test]
+fn a_chained_run_writes_its_joints_reactions_named_by_the_meta() {
+    let root = involve_testkit::repo_root();
+    let out = scratch("joint-reactions");
+    let (sc, mut z) = x5_columns(
+        "chain_reactions",
+        &out,
+        "JOINT_REACTION_FIELDS",
+        "reactions",
+        &["Frame", "Link1", "Link2"],
+        "reaction_omits",
+    );
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    for key in ["`meta.reactions`", "`meta.reaction_omits`"] {
+        assert!(docs.contains(key), "docs/outputs.md does not name {key}");
+    }
+    let g = -number_at(&sc, &["scenario", "gravity", "2"]);
+    let weight =
+        (number_at(&sc, &["bodies", "1", "mass"]) + number_at(&sc, &["bodies", "2", "mass"])) * g;
+    let (_, t) = npz_col(&mut z, "t");
+    let nf = t.len();
+    let (fs, force) = npz_col(&mut z, "reaction_force");
+    let (ms, moment) = npz_col(&mut z, "reaction_moment");
+    assert_eq!((fs.clone(), ms), (vec![nf, 3, 3], vec![nf, 3, 3]));
+    assert!(force.iter().chain(&moment).all(|x| x.is_finite()));
+    // the world's joints together at frame f: Frame's (body 0) and Link1's (body 1)
+    let world = |f: usize, k: usize| force[9 * f + k] + force[9 * f + 3 + k];
+    let lay = [world(0, 0), world(0, 1), world(0, 2)];
+    println!("the world's joints at the lay: {lay:?} N, (m1 + m2) g = {weight} N");
+    // the statics to rounding: a sum of a few forces of the weight's size, four doubles of it
+    let ulps = 4.0 * f64::EPSILON * weight;
+    assert!(
+        lay[0].abs() <= ulps && lay[1].abs() <= ulps && (lay[2] - weight).abs() <= ulps,
+        "{lay:?}"
+    );
+    // settled: the ladder case holds each of the three terms (Link1's reaction and the two
+    // cords' pulls on Frame) to `newton_tol` plus the cords' tilt, 1.6e-6 N there, about a
+    // millionth of the weight; the sum to that millionth
+    let end = [world(nf - 1, 0), world(nf - 1, 1), world(nf - 1, 2)];
+    println!("at the end, settled: {end:?} N");
+    assert!(
+        end[0].abs() <= 1e-6 * weight
+            && end[1].abs() <= 1e-6 * weight
+            && (end[2] - weight).abs() <= 1e-6 * weight,
+        "{end:?}"
     );
     let _ = std::fs::remove_dir_all(&out);
 }

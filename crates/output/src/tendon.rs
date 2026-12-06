@@ -36,7 +36,12 @@
 //! `joint_spring_q` (F x joint springs, named by the meta's
 //! `joint_springs`; the owner's ruling 8 (a): arrays of their own, so
 //! `spring_force` and `meta.springs` stay the point springs'); a run
-//! without one writes none of them (no golden run has either).
+//! without one writes none of them (no golden run has either).  After
+//! every one of those (rung AA.3, goal-v1.17.0's item 5), a run whose
+//! scene has a body in a chain or a joint with a pin (the owner's ruling 5
+//! (a)) writes [`JOINT_REACTION_FIELDS`], `reaction_force` and
+//! `reaction_moment` (F x bodies x 3, every body named by the meta's
+//! `reactions`); a run with neither writes none (no golden run has either).
 
 use std::io::{Seek, Write};
 use std::path::Path;
@@ -180,6 +185,17 @@ pub const LAW_FIELDS: [&str; 5] = [
 /// none, as one without a law writes no `law_force`.
 pub const LAW_FRICTION_FIELDS: [&str; 1] = ["law_friction"];
 
+/// The joints' reactions (rung AA.3, 1.17.0; goal-v1.17.0's items 1 and
+/// 5), after every array above, written only for a run whose scene has a
+/// body in a chain or a joint with a pin (the owner's ruling 5 (a),
+/// `involve_tendon::Model::reacting`): each body's force (N) and moment
+/// about its joint's point (N m) its parent, or the world, exerts on it
+/// through its joint, after each accepted step from the leaves of each
+/// chain inward (`involve_tendon::run::joint_reaction_frame`), world
+/// vectors, F x bodies x 3, every body in the scene's order (`meta.reactions`,
+/// each its name; at frame 0 the statics at the scene's pose).
+pub const JOINT_REACTION_FIELDS: [&str; 2] = ["reaction_force", "reaction_moment"];
+
 /// Whether a run writes [`LAW_FRICTION_FIELDS`] (rung Z.5): one of its
 /// laws has friction.
 #[must_use]
@@ -226,7 +242,9 @@ fn add_blocks<W: Write + Seek, T>(
 
 /// The screws' arrays and the joint springs' (rung X.5), after the
 /// reactions, each only where the run has one (`Run::screws`,
-/// `Run::joint_springs`): every other run's bytes hold.
+/// `Run::joint_springs`), then the contacts' (rung Y.3), the laws' (rung
+/// Z.3) and the joints' reactions (rung AA.3) likewise: every other run's
+/// bytes hold.
 fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Result<()> {
     if !run.screws.is_empty() {
         add_rows(z, SCREW_FIELDS[0], &run.screws, |f| &f.turn)?;
@@ -251,6 +269,16 @@ fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Re
         if has_law_friction(run) {
             add_rows(z, LAW_FRICTION_FIELDS[0], &run.laws, |f| &f.friction)?;
         }
+    }
+    // the joints' reactions (rung AA.3) last, only where the run computed them
+    // (`Run::joint_reactions`): every other run's bytes hold
+    if !run.joint_reactions.is_empty() {
+        add_blocks(z, JOINT_REACTION_FIELDS[0], &run.joint_reactions, 3, |f| {
+            &f.force
+        })?;
+        add_blocks(z, JOINT_REACTION_FIELDS[1], &run.joint_reactions, 3, |f| {
+            &f.moment
+        })?;
     }
     Ok(())
 }
@@ -1128,5 +1156,81 @@ mod tests {
             assert!(f.normal[0] > 0.0 && f.gap[0].abs() <= 1e-9, "{f:?}");
             assert_eq!((f.friction.len(), f.point.len()), (3, 3), "{f:?}");
         }
+    }
+
+    /// Rung AA.3's arrays and the owner's ruling 5 (a): the hang with a
+    /// design check's pin on its slide (a radius, no `mu`: the joint as it
+    /// was) writes every member the plain hang writes, each to the byte but
+    /// the meta, then `reaction_force` and `reaction_moment` (F x 2 x 3, both
+    /// bodies); its meta is the plain hang's keys, each value the same, then
+    /// `reactions`, the two bodies' names.  So no existing member moves: a
+    /// run gains the arrays and the key and nothing else.  The load's
+    /// reaction along its slide's axis is its drive and friction, none, to
+    /// `newton_tol` after every step (a slide's column is constant, so the
+    /// projection identity holds on a coordinate in no chain too: AA.0's
+    /// section 3.3); at frame 0, the statics, it is the load's weight and
+    /// the cord's laid pull, reversed.
+    #[test]
+    fn a_pinned_run_adds_its_reactions_and_no_member_moves() {
+        use involve_scene::json::Json;
+        let pinned_text = HANG.replacen(
+            r#""tendons": {"cables""#,
+            r#""tendons": {"joints": [{"body": "Load", "pin": {"radius": 0.002}}], "cables""#,
+            1,
+        );
+        assert_ne!(pinned_text, HANG);
+        let write = |text: &str| {
+            let sc = involve_scene::Scene::parse(text, None).unwrap();
+            let run = involve_tendon::run(&sc, None, None).unwrap();
+            let w = write_tendon(std::io::Cursor::new(Vec::new()), &run).unwrap();
+            (w.into_inner(), run)
+        };
+        let (plain, plain_run) = write(HANG);
+        let (pinned, run) = write(&pinned_text);
+        assert!(!plain_run.solver.model.reacting() && run.solver.model.reacting());
+        let npy = |ks: &[&str]| -> Vec<String> { ks.iter().map(|k| format!("{k}.npy")).collect() };
+        let mut want = members(&plain);
+        want.extend(npy(&JOINT_REACTION_FIELDS));
+        assert_eq!(members(&pinned), want);
+        let read = |bytes: &[u8], k: &str| -> Vec<u8> {
+            let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+            let mut b = Vec::new();
+            std::io::Read::read_to_end(&mut zip.by_name(&format!("{k}.npy")).unwrap(), &mut b)
+                .unwrap();
+            b
+        };
+        for k in FIELDS {
+            assert_eq!(read(&plain, k), read(&pinned, k), "{k} moved");
+        }
+        let (Json::Object(a), Json::Object(b)) =
+            (tendon_meta(&plain_run.solver), tendon_meta(&run.solver))
+        else {
+            panic!("objects")
+        };
+        assert_eq!(b[..a.len()], a[..]);
+        assert_eq!(
+            b[a.len()..],
+            [(
+                "reactions".to_string(),
+                Json::Array(vec![Json::Str("Top".into()), Json::Str("Load".into())])
+            )]
+        );
+        let nf = run.frames.len();
+        let shape = String::from_utf8_lossy(&read(&pinned, "reaction_force")).into_owned();
+        assert!(shape.contains(&format!("'shape': ({nf}, 2, 3)")), "{shape}");
+        let md = &run.solver.model;
+        let axis = md.bodies[1].frame.axis;
+        for (f, fr) in run.joint_reactions.iter().enumerate().skip(1) {
+            let along: f64 = (0..3).map(|k| fr.force[3 + k] * axis[k]).sum();
+            assert!(along.abs() <= md.newton_tol, "frame {f}: {along}");
+        }
+        let t0 = run.frames[0].tension[0];
+        let w = md.bodies[1].mass * md.g[2];
+        // the cord pulls the load up (towards Top, along -axis), its weight pulls it down
+        let r0 = &run.joint_reactions[0].force[3..6];
+        assert!(
+            (r0[2] - (-w - t0)).abs() <= 4.0 * f64::EPSILON * w.abs(),
+            "{r0:?}"
+        );
     }
 }

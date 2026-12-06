@@ -71,6 +71,12 @@ pub struct Run {
     /// The laws at every frame (rung Z.3; [`law_frame`]), one a frame
     /// beside `frames`; empty for a run whose model has no law.
     pub laws: Vec<LawFrame>,
+    /// The joints' reactions at every frame (rung AA.3, 1.17.0;
+    /// [`joint_reaction_frame`]), one a frame beside `frames`; empty for a
+    /// run whose model does not [`Model::reacting`] (no chain, no pin: the
+    /// owner's ruling 5 (a)), so such a run holds and writes what it did
+    /// before.
+    pub joint_reactions: Vec<JointReactionFrame>,
     /// The steps whose couplings' loss [`LossBook`] booked at the step's
     /// end force over the whole step's move, the solver having halved or
     /// split the step into parts (rung U.5: summary.md says how many, only
@@ -645,6 +651,30 @@ pub fn law_frame(sol: &Solver) -> LawFrame {
     }
 }
 
+/// One frame's joints' reactions (rung AA.3, 1.17.0; goal-v1.17.0's items
+/// 1 and 5): each body's force (N) and moment about its joint's point
+/// (N m) its parent, or the world, exerts on it through its joint, world
+/// vectors, three numbers a body in the model's body order
+/// (`meta.reactions`).  tendon.npz's `reaction_force` and
+/// `reaction_moment`, F x bodies x 3.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct JointReactionFrame {
+    /// Each body's reaction force (x, y, z).
+    pub force: Vec<f64>,
+    /// Each body's reaction moment about its joint's point (x, y, z).
+    pub moment: Vec<f64>,
+}
+
+/// The joints' reactions at the last committed step (rung AA.3; at the lay
+/// the statics: `Solver::reaction_force`).
+#[must_use]
+pub fn joint_reaction_frame(sol: &Solver) -> JointReactionFrame {
+    JointReactionFrame {
+        force: sol.reaction_force.concat(),
+        moment: sol.reaction_moment.concat(),
+    }
+}
+
 /// Whether the model has a law (rung Z.3): its arrays and meta key are
 /// written only then.
 #[must_use]
@@ -911,6 +941,7 @@ struct Extra {
     joint_springs: Vec<JointSpringFrame>,
     contacts: Vec<ContactFrame>,
     laws: Vec<LawFrame>,
+    joint_reactions: Vec<JointReactionFrame>,
     book: LossBook,
 }
 
@@ -932,6 +963,7 @@ impl Extra {
             joint_springs: Vec::with_capacity(cap(has_joint_spring(sol))),
             contacts: Vec::with_capacity(cap(has_contact(sol))),
             laws: Vec::with_capacity(cap(has_law(sol))),
+            joint_reactions: Vec::with_capacity(cap(sol.model.reacting())),
             book: LossBook::new(sol),
         }
     }
@@ -967,6 +999,10 @@ impl Extra {
         // the laws (rung Z.3), asked as `has_loop` is
         if has_law(sol) {
             self.laws.push(law_frame(sol));
+        }
+        // the joints' reactions (rung AA.3), asked as `has_loop` is
+        if sol.model.reacting() {
+            self.joint_reactions.push(joint_reaction_frame(sol));
         }
     }
 }
@@ -1004,6 +1040,11 @@ impl Prepared {
     #[expect(
         clippy::cast_precision_loss,
         reason = "frame indices up to the CLI's --max-frames cap (at most 2^32 - 1): exact in f64"
+    )]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one loop over the frames and the run it returns, field by field; rung AA.3's \
+                  joints' reactions took it past the limit by their field"
     )]
     pub fn run(
         self,
@@ -1121,6 +1162,7 @@ impl Prepared {
             joint_springs: extra.joint_springs,
             contacts: extra.contacts,
             laws: extra.laws,
+            joint_reactions: extra.joint_reactions,
             loss_split: extra.book.split,
             traj,
             traj_meta,
@@ -1128,6 +1170,37 @@ impl Prepared {
             stopped,
         }
     }
+}
+
+/// tendon.npz's meta keys of the joints' reactions (rung AA.3,
+/// goal-v1.17.0's item 5): `reaction_omits`, the elements whose across-axis
+/// part the reactions leave out (`Solver::reaction_omits`, only where there
+/// is one), then `reactions`, every body's name, naming `reaction_force`'s
+/// and `reaction_moment`'s rows, the meta's last key; both only on a run
+/// that computes them (a chain or a pin, [`Model::reacting`]), so every
+/// other run's meta is as it was.
+fn reactions_meta(sol: &Solver) -> Vec<(String, Json)> {
+    let md = &sol.model;
+    let mut out = Vec::new();
+    if md.reacting() {
+        let omits = sol.reaction_omits();
+        if !omits.is_empty() {
+            out.push((
+                "reaction_omits".to_string(),
+                Json::Array(omits.into_iter().map(Json::Str).collect()),
+            ));
+        }
+        out.push((
+            "reactions".to_string(),
+            Json::Array(
+                md.bodies
+                    .iter()
+                    .map(|b| Json::Str(b.name.clone()))
+                    .collect(),
+            ),
+        ));
+    }
+    out
 }
 
 /// tendon.npz's meta (`dict(sol.tendon_meta(), tendon=TENDON_VERSION,
@@ -1252,5 +1325,6 @@ pub fn tendon_meta(sol: &Solver) -> Json {
     // only on a run with one of its kind, so every other run's meta is as it was
     meta.extend(pins_meta(sol));
     meta.extend(joints_meta(sol));
+    meta.extend(reactions_meta(sol));
     Json::Object(meta)
 }

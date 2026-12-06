@@ -185,13 +185,38 @@ are all frictionless no `law_friction`.
 `meta.laws` names the laws' columns, each its `name`, in the scene's
 order.
 
+A run whose scene has a body on another moving body (`bodies[].parent`,
+an arm's elbow on its upper arm) or a joint with a pin (a
+`tendons.joints[]` entry with `pin_radius` or `pin`) adds two arrays after
+every one above: what each joint carries. A run with neither writes
+neither (nor the meta keys below).
+
+| Array | Shape | What it is |
+|---|---|---|
+| `reaction_force` | F x bodies x 3 | the force each body's parent (or, for a body on the world, the world) exerts on it through its joint (N, a world vector, x, y, z): what moves the body (its mass times its centre's acceleration) less every other force on it (its weight, loads, cords, springs, stops, pins, slots, contacts) plus what its children's joints carry. Its negative acts on the parent. Every body has one: a fixed body on the world carries what the ground holds there, its weight and the cords' pulls on it. At frame 0 the statics at the scene's pose (no motion yet); at every other frame from the step just taken, the acceleration read from the step's change of momentum, so it lags the instant by half a step, as the step itself does |
+| `reaction_moment` | F x bodies x 3 | the moment (N m, a world vector) of the same joint, about the joint's point: a hinge's pivot, or the origin (`position`) of a slide's, a screw's or a fixed body's frame, as the body has moved it. Along a joint's free direction (a hinge's axis for the moment, a slide's for the force) the reaction is what drives or holds that joint: its motor's torque or its drive's, its friction, its spring; across it, what its pin and bearing carry |
+
+`meta.reactions` names the bodies, every body of the scene in its order.
+A force that acts between two bodies other than through a point the run
+resolves (a coupling's mesh, a law between two joints, a runner on a
+sleeve, a twisted segment's torque about its axis, a joint's friction
+against a body that is not its parent) is in a reaction only along the
+joint's free direction: such a run lists each one in
+`meta.reaction_omits` (`coupling:<name>`, `law:<name>`,
+`runner:<cord:k:body:guide>`, `twist:<cord>`, `friction:<body>|<other>`),
+written before `meta.reactions` and only when the run has one, so a
+reaction across a joint is never short of a force without the file saying
+which.
+
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
 `scene`, then, in a run with a spring, `springs`, in a run with a
 twisted segment, `twists`, in a run with a runner, `runners`, in a run
 with a coupling, `couplings`, in a run with a pin, `pins`, in a run
 with a slot, `slots`, in a run with a screw, `screws`, in a run with
 a joint spring, `joint_springs`, in a run with a contact,
-`contacts`, and in a run with a law, `laws`.
+`contacts`, in a run with a law, `laws`, and in a run with a chain or
+a pin, `reaction_omits` (where it has an element listed there) and
+`reactions`.
 
 The viewer shows the quantities some of these arrays hold, over the
 run: a cord's tension, a moving body's coordinate and speed, a drive, a
