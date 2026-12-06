@@ -17,7 +17,7 @@
      {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}
     ]}
   ],
-  "joints": [{"body": "Arm", "pin": {"radius": 0.004, "mu": 0.3}}],
+  "joints": [{"body": "Arm", "mu": 0.3, "pin_radius": 0.004}],
   "settings": {"step": 0.0005}
  }
 }

@@ -3721,10 +3721,11 @@ fn laws_leave_every_scene_before_them_byte_identical() {
 }
 
 /// The ladder folders whose `scene.json` gives a joint a pin (rung AA.2's
-/// fields: rung AA.1's `chain_pendulum`, and rung AA.3's `world_reactions`,
-/// whose Lever's `pin` makes its run write the reactions; `pin_friction`'s
-/// `pin` holds a `mu`, refused by the pin's reader by name while it is on `RED`), read
-/// from the folders, not typed: the ones that read.
+/// fields: rung AA.1's `chain_pendulum`, rung AA.3's `world_reactions`,
+/// whose Lever's `pin` makes its run write the reactions, and since rung
+/// AA.4 `pin_friction`, its hinge's `mu` at a `pin_radius` where its `pin`
+/// held a `mu` the pin's reader refused by name while it was on `RED`),
+/// read from the folders, not typed: the ones that read.
 fn pin_cases() -> Vec<String> {
     let root = involve_testkit::repo_root().join("tests/ladders");
     let mut out: Vec<String> = std::fs::read_dir(&root)
@@ -3743,7 +3744,8 @@ fn pin_cases() -> Vec<String> {
 
 /// Rung AA.2 raised the version with its fields, as rungs E.3 to Z.2 did: a
 /// scene with a joint's `pin_radius` or `pin` (rung AA.1's `chain_pendulum`,
-/// which states 3, and rung AA.3's `world_reactions`) is written as
+/// which states 3, rung AA.3's `world_reactions` and rung AA.4's
+/// `pin_friction`) is written as
 /// `PIN_SCENE_VERSION`, the one after `LAW_SCENE_VERSION`, whatever version it states, and reads back as
 /// itself, its joints as written key for key and typed as written; a `pin`
 /// alone raises it as `pin_radius` does; without either, the version of
@@ -3767,12 +3769,13 @@ fn a_joint_pin_raises_the_version_written() {
         }
     };
     let cases = pin_cases();
-    // rung AA.1's pendulum, and (rung AA.3) world_reactions, whose Lever declares a design
-    // check's pin so its run writes the reaction arrays under ruling 5 (a)
+    // rung AA.1's pendulum, (rung AA.3) world_reactions, whose Lever declares a design check's
+    // pin so its run writes the reaction arrays under ruling 5 (a), and (rung AA.4) pin_friction,
+    // rewritten in the batch's fields, a mu at its hinge's pin_radius
     assert_eq!(
         cases,
-        ["chain_pendulum", "world_reactions"],
-        "rung AA.1's pendulum and AA.3's world_reactions"
+        ["chain_pendulum", "pin_friction", "world_reactions"],
+        "rung AA.1's pendulum, AA.3's world_reactions and AA.4's pin_friction"
     );
     for name in &cases {
         let d = ladder_doc(name);
@@ -3788,8 +3791,8 @@ fn a_joint_pin_raises_the_version_written() {
             "{name}: the joints as written"
         );
         let mut none = d.clone();
-        // each case's pin, whichever field it is written in (the pendulum's
-        // `pin_radius`, world_reactions' `pin`)
+        // each case's pin, whichever field it is written in (the pendulum's and
+        // pin_friction's `pin_radius`, world_reactions' `pin`)
         for key in ["pin_radius", "pin"] {
             remove(&mut none, &["tendons", "joints", "0", key]);
         }
@@ -3862,8 +3865,8 @@ fn a_joint_pin_raises_the_version_written() {
 /// contact, ... else 1.8.0's); each one whose file is Involve's written form
 /// (the golden runs, the smoke subset) is written back to its own bytes.
 /// The scenes with one are the ladder's that read with a pin (rung AA.1's
-/// `chain_pendulum`, rung AA.3's `world_reactions`), written as the pin's
-/// version.  The digest of every written form without a pin is printed: the
+/// `chain_pendulum`, rung AA.3's `world_reactions`, rung AA.4's
+/// `pin_friction`), written as the pin's version.  The digest of every written form without a pin is printed: the
 /// same as the law walk's at rung AA.2's parent, where the reader refused the
 /// pendulum and that walk skipped it at its parse (AA.2's report).
 #[test]

@@ -433,31 +433,14 @@ struct Out {
     run: Run,
     /// trajectory.npz's f64 arrays by name, with their shapes.
     traj: BTreeMap<String, (Vec<usize>, Vec<f64>)>,
-    /// Every array trajectory.npz holds, loaded or not (rung Q.7): what
-    /// [`Out::array`] tells a missing output from one [`run`] does not load.
-    held: Vec<String>,
     /// tendon.npz, trajectory.npz, events.csv as written, and summary.md
     /// with what a run cannot repeat masked ([`masked`]).
     bytes: Vec<(&'static str, Vec<u8>)>,
 }
 
-impl Out {
-    /// trajectory.npz's array `name` (rung Q.7, Q.0's question 1 ruled (a)):
-    /// a case that reads an output the run does not write yet (the joint
-    /// reactions' `reaction_force`) fails here naming it, "trajectory.npz has
-    /// no {name}", which [`red_check`] holds of a `RED` row whose third column
-    /// is an output; an array the file holds that [`run`] does not load fails
-    /// saying so, so the two cannot be taken for each other.
-    fn array(&self, name: &str) -> &(Vec<usize>, Vec<f64>) {
-        self.traj.get(name).unwrap_or_else(|| {
-            assert!(
-                !self.held.iter().any(|n| n == name),
-                "trajectory.npz's {name} is not among the arrays run() loads: add it there"
-            );
-            panic!("trajectory.npz has no {name}")
-        })
-    }
-}
+// `Out::array` (rung Q.7), trajectory.npz's array by name failing on one not written, went at
+// rung AA.4 with its last reader, pin_friction's reaction, which tendon.npz's `reaction_force`
+// gives ([`reaction`], failing "tendon.npz has no {array}" in the same way)
 
 /// summary.md with what a run cannot repeat masked: the wall time and the
 /// route checks' CPU seconds (`outputs.rs`'s `masked`, copied, less the
@@ -509,7 +492,6 @@ fn run(scene: &Path, flags: &[String], tag: &str) -> Out {
 fn read_out(scene: &Path, out: &Path, wall: f64) -> Out {
     let run = read_run(scene, out, wall);
     let mut z = involve_viewer::npz::Npz::open(&out.join("trajectory.npz")).unwrap();
-    let held = z.files();
     let mut traj = BTreeMap::new();
     // rung Q.1: `motor_torque`, the winch's stall
     for n in ["X", "V", "x", "Q", "W", "reaction", "angle", "motor_torque"] {
@@ -527,12 +509,7 @@ fn read_out(scene: &Path, out: &Path, wall: f64) -> Out {
             }
         })
         .collect();
-    Out {
-        run,
-        traj,
-        held,
-        bytes,
-    }
+    Out { run, traj, bytes }
 }
 
 /// The case's folder.
@@ -15966,9 +15943,10 @@ impl Case for ChainReactions {
     }
 }
 
-/// A hinge whose pin rubs, as the proposal writes it (the section's head):
-/// `Arm`, a hinge on the world with its com out across its axis, its
-/// `tendons.joints[]` entry's `pin` of radius `r_p` and friction `mu_p`,
+/// A hinge whose pin rubs, in the batch's fields since rung AA.4 (the
+/// section's head): `Arm`, a hinge on the world with its com out across
+/// its axis, its `tendons.joints[]` entry's `pin_radius` `r_p` and `mu`
+/// `mu_p`,
 /// turned by a motor whose duty ramps from `u0` at its stall torque `T_s`.
 struct Pin {
     /// The torque gravity's pull on the arm needs held, -n . ((c - o) x m
@@ -16006,8 +15984,8 @@ impl Pin {
             .find(|j| st(j, "body") == "Arm")
             .unwrap_or_else(|| panic!("the arm's pin on its tendons.joints[] entry"));
         assert!(
-            j.get("mu").is_none() && j.get("drag").is_none() && j.get("radius").is_none(),
-            "the pin's friction alone"
+            j.get("drag").is_none() && j.get("radius").is_none(),
+            "the pin's friction alone: no drag, no thrust bearing"
         );
         let d = drive_of(scene, "Arm", "motor");
         let duty: Vec<(f64, f64)> = arr(path(d, &["duty"]))
@@ -16025,8 +16003,8 @@ impl Pin {
         Pin {
             hold: -dot(n, cross(sub(com, o), scale(m, g))),
             weight: m * norm(g),
-            r_p: num(path(j, &["pin", "radius"])),
-            mu_p: num(path(j, &["pin", "mu"])),
+            r_p: num(path(j, &["pin_radius"])),
+            mu_p: num(path(j, &["mu"])),
             start: t_s * duty[0].1,
             rate: t_s * (duty[1].1 - duty[0].1) / duty[1].0,
         }
@@ -16039,9 +16017,12 @@ impl Pin {
     }
 }
 
-// The proposal (the section's head): tendons.joints[] = {"body": "Arm", "pin": {"radius": r_p, "mu":
-// mu_p}}; refused naming .pin until rung AA.2, which reads the `pin` (its radius, material,
-// break_load and safety_factor) and refuses the `mu` inside it by name, `.pin.mu` (RED).
+// The proposal (the section's head) was tendons.joints[] = {"body": "Arm", "pin": {"radius": r_p,
+// "mu": mu_p}}; refused naming .pin until rung AA.2, which read the `pin` (its radius, material,
+// break_load and safety_factor) and refused the `mu` inside it by name, `.pin.mu` (RED).  Rung AA.4
+// wrote the case in the batch's fields, {"body": "Arm", "mu": mu_p, "pin_radius": r_p} (AA.0-derive's
+// section 6.3), and took it off RED: a hinge on the world with a mu at a pin radius reads its
+// reaction (the owner's ruling 6 (a)).
 /// Q.0's row 37 (rung Q.7), "a hinge whose friction grows with its load":
 /// `Arm`, a hinge across gravity, its com c out from its axis, turns on a
 /// pin of radius `r_p` whose friction `mu_p` acts on the pin's reaction R
@@ -16057,10 +16038,15 @@ impl Pin {
 /// - **the breakaway torque, m g c + `mu_p` `r_p` m g** (Q.0's 0.198554 N m),
 ///   read as the motor's torque at the arm's onset.
 ///
-/// Static.  Tolerances: the ramp's step over one frame on the onset,
-/// besides `newton_tol`.  Red until joint reactions run (`RED`): the
-/// `pin`'s `mu` is refused by name today (rung AA.2's reader: a pin has no
-/// `mu`, the joint's is the one).
+/// The onset is read where the arm has moved past [`REST`] (rung AA.4: a
+/// microradian, [`ONSET`], is (6 I `ONSET` / rate)^(1/3) = 16 ms of the
+/// ramp after the breakaway, 6.4e-5 N m, past the frame's step), whose
+/// lag (6 I `REST` / rate)^(1/3) times the rate is derived.
+///
+/// Static.  Tolerances: the ramp's step over one frame and the rest
+/// read's lag on the onset, besides `newton_tol`.  Red until rung AA.4
+/// (`RED`: the `pin`'s `mu` refused by name, rung AA.2's reader: a pin has
+/// no `mu`, the joint's is the one), which ran the pin's friction.
 struct PinFriction;
 
 impl Case for PinFriction {
@@ -16087,6 +16073,15 @@ impl Case for PinFriction {
         );
         let tol = newton_tol_of(scene);
         let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        // the onset's lag (rung AA.4): read where the arm has moved past REST, which from rest
+        // under the excess torque rate t takes (6 I REST / rate)^(1/3), I about the axis; the
+        // torque has gone on by that times the rate (6.4e-7 N m, 0.16 of the frame's share), so
+        // it is in the tolerance beside the frame's step, not under a tenth of it
+        let lag = (6.0 * hinge_inertia(scene, "Arm") * REST / p.rate).cbrt() * p.rate;
+        assert!(
+            lag <= p.rate * frame,
+            "the rest read's lag {lag:e} N m within the ramp's step over a frame"
+        );
         vec![
             Expected {
                 quantity: label(format!(
@@ -16104,27 +16099,27 @@ impl Case for PinFriction {
                     p.hold, p.r_p, p.mu_p
                 )),
                 value: breakaway,
-                tol: p.rate * frame + tol,
+                tol: p.rate * frame + lag + tol,
             },
         ]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
         let sc = &out.run.scene;
         let p = Pin::of(sc);
-        let (shape, force) = out.array("reaction_force");
         let before = frame_at(out, (p.hold - p.start) / p.rate);
-        let j = out.run.idx("dofs", "Arm");
-        let at = (before * shape[1] + j) * 3;
         let (ts, torque) = &out.traj["motor_torque"];
         let arm = body_index(sc, "Arm");
         vec![
-            norm([force[at], force[at + 1], force[at + 2]]),
-            onset(&out.run.dof("q", "Arm"), |k| torque[k * ts[1] + arm].abs()),
+            norm(reaction(out, "reaction_force", "Arm", before)),
+            onset_past(&out.run.dof("q", "Arm"), REST, |k| {
+                torque[k * ts[1] + arm].abs()
+            }),
         ]
     }
 }
 
-// -- joint reactions, goal-v1.17.0 (rung AA.1: red, waiting for the reactions and friction in chains)
+// -- joint reactions, goal-v1.17.0 (rung AA.1: red, waiting for the reactions and friction in chains;
+// rung AA.3 ran the reactions, rung AA.4 the friction)
 
 // The proposal (goal-v1.17.0's items 2, 3 and 5; AA.0-derive's sections 4 C and 6.2, under the
 // owner's rulings 2 (a) and 6 (a) of 2026-12-06), which the batch's later rungs may rename, the
@@ -16140,8 +16135,9 @@ impl Case for PinFriction {
 // of tendon joint's fields: ...`, exit 65); since AA.2 the reader takes it and the model refuses
 // the chained `mu` at it (`tendons.joints[](Bob).pin_radius: expected a joint in a chain without
 // a mu ...: ... the load on its pin ...; found mu 0.1 (joint friction on Bob: ...)`, exit 65),
-// which `RED` expects of `chain_pendulum` until the step reads the reaction.  `world_reactions`
-// ran and its read failed naming `reaction_force` until rung AA.3 wrote it.
+// which `RED` expected of `chain_pendulum` until rung AA.4 read the reaction in the step (the last
+// accepted step's, ruling 2 (a)) and took it off.  `world_reactions` ran and its read failed
+// naming `reaction_force` until rung AA.3 wrote it.
 
 /// The chained pendulum as its scene lays it (AA.0-derive's section 6.2):
 /// `Bob`, a hinge whose parent is a fixed body on the world (`Mount`: a
@@ -16317,17 +16313,20 @@ impl PinSwing {
 /// from 1 at order th^2 (the swing's centripetal pull and gravity's
 /// slant) and at order mu'^2; AA.0's exact integration matched its
 /// O(th^2) coefficient to 0.1 %.  The derivation asserts E0 under a tenth
-/// of C h / 4, the method's first-order error at h less E0, over 4 (the
-/// error at h / 4 to leading order, read from the run at h rather than a
-/// third run of the map), so the first-order ratio at h / 4 holds and a scene
+/// of the method's error less E0 at the step the tier runs, which at its
+/// finest, h / 4, is C h / 4 (rung AA.4: AA.1 read the scene's step, which
+/// the tier rewrites), so the first-order ratio at h / 4 holds and a scene
 /// edited towards large swings fails here rather than by luck.
 ///
 /// Backward Euler's map with the lagged bound ([`PinSwing::method`]) gives
 /// the error: it runs at h and h / 2 and its turns are read with the run's
 /// reader; the tolerance is twice the error at h, held first order
 /// ([`method_tol`]).  The lag of one step's own error is first order and
-/// six orders under the method's (AA.0-derive's section 5).  Red until the
-/// pin's friction runs in a chain (`RED`: the reader refuses `pin_radius`).
+/// six orders under the method's (AA.0-derive's section 5; measured on
+/// the product by `involve-tendon`'s
+/// `the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`, rung
+/// AA.4).  Red until rung AA.4 (`RED`: the model refused the chained `mu`
+/// at `pin_radius`), which ran the pin's friction in a chain.
 struct ChainPendulum;
 
 impl Case for ChainPendulum {
@@ -16346,17 +16345,20 @@ impl Case for ChainPendulum {
             PinSwing::drops(&s.method(h, dt, duration)),
             PinSwing::drops(&s.method(h / 2.0, dt, duration)),
         );
-        // the small-angle bound, at the scene's own step whatever h the tier runs: E0 at the
-        // period's mean turn, th0 - (i + 1) D / 2 to leading order, under a tenth of C h / 4
-        let at_scene = PinSwing::drops(&s.method(step_of(scene), dt, duration));
-        for (i, e) in at_scene.iter().enumerate() {
+        // the small-angle bound at the step the tier runs (rung AA.4: the derivation runs on the
+        // tier's scene, its step rewritten, so the scene's own step is not there to read; AA.1
+        // read it and, at h / 4, divided the error at h / 4 by 4 again): E0 at the period's mean
+        // turn, th0 - (i + 1) D / 2 to leading order, under a tenth of the method's error at this
+        // h less E0.  The tier's finest run is at h / 4, so there this is AA.0's bound, E0 under a
+        // tenth of C h / 4; at h and h / 2 it is looser and implied by it.
+        for (i, e) in b1.iter().enumerate() {
             #[expect(clippy::cast_precision_loss, reason = "a period's index, 0 to 2")]
             let e0 = s.left_out(s.th0 - (i as f64 + 1.0) * d / 2.0);
-            let c_h4 = ((e - d).abs() - e0) / 4.0;
+            let c_h = (e - d).abs() - e0;
             assert!(
-                e0 <= c_h4 / 10.0,
+                e0 <= c_h / 10.0,
                 "period {i}: what D leaves out, {e0:e} rad, is not under a tenth of the method's \
-                 error at h / 4, {c_h4:e} rad: the swing is not small"
+                 error at h = {h:e} s, {c_h:e} rad: the swing is not small"
             );
         }
         let names = [
@@ -20278,7 +20280,8 @@ const CAPABILITIES: [&str; 11] = [
 // one axis' two (refused naming the kinds, `ball` and `free`) and a force law's two (naming
 // tendons.forces); rung AA.1: joint reactions' chained pendulum (naming the pin's `pin_radius`: the reader's refusal until AA.2, the model's since)
 // and world-joint bodies (it runs; its read fails naming reaction_force); rung AA.3 wrote the
-// reactions and took the chain's and the world-joint bodies' off.  Not formatted by rustfmt: the list's
+// reactions and took the chain's and the world-joint bodies' off; rung AA.4 ran a joint's mu on its
+// reaction and took the pin's and the chained pendulum's off.  Not formatted by rustfmt: the list's
 // readers (`files.rs`, `fixtures.rs`, `docs_mechanisms.rs`, `tools/run_examples.sh` and
 // `tools/pack_examples.sh`) read one row a line, and rustfmt breaks a row past its tuple width
 // (the snap-fit's) over four
@@ -20291,8 +20294,6 @@ const RED: &[(&str, &str, &str)] = &[
     // `a_wrong_red_row_fails_by_name` reads there
     ("belt_ratio", "the belt", ".closed"),
     ("belt_slip", "the belt", ".closed"),
-    ("pin_friction", "joint reactions", ".pin.mu"),
-    ("chain_pendulum", "joint reactions", "pin_radius"),
     ("conical_pendulum", "a joint of more than one axis", "ball"),
     ("free_drop", "a joint of more than one axis", "free"),
     ("magnet_latch", "a force law", "tendons.forces"),

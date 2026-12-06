@@ -929,9 +929,11 @@ fn a_two_link_arm_swings_at_its_modes_frequencies() {
     }
 }
 
-/// What a chain may not ask for (rung M.4b): a friction proportional to a joint's reaction (a
-/// slide's mu, a thrust bearing) on a joint in a chain, whose reaction carries the bodies beyond
-/// it; and a joint entry naming a parent other than its body's.  A drag is taken.
+/// What a chain may not ask for (rung M.4b): a joint entry naming a parent other than its body's.
+/// A drag is taken, and since rung AA.4 (1.17.0) a friction proportional to a joint's reaction (a
+/// thrust bearing's mu, here) on a joint in a chain is taken too, its normal force the joint's
+/// reaction of the last accepted step, which carries the bodies beyond it (refused by name from
+/// M.4b to AA.3).
 #[test]
 fn what_a_chain_may_not_ask_for_is_refused() {
     let (_, tip) = elbow_tip(0.0, 0.0);
@@ -956,29 +958,23 @@ fn what_a_chain_may_not_ask_for_is_refused() {
             &format!(r#""settings": {{"step": 0.0001}}, "joints": {joints}"#),
         )
     };
-    for (joints, want) in [
-        (
-            r#"[{"body": "Fore", "mu": 0.2, "radius": 0.004}]"#,
-            "joint friction on Fore: a mu on a joint in a chain",
+    let joints = r#"[{"body": "Fore", "parent": "Ax", "drag": 0.01}]"#;
+    let sc = Scene::parse(&with(joints), None).unwrap();
+    match run(&sc, None, None) {
+        Err(Error::Scene(m)) => assert!(
+            m.contains("joint on Fore: its parent is its body's, Upper"),
+            "{m}"
         ),
-        (
-            r#"[{"body": "Upper", "mu": 0.2, "radius": 0.004}]"#,
-            "joint friction on Upper: a mu on a joint in a chain",
-        ),
-        (
-            r#"[{"body": "Fore", "parent": "Ax", "drag": 0.01}]"#,
-            "joint on Fore: its parent is its body's, Upper",
-        ),
-    ] {
-        let sc = Scene::parse(&with(joints), None).unwrap();
-        match run(&sc, None, None) {
-            Err(Error::Scene(m)) => assert!(m.contains(want), "{m}"),
-            other => panic!("{joints}: {:?}", other.err()),
-        }
+        other => panic!("{joints}: {:?}", other.err()),
     }
-    let ok = with(r#"[{"body": "Fore", "parent": "Upper", "drag": 0.01}]"#);
-    let r = run(&Scene::parse(&ok, None).unwrap(), None, None).unwrap();
-    assert!(r.error.is_none(), "{:?}", r.error);
+    for ok in [
+        r#"[{"body": "Fore", "parent": "Upper", "drag": 0.01}]"#,
+        r#"[{"body": "Fore", "mu": 0.2, "radius": 0.004}]"#,
+        r#"[{"body": "Upper", "mu": 0.2, "radius": 0.004}]"#,
+    ] {
+        let r = run(&Scene::parse(&with(ok), None).unwrap(), None, None).unwrap();
+        assert!(r.error.is_none(), "{ok}: {:?}", r.error);
+    }
 }
 
 /// M.4b's verifier's probe 8 (its script not kept): a world slide S

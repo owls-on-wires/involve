@@ -153,6 +153,16 @@ pub struct Fric {
     /// the slide's on the screw's travel, with `mu` the effective
     /// coefficient and its bound from [`Thread::normal`].
     pub thread: Option<Thread>,
+    /// A hinge's pin radius (m; 0 without one, and on a slide): its radial
+    /// term `mu` x this x the reaction across its axis (rung AA.4, 1.17.0;
+    /// a `pin_radius`, else the `pin`'s `radius`).
+    pub pin_radius: f64,
+    /// The bound's normal force is the joint's reaction of the last
+    /// accepted step (rung AA.4, the owner's ruling 2 (a);
+    /// [`crate::Solver::pin_normal`]): a `mu` on a joint in a chain, or on
+    /// a hinge on the world with a pin radius (ruling 6 (a)).  False for
+    /// every row before 1.17.0, whose normal force is as it was.
+    pub reacts: bool,
 }
 
 /// A screw's thread as its friction row reads it (rung X.3, 1.14.0's item
@@ -1008,6 +1018,8 @@ fn thread_fric(
         drag,
         radius: if thread.1.is_some() { r } else { 0.0 },
         thread: thread.1,
+        pin_radius: 0.0,
+        reacts: false,
     }))
 }
 
@@ -1879,10 +1891,11 @@ impl Model {
             let has_motor = b.dof().is_some_and(|i| motor[i].is_some());
             // A joint in a chain (rung M.4b): its coordinate is already its motion over its
             // parent, so its friction row is its own rate, and the joint's other body is its
-            // parent; a friction proportional to its reaction (a slide's mu, a thrust bearing)
-            // is refused, since the reaction of a joint in a chain carries the bodies beyond it
-            // and their inertia, which `Fric`'s normal force (the forces on the body alone) does
-            // not hold.  A constant drag is the same in a chain.
+            // parent.  Its `mu` was refused until rung AA.4 (1.17.0), the reaction of a joint in
+            // a chain carrying the bodies beyond it and their inertia, which `Fric`'s normal
+            // force of before (the forces on the body alone) does not hold; since AA.4 the row's
+            // normal force is the joint's reaction of the last accepted step (`Fric::reacts`,
+            // the owner's ruling 2 (a)).  A constant drag is the same in a chain.
             let in_chain = tree.in_chain(b.i);
             if let Some(p) = tree.parent(b.i) {
                 let named = j.parent.as_deref().map(&body).transpose()?;
@@ -1893,34 +1906,6 @@ impl Model {
                     )));
                 }
             }
-            // Rung AA.2 (1.17.0): refused as before, now at the field and naming the pin, the load
-            // the friction will read once the step has the joint's reaction (a hinge's radial
-            // load at its pin radius, a slide's normal one; AA.0-derive's section 4 C): at the
-            // entry's `pin_radius` when it gives one, else its `pin`'s `radius`, else its `mu`
-            // (the path's last name is what the ladder's `RED` row reads: `pin_radius` for the
-            // chained pendulum).  The words of before stay inside, which earlier tests read.
-            let pin_field = if j.pin_radius.is_some() {
-                "pin_radius"
-            } else if j.pin.is_some() {
-                "pin.radius"
-            } else {
-                "mu"
-            };
-            let chain_mu = |mu: f64| {
-                if in_chain && mu > 0.0 {
-                    Err(Error::Scene(format!(
-                        "tendons.joints[]({}).{pin_field}: expected a joint in a chain without \
-                         a mu (its drag is taken): its friction reads the joint's reaction, the \
-                         load on its pin (a hinge's radial load at its `pin_radius`, a slide's \
-                         normal load), which the step does not have yet; found mu {mu} (joint \
-                         friction on {}: a mu on a joint in a chain, a serial joint or one \
-                         carrying one, is not in this engine)",
-                        b.name, b.name
-                    )))
-                } else {
-                    Ok(())
-                }
-            };
             // a no-back and a duty cap read the coordinate as a hinge's angle (a cap's table is
             // in radians): on a screw, whose coordinate is its travel, refused by name (rung X.3)
             if b.turn().is_some() && (j.noback.is_some() || j.duty_cap.is_some()) {
@@ -1991,9 +1976,9 @@ impl Model {
                 // fault 2): the friction row's relative rate is the two bodies' own coordinates
                 // along the axis, and a chained body's own coordinate is its motion over its
                 // parent, not its motion in the world (its parent's turn moves it too), so the
-                // row would read a wrong slip; and its reaction carries the chain's inertia, as
-                // `chain_mu`'s reason says.  Refused by name, a drag as well as a mu: both read
-                // that rate.
+                // row would read a wrong slip (the joint's reaction, which a chained joint's mu
+                // reads since rung AA.4, is its own parent's on it, not this body's).  Refused by
+                // name, a drag as well as a mu: both read that rate.
                 if let Some(pi) = p.filter(|&pi| tree.parent(pi).is_some()) {
                     return Err(Error::Scene(format!(
                         "slide friction on {}: it slides on {}, a body in a chain \
@@ -2037,7 +2022,6 @@ impl Model {
                     (None, None, Some(n)) => sc.mu(&b.material, &bodies[body(n)?].material),
                     (None, None, None) => 0.0,
                 };
-                chain_mu(mu)?;
                 if mu > 0.0 || drag > 0.0 {
                     fric.push(Fric {
                         body: b.i,
@@ -2046,13 +2030,16 @@ impl Model {
                         drag,
                         radius: 0.0,
                         thread: None,
+                        pin_radius: 0.0,
+                        // a chained slide's mu reads its joint's reaction across its axis (rung
+                        // AA.4); a slide on the world's as before, the step's own force on it
+                        reacts: in_chain && mu > 0.0,
                     });
                 }
             } else {
                 // a hinge: its drag (a constant torque, N m) and a thrust bearing's friction - mu x
                 // `radius` x the reaction along its axis (rung 5.2: mk2's drum on its PTFE washer)
                 let mu = j.mu.unwrap_or(0.0);
-                chain_mu(mu)?;
                 let rad = j.radius;
                 // a hinge's mu acts at a radius: its thrust bearing's (`radius`) or, since rung
                 // AA.2, its pin's (`pin_radius`, else the `pin`'s `radius`); with neither it is
@@ -2067,19 +2054,13 @@ impl Model {
                         b.name, b.name
                     )));
                 }
-                // A hinge on the world with a mu and a pin radius (the owner's ruling 6 (a): it
-                // gets the radial term, mu pin_radius |R_perp|) reads the joint's reaction, which
-                // the step does not have yet: refused by name rather than run with the radial
-                // term dropped (no silent fallback), until the friction-in-chains rung.
-                if let Some(rp) = pin_radius.filter(|_| mu > 0.0) {
-                    return Err(Error::Scene(format!(
-                        "tendons.joints[]({}).{pin_field}: expected no mu at a hinge's pin \
-                         radius until the step reads the joint's reaction, the pin's radial \
-                         load (a thrust bearing's mu, at `radius` without a pin radius, is \
-                         taken); found mu {mu} at {rp} m (hinge friction on {})",
-                        b.name, b.name
-                    )));
-                }
+                // A hinge in a chain with a mu, or one on the world with a mu and a pin radius
+                // (the owner's ruling 6 (a): it gets the radial term, mu pin_radius |R_perp|),
+                // reads the joint's reaction of the last accepted step (rung AA.4; refused by name
+                // until then): its bound drag + mu pin_radius |R_perp| + mu radius |R . a|.  A
+                // hinge on the world without a pin radius keeps its thrust bearing's pull
+                // (`THRUST_LAG`), as before.
+                let reacts = mu > 0.0 && (in_chain || pin_radius.is_some());
                 if let (Some(named), None) = (&j.parent, tree.parent(b.i)) {
                     // the words say what is wrong: the entry names a parent the hinge does not
                     // have (1.2.1, D.3's oddity 4, reworded in D.4)
@@ -2098,6 +2079,12 @@ impl Model {
                         drag,
                         radius: rad,
                         thread: None,
+                        pin_radius: if reacts {
+                            pin_radius.unwrap_or(0.0)
+                        } else {
+                            0.0
+                        },
+                        reacts,
                     });
                 }
             }
@@ -2548,44 +2535,74 @@ mod tests {
         }
     }
 
-    /// Rung AA.2's pass line: `Model::new` still refuses a mu on a chained
-    /// joint, its words naming the pin (`pin_radius`), with a pin radius
-    /// given or not; it refuses a hinge's mu with neither a pin radius nor a
-    /// `radius`, naming both; a hinge on the world with a mu and a pin
-    /// radius is refused by name (its radial term needs the reaction the
-    /// step does not have yet: not run with it dropped); and a pin without a
-    /// mu (the design check's alone), a hinge's thrust bearing and a chained
-    /// joint's drag run as before.
+    /// Rung AA.4's pass line (1.17.0; rung AA.2 refused each of these by
+    /// name until the step read the reaction): `Model::new` takes a mu on a
+    /// chained joint, with a pin radius given or not, and a mu on a hinge
+    /// on the world at a pin radius (the owner's ruling 6 (a)), each row's
+    /// normal force the joint's reaction (`Fric::reacts`) and its radial
+    /// term at the pin's radius (`pin_radius`, else the `pin`'s `radius`);
+    /// it still refuses a hinge's mu with neither a pin radius nor a
+    /// `radius`, naming both; and a pin without a mu (the design check's
+    /// alone), a hinge's thrust bearing on the world and a chained joint's
+    /// drag run as before, none of them reading the reaction.
     #[test]
-    fn a_mu_beside_a_pin_is_refused_by_name_until_the_reaction() {
-        // a chained mu, with a pin radius, with a pin, and with a thrust bearing alone; on the
-        // carried fore arm, and on the upper arm that carries it
-        for (joints, path) in [
+    fn a_mu_beside_a_pin_reads_the_joints_reaction() {
+        // (joints, the body, its pin radius in the row, its thrust radius)
+        for (joints, on, rp, rad) in [
             (
                 r#"[{"body": "Upper", "mu": 0.1, "pin_radius": 0.0015}]"#,
-                "tendons.joints[](Upper).pin_radius: expected a joint in a chain without a mu",
+                "Upper",
+                0.0015,
+                0.0,
             ),
             (
                 r#"[{"body": "Fore", "mu": 0.1, "pin_radius": 0.001}]"#,
-                "tendons.joints[](Fore).pin_radius: expected",
+                "Fore",
+                0.001,
+                0.0,
             ),
             (
                 r#"[{"body": "Fore", "mu": 0.1, "pin": {"radius": 0.001, "break_load": 50}}]"#,
-                "tendons.joints[](Fore).pin.radius: expected",
+                "Fore",
+                0.001,
+                0.0,
             ),
             (
                 r#"[{"body": "Fore", "mu": 0.1, "radius": 0.004}]"#,
-                "tendons.joints[](Fore).mu: expected",
+                "Fore",
+                0.0,
+                0.004,
+            ),
+            (
+                r#"[{"body": "Solo", "mu": 0.1, "pin_radius": 0.0015}]"#,
+                "Solo",
+                0.0015,
+                0.0,
+            ),
+            (
+                r#"[{"body": "Solo", "mu": 0.1, "pin": {"radius": 0.002}}]"#,
+                "Solo",
+                0.002,
+                0.0,
+            ),
+            (
+                r#"[{"body": "Solo", "mu": 0.1, "radius": 0.004, "pin_radius": 0.0015}]"#,
+                "Solo",
+                0.0015,
+                0.004,
             ),
         ] {
-            let msg = refusal(&arm(joints));
+            let md = Model::new(&arm(joints), None).unwrap_or_else(|e| panic!("{joints}: {e}"));
+            let [fr] = md.fric.as_slice() else {
+                panic!("{joints}: one friction row");
+            };
             assert!(
-                msg.starts_with(path)
-                    && msg.contains("the load on its pin")
-                    && msg.contains("`pin_radius`")
-                    && msg.contains("its drag is taken")
-                    && msg.contains(": a mu on a joint in a chain"),
-                "{joints}: {msg}"
+                md.bodies[fr.body].name == on
+                    && fr.reacts
+                    && fr.pin_radius.to_bits() == f64::to_bits(rp)
+                    && fr.radius.to_bits() == f64::to_bits(rad)
+                    && fr.mu.to_bits() == 0.1_f64.to_bits(),
+                "{joints}: {fr:?}"
             );
         }
         // a hinge's mu with neither radius
@@ -2599,33 +2616,6 @@ mod tests {
                 ),
             "{msg}"
         );
-        // a world hinge's mu at a pin radius: pin_radius, the pin's radius, beside a bearing
-        for (joints, field, r) in [
-            (
-                r#"[{"body": "Solo", "mu": 0.1, "pin_radius": 0.0015}]"#,
-                "pin_radius",
-                "0.0015",
-            ),
-            (
-                r#"[{"body": "Solo", "mu": 0.1, "pin": {"radius": 0.002}}]"#,
-                "pin.radius",
-                "0.002",
-            ),
-            (
-                r#"[{"body": "Solo", "mu": 0.1, "radius": 0.004, "pin_radius": 0.0015}]"#,
-                "pin_radius",
-                "0.0015",
-            ),
-        ] {
-            let msg = refusal(&arm(joints));
-            assert!(
-                msg.starts_with(&format!(
-                    "tendons.joints[](Solo).{field}: expected no mu at a hinge's pin radius"
-                )) && msg.contains("the pin's radial load")
-                    && msg.contains(&format!("found mu 0.1 at {r} m (hinge friction on Solo)")),
-                "{joints}: {msg}"
-            );
-        }
         // run as before: pins without a mu on both hinges, a thrust bearing, a chained drag,
         // friction switched off beside a pin radius
         for joints in [
@@ -2636,9 +2626,14 @@ mod tests {
             r#"[{"body": "Fore", "drag": 0.001, "pin_radius": 0.001}]"#,
             r#"[{"body": "Solo", "mu": 0.1, "pin_radius": 0.0015, "friction": false}]"#,
         ] {
-            if let Err(e) = Model::new(&arm(joints), None) {
-                panic!("{joints}: {e}");
-            }
+            let md = Model::new(&arm(joints), None).unwrap_or_else(|e| panic!("{joints}: {e}"));
+            assert!(
+                md.fric
+                    .iter()
+                    .all(|f| !f.reacts && f.pin_radius.to_bits() == 0),
+                "{joints}: {:?}",
+                md.fric
+            );
         }
     }
 

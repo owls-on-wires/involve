@@ -175,21 +175,27 @@ included, and its `angle` is a hinge's own coordinate, relative to its
 parent; `tendon.npz`'s `q` and `v` are each joint's own coordinate and
 rate.
 
-What a chain may not have: a friction coefficient on a joint in a chain
-(the joint's reaction carries the bodies beyond it, which the model's
-normal force does not hold), refused at the joint's entry with
-"expected a joint in a chain without a mu (its drag is taken): its
-friction reads the joint's reaction, the load on its pin ..." and "a mu
-on a joint in a chain ... is not in this engine" (a joint's
-`pin_radius` and `pin` are read since 1.17.0, and a hinge on the world
-with a `mu` at a pin radius is refused by name for the same reason); a
-joint entry naming a parent
-other than the body's own, refused with "its parent is its body's"; and
-a body on the world sliding on a body in a chain, refused with "friction
-against a chained body is not in this engine", even when its entry
-carries only a `drag`. A `drag` on a joint in a chain is taken: it acts
-along the joint's own coordinate, against its motion on its parent, and
-its row in `meta.friction` is `body|` (see "Friction at a joint").
+A friction coefficient on a joint in a chain is taken since 1.17.0.
+Its normal force is the joint's reaction: what the parent exerts on the
+body through the joint, which carries the bodies beyond it and their
+inertia ("Friction at a joint", "Reactions"). It is read from the last
+accepted step, the same one-step lag as a thrust bearing's pull. A
+hinge's bound is its `drag`, plus `mu` x `pin_radius` x the reaction
+across its axis, plus `mu` x `radius` x the reaction along it. A
+slide's bound is its `drag` plus `mu` x the reaction across its axis.
+Before 1.17.0 such a `mu` was refused, because the model's normal force
+then held only the forces on the body itself.
+
+What a chain may still not have:
+- a joint entry naming a parent other than the body's own, refused with
+  "its parent is its body's";
+- a body on the world sliding on a body in a chain, refused with
+  "friction against a chained body is not in this engine", even when
+  its entry carries only a `drag`.
+
+A `drag` on a joint in a chain acts along the joint's own coordinate,
+against its motion on its parent. Its row in `meta.friction` is `body|`
+(see "Friction at a joint").
 
 A loop of parents is refused, and a loop of parts is not: a linkage (a
 four-bar, a crank and slider, a toggle clamp) keeps its bodies a tree,
@@ -204,7 +210,11 @@ Proved by: `a_two_link_arm_stands_at_its_static_angles`,
 `a_drive_holds_a_two_link_arm_with_its_weights_moments`,
 `a_two_link_arm_swings_at_its_modes_frequencies`,
 `what_a_chain_may_not_ask_for_is_refused`,
-`a_mu_beside_a_pin_is_refused_by_name_until_the_reaction`,
+`a_mu_beside_a_pin_reads_the_joints_reaction`,
+`every_ladder_case_holds` (`tests/ladders/chain_pendulum`, a pendulum on
+a chained hinge whose pin's friction shrinks its swing by the same
+amount each period, at first order in the step),
+`the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`,
 `a_world_slides_friction_on_a_chained_body_is_refused`,
 `a_chained_joints_drag_is_taken_and_a_slide_on_it_refused`,
 `a_child_is_carried_by_its_parent`, `a_bad_tree_is_refused`,
@@ -723,7 +733,45 @@ A hinge has `drag` (a constant friction torque, N m) and a thrust
 bearing: with a `radius`, the bearing's torque is at most `mu` x
 `radius` x the pull along the hinge's axis (its cords', weight and
 loads), that pull read from the step before (`solver.thrust_lag` (1)
-step). A hinge's `mu` without a `radius` is refused, and a hinge's entry
+step). A hinge may also have a pin, its `pin_radius` (or its `pin`'s
+`radius`).
+
+**A joint's friction from its reaction (1.17.0).** For a hinge with a
+pin, a hinge in a chain, or a slide in a chain, the normal force is
+the joint's reaction: the force its parent, or the world, exerts on
+the body through the joint (`tendon.npz`'s `reaction_force`, "The
+output quantities"). It is read from the step before, as the thrust
+bearing's pull is. That reaction includes the body's inertia and
+everything the joint carries.
+- A hinge's torque is at most `drag` + `mu` x `pin_radius` x the
+  reaction across its axis + `mu` x `radius` x the reaction along it.
+- A slide's force is at most `drag` + `mu` x the reaction across its
+  axis.
+- A hinge on the world without a pin and a slide on the world keep
+  their normal force as above.
+
+Reading the reaction one step late is first order in the step, as the
+step itself is. On the ladder's chained pendulum it moves the swing's
+drop a period by about a millionth of the step's own error there, and
+a test holds it under a thousandth.
+
+The friction moves the reaction it reads. On a hinge, a friction torque
+moves the reaction by `M d / I_a` per N m: M is the mass of the bodies
+the joint carries, d their centre's distance from the axis, and `I_a`
+their inertia about it. So the lag feeds back with the gain `mu`
+`pin_radius` M d / `I_a`, read at the scene's pose. A gain at or past
+`solver.pin_lag_gain` (0.5) is refused (65): "tendons.joints[](B).mu:
+expected a pin's friction whose lag feeds back under ...".
+
+A `mu` that reads the reaction is also refused (65) on a model whose
+reactions leave an element out. Those elements are a coupling, a law, a
+runner, a twisted cord, or a friction against a body that is not the
+joint's parent (`meta.reaction_omits`). Their part across a joint is in
+no reaction, so the pin's load would be short of it: "... on a model
+whose reactions hold every force across a joint; found coupling:mesh
+...".
+
+A hinge's `mu` with neither a `radius` nor a pin radius is refused, and a hinge's entry
 may name a `parent` only when it is the hinge's own `bodies[].parent`:
 on a hinge on the world it is refused (65) with "hinge friction on B:
 its entry names the parent P, but the hinge is on the world (no
@@ -762,6 +810,15 @@ booked as slide),
 `a_screws_thread_row_is_its_central_difference`,
 `a_screw_where_it_cannot_go_is_refused_by_name` (the Painleve bound, the
 nut that moves, the noback),
+the pin's friction (rung AA.4): `every_ladder_case_holds`
+(`tests/ladders/pin_friction`, a hinge on the world whose pin holds it
+until the motor's torque passes its weight's moment and the pin's
+friction;
+`tests/ladders/chain_pendulum`),
+`the_energy_balance_holds_on_every_ladder_case` (the pin's work booked
+as slide), `a_mu_beside_a_pin_reads_the_joints_reaction`,
+`the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i`,
+`a_pins_friction_the_reaction_cannot_give_is_refused_by_name`,
 `docs/examples/16-lead-screw/claims.json` (the platform held by its
 thread's friction with the duty at zero, the friction torque the
 weight's moment through the thread, and with a coarser lead running
@@ -2846,6 +2903,7 @@ fails when a value is not the binary's.
 | `solver.split_iters` | 60 |  | the solves spent locating a split's instant, most |
 | `solver.split_tol` | 1e-6 |  | a split's instant located within this share of the step |
 | `solver.thrust_lag` | 1 | steps | a thrust bearing's pull read this many steps before |
+| `solver.pin_lag_gain` | 0.5 |  | a reaction-read friction's lag gain, most |
 | `solver.inside_eps` | 1e-12 |  | a neighbour this near a circle is on it |
 | `solver.ref_fallback_x` | 0.9 |  | an axis's x part from which its default `ref` is y |
 | `solver.tangent_tol` | 1e-13 | m | a drum wound past its anchor by more than this is off |

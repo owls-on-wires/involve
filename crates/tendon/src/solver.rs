@@ -607,6 +607,19 @@ pub struct Counters {
     pub early: usize,
 }
 
+/// Where a reaction-read friction row's normal force comes from (rung
+/// AA.4, 1.17.0; [`Solver::pin_normal`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PinNormalFrom {
+    /// The joint's reaction of the last accepted step (the owner's ruling
+    /// 2 (a)): every run's.
+    LastStep,
+    /// Solved within the step, by re-solving it at its own end's reaction
+    /// until the loads stop moving ([`Solver::settle_in_step`]): rung
+    /// AA.4's decision rule's measurement, test only.
+    InStep,
+}
+
 /// The tendon mode's solver for one scene (`TendonSolver`).
 pub struct Solver {
     /// The model.
@@ -741,6 +754,20 @@ pub struct Solver {
     /// last committed step (N m, world; rung AA.3), as
     /// [`Solver::reaction_force`].
     pub reaction_moment: Vec<V3>,
+    /// Each body's pin load for the next step (rung AA.4, 1.17.0; the
+    /// owner's ruling 2 (a)): `[radial, axial]`, the sizes of the joint's
+    /// reaction of the last accepted step across its axis and along it
+    /// (N; by body index), the normal force of each friction row that
+    /// [`crate::model::Fric::reacts`]: a hinge's bound `drag + mu
+    /// pin_radius radial + mu radius axial`, a slide's `drag + mu radial`.
+    /// At the lay the statics'.  Empty on a model that does not
+    /// [`Model::reacting`].
+    pub pin_normal: Vec<[f64; 2]>,
+    /// Where the reaction-read friction rows' normal force comes from
+    /// (rung AA.4): the last accepted step's, the product's path (the
+    /// owner's ruling 2 (a)), or, for the decision rule's measurement only
+    /// (no scene field), solved within the step.
+    pub(crate) pin_normal_from: PinNormalFrom,
     /// The counters.
     pub counters: Counters,
     /// Whether the step being solved is at the halving's floor (depth
@@ -1326,6 +1353,8 @@ impl Solver {
             last: empty_eval(),
             reaction_force: Vec::new(),
             reaction_moment: Vec::new(),
+            pin_normal: Vec::new(),
+            pin_normal_from: PinNormalFrom::LastStep,
             counters: Counters::default(),
             floor_ok: false,
             rescue: Rescue::Off,
@@ -1371,6 +1400,9 @@ impl Solver {
             true,
         )?;
         sol.set_thrust(&ev);
+        // a joint's mu that reads its reaction where the reaction cannot give it, refused by name
+        // before the run (rung AA.4)
+        sol.refuse_unread_normals(&ev.joints)?;
         // the joints' reactions at the lay (rung AA.3): the statics, dp = dl = 0
         sol.set_reactions(&ev, None, h, 0.0);
         sol.e0 = sol.kinetic_at(&ev.joints) + ev.u;
@@ -2474,6 +2506,21 @@ impl Solver {
                         }
                     }
                 }
+            } else if fr.reacts {
+                // A joint whose mu reads its reaction (rung AA.4, 1.17.0: a joint in a chain, a
+                // hinge on the world at a pin radius): the bound's normal force is the joint's
+                // reaction of the last accepted step, as THRUST_LAG's pull is (the owner's ruling
+                // 2 (a): its lag of one step is first order, AA.0's section 5), no `dnf` column
+                // with it.  A hinge's radial load at its pin radius and its thrust along its axis
+                // at its bearing's radius; a slide's load across its axis.
+                // (`pin_normal` is empty only in the lay's own evaluation, before the lay's statics
+                // set it, whose friction forces are given, not solved)
+                let [radial, axial] = self.pin_normal.get(fr.body).copied().unwrap_or([0.0; 2]);
+                nf[i] += if b.is_slide() {
+                    fr.mu * radial
+                } else {
+                    fr.mu * (fr.pin_radius * radial + fr.radius * axial)
+                };
             } else if fr.mu > 0.0 {
                 if !b.is_slide() {
                     // a hinge's thrust bearing: its normal force lagged a step - the axial pull the
@@ -4453,6 +4500,33 @@ impl Solver {
         out
     }
 
+    /// Rung AA.4's in-step loads (the measurement's, [`PinNormalFrom::InStep`]):
+    /// the step `res` re-solved at its own end's pin loads until they hold
+    /// to 1e-12 of their size (the lag's gain is 1e-3 on the cases, so a
+    /// few passes; at most 50), from the step's warm start `warm0`; the
+    /// lagged loads put back if the step fails, for its halves.
+    fn settle_and_resolve(
+        &mut self,
+        mut res: Result<Option<(Eval, Ctx)>, Error>,
+        h: f64,
+        t1: f64,
+        warm0: &[Warm],
+    ) -> Result<Option<(Eval, Ctx)>, Error> {
+        let lagged = self.pin_normal.clone();
+        for _ in 0..50 {
+            let Ok(Some((ev, _))) = &res else { break };
+            if self.settle_in_step(ev, h, t1) <= 1e-12 {
+                break;
+            }
+            self.warm = warm0.to_vec();
+            res = self.solve(h, t1);
+        }
+        if !matches!(res, Ok(Some(_))) {
+            self.pin_normal = lagged;
+        }
+        res
+    }
+
     /// One step of h ending at `t1` on the run's clock, halved on a Newton
     /// failure (`step`).  A halved step is two of h / 2, the first ending
     /// at `t + h / 2` from the step's own start and the second at `t1`: no
@@ -4487,7 +4561,11 @@ impl Solver {
         let warm0 = self.warm.clone();
         let floor0 = self.counters.at_floor;
         self.floor_ok = depth >= HALVINGS;
-        let res = self.solve(h, t1);
+        let mut res = self.solve(h, t1);
+        // rung AA.4's measurement (test only): the reaction-read rows' loads solved within the step
+        if self.pin_normal_from == PinNormalFrom::InStep && self.reads_reaction() {
+            res = self.settle_and_resolve(res, h, t1, &warm0);
+        }
         self.floor_ok = false;
         let mut res = match res {
             Ok(r) => r,
@@ -11368,5 +11446,273 @@ mod reaction_tests {
         sol.advance_until(0.001, &mut |_| None).unwrap();
         assert!(sol.reaction_force.is_empty() && sol.reaction_moment.is_empty());
         assert!(sol.reaction_omits().is_empty());
+    }
+}
+
+/// Rung AA.4's tests of friction read from the joints' reactions (1.17.0;
+/// the owner's ruling 2 (a), `Fric::reacts`): the chained pendulum's decay
+/// with the lagged bound against the bound solved within the step, and
+/// the decision rule that keeps the lag.
+#[cfg(test)]
+mod pin_friction_tests {
+    use super::{PinNormalFrom, Solver};
+    use crate::model::Model;
+
+    /// The ladder's chained pendulum (AA.0-derive's section 6.2): `Bob` on a
+    /// hinge whose parent is a fixed mount, its joint's `mu` on a pin of
+    /// radius `pin_radius`, released at rest th0 from the bottom.
+    const CHAIN_PENDULUM: &str = include_str!("../../../tests/ladders/chain_pendulum/scene.json");
+
+    /// The scene's step as written there, the text this test rewrites.
+    const STEP_TEXT: &str = "\"settings\": {\"step\": 0.0005}";
+
+    /// One run's record: the period drops, its halvings, rescues and steps.
+    struct Swing {
+        drops: Vec<f64>,
+        halvings: usize,
+        rescued: usize,
+        steps: usize,
+    }
+
+    /// The swing's extremes from frames of its angle (the ladder's
+    /// `PendulumDrag::turns`: each strict extreme refined by the parabola
+    /// through it and its neighbours), th0 first.
+    fn turns(th0: f64, phi: &[f64]) -> Vec<f64> {
+        let mut t = vec![th0];
+        t.extend(
+            phi.windows(3)
+                .filter(|w| (w[1] - w[0]) * (w[2] - w[1]) < 0.0)
+                .map(|w| (w[1] - (w[2] - w[0]).powi(2) / (8.0 * (w[2] - 2.0 * w[1] + w[0]))).abs()),
+        );
+        t
+    }
+
+    /// The pendulum at the step `h` (its scene's other numbers as written),
+    /// `mu` replaced by `mu`, the bound in the step when `in_step`; its
+    /// frames at the scene's output rate.
+    #[expect(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a frame's index and the run's frame count, small positive integers"
+    )]
+    fn swing(h: f64, mu: &str, in_step: bool) -> Swing {
+        assert!(CHAIN_PENDULUM.contains(STEP_TEXT) && CHAIN_PENDULUM.contains("\"mu\": 0.1"));
+        let text = CHAIN_PENDULUM
+            .replacen(STEP_TEXT, &format!("\"settings\": {{\"step\": {h:e}}}"), 1)
+            .replacen("\"mu\": 0.1", &format!("\"mu\": {mu}"), 1);
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        let rate = sc.scenario.output_rate;
+        let duration = sc.scenario.duration;
+        let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+        sol.pin_normal_from = if in_step {
+            PinNormalFrom::InStep
+        } else {
+            PinNormalFrom::LastStep
+        };
+        let bob = sol
+            .model
+            .bodies
+            .iter()
+            .position(|b| b.name == "Bob")
+            .unwrap();
+        let dof = sol.model.bodies[bob].dof().unwrap();
+        // th0 from the com as laid, [c sin th0, 0, -c cos th0]
+        let com = sol.model.bodies[bob].com;
+        let th0 = com[0].atan2(-com[2]);
+        let frames = (duration * rate).round() as usize;
+        let mut q = vec![sol.q[dof]];
+        for k in 1..=frames {
+            sol.advance_until(k as f64 / rate, &mut |_| None).unwrap();
+            q.push(sol.q[dof]);
+        }
+        let s = q[1].signum();
+        let phi: Vec<f64> = q.iter().map(|x| th0 - s * x).collect();
+        let t = turns(th0, &phi);
+        assert!(t.len() >= 5, "four turns in the run: {t:?}");
+        Swing {
+            drops: (0..3).map(|i| t[i] - t[i + 2]).collect(),
+            halvings: sol.counters.halvings,
+            rescued: sol.counters.rescued,
+            steps: sol.counters.steps,
+        }
+    }
+
+    /// Rung AA.4's decision rule on the lag (the owner's ruling 2 (a); the
+    /// rung's notes): the chained pendulum's period drops at h, h / 2 and
+    /// h / 4 with the lagged bound and with the bound solved within the
+    /// step, D = 4 mu `r_p` / c their closed form.  The lag is kept while
+    /// it adds no halving and no rescue to the same swing without its
+    /// friction (mu 0) and moves no drop by more than a thousandth of the
+    /// method's own error there (AA.0's probe: 1.1e-9 rad against 7.4e-4 at
+    /// h, 1.5e-6 of it), so a lag that grows past first order fails here.
+    /// The order itself (the ratios within `ORDER_BAND` of 2) is the
+    /// ladder's `chain_pendulum`; the table is printed for the record.
+    #[test]
+    fn the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps() {
+        let d = 4.0 * 0.1 * 0.00125 / 0.1;
+        let h0 = 5e-4;
+        let mut errs: [Vec<Vec<f64>>; 2] = [Vec::new(), Vec::new()];
+        for div in [1.0, 2.0, 4.0] {
+            let h = h0 / div;
+            let lag = swing(h, "0.1", false);
+            let inner = swing(h, "0.1", true);
+            let free = swing(h, "0", false);
+            for (i, (a, b)) in lag.drops.iter().zip(&inner.drops).enumerate() {
+                println!(
+                    "h/{div}: drop {i}: lagged {a:.9e} (error {:.4e}), in-step {b:.9e} (error \
+                     {:.4e}), lagged - in-step {:.3e}",
+                    a - d,
+                    b - d,
+                    a - b
+                );
+                assert!(
+                    (a - b).abs() <= 1e-3 * (b - d).abs(),
+                    "h/{div}: drop {i}: the lag moves it {:e} against the method's {:e}",
+                    a - b,
+                    b - d
+                );
+            }
+            println!(
+                "h/{div}: steps {} {} {}, halvings lagged {} in-step {} mu 0 {}, rescued {} {} {}",
+                lag.steps,
+                inner.steps,
+                free.steps,
+                lag.halvings,
+                inner.halvings,
+                free.halvings,
+                lag.rescued,
+                inner.rescued,
+                free.rescued
+            );
+            assert!(
+                lag.halvings <= free.halvings && lag.rescued <= free.rescued,
+                "h/{div}: the lag adds halvings or rescues"
+            );
+            errs[0].push(lag.drops.iter().map(|x| x - d).collect());
+            errs[1].push(inner.drops.iter().map(|x| x - d).collect());
+        }
+        for (name, e) in ["lagged", "in-step"].iter().zip(&errs) {
+            for (i, ((a, b), c)) in e[0].iter().zip(&e[1]).zip(&e[2]).enumerate() {
+                println!(
+                    "{name}: drop {i}: error ratios h/(h/2) {:.4}, (h/2)/(h/4) {:.4}",
+                    a / b,
+                    b / c
+                );
+            }
+        }
+    }
+}
+
+/// Rung AA.4's refusals of a joint's friction the reaction cannot give
+/// (1.17.0; `Solver::refuse_unread_normals`): each by name, at the lay.
+#[cfg(test)]
+mod pin_friction_refusals {
+    use super::Solver;
+    use crate::Error;
+    use crate::model::Model;
+    use involve_geom::consts::PIN_LAG_GAIN;
+
+    const CHAIN_PENDULUM: &str = include_str!("../../../tests/ladders/chain_pendulum/scene.json");
+    const PIN_FRICTION: &str = include_str!("../../../tests/ladders/pin_friction/scene.json");
+    const COUPLING_ARM: &str = include_str!("../../../tests/ladders/coupling_arm/scene.json");
+
+    fn solver(text: &str) -> Result<Solver, Error> {
+        let sc = involve_scene::Scene::parse(text, None).unwrap();
+        Solver::new(Model::new(&sc, None)?)
+    }
+
+    fn refusal(text: &str) -> String {
+        match solver(text) {
+            Err(Error::Scene(m)) => m,
+            Err(e) => panic!("refused, not by the scene: {e}"),
+            Ok(_) => panic!("not refused"),
+        }
+    }
+
+    /// The lag's gain on the ladder's two pins, against the scenes' own
+    /// numbers: the chained pendulum's mu `r_p` m c / (`I_c` + m c^2)
+    /// (1.25e-3, AA.0's mu `r_p` / c for a point mass) and `pin_friction`'s
+    /// arm the same with its inertia about its axis (y), 9.0e-3 (AA.0's
+    /// verify, minor note 2: not 1.2e-2, which read the xx entry).
+    #[test]
+    fn the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i() {
+        for (name, text, mu, rp, m, c, i_c) in [
+            (
+                "chain_pendulum",
+                CHAIN_PENDULUM,
+                0.1,
+                0.00125,
+                0.1,
+                0.1,
+                1e-6,
+            ),
+            (
+                "pin_friction",
+                PIN_FRICTION,
+                0.3,
+                0.004,
+                0.2,
+                0.1,
+                6.666666666666667e-4,
+            ),
+        ] {
+            let sol = solver(text).unwrap();
+            let [fr] = sol.model.fric.as_slice() else {
+                panic!("{name}: one friction row");
+            };
+            let g = sol.pin_lag_gain(fr, &sol.last.joints);
+            let want = mu * rp * m * c / (i_c + m * c * c);
+            println!("{name}: the lag's gain {g:.6e}, mu r_p m c / I {want:.6e}");
+            assert!(
+                (g - want).abs() <= 1e-12 * want,
+                "{name}: {g} against {want}"
+            );
+            assert!(g < PIN_LAG_GAIN / 40.0, "{name}: {g}");
+        }
+    }
+
+    /// A gain at or past `PIN_LAG_GAIN` is refused by name: the chained
+    /// pendulum's pin grown to mu 0.9 at 60 mm, gain 0.9 * 0.06 * 0.1 *
+    /// 0.1 / (1e-6 + 1e-3) = 0.54; and a mu read from the reaction on a
+    /// model whose reactions leave a coupling's mesh out (`coupling_arm`,
+    /// its pinion given a pin's friction) names the coupling.
+    #[test]
+    fn a_pins_friction_the_reaction_cannot_give_is_refused_by_name() {
+        let big = CHAIN_PENDULUM.replacen(
+            r#""mu": 0.1, "pin_radius": 0.00125"#,
+            r#""mu": 0.9, "pin_radius": 0.06"#,
+            1,
+        );
+        assert_ne!(big, CHAIN_PENDULUM);
+        let msg = refusal(&big);
+        assert!(
+            msg.starts_with("tendons.joints[](Bob).mu: expected a pin's friction whose lag feeds")
+                && msg.contains(&format!("under {PIN_LAG_GAIN}"))
+                && msg.contains("found 5.39"),
+            "{msg}"
+        );
+        // just under it the same pendulum runs: mu 0.8 at 60 mm, 0.48
+        let under = CHAIN_PENDULUM.replacen(
+            r#""mu": 0.1, "pin_radius": 0.00125"#,
+            r#""mu": 0.8, "pin_radius": 0.06"#,
+            1,
+        );
+        solver(&under).unwrap();
+        let coupled = COUPLING_ARM.replacen(
+            r#""settings": {"step": 0.0005}"#,
+            r#""joints": [{"body": "Pinion", "mu": 0.2, "pin_radius": 0.002}],
+  "settings": {"step": 0.0005}"#,
+            1,
+        );
+        assert_ne!(coupled, COUPLING_ARM);
+        let msg = refusal(&coupled);
+        assert!(
+            msg.starts_with("tendons.joints[](Pinion).mu: expected a mu that reads its joint's")
+                && msg.contains("found coupling:mesh acting between bodies not through a joint"),
+            "{msg}"
+        );
+        // without the pin's mu the arm runs as before
+        solver(COUPLING_ARM).unwrap();
     }
 }
