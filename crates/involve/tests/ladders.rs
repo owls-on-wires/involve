@@ -401,6 +401,8 @@ const CASES: &[&dyn Case] = &[
     &LawWedge("law_wedge"),
     // rung Z.3: the wedge without friction, law_wedge's mu = 0 quantity
     &LawWedge("law_wedge_smooth"),
+    // rung Z.4: two wedges left to themselves, one self-locking under atan(mu), one driven back
+    &LawWedgeLock,
     &BeltRatio,
     &BeltSlip,
     // rung Q.7 (1.11.0): joint reactions' two (the chain running, its read waiting for
@@ -4868,10 +4870,11 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "ratchet_clicks",
             "ratchet_clicks_tenth",
             "law_wedge",
-            "law_wedge_smooth"
+            "law_wedge_smooth",
+            "law_wedge_lock"
         ],
-        "the law's seven cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung Z.4: \
-         ratchet_clicks at a tenth of its output rate)"
+        "the law's eight cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung Z.4: \
+         ratchet_clicks at a tenth of its output rate, and the wedges left to themselves)"
     );
     for c in laws {
         let scene = read_json(&folder(c.name()).join("scene.json"));
@@ -14885,6 +14888,193 @@ impl Case for LawWedge {
         let s = self.setting(&out.run.scene);
         let r = law_col(out, "law_reaction", "incline");
         vec![-r[s.forward], -r[s.back]]
+    }
+}
+
+// tendons.laws[] = [{"name": "hold", "body_a": "WedgeHold", "body_b": "FollowerHold", "sense": ">=",
+// "mu": mu, "point": the follower's foot, "profile": [[-x, -x tan(phi_h)], [x, x tan(phi_h)]]},
+// {"name": "slip", ... phi_s}]; rung Z.4 (the pass line's "it self-locks below atan mu").
+/// Rung Z.4's wedge left to itself (Z.0's section 4.3: "it self-locks where
+/// phi < rho"): two wedges, each a free slide along x (mass M, no drive),
+/// under a follower (a slide along z, mass m, its guide frictionless)
+/// pressed down with P, the incline's friction mu at the follower's foot,
+/// one incline under the friction angle and one over it, `tan(phi_h)` <
+/// mu < `tan(phi_s)` (asserted, each within [`JUST`] of mu), both seated at
+/// rest at the start.  Two orthogonal slides: the contact's normal at phi
+/// from the follower's axis, its friction along the incline.
+///
+/// - **under atan(mu) the wedge holds**: the contact's force on the wedge
+///   must then be along the follower's axis, P, so the friction along the
+///   incline is P sin(`phi_h`) and the normal P cos(`phi_h`), their ratio
+///   `tan(phi_h)` under mu: it sticks.  Read: the wedge's travel and speed
+///   at the end, 0, and the friction, P sin(`phi_h`) (`law_friction`);
+/// - **over atan(mu) it is driven back**: sliding, the follower's row
+///   (F (cos phi + mu sin phi) - P = m tan(phi) a) and the wedge's (-F (sin
+///   phi - mu cos phi) = M a) give the wedge a constant acceleration a = -F
+///   (sin phi - mu cos phi) / M, F = P / ((cos phi + mu sin phi) + (m tan(phi)
+///   / M) (sin phi - mu cos phi)).  Read: its speed at the end, a T: the
+///   step's velocity is exact under a constant acceleration (step-free).
+///
+/// Static.  Tolerances: `newton_tol` (N) a step on each momentum row,
+/// carried to a speed over the run as `newton_tol` T / M and to a travel
+/// as `newton_tol` T^2 / M; the friction `newton_tol` (2 + `tan(phi_h)`), as
+/// [`LawWedge`]'s.
+struct LawWedgeLock;
+
+/// One of [`LawWedgeLock`]'s pairs: its law, tan(phi), mu, P, M, m.
+struct LockPair {
+    law: Law,
+    slope: f64,
+    mu: f64,
+    p: f64,
+    big_m: f64,
+    m: f64,
+}
+
+impl LockPair {
+    /// The pair whose law is `law`, its follower's P along -e.
+    fn of(scene: &Json, law: Law) -> LockPair {
+        assert!(
+            !law.spline && law.period.is_none() && law.sense > 0.0 && law.rows.len() == 2,
+            "{}: one straight piece, the follower above it",
+            law.name
+        );
+        let (e, u) = law_frame(scene, &law);
+        assert!(
+            dot(e, u).abs() <= 1e-12 * norm(e) * norm(u),
+            "{}: two slides, normal to each other",
+            law.name
+        );
+        let e = scale(1.0 / norm(e), e);
+        let follower = law.body_b.as_str();
+        let m = mass(scene, follower);
+        let p = -dot(
+            add(scale(m, gravity(scene)), steady_load(scene, follower)),
+            e,
+        );
+        assert!(p > 0.0, "{follower} pressed down onto the incline");
+        let driven = |b: &str| {
+            scene
+                .get("drives")
+                .map_or(&[][..], arr)
+                .iter()
+                .any(|d| st(d, "body") == b)
+        };
+        assert!(
+            !driven(&law.body_a) && !driven(follower),
+            "{}: the wedge and the follower free",
+            law.name
+        );
+        let mu = law.mu.unwrap_or_else(|| panic!("{}: its mu", law.name));
+        LockPair {
+            slope: law.at(0.0)[1],
+            mu,
+            p,
+            big_m: mass(scene, &law.body_a),
+            m,
+            law,
+        }
+    }
+
+    /// The wedge's acceleration sliding back (m/s^2, along its axis).
+    fn accel(&self) -> f64 {
+        let (c, s) = (self.slope.atan().cos(), self.slope.atan().sin());
+        let f = self.p / ((c + self.mu * s) + self.m * self.slope / self.big_m * (s - self.mu * c));
+        -f * (s - self.mu * c) / self.big_m
+    }
+}
+
+impl LawWedgeLock {
+    /// (the holding pair, the slipping pair, the run's duration).
+    fn setting(scene: &Json) -> (LockPair, LockPair, f64) {
+        let mut laws = Law::all(scene).into_iter();
+        let (Some(a), Some(b), None) = (laws.next(), laws.next(), laws.next()) else {
+            panic!("two laws: the holding wedge's, then the slipping one's");
+        };
+        let (hold, slip) = (LockPair::of(scene, a), LockPair::of(scene, b));
+        assert_eq!(
+            (hold.law.name.as_str(), slip.law.name.as_str()),
+            ("hold", "slip")
+        );
+        assert!(
+            (hold.mu - slip.mu).abs() <= 0.0
+                && hold.slope < hold.mu
+                && slip.slope > slip.mu
+                && (hold.slope / hold.mu - 1.0).abs() <= JUST
+                && (slip.slope / slip.mu - 1.0).abs() <= JUST,
+            "one mu, the inclines just under and just over it: {} < {} < {}",
+            hold.slope,
+            hold.mu,
+            slip.slope
+        );
+        let duration = num(path(scene, &["scenario", "duration"]));
+        // the slipping follower stays on its incline's piece to the end
+        let travel = 0.5 * slip.accel() * duration * duration;
+        assert!(
+            travel > slip.law.rows[0][0],
+            "the slipping wedge's travel {travel} m within its table"
+        );
+        (hold, slip, duration)
+    }
+}
+
+impl Case for LawWedgeLock {
+    fn name(&self) -> &'static str {
+        "law_wedge_lock"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (hold, slip, t) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let phi = hold.slope.atan();
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "the holding wedge's travel at the end, 0: tan(phi) = {} under mu = {} (m)",
+                    hold.slope, hold.mu
+                )),
+                value: 0.0,
+                tol: tol * t * t / hold.big_m,
+            },
+            Expected {
+                quantity: "the holding wedge's speed at the end, 0 (m/s)",
+                value: 0.0,
+                tol: tol * t / hold.big_m,
+            },
+            Expected {
+                quantity: label(format!(
+                    "the holding friction at the end, P sin(phi), P = {:.6} N: tan(phi) of the \
+                     normal, under mu (N; law_friction)",
+                    hold.p
+                )),
+                value: hold.p * phi.sin(),
+                tol: tol * (2.0 + hold.slope),
+            },
+            Expected {
+                quantity: label(format!(
+                    "the slipping wedge's speed at the end, a T, a = -F (sin phi - mu cos phi) / M, \
+                     tan(phi) = {} over mu = {}, M = {} kg, m = {} kg, T = {t} s (m/s)",
+                    slip.slope, slip.mu, slip.big_m, slip.m
+                )),
+                value: slip.accel() * t,
+                tol: tol * t / slip.big_m,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (hold, slip, _) = Self::setting(&out.run.scene);
+        let last = |a: &str, b: &str| out.run.dof(a, b).last().copied().unwrap_or(f64::NAN);
+        vec![
+            last("q", &hold.law.body_a),
+            last("v", &hold.law.body_a),
+            law_col(out, "law_friction", "hold")
+                .last()
+                .copied()
+                .unwrap_or(f64::NAN),
+            last("v", &slip.law.body_a),
+        ]
     }
 }
 
