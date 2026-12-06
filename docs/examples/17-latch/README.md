@@ -39,7 +39,8 @@ hinge, in that sense, is r_x F_z - r_z F_x.
   0.1 N m/s.
 - The `Anchor` and the `stay`: the tendon mode needs a cord, so a slack `stay` joins two fixed
   bodies, well below the parts, and carries nothing. The meshes are boxes from
-  `make_meshes.py`, which prints the masses, centres and inertias the scene carries.
+  `make_meshes.py`, which prints the boxes' masses, centres and inertias; the scene
+  carries them rounded, and every number below is derived from the scene's.
 
 ## The hold
 

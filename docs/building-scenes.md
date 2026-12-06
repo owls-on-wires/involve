@@ -1937,7 +1937,8 @@ edge as its torque ramps up, so the lid swings open.
 
 The fields: the lid and the hook are `hinge` bodies with their `mass`,
 `com` and `inertia` (from `make_meshes.py`, which writes their meshes
-and prints them), each about -y so that a positive turn opens it. The
+and prints them; the scene carries them rounded, and its derivations
+read the scene's), each about -y so that a positive turn opens it. The
 lid's front edge is its `nose`, a `face` guide on its top whose `point`
 is where it touches; the hook's underside is its `tooth`, a `face`
 guide facing down. The contact is one entry of `scenario.contacts`:
