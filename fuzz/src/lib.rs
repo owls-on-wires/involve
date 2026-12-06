@@ -352,7 +352,12 @@ fn edit(doc: &mut Json, path: &[Step], value: &Value, names: &[String]) {
 /// `/api/run` a screw's `kind_colours`) and its packed `screw_lift` and
 /// `torsion_lid` runs, whose `tendon.npz` answers `/api/turns?screws=1`
 /// (`screw_turn`, `screw_torque`) and `&joint_springs=1`
-/// (`joint_spring_moment`, `joint_spring_q`).
+/// (`joint_spring_moment`, `joint_spring_q`).  Since rung Y.7 (1.15.0)
+/// the ladder's contact scenes alone (each `contact_*` case:
+/// `/api/nodes?contacts=1` answers each one's pair and guides) and its
+/// packed `contact_latch` and `contact_pin_slot` runs, whose `tendon.npz`
+/// answers `/api/turns?contacts=1` (`contact_normal`, `contact_gap`, and
+/// the F x contacts x 3 `contact_friction` and `contact_point`).
 #[must_use]
 pub fn app_root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -387,11 +392,17 @@ pub fn app_root() -> &'static Path {
                 let name = e.file_name();
                 // rung J.5 (1.9.0): and the twists' scenes; rung W.6
                 // (1.13.0): and the loops'; rung X.6 (1.14.0): and the
-                // screws' and the joint springs'
+                // screws' and the joint springs'; rung Y.7 (1.15.0): and
+                // the contacts'
                 let n = name.to_string_lossy();
                 let looped = LOOP_CASES.contains(&n.as_ref());
                 let jointed = JOINT_CASES.contains(&n.as_ref());
-                if (n.starts_with("spring_") || n.starts_with("twist_") || looped || jointed)
+                let touching = n.starts_with("contact_");
+                if (n.starts_with("spring_")
+                    || n.starts_with("twist_")
+                    || looped
+                    || jointed
+                    || touching)
                     && scene.is_file()
                 {
                     let dst = root.join(&name);
@@ -412,7 +423,14 @@ pub fn app_root() -> &'static Path {
         );
         // a screw's run and a joint spring's (rung X.6): the packed ladder
         // runs, containers
-        for run in ["screw_lift", "torsion_lid"] {
+        // and (rung Y.7) two contacts' runs: a point on a face, a cylinder
+        // in a bore
+        for run in [
+            "screw_lift",
+            "torsion_lid",
+            "contact_latch",
+            "contact_pin_slot",
+        ] {
             let _ = std::fs::copy(
                 Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join(format!("../examples/ladders/{run}.isim")),
