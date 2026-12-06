@@ -2460,8 +2460,8 @@ fn a_rough_law_run_writes_law_friction_and_a_close_a_tooth() {
 /// world's joints carry together (`Frame`'s and `Link1`'s, the bodies
 /// without a parent) is the bodies' weight less their momentum's rate,
 /// `(m1 + m2) g` up exactly at frame 0, the lay's statics, and to the
-/// settled chain's `newton_tol` scale at the run's end; `Link2`'s is the
-/// world's on `Link1`'s child, so it is not in the sum.  `docs/outputs.md`
+/// settled chain's `newton_tol` scale at the run's end; `Link2`'s is
+/// `Link1`'s on it, internal to the sum, so it is not in it.  `docs/outputs.md`
 /// lists both arrays and the meta's two keys.  A run with neither a chain
 /// nor a pin writes neither array nor key: every other columns test here
 /// holds its file's members and meta whole (`x5_columns`, the laws').
