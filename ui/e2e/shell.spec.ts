@@ -115,6 +115,15 @@
 //    ticked, chosen from its row and let go, its coil hovered, its moment
 //    and q plotted and the plot let go, its spring_travel chosen (its dot
 //    at the coil) and every panel closed: held as item 9 holds a run.
+// 14. A contact (rung Y.8, 1.15.0; ground rule 11): the ladder's latch
+//    (tests/ladders/contact_latch/scene.json, its bar's nose held on the
+//    hook's tooth from its first frame) at the three sizes, both themes:
+//    its mark loaded, Components opened, the Contacts section folded and
+//    unfolded, its row pointed at, unticked (its mark gone) and ticked,
+//    chosen from its row and let go, its mark hovered (its tooltip), its
+//    normal force plotted and the plot let go, its contact_close chosen
+//    (its dot at the contact's point) and every panel closed: held as item
+//    9 holds a run.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -1774,6 +1783,121 @@ for (const scheme of ["dark", "light"] as const) {
         same(`${label}: spring_travel chosen`, base, await still(p), false);
         expect(await eventRowOverflow(p.page, k), `${label}: the spring_travel row's values end inside it`).toBeLessThanOrEqual(0.5);
         await p.shot(`noshift_${w}_${scheme}_joint_spring_event`);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: every panel closed`, base, await still(p), false);
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+// Item 14 (rung Y.8, 1.15.0; ground rule 11, each new panel added to M.1's
+// test): a contact held as item 12 holds a pin.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on a contact while its row hides, shows and chooses it, its mark hovered, its normal force plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-contact-"));
+      const latch = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "contact_latch", "scene.json"), "utf8"));
+      const name: string = latch.scenario.contacts[0].name;
+      fs.copyFileSync(path.join(REPO, "tests", "ladders", "contact_latch", "scene.json"), path.join(dir, "scene.json"));
+      try {
+        // --no-check: its bodies carry no mesh
+        execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
+      } catch {
+        // its monitors fired: non-zero, the .isim written
+      }
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string }[] };
+        const id = list.runs.find((r) => r.kind !== "scene")?.id ?? "";
+        expect(id, JSON.stringify(list)).not.toBe("");
+        // the latch closes at its first output (contact_close at 1 ms, its
+        // output_rate 1000 Hz) and holds to its end (0.5 s, 20 N on the
+        // bar throughout): any frame past 0 has its mark; item 13's 40
+        const FRAME = 40;
+        expect(FRAME, "inside the run").toBeLessThan(latch.scenario.duration * latch.scenario.output_rate);
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}&frame=${FRAME}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        // the contact's mark drawn before the base is taken
+        type C = { contacts: { centre: number[] | null }[]; marked: number | null; error: string | null };
+        const cn = (): Promise<C> => p.ev("window.__involve.contacts()");
+        const c0 = await cn();
+        expect(c0.error, "the contacts' series read").toBeNull();
+        expect(c0.contacts.length, "the latch's contact").toBe(1);
+        expect(c0.contacts[0]!.centre, "closed at frame 40: drawn").not.toBeNull();
+        const label = `${w} x ${h} ${scheme} (contact)`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        await p.page.click("#secContacts");
+        same(`${label}: Contacts folded`, base, await still(p));
+        await p.page.click("#secContacts");
+        same(`${label}: Contacts unfolded`, base, await still(p));
+        const row = "#contactList .component-item:nth-child(1)";
+        await p.page.hover(row);
+        await expect.poll(async () => (await cn()).marked).toBe(0);
+        same(`${label}: its row pointed at`, base, await still(p), false);
+        await p.page.click(`${row} input[type=checkbox]`);
+        expect((await cn()).contacts[0]!.centre, "hidden").toBeNull();
+        same(`${label}: hidden`, base, await still(p), false);
+        await p.page.click(`${row} input[type=checkbox]`);
+        expect((await cn()).contacts[0]!.centre, "shown again").not.toBeNull();
+        await p.page.click(`${row} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("contact:0");
+        same(`${label}: chosen from its row`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_contact_chosen`);
+        await p.page.click(`${row} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+        await p.page.hover("#componentsTitle");
+        same(`${label}: let go`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // its mark hovered: its tooltip, the view still
+        const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${(await cn()).contacts[0]!.centre!.join(", ")})`);
+        await p.page.mouse.move(at.x, at.y);
+        await p.page.waitForTimeout(150);
+        const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        expect(tip.hidden, "its tooltip shown").toBe(false);
+        expect((await cn()).marked, "its mark marked").toBe(0);
+        expect(tip.text.startsWith(name), tip.text).toBe(true);
+        expect(tip.text).toContain("closed: normal ");
+        same(`${label}: its mark hovered`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_contact_hover`);
+        await p.page.mouse.move(1, h - 1);
+        for (const q of ["contact_normal:0"]) {
+          await p.page.selectOption("#plotQuantity", q);
+          expect((await p.ev<any>("window.__involve.plot()")).key).toBe(q);
+          same(`${label}: ${q} plotted`, base, await still(p));
+        }
+        await p.shot(`noshift_${w}_${scheme}_contact_plot`);
+        await p.page.selectOption("#plotQuantity", "");
+        same(`${label}: the plot let go`, base, await still(p));
+        // its contact_close chosen (the picture moves with the frame, by design)
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+        const k = evs.findIndex((t) => t.includes("contact_close"));
+        expect(k, JSON.stringify(evs)).toBeGreaterThanOrEqual(0);
+        await p.page.locator("#eventList .event-item").nth(k).click();
+        await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+        expect((await p.ev<any>("window.__involve.eventMark()")).drawn.eventDot, "its dot").not.toBeNull();
+        same(`${label}: contact_close chosen`, base, await still(p), false);
+        expect(await eventRowOverflow(p.page, k), `${label}: the contact_close row's values end inside it`).toBeLessThanOrEqual(0.5);
+        await p.shot(`noshift_${w}_${scheme}_contact_event`);
         await p.ev(`window.__involve.togglePanel("controls")`);
         same(`${label}: every panel closed`, base, await still(p), false);
         expect(p.errors).toEqual([]);
