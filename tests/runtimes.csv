@@ -266,3 +266,26 @@ X.5,10.6,4d46fbe1
 X.6,10.7,585e0b22
 X.7,10.9,d931c3bc
 X.8,11.0,911cbf80
+# The Y rows (rung Y.10, 1.15.0): Q.8's method, the ladders target alone,
+# `cargo test -j 8 -p involve --test ladders` (its binary built first by
+# `--no-run`, the run alone timed, through nix-shell) on each rung's last
+# commit's tree by git archive, each with a fresh target folder (on the
+# disk, under the session's temporary folder), all ten built first and
+# then timed one after another at Y.10 in one configuration, where
+# 1.14.0's tag took 11.2 s (X.8's row said 11.0). Y.0 wrote no product
+# commit (a derivation), so it has no row. Every row exits 0 on its first
+# pass. The batch's seven contact cases leave RED and run (Y.3 to Y.5)
+# and 17-latch joins the docs examples' energy walk (Y.9), and the time
+# hardly moves: the target is still the walk's. Y.8's 12.8 is the host's
+# (its suite's own "finished in" 11.36 s in that pass; run again alone it
+# took 21.0 s, cold, then 11.2, its suite 9.41 and 9.68 s). The suite's
+# own "finished in" ran 8.94 s (Y.2) to 9.68 (Y.9), 1.14.0's 9.48.
+Y.1,10.5,2fac0fa6
+Y.2,10.5,e1b8474e
+Y.3,10.9,764d01b7
+Y.4,10.6,fb028f3e
+Y.5,10.6,cd3b9284
+Y.6,11.0,9a7eea99
+Y.7,11.1,12fb2ed0
+Y.8,12.8,a6245385
+Y.9,11.2,a688f4f9
