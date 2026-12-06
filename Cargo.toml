@@ -33,7 +33,13 @@ members = [
 exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
-# 1.14.0 (rung X.9, the screw and the joint spring: a screw joint
+# 1.15.0 (rung Y.10, contact: a named pair of guides on two bodies,
+# a point, a cylinder or an edge on a face or a cylinder in a bore, its
+# gap and normal found on the patches at every evaluation, the stop's
+# one-sided row and two Coulomb box rows in a frame fixed in body a, so
+# a latch, a detent, a snap-fit and a pin in its slot run with the
+# friction between them; 1.14.0 was rung X.9's, the screw and the joint
+# spring: a screw joint
 # coupling a body's travel along its axis to its turn by a pitch, the
 # thread's Coulomb friction a box row on its normal force so the
 # efficiency and the self-locking follow, and a spring that acts on one
@@ -83,7 +89,7 @@ exclude = ["fuzz", "vendor/tiny_http"]
 # masks that field as it masks summary.md's wall time, so a version bump
 # moves no golden (rung C.3 of goal-v1.4.0, which removed the hidden hook
 # that set the stamp back to the digests' 0.2.0).
-version = "1.14.0"
+version = "1.15.0"
 license = "Apache-2.0"
 # Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
 edition = "2024"
