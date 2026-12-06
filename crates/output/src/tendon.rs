@@ -477,17 +477,12 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
     // steps split at the instant a damped segment came taut (rung P.1, 1.3.1's item 1):
     // said only when there were any, after the floor's line, so a run with none writes the lines
     // it always did
+    // (rung Z.3) or at a law's crest (`Counters::law_splits`, part of `splits`): said apart, in
+    // a line of its own words where every split was a law's, and the two counts where both kinds
+    // split a run; a run without a law's split writes the line it always did
     if c.splits > 0 {
         let at = if c.at_floor > 0 { 4 } else { 3 };
-        notes.insert(
-            at,
-            format!(
-                "{} step{} split at the instant a damped segment came taut (each counted once \
-                 above)",
-                c.splits,
-                if c.splits == 1 { "" } else { "s" }
-            ),
-        );
+        notes.insert(at, split_note(c.splits, c.law_splits));
     }
     // steps the rescue solved (rung G.3, issue 0001: at the halving's floor, and since rung H.3 above
     // it while a rescue that solved has the run armed), and how many of those its third pass did
@@ -537,6 +532,28 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
         ));
     }
     notes
+}
+
+/// summary.md's split line (rung P.1; rung Z.3: `law` of the `splits` a law's crest's,
+/// `Counters::law_splits`): a damped segment's words alone where no split was a law's, so every
+/// run before Z.3 writes the line it did, a law's own where every split was one, and both counts
+/// where both kinds split the run.
+fn split_note(splits: usize, law: usize) -> String {
+    let steps = format!("{splits} step{}", if splits == 1 { "" } else { "s" });
+    let damped = splits - law;
+    if law == 0 {
+        format!("{steps} split at the instant a damped segment came taut (each counted once above)")
+    } else if damped == 0 {
+        format!(
+            "{steps} split at the instant a law's follower reached a crest of its table (each \
+             counted once above)"
+        )
+    } else {
+        format!(
+            "{steps} split: {damped} at the instant a damped segment came taut, {law} at the \
+             instant a law's follower reached a crest of its table (each counted once above)"
+        )
+    }
 }
 
 /// summary.md's rescue line (rung H.2): the steps the rescue solved and, of
@@ -781,6 +798,25 @@ mod tests {
         let notes = run_notes(&run, &route, 0.0);
         assert!(notes[3].starts_with("1 step accepted"), "{notes:?}");
         assert!(notes[4].starts_with("1 step split at"), "{notes:?}");
+        // (rung Z.3) a law's crest: its own words where every split was a law's, both counts where
+        // both kinds split the run; one line either way
+        run.solver.counters.at_floor = 0;
+        run.solver.counters.splits = 2;
+        run.solver.counters.law_splits = 2;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(notes.len(), plain.len() + 1);
+        assert_eq!(
+            notes[3],
+            "2 steps split at the instant a law's follower reached a crest of its table (each \
+             counted once above)"
+        );
+        run.solver.counters.splits = 3;
+        let notes = run_notes(&run, &route, 0.0);
+        assert_eq!(
+            notes[3],
+            "3 steps split: 1 at the instant a damped segment came taut, 2 at the instant a law's \
+             follower reached a crest of its table (each counted once above)"
+        );
     }
 
     /// The rescue's line (rung H.2): said only when a step was rescued, after

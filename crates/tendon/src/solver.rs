@@ -569,6 +569,12 @@ pub struct Counters {
     /// 1.3.1's item 1: [`Solver::step`]).  A split step's two parts are
     /// counted once in `steps`, the clock's step they make up.
     pub splits: usize,
+    /// Of `splits`, the steps split at a law's crest (rung Z.3,
+    /// `Solver::law_split`): a step that carried a law's `q_a` across a
+    /// crest and would seat its follower from below the far piece's line.
+    /// summary.md says them apart from a damped segment's; zero on every
+    /// run without a law.
+    pub law_splits: usize,
     /// Steps the rescue solved (rung G.3, issue 0001: `Solver::rescue`):
     /// at the halving's floor, where the run would otherwise stop, and
     /// since rung H.3 above it while a rescue that solved has the run armed
@@ -4477,6 +4483,7 @@ impl Solver {
                 self.warm = warm0;
                 self.counters.at_floor = floor0;
                 self.counters.splits += 1;
+                self.counters.law_splits += 1;
                 let x = frac * h;
                 let t0 = self.t;
                 let parts = self
