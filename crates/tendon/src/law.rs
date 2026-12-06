@@ -61,6 +61,18 @@ pub struct Law {
     pub period: Option<f64>,
     /// Whether the table is the spline through its rows.
     pub spline: bool,
+    /// Body a's and body b's indices among the model's bodies (rung Z.4):
+    /// whose columns carry the point (`Model::laws` sets them; 0 and 0 for
+    /// a law built alone, which has no friction).
+    pub bodies: (usize, usize),
+    /// The contact's point on body b, in its frame (rung Z.4, the owner's
+    /// ruling 4 (a)): what the friction row's direction and its bound read.
+    pub point: Option<involve_geom::num::V3>,
+    /// The friction coefficient at the point (rung Z.4): the law's own
+    /// `mu`, else the friction table's for the two bodies' materials
+    /// (`Scene::law_mu`); 0 without a point, and then the law has no
+    /// friction.
+    pub mu: f64,
 }
 
 /// One row's line at an evaluation: the piece (its global index), its
@@ -148,6 +160,9 @@ impl Law {
             // wrap must close the table exactly
             period: l.period.map(|_| l.span()),
             spline,
+            bodies: (0, 0),
+            point: l.point,
+            mu: 0.0,
         })
     }
 
@@ -474,4 +489,75 @@ fn thomas(sub: &[f64], diag: &[f64], sup: &[f64], rhs: &[f64]) -> Vec<f64> {
         u[i] = r[i] - if i + 1 < n { c[i] * u[i + 1] } else { 0.0 };
     }
     u
+}
+
+/// The friction row's geometry at a law's point (rung Z.4; Z.0's sections
+/// 4.1 and 4.3), over the law's two coordinates `(q_a, q_b)`: b's point
+/// slides on a's surface along `t = f' e - u` (the profile's tangent in a's
+/// frame), `e = dp/dq_b` b's motion there per unit `q_b`, u a's material
+/// motion there per unit `q_a`; the slip rate `v_t = t^ . (e qdot_b - u
+/// qdot_a) = J_t . qdot`, and the contact's normal force per unit of the
+/// law's multiplier `kappa = |t| / |e x u|` (`1 / cos` of the pressure
+/// angle).  Each with its derivatives over `(q_a, q_b)`, in closed form:
+/// f' moves with `q_a` by f'', and e and u with `q_b` by e' and u' (each
+/// body's column is affine in the point, so its derivative along b's
+/// motion is its linear part applied to e).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Slip {
+    /// `J_t = (-t^.u, t^.e)`: the slip rate per unit rate of each
+    /// coordinate (m per rad or m per m).
+    pub j: [f64; 2],
+    /// `dj[i][k] = dJ_t[i] / dq[k]`, i and k over (`q_a`, `q_b`).
+    pub dj: [[f64; 2]; 2],
+    /// `kappa = |t| / |e x u|`: the normal force per unit multiplier.
+    pub kappa: f64,
+    /// `dkappa / dq[k]`.
+    pub dkappa: [f64; 2],
+    /// The unit tangent `t^` in the world: the friction force on b is `f
+    /// t^`, on a `-f t^`.
+    pub t: involve_geom::num::V3,
+}
+
+/// [`Slip`] at a law's point from the table's f' and f'' there, b's
+/// motion e and a's u at the point, and their derivatives along `q_b`
+/// (`de`, `du`; neither moves with `q_a`: the point is b's, and a's own
+/// axis does not turn with a's coordinate).
+#[must_use]
+#[expect(
+    clippy::similar_names,
+    reason = "the derivation's symbols (Z.0-derive section 4): e, u, t, c, their norms and the \
+              four dJ_i/dq_k"
+)]
+pub fn slip(
+    (fp, fpp): (f64, f64),
+    (e, u): (involve_geom::num::V3, involve_geom::num::V3),
+    (de, du): (involve_geom::num::V3, involve_geom::num::V3),
+) -> Slip {
+    use involve_geom::num::{add, cross, dot, norm, scale, sub};
+    let t = sub(scale(fp, e), u);
+    let tn = norm(t);
+    let th = scale(1.0 / tn, t);
+    let c = cross(e, u);
+    let cn = norm(c);
+    let ch = scale(1.0 / cn, c);
+    let (ja, jb) = (-dot(th, u), dot(th, e));
+    // over q_a: t moves by f'' e
+    let dja_a = -fpp * (dot(e, u) + ja * jb) / tn;
+    let djb_a = fpp * (dot(e, e) - jb * jb) / tn;
+    let dk_a = fpp * jb / cn;
+    // over q_b: e by de, u by du, t by f' de - du
+    let tp = sub(scale(fp, de), du);
+    let dtn = dot(th, tp);
+    let dth = scale(1.0 / tn, sub(tp, scale(dtn, th)));
+    let dja_b = -(dot(dth, u) + dot(th, du));
+    let djb_b = dot(dth, e) + dot(th, de);
+    let dcn = dot(ch, add(cross(de, u), cross(e, du)));
+    let dk_b = (dtn * cn - tn * dcn) / (cn * cn);
+    Slip {
+        j: [ja, jb],
+        dj: [[dja_a, dja_b], [djb_a, djb_b]],
+        kappa: tn / cn,
+        dkappa: [dk_a, dk_b],
+        t: th,
+    }
 }

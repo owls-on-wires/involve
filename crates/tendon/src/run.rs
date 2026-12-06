@@ -607,7 +607,9 @@ pub fn contact_frame(sol: &Solver) -> ContactFrame {
 /// tendon.npz's `law_force` and `law_reaction`; rung Z.4 adds its gap
 /// (`law_gap`, b's unit) and its opens and closes counted at the steps so
 /// far (`law_opens`, `law_closes`: `Solver::law_watch`, a step's and not a
-/// frame's, so the count is the same at any output rate).
+/// frame's, so the count is the same at any output rate), and its friction
+/// force (`law_friction`, N), whose shares on the two coordinates are in
+/// the force and the reaction.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LawFrame {
     /// Each law's force on b's coordinate.
@@ -620,6 +622,9 @@ pub struct LawFrame {
     pub opens: Vec<f64>,
     /// Each law's closes so far.
     pub closes: Vec<f64>,
+    /// Each law's friction force (rung Z.4; N along the slip's tangent on
+    /// b, `Solver::law_friction`).
+    pub friction: Vec<f64>,
 }
 
 /// The laws at the last committed step (rung Z.3).
@@ -636,6 +641,7 @@ pub fn law_frame(sol: &Solver) -> LawFrame {
         gap: sol.law_gap(),
         opens: count(&sol.law_watch.opens),
         closes: count(&sol.law_watch.closes),
+        friction: sol.law_friction(),
     }
 }
 

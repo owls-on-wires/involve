@@ -1070,12 +1070,24 @@ fn arc_of(
 /// The scene's laws compiled for the step (rung Z.3, 1.16.0; goal-v1.16.0's
 /// item 1): each its two bodies' coordinates and its table
 /// ([`crate::law::Law`]), the spline's moments solved once.  Rung Z.2 refused
-/// every law here until the step had its rows.  Friction at a law (its
-/// `mu`, or the friction table's at its `point`: `Scene::law_mu`) is refused
-/// by name at the law's `.mu` until the step has its friction row (rung
-/// Z.4): run without it, a law that should hold by friction would slip,
-/// silently.  The message names the field's path before ": expected", the
-/// form the reader's refusals take, which the ladder's `RED` rows read.
+/// every law here until the step had its rows; rung Z.3 refused friction
+/// at a law (its `mu`, or the friction table's at its `point`:
+/// `Scene::law_mu`) by name at its `.mu` until the step had the friction
+/// row, which rung Z.4 adds: each law now carries its `mu` and `point`.
+///
+/// Rung Z.4's start check (Z.0 section 4): a law with friction needs a
+/// contact normal at its point, which exists only where b's motion there,
+/// `e = dp/dq_b`, and a's material motion there, u, are not parallel (`|e x
+/// u|` the denominator of `kappa`, the normal force per unit of the law's
+/// multiplier).  Refused by name at the law's `.point` where `|e x u|` is
+/// under [`LAW_NORMAL_LEAST`] of `|e| |u|` at the scene's pose (a point on
+/// a hinge's axis, a follower moving along the cam's own slide).  The
+/// message names the field's path before ": expected", the form the
+/// reader's refusals take.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's symbols (Z.0-derive section 4): a, b, p, x, e, u"
+)]
 fn laws(sc: &Scene, bodies: &[Body]) -> Result<Vec<crate::law::Law>, Error> {
     let Some(td) = sc.tendons.as_ref() else {
         return Ok(Vec::new());
@@ -1098,17 +1110,42 @@ fn laws(sc: &Scene, bodies: &[Body]) -> Result<Vec<crate::law::Law>, Error> {
                     })
             };
             let (a, b) = (coord(&l.body_a, "body_a")?, coord(&l.body_b, "body_b")?);
-            let mu = sc.law_mu(l);
-            if mu > 0.0 {
-                return Err(Error::Scene(format!(
-                    "{at}.mu: expected no friction at a law: the tendon mode holds a law's normal \
-                     force but has no friction row for it yet; found mu {mu}"
-                )));
+            let index = |n: &str| bodies.iter().position(|x| x.name == n).unwrap_or(0);
+            let mut law = crate::law::Law::new(l, &at, a, b)?;
+            law.bodies = (index(&l.body_a), index(&l.body_b));
+            law.mu = sc.law_mu(l);
+            if let (Some(p), true) = (law.point, law.mu > 0.0) {
+                let (ba, bb) = (&bodies[law.bodies.0], &bodies[law.bodies.1]);
+                // the scene's pose: each frame at q = 0, the point carried by b's
+                let nq = bodies
+                    .iter()
+                    .filter_map(Body::dof)
+                    .max()
+                    .map_or(0, |m| m + 1);
+                let x = bb.frame.pose(&vec![0.0; nq]).point(p);
+                let (e, u) = (bb.frame.jac_col(x), ba.frame.jac_col(x));
+                let c = involve_geom::num::norm(involve_geom::num::cross(e, u));
+                let scale = involve_geom::num::norm(e) * involve_geom::num::norm(u);
+                if c.is_nan() || c <= LAW_NORMAL_LEAST * scale {
+                    return Err(Error::Scene(format!(
+                        "{at}.point: expected a point where body_b's motion and body_a's are not \
+                         parallel, so the contact has a normal for its friction; found |e x u| = \
+                         {c} at the scene's pose (e = dp/dq_b, u = a's motion at p)"
+                    )));
+                }
             }
-            crate::law::Law::new(l, &at, a, b)
+            Ok(law)
         })
         .collect()
 }
+
+/// The least `|e x u| / (|e| |u|)` a law with friction may have at its
+/// point at the scene's pose (rung Z.4): the sine of the angle between
+/// b's motion there and a's.  At 1e-6 the normal force per unit of the
+/// law's multiplier, `kappa = |f' e - u| / |e x u|`, is already 1e6 times
+/// the table's: a contact whose friction bound would be that large has no
+/// usable normal.  A bound on a degenerate geometry, not a tunable.
+pub const LAW_NORMAL_LEAST: f64 = 1e-6;
 
 /// Contact `i` of the scene compiled ([`Contact`]): its two guides as the
 /// patches of their pair, in their bodies' frames.  The reader has checked
@@ -2867,12 +2904,14 @@ mod tests {
 
     /// Rung Z.2 (1.16.0) refused every law here; rung Z.3 builds them: a
     /// driven cam lifting a slide follower, `cam_lift`'s pair, and the same
-    /// pair's other side, each its coordinates and sense; a law with
-    /// friction (its own `mu`) is refused by name at its `.mu` until the
-    /// step has the friction row (rung Z.4), the path `RED` reads for
-    /// `law_wedge`.
+    /// pair's other side, each its coordinates and sense.  Rung Z.3
+    /// refused a law with friction at its `.mu` until the step had the
+    /// friction row; rung Z.4 builds it, its `mu` and its point carried,
+    /// its bodies named, and refuses by name at its `.point` a law with
+    /// friction whose point has no contact normal: a point on the cam's
+    /// axis, where a's motion u is zero (`|e x u|` = 0).
     #[test]
-    fn a_law_builds_and_its_friction_is_refused_by_name() {
+    fn a_law_builds_and_its_friction_needs_a_normal_at_its_point() {
         let scene = |laws: &str| {
             let text = format!(
                 r#"{{"involve_scene": 12,
@@ -2907,14 +2946,26 @@ mod tests {
         assert_eq!(got, [("lift", 0, 1, 1.0), ("back", 0, 1, -1.0)]);
         let rough = r#"{"name": "lift", "body_a": "Cam", "body_b": "Follower", "sense": ">=",
                         "profile": [[0, 0], [1.5, 0.01]], "point": [0, 0, 0], "mu": 0.2}"#;
-        let msg = match Model::new(&scene(rough), None) {
+        let md = Model::new(&scene(rough), None).unwrap_or_else(|e| panic!("{e}"));
+        let l = &md.laws[0];
+        assert!(
+            (l.mu - 0.2).abs() <= 0.0 && l.point == Some([0.0; 3]) && l.bodies == (1, 2),
+            "the law's mu, point and bodies: {} {:?} {:?}",
+            l.mu,
+            l.point,
+            l.bodies
+        );
+        let on_axis = rough.replace("\"point\": [0, 0, 0]", "\"point\": [0, 0, -0.03]");
+        let msg = match Model::new(&scene(&on_axis), None) {
             Err(crate::Error::Scene(msg)) => msg,
             Err(e) => panic!("{e}"),
             Ok(_) => panic!("built"),
         };
         assert!(
-            msg.starts_with("tendons.laws[0](lift).mu: expected no friction at a law")
-                && msg.ends_with("found mu 0.2"),
+            msg.starts_with(
+                "tendons.laws[0](lift).point: expected a point where body_b's motion and body_a's \
+                 are not parallel"
+            ) && msg.contains("found |e x u| = 0 at the scene's pose"),
             "{msg}"
         );
         let md = Model::new(&scene(""), None).unwrap_or_else(|e| panic!("{e}"));

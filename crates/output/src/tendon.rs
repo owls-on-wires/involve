@@ -161,13 +161,17 @@ pub const CONTACT_FIELDS: [&str; 4] = [
 /// `involve_tendon::run::law_frame`); rung Z.4 adds its gap (`law_gap`,
 /// b's unit, positive off the table) and its opens and closes counted at
 /// the steps up to each frame (`law_opens`, `law_closes`: the follower's
-/// lift-offs and landings, the pawl's clicks; the same at any output rate).
-pub const LAW_FIELDS: [&str; 5] = [
+/// lift-offs and landings, the pawl's clicks; the same at any output rate),
+/// and its friction force (`law_friction`, N along the slip's tangent on
+/// b: Coulomb's at the law's `point`, 0 without one), whose shares on the
+/// two coordinates `law_force` and `law_reaction` hold.
+pub const LAW_FIELDS: [&str; 6] = [
     "law_force",
     "law_reaction",
     "law_gap",
     "law_opens",
     "law_closes",
+    "law_friction",
 ];
 
 /// Writes one array a frame's row of `rows` gives (`row(frame, k)`), F x
@@ -231,6 +235,7 @@ fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Re
         add_rows(z, LAW_FIELDS[2], &run.laws, |f| &f.gap)?;
         add_rows(z, LAW_FIELDS[3], &run.laws, |f| &f.opens)?;
         add_rows(z, LAW_FIELDS[4], &run.laws, |f| &f.closes)?;
+        add_rows(z, LAW_FIELDS[5], &run.laws, |f| &f.friction)?;
     }
     Ok(())
 }

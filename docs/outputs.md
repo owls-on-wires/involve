@@ -167,16 +167,17 @@ writes none of them (nor the meta key).
 scene's order.
 
 A run with a law (a `tendons.laws[]` entry: a cam's lift against its
-angle, a ratchet's pawl against its wheel) adds five arrays after those; a
+angle, a ratchet's pawl against its wheel) adds six arrays after those; a
 run without one writes none of them (nor the meta key).
 
 | Array | Shape | What it is |
 |---|---|---|
-| `law_force` | F x laws | each law's force on `body_b`'s joint coordinate (N on a slide, N m on a hinge): the push that keeps it on its side of the table, positive along `+q` for a law `">="` and negative for `"<="`; 0 while the follower is off its profile, and 0 at frame 0 |
-| `law_reaction` | F x laws | the same push on `body_a`'s coordinate (N on a slide, N m on a hinge), the force through the table's slope: minus the slope times `law_force` (at a ratchet's foot, the two faces' shares each through its own slope); a cam's torque against its drive, a wheel's hold against its load |
+| `law_force` | F x laws | each law's force on `body_b`'s joint coordinate (N on a slide, N m on a hinge): the push that keeps it on its side of the table, positive along `+q` for a law `">="` and negative for `"<="`, with its friction's share on that coordinate where the law has friction; 0 while the follower is off its profile, and 0 at frame 0 |
+| `law_reaction` | F x laws | the same push on `body_a`'s coordinate (N on a slide, N m on a hinge), the force through the table's slope: minus the slope times the push (at a ratchet's foot, the two faces' shares each through its own slope), with its friction's share on that coordinate; a cam's torque against its drive, a wheel's hold against its load, a wedge's push against its drive |
 | `law_gap` | F x laws | each law's gap (m on a slide, rad on a hinge): how far `body_b`'s coordinate is off the table on the law's side, `q_b - f(q_a)` for `">="` and `f(q_a) - q_b` for `"<="`; 0 while the follower rides its profile, positive once it has lifted off |
 | `law_opens` | F x laws | how many times so far each law has opened (its gap risen above `solver.gap_hold` at the end of a step): the follower's lift-offs, the pawl's rides over a tooth. Counted at every step, not at the frames, so the count is the same at any `output_rate` |
 | `law_closes` | F x laws | how many times so far each law has closed again (its gap back within `solver.gap_hold`): the follower's landings, the pawl's clicks. Counted at every step, as `law_opens` |
+| `law_friction` | F x laws | each law's friction force (N) at its `point`: along the profile's tangent there on `body_b` (its opposite on `body_a`), against the slip of the point over `body_a`'s surface, at most `mu` times the contact's normal force (the push above over the cosine of the pressure angle); 0 for a law without friction and while the follower is off its profile |
 
 `meta.laws` names the laws' columns, each its `name`, in the scene's
 order.

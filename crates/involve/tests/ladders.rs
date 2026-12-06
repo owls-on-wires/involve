@@ -13459,8 +13459,9 @@ impl Case for ContactSnap {
 // section's fields: ...`, exit 65); since Z.2 the reader takes it and the model refuses a law by
 // name (`tendons.laws: expected no law: ...`, exit 65), which `RED` expected of each case below
 // until rung Z.3 ran the frictionless law: since then cam_lift, ratchet_hold and law_wedge_smooth
-// run green, cam_liftoff and ratchet_clicks run and wait for the law's gap column (Z.4's), and
-// law_wedge is refused at its `.mu` until the law's friction row (Z.4).
+// run green; since rung Z.4 (the law's gap and its spells counted at the step, its friction row)
+// cam_liftoff, ratchet_clicks, ratchet_clicks_tenth and law_wedge too, and no law case is on
+// `RED`.
 
 /// A law as goal-v1.16.0 writes it (the section's head), with its spline's
 /// moments when it has one.
@@ -14711,7 +14712,8 @@ impl Case for RatchetClicks {
 
 // tendons.laws[] = {"name": "incline", "body_a": "Wedge", "body_b": "Follower", "sense": ">=",
 // "mu": mu, "point": the follower's foot, "profile": [[0, 0], [x, x tan(phi)]]}; refused naming its
-// .mu until the law's friction row (RED, rung Z.3); law_wedge_smooth, without mu, runs.
+// .mu until the law's friction row (RED, rung Z.3), green since rung Z.4 (off RED: the friction
+// box at the law's point, bounded by mu kappa lam); law_wedge_smooth, without mu, runs.
 /// Rung Z.1's fifth case (Z.0-derive's section 6.5, M2), "a wedge pushed
 /// under a weighted follower": `Wedge`, a slide driven forward at a
 /// constant v, held, then back at a constant v; `Follower`, a slide
@@ -14738,7 +14740,8 @@ impl Case for RatchetClicks {
 /// left as it backs, lands within 2 f' v / a, a = P / m) inside its first
 /// half.  Static, step-free.  Tolerances: `newton_tol` (2 + tan(phi +
 /// atan(mu))), the follower's row and the drive's carried through the
-/// contact.  Red until the law's friction runs (`RED`, its `.mu`, rung Z.3).
+/// contact.  Red until the law's friction ran (`RED`, its `.mu`, rung Z.3;
+/// rung Z.4's friction row, its bound `mu kappa lam` from the law's point).
 ///
 /// Rung Z.3: its mu = 0 quantity is a case of its own, `law_wedge_smooth`,
 /// the same scene without `mu` (the friction table has none for its
@@ -16380,6 +16383,11 @@ const CATCHES: &[(&str, &str)] = &[
 /// scene and fails a run with one that is not named here, and a run named
 /// here with none.
 const CORNERS: &[(&str, &str)] = &[
+    (
+        "law_wedge",
+        "law_wedge_smooth's table, the incline with friction: started, stopped and reversed, the \
+         follower thrown and landing within the step after each (rung Z.4)",
+    ),
     (
         "cam_liftoff",
         "the two cams' angle tables, each from rest at its rate at t zero and held at pi: the \
@@ -19109,12 +19117,11 @@ const CAPABILITIES: [&str; 11] = [
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
-    // the law's (rung Z.1; rung Z.3 ran the frictionless law and took cam_lift and ratchet_hold off,
-    // and law_wedge's mu = 0 quantity as law_wedge_smooth; rung Z.4 wrote the law's gap and its
-    // spells, and took cam_liftoff and ratchet_clicks off): the wedge's friction refused at its
-    // .mu until Z.4's friction row (first: `a_wrong_red_row_fails_by_name` reads a refused case
-    // there)
-    ("law_wedge", "a law between two coordinates", ".mu"),
+    // the law's five left (rung Z.1; rung Z.3 ran the frictionless law and took cam_lift and
+    // ratchet_hold off, and law_wedge's mu = 0 quantity as law_wedge_smooth; rung Z.4 wrote the
+    // law's gap and its spells, and took cam_liftoff and ratchet_clicks off, and ran the law's
+    // friction row and took law_wedge off).  First now: the belt's, a refused case, which
+    // `a_wrong_red_row_fails_by_name` reads there
     ("belt_ratio", "the belt", ".closed"),
     ("belt_slip", "the belt", ".closed"),
     ("chain_reactions", "joint reactions", "reaction_force"),
@@ -20128,7 +20135,7 @@ fn a_wrong_red_row_fails_by_name() {
         CAPABILITIES.iter().all(|c| !c.contains(" and ")),
         "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
     );
-    let wrong: [((&'static str, &str, &str), &str); 21] = [
+    let wrong: [((&'static str, &str, &str), &str); 20] = [
         // (rung U.4) the coupling's cases left RED, so its first case was the closed loop's; (rung
         // W.3) the closed loop's left RED or wait for an output (RED's rows awaiting an output sit
         // with the joint reactions'), so it is the screw joint's, whose refusal names the kind:
@@ -20182,14 +20189,12 @@ fn a_wrong_red_row_fails_by_name() {
             ),
             "is not one of",
         ),
-        // (rung Q.6) a law's refusal does not name the belt's field (rung Z.3: on the wedge's,
-        // refused at its .mu, cam_lift running)
-        (("law_wedge", "the belt", ".closed"), "not 65 naming"),
-        // (rung Z.3) the wedge's refusal is its friction's, at .mu, no longer the law's section;
-        // and cam_lift runs; (rung Z.4) ratchet_clicks runs, its read the law_gap it waited for
+        // (rung Q.6) a law's refusal did not name the belt's field (rung Z.3: on the wedge's,
+        // refused at its .mu); (rung Z.4) the wedge runs, its friction the row it waited for; and
+        // cam_lift runs; ratchet_clicks runs, its read the law_gap it waited for
         (
-            ("law_wedge", "a law between two coordinates", "tendons.laws"),
-            "not 65 naming",
+            ("law_wedge", "a law between two coordinates", ".mu"),
+            "runs (exit 0)",
         ),
         (
             ("ratchet_clicks", "a law between two coordinates", "law_gap"),
