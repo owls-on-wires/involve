@@ -1195,10 +1195,10 @@ step),
 `a_periodic_line_moves_with_each_double_of_q_a`,
 `a_tables_knots_are_its_rows_and_none_past_its_ends`,
 `a_wheel_past_whole_teeth_at_the_halvings_floor_stops_naming_the_law`,
-`a_law_le_without_force_writes_plus_zero`,
-`law_open_and_close_are_one_event_a_spell_at_the_step`,
-`a_pawls_clicks_are_law_closes_each_on_the_next_tooth` (rung Z.4's gap,
-spells and friction), `docs/examples/18-cam/claims.json` (a cam's lift
+`a_law_le_without_force_writes_plus_zero` (rung Z.4's gap, spells and
+friction), `law_open_and_close_are_one_event_a_spell_at_the_step`,
+`a_pawls_clicks_are_law_closes_each_on_the_next_tooth` (rung Z.5's
+events), `docs/examples/18-cam/claims.json` (a cam's lift
 at three angles, its lift-off speed read at its nose, and a ratchet's
 hold), `the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene`.
 
