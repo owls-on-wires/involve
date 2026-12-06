@@ -415,6 +415,10 @@ const CASES: &[&dyn Case] = &[
     // law's two, on RED (Q.0's rows 35, 37, 40, 42, 43 and 44)
     &ChainReactions,
     &PinFriction,
+    // rung AA.1 (1.17.0): goal-v1.17.0's pendulum on a chained pin and the world-joint bodies'
+    // reactions, on RED (AA.0-derive's section 6.2, the batch's item 4's third case)
+    &ChainPendulum,
+    &WorldReactions,
     &ConicalPendulum,
     &FreeDrop,
     &MagnetLatch,
@@ -15711,6 +15715,34 @@ impl Case for BeltSlip {
 // is refused today by name (`tendons.joints[0](Arm).pin: expected one of tendon joint's fields:
 // ...`, exit 65), which its row expects.
 
+// Rung AA.1 (1.17.0): goal-v1.17.0's item 5 renames the proposal, and the three cases below read
+// it so: tendon.npz's `reaction_force` (N) and `reaction_moment` (N m, about the joint's point: a
+// hinge's pivot, a slide's or a fixed body's frame origin, AA.0-derive's section 3.2), F x bodies
+// x 3, the bodies named by the meta's list [`REACTION_NAMES`], every body that moves or is held
+// (a fixed body on the world too: what the ground carries there), the force the parent (or the
+// world) exerts on the body through its joint, in the world frame.  `chain_reactions` reads it
+// since AA.1 ([`reaction`]); its derivation is AA.0's section 6.1 as Q.7 wrote it.
+
+/// The meta's list naming the bodies of tendon.npz's `reaction_force` and
+/// `reaction_moment` (rung AA.1; the batch's item 5 says the arrays are
+/// "named by the meta" and leaves the key to the rung that writes them,
+/// which may rename it, the cases moving with it).
+const REACTION_NAMES: &str = "reactions";
+
+/// A body's joint reaction at frame `i` (rung AA.1): tendon.npz's `array`
+/// (`reaction_force` or `reaction_moment`), three columns a body (x, y,
+/// z) in the order of the meta's [`REACTION_NAMES`].  The array is looked
+/// for first, so a run that does not write it fails naming it ("tendon.npz
+/// has no `reaction_force`"), which [`red_check`] holds of a `RED` row whose
+/// third column is the array, as [`pin_force`] does `pin_force`'s.
+fn reaction(out: &Out, array: &str, body: &str, i: usize) -> [f64; 3] {
+    let Some(a) = out.run.arrays.get(array) else {
+        panic!("tendon.npz has no {array}")
+    };
+    let k = out.run.idx(REACTION_NAMES, body);
+    [a.at(i, 3 * k), a.at(i, 3 * k + 1), a.at(i, 3 * k + 2)]
+}
+
 /// The two-link chain as its scene lays it (Q.0's row 35): two hinges on
 /// parallel axes across gravity, `Link1` on the world and `Link2` on
 /// `Link1` at the elbow, each held by a vertical cord from a fixed body
@@ -15860,7 +15892,9 @@ impl Chain {
 /// what is left is the cords' tilt as their points shift across
 /// ([`Chain::tilt_share`]), besides `newton_tol`.  Red until the run writes
 /// `reaction_force` (`RED`): it runs today, and its read fails naming the
-/// array.
+/// array (rung AA.1: tendon.npz's, [`reaction`]; the derive checked against
+/// AA.0's section 6.1, its four values the ones `red_check`'s "red derive"
+/// lines print).
 struct ChainReactions;
 
 impl Case for ChainReactions {
@@ -15909,14 +15943,10 @@ impl Case for ChainReactions {
         let sc = &out.run.scene;
         let g = gravity(sc);
         let up = scale(-1.0 / norm(g), g);
-        // the output first: until it exists, the read fails here, naming it
-        let (shape, force) = out.array("reaction_force");
-        let last = shape[0] - 1;
-        let joint = |name: &str| {
-            let j = out.run.idx("dofs", name);
-            let at = (last * shape[1] + j) * 3;
-            dot([force[at], force[at + 1], force[at + 2]], up)
-        };
+        // the output first: until it exists, the read fails here, naming it (rung AA.1: tendon.npz's,
+        // by the bodies' names, goal-v1.17.0's item 5, where Q.7 read trajectory.npz's by `dofs`)
+        let last = out.run.t.len() - 1;
+        let joint = |name: &str| dot(reaction(out, "reaction_force", name, last), up);
         let tension = out.run.a("tension").last();
         vec![
             joint("Link1"),
@@ -16079,6 +16109,593 @@ impl Case for PinFriction {
         vec![
             norm([force[at], force[at + 1], force[at + 2]]),
             onset(&out.run.dof("q", "Arm"), |k| torque[k * ts[1] + arm].abs()),
+        ]
+    }
+}
+
+// -- joint reactions, goal-v1.17.0 (rung AA.1: red, waiting for the reactions and friction in chains)
+
+// The proposal (goal-v1.17.0's items 2, 3 and 5; AA.0-derive's sections 4 C and 6.2, under the
+// owner's rulings 2 (a) and 6 (a) of 2026-12-06), which the batch's later rungs may rename, the
+// cases moving with it:
+//
+// - a hinge's `tendons.joints[]` entry gives `pin_radius` r_p (m) beside its `mu`: the hinge's
+//   friction torque is bounded by mu r_p |R_perp| (plus a thrust bearing's mu `radius` |R . a|,
+//   today's), R the joint's reaction of the last accepted step (the lag of one step, as
+//   `THRUST_LAG`'s), in the box form the world-joint's row has;
+// - `mu` on a joint in a chain is then no longer refused.
+//
+// Today the reader refuses the field (`tendons.joints[0](Bob).pin_radius: expected one of tendon
+// joint's fields: ...`, exit 65), which `RED` expects of `chain_pendulum`; without it the model
+// refuses the chained `mu` (`joint friction on Bob: a mu on a joint in a chain ... is not in this
+// engine`).  `world_reactions` runs today, and its read fails naming `reaction_force`.
+
+/// The chained pendulum as its scene lays it (AA.0-derive's section 6.2):
+/// `Bob`, a hinge whose parent is a fixed body on the world (`Mount`: a
+/// chain to the model, the world to the swing), its com c from the axis
+/// across gravity, released at rest th0 from the bottom; its joint's `mu`
+/// on a pin of radius `r_p`.
+struct PinSwing {
+    /// m |g| c (N m).
+    mgc: f64,
+    m: f64,
+    c: f64,
+    /// |g|.
+    g: f64,
+    /// The hinge's inertia about its axis, `I_c` + m c^2 ([`hinge_inertia`]).
+    inertia: f64,
+    mu: f64,
+    r_p: f64,
+    th0: f64,
+}
+
+impl PinSwing {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn of(scene: &Json) -> PinSwing {
+        let b = body(scene, "Bob");
+        assert_eq!(st(b, "kind"), "hinge", "a hinge");
+        let mount = body(scene, st(b, "parent"));
+        assert!(
+            st(mount, "kind") == "fixed" && mount.get("parent").is_none(),
+            "Bob's parent a fixed body on the world: a chain, the world to the swing"
+        );
+        let n = axis_of(scene, "Bob");
+        let o = b.get("position").map_or([0.0; 3], v3);
+        let com = add(o, qrot(body_turn(b), b.get("com").map_or([0.0; 3], v3)));
+        let r = sub(com, o);
+        let r = sub(r, scale(dot(r, n), n));
+        let g = gravity(scene);
+        assert!(
+            dot(g, n).abs() <= 1e-12 * norm(g),
+            "gravity across the axis"
+        );
+        let joints = arr(path(scene, &["tendons", "joints"]));
+        assert_eq!(joints.len(), 1, "one joint, the hinge's");
+        let j = &joints[0];
+        assert_eq!(st(j, "body"), "Bob", "the hinge's joint");
+        assert!(
+            j.get("drag").is_none() && j.get("radius").is_none(),
+            "the pin's friction alone: no drag, no thrust bearing"
+        );
+        let m = mass(scene, "Bob");
+        PinSwing {
+            mgc: m * norm(g) * norm(r),
+            m,
+            c: norm(r),
+            g: norm(g),
+            inertia: hinge_inertia(scene, "Bob"),
+            mu: num(path(j, &["mu"])),
+            r_p: num(path(j, &["pin_radius"])),
+            th0: (dot(r, g) / (norm(r) * norm(g))).clamp(-1.0, 1.0).acos(),
+        }
+    }
+
+    /// The drop of the amplitude a period, D = 4 `M_f` / (m g c) with `M_f`
+    /// = mu `r_p` m g at leading order: 4 mu `r_p` / c.
+    fn drop(&self) -> f64 {
+        4.0 * self.mu * self.r_p / self.c
+    }
+
+    /// What D leaves out over the period about the mean turn `thbar`
+    /// (AA.0-derive's section 6.2, E0): D (2/3)(1 - kappa + kappa^2 / 4)
+    /// thbar^2 + D mu'^2 (1/2 + kappa), kappa = `I_c` / I, mu' = mu `r_p` / c.
+    fn left_out(&self, thbar: f64) -> f64 {
+        let kappa = (self.inertia - self.m * self.c * self.c) / self.inertia;
+        let mu1 = self.mu * self.r_p / self.c;
+        self.drop()
+            * ((2.0 / 3.0) * (1.0 - kappa + kappa * kappa / 4.0) * thbar * thbar
+                + mu1 * mu1 * (0.5 + kappa))
+    }
+
+    /// Backward Euler's swing at the step h with the lagged pin bound
+    /// (AA.0-derive's section 5; `AA.0-pendulum.py`'s `be`, ported): I
+    /// (`w_1` - `w_0`) = -h (m g c sin(`phi_0` + h `w_1`) + N sign(`w_1`)), N = mu
+    /// `r_p` |R| of the last accepted step, R = m (`V_1` - `V_0`) / h - m g
+    /// from the com's velocities at their own poses (c w (cos phi, sin
+    /// phi) in the swing's plane), m g at the release (the lay's statics);
+    /// the drag's sign and the stick as [`PendulumDrag::method`]'s.  Its
+    /// frames every dt from phi = th0, read by [`PendulumDrag::turns`], th0
+    /// first.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::many_single_char_names,
+        reason = "steps and the frames' spacing in steps, positive integers asserted; the \
+                  derivation's quantities, named as in the doc"
+    )]
+    fn method(&self, h: f64, dt: f64, duration: f64) -> Vec<f64> {
+        let every = (dt / h).round();
+        assert!(
+            every >= 1.0 && (every * h - dt).abs() <= 1e-9 * dt,
+            "the frames fall on steps"
+        );
+        let (every, steps) = (every as usize, (duration / h).round() as usize);
+        let (mgc, inertia, m, c) = (self.mgc, self.inertia, self.m, self.c);
+        let (mut phi, mut w) = (self.th0, 0.0_f64);
+        let mut held = m * self.g;
+        let mut frames = vec![phi];
+        let solve = |phi: f64, w0: f64, s: f64, bound: f64| {
+            let mut w1 = w0;
+            for _ in 0..100 {
+                let f = inertia * (w1 - w0) + h * (mgc * (phi + h * w1).sin() + bound * s);
+                let df = inertia + h * h * mgc * (phi + h * w1).cos();
+                let dw = f / df;
+                w1 -= dw;
+                if dw.abs() <= 4.0 * f64::EPSILON * w1.abs().max(1e-300) {
+                    break;
+                }
+            }
+            w1
+        };
+        for n in 1..=steps {
+            let bound = self.mu * self.r_p * held;
+            let s = if w == 0.0 {
+                -phi.sin().signum()
+            } else {
+                w.signum()
+            };
+            let mut w1 = solve(phi, w, s, bound);
+            if w1 * s < 0.0 {
+                w1 = solve(phi, w, -s, bound);
+                if w1 * s > 0.0 {
+                    w1 = 0.0;
+                }
+            }
+            let phi1 = phi + h * w1;
+            let rx = m * c * (w1 * phi1.cos() - w * phi.cos()) / h;
+            let rz = m * c * (w1 * phi1.sin() - w * phi.sin()) / h + m * self.g;
+            held = rx.hypot(rz);
+            (phi, w) = (phi1, w1);
+            if n.is_multiple_of(every) {
+                frames.push(phi);
+            }
+        }
+        let mut turns = vec![self.th0];
+        turns.extend(PendulumDrag::turns(&frames));
+        turns
+    }
+
+    /// The drops over a period, th0 - th2, th1 - th3 and th2 - th4, of turns
+    /// th0 first.
+    fn drops(turns: &[f64]) -> Vec<f64> {
+        assert!(turns.len() >= 5, "the run holds four turns");
+        (0..3).map(|i| turns[i] - turns[i + 2]).collect()
+    }
+}
+
+/// Goal-v1.17.0's item 4 (rung AA.1, on AA.0-derive's section 6.2), "a
+/// pendulum slowed by the friction on its pin": `Bob` (m, com c from its
+/// axis, `I_c` about its com) hangs on a hinge in a chain (its parent a
+/// fixed body, [`PinSwing`]), its joint's `mu` acting on a pin of radius
+/// `r_p`, so the friction torque is up to `M_f` = mu `r_p` |R|, R the
+/// pin's reaction; released at rest th0 from the bottom.  At the swing's
+/// small angles |R| is m g to leading order, so the amplitude falls by
+/// **D = 4 `M_f` / (m g c) = 4 mu `r_p` / c a period**, linearly (the
+/// drag's 4 `M_f` / (m g c), [`PendulumDrag`], with `M_f` from the pin).
+/// The case holds the three drops th0 - th2, th1 - th3, th2 - th4, read as
+/// the swing's extremes, at D.
+///
+/// What D leaves out is E0 ([`PinSwing::left_out`]): |R| / (m g) departs
+/// from 1 at order th^2 (the swing's centripetal pull and gravity's
+/// slant) and at order mu'^2; AA.0's exact integration matched its
+/// O(th^2) coefficient to 0.1 %.  The derivation asserts E0 under a tenth
+/// of the method's error at the scene's step over 4 (C h / 4, the error at
+/// h / 4 less E0), so the first-order ratio at h / 4 holds and a scene
+/// edited towards large swings fails here rather than by luck.
+///
+/// Backward Euler's map with the lagged bound ([`PinSwing::method`]) gives
+/// the error: it runs at h and h / 2 and its turns are read with the run's
+/// reader; the tolerance is twice the error at h, held first order
+/// ([`method_tol`]).  The lag of one step's own error is first order and
+/// six orders under the method's (AA.0-derive's section 5).  Red until the
+/// pin's friction runs in a chain (`RED`: the reader refuses `pin_radius`).
+struct ChainPendulum;
+
+impl Case for ChainPendulum {
+    fn name(&self) -> &'static str {
+        "chain_pendulum"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let s = PinSwing::of(scene);
+        let d = s.drop();
+        let dt = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        let duration = num(path(scene, &["scenario", "duration"]));
+        let (b1, b2) = (
+            PinSwing::drops(&s.method(h, dt, duration)),
+            PinSwing::drops(&s.method(h / 2.0, dt, duration)),
+        );
+        // the small-angle bound, at the scene's own step whatever h the tier runs: E0 at the
+        // period's mean turn, th0 - (i + 1) D / 2 to leading order, under a tenth of C h / 4
+        let at_scene = PinSwing::drops(&s.method(step_of(scene), dt, duration));
+        for (i, e) in at_scene.iter().enumerate() {
+            #[expect(clippy::cast_precision_loss, reason = "a period's index, 0 to 2")]
+            let e0 = s.left_out(s.th0 - (i as f64 + 1.0) * d / 2.0);
+            let c_h4 = ((e - d).abs() - e0) / 4.0;
+            assert!(
+                e0 <= c_h4 / 10.0,
+                "period {i}: what D leaves out, {e0:e} rad, is not under a tenth of the method's \
+                 error at h / 4, {c_h4:e} rad: the swing is not small"
+            );
+        }
+        let names = [
+            "first period's drop th0 - th2",
+            "second period's drop th1 - th3",
+            "third period's drop th2 - th4",
+        ];
+        (0..3)
+            .map(|i| {
+                let what = label(format!(
+                    "{}, D = 4 mu r_p / c, mu = {}, r_p = {} m, c = {:.6} m (rad)",
+                    names[i], s.mu, s.r_p, s.c
+                ));
+                Expected {
+                    quantity: what,
+                    value: d,
+                    tol: method_tol(what, b1[i] - d, b2[i] - d),
+                }
+            })
+            .collect()
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let th0 = PinSwing::of(&out.run.scene).th0;
+        let q = out.run.dof("q", "Bob");
+        // the hinge's angle from the release, turning toward the bottom first: phi = th0 - s q
+        let s = q[1].signum();
+        let phi: Vec<f64> = q.iter().map(|x| th0 - s * x).collect();
+        let mut turns = vec![th0];
+        turns.extend(PendulumDrag::turns(&phi));
+        PinSwing::drops(&turns)
+    }
+}
+
+/// The world-joint bodies as their scene lays them (goal-v1.17.0's item
+/// 4's third case, rung AA.1): `Lever`, a hinge on the world held near
+/// level by `stay`, a cord from a point on it to a fixed `Bracket`;
+/// `Carriage`, a slide on the world across gravity with its com off its
+/// frame's origin and nothing along its axis; every point in the plane
+/// through the hinge's pivot across its axis.
+struct Grounded {
+    /// |g| and the unit up, -g / |g|.
+    g: f64,
+    up: [f64; 3],
+    /// The hinge's axis and pivot, the lever's mass and inertia about the axis.
+    n: [f64; 3],
+    o: [f64; 3],
+    m_l: f64,
+    inertia: f64,
+    /// The lever's com, the stay's point on it and the bracket's end, at the
+    /// scene's pose (world).
+    com: [f64; 3],
+    p: [f64; 3],
+    a: [f64; 3],
+    /// The stay's `EA`, `damping` and length at the lay (its rest length).
+    ea: f64,
+    beta: f64,
+    l0: f64,
+    /// The carriage's mass and its com from its frame's origin (world).
+    m_c: f64,
+    r_c: [f64; 3],
+}
+
+/// The lever's balance on its stay: the stay's tension T and unit direction u (lever to bracket) there, the
+/// stay's point and the lever's com there, and the transient's bound.
+struct Balance {
+    tension: f64,
+    u: [f64; 3],
+    p: [f64; 3],
+    com: [f64; 3],
+    /// |dL/dth|: the stay's tension's moment arm about the axis (m).
+    arm: f64,
+    /// The moment the release's transient leaves at the end (N m).
+    left: f64,
+}
+
+impl Grounded {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn of(scene: &Json) -> Grounded {
+        let lever = body(scene, "Lever");
+        assert_eq!(st(lever, "kind"), "hinge", "a hinge");
+        assert!(lever.get("parent").is_none(), "Lever on the world");
+        let carriage = body(scene, "Carriage");
+        assert_eq!(st(carriage, "kind"), "slide", "a slide");
+        assert!(carriage.get("parent").is_none(), "Carriage on the world");
+        let bracket = body(scene, "Bracket");
+        assert!(
+            st(bracket, "kind") == "fixed"
+                && bracket.get("parent").is_none()
+                && bracket.get("mass").is_none(),
+            "Bracket fixed on the world, weightless: its reaction is the stay's pull alone"
+        );
+        let g = gravity(scene);
+        let up = scale(-1.0 / norm(g), g);
+        let n = axis_of(scene, "Lever");
+        let o = lever.get("position").map_or([0.0; 3], v3);
+        let com = add(
+            o,
+            qrot(body_turn(lever), lever.get("com").map_or([0.0; 3], v3)),
+        );
+        let cords = arr(path(scene, &["tendons", "cables"]));
+        assert_eq!(cords.len(), 1, "one cord, the stay");
+        let stay = &cords[0];
+        assert!(
+            stay.get("pretension").is_none() && stay.get("slack").is_none(),
+            "the stay laid at rest: its rest length the lay's"
+        );
+        let nodes = arr(path(stay, &["nodes"]));
+        assert!(
+            nodes.len() == 2
+                && st(&nodes[0], "body") == "Lever"
+                && st(&nodes[1], "body") == "Bracket",
+            "the stay from Lever to Bracket"
+        );
+        let (p, a) = (node_world(scene, &nodes[0]), node_world(scene, &nodes[1]));
+        let s = axis_of(scene, "Carriage");
+        let oc = carriage.get("position").map_or([0.0; 3], v3);
+        let cc = add(
+            oc,
+            qrot(
+                body_turn(carriage),
+                carriage.get("com").map_or([0.0; 3], v3),
+            ),
+        );
+        assert!(
+            dot(g, s).abs() <= 1e-12 * norm(g),
+            "gravity across the slide: nothing moves the carriage"
+        );
+        assert!(
+            dot(g, n).abs() <= 1e-12 * norm(g)
+                && [com, p, a]
+                    .iter()
+                    .all(|x| dot(sub(*x, o), n).abs() <= 1e-12),
+            "the lever's forces in the plane through its pivot across its axis"
+        );
+        assert!(
+            arr(path(scene, &["bodies"])).len() == 4
+                && scene.get("scenario").and_then(|x| x.get("loads")).is_none()
+                && path(scene, &["tendons"]).get("joints").is_none(),
+            "the frame, the bracket, the lever and the carriage; no load, no joint friction"
+        );
+        Grounded {
+            g: norm(g),
+            up,
+            n,
+            o,
+            m_l: mass(scene, "Lever"),
+            inertia: hinge_inertia(scene, "Lever"),
+            com,
+            p,
+            a,
+            ea: num(path(stay, &["EA"])),
+            beta: num(path(stay, &["damping"])),
+            l0: norm(sub(a, p)),
+            m_c: mass(scene, "Carriage"),
+            r_c: sub(cc, oc),
+        }
+    }
+
+    /// At the lever's angle th from the scene's pose: the stay's point, the
+    /// com, the stay's tension `EA` (L / L0 - 1) (zero slack) and unit
+    /// direction, and the moment along n of the stay and gravity about the
+    /// pivot.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn at(&self, th: f64) -> ([f64; 3], [f64; 3], f64, [f64; 3], f64) {
+        let p = add(self.o, turn_about(self.n, th, sub(self.p, self.o)));
+        let com = add(self.o, turn_about(self.n, th, sub(self.com, self.o)));
+        let d = sub(self.a, p);
+        let l = norm(d);
+        let u = scale(1.0 / l, d);
+        let t = (self.ea * (l / self.l0 - 1.0)).max(0.0);
+        let weight = scale(-self.m_l * self.g, self.up);
+        let m = dot(
+            self.n,
+            add(
+                cross(sub(p, self.o), scale(t, u)),
+                cross(sub(com, self.o), weight),
+            ),
+        );
+        (p, com, t, u, m)
+    }
+
+    /// The balance: th* where the moment is zero, bisected on the side
+    /// gravity turns the lever (the stay slack-free at the lay, so the
+    /// moment there is gravity's alone); and the release's transient, the
+    /// lever ringing on the stay about th* at w0 = sqrt(k / I), k the
+    /// moment's stiffness there, damped by c = `EA` `damping` (dL/dth)^2 /
+    /// L0 (the stay's strain rate L' / L0 times its arm), its moment at most
+    /// M0 rho^n (w0 / `w_d`) (1 + c w0 / k), M0 gravity's moment at the
+    /// lay, rho = 1 / |1 - h lambda| backward Euler's decay a step, n the
+    /// run's steps ([`StaticIncline::balance`]'s bound, turned).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn balance(&self, scene: &Json, h: f64) -> Balance {
+        let m0 = self.at(0.0).4;
+        let side = m0.signum();
+        let f = |x: f64| -side * self.at(side * x).4;
+        let th = side * bisect(f, 0.0, bracket(f, 0.0, 1e-9));
+        let (p, com, tension, u, _) = self.at(th);
+        let dp = cross(self.n, sub(p, self.o));
+        let arm = dot(u, dp).abs();
+        let dth = 1e-7;
+        let k = -(self.at(th + dth).4 - self.at(th - dth).4) / (2.0 * dth);
+        assert!(k > 0.0, "the balance is stable: stiffness {k}");
+        let c = self.ea * self.beta * arm * arm / self.l0;
+        let w0 = (k / self.inertia).sqrt();
+        let sigma = c / (2.0 * self.inertia);
+        assert!(sigma < w0, "the derivation's transient is a ringing");
+        let wd = (w0 * w0 - sigma * sigma).sqrt();
+        let rho = 1.0 / (1.0 + h * sigma).hypot(h * wd);
+        let steps = num(path(scene, &["scenario", "duration"])) / h;
+        let left = m0.abs() * rho.powf(steps) * (w0 / wd) * (1.0 + c * w0 / k);
+        Balance {
+            tension,
+            u,
+            p,
+            com,
+            arm,
+            left,
+        }
+    }
+}
+
+/// Goal-v1.17.0's item 4's third case (rung AA.1), "the reactions of a
+/// world-joint body against the force balance": at rest each body's
+/// reaction is what holds it, less nothing moving, R = -(sum of the forces
+/// on it), and its moment about its joint's point the same of their
+/// moments.  [`Grounded`]'s three bodies:
+///
+/// - **`Lever`**, a hinge on the world, settled on its stay at th*
+///   ([`Grounded::balance`], solved with the stay's stretch, so no tilt
+///   share is left): R = -(T u + m g), read up and across (n x up); its
+///   moment about the pivot is zero, every force in the plane across the
+///   axis and the free hinge's balance along it;
+/// - **`Carriage`**, a slide on the world, gravity across it: R = `m_c` g up,
+///   and the moment about its frame's origin -`r_c` x `m_c` g, which the
+///   slide carries since it cannot turn (read along (`r_c` x g) / |`r_c` x
+///   g|, its size negated);
+/// - **`Bracket`**, fixed on the world and weightless, the stay's end: R =
+///   T u, the pull it takes from the stay, its size T;
+/// - **the force balance**: the three together carry the two weights, (m +
+///   `m_c`) g up and nothing across, whatever the stay's tension (its two
+///   ends' pulls cancel).
+///
+/// Static.  Tolerances: `newton_tol` on the hinge's row moves the stay's
+/// tension by at most `newton_tol` / |dL/dth|, so each force is held to
+/// `newton_tol` (1 + 1 / |dL/dth|) plus the transient's moment carried the
+/// same way and through the lever's inertia (m |c - o| / I); the
+/// transient's bound is asserted under a tenth of `newton_tol`.  Red until
+/// the run writes `reaction_force` (`RED`): it runs today, and its read
+/// fails naming the array.
+struct WorldReactions;
+
+impl Case for WorldReactions {
+    fn name(&self) -> &'static str {
+        "world_reactions"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let w = Grounded::of(scene);
+        let b = w.balance(scene, h);
+        let newton = newton_tol_of(scene);
+        let carried = b.left * (1.0 / b.arm + w.m_l * norm(sub(b.com, w.o)) / w.inertia);
+        assert!(
+            carried <= newton / 10.0,
+            "the transient left at the end ({carried:e} N) is not under a tenth of newton_tol: \
+             the case has not settled"
+        );
+        let tol = newton * (1.0 + 1.0 / b.arm) + carried;
+        let across = cross(w.n, w.up);
+        let lever = scale(-1.0, add(scale(b.tension, b.u), scale(-w.m_l * w.g, w.up)));
+        let turn = cross(w.r_c, w.up);
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "Lever's reaction, up, m g - T u . up, m = {} kg, T = {:.6} N (N; \
+                     reaction_force)",
+                    w.m_l, b.tension
+                )),
+                value: dot(lever, w.up),
+                tol,
+            },
+            Expected {
+                quantity: "Lever's reaction, across (n x up), -T u . (n x up) (N; reaction_force)",
+                value: dot(lever, across),
+                tol,
+            },
+            Expected {
+                quantity: "Lever's reaction moment about its pivot, size, every force in its plane \
+                           (N m; reaction_moment)",
+                value: 0.0,
+                tol: tol * norm(sub(b.p, w.o)),
+            },
+            Expected {
+                quantity: label(format!(
+                    "Carriage's reaction, up, m_c g, m_c = {} kg (N; reaction_force)",
+                    w.m_c
+                )),
+                value: w.m_c * w.g,
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "Carriage's reaction moment about its origin along r_c x up, -m_c g |r_c x \
+                     up|, |r_c x up| = {:.6} m (N m; reaction_moment)",
+                    norm(turn)
+                )),
+                value: -w.m_c * w.g * norm(turn),
+                tol: tol * norm(w.r_c),
+            },
+            Expected {
+                quantity: "Bracket's reaction, size, the stay's tension T (N; reaction_force)",
+                value: b.tension,
+                tol,
+            },
+            Expected {
+                quantity: "the world's joints together, up, (m + m_c) g (N; reaction_force)",
+                value: (w.m_l + w.m_c) * w.g,
+                tol,
+            },
+            Expected {
+                quantity: "the world's joints together, across up, size (N; reaction_force)",
+                value: 0.0,
+                tol,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let w = Grounded::of(&out.run.scene);
+        let last = out.run.t.len() - 1;
+        // the output first: until it exists, the read fails here, naming it
+        let force = |name: &str| reaction(out, "reaction_force", name, last);
+        let (lever, carriage, bracket) = (force("Lever"), force("Carriage"), force("Bracket"));
+        let moment = |name: &str| reaction(out, "reaction_moment", name, last);
+        let turn = cross(w.r_c, w.up);
+        let all = add(add(lever, carriage), bracket);
+        let up = dot(all, w.up);
+        vec![
+            dot(lever, w.up),
+            dot(lever, cross(w.n, w.up)),
+            norm(moment("Lever")),
+            dot(carriage, w.up),
+            dot(moment("Carriage"), scale(1.0 / norm(turn), turn)),
+            norm(bracket),
+            up,
+            norm(sub(all, scale(up, w.up))),
         ]
     }
 }
@@ -19631,7 +20248,8 @@ const CAPABILITIES: [&str; 11] = [
 // (naming the cable's .closed); rung Q.7:
 // joint reactions' chain (it runs; its read fails naming reaction_force) and pin (naming .pin), a joint of more than
 // one axis' two (refused naming the kinds, `ball` and `free`) and a force law's two (naming
-// tendons.forces).  Not formatted by rustfmt: the list's
+// tendons.forces); rung AA.1: joint reactions' chained pendulum (naming the pin's `pin_radius`)
+// and world-joint bodies (it runs; its read fails naming reaction_force).  Not formatted by rustfmt: the list's
 // readers (`files.rs`, `fixtures.rs`, `docs_mechanisms.rs`, `tools/run_examples.sh` and
 // `tools/pack_examples.sh`) read one row a line, and rustfmt breaks a row past its tuple width
 // (the snap-fit's) over four
@@ -19646,6 +20264,8 @@ const RED: &[(&str, &str, &str)] = &[
     ("belt_slip", "the belt", ".closed"),
     ("chain_reactions", "joint reactions", "reaction_force"),
     ("pin_friction", "joint reactions", ".pin"),
+    ("chain_pendulum", "joint reactions", "pin_radius"),
+    ("world_reactions", "joint reactions", "reaction_force"),
     ("conical_pendulum", "a joint of more than one axis", "ball"),
     ("free_drop", "a joint of more than one axis", "free"),
     ("magnet_latch", "a force law", "tendons.forces"),
