@@ -289,3 +289,25 @@ Y.6,11.0,9a7eea99
 Y.7,11.1,12fb2ed0
 Y.8,12.8,a6245385
 Y.9,11.2,a688f4f9
+# The Z rows (rung Z.9, 1.16.0): Q.8's method, the ladders target alone,
+# `cargo test -j 8 -p involve --test ladders` (its binary built first by
+# `--no-run`, the run alone timed, through nix-shell) on each rung's last
+# commit's tree by git archive, each with a fresh target folder (on the
+# disk, under the session's temporary folder), all nine built first and
+# then timed one after another at Z.9 in one configuration, where
+# 1.15.0's tag took 11.5 s (Y.9's row said 11.2). Z.0 wrote no product
+# commit (a derivation), so it has no row. Every row exits 0 on its first
+# pass. The batch's law cases leave RED and run (Z.3, Z.4), five siblings
+# join them (Z.3, Z.4, Z.8) and 18-cam joins the docs examples' energy
+# walk (Z.8), and the time hardly moves: the target is still the walk's.
+# Z.6's 13.4 is the host's (its suite's own "finished in" 9.83 s, inside
+# its neighbours'). The suite's own "finished in" ran 9.21 s (Z.2) to
+# 10.06 (Z.5), 1.15.0's 9.55.
+Z.1,12.4,31ea48f4
+Z.2,11.0,0283566f
+Z.3,11.2,1f8a5b65
+Z.4,11.3,9c60b5ae
+Z.5,12.4,ce890b4f
+Z.6,13.4,2da99cfd
+Z.7,11.7,eb169dca
+Z.8,11.4,f3cbb42d
