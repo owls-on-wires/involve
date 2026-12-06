@@ -459,7 +459,9 @@ or standard view.
   loss in J; each pin's reaction along each of its two normals and a
   slot's along its one, in the settings' force; each joint spring's
   moment (a force on a slide or a screw) and its joint's coordinate;
-  each screw's turn, in turns, and its friction torque; a body's travel
+  each screw's turn, in turns, and its friction torque; each contact's
+  normal force and friction (the size of its friction force), in the
+  settings' force, and its gap, in the settings' length; a body's travel
   (a screw's too), angle or speed; a drive; a
   stop's force), its
   least and most at the side; the playhead is the timeline's, the
@@ -687,6 +689,46 @@ screws and the joint springs with the nodes (`/api/nodes?screws=1&
 joint_springs=1`) and their series with the turns (`/api/turns?screws=1&
 joint_springs=1`); an older server refuses the parameters and the app
 draws the rest without them.
+
+A contact (the scene's `scenario.contacts`, 1.15.0: a latch's tooth on
+its bar's nose, a pin in its slot, a detent's nose on its flank) is drawn
+as a round mark at its contact point, the point the solver found on its
+two patches at the frame (it moves on a cylinder or an edge as the parts
+move), at every frame the contact is closed, its normal force above
+zero; an open contact is not drawn, and a scene alone draws none (it has
+no force). Its size and its colour are its normal force: at the largest
+force the contact carries in the run (the frames loaded so far until the
+run is all in) a disc 1 % of the scene's size in radius, its area in
+proportion to the force, never under 25 % of that area (so a contact
+just closed is seen) nor under 4 px in radius on screen, and its colour
+the cords' tension ramp at the same share. The pointer on its mark names
+it: its two patches (whose body and which guide, and its kind), its
+friction coefficient and whose it is (its own, or the friction table's
+for the two parts' materials), and at the frame shown whether it is
+closed, its normal force, its friction and its gap; its two patches are
+outlined while it is pointed at, each placed by its body's pose (a
+face's rectangle, a cylinder's end arcs, an edge's rings). Components
+lists the contacts after the pins, a count and a row each with its show
+/ hide box, its name and friction coefficient, and in its title its
+pair; the pointer on a row marks its mark and outlines its patches, and
+on its mark its row. A contact hidden from its row, or one on a hidden
+body, is neither drawn nor picked, is kept hidden by a reload, and the
+run's card counts the contacts shown ("Contacts: 2 (1 of 2 shown)"). A
+click on its mark, or on its row's name, selects it as a spring is
+selected: a see-through disc about its mark in the selection's colour,
+its patches outlined, its read-out on the card (its normal force and
+whether it is closed, its friction and its gap), its popup with show and
+hide, and its normal force the plot's quantity. With a frame pinned it is
+compared as a stop is: its three values both ways and their difference,
+and each of its two parts' read-out lists its normal force after the
+stops' ("contact nose_on_tooth: ... now, ... pinned, difference ..."). A `contact_close`, `contact_open` or `contact_past` event selects it
+at Frame, its dot drawn at its contact point at the frame shown (open or
+closed). Contacts are drawn over the bodies, as the marks are (a contact
+point lies on two parts' surfaces), and are picked in front of them. The
+server sends the contacts with the nodes (`/api/nodes?contacts=1`) and
+their series with the turns (`/api/turns?contacts=1`); an older server
+refuses the parameter and the app draws the rest without them (the
+Contacts section then says none).
 
 A twisted segment (a cord's segment with a `twist`, 1.9.0: a fabric
 sleeve, a twisted string pair) is drawn as the fabric's tube: a tube of

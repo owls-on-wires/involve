@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import {
   CONTACT_MARK_LEAST,
   CONTACT_MARK_SCENE_FRACTION,
+  CONTACT_MIN_PX,
   bodyContacts,
   contactOfEvent,
   contactReadout,
@@ -279,5 +280,16 @@ describe("kept hidden across a reload, as a spring is", () => {
     const old = { run: "r", hiddenBodies: [], hiddenCables: [], camera: null, orthographic: false };
     expect(readMemory(writeMemory(old), "r")).toEqual(old);
     expect(readMemory(JSON.stringify({ ...old, hiddenContacts: [3] }), "r")).toBeNull();
+  });
+});
+
+// The viewer's guide (ui/README.md, copied to docs/viewer.md) gives the
+// mark's sizes in words: held to the constants they come from, so a change
+// to one fails here (a number on a docs page comes from the code).
+describe("the guide's words for the contact's mark", () => {
+  const text = fs.readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
+  it("names its full radius, its least area and its least size on screen as the code has them", () => {
+    const pct = (f: number): string => `${Number((f * 100).toPrecision(3))} %`;
+    expect(text).toContain(`a disc ${pct(CONTACT_MARK_SCENE_FRACTION)} of the scene's size in radius, its area in proportion to the force, never under ${pct(CONTACT_MARK_LEAST)} of that area (so a contact just closed is seen) nor under ${CONTACT_MIN_PX} px in radius on screen`);
   });
 });
