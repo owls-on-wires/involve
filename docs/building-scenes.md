@@ -2084,11 +2084,12 @@ and a steep face back down, linear between rows, also repeated each
 turn. A law's `point`, on `body_b`, is where the two touch: what the
 viewer marks on the drawn profile, and where friction acts if the law
 has a `mu`. The return is a spring as in "A return spring, whole"
-(`examples/10-spring/`), here laid compressed (a negative `preload`). A scene with a law is version 12 of the format
-(`scene-format.md`). The run writes each law's force on `body_b`, its
-reaction on `body_a`, its gap and its opens and closes so far,
-`law_force`, `law_reaction`, `law_gap`, `law_opens` and `law_closes`
-(`outputs.md`), and its `law_open` and `law_close` events.
+(`examples/10-spring/`), here laid compressed (a negative `preload`).
+A scene with a law is version 12 of the format (`scene-format.md`).
+The run writes each law's force on `body_b`, its reaction on `body_a`,
+its gap and its opens and closes so far, `law_force`, `law_reaction`,
+`law_gap`, `law_opens` and `law_closes` (`outputs.md`), and its
+`law_open` and `law_close` events.
 
 `examples/18-cam/scene.json`:
 
