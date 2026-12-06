@@ -388,6 +388,33 @@ same `spring_travel` event reports.
 | screw (1.14.0, a body of `kind` `screw`) | the slide | its thread's pitch line, a helix of its pitch about its axis at the thread's radius with a spoke seen to turn, in the body's frame, so it turns and travels with the body every frame, in the body's colour over the bodies; named under the pointer with its pitch, hand and axis, its turn and its friction torque (`/api/nodes?screws=1`, `/api/turns?screws=1`) | carried by its body's row (no section of its own, `CARRIED`): the row's title names the pitch, hand and thread radius, its box shows and hides the pitch line with the body | as its body, by its pitch line or the body's row: the line marked, read out as a slide with its turn and friction torque | `screw_turn` (turns), `screw_torque`, beside the slide's travel, speed and drive | none of its own (the design check's `screw` finding says a thread self-locks) | `ui/e2e/screw.spec.ts`, `ui/e2e/components.spec.ts`, `ui/e2e/selection.spec.ts`, `ui/e2e/export.spec.ts`, the no-shift test of `ui/e2e/shell.spec.ts` (item 13) |
 | joint spring (1.14.0, a `tendons.springs[]` entry naming a `joint`) | the spring | a coil about its joint's axis, centred on the joint in its body's frame, coloured by its moment over the largest it carries in the run; named under the pointer with its joint, stiffness and rest, its moment and its joint's coordinate (`/api/nodes?joint_springs=1`, `/api/turns?joint_springs=1`) | in Springs after the point springs, a row each with show and hide, kept by a reload | as a spring is, from its coil, its row or its `spring_travel`'s Frame: its coil drawn again in the selection's colour, read out with its moment and q, its moment plotted | `joint_spring_moment`, `joint_spring_q` | `spring_travel`, past its `max_deflection`, its dot at the coil | `ui/e2e/screw.spec.ts`, `ui/e2e/components.spec.ts`, `ui/e2e/selection.spec.ts`, `ui/e2e/export.spec.ts`, the no-shift test of `ui/e2e/shell.spec.ts` (item 13) |
 
+The contact (1.15.0) has two peers, by ruling 2 (a) of its batch: the
+runner for its drawing, the spring for its listing, plot and export. Like
+a runner's collar it is a mark placed each frame where the run put it
+(`contact_point`, the solve's found point, never re-found by the viewer),
+and like a spring it is a named element of its own with a section in
+Components, a selection, a read-out and its arrays plotted and exported.
+It skips the spring's colour and width: the scene format gives a contact
+no `color`, and its mark is sized by its normal force (its area in
+proportion to the force over its largest, `CONTACT_MARK_SCENE_FRACTION`
+and `CONTACT_MARK_LEAST` in `ui/src/contact.ts`), not by a diameter the
+width control could multiply. A contact is compared as a stop is: its
+normal force is read out, and compared against a pinned frame, in each
+of its two bodies' read-out after their stops. It skips the stop's
+drawing because a stop has none (the stop's missing drawing is a finding
+for a later batch, the same ruling's). Its friction is plotted as its
+world vector's size and `contact_point` is not plotted, each with its
+reason in `CONTACT_NOT_PLOTTED` (`ui/src/plotted.ts`). The read-out's
+hint, `READOUT_HINT` in `ui/src/selection.ts` ("Click a body, cable,
+spring, coupling or pin to read it."), does not name it, nor the runner,
+the screw or the joint spring: naming the pins there widened the info
+card and moved `ui/e2e/view.spec.ts`'s home view (rung W.7), so the hint
+is left for a change that moves it and that test together.
+
+| Kind | Its peer | Drawn and hovered | Components | Selected and marked | Plot and CSV | Its events | The tests that hold it |
+|---|---|---|---|---|---|---|---|
+| contact (1.15.0, `scenario.contacts[]`) | the runner for its drawing; the spring for its listing, plot and export | a mark at the run's `contact_point` each frame its normal force is above zero, its area in proportion to the force over its largest, coloured on the cords' ramp at that share and drawn over the bodies; its two patches outlined while it is hovered or chosen (`/api/nodes?contacts=1`'s guides, placed by their bodies' poses); named under the pointer with its pair, `mu`, state, normal force, friction and gap (`/api/turns?contacts=1`) | a Contacts section after Pins, a count and a row each with show and hide, kept by a reload | as a spring is, from its mark, its row or its events' Frame: a see-through disc about its mark, read out and compared as an element, and in each of its bodies' read-out after their stops, as a stop is | `contact_normal`, `contact_friction` (its size), `contact_gap`; `contact_point` not plotted (`CONTACT_NOT_PLOTTED`) | `contact_close` and `contact_open`, one a spell, and `contact_past`, each one's dot at its point | `ui/e2e/contact.spec.ts`, `ui/e2e/components.spec.ts`, `ui/e2e/export.spec.ts`, the no-shift test of `ui/e2e/shell.spec.ts` (item 14) |
+
 **Then the goldens.** A law that no existing scene uses moves no golden
 byte; where one moves, it is a named change regenerated by the tool
 (above). The smoke subset grows by a run of the new law, written by
