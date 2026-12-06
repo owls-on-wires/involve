@@ -409,6 +409,11 @@ test("contact_close and contact_open: each one's Frame selects the contact, the 
       const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
       const k = evs.findIndex((t) => t.includes(kind));
       expect(k, JSON.stringify(evs)).toBeGreaterThanOrEqual(0);
+      // its values in the settings' units, as the runner's (Y.8 attempt 2,
+      // the verifier's defect 1: "normal 20, friction 3.1841" had none)
+      expect(evs[k], "its gap a length").toMatch(/gap -?[\d.]+ mm/);
+      if (kind === "contact_close") expect(evs[k], "its forces forces").toMatch(/normal [\d.]+ m?N, friction [\d.]+ m?N/);
+      console.log(`contact: ${kind}'s row: ${evs[k]}`);
       await p.page.locator("#eventList .event-item").nth(k).click();
       await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
       await p.page.click("#eventFrame");

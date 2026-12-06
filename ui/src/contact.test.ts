@@ -31,6 +31,8 @@ import {
   pairWords,
   type ContactGuide,
 } from "./contact";
+import { eventValues } from "./events";
+import { N_PER_LBF, STANDARD_UNITS, fmtLength, setUnits } from "./units";
 import { compareLines, elementCompareLines } from "./compare";
 import { eventMark, markWords } from "./eventmark";
 import { contactsLine } from "./info";
@@ -291,5 +293,43 @@ describe("the guide's words for the contact's mark", () => {
   it("names its full radius, its least area and its least size on screen as the code has them", () => {
     const pct = (f: number): string => `${Number((f * 100).toPrecision(3))} %`;
     expect(text).toContain(`a disc ${pct(CONTACT_MARK_SCENE_FRACTION)} of the scene's size in radius, its area in proportion to the force, never under ${pct(CONTACT_MARK_LEAST)} of that area (so a contact just closed is seen) nor under ${CONTACT_MIN_PX} px in radius on screen`);
+  });
+});
+
+// Y.8 attempt 2 (the verifier's defect 1): a contact event's normal and
+// friction are forces and its gap a length, in the settings' units as the
+// runner's `runner_end` says its own (RUNNER_UNITS), never bare newtons.
+describe("its events' values in the settings' units, as the runner's", () => {
+  const values = { contact: "nose_on_tooth", gap: 0, normal: 20.004, friction: 1.0201 };
+  const where = "Bar";
+  it("says contact_close's normal and friction as forces and its gap as a length, in N and in lbf", () => {
+    try {
+      setUnits({ ...STANDARD_UNITS });
+      const n = eventValues(values, { kind: "contact_close", where });
+      expect(n).toBe(`contact nose_on_tooth, gap ${fmtLength(0)}, normal ${formatNewtons(20.004)}, friction ${formatNewtons(1.0201)}`);
+      expect(n).toContain("normal 20.0 N");
+      expect(n).toContain("friction 1.02 N");
+      // the same values as the runner's event read alike
+      const runner = eventValues({ normal: 20.004, friction: 1.0201 }, { kind: "runner_end", where });
+      expect(n.endsWith(runner)).toBe(true);
+      setUnits({ ...STANDARD_UNITS, force: "lbf", length: "in" });
+      const l = eventValues(values, { kind: "contact_close", where });
+      expect(l).toContain(`normal ${formatNewtons(20.004)}`);
+      expect(l).toContain("lbf");
+      expect(l).not.toContain(" N");
+      expect(formatNewtons(20.004)).toContain((20.004 / N_PER_LBF).toFixed(2));
+      expect(l).toContain(`gap ${fmtLength(0)}`);
+      expect(fmtLength(0)).toContain("in");
+    } finally {
+      setUnits({ ...STANDARD_UNITS });
+    }
+  });
+  it("says contact_open's and contact_past's gap as a length, and leaves another kind's normal as it was", () => {
+    setUnits({ ...STANDARD_UNITS });
+    expect(eventValues({ contact: "c", gap: 0.0098 }, { kind: "contact_open", where: "Bar" })).toBe(`contact c, gap ${fmtLength(0.0098)}`);
+    expect(eventValues({ contact: "c", gap: -0.002 }, { kind: "contact_past", where: "Bar" })).toBe(`contact c, gap ${fmtLength(-0.002)}`);
+    const other = eventValues({ normal: 1.5 }, { kind: "slip_start", where: "Bar" });
+    expect(other).toMatch(/^normal 1\.5/);
+    expect(other).not.toMatch(/ N$|lbf/);
   });
 });

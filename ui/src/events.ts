@@ -144,6 +144,22 @@ const SAID: Record<string, readonly string[]> = { route_run_out: ["segment", "no
  *  the kind, so another kind's `z` or `normal` reads as it did. */
 const RUNNER_UNITS: Record<string, "length" | "force"> = { z: "length", friction: "force", normal: "force" };
 
+/** A contact's values (rung Y.8, 1.15.0's item 5; crates/monitors'
+ *  route.rs `contacts`): `contact_close` carries its normal and friction
+ *  forces (N in the file, the friction the size of its world vector) and
+ *  every contact kind its gap (m), all three in the settings' units as the
+ *  runner's are (`RUNNER_UNITS`, the drawing's peer, ruling 2 (a)). */
+const CONTACT_UNITS: Record<string, "length" | "force"> = { gap: "length", friction: "force", normal: "force" };
+
+/** The kinds whose values have their own units table, kept to the kind
+ *  so another kind's `normal` or `friction` reads as it did. */
+const KIND_UNITS: Record<string, Record<string, "length" | "force">> = {
+  runner_end: RUNNER_UNITS,
+  contact_close: CONTACT_UNITS,
+  contact_open: CONTACT_UNITS,
+  contact_past: CONTACT_UNITS,
+};
+
 /** An event's values in words, its sentence first where its kind has one
  *  (`eventSentence`), the keys the sentence says left out. */
 function valueWords(values: Record<string, number | string | boolean | null>, e?: { kind: string; where: string }): string[] {
@@ -184,7 +200,7 @@ export function eventValueWords(key: string, v: number | string | boolean | null
     return w ? w[flag ? 0 : 1] : `${key}: ${flag ? "yes" : "no"}`;
   }
   if (typeof v === "number" && Number.isFinite(v)) {
-    const ru = kind === "runner_end" ? RUNNER_UNITS[key] : undefined;
+    const ru = kind !== undefined ? KIND_UNITS[kind]?.[key] : undefined;
     if (ru === "length") return `${key} ${fmtLength(v)}`;
     if (ru === "force") return `${key} ${formatNewtons(v)}`;
     if (FORCES.has(key)) return `${key} ${formatNewtons(v)}`;
