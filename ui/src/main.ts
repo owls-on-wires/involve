@@ -38,7 +38,7 @@ import { clockTime, fmtForce, fmtLength, fmtLengthNumber, fmtTorque, frameStep, 
 import { couplingReadout, couplingTip, couplingWords, couplingsOf, fmtCouplingD, type CouplingInfo } from "./coupling";
 import { pinReadout, pinTip, pinWords, pinsOf, type PinInfo } from "./pin";
 import { screwReadoutLines, screwTip, screwWords, screwsOf, type ScrewInfo } from "./screw";
-import { lawReadout, lawTip, lawWords, lawsOf, type LawInfo, type LawKinds, type LawReading } from "./law";
+import { bodyLaws, lawOfEvent, lawReadout, lawTip, lawWords, lawsOf, type LawInfo, type LawKinds, type LawReading } from "./law";
 import { bodyContacts, contactReadout, contactTip, contactWords, contactsOf, frictionSize, type ContactInfo, type ContactReading } from "./contact";
 import { coordinateKind, jointSpringReadout, jointSpringTip, jointSpringWords, jointSpringsOf, type JointSpringInfo } from "./jointspring";
 import { currentRow, eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowParts } from "./events";
@@ -989,6 +989,15 @@ function lawKinds(l: LawInfo): LawKinds {
   return { slideA: isLinear(kind(l.body_a_index)), slideB: isLinear(kind(l.body_b_index)) };
 }
 
+/** An event with, for a law's (its `law` value naming one of the
+ *  scene's), that law's bodies' kinds, so its words put its q_a and gap
+ *  in their bodies' units (events.ts EventPlace); any other as it is. */
+function eventPlace<E extends { values: Record<string, unknown> }>(e: E): E & { law: LawKinds | null } {
+  const k = lawOfEvent(e.values, S.laws.map((l) => l.name));
+  const l = k >= 0 ? S.laws[k] : undefined;
+  return { ...e, law: l ? lawKinds(l) : null };
+}
+
 /** The laws' rows: a show box, the name with its sense, and the pointer on
  *  a row marking the drawn law (its profile and point) as the pointer on
  *  it marks its row. */
@@ -1666,7 +1675,10 @@ function currentReadout(frame = S.frame): Readout | null {
   // rung Y.8 (ruling 2 (a)): each contact on the body read, and compared,
   // as a stop is (contact.ts bodyContacts, the run's series)
   const contacts = bodyContacts(b.name, S.contacts, (k) => contactPlotIndex(k) ?? -1, st?.frames[frame]?.contacts);
-  const r = readout(b, coord, speed, forces, why, run.kind !== "trajectory", { ...readoutScales(i, b.name), speedFloor }, contacts);
+  // rung Z.7: each law on the body, its force read and compared as a
+  // stop's (law.ts bodyLaws, the run's series)
+  const laws = bodyLaws(b.name, S.laws, (k) => lawPlotIndex(k)?.index ?? -1, (k) => lawKinds(S.laws[k]!), st?.frames[frame]?.laws);
+  const r = readout(b, coord, speed, forces, why, run.kind !== "trajectory", { ...readoutScales(i, b.name), speedFloor }, contacts, laws);
   // rung X.7: a screw read out as a slide, its turn and friction torque
   // beside (screw.ts screwReadoutLines, the run's series)
   const screw = S.screws.find((sc) => sc.index === i);
@@ -1997,8 +2009,11 @@ function fillEvents(): void {
     seek(ax.frameAtOrAfter(e.t, eventTolerance(e.t)));
     renderEventNote();
   };
-  const lines = S.events.map((e) => eventLine(fmtTime(e.t), e));
-  S.events.forEach((e, k) => {
+  const lines = S.events.map((e) => eventLine(fmtTime(e.t), eventPlace(e)));
+  S.events.forEach((ev, k) => {
+    // a law's event with its bodies' kinds (events.ts LAW_COORDS: its
+    // q_a and gap in their bodies' units)
+    const e = eventPlace(ev);
     // its values named and in the viewer's units (events.ts; the closing
     // walk-through, item 3: they were "tension=13.2092 limit=11.1333" in
     // the browser's tooltip alone)
@@ -2066,7 +2081,7 @@ function renderEventNote(): void {
   // the event's cord hidden the mark draws nothing and the button did
   // nothing (M.5's verifier, L-2)
   const canFrame = show && eventFrame(eventFramePoints(viewer.eventParts()), viewer.modelSize) !== null;
-  const text = show ? `event: ${eventLine(fmtTime(e.t), e)}` : "";
+  const text = show ? `event: ${eventLine(fmtTime(e.t), eventPlace(e))}` : "";
   // the line held while the run has events, its hint until one is chosen
   // (events.ts, eventHint; round 5)
   const hint = S.axis ? eventHint(S.events.length) : null;

@@ -43,7 +43,7 @@
 //
 // Plain numbers (no three.js): law.test.ts.
 
-import type { ElementReadout, ElementValue } from "./readout";
+import type { BodyLaw, ElementReadout, ElementValue } from "./readout";
 import { coordinateUnit, fmtNumber, shownCoordinate } from "./readout";
 import { endAt, type V3 } from "./spring";
 import type { BodyPose } from "./rope";
@@ -392,4 +392,28 @@ export function lawReadout(law: LawInfo, o: { scene: boolean } & LawReading, kin
 export function lawOfEvent(values: Record<string, unknown> | undefined, names: readonly string[]): number {
   const s = values?.law;
   return typeof s === "string" ? names.indexOf(s) : -1;
+}
+
+/** The laws on a body at a frame, as its read-out lists its stops and
+ *  contacts (readout.ts: "law NAME: force"; the contact's peer, a law a
+ *  stop on body_b's coordinate): each law whose `body_a` or `body_b` is
+ *  `body`, with its force at the frame (NaN where not read), `slideB` its
+ *  unit's and, read on body_a, body_b's name (`on`: the force is the one
+ *  on b's coordinate).  `seriesIndex(k)` is law k's place in the frame's
+ *  series (-1: not in it); `kinds(k)` its bodies' kinds. */
+export function bodyLaws(
+  body: string,
+  laws: readonly Pick<LawInfo, "name" | "body_a" | "body_b">[],
+  seriesIndex: (k: number) => number,
+  kinds: (k: number) => LawKinds,
+  frame: { force: ArrayLike<number> } | null | undefined,
+): BodyLaw[] {
+  const out: BodyLaw[] = [];
+  laws.forEach((l, k) => {
+    if (l.body_a !== body && l.body_b !== body) return;
+    const i = seriesIndex(k);
+    const v = i >= 0 ? frame?.force[i] : undefined;
+    out.push({ name: l.name, force: typeof v === "number" ? v : NaN, slideB: kinds(k).slideB, on: l.body_b === body ? null : l.body_b });
+  });
+  return out;
 }

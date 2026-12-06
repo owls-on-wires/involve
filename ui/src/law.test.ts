@@ -19,6 +19,8 @@ import {
   LAW_POINT_SCENE_FRACTION,
   LAW_POINTS_MAX,
   LAW_SLIDE_REPEAT,
+  bodyLaws,
+  coordWords,
   decodeLaws,
   followerPoint,
   forcePeaks,
@@ -40,7 +42,9 @@ import { eventMark, markWords } from "./eventmark";
 import { eventSelection, plotDefault, selectionQuantities } from "./selection";
 import { lawsLine } from "./info";
 import { readMemory, writeMemory } from "./viewmemory";
-import { elementCompareLines } from "./compare";
+import { compareLines, elementCompareLines } from "./compare";
+import { fmtDrive, readout, type JointBody } from "./readout";
+import { eventLine, eventValues } from "./events";
 import { POPUP_KINDS } from "./popup";
 import { setUnits, STANDARD_UNITS } from "./units";
 import type { V3 } from "./spring";
@@ -372,6 +376,78 @@ describe("its events, selection, plot, card line and memory (the contact's peer 
     const back = readMemory(writeMemory(m as never), "r");
     expect(back?.hiddenLaws).toEqual(["pawl"]);
     expect(readMemory(writeMemory({ ...m, hiddenLaws: [3] } as never), "r")).toBeNull();
+  });
+});
+
+// The Z.7 verifier's defect 2: a law, `q_b >= f(q_a)`, is a stop on
+// body_b's coordinate, so it is read and compared in its bodies' read-out
+// as its peer the contact is (contact.test.ts "compared as the stop is"):
+// its force after the stops and contacts, in body_b's unit, and on
+// body_a's read-out said to be the one on body_b.
+describe("read and compared in its bodies' read-out, as a stop is", () => {
+  setUnits(STANDARD_UNITS);
+  const [pawl] = lawsOf(pawlAnswer);
+  const hinge = { slideA: false, slideB: false };
+  const pose = { axis: [0, -1, 0] as V3, position: [0, 0, 0] as V3, quaternion: [0, 0, 0, 1] as [number, number, number, number], com: [0, 0, 0] as V3 };
+  const wheel: JointBody = { name: "Wheel", kind: "driven", ...pose };
+  const pawlBody: JointBody = { name: "Pawl", kind: "hinge", ...pose };
+  it("lists each law on either of its bodies with its force at the frame, body_b named on body_a's", () => {
+    expect(bodyLaws("Pawl", [pawl!], () => 0, () => hinge, { force: [0.04] })).toEqual([{ name: "pawl", force: 0.04, slideB: false, on: null }]);
+    expect(bodyLaws("Wheel", [pawl!], () => 0, () => hinge, { force: [0.04] })).toEqual([{ name: "pawl", force: 0.04, slideB: false, on: "Pawl" }]);
+    expect(bodyLaws("Frame", [pawl!], () => 0, () => hinge, { force: [0.04] })).toEqual([]);
+    // not in the series yet, or the frame not loaded: not a number
+    expect(bodyLaws("Pawl", [pawl!], () => -1, () => hinge, { force: [0.04] })[0]!.force).toBeNaN();
+    expect(bodyLaws("Pawl", [pawl!], () => 0, () => hinge, undefined)[0]!.force).toBeNaN();
+  });
+  it("reads its force after the stops in body_b's unit, and compares it as a stop's", () => {
+    const stops = (f: number) => ({ drive: null, driven: false, stops: [{ name: "end", force: f }] });
+    const lawAt = (f: number, body: string) => bodyLaws(body, [pawl!], () => 0, () => hinge, { force: [f] });
+    const now = readout(pawlBody, 0, 0, stops(1), "", false, {}, [], lawAt(0.04, "Pawl"));
+    // a hinge body_b: the force a moment (fmtDrive's N m)
+    expect(now.lines.slice(-1)).toEqual([`law pawl: ${fmtDrive("hinge", 0.04)}`]);
+    expect(now.lines.at(-1)).toMatch(/ m?N m$/);
+    const then = readout(pawlBody, 0, 0, stops(0), "", false, {}, [], lawAt(0.01, "Pawl"));
+    const both = (a: number, b: number): string => `${fmtDrive("hinge", a)} now, ${fmtDrive("hinge", b)} pinned, difference +${fmtDrive("hinge", a - b)}`;
+    expect(compareLines(pawlBody, now, then, "frame 0").slice(-1)).toEqual([`law pawl: ${both(0.04, 0.01)}`]);
+    // on body_a, the force said to be on body_b's coordinate
+    const w = readout(wheel, 0, 0, stops(1), "", false, {}, [], lawAt(0.04, "Wheel"));
+    expect(w.lines.at(-1)).toBe(`law pawl: ${fmtDrive("hinge", 0.04)} on Pawl`);
+    const wt = readout(wheel, 0, 0, stops(0), "", false, {}, [], lawAt(0.01, "Wheel"));
+    expect(compareLines(wheel, w, wt, "frame 0").at(-1)).toBe(`law pawl: ${both(0.04, 0.01)} on Pawl`);
+    // a slide body_b (the cam's follower): newtons
+    const [camL] = lawsOf(camAnswer);
+    const f = bodyLaws("Follower", [camL!], () => 0, () => ({ slideA: false, slideB: true }), { force: [2.5] });
+    expect(readout({ name: "Follower", kind: "slide", ...pose }, 0, 0, null, "", false, {}, [], f).lines.at(-1)).toBe(`law profile: ${fmtDrive("slide", 2.5)}`);
+    // a frame not read: "-"; a scene alone reads none
+    expect(readout(pawlBody, 0, 0, stops(1), "", false, {}, [], lawAt(NaN, "Pawl")).lines.at(-1)).toBe("law pawl: -");
+    expect(readout(pawlBody, null, null, null, "", true, {}, [], lawAt(0.04, "Pawl")).laws).toEqual([]);
+  });
+});
+
+// The Z.7 verifier's defect 1: a law's event values in their bodies'
+// units, as the contact's are in the settings' (events.ts KIND_UNITS):
+// law_open's and law_close's q_a in body_a's, law_past's gap in body_b's.
+describe("its events' values in their bodies' units", () => {
+  setUnits(STANDARD_UNITS);
+  const hinge = { slideA: false, slideB: false };
+  it("reads q_a and a gap as the read-out reads its bodies' coordinates", () => {
+    const close = { kind: "law_close", where: "Pawl", law: hinge };
+    expect(eventValues({ law: "pawl", q_a: 0.59062, tooth: 1 }, close)).toBe(`law pawl, q_a ${coordWords(false, 0.59062)}, tooth 1`);
+    expect(coordWords(false, 0.59062)).toMatch(/^33\.8\d* deg$/);
+    expect(eventValues({ law: "pawl", q_a: 0.59062 }, { ...close, kind: "law_open" })).toBe(`law pawl, q_a ${coordWords(false, 0.59062)}`);
+    // a hinged pawl's gap in degrees, never a length
+    const past = eventValues({ law: "pawl", gap: -0.0012 }, { kind: "law_past", where: "Pawl", law: hinge });
+    expect(past).toBe(`law pawl, gap ${coordWords(false, -0.0012)}`);
+    expect(past).not.toMatch(/mm/);
+    // a slide follower's gap a length, a slide body_a's q_a a length
+    expect(eventValues({ law: "profile", gap: -0.0012 }, { kind: "law_past", where: "Follower", law: { slideA: false, slideB: true } })).toBe(`law profile, gap ${coordWords(true, -0.0012)}`);
+    expect(coordWords(true, -0.0012)).toMatch(/ mm$/);
+    expect(eventValues({ law: "rack", q_a: 0.01 }, { kind: "law_close", where: "Pawl", law: { slideA: true, slideB: false } })).toBe(`law rack, q_a ${coordWords(true, 0.01)}`);
+    // the law not known: the number as written, no unit, not a length's
+    expect(eventValues({ law: "x", gap: -0.0012 }, { kind: "law_past", where: "Pawl", law: null })).toBe("law x, gap -0.0012000");
+    // another kind's gap reads as it did (a stop's, a length)
+    expect(eventValues({ stop: "s", gap: -0.001 }, { kind: "joint_past_stop", where: "Pawl" })).toMatch(/gap -1\.00 mm$/);
+    expect(eventLine("0.5 s", { ...close, values: { law: "pawl", q_a: 0.59062, tooth: 1 } })).toBe(`0.5 s  law_close  Pawl: law pawl, q_a ${coordWords(false, 0.59062)}, tooth 1`);
   });
 });
 

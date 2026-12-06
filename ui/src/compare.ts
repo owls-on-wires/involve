@@ -9,7 +9,7 @@
 // moment to now.  A value not known at either frame (not loaded yet, or
 // not in the run's files) makes the difference "-".
 
-import { fmtDrive, fmtNumber, coordinateUnit, isLinear, type ElementReadout, type Readout, type ReadoutScales } from "./readout";
+import { fmtDrive, fmtNumber, coordinateUnit, isLinear, lawForceWords, type ElementReadout, type Readout, type ReadoutScales } from "./readout";
 import { fmtValue, type Quantity } from "./plot";
 import type { JointBody } from "./readout";
 import { formatNewtons } from "./tension";
@@ -56,6 +56,12 @@ export function compareLines(b: JointBody, now: Readout, pinned: Readout, at: st
   for (const c of now.contacts ?? []) {
     const p = pinned.contacts?.find((x) => x.name === c.name);
     lines.push(`contact ${c.name}: ${both(c.force, p?.force ?? null, formatNewtons, scales.force)}`);
+  }
+  // rung Z.7: each law on the body as its peer the contact is, its force
+  // both ways and the difference in body_b's unit
+  for (const l of now.laws ?? []) {
+    const p = pinned.laws?.find((x) => x.name === l.name);
+    lines.push(`law ${l.name}: ${both(l.force, p?.force ?? null, (v) => lawForceWords({ slideB: l.slideB, on: null }, v), scales.force)}${l.on === null ? "" : ` on ${l.on}`}`);
   }
   return lines.length ? [`pinned ${at}:`, ...lines] : [];
 }

@@ -24,6 +24,7 @@
 // a later monitor's value is never dropped or given a unit it may not
 // have.
 
+import { coordWords, type LawKinds } from "./law";
 import { formatNewtons } from "./tension";
 import { fmtAngle, fmtLength, fmtNumber } from "./units";
 
@@ -160,14 +161,37 @@ const KIND_UNITS: Record<string, Record<string, "length" | "force">> = {
   contact_past: CONTACT_UNITS,
 };
 
+/** A law's values that are a coordinate (rung Z.7, the Z.7 verifier's
+ *  defect 1; crates/monitors' route.rs `law_spells` and `law_past`):
+ *  `law_open`'s and `law_close`'s `q_a` is body_a's coordinate where the
+ *  spell began (rad on a hinge, m on a slide), `law_past`'s `gap` the
+ *  table's gap in body_b's.  Shown in the read-out's units (law.ts
+ *  coordWords: degrees, or the settings' length) by the body whose
+ *  coordinate it is, given the law's kinds (`LawEvent.law`); without them
+ *  the number as written, never another kind's unit (a pawl's gap in
+ *  radians was read as mm through LENGTHS). */
+const LAW_COORDS: Record<string, Record<string, "a" | "b">> = {
+  law_open: { q_a: "a" },
+  law_close: { q_a: "a" },
+  law_past: { gap: "b" },
+};
+
+/** An event as its words take it: its kind and place, and for a law's
+ *  event its bodies' kinds (main.ts finds the law its `law` names). */
+export interface EventPlace {
+  kind: string;
+  where: string;
+  law?: LawKinds | null;
+}
+
 /** An event's values in words, its sentence first where its kind has one
  *  (`eventSentence`), the keys the sentence says left out. */
-function valueWords(values: Record<string, number | string | boolean | null>, e?: { kind: string; where: string }): string[] {
+function valueWords(values: Record<string, number | string | boolean | null>, e?: EventPlace): string[] {
   const lead = e ? eventSentence({ ...e, values }) : null;
   const skip = lead !== null && e ? (SAID[e.kind] ?? []) : [];
   const words = Object.entries(values)
     .filter(([k]) => !skip.includes(k))
-    .map(([k, v]) => eventValueWords(k, v, e?.kind));
+    .map(([k, v]) => eventValueWords(k, v, e?.kind, e?.law ?? null));
   return lead !== null ? [lead, ...words] : words;
 }
 
@@ -190,7 +214,12 @@ const MOTOR_UNITS: Record<string, string> = {
 
 /** One value in words: its key and its number in the viewer's units; a
  *  motor event's (`kind` starting `motor_`) in its own (`MOTOR_UNITS`). */
-export function eventValueWords(key: string, v: number | string | boolean | null, kind?: string): string {
+export function eventValueWords(key: string, v: number | string | boolean | null, kind?: string, law: LawKinds | null = null): string {
+  const side = kind !== undefined ? LAW_COORDS[kind]?.[key] : undefined;
+  if (side !== undefined && typeof v === "number" && Number.isFinite(v)) {
+    if (law === null) return `${key} ${fmtNumber(v)}`;
+    return `${key} ${coordWords(side === "a" ? law.slideA : law.slideB, v)}`;
+  }
   const motor = kind !== undefined && kind.startsWith("motor_") ? MOTOR_UNITS[key] : undefined;
   if (motor !== undefined && typeof v === "number" && Number.isFinite(v)) return `${key} ${fmtNumber(v)} ${motor}`;
   if (DEPTHS.has(key) && infinite(v)) return `${key} ${DEEP_WORDS}`;
@@ -217,13 +246,13 @@ export function eventValueWords(key: string, v: number | string | boolean | null
 /** Every value of an event in words, in the file's order, comma
  *  separated; given the event's kind and place, its sentence first
  *  (`eventSentence`). */
-export function eventValues(values: Record<string, number | string | boolean | null>, e?: { kind: string; where: string }): string {
+export function eventValues(values: Record<string, number | string | boolean | null>, e?: EventPlace): string {
   return valueWords(values, e).join(", ");
 }
 
 /** An event in one line: its time (already in words), kind, place and
  *  values. */
-export function eventLine(time: string, e: { kind: string; where: string; values: Record<string, number | string | boolean | null> }): string {
+export function eventLine(time: string, e: EventPlace & { values: Record<string, number | string | boolean | null> }): string {
   const vals = eventValues(e.values, e);
   return `${time}  ${e.kind}  ${e.where}${vals ? `: ${vals}` : ""}`;
 }
@@ -251,7 +280,7 @@ export const ROW_LONG_CHARS = 24;
  *  order, and the long ones after them, so the short ones share the first
  *  line and a long one starts a line of its own.  The title and the line
  *  under the track keep the file's order (`eventValues`). */
-export function rowValues(values: Record<string, number | string | boolean | null>, e?: { kind: string; where: string }): string[] {
+export function rowValues(values: Record<string, number | string | boolean | null>, e?: EventPlace): string[] {
   const lead = e ? eventSentence({ ...e, values }) : null;
   const words = valueWords(values, e).slice(lead !== null ? 1 : 0);
   // a kind's sentence first, whatever its length (rung S.1)
@@ -267,7 +296,7 @@ export function rowValues(values: Record<string, number | string | boolean | nul
  *  (round 2, M.3).  A sentence that fits its row lays out as before; one
  *  too long for it, a cord's or a coupling's as well as loop_singular's,
  *  now wraps where it was cut (W.9: W.7's verifier's minor note 1). */
-export function rowParts(values: Record<string, number | string | boolean | null>, e?: { kind: string; where: string }): { words: string; wraps: boolean }[] {
+export function rowParts(values: Record<string, number | string | boolean | null>, e?: EventPlace): { words: string; wraps: boolean }[] {
   const said = e ? eventSentence({ ...e, values }) !== null : false;
   return rowValues(values, e).map((words, k) => ({ words, wraps: said && k === 0 }));
 }

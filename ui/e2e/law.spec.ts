@@ -499,6 +499,22 @@ test("listed with show and hide, selected from its row, read out, its force plot
     expect(cmp).toContain("pinned frame 0");
     expect(cmp).toMatch(/force: .* now, .* pinned, difference/);
     await p.shot("law_chosen_compared");
+    // its bodies' read-out list it as a stop is (the contact's peer; the
+    // Z.7 verifier's defect 2), and compare it as a stop's: on the pawl
+    // (body_b) its force a moment, on the wheel (body_a) said to be the
+    // one on the pawl
+    for (const [name, on] of [
+      [law.body_b, ""],
+      [law.body_a, ` on ${law.body_b}`],
+    ] as const) {
+      await p.ev(`window.__involve.choose('body', ${bodyIndex(sc, name)})`);
+      await p.page.waitForTimeout(250);
+      const bro = await p.ev<string>("document.getElementById('readoutLines').textContent");
+      console.log(`law: ${name}'s read-out: ${bro}`);
+      expect(bro).toMatch(new RegExp(`law ${law.name}: -?[\\d.]+ m?N m${on}`));
+      expect(bro).toMatch(new RegExp(`law ${law.name}: -?[\\d.]+ m?N m now, -?[\\d.]+ m?N m pinned, difference [^,]*m?N m${on}`));
+      await p.shot(`law_body_${name}_compared`);
+    }
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();
@@ -523,6 +539,13 @@ test("law_close and law_open: each one's Frame selects the law, the event's dot 
       const k = evs.findIndex((t) => t.includes(kind));
       expect(k, JSON.stringify(evs)).toBeGreaterThanOrEqual(0);
       console.log(`law: ${kind}'s row: ${evs[k]}`);
+      // its q_a in body_a's unit (the wheel's degrees, the read-out's), the
+      // file's radians turned (the Z.7 verifier's defect 1: it read
+      // "q_a 0.59062")
+      const qa = (ev.events as { kind: string; values: Record<string, unknown> }[]).find((e) => e.kind === kind)!.values.q_a as number;
+      const m = /q_a (-?[\d.]+) deg/.exec(evs[k]!);
+      expect(m, evs[k]).not.toBeNull();
+      expect(Math.abs(Number(m![1]) - (qa * 180) / Math.PI), `${kind}: q_a ${qa} rad in degrees`).toBeLessThanOrEqual(WORDS * Math.max(1, Math.abs((qa * 180) / Math.PI)));
       await p.page.locator("#eventList .event-item").nth(k).click();
       await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
       await p.page.click("#eventFrame");
