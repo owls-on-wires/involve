@@ -1030,7 +1030,9 @@ impl Prepared {
         let mut error = None;
         let mut stopped = None;
         // the loop spells (rung W.4) the last `on_frame` saw
-        let mut spells_seen = solver.loop_watch.spells.len();
+        // the loops' spells and (rung Z.5) the laws' made events so far
+        let seen = |s: &Solver| (s.loop_watch.spells.len(), s.law_watch.spells.len());
+        let mut spells_seen = seen(&solver);
         for f in 1..=nfr {
             // the frame's time from its index (rung S.1), which the solver's clock lands on
             let t_frame = f as f64 / rate;
@@ -1062,7 +1064,7 @@ impl Prepared {
                 break;
             }
             on_frame(&solver, f == nfr);
-            spells_seen = solver.loop_watch.spells.len();
+            spells_seen = seen(&solver);
             traj.push(solver.traj_frame());
             frames.push(solver.tstate());
             extra.push(&solver);
@@ -1080,8 +1082,9 @@ impl Prepared {
         // steps since its last frame (rung W.4, attempt 4): one closing call of `on_frame`, no
         // frame, flagged on the watch so the monitor takes only the spells (`ran_out`'s
         // precedent: an event found at a step is the run's even when no frame follows it); a
-        // run with no pin or slot has no spell and no such call
-        if (error.is_some() || stopped.is_some()) && solver.loop_watch.spells.len() > spells_seen {
+        // run with no pin, slot or law (rung Z.5: its spells take the same call) has none; a
+        // watch's spells only grow, so a count not the last frame's is a spell since
+        if (error.is_some() || stopped.is_some()) && seen(&solver) != spells_seen {
             solver.loop_watch.closing = true;
             on_frame(&solver, true);
             solver.loop_watch.closing = false;

@@ -167,8 +167,11 @@ writes none of them (nor the meta key).
 scene's order.
 
 A run with a law (a `tendons.laws[]` entry: a cam's lift against its
-angle, a ratchet's pawl against its wheel) adds six arrays after those; a
-run without one writes none of them (nor the meta key).
+angle, a ratchet's pawl against its wheel) adds five arrays after those,
+and a sixth, `law_friction`, where one of its laws has friction (a
+`point` and a `mu` above 0, its own or the friction table's); a run
+without a law writes none of them (nor the meta key), and one whose laws
+are all frictionless no `law_friction`.
 
 | Array | Shape | What it is |
 |---|---|---|
@@ -177,7 +180,7 @@ run without one writes none of them (nor the meta key).
 | `law_gap` | F x laws | each law's gap (m on a slide, rad on a hinge): how far `body_b`'s coordinate is off the table on the law's side, `q_b - f(q_a)` for `">="` and `f(q_a) - q_b` for `"<="`; 0 while the follower rides its profile (to the solver's tolerance: a residual penetration reads negative, as `contact_gap`'s past), positive once it has lifted off |
 | `law_opens` | F x laws | how many times so far each law has opened (its gap risen above `solver.gap_hold` at the end of a step): the follower's lift-offs, the pawl's rides over a tooth. Counted at every step, not at the frames, so the count is the same at any `output_rate` |
 | `law_closes` | F x laws | how many times so far each law has closed again (its gap back within `solver.gap_hold`): the follower's landings, the pawl's clicks. Counted at every step, as `law_opens` |
-| `law_friction` | F x laws | each law's friction force (N) at its `point`: along the profile's tangent there (on a corner, the tangent of the face it touches) on `body_b`, its opposite on `body_a`, against the slip of the point over `body_a`'s surface, at most `mu` times the contact's normal force at the point (to `solver.newton_tol`). That normal force is the law's multiplier times `|t| / |e x u|`, where `t` is the profile's tangent at the point in `body_a`'s frame, `e` the point's motion per unit `q_b` and `u` `body_a`'s surface's motion there per unit `q_a`; the multiplier is `law_force` without its friction's share, `s (law_force - J_b law_friction)` with `s` 1 for `">="` and -1 for `"<="` and `J_b` the slip per unit rate of `q_b`. It is not `law_force` over the cosine of the pressure angle: on a hinge follower `law_force` is a moment (N m) and `|t| / |e x u|` carries the lever arms (1 / m), and on any follower `law_force` carries the friction's share; 0 for a law without friction and while the follower is off its profile. Where one of the law's two bodies is driven (or fixed), the profile sets the follower's motion and so the slip: the force is the bound against that slip, and 0 once the drive stops. Seated in a valley of the table (both faces touching), 0: the two faces lock the pair and carry its whole force |
+| `law_friction` | F x laws | each law's friction force (N) at its `point`: along the profile's tangent there (on a corner, the tangent of the face it touches) on `body_b`, its opposite on `body_a`, against the slip of the point over `body_a`'s surface, at most `mu` times the contact's normal force at the point (to `solver.newton_tol`). That normal force is the law's multiplier times `|t| / |e x u|`, where `t = f' e - u` is the point's slip direction over `body_a` (the profile's tangent there; only its length enters), `e` the point's motion per unit `q_b` and `u` `body_a`'s surface's motion there per unit `q_a`; the multiplier is `law_force` without its friction's share, `s (law_force - J_b law_friction)` with `s` 1 for `">="` and -1 for `"<="` and `J_b` the slip per unit rate of `q_b`. It is not `law_force` over the cosine of the pressure angle: on a hinge follower `law_force` is a moment (N m) and `|t| / |e x u|` carries the lever arms (1 / m), and on any follower `law_force` carries the friction's share; 0 for a law without friction (written for a run where another law has some) and while the follower is off its profile. Where one of the law's two bodies is driven (or fixed), the profile sets the follower's motion and so the slip: the force is the bound against that slip, and 0 once the drive stops. Seated in a valley of the table (both faces touching), 0: the two faces lock the pair and carry its whole force |
 
 `meta.laws` names the laws' columns, each its `name`, in the scene's
 order.
@@ -251,6 +254,18 @@ when it holds a comma or a quote).
   closes at the first frame after it), `contact_past` (a contact's gap below
   minus `solver.stop_past`, as `joint_past_stop`; on `body_a`, its values
   `contact` and `gap`),
+  `law_open` and `law_close` (a law's follower lifting off its table, its
+  gap risen above `solver.gap_hold`, and landing back on it: a cam's
+  follower thrown and caught, a pawl riding off a tooth and clicking onto
+  the next; once a spell each, found at the step, not at a frame, so a
+  click is counted the same at any `output_rate`, and written even when the
+  run fails or stops before the next frame; on the law's `body_b`, its
+  values `law` (its `name`) and `q_a` (`body_a`'s coordinate there, rad or
+  m), and on a close `tooth`: for a law with a `period`, how many whole
+  periods `q_a` is past the table's first row, the tooth it landed on,
+  `None` for a table without one), `law_past` (a law's gap below minus
+  `solver.stop_past`, in `body_b`'s unit, as `joint_past_stop`; on
+  `body_b`, its values `law` and `gap`),
   `motor_stall` (a motor turning slower than its stall threshold for its
   `stall_window`), `motor_current` (a motor's current over its
   `current.limit`; `model.md`, "Drives" and "The events") and
@@ -374,6 +389,23 @@ the start, and the contact pushes it out:
 time,kind,where,value
 0.000000,contact_past,B,contact=collar_on_land gap=-1.5e-06
 ```
+
+The laws' rows: the ladder's `cam_liftoff` turns two cams on one
+table, a harmonic rise and its return, each with a spring-returned
+follower, one just under the speed at which the return can no longer
+hold the follower on the rise's top and one just over it; the fast
+follower is thrown just before the top and lands on the return, and the
+slow one rides its cam throughout:
+
+```
+time,kind,where,value
+0.023500,law_open,Fast,law=fast q_a=1.41976
+0.034000,law_close,Fast,law=fast q_a=2.05412 tooth=None
+```
+
+A ratchet's clicks are `law_close` rows after `law_open` rows, each on
+the next `tooth` (the ladder's `ratchet_clicks`: one click a tooth the
+wheel turns past the pawl, its `tooth` one more than the last click's).
 
 A `loop_singular` row: the `parallelogram` ladder case (crank and rocker
 of one length, coupler and ground of another) with its crank turned at a

@@ -2156,6 +2156,10 @@ fn a_contact_past_at_the_start_is_one_contact_past_row() {
 /// law's closes trail its opens by none or one (both pawls seated at the
 /// lay, so a spell starts with an open); and the slipping pawl, which
 /// rides over its tooth and lands at the next foot, opens and closes.
+///
+/// Rung Z.5: the laws are frictionless (no `mu`, and the friction table
+/// none), so the run writes no `law_friction` (`x5_columns` holds the
+/// arrays to `LAW_FIELDS` alone).
 #[test]
 fn a_law_run_writes_its_force_and_reaction_named_by_the_meta() {
     let out = scratch("law-columns");
@@ -2229,6 +2233,199 @@ fn a_law_run_writes_its_force_and_reaction_named_by_the_meta() {
         "the hold: force {} N m on its pawl and {} N m on its wheel at the end",
         force[2 * (nf - 1)],
         reaction[2 * (nf - 1)]
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+// ---- rung Z.5 (goal-v1.16.0's item 4): a law's events, and its friction where it has a mu ----
+
+/// The frame a time at a frame of `rate` frames a second is (a small whole
+/// number).
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a frame index, a small whole number"
+)]
+fn frame_of(t: f64, rate: f64) -> usize {
+    (t * rate).round() as usize
+}
+
+/// The value of `key=` in an events.csv row's last field.
+fn row_value<'a>(row: &'a str, key: &str) -> Option<&'a str> {
+    row.splitn(4, ',')
+        .nth(3)?
+        .split(' ')
+        .find_map(|kv| kv.strip_prefix(key)?.strip_prefix('='))
+}
+
+/// A law case's run (rung Z.5): tendon.npz's arrays are the fifteen fields
+/// then each of `lists` (`crates/output/src/tendon.rs`'s, in order), each
+/// array named under docs/outputs.md's tendon.npz, and `meta.laws` its
+/// laws' names, the meta's last key.
+fn law_columns(
+    case: &str,
+    out: &Path,
+    lists: &[&str],
+    names: &[&str],
+) -> (Json, involve_viewer::npz::Npz) {
+    let root = involve_testkit::repo_root();
+    let src = std::fs::read_to_string(root.join("crates/output/src/tendon.rs")).unwrap();
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    let section = &docs[docs.find("## tendon.npz").unwrap()..docs.find("## events.csv").unwrap()];
+    let mut want: Vec<String> = vec!["meta".into()];
+    for list in std::iter::once(&"FIELDS").chain(lists) {
+        let (arrays, n) = output_list(&src, list);
+        assert_eq!(arrays.len(), n, "{list}");
+        for a in &arrays {
+            assert!(
+                section.contains(&format!("`{a}`")),
+                "docs/outputs.md: `{a}`"
+            );
+        }
+        want.extend(arrays);
+    }
+    let scene = root.join(format!("tests/ladders/{case}/scene.json"));
+    run_unchecked(&scene, out);
+    let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+    let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+    assert_eq!(z.files(), want, "{case}");
+    let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let Json::Object(kv) = &meta else {
+        panic!("{meta:?}")
+    };
+    assert_eq!(kv.last().map(|x| x.0.as_str()), Some("laws"), "{case}");
+    assert_eq!(
+        meta.get("laws"),
+        Some(&Json::Array(
+            names.iter().map(|x| Json::Str((*x).into())).collect()
+        ))
+    );
+    (sc, z)
+}
+
+/// Rung Z.5's `law_open` and `law_close` through the binary, on the
+/// ladder's `cam_liftoff` (two cams on one table at `(1 -+ eps) omega*`,
+/// each with its spring-returned follower): tendon.npz's arrays are the
+/// fifteen fields and `LAW_FIELDS` (both laws frictionless: no
+/// `law_friction`), named by `meta.laws` (`["slow", "fast"]`); events.csv
+/// holds the fast follower's lift-off near the rise's top and its landing,
+/// on `Fast`, each naming its law, at a step's time (a whole number of the
+/// scene's steps) and not a frame's, between the two frames whose
+/// `law_opens` (and `law_closes`) differ by one, and the close's `tooth`
+/// None (a table without a period); summary.md counts them; and
+/// `docs/outputs.md` shows these rows, to the byte.
+#[test]
+fn a_law_run_writes_its_open_and_close_rows_at_the_step() {
+    let out = scratch("law-events");
+    let (sc, mut z) = law_columns(
+        "cam_liftoff",
+        &out,
+        &["SPRING_FIELDS", "LAW_FIELDS"],
+        &["slow", "fast"],
+    );
+    let rate = number_at(&sc, &["scenario", "output_rate"]);
+    let step = number_at(&sc, &["tendons", "settings", "step"]);
+    let (_, opens) = npz_col(&mut z, "law_opens");
+    let (_, closes) = npz_col(&mut z, "law_closes");
+    let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    let rows: Vec<&str> = events
+        .lines()
+        .skip(1)
+        .filter(|r| r.split(',').nth(1).is_some_and(|k| k.starts_with("law_")))
+        .collect();
+    let kinds: Vec<&str> = rows.iter().filter_map(|r| r.split(',').nth(1)).collect();
+    assert_eq!(kinds, ["law_open", "law_close"], "{events}");
+    for (row, col) in rows.iter().zip([&opens, &closes]) {
+        println!("{row}");
+        assert!(row.contains(",Fast,law=fast q_a="), "{row}");
+        let at: f64 = row.split(',').next().unwrap().parse().unwrap();
+        // at a step (six decimals: the step 1e-4 s is exact in them)
+        assert!(((at / step).round() * step - at).abs() <= 1e-9, "{row}");
+        // the count of the fast law (column 1) steps by one between the frames either side
+        let f = frame_of((at * rate).ceil() / rate, rate);
+        assert!(
+            (col[2 * f + 1] - col[2 * (f - 1) + 1]).to_bits() == 1f64.to_bits()
+                && col[2 * (f - 1)].to_bits() == 0,
+            "{row}: frames {} and {f}",
+            f - 1
+        );
+    }
+    assert_eq!(row_value(rows[1], "tooth"), Some("None"), "{}", rows[1]);
+    assert_eq!(row_value(rows[0], "tooth"), None, "{}", rows[0]);
+    let first: f64 = row_value(rows[0], "q_a").unwrap().parse().unwrap();
+    assert!(first < std::f64::consts::FRAC_PI_2, "{}", rows[0]);
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains("law_open x 1, law_close x 1")
+            && summary.contains("\n## law_open\n")
+            && summary.contains("\n## law_close\n"),
+        "{summary}"
+    );
+    let docs =
+        std::fs::read_to_string(involve_testkit::repo_root().join("docs/outputs.md")).unwrap();
+    let block = rows.join("\n");
+    assert!(
+        docs.contains(&format!("\n{block}\n")),
+        "docs/outputs.md's law rows are not this run's:\n{block}"
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+/// Rung Z.5's `law_friction` where a law has a `mu`, and the clicks as
+/// rows: the ladder's `ratchet_clicks_mu` (a wheel of 12 teeth driven two
+/// whole turns under a pawl with mu 0.2 at its tip) writes the fifteen
+/// fields, `LAW_FIELDS`, then `LAW_FRICTION_FIELDS` last, named by
+/// `meta.laws` (`["pawl"]`); its friction is nonzero where the pawl rides
+/// a back.  events.csv holds n z = 24 `law_close` rows, each after a
+/// `law_open`, on the pawl, their `tooth`s 24 consecutive whole numbers
+/// (each click on the next tooth), and as many as the run's last
+/// `law_closes`.
+#[test]
+fn a_rough_law_run_writes_law_friction_and_a_close_a_tooth() {
+    let out = scratch("law-friction");
+    let (_, mut z) = law_columns(
+        "ratchet_clicks_mu",
+        &out,
+        &["JOINT_SPRING_FIELDS", "LAW_FIELDS", "LAW_FRICTION_FIELDS"],
+        &["pawl"],
+    );
+    let (_, t) = npz_col(&mut z, "t");
+    let nf = t.len();
+    let (fs, friction) = npz_col(&mut z, "law_friction");
+    assert_eq!(fs, vec![nf, 1]);
+    assert!(friction.iter().any(|&x| x != 0.0), "the pawl's tip rubs");
+    let (_, closes) = npz_col(&mut z, "law_closes");
+    let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    let rows: Vec<&str> = events
+        .lines()
+        .skip(1)
+        .filter(|r| r.split(',').nth(1).is_some_and(|k| k.starts_with("law_")))
+        .collect();
+    let (z_teeth, turns) = (12, 2);
+    assert_eq!(rows.len(), 2 * z_teeth * turns, "{events}");
+    let mut teeth = Vec::new();
+    for pair in rows.chunks(2) {
+        assert!(pair[0].contains(",law_open,"), "{pair:?}");
+        assert!(pair[1].contains(",law_close,"), "{pair:?}");
+        for r in pair {
+            assert!(r.contains(",law=pawl q_a="), "{r}");
+        }
+        let n: i64 = row_value(pair[1], "tooth").unwrap().parse().unwrap();
+        teeth.push(n);
+    }
+    for w in teeth.windows(2) {
+        assert_eq!(w[1], w[0] + 1, "{teeth:?}");
+    }
+    #[expect(clippy::cast_precision_loss, reason = "24 clicks, exact")]
+    let clicks = teeth.len() as f64;
+    assert!((closes[nf - 1] - clicks).abs() == 0.0, "{}", closes[nf - 1]);
+    println!(
+        "{} clicks, teeth {} to {}; law_friction from {} to {} N",
+        teeth.len(),
+        teeth[0],
+        teeth[teeth.len() - 1],
+        friction.iter().copied().fold(f64::INFINITY, f64::min),
+        friction.iter().copied().fold(f64::NEG_INFINITY, f64::max)
     );
     let _ = std::fs::remove_dir_all(&out);
 }

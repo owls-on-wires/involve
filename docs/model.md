@@ -2333,6 +2333,22 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   minus `solver.stop_past` (1e-6) m, as `joint_past_stop`. A patch open
   because it came round its face's edge from behind reads a gap that is
   never past, and raises none. Values: `contact`, `gap` (m).
+- `law_open` and `law_close` (`body`, the law's `body_b`): a law's
+  follower lifting off its table (its gap risen above `solver.gap_hold` (1e-12)
+  at a step's end) and landing back on it (the gap back within it): a
+  cam's follower thrown and caught, a pawl riding off a tooth's crest and
+  clicking onto the next. Once a spell each, found at the step and not at
+  a frame, so a click is counted the same at any output rate, and written
+  even when the run fails or stops before the next frame (as
+  `loop_singular`). A spell that opens and closes within one step is not
+  seen. Values: `law` (its name), `q_a` (`body_a`'s coordinate at that
+  step, rad or m), and on a close `tooth`: for a law with a `period`, the
+  whole periods `q_a` is past the table's first row (the tooth it landed
+  on, one more at each click of a wheel turned forward), `None` for a
+  table without one.
+- `law_past` (`body`, the law's `body_b`): a law's gap below minus
+  `solver.stop_past` (1e-6), in `body_b`'s unit (m on a slide, rad on a
+  hinge), as `joint_past_stop`. Values: `law`, `gap`.
 - `spring_travel` (`body`, the spring's `body_a`): a spring's length
   beyond its travel, under its `min_length` or over its `max_length`
   (see "Springs"), again after it has come back within it. Values:
@@ -2446,7 +2462,13 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `contact_close_and_open_are_one_event_a_spell`,
 `contact_past_is_one_event_below_stop_past`,
 `a_contact_run_writes_its_columns_and_its_close_and_open_rows`,
-`a_contact_past_at_the_start_is_one_contact_past_row`.
+`a_contact_past_at_the_start_is_one_contact_past_row`,
+`law_open_and_close_are_one_event_a_spell_at_the_step`,
+`a_pawls_clicks_are_law_closes_each_on_the_next_tooth`,
+`law_past_is_one_event_below_stop_past`,
+`a_law_spell_after_the_last_frame_is_the_stopped_runs_event`,
+`a_law_run_writes_its_open_and_close_rows_at_the_step`,
+`a_rough_law_run_writes_law_friction_and_a_close_a_tooth`.
 
 ## The energy balance
 

@@ -161,18 +161,31 @@ pub const CONTACT_FIELDS: [&str; 4] = [
 /// `involve_tendon::run::law_frame`); rung Z.4 adds its gap (`law_gap`,
 /// b's unit, positive off the table) and its opens and closes counted at
 /// the steps up to each frame (`law_opens`, `law_closes`: the follower's
-/// lift-offs and landings, the pawl's clicks; the same at any output rate),
-/// and its friction force (`law_friction`, N along the slip's tangent on
-/// b: Coulomb's at the law's `point`, 0 without one), whose shares on the
-/// two coordinates `law_force` and `law_reaction` hold.
-pub const LAW_FIELDS: [&str; 6] = [
+/// lift-offs and landings, the pawl's clicks; the same at any output rate).
+pub const LAW_FIELDS: [&str; 5] = [
     "law_force",
     "law_reaction",
     "law_gap",
     "law_opens",
     "law_closes",
-    "law_friction",
 ];
+
+/// A law's friction (rung Z.4; rung Z.5, goal-v1.16.0's item 4: "and
+/// `law_friction` where a law has a `mu`"), after [`LAW_FIELDS`], written
+/// only when one of the run's laws has friction (a `point` and a `mu` above
+/// 0, its own or the friction table's: `Law::mu`): each law's friction force
+/// (N along the slip's tangent on b, Coulomb's at the law's `point`; 0 for a
+/// law without friction), whose shares on the two coordinates `law_force`
+/// and `law_reaction` hold.  A run whose laws are all frictionless writes
+/// none, as one without a law writes no `law_force`.
+pub const LAW_FRICTION_FIELDS: [&str; 1] = ["law_friction"];
+
+/// Whether a run writes [`LAW_FRICTION_FIELDS`] (rung Z.5): one of its
+/// laws has friction.
+#[must_use]
+pub fn has_law_friction(run: &Run) -> bool {
+    run.solver.model.laws.iter().any(|l| l.mu > 0.0)
+}
 
 /// Writes one array a frame's row of `rows` gives (`row(frame, k)`), F x
 /// its width, under `k` (rung X.5: the screws' and the joint springs'
@@ -235,7 +248,9 @@ fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Re
         add_rows(z, LAW_FIELDS[2], &run.laws, |f| &f.gap)?;
         add_rows(z, LAW_FIELDS[3], &run.laws, |f| &f.opens)?;
         add_rows(z, LAW_FIELDS[4], &run.laws, |f| &f.closes)?;
-        add_rows(z, LAW_FIELDS[5], &run.laws, |f| &f.friction)?;
+        if has_law_friction(run) {
+            add_rows(z, LAW_FRICTION_FIELDS[0], &run.laws, |f| &f.friction)?;
+        }
     }
     Ok(())
 }

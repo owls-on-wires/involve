@@ -16,6 +16,12 @@
 //!   goal-v1.15.0's item 4): a contact's normal force rising above zero and
 //!   falling back to it, once a spell each, and its gap below `-STOP_PAST`
 //!   as a stop's; on its `body_a` (`RouteMonitor`'s `contacts`).
+//! - `law_open`, `law_close` and `law_past` (rung Z.5, goal-v1.16.0's
+//!   item 4): a law's follower lifting off its table and landing back on
+//!   it, once a spell each, found at the step by the solver
+//!   (`Solver::law_watch`) and written at the step's time, a close with the
+//!   `tooth` it landed on; and its gap below `-STOP_PAST` as a stop's; on
+//!   its `body_b` (`RouteMonitor`'s `laws`).
 //! - `twist_slack` (rung J.3, 1.9.0): a twisted segment's helix shorter
 //!   than its rest length (the fabric bunching: its strain below zero, so
 //!   a cord laid at rest is not slack at its lay), one event a spell, on
@@ -129,6 +135,9 @@ enum Key {
     /// A contact past its gap (rung Y.6, `contact_past`), by its index in
     /// the model's contacts.
     ContactPast(usize),
+    /// A law past its gap (rung Z.5, `law_past`), by its index in the
+    /// model's laws.
+    LawPast(usize),
 }
 
 /// The route monitor of one run (`RouteMonitor`).
@@ -158,6 +167,9 @@ pub struct RouteMonitor {
     /// How many of the solver's loop spells (rung W.4,
     /// `LoopWatch::spells`) are events already.
     loop_seen: usize,
+    /// How many of the solver's law spells (rung Z.5,
+    /// `LawWatch::spells`) are events already.
+    law_seen: usize,
     /// Each joint spring's `max_deflection` by its name (rung X.5), from
     /// the scene: the model's `JointSpring` carries its law, not its
     /// travel, which only this monitor and the design check judge.  Empty
@@ -228,6 +240,7 @@ impl RouteMonitor {
             motors: MotorMonitor::default(),
             band: Vec::new(),
             loop_seen: 0,
+            law_seen: 0,
             joint_travel: sc
                 .tendons
                 .iter()
@@ -344,6 +357,55 @@ impl RouteMonitor {
         }
     }
 
+    /// The laws' spells since the last call as events (rung Z.5;
+    /// goal-v1.16.0's item 4), each at its step's time and on the law's
+    /// `body_b` (the follower: the law's `point` is b's, as the stop's past
+    /// is on its point's body):
+    ///
+    /// - `law_open`: the follower lifted off its table, the law's gap risen
+    ///   above `GAP_HOLD` at a committed step's end (a cam's follower
+    ///   thrown, a pawl riding off a tooth's crest);
+    /// - `law_close`: it landed back on it (the follower's landing, the
+    ///   pawl's click).
+    ///
+    /// Once a spell each, and found at the step, not at a frame
+    /// (`Solver::law_watch`): a click is the same count at any output rate,
+    /// and a spell begun after the last frame of a run that then fails or
+    /// stops is written by the run's closing call.  Values: `law` (its
+    /// name, as `meta.laws` names it), `q_a` (`body_a`'s coordinate there,
+    /// rad or m), and on a close `tooth`: for a law with a `period`, the
+    /// number of whole periods `q_a` is past the table's first row (the
+    /// tooth it landed on, counted from the table's), None for a table
+    /// without one.  A spell that opens and closes within one step is not
+    /// seen (its gap is judged at the steps' ends).
+    fn law_spells(&mut self, sol: &Solver) {
+        let md = &sol.model;
+        for sp in sol.law_watch.spells.iter().skip(self.law_seen) {
+            let Some(l) = md.laws.get(sp.law) else {
+                continue;
+            };
+            let mut detail = vec![
+                ("law".to_string(), Value::Str(l.name.clone())),
+                ("q_a".to_string(), Value::Float(sp.q_a)),
+            ];
+            if !sp.open {
+                let tooth = match l.period {
+                    Some(_) => Value::Int(l.wrap(sp.q_a).1),
+                    None => Value::None,
+                };
+                detail.push(("tooth".to_string(), tooth));
+            }
+            self.events.push(Event {
+                t: sp.t,
+                monitor: if sp.open { "law_open" } else { "law_close" }.into(),
+                cable: None,
+                body: Some(md.bodies[l.bodies.1].name.clone()),
+                detail,
+            });
+        }
+        self.law_seen = sol.law_watch.spells.len();
+    }
+
     /// The run-out that stopped the run (rung S.1): a `route_run_out`
     /// event at its time, on its cord and its node's body, with `segment`,
     /// `node`, `span`, `length` and `rest` (m) and `step_failed` (True when the
@@ -418,6 +480,9 @@ impl RouteMonitor {
             });
         }
         self.loop_seen = sol.loop_watch.spells.len();
+        // the laws' spells (rung Z.5), found by the solver at their steps since the last frame, as
+        // the loops' are; a model without a law (every golden run) has none
+        self.law_spells(sol);
         // the run's closing call (rung W.4, attempt 4: ended early with spells since its last
         // frame): no frame, so nothing else is judged at it
         if sol.loop_watch.closing {
@@ -650,6 +715,23 @@ impl RouteMonitor {
         // holds no state and makes no event
         if !md.contacts.is_empty() {
             self.contacts(sol, t);
+        }
+        // a law past its table (rung Z.5, goal-v1.16.0's item 4), the stop's rule: a model
+        // without a law (every golden run) makes no key and no event
+        for (k, (l, g)) in md.laws.iter().zip(sol.law_gap()).enumerate() {
+            let body = md.bodies[l.bodies.1].name.clone();
+            self.fire(
+                Key::LawPast(k),
+                g < -STOP_PAST,
+                t,
+                "law_past",
+                None,
+                Some(&body),
+                vec![
+                    ("law", Value::Str(l.name.clone())),
+                    ("gap", Value::Float(g)),
+                ],
+            );
         }
         // the springs' travel (rung E.3): judged only for a spring that has one, so a run without
         // (every golden run) makes no key and no event
@@ -1777,5 +1859,238 @@ mod tests {
             let closes = e.iter().filter(|x| x.monitor == "contact_close").count();
             assert_eq!(closes, 1, "{e:?}");
         }
+    }
+
+    /// The events of a run of `sc` with the solver's law spells beside them
+    /// (rung Z.5): the run's own record of each spell's step.
+    fn law_run(sc: &involve_scene::Scene) -> (Vec<Event>, involve_tendon::run::Run) {
+        let mut mon = RouteMonitor::new(sc).unwrap();
+        let run = involve_tendon::run::run_with(sc, None, None, &mut |sol, last| {
+            mon.check(sol, 0.0, last);
+        })
+        .unwrap();
+        assert!(run.error.is_none(), "{:?}", run.error);
+        (mon.events, run)
+    }
+
+    fn law_events<'a>(ev: &'a [Event], kind: &str) -> Vec<&'a Event> {
+        ev.iter().filter(|e| e.monitor == kind).collect()
+    }
+
+    /// Rung Z.5's `law_open` and `law_close` on the ladder's `cam_liftoff`
+    /// (two cams turned at `(1 -+ eps) omega*` on one table, each with its
+    /// spring-returned follower): the slow follower rides its cam the whole
+    /// half turn, no event; the fast one lifts off near the rise's top
+    /// (theta* = pi / 2, the case's derivation) and lands again, its events
+    /// one a spell, alternating open then close, on its follower, each at
+    /// the time and `q_a` of the solver's own spell (found at the step, not
+    /// at a frame), and as many as the run's `law_opens` and `law_closes`
+    /// count; a table without a period has no tooth (None).
+    #[test]
+    fn law_open_and_close_are_one_event_a_spell_at_the_step() {
+        let (ev, run) = law_run(&case_scene(&case_text("cam_liftoff")));
+        let laws = run.solver.model.laws.iter().map(|l| l.name.as_str());
+        assert_eq!(laws.collect::<Vec<_>>(), ["slow", "fast"]);
+        let of = |e: &Event| match detail(e, "law") {
+            Some(Value::Str(s)) => s,
+            other => panic!("{e:?}: {other:?}"),
+        };
+        let kinds: Vec<&Event> = ev
+            .iter()
+            .filter(|e| e.monitor.starts_with("law_"))
+            .collect();
+        assert!(!kinds.is_empty(), "{ev:?}");
+        assert!(kinds.iter().all(|e| of(e) == "fast"), "{kinds:?}");
+        assert!(law_events(&ev, "law_past").is_empty(), "{ev:?}");
+        let spells = &run.solver.law_watch.spells;
+        assert_eq!(kinds.len(), spells.len(), "{kinds:?} {spells:?}");
+        for (k, (e, sp)) in kinds.iter().zip(spells).enumerate() {
+            let open = k % 2 == 0;
+            assert_eq!(sp.open, open, "{spells:?}");
+            assert_eq!(e.monitor, if open { "law_open" } else { "law_close" });
+            assert_eq!(e.body.as_deref(), Some("Fast"));
+            assert_eq!(e.t.to_bits(), sp.t.to_bits(), "{e:?} {sp:?}");
+            assert_eq!(detail(e, "q_a"), Some(Value::Float(sp.q_a)));
+            assert_eq!(
+                detail(e, "tooth"),
+                if open { None } else { Some(Value::None) },
+                "{e:?}"
+            );
+        }
+        // the first lift-off before the rise's top, within Z.4's ladder tolerance of it
+        let first = detail(kinds[0], "q_a").and_then(|v| v.as_f64()).unwrap();
+        let top = std::f64::consts::FRAC_PI_2;
+        assert!(first < top && top - first < 0.192, "{first}");
+        let lf = run.laws.last().unwrap();
+        // the columns count as f64 (tendon.npz's): a count is exact in one
+        let count = |kind: &str| law_events(&ev, kind).len();
+        let counted = |k: usize| (lf.opens[k].to_bits(), lf.closes[k].to_bits());
+        #[expect(clippy::cast_precision_loss, reason = "a few events, exact in an f64")]
+        let as_f = |n: usize| (n as f64).to_bits();
+        assert_eq!(
+            counted(1),
+            (as_f(count("law_open")), as_f(count("law_close")))
+        );
+        assert_eq!(counted(0), (as_f(0), as_f(0)));
+        println!(
+            "cam_liftoff: {} law_open, {} law_close on Fast; first open at q_a = {first} rad, t = \
+             {} s",
+            count("law_open"),
+            count("law_close"),
+            kinds[0].t
+        );
+    }
+
+    /// Rung Z.5's `law_close` and its `tooth` on the ladder's
+    /// `ratchet_clicks` (a wheel of z = 12 teeth driven forward two whole
+    /// turns, the pawl riding on its weight): the pawl clicks n z = 24
+    /// times (Z.0's count, held by the ladder), each a `law_close` after a
+    /// `law_open`, and each click lands on the next tooth: the `tooth`s are
+    /// 24 consecutive whole numbers, one a click.  At a tenth of the output
+    /// rate (`ratchet_clicks_tenth`) the events are the same rows: found at
+    /// the step, not at the frames.
+    #[test]
+    fn a_pawls_clicks_are_law_closes_each_on_the_next_tooth() {
+        let (ev, run) = law_run(&case_scene(&case_text("ratchet_clicks")));
+        let z = 12;
+        let turns = 2;
+        let closes = law_events(&ev, "law_close");
+        let opens = law_events(&ev, "law_open");
+        assert_eq!(closes.len(), turns * z, "{ev:?}");
+        assert_eq!(opens.len(), closes.len(), "{ev:?}");
+        let teeth: Vec<i64> = closes
+            .iter()
+            .map(|e| match detail(e, "tooth") {
+                Some(Value::Int(n)) => n,
+                other => panic!("{e:?}: {other:?}"),
+            })
+            .collect();
+        for w in teeth.windows(2) {
+            assert_eq!(w[1], w[0] + 1, "{teeth:?}");
+        }
+        // each close after its open
+        let law: Vec<&Event> = ev
+            .iter()
+            .filter(|e| e.monitor.starts_with("law_"))
+            .collect();
+        for pair in law.chunks(2) {
+            assert_eq!(pair[0].monitor, "law_open", "{law:?}");
+            assert_eq!(pair[1].monitor, "law_close", "{law:?}");
+            assert!(pair[1].t > pair[0].t);
+        }
+        let body = &run.solver.model.bodies[run.solver.model.laws[0].bodies.1].name;
+        assert!(law.iter().all(|e| e.body.as_ref() == Some(body)), "{law:?}");
+        let (slow_rate, _) = law_run(&case_scene(&case_text("ratchet_clicks_tenth")));
+        // the same rows: each at the same step (its time to the run's clock's rounding, the two
+        // rates' frames reckoning t apart by an ulp: 0.688 against 0.6880000000000001) and on
+        // the same tooth
+        let rows = |v: &[Event]| -> Vec<(String, String, Option<Value>, f64, f64)> {
+            v.iter()
+                .filter(|e| e.monitor.starts_with("law_"))
+                .map(|e| {
+                    let qa = detail(e, "q_a").and_then(|v| v.as_f64()).unwrap();
+                    (
+                        e.monitor.clone(),
+                        format!("{:.9}", e.t),
+                        detail(e, "tooth"),
+                        e.t,
+                        qa,
+                    )
+                })
+                .collect()
+        };
+        let (a, b) = (rows(&ev), rows(&slow_rate));
+        assert_eq!(a.len(), b.len());
+        for (x, y) in a.iter().zip(&b) {
+            assert_eq!((&x.0, &x.1, &x.2), (&y.0, &y.1, &y.2), "{x:?} {y:?}");
+            assert!(
+                (x.3 - y.3).abs() <= 1e-12 && (x.4 - y.4).abs() <= 1e-12,
+                "{x:?} {y:?}"
+            );
+        }
+        println!(
+            "ratchet_clicks: {} clicks, teeth {} to {}; the same {} rows at a tenth of the rate",
+            closes.len(),
+            teeth[0],
+            teeth[teeth.len() - 1],
+            law.len()
+        );
+    }
+
+    /// Rung Z.5's `law_past`, the stop's rule: `cam_lift` with its table's
+    /// first row raised 2 um, so the follower is laid 2 um past its table
+    /// (its gap -2e-6 m, below `-STOP_PAST`): one event at frame 0 with the
+    /// gap, on the follower, and none again once the step has pushed it out;
+    /// raised 0.5 um, within `STOP_PAST`, none.
+    #[test]
+    fn law_past_is_one_event_below_stop_past() {
+        let (head, row) = ("\"profile\": [", "[0, 0],");
+        let raised = |y: &str| {
+            let t = case_text("cam_lift");
+            let at = t.find(head).unwrap() + head.len();
+            assert!(
+                t[at..].trim_start().starts_with(row),
+                "the table's first row"
+            );
+            let rest = t[at..].replacen(row, &format!("[0, {y}],"), 1);
+            case_scene(&format!("{}{rest}", &t[..at]))
+        };
+        let (ev, _) = law_run(&raised("2e-6"));
+        let past = law_events(&ev, "law_past");
+        assert_eq!(past.len(), 1, "{ev:?}");
+        assert_eq!(past[0].t.to_bits(), 0, "at frame 0");
+        assert_eq!(past[0].body.as_deref(), Some("Follower"));
+        assert_eq!(detail(past[0], "law"), Some(Value::Str("profile".into())));
+        let g = detail(past[0], "gap").and_then(|v| v.as_f64()).unwrap();
+        assert!((g + 2e-6).abs() <= 1e-15, "{g}");
+        let (within, _) = law_run(&raised("5e-7"));
+        assert!(law_events(&within, "law_past").is_empty(), "{within:?}");
+    }
+
+    /// Rung Z.5: a law's spell found at a step after the run's last output
+    /// frame is the run's event when the run ends there, through the closing
+    /// call the loops' spells take (W.4's precedent).  `ratchet_clicks`
+    /// stopped by the step hook at the step its pawl first rides off a
+    /// tooth (0.1655 s, between two of its 1000 frames a second, asserted):
+    /// its `law_open` is there at that step's time, the closing call's only
+    /// event.
+    #[test]
+    fn a_law_spell_after_the_last_frame_is_the_stopped_runs_event() {
+        let sc = case_scene(&case_text("ratchet_clicks"));
+        let rate = sc.scenario.output_rate;
+        let mut mon = RouteMonitor::new(&sc).unwrap();
+        let mut frames = Vec::new();
+        let mut at = None;
+        let run = involve_tendon::prepare(&sc, None, None).unwrap().run(
+            &mut |sol, last| {
+                let before = mon.events.len();
+                mon.check(sol, 0.0, last);
+                frames.push((sol.t, sol.loop_watch.closing, mon.events.len() - before));
+            },
+            &mut |sol| {
+                if sol.law_watch.spells.is_empty() {
+                    return None;
+                }
+                at = Some(sol.t);
+                Some("the spell began".into())
+            },
+        );
+        let Some(t) = at else { panic!("no spell") };
+        assert_eq!(run.stopped.as_ref().map(|s| s.t), Some(t));
+        assert!(((t * rate).round() / rate - t).abs() > 1e-9, "{t}");
+        let ev = law_events(&mon.events, "law_open");
+        assert_eq!(ev.len(), 1, "{:?}", mon.events);
+        assert_eq!(ev[0].t.to_bits(), t.to_bits());
+        let Some(&(tc, closing, new)) = frames.last() else {
+            panic!("no call")
+        };
+        assert!(
+            closing && new == 1 && tc.to_bits() == t.to_bits(),
+            "{frames:?}"
+        );
+        assert!(frames[..frames.len() - 1].iter().all(|f| !f.1 && f.0 < t));
+        assert!(!run.solver.loop_watch.closing, "reset after the call");
+        assert_eq!(mon.events.len(), 1, "{:?}", mon.events);
+        println!("ratchet_clicks stopped at {t} s: its law_open by the closing call");
     }
 }
