@@ -95,7 +95,7 @@ each hinge carries, which is what its row asks.
 | the torque at which a belt slips on its pulley | the belt | `belt_slip` | waits for the belt |
 | a two-link arm held level: the force each of its hinges carries | joint reactions | `chain_reactions` | waits for joint reactions |
 | a hinge whose friction grows with the load on its pin: the torque it takes to start it turning | joint reactions | `pin_friction` | waits for joint reactions |
-| a pendulum hung on a pin in an arm, slowed by the friction on its pin: how much its swing shrinks each period | joint reactions | `chain_pendulum` | waits for joint reactions |
+| a pendulum hung on a pin of a fixed mount, slowed by the friction on its pin: how much its swing shrinks each period | joint reactions | `chain_pendulum` | waits for joint reactions |
 | a lever held on a stay and a carriage on a slide: the force each joint carries to the ground, and the weights they carry together | joint reactions | `world_reactions` | waits for joint reactions |
 | a conical pendulum: a weight on a ball joint swung round, and the cone it rides | a joint of more than one axis | `conical_pendulum` | waits for a joint of more than one axis |
 | a loose part dropped on a cord: how far the cord stretches and how hard it pulls when it catches the part | a joint of more than one axis | `free_drop` | waits for a joint of more than one axis |

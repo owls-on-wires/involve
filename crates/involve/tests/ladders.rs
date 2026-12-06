@@ -16289,7 +16289,9 @@ impl PinSwing {
 /// Goal-v1.17.0's item 4 (rung AA.1, on AA.0-derive's section 6.2), "a
 /// pendulum slowed by the friction on its pin": `Bob` (m, com c from its
 /// axis, `I_c` about its com) hangs on a hinge in a chain (its parent a
-/// fixed body, [`PinSwing`]), its joint's `mu` acting on a pin of radius
+/// fixed body, [`PinSwing`]; a chain to the model's refusal, but no parent
+/// that moves, so the recursion through a moving parent is left to
+/// `chain_reactions`, `pin_friction` and `docs/examples/19-arm`), its joint's `mu` acting on a pin of radius
 /// `r_p`, so the friction torque is up to `M_f` = mu `r_p` |R|, R the
 /// pin's reaction; released at rest th0 from the bottom.  At the swing's
 /// small angles |R| is m g to leading order, so the amplitude falls by
@@ -16302,8 +16304,9 @@ impl PinSwing {
 /// from 1 at order th^2 (the swing's centripetal pull and gravity's
 /// slant) and at order mu'^2; AA.0's exact integration matched its
 /// O(th^2) coefficient to 0.1 %.  The derivation asserts E0 under a tenth
-/// of the method's error at the scene's step over 4 (C h / 4, the error at
-/// h / 4 less E0), so the first-order ratio at h / 4 holds and a scene
+/// of C h / 4, the method's first-order error at h less E0, over 4 (the
+/// error at h / 4 to leading order, read from the run at h rather than a
+/// third run of the map), so the first-order ratio at h / 4 holds and a scene
 /// edited towards large swings fails here rather than by luck.
 ///
 /// Backward Euler's map with the lagged bound ([`PinSwing::method`]) gives
@@ -16582,10 +16585,12 @@ impl Grounded {
 ///   share is left): R = -(T u + m g), read up and across (n x up); its
 ///   moment about the pivot is zero, every force in the plane across the
 ///   axis and the free hinge's balance along it;
-/// - **`Carriage`**, a slide on the world, gravity across it: R = `m_c` g up,
-///   and the moment about its frame's origin -`r_c` x `m_c` g, which the
-///   slide carries since it cannot turn (read along (`r_c` x g) / |`r_c` x
-///   g|, its size negated);
+/// - **`Carriage`**, a slide on the world, gravity across it: R = `m_c` g up;
+///   its moment about its frame's origin, which the slide carries since it
+///   cannot turn, is the opposite of gravity's, `r_c` x (-`m_c` g up), so
+///   `m_c` g (`r_c` x up), read along (`r_c` x up) / |`r_c` x up| as +`m_c` g
+///   |`r_c` x up| (the world on the body, `REACTION_NAMES`' convention and
+///   AA.0's 3.2; rung AA.1's first attempt expected it negated);
 /// - **`Bracket`**, fixed on the world and weightless, the stay's end: R =
 ///   T u, the pull it takes from the stay, its size T;
 /// - **the force balance**: the three together carry the two weights, (m +
@@ -16653,11 +16658,11 @@ impl Case for WorldReactions {
             },
             Expected {
                 quantity: label(format!(
-                    "Carriage's reaction moment about its origin along r_c x up, -m_c g |r_c x \
+                    "Carriage's reaction moment about its origin along r_c x up, m_c g |r_c x \
                      up|, |r_c x up| = {:.6} m (N m; reaction_moment)",
                     norm(turn)
                 )),
-                value: -w.m_c * w.g * norm(turn),
+                value: w.m_c * w.g * norm(turn),
                 tol: tol * norm(w.r_c),
             },
             Expected {
