@@ -59,6 +59,14 @@
 // closed, marks its row), a click on its name choosing it.  On the
 // ladder's latch (tests/ladders/contact_latch/scene.json), run.
 //
+// Rung Z.7 (1.16.0): `/api/nodes?laws=1` reports the laws, a list of named
+// objects (`laws: []` in every answer for a scene or run with none, an
+// empty Laws section counting 0), the contact's peer: one Laws section
+// after the Contacts, a row each with show and hide, the hover tied both
+// ways (the row marks the law's profile and point; the pointer on its
+// follower's point marks its row), a click on its name choosing it.  On
+// the ladder's ratchet (tests/ladders/ratchet_clicks/scene.json), run.
+//
 // The root holds the spring fixture (fixtures/spring.json: two springs) as
 // a scene alone and run, and the shipped faults example run (cords, no
 // spring: its Springs section counts 0), and the colour fixture run
@@ -90,12 +98,15 @@ const LIFT = path.join(REPO, "tests", "ladders", "screw_lift", "scene.json");
 const LID = path.join(REPO, "tests", "ladders", "torsion_lid", "scene.json");
 /** Rung Y.8: the ladder's latch, one contact closed from its first step. */
 const LATCH = path.join(REPO, "tests", "ladders", "contact_latch", "scene.json");
+/** Rung Z.7: the ladder's ratchet, one law (a sawtooth of period 30
+ *  degrees), the pawl clicking over its teeth. */
+const RATCHET = path.join(REPO, "tests", "ladders", "ratchet_clicks", "scene.json");
 
 test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "", train: "", fourbar: "", slot: "", lift: "", lid: "", latch: "" };
+const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "", train: "", fourbar: "", slot: "", lift: "", lid: "", latch: "", ratchet: "" };
 /** Rung Y.8: the latch run's frames, as the server lists them. */
 let latchFrames = 0;
 
@@ -103,13 +114,15 @@ test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-components-"));
-  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve", "train", "fourbar", "slot", "lift", "lid", "latch"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve", "train", "fourbar", "slot", "lift", "lid", "latch", "ratchet"]) fs.mkdirSync(path.join(tmp, d));
   // rung X.7: the lead screw and the lid, run (--no-check: no mesh);
   // rung Y.8: and the latch (--no-check: its bodies carry no mesh)
   for (const [d, from] of [
     ["lift", LIFT],
     ["lid", LID],
     ["latch", LATCH],
+    // rung Z.7: and the ratchet (--no-check: no mesh)
+    ["ratchet", RATCHET],
   ] as const) {
     fs.copyFileSync(from, path.join(tmp, d, "scene.json"));
     try {
@@ -171,6 +184,7 @@ test.beforeAll(async () => {
   const lr = list.runs.find((r) => r.path.startsWith("latch/") && r.kind !== "scene");
   ids.latch = lr?.id ?? "";
   latchFrames = lr?.frames ?? 0;
+  ids.ratchet = list.runs.find((r) => r.path.startsWith("ratchet/") && r.kind !== "scene")?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   expect(latchFrames, "the latch run's frames").toBeGreaterThan(2);
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -320,7 +334,7 @@ function kindsOf(answers: Record<string, unknown>[]): Map<string, string[]> {
 
 const title = (kind: string): string => kind.charAt(0).toUpperCase() + kind.slice(1);
 
-for (const which of ["scene", "run", "faults", "colour", "twist", "train", "fourbar", "slot", "lift", "lid", "latch"] as const) {
+for (const which of ["scene", "run", "faults", "colour", "twist", "train", "fourbar", "slot", "lift", "lid", "latch", "ratchet"] as const) {
   test(`the column lists every kind the server reports, a row an element: ${which}`, async ({ browser }) => {
     const id = ids[which];
     const q = `run=${encodeURIComponent(id)}`;
@@ -331,7 +345,8 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
     // rung W.7: and the pins and slots (`pins=1`), each only in a scene with one
     // rung X.7: and the screws and joint springs, each only in a scene with one
     // rung Y.8: and the contacts (`contacts=1`), in every answer (none or some)
-    const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1&couplings=1&pins=1&screws=1&joint_springs=1&contacts=1`)).json()) as Record<string, unknown>;
+    // rung Z.7: and the laws (`laws=1`), in every answer (none or some)
+    const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1&couplings=1&pins=1&screws=1&joint_springs=1&contacts=1&laws=1`)).json()) as Record<string, unknown>;
     const kinds = kindsOf([run, nodes]);
     expect(kinds.has("couplings"), `${which}: the answers report the couplings (none or some)`).toBe(true);
     if (which === "train") expect(kinds.get("couplings"), "the train's couplings").toEqual(JSON.parse(fs.readFileSync(TRAIN, "utf8")).tendons.couplings.map((c: { name: string }) => c.name));
@@ -341,16 +356,20 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
     if (which === "lift") expect(kinds.get("screws"), "the lead screw, named by its body").toEqual(["Nut"]);
     if (which === "lid") expect(kinds.get("joint_springs"), "the lid's torsion spring").toEqual(JSON.parse(fs.readFileSync(LID, "utf8")).tendons.springs.map((x: { name: string }) => x.name));
     expect(kinds.has("screws"), `${which}: screws reported only in a scene with one`).toBe(which === "lift");
-    expect(kinds.has("joint_springs"), `${which}: joint springs reported only in a scene with one`).toBe(which === "lid");
+    // rung Z.7: the ratchet's pawl held down by a spring on its hinge
+    expect(kinds.has("joint_springs"), `${which}: joint springs reported only in a scene with one`).toBe(which === "lid" || which === "ratchet");
     expect(kinds.has("twists"), `${which}: the answers report the twisted segments (none or some)`).toBe(true);
     // rung Y.8: an empty list where the scene has no contact, so an empty
     // Contacts section (count 0) as the column draws it, checked below
     expect(kinds.has("contacts"), `${which}: the answers report the contacts (none or some)`).toBe(true);
     expect(kinds.get("contacts"), `${which}: the scene's contacts`).toEqual(which === "latch" ? JSON.parse(fs.readFileSync(LATCH, "utf8")).scenario.contacts.map((x: { name: string }) => x.name) : []);
+    // rung Z.7: likewise the laws, an empty Laws section where none
+    expect(kinds.has("laws"), `${which}: the answers report the laws (none or some)`).toBe(true);
+    expect(kinds.get("laws"), `${which}: the scene's laws`).toEqual(which === "ratchet" ? JSON.parse(fs.readFileSync(RATCHET, "utf8")).tendons.laws.map((x: { name: string }) => x.name) : []);
     if (which === "twist") expect(kinds.get("twists"), "the stroke's twisted segment").toEqual(["sleeve:0"]);
     // the derivation finds something: the summary's bodies at least
     expect(kinds.get("bodies")?.length, "the bodies the summary reports").toBeGreaterThan(0);
-    if (which !== "faults" && which !== "twist" && which !== "train" && which !== "fourbar" && which !== "slot" && which !== "lift" && which !== "lid" && which !== "latch") expect(kinds.get("springs")?.length, "the fixture's springs").toBeGreaterThan(0);
+    if (which !== "faults" && which !== "twist" && which !== "train" && which !== "fourbar" && which !== "slot" && which !== "lift" && which !== "lid" && which !== "latch" && which !== "ratchet") expect(kinds.get("springs")?.length, "the fixture's springs").toBeGreaterThan(0);
     const p = await Page.make(browser);
     await p.open(id);
     const column = await p.column();
@@ -406,6 +425,9 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
       // rung Y.8: a contact on the ramp at its normal force (it has no colour
       // of its own), scene or run
       contactList: ((nodes.contacts as unknown[]) ?? []).map(() => ({ colour: null, source: "normal" })),
+      // rung Z.7: a law on the ramp at its force in a run, in the theme's
+      // coupling colour in a scene alone (it has no colour of its own)
+      lawList: ((nodes.laws as unknown[]) ?? []).map((): ColourUse => (!alone ? { colour: null, source: "force" } : { colour: pal.coupling, source: "viewer" })),
     };
     const rows = (await p.ev<any>("window.__involve.colours()")).rows as Record<string, { colour: string; source: string; words: string; name: string }[]>;
     for (const [list, uses] of Object.entries(want)) {
@@ -994,6 +1016,98 @@ for (const [w, h] of [
       await p.shot(`contact-chosen-${w}-${name}`);
     }
     console.log(`${w} x ${h}: the latch's contact at frame ${mid} of ${latchFrames}, its mark at ${c0!.map((v) => v.toFixed(5)).join(", ")} m; its row "${await p.page.getAttribute(`${krow(0)} .component-name`, "title")}"`);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+    await p.close();
+  });
+}
+
+// ---- the laws' rows (rung Z.7, 1.16.0) ---------------------------------------
+//
+// A law's row, as a contact's: its title says what it bounds; its box shows
+// and hides its drawn profile and point (not drawn, not picked, counted on
+// the card); the pointer on its row marks it, and the pointer on its
+// follower's point marks its row; a click on its name chooses it.  On the
+// ladder's ratchet at a third of its run (its pawl riding a tooth), at 1400
+// x 900 and 360 x 740, screenshots in both themes.
+type LawsDrawn = { laws: { name: string; lines: number[][][] | null; point: number[] | null; colour: string | null }[]; marked: number | null; visible: boolean[]; rows: string[] };
+const lawsNow = (p: Page): Promise<LawsDrawn> => p.ev("window.__involve.laws()");
+const lrow = (k: number): string => `#lawList .component-item:nth-child(${k + 1})`;
+
+for (const [w, h] of [
+  [1400, 900],
+  [360, 740],
+] as const) {
+  test(`a law's row shows and hides it, and its hover marks its profile and its point's its row, ${w} x ${h}`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    const scene = JSON.parse(fs.readFileSync(RATCHET, "utf8"));
+    const at3 = Math.round((scene.scenario.duration * scene.scenario.output_rate) / 3);
+    await p.open(ids.ratchet, at3);
+    const d0 = await lawsNow(p);
+    const names = d0.laws.map((x) => x.name);
+    expect(names).toEqual(scene.tendons.laws.map((x: { name: string }) => x.name));
+    expect(d0.rows.length, "a row a law").toBe(names.length);
+    expect(await p.page.locator("#lawCount").textContent()).toBe(String(names.length));
+    const pt = d0.laws[0]!.point;
+    expect(pt, "the law drawn: its follower's point").not.toBeNull();
+    await p.ev(`window.__involve.focus(${pt!.join(", ")}, ${w < 600 ? 0.2 : 0.12})`);
+    const card = (): Promise<string> => p.ev("document.getElementById('info').textContent");
+    expect(await card()).toContain(`Laws: ${names.length}`);
+    await p.shot(`laws-${w}`);
+    for (const [k, name] of names.entries()) {
+      const l = scene.tendons.laws[k];
+      const title = await p.page.getAttribute(`${lrow(k)} .component-name`, "title");
+      expect(title, `${name}'s row title`).toMatch(new RegExp(`^${name}: ${l.body_b} ${l.sense} f\\(${l.body_a}\\)`));
+      const plain = await p.ev<string>(`getComputedStyle(document.querySelector(${JSON.stringify(lrow(k))})).backgroundColor`);
+      await p.page.hover(lrow(k));
+      await expect.poll(async () => (await lawsNow(p)).marked, { message: `${name}: its row pointed at marks it` }).toBe(k);
+      const m = await lawsNow(p);
+      expect(m.rows[k]).toContain("hovered");
+      expect(m.rows.filter((r) => r.includes("hovered")).length).toBe(1);
+      expect(m.laws[k]!.colour, `${name}: drawn in its mark colour`).not.toBe(d0.laws[k]!.colour);
+      expect(await p.ev<string>(`getComputedStyle(document.querySelector(${JSON.stringify(lrow(k))})).backgroundColor`), `${name}: its row drawn marked`).not.toBe(plain);
+      await p.shot(`law-row-hover-${w}-${name}`);
+      // its box hides it: not drawn, not picked, counted; and shows it again
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${m.laws[k]!.point!.join(", ")})`);
+      await p.page.click(`${lrow(k)} input[type=checkbox]`);
+      const hidden = await lawsNow(p);
+      expect(hidden.visible, `${name} hidden`).toEqual(names.map((_, j) => j !== k));
+      expect(hidden.laws[k]!.lines, `${name}: not drawn while hidden`).toBeNull();
+      expect(await card()).toContain(`Laws: ${names.length} (${names.length - 1} of ${names.length} shown)`);
+      if (w === 1400) {
+        const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+        expect(pick.law, `${name}: not picked while hidden`).not.toBe(k);
+        await p.shot(`law-hidden-${w}-${name}`);
+      }
+      await p.page.click(`${lrow(k)} input[type=checkbox]`);
+      expect((await lawsNow(p)).visible[k]).toBe(true);
+      expect((await lawsNow(p)).laws[k]!.point).toEqual(m.laws[k]!.point);
+      await p.page.mouse.move(2, h - 2);
+      await expect.poll(async () => (await lawsNow(p)).marked, { message: `${name}: the pointer off its row` }).toBeNull();
+    }
+    // the other way: the pointer on its follower's point marks its row (at
+    // 360 px the column, which covers the view, closed first)
+    if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
+    for (const [k, name] of names.entries()) {
+      const d = await lawsNow(p);
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${d.laws[k]!.point!.join(", ")})`);
+      await p.page.mouse.move(at.x, at.y);
+      await expect.poll(async () => (await lawsNow(p)).marked, { message: `${name}: the pointer on its point marks it` }).toBe(k);
+      const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+      expect(pick.law, `${name} under the pointer`).toBe(k);
+      expect(pick.chooses, `${name}: a click chooses it`).toEqual({ kind: "law", index: k });
+      expect((await lawsNow(p)).rows[k], `${name}: its row marked from the view`).toContain("hovered");
+      await p.shot(`law-view-hover-${w}-${name}`);
+    }
+    if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
+    await p.page.mouse.move(2, h - 2);
+    await expect.poll(async () => (await lawsNow(p)).marked).toBeNull();
+    // a click on its row's name chooses it
+    for (const [k, name] of names.entries()) {
+      await p.page.click(`${lrow(k)} .component-name`);
+      await expect.poll(async () => (await p.ev<any>("window.__involve.selection()")).key, { message: `${name} chosen from its row` }).toBe(`law:${k}`);
+      await p.shot(`law-chosen-${w}-${name}`);
+    }
+    console.log(`${w} x ${h}: the ratchet's law at frame ${at3}, its follower's point at ${pt!.map((v) => v.toFixed(5)).join(", ")} m; its row "${await p.page.getAttribute(`${lrow(0)} .component-name`, "title")}"`);
     expect(p.errors, p.errors.join("\n")).toEqual([]);
     await p.close();
   });
