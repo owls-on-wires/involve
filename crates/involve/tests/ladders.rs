@@ -396,7 +396,9 @@ const CASES: &[&dyn Case] = &[
     &CamLiftoff,
     &RatchetHold,
     &RatchetClicks,
-    &LawWedge,
+    &LawWedge("law_wedge"),
+    // rung Z.3: the wedge without friction, law_wedge's mu = 0 quantity
+    &LawWedge("law_wedge_smooth"),
     &BeltRatio,
     &BeltSlip,
     // rung Q.7 (1.11.0): joint reactions' two (the chain running, its read waiting for
@@ -4862,9 +4864,10 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "cam_liftoff",
             "ratchet_hold",
             "ratchet_clicks",
-            "law_wedge"
+            "law_wedge",
+            "law_wedge_smooth"
         ],
-        "the law's five cases"
+        "the law's six cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own)"
     );
     for c in laws {
         let scene = read_json(&folder(c.name()).join("scene.json"));
@@ -13450,8 +13453,10 @@ impl Case for ContactSnap {
 //
 // Until rung Z.2 `tendons` refused the field by name (`tendons.laws: expected one of tendons
 // section's fields: ...`, exit 65); since Z.2 the reader takes it and the model refuses a law by
-// name (`tendons.laws: expected no law: ...`, exit 65): that refusal is what `RED` expects of
-// each case below, until rung Z.3 runs a law.
+// name (`tendons.laws: expected no law: ...`, exit 65), which `RED` expected of each case below
+// until rung Z.3 ran the frictionless law: since then cam_lift, ratchet_hold and law_wedge_smooth
+// run green, cam_liftoff and ratchet_clicks run and wait for the law's gap column (Z.4's), and
+// law_wedge is refused at its `.mu` until the law's friction row (Z.4).
 
 /// A law as goal-v1.16.0 writes it (the section's head), with its spline's
 /// moments when it has one.
@@ -13786,13 +13791,18 @@ fn whole_steps(scene: &Json, h: f64) {
 }
 
 /// The law's column `array` (`law_force`, `law_reaction`, `law_gap`) of the law named `law`.
+/// An array the run does not write fails naming it as Q.7's `RED` rows read it (rung Z.3: the
+/// force and the reaction run since Z.3, the gap is item 4's, Z.4's).
 fn law_col(out: &Out, array: &str, law: &str) -> Vec<f64> {
-    out.run.a(array).col(out.run.idx("laws", law))
+    let Some(a) = out.run.arrays.get(array) else {
+        panic!("tendon.npz has no {array}")
+    };
+    a.col(out.run.idx("laws", law))
 }
 
 // tendons.laws[] = {"name": "profile", "body_a": "Cam", "body_b": "Follower", "sense": ">=",
-// "interp": "spline", "point": the follower's foot, "profile": [[th_i, y_i], ...]}; refused today
-// naming tendons.laws (RED).
+// "interp": "spline", "point": the follower's foot, "profile": [[th_i, y_i], ...]}; runs since
+// rung Z.3 (off RED).
 /// Q.0's row 31 (rung Q.6; rung Z.1 in goal-v1.16.0's fields on Z.0-derive's
 /// section 6.1), "a cam and follower": `Cam`, a driven hinge turned through
 /// its rise at the constant rate w its table gives, lifts `Follower`, a
@@ -13820,8 +13830,8 @@ fn law_col(out: &Out, array: &str, law: &str) -> Vec<f64> {
 /// |C| h above 100 `newton_tol` (a first-order error the solve's tolerance
 /// does not hide), the step dividing the frame interval, and the follower
 /// on its cam everywhere: k (min f + y0) + m g above m max(-f'') w^2 (Z.0:
-/// 2.4905 N against 4.65e-3 N).  Convergence.  Red until the law runs
-/// (`RED`).
+/// 2.4905 N against 4.65e-3 N).  Convergence.  Green since rung Z.3 ran
+/// the law (red on `RED` from Z.1).
 struct CamLift;
 
 /// [`CamLift`]'s setting: the law, the cam's rate, the follower's (m, k,
@@ -14048,7 +14058,7 @@ const JUST: f64 = 0.05;
 
 // tendons.laws[] = [{"name": "slow", "body_a": "CamSlow", "body_b": "Slow", ...}, {"name": "fast",
 // "body_a": "CamFast", "body_b": "Fast", ...}], the one rise-and-return profile twice, each a
-// natural spline; refused today naming tendons.laws (RED).
+// natural spline; runs since rung Z.3, its read waiting for law_gap (RED).
 /// Q.0's row 32 (rung Q.6; rung Z.1 on Z.0-derive's section 6.2), "the
 /// speed at which the follower jumps off the cam": two pairs, each a cam (a
 /// driven hinge at a constant rate w) lifting a follower (a slide up, m)
@@ -14080,7 +14090,8 @@ const JUST: f64 = 0.05;
 /// Each cam's table reaches th* on a frame and the step divides the frame
 /// interval (asserted).  Static, a threshold.  Tolerances: `newton_tol` on a
 /// force, carried onto w* through its read, `newton_tol` w* / (2 m (-M*)
-/// `w_s`^2).  Red until the law runs (`RED`).
+/// `w_s`^2).  Red until the law's gap is written (`RED`, rung Z.3: the
+/// law runs, and the read fails naming `law_gap`, item 4's column).
 struct CamLiftoff;
 
 impl CamLiftoff {
@@ -14367,7 +14378,7 @@ fn wheel_load(scene: &Json, wheel: &str) -> (f64, f64) {
 
 // tendons.laws[] = [{"name": "hold", "body_a": "WheelHold", "body_b": "PawlHold", "sense": ">=",
 // "period": 2 pi / z, "point": the pawl's tip, "profile": one tooth from its foot}, the same for
-// "slip"]; refused today naming tendons.laws (RED).
+// "slip"]; runs since rung Z.3 (off RED).
 /// Q.0's row 33 (rung Q.6; rung Z.1 on Z.0-derive's section 6.3), "a
 /// ratchet and pawl holding a load": two pairs on one tooth ([`Ratchet`]),
 /// each a wheel (a hinge) whose load, ramped and then held, turns it
@@ -14390,7 +14401,8 @@ fn wheel_load(scene: &Json, wheel: &str) -> (f64, f64) {
 /// - **`WheelSlip` passes its face**: its travel back over the face's width
 ///   delta (1 when it does).
 ///
-/// Static, read at the run's end.  Red until the law runs (`RED`).
+/// Static, read at the run's end.  Green since rung Z.3 ran the law (its
+/// valley's two rows; red on `RED` from Z.1).
 struct RatchetHold;
 
 impl RatchetHold {
@@ -14498,7 +14510,7 @@ impl Case for RatchetHold {
 
 // tendons.laws[] = {"name": "pawl", "body_a": "Wheel", "body_b": "Pawl", "sense": ">=", "period":
 // 2 pi / z, "point": the pawl's tip, "profile": one tooth from its foot}, the wheel driven, the
-// pawl on its weight and a joint spring; refused today naming tendons.laws (RED).
+// pawl on its weight and a joint spring; runs since rung Z.3, its read waiting for law_gap (RED).
 /// Q.0's row 34 (rung Q.6; rung Z.1 on Z.0-derive's section 6.4), "the
 /// pawl's clicks as the wheel turns forward": `Wheel`, a driven hinge with
 /// z teeth ([`Ratchet`]) turned forward through n whole turns at a constant
@@ -14518,7 +14530,9 @@ impl Case for RatchetHold {
 /// I, so it is at the foot's level within `t_f` <= delta / w + sqrt(2 Delta
 /// / alpha) (Z.0's section 6.4), when the next back has risen at most `s_b`
 /// w sqrt(2 Delta / alpha), asserted under Delta / 2.  Static: counts,
-/// each held exactly (half a click).  Red until the law runs (`RED`).
+/// each held exactly (half a click).  Red until the law's gap is written
+/// (`RED`, rung Z.3: the law runs, and the read, the law's spells, fails
+/// naming `law_gap`, item 4's column).
 struct RatchetClicks;
 
 impl RatchetClicks {
@@ -14584,16 +14598,20 @@ impl Case for RatchetClicks {
             },
         ]
     }
+    /// A click is the law's close after it opened (Z.0's section 6.4: in events, a `law_close`
+    /// after a `law_open`), read from the law's gap: open above `solver.gap_hold`, closed at or
+    /// under it.  Rung Z.3 moved the read from Q.6's (the pawl's q through mid-tooth after a
+    /// quarter tooth above it) to the law's own spells, which item 4's gap column (Z.4) writes:
+    /// until then the case runs and its read fails naming `law_gap` (`RED`).
     fn read(&self, out: &Out) -> Vec<f64> {
         let (r, n, _) = Self::setting(&out.run.scene);
-        let (lo, hi) = r.law.range();
-        let mid = 0.5 * (lo + hi);
-        let (mut armed, mut clicks) = (false, 0.0);
-        for q in out.run.dof("q", &r.law.body_b) {
-            if q > mid + 0.25 * r.rise {
-                armed = true;
-            } else if armed && q < mid {
-                armed = false;
+        let hold = limit("gap_hold");
+        let (mut open, mut clicks) = (false, 0.0);
+        for g in law_col(out, "law_gap", &r.law.name) {
+            if g > hold {
+                open = true;
+            } else if open {
+                open = false;
                 clicks += 1.0;
             }
         }
@@ -14602,8 +14620,8 @@ impl Case for RatchetClicks {
 }
 
 // tendons.laws[] = {"name": "incline", "body_a": "Wedge", "body_b": "Follower", "sense": ">=",
-// "mu": mu, "point": the follower's foot, "profile": [[0, 0], [x, x tan(phi)]]}; refused today
-// naming tendons.laws (RED).
+// "mu": mu, "point": the follower's foot, "profile": [[0, 0], [x, x tan(phi)]]}; refused naming its
+// .mu until the law's friction row (RED, rung Z.3); law_wedge_smooth, without mu, runs.
 /// Rung Z.1's fifth case (Z.0-derive's section 6.5, M2), "a wedge pushed
 /// under a weighted follower": `Wedge`, a slide driven forward at a
 /// constant v, held, then back at a constant v; `Follower`, a slide
@@ -14630,8 +14648,15 @@ impl Case for RatchetClicks {
 /// left as it backs, lands within 2 f' v / a, a = P / m) inside its first
 /// half.  Static, step-free.  Tolerances: `newton_tol` (2 + tan(phi +
 /// atan(mu))), the follower's row and the drive's carried through the
-/// contact.  Red until the law runs (`RED`).
-struct LawWedge;
+/// contact.  Red until the law's friction runs (`RED`, its `.mu`, rung Z.3).
+///
+/// Rung Z.3: its mu = 0 quantity is a case of its own, `law_wedge_smooth`,
+/// the same scene without `mu` (the friction table has none for its
+/// bodies, which have no material), whose two reads are both P tan(phi):
+/// the frictionless law, which runs since Z.3.  One struct, two cases,
+/// each named by its folder; `law_wedge`'s law has friction (`mu` given),
+/// the other's not, which the derive asserts.
+struct LawWedge(&'static str);
 
 /// [`LawWedge`]'s setting: tan(phi), mu, P, the two reads' frames.
 struct WedgeSet {
@@ -14647,11 +14672,17 @@ impl LawWedge {
         clippy::many_single_char_names,
         reason = "the derivation's symbols, named as in Z.0-derive's sections 5 and 6"
     )]
-    fn setting(scene: &Json) -> WedgeSet {
+    fn setting(&self, scene: &Json) -> WedgeSet {
         let mut laws = Law::all(scene).into_iter();
         let (Some(law), None) = (laws.next(), laws.next()) else {
             panic!("one law, the incline's");
         };
+        assert_eq!(
+            law.mu.is_some(),
+            self.0 == "law_wedge",
+            "{}: the incline's mu given in law_wedge, and only there",
+            self.0
+        );
         assert!(
             !law.spline && law.period.is_none() && law.sense > 0.0 && law.rows.len() == 2,
             "the incline: one straight piece, the follower above it"
@@ -14684,7 +14715,9 @@ impl LawWedge {
         );
         assert!(p > 0.0, "{follower} pressed down onto the incline");
         let slope = law.at(0.0)[1];
-        let mu = law.mu.unwrap_or_else(|| panic!("the incline's mu"));
+        // the smooth case's mu: none given, and no material on either body (so no friction
+        // table's), asserted in the scene by `Scene::law_mu` at the run
+        let mu = law.mu.unwrap_or(0.0);
         let (phi, rho) = (slope.atan(), mu.atan());
         assert!(
             phi > rho && phi + rho < PI / 2.0,
@@ -14727,13 +14760,13 @@ impl LawWedge {
 
 impl Case for LawWedge {
     fn name(&self) -> &'static str {
-        "law_wedge"
+        self.0
     }
     fn tiers(&self) -> &'static [Tier] {
         &[Tier::Static]
     }
     fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
-        let s = Self::setting(scene);
+        let s = self.setting(scene);
         let tol = newton_tol_of(scene);
         let (phi, rho) = (s.slope.atan(), s.mu.atan());
         let up = (phi + rho).tan();
@@ -14756,7 +14789,7 @@ impl Case for LawWedge {
         ]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let s = Self::setting(&out.run.scene);
+        let s = self.setting(&out.run.scene);
         let r = law_col(out, "law_reaction", "incline");
         vec![-r[s.forward], -r[s.back]]
     }
@@ -16153,6 +16186,11 @@ const FLOOR_ULPS: f64 = 16.0;
 /// with none.
 const CATCHES: &[(&str, &str)] = &[
     (
+        "ratchet_hold",
+        "the slipping pawl over its face, struck by the next tooth's face under its tip as the \
+         wheel runs back, and landing at that tooth's foot (rung Z.3: a law's catch, `law_touch`)",
+    ),
+    (
         "friction_handover",
         "the slack chain coming taut on C as it coasts on its elastic (rung G.3: a cord's catch, \
          `cord_catches`)",
@@ -16238,6 +16276,16 @@ const CATCHES: &[(&str, &str)] = &[
 /// scene and fails a run with one that is not named here, and a run named
 /// here with none.
 const CORNERS: &[(&str, &str)] = &[
+    (
+        "cam_lift",
+        "the cam's angle table, from rest at its rate at t zero: the cam's jump, and the \
+         follower's by the natural spline's end slope, f'(0) w (rung Z.3; Z.0's section 5)",
+    ),
+    (
+        "law_wedge_smooth",
+        "the wedge's table, rows at 0, 1, 1.5 and 2.5 s: started, stopped and reversed, the \
+         follower thrown and landing within the step after each (rung Z.3)",
+    ),
     ("T1/drum_p0mm", T1_TABLE),
     ("T1/drum_p1.2mm", T1_TABLE),
     ("T1/step_drum_x0.5", T1_TABLE),
@@ -16825,6 +16873,7 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
     );
     let nb = arr(path(&run.scene, &["bodies"])).len();
     let [inn, st] = ["in", "start"].map(|c| ecol(run, c));
+    let laws = law_touch(run);
     let mut acc = 0.0;
     for i in 1..n {
         for (j, bodies) in stops.iter().enumerate() {
@@ -16847,6 +16896,28 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
                 }
             }
         }
+        // a law's catch (rung Z.3): its force from zero where its gap was open the frame before,
+        // the gap read from q through the table ([`law_touch`]); the bodies it reaches as a
+        // coupling's, and its bound the coupling's (a given cam or wedge may drive the catch, so
+        // the caught body's energy before it does not bound it: 1/2 m dv^2 <= m (v0^2 + v1^2))
+        for lt in &laws {
+            let (before, now) = (lt.force[i - 1].abs(), lt.force[i].abs());
+            if before <= 0.0 && now > 0.0 && lt.gap[i - 1] > hold {
+                let next = (i + 1).min(n - 1);
+                let sum =
+                    |e: &[f64], f: usize| lt.bodies.iter().map(|&b| e[f * nb + b]).sum::<f64>();
+                let had = sum(&kinetic, i - 1);
+                let now = sum(&kinetic, i).max(sum(&kinetic, next));
+                let gained = sum(&gain, i).max(0.0)
+                    + if next > i {
+                        sum(&gain, next).max(0.0)
+                    } else {
+                        0.0
+                    };
+                acc += 2.0 * (had + now) + gained;
+                times.push(run.t[i]);
+            }
+        }
         k[i] = acc.min((inn[i] + st[i]).max(0.0));
     }
     if CATCHES.iter().any(|(n, _)| *n == walked.name) {
@@ -16854,6 +16925,59 @@ fn catches(walked: &Walked) -> (Vec<f64>, Vec<f64>) {
         coupling_catches(walked, &kinetic, &gain, &mut k, &mut times);
     }
     (k, times)
+}
+
+/// One law of a run as the walk's catch detector reads it (rung Z.3):
+/// its force on b at every frame (tendon.npz's `law_force`), its gap
+/// there, `s (q_b - f(q_a))` from the two coordinates' `q` columns through
+/// the scene's table ([`Law::at`], wrapped), and the bodies a push between
+/// its two coordinates can move (the free joints in either body's chain,
+/// as a coupling's).
+struct LawTouch {
+    force: Vec<f64>,
+    gap: Vec<f64>,
+    bodies: Vec<usize>,
+}
+
+/// Each law of `run` ([`LawTouch`]), the scene's order (`meta.laws`'s);
+/// none for a run without `law_force` (rung Z.3: the gap's own column is
+/// Z.4's, so the walk computes it).
+fn law_touch(run: &Run) -> Vec<LawTouch> {
+    let Some(f) = run.arrays.get("law_force") else {
+        return Vec::new();
+    };
+    let (names, links) = links(&run.scene);
+    let of = |n: &str| names.iter().position(|x| x == n).unwrap();
+    let free = |j: &usize| matches!(links[*j].kind.as_str(), "slide" | "hinge");
+    let nb = names.len();
+    let laws = Law::all(&run.scene);
+    assert_eq!(
+        laws.len(),
+        f.cols,
+        "a law in the scene for each of law_force's columns"
+    );
+    laws.iter()
+        .enumerate()
+        .map(|(j, l)| {
+            let (qa, qb) = (run.dof("q", &l.body_a), run.dof("q", &l.body_b));
+            let joints: Vec<usize> = [of(&l.body_a), of(&l.body_b)]
+                .iter()
+                .flat_map(|&b| chain_of(&links, b))
+                .filter(free)
+                .collect();
+            LawTouch {
+                force: f.col(j),
+                gap: qa
+                    .iter()
+                    .zip(&qb)
+                    .map(|(a, b)| l.sense * (b - l.at(*a)[0]))
+                    .collect(),
+                bodies: (0..nb)
+                    .filter(|&y| chain_of(&links, y).iter().any(|j| joints.contains(j)))
+                    .collect(),
+            }
+        })
+        .collect()
 }
 
 /// A coupling's catches (rung U.3, the owner's ruling 3 (a)), for a run
@@ -18867,12 +18991,13 @@ const CAPABILITIES: [&str; 11] = [
 // (the snap-fit's) over four
 #[rustfmt::skip]
 const RED: &[(&str, &str, &str)] = &[
-    // the law's five (rung Z.1): the reader refused laws until Z.2, the model refuses them until Z.3
-    ("cam_lift", "a law between two coordinates", "tendons.laws"),
-    ("cam_liftoff", "a law between two coordinates", "tendons.laws"),
-    ("ratchet_hold", "a law between two coordinates", "tendons.laws"),
-    ("ratchet_clicks", "a law between two coordinates", "tendons.laws"),
-    ("law_wedge", "a law between two coordinates", "tendons.laws"),
+    // the law's (rung Z.1; rung Z.3 ran the frictionless law and took cam_lift and ratchet_hold off,
+    // and law_wedge's mu = 0 quantity as law_wedge_smooth): the wedge's friction refused at its .mu
+    // until Z.4's friction row (first: `a_wrong_red_row_fails_by_name` reads a refused case
+    // there), and two that run and wait for the law's gap column (Z.4's)
+    ("law_wedge", "a law between two coordinates", ".mu"),
+    ("cam_liftoff", "a law between two coordinates", "law_gap"),
+    ("ratchet_clicks", "a law between two coordinates", "law_gap"),
     ("belt_ratio", "the belt", ".closed"),
     ("belt_slip", "the belt", ".closed"),
     ("chain_reactions", "joint reactions", "reaction_force"),
@@ -19656,6 +19781,7 @@ fn a_law_s_profile_is_its_table_s_spline() {
         "ratchet_hold",
         "ratchet_clicks",
         "law_wedge",
+        "law_wedge_smooth",
     ] {
         let scene = read_json(&folder(name).join("scene.json"));
         for law in Law::all(&scene) {
@@ -19738,8 +19864,9 @@ fn a_law_s_profile_is_its_table_s_spline() {
     }
     assert_eq!(
         (seen, splines),
-        (7, 3),
-        "the seven laws of the five cases, three of them splines"
+        (8, 3),
+        "the eight laws of the six cases, three of them splines (rung Z.3: law_wedge_smooth's \
+         incline the eighth)"
     );
 }
 
@@ -19884,7 +20011,7 @@ fn a_wrong_red_row_fails_by_name() {
         CAPABILITIES.iter().all(|c| !c.contains(" and ")),
         "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
     );
-    let wrong: [((&'static str, &str, &str), &str); 18] = [
+    let wrong: [((&'static str, &str, &str), &str); 21] = [
         // (rung U.4) the coupling's cases left RED, so its first case was the closed loop's; (rung
         // W.3) the closed loop's left RED or wait for an output (RED's rows awaiting an output sit
         // with the joint reactions'), so it is the screw joint's, whose refusal names the kind:
@@ -19938,8 +20065,23 @@ fn a_wrong_red_row_fails_by_name() {
             ),
             "is not one of",
         ),
-        // (rung Q.6) a law's refusal does not name the belt's field
-        (("cam_lift", "the belt", ".closed"), "not 65 naming"),
+        // (rung Q.6) a law's refusal does not name the belt's field (rung Z.3: on the wedge's,
+        // refused at its .mu, cam_lift running)
+        (("law_wedge", "the belt", ".closed"), "not 65 naming"),
+        // (rung Z.3) the wedge's refusal is its friction's, at .mu, no longer the law's section;
+        // cam_liftoff's read waits for law_gap, not the force it reads first; and cam_lift runs
+        (
+            ("law_wedge", "a law between two coordinates", "tendons.laws"),
+            "not 65 naming",
+        ),
+        (
+            ("cam_liftoff", "a law between two coordinates", "law_force"),
+            "its read fails, but not naming",
+        ),
+        (
+            ("cam_lift", "a law between two coordinates", "tendons.laws"),
+            "runs (exit 0)",
+        ),
         // (rung Q.7) an output row: the chain runs, and its read fails naming reaction_force, not
         // another array, nor a part of the name
         (

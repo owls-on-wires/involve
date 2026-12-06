@@ -1,0 +1,452 @@
+//! A law between two joint coordinates (rung Z.3, 1.16.0; goal-v1.16.0's
+//! item 1, `.external` rung Z.0's derivation, sections 3 and 5): its table
+//! read between rows, wrapped by its period, and the two lines the step's
+//! two rows hold.
+//!
+//! The law is `g = s (q_b - f(q_a)) >= 0`, `s` its sense (+1 for `">="`,
+//! -1 for `"<="`), `f` the table `profile`: linear between its rows, or the
+//! cubic spline through them (natural, or periodic under a `period`), whose
+//! moments `M_i = f''(x_i)` are solved once here by Involve's own
+//! elimination (rule 6) and whose pieces are then evaluated in closed form.
+//! Past the ends of a table without a period, its end piece's tangent line
+//! is extended (Z.0 section 3).
+//!
+//! **The two rows** (Z.0's M4, the polyhedral reading of contact, Stewart
+//! and Trinkle's): at a convex knot of a linear table (a ratchet's foot, the
+//! bottom of a V; convex for the law's side, `s (f'_right - f'_left) > 0`)
+//! the feasible set `{s (q_b - max(L_l, L_r)) >= 0}` is two half-planes, and
+//! one row with one multiplier and one slope cannot hold a load there (the
+//! wheel's moment must lie between the two slopes' times the force).  So a
+//! law has two rows, assigned by the **parity of the piece's global index**
+//! (its index plus the table's piece count times the periodic wraps): the
+//! piece holding `q_a` gives its parity's row the table itself, and the
+//! other row the line of the neighbouring piece across the nearer of the
+//! piece's ends that is a convex knot (none: the row has no line, and its
+//! multiplier is zero).  Across a convex knot that line lies below the
+//! table on the whole of the current piece, so it engages only at the
+//! knot, where `max(L_l, L_r)` is the table; and because each line keeps its
+//! row whichever side of the knot an iterate lands on, Newton sees the two
+//! multipliers carried, not swapped (an assignment by "current" and
+//! "other" swaps them each time an iterate crosses the knot, the period-2
+//! cycle M4 names).  A spline is C^2: it has no convex knot and its second
+//! row never has a line.
+
+#![expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's symbols (Z.0-derive sections 3 and 5): x, y, f, s, n, w, g, a, b"
+)]
+
+use crate::Error;
+
+/// A law compiled for the step (rung Z.3): the table, its moments, its
+/// two coordinates and its sense.
+#[derive(Clone, Debug)]
+pub struct Law {
+    /// The scene's name.
+    pub name: String,
+    /// Body a's coordinate (its index in q): the cam, the wheel.
+    pub a: usize,
+    /// Body b's coordinate: the follower, the pawl.
+    pub b: usize,
+    /// The sense, s: +1 for `">="`, -1 for `"<="`.
+    pub s: f64,
+    /// The knots `x_i` (`q_a`), strictly increasing, two or more.
+    pub x: Vec<f64>,
+    /// The values `y_i` (f).
+    pub y: Vec<f64>,
+    /// The moments `M_i = f''(x_i)`: zero on a linear table; the spline's
+    /// (natural, or periodic with `M_n = M_0`).
+    pub m: Vec<f64>,
+    /// The period (the table's span, its ends equal), or none.
+    pub period: Option<f64>,
+    /// Whether the table is the spline through its rows.
+    pub spline: bool,
+}
+
+/// One row's line at an evaluation: the piece (its global index), its
+/// value and slope at `q_a`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Line {
+    /// The piece's global index: its index in the table plus the piece
+    /// count times the periodic wraps (0 for a table without a period; -1
+    /// below its first row and n past its last, the end pieces extended).
+    pub piece: i64,
+    /// The line's (or the table's) value at `q_a`: f.
+    pub f: f64,
+    /// Its slope there: f'.
+    pub fp: f64,
+    /// The table's f'' there (zero on a line, and on a linear table).
+    pub fpp: f64,
+}
+
+/// A law at `(q_a, q_b)`: the piece holding `q_a`, the table there, and
+/// the two rows' lines (by the parity of their pieces, [`Law`]'s module doc).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LawAt {
+    /// The table at `q_a`: the piece holding it, f, f', f''.
+    pub at: Line,
+    /// The law's gap, `s (q_b - f(q_a))`.
+    pub gap: f64,
+    /// Each row's line, the even piece's then the odd's: the table's
+    /// piece's at its parity, the neighbour across a convex knot (or none)
+    /// at the other.
+    pub rows: [Option<Line>; 2],
+}
+
+impl LawAt {
+    /// Row j's gap, `s (q_b - L_j(q_a))`, and its slope `f'_j` (None: no
+    /// line).
+    #[must_use]
+    pub fn row(&self, j: usize, s: f64, q_b: f64) -> Option<(f64, f64)> {
+        self.rows[j].map(|l| (s * (q_b - l.f), l.fp))
+    }
+}
+
+impl Law {
+    /// A law from its scene entry, its two coordinates given (rung Z.3):
+    /// the spline's moments solved once.
+    ///
+    /// # Errors
+    ///
+    /// A table the reader would refuse (fewer than two rows, `q_a` not
+    /// strictly increasing, an open periodic table), for a scene built in
+    /// code; each named at the law.
+    pub fn new(
+        l: &involve_scene::tendons::TendonLaw,
+        at: &str,
+        a: usize,
+        b: usize,
+    ) -> Result<Law, Error> {
+        let x: Vec<f64> = l.profile.iter().map(|r| r[0]).collect();
+        let y: Vec<f64> = l.profile.iter().map(|r| r[1]).collect();
+        let refuse = |why: &str| Err(Error::Scene(format!("{at}.profile: expected {why}")));
+        if x.len() < 2 {
+            return refuse("a table of two rows or more");
+        }
+        if !x.windows(2).all(|w| w[1] > w[0]) {
+            return refuse("q_a strictly increasing down the table");
+        }
+        let n = x.len() - 1;
+        if l.period.is_some() && (y[n] - y[0]).abs() > 0.0 {
+            return refuse("a periodic table that closes, its last row's f its first's");
+        }
+        let spline = l.interp == involve_scene::tendons::LawInterp::Spline;
+        let m = match (spline, l.period) {
+            (false, _) => vec![0.0; n + 1],
+            (true, None) => natural_moments(&x, &y),
+            (true, Some(_)) => periodic_moments(&x, &y),
+        };
+        Ok(Law {
+            name: l.name.clone(),
+            a,
+            b,
+            s: l.sense.sign(),
+            x,
+            y,
+            m,
+            // the span itself: the reader holds the period to it within a rounding, and the
+            // wrap must close the table exactly
+            period: l.period.map(|_| l.span()),
+            spline,
+        })
+    }
+
+    /// The table's piece count, n (its rows less one).
+    #[must_use]
+    pub fn pieces(&self) -> usize {
+        self.x.len() - 1
+    }
+
+    /// `q_a` wrapped into the table, and the wraps taken (0 without a
+    /// period): `x = q - w P` in `[x_0, x_0 + P)` but for the rounding of
+    /// the subtraction, which lands on the seam's other side by an ulp at
+    /// most (f and f' are continuous there, the table being closed).
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a wrap count from floor of a finite ratio; `as` saturates"
+    )]
+    pub fn wrap(&self, q: f64) -> (f64, i64) {
+        match self.period {
+            None => (q, 0),
+            Some(p) => {
+                let w = ((q - self.x[0]) / p).floor();
+                (q - w * p, w as i64)
+            }
+        }
+    }
+
+    /// The piece of the table holding the wrapped `x`: i with `x_i <= x <
+    /// x_{i+1}`, the last piece holding its own end; -1 below the first row
+    /// and n past the last, for a table without a period.
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "a piece index, under LAW_ROWS (1024)"
+    )]
+    pub fn local_piece(&self, x: f64) -> i64 {
+        let n = self.pieces();
+        if self.period.is_none() {
+            if x < self.x[0] {
+                return -1;
+            }
+            if x > self.x[n] {
+                return n as i64;
+            }
+        }
+        let k = self.x.partition_point(|&xi| xi <= x);
+        k.saturating_sub(1).min(n - 1) as i64
+    }
+
+    /// Piece i's polynomial at x (past its ends too: a linear piece's
+    /// line extended): f, f', f'' (Z.0 section 5).
+    #[must_use]
+    pub fn on(&self, i: usize, x: f64) -> (f64, f64, f64) {
+        let (x0, x1, y0, y1) = (self.x[i], self.x[i + 1], self.y[i], self.y[i + 1]);
+        let (m0, m1) = (self.m[i], self.m[i + 1]);
+        let d = x1 - x0;
+        let (a, b) = (x1 - x, x - x0);
+        let f = m0 * a * a * a / (6.0 * d)
+            + m1 * b * b * b / (6.0 * d)
+            + (y0 / d - m0 * d / 6.0) * a
+            + (y1 / d - m1 * d / 6.0) * b;
+        let fp =
+            -m0 * a * a / (2.0 * d) + m1 * b * b / (2.0 * d) + (y1 - y0) / d - (m1 - m0) * d / 6.0;
+        let fpp = (m0 * a + m1 * b) / d;
+        (f, fp, fpp)
+    }
+
+    /// The line of global piece `g` at `q_a` (unwrapped by its own wraps):
+    /// within the table, piece `g mod n`'s polynomial at `q - w P`; below
+    /// or past a table without a period, its end piece's tangent at the end
+    /// row, extended.
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_possible_wrap,
+        clippy::cast_precision_loss,
+        reason = "piece indices under LAW_ROWS and wrap counts, each exact in an f64"
+    )]
+    pub fn line(&self, g: i64, q: f64) -> Line {
+        let n = self.pieces() as i64;
+        let piece = g;
+        match self.period {
+            Some(p) => {
+                let (i, w) = (g.rem_euclid(n), g.div_euclid(n));
+                let (f, fp, fpp) = self.on(i as usize, q - w as f64 * p);
+                Line { piece, f, fp, fpp }
+            }
+            None if g < 0 || g >= n => {
+                let (i, k) = if g < 0 { (0, 0) } else { (n - 1, n) };
+                let xk = self.x[k as usize];
+                let (f, fp, _) = self.on(i as usize, xk);
+                Line {
+                    piece,
+                    f: f + fp * (q - xk),
+                    fp,
+                    fpp: 0.0,
+                }
+            }
+            None => {
+                let (f, fp, fpp) = self.on(g as usize, q);
+                Line { piece, f, fp, fpp }
+            }
+        }
+    }
+
+    /// Whether the knot between global pieces `g - 1` and `g` is convex for
+    /// the law's side: a linear table's corner where `s (f'_right -
+    /// f'_left) > 0`, both pieces the table's (a table without a period
+    /// has no knot at its ends).  A spline has none (it is C^1).
+    #[must_use]
+    #[expect(clippy::cast_possible_wrap, reason = "a piece count under LAW_ROWS")]
+    pub fn convex(&self, g: i64) -> bool {
+        let n = self.pieces() as i64;
+        if self.spline || (self.period.is_none() && (g <= 0 || g >= n)) {
+            return false;
+        }
+        let (l, r) = (self.slope(g - 1), self.slope(g));
+        self.s * (r - l) > 0.0
+    }
+
+    /// Whether the knot between global pieces `g - 1` and `g` is a crest
+    /// for the law's side: a linear table's corner where `s (f'_right -
+    /// f'_left) < 0`, the follower's side of it a convex region's outside
+    /// (a ratchet tooth's tip, a polyline cam's corner), which a chord
+    /// between two points on the follower's side can pass below.
+    #[must_use]
+    #[expect(clippy::cast_possible_wrap, reason = "a piece count under LAW_ROWS")]
+    pub fn concave(&self, g: i64) -> bool {
+        let n = self.pieces() as i64;
+        if self.spline || (self.period.is_none() && (g <= 0 || g >= n)) {
+            return false;
+        }
+        self.s * (self.slope(g) - self.slope(g - 1)) < 0.0
+    }
+
+    /// A linear table's global piece's slope, its chord's.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        reason = "piece indices under LAW_ROWS"
+    )]
+    fn slope(&self, g: i64) -> f64 {
+        let i = g.rem_euclid(self.pieces() as i64) as usize;
+        (self.y[i + 1] - self.y[i]) / (self.x[i + 1] - self.x[i])
+    }
+
+    /// The law at `(q_a, q_b)` ([`LawAt`]).
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_wrap,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "piece indices under LAW_ROWS and wrap counts"
+    )]
+    pub fn at(&self, qa: f64, qb: f64) -> LawAt {
+        let n = self.pieces() as i64;
+        let (x, w) = self.wrap(qa);
+        let g = self.local_piece(x) + n * w;
+        let at = self.line(g, qa);
+        // the neighbour across the nearer convex end of the piece (none on a spline)
+        let other = if self.spline {
+            None
+        } else {
+            let (lo, hi) = (self.convex(g), self.convex(g + 1));
+            // the piece's own index in the table (a table without a period: its end piece's
+            // past either end)
+            let i = if self.period.is_some() {
+                g.rem_euclid(n)
+            } else {
+                g.clamp(0, n - 1)
+            } as usize;
+            let near_lo = (x - self.x[i]).abs() <= (self.x[i + 1] - x).abs();
+            match (lo, hi) {
+                (true, true) if near_lo => Some(g - 1),
+                (true | false, true) => Some(g + 1),
+                (true, false) => Some(g - 1),
+                (false, false) => None,
+            }
+        };
+        let mut rows = [None, None];
+        let parity = |g: i64| g.rem_euclid(2) as usize;
+        rows[parity(g)] = Some(at);
+        if let Some(o) = other {
+            rows[parity(o)] = Some(self.line(o, qa));
+        }
+        LawAt {
+            at,
+            gap: self.s * (qb - at.f),
+            rows,
+        }
+    }
+}
+
+/// A natural cubic spline's moments through `(x, y)` (Z.0 section 5): `M_0
+/// = M_n = 0` and, at each interior knot, `h_{i-1} M_{i-1} + 2 (h_{i-1} +
+/// h_i) M_i + h_i M_{i+1} = 6 (s_i - s_{i-1})`, `s_i` piece i's chord
+/// slope; tridiagonal and diagonally dominant, so the elimination down and
+/// back needs no pivoting.  Two rows: a line, every moment zero.
+#[must_use]
+pub fn natural_moments(x: &[f64], y: &[f64]) -> Vec<f64> {
+    let n = x.len() - 1;
+    let w: Vec<f64> = x.windows(2).map(|p| p[1] - p[0]).collect();
+    let s: Vec<f64> = (0..n).map(|i| (y[i + 1] - y[i]) / w[i]).collect();
+    let mut m = vec![0.0; n + 1];
+    if n < 2 {
+        return m;
+    }
+    // the interior unknowns M_1..M_{n-1}: sub w[i-1], diagonal 2 (w[i-1] + w[i]), super w[i]
+    let sub: Vec<f64> = (1..n).map(|i| w[i - 1]).collect();
+    let diag: Vec<f64> = (1..n).map(|i| 2.0 * (w[i - 1] + w[i])).collect();
+    let sup: Vec<f64> = (1..n).map(|i| w[i]).collect();
+    let rhs: Vec<f64> = (1..n).map(|i| 6.0 * (s[i] - s[i - 1])).collect();
+    let inner = thomas(&sub, &diag, &sup, &rhs);
+    m[1..n].copy_from_slice(&inner);
+    m
+}
+
+/// A periodic cubic spline's moments through a closed table `(x, y)`, `y_n
+/// = y_0` (Z.0 section 5): the interior equations at every knot i = 0..n-1,
+/// indices mod n (`h_{-1} = h_{n-1}`), a cyclic tridiagonal system that is
+/// diagonally dominant; `M_n = M_0`.  Solved by Sherman and Morrison over
+/// `thomas` (the corners as one rank-one update: Press et al., *Numerical
+/// Recipes*, section 2.7), and directly for one or two pieces, where the
+/// corners fall on the band.
+#[must_use]
+pub fn periodic_moments(x: &[f64], y: &[f64]) -> Vec<f64> {
+    let n = x.len() - 1;
+    let w: Vec<f64> = x.windows(2).map(|p| p[1] - p[0]).collect();
+    let s: Vec<f64> = (0..n).map(|i| (y[i + 1] - y[i]) / w[i]).collect();
+    let prev = |i: usize| (i + n - 1) % n;
+    let rhs: Vec<f64> = (0..n).map(|i| 6.0 * (s[i] - s[prev(i)])).collect();
+    let diag: Vec<f64> = (0..n).map(|i| 2.0 * (w[prev(i)] + w[i])).collect();
+    let mut m = vec![0.0; n + 1];
+    match n {
+        // one piece of a closed table is a constant: f'' = 0
+        1 => {}
+        // two pieces: M_0 (2 (w1 + w0)) + M_1 (w1 + w0) = r_0, M_0 (w0 + w1) + M_1 (2 (w0 + w1)) =
+        // r_1, the corners on the band
+        2 => {
+            let (a, b) = (diag[0], w[0] + w[1]);
+            let (c, d) = (w[0] + w[1], diag[1]);
+            let det = a * d - b * c;
+            m[0] = (rhs[0] * d - b * rhs[1]) / det;
+            m[1] = (a * rhs[1] - c * rhs[0]) / det;
+        }
+        _ => {
+            // row i: w[i-1] M_{i-1} + diag[i] M_i + w[i] M_{i+1}; the corners: row 0's M_{n-1}
+            // (w[n-1]) and row n-1's M_0 (w[n-1])
+            let corner = w[n - 1];
+            let gamma = -diag[0];
+            let mut d = diag.clone();
+            d[0] -= gamma;
+            d[n - 1] -= corner * corner / gamma;
+            let sub: Vec<f64> = (1..n).map(|i| w[i - 1]).collect();
+            let sup: Vec<f64> = (0..n - 1).map(|i| w[i]).collect();
+            let mut below = vec![0.0];
+            below.extend_from_slice(&sub);
+            let mut above = sup;
+            above.push(0.0);
+            let xs = thomas(&below, &d, &above, &rhs);
+            let mut u = vec![0.0; n];
+            u[0] = gamma;
+            u[n - 1] = corner;
+            let z = thomas(&below, &d, &above, &u);
+            // v = (1, 0, ..., 0, corner / gamma)
+            let fact =
+                (xs[0] + corner * xs[n - 1] / gamma) / (1.0 + z[0] + corner * z[n - 1] / gamma);
+            for i in 0..n {
+                m[i] = xs[i] - fact * z[i];
+            }
+        }
+    }
+    m[n] = m[0];
+    m
+}
+
+/// A tridiagonal system's solution by elimination down and back (Thomas):
+/// row i is `sub[i] u_{i-1} + diag[i] u_i + sup[i] u_{i+1} = rhs[i]`,
+/// `sub[0]` and `sup[n-1]` unread.  No pivoting: every system here is
+/// diagonally dominant.
+fn thomas(sub: &[f64], diag: &[f64], sup: &[f64], rhs: &[f64]) -> Vec<f64> {
+    let n = diag.len();
+    let (mut c, mut r) = (vec![0.0; n], vec![0.0; n]);
+    for i in 0..n {
+        let (below_c, below_r) = if i == 0 {
+            (0.0, 0.0)
+        } else {
+            (c[i - 1], r[i - 1])
+        };
+        let lo = if i == 0 { 0.0 } else { sub[i] };
+        let piv = diag[i] - lo * below_c;
+        c[i] = if i + 1 < n { sup[i] / piv } else { 0.0 };
+        r[i] = (rhs[i] - lo * below_r) / piv;
+    }
+    let mut u = vec![0.0; n];
+    for i in (0..n).rev() {
+        u[i] = r[i] - if i + 1 < n { c[i] * u[i + 1] } else { 0.0 };
+    }
+    u
+}

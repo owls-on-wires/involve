@@ -184,6 +184,15 @@ pub fn estimate(p: &Prepared) -> Estimate {
             + block(cf.friction.capacity() * 8)
             + block(cf.point.capacity() * 8);
     }
+    // the laws' frames (rung Z.3, `Run::laws`), only where the model has one
+    let mut law_width = 0;
+    if involve_tendon::run::has_law(sol) {
+        let lf = involve_tendon::run::law_frame(sol);
+        law_width = lf.force.len();
+        tendon_frame += std::mem::size_of::<involve_tendon::run::LawFrame>()
+            + block(lf.force.capacity() * 8)
+            + block(lf.reaction.capacity() * 8);
+    }
     // the largest array written: a trajectory field over every frame (the
     // route points, x and reaction: 3 numbers a point) or a tendon field
     let widest = [tf.x.len() * 3, tf.q_body.len() * 4]
@@ -196,6 +205,7 @@ pub fn estimate(p: &Prepared) -> Estimate {
             screw_width,
             jspring_width,
             contact_width,
+            law_width,
         ])
         .max()
         .unwrap_or(0);

@@ -81,11 +81,12 @@ each hinge carries, which is what its row asks.
 | a latch hook catching a bar: it holds the bar's pull with no effort, and takes a torque to open | none | `contact_latch` | runs |
 | a detent: a spring-loaded nose in a V notch, and the push that clicks it out | none | `contact_detent` | runs |
 | a snap-fit: a printed hook flexing over a lip, the force to push it in and to pull it out | none | `contact_snap` | runs |
-| a cam and follower: the lift its profile gives the follower as the cam turns | a law between two coordinates | `cam_lift` | waits for a law between two coordinates |
+| a cam and follower: the lift its profile gives the follower as the cam turns | none | `cam_lift` | runs |
 | the speed at which the follower jumps off its cam, against its return spring | a law between two coordinates | `cam_liftoff` | waits for a law between two coordinates |
-| a ratchet and pawl holding a load from running back | a law between two coordinates | `ratchet_hold` | waits for a law between two coordinates |
+| a ratchet and pawl holding a load from running back | none | `ratchet_hold` | runs |
 | the pawl's clicks as the ratchet wheel turns forward, one a tooth | a law between two coordinates | `ratchet_clicks` | waits for a law between two coordinates |
 | a wedge pushed under a pressed follower: the push it takes to lift the follower against the incline's friction, and to hold it as it comes back down | a law between two coordinates | `law_wedge` | waits for a law between two coordinates |
+| the same wedge without friction: the push it takes, the same forward and back | none | `law_wedge_smooth` | runs |
 | a belt over two pulleys: how much slower the large one turns | the belt | `belt_ratio` | waits for the belt |
 | the torque at which a belt slips on its pulley | the belt | `belt_slip` | waits for the belt |
 | a two-link arm held level: the force each of its hinges carries | joint reactions | `chain_reactions` | waits for joint reactions |

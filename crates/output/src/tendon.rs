@@ -152,6 +152,15 @@ pub const CONTACT_FIELDS: [&str; 4] = [
     "contact_point",
 ];
 
+/// The laws' arrays (rung Z.3, 1.16.0; goal-v1.16.0's item 1, the force
+/// the cases read pulled forward from item 4), after [`CONTACT_FIELDS`],
+/// written only when the run has a law: each law's generalised force on
+/// body b's coordinate (`Q_b = s (l_0 + l_1)`, b's unit, N or N m) and on
+/// body a's (`Q_a`, the reaction through the table's slope, a's unit), F x
+/// laws, the scene's order (`meta.laws`, each its `name`;
+/// `involve_tendon::run::law_frame`).  Its gap is item 4's.
+pub const LAW_FIELDS: [&str; 2] = ["law_force", "law_reaction"];
+
 /// Writes one array a frame's row of `rows` gives (`row(frame, k)`), F x
 /// its width, under `k` (rung X.5: the screws' and the joint springs'
 /// blocks).
@@ -206,6 +215,10 @@ fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Re
         add_rows(z, CONTACT_FIELDS[1], &run.contacts, |f| &f.gap)?;
         add_blocks(z, CONTACT_FIELDS[2], &run.contacts, 3, |f| &f.friction)?;
         add_blocks(z, CONTACT_FIELDS[3], &run.contacts, 3, |f| &f.point)?;
+    }
+    if !run.laws.is_empty() {
+        add_rows(z, LAW_FIELDS[0], &run.laws, |f| &f.force)?;
+        add_rows(z, LAW_FIELDS[1], &run.laws, |f| &f.reaction)?;
     }
     Ok(())
 }

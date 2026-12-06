@@ -1074,12 +1074,16 @@ fn springs_leave_every_scene_before_them_byte_identical() {
     // E.2), the folders named spring_*, and drawer_slide; a case that brings a spring later is
     // added here in the commit that turns it green: rung Y.4's contact_detent, its plunger's
     // spring between points (contact_snap's springs are on joints, typed apart from these as
-    // the torsion cases' are)
+    // the torsion cases' are); rung Z.3's cam_lift, its follower's return spring
     let want: std::collections::BTreeSet<String> = ladders
         .iter()
         .map(|p| case_of(p))
         .filter(|n| n.starts_with("spring_"))
-        .chain(["drawer_slide".to_string(), "contact_detent".to_string()])
+        .chain([
+            "drawer_slide".to_string(),
+            "contact_detent".to_string(),
+            "cam_lift".to_string(),
+        ])
         .collect();
     assert_eq!(sprung, want, "the ladder scenes with a spring");
 }
@@ -3420,10 +3424,11 @@ fn a_law_raises_the_version_written() {
             "cam_lift",
             "cam_liftoff",
             "law_wedge",
+            "law_wedge_smooth",
             "ratchet_clicks",
             "ratchet_hold"
         ],
-        "rung Z.1's five"
+        "rung Z.1's five and rung Z.3's law_wedge_smooth (law_wedge's mu = 0 quantity)"
     );
     for name in &cases {
         let d = ladder_doc(name);

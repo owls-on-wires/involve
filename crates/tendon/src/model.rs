@@ -1067,24 +1067,47 @@ fn arc_of(
     ))
 }
 
-/// Rung Z.2 (1.16.0): the scene reads `tendons.laws[]`, and the model
-/// refuses a scene with a law by name until the step has its rows (rung
-/// Z.3): a run of it would otherwise let a follower fall through its cam,
+/// The scene's laws compiled for the step (rung Z.3, 1.16.0; goal-v1.16.0's
+/// item 1): each its two bodies' coordinates and its table
+/// ([`crate::law::Law`]), the spline's moments solved once.  Rung Z.2 refused
+/// every law here until the step had its rows.  Friction at a law (its
+/// `mu`, or the friction table's at its `point`: `Scene::law_mu`) is refused
+/// by name at the law's `.mu` until the step has its friction row (rung
+/// Z.4): run without it, a law that should hold by friction would slip,
 /// silently.  The message names the field's path before ": expected", the
-/// form the reader's refusals take, so the ladder's `RED` rows
-/// (`crates/involve/tests/ladders.rs`), which read the path a refusal names,
-/// still name `tendons.laws`; it ends with the laws' names.
-fn refuse_laws(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
-    if td.laws.is_empty() {
-        return Ok(());
-    }
-    let names: Vec<&str> = td.laws.iter().map(|l| l.name.as_str()).collect();
-    Err(Error::Scene(format!(
-        "tendons.laws: expected no law: the tendon mode reads a law between two joint \
-         coordinates but has no row for it yet; found {} law(s): {}",
-        td.laws.len(),
-        names.join(", ")
-    )))
+/// form the reader's refusals take, which the ladder's `RED` rows read.
+fn laws(sc: &Scene, bodies: &[Body]) -> Result<Vec<crate::law::Law>, Error> {
+    let Some(td) = sc.tendons.as_ref() else {
+        return Ok(Vec::new());
+    };
+    td.laws
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            let at = format!("tendons.laws[{i}]({})", l.name);
+            let coord = |n: &str, side: &str| {
+                bodies
+                    .iter()
+                    .find(|b| b.name == n)
+                    .and_then(Body::dof)
+                    .ok_or_else(|| {
+                        Error::Scene(format!(
+                            "{at}.{side}: expected the name of a body with one joint coordinate; \
+                             found {n:?}"
+                        ))
+                    })
+            };
+            let (a, b) = (coord(&l.body_a, "body_a")?, coord(&l.body_b, "body_b")?);
+            let mu = sc.law_mu(l);
+            if mu > 0.0 {
+                return Err(Error::Scene(format!(
+                    "{at}.mu: expected no friction at a law: the tendon mode holds a law's normal \
+                     force but has no friction row for it yet; found mu {mu}"
+                )));
+            }
+            crate::law::Law::new(l, &at, a, b)
+        })
+        .collect()
 }
 
 /// Contact `i` of the scene compiled ([`Contact`]): its two guides as the
@@ -1484,6 +1507,11 @@ pub struct Model {
     /// the step's coupling block, after the runner block; empty for a
     /// scene without one, whose step is as before.
     pub couplings: Vec<Coupling>,
+    /// The laws between two joint coordinates (rung Z.3), in the scene's
+    /// order: each two unknowns of the step's law block, the last block,
+    /// after the contacts'; empty for a scene without one, whose step is as
+    /// before.
+    pub laws: Vec<crate::law::Law>,
     /// The pins and slots (rung W.3, goal-v1.13.0's item 1), pins first,
     /// each in the scene's order: a pin two unknowns of the step's loop
     /// block, a slot one, after the loss block; empty for a scene without
@@ -1577,7 +1605,6 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
-        refuse_laws(td)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -2196,6 +2223,7 @@ impl Model {
         let loops = crate::loops::build(td, &bodies, &tree)?;
         crate::loops::refuse_looped_mu(&loops, &fric, &bodies, &tree)?;
         let couplings = couplings(td, &bodies)?;
+        let laws = laws(sc, &bodies)?;
         let lossy = (0..couplings.len())
             .filter(|&k| couplings[k].loss > 0.0)
             .collect();
@@ -2205,6 +2233,7 @@ impl Model {
             joint_springs,
             loops,
             couplings,
+            laws,
             lossy,
             coupled: dofs.iter().map(|&b| tree.in_chain(b)).collect(),
             tree,
@@ -2836,13 +2865,14 @@ mod tests {
         }
     }
 
-    /// Rung Z.2 (1.16.0): the scene reads a law, and the model refuses a
-    /// scene with one by name (`tendons.laws` before ": expected", the path
-    /// `RED` reads, its names at the end) until the step has its rows (Z.3);
-    /// the same scene without its laws builds.  A driven cam lifting a slide
-    /// follower, `cam_lift`'s pair, and the same pair's other side.
+    /// Rung Z.2 (1.16.0) refused every law here; rung Z.3 builds them: a
+    /// driven cam lifting a slide follower, `cam_lift`'s pair, and the same
+    /// pair's other side, each its coordinates and sense; a law with
+    /// friction (its own `mu`) is refused by name at its `.mu` until the
+    /// step has the friction row (rung Z.4), the path `RED` reads for
+    /// `law_wedge`.
     #[test]
-    fn a_law_is_refused_by_name() {
+    fn a_law_builds_and_its_friction_is_refused_by_name() {
         let scene = |laws: &str| {
             let text = format!(
                 r#"{{"involve_scene": 12,
@@ -2868,18 +2898,26 @@ mod tests {
                        "profile": [[0, 0], [1.5, 0.01]], "point": [0, 0, 0]},
                       {"name": "back", "body_a": "Cam", "body_b": "Follower", "sense": "<=",
                        "profile": [[0, 0.002], [1.5, 0.012]]}"#;
-        let msg = match Model::new(&scene(lift), None) {
+        let md = Model::new(&scene(lift), None).unwrap_or_else(|e| panic!("{e}"));
+        let got: Vec<(&str, usize, usize, f64)> = md
+            .laws
+            .iter()
+            .map(|l| (l.name.as_str(), l.a, l.b, l.s))
+            .collect();
+        assert_eq!(got, [("lift", 0, 1, 1.0), ("back", 0, 1, -1.0)]);
+        let rough = r#"{"name": "lift", "body_a": "Cam", "body_b": "Follower", "sense": ">=",
+                        "profile": [[0, 0], [1.5, 0.01]], "point": [0, 0, 0], "mu": 0.2}"#;
+        let msg = match Model::new(&scene(rough), None) {
             Err(crate::Error::Scene(msg)) => msg,
             Err(e) => panic!("{e}"),
             Ok(_) => panic!("built"),
         };
         assert!(
-            msg.starts_with("tendons.laws: expected no law")
-                && msg.ends_with("found 2 law(s): lift, back"),
+            msg.starts_with("tendons.laws[0](lift).mu: expected no friction at a law")
+                && msg.ends_with("found mu 0.2"),
             "{msg}"
         );
-        if let Err(e) = Model::new(&scene(""), None) {
-            panic!("{e}");
-        }
+        let md = Model::new(&scene(""), None).unwrap_or_else(|e| panic!("{e}"));
+        assert!(md.laws.is_empty());
     }
 }

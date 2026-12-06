@@ -68,6 +68,9 @@ pub struct Run {
     /// The contacts at every frame (rung Y.3; [`contact_frame`]), one a
     /// frame beside `frames`; empty for a run whose model has no contact.
     pub contacts: Vec<ContactFrame>,
+    /// The laws at every frame (rung Z.3; [`law_frame`]), one a frame
+    /// beside `frames`; empty for a run whose model has no law.
+    pub laws: Vec<LawFrame>,
     /// The steps whose couplings' loss [`LossBook`] booked at the step's
     /// end force over the whole step's move, the solver having halved or
     /// split the step into parts (rung U.5: summary.md says how many, only
@@ -596,6 +599,36 @@ pub fn contact_frame(sol: &Solver) -> ContactFrame {
     }
 }
 
+/// One frame's laws (rung Z.3, 1.16.0; goal-v1.16.0's item 1, its force
+/// pulled forward from item 4 for the cases that read it): each law's
+/// generalised force on body b's coordinate, `Q_b = s (l_0 + l_1)` (b's
+/// unit: N on a slide, N m on a hinge), and on body a's, `Q_a = -s (f'_0
+/// l_0 + f'_1 l_1)` (a's unit), the model's order (`meta.laws`):
+/// tendon.npz's `law_force` and `law_reaction`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LawFrame {
+    /// Each law's force on b's coordinate.
+    pub force: Vec<f64>,
+    /// Each law's force on a's coordinate.
+    pub reaction: Vec<f64>,
+}
+
+/// The laws at the last committed step (rung Z.3).
+#[must_use]
+pub fn law_frame(sol: &Solver) -> LawFrame {
+    LawFrame {
+        force: sol.law_force(),
+        reaction: sol.law_reaction(),
+    }
+}
+
+/// Whether the model has a law (rung Z.3): its arrays and meta key are
+/// written only then.
+#[must_use]
+pub fn has_law(sol: &Solver) -> bool {
+    !sol.model.laws.is_empty()
+}
+
 /// Whether the model has a contact (rung Y.3): its arrays and meta key are
 /// written only then.
 #[must_use]
@@ -658,6 +691,19 @@ fn joints_meta(sol: &Solver) -> Vec<(String, Json)> {
                     .contacts
                     .iter()
                     .map(|c| Json::Str(c.name.clone()))
+                    .collect(),
+            ),
+        ));
+    }
+    // the laws (rung Z.3), after the contacts, only on a run with one: each its name
+    if has_law(sol) {
+        out.push((
+            "laws".to_string(),
+            Json::Array(
+                sol.model
+                    .laws
+                    .iter()
+                    .map(|l| Json::Str(l.name.clone()))
                     .collect(),
             ),
         ));
@@ -841,6 +887,7 @@ struct Extra {
     screws: Vec<ScrewFrame>,
     joint_springs: Vec<JointSpringFrame>,
     contacts: Vec<ContactFrame>,
+    laws: Vec<LawFrame>,
     book: LossBook,
 }
 
@@ -861,6 +908,7 @@ impl Extra {
             screws: Vec::with_capacity(cap(has_screw(sol))),
             joint_springs: Vec::with_capacity(cap(has_joint_spring(sol))),
             contacts: Vec::with_capacity(cap(has_contact(sol))),
+            laws: Vec::with_capacity(cap(has_law(sol))),
             book: LossBook::new(sol),
         }
     }
@@ -892,6 +940,10 @@ impl Extra {
         // the contacts (rung Y.3), asked as `has_loop` is
         if has_contact(sol) {
             self.contacts.push(contact_frame(sol));
+        }
+        // the laws (rung Z.3), asked as `has_loop` is
+        if has_law(sol) {
+            self.laws.push(law_frame(sol));
         }
     }
 }
@@ -1042,6 +1094,7 @@ impl Prepared {
             screws: extra.screws,
             joint_springs: extra.joint_springs,
             contacts: extra.contacts,
+            laws: extra.laws,
             loss_split: extra.book.split,
             traj,
             traj_meta,

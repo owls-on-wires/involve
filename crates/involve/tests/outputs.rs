@@ -2134,3 +2134,59 @@ fn a_contact_past_at_the_start_is_one_contact_past_row() {
     );
     let _ = std::fs::remove_dir_all(&out);
 }
+
+// ---- rung Z.3 (goal-v1.16.0's item 1): a law's force and reaction ----
+
+/// Rung Z.3's columns through the binary, on the ladder's `ratchet_hold`
+/// (two wheels each loaded back into a pawl's tooth, one under the
+/// holding moment and one over it): the fifteen fields untouched, then
+/// `law_force` and `law_reaction` (F x 2, the output crate's `LAW_FIELDS`),
+/// named by the meta's last key, `laws` (`["hold", "slip"]`), no
+/// contact's arrays (`x5_columns`).  Both laws are `">="`, so each frame's
+/// force on the pawl is never negative, and 0 at frame 0 (no step); a
+/// pawl pressed on its tooth turns its wheel forward through the tooth's
+/// slope, so wherever the force is above zero the reaction is too (the
+/// load turns each wheel back into a face, `-f'` > 0 there, and the foot's
+/// two rows share it); and the holding wheel's reaction at the end is its
+/// load's moment, which `ladders.rs` holds to the closed form.
+#[test]
+fn a_law_run_writes_its_force_and_reaction_named_by_the_meta() {
+    let out = scratch("law-columns");
+    let (_, mut z) = x5_columns(
+        "ratchet_hold",
+        &out,
+        "LAW_FIELDS",
+        "laws",
+        &["hold", "slip"],
+        "contacts",
+    );
+    assert!(z.files().iter().all(|f| !f.starts_with("contact_")));
+    let (_, t) = npz_col(&mut z, "t");
+    let nf = t.len();
+    let (fs, force) = npz_col(&mut z, "law_force");
+    let (rs, reaction) = npz_col(&mut z, "law_reaction");
+    assert_eq!((fs, rs), (vec![nf, 2], vec![nf, 2]));
+    assert_eq!(
+        (force[0].to_bits(), force[1].to_bits()),
+        (0, 0),
+        "no step at frame 0"
+    );
+    for (f, (&a, &b)) in force.iter().zip(&reaction).enumerate() {
+        assert!(a >= 0.0, "frame {}, law {}: {a}", f / 2, f % 2);
+        if a > 0.0 {
+            assert!(
+                b > 0.0,
+                "frame {}, law {}: {a} on the pawl, {b} on the wheel",
+                f / 2,
+                f % 2
+            );
+        }
+    }
+    assert!(force.iter().any(|&x| x > 0.0), "the pawls pressed");
+    println!(
+        "the hold: force {} N m on its pawl and {} N m on its wheel at the end",
+        force[2 * (nf - 1)],
+        reaction[2 * (nf - 1)]
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}

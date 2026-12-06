@@ -166,13 +166,25 @@ writes none of them (nor the meta key).
 `meta.contacts` names the contacts' columns, each its `name`, in the
 scene's order.
 
+A run with a law (a `tendons.laws[]` entry: a cam's lift against its
+angle, a ratchet's pawl against its wheel) adds two arrays after those; a
+run without one writes neither (nor the meta key).
+
+| Array | Shape | What it is |
+|---|---|---|
+| `law_force` | F x laws | each law's force on `body_b`'s joint coordinate (N on a slide, N m on a hinge): the push that keeps it on its side of the table, positive along `+q` for a law `">="` and negative for `"<="`; 0 while the follower is off its profile, and 0 at frame 0 |
+| `law_reaction` | F x laws | the same push on `body_a`'s coordinate (N on a slide, N m on a hinge), the force through the table's slope: minus the slope times `law_force` (at a ratchet's foot, the two faces' shares each through its own slope); a cam's torque against its drive, a wheel's hold against its load |
+
+`meta.laws` names the laws' columns, each its `name`, in the scene's
+order.
+
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
 `scene`, then, in a run with a spring, `springs`, in a run with a
 twisted segment, `twists`, in a run with a runner, `runners`, in a run
 with a coupling, `couplings`, in a run with a pin, `pins`, in a run
 with a slot, `slots`, in a run with a screw, `screws`, in a run with
-a joint spring, `joint_springs`, and in a run with a contact,
-`contacts`.
+a joint spring, `joint_springs`, in a run with a contact,
+`contacts`, and in a run with a law, `laws`.
 
 The viewer shows the quantities some of these arrays hold, over the
 run: a cord's tension, a moving body's coordinate and speed, a drive, a

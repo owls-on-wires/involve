@@ -62,6 +62,7 @@
 //! coordinate grows from the route's first node to its last.
 
 pub mod interp;
+pub mod law;
 pub mod linalg;
 pub mod loops;
 pub mod model;

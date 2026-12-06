@@ -342,6 +342,15 @@ pub struct Eval {
     /// Each contact at the evaluation (rung Y.3), the model's order; empty
     /// without one.
     pub ck: Vec<ContactEval>,
+    /// The law block the evaluation was made at (rung Z.3): each law's two
+    /// multipliers, its even row's then its odd's ([`crate::law`]), each
+    /// never negative at a solution; their `J^T ll` in `qtot`.  Empty
+    /// without a law.
+    pub ll: Vec<f64>,
+    /// Each law at the evaluation (rung Z.3), the model's order: the piece
+    /// holding `q_a`, the table there, the gap and the two rows' lines;
+    /// empty without a law.
+    pub law: Vec<crate::law::LawAt>,
     /// d(cords' force)/d(runner block), nq x nr (rung K.3); empty without
     /// a runner.
     pub kqr: Vec<f64>,
@@ -630,6 +639,9 @@ pub struct Solver {
     /// forces at the last committed step (`Eval::fk`); empty without a
     /// contact.
     pub fk: Vec<f64>,
+    /// The law block (rung Z.3): each law's two multipliers at the last
+    /// committed step (`Eval::ll`); empty without a law.
+    pub ll: Vec<f64>,
     /// Each contact's behind flag at the last committed pose (rung Y.3; Y.0
     /// 5.0, rule 3): set where its core is beyond the face's extent and
     /// more than `STOP_PAST` behind the face's plane, kept until the patch
@@ -1229,6 +1241,11 @@ impl Solver {
     /// # Errors
     ///
     /// The lay fails: a route that cannot be laid or a segment of non-positive rest length.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one procedure, the fields in the struct's order then the lay; rung Z.3's laws at \
+                  the pose took it past the limit by its line"
+    )]
     pub fn new(model: Model) -> Result<Solver, Error> {
         let nq = model.nq();
         let mut q = zeros(nq);
@@ -1252,6 +1269,7 @@ impl Solver {
             lp: zeros(model.loops.iter().map(crate::loops::Loop::rows).sum()),
             lk: zeros(model.contacts.len()),
             fk: zeros(2 * model.contacts.len()),
+            ll: zeros(2 * model.laws.len()),
             behind: vec![false; model.contacts.len()],
             frozen_contacts: false,
             eps_prev: vec![Vec::new(); nc],
@@ -1333,6 +1351,7 @@ impl Solver {
             sol.last.lk.clone_from(&sol.lk);
             sol.last.fk.clone_from(&sol.fk);
         }
+        sol.last.law = sol.laws_at(&sol.q); // the first step's g_ref reads them (rung Z.3)
         sol.track_spans();
         Ok(sol)
     }
@@ -2547,6 +2566,8 @@ impl Solver {
             lk: Vec::new(),
             fk: Vec::new(),
             ck: Vec::new(),
+            ll: Vec::new(),
+            law: Vec::new(),
             kqr,
             runner_f,
         })
@@ -2608,11 +2629,15 @@ impl Solver {
         // after every normal force each contact's two friction forces (rung Y.4)
         let pb = lb + nl;
         let nk = self.model.contacts.len();
-        let kb = x.len() - 3 * nk;
+        // the law block (rung Z.3), last: two multipliers a law, empty without one
+        let nw = 2 * self.model.laws.len();
+        let wb = x.len() - nw;
+        let kb = wb - 3 * nk;
         let lp = &x[pb..kb];
         let np = lp.len();
         let lk = &x[kb..kb + nk];
-        let fk = &x[kb + nk..];
+        let fk = &x[kb + nk..wb];
+        let ll = &x[wb..];
         let mut ev = self.evaluate(&q1, &v1, s1, lam, ff, rz1, h, ctx.t1, None, false)?;
         // the couplings' force J^T lc (rung U.3): lc on b's coordinate, -rho lc on a's, in Q
         // wherever Q is read (a free coordinate's momentum row, the chain's Kane rows, a given
@@ -2666,12 +2691,36 @@ impl Solver {
             ev.lk = lk.to_vec();
             ev.fk = fk.to_vec();
         }
+        // the laws at q1 and their force J^T ll in Q (rung Z.3; Z.0-derive section 3): each row
+        // s l on b's coordinate and -s f'_j l on a's, f'_j its line's slope; a row without a line
+        // has no force
+        let jw = if nw > 0 {
+            ev.law = self.laws_at(&ev.q1);
+            let jw = self.law_jacobians(&ev.law);
+            for (k, lw) in self.model.laws.iter().enumerate() {
+                for j in 0..2 {
+                    let (ja, jb) = jw[2 * k + j];
+                    ev.qtot[lw.a] += ja * ll[2 * k + j];
+                    ev.qtot[lw.b] += jb * ll[2 * k + j];
+                    // the force on a turns with q_a through the table's f'' (a spline's; a line's is
+                    // 0): dQ_a/dq_a = -s f'' l, in kqq as the cords' stiffness is, so the momentum
+                    // rows' columns carry it (the row's own Jacobian is the line's, linear in q)
+                    if let Some(line) = ev.law[k].rows[j] {
+                        ev.kqq[lw.a * nq + lw.a] -= lw.s * line.fpp * ll[2 * k + j];
+                    }
+                }
+            }
+            ev.ll = ll.to_vec();
+            jw
+        } else {
+            Vec::new()
+        };
         // the active set, for the rescue's search (rung G.3)
         let rescue = self.rescue != Rescue::Off;
         let hold = matches!(self.rescue, Rescue::Off | Rescue::Hold);
         let mu = self.smooth;
         let mut sig: Vec<u8> = Vec::new();
-        let n = kb + 3 * nk;
+        let n = x.len();
         let mut r = zeros(n);
         let mut jm = zeros(n * n);
         // the chain's inertia (rung M.4b): its inertial forces and its mass matrix at q1
@@ -2717,6 +2766,7 @@ impl Solver {
                     jm[a * n + kb + nk + 2 * k] = -c.jt[0][i];
                     jm[a * n + kb + nk + 2 * k + 1] = -c.jt[1][i];
                 }
+                self.law_cols(i, &jw, &mut jm[a * n + wb..(a + 1) * n]);
                 continue;
             }
             r[a] = m[i] * (v1[i] - self.v[i]) / h - ev.qtot[i];
@@ -2750,6 +2800,7 @@ impl Solver {
                 jm[a * n + kb + nk + 2 * k] = -c.jt[0][i];
                 jm[a * n + kb + nk + 2 * k + 1] = -c.jt[1][i];
             }
+            self.law_cols(i, &jw, &mut jm[a * n + wb..(a + 1) * n]);
         }
         // node rows (capstan stick / slide), scaled by 1 / gamma into N
         let cd = NODE_DRAG / h;
@@ -3007,7 +3058,17 @@ impl Solver {
                     jm[row * n + row] = 1.0;
                 }
             }
-            self.contact_friction_rows(&ev, ctx, (kb, &x[kb..]), (&mut r, &mut jm), &mut sig);
+            self.contact_friction_rows(&ev, ctx, (kb, &x[kb..wb]), (&mut r, &mut jm), &mut sig);
+        }
+        // the laws' rows (rung Z.3), last
+        if nw > 0 {
+            self.law_rows(
+                &ev,
+                ctx,
+                (wb, &jw),
+                (&mut r, &mut jm),
+                rescue.then_some(&mut sig),
+            );
         }
         if rescue {
             self.sig = sig;
@@ -3611,6 +3672,8 @@ impl Solver {
         // (rung Y.4) as the slides' are: empty without a contact
         x.extend_from_slice(&self.lk);
         x.extend_from_slice(&self.fk);
+        // the law block (rung Z.3) as it was, as the stops' forces: empty without a law
+        x.extend_from_slice(&self.ll);
         if self.rescue == Rescue::Smooth {
             return Ok(self.smooth_newton(x, &ctx)?.map(|e| (e, ctx)));
         }
@@ -3979,6 +4042,7 @@ impl Solver {
     fn stall_event(&self, r: &[f64], jm: &[f64], x: &[f64], ev: &Eval, ctx: &Ctx) {
         use crate::telemetry::{Val, event};
         let (nf, ns, nst) = (ctx.free.len(), self.model.ns, self.model.stops.len());
+        let nw = 2 * self.model.laws.len();
         let kind = |i: usize| {
             if i < nf {
                 "momentum"
@@ -4007,12 +4071,14 @@ impl Solver {
                 + self.model.lossy.len()
             {
                 "coupling loss"
-            } else if i < r.len() - 3 * self.model.contacts.len() {
+            } else if i < r.len() - nw - 3 * self.model.contacts.len() {
                 "loop"
-            } else if i < r.len() - 2 * self.model.contacts.len() {
+            } else if i < r.len() - nw - 2 * self.model.contacts.len() {
                 "contact"
-            } else {
+            } else if i < r.len() - nw {
                 "contact friction"
+            } else {
+                "law"
             }
         };
         let (mut big, mut at) = (0.0f64, 0usize);
@@ -4300,6 +4366,24 @@ impl Solver {
                 out[row + k] = (far(c.gap.pa) + far(c.gap.pb)) / gam;
             }
         }
+        // a law's row (rung Z.3), engaged, is (g - g_ref) / gam from the two coordinates q1 and
+        // the line's value there: one double of q_b, of q_a times the line's slope and of the
+        // line's value, over gam, as a seated coupling's
+        let wb = n - 2 * md.laws.len();
+        for (k, lw) in md.laws.iter().enumerate() {
+            for j in 0..2 {
+                let Some(at) = ev.law.get(k) else { continue };
+                let Some((gap, fp)) = at.row(j, lw.s, ev.q1[lw.b]) else {
+                    continue;
+                };
+                let mult = ev.ll.get(2 * k + j).copied().unwrap_or(0.0);
+                if gap - self.law_gref(k, j) < gam * mult {
+                    let u = crate::linalg::ulp;
+                    let f = at.rows[j].map_or(0.0, |x| x.f);
+                    out[wb + 2 * k + j] = (u(ev.q1[lw.b]) + fp.abs() * u(ev.q1[lw.a]) + u(f)) / gam;
+                }
+            }
+        }
         out
     }
 
@@ -4366,7 +4450,41 @@ impl Solver {
                 }
             }
         }
+        // a law whose q_a the step carried past a whole piece of its table with the follower below
+        // a knot it passed (rung Z.3, `Solver::law_passed`): halved as a step that did not
+        // converge, and at the halving's floor the run stops naming it
+        if let Some((ev, _)) = &res
+            && let Some(name) = self.law_passed(ev)
+        {
+            if depth >= HALVINGS {
+                return Err(Error::Tendon(format!(
+                    "t = {} s: law {name:?}'s q_a passes a whole piece of its table below a knot \
+                     in one step at h = {} s",
+                    involve_scene::json::py_format_g(self.t, 6),
+                    involve_scene::json::py_format_g(h, 3)
+                )));
+            }
+            res = None;
+        }
         if let Some((ev, ctx)) = res {
+            // a law's crest crossed by a step whose far row pushes its follower from below that
+            // row's line (rung Z.3, `Solver::law_split`): the step split at the crest, each part a
+            // step one halving deeper (so the splits are bounded as the halvings are), the two
+            // one step of the clock's count, as P.1's split; at the halving's floor taken whole
+            if depth < HALVINGS
+                && let Some(frac) = self.law_split(&ev, h)
+            {
+                self.warm = warm0;
+                self.counters.at_floor = floor0;
+                self.counters.splits += 1;
+                let x = frac * h;
+                let t0 = self.t;
+                let parts = self
+                    .step_in(x, t0 + x, depth + 1, done)
+                    .and_then(|()| self.step_in(h - x, t1, depth + 1, done));
+                self.counters.steps = self.counters.steps.saturating_sub(1);
+                return parts;
+            }
             // a segment whose crossing is located within `SPLIT_LEAST` of an end is taken as taut
             // from that end (rung P.2): the next crossing is looked for without it, and the parts
             // of a split for another carry it as one already placed
@@ -4980,6 +5098,7 @@ impl Solver {
         self.lc.clone_from(&ev.lc);
         self.fl.clone_from(&ev.fl);
         self.lp.clone_from(&ev.lp);
+        self.ll.clone_from(&ev.ll);
         // the contacts' forces and behind flags (rung Y.3; Y.0 5.0, rule 3) at the accepted pose:
         // set beyond the extent more than H behind the plane, kept while the core is more than H
         // behind the plane or the patch overlaps the face by more than H, cleared only where both
@@ -5483,6 +5602,276 @@ impl Solver {
     }
 }
 
+/// The laws in the step (rung Z.3, 1.16.0; goal-v1.16.0's item 1, Z.0's
+/// derivation sections 3 and 3.2): each law two rows of the stop's form in
+/// the last block of x, its even piece's line's and its odd's
+/// ([`crate::law`]'s module doc).
+impl Solver {
+    /// Each law at the coordinates `q` ([`crate::law::Law::at`]).
+    fn laws_at(&self, q: &[f64]) -> Vec<crate::law::LawAt> {
+        self.model
+            .laws
+            .iter()
+            .map(|l| l.at(q[l.a], q[l.b]))
+            .collect()
+    }
+
+    /// Each law row's Jacobian over its two coordinates, (`dg/dq_a`,
+    /// `dg/dq_b`) = (`-s f'_j`, s), a law's even row then its odd; (0, 0)
+    /// for a row without a line, which has no force.  The force on the
+    /// coordinates is `J^T l` (Z.0 section 3: `s l` on b, `-s f' l` on a).
+    fn law_jacobians(&self, at: &[crate::law::LawAt]) -> Vec<(f64, f64)> {
+        self.model
+            .laws
+            .iter()
+            .zip(at)
+            .flat_map(|(l, x)| {
+                (0..2).map(move |j| x.rows[j].map_or((0.0, 0.0), |r| (-l.s * r.fp, l.s)))
+            })
+            .collect()
+    }
+
+    /// The law block's columns of coordinate i's momentum row (rung Z.3):
+    /// the row holds -Q, so each law row's column is `-J_i`.
+    fn law_cols(&self, i: usize, jw: &[(f64, f64)], cols: &mut [f64]) {
+        for (k, l) in self.model.laws.iter().enumerate() {
+            for j in 0..2 {
+                let (ja, jb) = jw[2 * k + j];
+                if i == l.a {
+                    cols[2 * k + j] -= ja;
+                }
+                if i == l.b {
+                    cols[2 * k + j] -= jb;
+                }
+            }
+        }
+    }
+
+    /// Law k's row j's `g_ref`: its gap at the last committed step where
+    /// that is within `GAP_HOLD`, else 0 (the stop's, a seated law holding
+    /// its roundoff gap).
+    fn law_gref(&self, k: usize, j: usize) -> f64 {
+        let l = &self.model.laws[k];
+        self.last
+            .law
+            .get(k)
+            .and_then(|x| x.row(j, l.s, self.q[l.b]))
+            .map_or(0.0, |(g, _)| if g.abs() <= GAP_HOLD { g } else { 0.0 })
+    }
+
+    /// The laws' rows of the step's system (rung Z.3; Z.0 section 3), two a
+    /// law from row `wb` on, each the stop's in N (or N m): `min(g - g_ref,
+    /// gam l) = 0`, engaged `r = (g - g_ref) / gam` with columns `h J /
+    /// gam` on the free rates (`q1 = q0 + h v1`; a given coordinate has
+    /// none), else `r = l`; a row without a line is `r = l`.  The rescue's
+    /// active set gets each law's two engaged flags and the global index of
+    /// the piece holding `q_a` (eight bytes), so a step that carries `q_a`
+    /// across a knot is bisected to it ([`Solver::rescue_search`]), as a
+    /// cord's slack corner is.
+    fn law_rows(
+        &self,
+        ev: &Eval,
+        ctx: &Ctx,
+        (wb, jw): (usize, &[(f64, f64)]),
+        (r, jm): (&mut [f64], &mut [f64]),
+        mut sig: Option<&mut Vec<u8>>,
+    ) {
+        let n = r.len();
+        let (h, gam) = (ctx.h, gam_of(&self.model.m, ctx.h));
+        for (k, l) in self.model.laws.iter().enumerate() {
+            let at = &ev.law[k];
+            let mut code = 0u8;
+            for j in 0..2 {
+                let row = wb + 2 * k + j;
+                let lam = ev.ll[2 * k + j];
+                let engaged = at
+                    .row(j, l.s, ev.q1[l.b])
+                    .map(|(g, _)| (g, g - self.law_gref(k, j) < gam * lam));
+                if let Some((g, true)) = engaged {
+                    code |= 1 << j;
+                    r[row] = (g - self.law_gref(k, j)) / gam;
+                    let (ja, jb) = jw[2 * k + j];
+                    for (a_, &fi) in ctx.free.iter().enumerate() {
+                        if fi == l.a {
+                            jm[row * n + a_] += h * ja / gam;
+                        }
+                        if fi == l.b {
+                            jm[row * n + a_] += h * jb / gam;
+                        }
+                    }
+                } else {
+                    r[row] = lam;
+                    jm[row * n + row] = 1.0;
+                }
+            }
+            if let Some(sig) = sig.as_deref_mut() {
+                sig.push(code);
+                sig.extend_from_slice(&at.at.piece.to_le_bytes());
+            }
+        }
+    }
+
+    /// The first law (its name) whose `q_a` the solved step `ev` carried
+    /// past a whole piece of its table (its piece's global index moved by
+    /// two or more) along a straight path from the step's start that passes
+    /// on the wrong side of a knot it crossed: `s (q_b(t_k) - y_k) < 0` at the
+    /// instant `t_k` the path's `q_a` is at knot k, `q_b` interpolated
+    /// between the step's two ends; None where there is none.
+    ///
+    /// Why (rung Z.3, `ratchet_hold`'s slipping wheel): the law's row holds
+    /// its gap at the step's end only, so a step that carries `q_a` across a
+    /// whole tooth (the slipping wheel at 122 rad/s, 0.06 rad in a step of
+    /// 5e-4 s, across a face 0.005 rad wide) lands the pawl on the next
+    /// tooth's back, 0.18 rad above it, and the row throws it up there in one
+    /// step: energy made, not lost (its balance -0.065 J against 0.018 J
+    /// in).  A stop's plane cannot be passed so; a table's tooth can.  A
+    /// follower in flight above the knots it passes (its path's gap above
+    /// each), and one carried across a convex knot (the chord of a convex
+    /// table above it), pass the check; a piece or less a step is never
+    /// looked at.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_precision_loss,
+        reason = "piece indices under LAW_ROWS and wrap counts, each exact in an f64"
+    )]
+    fn law_passed(&self, ev: &Eval) -> Option<String> {
+        for (k, l) in self.model.laws.iter().enumerate() {
+            let (Some(a0), Some(a1)) = (self.last.law.get(k), ev.law.get(k)) else {
+                continue;
+            };
+            let (g0, g1) = (a0.at.piece, a1.at.piece);
+            if (g1 - g0).abs() < 2 {
+                continue;
+            }
+            let n = l.pieces() as i64;
+            let (qa0, qb0, qa1, qb1) = (self.q[l.a], self.q[l.b], ev.q1[l.a], ev.q1[l.b]);
+            // the knots between the two pieces: knot kk lies between global pieces kk - 1 and kk
+            for kk in g0.min(g1) + 1..=g0.max(g1) {
+                let (i, w) = (kk.rem_euclid(n) as usize, kk.div_euclid(n));
+                let xk = l.x[i] + l.period.map_or(0.0, |p| w as f64 * p);
+                let t = (xk - qa0) / (qa1 - qa0);
+                if !(0.0..=1.0).contains(&t) {
+                    continue;
+                }
+                let qb = qb0 + t * (qb1 - qb0);
+                if l.s * (qb - l.y[i]) < 0.0 {
+                    return Some(l.name.clone());
+                }
+            }
+        }
+        None
+    }
+
+    /// The share of the solved step `ev` (of its h, from its start) at which
+    /// a law's `q_a` reaches a crest it crossed (rung Z.3), where the step
+    /// must be split there: None where no law needs it.
+    ///
+    /// A crest (a concave knot, [`crate::law::Law::concave`]) crossed in
+    /// the step, the far piece's row engaged at the step's end, the step's
+    /// start below that row's line by `p > GAP_HOLD` (`-s (q_b0 -
+    /// L_far(q_a0))`), and the start's rates short of clearing it over the
+    /// step (`J_far v0 < p / h`): the row then pushes the follower onto the
+    /// far line along the far line's normal, though the two met on the near
+    /// piece.  The instant is estimated along the step, `(x_k - q_a0) /
+    /// (q_a1 - q_a0)`.
+    ///
+    /// Why (rung Z.3, `ratchet_hold`'s slipping wheel at 110 rad/s): the
+    /// pawl meets its tooth's face 0.013 rad under the tip, 3e-4 rad of the
+    /// wheel's turn before it; a step that carries the wheel past the tip
+    /// lands the pawl on the back's line, 0.011 rad above where it started,
+    /// at 720 rad/s, and pushes the wheel on along the back's slope, where the
+    /// face's would have braked it: energy made (1.5 J against 0.02 J in).
+    /// The step's row holds a line, and a line through the step's start
+    /// never makes energy (the step's velocity is then the projection of the
+    /// free one onto a set holding 0: never larger); split at the tip, each
+    /// part's rows are such lines.  A follower riding over a crest at its
+    /// table's rate (`J_far v0 = (f'_near - f'_far) v_a`, at least `p / h`)
+    /// is never split: its free motion clears the far line.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_precision_loss,
+        reason = "piece indices under LAW_ROWS and wrap counts, each exact in an f64"
+    )]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the doc's symbols: h, n, j, p, t, and the law l"
+    )]
+    fn law_split(&self, ev: &Eval, h: f64) -> Option<f64> {
+        let mut first: Option<f64> = None;
+        for (k, l) in self.model.laws.iter().enumerate() {
+            let (Some(a0), Some(a1)) = (self.last.law.get(k), ev.law.get(k)) else {
+                continue;
+            };
+            let (g0, g1) = (a0.at.piece, a1.at.piece);
+            if g0 == g1 {
+                continue;
+            }
+            let n = l.pieces() as i64;
+            let (qa0, qb0, qa1) = (self.q[l.a], self.q[l.b], ev.q1[l.a]);
+            let (va0, vb0) = (self.v[l.a], self.v[l.b]);
+            // the far piece's row: its parity's, engaged at the end
+            let j = g1.rem_euclid(2) as usize;
+            if ev.ll.get(2 * k + j).is_none_or(|&x| x <= 0.0) {
+                continue;
+            }
+            let far = l.line(g1, qa0);
+            let p = -l.s * (qb0 - far.f);
+            let rate = l.s * (vb0 - far.fp * va0);
+            if p <= GAP_HOLD || rate * h >= p {
+                continue;
+            }
+            for kk in g0.min(g1) + 1..=g0.max(g1) {
+                if !l.concave(kk) {
+                    continue;
+                }
+                let (i, w) = (kk.rem_euclid(n) as usize, kk.div_euclid(n));
+                let xk = l.x[i] + l.period.map_or(0.0, |per| w as f64 * per);
+                let t = (xk - qa0) / (qa1 - qa0);
+                if t > 0.0 && t < 1.0 && first.is_none_or(|f| t < f) {
+                    first = Some(t);
+                }
+            }
+        }
+        first
+    }
+
+    /// Each law's generalised force on body b's coordinate at the last
+    /// committed step (rung Z.3), `Q_b = s (l_0 + l_1)` (N on a slide, N m
+    /// on a hinge; positive along `+q_b` for a law `">="`), the model's
+    /// order: tendon.npz's `law_force`.
+    #[must_use]
+    pub fn law_force(&self) -> Vec<f64> {
+        self.model
+            .laws
+            .iter()
+            .zip(self.ll.chunks(2))
+            .map(|(l, x)| l.s * (x[0] + x[1]))
+            .collect()
+    }
+
+    /// Each law's generalised force on body a's coordinate at the last
+    /// committed step (rung Z.3), `Q_a = -s (f'_0 l_0 + f'_1 l_1)`, each row
+    /// its line's slope (a's unit): the reaction of `law_force` through the
+    /// table's slope, the wheel's moment, the drive's share; tendon.npz's
+    /// `law_reaction`.
+    #[must_use]
+    pub fn law_reaction(&self) -> Vec<f64> {
+        let jw = self.law_jacobians(&self.last.law);
+        (0..self.model.laws.len())
+            .map(|k| jw[2 * k].0 * self.ll[2 * k] + jw[2 * k + 1].0 * self.ll[2 * k + 1])
+            .collect()
+    }
+
+    /// Each law at the last committed step (rung Z.3): the piece, the table
+    /// there and the gap.
+    #[must_use]
+    pub fn laws_now(&self) -> &[crate::law::LawAt] {
+        &self.last.law
+    }
+}
+
 /// A spring's two ends in the world at `joints` (rung E.2): its first on
 /// body a, its second on body b or, without one, the world's point.
 fn spring_ends(sp: &Spring, joints: &Joints) -> (V3, V3) {
@@ -5759,6 +6148,8 @@ fn empty_eval() -> Eval {
         lk: Vec::new(),
         fk: Vec::new(),
         ck: Vec::new(),
+        ll: Vec::new(),
+        law: Vec::new(),
         kqr: Vec::new(),
         runner_f: Vec::new(),
     }
@@ -9376,5 +9767,379 @@ mod tests {
             ej.dnf[0]
         );
         println!("the screw's N: {n0:e} N without, {n:e} N with the spring; d bound/dq {fd:e}");
+    }
+}
+
+/// Rung Z.3's pass line, in the solver: the law's rows against their
+/// central difference on a line and on a spline, the spline's continuity
+/// at every knot and across the periodic seam, and the rescue's search
+/// stepping to a knot with the piece in the active set.
+#[cfg(test)]
+mod law_tests {
+    use super::{Ctx, Rescue, Solver};
+    use crate::law::{Law, natural_moments, periodic_moments};
+    use crate::model::Model;
+    use involve_scene::tendons::{LawInterp, LawSense, TendonLaw};
+
+    /// The wheel's moment of inertia about its axis (kg m^2): body a.
+    const I_W: f64 = 2e-5;
+    /// The follower's mass (kg): body b, a slide.
+    const M_F: f64 = 0.05;
+    /// The step (s).
+    const H: f64 = 1e-3;
+
+    /// A wheel (a free hinge, body a, coordinate 0) and a follower (a free
+    /// slide up, body b, coordinate 1), gravity off, the law `law` between
+    /// them, a slack tie cord the tendon mode needs.
+    fn lawed(law: &str) -> Solver {
+        let text = format!(
+            r#"{{"involve_scene": 12,
+             "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                        {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
+                        {{"name": "Wheel", "kind": "hinge", "axis": [0, -1, 0], "mass": 0.05,
+                          "inertia": [[{I_W}, 0, 0], [0, {I_W}, 0], [0, 0, {I_W}]]}},
+                        {{"name": "Follower", "kind": "slide", "position": [0.03, 0, 0],
+                          "axis": [0, 0, 1], "mass": {M_F}}}],
+             "scenario": {{"gravity": [0, 0, 0]}},
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+                          "laws": [{law}]}}}}"#
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        sc.validate().unwrap();
+        Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+    }
+
+    /// Both coordinates free, a step of `H` from the solver's state.
+    fn ctx(sol: &Solver) -> Ctx {
+        Ctx {
+            free: vec![0, 1],
+            presi: Vec::new(),
+            qp: Vec::new(),
+            vp: vec![0.0, 0.0],
+            h: H,
+            t1: sol.t + H,
+            gref: Vec::new(),
+            mom0: Vec::new(),
+        }
+    }
+
+    /// Every block of the system at `x` against the central difference of
+    /// its rows (relative to each row's scale, as the coupling's test takes
+    /// it), the worst printed under `what`.
+    fn central(sol: &mut Solver, x: &[f64], what: &str) {
+        let step = ctx(sol);
+        let (r0, jm, _) = sol.system(x, &step).unwrap();
+        let n = x.len();
+        let mut worst = 0.0_f64;
+        for col in 0..n {
+            let dx = 1e-7 * x[col].abs().max(1e-3);
+            let (mut xp, mut xm) = (x.to_vec(), x.to_vec());
+            xp[col] += dx;
+            xm[col] -= dx;
+            let (rp, _, _) = sol.system(&xp, &step).unwrap();
+            let (rm, _, _) = sol.system(&xm, &step).unwrap();
+            for row in 0..n {
+                let fd = (rp[row] - rm[row]) / (2.0 * dx);
+                let an = jm[row * n + col];
+                let scale = (0..n)
+                    .map(|cc| jm[row * n + cc].abs())
+                    .fold(r0[row].abs(), f64::max);
+                let e = (fd - an).abs() / scale;
+                worst = worst.max(e);
+                assert!(
+                    e < 1e-6,
+                    "{what}: row {row}, column {col}: the Jacobian {an}, the central difference {fd}"
+                );
+            }
+        }
+        println!("{what}: worst {worst:e} of each row's scale against the central difference");
+    }
+
+    /// Rung Z.3's pass line (a): the law's rows and its columns in the
+    /// momentum rows against their central difference, x = (`v_a`, `v_b`,
+    /// `l_0`, `l_1`), the follower pressed into the table so the rows are
+    /// engaged; the blocks derived from the scene's constants: gam = h^2 /
+    /// mmax (`I_W` < `M_F`, so mmax = `M_F`), an engaged row `h J / gam` with
+    /// J = (-s f', s), the momentum rows' columns `-J`.
+    ///
+    /// - **a line, at a valley**: the V table `[[0, 0.1], [0.3, 0], [0.6,
+    ///   0.1]]`, `q_a` inside its first piece near the convex knot at 0.3:
+    ///   the even row the first piece's line (slope -1/3), the odd row the
+    ///   second's (slope +1/3) across the knot, both engaged;
+    /// - **a spline**: `cam_lift`'s harmonic rise on five rows, natural, `q_a`
+    ///   inside a piece: one row (a spline has no convex knot), its slope
+    ///   f'(`q_a1`) and its f'' in the wheel's momentum row (`dQ_a/dq_a = -s
+    ///   f'' l`).
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "each block is one product of the scene's constants: equal to the bit"
+    )]
+    fn a_laws_jacobian_rows_are_their_central_difference_on_a_line_and_a_spline() {
+        let gam = H * H / M_F;
+        // a line at a valley
+        let mut sol = lawed(
+            r#"{"name": "v", "body_a": "Wheel", "body_b": "Follower", "sense": ">=",
+                "profile": [[0, 0.1], [0.3, 0], [0.6, 0.1]]}"#,
+        );
+        assert_eq!(sol.model.m, [I_W, M_F]);
+        sol.q = vec![0.29, 0.0];
+        // q_a1 = 0.29 + 0.002 h-scaled: inside piece 0; q_b below both lines; both rows pushing
+        let x = [2.0, -3.0, 0.3, 0.2];
+        let (qa1, qb1) = (0.29 + H * x[0], H * x[1]);
+        let law = &sol.model.laws[0];
+        let at = law.at(qa1, qb1);
+        assert_eq!(at.at.piece, 0, "inside the first piece");
+        let (l0, l1) = (at.rows[0].unwrap(), at.rows[1].unwrap());
+        let (s0, s1) = (-0.1 / 0.3, 0.1 / 0.3);
+        assert!((l0.fp - s0).abs() < 1e-15 && (l1.fp - s1).abs() < 1e-15);
+        assert!(at.row(0, 1.0, qb1).unwrap().0 < 0.0 && at.row(1, 1.0, qb1).unwrap().0 < 0.0);
+        let c = ctx(&sol);
+        let (_, jm, _) = sol.system(&x, &c).unwrap();
+        let n = 4;
+        // the momentum rows' columns -J: a's -(-s f'_j) = f'_j, b's -s
+        assert_eq!(
+            [jm[2], jm[3], jm[n + 2], jm[n + 3]],
+            [l0.fp, l1.fp, -1.0, -1.0]
+        );
+        // each engaged row h J / gam, nothing on the multipliers
+        assert_eq!(&jm[2 * n..3 * n], &[-H * l0.fp / gam, H / gam, 0.0, 0.0]);
+        assert_eq!(&jm[3 * n..4 * n], &[-H * l1.fp / gam, H / gam, 0.0, 0.0]);
+        central(&mut sol, &x, "a line at its valley, both rows engaged");
+        // a spline: cam_lift's harmonic rise (h_lift 0.01 m over pi / 2) on five rows
+        let rows: Vec<[f64; 2]> = (0..5)
+            .map(|i| {
+                let th = f64::from(i) * std::f64::consts::FRAC_PI_8;
+                [th, 0.005 * (1.0 - (2.0 * th).cos())]
+            })
+            .collect();
+        let profile: Vec<String> = rows
+            .iter()
+            .map(|r| format!("[{}, {}]", r[0], r[1]))
+            .collect();
+        let mut sol = lawed(&format!(
+            r#"{{"name": "cam", "body_a": "Wheel", "body_b": "Follower", "sense": ">=",
+                 "interp": "spline", "profile": [{}]}}"#,
+            profile.join(", ")
+        ));
+        sol.q = vec![0.5, 0.0];
+        // the piece is odd, so the table is the odd row's, l_1; the even row has no line
+        let x = [3.0, -0.5, 0.0, 0.4];
+        let (qa1, qb1) = (0.5 + H * x[0], H * x[1]);
+        let law = &sol.model.laws[0];
+        let at = law.at(qa1, qb1);
+        assert_eq!(at.at.piece, 1, "inside the second piece");
+        assert!(
+            at.rows[0].is_none() && at.rows[1] == Some(at.at),
+            "a spline has one row, its piece's parity's"
+        );
+        assert!(
+            at.at.fpp.abs() > 1e-3,
+            "a piece that bends: f'' {}",
+            at.at.fpp
+        );
+        let (_, jm, _) = sol.system(&x, &c).unwrap();
+        // the wheel's momentum row: I / h on its rate, less h dQ_a/dq_a = -s f'' l
+        let want = I_W / H + H * at.at.fpp * x[3];
+        assert!(
+            (jm[0] - want).abs() <= 1e-12 * want,
+            "{} against {want}",
+            jm[0]
+        );
+        assert_eq!(&jm[2 * n..3 * n], &[0.0, 0.0, 1.0, 0.0], "no line: r = l_0");
+        assert_eq!(&jm[3 * n..4 * n], &[-H * at.at.fp / gam, H / gam, 0.0, 0.0]);
+        central(&mut sol, &x, "a spline inside a piece");
+    }
+
+    /// A law from its table, for the table's own tests.
+    fn table(rows: &[[f64; 2]], period: bool, spline: bool) -> Law {
+        let span = rows[rows.len() - 1][0] - rows[0][0];
+        let l = TendonLaw {
+            name: "t".into(),
+            body_a: "A".into(),
+            body_b: "B".into(),
+            profile: rows.to_vec(),
+            sense: LawSense::AtLeast,
+            period: period.then_some(span),
+            interp: if spline {
+                LawInterp::Spline
+            } else {
+                LawInterp::Linear
+            },
+            point: None,
+            mu: None,
+        };
+        Law::new(&l, "tendons.laws[0](t)", 0, 1).unwrap()
+    }
+
+    /// Rung Z.3's pass line (b): the spline's f' and f'' continuous at
+    /// every knot, the periodic seam included (the last piece's end against
+    /// the first's start, and the wrapped table either side of it), each
+    /// piece through its two rows, the natural ends' f'' zero, and the
+    /// moments the interior equations' solution (Z.0's section 5): `h_{i-1}
+    /// M_{i-1} + 2 (h_{i-1} + h_i) M_i + h_i M_{i+1} = 6 (s_i - s_{i-1})`.
+    /// Each to the rounding of its terms: 1e-12 of the table's scale.  The
+    /// tables: `cam_lift`'s nine-row rise (natural), a closed six-row tooth
+    /// with unequal widths (periodic), and the smallest periodic tables (two
+    /// and three pieces: the cyclic solve's direct form and its first
+    /// Sherman and Morrison).
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's symbols (Z.0-derive section 5)"
+    )]
+    fn a_splines_f_prime_and_f_second_are_continuous_at_every_knot_and_the_seam() {
+        let rise: Vec<[f64; 2]> = (0..9)
+            .map(|i| {
+                let th = f64::from(i) * std::f64::consts::PI / 16.0;
+                [th, 0.005 * (1.0 - (2.0 * th).cos())]
+            })
+            .collect();
+        let tooth = [
+            [0.0, 0.0],
+            [0.1, 0.05],
+            [0.25, 0.12],
+            [0.3, 0.2],
+            [0.42, 0.08],
+            [0.5, 0.0],
+        ];
+        let two = [[0.0, 0.0], [0.2, 0.1], [0.5, 0.0]];
+        let three = [[1.0, 0.3], [1.2, 0.5], [1.3, 0.1], [1.7, 0.3]];
+        for (name, rows, period) in [
+            ("the rise, natural", &rise[..], false),
+            ("the tooth, periodic", &tooth[..], true),
+            ("two pieces, periodic", &two[..], true),
+            ("three pieces, periodic", &three[..], true),
+        ] {
+            let l = table(rows, period, true);
+            let n = l.pieces();
+            let x: Vec<f64> = rows.iter().map(|r| r[0]).collect();
+            let y: Vec<f64> = rows.iter().map(|r| r[1]).collect();
+            let want = if period {
+                periodic_moments(&x, &y)
+            } else {
+                natural_moments(&x, &y)
+            };
+            assert_eq!(l.m, want, "{name}: the model's moments are the solve's");
+            let scale = y.iter().fold(0.0_f64, |a, v| a.max(v.abs()))
+                + l.m.iter().fold(0.0_f64, |a, v| a.max(v.abs()));
+            let tol = 1e-12 * scale;
+            for i in 0..n {
+                let (f0, ..) = l.on(i, x[i]);
+                let (f1, ..) = l.on(i, x[i + 1]);
+                assert!(
+                    (f0 - y[i]).abs() <= tol && (f1 - y[i + 1]).abs() <= tol,
+                    "{name}: piece {i} through its rows"
+                );
+            }
+            let w: Vec<f64> = x.windows(2).map(|p| p[1] - p[0]).collect();
+            let s: Vec<f64> = (0..n).map(|i| (y[i + 1] - y[i]) / w[i]).collect();
+            // the interior knots, and with a period the seam (knot 0 = knot n)
+            let knots: Vec<usize> = if period {
+                (0..n).collect()
+            } else {
+                (1..n).collect()
+            };
+            for &k in &knots {
+                let (left, right) = (if k == 0 { n - 1 } else { k - 1 }, k);
+                let xl = if k == 0 { x[n] } else { x[k] };
+                let (_, slope_l, bend_l) = l.on(left, xl);
+                let (_, slope_r, bend_r) = l.on(right, x[k]);
+                println!(
+                    "{name}: knot {k}: f' {slope_l:.12e} | {slope_r:.12e}, f'' {bend_l:.12e} | \
+                     {bend_r:.12e}"
+                );
+                assert!(
+                    (slope_l - slope_r).abs() <= tol,
+                    "{name}: f' jumps at knot {k}"
+                );
+                assert!(
+                    (bend_l - bend_r).abs() <= tol,
+                    "{name}: f'' jumps at knot {k}"
+                );
+                let (mm, m0, mp) = (l.m[left], l.m[k], l.m[(k + 1) % (n + 1)]);
+                let lhs = w[left] * mm + 2.0 * (w[left] + w[right]) * m0 + w[right] * mp;
+                assert!(
+                    (lhs - 6.0 * (s[right] - s[left])).abs() <= tol * (w[left] + w[right]) * 10.0,
+                    "{name}: knot {k}'s equation"
+                );
+            }
+            if period {
+                // the wrapped table either side of the seam, a turn on: f and f' within one ulp of
+                // the seam's slope times the wrap's rounding
+                let p = x[n] - x[0];
+                let e = 1e-9 * p;
+                let (below, above) = (l.at(x[0] + 3.0 * p - e, 0.0), l.at(x[0] + 3.0 * p + e, 0.0));
+                assert!((below.at.f - above.at.f).abs() <= 4.0 * e * below.at.fp.abs() + tol);
+                assert!((below.at.fp - above.at.fp).abs() <= 4.0 * e * below.at.fpp.abs() + tol);
+                assert_eq!(
+                    above.at.piece - below.at.piece,
+                    1,
+                    "{name}: the seam a knot"
+                );
+            } else {
+                assert!(
+                    l.m[0] == 0.0 && l.m[n] == 0.0,
+                    "{name}: a natural spline's ends"
+                );
+            }
+        }
+    }
+
+    /// Rung Z.3's pass line (c): the rescue's line search ([`Solver::rescue_search`])
+    /// along a direction whose full step carries the wheel's `q_a` across a
+    /// knot of the table and does not lower the merit stops at the knot: the
+    /// trial it takes has `q_a1` at the knot to the bisection's adjacent
+    /// doubles of the step's share (`h |dv_a|` times a few ulps of 1), and
+    /// the active set the search compares differs across the knot in the
+    /// law's piece alone (its eight bytes; the follower held far above the
+    /// table, so its rows are open on both sides: their code 0).  The
+    /// wheel's momentum row alone moves (no force on it), `r = I (v_a - v0)
+    /// / h` from rest: x's `v_a` 1, the full step's -1.5 (merit 2.25 times),
+    /// the knot at the share 0.2 (`v_a` 0.5, merit a quarter).
+    #[test]
+    fn a_step_carrying_q_a_across_a_knot_lands_on_it_with_the_piece_in_sig() {
+        let mut sol = lawed(
+            r#"{"name": "teeth", "body_a": "Wheel", "body_b": "Follower", "sense": ">=",
+                "period": 0.5, "profile": [[0, 0], [0.4, 0.1], [0.5, 0]]}"#,
+        );
+        let knot = 0.4;
+        // q_a0 so that q_a1 at v_a = 0.5 is the knot; the follower 1 m above
+        sol.q = vec![knot - 0.5 * H, 1.0];
+        let c = ctx(&sol);
+        let x = vec![1.0, 0.0, 0.0, 0.0];
+        let dx = vec![-2.5, 0.0, 0.0, 0.0];
+        sol.rescue = Rescue::Slide;
+        let (r, _, ev) = sol.system(&x, &c).unwrap();
+        let sig0 = sol.sig.clone();
+        let full: Vec<f64> = x.iter().zip(&dx).map(|(a, d)| a + d).collect();
+        let (_, _, evf) = sol.system(&full, &c).unwrap();
+        let sig1 = sol.sig.clone();
+        assert_eq!((ev.law[0].at.piece, evf.law[0].at.piece), (1, 0));
+        // the tie's one segment, then the law's code (both rows open) and its piece's eight bytes
+        assert_eq!(sig0.len(), 1 + 1 + 8);
+        assert_eq!(sig0[..2], sig1[..2], "the same codes either side");
+        assert_eq!(sig0[2..], 1_i64.to_le_bytes(), "the second piece");
+        assert_eq!(sig1[2..], 0_i64.to_le_bytes(), "the first piece");
+        let merit: f64 = r.iter().map(|v| v * v).sum();
+        let (xt, (rt, _, evt)) = sol
+            .rescue_search(&x, &dx, merit, &c)
+            .unwrap()
+            .expect("a trial at the knot");
+        sol.rescue = Rescue::Off;
+        let qa1 = evt.q1[0];
+        let near = H * 2.5 * 8.0 * f64::EPSILON + 4.0 * crate::linalg::ulp(knot);
+        println!(
+            "the trial: v_a {} (the knot's 0.5), q_a1 {qa1:.17} against the knot {knot}, {:e} off, \
+             within {near:e}; merit {:e} against {merit:e}",
+            xt[0],
+            (qa1 - knot).abs(),
+            rt.iter().map(|v| v * v).sum::<f64>()
+        );
+        assert!((qa1 - knot).abs() <= near, "q_a1 {qa1} at the knot {knot}");
+        assert!(rt.iter().map(|v| v * v).sum::<f64>() < merit);
     }
 }
