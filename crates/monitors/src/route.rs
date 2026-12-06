@@ -483,6 +483,11 @@ impl RouteMonitor {
         // the laws' spells (rung Z.5), found by the solver at their steps since the last frame, as
         // the loops' are; a model without a law (every golden run) has none
         self.law_spells(sol);
+        // the two kinds' spells in time order (rung Z.5, attempt 2: its first verify's question
+        // 2): each is its step's, so a law's spell between two frames may come before a loop's
+        // in the same interval; a stable sort by time keeps a loop's first at the same step, and
+        // moves nothing in a run with one kind (each kind's spells are found in step order)
+        self.events[new0..].sort_by(|a, b| a.t.total_cmp(&b.t));
         // the run's closing call (rung W.4, attempt 4: ended early with spells since its last
         // frame): no frame, so nothing else is judged at it
         if sol.loop_watch.closing {
@@ -1939,6 +1944,102 @@ mod tests {
             count("law_close"),
             kinds[0].t
         );
+    }
+
+    /// Rung Z.5, attempt 2 (its first verify's question 2): events.csv is
+    /// in time order in a run with both a loop and a law, whose spells are
+    /// found at their steps and so between frames.  The `parallelogram`
+    /// change point (its crank turned steadily past the flat pose, as
+    /// [`loop_singular_is_one_event_through_a_change_point`] does) beside
+    /// `cam_liftoff`'s fast cam and follower (copied from the case, the cam
+    /// turned faster still, so its follower lifts off and lands early in
+    /// the run), at one frame a second: the law's open and close come
+    /// before the loop's spell between the same two frames, and each event
+    /// is at or after the one before it.  Red without the sort: the
+    /// loops' spells were pushed before the laws'.
+    #[test]
+    fn a_law_spell_before_a_loop_spell_between_two_frames_is_written_first() {
+        use involve_scene::json::{DumpOptions, Json, dumps, loads};
+        const TABLE: &str = r#""angle": [[0, 0], [1, -0.7853981633974483], [2, 0.39269908169872414], [3, 0.7853981633974483]]"#;
+        fn field<'a>(j: &'a mut Json, k: &str) -> &'a mut Json {
+            let Json::Object(v) = j else {
+                panic!("an object: {j:?}")
+            };
+            if !v.iter().any(|(n, _)| n == k) {
+                v.push((k.to_string(), Json::Array(Vec::new())));
+            }
+            &mut v.iter_mut().find(|(n, _)| n == k).unwrap().1
+        }
+        fn items(j: &mut Json) -> &mut Vec<Json> {
+            let Json::Array(v) = j else {
+                panic!("an array: {j:?}")
+            };
+            v
+        }
+        let named = |j: &Json, name: &str| j.get("name").and_then(Json::as_str) == Some(name);
+        let text = case_text("parallelogram");
+        assert!(text.contains(TABLE), "the case's table");
+        let text = text
+            .replace(TABLE, r#""angle": [[0, 0], [1, 2]]"#)
+            .replace(r#""duration": 3"#, r#""duration": 1"#)
+            .replace(r#""output_rate": 100"#, r#""output_rate": 1"#);
+        let mut doc = loads(&text).unwrap();
+        let mut cam = loads(&case_text("cam_liftoff")).unwrap();
+        let fast = |j: &mut Json, key: &str, name: &str| {
+            items(field(j, key))
+                .iter()
+                .find(|b| named(b, name))
+                .cloned()
+                .unwrap()
+        };
+        let bodies = [
+            fast(&mut cam, "bodies", "CamFast"),
+            fast(&mut cam, "bodies", "Fast"),
+        ];
+        let spring = fast(field(&mut cam, "tendons"), "springs", "fast_return");
+        let law = fast(field(&mut cam, "tendons"), "laws", "fast");
+        let mut drive = items(field(&mut cam, "drives"))
+            .iter()
+            .find(|d| d.get("body").and_then(Json::as_str) == Some("CamFast"))
+            .cloned()
+            .unwrap();
+        // a half turn in 0.04 s, 78.5 rad/s: past the case's own fast rate, so it lifts off
+        *field(&mut drive, "angle") = loads(&format!(
+            "[[0, 0], [0.02, {}], [0.04, {}]]",
+            std::f64::consts::FRAC_PI_2,
+            std::f64::consts::PI
+        ))
+        .unwrap();
+        items(field(&mut doc, "bodies")).extend(bodies);
+        items(field(&mut doc, "drives")).push(drive);
+        items(field(field(&mut doc, "tendons"), "springs")).push(spring);
+        items(field(field(&mut doc, "tendons"), "laws")).push(law);
+        let sc = case_scene(&dumps(&doc, &DumpOptions::scene()));
+        let (ev, run) = law_run(&sc);
+        for e in &ev {
+            println!("{} {} {} {}", e.t, e.monitor, e.place(), e.values());
+        }
+        let first = |kind: &str| {
+            ev.iter()
+                .position(|e| e.monitor == kind)
+                .unwrap_or_else(|| panic!("no {kind}: {ev:?}"))
+        };
+        let (open, close, singular) = (
+            first("law_open"),
+            first("law_close"),
+            first("loop_singular"),
+        );
+        // all three between the first two frames (0 and 1 s), the law's before the loop's
+        assert!(
+            ev[singular].t < 1.0 && ev[singular].t > ev[close].t,
+            "{ev:?}"
+        );
+        assert!(open < close && close < singular, "{ev:?}");
+        assert!(
+            ev.windows(2).all(|w| w[0].t <= w[1].t),
+            "in time order: {ev:?}"
+        );
+        assert!(run.error.is_none());
     }
 
     /// Rung Z.5's `law_close` and its `tooth` on the ladder's
