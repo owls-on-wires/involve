@@ -10989,6 +10989,41 @@ mod law_tests {
         sol.rescue = Rescue::Off;
     }
 
+    /// Rung Z.4, attempt 3 (Cody and Waite's reduction, `Law::line`): a
+    /// periodic line read at a wheel angle just under 0 (-0.00473 rad, a
+    /// double every 8.7e-19) moves with each double of it, not in steps of
+    /// one double of the reduced 0.519 (1.1e-16): over 256 consecutive
+    /// doubles of `q_a`, on a face of slope -40, each value is the first's
+    /// plus the slope times the move, to the rounding of f itself.  Rounded
+    /// to the reduced double the face's line stood still for 128 doubles and
+    /// then jumped 4.4e-15, a staircase that over gam was `ratchet_hold`'s
+    /// residual at the halvings' floor (attempt 2's chain B, 2.0e-8).
+    #[test]
+    fn a_periodic_line_moves_with_each_double_of_q_a() {
+        let sol = lawed(
+            r#"{"name": "teeth", "body_a": "Wheel", "body_b": "Follower", "sense": ">=",
+                "period": 0.5235987755982988,
+                "profile": [[0, 0], [0.5185987755982988, 0.2], [0.5235987755982988, 0]]}"#,
+        );
+        let l = &sol.model.laws[0];
+        let q0 = -0.00473;
+        let g = l.at(q0, 0.0).at.piece;
+        assert_eq!(g, -1, "the face, a period back");
+        let first = l.line(g, q0);
+        let slope = first.fp;
+        assert!((slope + 40.0).abs() < 1e-9, "the face's slope {slope}");
+        let mut q = q0;
+        let mut worst = 0.0f64;
+        for _ in 0..256 {
+            q = f64::from_bits(q.to_bits() - 1); // toward 0 for a negative q: one double up
+            let at = l.line(g, q);
+            let want = first.f + slope * (q - q0);
+            worst = worst.max((at.f - want).abs() / crate::linalg::ulp(want));
+        }
+        println!("the face's line over 256 doubles of q_a: worst {worst} ulps of f");
+        assert!(worst <= 2.0, "{worst} ulps of f off the line");
+    }
+
     /// A table's knots ([`Law::knot`], rung Z.4 for Z.3's verify, note 6):
     /// without a period, knots 0 to n are its rows (knot n its last row,
     /// which `law_passed` had read as knot 0) and past them none; under a

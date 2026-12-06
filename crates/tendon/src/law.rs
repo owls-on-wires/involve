@@ -217,10 +217,17 @@ impl Law {
     /// line extended): f, f', f'' (Z.0 section 5).
     #[must_use]
     pub fn on(&self, i: usize, x: f64) -> (f64, f64, f64) {
+        let (x0, x1) = (self.x[i], self.x[i + 1]);
+        self.on_from(i, (x1 - x, x - x0))
+    }
+
+    /// Piece i's polynomial at the point `(x_{i+1} - x, x - x_i)` from its
+    /// two ends (rung Z.4, attempt 3: the periodic line reads them from the
+    /// reduced `q_a` and its rounding error, [`Law::line`]).
+    fn on_from(&self, i: usize, (a, b): (f64, f64)) -> (f64, f64, f64) {
         let (x0, x1, y0, y1) = (self.x[i], self.x[i + 1], self.y[i], self.y[i + 1]);
         let (m0, m1) = (self.m[i], self.m[i + 1]);
         let d = x1 - x0;
-        let (a, b) = (x1 - x, x - x0);
         let f = m0 * a * a * a / (6.0 * d)
             + m1 * b * b * b / (6.0 * d)
             + (y0 / d - m0 * d / 6.0) * a
@@ -249,7 +256,23 @@ impl Law {
         match self.period {
             Some(p) => {
                 let (i, w) = (g.rem_euclid(n), g.div_euclid(n));
-                let (f, fp, fpp) = self.on(i as usize, q - w as f64 * p);
+                let i = i as usize;
+                // Cody and Waite's reduction (rung Z.4, attempt 3): `q - w P` as the pair (x,
+                // e) whose sum is it exactly (Knuth's TwoSum on q and -w P, the product's own
+                // error by fma), and the piece's two distances from the pair, each exact
+                // where x is within a factor of two of its knot (Sterbenz).  Rounded to x
+                // alone, the line read q_a in steps of ulp(x), not of ulp(q_a): ratchet_hold's
+                // wheel at -0.00473 rad (ulp 8.7e-19) reduced to 0.51887 (ulp 1.1e-16), and
+                // the face's slope of 40 over gam made a staircase of 2.8e-8 in the row that
+                // no double of the rate could step under (attempt 2's chain B, stopped at the
+                // halvings' floor with its residual on that staircase)
+                let wp = w as f64 * p;
+                let wp_err = (w as f64).mul_add(p, -wp);
+                let x = q - wp;
+                let back = x - q;
+                let e = (q - (x - back)) + (-wp - back) - wp_err;
+                let (x0, x1) = (self.x[i], self.x[i + 1]);
+                let (f, fp, fpp) = self.on_from(i, ((x1 - x) - e, (x - x0) + e));
                 Line { piece, f, fp, fpp }
             }
             None if g < 0 || g >= n => {
