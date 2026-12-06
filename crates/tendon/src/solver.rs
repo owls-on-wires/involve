@@ -732,9 +732,9 @@ pub struct Solver {
     /// The last committed evaluation.
     pub last: Eval,
     /// Each body's joint reaction force at the last committed step (rung
-    /// AA.3, 1.17.0; [`mod@reaction`]): the force its parent, or the world,
-    /// exerts on it through its joint (N, world), by body index; at the lay
-    /// the statics.  Empty on a model that does not
+    /// AA.3, 1.17.0; the module `solver::reaction`): the force its parent,
+    /// or the world, exerts on it through its joint (N, world), by body
+    /// index; at the lay the statics.  Empty on a model that does not
     /// [`Model::reacting`], which computes none.
     pub reaction_force: Vec<V3>,
     /// Each body's joint reaction moment about its joint's point at the
