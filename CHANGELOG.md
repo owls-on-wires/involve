@@ -56,10 +56,339 @@ version name (v1.3, say) is not always its release (1.2.1):
 | U | the coupling | 1.12.0 | the 1.12.0 section |
 | W | the closed loop | 1.13.0 | the 1.13.0 section |
 | X | the screw and the joint spring | 1.14.0 | the 1.14.0 section |
+| Y | contact | 1.15.0 | the 1.15.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.15.0 - contact (tag `involve-v1.15.0`, 2026-12-06)
+
+The batch "contact" (rungs Y.0-Y.10), a capability entered by its
+ladder. In a maker's words: **parts that touch: a latch, a detent, a
+snap-fit, a pin in its slot, with the friction between them.** A latch's
+hook on its catch, a detent's nose in its notch, a printed snap-fit's
+hook riding over its lip, a lever's tip pushing a slider: each is two
+parts that touch at a place the maker knows, push and never pull, and
+rub. Involve's only touching was the stop, a point of one body held off
+a plane of another with no friction. A contact is that, grown: a named
+pair of guides on two bodies (`scenario.contacts[]`), one of four pairs,
+its gap and normal found on the two patches in closed form at every
+evaluation, its normal force the stop's one-sided row, its friction two
+Coulomb box rows in the tangent plane as the slide's. Contact enters as
+declared pairs of patches, the way cords meet declared guides, not as
+meshes finding each other.
+
+What did not move: no golden byte (below), and a scene without a
+contact reaches none of the new code: it is read, written and run as
+1.14.0 did (`contacts_leave_every_scene_before_them_byte_identical`: 129
+scenes without a contact written as 1.14.0 wrote them, the screws walk's
+digest of the written forms the same at the rung's parent), its
+`tendon.npz` keeps every byte, and every viewer answer without the new
+parameter is byte for byte the old one (the 150 frozen responses hold:
+108 to the byte, 42 decimated meshes judged by their measures, at Y.7).
+The stop is unchanged: its gap function and its rows hash the same
+before and after the contact's code (Y.3), and a stop is never read as
+a contact. No dependency was added or moved, and `tests/budgets.toml`
+did not move.
+
+### The derivation first (rung Y.0)
+
+Before any code, each case was given a closed form from its scene's own
+numbers, checked by an independent script and an independent
+integrator (kept with the rung's record outside the repository), under
+the owner's rulings of the planning session. It derived, for each of the
+four pairs, the gap `g(q)`, its normal, the found points with their
+range clamps, the Danskin row (the gap's gradient taken at the found
+points, the points' own motion dropping out at a minimum) and a worked
+number checked against a central difference: point to plane; the
+nearest generator of a cylinder to a plane (its axis's overlap's middle
+for a line contact); a cylinder's axis to a bore's, less the clearance;
+an edge's torus (or a straight fillet) to a plane. Beyond a face's
+extent the gap is the unsigned distance to its border less the radius,
+and a core that comes round a face's edge from behind is held open by a
+flag until its patch is wholly clear (set on one condition, cleared on
+another, the hysteresis of Bullet's and PhysX's contact margins). The
+contact point is re-found at every Newton evaluation, not frozen at the
+step's start: frozen (MuJoCo's choice) errs by O(h^2) in the gap, 2e-9
+m a step at h = 1e-4 on the lever, 2000 times `GAP_HOLD`. Borrowed: the
+stop's row `min(g - g_ref, gam lam)` and its `GAP_HOLD`, the slide's
+and the runner's box rows, Ericson's segment distances, Stewart and
+Trinkle's and Anitescu and Potra's implicit contact with a Coulomb law
+(Moreau's, with no restitution), and ODE's `dContactApprox1` and
+MuJoCo's pyramidal cone (two independent box rows in a contact frame;
+here the bound is the step's own `mu lam`, not a lagged one). Different: no contact is found between meshes, no iteration
+inside Newton's, no restitution, and the friction pyramid is two box
+rows, not a cone.
+
+The rulings the record cites: 1 (a), `scenario.contacts[]` beside the
+stops; 2 (a), the runner's per-frame mark the drawing's peer and the
+spring the listing's, a contact compared as a stop is, the stop's
+missing drawing a finding for a later batch; 3 (a), `contact_point` and
+the friction as a world vector in the outputs; 4 (a), two box rows in a
+frame fixed in body a, the anisotropy a known limit; 5 (a), the
+snap-fit's beam 1.14.0's joint spring.
+
+### The law (rungs Y.3 and Y.4)
+
+- **The gap.** `crates/geom/src/contact.rs` finds each pair's gap, its
+  normal (from b toward a), its found points and the drawn contact
+  point in closed form: a projection, clamps, and at most the least of
+  four segment-to-segment distances. Nothing iterates, so the batch's
+  stop condition (a point that needs an iteration inside Newton's) was
+  not met. Each pair's gap and row are held to Y.0's worked number, to
+  a brute-force sampling of its patch and to a central difference, in a
+  chain too.
+- **The normal row** is the stop's: `min(g - g_ref, gam lam) = 0`, with
+  `gam_of` and `g_ref` the last step's gap within `GAP_HOLD`, its row
+  `nu . (J_a(p_a) - J_b(p_b))` through a chain's columns, appended after
+  the loops' block so no earlier index moves. A point on a face with
+  `mu` 0 runs as the stop does: `a_point_on_a_face_with_mu_0_is_the_stop`
+  printed "contact against stop: 100 of 100 frames to the byte".
+- **The friction rows** (Y.4): two tangents, `t1` a direction fixed in
+  body a (a cylinder's or an edge's axis, a face's `u`) made normal to
+  the contact's normal, and `t2 = nu x t1`; each row `clip(f - k v_t,
+  -mu lam, mu lam)` with `k = m_eff / h`, the slip at a's surface point
+  (a rolling patch's slip is its surface's), `-sign mu` on `lam` in the
+  slip branch (the bound's own derivative), `f = 0` while the pair is
+  open and on a null row (a tangent no free coordinate moves).
+  `mu` is the contact's own, else the friction table's for the two
+  bodies' materials, else 0. The work is booked in `slide` (no new
+  energy category): on every case the booked loss equals Coulomb's `sum
+  mu lam |v_t| h` to 1.7e-15 J.
+- **The model refuses** a pin in a bore whose bodies' chains turn on a
+  hinge or a screw more than `TWIST_PARALLEL` off its axis (it would
+  tilt in its bore: an edge in a bore, not one of the four pairs).
+- No case stalls Newton and none needs the rescue (the batch's
+  stick-slip stop condition was not met). Newton iterations a step, the
+  point re-found against frozen: the detent 3.41 against 3.66, the
+  latch 2.00 against 2.00, the snap-fit 2.04 against 2.00, the levers
+  1.003; the detent's 8511 least-norm directions are Y.0's predicted
+  redundant holds (the nose stuck on both flanks, four rows on two
+  rates).
+
+### The format (rung Y.2)
+
+`scenario.contacts[]`: `name`, `body_a`, `guide_a` (a `face`'s
+`point`, a `cylinder` or an `edge`), `body_b`, `guide_b` (a `face` or a
+`bore`), and `mu` (optional, else the table's). A scene with one is
+written as format version 11; every scene without one is written as
+1.14.0 wrote it. Refused by name (exit 65): a name twice, a body not of
+the scene, the two bodies one, a guide missing, not on its body or the
+name of two patches, a guide not the kind its side takes, two kinds that
+are not one of the four pairs, a bore not a full turn, a pin and its
+bore not parallel at the scene's pose (`AXES_PARALLEL`, a sine of
+1e-12), a clearance not over `CLEARANCE` (`GAP_HOLD`'s value, held equal
+by a test), a `mu` past `MU` or null, a field a contact does not have.
+`STABILITY.md` names each and counts 62 range bounds (60 before); the
+`scene_json` corpus gains 28 seeds (a scene of the four pairs, the six
+cases, 21 refusals), each checked through `involve check` to refuse at
+its field.
+
+### The ladder cases (rungs Y.1, Y.3, Y.4 and Y.5)
+
+Seven cases, each off `RED` in the commit that turned it green
+(`contact_pin_slot` at Y.3, the other six at Y.4). Q.5's five red
+contact cases (`lever_block`, `pin_slot`, `latch_hook`, `detent`,
+`snap_fit`, in the 1.11.0 section) were renamed into them and rewritten
+in 1.15.0's fields; the pin case's journal became a case of its own
+(`contact_journal`) at Y.3.
+
+- `contact_lever_hold`: a lever held by a motor at stall presses its
+  round tip on a block a pull would drag, Static: N = tau / arm = 5 N
+  (diff -5.8e-13), drift 0, the friction holding it 1 N under mu N =
+  1.25 N;
+- `contact_lever_drag`: the same, pulled past the tip's friction,
+  Convergence: the travel 0.01875 m = a T^2 / 2 at a = (F - mu N) / m,
+  error ratios 2.0000000008 and 1.9999999984 against `ORDER_BAND` 0.2;
+- `contact_pin_slot`: a pin on a driven slide in the bore of a follower,
+  Static: the dead travel 2 (R - r) = 1e-3 m, read 9.265e-14 m off; its
+  friction rows are null rows (neither slide moves along the pin's axis
+  or across it), so its run is the same to the byte at mu 0 and 0.2;
+- `contact_journal`: a shaft turning in the bore of a bushing pulled
+  onto it, Static: the break-away torque mu N r = 0.01 N m (diff 1e-6
+  against 2e-5);
+- `contact_latch`: a hook holding a bar's nose under a 20 N pull, then
+  turned off it by a ramping motor, Static: the holding force 20 N (diff
+  1.3e-11) with no drift, the release torque F (mu d - e) = 0.08 N m
+  (read 0.0800266);
+- `contact_detent`: a spring-loaded plunger's round nose (an edge) in a
+  V notch, Static: the flank's N = P / (cos a - mu sin a) = 6.5271987 N
+  (diff 3.5e-3 against 1.485e-2), the release force N (sin a + mu cos a)
+  = 4.3941433 N, read both as the flank's push (diff 2.4e-3) and as the
+  carriage's load at its release (diff 8.6e-4) against 1e-2;
+- `contact_snap`: two printed snap-fit hooks, each beam a joint spring
+  of `3 E I / L^3` = 4375 N/m (1.14.0's), pushed over a lip's shallow
+  face and pulled back over its steep one, Static: the insertion 4.6425
+  N (diff 7.6e-4) and the retention 18.5065 N (diff 8.8e-6) against
+  2.5e-2, each read at the crest.
+
+Two reads were corrected at Y.4, each a finding on Y.1's: the detent's
+onset read lagged the release by the carriage's inertia, `(6 m ONSET /
+rate)^(1/3)`, and the snap-fit's deepest deflection lay past the crest,
+where the catch rings. The energy walk holds every case: the friction
+booked as `slide`; the snap-fit's tip rings undamped on its beam after
+each crest at sqrt(k / m_t) = 2092 rad/s, a mode backward Euler damps
+at every step size, so its frames from the crest on are a named finding
+(`SNAP_RINGING`, worst 5.76 of the bound at 0.1275 s, the class of
+`PUSH_RINGING`). `docs/mechanisms.md`'s seven contact rows say "runs".
+
+### The outputs, the events and the design check (rung Y.6)
+
+`tendon.npz` gains `contact_normal` and `contact_gap` (F x contacts)
+and `contact_friction` and `contact_point` (F x contacts x 3, world
+vectors, the friction on body a; ruling 3 (a)), named by
+`meta.contacts`, after the joint springs' arrays and written only for a
+run that has one. Events, each on `body_a` with `contact` and `gap`:
+`contact_close` and `contact_open` once a spell (the normal force rising
+above zero and falling back to it, judged at the output frames; a
+close carries its normal and friction), and `contact_past` below
+`-stop_past` as `joint_past_stop`. The design check's `stop` class
+covers the contacts, region `contact NAME`: REFUSE past at rest, the
+drives moving it past, and patches that do not meet where the gap
+closes (the found point beyond the face's extent, a pin outside its
+bore's length, a's patch not facing b); WARN a pair that cannot close,
+one the stroke never closes, and a line contact a joint tilts. No
+ladder contact case draws a finding; four fixtures under
+`tests/design/contact/` draw each REFUSE and its near miss.
+
+### The viewer (rungs Y.7 and Y.8)
+
+`contacts=1` on `/api/nodes` (each contact's bodies, its two guides as
+the solver takes them in their bodies' frames, its `mu` and whether the
+scene gave it) and `/api/turns` (its normal force, friction vector, gap
+and point a frame), written into `ui/PROTOCOL.md`, read as `springs` is
+(422 naming the parameter), bounded (`TURNS_VALUES_MAX` values,
+`VIEW_FIELDS_MAX` bytes), each series held to `tendon.npz` bit for bit
+(`crates/viewer/tests/contacts.rs`), and fuzzed (20 `api` seeds). A
+contact is drawn as a mark at the run's `contact_point` each frame its
+normal force is above zero, its area in proportion to the force and its
+colour on the cords' ramp; hovered with its pair, `mu`, normal force,
+friction and gap, its two patches outlined; a Contacts section after
+the Pins with show and hide; selected, read out and compared as a stop
+is, in each of its bodies' read-out too (ruling 2 (a)); `contact_normal`,
+the friction's size and `contact_gap` plotted and exported, in N or lbf
+and in the settings' length; its events' dots at its point. The e2e
+suite's `contact.spec.ts` on the ladder's latch, screenshots in both
+themes and at 360 px, and M.1's no-shift test with the Contacts panel.
+
+### The docs and the example (rung Y.9)
+
+`docs/model.md`'s "Contacts" (the four pairs, the gap met at a face's
+border, the stop's row, the box rows and their square-root-of-two
+limit, `slide`'s booking, what it does not do, what it writes and
+refuses), with its "Proved by", and "Stops" saying a stop is a contact
+without friction and stays one; `docs/outputs.md`'s arrays and events;
+`CONTRIBUTING.md`'s peer row; and `docs/examples/17-latch/`: a steel
+hook held shut on its seat by a preloaded torsion spring catches a
+lid's front edge while the lid's own spring pushes it open, and a
+gearmotor ramping its torque turns the hook off. Its `claims.json`
+holds the holding force N = (k theta_rest - m g d) / L = 7.261617 N, the
+lid still while held, the release torque N (mu a + b) + k_h (0 -
+theta_h) + m_h g x_h = 0.0370553 N m (the claim's read, the motor's
+torque where the hook leaves rest, 0.03703 N m, within its frame's
+0.0001), and the open lid at 1.494962 rad, each derived from the scene
+by `the_latchs_hold_release_and_open_lid_are_derived_from_its_scene`;
+`building-scenes.md`'s "A latch, whole" and its recipe. The energy walk
+names one frame of it, the release (`LATCH_LET_GO`: the nose leaves the
+tooth's border within one step, ratio 3.03 for 2 at that frame, 1.95 at
+the next).
+
+### The close (rung Y.10)
+
+- The version is 1.15.0 in the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock` (`cargo update --workspace --offline`, only the
+  workspace's own crates moved); README's release names are 1.15.0's.
+- The seven examples are packed by 1.15.0 and `tools/run_examples.sh`
+  rewrote every run and ladder scene after the bump: "total of the runs
+  7196899 bytes 60 runs; 113 of 113 files new or moved" (by their
+  version stamp), the 12 `RED` cases skipped; a second run printed 0 of
+  113. `examples/README.md`'s rows follow their files (`hinge_lever`'s
+  run 73.5 KB, `parallelogram`'s 61.4 KB).
+- `docs/cli.md` is regenerated by `tools/gen_format_docs.sh` (its
+  version and the packed capstan's size; `scene-format.md`, `limits.md`,
+  `viewer.md` and `protocol.md` did not move at the close, each
+  regenerated by the rung that changed it), and the docs archive is
+  packed by `tools/pack_docs.sh` (84 members, `docs/examples/17-latch/`
+  among them).
+- `tests/runtimes.csv` has the Y rows: the ladders target's wall time on
+  each Y rung's last commit's tree, 10.5 to 11.2 s from Y.1 to Y.9 but
+  Y.8's 12.8, the host's (1.14.0's tag 11.2 s in the same
+  configuration): the seven cases run, and the time is still the docs
+  examples' energy walk's.
+- The earlier rungs' notes closed here: `docs/model.md`'s "Stops" says
+  the stop's twin swaps its sides (Y.9's note 6), and 17-latch's README
+  and `building-scenes.md` say the scene carries `make_meshes.py`'s
+  numbers rounded (Y.9's note 5). The notes whose files lay outside the
+  close's paths are left open: the format page's stale "the tendon mode
+  refuses a contact by name until the step has its rows"
+  (`crates/scene/src/format.rs`, Y.9's note 1) and the older sentences
+  that list what names a body without the contacts, and the `why`
+  texts' spaces (Y.2's notes 3 and 4); the record test's
+  `DISSIPATION_AGREE` (Y.5's notes 1 and 2); the guide-a face's span in
+  `ui/PROTOCOL.md`, `contacts` among the `api` fuzz target's keys and in
+  `STABILITY.md`'s viewer row (Y.7's notes 1 to 3); the read-out's hint
+  not naming a contact (Y.8).
+
+### What moved
+
+No golden byte. `regen-golden --rung Y.10 --cause "close" --dry-run` at
+e1413d91, the close's last commit before this section (the version
+bump, the examples, the pages and the runtimes in it), against the
+golden digests as G.3 left them (binary_commit 5c2a8c3bf4a0, 232 of 232
+files the digests file's), printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new e1413d9140c3)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) The comparison is against the
+digests G.3 wrote, so a byte any Y rung had moved would show here. New:
+the scene format's version 11 with `scenario.contacts[]`, the four
+`tendon.npz` arrays and `meta.contacts`, the three contact events, the
+`stop` class's contact rules and the `contacts` parameter; none moves an
+earlier byte. The seven cases' packed scenes and runs are examples
+written by `tools/run_examples.sh`, not goldens.
+
+### Known limits
+
+- **Box friction.** The two friction rows are a box in a frame fixed in
+  body a (ruling 4 (a)), so a slip diagonal to that frame can carry up
+  to sqrt(2) mu lam. Every case slips along one tangent, the other a
+  null row.
+- **A line contact is borne at its middle point.** A cylinder lying in
+  a face's plane, or a rim square to it, touches along a line, and its
+  row is taken at the overlap's middle; a joint that tilts the line sees
+  that point's row only. The design check WARNs where a joint tilts one;
+  no case does.
+- **Single-axis bodies only.** Every contact is between bodies on
+  single-axis joints or in chains of them; bodies with more than one
+  coordinate are a later batch. A pin in a bore whose joints would tilt
+  it is refused, and bores are full turns parallel to their pins.
+- **No restitution.** A contact takes no energy back, as the stop does.
+- **No mesh contact.** Only the four declared pairs of patches touch:
+  no contact between meshes, between a mesh and a patch, or between
+  patches not in the list (a face on a face is two points on a face).
+- **A cylinder or edge given over part of a turn must not cross a face's
+  border while its nearest point lies outside its range**: the arc's
+  clamp and the border rule's full radius disagree there by r (1 - cos
+  alpha), and Newton halves to its floor rather than refusing by name
+  (Y.9's finding, stated in `docs/model.md`).
+- **The events are judged at the output frames**: a spell shorter than
+  an output interval is not seen, and "closed" is a normal force above
+  zero, so a touch with no load raises no `contact_close`.
+- **The reader does not refuse a contact already past at the scene's
+  pose**: the design check REFUSEs it, and `involve run` without the
+  check pushes the body out in its first step and writes `contact_past`.
+- **The design check judges a pair a hinge closes at rest only**, as
+  the stop's: its "where it closes" pose is a slide's.
+- **The example's release frame is a finding** in the energy walk
+  (`LATCH_LET_GO`, above), and the snap-fit's frames after each crest
+  (`SNAP_RINGING`).
+- **The friction is plotted and exported as its vector's size**; its
+  direction is `tendon.npz`'s.
 
 ## 1.14.0 - the screw and the joint spring (tag `involve-v1.14.0`, 2026-12-05)
 
