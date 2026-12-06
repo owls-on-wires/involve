@@ -28,6 +28,13 @@
 //   plotted quantity's table and in the read-out table with the contact
 //   selected (not with a body selected); on the ladder's latch,
 //   tests/ladders/contact_latch/scene.json;
+// - rung Z.7 (1.16.0): a law's force (a moment on the pawl's hinge, N m),
+//   gap (deg) and friction (N) plotted and in the CSV, read back equal to
+//   tendon.npz's `law_force`, `law_gap` x 180 / pi and `law_friction`
+//   number for number, in the plotted quantity's table and in the
+//   read-out table with the law selected (not with a body selected); on
+//   the ladder's ratchet with friction,
+//   tests/ladders/ratchet_clicks_mu/scene.json;
 // - the item-4 faults: the clock's zeros, the tooltip's and the legend's
 //   words, the info card's points, the 404 page and its way back, the
 //   tree's grouped example, the route_through_body row, the ruler's label
@@ -73,6 +80,10 @@ const LID = "0/lid/lid.isim";
 const LATCH = "0/latch/latch.isim";
 const LATCH_SCENE = path.join(REPO, "tests", "ladders", "contact_latch", "scene.json");
 const LATCH_END = 0.53;
+/** Rung Z.7: the ladder's ratchet with friction at its pawl (its law's
+ *  `mu`), so the run writes `law_friction` too, as a run. */
+const PAWL = "0/pawl/pawl.isim";
+const PAWL_SCENE = path.join(REPO, "tests", "ladders", "ratchet_clicks_mu", "scene.json");
 /** float32's relative rounding: the frames' X are float32. */
 const F32 = 2 ** -24;
 
@@ -170,6 +181,14 @@ test.beforeAll(async () => {
   fs.writeFileSync(path.join(tmp, "latch", "scene.json"), JSON.stringify(latch, null, 1));
   try {
     execFileSync(BINARY, ["run", path.join(tmp, "latch", "scene.json"), "--no-check", "--out", path.join(tmp, "latch", "latch.isim")], { stdio: "ignore" });
+  } catch {
+    // its events fired
+  }
+  // rung Z.7: the ratchet's run, its law with friction (--no-check: no mesh)
+  fs.mkdirSync(path.join(tmp, "pawl"));
+  fs.copyFileSync(PAWL_SCENE, path.join(tmp, "pawl", "scene.json"));
+  try {
+    execFileSync(BINARY, ["run", path.join(tmp, "pawl", "scene.json"), "--no-check", "--out", path.join(tmp, "pawl", "pawl.isim")], { stdio: "ignore" });
   } catch {
     // its events fired
   }
@@ -1289,6 +1308,101 @@ test("a contact's normal force, friction and gap plotted, and in the CSV equal t
     expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`body:${a}`);
     const bh = parseCsv((await saved(p, "#saveTable")).bytes.toString("utf8"))[0]!;
     console.log(`read-out table, ${bodies[a]} chosen: ${bh.join(" | ")}`);
+    for (const c of cols) expect(bh, c).not.toContain(c);
+    await p.ev("window.__involve.choose(null)");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+// Rung Z.7 (1.16.0): a law's force, gap and friction are plotted per law
+// and exported, equal to tendon.npz's law_force number for number (a
+// moment on the pawl's hinge, N m: body_b's coordinate), law_gap in the
+// settings' angle (deg, the file's rad x 180 / pi) and law_friction (N, the
+// force at its point), all the float64 the file holds; the law's selection
+// carries its three in the read-out table as a contact's does (export.ts
+// LINE_KINDS), and a body's selection does not.  law_reaction, law_opens
+// and law_closes are not plotted (plotted.ts LAW_NOT_PLOTTED, each with
+// its reason).  On the ladder's ratchet with friction.
+test("a law's force, gap and friction plotted, and in the CSV equal to tendon.npz's law arrays", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    const near = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(Math.abs(b) * 1e-12, 1e-300);
+    const s = await p.open(PAWL, 20);
+    const n = s.frames;
+    const { tendon } = files(PAWL);
+    const names = tendon.meta().laws as string[];
+    const scene = JSON.parse(fs.readFileSync(PAWL_SCENE, "utf8"));
+    expect(names, "the run's laws, named by the meta in the scene's order").toEqual(scene.tendons.laws.map((l: { name: string }) => l.name));
+    const L = names.length;
+    const force = tendon.num("law_force");
+    const gap = tendon.num("law_gap");
+    const friction = tendon.num("law_friction");
+    expect([force.length, gap.length, friction.length]).toEqual([n * L, n * L, n * L]);
+    const k = 0;
+    const name = names[k]!;
+    const want: Record<string, [string, string, (f: number) => number]> = {
+      law_force: ["law moment", "N m", (f) => force[f * L + k]!],
+      law_gap: ["law gap", "deg", (f) => (gap[f * L + k]! * 180) / Math.PI],
+      law_friction: ["law friction", "N", (f) => friction[f * L + k]!],
+    };
+    // each read on numbers far from zero somewhere in the run: the pawl
+    // pressed, lifted off a crest, and dragging with friction
+    for (const [kind, [, , at]] of Object.entries(want)) expect(Array.from({ length: n }, (_, f) => Math.abs(at(f))).some((v) => v > 1e-3), `${kind}: not zero throughout`).toBe(true);
+    const opts = (await p.ev<any>("window.__involve.plot()")).options as { key: string; label: string }[];
+    for (const not of ["law_reaction", "law_opens", "law_closes"]) expect(opts.some((o) => o.key.startsWith(not)), `${not} not offered`).toBe(false);
+    await showView(p.page, "controls");
+    if (!(await p.page.isVisible("#tableWhat"))) await p.page.click("#exportToggle");
+    for (const [kind, [what, unit, at]] of Object.entries(want)) {
+      const key = `${kind}:${k}`;
+      expect(opts.find((o) => o.key === key)?.label, key).toBe(`plot ${name}: ${what}, ${unit}`);
+      await p.page.selectOption("#plotQuantity", key);
+      await p.frames();
+      const plot = await p.ev<any>("window.__involve.plot()");
+      expect(plot.key).toBe(key);
+      let worst = 0;
+      for (let f = 0; f < n; f++) {
+        worst = Math.max(worst, Math.abs(plot.values[f] - at(f)));
+        expect(near(plot.values[f], at(f)), `${key} f${f}: ${plot.values[f]} against ${at(f)}`).toBe(true);
+      }
+      await p.page.selectOption("#tableWhat", "plot");
+      const t = await saved(p, "#saveTable");
+      const rows = parseCsv(t.bytes.toString("utf8"));
+      expect(rows[0]!.slice(1)).toEqual(["frame", `${name}: ${what} (${unit})`]);
+      expect(rows.length).toBe(n + 1);
+      let worstCsv = 0;
+      for (let f = 0; f < n; f++) {
+        worstCsv = Math.max(worstCsv, Math.abs(Number(rows[f + 1]![2]) - at(f)));
+        expect(near(Number(rows[f + 1]![2]), at(f)), `csv ${key} f${f}: ${rows[f + 1]![2]} against ${at(f)}`).toBe(true);
+      }
+      const vals = Array.from({ length: n }, (_, f) => at(f));
+      console.log(`${key}: from ${Math.min(...vals).toPrecision(6)} to ${Math.max(...vals).toPrecision(6)} ${unit} over ${n} frames; largest difference plotted ${worst}, in the CSV ${worstCsv}; ${t.name}`);
+      await p.shot(`${kind}-plot`);
+    }
+    await p.page.selectOption("#plotQuantity", "");
+    // the law selected: the read-out table carries its three after the
+    // bodies'
+    const cols = Object.values(want).map(([what, unit]) => `${name}: ${what} (${unit})`);
+    await p.ev(`window.__involve.choose('law', ${k})`);
+    expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`law:${k}`);
+    await p.page.selectOption("#tableWhat", "readout");
+    const ro = await saved(p, "#saveTable");
+    const rr = parseCsv(ro.bytes.toString("utf8"));
+    const head = rr[0]!;
+    console.log(`read-out table, ${name} chosen: ${head.join(" | ")}`);
+    expect(head.slice(-3)).toEqual(cols);
+    Object.values(want).forEach(([, , at], c) => {
+      const j = head.length - 3 + c;
+      for (let f = 0; f < n; f++) expect(near(Number(rr[f + 1]![j]), at(f)), `read-out ${head[j]} f${f}: ${rr[f + 1]![j]} against ${at(f)}`).toBe(true);
+    });
+    // a body selected instead (the law's body_b): its table without them
+    const bodies = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+    const b = bodies.indexOf(scene.tendons.laws[k].body_b);
+    expect(b, "the law's body_b among the view's bodies").toBeGreaterThanOrEqual(0);
+    await p.ev(`window.__involve.choose('body', ${b})`);
+    expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`body:${b}`);
+    const bh = parseCsv((await saved(p, "#saveTable")).bytes.toString("utf8"))[0]!;
     for (const c of cols) expect(bh, c).not.toContain(c);
     await p.ev("window.__involve.choose(null)");
     expect(p.errors, p.errors.join("\n")).toEqual([]);
