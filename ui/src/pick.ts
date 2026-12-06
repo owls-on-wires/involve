@@ -112,9 +112,11 @@ export function pickWinner(cord: CordDepth | null, body: { body: number; depth: 
  *  pin or slot (rung W.7, 1.13.0: its drawn pin and a slot's line) by its
  *  index in pin.ts pinsOf's list, a joint spring (rung X.7, 1.14.0: its
  *  coil) by its index in jointspring.ts jointSpringsOf's list, a contact
- *  (rung Y.8, 1.15.0: its mark) by its index in contact.ts contactsOf's. */
+ *  (rung Y.8, 1.15.0: its mark) by its index in contact.ts contactsOf's,
+ *  a law (rung Z.7, 1.16.0: its profile and its follower's point) by its
+ *  index in law.ts lawsOf's. */
 export interface LineChoice {
-  kind: "cable" | "spring" | "coupling" | "pin" | "joint_spring" | "contact";
+  kind: "cable" | "spring" | "coupling" | "pin" | "joint_spring" | "contact" | "law";
   index: number;
 }
 

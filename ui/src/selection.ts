@@ -44,9 +44,10 @@ import { quantityKey, type Quantity } from "./plot";
 import { singularPin } from "./pin";
 import { jointSpringOfEvent } from "./jointspring";
 import { contactOfEvent } from "./contact";
+import { lawOfEvent } from "./law";
 
 /** The kinds of element that can be selected, in the column's order. */
-export const SELECTION_KINDS = ["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact"] as const;
+export const SELECTION_KINDS = ["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law"] as const;
 export type SelectionKind = (typeof SELECTION_KINDS)[number];
 
 /** An element selected: its kind and its index in the run's list of that
@@ -167,8 +168,16 @@ export function kindSection(kind: SelectionKind): { list: string; head: string }
     // rung Y.8: a contact's row in Contacts, after the Pins
     case "contact":
       return { list: "contactList", head: "secContacts" };
+    // rung Z.7: a law's row in Laws, after the Contacts
+    case "law":
+      return { list: "lawList", head: "secLaws" };
   }
 }
+
+/** A law's index in the plot's law series (the turns' `meta.laws` order)
+ *  and whether its `body_b`'s coordinate is a slide's, or null where the
+ *  series does not name it (rung Z.7). */
+export type LawPlotIndex = (k: number) => { index: number; linear: boolean } | null;
 
 /** A contact's index in the plot's contact series (the turns'
  *  `meta.contacts` order), or null where the series does not name it
@@ -214,6 +223,7 @@ export function plotDefault(
   pinPlotIndex: PinPlotIndex = () => null,
   jointSpringPlotIndex: JointSpringPlotIndex = () => null,
   contactPlotIndex: ContactPlotIndex = () => null,
+  lawPlotIndex: LawPlotIndex = () => null,
 ): Quantity | null {
   if (!sel) return null;
   if (sel.kind === "cable") return { kind: "tension", cable: sel.index };
@@ -241,6 +251,11 @@ export function plotDefault(
     const at = contactPlotIndex(sel.index);
     return at === null ? null : { kind: "contact_normal", contact: at };
   }
+  // rung Z.7: a law's force, as a contact's normal force
+  if (sel.kind === "law") {
+    const at = lawPlotIndex(sel.index);
+    return at === null ? null : { kind: "law_force", law: at.index, linear: at.linear };
+  }
   return null;
 }
 
@@ -261,6 +276,7 @@ export function selectionQuantities(
   pinPlotIndex: PinPlotIndex = () => null,
   jointSpringPlotIndex: JointSpringPlotIndex = () => null,
   contactPlotIndex: ContactPlotIndex = () => null,
+  lawPlotIndex: LawPlotIndex = () => null,
 ): string[] {
   if (!sel) return [];
   if (sel.kind === "cable")
@@ -297,6 +313,11 @@ export function selectionQuantities(
     const at = contactPlotIndex(sel.index);
     return at === null ? [] : [quantityKey({ kind: "contact_normal", contact: at }), quantityKey({ kind: "contact_friction", contact: at }), quantityKey({ kind: "contact_gap", contact: at })];
   }
+  // rung Z.7: a law's force, gap and friction
+  if (sel.kind === "law") {
+    const at = lawPlotIndex(sel.index);
+    return at === null ? [] : [quantityKey({ kind: "law_force", law: at.index, linear: at.linear }), quantityKey({ kind: "law_gap", law: at.index, linear: at.linear }), quantityKey({ kind: "law_friction", law: at.index })];
+  }
   return [];
 }
 
@@ -317,9 +338,10 @@ export function plotAfterSelect(
   pinPlotIndex?: PinPlotIndex,
   jointSpringPlotIndex?: JointSpringPlotIndex,
   contactPlotIndex?: ContactPlotIndex,
+  lawPlotIndex?: LawPlotIndex,
 ): { plot: Quantity | null; auto: boolean } {
   if (current !== null && !auto) return { plot: current, auto: false };
-  const d = plotDefault(sel, springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex);
+  const d = plotDefault(sel, springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex);
   if (d && offered(quantityKey(d))) return { plot: d, auto: true };
   return { plot: null, auto: false };
 }
@@ -382,8 +404,13 @@ export function eventSelection(
   pinNames: readonly string[] = [],
   jointSpringNames: readonly string[] = [],
   contactNames: readonly string[] = [],
+  lawNames: readonly string[] = [],
 ): Selection | null {
   if (!e) return null;
+  // rung Z.7: a law's event (law_open, law_close, law_past) by its `law`
+  // value alone (its `where` is body_b)
+  const lw = lawOfEvent(e.values, lawNames);
+  if (lw >= 0) return { kind: "law", index: lw };
   // rung Y.8: a contact's event (contact_close, contact_open,
   // contact_past) by its `contact` value alone (its `where` is body_a)
   const ct = contactOfEvent(e.values, contactNames);

@@ -163,10 +163,13 @@ describe("popupAfter: when the popup comes and goes (rung L.3)", () => {
     expect(popupAfter(null, { kind: "body", index: 4 }, "kept")).toEqual({ sel: { kind: "body", index: 4 }, anchor: { kind: "box" }, pointer: "mouse" });
   });
   it("for every kind chosen: a body (L.3), a cable and a spring (rung L.4; at L.3 these had none)", () => {
-    expect(POPUP_KINDS).toEqual(["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact"]);
+    expect(POPUP_KINDS).toEqual(["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law"]);
     // rung Y.8: a contact, the spring's peer, as a spring: a box, no slider
     expect(popupAfter(null, { kind: "contact", index: 0 }, "chosen")).toEqual({ sel: { kind: "contact", index: 0 }, anchor: { kind: "box" }, pointer: "mouse" });
     expect(popupContent({ kind: "contact", name: "nose_on_tooth", shown: true, opacity: 1 }).opacity).toBeNull();
+    // rung Z.7: a law, the contact's peer
+    expect(popupAfter(null, { kind: "law", index: 0 }, "chosen")).toEqual({ sel: { kind: "law", index: 0 }, anchor: { kind: "box" }, pointer: "mouse" });
+    expect(popupContent({ kind: "law", name: "pawl", shown: true, opacity: 1 }).opacity).toBeNull();
     // rung X.7: a joint spring, the spring's peer, as a spring: a box, no slider
     expect(popupAfter(null, { kind: "joint_spring", index: 0 }, "chosen")).toEqual({ sel: { kind: "joint_spring", index: 0 }, anchor: { kind: "box" }, pointer: "mouse" });
     expect(popupContent({ kind: "joint_spring", name: "torsion", shown: true, opacity: 1 }).opacity).toBeNull();

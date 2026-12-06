@@ -74,6 +74,13 @@ import type { NodeInfo, RunEvent } from "./api";
 import { singularPin } from "./pin";
 import { jointSpringOfEvent } from "./jointspring";
 import { contactOfEvent } from "./contact";
+import { lawOfEvent } from "./law";
+
+// A law (rung Z.7, 1.16.0).  `law_open`, `law_close` and `law_past` (rung
+// Z.5) name the law in `values.law` and its body_b in `where`; the mark is
+// the law's (`law`, its index in law.ts lawsOf's list), its dot drawn at
+// the follower's point at the frame shown (`point` on body_b placed by its
+// pose), and the body is not boxed: the dot says where.
 
 // A contact (rung Y.8, 1.15.0).  `contact_close`, `contact_open` and
 // `contact_past` (rung Y.6) name the contact in `values.contact` and its
@@ -128,6 +135,9 @@ export interface EventMark {
    *  list), where a contact's event names one the run lists; absent
    *  otherwise (rung Y.8). */
   contact?: number;
+  /** The law the event is on (its index in law.ts lawsOf's list), where a
+   *  law's event names one the run lists; absent otherwise (rung Z.7). */
+  law?: number;
 }
 
 /** The run's names an event is matched against: its bodies' and cords'
@@ -156,6 +166,9 @@ export interface MarkNames {
   /** The run's contacts' names (rung Y.8), in contactsOf's order; none
    *  where the run has none. */
   contacts?: readonly string[];
+  /** The run's laws' names (rung Z.7), in lawsOf's order; none where the
+   *  run has none. */
+  laws?: readonly string[];
 }
 
 /** A whole number from an event's value, or null. */
@@ -194,6 +207,10 @@ export function eventMark(e: RunEvent, names: MarkNames): EventMark | null {
   // its point, no box
   const contact = e.kind.startsWith("contact_") ? contactOfEvent(e.values, names.contacts ?? []) : -1;
   if (contact >= 0) return { body: null, cable: null, segment: null, node: null, point: null, contact };
+  // a law's event (rung Z.7): by its `law` value alone, the dot at the
+  // follower's point, no box
+  const law = e.kind.startsWith("law_") ? lawOfEvent(e.values, names.laws ?? []) : -1;
+  if (law >= 0) return { body: null, cable: null, segment: null, node: null, point: null, law };
   const ci = find(names.cables, e.cord ?? e.cable);
   const bi = find(names.bodies, e.body);
   const cable = ci >= 0 ? ci : null;
@@ -291,7 +308,7 @@ export function markedPoint(mark: EventMark, nodes: readonly NodeInfo[] | null, 
 }
 
 /** The mark in words for its title (the event's own line says the rest). */
-export function markWords(mark: EventMark, bodies: readonly string[], cables: readonly string[], couplings: readonly string[] = [], pins: readonly string[] = [], jointSprings: readonly string[] = [], contacts: readonly string[] = []): string {
+export function markWords(mark: EventMark, bodies: readonly string[], cables: readonly string[], couplings: readonly string[] = [], pins: readonly string[] = [], jointSprings: readonly string[] = [], contacts: readonly string[] = [], laws: readonly string[] = []): string {
   const c = mark.cable !== null ? cables[mark.cable] ?? "" : "";
   const parts: string[] = [];
   if (mark.twist !== undefined && mark.segment !== null) parts.push(`${c}, twisted segment ${mark.segment}`);
@@ -305,6 +322,7 @@ export function markWords(mark: EventMark, bodies: readonly string[], cables: re
   if (mark.pin !== undefined) parts.push(`${pins[mark.pin] ?? "a pin"}, at its joined point`);
   if (mark.jointSpring !== undefined) parts.push(`${jointSprings[mark.jointSpring] ?? "a joint spring"}, at its coil`);
   if (mark.contact !== undefined) parts.push(`${contacts[mark.contact] ?? "a contact"}, at its point`);
+  if (mark.law !== undefined) parts.push(`${laws[mark.law] ?? "a law"}, at its follower's point`);
   return `marked in the view: ${parts.join("; ")}`;
 }
 

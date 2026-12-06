@@ -135,3 +135,24 @@ export const CONTACT_PLOTTED = {
 export const CONTACT_NOT_PLOTTED: Readonly<Record<string, string>> = {
   contact_point: "each contact's point in the world: a place, not a reading over time; the view draws the contact's mark there each frame it is closed, and its events' dots",
 };
+
+/** A law's arrays (rung Z.3's `LAW_FIELDS` and Z.5's
+ *  `LAW_FRICTION_FIELDS`, 1.16.0) and the plot quantity that shows each
+ *  (rung Z.7: plotted and exported, the contact's peer surfaces), from
+ *  `/api/turns` (`laws=1`), the file's own numbers: its force on
+ *  `body_b`'s coordinate, its gap and its friction at the point.  A table
+ *  of its own for the couplings' reason; plotted.test.ts holds it and
+ *  `LAW_NOT_PLOTTED` to the output crate's lists' own text and to what
+ *  `quantityOptions` offers. */
+export const LAW_PLOTTED = {
+  law_force: "law_force",
+  law_gap: "law_gap",
+  law_friction: "law_friction",
+} as const satisfies Record<string, Quantity["kind"]>;
+
+/** A law's arrays the plot does not show, and why (rung Z.7). */
+export const LAW_NOT_PLOTTED: Readonly<Record<string, string>> = {
+  law_reaction: "the law's force on body_a's coordinate, its force on body_b's through the table's slope: /api/turns?laws=1 answers the force on body_b, the follower's, which the view names and colours by",
+  law_opens: "a count of the follower's lift-offs up to each frame, not a reading of the law: each is a law_open event in the events list, its dot at the follower's point",
+  law_closes: "a count of the follower's landings (the pawl's clicks) up to each frame: each is a law_close event in the events list, with its tooth",
+};

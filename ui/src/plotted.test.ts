@@ -9,8 +9,8 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { CONTACT_NOT_PLOTTED, CONTACT_PLOTTED, COUPLING_PLOTTED, NOT_PLOTTED, PIN_NOT_PLOTTED, PIN_PLOTTED, PLOTTED, RUNNER_PLOTTED, SCREW_PLOTTED } from "./plotted";
-import { CONTACT_KINDS, COUPLING_KINDS, PIN_KINDS, RAD_PER_TURN, SCREW_KINDS, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
+import { CONTACT_NOT_PLOTTED, CONTACT_PLOTTED, COUPLING_PLOTTED, LAW_NOT_PLOTTED, LAW_PLOTTED, NOT_PLOTTED, PIN_NOT_PLOTTED, PIN_PLOTTED, PLOTTED, RUNNER_PLOTTED, SCREW_PLOTTED } from "./plotted";
+import { CONTACT_KINDS, COUPLING_KINDS, LAW_KINDS, PIN_KINDS, RAD_PER_TURN, SCREW_KINDS, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
 import { LINE_KINDS, column, tableName } from "./export";
 import { M_PER_IN, N_PER_LBF, units } from "./units";
 import type { JointBody } from "./readout";
@@ -416,5 +416,79 @@ describe("CONTACT_PLOTTED against tendon.npz's contact arrays and the plot's men
       expect(c.convert(N_PER_LBF)).toBeCloseTo(1, 12);
     }
     for (const k of CONTACT_KINDS) expect(LINE_KINDS).toContain(k);
+  });
+});
+
+// Rung Z.7 (1.16.0): a law's force, gap and friction are plotted and
+// exported, the contact's peer surfaces.  Their table, LAW_PLOTTED, is held
+// here to the output crate's own lists (`LAW_FIELDS` and
+// `LAW_FRICTION_FIELDS` in crates/output/src/tendon.rs, read as text, as
+// the contacts' are), with the rest in LAW_NOT_PLOTTED with its reason.
+// The force and gap are in body_b's unit: a slide's force and length, a
+// hinge's moment and angle (`linear`, the joint spring's rule).
+describe("LAW_PLOTTED against tendon.npz's law arrays and the plot's menu (Z.7)", () => {
+  const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
+  const list = (name: string): string[] | null => {
+    const m = new RegExp(`pub const ${name}: \\[&str; (\\d+)\\] = \\[([^\\]]*)\\];`).exec(src);
+    if (!m) return null;
+    const f = [...m[2]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!);
+    return f.length === Number(m[1]) ? f : null;
+  };
+  const fields = [...(list("LAW_FIELDS") ?? []), ...(list("LAW_FRICTION_FIELDS") ?? [])];
+  // the cam's follower on a slide, the ratchet's pawl on a hinge
+  const laws = [
+    { name: "profile", linear: true },
+    { name: "pawl", linear: false },
+  ];
+  const opts = quantityOptions(bodies, [{ name: "tie" }], null, null, null, null, null, null, null, null, laws);
+
+  it("names every law array tendon.npz writes, plotted or with its reason, and no other", () => {
+    expect(list("LAW_FIELDS"), "LAW_FIELDS in crates/output/src/tendon.rs").not.toBeNull();
+    expect(list("LAW_FRICTION_FIELDS"), "LAW_FRICTION_FIELDS in crates/output/src/tendon.rs").not.toBeNull();
+    expect([...Object.keys(LAW_PLOTTED), ...Object.keys(LAW_NOT_PLOTTED)].sort()).toEqual([...fields].sort());
+    for (const [a, kind] of Object.entries(LAW_PLOTTED)) expect(kind, a).toBe(a);
+    expect([...LAW_KINDS].sort()).toEqual(Object.keys(LAW_PLOTTED).sort());
+    for (const a of fields) expect(Object.keys(PLOTTED).concat(Object.keys(NOT_PLOTTED), Object.keys(RUNNER_PLOTTED), Object.keys(COUPLING_PLOTTED), Object.keys(PIN_PLOTTED), Object.keys(SCREW_PLOTTED), Object.keys(CONTACT_PLOTTED)), a).not.toContain(a);
+  });
+
+  it("offers each law's force, gap and friction in body_b's units, read from the frame's own columns", () => {
+    const frame = { X: [], angle: [], cables: [], laws: { force: [3.25, -0.0125], gap: [0.002, 0.1], friction: [0, 0.75] } };
+    const shows: { key: string; label: string; want: number }[] = [
+      { key: "law_force:0", label: "profile: law force, N", want: 3.25 },
+      // a slide's gap in the settings' length, mm by default
+      { key: "law_gap:0", label: "profile: law gap, mm", want: 0.002 * 1000 },
+      { key: "law_friction:0", label: "profile: law friction, N", want: 0 },
+      { key: "law_force:1", label: "pawl: law moment, N m", want: -0.0125 },
+      // a hinge's gap in degrees by default
+      { key: "law_gap:1", label: "pawl: law gap, deg", want: (0.1 * 180) / Math.PI },
+      { key: "law_friction:1", label: "pawl: law friction, N", want: 0.75 },
+    ];
+    expect(opts.filter((o) => (LAW_KINDS as readonly string[]).includes(o.quantity.kind)).map((o) => o.key)).toEqual(shows.map((s) => s.key));
+    for (const s of shows) {
+      const o = opts.find((x) => x.key === s.key)!;
+      expect(o.label).toBe(s.label);
+      expect(valueAt(o.quantity, 0, 1, () => frame, () => 0, bodies)).toBeCloseTo(s.want, 12);
+      // a frame without the series is a gap, never a zero
+      expect(valueAt(o.quantity, 0, 1, () => ({ X: [], angle: [], cables: [] }), () => 0, bodies)).toBeNull();
+    }
+    // the force the file's float64 as it came
+    expect(valueAt(opts.find((o) => o.key === "law_force:0")!.quantity, 0, 1, () => frame, () => 0, bodies)).toBe(3.25);
+    // none offered before the series names them
+    expect(quantityOptions(bodies, [], null).some((o) => o.key.startsWith("law_"))).toBe(false);
+  });
+
+  it("exports each as a column, in body_b's units (lbf and lbf in under the imperial force); carried by its selection", () => {
+    const heads = opts.filter((o) => (LAW_KINDS as readonly string[]).includes(o.quantity.kind)).map((o) => column(o, bodies, units()).header);
+    expect(heads).toEqual(["profile: law force (N)", "profile: law gap (mm)", "profile: law friction (N)", "pawl: law moment (N m)", "pawl: law gap (deg)", "pawl: law friction (N)"]);
+    const imperial = { ...units(), force: "lbf" as const };
+    for (const k of ["law_force:0", "law_friction:0", "law_friction:1"]) {
+      const c = column(opts.find((o) => o.key === k)!, bodies, imperial);
+      expect(c.unit).toBe("lbf");
+      expect(c.convert(N_PER_LBF)).toBeCloseTo(1, 12);
+    }
+    const m = column(opts.find((o) => o.key === "law_force:1")!, bodies, imperial);
+    expect(m.unit).toBe("lbf in");
+    expect(m.convert(N_PER_LBF * M_PER_IN)).toBeCloseTo(1, 12);
+    for (const k of LAW_KINDS) expect(LINE_KINDS).toContain(k);
   });
 });

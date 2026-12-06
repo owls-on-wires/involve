@@ -12,6 +12,7 @@
 
 import type { CordTurns } from "./rope";
 import type { FrameContacts } from "./contact";
+import type { FrameLaws } from "./law";
 
 export const FRAME_MAGIC = "IVF1";
 export const MESH_MAGIC = "IVM1";
@@ -81,6 +82,11 @@ export interface Frame {
    *  `contactNames` order (/api/turns?contacts=1, rung Y.7; frames.ts adds
    *  them for a run with one, rung Y.8: contact.ts FrameContacts). */
   contacts?: FrameContacts;
+  /** Its laws' force (N or N m), gap (m or rad), friction (N) and
+   *  `body_a`'s coordinate wrapped into the table, in the store's
+   *  `lawNames` order (/api/turns?laws=1, rung Z.6; frames.ts adds them
+   *  for a run with one, rung Z.7: law.ts FrameLaws). */
+  laws?: FrameLaws;
 }
 
 export interface Chunk {

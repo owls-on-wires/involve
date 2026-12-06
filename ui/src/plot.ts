@@ -60,7 +60,26 @@ export type Quantity =
   | { kind: "joint_spring_q"; spring: number; linear: boolean }
   | { kind: "contact_normal"; contact: number }
   | { kind: "contact_friction"; contact: number }
-  | { kind: "contact_gap"; contact: number };
+  | { kind: "contact_gap"; contact: number }
+  | { kind: "law_force"; law: number; linear: boolean }
+  | { kind: "law_gap"; law: number; linear: boolean }
+  | { kind: "law_friction"; law: number };
+
+/** A law's quantities (rung Z.7, 1.16.0: plotted and exported, the
+ *  contact's peer surfaces), named after tendon.npz's arrays: its force on
+ *  `body_b`'s coordinate (a force on a slide, a moment on a hinge:
+ *  `linear`), its gap (in `body_b`'s unit) and its friction at the point
+ *  (a force); `law` in a quantity is its index in the run's series (the
+ *  store's `lawNames`, meta.laws). */
+export const LAW_KINDS = ["law_force", "law_gap", "law_friction"] as const;
+
+/** A law as the plot names it (rung Z.7): its name in the series' order
+ *  and whether its `body_b`'s coordinate is a slide's (its force a force,
+ *  its gap a length) or a hinge's (a moment, an angle). */
+export interface PlotLaw {
+  name: string;
+  linear: boolean;
+}
 
 /** A contact's quantities (rung Y.8, 1.15.0: plotted and exported, the
  *  spring's peer surfaces), named after tendon.npz's arrays: its normal
@@ -184,6 +203,10 @@ export function quantityKey(q: Quantity): string {
     case "contact_friction":
     case "contact_gap":
       return `${q.kind}:${q.contact}`;
+    case "law_force":
+    case "law_gap":
+    case "law_friction":
+      return `${q.kind}:${q.law}`;
   }
 }
 
@@ -223,6 +246,7 @@ export function quantityOptions(
   pins: readonly PlotPin[] | null = null,
   screwParts: PlotScrewParts | null = null,
   contacts: readonly string[] | null = null,
+  laws: readonly PlotLaw[] | null = null,
 ): QuantityOption[] {
   const out: QuantityOption[] = [];
   const add = (quantity: Quantity, label: string): void => {
@@ -287,6 +311,13 @@ export function quantityOptions(
     add({ kind: "contact_normal", contact: k }, `${name}: contact normal force, ${F}`);
     add({ kind: "contact_friction", contact: k }, `${name}: contact friction, ${F}`);
     add({ kind: "contact_gap", contact: k }, `${name}: contact gap, ${coordinateUnit("slide")}`);
+  });
+  // a law after the contacts (rung Z.7, the contact's peer): its force (a
+  // moment on a hinge body_b), its gap in body_b's unit, its friction
+  laws?.forEach((l, k) => {
+    add({ kind: "law_force", law: k, linear: l.linear }, `${l.name}: law ${l.linear ? `force, ${F}` : `moment, ${torque}`}`);
+    add({ kind: "law_gap", law: k, linear: l.linear }, `${l.name}: law gap, ${coordinateUnit(l.linear ? "slide" : "hinge")}`);
+    add({ kind: "law_friction", law: k }, `${l.name}: law friction, ${F}`);
   });
   // a screw by its body's name (rung X.7: carried by its body, the slide's
   // peer): its turn in turns, as a twist's, and its friction torque
@@ -353,6 +384,10 @@ export interface PlotFrame {
    *  vector) and gap (m), in the store's `contactNames` order
    *  (/api/turns?contacts=1, rung Y.8; decode.ts Frame's own field). */
   contacts?: { normal: ArrayLike<number>; friction: readonly (readonly number[])[]; gap: ArrayLike<number> };
+  /** Its laws' force (N or N m), gap (m or rad) and friction (N), in the
+   *  store's `lawNames` order (/api/turns?laws=1, rung Z.7; decode.ts
+   *  Frame's own field). */
+  laws?: { force: ArrayLike<number>; gap: ArrayLike<number>; friction: ArrayLike<number> };
 }
 
 /** The value of `q` at frame `i` (in the units shown), or null when the
@@ -468,6 +503,20 @@ export function valueAt(
     case "contact_gap": {
       const v = f?.contacts?.gap[q.contact];
       return typeof v === "number" && Number.isFinite(v) ? shownCoordinate("slide", v) : null;
+    }
+    // rung Z.7: a law's force and friction as they are, its gap in
+    // body_b's unit (a joint spring's q's rule)
+    case "law_force": {
+      const v = f?.laws?.force[q.law];
+      return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    case "law_friction": {
+      const v = f?.laws?.friction[q.law];
+      return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    case "law_gap": {
+      const v = f?.laws?.gap[q.law];
+      return typeof v === "number" && Number.isFinite(v) ? shownCoordinate(q.linear ? "slide" : "hinge", v) : null;
     }
   }
 }
@@ -585,6 +634,7 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
     case "slot_reaction":
     case "contact_normal":
     case "contact_friction":
+    case "law_friction":
       return formatNewtons(v);
     case "spring_length":
     case "twist_length":
@@ -597,7 +647,9 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
     case "screw_torque":
       return fmtDrive("hinge", v);
     case "joint_spring_moment":
+    case "law_force":
       return fmtDrive(q.linear ? "slide" : "hinge", v);
+    case "law_gap":
     case "joint_spring_q": {
       const kind = q.linear ? "slide" : "hinge";
       return `${fmtNumber(v, kind)} ${coordinateUnit(kind)}`;
@@ -663,6 +715,7 @@ export function quantityScale(q: Quantity, bodies: JointBody[], s: RunScale, val
     case "slot_reaction":
     case "contact_normal":
     case "contact_friction":
+    case "law_friction":
       dim = force;
       break;
     case "spring_length":
@@ -682,8 +735,10 @@ export function quantityScale(q: Quantity, bodies: JointBody[], s: RunScale, val
       dim = force * size;
       break;
     case "joint_spring_moment":
+    case "law_force":
       dim = q.linear ? force : force * size;
       break;
+    case "law_gap":
     case "joint_spring_q":
       dim = q.linear ? shownCoordinate("slide", size) : 180;
       break;

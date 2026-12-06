@@ -405,7 +405,7 @@ export function colourSpread(levels = SPREAD_LEVELS): string[] {
  *  kind (the server's palette), the cable's tension (the ramp), the
  *  route's grey (a cable drawn by the scene's colours that gives none), or
  *  the viewer's spring colour (a spring that gives none). */
-export type ColourSource = "scene" | "kind" | "tension" | "route" | "viewer" | "moment" | "normal";
+export type ColourSource = "scene" | "kind" | "tension" | "route" | "viewer" | "moment" | "normal" | "force";
 
 /** The colour an element is drawn in and where it came from: `colour`
  *  "#rrggbb", null only for `tension` (a colour a frame, the ramp's). */
@@ -464,6 +464,14 @@ export function contactColour(): ColourUse {
   return { colour: null, source: "normal" };
 }
 
+/** A law's colour (rung Z.7, 1.16.0): in a run, a colour a frame on the
+ *  cords' ramp at its force (law.ts), as a joint spring's at its moment;
+ *  in a scene alone (no force), the palette's coupling colour (the scene
+ *  gives a law none). */
+export function lawColour(run: boolean, p: Palette): ColourUse {
+  return run ? { colour: null, source: "force" } : couplingColour(p);
+}
+
 /** A spring's colour: the scene's when it gives one, the palette's
  *  magenta otherwise. */
 export function springColour(color: string | null | undefined, p: Palette): ColourUse {
@@ -492,6 +500,9 @@ export function colourWords(u: ColourUse): string {
     // rung Y.8: a contact's mark on the tension ramp at its normal force
     case "normal":
       return "coloured by its normal force";
+    // rung Z.7: a law's profile on the tension ramp at its force
+    case "force":
+      return "coloured by its force";
   }
 }
 

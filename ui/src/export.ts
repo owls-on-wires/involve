@@ -66,12 +66,17 @@ export function columnUnit(q: Quantity, bodies: readonly JointBody[], u: Units):
     // length
     case "contact_normal":
     case "contact_friction":
+    // rung Z.7: a law's friction, a force at its point
+    case "law_friction":
       return F;
     case "spring_length":
     case "twist_length":
     case "runner_z":
     case "contact_gap":
       return coordinateUnit("slide");
+    // rung Z.7: a law's gap in its body_b's unit
+    case "law_gap":
+      return coordinateUnit(q.linear ? "slide" : "hinge");
     case "twist_angle":
       // rung J.7: in turns, as the plot and the tube's tooltip say it
       return "turns";
@@ -93,6 +98,8 @@ export function columnUnit(q: Quantity, bodies: readonly JointBody[], u: Units):
     case "screw_torque":
       return F === "lbf" ? "lbf in" : "N m";
     case "joint_spring_moment":
+    // rung Z.7: a law's force on a slide body_b, its moment on a hinge's
+    case "law_force":
       return q.linear ? F : F === "lbf" ? "lbf in" : "N m";
     case "joint_spring_q":
       return coordinateUnit(q.linear ? "slide" : "hinge");
@@ -130,9 +137,9 @@ export function column(o: QuantityOption, bodies: readonly JointBody[], u: Units
   const name = withColour(o.label.endsWith(`, ${unit}`) ? o.label.slice(0, -(unit.length + 2)) : o.label, colourOf(q));
   const lbf = forceUnitName(u) === "lbf";
   let convert: (v: number) => number = (v) => v;
-  const linearDrive = (q.kind === "drive" && isLinear(bodies[q.body]?.kind ?? "")) || (q.kind === "coupling_force" && q.linear) || (q.kind === "joint_spring_moment" && q.linear);
-  if (lbf && (q.kind === "tension" || q.kind === "stop" || q.kind === "spring_force" || q.kind === "runner_friction" || q.kind === "runner_normal" || q.kind === "pin_reaction" || q.kind === "slot_reaction" || q.kind === "contact_normal" || q.kind === "contact_friction" || linearDrive)) convert = (v) => v / N_PER_LBF;
-  else if (lbf && (q.kind === "drive" || q.kind === "coupling_force" || q.kind === "screw_torque" || q.kind === "joint_spring_moment")) convert = (v) => v / N_PER_LBF / M_PER_IN;
+  const linearDrive = (q.kind === "drive" && isLinear(bodies[q.body]?.kind ?? "")) || (q.kind === "coupling_force" && q.linear) || (q.kind === "joint_spring_moment" && q.linear) || (q.kind === "law_force" && q.linear);
+  if (lbf && (q.kind === "tension" || q.kind === "stop" || q.kind === "spring_force" || q.kind === "runner_friction" || q.kind === "runner_normal" || q.kind === "pin_reaction" || q.kind === "slot_reaction" || q.kind === "contact_normal" || q.kind === "contact_friction" || q.kind === "law_friction" || linearDrive)) convert = (v) => v / N_PER_LBF;
+  else if (lbf && (q.kind === "drive" || q.kind === "coupling_force" || q.kind === "screw_torque" || q.kind === "joint_spring_moment" || q.kind === "law_force")) convert = (v) => v / N_PER_LBF / M_PER_IN;
   return { quantity: q, header: `${name} (${unit})`, unit, convert };
 }
 
@@ -162,6 +169,10 @@ export const LINE_KINDS: readonly Quantity["kind"][] = [
   "contact_normal",
   "contact_friction",
   "contact_gap",
+  // rung Z.7: a law, the contact's peer
+  "law_force",
+  "law_gap",
+  "law_friction",
 ];
 
 /** What a table holds: the plotted quantity (a spring's force or length

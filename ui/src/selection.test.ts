@@ -33,7 +33,7 @@ describe("the selection: a kind and an index", () => {
     expect(toggled(spring(0), null)).toBeNull();
   });
   it("is kept only while the run has the element", () => {
-    const counts = { body: 3, cable: 1, spring: 2, coupling: 1, pin: 2, joint_spring: 1, contact: 1 };
+    const counts = { body: 3, cable: 1, spring: 2, coupling: 1, pin: 2, joint_spring: 1, contact: 1, law: 1 };
     expect(validSelection(spring(1), counts)).toEqual(spring(1));
     expect(validSelection(spring(2), counts)).toBeNull();
     expect(validSelection(cable(-1), counts)).toBeNull();
@@ -46,14 +46,19 @@ describe("the selection: a kind and an index", () => {
     // rung X.7: a joint spring as a spring
     expect(validSelection({ kind: "joint_spring", index: 0 }, counts)).toEqual({ kind: "joint_spring", index: 0 });
     expect(validSelection({ kind: "joint_spring", index: 1 }, counts)).toBeNull();
+    // rung Z.7: a law as a contact
+    expect(validSelection({ kind: "law", index: 0 }, counts)).toEqual({ kind: "law", index: 0 });
+    expect(validSelection({ kind: "law", index: 1 }, counts)).toBeNull();
   });
   it("gives each kind its section in the column, in the column's order", () => {
-    expect(SELECTION_KINDS).toEqual(["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact"]);
+    expect(SELECTION_KINDS).toEqual(["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law"]);
     // rung X.7: a joint spring's rows are Springs', after the point springs';
-    // rung Y.8: a contact's are Contacts', a section of its own
-    expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList", "couplingList", "pinList", "springList", "contactList"]);
-    expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings", "secCouplings", "secPins", "secSprings", "secContacts"]);
+    // rung Y.8: a contact's are Contacts', a section of its own; rung Z.7:
+    // a law's Laws'
+    expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList", "couplingList", "pinList", "springList", "contactList", "lawList"]);
+    expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings", "secCouplings", "secPins", "secSprings", "secContacts", "secLaws"]);
     expect(kindRows("contact")).toBe("#contactList .component-item");
+    expect(kindRows("law")).toBe("#lawList .component-item");
     // two kinds in one list, each its own rows by the joint spring's class
     expect(kindRows("spring")).toBe(`#springList .component-item:not(.${JOINT_SPRING_ROW})`);
     expect(kindRows("joint_spring")).toBe(`#springList .component-item.${JOINT_SPRING_ROW}`);

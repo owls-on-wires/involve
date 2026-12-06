@@ -59,6 +59,7 @@ import { couplingShape, meshPoint, pitchRadii, sideAt, type CouplingInfo, type C
 import { pinAt, pinSize, pointBAt, slotLine, type PinInfo } from "./pin";
 import { screwHelix, screwRadius, screwSpoke, screwTurns, type ScrewInfo } from "./screw";
 import { jointCoil, jointCoilSize, type JointSpringInfo } from "./jointspring";
+import { LAW_POINT_MIN_PX, LAW_POINT_SCENE_FRACTION, followerPoint, forceShare as lawForceShare, isOpen as lawIsOpen, profileLines, type LawInfo } from "./law";
 import { CONTACT_MARK_SCENE_FRACTION, CONTACT_MIN_PX, forceShare, guideOutline, markRadius, type ContactInfo } from "./contact";
 import { COLLAR_RADII, COLLAR_WIDTH_RADII, collarMesh, nearestVertices, segmentChords, sleeveFrames, type RunnerInfo } from "./runner";
 import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
@@ -485,6 +486,26 @@ export class Viewer {
   private ctLines: LineSegments2 | null = null;
   private ctPeaks: (() => readonly number[]) | null = null;
   private ctSeriesNames: readonly string[] | null = null;
+  // rung Z.7 (1.16.0): the scene's laws (/api/nodes?laws=1, law.ts), each
+  // its profile, a line fixed to body_a (the server's polyline and its
+  // periodic copies in body_a's frame, laid once), placed by body_a's pose
+  // each frame, coloured on the ramp by its force; and the follower's
+  // point on body_b, a ball placed by body_b's pose, in the profile's
+  // colour while closed and the ramp's slack colour while open.  At the
+  // frame shown, each one's lines and point in the world (null: hidden or
+  // not placed)
+  private lwInfo: LawInfo[] = [];
+  private lwSlideA: boolean[] = [];
+  private lwShape: V3[][][] = [];
+  private lwNow: ({ lines: V3[][]; point: V3; colour: string; open: boolean; force: number | null; gap: number | null } | null)[] = [];
+  private lwVisible: boolean[] = [];
+  private lwMarked: number | null = null;
+  private lwChosen: number | null = null;
+  private lwLines: LineSegments2 | null = null;
+  private lwMarkLines: LineSegments2 | null = null;
+  private lwBalls: { group: THREE.Group; mesh: THREE.Mesh }[] = [];
+  private lwPeaks: (() => readonly number[]) | null = null;
+  private lwSeriesNames: readonly string[] | null = null;
   private jsInfo: JointSpringInfo[] = [];
   private jsShape: Float32Array[] = [];
   private jsNow: ({ coil: V3[]; centre: V3; colour: string } | null)[] = [];
@@ -1160,6 +1181,16 @@ export class Viewer {
     this.couplingChosen = null;
     this.dropPinDrawn();
     this.dropContactDrawn();
+    this.dropLawDrawn();
+    this.lwInfo = [];
+    this.lwSlideA = [];
+    this.lwShape = [];
+    this.lwNow = [];
+    this.lwVisible = [];
+    this.lwMarked = null;
+    this.lwChosen = null;
+    this.lwSeriesNames = null;
+    this.lwPeaks = null;
     this.ctInfo = [];
     this.ctShape = [];
     this.ctNow = [];
@@ -1307,6 +1338,8 @@ export class Viewer {
     if (this.pinInfo.length) this.shapePins();
     // and a contact's mark and its patches' reach (rung Y.8)
     if (this.ctInfo.length) this.shapeContacts();
+    // and a law's follower's ball (rung Z.7)
+    if (this.lwInfo.length) this.shapeLaws();
     // and a screw's helix length and a joint spring's coil (rung X.7)
     if (this.screwInfo.length) this.shapeScrews();
     if (this.jsInfo.length) this.shapeJointSprings();
@@ -1625,6 +1658,8 @@ export class Viewer {
     if (this.pinInfo.length) this.shapePins();
     // the contacts on the theme's ramp (rung Y.8)
     if (this.ctInfo.length) this.shapeContacts();
+    // the laws on the theme's ramp (rung Z.7)
+    if (this.lwInfo.length) this.shapeLaws();
     // the screws and joint springs in the theme's marks and ramp (rung X.7)
     if (this.screwInfo.length) this.layScrews(this.current);
     if (this.jsInfo.length) this.layJointSprings(this.current);
@@ -1929,6 +1964,8 @@ export class Viewer {
     if (this.pinInfo.length) this.layPins(this.current);
     // a contact on it (rung Y.8)
     if (this.ctInfo.length) this.layContacts(this.current);
+    // a law on it (rung Z.7)
+    if (this.lwInfo.length) this.layLaws(this.current);
     // its screw's pitch line, its joint spring's coil (rung X.7)
     if (this.screwInfo.length) this.layScrews(this.current);
     if (this.jsInfo.length) this.layJointSprings(this.current);
@@ -2012,7 +2049,7 @@ export class Viewer {
   /** The cords' materials cut too, when the section says so. */
   private applyCordClip(): void {
     const planes = this.cutting && this.section.cutCords ? [this.clipPlane] : [];
-    for (const o of [this.cables, this.hair, this.springMesh, this.twistMesh, this.twistLines, this.runnerMesh, this.couplingLines, this.pinLines, this.screwLines, this.jsLines]) {
+    for (const o of [this.cables, this.hair, this.springMesh, this.twistMesh, this.twistLines, this.runnerMesh, this.couplingLines, this.pinLines, this.screwLines, this.jsLines, this.lwLines]) {
       if (!o) continue;
       const m = o.material as THREE.Material;
       if ((m.clippingPlanes?.length ?? 0) !== planes.length) {
@@ -2200,6 +2237,8 @@ export class Viewer {
     this.layPins(f);
     // and the contacts (rung Y.8)
     this.layContacts(f);
+    // and the laws (rung Z.7)
+    this.layLaws(f);
     // and the screws and joint springs (rung X.7)
     this.layScrews(f);
     this.layJointSprings(f);
@@ -2924,6 +2963,278 @@ export class Viewer {
     const v = new THREE.Vector3();
     const step = Math.max(1, Math.floor(at.coil.length / 24));
     return at.coil
+      .filter((_, j) => j % step === 0)
+      .map((p) => {
+        v.set(p[0], p[1], p[2]).applyMatrix4(this.world.matrixWorld).project(this.drawCamera);
+        return v.z >= -1 && v.z <= 1 ? { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } : null;
+      });
+  }
+
+  // ---- the laws (rung Z.7, 1.16.0; law.ts) ----------------------------------------------
+
+  /** The scene's laws to draw (`/api/nodes?laws=1`, law.ts lawsOf), whether
+   *  each one's `body_a` is a slide (its copies move along its axis, not
+   *  about it), and each one's largest |force| over the frames loaded (the
+   *  store's `lawPeaks`; null: a scene alone).  Nothing is framed again:
+   *  they join the view as drawn. */
+  setLaws(list: LawInfo[], slideA: readonly boolean[], peaks: (() => readonly number[]) | null): void {
+    this.dropLawDrawn();
+    this.lwInfo = list;
+    this.lwSlideA = list.map((_, k) => slideA[k] === true);
+    this.lwPeaks = peaks;
+    this.lwVisible = list.map(() => true);
+    this.lwMarked = null;
+    this.lwChosen = null;
+    this.shapeLaws();
+  }
+
+  /** The laws' names in the run's series (the store's, its first answer's
+   *  meta.laws; null: not known yet): each laid again at the frame shown,
+   *  its colour's scale grown with the frames come in. */
+  setLawSeries(names: readonly string[] | null): void {
+    this.lwSeriesNames = names;
+    if (this.lwInfo.length) this.layLaws(this.current);
+  }
+
+  /** A law's index in the run's series (its name in the store's lawNames,
+   *  which the server holds to the scene's: PROTOCOL.md), -1 where the
+   *  names are not known or do not name it. */
+  private lwSeries(k: number): number {
+    return this.lwSeriesNames?.indexOf(this.lwInfo[k]?.name ?? "") ?? -1;
+  }
+
+  /** Each law's profile in body_a's frame (law.ts profileLines: the
+   *  server's polyline and its periodic copies) and its follower's ball (a
+   *  unit sphere scaled to LAW_POINT_SCENE_FRACTION of the scene, held to
+   *  LAW_POINT_MIN_PX on screen, over the bodies), then laid at the frame. */
+  private shapeLaws(): void {
+    this.dropLawDrawn();
+    this.lwShape = this.lwInfo.map((l, k) => profileLines(l, this.lwSlideA[k] === true));
+    this.lwBalls = this.lwInfo.map(() => {
+      // drawn over the bodies (no depth test): the follower's point lies on
+      // its profile, at a surface the bodies may hide (the contact's mark's
+      // reason)
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: this.palette.ramp[0] ?? "#ffffff", depthTest: false, depthWrite: false, transparent: true, opacity: 1 }));
+      mesh.renderOrder = MARK_ORDER - 1;
+      mesh.frustumCulled = false;
+      mesh.userData.mark = true;
+      const group = new THREE.Group();
+      group.visible = false;
+      group.add(mesh);
+      this.sizeOnScreen(mesh, LAW_POINT_SCENE_FRACTION * this.size, LAW_POINT_MIN_PX, false);
+      this.world.add(group);
+      return { group, mesh };
+    });
+    this.layLaws(this.current);
+  }
+
+  private dropLawLines(): void {
+    for (const l of [this.lwLines, this.lwMarkLines]) {
+      if (!l) continue;
+      this.world.remove(l);
+      l.geometry.dispose();
+      l.material.dispose();
+    }
+    this.lwLines = null;
+    this.lwMarkLines = null;
+  }
+
+  private dropLawDrawn(): void {
+    for (const m of this.lwBalls) {
+      this.world.remove(m.group);
+      this.sized.delete(m.mesh);
+      m.mesh.geometry.dispose();
+      (m.mesh.material as THREE.Material).dispose();
+    }
+    this.lwBalls = [];
+    this.dropLawLines();
+  }
+
+  /** Law `k`'s follower's point in the world at frame `f` (its `point` on
+   *  body_b placed by body_b's pose), or null where body_b is not placed. */
+  private lawPointAt(k: number, f: Frame | null): V3 | null {
+    const l = this.lwInfo[k];
+    if (!l || l.body_b_index === null) return null;
+    const p = this.poseAt(f, l.body_b_index);
+    return p ? endAt(followerPoint(l), p) : null;
+  }
+
+  /** A law's colour at frame `f`: on the cords' ramp (the theme's,
+   *  tension.ts TensionScale) at |force| over its largest known, in a run;
+   *  the palette's coupling colour in a scene alone or where its force is
+   *  not read (theme.ts lawColour). */
+  private lawColour(k: number, f: Frame | null): string {
+    const i = this.lwSeries(k);
+    const force = i >= 0 ? f?.laws?.force[i] : undefined;
+    const share = lawForceShare(force, i >= 0 ? this.lwPeaks?.()[i] : undefined);
+    if (share === null || !this.lwPeaks) return this.palette.coupling;
+    const rgb = new TensionScale(1, this.palette.ramp, this.palette.slack).colour(share);
+    return "#" + new THREE.Color(rgb[0], rgb[1], rgb[2]).getHexString();
+  }
+
+  /** Every law at a frame (null: the scene's poses): its profile placed by
+   *  body_a's pose and its follower's point by body_b's (hidden by its row
+   *  or with either body, a spring's ends' rule), coloured by its force,
+   *  the hovered one in its mark colour, the selected one drawn again
+   *  wider in the selection's colour (the joint spring's rule); the ball
+   *  at the follower's point in the profile's colour while closed, the
+   *  slack colour while open; then the event's dot on one. */
+  private layLaws(f: Frame | null): void {
+    this.dropLawLines();
+    if (!this.lwInfo.length) return;
+    const hidden = (i: number | null): boolean => i === null || this.bodies[i]?.visible === false;
+    this.lwNow = this.lwInfo.map((l, k) => {
+      if (this.lwVisible[k] === false || hidden(l.body_a_index) || hidden(l.body_b_index)) return null;
+      const pa = this.poseAt(f, l.body_a_index!);
+      const point = this.lawPointAt(k, f);
+      const sh = this.lwShape[k];
+      if (!pa || !point || !sh) return null;
+      const i = this.lwSeries(k);
+      const force = i >= 0 ? f?.laws?.force[i] : undefined;
+      const gap = i >= 0 ? f?.laws?.gap[i] : undefined;
+      return {
+        lines: sh.map((line) => line.map((q) => endAt(q, pa))),
+        point,
+        colour: this.lawColour(k, f),
+        open: lawIsOpen(gap),
+        force: typeof force === "number" && Number.isFinite(force) ? force : null,
+        gap: typeof gap === "number" && Number.isFinite(gap) ? gap : null,
+      };
+    });
+    const pos: number[] = [];
+    const col: number[] = [];
+    const rgbOf = (c: string): RGB => new THREE.Color(c).toArray([0, 0, 0]) as RGB;
+    const segs = (lines: V3[][], out: number[]): void => {
+      for (const line of lines) for (let j = 1; j < line.length; j++) out.push(...line[j - 1]!, ...line[j]!);
+    };
+    this.lwNow.forEach((at, k) => {
+      if (!at) return;
+      const c = rgbOf(k === this.lwMarked ? springMarkColour(this.palette, at.colour) : at.colour);
+      const n0 = pos.length;
+      segs(at.lines, pos);
+      for (let j = n0; j < pos.length; j += 3) col.push(...c);
+    });
+    if (pos.length) this.lwLines = this.couplingLine(pos, COUPLING_PX, col);
+    const chosen = this.lwChosen === null ? null : (this.lwNow[this.lwChosen] ?? null);
+    if (chosen) {
+      const mp: number[] = [];
+      segs(chosen.lines, mp);
+      const sel = cordMarks(this.palette, chosen.colour, "hairline").selection;
+      if (mp.length) {
+        this.lwMarkLines = this.couplingLine(mp, COUPLING_PX * COUPLING_MARK_WIDTHS, sel);
+        this.lwMarkLines.userData.chosenAs = sel.chosen;
+      }
+    }
+    const r = LAW_POINT_SCENE_FRACTION * (this.size > 0 ? this.size : 1);
+    this.lwBalls.forEach((m, k) => {
+      const at = this.lwNow[k];
+      if (!at) {
+        m.group.visible = false;
+        return;
+      }
+      const base = at.open ? this.palette.slack : at.colour;
+      (m.mesh.material as THREE.MeshBasicMaterial).color.set(k === this.lwMarked ? springMarkColour(this.palette, base) : base);
+      m.group.position.set(...at.point);
+      m.group.scale.setScalar(r);
+      m.mesh.userData.r = r;
+      m.group.visible = true;
+      m.group.updateMatrixWorld(true);
+    });
+    this.updateSized();
+    this.applyCordClip();
+    if (this.eventMark?.law !== undefined) this.layEventMark();
+    this.needsRender = true;
+  }
+
+  /** Law `k` shown or hidden (its row's box in Laws). */
+  setLawVisible(k: number, on: boolean): void {
+    if (k < 0 || k >= this.lwInfo.length) return;
+    this.lwVisible[k] = on;
+    this.layLaws(this.current);
+  }
+
+  /** Each law shown or hidden, for the tests and the memory. */
+  get lawVisible(): readonly boolean[] {
+    return this.lwVisible;
+  }
+
+  /** Law `k` marked as hovered (its row, or its profile or point under the
+   *  pointer), or none. */
+  setLawMark(k: number | null): void {
+    if (k === this.lwMarked) return;
+    this.lwMarked = k;
+    this.layLaws(this.current);
+  }
+
+  get lawMark(): number | null {
+    return this.lwMarked;
+  }
+
+  /** The law selected (null: none), its profile drawn again wider in the
+   *  selection's colour as a selected joint spring's coil is. */
+  setChosenLaw(k: number | null): void {
+    if (k === this.lwChosen) return;
+    this.lwChosen = k;
+    this.layLaws(this.current);
+  }
+
+  /** The law whose profile or follower's point is nearest the pointer
+   *  (pickLines' rule, the point a segment of no length), picked in front
+   *  of everything as drawn; its two bodies its ends. */
+  pickLaw(clientX: number, clientY: number): { law: number; depth: number; front: number; radius: number; offPx: number; radiusPx: number; ends: number[] } | null {
+    const lines = this.lwNow.map((at) => {
+      if (!at) return null;
+      const out: [V3, V3][] = [[at.point, at.point]];
+      for (const line of at.lines) for (let j = 1; j < line.length; j++) out.push([line[j - 1]!, line[j]!]);
+      return out;
+    });
+    const hit = this.pickLines(lines, clientX, clientY);
+    if (!hit) return null;
+    const l = this.lwInfo[hit.k]!;
+    const ends = [l.body_a_index, l.body_b_index].filter((i): i is number => i !== null);
+    return { law: hit.k, depth: hit.depth, front: COUPLING_PICK_DEPTH, radius: hit.radiusPx * this.pixelAtDepth(Math.max(hit.depth, 0)), offPx: hit.offPx, radiusPx: hit.radiusPx, ends };
+  }
+
+  /** For the tests (rung Z.7): each law as drawn at the frame shown: its
+   *  profile's polylines (the world, m; null: not drawn), its follower's
+   *  point, its colour and its ball's, whether it is open, the force and
+   *  gap it was drawn for; and the selected one's mark. */
+  lawsDrawn(): {
+    laws: { name: string; lines: V3[][] | null; point: V3 | null; colour: string | null; ball: string | null; open: boolean | null; force: number | null; gap: number | null }[];
+    mark: { index: number; colour: string; opacity: number; chosen: string } | null;
+  } {
+    const mk = this.lwMarkLines;
+    return {
+      laws: this.lwInfo.map((l, k) => {
+        const at = this.lwNow[k] ?? null;
+        const ball = this.lwBalls[k];
+        return {
+          name: l.name,
+          lines: at ? at.lines : null,
+          point: at ? at.point : null,
+          colour: at ? (k === this.lwMarked ? springMarkColour(this.palette, at.colour) : at.colour) : null,
+          ball: at && ball ? "#" + (ball.mesh.material as THREE.MeshBasicMaterial).color.getHexString() : null,
+          open: at ? at.open : null,
+          force: at ? at.force : null,
+          gap: at ? at.gap : null,
+        };
+      }),
+      mark: mk && this.lwChosen !== null ? { index: this.lwChosen, colour: "#" + mk.material.color.getHexString(), opacity: mk.material.opacity, chosen: mk.userData.chosenAs as string } : null,
+    };
+  }
+
+  /** Law `k`'s profile's points on screen and its follower's point (the
+   *  popup's anchor): every few of its points, null where behind the
+   *  camera. */
+  lawAnchorPoints(k: number): ({ x: number; y: number } | null)[] {
+    const at = this.lwNow[k];
+    if (!at) return [];
+    this.world.updateMatrixWorld(true);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector3();
+    const all = [at.point, ...at.lines.flat()];
+    const step = Math.max(1, Math.floor(all.length / 24));
+    return all
       .filter((_, j) => j % step === 0)
       .map((p) => {
         v.set(p[0], p[1], p[2]).applyMatrix4(this.world.matrixWorld).project(this.drawCamera);
@@ -4567,6 +4878,19 @@ export class Viewer {
     // Y.8): the dot at its contact point at the frame shown (the run's, open
     // or closed), measured on its mark's colour (the ramp's peak where it is
     // not drawn)
+    // a law's event (law_open, law_close, law_past, rung Z.7): the dot at
+    // the follower's point at the frame shown (body_b's pose, drawn or
+    // hidden), measured on its profile's colour (the ramp's peak where it
+    // is not drawn)
+    if (m?.law !== undefined) {
+      const p = this.lawPointAt(m.law, this.current);
+      if (!p) return;
+      const ev = cordMarks(this.palette, this.lwNow[m.law]?.colour ?? this.palette.ramp[this.palette.ramp.length - 1] ?? "#ffffff", "tube").eventDot;
+      const dot = this.dot(p, ev.colour, MARK_DOT_PX);
+      dot.userData.chosenAs = ev.chosen;
+      this.eventDrawn.push(dot);
+      return;
+    }
     if (m?.contact !== undefined) {
       const k = m.contact;
       const i = this.ctSeries(k);

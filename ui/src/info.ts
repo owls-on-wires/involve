@@ -60,6 +60,14 @@ export function contactsLine(total: number, shown: number): string {
   return `Contacts: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}`;
 }
 
+/** The card's laws line (rung Z.7, 1.16.0, the contacts' peer): "Laws:
+ *  1", with how many are shown when some are hidden; nothing for a run
+ *  with none. */
+export function lawsLine(total: number, shown: number): string {
+  if (total <= 0) return "";
+  return `Laws: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}`;
+}
+
 /** The card's couplings line (rung U.7, 1.12.0, the springs' peer):
  *  "Couplings: 2" with how many are shown when some are hidden; nothing
  *  for a run with none. */

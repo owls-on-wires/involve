@@ -12,7 +12,7 @@ import { runnersOf as runnersOfScene } from "./runner";
 import type { TwistInfo } from "./twist";
 import * as path from "node:path";
 import { formatStiffness } from "./spring";
-import { MIN_DELTA_E, PALETTES, colourSpread, deltaE } from "./theme";
+import { MIN_DELTA_E, PALETTES, colourSpread, colourWords, deltaE } from "./theme";
 
 const here = new URL("./fixtures/", import.meta.url);
 const json = (name: string): unknown => JSON.parse(readFileSync(new URL(name, here), "utf8"));
@@ -288,7 +288,7 @@ describe("the couplings, a section after Springs (rung U.7)", () => {
 
   it("is a section after Springs, titled by its key, a row a coupling in the server's order", () => {
     const sections = columnSections(trainRun, [], couplings);
-    expect(COLUMN_KINDS).toEqual(["bodies", "cables", "springs", "couplings", "pins", "contacts"]);
+    expect(COLUMN_KINDS).toEqual(["bodies", "cables", "springs", "couplings", "pins", "contacts", "laws"]);
     const titles = sections.map((s) => s.title);
     expect(titles.indexOf("Couplings")).toBe(titles.indexOf("Springs") + 1);
     expect(sections.find((s) => s.kind === "couplings")!.names).toEqual(couplings.map((c) => c.name));
@@ -500,5 +500,69 @@ describe("index.html's Contacts section", () => {
     expect(html.match(/id="contactList"/g)).toHaveLength(1);
     expect(COMPONENTS_TITLE).toContain("contacts");
     expect(COMPONENTS_ICON_TITLE).toContain("contacts");
+  });
+});
+
+// Rung Z.7 (1.16.0): a law is an element of its own, the contact's peer:
+// `/api/nodes?laws=1` reports `laws` (`[]` in a scene with none), and the
+// column lists it in a Laws section after the Contacts, a row each,
+// coloured by its force on the cords' ramp in a run and in the coupling's
+// colour in a scene alone.  The laws are the ladder's cam's and ratchet's
+// (tests/ladders/cam_lift and ratchet_clicks, read from there);
+// e2e/components.spec.ts holds the same against the server's own answer.
+describe("the laws, a section after the Contacts (rung Z.7)", () => {
+  const read = (c: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", c, "scene.json"), "utf8"));
+  for (const c of ["cam_lift", "ratchet_clicks"]) {
+    const scene = read(c);
+    const laws = (scene.tendons.laws as { name: string }[]).map((l) => ({ name: l.name }));
+    const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: ((scene.tendons.cables ?? []) as { name: string }[]).map((x) => ({ name: x.name })) };
+    const answers = [run, { cables: [], contacts: [], laws }];
+
+    it(`${c}: the derivation finds the kind and the column lists it: no kind unlisted`, () => {
+      const kinds = elementKinds(answers);
+      expect(kinds.get("laws")).toEqual(laws.map((l) => l.name));
+      expect(unlisted(kinds, carriers(answers))).toEqual([]);
+      expect(listedIn("laws")).toBeNull();
+      expect(carriedBy("laws")).toBeNull();
+      // a scene with none still reports the kind, an empty section
+      expect(unlisted(elementKinds([run, { cables: [], laws: [] }]))).toEqual([]);
+    });
+
+    it(`${c}: is a section after the Contacts, a row a law in the server's order`, () => {
+      const sections = columnSections(run, [], [], [], [], [], laws);
+      const titles = sections.map((s) => s.title);
+      expect(titles.indexOf("Laws")).toBe(titles.indexOf("Contacts") + 1);
+      expect(titles.at(-1)).toBe("Laws");
+      expect(sections.find((s) => s.kind === "laws")!.names).toEqual(laws.map((l) => l.name));
+      expect(columnSections(run, []).find((s) => s.kind === "laws")!.names).toEqual([]);
+    });
+  }
+
+  it("colours each row by its force in a run (the ramp's), the coupling's colour in a scene alone, its words saying so", () => {
+    for (const p of Object.values(PALETTES)) {
+      const inRun = columnColours({ bodies: [], cables: [] }, [], "tension", false, p, [], [], [], [], [{ name: "pawl" }]);
+      expect(inRun.laws).toEqual([{ colour: null, source: "force" }]);
+      expect(colourWords(inRun.laws[0]!)).toBe("coloured by its force");
+      const alone = columnColours({ bodies: [], cables: [] }, [], "tension", true, p, [], [], [], [], [{ name: "pawl" }]);
+      expect(alone.laws).toEqual([{ colour: p.coupling, source: "viewer" }]);
+    }
+  });
+});
+
+describe("index.html's Laws section", () => {
+  const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8");
+  const section = (id: string, list: string) =>
+    new RegExp(`<div class="section">\\s*<h3 class="section-title"><button id="${id}"[\\s\\S]*?<div id="${list}" class="section-body"><\\/div>\\s*<\\/div>`).exec(html);
+  it("is index.html's Springs section, its ids and title the laws', after the Contacts'", () => {
+    const springs = section("secSprings", "springList");
+    const contacts = section("secContacts", "contactList");
+    const sec = section("secLaws", "lawList");
+    expect(sec, "index.html's Laws section found").not.toBeNull();
+    const as = springs![0].replaceAll("secSprings", "secLaws").replaceAll("springList", "lawList").replaceAll("springCount", "lawCount").replace("<span>Springs</span>", "<span>Laws</span>");
+    expect(sec![0]).toBe(as);
+    expect(sec!.index).toBeGreaterThan(contacts!.index);
+    expect(html.match(/id="lawList"/g)).toHaveLength(1);
+    expect(COMPONENTS_TITLE).toContain("laws");
+    expect(COMPONENTS_ICON_TITLE).toContain("laws");
   });
 });

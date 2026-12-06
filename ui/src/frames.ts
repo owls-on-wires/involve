@@ -60,6 +60,7 @@ import { decodePins, type FramePins, type PinSeries } from "./pin";
 import { decodeScrewParts, type FrameJointSprings, type FrameScrews } from "./screw";
 import { momentPeaks } from "./jointspring";
 import { decodeContacts, normalPeaks, type FrameContacts } from "./contact";
+import { decodeLaws, forcePeaks, type FrameLaws } from "./law";
 import type { PlotFrame } from "./plot";
 import { failureStatus, retryDelay, retryable, turnsWithoutJoints } from "./retry";
 
@@ -183,6 +184,18 @@ export class FrameStore {
    *  mark's scale. */
   contactPeaks: number[] = [];
 
+  /** Rung Z.7 (1.16.0): the run's laws as `/api/turns?laws=1` names them
+   *  (the first answer's meta.laws), or null: not known yet, none asked,
+   *  or refused.  Their own request each chunk, as the contacts'; a
+   *  refusal costs their numbers alone (`lawsError`, never asked again). */
+  lawNames: string[] | null = null;
+  lawsError: string | null = null;
+  private askLaws: boolean;
+  /** Each law's largest |force| over the frames loaded (the run's once it
+   *  is complete: law.ts forcePeaks), the top of its profile's colour
+   *  scale. */
+  lawPeaks: number[] = [];
+
   constructor(
     readonly runId: string,
     readonly total: number,
@@ -196,6 +209,7 @@ export class FrameStore {
     pins = false,
     screws = false,
     contacts = false,
+    laws = false,
   ) {
     this.frames = new Array<Frame | undefined>(total);
     this.springFrames = new Array<FrameSprings | undefined>(total);
@@ -206,6 +220,7 @@ export class FrameStore {
     this.askPins = pins;
     this.askScrews = screws;
     this.askContacts = contacts;
+    this.askLaws = laws;
     this.nChunks = Math.ceil(total / chunkFrames);
     this.chunkState = new Uint8Array(this.nChunks);
     const c0 = Math.min(Math.floor(startAt / chunkFrames), Math.max(this.nChunks - 1, 0));
@@ -260,6 +275,7 @@ export class FrameStore {
     pins: FramePins[] | null = null,
     screws: { screws: FrameScrews[] | null; jointSprings: FrameJointSprings[] | null } | null = null,
     contacts: FrameContacts[] | null = null,
+    laws: FrameLaws[] | null = null,
   ): void {
     const { header, frames } = decodeChunk(buf);
     frames.forEach((f, k) => {
@@ -273,6 +289,7 @@ export class FrameStore {
       if (screws?.screws?.[k]) f.screws = screws.screws[k];
       if (screws?.jointSprings?.[k]) f.jointSprings = screws.jointSprings[k];
       if (contacts?.[k]) f.contacts = contacts[k];
+      if (laws?.[k]) f.laws = laws[k];
       if (i < this.total && this.frames[i] === undefined) {
         this.frames[i] = f;
         if (springs?.[k]) this.springFrames[i] = springs[k];
@@ -290,6 +307,11 @@ export class FrameStore {
     if (contacts?.length) {
       const now = normalPeaks(contacts[0]!.normal.length, contacts);
       this.contactPeaks = now.map((m, k) => Math.max(m, this.contactPeaks[k] ?? 0));
+    }
+    // the laws' colour scale likewise (rung Z.7)
+    if (laws?.length) {
+      const now = forcePeaks(laws[0]!.force.length, laws);
+      this.lawPeaks = now.map((m, k) => Math.max(m, this.lawPeaks[k] ?? 0));
     }
   }
 
@@ -476,6 +498,26 @@ export class FrameStore {
     );
   }
 
+  /** One chunk's laws (rung Z.7), or null: none asked, or refused
+   *  (`lawsError`); a failure worth asking again fails the chunk. */
+  private lawsOf(start: number, count: number): Promise<FrameLaws[] | null> {
+    if (!this.askLaws) return Promise.resolve(null);
+    return getJson(turnsUrl(this.runId, start, count, false, false, false, false, false, false, false, false, true), this.abort.signal).then(
+      (j) => {
+        const c = decodeLaws(j);
+        if (c && !this.lawNames) this.lawNames = c.names;
+        return c?.frames ?? null;
+      },
+      (e: unknown) => {
+        if (this.abort.signal.aborted || retryable(failureStatus(e))) throw e;
+        this.askLaws = false;
+        this.lawsError ??= e instanceof Error ? e.message : String(e);
+        console.warn(`laws refused, their series not read: ${this.lawsError}`);
+        return null;
+      },
+    );
+  }
+
   /** One chunk's couplings (rung U.7), or null: none asked, or refused
    *  (`couplingsError`); a failure worth asking again fails the chunk. */
   private couplingsOf(start: number, count: number): Promise<FrameCouplings[] | null> {
@@ -520,9 +562,9 @@ export class FrameStore {
               return null;
             })
         : Promise.resolve(null);
-      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count), this.couplingsOf(start, count), this.pinsOf(start, count), this.screwsOf(start, count), this.contactsOf(start, count)])
-        .then(([buf, tt, tw, cp, pn, sc, ct]) => {
-          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null, cp, pn, sc, ct);
+      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count), this.couplingsOf(start, count), this.pinsOf(start, count), this.screwsOf(start, count), this.contactsOf(start, count), this.lawsOf(start, count)])
+        .then(([buf, tt, tw, cp, pn, sc, ct, lw]) => {
+          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null, cp, pn, sc, ct, lw);
           this.chunkState[c] = 2;
           this.failed.delete(c);
           if (this.failing.delete(c) && this.failing.size === 0) this.error = null;
