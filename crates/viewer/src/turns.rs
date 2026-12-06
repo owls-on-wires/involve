@@ -38,7 +38,9 @@
 //! reaction ([`Pins`]), whose meta entries are objects, `{name, normals}`,
 //! and since rung X.6 (1.14.0) a screw's turn and friction torque
 //! ([`Screws`]) and a joint spring's moment and coordinate
-//! ([`JointSprings`]).
+//! ([`JointSprings`]), and since rung Y.7 (1.15.0) a contact's normal
+//! force, friction, gap and point ([`Contacts`]), the first series with a
+//! vector a frame.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -725,12 +727,15 @@ impl Springs {
 /// a runner's) are read as: the meta's list naming the columns, the items'
 /// noun (plural) and the quantities, as the refusals say them, and the
 /// arrays (two for a spring and a twisted segment, three for a runner since
-/// rung K.7).
+/// rung K.7), each with its width: the values an item takes a frame in it
+/// (1 for every array before rung Y.7, whose contacts' friction and point
+/// are world vectors, 3; Y.6 wrote them F x contacts x 3).
 struct Pair {
     key: &'static str,
     noun: &'static str,
     what: &'static str,
     arrays: &'static [&'static str],
+    widths: &'static [usize],
 }
 
 /// The springs' columns (rung F.4).
@@ -739,6 +744,7 @@ const SPRING_PAIR: Pair = Pair {
     noun: "springs",
     what: "force and length",
     arrays: &["spring_force", "spring_length"],
+    widths: &[1, 1],
 };
 
 /// The twisted segments' columns (rung J.5).
@@ -747,6 +753,7 @@ const TWIST_PAIR: Pair = Pair {
     noun: "twisted segments",
     what: "angle and length",
     arrays: &["twist_angle", "twist_length"],
+    widths: &[1, 1],
 };
 
 /// The runners' columns (rung K.7): tendon.npz's `RUNNER_FIELDS` (rung
@@ -756,6 +763,7 @@ const RUNNER_PAIR: Pair = Pair {
     noun: "runners",
     what: "place, friction and normal force",
     arrays: &["runner_z", "runner_friction", "runner_normal"],
+    widths: &[1, 1, 1],
 };
 
 /// The couplings' columns (rung U.6, goal-v1.12.0's item 5):
@@ -766,6 +774,7 @@ const COUPLING_PAIR: Pair = Pair {
     noun: "couplings",
     what: "force, d and loss",
     arrays: &["coupling_force", "coupling_d", "coupling_loss"],
+    widths: &[1, 1, 1],
 };
 
 /// Float64 arrays of frames x items from a run's `tendon.npz`, their
@@ -819,8 +828,9 @@ fn pair_read(
             cols: vec![Vec::new(); pair.arrays.len()],
         });
     }
+    let width: usize = pair.widths.iter().sum();
     let bytes = (frames as u64)
-        .saturating_mul((pair.arrays.len() * n) as u64)
+        .saturating_mul((width * n) as u64)
         .saturating_mul(8);
     if bytes > max {
         return Err(refuse(
@@ -833,10 +843,19 @@ fn pair_read(
         ));
     }
     array_f64(&mut z, path, "t", &[frames])?;
+    // a width-1 array is F x items, as every one before rung Y.7; a wider
+    // one F x items x width (its last axis an item's vector)
     let cols = pair
         .arrays
         .iter()
-        .map(|a| array_f64(&mut z, path, a, &[frames, n]))
+        .zip(pair.widths)
+        .map(|(a, &w)| {
+            if w == 1 {
+                array_f64(&mut z, path, a, &[frames, n])
+            } else {
+                array_f64(&mut z, path, a, &[frames, n, w])
+            }
+        })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(PairCols { names, cols })
 }
@@ -1212,6 +1231,7 @@ const SCREW_PAIR: Pair = Pair {
     noun: "screws",
     what: "turn and friction torque",
     arrays: &["screw_turn", "screw_torque"],
+    widths: &[1, 1],
 };
 
 /// The joint springs' columns (rung X.6): tendon.npz's
@@ -1221,6 +1241,7 @@ const JOINT_SPRING_PAIR: Pair = Pair {
     noun: "joint springs",
     what: "moment and coordinate",
     arrays: &["joint_spring_moment", "joint_spring_q"],
+    widths: &[1, 1],
 };
 
 /// Each screw's turn and friction torque, frame by frame, from a run's
@@ -1447,6 +1468,168 @@ impl JointSprings {
                 count,
             ),
         )]
+    }
+}
+
+/// The contacts' columns (rung Y.7, goal-v1.15.0's item 5): tendon.npz's
+/// `CONTACT_FIELDS` (rungs Y.3, Y.4 and Y.6, `crates/output/src/tendon.rs`),
+/// in the file's order: the normal force and the gap F x contacts, the
+/// friction force on body a and the contact point world vectors, F x
+/// contacts x 3.
+const CONTACT_PAIR: Pair = Pair {
+    key: "contacts",
+    noun: "contacts",
+    what: "normal force, gap, friction and point",
+    arrays: &[
+        "contact_normal",
+        "contact_gap",
+        "contact_friction",
+        "contact_point",
+    ],
+    widths: &[1, 1, 3, 3],
+};
+
+/// Each contact's normal force, friction force, gap and contact point,
+/// frame by frame, from a run's `tendon.npz` (`contact_normal` and
+/// `contact_gap`, F x `meta.contacts`; `contact_friction` and
+/// `contact_point`, F x contacts x 3; `docs/outputs.md`, rungs Y.3 to Y.6) -
+/// what `/api/turns?contacts=1` adds as its last field (rung Y.7, 1.15.0,
+/// goal-v1.15.0's item 5, its server half): the app draws a closed contact
+/// as a mark at its point, sized or coloured by its force, names it under
+/// the pointer with its normal and friction, and plots and exports them.
+///
+/// **Why from this file.**  The forces are the solver's multipliers and the
+/// point is the one the step found on the patches (Y.0's section 5): no
+/// body's pose gives them, and the app shows the solver's numbers, never a
+/// second reckoning.  Nothing is added to any file (ground rule 1).
+///
+/// **What is checked.**  As [`Springs::read`]: `meta.contacts` must be the
+/// scene's `scenario.contacts` by name in order, so a force is never shown
+/// on the wrong pair; a run with none writes neither the arrays nor the
+/// meta's list (Y.3), and reads as none; the four arrays' shapes are
+/// checked from their headers before any data is read, and the four within
+/// [`crate::config::VIEW_FIELDS_MAX`] together.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Contacts {
+    /// The number of frames.
+    pub frames: usize,
+    /// The contacts (`meta.contacts`, the scene's order).
+    pub names: Vec<String>,
+    /// Each one's normal force (N, never negative), frames x contacts.
+    pub normal: Vec<f64>,
+    /// Each one's gap (m, positive open), frames x contacts.
+    pub gap: Vec<f64>,
+    /// Each one's friction force on body a, a world vector (N), frames x
+    /// contacts x 3.
+    pub friction: Vec<f64>,
+    /// Each one's contact point in the world (m), frames x contacts x 3.
+    pub point: Vec<f64>,
+}
+
+/// A vector series' components a frame (`contact_friction`'s and
+/// `contact_point`'s last axis).
+const CONTACT_VECTOR: usize = 3;
+
+impl Contacts {
+    /// Reads the contacts' series of a run of `scene` from its `tendon.npz`,
+    /// which must hold `frames` frames (the trajectory's).
+    ///
+    /// # Errors
+    ///
+    /// As [`Turns::read`]; or `meta.contacts` is not the scene's contacts.
+    pub fn read(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+    ) -> Result<Contacts, TurnsError> {
+        Self::read_within(src, label, scene, frames, crate::config::VIEW_FIELDS_MAX)
+    }
+
+    /// [`Contacts::read`] with the bytes the four arrays may take given, so
+    /// the bound is tested at its edge without a file of its size.
+    ///
+    /// # Errors
+    ///
+    /// As [`Contacts::read`], `max` in place of the viewer's bound.
+    pub fn read_within(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+        max: u64,
+    ) -> Result<Contacts, TurnsError> {
+        let want: Vec<String> = scene
+            .scenario
+            .contacts
+            .iter()
+            .map(|c| c.name.clone())
+            .collect();
+        let mut cols = pair_read(src, label, frames, max, &want, &CONTACT_PAIR)?;
+        // CONTACT_PAIR's order: normal, gap, friction, point
+        let point = cols.cols.pop().unwrap_or_default();
+        let friction = cols.cols.pop().unwrap_or_default();
+        let gap = cols.cols.pop().unwrap_or_default();
+        let normal = cols.cols.pop().unwrap_or_default();
+        Ok(Contacts {
+            frames,
+            names: cols.names,
+            normal,
+            gap,
+            friction,
+            point,
+        })
+    }
+
+    /// The numbers one frame takes in an answer: a normal force, a gap and
+    /// two vectors a contact (8).
+    #[must_use]
+    pub fn per_frame(&self) -> usize {
+        CONTACT_PAIR.widths.iter().sum::<usize>() * self.names.len()
+    }
+
+    /// `/api/turns?contacts=1`'s `contacts` for frames `start .. start +
+    /// count` (clamped to the run): `[{name, normal, friction, gap,
+    /// point}]`, `normal` and `gap` a value a frame, `friction` and `point`
+    /// an `[x, y, z]` a frame (each value null where not finite, which the
+    /// solver does not write); `[]` for a run with none, as `springs`
+    /// answers.
+    #[must_use]
+    pub fn json(&self, start: usize, count: usize) -> Json {
+        let end = start.saturating_add(count).min(self.frames);
+        let start = start.min(end);
+        let n = self.names.len();
+        let value = |v: &[f64], i: usize| match v.get(i) {
+            Some(&x) if x.is_finite() => Json::Float(x),
+            _ => Json::Null,
+        };
+        let scalar =
+            |v: &[f64], k: usize| Json::Array((start..end).map(|f| value(v, f * n + k)).collect());
+        let vector = |v: &[f64], k: usize| {
+            Json::Array(
+                (start..end)
+                    .map(|f| {
+                        let at = (f * n + k) * CONTACT_VECTOR;
+                        Json::Array((at..at + CONTACT_VECTOR).map(|i| value(v, i)).collect())
+                    })
+                    .collect(),
+            )
+        };
+        Json::Array(
+            self.names
+                .iter()
+                .enumerate()
+                .map(|(k, name)| {
+                    Json::Object(vec![
+                        ("name".into(), Json::Str(name.clone())),
+                        ("normal".into(), scalar(&self.normal, k)),
+                        ("friction".into(), vector(&self.friction, k)),
+                        ("gap".into(), scalar(&self.gap, k)),
+                        ("point".into(), vector(&self.point, k)),
+                    ])
+                })
+                .collect(),
+        )
     }
 }
 

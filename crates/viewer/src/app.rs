@@ -22,7 +22,8 @@
 //!                                        &couplings=1 the couplings (rung U.6); &pins=1
 //!                                        the pins and the slots (rung W.6); &screws=1
 //!                                        the screws, &joint_springs=1 the joint springs
-//!                                        (rung X.6)
+//!                                        (rung X.6); &contacts=1 the contacts, their
+//!                                        guides and mu (rung Y.7)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
 //!                                        from tendon.npz (rung N.3); &joints=1 adds each
 //!                                        joint's drive and each stop's force (rung N.6);
@@ -33,7 +34,9 @@
 //!                                        force, d and loss (U.6); &pins=1 each pin's and
 //!                                        slot's reaction (W.6); &screws=1 each screw's turn
 //!                                        and friction torque, &joint_springs=1 each joint
-//!                                        spring's moment and coordinate (X.6)
+//!                                        spring's moment and coordinate (X.6);
+//!                                        &contacts=1 each contact's normal, friction,
+//!                                        gap and point (Y.7)
 //! GET /api/status                        the server's bounds and load (rung V.5)
 //! GET /                                  the web app (compiled in), if built
 //! ```
@@ -82,8 +85,8 @@ use crate::paths::{Refused, check, relpath, text};
 use crate::py::{pydantic_int, str_repr};
 use crate::traj::{TrajectoryError, TrajectoryView};
 use crate::turns::{
-    Couplings, JointSprings, Joints, Pins, Rates, Runners, Screws, Springs, TENDON, Turns,
-    TurnsError, Twists,
+    Contacts, Couplings, JointSprings, Joints, Pins, Rates, Runners, Screws, Springs, TENDON,
+    Turns, TurnsError, Twists,
 };
 
 /// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
@@ -103,8 +106,9 @@ pub const KIND_COLOURS: [(&str, &str); 6] = [
 
 /// `/api/nodes`' integer parameters and their defaults, in the order its
 /// handler reads them by index (rung X.6 named the list, its ninth and
-/// tenth the screws' and joint springs').
-const NODES_PARAMS: [(&str, Option<i64>); 8] = [
+/// tenth the screws' and joint springs'; rung Y.7 its last, the
+/// contacts').
+const NODES_PARAMS: [(&str, Option<i64>); 9] = [
     ("bends", Some(0)),
     ("springs", Some(0)),
     ("looks", Some(0)),
@@ -113,11 +117,13 @@ const NODES_PARAMS: [(&str, Option<i64>); 8] = [
     ("pins", Some(0)),
     ("screws", Some(0)),
     ("joint_springs", Some(0)),
+    ("contacts", Some(0)),
 ];
 
 /// `/api/turns`' integer parameters and their defaults, in the order its
-/// handler reads them by index (rung X.6 named the list).
-const TURNS_PARAMS: [(&str, Option<i64>); 11] = [
+/// handler reads them by index (rung X.6 named the list; rung Y.7 its last,
+/// the contacts').
+const TURNS_PARAMS: [(&str, Option<i64>); 12] = [
     ("start", Some(0)),
     ("count", None),
     ("joints", Some(0)),
@@ -129,6 +135,7 @@ const TURNS_PARAMS: [(&str, Option<i64>); 11] = [
     ("pins", Some(0)),
     ("screws", Some(0)),
     ("joint_springs", Some(0)),
+    ("contacts", Some(0)),
 ];
 
 /// The screw's kind (rung X.6): the one [`KIND_COLOURS`] entry the summary
@@ -331,6 +338,9 @@ struct Solved {
     /// `&joint_springs=1` (rung X.6): each joint spring's moment and
     /// coordinate (after `screws`).
     joint_springs: bool,
+    /// `&contacts=1` (rung Y.7): each contact's normal force, friction,
+    /// gap and point (after `joint_springs`).
+    contacts: bool,
 }
 
 /// What `/api/nodes` adds after the scene's items, each a last field
@@ -352,6 +362,8 @@ struct Ties {
     screws: bool,
     /// `&joint_springs=1` (rung X.6).
     joint_springs: bool,
+    /// `&contacts=1` (rung Y.7): the contacts, after `joint_springs`.
+    contacts: bool,
 }
 
 /// The scene's items an answer adds after its cords' own, each a last
@@ -364,6 +376,44 @@ struct Items {
     springs: bool,
     /// `&twists=1`.
     twists: bool,
+}
+
+/// `/api/turns`' last series as read ([`App::later_series`]), each `None`
+/// when not asked.
+struct Later {
+    /// Rung X.6's screws.
+    screws: Option<Arc<Screws>>,
+    /// Rung X.6's joint springs.
+    joint_springs: Option<Arc<JointSprings>>,
+    /// Rung Y.7's contacts.
+    contacts: Option<Arc<Contacts>>,
+}
+
+impl Later {
+    /// The numbers one frame of them takes in an answer.
+    fn per_frame(&self) -> usize {
+        self.screws.as_ref().map_or(0, |s| s.per_frame())
+            + self.joint_springs.as_ref().map_or(0, |s| s.per_frame())
+            + self.contacts.as_ref().map_or(0, |c| c.per_frame())
+    }
+
+    /// Their fields for frames `start .. start + count`, in order: rung
+    /// X.6's screws' series, then the joint springs' (neither for a run
+    /// with none), then rung Y.7's contacts' (`[]` for a run with none,
+    /// as the springs' answer), each the last field when asked.
+    fn fields(&self, start: usize, count: usize) -> Vec<(String, Json)> {
+        let mut out = Vec::new();
+        if let Some(sw) = &self.screws {
+            out.extend(sw.fields(start, count));
+        }
+        if let Some(js) = &self.joint_springs {
+            out.extend(js.fields(start, count));
+        }
+        if let Some(ct) = &self.contacts {
+            out.push(("contacts".into(), ct.json(start, count)));
+        }
+        out
+    }
 }
 
 /// The server's state: the roots, the run index, the loaded trajectories,
@@ -383,6 +433,7 @@ pub struct App {
     pins: Mutex<Lru<FileKey, Arc<Pins>>>,
     screws: Mutex<Lru<FileKey, Arc<Screws>>>,
     joint_springs: Mutex<Lru<FileKey, Arc<JointSprings>>>,
+    contacts: Mutex<Lru<FileKey, Arc<Contacts>>>,
     scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
     containers: Mutex<Lru<FileKey, Arc<Container>>>,
     meshes: MeshCache,
@@ -671,6 +722,10 @@ impl App {
                 items: Vec::new(),
                 cap: VIEWS_KEPT,
             }),
+            contacts: Mutex::new(Lru {
+                items: Vec::new(),
+                cap: VIEWS_KEPT,
+            }),
             scenes: Mutex::new(Lru {
                 items: Vec::new(),
                 cap: SCENES_KEPT,
@@ -761,6 +816,7 @@ impl App {
                         pins: on(5),
                         screws: on(6),
                         joint_springs: on(7),
+                        contacts: on(8),
                     },
                 )
             }),
@@ -783,6 +839,7 @@ impl App {
                             pins: on(8),
                             screws: on(9),
                             joint_springs: on(10),
+                            contacts: on(11),
                         },
                     },
                 )
@@ -1818,6 +1875,15 @@ impl App {
     /// ([`crate::lay::joint_springs_json`]), what the app draws its coil
     /// from.  Each bounded as the springs are; a scene without one answers
     /// what it did without it, byte for byte, as does an answer without it.
+    ///
+    /// `contacts` (rung Y.7, 1.15.0, `&contacts=1`, read as `springs` is)
+    /// adds a last field `contacts` (after `joint_springs` when both are
+    /// asked): each contact's name, bodies by name and index, both guides as
+    /// data in their bodies' frames and its friction coefficient
+    /// ([`crate::lay::contacts_json`]), what the app outlines a pair's
+    /// patches from and names it with; `[]` for a scene with none, as
+    /// `springs` answers; bounded as the springs are; without it the answer
+    /// is byte for byte what it was.
     fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items, ties: Ties) -> R<Reply> {
         let Items { springs, twists } = items;
         let Ties {
@@ -1825,6 +1891,7 @@ impl App {
             pins,
             screws,
             joint_springs,
+            contacts,
         } = ties;
         let Some(sc) = self.scene_of(r)? else {
             return Err(Stop(Reply::detail(
@@ -1909,6 +1976,22 @@ impl App {
         if let Json::Object(o) = &mut j {
             o.extend(Self::joints_fields(r, &sc, screws, joint_springs)?);
         }
+        if contacts && let Json::Object(o) = &mut j {
+            on_time(&r.id)?;
+            // bounded as the springs are (TURNS_VALUES_MAX values an answer)
+            o.extend(
+                crate::lay::contacts_json(&sc, TURNS_VALUES_MAX).map_err(|e| {
+                    Stop(Reply::detail(
+                        422,
+                        format!(
+                            "{}: contacts: its {} contacts take {} values to answer, more than \
+                             the viewer's {} (ask without contacts)",
+                            r.id, e.items, e.values, e.cap
+                        ),
+                    ))
+                })?,
+            );
+        }
         Ok(Reply::json(200, &j))
     }
 
@@ -1970,6 +2053,14 @@ impl App {
     /// refused naming the file, each counted in the frames' values; a run
     /// without one answers what it did without it, byte for byte, as does
     /// an answer without it.
+    ///
+    /// `contacts` (rung Y.7, 1.15.0, `&contacts=1`) adds a last field
+    /// `contacts` (after `joint_springs` when both are asked): each
+    /// contact's normal force, friction force, gap and contact point a
+    /// frame ([`Contacts`], matched by `meta.contacts`, a mismatch refused
+    /// naming the file), eight values a contact a frame counted in the
+    /// frames' values; `[]` for a run with none, as `springs` answers;
+    /// without it the answer is what it was, byte for byte.
     fn turns(&self, r: &Run, start: usize, count: Option<usize>, with: Joined) -> R<Reply> {
         let Joined {
             joints,
@@ -1982,6 +2073,7 @@ impl App {
                     pins,
                     screws,
                     joint_springs,
+                    contacts,
                 },
         } = with;
         let v = self.view_of(r)?;
@@ -2026,12 +2118,7 @@ impl App {
         let pi = self.tendon_if(pins, r, &self.pins, |src, label| {
             Pins::read(src, label, &sc, frames)
         })?;
-        let sw = self.tendon_if(screws, r, &self.screws, |src, label| {
-            Screws::read(src, label, &sc, frames)
-        })?;
-        let js = self.tendon_if(joint_springs, r, &self.joint_springs, |src, label| {
-            JointSprings::read(src, label, &sc, frames)
-        })?;
+        let later = self.later_series(r, &sc, frames, [screws, joint_springs, contacts])?;
         on_time(&r.id)?;
         let per = t.per_frame()
             + j.as_ref().map_or(0, |j| j.per_frame())
@@ -2041,8 +2128,7 @@ impl App {
             + ru.as_ref().map_or(0, |r| r.per_frame())
             + co.as_ref().map_or(0, |c| c.per_frame())
             + pi.as_ref().map_or(0, |p| p.per_frame())
-            + sw.as_ref().map_or(0, |s| s.per_frame())
-            + js.as_ref().map_or(0, |s| s.per_frame());
+            + later.per_frame();
         let cap = (TURNS_VALUES_MAX / per.max(1)).max(1);
         let count = count.unwrap_or(cap).min(cap);
         let mut body = t.json(start, count);
@@ -2074,15 +2160,32 @@ impl App {
         if let (Some(pi), Json::Object(items)) = (&pi, &mut body) {
             items.extend(pi.fields(start, count));
         }
-        // rung X.6: the screws' series, then the joint springs', the last
-        // fields; neither for a run with none
-        if let (Some(sw), Json::Object(items)) = (&sw, &mut body) {
-            items.extend(sw.fields(start, count));
-        }
-        if let (Some(js), Json::Object(items)) = (&js, &mut body) {
-            items.extend(js.fields(start, count));
+        if let Json::Object(items) = &mut body {
+            items.extend(later.fields(start, count));
         }
         Ok(Reply::json(200, &body))
+    }
+
+    /// `/api/turns`' last series, each read when `on` asks it (the
+    /// screws', the joint springs', the contacts'): rung Y.7 moved rung
+    /// X.6's two here beside its own, the turns' handler having grown past
+    /// a page.
+    fn later_series(&self, r: &Run, sc: &Scene, frames: usize, on: [bool; 3]) -> R<Later> {
+        let [screws, joint_springs, contacts] = on;
+        Ok(Later {
+            screws: self.tendon_if(screws, r, &self.screws, |src, label| {
+                Screws::read(src, label, sc, frames)
+            })?,
+            joint_springs: self.tendon_if(
+                joint_springs,
+                r,
+                &self.joint_springs,
+                |src, label| JointSprings::read(src, label, sc, frames),
+            )?,
+            contacts: self.tendon_if(contacts, r, &self.contacts, |src, label| {
+                Contacts::read(src, label, sc, frames)
+            })?,
+        })
     }
 
     /// `/api/nodes`' fields of rung X.6 (1.14.0): the screws, then the

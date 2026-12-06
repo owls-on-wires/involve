@@ -47,6 +47,13 @@
 //! points in their frames as the scene writes them, its axis and a slot's
 //! line made unit, only in a scene with one: what the app draws a pin and a
 //! slot from.
+//!
+//! **The contacts** ([`contacts_json`], `/api/nodes?contacts=1`, rung Y.7,
+//! 1.15.0): each of `scenario.contacts` with its two bodies, each side's
+//! guide as data in its body's frame (its kind, its shape and the
+//! parameters that shape has, the reader's defaults applied, directions
+//! made unit) and the friction coefficient the run uses: what the app
+//! outlines a pair's patches from and names it with.
 
 use involve_geom::num::V3;
 use involve_geom::pose::{Frame, Joint, Pose};
@@ -1196,4 +1203,209 @@ pub fn joint_springs_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>,
         }
     }
     within("joint_springs", items, cap)
+}
+
+/// A direction made unit, or null where the scene gave none (a guide's
+/// `ref`, rung Y.7).
+fn opt_unit(v: Option<[f64; 3]>) -> Json {
+    v.map_or(Json::Null, |v| vec3(unit3(v)))
+}
+
+/// A guide as data (rung Y.7, `/api/nodes?contacts=1`): `{name, kind,
+/// shape, point, ...}`, `kind` the scene's word ([`involve_scene::guides::Guide::kind`]),
+/// `shape` the reader's ([`involve_scene::guides::Shape`]: `annulus` or
+/// `rectangle` for a face, `cylinder` for a cylinder and a bore, `torus` or
+/// `fillet` for an edge), then that shape's parameters as the reader holds
+/// them (its defaults applied: what the solver reads), in the body's own
+/// frame (a guide is fixed to its body; `guides.rs`), each direction made
+/// unit as the solver takes it.  Angles in rad, lengths in m; a face's
+/// unbounded `radius_out` is the reader's `HUGE`, 1e30.  The kinds no
+/// contact pairs (`helix`, `aperture`, `rim`) answer their name, kind,
+/// shape and point alone: the validator refuses them on a contact.
+fn guide_json(g: &involve_scene::guides::Guide) -> Json {
+    let mut o = vec![
+        (
+            "name".to_string(),
+            g.name.clone().map_or(Json::Null, Json::Str),
+        ),
+        ("kind".to_string(), Json::Str(g.kind().into())),
+    ];
+    let (shape, rest) = shape_fields(g);
+    o.push(("shape".into(), Json::Str(shape.into())));
+    o.push(("point".into(), vec3(g.point)));
+    o.extend(rest.into_iter().map(|(k, v)| (k.to_string(), v)));
+    Json::Object(o)
+}
+
+/// A guide's shape by the reader's word and its parameters, in the order
+/// [`guide_json`] answers them (rung Y.7); a kind no contact pairs (its
+/// shape's word its kind's) none.
+fn shape_fields(g: &involve_scene::guides::Guide) -> (&'static str, Vec<(&'static str, Json)>) {
+    use involve_scene::guides::Shape;
+    let f = Json::Float;
+    match &g.shape {
+        Shape::Cylinder {
+            axis,
+            reference,
+            radius,
+            z0,
+            z1,
+            a,
+            ..
+        } => (
+            "cylinder",
+            vec![
+                ("axis", vec3(unit3(*axis))),
+                ("ref", opt_unit(*reference)),
+                ("radius", f(*radius)),
+                ("z0", f(*z0)),
+                ("z1", f(*z1)),
+                ("a0", f(a.a0)),
+                ("a1", f(a.a1)),
+            ],
+        ),
+        Shape::Torus {
+            axis,
+            reference,
+            radius_major,
+            radius_minor,
+            a,
+            b,
+        } => (
+            "torus",
+            vec![
+                ("axis", vec3(unit3(*axis))),
+                ("ref", opt_unit(*reference)),
+                ("radius_major", f(*radius_major)),
+                ("radius_minor", f(*radius_minor)),
+                ("a0", f(a.a0)),
+                ("a1", f(a.a1)),
+                ("b0", f(b.a0)),
+                ("b1", f(b.a1)),
+            ],
+        ),
+        Shape::Fillet {
+            axis,
+            reference,
+            radius_minor,
+            z0,
+            z1,
+            b,
+        } => (
+            "fillet",
+            vec![
+                ("axis", vec3(unit3(*axis))),
+                ("ref", opt_unit(*reference)),
+                ("radius_minor", f(*radius_minor)),
+                ("z0", f(*z0)),
+                ("z1", f(*z1)),
+                ("b0", f(b.a0)),
+                ("b1", f(b.a1)),
+            ],
+        ),
+        Shape::Annulus {
+            normal,
+            reference,
+            radius_in,
+            radius_out,
+            a,
+        } => (
+            "annulus",
+            vec![
+                ("normal", vec3(unit3(*normal))),
+                ("ref", opt_unit(*reference)),
+                ("radius_in", f(*radius_in)),
+                ("radius_out", f(*radius_out)),
+                ("a0", f(a.a0)),
+                ("a1", f(a.a1)),
+            ],
+        ),
+        Shape::Rectangle {
+            normal,
+            u,
+            u0,
+            u1,
+            v0,
+            v1,
+        } => (
+            "rectangle",
+            vec![
+                ("normal", vec3(unit3(*normal))),
+                ("u", vec3(unit3(*u))),
+                ("u0", f(*u0)),
+                ("u1", f(*u1)),
+                ("v0", f(*v0)),
+                ("v1", f(*v1)),
+            ],
+        ),
+        Shape::Helix { .. } | Shape::Aperture { .. } | Shape::Rim { .. } => (g.kind(), Vec::new()),
+    }
+}
+
+/// `/api/nodes`' `contacts` (rung Y.7, 1.15.0, goal-v1.15.0's item 5, its
+/// server half; `ui/PROTOCOL.md` has the fields): the field to add,
+/// `contacts`, every contact of `scenario.contacts` in the scene's order
+/// (an empty list for a scene with none, as `springs` answers), each with
+/// its `name`, `body_a` by name and `body_a_index`, `guide_a` as data
+/// (`guide_json`, in `body_a`'s frame), `body_b` and `body_b_index`,
+/// `guide_b` (in `body_b`'s frame), its `mu` as the run reads it
+/// ([`Scene::contact_mu`]: its own, else the friction table's for the two
+/// bodies' materials) and `mu_given` (whether the scene gave it).  A body
+/// the scene does not have answers a null index, and a guide not exactly
+/// one of its body's patches a null guide (the validator refuses both,
+/// by name; the viewer not trusting it).
+///
+/// # Errors
+///
+/// The answer would hold more than `cap` values (its leaves, counted on the
+/// answer as built): the format bounds no count of contacts and a scene
+/// file's size is not bounded, so the answer is, as every other of this
+/// endpoint.
+pub fn contacts_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyItems> {
+    let body_index = |name: &str| {
+        sc.bodies
+            .iter()
+            .position(|b| b.name == name)
+            .map_or(Json::Null, |i| Json::Int(i64::try_from(i).unwrap_or(-1)))
+    };
+    // the one guide of that name on that body, as `Scene::contact_pair`
+    // finds it
+    let guide = |body: &str, name: &str| {
+        let mut it = sc
+            .body(body)
+            .into_iter()
+            .flat_map(|b| &b.guides)
+            .filter(|g| g.name.as_deref() == Some(name));
+        match (it.next(), it.next()) {
+            (Some(g), None) => guide_json(g),
+            _ => Json::Null,
+        }
+    };
+    let items: Vec<Json> = sc
+        .scenario
+        .contacts
+        .iter()
+        .map(|c| {
+            Json::Object(vec![
+                ("name".into(), Json::Str(c.name.clone())),
+                ("body_a".into(), Json::Str(c.body_a.clone())),
+                ("body_a_index".into(), body_index(&c.body_a)),
+                ("guide_a".into(), guide(&c.body_a, &c.guide_a)),
+                ("body_b".into(), Json::Str(c.body_b.clone())),
+                ("body_b_index".into(), body_index(&c.body_b)),
+                ("guide_b".into(), guide(&c.body_b, &c.guide_b)),
+                ("mu".into(), Json::Float(sc.contact_mu(c))),
+                ("mu_given".into(), Json::Bool(c.mu.is_some())),
+            ])
+        })
+        .collect();
+    let held: usize = items.iter().map(values).sum();
+    if held > cap {
+        return Err(TooManyItems {
+            items: items.len(),
+            values: held,
+            cap,
+        });
+    }
+    Ok(vec![("contacts".to_string(), Json::Array(items))])
 }
