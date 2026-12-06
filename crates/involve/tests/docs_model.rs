@@ -2000,3 +2000,112 @@ fn the_closed_loops_section_states_its_rules() {
          energy walk and the example; Parents and chains ends with the pin's force"
     );
 }
+
+/// Rung Y.9 (1.15.0): "Contacts" states the four pairs, the gap found at
+/// every evaluation and met at a face's border beyond its extent, the
+/// normal force as the stop's row, the friction's two rows in a frame fixed
+/// in body a held within `mu lam` (the box and its limit), what it does not
+/// do and what it writes; its Proved-by names every contact ladder case
+/// (`tests/ladders/contact_*`, read from the folder), rung Y.3's and Y.4's
+/// unit tests and the docs example with its derivation; and "Stops" says
+/// that a stop is a frictionless point-on-face contact and stays a stop,
+/// proved by the twin's test.
+#[test]
+fn the_contacts_section_states_its_rules() {
+    let page = page();
+    let text = prose(&page);
+    let flat = section(text, "Contacts");
+    for said in [
+        "Contact is declared, not found",
+        "a point on a face: `guide_a` a `face`, standing for its `point`",
+        "a cylinder on a face",
+        "a cylinder in a bore",
+        "an edge on a face",
+        "any other is refused by name",
+        "found on the two patches in closed form at every evaluation of the step, not frozen \
+         where the step began",
+        "Beyond a face's extent the face is met at its border",
+        "so a face is never met from behind",
+        "**The normal force.** One row a contact, the stop's: `min(g - g_ref, gam lam) = 0`",
+        "in a frame fixed in body a",
+        "Each row's force is held within `mu lam`, on the same step's `lam`",
+        "else the friction table's for the two bodies' materials",
+        "a box rather than Coulomb's circle",
+        "the square root of two times `mu lam`: a known limit",
+        "is booked in the energy record's `slide`",
+        "It takes no energy back",
+        "the step takes the least-norm one",
+        "`contact_normal` (N), `contact_friction` (N, the friction on body a as a world vector), \
+         `contact_gap` (m) and `contact_point` (m",
+    ] {
+        assert!(
+            flat.contains(said),
+            "docs/model.md's \"Contacts\" does not say {said:?}"
+        );
+    }
+    let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
+    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.starts_with("contact_"))
+        .collect();
+    cases.sort();
+    assert!(
+        cases.len() >= 6,
+        "the contact ladder cases, the batch's six and the journal: {cases:?}"
+    );
+    for name in cases.iter().map(|c| format!("`tests/ladders/{c}/`")).chain(
+        [
+            "`every_ladder_case_holds`",
+            // rung Y.3: the four pairs' gaps, points and rows
+            "`a_point_on_a_face_reads_the_plane_inside_and_the_border_beyond`",
+            "`a_cylinder_on_a_face_is_y0s_worked_number_and_the_brute_forces`",
+            "`a_cylinders_range_clamps`",
+            "`a_cylinder_in_a_bore_is_y0s_worked_number`",
+            "`an_edge_on_a_face_is_y0s_worked_number_and_the_brute_forces`",
+            "`a_point_on_a_faces_gap_and_row_are_its_closed_form_and_central_difference`",
+            "`a_cylinder_on_a_faces_gap_and_row_are_its_closed_form_and_central_difference`",
+            "`a_cylinder_in_a_bores_gap_and_row_are_its_closed_form_and_central_difference`",
+            "`an_edge_on_a_faces_gap_and_row_are_its_closed_form_and_central_difference`",
+            "`a_point_on_a_face_with_mu_0_is_the_stop`",
+            "`a_pin_its_joint_would_tilt_is_refused_by_name`",
+            // rung Y.4: the friction rows
+            "`the_friction_rows_blocks_are_their_central_difference`",
+            "`a_planar_pairs_out_of_plane_row_is_null`",
+            "`a_contacts_mu_is_its_own_or_the_tables`",
+            "`a_contacts_friction_is_booked_as_slide`",
+            "`the_contact_cases_record`",
+            "`a_contact_adds_its_arrays`",
+            // rung Y.9: the example
+            "`docs/examples/17-latch/claims.json`",
+            "`the_latchs_hold_release_and_open_lid_are_derived_from_its_scene`",
+        ]
+        .map(String::from),
+    ) {
+        assert!(
+            proved.contains(&name),
+            "docs/model.md's \"Contacts\" does not name {name} in its Proved by"
+        );
+    }
+    let stops = section(text, "Stops");
+    for said in [
+        "A stop is a contact without friction, and stays a stop.",
+        "with a `mu` of zero it runs as the stop does, frame for frame \
+         (`a_point_on_a_face_with_mu_0_is_the_stop`)",
+        "no stop is read as a contact",
+    ] {
+        assert!(
+            stops.contains(said),
+            "docs/model.md's \"Stops\" does not say {said:?}"
+        );
+    }
+    let stops_proved = &stops[stops.find("Proved by:").expect("its Proved by")..];
+    assert!(
+        stops_proved.contains("`a_point_on_a_face_with_mu_0_is_the_stop`"),
+        "\"Stops\" names the twin's test in its Proved by"
+    );
+    println!(
+        "Contacts: its rules stated; Proved by names {cases:?}, Y.3's and Y.4's tests and the \
+         example; Stops: the frictionless twin"
+    );
+}

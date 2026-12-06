@@ -918,12 +918,138 @@ design check's `plausible` class holds a body's mass to its mesh's volume:
 a small box standing in for a heavy part draws a density WARN, which a
 larger box or the real mass clears.
 
+A stop is a contact without friction, and stays a stop. Since 1.15.0 a
+contact (`scenario.contacts[]`, "Contacts" below) between a `face`'s
+`point` on one body and a face of another is the same row with the same
+gap, and with a `mu` of zero it runs as the stop does, frame for frame
+(`a_point_on_a_face_with_mu_0_is_the_stop`); where they differ, the stop
+is the simpler of the two: its face a is the whole plane through its
+point, where a contact's face ends at its extent and is met at its
+border beyond it, and the stop has no friction rows. A scene keeps its
+stops as written, and no stop is read as a contact, so no run of a scene
+that has one moved with the contacts. A stop that should hold by
+friction (a hook's tooth on a catch) or whose part slides off its face's
+edge is a contact.
+
 Proved by: `seated_stop_with_stuck_friction`,
 `docs/examples/4-lever/claims.json` (a stop's gap and force),
 `docs/examples/9-counterweight/claims.json` (a buffer and a top stop
 beside the cord),
 `tests/design/stop/past`, `t_1_stop` (full tier), `t_1_step_stop` (full
-tier), `faults_events_and_summary_equal_the_reference`.
+tier), `faults_events_and_summary_equal_the_reference`,
+`a_point_on_a_face_with_mu_0_is_the_stop` (a stop's twin).
+
+## Contacts
+
+A contact (`scenario.contacts[]`, since 1.15.0) is a named pair of
+patches on two bodies that touch: a latch's hook on its catch, a
+detent's nose in its notch, a pin in a slot with play, a lever's round
+tip on a block. Contact is declared, not found: the scene names the two
+guides that meet, as a cord names the guides it runs over, and parts
+whose meshes meet anywhere else pass through each other
+(`mechanisms.md`, "What the catalogue leaves out").
+
+**The pairs.** `guide_a`, on `body_a`, is the convex side and `guide_b`,
+on `body_b`, the surface it meets; their kinds make one of four pairs,
+and any other is refused by name:
+
+- a point on a face: `guide_a` a `face`, standing for its `point` (a
+  latch's nose, a lever's corner): the stop's law, with friction;
+- a cylinder on a face (a pin, a round tip, a printed beam's hook): its
+  nearest line to the face's plane;
+- a cylinder in a bore (a pin in a hole, a shaft in its bearing): the
+  bore a whole turn, parallel to the cylinder, the clearance their radii's
+  difference, the gap that clearance less the two axes' offset;
+- an edge on a face (a rounded rim, a nose's fillet): a torus, or a
+  straight fillet, at its nearest point to the plane.
+
+**The gap and its normal.** The gap `g` is the least signed distance
+between the two patches within their extents: positive open, zero
+touching, negative past. Its unit normal points from b's surface toward
+a. Where they touch is found on the two patches in closed form at every
+evaluation of the step, not frozen where the step began, so a tip
+rolling on a face is held at its gap at every step; the gap's row over
+the bodies' coordinates is the found points' relative velocity along the
+normal (the found point's own motion adds nothing to it: Danskin's
+theorem). Beyond a face's extent the face is met at its border: the gap
+is the distance to the border's nearest point less the patch's radius,
+with no sign, so a part passing the end of a face rounds its corner and
+goes on. A patch that has gone behind a face beyond its extent is held
+open until it is clear of the face's plane again, so a face is never met
+from behind.
+
+**The normal force.** One row a contact, the stop's:
+`min(g - g_ref, gam lam) = 0`, `lam` the normal force (N). It pushes a
+along the normal and b the other way, never pulls, and is zero while the
+gap is open; a closed contact holds its gap within `solver.gap_hold`
+(1e-12) m of zero, and a gap below minus `solver.stop_past` (1e-6) m
+raises `contact_past` ("The events").
+
+**Its friction.** Two rows in the plane where the patches touch, in a
+frame fixed in body a: the first direction the cylinder's or the edge's
+axis, or the point's face's `u`, made square to the normal, the second
+the normal across it. Each row's force is held within `mu lam`, on the
+same step's `lam`, as a slide's friction is held within its bound
+("Friction at a joint"): it sticks, the slip along it nil, inside the
+bound, and slips at it, against the slip. `mu` is the contact's own,
+else the friction table's for the two bodies' materials. A direction
+along which neither body can move (a lever's tip along its own axis)
+carries no force, and an open contact's rows carry none. The bound holds
+each direction on its own, a box rather than Coulomb's circle, so where
+the slip is diagonal to the two the friction's resultant can reach the
+square root of two times `mu lam`: a known limit, which no ladder case
+meets (each slips along one direction, the other carrying nothing). The
+friction's work, its force times its slip, is booked in the energy
+record's `slide` ("The energy balance").
+
+**What it does not do.** It takes no energy back: a contact closing on a
+moving part stops it as a stop does, and what the part had shows in the
+balance. A contact between bodies each on one joint coordinate, or on
+chains of them, is what 1.15.0 runs; a body with more than one is a later
+batch's. A cylinder or an edge given over part of a turn (`a0`, `a1`) is
+met at its range's nearer end where its nearest point lies outside the
+range, but beyond a face's border the gap reads the whole cylinder's
+radius: such a patch must not pass a face's border while its nearest
+point lies outside its range (Newton does not converge there; rung Y.9's
+finding). A hook seated on a stop and stuck at its tooth is held in two
+ways at once: the split between them is not determined, and the step
+takes the least-norm one (as a held train's, "Couplings"); the totals
+are.
+
+**What it writes.** `tendon.npz`'s `contact_normal` (N),
+`contact_friction` (N, the friction on body a as a world vector),
+`contact_gap` (m) and `contact_point` (m, the found point, in the world),
+named by `meta.contacts`, only in a run with one; the events
+`contact_close`, `contact_open` and `contact_past` ("The events"); and
+the design check judges each pair in the `stop` class ("The design
+check"). Refused by name, besides a pair not in the four: two guides of
+one body, a guide not of the kind its side needs, a bore not a whole
+turn, not parallel to its pin or without clearance, a `mu` past its
+bound, and a pin a joint of its bodies would tilt in its bore.
+
+Proved by: `tests/ladders/contact_lever_hold/`,
+`tests/ladders/contact_lever_drag/`, `tests/ladders/contact_pin_slot/`,
+`tests/ladders/contact_journal/`, `tests/ladders/contact_latch/`,
+`tests/ladders/contact_detent/`, `tests/ladders/contact_snap/` (the
+ladder's cases, each against its closed form), `every_ladder_case_holds`,
+`a_point_on_a_face_reads_the_plane_inside_and_the_border_beyond`,
+`a_cylinder_on_a_face_is_y0s_worked_number_and_the_brute_forces`,
+`a_cylinders_range_clamps`, `a_cylinder_in_a_bore_is_y0s_worked_number`,
+`an_edge_on_a_face_is_y0s_worked_number_and_the_brute_forces` (the four
+pairs' gaps and points),
+`a_point_on_a_faces_gap_and_row_are_its_closed_form_and_central_difference`,
+`a_cylinder_on_a_faces_gap_and_row_are_its_closed_form_and_central_difference`,
+`a_cylinder_in_a_bores_gap_and_row_are_its_closed_form_and_central_difference`,
+`an_edge_on_a_faces_gap_and_row_are_its_closed_form_and_central_difference`,
+`a_point_on_a_face_with_mu_0_is_the_stop`,
+`a_pin_its_joint_would_tilt_is_refused_by_name` (rung Y.3's rows),
+`the_friction_rows_blocks_are_their_central_difference`,
+`a_planar_pairs_out_of_plane_row_is_null`,
+`a_contacts_mu_is_its_own_or_the_tables`,
+`a_contacts_friction_is_booked_as_slide`, `the_contact_cases_record`
+(rung Y.4's friction), `a_contact_adds_its_arrays`,
+`docs/examples/17-latch/claims.json` (a latch's holding force and release
+torque), `the_latchs_hold_release_and_open_lid_are_derived_from_its_scene`.
 
 ## Springs
 
@@ -2378,7 +2504,10 @@ Proved by: `the_energy_balance_holds_on_every_ladder_case`,
 `a_catch_counted_twice_leaves_the_bound` (full tier),
 `every_ladder_case_holds` (its two energy cases, each account from the
 state), `a_contacts_friction_is_booked_as_slide` (a block dragged under
-a lever's tip books mu N times its travel), `hang_static_stretch`,
+a lever's tip books mu N times its travel), `the_contact_cases_record`
+(each contact case's friction booked at Coulomb's loss),
+`docs/examples/17-latch/claims.json` (a tooth sliding off a latch's nose,
+its friction in slide), `hang_static_stretch`,
 `t_1_work` (full tier).
 
 ## The output quantities
