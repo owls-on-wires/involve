@@ -35,9 +35,11 @@ names each, joined by "and". None does today: the snap-fit, which once
 waited for the torsion spring and contact between patches, runs, its
 printed beam a joint spring and its hook a contact.
 
-A mechanism may also run today and still wait: the two-link arm runs,
-its cords holding it level, but Involve does not yet write the force
-each hinge carries, which is what its row asks.
+A mechanism may also run today and still wait, when what its row asks
+is an output Involve does not write yet. None does today: the two-link
+arm ran, its cords holding it level, while it waited for the force each
+hinge carries, which every run with a chain or a pin writes since 1.17.0
+(`reaction_force` in `docs/outputs.md`).
 
 ## The catalogue
 
@@ -93,10 +95,10 @@ each hinge carries, which is what its row asks.
 | a wedge left to itself under a pressed follower: under the friction angle it holds, over it the follower drives it back | none | `law_wedge_lock` | runs |
 | a belt over two pulleys: how much slower the large one turns | the belt | `belt_ratio` | waits for the belt |
 | the torque at which a belt slips on its pulley | the belt | `belt_slip` | waits for the belt |
-| a two-link arm held level: the force each of its hinges carries | joint reactions | `chain_reactions` | waits for joint reactions |
+| a two-link arm held level: the force each of its hinges carries | none | `chain_reactions` | runs |
 | a hinge whose friction grows with the load on its pin: the torque it takes to start it turning | joint reactions | `pin_friction` | waits for joint reactions |
 | a pendulum hung on a pin of a fixed mount, slowed by the friction on its pin: how much its swing shrinks each period | joint reactions | `chain_pendulum` | waits for joint reactions |
-| a lever held on a stay and a carriage on a slide: the force each joint carries to the ground, and the weights they carry together | joint reactions | `world_reactions` | waits for joint reactions |
+| a lever on a pin held on a stay and a carriage on a slide: the force each joint carries to the ground, and the weights they carry together | none | `world_reactions` | runs |
 | a conical pendulum: a weight on a ball joint swung round, and the cone it rides | a joint of more than one axis | `conical_pendulum` | waits for a joint of more than one axis |
 | a loose part dropped on a cord: how far the cord stretches and how hard it pulls when it catches the part | a joint of more than one axis | `free_drop` | waits for a joint of more than one axis |
 | a magnetic catch: the pull it takes to open the door it holds | a force law | `magnet_latch` | waits for a force law |

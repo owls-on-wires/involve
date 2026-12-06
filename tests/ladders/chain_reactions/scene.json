@@ -22,6 +22,6 @@
      {"type": "end", "body": "Frame", "point": [0.3, 0, 0.3]}
     ]}
   ],
-  "settings": {"step": 0.0005}
+  "settings": {"step": 0.0001}
  }
 }

@@ -213,8 +213,8 @@ use std::process::Command;
 use std::time::Instant;
 
 use common::{
-    Run, add, arr, body, cable0, cross, dot, mu, norm, num, path, read_json, read_run, scale, st,
-    sub, v3,
+    Run, add, arr, body, cable0, cross, dot, mu, norm, num, obj, path, read_json, read_run, scale,
+    st, sub, v3,
 };
 use involve_scene::json::{DumpOptions, Json, dumps, loads};
 
@@ -15890,11 +15890,20 @@ impl Chain {
 /// Static.  Every force is vertical, so the links' sag on their elastic
 /// cords scales each link's arms alike and leaves the statics as they are;
 /// what is left is the cords' tilt as their points shift across
-/// ([`Chain::tilt_share`]), besides `newton_tol`.  Red until the run writes
-/// `reaction_force` (`RED`): it runs today, and its read fails naming the
-/// array (rung AA.1: tendon.npz's, [`reaction`]; the derive checked against
-/// AA.0's section 6.1, its four values the ones `red_check`'s "red derive"
-/// lines print).
+/// ([`Chain::tilt_share`]), besides `newton_tol`.  Red until rung AA.3
+/// wrote `reaction_force` (`RED`, where it ran and its read failed naming
+/// the array; rung AA.1: tendon.npz's, [`reaction`]; the derive checked
+/// against AA.0's section 6.1, its four values the ones `red_check`'s "red
+/// derive" lines printed).
+///
+/// Its step is 1e-4 s, the default, since rung AA.3 (it was 5e-4 s while
+/// red, when the energy walk left it out): the tip cord rings `Link2` about
+/// the elbow at w = `sqrt((EA / L) / (I_e / t2^2))` = sqrt((2000 / 0.3) /
+/// (1.6667e-4 / 0.1^2)), 632 rad/s, w h = 0.32 at 5e-4 s, a mode the step
+/// damps past first order (`contact_snap`'s finding is at w h = 0.105), and
+/// the walk's pair at h and h / 2 left the bound there (1.023 of it at
+/// 0.09 s, 49 frames of 51); at 1e-4 s, w h = 0.063, 0.22 of it.  The
+/// settled reactions the case reads do not depend on the step.
 struct ChainReactions;
 
 impl Case for ChainReactions {
@@ -16132,7 +16141,7 @@ impl Case for PinFriction {
 // the chained `mu` at it (`tendons.joints[](Bob).pin_radius: expected a joint in a chain without
 // a mu ...: ... the load on its pin ...; found mu 0.1 (joint friction on Bob: ...)`, exit 65),
 // which `RED` expects of `chain_pendulum` until the step reads the reaction.  `world_reactions`
-// runs today, and its read fails naming `reaction_force`.
+// ran and its read failed naming `reaction_force` until rung AA.3 wrote it.
 
 /// The chained pendulum as its scene lays it (AA.0-derive's section 6.2):
 /// `Bob`, a hinge whose parent is a fixed body on the world (`Mount`: a
@@ -16485,10 +16494,17 @@ impl Grounded {
                     .all(|x| dot(sub(*x, o), n).abs() <= 1e-12),
             "the lever's forces in the plane through its pivot across its axis"
         );
+        // (rung AA.3) a joint's entry may give the design check's `pin` and nothing else: no
+        // `mu`, `drag` or bearing, so no joint friction
+        let pins_only = path(scene, &["tendons"]).get("joints").is_none_or(|j| {
+            arr(j)
+                .iter()
+                .all(|e| obj(e).iter().all(|(k, _)| k == "body" || k == "pin"))
+        });
         assert!(
             arr(path(scene, &["bodies"])).len() == 4
                 && scene.get("scenario").and_then(|x| x.get("loads")).is_none()
-                && path(scene, &["tendons"]).get("joints").is_none(),
+                && pins_only,
             "the frame, the bracket, the lever and the carriage; no load, no joint friction"
         );
         Grounded {
@@ -16606,8 +16622,11 @@ impl Grounded {
 /// `newton_tol` (1 + 1 / |dL/dth|) plus the transient's moment carried the
 /// same way and through the lever's inertia (m |c - o| / I); the
 /// transient's bound is asserted under a tenth of `newton_tol`.  Red until
-/// the run writes `reaction_force` (`RED`): it runs today, and its read
-/// fails naming the array.
+/// rung AA.3 wrote `reaction_force` (`RED`, where it ran and its read
+/// failed naming the array).  Rung AA.3 gives `Lever` a design-check `pin`
+/// (a radius, no `mu`: its joint unchanged), the printed lever's, which
+/// makes the run one that writes its reactions (the owner's ruling 5 (a):
+/// a scene with a chain or a pin); no number above moves with it.
 struct WorldReactions;
 
 impl Case for WorldReactions {
@@ -20258,7 +20277,8 @@ const CAPABILITIES: [&str; 11] = [
 // joint reactions' chain (it runs; its read fails naming reaction_force) and pin (naming .pin; rung AA.2: .pin.mu), a joint of more than
 // one axis' two (refused naming the kinds, `ball` and `free`) and a force law's two (naming
 // tendons.forces); rung AA.1: joint reactions' chained pendulum (naming the pin's `pin_radius`: the reader's refusal until AA.2, the model's since)
-// and world-joint bodies (it runs; its read fails naming reaction_force).  Not formatted by rustfmt: the list's
+// and world-joint bodies (it runs; its read fails naming reaction_force); rung AA.3 wrote the
+// reactions and took the chain's and the world-joint bodies' off.  Not formatted by rustfmt: the list's
 // readers (`files.rs`, `fixtures.rs`, `docs_mechanisms.rs`, `tools/run_examples.sh` and
 // `tools/pack_examples.sh`) read one row a line, and rustfmt breaks a row past its tuple width
 // (the snap-fit's) over four
@@ -20271,10 +20291,8 @@ const RED: &[(&str, &str, &str)] = &[
     // `a_wrong_red_row_fails_by_name` reads there
     ("belt_ratio", "the belt", ".closed"),
     ("belt_slip", "the belt", ".closed"),
-    ("chain_reactions", "joint reactions", "reaction_force"),
     ("pin_friction", "joint reactions", ".pin.mu"),
     ("chain_pendulum", "joint reactions", "pin_radius"),
-    ("world_reactions", "joint reactions", "reaction_force"),
     ("conical_pendulum", "a joint of more than one axis", "ball"),
     ("free_drop", "a joint of more than one axis", "free"),
     ("magnet_latch", "a force law", "tendons.forces"),
@@ -21354,14 +21372,15 @@ fn a_wrong_red_row_fails_by_name() {
             "runs (exit 0)",
         ),
         // (rung Q.7) an output row: the chain runs, and its read fails naming reaction_force, not
-        // another array, nor a part of the name
+        // another array, nor a part of the name; (rung AA.3) the run writes reaction_force and the
+        // read holds, so a row naming any array is one to take off
         (
             ("chain_reactions", "joint reactions", "reaction_torque"),
-            "its read fails, but not naming",
+            "runs (exit 0)",
         ),
         (
             ("chain_reactions", "joint reactions", "reaction"),
-            "its read fails, but not naming",
+            "runs (exit 0)",
         ),
         // (rung Q.7) one refused kind does not pass for another
         (

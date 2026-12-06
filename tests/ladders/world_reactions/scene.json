@@ -11,6 +11,7 @@
  "scenario": {"gravity": [0, 0, -9.81], "duration": 0.5, "output_rate": 100},
  "solver": {"mode": "tendon"},
  "tendons": {
+  "joints": [{"body": "Lever", "pin": {"radius": 0.002}}],
   "cables": [
    {"name": "stay", "EA": 2000, "diameter": 0.001, "damping": 0.002,
     "nodes": [
