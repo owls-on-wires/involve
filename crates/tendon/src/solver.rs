@@ -5849,7 +5849,12 @@ impl Solver {
                 sig.extend_from_slice(&at.at.piece.to_le_bytes());
             }
             let row = wb + 2 * nlaw + k;
-            let branch = self.law_friction_row(ev, ctx, (k, code != 0, row, &start), (r, jm));
+            // seated in a valley (both rows engaged: rung Z.4, attempt 2) the two lines lock both
+            // coordinates, so a friction row on them is a third constraint on two (ratchet_hold's
+            // pawl with mu: a least-norm direction each step and the hold pawl let go): open there,
+            // the two normals carrying the contact's whole force
+            let one = code == 1 || code == 2;
+            let branch = self.law_friction_row(ev, ctx, (k, one, row, &start), (r, jm));
             if let (Some(sig), Some(b)) = (sig.as_deref_mut(), branch) {
                 sig.push(b);
             }
@@ -5922,6 +5927,17 @@ impl Solver {
             return Some(3);
         }
         let wb = n - 3 * self.model.laws.len();
+        // one coordinate free, the other given (rung Z.4, attempt 2): the kinematic slip's
+        // capped viscous row, `r = f - clip(-k v_s, -B, B)` (below), in place of the box
+        if let (Some(cf), None) | (None, Some(cf)) = (at(0), at(1)) {
+            let i = usize::from(at(0).is_none());
+            return Some(self.law_friction_kinematic(
+                (ev, h),
+                (k, i, cf, row, wb),
+                (sl, bound, kf),
+                (r, jm),
+            ));
+        }
         if tr.abs() <= bound {
             r[row] = kf * vr;
             for q in 0..2 {
@@ -5944,6 +5960,77 @@ impl Solver {
             }
         }
         Some(1 + u8::from(tr > 0.0))
+    }
+
+    /// Law k's friction row where one of its two coordinates alone is free
+    /// (rung Z.4, attempt 2; `.external/handoff/notes.md`), coordinate `i`
+    /// (0 `q_a`, 1 `q_b`) at column `cf` of the free rates, the other `o`
+    /// given (driven, held or fixed): the regularized Coulomb law on the
+    /// kinematic slip, `f = clip(-k v_s, -B, B)`, as the row `r = f -
+    /// clip(-k v_s, -B, B)`.
+    ///
+    /// Why not the box: the engaged normal row fixes the one free rate, so
+    /// the box's stick row `k v_t = 0` acts on the same single column, the
+    /// system is singular, and Newton holds the follower at the stick rate
+    /// against its gap (`ratchet_clicks` with mu 0.05 stopped at t = 0.188 s,
+    /// the pawl at the tip's rolling rate -4.0 rad/s where the back asks
+    /// +1.2: rung Z.4's first verify, defect 1). There the slip is
+    /// kinematic: with the normal's rate taken out, `v_s = v_t - (J_t[i] /
+    /// J_n[i]) J_n v = w v_o`, `w = T` for b free and `T / f'` for a free
+    /// (`J_n = s (-f', 1)`, `T = J_t[a] + f' J_t[b]`), independent of the
+    /// free rate; stick is possible only at `v_o = 0`.  The cap's interior
+    /// row `r = f + k v_s` has 1 on f, so the system is regular; k is the
+    /// box's own `m_eff / h`, so the band `|v_s| < B / k` is one step's
+    /// impulse, and a stopped drive gives f = 0, not `+-B` by roundoff.  At
+    /// a solution that slips the row is the box's (`f = -sgn(v_s) B`, `v_s
+    /// = v_t` once the gap holds); `law_wedge` reads the same forces.  A
+    /// free `q_a` on a flat piece (`f' = 0`) has no normal reach and keeps
+    /// the box (`J_n[i] = 0`: w is not defined).
+    ///
+    /// Columns: the interior's `k h v_o dw/dq_i` on the free rate (`dw =
+    /// dT` for b, `(dT f' - T f'') / f'^2` for a); the slip's, the box's
+    /// slip columns (`-sgn mu kappa` on each multiplier, `-sgn mu lam h
+    /// dkappa/dq_i`).  The branch for the rescue's set: 0 inside the cap,
+    /// 1 and 2 the two slips, as the box's.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the derivation it implements (Z.0 section 4.3: r, f, k, h, n, i)"
+    )]
+    fn law_friction_kinematic(
+        &self,
+        (ev, h): (&Eval, f64),
+        (k, i, cf, row, wb): (usize, usize, usize, usize, usize),
+        (sl, bound, kf): (crate::law::Slip, f64, f64),
+        (r, jm): (&mut [f64], &mut [f64]),
+    ) -> u8 {
+        let n = r.len();
+        let l = &self.model.laws[k];
+        let at = &ev.law[k].at;
+        let (fp, fpp) = (at.fp, at.fpp);
+        let c = [l.a, l.b];
+        let vo = ev.v1[c[1 - i]];
+        let f = ev.lf[k];
+        let lam = ev.ll[2 * k] + ev.ll[2 * k + 1];
+        // w and dw/dq_i
+        let (w, dw) = if i == 1 {
+            (sl.tn, sl.dtn[1])
+        } else {
+            (sl.tn / fp, (sl.dtn[0] * fp - sl.tn * fpp) / (fp * fp))
+        };
+        let vs = w * vo;
+        let trial = -kf * vs;
+        r[row] = f - trial.clamp(-bound, bound);
+        jm[row * n + row] = 1.0;
+        if trial.abs() <= bound {
+            jm[row * n + cf] += kf * h * vo * dw;
+            return 0;
+        }
+        let sgn = 1.0f64.copysign(trial);
+        for j in 0..2 {
+            jm[row * n + wb + 2 * k + j] = -sgn * l.mu * sl.kappa;
+        }
+        jm[row * n + cf] += -sgn * l.mu * lam * h * sl.dkappa[i];
+        1 + u8::from(trial > 0.0)
     }
 
     /// The first law (its name) whose `q_a` the solved step `ev` carried
@@ -10162,7 +10249,13 @@ mod law_tests {
     /// it), the worst printed under `what`.
     fn central(sol: &mut Solver, x: &[f64], what: &str) {
         let step = ctx(sol);
-        let (r0, jm, _) = sol.system(x, &step).unwrap();
+        central_in(sol, x, &step, what);
+    }
+
+    /// [`central`] in the step `step` (rung Z.4, attempt 2: one coordinate
+    /// given, its rate and its end in `step`).
+    fn central_in(sol: &mut Solver, x: &[f64], step: &Ctx, what: &str) {
+        let (r0, jm, _) = sol.system(x, step).unwrap();
         let n = x.len();
         let mut worst = 0.0_f64;
         for col in 0..n {
@@ -10170,8 +10263,8 @@ mod law_tests {
             let (mut xp, mut xm) = (x.to_vec(), x.to_vec());
             xp[col] += dx;
             xm[col] -= dx;
-            let (rp, _, _) = sol.system(&xp, &step).unwrap();
-            let (rm, _, _) = sol.system(&xm, &step).unwrap();
+            let (rp, _, _) = sol.system(&xp, step).unwrap();
+            let (rm, _, _) = sol.system(&xm, step).unwrap();
             for row in 0..n {
                 let fd = (rp[row] - rm[row]) / (2.0 * dx);
                 let an = jm[row * n + col];
@@ -10544,25 +10637,10 @@ mod law_tests {
         );
     }
 
-    /// Rung Z.4's pass line: the law's friction box (its row, the
-    /// momentum rows' friction columns and the force's turn with q in them,
-    /// the bound's columns on the multipliers and on q) against the
-    /// central difference of every row, in the stick branch and in the
-    /// slip.  The geometry turns with both coordinates, so every derivative
-    /// the box carries is exercised: a wheel (hinge a, `I_W`) and a pawl
-    /// (hinge b, its point 0.0316 m from its pivot) on parallel axes, the
-    /// table the spline through a harmonic rise (f'' nonzero inside its
-    /// piece), mu 0.3 at the pawl's point; e and u both turn with the pawl
-    /// (`w x e`), f' with the wheel.  x = (`v_a`, `v_b`, `l_0`, `l_1`, f), the
-    /// pawl pressed into the table (its odd piece's row engaged).
-    #[test]
-    #[expect(
-        clippy::many_single_char_names,
-        clippy::float_cmp,
-        reason = "the system's symbols: x, r, f, n and the step's context c; each block one \
-                  product of the geometry's numbers, equal to the bit"
-    )]
-    fn a_laws_friction_box_jacobian_is_its_central_difference_in_stick_and_slip() {
+    /// The friction box's scene (rung Z.4): a wheel (hinge, the law's a)
+    /// and a pawl on a hinge (b) whose tip rides `cam_lift`'s harmonic rise
+    /// on five rows (a spline, so f'' is in play), mu 0.3 at the tip.
+    fn pawl_cam() -> Solver {
         let rows: Vec<String> = (0..5)
             .map(|i| {
                 let th = f64::from(i) * std::f64::consts::FRAC_PI_8;
@@ -10590,7 +10668,29 @@ mod law_tests {
         );
         let sc = involve_scene::Scene::parse(&text, None).unwrap();
         sc.validate().unwrap();
-        let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+        Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+    }
+
+    /// Rung Z.4's pass line: the law's friction box (its row, the
+    /// momentum rows' friction columns and the force's turn with q in them,
+    /// the bound's columns on the multipliers and on q) against the
+    /// central difference of every row, in the stick branch and in the
+    /// slip.  The geometry turns with both coordinates, so every derivative
+    /// the box carries is exercised: a wheel (hinge a, `I_W`) and a pawl
+    /// (hinge b, its point 0.0316 m from its pivot) on parallel axes, the
+    /// table the spline through a harmonic rise (f'' nonzero inside its
+    /// piece), mu 0.3 at the pawl's point; e and u both turn with the pawl
+    /// (`w x e`), f' with the wheel.  x = (`v_a`, `v_b`, `l_0`, `l_1`, f), the
+    /// pawl pressed into the table (its odd piece's row engaged).
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        clippy::float_cmp,
+        reason = "the system's symbols: x, r, f, n and the step's context c; each block one \
+                  product of the geometry's numbers, equal to the bit"
+    )]
+    fn a_laws_friction_box_jacobian_is_its_central_difference_in_stick_and_slip() {
+        let mut sol = pawl_cam();
         sol.q = vec![0.5, 0.0];
         sol.last.law = sol.laws_at(&sol.q);
         let c = ctx(&sol);
@@ -10642,6 +10742,125 @@ mod law_tests {
                 sl.j, sl.kappa, sl.dj, sl.dkappa, r[4]
             );
             central(&mut sol, &x, &format!("the friction box, {what}"));
+        }
+        sol.rescue = Rescue::Off;
+    }
+
+    /// Rung Z.4, attempt 2 (the first verify's defect 1): the law's
+    /// friction row where one coordinate alone is free, the other given (a
+    /// driven wheel and its pawl, `ratchet_clicks` with mu; a free wheel and a
+    /// held pawl), against the central difference of every row, inside the
+    /// cap and slipping.  `pawl_cam`'s scene, the given coordinate's end and
+    /// rate in the step (`qp`, `vp`), x = (`v_free`, `l_0`, `l_1`, f) with
+    /// `l_1` the engaged row (`q_a` inside piece 1).  The row is `f -
+    /// clip(-k v_s, -B, B)`, `v_s = w v_o` (`w = T` for b free, `T / f'`
+    /// for a free): its interior has 1 on f (the box's stick row had none,
+    /// and with one free rate it shared its only column with the gap's row:
+    /// the singular system that stopped `ratchet_clicks` with mu at t = 0.188
+    /// s), and `v_s` none on the free rate but through w's turn with q.
+    #[test]
+    fn a_laws_friction_with_one_coordinate_free_is_its_kinematic_slip_and_its_central_difference() {
+        let mut sol = pawl_cam();
+        sol.q = vec![0.5, 0.0];
+        sol.last.law = sol.laws_at(&sol.q);
+        sol.rescue = Rescue::Slide;
+        // (free, given, the given's rate)
+        for (free, given, vo) in [(1usize, 0usize, 3.0), (0, 1, -0.05)] {
+            let qo = sol.q[given] + H * vo;
+            let mut vp = vec![0.0; 2];
+            vp[given] = vo;
+            let step = Ctx {
+                free: vec![free],
+                presi: vec![given],
+                qp: vec![qo],
+                vp,
+                h: H,
+                t1: sol.t + H,
+                gref: Vec::new(),
+                mom0: Vec::new(),
+            };
+            // the cap's interior under a large multiplier, a slip under a small one
+            for (what, lam, branch) in [("interior", 0.4, 0u8), ("slip", 1e-6, 0)] {
+                let x = [0.2, 0.0, lam, 0.01];
+                let (r, jm, ev) = sol.system(&x, &step).unwrap();
+                assert_eq!(ev.law[0].at.piece, 1, "inside the second piece");
+                let sl = ev.slip[0].unwrap_or_else(|| panic!("the law's friction"));
+                let at = ev.law[0].at;
+                let w = if free == 1 { sl.tn } else { sl.tn / at.fp };
+                let vs = w * vo;
+                let bound = 0.3 * sl.kappa * lam;
+                let code = *sol.sig.last().unwrap_or(&9);
+                if what == "interior" {
+                    assert_eq!(code, branch, "{what}, {free} free: inside the cap");
+                } else {
+                    assert_eq!(
+                        code,
+                        1 + u8::from(-vs > 0.0),
+                        "{what}, {free} free: slipping against v_s {vs}"
+                    );
+                    assert!(
+                        (r[3] - (0.01 + vs.signum() * bound)).abs() <= 1e-15,
+                        "{what}: f + sgn(v_s) B, {}",
+                        r[3]
+                    );
+                }
+                // T = J_t[a] + f' J_t[b], the slip per unit q_a rate on the profile
+                assert!((sl.tn - (sl.j[0] + at.fp * sl.j[1])).abs() <= 1e-15 * sl.tn);
+                assert!(
+                    sl.dtn.iter().all(|d| d.abs() > 1e-6),
+                    "dT in play: {:?}",
+                    sl.dtn
+                );
+                assert!((jm[3 * 4 + 3] - 1.0).abs() <= 0.0, "1 on f");
+                println!(
+                    "{what}, coordinate {free} free: v_s {vs:e}, B {bound:e}, the row's residual {:e}",
+                    r[3]
+                );
+                central_in(&mut sol, &x, &step, &format!("one free ({free}), {what}"));
+            }
+        }
+        sol.rescue = Rescue::Off;
+    }
+
+    /// Rung Z.4, attempt 2: a law with friction seated in a valley (both its
+    /// rows engaged) holds its friction row open (`r = f`, branch 3): the
+    /// two lines lock both coordinates, and a stick row on them made a third
+    /// constraint on two (`ratchet_hold` with mu: a least-norm direction each
+    /// step and the holding pawl let go eight times).
+    #[test]
+    fn a_law_with_friction_in_a_valley_holds_its_friction_open() {
+        let mut sol = lawed(
+            r#"{"name": "v", "body_a": "Wheel", "body_b": "Follower", "sense": ">=",
+                "mu": 0.3, "point": [-0.03, 0, 0.02],
+                "profile": [[0, 0.1], [0.3, 0], [0.6, 0.1]]}"#,
+        );
+        sol.q = vec![0.29, 0.0];
+        sol.last.law = sol.laws_at(&sol.q);
+        sol.rescue = Rescue::Slide;
+        let c = ctx(&sol);
+        // both rows engaged (the line test's x), and the first alone
+        for (what, x, code) in [
+            ("both", [2.0, -3.0, 0.3, 0.2, 0.05], 3u8),
+            // q_b1 = 0: under the first piece's line (0.0027 at q_a1), over the second's
+            ("one", [2.0, 0.0, 0.3, 0.0, 0.05], 0),
+        ] {
+            let (r, jm, ev) = sol.system(&x, &c).unwrap();
+            assert!(ev.slip[0].is_some(), "the law's friction");
+            let n = x.len();
+            if code == 3 {
+                assert_eq!(
+                    &jm[4 * n..5 * n],
+                    &[0.0, 0.0, 0.0, 0.0, 1.0],
+                    "{what}: r = f"
+                );
+                assert!((r[4] - 0.05).abs() <= 0.0, "{what}: r = f");
+            }
+            assert_ne!(sol.sig.last(), None);
+            let b = sol.sig.last().copied().unwrap_or(9);
+            assert!(
+                (code == 3) == (b == 3),
+                "{what}: the friction's branch {b}, open only in the valley"
+            );
         }
         sol.rescue = Rescue::Off;
     }

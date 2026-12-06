@@ -516,6 +516,12 @@ pub struct Slip {
     /// The unit tangent `t^` in the world: the friction force on b is `f
     /// t^`, on a `-f t^`.
     pub t: involve_geom::num::V3,
+    /// `T = |t| = J_t[a] + f' J_t[b]` (rung Z.4, attempt 2): the slip per
+    /// unit rate of `q_a` with b held on the profile (`v_b = f' v_a`), the
+    /// kinematic slip's factor where one coordinate alone is free.
+    pub tn: f64,
+    /// `dT / dq[k]`: `f'' J_t[b]` over `q_a`, `t^ . (f' e' - u')` over `q_b`.
+    pub dtn: [f64; 2],
 }
 
 /// [`Slip`] at a law's point from the table's f' and f'' there, b's
@@ -559,5 +565,7 @@ pub fn slip(
         kappa: tn / cn,
         dkappa: [dk_a, dk_b],
         t: th,
+        tn,
+        dtn: [fpp * jb, dtn],
     }
 }
