@@ -760,7 +760,8 @@ moves the reaction by `M d / I_a` per N m: M is the mass of the bodies
 the joint carries, d their centre's distance from the axis, and `I_a`
 their inertia about it. So the lag feeds back with the gain `mu`
 `pin_radius` M d / `I_a`, read at the scene's pose. A gain at or past
-`solver.pin_lag_gain` (0.5) is refused (65): "tendons.joints[](B).mu:
+`solver.pin_lag_gain` (0.5) is refused (65) by `involve check` and
+`involve run`: "tendons.joints[](B).mu:
 expected a pin's friction whose lag feeds back under ...".
 
 A `mu` that reads the reaction is also refused (65) on a model whose
@@ -819,6 +820,7 @@ friction;
 as slide), `a_mu_beside_a_pin_reads_the_joints_reaction`,
 `the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i`,
 `a_pins_friction_the_reaction_cannot_give_is_refused_by_name`,
+`exit_65_a_pins_friction_the_reaction_cannot_give`,
 `docs/examples/16-lead-screw/claims.json` (the platform held by its
 thread's friction with the duty at zero, the friction torque the
 weight's moment through the thread, and with a coarser lead running

@@ -791,17 +791,7 @@ pub fn has_runner(sol: &Solver) -> bool {
 /// the `runner_end` event's.
 #[must_use]
 pub fn runner_names(sol: &Solver) -> Vec<String> {
-    let md = &sol.model;
-    md.runners
-        .iter()
-        .map(|rr| {
-            let c = &md.cables[rr.cable];
-            let (body, guide) = c.sleeve.as_ref().map_or(("", ""), |sl| {
-                (md.bodies[sl.body].name.as_str(), sl.guide.as_str())
-            });
-            format!("{}:{}:{body}:{guide}", c.name, rr.node)
-        })
-        .collect()
+    sol.model.runner_names()
 }
 
 /// Whether the model has a twisted segment (rung J.4): the twist's arrays

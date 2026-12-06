@@ -1400,9 +1400,6 @@ impl Solver {
             true,
         )?;
         sol.set_thrust(&ev);
-        // a joint's mu that reads its reaction where the reaction cannot give it, refused by name
-        // before the run (rung AA.4)
-        sol.refuse_unread_normals(&ev.joints)?;
         // the joints' reactions at the lay (rung AA.3): the statics, dp = dl = 0
         sol.set_reactions(&ev, None, h, 0.0);
         sol.e0 = sol.kinetic_at(&ev.joints) + ev.u;
@@ -11661,7 +11658,7 @@ mod pin_friction_refusals {
             let [fr] = sol.model.fric.as_slice() else {
                 panic!("{name}: one friction row");
             };
-            let g = sol.pin_lag_gain(fr, &sol.last.joints);
+            let g = sol.model.pin_lag_gain(fr, &sol.last.joints);
             let want = mu * rp * m * c / (i_c + m * c * c);
             println!("{name}: the lag's gain {g:.6e}, mu r_p m c / I {want:.6e}");
             assert!(

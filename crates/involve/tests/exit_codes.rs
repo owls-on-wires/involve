@@ -340,6 +340,74 @@ fn exit_65_check_refuses_what_run_refuses() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Rung AA.4 (1.17.0): a joint's `mu` that reads its reaction where the
+/// reaction cannot give it is refused by `involve check` and `involve run`
+/// alike (65), each naming the joint's field and the reason, the same
+/// words after the command's name: the ladder's chained pendulum with its
+/// pin grown until the lag's gain passes `solver.pin_lag_gain`, and the
+/// ladder's geared arm with a pin's friction on its pinion beside the
+/// coupling its reactions leave out.  The pendulum as written runs (0).
+#[test]
+fn exit_65_a_pins_friction_the_reaction_cannot_give() {
+    let ladder = |c: &str| {
+        std::fs::read_to_string(
+            involve_testkit::repo_root()
+                .join("tests/ladders")
+                .join(c)
+                .join("scene.json"),
+        )
+        .unwrap()
+    };
+    let pendulum = ladder("chain_pendulum");
+    let geared = ladder("coupling_arm");
+    for (name, text, field, why) in [
+        (
+            "gain",
+            pendulum.replacen(
+                r#""mu": 0.1, "pin_radius": 0.00125"#,
+                r#""mu": 0.9, "pin_radius": 0.06"#,
+                1,
+            ),
+            "tendons.joints[](Bob).mu",
+            "whose lag feeds back under",
+        ),
+        (
+            "omits",
+            geared.replacen(
+                r#""settings": {"step": 0.0005}"#,
+                r#""joints": [{"body": "Pinion", "mu": 0.2, "pin_radius": 0.002}], "settings": {"step": 0.0005}"#,
+                1,
+            ),
+            "tendons.joints[](Pinion).mu",
+            "found coupling:mesh",
+        ),
+    ] {
+        let d = tmp(&format!("exit65pin_{name}"));
+        std::fs::create_dir_all(&d).unwrap();
+        let sc = d.join("scene.json");
+        std::fs::write(&sc, &text).unwrap();
+        let c = run(&[&"check", &sc]);
+        expect(&c, 65, &["involve check", field, why]);
+        let r = run(&[&"run", &sc, &"--out", &d.join("out")]);
+        expect(&r, 65, &["involve run", field, why]);
+        assert!(!d.join("out").join("summary.md").exists(), "{name}: no run written");
+        let tail = |o: &Output| {
+            stderr(o)
+                .lines()
+                .find(|l| l.contains(why))
+                .map(|l| l[l.find(field).unwrap()..].to_string())
+        };
+        assert_eq!(tail(&c), tail(&r), "{name}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    let d = tmp("exit65pin_runs");
+    std::fs::create_dir_all(&d).unwrap();
+    let sc = d.join("scene.json");
+    std::fs::write(&sc, &pendulum).unwrap();
+    expect(&run(&[&"check", &sc]), 0, &[]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Rung J.1 (1.9.0): the scene format reads a twisted segment; rung J.3:
 /// the tendon mode runs one.  `involve run` and `involve check` take the
 /// scene crate's twisted fixture, a sleeve from a ring to a tip (0, a run

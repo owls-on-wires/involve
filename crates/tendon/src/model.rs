@@ -38,10 +38,10 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use involve_geom::chain::Tree;
-use involve_geom::consts::STEP;
+use involve_geom::chain::{Joints, Tree};
+use involve_geom::consts::{PIN_LAG_GAIN, STEP};
 use involve_geom::contact::{Arc, Convex, Surface};
-use involve_geom::num::{M3, V3, dot, matmul, matvec, sub, transpose};
+use involve_geom::num::{M3, V3, add, dot, matmul, matvec, norm, scale, sub, transpose};
 use involve_geom::pose::{Frame, Joint, unit};
 use involve_geom::route::{self, Circle, NodeGeom, RouteNode};
 use involve_scene::tendons::{NoBack, NodeKind, SpringLay, TendonPretension};
@@ -2300,7 +2300,7 @@ impl Model {
                 pinned[body(&j.body)?] = true;
             }
         }
-        Ok(Model {
+        let md = Model {
             bears,
             springs,
             joint_springs,
@@ -2332,7 +2332,182 @@ impl Model {
             newton_max,
             scene_path: sc.path.as_ref().map(|p| p.to_string_lossy().into_owned()),
             pinned,
-        })
+        };
+        // a joint's mu that reads its reaction where the reaction cannot give it, refused by name
+        // (rung AA.4), so `involve check` and the design check refuse it as the run does
+        md.refuse_unread_normals()?;
+        Ok(md)
+    }
+
+    /// The elements whose across-axis part the joints' reactions leave out
+    /// on this model (rung AA.3; on the model since rung AA.4, which refuses
+    /// a reaction-read friction beside one), each named by its kind and its
+    /// name: `coupling:<name>` (the mesh's force), `law:<name>`,
+    /// `runner:<cord:k:body:guide>`, `twist:<cord>` (its torque about its
+    /// axis) and `friction:<body>|<other>` (a joint's friction against a
+    /// body that is not its joint's parent); empty on a model with none.
+    /// tendon.npz's `meta.reaction_omits`.
+    #[must_use]
+    pub fn reaction_omits(&self) -> Vec<String> {
+        let md = self;
+        let mut out = Vec::new();
+        out.extend(md.couplings.iter().map(|c| format!("coupling:{}", c.name)));
+        out.extend(md.laws.iter().map(|l| format!("law:{}", l.name)));
+        if !md.runners.is_empty() {
+            out.extend(
+                self.runner_names()
+                    .into_iter()
+                    .map(|r| format!("runner:{r}")),
+            );
+        }
+        out.extend(
+            md.cables
+                .iter()
+                .filter(|c| c.twist.is_some() || c.sleeve.is_some())
+                .map(|c| format!("twist:{}", c.name)),
+        );
+        out.extend(
+            md.fric
+                .iter()
+                .filter(|f| f.parent.is_some() && f.parent != md.tree.parent(f.body))
+                .map(|f| {
+                    format!(
+                        "friction:{}|{}",
+                        md.bodies[f.body].name,
+                        f.parent.map_or("", |p| md.bodies[p].name.as_str())
+                    )
+                }),
+        );
+        out
+    }
+
+    /// Each runner's name, `cord:node:body:guide` (rung K.3: the sleeve's
+    /// body and guide; on the model since rung AA.4, for
+    /// [`Model::reaction_omits`]; [`crate::run::runner_names`]).
+    #[must_use]
+    pub fn runner_names(&self) -> Vec<String> {
+        self.runners
+            .iter()
+            .map(|rr| {
+                let c = &self.cables[rr.cable];
+                let (body, guide) = c.sleeve.as_ref().map_or(("", ""), |sl| {
+                    (self.bodies[sl.body].name.as_str(), sl.guide.as_str())
+                });
+                format!("{}:{}:{body}:{guide}", c.name, rr.node)
+            })
+            .collect()
+    }
+
+    /// The friction rows that read their joint's reaction and that the
+    /// reaction cannot give a normal force for, refused by name when the model is built
+    /// (rung AA.4, 1.17.0: goal-v1.17.0's boundary, "a friction coefficient
+    /// on a chained joint whose normal force the recursion cannot give
+    /// within the step ... stays refused with its reason"), `joints` the
+    /// scene's pose:
+    ///
+    /// - on a model whose reactions leave an element out
+    ///   ([`Model::reaction_omits`]: a coupling's mesh, a law, a runner, a
+    ///   twisted cord, a friction against a body not the joint's parent),
+    ///   whose part across a joint is in no reaction, so the pin's load
+    ///   would be short of it wherever it acts (refused wherever it is, not
+    ///   only on the bodies the joint carries: before rung AA.4 no such mu
+    ///   ran at all, so no scene that ran stops);
+    /// - a hinge whose lagged bound feeds back on itself with a gain at or
+    ///   past [`PIN_LAG_GAIN`] ([`Model::pin_lag_gain`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Scene`] naming the joint's field and the reason.
+    #[expect(
+        clippy::neg_cmp_op_on_partial_ord,
+        reason = "a negated comparison refuses a NaN gain too"
+    )]
+    fn refuse_unread_normals(&self) -> Result<(), Error> {
+        let md = self;
+        // the scene's pose: every coordinate at 0
+        let joints = &md.tree.at(&vec![0.0; md.nq()]);
+        let Some(first) = md.fric.iter().find(|f| f.reacts) else {
+            return Ok(());
+        };
+        let omits = self.reaction_omits();
+        if !omits.is_empty() {
+            return Err(Error::Scene(format!(
+                "tendons.joints[]({}).mu: expected a mu that reads its joint's reaction (a joint \
+                 in a chain, or a hinge at a pin radius) on a model whose reactions hold every \
+                 force across a joint; found {} acting between bodies not through a joint, \
+                 whose part across the joint the reaction leaves out (joint friction on {}: its \
+                 normal force would be short of it)",
+                md.bodies[first.body].name,
+                omits.join(", "),
+                md.bodies[first.body].name
+            )));
+        }
+        for fr in md.fric.iter().filter(|f| f.reacts) {
+            let g = self.pin_lag_gain(fr, joints);
+            if !(g < PIN_LAG_GAIN) {
+                let name = &md.bodies[fr.body].name;
+                return Err(Error::Scene(format!(
+                    "tendons.joints[]({name}).mu: expected a pin's friction whose lag feeds back \
+                     under {PIN_LAG_GAIN} (mu pin_radius M d / I_a, the bodies {name} carries \
+                     turning about its axis); found {g:e} (mu {}, pin_radius {} m): give its \
+                     bodies their inertia about the axis, or a smaller pin",
+                    fr.mu, fr.pin_radius
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// The gain with which a reaction-read hinge's lagged bound feeds back
+    /// on itself (rung AA.4, [`PIN_LAG_GAIN`]'s): mu `pin_radius` M d /
+    /// `I_a` at `joints`, M the mass of the bodies the joint carries (its
+    /// body and every one under it), d their centre's distance from the
+    /// hinge's axis and `I_a` their inertia about it (each body's own about
+    /// its centre, turned into the world, and m r^2); 0 for a slide's row
+    /// and for a hinge with no pin radius (a torque about the axis does not
+    /// move the thrust along it), infinite for bodies with mass off the
+    /// axis and no inertia about it.
+    #[must_use]
+    pub fn pin_lag_gain(&self, fr: &Fric, joints: &Joints) -> f64 {
+        let md = self;
+        let b = &md.bodies[fr.body];
+        if b.is_slide() || fr.pin_radius <= 0.0 || fr.mu <= 0.0 {
+            return 0.0;
+        }
+        let kin = md.tree.kin(joints);
+        let a = kin.spin(fr.body);
+        let a = scale(1.0 / norm(a), a);
+        let o = joints.poses[fr.body].p;
+        let perp = |x: V3| {
+            let r = sub(x, o);
+            sub(r, scale(dot(r, a), a))
+        };
+        let carried = |mut k: usize| loop {
+            if k == fr.body {
+                return true;
+            }
+            match md.tree.parent(k) {
+                Some(p) => k = p,
+                None => return false,
+            }
+        };
+        // M d is |sum m r_perp|, the carried bodies' first moment across the axis
+        let (mut mr, mut ia) = ([0.0; 3], 0.0);
+        for c in md.bodies.iter().filter(|c| carried(c.i)) {
+            let pose = &joints.poses[c.i];
+            let r = perp(pose.point(c.com));
+            let iw = matmul(&matmul(&pose.r, &c.inertia), &transpose(&pose.r));
+            mr = add(mr, scale(c.mass, r));
+            ia += dot(a, matvec(&iw, a)) + c.mass * dot(r, r);
+        }
+        let md_ = norm(mr);
+        if md_ == 0.0 {
+            0.0
+        } else if ia > 0.0 {
+            fr.mu * fr.pin_radius * md_ / ia
+        } else {
+            f64::INFINITY
+        }
     }
 
     /// Whether the run computes its joints' reactions and writes them (rung
