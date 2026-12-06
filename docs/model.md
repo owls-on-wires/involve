@@ -177,8 +177,13 @@ rate.
 
 What a chain may not have: a friction coefficient on a joint in a chain
 (the joint's reaction carries the bodies beyond it, which the model's
-normal force does not hold), refused with "a mu on a joint in a chain
-... is not in this engine; its drag is"; a joint entry naming a parent
+normal force does not hold), refused at the joint's entry with
+"expected a joint in a chain without a mu (its drag is taken): its
+friction reads the joint's reaction, the load on its pin ..." and "a mu
+on a joint in a chain ... is not in this engine" (a joint's
+`pin_radius` and `pin` are read since 1.17.0, and a hinge on the world
+with a `mu` at a pin radius is refused by name for the same reason); a
+joint entry naming a parent
 other than the body's own, refused with "its parent is its body's"; and
 a body on the world sliding on a body in a chain, refused with "friction
 against a chained body is not in this engine", even when its entry

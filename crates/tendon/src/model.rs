@@ -1888,12 +1888,29 @@ impl Model {
                     )));
                 }
             }
+            // Rung AA.2 (1.17.0): refused as before, now at the field and naming the pin, the load
+            // the friction will read once the step has the joint's reaction (a hinge's radial
+            // load at its pin radius, a slide's normal one; AA.0-derive's section 4 C): at the
+            // entry's `pin_radius` when it gives one, else its `pin`'s `radius`, else its `mu`
+            // (the path's last name is what the ladder's `RED` row reads: `pin_radius` for the
+            // chained pendulum).  The words of before stay inside, which earlier tests read.
+            let pin_field = if j.pin_radius.is_some() {
+                "pin_radius"
+            } else if j.pin.is_some() {
+                "pin.radius"
+            } else {
+                "mu"
+            };
             let chain_mu = |mu: f64| {
                 if in_chain && mu > 0.0 {
                     Err(Error::Scene(format!(
-                        "joint friction on {}: a mu on a joint in a chain (a serial joint, or \
-                         one carrying one) is not in this engine; its drag is",
-                        b.name
+                        "tendons.joints[]({}).{pin_field}: expected a joint in a chain without \
+                         a mu (its drag is taken): its friction reads the joint's reaction, the \
+                         load on its pin (a hinge's radial load at its `pin_radius`, a slide's \
+                         normal load), which the step does not have yet; found mu {mu} (joint \
+                         friction on {}: a mu on a joint in a chain, a serial joint or one \
+                         carrying one, is not in this engine)",
+                        b.name, b.name
                     )))
                 } else {
                     Ok(())
@@ -2032,10 +2049,30 @@ impl Model {
                 let mu = j.mu.unwrap_or(0.0);
                 chain_mu(mu)?;
                 let rad = j.radius;
-                if mu > 0.0 && !(rad > 0.0) {
+                // a hinge's mu acts at a radius: its thrust bearing's (`radius`) or, since rung
+                // AA.2, its pin's (`pin_radius`, else the `pin`'s `radius`); with neither it is
+                // refused, the words naming both (they begin as before rung AA.2)
+                let pin_radius = j.friction_pin_radius();
+                if mu > 0.0 && !(rad > 0.0) && pin_radius.is_none() {
                     return Err(Error::Scene(format!(
-                        "hinge friction on {}: mu with a radius > 0 (the thrust bearing's)",
-                        b.name
+                        "tendons.joints[]({}).mu: expected a hinge's mu beside a radius it acts \
+                         at, its thrust bearing's `radius` > 0 or a pin radius (`pin_radius`, \
+                         or the `pin`'s `radius`); found mu {mu} and neither (hinge friction on \
+                         {}: mu with a radius > 0 (the thrust bearing's) or a pin radius)",
+                        b.name, b.name
+                    )));
+                }
+                // A hinge on the world with a mu and a pin radius (the owner's ruling 6 (a): it
+                // gets the radial term, mu pin_radius |R_perp|) reads the joint's reaction, which
+                // the step does not have yet: refused by name rather than run with the radial
+                // term dropped (no silent fallback), until the friction-in-chains rung.
+                if let Some(rp) = pin_radius.filter(|_| mu > 0.0) {
+                    return Err(Error::Scene(format!(
+                        "tendons.joints[]({}).{pin_field}: expected no mu at a hinge's pin \
+                         radius until the step reads the joint's reaction, the pin's radial \
+                         load (a thrust bearing's mu, at `radius` without a pin radius, is \
+                         taken); found mu {mu} at {rp} m (hinge friction on {})",
+                        b.name, b.name
                     )));
                 }
                 if let (Some(named), None) = (&j.parent, tree.parent(b.i)) {
@@ -2449,6 +2486,137 @@ mod tests {
             msg.contains("tendon sleeve: nodes[0].twist.bears_on: node 2 of cord \"strings\", which is not an inner node"),
             "{msg}"
         );
+    }
+
+    /// A two-link arm for rung AA.2: `Upper` a hinge on the world, `Fore` a
+    /// hinge carried by it (so both are in a chain), a cord holding the fore
+    /// arm, and `Solo`, a hinge on the world that carries nothing; `joints`
+    /// is the `tendons.joints` list as JSON text.
+    fn arm(joints: &str) -> involve_scene::Scene {
+        let text = format!(
+            r#"{{"involve_scene": 13,
+             "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                        {{"name": "Upper", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.05,
+                          "com": [0.05, 0, 0]}},
+                        {{"name": "Fore", "kind": "hinge", "parent": "Upper",
+                          "position": [0.1, 0, 0], "axis": [0, 1, 0], "mass": 0.03,
+                          "com": [0.05, 0, 0]}},
+                        {{"name": "Solo", "kind": "hinge", "position": [0, 0.3, 0],
+                          "axis": [0, 1, 0], "mass": 0.02, "com": [0.03, 0, 0]}}],
+             "scenario": {{"gravity": [0, 0, -9.81], "duration": 0.01}},
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [
+               {{"name": "cord", "EA": 2000, "diameter": 0.001,
+                 "nodes": [{{"type": "end", "body": "Frame", "point": [0.2, 0, 0.3]}},
+                           {{"type": "end", "body": "Fore", "point": [0.1, 0, 0]}}]}}],
+               "joints": {joints}}}}}"#
+        );
+        let s = involve_scene::Scene::parse(&text, None).unwrap();
+        s.validate().unwrap();
+        s
+    }
+
+    /// The model's refusal of `sc`, its words.
+    fn refusal(sc: &involve_scene::Scene) -> String {
+        match Model::new(sc, None) {
+            Err(crate::Error::Scene(msg)) => msg,
+            Err(e) => panic!("refused, not by the scene: {e}"),
+            Ok(_) => panic!("not refused"),
+        }
+    }
+
+    /// Rung AA.2's pass line: `Model::new` still refuses a mu on a chained
+    /// joint, its words naming the pin (`pin_radius`), with a pin radius
+    /// given or not; it refuses a hinge's mu with neither a pin radius nor a
+    /// `radius`, naming both; a hinge on the world with a mu and a pin
+    /// radius is refused by name (its radial term needs the reaction the
+    /// step does not have yet: not run with it dropped); and a pin without a
+    /// mu (the design check's alone), a hinge's thrust bearing and a chained
+    /// joint's drag run as before.
+    #[test]
+    fn a_mu_beside_a_pin_is_refused_by_name_until_the_reaction() {
+        // a chained mu, with a pin radius, with a pin, and with a thrust bearing alone; on the
+        // carried fore arm, and on the upper arm that carries it
+        for (joints, path) in [
+            (
+                r#"[{"body": "Upper", "mu": 0.1, "pin_radius": 0.0015}]"#,
+                "tendons.joints[](Upper).pin_radius: expected a joint in a chain without a mu",
+            ),
+            (
+                r#"[{"body": "Fore", "mu": 0.1, "pin_radius": 0.001}]"#,
+                "tendons.joints[](Fore).pin_radius: expected",
+            ),
+            (
+                r#"[{"body": "Fore", "mu": 0.1, "pin": {"radius": 0.001, "break_load": 50}}]"#,
+                "tendons.joints[](Fore).pin.radius: expected",
+            ),
+            (
+                r#"[{"body": "Fore", "mu": 0.1, "radius": 0.004}]"#,
+                "tendons.joints[](Fore).mu: expected",
+            ),
+        ] {
+            let msg = refusal(&arm(joints));
+            assert!(
+                msg.starts_with(path)
+                    && msg.contains("the load on its pin")
+                    && msg.contains("`pin_radius`")
+                    && msg.contains("its drag is taken")
+                    && msg.contains(": a mu on a joint in a chain"),
+                "{joints}: {msg}"
+            );
+        }
+        // a hinge's mu with neither radius
+        let msg = refusal(&arm(r#"[{"body": "Solo", "mu": 0.1}]"#));
+        assert!(
+            msg.starts_with("tendons.joints[](Solo).mu: expected a hinge's mu beside a radius")
+                && msg.contains("or a pin radius (`pin_radius`, or the `pin`'s `radius`)")
+                && msg.contains("found mu 0.1 and neither")
+                && msg.contains(
+                    "hinge friction on Solo: mu with a radius > 0 (the thrust bearing's)"
+                ),
+            "{msg}"
+        );
+        // a world hinge's mu at a pin radius: pin_radius, the pin's radius, beside a bearing
+        for (joints, field, r) in [
+            (
+                r#"[{"body": "Solo", "mu": 0.1, "pin_radius": 0.0015}]"#,
+                "pin_radius",
+                "0.0015",
+            ),
+            (
+                r#"[{"body": "Solo", "mu": 0.1, "pin": {"radius": 0.002}}]"#,
+                "pin.radius",
+                "0.002",
+            ),
+            (
+                r#"[{"body": "Solo", "mu": 0.1, "radius": 0.004, "pin_radius": 0.0015}]"#,
+                "pin_radius",
+                "0.0015",
+            ),
+        ] {
+            let msg = refusal(&arm(joints));
+            assert!(
+                msg.starts_with(&format!(
+                    "tendons.joints[](Solo).{field}: expected no mu at a hinge's pin radius"
+                )) && msg.contains("the pin's radial load")
+                    && msg.contains(&format!("found mu 0.1 at {r} m (hinge friction on Solo)")),
+                "{joints}: {msg}"
+            );
+        }
+        // run as before: pins without a mu on both hinges, a thrust bearing, a chained drag,
+        // friction switched off beside a pin radius
+        for joints in [
+            r#"[{"body": "Upper", "pin_radius": 0.0015, "pin": {"radius": 0.0015}},
+                {"body": "Fore", "pin": {"radius": 0.001, "material": "steel", "break_load": 50,
+                                         "safety_factor": 2}}]"#,
+            r#"[{"body": "Solo", "mu": 0.1, "radius": 0.004}]"#,
+            r#"[{"body": "Fore", "drag": 0.001, "pin_radius": 0.001}]"#,
+            r#"[{"body": "Solo", "mu": 0.1, "pin_radius": 0.0015, "friction": false}]"#,
+        ] {
+            if let Err(e) = Model::new(&arm(joints), None) {
+                panic!("{joints}: {e}");
+            }
+        }
     }
 
     /// Rung K.3: a sleeve's misuses the reader lets through are refused by

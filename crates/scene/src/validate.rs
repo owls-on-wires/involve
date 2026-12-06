@@ -515,15 +515,16 @@ pub const GUIDE: Limit = lim(
 /// each refusal has its test (this crate's `tests/`, the V.3 record).
 pub const RULES: &[&str] = &[
     // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5,
-    // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9, X.2 to 10, Y.2 to 11, Z.2 to 12); a test below holds
-    // this line to it, so a version added to READ_VERSIONS fails it here
-    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 or 12;",
+    // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9, X.2 to 10, Y.2 to 11, Z.2 to 12, AA.2 to 13); a test
+    // below holds this line to it, so a version added to READ_VERSIONS fails it here
+    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 \
+     or 13;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
      (or a float with no fraction), a vector three numbers, a quaternion four;",
     "`bodies[]`, `cables[]`, `drives[]`, `scenario` (and its contacts), `solver` and \
-     `tendons` (the section, its cables, their nodes, its joints, its springs, its couplings, its pins, its slots, its laws and \
+     `tendons` (the section, its cables, their nodes, its joints and their pins, its springs, its couplings, its pins, its slots, its laws and \
      its settings) hold only the fields this page \
      lists for them (any other is refused, naming the fields they have); elsewhere a field \
      the format does not read is kept as written and not read;",
@@ -609,6 +610,12 @@ pub const RULES: &[&str] = &[
      beside a `point`;",
     "a `color` (a body's, a tendon cable's, a spring's) is a string `\"#rrggbb\"`: a `#` and \
      six hexadecimal digits;",
+    // rung AA.2 (1.17.0)
+    "a joint's `pin_radius` is a hinge's (`hinge` or `driven`), > 0 and held to RADIUS; its \
+     `pin` is a hinge's or a slide's (refused on a `fixed`, `free` or `screw` body), lists \
+     only `radius`, `material`, `break_load` and `safety_factor`, its `radius` > 0 and held \
+     to RADIUS, its `break_load` > 0 and held to BREAK_LOAD, its `safety_factor` >= 1 and \
+     held to SAFETY_FACTOR; given both, `pin_radius` is the `pin`'s `radius`;",
     "a joint's `noback` is true, 1 or -1; its `duty_cap` rows have increasing angles and caps \
      >= 0; its `drag` is >= 0; its `parent` chain ends (no body slides on itself, directly or \
      round a cycle);",
@@ -1844,6 +1851,15 @@ impl Scene {
             check(&p.key("radius"), j.radius, &BEARING)?;
             // a screw's thread's flank angle (rung X.2, 1.14.0)
             check_opt(&p.key("flank_angle"), j.flank_angle, &FLANK_ANGLE)?;
+            // a joint's pin (rung AA.2, 1.17.0): its radii as a wrap's, its overload fields as a
+            // cord's
+            check_opt(&p.key("pin_radius"), j.pin_radius, &RADIUS)?;
+            if let Some(pin) = &j.pin {
+                let pp = p.key("pin");
+                check(&pp.key("radius"), pin.radius, &RADIUS)?;
+                check_opt(&pp.key("break_load"), pin.break_load, &BREAK_LOAD)?;
+                check(&pp.key("safety_factor"), pin.safety_factor, &SAFETY_FACTOR)?;
+            }
             for (k, r) in j.duty_cap.iter().flatten().enumerate() {
                 let rp = p.key("duty_cap").item(k, None);
                 check(&rp.item(0, None), r[0], &DRIVE_VALUE)?;

@@ -16031,7 +16031,8 @@ impl Pin {
 }
 
 // The proposal (the section's head): tendons.joints[] = {"body": "Arm", "pin": {"radius": r_p, "mu":
-// mu_p}}; refused today naming .pin (RED).
+// mu_p}}; refused naming .pin until rung AA.2, which reads the `pin` (its radius, material,
+// break_load and safety_factor) and refuses the `mu` inside it by name, `.pin.mu` (RED).
 /// Q.0's row 37 (rung Q.7), "a hinge whose friction grows with its load":
 /// `Arm`, a hinge across gravity, its com c out from its axis, turns on a
 /// pin of radius `r_p` whose friction `mu_p` acts on the pin's reaction R
@@ -16048,8 +16049,9 @@ impl Pin {
 ///   read as the motor's torque at the arm's onset.
 ///
 /// Static.  Tolerances: the ramp's step over one frame on the onset,
-/// besides `newton_tol`.  Red until joint reactions run (`RED`): the `pin`
-/// is refused by name today.
+/// besides `newton_tol`.  Red until joint reactions run (`RED`): the
+/// `pin`'s `mu` is refused by name today (rung AA.2's reader: a pin has no
+/// `mu`, the joint's is the one).
 struct PinFriction;
 
 impl Case for PinFriction {
@@ -16125,10 +16127,12 @@ impl Case for PinFriction {
 //   `THRUST_LAG`'s), in the box form the world-joint's row has;
 // - `mu` on a joint in a chain is then no longer refused.
 //
-// Today the reader refuses the field (`tendons.joints[0](Bob).pin_radius: expected one of tendon
-// joint's fields: ...`, exit 65), which `RED` expects of `chain_pendulum`; without it the model
-// refuses the chained `mu` (`joint friction on Bob: a mu on a joint in a chain ... is not in this
-// engine`).  `world_reactions` runs today, and its read fails naming `reaction_force`.
+// Until rung AA.2 the reader refused the field (`tendons.joints[0](Bob).pin_radius: expected one
+// of tendon joint's fields: ...`, exit 65); since AA.2 the reader takes it and the model refuses
+// the chained `mu` at it (`tendons.joints[](Bob).pin_radius: expected a joint in a chain without
+// a mu ...: ... the load on its pin ...; found mu 0.1 (joint friction on Bob: ...)`, exit 65),
+// which `RED` expects of `chain_pendulum` until the step reads the reaction.  `world_reactions`
+// runs today, and its read fails naming `reaction_force`.
 
 /// The chained pendulum as its scene lays it (AA.0-derive's section 6.2):
 /// `Bob`, a hinge whose parent is a fixed body on the world (`Mount`: a
@@ -20251,9 +20255,9 @@ const CAPABILITIES: [&str; 11] = [
 // four (refused naming tendons.laws; rung Z.1 rewrote them in goal-v1.16.0's fields and added
 // law_wedge, five: the reader refused laws until Z.2, the model refuses them until Z.3) and the belt's two
 // (naming the cable's .closed); rung Q.7:
-// joint reactions' chain (it runs; its read fails naming reaction_force) and pin (naming .pin), a joint of more than
+// joint reactions' chain (it runs; its read fails naming reaction_force) and pin (naming .pin; rung AA.2: .pin.mu), a joint of more than
 // one axis' two (refused naming the kinds, `ball` and `free`) and a force law's two (naming
-// tendons.forces); rung AA.1: joint reactions' chained pendulum (naming the pin's `pin_radius`)
+// tendons.forces); rung AA.1: joint reactions' chained pendulum (naming the pin's `pin_radius`: the reader's refusal until AA.2, the model's since)
 // and world-joint bodies (it runs; its read fails naming reaction_force).  Not formatted by rustfmt: the list's
 // readers (`files.rs`, `fixtures.rs`, `docs_mechanisms.rs`, `tools/run_examples.sh` and
 // `tools/pack_examples.sh`) read one row a line, and rustfmt breaks a row past its tuple width
@@ -20268,7 +20272,7 @@ const RED: &[(&str, &str, &str)] = &[
     ("belt_ratio", "the belt", ".closed"),
     ("belt_slip", "the belt", ".closed"),
     ("chain_reactions", "joint reactions", "reaction_force"),
-    ("pin_friction", "joint reactions", ".pin"),
+    ("pin_friction", "joint reactions", ".pin.mu"),
     ("chain_pendulum", "joint reactions", "pin_radius"),
     ("world_reactions", "joint reactions", "reaction_force"),
     ("conical_pendulum", "a joint of more than one axis", "ball"),

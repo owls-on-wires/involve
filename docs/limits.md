@@ -24,9 +24,9 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | CORD_DENSITY | a cord's density >= 1 and <= 1e5 kg/m^3 | `cables[].density` |
 | DAMPING | a cord's damping >= 0 and <= 10 s | `tendons.cables[].damping` |
 | TENSION | a tension >= 0 and <= 1e7 N | `cables[].pretension`, `cables[].running_tension`, `solver.slack_tension`, `tendons.cables[].pretension` |
-| BREAK_LOAD | a breaking load > 0 and <= 1e7 N | `cables[].break_load`, `tendons.cables[].break_load` |
-| SAFETY_FACTOR | a safety factor > 0 and <= 1000 | `cables[].safety_factor`, `tendons.cables[].safety_factor` |
-| RADIUS | a radius >= 1e-6 and <= 1000 m | `tendons.cables[].min_bend_radius`, `tendons.cables[].nodes[].radius` |
+| BREAK_LOAD | a breaking load > 0 and <= 1e7 N | `cables[].break_load`, `tendons.cables[].break_load`, `tendons.joints[].pin.break_load` |
+| SAFETY_FACTOR | a safety factor > 0 and <= 1000 | `cables[].safety_factor`, `tendons.cables[].safety_factor`, `tendons.joints[].pin.safety_factor` |
+| RADIUS | a radius >= 1e-6 and <= 1000 m | `tendons.cables[].min_bend_radius`, `tendons.cables[].nodes[].radius`, `tendons.joints[].pin_radius`, `tendons.joints[].pin.radius` |
 | TURNS | turns >= 0 and <= 10000 | `tendons.cables[].nodes[].turns`, `tendons.springs[].turns` |
 | WOUND | a wound angle >= 0 and <= 10000 rad | `tendons.cables[].nodes[].wound` |
 | ANGLE | an angle >= -10000 and <= 10000 rad | `tendons.cables[].nodes[].anchor`, `tendons.springs[].rest`, `tendons.springs[].max_deflection`, `tendons.laws[].profile` |
@@ -86,8 +86,8 @@ The file formats' versions read and written.  Each key is an object: `value`, `u
 
 | Key | Value | Unit | What |
 |---|---|---|---|
-| `scene_read` | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
-| `scene_written` | 3 |  | the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` and no spring as; a spring raises it to `crates/scene/src/normalize.rs: SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/normalize.rs: APPEARANCE_SCENE_VERSION`, a node's `twist` to `crates/scene/src/normalize.rs: TWIST_SCENE_VERSION`, a `runner` or a `bears_on` to `crates/scene/src/normalize.rs: RUNNER_SCENE_VERSION`, a coupling (`tendons.couplings`) to `crates/scene/src/normalize.rs: COUPLING_SCENE_VERSION`, a pin or a slot (`tendons.pins`, `tendons.slots`) to `crates/scene/src/normalize.rs: LOOP_SCENE_VERSION`, a screw (a body of kind `screw`) or a joint spring (a `tendons.springs` entry with `joint`) to `crates/scene/src/normalize.rs: SCREW_SCENE_VERSION`, a contact (`scenario.contacts`) to `crates/scene/src/normalize.rs: CONTACT_SCENE_VERSION`, and a law (`tendons.laws`) to the newest of `scene_read`. `involve pack` and `involve run` keep the version the file states |
+| `scene_read` | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
+| `scene_written` | 3 |  | the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` and no spring as; a spring raises it to `crates/scene/src/normalize.rs: SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/normalize.rs: APPEARANCE_SCENE_VERSION`, a node's `twist` to `crates/scene/src/normalize.rs: TWIST_SCENE_VERSION`, a `runner` or a `bears_on` to `crates/scene/src/normalize.rs: RUNNER_SCENE_VERSION`, a coupling (`tendons.couplings`) to `crates/scene/src/normalize.rs: COUPLING_SCENE_VERSION`, a pin or a slot (`tendons.pins`, `tendons.slots`) to `crates/scene/src/normalize.rs: LOOP_SCENE_VERSION`, a screw (a body of kind `screw`) or a joint spring (a `tendons.springs` entry with `joint`) to `crates/scene/src/normalize.rs: SCREW_SCENE_VERSION`, a contact (`scenario.contacts`) to `crates/scene/src/normalize.rs: CONTACT_SCENE_VERSION`, a law (`tendons.laws`) to `crates/scene/src/normalize.rs: LAW_SCENE_VERSION`, and a joint's pin (a `tendons.joints` entry with `pin_radius` or `pin`) to the newest of `scene_read`. `involve pack` and `involve run` keep the version the file states |
 | `scene_written_without_tendons` | 2 |  | the version `Scene::to_json` writes a scene without `tendons` as |
 | `container` | 1 |  | the .iscene and .isim manifest's version (involve.json); a newer one is refused by name |
 | `trajectory` | 1 |  | trajectory.npz's `involve_trajectory` version |

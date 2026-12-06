@@ -266,7 +266,23 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
         "One entry for each body whose joint has friction, drag, a thrust bearing, a no-back \
          or a duty cap.  On a screw (rung X.2, 1.14.0) it is the thread's: its `mu` with the \
          thread's mean `radius` (refused without it) and an optional `flank_angle`, the \
-         effective coefficient `mu / cos(flank_angle)`, and its `drag` in N along the travel.",
+         effective coefficient `mu / cos(flank_angle)`, and its `drag` in N along the travel.  \
+         A hinge's entry may give its `pin_radius` (rung AA.2, 1.17.0), the radius its \
+         friction acts at against the pin's radial load, and a hinge's or a slide's its `pin` \
+         (below), what the design check holds the joint's load to.  A scene with either is \
+         written as version 13.  The tendon mode refuses a `mu` beside a pin radius by name \
+         (a joint in a chain, or a hinge on the world) until the step reads the joint's \
+         reaction.",
+    ),
+    (
+        "tendons.joints[].pin",
+        "tendons.joints[].pin: the joint's pin",
+        "The pin a hinge turns on or a slide rides on (rung AA.2, 1.17.0): its radius, its \
+         material and the load it breaks at, as a cord's (`break_load` over `safety_factor` \
+         is its limit).  A hinge's friction radius is its `radius` when the entry gives no \
+         `pin_radius` (one pin: the two given unequal are refused).  Refused by name on a \
+         body with no joint (`fixed` or `free`) and on a `screw`, and with a radius or a \
+         `break_load` at or below 0 or a `safety_factor` below 1.",
     ),
     (
         "tendons.springs[]",
@@ -377,12 +393,12 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 or 12 (the scene crate's writer, \
+        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 or 13 (the scene crate's writer, \
          `Scene::to_json`, writes a scene with `tendons` as 3, one with a spring as 4, one \
          that gives a spring's size or a `color` as 5, one with a node's `twist` as 6, one \
          with a `runner` or a `bears_on` as 7, one with a coupling as 8, one with a pin or a \
          slot as 9, one with a screw or a joint spring as 10, one with a contact as 11, one \
-         with a law as 12; \
+         with a law as 12, one with a joint's `pin` or `pin_radius` as 13; \
          `involve pack` and `involve run` keep the version the file states).  Every version reads the same way; later versions only \
          added optional fields.",
     ),
@@ -1801,8 +1817,9 @@ pub const FIELDS: &[Field] = &[
         D("the friction table's"),
         &["MU"],
         "A slide's coefficient against its `parent`, or against the world with none; a \
-         hinge's thrust bearing's (with `radius`, no parent needed); a screw's thread's (with \
-         its `radius`, refused without it; rung X.2).",
+         hinge's thrust bearing's (with `radius`, no parent needed) and its pin's (with a pin \
+         radius, rung AA.2), a hinge's refused with neither; a screw's thread's (with its \
+         `radius`, refused without it; rung X.2).",
     ),
     f(
         "tendons.joints[].drag",
@@ -1843,6 +1860,54 @@ pub const FIELDS: &[Field] = &[
         &["DRIVE_VALUE", "DUTY_CAP"],
         "The motor's duty capped by the joint's angle, linear between rows (angles increasing, \
          caps >= 0).",
+    ),
+    // a joint's pin (rung AA.2, 1.17.0): the reader checks the form (a radius > 0, a hinge's
+    // `pin_radius`, a hinge's or a slide's `pin`, the two radii one); the sizes are rule 3's
+    f(
+        "tendons.joints[].pin_radius",
+        "number (m)",
+        D("null (the `pin`'s `radius`, else none)"),
+        &["RADIUS"],
+        "A hinge's pin radius, > 0: its friction torque against the pin's radial load is `mu` \
+         times it times that load, beside the thrust bearing's (`radius`).  Refused on a \
+         body that is not a hinge.",
+    ),
+    f(
+        "tendons.joints[].pin",
+        "object",
+        D("null (no pin)"),
+        &[],
+        "The joint's pin (below).",
+    ),
+    // tendons.joints[].pin
+    f(
+        "tendons.joints[].pin.radius",
+        "number (m)",
+        R,
+        &["RADIUS"],
+        "The pin's radius, > 0.",
+    ),
+    f(
+        "tendons.joints[].pin.material",
+        "string",
+        D("null (not given)"),
+        &[],
+        "The pin's material, as the friction table names it.",
+    ),
+    f(
+        "tendons.joints[].pin.break_load",
+        "number (N)",
+        D("null (not judged)"),
+        &["BREAK_LOAD"],
+        "The load across the pin it breaks at (a hinge's radial load, a slide's normal one), \
+         > 0.",
+    ),
+    f(
+        "tendons.joints[].pin.safety_factor",
+        "number",
+        D("1"),
+        &["SAFETY_FACTOR"],
+        "`break_load` / `safety_factor` is the pin's limit; >= 1.",
     ),
     // tendons.springs[] (rung E.2, 1.6.0; its bounds and travel rung E.3's).  The points and
     // lengths take LENGTH and the preload FORCE; the stiffness STIFFNESS and the damping
@@ -2372,7 +2437,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
          reader takes versions {} of the format, and the scene crate's writer \
-         (`Scene::to_json`) writes version {} (a scene with a law), {} (a scene with a contact), {} (a scene with a \
+         (`Scene::to_json`) writes version {} (a scene with a joint's `pin` or `pin_radius`), {} (a scene with a law), {} (a scene with a contact), {} (a scene with a \
          screw or a joint spring), {} (a scene with a pin or a slot), {} (a scene with a coupling), {} (a scene with a \
          runner or a `bears_on`), {} (a scene with a twisted segment), {} (a scene that gives a spring's size or a colour), {} \
          (a scene with a spring), {} (a scene with `tendons`) or {}; `involve pack` and \
@@ -2382,6 +2447,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "),
+        crate::PIN_SCENE_VERSION,
         crate::LAW_SCENE_VERSION,
         crate::CONTACT_SCENE_VERSION,
         crate::SCREW_SCENE_VERSION,
@@ -2693,6 +2759,35 @@ mod tests {
          "guide_b": "plate", "mu": 0.2}
     ]"#;
 
+    /// A joint's pin (rung AA.2, 1.17.0), spliced into the fixture's
+    /// `tendons.joints` as [`LAWS`] is (its file is outside rung AA.2's
+    /// paths): the hinge `Arm`'s entry gains a `pin` with its four fields,
+    /// and the driven `Spool` an entry of its own with a `pin_radius`.  The
+    /// two are on two joints, so a probe of one radius's bound is not met
+    /// first by the rule that the two radii of one joint agree.
+    const PIN: &str = r#"{"radius": 0.003, "material": "steel", "break_load": 500.0,
+        "safety_factor": 2.0}"#;
+    /// [`PIN`]'s companion: a driven hinge's entry with a `pin_radius`.
+    const PIN_RADIUS_JOINT: &str = r#"{"body": "Spool", "pin_radius": 0.002}"#;
+
+    /// [`PIN`] put on the fixture's `Arm` joint and [`PIN_RADIUS_JOINT`]
+    /// added to its joints (rung AA.2), `text` the fixture's file.
+    fn put_pins(joints: &mut Vec<Json>, text: &str) {
+        assert!(
+            !text.contains("\"pin_radius\"") && !text.contains("\"break_load\": 500"),
+            "the fixture holds a joint's pin: PIN and PIN_RADIUS_JOINT have moved into it, \
+             remove them here"
+        );
+        let Some(Json::Object(arm)) = joints
+            .iter_mut()
+            .find(|x| matches!(x.get("body"), Some(Json::Str(b)) if b == "Arm"))
+        else {
+            panic!("tests/format/every_field.json: the hinge Arm's joint")
+        };
+        arm.push(("pin".into(), loads(PIN).unwrap()));
+        joints.push(loads(PIN_RADIUS_JOINT).unwrap());
+    }
+
     /// The laws of rung Z.2 (1.16.0), spliced into the fixture's `tendons`
     /// as [`PINS`] is (its file is outside rung Z.2's paths too): a cam on
     /// the pinion lifting the slider, read as a spline, its point and mu
@@ -2746,6 +2841,7 @@ mod tests {
              them here"
         );
         joints.push(loads(SCREW_JOINT).unwrap());
+        put_pins(joints, &text);
         assert!(
             !t.iter().any(|(k, _)| k == "couplings"),
             "the fixture holds couplings: COUPLINGS has moved into it, remove it here"
@@ -3316,8 +3412,9 @@ mod tests {
         {
             assert!(words.contains(&format!("`\"{w}\"`")), "{w}: {words}");
         }
+        // rung AA.2: the pin's version comes first since, the law's after it
         assert!(page.contains(&format!(
-            "writes version {version} (a scene with a law), {} (a scene with a contact)",
+            "{version} (a scene with a law), {} (a scene with a contact)",
             crate::CONTACT_SCENE_VERSION
         )));
         let rule = crate::validate::RULES
@@ -3325,6 +3422,64 @@ mod tests {
             .find(|r| r.starts_with("a law's `body_a`"))
             .unwrap();
         for bound in ["LAW_ROWS", "ANGLE", "LENGTH", "MU"] {
+            assert!(rule.contains(bound), "{bound}");
+        }
+    }
+
+    /// The page shows a joint's pin (rung AA.2, 1.17.0): the joints' rows
+    /// `pin_radius` and `pin`, the pin's section after the joints' with its
+    /// four fields, the version a scene with one is written as (in the
+    /// sections' words and the page's first sentence) and the rule that
+    /// names its bounds.
+    #[test]
+    fn the_page_shows_the_joints_pin_and_its_version() {
+        let page = reference(25.8);
+        let version = crate::PIN_SCENE_VERSION;
+        let fields: Vec<&str> = FIELDS
+            .iter()
+            .map(|x| x.path)
+            .filter(|p| section_of(p) == "tendons.joints[].pin")
+            .map(name_of)
+            .collect();
+        assert_eq!(
+            fields,
+            ["radius", "material", "break_load", "safety_factor"]
+        );
+        let joints = page
+            .find("## tendons.joints[]: joint friction and limits")
+            .expect("the joints' section");
+        let at = page
+            .find("## tendons.joints[].pin: the joint's pin")
+            .expect("the pin's section");
+        assert!(joints < at, "after the joints'");
+        let end = page[at + 1..]
+            .find("\n## ")
+            .map_or(page.len(), |e| at + 1 + e);
+        for k in &fields {
+            assert!(page[at..end].contains(&format!("| `{k}` |")), "{k}");
+        }
+        assert!(page[joints..at].contains("| `pin_radius` |"));
+        assert!(page[joints..at].contains("| `pin` | object |"));
+        let (_, _, words) = SECTIONS
+            .iter()
+            .find(|(p, _, _)| *p == "tendons.joints[]")
+            .unwrap();
+        assert!(
+            words.contains(&format!(
+                "A scene with either is written as version {version}."
+            )),
+            "{words}"
+        );
+        assert!(page.contains(&format!(
+            "writes version {version} (a scene with a joint's `pin` or `pin_radius`), {} (a \
+             scene with a law)",
+            crate::LAW_SCENE_VERSION
+        )));
+        let rule = crate::validate::RULES
+            .iter()
+            .find(|r| r.starts_with("a joint's `pin_radius`"))
+            .unwrap();
+        for bound in ["RADIUS", "BREAK_LOAD", "SAFETY_FACTOR"] {
             assert!(rule.contains(bound), "{bound}");
         }
     }
@@ -3344,7 +3499,7 @@ mod tests {
             format!(
                 "{} or {}",
                 all[..all.len() - 1].join(", "),
-                crate::LAW_SCENE_VERSION
+                crate::PIN_SCENE_VERSION
             )
         );
         assert!(

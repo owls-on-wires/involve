@@ -755,6 +755,42 @@ pub struct TendonJoint {
     pub noback: Option<NoBack>,
     /// The duty capped by the joint's angle: rows [angle, cap out, cap in].
     pub duty_cap: Option<Vec<[f64; 3]>>,
+    /// A hinge's pin radius (m, > 0; rung AA.2, 1.17.0): the radius its
+    /// friction acts at against the pin's radial load, `mu pin_radius
+    /// |R_perp|` beside the thrust bearing's `mu radius |R . a|`
+    /// (AA.0-derive, section 4 C).  `None` when not given.
+    pub pin_radius: Option<f64>,
+    /// The joint's pin as the design check reads it (rung AA.2, 1.17.0; the
+    /// owner's rulings 3 (a) and 4 (a)): its radius, material and the load
+    /// it breaks at.  `None` when not given.
+    pub pin: Option<JointPin>,
+}
+
+/// A joint's pin (`tendons.joints[].pin`, rung AA.2, 1.17.0): one object
+/// `{radius, material, break_load, safety_factor}` (the owner's ruling 4
+/// (a)), its overload fields mirroring a cord's (ruling 3 (a)).
+#[derive(Clone, Debug, PartialEq)]
+pub struct JointPin {
+    /// The pin's radius (m, > 0).
+    pub radius: f64,
+    /// The pin's material, named in the friction table (`None`: not given).
+    pub material: Option<String>,
+    /// The radial (a hinge's) or normal (a slide's) load it breaks at (N,
+    /// > 0), if given.
+    pub break_load: Option<f64>,
+    /// `break_load / safety_factor` is the pin's limit (default 1, >= 1).
+    pub safety_factor: f64,
+}
+
+impl TendonJoint {
+    /// The radius a hinge's friction acts at against its pin's radial load
+    /// (rung AA.2): `pin_radius` when given, else the `pin`'s `radius`
+    /// (one pin; the reader refuses the two given unequal).  `None` with
+    /// neither.
+    #[must_use]
+    pub fn friction_pin_radius(&self) -> Option<f64> {
+        self.pin_radius.or(self.pin.as_ref().map(|p| p.radius))
+    }
 }
 
 /// A no-back law on a motor-driven hinge (rung 5.2).
@@ -1569,6 +1605,7 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
              lead angle, atan(pitch / (2 pi radius)), sets the thread's friction",
         ));
     }
+    let (pin_radius, pin) = joint_pin(&o, &body, kind)?;
     Ok(TendonJoint {
         body,
         parent,
@@ -1579,7 +1616,105 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
         flank_angle,
         noback,
         duty_cap,
+        pin_radius,
+        pin,
     })
+}
+
+/// A joint's `pin_radius` and `pin` (rung AA.2, 1.17.0), each refused by
+/// name: a radius at or below 0, a `break_load` at or below 0, a
+/// `safety_factor` below 1, an unlisted field of the pin, a pin on a body
+/// with no joint (`fixed` or `free`) or on a screw (the design check reads
+/// a hinge's radial or a slide's normal reaction), a `pin_radius` on a body
+/// that is not a hinge, and the two radii given unequal (one pin).  The
+/// sizes are rule 3's (`validate.rs`: `RADIUS`, `BREAK_LOAD`, `SAFETY_FACTOR`).
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison refuses NaN too"
+)]
+fn joint_pin(
+    o: &Obj,
+    body: &str,
+    kind: Option<Kind>,
+) -> Result<(Option<f64>, Option<JointPin>), SceneError> {
+    let kind_name = kind.map_or("?", Kind::name);
+    let positive_radius = |p: &Path, r: f64, what: &str| {
+        if r > 0.0 {
+            Ok(())
+        } else {
+            Err(SceneError::new(p, r.to_string(), what))
+        }
+    };
+    let pin_radius = o.f64_strict("pin_radius")?;
+    if let Some(r) = pin_radius {
+        if !matches!(kind, Some(Kind::Hinge | Kind::Driven)) {
+            return Err(SceneError::new(
+                &o.at("pin_radius"),
+                format!("{r} on body {body}, a {kind_name} body"),
+                "no pin_radius: a hinge's (the body's `kind` \"hinge\" or \"driven\"), the \
+                 radius its friction acts at against the pin's radial load",
+            ));
+        }
+        positive_radius(&o.at("pin_radius"), r, "a pin radius > 0 (m)")?;
+    }
+    let Some(v) = o.strict("pin")? else {
+        return Ok((pin_radius, None));
+    };
+    let po = Obj::of(
+        v,
+        o.at("pin"),
+        "a pin {radius, material, break_load, safety_factor}",
+    )?;
+    listed(&po, "tendons.joints[].pin", "pin")?;
+    if !matches!(kind, Some(Kind::Hinge | Kind::Driven | Kind::Slide)) {
+        return Err(SceneError::new(
+            &o.at("pin"),
+            format!("a pin on body {body}, a {kind_name} body"),
+            "no pin: a pin is a hinge's or a slide's joint (the body's `kind` \"hinge\", \
+             \"driven\" or \"slide\"); a fixed or free body has no joint, and a screw's \
+             reaction is neither a hinge's radial load nor a slide's normal one",
+        ));
+    }
+    let radius = po.f64("radius")?;
+    positive_radius(&po.at("radius"), radius, "a pin radius > 0 (m)")?;
+    let break_load = po.f64_strict("break_load")?;
+    if let Some(b) = break_load
+        && !(b > 0.0)
+    {
+        return Err(SceneError::new(
+            &po.at("break_load"),
+            b.to_string(),
+            "a breaking load > 0 (N): zero would judge every load an overload",
+        ));
+    }
+    let safety_factor = po.f64_or("safety_factor", 1.0)?;
+    if !(safety_factor >= 1.0) {
+        return Err(SceneError::new(
+            &po.at("safety_factor"),
+            safety_factor.to_string(),
+            "a safety factor >= 1: the pin's limit is its breaking load over it, and a factor \
+             below 1 would set the limit past the load it breaks at",
+        ));
+    }
+    if let Some(r) = pin_radius
+        && r.to_bits() != radius.to_bits()
+    {
+        return Err(SceneError::new(
+            &o.at("pin_radius"),
+            format!("{r}, beside the pin's radius {radius}"),
+            "the pin's radius once: `pin_radius` equal to `pin.radius`, or one of them left \
+             out (a hinge has one pin)",
+        ));
+    }
+    Ok((
+        pin_radius,
+        Some(JointPin {
+            radius,
+            material: po.string_strict("material")?,
+            break_load,
+            safety_factor,
+        }),
+    ))
 }
 
 /// A `tendons.springs[]` entry as read: between two points, or on a joint

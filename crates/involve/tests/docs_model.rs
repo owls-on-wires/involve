@@ -420,7 +420,7 @@ fn unkeyed_at(text: &str, at: usize) -> bool {
 /// `involve limits --json` but is not that key's: (the phrase, the key it
 /// quotes when it does).  A phrase that quotes a key has its number held to
 /// the key's value; the others say what their number is.
-const UNKEYED: [(&str, Option<&str>); 12] = [
+const UNKEYED: [(&str, Option<&str>); 13] = [
     // a quoted summary line: FLOOR_ULPS
     ("within 4 times one double's", Some("solver.floor_ulps")),
     // a word of a quoted refusal
@@ -444,6 +444,9 @@ const UNKEYED: [(&str, Option<&str>); 12] = [
     // a percentage the damped catch came out low by before 1.3.1, not the
     // scene format's version (rung W.2: LOOP_SCENE_VERSION is 9)
     ("lower: 9 to 29 % low", None),
+    // a docs example's folder name, not the scene format's version (rung AA.2:
+    // PIN_SCENE_VERSION made 13 a value of `scene_read`)
+    ("(13-sheath-core's", None),
 ];
 
 /// The source files of the workspace's crates, read once.

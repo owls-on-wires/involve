@@ -189,7 +189,9 @@ const FORMATS: &[Constant] = &[
         // Rung Y.2 (1.15.0): a contact added a newer one again, so the screw names its constant
         // by its source and the contact takes "the newest of `scene_read`".
         // Rung Z.2 (1.16.0): a law added a newer one again, so the contact names its constant by
-        // its source and the law takes "the newest of `scene_read`"
+        // its source and the law takes "the newest of `scene_read`".
+        // Rung AA.2 (1.17.0): a joint's pin added a newer one again, so the law names its constant
+        // by its source and the pin takes "the newest of `scene_read`"
         "the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` \
          and no spring as; a spring raises it to `crates/scene/src/normalize.rs: \
          SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/normalize.rs: \
@@ -201,8 +203,9 @@ const FORMATS: &[Constant] = &[
          LOOP_SCENE_VERSION`, a screw (a body of kind `screw`) or a joint spring (a \
          `tendons.springs` entry with `joint`) to `crates/scene/src/normalize.rs: \
          SCREW_SCENE_VERSION`, a contact (`scenario.contacts`) to \
-         `crates/scene/src/normalize.rs: CONTACT_SCENE_VERSION`, and a law (`tendons.laws`) to \
-         the newest of `scene_read`. \
+         `crates/scene/src/normalize.rs: CONTACT_SCENE_VERSION`, a law (`tendons.laws`) to \
+         `crates/scene/src/normalize.rs: LAW_SCENE_VERSION`, and a joint's pin (a \
+         `tendons.joints` entry with `pin_radius` or `pin`) to the newest of `scene_read`. \
          `involve pack` and `involve run` keep the version the file states",
         "crates/scene/src/normalize.rs: TENDON_SCENE_VERSION",
     ),

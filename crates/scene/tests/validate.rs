@@ -3011,3 +3011,323 @@ fn f64_to_usize(x: f64) -> usize {
         .find(|n| f64::from(u32::try_from(*n).unwrap()) >= x)
         .unwrap()
 }
+
+// -- a joint's pin (rung AA.2, 1.17.0) ------------------------------------------------------------
+
+/// A two-link printed arm to break (rung AA.2): `Shoulder`, a hinge on the
+/// world, its entry giving a `pin_radius` and a `pin` of the same radius
+/// with all four fields; `Elbow`, a hinge carried by the shoulder, its
+/// `pin` alone; a `Carriage` on a slide with a `pin` (a slide's normal
+/// load); a lead screw `Lead` with an entry (a drag) and no pin, and the
+/// fixed `Frame` with an entry of its own and no pin, for the refusals to
+/// name (a `free` body is the Frame's kind edited: the tendon mode's rules
+/// refuse one, after the reader's refusal of its pin).
+const ARM: &str = r#"{"involve_scene": 13,
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Shoulder", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.05,
+   "com": [0.05, 0, 0], "material": "pla"},
+  {"name": "Elbow", "kind": "hinge", "parent": "Shoulder", "position": [0.1, 0, 0],
+   "axis": [0, 1, 0], "mass": 0.03, "com": [0.05, 0, 0], "material": "pla"},
+  {"name": "Carriage", "kind": "slide", "position": [0, 0.2, 0], "axis": [1, 0, 0],
+   "mass": 0.02},
+  {"name": "Lead", "kind": "screw", "position": [0.4, 0, 0], "axis": [0, 0, 1], "pitch": 0.002,
+   "hand": "right", "mass": 0.05}
+ ],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.1},
+ "solver": {"mode": "tendon"},
+ "tendons": {"cables": [{"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+   "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.3]},
+             {"type": "end", "body": "Elbow", "point": [0.1, 0, 0]}]}],
+  "joints": [
+   {"body": "Shoulder", "pin_radius": 0.0015,
+    "pin": {"radius": 0.0015, "material": "steel", "break_load": 400, "safety_factor": 2}},
+   {"body": "Elbow", "pin": {"radius": 0.001, "material": "brass", "break_load": 150}},
+   {"body": "Carriage", "pin": {"radius": 0.002}},
+   {"body": "Lead", "drag": 0.001},
+   {"body": "Frame", "drag": 0}]}}"#;
+
+/// The path of [`ARM`]'s joint entry `i` (0 Shoulder, 1 Elbow, 2 Carriage,
+/// 3 Lead, 4 Frame).
+fn arm_joint(i: usize) -> [&'static str; 3] {
+    const I: [&str; 5] = ["0", "1", "2", "3", "4"];
+    ["tendons", "joints", I[i]]
+}
+
+/// [`ARM`] edited by `edit`, as text.
+fn arm(edit: impl FnOnce(&mut Json)) -> String {
+    let mut d = json::loads(ARM).unwrap();
+    edit(&mut d);
+    json::dumps(&d, &DumpOptions::compact())
+}
+
+/// [`ARM`] with joint `i`'s `key` (a path under the entry) set to the JSON
+/// text `value`.
+fn arm_set(i: usize, key: &[&'static str], value: &str) -> String {
+    let path = under(&arm_joint(i), key);
+    let v = j(value);
+    arm(move |d| *at(d, &path) = v)
+}
+
+/// Rung AA.2: the arm reads and passes the rules, each joint's pin typed as
+/// written (the shoulder's four fields and its pin radius, the elbow's
+/// defaulted safety factor, the carriage's radius alone), each hinge's
+/// friction radius its `pin_radius` or its pin's.
+#[test]
+fn the_pinned_arm_passes_with_its_pins_read() {
+    use involve_scene::tendons::JointPin;
+    let s = Scene::parse(ARM, None).unwrap();
+    s.validate().unwrap();
+    let t = s.tendons.as_ref().unwrap();
+    let got: Vec<_> = t
+        .joints
+        .iter()
+        .map(|x| {
+            (
+                x.body.as_str(),
+                x.pin_radius,
+                x.pin.clone(),
+                x.friction_pin_radius(),
+            )
+        })
+        .collect();
+    let pin = |radius: f64, material: Option<&str>, break_load: Option<f64>, sf: f64| JointPin {
+        radius,
+        material: material.map(str::to_string),
+        break_load,
+        safety_factor: sf,
+    };
+    assert_eq!(
+        got,
+        [
+            (
+                "Shoulder",
+                Some(0.0015),
+                Some(pin(0.0015, Some("steel"), Some(400.0), 2.0)),
+                Some(0.0015)
+            ),
+            (
+                "Elbow",
+                None,
+                Some(pin(0.001, Some("brass"), Some(150.0), 1.0)),
+                Some(0.001)
+            ),
+            (
+                "Carriage",
+                None,
+                Some(pin(0.002, None, None, 1.0)),
+                Some(0.002)
+            ),
+            ("Lead", None, None, None),
+            ("Frame", None, None, None),
+        ]
+    );
+    // a driven hinge takes a pin radius; a safety factor of exactly 1 is taken
+    let mut d = json::loads(ARM).unwrap();
+    *at(&mut d, &["bodies", "1", "kind"]) = j("\"driven\"");
+    *at(&mut d, &["drives"]) =
+        j(r#"[{"body": "Shoulder", "type": "angle", "angle": [[0, 0], [1, 1]]}]"#);
+    *at(&mut d, &under(&arm_joint(0), &["pin", "safety_factor"])) = j("1");
+    let t = json::dumps(&d, &DumpOptions::compact());
+    Scene::parse(&t, None).unwrap().validate().unwrap();
+}
+
+/// Rung AA.2's pass line: a joint's pin refused by name, each at its
+/// field's path with the words that say why: a pin radius at or below 0
+/// (`pin_radius` and the pin's `radius`), a `break_load` at or below 0, a
+/// `safety_factor` below 1, a pin on a body with no joint (a `fixed` body,
+/// a `free` one).  And beside them: a pin on a screw, a `pin_radius` on a
+/// slide and on a fixed body, the two radii unequal, the pin's `radius`
+/// left out, a field the pin does not list (`pin_friction`'s `mu`), a pin
+/// that is no object, and null for either.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the table of refusals, one row a case, read down"
+)]
+fn a_joint_pin_is_refused_by_name() {
+    // a pin radius at or below 0: pin_radius, then the pin's radius
+    for v in ["0", "-0.001", "0.0"] {
+        refused_text(
+            &arm_set(0, &["pin_radius"], v),
+            "tendons.joints[0](Shoulder).pin_radius",
+            "a pin radius > 0 (m)",
+        );
+        refused_text(
+            &arm_set(1, &["pin", "radius"], v),
+            "tendons.joints[1](Elbow).pin.radius",
+            "a pin radius > 0 (m)",
+        );
+    }
+    // a break_load at or below 0
+    for v in ["0", "-5"] {
+        refused_text(
+            &arm_set(0, &["pin", "break_load"], v),
+            "tendons.joints[0](Shoulder).pin.break_load",
+            "a breaking load > 0 (N)",
+        );
+    }
+    // a safety_factor below 1 (0.5, 0.999, 0, negative)
+    for v in ["0.5", "0.999", "0", "-2"] {
+        let msg = refused_text(
+            &arm_set(0, &["pin", "safety_factor"], v),
+            "tendons.joints[0](Shoulder).pin.safety_factor",
+            "a safety factor >= 1",
+        );
+        assert!(msg.contains("past the load it breaks at"), "{msg}");
+    }
+    // a pin on a body with no joint: the fixed Frame, and the Frame made free
+    let msg = refused_text(
+        &arm_set(4, &["pin"], r#"{"radius": 0.001}"#),
+        "tendons.joints[4](Frame).pin",
+        "a fixed or free body has no joint",
+    );
+    assert!(msg.contains("a pin on body Frame, a fixed body"), "{msg}");
+    let msg = refused_text(
+        &arm(|d| {
+            *at(d, &["bodies", "0", "kind"]) = j("\"free\"");
+            *at(d, &under(&arm_joint(4), &["pin"])) = j(r#"{"radius": 0.001}"#);
+        }),
+        "tendons.joints[4](Frame).pin",
+        "a fixed or free body has no joint",
+    );
+    assert!(msg.contains("a pin on body Frame, a free body"), "{msg}");
+    // a pin on a screw
+    let msg = refused_text(
+        &arm_set(3, &["pin"], r#"{"radius": 0.001}"#),
+        "tendons.joints[3](Lead).pin",
+        "a screw's reaction is neither",
+    );
+    assert!(msg.contains("a screw body"), "{msg}");
+    // a pin_radius on a body that is not a hinge: the slide, the fixed body, the screw
+    for (i, name, kind) in [
+        (2, "Carriage", "slide"),
+        (4, "Frame", "fixed"),
+        (3, "Lead", "screw"),
+    ] {
+        let msg = refused_text(
+            &arm_set(i, &["pin_radius"], "0.001"),
+            &format!("tendons.joints[{i}]({name}).pin_radius"),
+            "no pin_radius: a hinge's",
+        );
+        assert!(
+            msg.contains(&format!("on body {name}, a {kind} body")),
+            "{msg}"
+        );
+    }
+    // the two radii unequal: one pin
+    let msg = refused_text(
+        &arm_set(0, &["pin_radius"], "0.002"),
+        "tendons.joints[0](Shoulder).pin_radius",
+        "the pin's radius once",
+    );
+    assert!(
+        msg.contains("0.002, beside the pin's radius 0.0015"),
+        "{msg}"
+    );
+    // the pin's radius left out
+    refused_text(
+        &arm(|d| without(at(d, &under(&arm_joint(1), &["pin"])), "radius")),
+        "tendons.joints[1](Elbow).pin.radius",
+        "a number",
+    );
+    // a field the pin does not list: pin_friction's (rung Q.7) mu inside the pin
+    let msg = refused_text(
+        &arm_set(2, &["pin", "mu"], "0.3"),
+        "tendons.joints[2](Carriage).pin.mu",
+        "radius",
+    );
+    assert!(msg.contains("safety_factor"), "{msg}");
+    // a pin that is no object; null for either
+    refused_text(
+        &arm_set(2, &["pin"], "0.002"),
+        "tendons.joints[2](Carriage).pin",
+        "an object (a pin {radius, material, break_load, safety_factor})",
+    );
+    refused_text(
+        &arm_set(2, &["pin"], "null"),
+        "tendons.joints[2](Carriage).pin",
+        "a value, or the field left out",
+    );
+    refused_text(
+        &arm_set(0, &["pin_radius"], "null"),
+        "tendons.joints[0](Shoulder).pin_radius",
+        "a value, or the field left out",
+    );
+    // a material that is no string
+    refused_text(
+        &arm_set(0, &["pin", "material"], "3"),
+        "tendons.joints[0](Shoulder).pin.material",
+        "a string",
+    );
+}
+
+/// Rule 3 for a joint's pin (rung AA.2): each radius held to `RADIUS`, the
+/// `break_load` to `BREAK_LOAD` and the `safety_factor` to `SAFETY_FACTOR`, at
+/// the edge taken and past it refused.
+#[test]
+fn a_joint_pins_numbers_are_held_to_their_bounds() {
+    use involve_scene::validate::{BREAK_LOAD, RADIUS, SAFETY_FACTOR};
+    let edge = written(RADIUS.hi);
+    let past = written(RADIUS.hi * 2.0);
+    // pin_radius alone on the shoulder (its pin taken off, so the two radii do not meet)
+    let lone = |v: &str| {
+        let v = j(v);
+        arm(move |d| {
+            without(at(d, &arm_joint(0)), "pin");
+            *at(d, &under(&arm_joint(0), &["pin_radius"])) = v;
+        })
+    };
+    Scene::parse(&lone(&edge), None)
+        .unwrap()
+        .validate()
+        .unwrap();
+    refused_text(
+        &lone(&past),
+        "tendons.joints[0](Shoulder).pin_radius",
+        &RADIUS.expected(),
+    );
+    // under RADIUS' low edge (1e-6 m): > 0, refused by the bound
+    refused_text(
+        &lone(&written(RADIUS.lo / 2.0)),
+        "tendons.joints[0](Shoulder).pin_radius",
+        &RADIUS.expected(),
+    );
+    Scene::parse(&arm_set(1, &["pin", "radius"], &edge), None)
+        .unwrap()
+        .validate()
+        .unwrap();
+    refused_text(
+        &arm_set(1, &["pin", "radius"], &past),
+        "tendons.joints[1](Elbow).pin.radius",
+        &RADIUS.expected(),
+    );
+    Scene::parse(
+        &arm_set(1, &["pin", "break_load"], &written(BREAK_LOAD.hi)),
+        None,
+    )
+    .unwrap()
+    .validate()
+    .unwrap();
+    refused_text(
+        &arm_set(1, &["pin", "break_load"], &written(BREAK_LOAD.hi * 2.0)),
+        "tendons.joints[1](Elbow).pin.break_load",
+        &BREAK_LOAD.expected(),
+    );
+    Scene::parse(
+        &arm_set(0, &["pin", "safety_factor"], &written(SAFETY_FACTOR.hi)),
+        None,
+    )
+    .unwrap()
+    .validate()
+    .unwrap();
+    refused_text(
+        &arm_set(
+            0,
+            &["pin", "safety_factor"],
+            &written(SAFETY_FACTOR.hi * 2.0),
+        ),
+        "tendons.joints[0](Shoulder).pin.safety_factor",
+        &SAFETY_FACTOR.expected(),
+    );
+}
