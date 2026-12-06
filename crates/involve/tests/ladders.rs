@@ -395,6 +395,8 @@ const CASES: &[&dyn Case] = &[
     &CamLift,
     &CamLiftoff,
     &RatchetHold,
+    // rung Z.8: an escapement-like catch, a pallet lifted to let its wheel go one tooth a lift
+    &EscapementCatch,
     &RatchetClicks("ratchet_clicks"),
     // rung Z.4: the clicks again at a tenth of the output rate, counted at the step
     &RatchetClicks("ratchet_clicks_tenth"),
@@ -4870,6 +4872,7 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "cam_lift",
             "cam_liftoff",
             "ratchet_hold",
+            "escapement_catch",
             "ratchet_clicks",
             "ratchet_clicks_tenth",
             "ratchet_clicks_mu",
@@ -4877,9 +4880,9 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "law_wedge_smooth",
             "law_wedge_lock"
         ],
-        "the law's nine cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung Z.4: \
+        "the law's ten cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung Z.4: \
          ratchet_clicks at a tenth of its output rate and with friction, and the wedges left to \
-         themselves)"
+         themselves; rung Z.8: the escapement-like catch)"
     );
     for c in laws {
         let scene = read_json(&folder(c.name()).join("scene.json"));
@@ -14634,6 +14637,156 @@ impl Case for RatchetHold {
     }
 }
 
+// tendons.laws[] = {"name": "catch", "body_a": "Wheel", "body_b": "Pallet", "sense": ">=", "period":
+// 2 pi / z, "point": the pallet's tip, "profile": one tooth from its foot}, the wheel on a motor
+// at a constant negative duty, the pallet a driven hinge lifted by its angle table; rung Z.8.
+/// An escapement-like catch (rung Z.8, 1.16.0's "escapement-like catches";
+/// `docs/mechanisms.md`'s row): `Wheel`, an escape wheel of z teeth
+/// ([`Ratchet`]) wound backward into its tooth's face by a motor at a
+/// constant duty u < 0 (a clock's weight or mainspring: at rest it turns
+/// the wheel with `|u| T_s`, wherever the wheel stands, where a world load at
+/// a point of the wheel would turn with it), and `Pallet`, a driven hinge
+/// seated at the foot, lifted n times past the tooth's crest by its angle
+/// table and let down again.  Each lift lets the wheel go one tooth: while
+/// the pallet is above the crest (`tau_A`, from its table) the wheel runs
+/// free, at least `w_inf (tau_A - tau_m (1 - exp(-tau_A / tau_m)))` (the
+/// motor's line from rest, `w_inf = |u| w0`, `tau_m = I w0 / T_s`), which the
+/// derive asserts over the face's width delta, so it is past the crest when
+/// the pallet comes down; and at most `delta + a t_A tau_A + a tau_A^2 / 2`
+/// (`a = |u| T_s / I`, undamped and from rest at the lift's start, `t_A` the
+/// rise to the crest), which it asserts under the pitch, so it has not
+/// reached the next crest.  Coming down onto the back, at about the rate
+/// the back recedes under the running wheel (so its push is gentle), the
+/// pallet is at the foot's level before the wheel reaches the next face,
+/// which stops it there (rung Z.8's finding: a pallet still part-way down
+/// when the wheel strikes the next face at 38 rad/s let the wheel through
+/// that face, the solver's and not this case's to answer; the report
+/// keeps its scene):
+///
+/// - **the wheel's turn at the end, -n P** (P the pitch), within the
+///   motor's residual over the run, `newton_tol T_run^2 / I`, `ratchet_hold`'s
+///   form;
+/// - **the catch's force on the wheel at the end, `|u| T_s`**
+///   (`law_reaction`), within `newton_tol`.
+///
+/// The pallet is driven, so the share of its two rows at the foot is the
+/// least-norm one and `law_force` is not read; the closes are not counted
+/// (the wheel lags the face as the lift starts, a spell of a step or two
+/// that a click is not).  Static, read at the run's end.
+struct EscapementCatch;
+
+impl EscapementCatch {
+    /// (the ratchet, n, the motor's (`|u| T_s`, `w0`), the wheel's inertia).
+    fn setting(scene: &Json) -> (Ratchet, f64, (f64, f64), f64) {
+        let catch = Ratchet::of(scene, Law::named(scene, "catch"), false);
+        let wheel = catch.law.body_a.clone();
+        let motor = scene
+            .get("drives")
+            .map_or(&[][..], arr)
+            .iter()
+            .find(|d| st(d, "body") == wheel && st(d, "type") == "motor")
+            .unwrap_or_else(|| panic!("{wheel}: its motor"));
+        let duty: Vec<Vec<f64>> = arr(path(motor, &["duty"]))
+            .iter()
+            .map(common::nums)
+            .collect();
+        let u = duty[0][1];
+        assert!(
+            u < 0.0 && duty.iter().all(|r| (r[1] - u).abs() <= 0.0),
+            "{wheel}: a constant duty, backward into the face"
+        );
+        let (ts, w0) = (
+            num(path(motor, &["stall_torque"])),
+            num(path(motor, &["noload_speed"])),
+        );
+        let inertia = hinge_inertia(scene, &wheel);
+        let rows = angle_rows(scene, &catch.law.body_b)
+            .unwrap_or_else(|| panic!("{}: its angle table", catch.law.body_b));
+        assert!(
+            rows[0].1 == 0.0,
+            "the pallet seated at the foot at the start"
+        );
+        let (a, pitch, crest) = (-u * ts / inertia, 2.0 * PI / catch.z, catch.rise);
+        let (w_inf, tau_m) = (-u * w0, inertia * w0 / ts);
+        // each lift: when the pallet starts up, passes the crest up and down again
+        let cross =
+            |r0: (f64, f64), r1: (f64, f64)| r0.0 + (r1.0 - r0.0) * (crest - r0.1) / (r1.1 - r0.1);
+        let (mut n, mut start, mut up) = (0.0, 0.0, None);
+        for w in rows.windows(2) {
+            let (r0, r1) = (w[0], w[1]);
+            if r0.1 == 0.0 && r1.1 > 0.0 {
+                start = r0.0;
+            }
+            if r0.1 <= crest && r1.1 > crest {
+                up = Some(cross(r0, r1));
+            }
+            if r0.1 > crest && r1.1 <= crest {
+                let t_up = up
+                    .take()
+                    .unwrap_or_else(|| panic!("the pallet came down before it went up"));
+                let tau = cross(r0, r1) - t_up;
+                let low = w_inf * (tau - tau_m * (1.0 - (-tau / tau_m).exp()));
+                let high = catch.width + a * (t_up - start) * tau + a * tau * tau / 2.0;
+                assert!(
+                    low > catch.width && high < pitch,
+                    "lift {n}: the wheel's run while the pallet is over the crest, {low} to {high} \
+                     rad, past the face's width {} and short of the pitch {pitch}",
+                    catch.width
+                );
+                n += 1.0;
+            }
+        }
+        assert!(
+            n >= 2.0 && rows[rows.len() - 1].1 == 0.0,
+            "lifts, and the pallet down at the end"
+        );
+        println!(
+            "escapement_catch: z = {}, P = {pitch:.6} rad, Delta = {crest} rad, delta = {} rad, n = \
+             {n} lifts; |u| T_s = {} N m, w0 = {w0} rad/s, I = {inertia:.3e} kg m^2",
+            catch.z,
+            catch.width,
+            -u * ts
+        );
+        (catch, n, (-u * ts, w0), inertia)
+    }
+}
+
+impl Case for EscapementCatch {
+    fn name(&self) -> &'static str {
+        "escapement_catch"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (catch, n, (t, _), inertia) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let run = num(path(scene, &["scenario", "duration"]));
+        let pitch = 2.0 * PI / catch.z;
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "the wheel's turn at the end, -n P = -{n} x {pitch:.6} rad: one tooth a lift"
+                )),
+                value: -n * pitch,
+                tol: tol * run * run / inertia,
+            },
+            Expected {
+                quantity: "the catch's force on its wheel at the end, the motor's |u| T_s (N m; \
+                           law_reaction)",
+                value: t,
+                tol,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (catch, ..) = Self::setting(&out.run.scene);
+        let last = out.run.t.len() - 1;
+        let q = out.run.dof("q", &catch.law.body_a);
+        vec![q[last], law_col(out, "law_reaction", "catch")[last]]
+    }
+}
+
 // tendons.laws[] = {"name": "pawl", "body_a": "Wheel", "body_b": "Pawl", "sense": ">=", "period":
 // 2 pi / z, "point": the pawl's tip, "profile": one tooth from its foot}, the wheel driven, the
 // pawl on its weight and a joint spring; runs since rung Z.3, green since rung Z.4 (off RED: its
@@ -16640,6 +16793,11 @@ const CATCHES: &[(&str, &str)] = &[
         "ratchet_clicks with friction at the pawl's tip: its landings on each back (rung Z.4)",
     ),
     (
+        "escapement_catch",
+        "the escape wheel, let go one tooth a lift, struck by the next tooth's face under the \
+         pallet's tip at its foot, one strike a lift (rung Z.8: a law's catch, `law_touch`)",
+    ),
+    (
         "ratchet_hold",
         "the slipping pawl over its face, struck by the next tooth's face under its tip as the \
          wheel runs back, and landing at that tooth's foot (rung Z.3: a law's catch, `law_touch`)",
@@ -16740,6 +16898,11 @@ const CORNERS: &[(&str, &str)] = &[
         "law_wedge",
         "law_wedge_smooth's table, the incline with friction: started, stopped and reversed, the \
          follower thrown and landing within the step after each (rung Z.4)",
+    ),
+    (
+        "escapement_catch",
+        "the pallet's angle table, lifted and let down three times, each row a jump in its rate \
+         (rung Z.8)",
     ),
     (
         "cam_liftoff",

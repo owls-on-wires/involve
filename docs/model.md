@@ -1168,7 +1168,9 @@ closed form: the lift curve, the lift-off speed run just under and just
 over, the ratchet holding its load, the clicks counted against the turn,
 the wedge's push with friction), `tests/ladders/law_wedge_smooth/`,
 `tests/ladders/law_wedge_lock/`, `tests/ladders/ratchet_clicks_tenth/`,
-`tests/ladders/ratchet_clicks_mu/`, `every_ladder_case_holds`,
+`tests/ladders/ratchet_clicks_mu/`, `tests/ladders/escapement_catch/` (a
+pallet lifted off its wheel's tooth letting it go one tooth a lift),
+`every_ladder_case_holds`,
 `the_energy_balance_holds_on_every_ladder_case`,
 `a_law_is_refused_by_name`, `the_cam_and_the_ratchet_pass_with_their_laws_read`
 (rung Z.2's reader),

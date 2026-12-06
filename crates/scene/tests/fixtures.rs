@@ -3374,11 +3374,13 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
 /// The law cases' folders (rung Z.1's five; rung Z.3's `law_wedge_smooth`,
 /// `law_wedge`'s mu = 0 quantity; rung Z.4's `ratchet_clicks_tenth`, the
 /// clicks at a tenth of the output rate, `ratchet_clicks_mu`, the clicks
-/// with friction, and `law_wedge_lock`, the wedges left to themselves), in
-/// the folders' order.
-const LAW_CASES: [&str; 9] = [
+/// with friction, and `law_wedge_lock`, the wedges left to themselves; rung
+/// Z.8's `escapement_catch`, a pallet letting its wheel go a tooth a lift),
+/// in the folders' order.
+const LAW_CASES: [&str; 10] = [
     "cam_lift",
     "cam_liftoff",
+    "escapement_catch",
     "law_wedge",
     "law_wedge_lock",
     "law_wedge_smooth",
@@ -3442,7 +3444,7 @@ fn a_law_raises_the_version_written() {
     let cases = law_cases();
     assert_eq!(
         cases, LAW_CASES,
-        "rung Z.1's five, Z.3's one and Z.4's three"
+        "rung Z.1's five, Z.3's one, Z.4's three and Z.8's one"
     );
     for name in &cases {
         let d = ladder_doc(name);
