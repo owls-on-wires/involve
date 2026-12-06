@@ -9,8 +9,8 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { COUPLING_PLOTTED, NOT_PLOTTED, PIN_NOT_PLOTTED, PIN_PLOTTED, PLOTTED, RUNNER_PLOTTED, SCREW_PLOTTED } from "./plotted";
-import { COUPLING_KINDS, PIN_KINDS, RAD_PER_TURN, SCREW_KINDS, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
+import { CONTACT_NOT_PLOTTED, CONTACT_PLOTTED, COUPLING_PLOTTED, NOT_PLOTTED, PIN_NOT_PLOTTED, PIN_PLOTTED, PLOTTED, RUNNER_PLOTTED, SCREW_PLOTTED } from "./plotted";
+import { CONTACT_KINDS, COUPLING_KINDS, PIN_KINDS, RAD_PER_TURN, SCREW_KINDS, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
 import { LINE_KINDS, column, tableName } from "./export";
 import { M_PER_IN, N_PER_LBF, units } from "./units";
 import type { JointBody } from "./readout";
@@ -359,5 +359,62 @@ describe("SCREW_PLOTTED against tendon.npz's screw and joint spring arrays and t
     expect(LINE_KINDS).toContain("joint_spring_q");
     expect(LINE_KINDS).not.toContain("screw_turn");
     expect(LINE_KINDS).not.toContain("screw_torque");
+  });
+});
+
+// Rung Y.8 (1.15.0): a contact's normal force, friction and gap are
+// plotted and exported, the spring's peer surfaces.  Their table,
+// CONTACT_PLOTTED, is held here to the output crate's own list
+// (`CONTACT_FIELDS` in crates/output/src/tendon.rs, read as text, as the
+// pins' are), with `contact_point` in CONTACT_NOT_PLOTTED with its reason;
+// the values are read from the frame's own columns, the friction as its
+// world vector's size.
+describe("CONTACT_PLOTTED against tendon.npz's contact arrays and the plot's menu (Y.8)", () => {
+  const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
+  const m = /pub const CONTACT_FIELDS: \[&str; (\d+)\] = \[([^\]]*)\];/.exec(src);
+  const fields = m ? [...m[2]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!) : null;
+  const opts = quantityOptions(bodies, [{ name: "tie" }], null, null, null, null, null, null, null, ["nose_on_tooth"]);
+
+  it("names every contact array tendon.npz writes, plotted or with its reason, and no other", () => {
+    expect(fields, "CONTACT_FIELDS in crates/output/src/tendon.rs").not.toBeNull();
+    expect(fields!.length).toBe(Number(m![1]));
+    expect([...Object.keys(CONTACT_PLOTTED), ...Object.keys(CONTACT_NOT_PLOTTED)].sort()).toEqual([...fields!].sort());
+    for (const [a, kind] of Object.entries(CONTACT_PLOTTED)) expect(kind, a).toBe(a);
+    expect([...CONTACT_KINDS].sort()).toEqual(Object.keys(CONTACT_PLOTTED).sort());
+    for (const a of fields!) expect(Object.keys(PLOTTED).concat(Object.keys(NOT_PLOTTED), Object.keys(RUNNER_PLOTTED), Object.keys(COUPLING_PLOTTED), Object.keys(PIN_PLOTTED), Object.keys(SCREW_PLOTTED)), a).not.toContain(a);
+  });
+
+  it("offers each contact's normal force, friction's size and gap, read from the frame's own columns", () => {
+    const frame = { X: [], angle: [], cables: [], contacts: { normal: [19.99999999997651], friction: [[-6.1755290941889664e-18, 0, -1.600113555668735]], gap: [8.28155e-5] } };
+    const shows: { key: string; label: string; want: number }[] = [
+      { key: "contact_normal:0", label: "nose_on_tooth: contact normal force, N", want: 19.99999999997651 },
+      { key: "contact_friction:0", label: "nose_on_tooth: contact friction, N", want: Math.hypot(-6.1755290941889664e-18, 0, -1.600113555668735) },
+      // the gap in the settings' length, mm by default (a spring's length's rule)
+      { key: "contact_gap:0", label: "nose_on_tooth: contact gap, mm", want: 8.28155e-5 * 1000 },
+    ];
+    expect(opts.filter((o) => (CONTACT_KINDS as readonly string[]).includes(o.quantity.kind)).map((o) => o.key)).toEqual(shows.map((s) => s.key));
+    for (const s of shows) {
+      const o = opts.find((x) => x.key === s.key)!;
+      expect(o.label).toBe(s.label);
+      expect(valueAt(o.quantity, 0, 1, () => frame, () => 0, bodies)).toBeCloseTo(s.want, 12);
+      // a frame without the series is a gap, never a zero
+      expect(valueAt(o.quantity, 0, 1, () => ({ X: [], angle: [], cables: [] }), () => 0, bodies)).toBeNull();
+    }
+    // the normal force the file's float64 as it came
+    expect(valueAt(opts.find((o) => o.key === "contact_normal:0")!.quantity, 0, 1, () => frame, () => 0, bodies)).toBe(19.99999999997651);
+    // none offered before the series names them
+    expect(quantityOptions(bodies, [], null).some((o) => o.key.startsWith("contact_"))).toBe(false);
+  });
+
+  it("exports each as a column, N (lbf under the imperial force) and the settings' length; carried by its selection", () => {
+    const heads = opts.filter((o) => (CONTACT_KINDS as readonly string[]).includes(o.quantity.kind)).map((o) => column(o, bodies, units()).header);
+    expect(heads).toEqual(["nose_on_tooth: contact normal force (N)", "nose_on_tooth: contact friction (N)", "nose_on_tooth: contact gap (mm)"]);
+    const imperial = { ...units(), force: "lbf" as const };
+    for (const k of ["contact_normal:0", "contact_friction:0"]) {
+      const c = column(opts.find((o) => o.key === k)!, bodies, imperial);
+      expect(c.unit).toBe("lbf");
+      expect(c.convert(N_PER_LBF)).toBeCloseTo(1, 12);
+    }
+    for (const k of CONTACT_KINDS) expect(LINE_KINDS).toContain(k);
   });
 });

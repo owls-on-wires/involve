@@ -11,6 +11,7 @@
 // are padded), which is what makes Float32Array views legal.
 
 import type { CordTurns } from "./rope";
+import type { FrameContacts } from "./contact";
 
 export const FRAME_MAGIC = "IVF1";
 export const MESH_MAGIC = "IVM1";
@@ -75,6 +76,11 @@ export interface Frame {
    *  joints' coordinate q (rad or m), in the store's `jointSpringNames`
    *  order (/api/turns?joint_springs=1, rung X.6; rung X.7). */
   jointSprings?: { moment: number[]; q: number[] };
+  /** Its contacts' normal force (N), friction on body_a (N, a world
+   *  vector), gap (m) and contact point (m, the world), in the store's
+   *  `contactNames` order (/api/turns?contacts=1, rung Y.7; frames.ts adds
+   *  them for a run with one, rung Y.8: contact.ts FrameContacts). */
+  contacts?: FrameContacts;
 }
 
 export interface Chunk {

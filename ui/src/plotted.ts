@@ -116,3 +116,22 @@ export const SCREW_PLOTTED = {
   joint_spring_moment: "joint_spring_moment",
   joint_spring_q: "joint_spring_q",
 } as const satisfies Record<string, Quantity["kind"]>;
+
+/** A contact's arrays (rung Y.6's `CONTACT_FIELDS`, 1.15.0) and the plot
+ *  quantity that shows each (rung Y.8: plotted and exported, the spring's
+ *  peer surfaces), from `/api/turns` (`contacts=1`), the file's own
+ *  numbers: its normal force and gap as they are, its friction (a world
+ *  vector) as the vector's size, the one value a frame a plot strip
+ *  holds.  A table of its own for the couplings' reason; plotted.test.ts
+ *  holds it and `CONTACT_NOT_PLOTTED` to `CONTACT_FIELDS`' own text and
+ *  to what `quantityOptions` offers. */
+export const CONTACT_PLOTTED = {
+  contact_normal: "contact_normal",
+  contact_friction: "contact_friction",
+  contact_gap: "contact_gap",
+} as const satisfies Record<string, Quantity["kind"]>;
+
+/** A contact's array the plot does not show, and why (rung Y.8). */
+export const CONTACT_NOT_PLOTTED: Readonly<Record<string, string>> = {
+  contact_point: "each contact's point in the world: a place, not a reading over time; the view draws the contact's mark there each frame it is closed, and its events' dots",
+};

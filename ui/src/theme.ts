@@ -405,7 +405,7 @@ export function colourSpread(levels = SPREAD_LEVELS): string[] {
  *  kind (the server's palette), the cable's tension (the ramp), the
  *  route's grey (a cable drawn by the scene's colours that gives none), or
  *  the viewer's spring colour (a spring that gives none). */
-export type ColourSource = "scene" | "kind" | "tension" | "route" | "viewer" | "moment";
+export type ColourSource = "scene" | "kind" | "tension" | "route" | "viewer" | "moment" | "normal";
 
 /** The colour an element is drawn in and where it came from: `colour`
  *  "#rrggbb", null only for `tension` (a colour a frame, the ramp's). */
@@ -456,6 +456,14 @@ export function jointSpringColour(color: string | null | undefined, run: boolean
   return run ? { colour: null, source: "moment" } : springColour(color, p);
 }
 
+/** A contact's colour (rung Y.8, 1.15.0): a colour a frame on the cords'
+ *  ramp at its normal force (contact.ts), as a joint spring's at its
+ *  moment; the scene gives a contact none, and a scene alone draws no
+ *  contact (no force), so its row shows the ramp either way. */
+export function contactColour(): ColourUse {
+  return { colour: null, source: "normal" };
+}
+
 /** A spring's colour: the scene's when it gives one, the palette's
  *  magenta otherwise. */
 export function springColour(color: string | null | undefined, p: Palette): ColourUse {
@@ -481,6 +489,9 @@ export function colourWords(u: ColourUse): string {
     // its moment (jointspring.ts)
     case "moment":
       return "coloured by its moment";
+    // rung Y.8: a contact's mark on the tension ramp at its normal force
+    case "normal":
+      return "coloured by its normal force";
   }
 }
 

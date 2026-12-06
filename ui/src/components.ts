@@ -65,6 +65,12 @@
 // rows (`LISTED_IN`), a row each with show and hide (jointspring.ts says
 // the row's words).
 //
+// A contact (rung Y.8, 1.15.0) is an element of its own, the spring's
+// peer: `/api/nodes?contacts=1` reports `contacts`, a list of named
+// objects (`[]` in a scene with none), and the column lists it in a
+// Contacts section after the Pins, a row each with show and hide
+// (contact.ts contactWords says the row's words).
+//
 // Plain data, no DOM: main.ts builds each row's elements from it (ground
 // rule 10).
 
@@ -72,14 +78,14 @@ import type { SpringInfo } from "./api";
 import { formatStiffness } from "./spring";
 import type { RunnerInfo } from "./runner";
 import type { TwistInfo } from "./twist";
-import { MARK_STEP, bodyColour, cableColour, couplingColour, jointSpringColour, lineMarkColour, pinColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
+import { MARK_STEP, bodyColour, cableColour, contactColour, couplingColour, jointSpringColour, lineMarkColour, pinColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
 
 /** The kinds the column lists, in its order: the field each comes from in
  *  the server's answers (`/api/run`'s `bodies` and `cables`,
  *  `/api/nodes?springs=1`'s `springs`, `/api/nodes?couplings=1`'s
  *  `couplings` since rung U.7, `/api/nodes?pins=1`'s `pins` since rung W.7,
  *  with its `slots` in the same section: `LISTED_IN`). */
-export const COLUMN_KINDS = ["bodies", "cables", "springs", "couplings", "pins"] as const;
+export const COLUMN_KINDS = ["bodies", "cables", "springs", "couplings", "pins", "contacts"] as const;
 export type ColumnKind = (typeof COLUMN_KINDS)[number];
 
 /** The kinds the answers report that the column lists in another kind's
@@ -136,9 +142,10 @@ export function columnSections(
   couplings: readonly { name: string }[] = [],
   pins: readonly { name: string }[] = [],
   jointSprings: readonly { name: string }[] = [],
+  contacts: readonly { name: string }[] = [],
 ): ColumnSection[] {
   // rung X.7: the joint springs listed in Springs, after the point springs
-  const of: Record<ColumnKind, readonly { name: string }[]> = { bodies: run.bodies, cables: run.cables, springs: [...springs, ...jointSprings], couplings, pins };
+  const of: Record<ColumnKind, readonly { name: string }[]> = { bodies: run.bodies, cables: run.cables, springs: [...springs, ...jointSprings], couplings, pins, contacts };
   return COLUMN_KINDS.map((kind) => ({ kind, title: sectionTitle(kind), names: of[kind].map((e) => e.name) }));
 }
 
@@ -295,6 +302,7 @@ export function columnColours(
   couplings: readonly unknown[] = [],
   pins: readonly unknown[] = [],
   jointSprings: readonly { color?: string | null }[] = [],
+  contacts: readonly unknown[] = [],
 ): Record<ColumnKind, ColourUse[]> {
   return {
     bodies: run.bodies.map((b) => bodyColour(b)),
@@ -306,13 +314,15 @@ export function columnColours(
     couplings: couplings.map(() => couplingColour(p)),
     // rung W.7: the viewer's (a pin has no `color` in the scene)
     pins: pins.map(() => pinColour(p)),
+    // rung Y.8: on the ramp at its normal force (a contact has no `color`)
+    contacts: contacts.map(() => contactColour()),
   };
 }
 
 
 /** The Components pane's heading's title, the couplings listed (rung
  *  U.7; index.html's own since rung U.9, held to it by
- *  components.test.ts) and the pins (rung W.7). */
-export const COMPONENTS_TITLE = "the run's bodies, cables, springs, couplings and pins";
+ *  components.test.ts), the pins (rung W.7) and the contacts (rung Y.8). */
+export const COMPONENTS_TITLE = "the run's bodies, cables, springs, couplings, pins and contacts";
 /** The Components icon's title (main.ts' VIEW_EL). */
-export const COMPONENTS_ICON_TITLE = "Components: bodies, cables, springs, couplings, pins";
+export const COMPONENTS_ICON_TITLE = "Components: bodies, cables, springs, couplings, pins, contacts";

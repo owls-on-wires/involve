@@ -52,6 +52,14 @@ export function pinsLine(total: number, shown: number): string {
   return `Pins: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}`;
 }
 
+/** The card's contacts line (rung Y.8, 1.15.0, the springs' peer):
+ *  "Contacts: 1", with how many are shown when some are hidden; nothing
+ *  for a run with none. */
+export function contactsLine(total: number, shown: number): string {
+  if (total <= 0) return "";
+  return `Contacts: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}`;
+}
+
 /** The card's couplings line (rung U.7, 1.12.0, the springs' peer):
  *  "Couplings: 2" with how many are shown when some are hidden; nothing
  *  for a run with none. */

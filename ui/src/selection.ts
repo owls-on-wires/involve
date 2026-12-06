@@ -43,9 +43,10 @@ import { TAP_PIXELS } from "./keys";
 import { quantityKey, type Quantity } from "./plot";
 import { singularPin } from "./pin";
 import { jointSpringOfEvent } from "./jointspring";
+import { contactOfEvent } from "./contact";
 
 /** The kinds of element that can be selected, in the column's order. */
-export const SELECTION_KINDS = ["body", "cable", "spring", "coupling", "pin", "joint_spring"] as const;
+export const SELECTION_KINDS = ["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact"] as const;
 export type SelectionKind = (typeof SELECTION_KINDS)[number];
 
 /** An element selected: its kind and its index in the run's list of that
@@ -163,8 +164,16 @@ export function kindSection(kind: SelectionKind): { list: string; head: string }
     // rung X.7: a joint spring's row is in Springs, after the point springs'
     case "joint_spring":
       return { list: "springList", head: "secSprings" };
+    // rung Y.8: a contact's row in Contacts, after the Pins
+    case "contact":
+      return { list: "contactList", head: "secContacts" };
   }
 }
+
+/** A contact's index in the plot's contact series (the turns'
+ *  `meta.contacts` order), or null where the series does not name it
+ *  (rung Y.8). */
+export type ContactPlotIndex = (k: number) => number | null;
 
 /** A joint spring's index in the plot's joint spring series (the turns'
  *  `meta.joint_springs` order) and whether its joint is linear (a slide's
@@ -204,6 +213,7 @@ export function plotDefault(
   couplingPlotIndex: CouplingPlotIndex = () => null,
   pinPlotIndex: PinPlotIndex = () => null,
   jointSpringPlotIndex: JointSpringPlotIndex = () => null,
+  contactPlotIndex: ContactPlotIndex = () => null,
 ): Quantity | null {
   if (!sel) return null;
   if (sel.kind === "cable") return { kind: "tension", cable: sel.index };
@@ -226,6 +236,11 @@ export function plotDefault(
     const at = jointSpringPlotIndex(sel.index);
     return at === null ? null : { kind: "joint_spring_moment", spring: at.index, linear: at.linear };
   }
+  // rung Y.8: a contact's normal force, as a spring's force
+  if (sel.kind === "contact") {
+    const at = contactPlotIndex(sel.index);
+    return at === null ? null : { kind: "contact_normal", contact: at };
+  }
   return null;
 }
 
@@ -245,6 +260,7 @@ export function selectionQuantities(
   couplingPlotIndex: CouplingPlotIndex = () => null,
   pinPlotIndex: PinPlotIndex = () => null,
   jointSpringPlotIndex: JointSpringPlotIndex = () => null,
+  contactPlotIndex: ContactPlotIndex = () => null,
 ): string[] {
   if (!sel) return [];
   if (sel.kind === "cable")
@@ -276,6 +292,11 @@ export function selectionQuantities(
     const at = jointSpringPlotIndex(sel.index);
     return at === null ? [] : [quantityKey({ kind: "joint_spring_moment", spring: at.index, linear: at.linear }), quantityKey({ kind: "joint_spring_q", spring: at.index, linear: at.linear })];
   }
+  // rung Y.8: a contact's normal force, friction and gap
+  if (sel.kind === "contact") {
+    const at = contactPlotIndex(sel.index);
+    return at === null ? [] : [quantityKey({ kind: "contact_normal", contact: at }), quantityKey({ kind: "contact_friction", contact: at }), quantityKey({ kind: "contact_gap", contact: at })];
+  }
   return [];
 }
 
@@ -295,9 +316,10 @@ export function plotAfterSelect(
   couplingPlotIndex?: CouplingPlotIndex,
   pinPlotIndex?: PinPlotIndex,
   jointSpringPlotIndex?: JointSpringPlotIndex,
+  contactPlotIndex?: ContactPlotIndex,
 ): { plot: Quantity | null; auto: boolean } {
   if (current !== null && !auto) return { plot: current, auto: false };
-  const d = plotDefault(sel, springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex);
+  const d = plotDefault(sel, springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex);
   if (d && offered(quantityKey(d))) return { plot: d, auto: true };
   return { plot: null, auto: false };
 }
@@ -359,8 +381,13 @@ export function eventSelection(
   couplingNames: readonly string[] = [],
   pinNames: readonly string[] = [],
   jointSpringNames: readonly string[] = [],
+  contactNames: readonly string[] = [],
 ): Selection | null {
   if (!e) return null;
+  // rung Y.8: a contact's event (contact_close, contact_open,
+  // contact_past) by its `contact` value alone (its `where` is body_a)
+  const ct = contactOfEvent(e.values, contactNames);
+  if (ct >= 0) return { kind: "contact", index: ct };
   const named = typeof e.values?.spring === "string" ? e.values.spring : null;
   const k = named === null ? -1 : springNames.indexOf(named);
   if (k >= 0) return { kind: "spring", index: k };

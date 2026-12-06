@@ -45,6 +45,10 @@ export interface ViewMemory {
    *  peer, kept hidden as a spring is).  Optional, written only where one
    *  is hidden, as the pins'. */
   hiddenJointSprings?: string[];
+  /** The contacts hidden, by name (rung Y.8, 1.15.0: the spring's peer,
+   *  kept hidden as a spring is).  Optional, written only where one is
+   *  hidden, as the pins'. */
+  hiddenContacts?: string[];
   /** The camera, world metres: where it is and what it looks at; null
    *  while the camera is as the run's framing left it (a reload frames it
    *  afresh). */
@@ -131,10 +135,11 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   const hk = m.hiddenCouplings === undefined ? undefined : names(m.hiddenCouplings);
   const hp = m.hiddenPins === undefined ? undefined : names(m.hiddenPins);
   const hj = m.hiddenJointSprings === undefined ? undefined : names(m.hiddenJointSprings);
+  const ht = m.hiddenContacts === undefined ? undefined : names(m.hiddenContacts);
   // rung L.3: absent, every body at 1; present and not opacities by name,
   // no memory at all
   const op = m.opacity === undefined ? undefined : opacities(m.opacity);
-  if (hb === null || hc === null || hs === null || hk === null || hp === null || hj === null || op === null || typeof m.orthographic !== "boolean") return null;
+  if (hb === null || hc === null || hs === null || hk === null || hp === null || hj === null || ht === null || op === null || typeof m.orthographic !== "boolean") return null;
   let camera: ViewMemory["camera"] = null;
   if (m.camera !== null) {
     if (typeof m.camera !== "object" || m.camera === undefined) return null;
@@ -151,6 +156,7 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   if (hk !== undefined) out.hiddenCouplings = hk;
   if (hp !== undefined) out.hiddenPins = hp;
   if (hj !== undefined) out.hiddenJointSprings = hj;
+  if (ht !== undefined) out.hiddenContacts = ht;
   if (op !== undefined) out.opacity = op;
   return out;
 }

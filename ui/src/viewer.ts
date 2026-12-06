@@ -59,6 +59,7 @@ import { couplingShape, meshPoint, pitchRadii, sideAt, type CouplingInfo, type C
 import { pinAt, pinSize, pointBAt, slotLine, type PinInfo } from "./pin";
 import { screwHelix, screwRadius, screwSpoke, screwTurns, type ScrewInfo } from "./screw";
 import { jointCoil, jointCoilSize, type JointSpringInfo } from "./jointspring";
+import { CONTACT_MARK_SCENE_FRACTION, CONTACT_MIN_PX, forceShare, guideOutline, markRadius, type ContactInfo } from "./contact";
 import { COLLAR_RADII, COLLAR_WIDTH_RADII, collarMesh, nearestVertices, segmentChords, sleeveFrames, type RunnerInfo } from "./runner";
 import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
 import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
@@ -185,6 +186,14 @@ export const PIN_MIN_PX = 4;
  *  measured on the pin's (theme.ts cordMarks), as a selected spring's
  *  sleeve is; a slot's line drawn again COUPLING_MARK_WIDTHS as wide. */
 export const PIN_MARK_RADII = 1.8;
+/** The selected contact's mark: a see-through disc this many times its
+ *  mark's radius about it, over everything, in the selection's colour
+ *  measured on its mark's (rung Y.8, the pin's PIN_MARK_RADII rule). */
+export const CONTACT_MARK_RADII = 1.8;
+/** A patch's outline (contact.ts guideOutline) draws an extent the server
+ *  gives unbounded this share of the scene's size long (rung Y.8): long
+ *  enough to read as a surface, short enough not to frame the view. */
+export const CONTACT_REACH_SCENE_FRACTION = 0.05;
 const RULER_DOT_PX = 4;
 const MARK_ORDER = 10;
 /** The twisted tubes' wall and fibres (rung J.7): drawn after the cords
@@ -457,6 +466,25 @@ export class Viewer {
   private screwNow: ({ helix: V3[]; spoke: [V3, V3] } | null)[] = [];
   private screwLines: LineSegments2 | null = null;
   private screwMarkLines: LineSegments2 | null = null;
+  // rung Y.8 (1.15.0): the scene's contacts (/api/nodes?contacts=1,
+  // contact.ts), each a mark at its contact point (the run's, a world
+  // point) while it is closed, its size and colour its normal force (a
+  // unit sphere in a group scaled to its radius, the sphere held to its
+  // least size on screen); its two patches' outlines in their bodies'
+  // frames (laid once), placed by the bodies' poses while it is hovered or
+  // selected; at the frame shown each one's mark (null: open, hidden or
+  // not known)
+  private ctInfo: ContactInfo[] = [];
+  private ctShape: { a: V3[][]; b: V3[][] }[] = [];
+  private ctNow: ({ point: V3; radius: number; colour: string; normal: number } | null)[] = [];
+  private ctVisible: boolean[] = [];
+  private ctMarked: number | null = null;
+  private ctChosen: number | null = null;
+  private ctMarks: { group: THREE.Group; mesh: THREE.Mesh }[] = [];
+  private ctMarkMesh: { group: THREE.Group; mesh: THREE.Mesh } | null = null;
+  private ctLines: LineSegments2 | null = null;
+  private ctPeaks: (() => readonly number[]) | null = null;
+  private ctSeriesNames: readonly string[] | null = null;
   private jsInfo: JointSpringInfo[] = [];
   private jsShape: Float32Array[] = [];
   private jsNow: ({ coil: V3[]; centre: V3; colour: string } | null)[] = [];
@@ -1131,6 +1159,15 @@ export class Viewer {
     this.couplingMarked = null;
     this.couplingChosen = null;
     this.dropPinDrawn();
+    this.dropContactDrawn();
+    this.ctInfo = [];
+    this.ctShape = [];
+    this.ctNow = [];
+    this.ctVisible = [];
+    this.ctMarked = null;
+    this.ctChosen = null;
+    this.ctSeriesNames = null;
+    this.ctPeaks = null;
     this.pinInfo = [];
     this.pinSlot = [];
     this.pinNow = [];
@@ -1268,6 +1305,8 @@ export class Viewer {
     // a pin's size and a slot's length are the viewer's share of it too
     // (rung W.7, pin.ts pinSize, slotLine)
     if (this.pinInfo.length) this.shapePins();
+    // and a contact's mark and its patches' reach (rung Y.8)
+    if (this.ctInfo.length) this.shapeContacts();
     // and a screw's helix length and a joint spring's coil (rung X.7)
     if (this.screwInfo.length) this.shapeScrews();
     if (this.jsInfo.length) this.shapeJointSprings();
@@ -1584,6 +1623,8 @@ export class Viewer {
     this.layCables(this.current);
     // the pins in the theme's colour, their mark measured on it (rung W.7)
     if (this.pinInfo.length) this.shapePins();
+    // the contacts on the theme's ramp (rung Y.8)
+    if (this.ctInfo.length) this.shapeContacts();
     // the screws and joint springs in the theme's marks and ramp (rung X.7)
     if (this.screwInfo.length) this.layScrews(this.current);
     if (this.jsInfo.length) this.layJointSprings(this.current);
@@ -1886,6 +1927,8 @@ export class Viewer {
     if (this.couplingInfo.length) this.layCouplings(this.current);
     // a pin or slot on it (rung W.7)
     if (this.pinInfo.length) this.layPins(this.current);
+    // a contact on it (rung Y.8)
+    if (this.ctInfo.length) this.layContacts(this.current);
     // its screw's pitch line, its joint spring's coil (rung X.7)
     if (this.screwInfo.length) this.layScrews(this.current);
     if (this.jsInfo.length) this.layJointSprings(this.current);
@@ -2155,6 +2198,8 @@ export class Viewer {
     this.layCouplings(f);
     // and the pins and slots (rung W.7)
     this.layPins(f);
+    // and the contacts (rung Y.8)
+    this.layContacts(f);
     // and the screws and joint springs (rung X.7)
     this.layScrews(f);
     this.layJointSprings(f);
@@ -2884,6 +2929,302 @@ export class Viewer {
         v.set(p[0], p[1], p[2]).applyMatrix4(this.world.matrixWorld).project(this.drawCamera);
         return v.z >= -1 && v.z <= 1 ? { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } : null;
       });
+  }
+
+  // ---- the contacts (rung Y.8, 1.15.0; contact.ts) --------------------------------
+
+  /** The scene's contacts to draw (`/api/nodes?contacts=1`, contact.ts
+   *  contactsOf), and each one's largest normal force over the frames
+   *  loaded (the store's `contactPeaks`; null: a scene alone).  Nothing is
+   *  framed again: they join the view as drawn. */
+  setContacts(list: ContactInfo[], peaks: (() => readonly number[]) | null): void {
+    this.dropContactDrawn();
+    this.ctInfo = list;
+    this.ctPeaks = peaks;
+    this.ctVisible = list.map(() => true);
+    this.ctMarked = null;
+    this.ctChosen = null;
+    this.shapeContacts();
+  }
+
+  /** The contacts' names in the run's series (the store's, its first
+   *  answer's meta.contacts; null: not known yet): each mark laid again at
+   *  the frame shown, its scale grown with the frames come in. */
+  setContactSeries(names: readonly string[] | null): void {
+    this.ctSeriesNames = names;
+    if (this.ctInfo.length) this.layContacts(this.current);
+  }
+
+  /** A contact's index in the run's series (its name in the store's
+   *  contactNames, which the server holds to the scene's: PROTOCOL.md), -1
+   *  where the names are not known or do not name it. */
+  private ctSeries(k: number): number {
+    return this.ctSeriesNames?.indexOf(this.ctInfo[k]?.name ?? "") ?? -1;
+  }
+
+  /** Each contact's mark (a unit sphere, over the bodies) and its patches'
+   *  outlines in their bodies' frames (contact.ts guideOutline), then laid
+   *  at the frame. */
+  private shapeContacts(): void {
+    this.dropContactDrawn();
+    const reach = CONTACT_REACH_SCENE_FRACTION * (this.size > 0 ? this.size : 1);
+    this.ctShape = this.ctInfo.map((c) => ({ a: c.guide_a ? guideOutline(c.guide_a, reach) : [], b: c.guide_b ? guideOutline(c.guide_b, reach) : [] }));
+    const mark = (colour: string, opacity: number, order: number, px: number): { group: THREE.Group; mesh: THREE.Mesh } => {
+      // drawn over the bodies (no depth test): a contact point lies on two
+      // bodies' surfaces, where a depth-tested mark is half hidden (the
+      // pin's reason)
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: colour, depthTest: false, depthWrite: false, transparent: true, opacity }));
+      mesh.renderOrder = order;
+      mesh.frustumCulled = false;
+      mesh.userData.mark = true;
+      const group = new THREE.Group();
+      group.visible = false;
+      group.add(mesh);
+      this.sizeOnScreen(mesh, CONTACT_MARK_SCENE_FRACTION * this.size, px, false);
+      this.world.add(group);
+      return { group, mesh };
+    };
+    this.ctMarks = this.ctInfo.map(() => mark(this.palette.ramp[0] ?? "#ffffff", 1, MARK_ORDER - 1, CONTACT_MIN_PX));
+    const sel = cordMarks(this.palette, this.palette.ramp[this.palette.ramp.length - 1] ?? "#ffffff", "tube").selection;
+    this.ctMarkMesh = mark(sel.colour, sel.opacity, MARK_ORDER, CONTACT_MIN_PX * CONTACT_MARK_RADII);
+    this.ctMarkMesh.mesh.userData.chosenAs = sel.chosen;
+    this.layContacts(this.current);
+  }
+
+  private dropContactDrawn(): void {
+    for (const m of [...this.ctMarks, this.ctMarkMesh]) {
+      if (!m) continue;
+      this.world.remove(m.group);
+      this.sized.delete(m.mesh);
+      m.mesh.geometry.dispose();
+      (m.mesh.material as THREE.Material).dispose();
+    }
+    this.ctMarks = [];
+    this.ctMarkMesh = null;
+    this.dropContactLines();
+  }
+
+  private dropContactLines(): void {
+    if (this.ctLines) {
+      this.world.remove(this.ctLines);
+      this.ctLines.geometry.dispose();
+      this.ctLines.material.dispose();
+    }
+    this.ctLines = null;
+  }
+
+  /** A mark onto a place: its centre and its radius (m); the sphere's
+   *  least size on screen held by updateSized against that radius. */
+  private placeContactMark(m: { group: THREE.Group; mesh: THREE.Mesh }, point: V3, radius: number): void {
+    m.group.position.set(...point);
+    m.group.scale.setScalar(radius);
+    m.mesh.userData.r = radius;
+    m.group.visible = true;
+    m.group.updateMatrixWorld(true);
+  }
+
+  /** Every contact at a frame (null: a scene alone, none drawn): a closed
+   *  one's mark at its point (the run's), its radius and colour its normal
+   *  force over its largest (contact.ts markRadius, the ramp's colour at
+   *  the same share), hidden by its row or with either of its bodies (a
+   *  spring's ends' rule); the hovered one in its mark colour; the
+   *  selected one's mark; the hovered and the selected one's two patches
+   *  outlined, placed by their bodies' poses; then the event's dot on
+   *  one. */
+  private layContacts(f: Frame | null): void {
+    if (!this.ctInfo.length) return;
+    const hidden = (i: number | null): boolean => i === null || this.bodies[i]?.visible === false;
+    this.ctNow = this.ctInfo.map((c, k) => {
+      if (this.ctVisible[k] === false || hidden(c.body_a_index) || hidden(c.body_b_index)) return null;
+      const i = this.ctSeries(k);
+      const fc = f?.contacts;
+      if (!fc || i < 0) return null;
+      const normal = fc.normal[i];
+      const point = fc.point[i];
+      const peak = this.ctPeaks?.()[i];
+      const r = markRadius(this.size, normal, peak);
+      if (r === null || !point || !point.every(Number.isFinite)) return null;
+      const share = forceShare(normal, peak) ?? 1;
+      const rgb = new TensionScale(1, this.palette.ramp, this.palette.slack).colour(share);
+      return { point, radius: r, colour: "#" + new THREE.Color(rgb[0], rgb[1], rgb[2]).getHexString(), normal: normal! };
+    });
+    this.ctMarks.forEach((m, k) => {
+      const at = this.ctNow[k];
+      if (!at) {
+        m.group.visible = false;
+        return;
+      }
+      (m.mesh.material as THREE.MeshBasicMaterial).color.set(k === this.ctMarked ? springMarkColour(this.palette, at.colour) : at.colour);
+      this.placeContactMark(m, at.point, at.radius);
+    });
+    const chosen = this.ctChosen === null ? null : (this.ctNow[this.ctChosen] ?? null);
+    if (this.ctMarkMesh) {
+      if (chosen) {
+        const sel = cordMarks(this.palette, chosen.colour, "tube").selection;
+        (this.ctMarkMesh.mesh.material as THREE.MeshBasicMaterial).color.set(sel.colour);
+        this.ctMarkMesh.mesh.userData.chosenAs = sel.chosen;
+        this.placeContactMark(this.ctMarkMesh, chosen.point, CONTACT_MARK_RADII * chosen.radius);
+      } else this.ctMarkMesh.group.visible = false;
+    }
+    // the outlines of the hovered and the selected contact's patches (open
+    // or closed: the pair is the scene's), one screen-space line
+    this.dropContactLines();
+    const pos: number[] = [];
+    const col: number[] = [];
+    const rgbOf = (c: string): RGB => new THREE.Color(c).toArray([0, 0, 0]) as RGB;
+    const outlined = [...new Set([this.ctMarked, this.ctChosen].filter((k): k is number => k !== null))];
+    for (const k of outlined) {
+      const c = this.ctInfo[k];
+      const sh = this.ctShape[k];
+      if (!c || !sh || this.ctVisible[k] === false) continue;
+      const base = this.ctNow[k]?.colour ?? this.palette.ramp[this.palette.ramp.length - 1] ?? "#ffffff";
+      const rgb = rgbOf(k === this.ctChosen ? cordMarks(this.palette, base, "hairline").selection.colour : springMarkColour(this.palette, base));
+      for (const [lines, bi] of [
+        [sh.a, c.body_a_index],
+        [sh.b, c.body_b_index],
+      ] as const) {
+        if (hidden(bi)) continue;
+        const p = this.poseAt(f, bi!);
+        if (!p) continue;
+        for (const line of lines)
+          for (let j = 1; j < line.length; j++) {
+            pos.push(...endAt(line[j - 1]!, p), ...endAt(line[j]!, p));
+            col.push(...rgb, ...rgb);
+          }
+      }
+    }
+    if (pos.length) this.ctLines = this.couplingLine(pos, COUPLING_PX, col);
+    this.updateSized();
+    this.applyCordClip();
+    if (this.eventMark?.contact !== undefined) this.layEventMark();
+    this.needsRender = true;
+  }
+
+  /** Contact `k` shown or hidden (its row's box in the column). */
+  setContactVisible(k: number, on: boolean): void {
+    if (k < 0 || k >= this.ctInfo.length) return;
+    this.ctVisible[k] = on;
+    this.layContacts(this.current);
+  }
+
+  /** Each contact shown or hidden, for the tests and the memory. */
+  get contactVisible(): readonly boolean[] {
+    return this.ctVisible;
+  }
+
+  /** Contact `k` marked as hovered (its row pointed at, or its mark under
+   *  the pointer in the view), or none: its mark in its mark colour, its
+   *  patches outlined. */
+  setContactMark(k: number | null): void {
+    if (k === this.ctMarked) return;
+    this.ctMarked = k;
+    this.layContacts(this.current);
+  }
+
+  /** The contact marked as hovered, for the tests. */
+  get contactMark(): number | null {
+    return this.ctMarked;
+  }
+
+  /** The contact selected (selection.ts; null: none): a see-through disc
+   *  about its mark in the selection's colour, and its patches outlined. */
+  setChosenContact(k: number | null): void {
+    if (k === this.ctChosen) return;
+    this.ctChosen = k;
+    this.layContacts(this.current);
+  }
+
+  /** A contact's mark's drawn radius now (m): its radius at the frame
+   *  times its sphere's scale (the least size on screen applied). */
+  private contactDrawnRadius(k: number): number {
+    const at = this.ctNow[k];
+    const m = this.ctMarks[k];
+    return at && m ? at.radius * (m.mesh.scale.x || 1) : 0;
+  }
+
+  /** The contact whose mark is nearest the pointer on screen, within the
+   *  pick's reach (HOVER_PIXELS) of its drawn disc; of those the pointer
+   *  is on as drawn, the one in front.  Its bodies are its ends, as a
+   *  spring's are, for pickWinner; it is picked in front of everything, as
+   *  drawn (COUPLING_PICK_DEPTH, `front`). */
+  pickContact(clientX: number, clientY: number): { contact: number; depth: number; front: number; radius: number; offPx: number; radiusPx: number; ends: number[] } | null {
+    if (!this.ctNow.some((a) => a !== null)) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const cam = this.drawCamera;
+    cam.updateMatrixWorld();
+    this.world.updateMatrixWorld(true);
+    const m = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(this.world.matrixWorld);
+    const dv = new THREE.Matrix4().multiplyMatrices(cam.matrixWorldInverse, this.world.matrixWorld).elements;
+    const P: [number, number] = [clientX - rect.left, clientY - rect.top];
+    const cands: { k: number; offPx: number; radiusPx: number; depth: number }[] = [];
+    this.ctNow.forEach((at, k) => {
+      if (!at) return;
+      const v = new THREE.Vector4(at.point[0], at.point[1], at.point[2], 1).applyMatrix4(m);
+      if (v.w <= 0) return;
+      const sx = ((v.x / v.w + 1) / 2) * rect.width;
+      const sy = ((1 - v.y / v.w) / 2) * rect.height;
+      const depth = -(dv[2]! * at.point[0] + dv[6]! * at.point[1] + dv[10]! * at.point[2] + dv[14]!);
+      const rpx = (this.contactDrawnRadius(k) * (this.root.scale.x || 1)) / this.pixelAtDepth(Math.max(depth, 0));
+      const d = Math.hypot(sx - P[0], sy - P[1]);
+      if (d <= rpx + HOVER_PIXELS) cands.push({ k, offPx: Math.max(0, d - rpx), radiusPx: rpx, depth });
+    });
+    if (!cands.length) return null;
+    const chosen = cands[chooseSegment(cands).index]!;
+    const c = this.ctInfo[chosen.k]!;
+    const ends = [c.body_a_index, c.body_b_index].filter((i): i is number => i !== null);
+    return { contact: chosen.k, depth: chosen.depth, front: COUPLING_PICK_DEPTH, radius: chosen.radiusPx * this.pixelAtDepth(Math.max(chosen.depth, 0)), offPx: chosen.offPx, radiusPx: chosen.radiusPx, ends };
+  }
+
+  /** For the tests (rung Y.8): each contact as drawn at the frame shown:
+   *  its name, its mark's centre (the world, m; null: not drawn), its
+   *  radius at the frame (m, before the least size on screen) and as
+   *  drawn, its colour, the normal force it was drawn for; the outlines'
+   *  segment count and points (the world); and the selected one's mark. */
+  contactsDrawn(): {
+    contacts: { name: string; centre: V3 | null; radius: number | null; drawnRadius: number; colour: string | null; normal: number | null }[];
+    outline: { segments: number; points: V3[] };
+    mark: { index: number; colour: string; opacity: number; radius: number; chosen: string; centre: V3 } | null;
+  } {
+    const mk = this.ctMarkMesh;
+    const chosen = this.ctChosen === null ? null : this.ctNow[this.ctChosen];
+    const pts: V3[] = [];
+    const arr = this.ctLines?.geometry.attributes.instanceStart?.array;
+    if (arr) for (let j = 0; j + 2 < arr.length; j += 3) pts.push([arr[j]!, arr[j + 1]!, arr[j + 2]!]);
+    return {
+      contacts: this.ctInfo.map((c, k) => {
+        const at = this.ctNow[k] ?? null;
+        return {
+          name: c.name,
+          centre: at ? at.point : null,
+          radius: at ? at.radius : null,
+          drawnRadius: this.contactDrawnRadius(k),
+          colour: at ? "#" + (this.ctMarks[k]!.mesh.material as THREE.MeshBasicMaterial).color.getHexString() : null,
+          normal: at ? at.normal : null,
+        };
+      }),
+      outline: { segments: pts.length / 2, points: pts },
+      mark:
+        mk && mk.group.visible && chosen && this.ctChosen !== null
+          ? { index: this.ctChosen, colour: "#" + (mk.mesh.material as THREE.MeshBasicMaterial).color.getHexString(), opacity: (mk.mesh.material as THREE.MeshBasicMaterial).opacity, radius: CONTACT_MARK_RADII * chosen.radius * mk.mesh.scale.x, chosen: mk.mesh.userData.chosenAs as string, centre: chosen.point }
+          : null,
+    };
+  }
+
+  /** Contact `k`'s mark's centre and its edge on screen (the popup's
+   *  anchor, rung L.4's form): its centre and four points round it, null
+   *  where behind the camera; none where it is not drawn. */
+  contactAnchorPoints(k: number): ({ x: number; y: number } | null)[] {
+    const at = this.ctNow[k];
+    if (!at) return [];
+    this.world.updateMatrixWorld(true);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector3();
+    const d = this.contactDrawnRadius(k);
+    const pts: V3[] = [at.point, [at.point[0] + d, at.point[1], at.point[2]], [at.point[0] - d, at.point[1], at.point[2]], [at.point[0], at.point[1] + d, at.point[2]], [at.point[0], at.point[1] - d, at.point[2]]];
+    return pts.map((p) => {
+      v.set(p[0], p[1], p[2]).applyMatrix4(this.world.matrixWorld).project(this.drawCamera);
+      return v.z >= -1 && v.z <= 1 ? { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } : null;
+    });
   }
 
   // ---- the pins and slots (rung W.7, 1.13.0; pin.ts) ------------------------------
@@ -4222,6 +4563,21 @@ export class Viewer {
     // pin's joined point at the frame shown, measured on the pin's colour
     // a joint spring's travel (spring_travel, rung X.7): the dot at its
     // coil's centre at the frame shown, measured on its colour now
+    // a contact's event (contact_close, contact_open, contact_past, rung
+    // Y.8): the dot at its contact point at the frame shown (the run's, open
+    // or closed), measured on its mark's colour (the ramp's peak where it is
+    // not drawn)
+    if (m?.contact !== undefined) {
+      const k = m.contact;
+      const i = this.ctSeries(k);
+      const p = i >= 0 ? this.current?.contacts?.point[i] : undefined;
+      if (!p || !p.every(Number.isFinite)) return;
+      const ev = cordMarks(this.palette, this.ctNow[k]?.colour ?? this.palette.ramp[this.palette.ramp.length - 1] ?? "#ffffff", "tube").eventDot;
+      const dot = this.dot(p, ev.colour, MARK_DOT_PX);
+      dot.userData.chosenAs = ev.chosen;
+      this.eventDrawn.push(dot);
+      return;
+    }
     if (m?.jointSpring !== undefined) {
       const at = this.jsNow[m.jointSpring];
       if (!at) return;

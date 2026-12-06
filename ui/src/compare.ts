@@ -51,6 +51,12 @@ export function compareLines(b: JointBody, now: Readout, pinned: Readout, at: st
     const p = pinned.stops.find((x) => x.name === s.name);
     lines.push(`stop ${s.name}: ${both(s.force, p?.force ?? null, formatNewtons, scales.force)}`);
   }
+  // rung Y.8 (ruling 2 (a)): each contact on the body as a stop is, its
+  // normal force both ways and the difference
+  for (const c of now.contacts ?? []) {
+    const p = pinned.contacts?.find((x) => x.name === c.name);
+    lines.push(`contact ${c.name}: ${both(c.force, p?.force ?? null, formatNewtons, scales.force)}`);
+  }
   return lines.length ? [`pinned ${at}:`, ...lines] : [];
 }
 

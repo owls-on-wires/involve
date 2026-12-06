@@ -59,7 +59,7 @@
          M.1, so the views keep their names in the tests and the record. -->
     <nav id="activity" role="toolbar" aria-orientation="vertical" aria-label="Views">
       <button id="filesToggle" class="act" data-view="files" aria-label="Files" title="Files" aria-pressed="false" aria-controls="column"><svg class="act-icon" aria-hidden="true"><use href="#i-files"/></svg></button>
-      <button id="componentsToggle" class="act" data-view="bodies" aria-label="Components" title="Components: bodies, cables, springs, couplings, pins" aria-pressed="false" aria-controls="column"><svg class="act-icon" aria-hidden="true"><use href="#i-bodies"/></svg></button>
+      <button id="componentsToggle" class="act" data-view="bodies" aria-label="Components" title="Components: bodies, cables, springs, couplings, pins, contacts" aria-pressed="false" aria-controls="column"><svg class="act-icon" aria-hidden="true"><use href="#i-bodies"/></svg></button>
       <button id="controlsToggle" class="act" data-view="controls" aria-label="View" title="View: camera, section, display, events" aria-pressed="false" aria-controls="column"><svg class="act-icon" aria-hidden="true"><use href="#i-view"/></svg><span id="eventBadge" class="badge" aria-hidden="true" hidden></span></button>
       <span class="act-spacer"></span>
       <button id="settingsOpen" class="act" data-view="settings" aria-label="Settings" title="Settings: theme, typeface, units, the controls' defaults" aria-pressed="false" aria-controls="column"><svg class="act-icon" aria-hidden="true"><use href="#i-settings"/></svg></button>
@@ -91,7 +91,7 @@
       </section>
 
       <section id="paneBodies" class="pane" aria-labelledby="componentsTitle" hidden>
-        <div class="pane-title"><h2 id="componentsTitle" title="the run's bodies, cables, springs, couplings and pins">Components</h2></div>
+        <div class="pane-title"><h2 id="componentsTitle" title="the run's bodies, cables, springs, couplings, pins and contacts">Components</h2></div>
         <div id="components" class="pane-scroll" role="region" aria-label="Components">
           <div id="componentsBody">
             <div class="section">
@@ -122,6 +122,13 @@
             <div class="section">
               <h3 class="section-title"><button id="secPins" class="section-head" aria-expanded="true" aria-controls="pinList"><svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Pins</span><span id="pinCount" class="section-count"></span></button></h3>
               <div id="pinList" class="section-body"></div>
+            </div>
+            <!-- rung Y.8 (1.15.0): the contacts after the pins, the
+                 spring's peer, a row each with show and hide
+                 (components.ts, contact.ts) -->
+            <div class="section">
+              <h3 class="section-title"><button id="secContacts" class="section-head" aria-expanded="true" aria-controls="contactList"><svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Contacts</span><span id="contactCount" class="section-count"></span></button></h3>
+              <div id="contactList" class="section-body"></div>
             </div>
           </div>
           <div class="scroll-more" aria-hidden="true" hidden><svg class="icon"><use href="#i-chevron"/></svg>more below</div>

@@ -59,6 +59,7 @@ import { decodeCouplings, type FrameCouplings } from "./coupling";
 import { decodePins, type FramePins, type PinSeries } from "./pin";
 import { decodeScrewParts, type FrameJointSprings, type FrameScrews } from "./screw";
 import { momentPeaks } from "./jointspring";
+import { decodeContacts, normalPeaks, type FrameContacts } from "./contact";
 import type { PlotFrame } from "./plot";
 import { failureStatus, retryDelay, retryable, turnsWithoutJoints } from "./retry";
 
@@ -169,6 +170,19 @@ export class FrameStore {
    *  its coil's colour scale. */
   jointSpringPeaks: number[] = [];
 
+  /** Rung Y.8 (1.15.0): the run's contacts as `/api/turns?contacts=1`
+   *  names them (the first answer's meta.contacts), or null: not known yet,
+   *  none asked, or refused.  Their own request each chunk, as the pins';
+   *  a refusal costs their numbers alone (`contactsError`, never asked
+   *  again): no mark is drawn without a force. */
+  contactNames: string[] | null = null;
+  contactsError: string | null = null;
+  private askContacts: boolean;
+  /** Each contact's largest normal force over the frames loaded (the
+   *  run's once it is complete: contact.ts normalPeaks), the top of its
+   *  mark's scale. */
+  contactPeaks: number[] = [];
+
   constructor(
     readonly runId: string,
     readonly total: number,
@@ -181,6 +195,7 @@ export class FrameStore {
     couplings = false,
     pins = false,
     screws = false,
+    contacts = false,
   ) {
     this.frames = new Array<Frame | undefined>(total);
     this.springFrames = new Array<FrameSprings | undefined>(total);
@@ -190,6 +205,7 @@ export class FrameStore {
     this.askCouplings = couplings;
     this.askPins = pins;
     this.askScrews = screws;
+    this.askContacts = contacts;
     this.nChunks = Math.ceil(total / chunkFrames);
     this.chunkState = new Uint8Array(this.nChunks);
     const c0 = Math.min(Math.floor(startAt / chunkFrames), Math.max(this.nChunks - 1, 0));
@@ -243,6 +259,7 @@ export class FrameStore {
     couplings: FrameCouplings[] | null = null,
     pins: FramePins[] | null = null,
     screws: { screws: FrameScrews[] | null; jointSprings: FrameJointSprings[] | null } | null = null,
+    contacts: FrameContacts[] | null = null,
   ): void {
     const { header, frames } = decodeChunk(buf);
     frames.forEach((f, k) => {
@@ -255,6 +272,7 @@ export class FrameStore {
       if (pins?.[k]) f.pins = pins[k];
       if (screws?.screws?.[k]) f.screws = screws.screws[k];
       if (screws?.jointSprings?.[k]) f.jointSprings = screws.jointSprings[k];
+      if (contacts?.[k]) f.contacts = contacts[k];
       if (i < this.total && this.frames[i] === undefined) {
         this.frames[i] = f;
         if (springs?.[k]) this.springFrames[i] = springs[k];
@@ -267,6 +285,11 @@ export class FrameStore {
       const n = screws.jointSprings[0]!.moment.length;
       const now = momentPeaks(n, screws.jointSprings);
       this.jointSpringPeaks = now.map((m, k) => Math.max(m, this.jointSpringPeaks[k] ?? 0));
+    }
+    // the contacts' marks' scale likewise (rung Y.8)
+    if (contacts?.length) {
+      const now = normalPeaks(contacts[0]!.normal.length, contacts);
+      this.contactPeaks = now.map((m, k) => Math.max(m, this.contactPeaks[k] ?? 0));
     }
   }
 
@@ -433,6 +456,26 @@ export class FrameStore {
     );
   }
 
+  /** One chunk's contacts (rung Y.8), or null: none asked, or refused
+   *  (`contactsError`); a failure worth asking again fails the chunk. */
+  private contactsOf(start: number, count: number): Promise<FrameContacts[] | null> {
+    if (!this.askContacts) return Promise.resolve(null);
+    return getJson(turnsUrl(this.runId, start, count, false, false, false, false, false, false, false, true), this.abort.signal).then(
+      (j) => {
+        const c = decodeContacts(j);
+        if (c && !this.contactNames) this.contactNames = c.names;
+        return c?.frames ?? null;
+      },
+      (e: unknown) => {
+        if (this.abort.signal.aborted || retryable(failureStatus(e))) throw e;
+        this.askContacts = false;
+        this.contactsError ??= e instanceof Error ? e.message : String(e);
+        console.warn(`contacts refused, their series not read: ${this.contactsError}`);
+        return null;
+      },
+    );
+  }
+
   /** One chunk's couplings (rung U.7), or null: none asked, or refused
    *  (`couplingsError`); a failure worth asking again fails the chunk. */
   private couplingsOf(start: number, count: number): Promise<FrameCouplings[] | null> {
@@ -477,9 +520,9 @@ export class FrameStore {
               return null;
             })
         : Promise.resolve(null);
-      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count), this.couplingsOf(start, count), this.pinsOf(start, count), this.screwsOf(start, count)])
-        .then(([buf, tt, tw, cp, pn, sc]) => {
-          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null, cp, pn, sc);
+      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count), this.couplingsOf(start, count), this.pinsOf(start, count), this.screwsOf(start, count), this.contactsOf(start, count)])
+        .then(([buf, tt, tw, cp, pn, sc, ct]) => {
+          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null, cp, pn, sc, ct);
           this.chunkState[c] = 2;
           this.failed.delete(c);
           if (this.failing.delete(c) && this.failing.size === 0) this.error = null;

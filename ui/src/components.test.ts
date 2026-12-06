@@ -288,7 +288,7 @@ describe("the couplings, a section after Springs (rung U.7)", () => {
 
   it("is a section after Springs, titled by its key, a row a coupling in the server's order", () => {
     const sections = columnSections(trainRun, [], couplings);
-    expect(COLUMN_KINDS).toEqual(["bodies", "cables", "springs", "couplings", "pins"]);
+    expect(COLUMN_KINDS).toEqual(["bodies", "cables", "springs", "couplings", "pins", "contacts"]);
     const titles = sections.map((s) => s.title);
     expect(titles.indexOf("Couplings")).toBe(titles.indexOf("Springs") + 1);
     expect(sections.find((s) => s.kind === "couplings")!.names).toEqual(couplings.map((c) => c.name));
@@ -444,5 +444,61 @@ describe("a screw, carried by its body, and a joint spring, a row in Springs (ru
       const alone = columnColours({ bodies: [], cables: [] }, [], "tension", true, p, [], [], [{ color: null }, { color: "#AABBCC" }]);
       expect(alone.springs).toEqual([{ colour: p.spring, source: "viewer" }, { colour: "#aabbcc", source: "scene" }]);
     }
+  });
+});
+
+// Rung Y.8 (1.15.0): a contact is an element of its own, the spring's
+// peer: `/api/nodes?contacts=1` reports `contacts` (`[]` in a scene with
+// none), and the column lists it in a Contacts section after the Pins, a
+// row each, coloured by its normal force on the cords' ramp.  The contact
+// is the ladder's latch's (tests/ladders/contact_latch, read from there);
+// e2e/components.spec.ts holds the same against the server's own answer.
+describe("the contacts, a section after the Pins (rung Y.8)", () => {
+  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "contact_latch", "scene.json"), "utf8"));
+  const contacts = (scene.scenario.contacts as { name: string }[]).map((c) => ({ name: c.name }));
+  const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: (scene.tendons.cables as { name: string }[]).map((c) => ({ name: c.name })) };
+  const answers = [run, { cables: [], contacts }];
+
+  it("the derivation finds the kind and the column lists it: no kind unlisted", () => {
+    const kinds = elementKinds(answers);
+    expect(kinds.get("contacts")).toEqual(["nose_on_tooth"]);
+    expect(unlisted(kinds, carriers(answers))).toEqual([]);
+    expect(listedIn("contacts")).toBeNull();
+    expect(carriedBy("contacts")).toBeNull();
+    // a scene with none still reports the kind, an empty section
+    expect(unlisted(elementKinds([run, { cables: [], contacts: [] }]))).toEqual([]);
+  });
+
+  it("is a section after the Pins, a row a contact in the server's order", () => {
+    const sections = columnSections(run, [], [], [], [], contacts);
+    const titles = sections.map((s) => s.title);
+    expect(titles.indexOf("Contacts")).toBe(titles.indexOf("Pins") + 1);
+    expect(sections.find((s) => s.kind === "contacts")!.names).toEqual(["nose_on_tooth"]);
+    expect(columnSections(run, []).find((s) => s.kind === "contacts")!.names).toEqual([]);
+  });
+
+  it("colours each row by its normal force (the ramp's, as a cord's tension), its words saying so", () => {
+    for (const p of Object.values(PALETTES)) {
+      const c = columnColours({ bodies: [], cables: [] }, [], "tension", false, p, [], [], [], contacts);
+      expect(c.contacts).toEqual([{ colour: null, source: "normal" }]);
+    }
+  });
+});
+
+describe("index.html's Contacts section", () => {
+  const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8");
+  const section = (id: string, list: string) =>
+    new RegExp(`<div class="section">\\s*<h3 class="section-title"><button id="${id}"[\\s\\S]*?<div id="${list}" class="section-body"><\\/div>\\s*<\\/div>`).exec(html);
+  it("is index.html's Springs section, its ids and title the contacts', after the Pins'", () => {
+    const springs = section("secSprings", "springList");
+    const pins = section("secPins", "pinList");
+    const sec = section("secContacts", "contactList");
+    expect(sec, "index.html's Contacts section found").not.toBeNull();
+    const as = springs![0].replaceAll("secSprings", "secContacts").replaceAll("springList", "contactList").replaceAll("springCount", "contactCount").replace("<span>Springs</span>", "<span>Contacts</span>");
+    expect(sec![0]).toBe(as);
+    expect(sec!.index).toBeGreaterThan(pins!.index);
+    expect(html.match(/id="contactList"/g)).toHaveLength(1);
+    expect(COMPONENTS_TITLE).toContain("contacts");
+    expect(COMPONENTS_ICON_TITLE).toContain("contacts");
   });
 });

@@ -383,6 +383,10 @@ export interface Readout {
    *  2's finding 7: "drive: 0 N now, 0 N pinned" under "drive: none"). */
   driven: boolean;
   stops: { name: string; force: number }[];
+  /** The contacts on the body with their normal forces (rung Y.8, 1.15.0:
+   *  ruling 2 (a), a contact read and compared as a stop is; contact.ts
+   *  bodyContacts), none where the run has none or a scene alone. */
+  contacts: { name: string; force: number }[];
 }
 
 /** Why a run's drive and stop forces are not shown (the read-out's line
@@ -429,6 +433,7 @@ export function readout(
   why: string,
   scene = false,
   scales: ReadoutScales = {},
+  contacts: readonly { name: string; force: number }[] = [],
 ): Readout {
   const lines: string[] = [];
   const lin = isLinear(b.kind);
@@ -444,7 +449,7 @@ export function readout(
     // loading (N.6's second pass: "travel from frame 0: -" and "speed: -
     // (no neighbouring frame loaded)" read as if something were coming)
     lines.push(`${lin ? "travel" : "angle"}, speed and forces: none in a scene alone (open its run to see them)`);
-    return { title, lines, coordinate: null, speed: null, drive: null, driven: false, stops: [] };
+    return { title, lines, coordinate: null, speed: null, drive: null, driven: false, stops: [], contacts: [] };
   } else {
     // a chained body's coordinate is its own on its parent (rung M.4b): a slide's from the scene
     // pose, as tendon.npz's `q` (bodyCoordinate), a hinge's the joint's angle
@@ -466,7 +471,11 @@ export function readout(
     }
     for (const st of stops) lines.push(`stop ${st.name}: ${formatNewtons(q(st.force, scales.force))}`);
   }
-  return { title, lines, coordinate: c, speed: s, drive, driven, stops };
+  // rung Y.8: each contact on the body, its normal force read as a stop's
+  // (a frame not loaded: "-")
+  const own = scene ? [] : [...contacts];
+  for (const ct of own) lines.push(`contact ${ct.name}: ${Number.isFinite(ct.force) ? formatNewtons(q(ct.force, scales.force)) : "-"}`);
+  return { title, lines, coordinate: c, speed: s, drive, driven, stops, contacts: own };
 }
 
 // ---- a cord's and a spring's read-out (rung F.8, 1.7.0) ------------------------
