@@ -21,6 +21,13 @@
 //   `twist_length` (in mm) number for number, in the plotted quantity's
 //   table and in the read-out table with its cord selected (the ladder's
 //   stroke, tests/ladders/twist_stroke/scene.json);
+// - rung Y.8 (1.15.0): a contact's normal force, friction (the size of the
+//   file's world vector) and gap (in mm) plotted and in the CSV, read back
+//   equal to tendon.npz's `contact_normal`, the hypot of `contact_friction`'s
+//   three components and `contact_gap` x 1000 number for number, in the
+//   plotted quantity's table and in the read-out table with the contact
+//   selected (not with a body selected); on the ladder's latch,
+//   tests/ladders/contact_latch/scene.json;
 // - the item-4 faults: the clock's zeros, the tooltip's and the legend's
 //   words, the info card's points, the 404 page and its way back, the
 //   tree's grouped example, the route_through_body row, the ruler's label
@@ -58,6 +65,14 @@ const SLOT = "0/slot/slot.isim";
  *  joint spring), as runs. */
 const LIFT = "0/lift/lift.isim";
 const LID = "0/lid/lid.isim";
+/** Rung Y.8: the ladder's latch (a contact, closed from its first step),
+ *  run on past its release (its motor's duty ramp lifts the hook at about
+ *  0.52 s), so its gap opens by millimetres and the gap's metres-to-the-
+ *  settings'-length path is read at values far from zero (on the ladder's
+ *  own 0.5 s run the gap is zero to rounding throughout). */
+const LATCH = "0/latch/latch.isim";
+const LATCH_SCENE = path.join(REPO, "tests", "ladders", "contact_latch", "scene.json");
+const LATCH_END = 0.53;
 /** float32's relative rounding: the frames' X are float32. */
 const F32 = 2 ** -24;
 
@@ -144,6 +159,19 @@ test.beforeAll(async () => {
     } catch {
       // its events fired
     }
+  }
+  // rung Y.8: the latch's run, its contact (--no-check: no mesh; its
+  // monitors fire, so it exits non-zero and still writes its .isim)
+  fs.mkdirSync(path.join(tmp, "latch"));
+  const latch = JSON.parse(fs.readFileSync(LATCH_SCENE, "utf8"));
+  latch.scenario.duration = LATCH_END;
+  const load = latch.scenario.loads[0].force;
+  load[load.length - 1][0] = LATCH_END;
+  fs.writeFileSync(path.join(tmp, "latch", "scene.json"), JSON.stringify(latch, null, 1));
+  try {
+    execFileSync(BINARY, ["run", path.join(tmp, "latch", "scene.json"), "--no-check", "--out", path.join(tmp, "latch", "latch.isim")], { stdio: "ignore" });
+  } catch {
+    // its events fired
   }
   server = await startServer([tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -1159,6 +1187,109 @@ test("a screw's turn and torque and a joint spring's moment and q plotted, and i
     const jh = parseCsv((await saved(p, "#saveTable")).bytes.toString("utf8"))[0]!;
     console.log(`read-out table, torsion chosen: ${jh.join(" | ")}`);
     expect(jh.slice(-2)).toEqual(["torsion: joint spring moment (N m)", "torsion: joint spring q (deg)"]);
+    await p.ev("window.__involve.choose(null)");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+// Rung Y.8 (1.15.0): a contact's normal force, its friction's size and its
+// gap are plotted per contact and exported, equal to tendon.npz's
+// contact_normal number for number, Math.hypot of contact_friction's three
+// world components (plot.ts takes the vector's size: a friction's direction
+// turns with the pair, its size is the reading) and contact_gap in the
+// settings' length unit (mm by default, the file's m x 1000), all the
+// float64 the file holds; the contact's selection carries its three in the
+// read-out table as a joint spring's does (export.ts LINE_KINDS), and a
+// body's selection does not.  contact_point is not plotted (plotted.ts
+// CONTACT_NOT_PLOTTED: a place, not a reading).  On the ladder's latch.
+test("a contact's normal force, friction and gap plotted, and in the CSV equal to tendon.npz's contact arrays", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    const near = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(Math.abs(b) * 1e-12, 1e-300);
+    const s = await p.open(LATCH, 20);
+    const n = s.frames;
+    const { tendon } = files(LATCH);
+    const names = tendon.meta().contacts as string[];
+    const scene = JSON.parse(fs.readFileSync(LATCH_SCENE, "utf8"));
+    expect(names, "the run's contacts, named by the meta in the scene's order").toEqual(scene.scenario.contacts.map((c: { name: string }) => c.name));
+    const C = names.length;
+    const normal = tendon.num("contact_normal");
+    const friction = tendon.num("contact_friction");
+    const gap = tendon.num("contact_gap");
+    expect(normal.length).toBe(n * C);
+    expect(friction.length).toBe(n * C * 3);
+    expect(gap.length).toBe(n * C);
+    // the contact plotted (the first: the latch has one), closed somewhere
+    // in the run so its forces are not all zero
+    const k = 0;
+    const name = names[k]!;
+    const want: Record<string, [string, string, (f: number) => number]> = {
+      contact_normal: ["contact normal force", "N", (f) => normal[f * C + k]!],
+      contact_friction: ["contact friction", "N", (f) => Math.hypot(friction[3 * (f * C + k)]!, friction[3 * (f * C + k) + 1]!, friction[3 * (f * C + k) + 2]!)],
+      contact_gap: ["contact gap", "mm", (f) => gap[f * C + k]! * 1000],
+    };
+    expect(Array.from({ length: n }, (_, f) => want.contact_normal![2](f)).some((v) => v > 0), "the latch closed in its run").toBe(true);
+    // and open by more than a tenth of a millimetre by its end, so the gap's
+    // unit is read on numbers far from zero
+    expect(want.contact_gap![2](n - 1), "the latch released and open by its end").toBeGreaterThan(0.1);
+    const opts = (await p.ev<any>("window.__involve.plot()")).options as { key: string; label: string }[];
+    expect(opts.some((o) => o.key.startsWith("contact_point")), "contact_point not offered").toBe(false);
+    await showView(p.page, "controls");
+    if (!(await p.page.isVisible("#tableWhat"))) await p.page.click("#exportToggle");
+    for (const [kind, [what, unit, at]] of Object.entries(want)) {
+      const key = `${kind}:${k}`;
+      expect(opts.find((o) => o.key === key)?.label, key).toBe(`plot ${name}: ${what}, ${unit}`);
+      await p.page.selectOption("#plotQuantity", key);
+      await p.frames();
+      const plot = await p.ev<any>("window.__involve.plot()");
+      expect(plot.key).toBe(key);
+      let worst = 0;
+      for (let f = 0; f < n; f++) {
+        worst = Math.max(worst, Math.abs(plot.values[f] - at(f)));
+        expect(near(plot.values[f], at(f)), `${key} f${f}: ${plot.values[f]} against ${at(f)}`).toBe(true);
+      }
+      await p.page.selectOption("#tableWhat", "plot");
+      const t = await saved(p, "#saveTable");
+      const rows = parseCsv(t.bytes.toString("utf8"));
+      expect(rows[0]!.slice(1)).toEqual(["frame", `${name}: ${what} (${unit})`]);
+      expect(rows.length).toBe(n + 1);
+      let worstCsv = 0;
+      for (let f = 0; f < n; f++) {
+        worstCsv = Math.max(worstCsv, Math.abs(Number(rows[f + 1]![2]) - at(f)));
+        expect(near(Number(rows[f + 1]![2]), at(f)), `csv ${key} f${f}: ${rows[f + 1]![2]} against ${at(f)}`).toBe(true);
+      }
+      const vals = Array.from({ length: n }, (_, f) => at(f));
+      console.log(`${key}: ${vals[0]!.toPrecision(6)} to ${vals[n - 1]!.toPrecision(6)} ${unit}, from ${Math.min(...vals).toPrecision(6)} to ${Math.max(...vals).toPrecision(6)}, over ${n} frames; largest difference plotted ${worst}, in the CSV ${worstCsv}; ${t.name}`);
+      await p.shot(`${kind}-plot`);
+    }
+    await p.page.selectOption("#plotQuantity", "");
+    // the contact selected: the read-out table carries its three after the
+    // bodies'
+    const cols = Object.values(want).map(([what, unit]) => `${name}: ${what} (${unit})`);
+    await p.ev(`window.__involve.choose('contact', ${k})`);
+    expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`contact:${k}`);
+    await p.page.selectOption("#tableWhat", "readout");
+    const ro = await saved(p, "#saveTable");
+    const rr = parseCsv(ro.bytes.toString("utf8"));
+    const head = rr[0]!;
+    console.log(`read-out table, ${name} chosen: ${head.join(" | ")}`);
+    expect(head.slice(-3)).toEqual(cols);
+    // and its numbers the file's, as the plot's table's
+    Object.values(want).forEach(([, , at], c) => {
+      const j = head.length - 3 + c;
+      for (let f = 0; f < n; f++) expect(near(Number(rr[f + 1]![j]), at(f)), `read-out ${head[j]} f${f}: ${rr[f + 1]![j]} against ${at(f)}`).toBe(true);
+    });
+    // a body selected instead (the contact's body_a): its table without them
+    const bodies = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+    const a = bodies.indexOf(scene.scenario.contacts[k].body_a);
+    expect(a, "the contact's body_a among the view's bodies").toBeGreaterThanOrEqual(0);
+    await p.ev(`window.__involve.choose('body', ${a})`);
+    expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`body:${a}`);
+    const bh = parseCsv((await saved(p, "#saveTable")).bytes.toString("utf8"))[0]!;
+    console.log(`read-out table, ${bodies[a]} chosen: ${bh.join(" | ")}`);
+    for (const c of cols) expect(bh, c).not.toContain(c);
     await p.ev("window.__involve.choose(null)");
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
