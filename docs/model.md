@@ -1147,7 +1147,14 @@ hinge or a `slide`), not both given by a drive; a law over more is a
 later batch's. A cam's or a wheel's shape is not built from its table:
 the viewer draws the table, as a profile turning with `body_a`, and the
 parts' meshes, if any, are the maker's and are not met. It takes no
-energy back at a landing, as a stop does not.
+energy back at a landing, as a stop does not. A follower given by a
+drive must be at its seat before the wheel reaches the next face: a
+driven pallet still part-way down when the running wheel strikes that
+face can let the wheel through it, a tooth or more further, and the
+gap the frames read stays within the step's tolerance, so no `law_past`
+says so (rung Z.8's finding, `escapement_catch` with its pallet brought
+down later; the step's to answer in a later batch). `escapement_catch`
+seats its pallet first, and a scene with a driven follower should.
 
 **What it writes.** `tendon.npz`'s `law_force` (b's unit), `law_reaction`
 (a's), `law_gap` (b's), `law_opens` and `law_closes` (the spells so far,
