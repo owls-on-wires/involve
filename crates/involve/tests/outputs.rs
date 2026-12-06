@@ -2149,6 +2149,13 @@ fn a_contact_past_at_the_start_is_one_contact_past_row() {
 /// load turns each wheel back into a face, `-f'` > 0 there, and the foot's
 /// two rows share it); and the holding wheel's reaction at the end is its
 /// load's moment, which `ladders.rs` holds to the closed form.
+///
+/// Rung Z.4: `law_gap`, `law_opens` and `law_closes` after them (F x 2
+/// each): wherever a pawl is pressed (its force above zero) its gap is held
+/// within `solver.gap_hold`; the counts are whole, never fall, and each
+/// law's closes trail its opens by none or one (both pawls seated at the
+/// lay, so a spell starts with an open); and the slipping pawl, which
+/// rides over its tooth and lands at the next foot, opens and closes.
 #[test]
 fn a_law_run_writes_its_force_and_reaction_named_by_the_meta() {
     let out = scratch("law-columns");
@@ -2183,6 +2190,41 @@ fn a_law_run_writes_its_force_and_reaction_named_by_the_meta() {
         }
     }
     assert!(force.iter().any(|&x| x > 0.0), "the pawls pressed");
+    let (gs, gap) = npz_col(&mut z, "law_gap");
+    let (os, opens) = npz_col(&mut z, "law_opens");
+    let (cs, closes) = npz_col(&mut z, "law_closes");
+    assert_eq!((gs, os, cs), (vec![nf, 2], vec![nf, 2], vec![nf, 2]));
+    let hold = 1e-12;
+    for (f, (&a, &g)) in force.iter().zip(&gap).enumerate() {
+        assert!(
+            a <= 0.0 || g <= hold,
+            "frame {}, law {}: pressed with {a} at a gap of {g}",
+            f / 2,
+            f % 2
+        );
+    }
+    for k in 0..2 {
+        let col = |x: &[f64]| x.iter().skip(k).step_by(2).copied().collect::<Vec<f64>>();
+        let (o, c) = (col(&opens), col(&closes));
+        for f in 0..nf {
+            assert!(
+                o[f].fract() == 0.0 && c[f].fract() == 0.0 && (0.0..=1.0).contains(&(o[f] - c[f])),
+                "frame {f}, law {k}: {} opens, {} closes",
+                o[f],
+                c[f]
+            );
+            assert!(
+                f == 0 || (o[f] >= o[f - 1] && c[f] >= c[f - 1]),
+                "frame {f}, law {k}"
+            );
+        }
+        println!("law {k}: {} opens, {} closes", o[nf - 1], c[nf - 1]);
+    }
+    let slip = |x: &[f64]| x[2 * (nf - 1) + 1];
+    assert!(
+        slip(&opens) >= 1.0 && slip(&closes) >= 1.0,
+        "the slipping pawl rides over its tooth and lands"
+    );
     println!(
         "the hold: force {} N m on its pawl and {} N m on its wheel at the end",
         force[2 * (nf - 1)],

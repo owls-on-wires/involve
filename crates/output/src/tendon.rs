@@ -158,8 +158,17 @@ pub const CONTACT_FIELDS: [&str; 4] = [
 /// body b's coordinate (`Q_b = s (l_0 + l_1)`, b's unit, N or N m) and on
 /// body a's (`Q_a`, the reaction through the table's slope, a's unit), F x
 /// laws, the scene's order (`meta.laws`, each its `name`;
-/// `involve_tendon::run::law_frame`).  Its gap is item 4's.
-pub const LAW_FIELDS: [&str; 2] = ["law_force", "law_reaction"];
+/// `involve_tendon::run::law_frame`); rung Z.4 adds its gap (`law_gap`,
+/// b's unit, positive off the table) and its opens and closes counted at
+/// the steps up to each frame (`law_opens`, `law_closes`: the follower's
+/// lift-offs and landings, the pawl's clicks; the same at any output rate).
+pub const LAW_FIELDS: [&str; 5] = [
+    "law_force",
+    "law_reaction",
+    "law_gap",
+    "law_opens",
+    "law_closes",
+];
 
 /// Writes one array a frame's row of `rows` gives (`row(frame, k)`), F x
 /// its width, under `k` (rung X.5: the screws' and the joint springs'
@@ -219,6 +228,9 @@ fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Re
     if !run.laws.is_empty() {
         add_rows(z, LAW_FIELDS[0], &run.laws, |f| &f.force)?;
         add_rows(z, LAW_FIELDS[1], &run.laws, |f| &f.reaction)?;
+        add_rows(z, LAW_FIELDS[2], &run.laws, |f| &f.gap)?;
+        add_rows(z, LAW_FIELDS[3], &run.laws, |f| &f.opens)?;
+        add_rows(z, LAW_FIELDS[4], &run.laws, |f| &f.closes)?;
     }
     Ok(())
 }

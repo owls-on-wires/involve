@@ -604,21 +604,38 @@ pub fn contact_frame(sol: &Solver) -> ContactFrame {
 /// generalised force on body b's coordinate, `Q_b = s (l_0 + l_1)` (b's
 /// unit: N on a slide, N m on a hinge), and on body a's, `Q_a = -s (f'_0
 /// l_0 + f'_1 l_1)` (a's unit), the model's order (`meta.laws`):
-/// tendon.npz's `law_force` and `law_reaction`.
+/// tendon.npz's `law_force` and `law_reaction`; rung Z.4 adds its gap
+/// (`law_gap`, b's unit) and its opens and closes counted at the steps so
+/// far (`law_opens`, `law_closes`: `Solver::law_watch`, a step's and not a
+/// frame's, so the count is the same at any output rate).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LawFrame {
     /// Each law's force on b's coordinate.
     pub force: Vec<f64>,
     /// Each law's force on a's coordinate.
     pub reaction: Vec<f64>,
+    /// Each law's gap, `s (q_b - f(q_a))`.
+    pub gap: Vec<f64>,
+    /// Each law's opens so far (a count, exact in an f64).
+    pub opens: Vec<f64>,
+    /// Each law's closes so far.
+    pub closes: Vec<f64>,
 }
 
 /// The laws at the last committed step (rung Z.3).
 #[must_use]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a count of committed steps' spells, under 2^53: exact in an f64"
+)]
 pub fn law_frame(sol: &Solver) -> LawFrame {
+    let count = |c: &[usize]| c.iter().map(|&n| n as f64).collect();
     LawFrame {
         force: sol.law_force(),
         reaction: sol.law_reaction(),
+        gap: sol.law_gap(),
+        opens: count(&sol.law_watch.opens),
+        closes: count(&sol.law_watch.closes),
     }
 }
 

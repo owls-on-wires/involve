@@ -191,7 +191,10 @@ pub fn estimate(p: &Prepared) -> Estimate {
         law_width = lf.force.len();
         tendon_frame += std::mem::size_of::<involve_tendon::run::LawFrame>()
             + block(lf.force.capacity() * 8)
-            + block(lf.reaction.capacity() * 8);
+            + block(lf.reaction.capacity() * 8)
+            + block(lf.gap.capacity() * 8)
+            + block(lf.opens.capacity() * 8)
+            + block(lf.closes.capacity() * 8);
     }
     // the largest array written: a trajectory field over every frame (the
     // route points, x and reaction: 3 numbers a point) or a tendon field

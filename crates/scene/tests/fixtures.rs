@@ -1074,7 +1074,8 @@ fn springs_leave_every_scene_before_them_byte_identical() {
     // E.2), the folders named spring_*, and drawer_slide; a case that brings a spring later is
     // added here in the commit that turns it green: rung Y.4's contact_detent, its plunger's
     // spring between points (contact_snap's springs are on joints, typed apart from these as
-    // the torsion cases' are); rung Z.3's cam_lift, its follower's return spring
+    // the torsion cases' are); rung Z.3's cam_lift, its follower's return spring; rung Z.4's
+    // cam_liftoff, its two followers' (off RED)
     let want: std::collections::BTreeSet<String> = ladders
         .iter()
         .map(|p| case_of(p))
@@ -1083,6 +1084,7 @@ fn springs_leave_every_scene_before_them_byte_identical() {
             "drawer_slide".to_string(),
             "contact_detent".to_string(),
             "cam_lift".to_string(),
+            "cam_liftoff".to_string(),
         ])
         .collect();
     assert_eq!(sprung, want, "the ladder scenes with a spring");
@@ -2791,9 +2793,12 @@ fn loops_leave_every_scene_before_them_byte_identical() {
 fn screw_cases() -> Vec<String> {
     let red = red_ladder_cases();
     let contacts = contact_cases();
+    // (rung Z.4) a law case with a joint spring is the laws' (ratchet_clicks' pawl spring,
+    // written at the law's version), as a contact case's is the contacts'
+    let laws = law_cases();
     screwed_folders("tests/ladders")
         .into_iter()
-        .filter(|n| !red.contains(n) && !contacts.contains(n))
+        .filter(|n| !red.contains(n) && !contacts.contains(n) && !laws.contains(n))
         .collect()
 }
 
@@ -3426,9 +3431,10 @@ fn a_law_raises_the_version_written() {
             "law_wedge",
             "law_wedge_smooth",
             "ratchet_clicks",
+            "ratchet_clicks_tenth",
             "ratchet_hold"
         ],
-        "rung Z.1's five and rung Z.3's law_wedge_smooth (law_wedge's mu = 0 quantity)"
+        "rung Z.1's five, Z.3's law_wedge_smooth and Z.4's ratchet_clicks_tenth"
     );
     for name in &cases {
         let d = ladder_doc(name);

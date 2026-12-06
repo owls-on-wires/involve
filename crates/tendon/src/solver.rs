@@ -648,6 +648,10 @@ pub struct Solver {
     /// The law block (rung Z.3): each law's two multipliers at the last
     /// committed step (`Eval::ll`); empty without a law.
     pub ll: Vec<f64>,
+    /// Each law's spells (rung Z.4): its open state at every committed
+    /// step's end, its opens and closes counted there, and each spell's
+    /// first step ([`LawWatch`]); empty without a law.
+    pub law_watch: LawWatch,
     /// Each contact's behind flag at the last committed pose (rung Y.3; Y.0
     /// 5.0, rule 3): set where its core is beyond the face's extent and
     /// more than `STOP_PAST` behind the face's plane, kept until the patch
@@ -1276,6 +1280,7 @@ impl Solver {
             lk: zeros(model.contacts.len()),
             fk: zeros(2 * model.contacts.len()),
             ll: zeros(2 * model.laws.len()),
+            law_watch: LawWatch::default(),
             behind: vec![false; model.contacts.len()],
             frozen_contacts: false,
             eps_prev: vec![Vec::new(); nc],
@@ -1358,6 +1363,7 @@ impl Solver {
             sol.last.fk.clone_from(&sol.fk);
         }
         sol.last.law = sol.laws_at(&sol.q); // the first step's g_ref reads them (rung Z.3)
+        sol.law_watch = LawWatch::at_lay(&sol.last.law);
         sol.track_spans();
         Ok(sol)
     }
@@ -5142,6 +5148,12 @@ impl Solver {
             .map(|sg| (sg.ell.clone(), sg.l0.clone()))
             .collect();
         self.prev_spans = self.last.geo.iter().map(|g| g.spans.clone()).collect();
+        // each law's open or closed at the step's end (rung Z.4): its spells found at the step,
+        // so a count does not depend on the output rate; none without a law
+        if !ev.law.is_empty() {
+            self.law_watch
+                .step(self.t, &ev.law, &ev.q1, &self.model.laws);
+        }
         self.last = ev;
     }
 
@@ -5852,6 +5864,14 @@ impl Solver {
             .collect()
     }
 
+    /// Each law's gap at the last committed step (rung Z.4): its table's,
+    /// `s (q_b - f(q_a))`, b's unit (m on a slide, rad on a hinge), positive
+    /// where the follower is off the table; tendon.npz's `law_gap`.
+    #[must_use]
+    pub fn law_gap(&self) -> Vec<f64> {
+        self.last.law.iter().map(|a| a.gap).collect()
+    }
+
     /// Each law at the last committed step (rung Z.3): the piece, the table
     /// there and the gap.
     #[must_use]
@@ -5866,6 +5886,77 @@ fn spring_ends(sp: &Spring, joints: &Joints) -> (V3, V3) {
     let xa = joints.poses[sp.a].point(sp.pa);
     let xb = sp.b.map_or(sp.pb, |b| joints.poses[b].point(sp.pb));
     (xa, xb)
+}
+
+/// One law's spell begun at a committed step (rung Z.4, goal-v1.16.0's
+/// item 1: the follower's lift-off and landing, the pawl's click): found at
+/// the step's end, so its instant is the step's and not a frame's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LawSpell {
+    /// The step's end (s).
+    pub t: f64,
+    /// Which law (the model's order, `meta.laws`).
+    pub law: usize,
+    /// An open (true: the gap rose above `GAP_HOLD`) or a close.
+    pub open: bool,
+    /// Body a's coordinate there (rad or m): where on the table it happened.
+    pub q_a: f64,
+}
+
+/// Each law's open state and its spells (rung Z.4): a law is open at a
+/// committed step's end where its table's gap, `s (q_b - f(q_a))`, exceeds
+/// `GAP_HOLD` (the gap a seated row holds, `law_gref`), closed otherwise;
+/// an open is a closed step followed by an open one, a close the reverse.
+/// A step's end, not a frame: the ratchet's clicks counted at an output
+/// rate a tenth of its case's are the same count (`ratchet_clicks_tenth`).
+/// The lay's state is the start's, no spell.  The route monitor turns
+/// `spells` into `law_open` and `law_close` events (item 4).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LawWatch {
+    /// Each law open at the last committed step.
+    pub open: Vec<bool>,
+    /// Each law's opens so far.
+    pub opens: Vec<usize>,
+    /// Each law's closes so far.
+    pub closes: Vec<usize>,
+    /// Every spell's first step, in the run's order.
+    pub spells: Vec<LawSpell>,
+}
+
+impl LawWatch {
+    /// The laws' states at the lay, no spell counted.
+    #[must_use]
+    pub fn at_lay(at: &[crate::law::LawAt]) -> LawWatch {
+        LawWatch {
+            open: at.iter().map(|a| a.gap > GAP_HOLD).collect(),
+            opens: vec![0; at.len()],
+            closes: vec![0; at.len()],
+            spells: Vec::new(),
+        }
+    }
+
+    /// The committed step ending at t, each law at its end: a change of
+    /// state is a spell.
+    pub fn step(&mut self, t: f64, at: &[crate::law::LawAt], q: &[f64], laws: &[crate::law::Law]) {
+        for (k, (a, l)) in at.iter().zip(laws).enumerate() {
+            let open = a.gap > GAP_HOLD;
+            if open == self.open[k] {
+                continue;
+            }
+            self.open[k] = open;
+            if open {
+                self.opens[k] += 1;
+            } else {
+                self.closes[k] += 1;
+            }
+            self.spells.push(LawSpell {
+                t,
+                law: k,
+                open,
+                q_a: q[l.a],
+            });
+        }
+    }
 }
 
 /// A spell of `loop_singular` (rung W.4, goal-v1.13.0's item 5): its first
