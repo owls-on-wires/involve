@@ -1067,14 +1067,6 @@ fn arc_of(
     ))
 }
 
-/// Contact `i` of the scene compiled ([`Contact`]): its two guides as the
-/// patches of their pair, in their bodies' frames.  The reader has checked
-/// the names, the kinds, the bore's full turn and parallel axes and its
-/// clearance (`involve_scene::validate`); a guide that is still not one
-/// of the pair's (a scene built in code) is refused by name here.  Its
-/// friction coefficient is the contact's, else the table's (rung Y.4: Y.3
-/// refused any above 0 until the friction rows were in the step), and its
-/// friction frame's body-a directions ([`Contact::e`]).
 /// Rung Z.2 (1.16.0): the scene reads `tendons.laws[]`, and the model
 /// refuses a scene with a law by name until the step has its rows (rung
 /// Z.3): a run of it would otherwise let a follower fall through its cam,
@@ -1095,6 +1087,14 @@ fn refuse_laws(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
     )))
 }
 
+/// Contact `i` of the scene compiled ([`Contact`]): its two guides as the
+/// patches of their pair, in their bodies' frames.  The reader has checked
+/// the names, the kinds, the bore's full turn and parallel axes and its
+/// clearance (`involve_scene::validate`); a guide that is still not one
+/// of the pair's (a scene built in code) is refused by name here.  Its
+/// friction coefficient is the contact's, else the table's (rung Y.4: Y.3
+/// refused any above 0 until the friction rows were in the step), and its
+/// friction frame's body-a directions ([`Contact::e`]).
 #[expect(
     clippy::many_single_char_names,
     reason = "the contact's sides, a and b, and their guides, as the derivation names them"
