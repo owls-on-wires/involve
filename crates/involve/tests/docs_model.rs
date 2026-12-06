@@ -2109,3 +2109,133 @@ fn the_contacts_section_states_its_rules() {
          example; Stops: the frictionless twin"
     );
 }
+
+/// "Laws between joints" (rung Z.8, 1.16.0's item 6) states the law's
+/// rules as the model runs them, and its Proved by names the ladder's law
+/// cases (read from the folders: every case whose scene gives
+/// `tendons.laws`), rung Z.2's reader, Z.3's and Z.4's unit tests and the
+/// example; "The energy balance" names a law's friction and its landings.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the section's rules and its proofs, one list each, in the page's order"
+)]
+fn the_laws_section_states_its_rules() {
+    let page = page();
+    let text = prose(&page);
+    let flat = section(text, "Laws between joints");
+    for said in [
+        "a one-sided relation between two bodies' joint coordinates, given as a table",
+        "The table is the part: its shape is not read from a mesh or met by one",
+        "natural, with no curvature at its ends, without a `period`, and periodic with one",
+        "A spline's f'' is linear between rows, so its extremes are at rows",
+        "Past the ends of a table without a period, its end piece's line goes on",
+        "q_a is wrapped into the span to its own double",
+        "A tooth's face is rows of finite slope, not a drop",
+        "the gap `g = s (q_b - f(q_a))` is held at or above zero by one row, the stop's: \
+         `min(g - g_ref, gam lam) = 0`",
+        "`s lam` on b's",
+        "`-s f'(q_a) lam` on a's",
+        "Without friction it does no work",
+        "The law holds it there with two rows, one each face's line, each with its own \
+         multiplier",
+        "at the halvings' floor the run stops naming the law",
+        "is split at the crest",
+        "`w* = sqrt(F / (m |f''|))`",
+        "the landing stops the follower's motion into the table as a stop's catch does",
+        "the contact's normal force is `lam |t| / |e x u|`",
+        "held within `mu` times that normal force on the same step's `lam`",
+        "a `mu` without a `point` is refused",
+        "Seated at a tooth's foot, the two faces lock the pair and the friction carries nothing",
+        "The friction's work is booked in the energy record's `slide`",
+        "`90 deg - atan(mu)`",
+        "A law is one-sided: a grooved cam or a desmodromic follower, held both ways, is two \
+         laws, one each `sense`",
+        "A cam's or a wheel's shape is not built from its table",
+        "It takes no energy back at a landing",
+        "`law_force` (b's unit), `law_reaction` (a's), `law_gap` (b's), `law_opens` and \
+         `law_closes`",
+        "`law_friction` (N)",
+    ] {
+        assert!(
+            flat.contains(said),
+            "docs/model.md's \"Laws between joints\" does not say {said:?}"
+        );
+    }
+    let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
+    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            std::fs::read_to_string(p.join("scene.json"))
+                .ok()
+                .and_then(|t| loads(&t).ok())
+                .is_some_and(|d| d.get("tendons").and_then(|x| x.get("laws")).is_some())
+        })
+        .map(|p| p.file_name().unwrap().to_str().unwrap().to_string())
+        .collect();
+    cases.sort();
+    for five in [
+        "cam_lift",
+        "cam_liftoff",
+        "ratchet_hold",
+        "ratchet_clicks",
+        "law_wedge",
+    ] {
+        assert!(
+            cases.iter().any(|c| c == five),
+            "the law's five ladder cases: {five} among {cases:?}"
+        );
+    }
+    for name in cases.iter().map(|c| format!("`tests/ladders/{c}/`")).chain(
+        [
+            "`every_ladder_case_holds`",
+            "`the_energy_balance_holds_on_every_ladder_case`",
+            // rung Z.2: the reader
+            "`a_law_is_refused_by_name`",
+            "`the_cam_and_the_ratchet_pass_with_their_laws_read`",
+            // rung Z.3: the frictionless law in the step
+            "`a_laws_jacobian_rows_are_their_central_difference_on_a_line_and_a_spline`",
+            "`a_splines_f_prime_and_f_second_are_continuous_at_every_knot_and_the_seam`",
+            "`a_step_carrying_q_a_across_a_knot_lands_on_it_with_the_piece_in_sig`",
+            "`a_law_run_writes_its_force_and_reaction_named_by_the_meta`",
+            // rung Z.4: the gap, the spells and the friction
+            "`a_laws_friction_box_jacobian_is_its_central_difference_in_stick_and_slip`",
+            "`a_laws_friction_with_one_coordinate_free_is_its_kinematic_slip_and_its_central_difference`",
+            "`a_law_with_friction_in_a_valley_holds_its_friction_open`",
+            "`a_laws_friction_reads_its_slip_from_the_engaged_rows_line`",
+            "`a_laws_friction_is_at_most_mu_kappa_times_its_multiplier_as_written`",
+            "`a_law_builds_and_its_friction_needs_a_normal_at_its_point`",
+            "`a_periodic_line_moves_with_each_double_of_q_a`",
+            "`a_tables_knots_are_its_rows_and_none_past_its_ends`",
+            "`a_wheel_past_whole_teeth_at_the_halvings_floor_stops_naming_the_law`",
+            "`a_law_le_without_force_writes_plus_zero`",
+            "`law_open_and_close_are_one_event_a_spell_at_the_step`",
+            "`a_pawls_clicks_are_law_closes_each_on_the_next_tooth`",
+            // rung Z.8: the example
+            "`docs/examples/18-cam/claims.json`",
+            "`the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene`",
+        ]
+        .map(String::from),
+    ) {
+        assert!(
+            proved.contains(&name),
+            "docs/model.md's \"Laws between joints\" does not name {name} in its Proved by"
+        );
+    }
+    let energy = section(text, "The energy balance");
+    for said in [
+        "since 1.16.0 to a law's",
+        "each law's `law_friction`",
+        "a law's follower landing on its table, a pawl's click, is such a catch",
+    ] {
+        assert!(
+            energy.contains(said),
+            "docs/model.md's \"The energy balance\" does not say {said:?}"
+        );
+    }
+    println!(
+        "Laws between joints: its rules stated; Proved by names {cases:?}, Z.2's, Z.3's and \
+         Z.4's tests and the example; The energy balance: a law's friction and its landings"
+    );
+}

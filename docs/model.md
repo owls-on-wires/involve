@@ -1052,6 +1052,147 @@ pairs' gaps and points),
 `docs/examples/17-latch/claims.json` (a latch's holding force and release
 torque), `the_latchs_hold_release_and_open_lid_are_derived_from_its_scene`.
 
+## Laws between joints
+
+A law (`tendons.laws[]`, since 1.16.0) is a one-sided relation between
+two bodies' joint coordinates, given as a table: a cam's lift against
+its angle, a ratchet's pawl against its wheel, a detent wheel's notch, a
+wedge's incline under its follower. The table is the part: its shape is
+not read from a mesh or met by one, so a cam drawn as rows of (angle,
+lift) runs from those rows (`scene-format.md`, "tendons.laws[]"), and
+`docs/examples/18-cam/` is a cam and a ratchet on one shaft.
+
+**The table.** `profile`'s rows are (q_a, f): q_a `body_a`'s coordinate
+(the cam, the wheel) and f the bound on `body_b`'s (the follower, the
+pawl), each in its body's unit (rad on a hinge, m on a slide), q_a
+strictly increasing. Between rows f is read straight (`interp`
+`"linear"`, the default) or as the cubic spline through the rows
+(`"spline"`): natural, with no curvature at its ends, without a
+`period`, and periodic with one, so that f, f' and f'' are continuous at
+every row and, with a period, across the seam where the table repeats.
+A spline's f'' is linear between rows, so its extremes are at rows. Past
+the ends of a table without a period, its end piece's line goes on. A
+`period` repeats the table along q_a: it is the rows' span, and the
+table closes under it, its last row's f its first's; q_a is wrapped into
+the span to its own double, so a wheel turned many times reads its tooth
+as finely as on its first turn. A tooth's face is rows of finite slope,
+not a drop.
+
+**The law and its force.** With `s = 1` for `">="` and `s = -1` for
+`"<="`, the gap `g = s (q_b - f(q_a))` is held at or above zero by one row, the
+stop's: `min(g - g_ref, gam lam) = 0`, `lam` the law's multiplier, never
+negative. It is zero while the follower is off its table (the law
+open), and holds g within `solver.gap_hold` (1e-12) of zero while the
+follower rides it (closed). It acts on the two coordinates as a pair:
+`s lam` on b's, the push that keeps the follower on its side (N on a
+slide, N m on a hinge), and `-s f'(q_a) lam` on a's, the same push
+through the table's slope (a cam's torque against its drive, a wheel's
+hold against its load). Without friction it does no work: closed, the
+two coordinates move along the table, where `q_b' = f' q_a'`, and the
+pair's power `s lam (q_b' - f' q_a')` is zero. A gap below minus
+`solver.stop_past` (1e-6), in b's unit, raises `law_past` ("The
+events").
+
+**A tooth's foot.** Where a face meets the next tooth's back the table
+has a corner the follower can sit in with both faces touching (a pawl
+seated at its wheel's foot). The law holds it there with two rows, one
+each face's line, each with its own multiplier: `law_force` is their
+sum, and `law_reaction` takes each through its own face's slope, so a
+seated pawl holds its wheel's load whatever share each face carries. A
+spline has no corner and one row. A step whose q_a would pass a whole
+piece of the table below a corner (a wheel turned past a tooth within
+one step, its pawl never meeting the face) is halved, and at the
+halvings' floor the run stops naming the law; a step that carries q_a
+over a crest and ends with the follower on the next face, below whose
+line it started, is split at the crest, so the follower lands where the
+face meets it and not a step later.
+
+**Lift-off.** Nothing holds the follower on its table but its return:
+its weight, a spring, a load. On the table its acceleration is
+`f'' w^2 + f' a` (w and a the rate and acceleration of q_a), and the
+law pushes with what that takes beyond the return; it opens where the
+push would have to pull. At a cam's nose f' is zero, so whatever the
+drive does there the follower leaves the cam once `m |f''| w^2` passes
+the return F, at `w* = sqrt(F / (m |f''|))`, f'' the table's (a
+spline's, not the curve its rows were sampled from). The design check
+warns of it at a drive's rate ("The design check"). An open law lands
+again where the follower meets its table: the landing stops the
+follower's motion into the table as a stop's catch does, and takes its
+energy with it.
+
+**Its friction.** A law with a `point` (a point of `body_b` in its
+frame: a knife edge, a roller's centre, a pawl's tip) has a contact
+there. `mu` is the law's own, else the friction table's for the two
+bodies' materials; a `mu` without a `point` is refused. The point
+slides over `body_a`'s surface along `t = f' e - u` (e its motion per
+unit q_b, u `body_a`'s surface's motion there per unit q_a), and the
+contact's normal force is `lam |t| / |e x u|`. The friction is one force
+along t, held within `mu` times that normal force on the same step's
+`lam`, as a slide's friction is held within its bound ("Friction at a
+joint"): it sticks inside the bound and slips at it, against the slip.
+Seated at a tooth's foot, the two faces lock the pair and the friction
+carries nothing. A law with friction whose point has no normal at the
+scene's pose (b's motion there along a's surface's) is refused at its
+`point`. The friction's work is booked in the energy record's `slide`
+("The energy balance"). A drive pushing the follower up a face at the
+pressure angle phi needs `P tan(phi)` without friction and
+`P tan(phi + atan(mu))` with it, and a face at the jam angle,
+`90 deg - atan(mu)`, cannot be pushed up at all: the design check judges
+both (`law`, "The design check").
+
+**What it does not do.** A law is one-sided: a grooved cam or a
+desmodromic follower, held both ways, is two laws, one each `sense`. It
+reads two coordinates, each body's one joint (a `hinge`, a `driven`
+hinge or a `slide`), not both given by a drive; a law over more is a
+later batch's. A cam's or a wheel's shape is not built from its table:
+the viewer draws the table, as a profile turning with `body_a`, and the
+parts' meshes, if any, are the maker's and are not met. It takes no
+energy back at a landing, as a stop does not.
+
+**What it writes.** `tendon.npz`'s `law_force` (b's unit), `law_reaction`
+(a's), `law_gap` (b's), `law_opens` and `law_closes` (the spells so far,
+counted at the step) and, where a law has friction, `law_friction` (N),
+named by `meta.laws`, only in a run with one (`outputs.md`); the events
+`law_open` and `law_close`, once a spell and found at the step, a close
+naming the tooth for a law with a period, and `law_past` ("The
+events"); and the design check's `law` class. Refused by name, besides
+the above: a table of fewer than two rows or whose q_a is not strictly
+increasing, a period that is not the table's span or a periodic table
+that does not close, a body with no joint, the two bodies one, and both
+coordinates given by drives.
+
+Proved by: `tests/ladders/cam_lift/`, `tests/ladders/cam_liftoff/`,
+`tests/ladders/ratchet_hold/`, `tests/ladders/ratchet_clicks/`,
+`tests/ladders/law_wedge/` (the law's five cases, each against its
+closed form: the lift curve, the lift-off speed run just under and just
+over, the ratchet holding its load, the clicks counted against the turn,
+the wedge's push with friction), `tests/ladders/law_wedge_smooth/`,
+`tests/ladders/law_wedge_lock/`, `tests/ladders/ratchet_clicks_tenth/`,
+`tests/ladders/ratchet_clicks_mu/`, `every_ladder_case_holds`,
+`the_energy_balance_holds_on_every_ladder_case`,
+`a_law_is_refused_by_name`, `the_cam_and_the_ratchet_pass_with_their_laws_read`
+(rung Z.2's reader),
+`a_laws_jacobian_rows_are_their_central_difference_on_a_line_and_a_spline`,
+`a_splines_f_prime_and_f_second_are_continuous_at_every_knot_and_the_seam`,
+`a_step_carrying_q_a_across_a_knot_lands_on_it_with_the_piece_in_sig`,
+`a_law_run_writes_its_force_and_reaction_named_by_the_meta` (rung Z.3's
+step),
+`a_laws_friction_box_jacobian_is_its_central_difference_in_stick_and_slip`,
+`a_laws_friction_with_one_coordinate_free_is_its_kinematic_slip_and_its_central_difference`,
+`a_law_with_friction_in_a_valley_holds_its_friction_open`,
+`a_laws_friction_reads_its_slip_from_the_engaged_rows_line`,
+`a_laws_friction_is_at_most_mu_kappa_times_its_multiplier_as_written`,
+`a_law_builds_and_its_friction_needs_a_normal_at_its_point`,
+`a_periodic_line_moves_with_each_double_of_q_a`,
+`a_tables_knots_are_its_rows_and_none_past_its_ends`,
+`a_wheel_past_whole_teeth_at_the_halvings_floor_stops_naming_the_law`,
+`a_law_le_without_force_writes_plus_zero`,
+`law_open_and_close_are_one_event_a_spell_at_the_step`,
+`a_pawls_clicks_are_law_closes_each_on_the_next_tooth` (rung Z.4's gap,
+spells and friction), `docs/examples/18-cam/claims.json` (a cam's lift
+at three angles, its lift-off speed read at its nose, and a ratchet's
+hold), `the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene`.
+
 ## Springs
 
 A spring (`tendons.springs[]`) joins a point of `body_a` to a point of
@@ -2533,9 +2674,10 @@ friction at vias, wraps and runners, the slides' drag included), `damp` (lost
 in the cords' damping, with the stored energy a damped cord carries over
 its nodes: "Friction at a node"),
 `slide` (lost to joint friction and to a coupling's mesh, and since
-1.15.0 to a contact's friction, its force times its slip over the step: each
-coupling's own share is `tendon.npz`'s `coupling_loss`, each contact's
-force `contact_friction`), `kinetic` (the bodies'; cords have no
+1.15.0 to a contact's friction, and since 1.16.0 to a law's, its force
+times its slip over the step: each coupling's own share is `tendon.npz`'s
+`coupling_loss`, each contact's force `contact_friction`, each law's
+`law_friction`), `kinetic` (the bodies'; cords have no
 mass), `elastic` (in the stretched cords, the cord wound on drums
 included), `start` (kinetic plus elastic at the start) and `balance`,
 which is `in` less the change in kinetic plus elastic less what was
@@ -2546,7 +2688,8 @@ means the step kept the motion's energy; a large one means something
 took energy the record does not book. Three things do that and are not
 faults: the step's own damping (halve the step: if the balance halves,
 it is the step's), a stop catching a moving body (all the body had
-shows as balance, since a stop books nothing), and a corner of a given
+shows as balance, since a stop books nothing; a law's follower landing
+on its table, a pawl's click, is such a catch), and a corner of a given
 motion. An `angle` table is linear between its rows, so its rate jumps
 at each row, and a `velocity` drive jumps from rest at t zero; the step
 that meets a jump dv of a given rate does the drive's work dv^T M v1
@@ -2585,7 +2728,8 @@ state), `a_contacts_friction_is_booked_as_slide` (a block dragged under
 a lever's tip books mu N times its travel), `the_contact_cases_record`
 (each contact case's friction booked at Coulomb's loss),
 `docs/examples/17-latch/claims.json` (a tooth sliding off a latch's nose,
-its friction in slide), `hang_static_stretch`,
+its friction in slide), `docs/examples/18-cam/claims.json` (a pawl's
+clicks, its landings named as catches), `hang_static_stretch`,
 `t_1_work` (full tier).
 
 ## The output quantities
