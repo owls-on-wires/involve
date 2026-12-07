@@ -35,6 +35,14 @@
 //   read-out table with the law selected (not with a body selected); on
 //   the ladder's ratchet with friction,
 //   tests/ladders/ratchet_clicks_mu/scene.json;
+// - rung AA.7 (1.17.0): each body's joint reaction, force and moment,
+//   plotted at its size and in the CSV, read back equal to the hypot of
+//   tendon.npz's `reaction_force` and `reaction_moment` vectors number for
+//   number, in the plotted quantity's table and in the read-out table with
+//   every body's; the body hovered names its joint's reaction at the frame
+//   shown, in the settings' force (N and N m, and the automatic mN), at
+//   1400 x 900 and 360 x 740, screenshots in both themes; on the ladder's
+//   two-link chain, tests/ladders/chain_reactions/scene.json;
 // - the item-4 faults: the clock's zeros, the tooltip's and the legend's
 //   words, the info card's points, the 404 page and its way back, the
 //   tree's grouped example, the route_through_body row, the ruler's label
@@ -48,6 +56,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, Npz, OUT, REPO, slottedCrank, startServer, unzip, type Server, shoot, showView } from "./support";
 import { parseCsv } from "../src/export";
+import { STANDARD_UNITS, fmtForce, fmtTorque, quiet } from "../src/units";
 
 const SHOTS = path.join(OUT, "export");
 const CW = "0/counterweight.isim";
@@ -84,6 +93,10 @@ const LATCH_END = 0.53;
  *  `mu`), so the run writes `law_friction` too, as a run. */
 const PAWL = "0/pawl/pawl.isim";
 const PAWL_SCENE = path.join(REPO, "tests", "ladders", "ratchet_clicks_mu", "scene.json");
+/** Rung AA.7: the ladder's two-link chain held by two cords, a run that
+ *  writes the joints' reactions (a chained body: the owner's ruling 5 (a)). */
+const CHAIN = "0/chain/chain.isim";
+const CHAIN_SCENE = path.join(REPO, "tests", "ladders", "chain_reactions", "scene.json");
 /** float32's relative rounding: the frames' X are float32. */
 const F32 = 2 ** -24;
 
@@ -189,6 +202,14 @@ test.beforeAll(async () => {
   fs.copyFileSync(PAWL_SCENE, path.join(tmp, "pawl", "scene.json"));
   try {
     execFileSync(BINARY, ["run", path.join(tmp, "pawl", "scene.json"), "--no-check", "--out", path.join(tmp, "pawl", "pawl.isim")], { stdio: "ignore" });
+  } catch {
+    // its events fired
+  }
+  // rung AA.7: the chain's run, its joints' reactions (--no-check: no mesh)
+  fs.mkdirSync(path.join(tmp, "chain"));
+  fs.copyFileSync(CHAIN_SCENE, path.join(tmp, "chain", "scene.json"));
+  try {
+    execFileSync(BINARY, ["run", path.join(tmp, "chain", "scene.json"), "--no-check", "--out", path.join(tmp, "chain", "chain.isim")], { stdio: "ignore" });
   } catch {
     // its events fired
   }
@@ -1408,5 +1429,154 @@ test("a law's force, gap and friction plotted, and in the CSV equal to tendon.np
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();
+  }
+});
+
+// Rung AA.7 (1.17.0): each body's joint reaction is plotted per body at
+// its size and exported, equal to the hypot of tendon.npz's
+// reaction_force (N) and reaction_moment (N m) world vectors number for
+// number, the float64 the file holds; the read-out table carries every
+// body's with the bodies' (export.ts: not a line's, a screw's rule).  The
+// body hovered names its joint's reaction at the frame shown (the owner's
+// ruling 7 (a)), the words the app's own formatters make of the file's
+// numbers, in N and N m with Settings' force in N, and in the automatic
+// unit (mN under 1 N) by default.  At 1400 x 900 and at 360 x 740, each
+// screenshot in both themes (support.ts shoot).  On the ladder's two-link
+// chain.
+test("each body's joint reaction plotted at its size, in the CSV equal to tendon.npz's, and named in the body's hover", async ({ browser }) => {
+  const scene = JSON.parse(fs.readFileSync(CHAIN_SCENE, "utf8"));
+  const { tendon } = files(CHAIN);
+  const names = tendon.meta().reactions as string[];
+  expect(names, "every body of the scene, in its order").toEqual(scene.bodies.map((b: { name: string }) => b.name));
+  const B = names.length;
+  const F = tendon.num("reaction_force");
+  const M = tendon.num("reaction_moment");
+  const n = tendon.num("t").length;
+  expect([F.length, M.length]).toEqual([n * B * 3, n * B * 3]);
+  const size = (a: ArrayLike<number>, f: number, k: number): number => Math.hypot(a[3 * (f * B + k)]!, a[3 * (f * B + k) + 1]!, a[3 * (f * B + k) + 2]!);
+  // Link2's frame 0 the statics at the scene's pose: its weight held at its
+  // joint (its cord at its laid length, no pull yet)
+  const l2 = names.indexOf("Link2");
+  const m2 = scene.bodies[l2].mass as number;
+  const g = Math.hypot(...(scene.scenario.gravity as number[]));
+  expect(Math.abs(size(F, 0, l2) - m2 * g), `Link2's frame-0 force ${size(F, 0, l2)} against m g ${m2 * g}`).toBeLessThan(m2 * g * 1e-9);
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(Math.abs(b) * 1e-12, 1e-300);
+  const want: [string, string, string, (f: number, k: number) => number][] = [
+    ["reaction_force", "joint reaction force's size", "N", (f, k) => size(F, f, k)],
+    ["reaction_moment", "joint reaction moment's size", "N m", (f, k) => size(M, f, k)],
+  ];
+  const FRAME = 20;
+  for (const [w, h] of [
+    [1400, 900],
+    [360, 740],
+  ] as const) {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    try {
+      const s = await p.open(CHAIN, FRAME);
+      expect(s.frames).toBe(n);
+      const re = await p.ev<{ names: string[] | null; error: string | null; scale: { force: number; moment: number } }>("window.__involve.reactions()");
+      expect(re.error).toBeNull();
+      expect(re.names).toEqual(names);
+      // the body hovered: its marker (no meshes), searched about its centre
+      // where no cord is, as colour.spec's body is
+      const tipAt = async (x: number, y: number): Promise<string> => {
+        await p.page.mouse.move(x, y);
+        await p.page.waitForTimeout(150);
+        const t = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        return t.hidden ? "" : t.text;
+      };
+      const hover = async (k: number): Promise<string> => {
+        const pos = await p.ev<number[]>(`Array.from(window.__involve.viewer.current.X).slice(${3 * k}, ${3 * k + 3})`);
+        const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${pos.join(",")})`);
+        for (let r = 0; r <= 16; r += 2)
+          for (let a = 0; a < 8; a++) {
+            const text = await tipAt(at.x + r * Math.cos((a * Math.PI) / 4), at.y + r * Math.sin((a * Math.PI) / 4));
+            if (text.startsWith(names[k]!)) return text;
+          }
+        return "";
+      };
+      // at frame 0 (the statics: each moment about its pivot a real load)
+      // and at FRAME (the planar chain's moments across its hinges the
+      // solver's residue, read 0)
+      for (const at of [0, FRAME])
+      for (const [unit, u] of [
+        ["auto", STANDARD_UNITS],
+        ["N", { ...STANDARD_UNITS, force: "N" as const }],
+      ] as const) {
+        await p.seek(at);
+        await p.ev(`window.__involve.setSetting('forceUnit', '${unit}')`);
+        for (const k of [names.indexOf("Link1"), l2]) {
+          const text = await hover(k);
+          // each size quieted under a millionth of its size in the run (the
+          // app's scale, the plot's), as the read-out's residue is
+          const sc = (await p.ev<typeof re>("window.__involve.reactions()")).scale;
+          expect(sc.force, "the run's force scale").toBeGreaterThan(0);
+          const words = `its joint's reaction: force ${fmtForce(quiet(size(F, at, k), sc.force), u)}, moment ${fmtTorque(quiet(size(M, at, k), sc.moment), u)}`;
+          console.log(`${w} x ${h}, force ${unit}: ${names[k]} hovered at frame ${at}: ${text} (scale ${sc.force} N, ${sc.moment} N m)`);
+          expect(text, `${names[k]}'s hover`).toContain(words);
+          if (unit === "N") expect(words).toMatch(/force [0-9.e-]+ N, moment [0-9.e-]+ N m$/);
+          if (at === 0) expect(quiet(size(M, at, k), sc.moment), `${names[k]}'s moment at frame 0 a load, not residue`).toBeGreaterThan(0);
+          await p.shot(`reaction-hover-${w}-f${at}-${unit}-${names[k]}`);
+        }
+      }
+      await p.ev(`window.__involve.setSetting('forceUnit', 'auto')`);
+      await p.page.mouse.move(1, h - 1);
+      if (w !== 1400) {
+        // at 360 px the plot of Link2's force, looked at
+        await showView(p.page, "controls");
+        await p.page.selectOption("#plotQuantity", `reaction_force:${l2}`);
+        await p.frames();
+        await p.shot(`reaction-plot-${w}`);
+        expect(p.errors, p.errors.join("\n")).toEqual([]);
+        continue;
+      }
+      const opts = (await p.ev<any>("window.__involve.plot()")).options as { key: string; label: string }[];
+      await showView(p.page, "controls");
+      if (!(await p.page.isVisible("#tableWhat"))) await p.page.click("#exportToggle");
+      for (let k = 0; k < B; k++) {
+        for (const [kind, what, unit, at] of want) {
+          const key = `${kind}:${k}`;
+          expect(opts.find((o) => o.key === key)?.label, key).toBe(`plot ${names[k]}: ${what}, ${unit}`);
+          await p.page.selectOption("#plotQuantity", key);
+          await p.frames();
+          const plot = await p.ev<any>("window.__involve.plot()");
+          expect(plot.key).toBe(key);
+          let worst = 0;
+          for (let f = 0; f < n; f++) {
+            worst = Math.max(worst, Math.abs(plot.values[f] - at(f, k)));
+            expect(near(plot.values[f], at(f, k)), `${key} f${f}: ${plot.values[f]} against ${at(f, k)}`).toBe(true);
+          }
+          await p.page.selectOption("#tableWhat", "plot");
+          const t = await saved(p, "#saveTable");
+          const rows = parseCsv(t.bytes.toString("utf8"));
+          expect(rows[0]!.slice(1)).toEqual(["frame", `${names[k]}: ${what} (${unit})`]);
+          expect(rows.length).toBe(n + 1);
+          let worstCsv = 0;
+          for (let f = 0; f < n; f++) {
+            worstCsv = Math.max(worstCsv, Math.abs(Number(rows[f + 1]![2]) - at(f, k)));
+            expect(near(Number(rows[f + 1]![2]), at(f, k)), `csv ${key} f${f}: ${rows[f + 1]![2]} against ${at(f, k)}`).toBe(true);
+          }
+          const vals = Array.from({ length: n }, (_, f) => at(f, k));
+          console.log(`${key} (${names[k]}): from ${Math.min(...vals).toPrecision(6)} to ${Math.max(...vals).toPrecision(6)} ${unit} over ${n} frames; largest difference plotted ${worst}, in the CSV ${worstCsv}; ${t.name}`);
+          await p.shot(`${kind}-${names[k]}-plot`);
+        }
+      }
+      await p.page.selectOption("#plotQuantity", "");
+      // the read-out table, nothing chosen: every body's reaction with the
+      // bodies' quantities, the file's numbers
+      await p.page.selectOption("#tableWhat", "readout");
+      const rr = parseCsv((await saved(p, "#saveTable")).bytes.toString("utf8"));
+      const head = rr[0]!;
+      console.log(`read-out table: ${head.join(" | ")}`);
+      for (let k = 0; k < B; k++)
+        for (const [, what, unit, at] of want) {
+          const j = head.indexOf(`${names[k]}: ${what} (${unit})`);
+          expect(j, `${names[k]}: ${what} in the read-out table`).toBeGreaterThan(1);
+          for (let f = 0; f < n; f++) expect(near(Number(rr[f + 1]![j]), at(f, k)), `read-out ${head[j]} f${f}`).toBe(true);
+        }
+      expect(p.errors, p.errors.join("\n")).toEqual([]);
+    } finally {
+      await p.close();
+    }
   }
 });

@@ -16,6 +16,8 @@
 // frame shown (the owner's ruling 7 (a): the body's hover names its
 // joint's reaction; the peer of a cord's hover naming its tension).
 
+import { quiet } from "./units";
+
 export type V3 = [number, number, number];
 
 /** One frame's reactions, an entry each in the series' order
@@ -72,15 +74,19 @@ export function reactionAt(names: readonly string[] | null, body: string, f: Fra
 }
 
 /** The body's hover line for its joint's reaction (the owner's ruling 7
- *  (a)): "its joint's reaction: force 0.4905 N, moment 0.0491 N m" in the
+ *  (a)): "its joint's reaction: force <F>, moment <M>" in the
  *  settings' units (`fmt`: units.ts fmtForce and fmtTorque), a size each;
  *  a fixed body's "joint" is what holds it to the world.  Empty where
- *  `at` is null: the hover says nothing it does not know.  Text, not
- *  markup. */
-export function reactionLine(at: { force: number; moment: number } | null, fmt: { force: (n: number) => string; torque: (nm: number) => string }): string {
+ *  `at` is null: the hover says nothing it does not know.  `scale`: each
+ *  quantity's size in the run (plot.ts quantityScale), under a millionth
+ *  of which a size is the solver's residue and reads 0 (units.ts `quiet`,
+ *  the read-out's and the plot's rule): a planar chain's moment across
+ *  its hinges is residue, 4.5e-9 N m on the ladder's chain, not a load
+ *  worth naming.  Text, not markup. */
+export function reactionLine(at: { force: number; moment: number } | null, fmt: { force: (n: number) => string; torque: (nm: number) => string }, scale: { force: number; moment: number } = { force: 0, moment: 0 }): string {
   if (!at) return "";
-  const w = (v: number, f: (x: number) => string): string => (Number.isFinite(v) ? f(v) : "-");
-  return `its joint's reaction: force ${w(at.force, fmt.force)}, moment ${w(at.moment, fmt.torque)}`;
+  const w = (v: number, s: number, f: (x: number) => string): string => (Number.isFinite(v) ? f(quiet(v, s)) : "-");
+  return `its joint's reaction: force ${w(at.force, scale.force, fmt.force)}, moment ${w(at.moment, scale.moment, fmt.torque)}`;
 }
 
 /** Whether a run's store asks for the reactions (rung AA.7): where it

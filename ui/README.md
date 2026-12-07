@@ -521,8 +521,8 @@ or standard view.
   a pin) its joint's reaction at the frame shown, the size of the force
   its parent (or the world) exerts on it through its joint and of that
   force's moment about the joint's point ("its joint's reaction: force
-  0.4905 N, moment 0.02453 N m", in the settings' force; a fixed body's
-  is what holds it to the world), and its row in
+  ..., moment ...", in the settings' force and its torque; a fixed
+  body's is what holds it to the world), and its row in
   the list marked; a row hovered or focused lights its body; a cord
   under the pointer is named first where it is drawn in front of the
   body's surface or on it; where it lies behind that surface by more

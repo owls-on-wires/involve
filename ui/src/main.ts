@@ -880,6 +880,16 @@ function plotReactions(): string[] | null {
   return S.store?.reactionNames ?? null;
 }
 
+/** The joint reactions' sizes in the run (plot.ts quantityScale: the
+ *  run's largest force, and that force at the model's size for a moment),
+ *  under a millionth of which the hover reads 0 (reaction.ts
+ *  reactionLine). */
+function reactionScale(): { force: number; moment: number } {
+  const sc = runScale();
+  const bodies = jointBodies();
+  return { force: quantityScale({ kind: "reaction_force", reaction: 0 }, bodies, sc), moment: quantityScale({ kind: "reaction_moment", reaction: 0 }, bodies, sc) };
+}
+
 /** A pin's components at the frame shown and its normals (the series'),
  *  or nulls where not read. */
 function pinReadingAt(k: number, f: { pins?: readonly (ArrayLike<number> | undefined)[] } | null | undefined): { components: number[] | null; normals: [number, number, number][] | null } {
@@ -3581,7 +3591,7 @@ function updateTooltip(): void {
     const t = bodyTip(b.name, b.kind, !!b.mesh && "url" in b.mesh);
     // its joint's reaction at the frame shown (rung AA.7, the owner's
     // ruling 7 (a)), where the run wrote it: nothing otherwise
-    const re = reactionLine(reactionAt(S.store?.reactionNames ?? null, b.name, viewer.current?.reactions), { force: fmtForce, torque: fmtTorque });
+    const re = reactionLine(reactionAt(S.store?.reactionNames ?? null, b.name, viewer.current?.reactions), { force: fmtForce, torque: fmtTorque }, reactionScale());
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${esc(t.detail)}${re ? `<br>${esc(re)}` : ""}<br>${esc(colourWords(bodyUse(body)))}`;
     tip.hidden = false;
     const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
@@ -4881,6 +4891,7 @@ window.__involve = {
   // rung AA.7: the joints' reactions, the series' names (meta.reactions)
   // and refusal, and the frame's own entries
   reactions: () => ({
+    scale: reactionScale(),
     names: S.store?.reactionNames ?? null,
     error: S.store?.reactionsError ?? null,
     frame: viewer.current?.reactions ?? null,

@@ -82,6 +82,20 @@ describe("reactionLine: the body's hover (question 7 (a))", () => {
       setUnits(was);
     }
   });
+  it("a size under a millionth of its size in the run reads 0 (the solver's residue), a size over it as it is", () => {
+    const was = units();
+    try {
+      setUnits({ ...was, force: "N" });
+      // the ladder's chain at frame 20: its moment across the hinge residue
+      const scale = { force: 0.5, moment: 0.5 * 0.3 };
+      expect(reactionLine({ force: 0.491, moment: 4.54e-9 }, fmt, scale)).toBe("its joint's reaction: force 0.491 N, moment 0 N m");
+      expect(reactionLine({ force: 0.491, moment: 0.0245 }, fmt, scale)).toBe("its joint's reaction: force 0.491 N, moment 0.0245 N m");
+      // no scale (a run whose sizes are not known yet): nothing quieted
+      expect(reactionLine({ force: 0.491, moment: 4.54e-9 }, fmt)).toBe("its joint's reaction: force 0.491 N, moment 4.54e-9 N m");
+    } finally {
+      setUnits(was);
+    }
+  });
   it("a size not known is a dash; a body the series does not name, nothing", () => {
     expect(reactionLine({ force: NaN, moment: 0 }, fmt)).toMatch(/^its joint's reaction: force -, moment 0 /);
     expect(reactionLine(null, fmt)).toBe("");
