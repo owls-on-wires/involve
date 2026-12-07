@@ -62,7 +62,7 @@
   ],
   "variants": [
     {
-      "says": "With the elbow's pin printed lying down, its layers across the load, its `break_load` is 5 N: at a `safety_factor` of 2 its limit, 2.5 N, is under the 2.943 N it carries at rest, and `involve check` exits 2 with the `pin_load` finding as a REFUSE",
+      "says": "With the elbow's pin undersized, its `break_load` 5 N (a figure chosen to show the refusal, not a printed pin's): at a `safety_factor` of 2 its limit, 2.5 N, is under the 2.943 N it carries at rest, and `involve check` exits 2 with the `pin_load` finding as a REFUSE",
       "replace": [
         "\"break_load\": 150, \"safety_factor\": 3",
         "\"break_load\": 5, \"safety_factor\": 2"

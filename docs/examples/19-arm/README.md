@@ -99,8 +99,9 @@ holds the whole arm's moment the same way.
 
 ## A pin too weak
 
-A pin printed lying down, its layers across the load, breaks at far less than one printed
-upright. The variant gives the elbow's pin a `break_load` of 5 N at a `safety_factor` of 2:
+A pin printed lying down, its layers across the load, breaks at less than one printed
+upright, by a few times. The variant gives the elbow's pin a `break_load` of 5 N, a figure
+chosen to show the refusal rather than a printed pin's, at a `safety_factor` of 2:
 its limit, 2.5 N, is under the 2.943 N it carries at rest, so the design check refuses the
 scene (`pin_load`, REFUSE), and `involve run` refuses to start. Its adjustment is the
 `break_load` that clears it: over 2.943 x 2 = 5.8860 N, and over 11.7720 N to clear the

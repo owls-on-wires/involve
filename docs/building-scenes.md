@@ -2288,7 +2288,7 @@ design check leaves, the friction's ratio from each pin's `mu` and
 radius, the lag's gain under `solver.pin_lag_gain`, and the forearm's
 rest from its motor's stall torque and its friction band.
 
-A pin printed lying down is much weaker. With the elbow's pin printed lying down, its layers across the load, its `break_load` is 5 N: at a `safety_factor` of 2 its limit, 2.5 N, is under the 2.943 N it carries at rest, and `involve check` exits 2 with the `pin_load` finding as a REFUSE:
+A pin printed lying down, its layers across the load, is weaker than one printed upright, by a few times. With the elbow's pin undersized, its `break_load` 5 N (a figure chosen to show the refusal, not a printed pin's): at a `safety_factor` of 2 its limit, 2.5 N, is under the 2.943 N it carries at rest, and `involve check` exits 2 with the `pin_load` finding as a REFUSE:
 
 ```
 scene.json: the start checks pass (path_invalid, guides_on_mesh)
