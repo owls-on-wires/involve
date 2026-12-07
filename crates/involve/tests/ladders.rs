@@ -22130,6 +22130,54 @@ fn the_contact_cases_derive_the_same_moved() {
     }
 }
 
+/// The belt's cases derive the same moved (rung AB.1, as rung Y.1 held the
+/// contact cases' while they waited): each `belt_*` case, derived on its
+/// scene under each of the invariance tier's three motions, gives its
+/// derivation on the scene as written, to [`MOVED_DERIVATION`] of the value
+/// (or of the tolerance, for a value of zero).  The cases wait on `RED`, so
+/// no tier runs them moved yet; a derivation that read a world axis for a
+/// body one (the wraps' axes, the carriage's slide, its load) fails here by
+/// case and quantity before the belt runs.  Three cases (asserted).
+#[test]
+fn the_belt_cases_derive_the_same_moved() {
+    let cases: Vec<&str> = CASES
+        .iter()
+        .map(|c| c.name())
+        .filter(|n| n.starts_with("belt_"))
+        .collect();
+    assert_eq!(cases.len(), 3, "the belt cases: {cases:?}");
+    for name in cases {
+        let case = CASES
+            .iter()
+            .find(|c| c.name() == name)
+            .unwrap_or_else(|| panic!("{name}: a case"));
+        let scene = read_json(&folder(name).join("scene.json"));
+        let h = step_of(&scene);
+        let ex0 = case.derive(&scene, h);
+        for m in motions() {
+            let exm = case.derive(&moved(&scene, &m), h);
+            assert_eq!(
+                ex0.len(),
+                exm.len(),
+                "{name} {}: the same quantities",
+                m.label
+            );
+            for (e0, em) in ex0.iter().zip(&exm) {
+                let d = (em.value - e0.value).abs();
+                println!("{name} {}: {}: moved by {d:.3e}", m.label, e0.quantity);
+                assert!(
+                    d <= MOVED_DERIVATION * e0.value.abs().max(e0.tol),
+                    "{name} {}: {} is {} moved, {} as written",
+                    m.label,
+                    e0.quantity,
+                    em.value,
+                    e0.value
+                );
+            }
+        }
+    }
+}
+
 /// [`red_check`] fails on a wrong row, by name (rung Q.2): so the check that
 /// keeps `RED` honest cannot erode to a pass.  Each wrong row is a real
 /// case's with one column wrong, and each must fail saying why: a field the
