@@ -3338,34 +3338,10 @@ fn a_joint_pins_numbers_are_held_to_their_bounds() {
 /// on the hinge `Small`, a via on the frame and a plain wrap on the hinge
 /// `Large`, laid at a pretension; and `cord`, an open cord from an end over
 /// a wrap given `teeth: false` and a via to a drum on `Large`, for the
-/// refusals of `teeth` on an end, a via and a drum to name.
-const BELT: &str = r#"{"involve_scene": 14,
- "friction": [["belt", "rubber", 0.3]],
- "bodies": [
-  {"name": "Frame", "kind": "fixed"},
-  {"name": "Small", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.05, "material": "rubber",
-   "inertia": [[1e-5, 0, 0], [0, 2e-5, 0], [0, 0, 1e-5]]},
-  {"name": "Large", "kind": "hinge", "position": [0.08, 0, 0], "axis": [0, 1, 0], "mass": 0.4,
-   "material": "rubber", "inertia": [[1e-3, 0, 0], [0, 2e-3, 0], [0, 0, 1e-3]]}
- ],
- "scenario": {"gravity": [0, 0, -9.81], "duration": 0.1},
- "solver": {"mode": "tendon"},
- "tendons": {"cables": [
-  {"name": "belt", "closed": true, "EA": 2000, "diameter": 0.001, "material": "belt",
-   "pretension": 10,
-   "nodes": [
-    {"type": "wrap", "body": "Small", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01,
-     "teeth": true},
-    {"type": "via", "body": "Frame", "point": [0.04, 0, 0.03]},
-    {"type": "wrap", "body": "Large", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}]},
-  {"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.01,
-   "nodes": [
-    {"type": "end", "body": "Frame", "point": [0, 0, 0.2]},
-    {"type": "wrap", "body": "Frame", "point": [0.04, 0, 0.2], "axis": [0, 1, 0],
-     "radius": 0.01, "teeth": false},
-    {"type": "via", "body": "Frame", "point": [0.08, 0, 0.2]},
-    {"type": "drum", "body": "Large", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.02,
-     "wound": 1}]}]}}"#;
+/// refusals of `teeth` on an end, a via and a drum to name.  The file is
+/// one of `fuzz/src/lib.rs`'s `scene_mutate` seeds too (rung AB.2), so an
+/// edit reaches the belt's reader from a scene that passes it.
+const BELT: &str = include_str!("fixtures/belt_scene.json");
 
 /// The path of [`BELT`]'s cord `c` (0 the belt, 1 the open cord).
 fn belt_cord(c: usize) -> [&'static str; 3] {

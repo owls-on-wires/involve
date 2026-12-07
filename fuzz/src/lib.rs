@@ -75,7 +75,14 @@ pub fn scratch(target: &str) -> PathBuf {
 /// (`tab` and `knee` closing one loop, the pair named; its hinges were
 /// given an inertia at W.3 so it gets past the model's mass check to the
 /// loops), and an edit tilting the four-bar's rocker hinge is a spatial
-/// loop.
+/// loop; and (rung AB.2, 1.18.0) the ladder's three belt cases and the
+/// scene crate's `belt_scene.json` (a closed cord round a toothed wrap, a
+/// via and a wrap, beside an open cord whose wrap gives `teeth: false`), so
+/// an edit reaches the belt's reader and each of its refusals an edit can
+/// make (an `end`, a `drum` or a `runner` on a closed cord, a node too few,
+/// neither `pretension` nor `slack`, `closed` or `teeth` no boolean or
+/// null, `teeth` on a via), and the model's refusal of a closed cord and a
+/// toothed wrap.
 #[must_use]
 pub fn seeds() -> &'static [(PathBuf, Json)] {
     static SEEDS: OnceLock<Vec<(PathBuf, Json)>> = OnceLock::new();
@@ -117,6 +124,14 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
             // inertia on its hinges, so the model reaches its loops)
             ladders().join("fourbar/scene.json"),
             smoke().join("../../crates/scene/tests/fixtures/loop_scene.json"),
+            // rung AB.2 (1.18.0): a belt, the ladder's three closed cords (the reader takes
+            // each, the model refuses each at its `closed`) and the scene crate's
+            // `belt_scene.json`, a closed cord round a toothed wrap beside an open cord whose
+            // wrap gives `teeth: false`
+            ladders().join("belt_ratio/scene.json"),
+            ladders().join("belt_slip/scene.json"),
+            ladders().join("belt_tensioner/scene.json"),
+            smoke().join("../../crates/scene/tests/fixtures/belt_scene.json"),
         ] {
             if let Ok(Ok(doc)) = std::fs::read_to_string(&f).map(|t| json::loads(&t)) {
                 out.push((f, doc));
