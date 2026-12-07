@@ -33,7 +33,15 @@ members = [
 exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
-# 1.17.0 (rung AA.9, the joint's reaction: the force and moment the
+# 1.18.0 (rung AB.9, the belt: a cord with `closed: true`, its route's
+# last node joined to its first so every node is an inner node and the
+# material coordinate lives on a circle of the rest length, over two or
+# more parallel `wrap` nodes on hinged bodies, a held wrap turning its
+# pulley by (T_out - T_in) R and a wrap past e^(mu theta) slipping as a
+# via does (`route_slip`, once a spell), `teeth: true` holding a wrap
+# whatever the ratio, and the design check holding the belt's grip at
+# rest against its motor's stall torque; 1.17.0 was rung AA.9's,
+# the joint's reaction: the force and moment the
 # parent exerts on each body, from the leaves of each chain inward by
 # backward Euler's momentum differences, written for a chain or a pin,
 # so friction on a joint in an arm takes its pin's load (the last
@@ -101,7 +109,7 @@ exclude = ["fuzz", "vendor/tiny_http"]
 # masks that field as it masks summary.md's wall time, so a version bump
 # moves no golden (rung C.3 of goal-v1.4.0, which removed the hidden hook
 # that set the stamp back to the digests' 0.2.0).
-version = "1.17.0"
+version = "1.18.0"
 license = "Apache-2.0"
 # Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
 edition = "2024"
