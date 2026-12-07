@@ -82,7 +82,9 @@ import { lawOfEvent } from "./law";
 // segment is marked by its span (`MarkNames.closed`).  Its slip at a
 // pulley, `route_slip` (rung AB.4), names the wrap's `node` and its body
 // in `where`: marked as `route_unwrap` is, by the node's arc, the body not
-// boxed, the dot at the wrap's marker point.
+// boxed, and (`pulley`) a dot at the wrap's marker point besides, where
+// the belt slides over the pulley: the law's, contact's and coupling's
+// events each have a dot where they happen, and a slip is at its pulley.
 
 // A law (rung Z.7, 1.16.0).  `law_open`, `law_close` and `law_past` (rung
 // Z.5) name the law in `values.law` and its body_b in `where`; the mark is
@@ -146,6 +148,10 @@ export interface EventMark {
   /** The law the event is on (its index in law.ts lawsOf's list), where a
    *  law's event names one the run lists; absent otherwise (rung Z.7). */
   law?: number;
+  /** A belt's slip at its pulley (rung AB.7: `route_slip` on a wrap): its
+   *  dot drawn at the wrap's marker point as well as its arc sleeved;
+   *  absent otherwise. */
+  pulley?: true;
 }
 
 /** The run's names an event is matched against: its bodies' and cords'
@@ -256,6 +262,8 @@ export function eventMark(e: RunEvent, names: MarkNames): EventMark | null {
   const out: EventMark = { body, cable, segment, node, point };
   if (twist >= 0) out.twist = twist;
   if (runner >= 0) out.runner = runner;
+  // a belt's slip at its pulley (rung AB.7): a dot there too
+  if (e.kind === "route_slip" && cable !== null && node !== null && names.nodes[cable]?.[node]?.type === "wrap") out.pulley = true;
   return out;
 }
 

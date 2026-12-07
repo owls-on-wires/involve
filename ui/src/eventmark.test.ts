@@ -293,10 +293,12 @@ describe("a belt's events (AB.7)", () => {
   };
   const SLIP: RunEvent = { t: 0.296, kind: "route_slip", cable: null, body: "SmallSlip", where: "slip/SmallSlip", values: { node: 0, ratio: 2.29173, bound: 2.29173, slide: 1.19611e-8 }, cord: "slip" };
   it("route_slip names its pulley: the cord's node, its body not boxed (the arc says where)", () => {
-    expect(eventMark(SLIP, BELT)).toEqual({ body: null, cable: 1, segment: null, node: 0, point: null });
+    expect(eventMark(SLIP, BELT)).toEqual({ body: null, cable: 1, segment: null, node: 0, point: null, pulley: true });
+    // a wrap come off is marked by its arc alone, as before
+    expect(eventMark({ ...SLIP, kind: "route_unwrap" }, BELT)!.pulley).toBeUndefined();
     expect(markWords(eventMark(SLIP, BELT)!, BELT.bodies, BELT.cables)).toBe("marked in the view: slip, node 0");
   });
-  it("its dot at the pulley: the wrap's marker point, the polyline's second", () => {
+  it("its dot at the pulley (`pulley`): the wrap's marker point, the polyline's second", () => {
     const m = eventMark(SLIP, BELT)!;
     // 7 points a frame: two wraps' three, then the first again
     expect(markedPoint(m, BELT.nodes[1]!, 7)).toBe(1);

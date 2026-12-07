@@ -4989,10 +4989,12 @@ export class Viewer {
       sleeve.userData.points = segs.flatMap((j) => [0, 1].map((e) => [rope.points[3 * (j + e)]!, rope.points[3 * (j + e) + 1]!, rope.points[3 * (j + e) + 2]!]));
       this.world.add(sleeve);
       this.eventDrawn.push(sleeve);
-      return;
+      // a belt's slip (rung AB.7, eventmark.ts `pulley`): its dot at the
+      // pulley as well, below
+      if (!m.pulley) return;
     }
-    // no segment drawn: the point (the frames' polyline, or a scene
-    // alone's route as laid)
+    // no segment drawn (or a belt's slip): the point (the frames'
+    // polyline, or a scene alone's route as laid)
     const pts: ArrayLike<number> = this.current ? (this.current.cables[m.cable]?.points ?? []) : (this.cableInfo[m.cable]?.route ?? []).flat();
     const k = markedPoint(m, nodes, Math.floor(pts.length / 3));
     if (k === null) return;
