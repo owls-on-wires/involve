@@ -4319,7 +4319,11 @@ fn a_belt_raises_the_version_written() {
 /// step has their coordinates.  Q.7's `conical_pendulum` is still refused
 /// by the reader, at its ball's `tendons.joints[]` entry's `damping` (a
 /// field Q.7 proposed and rung AC.2's pass line does not name).
-const RED_READ: [&str; 3] = ["dropped_part", "free_drop", "gimbal"];
+///
+/// Rung AC.4 (1.19.0): the step has their coordinates and the three left
+/// `RED`, so none is left here again, and the walk takes them as it takes
+/// every live case.
+const RED_READ: [&str; 0] = [];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by

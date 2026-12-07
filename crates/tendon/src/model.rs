@@ -589,7 +589,8 @@ fn sleeve_of(
     }
     let tr = r1.track;
     let surface = Cylinder::new(tr.point, tr.axis, tr.radius).map_err(|e| at(k1, e.0))?;
-    let nq = tree.frames().iter().filter(|f| f.dof.is_some()).count();
+    // every coordinate, a joint of more than one's each (rung AC.4)
+    let nq = tree.frames().iter().map(|f| f.joint.n()).sum();
     let poses = tree.at(&vec![0.0; nq]).poses;
     let u = poses[gb].dir(surface.axis);
     let centre = poses[gb].point(surface.point);
@@ -1047,41 +1048,83 @@ fn axial_inertia(frame: &Frame, mass: f64, com: V3, inertia: &M3) -> f64 {
     dot(ia, a) + mass * (dot(d, d) - dot(a, d) * dot(a, d))
 }
 
-/// Rung AC.2 (1.19.0): the scene reads a body whose joint has more than
-/// one coordinate (a `ball`, a `cylindrical` joint, a `universal`, and in
-/// the tendon mode a `free` body, which the reader refused until then), and
-/// the model refuses the first by name until the step has its coordinates
-/// (AC.0's derivation, section 4): a run of it would otherwise move such a
-/// body as nothing, silently.  The message names the field's path before
-/// ": expected", the form the reader's refusals take, and ends with the
-/// kind's value (`; found "ball"`), so the ladder's `RED` rows
-/// (`crates/involve/tests/ladders.rs`), which read a kind's refusal by its
-/// value, name `ball`, `universal` and `free` (rung X.2's screw the same).
-fn refuse_multi(sc: &Scene) -> Result<(), Error> {
-    match sc
-        .bodies
-        .iter()
-        .enumerate()
-        .find(|(_, b)| b.kind.is_multi())
-    {
-        Some((i, b)) => Err(multi_refused(i, b)),
-        None => Ok(()),
+/// A joint of more than one coordinate's frame with its point and its second axis (rung AC.4;
+/// AC.0-derive section 4): a ball's and a universal's `point` (a ball's at its `position`
+/// where the scene gives none, as a hinge turns about its position), a free body's centre of
+/// mass at the scene's pose, `position + R0 com` (its travel is its centre of mass's, so its
+/// 6 x 6 block is `diag(m I, Iw)`), and a universal's `axis_b`.  Every other kind's frame as
+/// it was made (a cylindrical's point is its position, on its axis).
+fn spatial_frame(frame: Frame, b: &involve_scene::Body, com: V3) -> Result<Frame, Error> {
+    let frame = match frame.joint {
+        Joint::Ball | Joint::Universal => frame.at_point(b.point.unwrap_or(b.position)),
+        Joint::Free => {
+            let c = add(b.position, matvec(&frame.r0, com));
+            frame.at_point(c)
+        }
+        _ => return Ok(frame),
+    };
+    if frame.joint != Joint::Universal {
+        return Ok(frame);
     }
+    // the reader requires a universal's axis_b, across its axis_a (`AXES_PARALLEL`)
+    let ab = b.axis_b.ok_or_else(|| {
+        Error::Scene(format!(
+            "body {}: a universal joint's axis_b (its second axis)",
+            b.name
+        ))
+    })?;
+    frame
+        .with_axis_b(ab)
+        .map_err(|e| Error::Scene(format!("body {}: axis_b: {e}", b.name)))
 }
 
-/// [`refuse_multi`]'s refusal of the body `b`, the scene's `i`th (also the
-/// body's joint arm's in `Model::new`, which it never reaches).
-fn multi_refused(i: usize, b: &involve_scene::Body) -> Error {
-    Error::Scene(format!(
-        "bodies[{i}]({}).kind: expected a joint the tendon mode steps (slide, hinge, driven, \
-         screw or fixed): it reads a {} body, of {} coordinates ({}), but has no step for them \
-         yet; found {:?}",
-        b.name,
-        b.kind.name(),
-        b.kind.coordinates().len(),
-        b.kind.coordinates().join(", "),
-        b.kind.name()
-    ))
+/// A body's own inertia about each of its coordinates at the scene's pose (rung AC.4): for a
+/// joint of more than one coordinate, coordinate k's `mass |col_k(c)|^2 + spin_k . Iw spin_k`,
+/// `col_k` and `spin_k` its columns ([`involve_geom::chain::Kin::coord_col`] and `coord_spin`)
+/// on the world at q = 0, c its centre of mass and `Iw` its inertia in the world: the diagonal
+/// of its own block of the chain's mass matrix, the scale a compliance or a friction row
+/// reads where a body of one coordinate's is its `gmass` (its momentum row is the chain's).
+/// Empty for every other body.
+fn own_masses(b: &Body) -> Vec<f64> {
+    let n = b.frame.joint.n();
+    if n <= 1 {
+        return Vec::new();
+    }
+    let mut frame = b.frame.clone();
+    frame.dof = Some(0);
+    frame.coords = 0..n;
+    let tree = Tree::flat(vec![frame]);
+    let joints = tree.at(&vec![0.0; n]);
+    let kin = tree.kin(&joints);
+    let pose = &joints.poses[0];
+    let c = pose.point(b.com);
+    let iw = matmul(&matmul(&pose.r, &b.inertia), &transpose(&pose.r));
+    (0..n)
+        .map(|k| {
+            let col = kin.coord_col(0, k, c);
+            let spin = kin.coord_spin(0, k);
+            b.mass * dot(col, col) + dot(spin, matvec(&iw, spin))
+        })
+        .collect()
+}
+
+/// The first field of a `tendons.joints[]` entry that a joint of more than one coordinate
+/// would read as friction or a joint law (rung AC.4): `mu`, `drag`, `radius`, `flank_angle`,
+/// `noback`, `duty_cap`, `pin_radius`, `pin`; None for an entry that gives none of them.
+fn multi_friction_field(j: &involve_scene::tendons::TendonJoint) -> Option<&'static str> {
+    [
+        ("mu", j.mu.is_some()),
+        ("drag", j.drag != 0.0),
+        ("radius", j.radius != 0.0),
+        ("flank_angle", j.flank_angle.is_some()),
+        ("noback", j.noback.is_some()),
+        ("duty_cap", j.duty_cap.is_some()),
+        ("pin_radius", j.pin_radius.is_some()),
+        ("pin", j.pin.is_some()),
+    ]
+    .into_iter()
+    .find(|&(_, given)| given)
+    .map(|(f, _)| f)
 }
 
 /// A screw's joint from its body (rung X.3): its turn per metre of
@@ -1179,11 +1222,8 @@ fn laws(sc: &Scene, bodies: &[Body]) -> Result<Vec<crate::law::Law>, Error> {
             if let (Some(p), true) = (law.point, law.mu > 0.0) {
                 let (ba, bb) = (&bodies[law.bodies.0], &bodies[law.bodies.1]);
                 // the scene's pose: each frame at q = 0, the point carried by b's
-                let nq = bodies
-                    .iter()
-                    .filter_map(Body::dof)
-                    .max()
-                    .map_or(0, |m| m + 1);
+                // every coordinate's, a joint of more than one's each (rung AC.4)
+                let nq = bodies.iter().map(|b| b.frame.coords.end).max().unwrap_or(0);
                 let x = bb.frame.pose(&vec![0.0; nq]).point(p);
                 let (e, u) = (bb.frame.jac_col(x), ba.frame.jac_col(x));
                 let c = involve_geom::num::norm(involve_geom::num::cross(e, u));
@@ -1580,7 +1620,9 @@ pub struct Model {
     /// Their frames and parents (the geometry's input; rung M.4b's serial
     /// joints), in the same order.
     pub tree: Tree,
-    /// The moving bodies' indices, in coordinate order.
+    /// Each coordinate's body, in coordinate order: a moving body's index once for each of its
+    /// joint's coordinates (rung AC.4: a ball's three times, contiguous from its `dof`; a
+    /// body of one coordinate once, as before).
     pub dofs: Vec<usize>,
     /// The generalized masses, one a coordinate: a body's own, about its
     /// own joint (a chained coordinate's is its own body's alone, the scale
@@ -1731,7 +1773,6 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
-        refuse_multi(sc)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -1752,17 +1793,25 @@ impl Model {
                 Kind::Fixed => Joint::Fixed,
                 // its travel the coordinate, its turn following by its pitch and hand (rung X.3)
                 Kind::Screw => screw_joint(i, b)?,
-                // refused above by name (rung AC.2), until the step has their coordinates
-                Kind::Free | Kind::Ball | Kind::Cylindrical | Kind::Universal => {
-                    return Err(multi_refused(i, b));
-                }
+                // the joints of more than one coordinate (rung AC.4, 1.19.0's item 1: refused
+                // by kind from rung AC.2 until the step had their coordinates)
+                Kind::Cylindrical => Joint::Cylindrical,
+                Kind::Universal => Joint::Universal,
+                Kind::Ball => Joint::Ball,
+                Kind::Free => Joint::Free,
             };
             let dof = if joint == Joint::Fixed {
                 None
             } else {
                 Some(dofs.len())
             };
-            let frame = Frame::new(joint, b.position, b.quaternion, b.axis, dof)
+            // a universal's axis is its `axis_a` (rung AC.4); every other kind's its `axis`
+            let axis = if joint == Joint::Universal {
+                b.axis_a
+            } else {
+                b.axis
+            };
+            let frame = Frame::new(joint, b.position, b.quaternion, axis, dof)
                 .map_err(|e| Error::Scene(format!("body {}: {e}", b.name)))?;
             if b.mass.is_none() && b.density.is_some() && b.mesh.is_some() {
                 // the words say what a maker can do, not where the engine came from (1.2.1,
@@ -1796,6 +1845,9 @@ impl Model {
             let mass = b.mass.unwrap_or(0.0);
             let com = b.com.unwrap_or([0.0; 3]);
             let inertia: M3 = b.inertia.unwrap_or([[0.0; 3]; 3]);
+            // a joint of more than one coordinate's point and second axis (rung AC.4; AC.3's
+            // verifier's note 4: `Frame::new` puts the point at the position)
+            let frame = spatial_frame(frame, b, com)?;
             let gmass = match joint {
                 Joint::Hinge => axial_inertia(&frame, mass, com, &inertia),
                 // the turn's kinetic energy on the travel's rate (rung X.3, X.0-derive section
@@ -1806,18 +1858,22 @@ impl Model {
                 }
                 Joint::Slide => mass,
                 Joint::Fixed => 0.0,
-                // refused above by their kind (rung AC.2) before a frame is made; their n x n
-                // blocks are the chain inertia's, not a diagonal mass (rung AC.3, the owner's
-                // ruling of 2026-12-07: one arm, no existing arm changed, so not merged into the
-                // fixed body's)
+                // their n x n blocks are the chain inertia's, not a diagonal mass (rung AC.3, the
+                // owner's ruling of 2026-12-07: one arm, no existing arm changed, so not merged
+                // into the fixed body's); each coordinate's own scale is `Model::m`'s
+                // (`own_masses`, rung AC.4)
                 #[expect(
                     clippy::match_same_arms,
                     reason = "a fixed body's 0 and these kinds' 0 are two reasons, kept apart"
                 )]
                 Joint::Cylindrical | Joint::Universal | Joint::Ball | Joint::Free => 0.0,
             };
+            // one entry a coordinate (rung AC.4): a body of n coordinates n times, its columns
+            // contiguous from its `dof`; a body of one once, as before
             if dof.is_some() {
-                dofs.push(i);
+                for _ in 0..joint.n() {
+                    dofs.push(i);
+                }
             }
             bodies.push(Body {
                 name: b.name.clone(),
@@ -1873,7 +1929,21 @@ impl Model {
             )));
         }
         let nq = dofs.len();
-        let m: Vec<f64> = dofs.iter().map(|&i| bodies[i].gmass).collect();
+        // a body of one coordinate's generalized mass as before; a joint of more than one
+        // coordinate's own inertia about each of its coordinates (rung AC.4, `own_masses`)
+        let own: Vec<Vec<f64>> = bodies.iter().map(own_masses).collect();
+        let m: Vec<f64> = dofs
+            .iter()
+            .enumerate()
+            .map(|(i, &b)| {
+                let bd = &bodies[b];
+                if bd.frame.joint.n() > 1 {
+                    own[b][i - bd.frame.coords.start]
+                } else {
+                    bd.gmass
+                }
+            })
+            .collect();
         // drives
         let mut pres: Vec<Option<Prescribed>> = vec![None; nq];
         let mut pres_end: Vec<Option<f64>> = vec![None; nq];
@@ -1885,6 +1955,22 @@ impl Model {
                     "drive on {}: the body has no joint",
                     d.body
                 )));
+            };
+            // the coordinate a drive's `on` names (rung AC.4: a cylindrical's `turn` or `travel`,
+            // a universal's `a` or `b`; the reader has checked the name against the kind's), its
+            // offset from the body's first; no `on` drives the body's one coordinate
+            let i = match &d.on {
+                Some(on) => {
+                    let names = b.frame.joint.coord_names();
+                    i + names.iter().position(|n| n == on).ok_or_else(|| {
+                        Error::Scene(format!(
+                            "drive on {}: on {on:?}, a coordinate it does not have ({})",
+                            d.body,
+                            names.join(", ")
+                        ))
+                    })?
+                }
+                None => i,
             };
             match d.kind {
                 DriveKind::Angle => {
@@ -1945,16 +2031,17 @@ impl Model {
                 }
             }
         }
-        for &bi_ in &dofs {
+        // each coordinate (rung AC.4: `i` is a body of one coordinate's `dof`, as it was read
+        // before, and each of a joint of more than one's; `m[i]` its `gmass` or its own scale)
+        for (i, &bi_) in dofs.iter().enumerate() {
             let b = &bodies[bi_];
-            let i = b.dof().unwrap_or(0);
             if b.kind == Kind::Driven && pres[i].is_none() && motor[i].is_none() {
                 return Err(Error::Scene(format!(
                     "body {}: driven without a drive (an angle table, a velocity or a motor)",
                     b.name
                 )));
             }
-            if b.gmass <= 0.0 && pres[i].is_none() {
+            if m[i] <= 0.0 && pres[i].is_none() {
                 return Err(Error::Scene(format!(
                     "body {}: moves on its joint with no mass (or inertia about the axis)",
                     b.name
@@ -1966,8 +2053,26 @@ impl Model {
         let mut fric = Vec::new();
         let mut noback: Vec<Option<i8>> = vec![None; nq];
         let mut duty_cap: Vec<Option<DutyCap>> = vec![None; nq];
-        for j in &td.joints {
+        for (ji, j) in td.joints.iter().enumerate() {
             let b = &bodies[body(&j.body)?];
+            // a joint of more than one coordinate's friction (a ball's moment bound, a
+            // cylindrical's slide and hinge) is the batch's later item (goal-v1.19.0's friction
+            // on these joints): refused by name at its first field until the step has it, rather
+            // than dropped (rung AC.4); an entry naming nothing it would read is no friction
+            if b.frame.joint.n() > 1 {
+                if let Some(field) = multi_friction_field(j) {
+                    return Err(Error::Scene(format!(
+                        "tendons.joints[{ji}]({}).{field}: expected no friction on a {} joint \
+                         (its {} coordinates step without one in this engine); found {field} on \
+                         body {}",
+                        b.name,
+                        b.kind.name(),
+                        b.frame.joint.n(),
+                        b.name
+                    )));
+                }
+                continue;
+            }
             let has_motor = b.dof().is_some_and(|i| motor[i].is_some());
             // A joint in a chain (rung M.4b): its coordinate is already its motion over its
             // parent, so its friction row is its own rate, and the joint's other body is its
@@ -2289,6 +2394,27 @@ impl Model {
                 nodes.len() - 1
             };
             let inner = if c.closed { k } else { k - 1 };
+            // a twisted segment's or a sleeve's turn is read from the hinges on its ends' chains
+            // (`involve_geom::twist::shares`, a hinge's by construction): on or under a joint of
+            // more than one coordinate it would leave that joint's turn out, so it is refused by
+            // name (rung AC.4)
+            let twisted_or_sleeve = c.nodes.iter().any(|n| n.runner.is_some())
+                || c.nodes.first().is_some_and(|n| n.twist.is_some());
+            if twisted_or_sleeve
+                && let Some(mb) = nodes
+                    .iter()
+                    .flat_map(|n| tree.chain(n.body).iter().copied())
+                    .find(|&a| bodies[a].frame.joint.n() > 1)
+            {
+                return Err(Error::Scene(format!(
+                    "tendon {}: expected a twisted segment or a sleeve on bodies of one \
+                     coordinate; found it on or under {}, a {} joint (its turn is not a \
+                     hinge's)",
+                    c.name,
+                    bodies[mb].name,
+                    bodies[mb].kind.name()
+                )));
+            }
             // a route with a runner is a sleeve (rung K.3): its segments are the sleeve's, and
             // 1.9.0's one twisted segment is a route of two ends
             let sleeve = if c.nodes.iter().any(|n| n.runner.is_some()) {
@@ -2726,6 +2852,18 @@ impl Model {
         self.dofs.len()
     }
 
+    /// The first coordinate of each ball's and free body's turn (rung AC.4): the three
+    /// coordinates from it are a rotation vector, stepped by a left product
+    /// ([`involve_geom::pose::Rotation::turned`]), never `q + h v`.  Empty for a model without
+    /// one, whose step is as before.
+    #[must_use]
+    pub fn turn_starts(&self) -> Vec<usize> {
+        self.bodies
+            .iter()
+            .filter_map(|b| b.frame.turn_coords().map(|r| r.start))
+            .collect()
+    }
+
     /// Whether coordinate i's angle drive has handed it to its motor by
     /// the end t1 of a step (`_released`): a joint with both an `angle`
     /// drive and a `motor` (rung 5.1) follows the angle up to its table's
@@ -2790,6 +2928,8 @@ impl Model {
 
 #[cfg(test)]
 mod tests {
+    use involve_geom::num::{norm, sub};
+
     use super::Model;
 
     /// A sleeve on a fixed core's cylinder guide `sleeve`: twisted from an
@@ -3704,25 +3844,33 @@ mod tests {
     /// a crossed belt) at the cord's `nodes`, both spans named; a pulley
     /// reversed about its own line (its axis -y and its wrap -y) is the
     /// same belt as written, laid.
-    /// Rung AC.2 (1.19.0): the scene reads a ball, a cylindrical joint, a
-    /// universal and the tendon mode's free body, and the model refuses
-    /// each by name at its `kind`, its value at the end (as `RED` reads a
-    /// kind), until the step has its coordinates; the scene with a hinge in
-    /// its place builds.
+    /// Rung AC.4 (1.19.0; AC.2 refused each by kind until the step had its coordinates): the
+    /// model builds a ball, a cylindrical joint, a universal and the tendon mode's free body,
+    /// each with its coordinates contiguous from its `dof` in `dofs` and `m`, its point (a
+    /// free body's its centre of mass at the scene's pose, AC.3's verifier's note 4), a drive's
+    /// `on` on its coordinate; and refuses by name a friction field on such a joint's entry
+    /// and a twisted segment on such a body.  The scene with a hinge in its place builds as
+    /// before, one coordinate.
     #[test]
-    fn a_joint_of_more_than_one_coordinate_is_refused_by_name() {
-        let scene = |joint: &str, drives: &str| {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one table of the four kinds, each built, read and refused in turn"
+    )]
+    fn a_joint_of_more_than_one_coordinate_is_built_and_its_friction_refused_by_name() {
+        let scene = |joint: &str, drives: &str, joints: &str, twist: &str| {
             let text = format!(
                 r#"{{"involve_scene": 15,
                  "bodies": [{{"name": "Frame", "kind": "fixed"}},
-                            {{"name": "Part", {joint}, "mass": 0.1,
+                            {{"name": "Part", {joint}, "mass": 0.1, "com": [0.01, 0, 0],
+                              "quaternion": [0, 0, 0.6, 0.8],
                               "inertia": [1e-5, 0, 0, 0, 1e-5, 0, 0, 0, 1e-5]}}],
                  "drives": [{drives}],
                  "solver": {{"mode": "tendon"}},
                  "tendons": {{"cables": [
                    {{"name": "cord", "EA": 500, "diameter": 0.001, "slack": 0.02,
-                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0]}},
-                               {{"type": "end", "body": "Part", "point": [0, 0, -0.1]}}]}}]}}}}"#
+                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0]{twist}}},
+                               {{"type": "end", "body": "Part", "point": [0, 0, -0.1]}}]}}],
+                   "joints": [{joints}]}}}}"#
             );
             let s = involve_scene::Scene::parse(&text, None).unwrap();
             s.validate().unwrap();
@@ -3733,33 +3881,86 @@ mod tests {
             Err(e) => panic!("{e}"),
             Ok(_) => panic!("built"),
         };
-        for (joint, drives, kind, n) in [
-            (r#""kind": "ball", "point": [0, 0, 0]"#, "", "ball", 3),
+        for (joint, drives, kind, n, driven, point) in [
             (
-                r#""kind": "cylindrical", "axis": [0, 0, 1]"#,
-                r#"{"body": "Part", "type": "angle", "on": "turn", "angle": [[0, 0], [1, 1]]}"#,
+                r#""kind": "ball", "point": [0, 0, 0.02], "position": [0, 0, -0.1]"#,
+                "",
+                "ball",
+                3,
+                None,
+                [0.0, 0.0, 0.02],
+            ),
+            (
+                r#""kind": "cylindrical", "axis": [0, 0, 1], "position": [0, 0, -0.1]"#,
+                r#"{"body": "Part", "type": "angle", "on": "travel", "angle": [[0, 0], [1, 1]]}"#,
                 "cylindrical",
                 2,
+                Some(1),
+                [0.0, 0.0, -0.1],
             ),
             (
                 r#""kind": "universal", "point": [0, 0, 0], "axis_a": [0, 0, 1], "axis_b": [1, 0, 0]"#,
                 r#"{"body": "Part", "type": "angle", "on": "b", "angle": [[0, 0], [1, 1]]}"#,
                 "universal",
                 2,
+                Some(1),
+                [0.0, 0.0, 0.0],
             ),
-            (r#""kind": "free", "position": [0, 0, -0.1]"#, "", "free", 6),
+            // its com [0.01, 0, 0] turned about z by the quaternion (0, 0, 0.6, 0.8): cos = 1 - 2
+            // 0.6^2 = 0.28, sin = 2 0.6 0.8 = 0.96, so [0.0028, 0.0096, 0] from its position
+            (
+                r#""kind": "free", "position": [0, 0, -0.1]"#,
+                "",
+                "free",
+                6,
+                None,
+                [0.0028, 0.0096, -0.1],
+            ),
         ] {
-            let msg = refused(&scene(joint, drives));
+            let sc = scene(joint, drives, "", "");
+            let md = Model::new(&sc, None).unwrap();
+            assert_eq!(md.dofs, vec![1; n], "{kind}: one entry a coordinate");
+            assert_eq!(md.nq(), n, "{kind}");
+            assert!(md.coupled.iter().all(|&c| c), "{kind}: the chain's path");
+            assert!(md.m.iter().all(|&m| m > 0.0), "{kind}: {:?}", md.m);
+            let f = &md.bodies[1].frame;
+            assert_eq!(f.coords, 0..n, "{kind}");
             assert!(
-                msg.starts_with("bodies[1](Part).kind: expected a joint the tendon mode steps")
-                    && msg.contains(&format!("a {kind} body, of {n} coordinates"))
-                    && msg.ends_with(&format!("; found \"{kind}\"")),
+                norm(sub(f.point, point)) <= 1e-15,
+                "{kind}: its point {:?}",
+                f.point
+            );
+            for i in 0..n {
+                assert_eq!(md.pres[i].is_some(), driven == Some(i), "{kind}: {i}");
+            }
+            let msg = refused(&scene(joint, "", r#"{"body": "Part", "drag": 0.01}"#, ""));
+            assert_eq!(
+                msg,
+                format!(
+                    "tendons.joints[0](Part).drag: expected no friction on a {kind} joint (its \
+                     {n} coordinates step without one in this engine); found drag on body Part"
+                )
+            );
+            // an entry that names no friction is read as nothing
+            Model::new(&scene(joint, drives, r#"{"body": "Part"}"#, ""), None).unwrap();
+            let msg = refused(&scene(
+                joint,
+                drives,
+                "",
+                r#", "twist": {"radius": 0.002, "axis": [0, 0, -1], "point": [0, 0, 0], "turns": 1}"#,
+            ));
+            assert!(
+                msg.starts_with("tendon cord: expected a twisted segment or a sleeve on bodies")
+                    && msg.contains(&format!("on or under Part, a {kind} joint")),
                 "{msg}"
             );
         }
-        if let Err(e) = Model::new(&scene(r#""kind": "hinge", "axis": [0, 0, 1]"#, ""), None) {
-            panic!("{e}");
-        }
+        let md = Model::new(
+            &scene(r#""kind": "hinge", "axis": [0, 0, 1]"#, "", "", ""),
+            None,
+        )
+        .unwrap();
+        assert_eq!(md.dofs, vec![1]);
     }
 
     #[test]

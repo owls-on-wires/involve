@@ -44,8 +44,8 @@
 //! Frames and signs: world frame, metres, radians, right-handed; a hinge's
 //! angle and rate by the right-hand rule about its unit axis.
 
-use involve_geom::num::{V3, add, cross, scale, sub};
-use involve_geom::pose::quat_mul;
+use involve_geom::num::{V3, add, cross, exp_quat, scale, sub};
+use involve_geom::pose::{Frame, Joint, quat_mul};
 use involve_scene::json::Json;
 
 use crate::solver::Solver;
@@ -84,6 +84,21 @@ fn turn(axis: V3, th: f64) -> [f64; 4] {
     [axis[0] * s, axis[1] * s, axis[2] * s, c]
 }
 
+/// A joint of more than one coordinate's own turn at q as a quaternion (rung AC.4; AC.0-derive
+/// section 4's own motion): a cylindrical's about its axis, a universal's `q(axis_a, a) q(axis_b,
+/// b)`, a ball's and a free body's `exp(phi)`; the identity for every other kind (each of
+/// which [`Solver::traj_frame`] turns by its own arm).
+fn own_turn(f: &Frame, q: &[f64]) -> [f64; 4] {
+    let i = f.coords.start;
+    match f.joint {
+        Joint::Cylindrical => turn(f.axis, q[i]),
+        Joint::Universal => quat_mul(turn(f.axis, q[i]), turn(f.axis_b, q[i + 1])),
+        Joint::Ball => exp_quat([q[i], q[i + 1], q[i + 2]]),
+        Joint::Free => exp_quat([q[i + 3], q[i + 4], q[i + 5]]),
+        Joint::Fixed | Joint::Slide | Joint::Hinge | Joint::Screw(_) => [0.0, 0.0, 0.0, 1.0],
+    }
+}
+
 impl Solver {
     /// This instant's trajectory frame (`state()`).
     #[must_use]
@@ -107,6 +122,8 @@ impl Solver {
                 let b = &md.bodies[bi];
                 let up = tree.parent(bi).map_or([0.0, 0.0, 0.0, 1.0], |p| carry[p]);
                 carry[bi] = match b.dof() {
+                    // a joint of more than one coordinate's own turn (rung AC.4)
+                    Some(_) if b.frame.joint.n() > 1 => quat_mul(up, own_turn(&b.frame, &self.q)),
                     Some(i) if !b.is_slide() => quat_mul(up, turn(b.frame.axis, self.q[i])),
                     _ => up,
                 };
@@ -126,8 +143,12 @@ impl Solver {
                 q_body[b.i] = quat_mul(carry[b.i], b.q0);
                 v_body[b.i] = kin.velocity(b.i, xb, &self.v);
                 w_body[b.i] = kin.omega(b.i, &self.v);
+                // `angle` a hinge's own coordinate (the owner's ruling 5 (a), rung AC.4): zero
+                // for a joint of more than one coordinate, whose coordinates are read through
+                // tendon.npz's columns
                 if let Some(dof) = b.dof()
                     && !b.is_slide()
+                    && b.frame.joint.n() <= 1
                 {
                     angle[b.i] = self.q[dof];
                     motor_torque[b.i] = mt[b.i];

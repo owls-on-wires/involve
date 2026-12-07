@@ -972,8 +972,11 @@ fn moved(scene: &Json, m: &Motion) -> Json {
                             // not the world's: a proper rotation keeps a right hand right
                             "name" | "kind" | "material" | "mass" | "com" | "inertia"
                             | "guides" | "parent" | "pitch" | "hand" => {}
-                            "position" => *bv = jv3(m.point(v3(bv))),
-                            "axis" => *bv = jv3(qrot(m.r, v3(bv))),
+                            // a ball's and a universal's point is a world point, its axes world
+                            // directions, at the scene's pose as a hinge's position and axis
+                            // are (rung AC.4: AC.1's deferred note)
+                            "position" | "point" => *bv = jv3(m.point(v3(bv))),
+                            "axis" | "axis_a" | "axis_b" => *bv = jv3(qrot(m.r, v3(bv))),
                             "quaternion" => {
                                 let q = common::nums(bv);
                                 let q = qmul(m.r, [q[0], q[1], q[2], q[3]]);
@@ -7560,7 +7563,7 @@ impl Case for GimbalAngles {
 // drives' `on`, and `Model::new` refuses its kind: `bodies[2](Platform).kind: expected a joint the
 // tendon mode steps (slide, hinge, driven, screw or fixed): it reads a universal body, of 2
 // coordinates (a, b), but has no step for them yet; found "universal"` (exit 65), so its row
-// names `universal`.
+// named `universal`.  Rung AC.4 (1.19.0) steps the universal, and the case left `RED`.
 
 /// Goal-v1.19.0's item 3 (rung AC.1), "the gimbal's inner body under two
 /// angle tables" on one `universal` joint: `Platform` turns about its
@@ -7590,7 +7593,7 @@ impl Case for GimbalAngles {
 /// so the pose at a frame is the tables' whatever the step and a ratio of
 /// errors has nothing to hold; each component is held to [`QUAT_ROUND`]
 /// plus the tables' rounding ([`gimbal_expected`]), at the scene's step and
-/// moved.  Red until a joint of more than one axis runs (`RED`).
+/// moved.  Red until a joint of more than one axis ran (`RED`; rung AC.4 took it off).
 struct Gimbal;
 
 impl Gimbal {
@@ -18090,7 +18093,9 @@ impl Drop {
 /// free body (the proposal taken out, rung Q.7's probe) gave the peak
 /// tension 10.796, 10.865 and 10.899 N at h, h / 2 and h / 4, the derive's
 /// 10.934 less 0.138, 0.069 and 0.035: first order, inside the tolerance.
-/// Red until a joint of more than one axis runs (`RED`).
+/// Red until a joint of more than one axis ran (`RED`): rung AC.4 (1.19.0)
+/// steps the free body, and the run's 4.318e-3, 4.346e-3 and 4.360e-3 m and
+/// 10.796, 10.865 and 10.899 N at h, h / 2 and h / 4 are Q.0's above.
 struct FreeDrop;
 
 impl FreeDrop {
@@ -18171,7 +18176,8 @@ impl Case for FreeDrop {
 // in the tendon mode: slide, hinge, driven or fixed; found "free"`), since by `Model::new`
 // (`bodies[1](Part).kind: expected a joint the tendon mode steps (slide, hinge, driven, screw or
 // fixed): it reads a free body, of 6 coordinates (x, y, z, rx, ry, rz), but has no step for them
-// yet; found "free"`), exit 65 both.
+// yet; found "free"`), exit 65 both.  Rung AC.4 (1.19.0) steps the free body: the case and
+// `free_drop` left `RED`.
 
 /// The prefix of [`DroppedPart`]'s spin quantity, which
 /// [`Case::step_free_quantity`] knows it by.
@@ -18210,7 +18216,10 @@ const DROPPED_SPIN: &str = "part's largest spin";
 /// default `newton_tol`, `I_min` the smallest of the part's principal
 /// moments), where a cord's pull of m g off the com by a share of its 0.02
 /// m would spin it at radians a second within the drop.  Red until a joint
-/// of more than one axis runs (`RED`).
+/// of more than one axis ran (`RED`): rung AC.4 (1.19.0) steps the free body,
+/// its stretch 4.780e-3, 4.808e-3 and 4.822e-3 m at h, h / 2 and h / 4
+/// against the root's 4.836e-3 (error ratios 1.986 and 1.992, inside
+/// `ORDER_BAND`), its spin 0 at each.
 struct DroppedPart;
 
 impl DroppedPart {
@@ -18749,6 +18758,10 @@ const CORNERS: &[(&str, &str)] = &[
     (
         "gimbal_angles",
         "the outer and the inner bodies' angle tables, rows at 0, 1 and 2 s (rung Q.1)",
+    ),
+    (
+        "gimbal",
+        "the universal's two angle tables, on its a and its b, rows at 0, 1 and 2 s (rung AC.4)",
     ),
     (
         "coupling_backlash",
@@ -19768,6 +19781,49 @@ fn links(scene: &Json) -> (Vec<String>, Vec<Link>) {
     (names, links)
 }
 
+/// The links with each `universal` body split into the two hinges in series it is (rung AC.4;
+/// AC.0-derive section 4, `R_own = rot(a, alpha) rot(b, beta)`, Drake's `UniversalJoint`): an
+/// outer hinge about its `axis_a` through its `point`, on the body's parent, with no mass,
+/// appended and named `<body>:a`, and the body itself a hinge about its `axis_b` through the
+/// point, on the outer one, so its `b` turns about `axis_b` as `a` carries it.  The corners'
+/// derivation reads a coordinate a link; a drive `on: "a"` gives the outer one
+/// ([`given_motions`]).  Every other link as it was.
+fn split_universals(
+    scene: &Json,
+    mut names: Vec<String>,
+    mut links: Vec<Link>,
+) -> (Vec<String>, Vec<Link>) {
+    let bodies = arr(path(scene, &["bodies"]));
+    for (i, b) in bodies.iter().enumerate() {
+        if st(b, "kind") != "universal" {
+            continue;
+        }
+        let point = v3(path(b, &["point"]));
+        let unit = |k: &str| {
+            let a = v3(path(b, &[k]));
+            scale(1.0 / norm(a), a)
+        };
+        let outer = links.len();
+        links.push(Link {
+            kind: "hinge".into(),
+            parent: links[i].parent,
+            pivot: point,
+            turn: [0.0, 0.0, 0.0, 1.0],
+            axis: unit("axis_a"),
+            mass: 0.0,
+            com: point,
+            inertia: [[0.0; 3]; 3],
+        });
+        names.push(format!("{}:a", names[i]));
+        let inner = &mut links[i];
+        inner.kind = "hinge".into();
+        inner.parent = Some(outer);
+        inner.pivot = point;
+        inner.axis = unit("axis_b");
+    }
+    (names, links)
+}
+
 /// x -> a(b(x)) for rigid motions (the turn, then the shift).
 fn compose(a: ([f64; 4], [f64; 3]), b: ([f64; 4], [f64; 3])) -> ([f64; 4], [f64; 3]) {
     (qmul(a.0, b.0), add(qrot(a.0, b.1), a.1))
@@ -19836,7 +19892,18 @@ fn given_motions(scene: &Json, names: &[String]) -> (Vec<(usize, Given)>, Vec<Ju
             .unwrap_or_default()
             .to_string()
     };
-    let of = |d: &Json| names.iter().position(|n| n == st(d, "body")).unwrap();
+    // a drive `on` a universal's first axis gives [`split_universals`]' outer link (rung AC.4),
+    // named `<body>:a`; every other drive its body
+    let of = |d: &Json| {
+        let body = st(d, "body");
+        let outer = format!("{body}:a");
+        let on_a = d.get("on").and_then(Json::as_str) == Some("a");
+        names
+            .iter()
+            .position(|n| on_a && *n == outer)
+            .or_else(|| names.iter().position(|n| n == body))
+            .unwrap()
+    };
     let mut given = Vec::new();
     let mut jumps = Vec::new();
     for d in &drives {
@@ -20042,6 +20109,8 @@ fn chain_of(links: &[Link], body: usize) -> Vec<usize> {
 /// each moving the driver away from the flank it drove).
 fn corners(scene: &Json) -> Vec<(f64, f64)> {
     let (names, links) = links(scene);
+    // a universal's two coordinates as two hinges (rung AC.4)
+    let (names, links) = split_universals(scene, names, links);
     let (given, mut jumps) = given_motions(scene, &names);
     // (rung W.8) a motor that starts at speed ([`motor_start`]) jumps its joint as a given
     // motion does: the coordinates its chain and its loops move take their share of the jump
@@ -21411,12 +21480,6 @@ const RED: &[(&str, &str, &str)] = &[
     // pendulum is refused by the reader still, at its ball's joint `damping` (a field Q.7
     // proposed, which rung AC.2's pass line does not name)
     ("conical_pendulum", "a joint of more than one axis", "damping"),
-    ("free_drop", "a joint of more than one axis", "free"),
-    // rung AC.1 (1.19.0): goal-v1.19.0's gimbal, refused at its universal's first field
-    // (`point`) until rung AC.2 read it, and since refused naming its kind; its dropped part,
-    // refused naming the kind
-    ("gimbal", "a joint of more than one axis", "universal"),
-    ("dropped_part", "a joint of more than one axis", "free"),
     ("magnet_latch", "a force law", "tendons.forces"),
     ("damper_terminal", "a force law", "tendons.forces"),
 ];
@@ -22498,17 +22561,19 @@ fn a_wrong_red_row_fails_by_name() {
         // reader takes listed in its words; rung AC.2 moved them to the gimbal, refused by
         // `Model::new` at its kind's value ("universal") with the kinds the step takes listed in
         // its words (the ball's refusal is its joint's `damping` now): another kind there, the
-        // screw (which runs) and the bare `kind` are not what it names
+        // screw (which runs) and the bare `kind` are not what it names.  Rung AC.4 steps the
+        // universal (the gimbal runs), so the rows are the conical pendulum's, refused at its
+        // joint's `damping`: no kind is what it names
         (
-            ("gimbal", "a joint of more than one axis", "hinge"),
+            ("conical_pendulum", "a joint of more than one axis", "hinge"),
             "not 65 naming",
         ),
         (
-            ("gimbal", "a joint of more than one axis", "screw"),
+            ("conical_pendulum", "a joint of more than one axis", "screw"),
             "not 65 naming",
         ),
         (
-            ("gimbal", "a joint of more than one axis", ".kind"),
+            ("conical_pendulum", "a joint of more than one axis", ".kind"),
             "not 65 naming",
         ),
         ((red, "the gears", "tendons.couplings"), "is not one of"),
@@ -22570,9 +22635,10 @@ fn a_wrong_red_row_fails_by_name() {
             ("conical_pendulum", "a joint of more than one axis", "free"),
             "not 65 naming",
         ),
+        // (rung AC.4) the free part's cases run: a RED row naming them fails saying so
         (
             ("free_drop", "a joint of more than one axis", "ball"),
-            "not 65 naming",
+            "runs (exit 0)",
         ),
         // (rung AC.1) the gimbal was refused at its universal's first field, before its kind; rung
         // AC.2 reads the field, and its refusal names the kind: the field is not what it names;
@@ -22580,7 +22646,7 @@ fn a_wrong_red_row_fails_by_name() {
         // its refusal being its joint's `damping`'s
         (
             ("gimbal", "a joint of more than one axis", "point"),
-            "not 65 naming",
+            "runs (exit 0)",
         ),
         (
             ("conical_pendulum", "a joint of more than one axis", "ball"),
@@ -22588,7 +22654,7 @@ fn a_wrong_red_row_fails_by_name() {
         ),
         (
             ("dropped_part", "a joint of more than one axis", "ball"),
-            "not 65 naming",
+            "runs (exit 0)",
         ),
         (
             ("tackle", "the coupling", "tendons.couplings"),

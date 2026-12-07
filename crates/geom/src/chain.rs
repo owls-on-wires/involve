@@ -239,18 +239,23 @@ impl Tree {
         &self.order
     }
 
-    /// Whether any body has a parent.  A tree that has none computes what
-    /// a scene before rung M.4b did, by the same arithmetic.
+    /// Whether any body has a parent, or a joint of more than one coordinate (rung AC.4,
+    /// AC.0's decision rule 2: such a body takes the chain's path everywhere, its momentum
+    /// Kane's, on the world too).  A tree that has neither computes what a scene before rung
+    /// M.4b did, by the same arithmetic.
     #[must_use]
     pub fn has_chains(&self) -> bool {
-        self.chained
+        self.chained || self.spatial
     }
 
     /// Whether body b's own coordinate moves another body's point too, or
-    /// body b is moved by another's: whether it is in a chain.
+    /// body b is moved by another's: whether it is in a chain.  A body whose joint has more
+    /// than one coordinate counts as one (rung AC.4): its columns, its gravity and its
+    /// momentum are the chain's (`Kin`'s), never a flat column at one index; a body of one
+    /// coordinate on the world beside it keeps its own.
     #[must_use]
     pub fn in_chain(&self, b: usize) -> bool {
-        self.parent[b].is_some() || self.parent.contains(&Some(b))
+        self.parent[b].is_some() || self.parent.contains(&Some(b)) || self.frames[b].joint.n() > 1
     }
 
     /// Every body's pose, carrying motion and joint at coordinates q.  A tree with a joint of

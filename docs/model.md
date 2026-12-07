@@ -80,17 +80,22 @@ Each body has one joint, its `kind`, and at most one coordinate q:
   insists on it.
 - `free`: the particle solver's. Since rung AC.2 (1.19.0) the scene
   format reads it in the tendon mode too, on the world (a free body with
-  a `parent` is refused) and with its `mass` and `inertia`; the model
-  refuses it when the run is built (65), at its `kind`: "expected a
-  joint the tendon mode steps (slide, hinge, driven, screw or fixed): it
-  reads a free body, ... but has no step for them yet; found "free"",
-  until its step has the body's six coordinates. So it refuses the
+  a `parent` is refused) and with its `mass` and `inertia`, and since
+  rung AC.4 the tendon mode steps it: six coordinates, its centre of
+  mass's travel from the scene's pose (m, world) and the rotation
+  vector of its turn about its centre of mass (rad). So it steps the
   joints of more than one coordinate the format reads since then, each
-  given its `mass` and `inertia`: a `ball` (three coordinates, its turn
-  about its `point`), a `cylindrical` joint (two, a turn about its
-  `axis` and a travel along it) and a `universal` (two, its turns about
-  its `axis_a` and its `axis_b`, across each other through its
-  `point`), a drive naming the one it gives with `on`.
+  given its `mass` and `inertia`: a `ball` (three coordinates, the
+  rotation vector of its turn about its `point`), a `cylindrical` joint
+  (two, a turn about its `axis` and a travel along it) and a `universal`
+  (two, its turns about its `axis_a` and its `axis_b`, across each other
+  through its `point`), a drive naming the one it gives with `on` (a
+  ball's and a free body's turn takes none). A ball's and a free body's
+  rate is its angular velocity, and a step turns it by `exp(h w)` after
+  its turn, so no pose of it is singular. Such a joint takes no friction
+  yet: a `tendons.joints[]` entry giving one of its friction fields is
+  refused (65), "expected no friction on a ball joint", as is a twisted
+  segment or a sleeve on or under it.
 
 q is zero at the scene's pose. A run starts at rest: every coordinate
 that no drive gives starts at q zero with zero rate, and a coordinate a
@@ -141,10 +146,11 @@ Proved by: `hang_static_stretch`,
 `what_a_scene_may_not_ask_for_is_refused`,
 `exit_65_check_refuses_what_run_refuses`,
 `a_mass_from_density_is_refused_saying_to_give_the_mass`,
-`a_joint_of_more_than_one_coordinate_is_refused_by_name` and
 `each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name`
 (rung AC.2: the free body and the joints of more than one coordinate
-read, and refused by the model),
+read), `a_joint_of_more_than_one_coordinate_is_built_and_its_friction_refused_by_name`
+and `the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl`
+(rung AC.4: built and stepped, and their friction refused),
 `docs/examples/4-lever/claims.json` (a hinge about +y lifted by a
 negative angle, its weight's moment at its centre of mass); the screw
 (rung X.8): `every_ladder_case_holds` (`tests/ladders/screw_lift` and `tests/ladders/screw_lock`,

@@ -82,7 +82,10 @@ use involve_geom::consts::{
     FLOOR_ULPS, GAP_HOLD, HALVINGS, NODE_DRAG, RUN_OUT_PASS, RUN_OUT_STEPS, SPLIT_ITERS,
     SPLIT_LEAST, SPLIT_STRAIN, SPLIT_TOL, SPLITS_PER_SEGMENT, STEP_ABSORB, STOP_PAST,
 };
-use involve_geom::num::{V3, add, dot, matmul, matvec, norm, pairwise_sum, scale, sub, transpose};
+use involve_geom::num::{
+    M3, V3, add, dot, matmul, matvec, norm, pairwise_sum, scale, sub, transpose,
+};
+use involve_geom::pose::Rotation;
 use involve_geom::route::{self, CableGeometry, Refs, Warm};
 use involve_scene::tendons::{SpringLay, TendonPretension};
 
@@ -620,6 +623,17 @@ pub(crate) enum PinNormalFrom {
     InStep,
 }
 
+/// What Newton's Jacobian takes for the turn of a ball's or a free body's step (rung AC.4,
+/// 1.19.0's item 1; AC.0-derive section 5): the update `R1 = exp(h w1) R0` turns the body by
+/// `h J_l(h w1) dw1` per change `dw1` of its rate, where a coordinate of its own moves `h dq1`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TurnJac {
+    /// `h J_l(h w1)`, the update's exact derivative: every run's (AC.0's decision rule 3).
+    Jl,
+    /// `h I`, a coordinate's of its own: the decision rule's measurement only, test only.
+    Identity,
+}
+
 /// The tendon mode's solver for one scene (`TendonSolver`).
 pub struct Solver {
     /// The model.
@@ -768,6 +782,9 @@ pub struct Solver {
     /// owner's ruling 2 (a)), or, for the decision rule's measurement only
     /// (no scene field), solved within the step.
     pub(crate) pin_normal_from: PinNormalFrom,
+    /// The turn's derivative in Newton's Jacobian (rung AC.4): `J_l`, the product's path, or,
+    /// for the decision rule's measurement only (no scene field), the identity.
+    pub(crate) turn_jac: TurnJac,
     /// The counters.
     pub counters: Counters,
     /// Whether the step being solved is at the halving's floor (depth
@@ -1282,6 +1299,21 @@ fn gam_of(m: &[f64], h: f64) -> f64 {
     h * h / mmax
 }
 
+/// Column k of one row of `dQ/dq` (a row of kqq) through the step's update (rung AC.4): the
+/// entry itself for a coordinate of its own (`dq1 / dv1 = h`), and for a coordinate of a turn
+/// (a ball's, a free body's; `turned`'s start t and `J_l(h w1)`, [`TurnJac`]) the row's turn
+/// triple times `J_l`'s column, `sum_j row[t + j] J_l[j][k - t]` (`d theta1 / d w1 = h J_l`).
+/// With no turn it is the entry, so every model of before reads the bits it read.
+fn turn_col(row: &[f64], k: usize, turned: &[(usize, M3)]) -> f64 {
+    for &(t, jl) in turned {
+        if (t..t + 3).contains(&k) {
+            let c = k - t;
+            return row[t] * jl[0][c] + row[t + 1] * jl[1][c] + row[t + 2] * jl[2][c];
+        }
+    }
+    row[k]
+}
+
 /// The largest |r| (NaN where any is NaN): Newton's convergence measure.
 fn max_abs(r: &[f64]) -> f64 {
     r.iter().fold(0.0f64, |m, v| {
@@ -1366,6 +1398,7 @@ impl Solver {
             reaction_moment: Vec::new(),
             pin_normal: Vec::new(),
             pin_normal_from: PinNormalFrom::LastStep,
+            turn_jac: TurnJac::Jl,
             counters: Counters::default(),
             floor_ok: false,
             rescue: Rescue::Off,
@@ -2737,6 +2770,28 @@ impl Solver {
         for (a, &i) in ctx.presi.iter().enumerate() {
             q1[i] = ctx.qp[a];
         }
+        // a ball's and a free body's turn (rung AC.4; AC.0-derive section 5): its rotation
+        // vector stepped by the left product `exp(h w1) exp(phi0)`, its rate the angular
+        // velocity; never prescribed (the reader refuses a drive on either).  `turned` holds each
+        // one's start and `J_l(h w1)` for the momentum rows' columns
+        let turned: Vec<(usize, M3)> = self
+            .model
+            .turn_starts()
+            .into_iter()
+            .map(|t| {
+                let d = [h * v1[t], h * v1[t + 1], h * v1[t + 2]];
+                let r0 = Rotation {
+                    phi: [self.q[t], self.q[t + 1], self.q[t + 2]],
+                };
+                q1[t..t + 3].copy_from_slice(&r0.turned(d).phi);
+                let jl = if self.turn_jac == TurnJac::Identity {
+                    involve_geom::num::EYE
+                } else {
+                    Rotation::turned_jac(d)
+                };
+                (t, jl)
+            })
+            .collect();
         let s1 = &x[nf..nf + ns];
         let lam = &x[nf + ns..nf + ns + nst];
         let ff = &x[nf + ns + nst..nf + ns + nst + nfr];
@@ -2888,7 +2943,7 @@ impl Solver {
                 // geometric stiffness is: they change the direction, never the root)
                 r[a] = ev.inertial[i] - ev.qtot[i];
                 for (b, &k) in free.iter().enumerate() {
-                    let kv = -h * ev.kqq[i * nq + k];
+                    let kv = -h * turn_col(&ev.kqq[i * nq..(i + 1) * nq], k, &turned);
                     jm[a * n + b] =
                         mass[i * nq + k] / h + kv - if a == b { ev.dqv[i] } else { 0.0 };
                 }
@@ -2918,8 +2973,8 @@ impl Solver {
             }
             r[a] = m[i] * (v1[i] - self.v[i]) / h - ev.qtot[i];
             for (b, &k) in free.iter().enumerate() {
-                // d(-Q)/dv = -h dQ/dq
-                let kv = -h * ev.kqq[i * nq + k];
+                // d(-Q)/dv = -h dQ/dq (through a turn's J_l, rung AC.4)
+                let kv = -h * turn_col(&ev.kqq[i * nq..(i + 1) * nq], k, &turned);
                 jm[a * n + b] = if a == b {
                     m[i] / h + kv - ev.dqv[i]
                 } else {
@@ -5104,7 +5159,14 @@ impl Solver {
             .model
             .reacting()
             .then(|| self.momenta_every(&self.last.joints, &self.v));
-        let dq: Vec<f64> = (0..nq).map(|i| ev.q1[i] - self.q[i]).collect();
+        let mut dq: Vec<f64> = (0..nq).map(|i| ev.q1[i] - self.q[i]).collect();
+        // a ball's and a free body's turn moved h w1 (`log(R1 R0^T)`, while h |w1| < pi), which
+        // q1 - q0 is not across the logarithm's branch (rung AC.4; AC.0-derive section 5)
+        for t in self.model.turn_starts() {
+            for (d, v) in dq[t..t + 3].iter_mut().zip(&ev.v1[t..t + 3]) {
+                *d = h * v;
+            }
+        }
         // the prescribed coordinates' drive force (a coordinate in a chain: its inertial force
         // less Q, as its momentum row; rung M.4b)
         let drive: Vec<f64> = (0..nq)
@@ -5678,6 +5740,20 @@ impl Solver {
             let iw = matmul(&matmul(&pose.r, &b.inertia), &transpose(&pose.r));
             cols.clear();
             for &a in md.tree.chain(b.i) {
+                // a joint of more than one coordinate pushes each of its columns, in its
+                // coordinates' order, where a body of one pushes its one (rung AC.4; AC.0-derive
+                // section 6, item 3: the sums' order for every chain of before is unchanged)
+                let fa = &md.bodies[a].frame;
+                if fa.joint.n() > 1 {
+                    for k in 0..fa.joint.n() {
+                        cols.push((
+                            fa.coords.start + k,
+                            kin.coord_col(a, k, c),
+                            kin.coord_spin(a, k),
+                        ));
+                    }
+                    continue;
+                }
                 if let Some(i) = md.bodies[a].dof() {
                     cols.push((i, kin.col(a, c), kin.spin(a)));
                 }
@@ -5729,6 +5805,9 @@ impl Solver {
                 Some(i) if b.turn().is_some() => {
                     self.drive_force.as_ref().map_or(0.0, |d| d[i]) / b.turn().unwrap_or(1.0)
                 }
+                // a joint of more than one coordinate: no motor, and its drives' forces are its
+                // coordinates' columns of `drive` (rung AC.4, the owner's ruling 5 (a))
+                Some(_) if b.frame.joint.n() > 1 => 0.0,
                 Some(i) if !b.is_slide() => self.drive_force.as_ref().map_or(0.0, |d| d[i]),
                 _ => 0.0,
             })
@@ -6775,6 +6854,9 @@ mod reaction;
 
 #[cfg(test)]
 mod contact_tests;
+
+#[cfg(test)]
+mod multi_tests;
 
 #[cfg(test)]
 mod tests {

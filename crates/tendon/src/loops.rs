@@ -252,7 +252,8 @@ pub fn build(
     bodies: &[Body],
     tree: &Tree,
 ) -> Result<Vec<Loop>, Error> {
-    let nq = bodies.iter().filter(|b| b.dof().is_some()).count();
+    // every coordinate, a joint of more than one's each (rung AC.4)
+    let nq = bodies.iter().map(|b| b.frame.joint.n()).sum();
     let joints = tree.at(&vec![0.0; nq]);
     let index = |at: &str, name: &str| {
         bodies.iter().position(|b| b.name == name).ok_or_else(|| {
@@ -427,7 +428,8 @@ fn rank(loops: &[Loop], bodies: &[Body], tree: &Tree, joints: &Joints) -> Result
     if loops.is_empty() {
         return Ok(());
     }
-    let nq = bodies.iter().filter(|b| b.dof().is_some()).count();
+    // every coordinate, a joint of more than one's each (rung AC.4)
+    let nq = bodies.iter().map(|b| b.frame.joint.n()).sum();
     let l = loops
         .iter()
         .map(|lp| span(lp, tree, joints))
