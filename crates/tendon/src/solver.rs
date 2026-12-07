@@ -2454,7 +2454,23 @@ impl Solver {
             u += js.k * x * x / 2.0;
             jsprings.push(JointSpringEval { q, m, damp, kk });
         }
-        let (qe, dqv, qm, dqq) = self.q_ext(q1, v1, t1, &joints);
+        // a ball's viscous damping on its turn relative to its parent (rung AC.4; Q.7's proposal
+        // for the conical pendulum, MuJoCo's joint `damping` on a ball): -c w on its three
+        // coordinates, its rate that angular velocity along its parent's carried axes (which are
+        // orthonormal, so the torque's column k is -c w_k), and -c on dQ/dv's diagonal.  None on
+        // a model without one (the scene's `tendons.joints[].damping` is not read yet: the field
+        // is set by the tests alone), whose bits are what they were
+        for &(t, c) in &md.turn_damping {
+            for (q, v) in qc[t..t + 3].iter_mut().zip(&v1[t..t + 3]) {
+                *q -= c * v;
+            }
+        }
+        let (qe, mut dqv, qm, dqq) = self.q_ext(q1, v1, t1, &joints);
+        for &(t, c) in &md.turn_damping {
+            for d in &mut dqv[t..t + 3] {
+                *d -= c;
+            }
+        }
         for i in 0..nq {
             kqq[i * nq + i] += dqq[i];
         }
@@ -5279,6 +5295,12 @@ impl Solver {
         // the joint springs' dampers (rung X.4): c dq / h times dq, each never negative
         for (js, je) in self.model.joint_springs.iter().zip(&ev.jsprings) {
             self.e_damp += je.damp * dq[js.dof];
+        }
+        // a ball's damping on its turn (rung AC.4): c w1 times its turn h w1, never negative
+        for &(t, c) in &self.model.turn_damping {
+            for (v, d) in ev.v1[t..t + 3].iter().zip(&dq[t..t + 3]) {
+                self.e_damp += c * v * d;
+            }
         }
         let nfr = self.model.fric.len();
         if nfr > 0 {

@@ -1632,6 +1632,11 @@ pub struct Model {
     /// Whether each coordinate's body is in a chain (rung M.4b): its
     /// momentum row is the chain's (`Solver`'s Kane rows), not `m dv / h`.
     pub coupled: Vec<bool>,
+    /// Each ball's viscous damping on its turn relative to its parent (rung AC.4): its turn's
+    /// first coordinate and c (N m s/rad), a torque `-c w`.  Empty from every scene: the
+    /// reader does not read a ball's `tendons.joints[].damping` yet (Q.7's proposal, the
+    /// conical pendulum's), so only the step's tests set it.
+    pub turn_damping: Vec<(usize, f64)>,
     /// Gravity (m/s^2, world).
     pub g: V3,
     /// Each coordinate's prescription, if any.
@@ -2524,6 +2529,7 @@ impl Model {
             laws,
             lossy,
             coupled: dofs.iter().map(|&b| tree.in_chain(b)).collect(),
+            turn_damping: Vec::new(),
             tree,
             bodies,
             dofs,

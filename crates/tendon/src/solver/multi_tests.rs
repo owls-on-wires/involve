@@ -199,10 +199,42 @@ fn the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl() {
     );
 }
 
-/// A ladder case run to its end with `turn_jac`: its steps and Newton iterations.
-fn iterations(text: &str, turn_jac: TurnJac, end: f64) -> (usize, usize, usize) {
+/// The conical pendulum's bob's turn's first coordinate.
+fn bob_turn(sol: &Solver) -> usize {
+    let bob = sol
+        .model
+        .bodies
+        .iter()
+        .position(|b| b.name == "Bob")
+        .unwrap();
+    sol.model.bodies[bob].frame.turn_coords().unwrap().start
+}
+
+/// The conical pendulum's scene without its ball's `tendons.joints[]` entry, whose `damping`
+/// the reader does not read (the case is on `RED` for it); the tests set it on the model.
+fn cone_text() -> String {
+    let cone = ladder_text("conical_pendulum")
+        .replace(r#""joints": [{"body": "Bob", "damping": 0.01}],"#, "");
+    assert!(!cone.contains("\"joints\""), "the ball's entry taken out");
+    cone
+}
+
+/// The conical pendulum's ball's damping, its scene's (N m s/rad).
+const CONE_DAMPING: f64 = 0.01;
+
+/// A ladder case run to its end with `turn_jac`, the conical pendulum's bob's turn damped by
+/// `damping` if given: its steps, Newton iterations and halvings.
+fn iterations(
+    text: &str,
+    turn_jac: TurnJac,
+    end: f64,
+    damping: Option<f64>,
+) -> (usize, usize, usize) {
     let mut sol = solver(text);
     sol.turn_jac = turn_jac;
+    if let Some(c) = damping {
+        sol.model.turn_damping = vec![(bob_turn(&sol), c)];
+    }
     sol.advance(end).unwrap();
     (
         sol.counters.steps,
@@ -213,26 +245,21 @@ fn iterations(text: &str, turn_jac: TurnJac, end: f64) -> (usize, usize, usize) 
 
 /// AC.0's decision rule 3, measured (rung AC.4's record): each case with a turn or a joint of
 /// more than one coordinate run to its end with `J_l` and with the identity in its place, the
-/// Newton iterations a step printed.  The conical pendulum is run without its ball's joint
-/// `damping` (a field the reader does not read: the case is on `RED` for it), so undamped: its
-/// bob swings about the cone the whole run, the hardest of its Newton.  Held: `J_l`'s count is
-/// not over the identity's by more than the rule's 1 %.
+/// Newton iterations a step printed.  The conical pendulum is run with its ball's damping set
+/// on the model (its scene's 0.01 N m s, which the reader does not read) and without it (its
+/// bob swinging about the cone the whole run).  Held: `J_l`'s count is not over the identity's
+/// by more than the rule's 1 %.
 #[test]
 fn jl_against_the_identity_in_newton_on_the_ladders_cases() {
-    let cone = ladder_text("conical_pendulum")
-        .replace(r#""joints": [{"body": "Bob", "damping": 0.01}],"#, "");
-    assert!(
-        !cone.contains("damping\": 0.01"),
-        "the ball's damping taken out"
-    );
     let cases = [
-        ("conical_pendulum (undamped)", cone, 3.0),
-        ("gimbal", ladder_text("gimbal"), 2.0),
-        ("dropped_part", ladder_text("dropped_part"), 0.15),
+        ("conical_pendulum", cone_text(), 3.0, Some(CONE_DAMPING)),
+        ("conical_pendulum (undamped)", cone_text(), 3.0, None),
+        ("gimbal", ladder_text("gimbal"), 2.0, None),
+        ("dropped_part", ladder_text("dropped_part"), 0.15, None),
     ];
-    for (name, text, end) in &cases {
-        let (s, jl, hj) = iterations(text, TurnJac::Jl, *end);
-        let (si, id, hi) = iterations(text, TurnJac::Identity, *end);
+    for (name, text, end, damping) in &cases {
+        let (s, jl, hj) = iterations(text, TurnJac::Jl, *end, *damping);
+        let (si, id, hi) = iterations(text, TurnJac::Identity, *end, *damping);
         #[expect(
             clippy::cast_precision_loss,
             reason = "counts far under 2^52, printed as a ratio"
@@ -246,5 +273,69 @@ fn jl_against_the_identity_in_newton_on_the_ladders_cases() {
             a <= b * 1.01,
             "{name}: J_l's iterations a step over the identity's by more than 1 %"
         );
+    }
+}
+
+/// The conical pendulum with its ball's damping set on the model (rung AC.4: the reader does not
+/// read the scene's `tendons.joints[].damping`, so the case is on `RED`; here the step's own
+/// arithmetic is run with it), at its step h, h / 2 and h / 4: the bob's cone angle and its
+/// rate about the vertical at the run's end against AC.0's closed form, cos th* = g / (w^2 L)
+/// and w.  Backward Euler's steady turn is not the cone itself: a step's momentum difference
+/// is the chord of the bob's turn `w h`, not its tangent, which drags the bob by a share `w h /
+/// 2` of its centripetal force, held by the damper at a lag, so both errors are first order in
+/// h (measured: -2.726e-3, -1.364e-3, -6.823e-4 rad and -3.379e-2, -1.699e-2, -8.518e-3
+/// rad/s).  Held: each error's ratio from step to step within 10 % of 2, the case's answer the
+/// closed form's as h goes to zero; the Static tier the case is written for (at `newton_tol`)
+/// cannot hold it at any step a run takes (the report's question).
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's symbols (h, l, w, th) as AC.0 names them"
+)]
+fn the_conical_pendulum_with_its_damping_set_on_the_model_converges_to_the_cone() {
+    let sc = involve_scene::Scene::parse(&cone_text(), None).unwrap();
+    let h0 = sc.tendons.as_ref().unwrap().settings.step.unwrap();
+    // cos th* = g / (w^2 L): w the spindle's table's rate (45 rad in 3 s), L the bob's com's
+    // distance from its point (0.1 m), g the scene's
+    let w0 = 45.0 / 3.0;
+    let l = 0.1;
+    let star = (9.81_f64 / (w0 * w0 * l)).acos();
+    let mut errs = Vec::new();
+    for k in 0..3 {
+        let h = h0 / f64::from(1 << k);
+        let mut sol = Solver::new(Model::new(&sc, Some(h)).unwrap()).unwrap();
+        sol.model.turn_damping = vec![(bob_turn(&sol), CONE_DAMPING)];
+        sol.advance(3.0).unwrap();
+        let bob = sol
+            .model
+            .bodies
+            .iter()
+            .position(|b| b.name == "Bob")
+            .unwrap();
+        let f = sol.traj_frame();
+        let r = involve_geom::pose::quat_mat(f.q_body[bob]);
+        let rod = involve_geom::num::matvec(&r, sol.model.bodies[bob].com);
+        let th = (-rod[2] / norm(rod)).clamp(-1.0, 1.0).acos();
+        let w = f.w_body[bob][2];
+        println!(
+            "h {h:e}: th {th:.12} against th* {star:.12} ({:+.3e}), rate {w:.12} against {w0} \
+             ({:+.3e}); {} steps, {} Newton, {} halved",
+            th - star,
+            w - w0,
+            sol.counters.steps,
+            sol.counters.newton_iters,
+            sol.counters.halvings
+        );
+        errs.push([th - star, w - w0]);
+    }
+    for (k, pair) in errs.windows(2).enumerate() {
+        for (q, (a, b)) in pair[0].iter().zip(&pair[1]).enumerate() {
+            let ratio = a / b;
+            assert!(
+                (ratio - 2.0).abs() <= 0.2,
+                "quantity {q}: the error's ratio {ratio} at h / {}",
+                1 << k
+            );
+        }
     }
 }
