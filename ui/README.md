@@ -1261,7 +1261,10 @@ closing the column; since M.2 the ruler put out, a distance measured,
 cleared and put away in the same no-shift test; since M.3 the Export
 section shown and put away, a picture made (the canvas, drawn at twice
 its size for it, back to the pixel), the loop on and off, and a frame
-pinned, moved and let go. Screenshots in
+pinned, moved and let go; since AA.7 a run's joints' reactions (the
+ladder's two-link chain: each link hovered, its tooltip naming its
+joint's reaction, each body's reaction force and moment plotted, the
+read-out table chosen). Screenshots in
 `../out/e2e/shell/`.
 `e2e/view.spec.ts` (rung M.2) reads each of the rung's tasks as a
 number: every event of the shipped faults run chosen in turn, its mark
@@ -1298,7 +1301,13 @@ ruler's label inside the view with its point at the edge, the shipped
 faults run's route_through_body row at 100 and 130 % text; the limit
 label crossed by no segment of the trace; the capstan's front coil
 read and said; the 404 page and its link back, the API's JSON 404
-unchanged; the example folder grouped in the tree. Screenshots in
+unchanged; the example folder grouped in the tree; since AA.7 each
+body's joint reaction on the ladder's two-link chain, its force and
+moment plotted and in the CSV equal to the size of `tendon.npz`'s
+`reaction_force` and `reaction_moment` vectors number for number, in
+the read-out table with every body's, and each link hovered at two
+frames naming its joint's reaction in N and N m and in the automatic
+unit, at 1400 x 900 and 360 x 740. Screenshots in
 `../out/e2e/export/`.
 `e2e/chain.spec.ts` (rung M.4b) holds serial joints on the elbow
 fixture and `tests/chain/moved_start.json`: the forearm drawn at its
