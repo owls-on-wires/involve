@@ -190,6 +190,10 @@ export interface LayInput {
   chord: number;
   /** The point cap's widening of every step (layRopes; 1: none). */
   coarse?: number;
+  /** A closed cord (rung AB.7, 1.18.0; the summary's `closed: true`, a
+   *  belt): its last node joins its first, and its polyline holds the
+   *  first point again after the nodes' (PROTOCOL.md, "A belt"). */
+  closed?: boolean;
 }
 
 // ---- small vector helpers ----------------------------------------------------
@@ -427,21 +431,37 @@ function winding(n: NodeInfo, ci: Circle, omega: number, tol: number, coarse: nu
 /** One cord laid as the model has it (module header), or through its
  *  points as given when they are not the model's. */
 export function layRope(inp: LayInput): Rope {
-  const { nodes, points, tension, pose, turns, chord } = inp;
+  const { points, tension, pose, turns, chord } = inp;
   const coarse = inp.coarse ?? 1;
+  const closed = inp.closed === true;
   const m = Math.floor(points.length / 3);
-  if (nodes.length < 2 || m !== expectedPoints(nodes)) return straightRope(points, tension);
-  // each node's first point in the polyline
+  // a closed cord's polyline holds the first point again (rung AB.7)
+  if (inp.nodes.length < 2 || m !== expectedPoints(inp.nodes) + (closed ? 1 : 0)) return straightRope(points, tension);
+  // A closed cord (rung AB.7, 1.18.0) is laid as the open one through its
+  // nodes and then node 0 again, as node K + 1 = n: the closing span runs
+  // from the last node to it like any other span (three.js's LineLoop and
+  // Blender's cyclic spline: the closing span is a span, with no end).
+  // The lay starts at node 0's out-tangent, its last point, and ends with
+  // node 0's arc, from the repeated first point (node n's in-tangent) to
+  // that out-tangent: node 0's arc is drawn whole, once, and the first and
+  // last points drawn are the same array entry, joined exactly.  Node n's
+  // index into everything but the polyline's in-tangent is node 0's.
+  const nodes = closed ? [...inp.nodes, inp.nodes[0]!] : inp.nodes;
+  const n0 = inp.nodes.length;
+  const base = (k: number): number => (closed && k === n0 ? 0 : k);
+  // each node's first point in the polyline (node n's: the repeated point)
   const at: number[] = [];
   let i = 0;
-  for (const n of nodes) {
+  for (const n of inp.nodes) {
     at.push(i);
     i += n.type === "wrap" ? 3 : 1;
   }
+  if (closed) at.push(i);
   const P = (k: number): V3 => [points[3 * k]!, points[3 * k + 1]!, points[3 * k + 2]!];
   const T = (k: number): number => (tension && k < tension.length ? tension[k]! : NaN);
   const inIdx = (k: number): number => at[k]!;
-  const outIdx = (k: number): number => at[k]! + (nodes[k]!.type === "wrap" ? 2 : 0);
+  const outIdx = (k: number): number => at[base(k)]! + (nodes[k]!.type === "wrap" ? 2 : 0);
+  const markIdx = (k: number): number => at[base(k)]! + 1;
   const posed = (k: number): BodyPose | null => {
     const bi = nodes[k]!.body_index;
     return bi === null || bi === undefined ? null : pose(bi);
@@ -498,9 +518,10 @@ export function layRope(inp: LayInput): Rope {
   };
 
   // the first node: a drum's winding from its anchor to the take-off, or
-  // the cord's end
-  let cur: V3 = P(0);
-  if (nodes[0]!.type === "drum") {
+  // the cord's end; a closed cord's node 0's out-tangent (its arc is laid
+  // last)
+  let cur: V3 = P(closed ? outIdx(0) : 0);
+  if (!closed && nodes[0]!.type === "drum") {
     const d = drumOf(0);
     if (d) {
       d.dd.anchorVertex = 0;
@@ -516,6 +537,8 @@ export function layRope(inp: LayInput): Rope {
   // through its points).
   const lays = nodes.map((n, k) => {
     if (n.type !== "wrap") return null;
+    // node n of a closed cord is node 0, laid from the same points
+    if (closed && k === K) return null;
     const ps = posed(k);
     const ci = circleOf(n);
     if (!ps || !ci) return null;
@@ -525,6 +548,7 @@ export function layRope(inp: LayInput): Rope {
     const theta = turns ? (turns.theta.get(k) ?? null) : null;
     return { ps, ci, a, dz, dth: wrapAngle(a.phi, o.phi, dz, ci.r, theta, n.turns ?? 0) };
   });
+  if (closed) lays[K] = lays[0]!;
   // A wrap come off (dth not above zero: the run's route_unwrap) is not
   // drawn: the cord runs straight past it (module header).
   const off = (k: number): boolean => k > 0 && k < K && (lays[k]?.dth ?? 1) <= 0;
@@ -545,7 +569,7 @@ export function layRope(inp: LayInput): Rope {
     const X = P(outIdx(k));
     const pin = P(inIdx(c));
     let span: number;
-    if (c === k + 1) span = b.place({ kind: "span", from: k, to: c });
+    if (c === k + 1) span = b.place({ kind: "span", from: base(k), to: base(c) });
     else {
       // The model's length from X to pin: the spans to and from each
       // wrap come off, and each one's arc, which is negative (route.rs
@@ -563,7 +587,7 @@ export function layRope(inp: LayInput): Rope {
       }
       model += norm(sub(pin, last));
       const undrawn = model - norm(sub(pin, X));
-      span = b.place({ kind: "off", from: k, to: c, nodes: nodesOff, undrawn });
+      span = b.place({ kind: "off", from: base(k), to: base(c), nodes: nodesOff, undrawn });
       b.r.undrawn += undrawn;
     }
     if (next.type === "wrap") {
@@ -571,9 +595,9 @@ export function layRope(inp: LayInput): Rope {
       const w = lays[c];
       const pout = P(outIdx(c));
       const tOut = T(outIdx(c));
-      const wp = b.place({ kind: "wrap", node: c });
+      const wp = b.place({ kind: "wrap", node: base(c) });
       if (!w) {
-        b.to(P(inIdx(c) + 1), tInto, tOut, SEG_WRAP, wp);
+        b.to(P(markIdx(c)), tInto, tOut, SEG_WRAP, wp);
         b.to(pout, tOut, tOut, SEG_WRAP, wp);
       } else {
         const { ps, ci, a, dz, dth } = w;
@@ -618,7 +642,7 @@ export function layRope(inp: LayInput): Rope {
             // solver's): the fillet is 2 t - R beta shorter, stated.
             const undrawn = 2 * t - R * beta;
             b.r.undrawn += undrawn;
-            const fp = b.place({ kind: "via", node: c, undrawn });
+            const fp = b.place({ kind: "via", node: base(c), undrawn });
             const nSeg = Math.max(1, Math.ceil(beta / angleStep(R, chord, coarse)));
             let prev = tInto;
             for (let j = 1; j <= nSeg; j++) {
@@ -643,7 +667,7 @@ export function layRope(inp: LayInput): Rope {
   }
 
   // the last node: a drum's winding from the take-off back to its anchor
-  if (nodes[K]!.type === "drum") {
+  if (!closed && nodes[K]!.type === "drum") {
     const d = drumOf(K);
     if (d) {
       const n = d.pts.length;

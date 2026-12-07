@@ -59,6 +59,10 @@ export interface CableInfo {
   break_load: number | null;
   safety_factor: number | null;
   tension_max: number | null;
+  /** A closed cord, a belt (rung AB.6's field, drawn from rung AB.7,
+   *  1.18.0): its route's last node joins its first, and its polyline
+   *  holds the first point again.  Absent on every other cord. */
+  closed?: boolean;
   /** The scene's colour of a tendon cord (`tendons.cables[].color`), null
    *  where it gives none or for a particle cable; `looks=1` (rung F.4). */
   color?: string | null;
@@ -120,6 +124,10 @@ export interface NodeInfo {
    *  runner's laid place along that axis is `z` (null where the model
    *  refused the scene). */
   guide?: GuideInfo;
+  /** A toothed wrap (rung AB.6's field, drawn from rung AB.7, 1.18.0: a
+   *  timing belt's pulley, on which the cord does not slip); absent on a
+   *  smooth one. */
+  teeth?: boolean;
 }
 
 /** A runner's guide as `/api/nodes` gives it (rung K.7, PROTOCOL.md "A
@@ -137,6 +145,9 @@ export interface CableNodes {
   name: string;
   diameter: number;
   nodes: NodeInfo[];
+  /** A closed cord (rung AB.6's `/api/nodes` field, 1.18.0): absent on
+   *  every other cord. */
+  closed?: boolean;
 }
 
 /** One linear spring as `/api/nodes?springs=1` gives it (rung E.3, 1.6.0):

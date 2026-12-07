@@ -2151,6 +2151,8 @@ export class Viewer {
         j,
         inp: {
           nodes, diameter: d, points, tension, turns,
+          // a belt laid closed (rung AB.7)
+          closed: info.closed === true,
           pose: (i) => this.poseAt(f, i),
           chord: d > 0 ? CHORD_FRACTION * (d / 2) : this.size * 1e-5,
         },

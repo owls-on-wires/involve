@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NodeInfo } from "./api";
 import type { Quat, V3 } from "./glyphs";
-import { rotate, unrotate } from "./glyphs";
+import { planGlyphs, rotate, unrotate, type GlyphBody } from "./glyphs";
 import {
   LENGTH_ERROR,
   SEG_FILLET,
@@ -391,6 +391,113 @@ describe("a wrap come off", () => {
     expect(r.kind.includes(SEG_WRAP)).toBe(true);
     expect(r.undrawn).toBe(0);
     expect(Math.abs(ropeLength(r).total - model) / model).toBeLessThan(LENGTH_ERROR);
+  });
+});
+
+// A belt (rung AB.7, 1.18.0): a closed cord over two pulleys on the z axis,
+// A at the origin and B at SPAN along x, each of radius R, the cord turning
+// positively about z round each (the half wrap above, twice).  The
+// polyline is the server's (PROTOCOL.md, "A belt"): each wrap's
+// in-tangent, marker and out-tangent, then the first point again; its
+// tensions one a polyline segment, a wrap's in-tangent starting a piece of
+// the segment before it (the closing one, B to A, for A).
+const SPAN = 0.1;
+const beltNodes: NodeInfo[] = [
+  node({ type: "wrap", body: "A", body_index: 0, point: [0, 0, 0], axis: [0, 0, 1], e1: [1, 0, 0], radius: R, turns: 0 }),
+  node({ type: "wrap", body: "B", body_index: 1, point: [SPAN, 0, 0], axis: [0, 0, 1], e1: [1, 0, 0], radius: R, turns: 0 }),
+];
+const beltPts = [0, R, 0, -R, 0, 0, 0, -R, 0, SPAN, -R, 0, SPAN + R, 0, 0, SPAN, R, 0, 0, R, 0];
+/** The tight side's (segment 0, A to B) and the slack side's (segment 1,
+ *  B back to A) tensions, and each polyline segment's. */
+const TIGHT = 5;
+const SLACK = 2;
+const beltT = [SLACK, TIGHT, TIGHT, TIGHT, SLACK, SLACK];
+const belt = (extra: Partial<Parameters<typeof layRope>[0]> = {}): Rope =>
+  layRope({ nodes: beltNodes, diameter: D, points: beltPts, tension: beltT, pose: () => fixed, turns: null, chord: TOL, closed: true, ...extra });
+
+describe("a closed cord (a belt, AB.7)", () => {
+  it("is laid round both pulleys, its first and last points joined, with no end", () => {
+    const r = belt();
+    expect(r.exact).toBe(true);
+    const n = r.points.length / 3;
+    // joined: the same point, not near it (the lay starts at node 0's
+    // out-tangent and ends there after node 0's arc)
+    expect(vert(r, n - 1)).toEqual(vert(r, 0));
+    expect(vert(r, 0)).toEqual([0, -R, 0]);
+    // every wrap an arc on its circle, the spans straight between
+    const onWrap = r.kind.map((k, s) => (k === SEG_WRAP ? s : -1)).filter((s) => s >= 0);
+    expect(onWrap.length).toBeGreaterThan(16);
+    for (const s of onWrap)
+      for (const v of [vert(r, s), vert(r, s + 1)]) {
+        const c = v[0] > SPAN / 2 ? SPAN : 0;
+        expect(Math.abs(Math.hypot(v[0] - c, v[1]) - R)).toBeLessThan(1e-15);
+      }
+    expect(r.kind.filter((k) => k === SEG_SPAN).length).toBe(2);
+    // its length: two spans and a whole circle (two halves), less the sag
+    const L = ropeLength(r).total;
+    const want = 2 * SPAN + 2 * Math.PI * R;
+    expect(L).toBeLessThanOrEqual(want);
+    expect((want - L) / want).toBeLessThan(LENGTH_ERROR);
+    // no corner anywhere, the join included: the last segment turns into
+    // the first by no more than an angle step
+    const step = angleStep(R, TOL);
+    for (const b of bends(r)) expect(b).toBeLessThanOrEqual(step + 1e-9);
+    const a = vert(r, n - 2), b0 = vert(r, 0), c = vert(r, 1);
+    const u: V3 = [b0[0] - a[0], b0[1] - a[1], b0[2] - a[2]];
+    const v: V3 = [c[0] - b0[0], c[1] - b0[1], c[2] - b0[2]];
+    const cos = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (Math.hypot(...u) * Math.hypot(...v));
+    expect(Math.acos(Math.min(1, cos))).toBeLessThanOrEqual(step + 1e-9);
+    // no drum, nothing stored, nothing undrawn
+    expect(r.drums).toEqual([]);
+    expect(r.undrawn).toBe(0);
+  });
+
+  it("names its closing span by its two nodes, and each arc by its pulley", () => {
+    const r = belt();
+    const words = r.places.map((p) => describePlace(p, beltNodes));
+    // in the order laid: from node 0's out-tangent, node 0's arc last
+    expect(words).toEqual(["span between wrap 0 (A) and wrap 1 (B)", "on wrap 1 (B)", "span between wrap 1 (B) and wrap 0 (A)", "on wrap 0 (A)"]);
+    // the closing span: from the last node to the first
+    expect(r.places).toContainEqual({ kind: "span", from: 1, to: 0 });
+    expect(r.places).toContainEqual({ kind: "span", from: 0, to: 1 });
+    // hovered span by span: each drawn segment has a place, the closing
+    // span's segments the last before node 0's arc
+    const closing = r.places.findIndex((p) => p.kind === "span" && p.from === 1);
+    const arc0 = r.places.findIndex((p) => p.kind === "wrap" && p.node === 0);
+    const segs = r.place.map((p, s) => (p === closing ? s : -1)).filter((s) => s >= 0);
+    expect(segs.length).toBe(1);
+    expect(r.place.slice(segs[0]! + 1).every((p) => p === arc0)).toBe(true);
+    expect(r.place[0]).not.toBe(arc0);
+  });
+
+  it("carries each side's tension: the tight span, the slack closing span, each arc between", () => {
+    const r = belt();
+    const spanOf = (from: number): number => r.place.findIndex((p) => r.places[p]!.kind === "span" && (r.places[p] as { from: number }).from === from);
+    expect([r.tA[spanOf(0)], r.tB[spanOf(0)]]).toEqual([TIGHT, TIGHT]);
+    expect([r.tA[spanOf(1)], r.tB[spanOf(1)]]).toEqual([SLACK, SLACK]);
+    // node 0's arc from the slack side into the tight, node 1's back
+    const arc = (k: number): number[] => r.place.map((p, s) => (r.places[p]!.kind === "wrap" && (r.places[p] as { node: number }).node === k ? s : -1)).filter((s) => s >= 0);
+    const a0 = arc(0), a1 = arc(1);
+    expect([r.tA[a0[0]!], r.tB[a0[a0.length - 1]!]]).toEqual([SLACK, TIGHT]);
+    expect([r.tA[a1[0]!], r.tB[a1[a1.length - 1]!]]).toEqual([TIGHT, SLACK]);
+  });
+
+  it("is drawn through its points where it is not said to be closed, or its points are not a closed route's", () => {
+    // an answer without the summary's `closed` (a server before AB.6): the
+    // polyline holds one point more than the nodes' and is drawn as given
+    const open = layRope({ nodes: beltNodes, diameter: D, points: beltPts, tension: beltT, pose: () => fixed, turns: null, chord: TOL });
+    expect(open.exact).toBe(false);
+    expect(open.points).toEqual(beltPts);
+    // closed, but the points one short (not the server's closed polyline)
+    const short = belt({ points: beltPts.slice(0, -3), tension: beltT.slice(0, -1) });
+    expect(short.exact).toBe(false);
+  });
+
+  it("draws no end knot: a closed route has no end node", () => {
+    const bodies = [0, 1].map((i): GlyphBody => ({ kind: "hinge", hasMesh: false, position: [i * SPAN, 0, 0], quaternion: I, com: [0, 0, 0] }));
+    const plan = planGlyphs(bodies, [{ name: "belt", diameter: D, nodes: beltNodes, closed: true }]);
+    expect(plan.glyphs.filter((g) => g.role === "end")).toEqual([]);
+    expect(plan.glyphs.filter((g) => g.role === "wrap").map((g) => g.node)).toEqual([0, 1]);
   });
 });
 
