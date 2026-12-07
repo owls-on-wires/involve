@@ -382,7 +382,10 @@ fn edit(doc: &mut Json, path: &[Step], value: &Value, names: &[String]) {
 /// `chain_reactions` (a two-link chain) and `pin_friction` (a world hinge
 /// with a pin) runs, whose `tendon.npz` answers `/api/turns?reactions=1`
 /// (the F x bodies x 3 `reaction_force` and `reaction_moment`, named by
-/// `meta.reactions`).
+/// `meta.reactions`).  Since rung AB.6 (1.18.0) the ladder's belt scenes
+/// alone and its packed `belt_ratio`, `belt_slip` and `belt_tensioner`
+/// runs: closed cords, whose `/api/nodes` and `/api/run` say `closed`, the
+/// latter read from the trajectory's meta and checked against the scene.
 #[must_use]
 pub fn app_root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -426,7 +429,10 @@ pub fn app_root() -> &'static Path {
                 let jointed = JOINT_CASES.contains(&n.as_ref());
                 let touching = n.starts_with("contact_");
                 let lawful = std::fs::read_to_string(&scene).is_ok_and(|t| t.contains("\"laws\""));
+                // rung AB.6 (1.18.0): and the belts' (`/api/nodes`' `closed`, the lay's closed loop)
+                let belted = n.starts_with("belt_");
                 if (n.starts_with("spring_")
+                    || belted
                     || n.starts_with("twist_")
                     || looped
                     || jointed
@@ -455,7 +461,8 @@ pub fn app_root() -> &'static Path {
         // and (rung Y.7) two contacts' runs: a point on a face, a cylinder
         // in a bore; and (rung Z.6) two laws' runs: two cams without
         // friction, a ratchet's periodic tooth with it; and (rung AA.6)
-        // two runs that write the joints' reactions: a chain, a pinned hinge
+        // two runs that write the joints' reactions: a chain, a pinned hinge;
+        // and (rung AB.6) the three belts' runs: closed cords, their meta's `closed`
         for run in [
             "screw_lift",
             "torsion_lid",
@@ -465,6 +472,9 @@ pub fn app_root() -> &'static Path {
             "ratchet_clicks_mu",
             "chain_reactions",
             "pin_friction",
+            "belt_ratio",
+            "belt_slip",
+            "belt_tensioner",
         ] {
             let _ = std::fs::copy(
                 Path::new(env!("CARGO_MANIFEST_DIR"))

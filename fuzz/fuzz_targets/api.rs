@@ -33,7 +33,12 @@
 //! reaches it the same way, through raw queries, over the packed
 //! `chain_reactions` and `pin_friction` runs in the shared root
 //! (`/api/turns?reactions=1` reads each body's `reaction_force` and
-//! `reaction_moment`, named by `meta.reactions`).
+//! `reaction_moment`, named by `meta.reactions`).  Since rung AB.6 (1.18.0)
+//! the shared root holds the ladder's belt scenes alone and its packed
+//! `belt_ratio`, `belt_slip` and `belt_tensioner` runs (closed cords:
+//! `/api/run` reads each cable's `closed` from the trajectory's meta and
+//! checks it against the scene, `/api/nodes` says it), its corpus seeded
+//! with requests to every endpoint over them.
 #![no_main]
 
 use std::fmt::Write;
