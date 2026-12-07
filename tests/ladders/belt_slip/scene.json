@@ -3,21 +3,32 @@
  "friction": [["belt", "rubber", 0.3]],
  "bodies": [
   {"name": "Frame", "kind": "fixed"},
-  {"name": "Small", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.01, "material": "rubber",
-   "inertia": [[1e-7, 0, 0], [0, 2e-7, 0], [0, 0, 1e-7]]},
-  {"name": "Large", "kind": "driven", "position": [0.08, 0, 0], "axis": [0, 1, 0], "mass": 0.05, "material": "rubber",
+  {"name": "SmallHold", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.05, "material": "rubber",
+   "inertia": [[1e-5, 0, 0], [0, 2e-5, 0], [0, 0, 1e-5]]},
+  {"name": "LargeHold", "kind": "driven", "position": [0.08, 0, 0], "axis": [0, 1, 0], "mass": 0.05, "material": "rubber",
+   "inertia": [[2.5e-5, 0, 0], [0, 5e-5, 0], [0, 0, 2.5e-5]]},
+  {"name": "SmallSlip", "kind": "hinge", "position": [0, 0.05, 0], "axis": [0, 1, 0], "mass": 0.05, "material": "rubber",
+   "inertia": [[1e-5, 0, 0], [0, 2e-5, 0], [0, 0, 1e-5]]},
+  {"name": "LargeSlip", "kind": "driven", "position": [0.08, 0.05, 0], "axis": [0, 1, 0], "mass": 0.05, "material": "rubber",
    "inertia": [[2.5e-5, 0, 0], [0, 5e-5, 0], [0, 0, 2.5e-5]]}
  ],
- "drives": [{"body": "Small", "type": "motor", "stall_torque": 0.2, "noload_speed": 20, "duty": [[0, 0], [1, 1]]},
-            {"body": "Large", "type": "angle", "angle": [[0, 0], [0.6, 0]]}],
+ "drives": [{"body": "SmallHold", "type": "motor", "stall_torque": 0.1, "noload_speed": 20, "duty": [[0, 0], [0.3, 0.7691376], [0.6, 0.7691376]]},
+            {"body": "LargeHold", "type": "angle", "angle": [[0, 0], [0.6, 0]]},
+            {"body": "SmallSlip", "type": "motor", "stall_torque": 0.1, "noload_speed": 20, "duty": [[0, 0], [0.3, 0.800531], [0.6, 0.800531]]},
+            {"body": "LargeSlip", "type": "angle", "angle": [[0, 0], [0.6, 0]]}],
  "scenario": {"gravity": [0, 0, -9.81], "duration": 0.6, "output_rate": 1000},
  "solver": {"mode": "tendon"},
  "tendons": {
   "cables": [
-   {"name": "belt", "closed": true, "EA": 2000, "diameter": 0.001, "material": "belt", "damping": 0.002, "pretension": 10,
+   {"name": "hold", "closed": true, "EA": 2000, "diameter": 0.001, "material": "belt", "damping": 0.002, "pretension": 10,
     "nodes": [
-     {"type": "wrap", "body": "Small", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01},
-     {"type": "wrap", "body": "Large", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}
+     {"type": "wrap", "body": "SmallHold", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01},
+     {"type": "wrap", "body": "LargeHold", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}
+    ]},
+   {"name": "slip", "closed": true, "EA": 2000, "diameter": 0.001, "material": "belt", "damping": 0.002, "pretension": 10,
+    "nodes": [
+     {"type": "wrap", "body": "SmallSlip", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01},
+     {"type": "wrap", "body": "LargeSlip", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}
     ]}
   ],
   "settings": {"step": 0.0001}

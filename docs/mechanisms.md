@@ -95,6 +95,7 @@ hinge carries, which every run with a chain or a pin writes since 1.17.0
 | a wedge left to itself under a pressed follower: under the friction angle it holds, over it the follower drives it back | none | `law_wedge_lock` | runs |
 | a belt over two pulleys: how much slower the large one turns | the belt | `belt_ratio` | waits for the belt |
 | the torque at which a belt slips on its pulley | the belt | `belt_slip` | waits for the belt |
+| a belt whose slack side a loaded idler holds: the torque at which it slips, set by the idler's pull | the belt | `belt_tensioner` | waits for the belt |
 | a two-link arm held level: the force each of its hinges carries | none | `chain_reactions` | runs |
 | a hinge whose friction grows with the load on its pin: the torque it takes to start it turning | none | `pin_friction` | runs |
 | a pendulum hung on a pin of a fixed mount, slowed by the friction on its pin: how much its swing shrinks each period | none | `chain_pendulum` | runs |

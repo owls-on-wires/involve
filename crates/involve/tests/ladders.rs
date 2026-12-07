@@ -410,6 +410,9 @@ const CASES: &[&dyn Case] = &[
     &LawWedgeLock,
     &BeltRatio,
     &BeltSlip,
+    // rung AB.1 (1.18.0): goal-v1.18.0's third belt case, the tensioner's slip torque
+    // (AB.0-derive's section 6.3), on RED with the two above
+    &BeltTensioner,
     // rung Q.7 (1.11.0): joint reactions' two (the chain running, its read waiting for
     // reaction_force; the pin's friction refused), a joint of more than one axis' two and a force
     // law's two, on RED (Q.0's rows 35, 37, 40, 42, 43 and 44)
@@ -15365,35 +15368,51 @@ impl Case for LawWedgeLock {
     }
 }
 
-// -- the belt (rung Q.6, 1.11.0: red, each case waiting for the belt) ---------------------------------------
+// -- the belt (rung Q.6, 1.11.0; reviewed at rung AB.1, 1.18.0: red, each case waiting for the belt) ----
 
 // The proposal (goal-v1.11.0's item 4; Q.0's appendix A.7, under the owner's rulings of 2026-11-30),
-// which the batch that turns these cases green may rename, the cases moving with it:
+// which goal-v1.18.0 adopts (AB.0-derive's section 1, the owner's ruling 1 (a) of AB.1):
 //
 //   "tendons": {"cables": [{"name": NAME, "closed": true, ..., "nodes": [WRAP, WRAP, ...]}]}
 //
 // - `closed`: the route closes on itself, its last node's span running back to its first; no
 //   `end`, no `drum` (a `drum` winds a cord's end, and a closed belt has none), its nodes `wrap`s
-//   on the pulleys (the two drums of the pass line are hinged bodies the belt wraps), laid at its
-//   `pretension` T0 (every span);
+//   on the pulleys (hinged bodies the belt wraps), laid at its `pretension` T0 (every span);
 // - each wrap's side is its `axis`: the belt wraps counter-clockwise about it (a right-handed
-//   turn), so two wraps on parallel axes of one sense are an open belt, of opposed senses a crossed
-//   one (a closed route's in and out spans both run to the other pulley, so they no longer say which
-//   side it passes, as they do for an open cord's wrap);
-// - a wrap's friction is today's (the capstan law over its wrap, `capstan_slip`); a wrap's `teeth`
-//   (Q.0's A.7': a toothed pulley, no creep and no slip) is proposed beside it and not used here;
-// - its outputs are today's cable's.
+//   turn), so wraps on parallel axes of one sense are an open belt, of opposed senses a crossed
+//   one (refused: AB.0-derive's section 8);
+// - a wrap's friction is today's (the capstan law over its wrap, `capstan_slip`);
+// - a closed route of n nodes has n segments, segment j from node j to node j + 1 mod n
+//   (`cable:j`), and every node is inner (`cable:k`, k from 0: AB.0-derive's section 5); its
+//   outputs are today's cable's.
 //
 // Today a tendon cable holds name, EA, diameter, material, damping, pretension, slack, break_load,
 // safety_factor, min_bend_radius, color and nodes, and refuses `closed` by name
 // (`tendons.cables[0](belt).closed: expected one of tendon cable's fields: ...`, exit 65; it is
 // written before `nodes`, so it is the first unknown field the reader meets): that refusal is what
-// `RED` expects of each case below.  (Without `closed`, two wraps with no end are refused as a
+// `RED` expects of each case below.  (Without `closed`, a route of wraps alone is refused as a
 // route without ends: the same proposal.)
+//
+// Each segment of a two-pulley belt runs from one pulley's marker (its wrap's mid-arc) to the
+// other's, so it is a span and half of each wrap: the two are equal for an open belt, and with
+// the closed path's length held, sum_j L0_j T_j = T0 L (AB.0-derive's section 6) gives T1 + T2 =
+// 2 T0 while both nodes hold.
+
+/// How far either side of its threshold a belt's pair runs (goal-v1.18.0's
+/// rung AB.1, the pass line's 0.98 and 1.02): the `hold` belt's motor at
+/// one less this of the slip torque, the `slip` belt's at one plus this.
+/// The scene's duty is written to seven figures, so each is held to it
+/// within [`BELT_DUTY_FIGURES`].
+const BELT_JUST: f64 = 0.02;
+
+/// How close a belt pair's torque must sit to 1 -+ [`BELT_JUST`] of its
+/// threshold (relative): the duty's seven figures, rounded, are within 5e-7
+/// of the duty, which is about 0.5 of each.
+const BELT_DUTY_FIGURES: f64 = 1e-6;
 
 /// An open belt as the proposal writes it (the section's head): the
-/// scene's one cable, `closed`, over two wraps on hinges whose parallel
-/// axes have one sense, the smaller first: `Small`, then `Large`.
+/// scene's cable `cable`, `closed`, over two wraps on hinges whose parallel
+/// axes have one sense, the smaller first (`small`, then `large`).
 struct Belt {
     r1: f64,
     r2: f64,
@@ -15406,83 +15425,113 @@ struct Belt {
     mu: (f64, f64),
     t0: f64,
     ea: f64,
+    beta: f64,
+    /// Each segment's rest length (both the same): a span sqrt(C^2 - (r2 -
+    /// r1)^2) and half of each wrap, r1 th1 / 2 + r2 th2 / 2, laid at T0:
+    /// over 1 + T0 / `EA`.
+    l0: f64,
+}
+
+/// A closed cable's wraps, checked as the section's head writes them: the
+/// cable `name`, `closed`, its nodes each a `wrap` on the bodies `bodies` in
+/// order, each centred on its hinge's origin and turning about its hinge's
+/// axis, the axes parallel and of one sense.  Returns the cable, its nodes,
+/// the common axis (world, unit) and each wrap's centre (world).
+fn closed_wraps<'a>(
+    scene: &'a Json,
+    name: &str,
+    bodies: &[&str],
+) -> (&'a Json, &'a [Json], [f64; 3], Vec<[f64; 3]>) {
+    let cab = cable_named(scene, name);
+    assert!(
+        matches!(cab.get("closed"), Some(Json::Bool(true))),
+        "{name}: a closed belt"
+    );
+    let nodes = arr(path(cab, &["nodes"]));
+    assert_eq!(nodes.len(), bodies.len(), "{name}: a wrap a pulley");
+    assert!(
+        nodes.iter().all(|n| st(n, "type") == "wrap"),
+        "{name}: each a wrap: a closed belt has no end"
+    );
+    let axis = |n: &Json| {
+        let b = body(scene, st(n, "body"));
+        unit(qrot(body_turn(b), v3(path(n, &["axis"]))))
+    };
+    let a1 = axis(&nodes[0]);
+    let mut centres = Vec::new();
+    for (n, want) in nodes.iter().zip(bodies) {
+        assert_eq!(st(n, "body"), *want, "{name}: the pulleys in order");
+        assert!(
+            (dot(axis(n), a1) - 1.0).abs() <= 1e-12,
+            "{name}: {want}: parallel axes of one sense, an open belt"
+        );
+        assert!(
+            (dot(axis(n), axis_of(scene, want)) - 1.0).abs() <= 1e-12,
+            "{name}: {want}: its wrap about its hinge's axis"
+        );
+        let centre = node_world(scene, n);
+        assert!(
+            norm(sub(centre, body_point(scene, want, [0.0; 3]))) <= 0.0,
+            "{name}: {want}: its wrap centred on its hinge"
+        );
+        assert!(
+            dot(sub(centre, node_world(scene, &nodes[0])), a1).abs() <= 1e-12,
+            "{name}: the pulleys in one plane"
+        );
+        centres.push(centre);
+    }
+    (cab, nodes, a1, centres)
 }
 
 impl Belt {
-    fn of(scene: &Json) -> Belt {
-        let cab = cable0(scene);
-        assert!(
-            matches!(cab.get("closed"), Some(Json::Bool(true))),
-            "a closed belt"
-        );
-        let nodes = arr(path(cab, &["nodes"]));
-        assert_eq!(nodes.len(), 2, "two pulleys");
-        assert!(
-            nodes.iter().all(|n| st(n, "type") == "wrap"),
-            "each a wrap: a closed belt has no end"
-        );
-        assert_eq!(
-            (st(&nodes[0], "body"), st(&nodes[1], "body")),
-            ("Small", "Large")
-        );
-        let centre = |n: &Json| node_world(scene, n);
-        let axis = |n: &Json| {
-            let b = body(scene, st(n, "body"));
-            let a = qrot(body_turn(b), v3(path(n, &["axis"])));
-            scale(1.0 / norm(a), a)
-        };
-        let (a1, a2) = (axis(&nodes[0]), axis(&nodes[1]));
-        assert!(
-            (dot(a1, a2) - 1.0).abs() <= 1e-12,
-            "parallel axes of one sense: an open belt"
-        );
-        for (n, name) in nodes.iter().zip(["Small", "Large"]) {
-            assert!(
-                (dot(axis(n), axis_of(scene, name)) - 1.0).abs() <= 1e-12,
-                "{name}: its wrap about its hinge's axis"
-            );
-            assert!(
-                norm(sub(centre(n), body_point(scene, name, [0.0; 3]))) <= 0.0,
-                "{name}: its wrap centred on its hinge"
-            );
-        }
-        let d = sub(centre(&nodes[1]), centre(&nodes[0]));
-        assert!(dot(d, a1).abs() <= 1e-12, "the pulleys in one plane");
+    fn of(scene: &Json, cable: &str, small: &str, large: &str) -> Belt {
+        let (cab, nodes, _, centres) = closed_wraps(scene, cable, &[small, large]);
         let (r1, r2) = (
             num(path(&nodes[0], &["radius"])),
             num(path(&nodes[1], &["radius"])),
         );
-        let c = norm(d);
+        let c = norm(sub(centres[1], centres[0]));
         assert!(
             r1 < r2 && r2 - r1 < c,
-            "the small pulley first, the belt clear of both"
+            "{cable}: the small pulley first, the belt clear of both"
         );
         let half = ((r2 - r1) / c).asin();
         let material = st(cab, "material");
         let mu_of = |name: &str| mu(scene, material, st(body(scene, name), "material"));
         let t0 = num(path(cab, &["pretension"]));
-        assert!(t0 > 0.0, "laid at a pretension");
+        assert!(t0 > 0.0, "{cable}: laid at a pretension");
+        let ea = num(path(cab, &["EA"]));
+        let wrap = (PI - 2.0 * half, PI + 2.0 * half);
+        let span = (c * c - (r2 - r1) * (r2 - r1)).sqrt();
         Belt {
             r1,
             r2,
             c,
-            wrap: (PI - 2.0 * half, PI + 2.0 * half),
-            mu: (mu_of("Small"), mu_of("Large")),
+            wrap,
+            mu: (mu_of(small), mu_of(large)),
             t0,
-            ea: num(path(cab, &["EA"])),
+            ea,
+            beta: cab.get("damping").map_or(0.0, num),
+            l0: (span + r1 * wrap.0 / 2.0 + r2 * wrap.1 / 2.0) / (1.0 + t0 / ea),
         }
     }
 
     /// The tension difference each pulley holds before the belt slips on
     /// it: T1 - T2 = 2 T0 (e^{mu th} - 1) / (e^{mu th} + 1), from T1 / T2 =
-    /// e^{mu th} (the capstan law) and T1 + T2 = 2 T0 (the belt's length
-    /// held, its spans of one `EA`).
+    /// e^{mu th} (the capstan law) and T1 + T2 = 2 T0 (the section's head).
     fn slip_difference(&self) -> (f64, f64) {
         let d = |mu: f64, th: f64| {
             let e = (mu * th).exp();
             2.0 * self.t0 * (e - 1.0) / (e + 1.0)
         };
         (d(self.mu.0, self.wrap.0), d(self.mu.1, self.wrap.1))
+    }
+
+    /// K, the two spans' stiffness to the belt's stretch x = r1 q1 - r2 q2
+    /// with both nodes held: each segment's length moves by x (one longer,
+    /// the other shorter), so T1 - T2 = 2 `EA` x / L0 = K x.
+    fn stiffness(&self) -> f64 {
+        2.0 * self.ea / self.l0
     }
 }
 
@@ -15494,35 +15543,256 @@ fn drive_of<'a>(scene: &'a Json, name: &str, kind: &str) -> &'a Json {
         .unwrap_or_else(|| panic!("{name}: a {kind} drive"))
 }
 
+/// A linear model's run under backward Euler (rung AB.1), the method's own
+/// map on M q'' = f(t) - C q' - G^T (k (G q + beta G q')), from rest at the
+/// lay: coordinates q (each a hinge's angle or a slide's travel, from the
+/// lay), M diagonal, G the segments' lengths' rows (`g[j][i]`, segment j's
+/// length per unit of coordinate i), k each segment's `EA` / L0, beta the
+/// cord's damping, `c_own` each coordinate's own damping (a motor's `T_s` /
+/// w0), `force(t)` the generalized force at t.  A belt whose every node
+/// holds is this model exactly (its centres do not move, so each segment's
+/// length is linear in the coordinates: AB.0-derive's section 3).  Each
+/// step: (M + h C + h^2 K) v1 = M v + h (f(t + h) - K q), q1 = q + h v1,
+/// K = G^T diag(k) G, C = beta K + diag(`c_own`).  Returns each step's
+/// segments' tension changes from the lay.
+#[expect(
+    clippy::many_single_char_names,
+    clippy::too_many_arguments,
+    reason = "the method's quantities, named as in the doc, each its own argument"
+)]
+fn belt_be(
+    m: &[f64],
+    g: &[Vec<f64>],
+    k: &[f64],
+    beta: f64,
+    c_own: &[f64],
+    force: impl Fn(f64) -> Vec<f64>,
+    h: f64,
+    t_end: f64,
+) -> Vec<Vec<f64>> {
+    let n = m.len();
+    let kk: Vec<Vec<f64>> = (0..n)
+        .map(|a| {
+            (0..n)
+                .map(|b| (0..g.len()).map(|j| g[j][a] * k[j] * g[j][b]).sum())
+                .collect()
+        })
+        .collect();
+    let lhs: Vec<Vec<f64>> = (0..n)
+        .map(|a| {
+            (0..n)
+                .map(|b| {
+                    let own = if a == b { m[a] + h * c_own[a] } else { 0.0 };
+                    own + h * beta * kk[a][b] + h * h * kk[a][b]
+                })
+                .collect()
+        })
+        .collect();
+    let (mut q, mut v) = (vec![0.0; n], vec![0.0; n]);
+    let steps = (t_end / h).round();
+    assert!(
+        (steps * h - t_end).abs() <= 1e-9 * t_end,
+        "the step divides the run"
+    );
+    let mut out = Vec::new();
+    let mut i = 0.0;
+    while i < steps {
+        i += 1.0;
+        let f = force(i * h);
+        let rhs: Vec<f64> = (0..n)
+            .map(|a| m[a] * v[a] + h * (f[a] - (0..n).map(|b| kk[a][b] * q[b]).sum::<f64>()))
+            .collect();
+        v = solve_small(&lhs, &rhs);
+        for a in 0..n {
+            q[a] += h * v[a];
+        }
+        out.push(
+            (0..g.len())
+                .map(|j| {
+                    let len: f64 = (0..n).map(|a| g[j][a] * q[a]).sum();
+                    let rate: f64 = (0..n).map(|a| g[j][a] * v[a]).sum();
+                    k[j] * (len + beta * rate)
+                })
+                .collect(),
+        );
+    }
+    out
+}
+
+/// A small dense system A x = b by Gaussian elimination with partial
+/// pivoting ([`belt_be`]'s step, three coordinates at most).
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the elimination's indices and rows, as written in any text"
+)]
+fn solve_small(a: &[Vec<f64>], b: &[f64]) -> Vec<f64> {
+    let n = b.len();
+    let mut w: Vec<Vec<f64>> = a
+        .iter()
+        .zip(b)
+        .map(|(r, &x)| r.iter().copied().chain([x]).collect())
+        .collect();
+    for i in 0..n {
+        let p = (i..n)
+            .max_by(|&x, &y| w[x][i].abs().total_cmp(&w[y][i].abs()))
+            .unwrap_or(i);
+        w.swap(i, p);
+        assert!(w[i][i].abs() > 0.0, "a singular step");
+        for r in i + 1..n {
+            let f = w[r][i] / w[i][i];
+            let pivot = w[i].clone();
+            for (x, p) in w[r][i..].iter_mut().zip(&pivot[i..]) {
+                *x -= f * p;
+            }
+        }
+    }
+    let mut x = vec![0.0; n];
+    for i in (0..n).rev() {
+        let s: f64 = (i + 1..n).map(|c| w[i][c] * x[c]).sum();
+        x[i] = (w[i][n] - s) / w[i][i];
+    }
+    x
+}
+
+/// A closed cable's segment `j`'s tension at every frame.
+fn belt_tension(out: &Out, cable: &str, j: usize) -> Vec<f64> {
+    out.run
+        .a("tension")
+        .col(out.run.idx("segments", &format!("{cable}:{j}")))
+}
+
+/// How far a closed cable's node `k` slid over the run: its material
+/// coordinate `s` (tendon.npz), the largest |s - s(0)| over the frames.
+fn belt_travel(out: &Out, cable: &str, k: usize) -> f64 {
+    let s = out
+        .run
+        .a("s")
+        .col(out.run.idx("inner_nodes", &format!("{cable}:{k}")));
+    s.iter().map(|x| (x - s[0]).abs()).fold(0.0, f64::max)
+}
+
+/// Whether two belts' quantities computed from their geometry are the same
+/// to 1e-12 of each (two belts of one make laid at two places of the scene,
+/// or turned by the invariance tier's motions, differ in their last bits).
+fn belt_same(a: &[f64], b: &[f64]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(x, y)| (x - y).abs() <= 1e-12 * x.abs().max(y.abs()))
+}
+
+/// A belt pair's motor (one of [`BeltSlip`]'s or [`BeltTensioner`]'s two
+/// runs): on `small`, its duty ramped from 0 at t = 0 to u at `ramp` and
+/// held to the run's end, so its torque at rest `T_s` u; (`T_s`, u, w0,
+/// ramp).
+fn belt_motor(scene: &Json, small: &str) -> (f64, f64, f64, f64) {
+    let d = drive_of(scene, small, "motor");
+    let duty: Vec<(f64, f64)> = arr(path(d, &["duty"]))
+        .iter()
+        .map(|r| {
+            let x = common::nums(r);
+            (x[0], x[1])
+        })
+        .collect();
+    let t_end = num(path(scene, &["scenario", "duration"]));
+    assert!(
+        duty.len() == 3
+            && duty[0].0.abs() <= 0.0
+            && duty[0].1.abs() <= 0.0
+            && duty[1].0 > 0.0
+            && (duty[2].1 - duty[1].1).abs() <= 0.0
+            && duty[2].0 >= t_end
+            && d.get("torque_limit").is_none(),
+        "{small}: a duty ramped from 0 and held to the end, no torque limit"
+    );
+    (
+        num(path(d, &["stall_torque"])),
+        duty[1].1,
+        num(path(d, &["noload_speed"])),
+        duty[1].0,
+    )
+}
+
+/// A pair's torque held at its side of the threshold `tau` (the pass
+/// line's 0.98 and 1.02): `side` -1 under, +1 over.
+fn belt_side(name: &str, torque: f64, tau: f64, side: f64) {
+    let want = 1.0 + side * BELT_JUST;
+    assert!(
+        (torque / tau - want).abs() <= BELT_DUTY_FIGURES,
+        "{name}: its motor's torque at rest is {} of the slip torque, not {want}",
+        torque / tau
+    );
+}
+
 // The proposal (the section's head): tendons.cables[] = {"name": "belt", "closed": true, ...,
 // "nodes": [{"type": "wrap", "body": "Small", ...}, {"type": "wrap", "body": "Large", ...}]};
 // refused today naming .closed (RED).
-/// Q.0's row 38 (rung Q.6), "a belt over two pulleys": `Small` (radius
-/// r1), a hinge on a motor at a constant duty u, drives `Large` (r2), a
-/// free hinge, through a closed smooth belt at pretension T0.  From rest
-/// the motor spins both up to its no-load speed `w0` (its torque `T_s` |u|
-/// (1 - w / `w0`)):
+/// Q.0's row 38 (rung Q.6; rung AB.1 on AB.0-derive's section 6.1, the
+/// owner's ruling 2 (a)), "a belt over two pulleys": `Small` (radius r1,
+/// inertia `I1` about its axis), a hinge on a motor, drives `Large` (r2,
+/// `I2`), a free hinge, through a closed belt laid at T0 (`EA`, damping
+/// beta).  The motor runs at its `torque_limit` tau the whole run (its
+/// line, `T_s` u - (`T_s` / w0) w, stays above the limit up to the end's
+/// speed: asserted), so from rest its torque is a constant step.  With
+/// both nodes held the belt's stretch x = r1 q1 - r2 q2 is all that loads
+/// the spans (K x, [`Belt::stiffness`]), and the two hinges' equations give
+/// exactly
 ///
-/// - **the belt's speed ratio, r1 / r2**: the belt's speed r w is common
-///   to both pulleys while neither slips and the belt does not creep, read
-///   as `Large`'s rate over `Small`'s at the run's end.
+///   x'' = -wn^2 (x + beta x') + r1 tau / `I1`,  wn^2 = K S,  S = r1^2 / `I1` + r2^2 / `I2`
 ///
-/// The derive asserts no slip in the spin-up: the motor's largest
-/// acceleration, `T_s` |u| / (`I_S` + `I_L` (r1 / r2)^2) at rest, needs the
-/// tension difference `I_L` alpha r1 / r2^2 on `Large`, below what either
-/// pulley holds ([`Belt::slip_difference`]).  With no load the spans'
-/// tensions are equal at speed; the creep (Reynolds: the ratio r1 / r2 (1 -
-/// (T1 - T2) / `EA`)) is the spin-up's alone, its difference at the end the
-/// same with alpha decayed by e^{-T / tau}, tau = (`I_S` + `I_L` (r1 /
-/// r2)^2) `w0` / (`T_s` |u|), carried into the tolerance with the static
-/// tier's `newton_tol` over `EA`.  Static.  Red until the belt runs (`RED`).
+/// (the pulleys' rigid turn at alpha = tau / (`I1` + `I2` (r1 / r2)^2)
+/// takes the rest): a damped ringing about the stretch `x_qs` = `I2` alpha
+/// r1 / (r2^2 K) that drives `Large` at alpha r1 / r2, its decay sigma =
+/// beta wn^2 / 2 and `omega_d` = sqrt(wn^2 - sigma^2).  So:
+///
+/// - **the belt's speed ratio, r1 / r2**: `Large`'s turn over `Small`'s in
+///   the last frame, which differs from r1 / r2 by the frame's change of x
+///   over r1 times `Small`'s turn: the ringing's remnant, at most `x_qs`
+///   (wn^2 / `omega_d`) e^(-sigma (T - dt)) dt (backward Euler damps each
+///   mode of a linear system faster than e^(-sigma t) where `omega_d` >
+///   sigma), and the solve's, 2 `newton_tol` / (r1 K) (`Small`'s torque row
+///   over the belt's stiffness).  Step-free (the owner's ruling 2 (a)): no
+///   creep while the nodes hold (the lumped model, AB.0-derive's section
+///   9), so every step gives r1 / r2 within that;
+/// - **the ringing's decay rate sigma and its period 2 pi / `omega_d`**,
+///   read from x at every frame by [`prony`] (its frame differences drop
+///   `x_qs`), held as the damped hang's ([`ringing`]: backward Euler maps
+///   each mode of a linear system to (1 - h lambda)^-1 a step, so the
+///   hang's first-order expectations and D h / C hold mode by mode).
+///
+/// The derive asserts the belt never slips nor goes slack: the spans'
+/// difference at most K `x_qs` (1 + e^(-sigma pi / `omega_d`)), the step
+/// response's first overshoot, under what either pulley holds
+/// ([`Belt::slip_difference`]) and under 2 T0.  Convergence.  Red until the
+/// belt runs (`RED`).
 struct BeltRatio;
 
+/// [`BeltRatio`]'s derivation: (the belt, sigma, `omega_d`, the ratio's
+/// tolerance, relative).
+struct RatioSetting {
+    belt: Belt,
+    sigma: f64,
+    wd: f64,
+    tol: f64,
+}
+
 impl BeltRatio {
-    /// (the belt, the creep's share at the end, relative).
-    fn setting(scene: &Json) -> (Belt, f64) {
-        let b = Belt::of(scene);
+    /// The quantity the step does not move.
+    const RATIO: &str = "belt's speed ratio";
+
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn setting(scene: &Json) -> RatioSetting {
+        let b = Belt::of(scene, "belt", "Small", "Large");
         assert_eq!(st(body(scene, "Large"), "kind"), "hinge", "Large free");
+        assert!(
+            arr(path(scene, &["drives"]))
+                .iter()
+                .all(|d| st(d, "body") == "Small"),
+            "one drive, Small's"
+        );
         let d = drive_of(scene, "Small", "motor");
         let duty: Vec<f64> = arr(path(d, &["duty"]))
             .iter()
@@ -15532,21 +15802,52 @@ impl BeltRatio {
             duty.iter().all(|u| (u - duty[0]).abs() <= 0.0) && duty[0] > 0.0,
             "a constant duty, forward"
         );
-        let torque = num(path(d, &["stall_torque"])) * duty[0];
-        let w0 = num(path(d, &["noload_speed"]));
-        let (i_s, i_l) = (hinge_inertia(scene, "Small"), hinge_inertia(scene, "Large"));
-        let ratio = b.r1 / b.r2;
-        let i_eff = i_s + i_l * ratio * ratio;
-        let difference = |alpha: f64| i_l * alpha * ratio / b.r2;
+        let (stall, w0) = (
+            num(path(d, &["stall_torque"])),
+            num(path(d, &["noload_speed"])),
+        );
+        let tau = num(path(d, &["torque_limit"]));
+        let (i1, i2) = (hinge_inertia(scene, "Small"), hinge_inertia(scene, "Large"));
+        let (r1, r2) = (b.r1, b.r2);
+        let k = b.stiffness();
+        let s = r1 * r1 / i1 + r2 * r2 / i2;
+        let wn = (k * s).sqrt();
+        let sigma = b.beta * wn * wn / 2.0;
+        assert!(sigma < wn, "the belt rings");
+        let wd = (wn * wn - sigma * sigma).sqrt();
+        let alpha = tau / (i1 + i2 * (r1 / r2).powi(2));
+        let x_qs = i2 * alpha * r1 / (r2 * r2 * k);
+        let t = num(path(scene, &["scenario", "duration"]));
+        let dt = 1.0 / num(path(scene, &["scenario", "output_rate"]));
+        // the line above the limit to the end: Small's rate at most the rigid turn's alpha T and
+        // the ringing's part of x' (at most x_qs wn^2 / wd) on Small, r1 / (I1 S) of it
+        let w_end = alpha * t + r1 / (i1 * s) * x_qs * wn * wn / wd;
+        assert!(
+            stall * duty[0] - stall / w0 * w_end > tau,
+            "the motor at its torque limit the whole run"
+        );
+        let peak = k * x_qs * (1.0 + (-sigma * PI / wd).exp());
         let (hold_s, hold_l) = b.slip_difference();
         assert!(
-            difference(torque / i_eff) < hold_s.min(hold_l),
-            "the belt does not slip in the spin-up"
+            peak < hold_s.min(hold_l) && peak < 2.0 * b.t0,
+            "the belt neither slips nor goes slack: {peak} N against {hold_s}, {hold_l}, 2 T0"
         );
-        let tau = i_eff * w0 / torque;
-        let t = num(path(scene, &["scenario", "duration"]));
-        let end = difference(torque / i_eff * (-t / tau).exp()) / b.ea;
-        (b, end)
+        let turn = r1 * alpha * (t - dt) * dt;
+        let remnant = x_qs * wn * wn / wd * (-sigma * (t - dt)).exp() * dt / turn;
+        let solve = 2.0 * newton_tol_of(scene) / (r1 * k) / turn;
+        println!(
+            "belt_ratio: K = {k:.3} N/m, S = {s:.4}, wn = {wn:.4} rad/s, sigma = {sigma:.4} 1/s, \
+             omega_d = {wd:.4} rad/s (period {:.6} ms), alpha = {alpha:.4} rad/s^2, x_qs = \
+             {x_qs:.4e} m, peak difference {peak:.4} N; the ratio's remnant {remnant:.3e}, the \
+             solve's {solve:.3e}",
+            2e3 * PI / wd
+        );
+        RatioSetting {
+            belt: b,
+            sigma,
+            wd,
+            tol: remnant + solve,
+        }
     }
 }
 
@@ -15555,83 +15856,233 @@ impl Case for BeltRatio {
         "belt_ratio"
     }
     fn tiers(&self) -> &'static [Tier] {
-        &[Tier::Static]
+        &[Tier::Convergence]
     }
-    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
-        let (b, creep) = Self::setting(scene);
+    fn step_free_quantity(&self, quantity: &str) -> bool {
+        quantity.starts_with(Self::RATIO)
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let set = Self::setting(scene);
+        let b = &set.belt;
         let ratio = b.r1 / b.r2;
-        vec![Expected {
+        let mut rows = vec![Expected {
             quantity: label(format!(
-                "belt's speed ratio, Large's rate over Small's, r1 / r2, r1 = {} m, r2 = {} m (the \
-                 spin-up's creep at the end, (T1 - T2) / EA = {creep:.3e}, in the tolerance)",
-                b.r1, b.r2
+                "{}, Large's turn over Small's in the last frame, r1 / r2, r1 = {} m, r2 = {} m",
+                Self::RATIO,
+                b.r1,
+                b.r2
             )),
             value: ratio,
-            tol: ratio * (creep + newton_tol_of(scene) / b.ea),
-        }]
+            tol: ratio * set.tol,
+        }];
+        let names = [
+            "the belt's ringing, x = r1 q_Small - r2 q_Large: decay rate sigma = beta wn^2 / 2, \
+             wn^2 = K (r1^2 / I1 + r2^2 / I2) (1/s)",
+            "the belt's ringing: period 2 pi / sqrt(wn^2 - sigma^2) (s)",
+        ];
+        rows.extend(
+            ringing(set.sigma, set.wd, h)
+                .into_iter()
+                .zip(names)
+                .map(|(e, quantity)| Expected { quantity, ..e }),
+        );
+        rows
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let last = out.run.t.len() - 1;
-        let rate = |name: &str| {
-            let q = out.run.dof("q", name);
-            q[last] - q[last - 1]
-        };
-        vec![rate("Large") / rate("Small")]
+        let b = Belt::of(&out.run.scene, "belt", "Small", "Large");
+        let (small, large) = (out.run.dof("q", "Small"), out.run.dof("q", "Large"));
+        let last = small.len() - 1;
+        let x: Vec<f64> = small
+            .iter()
+            .zip(&large)
+            .map(|(s, l)| b.r1 * s - b.r2 * l)
+            .collect();
+        let (sigma, period) = prony(&x, 1.0 / out.run.rate());
+        vec![
+            (large[last] - large[last - 1]) / (small[last] - small[last - 1]),
+            sigma,
+            period,
+        ]
     }
 }
 
-// The proposal (the section's head): tendons.cables[] = {"name": "belt", "closed": true, ...} over
-// the two pulleys' wraps, `Large` held; refused today naming .closed (RED).
-/// Q.0's row 39 (rung Q.6), "the torque at which a belt slips": the
-/// pulleys of [`BeltRatio`] (r1, r2, their centres C apart), `Large` held
-/// (a driven hinge whose angle table holds it at 0), a closed smooth belt
-/// at pretension T0, its friction mu on `Small`; a motor on `Small` ramps
-/// its torque from zero (`T_s` u(t), at stall, as `contact_latch`'s).  The belt
-/// slips first on the pulley with the smaller wrap, the small one's, th = pi
-/// - 2 asin((r2 - r1) / C) (asserted: `Large` holds a larger difference):
-///
-/// - **the slip torque, 2 T0 r1 (e^{mu th} - 1) / (e^{mu th} + 1)**
-///   (Q.0's 2 T0 r1 tanh(mu th / 2), 0.0784834 N m), the capstan law T1 /
-///   T2 = e^{mu th} with T1 + T2 = 2 T0 ([`Belt::slip_difference`]), read as
-///   the motor's torque at the frame `Small` turns by [`ONSET`], averaged
-///   with the frame before.
-///
-/// Static.  Tolerance: the static tier's `newton_tol` as a span's force
-/// (its moment r1 `newton_tol`), and the ramp's step over one frame
-/// besides.  Red until the belt runs (`RED`).
-struct BeltSlip;
+/// One of [`BeltSlip`]'s two belts: the belt, and its motor (`T_s`, u, w0,
+/// ramp).
+struct SlipRun {
+    belt: Belt,
+    motor: (f64, f64, f64, f64),
+}
 
-impl BeltSlip {
-    /// (the belt, the slip torque, the ramp's rate, N m/s).
-    fn setting(scene: &Json) -> (Belt, f64, f64) {
-        let b = Belt::of(scene);
-        let held = angle_rows(scene, "Large").unwrap_or_else(|| panic!("Large: an angle table"));
+impl SlipRun {
+    fn of(scene: &Json, cable: &str, small: &str, large: &str) -> SlipRun {
+        let belt = Belt::of(scene, cable, small, large);
+        let held = angle_rows(scene, large).unwrap_or_else(|| panic!("{large}: an angle table"));
         assert!(
             held.iter().all(|r| r.1.abs() <= 0.0),
-            "Large held at 0 through the run"
+            "{large} held at 0 through the run"
         );
-        let d = drive_of(scene, "Small", "motor");
-        let duty: Vec<(f64, f64)> = arr(path(d, &["duty"]))
-            .iter()
-            .map(|r| {
-                let x = common::nums(r);
-                (x[0], x[1])
-            })
-            .collect();
+        let motor = belt_motor(scene, small);
+        assert!(motor.1 > 0.0, "{small}: its motor forward");
+        SlipRun { belt, motor }
+    }
+}
+
+// The proposal (the section's head): two closed belts, `hold` and `slip`, each over its pair's
+// wraps, the large pulley held; refused today naming .closed (RED).
+/// Q.0's row 39 (rung Q.6; rung AB.1 on AB.0-derive's section 6.2, a
+/// threshold run under and over), "the torque at which a belt slips": two
+/// belts of one make (`hold` over `SmallHold` and `LargeHold`, `slip` over
+/// `SmallSlip` and `LargeSlip`), each the pulleys r1 and r2 with centres C
+/// apart, the large one held (a driven hinge whose angle table holds it at
+/// 0), the belt laid at T0, mu on each pulley.  A motor on each small
+/// pulley ramps its duty from 0 to u and holds it, so at rest it gives
+/// `T_s` u.  The belt slips first on the pulley with the smaller mu th, the
+/// small one's, th1 = pi - 2 asin((r2 - r1) / C) (asserted: the large one
+/// holds a larger difference), at the slip torque
+///
+///   tau* = 2 T0 r1 (e^(mu th1) - 1) / (e^(mu th1) + 1) = `T_slack` (e^(mu th1) - 1) r1
+///
+/// (T1 / T2 = e^(mu th1) with T1 + T2 = 2 T0, [`Belt::slip_difference`];
+/// AB.0: 0.0784834 N m).  `hold`'s motor gives 1 - [`BELT_JUST`] of it and
+/// `slip`'s 1 + [`BELT_JUST`] (asserted).  So:
+///
+/// - **`hold`: the spans' difference at rest, `T_s` u / r1**, an
+///   equilibrium (the tension's change on the two spans, `hold:0` and
+///   `hold:1`, at the end): `newton_tol` on `SmallHold`'s torque row over
+///   r1, and what the ramp leaves at the end (below);
+/// - **`hold`: its node on `SmallHold` does not slide**, its `s` within
+///   [`ONSET`] of the lay's all run;
+/// - **`slip`: its node on `SmallSlip` slides** past [`ONSET`];
+/// - **`slip`: the spans' tension ratio at the end, e^(mu th1)**: a node
+///   that slides sits at the capstan's bound, whatever its speed (the
+///   via's law), within the solve's (1 + e) `newton_tol` / (r1 `T_slack`)
+///   and the node's drag at the fastest slide the motor allows, `node_drag`
+///   w0 r1 / `T_slack` (`T_slack` = 2 T0 / (e + 1), less the drift below).
+///
+/// The derive runs `hold`'s linear model under backward Euler at the
+/// scene's step ([`belt_be`]: `SmallHold`'s angle, `LargeHold` fixed, the
+/// motor's own damping `T_s` / w0) and asserts: the spans' ratio never
+/// above the static one at the end by a quarter of what is left to e^(mu
+/// th1), so the ramp's dynamics take nothing from the pair's margin; and
+/// the difference at the end within a tenth of `newton_tol` / r1 of `T_s` u
+/// / r1 (settled).  For `slip` it asserts the slide goes on to the end:
+/// sliding, `SmallSlip` turns slower than w0 (1 - (1 - eps) / (1 +
+/// [`BELT_JUST`])), so its node slides at most D = that times r1 T, which
+/// moves the two segments' rest lengths by +-D and the slip torque by at
+/// most eps = (e - 1) D / ((e + 1) L0 - (e - 1) D) (from the closed path's
+/// (L0 + D) T1 + (L0 - D) T2 = 2 L0 T0); D and eps by fixed point, eps
+/// under [`BELT_JUST`],
+/// so the motor at rest always passes the slip torque.  Static, a
+/// threshold.  Red until the belt runs (`RED`).
+struct BeltSlip;
+
+/// [`BeltSlip`]'s derivation.
+struct SlipSetting {
+    hold: SlipRun,
+    slip: SlipRun,
+    /// The slip torque tau* (N m).
+    tau: f64,
+    /// e^(mu th1).
+    e: f64,
+    /// What the ramp leaves of `hold`'s difference at the end (N), from its
+    /// linear model under backward Euler.
+    left: f64,
+    /// The slip's drift of the slip torque, relative ([`BeltSlip`]'s eps).
+    eps: f64,
+}
+
+impl BeltSlip {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn setting(scene: &Json, h: f64) -> SlipSetting {
+        let hold = SlipRun::of(scene, "hold", "SmallHold", "LargeHold");
+        let slip = SlipRun::of(scene, "slip", "SmallSlip", "LargeSlip");
+        let (a, b) = (&hold.belt, &slip.belt);
         assert!(
-            duty.len() == 2 && duty[0].0.abs() <= 0.0 && duty[0].1.abs() <= 0.0 && duty[1].1 > 0.0,
-            "the motor's duty ramps from 0, forward"
+            (a.r1, a.r2, a.mu, a.t0, a.ea, a.beta) == (b.r1, b.r2, b.mu, b.t0, b.ea, b.beta)
+                && belt_same(&[a.c, a.l0], &[b.c, b.l0]),
+            "two belts of one make"
         );
-        let rate = num(path(d, &["stall_torque"])) * duty[1].1 / duty[1].0;
-        let (hold_s, hold_l) = b.slip_difference();
+        assert!(
+            belt_same(
+                &[
+                    hinge_inertia(scene, "SmallHold"),
+                    hold.motor.0,
+                    hold.motor.2
+                ],
+                &[
+                    hinge_inertia(scene, "SmallSlip"),
+                    slip.motor.0,
+                    slip.motor.2
+                ],
+            ),
+            "two pulleys and motors of one make"
+        );
+        let (hold_s, hold_l) = a.slip_difference();
         // one belt: both pulleys carry the one difference T1 - T2, so the one that holds less slips
-        assert!(hold_s < hold_l, "the belt slips on Small first");
-        let slip = b.r1 * hold_s;
-        assert!(
-            slip / rate < num(path(scene, &["scenario", "duration"])),
-            "the ramp passes the slip torque within the run"
+        assert!(hold_s < hold_l, "the belt slips on the small pulley first");
+        let tau = a.r1 * hold_s;
+        let e = (a.mu.0 * a.wrap.0).exp();
+        belt_side("hold", hold.motor.0 * hold.motor.1, tau, -1.0);
+        belt_side("slip", slip.motor.0 * slip.motor.1, tau, 1.0);
+        let t_end = num(path(scene, &["scenario", "duration"]));
+        // hold's linear model under the method: SmallHold's angle; its out segment (hold:0, to
+        // LargeHold) shortens by r1 a radian, its in segment (hold:1) lengthens
+        let (stall, u, w0, ramp) = hold.motor;
+        let k = a.ea / a.l0;
+        let steps = belt_be(
+            &[hinge_inertia(scene, "SmallHold")],
+            &[vec![-a.r1], vec![a.r1]],
+            &[k, k],
+            a.beta,
+            &[stall / w0],
+            |t| vec![stall * u * (t / ramp).min(1.0)],
+            h,
+            t_end,
         );
-        (b, slip, rate)
+        let ratio = |d: &[f64]| (a.t0 + d[0]).max(a.t0 + d[1]) / (a.t0 + d[0]).min(a.t0 + d[1]);
+        let worst = steps.iter().map(|d| ratio(d)).fold(0.0, f64::max);
+        let end = &steps[steps.len() - 1];
+        let static_ratio = ratio(end);
+        assert!(
+            worst <= static_ratio + (e - static_ratio) / 4.0,
+            "hold: the ramp's dynamics within a quarter of the margin: {worst} against {static_ratio} \
+             and e^(mu th1) = {e}"
+        );
+        let left = ((end[1] - end[0]).abs() - stall * u / a.r1).abs();
+        let tol = newton_tol_of(scene);
+        assert!(
+            left <= tol / a.r1 / 10.0,
+            "hold: settled, {left} N left of the difference"
+        );
+        // slip's drift: D and eps by fixed point
+        let (_, us, ws, _) = slip.motor;
+        let mut eps = 0.0;
+        for _ in 0..200 {
+            let speed = ws * (1.0 - (1.0 - eps) / (1.0 + BELT_JUST));
+            let d = speed * b.r1 * t_end;
+            eps = (e - 1.0) * d / ((e + 1.0) * b.l0 - (e - 1.0) * d);
+        }
+        assert!(
+            eps < BELT_JUST && us > 0.0,
+            "slip: the slide goes on to the end (the slip torque's drift {eps})"
+        );
+        println!(
+            "belt_slip: tau* = {tau:.9} N m, e^(mu th1) = {e:.9}, th1 = {:.9} rad, L0 = {:.9} m; \
+             hold: worst ratio {worst:.9} (static {static_ratio:.9}), left {left:.3e} N; slip: \
+             drift {eps:.4e}",
+            a.wrap.0, a.l0
+        );
+        SlipSetting {
+            hold,
+            slip,
+            tau,
+            e,
+            left,
+            eps,
+        }
     }
 }
 
@@ -15642,27 +16093,427 @@ impl Case for BeltSlip {
     fn tiers(&self) -> &'static [Tier] {
         &[Tier::Static]
     }
-    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
-        let (b, slip, rate) = Self::setting(scene);
-        let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
-        vec![Expected {
-            quantity: label(format!(
-                "belt's slip torque on Small, 2 T0 r1 (e^(mu th) - 1) / (e^(mu th) + 1), th = pi - \
-                 2 asin((r2 - r1) / C) = {:.6} rad, T0 = {} N, r1 = {} m, r2 = {} m, C = {} m, mu \
-                 = {} (N m; motor_torque at Small's onset)",
-                b.wrap.0, b.t0, b.r1, b.r2, b.c, b.mu.0
-            )),
-            value: slip,
-            tol: rate * frame + b.r1 * newton_tol_of(scene),
-        }]
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let set = Self::setting(scene, h);
+        let b = &set.hold.belt;
+        let tol = newton_tol_of(scene);
+        let (stall, u, ..) = set.hold.motor;
+        let w0 = set.slip.motor.2;
+        let t_slack = 2.0 * b.t0 / (set.e + 1.0) * (1.0 - set.eps);
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "hold: the spans' difference at rest, T_s u / r1, T_s u = {:.6} of the slip \
+                     torque tau* = 2 T0 r1 (e^(mu th) - 1) / (e^(mu th) + 1) = {:.9} N m, th = pi \
+                     - 2 asin((r2 - r1) / C) = {:.6} rad, T0 = {} N, r1 = {} m, r2 = {} m, C = {} \
+                     m, mu = {} (N; tension)",
+                    stall * u / set.tau,
+                    set.tau,
+                    b.wrap.0,
+                    b.t0,
+                    b.r1,
+                    b.r2,
+                    b.c,
+                    b.mu.0
+                )),
+                value: stall * u / b.r1,
+                tol: tol / b.r1 + set.left,
+            },
+            Expected {
+                quantity: "hold: its node on SmallHold does not slide, |s - s(0)| at most (m; s)",
+                value: 0.0,
+                tol: ONSET,
+            },
+            Expected {
+                quantity: label(format!(
+                    "slip: its node on SmallSlip slides past {ONSET} m, 1 when it does (T_s u = \
+                     {:.6} of tau*; s)",
+                    set.slip.motor.0 * set.slip.motor.1 / set.tau
+                )),
+                value: 1.0,
+                tol: 0.5,
+            },
+            Expected {
+                quantity: "slip: the spans' tension ratio at the end, the capstan's bound \
+                           e^(mu th) (tension)",
+                value: set.e,
+                tol: (1.0 + set.e) * tol / (b.r1 * t_slack)
+                    + limit("node_drag") * w0 * b.r1 / t_slack,
+            },
+        ]
     }
     fn read(&self, out: &Out) -> Vec<f64> {
-        let sc = &out.run.scene;
-        let (shape, torque) = &out.traj["motor_torque"];
-        let small = body_index(sc, "Small");
-        vec![onset(&out.run.dof("q", "Small"), |k| {
-            torque[k * shape[1] + small].abs()
-        })]
+        let last = |v: Vec<f64>| v[v.len() - 1];
+        let (h0, h1) = (
+            last(belt_tension(out, "hold", 0)),
+            last(belt_tension(out, "hold", 1)),
+        );
+        let (s0, s1) = (
+            last(belt_tension(out, "slip", 0)),
+            last(belt_tension(out, "slip", 1)),
+        );
+        vec![
+            (h0 - h1).abs(),
+            belt_travel(out, "hold", 0),
+            f64::from(u8::from(belt_travel(out, "slip", 0) > ONSET)),
+            s0.max(s1) / s0.min(s1),
+        ]
+    }
+}
+
+/// One of [`BeltTensioner`]'s two belts: a closed cable over `small`,
+/// `large` (held) and an idler (a free hinge carried by a slide, the
+/// carriage, loaded by a constant force away from the pulleys), checked as
+/// AB.0-derive's section 6.3 lays it.
+struct TensionerRun {
+    r1: f64,
+    /// The idler's radius (C + r1 + r2) / 2.
+    ri: f64,
+    /// Each wrap's angle: Small's pi / 2 - asin((r2 - r1) / C), Large's pi
+    /// / 2 + the same, the idler's pi.
+    wrap: [f64; 3],
+    /// The belt on each pulley's material: Small, Large, the idler.
+    mu: [f64; 3],
+    t0: f64,
+    beta: f64,
+    /// Each segment's `EA` / L0: Small to Large (the span and half of each
+    /// wrap), Large to the idler and the idler to Small (a span along the
+    /// slide, D, and half of each wrap), laid at T0.
+    k: [f64; 3],
+    /// The carriage's pull: the load along the slide plus the carriage's
+    /// and the idler's weight along it (N).
+    pull: f64,
+    /// (Small's inertia, the idler's, the carriage's and idler's mass).
+    m: [f64; 3],
+    motor: (f64, f64, f64, f64),
+}
+
+impl TensionerRun {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in AB.0-derive's section 6.3"
+    )]
+    fn of(scene: &Json, cable: &str, [small, large, carriage, idler]: [&str; 4]) -> TensionerRun {
+        let (cab, nodes, axis, p) = closed_wraps(scene, cable, &[small, large, idler]);
+        let r: Vec<f64> = nodes.iter().map(|n| num(path(n, &["radius"]))).collect();
+        let (r1, r2, ri) = (r[0], r[1], r[2]);
+        let d = sub(p[1], p[0]);
+        let c = norm(d);
+        let e = unit(d);
+        assert!(r1 < r2 && r2 - r1 < c, "{cable}: the small pulley first");
+        assert!(
+            (ri - (c + r1 + r2) / 2.0).abs() <= 1e-12
+                && (dot(sub(p[2], p[0]), e) - (c + r2 - r1) / 2.0).abs() <= 1e-12,
+            "{cable}: the idler's sides under Small's and Large's, its spans along its slide"
+        );
+        // the loop turns about the wraps' axis (Small, Large, the idler), so each wrap is inside it
+        assert!(
+            dot(cross(d, sub(p[2], p[1])), axis) > 0.0,
+            "{cable}: the loop turns about the wraps' axis"
+        );
+        assert_eq!(st(body(scene, carriage), "kind"), "slide");
+        assert_eq!(st(body(scene, idler), "kind"), "hinge");
+        assert_eq!(
+            st(body(scene, idler), "parent"),
+            carriage,
+            "the idler on the carriage"
+        );
+        assert!(
+            arr(path(scene, &["drives"]))
+                .iter()
+                .all(|x| st(x, "body") != idler && st(x, "body") != carriage),
+            "{cable}: the idler and its carriage free"
+        );
+        let a = axis_of(scene, carriage);
+        let depth = dot(sub(p[2], p[0]), a);
+        assert!(
+            dot(a, e).abs() <= 1e-12 && dot(a, axis).abs() <= 1e-12 && depth > 0.0,
+            "{cable}: the slide across the pulleys' line, in their plane, away from them"
+        );
+        let held = angle_rows(scene, large).unwrap_or_else(|| panic!("{large}: an angle table"));
+        assert!(held.iter().all(|x| x.1.abs() <= 0.0), "{large} held at 0");
+        let load = arr(path(scene, &["scenario", "loads"]))
+            .iter()
+            .find(|l| st(l, "body") == carriage)
+            .unwrap_or_else(|| panic!("{carriage}: a load"));
+        let rows: Vec<Vec<f64>> = arr(path(load, &["force"]))
+            .iter()
+            .map(common::nums)
+            .collect();
+        assert!(
+            rows.windows(2).all(|w| w[0][1..] == w[1][1..]) && load.get("point").is_none(),
+            "{carriage}: a constant force at its centre"
+        );
+        let (mc, mi) = (mass(scene, carriage), mass(scene, idler));
+        let pull =
+            dot([rows[0][1], rows[0][2], rows[0][3]], a) + (mc + mi) * dot(gravity(scene), a);
+        let half = ((r2 - r1) / c).asin();
+        let wrap = [PI / 2.0 - half, PI / 2.0 + half, PI];
+        let material = st(cab, "material");
+        let mu_of = |name: &str| mu(scene, material, st(body(scene, name), "material"));
+        let (t0, ea) = (num(path(cab, &["pretension"])), num(path(cab, &["EA"])));
+        let lay = 1.0 + t0 / ea;
+        let span = (c * c - (r2 - r1) * (r2 - r1)).sqrt();
+        let ell = [
+            span + r1 * wrap[0] / 2.0 + r2 * wrap[1] / 2.0,
+            depth + r2 * wrap[1] / 2.0 + ri * wrap[2] / 2.0,
+            depth + ri * wrap[2] / 2.0 + r1 * wrap[0] / 2.0,
+        ];
+        let motor = belt_motor(scene, small);
+        // the motor turns Small against the belt's sense (its axis is the wraps', asserted by
+        // closed_wraps), so it pulls the span it leaves towards, Small to Large, tight
+        assert!(motor.1 < 0.0, "{small}: its motor against the belt's sense");
+        TensionerRun {
+            r1,
+            ri,
+            wrap,
+            mu: [mu_of(small), mu_of(large), mu_of(idler)],
+            t0,
+            beta: cab.get("damping").map_or(0.0, num),
+            k: ell.map(|l| ea / (l / lay)),
+            pull,
+            m: [
+                hinge_inertia(scene, small),
+                hinge_inertia(scene, idler),
+                mc + mi,
+            ],
+            motor,
+        }
+    }
+
+    /// e^(mu th) at each wrap.
+    fn grip(&self) -> [f64; 3] {
+        [0, 1, 2].map(|i| (self.mu[i] * self.wrap[i]).exp())
+    }
+}
+
+// The proposal (the section's head): two closed belts, `hold` and `slip`, each over its small
+// pulley, its large one (held) and an idler on a loaded carriage; refused today naming .closed
+// (RED).
+/// AB.0-derive's section 6.3 (rung AB.1, the batch's third case), "a
+/// tensioner holds the slack side": two belts of one make (`hold` and
+/// `slip`), each over a small pulley (r1, a hinge on a motor), a large one
+/// (r2, held by its angle table) C away, and an idler of radius (C + r1 +
+/// r2) / 2, a free hinge carried by a slide (the carriage) across the
+/// pulleys' line, its centre (C + r2 - r1) / 2 along it: the idler's sides
+/// lie under the small pulley's far side and the large one's, so its two
+/// spans run along the slide at any travel.  A constant load pulls the
+/// carriage away from the pulleys; with its and the idler's weight along
+/// the slide, F.  The motor turns the small pulley against the belt's
+/// sense, so the span to the large pulley is tight and the idler's two are
+/// slack: the carriage's balance gives
+///
+///   `T_slack` = F / 2,  exactly, at any travel and whatever the belt's stretch,
+///
+/// and the small pulley (the smaller mu th: th1 = pi / 2 - asin((r2 - r1)
+/// / C) against the large one's pi / 2 + the same, asserted) slips at
+///
+///   tau* = `T_slack` (e^(mu th1) - 1) r1   (AB.0: 0.0513847 N m),
+///
+/// the goal's form as it stands, independent of `EA` (on fixed centres the
+/// slack side falls as the tight side rises: [`BeltSlip`]).  `hold`'s motor
+/// gives 1 - [`BELT_JUST`] of it at rest and `slip`'s 1 + [`BELT_JUST`]
+/// (asserted).  So:
+///
+/// - **`hold`: the slack side's tension at rest, F / 2** (`hold:2`, the
+///   idler to the small pulley): `newton_tol` (the carriage's row) and what
+///   the ramp leaves;
+/// - **`hold`: the tight side less the slack, `T_s` u / r1** (`hold:0`
+///   less `hold:2`): `newton_tol` / r1 besides;
+/// - **`hold`: its node on `SmallHold` does not slide** ([`ONSET`]);
+/// - **`slip`: its node on `SmallSlip` slides** past [`ONSET`];
+/// - **`slip`: the tight side over the slack at the end, e^(mu th1)**, the
+///   capstan's bound (as [`BeltSlip`]'s, with F / 2 for `T_slack`).
+///
+/// The derive runs `hold`'s linear model under backward Euler at the
+/// scene's step ([`belt_be`]: the small pulley's angle, the idler's and the
+/// carriage's travel; the segments' rows: the small pulley's turn
+/// shortens `hold:0` and lengthens `hold:2` by r1 a radian, the idler's
+/// shortens `hold:2` and lengthens `hold:1` by its radius, the carriage's
+/// travel lengthens `hold:1` and `hold:2` a metre each) and asserts, as
+/// [`BeltSlip`]'s: the ratio at each pulley never above its static one by a
+/// quarter of what is left to its bound, every span taut, and the end
+/// settled within a tenth of the tolerances.  Static, a threshold.  Red
+/// until the belt runs (`RED`).
+struct BeltTensioner;
+
+/// [`BeltTensioner`]'s derivation.
+struct TensionerSetting {
+    hold: TensionerRun,
+    slip: TensionerRun,
+    tau: f64,
+    /// What the ramp leaves of `hold`'s slack tension and of its
+    /// difference at the end (N).
+    left: (f64, f64),
+}
+
+impl BeltTensioner {
+    fn setting(scene: &Json, h: f64) -> TensionerSetting {
+        let hold = TensionerRun::of(
+            scene,
+            "hold",
+            ["SmallHold", "LargeHold", "CarriageHold", "IdlerHold"],
+        );
+        let slip = TensionerRun::of(
+            scene,
+            "slip",
+            ["SmallSlip", "LargeSlip", "CarriageSlip", "IdlerSlip"],
+        );
+        let same = |x: &TensionerRun, y: &TensionerRun| {
+            (x.r1, x.mu, x.t0, x.beta, x.m) == (y.r1, y.mu, y.t0, y.beta, y.m)
+                && (x.motor.0, x.motor.2) == (y.motor.0, y.motor.2)
+                && belt_same(
+                    &[&[x.ri, x.pull][..], &x.wrap, &x.k].concat(),
+                    &[&[y.ri, y.pull][..], &y.wrap, &y.k].concat(),
+                )
+        };
+        assert!(same(&hold, &slip), "two belts of one make");
+        let g = hold.grip();
+        assert!(
+            hold.mu[0] * hold.wrap[0] < hold.mu[1] * hold.wrap[1],
+            "the belt slips on the small pulley first"
+        );
+        let t_slack = hold.pull / 2.0;
+        let tau = t_slack * (g[0] - 1.0) * hold.r1;
+        belt_side("hold", -hold.motor.0 * hold.motor.1, tau, -1.0);
+        belt_side("slip", -slip.motor.0 * slip.motor.1, tau, 1.0);
+        let t_end = num(path(scene, &["scenario", "duration"]));
+        let (stall, u, w0, ramp) = hold.motor;
+        let (r1, ri) = (hold.r1, hold.ri);
+        let steps = belt_be(
+            &hold.m,
+            &[vec![-r1, 0.0, 0.0], vec![0.0, ri, 1.0], vec![r1, -ri, 1.0]],
+            &hold.k,
+            hold.beta,
+            &[stall / w0, 0.0, 0.0],
+            |t| {
+                vec![
+                    stall * u * (t / ramp).min(1.0),
+                    0.0,
+                    hold.pull - 2.0 * hold.t0,
+                ]
+            },
+            h,
+            t_end,
+        );
+        let tension = |d: &[f64]| [0, 1, 2].map(|j| hold.t0 + d[j]);
+        // each pulley's ratio, its two segments' (Small: hold:0 over hold:2; Large: hold:0 over
+        // hold:1; the idler: hold:1 and hold:2 either way)
+        let ratios = |d: &[f64]| {
+            let t = tension(d);
+            [t[0] / t[2], t[0] / t[1], t[1].max(t[2]) / t[1].min(t[2])]
+        };
+        let end = &steps[steps.len() - 1];
+        let at_end = ratios(end);
+        for d in &steps {
+            assert!(tension(d).iter().all(|&t| t > 0.0), "hold: every span taut");
+            for (i, (r, s)) in ratios(d).iter().zip(at_end).enumerate() {
+                assert!(
+                    *r <= s.max(1.0) + (g[i] - s.max(1.0)) / 4.0,
+                    "hold: wrap {i}: the ramp's dynamics within a quarter of the margin: {r} \
+                     against {s} and e^(mu th) = {}",
+                    g[i]
+                );
+            }
+        }
+        let t = tension(end);
+        let left = (
+            (t[2] - t_slack).abs(),
+            ((t[0] - t[2]) - stall * u.abs() / r1).abs(),
+        );
+        let tol = newton_tol_of(scene);
+        assert!(
+            left.0 <= tol / 10.0 && left.1 <= tol / r1 / 10.0,
+            "hold: settled, {left:?} N left"
+        );
+        println!(
+            "belt_tensioner: T_slack = {t_slack:.9} N, tau* = {tau:.9} N m, e^(mu th) = {g:?}, th \
+             = {:?}, EA / L0 = {:?}; hold: ratios at the end {at_end:?}, left {left:?} N",
+            hold.wrap, hold.k
+        );
+        TensionerSetting {
+            hold,
+            slip,
+            tau,
+            left,
+        }
+    }
+}
+
+impl Case for BeltTensioner {
+    fn name(&self) -> &'static str {
+        "belt_tensioner"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let set = Self::setting(scene, h);
+        let b = &set.hold;
+        let tol = newton_tol_of(scene);
+        let t_slack = b.pull / 2.0;
+        let e = b.grip()[0];
+        let (stall, u, ..) = b.motor;
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "hold: the slack side's tension at rest (the idler to Small), F / 2, F = {:.6} \
+                     N the load and the carriage's and idler's weight along the slide (N; \
+                     tension)",
+                    b.pull
+                )),
+                value: t_slack,
+                tol: tol + set.left.0,
+            },
+            Expected {
+                quantity: label(format!(
+                    "hold: the tight side less the slack at rest, T_s |u| / r1, T_s |u| = {:.6} \
+                     of the slip torque tau* = T_slack (e^(mu th) - 1) r1 = {:.9} N m, th = pi / \
+                     2 - asin((r2 - r1) / C) = {:.6} rad, r1 = {} m, mu = {} (N; tension)",
+                    stall * u.abs() / set.tau,
+                    set.tau,
+                    b.wrap[0],
+                    b.r1,
+                    b.mu[0]
+                )),
+                value: stall * u.abs() / b.r1,
+                tol: tol + tol / b.r1 + set.left.1,
+            },
+            Expected {
+                quantity: "hold: its node on SmallHold does not slide, |s - s(0)| at most (m; s)",
+                value: 0.0,
+                tol: ONSET,
+            },
+            Expected {
+                quantity: label(format!(
+                    "slip: its node on SmallSlip slides past {ONSET} m, 1 when it does (T_s |u| = \
+                     {:.6} of tau*; s)",
+                    -set.slip.motor.0 * set.slip.motor.1 / set.tau
+                )),
+                value: 1.0,
+                tol: 0.5,
+            },
+            Expected {
+                quantity: "slip: the tight side over the slack at the end (Small to Large over \
+                           the idler to Small), the capstan's bound e^(mu th) (tension)",
+                value: e,
+                tol: (1.0 + e) * tol / (b.r1 * t_slack)
+                    + limit("node_drag") * set.slip.motor.2 * b.r1 / t_slack,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let last = |c: &str, j: usize| {
+            let v = belt_tension(out, c, j);
+            v[v.len() - 1]
+        };
+        vec![
+            last("hold", 2),
+            last("hold", 0) - last("hold", 2),
+            belt_travel(out, "hold", 0),
+            f64::from(u8::from(belt_travel(out, "slip", 0) > ONSET)),
+            last("slip", 0) / last("slip", 2),
+        ]
     }
 }
 
@@ -20281,7 +21132,8 @@ const CAPABILITIES: [&str; 11] = [
 // tendons.forces); rung AA.1: joint reactions' chained pendulum (naming the pin's `pin_radius`: the reader's refusal until AA.2, the model's since)
 // and world-joint bodies (it runs; its read fails naming reaction_force); rung AA.3 wrote the
 // reactions and took the chain's and the world-joint bodies' off; rung AA.4 ran a joint's mu on its
-// reaction and took the pin's and the chained pendulum's off.  Not formatted by rustfmt: the list's
+// reaction and took the pin's and the chained pendulum's off; rung AB.1 (1.18.0): the belt's third,
+// the tensioner (naming the cable's .closed, as the two).  Not formatted by rustfmt: the list's
 // readers (`files.rs`, `fixtures.rs`, `docs_mechanisms.rs`, `tools/run_examples.sh` and
 // `tools/pack_examples.sh`) read one row a line, and rustfmt breaks a row past its tuple width
 // (the snap-fit's) over four
@@ -20294,6 +21146,7 @@ const RED: &[(&str, &str, &str)] = &[
     // `a_wrong_red_row_fails_by_name` reads there
     ("belt_ratio", "the belt", ".closed"),
     ("belt_slip", "the belt", ".closed"),
+    ("belt_tensioner", "the belt", ".closed"),
     ("conical_pendulum", "a joint of more than one axis", "ball"),
     ("free_drop", "a joint of more than one axis", "free"),
     ("magnet_latch", "a force law", "tendons.forces"),
