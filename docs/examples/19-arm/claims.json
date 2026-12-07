@@ -1,0 +1,103 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "At the first frame the arm hangs still and the shoulder's pin carries every body beyond it, (0.15 + 0.1 + 0.2) x 9.81 = 4.4145 N within 0.000000001 N",
+      "of": "reaction_force[Upper]@first",
+      "expect": "4.4145",
+      "tol": "0.000000001"
+    },
+    {
+      "says": "and the elbow's pin the forearm and the load, (0.1 + 0.2) x 9.81 = 2.943 N within 0.000000001 N",
+      "of": "reaction_force[Fore]@first",
+      "expect": "2.943",
+      "tol": "0.000000001"
+    },
+    {
+      "says": "Held still at the end, the shoulder's pin carries the same 4.4145 N within 0.000000001 N",
+      "of": "reaction_force[Upper]@last",
+      "expect": "4.4145",
+      "tol": "0.000000001"
+    },
+    {
+      "says": "and the elbow's pin the same 2.943 N within 0.000000001 N",
+      "of": "reaction_force[Fore]@last",
+      "expect": "2.943",
+      "tol": "0.000000001"
+    },
+    {
+      "says": "While the arm lifts, the shoulder's pin peaks above its weights but under a tenth over them: 4.4145 to 4.85595 N, read as 4.635225 within 0.220725 N",
+      "of": "max(reaction_force[Upper])",
+      "expect": "4.635225",
+      "tol": "0.220725"
+    },
+    {
+      "says": "and the elbow's 2.943 to 3.2373 N, read as 3.09015 within 0.14715 N",
+      "of": "max(reaction_force[Fore])",
+      "expect": "3.09015",
+      "tol": "0.14715"
+    },
+    {
+      "says": "While the shoulder turns, its friction is mu x pin_radius x its pin's load against the motion: friction over load is -0.3 x 0.002 = -0.0006 within 0.0000001",
+      "of": "friction[Upper|]@t=0.5 / reaction_force[Upper]@t=0.5",
+      "expect": "-0.0006",
+      "tol": "0.0000001"
+    },
+    {
+      "says": "and the elbow's -0.3 x 0.0015 = -0.00045 within 0.0000001",
+      "of": "friction[Fore|]@t=0.5 / reaction_force[Fore]@t=0.5",
+      "expect": "-0.00045",
+      "tol": "0.0000001"
+    },
+    {
+      "says": "Held, the forearm stands where its motor's stall torque meets its weights' moment about the elbow: at asin(0.4 x 1 / (9.81 x (0.1 x 0.1 + 0.2 x 0.2))) = 0.953583 rad from hanging, within the elbow's friction band, 0.0047 rad",
+      "of": "q[Upper]@last + q[Fore]@last",
+      "expect": "0.953583",
+      "tol": "0.0047"
+    }
+  ],
+  "variants": [
+    {
+      "says": "With the elbow's pin printed lying down, its layers across the load, its `break_load` is 5 N: at a `safety_factor` of 2 its limit, 2.5 N, is under the 2.943 N it carries at rest, and `involve check` exits 2 with the `pin_load` finding as a REFUSE",
+      "replace": [
+        "\"break_load\": 150, \"safety_factor\": 3",
+        "\"break_load\": 5, \"safety_factor\": 2"
+      ],
+      "commands": [
+        {
+          "args": [
+            "check"
+          ],
+          "printed": [
+            "scene.json: the start checks pass (path_invalid, guides_on_mesh)",
+            "design check: 1 refuse, 0 warn, 0 noted (17 poses)",
+            "  level   class     region            t (s)  reason",
+            "  REFUSE  pin_load  body Fore/pin    0.0000  the radial load on its pin is 2.9430 N at t = 0.0000 s, past its limit 2.5000 N (break_load 5.0000 N / safety_factor 2) on a 1.500 mm radius pin",
+            "          -> a pin whose break_load is over 5.8860 N at safety_factor 2, over 11.7720 N to clear the warning too (a thicker pin or a stronger material), or less load across it",
+            "  note: stroke: rest and 16 poses over 0 - 6 s; drives: Upper (motor), Fore (motor); a motor alone prescribes no angle, so Upper, Fore held at rest",
+            "  note: pin_load: each pin's load is the quasi-static reaction across its joint: the weights, the loads and the springs at each pose, the cords at their laid pretension at rest only (a cord's tension at a pose of the stroke is where it has slid through its guides, which the run solves); stops, contacts, pins and slots, laws, couplings, the joints' friction and the bodies' inertia are left out (the run's reaction_force has them, and its dynamic peak)",
+            "refused to start: the design check found 1 REFUSE finding(s)"
+          ],
+          "whole": true
+        },
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT"
+          ],
+          "output": [
+            "REFUSE",
+            "pin_load:body Fore/pin",
+            "refused to start"
+          ]
+        }
+      ],
+      "exit": 2
+    }
+  ]
+}

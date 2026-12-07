@@ -62,6 +62,11 @@
 //! `law_reaction[NAME]`, `law_gap[NAME]`, `law_opens[NAME]` and
 //! `law_closes[NAME]`, and `law_friction[NAME]` where one of its laws has
 //! friction, every name read from `meta.laws`.
+//! In a run with a chained body or a joint's pin (rung AA.8, 1.17.0)
+//! `reaction_force[BODY.x]` (`.y`, `.z`: what its parent or the world
+//! exerts on the body through its joint, in the world) and
+//! `reaction_force[BODY]`, that force's size, and `reaction_moment[...]`
+//! alike, every name read from `meta.reactions`.
 //! These combine with numbers, `+ - * /`, brackets and `sqrt(...)` (rung
 //! Z.8: a speed read from a force that goes as its square, the cam's
 //! lift-off speed).
@@ -318,6 +323,56 @@ fn contacts(
     }
 }
 
+/// `tendon.npz`'s joints' reactions (rung AA.3, 1.17.0), written only by a
+/// run whose scene has a chained body or a joint's pin (the owner's ruling
+/// 5 (a)), and read only in a run whose meta names them (rung AA.8: the
+/// example 19 reads them): `reaction_force` (N) and `reaction_moment` (N m),
+/// each F x bodies x 3, what the parent (or the world) exerts on each body
+/// through its joint, in the world, by the body names `meta.reactions`
+/// gives, as `BODY.x`, `.y`, `.z` with each body's size `BODY` after them,
+/// as `contact_friction`'s: a hinge whose axis is across every force on the
+/// chain carries all of it across its pin, so the size is its pin's load.
+fn reactions(
+    z: &mut Npz,
+    meta: &Json,
+    arrays: &mut BTreeMap<String, (Vec<usize>, Vec<f64>)>,
+    columns: &mut BTreeMap<String, Vec<String>>,
+) {
+    let named = meta.get("reactions").is_some();
+    let list = names(meta, "reactions");
+    for a in ["reaction_force", "reaction_moment"] {
+        let Ok(arr) = z.array(a) else {
+            assert!(!named, "tendon.npz names reactions and has no {a}");
+            continue;
+        };
+        assert!(named, "tendon.npz has {a} and its meta names no reactions");
+        assert_eq!(
+            arr.shape.get(1..),
+            Some(&[list.len(), 3][..]),
+            "{a} is F x bodies x 3, a body each name of meta.reactions"
+        );
+        let data = arr.to_f64().unwrap();
+        let frames = arr.shape[0];
+        let width = 3 * list.len();
+        // each frame's components, then each body's size
+        let mut wide = Vec::with_capacity(frames * 4 * list.len());
+        for row in data.chunks(width) {
+            wide.extend_from_slice(row);
+            wide.extend(
+                row.chunks(3)
+                    .map(|f| f.iter().map(|x| x * x).sum::<f64>().sqrt()),
+            );
+        }
+        let mut cols: Vec<String> = list
+            .iter()
+            .flat_map(|n| ["x", "y", "z"].map(|c| format!("{n}.{c}")))
+            .collect();
+        cols.extend(list.iter().cloned());
+        arrays.insert(a.to_string(), (vec![frames, 4 * list.len()], wide));
+        columns.insert(a.to_string(), cols);
+    }
+}
+
 /// The names of `meta`'s loop list `key` (`pins` or `slots`), whose entries
 /// are objects `{name, normals}` (rung W.4), not strings.
 fn loop_names(meta: &Json, key: &str) -> Vec<String> {
@@ -499,6 +554,8 @@ impl Outputs {
         contacts(&mut z, &meta, &mut arrays, &mut columns);
         // the laws' arrays (rung Z.8), only in a run with a law
         laws(&mut z, &meta, &mut arrays, &mut columns);
+        // the joints' reactions (rung AA.8), only in a run with a chain or a pin
+        reactions(&mut z, &meta, &mut arrays, &mut columns);
         let t = z.array("t").unwrap().to_f64().unwrap();
         let mut z = Npz::open(&out.join("trajectory.npz")).unwrap();
         let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
@@ -3293,4 +3350,240 @@ fn the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene() {
         u2 * ts,
         t_hold + ramp_ratchet
     );
+}
+
+/// The share over its weights a pin's peak load is held within in
+/// `docs/examples/19-arm` (rung AA.8): the claims read each pin's peak as
+/// the band from its static load to this share over it, under what
+/// `design.pin_load_share` (0.5) leaves a pin the check passes.
+const ARM_PEAK_SHARE: f64 = 0.1;
+
+/// The most a pin's load moves in a second anywhere in `19-arm`'s run, as
+/// its README states it (the excess over the weights rises and falls over
+/// tenths of a second): with the solver's step it bounds the lag's part of
+/// the friction ratio's read.
+const ARM_LOAD_RATE: f64 = 2.0;
+
+/// The solver's default step (`solver.step`'s default, s), which `19-arm`
+/// leaves as it is.
+const DEFAULT_STEP: f64 = 1e-4;
+
+/// The masses a joint carries in `sc` (its body and every body whose chain
+/// of parents passes through it), each with its centre's distance from the
+/// joint's pivot at the scene's pose and its inertia about its own centre
+/// along y, the arm's axis.
+fn carried(sc: &Json, joint: &str) -> Vec<(f64, f64, f64)> {
+    let Some(Json::Array(bodies)) = sc.get("bodies") else {
+        panic!("no bodies")
+    };
+    let pos = |b: &Json| -> [f64; 3] {
+        b.get("position")
+            .map_or([0.0; 3], |_| triple(b, "position"))
+    };
+    let pivot = pos(body_of(sc, joint));
+    let mut out = Vec::new();
+    for b in bodies {
+        if is_carried(sc, at(b, &["name"]).as_str().unwrap(), joint) {
+            let p = pos(b);
+            let c = b.get("com").map_or([0.0; 3], |_| triple(b, "com"));
+            let r: f64 = (0..3)
+                .map(|i| (p[i] + c[i] - pivot[i]).powi(2))
+                .sum::<f64>()
+                .sqrt();
+            out.push((f(b, &["mass"]), r, f(b, &["inertia", "1", "1"])));
+        }
+    }
+    out
+}
+
+/// docs/examples/19-arm (rung AA.8, 1.17.0): a two-link printed arm lifted
+/// by a motor at each joint, friction at both pins.  At rest a pin's load is
+/// the weights its joint carries (`reaction_force` at the first frame and
+/// the last); its peak over the lift within `ARM_PEAK_SHARE` over them;
+/// while a joint turns its friction is `mu` x its pin's radius x that load,
+/// read as their ratio; held, the forearm stands where its motor's stall
+/// torque meets its weights' moment about the elbow, within its friction
+/// band; the lag's gain under `solver.pin_lag_gain`; and the variant's
+/// undersized pin refused with the adjustment the check prints.  Every
+/// number from the scene, held to `claims.json` and the README.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the arm's derivation in the README's order, one number after another"
+)]
+fn the_arms_pin_loads_friction_and_hold_are_derived_from_its_scene() {
+    let name = "19-arm";
+    let (sc, ex) = scene_and_expects(name);
+    let dir = examples_dir().join(name);
+    let readme = flat(&std::fs::read_to_string(dir.join("README.md")).unwrap());
+    let claims = loads(&std::fs::read_to_string(dir.join("claims.json")).unwrap()).unwrap();
+    let claim = |k: usize| at(&claims, &["claims", &k.to_string()]);
+    let of = |k: usize| at(claim(k), &["of"]).as_str().unwrap().to_string();
+    let tol = |k: usize| number(claim(k), "tol").1;
+    let g = -f(&sc, &["scenario", "gravity", "2"]);
+    for b in ["Upper", "Fore"] {
+        assert_eq!(at(body_of(&sc, b), &["kind"]).as_str(), Some("hinge"));
+        assert_eq!(
+            triple(body_of(&sc, b), "axis"),
+            [0.0, -1.0, 0.0],
+            "{b}: across gravity, a positive turn lifts it"
+        );
+    }
+    assert_eq!(
+        at(body_of(&sc, "Fore"), &["parent"]).as_str(),
+        Some("Upper")
+    );
+    assert_eq!(at(body_of(&sc, "Load"), &["parent"]).as_str(), Some("Fore"));
+    // 1. at rest: each pin carries the weights beyond it
+    let (cu, cf) = (carried(&sc, "Upper"), carried(&sc, "Fore"));
+    assert_eq!((cu.len(), cf.len()), (3, 2), "the arm and its load");
+    let w_u = cu.iter().map(|(m, _, _)| m * g).sum::<f64>();
+    let w_f = cf.iter().map(|(m, _, _)| m * g).sum::<f64>();
+    for (c, body, w, frame) in [
+        (0, "Upper", w_u, "first"),
+        (1, "Fore", w_f, "first"),
+        (2, "Upper", w_u, "last"),
+        (3, "Fore", w_f, "last"),
+    ] {
+        rounds_to("a pin's load at rest", w, &ex[c]);
+        assert_eq!(of(c), format!("reaction_force[{body}]@{frame}"));
+        assert!(tol(c) <= 1e-9, "the statics to the nanonewton");
+    }
+    // 2. the peak: from the weights to ARM_PEAK_SHARE over them
+    for (c, body, w) in [(4, "Upper", w_u), (5, "Fore", w_f)] {
+        rounds_to(
+            "the peak band's middle",
+            w * (1.0 + ARM_PEAK_SHARE / 2.0),
+            &ex[c],
+        );
+        assert_eq!(
+            format!("{:.6}", tol(c)),
+            format!("{:.6}", w * ARM_PEAK_SHARE / 2.0)
+        );
+        assert_eq!(of(c), format!("max(reaction_force[{body}])"));
+    }
+    // 3. the friction: mu x the pin's radius, the load read a step before
+    let joint = |b: &str| {
+        let Some(Json::Array(js)) = sc.get("tendons").and_then(|t| t.get("joints")) else {
+            panic!("no joints")
+        };
+        js.iter()
+            .find(|j| at(j, &["body"]).as_str() == Some(b))
+            .unwrap()
+            .clone()
+    };
+    let (ju, jf) = (joint("Upper"), joint("Fore"));
+    let (mu_u, r_u) = (f(&ju, &["mu"]), f(&ju, &["pin", "radius"]));
+    let (mu_f, r_f) = (f(&jf, &["mu"]), f(&jf, &["pin", "radius"]));
+    assert!(
+        at(&sc, &["tendons"]).get("settings").is_none(),
+        "the default step"
+    );
+    for (c, body, mu, r, w) in [(6, "Upper", mu_u, r_u, w_u), (7, "Fore", mu_f, r_f, w_f)] {
+        rounds_to("the friction ratio", -mu * r, &ex[c]);
+        assert_eq!(
+            of(c),
+            format!("friction[{body}|]@t=0.5 / reaction_force[{body}]@t=0.5")
+        );
+        let lag = mu * r * ARM_LOAD_RATE * DEFAULT_STEP / w;
+        assert!(tol(c) >= lag, "{body}: the lag's part {lag}");
+    }
+    // 4. the hold: the elbow's stall torque against its weights' moment
+    let motor = |b: &str| {
+        let Some(Json::Array(ds)) = sc.get("drives") else {
+            panic!("no drives")
+        };
+        let d = ds
+            .iter()
+            .find(|d| at(d, &["body"]).as_str() == Some(b))
+            .unwrap();
+        let Some(Json::Array(rows)) = d.get("duty") else {
+            panic!("{b}: no duty")
+        };
+        let last = rows.len() - 1;
+        assert_eq!(f(d, &["duty", "0", "1"]), 0.0, "{b}: from zero");
+        (
+            f(d, &["stall_torque"]),
+            f(d, &["duty", &last.to_string(), "1"]),
+        )
+    };
+    let (ts_u, u_u) = motor("Upper");
+    let (ts_f, u_f) = motor("Fore");
+    let moment_f = cf.iter().map(|(m, r, _)| m * r).sum::<f64>() * g;
+    let theta = (u_f * ts_f / moment_f).asin();
+    rounds_to("the forearm's rest", theta, &ex[8]);
+    assert_eq!(of(8), "q[Upper]@last + q[Fore]@last");
+    let band = mu_f * r_f * w_f;
+    let wide = ((u_f * ts_f + band) / moment_f).asin() - theta;
+    assert!(
+        tol(8) >= wide && tol(8) <= 1.01 * wide,
+        "the rest's tolerance {} is the band's wider side {wide}",
+        tol(8)
+    );
+    // 5. the lag's gain, mu r_p M d / I_a at the scene's pose
+    let gain = |j: &str, mu: f64, r: f64| {
+        let by = carried(&sc, j);
+        let md: f64 = by.iter().map(|(m, d, _)| m * d).sum();
+        let ia: f64 = by.iter().map(|(m, d, i)| i + m * d * d).sum();
+        mu * r * md / ia
+    };
+    let (g_u, g_f) = (gain("Upper", mu_u, r_u), gain("Fore", mu_f, r_f));
+    assert!(g_u < 0.5 && g_f < 0.5, "under solver.pin_lag_gain");
+    // 6. the undersized pin: the check's limit and its adjustment
+    let v = at(&claims, &["variants", "0", "replace"]);
+    assert_eq!(
+        at(v, &["1"]).as_str(),
+        Some("\"break_load\": 5, \"safety_factor\": 2")
+    );
+    let (bl, sf) = (5.0, 2.0);
+    assert!(bl / sf < w_f, "the variant's pin is under its load");
+    let clear = w_f * sf;
+    let missing = [
+        format!("(0.15 + 0.1 + 0.2) x 9.81 = {w_u:.4} N"),
+        format!("(m_f + m_l) g = {w_f:.3} N"),
+        format!(
+            "{:.4} to {:.5} N at the shoulder",
+            w_u,
+            w_u * (1.0 + ARM_PEAK_SHARE)
+        ),
+        format!(
+            "{:.3} to {:.4} N at the elbow",
+            w_f,
+            w_f * (1.0 + ARM_PEAK_SHARE)
+        ),
+        format!("is {g_u:.6} at the shoulder and {g_f:.6} at the elbow"),
+        format!("= {theta:.6} rad"),
+        format!("mu r_f (m_f + m_l) g = {band:.7} N m"),
+        format!("= {wide:.7} rad of it"),
+        format!("The shoulder's stall torque, {:.2} N m", u_u * ts_u),
+        format!("over {w_f:.3} x 2 = {clear:.4} N"),
+        format!("over {:.4} N to clear", clear * 2.0),
+    ]
+    .into_iter()
+    .filter(|said| !readme.contains(&flat(said)))
+    .collect::<Vec<_>>();
+    assert!(
+        missing.is_empty(),
+        "{name}/README.md does not say {missing:#?}"
+    );
+    println!(
+        "{name}: pins at rest {w_u:.12} and {w_f:.12} N; friction ratios {} and {}; rest \
+         {theta:.9} rad within {wide:.9}; gains {g_u:.9} and {g_f:.9}",
+        -mu_u * r_u,
+        -mu_f * r_f
+    );
+}
+
+/// Whether `body`'s chain of parents in `sc` passes through `joint`.
+fn is_carried(sc: &Json, body: &str, joint: &str) -> bool {
+    let mut name = body.to_string();
+    loop {
+        if name == joint {
+            return true;
+        }
+        match body_of(sc, &name).get("parent").and_then(Json::as_str) {
+            Some(p) => name = p.to_string(),
+            None => return false,
+        }
+    }
 }

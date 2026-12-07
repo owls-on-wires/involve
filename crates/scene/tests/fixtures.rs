@@ -3742,6 +3742,26 @@ fn pin_cases() -> Vec<String> {
     out
 }
 
+/// The `docs/examples` folders whose `scene.json` gives a joint a pin (rung
+/// AA.8: `19-arm`, the printed arm), read from the folders as `pin_cases`
+/// reads the ladder's; at least one, so the walk above is held to read them.
+fn pinned_examples() -> Vec<String> {
+    let root = involve_testkit::repo_root().join("docs/examples");
+    let mut out: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            Scene::load(e.path().join("scene.json"))
+                .ok()
+                .is_some_and(|s| pinned(&s))
+        })
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .collect();
+    out.sort();
+    assert!(!out.is_empty(), "a docs example with a joint's pin");
+    out
+}
+
 /// Rung AA.2 raised the version with its fields, as rungs E.3 to Z.2 did: a
 /// scene with a joint's `pin_radius` or `pin` (rung AA.1's `chain_pendulum`,
 /// which states 3, rung AA.3's `world_reactions` and rung AA.4's
@@ -3963,7 +3983,12 @@ fn pins_leave_every_scene_before_them_byte_identical() {
         all.hex()
     );
     with.sort();
-    assert_eq!(with, pin_cases(), "the scenes with a joint's pin");
+    // the ladder's pinned cases, and since rung AA.8 the docs' examples that give a joint
+    // a pin (`docs/examples/19-arm`, whose shoulder and elbow turn on printed pins)
+    let mut want = pin_cases();
+    want.extend(pinned_examples());
+    want.sort();
+    assert_eq!(with, want, "the scenes with a joint's pin");
     assert!(
         own >= 58 && n > own,
         "{n} scenes, {own} in the written form"

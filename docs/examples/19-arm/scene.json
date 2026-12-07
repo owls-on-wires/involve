@@ -1,0 +1,43 @@
+{
+  "involve_scene": 13,
+  "design_check": true,
+  "bodies": [
+    {"name": "Frame", "kind": "fixed"},
+    {"name": "Post", "kind": "fixed", "position": [0, 0.1, 0]},
+    {"name": "Upper", "kind": "hinge", "axis": [0, -1, 0],
+     "mass": 0.15, "com": [0, 0, -0.1],
+     "inertia": [[5e-4, 0, 0], [0, 5e-4, 0], [0, 0, 1e-6]]},
+    {"name": "Fore", "kind": "hinge", "parent": "Upper",
+     "position": [0, 0, -0.2], "axis": [0, -1, 0],
+     "mass": 0.1, "com": [0, 0, -0.1],
+     "inertia": [[3.3e-4, 0, 0], [0, 3.3e-4, 0], [0, 0, 1e-6]]},
+    {"name": "Load", "kind": "fixed", "parent": "Fore",
+     "position": [0, 0, -0.4], "mass": 0.2,
+     "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}
+  ],
+  "drives": [
+    {"body": "Upper", "type": "motor", "stall_torque": 3,
+     "noload_speed": 20, "duty": [[0, 0], [2, 0.35]]},
+    {"body": "Fore", "type": "motor", "stall_torque": 1,
+     "noload_speed": 20, "duty": [[0, 0], [2, 0.4]]}
+  ],
+  "scenario": {"gravity": [0, 0, -9.81], "duration": 6, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+       "nodes": [
+         {"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+         {"type": "end", "body": "Post", "point": [0, 0, 0.1]}
+       ]}
+    ],
+    "joints": [
+      {"body": "Upper", "mu": 0.3,
+       "pin": {"radius": 0.002, "material": "pla",
+               "break_load": 300, "safety_factor": 3}},
+      {"body": "Fore", "mu": 0.3,
+       "pin": {"radius": 0.0015, "material": "pla",
+               "break_load": 150, "safety_factor": 3}}
+    ]
+  }
+}

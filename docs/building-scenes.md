@@ -997,6 +997,15 @@ not because you need them.
   by r times the joint's turn. `involve-examples`' arm is one hinge swung
   by two cords pulling against each other from two drums, and its elbow
   is a two-link arm whose elbow cord runs over both joints' pulleys.
+  An arm turned by motors at its joints is a chain of `hinge` bodies,
+  each with its `motor`: where each motor's stall torque meets the
+  weights' moment it carries, the arm holds. Each joint's
+  `tendons.joints` entry gives its `pin`, the pin it turns on: its
+  `radius` and `mu` give the joint's friction, `mu` x the radius x the
+  pin's load (the joint's reaction, every body beyond the joint and its
+  motion), and its `break_load` and `safety_factor` the load the design
+  check holds it to. "An arm, whole" below builds a two-link printed arm
+  lifting a load (`examples/19-arm/`).
 
 ### A counterweight, whole
 
@@ -2179,6 +2188,120 @@ the table's rows, w* from the spline's curvature at the nose and the
 return there, the read's tolerance from the frames either side of the
 nose, the motor's top speed under w*, and the hold from the shaft's
 balance at the tooth's foot.
+
+### An arm, whole
+
+The sketch: a printed arm. An upper arm 200 mm long on a shoulder pin,
+a forearm 200 mm long on an elbow pin at its end, and a 200 g load at the
+forearm's tip; a small gearmotor at each joint (3 N m and 1 N m at
+stall). The motors lift the arm from hanging, and the arm must hold
+where they stop. The pins are printed PLA, 4 mm and 3 mm across; what
+does each carry, and will it hold?
+
+The fields: each link is a `hinge` with its `mass`, `com` and `inertia`
+(the motors do not give the motion), the forearm's `parent` the upper
+arm, so its angle is its own at the elbow (step 6's chain). The load is
+a `fixed` body whose `parent` is the forearm: carried rigidly at the
+tip. Each joint has a `motor` whose `duty` ramps from zero. Each joint's
+`tendons.joints` entry gives its `mu` and its `pin`: the pin's `radius`
+is the radius the joint's friction acts at, `mu` x the radius x the
+pin's load, and its `material`, `break_load` and `safety_factor` are
+what the design check holds that load to (`break_load` over
+`safety_factor` is the pin's limit, as a cord's). A scene with a pin is
+version 13 of the format (`scene-format.md`), and `design_check` true
+makes the check's findings stop the run. The run writes each body's
+joint reaction, `reaction_force` and `reaction_moment`, every frame
+(`outputs.md`): the force across a hinge's axis is its pin's load.
+
+`examples/19-arm/scene.json`:
+
+```json
+{
+  "involve_scene": 13,
+  "design_check": true,
+  "bodies": [
+    {"name": "Frame", "kind": "fixed"},
+    {"name": "Post", "kind": "fixed", "position": [0, 0.1, 0]},
+    {"name": "Upper", "kind": "hinge", "axis": [0, -1, 0],
+     "mass": 0.15, "com": [0, 0, -0.1],
+     "inertia": [[5e-4, 0, 0], [0, 5e-4, 0], [0, 0, 1e-6]]},
+    {"name": "Fore", "kind": "hinge", "parent": "Upper",
+     "position": [0, 0, -0.2], "axis": [0, -1, 0],
+     "mass": 0.1, "com": [0, 0, -0.1],
+     "inertia": [[3.3e-4, 0, 0], [0, 3.3e-4, 0], [0, 0, 1e-6]]},
+    {"name": "Load", "kind": "fixed", "parent": "Fore",
+     "position": [0, 0, -0.4], "mass": 0.2,
+     "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}
+  ],
+  "drives": [
+    {"body": "Upper", "type": "motor", "stall_torque": 3,
+     "noload_speed": 20, "duty": [[0, 0], [2, 0.35]]},
+    {"body": "Fore", "type": "motor", "stall_torque": 1,
+     "noload_speed": 20, "duty": [[0, 0], [2, 0.4]]}
+  ],
+  "scenario": {"gravity": [0, 0, -9.81], "duration": 6, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+       "nodes": [
+         {"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+         {"type": "end", "body": "Post", "point": [0, 0, 0.1]}
+       ]}
+    ],
+    "joints": [
+      {"body": "Upper", "mu": 0.3,
+       "pin": {"radius": 0.002, "material": "pla",
+               "break_load": 300, "safety_factor": 3}},
+      {"body": "Fore", "mu": 0.3,
+       "pin": {"radius": 0.0015, "material": "pla",
+               "break_load": 150, "safety_factor": 3}}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/19-arm/scene.json
+involve run docs/examples/19-arm/scene.json --out arm-run
+```
+
+The check passes with no finding: at rest each pin carries the weights
+beyond it, far under its limit. It notes that the motors prescribe no
+angle, so it judges the arm at its scene pose. The run has no events:
+
+- At the first frame the arm hangs still and the shoulder's pin carries every body beyond it, (0.15 + 0.1 + 0.2) x 9.81 = 4.4145 N within 0.000000001 N (`reaction_force[Upper]@first`).
+- and the elbow's pin the forearm and the load, (0.1 + 0.2) x 9.81 = 2.943 N within 0.000000001 N (`reaction_force[Fore]@first`).
+- Held still at the end, the shoulder's pin carries the same 4.4145 N within 0.000000001 N (`reaction_force[Upper]@last`).
+- and the elbow's pin the same 2.943 N within 0.000000001 N (`reaction_force[Fore]@last`).
+- While the arm lifts, the shoulder's pin peaks above its weights but under a tenth over them: 4.4145 to 4.85595 N, read as 4.635225 within 0.220725 N (`max(reaction_force[Upper])`).
+- and the elbow's 2.943 to 3.2373 N, read as 3.09015 within 0.14715 N (`max(reaction_force[Fore])`).
+- While the shoulder turns, its friction is mu x pin_radius x its pin's load against the motion: friction over load is -0.3 x 0.002 = -0.0006 within 0.0000001 (`friction[Upper|]@t=0.5 / reaction_force[Upper]@t=0.5`).
+- and the elbow's -0.3 x 0.0015 = -0.00045 within 0.0000001 (`friction[Fore|]@t=0.5 / reaction_force[Fore]@t=0.5`).
+- Held, the forearm stands where its motor's stall torque meets its weights' moment about the elbow: at asin(0.4 x 1 / (9.81 x (0.1 x 0.1 + 0.2 x 0.2))) = 0.953583 rad from hanging, within the elbow's friction band, 0.0047 rad (`q[Upper]@last + q[Fore]@last`).
+
+`examples/19-arm/README.md` derives each from the scene: the pins' loads
+from the masses each joint carries, the peak's band from the share the
+design check leaves, the friction's ratio from each pin's `mu` and
+radius, the lag's gain under `solver.pin_lag_gain`, and the forearm's
+rest from its motor's stall torque and its friction band.
+
+A pin printed lying down is much weaker. With the elbow's pin printed lying down, its layers across the load, its `break_load` is 5 N: at a `safety_factor` of 2 its limit, 2.5 N, is under the 2.943 N it carries at rest, and `involve check` exits 2 with the `pin_load` finding as a REFUSE:
+
+```
+scene.json: the start checks pass (path_invalid, guides_on_mesh)
+design check: 1 refuse, 0 warn, 0 noted (17 poses)
+  level   class     region            t (s)  reason
+  REFUSE  pin_load  body Fore/pin    0.0000  the radial load on its pin is 2.9430 N at t = 0.0000 s, past its limit 2.5000 N (break_load 5.0000 N / safety_factor 2) on a 1.500 mm radius pin
+          -> a pin whose break_load is over 5.8860 N at safety_factor 2, over 11.7720 N to clear the warning too (a thicker pin or a stronger material), or less load across it
+  note: stroke: rest and 16 poses over 0 - 6 s; drives: Upper (motor), Fore (motor); a motor alone prescribes no angle, so Upper, Fore held at rest
+  note: pin_load: each pin's load is the quasi-static reaction across its joint: the weights, the loads and the springs at each pose, the cords at their laid pretension at rest only (a cord's tension at a pose of the stroke is where it has slid through its guides, which the run solves); stops, contacts, pins and slots, laws, couplings, the joints' friction and the bodies' inertia are left out (the run's reaction_force has them, and its dynamic peak)
+refused to start: the design check found 1 REFUSE finding(s)
+```
+
+and `involve run` refuses to start with the same finding.
 
 ## Reading a scene back
 
