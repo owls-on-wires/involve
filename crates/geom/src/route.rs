@@ -910,3 +910,529 @@ pub fn rest_length_dq(geo: &CableGeometry, eps_w: &[(usize, f64)]) -> Vec<f64> {
     }
     out
 }
+
+/// One node's world data before the tangent iteration (a closed route's;
+/// [`cable_geometry`] builds the same inline): a point node's point and
+/// normal, a curved node's circle carried into the world, its tangent
+/// points started at the centre.
+fn node_world(n: &RouteNode, pose: &Pose) -> NodeWorld {
+    let mut nw = NodeWorld::default();
+    match &n.geom {
+        NodeGeom::End { p, normal } | NodeGeom::Via { p, normal, .. } => {
+            let x = pose.point(*p);
+            nw.inp = x;
+            nw.out = x;
+            nw.x = x;
+            nw.normal = normal.map(|v| pose.dir(v));
+        }
+        NodeGeom::Wrap { circle, .. } | NodeGeom::Drum { circle, .. } => {
+            let c = pose.point(circle.c);
+            nw.c = c;
+            nw.a = pose.dir(circle.a);
+            nw.e1 = pose.dir(circle.e1);
+            nw.e2 = pose.dir(circle.e2);
+            nw.inp = c;
+            nw.out = c;
+            nw.x = c;
+        }
+    }
+    nw
+}
+
+/// Rung AB.3 (1.18.0): [`cable_geometry`] for a closed route, a belt
+/// (`closed: true`): n nodes and n segments, segment j from node j to node
+/// `(j + 1) % n`, so the last, segment n - 1, runs from node n - 1 back to
+/// node 0, and every node is an inner node.  A wrap's neighbours are the
+/// nodes before and after it round the loop: node 0's are node n - 1 (where
+/// the cord comes from) and node 1 (where it goes).  Everything else is the
+/// open route's, called through the same [`wrap`]: a segment's length is
+/// its span and its wraps' arcs to their markers (a wrap's in-arc on the
+/// segment before it, `(k + n - 1) % n`, its out-arc on segment k), its row
+/// of `g` the span's `u . (J_b(B) - J_a(A))`, `theta` one a node (a wrap's
+/// capstan angle, a via's bend and turns).  The polyline is closed: its
+/// first point is repeated at its end, on segment n - 1, so a reader draws
+/// the loop without knowing it is one.
+///
+/// The open function is left as it is (a golden byte of an open cord moves
+/// with no change to it); this is its sibling, which a closed cord calls
+/// instead.  The scene reader refuses an `end`, a `drum` and a runner on a
+/// closed cord (rung AB.2), so only `via` and `wrap` nodes reach here; were
+/// an `end` or a `drum` passed, it is taken as a fixed point (a drum's at
+/// its centre), never a panic.
+#[must_use]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the open route's procedure in its order, its neighbours taken round the loop"
+)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "counts, indices and whole turns far below 2^53: exact in f64"
+)]
+#[inline(never)]
+pub fn closed_cable_geometry<J: PointRates + ?Sized>(
+    nodes: &[RouteNode],
+    frames: &J,
+    poses: &[Pose],
+    nq: usize,
+    refs: Option<&[Option<Branch>]>,
+    warm: Option<&[Option<(V3, V3)>]>,
+) -> CableGeometry {
+    let init = refs.is_none();
+    let n = nodes.len(); // K = n segments
+    let prev = |k: usize| (k + n - 1) % n;
+    let next = |k: usize| (k + 1) % n;
+    let mut w: Vec<NodeWorld> = nodes
+        .iter()
+        .map(|x| node_world(x, &poses[x.body]))
+        .collect();
+    // only the wraps are iterated: the reader keeps a drum off a closed route
+    let wraps: Vec<usize> = (0..n)
+        .filter(|&k| matches!(nodes[k].geom, NodeGeom::Wrap { .. }))
+        .collect();
+    let mut nref: Refs = match refs {
+        Some(r) => r.to_vec(),
+        None => vec![None; n],
+    };
+    if !init && let Some(warm) = warm {
+        for &k in &wraps {
+            if let Some((i, o)) = warm[k] {
+                w[k].inp = i;
+                w[k].out = o;
+            }
+        }
+    }
+    for _ in 0..TANGENT_MAX {
+        let mut change = 0.0f64;
+        for &k in &wraps {
+            if let NodeGeom::Wrap { circle, turns } = &nodes[k].geom {
+                let (a_pt, b_pt) = (w[prev(k)].out, w[next(k)].inp);
+                let (o_in, o_out) = (w[k].inp, w[k].out);
+                wrap(circle.r, *turns, &mut w[k], a_pt, b_pt, &mut nref[k], init);
+                let (d1, d2) = (sub(w[k].inp, o_in), sub(w[k].out, o_out));
+                for v in d1.iter().chain(&d2) {
+                    change = py_max(change, v.abs());
+                }
+            }
+        }
+        if change < TANGENT_TOL || wraps.is_empty() {
+            break;
+        }
+    }
+    let warm_out: Warm = (0..n)
+        .map(|k| wraps.contains(&k).then_some((w[k].inp, w[k].out)))
+        .collect();
+    let mut ell = vec![0.0; n];
+    let mut g = vec![0.0; n * nq];
+    let mut theta = vec![0.0; n];
+    let mut spans = Vec::with_capacity(n);
+    for j in 0..n {
+        let (ba, bb) = (nodes[j].body, nodes[next(j)].body);
+        let (a_pt, b_pt) = (w[j].out, w[next(j)].inp);
+        let d = sub(b_pt, a_pt);
+        let len = dot(d, d).sqrt();
+        let u = if len > 0.0 { div(d, len) } else { [0.0; 3] };
+        ell[j] += len;
+        frames.each_vel(bb, b_pt, u, |i, v| g[j * nq + i] += v);
+        frames.each_vel(ba, a_pt, u, |i, v| g[j * nq + i] -= v);
+        spans.push(Span {
+            j,
+            body_a: ba,
+            a: a_pt,
+            body_b: bb,
+            b: b_pt,
+            u,
+            len,
+        });
+    }
+    for k in 0..n {
+        match &nodes[k].geom {
+            NodeGeom::Wrap { .. } => {
+                ell[prev(k)] += w[k].arc_in;
+                ell[k] += w[k].arc_out;
+                theta[k] = w[k].cap;
+            }
+            NodeGeom::Via { turns, .. } => {
+                let ui = sub(w[k].x, w[prev(k)].out);
+                let uo = sub(w[next(k)].inp, w[k].x);
+                let ui = div(ui, py_max(norm(ui), 1e-300));
+                let uo = div(uo, py_max(norm(uo), 1e-300));
+                let bend = py_max(-1.0, py_min(1.0, dot(ui, uo))).acos();
+                w[k].bend = bend;
+                theta[k] = bend + TAU * *turns as f64;
+                w[k].ui = ui;
+                w[k].uo = uo;
+            }
+            NodeGeom::End { .. } | NodeGeom::Drum { .. } => {}
+        }
+    }
+    let mut pts = Vec::new();
+    let mut pseg = Vec::new();
+    for k in 0..n {
+        if let NodeGeom::Wrap { .. } = nodes[k].geom {
+            pts.extend([w[k].inp, w[k].m, w[k].out]);
+            pseg.extend([prev(k), k, k]);
+        } else {
+            pts.push(w[k].x);
+            pseg.push(k);
+        }
+    }
+    if let Some(&p0) = pts.first() {
+        pts.push(p0);
+        pseg.push(prev(0));
+    }
+    CableGeometry {
+        w,
+        ell,
+        g,
+        dl0: vec![0.0; n * nq],
+        theta,
+        spans,
+        drums: Vec::new(),
+        pts,
+        pseg,
+        refs: nref,
+        warm: warm_out,
+        nq,
+        twist: None,
+        axial: Vec::new(),
+    }
+}
+
+/// Rung AB.3: [`s_nodes`] for a closed route of n nodes.  Every node's
+/// material coordinate is an unknown (`inner`, n of them, node 0's first);
+/// the list closes with `inner[0] + total`, node 0 once round the loop on,
+/// `total` the whole rest length laid (the lay's `s_lay[n]`).  So `s` is a
+/// coordinate on a circle of `total`, and [`rest_lengths`] over the n + 1
+/// gives the n segments, the last `s_0 + total - s_(n-1)`.
+#[must_use]
+pub fn s_nodes_closed(inner: &[f64], total: f64) -> Vec<f64> {
+    let mut sn = inner.to_vec();
+    if let Some(&s0) = inner.first() {
+        sn.push(s0 + total);
+    }
+    sn
+}
+
+/// Rung AB.3: a closed route's n rest lengths from its n unknowns,
+/// `L0_j = s_(j+1) - s_j` round the loop, `L0_(n-1) = s_0 + total -
+/// s_(n-1)`: their sum is `total` whatever the unknowns (the sliding of
+/// the belt round its pulleys moves no length into or out of it).
+#[must_use]
+pub fn rest_lengths_closed(inner: &[f64], total: f64) -> Vec<f64> {
+    rest_lengths(&s_nodes_closed(inner, total))
+}
+
+/// Rung AB.3: [`rest_length_ds`] for a closed route of n nodes,
+/// `d(L0_j)/d(s_i)` with unknown i node i itself (every node is inner): +1
+/// where node i ends segment j (`i == (j + 1) % n`), -1 where it starts it
+/// (`i == j`), their sum where it does both (a loop of one node: 0).
+#[must_use]
+pub fn rest_length_ds_closed(j: usize, i: usize, n: usize) -> f64 {
+    let ends = n > 0 && i == (j + 1) % n;
+    f64::from(u8::from(ends)) - f64::from(u8::from(i == j))
+}
+
+/// Rung AB.3 (ruling 5 (a) of 1.18.0): a closed route's wraps' common
+/// axis, the first wrap's in the world; None for a route without a wrap.
+/// A belt's pulleys turn about parallel axes, each its own sense (a
+/// backside idler's reversed: the cord goes round it the other way).
+///
+/// # Errors
+///
+/// The first wrap whose axis is off the first's line by more than
+/// [`crate::consts::BELT_PARALLEL`] (rad, sense ignored:
+/// [`crate::twist::off_axis`]), its node index and that angle, for the
+/// caller to name.
+pub fn closed_axis(cg: &CableGeometry, nodes: &[RouteNode]) -> Result<Option<V3>, (usize, f64)> {
+    let mut axis: Option<V3> = None;
+    for (k, n) in nodes.iter().enumerate() {
+        if !matches!(n.geom, NodeGeom::Wrap { .. }) {
+            continue;
+        }
+        let a = cg.w[k].a;
+        match axis {
+            None => axis = Some(a),
+            Some(a0) => {
+                let off = crate::twist::off_axis(a0, a);
+                if off.is_nan() || off > crate::consts::BELT_PARALLEL {
+                    return Err((k, off));
+                }
+            }
+        }
+    }
+    Ok(axis)
+}
+
+/// Rung AB.3 (AB.0-derive's section 8): the first pair of a closed
+/// route's spans `(i, j)`, i < j, that cross in the plane normal to
+/// `axis` (the wraps' common axis, [`closed_axis`]): each span projected
+/// on the plane, the two open segments cross when each one's ends lie
+/// strictly on opposite sides of the other's line (both orientation
+/// products negative).  Spans that share a pulley are tested too, so a
+/// two-pulley crossed belt, whose two spans meet between its pulleys, is
+/// found; two spans meeting at a via's point touch there and do not cross.
+/// None for a route that does not cross itself.
+#[must_use]
+pub fn crossing(cg: &CableGeometry, axis: V3) -> Option<(usize, usize)> {
+    let e1 = perp(axis);
+    let e2 = cross(axis, e1);
+    let flat = |p: V3| [dot(p, e1), dot(p, e2)];
+    let seg: Vec<([f64; 2], [f64; 2])> = cg.spans.iter().map(|s| (flat(s.a), flat(s.b))).collect();
+    let orient = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
+        (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    };
+    for i in 0..seg.len() {
+        for j in i + 1..seg.len() {
+            let ((a, b), (c, d)) = (seg[i], seg[j]);
+            if orient(a, b, c) * orient(a, b, d) < 0.0 && orient(c, d, a) * orient(c, d, b) < 0.0 {
+                return Some((i, j));
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test module: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+mod tests {
+    //! Rung AB.3's pass line: the closed route's rows of G and its rest
+    //! lengths' d/ds against central differences (Richardson over h and h
+    //! / 2, as `tests/jacobians.rs` checks the open route's), node 0's wrap
+    //! from its neighbours n - 1 and 1, a wrap on a hinge (the +- R omega
+    //! term), and sum L0 = S.
+
+    use super::{
+        Circle, NodeGeom, RouteNode, closed_axis, closed_cable_geometry, crossing,
+        rest_length_ds_closed, rest_lengths_closed, s_nodes_closed, wrap,
+    };
+    use crate::num::{V3, sub};
+    use crate::pose::{Frame, Joint, Pose};
+
+    /// The Richardson difference's limit against the row's scale, the open
+    /// route's (`tests/jacobians.rs`'s `FD_TOL`, why there).
+    const FD_TOL: f64 = 1e-5;
+    /// The difference's larger step (m on a slide, rad on a hinge).
+    const H: f64 = 2e-6;
+    const ID: [f64; 4] = [0.0, 0.0, 0.0, 1.0];
+    const Y: V3 = [0.0, 1.0, 0.0];
+
+    fn wrap_on(body: usize, r: f64, axis: V3) -> RouteNode {
+        RouteNode {
+            body,
+            geom: NodeGeom::Wrap {
+                circle: Circle::new([0.0; 3], axis, None, r).unwrap(),
+                turns: 0,
+            },
+        }
+    }
+
+    fn poses(fr: &[Frame], q: &[f64]) -> Vec<Pose> {
+        fr.iter().map(|b| b.pose(q)).collect()
+    }
+
+    /// Every segment's row of G at q0 against the Richardson difference of
+    /// its length, the branch (and so each wrap's marker) committed at q0
+    /// as the solver holds it through a step; returns the laid geometry.
+    fn rows_hold(fr: &[Frame], nodes: &[RouteNode], q0: &[f64]) -> super::CableGeometry {
+        let nq = q0.len();
+        let lay = closed_cable_geometry(nodes, fr, &poses(fr, q0), nq, None, None);
+        let refs = lay.commit_refs(nodes);
+        let at = |q: &[f64]| {
+            closed_cable_geometry(nodes, fr, &poses(fr, q), nq, Some(&refs), Some(&lay.warm))
+        };
+        let cg = at(q0);
+        for i in 0..nq {
+            let d = |h: f64| {
+                let (mut qp, mut qm) = (q0.to_vec(), q0.to_vec());
+                qp[i] += h;
+                qm[i] -= h;
+                let (p, m) = (at(&qp), at(&qm));
+                (0..nodes.len())
+                    .map(|j| (p.ell[j] - m.ell[j]) / (2.0 * h))
+                    .collect::<Vec<f64>>()
+            };
+            let (d1, d2) = (d(H), d(H / 2.0));
+            for j in 0..nodes.len() {
+                let fd = (4.0 * d2[j] - d1[j]) / 3.0;
+                let row = cg.g_row(j);
+                let scale = row.iter().fold(1e-2f64, |a, v| a.max(v.abs()));
+                let e = (row[i] - fd).abs() / scale;
+                assert!(
+                    e <= FD_TOL,
+                    "segment {j}, coordinate {i}: G {} against the difference {fd} ({e:e} of {scale})",
+                    row[i]
+                );
+            }
+        }
+        cg
+    }
+
+    /// A belt of four nodes round the loop: a wrap on a hinge (node 0), a
+    /// wrap on a second hinge, a wrap on a slide, and a via on the world,
+    /// every wrap about +y and the loop turning positively about it.
+    /// Node 0's wrap is found from its neighbours, node 3 (the via, where
+    /// the cord comes from) and node 1; each segment's row of G is its
+    /// length's derivative, the last segment's (node 3 back to node 0)
+    /// with it.
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "a span's end is the tangent point it was built from: the same double"
+    )]
+    fn a_closed_routes_rows_are_its_lengths_derivatives() {
+        let fr = vec![
+            Frame::new(Joint::Fixed, [0.0; 3], ID, None, None).unwrap(),
+            Frame::new(Joint::Hinge, [0.0; 3], ID, Some(Y), Some(0)).unwrap(),
+            Frame::new(Joint::Hinge, [0.04, 0.0, 0.05], ID, Some(Y), Some(1)).unwrap(),
+            Frame::new(
+                Joint::Slide,
+                [0.08, 0.0, 0.0],
+                ID,
+                Some([1.0, 0.0, 0.2]),
+                Some(2),
+            )
+            .unwrap(),
+        ];
+        let nodes = vec![
+            wrap_on(1, 0.01, Y),
+            wrap_on(2, 0.015, Y),
+            wrap_on(3, 0.02, Y),
+            RouteNode {
+                body: 0,
+                geom: NodeGeom::Via {
+                    p: [0.04, 0.0, -0.03],
+                    normal: None,
+                    turns: 0,
+                },
+            },
+        ];
+        let q0 = [0.3, -0.2, 0.004];
+        let cg = rows_hold(&fr, &nodes, &q0);
+        let n = nodes.len();
+        assert_eq!((cg.ell.len(), cg.spans.len(), cg.theta.len()), (n, n, n));
+        // node 0's wrap: in from the last segment's span, out on segment 0's
+        assert_eq!(cg.spans[n - 1].b, cg.w[0].inp);
+        assert_eq!(cg.spans[0].a, cg.w[0].out);
+        let mut w0 = cg.w[0].clone();
+        let mut br = cg.refs[0];
+        wrap(
+            0.01,
+            0,
+            &mut w0,
+            cg.w[n - 1].out,
+            cg.w[1].inp,
+            &mut br,
+            false,
+        );
+        for (a, b) in [(w0.inp, cg.w[0].inp), (w0.out, cg.w[0].out)] {
+            let d = sub(a, b);
+            assert!(
+                d.iter().all(|v| v.abs() < 1e-12),
+                "node 0's tangents {a:?} {b:?}"
+            );
+        }
+        assert!(
+            cg.theta.iter().all(|t| *t > 0.0),
+            "every node turns the cord: {:?}",
+            cg.theta
+        );
+        // the polyline closes on segment n - 1
+        assert_eq!(cg.pts.first(), cg.pts.last());
+        assert_eq!(cg.pseg.last(), Some(&(n - 1)));
+        assert_eq!(closed_axis(&cg, &nodes), Ok(Some(Y)));
+        assert_eq!(crossing(&cg, Y), None);
+    }
+
+    /// A wrap on a hinged body (the ladder's `belt_ratio`: Small r1 = 0.01 m
+    /// on a hinge at the origin, Large r2 = 0.025 m on a hinge 0.08 m on,
+    /// both about +y): turning a pulley with its marker held lengthens one
+    /// segment by R dphi and shortens the other by as much, so its rows of
+    /// G on the pulley's coordinate are +R and -R (the tangent point taken
+    /// as a point of the wheel, AB.0-derive's section 3), each its length's
+    /// derivative.  Crossed (Large's axis reversed), the two spans cross.
+    #[test]
+    fn a_wrap_on_a_hinge_turns_its_two_segments_by_r() {
+        let fr = vec![
+            Frame::new(Joint::Hinge, [0.0; 3], ID, Some(Y), Some(0)).unwrap(),
+            Frame::new(Joint::Hinge, [0.08, 0.0, 0.0], ID, Some(Y), Some(1)).unwrap(),
+        ];
+        let (r1, r2) = (0.01, 0.025);
+        let nodes = vec![wrap_on(0, r1, Y), wrap_on(1, r2, Y)];
+        let cg = rows_hold(&fr, &nodes, &[0.7, -1.9]);
+        for (i, r) in [(0, r1), (1, r2)] {
+            let (a, b) = (cg.g_row(0)[i], cg.g_row(1)[i]);
+            assert!(
+                (a.abs() - r).abs() < 1e-12 * r,
+                "pulley {i}: {a} against {r}"
+            );
+            assert!(
+                (a + b).abs() < 1e-12 * r,
+                "pulley {i}: {a} and {b} opposite"
+            );
+        }
+        // the open drive's sense: Small turned positively feeds the cord into segment 1
+        assert!(cg.g_row(0)[0] < 0.0 && cg.g_row(1)[0] > 0.0);
+        assert_eq!(crossing(&cg, Y), None);
+        let crossed = vec![wrap_on(0, r1, Y), wrap_on(1, r2, [0.0, -1.0, 0.0])];
+        let cx = closed_cable_geometry(&crossed, &fr, &poses(&fr, &[0.0; 2]), 2, None, None);
+        assert_eq!(closed_axis(&cx, &crossed), Ok(Some(Y)));
+        assert_eq!(crossing(&cx, Y), Some((0, 1)));
+        let tilted = vec![wrap_on(0, r1, Y), wrap_on(1, r2, [1e-3, 1.0, 0.0])];
+        let tx = closed_cable_geometry(&tilted, &fr, &poses(&fr, &[0.0; 2]), 2, None, None);
+        let (k, off) = closed_axis(&tx, &tilted).unwrap_err();
+        assert_eq!(k, 1);
+        assert!((off - 1e-3f64.atan()).abs() < 1e-15, "{off}");
+    }
+
+    /// The rest lengths round the loop: `d(L0_j)/d(s_i)` against a central
+    /// difference for every (j, i), on loops of one to five nodes, and the
+    /// sum of the n rest lengths equal to the whole S however the unknowns
+    /// lie (within the rounding of n subtractions).
+    #[test]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a test's small counts, exact in f64"
+    )]
+    fn a_closed_routes_rest_lengths_sum_to_the_whole() {
+        let total = 0.271_419_474;
+        for n in 1..=5usize {
+            let inner: Vec<f64> = (0..n)
+                .map(|i| 3.7 + 0.05 * i as f64 + 0.001 * ((i * 7) % 3) as f64)
+                .collect();
+            let sn = s_nodes_closed(&inner, total);
+            assert_eq!(sn.len(), n + 1);
+            let l0 = rest_lengths_closed(&inner, total);
+            assert_eq!(l0.len(), n);
+            let sum: f64 = l0.iter().sum();
+            let bound = 2.0 * n as f64 * f64::EPSILON * (sn[n].abs() + total);
+            assert!((sum - total).abs() <= bound, "n {n}: {sum} against {total}");
+            for i in 0..n {
+                let h = 1e-3;
+                let (mut p, mut m) = (inner.clone(), inner.clone());
+                p[i] += h;
+                m[i] -= h;
+                let (lp, lm) = (
+                    rest_lengths_closed(&p, total),
+                    rest_lengths_closed(&m, total),
+                );
+                for j in 0..n {
+                    let fd = (lp[j] - lm[j]) / (2.0 * h);
+                    let a = rest_length_ds_closed(j, i, n);
+                    assert!(
+                        (fd - a).abs() < 1e-9,
+                        "n {n}: dL0_{j}/ds_{i} {a} against {fd}"
+                    );
+                }
+            }
+        }
+    }
+}

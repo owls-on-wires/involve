@@ -349,6 +349,17 @@ pub const SPLIT_TOL: f64 = 1e-6;
 /// mechanism, whose sign the pose cannot tell.
 pub const MESH_FIT: f64 = 1e-6;
 
+/// rad: a closed cord's (a belt's) wraps must turn about parallel axes,
+/// each its own sense (rung AB.3, 1.18.0; the owner's ruling 5 (a)), each
+/// within this angle of the first's line, or the model refuses the cord by
+/// name (`route::closed_axis`): its crossing is judged in the plane normal
+/// to that axis, which a tilted pulley has no single one of.  Why this
+/// angle: the twist's parallel test's (`twist::TWIST_PARALLEL`, taken from
+/// it), a scene's axes typed to 7 decimals or turned by a quaternion so
+/// typed being ~1e-7 rad off their line, while a pulley truly tilted (1e-3
+/// rad, the refusal's test) is a thousand times past it.
+pub const BELT_PARALLEL: f64 = crate::twist::TWIST_PARALLEL;
+
 #[cfg(test)]
 mod tests {
     #[test]
