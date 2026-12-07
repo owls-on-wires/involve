@@ -4098,6 +4098,26 @@ fn belt_cases() -> Vec<String> {
     out
 }
 
+/// The `docs/examples` folders whose `scene.json` has a belt (rung AB.8:
+/// `20-belt`, the turntable), read from the folders as [`belt_cases`] reads
+/// the ladder's; at least one, so the walk below is held to read them.
+fn belted_examples() -> Vec<String> {
+    let root = involve_testkit::repo_root().join("docs/examples");
+    let mut out: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            Scene::load(e.path().join("scene.json"))
+                .ok()
+                .is_some_and(|s| belted(&s))
+        })
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .collect();
+    out.sort();
+    assert!(!out.is_empty(), "a docs example with a belt");
+    out
+}
+
 /// Rung AB.2 raised the version with its fields, as rungs E.3 to AA.2 did:
 /// a scene with a cord's `closed` or a wrap's `teeth` (rung AB.1's three
 /// belt cases, which state 3) is written as `BELT_SCENE_VERSION`, the one
@@ -4278,7 +4298,8 @@ fn the_red_cases_the_reader_takes_are_walked() {
 /// ([`version_before_belts`]); each one whose file is Involve's written form
 /// (the golden runs, the smoke subset) is written back to its own bytes.
 /// The scenes with one are the ladder's that read with a belt (rung AB.1's
-/// three), written as the belt's version.  The digest of every written form
+/// three) and the docs' (rung AB.8's `20-belt`), written as the belt's
+/// version and read back from it as a fixed point.  The digest of every written form
 /// without a belt is printed: the same as this walk's at rung AB.2's
 /// parent, where the reader refused the three belt cases and the walk
 /// skipped them at their parse (AB.2's report).
@@ -4316,6 +4337,8 @@ fn belts_leave_every_scene_before_them_byte_identical() {
                 "{}",
                 p.display()
             );
+            let again = Scene::parse(&written, None).unwrap();
+            assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
             with.push(case_of(&p));
             continue;
         }
@@ -4355,7 +4378,10 @@ fn belts_leave_every_scene_before_them_byte_identical() {
         all.hex()
     );
     with.sort();
-    assert_eq!(with, belt_cases(), "the scenes with a belt");
+    let mut want = belt_cases();
+    want.extend(belted_examples());
+    want.sort();
+    assert_eq!(with, want, "the scenes with a belt");
     assert!(
         own >= 58 && n > own,
         "{n} scenes, {own} in the written form"

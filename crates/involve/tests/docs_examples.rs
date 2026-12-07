@@ -3607,3 +3607,256 @@ fn is_carried(sc: &Json, body: &str, joint: &str) -> bool {
         }
     }
 }
+
+/// docs/examples/20-belt (rung AB.8, 1.18.0): a turntable driven by a
+/// gearmotor through a round belt, a sprung idler on a slide holding its
+/// slack side, loaded until it slips.  The pulleys lie in the plane z = 0
+/// on the x axis, the idler's two spans along its slide (+y), so:
+///
+/// - the ratio is r1 / r2 (a held node is a point of its pulley: no creep,
+///   `model.md`, "Cords"), and the motor settles at u w0 (nothing loads it);
+/// - the wrap angles are pi / 2 -+ beta, beta = asin((r2 - r1) / C), and the
+///   belt slips on the motor's pulley (the smaller mu theta) at e = e^(mu
+///   theta1);
+/// - the slack side is the spring's pull over two (the carriage's balance);
+/// - the grip is the design check's tensioner on the slack side (AB.5's
+///   `belts.rs`), `dT = T0 (e - 1) / (1 + (e - 1) L_t / (L + kappa))`, T0
+///   the spring's preload over c = 2, kappa = EA c^2 / k, `L_t` and L the
+///   tight side's and the whole rest length from the lay (the spans and the
+///   wraps' arcs, each segment holding half of each wrap's, over 1 + T0 /
+///   EA), so the belt's torque at the turntable at the slip is r2 dT;
+/// - the load's torque at the slip is that and what spins the turntable
+///   up, I alpha, alpha = (r1 / r2)^2 (w0 / S) dQ/dt (the motor driven back
+///   along its torque line), read to one frame of the load's ramp;
+/// - the variant's full duty drives S past the grip at the motor's pulley,
+///   r1 dT, and the check's adjustment is their ratio.
+///
+/// Every number from the scene, held to `claims.json` and the README.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    reason = "the belt's closed form in its symbols, as the README writes it, in its order"
+)]
+fn the_belts_ratio_and_slip_torque_are_derived_from_its_scene() {
+    use std::f64::consts::PI;
+    let name = "20-belt";
+    let (sc, ex) = scene_and_expects(name);
+    let dir = examples_dir().join(name);
+    let readme = flat(&std::fs::read_to_string(dir.join("README.md")).unwrap());
+    let claims = loads(&std::fs::read_to_string(dir.join("claims.json")).unwrap()).unwrap();
+    let claim = |k: usize| at(&claims, &["claims", &k.to_string()]);
+    let of = |k: usize| at(claim(k), &["of"]).as_str().unwrap().to_string();
+    let says = |k: usize| at(claim(k), &["says"]).as_str().unwrap().to_string();
+    let tol = |k: usize| number(claim(k), "tol").1;
+    // the layout: the pulleys on the x axis, every axis +z, the idler's spans along its slide
+    let belt = cord(&sc, "belt");
+    assert_eq!(at(belt, &["closed"]), &Json::Bool(true), "a closed cord");
+    let node = |k: usize, key: &str| f(belt, &["nodes", &k.to_string(), key]);
+    let body = |k: usize| {
+        at(belt, &["nodes", &k.to_string(), "body"])
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(
+        [body(0), body(1), body(2)],
+        ["Motor", "Table", "Idler"].map(String::from)
+    );
+    for k in 0..3 {
+        assert_eq!(
+            triple(at(belt, &["nodes", &k.to_string()]), "axis"),
+            [0.0, 0.0, 1.0]
+        );
+        assert_eq!(
+            triple(at(belt, &["nodes", &k.to_string()]), "point"),
+            [0.0; 3]
+        );
+        assert_eq!(triple(body_of(&sc, &body(k)), "axis"), [0.0, 0.0, 1.0]);
+    }
+    let (r1, r2, ri) = (node(0, "radius"), node(1, "radius"), node(2, "radius"));
+    assert_eq!(triple(body_of(&sc, "Motor"), "position"), [0.0; 3]);
+    let table = triple(body_of(&sc, "Table"), "position");
+    assert_eq!(
+        (table[1], table[2]),
+        (0.0, 0.0),
+        "the turntable on the x axis"
+    );
+    let c = table[0];
+    let idler = triple(body_of(&sc, "Idler"), "position");
+    assert_eq!(idler, triple(body_of(&sc, "Carriage"), "position"));
+    assert_eq!(
+        at(body_of(&sc, "Idler"), &["parent"]).as_str(),
+        Some("Carriage")
+    );
+    assert_eq!(
+        at(body_of(&sc, "Carriage"), &["kind"]).as_str(),
+        Some("slide")
+    );
+    assert_eq!(triple(body_of(&sc, "Carriage"), "axis"), [0.0, 1.0, 0.0]);
+    // both spans along the slide: the idler spans the far sides' width
+    assert!((idler[0] - (c + r2 - r1) / 2.0).abs() < 1e-15, "midway");
+    assert!((ri - (c + r2 + r1) / 2.0).abs() < 1e-15, "half the width");
+    let y_i = idler[1];
+    // the ratio, and the motor's speed with nothing on the turntable
+    let Json::Array(drives) = at(&sc, &["drives"]) else {
+        panic!("drives")
+    };
+    assert_eq!(drives.len(), 1);
+    let d = &drives[0];
+    assert_eq!(at(d, &["body"]).as_str(), Some("Motor"));
+    let (s, w0) = (f(d, &["stall_torque"]), f(d, &["noload_speed"]));
+    let Json::Array(duty) = at(d, &["duty"]) else {
+        panic!("a duty")
+    };
+    let u = f(&duty[duty.len() - 1], &["1"]);
+    assert!(
+        u < 0.0,
+        "the sense that makes the motor's span to the turntable the tight side"
+    );
+    rounds_to("the speed ratio", r1 / r2, &ex[0]);
+    assert_eq!(of(0), "v[Table]@t=0.5 / v[Motor]@t=0.5");
+    assert!(says(0).contains(&format!("r1 / r2 = {r1} / {r2} = {}", r1 / r2)));
+    rounds_to("the motor's speed", u * w0, &ex[1]);
+    assert_eq!(of(1), "v[Motor]@t=0.5");
+    // the load: zero until it starts, then a ramp, along +y at an arm on the x axis
+    let Json::Array(lds) = at(&sc, &["scenario", "loads"]) else {
+        panic!("loads")
+    };
+    assert_eq!(lds.len(), 1);
+    let load = &lds[0];
+    assert_eq!(at(load, &["body"]).as_str(), Some("Table"));
+    let arm = triple(load, "point");
+    assert_eq!((arm[1], arm[2]), (0.0, 0.0));
+    let Json::Array(rows) = at(load, &["force"]) else {
+        panic!("a force table")
+    };
+    let row = |k: usize| [0, 1, 2, 3].map(|i| f(&rows[k], &[&i.to_string()]));
+    assert_eq!(rows.len(), 3);
+    let (start, end) = (row(1), row(2));
+    assert_eq!(row(0)[1..], [0.0; 3]);
+    assert_eq!(start[1..], [0.0; 3]);
+    assert_eq!((end[1], end[3]), (0.0, 0.0), "along y");
+    let rate = end[2] / (end[0] - start[0]);
+    assert!(rate > 0.0, "against the drive");
+    assert!(start[0] >= 0.5, "the ratio read before the load");
+    // the slack side: the spring's pull over two
+    let Json::Array(springs) = at(&sc, &["tendons", "springs"]) else {
+        panic!("springs")
+    };
+    let sp = &springs[0];
+    assert_eq!(at(sp, &["body_a"]).as_str(), Some("Carriage"));
+    let pb = triple(sp, "point_b");
+    assert_eq!((pb[0], pb[2]), (idler[0], 0.0), "along the slide");
+    assert!(pb[1] > y_i, "pulling the carriage out");
+    let (k, preload) = (f(sp, &["stiffness"]), f(sp, &["preload"]));
+    let t0 = f(belt, &["pretension"]);
+    let cc = 2.0;
+    assert_eq!(t0, preload / cc, "the carriage in balance at the lay");
+    assert_eq!(ex[2], "1");
+    assert_eq!(
+        of(2),
+        "tension[belt:2]@t=1.1 * 2 / spring_force[tensioner]@t=1.1"
+    );
+    assert!(1.1 > start[0], "read in the load's rise");
+    // the slip: the motor's pulley, the smaller mu theta
+    let mu = table_mu(&sc, "belt", "pla");
+    for b in ["Motor", "Table", "Idler"] {
+        assert_eq!(at(body_of(&sc, b), &["material"]).as_str(), Some("pla"));
+    }
+    let beta = ((r2 - r1) / c).asin();
+    let (th1, th2) = (PI / 2.0 - beta, PI / 2.0 + beta);
+    assert!(mu * th1 < mu * th2);
+    let e = (mu * th1).exp();
+    rounds_to("e^(mu theta1)", e, &ex[3]);
+    assert_eq!(of(3), "tension[belt:0]@last / tension[belt:2]@last");
+    assert!(says(3).contains(&format!("e^({mu} x {th1:.6}) = {}", ex[3])));
+    // the grip with the sprung tensioner on the slack side
+    let ea = f(belt, &["EA"]);
+    let stretch = 1.0 + t0 / ea;
+    let span = (c * c - (r2 - r1).powi(2)).sqrt();
+    let l_t = (span + r1 * th1 / 2.0 + r2 * th2 / 2.0) / stretch;
+    let l = (span + 2.0 * y_i + r1 * th1 + r2 * th2 + ri * PI) / stretch;
+    let kappa = ea * cc * cc / k;
+    let dt = t0 * (e - 1.0) / (1.0 + (e - 1.0) * l_t / (l + kappa));
+    rounds_to("the belt's torque at the slip", r2 * dt, &ex[4]);
+    let slip = "first_below(slide[belt:0], -0.000000001)";
+    assert_eq!(
+        of(4),
+        format!("(at(tension[belt:0], {slip}) - at(tension[belt:1], {slip})) * {r2}")
+    );
+    assert!(tol(4) <= r2 * dt / 900.0, "to about 0.1 %");
+    // the load's torque at the slip: the grip and the turntable's I alpha
+    let inertia = f(body_of(&sc, "Table"), &["inertia", "2", "2"]);
+    let dq = rate * arm[0];
+    let ia = inertia * (r1 / r2).powi(2) * (w0 / s) * dq;
+    rounds_to("the load's torque at the slip", r2 * dt + ia, &ex[5]);
+    assert_eq!(
+        of(5),
+        format!("{} * ({slip} - {}) * {}", end[2], start[0], arm[0])
+    );
+    let frame = 1.0 / f(&sc, &["scenario", "output_rate"]);
+    let lag = frame * dq;
+    assert!(
+        tol(5) >= lag * (1.0 - 1e-9) && tol(5) <= lag * 1.01,
+        "one frame of the ramp, {lag}"
+    );
+    // the design check: the drive at the duty under the grip, the variant's full duty past it
+    let grip = r1 * dt;
+    assert!(s * u.abs() < grip, "the check passes the scene");
+    let v = at(&claims, &["variants", "0"]);
+    let vsays = at(v, &["says"]).as_str().unwrap();
+    assert!(vsays.contains(&format!("{s} N m, past the {grip:.9} N m")));
+    assert!(s > grip, "full duty past the grip");
+    let printed = at(v, &["commands", "0", "printed"]);
+    let Json::Array(lines) = printed else {
+        panic!("printed")
+    };
+    let factor = s / grip;
+    assert!(
+        lines.iter().any(|x| x.as_str().unwrap().contains(&format!(
+            "drives backward up to {s:.9} N m and the belt grips Motor for {grip:.9} N m"
+        ))),
+        "the check's grip is the derivation's"
+    );
+    assert!(lines.iter().any(|x| {
+        x.as_str()
+            .unwrap()
+            .contains(&format!("times at least {factor:.4}"))
+    }));
+    let missing = [
+        format!("theta1 = pi / 2 - beta = {th1:.6} rad"),
+        format!("r1 / r2 = {r1} / {r2} = {}", r1 / r2),
+        format!("u w0 = {} rad/s", u * w0),
+        format!(
+            "(mu theta1 = {:.4} against the turntable's {:.4})",
+            mu * th1,
+            mu * th2
+        ),
+        format!("e = e^(mu theta1) = {e:.5}"),
+        format!("L_t = {l_t:.6} m"),
+        format!("L = {l:.6} m"),
+        format!("kappa = {kappa} m"),
+        format!("dT = {dt:.6} N"),
+        format!("r2 dT = {:.6} N m", r2 * dt),
+        format!("r1 dT = {grip:.9} N m"),
+        format!("dQ/dt = {} x {} = {dq:.2} N m/s", end[2], arm[0]),
+        format!("I alpha = {ia:.7} N m"),
+        format!("the load's torque at the slip is {:.6} N m", r2 * dt + ia),
+        format!("drives up to {:.4} N m", s * u.abs()),
+        format!("{s} / {grip:.9} = {factor:.4}"),
+    ]
+    .into_iter()
+    .filter(|said| !readme.contains(&flat(said)))
+    .collect::<Vec<_>>();
+    assert!(
+        missing.is_empty(),
+        "{name}/README.md does not say {missing:#?}"
+    );
+    println!(
+        "{name}: ratio {}; theta1 {th1:.9} rad, e {e:.9}; L_t {l_t:.9} m, L {l:.9} m, kappa \
+         {kappa}; dT {dt:.9} N, r2 dT {:.9} N m, r1 dT {grip:.9} N m; I alpha {ia:.9} N m",
+        r1 / r2,
+        r2 * dt
+    );
+}

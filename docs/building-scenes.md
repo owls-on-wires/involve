@@ -1006,6 +1006,19 @@ not because you need them.
   motion), and its `break_load` and `safety_factor` the load the design
   check holds it to. "An arm, whole" below builds a two-link printed arm
   lifting a load (`examples/19-arm/`).
+- **A belt.** A cord with `closed` true over two or more `wrap` pulleys,
+  each on a `hinge`: it has no ends, every node is a pulley, and it is
+  laid at a `pretension` (or a `slack`; `"slack": 0` lays it at its
+  route's length). Each wrap's axis gives the sense the belt runs round
+  it, all the same way for a belt round the outside of its pulleys. The
+  pulleys turn at the inverse ratio of their radii while the belt
+  grips, and it slips on the pulley with the smaller mu theta once its
+  tight side is e^(mu theta) times its slack side. A tensioner is a
+  free `wrap` pulley on a `hinge` whose `parent` is a `slide`, pulled
+  out by a spring: on the slack side it holds that side's tension at
+  its pull, whatever the load. A timing belt's pulley is a `wrap` with
+  `teeth` true, which never slips. "A belt, whole" below drives a
+  turntable through a round belt until it slips (`examples/20-belt/`).
 
 ### A counterweight, whole
 
@@ -2298,6 +2311,123 @@ design check: 1 refuse, 0 warn, 0 noted (17 poses)
           -> a pin whose break_load is over 5.8860 N at safety_factor 2, over 11.7720 N to clear the warning too (a thicker pin or a stronger material), or less load across it
   note: stroke: rest and 16 poses over 0 - 6 s; drives: Upper (motor), Fore (motor); a motor alone prescribes no angle, so Upper, Fore held at rest
   note: pin_load: each pin's load is the quasi-static reaction across its joint: the weights, the loads and the springs at each pose, the cords at their laid pretension at rest only (a cord's tension at a pose of the stroke is where it has slid through its guides, which the run solves); stops, contacts, pins and slots, laws, couplings, the joints' friction and the bodies' inertia are left out (the run's reaction_force has them, and its dynamic peak)
+refused to start: the design check found 1 REFUSE finding(s)
+```
+
+and `involve run` refuses to start with the same finding.
+
+### A belt, whole
+
+The sketch: a slow display turntable. A small gearmotor at the side
+turns a 16 mm pulley, and a 3 mm polyurethane round belt runs from it
+round a 64 mm groove on the turntable's hub; a spring-loaded idler on a
+slide holds the belt's slack side. The turntable should turn at a
+quarter of the motor's speed, and a hand on its rim should make the
+belt slip before anything breaks: at what torque does it let go?
+
+The fields: the motor's pulley and the turntable are each a `hinge`
+about +z with its `inertia`, and the belt is a cord with `closed` true
+over three `wrap` nodes, the motor's, the turntable's and the idler's,
+each axis +z so the belt runs round the outside of all three
+(`model.md`, "Cords"). The idler is a `hinge` whose `parent` is the
+`Carriage`, a `slide` along +y, and the spring `tensioner` pulls the
+carriage out. The idler's radius is half the width from the motor
+pulley's far side to the turntable's, so both its spans run along the
+slide and each carries half the spring's pull. The belt is laid at a
+`pretension` of half the spring's `preload`, so the carriage starts in
+balance. The motor's `duty` ramps to -0.35, the sense that makes the
+span from the motor to the turntable the tight side, and a load on
+the turntable's rim rises from 0.5 s. A scene with a belt is version 14
+of the format (`scene-format.md`).
+
+`examples/20-belt/scene.json`:
+
+```json
+{
+  "involve_scene": 14,
+  "design_check": true,
+  "friction": [["belt", "pla", 0.4]],
+  "bodies": [
+    {"name": "Frame", "kind": "fixed"},
+    {"name": "Motor", "kind": "hinge", "axis": [0, 0, 1],
+     "mass": 0.01, "material": "pla",
+     "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]},
+    {"name": "Table", "kind": "hinge", "position": [0.06, 0, 0],
+     "axis": [0, 0, 1], "mass": 0.2, "material": "pla",
+     "inertia": [[5e-4, 0, 0], [0, 5e-4, 0], [0, 0, 1e-3]]},
+    {"name": "Carriage", "kind": "slide", "position": [0.042, 0.1, 0],
+     "axis": [0, 1, 0], "mass": 0.02},
+    {"name": "Idler", "kind": "hinge", "parent": "Carriage",
+     "position": [0.042, 0.1, 0], "axis": [0, 0, 1],
+     "mass": 0.02, "material": "pla",
+     "inertia": [[1.25e-5, 0, 0], [0, 1.25e-5, 0], [0, 0, 2.5e-5]]}
+  ],
+  "drives": [
+    {"body": "Motor", "type": "motor", "stall_torque": 0.03,
+     "noload_speed": 1, "duty": [[0, 0], [0.05, -0.35]]}
+  ],
+  "scenario": {"gravity": [0, 0, -9.81], "duration": 1.2, "output_rate": 1000,
+    "loads": [
+      {"body": "Table", "point": [0.05, 0, 0],
+       "force": [[0, 0, 0, 0], [0.5, 0, 0, 0], [1.5, 0, 3, 0]]}
+    ]},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "belt", "closed": true, "EA": 200, "diameter": 0.003,
+       "material": "belt", "damping": 0.04, "pretension": 5,
+       "nodes": [
+         {"type": "wrap", "body": "Motor", "point": [0, 0, 0],
+          "axis": [0, 0, 1], "radius": 0.008},
+         {"type": "wrap", "body": "Table", "point": [0, 0, 0],
+          "axis": [0, 0, 1], "radius": 0.032},
+         {"type": "wrap", "body": "Idler", "point": [0, 0, 0],
+          "axis": [0, 0, 1], "radius": 0.05}
+       ]}
+    ],
+    "springs": [
+      {"name": "tensioner", "body_a": "Carriage", "point_a": [0, 0, 0],
+       "point_b": [0.042, 0.2, 0], "stiffness": 200, "preload": 10}
+    ]
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/20-belt/scene.json
+involve run docs/examples/20-belt/scene.json --out belt-run
+```
+
+The check passes with no finding: the motor at its duty drives up to
+0.0105 N m, under the 0.023324427 N m the belt grips its pulley for at
+rest. The run has one event, `route_slip` on the motor's pulley, where
+the belt lets go:
+
+- Before the load, with the tensions steady, the turntable turns at r1 / r2 = 0.008 / 0.032 = 0.25 of the motor's speed, within 0.000001 (`v[Table]@t=0.5 / v[Motor]@t=0.5`).
+- and the motor at its duty's share of its no-load speed, -0.35 x 1 = -0.35 rad/s within 0.000001 rad/s (`v[Motor]@t=0.5`).
+- Loaded, the slack side is held at half the tensioner spring's pull, whatever the tight side carries: slack side x 2 / the spring's force is 1 within 0.0001 (`tension[belt:2]@t=1.1 * 2 / spring_force[tensioner]@t=1.1`).
+- The belt slips on the motor's pulley, the smaller mu theta: sliding, its tight side is e^(0.4 x 1.159279) = 1.58996 times its slack side, within 0.00001 (`tension[belt:0]@last / tension[belt:2]@last`).
+- The torque the belt carries at the turntable when it slips, (tight side - the turntable's other side) x r2, is r2 dT = 0.093298 N m within 0.0001 N m (`(at(tension[belt:0], first_below(slide[belt:0], -0.000000001)) - at(tension[belt:1], first_below(slide[belt:0], -0.000000001))) * 0.032`).
+- The load's torque at that moment, its force rising at 3 N/s from 0.5 s times its 0.05 m arm, is that and what spins the turntable up, 0.093610 N m within 0.00015 N m (`3 * (first_below(slide[belt:0], -0.000000001) - 0.5) * 0.05`).
+
+`examples/20-belt/README.md` derives each from the scene: the ratio
+from the pulleys' radii, the wrap angles from the line of centres, the
+slack side from the carriage's balance, the slip torque from the
+tensioner's grip with the spring's relaxation as the belt stretches,
+and the load's share that spins the turntable up from the motor's
+torque line.
+
+At full duty the motor drives up to its stall torque, 0.03 N m, past the 0.023324427 N m the belt grips its pulley for at rest, and `involve check` exits 2 with the `belt` finding as a REFUSE:
+
+```
+scene.json: the start checks pass (path_invalid, guides_on_mesh)
+design check: 1 refuse, 0 warn, 0 noted (17 poses)
+  level   class  region          t (s)  reason
+  REFUSE  belt  belt/node 0    0.0000  the motor on Motor drives backward up to 0.030000000 N m and the belt grips Motor for 0.023324427 N m at the motor's pulley before it slips (the capstan limit at rest)
+          -> the belt's tension at rest (its pretension, or its tensioner's force) times at least 1.2862, more wrap or friction at Motor, or a toothed pulley
+  note: stroke: rest and 16 poses over 0 - 1.2 s; drives: Motor (motor); a motor alone prescribes no angle, so Motor held at rest
 refused to start: the design check found 1 REFUSE finding(s)
 ```
 

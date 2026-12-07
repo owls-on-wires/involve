@@ -1,0 +1,86 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [
+    "route_slip belt/Motor"
+  ],
+  "claims": [
+    {
+      "says": "Before the load, with the tensions steady, the turntable turns at r1 / r2 = 0.008 / 0.032 = 0.25 of the motor's speed, within 0.000001",
+      "of": "v[Table]@t=0.5 / v[Motor]@t=0.5",
+      "expect": "0.25",
+      "tol": "0.000001"
+    },
+    {
+      "says": "and the motor at its duty's share of its no-load speed, -0.35 x 1 = -0.35 rad/s within 0.000001 rad/s",
+      "of": "v[Motor]@t=0.5",
+      "expect": "-0.35",
+      "tol": "0.000001"
+    },
+    {
+      "says": "Loaded, the slack side is held at half the tensioner spring's pull, whatever the tight side carries: slack side x 2 / the spring's force is 1 within 0.0001",
+      "of": "tension[belt:2]@t=1.1 * 2 / spring_force[tensioner]@t=1.1",
+      "expect": "1",
+      "tol": "0.0001"
+    },
+    {
+      "says": "The belt slips on the motor's pulley, the smaller mu theta: sliding, its tight side is e^(0.4 x 1.159279) = 1.58996 times its slack side, within 0.00001",
+      "of": "tension[belt:0]@last / tension[belt:2]@last",
+      "expect": "1.58996",
+      "tol": "0.00001"
+    },
+    {
+      "says": "The torque the belt carries at the turntable when it slips, (tight side - the turntable's other side) x r2, is r2 dT = 0.093298 N m within 0.0001 N m",
+      "of": "(at(tension[belt:0], first_below(slide[belt:0], -0.000000001)) - at(tension[belt:1], first_below(slide[belt:0], -0.000000001))) * 0.032",
+      "expect": "0.093298",
+      "tol": "0.0001"
+    },
+    {
+      "says": "The load's torque at that moment, its force rising at 3 N/s from 0.5 s times its 0.05 m arm, is that and what spins the turntable up, 0.093610 N m within 0.00015 N m",
+      "of": "3 * (first_below(slide[belt:0], -0.000000001) - 0.5) * 0.05",
+      "expect": "0.093610",
+      "tol": "0.00015"
+    }
+  ],
+  "variants": [
+    {
+      "says": "At full duty the motor drives up to its stall torque, 0.03 N m, past the 0.023324427 N m the belt grips its pulley for at rest, and `involve check` exits 2 with the `belt` finding as a REFUSE",
+      "replace": [
+        "\"duty\": [[0, 0], [0.05, -0.35]]",
+        "\"duty\": [[0, 0], [0.05, -1]]"
+      ],
+      "commands": [
+        {
+          "args": [
+            "check"
+          ],
+          "printed": [
+            "scene.json: the start checks pass (path_invalid, guides_on_mesh)",
+            "design check: 1 refuse, 0 warn, 0 noted (17 poses)",
+            "  level   class  region          t (s)  reason",
+            "  REFUSE  belt  belt/node 0    0.0000  the motor on Motor drives backward up to 0.030000000 N m and the belt grips Motor for 0.023324427 N m at the motor's pulley before it slips (the capstan limit at rest)",
+            "          -> the belt's tension at rest (its pretension, or its tensioner's force) times at least 1.2862, more wrap or friction at Motor, or a toothed pulley",
+            "  note: stroke: rest and 16 poses over 0 - 1.2 s; drives: Motor (motor); a motor alone prescribes no angle, so Motor held at rest",
+            "refused to start: the design check found 1 REFUSE finding(s)"
+          ],
+          "whole": true
+        },
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT"
+          ],
+          "output": [
+            "REFUSE",
+            "belt:belt/node 0",
+            "refused to start"
+          ]
+        }
+      ],
+      "exit": 2
+    }
+  ]
+}
