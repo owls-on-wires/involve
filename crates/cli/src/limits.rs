@@ -540,6 +540,15 @@ const SOLVER: &[Constant] = &[
         "a coupling given by pitch radii has its sign from the scene's pose, which must fit the radii within this share of them (two hinges' axes parallel at a centre distance of the radii's sum or their difference, a rack's axis across the pinion's with its pitch line r_a from the pinion's axis); otherwise the run refuses the coupling (65)",
         "crates/geom/src/consts.rs: MESH_FIT",
     ),
+    // rung AB.3 (1.18.0; attempt 1's gate): the belt's parallel wraps, a key as every
+    // constant of consts.rs is
+    c(
+        "belt_parallel",
+        Value::Float(solver::BELT_PARALLEL),
+        "rad",
+        "a closed cord's (a belt's) wraps must turn about parallel axes, each within this angle of the first's line (either sense), since its spans' crossing is judged in the plane normal to that axis; otherwise the run refuses the cord (65)",
+        "crates/geom/src/consts.rs: BELT_PARALLEL",
+    ),
 ];
 
 /// The design check's thresholds (`involve check`, `crates/design`).
