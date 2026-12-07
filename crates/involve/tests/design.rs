@@ -91,11 +91,15 @@ fn each_class_triggers_and_just_does_not() {
         "contact/fixtures.json",
         // rung Z.5 (1.16.0): the laws' class (`law/`, made by `law/make.py`)
         "law/fixtures.json",
+        // rung AA.5 (1.17.0): a pin's load, either side of its limit and of the share of it
+        // (`pin/load/`, made by `pin/load/make.py`)
+        "pin/load/fixtures.json",
     ]
     .iter()
     .map(|l| loads(&std::fs::read_to_string(fixtures_dir().join(l)).unwrap()).unwrap())
     .collect();
     let mut classes = std::collections::BTreeMap::<String, (usize, usize)>::new();
+    let mut levels = std::collections::BTreeSet::<(String, String)>::new();
     for f in lists.iter().flat_map(arr) {
         let (scene, class, want) = (s(f, "scene"), s(f, "class"), s(f, "want"));
         let sc = fixtures_dir().join(scene);
@@ -128,6 +132,7 @@ fn each_class_triggers_and_just_does_not() {
         } else {
             e.0 += 1;
         }
+        levels.insert((class.to_string(), want.to_string()));
         // the counts are the findings'
         let lv = |l: &str| {
             arr(j.get("findings").unwrap())
@@ -163,9 +168,19 @@ fn each_class_triggers_and_just_does_not() {
         "singular",
         // rung Z.5 (1.16.0): a law's jam, lift-off and overshoot, under tests/design/law/
         "law",
+        // rung AA.5 (1.17.0): a pin's load, under tests/design/pin/load/
+        "pin_load",
     ] {
         let (hit, miss) = classes.get(c).copied().unwrap_or_default();
         assert!(hit > 0 && miss > 0, "{c}: {hit} triggering, {miss} not");
+    }
+    // rung AA.5 (1.17.0): `pin_load` has two thresholds, so a pair each: REFUSE just past the
+    // limit and WARN just within it, WARN just past the share and none just under it
+    for want in ["REFUSE", "WARN", "none"] {
+        assert!(
+            levels.contains(&("pin_load".to_string(), want.to_string())),
+            "pin_load: no fixture wants {want}"
+        );
     }
 }
 
@@ -1895,4 +1910,100 @@ fn num_at(sc: &Json, path: &[&str]) -> f64 {
         j = j.get(k).unwrap_or_else(|| panic!("{k}"));
     }
     j.as_f64().unwrap()
+}
+
+/// The pin's numbers in a `pin/load` fixture: its load (the arm's mass times
+/// gravity, the only force on it), its `break_load` and its `safety_factor`.
+fn pin_numbers(sc: &Json) -> (f64, f64, f64) {
+    let arm = arr(sc.get("bodies").unwrap())
+        .iter()
+        .find(|b| s(b, "name") == "Arm")
+        .unwrap();
+    let g = arr(sc.get("scenario").unwrap().get("gravity").unwrap())
+        .iter()
+        .map(|x| x.as_f64().unwrap().powi(2))
+        .sum::<f64>()
+        .sqrt();
+    let joint = &arr(sc.get("tendons").unwrap().get("joints").unwrap())[0];
+    let pin = joint.get("pin").unwrap();
+    (
+        arm.get("mass").unwrap().as_f64().unwrap() * g,
+        pin.get("break_load").unwrap().as_f64().unwrap(),
+        pin.get("safety_factor").unwrap().as_f64().unwrap(),
+    )
+}
+
+/// The newton figure a `pin_load` reason prints (`pin_loads::newtons`).
+fn newtons(x: f64) -> String {
+    format!("{x:.4} N")
+}
+
+/// Rung AA.5 (1.17.0): `pin_load` names the pin's body, `body B/pin`, and
+/// its reason holds the load across it, its limit `break_load /
+/// safety_factor` and its parts in newtons and its radius in millimetres,
+/// each the fixture's own numbers; the WARN names the share.  A load that
+/// rises over the stroke is found at the pose where it is largest, past the
+/// limit there and not at rest.
+#[test]
+fn a_pin_past_its_limit_is_refused_and_past_its_share_warned() {
+    for (case, level) in [("past", "REFUSE"), ("share", "WARN")] {
+        let sc = fixture(&format!("pin/load/{case}"));
+        let (load, brk, sf) = pin_numbers(&scene_json(&sc));
+        let f = findings_of(&sc, "pin_load");
+        assert_eq!(f.len(), 1, "{case}: {f:?}");
+        let f = &f[0];
+        assert_eq!(s(f, "level"), level, "{case}");
+        assert_eq!(s(f, "region"), "body Arm/pin", "{case}");
+        assert_eq!(s(f, "body"), "Arm", "{case}");
+        let reason = s(f, "reason");
+        for want in [
+            newtons(load),
+            newtons(brk / sf),
+            newtons(brk),
+            "on a 1.500 mm radius pin".to_string(),
+        ] {
+            assert!(reason.contains(&want), "{case}: {want} in {reason}");
+        }
+        if level == "WARN" {
+            // the share as `involve limits` prints it (this crate does not depend on the design
+            // crate's `PIN_LOAD_SHARE`)
+            let o = run(&[&"limits", &"--json"]);
+            let share = at(
+                &loads(&text(&o.stdout)).unwrap(),
+                &["design", "pin_load_share", "value"],
+            );
+            assert!(
+                reason.contains(&format!("design.pin_load_share ({share})")),
+                "{reason}"
+            );
+        }
+        assert!(s(f, "adjustment").contains("break_load is over"), "{f:?}");
+    }
+    // a load rising over the stroke: none at rest (under the share there), past the limit at
+    // the end, and the finding at the end's pose
+    let sc = fixture("pin/load/under_share");
+    let (load, brk, sf) = pin_numbers(&scene_json(&sc));
+    let duration = num_at(&scene_json(&sc), &["scenario", "duration"]);
+    let push = 2.0 * brk / sf;
+    let d = tmp("pin_load_ramp");
+    let ramp = copy_with(&sc, &d, |t| {
+        t.replace(
+            "\"loads\": []",
+            &format!(
+                "\"loads\": [{{\"body\": \"Arm\", \"force\": [[0, 0, 0, 0], [{duration}, 0, \
+                 0, {}]]}}]",
+                -push
+            ),
+        )
+    });
+    let f = findings_of(&ramp, "pin_load");
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!(s(&f[0], "level"), "REFUSE");
+    let t = f[0].get("t").and_then(Json::as_f64).unwrap();
+    assert!(
+        (t - duration).abs() < 1e-12,
+        "found at {t}, not at {duration}"
+    );
+    assert!(s(&f[0], "reason").contains(&newtons(load + push)), "{f:?}");
+    let _ = std::fs::remove_dir_all(&d);
 }

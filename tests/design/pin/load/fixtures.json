@@ -1,0 +1,26 @@
+[
+ {
+  "scene": "pin/load/past/scene.json",
+  "class": "pin_load",
+  "want": "REFUSE",
+  "why": "the arm's weight across its pin 1 % past the pin's limit"
+ },
+ {
+  "scene": "pin/load/within/scene.json",
+  "class": "pin_load",
+  "want": "WARN",
+  "why": "1 % within the pin's limit, past the share of it"
+ },
+ {
+  "scene": "pin/load/share/scene.json",
+  "class": "pin_load",
+  "want": "WARN",
+  "why": "1 % past PIN_LOAD_SHARE of the pin's limit"
+ },
+ {
+  "scene": "pin/load/under_share/scene.json",
+  "class": "pin_load",
+  "want": "none",
+  "why": "1 % under PIN_LOAD_SHARE of the pin's limit"
+ }
+]

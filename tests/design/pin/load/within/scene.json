@@ -1,0 +1,105 @@
+{
+ "involve_scene": 3,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Arm",
+   "kind": "hinge",
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "mass": 0.1,
+   "com": [
+    0.05,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     1e-06,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.00034,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.00034
+    ]
+   ]
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "position": [
+    0.0,
+    0.0,
+    0.1
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0.0,
+   0.0,
+   -9.81
+  ],
+  "duration": 0.02,
+  "output_rate": 200.0,
+  "loads": []
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "cord",
+    "EA": 2000.0,
+    "diameter": 0.0005,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "point": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     }
+    ]
+   }
+  ],
+  "joints": [
+   {
+    "body": "Arm",
+    "pin": {
+     "radius": 0.0015,
+     "break_load": 1.981818181818182,
+     "safety_factor": 2.0
+    }
+   }
+  ],
+  "settings": {
+   "step": 0.001
+  }
+ }
+}
