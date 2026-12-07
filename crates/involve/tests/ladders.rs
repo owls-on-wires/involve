@@ -15391,7 +15391,8 @@ impl Case for LawWedgeLock {
 // (`tendons.cables[0](belt).closed: expected one of tendon cable's fields: ...`, exit 65; it is
 // written before `nodes`, so it is the first unknown field the reader meets): that refusal is what
 // `RED` expects of each case below.  (Without `closed`, a route of wraps alone is refused as a
-// route without ends: the same proposal.)
+// route without ends: the same proposal.)  Rung AB.2 read `closed` and rung AB.3 laid it; rung
+// AB.4 steps it, and the three cases below left `RED` there.
 //
 // Each segment of a two-pulley belt runs from one pulley's marker (its wrap's mid-arc) to the
 // other's, so it is a span and half of each wrap: the two are equal for an open belt, and with
@@ -15726,7 +15727,7 @@ fn belt_side(name: &str, torque: f64, tau: f64, side: f64) {
 
 // The proposal (the section's head): tendons.cables[] = {"name": "belt", "closed": true, ...,
 // "nodes": [{"type": "wrap", "body": "Small", ...}, {"type": "wrap", "body": "Large", ...}]};
-// refused today naming .closed (RED).
+// refused naming .closed (RED) until rung AB.4 stepped a closed cord.
 /// Q.0's row 38 (rung Q.6; rung AB.1 on AB.0-derive's section 6.1, the
 /// owner's ruling 2 (a)), "a belt over two pulleys": `Small` (radius r1,
 /// inertia `I1` about its axis), a hinge on a motor, drives `Large` (r2,
@@ -15928,7 +15929,7 @@ impl SlipRun {
 }
 
 // The proposal (the section's head): two closed belts, `hold` and `slip`, each over its pair's
-// wraps, the large pulley held; refused today naming .closed (RED).
+// wraps, the large pulley held; refused naming .closed (RED) until rung AB.4.
 /// Q.0's row 39 (rung Q.6; rung AB.1 on AB.0-derive's section 6.2, a
 /// threshold run under and over), "the torque at which a belt slips": two
 /// belts of one make (`hold` over `SmallHold` and `LargeHold`, `slip` over
@@ -16288,8 +16289,8 @@ impl TensionerRun {
 }
 
 // The proposal (the section's head): two closed belts, `hold` and `slip`, each over its small
-// pulley, its large one (held) and an idler on a loaded carriage; refused today naming .closed
-// (RED).
+// pulley, its large one (held) and an idler on a loaded carriage; refused naming .closed (RED)
+// until rung AB.4.
 /// AB.0-derive's section 6.3 (rung AB.1, the batch's third case), "a
 /// tensioner holds the slack side": two belts of one make (`hold` and
 /// `slip`), each over a small pulley (r1, a hinge on a motor), a large one
@@ -21139,7 +21140,8 @@ const CAPABILITIES: [&str; 11] = [
 // and world-joint bodies (it runs; its read fails naming reaction_force); rung AA.3 wrote the
 // reactions and took the chain's and the world-joint bodies' off; rung AA.4 ran a joint's mu on its
 // reaction and took the pin's and the chained pendulum's off; rung AB.1 (1.18.0): the belt's third,
-// the tensioner (naming the cable's .closed, as the two).  Not formatted by rustfmt: the list's
+// the tensioner (naming the cable's .closed, as the two); rung AB.4 stepped a closed cord and took
+// the belt's three off.  Not formatted by rustfmt: the list's
 // readers (`files.rs`, `fixtures.rs`, `docs_mechanisms.rs`, `tools/run_examples.sh` and
 // `tools/pack_examples.sh`) read one row a line, and rustfmt breaks a row past its tuple width
 // (the snap-fit's) over four
@@ -21148,11 +21150,9 @@ const RED: &[(&str, &str, &str)] = &[
     // the law's five left (rung Z.1; rung Z.3 ran the frictionless law and took cam_lift and
     // ratchet_hold off, and law_wedge's mu = 0 quantity as law_wedge_smooth; rung Z.4 wrote the
     // law's gap and its spells, and took cam_liftoff and ratchet_clicks off, and ran the law's
-    // friction row and took law_wedge off).  First now: the belt's, a refused case, which
+    // friction row and took law_wedge off).  The belt's three left at rung AB.4 (1.18.0: the
+    // step solves a closed cord).  First now: the ball's, a refused case, which
     // `a_wrong_red_row_fails_by_name` reads there
-    ("belt_ratio", "the belt", ".closed"),
-    ("belt_slip", "the belt", ".closed"),
-    ("belt_tensioner", "the belt", ".closed"),
     ("conical_pendulum", "a joint of more than one axis", "ball"),
     ("free_drop", "a joint of more than one axis", "free"),
     ("magnet_latch", "a force law", "tendons.forces"),
@@ -22210,7 +22210,7 @@ fn a_wrong_red_row_fails_by_name() {
         CAPABILITIES.iter().all(|c| !c.contains(" and ")),
         "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
     );
-    let wrong: [((&'static str, &str, &str), &str); 20] = [
+    let wrong: [((&'static str, &str, &str), &str); 21] = [
         // (rung U.4) the coupling's cases left RED, so its first case was the closed loop's; (rung
         // W.3) the closed loop's left RED or wait for an output (RED's rows awaiting an output sit
         // with the joint reactions'), so it is the screw joint's, whose refusal names the kind:
@@ -22279,6 +22279,8 @@ fn a_wrong_red_row_fails_by_name() {
             ("cam_lift", "a law between two coordinates", "tendons.laws"),
             "runs (exit 0)",
         ),
+        // (rung AB.4) the belt runs: its row, the cable's .closed, is one to take off
+        (("belt_ratio", "the belt", ".closed"), "runs (exit 0)"),
         // (rung Q.7) an output row: the chain runs, and its read fails naming reaction_force, not
         // another array, nor a part of the name; (rung AA.3) the run writes reaction_force and the
         // read holds, so a row naming any array is one to take off

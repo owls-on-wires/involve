@@ -4238,8 +4238,10 @@ fn a_belt_raises_the_version_written() {
 /// route is solved.  The springs walk took no `RED` case (rung Q.2), each
 /// one's scene being refused by the reader; these are walked since the
 /// reader took them (AB.1's skip lifted), and each must be on `RED` and
-/// read.
-const RED_READ: [&str; 3] = ["belt_ratio", "belt_slip", "belt_tensioner"];
+/// read.  Rung AB.4 (1.18.0): the belt's three left `RED` (the step solves
+/// a closed cord), so none is left here, and the walk takes them as it
+/// takes every live case.
+const RED_READ: [&str; 0] = [];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by

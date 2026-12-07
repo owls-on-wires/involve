@@ -1221,7 +1221,8 @@ pub fn tendon_meta(sol: &Solver) -> Json {
                 drums.push(s(format!("{}:{k}", c.name)));
             }
         }
-        for k in 1..c.k {
+        // the nodes with a material coordinate (rung AB.4: a closed cord's every node, from 0)
+        for (k, ..) in c.inner_nodes() {
             inner.push(s(format!("{}:{k}", c.name)));
         }
     }

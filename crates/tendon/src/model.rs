@@ -353,6 +353,10 @@ pub struct Cable {
     /// Each node's capstan mu (a via's or wrap's from the friction table;
     /// 0 at the ends).
     pub mu: Vec<f64>,
+    /// Each node's `teeth` (rung AB.4, 1.18.0, ruling 3 (a): a wrap's alone,
+    /// false elsewhere): a toothed node holds its material coordinate in
+    /// every pass, the cord a material point of its pulley.
+    pub teeth: Vec<bool>,
     /// The number of segments, nodes - 1 (a closed cord's, rung AB.3:
     /// nodes, its last segment from its last node back to its first).
     pub k: usize,
@@ -1469,6 +1473,25 @@ fn twisted(
 }
 
 impl Cable {
+    /// Each node with an unknown material coordinate, in the order of
+    /// `sidx` (rung AB.4, 1.18.0; AB.0-derive's section 5): (node k, the
+    /// segment before it, the segment after it, its slot in `sidx`).  An
+    /// open cord's inner nodes 1..K, `(k, k - 1, k, k - 1)`, the integers
+    /// and the order every node loop read before; a closed cord's every
+    /// node 0..n, `(k, (k + n - 1) % n, k, k)`, node 0's segment before it
+    /// the last, from node n - 1 back to it.
+    pub fn inner_nodes(&self) -> impl Iterator<Item = (usize, usize, usize, usize)> + use<> {
+        let (closed, k) = (self.closed, self.k);
+        let lo = usize::from(!closed);
+        (lo..k).map(move |n| {
+            if closed {
+                (n, (n + k - 1) % k, n, n)
+            } else {
+                (n, n - 1, n, n - 1)
+            }
+        })
+    }
+
     /// The wound strain of the drum at node k.
     #[must_use]
     pub fn eps_w_at(&self, k: usize) -> f64 {
@@ -1632,48 +1655,6 @@ impl LoadTable {
     }
 }
 
-/// The belt's two fields (rung AB.2, 1.18.0), read by the scene crate and
-/// refused here by name until the step solves them: a toothed wrap, at its
-/// node's `teeth`, before any cord is built (built as a plain one it would
-/// slip where the scene says it cannot, a silent fallback); and a `closed`
-/// cord, at its `closed`, after its lay (rung AB.3: [`Model::new`] lays it
-/// and refuses what the lay finds first, [`refuse_closed`]).
-/// `teeth: false` is the default, read as given.
-fn refuse_belts(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
-    for (i, c) in td.cables.iter().enumerate() {
-        if let Some(k) = c.nodes.iter().position(|n| n.teeth) {
-            return Err(Error::Scene(format!(
-                "tendons.cables[{i}]({}).nodes[{k}]({}).teeth: expected a wrap the cord can \
-                 slip on: a toothed wrap is read, but the tendon mode does not hold the cord \
-                 on its teeth yet; found true",
-                c.name, c.nodes[k].body
-            )));
-        }
-    }
-    Ok(())
-}
-
-/// A closed cord (rung AB.2's refusal, after rung AB.3's lay): laid by
-/// [`Model::new`] (its geometry, its wraps' common axis, its crossing and
-/// its rest lengths), then refused by name at its `closed` until the step
-/// solves a route closed on itself.  The refusal stays on the model, not
-/// the run: the viewer's lay and the design check's stroke build this
-/// model and evaluate every cord with the open route's geometry
-/// (`route::cable_geometry`, a wrap's neighbours `k - 1` and `k + 1`), which
-/// a closed route's node 0 has no node before; so a closed cord reaches
-/// none of them.
-fn refuse_closed(cables: &[Cable]) -> Result<(), Error> {
-    match cables.iter().enumerate().find(|(_, c)| c.closed) {
-        Some((i, c)) => Err(Error::Scene(format!(
-            "tendons.cables[{i}]({}).closed: expected an open cord: a closed cord (a belt) \
-             is read and laid, but the tendon mode does not solve a route closed on itself \
-             yet; found true",
-            c.name
-        ))),
-        None => Ok(()),
-    }
-}
-
 fn unit_or(v: V3) -> Result<V3, Error> {
     unit(v).ok_or_else(|| Error::Scene("a zero direction".into()))
 }
@@ -1685,18 +1666,9 @@ impl Model {
     /// # Errors
     ///
     /// A scene the tendon model cannot be built from (the error names the cable, node or body);
-    /// a closed cord, laid and then refused at its `closed` until the step solves it (rung
-    /// AB.3), so its lay's own refusals (a tilted pulley, a crossed belt, a pretension per
-    /// segment not one a segment) are the ones a scene that has them meets.
-    pub fn new(sc: &Scene, step: Option<f64>) -> Result<Model, Error> {
-        let md = Model::laid(sc, step)?;
-        refuse_closed(&md.cables)?;
-        Ok(md)
-    }
-
-    /// [`Model::new`] but for its last refusal: every cord built, a closed
-    /// one laid ([`Model::lay_closed`]).  Rung AB.3: what the lay's test
-    /// reads while the step does not solve a closed cord.
+    /// a closed cord's lay's own refusals (rung AB.3: a tilted pulley, a crossed belt, a
+    /// pretension per segment not one a segment), each by name.
+    /// Since rung AB.4 (1.18.0) a closed cord and a toothed wrap are built and stepped.
     #[expect(
         clippy::neg_cmp_op_on_partial_ord,
         reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
@@ -1717,12 +1689,11 @@ impl Model {
         clippy::cast_possible_truncation,
         reason = "newton_max is checked non-negative just above"
     )]
-    fn laid(sc: &Scene, step: Option<f64>) -> Result<Model, Error> {
+    pub fn new(sc: &Scene, step: Option<f64>) -> Result<Model, Error> {
         let td = sc
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
-        refuse_belts(td)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -2306,6 +2277,7 @@ impl Model {
                 nodes,
                 types,
                 mu,
+                teeth: c.nodes.iter().map(|n| n.teeth).collect(),
                 k,
                 closed: c.closed,
                 ea: c.ea,
@@ -3516,37 +3488,31 @@ mod tests {
         assert!(md.laws.is_empty());
     }
 
-    /// Rung AB.2's pass line: a closed cord is read but not solved, so
-    /// `Model::new` refuses it by name at its `closed` (the ladder's three
-    /// belt cases, which the reader takes since this rung, `RED`'s third
-    /// column `.closed` held by these words), and a toothed wrap at its
-    /// node's `teeth`; the same cord open, with `teeth: false`, builds.
+    /// Rung AB.4 (1.18.0): a closed cord and a toothed wrap are built (rung
+    /// AB.2 read them and the model refused them by name until the step
+    /// solved them): the ladder's three belt cases, each cord closed, every
+    /// node inner and none toothed; and an open cord over a wrap with
+    /// `teeth: true`, the wrap's node toothed and no other.
     #[test]
-    fn a_closed_cord_and_a_toothed_wrap_are_refused_by_name() {
-        let cases = [
-            (
-                include_str!("../../../tests/ladders/belt_ratio/scene.json"),
-                "tendons.cables[0](belt).closed: expected an open cord",
-            ),
-            (
-                include_str!("../../../tests/ladders/belt_slip/scene.json"),
-                "tendons.cables[0](hold).closed: expected an open cord",
-            ),
-            (
-                include_str!("../../../tests/ladders/belt_tensioner/scene.json"),
-                "tendons.cables[0](hold).closed: expected an open cord",
-            ),
-        ];
-        for (text, says) in cases {
+    fn a_closed_cord_and_a_toothed_wrap_are_built() {
+        for text in [
+            include_str!("../../../tests/ladders/belt_ratio/scene.json"),
+            include_str!("../../../tests/ladders/belt_slip/scene.json"),
+            include_str!("../../../tests/ladders/belt_tensioner/scene.json"),
+        ] {
             let sc = involve_scene::Scene::parse(text, None).unwrap();
             sc.validate().unwrap();
-            let Err(crate::Error::Scene(msg)) = Model::new(&sc, None) else {
-                panic!("{says}: built")
-            };
-            assert!(msg.starts_with(says), "{msg}");
-            assert!(msg.ends_with("found true"), "{msg}");
+            let md = Model::new(&sc, None).unwrap_or_else(|e| panic!("{e}"));
+            for c in &md.cables {
+                assert!(c.closed, "{}", c.name);
+                assert_eq!(c.k, c.nodes.len(), "{}", c.name);
+                let inner: Vec<_> = c.inner_nodes().collect();
+                let n = c.k;
+                let want: Vec<_> = (0..n).map(|k| (k, (k + n - 1) % n, k, k)).collect();
+                assert_eq!(inner, want, "{}", c.name);
+                assert!(c.teeth.iter().all(|t| !t), "{}", c.name);
+            }
         }
-        // an open cord over a wrap: refused at the wrap's teeth when true, built when false
         let cord = |teeth: &str| {
             let text = format!(
                 r#"{{"involve_scene": 14,
@@ -3562,16 +3528,16 @@ mod tests {
             );
             let sc = involve_scene::Scene::parse(&text, None).unwrap();
             sc.validate().unwrap();
-            Model::new(&sc, None)
+            Model::new(&sc, None).unwrap_or_else(|e| panic!("{e}"))
         };
-        let Err(crate::Error::Scene(msg)) = cord("true") else {
-            panic!("a toothed wrap built")
-        };
-        assert!(
-            msg.starts_with("tendons.cables[0](c).nodes[1](Frame).teeth: expected a wrap"),
-            "{msg}"
+        assert_eq!(cord("true").cables[0].teeth, [false, true, false]);
+        assert_eq!(cord("false").cables[0].teeth, [false, false, false]);
+        // an open cord's inner nodes are today's integers in today's order
+        let md = cord("false");
+        assert_eq!(
+            md.cables[0].inner_nodes().collect::<Vec<_>>(),
+            [(1, 0, 1, 0)]
         );
-        cord("false").unwrap_or_else(|e| panic!("{e}"));
     }
 
     /// The ladder's `belt_ratio` scene with `edit` applied to its text, read
@@ -3593,8 +3559,7 @@ mod tests {
     /// of the segments' spans and arcs, against its closed form), under 0,
     /// so no tension; `"slack": 0` laid taut at no tension; and
     /// in every case the whole rest length, `s_lay[n]`, the segments' sum,
-    /// `S + slack` by a slack.  Each case is still refused by `Model::new`
-    /// at its `closed` (the step does not solve it yet).
+    /// `S + slack` by a slack.
     #[test]
     #[expect(
         clippy::float_cmp,
@@ -3616,14 +3581,7 @@ mod tests {
         ];
         for (edit, tensions, slack) in cases {
             let sc = belt(pre(&edit));
-            let Err(crate::Error::Scene(msg)) = Model::new(&sc, None) else {
-                panic!("{edit}: built")
-            };
-            assert!(
-                msg.starts_with("tendons.cables[0](belt).closed: expected an open cord"),
-                "{msg}"
-            );
-            let md = Model::laid(&sc, None).unwrap_or_else(|e| panic!("{edit}: {e}"));
+            let md = Model::new(&sc, None).unwrap_or_else(|e| panic!("{edit}: {e}"));
             let c = &md.cables[0];
             assert!(c.closed);
             assert_eq!(
@@ -3677,7 +3635,7 @@ mod tests {
         let text = include_str!("../../../tests/ladders/belt_tensioner/scene.json");
         let sc = involve_scene::Scene::parse(text, None).unwrap_or_else(|e| panic!("{e}"));
         sc.validate().unwrap_or_else(|e| panic!("{e}"));
-        let md = Model::laid(&sc, None).unwrap_or_else(|e| panic!("{e}"));
+        let md = Model::new(&sc, None).unwrap_or_else(|e| panic!("{e}"));
         for c in &md.cables {
             let involve_scene::tendons::TendonPretension::Uniform(t) = c.pre else {
                 panic!("{}: a uniform pretension", c.name)
@@ -3737,9 +3695,9 @@ mod tests {
             "{crossed}"
         );
         // the open drive, Large's pulley turned upside down on its hinge (its wrap's axis the
-        // same line, its sense the belt's): laid, then refused at its closed alone
+        // same line, its sense the belt's): laid
         let md =
-            Model::laid(&belt(with("[0, 1.0000000, 0]")), None).unwrap_or_else(|e| panic!("{e}"));
+            Model::new(&belt(with("[0, 1.0000000, 0]")), None).unwrap_or_else(|e| panic!("{e}"));
         assert!(md.cables[0].closed);
     }
 }

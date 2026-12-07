@@ -116,7 +116,8 @@ pub struct RunOut {
     pub t: f64,
     /// The cord's name.
     pub cable: String,
-    /// The segment (segment j runs from node j to node j + 1).
+    /// The segment (segment j runs from node j to node j + 1; a closed
+    /// cord's last, n - 1, from node n - 1 back to node 0).
     pub segment: usize,
     /// The node it ran out at: the segment's node that is not an end (the
     /// later one when neither is).

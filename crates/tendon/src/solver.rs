@@ -901,8 +901,11 @@ pub fn steps_to(t0: f64, t_end: f64, h: f64) -> Option<(usize, f64)> {
 /// again in S.3) closes that too, but halves steps of the counterweight
 /// unloading over its sheave (`a_damped_cord_relaxing_over_a_node_runs`:
 /// three; S.2's first try stopped it) and moves golden runs.
-fn hold_row(c: &Cable, sg: &Seg, k: usize) -> bool {
-    let (a, b) = (k - 1, k);
+///
+/// The node's two segments are `a` before it and `b` after it
+/// ([`Cable::inner_nodes`]: an open cord's `k - 1` and `k`, a closed cord's
+/// node 0's the last segment and segment 0; rung AB.4).
+fn hold_row(c: &Cable, sg: &Seg, a: usize, b: usize) -> bool {
     if sg.p[a] > 0.0 || sg.p[b] > 0.0 {
         return false;
     }
@@ -1178,8 +1181,9 @@ fn capstan(mu: f64, theta: f64) -> f64 {
 
 /// One node's slide's share of the energy accounts (rung P.2, 1.3.1's
 /// item 2; [`Solver::commit`]): what it adds to `e_node` and to `e_damp`,
-/// and its [`NodeTerms`], for node `k` of cable `c` sliding `ds` in a step
-/// of `h`, its segments `sg`, the solve's tolerance `tol`.
+/// and its [`NodeTerms`], for a node of cable `c` between its segments `a`
+/// and `b` ([`Cable::inner_nodes`], rung AB.4) sliding `ds` in a step of
+/// `h`, its segments `sg`, the solve's tolerance `tol`.
 ///
 /// What the slide moves out of the cords' books is the force conjugate to
 /// the rest length (`n`: the elastic part's `Pel (1 + eps / 2)`, the
@@ -1206,16 +1210,23 @@ fn capstan(mu: f64, theta: f64) -> f64 {
 /// `NodeTerms::against`: the cord slid against its tension difference.
 /// Before rung P.3 a wrap come off did that (its angle negative, the law's
 /// `e^(mu theta)` under one); [`capstan`] now holds its angle at zero.
-fn node_slide(c: &Cable, sg: &Seg, k: usize, ds: f64, h: f64, tol: f64) -> (f64, f64, NodeTerms) {
+fn node_slide(
+    c: &Cable,
+    sg: &Seg,
+    (a, b): (usize, usize),
+    ds: f64,
+    h: f64,
+    tol: f64,
+) -> (f64, f64, NodeTerms) {
     let mut terms = NodeTerms {
         drag: NODE_DRAG / h * ds * ds,
         ..NodeTerms::default()
     };
-    let moved = (sg.n[k - 1] - sg.n[k]) * ds;
-    let law = (sg.p[k - 1] - sg.p[k]) * ds;
+    let moved = (sg.n[a] - sg.n[b]) * ds;
+    let law = (sg.p[a] - sg.p[b]) * ds;
     let loss = if c.beta > 0.0 {
         let tension_form =
-            (sg.p[k - 1] * (1.0 + sg.eps[k - 1] / 2.0) - sg.p[k] * (1.0 + sg.eps[k] / 2.0)) * ds;
+            (sg.p[a] * (1.0 + sg.eps[a] / 2.0) - sg.p[b] * (1.0 + sg.eps[b] / 2.0)) * ds;
         law.max(tension_form)
     } else {
         moved
@@ -1534,7 +1545,10 @@ impl Solver {
                 .find(|d| d.k == k)
                 .map(|d| sn[k] + d.wound / (1.0 + c.eps_w_at(k)));
             c.eps0 = ell.iter().zip(&l0).map(|(l, l0)| l / l0 - 1.0).collect();
-            s.extend_from_slice(&sn[1..k]);
+            // a closed cord's every node is inner (rung AB.4): its n unknowns are sn[0..n], node
+            // 0's at 0, and sn[n] the whole rest length (`route::s_nodes_closed`'s total); it has
+            // no drum, so no offset, no wound strain and no stot.  An open cord's are sn[1..K]
+            s.extend_from_slice(if c.closed { &sn[0..k] } else { &sn[1..k] });
             c.s_lay = sn;
         }
         self.s_lay = s.clone();
@@ -1588,6 +1602,11 @@ impl Solver {
     /// The material coordinate at every node of cable c (`_s_nodes`).
     fn s_nodes(c: &Cable, gc: &CableGeometry, s: &[f64]) -> Vec<f64> {
         let inner: Vec<f64> = c.sidx.iter().map(|&i| s[i]).collect();
+        // a closed cord (rung AB.4): node 0's coordinate once more at the end, the whole rest
+        // length on, so segment n - 1's rest length is s_0 + L - s_(n-1)
+        if c.closed {
+            return route::s_nodes_closed(&inner, c.s_lay[c.k]);
+        }
         let start = gc
             .drums
             .iter()
@@ -2176,14 +2195,27 @@ impl Solver {
                     dpdq[j * nq + a] = kk[j] * gh[j * nq + a];
                 }
             }
-            // dP_j / ds_i: L0_j = s_(j+1) - s_j
+            // dP_j / ds_i: L0_j = s_(j+1) - s_j; a closed cord's (rung AB.4) every segment has
+            // both its nodes' unknowns, segment n - 1's L0 = s_0 + L - s_(n-1)
+            // (`route::rest_length_ds_closed`: +1 at its end node, -1 at its start)
             let mut dpds = zeros(k * ns);
-            for j in 0..k {
-                if j + 1 < k {
-                    dpds[j * ns + c.sidx[j]] -= kk[j] * lam_[j];
+            if c.closed {
+                for j in 0..k {
+                    for (t, &i) in c.sidx.iter().enumerate() {
+                        let d = route::rest_length_ds_closed(j, t, k);
+                        if d != 0.0 {
+                            dpds[j * ns + i] -= kk[j] * lam_[j] * d;
+                        }
+                    }
                 }
-                if j >= 1 {
-                    dpds[j * ns + c.sidx[j - 1]] += kk[j] * lam_[j];
+            } else {
+                for j in 0..k {
+                    if j + 1 < k {
+                        dpds[j * ns + c.sidx[j]] -= kk[j] * lam_[j];
+                    }
+                    if j >= 1 {
+                        dpds[j * ns + c.sidx[j - 1]] += kk[j] * lam_[j];
+                    }
                 }
             }
             // The cord wound on a drum is stretched too (frozen at eps_w, the strain it was laid
@@ -2923,15 +2955,16 @@ impl Solver {
         for (ci, c) in self.model.cables.iter().enumerate() {
             let sg = &ev.segs[ci];
             let th = &ev.geo[ci].theta;
-            for k in 1..c.k {
-                let i = c.sidx[k - 1];
+            for (k, sa, sb, t) in c.inner_nodes() {
+                let i = c.sidx[t];
                 let row = nf + i;
-                let gam = sg.l0[k - 1].min(sg.l0[k]) / c.ea;
+                let gam = sg.l0[sa].min(sg.l0[sb]) / c.ea;
                 let e = capstan(c.mu[k], th[k]);
                 let ds = s1[i] - self.s[i];
-                // the node's drag (NODE_DRAG) on its slide rate: a sliding node holds P[k-1] - e P[k]
-                // = drag (ds > 0) or P[k] - e P[k-1] = -drag (ds < 0)
-                let (pa, pb) = (sg.p[k - 1], sg.p[k]);
+                // the node's drag (NODE_DRAG) on its slide rate: a sliding node holds P[sa] - e P[sb]
+                // = drag (ds > 0) or P[sb] - e P[sa] = -drag (ds < 0), sa and sb the segments before
+                // and after it ([`Cable::inner_nodes`]: k - 1 and k on an open cord; rung AB.4)
+                let (pa, pb) = (sg.p[sa], sg.p[sb]);
                 // a node a sleeve's pressure bears on (rung K.4, K.0 §7.3) holds while T_high <= e
                 // T_low + mu N, mu its own: each side's demand less mu N
                 let bear = ext.iter().find(|x| x.0 == ci && x.1 == k);
@@ -2946,8 +2979,11 @@ impl Solver {
                 // `hold_row`); not in the rescue (rung G.3), whose node rows are the capstan law's
                 // everywhere, continuous where a segment crosses slack with the cord still running.
                 // A sleeve's runner holds its material coordinate in every pass (rung K.3: a
-                // material point of the sleeve, ruling (d); its rows are the runner block's)
-                if c.sleeve.is_some() || (hold && hold_row(c, sg, k)) {
+                // material point of the sleeve, ruling (d); its rows are the runner block's), and
+                // so does a toothed wrap (rung AB.4, ruling 3 (a): a timing belt's tooth in its
+                // pulley's groove, the cord a material point of the pulley, whatever the tensions
+                // either side; no tooth skips, out of the batch)
+                if c.sleeve.is_some() || c.teeth[k] || (hold && hold_row(c, sg, sa, sb)) {
                     r[row] = ds / gam;
                     jm[row * n + nf + i] = 1.0 / gam;
                     continue;
@@ -2966,14 +3002,14 @@ impl Solver {
                 drow[i] = 1.0;
                 dq.fill(0.0);
                 let da_s = |col: usize| {
-                    let mut v = sg.dpds[(k - 1) * ns + col] - e * sg.dpds[k * ns + col];
+                    let mut v = sg.dpds[sa * ns + col] - e * sg.dpds[sb * ns + col];
                     if col == i {
                         v -= cd;
                     }
                     v
                 };
                 let db_s = |col: usize| {
-                    let mut v = sg.dpds[k * ns + col] - e * sg.dpds[(k - 1) * ns + col];
+                    let mut v = sg.dpds[sb * ns + col] - e * sg.dpds[sa * ns + col];
                     if col == i {
                         v += cd;
                     }
@@ -2996,8 +3032,7 @@ impl Solver {
                         drow[col] -= w1 * (unit + gam * da_s(col));
                     }
                     for qi in 0..nq {
-                        dq[qi] -=
-                            w1 * (gam * (sg.dpdq[(k - 1) * nq + qi] - e * sg.dpdq[k * nq + qi]));
+                        dq[qi] -= w1 * (gam * (sg.dpdq[sa * nq + qi] - e * sg.dpdq[sb * nq + qi]));
                     }
                 }
                 if w2 > 0.0 {
@@ -3006,8 +3041,7 @@ impl Solver {
                         drow[col] += w2 * (-unit + gam * db_s(col));
                     }
                     for qi in 0..nq {
-                        dq[qi] +=
-                            w2 * (gam * (sg.dpdq[k * nq + qi] - e * sg.dpdq[(k - 1) * nq + qi]));
+                        dq[qi] += w2 * (gam * (sg.dpdq[sb * nq + qi] - e * sg.dpdq[sa * nq + qi]));
                     }
                 }
                 for col in cols {
@@ -4424,21 +4458,22 @@ impl Solver {
                     out[a] += gc.g[j * nq + i].abs() * d;
                 }
             }
-            for k in 1..c.k {
-                let i = c.sidx[k - 1];
+            for (k, sa, sb, t) in c.inner_nodes() {
+                let i = c.sidx[t];
                 // a sleeve's runner holds its slot of s (rung K.3): ds / gam, no position in it
                 if c.sleeve.is_some() {
                     continue;
                 }
-                if hold_row(c, sg, k) {
-                    if near_taut(k - 1) || near_taut(k) {
-                        let gam = sg.l0[k - 1].min(sg.l0[k]) / c.ea;
+                // a toothed wrap's row is the held one in every pass (rung AB.4), as hold_row's
+                if c.teeth[k] || hold_row(c, sg, sa, sb) {
+                    if near_taut(sa) || near_taut(sb) {
+                        let gam = sg.l0[sa].min(sg.l0[sb]) / c.ea;
                         out[nf + i] += (ev.s1[i] - self.s[i]).abs() * (1.0 / gam - cd).abs();
                     }
                     continue;
                 }
                 let e = capstan(c.mu[k], gc.theta[k]);
-                out[nf + i] += (1.0 + e) * (dp[k - 1] + dp[k]);
+                out[nf + i] += (1.0 + e) * (dp[sa] + dp[sb]);
             }
         }
         let gam = gam_of(&md.m, h);
@@ -5083,11 +5118,10 @@ impl Solver {
         for (ci, c) in self.model.cables.iter().enumerate() {
             let sg = &ev.segs[ci];
             // a sleeve's runners hold their material coordinates (rung K.3): no node slides
-            let inner = if c.sleeve.is_some() { 1..1 } else { 1..c.k };
-            for k in inner {
-                let i = c.sidx[k - 1];
+            for (_, sa, sb, t) in c.inner_nodes().filter(|_| c.sleeve.is_none()) {
+                let i = c.sidx[t];
                 let ds = ev.s1[i] - self.s[i];
-                let (node, damp, terms) = node_slide(c, sg, k, ds, h, self.model.newton_tol);
+                let (node, damp, terms) = node_slide(c, sg, (sa, sb), ds, h, self.model.newton_tol);
                 self.e_node += node;
                 self.e_damp += damp;
                 self.node_terms.add(&terms);
@@ -5454,8 +5488,11 @@ impl Solver {
 
     /// The run-out of cable `ci`'s segment `j` at the last committed step.
     fn run_out(&self, ci: usize, c: &Cable, j: usize, step_failed: bool) -> RunOut {
-        // the node it ran out at: the one that is not an end, the later when neither is
-        let node = if c.types[j + 1] == "end" { j } else { j + 1 };
+        // the node it ran out at: the one that is not an end, the later when neither is (a
+        // closed cord's last segment's later node is node 0, rung AB.4; on an open cord
+        // (j + 1) % n is j + 1)
+        let later = (j + 1) % c.nodes.len();
+        let node = if c.types[later] == "end" { j } else { later };
         let sg = &self.last.segs[ci];
         RunOut {
             t: self.t,
