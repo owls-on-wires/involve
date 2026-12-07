@@ -67,6 +67,13 @@
 // follower's point marks its row), a click on its name choosing it.  On
 // the ladder's ratchet (tests/ladders/ratchet_clicks/scene.json), run.
 //
+// Rung AB.7 (1.18.0): a belt, a closed cord, is a cable: `/api/run` lists
+// it in `cables` (its `closed: true` beside), and no answer names a kind
+// of its own, so it is a row in Cables, its detail "belt", its title its
+// pulleys and that it has no end, shown and hidden by its box as a cable
+// is (its line not drawn, not picked).  On the ladder's belt_slip
+// (tests/ladders/belt_slip/scene.json), run.
+//
 // The root holds the spring fixture (fixtures/spring.json: two springs) as
 // a scene alone and run, and the shipped faults example run (cords, no
 // spring: its Springs section counts 0), and the colour fixture run
@@ -101,12 +108,14 @@ const LATCH = path.join(REPO, "tests", "ladders", "contact_latch", "scene.json")
 /** Rung Z.7: the ladder's ratchet, one law (a sawtooth of period 30
  *  degrees), the pawl clicking over its teeth. */
 const RATCHET = path.join(REPO, "tests", "ladders", "ratchet_clicks", "scene.json");
+/** Rung AB.7: the ladder's belt_slip, two belts of two pulleys each. */
+const BELT = path.join(REPO, "tests", "ladders", "belt_slip", "scene.json");
 
 test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "", train: "", fourbar: "", slot: "", lift: "", lid: "", latch: "", ratchet: "" };
+const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "", train: "", fourbar: "", slot: "", lift: "", lid: "", latch: "", ratchet: "", belt: "" };
 /** Rung Y.8: the latch run's frames, as the server lists them. */
 let latchFrames = 0;
 
@@ -114,7 +123,7 @@ test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-components-"));
-  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve", "train", "fourbar", "slot", "lift", "lid", "latch", "ratchet"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve", "train", "fourbar", "slot", "lift", "lid", "latch", "ratchet", "belt"]) fs.mkdirSync(path.join(tmp, d));
   // rung X.7: the lead screw and the lid, run (--no-check: no mesh);
   // rung Y.8: and the latch (--no-check: its bodies carry no mesh)
   for (const [d, from] of [
@@ -123,6 +132,8 @@ test.beforeAll(async () => {
     ["latch", LATCH],
     // rung Z.7: and the ratchet (--no-check: no mesh)
     ["ratchet", RATCHET],
+    // rung AB.7: and the belts (--no-check: no mesh)
+    ["belt", BELT],
   ] as const) {
     fs.copyFileSync(from, path.join(tmp, d, "scene.json"));
     try {
@@ -185,6 +196,7 @@ test.beforeAll(async () => {
   ids.latch = lr?.id ?? "";
   latchFrames = lr?.frames ?? 0;
   ids.ratchet = list.runs.find((r) => r.path.startsWith("ratchet/") && r.kind !== "scene")?.id ?? "";
+  ids.belt = list.runs.find((r) => r.path.startsWith("belt/") && r.kind !== "scene")?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   expect(latchFrames, "the latch run's frames").toBeGreaterThan(2);
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -334,7 +346,7 @@ function kindsOf(answers: Record<string, unknown>[]): Map<string, string[]> {
 
 const title = (kind: string): string => kind.charAt(0).toUpperCase() + kind.slice(1);
 
-for (const which of ["scene", "run", "faults", "colour", "twist", "train", "fourbar", "slot", "lift", "lid", "latch", "ratchet"] as const) {
+for (const which of ["scene", "run", "faults", "colour", "twist", "train", "fourbar", "slot", "lift", "lid", "latch", "ratchet", "belt"] as const) {
   test(`the column lists every kind the server reports, a row an element: ${which}`, async ({ browser }) => {
     const id = ids[which];
     const q = `run=${encodeURIComponent(id)}`;
@@ -369,7 +381,7 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
     if (which === "twist") expect(kinds.get("twists"), "the stroke's twisted segment").toEqual(["sleeve:0"]);
     // the derivation finds something: the summary's bodies at least
     expect(kinds.get("bodies")?.length, "the bodies the summary reports").toBeGreaterThan(0);
-    if (which !== "faults" && which !== "twist" && which !== "train" && which !== "fourbar" && which !== "slot" && which !== "lift" && which !== "lid" && which !== "latch" && which !== "ratchet") expect(kinds.get("springs")?.length, "the fixture's springs").toBeGreaterThan(0);
+    if (which !== "faults" && which !== "twist" && which !== "train" && which !== "fourbar" && which !== "slot" && which !== "lift" && which !== "lid" && which !== "latch" && which !== "ratchet" && which !== "belt") expect(kinds.get("springs")?.length, "the fixture's springs").toBeGreaterThan(0);
     const p = await Page.make(browser);
     await p.open(id);
     const column = await p.column();
@@ -660,6 +672,61 @@ for (const [w, h] of [
     expect(t2.drawn[0]!.axis, "the tube drawn again").not.toBeNull();
     expect(t2.drawn[0]!.vertices).toBe(t0.drawn[0]!.vertices);
     console.log(`${w} x ${h}: the sleeve's tube ${t0.drawn[0]!.vertices} vertices shown, 0 hidden, ${t2.drawn[0]!.vertices} shown again; its row "${title}"`);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+    await p.close();
+  });
+}
+
+// ---- a belt's row (rung AB.7, 1.18.0) -----------------------------------------
+//
+// A belt's row is a cable's (its peer): in Cables, its detail "belt"
+// beside its peak, its title naming its pulleys and that it has no end;
+// its box hides its drawn line (no rope laid, not picked) and the other
+// belt's is kept; ticked again, drawn as before; its name chooses it.  On
+// the ladder's belt_slip, at 1400 x 900 and 360 x 740, screenshots in both
+// themes.
+for (const [w, h] of [
+  [1400, 900],
+  [360, 740],
+] as const) {
+  test(`a belt's row is a cable's: it says it is a belt, and shows and hides it, ${w} x ${h}`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    await p.page.goto(`${server.url}?run=${encodeURIComponent(ids.belt)}&frame=400`);
+    await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && s.run && (s.error || (s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+    await p.page.waitForTimeout(300);
+    const lay = await p.ev<any>("window.__involve.layout()");
+    if (!lay.panels.bodies) await p.ev(`window.__involve.togglePanel("bodies")`);
+    const scene = JSON.parse(fs.readFileSync(BELT, "utf8"));
+    const cords: { name: string; nodes: { body: string }[] }[] = scene.tendons.cables;
+    // listed in Cables, by name, the count the scene's
+    expect(await p.page.locator("#cableList .component-name").evaluateAll((els) => els.map((e) => e.firstChild?.textContent ?? ""))).toEqual(cords.map((c) => c.name));
+    expect(await p.page.locator("#cableCount").textContent()).toBe(String(cords.length));
+    for (const [j, c] of cords.entries()) {
+      const name = p.page.locator(`#cableList .component-item:nth-child(${j + 1}) .component-name`);
+      expect(await name.locator(".component-kind").textContent(), `${c.name}: the row's detail`).toMatch(/^peak [\d.]+ N, belt$/);
+      expect((await name.getAttribute("title")) ?? "").toContain(`a belt: a closed cord over 2 pulleys, ${c.nodes[0]!.body} and ${c.nodes[1]!.body}, with no end`);
+    }
+    await p.shot(`belt-row-${w}`);
+    const ropes = (): Promise<(object | null)[]> => p.ev("window.__involve.ropes()");
+    const r0 = await ropes();
+    expect(r0.every((r) => r !== null), "both belts drawn").toBe(true);
+    // the slip belt's box hides it, the hold belt kept
+    const row = "#cableList .component-item:nth-child(2)";
+    await p.page.click(`${row} input[type=checkbox]`);
+    const r1 = await ropes();
+    expect(r1[1], "slip not laid while hidden").toBeNull();
+    expect(r1[0], "hold kept").not.toBeNull();
+    expect(await p.ev<boolean>("window.__involve.viewer.cableVisible[1]")).toBe(false);
+    await p.shot(`belt-hidden-${w}`);
+    await p.page.click(`${row} input[type=checkbox]`);
+    const r2 = await ropes();
+    expect(r2[1], "drawn again").not.toBeNull();
+    expect(JSON.stringify(r2[1])).toBe(JSON.stringify(r0[1]));
+    // its name chooses it, as a cable's does; again, it lets go
+    await p.page.click(`${row} .component-name`);
+    expect((await p.ev<any>("window.__involve.selection()")).key).toBe("cable:1");
+    await p.page.click(`${row} .component-name`);
+    expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
     expect(p.errors, p.errors.join("\n")).toEqual([]);
     await p.close();
   });
