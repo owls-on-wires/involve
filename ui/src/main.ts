@@ -2284,7 +2284,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   refreshCableWords();
   const ropeNodes = ropeNodesOf(run, nd);
   // and an event on a twisted segment names it (rung J.7, eventmark.ts)
-  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists, runners: S.runners, couplings: S.couplings.map((c) => c.name), pins: S.pins.map((p) => p.name), jointSprings: S.jointSprings.map((js) => js.name), contacts: S.contacts.map((c) => c.name), laws: S.laws.map((l) => l.name) };
+  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists, runners: S.runners, couplings: S.couplings.map((c) => c.name), pins: S.pins.map((p) => p.name), jointSprings: S.jointSprings.map((js) => js.name), contacts: S.contacts.map((c) => c.name), laws: S.laws.map((l) => l.name), closed: run.cables.map((c) => c.closed === true) };
   const n = run.kind === "trajectory" ? run.time.frames : 0;
   S.axis = n ? new TimeAxis(n, run.time.t, run.time.t0, run.time.t1) : null;
   // the frames' step, which says how many decimals a time needs (units.ts)

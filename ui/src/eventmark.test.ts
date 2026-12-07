@@ -275,3 +275,50 @@ describe("a loop's event (loop_singular, rung W.7)", () => {
     expect(rowParts({ segment: 0 }).some((v) => v.wraps)).toBe(false);
   });
 });
+
+// A belt (rung AB.7, 1.18.0): the ladder's belt_slip, two closed cords of
+// two wraps each, and its one event as its run writes it (`/api/events?
+// cords=1`: the slipping belt's small pulley, node 0, at 0.296 s).
+describe("a belt's events (AB.7)", () => {
+  const wrap = (body: string, body_index: number, r: number): NodeInfo => ({ type: "wrap", body, body_index, point: [0, 0, 0], axis: [0, 1, 0], e1: [1, 0, 0], radius: r, turns: 0 });
+  const BELT: MarkNames = {
+    bodies: ["Frame", "SmallHold", "LargeHold", "SmallSlip", "LargeSlip"],
+    cables: ["hold", "slip"],
+    starts: [0, 7],
+    nodes: [
+      [wrap("SmallHold", 1, 0.01), wrap("LargeHold", 2, 0.025)],
+      [wrap("SmallSlip", 3, 0.01), wrap("LargeSlip", 4, 0.025)],
+    ],
+    closed: [true, true],
+  };
+  const SLIP: RunEvent = { t: 0.296, kind: "route_slip", cable: null, body: "SmallSlip", where: "slip/SmallSlip", values: { node: 0, ratio: 2.29173, bound: 2.29173, slide: 1.19611e-8 }, cord: "slip" };
+  it("route_slip names its pulley: the cord's node, its body not boxed (the arc says where)", () => {
+    expect(eventMark(SLIP, BELT)).toEqual({ body: null, cable: 1, segment: null, node: 0, point: null });
+    expect(markWords(eventMark(SLIP, BELT)!, BELT.bodies, BELT.cables)).toBe("marked in the view: slip, node 0");
+  });
+  it("its dot at the pulley: the wrap's marker point, the polyline's second", () => {
+    const m = eventMark(SLIP, BELT)!;
+    // 7 points a frame: two wraps' three, then the first again
+    expect(markedPoint(m, BELT.nodes[1]!, 7)).toBe(1);
+  });
+  it("its arc on the belt as rope.ts lays it closed: node 0's arc, laid last", () => {
+    const m = eventMark(SLIP, BELT)!;
+    // rope.ts's closed lay: the span 0 to 1, node 1's arc, the closing span,
+    // node 0's arc
+    const places: Place[] = [{ kind: "span", from: 0, to: 1 }, { kind: "wrap", node: 1 }, { kind: "span", from: 1, to: 0 }, { kind: "wrap", node: 0 }];
+    const place = [0, 1, 1, 1, 2, 3, 3, 3];
+    expect(markedSegments(m, place, places, BELT.nodes[1]!)).toEqual([5, 6, 7]);
+  });
+  it("a closed cord's closing segment (node n - 1 back to node 0) is a segment, marked by its span", () => {
+    const over = eventMark({ t: 0, kind: "cable_overload", cable: null, body: null, where: "slip", values: { segment: 1, tension: 9, limit: 5 }, cord: "slip" }, BELT)!;
+    expect(over).toEqual({ body: null, cable: 1, segment: 1, node: null, point: null });
+    const places: Place[] = [{ kind: "span", from: 0, to: 1 }, { kind: "wrap", node: 1 }, { kind: "span", from: 1, to: 0 }, { kind: "wrap", node: 0 }];
+    expect(markedSegments(over, [0, 1, 1, 1, 2, 3, 3, 3], places, BELT.nodes[1]!)).toEqual([4]);
+    // drawn through its points: the polyline's segment from node 1's last
+    // point, the closing one (5 to 6)
+    expect(markedSegments(over, [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5].map((segment): Place => ({ kind: "points", segment })), BELT.nodes[1]!)).toEqual([5]);
+    // past the closing segment: none; an open cord's segment n - 1: none
+    expect(eventMark({ ...SLIP, kind: "cable_overload", values: { segment: 2 } }, BELT)!.segment).toBeNull();
+    expect(eventMark({ ...SLIP, kind: "cable_overload", values: { segment: 1 } }, { ...BELT, closed: [false, false] })!.segment).toBeNull();
+  });
+});

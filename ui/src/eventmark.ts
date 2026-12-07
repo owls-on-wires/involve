@@ -76,6 +76,14 @@ import { jointSpringOfEvent } from "./jointspring";
 import { contactOfEvent } from "./contact";
 import { lawOfEvent } from "./law";
 
+// A belt (rung AB.7, 1.18.0).  A closed cord's segments are as many as
+// its nodes: segment j runs from node j to node j + 1, the last from node
+// n - 1 back to node 0 (PROTOCOL.md, "A belt"), so an event on the closing
+// segment is marked by its span (`MarkNames.closed`).  Its slip at a
+// pulley, `route_slip` (rung AB.4), names the wrap's `node` and its body
+// in `where`: marked as `route_unwrap` is, by the node's arc, the body not
+// boxed, the dot at the wrap's marker point.
+
 // A law (rung Z.7, 1.16.0).  `law_open`, `law_close` and `law_past` (rung
 // Z.5) name the law in `values.law` and its body_b in `where`; the mark is
 // the law's (`law`, its index in law.ts lawsOf's list), its dot drawn at
@@ -169,6 +177,10 @@ export interface MarkNames {
   /** The run's laws' names (rung Z.7), in lawsOf's order; none where the
    *  run has none. */
   laws?: readonly string[];
+  /** Each cord's `closed` (rung AB.7, 1.18.0: a belt, the summary's
+   *  word): a closed cord has a segment a node, its last, n - 1, running
+   *  back to node 0; none where the run has no belt. */
+  closed?: readonly boolean[];
 }
 
 /** A whole number from an event's value, or null. */
@@ -222,7 +234,10 @@ export function eventMark(e: RunEvent, names: MarkNames): EventMark | null {
     const seg = whole(e.values.segment);
     const nd = whole(e.values.node);
     const particle = whole(e.values.particle);
-    if (seg !== null && (nodes === null || seg + 1 < nodes.length)) segment = seg;
+    // a closed cord's segments are as many as its nodes (rung AB.7: the
+    // last closes the loop), an open cord's one fewer
+    const segs = nodes === null ? Infinity : nodes.length - (names.closed?.[cable] === true ? 0 : 1);
+    if (seg !== null && seg < segs) segment = seg;
     else if (nd !== null && nodes !== null && nd < nodes.length) node = nd;
     else if (particle !== null && names.starts[cable] !== null && names.starts[cable] !== undefined && particle >= names.starts[cable]!) point = particle - names.starts[cable]!;
   }
