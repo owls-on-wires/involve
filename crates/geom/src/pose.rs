@@ -337,8 +337,10 @@ impl Frame {
                 Some(a) => unit(a).ok_or_else(|| GeomError("a zero direction".into()))?,
                 None => [0.0; 3],
             },
-            // a ball's and a free body's turn has no axis (rung AC.3)
-            (Joint::Ball | Joint::Free, None) => [0.0; 3],
+            // a ball's and a free body's turn has no axis (rung AC.3): one given is read as
+            // nothing, as the field's doc says (the scene refuses an `axis` on either; rung
+            // AC.4, AC.3's verifier's minor note 3)
+            (Joint::Ball | Joint::Free, _) => [0.0; 3],
             (_, Some(a)) => unit(a).ok_or_else(|| GeomError("a zero direction".into()))?,
             (_, None) => return Err(GeomError("a moving body needs an axis".into())),
         };
