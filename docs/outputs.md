@@ -48,7 +48,9 @@ cords, one after another).
 
 `meta` holds `bodies` (their names, in the arrays' order), `cables` (for
 each cord its `name`, its points' range `start`-`end` in `x` and `tension`,
-and `s`, each point's arc position as laid, m), `mode` (`"tendon"`),
+and `s`, each point's arc position as laid, m; a closed cord, a belt, has
+`closed`: `true` too, and its last point is its first's place at every
+frame, so its points close the loop), `mode` (`"tendon"`),
 `substep` (the step, s), `samples` (0), `scene` (the scene file's path as
 given to `involve run`) and `involve` (the version of the program that
 wrote it).
@@ -65,11 +67,19 @@ quantity, a row a frame, and a `meta` JSON naming the columns.
 | `drive` | F x nq | each prescribed joint's drive force or torque (N, N m), in its coordinate's terms: on a screw the force on its travel (N), the motor's torque times its turn per metre, 2 pi / `pitch` (negative for a left `hand`); the torque itself is trajectory.npz's `motor_torque` |
 | `tension`, `length`, `rest` | F x segments | each cord segment's tension (N), length and rest length (m); `meta.segments` names them (`cord:k`) |
 | `theta` | F x nodes | each node's turn: the angle the cord wraps or bends through there (rad); `meta.nodes` (`cord:k:type:body`) |
-| `s`, `slide` | F x inner nodes | at each via and wrap, the cord's arc position there and how far it has slid from where it was laid (m); `meta.inner_nodes`. A runner is an inner node too: the fabric does not run through it, so its `s` stays where it was laid and its `slide` is 0 (its place is `runner_z`, below) |
+| `s`, `slide` | F x inner nodes | at each via and wrap, the cord's arc position there and how far it has slid from where it was laid (m); `meta.inner_nodes`. A runner is an inner node too: the fabric does not run through it, so its `s` stays where it was laid and its `slide` is 0 (its place is `runner_z`, below). On a belt every node is an inner node, and a pulley's `slide` is how far the belt has slipped over it (0 while it grips, and always 0 at a `teeth` wrap) |
 | `wound` | F x drums | the length wound on each drum (m); `meta.drums` |
 | `stop_gap`, `stop_force` | F x stops | each stop's gap (m) and contact force (N); `meta.stops` |
 | `friction` | F x rows | each joint friction row's force (N, N m); `meta.friction` (`body\|parent`) |
 | `energy` | F x 8 | the energy record (J), `meta.energy` names its columns: `in` (work done by the drives, gravity and the loads), `node` (dissipated by friction at vias and wraps, the slide's drag included; never negative), `damp` (in the cords' damping, with the stored energy a damped cord carries over its nodes), `slide` (at the joints: their friction, and a coupling's mesh loss, `coupling_loss` below), `kinetic`, `elastic`, `start` (kinetic plus elastic at t = 0), and `balance` = in - (kinetic + elastic - start) - dissipated, which a good step keeps near 0 |
+
+A closed cord (`closed: true`, a belt) has as many segments as nodes:
+segment j runs from node j to node j + 1 and the last from the last node
+back to node 0, so `meta.segments` names `cord:0` to `cord:n-1` and
+`meta.inner_nodes` every node from `cord:0`. Its tight and slack sides are
+its segments, their tensions the `tension` columns. A run with one adds
+no array; its meta lists the closed cords' names under `closed`, written
+only when the run has one.
 
 A run with a spring (`tendons.springs[]`) adds two arrays after
 `energy`, and a run without one writes neither (nor `meta.springs`):
@@ -286,7 +296,13 @@ when it holds a comma or a quote).
   cord folded back at a via), `route_run_out` (a segment run out, its
   span to zero length: a tail end drawn up to its via or into its post,
   or an end gone past its node close beside it; the run stops there,
-  exit 1, and the event is its last), `cable_overload` (tension past
+  exit 1, and the event is its last), `route_slip` (a belt slipping on a
+  pulley: a closed cord's node whose last step slid, its tension ratio
+  at the capstan bound; once a spell, judged at the output frames, never
+  on an open cord, nor at a `teeth` wrap or a frictionless one; on the
+  belt and the pulley's body, its values `node`, `ratio` (the larger
+  side's tension over the smaller's), `bound` (e^(mu theta) there) and
+  `slide` (the node's `slide` column, m)), `cable_overload` (tension past
   `break_load / safety_factor`), `joint_past_stop` (a joint past its stop's faces),
   `contact_close` and `contact_open` (a contact's normal force rising above
   zero and falling back to it: once a spell each, judged at the output
@@ -378,6 +394,17 @@ last output frame before it (`model.md`, "Nodes"):
 ```
 time,kind,where,value
 0.457900,route_run_out,slips/Smooth,segment=1 node=1 span=2.05808e-05 length=0.0260635 rest=0.0260307 step_failed=False
+```
+
+A `route_slip` row: two pulleys of 10 and 25 mm radius 80 mm apart under
+a belt at 10 N (mu 0.3), the small one's motor ramped past the belt's
+grip, 2 T0 r (e - 1) / (e + 1) at the small pulley's wrap (the
+`belt_slip` ladder case's `slip` belt): the belt slips on the small
+pulley, the one with the smaller mu theta, its ratio at the bound:
+
+```
+time,kind,where,value
+0.296000,route_slip,slip/SmallSlip,node=0 ratio=2.29173 bound=2.29173 slide=1.19611e-08
 ```
 
 A `twist_slack` row: a sleeve laid 5 turns at a 10 mm radius, untwisted

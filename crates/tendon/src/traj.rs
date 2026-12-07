@@ -193,7 +193,8 @@ impl Solver {
     /// The trajectory's meta (`traj_meta()`), read from the last
     /// evaluation's polylines (the lay's, at the run's start), its keys in
     /// the Python's order: `bodies`, `cables` (each `name`, `start`, `end`,
-    /// `s`), `samples`, `substep`, `scene`, `mode`.
+    /// `s`, and on a closed cord `closed`: true, rung AB.5), `samples`,
+    /// `substep`, `scene`, `mode`.
     #[expect(
         clippy::cast_possible_wrap,
         reason = "counts and indices written into an event or a reply: far below i64::MAX"
@@ -209,12 +210,18 @@ impl Solver {
                 .iter()
                 .map(|&j| Json::Float(c.s_lay[j.min(c.k)]))
                 .collect();
-            cabs.push(Json::Object(vec![
+            let mut cab = vec![
                 ("name".into(), Json::Str(c.name.clone())),
                 ("start".into(), Json::Int(start)),
                 ("end".into(), Json::Int(start + n)),
                 ("s".into(), Json::Array(s)),
-            ]));
+            ];
+            // a closed cord (rung AB.5): `closed`, its points' last the first's place, the loop
+            // closed; an open cord's entry is as it was
+            if c.closed {
+                cab.push(("closed".into(), Json::Bool(true)));
+            }
+            cabs.push(Json::Object(cab));
             start += n;
         }
         vec![

@@ -2701,6 +2701,19 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   reversed, of zero length, or turned round short beside its node). The
   one that ran out is the one near zero: the span, or at a failed step
   the rest length (a drum winding a cord's rest length away).
+- `route_slip` (`cable/body`, the pulley's body): a belt (a closed cord,
+  see "Cords") slipping on a pulley, its node sliding at the capstan
+  bound (see "Friction at a node"), once a spell. Slipping is the node's
+  last step's slide past the held row's resolution, `newton_tol` times
+  its row's scale (its two segments' least rest length over `EA`), so a
+  node that grips raises none. Judged at the output frames, on a closed
+  cord's nodes alone: an open cord's via or wrap that slides is the
+  cord running over it, its `slide` column, and raises none. A `teeth`
+  wrap never slips, and a frictionless node has no grip to lose (its
+  bound is e^0, no ratio at all), so neither is judged. Values: `node`, `ratio` (the larger
+  of its two segments' tensions over the smaller), `bound` (e^(mu
+  theta) there) and `slide` (m, the node's `slide` column: how far the
+  belt has slipped over it since the lay).
 - `route_fold` (`cable/body`): a via that folds the cord. Values:
   `node`, then `in_deg` and `out_deg` (each span's angle from the via's
   normal) or, with no normal, `bend_deg`.
@@ -2857,7 +2870,10 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `law_past_is_one_event_below_stop_past`,
 `a_law_spell_after_the_last_frame_is_the_stopped_runs_event`,
 `a_law_run_writes_its_open_and_close_rows_at_the_step`,
-`a_rough_law_run_writes_law_friction_and_a_close_a_tooth`.
+`a_rough_law_run_writes_law_friction_and_a_close_a_tooth`,
+`route_slip_is_one_event_a_spell_at_the_derived_pulley_and_none_held`,
+`an_open_cords_slipping_capstan_raises_no_route_slip`,
+`a_closed_cord_run_writes_n_segments_and_nodes_and_one_slip_event`.
 
 ## The energy balance
 

@@ -234,6 +234,72 @@ pub fn sleeve_slack_tol(c: &crate::model::Cable, j: usize, ell: f64, newton_tol:
     f64::EPSILON * (s(j) + s(j + 1) + ell.abs()) + place(j) + place(j + 1)
 }
 
+/// One node of a closed cord at a frame (rung AB.5, goal-v1.18.0's item 4;
+/// [`route_slips`]): what the `route_slip` event judges and writes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NodeSlip {
+    /// The cable's index in the model.
+    pub cable: usize,
+    /// The node's index in its route.
+    pub node: usize,
+    /// Whether the node slid over the last committed step: its `ds` past
+    /// the held row's resolution, `newton_tol gam` (m).
+    pub slipping: bool,
+    /// The tension ratio across it, the larger side's over the smaller's
+    /// (inf where the smaller is 0, NaN where both are).
+    pub ratio: f64,
+    /// The capstan law's bound there, `e^(mu theta)` at the frame's turn.
+    pub bound: f64,
+    /// Its `slide` column: its material coordinate less its lay's (m).
+    pub slide: f64,
+}
+
+/// Each judged node of each closed cord at the last committed step (rung
+/// AB.5; the owner's ruling 6 (a): a closed cord's nodes alone, so no open
+/// cord's capstan raises the event), in the model's cable order then each
+/// cord's node order.  A toothed node never slides (its row holds `ds` in
+/// every pass) and a frictionless one has no grip to lose (its bound is 1:
+/// a belt over a smooth idler runs over it for the whole run), so neither
+/// is judged.  The node row holds a stuck node at `ds / gam` within
+/// `newton_tol` (N), `gam = min(L0)` of its two segments over EA (the
+/// row's own scale, `Solver::residual`'s node rows), so a node slipped
+/// when its last step's `|ds|` is past `newton_tol gam`; a sliding node's
+/// is `|P_a - e P_b| h / NODE_DRAG`.
+#[must_use]
+pub fn route_slips(sol: &Solver) -> Vec<NodeSlip> {
+    let md = &sol.model;
+    let ds = sol.last_ds();
+    let mut out = Vec::new();
+    for (ci, c) in md.cables.iter().enumerate() {
+        if !c.closed {
+            continue;
+        }
+        let (Some(sg), Some(gc)) = (sol.last.segs.get(ci), sol.last.geo.get(ci)) else {
+            continue;
+        };
+        for (k, sa, sb, t) in c.inner_nodes() {
+            if c.teeth[k] || c.mu[k] <= 0.0 {
+                continue;
+            }
+            let i = c.sidx[t];
+            let gam = sg.l0[sa].min(sg.l0[sb]) / c.ea;
+            let d = ds.get(i).copied().unwrap_or(0.0);
+            let (pa, pb) = (sg.p[sa], sg.p[sb]);
+            let (hi, lo) = (pa.max(pb), pa.min(pb));
+            let theta = gc.theta[k].max(0.0);
+            out.push(NodeSlip {
+                cable: ci,
+                node: k,
+                slipping: d.abs() > md.newton_tol * gam,
+                ratio: hi / lo,
+                bound: (c.mu[k] * theta).exp(),
+                slide: sol.s[i] - sol.s_lay[i],
+            });
+        }
+    }
+    out
+}
+
 /// Which end of its track runner `ri` stands at (rung K.6): `"z1"` or
 /// `"z0"` within [`runner_end_tol`] of it, else None.  The `runner_end`
 /// event's condition and the friction's split ([`runner_frame`]).
@@ -1193,6 +1259,22 @@ fn reactions_meta(sol: &Solver) -> Vec<(String, Json)> {
     out
 }
 
+/// tendon.npz's meta key of the closed cords (rung AB.5, goal-v1.18.0's
+/// item 4): `closed`, each belt's name, after `couplings` and only on a
+/// run with one, so every other run's meta is as it was; its segments
+/// and nodes are named by `segments` and `nodes` as an open cord's, n of
+/// each.
+fn closed_meta(sol: &Solver) -> Option<(String, Json)> {
+    let closed: Vec<Json> = sol
+        .model
+        .cables
+        .iter()
+        .filter(|c| c.closed)
+        .map(|c| Json::Str(c.name.clone()))
+        .collect();
+    (!closed.is_empty()).then(|| ("closed".to_string(), Json::Array(closed)))
+}
+
 /// tendon.npz's meta (`dict(sol.tendon_meta(), tendon=TENDON_VERSION,
 /// scene=sc.path)`), its keys in the Python's order, then, on a run with a
 /// spring, `springs` (rung E.3), on a run with a twisted segment,
@@ -1200,7 +1282,8 @@ fn reactions_meta(sol: &Solver) -> Vec<(String, Json)> {
 /// on a run with a coupling, `couplings` (rung U.5), and on a run with a
 /// pin, `pins` (rung W.3), and on a run with a slot, `slots` (rung W.4),
 /// and on a run with a screw, `screws`, and on a run with a joint spring,
-/// `joint_springs` (rung X.5).
+/// `joint_springs` (rung X.5); on a run with a closed cord (rung AB.5),
+/// `closed`, the closed cords' names, after `couplings`.
 pub fn tendon_meta(sol: &Solver) -> Json {
     let md = &sol.model;
     let s = |v: String| Json::Str(v);
@@ -1314,6 +1397,7 @@ pub fn tendon_meta(sol: &Solver) -> Json {
     // `pins` and `slots`, each loop's scene `name` and its normals, naming `pin_reaction`'s,
     // `slot_reaction`'s and (the two in turn) `pin_force`'s columns, after `couplings` and each
     // only on a run with one of its kind, so every other run's meta is as it was
+    meta.extend(closed_meta(sol));
     meta.extend(pins_meta(sol));
     meta.extend(joints_meta(sol));
     meta.extend(reactions_meta(sol));

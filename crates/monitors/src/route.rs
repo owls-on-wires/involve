@@ -138,6 +138,9 @@ enum Key {
     /// A law past its gap (rung Z.5, `law_past`), by its index in the
     /// model's laws.
     LawPast(usize),
+    /// A closed cord's node slipping over its pulley (rung AB.5,
+    /// `route_slip`), by its cable and node.
+    Slip(String, usize),
 }
 
 /// The route monitor of one run (`RouteMonitor`).
@@ -633,6 +636,29 @@ impl RouteMonitor {
                     );
                 }
             }
+        }
+        // a belt slipping on its pulley (rung AB.5, goal-v1.18.0's item 4; the owner's ruling 6
+        // (a)): a closed cord's node whose last step slid past its held row's resolution, once a
+        // spell, on the cord and the node's body; a model without a closed cord (every golden
+        // run) makes no key and no event, and an open cord's capstan none
+        for ns in involve_tendon::run::route_slips(sol) {
+            let c = &md.cables[ns.cable];
+            let body = md.bodies[c.nodes[ns.node].body].name.as_str();
+            let detail = vec![
+                ("node", Value::Int(ns.node as i64)),
+                ("ratio", Value::Float(ns.ratio)),
+                ("bound", Value::Float(ns.bound)),
+                ("slide", Value::Float(ns.slide)),
+            ];
+            self.fire(
+                Key::Slip(c.name.clone(), ns.node),
+                ns.slipping,
+                t,
+                "route_slip",
+                Some(&c.name),
+                Some(body),
+                detail,
+            );
         }
         // the runners at their tracks' ends (rung K.6): a model without one (every golden run)
         // makes no key and no event
@@ -2193,5 +2219,142 @@ mod tests {
         assert!(!run.solver.loop_watch.closing, "reset after the call");
         assert_eq!(mon.events.len(), 1, "{:?}", mon.events);
         println!("ratchet_clicks stopped at {t} s: its law_open by the closing call");
+    }
+
+    /// A number of a ladder scene's JSON at `path` (object keys and array
+    /// indices).
+    fn number_at(j: &involve_scene::json::Json, path: &[&str]) -> f64 {
+        use involve_scene::json::Json;
+        let mut at = j;
+        for k in path {
+            at = match at {
+                Json::Array(a) => &a[k.parse::<usize>().unwrap()],
+                _ => at.get(k).unwrap(),
+            };
+        }
+        at.as_f64().unwrap()
+    }
+
+    /// Rung AB.5's `route_slip` (goal-v1.18.0's item 4; the owner's ruling
+    /// 6 (a)): `belt_slip`'s two belts, each two pulleys on fixed centres
+    /// at `pretension` T0, Small's motor ramped to a duty under (`hold`) and
+    /// over (`slip`) the capstan limit at rest.  The pulley that slips is
+    /// the one with the smaller mu theta (AB.0-derive section 6): Small,
+    /// theta = pi - 2 asin((r2 - r1) / C) from the scene's radii and
+    /// centres.  `slip` raises exactly one event, a spell, on `slip` and
+    /// Small's body, node 0, its `bound` e^(mu theta) of that theta, its
+    /// `ratio` at it or past it, its `slide` the node's slide that frame;
+    /// at its first frame the node's `slide` has moved and at the frame
+    /// before it has not.  It comes no earlier than the derived onset,
+    /// the time the ramp's stall torque reaches 2 T0 r1 (e - 1) / (e + 1)
+    /// (a motor turning gives less than its stall torque, so the onset is
+    /// at or after it).  `hold` raises none.
+    #[test]
+    fn route_slip_is_one_event_a_spell_at_the_derived_pulley_and_none_held() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/ladders/belt_slip/scene.json");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let doc = involve_scene::json::loads(&text).unwrap();
+        let num = |at: &[&str]| number_at(&doc, at);
+        let (r1, r2) = (
+            num(&["tendons", "cables", "1", "nodes", "0", "radius"]),
+            num(&["tendons", "cables", "1", "nodes", "1", "radius"]),
+        );
+        let c = num(&["bodies", "4", "position", "0"]) - num(&["bodies", "3", "position", "0"]);
+        let mu = num(&["friction", "0", "2"]);
+        let t0 = num(&["tendons", "cables", "1", "pretension"]);
+        let th1 = std::f64::consts::PI - 2.0 * ((r2 - r1) / c).asin();
+        let th2 = std::f64::consts::PI + 2.0 * ((r2 - r1) / c).asin();
+        assert!(mu * th1 < mu * th2, "Small has the smaller grip");
+        let ex = (mu * th1).exp();
+        let tau = 2.0 * t0 * r1 * (ex - 1.0) / (ex + 1.0);
+        let stall = num(&["drives", "2", "stall_torque"]);
+        let (t_ramp, u1) = (
+            num(&["drives", "2", "duty", "1", "0"]),
+            num(&["drives", "2", "duty", "1", "1"]),
+        );
+        let onset = t_ramp * tau / (stall * u1);
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        let mut mon = RouteMonitor::new(&sc).unwrap();
+        // (t, the slip cord's node 0's slide, the smaller of its two segments' tensions)
+        let mut frames: Vec<(f64, f64, f64)> = Vec::new();
+        let run = involve_tendon::run::run_with(&sc, None, None, &mut |sol, last| {
+            mon.check(sol, 0.0, last);
+            let i = sol.model.cables[1].sidx[0];
+            let p = &sol.last.segs[1].p;
+            frames.push((sol.t, sol.s[i] - sol.s_lay[i], p[0].min(p[1])));
+        })
+        .unwrap();
+        assert!(run.error.is_none(), "{:?}", run.error);
+        let ev: Vec<&Event> = mon
+            .events
+            .iter()
+            .filter(|e| e.monitor == "route_slip")
+            .collect();
+        assert_eq!(ev.len(), 1, "one spell, on the slip belt alone: {ev:?}");
+        let e = ev[0];
+        println!(
+            "{} {} {}; the derived onset {onset:.6} s, bound e^(mu theta) {ex:.10}",
+            e.t,
+            e.place(),
+            e.values()
+        );
+        assert_eq!(e.place(), "slip/SmallSlip");
+        assert_eq!(e.get("node"), Some(&Value::Int(0)));
+        let f = |k: &str| e.get(k).and_then(Value::as_f64).unwrap();
+        assert!(
+            (f("bound") - ex).abs() <= 1e-12 * ex,
+            "{} against {ex}",
+            f("bound")
+        );
+        assert!(e.t >= onset, "{} before the derived onset {onset}", e.t);
+        let at = frames
+            .iter()
+            .position(|fr| fr.0.to_bits() == e.t.to_bits())
+            .unwrap();
+        // at the bound: the sliding row holds P_a - e P_b = drag ds to the solve's residual,
+        // newton_tol (N), so the ratio is under e by at most newton_tol / T_low
+        let under = run.solver.model.newton_tol / frames[at].2;
+        println!(
+            "ratio - bound = {:e}, within newton_tol / T_low = {under:e}",
+            f("ratio") - f("bound")
+        );
+        assert!(
+            f("ratio") >= f("bound") - under,
+            "{} {}",
+            f("ratio"),
+            f("bound")
+        );
+        assert_eq!(f("slide").to_bits(), frames[at].1.to_bits());
+        assert!(frames[at].1 > frames[at - 1].1, "it slid into the frame");
+        assert_eq!(
+            frames[at - 1].1.to_bits(),
+            frames[0].1.to_bits(),
+            "and not before"
+        );
+    }
+
+    /// Rung AB.5, the owner's ruling 6 (a): `route_slip` is a closed cord's
+    /// alone.  `capstan_slip`'s open cord runs over its post's wrap (its
+    /// node's `slide` moves) and raises no `route_slip`.
+    #[test]
+    fn an_open_cords_slipping_capstan_raises_no_route_slip() {
+        let sc = ladder("capstan_slip", |t| t);
+        let mut mon = RouteMonitor::new(&sc).unwrap();
+        let mut slid = 0.0f64;
+        let run = involve_tendon::run::run_with(&sc, None, None, &mut |sol, last| {
+            mon.check(sol, 0.0, last);
+            let i = sol.model.cables[0].sidx[0];
+            slid = slid.max((sol.s[i] - sol.s_lay[i]).abs());
+        })
+        .unwrap();
+        assert!(run.error.is_none(), "{:?}", run.error);
+        println!("capstan_slip's node slid {slid:e} m");
+        assert!(slid > 1e-4, "the cord runs over the post: {slid:e} m");
+        assert!(
+            mon.events.iter().all(|e| e.monitor != "route_slip"),
+            "{:?}",
+            mon.events
+        );
     }
 }

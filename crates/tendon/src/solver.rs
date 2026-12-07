@@ -2053,6 +2053,15 @@ impl Solver {
         self.last.ck.iter().map(|c| c.gap.p).collect()
     }
 
+    /// Each inner node's material coordinate's change over the last
+    /// committed step (m, `sidx`'s order; rung AB.5): zero before the
+    /// first step.  The `route_slip` event's input
+    /// ([`crate::run::route_slips`]).
+    #[must_use]
+    pub fn last_ds(&self) -> &[f64] {
+        &self.ds
+    }
+
     /// Each contact's gap at the last committed pose (m; rung Y.3), as its
     /// column reads it ([`ContactEval::column`]).
     #[must_use]

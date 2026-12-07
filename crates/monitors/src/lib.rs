@@ -3,7 +3,8 @@
 //! `route_unwrap`, `route_fold`, `cable_overload`, `joint_past_stop`, and
 //! since rung S.3 `motor_stall` and `motor_current`, and since rung Y.6 a
 //! contact's `contact_close`, `contact_open` and `contact_past`, and
-//! since rung Z.5 a law's `law_open`, `law_close` and `law_past`), as
+//! since rung Z.5 a law's `law_open`, `law_close` and `law_past`, and
+//! since rung AB.5 a closed cord's `route_slip`), as
 //! the Python engine's `involve/check.py` and the tendon mode's `RouteMonitor`
 //! define them; each finding an event with a time, a kind, where and its
 //! values.

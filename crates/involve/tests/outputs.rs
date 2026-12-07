@@ -2513,3 +2513,177 @@ fn a_chained_run_writes_its_joints_reactions_named_by_the_meta() {
     );
     let _ = std::fs::remove_dir_all(&out);
 }
+
+// ---- rung AB.5 (1.18.0's item 4): a closed cord's outputs and its slip event ----
+
+/// A meta's string list under `k`, or None where the meta has no `k`.
+fn meta_names(meta: &Json, k: &str) -> Option<Vec<String>> {
+    match meta.get(k)? {
+        Json::Array(a) => Some(a.iter().map(|x| x.as_str().unwrap().to_string()).collect()),
+        other => panic!("meta.{k}: {other:?}"),
+    }
+}
+
+/// Rung AB.5 (goal-v1.18.0's item 4), through the binary on `belt_slip`
+/// (two belts, `hold` and `slip`, each two wraps on fixed centres at
+/// `pretension` T0, Small's motor ramped under and over the capstan limit):
+///
+/// - tendon.npz writes the fifteen `FIELDS` alone, a closed cord's n
+///   segments' `tension`, `length`, `rest` and n nodes' `theta`, `s`,
+///   `slide`, named by `meta.segments` (`cord:j`, j < n), `meta.nodes` and
+///   `meta.inner_nodes` (every node from 0), and `meta.closed` naming both
+///   belts; each belt's two sides are its two segments, and on fixed
+///   centres with equal spans their tensions sum to 2 T0 at every frame
+///   (AB.0-derive section 6, `sum L0_j T_j = T0 L`) to the stretch's
+///   share of the step's resolution;
+/// - trajectory.npz's meta marks each belt `closed`, and its points close
+///   the loop: a belt's last point is its first's place at every frame;
+/// - events.csv holds one `route_slip` row, the slip belt's, at Small, and
+///   the row `docs/outputs.md` shows is this run's to the byte; summary.md
+///   counts it; `hold` slides 0 m and `slip` its event's slide and more;
+/// - an open cord's run (`capstan_slip`, its cord running over its post)
+///   has no `closed` in either meta and no `route_slip`.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    clippy::similar_names,
+    reason = "one reading of one run's three files, then the open run's, in the arrays' own \
+              names and the laws' symbols"
+)]
+fn a_closed_cord_run_writes_n_segments_and_nodes_and_one_slip_event() {
+    let root = involve_testkit::repo_root();
+    let scene = root.join("tests/ladders/belt_slip/scene.json");
+    let out = scratch("belt-slip");
+    run_unchecked(&scene, &out);
+    let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+    let t0 = number_at(&sc, &["tendons", "cables", "0", "pretension"]);
+    let src = std::fs::read_to_string(root.join("crates/output/src/tendon.rs")).unwrap();
+    let (fields, _) = output_list(&src, "FIELDS");
+    let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+    let mut files = z.files();
+    files.retain(|f| f != "meta");
+    assert_eq!(files, fields, "a belt adds no array");
+    let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let names = |k: &str| meta_names(&meta, k).unwrap();
+    assert_eq!(names("closed"), ["hold", "slip"]);
+    assert_eq!(names("segments"), ["hold:0", "hold:1", "slip:0", "slip:1"]);
+    assert_eq!(
+        names("nodes"),
+        [
+            "hold:0:wrap:SmallHold",
+            "hold:1:wrap:LargeHold",
+            "slip:0:wrap:SmallSlip",
+            "slip:1:wrap:LargeSlip"
+        ]
+    );
+    assert_eq!(
+        names("inner_nodes"),
+        ["hold:0", "hold:1", "slip:0", "slip:1"]
+    );
+    let (_, t) = npz_col(&mut z, "t");
+    let nf = t.len();
+    for k in ["tension", "length", "rest", "theta", "s", "slide"] {
+        let (shape, v) = npz_col(&mut z, k);
+        assert_eq!(shape, [nf, 4], "{k}");
+        assert!(v.iter().all(|x| x.is_finite()), "{k}");
+    }
+    let (_, tension) = npz_col(&mut z, "tension");
+    let (_, slide) = npz_col(&mut z, "slide");
+    // the two sides: T1 + T2 = 2 T0 on fixed centres while the two segments' rest lengths are
+    // equal, both taut: the held belt at every frame, the slip belt until it slides (its rest
+    // lengths then part, and the relation is the weighted sum L0_j T_j = T0 L)
+    let (_, rest) = npz_col(&mut z, "rest");
+    let equal = |f: usize, j: usize| rest[4 * f + j].to_bits() == rest[4 * f + j + 1].to_bits();
+    let side = |f: usize, j: usize| (tension[4 * f + j] + tension[4 * f + j + 1] - 2.0 * t0).abs();
+    let held = (0..nf).map(|f| side(f, 0)).fold(0.0f64, f64::max);
+    let before: Vec<usize> = (0..nf).take_while(|&f| equal(f, 2)).collect();
+    let slip = before.iter().map(|&f| side(f, 2)).fold(0.0f64, f64::max);
+    println!(
+        "T1 + T2 - 2 T0: hold's worst {held:e} N over {nf} frames, slip's {slip:e} N over the {} \
+         frames before it slides",
+        before.len()
+    );
+    assert!(
+        (0..nf).all(|f| equal(f, 0)),
+        "the held belt's rest lengths stay equal"
+    );
+    // the solve's resolution: each tension to newton_tol-sized residuals, far under a
+    // billionth of 2 T0
+    assert!(held <= 1e-9 * t0 && slip <= 1e-9 * t0, "{held:e} {slip:e}");
+    assert!(
+        before.len() > nf / 4 && before.len() < nf,
+        "the slip belt slides mid-run"
+    );
+    let last = |j: usize| slide[4 * (nf - 1) + j];
+    println!(
+        "slide at the end: hold {:e} {:e} m, slip {:e} {:e} m",
+        last(0),
+        last(1),
+        last(2),
+        last(3)
+    );
+    assert!(last(0).abs() < 1e-9 && last(1).abs() < 1e-9 && last(3).abs() < 1e-9);
+    assert!(last(2) > 1e-4, "Small slips under the slip belt");
+    // trajectory.npz: each belt `closed`, its points closing the loop
+    let mut tr = involve_viewer::npz::Npz::open(&out.join("trajectory.npz")).unwrap();
+    let tmeta = loads(&tr.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let Some(Json::Array(cables)) = tmeta.get("cables") else {
+        panic!("{tmeta:?}")
+    };
+    let (xs, x) = npz_col(&mut tr, "x");
+    let np = xs[1];
+    for c in cables {
+        assert_eq!(c.get("closed"), Some(&Json::Bool(true)), "{c:?}");
+        let index = |k: &str| match c.get(k) {
+            Some(Json::Int(i)) => usize::try_from(*i).unwrap(),
+            other => panic!("{k}: {other:?}"),
+        };
+        let (a, b) = (index("start"), index("end"));
+        for f in 0..nf {
+            let p = |i: usize| &x[3 * (np * f + i)..3 * (np * f + i) + 3];
+            assert_eq!(p(a), p(b - 1), "frame {f}: {c:?} closes");
+        }
+    }
+    // events.csv: one route_slip, the slip belt's, at Small
+    let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    let rows: Vec<&str> = events
+        .lines()
+        .filter(|l| l.split(',').nth(1) == Some("route_slip"))
+        .collect();
+    assert_eq!(rows.len(), 1, "{events}");
+    let row = rows[0];
+    println!("{row}");
+    assert!(
+        row.contains(",route_slip,slip/SmallSlip,node=0 ratio="),
+        "{row}"
+    );
+    let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+    assert!(
+        summary.contains("route_slip x 1") && summary.contains("\n## route_slip\n"),
+        "{summary}"
+    );
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    assert!(
+        docs.contains(&format!("\n{row}\n")),
+        "docs/outputs.md's route_slip row is not this run's: {row}"
+    );
+    let _ = std::fs::remove_dir_all(&out);
+    // an open cord slipping over its post: no `closed`, no route_slip
+    let open = scratch("capstan-slip");
+    run_unchecked(&root.join("tests/ladders/capstan_slip/scene.json"), &open);
+    let mut z = involve_viewer::npz::Npz::open(&open.join("tendon.npz")).unwrap();
+    let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+    assert_eq!(meta_names(&meta, "closed"), None);
+    let (_, slide) = npz_col(&mut z, "slide");
+    assert!(slide.iter().any(|s| s.abs() > 1e-4), "the open cord runs");
+    let mut tr = involve_viewer::npz::Npz::open(&open.join("trajectory.npz")).unwrap();
+    let tmeta = loads(&tr.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let Some(Json::Array(cables)) = tmeta.get("cables") else {
+        panic!("{tmeta:?}")
+    };
+    assert!(cables.iter().all(|c| c.get("closed").is_none()));
+    let events = std::fs::read_to_string(open.join("events.csv")).unwrap();
+    assert!(!events.contains("route_slip"), "{events}");
+    let _ = std::fs::remove_dir_all(&open);
+}
