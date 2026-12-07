@@ -2389,3 +2389,89 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
         );
     }
 }
+
+/// Rung AB.8 (1.18.0): the belt on the page.  "Cords" has the closed cord
+/// (its route's segments, what is refused, the circle of `s`, the lay, no
+/// creep stated as a limit, what a slip can slide); "Nodes", under
+/// "Friction at a node", the belt's slip (the held wrap's torque on its
+/// pulley, the tight and slack sides at fixed centres and with a
+/// tensioner, `route_slip`) and the toothed wrap.  Each names, in its
+/// Proved-by, the ladder's belt cases (every `tests/ladders/belt_*`, read
+/// from the folder), AB.4's unit tests of the step and
+/// `docs/examples/20-belt`.
+#[test]
+fn the_belts_sections_state_their_rules_and_name_their_proofs() {
+    let page = page();
+    let text = prose(&page);
+    let said = [
+        (
+            "Cords",
+            vec![
+                "**A closed cord: a belt** (since 1.18.0).",
+                "A closed route of n nodes has n segments",
+                "the last from the last node back to the first",
+                "Every node is an inner node",
+                "`\"slack\": 0`",
+                "a twisted belt, crossing itself, is refused by name (65)",
+                "**The circle of `s`.**",
+                "the segments' rest lengths sum to L whatever the nodes' places are",
+                "**The lay.**",
+                "**No creep.**",
+                "The model has none of it",
+                "**What a slip can slide.**",
+            ],
+        ),
+        (
+            "Nodes",
+            vec![
+                "**A belt's slip** (since 1.18.0).",
+                "a held wrap gives its hinge `(T_out - T_in) r`",
+                "`2 T0 (e - 1) / (e + 1)`",
+                "`T_slack (e - 1)`",
+                "raises `route_slip` there, once a spell",
+                "An open cord's node that slides is the cord running over it and raises none",
+                "**A toothed wrap.**",
+                "the belt never slips there and no `route_slip` is raised",
+                "a toothed wrap holds past any ratio",
+            ],
+        ),
+    ];
+    let mut proofs: Vec<String> = [
+        "`every_ladder_case_holds`",
+        // rung AB.4: the step's closed cord
+        "`a_closed_cords_jacobian_blocks_are_their_rows_central_difference`",
+        "`a_frictionless_belts_gauge_is_conditioned_by_the_node_drag`",
+        "`a_held_wrap_on_a_hinge_gives_its_joint_the_tension_difference_times_r`",
+        "`a_toothed_wrap_holds_past_its_capstan_limit`",
+        "`a_belt_slipping_a_segments_length_runs_out_by_name`",
+        // rung AB.8: the example
+        "`docs/examples/20-belt/claims.json`",
+    ]
+    .map(String::from)
+    .to_vec();
+    let mut belts: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.starts_with("belt_"))
+        .map(|n| format!("`tests/ladders/{n}`"))
+        .collect();
+    belts.sort();
+    assert_eq!(belts.len(), 3, "the belt's three ladder cases: {belts:?}");
+    proofs.extend(belts);
+    for (title, words) in &said {
+        let flat = section(text, title);
+        for w in words {
+            assert!(
+                flat.contains(w),
+                "docs/model.md's {title:?} does not say {w:?}"
+            );
+        }
+        let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
+        for p in &proofs {
+            assert!(
+                proved.contains(p.as_str()),
+                "docs/model.md's {title:?} does not name {p} among its proofs"
+            );
+        }
+    }
+}

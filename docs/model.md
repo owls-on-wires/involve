@@ -275,6 +275,54 @@ made from its length there.
   The cord carries nothing until its ends have moved s farther apart.
 - `pretension` and `slack` together are refused (65).
 
+**A closed cord: a belt** (since 1.18.0). A cord with `closed` true has
+no ends: its route's last node joins its first. A closed route of n
+nodes has n segments: each runs from its node to the next, and the
+last from the last node back to the first. Every node is
+an inner node, so each is a `via` or a `wrap` (an `end`, a `drum`, a
+runner or a twist is refused (65)), there are at least two, and the
+cord gives a `pretension` or a `slack`: a belt has no end to take up its
+length, so it is laid at a tension or a length on purpose (`"slack": 0`
+lays it at its route's length, carrying nothing). Its wraps turn about
+parallel axes and its spans do not cross where the route is laid: a
+twisted belt, crossing itself, is refused by name (65).
+
+- **The circle of `s`.** Each node's place `s` is the rest length of
+  belt from the first node's place to it, round the route, and the
+  whole rest length L closes the circle: a segment's rest length is the
+  next node's `s` less its own node's, and the last segment's is the
+  first node's `s` plus L less the last node's, so the segments' rest
+  lengths sum to L whatever the nodes' places are. Every node's `s` is
+  solved, the first node's too: moving all of them together moves no tension
+  (it is the belt running round its pulleys), and any node that holds
+  fixes it. On a belt whose every node is frictionless none holds, and
+  the slide's drag (`solver.node_drag` (1e-7) N s/m) alone fixes it.
+- **The lay.** The closed path is laid at the starting pose as an open
+  route is, segment by segment, the closing segment included; a
+  `pretension` (one number, or one for each of the n segments) and a
+  `slack` (shared over all n in proportion to their lengths) make the
+  rest lengths from it as above. L is their sum.
+- **No creep.** A wrap's place is a point of its pulley (its marker,
+  "Nodes"), so a node that holds turns with its pulley, and with every
+  node held and the spans' tensions steady a pulley of radius r2 driven
+  by one of radius r1 turns at r1 / r2 of its speed, exactly. A real
+  elastic belt creeps: it leaves the driver stretched as the tight side
+  is and arrives as the slack side is, so the driven pulley lags by
+  about the tension difference over `EA`, a fraction of a percent on a
+  printed drive. The model has none of it: the ratio moves only while
+  the spans' stretch changes (the length a span gains as its tension
+  rises), and returns to r1 / r2 when they are steady.
+- **What a slip can slide.** A belt slipping on a pulley slides over
+  that wrap's marker, which turns with the pulley; the segment ahead of
+  it gives up the length the pulley turns under the belt, so a belt can
+  slip in all about its shorter segment's rest length over a run. Past
+  that the segment runs out and the run stops with its event, by name
+  ("A segment that runs out").
+
+A belt is drawn, listed, plotted and exported as a cord is, its route
+closed and with no end markers; its tight and slack sides are its
+segments, their tensions the `tension` columns (`outputs.md`).
+
 The tension law, for each segment of length L and rest length L0, strain
 e = L / L0 - 1:
 
@@ -409,7 +457,18 @@ for a moment), `docs/examples/9-counterweight/claims.json` (a damped
 cord caught after a slack moment, settled; undamped, ringing),
 `t_1_hang_down` (full tier), `t_1_capstan_180_0_3` (full
 tier), `faults_events_and_summary_equal_the_reference` (the
-overload).
+overload); the closed cord: `every_ladder_case_holds` on
+`tests/ladders/belt_ratio` (the speed ratio r1 / r2 and the ringing as
+the belt takes up its pulley, converging with the step),
+`tests/ladders/belt_slip` and `tests/ladders/belt_tensioner`,
+`a_closed_cords_jacobian_blocks_are_their_rows_central_difference`
+(the circle of `s`: the first node's segments the last and the first),
+`a_frictionless_belts_gauge_is_conditioned_by_the_node_drag`,
+`a_held_wrap_on_a_hinge_gives_its_joint_the_tension_difference_times_r`,
+`a_toothed_wrap_holds_past_its_capstan_limit`,
+`a_belt_slipping_a_segments_length_runs_out_by_name` (what a slip can
+slide), `docs/examples/20-belt/claims.json` (a turntable's speed ratio,
+r1 / r2 to a millionth).
 
 ## Nodes
 
@@ -668,13 +727,68 @@ k (the tail's T2 = m (g + a2), the load's M g - e T2 = M k a2), both
 are the run's to a few parts in a million (`building-scenes.md`, its
 third step).
 
+**A belt's slip** (since 1.18.0). On a closed cord ("Cords") every node
+holds the same law, the first node between the last segment and the
+first. A
+wrap on a hinged body that holds is a point of its pulley: the belt
+turns the pulley with it, and the pulley takes the tension difference
+across it times its radius as a torque on its joint (a held wrap gives
+its hinge `(T_out - T_in) r`). Where the ratio of the two sides' tensions
+reaches e^(mu theta) the node slides at the bound: the belt slips, the
+pulley turning under it. That is the open cord's law, and the step
+solves the tight side's and the slack side's tensions together with the
+bodies. Since a belt has no end, its tensions are set by how it is
+laid and held:
+
+- on fixed centres the closed path's length holds the sum of the
+  segments' rest lengths times their tensions where it was laid, so as
+  the tight side rises the slack side falls; two pulleys laid at one
+  `pretension` T0 slip at a difference of `2 T0 (e - 1) / (e + 1)`, the
+  belt-drive texts' rule for the initial tension, exactly where the
+  tight side is half the belt's rest length and nearly elsewhere;
+- a tensioner, a free pulley on a `slide` pulled out by a spring or a
+  load, holds the side it is on at its pull over the belt's length per
+  metre of its travel (half its pull where its two spans run along its
+  slide): on the slack side, that side stays where the tensioner holds
+  it whatever the load, and the belt grips its pulley up to
+  `T_slack (e - 1)`; a spring's rate relaxes it a little as the belt stretches.
+
+The pulley that slips first is the one with the smaller mu theta of the
+two that carry the drive (a free idler carries none). The design check
+judges the motor's torque against that grip at rest ("The design
+check", `belt`); in a run a belt slipping on a pulley raises
+`route_slip` there, once a spell ("The events"), and its node's `slide`
+column is how far the belt has slipped over it since the lay. An open
+cord's node that slides is the cord running over it and raises none. The
+work a slip does against the bound is booked as `node`, as an open
+cord's.
+
+**A toothed wrap.** A `wrap` with `teeth` true is a timing belt's
+toothed pulley: its node holds whatever the tensions either side, a
+held node's row in every pass, so the belt never slips there and no
+`route_slip` is raised; the design check leaves it out when it looks
+for the binding pulley. Teeth are allowed on any wrap, open cords' too.
+A tooth's own load and a skip over the teeth are not modelled: a toothed
+wrap holds past any ratio.
+
 Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 `a_stiff_damped_cord_at_a_fine_step_runs`,
 `a_wraps_side_and_a_nodes_ref_are_as_the_page_says`,
 `a_wrap_comes_off_with_its_turns_unwound`,
 `a_wrap_come_off_carries_the_tension_through`,
 `docs/examples/3-capstan/claims.json`, `docs/examples/5-drum/claims.json`,
-`docs/examples/8-mesh/claims.json`, `t_1_capstan_120_0_1` (full tier),
+`docs/examples/8-mesh/claims.json`; the belt's slip and the toothed
+wrap: `every_ladder_case_holds` on `tests/ladders/belt_slip` (the
+torque at which a belt slips on its smaller pulley, run under and over
+it), `tests/ladders/belt_tensioner` (the same, its slack side held by a
+loaded idler) and `tests/ladders/belt_ratio`,
+`a_held_wrap_on_a_hinge_gives_its_joint_the_tension_difference_times_r`,
+`a_toothed_wrap_holds_past_its_capstan_limit`,
+`a_closed_cords_jacobian_blocks_are_their_rows_central_difference`,
+`a_frictionless_belts_gauge_is_conditioned_by_the_node_drag`,
+`a_belt_slipping_a_segments_length_runs_out_by_name`,
+`docs/examples/20-belt/claims.json` (a turntable's belt slipping under
+a rising load, at its tensioner's grip); `t_1_capstan_120_0_1` (full tier),
 `t_1_capstan_540_0_3` (full tier), `t_1_tackle_mu0` (full tier),
 `t_1_tackle_mu0_2` (full tier), `t_1_drum_p0` (full tier),
 `t_1_drum_p1_2mm` (full tier), `t_2_windings` (full tier), `t_2_pin`
