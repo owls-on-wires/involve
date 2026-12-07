@@ -385,6 +385,167 @@ pub fn np_linspace(start: f64, stop: f64, num: usize) -> Vec<f64> {
     y
 }
 
+// The rotations of a ball's and a free body's turn (rung AC.3, 1.19.0's item 1; AC.0-derive
+// section 5): the rotation vector's exponential and logarithm and the left Jacobian of the
+// exponential.  The quaternion is the arithmetic's carrier inside these alone; a coordinate is
+// the rotation vector, so a body's q is as long as its v.
+
+/// The rotation vector's unit quaternion (x, y, z, w): `(phi sin(th / 2) / th, cos(th / 2))`,
+/// th = |phi| (rung AC.3).  `sin(th / 2) / th` is accurate to an ulp or two at every th > 0
+/// (nothing cancels); th = 0 is its limit, the identity.
+#[must_use]
+pub fn exp_quat(phi: V3) -> [f64; 4] {
+    let th = norm(phi);
+    if th == 0.0 {
+        return [0.0, 0.0, 0.0, 1.0];
+    }
+    let s = (0.5 * th).sin() / th;
+    [phi[0] * s, phi[1] * s, phi[2] * s, (0.5 * th).cos()]
+}
+
+/// `exp(phi)`: the rotation by |phi| about `phi / |phi|` (rung AC.3), the identity at zero;
+/// `I + (sin th / th) [phi]x + ((1 - cos th) / th^2) [phi]x^2`, computed through
+/// [`exp_quat`] and the pose's quaternion matrix.
+#[must_use]
+pub fn exp(phi: V3) -> M3 {
+    crate::pose::quat_mat(exp_quat(phi))
+}
+
+/// The rotation vector of the unit quaternion (x, y, z, w) (rung AC.3): its sign taken with
+/// w >= 0, then `2 atan2(|v|, w) v / |v|`, so `|phi| <= pi`; at w = 0 the branch is |phi| = pi
+/// with v's sign.  Zero at v = 0.
+#[must_use]
+pub fn log_quat(u: [f64; 4]) -> V3 {
+    let u = if u[3] < 0.0 {
+        [-u[0], -u[1], -u[2], -u[3]]
+    } else {
+        u
+    };
+    let v = [u[0], u[1], u[2]];
+    let n = norm(v);
+    if n == 0.0 {
+        return [0.0; 3];
+    }
+    scale(2.0 * n.atan2(u[3]) / n, v)
+}
+
+/// The unit quaternion (x, y, z, w) of the rotation matrix r (rung AC.3), by Shepperd's choice:
+/// the largest of the trace and the three diagonal elements decides which component is taken
+/// from a square root, so the root is never of a small number and the other three come from
+/// the off-diagonal sums divided by it.
+#[must_use]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the method it implements (a quaternion's components as its formulas name them)"
+)]
+pub fn mat_quat(r: &M3) -> [f64; 4] {
+    let tr = r[0][0] + r[1][1] + r[2][2];
+    let q = if tr >= r[0][0] && tr >= r[1][1] && tr >= r[2][2] {
+        let w = 0.5 * (1.0 + tr).sqrt();
+        let f = 0.25 / w;
+        [
+            (r[2][1] - r[1][2]) * f,
+            (r[0][2] - r[2][0]) * f,
+            (r[1][0] - r[0][1]) * f,
+            w,
+        ]
+    } else if r[0][0] >= r[1][1] && r[0][0] >= r[2][2] {
+        let x = 0.5 * (1.0 + r[0][0] - r[1][1] - r[2][2]).sqrt();
+        let f = 0.25 / x;
+        [
+            x,
+            (r[0][1] + r[1][0]) * f,
+            (r[0][2] + r[2][0]) * f,
+            (r[2][1] - r[1][2]) * f,
+        ]
+    } else if r[1][1] >= r[2][2] {
+        let y = 0.5 * (1.0 - r[0][0] + r[1][1] - r[2][2]).sqrt();
+        let f = 0.25 / y;
+        [
+            (r[0][1] + r[1][0]) * f,
+            y,
+            (r[1][2] + r[2][1]) * f,
+            (r[0][2] - r[2][0]) * f,
+        ]
+    } else {
+        let z = 0.5 * (1.0 - r[0][0] - r[1][1] + r[2][2]).sqrt();
+        let f = 0.25 / z;
+        [
+            (r[0][2] + r[2][0]) * f,
+            (r[1][2] + r[2][1]) * f,
+            z,
+            (r[1][0] - r[0][1]) * f,
+        ]
+    };
+    let [x, y, z, w] = q;
+    let n = (x * x + y * y + z * z + w * w).sqrt();
+    [x / n, y / n, z / n, w / n]
+}
+
+/// `log(r)`: the rotation vector of the rotation matrix r, `|phi| <= pi` (rung AC.3):
+/// [`log_quat`] of [`mat_quat`].  `log(exp(phi)) = phi` for |phi| < pi.
+#[must_use]
+pub fn log(r: &M3) -> V3 {
+    log_quat(mat_quat(r))
+}
+
+/// The cross-product matrix `[a]x`, `[a]x b = a x b`.
+#[must_use]
+pub fn skew(a: V3) -> M3 {
+    [[0.0, -a[2], a[1]], [a[2], 0.0, -a[0]], [-a[1], a[0], 0.0]]
+}
+
+/// Below this angle (rad) `(th - sin th) / th^3` is summed as its Taylor series (rung AC.3):
+/// the direct formula's subtraction loses `~ 6 eps / th^2` of its value relative, a few ulps
+/// from here up, and the series' terms fall by at least `th^2 / 20` each below it.
+pub const JL_SERIES_BELOW: f64 = 1.0;
+
+/// `(th - sin th) / th^3`: `sum_k (-1)^k th^(2k) / (2k + 3)!` below [`JL_SERIES_BELOW`],
+/// summed until a term is under an ulp of the sum, the direct formula above.
+fn jl_b(th: f64) -> f64 {
+    if th >= JL_SERIES_BELOW {
+        return (th - th.sin()) / (th * th * th);
+    }
+    let t2 = th * th;
+    let mut term: f64 = 1.0 / 6.0;
+    let mut sum = term;
+    let mut k: f64 = 3.0;
+    while term.abs() > f64::EPSILON * sum.abs() {
+        // the next term: the last times -th^2 / ((k + 1)(k + 2)), k the last term's factorial
+        // index (3, 5, 7, ...)
+        term *= -t2 / ((k + 1.0) * (k + 2.0));
+        k += 2.0;
+        sum += term;
+    }
+    sum
+}
+
+/// `J_l(phi)`, the left Jacobian of the exponential (rung AC.3):
+/// `I + ((1 - cos th) / th^2) [phi]x + ((th - sin th) / th^3) [phi]x^2`, so that
+/// `exp(phi + d) = exp(J_l(phi) d) exp(phi) + O(d^2)`: a ball's turn moved by d in its
+/// rotation vector turns the body by `J_l d` in the world.  `(1 - cos th) / th^2` is written `2 (sin(th / 2) / th)^2`, which cancels at no th; it
+/// is 1/2 at th = 0.
+#[must_use]
+pub fn jl(phi: V3) -> M3 {
+    let th = norm(phi);
+    let a = if th == 0.0 {
+        0.5
+    } else {
+        let s = (0.5 * th).sin() / th;
+        2.0 * s * s
+    };
+    let b = jl_b(th);
+    let k = skew(phi);
+    let kk = matmul(&k, &k);
+    let mut out = [[0.0; 3]; 3];
+    for r in 0..3 {
+        for c in 0..3 {
+            out[r][c] = (EYE[r][c] + a * k[r][c]) + b * kk[r][c];
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -438,5 +599,109 @@ mod tests {
         assert!((s - plain).abs() < 1e-12);
         assert_eq!(pairwise_sum(&[]), 0.0);
         assert_eq!(pairwise_sum(&[1.5]), 1.5);
+    }
+    /// The directions the rotation tests turn about: the axes, a diagonal and an
+    /// off-axis one, each made unit.
+    fn dirs() -> Vec<V3> {
+        [
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [0.3, -0.4, 0.86],
+            [-0.9, 0.2, -0.1],
+        ]
+        .iter()
+        .map(|&d| div(d, norm(d)))
+        .collect()
+    }
+
+    /// The angles: eighths of pi below pi, the series' boundary either side, a tiny one and
+    /// pi less 2^-20 of it (the branch's neighbourhood).
+    fn angles() -> Vec<f64> {
+        let pi = std::f64::consts::PI;
+        let mut a: Vec<f64> = (0..8).map(|k| pi * f64::from(k) / 8.0).collect();
+        a.extend([
+            JL_SERIES_BELOW * (1.0 - f64::EPSILON),
+            JL_SERIES_BELOW,
+            1e-9,
+            pi * (1.0 - 2f64.powi(-20)),
+        ]);
+        a
+    }
+
+    /// Rung AC.3: `log(exp(v)) = v` for |v| < pi, and `exp` is the pose's `rot` about the
+    /// same axis by the same angle.
+    #[test]
+    fn log_undoes_exp_below_pi() {
+        for d in dirs() {
+            for th in angles() {
+                let v = scale(th, d);
+                let r = exp(v);
+                let back = log(&r);
+                let err = norm(sub(back, v));
+                assert!(
+                    err <= 1e-13 * th + 1e-15,
+                    "{v:?}: log gave {back:?}, {err:e} off"
+                );
+                let want = crate::pose::rot(d, th);
+                for i in 0..3 {
+                    for j in 0..3 {
+                        assert!((r[i][j] - want[i][j]).abs() < 1e-15, "{v:?} [{i}][{j}]");
+                    }
+                }
+                // the quaternion's own round trip
+                let qb = log_quat(exp_quat(v));
+                assert!(norm(sub(qb, v)) <= 1e-13 * th + 1e-15);
+            }
+        }
+        // the branch at pi: the angle pi about the axis either way, |phi| = pi
+        let pi = std::f64::consts::PI;
+        let at = log(&exp([0.0, 0.0, pi]));
+        assert!((norm(at) - pi).abs() < 1e-15 && at[0] == 0.0 && at[1] == 0.0);
+        assert!(log(&EYE).iter().all(|c| c.to_bits() == 0));
+    }
+
+    /// Rung AC.3: `J_l(phi) d` is the world turn of a change d in the rotation vector:
+    /// `(exp(phi + e d) - exp(phi - e d)) exp(phi)^T / (2 e)` is the cross-product matrix of
+    /// `J_l(phi) d`, column by column, at every derived angle; and the series and the direct
+    /// formula of its second coefficient agree across their boundary.
+    #[test]
+    fn jl_is_exps_left_derivative() {
+        let e = 1e-6;
+        for d0 in dirs() {
+            for th in angles() {
+                let phi = scale(th, d0);
+                let j = jl(phi);
+                let rt = transpose(&exp(phi));
+                for k in 0..3 {
+                    let mut up = phi;
+                    let mut down = phi;
+                    up[k] += e;
+                    down[k] -= e;
+                    let (ru, rd) = (exp(up), exp(down));
+                    let mut dr = [[0.0; 3]; 3];
+                    for r in 0..3 {
+                        for c in 0..3 {
+                            dr[r][c] = (ru[r][c] - rd[r][c]) / (2.0 * e);
+                        }
+                    }
+                    let w = matmul(&dr, &rt);
+                    // the skew part's vector: (w21, w02, w10)
+                    let got = [w[2][1], w[0][2], w[1][0]];
+                    let want = [j[0][k], j[1][k], j[2][k]];
+                    assert!(
+                        norm(sub(got, want)) < 1e-8,
+                        "phi {phi:?} column {k}: {got:?} against J_l's {want:?}"
+                    );
+                    // and it is skew: the difference of a rotation times its transpose
+                    assert!((w[0][0]).abs() < 1e-8 && (w[0][1] + w[1][0]).abs() < 1e-8);
+                }
+            }
+        }
+        let below = jl_b(JL_SERIES_BELOW * (1.0 - f64::EPSILON));
+        let at = jl_b(JL_SERIES_BELOW);
+        assert!((below - at).abs() < 8.0 * f64::EPSILON * at, "{below} {at}");
+        assert!((jl_b(0.0) - 1.0 / 6.0).abs() < f64::EPSILON);
     }
 }

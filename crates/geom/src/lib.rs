@@ -9,7 +9,8 @@
 //! relative and its Jacobians against central differences.
 //!
 //! - [`num`]: three-vectors and 3 x 3 matrices, summed in NumPy's order, and
-//!   Python's scalar `hypot`, `%`, `round`, `min`, `max`.
+//!   Python's scalar `hypot`, `%`, `round`, `min`, `max`; the rotation
+//!   vector's `exp`, `log` and left Jacobian `jl` (rung AC.3).
 //! - [`pose`]: `_quat_mat`, `_rot`, `_quat_mul`, `_unit`, `_perp`, `_near`;
 //!   a body's [`pose::Frame`] (its joint and pose at q = 0), its pose at q
 //!   and its points' velocity per unit coordinate rate.
