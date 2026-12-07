@@ -7377,58 +7377,137 @@ impl GimbalAngles {
                 .iter()
                 .find(|d| st(d, "body") == name)
                 .unwrap_or_else(|| panic!("{name}'s drive"));
-            assert_eq!(st(d, "type"), "angle", "{name} on an angle table");
-            let rows: Vec<(f64, f64)> = arr(path(d, &["angle"]))
-                .iter()
-                .map(|r| {
-                    let r = common::nums(r);
-                    (r[0], r[1])
-                })
-                .collect();
-            assert!(
-                rows[0].0 == 0.0 && rows[0].1 == 0.0,
-                "{name}'s table starts at the pose"
-            );
-            rows
+            gimbal_table(d, name)
         };
         let (a, b) = (table("Outer"), table("Inner"));
-        let mut times: Vec<f64> = a
-            .iter()
-            .chain(&b)
-            .map(|r| r.0)
-            .filter(|&t| t > 0.0)
-            .collect();
-        times.sort_by(f64::total_cmp);
-        times.dedup();
-        let mut with_mid = Vec::new();
-        let mut before = 0.0;
-        for &t in &times {
-            with_mid.extend([0.5 * (before + t), t]);
-            before = t;
+        let times = gimbal_times(scene, &a, &b);
+        (no, ni, Given::Table(a), Given::Table(b), times)
+    }
+}
+
+/// A gimbal's angle table (rung AC.1: split from [`GimbalAngles`]'s
+/// setting, which the universal's [`Gimbal`] shares): the drive's rows, an
+/// `angle` table that starts at the pose.
+fn gimbal_table(d: &Json, name: &str) -> Vec<(f64, f64)> {
+    assert_eq!(st(d, "type"), "angle", "{name} on an angle table");
+    let rows: Vec<(f64, f64)> = arr(path(d, &["angle"]))
+        .iter()
+        .map(|r| {
+            let r = common::nums(r);
+            (r[0], r[1])
+        })
+        .collect();
+    assert!(
+        rows[0].0 == 0.0 && rows[0].1 == 0.0,
+        "{name}'s table starts at the pose"
+    );
+    rows
+}
+
+/// The times a gimbal is read at (rung AC.1: split from
+/// [`GimbalAngles`]'s setting): each row of either table past zero and half
+/// way between, all within the run.
+fn gimbal_times(scene: &Json, a: &[(f64, f64)], b: &[(f64, f64)]) -> Vec<f64> {
+    let mut times: Vec<f64> = a
+        .iter()
+        .chain(b)
+        .map(|r| r.0)
+        .filter(|&t| t > 0.0)
+        .collect();
+    times.sort_by(f64::total_cmp);
+    times.dedup();
+    let mut with_mid = Vec::new();
+    let mut before = 0.0;
+    for &t in &times {
+        with_mid.extend([0.5 * (before + t), t]);
+        before = t;
+    }
+    let duration = num(path(scene, &["scenario", "duration"]));
+    assert!(before <= duration, "the run reaches the tables' last rows");
+    with_mid
+}
+
+/// A turn's components in the frame (`n_o`, `n_i`, `n_o` x `n_i`) and its w,
+/// the sign taken with w >= 0.
+fn gimbal_components(q: [f64; 4], no: [f64; 3], ni: [f64; 3]) -> [f64; 4] {
+    let s = if q[3] < 0.0 { -1.0 } else { 1.0 };
+    let v = [q[0], q[1], q[2]];
+    [
+        s * dot(v, no),
+        s * dot(v, ni),
+        s * dot(v, cross(no, ni)),
+        s * q[3],
+    ]
+}
+
+/// The unit quaternion of a turn by `th` about the unit axis n.
+fn gimbal_about(n: [f64; 3], th: f64) -> [f64; 4] {
+    let s = (th / 2.0).sin();
+    [n[0] * s, n[1] * s, n[2] * s, (th / 2.0).cos()]
+}
+
+/// A gimbal's derivation (rung AC.1: split from [`GimbalAngles`]'s derive,
+/// which the universal's [`Gimbal`] shares, its arithmetic as it was): at
+/// each time the composed turn q(`n_o`, a(t)) q(`n_i`, b(t)) in the frame
+/// (`n_o`, `n_i`, `n_o` x `n_i`), each component held within [`QUAT_ROUND`]
+/// plus each table's angle at t to `FLOOR_ULPS` epsilons of |angle| + |rate|
+/// t, halved in the quaternion; `whose` names the body turned.
+fn gimbal_expected(
+    whose: &str,
+    (no, ni): ([f64; 3], [f64; 3]),
+    (a, b): (&Given, &Given),
+    times: &[f64],
+) -> Vec<Expected> {
+    let rate = |g: &Given, t: f64| {
+        let Given::Table(rows) = g else {
+            unreachable!("tables")
+        };
+        rows.windows(2)
+            .filter(|w| t >= w[0].0)
+            .map(|w| ((w[1].1 - w[0].1) / (w[1].0 - w[0].0)).abs())
+            .fold(0.0_f64, f64::max)
+    };
+    let mut out = Vec::new();
+    for &t in times {
+        let want = qmul(gimbal_about(no, a.at(t)), gimbal_about(ni, b.at(t)));
+        assert!(want[3].abs() >= 0.1, "the turn's sign is plain at {t} s");
+        let c = gimbal_components(want, no, ni);
+        let tol = QUAT_ROUND
+            + [(a, a.at(t)), (b, b.at(t))]
+                .iter()
+                .map(|(g, x)| FLOOR_ULPS * f64::EPSILON * (x.abs() + rate(g, t) * t) / 2.0)
+                .sum::<f64>();
+        for (k, part) in GIMBAL_PARTS.iter().enumerate() {
+            out.push(Expected {
+                quantity: label(format!("{whose} turn at {t} s, {part}")),
+                value: c[k],
+                tol,
+            });
         }
-        let duration = num(path(scene, &["scenario", "duration"]));
-        assert!(before <= duration, "the run reaches the tables' last rows");
-        (no, ni, Given::Table(a), Given::Table(b), with_mid)
     }
+    out
+}
 
-    /// A turn's components in the frame (`n_o`, `n_i`, `n_o` x `n_i`) and its w,
-    /// the sign taken with w >= 0.
-    fn components(q: [f64; 4], no: [f64; 3], ni: [f64; 3]) -> [f64; 4] {
-        let s = if q[3] < 0.0 { -1.0 } else { 1.0 };
-        let v = [q[0], q[1], q[2]];
-        [
-            s * dot(v, no),
-            s * dot(v, ni),
-            s * dot(v, cross(no, ni)),
-            s * q[3],
-        ]
+/// A gimbal's reader (rung AC.1: split from [`GimbalAngles`]'s read): the
+/// body `whose` turn since frame 0 at each time, in the axes' frame.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a frame's index, a small positive integer asserted"
+)]
+fn gimbal_read(out: &Out, whose: &str, (no, ni): ([f64; 3], [f64; 3]), times: &[f64]) -> Vec<f64> {
+    let sc = &out.run.scene;
+    let i_body = body_index(sc, whose);
+    let rate = out.run.rate();
+    let q0 = tv::<4>(&out.traj, "Q", 0, i_body);
+    let mut got = Vec::new();
+    for &t in times {
+        let i = (t * rate).round();
+        assert!((i / rate - t).abs() <= 1e-9, "a frame at {t} s");
+        let q = tv::<4>(&out.traj, "Q", i as usize, i_body);
+        got.extend(gimbal_components(qmul(q, qinv(q0)), no, ni));
     }
-
-    /// The unit quaternion of a turn by `th` about the unit axis n.
-    fn about(n: [f64; 3], th: f64) -> [f64; 4] {
-        let s = (th / 2.0).sin();
-        [n[0] * s, n[1] * s, n[2] * s, (th / 2.0).cos()]
-    }
+    got
 }
 
 /// The quantities' names for the gimbal: each time and component.
@@ -7451,54 +7530,11 @@ impl Case for GimbalAngles {
     }
     fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
         let (no, ni, a, b, times) = Self::setting(scene);
-        let rate = |g: &Given, t: f64| {
-            let Given::Table(rows) = g else {
-                unreachable!("tables")
-            };
-            rows.windows(2)
-                .filter(|w| t >= w[0].0)
-                .map(|w| ((w[1].1 - w[0].1) / (w[1].0 - w[0].0)).abs())
-                .fold(0.0_f64, f64::max)
-        };
-        let mut out = Vec::new();
-        for &t in &times {
-            let want = qmul(Self::about(no, a.at(t)), Self::about(ni, b.at(t)));
-            assert!(want[3].abs() >= 0.1, "the turn's sign is plain at {t} s");
-            let c = Self::components(want, no, ni);
-            let tol = QUAT_ROUND
-                + [(&a, a.at(t)), (&b, b.at(t))]
-                    .iter()
-                    .map(|(g, x)| FLOOR_ULPS * f64::EPSILON * (x.abs() + rate(g, t) * t) / 2.0)
-                    .sum::<f64>();
-            for (k, part) in GIMBAL_PARTS.iter().enumerate() {
-                out.push(Expected {
-                    quantity: label(format!("inner turn at {t} s, {part}")),
-                    value: c[k],
-                    tol,
-                });
-            }
-        }
-        out
+        gimbal_expected("inner", (no, ni), (&a, &b), &times)
     }
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a frame's index, a small positive integer asserted"
-    )]
     fn read(&self, out: &Out) -> Vec<f64> {
-        let sc = &out.run.scene;
-        let (no, ni, _, _, times) = Self::setting(sc);
-        let inner = body_index(sc, "Inner");
-        let rate = out.run.rate();
-        let q0 = tv::<4>(&out.traj, "Q", 0, inner);
-        let mut got = Vec::new();
-        for &t in &times {
-            let i = (t * rate).round();
-            assert!((i / rate - t).abs() <= 1e-9, "a frame at {t} s");
-            let q = tv::<4>(&out.traj, "Q", i as usize, inner);
-            got.extend(Self::components(qmul(q, qinv(q0)), no, ni));
-        }
-        got
+        let (no, ni, _, _, times) = Self::setting(&out.run.scene);
+        gimbal_read(out, "Inner", (no, ni), &times)
     }
 }
 
