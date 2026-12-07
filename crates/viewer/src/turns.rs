@@ -41,7 +41,8 @@
 //! ([`JointSprings`]), and since rung Y.7 (1.15.0) a contact's normal
 //! force, friction, gap and point ([`Contacts`]), the first series with a
 //! vector a frame, and since rung Z.6 (1.16.0) a law's force, gap,
-//! friction and wrapped `q_a` ([`Laws`]).
+//! friction and wrapped `q_a` ([`Laws`]), and since rung AA.6 (1.17.0) each
+//! body's joint reaction, force and moment ([`Reactions`]), world vectors.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -737,6 +738,12 @@ struct Pair {
     what: &'static str,
     arrays: &'static [&'static str],
     widths: &'static [usize],
+    /// Whether a file without the meta's list reads as none whatever the
+    /// scene holds (rung AA.6's reactions alone: their list is the scene's
+    /// bodies, never empty, and a run with no chain nor pin writes neither
+    /// the arrays nor the list, as every run written before 1.17.0); every
+    /// earlier series refuses a scene with items whose file has no list.
+    absent_is_none: bool,
 }
 
 /// The springs' columns (rung F.4).
@@ -746,6 +753,7 @@ const SPRING_PAIR: Pair = Pair {
     what: "force and length",
     arrays: &["spring_force", "spring_length"],
     widths: &[1, 1],
+    absent_is_none: false,
 };
 
 /// The twisted segments' columns (rung J.5).
@@ -755,6 +763,7 @@ const TWIST_PAIR: Pair = Pair {
     what: "angle and length",
     arrays: &["twist_angle", "twist_length"],
     widths: &[1, 1],
+    absent_is_none: false,
 };
 
 /// The runners' columns (rung K.7): tendon.npz's `RUNNER_FIELDS` (rung
@@ -765,6 +774,7 @@ const RUNNER_PAIR: Pair = Pair {
     what: "place, friction and normal force",
     arrays: &["runner_z", "runner_friction", "runner_normal"],
     widths: &[1, 1, 1],
+    absent_is_none: false,
 };
 
 /// The couplings' columns (rung U.6, goal-v1.12.0's item 5):
@@ -776,6 +786,7 @@ const COUPLING_PAIR: Pair = Pair {
     what: "force, d and loss",
     arrays: &["coupling_force", "coupling_d", "coupling_loss"],
     widths: &[1, 1, 1],
+    absent_is_none: false,
 };
 
 /// Float64 arrays of frames x items from a run's `tendon.npz`, their
@@ -807,7 +818,8 @@ fn pair_read(
     } else {
         names(&meta, path, key)?
     };
-    if names != want {
+    // rung AA.6: the reactions' absent list is a run that computed none
+    if names != want && !(absent && pair.absent_is_none) {
         return Err(refuse(
             path,
             format!(
@@ -1233,6 +1245,7 @@ const SCREW_PAIR: Pair = Pair {
     what: "turn and friction torque",
     arrays: &["screw_turn", "screw_torque"],
     widths: &[1, 1],
+    absent_is_none: false,
 };
 
 /// The joint springs' columns (rung X.6): tendon.npz's
@@ -1243,6 +1256,7 @@ const JOINT_SPRING_PAIR: Pair = Pair {
     what: "moment and coordinate",
     arrays: &["joint_spring_moment", "joint_spring_q"],
     widths: &[1, 1],
+    absent_is_none: false,
 };
 
 /// Each screw's turn and friction torque, frame by frame, from a run's
@@ -1488,6 +1502,7 @@ const CONTACT_PAIR: Pair = Pair {
         "contact_point",
     ],
     widths: &[1, 1, 3, 3],
+    absent_is_none: false,
 };
 
 /// Each contact's normal force, friction force, gap and contact point,
@@ -1627,6 +1642,147 @@ impl Contacts {
                         ("friction".into(), vector(&self.friction, k)),
                         ("gap".into(), scalar(&self.gap, k)),
                         ("point".into(), vector(&self.point, k)),
+                    ])
+                })
+                .collect(),
+        )
+    }
+}
+
+/// The joints' reactions' columns (rung AA.6, goal-v1.17.0's item 6):
+/// tendon.npz's `JOINT_REACTION_FIELDS` (rung AA.3,
+/// `crates/output/src/tendon.rs`), in the file's order, each a world
+/// vector a body a frame (F x bodies x 3).
+const REACTION_PAIR: Pair = Pair {
+    key: "reactions",
+    noun: "bodies",
+    what: "reaction force and moment",
+    arrays: &["reaction_force", "reaction_moment"],
+    widths: &[3, 3],
+    absent_is_none: true,
+};
+
+/// Each body's joint reaction, force and moment, frame by frame, from a
+/// run's `tendon.npz` (`reaction_force` and `reaction_moment`, F x
+/// `meta.reactions` x 3; `docs/outputs.md`, rung AA.3) - what
+/// `/api/turns?reactions=1` adds as its last field (rung AA.6, 1.17.0,
+/// goal-v1.17.0's item 6, its server half): the app plots and exports what
+/// each joint carries and names it on the body's hover.
+///
+/// **Why from this file.**  A reaction is the solver's backward pass over
+/// each chain, the acceleration read from the step's change of momentum
+/// (AA.1): the frames cannot give it, and the app shows the solver's
+/// numbers, never a second reckoning.  Nothing is added to any file
+/// (ground rule 1).
+///
+/// **What is checked.**  `meta.reactions` must be the scene's bodies by
+/// name in order (the writer names every body), so a force is never shown
+/// on the wrong body; a list that is not is refused naming the file.  A
+/// run whose scene has neither a chain nor a pin writes neither the arrays
+/// nor the list (ruling 5 (a)), and neither does a run written before
+/// 1.17.0: a file without the list reads as none, whatever the scene (the
+/// one series whose absent list is not refused, its list never empty).
+/// The arrays' shapes are checked from their headers before any data is
+/// read, and the two within [`crate::config::VIEW_FIELDS_MAX`] together.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reactions {
+    /// The number of frames.
+    pub frames: usize,
+    /// The bodies (`meta.reactions`, the scene's order), or none.
+    pub names: Vec<String>,
+    /// Each one's joint force from its parent or the world, a world vector
+    /// (N), frames x bodies x 3.
+    pub force: Vec<f64>,
+    /// Each one's joint moment about its joint's point, a world vector
+    /// (N m), frames x bodies x 3.
+    pub moment: Vec<f64>,
+}
+
+impl Reactions {
+    /// Reads the joints' reactions of a run of `scene` from its
+    /// `tendon.npz`, which must hold `frames` frames (the trajectory's).
+    ///
+    /// # Errors
+    ///
+    /// As [`Turns::read`]; or `meta.reactions` is not the scene's bodies.
+    pub fn read(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+    ) -> Result<Reactions, TurnsError> {
+        Self::read_within(src, label, scene, frames, crate::config::VIEW_FIELDS_MAX)
+    }
+
+    /// [`Reactions::read`] with the bytes the two arrays may take given, so
+    /// the bound is tested at its edge without a file of its size.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reactions::read`], `max` in place of the viewer's bound.
+    pub fn read_within(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+        max: u64,
+    ) -> Result<Reactions, TurnsError> {
+        // the writer's names (`crates/tendon/src/run.rs`, `reactions_meta`):
+        // every body, the scene's order
+        let want: Vec<String> = scene.bodies.iter().map(|b| b.name.clone()).collect();
+        let mut cols = pair_read(src, label, frames, max, &want, &REACTION_PAIR)?;
+        // REACTION_PAIR's order: force, moment
+        let moment = cols.cols.pop().unwrap_or_default();
+        let force = cols.cols.pop().unwrap_or_default();
+        Ok(Reactions {
+            frames,
+            names: cols.names,
+            force,
+            moment,
+        })
+    }
+
+    /// The numbers one frame takes in an answer: two vectors a body (6).
+    #[must_use]
+    pub fn per_frame(&self) -> usize {
+        REACTION_PAIR.widths.iter().sum::<usize>() * self.names.len()
+    }
+
+    /// `/api/turns?reactions=1`'s `reactions` for frames `start .. start +
+    /// count` (clamped to the run): `[{name, force, moment}]`, each an
+    /// `[x, y, z]` a frame (each value null where not finite, which the
+    /// solver does not write); `[]` for a run that wrote none.
+    #[must_use]
+    pub fn json(&self, start: usize, count: usize) -> Json {
+        let end = start.saturating_add(count).min(self.frames);
+        let start = start.min(end);
+        let n = self.names.len();
+        let vector = |v: &[f64], k: usize| {
+            Json::Array(
+                (start..end)
+                    .map(|f| {
+                        let at = (f * n + k) * CONTACT_VECTOR;
+                        Json::Array(
+                            (at..at + CONTACT_VECTOR)
+                                .map(|i| match v.get(i) {
+                                    Some(&x) if x.is_finite() => Json::Float(x),
+                                    _ => Json::Null,
+                                })
+                                .collect(),
+                        )
+                    })
+                    .collect(),
+            )
+        };
+        Json::Array(
+            self.names
+                .iter()
+                .enumerate()
+                .map(|(k, name)| {
+                    Json::Object(vec![
+                        ("name".into(), Json::Str(name.clone())),
+                        ("force".into(), vector(&self.force, k)),
+                        ("moment".into(), vector(&self.moment, k)),
                     ])
                 })
                 .collect(),

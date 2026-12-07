@@ -39,7 +39,9 @@
 //!                                        spring's moment and coordinate (X.6);
 //!                                        &contacts=1 each contact's normal, friction,
 //!                                        gap and point (Y.7); &laws=1 each law's force,
-//!                                        gap, friction and wrapped q_a (Z.6)
+//!                                        gap, friction and wrapped q_a (Z.6);
+//!                                        &reactions=1 each body's joint reaction,
+//!                                        force and moment (AA.6)
 //! GET /api/status                        the server's bounds and load (rung V.5)
 //! GET /                                  the web app (compiled in), if built
 //! ```
@@ -88,8 +90,8 @@ use crate::paths::{Refused, check, relpath, text};
 use crate::py::{pydantic_int, str_repr};
 use crate::traj::{TrajectoryError, TrajectoryView};
 use crate::turns::{
-    Contacts, Couplings, JointSprings, Joints, Laws, Pins, Rates, Runners, Screws, Springs, TENDON,
-    Turns, TurnsError, Twists,
+    Contacts, Couplings, JointSprings, Joints, Laws, Pins, Rates, Reactions, Runners, Screws,
+    Springs, TENDON, Turns, TurnsError, Twists,
 };
 
 /// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
@@ -126,8 +128,8 @@ const NODES_PARAMS: [(&str, Option<i64>); 10] = [
 
 /// `/api/turns`' integer parameters and their defaults, in the order its
 /// handler reads them by index (rung X.6 named the list; rung Y.7 the
-/// contacts'; rung Z.6 its last, the laws').
-const TURNS_PARAMS: [(&str, Option<i64>); 13] = [
+/// contacts'; rung Z.6 the laws'; rung AA.6 its last, the reactions').
+const TURNS_PARAMS: [(&str, Option<i64>); 14] = [
     ("start", Some(0)),
     ("count", None),
     ("joints", Some(0)),
@@ -141,6 +143,7 @@ const TURNS_PARAMS: [(&str, Option<i64>); 13] = [
     ("joint_springs", Some(0)),
     ("contacts", Some(0)),
     ("laws", Some(0)),
+    ("reactions", Some(0)),
 ];
 
 /// The screw's kind (rung X.6): the one [`KIND_COLOURS`] entry the summary
@@ -349,6 +352,9 @@ struct Solved {
     /// `&laws=1` (rung Z.6): each law's force, gap, friction and wrapped
     /// `q_a` (after `contacts`).
     laws: bool,
+    /// `&reactions=1` (rung AA.6): each body's joint reaction, force and
+    /// moment (after `laws`, so after `runners` and every field asked).
+    reactions: bool,
 }
 
 /// What `/api/nodes` adds after the scene's items, each a last field
@@ -399,6 +405,8 @@ struct Later {
     contacts: Option<Arc<Contacts>>,
     /// Rung Z.6's laws.
     laws: Option<Arc<Laws>>,
+    /// Rung AA.6's joints' reactions.
+    reactions: Option<Arc<Reactions>>,
 }
 
 impl Later {
@@ -408,13 +416,14 @@ impl Later {
             + self.joint_springs.as_ref().map_or(0, |s| s.per_frame())
             + self.contacts.as_ref().map_or(0, |c| c.per_frame())
             + self.laws.as_ref().map_or(0, |l| l.per_frame())
+            + self.reactions.as_ref().map_or(0, |r| r.per_frame())
     }
 
     /// Their fields for frames `start .. start + count`, in order: rung
     /// X.6's screws' series, then the joint springs' (neither for a run
-    /// with none), then rung Y.7's contacts' and rung Z.6's laws' (each
-    /// `[]` for a run with none, as the springs' answer), each the last
-    /// field when asked.
+    /// with none), then rung Y.7's contacts', rung Z.6's laws' and rung
+    /// AA.6's reactions' (each `[]` for a run with none, as the springs'
+    /// answer), each the last field when asked.
     fn fields(&self, start: usize, count: usize) -> Vec<(String, Json)> {
         let mut out = Vec::new();
         if let Some(sw) = &self.screws {
@@ -428,6 +437,9 @@ impl Later {
         }
         if let Some(lw) = &self.laws {
             out.push(("laws".into(), lw.json(start, count)));
+        }
+        if let Some(re) = &self.reactions {
+            out.push(("reactions".into(), re.json(start, count)));
         }
         out
     }
@@ -452,6 +464,7 @@ pub struct App {
     joint_springs: Mutex<Lru<FileKey, Arc<JointSprings>>>,
     contacts: Mutex<Lru<FileKey, Arc<Contacts>>>,
     laws: Mutex<Lru<FileKey, Arc<Laws>>>,
+    reactions: Mutex<Lru<FileKey, Arc<Reactions>>>,
     scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
     containers: Mutex<Lru<FileKey, Arc<Container>>>,
     meshes: MeshCache,
@@ -748,6 +761,10 @@ impl App {
                 items: Vec::new(),
                 cap: VIEWS_KEPT,
             }),
+            reactions: Mutex::new(Lru {
+                items: Vec::new(),
+                cap: VIEWS_KEPT,
+            }),
             scenes: Mutex::new(Lru {
                 items: Vec::new(),
                 cap: SCENES_KEPT,
@@ -864,6 +881,7 @@ impl App {
                             joint_springs: on(10),
                             contacts: on(11),
                             laws: on(12),
+                            reactions: on(13),
                         },
                     },
                 )
@@ -2091,6 +2109,15 @@ impl App {
     /// file), four values a law a frame counted in the frames' values; `[]`
     /// for a run with none; without it the answer is what it was, byte for
     /// byte.
+    ///
+    /// `reactions` (rung AA.6, 1.17.0, `&reactions=1`) adds a last field
+    /// `reactions` (after `laws` when both are asked, so after `runners`
+    /// and every series asked): each body's joint reaction, force and
+    /// moment, world vectors a frame ([`Reactions`], matched by
+    /// `meta.reactions`, the scene's bodies, a mismatch refused naming the
+    /// file), six values a body a frame counted in the frames' values;
+    /// `[]` for a run that wrote none (no chain nor pin, or a run before
+    /// 1.17.0); without it the answer is what it was, byte for byte.
     fn turns(&self, r: &Run, start: usize, count: Option<usize>, with: Joined) -> R<Reply> {
         let Joined {
             joints,
@@ -2105,6 +2132,7 @@ impl App {
                     joint_springs,
                     contacts,
                     laws,
+                    reactions,
                 },
         } = with;
         let v = self.view_of(r)?;
@@ -2149,7 +2177,12 @@ impl App {
         let pi = self.tendon_if(pins, r, &self.pins, |src, label| {
             Pins::read(src, label, &sc, frames)
         })?;
-        let later = self.later_series(r, &sc, frames, [screws, joint_springs, contacts, laws])?;
+        let later = self.later_series(
+            r,
+            &sc,
+            frames,
+            [screws, joint_springs, contacts, laws, reactions],
+        )?;
         on_time(&r.id)?;
         let per = t.per_frame()
             + j.as_ref().map_or(0, |j| j.per_frame())
@@ -2198,11 +2231,12 @@ impl App {
     }
 
     /// `/api/turns`' last series, each read when `on` asks it (the
-    /// screws', the joint springs', the contacts', the laws'): rung Y.7
-    /// moved rung X.6's two here beside its own, the turns' handler having
-    /// grown past a page; rung Z.6 added the laws'.
-    fn later_series(&self, r: &Run, sc: &Scene, frames: usize, on: [bool; 4]) -> R<Later> {
-        let [screws, joint_springs, contacts, laws] = on;
+    /// screws', the joint springs', the contacts', the laws', the
+    /// reactions'): rung Y.7 moved rung X.6's two here beside its own, the
+    /// turns' handler having grown past a page; rung Z.6 added the laws',
+    /// rung AA.6 the reactions'.
+    fn later_series(&self, r: &Run, sc: &Scene, frames: usize, on: [bool; 5]) -> R<Later> {
+        let [screws, joint_springs, contacts, laws, reactions] = on;
         Ok(Later {
             screws: self.tendon_if(screws, r, &self.screws, |src, label| {
                 Screws::read(src, label, sc, frames)
@@ -2218,6 +2252,9 @@ impl App {
             })?,
             laws: self.tendon_if(laws, r, &self.laws, |src, label| {
                 Laws::read(src, label, sc, frames)
+            })?,
+            reactions: self.tendon_if(reactions, r, &self.reactions, |src, label| {
+                Reactions::read(src, label, sc, frames)
             })?,
         })
     }
