@@ -16316,8 +16316,13 @@ impl TensionerRun {
 /// (asserted).  So:
 ///
 /// - **`hold`: the slack side's tension at rest, F / 2** (`hold:2`, the
-///   idler to the small pulley): `newton_tol` (the carriage's row) and what
-///   the ramp leaves;
+///   idler to the small pulley): two rows fix it, the carriage's
+///   (`hold:1` plus `hold:2` = F) and the idler's hinge (ri (`hold:1` -
+///   `hold:2`) = 0),
+///   so `hold:2` = (F - `res_c` - `res_i` / ri) / 2, each residual under
+///   `newton_tol`: `newton_tol` / 2 + `newton_tol` / (2 ri), and what the
+///   ramp leaves (AB.1, attempt 2: the carriage's row alone understated it
+///   by the idler's share);
 /// - **`hold`: the tight side less the slack, `T_s` u / r1** (`hold:0`
 ///   less `hold:2`): `newton_tol` / r1 besides;
 /// - **`hold`: its node on `SmallHold` does not slide** ([`ONSET`]);
@@ -16463,7 +16468,8 @@ impl Case for BeltTensioner {
                     b.pull
                 )),
                 value: t_slack,
-                tol: tol + set.left.0,
+                // the carriage's row and the idler's hinge, each under newton_tol
+                tol: tol / 2.0 + tol / (2.0 * b.ri) + set.left.0,
             },
             Expected {
                 quantity: label(format!(
