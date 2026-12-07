@@ -200,6 +200,12 @@ pub struct TrajectoryView {
     pub nb: usize,
     /// Each cable's particle range `(start, end)` in the meta's order.
     pub cables: Vec<(usize, usize)>,
+    /// Whether each cable is closed, in the meta's order (rung AB.6,
+    /// 1.18.0): its meta entry's `closed`, which the writer gives `true` on
+    /// a closed cord (a belt, rung AB.5) and leaves out on every other, so
+    /// `false` where it is absent; a `closed` that is not a bool is
+    /// refused by name when the file is opened.
+    pub closed: Vec<bool>,
     /// The total particle count.
     pub n: usize,
     fields: Mutex<HashMap<&'static str, Arc<Field>>>,
@@ -241,8 +247,23 @@ impl TrajectoryView {
         let (meta, t) = read_head_of(&src, path)?;
         let nb = list_len(&meta, "bodies");
         let mut cables = Vec::new();
+        let mut closed = Vec::new();
         if let Some(Json::Array(cs)) = meta.get("cables") {
-            for c in cs {
+            for (k, c) in cs.iter().enumerate() {
+                // rung AB.6: a closed cord's entry says so (`closed`: true, rung AB.5), any
+                // other leaves the key out; a value of another type is the meta's error, named
+                closed.push(match c.get("closed") {
+                    None => false,
+                    Some(Json::Bool(b)) => *b,
+                    Some(other) => {
+                        return Err(TrajectoryError(format!(
+                            "{}: cable {k}'s closed in the meta is {}: true on a closed cord, \
+                             or absent",
+                            path.display(),
+                            other.type_name()
+                        )));
+                    }
+                });
                 let s = json_int(c.get("start"));
                 let e = json_int(c.get("end"));
                 match (s, e) {
@@ -309,6 +330,7 @@ impl TrajectoryView {
             t,
             nb,
             cables,
+            closed,
             n,
             fields: Mutex::new(HashMap::new()),
         })

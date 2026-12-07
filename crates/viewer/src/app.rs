@@ -1285,6 +1285,11 @@ impl App {
     /// or null where it gives none (a particle cable has no colour field).
     /// It is not the protocol's `colour`, the kind's palette colour, which
     /// stays; with `chain` too it comes after `parent`.
+    ///
+    /// A closed cord's cable (rung AB.6, 1.18.0: a belt) has `closed: true`
+    /// after its `tension_max`, and no other cable has the key: for a run
+    /// the trajectory's meta says it, refused (422) where the scene beside
+    /// the run does not say the same; for a scene alone the scene.
     #[expect(
         clippy::many_single_char_names,
         reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
@@ -1608,6 +1613,43 @@ impl App {
                     },
                 ),
             ];
+            // rung AB.6 (1.18.0): a closed cord (a belt) says so, `closed`: true, and no other
+            // cable has the key, so every answer without a belt is what it was.  Its points
+            // close the loop (the last is the first's place); `start` and `end` stay the
+            // particle range.  A run's word is its meta's, which must be the scene's.
+            let scene_closed = match &name {
+                Json::Str(n) => sc.tendons.as_ref().is_some_and(|t| {
+                    t.cables
+                        .iter()
+                        .rev()
+                        .find(|tc| &tc.name == n)
+                        .is_some_and(|tc| tc.closed)
+                }),
+                _ => false,
+            };
+            let closed = match &v {
+                Some(v) => {
+                    let meta_closed = v.closed.get(j).copied().unwrap_or(false);
+                    if meta_closed != scene_closed {
+                        return Err(Stop::from(TrajectoryError(format!(
+                            "{}: cable {}'s closed in the meta is {meta_closed}, but the scene's \
+                             cord of that name is {}",
+                            v.path.display(),
+                            name.brief(),
+                            if scene_closed {
+                                "closed"
+                            } else {
+                                "not closed (an open cord, or none)"
+                            }
+                        ))));
+                    }
+                    meta_closed
+                }
+                None => scene_closed,
+            };
+            if closed {
+                cable.push(("closed".into(), Json::Bool(true)));
+            }
             if looks {
                 // a tendon cord's colour (the scene's tendons.cables, by
                 // name); a particle cable's format has none

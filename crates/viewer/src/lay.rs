@@ -34,6 +34,12 @@
 //! Nothing is added to any output file: all of it is the scene's, or
 //! computed from the scene as the solver computes it.
 //!
+//! **A belt** (rung AB.6, 1.18.0): a closed cord's entry ends with
+//! `closed: true` and a toothed wrap's with `teeth: true` (after its
+//! `turns`), each only where it holds, so a scene with neither answers byte
+//! for byte as before.  Its polyline at the lay closes (its last point is its
+//! first's place), the sketch's too.
+//!
 //! **The springs** ([`springs_json`], `/api/nodes?springs=1`, rung E.3,
 //! 1.6.0): each of `tendons.springs` with its two ends as the scene writes
 //! them (a body's point in its frame, or the world's), its stiffness and
@@ -155,10 +161,19 @@ pub fn laid(sc: &Scene) -> Option<Laid> {
         .cables
         .iter()
         .map(|c| {
-            c.nodes
+            let mut pts: Vec<V3> = c
+                .nodes
                 .iter()
                 .filter_map(|n| pose(&n.body).map(|p| p.point(n.point)))
-                .collect()
+                .collect();
+            // a closed cord's sketch closes as its exact lay does (rung AB.6: the last point
+            // the first's place, `route::closed_cable_geometry`); an open one ends at its end
+            if c.closed
+                && let Some(&p0) = pts.first()
+            {
+                pts.push(p0);
+            }
+            pts
         })
         .collect();
     let psi: Vec<Vec<Option<f64>>> = td
@@ -269,6 +284,11 @@ fn cable_nodes(
                 o.push(("e1".into(), opt3(ci.map(|c| c.e1))));
                 o.push(("radius".into(), Json::Float(*radius)));
                 o.push(("turns".into(), Json::Int(*turns)));
+                // rung AB.6 (1.18.0): a toothed wrap (a timing belt's pulley, rung AB.2) says
+                // so; a smooth one has no key, so a scene without teeth answers as it did
+                if n.teeth {
+                    o.push(("teeth".into(), Json::Bool(true)));
+                }
             }
             NodeKind::Drum {
                 axis,
@@ -293,11 +313,18 @@ fn cable_nodes(
         }
         out.push(Json::Object(o));
     }
-    Json::Object(vec![
+    let mut cable = vec![
         ("name".into(), Json::Str(c.name.clone())),
         ("diameter".into(), Json::Float(c.diameter)),
         ("nodes".into(), Json::Array(out)),
-    ])
+    ];
+    // rung AB.6 (1.18.0): a closed cord (a belt, rung AB.2) says so as its last key: its last
+    // node joins its first, and no node is an `end`.  An open cord has no key, so a scene
+    // without a belt answers as it did
+    if c.closed {
+        cable.push(("closed".into(), Json::Bool(true)));
+    }
+    Json::Object(cable)
 }
 
 /// A runner node's own fields in `/api/nodes` (rung K.7, after the

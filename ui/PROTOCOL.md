@@ -105,6 +105,7 @@ what a reload keeps lives in the browser's sessionStorage.
   cables: [{index, name, diameter, route,      # route: the polyline as laid (a scene alone; below), else null
             start, end, points,                # particle range in the trajectory, its count
             break_load, safety_factor, tension_max,
+            closed?,                           # true on a closed cord (a belt) only (rung AB.6): below
             color?}],                          # looks=1 only: tendons.cables[].color, or null (rung F.4)
   states: {"0": "free", "1": "fixed", ...},     # per-point contact state codes (solver.C_*)
   kind_colours: {fixed: "#...", ...},           # screw only in a scene with a screw body (rung X.6)
@@ -177,6 +178,7 @@ so it is left for the owner's ruling.
                      point,                     # body frame, m
                      normal?,                   # end, via: the hole's axis, if the scene gives one
                      turns?,                    # via, wrap
+                     teeth?,                    # wrap: true on a toothed wrap only (rung AB.6): below
                      axis?, e1?, radius?,       # wrap, drum: the unit axis and in-plane basis
                                                 #   (the scene's ref projected off the axis, or the
                                                 #   solver's perpendicular), the cord's centre radius
@@ -184,7 +186,8 @@ so it is left for the owner's ruling.
                      wound?,                    # drum: as written (an angle in rad, 1.1.0's N.0 finding 1)
                      psi?,                      # drum: the take-off's angle from the anchor at the lay (rad)
                      guide?, z?,                # runner (rung K.7): below
-                     bears_on?}]}],             # runner, only in a scene that names a bears_on: below
+                     bears_on?}],               # runner, only in a scene that names a bears_on: below
+            closed?}],                          # true on a closed cord (a belt) only (rung AB.6): below
   exact }                                       # false: the model refused the scene; psi and a runner's z are null
 ```
 
@@ -222,6 +225,47 @@ cord's route. The field is given on every runner node and every entry of
 `twists` (an empty list where it names none) **only when the scene names
 a `bears_on` anywhere**; in any other scene neither has the field, so its
 answer is byte for byte what it was.
+
+**A belt** (rung AB.6, 1.18.0; `docs/model.md`, "Cords"). A closed cord
+(the scene's `closed: true`) has no `end`: its last node joins its first,
+and every node is a `via` or a `wrap`. Its entry here ends with `closed:
+true`, after its `nodes`, and a toothed wrap (the scene's `teeth: true`, a
+timing belt's pulley, on which the cord does not slip) has `teeth: true`
+after its `turns`. A cord or a wrap without has no key, so the answer of
+every scene with no belt and no teeth is byte for byte what it was. The
+scene summary's cable (`/api/run`) has the same `closed: true` after its
+`tension_max` (before `looks=1`'s `color`); the app draws such a cord as it
+draws the cable, its route closed and with no end marker. Nothing else
+changes for a closed cord, because nothing else assumed an end:
+
+- its polyline closes. A run's points (`IVF1`, the summary's `points`)
+  are three a wrap and one a via, then the first point's place again, at
+  every frame (`trajectory.npz`'s `meta.cables[].closed`, `docs/outputs.md`).
+  `start` and `end` stay its particle range. A scene alone's `route` closes
+  too, the sketch's included (`exact` false: the nodes' points, then the
+  first again);
+- its tensions are the cable's: `IVF1`'s `T` a segment of the polyline,
+  the float32 of `tendon.npz`'s `tension` column of the cord's segment
+  there. A wrap's in-tangent point starts a piece of the segment before
+  the wrap, and its marker and out-tangent point pieces of its own (segment
+  j runs from node j to node j + 1, the last back to node 0);
+- its wraps' angles are `/api/turns`' `theta`, `tendon.npz`'s columns,
+  number for number, as an open cord's are;
+- its slip at a pulley is the `route_slip` event (`/api/events`, its
+  `where` `cord/body`, its values `node`, `ratio`, `bound` and `slide`;
+  with `cords=1` its `cord`).
+
+A run's word is its trajectory's meta, read when the file is opened: a
+cable's `closed` that is not `true` or `false` is refused (422, naming the
+file, the cable's index and the value's type). `/api/run` refuses a run
+whose meta and scene disagree on a cable (422, naming the file and the
+cable): `closed` set on a cord the scene leaves open (or does not have), or
+left off one it closes. Such a file would otherwise draw an open cord as a
+loop, or a loop with a gap. Neither field takes a parameter. Each adds one
+value per closed cord or toothed wrap, inside the bounds every answer
+already keeps. The `api` fuzz target serves the ladder's packed
+`belt_ratio`, `belt_slip` and `belt_tensioner` runs and their scenes alone,
+and its corpus is seeded with requests to every endpoint over them.
 
 With `bends=1` every via also has `bend_radius`: the radius of the
 cord's centre line round the edge or rim guide the scene puts at it
