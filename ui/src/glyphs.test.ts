@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { CableNodes } from "./api";
 import {
+  GLYPH_GENERATORS,
+  TOOTH_GENERATORS,
+  generators,
   KNOT_DIAMETERS,
   MARKER_FRACTION,
   WRAP_DIAMETERS,
@@ -203,5 +206,32 @@ describe("frames", () => {
   it("takes the solver's perpendicular", () => {
     close(perp([0, 0, 1]), [1, 0, 0]);
     close(perp([1, 0, 0]), [0, 1, 0]);
+  });
+});
+
+// A toothed wrap (rung AB.7, 1.18.0): a timing belt's pulley, the node's
+// `teeth: true` (/api/nodes, rung AB.6), drawn with its teeth as solid
+// ridges across its face; a smooth wrap as before.
+describe("a toothed wrap's glyph (AB.7)", () => {
+  const hinge = (x: number): GlyphBody => body("hinge", [x, 0, 0], false, [x, 0, 0]);
+  const w = (body_index: number, teeth?: boolean) => ({ type: "wrap" as const, body: `P${body_index}`, body_index, point: [0, 0, 0] as V3, axis: [0, 1, 0] as V3, e1: [1, 0, 0] as V3, radius: 0.01, turns: 0, ...(teeth ? { teeth } : {}) });
+  const plan = planGlyphs([hinge(0), hinge(0.1)], [{ name: "belt", diameter: 0.001, nodes: [w(0, true), w(1)], closed: true }]);
+  it("is planned toothed where the node is, and only there", () => {
+    const wraps = plan.glyphs.filter((g) => g.role === "wrap");
+    expect(wraps.map((g) => g.teeth ?? false)).toEqual([true, false]);
+  });
+  it("draws every one of its TOOTH_GENERATORS generators solid; a smooth wrap's GLYPH_GENERATORS dashed", () => {
+    const [toothed, smooth] = plan.glyphs.filter((g) => g.role === "wrap");
+    const t = generators(toothed!);
+    expect(t.length).toBe(TOOTH_GENERATORS);
+    expect(t.every((x) => x.solid)).toBe(true);
+    // evenly round it
+    expect(t[1]!.angle - t[0]!.angle).toBeCloseTo((2 * Math.PI) / TOOTH_GENERATORS, 15);
+    const s = generators(smooth!);
+    expect(s.length).toBe(GLYPH_GENERATORS);
+    expect(s.some((x) => x.solid)).toBe(false);
+    // a drum's anchor solid, as before
+    expect(generators({ role: "drum", anchor: 0.5 }).map((x) => x.solid)).toEqual([true, ...Array(GLYPH_GENERATORS - 1).fill(false)]);
+    expect(generators({ role: "drum", anchor: 0.5 })[0]!.angle).toBe(0.5);
   });
 });

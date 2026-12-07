@@ -63,7 +63,7 @@ import { LAW_POINT_MIN_PX, LAW_POINT_SCENE_FRACTION, forceShare as lawForceShare
 import { CONTACT_MARK_SCENE_FRACTION, CONTACT_MIN_PX, forceShare, guideOutline, markRadius, type ContactInfo } from "./contact";
 import { COLLAR_RADII, COLLAR_WIDTH_RADII, collarMesh, nearestVertices, segmentChords, sleeveFrames, type RunnerInfo } from "./runner";
 import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
-import { axialOf, extendDrum, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
+import { axialOf, extendDrum, generators, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
   defaultSettings,
   sectionPlane,
@@ -117,10 +117,8 @@ const MARKER_RADIUS_FRACTION = 0.01;
 const GLYPH_FILL_OPACITY = 0.28;
 const GLYPH_LINE_LIGHTEN = 0.45;
 const GLYPH_SEGMENTS = 48;
-// The outline's generators (lines along the cylinder), evenly round it;
-// a drum's first, at its anchor's angle, is drawn solid so its turning
-// is seen.
-const GLYPH_GENERATORS = 8;
+// The outline's generators: glyphs.ts `generators` (a toothed wrap's
+// solid, rung AB.7).
 // Dashes: this many a circumference.
 const GLYPH_DASHES = 36;
 // The camera's near plane and its least far plane (display units: the
@@ -241,6 +239,9 @@ export interface DrawnGlyph {
   length: number;
   span: [number, number] | null;
   visible: boolean;
+  /** Its generators drawn solid (a drum's anchor; a toothed wrap's
+   *  teeth, rung AB.7). */
+  solid: number;
 }
 
 /** A spring under the pointer (rung E.3, pickSpring): its index in the
@@ -1858,12 +1859,8 @@ export class Viewer {
     const dashed: THREE.Vector3[] = [];
     for (const h of [-half, half])
       for (let k = 0; k < GLYPH_SEGMENTS; k++) dashed.push(at((2 * Math.PI * k) / GLYPH_SEGMENTS, h), at((2 * Math.PI * (k + 1)) / GLYPH_SEGMENTS, h));
-    const a0 = g.anchor ?? 0;
     const solid: THREE.Vector3[] = [];
-    for (let k = 0; k < GLYPH_GENERATORS; k++) {
-      const ang = a0 + (2 * Math.PI * k) / GLYPH_GENERATORS;
-      (k === 0 && g.role === "drum" ? solid : dashed).push(at(ang, -half), at(ang, half));
-    }
+    for (const { angle, solid: drawnSolid } of generators(g)) (drawnSolid ? solid : dashed).push(at(angle, -half), at(angle, half));
     const lineColour = colour.clone().lerp(new THREE.Color(this.palette.outlineMix), GLYPH_LINE_LIGHTEN);
     const dash = (2 * Math.PI * g.radius) / GLYPH_DASHES;
     const dashMat = new THREE.LineDashedMaterial({ color: lineColour, dashSize: dash, gapSize: dash, transparent: true });
@@ -1937,7 +1934,7 @@ export class Viewer {
         const p = new THREE.Vector3(...g.centre).sub(new THREE.Vector3(cx, cy, cz)).applyMatrix4(b.object.matrixWorld).applyMatrix4(inv);
         out.push({
           body: g.body, role: g.role, cable: g.cable, node: g.node, world: [p.x, p.y, p.z], radius: g.radius, length: g.length,
-          span: g.span ?? null, visible: object.visible,
+          span: g.span ?? null, visible: object.visible, solid: generators(g).filter((x) => x.solid).length,
         });
       }
     return out;

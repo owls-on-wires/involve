@@ -53,6 +53,16 @@ export const WRAP_DIAMETERS = 4;
 export const DRUM_PAD_DIAMETERS = 2;
 export const DRUM_PAD_RADIUS = 0.1;
 
+/** The outline's generators (lines along a wrap's or drum's cylinder),
+ *  evenly round it; a drum's first, at its anchor's angle, is drawn solid
+ *  so its turning is seen (viewer.ts draws them: `generators`). */
+export const GLYPH_GENERATORS = 8;
+/** A toothed wrap's generators (rung AB.7, 1.18.0: a timing belt's
+ *  pulley, `teeth: true`), every one solid: its teeth as ridges across its
+ *  face, as a CAD timing pulley shows them.  A sign that it is toothed,
+ *  not its tooth count: the scene gives none (nor a pitch). */
+export const TOOTH_GENERATORS = 24;
+
 export type GlyphRole = "wrap" | "drum" | "end" | "via" | "marker";
 
 /** One thing to draw, in its body's frame (the frame the scene writes the
@@ -78,6 +88,9 @@ export interface Glyph {
    *  axis from the node's point (m) - extendDrum widens it. */
   anchor?: number;
   span?: [number, number];
+  /** A toothed wrap (rung AB.7: the node's `teeth: true`); absent on any
+   *  other glyph. */
+  teeth?: true;
 }
 
 /** The summary's body, as far as the plan needs it. */
@@ -228,7 +241,10 @@ export function planGlyphs(bodies: GlyphBody[], cables: CableNodes[]): GlyphPlan
         const rs = r - d / 2 > 0 ? r - d / 2 : r;
         curved.add(bi);
         if (n.type === "wrap") {
-          glyphs.push({ body: bi, role: "wrap", cable: ci, node: k, centre: n.point, point: n.point, axis, e1, radius: rs, length: Math.max(r, WRAP_DIAMETERS * d) });
+          const g: Glyph = { body: bi, role: "wrap", cable: ci, node: k, centre: n.point, point: n.point, axis, e1, radius: rs, length: Math.max(r, WRAP_DIAMETERS * d) };
+          // a timing belt's pulley drawn toothed (rung AB.7)
+          if (n.teeth === true) g.teeth = true;
+          glyphs.push(g);
         } else {
           const [lo, hi] = drumSpan(n);
           const g: Glyph = { body: bi, role: "drum", cable: ci, node: k, centre: n.point, point: n.point, axis, e1, radius: rs, length: 0, anchor: n.anchor ?? 0, span: [lo, hi] };
@@ -258,6 +274,17 @@ export function planGlyphs(bodies: GlyphBody[], cables: CableNodes[]): GlyphPlan
     glyphs.push({ body: i, role: "marker", cable: null, node: null, centre: b.com ?? [0, 0, 0], point: b.com ?? [0, 0, 0], axis: [0, 0, 1], e1: [1, 0, 0], radius: markerRadius[i]!, length: 0 });
   });
   return { glyphs, markerRadius, scale };
+}
+
+/** A wrap's or drum's generators: each one's angle from e1 (rad) and
+ *  whether it is drawn solid (else dashed).  A drum's first, at its
+ *  anchor, solid; a toothed wrap's TOOTH_GENERATORS, all solid (rung
+ *  AB.7); every other GLYPH_GENERATORS dashed. */
+export function generators(g: Pick<Glyph, "role" | "anchor" | "teeth">): { angle: number; solid: boolean }[] {
+  const toothed = g.role === "wrap" && g.teeth === true;
+  const n = toothed ? TOOTH_GENERATORS : GLYPH_GENERATORS;
+  const a0 = g.anchor ?? 0;
+  return Array.from({ length: n }, (_, k) => ({ angle: a0 + (2 * Math.PI * k) / n, solid: toothed || (k === 0 && g.role === "drum") }));
 }
 
 /** A drum's cylinder over its span, padded (module constants), its centre
