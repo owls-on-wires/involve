@@ -363,7 +363,11 @@ fn edit(doc: &mut Json, path: &[Step], value: &Value, names: &[String]) {
 /// model) and its packed `cam_liftoff` (two frictionless cams: no
 /// `law_friction`) and `ratchet_clicks_mu` (a periodic table with friction)
 /// runs, whose `tendon.npz` answers `/api/turns?laws=1` (`law_force`,
-/// `law_gap`, `law_friction` and `q`).
+/// `law_gap`, `law_friction` and `q`).  Since rung AA.6 (1.17.0) its packed
+/// `chain_reactions` (a two-link chain) and `pin_friction` (a world hinge
+/// with a pin) runs, whose `tendon.npz` answers `/api/turns?reactions=1`
+/// (the F x bodies x 3 `reaction_force` and `reaction_moment`, named by
+/// `meta.reactions`).
 #[must_use]
 pub fn app_root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -435,7 +439,8 @@ pub fn app_root() -> &'static Path {
         // runs, containers
         // and (rung Y.7) two contacts' runs: a point on a face, a cylinder
         // in a bore; and (rung Z.6) two laws' runs: two cams without
-        // friction, a ratchet's periodic tooth with it
+        // friction, a ratchet's periodic tooth with it; and (rung AA.6)
+        // two runs that write the joints' reactions: a chain, a pinned hinge
         for run in [
             "screw_lift",
             "torsion_lid",
@@ -443,6 +448,8 @@ pub fn app_root() -> &'static Path {
             "contact_pin_slot",
             "cam_liftoff",
             "ratchet_clicks_mu",
+            "chain_reactions",
+            "pin_friction",
         ] {
             let _ = std::fs::copy(
                 Path::new(env!("CARGO_MANIFEST_DIR"))

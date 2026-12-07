@@ -29,7 +29,11 @@
 //! law scenes alone and its packed `contact_latch`, `contact_pin_slot`,
 //! `cam_liftoff` and `ratchet_clicks_mu` runs (`/api/nodes?laws=1` lays
 //! each law's profile through the model; `/api/turns?laws=1` reads its
-//! force, gap, friction and `q`).
+//! force, gap, friction and `q`).  Since rung AA.6 (1.17.0) `reactions`
+//! reaches it the same way, through raw queries, over the packed
+//! `chain_reactions` and `pin_friction` runs in the shared root
+//! (`/api/turns?reactions=1` reads each body's `reaction_force` and
+//! `reaction_moment`, named by `meta.reactions`).
 #![no_main]
 
 use std::fmt::Write;
