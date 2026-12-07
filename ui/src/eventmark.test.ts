@@ -5,7 +5,7 @@ import type { NodeInfo, RunEvent } from "./api";
 import { eventLine, eventValueWords, rowParts, rowValues } from "./events";
 import { fmtLength } from "./units";
 import { formatNewtons } from "./tension";
-import { boxEdges, eventMark, markWords, markedPoint, markedSegments, nodePoints, type MarkNames } from "./eventmark";
+import { boxEdges, eventMark, markWords, markedPoint, markedSegments, nodePoints, type EventMark, type MarkNames } from "./eventmark";
 import type { Place } from "./rope";
 
 // The shipped faults example's scene, as its events name it (examples/
@@ -322,5 +322,19 @@ describe("a belt's events (AB.7)", () => {
     // past the closing segment: none; an open cord's segment n - 1: none
     expect(eventMark({ ...SLIP, kind: "cable_overload", values: { segment: 2 } }, BELT)!.segment).toBeNull();
     expect(eventMark({ ...SLIP, kind: "cable_overload", values: { segment: 1 } }, { ...BELT, closed: [false, false] })!.segment).toBeNull();
+  });
+  it("a wrap come off on a closed cord: its line over the closing segment marked by either segment beside it (attempt 2)", () => {
+    // three nodes, the last (2) come off: rope.ts draws one line from node
+    // 1 round to node 0, over segment 1 (into wrap 2) and 2 (the closing one)
+    const over = (segment: number): EventMark => ({ body: null, cable: 0, segment, node: null, point: null });
+    const ns = [...BELT.nodes[1]!, BELT.nodes[1]![0]!];
+    const places: Place[] = [{ kind: "span", from: 0, to: 1 }, { kind: "off", from: 1, to: 0, nodes: [2], undrawn: 0 }];
+    expect([0, 1, 2].map((g) => markedSegments(over(g), [0, 1], places, ns))).toEqual([[0], [1], [1]]);
+    // one node drawn, the others come off: the line from it round to itself holds every segment
+    const all: Place[] = [{ kind: "off", from: 1, to: 1, nodes: [2, 0], undrawn: 0 }, { kind: "wrap", node: 1 }];
+    expect([0, 1, 2].map((g) => markedSegments(over(g), [0, 1], all, ns))).toEqual([[0], [0], [0]]);
+    // an open cord's off line is as before: from before to after its wraps
+    const open: Place[] = [{ kind: "off", from: 0, to: 2, nodes: [1], undrawn: 0 }];
+    expect([0, 1, 2].map((g) => markedSegments(over(g), [0], open, ns))).toEqual([[0], [0], []]);
   });
 });

@@ -304,8 +304,14 @@ export function markedSegments(mark: EventMark, place: readonly number[], places
     } else if (mark.segment !== null) {
       if (p.kind === "span" && p.from === mark.segment) out.push(s);
       // a wrap come off is drawn as one straight line over the segments
-      // either side of it (rope.ts, rung M.4a): the line holds the segment
-      else if (p.kind === "off" && mark.segment >= p.from && mark.segment < p.to) out.push(s);
+      // either side of it (rope.ts, rung M.4a): the line holds the segment.
+      // On a closed cord the line may run over the closing segment, from a
+      // node after the one it reaches (rope.ts keeps the nodes' own
+      // indices: from n - 2 to 0 over wrap n - 1, from n - 1 to 1 over
+      // wrap 0), and with one node drawn from it round to itself, every
+      // segment (rung AB.7, attempt 2: the verifier's defect 2, a last
+      // wrap come off whose line marked nothing)
+      else if (p.kind === "off" && (p.from < p.to ? mark.segment >= p.from && mark.segment < p.to : mark.segment >= p.from || mark.segment < p.to)) out.push(s);
     } else if (mark.node !== null) {
       if ((p.kind === "wrap" || p.kind === "via" || p.kind === "drum") && p.node === mark.node) out.push(s);
       // and the wrap itself (a route_unwrap's node): the line past it
