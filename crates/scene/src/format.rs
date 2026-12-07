@@ -213,8 +213,8 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          with an `end` or a `drum`, with fewer than two nodes, with a `twist`, a `runner` or \
          a `bears_on`, or named by another cord's `bears_on`.  A wrap's `teeth` makes it a \
          timing belt's pulley.  A scene with either field is written as version 14.  The \
-         tendon mode refuses a closed cord and a toothed wrap by name until the closed \
-         route is solved (rung AB.3).",
+         tendon mode steps both (rung AB.4): a toothed wrap's node holds, the others slip \
+         at the capstan bound as a via's.",
     ),
     (
         "tendons.cables[].nodes[]",
