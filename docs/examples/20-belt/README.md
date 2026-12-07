@@ -90,7 +90,8 @@ motor's stall the load drives the motor backward along its torque line, which sp
 turntable at alpha = (r1 / r2)^2 (w0 / S) dQ/dt, with dQ/dt = 3 x 0.05 = 0.15 N m/s the
 load's rise. So I alpha = 0.0003125 N m and the load's torque at the slip is 0.093610 N m. The
 claim reads it from the ramp at the slip's time, to one frame of the ramp, 0.00015 N m; the
-turntable has turned under 0.002 rad by then, so its arm is 0.05 m to a millionth.
+turntable has turned under 0.002 rad by then (0.0016 rad in the run), so its arm, 0.05 m times
+the cosine of that turn, is 0.05 m to two millionths of it.
 
 ## The design check
 
