@@ -256,3 +256,4 @@ scene_bounds.AXES_PARALLEL
 scene_bounds.CLEARANCE
 scene_bounds.LAW_ROWS
 solver.pin_lag_gain
+design.pin_load_share

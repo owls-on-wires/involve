@@ -207,6 +207,7 @@ The design check's thresholds (involve check).  Each key is an object: `value`, 
 | `hinge_substeps_most` | 20000 |  | the most sub-steps between two poses (past it, a note says so) |
 | `spring_end_coils` | 2.0 | coils | the coils a spring has besides its active `turns` (squared and ground ends, Shigley's Table 10-1): its solid height is (`turns` + this) x `wire_diameter`, and a `min_length` under it is warned |
 | `spring_wire_share` | 0.5 |  | the share of a spring's `diameter` its `wire_diameter` must be under (at it or over, warned: the coil has no bore) |
+| `pin_load_share` | 0.5 |  | the share of a pin's limit, `break_load` / `safety_factor`, its load across it may reach before it is warned (`pin_load`; past the limit it is refused) |
 
 ## server
 

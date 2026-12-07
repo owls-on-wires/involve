@@ -2481,6 +2481,26 @@ The classes, each with its rule:
   dwell), found at the roots of the piece's f'. Regions `law NAME: past
   at rest`, `law NAME: jam`, `law NAME: lift-off`, `law NAME:
   overshoot`.
+- `pin_load`: each joint whose `tendons.joints[]` entry gives a `pin`
+  with a `break_load` (since 1.17.0), its pin held to its limit,
+  `break_load` / `safety_factor`, at rest and at each pose of the
+  stroke. The load is the part across the joint's free direction (a
+  hinge's radial load, the part across its axis; a slide's, the part
+  across its travel) of the joint's reaction with every body at rest at
+  the pose: minus the weights, the loads and the springs on the body and
+  on every body it carries, and at rest the cords at the pretension the
+  run lays them with, which is the run's own first instant. At a pose of
+  the stroke a cord's tension is where it has slid through its guides,
+  which the run solves and the check does not, so the cords are left
+  out there; stops, contacts, pins and slots, laws, couplings, the
+  joints' friction and the bodies' inertia are left out everywhere, and
+  a note says so. The dynamic peak is the run's `reaction_force`
+  (`docs/outputs.md`). REFUSE past the limit; WARN past
+  `design.pin_load_share` (0.5) of it, which leaves no margin for the
+  dynamics the check does not see. At the pose of the largest load;
+  region `body B/pin`, its reason the load, the limit and its parts in
+  newtons and the pin's radius in millimetres, its adjustment the
+  `break_load` that clears it.
 - `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
   `design.mass_most` (1000) kg; mass over the mesh's volume outside
   `design.density_least` (50) to `design.density_most` (25000) kg/m^3;
@@ -2558,7 +2578,11 @@ and `tests/design/law/holding` and `tests/design/law/jam_down`),
 fixture pair `tests/design/pin/open` and `tests/design/pin/closed`),
 `the_toggle_draws_singular_at_its_toggle_and_none_before_it` (the
 fixtures `tests/design/singular/toggle`, `tests/design/singular/near` and
-`tests/design/singular/short`).
+`tests/design/singular/short`),
+`the_quasi_static_reactions_are_the_carried_weights_and_loads`,
+`a_pin_past_its_limit_is_refused_and_past_its_share_warned` (the fixture
+pairs `tests/design/pin/load/past` and `tests/design/pin/load/within`,
+`tests/design/pin/load/share` and `tests/design/pin/load/under_share`).
 
 ## The events
 
@@ -2945,3 +2969,4 @@ fails when a value is not the binary's.
 | `design.span_most` | 10 | m | a span's length, most |
 | `design.spring_end_coils` | 2 | coils | a spring's end coils, beside its active turns |
 | `design.spring_wire_share` | 0.5 |  | the share of a spring's diameter its wire must be under |
+| `design.pin_load_share` | 0.5 |  | the share of a pin's limit its load may reach before it is warned |

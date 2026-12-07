@@ -790,6 +790,15 @@ const DESIGN: &[Constant] = &[
          warned: the coil has no bore)",
         "crates/design/src/springs.rs: WIRE_SHARE",
     ),
+    // rung AA.5 (1.17.0; the owner's ruling 3 (a)): the pin's WARN share
+    c(
+        "pin_load_share",
+        Value::Float(involve_design::pin_loads::PIN_LOAD_SHARE),
+        "",
+        "the share of a pin's limit, `break_load` / `safety_factor`, its load across it may reach \
+         before it is warned (`pin_load`; past the limit it is refused)",
+        "crates/design/src/pin_loads.rs: PIN_LOAD_SHARE",
+    ),
 ];
 
 /// The start checks (`involve check`, and `involve run` before its first

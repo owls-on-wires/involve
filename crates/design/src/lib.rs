@@ -30,6 +30,10 @@
 //!   face its drive pushes up at or past the jam angle, a holding face's
 //!   margin (a note), a lift-off along the stroke at the drive's rate, and
 //!   a spline's overshoot;
+//! - [`pin_loads`]: `pin_load` (rung AA.5, 1.17.0), each joint's pin
+//!   against the quasi-static load across it, at rest and along the
+//!   stroke, REFUSE past its `break_load / safety_factor` and WARN past
+//!   [`pin_loads::PIN_LOAD_SHARE`] of it;
 //! - [`bodies`]: `plausible` and `units`, the numbers a scene states;
 //! - [`stroke`]: the poses the check judges (rest, then the scene's drives
 //!   sampled without solving) and the routes laid at them.
@@ -63,6 +67,7 @@ pub mod couplings;
 pub mod fnmatch;
 pub mod laws;
 pub mod loops;
+pub mod pin_loads;
 pub mod routes;
 pub mod screws;
 pub mod springs;
@@ -132,6 +137,10 @@ pub enum Class {
     /// follower lifts off along the stroke, or whose spline overshoots its
     /// rows (rung Z.5, 1.16.0).
     Law,
+    /// A pin whose load across it, at rest or along the stroke, is past its
+    /// `break_load / safety_factor`, or past `PIN_LOAD_SHARE` of it (rung
+    /// AA.5, 1.17.0).
+    PinLoad,
     /// A mass, inertia, stiffness, strength or friction out of range.
     Plausible,
     /// A size or gravity that looks like the wrong unit.
@@ -139,7 +148,7 @@ pub enum Class {
 }
 
 /// Every class, in the order the report lists them.
-pub const CLASSES: [Class; 16] = [
+pub const CLASSES: [Class; 17] = [
     Class::CordClearance,
     Class::BendRadius,
     Class::WrapAngle,
@@ -154,6 +163,7 @@ pub const CLASSES: [Class; 16] = [
     Class::Singular,
     Class::Screw,
     Class::Law,
+    Class::PinLoad,
     Class::Plausible,
     Class::Units,
 ];
@@ -178,6 +188,7 @@ impl Class {
             Class::Singular => "singular",
             Class::Screw => "screw",
             Class::Law => "law",
+            Class::PinLoad => "pin_load",
             Class::Plausible => "plausible",
             Class::Units => "units",
         }
@@ -562,6 +573,9 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
             laws::check(scene, &st, &mut found, &mut notes);
             // the closed loops (rung W.5, 1.13.0): nothing for a scene without a pin or slot
             loops::check(&st, &mut found);
+            // each pin's load against its break_load (rung AA.5, 1.17.0): nothing for a scene
+            // without a pin that gives one
+            pin_loads::check(scene, &st, &mut found, &mut notes);
             springs::check(&st, &mut found);
             // a joint spring's travel (rung X.5, 1.14.0): nothing for one without a
             // max_deflection

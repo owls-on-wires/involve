@@ -415,7 +415,8 @@ fn return_force(st: &Stroke, l: &Law, l0: &[f64], q: &[f64], t: f64, w: f64, vb:
 
 /// Each spring's rest length as the run lays it at rest (`lay_springs`):
 /// a preload's `L - p / k` at its rest length, a rest length as given.
-fn rest_lengths(st: &Stroke, poses: &[involve_geom::pose::Pose]) -> Vec<f64> {
+/// The `pin_load` class reads them too (rung AA.5, 1.17.0).
+pub(crate) fn rest_lengths(st: &Stroke, poses: &[involve_geom::pose::Pose]) -> Vec<f64> {
     st.model
         .springs
         .iter()
