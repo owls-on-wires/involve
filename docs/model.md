@@ -178,7 +178,8 @@ rate.
 A friction coefficient on a joint in a chain is taken since 1.17.0.
 Its normal force is the joint's reaction: what the parent exerts on the
 body through the joint, which carries the bodies beyond it and their
-inertia ("Friction at a joint", "Reactions"). It is read from the last
+inertia ("Friction at a joint"; the reaction is `reaction_force` in
+`docs/outputs.md`). It is read from the last
 accepted step, the same one-step lag as a thrust bearing's pull. A
 hinge's bound is its `drag`, plus `mu` x `pin_radius` x the reaction
 across its axis, plus `mu` x `radius` x the reaction along it. A
@@ -752,8 +753,8 @@ everything the joint carries.
 
 Reading the reaction one step late is first order in the step, as the
 step itself is. On the ladder's chained pendulum it moves the swing's
-drop a period by about a millionth of the step's own error there, and
-a test holds it under a thousandth.
+drop a period by under a thousandth of the step's own error there, which
+`the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps` holds.
 
 The friction moves the reaction it reads. On a hinge, a friction torque
 moves the reaction by `M d / I_a` per N m: M is the mass of the bodies
