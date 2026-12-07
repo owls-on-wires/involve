@@ -199,12 +199,7 @@ fn lu_solve(mut a: Vec<f64>, b: &[f64]) -> Option<Vec<f64>> {
     if a.iter().any(|v| !v.is_finite()) {
         return None;
     }
-    let (mut dmin, mut dmax) = (f64::INFINITY, 0.0f64);
-    for k in 0..n {
-        let d = a[k * n + k].abs();
-        dmin = dmin.min(d);
-        dmax = dmax.max(d);
-    }
+    let (dmin, dmax) = pivots(&a, n);
     if !(dmin > SINGULAR_PIVOT * dmax) {
         return None;
     }
@@ -226,6 +221,31 @@ fn lu_solve(mut a: Vec<f64>, b: &[f64]) -> Option<Vec<f64>> {
         x[i] = s / a[i * n + i];
     }
     Some(x)
+}
+
+/// The smallest and the largest |U[k][k]| on the factored `a`'s diagonal
+/// (n x n, row-major, as [`lu_factor`] leaves it): the pivot ratio's two
+/// ends, which [`lu_solve`] compares against `SINGULAR_PIVOT`.
+fn pivots(a: &[f64], n: usize) -> (f64, f64) {
+    let (mut dmin, mut dmax) = (f64::INFINITY, 0.0f64);
+    for k in 0..n {
+        let d = a[k * n + k].abs();
+        dmin = dmin.min(d);
+        dmax = dmax.max(d);
+    }
+    (dmin, dmax)
+}
+
+/// The pivot ratio `min |U[k][k]| / max |U[k][k]|` of the n x n row-major
+/// `j`'s factor, the quantity [`lu_solve`] holds over `SINGULAR_PIVOT`
+/// (rung AB.4: measured on a closed cord's Jacobian where its gauge, the
+/// belt's run round its pulleys, rests on the node drag alone).
+#[cfg(test)]
+pub(crate) fn pivot_ratio(j: &[f64], n: usize) -> f64 {
+    let mut a = j.to_vec();
+    lu_factor(&mut a, n);
+    let (dmin, dmax) = pivots(&a, n);
+    dmin / dmax
 }
 
 /// [`lu_solve`]'s factor, in place on the n x n row-major `a`: on return

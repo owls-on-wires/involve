@@ -11750,3 +11750,438 @@ mod pin_friction_refusals {
         solver(COUPLING_ARM).unwrap();
     }
 }
+
+/// Rung AB.4 (1.18.0): the step of a closed cord (a belt), on the ladder's
+/// belt scenes: its system's blocks against their central difference, its
+/// gauge's conditioning where no node has friction, and the torque a
+/// held wrap on a hinge gives its joint.
+#[cfg(test)]
+mod belt_tests {
+    use super::{Ctx, NODE_DRAG, Solver};
+    use crate::model::Model;
+
+    const BELT_RATIO: &str = include_str!("../../../tests/ladders/belt_ratio/scene.json");
+    const BELT_SLIP: &str = include_str!("../../../tests/ladders/belt_slip/scene.json");
+
+    /// The ladder's two-pulley belt (`belt_ratio`) with a third pulley, a
+    /// hinged idler under the line of centres (radius 0.01 m at (0.04, 0,
+    /// -0.03)), the friction table's mu `mu`, and `teeth` on the large
+    /// pulley's wrap if asked: three nodes and three segments, node 0's
+    /// segment before it the last, so every cyclic index is read.
+    fn three_pulleys(mu: &str, teeth: bool) -> Solver {
+        let large = r#"{"type": "wrap", "body": "Large", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}"#;
+        assert!(
+            BELT_RATIO.contains(large),
+            "the ladder's belt names its large wrap"
+        );
+        let toothed = if teeth {
+            large.replace("0.025}", r#"0.025, "teeth": true}"#)
+        } else {
+            large.to_string()
+        };
+        let text = BELT_RATIO
+            .replacen(r#"["belt", "rubber", 0.3]"#, &format!(r#"["belt", "rubber", {mu}]"#), 1)
+            .replacen(
+                large,
+                &format!(
+                    r#"{toothed},
+     {{"type": "wrap", "body": "Idler", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01}}"#
+                ),
+                1,
+            )
+            .replacen(
+                r#"  {"name": "Large","#,
+                r#"  {"name": "Idler", "kind": "hinge", "position": [0.04, 0, -0.03], "axis": [0, 1, 0], "mass": 0.01, "material": "rubber",
+   "inertia": [[1e-6, 0, 0], [0, 2e-6, 0], [0, 0, 1e-6]]},
+  {"name": "Large","#,
+                1,
+            );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap_or_else(|e| panic!("{e}"));
+        sc.validate().unwrap_or_else(|e| panic!("{e}"));
+        Solver::new(Model::new(&sc, None).unwrap_or_else(|e| panic!("{e}")))
+            .unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// Every coordinate free (no prescribed one, no stop, no chain), a step
+    /// of the model's h from the solver's state.
+    fn ctx(sol: &Solver) -> Ctx {
+        let nq = sol.model.nq();
+        Ctx {
+            free: (0..nq).collect(),
+            presi: Vec::new(),
+            qp: Vec::new(),
+            vp: vec![0.0; nq],
+            h: sol.model.h,
+            t1: sol.t + sol.model.h,
+            gref: Vec::new(),
+            mom0: Vec::new(),
+        }
+    }
+
+    /// The pass line's central difference: every block of the closed cord's
+    /// system (the momentum rows and the node rows, each against the
+    /// coordinates' rates and the nodes' material coordinates) at `x`
+    /// against the central difference of its rows, relative to each row's
+    /// scale (the coupling's and the law's tests' measure); the worst.
+    fn central(sol: &mut Solver, x: &[f64], ctx: &Ctx, what: &str) -> f64 {
+        let (r0, jm, _) = sol.system(x, ctx).unwrap();
+        let n = x.len();
+        let mut worst = 0.0_f64;
+        for col in 0..n {
+            let dx = 1e-7 * x[col].abs().max(1e-3);
+            let (mut xp, mut xm) = (x.to_vec(), x.to_vec());
+            xp[col] += dx;
+            xm[col] -= dx;
+            let (rp, _, _) = sol.system(&xp, ctx).unwrap();
+            let (rm, _, _) = sol.system(&xm, ctx).unwrap();
+            for row in 0..n {
+                let fd = (rp[row] - rm[row]) / (2.0 * dx);
+                let an = jm[row * n + col];
+                let scale = (0..n)
+                    .map(|cc| jm[row * n + cc].abs())
+                    .fold(r0[row].abs(), f64::max);
+                let e = (fd - an).abs() / scale;
+                worst = worst.max(e);
+                assert!(
+                    e < 1e-6,
+                    "{what}: row {row}, column {col}: the Jacobian {an}, the central difference {fd}"
+                );
+            }
+        }
+        println!("{what}: worst {worst:e} of each row's scale against the central difference");
+        worst
+    }
+
+    /// The pass line's central-difference check of the closed cord's
+    /// Jacobian blocks: the cyclic dP/ds (segment n - 1's rest length
+    /// `s_0 + L - s_(n-1)`), the toothed row and the node drag.  The
+    /// three-pulley belt at a step's start, its rates and material
+    /// coordinates moved off the state so every node slides (mu 0.05, low,
+    /// so the bound is near):
+    ///
+    /// - every column against the central difference, within 1e-6 of each
+    ///   row's scale;
+    /// - along the gauge (every material coordinate moved together: the belt
+    ///   run round its pulleys, which no rest length and so no tension
+    ///   sees), the derivative each row has is the one the closed indexing
+    ///   leaves: none for a momentum row, the drag `NODE_DRAG / h` for a
+    ///   sliding node (either sense), `1 / gam` for a held one;
+    ///   the Jacobian's row sum over the coordinates' columns against the
+    ///   central difference along that direction, within 1e-6 of the drag
+    ///   (the drag is 1e-7 of a row's scale, under the first check's
+    ///   resolution: this is the check that sees it);
+    /// - the toothed variant: the large pulley's row is the held row
+    ///   `ds / gam` whatever the tensions, its Jacobian `1 / gam` on its own
+    ///   coordinate and nothing else, its ds 0 (at a held node's root the
+    ///   row's gam has no derivative the difference sees).
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the rows it checks (the cord, the unknowns, the step along the gauge)"
+    )]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the toothed row's Jacobian is written as 1 / gam and zeros, to the bit"
+    )]
+    fn a_closed_cords_jacobian_blocks_are_their_rows_central_difference() {
+        for teeth in [false, true] {
+            let mut sol = three_pulleys("0.05", teeth);
+            sol.advance(0.002).unwrap();
+            let ctx = ctx(&sol);
+            let (nq, ns) = (sol.model.nq(), sol.model.ns);
+            assert_eq!((nq, ns), (3, 3), "three hinges, three nodes");
+            let c = &sol.model.cables[0];
+            assert!(c.closed);
+            assert_eq!(c.teeth, [false, teeth, false]);
+            let mut x: Vec<f64> = sol.v.iter().map(|v| v + 0.3).collect();
+            // each node moved off its place past its stick band (gam |e P_b - P_a|, about 6e-5 m
+            // here), so it slides: a held row's Jacobian leaves out ds d(1 / gam)/ds, exact at
+            // its root alone, as on an open cord; the large one's not when toothed (its root)
+            let off = [3e-4, if teeth { 0.0 } else { -2e-4 }, 5e-4];
+            x.extend(sol.s.iter().zip(off).map(|(s, d)| s + d));
+            let what = if teeth { "toothed" } else { "smooth" };
+            central(&mut sol, &x, &ctx, what);
+            let (r0, jm, ev) = sol.system(&x, &ctx).unwrap();
+            let n = x.len();
+            let cd = NODE_DRAG / ctx.h;
+            let sg = &ev.segs[0];
+            let c = sol.model.cables[0].clone();
+            let s0 = sol.s.clone();
+            let mut sliding = 0;
+            // the gauge's direction: every material coordinate by d.  Each row is linear in it
+            // (no tension moves, a sliding row's drag and a held row's ds / gam do), so d is as
+            // large as keeps every node in its branch (each offset at least 2e-4 m, the stick band
+            // 6e-5 m): the difference's roundoff, a rest length's rounding moving a tension by
+            // EA (1 + beta / h) ulp(s) / L0 (about 3.4e-11 N here) over 2 d, is then 1.7e-7 N/m,
+            // under a thousandth of the drag, against 1.7e-4 N/m at d = 1e-7 (tried first)
+            let d = 1e-4;
+            let (mut xp, mut xm) = (x.clone(), x.clone());
+            for i in 0..ns {
+                xp[nq + i] += d;
+                xm[nq + i] -= d;
+            }
+            let (rp, _, _) = sol.system(&xp, &ctx).unwrap();
+            let (rm, _, _) = sol.system(&xm, &ctx).unwrap();
+            for row in 0..n {
+                let sum: f64 = (nq..n).map(|col| jm[row * n + col]).sum();
+                let fd = (rp[row] - rm[row]) / (2.0 * d);
+                if row < nq {
+                    let scale = (0..n).map(|cc| jm[row * n + cc].abs()).fold(0.0, f64::max);
+                    assert!(
+                        sum.abs() < 1e-9 * scale && fd.abs() < 1e-6 * scale,
+                        "{what}: momentum row {row} moves along the gauge: {sum}, {fd}"
+                    );
+                    continue;
+                }
+                let (k, sa, sb, t) = c.inner_nodes().nth(row - nq).unwrap();
+                let i = c.sidx[t];
+                let ds = x[nq + i] - s0[i];
+                let gam = sg.l0[sa].min(sg.l0[sb]) / c.ea;
+                let held = (r0[row] - ds / gam).abs() <= 1e-12 * (ds / gam).abs().max(1e-300);
+                let want = if c.teeth[k] {
+                    assert!(
+                        held,
+                        "{what}: the toothed node {k} holds: {} against {}",
+                        r0[row],
+                        ds / gam
+                    );
+                    for col in 0..n {
+                        let w = if col == nq + i { 1.0 / gam } else { 0.0 };
+                        assert!(
+                            jm[row * n + col] == w,
+                            "{what}: the toothed row's column {col}: {} against {w}",
+                            jm[row * n + col]
+                        );
+                    }
+                    1.0 / gam
+                } else {
+                    assert!(!held, "{what}: node {k} slides at x");
+                    sliding += 1;
+                    // either sense: sliding on (ds > 0) the row is -(P_a - e P_b - cd ds), back
+                    // (ds < 0) it is P_b - e P_a + cd ds; each moves by +cd ds along the gauge
+                    cd
+                };
+                println!(
+                    "{what}: node {k} (segments {sa}, {sb}): along the gauge {sum:e}, the difference \
+                     {fd:e}, the {} {want:e}",
+                    if c.teeth[k] {
+                        "held row's 1 / gam"
+                    } else {
+                        "drag"
+                    }
+                );
+                assert!(
+                    (sum - want).abs() < 1e-6 * cd && (fd - want).abs() < 1e-3 * cd,
+                    "{what}: node {k}'s row along the gauge: the Jacobian {sum}, the difference \
+                     {fd}, against {want}"
+                );
+            }
+            assert_eq!(
+                sliding,
+                if teeth { 2 } else { 3 },
+                "{what}: the sliding nodes"
+            );
+        }
+    }
+
+    /// The ladder's `belt_ratio` with every `edit` applied, its solver at the
+    /// lay.
+    fn belt(text: &str, edits: &[(&str, &str)]) -> Solver {
+        let mut t = text.to_string();
+        for (from, to) in edits {
+            assert!(t.contains(from), "the scene holds {from}");
+            t = t.replacen(from, to, 1);
+        }
+        let sc = involve_scene::Scene::parse(&t, None).unwrap_or_else(|e| panic!("{e}"));
+        sc.validate().unwrap_or_else(|e| panic!("{e}"));
+        Solver::new(Model::new(&sc, None).unwrap_or_else(|e| panic!("{e}")))
+            .unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// The pass line's gauge (AB.0-derive's section 5; this rung's notes,
+    /// decision 5): a belt every node of which is smooth (`belt_ratio` with
+    /// mu 0 on both pulleys) has no node that holds, so its run round its
+    /// pulleys is fixed by the node drag alone, `NODE_DRAG / h` against the
+    /// segments' `EA / L0`.  The LU's pivot ratio, `min |U_kk| / max
+    /// |U_kk|`, is measured on the system's Jacobian at every step's start
+    /// over 0.1 s (half the case's: past 0.148 s its pulley's slip has run
+    /// a segment out, [`a_belt_slipping_a_segments_length_runs_out_by_name`]),
+    /// and the run's steps counted.  The decision
+    /// rule, written before the run: keep the drag's gauge (no new row, no
+    /// refusal) when the smallest ratio is at least 1e-12, a decade above
+    /// `SINGULAR_PIVOT` (1e-13, where the step would take the least-norm
+    /// direction), and the run takes no least-norm direction; otherwise
+    /// refuse a closed cord every node of which is smooth.  The ratio is
+    /// printed for the record.
+    #[test]
+    fn a_frictionless_belts_gauge_is_conditioned_by_the_node_drag() {
+        let mut sol = belt(
+            BELT_RATIO,
+            &[(r#"["belt", "rubber", 0.3]"#, r#"["belt", "rubber", 0]"#)],
+        );
+        assert!(
+            sol.model.cables[0].mu.iter().all(|&m| m == 0.0),
+            "every node smooth"
+        );
+        let (h, n) = (sol.model.h, sol.model.nq() + sol.model.ns);
+        // 0.1 s: the motor spins Small under the still belt, its marker running the belt's
+        // segment down by R phi, which runs out at 0.148 s (the next test's)
+        let steps = super::steps_to(0.0, 0.1, h).unwrap().0;
+        let (mut worst, mut at) = (f64::INFINITY, 0.0);
+        for i in 1..=steps {
+            let ctx = ctx(&sol);
+            let mut x = sol.v.clone();
+            x.extend_from_slice(&sol.s);
+            let (_, jm, _) = sol.system(&x, &ctx).unwrap();
+            let ratio = crate::linalg::pivot_ratio(&jm, n);
+            if ratio < worst {
+                (worst, at) = (ratio, sol.t);
+            }
+            #[expect(clippy::cast_precision_loss, reason = "a step count far below 2^53")]
+            let t1 = i as f64 * h;
+            sol.advance(t1).unwrap();
+        }
+        let ln = sol.counters.least_norm;
+        let drag_ratio = NODE_DRAG / h / (sol.model.cables[0].ea / sol.model.cables[0].s_lay[1]);
+        println!(
+            "a frictionless belt over {steps} steps of {h} s: the smallest pivot ratio {worst:e} \
+             (at {at} s), {ln} least-norm directions, {} halvings; the drag against a segment's \
+             EA / L0 {drag_ratio:e}; the node's slide at the end {:e} m",
+            sol.counters.halvings,
+            sol.s[0] - sol.s_lay[0]
+        );
+        assert!(
+            worst >= 1e-12,
+            "the pivot ratio {worst:e} under the rule's 1e-12"
+        );
+        assert_eq!(ln, 0, "no least-norm direction");
+    }
+
+    /// The pass line's hinge: a wrap on a hinged pulley that holds gives
+    /// its joint `(T_out - T_in) R`, `T_out` the segment leaving it (node
+    /// k's segment k), `T_in` the one coming in (`(k + n - 1) % n`), R its
+    /// radius, about the wrap's axis (the hinge's, one sense): the belt
+    /// pulls the rim forward on the side it leaves.  `belt_ratio` 50 ms in,
+    /// the motor at its limit and the belt carrying the drive: each
+    /// pulley's generalized cord force (`Eval::qc`) against the segments'
+    /// tensions, within 1e-12 of the larger tension times R (the rows'
+    /// own ±R is held to 1e-12 R by the geometry's test), both nodes held
+    /// (each material coordinate at its lay to 1e-12 m) and the tension
+    /// difference at least 1 N.
+    #[test]
+    fn a_held_wrap_on_a_hinge_gives_its_joint_the_tension_difference_times_r() {
+        let mut sol = belt(BELT_RATIO, &[]);
+        sol.advance(0.05).unwrap();
+        let c = &sol.model.cables[0];
+        let ev = &sol.last;
+        let p = &ev.segs[0].p;
+        for (k, sin, sout, t) in c.inner_nodes() {
+            let i = c.sidx[t];
+            let slid = sol.s[i] - sol.s_lay[i];
+            assert!(slid.abs() < 1e-12, "node {k} held: slid {slid:e} m");
+            let involve_geom::route::NodeGeom::Wrap { circle, .. } = &c.nodes[k].geom else {
+                panic!("node {k} a wrap")
+            };
+            let dof = sol.model.bodies[c.nodes[k].body].frame.dof.unwrap();
+            let want = (p[sout] - p[sin]) * circle.r;
+            let got = ev.qc[dof];
+            println!(
+                "node {k}: T_out {} N, T_in {} N, R {} m: (T_out - T_in) R {want:e} N m, the \
+                 joint's {got:e} N m",
+                p[sout], p[sin], circle.r
+            );
+            assert!(
+                (p[sout] - p[sin]).abs() > 1.0,
+                "node {k}: the belt carries the drive"
+            );
+            assert!(
+                (got - want).abs() <= 1e-12 * p[sout].max(p[sin]) * circle.r,
+                "node {k}: the joint's {got} N m against (T_out - T_in) R = {want}"
+            );
+        }
+    }
+
+    /// Ruling 3 (a)'s tooth: `belt_slip`'s `slip` belt, whose motor ends at
+    /// 1.02 of its capstan limit, slides on its small pulley as written;
+    /// with `teeth: true` on that wrap its node holds all 0.6 s (its
+    /// material coordinate at its lay to 1e-12 m), its tension ratio past
+    /// the capstan's bound e^(mu th) at the end, and the run takes no
+    /// least-norm direction.
+    #[test]
+    fn a_toothed_wrap_holds_past_its_capstan_limit() {
+        let small = r#"{"type": "wrap", "body": "SmallSlip", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01}"#;
+        let toothed = small.replace("0.01}", r#"0.01, "teeth": true}"#);
+        for teeth in [false, true] {
+            let edits: &[(&str, &str)] = if teeth { &[(small, &toothed)] } else { &[] };
+            let mut sol = belt(BELT_SLIP, edits);
+            sol.advance(0.6).unwrap();
+            let c = &sol.model.cables[1];
+            assert_eq!(c.name, "slip");
+            assert_eq!(c.teeth, [teeth, false]);
+            let i = c.sidx[0];
+            let slid = sol.s[i] - sol.s_lay[i];
+            let p = &sol.last.segs[1].p;
+            let e = super::capstan(c.mu[0], sol.last.geo[1].theta[0]);
+            let ratio = p[0].max(p[1]) / p[0].min(p[1]);
+            println!(
+                "teeth {teeth}: the small pulley's node slid {slid:e} m; its spans' ratio {ratio} \
+                 against e^(mu th) {e}; {} least-norm directions",
+                sol.counters.least_norm
+            );
+            assert_eq!(sol.counters.least_norm, 0);
+            if teeth {
+                assert!(
+                    slid.abs() < 1e-12,
+                    "the toothed node holds: slid {slid:e} m"
+                );
+                assert!(
+                    ratio > e,
+                    "held past the capstan's bound: {ratio} against {e}"
+                );
+            } else {
+                assert!(slid.abs() > 1e-6, "the smooth node slides: {slid:e} m");
+            }
+        }
+    }
+
+    /// What a slipping pulley can slip (rung AB.4, a measured bound): a
+    /// node's material coordinate is the cord's at its wrap's marker,
+    /// which turns with its pulley (AB.0-derive's section 3), so a pulley
+    /// that turns under a belt that does not move runs the segment ahead of
+    /// its marker down by `R phi`.  `belt_ratio` with no friction and its
+    /// motor backwards: Small spins at its torque limit over its inertia,
+    /// `phi = alpha t^2 / 2`, and the belt stands; segment 1 (Large back to
+    /// Small, the cyclic one) runs out when `R phi` reaches its rest
+    /// length.  The run stops by name, `RanOut` at that segment and node 0
+    /// (its later node round the loop, no index past the last), Small's
+    /// turn then within a hundredth of the segment's rest length over R.
+    #[test]
+    fn a_belt_slipping_a_segments_length_runs_out_by_name() {
+        let mut sol = belt(
+            BELT_RATIO,
+            &[
+                (r#"["belt", "rubber", 0.3]"#, r#"["belt", "rubber", 0]"#),
+                (
+                    r#""duty": [[0, 1], [0.2, 1]]"#,
+                    r#""duty": [[0, -1], [0.2, -1]]"#,
+                ),
+            ],
+        );
+        let rest = sol.model.cables[0].s_lay[2] - sol.model.cables[0].s_lay[1];
+        let Err(crate::Error::RanOut(r)) = sol.advance(0.2) else {
+            panic!("the run went on")
+        };
+        let turned = sol.q[0].abs() * 0.01;
+        println!(
+            "ran out at {} s: segment {} at node {} ({}, {}), Small's R phi {turned} m against the \
+             segment's rest length at the lay {rest} m",
+            r.t, r.segment, r.node, r.node_type, r.body
+        );
+        assert_eq!((r.cable.as_str(), r.segment, r.node), ("belt", 1, 0));
+        assert_eq!((r.node_type, r.body.as_str()), ("wrap", "Small"));
+        assert!(
+            (turned - rest).abs() < 1e-2 * rest,
+            "{turned} against {rest}"
+        );
+    }
+}
