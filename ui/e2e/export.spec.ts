@@ -97,6 +97,10 @@ const PAWL_SCENE = path.join(REPO, "tests", "ladders", "ratchet_clicks_mu", "sce
  *  writes the joints' reactions (a chained body: the owner's ruling 5 (a)). */
 const CHAIN = "0/chain/chain.isim";
 const CHAIN_SCENE = path.join(REPO, "tests", "ladders", "chain_reactions", "scene.json");
+/** Rung AB.7: the ladder's belt_slip, two belts (closed cords) of two
+ *  pulleys each, one slipping. */
+const BELT = "0/belt/belt.isim";
+const BELT_SCENE = path.join(REPO, "tests", "ladders", "belt_slip", "scene.json");
 /** float32's relative rounding: the frames' X are float32. */
 const F32 = 2 ** -24;
 
@@ -210,6 +214,14 @@ test.beforeAll(async () => {
   fs.copyFileSync(CHAIN_SCENE, path.join(tmp, "chain", "scene.json"));
   try {
     execFileSync(BINARY, ["run", path.join(tmp, "chain", "scene.json"), "--no-check", "--out", path.join(tmp, "chain", "chain.isim")], { stdio: "ignore" });
+  } catch {
+    // its events fired
+  }
+  // rung AB.7: the belts' run (--no-check: no mesh)
+  fs.mkdirSync(path.join(tmp, "belt"));
+  fs.copyFileSync(BELT_SCENE, path.join(tmp, "belt", "scene.json"));
+  try {
+    execFileSync(BINARY, ["run", path.join(tmp, "belt", "scene.json"), "--no-check", "--out", path.join(tmp, "belt", "belt.isim")], { stdio: "ignore" });
   } catch {
     // its events fired
   }
@@ -1578,5 +1590,78 @@ test("each body's joint reaction plotted at its size, in the CSV equal to tendon
     } finally {
       await p.close();
     }
+  }
+});
+
+// Rung AB.7 (1.18.0): a belt's tension, its peer the cable's.  On the
+// ladder's belt_slip, each belt's tension is offered, plotted and exported
+// as a cable's (the largest along it at each frame, the float32 the frames
+// carry), equal to trajectory.npz's over its particle range, the closing
+// span (node 1 back to node 0) included; its slip over a pulley (the
+// `slide` column, AB's ruling 8 (a)) is not offered, as the cable's slide
+// is not (plotted.ts NOT_PLOTTED), its route_slip event saying where.  The
+// read-out table, the belt chosen, carries its tension as a cable's.
+test("a belt's tension plotted, and in the CSV equal to trajectory.npz's, the closing span's included", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    const s = await p.open(BELT, 400);
+    const n = s.frames;
+    const { traj, tendon } = files(BELT);
+    const t = traj.num("t");
+    const meta = traj.meta();
+    const scene = JSON.parse(fs.readFileSync(BELT_SCENE, "utf8"));
+    expect(meta.cables.map((c: { name: string; closed: boolean }) => [c.name, c.closed])).toEqual(scene.tendons.cables.map((c: { name: string }) => [c.name, true]));
+    // the slide column is the file's (the belt's slip), and not offered
+    expect(tendon.get("slide").shape[0], "tendon.npz's slide, a row a frame").toBe(n);
+    const opts = (await p.ev<any>("window.__involve.plot()")).options as { key: string; label: string }[];
+    expect(opts.some((o) => /slide|slip/.test(o.key)), "no slide offered").toBe(false);
+    await showView(p.page, "controls");
+    if (!(await p.page.isVisible("#tableWhat"))) await p.page.click("#exportToggle");
+    // the closing segment's tension, at each frame, from the file: the
+    // last piece of the polyline (point 5 to 6, node 1's out-tangent back
+    // to node 0's in-tangent); somewhere the largest along its belt
+    const T = traj.num("tension");
+    const P = traj.get("tension").shape[1]!;
+    let closingLargest = 0;
+    for (const [j, c] of meta.cables.entries() as IterableIterator<[number, { name: string; start: number; end: number }]>) {
+      const key = `tension:${j}`;
+      expect(opts.find((o) => o.key === key)?.label, key).toBe(`plot ${c.name}: tension, the largest along it, N`);
+      await p.page.selectOption("#plotQuantity", key);
+      await p.frames();
+      const plot = await p.ev<any>("window.__involve.plot()");
+      expect(plot.key).toBe(key);
+      const want = tensions(traj, j);
+      for (let f = 0; f < n; f++) expect(plot.values[f], `${key} f${f}`).toBe(want[f]);
+      for (let f = 0; f < n; f++) if (Math.fround(T[f * P + c.start + 5]!) === want[f] && want[f]! > Math.fround(T[f * P + c.start + 2]!)) closingLargest++;
+      await p.page.selectOption("#tableWhat", "plot");
+      const csv = await saved(p, "#saveTable");
+      const rows = parseCsv(csv.bytes.toString("utf8"));
+      // the run is under a second, so its times are in ms
+      expect(rows[0]).toEqual(["t (ms)", "frame", `${c.name}: tension, the largest along it (N)`]);
+      expect(rows.length).toBe(n + 1);
+      for (let f = 0; f < n; f++) {
+        expect(Number(rows[f + 1]![1]), `frame ${f}`).toBe(f);
+        expect(Math.abs(Number(rows[f + 1]![0]) - t[f]! * 1000), `t f${f}`).toBeLessThan(1e-9);
+        expect(Number(rows[f + 1]![2]), `${c.name} f${f}`).toBe(want[f]);
+      }
+      console.log(`${c.name}: tension from ${Math.min(...want).toPrecision(6)} to ${Math.max(...want).toPrecision(6)} N over ${n} frames, plotted and in ${csv.name} number for number`);
+      await p.shot(`belt-${c.name}-plot`);
+    }
+    // the closing span carried the largest at some frames: the test reads it
+    expect(closingLargest, "frames where the closing span is the largest").toBeGreaterThan(0);
+    await p.page.selectOption("#plotQuantity", "");
+    // the belt chosen: the read-out table carries its tension, a cable's
+    await p.ev("window.__involve.choose('cable', 1)");
+    expect((await p.ev<any>("window.__involve.selection()")).key).toBe("cable:1");
+    await p.page.selectOption("#tableWhat", "readout");
+    const rr = parseCsv((await saved(p, "#saveTable")).bytes.toString("utf8"));
+    const k = rr[0]!.indexOf(`${meta.cables[1].name}: tension, the largest along it (N)`);
+    expect(k, rr[0]!.join(" | ")).toBeGreaterThan(1);
+    const want = tensions(traj, 1);
+    for (let f = 0; f < n; f++) expect(Number(rr[f + 1]![k]), `read-out f${f}`).toBe(want[f]);
+    await p.ev("window.__involve.choose(null)");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
   }
 });
