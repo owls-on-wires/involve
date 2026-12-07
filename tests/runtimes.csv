@@ -333,3 +333,27 @@ AA.5,11.8,4fa3a698
 AA.6,11.9,71fc2627
 AA.7,12.4,206cb44f
 AA.8,12.2,2069f9b4
+# The AB rows (rung AB.9, 1.18.0): Q.8's method, the ladders target alone,
+# `cargo test -j 8 -p involve --test ladders` (its binary built first by
+# `--no-run`, the run alone timed, through nix-shell) on each rung's last
+# commit's tree by git archive, each with a fresh target folder of its
+# own (under the session's temporary folder: one target shared by the
+# trees mixes their artifacts, since cargo hashes a path crate relative to
+# its workspace, and AB.3's tree failed to build on it), all nine built
+# first and then timed one after another at AB.9 in one configuration,
+# where 1.17.0's tag took 11.7 s (AA.8's row said 12.2). AB.0 wrote no
+# product commit (a derivation), so it has no row. Every row exits 0; the
+# times are the second of two passes on a quiet host (the first's 11.2 to
+# 12.0 s, 1.17.0's 13.8; an earlier pair overlapped another build and was
+# discarded). The belt's three cases run from AB.4 (8 runs, 56000 steps,
+# AB.4's record) and the time hardly moves: the target is still the docs
+# examples' energy walk's. The suite's own "finished in" ran 9.72 s (AB.6)
+# to 10.28 (AB.4), 1.17.0's 10.80.
+AB.1,10.8,63324ec9
+AB.2,10.8,4c836a67
+AB.3,11.0,5b66af7b
+AB.4,11.2,9a993672
+AB.5,10.8,5d02176b
+AB.6,10.7,77b475fe
+AB.7,11.1,44bf8af7
+AB.8,11.0,d79172f5

@@ -59,10 +59,296 @@ version name (v1.3, say) is not always its release (1.2.1):
 | Y | contact | 1.15.0 | the 1.15.0 section |
 | Z | laws between joints | 1.16.0 | the 1.16.0 section |
 | AA | joint reactions | 1.17.0 | the 1.17.0 section |
+| AB | the belt | 1.18.0 | the 1.18.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.18.0 - the belt (tag `involve-v1.18.0`, 2026-12-07)
+
+The batch "the belt" (rungs AB.0-AB.9), a capability entered by its
+ladder. In a maker's words: **a belt between two pulleys: it drives, it
+stretches, and past its grip it slips.** Belts are the printed maker's
+second transmission after gears: a GT2 belt between two printed pulleys,
+a round belt on a turntable. Until this release Involve's cord had two
+ends and a belt has none; everything else a belt is, the cord already
+was: it stretches, it wraps a `wrap` on a hinged body, it slips when the
+tension ratio across the wrap passes the capstan law. The batch closes
+the route and lets the tight and slack sides find their tensions.
+
+What did not move: no golden byte (below), and a scene with no closed
+cord and no toothed wrap reaches none of the new code: it is read,
+written and run as 1.17.0 did
+(`belts_leave_every_scene_before_them_byte_identical`: 152 scenes
+without a belt written as 1.17.0 wrote them, the written forms' digest
+0eb94c1e the same at AB.2's parent, and every earlier walk's digest the
+same); an open cord's segments, nodes and indices are today's integers
+in today's order (`Cable::inner_nodes`), so the stop condition on the
+open cords' indexing was not met; its `tendon.npz` and `trajectory.npz`
+keep every byte (`meta.closed` and the cable's `closed` are written
+only for a run with a closed cord), and every viewer answer for a scene
+without one is the old one (the 150 frozen responses hold,
+`every_v_response` at AB.6). No dependency was added or moved (the two
+lock files differ from 1.17.0's by the workspace's own crates' version
+alone), and `tests/budgets.toml` did not move.
+
+### The derivation first (rung AB.0)
+
+Before any code, the wrap's torque path, the closed route's indexing and
+the three cases' closed forms were derived, and one question measured on
+the 1.17.0 binary: does a `wrap` on a hinged body turn it as a drum does,
+or does it need the drum's turning term? An Atwood machine whose pulley
+is a hinged wrap answered it: the wheel's angular acceleration matched
+`-(T_seg0 - T_seg1) R / I` frame by frame to 9.1e-6 and the closed form
+218.0000 rad/s^2 to 1.4e-6, over 14 turns past the arc with no event. A
+held wrap is a material point of its pulley (its marker is fixed on the
+body and the arc is split there), so `(T_out - T_in) R` reaches the body
+with no new term. Borrowed: the capstan law `T_tight / T_slack <=
+e^(mu theta)` and the standard belt statics (the initial tension shared
+by the two sides on fixed centres, the smaller wrap slipping first, a
+tensioner fixing the slack side); here the initial tension's role is
+derived rather than taken (`sum_j L0_j T_j = T0 L` over the closed path,
+so two equal spans give `T1 + T2 = 2 T0`). Different: the belt has no
+mass, a held belt has no creep (the strain is lumped per segment), the
+slip is lumped at the wrap's marker, and the relation holds for n
+pulleys. goal-v1.11.0's two belt cases (rung Q.6) were adopted by name
+and scene (ruling 1 (a)), and a third proposed for the tensioner.
+
+The owner's rulings of the planning session: adopt goal-v1.11.0's belt
+cases where they exist (1 (a)); `belt_ratio` a Convergence case with the
+ratio a step-free row and the ringing's period and decay first order (2
+(a)); `teeth: true` allowed on any wrap (3 (a)); a closed cord with
+neither `pretension` nor `slack` refused, the message naming `"slack":
+0` (4 (a)); the wraps all parallel, crossing checked in their common
+plane (5 (a)); `route_slip` only on a closed cord's nodes (6 (a)); the
+design check's WARN at the limit over the cord's `safety_factor` (7
+(a)); the existing `slide` column carrying the slip (8 (a)).
+
+### The format (rung AB.2)
+
+`tendons.cables[].closed` (a boolean, false when left out): the route's
+last node joins its first, so a closed cord has no `end` and every node
+is an inner node; its rest length is laid from `pretension` (uniform, or
+one a segment, n of them) or `slack` as an open cord's, over the closed
+path. A node's `teeth` (a boolean, on a `wrap` only, ruling 3 (a)): a
+toothed wrap holds whatever the tension ratio, a timing belt's pulley. A
+scene with either is written as version 14 (`BELT_SCENE_VERSION`); every
+earlier scene is read and written byte-identical. Refused by name, each
+at its field: a closed cord with an `end`, a `drum` or a `runner` node,
+with fewer than two nodes, with neither `pretension` nor `slack` (the
+message naming `"slack": 0`; an explicit 0 passes, null is neither), with
+a node's `twist` or `bears_on`, named by another cord's `bears_on`, a
+per-segment pretension not one a node; `teeth` on an end, a via or a
+drum; either field not a boolean. At the lay (AB.3), also by name: a
+wrap whose axis is not parallel to the first wrap's (within
+`solver.belt_parallel`, 1e-6 rad, either sense) and a route whose spans
+cross in the plane across the axis (a twisted belt, ruling 5 (a)). The
+`scene_json` fuzz corpus is seeded with the three belt cases and the
+belt scene and 22 refusals, `scene_mutate` with 22 inputs (240 s
+fuzzed, no crash); `STABILITY.md` names each.
+
+### The geometry and the step (rungs AB.3 and AB.4)
+
+`route::closed_cable_geometry` lays n spans, the last from node n - 1
+back to node 0, node 0's wrap found from its neighbours n - 1 and 1 by
+the same `wrap()` an open route uses; the open functions are unedited.
+The material coordinate `s` of every node lives on a circle of the rest
+length: the segments' rest lengths are cyclic and sum to the whole, and
+their common shift is the belt running round its pulleys. A held node
+fixes that shift; on a belt whose every node is smooth the node drag
+fixes it (the LU's smallest pivot ratio 4.975e-9 over 2000 steps of
+belt_ratio made frictionless, against the rule's 1e-12, no least-norm
+direction). The step takes a closed cord through `Cable::inner_nodes`:
+an open cord's `(k, k - 1, k, k - 1)`, today's, and a closed cord's `(k,
+(k + n - 1) % n, k, k)`, node 0 between the last segment and the first.
+The capstan row stands at every node of the circle; slip is the via's
+law (the node holds while the ratio is within `e^(mu theta)` and slides
+at the bound otherwise); a toothed node's row is the held one in every
+pass. A held wrap on a hinge gives its joint `(T_out - T_in) R` to 1e-12
+(belt_ratio at 50 ms: Small -2.3521237e-2 N m, Large 5.8803093e-2 N m,
+each the joint's own generalised force). The closed cord's Jacobian
+blocks match their central difference to 2.4e-7 of a row's scale. A
+slip is booked as `node` in the energy record (belt_slip's 0.00788 J,
+its tension difference 8.0 N times its slip of 1.0e-3 m).
+
+### The ladder cases (rungs AB.1 and AB.4)
+
+Written red at AB.1 on `RED`, refused naming `.closed`, and taken off it
+at AB.4 in the commit that turned them green:
+
+- **belt_ratio** (Convergence): two pulleys of 0.01 and 0.025 m on
+  hinges, the small driven by a motor at its torque limit (0.025 N m,
+  so the drive is a constant step and the belt's stretch rings exactly
+  linearly). The speed ratio r1 / r2 = 0.4 a step-free row (read
+  0.39999999187, tolerance 1.855e-7); the ringing's decay 159.22, 157.92
+  and 157.25 1/s at h, h/2 and h/4 against sigma = 156.58 1/s, first
+  order, and its period against 17.289604 ms, each with D h / C derived
+  (zeta 0.396).
+- **belt_slip** (Static, a threshold run under and over): two belts of
+  one make on fixed centres, their motors' duty ramped to 0.98 and 1.02
+  of the derived slip torque `tau* = T_slack (e^(mu theta1) - 1) r1 = 2
+  T0 r1 (e - 1) / (e + 1) = 0.078483433` N m (`e^(mu theta1)` =
+  2.2917322310): the one under holds (worst ratio 2.252433352 against
+  its static 2.249753994), the one over slips at the bound (read
+  2.2917322311).
+- **belt_tensioner** (Static, the third case the plan allowed): a
+  constant-force idler on a slide holding the slack side at `T_slack =
+  F / 2 = 10` N (read 10.0000000286, tolerance 9.196e-8), the slip at
+  `T_slack (e^(mu theta1) - 1) r1 = 0.051384683` N m, under and over as
+  above.
+
+`every_ladder_case_holds` holds each on its scene translated and turned
+(`the_belt_cases_derive_the_same_moved`: 36 rows, worst move 2.8e-14),
+and the energy walk runs over all three. The 1521 other ladder rows did
+not move, nor any earlier run's steps, halvings or Newton iterations.
+
+### The outputs, the event and the design check (rung AB.5)
+
+Each side's tension is its segment's, as an open cord's (`cable:j` from
+node j to node (j + 1) % n); `tendon.npz`'s meta names the closed cords
+under `closed` and `trajectory.npz`'s marks each `closed: true`, its
+points closing the loop; no new array. The slip's length is the existing
+`slide` column (ruling 8 (a)). **`route_slip`** (cable/body: `node`,
+`ratio`, `bound` = `e^(mu theta)`, `slide`): once a spell at a closed
+cord's node whose last step slid past `newton_tol gam`, never on an open
+cord (capstan_slip's running cord raises none), nor at a toothed or a
+frictionless node (ruling 6 (a)); belt_slip's at the derived pulley,
+`0.296000,route_slip,slip/SmallSlip,node=0 ratio=2.29173 bound=2.29173`.
+
+The design check's class `belt` (`crates/design/src/belts.rs`): a closed
+cord's grip at rest against its motor's stall torque (or its
+`torque_limit`), REFUSE past the capstan limit `r_m dT`, WARN past it
+over the cord's `safety_factor` (ruling 7 (a)); on fixed centres `dT =
+(e - 1) S0 / (L + L_t (e - 1))`, with a constant-force or sprung
+tensioner `T0 (e - 1)` on its side. Its limit is belt_slip's
+0.078483433 and belt_tensioner's 0.051384683 N m, derived from the
+scenes; its fixtures under `tests/design/belt/` put the stall torque 1e-4
+over the limit (REFUSE), 1e-4 under it with a `safety_factor` of 2
+(WARN) and 1e-4 under half of it (none), and a toothed belt at ten
+times it raises nothing. A loop the derivation does not cover (a via or
+a drum on it, two motors, a pulley on a moving centre) is named in the
+notes, not judged.
+
+### The protocol and the viewer (rungs AB.6 and AB.7)
+
+`/api/nodes` gives `closed: true` on a closed cord and `teeth: true` on
+a toothed wrap, `/api/run` `closed: true` on a closed cord's cable (a
+run's from its trajectory meta, refused by name, 422, where the meta's
+`closed` is not a bool or not the scene's); no key on any other cord or
+wrap, so the 150 frozen responses hold. Written into `ui/PROTOCOL.md`
+("A belt"), bounded (no parameter, one value a closed cord or toothed
+wrap) and fuzzed (17 `api` seeds, 60 s clean); belt_slip's and
+belt_tensioner's tensions and wrap angles from the server equal
+`tendon.npz`'s number for number. The app draws a belt as it draws a
+cable, closed: every node an inner node, no end knot, the closing span
+named by its two nodes in the hover; `route_slip`'s dot at its pulley; a
+toothed wrap's solid ridges; its Components row as a cable's ("belt"
+beside its peak, show and hide); its tensions plotted and exported, the
+closing span's included. `ui/e2e/belt.spec.ts` and the no-shift test's
+item 17 hold it, screenshots in both themes at 1400 and 360 px;
+`CONTRIBUTING.md`'s peer table has the closed cord's row, the cable its
+peer.
+
+### The docs and the example (rung AB.8)
+
+`docs/examples/20-belt/`: a turntable driven by a gearmotor through a
+round belt, a sprung idler on a slide holding its slack side, loaded by
+a rising force on its rim until the belt slips on the motor's pulley.
+Its `claims.json` holds the speed ratio r1 / r2 = 0.25 before the load
+(read 0.2500000068), the motor at its duty's speed, the slack side at
+the spring's pull over two, the tight over the slack at `e^(mu theta1)
+= 1.58996` slipping, the belt's torque at the slip `r2 dT = 0.093298` N m
+and the load's 0.093610 N m (that and the turntable's `I alpha`), and
+the `belt` REFUSE at full duty (a variant, `involve check` printed
+whole); every number derived from the scene
+(`the_belts_ratio_and_slip_torque_are_derived_from_its_scene`).
+`docs/model.md`'s "Cords" has the closed cord (its segments, the
+refusals, the circle of `s`, the lay, no creep, what a slip can slide)
+and "Friction at a node" the belt's slip and the toothed wrap, each with
+its "Proved by"; `docs/outputs.md` the meta keys, `route_slip` and the
+`belt` class; `docs/scene-format.md` and `docs/limits.md` regenerated;
+`building-scenes.md` the belt's recipe and "A belt, whole";
+`docs/mechanisms.md`'s three belt rows read "runs".
+
+### The close (rung AB.9)
+
+- The version is 1.18.0 in the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock` (`cargo update --workspace --offline`, only the
+  workspace's own crates moved); README's release names are 1.18.0's.
+- The seven examples are packed by 1.18.0 and `tools/run_examples.sh`
+  rewrote every run and ladder scene after the bump: "total of the runs
+  9599471 bytes 77 runs; 147 of 147 files new or moved" (by their
+  version stamp), the 4 `RED` cases skipped; a second run printed 0 of
+  147. `examples/README.md`'s rows follow their files (`sleeve_bunch`'s
+  run 1116.0 KB).
+- `docs/cli.md` is regenerated by `tools/gen_format_docs.sh` (its
+  version; `scene-format.md`, `limits.md`, `viewer.md` and `protocol.md`
+  did not move at the close, each regenerated by the rung that changed
+  it), and the docs archive is packed by `tools/pack_docs.sh` (96
+  members, `docs/examples/20-belt/` among them).
+- RUNTIMES_LINE
+- The earlier rungs' notes whose files lay outside the close's paths
+  are left open: a ragged line break in `crates/scene/src/lib.rs`'s
+  crate doc (AB.2's note 3); the `belt` class's adjustment for a belt
+  whose binding pulley is frictionless, which names a slack lay although
+  the belt has its pretension (`crates/design/src/belts.rs`, AB.5's note
+  6); the viewer's ruler offering a closed cord's repeated last point
+  (`ui/src/viewer.ts`, AB.7's note 4).
+
+### What moved
+
+No golden byte. `regen-golden --rung AB.9 --cause "the close of 1.18.0:
+the version bump" --dry-run` at e7ed4dcc (the version bump, the examples
+and the pages in it), against the golden digests as G.3 left them
+(binary_commit 5c2a8c3bf4a0, 232 of 232 files the digests file's),
+printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new e7ed4dcc432a)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) The comparison is against the
+digests G.3 wrote, so a byte any AB rung had moved would show here. New:
+the scene format's version 14 with `closed` and `teeth`, `meta.closed`
+and the trajectory's `closed`, the `route_slip` event, the design
+check's `belt` class, `solver.belt_parallel` in `involve limits`, the
+`closed` and `teeth` keys of `/api/nodes` and `/api/run`; none moves an
+earlier byte. The new cases' packed scenes and runs are examples written
+by `tools/run_examples.sh`, not goldens.
+
+### Known limits
+
+- **No creep.** A held wrap is a point of its pulley, so at steady
+  tensions the speed ratio is r1 / r2 exactly; a real elastic belt lags
+  by about `dT / EA` as it leaves the driver stretched and the driven
+  pulley slack. The model's ratio moves only while the spans' stretch
+  changes (20-belt reads its ratio before the load for that reason).
+- **No groove factor.** The grip is the flat capstan law `e^(mu
+  theta)`; a V-belt's or a round belt's wedge in a grooved pulley,
+  which raises the effective friction by `1 / sin(beta / 2)`, is not
+  modelled: give the effective `mu`.
+- **No belt mass.** Cords have no mass, so no centrifugal tension and no
+  span vibration across the belt; the belt's stretch along its path
+  rings, as belt_ratio's ringing shows.
+- **Parallel pulleys only.** Every wrap's axis parallel to the first's
+  (within `solver.belt_parallel`); a twisted or quarter-turn belt, and a
+  route whose spans cross (a crossed belt), are refused by name. A loop
+  of vias alone has no common axis and its crossing is not judged.
+- **No tooth skipping.** A toothed wrap holds whatever the load; a timing
+  belt jumping a tooth, and a chain's polygon effect, are out of this
+  batch. The viewer's ridges are a sign, not the pulley's tooth count.
+- **What a slip can slide.** A node's place is its wrap's marker, which
+  turns with the pulley, so a belt can slip about its shorter segment's
+  rest length in all over a run; past that the run stops by name
+  (`RanOut` at the segment).
+- **The design check is the capstan limit at rest**, quasi-static: the
+  dynamic tension in a spin-up is not in it beyond the cord's
+  `safety_factor`, and a loop it does not cover is named in the notes,
+  not judged. `route_slip` is judged at the output frames: a spell
+  shorter than one frame is not seen.
 
 ## 1.17.0 - joint reactions (tag `involve-v1.17.0`, 2026-12-06)
 
