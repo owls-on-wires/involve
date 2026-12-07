@@ -415,8 +415,8 @@ fn exit_65_a_pins_friction_the_reaction_cannot_give() {
 /// Large's wrap tilted 1e-3 rad off Small's (the wraps not parallel, the
 /// owner's ruling 5 (a)), at that wrap's `axis`; with Large's wrap reversed
 /// (a crossed belt: its two spans cross in the plane normal to the axis),
-/// at the cord's `nodes`, both spans named; and as written, laid and
-/// refused at its `closed` (the step does not solve it yet).
+/// at the cord's `nodes`, both spans named; and (rung AB.4, the step
+/// solving a closed cord) as written, checked and run (0), a run written.
 #[test]
 fn exit_65_a_belt_tilted_or_crossed() {
     let belt = std::fs::read_to_string(
@@ -442,12 +442,6 @@ fn exit_65_a_belt_tilted_or_crossed() {
             "tendons.cables[0](belt).nodes",
             "expected a route that does not cross itself",
         ),
-        (
-            "written",
-            belt.clone(),
-            "tendons.cables[0](belt).closed",
-            "is read and laid, but the tendon mode does not solve a route closed on itself",
-        ),
     ] {
         let d = tmp(&format!("exit65belt_{name}"));
         std::fs::create_dir_all(&d).unwrap();
@@ -471,6 +465,17 @@ fn exit_65_a_belt_tilted_or_crossed() {
         assert!(tail(&c).is_some(), "{name}");
         let _ = std::fs::remove_dir_all(&d);
     }
+    let d = tmp("exit65belt_written");
+    std::fs::create_dir_all(&d).unwrap();
+    let sc = d.join("scene.json");
+    std::fs::write(&sc, &belt).unwrap();
+    expect(&run(&[&"check", &sc]), 0, &[]);
+    expect(&run(&[&"run", &sc, &"--out", &d.join("out")]), 0, &[]);
+    assert!(
+        d.join("out").join("summary.md").exists(),
+        "written: a run written"
+    );
+    let _ = std::fs::remove_dir_all(&d);
 }
 
 /// Rung J.1 (1.9.0): the scene format reads a twisted segment; rung J.3:
