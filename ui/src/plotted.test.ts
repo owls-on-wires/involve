@@ -579,3 +579,38 @@ describe("REACTION_PLOTTED against tendon.npz's joint reactions and the plot's m
     for (const k of REACTION_KINDS) expect(LINE_KINDS).not.toContain(k);
   });
 });
+
+// A belt (rung AB.7, 1.18.0): its peer is the cable.  Its tension is a
+// cable's, the largest along it, the closing segment (node n - 1 back to
+// node 0) included, plotted and exported as a cord's; its slip over a
+// pulley is the `slide` column (AB's ruling 8 (a)), which keeps the reason
+// it is not plotted, naming the belt.
+describe("a belt's tension and slip (AB.7)", () => {
+  const cords = [{ name: "hold" }, { name: "slip" }];
+  const opts = quantityOptions(bodies, cords, meta);
+  it("offers each belt's tension as a cable's", () => {
+    expect(opts.filter((o) => o.quantity.kind === "tension").map((o) => [o.key, o.label])).toEqual([
+      ["tension:0", "hold: tension, the largest along it, N"],
+      ["tension:1", "slip: tension, the largest along it, N"],
+    ]);
+  });
+  it("plots the largest along it, the closing segment's where that is the largest", () => {
+    // belt_slip's polyline, 7 points: 6 tensions, the last two the closing
+    // segment's (its slack side: here, as when the belt runs backwards, the
+    // tight one)
+    const frame = { X: [], angle: [], cables: [{ points: [], tension: [2, 5, 5, 5, 9.5, 9.5] }, { points: [], tension: [9.5, 5, 5, 5, 2, 2] }] };
+    const at = (k: string): number | null => valueAt(opts.find((x) => x.key === k)!.quantity, 0, 1, () => frame as never, () => 0, bodies);
+    expect(at("tension:0")).toBe(9.5);
+    expect(at("tension:1")).toBe(9.5);
+  });
+  it("exports it as a cable's column, N or lbf", () => {
+    const o = opts.find((x) => x.key === "tension:1")!;
+    expect(column(o, bodies, units()).header).toBe("slip: tension, the largest along it (N)");
+    expect(LINE_KINDS).toContain("tension");
+  });
+  it("keeps the slide's stated skip, which names the belt's slip", () => {
+    expect(Object.keys(PLOTTED)).not.toContain("slide");
+    expect(NOT_PLOTTED.slide).toMatch(/belt's slip over its pulley/);
+    expect(NOT_PLOTTED.slide).toMatch(/route_slip/);
+  });
+});

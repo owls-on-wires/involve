@@ -44,7 +44,7 @@ export const PLOTTED = {
 export const NOT_PLOTTED: Readonly<Record<string, string>> = {
   t: "the time: the plot's horizontal axis and the timeline's, not a quantity over it",
   s: "a via's or a wrap's arc position along its cord: a node's, and the viewer has no node to choose; the cord is drawn through it",
-  slide: "how far a cord has slid at a via or a wrap: a node's, and the viewer has no node to choose",
+  slide: "how far a cord has slid at a via or a wrap, a belt's slip over its pulley included (rung AB.7; AB's ruling 8 (a): this column carries it): a node's, and the viewer has no node to choose; a belt's slip is its route_slip event, its dot at the pulley",
   length: "a cord segment's length: the plot shows one value a cord (its tension, the largest along it), and a segment is not an element the viewer names",
   rest: "a cord segment's rest length: a segment's, as for length",
   theta: "each node's turn: what the cord's wraps are drawn with (/api/turns), a shape, not a reading",
