@@ -501,10 +501,13 @@ fn tensioner_of(st: &Stroke, ci: usize, k: usize) -> Result<Tensioner, String> {
     for &j in &carried {
         f_const += md.bodies[j].mass * dot(md.g, u);
     }
+    // each spring's rest length as the run lays it at rest (`Spring::l0` is the solver's lay's,
+    // 0 in a model no solver has laid)
+    let l0 = crate::laws::rest_lengths(st, &rest.poses);
     let springs = |q: &[f64]| -> f64 {
         let poses = at(q);
         let mut f = 0.0;
-        for s in &md.springs {
+        for (s, &s_l0) in md.springs.iter().zip(&l0) {
             let (ca, cb) = (
                 carried.contains(&s.a),
                 s.b.is_some_and(|b| carried.contains(&b)),
@@ -517,7 +520,7 @@ fn tensioner_of(st: &Stroke, ci: usize, k: usize) -> Result<Tensioner, String> {
             let d = sub(pb, pa);
             let len = norm(d);
             // the spring's pull on its carried end, along the axis: P (other - carried) / L
-            let p = s.k * (len - s.l0);
+            let p = s.k * (len - s_l0);
             let toward = if ca { d } else { scale(-1.0, d) };
             f += p * dot(toward, u) / len;
         }
@@ -553,15 +556,106 @@ mod tests {
     use super::grip;
     use crate::stroke::Stroke;
 
-    /// A ladder case's stroke.
-    fn stroke(case: &str) -> Stroke {
+    /// A ladder case's scene text.
+    fn text(case: &str) -> String {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/ladders")
             .join(case)
             .join("scene.json");
-        let text = std::fs::read_to_string(&p).unwrap();
-        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        std::fs::read_to_string(&p).unwrap()
+    }
+
+    /// The stroke of a scene's text.
+    fn stroke_of(text: &str) -> Stroke {
+        let sc = involve_scene::Scene::parse(text, None).unwrap();
         Stroke::new(&sc).unwrap().unwrap()
+    }
+
+    /// A ladder case's stroke.
+    fn stroke(case: &str) -> Stroke {
+        stroke_of(&text(case))
+    }
+
+    /// The sprung tensioner (AB.0-derive section 7): `belt_tensioner` with
+    /// each carriage's constant load replaced by a spring along its slide
+    /// to a world point 0.1 m beyond it, of rate k and a preload of the
+    /// load's force, so the carriage's force at the lay is the same and T0
+    /// (its force over c = 2, the idler's two spans along the slide) is
+    /// the same 10 N.  kappa = EA c^2 / k, and the slip belt's grip,
+    /// driven backward with the idler on the slack side, is `r1 T0 (e - 1)
+    /// / (1 + (e - 1) L_t / (L + kappa))`, `L_t` the top span's rest length
+    /// (segment 0, Small to Large): between the fixed centres' (kappa 0)
+    /// and the constant force's (`r1 T0 (e - 1)`).
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's symbols: k, e, c beside the scene's text"
+    )]
+    fn a_sprung_tensioners_grip_is_between_the_fixed_centres_and_a_constant_force() {
+        let k = 1000.0;
+        let mut t = text("belt_tensioner");
+        // the slip carriage's load along its slide (its axis -z): the -z component of its force
+        let doc = involve_scene::json::loads(&t).unwrap();
+        let Some(involve_scene::json::Json::Array(loads)) =
+            doc.get("scenario").and_then(|x| x.get("loads"))
+        else {
+            panic!("belt_tensioner's loads")
+        };
+        let force = |l: &involve_scene::json::Json| -> f64 {
+            let Some(involve_scene::json::Json::Array(rows)) = l.get("force") else {
+                panic!("{l:?}")
+            };
+            let involve_scene::json::Json::Array(row) = &rows[0] else {
+                panic!("{rows:?}")
+            };
+            -row[3].as_f64().unwrap()
+        };
+        let load = force(&loads[1]);
+        // the scenario's `"loads": [...]` and the comma before it
+        let key = t.find(r#""loads":"#).unwrap();
+        let loads_at = t[..key].rfind(',').unwrap();
+        let loads_end = key + t[key..].find("]]}]").unwrap() + "]]}]".len();
+        t.replace_range(loads_at..loads_end, "");
+        let spring = |name: &str, y: f64| {
+            format!(
+                r#"{{"name": "{name}", "body_a": "Carriage{name}", "point_a": [0, 0, 0],
+                    "point_b": [0.0475, {y}, -0.16], "stiffness": {k}, "preload": {load}}}"#
+            )
+        };
+        t = t.replace(
+            r#""settings": {"step": 0.0001}"#,
+            &format!(
+                r#""springs": [{}, {}], "settings": {{"step": 0.0001}}"#,
+                spring("Hold", 0.0),
+                spring("Slip", 0.05)
+            ),
+        );
+        let st = stroke_of(&t);
+        let md = &st.model;
+        let c = &md.cables[1];
+        let g = grip(&st, 1).unwrap().unwrap();
+        assert_eq!((g.motor, g.binding), (0, Some(0)));
+        let [(sign, _, cap)] = g.ways.as_slice() else {
+            panic!("{g:?}")
+        };
+        assert_eq!(*sign, -1);
+        // the carriage's and the idler's weight along the slide (-z), and c = 2: the idler's two
+        // spans run along its slide
+        let mass = |n: &str| md.bodies.iter().find(|b| b.name == n).unwrap().mass;
+        let gravity = (mass("CarriageSlip") + mass("IdlerSlip")) * -md.g[2];
+        let cc = 2.0;
+        let t0 = (load + gravity) / cc;
+        let kappa = c.ea * cc * cc / k;
+        let e = (c.mu[0] * st.poses[0].geo[1].theta[0]).exp();
+        let l0: Vec<f64> = (0..3).map(|j| c.s_lay[j + 1] - c.s_lay[j]).collect();
+        let total: f64 = l0.iter().sum();
+        let r1 = c.nodes[0].circle().unwrap().r;
+        let want = r1 * t0 * (e - 1.0) / (1.0 + (e - 1.0) * l0[0] / (total + kappa));
+        let fixed = r1 * t0 * (e - 1.0) / (1.0 + (e - 1.0) * l0[0] / total);
+        let soft = r1 * t0 * (e - 1.0);
+        println!("sprung: {cap} N m against {want}; fixed centres {fixed}, constant force {soft}");
+        assert!((cap - want).abs() <= 1e-9 * want, "{cap} {want}");
+        assert!(fixed < *cap && *cap < soft);
     }
 
     /// `belt_ratio`'s belt: Small's motor, Large a free hinge (the load it
