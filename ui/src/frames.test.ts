@@ -27,8 +27,21 @@ function answer(url: string): unknown {
       { name: "side", force: col(-1), length: col(0.05) },
     ];
   }
+  // rung AA.7: each body's joint reaction where the run wrote them, `[]`
+  // where it wrote none (AA.6's answer)
+  if (u.searchParams.get("reactions") === "1") {
+    const start = Number(u.searchParams.get("start"));
+    out.reactions = reactionBodies.map((name, k) => ({
+      name,
+      force: Array.from({ length: count }, (_, f) => [0, 0, k + start + f]),
+      moment: Array.from({ length: count }, () => [0, k, 0]),
+    }));
+  }
   return out;
 }
+
+/** The bodies the stand-in run wrote reactions for (none: `[]`). */
+let reactionBodies: string[] = [];
 
 vi.mock("./api", async (orig) => ({
   ...(await orig<typeof import("./api")>()),
@@ -61,6 +74,7 @@ async function load(total: number, chunk: number): Promise<InstanceType<typeof F
 
 afterEach(() => {
   asked.length = 0;
+  reactionBodies = [];
   refuse = () => false;
   vi.spyOn(console, "warn").mockRestore();
 });
@@ -119,5 +133,62 @@ describe("FrameStore's turns, joints and springs (F.6)", () => {
     expect(st.turnsError).toMatch(/^turns 0\.\.2: 422/);
     expect(st.frames[0]?.turns).toBeUndefined();
     expect(st.plotFrame(0)?.springs).toBeUndefined();
+  });
+});
+
+// Rung AA.7 (1.17.0): the joints' reactions on a request of their own each
+// chunk (the laws' rule), asked of a run before it is known whether it
+// wrote them; a run that wrote none answers `[]`, and no chunk after that
+// answer asks again; a refusal costs the reactions alone.
+describe("FrameStore's joint reactions (AA.7)", () => {
+  const CHUNKS = 4;
+  const CHUNK = 3;
+  /** A store of CHUNKS chunks with the reactions asked, loaded. */
+  async function loadReacting(): Promise<InstanceType<typeof FrameStore>> {
+    const st = new FrameStore("r", CHUNKS * CHUNK, CHUNK, 0, ["rope"], false, false, false, false, false, false, false, false, true);
+    await vi.waitFor(() => expect(st.complete).toBe(true));
+    return st;
+  }
+  const reactionAsks = (): string[] => asked.filter((u) => u.includes("&reactions=1"));
+
+  it("a run that wrote them: every chunk asks, each frame carries its bodies' force and moment, named by the series", async () => {
+    reactionBodies = ["Frame", "Link1", "Link2"];
+    const st = await loadReacting();
+    expect(reactionAsks()).toHaveLength(CHUNKS);
+    // on a request of their own: no other series beside them
+    expect(reactionAsks().every((u) => !u.includes("joints=1") && !u.includes("laws=1"))).toBe(true);
+    expect(st.reactionNames).toEqual(reactionBodies);
+    expect(st.reactionsError).toBeNull();
+    for (let i = 0; i < CHUNKS * CHUNK; i++) {
+      expect(st.frames[i]?.reactions?.force[2], `frame ${i}`).toEqual([0, 0, 2 + i]);
+      expect(st.frames[i]?.reactions?.moment[1], `frame ${i}`).toEqual([0, 1, 0]);
+    }
+  });
+
+  it("a run that wrote none ([]): no names, no frame carries them, and no chunk asks after the answer", async () => {
+    const st = await loadReacting();
+    expect(st.reactionNames).toBeNull();
+    expect(st.reactionsError).toBeNull();
+    // at most the chunks in flight with the first answer asked (PARALLEL, 2)
+    expect(reactionAsks().length).toBeLessThan(CHUNKS);
+    for (let i = 0; i < CHUNKS * CHUNK; i++) expect(st.frames[i]?.reactions, `frame ${i}`).toBeUndefined();
+  });
+
+  it("refused (a server before AA.6): the reactions alone lost, never asked again, the turns kept", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    reactionBodies = ["Frame", "Link1"];
+    refuse = (u) => u.includes("reactions=1");
+    const st = await loadReacting();
+    expect(st.reactionsError).toMatch(/422/);
+    expect(st.reactionNames).toBeNull();
+    expect(st.turnsError).toBeNull();
+    expect(reactionAsks().length).toBeLessThan(CHUNKS);
+    expect(st.frames[0]?.turns).toBeDefined();
+  });
+
+  it("not asked: no request names them", async () => {
+    reactionBodies = ["Frame"];
+    await load(6, 3);
+    expect(reactionAsks()).toHaveLength(0);
   });
 });
