@@ -353,8 +353,14 @@ pub struct Cable {
     /// Each node's capstan mu (a via's or wrap's from the friction table;
     /// 0 at the ends).
     pub mu: Vec<f64>,
-    /// The number of segments, nodes - 1.
+    /// The number of segments, nodes - 1 (a closed cord's, rung AB.3:
+    /// nodes, its last segment from its last node back to its first).
     pub k: usize,
+    /// Whether the route is closed on itself (rung AB.3, 1.18.0: a belt,
+    /// `closed: true`): every node is inner, segment j runs from node j to
+    /// node `(j + 1) % n`, its geometry is
+    /// [`involve_geom::route::closed_cable_geometry`]'s.
+    pub closed: bool,
     /// Axial stiffness (N).
     pub ea: f64,
     /// Material damping (s).
@@ -369,7 +375,8 @@ pub struct Cable {
     pub pre: TendonPretension,
     /// Laid slack (m).
     pub slack: f64,
-    /// The global index of each inner node's material coordinate (K - 1).
+    /// The global index of each inner node's material coordinate (K - 1;
+    /// a closed cord's every node's, K = n, node 0's first).
     pub sidx: Vec<usize>,
     /// Each drum end's wound strain (node k, `eps_w`): the laid strain of its
     /// segment.
@@ -377,7 +384,9 @@ pub struct Cable {
     /// The material coordinate of the end of an end-drum's winding (the
     /// route's rest length plus the wound cord's).
     pub stot: Option<f64>,
-    /// The material coordinates at the lay (K + 1).
+    /// The material coordinates at the lay (K + 1; a closed cord's n nodes'
+    /// and, last, node 0's once round the loop, `s_lay[n]` the whole rest
+    /// length: [`involve_geom::route::s_nodes_closed`]).
     pub s_lay: Vec<f64>,
     /// The strains at the lay.
     pub eps0: Vec<f64>,
@@ -1624,26 +1633,14 @@ impl LoadTable {
 }
 
 /// The belt's two fields (rung AB.2, 1.18.0), read by the scene crate and
-/// refused here by name until the step solves them (rung AB.3): a `closed`
-/// cord, at its `closed`, and a toothed wrap, at its node's `teeth`.  A
-/// closed route has a `wrap` or a `via` at each end of its node list, which
-/// the open route's geometry (`route::cable_geometry`, a wrap's neighbours
-/// `k - 1` and `k + 1`) has no node before or after; and a toothed wrap
-/// built as a plain one would slip where the scene says it cannot, a
-/// silent fallback.  So both are refused before any cord is built: the
-/// viewer's lay, the design check's stroke and a run all build this model
-/// first, and draw or check a sketch, or refuse, when it is refused.
+/// refused here by name until the step solves them: a toothed wrap, at its
+/// node's `teeth`, before any cord is built (built as a plain one it would
+/// slip where the scene says it cannot, a silent fallback); and a `closed`
+/// cord, at its `closed`, after its lay (rung AB.3: [`Model::new`] lays it
+/// and refuses what the lay finds first, [`refuse_closed`]).
 /// `teeth: false` is the default, read as given.
 fn refuse_belts(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
     for (i, c) in td.cables.iter().enumerate() {
-        if c.closed {
-            return Err(Error::Scene(format!(
-                "tendons.cables[{i}]({}).closed: expected an open cord: a closed cord (a belt) \
-                 is read, but the tendon mode does not solve a route closed on itself yet; \
-                 found true",
-                c.name
-            )));
-        }
         if let Some(k) = c.nodes.iter().position(|n| n.teeth) {
             return Err(Error::Scene(format!(
                 "tendons.cables[{i}]({}).nodes[{k}]({}).teeth: expected a wrap the cord can \
@@ -1656,6 +1653,27 @@ fn refuse_belts(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
     Ok(())
 }
 
+/// A closed cord (rung AB.2's refusal, after rung AB.3's lay): laid by
+/// [`Model::new`] (its geometry, its wraps' common axis, its crossing and
+/// its rest lengths), then refused by name at its `closed` until the step
+/// solves a route closed on itself.  The refusal stays on the model, not
+/// the run: the viewer's lay and the design check's stroke build this
+/// model and evaluate every cord with the open route's geometry
+/// (`route::cable_geometry`, a wrap's neighbours `k - 1` and `k + 1`), which
+/// a closed route's node 0 has no node before; so a closed cord reaches
+/// none of them.
+fn refuse_closed(cables: &[Cable]) -> Result<(), Error> {
+    match cables.iter().enumerate().find(|(_, c)| c.closed) {
+        Some((i, c)) => Err(Error::Scene(format!(
+            "tendons.cables[{i}]({}).closed: expected an open cord: a closed cord (a belt) \
+             is read and laid, but the tendon mode does not solve a route closed on itself \
+             yet; found true",
+            c.name
+        ))),
+        None => Ok(()),
+    }
+}
+
 fn unit_or(v: V3) -> Result<V3, Error> {
     unit(v).ok_or_else(|| Error::Scene("a zero direction".into()))
 }
@@ -1666,7 +1684,19 @@ impl Model {
     ///
     /// # Errors
     ///
-    /// A scene the tendon model cannot be built from (the error names the cable, node or body).
+    /// A scene the tendon model cannot be built from (the error names the cable, node or body);
+    /// a closed cord, laid and then refused at its `closed` until the step solves it (rung
+    /// AB.3), so its lay's own refusals (a tilted pulley, a crossed belt, a pretension per
+    /// segment not one a segment) are the ones a scene that has them meets.
+    pub fn new(sc: &Scene, step: Option<f64>) -> Result<Model, Error> {
+        let md = Model::laid(sc, step)?;
+        refuse_closed(&md.cables)?;
+        Ok(md)
+    }
+
+    /// [`Model::new`] but for its last refusal: every cord built, a closed
+    /// one laid ([`Model::lay_closed`]).  Rung AB.3: what the lay's test
+    /// reads while the step does not solve a closed cord.
     #[expect(
         clippy::neg_cmp_op_on_partial_ord,
         reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
@@ -1687,7 +1717,7 @@ impl Model {
         clippy::cast_possible_truncation,
         reason = "newton_max is checked non-negative just above"
     )]
-    pub fn new(sc: &Scene, step: Option<f64>) -> Result<Model, Error> {
+    fn laid(sc: &Scene, step: Option<f64>) -> Result<Model, Error> {
         let td = sc
             .tendons
             .as_ref()
@@ -2235,7 +2265,14 @@ impl Model {
                 types.push(n.type_name());
                 nodes.push(RouteNode { body: b, geom });
             }
-            let k = nodes.len() - 1;
+            // a closed cord (rung AB.3): n segments, the last from node n - 1 back to node 0, and
+            // n unknowns, one a node; an open one's K = n - 1 and K - 1 as before
+            let k = if c.closed {
+                nodes.len()
+            } else {
+                nodes.len() - 1
+            };
+            let inner = if c.closed { k } else { k - 1 };
             // a route with a runner is a sleeve (rung K.3): its segments are the sleeve's, and
             // 1.9.0's one twisted segment is a route of two ends
             let sleeve = if c.nodes.iter().any(|n| n.runner.is_some()) {
@@ -2262,7 +2299,7 @@ impl Model {
             };
             let still = |n: &RouteNode| bodies[n.body].dof().is_none() && !tree.in_chain(n.body);
             let fixed_span = (0..k)
-                .map(|j| still(&nodes[j]) && still(&nodes[j + 1]))
+                .map(|j| still(&nodes[j]) && still(&nodes[(j + 1) % nodes.len()]))
                 .collect();
             cables.push(Cable {
                 name: c.name.clone(),
@@ -2270,6 +2307,7 @@ impl Model {
                 types,
                 mu,
                 k,
+                closed: c.closed,
                 ea: c.ea,
                 beta: c.damping,
                 r: c.diameter / 2.0,
@@ -2277,7 +2315,7 @@ impl Model {
                 sf: c.safety_factor,
                 pre: c.pretension.clone(),
                 slack: c.slack,
-                sidx: (ns..ns + k - 1).collect(),
+                sidx: (ns..ns + inner).collect(),
                 eps_w: Vec::new(),
                 stot: None,
                 s_lay: Vec::new(),
@@ -2286,7 +2324,7 @@ impl Model {
                 twist,
                 sleeve,
             });
-            ns += k - 1;
+            ns += inner;
         }
         // the springs (rung E.2): each end's body by index, the world's end its point as written
         let body_of = |sp: &str, n: &str| {
@@ -2334,7 +2372,7 @@ impl Model {
                 pinned[body(&j.body)?] = true;
             }
         }
-        let md = Model {
+        let mut md = Model {
             bears,
             springs,
             joint_springs,
@@ -2370,7 +2408,118 @@ impl Model {
         // a joint's mu that reads its reaction where the reaction cannot give it, refused by name
         // (rung AA.4), so `involve check` and the design check refuse it as the run does
         md.refuse_unread_normals()?;
+        md.lay_closed()?;
         Ok(md)
+    }
+
+    /// Rung AB.3 (1.18.0): each closed cord laid at the scene's pose (q = 0,
+    /// as the solver lays an open one), its route
+    /// ([`involve_geom::route::closed_cable_geometry`]) judged first and
+    /// refused by name where it is not a belt the tendon mode can take:
+    ///
+    /// - a wrap whose axis is off the first wrap's line by more than
+    ///   [`involve_geom::consts::BELT_PARALLEL`] (the owner's ruling 5 (a):
+    ///   a belt's pulleys turn about parallel axes, each its own sense), at
+    ///   that node's `axis`;
+    /// - two spans that cross in the plane normal to that axis
+    ///   ([`involve_geom::route::crossing`]; a crossed or twisted belt is
+    ///   out of the batch), at the cord's `nodes`;
+    /// - a `pretension` given per segment that is not one for each of its n
+    ///   segments, at its `pretension` (the reader checks the count against
+    ///   the nodes; this is the lay's own guard, as the open lay's).
+    ///
+    /// The lay is the open cord's arithmetic over its n segments: each
+    /// segment's rest length `L0_j = ell_j / (1 + T_j / EA)` at its
+    /// pretension, or with a `slack` (not 0) every one `ell_j (1 + slack /
+    /// sum ell)`, so the whole is the path's length and the slack; `s_lay`
+    /// their running sum from 0, its last entry, `s_lay[n]`, the whole
+    /// ([`involve_geom::route::s_nodes_closed`]'s `total`); `eps0 = ell /
+    /// L0 - 1`.  A closed route has no drum, so no wound strain and no
+    /// `stot`.
+    fn lay_closed(&mut self) -> Result<(), Error> {
+        if !self.cables.iter().any(|c| c.closed) {
+            return Ok(());
+        }
+        let nq = self.nq();
+        let joints = self.tree.at(&vec![0.0; nq]);
+        let kin = self.tree.kin(&joints);
+        let bodies = &self.bodies;
+        for (i, c) in self.cables.iter_mut().enumerate() {
+            if !c.closed {
+                continue;
+            }
+            let at = |k: usize| {
+                format!(
+                    "tendons.cables[{i}]({}).nodes[{k}]({})",
+                    c.name, bodies[c.nodes[k].body].name
+                )
+            };
+            let gc = route::closed_cable_geometry(&c.nodes, &kin, &joints.poses, nq, None, None);
+            let axis = route::closed_axis(&gc, &c.nodes).map_err(|(k, off)| {
+                Error::Scene(format!(
+                    "{}.axis: expected a wrap about an axis parallel to the cord's first wrap's \
+                     (within {:e} rad, either sense): a closed cord's pulleys turn in one plane, \
+                     where its spans are judged; found {off:.3e} rad off at the scene's pose",
+                    at(k),
+                    involve_geom::consts::BELT_PARALLEL
+                ))
+            })?;
+            if let Some((a, b)) = axis.and_then(|ax| route::crossing(&gc, ax)) {
+                let n = c.nodes.len();
+                let span = |j: usize| {
+                    let e = (j + 1) % n;
+                    format!(
+                        "span {j} (node {j}({}) to node {e}({}))",
+                        bodies[c.nodes[j].body].name, bodies[c.nodes[e].body].name
+                    )
+                };
+                return Err(Error::Scene(format!(
+                    "tendons.cables[{i}]({}).nodes: expected a route that does not cross itself: \
+                     a closed cord's spans are judged at the scene's pose in the plane normal to \
+                     its wraps' axis, and a crossed (twisted) belt is not in the tendon mode; \
+                     found {} crossing {}",
+                    c.name,
+                    span(a),
+                    span(b)
+                )));
+            }
+            let k = c.k;
+            let t0: Vec<f64> = match &c.pre {
+                TendonPretension::Uniform(p) => vec![*p; k],
+                TendonPretension::PerSegment(v) => v.clone(),
+            };
+            if t0.len() != k {
+                return Err(Error::Scene(format!(
+                    "tendons.cables[{i}]({}).pretension: expected one tension for each of a closed \
+                     cord's {k} segments (one a node, the last from its last node back to its \
+                     first); found {}",
+                    c.name,
+                    t0.len()
+                )));
+            }
+            let ell = &gc.ell;
+            let mut l0: Vec<f64> = ell
+                .iter()
+                .zip(&t0)
+                .map(|(l, t)| l / (1.0 + t / c.ea))
+                .collect();
+            if c.slack != 0.0 {
+                let tot = involve_geom::num::pairwise_sum(ell);
+                l0 = ell.iter().map(|l| l * (1.0 + c.slack / tot)).collect();
+            }
+            let mut sn = Vec::with_capacity(k + 1);
+            sn.push(0.0);
+            let mut acc = 0.0;
+            for l in &l0 {
+                acc += l;
+                sn.push(acc);
+            }
+            c.eps_w = Vec::new();
+            c.stot = None;
+            c.eps0 = ell.iter().zip(&l0).map(|(l, l0)| l / l0 - 1.0).collect();
+            c.s_lay = sn;
+        }
+        Ok(())
     }
 
     /// The elements whose across-axis part the joints' reactions leave out
@@ -3423,5 +3572,174 @@ mod tests {
             "{msg}"
         );
         cord("false").unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    /// The ladder's `belt_ratio` scene with `edit` applied to its text, read
+    /// and validated.
+    fn belt(edit: impl Fn(&str) -> String) -> involve_scene::Scene {
+        let text = edit(include_str!("../../../tests/ladders/belt_ratio/scene.json"));
+        let sc = involve_scene::Scene::parse(&text, None).unwrap_or_else(|e| panic!("{e}"));
+        sc.validate().unwrap_or_else(|e| panic!("{e}"));
+        sc
+    }
+
+    /// Rung AB.3's pass line: `Model::new` lays a closed cord by its
+    /// `pretension` and by its `slack` over the closed path, and the lay's
+    /// tensions are the scene's.  The ladder's belt (two pulleys, two
+    /// segments, the second from Large back to Small) and its tensioner
+    /// (three): every segment's `EA eps0` the uniform pretension, or the
+    /// per-segment one, segment by segment; by a slack every segment's
+    /// strain `-slack / (S + slack)` (S the closed path's length, the sum
+    /// of the segments' spans and arcs, against its closed form), under 0,
+    /// so no tension; `"slack": 0` laid taut at no tension; and
+    /// in every case the whole rest length, `s_lay[n]`, the segments' sum,
+    /// `S + slack` by a slack.  Each case is still refused by `Model::new`
+    /// at its `closed` (the step does not solve it yet).
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
+    )]
+    fn a_closed_cord_is_laid_by_its_pretension_and_by_its_slack() {
+        let ea = 2000.0;
+        let pre = |from: &str| {
+            let from = from.to_string();
+            move |t: &str| t.replacen(r#""pretension": 10"#, &from, 1)
+        };
+        // (the edit, the tensions laid, the slack)
+        let cases: [(String, Vec<f64>, f64); 5] = [
+            (r#""pretension": 10"#.into(), vec![10.0, 10.0], 0.0),
+            (r#""pretension": [10, 4]"#.into(), vec![10.0, 4.0], 0.0),
+            (r#""slack": 0"#.into(), vec![0.0, 0.0], 0.0),
+            (r#""slack": 0.002"#.into(), Vec::new(), 0.002),
+            (r#""slack": 0.0005"#.into(), Vec::new(), 0.0005),
+        ];
+        for (edit, tensions, slack) in cases {
+            let sc = belt(pre(&edit));
+            let Err(crate::Error::Scene(msg)) = Model::new(&sc, None) else {
+                panic!("{edit}: built")
+            };
+            assert!(
+                msg.starts_with("tendons.cables[0](belt).closed: expected an open cord"),
+                "{msg}"
+            );
+            let md = Model::laid(&sc, None).unwrap_or_else(|e| panic!("{edit}: {e}"));
+            let c = &md.cables[0];
+            assert!(c.closed);
+            assert_eq!(
+                (c.k, c.sidx.len(), c.s_lay.len(), c.eps0.len()),
+                (2, 2, 3, 2)
+            );
+            assert_eq!(md.ns, 2);
+            let l0 = involve_geom::route::rest_lengths(&c.s_lay);
+            assert_eq!(
+                c.s_lay[2],
+                l0[0] + l0[1],
+                "{edit}: the whole is the segments' sum"
+            );
+            let ell: Vec<f64> = l0.iter().zip(&c.eps0).map(|(l, e)| l * (1.0 + e)).collect();
+            let path = ell[0] + ell[1];
+            // belt_ratio's closed path: two spans of sqrt(C^2 - (r2 - r1)^2) and the two arcs
+            let (r1, r2, cc) = (0.01f64, 0.025f64, 0.08f64);
+            let th1 = std::f64::consts::PI - 2.0 * ((r2 - r1) / cc).asin();
+            let th2 = 2.0 * std::f64::consts::PI - th1;
+            let want = 2.0 * (cc * cc - (r2 - r1).powi(2)).sqrt() + r1 * th1 + r2 * th2;
+            assert!(
+                (path - want).abs() < 1e-12,
+                "{edit}: the path {path} against {want}"
+            );
+            if tensions.is_empty() {
+                let eps = -slack / (path + slack);
+                for (j, e) in c.eps0.iter().enumerate() {
+                    assert!(
+                        (e - eps).abs() < 1e-12,
+                        "{edit}: segment {j}'s strain {e} against {eps}"
+                    );
+                }
+                assert!(
+                    (c.s_lay[2] - (path + slack)).abs() < 1e-12,
+                    "{edit}: {:?}",
+                    c.s_lay
+                );
+                // a slack cord carries no tension: its strain is under 0 (`slack` >= 0, the reader)
+                assert!(c.eps0.iter().all(|e| *e < 0.0), "{edit}: {:?}", c.eps0);
+            } else {
+                for (j, (e, t)) in c.eps0.iter().zip(&tensions).enumerate() {
+                    let got = ea * e;
+                    assert!(
+                        (got - t).abs() < 1e-9,
+                        "{edit}: segment {j} laid at {got} N against {t}"
+                    );
+                }
+            }
+        }
+        // the tensioner: three nodes, three segments, each at the uniform pretension
+        let text = include_str!("../../../tests/ladders/belt_tensioner/scene.json");
+        let sc = involve_scene::Scene::parse(text, None).unwrap_or_else(|e| panic!("{e}"));
+        sc.validate().unwrap_or_else(|e| panic!("{e}"));
+        let md = Model::laid(&sc, None).unwrap_or_else(|e| panic!("{e}"));
+        for c in &md.cables {
+            let involve_scene::tendons::TendonPretension::Uniform(t) = c.pre else {
+                panic!("{}: a uniform pretension", c.name)
+            };
+            assert_eq!((c.k, c.nodes.len(), c.s_lay.len()), (3, 3, 4), "{}", c.name);
+            for (j, e) in c.eps0.iter().enumerate() {
+                let got = c.ea * e;
+                assert!(
+                    (got - t).abs() < 1e-9,
+                    "{}: segment {j} laid at {got} N against {t}",
+                    c.name
+                );
+            }
+        }
+    }
+
+    /// Rung AB.3's pass line: a closed cord whose wraps are not parallel
+    /// (Large's wrap tilted 1e-3 rad, a thousand times `BELT_PARALLEL`) is
+    /// refused at that wrap's `axis`, the angle named; one whose spans
+    /// cross in the plane normal to the wraps' axis (Large's wrap reversed:
+    /// a crossed belt) at the cord's `nodes`, both spans named; a pulley
+    /// reversed about its own line (its axis -y and its wrap -y) is the
+    /// same belt as written, laid.
+    #[test]
+    fn a_tilted_or_crossed_belt_is_refused_by_name() {
+        let large = r#"{"type": "wrap", "body": "Large", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}"#;
+        let with = |axis: &str| {
+            let to = large.replace("[0, 1, 0]", axis);
+            move |t: &str| {
+                assert!(t.contains(large), "the ladder's belt names its large wrap");
+                t.replacen(large, &to, 1)
+            }
+        };
+        let refusal = |sc: &involve_scene::Scene| match Model::new(sc, None) {
+            Err(crate::Error::Scene(msg)) => msg,
+            other => panic!("not refused: {other:?}"),
+        };
+        let tilted = refusal(&belt(with("[0.001, 1, 0]")));
+        assert!(
+            tilted.starts_with(
+                "tendons.cables[0](belt).nodes[1](Large).axis: expected a wrap about an axis \
+                 parallel to the cord's first wrap's"
+            ) && tilted.ends_with(&format!(
+                "found {:.3e} rad off at the scene's pose",
+                1e-3f64.atan()
+            )),
+            "{tilted}"
+        );
+        let crossed = refusal(&belt(with("[0, -1, 0]")));
+        assert!(
+            crossed.starts_with(
+                "tendons.cables[0](belt).nodes: expected a route that does not cross itself"
+            ) && crossed.ends_with(
+                "found span 0 (node 0(Small) to node 1(Large)) crossing span 1 (node 1(Large) to \
+                 node 0(Small))"
+            ),
+            "{crossed}"
+        );
+        // the open drive, Large's pulley turned upside down on its hinge (its wrap's axis the
+        // same line, its sense the belt's): laid, then refused at its closed alone
+        let md =
+            Model::laid(&belt(with("[0, 1.0000000, 0]")), None).unwrap_or_else(|e| panic!("{e}"));
+        assert!(md.cables[0].closed);
     }
 }

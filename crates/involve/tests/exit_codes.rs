@@ -408,6 +408,71 @@ fn exit_65_a_pins_friction_the_reaction_cannot_give() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Rung AB.3 (1.18.0): a closed cord is laid by the model before it is
+/// refused, so what its lay finds is what `involve check` and `involve
+/// run` say (65), each naming the cord's field and the reason, the same
+/// words after the command's name, no run written: the ladder's belt with
+/// Large's wrap tilted 1e-3 rad off Small's (the wraps not parallel, the
+/// owner's ruling 5 (a)), at that wrap's `axis`; with Large's wrap reversed
+/// (a crossed belt: its two spans cross in the plane normal to the axis),
+/// at the cord's `nodes`, both spans named; and as written, laid and
+/// refused at its `closed` (the step does not solve it yet).
+#[test]
+fn exit_65_a_belt_tilted_or_crossed() {
+    let belt = std::fs::read_to_string(
+        involve_testkit::repo_root().join("tests/ladders/belt_ratio/scene.json"),
+    )
+    .unwrap();
+    let large = r#"{"type": "wrap", "body": "Large", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}"#;
+    assert!(
+        belt.contains(large),
+        "the ladder's belt names its large wrap"
+    );
+    let with = |axis: &str| belt.replacen(large, &large.replace("[0, 1, 0]", axis), 1);
+    for (name, text, field, why) in [
+        (
+            "tilted",
+            with("[0.001, 1, 0]"),
+            "tendons.cables[0](belt).nodes[1](Large).axis",
+            "expected a wrap about an axis parallel to the cord's first wrap's",
+        ),
+        (
+            "crossed",
+            with("[0, -1, 0]"),
+            "tendons.cables[0](belt).nodes",
+            "expected a route that does not cross itself",
+        ),
+        (
+            "written",
+            belt.clone(),
+            "tendons.cables[0](belt).closed",
+            "is read and laid, but the tendon mode does not solve a route closed on itself",
+        ),
+    ] {
+        let d = tmp(&format!("exit65belt_{name}"));
+        std::fs::create_dir_all(&d).unwrap();
+        let sc = d.join("scene.json");
+        std::fs::write(&sc, &text).unwrap();
+        let c = run(&[&"check", &sc]);
+        expect(&c, 65, &["involve check", field, why]);
+        let r = run(&[&"run", &sc, &"--out", &d.join("out")]);
+        expect(&r, 65, &["involve run", field, why]);
+        assert!(
+            !d.join("out").join("summary.md").exists(),
+            "{name}: no run written"
+        );
+        let tail = |o: &Output| {
+            stderr(o)
+                .lines()
+                .find(|l| l.contains(why))
+                .map(|l| l[l.find(field).unwrap()..].to_string())
+        };
+        assert_eq!(tail(&c), tail(&r), "{name}");
+        assert!(tail(&c).is_some(), "{name}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
 /// Rung J.1 (1.9.0): the scene format reads a twisted segment; rung J.3:
 /// the tendon mode runs one.  `involve run` and `involve check` take the
 /// scene crate's twisted fixture, a sleeve from a ring to a tip (0, a run
