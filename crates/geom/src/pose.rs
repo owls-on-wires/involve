@@ -19,7 +19,12 @@
 //!   `axis x (x - p0)` for a hinge, zero for a fixed body and for every
 //!   other coordinate.
 
-use crate::num::{EYE, M3, V3, add, cross, div, dot, matmul, norm, py_round, scale, sub};
+use std::ops::Range;
+
+use crate::num::{
+    EYE, M3, V3, add, cross, div, dot, exp, exp_quat, jl, log_quat, matmul, norm, py_round, scale,
+    sub,
+};
 
 /// `_unit(v)`: v over its length; `None` for a zero vector (Python raises
 /// `SceneError("a zero direction")`).
@@ -127,6 +132,56 @@ pub enum Joint {
     /// for a left, p the pitch in metres a turn).  Drake's `ScrewJoint`
     /// with the travel for its coordinate.
     Screw(Turn),
+    /// Turns about its axis through its position and travels along it, two coordinates,
+    /// `turn` (rad) then `travel` (m): the screw's pose with its turn a coordinate of its own
+    /// (rung AC.3, 1.19.0's item 1; AC.0-derive section 4).
+    Cylindrical,
+    /// Turns about two perpendicular axes through its [`Frame::point`], two coordinates `a`
+    /// then `b` (rad): `rot(axis_a, a) rot(axis_b, b)`, `axis_b` turned by the first (rung
+    /// AC.3; Drake's `UniversalJoint`, two hinges in series).
+    Universal,
+    /// Turns about its [`Frame::point`], three coordinates `rx`, `ry`, `rz`: the rotation
+    /// vector of its own turn in its parent's frame, `|phi| <= pi` (rad), its rate the
+    /// angular velocity, not phi's rate, and its update multiplicative ([`Rotation`]), so no
+    /// pose of it is singular (rung AC.3; AC.0-derive sections 4 and 5).
+    Ball,
+    /// Six coordinates: `x`, `y`, `z`, its centre of mass's travel from the scene's pose (m),
+    /// then `rx`, `ry`, `rz`, the rotation vector of its turn about its centre of mass, as a
+    /// ball's (rung AC.3).  Its [`Frame::point`] is its centre of mass's place at the scene's
+    /// pose, so its travel and turn do not couple in its inertia.
+    Free,
+}
+
+impl Joint {
+    /// The number of its coordinates (rung AC.3): none for a fixed body, one for a slide, a
+    /// hinge and a screw, two for a cylindrical and a universal joint, three for a ball, six
+    /// for a free body.
+    #[must_use]
+    pub fn n(self) -> usize {
+        match self {
+            Joint::Fixed => 0,
+            Joint::Slide | Joint::Hinge | Joint::Screw(_) => 1,
+            Joint::Cylindrical | Joint::Universal => 2,
+            Joint::Ball => 3,
+            Joint::Free => 6,
+        }
+    }
+
+    /// Its coordinates' names, in their order in q (rung AC.3; AC.0-derive section 7's
+    /// `meta.coords`): `travel` for a slide and a screw, `angle` for a hinge; `turn`,
+    /// `travel`; `a`, `b`; `rx`, `ry`, `rz`; `x`, `y`, `z`, `rx`, `ry`, `rz`.
+    #[must_use]
+    pub fn coord_names(self) -> &'static [&'static str] {
+        match self {
+            Joint::Fixed => &[],
+            Joint::Slide | Joint::Screw(_) => &["travel"],
+            Joint::Hinge => &["angle"],
+            Joint::Cylindrical => &["turn", "travel"],
+            Joint::Universal => &["a", "b"],
+            Joint::Ball => &["rx", "ry", "rz"],
+            Joint::Free => &["x", "y", "z", "rx", "ry", "rz"],
+        }
+    }
 }
 
 /// A screw's turn per metre of travel (rad/m), signed by its hand: s 2 pi
@@ -162,8 +217,19 @@ pub struct Frame {
     pub r0: M3,
     /// p0: its position at q = 0 (world, m).
     pub p0: V3,
-    /// Its joint's unit axis (world); zero for a fixed body.
+    /// Its joint's unit axis (world); zero for a fixed body, a ball and a free body.  A
+    /// universal joint's first axis, `axis_a`.
     pub axis: V3,
+    /// Its coordinates' indices in q, `dof .. dof + n` (rung AC.3): `i .. i + 1` for a body of
+    /// one coordinate at `dof = Some(i)`, empty for a fixed body.
+    pub coords: Range<usize>,
+    /// The joint's point (world, at the scene's pose; rung AC.3): a ball's and a universal's
+    /// `point`, a free body's centre of mass; p0 for every other kind, whose arithmetic does
+    /// not read it.
+    pub point: V3,
+    /// A universal joint's second unit axis, `axis_b`, at the scene's pose (world); zero for
+    /// every other kind (rung AC.3).
+    pub axis_b: V3,
 }
 
 /// A pose (R, p): world = p + R x for a point x in the body's frame.
@@ -188,6 +254,53 @@ impl Pose {
     #[must_use]
     pub fn dir(&self, v: V3) -> V3 {
         crate::num::matvec(&self.r, v)
+    }
+}
+
+/// The rotation state of a ball's or a free body's turn (rung AC.3, 1.19.0's item 1;
+/// AC.0-derive section 5): its rotation vector phi, the coordinates
+/// [`Frame::turn_coords`] name.  Its rate is the angular velocity w in the parent's frame,
+/// and a step turns it by a left product, `R1 = exp(d) R0` with `d = h w1`, so the
+/// coordinate has no singular pose (three hinges in series would, at their middle angle's
+/// `+- pi / 2`); only the output's branch at `|phi| = pi`, where [`log_quat`] picks the sign,
+/// and the pose `exp(phi)` is continuous through it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rotation {
+    /// The rotation vector (rad), `|phi| <= pi`.
+    pub phi: V3,
+}
+
+impl Rotation {
+    /// The turn of `frame`'s body at q; None for a kind without one.
+    #[must_use]
+    pub fn of(frame: &Frame, q: &[f64]) -> Option<Rotation> {
+        let i = frame.turn_coords()?.start;
+        Some(Rotation {
+            phi: [q[i], q[i + 1], q[i + 2]],
+        })
+    }
+
+    /// Its matrix, `exp(phi)`.
+    #[must_use]
+    pub fn matrix(&self) -> M3 {
+        exp(self.phi)
+    }
+
+    /// This turn turned further by d in the parent's frame (`d = h w1` in a step): `log(exp(d)
+    /// exp(phi))`, the product taken on the quaternions.
+    #[must_use]
+    pub fn turned(&self, d: V3) -> Rotation {
+        Rotation {
+            phi: log_quat(quat_mul(exp_quat(d), exp_quat(self.phi))),
+        }
+    }
+
+    /// The world turn of [`Rotation::turned`] per unit change of d at d: `J_l(d)` ([`jl`]),
+    /// so that in a step `d theta1 / d w1 = h J_l(h w1)` where a coordinate of its own has
+    /// `h`.
+    #[must_use]
+    pub fn turned_jac(d: V3) -> M3 {
+        jl(d)
     }
 }
 
@@ -224,19 +337,79 @@ impl Frame {
                 Some(a) => unit(a).ok_or_else(|| GeomError("a zero direction".into()))?,
                 None => [0.0; 3],
             },
+            // a ball's and a free body's turn has no axis (rung AC.3)
+            (Joint::Ball | Joint::Free, None) => [0.0; 3],
             (_, Some(a)) => unit(a).ok_or_else(|| GeomError("a zero direction".into()))?,
             (_, None) => return Err(GeomError("a moving body needs an axis".into())),
         };
         if joint != Joint::Fixed && dof.is_none() {
             return Err(GeomError("a moving body needs a coordinate index".into()));
         }
+        let dof = if joint == Joint::Fixed { None } else { dof };
         Ok(Frame {
             joint,
-            dof: if joint == Joint::Fixed { None } else { dof },
+            dof,
             r0: quat_mat(quaternion),
             p0: position,
             axis,
+            coords: dof.map_or(0..0, |i| i..i + joint.n()),
+            point: position,
+            axis_b: [0.0; 3],
         })
+    }
+
+    /// This frame with its joint's point at c (world, at the scene's pose; rung AC.3): a
+    /// ball's or a universal's `point`, a free body's centre of mass `p0 + R0 com`.
+    #[must_use]
+    pub fn at_point(mut self, c: V3) -> Frame {
+        self.point = c;
+        self
+    }
+
+    /// This frame with a universal joint's second axis b, made unit (rung AC.3).  The scene
+    /// refuses an `axis_b` not across `axis_a` (`AXES_PARALLEL`) before a frame is made.
+    ///
+    /// # Errors
+    ///
+    /// A zero axis, as [`Frame::new`] refuses one.
+    pub fn with_axis_b(mut self, b: V3) -> Result<Frame, GeomError> {
+        self.axis_b = unit(b).ok_or_else(|| GeomError("a zero direction".into()))?;
+        Ok(self)
+    }
+
+    /// The coordinates in q of a ball's or a free body's turn, the rotation vector (rung
+    /// AC.3): a ball's three, a free body's last three; None for every other kind.
+    #[must_use]
+    pub fn turn_coords(&self) -> Option<Range<usize>> {
+        match self.joint {
+            Joint::Ball => Some(self.coords.clone()),
+            Joint::Free => Some(self.coords.start + 3..self.coords.end),
+            _ => None,
+        }
+    }
+
+    /// A joint of more than one coordinate's own turn and shift at q (rung AC.3): its pose is
+    /// `(R r0, point + shift + R (p0 - point))`, its own motion of the world
+    /// `x -> R x + (point + shift - R point)`.  A cylindrical joint's turn about its axis and
+    /// travel along it; a universal's `rot(axis_a, a) rot(axis_b, b)`; a ball's `exp(phi)`; a
+    /// free body's `exp(phi)` and its centre of mass's travel.  None for the kinds of one
+    /// coordinate or none, whose arithmetic is their own arms'.
+    #[must_use]
+    pub fn spatial(&self, q: &[f64]) -> Option<(M3, V3)> {
+        let i = self.coords.start;
+        match self.joint {
+            Joint::Cylindrical => Some((rot(self.axis, q[i]), scale(q[i + 1], self.axis))),
+            Joint::Universal => Some((
+                matmul(&rot(self.axis, q[i]), &rot(self.axis_b, q[i + 1])),
+                [0.0; 3],
+            )),
+            Joint::Ball => Some((exp([q[i], q[i + 1], q[i + 2]]), [0.0; 3])),
+            Joint::Free => Some((
+                exp([q[i + 3], q[i + 4], q[i + 5]]),
+                [q[i], q[i + 1], q[i + 2]],
+            )),
+            Joint::Fixed | Joint::Slide | Joint::Hinge | Joint::Screw(_) => None,
+        }
     }
 
     /// `TendonSolver.pose(b, q)`: (R, p) at coordinates q.
@@ -257,6 +430,22 @@ impl Frame {
                 r: matmul(&rot(self.axis, k.get() * q[i]), &self.r0),
                 p: add(self.p0, scale(q[i], self.axis)),
             },
+            // a joint of more than one coordinate (rung AC.3): its own turn R and shift
+            (Joint::Cylindrical | Joint::Universal | Joint::Ball | Joint::Free, Some(_)) => {
+                match self.spatial(q) {
+                    Some((r, shift)) => Pose {
+                        r: matmul(&r, &self.r0),
+                        p: add(
+                            add(self.point, shift),
+                            crate::num::matvec(&r, sub(self.p0, self.point)),
+                        ),
+                    },
+                    None => Pose {
+                        r: self.r0,
+                        p: self.p0,
+                    },
+                }
+            }
             _ => Pose {
                 r: self.r0,
                 p: self.p0,
@@ -265,7 +454,11 @@ impl Frame {
     }
 
     /// The velocity of the body's point at world x per unit rate of its own
-    /// coordinate (`jac(b, x)`'s one nonzero column); zero for a fixed body.
+    /// coordinate (`jac(b, x)`'s one nonzero column); zero for a fixed body.  A joint of
+    /// more than one coordinate gives its first coordinate's, the one whose column needs no
+    /// q (rung AC.3): a cylindrical's turn and a universal's `a` about the axis through its
+    /// point, a ball's `rx` about x through its point, a free body's travel along x; every
+    /// coordinate's column at q is `crate::chain::Kin::coord_col`'s.
     #[inline]
     #[must_use]
     pub fn jac_col(&self, x: V3) -> V3 {
@@ -277,6 +470,10 @@ impl Frame {
             // metre: the cross product drops the travel's own part of x - p0, so the column is
             // the same from the pose at q as from the scene's (rung X.3)
             Joint::Screw(k) => add(self.axis, scale(k.get(), cross(self.axis, sub(x, self.p0)))),
+            // a cylindrical's point is its position, on its axis
+            Joint::Cylindrical | Joint::Universal => cross(self.axis, sub(x, self.point)),
+            Joint::Ball => cross([1.0, 0.0, 0.0], sub(x, self.point)),
+            Joint::Free => [1.0, 0.0, 0.0],
         }
     }
 
@@ -290,6 +487,9 @@ impl Frame {
             dot(u, self.axis)
         } else if let Joint::Screw(_) = self.joint {
             dot(u, self.jac_col(x))
+        } else if self.joint.n() > 1 {
+            // its first coordinate's (rung AC.3), as `jac_col` gives it
+            dot(u, self.jac_col(x))
         } else {
             let a = self.axis;
             let r = sub(x, self.p0);
@@ -300,7 +500,8 @@ impl Frame {
     }
 
     /// `jac(b, x)`: the 3 x nq Jacobian of the body's point at world x, as
-    /// three rows of nq.
+    /// three rows of nq.  A joint of more than one coordinate fills its first coordinate's
+    /// column alone; `crate::chain::Kin::jac` fills them all at q (rung AC.3).
     #[must_use]
     pub fn jac(&self, x: V3, nq: usize) -> [Vec<f64>; 3] {
         let mut j = [vec![0.0; nq], vec![0.0; nq], vec![0.0; nq]];

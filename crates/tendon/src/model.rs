@@ -1806,6 +1806,15 @@ impl Model {
                 }
                 Joint::Slide => mass,
                 Joint::Fixed => 0.0,
+                // refused above by their kind (rung AC.2) before a frame is made; their n x n
+                // blocks are the chain inertia's, not a diagonal mass (rung AC.3, the owner's
+                // ruling of 2026-12-07: one arm, no existing arm changed, so not merged into the
+                // fixed body's)
+                #[expect(
+                    clippy::match_same_arms,
+                    reason = "a fixed body's 0 and these kinds' 0 are two reasons, kept apart"
+                )]
+                Joint::Cylindrical | Joint::Universal | Joint::Ball | Joint::Free => 0.0,
             };
             if dof.is_some() {
                 dofs.push(i);

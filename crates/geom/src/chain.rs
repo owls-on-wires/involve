@@ -59,7 +59,8 @@ impl Motion {
     /// A body's own joint's motion of the world at its coordinate `q`
     /// (`M_b` of the module docs): a slide's translation by `q axis`, a
     /// hinge's rotation by `q` about its axis through `p0`, none for a
-    /// fixed body.
+    /// fixed body; a joint of more than one coordinate's [`Frame::spatial`] turn and shift
+    /// (rung AC.3).
     #[must_use]
     pub fn own(frame: &Frame, q: &[f64]) -> Motion {
         match (frame.joint, frame.dof) {
@@ -80,6 +81,17 @@ impl Motion {
                 Motion {
                     r,
                     t: add(sub(frame.p0, matvec(&r, frame.p0)), scale(q[i], frame.axis)),
+                }
+            }
+            // a joint of more than one coordinate (rung AC.3): `x -> R x + (point + shift - R
+            // point)`, its point carried by its turn and its shift
+            (Joint::Cylindrical | Joint::Universal | Joint::Ball | Joint::Free, Some(_)) => {
+                match frame.spatial(q) {
+                    Some((r, shift)) => Motion {
+                        r,
+                        t: sub(add(frame.point, shift), matvec(&r, frame.point)),
+                    },
+                    None => Motion::IDENTITY,
                 }
             }
             _ => Motion::IDENTITY,
@@ -128,6 +140,9 @@ pub struct Tree {
     order: Vec<usize>,
     /// Whether any body has a parent.
     chained: bool,
+    /// Whether any body's joint has more than one coordinate (rung AC.3): its columns need
+    /// the joints at q, which [`Tree::at`] then makes for every body.
+    spatial: bool,
 }
 
 impl Tree {
@@ -136,12 +151,14 @@ impl Tree {
     #[must_use]
     pub fn flat(frames: Vec<Frame>) -> Tree {
         let n = frames.len();
+        let spatial = frames.iter().any(|f| f.joint.n() > 1);
         Tree {
             frames,
             parent: vec![None; n],
             chain: (0..n).map(|b| vec![b]).collect(),
             order: (0..n).collect(),
             chained: false,
+            spatial,
         }
     }
 
@@ -187,12 +204,14 @@ impl Tree {
             order.extend((0..n).filter(|&b| chain[b].len() == d));
         }
         let chained = parent.iter().any(Option::is_some);
+        let spatial = frames.iter().any(|f| f.joint.n() > 1);
         Ok(Tree {
             frames,
             parent,
             chain,
             order,
             chained,
+            spatial,
         })
     }
 
@@ -234,14 +253,16 @@ impl Tree {
         self.parent[b].is_some() || self.parent.contains(&Some(b))
     }
 
-    /// Every body's pose, carrying motion and joint at coordinates q.
+    /// Every body's pose, carrying motion and joint at coordinates q.  A tree with a joint of
+    /// more than one coordinate makes them all, chained or not (rung AC.3): its columns read
+    /// its point and axes at q.
     #[must_use]
     #[expect(
         clippy::many_single_char_names,
         reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
     )]
     pub fn at(&self, q: &[f64]) -> Joints {
-        if !self.chained {
+        if !self.chained && !self.spatial {
             return Joints {
                 poses: self.frames.iter().map(|f| f.pose(q)).collect(),
                 carry: Vec::new(),
@@ -278,6 +299,12 @@ impl Tree {
                     pivot[b] = c.point(f.p0);
                 }
             }
+            // a joint of more than one coordinate (rung AC.3): its point at q (a free body's
+            // centre of mass travels with it), carried by the body's own motion and its
+            // parent's
+            if f.joint.n() > 1 {
+                pivot[b] = carry[b].point(f.point);
+            }
         }
         Joints {
             poses,
@@ -304,7 +331,8 @@ pub struct Joints {
     pub carry: Vec<Motion>,
     /// Each body's joint axis in the world at q (empty likewise).
     pub axis: Vec<V3>,
-    /// Each body's joint position (a hinge's pivot) in the world at q.
+    /// Each body's joint position (a hinge's pivot) in the world at q; a ball's and a
+    /// universal's point, a free body's centre of mass (rung AC.3).
     pub pivot: Vec<V3>,
 }
 
@@ -323,10 +351,15 @@ impl Kin<'_> {
     /// The velocity of body b's point at world x per unit rate of body a's
     /// own coordinate (a is b or a parent of b, and moves): a slide's world
     /// axis, a hinge's `axis x (x - pivot)`, at q.  A body on the world
-    /// without children takes its frame's own column (the bits of before).
+    /// without children takes its frame's own column (the bits of before).  A joint of more
+    /// than one coordinate gives its first coordinate's, [`Kin::coord_col`] at 0 (rung AC.3).
     #[must_use]
     pub fn col(&self, a: usize, x: V3) -> V3 {
         let f = &self.tree.frames[a];
+        if f.joint.n() > 1 {
+            // a joint of more than one coordinate: its first coordinate's (rung AC.3)
+            return self.coord_col(a, 0, x);
+        }
         if !self.tree.chained || self.tree.parent[a].is_none() {
             return f.jac_col(x);
         }
@@ -340,12 +373,17 @@ impl Kin<'_> {
                 self.st.axis[a],
                 scale(k.get(), cross(self.st.axis[a], sub(x, self.st.pivot[a]))),
             ),
+            // returned above (rung AC.3)
+            Joint::Cylindrical | Joint::Universal | Joint::Ball | Joint::Free => {
+                self.coord_col(a, 0, x)
+            }
         }
     }
 
     /// Body a's angular velocity per unit rate of its own coordinate: a
     /// hinge's world axis at q, a screw's times its turn per metre (rung
-    /// X.3), zero for a slide or a fixed body.
+    /// X.3), zero for a slide or a fixed body.  A joint of more than one coordinate gives its
+    /// first coordinate's, [`Kin::coord_spin`] at 0 (rung AC.3).
     #[must_use]
     pub fn spin(&self, a: usize) -> V3 {
         let f = &self.tree.frames[a];
@@ -353,6 +391,10 @@ impl Kin<'_> {
             Joint::Hinge => 1.0,
             Joint::Screw(k) => k.get(),
             Joint::Slide | Joint::Fixed => return [0.0; 3],
+            // its first coordinate's (rung AC.3)
+            Joint::Cylindrical | Joint::Universal | Joint::Ball | Joint::Free => {
+                return self.coord_spin(a, 0);
+            }
         };
         let axis = if !self.tree.chained || self.tree.parent[a].is_none() {
             f.axis
@@ -366,10 +408,83 @@ impl Kin<'_> {
         }
     }
 
+    /// The rotation that carries body a's joint from the scene's pose: its parent's carrying
+    /// motion's, the identity on the world.
+    fn parent_r(&self, a: usize) -> M3 {
+        match self.tree.parent[a] {
+            Some(p) => self.st.carry[p].r,
+            None => EYE,
+        }
+    }
+
+    /// Body a's angular velocity per unit rate of its joint's coordinate k (`0 .. n`; rung
+    /// AC.3, AC.0-derive section 4's spin column, Featherstone's motion subspace's angular
+    /// half): a cylindrical's turn its axis at q and its travel zero; a universal's `a` its
+    /// first axis at q and `b` its second turned by `a`; a ball's `rx`, `ry`, `rz` the
+    /// parent's carried x, y and z (its rate is the angular velocity in the parent's frame); a
+    /// free body's `x`, `y`, `z` zero and `rx`, `ry`, `rz` as a ball's.  A kind of one
+    /// coordinate gives [`Kin::spin`] at k = 0.
+    #[must_use]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
+    pub fn coord_spin(&self, a: usize, k: usize) -> V3 {
+        let f = &self.tree.frames[a];
+        let e = |j: usize| {
+            let mut v = [0.0; 3];
+            v[j] = 1.0;
+            matvec(&self.parent_r(a), v)
+        };
+        match (f.joint, k) {
+            (Joint::Cylindrical | Joint::Universal, 0) => self.st.axis[a],
+            // its second axis turned by its first angle: the body's own motion and its
+            // parent's carry it (`R_C rot(a, alpha) b`, AC.0-derive section 4)
+            (Joint::Universal, _) => self.st.carry[a].dir(f.axis_b),
+            (Joint::Ball, j) => e(j),
+            (Joint::Free, j) if j >= 3 => e(j - 3),
+            (Joint::Cylindrical | Joint::Free, _) => [0.0; 3],
+            (Joint::Fixed | Joint::Slide | Joint::Hinge | Joint::Screw(_), _) => self.spin(a),
+        }
+    }
+
+    /// The velocity of body b's point at world x per unit rate of body a's joint's coordinate
+    /// k (`0 .. n`; rung AC.3, AC.0-derive section 4): `lin_k + spin_k x (x - pivot)` with
+    /// [`Kin::coord_spin`]'s spin, the pivot the joint's point at q (a cylindrical's position
+    /// on its axis, a free body's centre of mass), and `lin_k` a cylindrical's travel's axis
+    /// or a free body's `x`, `y`, `z` the parent's carried axes.  A kind of one coordinate
+    /// gives [`Kin::col`] at k = 0.
+    #[must_use]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
+    )]
+    pub fn coord_col(&self, a: usize, k: usize, x: V3) -> V3 {
+        let f = &self.tree.frames[a];
+        match (f.joint, k) {
+            (Joint::Fixed | Joint::Slide | Joint::Hinge | Joint::Screw(_), _) => self.col(a, x),
+            (Joint::Cylindrical, 1) => self.st.axis[a],
+            (Joint::Free, j) if j < 3 => {
+                let mut v = [0.0; 3];
+                v[j] = 1.0;
+                matvec(&self.parent_r(a), v)
+            }
+            _ => cross(self.coord_spin(a, k), sub(x, self.st.pivot[a])),
+        }
+    }
+
     /// For each coordinate that moves body b's point at world x, `f(its
-    /// index, its column)`, from the body itself up its chain.
+    /// index, its column)`, from the body itself up its chain.  A joint of more than one
+    /// coordinate yields each of its coordinates' in its order (rung AC.3).
     pub fn each_col(&self, b: usize, x: V3, f: &mut dyn FnMut(usize, V3)) {
         for &a in &self.tree.chain[b] {
+            let fr = &self.tree.frames[a];
+            if fr.joint.n() > 1 {
+                for k in 0..fr.joint.n() {
+                    f(fr.coords.start + k, self.coord_col(a, k, x));
+                }
+                continue;
+            }
             if let Some(i) = self.tree.frames[a].dof {
                 f(i, self.col(a, x));
             }
@@ -386,6 +501,13 @@ impl Kin<'_> {
     pub fn each_vel(&self, b: usize, x: V3, u: V3, f: &mut dyn FnMut(usize, f64)) {
         if !self.tree.chained {
             let fr = &self.tree.frames[b];
+            if fr.joint.n() > 1 {
+                // each of its coordinates' (rung AC.3)
+                for k in 0..fr.joint.n() {
+                    f(fr.coords.start + k, dot(u, self.coord_col(b, k, x)));
+                }
+                return;
+            }
             if let Some(i) = fr.dof {
                 f(i, fr.vel(x, u));
             }
@@ -393,6 +515,12 @@ impl Kin<'_> {
         }
         for &a in &self.tree.chain[b] {
             let fr = &self.tree.frames[a];
+            if fr.joint.n() > 1 {
+                for k in 0..fr.joint.n() {
+                    f(fr.coords.start + k, dot(u, self.coord_col(a, k, x)));
+                }
+                continue;
+            }
             let Some(i) = fr.dof else { continue };
             if self.tree.parent[a].is_none() {
                 f(i, fr.vel(x, u));
@@ -406,7 +534,8 @@ impl Kin<'_> {
     /// three rows of nq ([`Frame::jac`] for a tree without parents).
     #[must_use]
     pub fn jac(&self, b: usize, x: V3, nq: usize) -> [Vec<f64>; 3] {
-        if !self.tree.chained {
+        // a joint of more than one coordinate fills every column it has (rung AC.3)
+        if !self.tree.chained && self.tree.frames[b].joint.n() <= 1 {
             return self.tree.frames[b].jac(x, nq);
         }
         let mut j = [vec![0.0; nq], vec![0.0; nq], vec![0.0; nq]];
@@ -431,6 +560,14 @@ impl Kin<'_> {
     pub fn omega(&self, b: usize, v: &[f64]) -> V3 {
         let mut out = [0.0; 3];
         for &a in &self.tree.chain[b] {
+            let fr = &self.tree.frames[a];
+            if fr.joint.n() > 1 {
+                // each of its coordinates' (rung AC.3)
+                for k in 0..fr.joint.n() {
+                    out = add(out, scale(v[fr.coords.start + k], self.coord_spin(a, k)));
+                }
+                continue;
+            }
             if let Some(i) = self.tree.frames[a].dof {
                 out = add(out, scale(v[i], self.spin(a)));
             }

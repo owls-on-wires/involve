@@ -757,6 +757,9 @@ fn twist_rig(n0: f64, mv: &involve_geom::M3, dx: V3, q_lay: &[f64]) -> TwistRig 
             r0: r_a,
             p0: carry([0.01, -0.02, 0.005]),
             axis: u,
+            coords: 0..1,
+            point: carry([0.01, -0.02, 0.005]),
+            axis_b: [0.0; 3],
         },
         Frame {
             joint: Joint::Slide,
@@ -764,6 +767,9 @@ fn twist_rig(n0: f64, mv: &involve_geom::M3, dx: V3, q_lay: &[f64]) -> TwistRig 
             r0: r_s,
             p0: carry([0.03, 0.01, 0.2]),
             axis: matvec(mv, [0.6, 0.0, 0.8]),
+            coords: 1..2,
+            point: carry([0.03, 0.01, 0.2]),
+            axis_b: [0.0; 3],
         },
         Frame {
             joint: Joint::Hinge,
@@ -771,6 +777,9 @@ fn twist_rig(n0: f64, mv: &involve_geom::M3, dx: V3, q_lay: &[f64]) -> TwistRig 
             r0: r_b,
             p0: carry([0.025, 0.012, 0.21]),
             axis: u,
+            coords: 2..3,
+            point: carry([0.025, 0.012, 0.21]),
+            axis_b: [0.0; 3],
         },
     ];
     let tree = involve_geom::chain::Tree::new(frames, vec![None, None, Some(1)]).unwrap();
@@ -894,6 +903,9 @@ fn a_hinge_about_another_axis_is_refused_and_one_parallel_to_the_bit_is_not() {
         r0: involve_geom::pose::rot([0.0, 0.0, 1.0], 0.0),
         p0: [0.0; 3],
         axis,
+        coords: 0..1,
+        point: [0.0; 3],
+        axis_b: [0.0; 3],
     };
     let tree = |axis: V3| involve_geom::chain::Tree::flat(vec![hinge(axis)]);
     let u = [0.0, 0.0, 1.0];

@@ -364,6 +364,22 @@ fn planar(lp: &Loop, bodies: &[Body], tree: &Tree, joints: &Joints) -> Result<()
                     bodies[body].name
                 )));
             }
+            // a joint of more than one coordinate turns or travels out of any one plane: a
+            // spatial joint, refused as the screw is (rung AC.3, the owner's ruling of
+            // 2026-12-07; the tendon model refuses each kind by name before a loop is read)
+            Joint::Cylindrical | Joint::Universal | Joint::Ball | Joint::Free => {
+                return Err(refuse(format!(
+                    "body {}'s {} joint, which has {} coordinates, a spatial joint",
+                    bodies[body].name,
+                    match tree.frames()[body].joint {
+                        Joint::Cylindrical => "cylindrical",
+                        Joint::Universal => "universal",
+                        Joint::Ball => "ball",
+                        _ => "free",
+                    },
+                    tree.frames()[body].joint.n()
+                )));
+            }
         };
         if !(off <= tol) {
             return Err(refuse(format!(
