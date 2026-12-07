@@ -143,6 +143,16 @@
 //    the View opened with its Export section (the read-out table, every
 //    body's reaction among its columns) and every panel closed: held as
 //    item 9 holds a run.
+// 17. A belt (rung AB.7, 1.18.0; ground rule 11): the ladder's belt_slip
+//    (tests/ladders/belt_slip/scene.json, two closed cords over two
+//    pulleys each, one slipping) at the three sizes, both themes: its
+//    belts laid closed (each rope's first and last points one), Components
+//    opened, the Cables section folded and unfolded, the slipping belt's
+//    row pointed at, unticked (its line gone) and ticked, chosen from its
+//    row and let go, its closing span hovered (its tooltip naming the span
+//    by its two nodes), its tension plotted and the plot let go, its
+//    route_slip chosen (its dot at the pulley) and every panel closed:
+//    held as item 9 holds a run.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -2129,6 +2139,130 @@ for (const scheme of ["dark", "light"] as const) {
         await p.shot(`noshift_${w}_${scheme}_reaction_export`);
         await p.ev(`window.__involve.togglePanel("controls")`);
         same(`${label}: every panel closed`, base, await still(p));
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+// Item 17 (rung AB.7, 1.18.0; ground rule 11, each new panel added to M.1's
+// test): a belt held as item 15 holds a law, through its peer's surfaces,
+// the cable's.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on a belt while its row hides, shows and chooses it, its closing span hovered, its tension plotted and its route_slip, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-belt-"));
+      const belt = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "belt_slip", "scene.json"), "utf8"));
+      const cord = belt.tendons.cables[1];
+      const name: string = cord.name;
+      fs.copyFileSync(path.join(REPO, "tests", "ladders", "belt_slip", "scene.json"), path.join(dir, "scene.json"));
+      try {
+        // --no-check: its bodies carry no mesh
+        execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
+      } catch {
+        // its monitors fired: non-zero, the .isim written
+      }
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string }[] };
+        const id = list.runs.find((r) => r.kind !== "scene")?.id ?? "";
+        expect(id, JSON.stringify(list)).not.toBe("");
+        // past the slip (0.296 s in the run's events): the sides parted
+        const FRAME = 400;
+        expect(FRAME, "inside the run").toBeLessThan(belt.scenario.duration * belt.scenario.output_rate);
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}&frame=${FRAME}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        type R = { points: number[]; places: string[] } | null;
+        const ropes = (): Promise<R[]> => p.ev("window.__involve.ropes()");
+        const r0 = await ropes();
+        for (const r of r0) {
+          expect(r, "laid").not.toBeNull();
+          const n = r!.points.length / 3;
+          expect(r!.points.slice(3 * n - 3), "closed").toEqual(r!.points.slice(0, 3));
+        }
+        const label = `${w} x ${h} ${scheme} (belt)`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        await p.page.click("#secCables");
+        same(`${label}: Cables folded`, base, await still(p));
+        await p.page.click("#secCables");
+        same(`${label}: Cables unfolded`, base, await still(p));
+        const row = "#cableList .component-item:nth-child(2)";
+        expect(await p.page.locator(`${row} .component-kind`).textContent()).toContain("belt");
+        await p.page.hover(row);
+        same(`${label}: its row pointed at`, base, await still(p), false);
+        await p.page.click(`${row} input[type=checkbox]`);
+        expect((await ropes())[1], "hidden").toBeNull();
+        same(`${label}: hidden`, base, await still(p), false);
+        await p.page.click(`${row} input[type=checkbox]`);
+        expect((await ropes())[1], "shown again").not.toBeNull();
+        await p.page.click(`${row} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("cable:1");
+        same(`${label}: chosen from its row`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_belt_chosen`);
+        await p.page.click(`${row} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+        await p.page.hover("#componentsTitle");
+        same(`${label}: let go`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // its closing span hovered (node 1 back to node 0): its tooltip, the
+        // view still; searched about the span's middle where no pulley is
+        const closing = `span between wrap 1 (${cord.nodes[1].body}) and wrap 0 (${cord.nodes[0].body})`;
+        const r1 = (await ropes())[1]!;
+        const s = r1.places.indexOf(closing);
+        expect(s, "the closing span drawn").toBeGreaterThanOrEqual(0);
+        const mid = [0, 1, 2].map((i) => (r1.points[3 * s + i]! + r1.points[3 * s + 3 + i]!) / 2);
+        let text = "";
+        search: for (const f of [0.5, 0.35, 0.65, 0.2, 0.8])
+          for (const dy of [0, -2, 2, -4, 4]) {
+            const pt = [0, 1, 2].map((i) => r1.points[3 * s + i]! + f * (r1.points[3 * s + 3 + i]! - r1.points[3 * s + i]!));
+            const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${pt.join(", ")})`);
+            await p.page.mouse.move(at.x, at.y + dy);
+            await p.page.waitForTimeout(120);
+            const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+            text = tip.hidden ? "" : tip.text;
+            if (text.startsWith(name) && text.includes(closing)) break search;
+          }
+        expect(text.startsWith(name) && text.includes(closing), `${label}: the closing span hovered at ${mid.join(", ")}: ${text}`).toBe(true);
+        same(`${label}: its closing span hovered`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_belt_hover`);
+        await p.page.mouse.move(1, h - 1);
+        await p.page.selectOption("#plotQuantity", "tension:1");
+        expect((await p.ev<any>("window.__involve.plot()")).key).toBe("tension:1");
+        same(`${label}: tension:1 plotted`, base, await still(p));
+        await p.shot(`noshift_${w}_${scheme}_belt_plot`);
+        await p.page.selectOption("#plotQuantity", "");
+        same(`${label}: the plot let go`, base, await still(p));
+        // its route_slip chosen (the picture moves with the frame, by design)
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+        const k = evs.findIndex((t) => t.includes("route_slip"));
+        expect(k, JSON.stringify(evs)).toBeGreaterThanOrEqual(0);
+        await p.page.locator("#eventList .event-item").nth(k).click();
+        await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+        expect((await p.ev<any>("window.__involve.eventMark()")).drawn.eventDot, "its dot").not.toBeNull();
+        same(`${label}: route_slip chosen`, base, await still(p), false);
+        expect(await eventRowOverflow(p.page, k), `${label}: the route_slip row's values end inside it`).toBeLessThanOrEqual(0.5);
+        await p.shot(`noshift_${w}_${scheme}_belt_event`);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: every panel closed`, base, await still(p), false);
         expect(p.errors).toEqual([]);
       } finally {
         await p.close();
