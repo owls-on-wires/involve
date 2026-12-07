@@ -23,7 +23,7 @@ import { clickChooses, cordOrSpring, pickWinner } from "./pick";
 import { JOINT_SPRING_ROW, SELECTION_KINDS, kindRows, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, READOUT_HINT, type Selection, type SelectionKind } from "./selection";
 import { springTip } from "./spring";
 import { stretchLegend, stretchWords, twistTip, type TwistInfo } from "./twist";
-import { COLUMN_KINDS, COMPONENTS_ICON_TITLE, columnColours, columnSections, cordRunners, hovered as hoveredOf, springWords, twistWords, twistsOf, type ColumnKind } from "./components";
+import { COLUMN_KINDS, COMPONENTS_ICON_TITLE, beltWords, columnColours, columnSections, cordRunners, hovered as hoveredOf, springWords, twistWords, twistsOf, type ColumnKind } from "./components";
 import { readingAt, runnerTip, runnersOf, type RunnerInfo } from "./runner";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
@@ -1123,12 +1123,15 @@ function cableWords(el: HTMLElement, c: RunSummary["cables"][number], j: number)
   // rung J.7: a cord carrying a twisted segment says so (components.ts
   // twistWords): its row is the twist's, shown, hidden and chosen with it
   const tw = twistWords(twistsOf(S.twists, j).map((k) => S.twists[k]!), (m) => fmtLength(m), cordRunners(S.runners, j).map((k) => S.runners[k]!));
-  const peak = [c.tension_max !== null ? `peak ${formatNewtons(c.tension_max)}` : "", lim !== null ? `limit ${formatNewtons(lim)}` : "", tw.detail].filter((x) => x).join(", ");
+  // rung AB.7: a belt says so (components.ts beltWords), a cable's row
+  const bw = beltWords(c, S.markNames?.nodes[j] ?? null);
+  const peak = [c.tension_max !== null ? `peak ${formatNewtons(c.tension_max)}` : "", lim !== null ? `limit ${formatNewtons(lim)}` : "", tw.detail, bw.detail].filter((x) => x).join(", ");
   el.innerHTML = `${esc(c.name)}<span class="component-kind">${esc(peak)}</span>`;
   el.title = `${c.name}: ${c.points ?? "?"} points, diameter ${c.diameter !== null ? `${fmtLengthNumber(c.diameter)} ${units().length}` : "?"}` +
     (c.break_load ? `, break load ${formatNewtons(c.break_load)}` : "") +
     (lim !== null && c.safety_factor !== null && c.safety_factor !== 1 ? ` over a safety factor of ${c.safety_factor}` : "") +
     (tw.title ? `, ${tw.title}` : "") +
+    (bw.title ? `, ${bw.title}` : "") +
     `, ${colourWords(useOf("cables", j))}. Click to read its tension and length${tw.title ? ", its twist and twisted length" : ""}${cordRunners(S.runners, j).length ? ", its runners' place, friction and normal force" : ""}`;
 }
 
@@ -2280,11 +2283,12 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.laws = lawsOf(nd);
   // and its runners, nodes of its cords (rung K.8)
   S.runners = runnersOf(nd.cables);
-  // a cord's row names the twist it carries (rung J.7)
-  refreshCableWords();
   const ropeNodes = ropeNodesOf(run, nd);
   // and an event on a twisted segment names it (rung J.7, eventmark.ts)
   S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists, runners: S.runners, couplings: S.couplings.map((c) => c.name), pins: S.pins.map((p) => p.name), jointSprings: S.jointSprings.map((js) => js.name), contacts: S.contacts.map((c) => c.name), laws: S.laws.map((l) => l.name), closed: run.cables.map((c) => c.closed === true) };
+  // a cord's row names the twist it carries (rung J.7) and a belt's its
+  // pulleys (rung AB.7: its route, the marks' nodes)
+  refreshCableWords();
   const n = run.kind === "trajectory" ? run.time.frames : 0;
   S.axis = n ? new TimeAxis(n, run.time.t, run.time.t0, run.time.t1) : null;
   // the frames' step, which says how many decimals a time needs (units.ts)

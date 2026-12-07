@@ -77,10 +77,18 @@
 // Contacts, a row each with show and hide (law.ts lawWords says the row's
 // words).
 //
+// A belt (rung AB.7, 1.18.0) is a cord, its peer the cable: `/api/run`
+// lists it in `cables`, so its row is a cable's, in Cables, shown, hidden
+// and chosen as a cable's.  It is no kind of its own (no list of the
+// answers names it): the summary's `closed: true` (rung AB.6) says it is
+// closed, and its row says so (`beltWords`: "belt" beside its peak, and
+// in its title the pulleys it runs over, the toothed ones named, and that
+// it has no end).
+//
 // Plain data, no DOM: main.ts builds each row's elements from it (ground
 // rule 10).
 
-import type { SpringInfo } from "./api";
+import type { NodeInfo, SpringInfo } from "./api";
 import { formatStiffness } from "./spring";
 import type { RunnerInfo } from "./runner";
 import type { TwistInfo } from "./twist";
@@ -254,6 +262,32 @@ export function twistWords(twists: readonly TwistInfo[], fmtLength: (m: number) 
     each.push(`${runners.length} ${runners.length === 1 ? "runner" : "runners"} on ${r0.body}'s guide ${r0.guide.name}, laid at ${list}, drawn as ${runners.length === 1 ? "a collar" : "collars"} where the solve puts them`);
   }
   return { detail: runners.length ? "sleeve" : "twisted", title: each.join("; ") };
+}
+
+/** A list in words: "a", "a and b", "a, b and c". */
+function listWords(xs: readonly string[]): string {
+  return xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]!}`;
+}
+
+/** What a cord's row says of a belt (rung AB.7, 1.18.0): "belt" beside its
+ *  name, and for its title the closed route's pulleys (its wraps, by
+ *  their bodies, the toothed ones named) and vias, and that it has no end
+ *  ("a belt: a closed cord over 2 pulleys, SmallSlip and LargeSlip, with
+ *  no end"); empty for an open cord.  `nodes` is the cord's route
+ *  (`/api/nodes`), null where it is not known (a sketch). */
+export function beltWords(c: { closed?: boolean }, nodes: readonly NodeInfo[] | null): { detail: string; title: string } {
+  if (c.closed !== true) return { detail: "", title: "" };
+  const route = nodes ?? [];
+  const wraps = route.filter((n) => n.type === "wrap");
+  const vias = route.filter((n) => n.type === "via").length;
+  const toothed = wraps.filter((n) => n.teeth === true).map((n) => n.body);
+  const over: string[] = [];
+  if (wraps.length) over.push(`${wraps.length} ${wraps.length === 1 ? "pulley" : "pulleys"}, ${listWords(wraps.map((n) => n.body))}`);
+  if (vias) over.push(`${vias} ${vias === 1 ? "via" : "vias"}`);
+  const parts = [`a belt: a closed cord${over.length ? ` over ${over.join(" and ")}` : ""}`];
+  if (toothed.length) parts.push(`toothed on ${listWords(toothed)} (no slip there)`);
+  parts.push("with no end");
+  return { detail: "belt", title: parts.join(", ") };
 }
 
 /** A spring's row: its detail beside the name (its stiffness, as the

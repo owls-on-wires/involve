@@ -6,8 +6,8 @@
 // `crates/viewer/tests/springs.rs`' `the_apps_fixtures_are_this_servers_answers`).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { RunSummary, SpringInfo } from "./api";
-import { CARRIED, COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, SPRING_MARK_STEP, carriedBy, carriers, columnColours, columnSections, cordRunners, elementKinds, hovered, listedIn, runnerShown, sectionTitle, springMarkColour, springWords, twistShown, twistWords, twistsOf, unlisted } from "./components";
+import type { NodeInfo, RunSummary, SpringInfo } from "./api";
+import { CARRIED, COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, SPRING_MARK_STEP, beltWords, carriedBy, carriers, columnColours, columnSections, cordRunners, elementKinds, hovered, listedIn, runnerShown, sectionTitle, springMarkColour, springWords, twistShown, twistWords, twistsOf, unlisted } from "./components";
 import { runnersOf as runnersOfScene } from "./runner";
 import type { TwistInfo } from "./twist";
 import * as path from "node:path";
@@ -564,5 +564,48 @@ describe("index.html's Laws section", () => {
     expect(html.match(/id="lawList"/g)).toHaveLength(1);
     expect(COMPONENTS_TITLE).toContain("laws");
     expect(COMPONENTS_ICON_TITLE).toContain("laws");
+  });
+});
+
+// A belt (rung AB.7, 1.18.0): the ladder's belt_slip as the server answers
+// it (`/api/run`'s cables, each `closed: true` after its `tension_max`;
+// `/api/nodes`' cords, each `closed: true` after its `nodes`), cut to what
+// the column reads.  Its peer is the cable: a row in Cables, no kind of its
+// own.
+describe("a belt's row (AB.7)", () => {
+  const wrap = (body: string, body_index: number, radius: number, teeth?: boolean): NodeInfo => ({ type: "wrap", body, body_index, point: [0, 0, 0], axis: [0, 1, 0], e1: [1, 0, 0], radius, turns: 0, ...(teeth ? { teeth } : {}) });
+  const beltRun = {
+    bodies: ["Frame", "SmallHold", "LargeHold", "SmallSlip", "LargeSlip"].map((name) => ({ name })),
+    cables: [
+      { index: 0, name: "hold", diameter: 0.001, route: null, start: 0, end: 7, points: 7, break_load: null, safety_factor: null, tension_max: 13.85, closed: true },
+      { index: 1, name: "slip", diameter: 0.001, route: null, start: 7, end: 14, points: 7, break_load: null, safety_factor: null, tension_max: 13.92, closed: true },
+    ],
+  };
+  const beltNodes = {
+    cables: [
+      { name: "hold", diameter: 0.001, nodes: [wrap("SmallHold", 1, 0.01), wrap("LargeHold", 2, 0.025)], closed: true },
+      { name: "slip", diameter: 0.001, nodes: [wrap("SmallSlip", 3, 0.01), wrap("LargeSlip", 4, 0.025)], closed: true },
+    ],
+    springs: [],
+  };
+  it("is a cable's row: listed in Cables by name, no kind of its own, none unlisted", () => {
+    const kinds = elementKinds([beltRun, beltNodes]);
+    expect([...kinds.keys()]).toEqual(["bodies", "cables", "springs"]);
+    expect(unlisted(kinds)).toEqual([]);
+    const sections = columnSections(beltRun, []);
+    expect(sections.find((x) => x.kind === "cables")!.names).toEqual(["hold", "slip"]);
+  });
+  it("says it is a belt: beside its name, and in its title its pulleys and that it has no end", () => {
+    expect(beltWords(beltRun.cables[1]!, beltNodes.cables[1]!.nodes)).toEqual({ detail: "belt", title: "a belt: a closed cord over 2 pulleys, SmallSlip and LargeSlip, with no end" });
+    // a toothed pulley named (a timing belt's: no slip there), and a via
+    const toothed = [wrap("Motor", 1, 0.006, true), wrap("Idler", 2, 0.006), { type: "via", body: "Guide", body_index: 3, point: [0, 0, 0] } as NodeInfo, wrap("Table", 4, 0.03, true)];
+    expect(beltWords({ closed: true }, toothed).title).toBe("a belt: a closed cord over 3 pulleys, Motor, Idler and Table and 1 via, toothed on Motor and Table (no slip there), with no end");
+    // its route not known (a sketch): still a belt
+    expect(beltWords({ closed: true }, null)).toEqual({ detail: "belt", title: "a belt: a closed cord, with no end" });
+  });
+  it("says nothing of an open cord", () => {
+    expect(beltWords({}, beltNodes.cables[0]!.nodes)).toEqual({ detail: "", title: "" });
+    expect(beltWords({ closed: false }, null)).toEqual({ detail: "", title: "" });
+    expect(beltWords(run.cables[0]!, null)).toEqual({ detail: "", title: "" });
   });
 });
