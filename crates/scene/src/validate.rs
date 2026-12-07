@@ -543,12 +543,13 @@ pub const RULES: &[&str] = &[
     "a `ball` body has a `point`, and a `universal` body a `point`, an `axis_a` and an `axis_b`, \
      the two axes across each other at the scene's pose (the cosine of the angle between them, \
      made unit, within AXES_PARALLEL's bound); no other kind has a `point`, an `axis_a` or an \
-     `axis_b`, and neither a ball nor a universal an `axis`; a `free` body has no `parent`; a \
-     `ball`, `cylindrical` or `universal` body is in a scene with a `tendons` section, and \
-     there, each of them and each `free` body gives its `mass` and its `inertia`;",
+     `axis_b`, and neither a ball nor a universal an `axis`; a `ball`, `cylindrical` or \
+     `universal` body is in a scene with a `tendons` section, and there, each of them and each \
+     `free` body gives its `mass` and its `inertia`, and a `free` body has no `parent`;",
     "a drive on a `cylindrical` body names the coordinate it drives, `on` \"turn\" or \
      \"travel\", and one on a `universal` body `on` \"a\" or \"b\"; no drive on any other \
-     kind gives `on`, and none is on a `ball` or a `free` body;",
+     kind gives `on`, and none is on a `ball`, nor on a `free` body in a scene with a \
+     `tendons` section;",
     "a `screw` body has a `pitch` > 0 and a `hand`, \"right\" or \"left\", and no other kind \
      has either; a screw's `tendons.joints[]` entry that gives `mu` gives the thread's mean \
      `radius` > 0, and only a screw's gives `flank_angle`; a coupling's body is not a screw;",
@@ -753,7 +754,6 @@ fn check_each(p: &Path, v: &[f64], l: &Limit) -> R {
     Ok(())
 }
 
-/// A direction: its norm within [`DIRECTION`].
 /// A universal's `axis_b` across its `axis_a` (rung AC.2, 1.19.0): the
 /// cosine of the angle between the two made unit, `|a . b| / (|a| |b|)`,
 /// within [`AXES_PARALLEL`]'s bound, the tolerance the reader holds a unit
@@ -782,6 +782,7 @@ fn across(p: &Path, a: [f64; 3], b: [f64; 3]) -> R {
     }
 }
 
+/// A direction: its norm within [`DIRECTION`].
 fn check_dir(p: &Path, v: [f64; 3]) -> R {
     let n = v.iter().map(|x| x * x).sum::<f64>().sqrt();
     if DIRECTION.admits(n) {
@@ -2187,9 +2188,14 @@ pub const JOINT_PRELOAD: Limit = lim(
 /// less the clearance; a pin tilted in its bore bears at its end's rim, an
 /// edge in a bore, which is not one of the four pairs.  A single-axis joint
 /// keeps the two parallel through the run (a hinge's axis along them, or a
-/// slide), so the pose is where it is checked.
+/// slide), so the pose is where it is checked.  Rung AC.2 (1.19.0) holds
+/// a universal's `axis_b` across its `axis_a` to the same bound, as the
+/// cosine of the angle between them: the same tolerance on a unit axis
+/// drawn square (the verifier's defect 3 of attempt 2: the row names
+/// both uses).
 pub const AXES_PARALLEL: Limit = lim(
-    "the sine of the angle between a contact's pin and its bore",
+    "the sine of the angle between a contact's pin and its bore, and the cosine of the angle \
+     between a universal's two axes",
     "",
     0.0,
     false,

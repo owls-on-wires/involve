@@ -3914,6 +3914,63 @@ fn each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name() {
     );
 }
 
+/// Rung AC.2 (attempt 3, the verifier's defect 1): the particle solver's
+/// `free` body reads as 1.18.0 read it.  In a scene with no `tendons`
+/// section a free body with a `parent`, a velocity drive or an angle drive
+/// is read and valid, and written below the joints' version; the free
+/// body's `parent` and its drives are refused in the tendon mode only
+/// (`each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name`).
+#[test]
+fn the_particle_solvers_free_body_reads_as_it_did() {
+    // JOINTS made a particle scene: no tendons, the dynamic mode, every body but the free part
+    // fixed with its joint's fields taken out, no drive
+    let particle = |edit: &dyn Fn(&mut Json)| {
+        joints(|d| {
+            without(d, "tendons");
+            *at(d, &["solver", "mode"]) = j("\"dynamic\"");
+            let Json::Array(bodies) = at(d, &["bodies"]) else {
+                panic!("the bodies")
+            };
+            for b in bodies.iter_mut().take(5) {
+                *at(b, &["kind"]) = j("\"fixed\"");
+                for k in ["point", "axis_a", "axis_b", "parent"] {
+                    without(b, k);
+                }
+            }
+            *at(d, &["drives"]) = j("[]");
+            edit(d);
+        })
+    };
+    let parent = |d: &mut Json| *at(d, &under(&PART, &["parent"])) = j("\"Frame\"");
+    let velocity = |d: &mut Json| {
+        *at(d, &["drives"]) = j(r#"[{"body": "Part", "type": "velocity", "velocity": 0.01}]"#);
+    };
+    let angle = |d: &mut Json| {
+        *at(d, &["drives"]) =
+            j(r#"[{"body": "Part", "type": "angle", "angle": [[0, 0], [1, 1]]}]"#);
+    };
+    for (what, edit) in [
+        ("nothing", &(|_: &mut Json| {}) as &dyn Fn(&mut Json)),
+        ("a parent", &parent),
+        ("a velocity drive", &velocity),
+        ("an angle drive", &angle),
+    ] {
+        let text = particle(edit);
+        let s = Scene::parse(&text, None).unwrap_or_else(|e| panic!("{what}: {e}"));
+        s.validate().unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_eq!(s.bodies[5].kind, involve_scene::Kind::Free, "{what}");
+        let w = s.to_json();
+        let Some(Json::Int(v)) = j(&w).get("involve_scene").cloned() else {
+            panic!("{what}: no version written")
+        };
+        assert!(
+            v < involve_scene::BALL_SCENE_VERSION,
+            "{what}: written as {v}"
+        );
+        assert_eq!(Scene::parse(&w, None).unwrap().to_json(), w, "{what}");
+    }
+}
+
 /// Rung AC.2: a joint's `point` is held to `LENGTH`, its `axis_a` and
 /// `axis_b` to `DIRECTION`, as a body's other points and axes are.
 #[test]

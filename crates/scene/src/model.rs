@@ -606,7 +606,8 @@ fn kind(o: &Obj) -> Result<Kind, SceneError> {
 
 /// Each body of the tendon mode whose joint has more than one coordinate
 /// (rung AC.2, 1.19.0: a ball, a cylindrical joint, a universal, a free
-/// body) gives its `mass` and its `inertia`, refused by name at the one it
+/// body) has no `parent` if it is free (AC.0's ruling 3 (a)), and gives
+/// its `mass` and its `inertia`, refused by name at the one it
 /// leaves out: it turns and travels on them, and the tendon mode takes no
 /// mass from a mesh (a hinge with neither is refused by the model, "moves
 /// on its joint with no mass"; these are refused as they are read, the
@@ -615,6 +616,18 @@ fn kind(o: &Obj) -> Result<Kind, SceneError> {
 fn multi_masses(bodies: &[Body], at: &Path) -> Result<(), SceneError> {
     for (i, b) in bodies.iter().enumerate().filter(|(_, b)| b.kind.is_multi()) {
         let p = at.item(i, Some(&b.name));
+        // AC.0's ruling 3 (a): the tendon mode's free body is the world's.  Refused here, in
+        // the tendon mode only, so the particle solver's `free` (with a parent, as 1.18.0
+        // read it) is unchanged (AC.2 attempt 3, the verifier's defect 1)
+        if b.kind == Kind::Free
+            && let Some(parent) = &b.parent
+        {
+            return Err(SceneError::new(
+                &p.key("parent"),
+                format!("{parent:?} on a free body"),
+                "no parent: a free body is on the world (its six coordinates are the world's)",
+            ));
+        }
         if b.mass.is_none() {
             return Err(SceneError::missing(
                 &p.key("mass"),
@@ -644,15 +657,17 @@ fn multi_masses(bodies: &[Body], at: &Path) -> Result<(), SceneError> {
 /// universal), naming one it does not have, or given on any other body;
 /// and a drive on a ball or a free body, whose turn is a rotation vector
 /// that no table of an angle gives (AC.0's stop flag S4), refused at its
-/// `type`.  A drive naming no body of the scene is the validator's to
+/// `type` in the tendon mode (`tendon`); the particle solver's `free`
+/// body takes its drives as 1.18.0 read them (a ball is the tendon mode's
+/// only).  A drive naming no body of the scene is the validator's to
 /// refuse.  `drives` is the list's path.
-fn drives_on(bodies: &[Body], drives: &[Drive], at: &Path) -> Result<(), SceneError> {
+fn drives_on(bodies: &[Body], drives: &[Drive], tendon: bool, at: &Path) -> Result<(), SceneError> {
     for (i, d) in drives.iter().enumerate() {
         let Some(b) = bodies.iter().find(|b| b.name == d.body) else {
             continue;
         };
         let p = at.item(i, Some(&d.body));
-        if matches!(b.kind, Kind::Ball | Kind::Free) {
+        if b.kind == Kind::Ball || (tendon && b.kind == Kind::Free) {
             return Err(SceneError::new(
                 &p.key("type"),
                 format!(
@@ -791,8 +806,9 @@ fn thread(o: &Obj, kind: Kind) -> Result<(Option<f64>, Option<Hand>), SceneError
 /// `axis_b`, each required on its kinds and refused by name on every other
 /// (a point on a hinge is a slip: a hinge turns about its `position`); a
 /// ball's or a universal's `axis` refused (a ball has none, a universal's
-/// are its two); a free body's `parent` refused (AC.0's ruling 3 (a): a
-/// free body is the world's).  Null is "not given", as a `parent`'s is: each
+/// are its two).  (A free body's `parent` is refused in the tendon mode
+/// only, by `multi_masses`: the particle solver's `free` reads as 1.18.0
+/// read it.)  Null is "not given", as a `parent`'s is: each
 /// is written only when set.  Their sizes and the universal's axes across
 /// each other are the validator's (`validate.rs`, `LENGTH`, `DIRECTION`,
 /// `AXES_PARALLEL`'s bound).
@@ -852,15 +868,6 @@ fn joint_fields(o: &Obj, kind: Kind) -> Result<JointFields, SceneError> {
             format!("{} on a {} body", v.brief(), kind.name()),
             "no axis on a ball or a universal: a ball turns about its `point` every way, and a \
              universal's axes are its `axis_a` and `axis_b`",
-        ));
-    }
-    if kind == Kind::Free
-        && let Some(v) = o.some("parent")
-    {
-        return Err(SceneError::new(
-            &o.at("parent"),
-            format!("{} on a free body", v.brief()),
-            "no parent: a free body is on the world (its six coordinates are the world's)",
         ));
     }
     Ok((out[0], out[1], out[2]))
@@ -1349,7 +1356,7 @@ impl Scene {
                  with a `tendons` section)",
             ));
         }
-        drives_on(&s.bodies, &s.drives, &d.at("drives"))?;
+        drives_on(&s.bodies, &s.drives, s.tendons.is_some(), &d.at("drives"))?;
         for (i, b) in s.bodies.iter().enumerate() {
             if b.kind.has_axis() && b.axis.is_none() {
                 return Err(SceneError::missing(

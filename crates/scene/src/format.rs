@@ -530,7 +530,10 @@ pub const FIELDS: &[Field] = &[
     ),
     f(
         "bodies[].kind",
-        "\"fixed\", \"slide\", \"hinge\", \"driven\", \"screw\" or \"free\"",
+        // every name in `model::KINDS`, in its order: held to it by
+        // `the_kind_row_lists_every_kind` (AC.2 attempt 3, the verifier's defect 2)
+        "\"fixed\", \"free\", \"slide\", \"hinge\", \"driven\", \"screw\", \"ball\", \
+         \"cylindrical\" or \"universal\"",
         T,
         &[],
         "Its joint (the section's text).",
@@ -660,7 +663,7 @@ pub const FIELDS: &[Field] = &[
         "bodies[].axis_b",
         "[x, y, z] or null",
         T,
-        &["DIRECTION"],
+        &["DIRECTION", "AXES_PARALLEL"],
         "A `universal`'s second axis, world frame at the scene's pose, across `axis_a` (the \
          cosine of the angle between the two within AXES_PARALLEL's bound) and carried by the \
          turn about it: its coordinate `b` is the turn about it.  Required on a universal, \
@@ -3714,6 +3717,26 @@ mod tests {
     /// their tables with their bounds, the version a scene with one is
     /// written as (at the head of the writer's sentence and in the version
     /// field's), and the rules that hold them.
+    /// `bodies[].kind`'s Type column names every kind the reader takes,
+    /// `crate::model::KINDS` in its order, quoted, joined by ", " and a
+    /// last " or " (AC.2 attempt 3, the verifier's defect 2: the row
+    /// listed six of the nine; a kind added to the reader and not to the
+    /// row fails here).
+    #[test]
+    fn the_kind_row_lists_every_kind() {
+        let quoted: Vec<String> = crate::model::KINDS
+            .iter()
+            .map(|k| format!("{k:?}"))
+            .collect();
+        let (last, head) = quoted.split_last().expect("the kinds");
+        let want = format!("{} or {last}", head.join(", "));
+        let row = FIELDS
+            .iter()
+            .find(|x| x.path == "bodies[].kind")
+            .map(|x| x.ty);
+        assert_eq!(row, Some(want.as_str()));
+    }
+
     #[test]
     fn the_page_shows_the_joints_of_more_than_one_coordinate_and_their_version() {
         let page = reference(25.8);
