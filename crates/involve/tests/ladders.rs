@@ -424,6 +424,10 @@ const CASES: &[&dyn Case] = &[
     &WorldReactions,
     &ConicalPendulum,
     &FreeDrop,
+    // rung AC.1 (1.19.0): goal-v1.19.0's item 3's gimbal on one universal joint and its dropped
+    // part, on RED with the two above (AC.0-derive's sections 8.2 and 8.3)
+    &Gimbal,
+    &DroppedPart,
     &MagnetLatch,
     &DamperTerminal,
 ];
@@ -7535,6 +7539,96 @@ impl Case for GimbalAngles {
     fn read(&self, out: &Out) -> Vec<f64> {
         let (no, ni, _, _, times) = Self::setting(&out.run.scene);
         gimbal_read(out, "Inner", (no, ni), &times)
+    }
+}
+
+// rung AC.1 (1.19.0): the gimbal on one joint, goal-v1.19.0's item 3's second case, on RED.  The
+// proposal (goal-v1.19.0's item 2; AC.0-derive's sections 4 and 9, stop flag S4):
+//
+//   bodies[] = {"name": "Platform", "kind": "universal", "point": c, "axis_a": a, "axis_b": b, ...}
+//   drives[] = {"body": "Platform", "type": "angle", "on": "a" | "b", "angle": [[t, th], ...]}
+//
+// - a `universal` body turns about `point` (in the world at the scene's pose, moving with its
+//   `parent`'s) by two angles: alpha about `axis_a` (on the parent) and beta about `axis_b`
+//   (carried by alpha), `R_own = rot(a, alpha) rot(b, beta)`, the axes across each other;
+// - an `angle` drive's `on` names the coordinate it gives, `a` or `b` (AC.0's stop flag S4).
+//
+// Today the reader refuses the body's first field it does not know, before its kind:
+// `bodies[2](Platform).point: expected one of body's fields: name, kind, mesh, material, position,
+// quaternion, mass, com, inertia, density, axis, pitch, hand, parent, samples, grooves,
+// sample_subset, sample_margin, play, joint_point, tilt, wrap, guides, color; found "point": [0,
+// 0, 0], a field the format's body does not have` (exit 65), so its `RED` row names `point`.
+
+/// Goal-v1.19.0's item 3 (rung AC.1), "the gimbal's inner body under two
+/// angle tables" on one `universal` joint: `Platform` turns about its
+/// `point` by alpha(t) about `axis_a` (`n_o`) and beta(t) about `axis_b`
+/// (`n_i`, carried by alpha), each given by an `angle` table naming its
+/// coordinate with `on`.  Its turn since the scene's pose is AC.0's section
+/// 8.2's composition q(`n_o`, alpha) q(`n_i`, beta), the outer applied after
+/// the inner: the universal's own map `R_own = rot(a, alpha) rot(b, beta)`
+/// (AC.0's section 4), so the answer is [`GimbalAngles`]' on two hinges in
+/// series, derived by the same [`gimbal_expected`] and read by the same
+/// [`gimbal_read`] at each table row past zero and half way between.
+///
+/// From the scene's own numbers (`n_o` = z, `n_i` = x, alpha's table
+/// [[0, 0], [1, 1], [2, 2.5]], beta's [[0, 0], [1, 0.5], [2, -0.7]]), the
+/// derivation gives AC.0's table, in the frame (`n_o`, `n_i`, `n_o` x
+/// `n_i`), w >= 0 (the guard
+/// `the_multi_axis_cases_derive_ac0_s_numbers` holds the derive to it):
+///
+/// | t (s) | alpha | beta | along `n_o` | along `n_i` | across | w |
+/// |---|---|---|---|---|---|---|
+/// | 0.5 | 0.5 | 0.25 | 0.245473631236 | 0.120798897850 | 0.030845022659 | 0.961352644571 |
+/// | 1.0 | 1.0 | 0.5 | 0.464521359639 | 0.217117400384 | 0.118611776418 | 0.850300645292 |
+/// | 1.5 | 1.75 | -0.1 | 0.766584272723 | -0.032036490476 | -0.038361186621 | 0.640195779003 |
+/// | 2.0 | 2.5 | -0.7 | 0.891450256334 | -0.108123346707 | -0.325404745286 | 0.296205222985 |
+///
+/// Static (the owner's plan, "Static at poses"): every coordinate is given,
+/// so the pose at a frame is the tables' whatever the step and a ratio of
+/// errors has nothing to hold; each component is held to [`QUAT_ROUND`]
+/// plus the tables' rounding ([`gimbal_expected`]), at the scene's step and
+/// moved.  Red until a joint of more than one axis runs (`RED`).
+struct Gimbal;
+
+impl Gimbal {
+    /// (`axis_a`, `axis_b`, alpha's table, beta's, the times read).
+    fn setting(scene: &Json) -> ([f64; 3], [f64; 3], Given, Given, Vec<f64>) {
+        let p = body(scene, "Platform");
+        assert_eq!(st(p, "kind"), "universal", "a universal joint");
+        assert!(p.get("parent").is_none(), "Platform is on the world");
+        let unit = |k: &str| {
+            let a = v3(path(p, &[k]));
+            scale(1.0 / norm(a), a)
+        };
+        let (no, ni) = (unit("axis_a"), unit("axis_b"));
+        assert!(dot(no, ni).abs() <= 1e-12, "the axes are across each other");
+        let table = |on: &str| {
+            let d = arr(path(scene, &["drives"]))
+                .iter()
+                .find(|d| st(d, "body") == "Platform" && st(d, "on") == on)
+                .unwrap_or_else(|| panic!("Platform's drive on {on}"));
+            gimbal_table(d, on)
+        };
+        let (a, b) = (table("a"), table("b"));
+        let times = gimbal_times(scene, &a, &b);
+        (no, ni, Given::Table(a), Given::Table(b), times)
+    }
+}
+
+impl Case for Gimbal {
+    fn name(&self) -> &'static str {
+        "gimbal"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (no, ni, a, b, times) = Self::setting(scene);
+        gimbal_expected("platform", (no, ni), (&a, &b), &times)
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (no, ni, _, _, times) = Self::setting(&out.run.scene);
+        gimbal_read(out, "Platform", (no, ni), &times)
     }
 }
 
@@ -17799,7 +17893,10 @@ impl Cone {
 
 // The proposal (the section's head): bodies[] = {"name": "Bob", "kind": "ball", "parent":
 // "Spindle", ...} with tendons.joints[] = {"body": "Bob", "damping": c}; refused today naming the
-// kind, found "ball" (RED).
+// kind, found "ball" (RED): `bodies[3](Bob).kind: expected a body kind, one of fixed, free, slide,
+// hinge, driven, screw; found "ball"` (exit 65; rung AC.1 checked it at 1.18.0's tag).  The ball's
+// `point` (goal-v1.19.0's item 2) is left out: it defaults to the body's `position`, here the
+// world's origin on the spindle's axis (AC.0's stop flag S3, its first resolution).
 /// Q.0's row 40 (rung Q.7), "a conical pendulum on a ball joint":
 /// `Spindle` turns about the vertical at w from rest; `Bob`, a small
 /// sphere on a ball joint on its axis, its com L below the ball, starts
@@ -17818,8 +17915,19 @@ impl Cone {
 /// Static.  The settling: from th0 the tilt and the lag decay at the
 /// slower of [`Cone::settling`]'s rates, and the derive asserts what is
 /// left at the run's end, |th0 - th*| e^(-sigma T) for the angle and w
-/// e^(-sigma T) for the rate, under a tenth of `newton_tol`.  Red until a
-/// joint of more than one axis runs (`RED`).
+/// e^(-sigma T) for the rate, under a tenth of `newton_tol`.
+///
+/// AC.0's section 8.1 from the scene's own numbers (rung AC.1): w = 45 / 3
+/// = 15 rad/s (the angle table's one row), L = |`com`| = 0.1 m, m = 0.05 kg,
+/// `I_perp` = `I_axial` = 2e-6 kg m^2, g = 9.81, c = 0.01 N m s, th0 = 2
+/// asin(0.479425538604203) = 1.0 rad: **cos th* = g / (w^2 L) = 9.81 /
+/// 22.5 = 0.436, th* = 1.1196471717671028 rad**; V''(th*) = w^2 (I1 - I3)
+/// sin^2 th* = 0.0911 N m > 0, a minimum; the tilt on I1 = m L^2 + `I_perp`
+/// = 5.02e-4 kg m^2 underdamped (c^2 - 4 V'' I1 = -8.30e-5 < 0), decaying
+/// at c / (2 I1) = 9.960 /s, the lag about the vertical at c / `I_z` =
+/// 24.57 /s, so e^(-9.960 x 3) = 1.05e-13 of the start is left at T = 3 s
+/// (the guard `the_multi_axis_cases_derive_ac0_s_numbers` holds the derive
+/// to them).  Red until a joint of more than one axis runs (`RED`).
 struct ConicalPendulum;
 
 impl Case for ConicalPendulum {
@@ -17877,7 +17985,8 @@ impl Case for ConicalPendulum {
 
 /// The free drop as its scene lays it: `Part`, a `free` body, hangs from
 /// a fixed point on one cord tied at its centre of mass, straight below
-/// it, the cord laid with slack s.
+/// it, the cord laid with slack s (rung AC.1: the com anywhere in the
+/// part's frame, `dropped_part`'s off its origin and the part turned).
 struct Drop {
     m: f64,
     /// |g|.
@@ -17893,10 +18002,9 @@ impl Drop {
     fn of(scene: &Json) -> Drop {
         let b = body(scene, "Part");
         assert_eq!(st(b, "kind"), "free", "a free part");
-        assert!(
-            norm(b.get("com").map_or([0.0; 3], v3)) <= 0.0,
-            "its com at its origin"
-        );
+        // rung AC.1: the com anywhere in the part's frame (`dropped_part`'s off its origin,
+        // `free_drop`'s at it), the cord tied there
+        let com = b.get("com").map_or([0.0; 3], v3);
         let cab = cable0(scene);
         assert!(
             arr(path(scene, &["tendons", "cables"])).len() == 1,
@@ -17910,7 +18018,7 @@ impl Drop {
         assert_eq!(nodes.len(), 2, "two ends");
         assert_eq!(st(&nodes[1], "body"), "Part", "the cord ends on the part");
         assert!(
-            norm(v3(path(&nodes[1], &["point"]))) <= 0.0,
+            norm(sub(v3(path(&nodes[1], &["point"])), com)) <= 0.0,
             "tied at its centre of mass"
         );
         assert_eq!(
@@ -18046,6 +18154,104 @@ impl Case for FreeDrop {
             stretch,
             tension.iter().copied().fold(f64::NEG_INFINITY, f64::max),
         ]
+    }
+}
+
+// rung AC.1 (1.19.0): the dropped part, goal-v1.19.0's item 3's third case, on RED.  The proposal
+// is `free_drop`'s (the section's head): bodies[] = {"name": "Part", "kind": "free", ...}, refused
+// today naming the kind: `bodies[1](Part).kind: expected a tier-1 joint in the tendon mode: slide,
+// hinge, driven or fixed; found "free"` (exit 65).
+
+/// The prefix of [`DroppedPart`]'s spin quantity, which
+/// [`Case::step_free_quantity`] knows it by.
+const DROPPED_SPIN: &str = "part's largest spin";
+
+/// Goal-v1.19.0's item 3 (rung AC.1), "the dropped part caught by a cord":
+/// [`FreeDrop`]'s catch on a part whose centre of mass is off its origin
+/// (`com`) and which is released turned (its `quaternion` a third of a turn
+/// about (1, 1, 1)), the cord tied at the com (its node's point the `com`,
+/// in the part's frame), so the free body's six coordinates, its travel and
+/// its turn, each enter: a cord's column taken at the body's origin, or its
+/// point read in the world frame, pulls off the com and spins the part.
+/// AC.0's section 8.3, from the scene's own numbers (m = 0.12 kg, `EA` = 500
+/// N, s = 0.02 m, the com 0.18 m below the frame's point, so L0 = 0.18 +
+/// 0.02 = 0.20 m, a = `EA` / (2 L0) = 1250 N/m, g = 9.81):
+///
+/// - **the peak stretch x = (m g + sqrt((m g)^2 + 4 a m g s)) / (2 a) =
+///   0.004836304145990857 m**, the root of `EA` x^2 / (2 L0) = m g (s + x)
+///   ([`Drop::peak`]);
+/// - **the peak tension `EA` x / L0 = 12.090760364977143 N**;
+/// - **the part's spin, zero** (the plan's "with the spin as a quantity"):
+///   the cord pulls through the com and gravity acts there, so no moment
+///   acts and the turn, at rest at the release, stays at rest; read as the
+///   largest |`W`| over the run.
+///
+/// Convergence, as [`FreeDrop`]: the stretch and the tension behind by
+/// backward Euler's first-order lag ([`FreeDrop::lag`], here the fall's m g
+/// h `v_c` / (2 k A) plus the catch's A h W pi / 2, k = `EA` / L0 = 2500
+/// N/m, `v_c` = sqrt(2 g s) = 0.62642 m/s, A = x - m g / k = 0.0043654 m, W
+/// = sqrt(k / m) = 144.34 rad/s: 1.02e-4 m at h = 1e-4 s) plus the frames'
+/// miss ([`FreeDrop::sampled`], 1.1e-7 m), the tolerance twice their sum.
+/// The spin is step-free ([`Case::step_free_quantity`]): it is zero at
+/// every step, its error the solve's, a residual moment of at most
+/// `newton_tol` (N m) on the turn's rows each step, so |w| <= `newton_tol`
+/// T / `I_min` over the run (1e-8 x 0.15 / 1e-5 = 1.5e-4 rad/s at the
+/// default `newton_tol`, `I_min` the smallest of the part's principal
+/// moments), where a cord's pull of m g off the com by a share of its 0.02
+/// m would spin it at radians a second within the drop.  Red until a joint
+/// of more than one axis runs (`RED`).
+struct DroppedPart;
+
+impl DroppedPart {
+    /// The part's smallest principal moment: its inertia is written
+    /// diagonal in its frame (asserted), so the smallest diagonal entry.
+    fn i_min(scene: &Json) -> f64 {
+        let rows: Vec<Vec<f64>> = arr(path(body(scene, "Part"), &["inertia"]))
+            .iter()
+            .map(common::nums)
+            .collect();
+        assert!(
+            rows.len() == 3
+                && (0..3).all(|r| rows[r].len() == 3
+                    && (0..3).all(|k| r == k || rows[r][k] == 0.0)
+                    && rows[r][r] > 0.0),
+            "the part's inertia diagonal in its frame"
+        );
+        (0..3).map(|r| rows[r][r]).fold(f64::INFINITY, f64::min)
+    }
+}
+
+impl Case for DroppedPart {
+    fn name(&self) -> &'static str {
+        "dropped_part"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence]
+    }
+    fn step_free_quantity(&self, quantity: &str) -> bool {
+        quantity.starts_with(DROPPED_SPIN)
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let mut out = FreeDrop.derive(scene, h);
+        let duration = num(path(scene, &["scenario", "duration"]));
+        out.push(Expected {
+            quantity: label(format!(
+                "{DROPPED_SPIN}, zero: the cord at its com, newton_tol T / I_min (rad/s)"
+            )),
+            value: 0.0,
+            tol: newton_tol_of(scene) * duration / Self::i_min(scene),
+        });
+        out
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let mut got = FreeDrop.read(out);
+        let part = body_index(&out.run.scene, "Part");
+        got.push(
+            (0..out.run.t.len())
+                .map(|i| norm(tv::<3>(&out.traj, "W", i, part)))
+                .fold(0.0, f64::max),
+        );
+        got
     }
 }
 
@@ -21191,6 +21397,10 @@ const RED: &[(&str, &str, &str)] = &[
     // `a_wrong_red_row_fails_by_name` reads there
     ("conical_pendulum", "a joint of more than one axis", "ball"),
     ("free_drop", "a joint of more than one axis", "free"),
+    // rung AC.1 (1.19.0): goal-v1.19.0's gimbal, refused at its universal's first field
+    // (`point`), and its dropped part, refused naming the kind (each refusal quoted at its case)
+    ("gimbal", "a joint of more than one axis", "point"),
+    ("dropped_part", "a joint of more than one axis", "free"),
     ("magnet_latch", "a force law", "tendons.forces"),
     ("damper_terminal", "a force law", "tendons.forces"),
 ];
@@ -22236,8 +22446,14 @@ fn the_belt_cases_derive_the_same_moved() {
 /// law's case, which its refusal (`tendons.laws`) does not name; and (rung
 /// Q.7) on the chain, whose run exits 0 and whose read fails naming
 /// `reaction_force`, another array and a part of the name, and on the
-/// ball's and the free part's cases each other's kind.
+/// ball's and the free part's cases each other's kind; and (rung AC.1) the
+/// gimbal's kind, `universal`, which its refusal (at its first field,
+/// `point`) does not name, and on the dropped part another kind.
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one table of wrong rows, each with the comment that says why it is wrong (rung AC.1 added two)"
+)]
 fn a_wrong_red_row_fails_by_name() {
     let (red, ..) = *RED.first().expect(
         "a RED case to test the check with (when RED empties, this test's first row needs one)",
@@ -22246,7 +22462,7 @@ fn a_wrong_red_row_fails_by_name() {
         CAPABILITIES.iter().all(|c| !c.contains(" and ")),
         "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
     );
-    let wrong: [((&'static str, &str, &str), &str); 21] = [
+    let wrong: [((&'static str, &str, &str), &str); 23] = [
         // (rung U.4) the coupling's cases left RED, so its first case was the closed loop's; (rung
         // W.3) the closed loop's left RED or wait for an output (RED's rows awaiting an output sit
         // with the joint reactions'), so it is the screw joint's, whose refusal names the kind:
@@ -22337,6 +22553,16 @@ fn a_wrong_red_row_fails_by_name() {
             ("free_drop", "a joint of more than one axis", "ball"),
             "not 65 naming",
         ),
+        // (rung AC.1) the gimbal is refused at its universal's first field, before its kind: the
+        // kind's value is not what the refusal names; nor is the dropped part's another kind
+        (
+            ("gimbal", "a joint of more than one axis", "universal"),
+            "not 65 naming",
+        ),
+        (
+            ("dropped_part", "a joint of more than one axis", "ball"),
+            "not 65 naming",
+        ),
         (
             ("tackle", "the coupling", "tendons.couplings"),
             "gives no quantity",
@@ -22360,4 +22586,114 @@ fn a_wrong_red_row_fails_by_name() {
             "{row:?} fails, but not saying {says:?}: {e}"
         );
     }
+}
+
+/// AC.0's numbers for goal-v1.19.0's three cases (rung AC.1), held: each
+/// case's derive on its committed scene gives the numbers its doc quotes
+/// from AC.0-derive's section 8 (printed there by a script on the scenes'
+/// fields), so a scene edited or a derivation changed cannot leave a doc's
+/// number stale.  Each number is compared to the digits it is quoted with.
+#[test]
+fn the_multi_axis_cases_derive_ac0_s_numbers() {
+    let scene = |name: &str| read_json(&folder(name).join("scene.json"));
+    // the conical pendulum (AC.0's section 8.1)
+    let cone = Cone::of(&scene("conical_pendulum"));
+    let th = cone.angle();
+    let left = (-cone.settling() * cone.duration).exp();
+    println!(
+        "conical_pendulum: th* = {th:.16}, settling {:.4} /s, left {left:.3e}",
+        cone.settling()
+    );
+    assert!((th - 1.119_647_171_767_102_8).abs() <= 1e-15, "th* {th}");
+    assert!((cone.settling() - 9.960).abs() <= 5e-4, "settling");
+    assert!((left - 1.05e-13).abs() <= 5e-16, "left {left:e}");
+    let d = ConicalPendulum.derive(&scene("conical_pendulum"), 5e-4);
+    assert!((d[0].value - th).abs() <= 0.0, "the derive's cone angle");
+    // the gimbal (AC.0's section 8.2): (t, along n_o, along n_i, across, w)
+    let table = [
+        (
+            0.5,
+            [
+                0.245_473_631_236,
+                0.120_798_897_850,
+                0.030_845_022_659,
+                0.961_352_644_571,
+            ],
+        ),
+        (
+            1.0,
+            [
+                0.464_521_359_639,
+                0.217_117_400_384,
+                0.118_611_776_418,
+                0.850_300_645_292,
+            ],
+        ),
+        (
+            1.5,
+            [
+                0.766_584_272_723,
+                -0.032_036_490_476,
+                -0.038_361_186_621,
+                0.640_195_779_003,
+            ],
+        ),
+        (
+            2.0,
+            [
+                0.891_450_256_334,
+                -0.108_123_346_707,
+                -0.325_404_745_286,
+                0.296_205_222_985,
+            ],
+        ),
+    ];
+    let g = Gimbal.derive(&scene("gimbal"), 5e-4);
+    for (t, row) in table {
+        for (k, want) in row.iter().enumerate() {
+            let e = g
+                .iter()
+                .filter(|e| e.quantity.starts_with(&format!("platform turn at {t} s,")))
+                .nth(k)
+                .unwrap_or_else(|| panic!("the gimbal's row at {t} s"));
+            println!("gimbal: {} = {:.12}", e.quantity, e.value);
+            assert!(
+                (e.value - want).abs() <= 5e-13,
+                "{}: {}",
+                e.quantity,
+                e.value
+            );
+        }
+    }
+    // the hinges' gimbal derives the same table from its own scene (the universal's answer is
+    // the two hinges' in series, AC.0's section 8.2)
+    let ga = GimbalAngles.derive(&scene("gimbal_angles"), 5e-4);
+    assert_eq!(ga.len(), g.len(), "the two gimbals read the same times");
+    for (a, b) in ga.iter().zip(&g) {
+        assert!(
+            (a.value - b.value).abs() <= 0.0,
+            "{} against {}",
+            a.quantity,
+            b.quantity
+        );
+    }
+    // the dropped part (AC.0's section 8.3 on its own scene's numbers)
+    let dp = scene("dropped_part");
+    let drop = Drop::of(&dp);
+    let x = drop.peak();
+    println!(
+        "dropped_part: x = {x:.18}, T = {:.15}",
+        drop.ea * x / drop.l0
+    );
+    assert!((x - 0.004_836_304_145_990_857).abs() <= 1e-18, "x {x}");
+    assert!(
+        (drop.ea * x / drop.l0 - 12.090_760_364_977_143).abs() <= 1e-14,
+        "the peak tension"
+    );
+    let d = DroppedPart.derive(&dp, step_of(&dp));
+    println!("dropped_part: spin tolerance {:.3e} rad/s", d[2].tol);
+    assert!(
+        d[2].value == 0.0 && (d[2].tol - 1.5e-4).abs() <= 1e-15,
+        "the spin's row"
+    );
 }
