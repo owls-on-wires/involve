@@ -1,0 +1,258 @@
+{
+ "involve_scene": 15,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Cross",
+   "kind": "universal",
+   "position": [
+    0,
+    0,
+    0.1
+   ],
+   "point": [
+    0,
+    0,
+    0.1
+   ],
+   "axis_a": [
+    0,
+    0,
+    1
+   ],
+   "axis_b": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.02,
+   "com": [
+    0,
+    0.01,
+    0
+   ],
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1.5e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1.5e-06
+    ]
+   ]
+  },
+  {
+   "name": "Socket",
+   "kind": "ball",
+   "parent": "Cross",
+   "position": [
+    0.1,
+    0,
+    0.1
+   ],
+   "point": [
+    0.1,
+    0,
+    0.1
+   ],
+   "mass": 0.05,
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "inertia": [
+    [
+     2e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     2e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     2e-06
+    ]
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Shaft",
+   "kind": "cylindrical",
+   "position": [
+    0.3,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "mass": 0.1,
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     2e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ]
+  },
+  {
+   "name": "Lid",
+   "kind": "hinge",
+   "position": [
+    0.5,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "mass": 0.1,
+   "com": [
+    0.05,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Part",
+   "kind": "free",
+   "position": [
+    0,
+    0,
+    -0.2
+   ],
+   "mass": 0.1,
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Cross",
+   "type": "angle",
+   "on": "a",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     1
+    ]
+   ]
+  },
+  {
+   "body": "Cross",
+   "type": "angle",
+   "on": "b",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0.5
+    ]
+   ]
+  },
+  {
+   "body": "Shaft",
+   "type": "velocity",
+   "on": "travel",
+   "velocity": 0.01
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 1,
+  "output_rate": 100
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "cord",
+    "EA": 500,
+    "diameter": 0.001,
+    "slack": 0.02,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Part",
+      "point": [
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

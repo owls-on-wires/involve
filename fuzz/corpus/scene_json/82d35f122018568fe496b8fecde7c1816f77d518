@@ -1,0 +1,170 @@
+{
+ "involve_scene": 15,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Cross",
+   "kind": "fixed",
+   "position": [
+    0,
+    0,
+    0.1
+   ],
+   "mass": 0.02,
+   "com": [
+    0,
+    0.01,
+    0
+   ],
+   "inertia": [
+    [
+     1e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1.5e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1.5e-06
+    ]
+   ]
+  },
+  {
+   "name": "Socket",
+   "kind": "ball",
+   "position": [
+    0.1,
+    0,
+    0.1
+   ],
+   "point": [
+    0.1,
+    0,
+    0.1
+   ],
+   "mass": 0.05,
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "inertia": [
+    [
+     2e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     2e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     2e-06
+    ]
+   ]
+  },
+  {
+   "name": "Shaft",
+   "kind": "fixed",
+   "position": [
+    0.3,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "mass": 0.1,
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     2e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ]
+  },
+  {
+   "name": "Lid",
+   "kind": "hinge",
+   "position": [
+    0.5,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    -1,
+    0
+   ],
+   "mass": 0.1,
+   "com": [
+    0.05,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Part",
+   "kind": "fixed",
+   "position": [
+    0,
+    0,
+    -0.2
+   ],
+   "mass": 0.1,
+   "inertia": [
+    [
+     1e-05,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     1e-05
+    ]
+   ]
+  }
+ ],
+ "drives": [],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 1,
+  "output_rate": 100
+ },
+ "solver": {
+  "mode": "dynamic"
+ }
+}
