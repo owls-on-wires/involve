@@ -398,11 +398,12 @@ async function getNodesWith(id: string, bends: boolean, springs: boolean, looks:
  *  `joints` (rung N.6) adds each moving body's drive and each stop's
  *  force over the same frames; `springs` (rung F.4) each spring's force
  *  and length. */
-export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false, twists = false, runners = false, couplings = false, pins = false, screws = false, contacts = false, laws = false): string {
+export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false, twists = false, runners = false, couplings = false, pins = false, screws = false, contacts = false, laws = false, reactions = false): string {
   // the joints with their rates (rung M.6: the speed at the run's ends);
   // the couplings' series (rung U.7), the pins' (rung W.7), the contacts'
-  // (rung Y.8) and the laws' (rung Z.7) each on a request of its own
-  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}${twists ? "&twists=1" : ""}${runners ? "&runners=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}${contacts ? "&contacts=1" : ""}${laws ? "&laws=1" : ""}`;
+  // (rung Y.8), the laws' (rung Z.7) and the joints' reactions (rung
+  // AA.7) each on a request of its own
+  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}${twists ? "&twists=1" : ""}${runners ? "&runners=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}${contacts ? "&contacts=1" : ""}${laws ? "&laws=1" : ""}${reactions ? "&reactions=1" : ""}`;
 }
 
 /** One frame's runners, in their `names`' order (tendon.npz

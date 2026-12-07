@@ -156,3 +156,16 @@ export const LAW_NOT_PLOTTED: Readonly<Record<string, string>> = {
   law_opens: "a count of the follower's lift-offs up to each frame, not a reading of the law: each is a law_open event in the events list, its dot at the follower's point",
   law_closes: "a count of the follower's landings (the pawl's clicks) up to each frame: each is a law_close event in the events list, with its tooth",
 };
+
+/** The joints' reactions (rung AA.3's `JOINT_REACTION_FIELDS`, 1.17.0)
+ *  and the plot quantity that shows each (rung AA.7: plotted per body and
+ *  exported, the cord's tension's and the contact's peer surfaces), from
+ *  `/api/turns` (`reactions=1`, rung AA.6), the file's own numbers: each
+ *  world vector at its size, the one value a frame a strip holds, as a
+ *  contact's friction is.  A table of its own for the couplings' reason;
+ *  plotted.test.ts holds it to `JOINT_REACTION_FIELDS`' own text and to
+ *  what `quantityOptions` offers. */
+export const REACTION_PLOTTED = {
+  reaction_force: "reaction_force",
+  reaction_moment: "reaction_moment",
+} as const satisfies Record<string, Quantity["kind"]>;

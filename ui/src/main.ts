@@ -38,6 +38,7 @@ import { clockTime, fmtForce, fmtLength, fmtLengthNumber, fmtTorque, frameStep, 
 import { couplingReadout, couplingTip, couplingWords, couplingsOf, fmtCouplingD, type CouplingInfo } from "./coupling";
 import { pinReadout, pinTip, pinWords, pinsOf, type PinInfo } from "./pin";
 import { screwReadoutLines, screwTip, screwWords, screwsOf, type ScrewInfo } from "./screw";
+import { reactionAt, reactionLine, reactionsAsked } from "./reaction";
 import { bodyLaws, lawOfEvent, lawReadout, lawTip, lawWords, lawsOf, type LawInfo, type LawKinds, type LawReading } from "./law";
 import { bodyContacts, contactReadout, contactTip, contactWords, contactsOf, frictionSize, type ContactInfo, type ContactReading } from "./contact";
 import { coordinateKind, jointSpringReadout, jointSpringTip, jointSpringWords, jointSpringsOf, type JointSpringInfo } from "./jointspring";
@@ -871,6 +872,14 @@ function plotLaws(): PlotLaw[] | null {
   });
 }
 
+/** The bodies whose joint reactions the run wrote, as the plot names
+ *  them, in the series' order (the store's `reactionNames`, meta.reactions,
+ *  rung AA.7); null while the series has not named them, or a run that
+ *  wrote none. */
+function plotReactions(): string[] | null {
+  return S.store?.reactionNames ?? null;
+}
+
 /** A pin's components at the frame shown and its normals (the series'),
  *  or nulls where not read. */
 function pinReadingAt(k: number, f: { pins?: readonly (ArrayLike<number> | undefined)[] } | null | undefined): { components: number[] | null; normals: [number, number, number][] | null } {
@@ -1556,7 +1565,7 @@ function setupPopup(): void {
  *  nothing or the last selection's default; the user's choice kept. */
 function applyPlotDefault(): void {
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws()) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions()) : [];
   const keys = new Set(opts.map((o) => o.key));
   const next = plotAfterSelect(S.selection, S.plot, S.plotAuto, (k) => keys.has(k), springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex);
   const same = next.plot === null ? S.plot === null : S.plot !== null && quantityKey(S.plot) === quantityKey(next.plot);
@@ -2286,7 +2295,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     // and the twisted segments' twist and length (rung J.6: the tube's)
     // and the runners' places with them (rung K.8: a sleeve's sections)
     // and the couplings' force, d and loss (rung U.7), on their own request
-    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0, S.runners.length > 0, S.couplings.length > 0, S.pins.length > 0, S.screws.length > 0 || S.jointSprings.length > 0, S.contacts.length > 0, S.laws.length > 0);
+    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0, S.runners.length > 0, S.couplings.length > 0, S.pins.length > 0, S.screws.length > 0 || S.jointSprings.length > 0, S.contacts.length > 0, S.laws.length > 0, reactionsAsked(tendon || springs || S.twists.length > 0 || S.couplings.length > 0 || S.pins.length > 0 || S.screws.length > 0 || S.jointSprings.length > 0 || S.contacts.length > 0 || S.laws.length > 0, run.bodies));
     S.store = store;
     let shownError: string | null = null;
     // the stroke's debt made once, at its last chunk (onChange runs on
@@ -2929,7 +2938,7 @@ track.addEventListener("pointermove", (ev) => {
 function fillPlotOptions(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws()) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions()) : [];
   const key = menuKey(opts);
   if (sel.dataset.key !== key) {
     sel.dataset.key = key;
@@ -3132,7 +3141,7 @@ function setupPlot(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   sel.addEventListener("change", () => {
     const run = S.run;
-    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws()).find((x) => x.key === sel.value) : undefined;
+    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions()).find((x) => x.key === sel.value) : undefined;
     S.plot = o?.quantity ?? null;
     // the user's own choice: a selection never replaces it (rung F.8)
     S.plotAuto = false;
@@ -3570,7 +3579,10 @@ function updateTooltip(): void {
     // a body: its name and kind (F-3, the fix for U-9 and U-20)
     const b = S.run.bodies[body]!;
     const t = bodyTip(b.name, b.kind, !!b.mesh && "url" in b.mesh);
-    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${esc(t.detail)}<br>${esc(colourWords(bodyUse(body)))}`;
+    // its joint's reaction at the frame shown (rung AA.7, the owner's
+    // ruling 7 (a)), where the run wrote it: nothing otherwise
+    const re = reactionLine(reactionAt(S.store?.reactionNames ?? null, b.name, viewer.current?.reactions), { force: fmtForce, torque: fmtTorque });
+    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${esc(t.detail)}${re ? `<br>${esc(re)}` : ""}<br>${esc(colourWords(bodyUse(body)))}`;
     tip.hidden = false;
     const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
     tip.style.left = `${at.left}px`;
@@ -3942,6 +3954,8 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
     if (q.kind === "contact_normal" || q.kind === "contact_friction" || q.kind === "contact_gap") return null;
     // nor a law's (rung Z.7)
     if (q.kind === "law_force" || q.kind === "law_gap" || q.kind === "law_friction") return null;
+    // a joint reaction is its body's (rung AA.7), named by the series
+    if (q.kind === "reaction_force" || q.kind === "reaction_moment") return decodeColor(run.bodies.find((b) => b.name === S.store?.reactionNames?.[q.reaction])?.color);
     // a twisted segment's is its cord's (rung J.7: it has none of its own)
     if (q.kind === "twist_angle" || q.kind === "twist_length") return decodeColor(S.twists.find((t) => t.name === S.store?.twistNames?.[q.twist])?.color);
     // a runner's is its cord's too (rung K.8)
@@ -3951,7 +3965,7 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
     }
     return decodeColor(run.bodies[q.body]?.color);
   };
-  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws()), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices, runnerPlotIndices, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex), colourOf);
+  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions()), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices, runnerPlotIndices, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex), colourOf);
 }
 
 /** The table as text and its file's name, or null when it has no
@@ -3964,7 +3978,7 @@ function tableNow(kind: TableKind): { name: string; text: string } | null {
   if (!run || !ax || !st || !cols.length) return null;
   const bodies = jointBodies();
   const text = tableCsv(cols, ax.frames, (k) => ax.time(k), ax.t1 - ax.t0, units(), (c, k) => valueAt(c.quantity, k, ax.frames, (j) => st.plotFrame(j), (j) => ax.time(j), bodies, st.jointsMeta));
-  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws());
+  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions());
   const plotted = S.plot ? (opts.find((o) => o.key === quantityKey(S.plot!)) ?? null) : null;
   return { name: tableName(run.name, kind, plotted), text };
 }
@@ -4864,6 +4878,13 @@ window.__involve = {
   // the force and gap drawn for, the selected one's mark), as the server
   // gave them, the series' names, peaks and refusal, the frame's own
   // readings, and the hovered one with each row's classes
+  // rung AA.7: the joints' reactions, the series' names (meta.reactions)
+  // and refusal, and the frame's own entries
+  reactions: () => ({
+    names: S.store?.reactionNames ?? null,
+    error: S.store?.reactionsError ?? null,
+    frame: viewer.current?.reactions ?? null,
+  }),
   laws: () => ({
     ...viewer.lawsDrawn(),
     info: S.laws,

@@ -464,7 +464,12 @@ or standard view.
   settings' force, and its gap, in the settings' length; each law's
   force on its follower (a moment where the follower turns on a hinge),
   its gap in the follower's coordinate and its friction, in the
-  settings' force; a body's travel
+  settings' force; each body's joint reaction, where the run wrote it
+  (`tendon.npz`'s `reaction_force` and `reaction_moment`, 1.17.0), its
+  force and its moment each at its size (the world vector's length:
+  the vector turns with the bodies, so no one component says what the
+  pin carries), in the settings' force and torque, a column each in the
+  read-out table with every body's (a fixed body's too); a body's travel
   (a screw's too), angle or speed; a drive; a
   stop's force), its
   least and most at the side; the playhead is the timeline's, the
@@ -508,7 +513,13 @@ or standard view.
 - A body under the pointer: lit (its edges in the theme's marked
   colour, lighter on black and darker on white, so the lit face does
   not swallow them), its name and kind in the tooltip
-  (a body with no mesh, drawn from the scene, says so) and its row in
+  (a body with no mesh, drawn from the scene, says so), and where the
+  run wrote the joints' reactions (1.17.0: a run with a chained body or
+  a pin) its joint's reaction at the frame shown, the size of the force
+  its parent (or the world) exerts on it through its joint and of that
+  force's moment about the joint's point ("its joint's reaction: force
+  0.4905 N, moment 0.02453 N m", in the settings' force; a fixed body's
+  is what holds it to the world), and its row in
   the list marked; a row hovered or focused lights its body; a cord
   under the pointer is named first where it is drawn in front of the
   body's surface or on it; where it lies behind that surface by more

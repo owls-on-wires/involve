@@ -33,6 +33,7 @@ import type { FrameSprings, SpringsMeta } from "./api";
 import { bodyCoordinate, coordinateUnit, fmtDrive, fmtNumber, hasJoint, isLinear, shownCoordinate, solverRate, speedAt, type JointBody, type JointsMeta, type V3 } from "./readout";
 import { formatNewtons } from "./tension";
 import { dirWords } from "./pin";
+import { reactionSize, type FrameReactions } from "./reaction";
 import { forceUnitName, type Units } from "./units";
 
 /** What is plotted. */
@@ -63,7 +64,19 @@ export type Quantity =
   | { kind: "contact_gap"; contact: number }
   | { kind: "law_force"; law: number; linear: boolean }
   | { kind: "law_gap"; law: number; linear: boolean }
-  | { kind: "law_friction"; law: number };
+  | { kind: "law_friction"; law: number }
+  | { kind: "reaction_force"; reaction: number }
+  | { kind: "reaction_moment"; reaction: number };
+
+/** A body's joint reaction's quantities (rung AA.7, 1.17.0: plotted and
+ *  exported, the cord's tension's and the contact's peer surfaces), named
+ *  after tendon.npz's arrays: the force the body's parent (or the world)
+ *  exerts on it through its joint and that force's moment about the
+ *  joint's point, each plotted at its size (the world vector's length:
+ *  reaction.ts reactionSize, the rule of a contact's friction); `reaction`
+ *  in a quantity is the body's index in the run's series (the store's
+ *  `reactionNames`, meta.reactions: every body of the scene). */
+export const REACTION_KINDS = ["reaction_force", "reaction_moment"] as const;
 
 /** A law's quantities (rung Z.7, 1.16.0: plotted and exported, the
  *  contact's peer surfaces), named after tendon.npz's arrays: its force on
@@ -207,6 +220,9 @@ export function quantityKey(q: Quantity): string {
     case "law_gap":
     case "law_friction":
       return `${q.kind}:${q.law}`;
+    case "reaction_force":
+    case "reaction_moment":
+      return `${q.kind}:${q.reaction}`;
   }
 }
 
@@ -247,6 +263,7 @@ export function quantityOptions(
   screwParts: PlotScrewParts | null = null,
   contacts: readonly string[] | null = null,
   laws: readonly PlotLaw[] | null = null,
+  reactions: readonly string[] | null = null,
 ): QuantityOption[] {
   const out: QuantityOption[] = [];
   const add = (quantity: Quantity, label: string): void => {
@@ -325,6 +342,13 @@ export function quantityOptions(
     add({ kind: "screw_turn", screw: k }, `${name}: screw turn, turns`);
     add({ kind: "screw_torque", screw: k }, `${name}: screw friction torque, ${torque}`);
   });
+  // each body's joint reaction after the screws (rung AA.7, the screw's
+  // place: a body's own quantities), its force's and its moment's size;
+  // every body the series names, a fixed one too (what holds it)
+  reactions?.forEach((name, k) => {
+    add({ kind: "reaction_force", reaction: k }, `${name}: joint reaction force's size, ${F}`);
+    add({ kind: "reaction_moment", reaction: k }, `${name}: joint reaction moment's size, ${torque}`);
+  });
   bodies.forEach((b, i) => {
     if (!hasJoint(b.kind)) return;
     const lin = isLinear(b.kind);
@@ -388,6 +412,10 @@ export interface PlotFrame {
    *  store's `lawNames` order (/api/turns?laws=1, rung Z.7; decode.ts
    *  Frame's own field). */
   laws?: { force: ArrayLike<number>; gap: ArrayLike<number>; friction: ArrayLike<number> };
+  /** Its bodies' joint reactions, force (N) and moment (N m), world
+   *  vectors in the store's `reactionNames` order (/api/turns?reactions=1,
+   *  rung AA.6; decode.ts Frame's own field, rung AA.7). */
+  reactions?: FrameReactions;
 }
 
 /** The value of `q` at frame `i` (in the units shown), or null when the
@@ -518,6 +546,14 @@ export function valueAt(
       const v = f?.laws?.gap[q.law];
       return typeof v === "number" && Number.isFinite(v) ? shownCoordinate(q.linear ? "slide" : "hinge", v) : null;
     }
+    // rung AA.7: a joint reaction's force and moment at their size (the
+    // world vector's length, N and N m), as a contact's friction is
+    case "reaction_force":
+    case "reaction_moment": {
+      const r = f?.reactions;
+      const m = reactionSize(q.kind === "reaction_force" ? r?.force[q.reaction] : r?.moment[q.reaction]);
+      return Number.isFinite(m) ? m : null;
+    }
   }
 }
 
@@ -635,6 +671,7 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
     case "contact_normal":
     case "contact_friction":
     case "law_friction":
+    case "reaction_force":
       return formatNewtons(v);
     case "spring_length":
     case "twist_length":
@@ -645,6 +682,7 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
     case "screw_turn":
       return `${fmtNumber(v)} ${Math.abs(v) === 1 ? "turn" : "turns"}`;
     case "screw_torque":
+    case "reaction_moment":
       return fmtDrive("hinge", v);
     case "joint_spring_moment":
     case "law_force":
@@ -716,6 +754,7 @@ export function quantityScale(q: Quantity, bodies: JointBody[], s: RunScale, val
     case "contact_normal":
     case "contact_friction":
     case "law_friction":
+    case "reaction_force":
       dim = force;
       break;
     case "spring_length":
@@ -732,6 +771,7 @@ export function quantityScale(q: Quantity, bodies: JointBody[], s: RunScale, val
       dim = 0;
       break;
     case "screw_torque":
+    case "reaction_moment":
       dim = force * size;
       break;
     case "joint_spring_moment":

@@ -61,6 +61,7 @@ import { decodeScrewParts, type FrameJointSprings, type FrameScrews } from "./sc
 import { momentPeaks } from "./jointspring";
 import { decodeContacts, normalPeaks, type FrameContacts } from "./contact";
 import { decodeLaws, forcePeaks, type FrameLaws } from "./law";
+import { decodeReactions, type FrameReactions } from "./reaction";
 import type { PlotFrame } from "./plot";
 import { failureStatus, retryDelay, retryable, turnsWithoutJoints } from "./retry";
 
@@ -196,6 +197,21 @@ export class FrameStore {
    *  scale. */
   lawPeaks: number[] = [];
 
+  /** Rung AA.7 (1.17.0): the bodies whose joint reactions the run wrote,
+   *  as `/api/turns?reactions=1` names them (the first answer's
+   *  meta.reactions: every body of the scene), or null: not known yet,
+   *  none asked, refused, or a run that wrote none.  Their own request each
+   *  chunk, as the laws'.  Whether a run wrote them is not known before
+   *  its first answer (the owner's ruling 5 (a): only a run with a chained
+   *  body or a pin, and a world joint's pin is in no answer the app has
+   *  before), so they are asked of every run whose tendon.npz the store
+   *  reads, and no more after the first answer naming none (`[]`): at most
+   *  the chunks in flight with it (`PARALLEL`) ask in vain.  A refusal
+   *  costs their numbers alone (`reactionsError`, never asked again). */
+  reactionNames: string[] | null = null;
+  reactionsError: string | null = null;
+  private askReactions: boolean;
+
   constructor(
     readonly runId: string,
     readonly total: number,
@@ -210,6 +226,7 @@ export class FrameStore {
     screws = false,
     contacts = false,
     laws = false,
+    reactions = false,
   ) {
     this.frames = new Array<Frame | undefined>(total);
     this.springFrames = new Array<FrameSprings | undefined>(total);
@@ -221,6 +238,7 @@ export class FrameStore {
     this.askScrews = screws;
     this.askContacts = contacts;
     this.askLaws = laws;
+    this.askReactions = reactions;
     this.nChunks = Math.ceil(total / chunkFrames);
     this.chunkState = new Uint8Array(this.nChunks);
     const c0 = Math.min(Math.floor(startAt / chunkFrames), Math.max(this.nChunks - 1, 0));
@@ -276,6 +294,7 @@ export class FrameStore {
     screws: { screws: FrameScrews[] | null; jointSprings: FrameJointSprings[] | null } | null = null,
     contacts: FrameContacts[] | null = null,
     laws: FrameLaws[] | null = null,
+    reactions: FrameReactions[] | null = null,
   ): void {
     const { header, frames } = decodeChunk(buf);
     frames.forEach((f, k) => {
@@ -290,6 +309,7 @@ export class FrameStore {
       if (screws?.jointSprings?.[k]) f.jointSprings = screws.jointSprings[k];
       if (contacts?.[k]) f.contacts = contacts[k];
       if (laws?.[k]) f.laws = laws[k];
+      if (reactions?.[k]) f.reactions = reactions[k];
       if (i < this.total && this.frames[i] === undefined) {
         this.frames[i] = f;
         if (springs?.[k]) this.springFrames[i] = springs[k];
@@ -518,6 +538,33 @@ export class FrameStore {
     );
   }
 
+  /** One chunk's joint reactions (rung AA.7), or null: none asked, a run
+   *  that wrote none (no more asked), or refused (`reactionsError`); a
+   *  failure worth asking again fails the chunk. */
+  private reactionsOf(start: number, count: number): Promise<FrameReactions[] | null> {
+    if (!this.askReactions) return Promise.resolve(null);
+    return getJson(turnsUrl(this.runId, start, count, false, false, false, false, false, false, false, false, false, true), this.abort.signal).then(
+      (j) => {
+        const c = decodeReactions(j);
+        if (!c || c.names.length === 0) {
+          // a run that wrote none (`[]`), or an answer without the list:
+          // nothing to plot or name, and nothing to ask again
+          this.askReactions = false;
+          return null;
+        }
+        if (!this.reactionNames) this.reactionNames = c.names;
+        return c.frames;
+      },
+      (e: unknown) => {
+        if (this.abort.signal.aborted || retryable(failureStatus(e))) throw e;
+        this.askReactions = false;
+        this.reactionsError ??= e instanceof Error ? e.message : String(e);
+        console.warn(`reactions refused, their series not read: ${this.reactionsError}`);
+        return null;
+      },
+    );
+  }
+
   /** One chunk's couplings (rung U.7), or null: none asked, or refused
    *  (`couplingsError`); a failure worth asking again fails the chunk. */
   private couplingsOf(start: number, count: number): Promise<FrameCouplings[] | null> {
@@ -562,9 +609,9 @@ export class FrameStore {
               return null;
             })
         : Promise.resolve(null);
-      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count), this.couplingsOf(start, count), this.pinsOf(start, count), this.screwsOf(start, count), this.contactsOf(start, count), this.lawsOf(start, count)])
-        .then(([buf, tt, tw, cp, pn, sc, ct, lw]) => {
-          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null, cp, pn, sc, ct, lw);
+      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count), this.couplingsOf(start, count), this.pinsOf(start, count), this.screwsOf(start, count), this.contactsOf(start, count), this.lawsOf(start, count), this.reactionsOf(start, count)])
+        .then(([buf, tt, tw, cp, pn, sc, ct, lw, re]) => {
+          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null, cp, pn, sc, ct, lw, re);
           this.chunkState[c] = 2;
           this.failed.delete(c);
           if (this.failing.delete(c) && this.failing.size === 0) this.error = null;

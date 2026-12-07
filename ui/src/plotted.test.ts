@@ -9,8 +9,8 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { CONTACT_NOT_PLOTTED, CONTACT_PLOTTED, COUPLING_PLOTTED, LAW_NOT_PLOTTED, LAW_PLOTTED, NOT_PLOTTED, PIN_NOT_PLOTTED, PIN_PLOTTED, PLOTTED, RUNNER_PLOTTED, SCREW_PLOTTED } from "./plotted";
-import { CONTACT_KINDS, COUPLING_KINDS, LAW_KINDS, PIN_KINDS, RAD_PER_TURN, SCREW_KINDS, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
+import { CONTACT_NOT_PLOTTED, CONTACT_PLOTTED, COUPLING_PLOTTED, LAW_NOT_PLOTTED, LAW_PLOTTED, NOT_PLOTTED, PIN_NOT_PLOTTED, PIN_PLOTTED, PLOTTED, REACTION_PLOTTED, RUNNER_PLOTTED, SCREW_PLOTTED } from "./plotted";
+import { CONTACT_KINDS, COUPLING_KINDS, LAW_KINDS, PIN_KINDS, RAD_PER_TURN, REACTION_KINDS, SCREW_KINDS, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
 import { LINE_KINDS, column, tableName } from "./export";
 import { M_PER_IN, N_PER_LBF, units } from "./units";
 import type { JointBody } from "./readout";
@@ -490,5 +490,92 @@ describe("LAW_PLOTTED against tendon.npz's law arrays and the plot's menu (Z.7)"
     expect(m.unit).toBe("lbf in");
     expect(m.convert(N_PER_LBF * M_PER_IN)).toBeCloseTo(1, 12);
     for (const k of LAW_KINDS) expect(LINE_KINDS).toContain(k);
+  });
+});
+
+// Rung AA.7 (1.17.0): each body's joint reaction, force and moment, is
+// plotted at its size and exported, the cord's tension's and the
+// contact's peer surfaces.  Their table, REACTION_PLOTTED, is held here to
+// the output crate's own list (`JOINT_REACTION_FIELDS` in
+// crates/output/src/tendon.rs, read as text, as the laws' are); the values
+// are each world vector's length, read from the frame's own entry (a
+// contact's friction's rule); not a line's quantities: a body's, carried
+// in the read-out table with every body's (a screw's rule).
+describe("REACTION_PLOTTED against tendon.npz's joint reactions and the plot's menu (AA.7)", () => {
+  const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
+  const m = /pub const JOINT_REACTION_FIELDS: \[&str; (\d+)\] = \[([^\]]*)\];/.exec(src);
+  const fields = m ? [...m[2]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!) : null;
+  // chain_reactions' bodies, as meta.reactions names them: every body
+  const names = ["Frame", "Link1", "Link2"];
+  const opts = quantityOptions(bodies, [{ name: "tie" }], null, null, null, null, null, null, null, null, null, names);
+  // chain_reactions' frame 0 (tendon.npz, the statics at the scene's
+  // pose): Link2's force its weight, its mass times gravity
+  const M2 = 0.05;
+  const G = 9.81;
+  const frame = {
+    X: [],
+    angle: [],
+    cables: [],
+    reactions: {
+      force: [
+        [0, 0, -0.2],
+        [3, -4, 0],
+        [0, 0, M2 * G],
+      ] as [number, number, number][],
+      moment: [
+        [0, 0.06, 0],
+        [0, -0.012, 0.005],
+        [0, -0.024525, 0],
+      ] as [number, number, number][],
+    },
+  };
+
+  it("names every joint reaction array tendon.npz writes, plotted, and no other", () => {
+    expect(fields, "JOINT_REACTION_FIELDS in crates/output/src/tendon.rs").not.toBeNull();
+    expect(fields!.length).toBe(Number(m![1]));
+    expect(Object.keys(REACTION_PLOTTED).sort()).toEqual([...fields!].sort());
+    for (const [a, kind] of Object.entries(REACTION_PLOTTED)) expect(kind, a).toBe(a);
+    expect([...REACTION_KINDS].sort()).toEqual(Object.keys(REACTION_PLOTTED).sort());
+    for (const a of fields!) expect(Object.keys(PLOTTED).concat(Object.keys(NOT_PLOTTED), Object.keys(RUNNER_PLOTTED), Object.keys(COUPLING_PLOTTED), Object.keys(PIN_PLOTTED), Object.keys(SCREW_PLOTTED), Object.keys(CONTACT_PLOTTED), Object.keys(LAW_PLOTTED)), a).not.toContain(a);
+  });
+
+  it("offers each body's reaction force and moment at their size, read from the frame's own entry", () => {
+    const shows: { key: string; label: string; want: number }[] = [];
+    names.forEach((n, k) => {
+      shows.push({ key: `reaction_force:${k}`, label: `${n}: joint reaction force's size, N`, want: Math.hypot(...frame.reactions.force[k]!) });
+      shows.push({ key: `reaction_moment:${k}`, label: `${n}: joint reaction moment's size, N m`, want: Math.hypot(...frame.reactions.moment[k]!) });
+    });
+    expect(opts.filter((o) => (REACTION_KINDS as readonly string[]).includes(o.quantity.kind)).map((o) => o.key)).toEqual(shows.map((s) => s.key));
+    for (const s of shows) {
+      const o = opts.find((x) => x.key === s.key)!;
+      expect(o.label).toBe(s.label);
+      expect(valueAt(o.quantity, 0, 1, () => frame, () => 0, bodies)).toBe(s.want);
+      // a frame without the series is a gap, never a zero
+      expect(valueAt(o.quantity, 0, 1, () => ({ X: [], angle: [], cables: [] }), () => 0, bodies)).toBeNull();
+    }
+    // Link1's force a 3-4-5 vector: its size 5, not a component
+    expect(valueAt({ kind: "reaction_force", reaction: 1 }, 0, 1, () => frame, () => 0, bodies)).toBe(5);
+    // Link2's its weight, m g
+    expect(valueAt({ kind: "reaction_force", reaction: 2 }, 0, 1, () => frame, () => 0, bodies)).toBe(M2 * G);
+    // a body past the series' list, or a vector with a null in it: a gap
+    expect(valueAt({ kind: "reaction_force", reaction: 3 }, 0, 1, () => frame, () => 0, bodies)).toBeNull();
+    const holed = { ...frame, reactions: { force: [[NaN, 0, 1]] as [number, number, number][], moment: [[0, 0, 0]] as [number, number, number][] } };
+    expect(valueAt({ kind: "reaction_force", reaction: 0 }, 0, 1, () => holed, () => 0, bodies)).toBeNull();
+    expect(valueAt({ kind: "reaction_moment", reaction: 0 }, 0, 1, () => holed, () => 0, bodies)).toBe(0);
+    // none offered before the series names them
+    expect(quantityOptions(bodies, [], null).some((o) => o.key.startsWith("reaction_"))).toBe(false);
+  });
+
+  it("exports each as a column, N and N m (lbf and lbf in under the imperial force); carried by every body's read-out table", () => {
+    const heads = opts.filter((o) => (REACTION_KINDS as readonly string[]).includes(o.quantity.kind)).map((o) => column(o, bodies, units()).header);
+    expect(heads).toEqual(names.flatMap((n) => [`${n}: joint reaction force's size (N)`, `${n}: joint reaction moment's size (N m)`]));
+    const imperial = { ...units(), force: "lbf" as const };
+    const f = column(opts.find((o) => o.key === "reaction_force:1")!, bodies, imperial);
+    expect(f.unit).toBe("lbf");
+    expect(f.convert(N_PER_LBF)).toBeCloseTo(1, 12);
+    const mo = column(opts.find((o) => o.key === "reaction_moment:1")!, bodies, imperial);
+    expect(mo.unit).toBe("lbf in");
+    expect(mo.convert(N_PER_LBF * M_PER_IN)).toBeCloseTo(1, 12);
+    for (const k of REACTION_KINDS) expect(LINE_KINDS).not.toContain(k);
   });
 });

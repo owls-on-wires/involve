@@ -13,6 +13,7 @@
 import type { CordTurns } from "./rope";
 import type { FrameContacts } from "./contact";
 import type { FrameLaws } from "./law";
+import type { FrameReactions } from "./reaction";
 
 export const FRAME_MAGIC = "IVF1";
 export const MESH_MAGIC = "IVM1";
@@ -87,6 +88,11 @@ export interface Frame {
    *  `lawNames` order (/api/turns?laws=1, rung Z.6; frames.ts adds them
    *  for a run with one, rung Z.7: law.ts FrameLaws). */
   laws?: FrameLaws;
+  /** Its bodies' joint reactions, force (N) and moment (N m) as world
+   *  vectors, in the store's `reactionNames` order (/api/turns?reactions=1,
+   *  rung AA.6; frames.ts adds them for a run that wrote them, rung AA.7:
+   *  reaction.ts FrameReactions). */
+  reactions?: FrameReactions;
 }
 
 export interface Chunk {
