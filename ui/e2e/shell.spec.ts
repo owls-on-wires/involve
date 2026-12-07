@@ -134,6 +134,15 @@
 //    follower's point hovered (its tooltip), its force, gap and friction
 //    plotted and the plot let go, its law_close chosen (its dot at the
 //    follower's point) and every panel closed: held as item 9 holds a run.
+// 16. A run's joints' reactions (rung AA.7, 1.17.0; ground rule 11): the
+//    ladder's two-link chain (tests/ladders/chain_reactions/scene.json,
+//    its links hung from two cords) at the three sizes, both themes: its
+//    reactions' series read (every body named), Components opened and
+//    closed, each link hovered (its tooltip naming its joint's reaction),
+//    each body's reaction force and moment plotted and the plot let go,
+//    the View opened with its Export section (the read-out table, every
+//    body's reaction among its columns) and every panel closed: held as
+//    item 9 holds a run.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -2025,6 +2034,101 @@ for (const scheme of ["dark", "light"] as const) {
         await p.shot(`noshift_${w}_${scheme}_law_event`);
         await p.ev(`window.__involve.togglePanel("controls")`);
         same(`${label}: every panel closed`, base, await still(p), false);
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+// Item 16 (rung AA.7, 1.17.0; ground rule 11, each new surface added to
+// M.1's test): a run's joints' reactions held as item 15 holds a law.  The
+// reactions have no drawn element of their own: they are read in the
+// body's hover, the plot and the export, each of which is held here.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on a run's joint reactions while its links are hovered, each body's reaction plotted and the table shown, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-reaction-"));
+      const chain = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "chain_reactions", "scene.json"), "utf8"));
+      const names: string[] = chain.bodies.map((b: { name: string }) => b.name);
+      fs.copyFileSync(path.join(REPO, "tests", "ladders", "chain_reactions", "scene.json"), path.join(dir, "scene.json"));
+      try {
+        // --no-check: its bodies carry no mesh
+        execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
+      } catch {
+        // its monitors fired: non-zero, the .isim written
+      }
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string }[] };
+        const id = list.runs.find((r) => r.kind !== "scene")?.id ?? "";
+        expect(id, JSON.stringify(list)).not.toBe("");
+        // frame 0: the statics, each link's joint carrying a moment as well
+        // as a force
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}&frame=0`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        const re = await p.ev<{ names: string[] | null; error: string | null }>("window.__involve.reactions()");
+        expect(re.error, "the reactions' series read").toBeNull();
+        expect(re.names, "every body of the scene named").toEqual(names);
+        const label = `${w} x ${h} ${scheme} (reactions)`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // each link hovered at its marker, searched about its centre where
+        // no cord is: its tooltip names its joint's reaction, the view still
+        for (const name of ["Link1", "Link2"]) {
+          const k = names.indexOf(name);
+          const pos = await p.ev<number[]>(`Array.from(window.__involve.viewer.current.X).slice(${3 * k}, ${3 * k + 3})`);
+          const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${pos.join(",")})`);
+          let text = "";
+          search: for (let r = 0; r <= 16; r += 2)
+            for (let a = 0; a < 8; a++) {
+              await p.page.mouse.move(at.x + r * Math.cos((a * Math.PI) / 4), at.y + r * Math.sin((a * Math.PI) / 4));
+              await p.page.waitForTimeout(120);
+              const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+              text = tip.hidden ? "" : tip.text;
+              if (text.startsWith(name)) break search;
+            }
+          expect(text.startsWith(name), `${label}: ${name} hovered: ${text}`).toBe(true);
+          expect(text).toContain("its joint's reaction: force ");
+          same(`${label}: ${name} hovered`, base, await still(p), false);
+          await p.shot(`noshift_${w}_${scheme}_reaction_hover_${name}`);
+        }
+        await p.page.mouse.move(1, h - 1);
+        for (let k = 0; k < names.length; k++)
+          for (const q of [`reaction_force:${k}`, `reaction_moment:${k}`]) {
+            await p.page.selectOption("#plotQuantity", q);
+            expect((await p.ev<any>("window.__involve.plot()")).key).toBe(q);
+            same(`${label}: ${q} plotted`, base, await still(p));
+          }
+        await p.shot(`noshift_${w}_${scheme}_reaction_plot`);
+        await p.page.selectOption("#plotQuantity", "");
+        same(`${label}: the plot let go`, base, await still(p));
+        // the View with its Export section: the read-out table's note
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: the View opened`, base, await still(p));
+        if (!(await p.page.isVisible("#tableWhat"))) await p.page.click("#exportToggle");
+        await p.page.selectOption("#tableWhat", "readout");
+        same(`${label}: the read-out table chosen`, base, await still(p));
+        await p.shot(`noshift_${w}_${scheme}_reaction_export`);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: every panel closed`, base, await still(p));
         expect(p.errors).toEqual([]);
       } finally {
         await p.close();
