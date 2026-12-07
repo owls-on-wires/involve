@@ -788,6 +788,31 @@ in front of them. The server sends the laws with the nodes
 (`/api/turns?laws=1`); an older server refuses the parameter and the
 app draws the rest without them (the Laws section then says none).
 
+**A belt is drawn as a cable is, closed** (1.18.0). A belt is a cord whose
+route closes (the scene's `closed: true`): its last node joins its first,
+so it has no end, and every node is a pulley (a `wrap`) or a `via`. It is
+laid as any cord is, round each pulley on its arc and straight between,
+with one more span, from its last node back to its first: the line has no
+end knot, and its first and last points are the same point. A pulley the
+scene marks `teeth: true` (a timing belt's, on which the belt does not
+slip) is drawn with its teeth as solid ridges across its face
+(`TOOTH_GENERATORS` of them in `ui/src/glyphs.ts`, a sign that it is
+toothed, not its tooth count: the scene gives none), where a smooth
+pulley's lines are dashed. Everything
+else is the cable's. The pointer names each piece of it as a cable's:
+a pulley's arc by its pulley ("on wrap 0 (SmallSlip)"), a span by its two
+nodes, the closing span too ("span between wrap 1 (LargeSlip) and wrap 0
+(SmallSlip)"), with the tension the frame gives it, so the tight side
+and the slack side each read their own. Components lists it under Cables
+with its show / hide box, "belt" beside its peak, and in its title the
+pulleys it runs over (the toothed ones named) and that it has no end.
+Its tension is plotted and exported as a cable's, the largest along it,
+the closing span's included. How far it has slid over a pulley (the
+`slide` column of `tendon.npz`) is not plotted, as a cable's slide is
+not; its `route_slip` event says when it starts to slip, and at Frame
+draws the pulley's arc marked and a dot on the pulley where the belt
+slides over it.
+
 A twisted segment (a cord's segment with a `twist`, 1.9.0: a fabric
 sleeve, a twisted string pair) is drawn as the fabric's tube: a tube of
 the twist's `radius` round its `axis`, between the places of the
