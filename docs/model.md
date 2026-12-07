@@ -788,6 +788,15 @@ their inertia about it. So the lag feeds back with the gain `mu`
 `involve run`: "tendons.joints[](B).mu:
 expected a pin's friction whose lag feeds back under ...".
 
+So a joint cannot be held against its carried weight's moment by its
+pin's friction alone, a stiff elbow: holding it takes `mu` x
+`pin_radius` at least the centre's distance d, and then the gain is at
+least `M d^2 / I_a`, past `solver.pin_lag_gain` (0.5) whenever the centre is
+farther from the axis than the carried bodies' radius of gyration about
+their own centre, as it is on any link. A `drag` holds such a joint, or
+a motor at its stall, as `docs/examples/19-arm` holds its arm, its pins'
+friction a band about the motors' hold.
+
 A `mu` that reads the reaction is also refused (65) on a model whose
 reactions leave an element out. Those elements are a coupling, a law, a
 runner, a twisted cord, or a friction against a body that is not the
@@ -3004,6 +3013,11 @@ reaction only along the joint's free direction: the run names each one
 in `meta.reaction_omits`, so a reaction across a joint is never short
 of a force without the file saying which, and a `mu` that would read
 such a reaction is refused ("Friction at a joint").
+
+No event says a pin is past its limit while the run goes: the design
+check's `pin_load` judges a pin's load from the statics before the run,
+and the run's peak is read from these arrays (a `pin_overload` event at
+the run's peak is not in this release).
 
 Proved by: `the_smoke_runs_are_the_references_bits`,
 `the_model_pages_statements_hold_on_small_scenes`,
