@@ -2242,3 +2242,138 @@ fn the_laws_section_states_its_rules() {
          Z.4's tests and the example; The energy balance: a law's friction and its landings"
     );
 }
+
+/// Rung AA.8 (1.17.0): the joints' reactions on the page.  "Parents and
+/// chains" takes a chained joint's `mu` (its normal force the joint's
+/// reaction, a step late) and says what stays refused, with no refusal of
+/// the `mu` itself; "Friction at a joint" gives the pin's radial term;
+/// "The output quantities" has its "Reactions" paragraph (the arrays, the
+/// backward pass from backward Euler's momentum differences, the statics
+/// at the first frame, the radial load, the omitted elements); "The design
+/// check" has `pin_load`.  Each of the four names, in its Proved-by, the
+/// ladder's reaction cases (every `tests/ladders/` scene that has a chain
+/// or a joint's pin and is one of the batch's, read from the folders),
+/// AA.3's, AA.4's and AA.5's unit tests and `docs/examples/19-arm`.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the four sections' words and the one list of proofs they share, in the page's order"
+)]
+fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
+    let page = page();
+    let text = prose(&page);
+    let said = [
+        (
+            "Parents and chains",
+            vec![
+                "A friction coefficient on a joint in a chain is taken since 1.17.0",
+                "Its normal force is the joint's reaction",
+                "It is read from the last accepted step",
+                "What a chain may still not have:",
+                "\"Reactions\" under \"The output quantities\"",
+            ],
+        ),
+        (
+            "Friction at a joint",
+            vec![
+                "`mu` x `pin_radius` x the reaction across its axis",
+                "`mu` x `radius` x the reaction along it",
+                "`drag` + `mu` x the reaction across its axis",
+            ],
+        ),
+        (
+            "The output quantities",
+            vec![
+                "**Reactions (1.17.0).**",
+                "`reaction_force` (N) and `reaction_moment` (N m)",
+                "`meta.reactions` names the bodies",
+                "a run with neither writes neither",
+                "the backward pass of the recursive Newton-Euler method",
+                "so no second derivative is taken",
+                "they are the statics at the scene's pose",
+                "a hinge's pin's radial load, the force's part across its axis",
+                "`meta.reaction_omits`",
+            ],
+        ),
+        (
+            "The design check",
+            vec!["- `pin_load`: each joint whose `tendons.joints[]` entry gives a `pin`"],
+        ),
+    ];
+    let proofs = [
+        "`every_ladder_case_holds`",
+        "`tests/ladders/chain_reactions`",
+        "`tests/ladders/world_reactions`",
+        "`tests/ladders/chain_pendulum`",
+        "`tests/ladders/pin_friction`",
+        // rung AA.3: the recursion and its arrays
+        "`a_chained_joints_reaction_along_its_free_direction_is_its_drive_and_friction`",
+        "`the_lays_reactions_are_the_statics_at_the_scenes_pose`",
+        "`a_scene_without_a_chain_or_a_pin_computes_no_reaction`",
+        "`a_chained_run_writes_its_joints_reactions_named_by_the_meta`",
+        // rung AA.4: the friction that reads them
+        "`the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`",
+        "`the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i`",
+        "`a_pins_friction_the_reaction_cannot_give_is_refused_by_name`",
+        // rung AA.5: the design check's pin load
+        "`the_quasi_static_reactions_are_the_carried_weights_and_loads`",
+        "`a_slides_pin_load_is_the_part_across_its_travel`",
+        // rung AA.8: the example
+        "`docs/examples/19-arm/claims.json`",
+    ];
+    // the batch's ladder cases with a joint's pin, read from the folders: each is named
+    let pinned: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            std::fs::read_to_string(p.join("scene.json"))
+                .ok()
+                .and_then(|t| loads(&t).ok())
+                .and_then(|d| d.get("tendons").and_then(|t| t.get("joints")).cloned())
+                .is_some_and(|js| match js {
+                    Json::Array(xs) => xs
+                        .iter()
+                        .any(|j| j.get("pin").is_some() || j.get("pin_radius").is_some()),
+                    _ => false,
+                })
+        })
+        .map(|p| {
+            format!(
+                "`tests/ladders/{}`",
+                p.file_name().unwrap().to_str().unwrap()
+            )
+        })
+        .collect();
+    assert!(!pinned.is_empty(), "the ladder's pinned cases");
+    for (title, words) in &said {
+        let flat = section(text, title);
+        for w in words {
+            assert!(
+                flat.contains(w),
+                "docs/model.md's {title:?} does not say {w:?}"
+            );
+        }
+        let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
+        for p in proofs
+            .iter()
+            .map(ToString::to_string)
+            .chain(pinned.iter().cloned())
+        {
+            assert!(
+                proved.contains(&p),
+                "docs/model.md's {title:?} does not name {p} among its proofs"
+            );
+        }
+    }
+    // the refusal paragraph is gone: no sentence refuses a chained joint's mu itself
+    let chains = section(text, "Parents and chains");
+    for gone in [
+        "A friction coefficient on a joint in a chain is refused",
+        "chain_mu",
+    ] {
+        assert!(
+            !chains.contains(gone),
+            "\"Parents and chains\" still says {gone:?}"
+        );
+    }
+}

@@ -178,8 +178,8 @@ rate.
 A friction coefficient on a joint in a chain is taken since 1.17.0.
 Its normal force is the joint's reaction: what the parent exerts on the
 body through the joint, which carries the bodies beyond it and their
-inertia ("Friction at a joint"; the reaction is `reaction_force` in
-`docs/outputs.md`). It is read from the last
+inertia ("Friction at a joint"; "Reactions" under "The output
+quantities"). It is read from the last
 accepted step, the same one-step lag as a thrust bearing's pull. A
 hinge's bound is its `drag`, plus `mu` x `pin_radius` x the reaction
 across its axis, plus `mu` x `radius` x the reaction along it. A
@@ -221,7 +221,30 @@ amount each period, at first order in the step),
 `a_child_is_carried_by_its_parent`, `a_bad_tree_is_refused`,
 `docs/examples/6-arm/claims.json`,
 `the_linkage_builds_with_its_pin_and_its_slot` (a loop closed by a pin,
-each body on its own chain).
+each body on its own chain);
+the joints' reactions (rungs AA.1 to AA.8, 1.17.0):
+`every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
+chain's reactions at each hinge against its statics;
+`tests/ladders/world_reactions`, the reactions of bodies on the world
+against their force balance; `tests/ladders/chain_pendulum`, a pendulum
+on a chained hinge whose pin's friction shrinks its swing by the same
+amount each period; `tests/ladders/pin_friction`, a pinned hinge held
+until its motor passes its weight's moment and its pin's friction),
+`a_chained_joints_reaction_along_its_free_direction_is_its_drive_and_friction`,
+`the_lays_reactions_are_the_statics_at_the_scenes_pose`,
+`a_scene_without_a_chain_or_a_pin_computes_no_reaction`,
+`a_chained_run_writes_its_joints_reactions_named_by_the_meta` (the
+recursion and its arrays, rung AA.3),
+`the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`,
+`the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i`,
+`a_pins_friction_the_reaction_cannot_give_is_refused_by_name` (the
+friction that reads them, rung AA.4),
+`the_quasi_static_reactions_are_the_carried_weights_and_loads`,
+`a_slides_pin_load_is_the_part_across_its_travel` (the design check's
+pin load, rung AA.5), `docs/examples/19-arm/claims.json` (a two-link
+printed arm lifted by a motor at each joint: each pin's load at rest
+and its peak, each pin's friction over its load, and the design
+check's REFUSE on an undersized pin).
 
 ## Cords
 
@@ -825,7 +848,30 @@ as slide), `a_mu_beside_a_pin_reads_the_joints_reaction`,
 `docs/examples/16-lead-screw/claims.json` (the platform held by its
 thread's friction with the duty at zero, the friction torque the
 weight's moment through the thread, and with a coarser lead running
-back down).
+back down);
+the joints' reactions (rungs AA.1 to AA.8, 1.17.0):
+`every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
+chain's reactions at each hinge against its statics;
+`tests/ladders/world_reactions`, the reactions of bodies on the world
+against their force balance; `tests/ladders/chain_pendulum`, a pendulum
+on a chained hinge whose pin's friction shrinks its swing by the same
+amount each period; `tests/ladders/pin_friction`, a pinned hinge held
+until its motor passes its weight's moment and its pin's friction),
+`a_chained_joints_reaction_along_its_free_direction_is_its_drive_and_friction`,
+`the_lays_reactions_are_the_statics_at_the_scenes_pose`,
+`a_scene_without_a_chain_or_a_pin_computes_no_reaction`,
+`a_chained_run_writes_its_joints_reactions_named_by_the_meta` (the
+recursion and its arrays, rung AA.3),
+`the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`,
+`the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i`,
+`a_pins_friction_the_reaction_cannot_give_is_refused_by_name` (the
+friction that reads them, rung AA.4),
+`the_quasi_static_reactions_are_the_carried_weights_and_loads`,
+`a_slides_pin_load_is_the_part_across_its_travel` (the design check's
+pin load, rung AA.5), `docs/examples/19-arm/claims.json` (a two-link
+printed arm lifted by a motor at each joint: each pin's load at rest
+and its peak, each pin's friction over its load, and the design
+check's REFUSE on an undersized pin).
 
 ## Drives
 
@@ -2583,7 +2629,30 @@ fixtures `tests/design/singular/toggle`, `tests/design/singular/near` and
 `the_quasi_static_reactions_are_the_carried_weights_and_loads`,
 `a_pin_past_its_limit_is_refused_and_past_its_share_warned` (the fixture
 pairs `tests/design/pin/load/past` and `tests/design/pin/load/within`,
-`tests/design/pin/load/share` and `tests/design/pin/load/under_share`).
+`tests/design/pin/load/share` and `tests/design/pin/load/under_share`);
+the joints' reactions (rungs AA.1 to AA.8, 1.17.0):
+`every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
+chain's reactions at each hinge against its statics;
+`tests/ladders/world_reactions`, the reactions of bodies on the world
+against their force balance; `tests/ladders/chain_pendulum`, a pendulum
+on a chained hinge whose pin's friction shrinks its swing by the same
+amount each period; `tests/ladders/pin_friction`, a pinned hinge held
+until its motor passes its weight's moment and its pin's friction),
+`a_chained_joints_reaction_along_its_free_direction_is_its_drive_and_friction`,
+`the_lays_reactions_are_the_statics_at_the_scenes_pose`,
+`a_scene_without_a_chain_or_a_pin_computes_no_reaction`,
+`a_chained_run_writes_its_joints_reactions_named_by_the_meta` (the
+recursion and its arrays, rung AA.3),
+`the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`,
+`the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i`,
+`a_pins_friction_the_reaction_cannot_give_is_refused_by_name` (the
+friction that reads them, rung AA.4),
+`the_quasi_static_reactions_are_the_carried_weights_and_loads`,
+`a_slides_pin_load_is_the_part_across_its_travel` (the design check's
+pin load, rung AA.5), `docs/examples/19-arm/claims.json` (a two-link
+printed arm lifted by a motor at each joint: each pin's load at rest
+and its peak, each pin's friction over its load, and the design
+check's REFUSE on an undersized pin).
 
 ## The events
 
@@ -2893,11 +2962,77 @@ each quantity means.
 - `ctype`, `cbody`, `reaction` and `bb_depth_end` are the particle
   solver's, at their neutral values.
 
+**Reactions (1.17.0).** `tendon.npz`'s `reaction_force` (N) and
+`reaction_moment` (N m) hold, at every frame and for every body, what
+its parent exerts on it through its joint (the world, for a body on the
+world): the force, and the moment about the joint's point (a hinge's
+pivot, or the origin of a slide's, a screw's or a fixed body's frame,
+where the body has moved it), both in the world. Its negative acts on
+the parent. `meta.reactions` names the bodies, every body of the scene
+in its order. They are written for a run whose scene has a chained body
+or a joint's `pin`; a run with neither writes neither, so the files of a
+scene without one are the bytes they were before.
+
+After each accepted step the reactions are found from the leaves of
+each chain inward, the backward pass of the recursive Newton-Euler
+method: a body's reaction is what moves it (its mass times its centre's
+acceleration, and its angular momentum's rate) less every other force
+on it (its weight, loads, cords, springs, stops, pins, slots, contacts),
+plus what its children's joints carry. The acceleration is backward
+Euler's own: each body's change of momentum over the step, over the
+step, the same difference the step's rows hold, so no second derivative
+is taken and the reaction lags the instant by half a step, as the step
+does. At the first frame, before any step, they are the statics at the
+scene's pose.
+
+Along a joint's free direction (a hinge's axis for the moment, a
+slide's for the force) the reaction is what drives or holds the joint:
+its drive, its friction, its spring, exactly in a chain and to first
+order in the step for a hinge on the world. Across it, it is what the
+pin and its bearing carry: a hinge's pin's radial load, the force's
+part across its axis, and a slide's normal load, its part across the
+travel. That load is what a `mu` that reads the reaction takes, a step
+late ("Friction at a joint"), and what the design check's `pin_load`
+holds to the pin's limit, from the statics alone ("The design check");
+the run's is the dynamic one, its peak over the frames above the
+statics while the bodies accelerate.
+
+A force the run does not resolve into a point (a coupling's mesh, a
+law, a runner on its sleeve, a twisted segment's torque about its axis,
+a joint's friction against a body that is not its parent) is in a
+reaction only along the joint's free direction: the run names each one
+in `meta.reaction_omits`, so a reaction across a joint is never short
+of a force without the file saying which, and a `mu` that would read
+such a reaction is refused ("Friction at a joint").
+
 Proved by: `the_smoke_runs_are_the_references_bits`,
 `the_model_pages_statements_hold_on_small_scenes`,
 `a_spring_adds_its_force_and_length_and_nothing_else_does`,
 `checked_runs_are_the_unchecked_bytes`,
-`a_run_repeats_to_the_byte` (full tier).
+`a_run_repeats_to_the_byte` (full tier);
+the joints' reactions (rungs AA.1 to AA.8, 1.17.0):
+`every_ladder_case_holds` (`tests/ladders/chain_reactions`, a two-link
+chain's reactions at each hinge against its statics;
+`tests/ladders/world_reactions`, the reactions of bodies on the world
+against their force balance; `tests/ladders/chain_pendulum`, a pendulum
+on a chained hinge whose pin's friction shrinks its swing by the same
+amount each period; `tests/ladders/pin_friction`, a pinned hinge held
+until its motor passes its weight's moment and its pin's friction),
+`a_chained_joints_reaction_along_its_free_direction_is_its_drive_and_friction`,
+`the_lays_reactions_are_the_statics_at_the_scenes_pose`,
+`a_scene_without_a_chain_or_a_pin_computes_no_reaction`,
+`a_chained_run_writes_its_joints_reactions_named_by_the_meta` (the
+recursion and its arrays, rung AA.3),
+`the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`,
+`the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i`,
+`a_pins_friction_the_reaction_cannot_give_is_refused_by_name` (the
+friction that reads them, rung AA.4),
+`the_quasi_static_reactions_are_the_carried_weights_and_loads`,
+`a_slides_pin_load_is_the_part_across_its_travel` (the design check's
+pin load, rung AA.5), `docs/examples/19-arm/claims.json` (a two-link
+printed arm lifted by a motor at each joint: each pin's load at rest
+and its peak, each pin's friction over its load, and the design
+check's REFUSE on an undersized pin).
 
 ## Numbers
 
