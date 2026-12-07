@@ -662,6 +662,10 @@ fn the_document_speaks_the_makers_words() {
 /// here against the constants, and the sentence against the words, so either
 /// moving alone fails.
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "each version's constant, its place in the order and its words in the sentence, one after the other (rung AC.2's the fifteenth)"
+)]
 fn the_written_versions_are_the_sentences() {
     let doc = document();
     let formats = doc.get("formats").unwrap();
@@ -683,13 +687,14 @@ fn the_written_versions_are_the_sentences() {
     let law = f64::from(i32::try_from(involve_scene::LAW_SCENE_VERSION).unwrap());
     let pin = f64::from(i32::try_from(involve_scene::PIN_SCENE_VERSION).unwrap());
     let belt = f64::from(i32::try_from(involve_scene::BELT_SCENE_VERSION).unwrap());
-    // the newest read is the belt's (rung AB.2; the joint pin's from rung AA.2, the law's from
-    // rung Z.2, the contact's from rung Y.2, the screw's from rung X.2, the loop's from rung W.2,
-    // the coupling's from rung U.2, the runner's from rung K.2 and the twist's from rung J.1
-    // until then), the pin's, the law's, the contact's, the screw's, the loop's, the coupling's,
-    // the runner's, the twist's and the appearance's below it, and the order the sentence states
-    // holds
-    assert_eq!(read.last().copied(), Some(belt));
+    let ball = f64::from(i32::try_from(involve_scene::BALL_SCENE_VERSION).unwrap());
+    // the newest read is the joint of more than one coordinate's (rung AC.2; the belt's from rung
+    // AB.2, the joint pin's from rung AA.2, the law's from rung Z.2, the contact's from rung Y.2,
+    // the screw's from rung X.2, the loop's from rung W.2, the coupling's from rung U.2, the
+    // runner's from rung K.2 and the twist's from rung J.1 until then), the belt's, the pin's, the
+    // law's, the contact's, the screw's, the loop's, the coupling's, the runner's, the twist's and
+    // the appearance's below it, and the order the sentence states holds
+    assert_eq!(read.last().copied(), Some(ball));
     assert!(
         read.contains(&spring)
             && read.contains(&appearance)
@@ -700,7 +705,8 @@ fn the_written_versions_are_the_sentences() {
             && read.contains(&screw)
             && read.contains(&contact)
             && read.contains(&law)
-            && read.contains(&pin),
+            && read.contains(&pin)
+            && read.contains(&belt),
         "{read:?}"
     );
     assert!(
@@ -714,9 +720,10 @@ fn the_written_versions_are_the_sentences() {
             && screw < contact
             && contact < law
             && law < pin
-            && pin < belt,
+            && pin < belt
+            && belt < ball,
         "{tendon} {spring} {appearance} {twist} {runner} {coupling} {looped} {screw} {contact} \
-         {law} {pin} {belt}"
+         {law} {pin} {belt} {ball}"
     );
     let what = written.get("what").and_then(Json::as_str).unwrap();
     assert!(
@@ -753,7 +760,13 @@ fn the_written_versions_are_the_sentences() {
                  `crates/scene/src/normalize.rs: PIN_SCENE_VERSION`"
             )
             && what.contains(
-                "a belt (a cord's `closed` or a node's `teeth`) to the newest of `scene_read`"
+                "a belt (a cord's `closed` or a node's `teeth`) to \
+                 `crates/scene/src/normalize.rs: BELT_SCENE_VERSION`"
+            )
+            && what.contains(
+                "a joint of more than one coordinate (a body of kind `ball`, `cylindrical` or \
+                 `universal`, a body's `point`, `axis_a` or `axis_b`, a drive's `on`, or a \
+                 `free` body beside `tendons`) to the newest of `scene_read`"
             ),
         "{what}"
     );
@@ -768,8 +781,8 @@ fn the_written_versions_are_the_sentences() {
     println!(
         "written {tendon}, a spring {spring}, a size or a colour {appearance}, a twist {twist}, a \
          runner {runner}, a coupling {coupling}, a pin or a slot {looped}, a screw or a joint \
-         spring {screw}, a contact {contact}, a law {law}, a joint's pin {pin}, a belt {belt} (the \
-         newest of {read:?})"
+         spring {screw}, a contact {contact}, a law {law}, a joint's pin {pin}, a belt {belt}, a \
+         joint of more than one coordinate {ball} (the newest of {read:?})"
     );
 }
 

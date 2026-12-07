@@ -34,8 +34,10 @@ use crate::tendons::{Tendons, parse_tendons};
 pub enum Kind {
     /// Never moves.
     Fixed,
-    /// Six degrees of freedom (the particle solver's; refused by the tendon
-    /// mode, which has tier-1 joints only).
+    /// Six degrees of freedom: the particle solver's, and since rung AC.2
+    /// (1.19.0) the tendon mode's too, read there with its mass and inertia
+    /// on the world (no `parent`); its coordinates the com's travel and a
+    /// rotation vector ([`Kind::coordinates`]).
     Free,
     /// Translates along `axis`, no rotation.
     Slide,
@@ -48,6 +50,19 @@ pub enum Kind {
     /// coordinate is the travel, in metres as a slide's, the turn
     /// following it by `2 pi q / pitch`, its sign the `hand`'s.
     Screw,
+    /// Turns about its `point` in every direction (rung AC.2, 1.19.0: a
+    /// printed socket, a tripod head): three coordinates, the rotation
+    /// vector of its turn (AC.0's derivation, section 4), no axis.
+    Ball,
+    /// Turns about its `axis` through its `position` and slides along it
+    /// (rung AC.2, 1.19.0: a shaft in a plain bearing): two coordinates,
+    /// the `turn` (rad) and the `travel` (m).
+    Cylindrical,
+    /// Turns about two perpendicular axes through its `point`, `axis_a`
+    /// on its parent and `axis_b` carried by the first turn (rung AC.2,
+    /// 1.19.0: a gimbal, a Cardan joint): two coordinates, `a` and `b`
+    /// (rad).
+    Universal,
 }
 
 /// A screw's hand (rung X.2, 1.14.0): which way it turns as it advances.
@@ -92,28 +107,90 @@ impl Kind {
             Kind::Hinge => "hinge",
             Kind::Driven => "driven",
             Kind::Screw => "screw",
+            Kind::Ball => "ball",
+            Kind::Cylindrical => "cylindrical",
+            Kind::Universal => "universal",
         }
     }
 
-    /// True for the kinds with an axis (slide, hinge, driven, and since
-    /// rung X.2 the screw).
+    /// True for the kinds with an axis (slide, hinge, driven, since rung
+    /// X.2 the screw, and since rung AC.2 the cylindrical joint).
     #[must_use]
     pub fn has_axis(self) -> bool {
-        matches!(self, Kind::Slide | Kind::Hinge | Kind::Driven | Kind::Screw)
+        matches!(
+            self,
+            Kind::Slide | Kind::Hinge | Kind::Driven | Kind::Screw | Kind::Cylindrical
+        )
     }
 
     /// True for the kinds with one joint coordinate (a hinge's or a driven
     /// hinge's angle, a slide's or a screw's travel): what a joint spring
-    /// acts on (rung X.2), every kind but `fixed` and `free`.
+    /// acts on (rung X.2), every kind but `fixed`, `free` and (rung AC.2)
+    /// the joints of more than one coordinate.
     #[must_use]
     pub fn has_coordinate(self) -> bool {
-        !matches!(self, Kind::Fixed | Kind::Free)
+        self.coordinates().len() == 1
+    }
+
+    /// Its joint's coordinates by name, in their order (rung AC.2, 1.19.0;
+    /// AC.0's derivation, sections 4 and 7): none on a `fixed` body, one
+    /// on a slide, a hinge, a driven hinge or a screw (`travel`, `angle`),
+    /// two on a cylindrical joint (`turn`, `travel`) and on a universal
+    /// (`a`, `b`, its two axes'), three on a ball (`rx`, `ry`, `rz`, its
+    /// rotation vector) and six on a free body (`x`, `y`, `z` its com's
+    /// travel, then `rx`, `ry`, `rz`).
+    #[must_use]
+    pub fn coordinates(self) -> &'static [&'static str] {
+        match self {
+            Kind::Fixed => &[],
+            Kind::Slide | Kind::Screw => &["travel"],
+            Kind::Hinge | Kind::Driven => &["angle"],
+            Kind::Cylindrical => &["turn", "travel"],
+            Kind::Universal => &["a", "b"],
+            Kind::Ball => &["rx", "ry", "rz"],
+            Kind::Free => &["x", "y", "z", "rx", "ry", "rz"],
+        }
+    }
+
+    /// The coordinates a drive's `on` names on a body of this kind (rung
+    /// AC.2, 1.19.0): a cylindrical joint's and a universal's, each one a
+    /// table can give (an angle or a travel); `None` on every other kind,
+    /// a one-coordinate joint's drive needing no `on`, and a ball's or a
+    /// free body's turn being a rotation vector, which no table of an
+    /// angle gives (AC.0's stop flag S4).
+    #[must_use]
+    pub fn driven_on(self) -> Option<&'static [&'static str]> {
+        match self {
+            Kind::Cylindrical | Kind::Universal => Some(self.coordinates()),
+            _ => None,
+        }
+    }
+
+    /// True for the kinds rung AC.2 (1.19.0) added to the tendon mode,
+    /// whose joints have more than one coordinate: `ball`, `cylindrical`,
+    /// `universal` and the tendon mode's `free`.  Each needs its `mass` and
+    /// `inertia` given (it turns, and all but the universal travel or
+    /// carry their weight off the point), and none takes a mass from a
+    /// mesh.
+    #[must_use]
+    pub fn is_multi(self) -> bool {
+        self.coordinates().len() > 1
     }
 }
 
 /// The body kinds' names, in `scene.KINDS`'s order (the screw, rung X.2,
-/// last).
-pub const KINDS: [&str; 6] = ["fixed", "free", "slide", "hinge", "driven", "screw"];
+/// then rung AC.2's ball, cylindrical and universal, last).
+pub const KINDS: [&str; 9] = [
+    "fixed",
+    "free",
+    "slide",
+    "hinge",
+    "driven",
+    "screw",
+    "ball",
+    "cylindrical",
+    "universal",
+];
 /// The solver modes (`scene.MODES`).
 pub const MODES: [&str; 3] = ["dynamic", "quasistatic", "tendon"];
 
@@ -161,6 +238,20 @@ pub struct Body {
     pub pitch: Option<f64>,
     /// A screw's hand (rung X.2); `None` on every other kind.
     pub hand: Option<Hand>,
+    /// A ball's or a universal's point, the centre it turns about, world
+    /// frame at the scene's pose as a hinge's pivot (its `position`) is,
+    /// moving with its `parent` (m; rung AC.2, 1.19.0; AC.0's derivation,
+    /// section 4, `c_w = C_p(c)`); `None` on every other kind, which the
+    /// reader refuses one on.
+    pub point: Option<[f64; 3]>,
+    /// A universal's first axis, on its parent, world frame at the scene's
+    /// pose as a hinge's `axis` is (rung AC.2, 1.19.0); `None` on every
+    /// other kind.
+    pub axis_a: Option<[f64; 3]>,
+    /// A universal's second axis, across `axis_a`, carried by the turn
+    /// about it; world frame at the scene's pose (rung AC.2, 1.19.0);
+    /// `None` on every other kind.
+    pub axis_b: Option<[f64; 3]>,
     /// The body its joint is on (rung M.4b, serial joints): None is the
     /// world, as every scene before M.4b means.  Its pose, axis and joint
     /// are given at the scene's pose and move with the parent's; its
@@ -263,6 +354,11 @@ pub struct Drive {
     pub body: String,
     /// What kind of drive.
     pub kind: DriveKind,
+    /// The coordinate it drives, on a body of more than one (rung AC.2,
+    /// 1.19.0): `"turn"` or `"travel"` on a cylindrical joint, `"a"` or
+    /// `"b"` on a universal ([`Kind::driven_on`]); required there and
+    /// refused on every other kind.
+    pub on: Option<String>,
     /// [[t, q], ...] piecewise linear (rad or m).
     pub angle: Option<Vec<[f64; 2]>>,
     /// rad/s (hinge) or m/s (slide).
@@ -497,11 +593,131 @@ fn kind(o: &Obj) -> Result<Kind, SceneError> {
         Some("hinge") => Ok(Kind::Hinge),
         Some("driven") => Ok(Kind::Driven),
         Some("screw") => Ok(Kind::Screw),
+        Some("ball") => Ok(Kind::Ball),
+        Some("cylindrical") => Ok(Kind::Cylindrical),
+        Some("universal") => Ok(Kind::Universal),
         _ => Err(SceneError::value(
             &o.at("kind"),
             v,
             format!("a body kind, one of {}", KINDS.join(", ")),
         )),
+    }
+}
+
+/// Each body of the tendon mode whose joint has more than one coordinate
+/// (rung AC.2, 1.19.0: a ball, a cylindrical joint, a universal, a free
+/// body) gives its `mass` and its `inertia`, refused by name at the one it
+/// leaves out: it turns and travels on them, and the tendon mode takes no
+/// mass from a mesh (a hinge with neither is refused by the model, "moves
+/// on its joint with no mass"; these are refused as they are read, the
+/// mass of a body of several coordinates being needed by every one of
+/// them).  `bodies` is the list's path.
+fn multi_masses(bodies: &[Body], at: &Path) -> Result<(), SceneError> {
+    for (i, b) in bodies.iter().enumerate().filter(|(_, b)| b.kind.is_multi()) {
+        let p = at.item(i, Some(&b.name));
+        if b.mass.is_none() {
+            return Err(SceneError::missing(
+                &p.key("mass"),
+                format!(
+                    "a mass (kg): a {} body moves on its {} coordinates with it, and the tendon \
+                     mode takes no mass from a mesh",
+                    b.kind.name(),
+                    b.kind.coordinates().len()
+                ),
+            ));
+        }
+        if b.inertia.is_none() {
+            return Err(SceneError::missing(
+                &p.key("inertia"),
+                format!(
+                    "an inertia about the com, body frame (kg m^2): a {} body turns with it",
+                    b.kind.name()
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Each drive's `on` (rung AC.2, 1.19.0), refused by name: left out on a
+/// body of more than one drivable coordinate (a cylindrical joint, a
+/// universal), naming one it does not have, or given on any other body;
+/// and a drive on a ball or a free body, whose turn is a rotation vector
+/// that no table of an angle gives (AC.0's stop flag S4), refused at its
+/// `type`.  A drive naming no body of the scene is the validator's to
+/// refuse.  `drives` is the list's path.
+fn drives_on(bodies: &[Body], drives: &[Drive], at: &Path) -> Result<(), SceneError> {
+    for (i, d) in drives.iter().enumerate() {
+        let Some(b) = bodies.iter().find(|b| b.name == d.body) else {
+            continue;
+        };
+        let p = at.item(i, Some(&d.body));
+        if matches!(b.kind, Kind::Ball | Kind::Free) {
+            return Err(SceneError::new(
+                &p.key("type"),
+                format!(
+                    "{:?} on body {}, a {} body",
+                    drive_type_name(d.kind),
+                    b.name,
+                    b.kind.name()
+                ),
+                "a drive on a joint whose coordinate a table gives: a ball's and a free body's \
+                 turn is a rotation vector, not an angle, and neither takes a drive",
+            ));
+        }
+        match (b.kind.driven_on(), &d.on) {
+            (Some(names), None) => {
+                return Err(SceneError::missing(
+                    &p.key("on"),
+                    format!(
+                        "the coordinate it drives, {}: a {} body has {}",
+                        quoted_or(names),
+                        b.kind.name(),
+                        names.len()
+                    ),
+                ));
+            }
+            (Some(names), Some(on)) if !names.contains(&on.as_str()) => {
+                return Err(SceneError::new(
+                    &p.key("on"),
+                    format!("{on:?} on body {}, a {} body", b.name, b.kind.name()),
+                    format!(
+                        "the coordinate it drives, {} (a {}'s)",
+                        quoted_or(names),
+                        b.kind.name()
+                    ),
+                ));
+            }
+            (None, Some(on)) => {
+                return Err(SceneError::new(
+                    &p.key("on"),
+                    format!("{on:?} on body {}, a {} body", b.name, b.kind.name()),
+                    "no on: a drive names its coordinate on a cylindrical joint (\"turn\" or \
+                     \"travel\") or a universal (\"a\" or \"b\") only; on any other body it \
+                     drives its one coordinate",
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// A drive's type as the scene names it.
+fn drive_type_name(k: DriveKind) -> &'static str {
+    match k {
+        DriveKind::Angle => "angle",
+        DriveKind::Velocity => "velocity",
+        DriveKind::Motor => "motor",
+    }
+}
+
+/// Names quoted and joined by "or": `"a" or "b"`.
+fn quoted_or(names: &[&str]) -> String {
+    let q: Vec<String> = names.iter().map(|n| format!("{n:?}")).collect();
+    match q.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        _ => q.join(""),
     }
 }
 
@@ -570,6 +786,86 @@ fn thread(o: &Obj, kind: Kind) -> Result<(Option<f64>, Option<Hand>), SceneError
     Ok((Some(p), Some(hand)))
 }
 
+/// The fields of a joint of more than one axis on its body (rung AC.2,
+/// 1.19.0): a ball's `point`, a universal's `point`, `axis_a` and
+/// `axis_b`, each required on its kinds and refused by name on every other
+/// (a point on a hinge is a slip: a hinge turns about its `position`); a
+/// ball's or a universal's `axis` refused (a ball has none, a universal's
+/// are its two); a free body's `parent` refused (AC.0's ruling 3 (a): a
+/// free body is the world's).  Null is "not given", as a `parent`'s is: each
+/// is written only when set.  Their sizes and the universal's axes across
+/// each other are the validator's (`validate.rs`, `LENGTH`, `DIRECTION`,
+/// `AXES_PARALLEL`'s bound).
+type JointFields = (Option<[f64; 3]>, Option<[f64; 3]>, Option<[f64; 3]>);
+
+fn joint_fields(o: &Obj, kind: Kind) -> Result<JointFields, SceneError> {
+    // (the field, the kinds it is on, what it is)
+    let fields: [(&str, &[Kind], &str); 3] = [
+        (
+            "point",
+            &[Kind::Ball, Kind::Universal],
+            "a ball's or a universal's point, [x, y, z] in the world at the scene's pose (m), \
+             the centre it turns about",
+        ),
+        (
+            "axis_a",
+            &[Kind::Universal],
+            "a universal's first axis, [x, y, z] in the world at the scene's pose, on its parent",
+        ),
+        (
+            "axis_b",
+            &[Kind::Universal],
+            "a universal's second axis, [x, y, z] in the world at the scene's pose, across \
+             axis_a",
+        ),
+    ];
+    let mut out = [None; 3];
+    for (k, (key, on, what)) in fields.iter().enumerate() {
+        let given = o.some(key);
+        if !on.contains(&kind) {
+            if let Some(v) = given {
+                let kinds: Vec<String> = on.iter().map(|x| format!("{:?}", x.name())).collect();
+                return Err(SceneError::new(
+                    &o.at(key),
+                    format!("{} on a {} body", v.brief(), kind.name()),
+                    format!(
+                        "no {key}: {} only (`kind` {})",
+                        if on.len() == 1 {
+                            "a universal's"
+                        } else {
+                            "a ball's or a universal's"
+                        },
+                        kinds.join(" or ")
+                    ),
+                ));
+            }
+            continue;
+        }
+        let v = o.req(key, what)?;
+        out[k] = Some(vec3(v, &o.at(key))?);
+    }
+    if matches!(kind, Kind::Ball | Kind::Universal)
+        && let Some(v) = o.some("axis")
+    {
+        return Err(SceneError::new(
+            &o.at("axis"),
+            format!("{} on a {} body", v.brief(), kind.name()),
+            "no axis on a ball or a universal: a ball turns about its `point` every way, and a \
+             universal's axes are its `axis_a` and `axis_b`",
+        ));
+    }
+    if kind == Kind::Free
+        && let Some(v) = o.some("parent")
+    {
+        return Err(SceneError::new(
+            &o.at("parent"),
+            format!("{} on a free body", v.brief()),
+            "no parent: a free body is on the world (its six coordinates are the world's)",
+        ));
+    }
+    Ok((out[0], out[1], out[2]))
+}
+
 #[expect(
     clippy::many_single_char_names,
     reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
@@ -614,6 +910,7 @@ fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
     let name = o.string("name")?;
     let kind = kind(&o)?;
     let (pitch, hand) = thread(&o, kind)?;
+    let (point, axis_a, axis_b) = joint_fields(&o, kind)?;
     Ok(Body {
         name,
         kind,
@@ -628,6 +925,9 @@ fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
         axis: o.vec3_opt("axis")?,
         pitch,
         hand,
+        point,
+        axis_a,
+        axis_b,
         parent: o.string_opt("parent")?,
         samples: o.f64_opt("samples")?,
         grooves: o.get("grooves").cloned().unwrap_or(Json::Null),
@@ -722,6 +1022,7 @@ fn drive(v: &Json, path: Path) -> Result<Drive, SceneError> {
     Ok(Drive {
         body: o.string("body")?,
         kind,
+        on: o.string_opt("on")?,
         angle: rows2(&o, "angle", "[[t, angle], ...]")?,
         velocity: o.f64_opt("velocity")?,
         stall_torque: o.f64_opt("stall_torque")?,
@@ -1027,20 +1328,28 @@ impl Scene {
                 ));
             }
             let t = parse_tendons(t, &p, &s.bodies, &s.drives)?;
-            if let Some((i, b)) = s
-                .bodies
-                .iter()
-                .enumerate()
-                .find(|(_, b)| b.kind == Kind::Free)
-            {
-                return Err(SceneError::new(
-                    &d.at("bodies").item(i, Some(&b.name)).key("kind"),
-                    "\"free\"",
-                    "a tier-1 joint in the tendon mode: slide, hinge, driven or fixed",
-                ));
-            }
+            // rung AC.2 (1.19.0): the tendon mode reads a free body (until then refused here,
+            // "expected a tier-1 joint in the tendon mode"), and each joint of more than one
+            // coordinate is given its mass and inertia; `Model::new` refuses each by name until
+            // the step has its coordinates
+            multi_masses(&s.bodies, &d.at("bodies"))?;
             s.tendons = Some(t);
+        } else if let Some((i, b)) = s
+            .bodies
+            .iter()
+            .enumerate()
+            .find(|(_, b)| b.kind.is_multi() && b.kind != Kind::Free)
+        {
+            // rung AC.2 (1.19.0): a ball, a cylindrical joint and a universal are the tendon
+            // mode's (the particle solver's `free` reads as it did)
+            return Err(SceneError::new(
+                &d.at("bodies").item(i, Some(&b.name)).key("kind"),
+                format!("{:?} in a scene with no tendons section", b.kind.name()),
+                "a ball, a cylindrical joint or a universal in the tendon mode only (a scene \
+                 with a `tendons` section)",
+            ));
         }
+        drives_on(&s.bodies, &s.drives, &d.at("drives"))?;
         for (i, b) in s.bodies.iter().enumerate() {
             if b.kind.has_axis() && b.axis.is_none() {
                 return Err(SceneError::missing(

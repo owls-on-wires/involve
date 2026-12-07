@@ -95,7 +95,8 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          newtons, radians - and every number must be finite.  Frames: the world frame is the \
          scene's; every body has a pose in it (`position`, `quaternion`), and a body's mesh, \
          `com`, `inertia`, guides and every tendon node's point and axis are in that body's own \
-         frame.  A joint's `axis`, `gravity` and a load's force are world vectors.  A field the \
+         frame.  A joint's `axis` (a universal's `axis_a` and `axis_b`), a ball's or a \
+         universal's `point`, `gravity` and a load's force are in the world.  A field the \
          format does not have is refused in the dataclass sections and in `tendons`, and kept \
          (unread) elsewhere; `involve check` and `involve run` print a note for a top-level \
          one within two edits of a field the document has (`desgin_check`: did you mean \
@@ -116,10 +117,18 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          `position`; `driven` is a hinge whose angle a drive prescribes; `screw` (rung X.2, \
          1.14.0) travels along `axis` and turns about it through its `position` as it \
          travels, a turn a `pitch`, its coordinate the travel (m) and its `hand` the turn's \
-         sign; `free` (six degrees of freedom) is the particle solver's and refused by the \
-         tendon mode.  A scene with a screw is written as version 10.  The tendon mode runs it \
-         since rung X.3, its thread's friction its `tendons.joints[]` entry (`model.md`, \
-         \"Friction at a joint\").",
+         sign; `free` (six degrees of freedom) is the particle solver's, and the tendon \
+         mode's on the world (no `parent`) since rung AC.2 (1.19.0).  A scene with a screw is \
+         written as version 10.  The tendon mode runs it since rung X.3, its thread's friction \
+         its `tendons.joints[]` entry (`model.md`, \"Friction at a joint\").  Rung AC.2 (1.19.0) \
+         reads the joints of more than one coordinate, the tendon mode's only: `ball` turns \
+         every way about its `point` (three coordinates, its turn's rotation vector), \
+         `cylindrical` turns about its `axis` through its `position` and slides along it (two, \
+         `turn` and `travel`), `universal` turns about `axis_a` and about `axis_b`, across it \
+         and carried by the first turn, through its `point` (two, `a` and `b`); each of them, \
+         and a free body in the tendon mode, gives its `mass` and `inertia`.  A scene with one \
+         is written as version 15; the tendon mode reads it and refuses it at the body's `kind` \
+         until its step has their coordinates.",
     ),
     (
         "bodies[].guides[]",
@@ -402,13 +411,15 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14 (the scene crate's writer, \
+        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15 (the scene crate's writer, \
          `Scene::to_json`, writes a scene with `tendons` as 3, one with a spring as 4, one \
          that gives a spring's size or a `color` as 5, one with a node's `twist` as 6, one \
          with a `runner` or a `bears_on` as 7, one with a coupling as 8, one with a pin or a \
          slot as 9, one with a screw or a joint spring as 10, one with a contact as 11, one \
          with a law as 12, one with a joint's `pin` or `pin_radius` as 13, one with a \
-         cord's `closed` or a wrap's `teeth` as 14; \
+         cord's `closed` or a wrap's `teeth` as 14, one with a `ball`, `cylindrical` or \
+         `universal` body, a body's `point`, `axis_a` or `axis_b`, a drive's `on` or a `free` \
+         body beside `tendons` as 15; \
          `involve pack` and `involve run` keep the version the file states).  Every version reads the same way; later versions only \
          added optional fields.",
     ),
@@ -597,9 +608,9 @@ pub const FIELDS: &[Field] = &[
         "[x, y, z] or null",
         T,
         &["DIRECTION"],
-        "A slide's direction, a hinge's (or driven body's) axis or a screw's, world frame (at \
-         the scene's pose: with a `parent` it moves with the parent).  Required for those \
-         kinds.",
+        "A slide's direction, a hinge's (or driven body's) axis, a screw's or a cylindrical \
+         joint's, world frame (at the scene's pose: with a `parent` it moves with the parent).  \
+         Required for those kinds; refused on a `ball` and a `universal`.",
     ),
     // a screw's thread (rung X.2, 1.14.0): written only when given (WRITTEN_WHEN_SET), required
     // on a screw and refused on any other kind; the pitch's form is the reader's, its size
@@ -622,6 +633,38 @@ pub const FIELDS: &[Field] = &[
         "A screw's hand: a `right`-hand screw turning positively about its `axis` (the right \
          hand's rule) advances along +`axis`, a `left`-hand one along -`axis`.  Required on a \
          screw, refused on any other kind.  Written only when given.",
+    ),
+    // a joint of more than one coordinate's fields (rung AC.2, 1.19.0): written only when given
+    // (WRITTEN_WHEN_SET), required on their kinds and refused on any other; their sizes LENGTH
+    // and DIRECTION, the two axes across each other within AXES_PARALLEL's bound (a rule)
+    f(
+        "bodies[].point",
+        "[x, y, z] (m) or null",
+        T,
+        &["LENGTH"],
+        "A `ball`'s or a `universal`'s point, world frame at the scene's pose (as a hinge's \
+         pivot, its `position`, is: with a `parent` it moves with the parent): the centre it \
+         turns about.  Required on those kinds, refused on any other.  Written \
+         only when given; a scene with one is written as version 15.",
+    ),
+    f(
+        "bodies[].axis_a",
+        "[x, y, z] or null",
+        T,
+        &["DIRECTION"],
+        "A `universal`'s first axis, world frame at the scene's pose (with a `parent` it moves \
+         with the parent): its coordinate `a` is the turn about it.  Required on a universal, \
+         refused on any other kind.  Written only when given.",
+    ),
+    f(
+        "bodies[].axis_b",
+        "[x, y, z] or null",
+        T,
+        &["DIRECTION"],
+        "A `universal`'s second axis, world frame at the scene's pose, across `axis_a` (the \
+         cosine of the angle between the two within AXES_PARALLEL's bound) and carried by the \
+         turn about it: its coordinate `b` is the turn about it.  Required on a universal, \
+         refused on any other kind.  Written only when given.",
     ),
     f(
         "bodies[].parent",
@@ -1085,6 +1128,19 @@ pub const FIELDS: &[Field] = &[
         T,
         &[],
         "What kind of drive (the section's text).",
+    ),
+    // rung AC.2 (1.19.0): written only when given (WRITTEN_WHEN_SET)
+    f(
+        "drives[].on",
+        "\"turn\", \"travel\", \"a\", \"b\" or null",
+        T,
+        &[],
+        "The coordinate it drives on a body of two: `turn` or `travel` on a `cylindrical` \
+         joint (an `angle` table's q in rad on the turn, m on the travel), `a` or `b` on a \
+         `universal` (its turn about `axis_a` or `axis_b`, rad).  Required there, refused on \
+         any other kind (a one-coordinate joint's drive drives its one); no drive is on a \
+         `ball` or a `free` body, whose turn is a rotation vector, not an angle.  Written only \
+         when given; a scene with one is written as version 15.",
     ),
     f(
         "drives[].angle",
@@ -2465,7 +2521,9 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
          reader takes versions {} of the format, and the scene crate's writer \
-         (`Scene::to_json`) writes version {} (a scene with a cord's `closed` or a wrap's `teeth`), {} (a scene with a joint's `pin` or `pin_radius`), {} (a scene with a law), {} (a scene with a contact), {} (a scene with a \
+         (`Scene::to_json`) writes version {} (a scene with a joint of more than one \
+         coordinate: a `ball`, a `cylindrical` joint, a `universal` or the tendon mode's `free` \
+         body), {} (a scene with a cord's `closed` or a wrap's `teeth`), {} (a scene with a joint's `pin` or `pin_radius`), {} (a scene with a law), {} (a scene with a contact), {} (a scene with a \
          screw or a joint spring), {} (a scene with a pin or a slot), {} (a scene with a coupling), {} (a scene with a \
          runner or a `bears_on`), {} (a scene with a twisted segment), {} (a scene that gives a spring's size or a colour), {} \
          (a scene with a spring), {} (a scene with `tendons`) or {}; `involve pack` and \
@@ -2475,6 +2533,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "),
+        crate::BALL_SCENE_VERSION,
         crate::BELT_SCENE_VERSION,
         crate::PIN_SCENE_VERSION,
         crate::LAW_SCENE_VERSION,
@@ -2842,6 +2901,53 @@ mod tests {
          "profile": [[0.0, 0.0], [0.5, 0.2], [0.52, 0.0]], "period": 0.52}
     ]"#;
 
+    /// The joints of more than one coordinate of rung AC.2 (1.19.0), put
+    /// last among the fixture's bodies as [`SCREW_BODY`] is (its file is
+    /// outside rung AC.2's paths too): a universal (its `point`, `axis_a`
+    /// and `axis_b`), a ball (its `point`), a cylindrical joint (its
+    /// `axis`) and the tendon mode's free body, each with its mass and
+    /// inertia; and [`JOINT_DRIVES`] after the fixture's drives.
+    const JOINT_BODIES: &str = r#"[
+        {"name": "Cross", "kind": "universal", "position": [0.5, 0.0, 0.0],
+         "point": [0.0, 0.0, 0.01], "axis_a": [0.0, 0.0, 1.0], "axis_b": [1.0, 0.0, 0.0],
+         "mass": 0.02, "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]},
+        {"name": "Socket", "kind": "ball", "position": [0.6, 0.0, 0.0], "point": [0.0, 0.0, 0.0],
+         "mass": 0.02, "com": [0.0, 0.0, -0.02],
+         "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]},
+        {"name": "Shaft", "kind": "cylindrical", "position": [0.7, 0.0, 0.0],
+         "axis": [0.0, 1.0, 0.0], "mass": 0.02,
+         "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]},
+        {"name": "Loose", "kind": "free", "position": [0.8, 0.0, 0.0], "mass": 0.02,
+         "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}
+    ]"#;
+    /// [`JOINT_BODIES`]' drives: each of the universal's two coordinates
+    /// and the cylindrical joint's travel, by `on`.
+    const JOINT_DRIVES: &str = r#"[
+        {"body": "Cross", "type": "angle", "on": "a", "angle": [[0.0, 0.0], [1.0, 0.5]]},
+        {"body": "Cross", "type": "angle", "on": "b", "angle": [[0.0, 0.0], [1.0, -0.5]]},
+        {"body": "Shaft", "type": "velocity", "on": "travel", "velocity": 0.01}
+    ]"#;
+
+    /// [`JOINT_BODIES`] put last among the fixture's bodies and
+    /// [`JOINT_DRIVES`] after its drives (rung AC.2), `top` the fixture's
+    /// document and `text` its file.
+    fn put_joints(top: &mut [(String, Json)], text: &str) {
+        assert!(
+            !text.contains("\"universal\"") && !text.contains("\"on\""),
+            "the fixture holds a joint of more than one coordinate: JOINT_BODIES and \
+             JOINT_DRIVES have moved into it, remove them here"
+        );
+        for (key, more) in [("bodies", JOINT_BODIES), ("drives", JOINT_DRIVES)] {
+            let Some((_, Json::Array(list))) = top.iter_mut().find(|(k, _)| k == key) else {
+                panic!("tests/format/every_field.json: a {key} list")
+            };
+            let Json::Array(more) = loads(more).unwrap() else {
+                panic!("a list of {key}")
+            };
+            list.extend(more);
+        }
+    }
+
     /// [`BELT`] put last among the fixture's cords (rung AB.2), `text` the
     /// fixture's file.
     fn put_belt(cables: &mut Vec<Json>, text: &str) {
@@ -2860,7 +2966,12 @@ mod tests {
     /// and rung W.2's [`PINS`] and [`SLOTS`], and rung X.2's [`SCREW_BODY`]
     /// with its [`SCREW_JOINT`] and the [`JOINT_SPRINGS`] after the
     /// springs, and rung Z.2's [`LAWS`], and rung AB.2's [`BELT`] last among its
-    /// cables).
+    /// cables, and rung AC.2's [`JOINT_BODIES`] last among its bodies with
+    /// their [`JOINT_DRIVES`]).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one splice a rung, each beside the assertion that its file does not hold it yet (rung AC.2's the hundred-and-first line)"
+    )]
     fn every_field() -> Json {
         let p = repo().join("tests/format/every_field.json");
         let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
@@ -2952,6 +3063,7 @@ mod tests {
         };
         list.extend(more);
         list.push(loads(SCREW_BODY).unwrap());
+        put_joints(top, &text);
         let Some((_, Json::Object(scenario))) = top.iter_mut().find(|(k, _)| k == "scenario")
         else {
             panic!("{}: a scenario", p.display())
@@ -3567,14 +3679,15 @@ mod tests {
         );
         assert!(words.contains("`\"slack\": 0`"), "{words}");
         assert!(page.contains(&format!(
-            "writes version {version} (a scene with a cord's `closed` or a wrap's `teeth`), {} \
-             (a scene with a joint's `pin` or `pin_radius`)",
+            "{version} (a scene with a cord's `closed` or a wrap's `teeth`), {} (a scene with a \
+             joint's `pin` or `pin_radius`)",
             crate::PIN_SCENE_VERSION
         )));
         let f = FIELDS.iter().find(|x| x.path == "involve_scene").unwrap();
+        // (rung AC.2 put the joint of more than one coordinate's version after it)
         assert!(
             f.doc.contains(&format!(
-                "one with a cord's `closed` or a wrap's `teeth` as {version};"
+                "one with a cord's `closed` or a wrap's `teeth` as {version},"
             )),
             "{}",
             f.doc
@@ -3595,6 +3708,91 @@ mod tests {
         }
     }
 
+    /// The page shows the joints of more than one coordinate (rung AC.2,
+    /// 1.19.0): the kinds in the bodies' section with their coordinates,
+    /// the body's `point`, `axis_a` and `axis_b` and the drive's `on` in
+    /// their tables with their bounds, the version a scene with one is
+    /// written as (at the head of the writer's sentence and in the version
+    /// field's), and the rules that hold them.
+    #[test]
+    fn the_page_shows_the_joints_of_more_than_one_coordinate_and_their_version() {
+        let page = reference(25.8);
+        let version = crate::BALL_SCENE_VERSION;
+        let section = |title: &str| {
+            let at = page.find(title).unwrap_or_else(|| panic!("{title}"));
+            let end = page[at + 1..]
+                .find("\n## ")
+                .map_or(page.len(), |e| at + 1 + e);
+            &page[at..end]
+        };
+        let bodies = section("## bodies[]: the parts");
+        for row in [
+            "| `point` | [x, y, z] (m) or null | absent (and not written) | LENGTH:",
+            "| `axis_a` | [x, y, z] or null | absent (and not written) | DIRECTION:",
+            "| `axis_b` | [x, y, z] or null | absent (and not written) | DIRECTION:",
+        ] {
+            assert!(bodies.contains(row), "{row}: {bodies}");
+        }
+        let drives = section("## drives[]: what moves the joints");
+        assert!(
+            drives.contains("| `on` | \"turn\", \"travel\", \"a\", \"b\" or null | absent (and not written) |  |"),
+            "{drives}"
+        );
+        let (_, _, words) = SECTIONS.iter().find(|(p, _, _)| *p == "bodies[]").unwrap();
+        for kind in [
+            crate::Kind::Ball,
+            crate::Kind::Cylindrical,
+            crate::Kind::Universal,
+        ] {
+            assert!(words.contains(&format!("`{}`", kind.name())), "{words}");
+            let coords: Vec<String> = kind
+                .coordinates()
+                .iter()
+                .map(|c| format!("`{c}`"))
+                .collect();
+            // the ball's coordinates are a rotation vector, named in words on the page
+            if kind != crate::Kind::Ball {
+                assert!(words.contains(&coords.join(" and ")), "{kind:?}: {words}");
+            }
+        }
+        assert!(
+            words.contains(&format!("A scene with one is written as version {version}")),
+            "{words}"
+        );
+        assert!(page.contains(&format!(
+            "writes version {version} (a scene with a joint of more than one coordinate"
+        )));
+        let f = FIELDS.iter().find(|x| x.path == "involve_scene").unwrap();
+        assert!(
+            f.doc.contains(&format!(
+                "a drive's `on` or a `free` body beside `tendons` as {version};"
+            )),
+            "{}",
+            f.doc
+        );
+        let rule = crate::validate::RULES
+            .iter()
+            .find(|r| r.starts_with("a `ball` body has a `point`"))
+            .unwrap();
+        for word in [
+            "`axis_a`",
+            "`axis_b`",
+            "AXES_PARALLEL",
+            "`parent`",
+            "`mass`",
+            "`inertia`",
+        ] {
+            assert!(rule.contains(word), "{word}: {rule}");
+        }
+        let rule = crate::validate::RULES
+            .iter()
+            .find(|r| r.starts_with("a drive on a `cylindrical` body"))
+            .unwrap();
+        for c in ["turn", "travel", "a", "b"] {
+            assert!(rule.contains(&format!("{c:?}")), "{c}: {rule}");
+        }
+    }
+
     /// The versions in words (rung E.3): the rule's line and the version
     /// field's text say what [`crate::READ_VERSIONS`] holds, so a version
     /// added to the list fails here until the words follow it.
@@ -3610,7 +3808,7 @@ mod tests {
             format!(
                 "{} or {}",
                 all[..all.len() - 1].join(", "),
-                crate::BELT_SCENE_VERSION
+                crate::BALL_SCENE_VERSION
             )
         );
         assert!(

@@ -420,11 +420,9 @@ fn unkeyed_at(text: &str, at: usize) -> bool {
 /// `involve limits --json` but is not that key's: (the phrase, the key it
 /// quotes when it does).  A phrase that quotes a key has its number held to
 /// the key's value; the others say what their number is.
-const UNKEYED: [(&str, Option<&str>); 13] = [
+const UNKEYED: [(&str, Option<&str>); 12] = [
     // a quoted summary line: FLOOR_ULPS
     ("within 4 times one double's", Some("solver.floor_ulps")),
-    // a word of a quoted refusal
-    ("a tier-1 joint", None),
     // counting: a route's segments and nodes, the stretch ratio, strain
     ("n - 1 segments", None),
     ("node k + 1", None),

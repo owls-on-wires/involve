@@ -1047,6 +1047,43 @@ fn axial_inertia(frame: &Frame, mass: f64, com: V3, inertia: &M3) -> f64 {
     dot(ia, a) + mass * (dot(d, d) - dot(a, d) * dot(a, d))
 }
 
+/// Rung AC.2 (1.19.0): the scene reads a body whose joint has more than
+/// one coordinate (a `ball`, a `cylindrical` joint, a `universal`, and in
+/// the tendon mode a `free` body, which the reader refused until then), and
+/// the model refuses the first by name until the step has its coordinates
+/// (AC.0's derivation, section 4): a run of it would otherwise move such a
+/// body as nothing, silently.  The message names the field's path before
+/// ": expected", the form the reader's refusals take, and ends with the
+/// kind's value (`; found "ball"`), so the ladder's `RED` rows
+/// (`crates/involve/tests/ladders.rs`), which read a kind's refusal by its
+/// value, name `ball`, `universal` and `free` (rung X.2's screw the same).
+fn refuse_multi(sc: &Scene) -> Result<(), Error> {
+    match sc
+        .bodies
+        .iter()
+        .enumerate()
+        .find(|(_, b)| b.kind.is_multi())
+    {
+        Some((i, b)) => Err(multi_refused(i, b)),
+        None => Ok(()),
+    }
+}
+
+/// [`refuse_multi`]'s refusal of the body `b`, the scene's `i`th (also the
+/// body's joint arm's in `Model::new`, which it never reaches).
+fn multi_refused(i: usize, b: &involve_scene::Body) -> Error {
+    Error::Scene(format!(
+        "bodies[{i}]({}).kind: expected a joint the tendon mode steps (slide, hinge, driven, \
+         screw or fixed): it reads a {} body, of {} coordinates ({}), but has no step for them \
+         yet; found {:?}",
+        b.name,
+        b.kind.name(),
+        b.kind.coordinates().len(),
+        b.kind.coordinates().join(", "),
+        b.kind.name()
+    ))
+}
+
 /// A screw's joint from its body (rung X.3): its turn per metre of
 /// travel, s 2 pi / p.  The reader requires a screw's `pitch` (> 0, finite)
 /// and `hand`; a scene built otherwise is refused here by the field's name
@@ -1694,6 +1731,7 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
+        refuse_multi(sc)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -1714,11 +1752,9 @@ impl Model {
                 Kind::Fixed => Joint::Fixed,
                 // its travel the coordinate, its turn following by its pitch and hand (rung X.3)
                 Kind::Screw => screw_joint(i, b)?,
-                Kind::Free => {
-                    return Err(Error::Scene(format!(
-                        "tendon mode: body {} is free - tier-1 joints only (slide, hinge, driven, fixed)",
-                        b.name
-                    )));
+                // refused above by name (rung AC.2), until the step has their coordinates
+                Kind::Free | Kind::Ball | Kind::Cylindrical | Kind::Universal => {
+                    return Err(multi_refused(i, b));
                 }
             };
             let dof = if joint == Joint::Fixed {
@@ -3659,6 +3695,64 @@ mod tests {
     /// a crossed belt) at the cord's `nodes`, both spans named; a pulley
     /// reversed about its own line (its axis -y and its wrap -y) is the
     /// same belt as written, laid.
+    /// Rung AC.2 (1.19.0): the scene reads a ball, a cylindrical joint, a
+    /// universal and the tendon mode's free body, and the model refuses
+    /// each by name at its `kind`, its value at the end (as `RED` reads a
+    /// kind), until the step has its coordinates; the scene with a hinge in
+    /// its place builds.
+    #[test]
+    fn a_joint_of_more_than_one_coordinate_is_refused_by_name() {
+        let scene = |joint: &str, drives: &str| {
+            let text = format!(
+                r#"{{"involve_scene": 15,
+                 "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                            {{"name": "Part", {joint}, "mass": 0.1,
+                              "inertia": [1e-5, 0, 0, 0, 1e-5, 0, 0, 0, 1e-5]}}],
+                 "drives": [{drives}],
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [
+                   {{"name": "cord", "EA": 500, "diameter": 0.001, "slack": 0.02,
+                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0]}},
+                               {{"type": "end", "body": "Part", "point": [0, 0, -0.1]}}]}}]}}}}"#
+            );
+            let s = involve_scene::Scene::parse(&text, None).unwrap();
+            s.validate().unwrap();
+            s
+        };
+        let refused = |sc: &involve_scene::Scene| match Model::new(sc, None) {
+            Err(crate::Error::Scene(msg)) => msg,
+            Err(e) => panic!("{e}"),
+            Ok(_) => panic!("built"),
+        };
+        for (joint, drives, kind, n) in [
+            (r#""kind": "ball", "point": [0, 0, 0]"#, "", "ball", 3),
+            (
+                r#""kind": "cylindrical", "axis": [0, 0, 1]"#,
+                r#"{"body": "Part", "type": "angle", "on": "turn", "angle": [[0, 0], [1, 1]]}"#,
+                "cylindrical",
+                2,
+            ),
+            (
+                r#""kind": "universal", "point": [0, 0, 0], "axis_a": [0, 0, 1], "axis_b": [1, 0, 0]"#,
+                r#"{"body": "Part", "type": "angle", "on": "b", "angle": [[0, 0], [1, 1]]}"#,
+                "universal",
+                2,
+            ),
+            (r#""kind": "free", "position": [0, 0, -0.1]"#, "", "free", 6),
+        ] {
+            let msg = refused(&scene(joint, drives));
+            assert!(
+                msg.starts_with("bodies[1](Part).kind: expected a joint the tendon mode steps")
+                    && msg.contains(&format!("a {kind} body, of {n} coordinates"))
+                    && msg.ends_with(&format!("; found \"{kind}\"")),
+                "{msg}"
+            );
+        }
+        if let Err(e) = Model::new(&scene(r#""kind": "hinge", "axis": [0, 0, 1]"#, ""), None) {
+            panic!("{e}");
+        }
+    }
+
     #[test]
     fn a_tilted_or_crossed_belt_is_refused_by_name() {
         let large = r#"{"type": "wrap", "body": "Large", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}"#;

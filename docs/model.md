@@ -78,9 +78,19 @@ Each body has one joint, its `kind`, and at most one coordinate q:
   refused (65) with "body B: driven without a drive (an angle table, a
   velocity or a motor)". A `hinge` may have a drive too; `driven` only
   insists on it.
-- `free`: the particle solver's. The tendon mode refuses it when the
-  scene is read (65): "expected a tier-1 joint in the tendon mode:
-  slide, hinge, driven or fixed".
+- `free`: the particle solver's. Since rung AC.2 (1.19.0) the scene
+  format reads it in the tendon mode too, on the world (a free body with
+  a `parent` is refused) and with its `mass` and `inertia`; the model
+  refuses it when the run is built (65), at its `kind`: "expected a
+  joint the tendon mode steps (slide, hinge, driven, screw or fixed): it
+  reads a free body, ... but has no step for them yet; found "free"",
+  until its step has the body's six coordinates. So it refuses the
+  joints of more than one coordinate the format reads since then, each
+  given its `mass` and `inertia`: a `ball` (three coordinates, its turn
+  about its `point`), a `cylindrical` joint (two, a turn about its
+  `axis` and a travel along it) and a `universal` (two, its turns about
+  its `axis_a` and its `axis_b`, across each other through its
+  `point`), a drive naming the one it gives with `on`.
 
 q is zero at the scene's pose. A run starts at rest: every coordinate
 that no drive gives starts at q zero with zero rate, and a coordinate a
@@ -131,6 +141,10 @@ Proved by: `hang_static_stretch`,
 `what_a_scene_may_not_ask_for_is_refused`,
 `exit_65_check_refuses_what_run_refuses`,
 `a_mass_from_density_is_refused_saying_to_give_the_mass`,
+`a_joint_of_more_than_one_coordinate_is_refused_by_name` and
+`each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name`
+(rung AC.2: the free body and the joints of more than one coordinate
+read, and refused by the model),
 `docs/examples/4-lever/claims.json` (a hinge about +y lifted by a
 negative angle, its weight's moment at its centre of mass); the screw
 (rung X.8): `every_ladder_case_holds` (`tests/ladders/screw_lift` and `tests/ladders/screw_lock`,

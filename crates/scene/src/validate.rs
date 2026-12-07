@@ -516,9 +516,10 @@ pub const GUIDE: Limit = lim(
 pub const RULES: &[&str] = &[
     // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5,
     // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9, X.2 to 10, Y.2 to 11, Z.2 to 12, AA.2 to 13, AB.2
-    // to 14); a test below holds this line to it, so a version added to READ_VERSIONS fails it here
+    // to 14, AC.2 to 15); a test below holds this line to it, so a version added to READ_VERSIONS
+    // fails it here
     "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, \
-     13 or 14;",
+     13, 14 or 15;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
@@ -535,9 +536,19 @@ pub const RULES: &[&str] = &[
      body of the scene, and a stop's `face_a` and `face_b` are `face` guides of its bodies;",
     "a body's `parent` is another body of the scene, and its chain of parents ends at the \
      world (no body is its own parent, directly or round a cycle) within CHAIN;",
-    // rung X.2 (1.14.0): the screw
-    "a `slide`, `hinge`, `driven` or `screw` body has an `axis`; the tendon mode has no `free` \
-     body;",
+    // rung X.2 (1.14.0): the screw; rung AC.2 (1.19.0): the cylindrical joint, and the tendon
+    // mode's free body
+    "a `slide`, `hinge`, `driven`, `screw` or `cylindrical` body has an `axis`;",
+    // rung AC.2 (1.19.0): the joints of more than one coordinate
+    "a `ball` body has a `point`, and a `universal` body a `point`, an `axis_a` and an `axis_b`, \
+     the two axes across each other at the scene's pose (the cosine of the angle between them, \
+     made unit, within AXES_PARALLEL's bound); no other kind has a `point`, an `axis_a` or an \
+     `axis_b`, and neither a ball nor a universal an `axis`; a `free` body has no `parent`; a \
+     `ball`, `cylindrical` or `universal` body is in a scene with a `tendons` section, and \
+     there, each of them and each `free` body gives its `mass` and its `inertia`;",
+    "a drive on a `cylindrical` body names the coordinate it drives, `on` \"turn\" or \
+     \"travel\", and one on a `universal` body `on` \"a\" or \"b\"; no drive on any other \
+     kind gives `on`, and none is on a `ball` or a `free` body;",
     "a `screw` body has a `pitch` > 0 and a `hand`, \"right\" or \"left\", and no other kind \
      has either; a screw's `tendons.joints[]` entry that gives `mu` gives the thread's mean \
      `radius` > 0, and only a screw's gives `flank_angle`; a coupling's body is not a screw;",
@@ -743,6 +754,34 @@ fn check_each(p: &Path, v: &[f64], l: &Limit) -> R {
 }
 
 /// A direction: its norm within [`DIRECTION`].
+/// A universal's `axis_b` across its `axis_a` (rung AC.2, 1.19.0): the
+/// cosine of the angle between the two made unit, `|a . b| / (|a| |b|)`,
+/// within [`AXES_PARALLEL`]'s bound, the tolerance the reader holds a unit
+/// axis to (a contact's pin and bore parallel, the sine there): a gimbal
+/// drawn square is square to a few ulps, and an axis written off by a
+/// digit is far past it.  Both lengths are held to [`DIRECTION`] first.
+fn across(p: &Path, a: [f64; 3], b: [f64; 3]) -> R {
+    let cosine = dot(a, b).abs() / (norm(a) * norm(b));
+    if cosine <= AXES_PARALLEL.hi {
+        Ok(())
+    } else {
+        Err(SceneError::new(
+            p,
+            format!(
+                "{} at {} to axis_a {} (the cosine of the angle between them)",
+                show3(b),
+                num_text(cosine),
+                show3(a)
+            ),
+            format!(
+                "axis_b across axis_a: the cosine of the angle between the two, made unit, at \
+                 most {} (AXES_PARALLEL's bound, the tolerance on a unit axis)",
+                num_text(AXES_PARALLEL.hi)
+            ),
+        ))
+    }
+}
+
 fn check_dir(p: &Path, v: [f64; 3]) -> R {
     let n = v.iter().map(|x| x * x).sum::<f64>().sqrt();
     if DIRECTION.admits(n) {
@@ -1349,7 +1388,8 @@ impl Scene {
         let mut chain = Vec::new();
         let mut at = self.body(name)?;
         loop {
-            if at.kind.has_coordinate() {
+            // a joint coordinate of any count (rung AC.2: a ball's or a universal's too)
+            if !at.kind.coordinates().is_empty() {
                 return None;
             }
             chain.push(at.name.as_str());
@@ -1493,6 +1533,19 @@ impl Scene {
             check_opt(&p.key("density"), b.density, &DENSITY)?;
             if let Some(a) = b.axis {
                 check_dir(&p.key("axis"), a)?;
+            }
+            // a joint of more than one coordinate's fields (rung AC.2, 1.19.0; the reader refuses
+            // each on another kind, and holds each on its own)
+            if let Some(c) = b.point {
+                check_each(&p.key("point"), &c, &LENGTH)?;
+            }
+            for (key, a) in [("axis_a", b.axis_a), ("axis_b", b.axis_b)] {
+                if let Some(a) = a {
+                    check_dir(&p.key(key), a)?;
+                }
+            }
+            if let (Some(a), Some(c)) = (b.axis_a, b.axis_b) {
+                across(&p.key("axis_b"), a, c)?;
             }
             // a screw's pitch (rung X.2, 1.14.0; the reader refuses one not > 0)
             check_opt(&p.key("pitch"), b.pitch, &SCREW_PITCH)?;

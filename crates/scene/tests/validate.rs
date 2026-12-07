@@ -3560,3 +3560,374 @@ fn a_closed_cord_is_refused_by_name() {
         "a tension for each of the route's 3 segments",
     );
 }
+
+// -- the joints of more than one coordinate (rung AC.2, 1.19.0) ---------------------------------
+
+/// A universal on the world under two angle tables, a ball on it, a
+/// cylindrical shaft driven along its travel, a hinged lid beside them, and
+/// a free part on a cord: every kind and field of rung AC.2, as given.
+const JOINTS: &str = include_str!("fixtures/joints_scene.json");
+
+/// The bodies' paths in [`JOINTS`]: the universal, the ball, the shaft,
+/// the lid (a hinge) and the free part.
+const CROSS: [&str; 2] = ["bodies", "1"];
+const SOCKET: [&str; 2] = ["bodies", "2"];
+const SHAFT: [&str; 2] = ["bodies", "3"];
+const LID: [&str; 2] = ["bodies", "4"];
+const PART: [&str; 2] = ["bodies", "5"];
+
+/// [`JOINTS`] edited by `edit`, as text.
+fn joints(edit: impl FnOnce(&mut Json)) -> String {
+    let mut d = json::loads(JOINTS).unwrap();
+    edit(&mut d);
+    json::dumps(&d, &DumpOptions::compact())
+}
+
+/// [`JOINTS`] with `key` under `path` set to the JSON text `value`.
+fn joints_set(path: &[&str], key: &str, value: &str) -> String {
+    joints(|d| *at(d, &under(path, &[key])) = j(value))
+}
+
+/// Rung AC.2: the scene reads, each kind typed with its fields and its
+/// coordinates, each drive with the coordinate it names; written, it is
+/// the joint's version and reads back as itself.
+#[test]
+fn the_joints_of_more_than_one_coordinate_pass_read_typed() {
+    use involve_scene::Kind;
+    let s = Scene::parse(JOINTS, None).unwrap();
+    s.validate().unwrap();
+    let got: Vec<_> = s
+        .bodies
+        .iter()
+        .map(|b| (b.name.as_str(), b.kind, b.point, b.axis_a, b.axis_b))
+        .collect();
+    assert_eq!(
+        got[1..4],
+        [
+            (
+                "Cross",
+                Kind::Universal,
+                Some([0.0, 0.0, 0.1]),
+                Some([0.0, 0.0, 1.0]),
+                Some([1.0, 0.0, 0.0])
+            ),
+            ("Socket", Kind::Ball, Some([0.1, 0.0, 0.1]), None, None),
+            ("Shaft", Kind::Cylindrical, None, None, None),
+        ]
+    );
+    assert_eq!(s.body("Shaft").unwrap().axis, Some([0.0, 1.0, 0.0]));
+    assert_eq!(s.body("Part").unwrap().kind, Kind::Free);
+    let coords: Vec<&[&str]> = s.bodies.iter().map(|b| b.kind.coordinates()).collect();
+    assert_eq!(
+        coords,
+        [
+            &[][..],
+            &["a", "b"],
+            &["rx", "ry", "rz"],
+            &["turn", "travel"],
+            &["angle"],
+            &["x", "y", "z", "rx", "ry", "rz"],
+        ]
+    );
+    for b in &s.bodies {
+        assert_eq!(b.kind.has_coordinate(), b.kind.coordinates().len() == 1);
+        assert_eq!(b.kind.is_multi(), b.kind.coordinates().len() > 1);
+    }
+    let on: Vec<Option<&str>> = s.drives.iter().map(|d| d.on.as_deref()).collect();
+    assert_eq!(on, [Some("a"), Some("b"), Some("travel")]);
+    let w = s.to_json();
+    assert_eq!(
+        j(&w).get("involve_scene"),
+        Some(&Json::Int(involve_scene::BALL_SCENE_VERSION))
+    );
+    let again = Scene::parse(&w, None).unwrap();
+    assert_eq!(again.to_json(), w);
+    assert_eq!((again.bodies, again.drives), (s.bodies, s.drives));
+    // the universal's axes across each other to the reader's tolerance on a unit axis pass
+    let s = Scene::parse(&joints_set(&CROSS, "axis_b", "[1, 0, 1e-13]"), None).unwrap();
+    s.validate().unwrap();
+}
+
+/// Rung AC.2: each misuse of a joint of more than one coordinate refused by
+/// name at its field: a missing field (a ball's or a universal's `point`, a
+/// universal's `axis_a` or `axis_b`, a cylindrical joint's `axis`); a
+/// universal's axes not across each other; a drive's `on` missing on a
+/// cylindrical joint or a universal, naming no coordinate of its joint, or
+/// given on a one-coordinate joint; a drive on a ball or a free body; each
+/// kind's `mass` and `inertia` left out; a `point` or an axis on another
+/// kind, an `axis` on a ball or a universal, a free body's `parent`; a ball
+/// in a scene with no tendons section; a coupling, a law and a joint spring
+/// on one.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "each refusal of the joints of more than one coordinate, one after the other in the order the format page states them"
+)]
+fn each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name() {
+    // a missing field
+    for (path, name, key, says) in [
+        (CROSS, "Cross", "point", "a ball's or a universal's point"),
+        (CROSS, "Cross", "axis_a", "a universal's first axis"),
+        (CROSS, "Cross", "axis_b", "a universal's second axis"),
+        (SOCKET, "Socket", "point", "a ball's or a universal's point"),
+        (SHAFT, "Shaft", "axis", "a cylindrical body has one"),
+    ] {
+        let msg = refused_text(
+            &joints(|d| without(at(d, &path), key)),
+            &format!("bodies[{}]({name}).{key}", path[1]),
+            says,
+        );
+        assert!(msg.contains("missing"), "{msg}");
+    }
+    // the universal's axes not across each other: by a degree, and by AXES_PARALLEL's bound and
+    // past it
+    let across = "axis_b across axis_a: the cosine of the angle between the two, made unit, at \
+                  most 1e-12";
+    for v in ["[1, 0, 0.0175]", "[1, 0, 1e-11]", "[0, 0, -2]"] {
+        refused_text(
+            &joints_set(&CROSS, "axis_b", v),
+            "bodies[1](Cross).axis_b",
+            across,
+        );
+    }
+    // a zero axis is refused by its length first, not as across
+    refused_text(
+        &joints_set(&CROSS, "axis_a", "[0, 0, 0]"),
+        "bodies[1](Cross).axis_a",
+        "a direction's length",
+    );
+    // a drive's `on`: missing on a universal and on a cylindrical joint, naming no coordinate of
+    // its joint (a universal's on the shaft, the shaft's on the universal, a ball's), given on a
+    // one-coordinate joint
+    let msg = refused_text(
+        &joints(|d| without(at(d, &["drives", "1"]), "on")),
+        "drives[1](Cross).on",
+        "the coordinate it drives, \"a\" or \"b\": a universal body has 2",
+    );
+    assert!(msg.contains("missing"), "{msg}");
+    refused_text(
+        &joints(|d| without(at(d, &["drives", "2"]), "on")),
+        "drives[2](Shaft).on",
+        "the coordinate it drives, \"turn\" or \"travel\": a cylindrical body has 2",
+    );
+    for (i, name, v, says) in [
+        (
+            2,
+            "Shaft",
+            "\"a\"",
+            "\"turn\" or \"travel\" (a cylindrical's)",
+        ),
+        (0, "Cross", "\"turn\"", "\"a\" or \"b\" (a universal's)"),
+        (0, "Cross", "\"rx\"", "\"a\" or \"b\" (a universal's)"),
+        (0, "Cross", "\"A\"", "\"a\" or \"b\" (a universal's)"),
+    ] {
+        refused_text(
+            &joints_set(&["drives", &i.to_string()], "on", v),
+            &format!("drives[{i}]({name}).on"),
+            says,
+        );
+    }
+    refused_text(
+        &joints_set(&["drives", "0"], "on", "1"),
+        "drives[0](Cross).on",
+        "a string",
+    );
+    let msg = refused_text(
+        &joints(|d| {
+            let Json::Array(a) = at(d, &["drives"]) else {
+                panic!("the drives")
+            };
+            a.push(j(
+                r#"{"body": "Lid", "type": "angle", "on": "angle", "angle": [[0, 0], [1, 1]]}"#,
+            ));
+        }),
+        "drives[3](Lid).on",
+        "no on: a drive names its coordinate on a cylindrical joint",
+    );
+    assert!(msg.contains("\"angle\" on body Lid, a hinge body"), "{msg}");
+    // a drive on a ball or a free body: an angle table, a velocity, a motor
+    for (body, drive) in [
+        ("Socket", r#""type": "angle", "angle": [[0, 0], [1, 1]]"#),
+        (
+            "Socket",
+            r#""type": "angle", "on": "rx", "angle": [[0, 0], [1, 1]]"#,
+        ),
+        ("Part", r#""type": "angle", "angle": [[0, 0], [1, 1]]"#),
+        ("Part", r#""type": "velocity", "velocity": 0.1"#),
+        (
+            "Socket",
+            r#""type": "motor", "stall_torque": 0.1, "noload_speed": 10, "duty": [[0, 1]]"#,
+        ),
+    ] {
+        let msg = refused_text(
+            &joints(|d| {
+                let Json::Array(a) = at(d, &["drives"]) else {
+                    panic!("the drives")
+                };
+                a.push(j(&format!(r#"{{"body": "{body}", {drive}}}"#)));
+            }),
+            &format!("drives[3]({body}).type"),
+            "a ball's and a free body's turn is a rotation vector, not an angle",
+        );
+        assert!(msg.contains(&format!("on body {body}")), "{msg}");
+    }
+    // each kind's mass and inertia
+    for (path, name, kind) in [
+        (CROSS, "Cross", "universal"),
+        (SOCKET, "Socket", "ball"),
+        (SHAFT, "Shaft", "cylindrical"),
+        (PART, "Part", "free"),
+    ] {
+        refused_text(
+            &joints(|d| without(at(d, &path), "mass")),
+            &format!("bodies[{}]({name}).mass", path[1]),
+            &format!("a mass (kg): a {kind} body moves on its"),
+        );
+        refused_text(
+            &joints(|d| without(at(d, &path), "inertia")),
+            &format!("bodies[{}]({name}).inertia", path[1]),
+            &format!("a {kind} body turns with it"),
+        );
+        // a mass from a density is no mass given
+        refused_text(
+            &joints(|d| {
+                without(at(d, &path), "mass");
+                *at(d, &under(&path, &["density"])) = j("1000");
+            }),
+            &format!("bodies[{}]({name}).mass", path[1]),
+            "the tendon mode takes no mass from a mesh",
+        );
+    }
+    // a field on a kind that does not have it
+    for (path, name, key, v, says) in [
+        (
+            LID,
+            "Lid",
+            "point",
+            "[0.5, 0, 0]",
+            "no point: a ball's or a universal's only",
+        ),
+        (
+            SHAFT,
+            "Shaft",
+            "point",
+            "[0.3, 0, 0]",
+            "no point: a ball's or a universal's only",
+        ),
+        (
+            SOCKET,
+            "Socket",
+            "axis_a",
+            "[0, 0, 1]",
+            "no axis_a: a universal's only",
+        ),
+        (
+            PART,
+            "Part",
+            "axis_b",
+            "[1, 0, 0]",
+            "no axis_b: a universal's only",
+        ),
+        (SOCKET, "Socket", "axis", "[0, 0, 1]", "no axis on a ball"),
+        (CROSS, "Cross", "axis", "[0, 0, 1]", "no axis on a ball"),
+        (
+            PART,
+            "Part",
+            "parent",
+            "\"Frame\"",
+            "no parent: a free body is on the world",
+        ),
+    ] {
+        let msg = refused_text(
+            &joints_set(&path, key, v),
+            &format!("bodies[{}]({name}).{key}", path[1]),
+            says,
+        );
+        assert!(msg.contains(" on a "), "{msg}");
+    }
+    // a ball, a cylindrical joint and a universal in a scene with no tendons section (the
+    // particle solver's free body reads there as it did)
+    for (path, name, kind) in [
+        (CROSS, "Cross", "universal"),
+        (SOCKET, "Socket", "ball"),
+        (SHAFT, "Shaft", "cylindrical"),
+    ] {
+        let text = joints(|d| {
+            without(d, "tendons");
+            *at(d, &["solver", "mode"]) = j("\"dynamic\"");
+            let Json::Array(bodies) = at(d, &["bodies"]) else {
+                panic!("the bodies")
+            };
+            let keep = path[1].parse::<usize>().unwrap();
+            // the one kind kept, the others made fixed, so each is the first refused
+            for (i, b) in bodies.iter_mut().enumerate() {
+                if i != keep && i != 5 {
+                    *at(b, &["kind"]) = j("\"fixed\"");
+                    for k in ["point", "axis_a", "axis_b", "parent"] {
+                        without(b, k);
+                    }
+                }
+            }
+            *at(d, &["drives"]) = j("[]");
+            if keep != 1 {
+                without(at(d, &["bodies", &keep.to_string()]), "parent");
+            }
+        });
+        let msg = refused_text(
+            &text,
+            &format!("bodies[{}]({name}).kind", path[1]),
+            "in the tendon mode only",
+        );
+        assert!(
+            msg.contains(&format!("\"{kind}\" in a scene with no tendons")),
+            "{msg}"
+        );
+    }
+    // a coupling, a law and a joint spring on a ball (each the one coordinate's)
+    refused_text(
+        &joints_set(
+            &["tendons"],
+            "couplings",
+            r#"[{"name": "gear", "body_a": "Lid", "body_b": "Socket", "ratio": 1}]"#,
+        ),
+        "tendons.couplings[0](gear).body_b",
+        "\"Socket\", a ball (three coordinates, not one)",
+    );
+    refused_text(
+        &joints_set(
+            &["tendons"],
+            "laws",
+            r#"[{"name": "cam", "body_a": "Shaft", "body_b": "Lid", "sense": ">=",
+                 "profile": [[0, 0], [1, 1]]}]"#,
+        ),
+        "tendons.laws[0](cam).body_a",
+        "\"Shaft\", a cylindrical joint (two coordinates, not one)",
+    );
+    refused_text(
+        &joints_set(
+            &["tendons"],
+            "springs",
+            r#"[{"name": "torsion", "joint": "Cross", "stiffness": 0.1}]"#,
+        ),
+        "tendons.springs[0](torsion).joint",
+        "the name of a body with one joint coordinate",
+    );
+}
+
+/// Rung AC.2: a joint's `point` is held to `LENGTH`, its `axis_a` and
+/// `axis_b` to `DIRECTION`, as a body's other points and axes are.
+#[test]
+fn the_joints_numbers_are_held_to_their_bounds() {
+    refused_text(
+        &joints_set(&SOCKET, "point", "[0, 0, 1e4]"),
+        "bodies[2](Socket).point[2]",
+        "a coordinate >= -1000 and <= 1000 m",
+    );
+    for key in ["axis_a", "axis_b"] {
+        refused_text(
+            &joints_set(&CROSS, key, "[0, 0, 1e7]"),
+            &format!("bodies[1](Cross).{key}"),
+            "a direction's length",
+        );
+    }
+}

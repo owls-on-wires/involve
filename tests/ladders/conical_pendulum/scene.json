@@ -5,7 +5,7 @@
   {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
   {"name": "Spindle", "kind": "driven", "axis": [0, 0, 1], "mass": 0.05,
    "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
-  {"name": "Bob", "kind": "ball", "parent": "Spindle", "quaternion": [0, 0.479425538604203, 0, 0.8775825618903728],
+  {"name": "Bob", "kind": "ball", "parent": "Spindle", "point": [0, 0, 0], "quaternion": [0, 0.479425538604203, 0, 0.8775825618903728],
    "mass": 0.05, "com": [0, 0, -0.1], "inertia": [[2e-6, 0, 0], [0, 2e-6, 0], [0, 0, 2e-6]]}
  ],
  "drives": [

@@ -2157,6 +2157,11 @@ fn coordinate(b: &Body) -> Result<Coordinate, &'static str> {
         // one is not in 1.14.0's goal (a nut on a turning screw is a slide coupled to the
         // screw's hinge, 1.12.0's)
         Kind::Screw => Err("a screw (a coupling on a screw's travel and turn is not read)"),
+        // rung AC.2 (1.19.0): a joint of more than one coordinate, whose one a coupling or a law
+        // would name is not read (1.19.0's goal names a drive's `on` only)
+        Kind::Ball => Err("a ball (three coordinates, not one)"),
+        Kind::Cylindrical => Err("a cylindrical joint (two coordinates, not one)"),
+        Kind::Universal => Err("a universal (two coordinates, not one)"),
     }
 }
 

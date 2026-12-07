@@ -13,7 +13,7 @@
 //! scene has a `tendons` section (not null), else 2, whatever was read;
 //! 4 when it has a spring (rung E.3), and 5 when it gives a spring's size
 //! or a colour (rung F.3); each later rung's version is its constant below
-//! (the contact's, rung Y.2, the last).
+//! (the joint of more than one coordinate's, rung AC.2, the last).
 
 use crate::error::{Path, SceneError};
 use crate::json::Json;
@@ -62,6 +62,11 @@ pub(crate) const BODY: &[Field] = &[
     // rung X.2 (1.14.0): a screw's thread, written only when set (WRITTEN_WHEN_SET)
     ("pitch", Some(null)),
     ("hand", Some(null)),
+    // rung AC.2 (1.19.0): a ball's or a universal's point and a universal's axes, written only
+    // when set (WRITTEN_WHEN_SET)
+    ("point", Some(null)),
+    ("axis_a", Some(null)),
+    ("axis_b", Some(null)),
     // rung M.4b: written only when set (WRITTEN_WHEN_SET)
     ("parent", Some(null)),
     ("samples", Some(null)),
@@ -86,10 +91,14 @@ pub(crate) const BODY: &[Field] = &[
 /// one writes the bytes it did.  A screw's `pitch` and `hand` (rung X.2,
 /// 1.14.0) are the third and fourth: no body before them has either, so
 /// none writes them.  The scenario's `contacts` (rung Y.2, 1.15.0) is the
-/// fifth: no scenario before it has one, so none writes it.  The names are
-/// looked up in every dataclass section, none of whose others has a field
-/// of these names.
-pub(crate) const WRITTEN_WHEN_SET: &[&str] = &["parent", "color", "pitch", "hand", "contacts"];
+/// fifth: no scenario before it has one, so none writes it.  A body's
+/// `point`, `axis_a` and `axis_b` and a drive's `on` (rung AC.2, 1.19.0)
+/// are the sixth to ninth: no body or drive before them has one, so none
+/// writes them.  The names are looked up in every dataclass section, none
+/// of whose others has a field of these names.
+pub(crate) const WRITTEN_WHEN_SET: &[&str] = &[
+    "parent", "color", "pitch", "hand", "contacts", "point", "axis_a", "axis_b", "on",
+];
 
 /// `scene.Cable`'s fields (the particle solver's cables).
 pub(crate) const CABLE: &[Field] = &[
@@ -113,6 +122,9 @@ pub(crate) const CABLE: &[Field] = &[
 pub(crate) const DRIVE: &[Field] = &[
     ("body", None),
     ("type", None),
+    // rung AC.2 (1.19.0): the coordinate it drives on a body of two, written only when set
+    // (WRITTEN_WHEN_SET)
+    ("on", Some(null)),
     ("angle", Some(null)),
     ("velocity", Some(null)),
     ("stall_torque", Some(null)),
@@ -275,6 +287,18 @@ pub const PIN_SCENE_VERSION: i64 = LAW_SCENE_VERSION + 1;
 /// and holds one (rung AB.1's belt cases state 3) is read all the same, and
 /// written as this one.
 pub const BELT_SCENE_VERSION: i64 = PIN_SCENE_VERSION + 1;
+/// What a scene with a joint of more than one coordinate is written as
+/// (rung AC.2, 1.19.0: a body of kind `ball`, `cylindrical` or `universal`,
+/// or giving a `point`, an `axis_a` or an `axis_b`; a drive giving `on`;
+/// a `free` body in a scene with a `tendons` section), the version after
+/// [`BELT_SCENE_VERSION`], raised as that one was: a reader of 1.18.0 or
+/// before refuses such a scene by its version rather than by a kind or a
+/// field it does not have (or, a free body in the tendon mode, by its
+/// kind), and every scene without one is written as it was (2 to 14), byte
+/// for byte.  A file that states an earlier version and holds one (rung
+/// AC.1's ladder cases state 3) is read all the same, and written as this
+/// one.
+pub const BALL_SCENE_VERSION: i64 = BELT_SCENE_VERSION + 1;
 /// The fields that raise the version written to
 /// [`APPEARANCE_SCENE_VERSION`] (rung F.3), as (the list, its items'
 /// fields): a body's colour, a tendon cable's, and a spring's sizes and
@@ -290,7 +314,7 @@ pub const APPEARANCE_FIELDS: &[(&str, &[&str])] = &[
 ];
 /// The versions this reader takes (`scene.READ_VERSIONS`: version 1 files
 /// load unchanged, every later addition being optional).
-pub const READ_VERSIONS: [i64; 14] = [
+pub const READ_VERSIONS: [i64; 15] = [
     1,
     2,
     3,
@@ -305,6 +329,7 @@ pub const READ_VERSIONS: [i64; 14] = [
     LAW_SCENE_VERSION,
     PIN_SCENE_VERSION,
     BELT_SCENE_VERSION,
+    BALL_SCENE_VERSION,
 ];
 
 /// Whether a node of the document `d` holds what `has` looks for.
@@ -379,7 +404,7 @@ fn screws(d: &Json) -> bool {
     bodies || springs
 }
 
-/// The versions read, in words: "1, 2, ..., 13 or 14" (from [`READ_VERSIONS`],
+/// The versions read, in words: "1, 2, ..., 14 or 15" (from [`READ_VERSIONS`],
 /// so a refusal's text follows the list).
 #[must_use]
 pub fn read_versions_words() -> String {
@@ -480,7 +505,29 @@ fn belted(d: &Json) -> bool {
     cords || any_node(d, |n| given(n, "teeth"))
 }
 
-/// The version a document is written as (rungs E.3 to AB.2): the newest
+/// Whether the document `d` has a joint of more than one coordinate (rung
+/// AC.2): a body of kind `ball`, `cylindrical` or `universal`, or giving
+/// `point`, `axis_a` or `axis_b` (not null; refused on any other kind,
+/// after the version is chosen); a drive giving `on` (not null); or, with
+/// `tendons` given, a body of kind `free` (the particle solver's free body,
+/// in a scene without the section, is written as it was).
+fn jointed(d: &Json, tendons: Option<&Json>) -> bool {
+    fn items(v: Option<&Json>) -> &[Json] {
+        match v {
+            Some(Json::Array(a)) => a,
+            _ => &[],
+        }
+    }
+    let kind = |b: &Json, ks: &[&str]| matches!(b.get("kind"), Some(Json::Str(k)) if ks.contains(&k.as_str()));
+    let bodies = items(d.get("bodies")).iter().any(|b| {
+        kind(b, &["ball", "cylindrical", "universal"])
+            || ["point", "axis_a", "axis_b"].iter().any(|k| given(b, k))
+            || (tendons.is_some() && kind(b, &["free"]))
+    });
+    bodies || items(d.get("drives")).iter().any(|x| given(x, "on"))
+}
+
+/// The version a document is written as (rungs E.3 to AC.2): the newest
 /// whose field the document gives, `tendons` its tendons section when given
 /// and not null.
 fn written_version(d: &Json, tendons: Option<&Json>) -> i64 {
@@ -494,13 +541,16 @@ fn written_version(d: &Json, tendons: Option<&Json>) -> i64 {
     // (rung Y.2: the scenario's `contacts`, given and not null), a law once more (rung Z.2: the
     // tendons section's `laws`, given and not null), a joint's pin once more (rung AA.2: a joint's
     // `pin_radius` or `pin`, given and not null), a belt once more (rung AB.2: a cord's `closed`
-    // or a node's `teeth`, given and not null)
+    // or a node's `teeth`, given and not null), a joint of more than one coordinate once more
+    // (rung AC.2: `jointed`)
     let pin = tendons.is_some_and(pinned);
     let lawed = tendons.is_some_and(|t| given(t, "laws"));
     let contacted = d.get("scenario").is_some_and(|x| given(x, "contacts"));
     let coupled = tendons.is_some_and(|t| given(t, "couplings"));
     let looped = tendons.is_some_and(|t| given(t, "pins") || given(t, "slots"));
-    if belted(d) {
+    if jointed(d, tendons) {
+        BALL_SCENE_VERSION
+    } else if belted(d) {
         BELT_SCENE_VERSION
     } else if pin {
         PIN_SCENE_VERSION

@@ -7553,11 +7553,14 @@ impl Case for GimbalAngles {
 //   (carried by alpha), `R_own = rot(a, alpha) rot(b, beta)`, the axes across each other;
 // - an `angle` drive's `on` names the coordinate it gives, `a` or `b` (AC.0's stop flag S4).
 //
-// Today the reader refuses the body's first field it does not know, before its kind:
-// `bodies[2](Platform).point: expected one of body's fields: name, kind, mesh, material, position,
-// quaternion, mass, com, inertia, density, axis, pitch, hand, parent, samples, grooves,
-// sample_subset, sample_margin, play, joint_point, tilt, wrap, guides, color; found "point": [0,
-// 0, 0], a field the format's body does not have` (exit 65), so its `RED` row names `point`.
+// Until rung AC.2 the reader refused the body's first field it did not know, before its kind
+// (`bodies[2](Platform).point: expected one of body's fields: ...; found "point": [0, 0, 0], a
+// field the format's body does not have`, exit 65), so its `RED` row named `point`.  Since rung
+// AC.2 (1.19.0) the reader reads the universal, its `point`, `axis_a` and `axis_b` and the
+// drives' `on`, and `Model::new` refuses its kind: `bodies[2](Platform).kind: expected a joint the
+// tendon mode steps (slide, hinge, driven, screw or fixed): it reads a universal body, of 2
+// coordinates (a, b), but has no step for them yet; found "universal"` (exit 65), so its row
+// names `universal`.
 
 /// Goal-v1.19.0's item 3 (rung AC.1), "the gimbal's inner body under two
 /// angle tables" on one `universal` joint: `Platform` turns about its
@@ -17740,11 +17743,16 @@ impl Case for WorldReactions {
 //   axes) are proposed beside them and no case here uses them;
 // - their outputs are today's: trajectory.npz's `Q`, `W`, `X`, `V` per body, tendon.npz's cords.
 //
-// Today a body's kind is one of fixed, free, slide, hinge and driven, and the tendon mode takes a
-// tier-1 joint, so `ball` is refused (`bodies[3](Bob).kind: expected a body kind, ...; found
-// "ball"`, exit 65) and so is `free` (`bodies[1](Part).kind: expected a tier-1 joint in the tendon
-// mode: ...; found "free"`); bodies are read before `tendons`, so the ball's `damping` (refused by
-// name too, `tendons.joints[0](Bob).damping`) is not what the reader meets first.
+// Until rung AC.2 a body's kind was one of fixed, free, slide, hinge, driven and screw, and the
+// tendon mode took a tier-1 joint, so `ball` was refused (`bodies[3](Bob).kind: expected a body
+// kind, ...; found "ball"`, exit 65) and so was `free` (`bodies[1](Part).kind: expected a tier-1
+// joint in the tendon mode: ...; found "free"`).  Rung AC.2 (1.19.0) reads the ball with its
+// `point` (required: the scene gives the ball's centre, [0, 0, 0], the spindle's axis, where the
+// proposal above took its `position`) and the tendon mode's free body, which `Model::new` refuses
+// by kind (`...; found "free"`); the ball's `damping` is now what the reader meets first
+// (`tendons.joints[0](Bob).damping: expected one of tendon joint's fields: body, parent, friction,
+// mu, drag, radius, flank_angle, noback, duty_cap, pin_radius, pin; found "damping": 0.01, a field
+// the format's tendon joint does not have`, exit 65), so the conical pendulum's row names it.
 
 /// The conical pendulum as its scene lays it: `Spindle`, driven about the
 /// vertical at a constant rate w by its angle table, carries `Bob`, a
@@ -18159,8 +18167,11 @@ impl Case for FreeDrop {
 
 // rung AC.1 (1.19.0): the dropped part, goal-v1.19.0's item 3's third case, on RED.  The proposal
 // is `free_drop`'s (the section's head): bodies[] = {"name": "Part", "kind": "free", ...}, refused
-// today naming the kind: `bodies[1](Part).kind: expected a tier-1 joint in the tendon mode: slide,
-// hinge, driven or fixed; found "free"` (exit 65).
+// naming the kind: until rung AC.2 by the reader (`bodies[1](Part).kind: expected a tier-1 joint
+// in the tendon mode: slide, hinge, driven or fixed; found "free"`), since by `Model::new`
+// (`bodies[1](Part).kind: expected a joint the tendon mode steps (slide, hinge, driven, screw or
+// fixed): it reads a free body, of 6 coordinates (x, y, z, rx, ry, rz), but has no step for them
+// yet; found "free"`), exit 65 both.
 
 /// The prefix of [`DroppedPart`]'s spin quantity, which
 /// [`Case::step_free_quantity`] knows it by.
@@ -21394,12 +21405,17 @@ const RED: &[(&str, &str, &str)] = &[
     // law's gap and its spells, and took cam_liftoff and ratchet_clicks off, and ran the law's
     // friction row and took law_wedge off).  The belt's three left at rung AB.4 (1.18.0: the
     // step solves a closed cord).  First now: the ball's, a refused case, which
-    // `a_wrong_red_row_fails_by_name` reads there
-    ("conical_pendulum", "a joint of more than one axis", "ball"),
+    // `a_wrong_red_row_fails_by_name` reads there.  Rung AC.2 (1.19.0): the reader reads the
+    // ball, the universal, a drive's `on` and the tendon mode's free body, and `Model::new`
+    // refuses each at its kind by its value (each refusal quoted at its case); the conical
+    // pendulum is refused by the reader still, at its ball's joint `damping` (a field Q.7
+    // proposed, which rung AC.2's pass line does not name)
+    ("conical_pendulum", "a joint of more than one axis", "damping"),
     ("free_drop", "a joint of more than one axis", "free"),
     // rung AC.1 (1.19.0): goal-v1.19.0's gimbal, refused at its universal's first field
-    // (`point`), and its dropped part, refused naming the kind (each refusal quoted at its case)
-    ("gimbal", "a joint of more than one axis", "point"),
+    // (`point`) until rung AC.2 read it, and since refused naming its kind; its dropped part,
+    // refused naming the kind
+    ("gimbal", "a joint of more than one axis", "universal"),
     ("dropped_part", "a joint of more than one axis", "free"),
     ("magnet_latch", "a force law", "tendons.forces"),
     ("damper_terminal", "a force law", "tendons.forces"),
@@ -22448,11 +22464,14 @@ fn the_belt_cases_derive_the_same_moved() {
 /// `reaction_force`, another array and a part of the name, and on the
 /// ball's and the free part's cases each other's kind; and (rung AC.1) the
 /// gimbal's kind, `universal`, which its refusal (at its first field,
-/// `point`) does not name, and on the dropped part another kind.
+/// `point`) did not name, and on the dropped part another kind; and (rung
+/// AC.2) the gimbal's `point`, which the reader reads now (its refusal
+/// names its kind), and the conical pendulum's kind, `ball`, which its
+/// refusal (at its joint's `damping`) does not name.
 #[test]
 #[expect(
     clippy::too_many_lines,
-    reason = "one table of wrong rows, each with the comment that says why it is wrong (rung AC.1 added two)"
+    reason = "one table of wrong rows, each with the comment that says why it is wrong (rung AC.1 added two, AC.2 one)"
 )]
 fn a_wrong_red_row_fails_by_name() {
     let (red, ..) = *RED.first().expect(
@@ -22462,7 +22481,7 @@ fn a_wrong_red_row_fails_by_name() {
         CAPABILITIES.iter().all(|c| !c.contains(" and ")),
         "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
     );
-    let wrong: [((&'static str, &str, &str), &str); 23] = [
+    let wrong: [((&'static str, &str, &str), &str); 24] = [
         // (rung U.4) the coupling's cases left RED, so its first case was the closed loop's; (rung
         // W.3) the closed loop's left RED or wait for an output (RED's rows awaiting an output sit
         // with the joint reactions'), so it is the screw joint's, whose refusal names the kind:
@@ -22475,19 +22494,21 @@ fn a_wrong_red_row_fails_by_name() {
         // (rung Q.4) a refused kind is named by its value: another kind, the key the thread's
         // lead sits under (rung X.2: goal-v1.14.0's `pitch`, on the body), and the bare
         // `kind` are not what the refusal names.  Rung X.3 took the screw's cases off RED, so
-        // the rows are the ball's, refused by its kind's value ("ball") with the kinds the
-        // reader takes listed in its words: another kind there, the screw (which runs now) and
-        // the bare `kind` are not what it names
+        // the rows were the ball's, refused by its kind's value ("ball") with the kinds the
+        // reader takes listed in its words; rung AC.2 moved them to the gimbal, refused by
+        // `Model::new` at its kind's value ("universal") with the kinds the step takes listed in
+        // its words (the ball's refusal is its joint's `damping` now): another kind there, the
+        // screw (which runs) and the bare `kind` are not what it names
         (
-            ("conical_pendulum", "a joint of more than one axis", "hinge"),
+            ("gimbal", "a joint of more than one axis", "hinge"),
             "not 65 naming",
         ),
         (
-            ("conical_pendulum", "a joint of more than one axis", "screw"),
+            ("gimbal", "a joint of more than one axis", "screw"),
             "not 65 naming",
         ),
         (
-            ("conical_pendulum", "a joint of more than one axis", ".kind"),
+            ("gimbal", "a joint of more than one axis", ".kind"),
             "not 65 naming",
         ),
         ((red, "the gears", "tendons.couplings"), "is not one of"),
@@ -22553,10 +22574,16 @@ fn a_wrong_red_row_fails_by_name() {
             ("free_drop", "a joint of more than one axis", "ball"),
             "not 65 naming",
         ),
-        // (rung AC.1) the gimbal is refused at its universal's first field, before its kind: the
-        // kind's value is not what the refusal names; nor is the dropped part's another kind
+        // (rung AC.1) the gimbal was refused at its universal's first field, before its kind; rung
+        // AC.2 reads the field, and its refusal names the kind: the field is not what it names;
+        // nor is the dropped part's another kind; nor (rung AC.2) the conical pendulum's kind,
+        // its refusal being its joint's `damping`'s
         (
-            ("gimbal", "a joint of more than one axis", "universal"),
+            ("gimbal", "a joint of more than one axis", "point"),
+            "not 65 naming",
+        ),
+        (
+            ("conical_pendulum", "a joint of more than one axis", "ball"),
             "not 65 naming",
         ),
         (

@@ -767,7 +767,12 @@ fn coupled_frame(sc: &Scene, name: &str) -> Option<Frame> {
     let joint = match b.kind {
         Kind::Slide => Joint::Slide,
         Kind::Hinge | Kind::Driven => Joint::Hinge,
-        Kind::Fixed | Kind::Free | Kind::Screw => return None,
+        Kind::Fixed
+        | Kind::Free
+        | Kind::Screw
+        | Kind::Ball
+        | Kind::Cylindrical
+        | Kind::Universal => return None,
     };
     Frame::new(joint, b.position, b.quaternion, b.axis, Some(0)).ok()
 }

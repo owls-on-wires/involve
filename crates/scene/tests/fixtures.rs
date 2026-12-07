@@ -271,8 +271,9 @@ fn malformed_documents() {
     // (the version past the newest read: 7 until rung K.2 made 7 the runner's, 8 until rung U.2
     // made 8 the coupling's, 9 until rung W.2 made 9 the loop's, 10 until rung X.2 made 10 the
     // screw's, 11 until rung Y.2 made 11 the contact's, 12 until rung Z.2 made 12 the law's, 13
-    // until rung AA.2 made 13 the joint pin's, 14 until rung AB.2 made 14 the belt's)
-    let past = involve_scene::BELT_SCENE_VERSION + 1;
+    // until rung AA.2 made 13 the joint pin's, 14 until rung AB.2 made 14 the belt's, 15 until rung
+    // AC.2 made 15 the joint of more than one coordinate's)
+    let past = involve_scene::BALL_SCENE_VERSION + 1;
     std::fs::write(&p, format!("{{\"involve_scene\": {past}}}")).unwrap();
     let e = Scene::load(&p).unwrap_err();
     assert_eq!(e.file.as_deref(), Some(p.display().to_string().as_str()));
@@ -380,10 +381,12 @@ fn malformed_bodies() {
         "bodies[1](B).inertia",
         "3x3 inertia",
     );
+    // rung AC.2 (1.19.0): the tendon mode reads a free body (refused here at its kind until then,
+    // "a tier-1 joint in the tendon mode"), with its mass and its inertia, which B does not give
     refused(
         |d| *at(d, &["bodies", "1", "kind"]) = j("\"free\""),
-        "bodies[1](B).kind",
-        "tier-1 joint",
+        "bodies[1](B).inertia",
+        "a free body turns with it",
     );
     refused(
         |d| *at(d, &["drives"]) = j("[{\"body\": \"B\", \"type\": \"servo\"}]"),
@@ -1009,16 +1012,52 @@ fn pinned(s: &Scene) -> bool {
 }
 
 /// The skips of the rungs after X.2 (Y.2's contacts, Z.2's laws, AA.2's
-/// pins, AB.2's belts), each written as its own version and held by its own
-/// walk.
+/// pins, AB.2's belts, AC.2's joints of more than one coordinate), each
+/// written as its own version and held by its own walk.
 fn newer_skipped(s: &Scene, p: &std::path::Path) -> bool {
-    belted_skipped(s, p) || pinned_skipped(s, p) || lawed_skipped(s, p) || contacted_skipped(s, p)
+    since_pin_skipped(s, p) || lawed_skipped(s, p) || contacted_skipped(s, p)
 }
 
-/// The skips of rung AA.2 and after (AA.2's pins, AB.2's belts) in the
-/// walks of the rungs before them, each written as its own version.
+/// The skips of rung AA.2 and after (AA.2's pins, AB.2's belts, AC.2's
+/// joints of more than one coordinate) in the walks of the rungs before
+/// them, each written as its own version.
 fn since_pin_skipped(s: &Scene, p: &std::path::Path) -> bool {
-    belted_skipped(s, p) || pinned_skipped(s, p)
+    jointed_skipped(s, p) || belted_skipped(s, p) || pinned_skipped(s, p)
+}
+
+/// A scene with a joint of more than one coordinate (rung AC.2's kinds and
+/// fields: a `ball`, `cylindrical` or `universal` body, a body's `point`,
+/// `axis_a` or `axis_b`, a drive's `on`, a `free` body beside `tendons`;
+/// rung AC.1's cases, and Q.7's `conical_pendulum` and `free_drop`, the
+/// first committed in them).
+fn jointed(s: &Scene) -> bool {
+    use involve_scene::Kind;
+    s.bodies.iter().any(|b| {
+        matches!(b.kind, Kind::Ball | Kind::Cylindrical | Kind::Universal)
+            || (b.kind == Kind::Free && s.tendons.is_some())
+            || b.point.is_some()
+            || b.axis_a.is_some()
+            || b.axis_b.is_some()
+    }) || s.drives.iter().any(|d| d.on.is_some())
+}
+
+/// Rung AC.2's skip in the walks of the rungs before it, as
+/// [`belted_skipped`] is rung AB.2's: a scene with a joint of more than one
+/// coordinate is written as that version (its own walk,
+/// `joints_leave_every_scene_before_them_byte_identical`, holds the rest).
+/// Until rung AC.2 the reader refused such a scene, and each walk skipped it
+/// at its parse; this skip keeps the walks over the same scenes.
+fn jointed_skipped(s: &Scene, p: &std::path::Path) -> bool {
+    if !jointed(s) {
+        return false;
+    }
+    assert_eq!(
+        j(&s.to_json()).get("involve_scene"),
+        Some(&Json::Int(involve_scene::BALL_SCENE_VERSION)),
+        "{}: a scene with a joint of more than one coordinate written as its version",
+        p.display()
+    );
+    true
 }
 
 /// A scene with a belt (rung AB.2's fields: a cord's `closed` or a node's
@@ -1499,7 +1538,7 @@ fn a_size_or_a_colour_raises_the_version_written() {
     assert!(
         READ_VERSIONS
             .iter()
-            .all(|v| *v <= involve_scene::BELT_SCENE_VERSION)
+            .all(|v| *v <= involve_scene::BALL_SCENE_VERSION)
     );
     let version = |doc: &Json| {
         let s = read_valid(doc).unwrap();
@@ -1961,8 +2000,9 @@ fn a_twist_raises_the_version_written() {
     // refused by its number, naming the versions read
     // (past the newest read: the coupling's since rung U.2, the loop's since rung W.2, the screw's
     // since rung X.2, the contact's since rung Y.2, the law's since rung Z.2, the joint pin's since
-    // rung AA.2, the belt's since rung AB.2)
-    let past = involve_scene::BELT_SCENE_VERSION + 1;
+    // rung AA.2, the belt's since rung AB.2, the joint of more than one coordinate's since rung
+    // AC.2)
+    let past = involve_scene::BALL_SCENE_VERSION + 1;
     let mut next = d.clone();
     *at(&mut next, &["involve_scene"]) = Json::Int(past);
     let err = read_valid(&next).unwrap_err().to_string();
@@ -2123,10 +2163,11 @@ fn a_runner_raises_the_version_written() {
     // rung W.2 the loop's after that)
     assert!(READ_VERSIONS.contains(&RUNNER_SCENE_VERSION));
     // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
-    // rung AB.2)
+    // rung AB.2, the joint of more than one
+    // coordinate's since rung AC.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BELT_SCENE_VERSION)
+        Some(&involve_scene::BALL_SCENE_VERSION)
     );
     let cables = |d: &Json| d.get("tendons").and_then(|t| t.get("cables")).cloned();
     let written = |doc: &Json| {
@@ -2355,10 +2396,11 @@ fn a_coupling_raises_the_version_written() {
     // the newest read until rung W.2 added the loop's, the one after it (and rung X.2 the
     // screw's after that)
     // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
-    // rung AB.2)
+    // rung AB.2, the joint of more than one
+    // coordinate's since rung AC.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BELT_SCENE_VERSION)
+        Some(&involve_scene::BALL_SCENE_VERSION)
     );
     let couplings = |d: &Json| d.get("tendons").and_then(|t| t.get("couplings")).cloned();
     let written = |doc: &Json| {
@@ -2632,10 +2674,11 @@ fn a_loop_raises_the_version_written() {
     // contact's after that)
     assert!(READ_VERSIONS.contains(&(LOOP_SCENE_VERSION + 1)));
     // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
-    // rung AB.2)
+    // rung AB.2, the joint of more than one
+    // coordinate's since rung AC.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BELT_SCENE_VERSION)
+        Some(&involve_scene::BALL_SCENE_VERSION)
     );
     let loops = |d: &Json| {
         let t = d.get("tendons");
@@ -2953,10 +2996,11 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
     // the newest read until rung Y.2 added the contact's, the one after it
     assert!(READ_VERSIONS.contains(&SCREW_SCENE_VERSION));
     // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
-    // rung AB.2)
+    // rung AB.2, the joint of more than one
+    // coordinate's since rung AC.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BELT_SCENE_VERSION)
+        Some(&involve_scene::BALL_SCENE_VERSION)
     );
     let parts = |d: &Json| {
         (
@@ -3240,10 +3284,11 @@ fn a_contact_raises_the_version_written() {
     use involve_scene::{CONTACT_SCENE_VERSION, READ_VERSIONS, SCREW_SCENE_VERSION};
     assert_eq!(CONTACT_SCENE_VERSION, SCREW_SCENE_VERSION + 1);
     // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
-    // rung AB.2)
+    // rung AB.2, the joint of more than one
+    // coordinate's since rung AC.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BELT_SCENE_VERSION)
+        Some(&involve_scene::BALL_SCENE_VERSION)
     );
     let contacts = |d: &Json| d.get("scenario").and_then(|x| x.get("contacts")).cloned();
     let written = |doc: &Json, name: &str| {
@@ -3519,10 +3564,11 @@ fn a_law_raises_the_version_written() {
     use involve_scene::tendons::{LawInterp, LawSense};
     use involve_scene::{CONTACT_SCENE_VERSION, LAW_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(LAW_SCENE_VERSION, CONTACT_SCENE_VERSION + 1);
-    // (the newest read the joint pin's since rung AA.2, the belt's since rung AB.2)
+    // (the newest read the joint pin's since rung AA.2, the belt's since rung AB.2, the joint of more than one
+    // coordinate's since rung AC.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BELT_SCENE_VERSION)
+        Some(&involve_scene::BALL_SCENE_VERSION)
     );
     let laws = |d: &Json| d.get("tendons").and_then(|x| x.get("laws")).cloned();
     let written = |doc: &Json, name: &str| {
@@ -3821,10 +3867,11 @@ fn a_joint_pin_raises_the_version_written() {
     use involve_scene::tendons::JointPin;
     use involve_scene::{LAW_SCENE_VERSION, PIN_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(PIN_SCENE_VERSION, LAW_SCENE_VERSION + 1);
-    // (the newest read the belt's since rung AB.2)
+    // (the newest read the belt's since rung AB.2, the joint of more than one coordinate's since
+    // rung AC.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BELT_SCENE_VERSION)
+        Some(&involve_scene::BALL_SCENE_VERSION)
     );
     let joints = |d: &Json| d.get("tendons").and_then(|x| x.get("joints")).cloned();
     let written = |doc: &Json, name: &str| {
@@ -3970,7 +4017,7 @@ fn pins_leave_every_scene_before_them_byte_identical() {
             continue;
         };
         // rung AB.2's belts, written as the belt's version and held by their own walk
-        if belted_skipped(&s, &p) {
+        if jointed_skipped(&s, &p) || belted_skipped(&s, &p) {
             continue;
         }
         let written = s.to_json();
@@ -4135,7 +4182,11 @@ fn belted_examples() -> Vec<String> {
 fn a_belt_raises_the_version_written() {
     use involve_scene::{BELT_SCENE_VERSION, PIN_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(BELT_SCENE_VERSION, PIN_SCENE_VERSION + 1);
-    assert_eq!(READ_VERSIONS.iter().max(), Some(&BELT_SCENE_VERSION));
+    // (the newest read the joint of more than one coordinate's since rung AC.2)
+    assert_eq!(
+        READ_VERSIONS.iter().max(),
+        Some(&involve_scene::BALL_SCENE_VERSION)
+    );
     let cables = |d: &Json| d.get("tendons").and_then(|x| x.get("cables")).cloned();
     let written = |doc: &Json, name: &str| {
         let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -4261,7 +4312,14 @@ fn a_belt_raises_the_version_written() {
 /// read.  Rung AB.4 (1.18.0): the belt's three left `RED` (the step solves
 /// a closed cord), so none is left here, and the walk takes them as it
 /// takes every live case.
-const RED_READ: [&str; 0] = [];
+///
+/// Rung AC.2 (1.19.0): the reader takes three cases of the joints of more
+/// than one coordinate (Q.7's `free_drop`, AC.1's `gimbal` and
+/// `dropped_part`), which `Model::new` refuses at their `kind` until the
+/// step has their coordinates.  Q.7's `conical_pendulum` is still refused
+/// by the reader, at its ball's `tendons.joints[]` entry's `damping` (a
+/// field Q.7 proposed and rung AC.2's pass line does not name).
+const RED_READ: [&str; 3] = ["dropped_part", "free_drop", "gimbal"];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by
@@ -4329,6 +4387,12 @@ fn belts_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
+        // rung AC.2: a scene with a joint of more than one coordinate is written as its version,
+        // held by its own walk (the reader refused each until then, and this walk skipped it at
+        // its parse)
+        if jointed_skipped(&s, &p) {
+            continue;
+        }
         let written = s.to_json();
         if belted(&s) {
             assert_eq!(
@@ -4382,6 +4446,244 @@ fn belts_leave_every_scene_before_them_byte_identical() {
     want.extend(belted_examples());
     want.sort();
     assert_eq!(with, want, "the scenes with a belt");
+    assert!(
+        own >= 58 && n > own,
+        "{n} scenes, {own} in the written form"
+    );
+}
+
+/// The version 1.18.0 wrote a scene as: the belt's with a belt, else
+/// [`version_before_belts`] (rung AC.2: the chain
+/// `belts_leave_every_scene_before_them_byte_identical` ends in, with the
+/// belt's at its head).
+fn version_before_joints(s: &Scene) -> i64 {
+    if belted(s) {
+        involve_scene::BELT_SCENE_VERSION
+    } else {
+        version_before_belts(s)
+    }
+}
+
+/// The ladder folders whose `scene.json` has a joint of more than one
+/// coordinate (rung AC.2's kinds and fields), read from the folders, not
+/// typed: the ones that read.
+fn joint_cases() -> Vec<String> {
+    let root = involve_testkit::repo_root().join("tests/ladders");
+    let mut out: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            Scene::load(e.path().join("scene.json"))
+                .ok()
+                .is_some_and(|s| jointed(&s))
+        })
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .collect();
+    out.sort();
+    out
+}
+
+/// Rung AC.2 raised the version with its kinds and fields, as rungs E.3 to
+/// AB.2 did: a scene with a ball, a cylindrical joint, a universal, a body's
+/// `point`, `axis_a` or `axis_b`, a drive's `on`, or a free body beside
+/// `tendons` (rung AC.1's two cases and Q.7's `free_drop`, which state 3, and
+/// Q.7's `conical_pendulum` without its joint's `damping`) is written as
+/// `BALL_SCENE_VERSION`, the one after `BELT_SCENE_VERSION`, whatever
+/// version it states, and reads back as itself, its bodies and drives as
+/// written key for key and typed as written; the particle solver's free body,
+/// in a scene without `tendons`, is written as it was.
+#[test]
+fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
+    use involve_scene::{BALL_SCENE_VERSION, BELT_SCENE_VERSION, Kind, READ_VERSIONS};
+    assert_eq!(BALL_SCENE_VERSION, BELT_SCENE_VERSION + 1);
+    assert_eq!(READ_VERSIONS.iter().max(), Some(&BALL_SCENE_VERSION));
+    let written = |doc: &Json, name: &str| {
+        let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let w = s.to_json();
+        let again = Scene::parse(&w, None).unwrap();
+        assert_eq!(again.to_json(), w, "{name}: a fixed point");
+        assert_eq!(again.bodies, s.bodies, "{name}");
+        assert_eq!(again.drives, s.drives, "{name}");
+        match j(&w).get("involve_scene") {
+            Some(Json::Int(v)) => *v,
+            x => panic!("{x:?}"),
+        }
+    };
+    let cases = joint_cases();
+    assert_eq!(
+        cases,
+        ["dropped_part", "free_drop", "gimbal"],
+        "rung AC.1's two cases and Q.7's free_drop"
+    );
+    // the conical pendulum without its ball's joint `damping` (a field the format does not have)
+    let pendulum = || {
+        let mut d = ladder_doc("conical_pendulum");
+        remove(&mut d, &["tendons", "joints"]);
+        d
+    };
+    let list = |d: &Json, k: &str| d.get(k).cloned();
+    for name in cases.iter().map(String::as_str).chain(["conical_pendulum"]) {
+        let d = if name == "conical_pendulum" {
+            pendulum()
+        } else {
+            ladder_doc(name)
+        };
+        for v in READ_VERSIONS {
+            let mut e = d.clone();
+            *at(&mut e, &["involve_scene"]) = Json::Int(v);
+            assert_eq!(written(&e, name), BALL_SCENE_VERSION, "{name}, stated {v}");
+        }
+        let s = read_valid(&d).unwrap();
+        let w = j(&s.to_json());
+        // the new fields as written (the bodies' and drives' other fields are the dataclasses',
+        // filled with their defaults)
+        for (k, keys) in [
+            ("bodies", ["kind", "point", "axis_a", "axis_b"].as_slice()),
+            ("drives", ["on"].as_slice()),
+        ] {
+            let pick = |x: &Json| -> Vec<Option<Json>> {
+                match x {
+                    Json::Array(a) => a
+                        .iter()
+                        .flat_map(|i| keys.iter().map(|k| i.get(k).cloned()))
+                        .collect(),
+                    _ => Vec::new(),
+                }
+            };
+            // (a list left out is written empty)
+            assert_eq!(
+                list(&w, k).as_ref().map_or_else(Vec::new, pick),
+                list(&d, k).as_ref().map_or_else(Vec::new, pick),
+                "{name}: its {k}' {keys:?} as written"
+            );
+        }
+    }
+    // typed as written: the gimbal's universal and its two drives, the pendulum's ball
+    let s = read_valid(&ladder_doc("gimbal")).unwrap();
+    let cross = s.body("Platform").unwrap();
+    assert_eq!(
+        (cross.kind, cross.point, cross.axis_a, cross.axis_b),
+        (
+            Kind::Universal,
+            Some([0.0; 3]),
+            Some([0.0, 0.0, 1.0]),
+            Some([1.0, 0.0, 0.0])
+        )
+    );
+    let on: Vec<Option<&str>> = s.drives.iter().map(|d| d.on.as_deref()).collect();
+    assert_eq!(on, [Some("a"), Some("b")]);
+    let s = read_valid(&pendulum()).unwrap();
+    let bob = s.body("Bob").unwrap();
+    assert_eq!(
+        (bob.kind, bob.point, bob.axis),
+        (Kind::Ball, Some([0.0; 3]), None)
+    );
+    // the particle solver's free body, with no tendons section: the version of before, none of
+    // the new fields written
+    let mut particle = ladder_doc("free_drop");
+    if let Json::Object(kv) = &mut particle {
+        kv.retain(|(k, _)| k != "tendons");
+    }
+    *at(&mut particle, &["solver", "mode"]) = j("\"dynamic\"");
+    let s = read_valid(&particle).unwrap();
+    assert!(!jointed(&s));
+    let w = s.to_json();
+    assert_eq!(
+        j(&w).get("involve_scene"),
+        Some(&Json::Int(involve_scene::SCENE_VERSION))
+    );
+    for k in ["\"point\"", "\"axis_a\"", "\"axis_b\"", "\"on\""] {
+        assert!(!w.contains(k), "{k}: {w}");
+    }
+}
+
+/// Rung AC.2's kinds and fields leave every scene before them as it was
+/// (ground rule 2): every smoke, golden, ladder and docs scene, and in the
+/// full tier every scene of the reference set, that has no joint of more
+/// than one coordinate is written as a fixed point with none of its fields,
+/// and as the version 1.18.0 wrote it ([`version_before_joints`]); each one
+/// whose file is Involve's written form (the golden runs, the smoke subset)
+/// is written back to its own bytes.  The scenes with one are the ladder's
+/// three that read ([`joint_cases`]), written as their version and read
+/// back from it as a fixed point.  The digest of every written form without
+/// one is printed (AC.2's report); every earlier walk's, which now skips
+/// the three ([`jointed_skipped`]), is the same as at rung AC.2's parent,
+/// where the reader refused them and the walks skipped them at their parse.
+#[test]
+fn joints_leave_every_scene_before_them_byte_identical() {
+    let root = involve_testkit::repo_root();
+    let mut dirs = vec![
+        root.join("tests/golden"),
+        root.join("tests/smoke"),
+        root.join("tests/ladders"),
+        root.join("docs/examples"),
+    ];
+    if let Some(r) = involve_testkit::reference("every reference scene written as before") {
+        dirs.push(r);
+    }
+    let (mut n, mut own) = (0, 0);
+    let mut with = Vec::new();
+    let mut all = involve_testkit::Sha256::default();
+    for p in dirs.iter().flat_map(|d| scenes_under(d)) {
+        let text = std::fs::read_to_string(&p).unwrap();
+        let Ok(doc) = json::loads(&text) else {
+            continue;
+        };
+        if !matches!(doc.get("bodies"), Some(Json::Array(_))) {
+            continue;
+        }
+        let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
+            continue;
+        };
+        let written = s.to_json();
+        if jointed(&s) {
+            assert_eq!(
+                j(&written).get("involve_scene"),
+                Some(&Json::Int(involve_scene::BALL_SCENE_VERSION)),
+                "{}",
+                p.display()
+            );
+            let again = Scene::parse(&written, None).unwrap();
+            assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+            with.push(case_of(&p));
+            continue;
+        }
+        let again = Scene::parse(&written, None).unwrap();
+        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert!(!jointed(&again), "{}: written with a joint", p.display());
+        for k in ["\"axis_a\"", "\"axis_b\"", "\"on\""] {
+            assert!(!written.contains(k), "{}: {k}", p.display());
+        }
+        assert_eq!(
+            j(&written).get("involve_scene"),
+            Some(&Json::Int(version_before_joints(&s))),
+            "{}: the version 1.18.0 wrote",
+            p.display()
+        );
+        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+            assert_eq!(written, text, "{}: read and written", p.display());
+            own += 1;
+        }
+        all.update(
+            p.strip_prefix(&root)
+                .unwrap_or(&p)
+                .to_string_lossy()
+                .as_bytes(),
+        );
+        all.update(written.as_bytes());
+        n += 1;
+    }
+    println!(
+        "{n} scenes without a joint of more than one coordinate written as 1.18.0 wrote them, \
+         {own} of them to their own bytes; the written forms' digest {}",
+        all.hex()
+    );
+    with.sort();
+    assert_eq!(
+        with,
+        joint_cases(),
+        "the scenes with a joint of more than one coordinate"
+    );
     assert!(
         own >= 58 && n > own,
         "{n} scenes, {own} in the written form"
