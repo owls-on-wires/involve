@@ -796,7 +796,12 @@ route closes (the scene's `closed: true`): its last node joins its first,
 so it has no end, and every node is a pulley (a `wrap`) or a `via`. It is
 laid as any cord is, round each pulley on its arc and straight between,
 with one more span, from its last node back to its first: the line has no
-end knot, and its first and last points are the same point. A pulley the
+end knot, and its first and last points are the same point. Every node,
+the first included, is drawn as a cable's inner node is. A pulley the
+belt has come off (its `route_unwrap`) is passed over by a straight line,
+and the pointer there states the model's longer length. A via with a
+bend radius is rounded. A belt that has come off every pulley is drawn
+through its points. A pulley the
 scene marks `teeth: true` (a timing belt's, on which the belt does not
 slip) is drawn with its teeth as solid ridges across its face
 (`TOOTH_GENERATORS` of them in `ui/src/glyphs.ts`, a sign that it is

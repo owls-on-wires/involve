@@ -472,12 +472,21 @@ comes on a parameter of its own, `/api/turns?reactions=1`
 The closed cord (1.18.0, a belt) is a cord, not a new element: its peer
 is the cable, and it takes every surface the cable has through the
 cable's own code. `ui/src/rope.ts` lays it as the cable is laid, through
-its nodes and then back to node 0 (the closing span, named by its two
-nodes), starting at node 0's out-tangent so that node 0's arc is drawn
-whole and the line's first and last points are one. It has no end knot,
+its nodes and round to where it started (the closing span, named by its
+two nodes), so that every node, node 0 included, is an inner node: a
+pulley that has come off is passed over by a straight line with the
+model's length stated, as a cable's inner pulley is, and a via with a
+bend radius is rounded. The lay starts at the first node drawn with no
+help from its neighbours (a pulley on its arc, or a via with no fillet).
+That node is drawn whole, and the line's first and last points are one.
+Where every node is a filleted via, it starts at the first via's fillet
+and draws that fillet last. A belt whose every pulley has come off has no
+node to lay from, and is drawn through its points. It has no end knot,
 because it has no `end` node. Where the open cord's code assumed an end
 it was widened, not forked: `eventmark.ts` takes the closing segment
-(`MarkNames.closed`), and the summary's `closed` (rung AB.6) is the only
+(`MarkNames.closed`) and marks a line past a pulley that has come off
+by the segments on both sides of it, the closing one included
+(`markedSegments`); the summary's `closed` (rung AB.6) is the only
 new field the app reads. It skips one of the cable's surfaces and adds
 two. Skipped: the belt's slip over a pulley (`tendon.npz`'s `slide`
 column, AB's ruling 8 (a)) is not plotted, as a cable's slide is not
