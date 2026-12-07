@@ -613,6 +613,15 @@ impl PointRates for crate::chain::Kin<'_> {
 /// (None: start from the centres).  Where the iteration starts changes
 /// nothing but the last bits: it stops when no tangent point moves by
 /// `TANGENT_TOL` in a pass, or after `TANGENT_MAX` passes.
+///
+/// A closed route (rung AB.4, 1.18.0: a belt) is laid by
+/// [`closed_cable_geometry`], to which this hands it: a route whose first
+/// node is a `via` or a `wrap`.  An open route's first node is always an
+/// `end` or a `drum` (the scene reader refuses anything else there, and a
+/// `via` or a `wrap` first only on a closed cord), so no open route takes
+/// that branch and its arithmetic is as it was; the solver, the viewer's lay
+/// and the design check's stroke, which call this on every cord of a model,
+/// each lay a belt as a belt, none indexing a node before node 0.
 #[must_use]
 #[expect(
     clippy::many_single_char_names,
@@ -637,6 +646,12 @@ pub fn cable_geometry<J: PointRates + ?Sized>(
     refs: Option<&[Option<Branch>]>,
     warm: Option<&[Option<(V3, V3)>]>,
 ) -> CableGeometry {
+    if nodes
+        .first()
+        .is_some_and(|n| matches!(n.geom, NodeGeom::Via { .. } | NodeGeom::Wrap { .. }))
+    {
+        return closed_cable_geometry(nodes, frames, poses, nq, refs, warm);
+    }
     let init = refs.is_none();
     let kk = nodes.len() - 1; // K, the number of segments
     let mut w: Vec<NodeWorld> = Vec::with_capacity(nodes.len());
