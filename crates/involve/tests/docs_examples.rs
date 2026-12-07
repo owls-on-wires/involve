@@ -3528,14 +3528,34 @@ fn the_arms_pin_loads_friction_and_hold_are_derived_from_its_scene() {
         mu * r * md / ia
     };
     let (g_u, g_f) = (gain("Upper", mu_u, r_u), gain("Fore", mu_f, r_f));
-    assert!(g_u < 0.5 && g_f < 0.5, "under solver.pin_lag_gain");
-    // 6. the undersized pin: the check's limit and its adjustment
+    // the limits the binary states, read rather than quoted (AA.8 attempt 1's verify, note 4)
+    let limits = {
+        let o = Command::new(BIN)
+            .args(["limits", "--json"])
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(0), "involve limits --json");
+        loads(std::str::from_utf8(&o.stdout).unwrap()).unwrap()
+    };
+    let limit = |path: &[&str]| {
+        let mut p = path.to_vec();
+        p.push("value");
+        at(&limits, &p).as_f64().unwrap()
+    };
+    let lag = limit(&["solver", "pin_lag_gain"]);
+    let share = limit(&["design", "pin_load_share"]);
+    assert!(g_u < lag && g_f < lag, "under solver.pin_lag_gain {lag}");
+    // 6. the undersized pin: the check's limit and its adjustment, read from the variant
     let v = at(&claims, &["variants", "0", "replace"]);
-    assert_eq!(
-        at(v, &["1"]).as_str(),
-        Some("\"break_load\": 5, \"safety_factor\": 2")
-    );
-    let (bl, sf) = (5.0, 2.0);
+    let with = at(v, &["1"]).as_str().unwrap();
+    let field = |key: &str| -> f64 {
+        let tail = &with[with.find(&format!("\"{key}\": ")).unwrap() + key.len() + 4..];
+        tail[..tail.find(',').unwrap_or(tail.len())]
+            .trim()
+            .parse()
+            .unwrap()
+    };
+    let (bl, sf) = (field("break_load"), field("safety_factor"));
     assert!(bl / sf < w_f, "the variant's pin is under its load");
     let clear = w_f * sf;
     let missing = [
@@ -3556,8 +3576,8 @@ fn the_arms_pin_loads_friction_and_hold_are_derived_from_its_scene() {
         format!("mu r_f (m_f + m_l) g = {band:.7} N m"),
         format!("= {wide:.7} rad of it"),
         format!("The shoulder's stall torque, {:.2} N m", u_u * ts_u),
-        format!("over {w_f:.3} x 2 = {clear:.4} N"),
-        format!("over {:.4} N to clear", clear * 2.0),
+        format!("over {w_f:.3} x {sf} = {clear:.4} N"),
+        format!("over {:.4} N to clear", clear / share),
     ]
     .into_iter()
     .filter(|said| !readme.contains(&flat(said)))
