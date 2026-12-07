@@ -311,3 +311,25 @@ Z.5,12.4,ce890b4f
 Z.6,13.4,2da99cfd
 Z.7,11.7,eb169dca
 Z.8,11.4,f3cbb42d
+# The AA rows (rung AA.9, 1.17.0): Q.8's method, the ladders target alone,
+# `cargo test -j 8 -p involve --test ladders` (its binary built first by
+# `--no-run`, the run alone timed, through nix-shell) on each rung's last
+# commit's tree by git archive, each with a fresh target folder (on the
+# disk, under the session's temporary folder), all nine built first and
+# then timed one after another at AA.9 in one configuration, where
+# 1.16.0's tag took 12.0 s (Z.8's row said 11.4). AA.0 wrote no product
+# commit (a derivation), so it has no row. Every row exits 0; the times
+# are the second of two passes, the first's run identical (its "finished
+# in" 9.54 to 10.85 s). The batch's four cases run from AA.3 and AA.4
+# (chain_reactions, world_reactions, chain_pendulum, pin_friction) and
+# 19-arm joins the docs examples' energy walk (AA.8), and the time hardly
+# moves: the target is still the walk's. The suite's own "finished in"
+# ran 9.58 s (AA.2) to 10.75 (AA.7), 1.16.0's 10.35.
+AA.1,12.0,5f99b08d
+AA.2,11.4,78cc355c
+AA.3,11.3,cdaa9219
+AA.4,12.2,31a37449
+AA.5,11.8,4fa3a698
+AA.6,11.9,71fc2627
+AA.7,12.4,206cb44f
+AA.8,12.2,2069f9b4
