@@ -191,8 +191,9 @@ turned it green:
 
 - **chain_reactions** (Static, off `RED` at AA.3): a two-link chain at
   rest, the reactions at each hinge against its statics: R1 = 0.4905 N
-  (read 0.49050002376), R2 = 0.24525 N (0.24525002722), the moments T1 =
-  0.73575 N m and T2 = 0.24525 N m, each within 1.603e-6.
+  (read 0.49050002376), R2 = 0.24525 N (0.24525002722), and the cords'
+  tensions that hold it, the elbow cord's T1 = 0.73575 N (0.73575000515)
+  and the tip cord's T2 = 0.24525 N (0.24524999570), each within 1.603e-6.
 - **world_reactions** (Static, off `RED` at AA.3, the third case the
   plan allowed): a hinge on a stay, a slide and a fixed bracket on the
   world against their force balance: the Lever's 0.98128139515 N up and
