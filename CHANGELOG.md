@@ -58,10 +58,318 @@ version name (v1.3, say) is not always its release (1.2.1):
 | X | the screw and the joint spring | 1.14.0 | the 1.14.0 section |
 | Y | contact | 1.15.0 | the 1.15.0 section |
 | Z | laws between joints | 1.16.0 | the 1.16.0 section |
+| AA | joint reactions | 1.17.0 | the 1.17.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.17.0 - joint reactions (tag `involve-v1.17.0`, 2026-12-06)
+
+The batch "joint reactions" (rungs AA.0-AA.9), a capability entered by
+its ladder. In a maker's words: **what each pin carries, and whether it
+will hold; friction on a joint in an arm.** A printed pin breaks before
+anything else in a printed mechanism, and until this release Involve did
+not say what a pin carries. The step knew every generalised force; the
+reaction at each joint, the force and moment its parent (or the world)
+exerts on the body through it, is one recursion away, from the leaves of
+each chain inward. With it two things follow: the design check holds a
+pin's load against what it can take (`pin_load`), and friction on a
+joint inside a chain, refused until now because the normal force on a
+chained joint was not known, takes that normal force from the reaction.
+An arm with a stiff elbow, the second scene a maker writes, runs.
+
+What did not move: no golden byte (below), and a scene with neither a
+chain nor a pin reaches none of the new code: it is read, written and
+run as 1.16.0 did (`pins_leave_every_scene_before_them_byte_identical`:
+149 scenes without a joint's pin written as 1.16.0 wrote them, the
+written forms' digest 1eed895b the same at the rung's parent, and every
+earlier walk's digest the same), its `tendon.npz` keeps every byte (the
+arrays are written only for a run with a chain or a pin, ruling 5 (a)),
+and every viewer answer without the new parameter is the old one (the
+150 frozen responses hold, `every_v_response` at AA.6). No dependency
+was added or moved (the two lock files differ from 1.16.0's by the
+workspace's own crates' version alone), and `tests/budgets.toml` did
+not move.
+
+### The derivation first (rung AA.0)
+
+Before any code, the recursion, the lag and the three cases were derived
+and the cases given closed forms from their scenes' numbers, checked by
+a one-coordinate probe kept with the rung's record outside the
+repository. The reaction is the standard recursive Newton-Euler
+backward pass: a body's force and moment at its joint are what moves it
+(its mass times its centre's acceleration, its angular momentum's rate)
+less what else acts on it (gravity, loads, cords' spans, springs, stops,
+pins and slots, contacts), plus its children's reactions, summed from
+the leaves inward, the moment taken about each joint's point. Borrowed:
+the backward pass and the projection `S_i^T w_i = tau_i` (the reaction
+along a joint's free direction is its generalised force), as a check.
+Different: there is no forward pass, because the accelerations are read
+from backward Euler's own momentum differences, `(p1 - p0) / h` and
+`(L1 - L0) / h` with the lever arms at the step's end (what
+`chain_inertia` already forms), so no second derivative the step does
+not have is taken (the stop condition on that is not met); the frame is
+the world's at the step's end; the forces are the step's resolved point
+forces. The identity is exact to `newton_tol` for a chained coordinate
+(Kane's row) and, for a coordinate in no chain, within `newton_tol +
+m r_perp^2 |w0| (1 - cos(h w1)) / h`, a first-order term along the free
+axis only.
+
+The friction's normal force from the last accepted step's reaction is
+`THRUST_LAG`'s pattern (1.6.0's thrust bearing, the bound set at the lay
+and at each commit, no Jacobian column), extended to the full reaction
+with the chain beyond and its inertia, and to a radial term on
+`pin_radius`. Its error is first order, `|N_{n+1} - N*| <= (3/2) h mu
+r_p max|dR_perp/dt|` (plus the thrust's share), and its stability gain
+`mu r_p M d / I_a` (M the mass the joint carries, d its centre's
+distance from the axis, I_a its inertia about the axis); the probe gave
+the pendulum's lagged drop -1.146e-9 rad off the in-step one at h =
+5e-4 s, against the method's own error of 7.40e-4.
+
+The owner's rulings of the planning session: after `involve-v1.16.0` was
+tagged (1 (a)); the last accepted step's reaction in the friction bound,
+kept if the pendulum's order ratios stay within `ORDER_BAND` with no
+added halvings, else solved within the step (2 (a)); `pin.break_load`
+and `pin.safety_factor` mirroring the cords', the WARN share 0.5 as
+`design.pin_load_share` (3 (a)); one `pin` object `{radius, material,
+break_load, safety_factor}` (4 (a)); the reaction arrays written only for
+a run whose scene has a chained body or a pin (5 (a)); a world hinge
+that declares a pin gets the radial term (6 (a)); the body's hover names
+its joint's reaction (7 (a)); no `pin_overload` event this batch (8
+(a)); the balanced rotor as a fallback Convergence case, not needed (9
+(a)).
+
+### The format (rung AA.2)
+
+`tendons.joints[]` gains `pin_radius` (a hinge's, the radius its
+friction acts at against the pin's radial load) and `pin` (`radius`,
+`material`, `break_load`, `safety_factor`; a hinge's or a slide's), what
+the design check holds the joint's load to; a hinge's friction radius is
+`pin_radius`, else `pin.radius`. A scene with either is written as
+version 13 (`PIN_SCENE_VERSION`); every earlier scene is read and written
+byte-identical. Refused by name, each at its field: a radius at or below
+0 or out of `RADIUS`, a `break_load` at or below 0 or past `BREAK_LOAD`,
+a `safety_factor` below 1 or past `SAFETY_FACTOR`, a pin on a body with
+no joint (fixed, free) or on a screw, a `pin_radius` on a body not a
+hinge, the two radii unequal, an unlisted field of the pin. The
+`scene_json` fuzz corpus is seeded with the pinned arm and the chained
+pendulum and 26 refusals; `STABILITY.md` names each.
+
+### The reactions and the friction in chains (rungs AA.3 and AA.4)
+
+After each accepted step, `crates/tendon/src/solver/reaction.rs` takes
+each chain's reactions from its leaves inward as derived, the moment
+about each joint's point; at the lay, the statics. They are computed
+only on a model with a chain or a pin (`Model::reacting`), and
+`Solver::reaction_omits` names what acts across a joint without a
+resolved point force (a coupling, a law, a runner, a twisted segment's
+torque, a friction against a body not the parent): its part across the
+joint is in no reaction, and the run says so in `meta.reaction_omits`.
+
+A `mu` on a chained joint, and on a world hinge at a pin radius (ruling
+6 (a)), now reads the joint's reaction of the last accepted step
+(ruling 2 (a)): a hinge's bound is `drag + mu (pin_radius |R_radial| +
+radius |R_axial|)`, a slide's `drag + mu |R_perp|`, in the box row the
+world joints' friction already has, with no column for the normal
+force's own derivative. Its work is booked in the energy record's
+`slide`. AA.4's decision rule kept the lag: on the product, the lagged
+and the in-step bound (a test-only switch that re-solves the step at its
+own end's reaction) differ by 1.146e-9 rad of the method's 7.406e-4 at
+h, 1.5e-6 of it, the order ratios equal to four decimals, and no halving
+or rescue added (3000, 6000 and 12000 steps at h, h/2 and h/4, 0 halved,
+with and without the friction); `the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps`
+holds it under a thousandth. `PIN_LAG_GAIN` (0.5, `involve limits`'
+`solver.pin_lag_gain`) bounds the lag's feedback: the lag's error grows
+by `1 / (1 - g)`, at most 2. "Parents and chains" in `docs/model.md`
+lost its refusal paragraph.
+
+### The ladder cases (rungs AA.1, AA.3 and AA.4)
+
+Written red at AA.1 on `RED`, each taken off it in the commit that
+turned it green:
+
+- **chain_reactions** (Static, off `RED` at AA.3): a two-link chain at
+  rest, the reactions at each hinge against its statics: R1 = 0.4905 N
+  (read 0.49050002376), R2 = 0.24525 N (0.24525002722), the moments T1 =
+  0.73575 N m and T2 = 0.24525 N m, each within 1.603e-6.
+- **world_reactions** (Static, off `RED` at AA.3, the third case the
+  plan allowed): a hinge on a stay, a slide and a fixed bracket on the
+  world against their force balance: the Lever's 0.98128139515 N up and
+  -0.32671884741 N across, the Carriage's 2.943 N and 0.14715 N m, the
+  Bracket's 1.0337089470 N, the joints together 4.905 N up and 0
+  across, each within 6.269e-8.
+- **chain_pendulum** (Convergence, off `RED` at AA.4): a pendulum on a
+  chained hinge, m 0.1 kg, c 0.1 m, `mu` 0.1 at `pin_radius` 1.25 mm,
+  its amplitude falling by `D = 4 M_f / (m g c) = 4 mu r_p / c = 5.0e-3`
+  rad a period; the three drops' order ratios 1.9720, 1.9649 and 1.9573
+  (h to h/2) and 1.9569, 1.9549 and 1.9526 (h/2 to h/4), the ignored
+  higher terms under a tenth of the method's error; the lag's gain
+  1.248751e-3.
+- **pin_friction** (Static, off `RED` at AA.4): an arm on a world hinge
+  with `mu` 0.3 at `pin_radius` 4 mm under a ramped torque: its reaction
+  at rest m g = 1.962 N (error 0), its breakaway `m g c + mu r_p m g =
+  0.1985544` N m (read 0.19855399701, within 4.65e-6); the lag's gain
+  9.0e-3.
+
+`every_ladder_case_holds` holds each on its scene translated and turned.
+The energy walk runs over all four (chain_reactions at 0.2215 of its
+bound, world_reactions 0.2125, chain_pendulum 0.1376, pin_friction
+0.0576).
+
+### The outputs and the design check (rungs AA.3 and AA.5)
+
+`tendon.npz`'s `reaction_force` and `reaction_moment` (F x bodies x 3,
+world, the moment about each joint's point, at frame 0 the lay's
+statics), after every other array, named by `meta.reactions` (every
+body), with `meta.reaction_omits` where the run has an element the
+reactions leave across a joint; written only for a run with a chain or
+a pin (ruling 5 (a)), so every other run's members and meta hold. No new
+event (ruling 8 (a)).
+
+The design check's class `pin_load` (`crates/design/src/pin_loads.rs`):
+each pin with a `break_load`, at rest and at each stroke pose, its
+quasi-static load across its joint (the run's statics pass on the
+stroke: weights, loads, springs, and at rest the cords' laid
+pretension; a hinge's radial part, a slide's across its travel) held to
+`break_load / safety_factor`: REFUSE past it, WARN past
+`design.pin_load_share` (0.5) of it, region `body B/pin`, the reason in
+N and mm, the adjustment the `break_load` that clears it. Its fixtures
+under `tests/design/pin/load/` put the load 1 % either side of the limit
+(the load m g = 0.9810 N: REFUSE over a 0.9713 N limit, WARN under a
+0.9909 N one) and of its share (WARN, none). The two refusals of a reaction-read `mu` are the model's,
+so `involve check` refuses them as `involve run` does (65, the same
+words).
+
+### The protocol and the viewer (rungs AA.6 and AA.7)
+
+`/api/turns?reactions=1` adds a last field `reactions` (after `laws`):
+each body's joint reaction, its force and moment each a world vector a
+frame from `tendon.npz`, named by `meta.reactions`; read as `springs`
+is (422 naming `reactions`); six values a body a frame in the turns'
+cap, the two arrays within `VIEW_FIELDS_MAX`; a run that wrote none
+answers `reactions: []`. Written into `ui/PROTOCOL.md`, bounded, refused
+by name and fuzzed (17 seeds, the corpus replayed clean, 60 s fuzzed
+clean, 69672 runs); the 150 frozen responses hold. The app names a
+body's joint reaction in its hover at the frame shown (ruling 7 (a)),
+quieting the solver's residue under a millionth of its size in the run;
+`reaction_force` and `reaction_moment` are plotted per body at their
+size and exported equal to the hypot of the file's vectors bit for bit,
+and in the read-out table. `ui/e2e/export.spec.ts` and the no-shift
+test's item 16 hold it, screenshots in both themes at 1400 and 360 px;
+`CONTRIBUTING.md`'s peer table has the joint reaction's row, the cable's
+tension its peer.
+
+### The docs and the example (rung AA.8)
+
+`docs/examples/19-arm/`: a two-link printed arm lifted by a motor at
+each joint, friction at both pins. Its `claims.json` holds each pin's
+load at rest and held at the end (the carried weights, `(0.15 + 0.1 +
+0.2) x 9.81 = 4.4145` N at the shoulder and `(0.1 + 0.2) x 9.81 =
+2.943` N at the elbow, within 1e-9), each pin's peak while lifting under
+a tenth over them, the friction over the load at `-mu r_p` while turning
+(-0.0006 and -0.00045), the forearm's rest at its motor's stall torque
+within its friction band, and the `pin_load` REFUSE on an undersized
+elbow pin (a variant, `involve check` printed whole); every number
+derived from the scene. `docs/model.md` has a "Reactions" paragraph
+under "The output quantities", "Parents and chains" rewritten for
+friction in chains, "Friction at a joint" the friction from the
+reaction, its lag, its gain and its refusals, and "The design check"
+`pin_load`, each with its "Proved by"; `docs/outputs.md` the arrays;
+`docs/scene-format.md` and `docs/limits.md` regenerated;
+`building-scenes.md` the arm's recipe and "An arm, whole";
+`docs/mechanisms.md`'s joint rows read "runs".
+
+### The close (rung AA.9)
+
+- The version is 1.17.0 in the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock` (`cargo update --workspace --offline`, only the
+  workspace's own crates moved); README's release names are 1.17.0's.
+- The seven examples are packed by 1.17.0 and `tools/run_examples.sh`
+  rewrote every run and ladder scene after the bump: "total of the runs
+  8982960 bytes 74 runs; 141 of 141 files new or moved" (by their
+  version stamp), the 6 `RED` cases skipped; a second run printed 0 of
+  141. `examples/README.md`'s rows follow their files (`hinge_lever`'s
+  run 73.5 KB, `sleeve_bunch`'s 1115.9 KB).
+- `docs/cli.md` is regenerated by `tools/gen_format_docs.sh` (its
+  version, and the packed capstan's size; `scene-format.md`,
+  `limits.md`, `viewer.md` and `protocol.md` did not move at the close,
+  each regenerated by the rung that changed it), and the docs archive is
+  packed by `tools/pack_docs.sh` (92 members, `docs/examples/19-arm/`
+  among them).
+- `tests/runtimes.csv` has the AA rows: the ladders target's wall time
+  on each AA rung's last commit's tree, 11.3 to 12.4 s from AA.1 to AA.8
+  (1.16.0's tag 12.0 s in the same configuration): the reaction cases
+  run, and the time is still the docs examples' energy walk's.
+- The earlier rungs' notes whose files lay outside the close's paths
+  are left open: the format page's stale "The tendon mode refuses a
+  `mu` beside a pin radius by name ... until the step reads the joint's
+  reaction" (`crates/scene/src/format.rs`, AA.8's note 5); the viewer's
+  "holds a an integer" in the turns reader's refusal and a comment in
+  `crates/viewer/tests/reactions.rs` that says more than its assert
+  (AA.6's notes 3 and 4); the `scene_mutate` fuzz corpus without the
+  pinned arm (AA.2's note 2); an unknown `pin.material` not refused
+  (AA.2's note 3).
+
+### What moved
+
+No golden byte. `regen-golden --rung AA.9 --cause "version 1.17.0"
+--dry-run` at f370670f (the version bump, the examples and the pages in
+it), against the golden digests as G.3 left them (binary_commit
+5c2a8c3bf4a0, 232 of 232 files the digests file's), printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new f370670ff904)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) The comparison is against the
+digests G.3 wrote, so a byte any AA rung had moved would show here. New:
+the scene format's version 13 with `pin_radius` and `pin`, the two
+reaction arrays with `meta.reactions` and `meta.reaction_omits`, the
+design check's `pin_load` class, `solver.pin_lag_gain` and
+`design.pin_load_share` in `involve limits`, the `reactions` parameter
+of `/api/turns`; none moves an earlier byte. The new cases' packed
+scenes and runs are examples written by `tools/run_examples.sh`, not
+goldens.
+
+### Known limits
+
+- **The design check is quasi-static.** `pin_load` counts the weights,
+  the loads and the springs at each pose, and the cords' laid
+  pretension at rest; it leaves out the cords at the stroke's poses,
+  stops, contacts, pins and slots, laws, couplings and the joints'
+  friction (which need the solve's multipliers) and the bodies'
+  inertia, and its note says so. The dynamic peak is the run's
+  `reaction_force`, read after the run.
+- **No event for a pin past its limit in the run** (ruling 8 (a)): no
+  `pin_overload`.
+- **Coulomb only on a pin.** The bound is `mu` times the reaction at
+  `pin_radius` (and at `radius` along the axis); rolling bearings and
+  lubricated films are out of this batch.
+- **The friction reads the last accepted step's reaction**, a first
+  order lag (1.5e-6 of the method's error on the pendulum), its gain
+  bounded by `solver.pin_lag_gain`.
+- **The cases still refused**, by name: a reaction-read `mu` on a model
+  whose reactions omit an element (a coupling, a law, a runner, a
+  twisted segment, a friction against a body not the parent:
+  `meta.reaction_omits`), whose part across the joint the recursion
+  cannot give within the step; a hinge whose lag gain reaches
+  `solver.pin_lag_gain`, which takes in a joint held against its
+  carried weight's moment by its pin's friction alone near level when
+  the carried centre lies beyond the radius of gyration (a stiff elbow
+  held so takes a `drag` or a motor's stall, as 19-arm's is); a hinge's
+  `mu` with neither radius; a joint entry naming another parent; a
+  slide on a chained body and a screw in a chain, as before.
+- **The reaction's inertia lags half a step**: it is read from backward
+  Euler's momentum difference, first order, the step's own; along an
+  unchained hinge's free axis it matches the drive to first order only.
+- **What is not resolved at a point** (a gear mesh's force across its
+  axis, a law, a runner, a twist's torque) is in a reaction only along
+  the joint's free direction, named by `meta.reaction_omits`.
+- **Stress in bodies** (a beam's bending, a printed wall) is a separate
+  tool's; the check judges the pin.
 
 ## 1.16.0 - laws between joints (tag `involve-v1.16.0`, 2026-12-06)
 
