@@ -327,6 +327,13 @@ test("a toothed wrap's glyph: every generator solid, the belt closed with no end
       const row = p.page.locator("#cableList .component-name").first();
       await expect(row).toContainText("belt");
       expect(await row.getAttribute("title")).toContain("a belt: a closed cord over 2 pulleys, Small and Large, toothed on Small and Large (no slip there), with no end");
+      // at 360 px the open column lies over the whole view: closed before
+      // the shot, so the ridges are seen (AB.7 attempt 1's verifier's note)
+      if (w < 400) {
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        expect((await p.ev<any>("window.__involve.layout()")).column, "the column closed").toBeNull();
+        await p.page.waitForTimeout(300);
+      }
       await p.shot(`toothed_${w}`);
       expect(p.errors).toEqual([]);
     } finally {
