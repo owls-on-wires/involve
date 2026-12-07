@@ -19,7 +19,7 @@
 //! ```
 //!
 //! the springs `k (L - L0)` at the pose (no damper: nothing moves), `L0` as
-//! the run lays it ([`crate::laws::rest_lengths`]), and the cords at rest
+//! the run lays it (the private `laws::rest_lengths`), and the cords at rest
 //! only: there the run lays each segment's rest length from its
 //! pretension, so its tension is `EA max(ell / l0 - 1, 0)`, the
 //! pretension, exactly the run's first instant.  At a pose of the stroke a
