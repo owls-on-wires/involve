@@ -94,6 +94,9 @@ fn each_class_triggers_and_just_does_not() {
         // rung AA.5 (1.17.0): a pin's load, either side of its limit and of the share of it
         // (`pin/load/`, made by `pin/load/make.py`)
         "pin/load/fixtures.json",
+        // rung AB.5 (1.18.0): a belt's grip, either side of the capstan limit and of the limit
+        // over its safety_factor (`belt/`, made by `belt/make.py`)
+        "belt/fixtures.json",
     ]
     .iter()
     .map(|l| loads(&std::fs::read_to_string(fixtures_dir().join(l)).unwrap()).unwrap())
@@ -170,17 +173,23 @@ fn each_class_triggers_and_just_does_not() {
         "law",
         // rung AA.5 (1.17.0): a pin's load, under tests/design/pin/load/
         "pin_load",
+        // rung AB.5 (1.18.0): a belt's grip, under tests/design/belt/
+        "belt",
     ] {
         let (hit, miss) = classes.get(c).copied().unwrap_or_default();
         assert!(hit > 0 && miss > 0, "{c}: {hit} triggering, {miss} not");
     }
     // rung AA.5 (1.17.0): `pin_load` has two thresholds, so a pair each: REFUSE just past the
     // limit and WARN just within it, WARN just past the share and none just under it
-    for want in ["REFUSE", "WARN", "none"] {
-        assert!(
-            levels.contains(&("pin_load".to_string(), want.to_string())),
-            "pin_load: no fixture wants {want}"
-        );
+    // rung AB.5 (1.18.0): `belt` has two thresholds too, the limit and the limit over the
+    // cord's safety_factor
+    for class in ["pin_load", "belt"] {
+        for want in ["REFUSE", "WARN", "none"] {
+            assert!(
+                levels.contains(&(class.to_string(), want.to_string())),
+                "{class}: no fixture wants {want}"
+            );
+        }
     }
 }
 
@@ -2006,4 +2015,142 @@ fn a_pin_past_its_limit_is_refused_and_past_its_share_warned() {
     );
     assert!(s(&f[0], "reason").contains(&newtons(load + push)), "{f:?}");
     let _ = std::fs::remove_dir_all(&d);
+}
+
+// ---- rung AB.5 (1.18.0's item 4): a belt's grip ----
+
+/// The `belt` findings' grip in N m, as their reason prints it
+/// (`grips <body> for <x> N m`).
+fn grip_of(f: &Json) -> f64 {
+    let r = s(f, "reason");
+    let at = r.find(" for ").unwrap_or_else(|| panic!("{r}")) + " for ".len();
+    let end = at + r[at..].find(" N m").unwrap();
+    r[at..end].parse().unwrap()
+}
+
+/// Rung AB.5: the design check's capstan limit at rest is each ladder
+/// case's derived slip threshold (AB.0-derive sections 6 and 7), from the
+/// scene's own numbers, to the reason's nine decimals:
+///
+/// - `belt_slip` (two pulleys on fixed centres at `pretension` T0, mu on
+///   both, Small's wrap theta1 = pi - 2 asin((r2 - r1) / C) the smaller):
+///   `2 T0 r1 (e - 1) / (e + 1)`, e = e^(mu theta1);
+/// - `belt_tensioner` (the slack side round an idler on a slide loaded by a
+///   constant force F along it, the carriage and idler's weight along it
+///   too, the idler's two spans along the slide, so c = 2; Small's wrap
+///   theta1 = pi / 2 - asin((r2 - r1) / C)): `T_slack (e - 1) r1`,
+///   `T_slack = (F + m g) / c`.
+///
+/// Each scene's `slip` belt's motor is over its threshold and is the one
+/// REFUSE, at Small (`slip/node 0`); its `hold` belt's is under it, and
+/// with the default `safety_factor` of 1 has no finding.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the derivation's symbols: e, g, f, c beside the scene's JSON"
+)]
+fn a_belts_grip_is_its_ladder_cases_derived_slip_threshold() {
+    let ladders = involve_testkit::repo_root().join("tests/ladders");
+    for case in ["belt_slip", "belt_tensioner"] {
+        let sc = ladders.join(case).join("scene.json");
+        let j = scene_json(&sc);
+        let num = |path: &[&str]| at(&j, path);
+        let r1 = num(&["tendons", "cables", "1", "nodes", "0", "radius"]);
+        let r2 = num(&["tendons", "cables", "1", "nodes", "1", "radius"]);
+        let mu = num(&["friction", "0", "2"]);
+        let small = arr(j.get("bodies").unwrap())
+            .iter()
+            .position(|b| s(b, "name") == "SmallSlip")
+            .unwrap()
+            .to_string();
+        let large = arr(j.get("bodies").unwrap())
+            .iter()
+            .position(|b| s(b, "name") == "LargeSlip")
+            .unwrap()
+            .to_string();
+        let centres =
+            num(&["bodies", &large, "position", "0"]) - num(&["bodies", &small, "position", "0"]);
+        let tilt = ((r2 - r1) / centres).asin();
+        let want = if case == "belt_slip" {
+            let e = (mu * (std::f64::consts::PI - 2.0 * tilt)).exp();
+            let t0 = num(&["tendons", "cables", "1", "pretension"]);
+            2.0 * t0 * r1 * (e - 1.0) / (e + 1.0)
+        } else {
+            let e = (mu * (std::f64::consts::FRAC_PI_2 - tilt)).exp();
+            // the slip carriage's load along its axis (its axis -z, the load's -z component) and
+            // the carriage's and idler's weight along it
+            let bodies = arr(j.get("bodies").unwrap());
+            let mass = |n: &str| {
+                bodies
+                    .iter()
+                    .find(|b| s(b, "name") == n)
+                    .map(|b| at(b, &["mass"]))
+                    .unwrap()
+            };
+            let g = -num(&["scenario", "gravity", "2"]);
+            let f = -num(&["scenario", "loads", "1", "force", "0", "3"]);
+            // c = dP/dy: the idler's two spans run along its slide, each lengthened by its travel
+            let c = 2.0;
+            let t_slack = (f + (mass("CarriageSlip") + mass("IdlerSlip")) * g) / c;
+            t_slack * (e - 1.0) * r1
+        };
+        let found = findings_of(&sc, "belt");
+        println!("{case}: derived {want:.12} N m; {found:?}");
+        let [one] = found.as_slice() else {
+            panic!("{case}: one belt finding: {found:?}")
+        };
+        assert_eq!(
+            (s(one, "level"), s(one, "region")),
+            ("REFUSE", "slip/node 0")
+        );
+        assert_eq!((s(one, "cable"), s(one, "body")), ("slip", "SmallSlip"));
+        let got = grip_of(one);
+        assert!(
+            (got - want).abs() <= 5e-10,
+            "{case}: the check's limit {got} against the derived {want}"
+        );
+    }
+}
+
+/// Rung AB.5: a loop the derivation does not cover is not judged, and the
+/// notes say why by name: `belt_ratio`'s belt with a via on the frame
+/// between its pulleys.  And a closed cord with an `end` node is the
+/// reader's refusal (exit 65), named by the node, before the check.
+#[test]
+fn a_belt_the_derivation_does_not_cover_is_not_judged_and_an_end_is_refused() {
+    let sc = involve_testkit::repo_root().join("tests/ladders/belt_ratio/scene.json");
+    let large = r#"{"type": "wrap", "body": "Large", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}"#;
+    let with = |node: &str, dir: &str| {
+        copy_with(&sc, &tmp(dir), |t| {
+            t.replace(large, &format!("{large},\n     {node}"))
+        })
+    };
+    let via = with(
+        r#"{"type": "via", "body": "Frame", "point": [0.04, 0, -0.03]}"#,
+        "belt-via",
+    );
+    let (code, j) = check_json(&via, &[]);
+    assert_eq!(code, Some(0));
+    let notes = notes_from(&j, "belt belt: its grip is not judged: ");
+    println!("{notes:?}");
+    assert_eq!(
+        notes,
+        [
+            "belt belt: its grip is not judged: node 2 on Frame is a via, and the derivation \
+          covers a loop of wraps alone"
+        ]
+    );
+    assert!(findings_of(&via, "belt").is_empty());
+    let end = with(
+        r#"{"type": "end", "body": "Frame", "point": [0.04, 0, 0.05]}"#,
+        "belt-end",
+    );
+    let o = run(&[&"check", &end]);
+    let err = text(&o.stderr);
+    println!("{err}");
+    assert_eq!(o.status.code(), Some(65), "{err}");
+    assert!(
+        err.contains("tendons.cables[0](belt).nodes[2](Frame).type: expected 'via' or 'wrap' on a closed cord"),
+        "{err}"
+    );
 }

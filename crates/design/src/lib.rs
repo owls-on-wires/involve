@@ -34,6 +34,10 @@
 //!   against the quasi-static load across it, at rest and along the
 //!   stroke, REFUSE past its `break_load / safety_factor` and WARN past
 //!   [`pin_loads::PIN_LOAD_SHARE`] of it;
+//! - [`belts`]: `belt` (rung AB.5, 1.18.0), each closed cord's grip at
+//!   rest against its motor's torque, REFUSE past the capstan limit and
+//!   WARN past it over the cord's `safety_factor`, a loop its derivation
+//!   does not cover named in the notes;
 //! - [`bodies`]: `plausible` and `units`, the numbers a scene states;
 //! - [`stroke`]: the poses the check judges (rest, then the scene's drives
 //!   sampled without solving) and the routes laid at them.
@@ -60,6 +64,7 @@ use involve_scene::Scene;
 use involve_scene::json::{DumpOptions, Json, dumps};
 use involve_scene::stl::Mesh;
 
+pub mod belts;
 pub mod bodies;
 pub mod clearance;
 pub mod contacts;
@@ -141,6 +146,10 @@ pub enum Class {
     /// `break_load / safety_factor`, or past `PIN_LOAD_SHARE` of it (rung
     /// AA.5, 1.17.0).
     PinLoad,
+    /// A belt (a closed cord) whose grip at rest cannot carry its motor's
+    /// torque, or carries it within its `safety_factor` (rung AB.5,
+    /// 1.18.0).
+    Belt,
     /// A mass, inertia, stiffness, strength or friction out of range.
     Plausible,
     /// A size or gravity that looks like the wrong unit.
@@ -148,7 +157,7 @@ pub enum Class {
 }
 
 /// Every class, in the order the report lists them.
-pub const CLASSES: [Class; 17] = [
+pub const CLASSES: [Class; 18] = [
     Class::CordClearance,
     Class::BendRadius,
     Class::WrapAngle,
@@ -164,6 +173,7 @@ pub const CLASSES: [Class; 17] = [
     Class::Screw,
     Class::Law,
     Class::PinLoad,
+    Class::Belt,
     Class::Plausible,
     Class::Units,
 ];
@@ -189,6 +199,7 @@ impl Class {
             Class::Screw => "screw",
             Class::Law => "law",
             Class::PinLoad => "pin_load",
+            Class::Belt => "belt",
             Class::Plausible => "plausible",
             Class::Units => "units",
         }
@@ -576,6 +587,9 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
             // each pin's load against its break_load (rung AA.5, 1.17.0): nothing for a scene
             // without a pin that gives one
             pin_loads::check(scene, &st, &mut found, &mut notes);
+            // each belt's grip against its motor (rung AB.5, 1.18.0): nothing for a scene without
+            // a closed cord
+            belts::check(&st, &mut found, &mut notes);
             springs::check(&st, &mut found);
             // a joint spring's travel (rung X.5, 1.14.0): nothing for one without a
             // max_deflection

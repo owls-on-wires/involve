@@ -70,3 +70,14 @@ land, either side of `STOP_PAST`. `contact/beside` (REFUSE) and
 edge, 0.5 um clear of it. Beyond the edge the gap is the distance to the
 edge, so the collar's slide still closes it, and the patches do not meet
 where it closes.
+
+The belt class's fixtures (rung AB.5, 1.18.0) are made by
+`belt/make.py` (`python3 -I tests/design/belt/make.py`), which writes the
+scenes and `belt/fixtures.json`: one belt over two pulleys on fixed
+centres at a 10 N pretension, its small pulley's motor's stall torque
+1e-4 over the capstan limit at rest (`belt/past`, REFUSE), 1e-4 under it
+(`belt/near`, WARN: over the limit over the cord's `safety_factor` of
+2), 1e-4 under that (`belt/within`, none), and ten times it with both
+pulleys toothed (`belt/toothed`, none: a timing belt never slips). The
+limit is derived in the script from the scene's numbers, `2 T0 r1 (e -
+1) / (e + 1)`, `e = e^(mu theta1)`.

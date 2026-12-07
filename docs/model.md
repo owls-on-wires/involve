@@ -2562,6 +2562,33 @@ The classes, each with its rule:
   region `body B/pin`, its reason the load, the limit and its parts in
   newtons and the pin's radius in millimetres, its adjustment the
   `break_load` that clears it.
+- `belt`: each closed cord (a belt, since 1.18.0) whose pulleys a motor
+  turns, its grip at rest against the motor's torque: the stall torque
+  times the duty's largest |u| each way it turns, capped by its
+  `torque_limit`, against `r_m dT`, `r_m` the motor's pulley's radius
+  and `dT` the tension difference the binding pulley holds at the
+  capstan bound (see "Friction at a node"). The binding pulley is the
+  smaller mu theta of the motor's and its load's (a pulley fixed, driven
+  or with anything on it but the belt; a free pulley is an idler, or the
+  load when the motor's is the only other), a `teeth` wrap left out. On
+  fixed centres `dT = (e - 1) S0 / (L + L_t (e - 1))`, `S0` the sum of
+  the segments' rest lengths times the tensions they are laid at, `L`
+  their sum, `L_t` the tight side's: for two pulleys at one pretension
+  T0, `2 T0 (e - 1) / (e + 1)`. With a tensioner (one free pulley on a
+  free slide, held by loads, gravity and springs), `T0` is the tension
+  its force holds the belt at, `F / c` (`c` the belt's path length per
+  metre of the slide's travel), and `dT` is `T0 (e - 1)` on the slack
+  side and `T0 (1 - 1 / e)` on the tight side for a constant force, a
+  spring's rate between those and the fixed centres'. REFUSE past the
+  limit, WARN past it over the cord's `safety_factor`; region
+  `cable/node k`, the binding pulley's node, its reason both torques in
+  N m, its adjustment the factor on the belt's tension that clears it.
+  A loop the derivation does not cover (a via or a drum on it, two
+  motors, more than two pulleys carrying the drive, a pulley's centre
+  moved by a joint other than the tensioner's slide, a tensioner with
+  friction, a stop or a changing load) is not judged, and a note says
+  why. A closed cord with an `end` node is the reader's refusal, before
+  the check.
 - `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
   `design.mass_most` (1000) kg; mass over the mesh's volume outside
   `design.density_least` (50) to `design.density_most` (25000) kg/m^3;
@@ -2623,6 +2650,11 @@ and `tests/design/spring/above_solid`),
 `a_lift_off_at_the_drives_rate_is_warned_at_z0s_omega_star`,
 `a_splines_overshoot_past_its_rows_is_warned_and_a_linear_tables_not`,
 `a_holding_face_is_noted_with_its_margin_past_the_jam_angle`,
+`belt_ratios_grip_binds_at_small_and_drives_at_its_torque_limit`,
+`a_belts_grip_is_its_ladder_cases_derived_slip_threshold`,
+`a_belt_the_derivation_does_not_cover_is_not_judged_and_an_end_is_refused`
+(and the fixtures `tests/design/belt/past`, `tests/design/belt/near`,
+`tests/design/belt/within` and `tests/design/belt/toothed`),
 `a_follower_laid_into_its_table_is_refused_past_at_rest`,
 `a_law_with_both_coordinates_driven_is_the_readers_refusal`,
 `a_mirrored_jam_is_refused_with_the_follower_pushed_down` (and the

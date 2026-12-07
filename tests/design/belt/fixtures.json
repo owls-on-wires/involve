@@ -1,0 +1,26 @@
+[
+ {
+  "scene": "belt/past/scene.json",
+  "class": "belt",
+  "want": "REFUSE",
+  "why": "the stall torque 1e-4 over the capstan limit at rest"
+ },
+ {
+  "scene": "belt/near/scene.json",
+  "class": "belt",
+  "want": "WARN",
+  "why": "1e-4 under the limit, over the limit / safety_factor"
+ },
+ {
+  "scene": "belt/within/scene.json",
+  "class": "belt",
+  "want": "none",
+  "why": "1e-4 under the limit / safety_factor"
+ },
+ {
+  "scene": "belt/toothed/scene.json",
+  "class": "belt",
+  "want": "none",
+  "why": "both pulleys toothed: ten times the limit, no slip"
+ }
+]
