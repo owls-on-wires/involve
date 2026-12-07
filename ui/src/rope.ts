@@ -428,6 +428,23 @@ function winding(n: NodeInfo, ci: Circle, omega: number, tol: number, coarse: nu
   return { pts, phi, perTurn, step };
 }
 
+/** A via's corner and what its fillet is laid from: the drawn line in
+ *  from X, the via's point v, the line out to `after`; their directions,
+ *  the bend beta, the fillet's in-plane normal and its axis.  Null where
+ *  no fillet is drawn: a line of no length, or no bend (or a full one). */
+type FilletGeo = { X: V3; v: V3; after: V3; uIn: V3; uOut: V3; beta: number; nPerp: V3; axis: V3 };
+function filletGeo(X: V3, v: V3, after: V3): FilletGeo | null {
+  const uIn = unit(sub(v, X));
+  const uOut = unit(sub(after, v));
+  if (!uIn || !uOut) return null;
+  const beta = Math.acos(Math.max(-1, Math.min(1, dot(uIn, uOut))));
+  if (!(beta > 1e-6 && beta < Math.PI - 1e-6)) return null;
+  const nPerp = unit(sub(uOut, mul(uIn, dot(uOut, uIn))));
+  const axis = unit(cross(uIn, uOut));
+  if (!nPerp || !axis) return null;
+  return { X, v, after, uIn, uOut, beta, nPerp, axis };
+}
+
 /** One cord laid as the model has it (module header), or through its
  *  points as given when they are not the model's. */
 export function layRope(inp: LayInput): Rope {
@@ -438,34 +455,103 @@ export function layRope(inp: LayInput): Rope {
   // a closed cord's polyline holds the first point again (rung AB.7)
   if (inp.nodes.length < 2 || m !== expectedPoints(inp.nodes) + (closed ? 1 : 0)) return straightRope(points, tension);
   // A closed cord (rung AB.7, 1.18.0) is laid as the open one through its
-  // nodes and then node 0 again, as node K + 1 = n: the closing span runs
-  // from the last node to it like any other span (three.js's LineLoop and
-  // Blender's cyclic spline: the closing span is a span, with no end).
-  // The lay starts at node 0's out-tangent, its last point, and ends with
-  // node 0's arc, from the repeated first point (node n's in-tangent) to
-  // that out-tangent: node 0's arc is drawn whole, once, and the first and
-  // last points drawn are the same array entry, joined exactly.  Node n's
-  // index into everything but the polyline's in-tangent is node 0's.
-  const nodes = closed ? [...inp.nodes, inp.nodes[0]!] : inp.nodes;
+  // nodes from a start node s round to s again, as node K = n: the
+  // closing span (node n - 1 to node 0) is a span like any other, with no
+  // end (three.js's LineLoop and Blender's cyclic spline: where a loop
+  // starts is a free choice, and it changes nothing drawn).  The lay starts
+  // at node s's out point and ends with node s's arc (or its corner), from
+  // its in point back to that out point: node s is drawn whole, once, and
+  // the first and last points drawn are the same array entry, joined
+  // exactly.  Every other node, node 0 included, is an inner node, laid as
+  // an open cord's inner node is: a wrap come off passed over, a via's
+  // fillet drawn.  So s is the first node that is neither (its drawing
+  // needs no neighbour's: `plain`), node 0 where it is (every belt the
+  // ladder runs); with none, the first drawn node, a via whose fillet is
+  // drawn last (`startFillet`).  Attempt 1 of AB.7 started at node 0
+  // whatever it was, and drew a node 0 come off as a chord across its
+  // pulley and a node 0 with a bend radius as a corner (its verifier's
+  // defect 1).
+  //
+  // The lay's indices are virtual: node k of the lay is real node
+  // `base(k)` = (s + k) mod n, everything the run says (the polyline's
+  // points and tensions, turns, places) is read by the real index.
   const n0 = inp.nodes.length;
-  const base = (k: number): number => (closed && k === n0 ? 0 : k);
-  // each node's first point in the polyline (node n's: the repeated point)
-  const at: number[] = [];
-  let i = 0;
-  for (const n of inp.nodes) {
-    at.push(i);
-    i += n.type === "wrap" ? 3 : 1;
-  }
-  if (closed) at.push(i);
   const P = (k: number): V3 => [points[3 * k]!, points[3 * k + 1]!, points[3 * k + 2]!];
   const T = (k: number): number => (tension && k < tension.length ? tension[k]! : NaN);
-  const inIdx = (k: number): number => at[k]!;
-  const outIdx = (k: number): number => at[base(k)]! + (nodes[k]!.type === "wrap" ? 2 : 0);
-  const markIdx = (k: number): number => at[base(k)]! + 1;
-  const posed = (k: number): BodyPose | null => {
-    const bi = nodes[k]!.body_index;
+  // each real node's first point in the polyline
+  const atReal: number[] = [];
+  let i = 0;
+  for (const n of inp.nodes) {
+    atReal.push(i);
+    i += n.type === "wrap" ? 3 : 1;
+  }
+  const posedReal = (j: number): BodyPose | null => {
+    const bi = inp.nodes[j]!.body_index;
     return bi === null || bi === undefined ? null : pose(bi);
   };
+  // Each wrap's arc as the run has it: its tangent points' angles and
+  // axial places in its body's frame and the arc's angle dth (the run's
+  // turn); null where it cannot be laid (no pose, no circle: drawn
+  // through its points).  By real node.
+  const realLays = inp.nodes.map((n, j) => {
+    if (n.type !== "wrap") return null;
+    const ps = posedReal(j);
+    const ci = circleOf(n);
+    if (!ps || !ci) return null;
+    const a = angleOf(ci, toBodyFrame(ps, P(atReal[j]!)));
+    const o = angleOf(ci, toBodyFrame(ps, P(atReal[j]! + 2)));
+    const dz = o.z - a.z;
+    const theta = turns ? (turns.theta.get(j) ?? null) : null;
+    return { ps, ci, a, dz, dth: wrapAngle(a.phi, o.phi, dz, ci.r, theta, n.turns ?? 0) };
+  });
+  // A wrap come off (dth not above zero: the run's route_unwrap) is not
+  // drawn: the cord runs straight past it (module header).
+  const offReal = (j: number): boolean => (realLays[j]?.dth ?? 1) <= 0;
+  const inReal = (j: number): number => atReal[j]!;
+  const outReal = (j: number): number => atReal[j]! + (inp.nodes[j]!.type === "wrap" ? 2 : 0);
+  let s = 0;
+  let startFillet: { geo: FilletGeo; t: number; out: V3 } | null = null;
+  if (closed) {
+    const drawn = inp.nodes.map((_, j) => j).filter((j) => !offReal(j));
+    // every wrap come off: no node is drawn round, and the line has no
+    // node to run from; drawn through its points (a stated limit)
+    if (drawn.length === 0) return straightRope(points, tension);
+    /** A via's fillet as the closed route has it, between the drawn
+     *  nodes either side of it; null where none is drawn there. */
+    const filletAt = (j: number): FilletGeo | null => {
+      const n = inp.nodes[j]!;
+      if (n.type !== "via" || !((n.bend_radius ?? 0) > 0)) return null;
+      const w = drawn.indexOf(j);
+      const prev = drawn[(w - 1 + drawn.length) % drawn.length]!;
+      const next = drawn[(w + 1) % drawn.length]!;
+      if (prev === j) return null;
+      return filletGeo(P(outReal(prev)), P(inReal(j)), P(inReal(next)));
+    };
+    const plain = drawn.find((j) => filletAt(j) === null);
+    if (plain !== undefined) s = plain;
+    else {
+      // every drawn node a filleted via: the lay starts at node s's
+      // fillet's out point and draws that fillet last.  Its room is
+      // measured from the via before it's corner (no fillet's end is laid
+      // before the lay starts); each fillet is at most half of either
+      // span, so it and the one before it never overlap.
+      s = drawn[0]!;
+      const geo = filletAt(s)!;
+      const room = 0.5 * Math.min(norm(sub(geo.v, geo.X)), norm(sub(geo.after, geo.v)));
+      const t = Math.min(inp.nodes[s]!.bend_radius! * Math.tan(geo.beta / 2), room);
+      // a fillet of no size (no room) is a corner: the via is plain
+      if (t > 0) startFillet = { geo, t, out: add(geo.v, mul(geo.uOut, t)) };
+    }
+  }
+  const base = (k: number): number => (closed ? (s + k) % n0 : k);
+  const nodes = closed ? Array.from({ length: n0 + 1 }, (_, k) => inp.nodes[base(k)]!) : inp.nodes;
+  // each lay node's first point in the polyline (the open cord's own)
+  const at = nodes.map((_, k) => atReal[base(k)]!);
+  const inIdx = (k: number): number => at[k]!;
+  const outIdx = (k: number): number => at[k]! + (nodes[k]!.type === "wrap" ? 2 : 0);
+  const markIdx = (k: number): number => at[k]! + 1;
+  const posed = (k: number): BodyPose | null => posedReal(base(k));
+  const lays = nodes.map((_, k) => realLays[base(k)] ?? null);
   const K = nodes.length - 1;
   const b = new Builder();
 
@@ -518,9 +604,9 @@ export function layRope(inp: LayInput): Rope {
   };
 
   // the first node: a drum's winding from its anchor to the take-off, or
-  // the cord's end; a closed cord's node 0's out-tangent (its arc is laid
-  // last)
-  let cur: V3 = P(closed ? outIdx(0) : 0);
+  // the cord's end; a closed cord's start node's out point (its arc, or
+  // its fillet, is laid last)
+  let cur: V3 = startFillet ? startFillet.out : P(closed ? outIdx(0) : 0);
   if (!closed && nodes[0]!.type === "drum") {
     const d = drumOf(0);
     if (d) {
@@ -531,27 +617,10 @@ export function layRope(inp: LayInput): Rope {
     } else b.start(cur);
   } else b.start(cur);
 
-  // Each wrap's arc as the run has it: its tangent points' angles and
-  // axial places in its body's frame and the arc's angle dth (the run's
-  // turn); null where it cannot be laid (no pose, no circle: drawn
-  // through its points).
-  const lays = nodes.map((n, k) => {
-    if (n.type !== "wrap") return null;
-    // node n of a closed cord is node 0, laid from the same points
-    if (closed && k === K) return null;
-    const ps = posed(k);
-    const ci = circleOf(n);
-    if (!ps || !ci) return null;
-    const a = angleOf(ci, toBodyFrame(ps, P(inIdx(k))));
-    const o = angleOf(ci, toBodyFrame(ps, P(outIdx(k))));
-    const dz = o.z - a.z;
-    const theta = turns ? (turns.theta.get(k) ?? null) : null;
-    return { ps, ci, a, dz, dth: wrapAngle(a.phi, o.phi, dz, ci.r, theta, n.turns ?? 0) };
-  });
-  if (closed) lays[K] = lays[0]!;
-  // A wrap come off (dth not above zero: the run's route_unwrap) is not
-  // drawn: the cord runs straight past it (module header).
-  const off = (k: number): boolean => k > 0 && k < K && (lays[k]?.dth ?? 1) <= 0;
+  // a wrap come off between the lay's first node and its last is passed
+  // over (the lay's own first and last are drawn: plain, or the open
+  // cord's ends)
+  const off = (k: number): boolean => k > 0 && k < K && offReal(base(k));
   /** The next node after k the line is drawn to (a wrap come off passed). */
   const nextDrawn = (k: number): number => {
     let j = k + 1;
@@ -583,7 +652,7 @@ export function layRope(inp: LayInput): Rope {
         const w = lays[j]!;
         model += norm(sub(P(inIdx(j)), last)) - Math.hypot(w.ci.r * w.dth, w.dz);
         last = P(outIdx(j));
-        nodesOff.push(j);
+        nodesOff.push(base(j));
       }
       model += norm(sub(pin, last));
       const undrawn = model - norm(sub(pin, X));
@@ -615,50 +684,44 @@ export function layRope(inp: LayInput): Rope {
       k = c;
       continue;
     }
-    if (next.type === "via" && c < K && (next.bend_radius ?? 0) > 0) {
+    // a via's fillet; at the lay's last node only a closed cord's start
+    // via's, laid last (its geometry and size the start's: startFillet)
+    const geo = next.type === "via" && (next.bend_radius ?? 0) > 0 && (c < K || startFillet) ? (startFillet && c === K ? startFillet.geo : filletGeo(X, pin, P(inIdx(nextDrawn(c))))) : null;
+    if (geo) {
       // the fillet: tangent to the line in and the line out (each from
       // or to the model's point the drawn line runs from or to)
-      const v = pin;
-      const after = P(inIdx(nextDrawn(c)));
-      const uIn = unit(sub(v, X));
-      const uOut = unit(sub(after, v));
+      const { v, uIn, uOut, beta, nPerp, axis } = geo;
       const tOut = T(at[c]!);
-      if (uIn && uOut) {
-        const beta = Math.acos(Math.max(-1, Math.min(1, dot(uIn, uOut))));
-        if (beta > 1e-6 && beta < Math.PI - 1e-6) {
-          const R0 = next.bend_radius!;
-          const room = 0.5 * Math.min(norm(sub(v, cur)), norm(sub(after, v)));
-          const t = Math.min(R0 * Math.tan(beta / 2), room);
-          const R = t / Math.tan(beta / 2);
-          const s = sub(v, mul(uIn, t));
-          const nPerp = unit(sub(uOut, mul(uIn, dot(uOut, uIn))));
-          const axis = unit(cross(uIn, uOut));
-          if (nPerp && axis && R > 0) {
-            const centre = add(s, mul(nPerp, R));
-            const r0 = sub(s, centre);
-            b.to(s, tSpan, tInto, SEG_SPAN, span);
-            // The model's length is the corner's (route.rs: a via is a
-            // point, its bend radius the design check's and not the
-            // solver's): the fillet is 2 t - R beta shorter, stated.
-            const undrawn = 2 * t - R * beta;
-            b.r.undrawn += undrawn;
-            const fp = b.place({ kind: "via", node: base(c), undrawn });
-            const nSeg = Math.max(1, Math.ceil(beta / angleStep(R, chord, coarse)));
-            let prev = tInto;
-            for (let j = 1; j <= nSeg; j++) {
-              const f = j / nSeg;
-              const ang = beta * f;
-              // r0 turned about the axis (Rodrigues; r0 is square to it)
-              const p = add(centre, add(mul(r0, Math.cos(ang)), mul(cross(axis, r0), Math.sin(ang))));
-              const tt = tInto + (tOut - tInto) * f;
-              b.to(p, prev, tt, SEG_FILLET, fp);
-              prev = tt;
-            }
-            cur = add(v, mul(uOut, t));
-            k = c;
-            continue;
-          }
+      const R0 = next.bend_radius!;
+      const room = 0.5 * Math.min(norm(sub(v, cur)), norm(sub(geo.after, v)));
+      const t = startFillet && c === K ? startFillet.t : Math.min(R0 * Math.tan(beta / 2), room);
+      const R = t / Math.tan(beta / 2);
+      if (R > 0) {
+        const s = sub(v, mul(uIn, t));
+        const centre = add(s, mul(nPerp, R));
+        const r0 = sub(s, centre);
+        b.to(s, tSpan, tInto, SEG_SPAN, span);
+        // The model's length is the corner's (route.rs: a via is a
+        // point, its bend radius the design check's and not the
+        // solver's): the fillet is 2 t - R beta shorter, stated.
+        const undrawn = 2 * t - R * beta;
+        b.r.undrawn += undrawn;
+        const fp = b.place({ kind: "via", node: base(c), undrawn });
+        const nSeg = Math.max(1, Math.ceil(beta / angleStep(R, chord, coarse)));
+        let prev = tInto;
+        for (let j = 1; j <= nSeg; j++) {
+          const f = j / nSeg;
+          const ang = beta * f;
+          // r0 turned about the axis (Rodrigues; r0 is square to it); a
+          // closed cord's last point the lay's first, the same entry
+          const p = startFillet && c === K && j === nSeg ? startFillet.out : add(centre, add(mul(r0, Math.cos(ang)), mul(cross(axis, r0), Math.sin(ang))));
+          const tt = tInto + (tOut - tInto) * f;
+          b.to(p, prev, tt, SEG_FILLET, fp);
+          prev = tt;
         }
+        cur = add(v, mul(uOut, t));
+        k = c;
+        continue;
       }
     }
     b.to(pin, tSpan, tInto, SEG_SPAN, span);

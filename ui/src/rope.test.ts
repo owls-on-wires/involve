@@ -22,6 +22,7 @@ import {
   type CordTurns,
   type Rope,
 } from "./rope";
+import { markedSegments } from "./eventmark";
 
 const I: Quat = [0, 0, 0, 1];
 const fixed: BodyPose = { X: [0, 0, 0], Q: I, com: [0, 0, 0] };
@@ -498,6 +499,203 @@ describe("a closed cord (a belt, AB.7)", () => {
     const plan = planGlyphs(bodies, [{ name: "belt", diameter: D, nodes: beltNodes, closed: true }]);
     expect(plan.glyphs.filter((g) => g.role === "end")).toEqual([]);
     expect(plan.glyphs.filter((g) => g.role === "wrap").map((g) => g.node)).toEqual([0, 1]);
+  });
+});
+
+// A closed cord's every node an inner node (rung AB.7, attempt 2): the
+// lay starts at the first node it can draw with no neighbour's help (not a
+// wrap come off, not a via with a fillet), so node 0 is laid as any inner
+// node is.  Attempt 1 started at node 0 whatever it was: its verifier's
+// probes, a node 0 come off drawn as a chord across its pulley and a node
+// 0 with a bend radius drawn as a corner, are the first two cases here.
+describe("a closed cord's node 0 is an inner node (AB.7)", () => {
+  // A closed route from a list of nodes: a via's point, or a pulley of
+  // radius R at a centre, the cord turning positively about z round it
+  // (its tangent points from the drawn neighbours either side).  Its
+  // polyline as the server sends it: each node's points, the first again.
+  type Spec = { via: V3; bend?: number } | { wrap: V3 };
+  const tangent = (from: V3, C: V3, leaving: boolean): V3 => {
+    // the point p on the circle with (p - from) square to (p - C), the
+    // centre on the cord's left as it runs (positive turning)
+    const dx = from[0] - C[0], dy = from[1] - C[1];
+    const a0 = Math.atan2(dy, dx);
+    const da = Math.acos(R / Math.hypot(dx, dy));
+    for (const a of [a0 + da, a0 - da]) {
+      const p: V3 = [C[0] + R * Math.cos(a), C[1] + R * Math.sin(a), 0];
+      const run: V3 = leaving ? [from[0] - p[0], from[1] - p[1], 0] : [p[0] - from[0], p[1] - from[1], 0];
+      const toC: V3 = [C[0] - p[0], C[1] - p[1], 0];
+      if (run[0] * toC[1] - run[1] * toC[0] > 0) return p;
+    }
+    return [NaN, NaN, NaN];
+  };
+  const route = (specs: Spec[], theta: [number, number][] = [], drawnAs?: (k: number) => V3) => {
+    const n = specs.length;
+    const ref = (k: number): V3 => {
+      const sp = specs[((k % n) + n) % n]!;
+      return "via" in sp ? sp.via : drawnAs!(((k % n) + n) % n);
+    };
+    const ns: NodeInfo[] = specs.map((sp, k) =>
+      "via" in sp
+        ? node({ type: "via", body: `V${k}`, point: sp.via, ...(sp.bend ? { bend_radius: sp.bend } : {}) })
+        : node({ type: "wrap", body: `W${k}`, point: sp.wrap, axis: [0, 0, 1], e1: [1, 0, 0], radius: R, turns: 0 }),
+    );
+    const pts: number[] = [];
+    const per: V3[][] = specs.map((sp, k) => {
+      if ("via" in sp) return [sp.via];
+      const C = sp.wrap;
+      const pin = tangent(ref(k - 1), C, false);
+      const pout = tangent(ref(k + 1), C, true);
+      const ai = Math.atan2(pin[1] - C[1], pin[0] - C[0]);
+      let ao = Math.atan2(pout[1] - C[1], pout[0] - C[0]);
+      while (ao < ai) ao += 2 * Math.PI;
+      const am = (ai + ao) / 2;
+      return [pin, [C[0] + R * Math.cos(am), C[1] + R * Math.sin(am), 0], pout];
+    });
+    for (const q of per) for (const p of q) pts.push(...p);
+    pts.push(...per[0]![0]!);
+    const tension = Array.from({ length: pts.length / 3 - 1 }, (_, i) => 1 + i);
+    const r = layRope({ nodes: ns, diameter: D, points: pts, tension, pose: () => fixed, turns: turnsOf(theta, []), chord: TOL, closed: true });
+    return { r, ns, per };
+  };
+  const words = (r: Rope, ns: NodeInfo[]): string[] => r.places.map((p) => describePlace(p, ns));
+  const last = (r: Rope): V3 => vert(r, r.points.length / 3 - 1);
+
+  // A pulley clear of the line between its neighbours (the M.4a case
+  // above, closed by a third via below): A and B at h = 1.1 R under it, so
+  // its tangent points are on the far side and its arc negative.
+  const d = 0.03;
+  const h = 1.1 * R;
+  const A: V3 = [-d, -h, 0];
+  const B: V3 = [d, -h, 0];
+  const Q: V3 = [0, -0.08, 0];
+  const offRoute = (at: number) => {
+    // the route A, pulley, B, Q round, rotated so the pulley is node `at`
+    const ring: Spec[] = [{ wrap: [0, 0, 0] }, { via: B }, { via: Q }, { via: A }];
+    const specs = Array.from({ length: 4 }, (_, k) => ring[(k - at + 4) % 4]!);
+    // the far-side tangent points (route.rs's lay for a wrap come off)
+    const ra = Math.hypot(A[0], A[1]);
+    const tin = Math.atan2(A[1], A[0]) + Math.acos(R / ra);
+    const tout = Math.atan2(B[1], B[0]) - Math.acos(R / ra);
+    let dth = tout - tin;
+    dth -= 2 * Math.PI * Math.round(dth / (2 * Math.PI));
+    const on = (t: number): V3 => [R * Math.cos(t), R * Math.sin(t), 0];
+    const ns: NodeInfo[] = specs.map((sp, k) => ("via" in sp ? node({ type: "via", body: `V${k}`, point: sp.via }) : node({ type: "wrap", body: "P", point: [0, 0, 0], axis: [0, 0, 1], e1: [1, 0, 0], radius: R, turns: 0 })));
+    const pts: number[] = [];
+    for (const sp of specs) pts.push(...("via" in sp ? sp.via : [...on(tin), ...on(tin + dth / 2), ...on(tin + dth)]));
+    pts.push(...pts.slice(0, 3));
+    const tension = Array.from({ length: pts.length / 3 - 1 }, (_, i) => 1 + i);
+    const r = layRope({ nodes: ns, diameter: D, points: pts, tension, pose: () => fixed, turns: turnsOf([[at, dth]], []), chord: TOL, closed: true });
+    const model = dist(A, on(tin)) + R * dth + dist(on(tin + dth), B);
+    return { r, ns, dth, model };
+  };
+
+  it("passes over a node 0 come off as an inner wrap is: an off place, its arc stated, not a chord across it", () => {
+    for (const at of [0, 1, 2, 3]) {
+      const { r, ns, dth, model } = offRoute(at);
+      expect(dth).toBeLessThan(0);
+      expect(r.exact).toBe(true);
+      // its neighbours A (node at - 1) and B (node at + 1), by their own indices
+      const from = (at + 3) % 4, to = (at + 1) % 4;
+      const off = r.places.filter((p) => p.kind === "off");
+      expect(off).toEqual([{ kind: "off", from, to, nodes: [at], undrawn: r.undrawn }]);
+      expect(describePlace(off[0]!, ns)).toBe(`off wrap ${at} (P), straight between via ${from} (V${from}) and via ${to} (V${to})`);
+      // nothing drawn on the pulley, and the model's length stated
+      expect(r.kind.includes(SEG_WRAP)).toBe(false);
+      expect(r.places.some((p) => p.kind === "wrap")).toBe(false);
+      expect(r.undrawn).toBeCloseTo(model - 2 * d, 15);
+      expect(r.undrawn).toBeGreaterThan(0);
+      const drawn = 2 * d + dist(B, Q) + dist(Q, A);
+      expect(Math.abs(ropeLength(r).total - drawn)).toBeLessThan(1e-15);
+      // joined, the same entry: the lay's first point and its last
+      expect(last(r)).toEqual(vert(r, 0));
+      // every segment the route has is drawn: three lines
+      expect(r.kind).toEqual([SEG_SPAN, SEG_SPAN, SEG_SPAN]);
+    }
+  });
+
+  it("marks an event on either segment beside a wrap come off, the closing one included (the line holds both)", () => {
+    // the pulley the last node (3): the off line from node 2 (A) round to
+    // node 0 (B), over segment 2 (A to the pulley) and 3 (the closing one)
+    for (const at of [0, 1, 2, 3]) {
+      const { r, ns } = offRoute(at);
+      const offLine = r.place.findIndex((p) => r.places[p]!.kind === "off");
+      for (let seg = 0; seg < 4; seg++) {
+        const marked = markedSegments({ body: null, cable: 0, segment: seg, node: null, point: null }, r.place, r.places, ns);
+        // segment at - 1 runs into the pulley, segment at out of it
+        const beside = seg === at || seg === (at + 3) % 4;
+        expect(marked.length).toBe(1);
+        expect(marked.includes(offLine)).toBe(beside);
+      }
+      // the pulley's own route_unwrap: the line past it
+      expect(markedSegments({ body: null, cable: 0, segment: null, node: at, point: null }, r.place, r.places, ns)).toEqual([offLine]);
+    }
+  });
+
+  it("rounds a via 0 with a bend radius as an inner via is", () => {
+    // via 0 and via 2 either side of a pulley, both with a bend radius:
+    // the lay starts at the pulley (node 1), the first node drawn alone
+    const Rb = 0.005;
+    const C: V3 = [0.1, 0.05, 0];
+    const { r, ns, per } = route([{ via: [0, 0, 0], bend: Rb }, { wrap: C }, { via: [0, 0.1, 0], bend: Rb }]);
+    expect(r.exact).toBe(true);
+    expect(words(r, ns)).toEqual(["span between wrap 1 (W1) and via 2 (V2)", "round via 2 (V2)", "span between via 2 (V2) and via 0 (V0)", "round via 0 (V0)", "span between via 0 (V0) and wrap 1 (W1)", "on wrap 1 (W1)"]);
+    expect(last(r)).toEqual(vert(r, 0));
+    expect(vert(r, 0)).toEqual(per[1]![2]!);
+    // each fillet its corner's: both a right-angle-and-a-bit bend, the
+    // room a span's half, R tan(beta / 2) under it; drawn plus stated
+    // is the model's corners
+    const corners = dist([0, 0, 0], per[1]![0]!) + dist(per[1]![2]!, [0, 0.1, 0]) + 0.1;
+    const ai = Math.atan2(per[1]![0]![1] - C[1], per[1]![0]![0] - C[0]);
+    let ao = Math.atan2(per[1]![2]![1] - C[1], per[1]![2]![0] - C[0]);
+    while (ao < ai) ao += 2 * Math.PI;
+    const model = corners + R * (ao - ai);
+    expect(Math.abs(ropeLength(r).total + r.undrawn - model) / model).toBeLessThan(LENGTH_ERROR);
+    const fillet = (k: number) => r.places.find((p) => p.kind === "via" && p.node === k) as { undrawn: number };
+    for (const k of [0, 2]) expect(fillet(k).undrawn).toBeGreaterThan(0);
+    // no corner anywhere, the join included
+    const step = Math.max(angleStep(R, TOL), angleStep(Rb, TOL));
+    for (const b of bends(r)) expect(b).toBeLessThanOrEqual(step + 1e-9);
+  });
+
+  it("starts at a via's fillet where every node is one, its fillet laid last and its last point the first", () => {
+    const Rb = 0.005;
+    const V: V3[] = [[0, 0, 0], [0.1, 0, 0], [0, 0.1, 0]];
+    const { r, ns } = route(V.map((v) => ({ via: v, bend: Rb })));
+    expect(r.exact).toBe(true);
+    expect(words(r, ns)).toEqual(["span between via 0 (V0) and via 1 (V1)", "round via 1 (V1)", "span between via 1 (V1) and via 2 (V2)", "round via 2 (V2)", "span between via 2 (V2) and via 0 (V0)", "round via 0 (V0)"]);
+    expect(last(r)).toEqual(vert(r, 0));
+    // the start: via 0's fillet's out point, t = Rb tan(beta / 2) along
+    // the span to via 1 (beta a right angle there, the room not binding)
+    expect(dist(vert(r, 0), [Rb, 0, 0])).toBeLessThan(1e-15);
+    // each fillet the size it is when inner: 2 t - R beta, t = R tan(beta / 2)
+    const cut = (beta: number): number => 2 * Rb * Math.tan(beta / 2) - Rb * beta;
+    const by = (k: number) => (r.places.find((p) => p.kind === "via" && p.node === k) as { undrawn: number }).undrawn;
+    expect(by(0)).toBeCloseTo(cut(Math.PI / 2), 15);
+    expect(by(1)).toBeCloseTo(cut((3 * Math.PI) / 4), 15);
+    expect(by(2)).toBeCloseTo(cut((3 * Math.PI) / 4), 15);
+    const perimeter = 0.2 + 0.1 * Math.SQRT2;
+    expect(Math.abs(ropeLength(r).total + r.undrawn - perimeter) / perimeter).toBeLessThan(LENGTH_ERROR);
+    const step = angleStep(Rb, TOL);
+    for (const b of bends(r)) expect(b).toBeLessThanOrEqual(step + 1e-9);
+  });
+
+  it("is drawn through its points where every wrap has come off (no node to lay from)", () => {
+    const r = belt({ turns: turnsOf([[0, -0.1], [1, -0.1]], []) });
+    expect(r.exact).toBe(false);
+    expect(r.points).toEqual(beltPts);
+    // one come off, the other drawn: the lay starts at it and the line
+    // from it round to itself holds every segment
+    const one = belt({ turns: turnsOf([[0, -0.1]], []) });
+    expect(one.exact).toBe(true);
+    expect(one.places.find((p) => p.kind === "off")).toMatchObject({ from: 1, to: 1, nodes: [0] });
+    for (const seg of [0, 1]) expect(markedSegments({ body: null, cable: 0, segment: seg, node: null, point: null }, one.place, one.places, beltNodes).length).toBe(1);
+  });
+
+  it("lays a belt whose every node is plain from node 0, as before", () => {
+    // the ladder's belts (two pulleys, both wrapped): s = 0
+    const r = belt();
+    expect(r.places[0]).toEqual({ kind: "span", from: 0, to: 1 });
+    expect(r.places[r.places.length - 1]).toEqual({ kind: "wrap", node: 0 });
   });
 });
 
