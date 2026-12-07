@@ -2279,6 +2279,11 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
                 "`mu` x `pin_radius` x the reaction across its axis",
                 "`mu` x `radius` x the reaction along it",
                 "`drag` + `mu` x the reaction across its axis",
+                // AA.8 attempt 2 (its verifier's defect 1): a hold by the pin's friction
+                // alone is refused only near level; its gain carries the centre's sin(theta)
+                "the hold takes `mu` x `pin_radius` at least `d sin(theta)`",
+                "the gain is then at least `M d^2 sin(theta) / I_a`",
+                "Near hanging the hold is light, its gain small, and it runs.",
             ],
         ),
         (
@@ -2365,6 +2370,13 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
             );
         }
     }
+    // the stiff elbow's refusal is not stated for every pose (AA.8 attempt 2): a centre near
+    // hanging is held by the pin's friction alone at a gain under solver.pin_lag_gain
+    let friction = section(text, "Friction at a joint");
+    assert!(
+        !friction.contains("cannot be held against its carried weight's moment"),
+        "\"Friction at a joint\" refuses every hold by the pin's friction, near hanging too"
+    );
     // the refusal paragraph is gone: no sentence refuses a chained joint's mu itself
     let chains = section(text, "Parents and chains");
     for gone in [

@@ -788,14 +788,19 @@ their inertia about it. So the lag feeds back with the gain `mu`
 `involve run`: "tendons.joints[](B).mu:
 expected a pin's friction whose lag feeds back under ...".
 
-So a joint cannot be held against its carried weight's moment by its
-pin's friction alone, a stiff elbow: holding it takes `mu` x
-`pin_radius` at least the centre's distance d, and then the gain is at
-least `M d^2 / I_a`, past `solver.pin_lag_gain` (0.5) whenever the centre is
-farther from the axis than the carried bodies' radius of gyration about
-their own centre, as it is on any link. A `drag` holds such a joint, or
-a motor at its stall, as `docs/examples/19-arm` holds its arm, its pins'
-friction a band about the motors' hold.
+What the bound asks of a joint held by its pin's friction alone (a stiff
+elbow) depends on where the carried centre hangs. Let theta be the
+centre's angle from straight below the axis; the weight's moment about
+the axis is then `M g d sin(theta)` and the pin's bound is about `mu`
+x `pin_radius` x `M g`, so the hold takes `mu` x `pin_radius` at least
+`d sin(theta)`, and the gain is then at least `M d^2 sin(theta) / I_a`.
+Near hanging the hold is light, its gain small, and it runs. Held
+near level, its sine near one, the gain reaches `M d^2 / I_a`, which is
+past `solver.pin_lag_gain` (0.5) whenever the centre is farther from the
+axis than the carried bodies' radius of gyration about their own
+centre, as it is on any link: such a hold is refused. A `drag` holds a
+joint there, or a motor at its stall, as `docs/examples/19-arm` holds
+its arm, its pins' friction a band about the motors' hold.
 
 A `mu` that reads the reaction is also refused (65) on a model whose
 reactions leave an element out. Those elements are a coupling, a law, a
