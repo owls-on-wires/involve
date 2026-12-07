@@ -271,8 +271,8 @@ fn malformed_documents() {
     // (the version past the newest read: 7 until rung K.2 made 7 the runner's, 8 until rung U.2
     // made 8 the coupling's, 9 until rung W.2 made 9 the loop's, 10 until rung X.2 made 10 the
     // screw's, 11 until rung Y.2 made 11 the contact's, 12 until rung Z.2 made 12 the law's, 13
-    // until rung AA.2 made 13 the joint pin's)
-    let past = involve_scene::PIN_SCENE_VERSION + 1;
+    // until rung AA.2 made 13 the joint pin's, 14 until rung AB.2 made 14 the belt's)
+    let past = involve_scene::BELT_SCENE_VERSION + 1;
     std::fs::write(&p, format!("{{\"involve_scene\": {past}}}")).unwrap();
     let e = Scene::load(&p).unwrap_err();
     assert_eq!(e.file.as_deref(), Some(p.display().to_string().as_str()));
@@ -1009,9 +1009,49 @@ fn pinned(s: &Scene) -> bool {
 }
 
 /// The skips of the rungs after X.2 (Y.2's contacts, Z.2's laws, AA.2's
-/// pins), each written as its own version and held by its own walk.
+/// pins, AB.2's belts), each written as its own version and held by its own
+/// walk.
 fn newer_skipped(s: &Scene, p: &std::path::Path) -> bool {
-    pinned_skipped(s, p) || lawed_skipped(s, p) || contacted_skipped(s, p)
+    belted_skipped(s, p) || pinned_skipped(s, p) || lawed_skipped(s, p) || contacted_skipped(s, p)
+}
+
+/// The skips of rung AA.2 and after (AA.2's pins, AB.2's belts) in the
+/// walks of the rungs before them, each written as its own version.
+fn since_pin_skipped(s: &Scene, p: &std::path::Path) -> bool {
+    belted_skipped(s, p) || pinned_skipped(s, p)
+}
+
+/// A scene with a belt (rung AB.2's fields: a cord's `closed` or a node's
+/// `teeth`, not null; rung AB.1's three belt cases the first committed in
+/// them).
+fn belted(s: &Scene) -> bool {
+    let given = |x: &Json, k: &str| x.get(k).is_some_and(|v| !matches!(v, Json::Null));
+    matches!(
+        s.doc().get("tendons").and_then(|t| t.get("cables")),
+        Some(Json::Array(a)) if a.iter().any(|c| {
+            given(c, "closed")
+                || matches!(c.get("nodes"), Some(Json::Array(n)) if n.iter().any(|x| given(x, "teeth")))
+        })
+    )
+}
+
+/// Rung AB.2's skip in the walks of the rungs before it, as
+/// [`pinned_skipped`] is rung AA.2's: a scene with a belt is written as the
+/// belt's version (its own walk,
+/// `belts_leave_every_scene_before_them_byte_identical`, holds the rest).
+/// Until rung AB.2 the reader refused such a scene, and each walk skipped it
+/// at its parse; this skip keeps the walks over the same scenes.
+fn belted_skipped(s: &Scene, p: &std::path::Path) -> bool {
+    if !belted(s) {
+        return false;
+    }
+    assert_eq!(
+        j(&s.to_json()).get("involve_scene"),
+        Some(&Json::Int(involve_scene::BELT_SCENE_VERSION)),
+        "{}: a scene with a belt written as the belt's version",
+        p.display()
+    );
+    true
 }
 
 /// Rung AA.2's skip in the walks of the rungs before it, as
@@ -1081,11 +1121,12 @@ fn springs_leave_every_scene_before_them_byte_identical() {
     );
     // rung Q.2: a case on ladders.rs's RED is written in a capability's proposed fields, which the
     // reader refuses by name (the harness holds that it does), so it is skipped by name here, not
-    // by its read failing: a live scene the reader refuses still fails below
+    // by its read failing: a live scene the reader refuses still fails below.  Rung AB.2: the
+    // RED cases the reader takes (RED_READ, the belt's three, which the model refuses) are walked
     let red = red_ladder_cases();
     let ladders: Vec<_> = scenes_under(&root.join("tests/ladders"))
         .into_iter()
-        .filter(|p| !red.contains(&case_of(p)))
+        .filter(|p| !red.contains(&case_of(p)) || RED_READ.contains(&case_of(p).as_str()))
         .collect();
     let mut sprung = std::collections::BTreeSet::new();
     for p in &ladders {
@@ -1458,7 +1499,7 @@ fn a_size_or_a_colour_raises_the_version_written() {
     assert!(
         READ_VERSIONS
             .iter()
-            .all(|v| *v <= involve_scene::PIN_SCENE_VERSION)
+            .all(|v| *v <= involve_scene::BELT_SCENE_VERSION)
     );
     let version = |doc: &Json| {
         let s = read_valid(doc).unwrap();
@@ -1552,7 +1593,7 @@ fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        if pinned_skipped(&s, &p)
+        if since_pin_skipped(&s, &p)
             || lawed_skipped(&s, &p)
             || contacted_skipped(&s, &p)
             || screwed_skipped(&s, &p)
@@ -1920,8 +1961,8 @@ fn a_twist_raises_the_version_written() {
     // refused by its number, naming the versions read
     // (past the newest read: the coupling's since rung U.2, the loop's since rung W.2, the screw's
     // since rung X.2, the contact's since rung Y.2, the law's since rung Z.2, the joint pin's since
-    // rung AA.2)
-    let past = involve_scene::PIN_SCENE_VERSION + 1;
+    // rung AA.2, the belt's since rung AB.2)
+    let past = involve_scene::BELT_SCENE_VERSION + 1;
     let mut next = d.clone();
     *at(&mut next, &["involve_scene"]) = Json::Int(past);
     let err = read_valid(&next).unwrap_err().to_string();
@@ -1990,7 +2031,7 @@ fn twists_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        if pinned_skipped(&s, &p)
+        if since_pin_skipped(&s, &p)
             || lawed_skipped(&s, &p)
             || contacted_skipped(&s, &p)
             || screwed_skipped(&s, &p)
@@ -2081,10 +2122,11 @@ fn a_runner_raises_the_version_written() {
     // the newest read was this one until rung U.2 added the coupling's, the one after it (and
     // rung W.2 the loop's after that)
     assert!(READ_VERSIONS.contains(&RUNNER_SCENE_VERSION));
-    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2)
+    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
+    // rung AB.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::PIN_SCENE_VERSION)
+        Some(&involve_scene::BELT_SCENE_VERSION)
     );
     let cables = |d: &Json| d.get("tendons").and_then(|t| t.get("cables")).cloned();
     let written = |doc: &Json| {
@@ -2202,7 +2244,7 @@ fn runners_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        if pinned_skipped(&s, &p)
+        if since_pin_skipped(&s, &p)
             || lawed_skipped(&s, &p)
             || contacted_skipped(&s, &p)
             || screwed_skipped(&s, &p)
@@ -2312,10 +2354,11 @@ fn a_coupling_raises_the_version_written() {
     assert_eq!(COUPLING_SCENE_VERSION, RUNNER_SCENE_VERSION + 1);
     // the newest read until rung W.2 added the loop's, the one after it (and rung X.2 the
     // screw's after that)
-    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2)
+    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
+    // rung AB.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::PIN_SCENE_VERSION)
+        Some(&involve_scene::BELT_SCENE_VERSION)
     );
     let couplings = |d: &Json| d.get("tendons").and_then(|t| t.get("couplings")).cloned();
     let written = |doc: &Json| {
@@ -2453,7 +2496,7 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
         let written = s.to_json();
         // rung W.2: a scene with a pin or a slot (the closed loop's five ladder cases, read since
         // then) is written as the loop's version, held by its own walk
-        if pinned_skipped(&s, &p)
+        if since_pin_skipped(&s, &p)
             || lawed_skipped(&s, &p)
             || contacted_skipped(&s, &p)
             || screwed_skipped(&s, &p)
@@ -2588,10 +2631,11 @@ fn a_loop_raises_the_version_written() {
     // the newest read until rung X.2 added the screw's, the one after it (and rung Y.2 the
     // contact's after that)
     assert!(READ_VERSIONS.contains(&(LOOP_SCENE_VERSION + 1)));
-    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2)
+    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
+    // rung AB.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::PIN_SCENE_VERSION)
+        Some(&involve_scene::BELT_SCENE_VERSION)
     );
     let loops = |d: &Json| {
         let t = d.get("tendons");
@@ -2908,10 +2952,11 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
     assert_eq!(SCREW_SCENE_VERSION, LOOP_SCENE_VERSION + 1);
     // the newest read until rung Y.2 added the contact's, the one after it
     assert!(READ_VERSIONS.contains(&SCREW_SCENE_VERSION));
-    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2)
+    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
+    // rung AB.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::PIN_SCENE_VERSION)
+        Some(&involve_scene::BELT_SCENE_VERSION)
     );
     let parts = |d: &Json| {
         (
@@ -3067,7 +3112,7 @@ fn screws_leave_every_scene_before_them_byte_identical() {
             continue;
         };
         // rung Y.2's contacts: written as their own version, held by their walk
-        if pinned_skipped(&s, &p) || lawed_skipped(&s, &p) || contacted_skipped(&s, &p) {
+        if since_pin_skipped(&s, &p) || lawed_skipped(&s, &p) || contacted_skipped(&s, &p) {
             continue;
         }
         let written = s.to_json();
@@ -3194,10 +3239,11 @@ fn contact_folders(dir: &str) -> Vec<String> {
 fn a_contact_raises_the_version_written() {
     use involve_scene::{CONTACT_SCENE_VERSION, READ_VERSIONS, SCREW_SCENE_VERSION};
     assert_eq!(CONTACT_SCENE_VERSION, SCREW_SCENE_VERSION + 1);
-    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2)
+    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
+    // rung AB.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::PIN_SCENE_VERSION)
+        Some(&involve_scene::BELT_SCENE_VERSION)
     );
     let contacts = |d: &Json| d.get("scenario").and_then(|x| x.get("contacts")).cloned();
     let written = |doc: &Json, name: &str| {
@@ -3352,7 +3398,7 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
             continue;
         };
         // rung Z.2's laws: written as their own version, held by their walk
-        if pinned_skipped(&s, &p) || lawed_skipped(&s, &p) {
+        if since_pin_skipped(&s, &p) || lawed_skipped(&s, &p) {
             continue;
         }
         let written = s.to_json();
@@ -3473,10 +3519,10 @@ fn a_law_raises_the_version_written() {
     use involve_scene::tendons::{LawInterp, LawSense};
     use involve_scene::{CONTACT_SCENE_VERSION, LAW_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(LAW_SCENE_VERSION, CONTACT_SCENE_VERSION + 1);
-    // (the newest read the joint pin's since rung AA.2)
+    // (the newest read the joint pin's since rung AA.2, the belt's since rung AB.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::PIN_SCENE_VERSION)
+        Some(&involve_scene::BELT_SCENE_VERSION)
     );
     let laws = |d: &Json| d.get("tendons").and_then(|x| x.get("laws")).cloned();
     let written = |doc: &Json, name: &str| {
@@ -3643,7 +3689,7 @@ fn laws_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        if pinned_skipped(&s, &p) {
+        if since_pin_skipped(&s, &p) {
             continue;
         }
         let written = s.to_json();
@@ -3775,7 +3821,11 @@ fn a_joint_pin_raises_the_version_written() {
     use involve_scene::tendons::JointPin;
     use involve_scene::{LAW_SCENE_VERSION, PIN_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(PIN_SCENE_VERSION, LAW_SCENE_VERSION + 1);
-    assert_eq!(READ_VERSIONS.iter().max(), Some(&PIN_SCENE_VERSION));
+    // (the newest read the belt's since rung AB.2)
+    assert_eq!(
+        READ_VERSIONS.iter().max(),
+        Some(&involve_scene::BELT_SCENE_VERSION)
+    );
     let joints = |d: &Json| d.get("tendons").and_then(|x| x.get("joints")).cloned();
     let written = |doc: &Json, name: &str| {
         let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -3890,6 +3940,10 @@ fn a_joint_pin_raises_the_version_written() {
 /// same as the law walk's at rung AA.2's parent, where the reader refused the
 /// pendulum and that walk skipped it at its parse (AA.2's report).
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one walk, read down; rung AB.2's skip of the belts took it past the limit"
+)]
 fn pins_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
     let mut dirs = vec![
@@ -3915,6 +3969,10 @@ fn pins_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
+        // rung AB.2's belts, written as the belt's version and held by their own walk
+        if belted_skipped(&s, &p) {
+            continue;
+        }
         let written = s.to_json();
         if pinned(&s) {
             assert_eq!(
@@ -3989,6 +4047,313 @@ fn pins_leave_every_scene_before_them_byte_identical() {
     want.extend(pinned_examples());
     want.sort();
     assert_eq!(with, want, "the scenes with a joint's pin");
+    assert!(
+        own >= 58 && n > own,
+        "{n} scenes, {own} in the written form"
+    );
+}
+
+/// The version 1.17.0 wrote a scene as: the newest whose field it gives,
+/// the joint pin's down to the twist's, else [`version_before_twists`]
+/// (rung AB.2: the chain `pins_leave_every_scene_before_them_byte_identical`
+/// ends in, with the pin's at its head).
+fn version_before_belts(s: &Scene) -> i64 {
+    if pinned(s) {
+        involve_scene::PIN_SCENE_VERSION
+    } else if lawed(s) {
+        involve_scene::LAW_SCENE_VERSION
+    } else if contacted(s) {
+        involve_scene::CONTACT_SCENE_VERSION
+    } else if screwed(s) {
+        involve_scene::SCREW_SCENE_VERSION
+    } else if looped(s) {
+        involve_scene::LOOP_SCENE_VERSION
+    } else if coupled(s) {
+        involve_scene::COUPLING_SCENE_VERSION
+    } else if runners(s) {
+        involve_scene::RUNNER_SCENE_VERSION
+    } else if twisted(s) {
+        involve_scene::TWIST_SCENE_VERSION
+    } else {
+        version_before_twists(s)
+    }
+}
+
+/// The ladder folders whose `scene.json` gives a belt (rung AB.2's fields:
+/// rung AB.1's three belt cases, each a `closed` cord), read from the
+/// folders, not typed: the ones that read.
+fn belt_cases() -> Vec<String> {
+    let root = involve_testkit::repo_root().join("tests/ladders");
+    let mut out: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            Scene::load(e.path().join("scene.json"))
+                .ok()
+                .is_some_and(|s| belted(&s))
+        })
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .collect();
+    out.sort();
+    out
+}
+
+/// Rung AB.2 raised the version with its fields, as rungs E.3 to AA.2 did:
+/// a scene with a cord's `closed` or a wrap's `teeth` (rung AB.1's three
+/// belt cases, which state 3) is written as `BELT_SCENE_VERSION`, the one
+/// after `PIN_SCENE_VERSION`, whatever version it states, and reads back as
+/// itself, its cords as written key for key and typed as written; `teeth`
+/// alone (on an open cord's wrap, ruling 3 (a)) raises it as `closed`
+/// does, and either given `false` raises it too (1.17.0's reader refuses
+/// the key itself); without either, the version of before, with neither
+/// key written.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one walk of the cases, then the fields one at a time, read down"
+)]
+fn a_belt_raises_the_version_written() {
+    use involve_scene::{BELT_SCENE_VERSION, PIN_SCENE_VERSION, READ_VERSIONS};
+    assert_eq!(BELT_SCENE_VERSION, PIN_SCENE_VERSION + 1);
+    assert_eq!(READ_VERSIONS.iter().max(), Some(&BELT_SCENE_VERSION));
+    let cables = |d: &Json| d.get("tendons").and_then(|x| x.get("cables")).cloned();
+    let written = |doc: &Json, name: &str| {
+        let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let w = s.to_json();
+        let again = Scene::parse(&w, None).unwrap();
+        assert_eq!(again.to_json(), w, "{name}: a fixed point");
+        assert_eq!(again.tendons, s.tendons, "{name}");
+        match j(&w).get("involve_scene") {
+            Some(Json::Int(v)) => *v,
+            x => panic!("{x:?}"),
+        }
+    };
+    let cases = belt_cases();
+    assert_eq!(
+        cases,
+        ["belt_ratio", "belt_slip", "belt_tensioner"],
+        "rung AB.1's three belt cases"
+    );
+    for name in &cases {
+        let d = ladder_doc(name);
+        for v in READ_VERSIONS {
+            let mut e = d.clone();
+            *at(&mut e, &["involve_scene"]) = Json::Int(v);
+            assert_eq!(written(&e, name), BELT_SCENE_VERSION, "{name}, stated {v}");
+        }
+        let s = read_valid(&d).unwrap();
+        assert_eq!(
+            cables(&j(&s.to_json())),
+            cables(&d),
+            "{name}: the cords as written"
+        );
+        // typed as written: every cord of the case closed, round wraps alone, none toothed
+        let t = s.tendons.as_ref().unwrap();
+        assert!(
+            t.cables.iter().all(|c| c.closed
+                && c.nodes.len() >= 2
+                && c.nodes.iter().all(|n| n.type_name() == "wrap" && !n.teeth)),
+            "{name}"
+        );
+        // `closed: false` given raises it as true does (an open route needs its ends: the
+        // case's first cord is given two, its wraps between them)
+        let mut open = d.clone();
+        *at(&mut open, &["tendons", "cables", "0", "closed"]) = Json::Bool(false);
+        let first = |end: &str| {
+            j(&format!(
+                r#"{{"type": "end", "body": "Frame", "point": [{end}, 0, 0.3]}}"#
+            ))
+        };
+        let Json::Array(nodes) = at(&mut open, &["tendons", "cables", "0", "nodes"]) else {
+            panic!("{name}: nodes")
+        };
+        nodes.insert(0, first("-0.1"));
+        nodes.push(first("0.3"));
+        let other_closed = t.cables.len() > 1;
+        assert_eq!(written(&open, name), BELT_SCENE_VERSION, "{name}, open");
+        if !other_closed {
+            // without the key, the version of before (the tendon section's for a lone cord)
+            remove(&mut open, &["tendons", "cables", "0", "closed"]);
+            let s = read_valid(&open).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let w = s.to_json();
+            assert_eq!(
+                j(&w).get("involve_scene"),
+                Some(&Json::Int(version_before_belts(&s))),
+                "{name} without its closed"
+            );
+            assert!(
+                !w.contains("\"closed\"") && !w.contains("\"teeth\""),
+                "{name}"
+            );
+        }
+    }
+    // a wrap's teeth alone, on an open cord's wrap, true and false: the belt's version, typed as
+    // written; taken away, the version of before (the tendon section's)
+    let capstan = ladder_doc("capstan_slip");
+    let wrap = match at(&mut capstan.clone(), &["tendons", "cables", "0", "nodes"]) {
+        Json::Array(n) => n
+            .iter()
+            .position(|x| matches!(x.get("type"), Some(Json::Str(t)) if t == "wrap"))
+            .expect("capstan_slip: a wrap"),
+        _ => panic!("capstan_slip: nodes"),
+    };
+    let at_wrap = wrap.to_string();
+    for teeth in [true, false] {
+        let mut toothed = capstan.clone();
+        *at(
+            &mut toothed,
+            &["tendons", "cables", "0", "nodes", &at_wrap, "teeth"],
+        ) = Json::Bool(teeth);
+        assert_eq!(
+            written(&toothed, "teeth"),
+            BELT_SCENE_VERSION,
+            "teeth {teeth}"
+        );
+        let s = read_valid(&toothed).unwrap();
+        let cord = &s.tendons.as_ref().unwrap().cables[0];
+        assert!(!cord.closed);
+        assert_eq!(cord.nodes[wrap].teeth, teeth);
+        assert!(
+            cord.nodes
+                .iter()
+                .enumerate()
+                .all(|(i, n)| i == wrap || !n.teeth)
+        );
+        assert_eq!(
+            cables(&j(&s.to_json())),
+            cables(&toothed),
+            "the teeth as written"
+        );
+    }
+    let s = read_valid(&capstan).unwrap();
+    assert!(!belted(&s), "capstan_slip gives no belt field");
+    assert_eq!(
+        j(&s.to_json()).get("involve_scene"),
+        Some(&Json::Int(version_before_belts(&s)))
+    );
+}
+
+/// The ladder cases on `RED` whose scene the reader reads (rung AB.2): the
+/// belt's three, refused by `Model::new` at their `closed` until the closed
+/// route is solved.  The springs walk took no `RED` case (rung Q.2), each
+/// one's scene being refused by the reader; these are walked since the
+/// reader took them (AB.1's skip lifted), and each must be on `RED` and
+/// read.
+const RED_READ: [&str; 3] = ["belt_ratio", "belt_slip", "belt_tensioner"];
+
+/// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
+/// written as a fixed point; every other `RED` case is still refused by
+/// the reader (so the springs walk skips no scene that reads).
+#[test]
+fn the_red_cases_the_reader_takes_are_walked() {
+    let root = involve_testkit::repo_root();
+    let red = red_ladder_cases();
+    for n in &red {
+        let p = root.join("tests/ladders").join(n).join("scene.json");
+        let r = Scene::load(&p);
+        if RED_READ.contains(&n.as_str()) {
+            let s = r.unwrap_or_else(|e| panic!("{n}: {e}"));
+            s.validate().unwrap_or_else(|e| panic!("{n}: {e}"));
+            let once = s.to_json();
+            let again = Scene::parse(&once, None).unwrap();
+            assert_eq!(again.to_json(), once, "{n}: a fixed point");
+            println!("on RED, read: {n}");
+        } else {
+            let e = r.and_then(|s| s.validate().map(|()| s)).err();
+            assert!(e.is_some(), "{n}: on RED and read: add it to RED_READ");
+            println!("on RED, refused by the reader: {n}: {}", e.unwrap().field);
+        }
+    }
+    for n in RED_READ {
+        assert!(red.iter().any(|x| x == n), "{n}: in RED_READ, not on RED");
+    }
+}
+
+/// Rung AB.2's fields leave every scene before them as it was (ground rule
+/// 2): every smoke, golden, ladder and docs scene, and in the full tier
+/// every scene of the reference set, that has no belt is written as a fixed
+/// point with no `closed` or `teeth`, and as the version 1.17.0 wrote it
+/// ([`version_before_belts`]); each one whose file is Involve's written form
+/// (the golden runs, the smoke subset) is written back to its own bytes.
+/// The scenes with one are the ladder's that read with a belt (rung AB.1's
+/// three), written as the belt's version.  The digest of every written form
+/// without a belt is printed: the same as this walk's at rung AB.2's
+/// parent, where the reader refused the three belt cases and the walk
+/// skipped them at their parse (AB.2's report).
+#[test]
+fn belts_leave_every_scene_before_them_byte_identical() {
+    let root = involve_testkit::repo_root();
+    let mut dirs = vec![
+        root.join("tests/golden"),
+        root.join("tests/smoke"),
+        root.join("tests/ladders"),
+        root.join("docs/examples"),
+    ];
+    if let Some(r) = involve_testkit::reference("every reference scene written as before") {
+        dirs.push(r);
+    }
+    let (mut n, mut own) = (0, 0);
+    let mut with = Vec::new();
+    let mut all = involve_testkit::Sha256::default();
+    for p in dirs.iter().flat_map(|d| scenes_under(d)) {
+        let text = std::fs::read_to_string(&p).unwrap();
+        let Ok(doc) = json::loads(&text) else {
+            continue;
+        };
+        if !matches!(doc.get("bodies"), Some(Json::Array(_))) {
+            continue;
+        }
+        let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
+            continue;
+        };
+        let written = s.to_json();
+        if belted(&s) {
+            assert_eq!(
+                j(&written).get("involve_scene"),
+                Some(&Json::Int(involve_scene::BELT_SCENE_VERSION)),
+                "{}",
+                p.display()
+            );
+            with.push(case_of(&p));
+            continue;
+        }
+        let again = Scene::parse(&written, None).unwrap();
+        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert!(
+            s.tendons.as_ref().is_none_or(|t| t
+                .cables
+                .iter()
+                .all(|c| !c.closed && c.nodes.iter().all(|x| !x.teeth))),
+            "{}",
+            p.display()
+        );
+        assert!(!belted(&again), "{}: written with a belt", p.display());
+        assert_eq!(
+            j(&written).get("involve_scene"),
+            Some(&Json::Int(version_before_belts(&s))),
+            "{}: the version 1.17.0 wrote",
+            p.display()
+        );
+        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+            assert_eq!(written, text, "{}: read and written", p.display());
+            own += 1;
+        }
+        all.update(
+            p.strip_prefix(&root)
+                .unwrap_or(&p)
+                .to_string_lossy()
+                .as_bytes(),
+        );
+        all.update(written.as_bytes());
+        n += 1;
+    }
+    println!(
+        "{n} scenes without a belt written as 1.17.0 wrote them, {own} of them to their own \
+         bytes; the written forms' digest {}",
+        all.hex()
+    );
+    with.sort();
+    assert_eq!(with, belt_cases(), "the scenes with a belt");
     assert!(
         own >= 58 && n > own,
         "{n} scenes, {own} in the written form"

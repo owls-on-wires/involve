@@ -205,7 +205,16 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
         "tendons.cables[]",
         "tendons.cables[]: the cords",
         "One cord: its stiffness, its size, its friction material, how it is laid, and its \
-         route of nodes from first to last.",
+         route of nodes from first to last.  A `closed` cord (rung AB.2, 1.18.0) is a belt: \
+         its last node joins its first, so it has no ends and every node is a `via` or a \
+         `wrap`, its segments one for each node, the last from the last node back to the \
+         first.  It is laid at a `pretension` or a `slack` over the closed route, one of the \
+         two given (`\"slack\": 0` lays it at its route's length), and is refused by name \
+         with an `end` or a `drum`, with fewer than two nodes, with a `twist`, a `runner` or \
+         a `bears_on`, or named by another cord's `bears_on`.  A wrap's `teeth` makes it a \
+         timing belt's pulley.  A scene with either field is written as version 14.  The \
+         tendon mode refuses a closed cord and a toothed wrap by name until the closed \
+         route is solved (rung AB.3).",
     ),
     (
         "tendons.cables[].nodes[]",
@@ -393,12 +402,13 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 or 13 (the scene crate's writer, \
+        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14 (the scene crate's writer, \
          `Scene::to_json`, writes a scene with `tendons` as 3, one with a spring as 4, one \
          that gives a spring's size or a `color` as 5, one with a node's `twist` as 6, one \
          with a `runner` or a `bears_on` as 7, one with a coupling as 8, one with a pin or a \
          slot as 9, one with a screw or a joint spring as 10, one with a contact as 11, one \
-         with a law as 12, one with a joint's `pin` or `pin_radius` as 13; \
+         with a law as 12, one with a joint's `pin` or `pin_radius` as 13, one with a \
+         cord's `closed` or a wrap's `teeth` as 14; \
          `involve pack` and `involve run` keep the version the file states).  Every version reads the same way; later versions only \
          added optional fields.",
     ),
@@ -1532,7 +1542,7 @@ pub const FIELDS: &[Field] = &[
         D("0 (laid at rest)"),
         &["TENSION"],
         "The tension it is laid at: one for every segment, or one for each segment (nodes - \
-         1).  Not with `slack`.",
+         1; on a `closed` cord, one for each node).  Not with `slack`.",
     ),
     f(
         "tendons.cables[].slack",
@@ -1573,6 +1583,15 @@ pub const FIELDS: &[Field] = &[
          output reads it.  The viewer colours a run's cables by their tension unless its View \
          says \"colour cables by: scene\", and a scene alone by this (rung F.9); left out, \
          the route's grey.  A scene with one is written as version 5.",
+    ),
+    // a belt (rung AB.2, 1.18.0): the route closed on itself
+    f(
+        "tendons.cables[].closed",
+        "boolean",
+        D("false"),
+        &[],
+        "Whether the route is closed (a belt): its last node joins its first.  It then has \
+         no `end` or `drum`, at least two nodes, and a `pretension` or a `slack` given.",
     ),
     f(
         "tendons.cables[].nodes",
@@ -1652,6 +1671,15 @@ pub const FIELDS: &[Field] = &[
         R,
         &["RADIUS"],
         "wrap, drum: the cord's centre radius, > 0.",
+    ),
+    // a toothed pulley (rung AB.2, 1.18.0, ruling 3 (a))
+    f(
+        "tendons.cables[].nodes[].teeth",
+        "boolean",
+        D("false"),
+        &[],
+        "wrap: a toothed pulley (a timing belt's), on which the cord does not slip; refused \
+         on any other node.",
     ),
     f(
         "tendons.cables[].nodes[].pitch",
@@ -2437,7 +2465,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
          reader takes versions {} of the format, and the scene crate's writer \
-         (`Scene::to_json`) writes version {} (a scene with a joint's `pin` or `pin_radius`), {} (a scene with a law), {} (a scene with a contact), {} (a scene with a \
+         (`Scene::to_json`) writes version {} (a scene with a cord's `closed` or a wrap's `teeth`), {} (a scene with a joint's `pin` or `pin_radius`), {} (a scene with a law), {} (a scene with a contact), {} (a scene with a \
          screw or a joint spring), {} (a scene with a pin or a slot), {} (a scene with a coupling), {} (a scene with a \
          runner or a `bears_on`), {} (a scene with a twisted segment), {} (a scene that gives a spring's size or a colour), {} \
          (a scene with a spring), {} (a scene with `tendons`) or {}; `involve pack` and \
@@ -2447,6 +2475,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "),
+        crate::BELT_SCENE_VERSION,
         crate::PIN_SCENE_VERSION,
         crate::LAW_SCENE_VERSION,
         crate::CONTACT_SCENE_VERSION,
@@ -2683,6 +2712,17 @@ mod tests {
         {"type": "end", "body": "Slider", "point": [0.0137, 0, 0.168]}]}"#;
     const CABLE_COLOR: &str = "\"#ff8800\"";
 
+    /// The belt of rung AB.2 (1.18.0), spliced into the fixture's
+    /// `tendons.cables` after [`SHEATH`] (its file is outside rung AB.2's
+    /// paths too): a closed cord round a toothed wrap on the frame and a
+    /// plain one on the hinge `Arm`, laid at its route's length (`"slack":
+    /// 0`, the explicit zero a closed cord needs).
+    const BELT: &str = r#"{"name": "belt", "closed": true, "EA": 2000, "diameter": 0.001,
+        "slack": 0, "nodes": [
+        {"type": "wrap", "body": "Frame", "point": [0.2, 0, 0], "axis": [0, 1, 0],
+         "radius": 0.01, "teeth": true},
+        {"type": "wrap", "body": "Arm", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.02}]}"#;
+
     /// The runner of rung K.2 (1.10.0), spliced into the fixture's
     /// `tendons.cables` as [`TWISTED`] is (its file is outside rung K.2's
     /// paths too): a sleeve on the frame's cylinder guide `post`, twisted
@@ -2802,6 +2842,16 @@ mod tests {
          "profile": [[0.0, 0.0], [0.5, 0.2], [0.52, 0.0]], "period": 0.52}
     ]"#;
 
+    /// [`BELT`] put last among the fixture's cords (rung AB.2), `text` the
+    /// fixture's file.
+    fn put_belt(cables: &mut Vec<Json>, text: &str) {
+        assert!(
+            !text.contains("\"closed\"") && !text.contains("\"teeth\""),
+            "the fixture holds a belt: BELT has moved into it, remove it here"
+        );
+        cables.push(loads(BELT).unwrap());
+    }
+
     /// The fixture that holds every field at least once
     /// (`tests/format/every_field.json`, with [`SPRINGS`] in its `tendons`,
     /// rung F.3's colours on its first body and first tendon cable, and
@@ -2809,7 +2859,8 @@ mod tests {
     /// cables, and rung U.2's [`COUPLINGS`] with their [`COUPLED_BODIES`],
     /// and rung W.2's [`PINS`] and [`SLOTS`], and rung X.2's [`SCREW_BODY`]
     /// with its [`SCREW_JOINT`] and the [`JOINT_SPRINGS`] after the
-    /// springs, and rung Z.2's [`LAWS`]).
+    /// springs, and rung Z.2's [`LAWS`], and rung AB.2's [`BELT`] last among its
+    /// cables).
     fn every_field() -> Json {
         let p = repo().join("tests/format/every_field.json");
         let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
@@ -2890,6 +2941,7 @@ mod tests {
             "the fixture holds a runner: SHEATH has moved into it, remove it here"
         );
         list.push(loads(SHEATH).unwrap());
+        put_belt(list, &text);
         let bodies = &mut top.iter_mut().find(|(k, _)| k == "bodies").unwrap().1;
         put(bodies, "color", BODY_COLOR);
         let Json::Array(list) = bodies else {
@@ -3470,9 +3522,9 @@ mod tests {
             )),
             "{words}"
         );
+        // rung AB.2: the belt's version comes first since, the pin's after it
         assert!(page.contains(&format!(
-            "writes version {version} (a scene with a joint's `pin` or `pin_radius`), {} (a \
-             scene with a law)",
+            "{version} (a scene with a joint's `pin` or `pin_radius`), {} (a scene with a law)",
             crate::LAW_SCENE_VERSION
         )));
         let rule = crate::validate::RULES
@@ -3481,6 +3533,65 @@ mod tests {
             .unwrap();
         for bound in ["RADIUS", "BREAK_LOAD", "SAFETY_FACTOR"] {
             assert!(rule.contains(bound), "{bound}");
+        }
+    }
+
+    /// The page shows a belt (rung AB.2, 1.18.0): the cords' row `closed`,
+    /// the nodes' row `teeth`, the version a scene with either is written
+    /// as (in the cords' section's words and the page's first sentence),
+    /// and the rule that names a closed cord's refusals.
+    #[test]
+    fn the_page_shows_the_belt_and_its_version() {
+        let page = reference(25.8);
+        let version = crate::BELT_SCENE_VERSION;
+        let section = |title: &str| {
+            let at = page.find(title).unwrap_or_else(|| panic!("{title}"));
+            let end = page[at + 1..]
+                .find("\n## ")
+                .map_or(page.len(), |e| at + 1 + e);
+            &page[at..end]
+        };
+        let cords = section("## tendons.cables[]: the cords");
+        assert!(cords.contains("| `closed` | boolean | false |"), "{cords}");
+        let nodes = section("## tendons.cables[].nodes[]: a cord's route");
+        assert!(nodes.contains("| `teeth` | boolean | false |"), "{nodes}");
+        let (_, _, words) = SECTIONS
+            .iter()
+            .find(|(p, _, _)| *p == "tendons.cables[]")
+            .unwrap();
+        assert!(
+            words.contains(&format!(
+                "A scene with either field is written as version {version}."
+            )),
+            "{words}"
+        );
+        assert!(words.contains("`\"slack\": 0`"), "{words}");
+        assert!(page.contains(&format!(
+            "writes version {version} (a scene with a cord's `closed` or a wrap's `teeth`), {} \
+             (a scene with a joint's `pin` or `pin_radius`)",
+            crate::PIN_SCENE_VERSION
+        )));
+        let f = FIELDS.iter().find(|x| x.path == "involve_scene").unwrap();
+        assert!(
+            f.doc.contains(&format!(
+                "one with a cord's `closed` or a wrap's `teeth` as {version};"
+            )),
+            "{}",
+            f.doc
+        );
+        let rule = crate::validate::RULES
+            .iter()
+            .find(|r| r.starts_with("a `closed` tendon cable"))
+            .unwrap();
+        for word in [
+            "`end`",
+            "`drum`",
+            "`runner`",
+            "`twist`",
+            "`bears_on`",
+            "`teeth`",
+        ] {
+            assert!(rule.contains(word), "{word}: {rule}");
         }
     }
 
@@ -3499,7 +3610,7 @@ mod tests {
             format!(
                 "{} or {}",
                 all[..all.len() - 1].join(", "),
-                crate::PIN_SCENE_VERSION
+                crate::BELT_SCENE_VERSION
             )
         );
         assert!(

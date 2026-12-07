@@ -3331,3 +3331,256 @@ fn a_joint_pins_numbers_are_held_to_their_bounds() {
         &SAFETY_FACTOR.expected(),
     );
 }
+
+// -- a belt (rung AB.2, 1.18.0) -------------------------------------------------------------------
+
+/// A belt to break (rung AB.2): `belt`, a closed cord round a toothed wrap
+/// on the hinge `Small`, a via on the frame and a plain wrap on the hinge
+/// `Large`, laid at a pretension; and `cord`, an open cord from an end over
+/// a wrap given `teeth: false` and a via to a drum on `Large`, for the
+/// refusals of `teeth` on an end, a via and a drum to name.
+const BELT: &str = r#"{"involve_scene": 14,
+ "friction": [["belt", "rubber", 0.3]],
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Small", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.05, "material": "rubber",
+   "inertia": [[1e-5, 0, 0], [0, 2e-5, 0], [0, 0, 1e-5]]},
+  {"name": "Large", "kind": "hinge", "position": [0.08, 0, 0], "axis": [0, 1, 0], "mass": 0.4,
+   "material": "rubber", "inertia": [[1e-3, 0, 0], [0, 2e-3, 0], [0, 0, 1e-3]]}
+ ],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.1},
+ "solver": {"mode": "tendon"},
+ "tendons": {"cables": [
+  {"name": "belt", "closed": true, "EA": 2000, "diameter": 0.001, "material": "belt",
+   "pretension": 10,
+   "nodes": [
+    {"type": "wrap", "body": "Small", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01,
+     "teeth": true},
+    {"type": "via", "body": "Frame", "point": [0.04, 0, 0.03]},
+    {"type": "wrap", "body": "Large", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.025}]},
+  {"name": "cord", "EA": 2000, "diameter": 0.001, "slack": 0.01,
+   "nodes": [
+    {"type": "end", "body": "Frame", "point": [0, 0, 0.2]},
+    {"type": "wrap", "body": "Frame", "point": [0.04, 0, 0.2], "axis": [0, 1, 0],
+     "radius": 0.01, "teeth": false},
+    {"type": "via", "body": "Frame", "point": [0.08, 0, 0.2]},
+    {"type": "drum", "body": "Large", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.02,
+     "wound": 1}]}]}}"#;
+
+/// The path of [`BELT`]'s cord `c` (0 the belt, 1 the open cord).
+fn belt_cord(c: usize) -> [&'static str; 3] {
+    const C: [&str; 2] = ["0", "1"];
+    ["tendons", "cables", C[c]]
+}
+
+/// [`BELT`] edited by `edit`, as text.
+fn belt(edit: impl FnOnce(&mut Json)) -> String {
+    let mut d = json::loads(BELT).unwrap();
+    edit(&mut d);
+    json::dumps(&d, &DumpOptions::compact())
+}
+
+/// [`BELT`] with cord `c`'s `key` (a path under the cord) set to the JSON
+/// text `value`.
+fn belt_set(c: usize, key: &[&'static str], value: &str) -> String {
+    let path = under(&belt_cord(c), key);
+    let v = j(value);
+    belt(move |d| *at(d, &path) = v)
+}
+
+/// Rung AB.2: the belt reads and passes the rules, typed as written (the
+/// belt closed, its first wrap toothed; the open cord open, its wrap's
+/// `teeth: false` read as given, every other node untoothed); a closed
+/// cord laid at `"slack": 0`, at a pretension of 0, and at a pretension
+/// given for each of its three segments (one for each node) passes too.
+#[test]
+fn the_belt_passes_with_its_fields_read() {
+    let s = Scene::parse(BELT, None).unwrap();
+    s.validate().unwrap();
+    let t = s.tendons.as_ref().unwrap();
+    let got: Vec<(bool, Vec<bool>)> = t
+        .cables
+        .iter()
+        .map(|c| (c.closed, c.nodes.iter().map(|n| n.teeth).collect()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (true, vec![true, false, false]),
+            (false, vec![false, false, false, false])
+        ]
+    );
+    let passes = |text: &str| {
+        Scene::parse(text, None)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .validate()
+            .unwrap_or_else(|e| panic!("{e}"));
+    };
+    passes(&belt(|d| {
+        without(at(d, &belt_cord(0)), "pretension");
+        *at(d, &under(&belt_cord(0), &["slack"])) = j("0");
+    }));
+    passes(&belt_set(0, &["pretension"], "0"));
+    passes(&belt_set(0, &["pretension"], "[10, 9.5, 10]"));
+    // `closed: false` is an open cord: the cord's own closed given false reads
+    passes(&belt_set(1, &["closed"], "false"));
+}
+
+/// Rung AB.2's pass line: a closed cord refused by name, each at its
+/// field's path with the words that say why: with an `end` node, with a
+/// `drum`, with fewer than two nodes, with neither `pretension` nor
+/// `slack` in the document (null is neither), and with a twist, a runner or
+/// a `bears_on`, and named by another cord's `bears_on`; and `teeth` on a
+/// via, an end or a drum (false or true), with `closed` and `teeth` given
+/// as no boolean or null, and a per-segment pretension that counts an open
+/// route's segments.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the table of refusals, one row a case, read down"
+)]
+fn a_closed_cord_is_refused_by_name() {
+    const CLOSED_TYPES: &str = "'via' or 'wrap' on a closed cord";
+    // an end or a drum on a closed cord: at the node's type, first, last and between
+    for (k, body, t) in [
+        ("0", "Small", "end"),
+        ("2", "Large", "end"),
+        ("1", "Frame", "drum"),
+        ("2", "Large", "drum"),
+    ] {
+        let msg = refused_text(
+            &belt_set(0, &["nodes", k, "type"], &format!("\"{t}\"")),
+            &format!("tendons.cables[0](belt).nodes[{k}]({body}).type"),
+            CLOSED_TYPES,
+        );
+        assert!(msg.contains(&format!("{t:?} on a closed cord")), "{msg}");
+        assert!(msg.contains("a closed cord has no ends"), "{msg}");
+    }
+    // a runner on a closed cord: at its type, in the sleeve's words
+    let msg = refused_text(
+        &belt_set(0, &["nodes", "1", "type"], "\"runner\""),
+        "tendons.cables[0](belt).nodes[1](Frame).type",
+        CLOSED_TYPES,
+    );
+    assert!(
+        msg.contains("a runner is a point of a twisted sleeve"),
+        "{msg}"
+    );
+    // fewer than two nodes: one, none
+    for nodes in [
+        r#"[{"type": "wrap", "body": "Small", "point": [0, 0, 0], "axis": [0, 1, 0],
+             "radius": 0.01}]"#,
+        "[]",
+    ] {
+        refused_text(
+            &belt_set(0, &["nodes"], nodes),
+            "tendons.cables[0](belt).nodes",
+            "a closed cord's route of at least two nodes",
+        );
+    }
+    // neither pretension nor slack: left out, or null (neither is given)
+    for edit in [
+        (|d: &mut Json| without(at(d, &belt_cord(0)), "pretension")) as fn(&mut Json),
+        |d| *at(d, &under(&belt_cord(0), &["pretension"])) = Json::Null,
+        |d| {
+            *at(d, &under(&belt_cord(0), &["pretension"])) = Json::Null;
+            *at(d, &under(&belt_cord(0), &["slack"])) = Json::Null;
+        },
+    ] {
+        let msg = refused_text(
+            &belt(edit),
+            "tendons.cables[0](belt).closed",
+            "a closed cord laid at a `pretension` (N) or a `slack` (m)",
+        );
+        assert!(msg.contains("`\"slack\": 0`"), "{msg}");
+        assert!(
+            msg.contains("a closed cord with neither pretension nor slack"),
+            "{msg}"
+        );
+    }
+    // a twist and a node's bears_on on a closed cord: at the field
+    let msg = refused_text(
+        &belt_set(
+            0,
+            &["nodes", "1", "twist"],
+            r#"{"radius": 0.01, "axis": [0, 0, 1], "turns": 1}"#,
+        ),
+        "tendons.cables[0](belt).nodes[1](Frame).twist",
+        "no `twist` on a closed cord",
+    );
+    assert!(msg.contains("on a closed cord"), "{msg}");
+    refused_text(
+        &belt_set(
+            0,
+            &["nodes", "2", "bears_on"],
+            r#"[{"cable": "cord", "node": 1}]"#,
+        ),
+        "tendons.cables[0](belt).nodes[2](Large).bears_on",
+        "no `bears_on` on a closed cord",
+    );
+    // named by another cord's bears_on: the sleeve's strings made a closed loop of three
+    // nodes on the core, laid at its length; the sleeve's first twist bears on its node 1
+    let text = sheath(|d| {
+        let strings = ["tendons", "cables", "1"];
+        *at(d, &under(&strings, &["closed"])) = Json::Bool(true);
+        *at(d, &under(&strings, &["slack"])) = j("0");
+        *at(d, &under(&strings, &["nodes"])) = j(r#"[
+            {"type": "via", "body": "Core", "point": [0, 0, 0.02]},
+            {"type": "via", "body": "Core", "point": [0, 0, 0.05]},
+            {"type": "wrap", "body": "Core", "point": [0, 0, 0.2], "axis": [0, 1, 0],
+             "radius": 0.005}]"#);
+    });
+    let msg = refused_text(
+        &text,
+        "tendons.cables[0](sleeve).nodes[0](Core).twist.bears_on[0].cable",
+        "no `bears_on` on a closed cord",
+    );
+    assert!(msg.contains("\"strings\", a closed cord"), "{msg}");
+    // teeth on a via, an end and a drum, true or false: at the node's teeth
+    for (c, k, body, t) in [
+        (0, "1", "Frame", "via"),
+        (1, "0", "Frame", "end"),
+        (1, "2", "Frame", "via"),
+        (1, "3", "Large", "drum"),
+    ] {
+        for v in ["true", "false"] {
+            let name = ["belt", "cord"][c];
+            let msg = refused_text(
+                &belt_set(c, &["nodes", k, "teeth"], v),
+                &format!("tendons.cables[{c}]({name}).nodes[{k}]({body}).teeth"),
+                "`teeth` on a 'wrap' only",
+            );
+            assert!(msg.contains(&format!("{v}, on a")), "{msg}");
+            assert!(msg.contains(&format!("{t:?}")), "{msg}");
+        }
+    }
+    // closed and teeth as no boolean, and null
+    for v in ["1", "\"yes\"", "[true]"] {
+        refused_text(
+            &belt_set(0, &["closed"], v),
+            "tendons.cables[0](belt).closed",
+            "true or false",
+        );
+        refused_text(
+            &belt_set(0, &["nodes", "0", "teeth"], v),
+            "tendons.cables[0](belt).nodes[0](Small).teeth",
+            "true or false",
+        );
+    }
+    refused_text(
+        &belt_set(0, &["closed"], "null"),
+        "tendons.cables[0](belt).closed",
+        "the field left out for its default",
+    );
+    refused_text(
+        &belt_set(0, &["nodes", "0", "teeth"], "null"),
+        "tendons.cables[0](belt).nodes[0](Small).teeth",
+        "the field left out for its default",
+    );
+    // a pretension for each segment counts the closed route's segments, one for each node
+    refused_text(
+        &belt_set(0, &["pretension"], "[10, 10]"),
+        "tendons.cables[0](belt).pretension",
+        "a tension for each of the route's 3 segments",
+    );
+}

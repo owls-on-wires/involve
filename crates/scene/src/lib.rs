@@ -8,8 +8,10 @@
 //! or a slot ([`LOOP_SCENE_VERSION`], rung W.2), 10 for one with a screw
 //! or a joint spring ([`SCREW_SCENE_VERSION`], rung X.2), 11 for one with
 //! a contact ([`CONTACT_SCENE_VERSION`], rung Y.2), 12 for one with a
-//! law ([`LAW_SCENE_VERSION`], rung Z.2) and 13 for one with a joint's pin
-//! ([`PIN_SCENE_VERSION`], rung AA.2), byte for byte as the
+//! law ([`LAW_SCENE_VERSION`], rung Z.2), 13 for one with a joint's pin
+//! ([`PIN_SCENE_VERSION`], rung AA.2) and 14 for one with a belt, a cord's
+//! `closed` or a wrap's `teeth` ([`BELT_SCENE_VERSION`], rung AB.2), byte
+//! for byte as the
 //! Python writer does (the Python engine's `involve/scene.py`, `Scene.save`); STL
 //! meshes as the Python engine loads them; guides as data.  Rung R.1 of
 //! phase R's specification (CHANGELOG.md).
@@ -64,10 +66,10 @@ pub use model::{
     SolverSettings, Stop, absolute,
 };
 pub use normalize::{
-    APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, CONTACT_SCENE_VERSION, COUPLING_SCENE_VERSION,
-    LAW_SCENE_VERSION, LOOP_SCENE_VERSION, PIN_SCENE_VERSION, READ_VERSIONS, RUNNER_SCENE_VERSION,
-    SCENE_VERSION, SCREW_SCENE_VERSION, SPRING_SCENE_VERSION, TENDON_SCENE_VERSION,
-    TWIST_SCENE_VERSION, read_versions_words,
+    APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, BELT_SCENE_VERSION, CONTACT_SCENE_VERSION,
+    COUPLING_SCENE_VERSION, LAW_SCENE_VERSION, LOOP_SCENE_VERSION, PIN_SCENE_VERSION,
+    READ_VERSIONS, RUNNER_SCENE_VERSION, SCENE_VERSION, SCREW_SCENE_VERSION, SPRING_SCENE_VERSION,
+    TENDON_SCENE_VERSION, TWIST_SCENE_VERSION, read_versions_words,
 };
 pub use read::is_color;
 pub use stl::{Mesh, StlError, load_stl, load_stl_valid, read_stl, read_stl_valid};

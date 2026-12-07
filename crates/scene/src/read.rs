@@ -136,6 +136,18 @@ impl<'a> Obj<'a> {
             .transpose()
     }
 
+    /// [`Obj::strict`] for a boolean field (rung AB.2, 1.18.0: a cord's
+    /// `closed`, a wrap's `teeth`): absent is `default`, null is refused as
+    /// [`Obj::strict`] refuses it, and anything but `true` or `false` is
+    /// refused naming the field (a 1 or a `"yes"` is not read as true).
+    pub fn bool_or(&self, key: &str, default: bool) -> Result<bool, SceneError> {
+        match self.strict(key)? {
+            None => Ok(default),
+            Some(Json::Bool(b)) => Ok(*b),
+            Some(v) => Err(SceneError::value(&self.at(key), v, "true or false")),
+        }
+    }
+
     pub fn int_opt(&self, key: &str) -> Result<Option<i64>, SceneError> {
         self.some(key).map(|v| int(v, &self.at(key))).transpose()
     }

@@ -515,10 +515,10 @@ pub const GUIDE: Limit = lim(
 /// each refusal has its test (this crate's `tests/`, the V.3 record).
 pub const RULES: &[&str] = &[
     // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5,
-    // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9, X.2 to 10, Y.2 to 11, Z.2 to 12, AA.2 to 13); a test
-    // below holds this line to it, so a version added to READ_VERSIONS fails it here
-    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 \
-     or 13;",
+    // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9, X.2 to 10, Y.2 to 11, Z.2 to 12, AA.2 to 13, AB.2
+    // to 14); a test below holds this line to it, so a version added to READ_VERSIONS fails it here
+    "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, \
+     13 or 14;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
@@ -547,6 +547,11 @@ pub const RULES: &[&str] = &[
      `via`, `wrap` or `runner` nodes between; `EA`, `diameter` and a wrap's or drum's `radius` are \
      > 0; it is laid at a `pretension` or with `slack`, not both, and a pretension given per \
      segment has one tension for each segment;",
+    // rung AB.2 (1.18.0): a belt
+    "a `closed` tendon cable has at least two nodes, each a `via` or a `wrap` (no `end`, \
+     `drum` or `runner`, no `twist` and no `bears_on`, and named by no other cord's \
+     `bears_on`), one segment for each node, and gives a `pretension` or a `slack` (`\"slack\": \
+     0` for a belt laid at its route's length); a node's `teeth` is given on a `wrap` only;",
     // rung J.1 (1.9.0); the rules are printed by `involve limits`, whose words name no rung
     "a node's `twist` stands on a segment whose two nodes are each an `end` or a `runner` \
      (with no runner, the first node of a route of two `end` nodes; not on a `via`, a `wrap`, \

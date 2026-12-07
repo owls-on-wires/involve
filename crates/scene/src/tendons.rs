@@ -523,6 +523,12 @@ pub struct TendonCable {
     pub min_bend_radius: Option<f64>,
     /// The route, first node to last.
     pub nodes: Vec<Node>,
+    /// Whether the route is closed (rung AB.2, 1.18.0: a belt): its last
+    /// node joins its first, so it has no `end` and every node is an inner
+    /// node, its segments one for each node.  Default false.  The tendon
+    /// mode refuses a closed cord by name until the closed route is solved
+    /// (rung AB.3).
+    pub closed: bool,
     /// The colour the viewer can draw it in, `#rrggbb`, if the scene gives
     /// one (rung F.3, 1.7.0); a run's tension stays the viewer's default
     /// colouring.  No solver, check or output reads it.
@@ -561,6 +567,11 @@ pub struct Node {
     /// `runner`; its [`Node::kind`] is then a placeholder (see [`Runner`]),
     /// and [`Node::type_name`] is how to name the node.
     pub runner: Option<Runner>,
+    /// Whether a `wrap` is toothed (rung AB.2, 1.18.0, ruling 3 (a)): a
+    /// timing belt's pulley, on which the cord does not slip.  Default
+    /// false; refused by name on any node but a `wrap`.  The tendon mode
+    /// refuses `true` by name until the step holds such a wrap (rung AB.3).
+    pub teeth: bool,
 }
 
 impl Node {
@@ -864,6 +875,7 @@ fn node(
     last: usize,
     bodies: &[Body],
     cable: &str,
+    closed: bool,
 ) -> Result<Node, SceneError> {
     let o = Obj::of(v, path, "a node {type, body, point, ...}")?;
     listed(&o, "tendons.cables[].nodes[]", "node")?;
@@ -899,7 +911,9 @@ fn node(
             ));
         }
     };
-    let end = k == 0 || k == last;
+    closed_node(&o, t, closed)?;
+    // a closed route has no ends (rung AB.2): its first and last nodes are inner nodes
+    let end = !closed && (k == 0 || k == last);
     if end && !matches!(t, "end" | "drum") {
         return Err(SceneError::new(
             &o.at("type"),
@@ -956,6 +970,7 @@ fn node(
         },
     };
     let twist = node_twist(&o, t, k, last, runner.as_ref().map(|r| r.track))?;
+    let teeth = node_teeth(&o, t)?;
     Ok(Node {
         body,
         point,
@@ -963,7 +978,62 @@ fn node(
         kind,
         twist,
         runner,
+        teeth,
     })
+}
+
+/// A node's `teeth` (rung AB.2, 1.18.0, ruling 3 (a)): a wrap's alone,
+/// refused on any other node of type `t` (given there, false or true, it
+/// would be read by nothing).
+fn node_teeth(o: &Obj, t: &str) -> Result<bool, SceneError> {
+    if t != "wrap"
+        && let Some(x) = o.get("teeth")
+    {
+        return Err(SceneError::new(
+            &o.at("teeth"),
+            format!("{}, on {} {t:?}", x.brief(), article(t)),
+            "`teeth` on a 'wrap' only (a toothed pulley the cord does not slip on)",
+        ));
+    }
+    o.bool_or("teeth", false)
+}
+
+/// What a closed cord's node may not be or hold (rung AB.2, 1.18.0; AB.0's
+/// derivation, section 5): the route has no ends, so an `end` or a `drum`
+/// (an end's node) is refused at its `type`; a `runner`, a `twist` and a
+/// node's `bears_on` belong to a twisted sleeve, whose segments run between
+/// ends, so each is refused at its field.  Checked before the open route's
+/// placement rules, so a closed cord's node is refused in a closed cord's
+/// words.  An open cord's node (`closed` false) passes.
+fn closed_node(o: &Obj, t: &str, closed: bool) -> Result<(), SceneError> {
+    if !closed {
+        return Ok(());
+    }
+    if matches!(t, "end" | "drum" | "runner") {
+        let why = if t == "runner" {
+            "a runner is a point of a twisted sleeve, whose segments run between ends"
+        } else {
+            "a closed cord has no ends: its last node joins its first"
+        };
+        return Err(SceneError::new(
+            &o.at("type"),
+            format!("{} {t:?} on a closed cord", article(t)),
+            format!("'via' or 'wrap' on a closed cord ({why})"),
+        ));
+    }
+    for key in ["twist", "bears_on"] {
+        if let Some(x) = o.get(key) {
+            return Err(SceneError::new(
+                &o.at(key),
+                format!("{}, on a closed cord", x.brief()),
+                format!(
+                    "no `{key}` on a closed cord (a twist and the pressure it bears are a \
+                     twisted sleeve's, whose segments run between ends)"
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// A runner's two fields (rung K.2), `guide` and a node's `bears_on`, are a
@@ -1367,6 +1437,7 @@ fn bears_on_resolved(cables: &[TendonCable], paths: &[Path]) -> Result<(), Scene
                              it, not on its own route)",
                         ));
                     }
+                    open_bearing(other, &ip)?;
                     let Some(target) = other.nodes.get(b.node) else {
                         return Err(SceneError::new(
                             &ip.key("node"),
@@ -1424,6 +1495,22 @@ fn bears_on_resolved(cables: &[TendonCable], paths: &[Path]) -> Result<(), Scene
     Ok(())
 }
 
+/// A `bears_on` naming a node of the cord `other`, refused at `ip`'s
+/// `cable` when `other` is closed (rung AB.2): a closed cord holds no
+/// twisted sleeve's bearing, its nodes' friction being the belt's grip on
+/// its pulleys alone.
+fn open_bearing(other: &TendonCable, ip: &Path) -> Result<(), SceneError> {
+    if other.closed {
+        return Err(SceneError::new(
+            &ip.key("cable"),
+            format!("{:?}, a closed cord", other.name),
+            "an open cord's node (no `bears_on` on a closed cord: a belt's grip on its pulleys \
+             is its tension's alone)",
+        ));
+    }
+    Ok(())
+}
+
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
     reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
@@ -1432,7 +1519,16 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
     let o = Obj::of(v, path, "a tendon cable {name, EA, diameter, nodes, ...}")?;
     listed(&o, "tendons.cables[]", "tendon cable")?;
     let name = o.string("name")?;
+    // a belt (rung AB.2, 1.18.0): read before the route, whose rules it changes
+    let closed = o.bool_or("closed", false)?;
     let raw_nodes = o.list("nodes", "nodes")?;
+    if closed && raw_nodes.len() < 2 {
+        return Err(SceneError::new(
+            &o.at("nodes"),
+            format!("{} node(s) on a closed cord", raw_nodes.len()),
+            "a closed cord's route of at least two nodes (a belt round two pulleys at least)",
+        ));
+    }
     if raw_nodes.len() < 2 {
         return Err(SceneError::new(
             &o.at("nodes"),
@@ -1445,7 +1541,7 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
     let nodes = raw_nodes
         .into_iter()
         .enumerate()
-        .map(|(k, (p, n))| node(n, p, k, last, bodies, &name))
+        .map(|(k, (p, n))| node(n, p, k, last, bodies, &name, closed))
         .collect::<Result<Vec<_>, _>>()?;
     route_places(&nodes, &paths)?;
     for key in ["EA", "diameter"] {
@@ -1464,7 +1560,20 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
             "laid either at a pretension or slack, not both",
         ));
     }
-    let segments = nodes.len() - 1;
+    // a closed cord's length comes from how it is laid (rung AB.2, ruling 4 (a)): with neither
+    // field it would be laid at its route's length by default, which a belt is only when its
+    // maker says so, `"slack": 0`; null is neither given (the field's `or 0` reading)
+    if closed && o.some("pretension").is_none() && o.some("slack").is_none() {
+        return Err(SceneError::new(
+            &o.at("closed"),
+            "a closed cord with neither pretension nor slack",
+            "a closed cord laid at a `pretension` (N) or a `slack` (m): a belt's initial \
+             tension or its length; `\"slack\": 0` lays it at its route's length",
+        ));
+    }
+    // a closed route's segments are one for each node, the last from the last node back to the
+    // first (AB.0's derivation, section 5); an open route's one fewer
+    let segments = if closed { nodes.len() } else { nodes.len() - 1 };
     // c.get("pretension", 0.0) or 0.0: a number, or one a segment
     let pretension = match o.get("pretension") {
         None => TendonPretension::Uniform(0.0),
@@ -1501,6 +1610,7 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
         safety_factor: o.f64_or("safety_factor", 1.0)?,
         min_bend_radius: o.f64_opt("min_bend_radius")?,
         nodes,
+        closed,
         color: color_strict(&o)?,
     })
 }

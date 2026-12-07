@@ -1623,6 +1623,39 @@ impl LoadTable {
     }
 }
 
+/// The belt's two fields (rung AB.2, 1.18.0), read by the scene crate and
+/// refused here by name until the step solves them (rung AB.3): a `closed`
+/// cord, at its `closed`, and a toothed wrap, at its node's `teeth`.  A
+/// closed route has a `wrap` or a `via` at each end of its node list, which
+/// the open route's geometry (`route::cable_geometry`, a wrap's neighbours
+/// `k - 1` and `k + 1`) has no node before or after; and a toothed wrap
+/// built as a plain one would slip where the scene says it cannot, a
+/// silent fallback.  So both are refused before any cord is built: the
+/// viewer's lay, the design check's stroke and a run all build this model
+/// first, and draw or check a sketch, or refuse, when it is refused.
+/// `teeth: false` is the default, read as given.
+fn refuse_belts(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
+    for (i, c) in td.cables.iter().enumerate() {
+        if c.closed {
+            return Err(Error::Scene(format!(
+                "tendons.cables[{i}]({}).closed: expected an open cord: a closed cord (a belt) \
+                 is read, but the tendon mode does not solve a route closed on itself yet; \
+                 found true",
+                c.name
+            )));
+        }
+        if let Some(k) = c.nodes.iter().position(|n| n.teeth) {
+            return Err(Error::Scene(format!(
+                "tendons.cables[{i}]({}).nodes[{k}]({}).teeth: expected a wrap the cord can \
+                 slip on: a toothed wrap is read, but the tendon mode does not hold the cord \
+                 on its teeth yet; found true",
+                c.name, c.nodes[k].body
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn unit_or(v: V3) -> Result<V3, Error> {
     unit(v).ok_or_else(|| Error::Scene("a zero direction".into()))
 }
@@ -1659,6 +1692,7 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
+        refuse_belts(td)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -3331,5 +3365,63 @@ mod tests {
         );
         let md = Model::new(&scene(""), None).unwrap_or_else(|e| panic!("{e}"));
         assert!(md.laws.is_empty());
+    }
+
+    /// Rung AB.2's pass line: a closed cord is read but not solved, so
+    /// `Model::new` refuses it by name at its `closed` (the ladder's three
+    /// belt cases, which the reader takes since this rung, `RED`'s third
+    /// column `.closed` held by these words), and a toothed wrap at its
+    /// node's `teeth`; the same cord open, with `teeth: false`, builds.
+    #[test]
+    fn a_closed_cord_and_a_toothed_wrap_are_refused_by_name() {
+        let cases = [
+            (
+                include_str!("../../../tests/ladders/belt_ratio/scene.json"),
+                "tendons.cables[0](belt).closed: expected an open cord",
+            ),
+            (
+                include_str!("../../../tests/ladders/belt_slip/scene.json"),
+                "tendons.cables[0](hold).closed: expected an open cord",
+            ),
+            (
+                include_str!("../../../tests/ladders/belt_tensioner/scene.json"),
+                "tendons.cables[0](hold).closed: expected an open cord",
+            ),
+        ];
+        for (text, says) in cases {
+            let sc = involve_scene::Scene::parse(text, None).unwrap();
+            sc.validate().unwrap();
+            let Err(crate::Error::Scene(msg)) = Model::new(&sc, None) else {
+                panic!("{says}: built")
+            };
+            assert!(msg.starts_with(says), "{msg}");
+            assert!(msg.ends_with("found true"), "{msg}");
+        }
+        // an open cord over a wrap: refused at the wrap's teeth when true, built when false
+        let cord = |teeth: &str| {
+            let text = format!(
+                r#"{{"involve_scene": 14,
+                 "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                            {{"name": "Weight", "kind": "slide", "position": [0.1, 0, -0.1],
+                              "axis": [0, 0, 1], "mass": 0.1}}],
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [{{"name": "c", "EA": 2000, "diameter": 0.001,
+                   "nodes": [{{"type": "end", "body": "Frame", "point": [-0.1, 0, 0]}},
+                             {{"type": "wrap", "body": "Frame", "point": [0, 0, 0],
+                               "axis": [0, 1, 0], "radius": 0.01, "teeth": {teeth}}},
+                             {{"type": "end", "body": "Weight", "point": [0, 0, 0]}}]}}]}}}}"#
+            );
+            let sc = involve_scene::Scene::parse(&text, None).unwrap();
+            sc.validate().unwrap();
+            Model::new(&sc, None)
+        };
+        let Err(crate::Error::Scene(msg)) = cord("true") else {
+            panic!("a toothed wrap built")
+        };
+        assert!(
+            msg.starts_with("tendons.cables[0](c).nodes[1](Frame).teeth: expected a wrap"),
+            "{msg}"
+        );
+        cord("false").unwrap_or_else(|e| panic!("{e}"));
     }
 }
