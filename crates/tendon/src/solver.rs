@@ -11350,6 +11350,130 @@ mod tests {
         );
         println!("the screw's N: {n0:e} N without, {n:e} N with the spring; d bound/dq {fd:e}");
     }
+
+    /// Rung AD.4 (AD.3's verify, note 8: the thread reads the force laws
+    /// through `pair_ends_of`, untested there): a force law on a screw's nut
+    /// enters the thread's normal force as a point spring does.  A bumper
+    /// pressed and pushing is the spring's law, k (L - L0) + c dL/dt, so a
+    /// bumper from the nut's axis point to the world's point above it
+    /// (preloaded p, so L0 = `L_lay` + p / k) and a point spring of the same
+    /// k and c at `rest_length` L0 give `screw_lift`'s nut ([`SCREW`]),
+    /// slipping up at v1, the same evaluation to the rounding: the thread's
+    /// bound, its q- and v-columns, the system's rows and Jacobian.  The
+    /// bumper's line closes as the nut rises, so it stays pressed (asserted).
+    #[test]
+    fn a_bumper_on_a_screw_enters_the_threads_normal_force_as_a_spring() {
+        let (k, c, p) = (500.0, 2.0, 5.0);
+        let l_lay = 0.3 - 0.1;
+        let l0 = l_lay + p / k;
+        let point = r#""body_a": "Nut", "point_a": [0, 0, 0], "point_b": [0, 0, 0.3]"#;
+        let bump = format!(
+            r#", "forces": [{{"kind": "bumper", "name": "pad", {point}, "stiffness": {k},
+                            "damping": {c}, "preload": {p}}}]"#
+        );
+        let spring = format!(
+            r#", "springs": [{{"name": "hold", {point}, "stiffness": {k}, "damping": {c},
+                             "rest_length": {l0}}}]"#
+        );
+        let mut fb = screwed_with(0.2, 0.0, "right", None, &bump);
+        let mut sp = screwed_with(0.2, 0.0, "right", None, &spring);
+        let (q, v0, v1) = (0.01, 0.0, 0.05);
+        let at = |sol: &mut Solver| {
+            sol.q[0] = q;
+            screw_system(sol, v0, v1, 0.0)
+        };
+        let (rb, jb, eb) = at(&mut fb);
+        let (rs, js, es) = at(&mut sp);
+        let fe = &eb.forces[0];
+        assert!(
+            fe.len < l0 && fe.p < 0.0,
+            "pressed and pushing: L {} against L0 {l0}, P {}",
+            fe.len,
+            fe.p
+        );
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1e-300);
+        assert!(close(fe.p, es.springs[0].p), "{} {}", fe.p, es.springs[0].p);
+        assert!(close(eb.nf[0], es.nf[0]), "{} {}", eb.nf[0], es.nf[0]);
+        assert!(close(eb.dnf[0], es.dnf[0]), "{} {}", eb.dnf[0], es.dnf[0]);
+        assert!(
+            close(eb.dnfv[0], es.dnfv[0]),
+            "{} {}",
+            eb.dnfv[0],
+            es.dnfv[0]
+        );
+        for (a, b) in rb.iter().zip(&rs).chain(jb.iter().zip(&js)) {
+            assert!(
+                close(*a, *b),
+                "the bumper's system {a} against the point spring's {b}"
+            );
+        }
+        println!(
+            "screw with a bumper: P {:e} N, the thread's bound {:e} N, the spring's {:e} N",
+            fe.p, eb.nf[0], es.nf[0]
+        );
+    }
+
+    /// Rung AD.4 (AD.3's verify, note 8: a hinge's thrust bearing reads the
+    /// force laws through `f3`, untested there): a magnet pulling along a
+    /// rough hinge's axis loads its thrust bearing.  A lid on a hinge about
+    /// z with `mu` and a bearing `radius`, no gravity, a magnet from the
+    /// lid's point on the axis to the world's point 1 mm above it
+    /// (`magnet_latch`'s F0 = 12.5 N, g0 = 4 mm, so F(1 mm) = 8 N along
+    /// +z): after a step the bearing's normal force is the magnet's pull,
+    /// F0 (g0 / (g0 + L))^2, and the friction row's bound mu radius times
+    /// it.  The lid does not turn (nothing drives it), so L stays 1 mm.
+    #[test]
+    fn a_magnet_along_a_hinges_axis_loads_its_thrust_bearing() {
+        let (f0, g0, l, mu, radius) = (12.5_f64, 0.004_f64, 0.001_f64, 0.3, 0.005);
+        let text = format!(
+            r#"{{"involve_scene": 16,
+             "bodies": [{{"name": "Top", "kind": "fixed"}},
+                        {{"name": "Post", "kind": "fixed", "position": [0, 0.05, 0]}},
+                        {{"name": "Lid", "kind": "hinge", "axis": [0, 0, 1], "mass": 0.1,
+                          "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]}}],
+             "scenario": {{"gravity": [0, 0, 0]}},
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                                     "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                               {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+                         "joints": [{{"body": "Lid", "mu": {mu}, "radius": {radius}}}],
+                         "forces": [{{"kind": "magnet", "name": "catch", "body_a": "Lid",
+                                      "point_a": [0, 0, 0], "point_b": [0, 0, {l}],
+                                      "F0": {f0}, "g0": {g0}}}]}}}}"#
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        sc.validate().unwrap();
+        let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+        let h = sol.model.h;
+        sol.step(h, h, 0).unwrap();
+        let pull = f0 * (g0 / (g0 + l)).powi(2);
+        assert!(
+            (sol.last.forces[0].len - l).abs() <= 4.0 * f64::EPSILON * l,
+            "the gap held: {}",
+            sol.last.forces[0].len
+        );
+        assert!(
+            (sol.thrust[2] - pull).abs() <= 1e-12 * pull,
+            "the thrust bearing's load {} against the magnet's pull {pull}",
+            sol.thrust[2]
+        );
+        let ctx = Ctx {
+            t1: sol.t + h,
+            ..slide_ctx(h)
+        };
+        // the lid's rate and its friction row's force, both at rest
+        let ev = sol.system(&[0.0, 0.0], &ctx).unwrap().2;
+        let bound = mu * radius * pull;
+        assert!(
+            (ev.nf[0] - bound).abs() <= 1e-12 * bound,
+            "the bearing's bound {} against mu radius F = {bound}",
+            ev.nf[0]
+        );
+        println!(
+            "hinge thrust: magnet {pull} N along the axis, bearing bound {:e} N m",
+            ev.nf[0]
+        );
+    }
 }
 
 /// Rung Z.3's pass line, in the solver: the law's rows against their
