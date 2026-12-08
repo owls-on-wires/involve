@@ -35,6 +35,11 @@
 //   read-out table with the law selected (not with a body selected); on
 //   the ladder's ratchet with friction,
 //   tests/ladders/ratchet_clicks_mu/scene.json;
+// - rung AD.7 (1.20.0): a force law's force (N) and length (mm) plotted
+//   and in the CSV, read back equal to tendon.npz's `force_law_force` and
+//   `force_law_length` x 1000 number for number, in the plotted quantity's
+//   table and in the read-out table with the force law selected (not with a
+//   body selected); on the ladder's bumper, tests/ladders/bumper_settle;
 // - rung AA.7 (1.17.0): each body's joint reaction, force and moment,
 //   plotted at its size and in the CSV, read back equal to the hypot of
 //   tendon.npz's `reaction_force` and `reaction_moment` vectors number for
@@ -93,6 +98,10 @@ const LATCH_END = 0.53;
  *  `mu`), so the run writes `law_friction` too, as a run. */
 const PAWL = "0/pawl/pawl.isim";
 const PAWL_SCENE = path.join(REPO, "tests", "ladders", "ratchet_clicks_mu", "scene.json");
+/** Rung AD.7: the ladder's bumper, a part dropped onto it and settling
+ *  (its force a push, negative, while closed; 0 while open). */
+const BUMPER = "0/bumper/bumper.isim";
+const BUMPER_SCENE = path.join(REPO, "tests", "ladders", "bumper_settle", "scene.json");
 /** Rung AA.7: the ladder's two-link chain held by two cords, a run that
  *  writes the joints' reactions (a chained body: the owner's ruling 5 (a)). */
 const CHAIN = "0/chain/chain.isim";
@@ -210,6 +219,14 @@ test.beforeAll(async () => {
   fs.copyFileSync(PAWL_SCENE, path.join(tmp, "pawl", "scene.json"));
   try {
     execFileSync(BINARY, ["run", path.join(tmp, "pawl", "scene.json"), "--no-check", "--out", path.join(tmp, "pawl", "pawl.isim")], { stdio: "ignore" });
+  } catch {
+    // its events fired
+  }
+  // rung AD.7: the bumper's run, its force law (--no-check: no mesh)
+  fs.mkdirSync(path.join(tmp, "bumper"));
+  fs.copyFileSync(BUMPER_SCENE, path.join(tmp, "bumper", "scene.json"));
+  try {
+    execFileSync(BINARY, ["run", path.join(tmp, "bumper", "scene.json"), "--no-check", "--out", path.join(tmp, "bumper", "bumper.isim")], { stdio: "ignore" });
   } catch {
     // its events fired
   }
@@ -1450,6 +1467,96 @@ test("a law's force, gap and friction plotted, and in the CSV equal to tendon.np
     const bodies = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
     const b = bodies.indexOf(scene.tendons.laws[k].body_b);
     expect(b, "the law's body_b among the view's bodies").toBeGreaterThanOrEqual(0);
+    await p.ev(`window.__involve.choose('body', ${b})`);
+    expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`body:${b}`);
+    const bh = parseCsv((await saved(p, "#saveTable")).bytes.toString("utf8"))[0]!;
+    for (const c of cols) expect(bh, c).not.toContain(c);
+    await p.ev("window.__involve.choose(null)");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+// Rung AD.7 (1.20.0): a force law's force and length are plotted per force
+// law and exported, equal to tendon.npz's force_law_force number for number
+// (N, a pull positive: the bumper's push negative while closed) and
+// force_law_length in the settings' length (mm, the file's m x 1000), the
+// float64 the file holds; the force law's selection carries both in the
+// read-out table as a spring's does (export.ts LINE_KINDS), and a body's
+// selection does not.  On the ladder's bumper.
+test("a force law's force and length plotted, and in the CSV equal to tendon.npz's force law arrays", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    const near = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(Math.abs(b) * 1e-12, 1e-300);
+    const s = await p.open(BUMPER, 20);
+    const n = s.frames;
+    const { tendon } = files(BUMPER);
+    const meta = tendon.meta().forces as { name: string; kind: string }[];
+    const scene = JSON.parse(fs.readFileSync(BUMPER_SCENE, "utf8"));
+    expect(meta, "the run's force laws, named by the meta in the scene's order").toEqual(scene.tendons.forces.map((f: { name: string; kind: string }) => ({ name: f.name, kind: f.kind })));
+    const F = meta.length;
+    const force = tendon.num("force_law_force");
+    const length = tendon.num("force_law_length");
+    expect([force.length, length.length]).toEqual([n * F, n * F]);
+    const k = 0;
+    const name = meta[k]!.name;
+    const want: Record<string, [string, string, (f: number) => number]> = {
+      force_law_force: ["force law force", "N", (f) => force[f * F + k]!],
+      force_law_length: ["force law length", "mm", (f) => length[f * F + k]! * 1000],
+    };
+    // each read on numbers far from zero somewhere in the run: the part
+    // dropped onto the pad and resting on it
+    for (const [kind, [, , at]] of Object.entries(want)) expect(Array.from({ length: n }, (_, f) => Math.abs(at(f))).some((v) => v > 1e-3), `${kind}: not zero throughout`).toBe(true);
+    const opts = (await p.ev<any>("window.__involve.plot()")).options as { key: string; label: string }[];
+    await showView(p.page, "controls");
+    if (!(await p.page.isVisible("#tableWhat"))) await p.page.click("#exportToggle");
+    for (const [kind, [what, unit, at]] of Object.entries(want)) {
+      const key = `${kind}:${k}`;
+      expect(opts.find((o) => o.key === key)?.label, key).toBe(`plot ${name}: ${what}, ${unit}`);
+      await p.page.selectOption("#plotQuantity", key);
+      await p.frames();
+      const plot = await p.ev<any>("window.__involve.plot()");
+      expect(plot.key).toBe(key);
+      let worst = 0;
+      for (let f = 0; f < n; f++) {
+        worst = Math.max(worst, Math.abs(plot.values[f] - at(f)));
+        expect(near(plot.values[f], at(f)), `${key} f${f}: ${plot.values[f]} against ${at(f)}`).toBe(true);
+      }
+      await p.page.selectOption("#tableWhat", "plot");
+      const t = await saved(p, "#saveTable");
+      const rows = parseCsv(t.bytes.toString("utf8"));
+      expect(rows[0]!.slice(1)).toEqual(["frame", `${name}: ${what} (${unit})`]);
+      expect(rows.length).toBe(n + 1);
+      let worstCsv = 0;
+      for (let f = 0; f < n; f++) {
+        worstCsv = Math.max(worstCsv, Math.abs(Number(rows[f + 1]![2]) - at(f)));
+        expect(near(Number(rows[f + 1]![2]), at(f)), `csv ${key} f${f}: ${rows[f + 1]![2]} against ${at(f)}`).toBe(true);
+      }
+      const vals = Array.from({ length: n }, (_, f) => at(f));
+      console.log(`${key}: from ${Math.min(...vals).toPrecision(6)} to ${Math.max(...vals).toPrecision(6)} ${unit} over ${n} frames; largest difference plotted ${worst}, in the CSV ${worstCsv}; ${t.name}`);
+      await p.shot(`${kind}-plot`);
+    }
+    await p.page.selectOption("#plotQuantity", "");
+    // the force law selected: the read-out table carries its two after the
+    // bodies'
+    const cols = Object.values(want).map(([what, unit]) => `${name}: ${what} (${unit})`);
+    await p.ev(`window.__involve.choose('force_law', ${k})`);
+    expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`force_law:${k}`);
+    await p.page.selectOption("#tableWhat", "readout");
+    const ro = await saved(p, "#saveTable");
+    const rr = parseCsv(ro.bytes.toString("utf8"));
+    const head = rr[0]!;
+    console.log(`read-out table, ${name} chosen: ${head.join(" | ")}`);
+    expect(head.slice(-2)).toEqual(cols);
+    Object.values(want).forEach(([, , at], c) => {
+      const j = head.length - 2 + c;
+      for (let f = 0; f < n; f++) expect(near(Number(rr[f + 1]![j]), at(f)), `read-out ${head[j]} f${f}: ${rr[f + 1]![j]} against ${at(f)}`).toBe(true);
+    });
+    // a body selected instead (the force law's body_a): its table without them
+    const bodies = await p.ev<string[]>("window.__involve.viewer.bodies.map((b) => b.info.name)");
+    const b = bodies.indexOf(scene.tendons.forces[k].body_a);
+    expect(b, "the force law's body_a among the view's bodies").toBeGreaterThanOrEqual(0);
     await p.ev(`window.__involve.choose('body', ${b})`);
     expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`body:${b}`);
     const bh = parseCsv((await saved(p, "#saveTable")).bytes.toString("utf8"))[0]!;
