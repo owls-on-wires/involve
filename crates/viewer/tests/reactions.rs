@@ -446,7 +446,7 @@ fn the_protocol_names_the_parameter() {
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/PROTOCOL.md"))
             .unwrap();
     for word in [
-        "[&laws=1][&reactions=1]`",
+        "[&laws=1][&reactions=1]",
         "### The joints' reactions (`/api/turns?reactions=1`, rung AA.6)",
         "`reaction_force`",
         "`reaction_moment`",

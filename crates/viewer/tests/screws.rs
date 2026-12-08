@@ -635,12 +635,18 @@ fn a_scene_and_a_run_without_a_screw_or_joint_spring_answer_what_they_did() {
 }
 
 /// `kind_colours` on a screw's scene lists every kind of [`KIND_COLOURS`]
-/// in its order, the screw last, and the screw body's `colour` is the
-/// screw's; on a scene without one (the lid's) it lists every kind but the
-/// screw, as every answer before rung X.6 did.
+/// up to the screw in its order, the screw last, and the screw body's
+/// `colour` is the screw's; on a scene without one (the lid's) it lists
+/// every kind but the screw, as every answer before rung X.6 did.  (The
+/// kinds after the screw, rung AC.8's joints of more than one coordinate,
+/// are listed only in a scene with one: `coords.rs` holds them.)
 #[test]
 fn kind_colours_gains_the_screw_only_in_a_scene_with_one() {
-    let all: Vec<String> = KIND_COLOURS.iter().map(|(k, _)| (*k).to_string()).collect();
+    let all: Vec<String> = KIND_COLOURS
+        .iter()
+        .map(|(k, _)| (*k).to_string())
+        .take_while(|k| k != "ball")
+        .collect();
     assert_eq!(all.last().map(String::as_str), Some("screw"));
     for (case, screw) in [("screw_spring", true), ("torsion_lid", false)] {
         let dir = root(&format!("screws-{case}-colours"), &case_text(case));

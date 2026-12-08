@@ -41,7 +41,9 @@
 //!                                        gap and point (Y.7); &laws=1 each law's force,
 //!                                        gap, friction and wrapped q_a (Z.6);
 //!                                        &reactions=1 each body's joint reaction,
-//!                                        force and moment (AA.6)
+//!                                        force and moment (AA.6); &coords=1 each
+//!                                        body of more than one coordinate's q and v
+//!                                        (AC.8)
 //! GET /api/status                        the server's bounds and load (rung V.5)
 //! GET /                                  the web app (compiled in), if built
 //! ```
@@ -90,24 +92,35 @@ use crate::paths::{Refused, check, relpath, text};
 use crate::py::{pydantic_int, str_repr};
 use crate::traj::{TrajectoryError, TrajectoryView};
 use crate::turns::{
-    Contacts, Couplings, JointSprings, Joints, Laws, Pins, Rates, Reactions, Runners, Screws,
-    Springs, TENDON, Turns, TurnsError, Twists,
+    Contacts, Coords, Couplings, JointSprings, Joints, Laws, Pins, Rates, Reactions, Runners,
+    Screws, Springs, TENDON, Turns, TurnsError, Twists,
 };
 
 /// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
 /// (the app reads them from the summary).  Fixed parts recede (grey), the
-/// moving kinds stand apart.  The screw (rung X.6, 1.14.0) is the last,
-/// and the summary's `kind_colours` lists it only for a scene with a screw
-/// body, so every answer of a scene without one is what it was, byte for
-/// byte (the 150 frozen responses hold five of them).
-pub const KIND_COLOURS: [(&str, &str); 6] = [
+/// moving kinds stand apart.  The screw (rung X.6, 1.14.0) follows the
+/// five protocol 1 always lists, and after it the joints of more than one
+/// coordinate (rung AC.8, 1.19.0: the ball, the cylindrical, the
+/// universal; the tendon mode's free body is drawn as the particle
+/// solver's); the summary's `kind_colours` lists each of these only for a
+/// scene with a body of its kind (`ALWAYS_LISTED`), so every answer of a
+/// scene without one is what it was, byte for byte (the 150 frozen
+/// responses hold five of them).
+pub const KIND_COLOURS: [(&str, &str); 9] = [
     ("fixed", "#8a8f98"),
     ("free", "#e0a040"),
     ("slide", "#4f8fd8"),
     ("hinge", "#5cb85c"),
     ("driven", "#c060c0"),
     (SCREW_KIND, "#d0782c"),
+    ("ball", "#d05a78"),
+    ("cylindrical", "#3fa8a8"),
+    ("universal", "#9a8a30"),
 ];
+
+/// The [`KIND_COLOURS`] entries every summary lists (protocol 1's five);
+/// each later one is listed only in a scene with a body of its kind.
+const ALWAYS_LISTED: usize = 5;
 
 /// `/api/nodes`' integer parameters and their defaults, in the order its
 /// handler reads them by index (rung X.6 named the list, its ninth and
@@ -128,8 +141,9 @@ const NODES_PARAMS: [(&str, Option<i64>); 10] = [
 
 /// `/api/turns`' integer parameters and their defaults, in the order its
 /// handler reads them by index (rung X.6 named the list; rung Y.7 the
-/// contacts'; rung Z.6 the laws'; rung AA.6 its last, the reactions').
-const TURNS_PARAMS: [(&str, Option<i64>); 14] = [
+/// contacts'; rung Z.6 the laws'; rung AA.6 the reactions'; rung AC.8 its
+/// last, the coordinates').
+const TURNS_PARAMS: [(&str, Option<i64>); 15] = [
     ("start", Some(0)),
     ("count", None),
     ("joints", Some(0)),
@@ -144,22 +158,25 @@ const TURNS_PARAMS: [(&str, Option<i64>); 14] = [
     ("contacts", Some(0)),
     ("laws", Some(0)),
     ("reactions", Some(0)),
+    ("coords", Some(0)),
 ];
 
-/// The screw's kind (rung X.6): the one [`KIND_COLOURS`] entry the summary
-/// lists only for a scene that has one.
+/// The screw's kind (rung X.6): the first [`KIND_COLOURS`] entry the
+/// summary lists only for a scene that has one.
 const SCREW_KIND: &str = "screw";
 
 /// The summary's `kind_colours` for a scene whose bodies' kinds are
-/// `kinds` (rung X.6): every entry of [`KIND_COLOURS`] in its order, the
-/// screw's only when one of `kinds` is a screw.
-fn kind_colours<'a>(mut kinds: impl Iterator<Item = &'a str>) -> Json {
-    let screw = kinds.any(|k| k == SCREW_KIND);
+/// `kinds` (rung X.6; rung AC.8 the joints of more than one coordinate):
+/// every entry of [`KIND_COLOURS`] in its order, each past
+/// [`ALWAYS_LISTED`] only when one of `kinds` is it.
+fn kind_colours<'a>(kinds: impl Iterator<Item = &'a str>) -> Json {
+    let present: Vec<&str> = kinds.collect();
     Json::Object(
         KIND_COLOURS
             .iter()
-            .filter(|(k, _)| screw || *k != SCREW_KIND)
-            .map(|(k, c)| ((*k).to_string(), Json::Str((*c).into())))
+            .enumerate()
+            .filter(|(i, (k, _))| *i < ALWAYS_LISTED || present.contains(k))
+            .map(|(_, (k, c))| ((*k).to_string(), Json::Str((*c).into())))
             .collect(),
     )
 }
@@ -353,8 +370,11 @@ struct Solved {
     /// `q_a` (after `contacts`).
     laws: bool,
     /// `&reactions=1` (rung AA.6): each body's joint reaction, force and
-    /// moment (after `laws`, so after `runners` and every field asked).
+    /// moment (after `laws`, so after `runners`).
     reactions: bool,
+    /// `&coords=1` (rung AC.8): each body of more than one coordinate's `q`
+    /// and `v` (after `reactions`, so after every field asked).
+    coords: bool,
 }
 
 /// What `/api/nodes` adds after the scene's items, each a last field
@@ -407,6 +427,8 @@ struct Later {
     laws: Option<Arc<Laws>>,
     /// Rung AA.6's joints' reactions.
     reactions: Option<Arc<Reactions>>,
+    /// Rung AC.8's coordinates of the bodies of more than one.
+    coords: Option<Arc<Coords>>,
 }
 
 impl Later {
@@ -417,13 +439,14 @@ impl Later {
             + self.contacts.as_ref().map_or(0, |c| c.per_frame())
             + self.laws.as_ref().map_or(0, |l| l.per_frame())
             + self.reactions.as_ref().map_or(0, |r| r.per_frame())
+            + self.coords.as_ref().map_or(0, |c| c.per_frame())
     }
 
     /// Their fields for frames `start .. start + count`, in order: rung
     /// X.6's screws' series, then the joint springs' (neither for a run
-    /// with none), then rung Y.7's contacts', rung Z.6's laws' and rung
-    /// AA.6's reactions' (each `[]` for a run with none, as the springs'
-    /// answer), each the last field when asked.
+    /// with none), then rung Y.7's contacts', rung Z.6's laws', rung
+    /// AA.6's reactions' and rung AC.8's coordinates' (each `[]` for a run
+    /// with none, as the springs' answer), each the last field when asked.
     fn fields(&self, start: usize, count: usize) -> Vec<(String, Json)> {
         let mut out = Vec::new();
         if let Some(sw) = &self.screws {
@@ -440,6 +463,9 @@ impl Later {
         }
         if let Some(re) = &self.reactions {
             out.push(("reactions".into(), re.json(start, count)));
+        }
+        if let Some(co) = &self.coords {
+            out.push(("coords".into(), co.json(start, count)));
         }
         out
     }
@@ -465,6 +491,7 @@ pub struct App {
     contacts: Mutex<Lru<FileKey, Arc<Contacts>>>,
     laws: Mutex<Lru<FileKey, Arc<Laws>>>,
     reactions: Mutex<Lru<FileKey, Arc<Reactions>>>,
+    coords: Mutex<Lru<FileKey, Arc<Coords>>>,
     scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
     containers: Mutex<Lru<FileKey, Arc<Container>>>,
     meshes: MeshCache,
@@ -765,6 +792,10 @@ impl App {
                 items: Vec::new(),
                 cap: VIEWS_KEPT,
             }),
+            coords: Mutex::new(Lru {
+                items: Vec::new(),
+                cap: VIEWS_KEPT,
+            }),
             scenes: Mutex::new(Lru {
                 items: Vec::new(),
                 cap: SCENES_KEPT,
@@ -882,6 +913,7 @@ impl App {
                             contacts: on(11),
                             laws: on(12),
                             reactions: on(13),
+                            coords: on(14),
                         },
                     },
                 )
@@ -1482,6 +1514,34 @@ impl App {
             }
             if looks {
                 body.push(("color".into(), colour_json(b.color.as_deref())));
+            }
+            // rung AC.8 (1.19.0's item 5): a tendon scene's body of more
+            // than one coordinate (a ball, a cylindrical, a universal, the
+            // tendon mode's free body) carries its joint as a last field:
+            // its kind, its coordinates' names in q's order (the run's
+            // `meta.coords` after the body's name) and the scene's point and
+            // axes, world at the scene's pose, each null where the kind has
+            // none.  Not a particle scene's free body (the particle solver's,
+            // whose summary is protocol 1's), so every other body's answer is
+            // what it was, byte for byte.
+            let coordinates = b.kind.coordinates();
+            if tendon && coordinates.len() > 1 {
+                body.push((
+                    "joint".into(),
+                    Json::Object(vec![
+                        ("kind".into(), Json::Str(kind.into())),
+                        (
+                            "coords".into(),
+                            Json::Array(
+                                coordinates.iter().map(|c| Json::Str((*c).into())).collect(),
+                            ),
+                        ),
+                        ("point".into(), field("point")),
+                        ("axis".into(), field("axis")),
+                        ("axis_a".into(), field("axis_a")),
+                        ("axis_b".into(), field("axis_b")),
+                    ]),
+                ));
             }
             bodies.push(Json::Object(body));
         }
@@ -2160,6 +2220,14 @@ impl App {
     /// file), six values a body a frame counted in the frames' values;
     /// `[]` for a run that wrote none (no chain nor pin, or a run before
     /// 1.17.0); without it the answer is what it was, byte for byte.
+    ///
+    /// `coords` (rung AC.8, 1.19.0, `&coords=1`) adds a last field `coords`
+    /// (after `reactions` when both are asked, so after every series asked):
+    /// each body of more than one coordinate's `q` and `v`, an n-vector a
+    /// frame ([`Coords`], named by `meta.coords`, a mismatch refused naming
+    /// the file), 2 n values a body a frame counted in the frames' values;
+    /// `[]` for a run with none; without it the answer is what it was, byte
+    /// for byte.
     fn turns(&self, r: &Run, start: usize, count: Option<usize>, with: Joined) -> R<Reply> {
         let Joined {
             joints,
@@ -2175,6 +2243,7 @@ impl App {
                     contacts,
                     laws,
                     reactions,
+                    coords,
                 },
         } = with;
         let v = self.view_of(r)?;
@@ -2223,7 +2292,7 @@ impl App {
             r,
             &sc,
             frames,
-            [screws, joint_springs, contacts, laws, reactions],
+            [screws, joint_springs, contacts, laws, reactions, coords],
         )?;
         on_time(&r.id)?;
         let per = t.per_frame()
@@ -2276,9 +2345,9 @@ impl App {
     /// screws', the joint springs', the contacts', the laws', the
     /// reactions'): rung Y.7 moved rung X.6's two here beside its own, the
     /// turns' handler having grown past a page; rung Z.6 added the laws',
-    /// rung AA.6 the reactions'.
-    fn later_series(&self, r: &Run, sc: &Scene, frames: usize, on: [bool; 5]) -> R<Later> {
-        let [screws, joint_springs, contacts, laws, reactions] = on;
+    /// rung AA.6 the reactions', rung AC.8 the coordinates'.
+    fn later_series(&self, r: &Run, sc: &Scene, frames: usize, on: [bool; 6]) -> R<Later> {
+        let [screws, joint_springs, contacts, laws, reactions, coords] = on;
         Ok(Later {
             screws: self.tendon_if(screws, r, &self.screws, |src, label| {
                 Screws::read(src, label, sc, frames)
@@ -2297,6 +2366,9 @@ impl App {
             })?,
             reactions: self.tendon_if(reactions, r, &self.reactions, |src, label| {
                 Reactions::read(src, label, sc, frames)
+            })?,
+            coords: self.tendon_if(coords, r, &self.coords, |src, label| {
+                Coords::read(src, label, sc, frames)
             })?,
         })
     }

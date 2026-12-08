@@ -42,7 +42,12 @@
 //! force, friction, gap and point ([`Contacts`]), the first series with a
 //! vector a frame, and since rung Z.6 (1.16.0) a law's force, gap,
 //! friction and wrapped `q_a` ([`Laws`]), and since rung AA.6 (1.17.0) each
-//! body's joint reaction, force and moment ([`Reactions`]), world vectors.
+//! body's joint reaction, force and moment ([`Reactions`]), world vectors,
+//! and since rung AC.8 (1.19.0) each body of more than one coordinate's `q`
+//! and `v` ([`Coords`], named by `meta.coords`), an n-vector a frame.  Since
+//! AC.8 the readers of `meta.dofs` ([`Joints`], [`Rates`], [`Laws`]) take a
+//! body's name repeated once a coordinate exactly when the file has
+//! `meta.coords` (`want_dofs`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -166,6 +171,67 @@ fn open(src: Src<'_>, label: &Path) -> Result<(Npz, Json), TurnsError> {
         ));
     }
     Ok((z, meta))
+}
+
+/// The scene's moving bodies (every body but a fixed one, the writer's
+/// `meta.dofs` order) with their coordinates' names, in q's order
+/// ([`involve_scene::model::Kind::coordinates`], the list the writer's
+/// `Joint::coord_names` gives the same kind).
+fn moving(scene: &Scene) -> Vec<(&str, &'static [&'static str])> {
+    scene
+        .bodies
+        .iter()
+        .filter(|b| b.kind.name() != "fixed")
+        .map(|b| (b.name.as_str(), b.kind.coordinates()))
+        .collect()
+}
+
+/// What `meta.dofs` must be for `scene` (rung AC.8, 1.19.0's item 5): a
+/// file without `meta.coords` names each moving body once, as every run
+/// before 1.19.0 did and every run whose bodies have one coordinate each
+/// still does; a file with it (the writer's rule since AC.7: written
+/// exactly when a body has more than one coordinate) names each moving body
+/// once a coordinate, n adjacent columns for a body of n, and its
+/// `meta.coords` must then be the scene's `body:coordinate` names in order,
+/// so a column is never read as another body's or another coordinate's.
+/// The wanted `meta.dofs` and, for a file with `meta.coords`, each column's
+/// coordinate name (`rx`, `turn`, `angle`, ...).
+fn want_dofs(
+    meta: &Json,
+    path: &Path,
+    scene: &Scene,
+) -> Result<(Vec<String>, Option<Vec<String>>), TurnsError> {
+    let bodies = moving(scene);
+    if meta.get("coords").is_none() {
+        return Ok((bodies.iter().map(|(b, _)| (*b).to_string()).collect(), None));
+    }
+    let coords = names(meta, path, "coords")?;
+    let want: Vec<String> = bodies
+        .iter()
+        .flat_map(|(b, cs)| cs.iter().map(move |c| format!("{b}:{c}")))
+        .collect();
+    if coords != want {
+        return Err(refuse(
+            path,
+            format!(
+                "meta.coords is not the scene's coordinates ({} columns against the scene's {})",
+                coords.len(),
+                want.len()
+            ),
+        ));
+    }
+    Ok((
+        bodies
+            .iter()
+            .flat_map(|(b, cs)| cs.iter().map(|_| (*b).to_string()))
+            .collect(),
+        Some(
+            bodies
+                .iter()
+                .flat_map(|(_, cs)| cs.iter().map(|c| (*c).to_string()))
+                .collect(),
+        ),
+    ))
 }
 
 impl Turns {
@@ -361,6 +427,11 @@ impl Turns {
 /// turns' are: `meta.dofs` must be the scene's bodies that are not fixed,
 /// in order, and `meta.stops` the scene's stops by the name the writer
 /// gives them, in order, so a force is never shown on the wrong body.
+/// Since rung AC.8 (1.19.0) a file with `meta.coords` (a run with a body of
+/// more than one coordinate) names each such body once a coordinate, and
+/// `meta.coords` must be the scene's `body:coordinate` names; each column is
+/// then an entry of its own, its coordinate named (`coord`) and `driven` as
+/// a drive names it (`on`).
 /// Bounds as [`Turns::read`]'s: shapes from the headers before any data is
 /// read, the two arrays within [`crate::config::VIEW_FIELDS_MAX`]; a
 /// container's member is bounded by the caller.
@@ -375,6 +446,11 @@ pub struct Joints {
     pub dofs: Vec<(String, bool)>,
     /// Each one's drive force (N) or torque (N m), frames x dofs.
     pub drive: Vec<f64>,
+    /// Each column's coordinate name (`rx`, `turn`, `angle`, ...), for a
+    /// file with `meta.coords` alone (rung AC.8: a run with a body of more
+    /// than one coordinate, whose `dofs` repeat its name a column); `None`
+    /// for every other run, whose answer is N.6's byte for byte.
+    pub coords: Option<Vec<String>>,
     /// The stops: name, and the two bodies whose faces meet.
     pub stops: Vec<(String, String, String)>,
     /// Each stop's contact force (N), frames x stops.
@@ -399,12 +475,9 @@ impl Joints {
         let path = label;
         let dofs = names(&meta, path, "dofs")?;
         let stops = names(&meta, path, "stops")?;
-        let want_dofs: Vec<&str> = scene
-            .bodies
-            .iter()
-            .filter(|b| b.kind.name() != "fixed")
-            .map(|b| b.name.as_str())
-            .collect();
+        // rung AC.8: each body once, or once a coordinate where the file has
+        // `meta.coords`
+        let (want_dofs, coords) = want_dofs(&meta, path, scene)?;
         let want_stops: Vec<String> = scene
             .scenario
             .stops
@@ -441,8 +514,13 @@ impl Joints {
         array_f64(&mut z, path, "t", &[frames])?;
         let drive = array_f64(&mut z, path, "drive", &[frames, nq])?;
         let force = array_f64(&mut z, path, "stop_force", &[frames, ns])?;
-        let driven = |name: &str| {
-            scene.drives.iter().any(|d| d.body == name)
+        // a drive giving one coordinate of several names it with `on`
+        // (rung AC.2): the column of that coordinate alone is driven
+        let driven = |name: &str, coord: Option<&str>| {
+            scene
+                .drives
+                .iter()
+                .any(|d| d.body == name && (d.on.is_none() || d.on.as_deref() == coord))
                 || scene
                     .bodies
                     .iter()
@@ -453,11 +531,14 @@ impl Joints {
             frames,
             dofs: dofs
                 .into_iter()
-                .map(|n| {
-                    let d = driven(&n);
+                .enumerate()
+                .map(|(k, n)| {
+                    let c = coords.as_ref().and_then(|c| c.get(k)).map(String::as_str);
+                    let d = driven(&n, c);
                     (n, d)
                 })
                 .collect(),
+            coords,
             drive,
             stops: scene
                 .scenario
@@ -509,11 +590,17 @@ impl Joints {
             .iter()
             .enumerate()
             .map(|(k, (name, driven))| {
-                let mut o = vec![
-                    ("body".into(), Json::Str(name.clone())),
-                    ("driven".into(), Json::Bool(*driven)),
-                    ("drive".into(), column(&self.drive, nq, k)),
-                ];
+                let mut o = vec![("body".into(), Json::Str(name.clone()))];
+                // rung AC.8: on a run with `meta.coords`, each column's
+                // coordinate after its body
+                if let Some(c) = &self.coords {
+                    o.push((
+                        "coord".into(),
+                        Json::Str(c.get(k).cloned().unwrap_or_default()),
+                    ));
+                }
+                o.push(("driven".into(), Json::Bool(*driven)));
+                o.push(("drive".into(), column(&self.drive, nq, k)));
                 if let Some(r) = rates {
                     o.push(("rate".into(), column(&r.v, nq, k)));
                 }
@@ -582,12 +669,8 @@ impl Rates {
         let (mut z, meta) = open(src, label)?;
         let path = label;
         let dofs = names(&meta, path, "dofs")?;
-        let want: Vec<&str> = scene
-            .bodies
-            .iter()
-            .filter(|b| b.kind.name() != "fixed")
-            .map(|b| b.name.as_str())
-            .collect();
+        // rung AC.8: once a coordinate where the file has `meta.coords`
+        let (want, _) = want_dofs(&meta, path, scene)?;
         if dofs != want {
             return Err(refuse(
                 path,
@@ -1790,6 +1873,227 @@ impl Reactions {
     }
 }
 
+/// A body of more than one coordinate's columns of `q` and `v` (rung
+/// AC.8): its name, its kind, its `meta.coords` entries and its first
+/// column.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CoordBody {
+    /// The body's name.
+    pub body: String,
+    /// Its kind (`ball`, `cylindrical`, `universal`, `free`).
+    pub kind: String,
+    /// Its columns' names, `meta.coords`' entries (`body:coordinate`).
+    pub names: Vec<String>,
+    /// Its first column in `q` and `v`.
+    pub first: usize,
+}
+
+/// Each body of more than one coordinate's `q` and `v`, frame by frame,
+/// from a run's `tendon.npz` (F x `meta.dofs`, the body's n adjacent
+/// columns named by `meta.coords`; `docs/outputs.md`, rung AC.7) - what
+/// `/api/turns?coords=1` adds as its last field (rung AC.8, 1.19.0's item
+/// 5, its server half): the app shows a ball's, a cylindrical's, a
+/// universal's and a free body's coordinates on its hover and plots and
+/// exports them, as `joints=1` gives a hinge's drive and `rates=1` its rate.
+///
+/// **Why a series of its own.**  A hinge's angle the app reads from the
+/// frames' turn about its axis; a ball's rotation vector, a cylindrical's
+/// turn and travel or a universal's two angles are each the solver's own
+/// coordinates, its `q` and its `v` (a ball's angular velocity relative to
+/// its parent, in its parent's frame, not its rotation vector's rate), and
+/// the app shows the solver's numbers, never a second reckoning (ruling 5
+/// (a): `angle` stays a hinge's).  Nothing is added to any file.
+///
+/// **What is checked.**  As [`Joints::read`] (`want_dofs`): `meta.coords`
+/// must be the scene's `body:coordinate` names in order and `meta.dofs`
+/// each moving body once a coordinate.  A run whose bodies have one
+/// coordinate each writes no `meta.coords` (AC.7), and reads as none; a
+/// scene with a body of more than one coordinate whose file has no
+/// `meta.coords` is refused naming the file.  `q`'s and `v`'s shapes are
+/// checked from their headers before any data is read, and the two within
+/// [`crate::config::VIEW_FIELDS_MAX`] together.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Coords {
+    /// The number of frames.
+    pub frames: usize,
+    /// The bodies of more than one coordinate, the scene's order.
+    pub bodies: Vec<CoordBody>,
+    /// The columns of `q` and `v` (`meta.dofs`' length).
+    pub nq: usize,
+    /// `q`, frames x nq (m and rad).
+    pub q: Vec<f64>,
+    /// `v`, frames x nq (m/s and rad/s).
+    pub v: Vec<f64>,
+}
+
+impl Coords {
+    /// Reads the coordinates of a run of `scene` from its `tendon.npz`,
+    /// which must hold `frames` frames (the trajectory's).
+    ///
+    /// # Errors
+    ///
+    /// As [`Turns::read`]; or `meta.coords` is not the scene's coordinates,
+    /// or `meta.dofs` not its moving bodies once a coordinate, or the scene
+    /// has a body of more than one coordinate and the file no
+    /// `meta.coords`.
+    pub fn read(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+    ) -> Result<Coords, TurnsError> {
+        Self::read_within(src, label, scene, frames, crate::config::VIEW_FIELDS_MAX)
+    }
+
+    /// [`Coords::read`] with the bytes the two arrays may take given, so
+    /// the bound is tested at its edge without a file of its size.
+    ///
+    /// # Errors
+    ///
+    /// As [`Coords::read`], `max` in place of the viewer's bound.
+    pub fn read_within(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+        max: u64,
+    ) -> Result<Coords, TurnsError> {
+        let (mut z, meta) = open(src, label)?;
+        let path = label;
+        let several = scene.bodies.iter().find(|b| b.kind.coordinates().len() > 1);
+        let none = Coords {
+            frames,
+            bodies: Vec::new(),
+            nq: 0,
+            q: Vec::new(),
+            v: Vec::new(),
+        };
+        if meta.get("coords").is_none() {
+            // the writer's rule (AC.7): no body of more than one coordinate,
+            // no `meta.coords`
+            return match several {
+                None => Ok(none),
+                Some(b) => Err(refuse(
+                    path,
+                    format!(
+                        "the file has no meta.coords, and the scene's body {:?} has {} \
+                         coordinates",
+                        b.name,
+                        b.kind.coordinates().len()
+                    ),
+                )),
+            };
+        }
+        let dofs = names(&meta, path, "dofs")?;
+        let (want, _) = want_dofs(&meta, path, scene)?;
+        if dofs != want {
+            return Err(refuse(
+                path,
+                format!(
+                    "meta.dofs is not the scene's moving bodies once a coordinate ({} columns \
+                     against the scene's {})",
+                    dofs.len(),
+                    want.len()
+                ),
+            ));
+        }
+        let coords = names(&meta, path, "coords")?;
+        let mut bodies = Vec::new();
+        let mut at = 0;
+        for b in scene.bodies.iter().filter(|b| b.kind.name() != "fixed") {
+            let n = b.kind.coordinates().len();
+            if n > 1 {
+                bodies.push(CoordBody {
+                    body: b.name.clone(),
+                    kind: b.kind.name().to_string(),
+                    names: coords.get(at..at + n).unwrap_or_default().to_vec(),
+                    first: at,
+                });
+            }
+            at += n;
+        }
+        if bodies.is_empty() {
+            return Ok(none);
+        }
+        let nq = dofs.len();
+        let bytes = (frames as u64)
+            .saturating_mul(2 * nq as u64)
+            .saturating_mul(8);
+        if bytes > max {
+            return Err(refuse(
+                path,
+                format!(
+                    "{frames} frames of {nq} coordinates' q and v take {bytes} bytes, more than \
+                     the viewer's {max}"
+                ),
+            ));
+        }
+        array_f64(&mut z, path, "t", &[frames])?;
+        let q = array_f64(&mut z, path, "q", &[frames, nq])?;
+        let v = array_f64(&mut z, path, "v", &[frames, nq])?;
+        Ok(Coords {
+            frames,
+            bodies,
+            nq,
+            q,
+            v,
+        })
+    }
+
+    /// The numbers one frame takes in an answer: a body's n coordinates
+    /// and their n rates.
+    #[must_use]
+    pub fn per_frame(&self) -> usize {
+        2 * self.bodies.iter().map(|b| b.names.len()).sum::<usize>()
+    }
+
+    /// `/api/turns?coords=1`'s `coords` for frames `start .. start + count`
+    /// (clamped to the run): `[{body, kind, names, q, v}]`, `q` and `v` an
+    /// n-vector a frame (each value null where not finite, which the solver
+    /// does not write); `[]` for a run with no body of more than one
+    /// coordinate.
+    #[must_use]
+    pub fn json(&self, start: usize, count: usize) -> Json {
+        let end = start.saturating_add(count).min(self.frames);
+        let start = start.min(end);
+        let nq = self.nq;
+        let rows = |a: &[f64], b: &CoordBody| {
+            Json::Array(
+                (start..end)
+                    .map(|f| {
+                        let at = f * nq + b.first;
+                        Json::Array(
+                            (at..at + b.names.len())
+                                .map(|i| match a.get(i) {
+                                    Some(&x) if x.is_finite() => Json::Float(x),
+                                    _ => Json::Null,
+                                })
+                                .collect(),
+                        )
+                    })
+                    .collect(),
+            )
+        };
+        Json::Array(
+            self.bodies
+                .iter()
+                .map(|b| {
+                    Json::Object(vec![
+                        ("body".into(), Json::Str(b.body.clone())),
+                        ("kind".into(), Json::Str(b.kind.clone())),
+                        (
+                            "names".into(),
+                            Json::Array(b.names.iter().map(|n| Json::Str(n.clone())).collect()),
+                        ),
+                        ("q".into(), rows(&self.q, b)),
+                        ("v".into(), rows(&self.v, b)),
+                    ])
+                })
+                .collect(),
+        )
+    }
+}
+
 /// Each law's force, gap and friction, and its `body_a`'s coordinate
 /// wrapped into its table, frame by frame, from a run's `tendon.npz`
 /// (`law_force`, `law_gap` and, in a run where a law has friction,
@@ -2003,12 +2307,8 @@ fn law_columns(
     list: &[involve_scene::tendons::TendonLaw],
 ) -> Result<(usize, Vec<usize>), TurnsError> {
     let dofs = names(meta, path, "dofs")?;
-    let moving: Vec<&str> = scene
-        .bodies
-        .iter()
-        .filter(|b| b.kind.name() != "fixed")
-        .map(|b| b.name.as_str())
-        .collect();
+    // rung AC.8: once a coordinate where the file has `meta.coords`
+    let (moving, _) = want_dofs(meta, path, scene)?;
     if dofs != moving {
         return Err(refuse(
             path,
