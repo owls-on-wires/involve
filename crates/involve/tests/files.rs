@@ -1044,7 +1044,17 @@ const IGNORED: &str = "involve.json's \"involve\", summary.md's wall time and ro
 /// (`tools/run_examples.sh` prints the total as it writes them); at F.1,
 /// with the ladder cases' runs in `examples/ladders/`, 792,470 bytes.  A run
 /// that grows the folder past it is the owner's decision again.
-const EXAMPLE_RUNS_MAX_BYTES: u64 = 10 * 1000 * 1000;
+///
+/// Rung AD.3 crossed the E.4 bound of `10 * 1000 * 1000`: with the ladder's
+/// `magnet_latch` (46,530 bytes) and `damper_terminal` (143,340 bytes) the runs
+/// measured 10,170,339 bytes together.  The owner's delegate ruled on
+/// 2026-12-08 to raise the bound to `12 * 1000 * 1000` rather than lower the
+/// two cases' output rates (which would widen `magnet_latch`'s onset tolerance,
+/// rate times frame, about fourfold).  The room left, 1,829,661 bytes
+/// (`12 * 1000 * 1000 - 10_170_339`), is for AD.4's `bumper_settle` and AD.6's
+/// example 22-lid, each expected under 200 kB.  It stays a guard: the next
+/// batch that crosses it asks again, with its number.
+const EXAMPLE_RUNS_MAX_BYTES: u64 = 12 * 1000 * 1000;
 
 /// Rung E.4: `examples/` holds `README.md`, the scenes and one run beside
 /// each scene, nothing else; each committed `<name>.isim` is what this
