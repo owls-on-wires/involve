@@ -470,7 +470,10 @@ or standard view.
   the vector turns with the bodies, so no one component says what the
   pin carries), in the settings' force and torque, a column each in the
   read-out table with every body's (a fixed body's too); a body's travel
-  (a screw's too), angle or speed; a drive; a
+  (a screw's too), angle or speed; each coordinate of a ball, a
+  cylindrical joint, a universal or a free body and its rate, in degrees
+  for a turn and the settings' length for a travel; a drive (on a body
+  of several coordinates, a drive on each, named by its coordinate); a
   stop's force), its
   least and most at the side; the playhead is the timeline's, the
   pointer on the strip reads the value at its frame, and a press or a
@@ -703,6 +706,36 @@ screws and the joint springs with the nodes (`/api/nodes?screws=1&
 joint_springs=1`) and their series with the turns (`/api/turns?screws=1&
 joint_springs=1`); an older server refuses the parameters and the app
 draws the rest without them.
+
+A joint of more than one coordinate (1.19.0: a ball socket, a shaft that
+turns and slides, a gimbal) is drawn at its point as lines over the
+bodies, in its body's colour, each half carried by the part that holds
+it: a ball (`kind` `ball`) as its socket, three circles about its point
+that turn with its parent, with a spoke from the point toward the body's
+centre of mass that turns with the body; a universal as its cross, an
+arm along `axis_a` through its point that turns with its parent and an
+arm along `axis_b` that turns with the body; a cylindrical joint as the
+slide's rail along its axis through the body's position, with its
+parent, and the hinge's ring about the axis with a spoke, which travels
+along the rail and turns about it with the body. The mark's radius is
+3 % of the scene's size (a joint has no size in the scene), the rail
+2.5 times that each way. A free body (`kind` `free` in a tendon scene: a
+dropped part, a load swinging on two cords) is drawn as itself, with no
+joint mark. A joint is its body's: its body's row in Components carries
+it (its title says what the joint is and how it is drawn), its box shows
+and hides the mark with the body, and a click on the mark chooses the
+body. The pointer on the body or its mark lists what the joint is and
+each coordinate at the frame shown, its rate and its drive (a ball's
+`rx`, `ry`, `rz`, its turn's rotation vector; a cylindrical's `turn` and
+`travel`; a universal's `a` and `b`; a free body's `x`, `y`, `z`, its
+centre of mass's travel from the scene's pose, and `rx`, `ry`, `rz`), in
+degrees for a turn and the settings' length for a travel, and the
+body's read-out lists the same. The Section's reference offers a
+cylindrical joint's axis and a universal's `axis_a`. The plot and the CSV
+export offer each coordinate and its rate, the file's own numbers. The
+server sends the joint with the run's summary and the coordinates with
+the turns (`/api/turns?coords=1`); an older server sends neither and the
+app draws the bodies without the marks.
 
 A contact (the scene's `scenario.contacts`, 1.15.0: a latch's tooth on
 its bar's nose, a pin in its slot, a detent's nose on its flank) is drawn

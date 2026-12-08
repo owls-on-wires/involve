@@ -305,3 +305,14 @@ describe("the words (coordLine, coordLines, withCoordLines): every coordinate, i
     expect(coordLabel("travel", true)).toBe("travel rate, mm/s");
   });
 });
+
+// The viewer's guide (ui/README.md, copied to docs/viewer.md) gives the
+// mark's size in words: held here to the constants that draw it, so a
+// change to one cannot leave the page's number stale.
+describe("the guide's words on the marks' sizes", () => {
+  const text = fs.readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
+  it("says the mark's radius and the rail's length as the code draws them", () => {
+    expect(text).toContain(`The mark's radius is ${Math.round(JOINT_MARK_SCENE_FRACTION * 100)} % of the scene's size`);
+    expect(text).toContain(`the rail ${RAIL_RADII} times that each way`);
+  });
+});
