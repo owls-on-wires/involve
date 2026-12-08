@@ -1,0 +1,89 @@
+{
+ "involve_scene": 16,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "position": [
+    0,
+    0.5,
+    0
+   ]
+  },
+  {
+   "name": "Lid",
+   "kind": "slide",
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "mass": 0.1
+  },
+  {
+   "name": "Door",
+   "kind": "slide",
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "position": [
+    0,
+    0.2,
+    0
+   ],
+   "mass": 0.1
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 0.5,
+  "output_rate": 1000
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "tie",
+    "EA": 2000,
+    "diameter": 0.001,
+    "slack": 0.05,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0,
+       0,
+       0.1
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "point": [
+       0,
+       0,
+       0.1
+      ]
+     }
+    ]
+   }
+  ],
+  "forces": {},
+  "settings": {
+   "step": 0.0005
+  }
+ }
+}

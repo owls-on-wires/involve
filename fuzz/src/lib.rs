@@ -82,7 +82,12 @@ pub fn scratch(target: &str) -> PathBuf {
 /// make (an `end`, a `drum` or a `runner` on a closed cord, a node too few,
 /// neither `pretension` nor `slack`, `closed` or `teeth` no boolean or
 /// null, `teeth` on a via), and the model's refusal of a closed cord and a
-/// toothed wrap.
+/// toothed wrap; and (rung AD.2, 1.20.0) the ladder's three force-law cases
+/// and the scene crate's `forces_scene.json` (two magnets, a damper, two
+/// bumpers), so an edit reaches the force laws' reader, each of their
+/// refusals an edit can make (a field removed, a number out of its rule or
+/// its bound, a table out of order, a kind that is none, a name twice) and
+/// the model's refusal of a force law.
 #[must_use]
 pub fn seeds() -> &'static [(PathBuf, Json)] {
     static SEEDS: OnceLock<Vec<(PathBuf, Json)>> = OnceLock::new();
@@ -132,6 +137,14 @@ pub fn seeds() -> &'static [(PathBuf, Json)] {
             ladders().join("belt_slip/scene.json"),
             ladders().join("belt_tensioner/scene.json"),
             smoke().join("../../crates/scene/tests/fixtures/belt_scene.json"),
+            // rung AD.2 (1.20.0): the force laws, the ladder's three cases (a magnet, a damper,
+            // a bumper; the reader takes each, the model refuses each at `tendons.forces`) and
+            // the scene crate's `forces_scene.json`, a magnet by its closed form and one by a
+            // table, a damper to the world and two bumpers, at a rest length and at a preload
+            ladders().join("magnet_latch/scene.json"),
+            ladders().join("damper_terminal/scene.json"),
+            ladders().join("bumper_settle/scene.json"),
+            smoke().join("../../crates/scene/tests/fixtures/forces_scene.json"),
         ] {
             if let Ok(Ok(doc)) = std::fs::read_to_string(&f).map(|t| json::loads(&t)) {
                 out.push((f, doc));
