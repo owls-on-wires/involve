@@ -127,8 +127,9 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          `turn` and `travel`), `universal` turns about `axis_a` and about `axis_b`, across it \
          and carried by the first turn, through its `point` (two, `a` and `b`); each of them, \
          and a free body in the tendon mode, gives its `mass` and `inertia`.  A scene with one \
-         is written as version 15; the tendon mode reads it and refuses it at the body's `kind` \
-         until its step has their coordinates.",
+         is written as version 15, and the tendon mode runs it since 1.19.0 (`model.md`, \
+         \"Bodies and their joints\"; the close, rung AC.11, reworded this sentence, which until \
+         then said the step refused it).",
     ),
     (
         "bodies[].guides[]",
