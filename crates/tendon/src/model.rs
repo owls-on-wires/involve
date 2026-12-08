@@ -2001,7 +2001,22 @@ impl Model {
                 }
                 DriveKind::Motor => {
                     // a screw counts as a hinge for the motor's line (the owner's ruling 4 (a) of
-                    // 2026-11-30, rung X.3): its torque turns the screw, its speed the rate of turn
+                    // 2026-11-30, rung X.3): its torque turns the screw, its speed the rate of turn.
+                    // On a joint of more than one coordinate (rung AC.5) refused by name, the
+                    // coordinate named: its torque would be a turn's on a coordinate whose
+                    // current, duty and outputs read a body's one turn (`Solver::motor_torque`
+                    // and the trajectory's `motor_torque` are a body's)
+                    if b.frame.joint.n() > 1 {
+                        return Err(Error::Scene(format!(
+                            "drive on {}: expected a motor on a hinge, a driven hinge or a \
+                             screw; found it on {:?} of {}, a {} joint (a joint of more than one \
+                             coordinate takes an angle or a velocity drive on a coordinate)",
+                            d.body,
+                            d.on.as_deref().unwrap_or(""),
+                            d.body,
+                            b.kind.name()
+                        )));
+                    }
                     if !matches!(b.kind, Kind::Hinge | Kind::Driven | Kind::Screw) {
                         return Err(Error::Scene(format!("motor on {}: a hinge", d.body)));
                     }
