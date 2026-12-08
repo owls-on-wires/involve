@@ -263,11 +263,12 @@ run without one writes neither (nor `meta.forces`).
 
 | Array | Shape | What it is |
 |---|---|---|
-| `force_law` | F x force laws | each force law's force along the line between its two points (N), with the springs' sign: positive pulls the two points together. A magnet's is its pull at the gap, never negative; a damper's is c times the rate its length changes over the step, positive while it lengthens; a bumper's is 0 while it is open (its length at or past its free length) and its push, negative, while it is closed: k (L - L0) + c dL/dt, held at 0 where that would pull (a bumper never pulls). At frame 0 no rate: a damper's is 0 and a bumper's is its preload's push |
-| `force_length` | F x force laws | each force law's length, the distance between its two points (m): a magnet's gap |
+| `force_law_force` | F x force laws | each force law's force along the line between its two points (N), with the springs' sign: positive pulls the two points together. A magnet's is its pull at the gap, never negative; a damper's is c times the rate its length changes over the step, positive while it lengthens; a bumper's is 0 while it is open (its length at or past its free length) and its push, negative, while it is closed: k (L - L0) + c dL/dt, held at 0 where that would pull (a bumper never pulls). At frame 0 no rate: a damper's is 0 and a bumper's is its preload's push |
+| `force_law_length` | F x force laws | each force law's length, the distance between its two points (m): a magnet's gap |
 
-`meta.forces` names the force laws' columns, each its `name`, in the
-scene's order.
+`meta.forces` names the force laws' columns, in the scene's order, each
+an object of its `name` and its `kind` (`magnet`, `damper` or `bumper`):
+`[{"name": "pad", "kind": "bumper"}]`.
 
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
 `scene`, then, in a run with a spring, `springs`, in a run with a

@@ -18505,8 +18505,10 @@ impl Case for DroppedPart {
 //   nothing while L >= L0 (ruling 7 (a), Modelica's `ElastoGap`): P = min(0, k (L - L0) + c dL/dt)
 //   while compressed, the spring's law gated on compression and clamped;
 // - its outputs (Q.7's proposal, the names rung AD.4 kept and writes; [`law_force`] is the one
-//   place here that reads them): tendon.npz `force_law` (F x forces, N, P as above) and
-//   `force_length` (m), their columns named in `meta.forces`.
+//   place here that reads them): tendon.npz `force_law_force` (F x forces, N, P as above) and
+//   `force_law_length` (m), their columns named in `meta.forces` (rung AD.5's names, goal-v1.20.0's
+//   item 4's: AD.4 wrote them `force_law` and `force_length`, `meta.forces` a list of names; since
+//   AD.5 each entry is its `name` and `kind`).
 //
 // Until rung AD.2 the tendons section refused `forces` by name (`tendons.forces: expected one of
 // tendons section's fields: ...`, exit 65); since AD.2 the reader takes it and the model refuses a
@@ -18514,7 +18516,7 @@ impl Case for DroppedPart {
 // `RED` expected of each case below, until the step had the law.  Since rung AD.3 the step has the
 // magnet's and the damper's, and the model refused a bumper alone (`tendons.forces: expected no
 // bumper: ...`), what `RED` expected of `bumper_settle` until rung AD.4 gave the step its law;
-// rung AD.4 writes `force_law` and `force_length` (`meta.forces`) for a run with one.
+// rung AD.4 writes the force laws' columns (`meta.forces`) for a run with one.
 
 /// The scene's force law of `kind` (the section's head), the only one.
 fn force_law<'a>(scene: &'a Json, kind: &str) -> &'a Json {
@@ -18578,15 +18580,25 @@ fn magnet_slope(law: &Json, g: f64) -> f64 {
     }
 }
 
-/// A force law's force at every frame: tendon.npz's `force_law` (the
-/// section's head: Q.7's proposal, which rung AD.4 may rename, this the one
-/// place that reads it), its column the law's place in `meta.forces`; the
-/// spring's sign, P > 0 a pull.
+/// A force law's force at every frame: tendon.npz's `force_law_force` (the
+/// section's head: Q.7's proposal, renamed by rungs AD.4 and AD.5, this the
+/// one place that reads it), its column the law's place in `meta.forces`
+/// (each entry its `name` and `kind` since AD.5); the spring's sign, P > 0 a
+/// pull.
 fn law_force(out: &Out, name: &str) -> Vec<f64> {
-    let Some(a) = out.run.arrays.get("force_law") else {
-        panic!("tendon.npz has no force_law")
+    let Some(a) = out.run.arrays.get("force_law_force") else {
+        panic!("tendon.npz has no force_law_force")
     };
-    a.col(out.run.idx("forces", name))
+    let Some(Json::Array(laws)) = out.run.meta.get("forces") else {
+        panic!("tendon.npz's meta has no list forces")
+    };
+    let Some(col) = laws
+        .iter()
+        .position(|l| l.get("name").and_then(Json::as_str) == Some(name))
+    else {
+        panic!("{name} not in meta.forces: {laws:?}")
+    };
+    a.col(col)
 }
 
 /// Q.0's row 43 (rung Q.7; rung AD.1 rewrote it on AD.0-derive's section

@@ -1851,12 +1851,20 @@ fn x5_columns(
         panic!("{meta:?}")
     };
     assert_eq!(kv.last().map(|x| x.0.as_str()), Some(key), "{case}");
-    assert_eq!(
-        meta.get(key),
-        Some(&Json::Array(
-            names.iter().map(|x| Json::Str((*x).into())).collect()
-        ))
-    );
+    // each entry its name, or (rung AD.5's `meta.forces`, as `meta.pins`) an object whose
+    // `name` it is
+    let Some(Json::Array(entries)) = meta.get(key) else {
+        panic!("{case}: meta has no list {key}: {meta:?}")
+    };
+    let got: Vec<&str> = entries
+        .iter()
+        .map(|e| {
+            e.as_str()
+                .or_else(|| e.get("name").and_then(Json::as_str))
+                .unwrap_or("")
+        })
+        .collect();
+    assert_eq!(got, names, "{case}");
     assert!(
         meta.get("springs").is_none() && meta.get(other).is_none(),
         "{meta:?}"
@@ -3216,10 +3224,11 @@ fn a_stop_on_a_body_of_several_coordinates_holds_it_and_fires_past() {
 }
 
 /// Rung AD.4 (1.20.0; goal-v1.20.0's item 4's columns, pulled forward for
-/// the ladder's `bumper_settle`): a run with a force law writes
-/// `force_law` and `force_length` after the fifteen fields (the case has
-/// no spring, no law and no chain), named by the meta's last key,
-/// `forces` (`["pad"]`; `x5_columns`), and no `laws`.  The case's bumper
+/// the ladder's `bumper_settle`; rung AD.5 their names, the item's): a run
+/// with a force law writes `force_law_force` and `force_law_length` after
+/// the fifteen fields (the case has no spring, no law and no chain), named
+/// by the meta's last key, `forces` (`[{"name": "pad", "kind": "bumper"}]`;
+/// `x5_columns` reads the names), and no `laws`.  The case's bumper
 /// is laid along the part's slide from a point of `Frame` below it, so
 /// every frame its length is the lay's 11 mm less the part's travel q,
 /// and its force the law from the `q` and `v` columns: 0 at L >= L0, else
@@ -3253,8 +3262,17 @@ fn a_force_law_run_writes_its_force_and_length_named_by_the_meta() {
     );
     let (_, q) = npz_col(&mut z, "q");
     let (_, v) = npz_col(&mut z, "v");
-    let (fs, force) = npz_col(&mut z, "force_law");
-    let (ls, length) = npz_col(&mut z, "force_length");
+    let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+    assert_eq!(
+        meta.get("forces"),
+        Some(&Json::Array(vec![Json::Object(vec![
+            ("name".into(), Json::Str("pad".into())),
+            ("kind".into(), Json::Str("bumper".into())),
+        ])])),
+        "meta.forces: each its name and kind"
+    );
+    let (fs, force) = npz_col(&mut z, "force_law_force");
+    let (ls, length) = npz_col(&mut z, "force_law_length");
     assert_eq!(fs, ls);
     assert_eq!(fs[1], 1);
     let mut closed = 0;

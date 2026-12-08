@@ -750,7 +750,7 @@ pub fn joint_reaction_frame(sol: &Solver) -> JointReactionFrame {
 /// force P along the line between its two points (N, the spring's sign:
 /// positive a pull, a magnet's; a bumper's push negative) and that line's
 /// length L (m, a magnet's gap), the model's order (`meta.forces`).
-/// tendon.npz's `force_law` and `force_length`.
+/// tendon.npz's `force_law_force` and `force_law_length` (rung AD.5's names).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ForceFrame {
     /// Each force law's force (N).
@@ -1451,9 +1451,11 @@ pub fn tendon_meta(sol: &Solver) -> Json {
 }
 
 /// tendon.npz's meta key of the force laws (rung AD.4, 1.20.0): `forces`,
-/// the names of `force_law`'s and `force_length`'s columns, each its scene
-/// `name`, the meta's last key and only on a run with one, so every other
-/// run's meta is as it was.
+/// naming `force_law_force`'s and `force_law_length`'s columns, each
+/// `{"name", "kind"}` (rung AD.5, goal-v1.20.0's item 4: its scene `name`
+/// and `magnet`, `damper` or `bumper`, as `meta.pins` gives each pin's name
+/// beside its normals), the meta's last key and only on a run with one, so
+/// every other run's meta is as it was.
 fn forces_meta(sol: &Solver) -> Option<(String, Json)> {
     has_force(sol).then(|| {
         (
@@ -1462,11 +1464,27 @@ fn forces_meta(sol: &Solver) -> Option<(String, Json)> {
                 sol.model
                     .forces
                     .iter()
-                    .map(|f| Json::Str(f.name.clone()))
+                    .map(|f| {
+                        Json::Object(vec![
+                            ("name".into(), Json::Str(f.name.clone())),
+                            ("kind".into(), Json::Str(force_kind(&f.law).into())),
+                        ])
+                    })
                     .collect(),
             ),
         )
     })
+}
+
+/// A force law's kind as the scene names it (rung AD.5): `meta.forces`'s
+/// `kind`, and the events' and the design check's word for it.
+#[must_use]
+pub fn force_kind(law: &crate::model::PairLaw) -> &'static str {
+    match law {
+        crate::model::PairLaw::Magnet(_) => "magnet",
+        crate::model::PairLaw::Damper { .. } => "damper",
+        crate::model::PairLaw::Bumper { .. } => "bumper",
+    }
 }
 
 /// `meta.coords` (rung AC.7): each coordinate's name, `body:coordinate`, the coordinate's
