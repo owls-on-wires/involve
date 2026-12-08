@@ -33,7 +33,16 @@ members = [
 exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
-# 1.19.0 (rung AC.11, joints of more than one coordinate: a body of
+# 1.20.0 (rung AD.9, the force laws: `tendons.forces[]`, each a force
+# along the line between two points of two bodies given by its `kind`'s
+# law of the distance L and its rate, as a spring's is: a `magnet`
+# (F0 (g0 / (g0 + L))^2 or a table of force against gap ending at 0, its
+# potential booked in `elastic`), a `damper` (c dL/dt, its work in
+# `damp`) and a `bumper` (the spring's law gated on compression and
+# clamped so it never pulls), with the outputs' force_law_force and
+# force_law_length, the events magnet_release and bumper_strike, the
+# design check's magnet WARN and the bumper's lay refusal, and the
+# viewer's glyphs and `forces=1` on /api/nodes and /api/turns; 1.19.0 was rung AC.11's, joints of more than one coordinate: a body of
 # `kind` `ball` (three angles about its `point`, the rotation vector of
 # its turn updated multiplicatively, exp(h w) exp(phi), so no pose is
 # singular), `cylindrical` (a turn and a travel on its `axis`),
@@ -119,7 +128,7 @@ exclude = ["fuzz", "vendor/tiny_http"]
 # masks that field as it masks summary.md's wall time, so a version bump
 # moves no golden (rung C.3 of goal-v1.4.0, which removed the hidden hook
 # that set the stamp back to the digests' 0.2.0).
-version = "1.19.0"
+version = "1.20.0"
 license = "Apache-2.0"
 # Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
 edition = "2024"
