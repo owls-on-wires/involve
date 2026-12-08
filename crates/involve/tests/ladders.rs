@@ -17913,7 +17913,7 @@ impl Cone {
     }
 
     /// The cone angle's lag from [`Cone::rate_lag`]: the cone of a bob
-    /// turning at w - dw, cos th = K / (w - dw)^2 (K = g / L), whose angle is
+    /// turning at w - dw, cos th = K / (w - dw)^2 (K = m g L / (I1 - I3)), whose angle is
     /// below th* by 2 cot(th*) dw / w to first order.
     fn angle_lag(&self, h: f64) -> f64 {
         let th = self.angle();
