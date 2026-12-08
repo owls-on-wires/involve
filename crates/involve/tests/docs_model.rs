@@ -2615,3 +2615,134 @@ fn the_joints_of_more_than_one_coordinate_are_on_the_page_with_their_proofs() {
          both sections"
     );
 }
+
+/// Rung AD.8 (1.20.0's item 6): "Force laws" is the section after
+/// "Springs" (the springs' siblings), states each kind's law, its lay, its
+/// energy's account and what is refused, and its Proved by names every
+/// ladder case whose scene gives `tendons.forces` and every docs example
+/// that does (both read from the folders), each unit test of the laws and
+/// of the events (every test of `crates/tendon/src/solver.rs`,
+/// `crates/tendon/src/model.rs` and `crates/monitors/src/route.rs` whose
+/// name says magnet, damper, bumper or force law, a spring's damper left
+/// out, read from the sources), and the example's derivation: a law
+/// tested and not named on the page fails here.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the section's rules and its proofs, one list each, then the walks that read them"
+)]
+fn the_force_laws_section_states_its_rules_and_names_its_proofs() {
+    let page = page();
+    let text = prose(&page);
+    let springs = text.find("\n## Springs\n").expect("its Springs section");
+    let next = springs
+        + 1
+        + text[springs + 1..]
+            .find("\n## ")
+            .expect("a section after Springs");
+    assert!(
+        text[next..].starts_with("\n## Force laws\n"),
+        "docs/model.md's \"Force laws\" is the section after \"Springs\""
+    );
+    let flat = section(text, "Force laws");
+    for said in [
+        "Its closed form is `F0 (g0 / (g0 + g))^2`",
+        "so its holding force at a seat is the law at the seat's gap",
+        "its first gap zero, its forces never rising and its last force zero",
+        "`F0 g0 L / (g0 + L)` on the closed form",
+        "and P is U's slope, so the record books its pull's work exactly",
+        "- `damper`: P = c dL/dt",
+        "Its work over a step, c dL^2 / h, is in `damp` and never negative",
+        "P = k (L - L0) + c dL/dt",
+        "so it never pulls",
+        "no multiplier, the step's Newton takes its slope, k + c / h while it presses",
+        "with no `preload`, is refused at the lay (65)",
+        "`force_law_force` (N, P above) and `force_law_length` (m, L: a magnet's gap)",
+        "named by `meta.forces`",
+    ] {
+        assert!(
+            flat.contains(said),
+            "docs/model.md's \"Force laws\" does not say {said:?}"
+        );
+    }
+    let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
+    let forced = |dir: &str| -> Vec<String> {
+        let mut out: Vec<String> = std::fs::read_dir(root().join(dir))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| {
+                std::fs::read_to_string(p.join("scene.json"))
+                    .ok()
+                    .and_then(|t| loads(&t).ok())
+                    .is_some_and(|d| d.get("tendons").and_then(|x| x.get("forces")).is_some())
+            })
+            .map(|p| p.file_name().unwrap().to_str().unwrap().to_string())
+            .collect();
+        out.sort();
+        out
+    };
+    let cases = forced("tests/ladders");
+    assert_eq!(
+        cases,
+        ["bumper_settle", "damper_terminal", "magnet_latch"],
+        "the ladder's force-law cases (rung AD.1's three)"
+    );
+    for c in &cases {
+        assert!(
+            proved.contains(&format!("`tests/ladders/{c}`")),
+            "\"Force laws\" does not name its ladder case {c}"
+        );
+    }
+    let examples = forced("docs/examples");
+    assert!(!examples.is_empty(), "a docs example with a force law");
+    for e in &examples {
+        assert!(
+            proved.contains(&format!("`docs/examples/{e}/claims.json`")),
+            "\"Force laws\" does not name its example {e}"
+        );
+    }
+    // the laws' and the events' unit tests, read from their sources
+    let mut tests = Vec::new();
+    for file in [
+        "crates/tendon/src/solver.rs",
+        "crates/tendon/src/model.rs",
+        "crates/monitors/src/route.rs",
+    ] {
+        let src = std::fs::read_to_string(root().join(file)).unwrap();
+        for chunk in src.split("#[test]").skip(1) {
+            let Some(at) = chunk.find("fn ") else {
+                continue;
+            };
+            let name: String = chunk[at + 3..]
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            let of_a_law = ["magnet", "damper", "bumper", "force_law"]
+                .iter()
+                .any(|w| name.contains(w));
+            // a spring's or a joint spring's damper is the springs' section's
+            if of_a_law && !name.contains("springs_damper") {
+                tests.push(name);
+            }
+        }
+    }
+    assert!(tests.len() >= 12, "the force laws' unit tests: {tests:?}");
+    for t in tests.iter().map(String::as_str).chain([
+        "every_ladder_case_holds",
+        "the_energy_balance_holds_on_every_ladder_case",
+        "the_energy_balance_holds_on_every_docs_example",
+        "the_lids_closing_time_and_release_force_are_derived_from_its_scene",
+        "a_force_law_run_writes_its_release_and_strike_rows",
+    ]) {
+        assert!(
+            proved.contains(&format!("`{t}`")),
+            "\"Force laws\" does not name {t}"
+        );
+    }
+    println!(
+        "Force laws: {} ladder cases, {} examples and {} unit tests named",
+        cases.len(),
+        examples.len(),
+        tests.len()
+    );
+}

@@ -1864,6 +1864,112 @@ under its damper, its decay and its period),
 `docs/examples/16-lead-screw/claims.json` (a lid held open on its
 torsion spring, its rest angle and its spring's moment there).
 
+## Force laws
+
+A force law (`tendons.forces[]`, rung AD.2 of 1.20.0) is a spring's
+sibling: a force between a point of `body_a` and a point of `body_b`, or
+of the world when it names no `body_b`, each point in its body's frame,
+along the line between them, as a spring's is. Where a spring's force is
+its stiffness times its stretch, a force law's is a law of its length L
+and its rate dL/dt of its own, and its `kind` says which. P is positive
+a pull, in the spring's convention: its force on `body_a` is P along the
+line toward `body_b`'s point, and the opposite on `body_b`.
+
+- `magnet`: a pull P = F(L), the gap g the distance L between its two
+  points (no axis and no dipole's torque: the law is along the line, by
+  the owner's ruling). Its closed form is `F0 (g0 / (g0 + g))^2`, F0 its
+  pull with the points together and g0 the gap at which the pull has
+  fallen to a quarter of that, so its holding force at a seat is the law
+  at the seat's gap (a pot magnet's pull against its gap, a datasheet's
+  curve). Or a `table` of [gap, force] rows read straight between rows,
+  its first gap zero, its forces never rising and its last force zero,
+  the pull zero past it (so the pull is continuous and its potential
+  smooth). Its potential U(L), the work its pull does as its gap closes
+  (`F0 g0 L / (g0 + L)` on the closed form, the table's trapezoids summed
+  on a table), is in `elastic`, and P is U's slope, so the record books
+  its pull's work exactly. U is concave, so the step's own share of the
+  balance on it may be of either sign; it is first order in the step,
+  as every other share is ("The energy balance").
+- `damper`: P = c dL/dt, c its `damping` (N s/m), positive while it
+  lengthens; no stiffness and no rest, so it holds nothing still (an air
+  damper, a dashpot). Its work over a step, c dL^2 / h, is in `damp`
+  and never negative. A damper with no damping is refused (65).
+- `bumper`: a one-sided spring, a rubber foot or a pad: while it is
+  shorter than its free length L0, P = k (L - L0) + c dL/dt, k its
+  `stiffness` and c its `damping`, a push (P negative); at or past L0 it
+  is zero. A push its damping would turn into a pull, on a fast rebound,
+  is held at zero, so it never pulls (the owner's ruling). It is one-sided
+  as a force, not a constraint: no multiplier, the step's Newton takes
+  its slope, k + c / h while it presses and none while it is open, and
+  a strike is not split at the step it closes in. It is laid at a
+  `rest_length`, L0 itself, or at a `preload`, its push at the lay (L0
+  the laid length plus preload / k); not both. A bumper given a
+  `rest_length` longer than it is laid, with no `preload`, is refused
+  at the lay (65), as the design check refuses it. Its pressed spring,
+  half of k times (L0 - L) squared, is in `elastic`, and its damping's
+  share of its push in `damp`, never negative (held at zero, the share is
+  k (L0 - L) times a lengthening).
+
+Each enters the joints it pulls on as a spring's force does: across a
+slide with friction it presses the slide and moves its friction's bound,
+along a screw it presses the thread, along a hinge's axis it loads the
+hinge's thrust, and it is in the joints' reactions. Two points laid at
+one point (no line to pull along) are refused (65) naming the force law,
+and a step that brings its length to zero or reverses its line stops the
+run (exit 1) naming it, as a spring's ends passing through each other
+do.
+
+The scene crate's writer (`Scene::to_json`) writes a scene with a force
+law as the format's newest version (`scene-format.md`); a scene with none
+is written as it always was. `tendon.npz` has each force law's
+`force_law_force` (N, P above) and `force_law_length` (m, L: a magnet's
+gap) at every frame, named by `meta.forces` (each its `name` and its
+`kind`) in the scene's order; a run with none writes neither, nor the
+meta's key. A magnet letting go is a `magnet_release` event, a bumper
+closing a `bumper_strike` ("The events"); a magnet that cannot hold what
+it faces at rest is a WARN and a bumper laid pressed a REFUSE of the
+design check's `spring` class ("The design check"). The viewer draws a
+magnet as its two faces, a damper as a dashpot and a bumper as a pad,
+each between its points, names each with its force under the pointer,
+lists them in Components with show and hide, and plots and exports their
+force and length (`viewer.md`). `docs/examples/22-lid` is a lid closing
+on its torsion spring against a damper onto a pad, where a magnet holds
+it until a finger pulls it open.
+
+Proved by: `every_ladder_case_holds` (the three force-law cases:
+`tests/ladders/magnet_latch`, a door held on its seat by a magnet and a
+load ramped until it lets go, the holding force at the seat's gap as a
+threshold; `tests/ladders/damper_terminal`, a part falling against an
+air damper, its terminal speed F / c; `tests/ladders/bumper_settle`, a
+part dropped onto a critically damped bumper, its strike, where it
+settles and no rebound), `the_energy_balance_holds_on_every_ladder_case`;
+the laws (rungs AD.3 and AD.4): `a_magnets_pull_is_its_potentials_slope`,
+`each_force_laws_jacobian_block_is_its_central_difference`,
+`a_dampers_work_a_step_is_c_dl2_over_h_never_negative`,
+`a_force_law_across_a_rough_slide_moves_its_friction_bound`,
+`a_force_law_laid_at_one_point_is_refused_by_name`,
+`a_magnet_along_a_hinges_axis_loads_its_thrust_bearing`,
+`a_bumper_is_zero_open_and_the_spring_s_law_closed`,
+`a_bumpers_clamp_keeps_it_from_pulling_on_a_fast_rebound`,
+`a_bumpers_jacobian_is_its_central_difference_on_each_side_of_l0`,
+`a_bumper_on_a_screw_enters_the_threads_normal_force_as_a_spring`,
+`a_bumper_laid_compressed_without_preload_is_refused_by_name`,
+`every_force_law_builds_in_the_scene_s_order`,
+`exit_65_a_bumper_laid_compressed_without_preload`; the reader (rung
+AD.2): `a_force_law_is_refused_by_name`,
+`a_force_law_raises_the_version_written`; the outputs and the events
+(rung AD.5): `a_force_law_run_writes_its_force_and_length_named_by_the_meta`,
+`a_magnet_pulled_off_is_one_release_and_one_holding_none`,
+`a_bumper_struck_is_one_event_a_closing_and_one_pressed_none`,
+`a_force_law_run_writes_its_release_and_strike_rows`,
+`a_magnet_that_cannot_hold_is_warned_and_a_bumper_laid_compressed_refused`;
+the viewer (rung AD.6): `a_force_scene_alone_and_its_run_answer_the_same_forces`,
+`the_forces_series_are_the_files_arrays_number_for_number`; the example
+(rung AD.8): `docs/examples/22-lid/claims.json` (the lid's closing time
+and its release force, its strike and its release),
+`the_lids_closing_time_and_release_force_are_derived_from_its_scene`,
+`the_energy_balance_holds_on_every_docs_example`.
+
 ## Couplings
 
 A coupling (`tendons.couplings[]`, rung U.2 of 1.12.0) says that one
