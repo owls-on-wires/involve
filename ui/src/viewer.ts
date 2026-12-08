@@ -54,7 +54,7 @@ import { mouseButtons, type CameraAction, type CameraMove, type MouseScheme } fr
 import { chooseSegment, pickWinner } from "./pick";
 import { coil, coilSize, endAt, helixRadius, nearestOnSegment, springEnds, type CoilSize } from "./spring";
 import { springLooks } from "./api";
-import { runnerShown, springMarkColour } from "./components";
+import { jointMarkShown, runnerShown, springMarkColour } from "./components";
 import { couplingShape, meshPoint, pitchRadii, sideAt, type CouplingInfo, type CouplingSide, type PitchRadius } from "./coupling";
 import { pinAt, pinSize, pointBAt, slotLine, type PinInfo } from "./pin";
 import { screwHelix, screwRadius, screwSpoke, screwTurns, type ScrewInfo } from "./screw";
@@ -2863,7 +2863,8 @@ export class Viewer {
     if (!this.jointInfo.length) return;
     this.jointNow = this.jointInfo.map((j, k) => {
       const sh = this.jointShape[k];
-      if (!sh || this.bodies[j.body]?.visible === false) return null;
+      // shown and hidden with its body's row (components.ts jointMarkShown)
+      if (!sh || !jointMarkShown(j.body, this.bodies.map((b) => b.visible))) return null;
       return layMark(sh, j.parent >= 0 ? this.poseAt(f, j.parent) : null, this.poseAt(f, j.body));
     });
     const pos: number[] = [];
