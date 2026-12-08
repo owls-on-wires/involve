@@ -13,10 +13,12 @@
 //! by the same difference taken with the turn moved additively (decision rule 3).
 //!
 //! **The inventory** is [`INVENTORY`], AC.0's rows in AC.0's order with how each holds on each
-//! kind, and `docs/model.md` ("Parents and chains") prints it as a table:
+//! kind, and `docs/model.md` ("Bodies and their joints", its subsection "Every element on a
+//! joint of more than one coordinate") prints it as a table:
 //! `the_list_is_ac0s_inventory_on_the_model_page` fails where the two differ by a row or a
-//! cell, and `every_inventoried_element_holds_on_every_kind` runs each row's check on each
-//! kind, so a row is never listed without its test.
+//! cell, and `every_inventoried_element_has_its_test` holds that each row has its own test,
+//! `<row>_on_every_kind`, running that row's check on each kind, so a row is never listed
+//! without its test.
 
 #![expect(
     clippy::many_single_char_names,
@@ -76,7 +78,7 @@ use Held::{Columns as C, Coordinate as O, Refused as R};
 
 /// AC.0's inventory (`.external` rung AC.0's derivation, section 3: "every element that touches a
 /// body"), its rows in its order, each with how it holds on a ball, a cylindrical joint, a
-/// universal and a free body.  `docs/model.md` prints it ("Parents and chains").
+/// universal and a free body.  `docs/model.md` prints it ("Bodies and their joints").
 const INVENTORY: &[Element] = &[
     Element {
         name: "Cords, open route (length rows G)",
