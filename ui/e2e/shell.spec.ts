@@ -153,6 +153,14 @@
 //    by its two nodes), its tension plotted and the plot let go, its
 //    route_slip chosen (its dot at the pulley) and every panel closed:
 //    held as item 9 holds a run.
+// 18. A joint of more than one coordinate (rung AC.9, 1.19.0; ground rule
+//    11): the ladder's gimbal (tests/ladders/gimbal/scene.json, a
+//    universal driven on its two angles) at the three sizes, both themes:
+//    its cross drawn, Components opened, its body's row pointed at,
+//    unticked (its cross gone) and ticked, chosen from its row and let go,
+//    its cross hovered (its tooltip listing both coordinates, their rates
+//    and drives), each coordinate, its rate and its drive plotted and the
+//    plot let go, and every panel closed: held as item 9 holds a run.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -2263,6 +2271,101 @@ for (const scheme of ["dark", "light"] as const) {
         await p.shot(`noshift_${w}_${scheme}_belt_event`);
         await p.ev(`window.__involve.togglePanel("controls")`);
         same(`${label}: every panel closed`, base, await still(p), false);
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+// Item 18 (rung AC.9, 1.19.0; ground rule 11, each new panel added to M.1's
+// test): a joint of more than one coordinate held as item 13 holds a
+// screw: its mark is carried by its body's row as the screw's pitch line
+// is.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on a gimbal's cross while its body's row hides, shows and chooses it, hovered and its coordinates plotted, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-joint-"));
+      fs.copyFileSync(path.join(REPO, "tests", "ladders", "gimbal", "scene.json"), path.join(dir, "scene.json"));
+      try {
+        // --no-check: its bodies carry no mesh
+        execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
+      } catch {
+        // its monitors fired: non-zero, the .isim written
+      }
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string }[] };
+        const id = list.runs.find((r) => r.kind !== "scene")?.id ?? "";
+        expect(id, JSON.stringify(list)).not.toBe("");
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}&frame=100`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        // the cross drawn before the base is taken
+        type J = { drawn: { body: number; kind: string; segments: number[][][] | null }[] };
+        const jd = (): Promise<J> => p.ev("window.__involve.joints()");
+        const j0 = await jd();
+        expect(j0.drawn.map((d) => d.kind), "the gimbal's universal").toEqual(["universal"]);
+        expect(j0.drawn[0]!.segments, "drawn").not.toBeNull();
+        const body = j0.drawn[0]!.body;
+        const label = `${w} x ${h} ${scheme} (joint)`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        const brow = `#bodyList .component-item:nth-child(${body + 1})`;
+        await p.page.hover(brow);
+        same(`${label}: its body's row pointed at`, base, await still(p), false);
+        await p.page.click(`${brow} input[type=checkbox]`);
+        expect((await jd()).drawn[0]!.segments, "hidden with its body").toBeNull();
+        same(`${label}: hidden`, base, await still(p), false);
+        await p.page.click(`${brow} input[type=checkbox]`);
+        expect((await jd()).drawn[0]!.segments, "shown again").not.toBeNull();
+        await p.page.click(`${brow} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`body:${body}`);
+        same(`${label}: chosen from its row`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_joint_chosen`);
+        await p.page.click(`${brow} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+        await p.page.hover("#componentsTitle");
+        same(`${label}: let go`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // its cross hovered (arm b three quarters out, clear of arm a's
+        // middle): its tooltip lists both coordinates, the view still
+        const seg = (await jd()).drawn[0]!.segments![1]!;
+        const pt = [0, 1, 2].map((k) => seg[0]![k]! + 0.75 * (seg[1]![k]! - seg[0]![k]!));
+        const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${pt.join(", ")})`);
+        await p.page.mouse.move(at.x, at.y);
+        await p.page.waitForTimeout(150);
+        const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        expect(tip.hidden, "its tooltip shown").toBe(false);
+        expect(tip.text).toContain("universal joint: a about ");
+        expect(tip.text).toMatch(/a: -?[\d.]+ deg, rate -?[\d.]+ deg\/s, drive /);
+        expect(tip.text).toMatch(/b: -?[\d.]+ deg, rate -?[\d.]+ deg\/s, drive /);
+        same(`${label}: its cross hovered`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_joint_hover`);
+        await p.page.mouse.move(1, h - 1);
+        for (const q of [`coord:${body}:0`, `coord_rate:${body}:0`, `coord:${body}:1`, `coord_rate:${body}:1`, `drive:${body}:a`, `drive:${body}:b`]) {
+          await p.page.selectOption("#plotQuantity", q);
+          expect((await p.ev<any>("window.__involve.plot()")).key).toBe(q);
+          same(`${label}: ${q} plotted`, base, await still(p));
+        }
+        await p.shot(`noshift_${w}_${scheme}_joint_plot`);
+        await p.page.selectOption("#plotQuantity", "");
+        same(`${label}: the plot let go`, base, await still(p));
         expect(p.errors).toEqual([]);
       } finally {
         await p.close();
