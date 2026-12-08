@@ -60,10 +60,498 @@ version name (v1.3, say) is not always its release (1.2.1):
 | Z | laws between joints | 1.16.0 | the 1.16.0 section |
 | AA | joint reactions | 1.17.0 | the 1.17.0 section |
 | AB | the belt | 1.18.0 | the 1.18.0 section |
+| AC | joints of more than one coordinate | 1.19.0 | the 1.19.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.19.0 - joints of more than one coordinate (tag `involve-v1.19.0`, 2026-12-08)
+
+The batch "joints of more than one coordinate" (rungs AC.0-AC.11), a
+capability entered by its ladder. In a maker's words: **a ball socket, a
+shaft that turns and slides, a gimbal, a part that is simply free.**
+Until this release every body the tendon solver stepped had one
+coordinate: a slide's travel, a hinge's angle, a screw's travel. A
+printed ball-and-socket, a shaft that turns in a bearing and slides
+along it, a camera on a two-axis gimbal could only be built as hinges
+and slides in series, and the scene format's `free` kind, which the
+particle solver had always read, was refused in the tendon mode. The
+batch adds four kinds: `ball` (three coordinates), `cylindrical` (two),
+`universal` (two) and the tendon mode's `free` (six), each stepped
+through the chain's columns, with friction, outputs, a design check,
+the protocol and the viewer.
+
+What did not move: no golden byte (below), and a scene with no joint of
+more than one coordinate reaches none of the new code: it is read,
+written and run as 1.18.0 did
+(`joints_leave_every_scene_before_them_byte_identical`: 156 scenes
+without such a joint written as 1.18.0 wrote them, the written forms'
+digest 2775f9fb at AC.2, and every earlier walk's digest the same, the
+belts' 0eb94c1e among them); the particle solver's `free` body reads as
+1.18.0 read it, its `parent` and its drives included
+(`the_particle_solvers_free_body_reads_as_it_did`). A body of one
+coordinate keeps every line of its old path: the new kinds are new
+match arms and no existing arm changed (AC.3), and `regen-golden
+--dry-run` printed 0 of 232 files and 0 of 32 smoke files at every rung
+that built a binary (AC.2 to AC.7, AC.10), with steps 329606, halvings
+172 and Newton iterations 662105 unchanged. Its `tendon.npz` keeps every
+byte (`meta.coords` is written only on a run with a body of more than
+one coordinate), and every viewer answer without the new parameter is
+the old one (the 150 frozen responses hold, `every_v_response` at
+AC.8). No dependency was added or moved (the two lock files differ from
+1.18.0's by the workspace's own crates' version alone), and
+`tests/budgets.toml` did not move.
+
+### The derivation first (rung AC.0)
+
+Before any code, the four kinds' maps, the step's update and the cases'
+closed forms were derived, and every element that touches a body
+inventoried with whether it goes through the chain's columns (`Kin`):
+23 rows, cords to outputs (AC.0's report counted 22; AC.5 read the
+table as 23). Borrowed: the motion subspace (each kind its columns S,
+one point column and one spin column a coordinate, which `Kin::col` and
+`Kin::spin` already were for n = 1, Featherstone ch. 4); the joint-space
+inertia summed over the columns that move each body (`chain_inertia`
+already was that sum, body first); the angular velocity as a ball's
+rate (Featherstone's `S = [I; 0]`, MuJoCo's ball `qvel`); the
+multiplicative update of the rotation (MuJoCo's `mju_quatIntegrate`);
+Drake's universal and cylindrical as hinges and a slide in series.
+Different: a ball's coordinate is the rotation vector `phi = log(R_own)`
+(three numbers, `|phi| <= pi`), not a quaternion, so q is as long as v
+and every array sized by q keeps a column a rate; the rate is in the
+parent's carried frame, as a hinge's axis is, so the update is a left
+product, `exp(phi1) = exp(h w1) exp(phi0)`; the step is implicit, so the
+update's derivative `h J_l(h w1)` enters Newton's Jacobian where a
+one-coordinate joint has `h` (MuJoCo does not carry it); a free body's
+travel is its centre of mass's, so its 6 x 6 block is `diag(m I, Iw)`
+with no coupling; and no floating base under a chain.
+
+The singularity, named: three hinges in series (an Euler
+parameterisation) lose a direction when the middle angle is at a
+quarter turn, the gimbal lock; the rotation vector stepped
+multiplicatively has three fixed columns at every pose, so the dynamics
+has no singular pose and the design check has nothing to refuse there.
+The one seam is the output's `log` branch at `|phi| = pi`, where the
+coordinate flips sense and the pose, `exp(phi)`, is continuous. A
+universal's two spin columns, `R_C a` and `R_C rot(a, alpha) b` with
+`a . b = 0`, are independent at every pose. Why the one-coordinate path
+is kept rather than specialised: the general block reorders the same
+sums (`axial_inertia` against Kane's block, `Frame::vel`'s expanded
+product against `dot(cross)`, CRBA's order against `chain_inertia`'s
+body-first order), so a body on the world moved into it would move its
+last bits; the rule was to dispatch, not specialise.
+
+The owner's rulings of the planning session: hold the batch until
+`involve-v1.18.0` was tagged (1 (a); the tag was the batch's start,
+3a240374); the ball's friction a moment bound on its reaction, because
+1.17.0's reaction-read row exists and a ball has that reaction (2 (a),
+applied at AC.6); a free body with a `parent` refused by name (3 (a));
+the conical pendulum a bob on a ball under a driven shaft, Static (4
+(a), its tier later moved, below); `angle` stays a hinge's and the new
+coordinates are read through the protocol's `coords=1` (5 (a)). The
+derivation flagged five mismatches with the plan, resolved before AC.1:
+`gimbal_angles` (green since Q.1 as two driven hinges) kept as it is
+and a new `gimbal` case added on a universal (S1); the dropped part
+held to its own catch's closed form, since `damped_catch` is a Books
+case with none (S2); the conical pendulum's ball given `"point": [0, 0,
+0]` in its scene (S3, at AC.2); a universal's drives named `on: "a"` and
+`"b"` (S4); and no REFUSE at a ball's singularity, for there is none
+(S5). Later rulings of 2026-12-07: the tendon crate's two exhaustive
+matches on `Joint` (`loops.rs`, `model.rs`) and the viewer's
+`coupled_frame` each take one new arm (the owner's); a ball's
+`tendons.joints[].damping` read by the scene reader, and
+`conical_pendulum` a Convergence case with its tolerance twice its
+derived first-order lag (`CONE_LAG_MARGIN` = 2) (the owner's delegate's
+rulings 1 and 2).
+
+### The cases, written red (rung AC.1)
+
+goal-v1.19.0's three cases were written on `RED` in a commit of their
+own, each refused by the 1.18.0 binary with exit 65 and its refusal
+quoted at the case: `conical_pendulum` (Q.7's scene, refused at
+`ball`), `gimbal` (one body, `Platform`, on a `universal` with
+`axis_a` z and `axis_b` x under `gimbal_angles`' two tables, refused at
+its first unknown field, `point`) and `dropped_part` (a `free` part of
+0.12 kg, its centre of mass [0.02, 0, 0] off its origin, released
+turned a third of a turn about (1, 1, 1), on an undamped cord tied at
+its centre of mass, refused at `free`). Each derive doc carries AC.0's
+numbers from its scene, held by
+`the_multi_axis_cases_derive_ac0_s_numbers`, which also holds
+`gimbal_angles`' derive and the universal's bit for bit the same. Every
+other ladder row was unchanged (the ladders target's output before and
+after, sorted, differed by the new rows alone).
+
+### The format (rung AC.2)
+
+`bodies[].kind` gains `ball` (its field `point`), `cylindrical`
+(`axis`) and `universal` (`point`, `axis_a`, `axis_b`); `free` (no
+joint field) is read beside `tendons`. `point`, `axis_a` and `axis_b`
+are world quantities at the scene's pose, moving with the parent, as
+`axis` and `position` are. A drive's `on` names its coordinate on a
+joint of two (`turn` or `travel` on a cylindrical, `a` or `b` on a
+universal). A scene with any of these is written as version 15
+(`BALL_SCENE_VERSION`, `BELT_SCENE_VERSION + 1`); every earlier scene is
+read and written byte-identical. Refused by name, each at its field: a
+missing `point`, `axis`, `axis_a` or `axis_b`; a universal's axes not
+square to each other, past a cosine of `AXES_PARALLEL`'s 1e-12 (the
+reader's unit-axis tolerance, now naming both its uses); an `on` missing
+on a joint of two, naming no coordinate, or given on any other kind; a
+drive of any type on a ball, and on a free body in the tendon mode; a
+ball, cylindrical, universal or tendon-mode free body without its
+`mass` or `inertia`; a tendon-mode free body with a `parent` (ruling 3
+(a)); a joint spring, coupling or law on a new kind ("one joint
+coordinate"); the three new kinds in a scene with no `tendons`.
+`STABILITY.md` names each; the `scene_json` fuzz corpus is seeded with
+each kind, the ladder's four scenes and 32 refusals (37 seeds). At
+AC.4 the reader took a ball's `tendons.joints[].damping` (a ball's
+turn only, refused by name on any other kind, held to `JOINT_DAMPING`),
+with six more seeds (120 s fuzzed, 190732 runs, no crash); at AC.6 a
+`pin_radius` on a ball, a cylindrical and a universal (their friction's
+moment arm).
+
+### The coordinates and the step (rungs AC.3 to AC.5)
+
+`involve_geom` (AC.3): `exp`, `log` (Shepperd's quaternion, `w >= 0`)
+and the left Jacobian `J_l` in `num.rs`, `log(exp(v)) = v` within
+`1e-13 |v| + 1e-15` below `|v| = pi`; `Joint` gains `Cylindrical`,
+`Universal`, `Ball` and `Free`, each with its coordinates' names;
+`Frame` carries its coordinate range beside `dof`; `Rotation` is the
+ball's and free body's turn, `turned(d)` its left product; `Kin`
+yields every column of a new kind. Each kind's columns were held to the
+central difference of its pose (H = 1e-6, within 1e-8), the
+multiplicative ones through `J_l` and through `Rotation::turned`, on the
+ladder's gimbal, conical pendulum and dropped part; the universal's
+two spins square at the scene's pose and at eight others (within
+1e-15); the cylindrical's two motions commuting; a hinge beside a ball
+its old bits (`a_one_coordinate_body_beside_a_new_kind_keeps_its_bits`).
+
+The step (AC.4): `Model::new` builds each kind, one `dofs` entry a
+coordinate, each coordinate's own inertia; a body of more than one
+coordinate takes the chain's path even on the world (Kane's rows over
+its columns, `chain_inertia` pushing each column, a body of one its one
+as before); its generalised mass is the n x n block `m c_i . c_j + s_i
+. Iw s_j`. A ball's or free body's turn is stepped as `exp(h w1)
+exp(phi0)` with `h J_l(h w1)` in the momentum rows' columns, and the
+energy record books `h w1` on it, never the jump of `q1 - q0` at the
+branch. The multi-coordinate rows' Jacobian matches its central
+difference to 1.095e-18 of its largest entry at rest and, through
+`J_l`, to 3.069e-9 (9.363e-5 with the identity in its place). AC.0's
+rule 3 kept `J_l`: Newton's iterations were the same with it and with
+`h I` on every case (conical_pendulum 10641 over 6000 steps, undamped
+17693, gimbal 4000 over 4000, dropped_part 1734 over 1500), and it is
+the exact derivative. A ball's damping is `-c w` on its turn, booked
+as `damp`. A motor on a cylindrical's or a universal's coordinate is
+refused by name (AC.5: its torque, current and outputs are a body's one
+turn's); an angle or velocity drive works on the named coordinate.
+
+Every element on such a joint (AC.5): `element_tests.rs` holds AC.0's 23
+inventory rows on a ball, a cylindrical, a universal and a free body,
+one test a row: where the element attaches its Jacobian block against
+a central difference (a turn moved by `Rotation::turned`, the step's own
+update) within `BOUND` = 1e-6 of the block's largest entry (worst gap
+9.2e-9, gravity on the universal), and where it cannot its refusal by
+name. The list is the table printed in `docs/model.md`'s "Every element
+on a joint of more than one coordinate", held row for row and cell for
+cell (`the_list_is_ac0s_inventory_on_the_model_page`); a turn moved
+additively instead misses by 5.38e-2 on the ball and 8.01e-3 on the
+free body (`a_turn_moved_additively_misses_the_bound`).
+
+### Friction on these joints (rung AC.6)
+
+Ruling 2 (a): every row reads the joint's reaction of the last accepted
+step, as 1.17.0's pinned hinge does (AA.4), one row a coordinate
+(`Fric::coord`). A ball has three rows, each bounded by `drag + mu
+pin_radius |F|` (a ball has no free direction of force, so the whole
+reaction bears); a cylindrical a slide's row on its travel (`mu`
+radial) and a hinge's on its turn (`mu (pin_radius radial + radius
+axial)`); a universal a hinge's row on each axis, its second reading
+the load about `axis_b` (`pin_normal_b`). Each bound is derived from its
+scene and read from the solver within 1e-9 relative
+(`each_rows_bound_is_derived_from_its_scenes_constants`: m = 0.2 kg, mu
+= 0.3, a ball's rows 4.943000e-3 N m under gravity along (-0.6, 0,
+-0.8), where a hinge's reading of the load gives 4.3544e-3; a
+cylindrical's turn 2.943000e-3 N m and travel 5.886000e-1 N; a
+universal's `a` 7.532840e-3 and `b` 4.943000e-3 N m). A weighted shaft
+of 0.5 kg pulled along its level axis by a load rising at 2 N/s holds
+until `t* = mu m g / k` = 0.73575 s and slides after, its rate at 1.2 s
+4.319850e-1 m/s against `k (T - t*)^2 / (2 m)` = 4.310561e-1 (tolerance
+1.857e-3), its `slide` equal to `mu m g x` to 1e-9
+(`a_weighted_shaft_holds_then_slips_past_mu_m_g`); a ball and a
+universal hold at 0.9 of `mu r m g` and turn past 1.1 of it
+(`a_ball_and_a_universal_hold_under_mu_r_m_g_and_turn_past_it`).
+`meta.friction` names such a row `body:coordinate|` (`B:rx|`); every old
+row keeps `body|parent`. Refused by name, each with its `STABILITY.md`
+line: a ball's `radius`, a `mu` without its radius, a cylindrical's
+`drag`, any friction on a free body ("a free body has no joint"),
+`flank_angle`, `noback`, `duty_cap` and `pin` on any of them, and a
+`parent` not the body's own.
+
+### The ladder cases (rungs AC.1, AC.4 and AC.10)
+
+Taken off `RED` at AC.4 in the commit that stepped them (`free_drop`,
+Q.0's free part, with them):
+
+- **conical_pendulum** (Convergence, the delegate's ruling 2): a bob of
+  0.05 kg on a ball 0.1 m above its centre of mass, under a driven
+  spindle turning at 15 rad/s, damped at c = 0.01 N m s. In the
+  turning frame `cos th* = m g L / (w^2 (I1 - I3))`, for the sphere `g
+  / (w^2 L)`: th* = 1.1196471717671028 rad. Backward Euler's chord lags
+  the steady turn at first order, the rate by `dw = (w h / 2) m w^2 r^2
+  / c` and the cone by `2 cot(th*) dw / w`, each tolerance twice its
+  lag: at h = 5e-4 s the cone read 1.1169215991 (error -2.726e-3,
+  tolerance 4.414e-3) and the rate 14.966206536 (error -3.379e-2,
+  tolerance 6.834e-2), the errors' ratios over h, h/2, h/4 1.99817 and
+  1.99907 (angle), 1.98904 and 1.99449 (rate).
+- **gimbal** (Static): the platform's turn is `q(n_o, alpha) (x) q(n_i,
+  beta)`, `gimbal_angles`' answer; its 16 components at 0.5, 1, 1.5 and
+  2 s held to `QUAT_ROUND` plus the tables' rounding (6.2e-15 to
+  1.9e-14), every pose exact.
+- **dropped_part** (Convergence): the part falls its slack of 0.02 m
+  and the cord catches it, `EA x^2 / (2 L0) = m g (s + x)`: x =
+  0.004836304145990857 m and the peak tension 12.090760364977143 N, the
+  errors' ratios 1.98625 and 1.99195; its spin zero within `newton_tol T
+  / I_min` = 1.5e-4 rad/s, step-free (a cord column taken at the origin
+  would spin it). `free_drop` holds x = 0.0043736 m and 10.934 N
+  (ratios 1.98553 and 2.00025).
+- **spun_shaft** (Static, AC.10, the ladder's first cylindrical joint):
+  `static_incline`'s weight made a shaft that turns and slides, its
+  centre of mass 0.01 m off the axis, spun to 10 rad by an angle table
+  on its turn and hung on the same damped cord tied on its axis; its
+  balance along the axis is `StaticIncline::balance_of`'s whatever its
+  turn: travel 1.8128066236e-4 m against 1.8128066280e-4 (tolerance
+  1.155e-12), tension 1.5952908433 N against 1.5952908480 (5.183e-7),
+  the turn 10 rad exactly.
+
+`every_ladder_case_holds` holds each on its scene translated and
+turned. At AC.4 the 1655 earlier rows were identical to AC.1's, sorted,
+with 100 new; no new case halved a step (conical_pendulum 6000 steps at
+h, gimbal 4000, dropped_part 1500). The energy walk runs over all of
+them (`the_energy_balance_holds_on_every_ladder_case`):
+conical_pendulum at 9.858e-3 of its bound with one corner of 4.118e-2 J
+named (the spindle's table starts at its rate), gimbal 0.320,
+dropped_part 0.167, free_drop 0.1954.
+
+### The outputs, the events and the design check (rung AC.7)
+
+`tendon.npz`'s `q`, `v` and `drive` give a body of n coordinates n
+adjacent columns; `meta.dofs` repeats its name n times (a reader that
+looks a body up by name finds its first column, as before), and
+**`meta.coords`**, right after `dofs`, names each column
+`body:coordinate` (a ball's `B:rx`, `B:ry`, `B:rz`), written only on a
+run with such a body; no array is new. A ball's `q` is `log` of its own
+turn within pi and its `v` the angular velocity relative to its parent,
+in the parent's frame; a free body's `q` the centre of mass's travel,
+then its rotation vector. `trajectory.npz`'s `angle` stays a hinge's
+(ruling 5 (a)), bit-zero on the new kinds. `outputs.rs` holds each
+kind's columns against the run's poses and rates to 1e-12, and a ball
+swung past a half turn (`a_balls_q_is_its_turns_log_through_the_branch`:
+301 frames, the largest `|q|` 3.1388031687344364 rad, 2 branch
+crossings, the turn continuous). The four packed ladder runs with such
+a body were repacked for their meta (4 of 155 files moved, a second
+run 0).
+
+No new event: `joint_past_stop` needs no coordinate, and a test holds
+it on such bodies (a free part landing on its stop at `m g` to 1e-9
+with no row; a cylindrical's foot 1.5 `STOP_PAST` past its land, one
+row, `0.000000,joint_past_stop,Part,stop=Land.land|Part.foot
+gap=-1.5e-06`). The design check's class **`free_body`**
+(`crates/design/src/free.rs`, the classes 18 -> 19): a WARN on a
+tendon-mode free body that no cord, spring, stop, contact, pin or slot
+reaches, on it or on a body it carries; its adjustment a cord or a
+stop. Its fixtures under `tests/design/free_body/` are `loose` and
+`floating` (WARN) and `held` (none). The ball has no singular pose, so
+no REFUSE (ruling S5); `docs/model.md`'s "The design check" says why.
+
+### The protocol and the viewer (rungs AC.8 and AC.9)
+
+`/api/run` gives a tendon scene's body of more than one coordinate a
+last field `joint` (its kind, its coordinates, the scene's `point`,
+`axis`, `axis_a` and `axis_b`), and `kind_colours` lists `ball`,
+`cylindrical` and `universal` only in a scene with one.
+`/api/turns?coords=1` adds a last field `coords`, each such body's `q`
+and `v` an n-vector a frame from `tendon.npz`, named by `meta.coords`:
+the gimbal's 804, the conical pendulum's 1806 and the dropped part's
+18012 numbers equal the file's bit for bit (`tests/coords.rs`). It is
+bounded as `springs=1` (2n values a body a frame; `q` and `v` within
+`VIEW_FIELDS_MAX`, refused one byte under: 19264 bytes for the conical
+run), refused by name (422) as `springs` is, and a file without
+`meta.coords` beside such a scene is refused naming the body.
+`joints=1`, `rates=1` and `laws=1` accept a body repeated in
+`meta.dofs` exactly when `meta.coords` is the scene's, each column a
+`joints.dofs` entry with its `coord`, driven by its drive's `on`.
+Without the parameter every answer is the old one byte for byte (the
+150 frozen responses hold). Written into `ui/PROTOCOL.md` ("The
+coordinates") and fuzzed: 21 `api` seeds and 3 `npz` seeds, the corpora
+replayed clean (1738 and 1075 runs) and 60 s fuzzed clean each (39441
+and 40885 runs).
+
+The app draws each joint at its point (`ui/src/coords.ts`), each half
+carried by the part that holds it: a ball as its socket (three great
+circles about its point in its parent's frame, a spoke towards its
+centre of mass), a universal as its cross (`axis_a`'s arm its parent's,
+`axis_b`'s its own), a cylindrical as the slide's rail along its axis
+and the hinge's ring with a spoke; a free body as a body, no mark. The
+mark is 3 % of the scene (`JOINT_MARK_SCENE_FRACTION`). Hovered and read
+out with each coordinate, its rate and its drive (from `coords=1`,
+asked only of a run with such a body); carried by its body's row in
+Components, picked to its body; the section plane takes a cylindrical's
+axis and a universal's `axis_a` through its point; each coordinate and
+its rate plotted and exported, a drive on one coordinate keyed and
+labelled by it (the gimbal's two drives had shared `drive:2`).
+`ui/e2e/joints.spec.ts` reads the poses from the run's files: the
+gimbal's cross 1.13e-9 m off its point and its arms 4.46e-8 off their
+axes, the conical pendulum's socket 9.13e-9 m off and its spoke 8.09e-8
+off the bob's hang (bounds 1e-6 m and 1e-5); `export.spec.ts` holds the
+read-out CSV to `tendon.npz`'s `q` and `v` number for number (gimbal
+804 values, dropped part 18012); the no-shift test's item 18 holds the
+gimbal at 1400, 1000 and 360 px in both themes; screenshots in both
+themes at 1400 and 360 px. vitest went from 913 to 942 tests.
+`CONTRIBUTING.md`'s peer table has a row for each of the four, the
+hinge their peer (AC.10).
+
+### The docs and the example (rung AC.10)
+
+`docs/examples/21-gimbal/`: a camera held level on a two-axis gimbal (a
+universal on a universal) while the deck under it rolls and pitches by
+angle tables; the gimbal's tables are the deck's negated and swapped,
+its axes in the other order, because the inverse of `Rx(a) Ry(b)` is
+`Ry(-b) Rx(-a)`. Its `claims.json` holds the camera's tilt (0 within
+1e-12 rad; read 7e-18), the deck's largest tilt `acos(cos 0.2 cos 0.1)`
+(0.223307 rad; read 0.2233075), the gimbal's holding torque at 3.5 s
+with the chain's centripetal share, `-m d (g cos a - |w|^2 h)`
+(-0.058774 N m, tolerance 2e-6; read -0.0587742, the share 1.2e-5 and
+the terms left out under 1.2e-6), the lead never taut, and, undone in
+the deck's order (a variant), the commutator's tilt (0.002224 rad; read
+0.0022238); every number derived from the scene
+(`the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene`).
+`docs_examples.rs` reads `tilt[BODY]`, and `q`, `v` and `drive` by
+`meta.coords`. `docs/model.md`'s "Bodies and their joints" gains each
+kind with its coordinates and its map, its generalised mass as an n x n
+block, the multiplicative update and why no pose is singular; "Parents
+and chains" their inertia, a block a body with its coupling to each
+parent's; each "Proved by" names the five ladder cases with such a
+joint, AC.3 to AC.6's tests and the example, held by
+`the_joints_of_more_than_one_coordinate_are_on_the_page_with_their_proofs`.
+`docs/outputs.md` has the columns' table and `meta.coords`, the
+`free_body` class; `docs/scene-format.md` and `docs/limits.md`
+regenerated; `building-scenes.md` the gimbal's recipe and "A gimbal,
+whole"; `docs/mechanisms.md`'s rows for the ball (`conical_pendulum`),
+the universal (`gimbal`), the free body (`free_drop`, `dropped_part`)
+and the cylindrical joint (`spun_shaft`) read "runs".
+
+### The close (rung AC.11)
+
+- The version is 1.19.0 in the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock` (`cargo update --workspace --offline`, only the
+  workspace's own crates moved: 21 version lines in the two files);
+  README's release names are 1.19.0's.
+- The seven examples are packed by 1.19.0 and `tools/run_examples.sh`
+  rewrote every run and ladder scene after the bump: 157 of 157 files
+  moved by their version stamp (82 runs of 9980469 bytes; the 2 `RED`
+  cases, `damper_terminal` and `magnet_latch`, skipped); a second run
+  printed "0 of 157 files new or moved". `crates/involve/tests/files.rs`
+  holds every run and ladder scene to the binary (17 tests green).
+- `docs/cli.md` is regenerated by `tools/gen_format_docs.sh` (its
+  version), and `docs/scene-format.md` with it, where the bodies'
+  section still said the tendon mode refused the new kinds (AC.10's
+  verifier's note 5; `crates/scene/src/format.rs`); `limits.md`,
+  `viewer.md` and `protocol.md` did not move at the close. The docs
+  archive packed by `tools/pack_docs.sh` has 100 members,
+  `docs/examples/21-gimbal/` among them.
+- `tests/runtimes.csv` has the AC rows: the ladders target's wall time
+  on each AC rung's last commit's tree, 10.9 to 12.2 s from AC.1 to
+  AC.10 (1.18.0's tag 11.8 s in the same configuration), each tree with
+  a target folder of its own: the multi-coordinate cases run from AC.4,
+  and the time is still the docs examples' energy walk's.
+- The earlier rungs' notes closed here: `README.md`'s table of the
+  design check's classes gains `screw`, `law`, `pin_load`, `belt` and
+  `free_body`, held to `CLASSES` by
+  `readme_s_class_table_has_every_class_in_order` (AC.7's note 2);
+  `STABILITY.md` names `/api/turns?coords=1`'s reader, its refusals and
+  its tests (AC.8's note 2); `crates/viewer/tests/screws.rs` finds the
+  screw in `KIND_COLOURS` by name rather than stopping at the literal
+  `"ball"` (AC.8's note 5); `JOINT_MARK_SCENE_FRACTION`'s doc no longer
+  quotes a ratio to the viewer's private marker fraction (AC.9's note
+  2); `spun_shaft`'s mechanisms row says an angle table spins it, and
+  the cylindrical's peer-table row names it as the run AC.10 added
+  (AC.10's notes). Left open: the mark of a joint drawn in its body's
+  own colour (AC.9's note 3, a change of the drawing and its
+  screenshots, not the close's), and the 1.18.0 close's three (a ragged
+  line in `crates/scene/src/lib.rs`'s doc, the `belt` class's
+  adjustment for a frictionless binding pulley, the viewer's ruler
+  offering a closed cord's repeated point).
+
+### What moved
+
+No golden byte. `regen-golden --rung AC.11 --cause "the close of
+1.19.0: the version bump" --dry-run` at 67fd9fb1 (the version bump, the
+examples and the pages in it), against the golden digests as G.3 left
+them (binary_commit 5c2a8c3bf4a0, 232 of 232 files the digests file's),
+printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 67fd9fb14f34)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) The comparison is against the
+digests G.3 wrote, so a byte any AC rung had moved would show here. New:
+the scene format's version 15 with the kinds `ball`, `cylindrical`,
+`universal` and the tendon mode's `free`, their fields `point`,
+`axis_a`, `axis_b` and a drive's `on`; `meta.coords` and a body's n
+adjacent columns of `q`, `v` and `drive`; the joint friction rows named
+`body:coordinate|`; the design check's `free_body` class; `/api/run`'s
+`joint` and `/api/turns?coords=1`; none moves an earlier byte. The new
+cases' packed scenes and runs are examples written by
+`tools/run_examples.sh`, not goldens.
+
+### Known limits
+
+- **No planar joint, and no screw with a second coordinate.** The four
+  kinds are the batch's; a planar joint (two travels and a turn) and a
+  screw that also turns freely are not in it.
+- **A free body meets only what it declares.** It lands on the stops
+  and contacts its scene names, and on nothing else: no contact beyond
+  the declared pairs. Its initial angular velocity cannot be written
+  (the format has no field for it), and a free body with a `parent` is
+  refused (no floating base under a chain). `free_body` is a structural
+  rule: a cord tied to the part but slack at rest counts as holding it.
+- **The ball's friction is a box of three rows**, each bounded by
+  `drag + mu pin_radius |F|` from the reaction (ruling 2 (a)): turning
+  about an axis between its rows' axes it can resist up to sqrt(3)
+  times a disc's bound, and a shaft that turns and slides at once up to
+  sqrt(2) times one Coulomb bound on its surface's slip, the contacts'
+  law and limit (Y.0's ruling 4 (a)). The normal force is the last
+  accepted step's reaction, first order, as a hinge's; a universal's
+  bound reads its reaction force only, not the moment across its two
+  axes.
+- **A steady turn is reached at first order.** Backward Euler's chord
+  lags it: the conical pendulum's cone by -2.726e-3 rad and its rate by
+  -3.379e-2 rad/s at h = 5e-4 s, each halving with h.
+- **The rotation vector's branch.** A ball's and a free body's output
+  `q` flips sense when the turn passes pi (|q| <= pi); the pose is
+  continuous through it. The viewer labels a ball's and a free body's
+  turn rates "rate", but they are the angular velocity, not d(rx)/dt;
+  the two agree only while the turn's axis is fixed.
+- **What these joints do not take.** Joint springs, couplings, laws
+  and a law's friction (one joint coordinate each), a motor (an angle
+  or velocity drive on a named coordinate works), pins and slots in a
+  chain with one (a spatial loop), twisted segments and runners on or
+  under one: each refused by name. A joint's `damping` is a ball's only,
+  refused out of range in `JOINT_DAMPING`'s words ("a joint spring's
+  damping"). `J_l` is in the momentum rows only: a stop or contact on a
+  turning body takes `h I` in its turn columns (its residual exact, its
+  Newton direction first order in `h |w|`).
+- **The gimbal example's level is to rounding** because its tables
+  share their rows; tables with rows at different times would turn the
+  camera between rows by the difference of their interpolations.
+- **The viewer.** A universal's carried section plane is laid by the
+  body's whole pose, so a turn `b` tilts it; `coords=1` reads the whole
+  of `q` and `v`, so its bound is `2 F nq 8` bytes. No e2e run opens a
+  cylindrical joint: its mark is held at the scene's pose and through
+  the path the ball and the universal take.
 
 ## 1.18.0 - the belt (tag `involve-v1.18.0`, 2026-12-07)
 
