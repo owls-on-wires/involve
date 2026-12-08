@@ -18640,8 +18640,8 @@ fn law_force(out: &Out, name: &str) -> Vec<f64> {
 /// 0.33 and 0.16: the estimate is the larger at each, and the derive asserts
 /// it within [`ORDER_BAND`] (at 0.125 ms the walk's R / B(h) is at most
 /// 0.066 against [`RHO`]).  Past the onset the pull falls under half of F0 (`magnet_release`, the owner's
-/// ruling 6 (a)) at the gap g0 (sqrt 2 - 1), 1.657 mm: rung AD.4's event,
-/// not held here.  Red until a force law ran (`RED`); rung AD.3 ran the
+/// ruling 6 (a)) at the gap g0 (sqrt 2 - 1), 1.657 mm: goal-v1.20.0's item 4's
+/// event, not held here.  Red until a force law ran (`RED`); rung AD.3 ran the
 /// magnet and took it off.
 struct MagnetLatch;
 
