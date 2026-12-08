@@ -329,7 +329,9 @@ coordinate (1.19.0): the ladder's three cases, `every_ladder_case_holds`
 spindle riding its cone, cos th = g / (w^2 L); `tests/ladders/gimbal`,
 a platform on a universal under two angle tables, its turn the two
 composed; `tests/ladders/dropped_part`, a free part caught by a cord at
-its centre of mass, not spinning) and `tests/ladders/free_drop`; the
+its centre of mass, not spinning; `tests/ladders/spun_shaft`, a shaft
+on a cylindrical joint spun by its turn's table, settling on its travel
+as a slide would, rung AC.10) and `tests/ladders/free_drop`; the
 maps and the update (rung AC.3): `a_rotations_step_is_a_left_product_and_its_derivative_is_jl`,
 `jl_is_exps_left_derivative`, `log_undoes_exp_below_pi`,
 `a_balls_columns_are_its_poses_differences_through_jl`,
@@ -481,7 +483,8 @@ coordinate in a chain (1.19.0): `every_ladder_case_holds`
 (`tests/ladders/conical_pendulum`, a ball carried by a driven spindle;
 `tests/ladders/gimbal`, a universal's two turns composed;
 `tests/ladders/dropped_part` and `tests/ladders/free_drop`, a free
-body's travel and turn apart in its inertia), `a_balls_columns_are_its_poses_differences_through_jl` (a
+body's travel and turn apart in its inertia; `tests/ladders/spun_shaft`,
+a cylindrical joint's turn and travel apart in its), `a_balls_columns_are_its_poses_differences_through_jl` (a
 ball's columns on a turning parent, rung AC.3),
 `a_one_coordinate_body_beside_a_new_kind_keeps_its_bits`,
 `the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl`

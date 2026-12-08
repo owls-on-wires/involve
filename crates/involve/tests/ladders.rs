@@ -428,6 +428,9 @@ const CASES: &[&dyn Case] = &[
     // part, on RED with the two above (AC.0-derive's sections 8.2 and 8.3)
     &Gimbal,
     &DroppedPart,
+    // rung AC.10: the ladder's first cylindrical joint, a spun shaft settling as static_incline's
+    // weight does (docs/mechanisms.md's row for the kind)
+    &SpunShaft,
     &MagnetLatch,
     &DamperTerminal,
 ];
@@ -1946,11 +1949,17 @@ struct StaticIncline;
 
 impl StaticIncline {
     /// (the travel x at the balance, T there, k, |dT/dx|, the transient's bound at the end).
+    fn balance(scene: &Json, h: f64) -> (f64, f64, f64, f64, f64) {
+        Self::balance_of(scene, h, "Weight")
+    }
+
+    /// [`StaticIncline::balance`] of the body `who` (rung AC.10: [`SpunShaft`]'s
+    /// shaft, whose travel is the weight's slide).
     #[expect(
         clippy::many_single_char_names,
         reason = "the derivation's quantities, named as in the doc"
     )]
-    fn balance(scene: &Json, h: f64) -> (f64, f64, f64, f64, f64) {
+    fn balance_of(scene: &Json, h: f64, who: &str) -> (f64, f64, f64, f64, f64) {
         let cab = cable0(scene);
         assert!(
             cab.get("pretension").is_none() && cab.get("slack").is_none(),
@@ -1959,8 +1968,8 @@ impl StaticIncline {
         let nodes = arr(path(cab, &["nodes"]));
         assert_eq!(nodes.len(), 2, "one span, post to weight");
         let (anchor, p0) = (node_world(scene, &nodes[0]), node_world(scene, &nodes[1]));
-        let a = axis_of(scene, "Weight");
-        let m = mass(scene, "Weight");
+        let a = axis_of(scene, who);
+        let m = mass(scene, who);
         let ga = dot(gravity(scene), a);
         let (ea, beta) = (num(path(cab, &["EA"])), num(path(cab, &["damping"])));
         let l0 = norm(sub(anchor, p0));
@@ -2047,6 +2056,109 @@ impl Case for StaticIncline {
         );
         let balance = t * dot(d, a) / norm(d) + mass(sc, "Weight") * dot(gravity(sc), a);
         vec![balance, x, t]
+    }
+}
+
+/// A shaft that turns and slides (rung AC.10, 1.19.0: the ladder's first
+/// cylindrical joint, `docs/mechanisms.md`'s row for it): the static
+/// incline's weight made a shaft on a `cylindrical` joint along the same
+/// inclined axis, its centre of mass off the axis, hung from the post by the
+/// same damped cord tied at a point on its axis, and spun by an angle table
+/// on its `turn` from rest at its rate.  The travel's column is the slide's
+/// (every point of the shaft moves along the axis), the turn's is across it
+/// (a point's velocity is the axis crossed with its reach, square to the
+/// axis), so the two do not couple in its inertia (`m c_turn . c_travel` is
+/// zero and the travel gives no spin): the spin's centripetal load is the
+/// joint's to carry, gravity's part along the axis does not depend on the
+/// turn, and the cord, tied on the axis, does not wind.  So the travel
+/// settles at [`StaticIncline`]'s balance, derived by the same
+/// [`StaticIncline::balance_of`] with the same tolerances, whatever the
+/// turn; and the turn, the drive's, is the table's value at the end, to its
+/// rounding.
+struct SpunShaft;
+
+impl Case for SpunShaft {
+    fn name(&self) -> &'static str {
+        "spun_shaft"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let b = body(scene, "Shaft");
+        assert_eq!(
+            path(b, &["kind"]).as_str(),
+            Some("cylindrical"),
+            "the shaft turns and slides"
+        );
+        let cab = cable0(scene);
+        let tied = common::nums(path(&arr(path(cab, &["nodes"]))[1], &["point"]));
+        assert_eq!(
+            tied, [0.0; 3],
+            "the cord tied at the shaft's position, on its axis"
+        );
+        let (travel, tension, stiff, dtdx, left) = StaticIncline::balance_of(scene, h, "Shaft");
+        let tol = newton_tol_of(scene);
+        assert!(
+            left <= tol / 10.0,
+            "the transient left at the end ({left:e} N) is not under a tenth of newton_tol: \
+             the case has not settled"
+        );
+        let beta = num(path(cab, &["damping"]));
+        let force = tol + left;
+        // the turn's table, linear from its first row to its last, at the duration
+        let drive = arr(path(scene, &["drives"]))
+            .iter()
+            .find(|d| path(d, &["on"]).as_str() == Some("turn"))
+            .expect("a drive on the shaft's turn");
+        let rows: Vec<Vec<f64>> = arr(path(drive, &["angle"]))
+            .iter()
+            .map(common::nums)
+            .collect();
+        let end = num(path(scene, &["scenario", "duration"]));
+        let last = rows.last().expect("the table's rows");
+        assert!(
+            (last[0] - end).abs() <= f64::EPSILON * end,
+            "the table's last row at the duration"
+        );
+        vec![
+            Expected {
+                quantity: "balance along the shaft's axis at the end (N)",
+                value: 0.0,
+                tol: force,
+            },
+            Expected {
+                quantity: "travel at the end (m)",
+                value: travel,
+                tol: force / stiff,
+            },
+            Expected {
+                quantity: "tension at the end (N)",
+                value: tension,
+                tol: dtdx * force / stiff * (1.0 + beta / h),
+            },
+            Expected {
+                quantity: "turn at the end (rad)",
+                value: last[1],
+                tol: 16.0 * f64::EPSILON * last[1].abs(),
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let sc = &out.run.scene;
+        let nodes = arr(path(cable0(sc), &["nodes"]));
+        let axis = axis_of(sc, "Shaft");
+        let coords = out.run.a("q").last();
+        let travel = coords[out.run.idx("coords", "Shaft:travel")];
+        let turn = coords[out.run.idx("coords", "Shaft:turn")];
+        let tension = out.run.a("tension").last()[0];
+        let cord = sub(
+            node_world(sc, &nodes[0]),
+            add(node_world(sc, &nodes[1]), scale(travel, axis)),
+        );
+        let balance =
+            tension * dot(cord, axis) / norm(cord) + mass(sc, "Shaft") * dot(gravity(sc), axis);
+        vec![balance, travel, tension, turn]
     }
 }
 
@@ -18866,6 +18978,10 @@ const CORNERS: &[(&str, &str)] = &[
         "docs/21-gimbal",
         "the deck's and the gimbal's four angle tables, two on each universal's a and b, rows at \
          0, 1, 2, 3 and 4 s, the camera carried with them (rung AC.10)",
+    ),
+    (
+        "spun_shaft",
+        "the shaft's angle table on its turn, from rest at its rate at t zero (rung AC.10)",
     ),
 ];
 

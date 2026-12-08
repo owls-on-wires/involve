@@ -4539,10 +4539,16 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
         }
     };
     let cases = joint_cases();
+    let want = [
+        "conical_pendulum",
+        "dropped_part",
+        "free_drop",
+        "gimbal",
+        "spun_shaft",
+    ];
     assert_eq!(
-        cases,
-        ["conical_pendulum", "dropped_part", "free_drop", "gimbal"],
-        "rung AC.1's two cases and Q.7's free_drop and conical_pendulum"
+        cases, want,
+        "rung AC.1's two cases, Q.7's free_drop and conical_pendulum, rung AC.10's spun_shaft"
     );
     // the conical pendulum whole, its ball's `tendons.joints[].damping` read since rung AC.4
     let pendulum = || ladder_doc("conical_pendulum");
