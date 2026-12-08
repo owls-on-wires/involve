@@ -169,3 +169,18 @@ export const REACTION_PLOTTED = {
   reaction_force: "reaction_force",
   reaction_moment: "reaction_moment",
 } as const satisfies Record<string, Quantity["kind"]>;
+
+/** A body of more than one coordinate's columns of `q` and `v` (rung
+ *  AC.7's n adjacent columns, named by `meta.coords`, 1.19.0) and the plot
+ *  quantity that shows each (rung AC.9: each coordinate and its rate
+ *  plotted and exported, the hinge's peer surfaces), from `/api/turns`
+ *  (`coords=1`, rung AC.8), the file's own numbers.  `q` and `v` are rows
+ *  of `PLOTTED` too, a one-coordinate body's coordinate and speed read
+ *  from its poses; a body of several has no one angle or travel the poses
+ *  give, so its columns are read from the file, a quantity a coordinate.
+ *  A table of its own for the couplings' reason; plotted.test.ts holds it
+ *  to `PLOTTED`'s rows and to what `quantityOptions` offers. */
+export const COORDS_PLOTTED = {
+  q: "coord",
+  v: "coord_rate",
+} as const satisfies Record<string, Quantity["kind"]>;

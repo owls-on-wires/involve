@@ -23,6 +23,7 @@
 // IMAGE_MAX_PIXELS, so a size offered is a size made.
 
 import { coordinateUnit, isLinear, type JointBody } from "./readout";
+import { coordKind } from "./coords";
 import type { Quantity, QuantityOption } from "./plot";
 import { M_PER_IN, N_PER_LBF, forceUnitName, timeInMs, type Units } from "./units";
 
@@ -83,7 +84,13 @@ export function columnUnit(q: Quantity, bodies: readonly JointBody[], u: Units):
       // rung J.7: in turns, as the plot and the tube's tooltip say it
       return "turns";
     case "drive":
-      return isLinear(bodies[q.body]?.kind ?? "") ? F : F === "lbf" ? "lbf in" : "N m";
+      return (q.linear ?? isLinear(bodies[q.body]?.kind ?? "")) ? F : F === "lbf" ? "lbf in" : "N m";
+    // rung AC.9: a coordinate of a body of several in its own unit (a
+    // turn's degrees, a travel's length), its rate over seconds
+    case "coord":
+      return coordinateUnit(coordKind(q.name));
+    case "coord_rate":
+      return `${coordinateUnit(coordKind(q.name))}/s`;
     // rung U.7: a coupling's force on a slide, its torque on a hinge, its
     // d in its driven body's coordinate's unit, its loss in J
     case "coupling_force":
@@ -141,7 +148,7 @@ export function column(o: QuantityOption, bodies: readonly JointBody[], u: Units
   const name = withColour(o.label.endsWith(`, ${unit}`) ? o.label.slice(0, -(unit.length + 2)) : o.label, colourOf(q));
   const lbf = forceUnitName(u) === "lbf";
   let convert: (v: number) => number = (v) => v;
-  const linearDrive = (q.kind === "drive" && isLinear(bodies[q.body]?.kind ?? "")) || (q.kind === "coupling_force" && q.linear) || (q.kind === "joint_spring_moment" && q.linear) || (q.kind === "law_force" && q.linear);
+  const linearDrive = (q.kind === "drive" && (q.linear ?? isLinear(bodies[q.body]?.kind ?? ""))) || (q.kind === "coupling_force" && q.linear) || (q.kind === "joint_spring_moment" && q.linear) || (q.kind === "law_force" && q.linear);
   if (lbf && (q.kind === "tension" || q.kind === "stop" || q.kind === "spring_force" || q.kind === "runner_friction" || q.kind === "runner_normal" || q.kind === "pin_reaction" || q.kind === "slot_reaction" || q.kind === "contact_normal" || q.kind === "contact_friction" || q.kind === "law_friction" || q.kind === "reaction_force" || linearDrive)) convert = (v) => v / N_PER_LBF;
   else if (lbf && (q.kind === "drive" || q.kind === "coupling_force" || q.kind === "screw_torque" || q.kind === "joint_spring_moment" || q.kind === "law_force" || q.kind === "reaction_moment")) convert = (v) => v / N_PER_LBF / M_PER_IN;
   return { quantity: q, header: `${name} (${unit})`, unit, convert };

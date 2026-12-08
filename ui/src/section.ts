@@ -64,6 +64,22 @@ export interface SectionBody {
   /** The body frame's origin at the scene's pose (world, m). */
   position: V3;
   quaternion: Q4;
+  /** A point of its axis line at the scene's pose (world, m) where it is
+   *  not `position` (rung AC.9: a universal's `axis_a` runs through its
+   *  `point`); absent or null: `position`. */
+  point?: V3 | null;
+}
+
+/** A body of the run's summary as the section tool takes it (rung AC.9,
+ *  1.19.0: the hinge's peer surfaces): a cylindrical joint's `axis` (the
+ *  body's own, through its position) and a universal's `axis_a` through
+ *  its `point` (the summary's `joint`, rung AC.8); a ball and a free body
+ *  have no axis. */
+export function sectionBodyOf(b: { name: string; kind: string; axis: V3 | null; position: V3; quaternion: Q4; joint?: unknown }): SectionBody {
+  const j = b.joint as { axis_a?: unknown; point?: unknown } | null | undefined;
+  const v = (x: unknown): V3 | null => (Array.isArray(x) && x.length === 3 && x.every((c) => typeof c === "number" && Number.isFinite(c)) ? [x[0], x[1], x[2]] : null);
+  if (b.kind === "universal" && j) return { name: b.name, kind: b.kind, axis: v(j.axis_a), position: b.position, quaternion: b.quaternion, point: v(j.point) };
+  return { name: b.name, kind: b.kind, axis: b.axis, position: b.position, quaternion: b.quaternion };
 }
 
 export type Reference =
@@ -157,9 +173,10 @@ export function turnAbout(v: V3, a: V3, angle: number): V3 {
 
 /** A body the tool can take its axis from: one with a joint axis (rung
  *  X.7, 1.14.0: a screw's too, the axis it travels along and turns
- *  about). */
+ *  about; rung AC.9, 1.19.0: a cylindrical joint's, and a universal's
+ *  `axis_a`, sectionBodyOf). */
 export function hasAxis(b: SectionBody): boolean {
-  return (b.kind === "slide" || b.kind === "hinge" || b.kind === "driven" || b.kind === "screw") && b.axis !== null && unit(b.axis) !== null;
+  return (b.kind === "slide" || b.kind === "hinge" || b.kind === "driven" || b.kind === "screw" || b.kind === "cylindrical" || b.kind === "universal") && b.axis !== null && unit(b.axis) !== null;
 }
 
 /** A body that travels along its axis: a slide, and a screw (rung X.7: a
@@ -286,7 +303,10 @@ export function axisLine(s: SectionSettings, bodies: SectionBody[], poses: PoseS
     // the turn's zero: the body's own x, or its y when x is along the axis
     let zero = rotate(q, [1, 0, 0]);
     if (norm(cross(axis, zero)) < PARALLEL) zero = rotate(q, [0, 1, 0]);
-    return { axis, point: pose.origin, zero };
+    // rung AC.9: a line through a point of its own (a universal's), put
+    // in the body's frame and laid by the same pose
+    const off = b.point ? unrotate(q0, sub(b.point, b.position)) : null;
+    return { axis, point: off ? add(pose.origin, rotate(q, off)) : pose.origin, zero };
   }
   const axis = r.kind === "world" ? (r.axis === 0 ? [1, 0, 0] : r.axis === 1 ? [0, 1, 0] : [0, 0, 1]) as V3 : unit(r.direction);
   if (!axis) return null;

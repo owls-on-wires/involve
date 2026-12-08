@@ -7,11 +7,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { NodeInfo, RunSummary, SpringInfo } from "./api";
-import { CARRIED, COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, SPRING_MARK_STEP, beltWords, carriedBy, carriers, columnColours, columnSections, cordRunners, elementKinds, hovered, listedIn, runnerShown, sectionTitle, springMarkColour, springWords, twistShown, twistWords, twistsOf, unlisted } from "./components";
+import { CARRIED, COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, SPRING_MARK_STEP, beltWords, carriedBy, carriers, columnColours, columnSections, cordRunners, elementKinds, hovered, jointMarkShown, jointRowWords, jointRows, listedIn, runnerShown, sectionTitle, springMarkColour, springWords, twistShown, twistWords, twistsOf, unlisted } from "./components";
 import { runnersOf as runnersOfScene } from "./runner";
 import type { TwistInfo } from "./twist";
 import * as path from "node:path";
 import { formatStiffness } from "./spring";
+import { jointOf } from "./coords";
 import { MIN_DELTA_E, PALETTES, colourSpread, colourWords, deltaE } from "./theme";
 
 const here = new URL("./fixtures/", import.meta.url);
@@ -607,5 +608,41 @@ describe("a belt's row (AB.7)", () => {
     expect(beltWords({}, beltNodes.cables[0]!.nodes)).toEqual({ detail: "", title: "" });
     expect(beltWords({ closed: false }, null)).toEqual({ detail: "", title: "" });
     expect(beltWords(run.cables[0]!, null)).toEqual({ detail: "", title: "" });
+  });
+});
+
+// Rung AC.9 (1.19.0): a joint of more than one coordinate's mark is carried
+// by its body's row, as a screw's pitch line is: the row's box shows and
+// hides it, and the row's title says what the joint is and how it is
+// drawn.  A free body is drawn as itself, so its row carries no mark.  The
+// bodies are the scene crate's fixture of every kind (crates/scene/tests/
+// fixtures/joints_scene.json), each `joint` as `/api/run` gives it.
+describe("a joint's mark carried by its body's row (rung AC.9)", () => {
+  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "crates", "scene", "tests", "fixtures", "joints_scene.json"), "utf8"));
+  const COORDS: Record<string, string[]> = { ball: ["rx", "ry", "rz"], cylindrical: ["turn", "travel"], universal: ["a", "b"], free: ["x", "y", "z", "rx", "ry", "rz"] };
+  const bodies = (scene.bodies as Record<string, any>[]).map((b) => (COORDS[b.kind] ? { name: b.name, joint: { kind: b.kind, coords: COORDS[b.kind], point: b.point ?? null, axis: b.kind === "cylindrical" ? b.axis : null, axis_a: b.axis_a ?? null, axis_b: b.axis_b ?? null } } : { name: b.name }));
+  const index = (n: string): number => bodies.findIndex((b) => b.name === n);
+
+  it("lists the rows carrying a mark: the ball's, the cylindrical's and the universal's, not the free body's, the hinge's or the fixed one's", () => {
+    expect(jointRows(bodies)).toEqual([index("Cross"), index("Socket"), index("Shaft")]);
+  });
+  it("shows a mark with its body's row and hides it with it", () => {
+    const row = index("Socket");
+    const visible: (boolean | undefined)[] = bodies.map(() => true);
+    expect(jointMarkShown(row, visible)).toBe(true);
+    visible[row] = false;
+    expect(jointMarkShown(row, visible)).toBe(false);
+    // another body's box leaves it as it was
+    visible[row] = true;
+    visible[index("Cross")] = false;
+    expect(jointMarkShown(row, visible)).toBe(true);
+    // a row not yet drawn (no box set) shows it
+    expect(jointMarkShown(row, [])).toBe(true);
+  });
+  it("says on its row what the joint is and how it is drawn", () => {
+    expect(jointRowWords(jointOf(bodies[index("Cross")])!)).toBe("universal joint: a about (0 0 1), b about (1 0 0), through (0 0 0.1); drawn as its cross at the point, shown and hidden with the body");
+    expect(jointRowWords(jointOf(bodies[index("Socket")])!)).toBe("ball joint: turns every way about (0.1 0 0.1) (rx ry rz, its turn's rotation vector); drawn as its socket at the point, shown and hidden with the body");
+    expect(jointRowWords(jointOf(bodies[index("Shaft")])!)).toBe("cylindrical joint: turns about and travels along (0 1 0); drawn as the slide's rail and the hinge's ring on its axis, shown and hidden with the body");
+    expect(jointRowWords(jointOf(bodies[index("Part")])!)).toContain("drawn as the body alone, no joint mark");
   });
 });

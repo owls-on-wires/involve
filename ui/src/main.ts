@@ -23,7 +23,8 @@ import { clickChooses, cordOrSpring, pickWinner } from "./pick";
 import { JOINT_SPRING_ROW, SELECTION_KINDS, kindRows, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, READOUT_HINT, type Selection, type SelectionKind } from "./selection";
 import { springTip } from "./spring";
 import { stretchLegend, stretchWords, twistTip, type TwistInfo } from "./twist";
-import { COLUMN_KINDS, COMPONENTS_ICON_TITLE, beltWords, columnColours, columnSections, cordRunners, hovered as hoveredOf, springWords, twistWords, twistsOf, type ColumnKind } from "./components";
+import { coordLines, coordReadings, jointOf, withCoordLines, type JointInfo } from "./coords";
+import { COLUMN_KINDS, COMPONENTS_ICON_TITLE, jointRowWords, beltWords, columnColours, columnSections, cordRunners, hovered as hoveredOf, springWords, twistWords, twistsOf, type ColumnKind } from "./components";
 import { readingAt, runnerTip, runnersOf, type RunnerInfo } from "./runner";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
@@ -316,7 +317,10 @@ function fillBodyList(run: RunSummary): void {
     const mesh = b.mesh && "url" in b.mesh ? `${b.mesh.faces.toLocaleString()} faces in the STL` : b.mesh ? b.mesh.error : "no mesh";
     // rung X.7: a screw's body says it carries its pitch line (screw.ts)
     const screw = S.screws.find((sc) => sc.index === i);
-    name.title = `${b.name}: ${kindWords(b)}${b.material ? `, ${b.material}` : ""}, ${colourWords(bodyUse(i))}; ${mesh}${screw ? `; ${screwWords(screw, (m) => fmtLength(m))}` : ""}. Click to read its joint`;
+    // rung AC.9: a body of several coordinates' row says what its joint
+    // is and that it carries its mark (components.ts jointRowWords)
+    const joint = jointOf(b);
+    name.title = `${b.name}: ${kindWords(b)}${b.material ? `, ${b.material}` : ""}, ${colourWords(bodyUse(i))}; ${mesh}${screw ? `; ${screwWords(screw, (m) => fmtLength(m))}` : ""}${joint ? `; ${jointRowWords(joint)}` : ""}. Click to read its joint`;
     name.addEventListener("click", () => choose(toggled(S.selection, { kind: "body", index: i })));
     // a row pointed at, or its name focused from the keyboard, marks its
     // body in the view (F-3's reverse)
@@ -1578,7 +1582,7 @@ function setupPopup(): void {
  *  nothing or the last selection's default; the user's choice kept. */
 function applyPlotDefault(): void {
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions()) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null) : [];
   const keys = new Set(opts.map((o) => o.key));
   const next = plotAfterSelect(S.selection, S.plot, S.plotAuto, (k) => keys.has(k), springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex);
   const same = next.plot === null ? S.plot === null : S.plot !== null && quantityKey(S.plot) === quantityKey(next.plot);
@@ -1656,6 +1660,14 @@ function markBodies(): void {
   }
 }
 
+/** Body `name`'s coordinates at a frame (rung AC.9, coords.ts
+ *  coordReadings): q and v from the run's coords series, each drive from
+ *  the joints' column naming its coordinate. */
+function coordReadingsAt(name: string, joint: JointInfo, frame: number): ReturnType<typeof coordReadings> {
+  const f = S.store?.frames[frame];
+  return coordReadings(name, joint, S.store?.coordsBodies ?? null, f?.coords, S.store?.jointsMeta ?? null, f?.joints);
+}
+
 /** A body as the read-out and the plot take it (the summary's fields). */
 function jointBodies(): JointBody[] {
   return (S.run?.bodies ?? []).map((b) => ({ name: b.name, kind: b.kind, axis: b.axis, position: b.position, quaternion: b.quaternion, com: b.com, parent: b.parent ?? null }));
@@ -1693,14 +1705,19 @@ function currentReadout(frame = S.frame): Readout | null {
     turnsError: st?.turnsError ?? null,
     jointsError: st?.jointsError ?? null,
   });
-  const forces = meta ? bodyForces(b.name, meta, st?.frames[frame]?.joints) : null;
+  // rung AC.9: a body of several coordinates has a drive a coordinate,
+  // read a line each (coords.ts withCoordLines), not bodyForces' first
+  const joint = jointOf(run.bodies[i]);
+  const all = meta ? bodyForces(b.name, meta, st?.frames[frame]?.joints) : null;
+  const forces = all && joint ? { ...all, drive: null } : all;
   // rung Y.8 (ruling 2 (a)): each contact on the body read, and compared,
   // as a stop is (contact.ts bodyContacts, the run's series)
   const contacts = bodyContacts(b.name, S.contacts, (k) => contactPlotIndex(k) ?? -1, st?.frames[frame]?.contacts);
   // rung Z.7: each law on the body, its force read and compared as a
   // stop's (law.ts bodyLaws, the run's series)
   const laws = bodyLaws(b.name, S.laws, (k) => lawPlotIndex(k)?.index ?? -1, (k) => lawKinds(S.laws[k]!), st?.frames[frame]?.laws);
-  const r = readout(b, coord, speed, forces, why, run.kind !== "trajectory", { ...readoutScales(i, b.name), speedFloor }, contacts, laws);
+  const r0 = readout(b, coord, speed, forces, why, run.kind !== "trajectory", { ...readoutScales(i, b.name), speedFloor }, contacts, laws);
+  const r = joint ? withCoordLines(r0, joint, coordReadingsAt(b.name, joint, frame), run.kind !== "trajectory") : r0;
   // rung X.7: a screw read out as a slide, its turn and friction torque
   // beside (screw.ts screwReadoutLines, the run's series)
   const screw = S.screws.find((sc) => sc.index === i);
@@ -2309,7 +2326,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     // and the twisted segments' twist and length (rung J.6: the tube's)
     // and the runners' places with them (rung K.8: a sleeve's sections)
     // and the couplings' force, d and loss (rung U.7), on their own request
-    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0, S.runners.length > 0, S.couplings.length > 0, S.pins.length > 0, S.screws.length > 0 || S.jointSprings.length > 0, S.contacts.length > 0, S.laws.length > 0, reactionsAsked(tendon || springs || S.twists.length > 0 || S.couplings.length > 0 || S.pins.length > 0 || S.screws.length > 0 || S.jointSprings.length > 0 || S.contacts.length > 0 || S.laws.length > 0, run.bodies));
+    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0, S.runners.length > 0, S.couplings.length > 0, S.pins.length > 0, S.screws.length > 0 || S.jointSprings.length > 0, S.contacts.length > 0, S.laws.length > 0, reactionsAsked(tendon || springs || S.twists.length > 0 || S.couplings.length > 0 || S.pins.length > 0 || S.screws.length > 0 || S.jointSprings.length > 0 || S.contacts.length > 0 || S.laws.length > 0, run.bodies), tendon && run.bodies.some((b) => jointOf(b) !== null));
     S.store = store;
     let shownError: string | null = null;
     // the stroke's debt made once, at its last chunk (onChange runs on
@@ -2952,7 +2969,7 @@ track.addEventListener("pointermove", (ev) => {
 function fillPlotOptions(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions()) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null) : [];
   const key = menuKey(opts);
   if (sel.dataset.key !== key) {
     sel.dataset.key = key;
@@ -3155,7 +3172,7 @@ function setupPlot(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   sel.addEventListener("change", () => {
     const run = S.run;
-    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions()).find((x) => x.key === sel.value) : undefined;
+    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null).find((x) => x.key === sel.value) : undefined;
     S.plot = o?.quantity ?? null;
     // the user's own choice: a selection never replaces it (rung F.8)
     S.plotAuto = false;
@@ -3303,7 +3320,7 @@ let tapped = false;
  *  the cords and, where both are under the pointer, the one it is on as
  *  drawn, or in front, wins (pick.ts, cordOrSpring); then the body as a
  *  cord meets it. */
-function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; twist?: ReturnType<Viewer["pickTwist"]>; runner?: ReturnType<Viewer["pickRunner"]>; coupling?: ReturnType<Viewer["pickCoupling"]>; loopPin?: ReturnType<Viewer["pickPin"]>; screw?: ReturnType<Viewer["pickScrew"]>; jointSpring?: ReturnType<Viewer["pickJointSpring"]>; contact?: ReturnType<Viewer["pickContact"]>; law?: ReturnType<Viewer["pickLaw"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
+function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; twist?: ReturnType<Viewer["pickTwist"]>; runner?: ReturnType<Viewer["pickRunner"]>; coupling?: ReturnType<Viewer["pickCoupling"]>; loopPin?: ReturnType<Viewer["pickPin"]>; screw?: ReturnType<Viewer["pickScrew"]>; joint?: ReturnType<Viewer["pickJoint"]>; jointSpring?: ReturnType<Viewer["pickJointSpring"]>; contact?: ReturnType<Viewer["pickContact"]>; law?: ReturnType<Viewer["pickLaw"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
   const near = viewer.pick(x, y);
   // a contact (rung Y.8): its mark drawn over everything at its point (on
   // two bodies' surfaces), so picked first, in front of any cord, coil or
@@ -3356,6 +3373,14 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
   if (screw && cordOrSpring(near, { ...screw, depth: screw.front }) === "spring") {
     const body = viewer.pickBodyHit(x, y);
     return { cord: null, spring: null, screw, body: screw.body, chooses: { kind: "body", index: screw.body }, hit: body };
+  }
+  // a joint's mark (rung AC.9): carried by its body as a screw's pitch
+  // line is, so picked as it is: under the pointer it is its body's
+  // (hovered with it, its coordinates in the tip), a click chooses the body
+  const joint = viewer.pickJoint(x, y);
+  if (joint && cordOrSpring(near, { ...joint, depth: joint.front }) === "spring") {
+    const body = viewer.pickBodyHit(x, y);
+    return { cord: null, spring: null, joint, body: joint.body, chooses: { kind: "body", index: joint.body }, hit: body };
   }
   const jointSpring = viewer.pickJointSpring(x, y);
   if (jointSpring) {
@@ -3596,7 +3621,11 @@ function updateTooltip(): void {
     // its joint's reaction at the frame shown (rung AA.7, the owner's
     // ruling 7 (a)), where the run wrote it: nothing otherwise
     const re = reactionLine(reactionAt(S.store?.reactionNames ?? null, b.name, viewer.current?.reactions), { force: fmtForce, torque: fmtTorque }, reactionScale());
-    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${esc(t.detail)}${re ? `<br>${esc(re)}` : ""}<br>${esc(colourWords(bodyUse(body)))}`;
+    // rung AC.9: a body of several coordinates hovered with each one, its
+    // rate and its drive at the frame shown (coords.ts coordLines)
+    const joint = jointOf(b);
+    const cl = joint ? coordLines(joint, coordReadingsAt(b.name, joint, S.frame), S.run.kind !== "trajectory") : [];
+    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${esc(t.detail)}${cl.map((l) => `<br>${esc(l)}`).join("")}${re ? `<br>${esc(re)}` : ""}<br>${esc(colourWords(bodyUse(body)))}`;
     tip.hidden = false;
     const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
     tip.style.left = `${at.left}px`;
@@ -3979,7 +4008,7 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
     }
     return decodeColor(run.bodies[q.body]?.color);
   };
-  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions()), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices, runnerPlotIndices, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex), colourOf);
+  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices, runnerPlotIndices, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex), colourOf);
 }
 
 /** The table as text and its file's name, or null when it has no
@@ -3992,7 +4021,7 @@ function tableNow(kind: TableKind): { name: string; text: string } | null {
   if (!run || !ax || !st || !cols.length) return null;
   const bodies = jointBodies();
   const text = tableCsv(cols, ax.frames, (k) => ax.time(k), ax.t1 - ax.t0, units(), (c, k) => valueAt(c.quantity, k, ax.frames, (j) => st.plotFrame(j), (j) => ax.time(j), bodies, st.jointsMeta));
-  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions());
+  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null);
   const plotted = S.plot ? (opts.find((o) => o.key === quantityKey(S.plot!)) ?? null) : null;
   return { name: tableName(run.name, kind, plotted), text };
 }
@@ -4875,6 +4904,17 @@ window.__involve = {
   // body's chosen), as the server gave them, the series' names and the
   // frame's own readings; the joint springs likewise, with the hovered one
   // and each row's classes
+  // rung AC.9: the joints of more than one coordinate as drawn at the
+  // frame shown (viewer.ts jointsDrawn), the run's coords series' bodies
+  // and the frame's own q and v, the joints' columns' names, and the
+  // chosen body's read-out lines
+  joints: () => ({
+    drawn: viewer.jointsDrawn(),
+    bodies: S.store?.coordsBodies ?? null,
+    error: S.store?.coordsError ?? null,
+    frame: viewer.current?.coords ?? null,
+    dofs: S.store?.jointsMeta?.dofs ?? null,
+  }),
   screws: () => ({
     drawn: viewer.screwsDrawn(),
     info: S.screws,
@@ -5098,7 +5138,7 @@ window.__involve = {
   pickAt: (x: number, y: number) => {
     const r = pickAt(x, y);
     // rung J.7: and the twisted tube under it (pickTwist), which chooses its cord
-    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, twist: r.twist?.twist ?? null, runner: r.runner?.runner ?? null, coupling: r.coupling?.coupling ?? null, pin: r.loopPin?.pin ?? null, screw: r.screw?.screw ?? null, jointSpring: r.jointSpring?.jointSpring ?? null, contact: r.contact?.contact ?? null, law: r.law?.law ?? null, body: r.body, chooses: r.chooses };
+    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, twist: r.twist?.twist ?? null, runner: r.runner?.runner ?? null, coupling: r.coupling?.coupling ?? null, pin: r.loopPin?.pin ?? null, screw: r.screw?.screw ?? null, joint: r.joint?.joint ?? null, jointSpring: r.jointSpring?.jointSpring ?? null, contact: r.contact?.contact ?? null, law: r.law?.law ?? null, body: r.body, chooses: r.chooses };
   },
   rulerClick: (x: number, y: number) => rulerClick(x, y),
   rulerSnap: (x: number, y: number) => rulerSnap(x, y),

@@ -93,6 +93,7 @@ import { formatStiffness } from "./spring";
 import type { RunnerInfo } from "./runner";
 import type { TwistInfo } from "./twist";
 import { MARK_STEP, bodyColour, cableColour, contactColour, couplingColour, lawColour, jointSpringColour, lineMarkColour, pinColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
+import { jointOf, jointWords, markWords, type JointInfo } from "./coords";
 
 /** The kinds the column lists, in its order: the field each comes from in
  *  the server's answers (`/api/run`'s `bodies` and `cables`,
@@ -209,6 +210,34 @@ export function unlisted(kinds: Map<string, string[]>, carried: Map<string, stri
     const c = carried.get(k) ?? [];
     return c.length !== (kinds.get(k)?.length ?? 0) || !c.every((n) => names.includes(n));
   });
+}
+
+/** The bodies whose rows carry a joint's mark (rung AC.9, 1.19.0): each
+ *  body of more than one coordinate but a free one (coords.ts jointOf; a
+ *  free body is drawn as itself, no mark), by its index, the row that
+ *  shows and hides its mark as a screw's body's row shows its pitch line
+ *  (`CARRIED`'s rule, for a mark the summary gives rather than an answer
+ *  of /api/nodes). */
+export function jointRows(bodies: readonly { joint?: unknown }[]): number[] {
+  const out: number[] = [];
+  bodies.forEach((b, i) => {
+    const j = jointOf(b);
+    if (j && j.kind !== "free") out.push(i);
+  });
+  return out;
+}
+
+/** Whether a joint's mark is drawn, its body's row's box being
+ *  `bodyVisible[body]` (undefined: shown): with its body, as the body's
+ *  row says. */
+export function jointMarkShown(body: number, bodyVisible: readonly (boolean | undefined)[]): boolean {
+  return bodyVisible[body] !== false;
+}
+
+/** What a body of several coordinates' row adds to its title: what its
+ *  joint is and how it is drawn (coords.ts jointWords, markWords). */
+export function jointRowWords(j: JointInfo): string {
+  return `${jointWords(j)}; ${markWords(j)}`;
 }
 
 /** The twisted segments a cord carries (rung J.7), by their index in

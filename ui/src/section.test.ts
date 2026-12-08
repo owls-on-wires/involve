@@ -9,6 +9,7 @@ import {
   planeConstant,
   referenceOptions,
   rotate,
+  sectionBodyOf,
   sectionPlane,
   sectionRange,
   turnAbout,
@@ -301,5 +302,47 @@ group("clampOffset (B-6)", () => {
     expect(clampOffset(0.05, range)).toBe(0.05);
     expect(clampOffset(NaN, range)).toBe(0);
     expect(clampOffset(7, null)).toBe(7);
+  });
+});
+
+// Rung AC.9 (1.19.0): the hinge's peer surfaces.  The section tool takes a
+// cylindrical joint's axis (the body's own `axis`, through its position, as
+// a hinge's) and a universal's `axis_a` through its `point` (the summary's
+// `joint`, rung AC.8); a ball and a free body have no axis to offer.  The
+// bodies are the scene crate's fixture of every kind (crates/scene/tests/
+// fixtures/joints_scene.json), its universal off the origin.
+group("a cylindrical's axis and a universal's axis_a (rung AC.9)", () => {
+  const shaft = sectionBodyOf({ name: "Shaft", kind: "cylindrical", axis: [0, 1, 0], position: [0.3, 0, 0], quaternion: I, joint: { kind: "cylindrical", coords: ["turn", "travel"], point: null, axis: [0, 1, 0], axis_a: null, axis_b: null } });
+  // the universal's frame and its point apart, so the line is seen to run
+  // through the point, not the position
+  const cross = sectionBodyOf({ name: "Cross", kind: "universal", axis: null, position: [0, 0, 0.2], quaternion: quat([0, 0, 1], 0.4), joint: { kind: "universal", coords: ["a", "b"], point: [0, 0.1, 0.1], axis: null, axis_a: [0, 0, 1], axis_b: [1, 0, 0] } });
+  const ball = sectionBodyOf({ name: "Socket", kind: "ball", axis: null, position: [0.1, 0, 0.1], quaternion: I, joint: { kind: "ball", coords: ["rx", "ry", "rz"], point: [0.1, 0, 0.1], axis: null, axis_a: null, axis_b: null } });
+  const free = sectionBodyOf({ name: "Part", kind: "free", axis: null, position: [0, 0, -0.2], quaternion: I, joint: { kind: "free", coords: ["x", "y", "z", "rx", "ry", "rz"], point: null, axis: null, axis_a: null, axis_b: null } });
+  const bodies = [shaft, cross, ball, free];
+  const centre: V3 = [0, 0, 0];
+
+  it("offers the cylindrical and the universal as references, not the ball or the free body", () => {
+    expect(referenceOptions(bodies).filter((o) => o.reference?.kind === "body").map((o) => o.label)).toEqual(["Shaft (cylindrical)", "Cross (universal)"]);
+  });
+  it("cuts normal to the cylindrical's axis through its position", () => {
+    const p = sectionPlane(settings({ mode: "normal", reference: { kind: "body", body: 0 } }), bodies, fixedPoses(bodies), centre)!;
+    close(p.normal, [0, 1, 0]);
+    close(p.point, [0.3, 0, 0]);
+  });
+  it("cuts normal to the universal's axis_a through its point, fixed and carried by its body's pose", () => {
+    const at = (poses: PoseSet) => sectionPlane(settings({ mode: "normal", reference: { kind: "body", body: 1 }, carried: true }), bodies, poses, centre)!;
+    const p = at(fixedPoses(bodies));
+    close(p.normal, [0, 0, 1]);
+    close(p.point, [0, 0.1, 0.1]);
+    // carried: the body turned by a about axis_a (z) about its point, its
+    // frame's origin turned with it; the plane through the point still
+    const turn = quat([0, 0, 1], 0.9);
+    const origin = rotate(turn, [0, -0.1, 0.1]).map((x, k) => x + [0, 0.1, 0.1][k]!) as V3;
+    const poses = fixedPoses(bodies);
+    // its scene turn of 0.4 about z and the 0.9 after it: 1.3 about z
+    poses[1] = { origin, q: quat([0, 0, 1], 1.3) };
+    const c = at(poses);
+    close(c.normal, [0, 0, 1], 1e-12);
+    close(c.point, [0, 0.1, 0.1], 1e-12);
   });
 });

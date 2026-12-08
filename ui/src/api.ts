@@ -46,6 +46,11 @@ export interface BodyInfo {
    *  null where it gives none; asked for with `looks=1` (rung F.4), absent
    *  from an answer without it.  Not `colour`, the kind's. */
   color?: string | null;
+  /** A tendon body of more than one coordinate's joint (rung AC.8: its
+   *  kind, its coordinates' names, the scene's point and axes), absent
+   *  from every other body; the app reads it through coords.ts jointOf
+   *  (rung AC.9). */
+  joint?: unknown;
 }
 
 export interface CableInfo {
@@ -409,12 +414,12 @@ async function getNodesWith(id: string, bends: boolean, springs: boolean, looks:
  *  `joints` (rung N.6) adds each moving body's drive and each stop's
  *  force over the same frames; `springs` (rung F.4) each spring's force
  *  and length. */
-export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false, twists = false, runners = false, couplings = false, pins = false, screws = false, contacts = false, laws = false, reactions = false): string {
+export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false, twists = false, runners = false, couplings = false, pins = false, screws = false, contacts = false, laws = false, reactions = false, coords = false): string {
   // the joints with their rates (rung M.6: the speed at the run's ends);
   // the couplings' series (rung U.7), the pins' (rung W.7), the contacts'
   // (rung Y.8), the laws' (rung Z.7) and the joints' reactions (rung
   // AA.7) each on a request of its own
-  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}${twists ? "&twists=1" : ""}${runners ? "&runners=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}${contacts ? "&contacts=1" : ""}${laws ? "&laws=1" : ""}${reactions ? "&reactions=1" : ""}`;
+  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}${twists ? "&twists=1" : ""}${runners ? "&runners=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}${contacts ? "&contacts=1" : ""}${laws ? "&laws=1" : ""}${reactions ? "&reactions=1" : ""}${coords ? "&coords=1" : ""}`;
 }
 
 /** One frame's runners, in their `names`' order (tendon.npz

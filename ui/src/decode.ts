@@ -14,6 +14,7 @@ import type { CordTurns } from "./rope";
 import type { FrameContacts } from "./contact";
 import type { FrameLaws } from "./law";
 import type { FrameReactions } from "./reaction";
+import type { FrameCoords } from "./coords";
 
 export const FRAME_MAGIC = "IVF1";
 export const MESH_MAGIC = "IVM1";
@@ -93,6 +94,11 @@ export interface Frame {
    *  rung AA.6; frames.ts adds them for a run that wrote them, rung AA.7:
    *  reaction.ts FrameReactions). */
   reactions?: FrameReactions;
+  /** Its bodies of more than one coordinate's q and v, an n-vector each
+   *  (SI), in the store's `coordsBodies` order (/api/turns?coords=1, rung
+   *  AC.8; frames.ts adds them for a run with such a body, rung AC.9:
+   *  coords.ts FrameCoords). */
+  coords?: FrameCoords;
 }
 
 export interface Chunk {

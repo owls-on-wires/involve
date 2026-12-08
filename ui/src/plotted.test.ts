@@ -9,8 +9,8 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { CONTACT_NOT_PLOTTED, CONTACT_PLOTTED, COUPLING_PLOTTED, LAW_NOT_PLOTTED, LAW_PLOTTED, NOT_PLOTTED, PIN_NOT_PLOTTED, PIN_PLOTTED, PLOTTED, REACTION_PLOTTED, RUNNER_PLOTTED, SCREW_PLOTTED } from "./plotted";
-import { CONTACT_KINDS, COUPLING_KINDS, LAW_KINDS, PIN_KINDS, RAD_PER_TURN, REACTION_KINDS, SCREW_KINDS, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
+import { COORDS_PLOTTED, CONTACT_NOT_PLOTTED, CONTACT_PLOTTED, COUPLING_PLOTTED, LAW_NOT_PLOTTED, LAW_PLOTTED, NOT_PLOTTED, PIN_NOT_PLOTTED, PIN_PLOTTED, PLOTTED, REACTION_PLOTTED, RUNNER_PLOTTED, SCREW_PLOTTED } from "./plotted";
+import { COORD_KINDS, CONTACT_KINDS, COUPLING_KINDS, LAW_KINDS, PIN_KINDS, RAD_PER_TURN, REACTION_KINDS, SCREW_KINDS, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
 import { LINE_KINDS, column, tableName } from "./export";
 import { M_PER_IN, N_PER_LBF, units } from "./units";
 import type { JointBody } from "./readout";
@@ -612,5 +612,93 @@ describe("a belt's tension and slip (AB.7)", () => {
     expect(Object.keys(PLOTTED)).not.toContain("slide");
     expect(NOT_PLOTTED.slide).toMatch(/belt's slip over its pulley/);
     expect(NOT_PLOTTED.slide).toMatch(/route_slip/);
+  });
+});
+
+// Rung AC.9 (1.19.0): a body of more than one coordinate's columns of q and
+// v (meta.coords, rung AC.7), each coordinate and its rate plotted and
+// exported (the hinge's peer surfaces), from `/api/turns?coords=1` (rung
+// AC.8), the file's own numbers; and each drive on one of its coordinates
+// a quantity of its own, named by it (AC.8's verify note 1: gimbal's two
+// drives on Platform were one key and one label).  The bodies are the
+// ladder's gimbal (a universal driven on a and b) and a cylindrical driven
+// on its travel; the frame is what the gimbal's run answered at frame 101.
+describe("COORDS_PLOTTED against the plot's menu and the CSV (AC.9)", () => {
+  const coordBodies: JointBody[] = [
+    ...bodies,
+    { name: "Platform", kind: "universal", axis: null, position: [0, 0, 0], quaternion: [0, 0, 0, 1], com: [0, 0.01, 0] },
+    { name: "Shaft", kind: "cylindrical", axis: [0, 1, 0], position: [0.3, 0, 0], quaternion: [0, 0, 0, 1], com: [0, 0, 0] },
+  ];
+  const P = coordBodies.length - 2;
+  const S = coordBodies.length - 1;
+  const coordsBodies = [
+    { body: "Platform", kind: "universal", names: ["Platform:a", "Platform:b"] },
+    { body: "Shaft", kind: "cylindrical", names: ["Shaft:turn", "Shaft:travel"] },
+  ];
+  const cmeta = {
+    dofs: [
+      { body: "Car", driven: false },
+      { body: "Arm", driven: true },
+      { body: "Platform", driven: true, coord: "a" },
+      { body: "Platform", driven: true, coord: "b" },
+      { body: "Shaft", driven: false, coord: "turn" },
+      { body: "Shaft", driven: true, coord: "travel" },
+    ],
+    stops: [],
+  };
+  const opts = quantityOptions(coordBodies, [], cmeta, null, null, null, null, null, null, null, null, null, coordsBodies);
+  const frame = { X: [], angle: [], cables: [], coords: { q: [[1.0150000000000001, 0.488], [0.25, 0.004]], v: [[1.5000000000000568, -1.1999999999998678], [-2, 0.01]] } };
+
+  it("reads q and v, rows of PLOTTED too, as a quantity a coordinate for a body of several", () => {
+    for (const a of Object.keys(COORDS_PLOTTED)) expect(Object.keys(PLOTTED), a).toContain(a);
+    expect(Object.values(COORDS_PLOTTED).sort()).toEqual([...COORD_KINDS].sort());
+    // the body's one coordinate and speed are not offered: it has none
+    expect(opts.some((o) => (o.quantity.kind === "coordinate" || o.quantity.kind === "speed") && (o.quantity.body === P || o.quantity.body === S))).toBe(false);
+  });
+
+  it("offers each coordinate and its rate in its unit, read from the frame's own column, a gap where not read", () => {
+    const deg = (r: number): number => (r * 180) / Math.PI;
+    const shows: { key: string; label: string; want: number; head: string }[] = [
+      { key: `coord:${P}:0`, label: "Platform: a, deg", want: deg(1.0150000000000001), head: "Platform: a (deg)" },
+      { key: `coord_rate:${P}:0`, label: "Platform: a rate, deg/s", want: deg(1.5000000000000568), head: "Platform: a rate (deg/s)" },
+      { key: `coord:${P}:1`, label: "Platform: b, deg", want: deg(0.488), head: "Platform: b (deg)" },
+      { key: `coord_rate:${P}:1`, label: "Platform: b rate, deg/s", want: deg(-1.1999999999998678), head: "Platform: b rate (deg/s)" },
+      { key: `coord:${S}:0`, label: "Shaft: turn, deg", want: deg(0.25), head: "Shaft: turn (deg)" },
+      { key: `coord_rate:${S}:0`, label: "Shaft: turn rate, deg/s", want: deg(-2), head: "Shaft: turn rate (deg/s)" },
+      { key: `coord:${S}:1`, label: "Shaft: travel, mm", want: 4, head: "Shaft: travel (mm)" },
+      { key: `coord_rate:${S}:1`, label: "Shaft: travel rate, mm/s", want: 10, head: "Shaft: travel rate (mm/s)" },
+    ];
+    expect(opts.filter((o) => (COORD_KINDS as readonly string[]).includes(o.quantity.kind)).map((o) => o.key)).toEqual(shows.map((s) => s.key));
+    for (const s of shows) {
+      const o = opts.find((x) => x.key === s.key)!;
+      expect(o.label).toBe(s.label);
+      expect(valueAt(o.quantity, 0, 1, () => frame, () => 0, coordBodies)).toBeCloseTo(s.want, 9);
+      expect(valueAt(o.quantity, 0, 1, () => ({ X: [], angle: [], cables: [] }), () => 0, coordBodies)).toBeNull();
+      // exported as a column in its unit, carried by the read-out table
+      // with every body's (not a line's)
+      expect(column(o, coordBodies, units()).header).toBe(s.head);
+      expect(LINE_KINDS).not.toContain(o.quantity.kind);
+    }
+  });
+
+  it("offers each drive on one of a body's coordinates under a key and a label of its own, in its coordinate's unit; a one-coordinate drive's as it was", () => {
+    const drives = opts.filter((o) => o.quantity.kind === "drive").map((o) => [o.key, o.label]);
+    expect(drives).toEqual([
+      ["drive:2", "Arm: drive, N m"],
+      [`drive:${P}:a`, "Platform: drive on a, N m"],
+      [`drive:${P}:b`, "Platform: drive on b, N m"],
+      [`drive:${S}:travel`, "Shaft: drive on travel, N"],
+    ]);
+    expect(new Set(opts.map((o) => o.key)).size, "every key its own").toBe(opts.length);
+    const imperial = { ...units(), force: "lbf" as const };
+    const travel = column(opts.find((o) => o.key === `drive:${S}:travel`)!, coordBodies, imperial);
+    expect(travel.unit).toBe("lbf");
+    expect(travel.convert(N_PER_LBF)).toBeCloseTo(1, 12);
+    const a = column(opts.find((o) => o.key === `drive:${P}:a`)!, coordBodies, imperial);
+    expect(a.unit).toBe("lbf in");
+    expect(a.convert(N_PER_LBF * M_PER_IN)).toBeCloseTo(1, 12);
+    // its value the column's own (the dof's), not the body's first
+    const f = { X: [], angle: [], cables: [], joints: { drive: [0, 0, 0.1, 0.2, 0.3, 0.4], force: [] } };
+    expect(valueAt(opts.find((o) => o.key === `drive:${P}:b`)!.quantity, 0, 1, () => f, () => 0, coordBodies)).toBe(0.2);
   });
 });

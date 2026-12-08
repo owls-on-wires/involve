@@ -34,6 +34,7 @@ import { bodyCoordinate, coordinateUnit, fmtDrive, fmtNumber, hasJoint, isLinear
 import { formatNewtons } from "./tension";
 import { dirWords } from "./pin";
 import { reactionSize, type FrameReactions } from "./reaction";
+import { coordKind, coordLabel, coordName, type CoordsBody, type FrameCoords } from "./coords";
 import { forceUnitName, type Units } from "./units";
 
 /** What is plotted. */
@@ -41,7 +42,7 @@ export type Quantity =
   | { kind: "tension"; cable: number }
   | { kind: "coordinate"; body: number }
   | { kind: "speed"; body: number }
-  | { kind: "drive"; body: number; dof: number }
+  | { kind: "drive"; body: number; dof: number; coord?: string; linear?: boolean }
   | { kind: "stop"; stop: number }
   | { kind: "spring_force"; spring: number }
   | { kind: "spring_length"; spring: number }
@@ -66,7 +67,19 @@ export type Quantity =
   | { kind: "law_gap"; law: number; linear: boolean }
   | { kind: "law_friction"; law: number }
   | { kind: "reaction_force"; reaction: number }
-  | { kind: "reaction_moment"; reaction: number };
+  | { kind: "reaction_moment"; reaction: number }
+  | { kind: "coord"; body: number; series: number; coord: number; name: string }
+  | { kind: "coord_rate"; body: number; series: number; coord: number; name: string };
+
+/** A body of more than one coordinate's quantities (rung AC.9, 1.19.0: the
+ *  hinge's peer surfaces, each coordinate plotted and exported), named
+ *  after what tendon.npz's `q` and `v` columns hold for it: each
+ *  coordinate (rad on a turn, m on a travel: coords.ts coordKind) and its
+ *  rate; `body` in a quantity is the body's index in the summary, `series`
+ *  its index in the run's coords series (`/api/turns?coords=1`, the store's
+ *  `coordsBodies`), `coord` the column's index in its q and `name` the
+ *  coordinate's name. */
+export const COORD_KINDS = ["coord", "coord_rate"] as const;
 
 /** A body's joint reaction's quantities (rung AA.7, 1.17.0: plotted and
  *  exported, the cord's tension's and the contact's peer surfaces), named
@@ -185,7 +198,13 @@ export function quantityKey(q: Quantity): string {
     case "speed":
       return `${q.kind}:${q.body}`;
     case "drive":
-      return `drive:${q.body}`;
+      // rung AC.9: a drive on one of a body's several coordinates keyed by
+      // it (gimbal's two drives on Platform shared `drive:2`); every other
+      // drive's key is as it was
+      return q.coord === undefined ? `drive:${q.body}` : `drive:${q.body}:${q.coord}`;
+    case "coord":
+    case "coord_rate":
+      return `${q.kind}:${q.body}:${q.coord}`;
     case "stop":
       return `stop:${q.stop}`;
     case "spring_force":
@@ -264,6 +283,7 @@ export function quantityOptions(
   contacts: readonly string[] | null = null,
   laws: readonly PlotLaw[] | null = null,
   reactions: readonly string[] | null = null,
+  coordsBodies: readonly CoordsBody[] | null = null,
 ): QuantityOption[] {
   const out: QuantityOption[] = [];
   const add = (quantity: Quantity, label: string): void => {
@@ -350,6 +370,17 @@ export function quantityOptions(
     add({ kind: "reaction_moment", reaction: k }, `${name}: joint reaction moment's size, ${torque}`);
   });
   bodies.forEach((b, i) => {
+    // rung AC.9: a body of more than one coordinate, each coordinate and
+    // its rate by name (coords.ts coordLabel), in the coords series' order
+    const k = coordsBodies ? coordsBodies.findIndex((c) => c.body === b.name) : -1;
+    if (k >= 0) {
+      coordsBodies![k]!.names.forEach((full, c) => {
+        const name = coordName(full);
+        add({ kind: "coord", body: i, series: k, coord: c, name }, `${b.name}: ${coordLabel(name, false)}`);
+        add({ kind: "coord_rate", body: i, series: k, coord: c, name }, `${b.name}: ${coordLabel(name, true)}`);
+      });
+      return;
+    }
     if (!hasJoint(b.kind)) return;
     const lin = isLinear(b.kind);
     const u = coordinateUnit(b.kind);
@@ -361,6 +392,13 @@ export function quantityOptions(
       if (!d.driven) return;
       const i = bodies.findIndex((b) => b.name === d.body);
       if (i < 0) return;
+      // rung AC.9 (AC.8 verify note 1): a drive on one of a body's several
+      // coordinates names it, in its coordinate's unit (a travel's a force)
+      if (d.coord !== undefined) {
+        const linear = coordKind(d.coord) === "slide";
+        add({ kind: "drive", body: i, dof: k, coord: d.coord, linear }, `${d.body}: drive on ${d.coord}, ${linear ? F : torque}`);
+        return;
+      }
       add({ kind: "drive", body: i, dof: k }, `${d.body}: drive, ${isLinear(bodies[i]!.kind) ? F : torque}`);
     });
     meta.stops.forEach((s, k) => add({ kind: "stop", stop: k }, `stop ${s.name}: force, ${F}`));
@@ -416,6 +454,10 @@ export interface PlotFrame {
    *  vectors in the store's `reactionNames` order (/api/turns?reactions=1,
    *  rung AA.6; decode.ts Frame's own field, rung AA.7). */
   reactions?: FrameReactions;
+  /** Its bodies of more than one coordinate's q and v (SI), in the store's
+   *  `coordsBodies` order (/api/turns?coords=1, rung AC.8; decode.ts
+   *  Frame's own field, rung AC.9: coords.ts FrameCoords). */
+  coords?: FrameCoords;
 }
 
 /** The value of `q` at frame `i` (in the units shown), or null when the
@@ -456,6 +498,13 @@ export function valueAt(
     case "drive": {
       const v = f?.joints?.drive[q.dof];
       return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    // rung AC.9: a coordinate in its unit shown (a turn's degrees, a
+    // travel's length), its rate the same over seconds
+    case "coord":
+    case "coord_rate": {
+      const v = (q.kind === "coord" ? f?.coords?.q : f?.coords?.v)?.[q.series]?.[q.coord];
+      return typeof v === "number" && Number.isFinite(v) ? shownCoordinate(coordKind(q.name), v) : null;
     }
     case "stop": {
       const v = f?.joints?.force[q.stop];
@@ -693,7 +742,12 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
       return `${fmtNumber(v, kind)} ${coordinateUnit(kind)}`;
     }
     case "drive":
-      return fmtDrive(bodies[q.body]?.kind ?? "hinge", v);
+      return q.linear === undefined ? fmtDrive(bodies[q.body]?.kind ?? "hinge", v) : fmtDrive(q.linear ? "slide" : "hinge", v);
+    case "coord":
+    case "coord_rate": {
+      const kind = coordKind(q.name);
+      return `${fmtNumber(v, kind)} ${coordinateUnit(kind)}${q.kind === "coord_rate" ? "/s" : ""}`;
+    }
     case "coupling_force":
       return fmtDrive(q.linear ? "slide" : "hinge", v);
     case "coupling_d": {
@@ -742,8 +796,15 @@ export function quantityScale(q: Quantity, bodies: JointBody[], s: RunScale, val
       break;
     }
     case "drive":
-      dim = isLinear(bodies[q.body]?.kind ?? "") ? force : force * size;
+      dim = (q.linear ?? isLinear(bodies[q.body]?.kind ?? "")) ? force : force * size;
       break;
+    case "coord":
+    case "coord_rate": {
+      const kind = coordKind(q.name);
+      const d = kind === "slide" ? shownCoordinate(kind, size) : 180;
+      dim = q.kind === "coord_rate" ? d / span : d;
+      break;
+    }
     case "tension":
     case "stop":
     case "spring_force":

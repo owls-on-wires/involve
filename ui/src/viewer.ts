@@ -58,6 +58,7 @@ import { runnerShown, springMarkColour } from "./components";
 import { couplingShape, meshPoint, pitchRadii, sideAt, type CouplingInfo, type CouplingSide, type PitchRadius } from "./coupling";
 import { pinAt, pinSize, pointBAt, slotLine, type PinInfo } from "./pin";
 import { screwHelix, screwRadius, screwSpoke, screwTurns, type ScrewInfo } from "./screw";
+import { jointMark, jointMarkRadius, jointOf, layMark, markInFrames, type JointInfo, type MarkInFrames } from "./coords";
 import { jointCoil, jointCoilSize, type JointSpringInfo } from "./jointspring";
 import { LAW_POINT_MIN_PX, LAW_POINT_SCENE_FRACTION, forceShare as lawForceShare, isOpen as lawIsOpen, lawAt, profileLines, type LawInfo } from "./law";
 import { CONTACT_MARK_SCENE_FRACTION, CONTACT_MIN_PX, forceShare, guideOutline, markRadius, type ContactInfo } from "./contact";
@@ -66,6 +67,7 @@ import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistM
 import { axialOf, extendDrum, generators, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
 import {
   defaultSettings,
+  sectionBodyOf,
   sectionPlane,
   sectionRange,
   visibleCentre,
@@ -463,6 +465,17 @@ export class Viewer {
   // body's screw drawn again wider; and the joint springs
   // (/api/nodes?joint_springs=1, jointspring.ts), each a coil about its
   // joint's axis in its body's frame, coloured by its moment
+  // rung AC.9 (1.19.0): each body of more than one coordinate's joint
+  // (the summary's `joint`, coords.ts jointOf), drawn at its point as
+  // screen-space lines (the couplings' material, as a screw's): its two
+  // halves in its parent's frame and its own (laid once at the scene's
+  // size), at the frame shown in the world (null: its body hidden, or a
+  // free body's: no mark), the selected body's drawn again wider
+  private jointInfo: { body: number; parent: number; joint: JointInfo }[] = [];
+  private jointShape: (MarkInFrames | null)[] = [];
+  private jointNow: ([V3, V3][] | null)[] = [];
+  private jointLines: LineSegments2 | null = null;
+  private jointMarkLines: LineSegments2 | null = null;
   private screwInfo: ScrewInfo[] = [];
   private screwShape: { helix: Float32Array; spoke: [V3, V3] }[] = [];
   private screwNow: ({ helix: V3[]; spoke: [V3, V3] } | null)[] = [];
@@ -1210,6 +1223,10 @@ export class Viewer {
     this.screwInfo = [];
     this.screwShape = [];
     this.screwNow = [];
+    this.dropJointLines();
+    this.jointInfo = [];
+    this.jointShape = [];
+    this.jointNow = [];
     this.dropJointSpringLines();
     this.jsInfo = [];
     this.jsShape = [];
@@ -1290,7 +1307,15 @@ export class Viewer {
       this.world.add(object);
       this.bodies.push({ info: b, object, mesh: null, edges: null, material, visible: true, opacity: 1, faces: 0, glyphs: [], glyphMaterials: [] });
     }
-    this.sectionBodies = run.bodies.map((b) => ({ name: b.name, kind: b.kind, axis: b.axis, position: b.position, quaternion: b.quaternion }));
+    // rung AC.9: a cylindrical's axis and a universal's axis_a too
+    this.sectionBodies = run.bodies.map((b) => sectionBodyOf(b));
+    // rung AC.9: each body of more than one coordinate's joint, shaped at
+    // the scene's size when the view is fitted (fit, shapeJoints)
+    this.jointInfo = [];
+    run.bodies.forEach((b, i) => {
+      const joint = jointOf(b);
+      if (joint) this.jointInfo.push({ body: i, parent: b.parent ? run.bodies.findIndex((p) => p.name === b.parent) : -1, joint });
+    });
     // a new mechanism: its own default reference, no offset, not carried;
     // whether a section is on, and which half and what it cuts, are kept
     const d = defaultSettings(this.sectionBodies, [this.up.x, this.up.y, this.up.z]);
@@ -1328,6 +1353,8 @@ export class Viewer {
       this.springCoil = this.springInfo.map((sp) => coilSize(springLooks(sp), this.size));
       this.laySprings(this.current);
     }
+    // a joint's mark likewise (rung AC.9: coords.ts jointMarkRadius)
+    if (this.jointInfo.length) this.shapeJoints();
     // a coupling's radius the scene and its ratio cannot give is the
     // viewer's share of this size too (rung U.7, coupling.ts pitchRadii)
     if (this.couplingInfo.length) {
@@ -1663,6 +1690,8 @@ export class Viewer {
     if (this.lwInfo.length) this.shapeLaws();
     // the screws and joint springs in the theme's marks and ramp (rung X.7)
     if (this.screwInfo.length) this.layScrews(this.current);
+    // the joints' marks in the bodies' colours (rung AC.9)
+    if (this.jointInfo.length) this.layJoints(this.current);
     if (this.jsInfo.length) this.layJointSprings(this.current);
     // the marks in the theme's colours
     this.paintBoxes();
@@ -1965,6 +1994,8 @@ export class Viewer {
     if (this.lwInfo.length) this.layLaws(this.current);
     // its screw's pitch line, its joint spring's coil (rung X.7)
     if (this.screwInfo.length) this.layScrews(this.current);
+    // its joint's mark (rung AC.9)
+    if (this.jointInfo.length) this.layJoints(this.current);
     if (this.jsInfo.length) this.layJointSprings(this.current);
   }
 
@@ -2240,6 +2271,8 @@ export class Viewer {
     this.layLaws(f);
     // and the screws and joint springs (rung X.7)
     this.layScrews(f);
+    // and the joints of more than one coordinate (rung AC.9)
+    this.layJoints(f);
     this.layJointSprings(f);
     // the twisted tubes with them (rung J.6), before the event's mark: a
     // sleeve's runners are where its event marks (rung K.8)
@@ -2788,6 +2821,109 @@ export class Viewer {
         chosen: this.screwMarkLines !== null && s.index === this.selected && at !== null,
       };
     });
+  }
+
+  // ---- the joints of more than one coordinate (rung AC.9) ----
+
+  /** Each joint's mark at the scene's size (coords.ts jointMark,
+   *  jointMarkRadius) in its two bodies' frames, then laid at the frame. */
+  private shapeJoints(): void {
+    const r = jointMarkRadius(this.size);
+    const frameOf = (i: number): { position: V3; quaternion: [number, number, number, number]; com: V3 | null } | null => {
+      const b = this.bodies[i]?.info;
+      return b ? { position: b.position, quaternion: b.quaternion, com: b.com } : null;
+    };
+    this.jointShape = this.jointInfo.map((j) => {
+      const own = frameOf(j.body);
+      if (!own || j.joint.kind === "free") return null;
+      return markInFrames(jointMark(own, j.joint, r), own, j.parent >= 0 ? frameOf(j.parent) : null);
+    });
+    this.layJoints(this.current);
+  }
+
+  private dropJointLines(): void {
+    for (const l of [this.jointLines, this.jointMarkLines]) {
+      if (!l) continue;
+      this.world.remove(l);
+      l.geometry.dispose();
+      l.material.dispose();
+    }
+    this.jointLines = null;
+    this.jointMarkLines = null;
+  }
+
+  /** Every joint's mark at a frame (null: the scene's poses): its parent's
+   *  half by its parent's pose (the world's on the world), its own by its
+   *  body's (hidden with the body: it is carried by the body's row), in
+   *  its body's colour, the hovered body's in its mark colour, the
+   *  selected body's drawn again wider in the selection's colour (a
+   *  screw's rule, layScrews). */
+  private layJoints(f: Frame | null): void {
+    this.dropJointLines();
+    if (!this.jointInfo.length) return;
+    this.jointNow = this.jointInfo.map((j, k) => {
+      const sh = this.jointShape[k];
+      if (!sh || this.bodies[j.body]?.visible === false) return null;
+      return layMark(sh, j.parent >= 0 ? this.poseAt(f, j.parent) : null, this.poseAt(f, j.body));
+    });
+    const pos: number[] = [];
+    const col: number[] = [];
+    const rgbOf = (c: string): RGB => new THREE.Color(c).toArray([0, 0, 0]) as RGB;
+    this.jointNow.forEach((segs, k) => {
+      if (!segs) return;
+      const j = this.jointInfo[k]!;
+      const base = this.jointColour(k);
+      const c = rgbOf(j.body === this.hovered ? springMarkColour(this.palette, base) : base);
+      for (const [a, b] of segs) {
+        pos.push(...a, ...b);
+        col.push(...c, ...c);
+      }
+    });
+    if (pos.length) this.jointLines = this.couplingLine(pos, COUPLING_PX, col);
+    const chosen = this.jointInfo.findIndex((j, k) => j.body === this.selected && this.jointNow[k]);
+    if (chosen >= 0) {
+      const mp: number[] = [];
+      for (const [a, b] of this.jointNow[chosen]!) mp.push(...a, ...b);
+      const sel = cordMarks(this.palette, this.jointColour(chosen), "hairline").selection;
+      this.jointMarkLines = this.couplingLine(mp, COUPLING_PX * COUPLING_MARK_WIDTHS, sel);
+      this.jointMarkLines.userData.chosenAs = sel.chosen;
+    }
+    this.applyCordClip();
+    this.needsRender = true;
+  }
+
+  /** A joint's mark's colour: its body's as drawn (theme.ts bodyColour). */
+  private jointColour(k: number): string {
+    const b = this.bodies[this.jointInfo[k]?.body ?? -1];
+    return b ? bodyColour(b.info).colour! : this.palette.spring;
+  }
+
+  /** The joint whose mark is nearest the pointer on screen, within the
+   *  pick's reach of a chord of it, the one in front of those; picked in
+   *  front of everything, as drawn over the bodies (a screw's rule). */
+  pickJoint(clientX: number, clientY: number): { joint: number; body: number; depth: number; front: number; radius: number; offPx: number; radiusPx: number; ends: number[] } | null {
+    const hit = this.pickLines(this.jointNow, clientX, clientY);
+    if (!hit) return null;
+    const body = this.jointInfo[hit.k]!.body;
+    return { joint: hit.k, body, depth: hit.depth, front: COUPLING_PICK_DEPTH, radius: hit.radiusPx * this.pixelAtDepth(Math.max(hit.depth, 0)), offPx: hit.offPx, radiusPx: hit.radiusPx, ends: [body] };
+  }
+
+  /** For the tests (rung AC.9): each joint as drawn at the frame shown: its
+   *  body, kind, parent (-1: the world), its segments in the world (the
+   *  parent's half then its own; null: not drawn), how many are its
+   *  parent's, its colour, the mark's radius, and whether it is drawn
+   *  marked as chosen. */
+  jointsDrawn(): { body: number; kind: string; parent: number; segments: [V3, V3][] | null; parentSegments: number; radius: number; colour: string; chosen: boolean }[] {
+    return this.jointInfo.map((j, k) => ({
+      body: j.body,
+      kind: j.joint.kind,
+      parent: j.parent,
+      segments: this.jointNow[k] ?? null,
+      parentSegments: this.jointShape[k]?.parent.length ?? 0,
+      radius: jointMarkRadius(this.size),
+      colour: this.jointColour(k),
+      chosen: this.jointMarkLines !== null && j.body === this.selected && (this.jointNow[k] ?? null) !== null,
+    }));
   }
 
   /** The scene's joint springs to draw (`/api/nodes?joint_springs=1`,
@@ -4607,6 +4743,8 @@ export class Viewer {
     this.bodies.forEach((b, i) => this.paintMark(b, i));
     // a screw's pitch line marked with its body (rung X.7)
     if (this.screwInfo.length) this.layScrews(this.current);
+    // a joint's mark with its body (rung AC.9)
+    if (this.jointInfo.length) this.layJoints(this.current);
     // the body chosen boxed (rung M.2; rounds 1 and 3: only its row was
     // marked, the lightened surface lost on a small or hidden part)
     if (was !== selected) {

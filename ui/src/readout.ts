@@ -288,7 +288,10 @@ export function axisSum(b: JointBody): number {
 /** The run's joints as tendon.npz names them: each moving body (`driven`:
  *  the scene drives it) and each stop with its two bodies. */
 export interface JointsMeta {
-  dofs: { body: string; driven: boolean }[];
+  /** `coord` (rung AC.9): the column's coordinate on a run with a body of
+   *  more than one (`/api/turns?joints=1`'s `coord`, rung AC.8), each such
+   *  body named once a column; absent on every other run. */
+  dofs: { body: string; driven: boolean; coord?: string }[];
   stops: { name: string; body_a: string; body_b: string }[];
 }
 
@@ -312,10 +315,10 @@ export function parseJoints(j: unknown): { meta: JointsMeta; frames: FrameJoints
   const count = o.count;
   const str = (v: unknown): string => (typeof v === "string" ? v : "");
   const num = (v: unknown): number => (typeof v === "number" ? v : NaN);
-  const dofs = jo.dofs as { body?: unknown; driven?: unknown; drive?: unknown; rate?: unknown }[];
+  const dofs = jo.dofs as { body?: unknown; coord?: unknown; driven?: unknown; drive?: unknown; rate?: unknown }[];
   const stops = jo.stops as { name?: unknown; body_a?: unknown; body_b?: unknown; force?: unknown }[];
   const meta: JointsMeta = {
-    dofs: dofs.map((d) => ({ body: str(d.body), driven: d.driven === true })),
+    dofs: dofs.map((d) => (typeof d.coord === "string" ? { body: str(d.body), driven: d.driven === true, coord: d.coord } : { body: str(d.body), driven: d.driven === true })),
     stops: stops.map((s) => ({ name: str(s.name), body_a: str(s.body_a), body_b: str(s.body_b) })),
   };
   const col = (v: unknown, f: number): number => (Array.isArray(v) ? num(v[f]) : NaN);
