@@ -3308,3 +3308,107 @@ fn a_force_law_run_writes_its_force_and_length_named_by_the_meta() {
     );
     let _ = std::fs::remove_dir_all(&out);
 }
+
+/// Rung AD.5's events through the binary (goal-v1.20.0's item 4): the
+/// ladder's `magnet_latch` (F0 12.5 N, g0 4 mm, seated at a 1 mm gap, so
+/// its hold `F(L_s)` = 8 N, pulled open by a load rising at r = 4 N/s) writes
+/// one `magnet_release` row, on the door, after the hold is passed at `F(L_s)`
+/// / r = 2 s, its pull under half of F0 and its gap past g0 (sqrt(2) - 1);
+/// `bumper_settle` (0.1 kg dropped d = 1 mm onto a bumper, critically
+/// damped, never reopened: AD.0-derive's section 4.3) one `bumper_strike`
+/// row, on the part, at the first frame after sqrt(2 d / g), its `speed` the
+/// step's free fall at the frame before, g t exactly (backward Euler's v
+/// after n steps under g alone is n h g); `damper_terminal` none.  summary.md
+/// counts them, and `docs/outputs.md` shows these rows, to the byte.
+#[test]
+fn a_force_law_run_writes_its_release_and_strike_rows() {
+    let root = involve_testkit::repo_root();
+    let docs = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    let rows_of = |case: &str| {
+        let out = scratch(&format!("force-events-{case}"));
+        let scene = root.join(format!("tests/ladders/{case}/scene.json"));
+        run_unchecked(&scene, &out);
+        let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+        let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+        let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
+        let _ = std::fs::remove_dir_all(&out);
+        let rows: Vec<String> = events.lines().skip(1).map(str::to_string).collect();
+        (sc, rows, summary)
+    };
+    let field = |row: &str, k: &str| -> f64 {
+        let (_, v) = row
+            .split_once(&format!(" {k}="))
+            .or_else(|| row.split_once(&format!(",{k}=")))
+            .unwrap_or_else(|| panic!("{row}: no {k}"));
+        v.split(' ').next().unwrap().parse().unwrap()
+    };
+    let time = |row: &str| -> f64 { row.split(',').next().unwrap().parse().unwrap() };
+    // the magnet
+    let (sc, rows, summary) = rows_of("magnet_latch");
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let row = &rows[0];
+    println!("{row}");
+    assert!(
+        row.contains(",magnet_release,Door,force_law=catch pull="),
+        "{row}"
+    );
+    let at = |p: &str| number_at(&sc, &["tendons", "forces", "0", p]);
+    let (f0, g0) = (at("F0"), at("g0"));
+    let seat = -number_at(&sc, &["tendons", "forces", "0", "point_b", "0"]);
+    let rate = number_at(&sc, &["scenario", "loads", "0", "force", "1", "1"])
+        / number_at(&sc, &["scenario", "loads", "0", "force", "1", "0"]);
+    let hold = f0 * (g0 / (g0 + seat)).powi(2);
+    assert!(
+        time(row) >= hold / rate,
+        "{row}: before the hold {hold} N is passed"
+    );
+    // the share, read from the monitor's own constant (this crate does not depend on it)
+    let src = std::fs::read_to_string(root.join("crates/monitors/src/route.rs")).unwrap();
+    let share: f64 = src
+        .split_once("pub const MAGNET_RELEASE_SHARE: f64 = ")
+        .and_then(|(_, r)| r.split_once(';'))
+        .map(|(v, _)| v.trim().parse().unwrap())
+        .unwrap();
+    assert!((field(row, "threshold") - share * f0).abs() <= 1e-12);
+    assert!(field(row, "pull") < field(row, "threshold"), "{row}");
+    assert!(field(row, "gap") > g0 * (2f64.sqrt() - 1.0), "{row}");
+    assert!(summary.contains("magnet_release x 1") && summary.contains("\n## magnet_release\n"));
+    assert!(
+        docs.contains(&format!("\n{row}\n")),
+        "docs/outputs.md's magnet row is not this run's: {row}"
+    );
+    // the bumper
+    let (sc, rows, summary) = rows_of("bumper_settle");
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let row = &rows[0];
+    println!("{row}");
+    assert!(
+        row.contains(",bumper_strike,Part,force_law=pad speed="),
+        "{row}"
+    );
+    let g = -number_at(&sc, &["scenario", "gravity", "2"]);
+    let fps = number_at(&sc, &["scenario", "output_rate"]);
+    let lay = -number_at(&sc, &["tendons", "forces", "0", "point_b", "2"]);
+    let l0 = number_at(&sc, &["tendons", "forces", "0", "rest_length"]);
+    let t_s = (2.0 * (lay - l0) / g).sqrt();
+    let t = time(row);
+    assert!(
+        t > t_s && t <= t_s + 1.0 / fps,
+        "{row}: the first frame after {t_s}"
+    );
+    // six digits, as events.csv writes a float
+    let fall = g * (t - 1.0 / fps);
+    assert!(
+        (field(row, "speed") - fall).abs() <= 1e-5 * fall,
+        "{row}: g t = {fall}"
+    );
+    assert!(field(row, "length") < l0 && (field(row, "rest_length") - l0).abs() <= 1e-12);
+    assert!(summary.contains("bumper_strike x 1") && summary.contains("\n## bumper_strike\n"));
+    assert!(
+        docs.contains(&format!("\n{row}\n")),
+        "docs/outputs.md's bumper row is not this run's: {row}"
+    );
+    // the damper raises none
+    let (_, rows, _) = rows_of("damper_terminal");
+    assert!(rows.is_empty(), "{rows:?}");
+}

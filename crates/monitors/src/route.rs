@@ -71,6 +71,17 @@
 //!   ([`joint_beyond_travel`]; NaN beyond it), once a spell, on its joint's
 //!   body, its values `spring` (its name), `q` (rad or m), `deflection` (q -
 //!   q0) and `max_deflection`.
+//! - `magnet_release` and `bumper_strike` (rung AD.5, goal-v1.20.0's item 4;
+//!   the owner's ruling 6 (a)): a magnet's pull falling under
+//!   [`MAGNET_RELEASE_SHARE`] of its F0 (its pull at no gap; a table's first
+//!   force) from at or above it, once a spell, re-armed when it is back at or
+//!   above; a bumper closing, its length falling under its free length L0
+//!   from at or past it, once a closing, with `speed`, the rate its length
+//!   closed at the last frame it was open (the approach, before its own push
+//!   acts).  Each on its `body_a`; judged at the output frames, frame 0
+//!   setting the state without an event (a magnet laid under the share is not
+//!   armed, a bumper laid pressed did not strike), so a spell or a closing
+//!   shorter than an output interval is not seen.
 //! - `route_run_out` (rung S.1, 1.3.0's item 3): a segment that ran out,
 //!   its span through zero length or the step failing with it within one
 //!   step of zero ([`involve_tendon::RunOut`]).  Found by the solver at the
@@ -143,6 +154,26 @@ enum Key {
     Slip(String, usize),
 }
 
+/// The share of a magnet's F0 (its pull at no gap: the closed form's `F0`,
+/// a table's first force) its pull falls under for `magnet_release` (the
+/// owner's ruling 6 (a) of goal-v1.20.0: half).  A magnet seated at a gap
+/// where its pull is already under it, a gap past g0 (sqrt(2) - 1) on the
+/// closed form, is never armed, and so never released.
+pub const MAGNET_RELEASE_SHARE: f64 = 0.5;
+
+/// A force law's state between two frames (rung AD.5), for its events.
+#[derive(Clone, Copy, Debug, Default)]
+struct ForceState {
+    /// A magnet's pull at or above [`MAGNET_RELEASE_SHARE`] of its F0 at the
+    /// last frame (armed); None before the first frame and for another kind.
+    armed: Option<bool>,
+    /// A bumper's length under its free length at the last frame; None
+    /// before the first frame and for another kind.
+    closed: Option<bool>,
+    /// A bumper's closing speed at the last frame, -dL/dt (m/s).
+    closing: f64,
+}
+
 /// The route monitor of one run (`RouteMonitor`).
 pub struct RouteMonitor {
     /// Every event so far, in the order found.
@@ -182,6 +213,9 @@ pub struct RouteMonitor {
     /// above zero), the model's order; empty until a frame of a model with
     /// a contact, and every contact open before its first frame.
     closed: Vec<bool>,
+    /// Each force law's state (rung AD.5: `magnet_release`, `bumper_strike`),
+    /// the model's order; empty until a frame of a model with one.
+    forces: Vec<ForceState>,
 }
 
 /// Whether a joint spring's deflection from its rest, `q - q0`, is beyond
@@ -251,6 +285,7 @@ impl RouteMonitor {
                 .filter_map(|j| Some((j.name.clone(), j.max_deflection?)))
                 .collect(),
             closed: Vec::new(),
+            forces: Vec::new(),
         })
     }
 
@@ -357,6 +392,78 @@ impl RouteMonitor {
                     ("gap", Value::Float(g)),
                 ],
             );
+        }
+    }
+
+    /// The force laws' events at one frame (rung AD.5; goal-v1.20.0's item
+    /// 4), each on the law's `body_a`, as `spring_travel` is on a spring's:
+    ///
+    /// - `magnet_release`: a magnet's pull P = F(L) falling under
+    ///   [`MAGNET_RELEASE_SHARE`] of its F0 from at or above it at the last
+    ///   frame, once a spell; back at or above it re-arms it.  Values:
+    ///   `force_law` (its name, as `meta.forces` names it), `pull` (N, P there), `gap` (m, L there) and `threshold`
+    ///   (N, the share of F0).
+    /// - `bumper_strike`: a bumper closing, its length L falling under its
+    ///   free length L0 from at or past it at the last frame, once a closing;
+    ///   open is L back at or past L0 (a clamped bumper, its push 0 while still
+    ///   pressed, has not opened).  Values: `force_law`, `speed` (m/s, the rate its
+    ///   length closed at the last frame, -G v with G = dL/dq of the
+    ///   evaluation and v the rates: the approach, before its push acts, so
+    ///   within |a| dt of the speed at contact under an approach acceleration
+    ///   a, dt the output interval, and exact for a coast), `length` (m, L at
+    ///   this frame) and `rest_length` (m, L0).
+    ///
+    /// The first frame sets the state (None before it) and raises nothing; a
+    /// damper raises none.
+    fn force_laws(&mut self, sol: &Solver, t: f64) {
+        use involve_tendon::model::PairLaw;
+        let md = &sol.model;
+        self.forces.resize(md.forces.len(), ForceState::default());
+        for (k, (f, fe)) in md.forces.iter().zip(&sol.last.forces).enumerate() {
+            let body = md.bodies[f.a].name.clone();
+            let st = self.forces[k];
+            match &f.law {
+                PairLaw::Magnet(m) => {
+                    let threshold = MAGNET_RELEASE_SHARE * m.f0();
+                    let armed = fe.p >= threshold;
+                    if st.armed == Some(true) && !armed {
+                        self.events.push(Event {
+                            t,
+                            monitor: "magnet_release".into(),
+                            cable: None,
+                            body: Some(body),
+                            detail: vec![
+                                ("force_law".into(), Value::Str(f.name.clone())),
+                                ("pull".into(), Value::Float(fe.p)),
+                                ("gap".into(), Value::Float(fe.len)),
+                                ("threshold".into(), Value::Float(threshold)),
+                            ],
+                        });
+                    }
+                    self.forces[k].armed = Some(armed);
+                }
+                PairLaw::Bumper { l0, .. } => {
+                    let closed = fe.len < *l0;
+                    if st.closed == Some(false) && closed {
+                        self.events.push(Event {
+                            t,
+                            monitor: "bumper_strike".into(),
+                            cable: None,
+                            body: Some(body),
+                            detail: vec![
+                                ("force_law".into(), Value::Str(f.name.clone())),
+                                ("speed".into(), Value::Float(st.closing)),
+                                ("length".into(), Value::Float(fe.len)),
+                                ("rest_length".into(), Value::Float(*l0)),
+                            ],
+                        });
+                    }
+                    let rate: f64 = fe.g.iter().zip(&sol.v).map(|(g, v)| g * v).sum();
+                    self.forces[k].closed = Some(closed);
+                    self.forces[k].closing = -rate;
+                }
+                PairLaw::Damper { .. } => {}
+            }
         }
     }
 
@@ -763,6 +870,11 @@ impl RouteMonitor {
                     ("gap", Value::Float(g)),
                 ],
             );
+        }
+        // the force laws (rung AD.5, goal-v1.20.0's item 4): a model without one (every golden run)
+        // holds no state and makes no event
+        if !md.forces.is_empty() {
+            self.force_laws(sol, t);
         }
         // the springs' travel (rung E.3): judged only for a spring that has one, so a run without
         // (every golden run) makes no key and no event
@@ -1200,6 +1312,174 @@ mod tests {
         assert!(events(&lid("")).is_empty());
         assert!(!joint_beyond_travel(-0.3, 0.3) && !joint_beyond_travel(0.3, 0.3));
         assert!(joint_beyond_travel(f64::NAN, 0.3));
+    }
+
+    /// An event's value `k`.
+    fn value(e: &Event, k: &str) -> Option<Value> {
+        e.detail
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, v)| v.clone())
+    }
+
+    /// The ladder's `magnet_latch` made quick (rung AD.5): a 0.1 kg door on
+    /// a slide along +x seated against `Frame` by a stop, held by a magnet
+    /// of F0 12.5 N and g0 4 mm from its back to a plate `{PLATE}` behind
+    /// the seat, a load along the opening ramping at `{RATE}` N/s from 0.
+    /// Seated 1 mm from the plate its pull is 12.5 (4 / 5)^2 = 8 N, so the
+    /// load opens it at 8 / rate s.
+    fn latch(plate: f64, rate: f64) -> involve_scene::Scene {
+        let text = r#"{"involve_scene": 16, "mesh_deflection": 1e-06,
+         "bodies": [{"name": "Frame", "kind": "fixed",
+                     "guides": [{"kind": "face", "name": "seat", "point": [0, 0, 0], "normal": [1, 0, 0], "u": [0, 1, 0],
+                                 "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]},
+                    {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+                    {"name": "Door", "kind": "slide", "axis": [1, 0, 0], "mass": 0.1,
+                     "guides": [{"kind": "face", "name": "back", "point": [0, 0, 0], "normal": [-1, 0, 0], "u": [0, 1, 0],
+                                 "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]}],
+         "scenario": {"gravity": [0, 0, -9.81], "duration": 0.3, "output_rate": 1000,
+                      "loads": [{"body": "Door", "force": [[0, 0, 0, 0], [1, {RATE}, 0, 0]]}],
+                      "stops": [{"body_a": "Frame", "face_a": "seat", "body_b": "Door", "face_b": "back"}]},
+         "solver": {"mode": "tendon"},
+         "tendons": {"cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05,
+                                 "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+                                           {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
+                     "forces": [{"kind": "magnet", "name": "catch", "body_a": "Door", "point_a": [0, 0, 0],
+                                 "body_b": "Frame", "point_b": [{PLATE}, 0, 0], "F0": 12.5, "g0": 0.004}],
+                     "settings": {"step": 0.000125}}}"#
+            .replace("{PLATE}", &format!("{}", -plate))
+            .replace("{RATE}", &format!("{rate}"));
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        sc.validate().unwrap();
+        sc
+    }
+
+    /// Rung AD.5's `magnet_release` (goal-v1.20.0's item 4, the owner's
+    /// ruling 6 (a)): the latch's door pulled open by a load ramping at 40
+    /// N/s, past the seat's hold `F(L_s)` = 8 N at 0.2 s, is one event, on the
+    /// door, after the hold is passed, where the pull has fallen under half of
+    /// F0 (`threshold` 6.25 N), so the gap is past g0 (sqrt(2) - 1); a load
+    /// ramping to 6 N in the run (20 N/s, under the hold) gives none, nor
+    /// does a magnet laid 3 mm from its plate, whose pull 12.5 (4 / 7)^2 =
+    /// 4.08 N is under the share at the lay: never armed, though the load
+    /// opens it.
+    #[test]
+    fn a_magnet_pulled_off_is_one_release_and_one_holding_none() {
+        let (f0, g0) = (12.5, 0.004);
+        let hold = f0 * (g0 / (g0 + 0.001)) * (g0 / (g0 + 0.001));
+        let ev = events(&latch(0.001, 40.0));
+        assert_eq!(ev.len(), 1, "{ev:?}");
+        let e = &ev[0];
+        assert_eq!(e.monitor, "magnet_release");
+        assert_eq!(e.body.as_deref(), Some("Door"));
+        assert!(e.t >= hold / 40.0, "{e:?}");
+        assert_eq!(value(e, "force_law"), Some(Value::Str("catch".into())));
+        let threshold = MAGNET_RELEASE_SHARE * f0;
+        assert_eq!(value(e, "threshold"), Some(Value::Float(threshold)));
+        let pull = value(e, "pull").and_then(|v| v.as_f64()).unwrap();
+        let gap = value(e, "gap").and_then(|v| v.as_f64()).unwrap();
+        assert!(pull < threshold, "{pull}");
+        assert!(gap > g0 * (2f64.sqrt() - 1.0), "{gap}");
+        let pull_at_gap = f0 * (g0 / (g0 + gap)) * (g0 / (g0 + gap));
+        assert!(
+            (pull - pull_at_gap).abs() <= 1e-12 * f0,
+            "{pull} {pull_at_gap}"
+        );
+        println!("magnet_release at t = {}: pull {pull} N, gap {gap} m", e.t);
+        assert!(
+            events(&latch(0.001, 20.0)).is_empty(),
+            "the hold is never passed"
+        );
+        let far = f0 * (g0 / (g0 + 0.003)) * (g0 / (g0 + 0.003));
+        assert!(far < threshold && hold >= threshold);
+        let opened = events(&latch(0.003, 40.0));
+        assert!(opened.is_empty(), "laid under the share: {opened:?}");
+    }
+
+    /// The ladder's `bumper_settle` (rung AD.5): a 0.1 kg part on a vertical
+    /// slide dropped onto a bumper (k 1000 N/m, c `{C}` N s/m) between it and
+    /// a point of `Frame` 11 mm below, its free length `{LAY}`, for `{T}` s
+    /// at an output frame of 1 ms and a step of 0.5 ms.
+    fn drop(c: f64, lay: &str, t: f64) -> involve_scene::Scene {
+        let text = r#"{"involve_scene": 16,
+         "bodies": [{"name": "Frame", "kind": "fixed"},
+                    {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+                    {"name": "Part", "kind": "slide", "axis": [0, 0, -1], "mass": 0.1}],
+         "scenario": {"gravity": [0, 0, -9.81], "duration": {T}, "output_rate": 1000},
+         "solver": {"mode": "tendon"},
+         "tendons": {"cables": [{"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002, "slack": 0.05,
+                                 "nodes": [{"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+                                           {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
+                     "forces": [{"kind": "bumper", "name": "pad", "body_a": "Part", "point_a": [0, 0, 0],
+                                 "body_b": "Frame", "point_b": [0, 0, -0.011],
+                                 "stiffness": 1000, "damping": {C}, {LAY}}],
+                     "settings": {"step": 0.0005}}}"#
+            .replace("{C}", &format!("{c}"))
+            .replace("{LAY}", lay)
+            .replace("{T}", &format!("{t}"));
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        sc.validate().unwrap();
+        sc
+    }
+
+    /// Rung AD.5's `bumper_strike` (goal-v1.20.0's item 4): `bumper_settle`'s
+    /// critically damped drop (c = 2 m sqrt(k / m) = 20 N s/m; AD.0-derive's
+    /// section 4.3: struck once at `t_s` = sqrt(2 d / g) = 14.28 ms, never
+    /// reopened) is one event, on the part, at the first frame after `t_s`,
+    /// its `speed` the approach's at the last open frame, the step's free
+    /// fall there exactly: backward Euler's v after n steps under g alone is
+    /// n h g, g t at the frame t (to the solve's resolution); the same
+    /// bumper laid pressed by a 1 N preload (the part's weight 0.981 N does
+    /// not open it: it settles 0.019 mm up, critically damped) gives none,
+    /// and one laid 3 mm open over a 20 ms fall of 1.96 mm none.  Undamped
+    /// (c 0), the part bounces, and each closing is one event: as many as
+    /// the frames' lengths cross under L0 from at or past it.
+    #[test]
+    fn a_bumper_struck_is_one_event_a_closing_and_one_pressed_none() {
+        let (g, d, l0): (f64, f64, f64) = (9.81, 0.001, 0.01);
+        let t_s = (2.0 * d / g).sqrt();
+        let ev = events(&drop(20.0, r#""rest_length": 0.01"#, 0.1));
+        assert_eq!(ev.len(), 1, "{ev:?}");
+        let e = &ev[0];
+        assert_eq!(e.monitor, "bumper_strike");
+        assert_eq!(e.body.as_deref(), Some("Part"));
+        assert!(e.t > t_s && e.t <= t_s + 0.001 + 0.0005, "{e:?}");
+        assert_eq!(value(e, "force_law"), Some(Value::Str("pad".into())));
+        assert_eq!(value(e, "rest_length"), Some(Value::Float(l0)));
+        let len = value(e, "length").and_then(|v| v.as_f64()).unwrap();
+        assert!(len < l0, "{len}");
+        let speed = value(e, "speed").and_then(|v| v.as_f64()).unwrap();
+        let t_open = e.t - 0.001;
+        let fall = g * t_open;
+        println!(
+            "bumper_strike at t = {}: speed {speed} m/s, g t_open {fall}, v0 {}",
+            e.t,
+            g * t_s
+        );
+        assert!((speed - fall).abs() <= 1e-9, "{speed} against {fall}");
+        assert!(speed < g * t_s, "the approach, under the speed at contact");
+        assert!(events(&drop(20.0, r#""preload": 1"#, 0.1)).is_empty());
+        let short = events(&drop(20.0, r#""rest_length": 0.008"#, 0.02));
+        assert!(short.is_empty(), "{short:?}");
+        // undamped: the bounces, one event a closing
+        let sc = drop(0.0, r#""rest_length": 0.01"#, 0.2);
+        let mut mon = RouteMonitor::new(&sc).unwrap();
+        let run = involve_tendon::run::run_with(&sc, None, None, &mut |sol, last| {
+            mon.check(sol, 0.0, last);
+        })
+        .unwrap();
+        assert!(run.error.is_none(), "{:?}", run.error);
+        let lens: Vec<f64> = run.forces.iter().map(|f| f.length[0]).collect();
+        let closings = lens.windows(2).filter(|w| w[0] >= l0 && w[1] < l0).count();
+        let strikes = mon
+            .events
+            .iter()
+            .filter(|e| e.monitor == "bumper_strike")
+            .count();
+        println!("undamped: {strikes} strikes, {closings} closings in the frames");
+        assert!(closings >= 2, "it bounces: {closings}");
+        assert_eq!(strikes, closings);
+        assert_eq!(strikes, mon.events.len(), "{:?}", mon.events);
     }
 
     /// An ASCII STL of the box [lo, hi], its faces wound outward.

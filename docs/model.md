@@ -3225,6 +3225,27 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   past it), once a spell, on its joint's body. Values: `spring`, `q`
   (rad or m, its body's coordinate), `deflection` (q - q0) and
   `max_deflection`.
+- `magnet_release` (`body`, the magnet's `body_a`): a magnet's pull
+  falling under half of its F0 (its pull at no gap: the closed form's
+  `F0`, a table's first force; the share the owner ruled for 1.20.0), from
+  at or above it at the last frame, once a spell; back at or above it
+  arms it again. A magnet laid where its pull is already under half (on
+  the closed form, a gap past g0 times the square root of two, less one)
+  is never armed and raises none. Judged at the output frames. Values: `force_law` (its
+  name), `pull` (N), `gap` (m) and `threshold` (N, half of F0).
+- `bumper_strike` (`body`, the bumper's `body_a`): a bumper closing, its
+  length falling under its free length L0 from at or past it at the last
+  frame, once a closing; it opens again only when its length is back at
+  or past L0 (a clamped bumper, pushing nothing while still pressed, has
+  not opened). The first frame sets the state, so a bumper laid pressed
+  raises none until it has opened. Judged at the output frames: a closing
+  and its opening within one output interval are not seen. Values:
+  `force_law` (its name), `speed` (m/s, the rate its length closed at the
+  last frame it was open, -G v with G = dL/dq: the approach, before the
+  bumper's push acts, so under an approach acceleration a it is within
+  a dt of the speed at contact, dt the output interval, and exact for a
+  coast), `length` (m, at the frame it is found closed) and `rest_length`
+  (m, L0).
 - `motor_stall` (`body`, the motor's): a motor stalled for its
   `stall_window` (see "Drives"), once a spell: a frame not stalled ends
   the spell. Values: `speed` (rad/s, the joint's), `threshold` (rad/s,
@@ -3337,7 +3358,10 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `a_rough_law_run_writes_law_friction_and_a_close_a_tooth`,
 `route_slip_is_one_event_a_spell_at_the_derived_pulley_and_none_held`,
 `an_open_cords_slipping_capstan_raises_no_route_slip`,
-`a_closed_cord_run_writes_n_segments_and_nodes_and_one_slip_event`.
+`a_closed_cord_run_writes_n_segments_and_nodes_and_one_slip_event`,
+`a_magnet_pulled_off_is_one_release_and_one_holding_none`,
+`a_bumper_struck_is_one_event_a_closing_and_one_pressed_none`,
+`a_force_law_run_writes_its_release_and_strike_rows`.
 
 ## The energy balance
 

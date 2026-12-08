@@ -359,6 +359,18 @@ when it holds a comma or a quote).
   `None` for a table without one), `law_past` (a law's gap below minus
   `solver.stop_past`, in `body_b`'s unit, as `joint_past_stop`; on
   `body_b`, its values `law` and `gap`),
+  `magnet_release` (a magnet's pull falling under half its `F0`, its pull
+  at no gap, a table's first force: once a spell, armed only from at or
+  above half, so a magnet laid where its pull is already under half never
+  fires; judged at the output frames; on the magnet's `body_a`, its values
+  `force_law` (its `name`), `pull` (N), `gap` (m) and `threshold` (N, half
+  of `F0`)), `bumper_strike` (a bumper closing, its length falling under
+  its free length from at or past it: once a closing, a bumper laid
+  pressed none until it has opened; judged at the output frames; on the
+  bumper's `body_a`, its values `force_law`, `speed` (m/s, the rate its
+  length closed at the last frame it was open, before its push acts),
+  `length` (m, at the frame it is found closed) and `rest_length` (m, its
+  free length)),
   `motor_stall` (a motor turning slower than its stall threshold for its
   `stall_window`), `motor_current` (a motor's current over its
   `current.limit`; `model.md`, "Drives" and "The events") and
@@ -520,6 +532,25 @@ the event is found at its step all the same:
 ```
 time,kind,where,value
 0.781000,loop_singular,Coupler,pins=coupler_rocker sigma=0.00303319 bound=0.00304709 least_norm=False
+```
+
+The force laws' rows: the ladder's `magnet_latch` (a door held shut by a
+magnet of F0 12.5 N and g0 4 mm at a 1 mm gap, its pull 8 N there,
+pulled open by a load rising at 4 N/s) lets go at 2 s, and its pull falls
+under half of F0 as its gap passes g0 (sqrt(2) - 1) = 1.66 mm; and
+`bumper_settle` (a 0.1 kg part dropped 1 mm onto a bumper) strikes at
+sqrt(2 d / g) = 14.3 ms, its `speed` the fall's at the last frame before,
+g t = 9.81 x 0.014 m/s (the step's free fall is exact there), under the
+0.140 m/s it reaches at contact:
+
+```
+time,kind,where,value
+2.030000,magnet_release,Door,force_law=catch pull=6.12094 gap=0.00171618 threshold=6.25
+```
+
+```
+time,kind,where,value
+0.015000,bumper_strike,Part,force_law=pad speed=0.13734 length=0.00987916 rest_length=0.01
 ```
 
 ## summary.md
