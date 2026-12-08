@@ -70,7 +70,7 @@ quantity, a row a frame, and a `meta` JSON naming the columns.
 | `s`, `slide` | F x inner nodes | at each via and wrap, the cord's arc position there and how far it has slid from where it was laid (m); `meta.inner_nodes`. A runner is an inner node too: the fabric does not run through it, so its `s` stays where it was laid and its `slide` is 0 (its place is `runner_z`, below). On a belt every node is an inner node, and a pulley's `slide` is how far the belt has slipped over it (0 while it grips, and always 0 at a `teeth` wrap) |
 | `wound` | F x drums | the length wound on each drum (m); `meta.drums` |
 | `stop_gap`, `stop_force` | F x stops | each stop's gap (m) and contact force (N); `meta.stops` |
-| `friction` | F x rows | each joint friction row's force (N, N m); `meta.friction` (`body\|parent`) |
+| `friction` | F x rows | each joint friction row's force (N, N m); `meta.friction` (`body\|parent`; a row of a joint of more than one coordinate `body:coordinate\|`, one a coordinate, since 1.19.0) |
 | `energy` | F x 8 | the energy record (J), `meta.energy` names its columns: `in` (work done by the drives, gravity and the loads), `node` (dissipated by friction at vias and wraps, the slide's drag included; never negative), `damp` (in the cords' damping, with the stored energy a damped cord carries over its nodes), `slide` (at the joints: their friction, and a coupling's mesh loss, `coupling_loss` below), `kinetic`, `elastic`, `start` (kinetic plus elastic at t = 0), and `balance` = in - (kinetic + elastic - start) - dissipated, which a good step keeps near 0 |
 
 A closed cord (`closed: true`, a belt) has as many segments as nodes:

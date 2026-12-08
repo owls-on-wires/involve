@@ -162,8 +162,10 @@ such a body moves each of its coordinates, and its parents' coordinates
 too. A ball's or a free body's turn is moved as the step moves it, by a
 turn about the parent's axes and not by adding to its rotation vector.
 "its coordinate": the element acts on the one coordinate a drive's `on`
-names. "refused by name": the element cannot be attached to that kind,
-and `involve check` and `involve run` say so, naming the field and the
+names. "a row a coordinate": the joint's friction has a row of its own
+on each coordinate it bears on ("Friction at a joint", since 1.19.0).
+"refused by name": the element cannot be attached to that kind, and
+`involve check` and `involve run` say so, naming the field and the
 kind:
 
 - a joint spring, a coupling or a law (with or without its friction)
@@ -171,7 +173,7 @@ kind:
   one;
 - a pin or a slot whose loop has such a joint is a spatial loop;
 - a twisted segment or a sleeve reads a hinge's turn;
-- friction on these joints is not in this engine;
+- a free body has no joint, so no joint friction;
 - a motor's torque, current and outputs belong to a body with one turn;
 - a ball's or a free body's turn is a rotation vector, which no table
   gives.
@@ -193,7 +195,7 @@ kind:
 | Gravity | its columns | its columns | its columns | its columns |
 | Twisted segments | refused by name | refused by name | refused by name | refused by name |
 | Runners (sleeves) | refused by name | refused by name | refused by name | refused by name |
-| Joint friction rows | refused by name | refused by name | refused by name | refused by name |
+| Joint friction rows | a row a coordinate | a row a coordinate | a row a coordinate | refused by name |
 | Drives: motor | refused by name | refused by name | refused by name | refused by name |
 | Drives: angle and velocity | refused by name | its coordinate | its coordinate | refused by name |
 | Reactions (1.17.0) | its columns | its columns | its columns | its columns |
@@ -222,9 +224,9 @@ Proved by: `hang_static_stretch`,
 `a_mass_from_density_is_refused_saying_to_give_the_mass`,
 `each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name`
 (rung AC.2: the free body and the joints of more than one coordinate
-read), `a_joint_of_more_than_one_coordinate_is_built_and_its_friction_refused_by_name`
+read), `a_joint_of_more_than_one_coordinate_is_built_and_its_friction_read_by_kind`
 and `the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl`
-(rung AC.4: built and stepped, and their friction refused),
+(rung AC.4: built and stepped; rung AC.6: their friction read by kind),
 `a_balls_damping_is_read_and_refused_on_any_other_kind_by_name` and
 `the_balls_damping_is_read_from_its_scene_onto_its_turn` (rung AC.4: a
 ball's damping), `every_ladder_case_holds` (`tests/ladders/conical_pendulum`,
@@ -1028,6 +1030,38 @@ on a hinge on the world it is refused (65) with "hinge friction on B:
 its entry names the parent P, but the hinge is on the world (no
 bodies[].parent)".
 
+**The joints of more than one coordinate (1.19.0).** A ball, a
+cylindrical joint and a universal take friction too, a row of its own
+on each coordinate the friction bears on, each reading the joint's
+reaction from the step before, as a pinned hinge's does:
+
+- A ball's three rows, one on each of its turns about its parent's
+  axes, each at most `drag` + `mu` x `pin_radius` x the size of the
+  reaction force, all of which bears on the socket (a ball has no free
+  direction of force). Its `mu` needs its `pin_radius`, the ball's; a
+  `radius` is refused (65), a ball having no axis for a thrust bearing.
+- A cylindrical joint's travel has a slide's row, at most `mu` x the
+  reaction across its axis; its turn has a hinge's, at most `mu` x
+  (`pin_radius` x the reaction across the axis + `radius` x the
+  reaction along it), when its entry gives either radius. A `drag` is
+  refused (65): it would be newtons on one row and newton metres on the
+  other.
+- A universal's two rows, one on each axis, each a hinge's about that
+  axis: at most `drag` + `mu` x (`pin_radius` x the reaction across that
+  axis + `radius` x the reaction along it). Its `mu` needs either
+  radius, as a hinge's does.
+- A free body has no joint, and any friction on one is refused (65).
+  A `flank_angle`, a `noback`, a `duty_cap` or a `pin` on any of the
+  three is refused (65), and so is a `parent` other than the body's own.
+
+Each row is a box of its own, the contacts' law: a ball's friction
+turning about an axis between its rows' axes can reach up to the square
+root of three times the disc's bound, and a shaft that turns and slides at
+once up to the square root of two times one Coulomb bound on its surface's
+slip. The `mu` is the entry's own; the friction table is not read.
+`meta.friction` names such a row `body:coordinate|` (`Socket:rx|`), so a
+ball's three rows have three names.
+
 When nothing free moves a joint (a drive gives its motion, and its
 parent's), its friction force is zero: the motion is given, so the
 friction does no work. `tendon.npz`'s `friction` holds each row's force
@@ -1042,6 +1076,14 @@ parent, all the same. The dissipated work is the energy record's
 `slide`.
 
 Proved by: `the_model_pages_statements_hold_on_small_scenes`,
+the joints of more than one coordinate (rung AC.6):
+`each_rows_bound_is_derived_from_its_scenes_constants`,
+`a_weighted_shaft_holds_then_slips_past_mu_m_g` (held under mu m g,
+then sliding, its rate the closed form's and its friction's work booked
+as slide),
+`a_ball_and_a_universal_hold_under_mu_r_m_g_and_turn_past_it`,
+`friction_these_joints_cannot_take_is_refused_by_name`,
+`joint_friction_rows_on_every_kind`;
 `a_slides_mu_with_no_parent_acts_against_the_world`,
 `a_slides_mu_without_its_parent_is_taken_by_check_and_run`,
 `a_chained_joints_drag_is_taken_and_a_slide_on_it_refused`,

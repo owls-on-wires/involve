@@ -163,6 +163,35 @@ pub struct Fric {
     /// a hinge on the world with a pin radius (ruling 6 (a)).  False for
     /// every row before 1.17.0, whose normal force is as it was.
     pub reacts: bool,
+    /// The row's coordinate within its body's joint, `0 .. n`, for a joint of more than one
+    /// coordinate (rung AC.6, 1.19.0's friction on these joints): a cylindrical's turn (0, a
+    /// hinge's row) or travel (1, a slide's), a universal's axis `a` or `b`, a ball's `rx`,
+    /// `ry` or `rz`, each its own row on that coordinate's rate.  None for every row of a
+    /// body of one coordinate, which is on [`Body::dof`] as before.
+    pub coord: Option<usize>,
+}
+
+impl Fric {
+    /// Whether the row's bound is a slide's, `drag + mu radial` (N): a slide's row, and a
+    /// cylindrical joint's on its travel (rung AC.6); every other row's is a hinge's,
+    /// `drag + mu (pin_radius radial + radius axial)` (N m).
+    #[must_use]
+    pub fn slides(&self, b: &Body) -> bool {
+        match self.coord {
+            None => b.is_slide(),
+            Some(k) => b.frame.joint == Joint::Cylindrical && k == 1,
+        }
+    }
+
+    /// The row's column in q: its coordinate's index (rung AC.6), [`Body::dof`] on a body of
+    /// one coordinate (0 on a body without one, as the step read it before).
+    #[must_use]
+    pub fn col(&self, b: &Body) -> usize {
+        match self.coord {
+            None => b.dof().unwrap_or(0),
+            Some(k) => b.frame.coords.start + k,
+        }
+    }
 }
 
 /// A screw's thread as its friction row reads it (rung X.3, 1.14.0's item
@@ -1034,6 +1063,7 @@ fn thread_fric(
         thread: thread.1,
         pin_radius: 0.0,
         reacts: false,
+        coord: None,
     }))
 }
 
@@ -1118,6 +1148,183 @@ fn not_a_balls_damping(ji: usize, b: &Body, c: f64) -> Error {
         b.name,
         b.kind.name()
     ))
+}
+
+/// A joint of more than one coordinate's friction rows from its `tendons.joints[]` entry `j`
+/// (entry `ji`) on body b, `parent` its `bodies[].parent` and `named` the entry's `parent`
+/// (rung AC.6, 1.19.0's friction on these joints; the owner's ruling 2 (a), AC.0's derivation
+/// section 9): one row on each coordinate the joint's friction bears on, each reading the
+/// joint's reaction of the last accepted step ([`Fric::reacts`]), as a chained hinge's or
+/// slide's has since 1.17.0 (such a body is in a chain, `Tree::in_chain`, and its model
+/// reacting):
+///
+/// - a ball: a row on each of `rx`, `ry`, `rz` (its angular velocity in its parent's frame),
+///   each bounded by `drag + mu pin_radius |F|`, F its reaction force, all of which bears
+///   (a ball has no free direction of force): the moment bound on its reaction, in the box
+///   law the contacts took (Y.0's ruling 4 (a)), which overstates the disc's by up to
+///   sqrt(3) on a turn diagonal to the rows; its `mu` needs its `pin_radius` (its ball's
+///   radius), and a `radius` (a thrust bearing's) is refused, a ball having no axis;
+/// - a cylindrical joint: the slide's row on its travel, `mu` times the reaction across its
+///   axis, and the hinge's on its turn, `mu (pin_radius radial + radius axial)`, where its
+///   entry gives a `pin_radius` or a `radius` (the two rows are boxes of their own, not one
+///   Coulomb disc on the bore's slip, which they overstate by up to sqrt(2)); a `drag` is
+///   refused, as it would be N on one row and N m on the other;
+/// - a universal joint: the hinge's row on each of its axes, `drag + mu (pin_radius radial +
+///   radius axial)`, the reaction's parts across and along that axis; its `mu` needs a
+///   `pin_radius` or a `radius`, as a hinge's does;
+/// - a free body has no joint, and every friction field on one is refused.
+///
+/// On each kind a `flank_angle` (a screw's thread), a `noback` or a `duty_cap` (a
+/// motor-driven hinge's) and a `pin` (the design check's, a hinge's or a slide's) are refused,
+/// and so is a `parent` that is not the body's own `bodies[].parent`.  A `mu` is the entry's
+/// own (the friction table is not read: a hinge's is not either).  `friction` false gives no
+/// rows.
+///
+/// # Errors
+///
+/// [`Error::Scene`] naming the entry's field, the body and its kind.
+fn multi_fric(
+    ji: usize,
+    j: &involve_scene::tendons::TendonJoint,
+    b: &Body,
+    parent: Option<usize>,
+    named: Option<usize>,
+    bodies: &[Body],
+) -> Result<Vec<Fric>, Error> {
+    let joint = b.frame.joint;
+    multi_fric_fields(ji, j, b, parent, named, bodies)?;
+    let mu = j.mu.unwrap_or(0.0);
+    let (drag, radius) = (j.drag, j.radius);
+    let pin_radius = j.pin_radius.unwrap_or(0.0);
+    if joint == Joint::Free || !j.friction {
+        return Ok(Vec::new());
+    }
+    let row = |k: usize, drag: f64, pin_radius: f64, radius: f64| Fric {
+        body: b.i,
+        parent: None,
+        mu,
+        drag,
+        radius,
+        thread: None,
+        pin_radius,
+        reacts: mu > 0.0,
+        coord: Some(k),
+    };
+    let mut rows = Vec::new();
+    if joint == Joint::Cylindrical {
+        if mu > 0.0 {
+            // its turn: the hinge's row where it has a radius to act at
+            if pin_radius > 0.0 || radius > 0.0 {
+                rows.push(row(0, 0.0, pin_radius, radius));
+            }
+            // its travel: the slide's
+            rows.push(row(1, 0.0, 0.0, 0.0));
+        }
+    } else {
+        let has_radius = pin_radius > 0.0 || (joint == Joint::Universal && radius > 0.0);
+        if mu > 0.0 && !has_radius {
+            let kind = b.kind.name();
+            return Err(multi_refusal(
+                ji,
+                b,
+                "mu",
+                &format!(
+                    "a {kind} joint's mu beside the radius it acts at ({})",
+                    if joint == Joint::Ball {
+                        "its pin_radius, the ball's"
+                    } else {
+                        "a pin_radius or a thrust bearing's radius"
+                    }
+                ),
+            ));
+        }
+        if mu > 0.0 || drag > 0.0 {
+            rows.extend((0..joint.n()).map(|k| row(k, drag, pin_radius, radius)));
+        }
+    }
+    Ok(rows)
+}
+
+/// The refusal of field `field` of `tendons.joints[ji]` on body b, a joint of more than one
+/// coordinate (rung AC.6, [`multi_fric`]'s words): what was `expected`, and the body's kind.
+fn multi_refusal(ji: usize, b: &Body, field: &str, expected: &str) -> Error {
+    Error::Scene(format!(
+        "tendons.joints[{ji}]({}).{field}: expected {expected}; found {field} on body {}, a {} \
+         joint",
+        b.name,
+        b.name,
+        b.kind.name()
+    ))
+}
+
+/// The fields a joint of more than one coordinate's entry may not give (rung AC.6,
+/// [`multi_fric`]'s list): any friction field on a free body; a `flank_angle`, a `noback`, a
+/// `duty_cap` or a `pin` on a ball, a cylindrical joint or a universal; a ball's `radius`; a
+/// cylindrical's `drag`; a drag below 0 (the reader's refusal, held for a model built some
+/// other way); and a `parent` that is not the body's own.
+fn multi_fric_fields(
+    ji: usize,
+    j: &involve_scene::tendons::TendonJoint,
+    b: &Body,
+    parent: Option<usize>,
+    named: Option<usize>,
+    bodies: &[Body],
+) -> Result<(), Error> {
+    let joint = b.frame.joint;
+    let kind = b.kind.name();
+    if joint == Joint::Free {
+        return match multi_friction_field(j) {
+            Some(field) => Err(multi_refusal(
+                ji,
+                b,
+                field,
+                &format!(
+                    "no friction on a free body (it has no joint: its {} coordinates are its \
+                     own against the world)",
+                    joint.n()
+                ),
+            )),
+            None => Ok(()),
+        };
+    }
+    // what each kind's friction takes, the words of each refusal
+    let takes = match joint {
+        Joint::Ball => "a ball's friction takes a mu with its pin_radius, and a drag",
+        Joint::Cylindrical => {
+            "a cylindrical joint's friction takes a mu, a pin_radius and a radius"
+        }
+        _ => "a universal joint's friction takes a mu with a pin_radius or a radius, and a drag",
+    };
+    let refused = [
+        ("flank_angle", j.flank_angle.is_some()),
+        ("noback", j.noback.is_some()),
+        ("duty_cap", j.duty_cap.is_some()),
+        ("pin", j.pin.is_some()),
+        ("radius", joint == Joint::Ball && j.radius != 0.0),
+        ("drag", joint == Joint::Cylindrical && j.drag != 0.0),
+    ];
+    if let Some((field, _)) = refused.into_iter().find(|&(_, given)| given) {
+        return Err(multi_refusal(
+            ji,
+            b,
+            field,
+            &format!("no {field} on a {kind} joint ({takes})"),
+        ));
+    }
+    if j.drag.is_nan() || j.drag < 0.0 {
+        return Err(multi_refusal(ji, b, "drag", "a drag >= 0"));
+    }
+    if let Some(p) = named.filter(|&p| Some(p) != parent) {
+        return Err(Error::Scene(format!(
+            "tendons.joints[{ji}]({}).parent: expected the body's own bodies[].parent ({}) or \
+             none, its joint's other body; found {} on body {}, a {kind} joint",
+            b.name,
+            parent.map_or("none: it is on the world", |q| bodies[q].name.as_str()),
+            bodies[p].name,
+            b.name
+        )));
+    }
+    Ok(())
 }
 
 /// The first field of a `tendons.joints[]` entry that a joint of more than one coordinate
@@ -2090,22 +2297,12 @@ impl Model {
         let mut turn_damping = Vec::new();
         for (ji, j) in td.joints.iter().enumerate() {
             let b = &bodies[body(&j.body)?];
-            // a joint of more than one coordinate's friction (a ball's moment bound, a
-            // cylindrical's slide and hinge) is the batch's later item (goal-v1.19.0's friction
-            // on these joints): refused by name at its first field until the step has it, rather
-            // than dropped (rung AC.4); an entry naming nothing it would read is no friction
+            // a joint of more than one coordinate's friction (rung AC.6, goal-v1.19.0's
+            // friction on these joints; AC.4 refused it by name until the step had it): a row on
+            // each coordinate it bears on, its normal force the joint's reaction (`multi_fric`)
             if b.frame.joint.n() > 1 {
-                if let Some(field) = multi_friction_field(j) {
-                    return Err(Error::Scene(format!(
-                        "tendons.joints[{ji}]({}).{field}: expected no friction on a {} joint \
-                         (its {} coordinates step without one in this engine); found {field} on \
-                         body {}",
-                        b.name,
-                        b.kind.name(),
-                        b.frame.joint.n(),
-                        b.name
-                    )));
-                }
+                let named = j.parent.as_deref().map(&body).transpose()?;
+                fric.extend(multi_fric(ji, j, b, tree.parent(b.i), named, &bodies)?);
                 if let Some(c) = j.damping {
                     // the reader refuses it on any kind but a ball, whose turn it damps; a
                     // model built some other way is refused here rather than run undamped or
@@ -2269,6 +2466,7 @@ impl Model {
                         // a chained slide's mu reads its joint's reaction across its axis (rung
                         // AA.4); a slide on the world's as before, the step's own force on it
                         reacts: in_chain && mu > 0.0,
+                        coord: None,
                     });
                 }
             } else {
@@ -2320,6 +2518,7 @@ impl Model {
                             0.0
                         },
                         reacts,
+                        coord: None,
                     });
                 }
             }
@@ -2848,13 +3047,25 @@ impl Model {
     pub fn pin_lag_gain(&self, fr: &Fric, joints: &Joints) -> f64 {
         let md = self;
         let b = &md.bodies[fr.body];
-        if b.is_slide() || fr.pin_radius <= 0.0 || fr.mu <= 0.0 {
+        if fr.slides(b) || fr.pin_radius <= 0.0 || fr.mu <= 0.0 {
             return 0.0;
         }
         let kin = md.tree.kin(joints);
-        let a = kin.spin(fr.body);
+        // a row on a joint of more than one coordinate about its own coordinate's spin (rung
+        // AC.6: a cylindrical's turn its axis, a universal's each axis, a ball's each of its
+        // parent's carried axes, about which its friction torque moves the reaction)
+        let a = match fr.coord {
+            None => kin.spin(fr.body),
+            Some(k) => kin.coord_spin(fr.body, k),
+        };
         let a = scale(1.0 / norm(a), a);
-        let o = joints.poses[fr.body].p;
+        // the axis passes through the joint's point: a hinge's pivot (its pose's origin), and
+        // a joint of more than one coordinate's point at q (a ball's centre, a universal's
+        // cross, a cylindrical's position on its axis; rung AC.6)
+        let o = match fr.coord {
+            None => joints.poses[fr.body].p,
+            Some(_) => joints.pivot[fr.body],
+        };
         let perp = |x: V3| {
             let r = sub(x, o);
             sub(r, scale(dot(r, a), a))
@@ -3899,15 +4110,17 @@ mod tests {
     /// model builds a ball, a cylindrical joint, a universal and the tendon mode's free body,
     /// each with its coordinates contiguous from its `dof` in `dofs` and `m`, its point (a
     /// free body's its centre of mass at the scene's pose, AC.3's verifier's note 4), a drive's
-    /// `on` on its coordinate; and refuses by name a friction field on such a joint's entry
-    /// and a twisted segment on such a body.  The scene with a hinge in its place builds as
+    /// `on` on its coordinate; and refuses by name a twisted segment on such a body.  Its
+    /// entry's `drag` (rung AC.6, which took the friction AC.4 refused): a row on each of a
+    /// ball's and a universal's coordinates, refused by name on a cylindrical joint and a free
+    /// body.  The scene with a hinge in its place builds as
     /// before, one coordinate.
     #[test]
     #[expect(
         clippy::too_many_lines,
         reason = "one table of the four kinds, each built, read and refused in turn"
     )]
-    fn a_joint_of_more_than_one_coordinate_is_built_and_its_friction_refused_by_name() {
+    fn a_joint_of_more_than_one_coordinate_is_built_and_its_friction_read_by_kind() {
         let scene = |joint: &str, drives: &str, joints: &str, twist: &str| {
             let text = format!(
                 r#"{{"involve_scene": 15,
@@ -3984,14 +4197,35 @@ mod tests {
             for i in 0..n {
                 assert_eq!(md.pres[i].is_some(), driven == Some(i), "{kind}: {i}");
             }
-            let msg = refused(&scene(joint, "", r#"{"body": "Part", "drag": 0.01}"#, ""));
-            assert_eq!(
-                msg,
-                format!(
-                    "tendons.joints[0](Part).drag: expected no friction on a {kind} joint (its \
-                     {n} coordinates step without one in this engine); found drag on body Part"
-                )
-            );
+            // a drag (rung AC.6, `multi_fric`): a row on each coordinate of a ball and a
+            // universal; refused on a cylindrical joint (N on one row, N m on the other) and on
+            // a free body (no joint)
+            let drag = scene(joint, "", r#"{"body": "Part", "drag": 0.01}"#, "");
+            match kind {
+                "ball" | "universal" => {
+                    let md = Model::new(&drag, None).unwrap();
+                    assert_eq!(md.fric.len(), n, "{kind}: a row a coordinate");
+                    for (k, fr) in md.fric.iter().enumerate() {
+                        assert!(
+                            fr.coord == Some(k) && fr.drag.to_bits() == 0.01_f64.to_bits(),
+                            "{kind}: {fr:?}"
+                        );
+                        assert!(!fr.reacts, "{kind}: a drag alone reads no reaction");
+                    }
+                }
+                "cylindrical" => assert_eq!(
+                    refused(&drag),
+                    "tendons.joints[0](Part).drag: expected no drag on a cylindrical joint (a \
+                     cylindrical joint's friction takes a mu, a pin_radius and a radius); found \
+                     drag on body Part, a cylindrical joint"
+                ),
+                _ => assert_eq!(
+                    refused(&drag),
+                    "tendons.joints[0](Part).drag: expected no friction on a free body (it has \
+                     no joint: its 6 coordinates are its own against the world); found drag on \
+                     body Part, a free joint"
+                ),
+            }
             // an entry that names no friction is read as nothing
             Model::new(&scene(joint, drives, r#"{"body": "Part"}"#, ""), None).unwrap();
             let msg = refused(&scene(

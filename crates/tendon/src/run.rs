@@ -1309,17 +1309,7 @@ pub fn tendon_meta(sol: &Solver) -> Json {
             inner.push(s(format!("{}:{k}", c.name)));
         }
     }
-    let fric = md
-        .fric
-        .iter()
-        .map(|f| {
-            s(format!(
-                "{}|{}",
-                md.bodies[f.body].name,
-                f.parent.map_or("", |p| md.bodies[p].name.as_str())
-            ))
-        })
-        .collect();
+    let fric = meta_friction_names(md).into_iter().map(s).collect();
     let mut meta = vec![
         (
             "dofs".into(),
@@ -1402,4 +1392,29 @@ pub fn tendon_meta(sol: &Solver) -> Json {
     meta.extend(joints_meta(sol));
     meta.extend(reactions_meta(sol));
     Json::Object(meta)
+}
+
+/// `meta.friction`: each joint friction row's name, `body|parent` (the `parent` its entry
+/// names for a body on the world, empty for the world or a chained body), and a joint of more
+/// than one coordinate's row `body:coordinate|` (rung AC.6: a ball's three rows `B:rx|`,
+/// `B:ry|`, `B:rz|`; on its joint against its parent, as a chained body's row is `body|`).
+pub(crate) fn meta_friction_names(md: &crate::model::Model) -> Vec<String> {
+    md.fric
+        .iter()
+        .map(|f| {
+            let b = &md.bodies[f.body];
+            match f.coord {
+                Some(k) => format!(
+                    "{}:{}|",
+                    b.name,
+                    b.frame.joint.coord_names().get(k).copied().unwrap_or("")
+                ),
+                None => format!(
+                    "{}|{}",
+                    b.name,
+                    f.parent.map_or("", |p| md.bodies[p].name.as_str())
+                ),
+            }
+        })
+        .collect()
 }

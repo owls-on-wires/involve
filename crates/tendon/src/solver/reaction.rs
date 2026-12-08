@@ -49,6 +49,7 @@
 
 use involve_geom::chain::Joints;
 use involve_geom::num::{V3, add, cross, dot, matmul, matvec, norm, scale, sub, transpose};
+use involve_geom::pose::Joint;
 
 use super::{Eval, Momentum, Solver, spring_ends};
 
@@ -209,6 +210,7 @@ impl Solver {
         if self.model.reacting() {
             let (f, n) = self.reactions(ev, mom0, h, t);
             self.pin_normal = self.pin_loads(&ev.joints, &f);
+            self.pin_normal_b = self.pin_loads_b(&ev.joints, &f);
             self.reaction_force = f;
             self.reaction_moment = n;
         }
@@ -219,7 +221,10 @@ impl Solver {
     /// `f` across the joint's world axis a and along it, `|f - (f . a) a|`
     /// and `|f . a|`, a a hinge's axis ([`involve_geom::chain::Kin::spin`])
     /// or a slide's ([`involve_geom::chain::Kin::col`]); a body with no
-    /// coordinate (fixed) carries its whole force as radial.
+    /// coordinate (fixed) carries its whole force as radial, and so does a ball (rung AC.6:
+    /// it has no free direction of force, so all of it bears on its socket).  A cylindrical
+    /// joint's axis is its spin's (its turn's and its travel's one axis), a universal's its
+    /// first (`a`; its second's is [`Solver::pin_loads_b`]).
     pub(super) fn pin_loads(&self, joints: &Joints, f: &[V3]) -> Vec<[f64; 2]> {
         let md = &self.model;
         let kin = md.tree.kin(joints);
@@ -227,7 +232,7 @@ impl Solver {
             .iter()
             .zip(f)
             .map(|(b, &fb)| {
-                let a = if b.dof().is_none() {
+                let a = if b.dof().is_none() || b.frame.joint == Joint::Ball {
                     [0.0; 3]
                 } else if b.is_slide() {
                     kin.col(b.i, joints.poses[b.i].p)
@@ -242,6 +247,28 @@ impl Solver {
                 } else {
                     [norm(fb), 0.0]
                 }
+            })
+            .collect()
+    }
+
+    /// Each universal joint's pin load about its second axis (rung AC.6,
+    /// [`Solver::pin_normal_b`]): `[radial, axial]` of its reaction force `f` across and along
+    /// `axis_b` at `joints` ([`involve_geom::chain::Kin::coord_spin`] at 1), as
+    /// [`Solver::pin_loads`]' about its first; zero on every other body.
+    pub(super) fn pin_loads_b(&self, joints: &Joints, f: &[V3]) -> Vec<[f64; 2]> {
+        let md = &self.model;
+        let kin = md.tree.kin(joints);
+        md.bodies
+            .iter()
+            .zip(f)
+            .map(|(b, &fb)| {
+                if b.frame.joint != Joint::Universal {
+                    return [0.0; 2];
+                }
+                let a = kin.coord_spin(b.i, 1);
+                let a = scale(1.0 / norm(a), a);
+                let along = dot(fb, a);
+                [norm(sub(fb, scale(along, a))), along.abs()]
             })
             .collect()
     }
@@ -264,6 +291,7 @@ impl Solver {
         let mom0 = self.momenta_every(&self.last.joints, &self.v);
         let (f, _) = self.reactions(ev, Some(&mom0), h, t1);
         let new = self.pin_loads(&ev.joints, &f);
+        self.pin_normal_b = self.pin_loads_b(&ev.joints, &f);
         let mut size = 0.0_f64;
         let mut change = 0.0_f64;
         for (a, b) in new.iter().zip(&self.pin_normal) {

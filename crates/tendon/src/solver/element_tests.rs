@@ -48,6 +48,9 @@ enum Held {
     Columns,
     /// It acts on the one coordinate a drive's `on` names, held there.
     Coordinate,
+    /// A row of its own on each coordinate it bears on (rung AC.6: the joint's friction), each
+    /// row's column that coordinate's.
+    Rows,
     /// It cannot attach: refused by name, the refusal held.
     Refused,
 }
@@ -58,6 +61,7 @@ impl Held {
         match self {
             Held::Columns => "its columns",
             Held::Coordinate => "its coordinate",
+            Held::Rows => "a row a coordinate",
             Held::Refused => "refused by name",
         }
     }
@@ -74,7 +78,7 @@ struct Element {
     check: fn(usize) -> String,
 }
 
-use Held::{Columns as C, Coordinate as O, Refused as R};
+use Held::{Columns as C, Coordinate as O, Refused as R, Rows as W};
 
 /// AC.0's inventory (`.external` rung AC.0's derivation, section 3: "every element that touches a
 /// body"), its rows in its order, each with how it holds on a ball, a cylindrical joint, a
@@ -157,7 +161,7 @@ const INVENTORY: &[Element] = &[
     },
     Element {
         name: "Joint friction rows",
-        held: [R, R, R, R],
+        held: [W, W, W, R],
         check: check_joint_friction,
     },
     Element {
@@ -779,22 +783,65 @@ fn check_runner(k: usize) -> String {
     )
 }
 
-/// Joint friction rows: the model's refusal (rung AC.4: no friction on these joints).
+/// Joint friction rows (rung AC.6, `model::multi_fric`; AC.4 refused them): a row on each of a
+/// ball's three coordinates and a universal's two, a cylindrical's turn (a hinge's row) and
+/// travel (a slide's), each row's column its coordinate's alone (a unit entry, the joint's
+/// rate relative to its parent), each reading its joint's reaction; a free body's refused by
+/// name (no joint).
 fn check_joint_friction(k: usize) -> String {
     let w = With {
-        tendons: r#", "joints": [{"body": "B", "drag": 0.01}]"#.into(),
+        tendons: r#", "joints": [{"body": "B", "mu": 0.2, "pin_radius": 0.004}]"#.into(),
         ..With::default()
     };
-    let n = ["3", "2", "2", "6"][k];
-    refused(
-        k,
-        &w,
-        &[
-            "tendons.joints[0](B).drag",
-            &format!("expected no friction on a {} joint", KIND_NAMES[k]),
-            &format!("its {n} coordinates"),
-        ],
-    )
+    if k == 3 {
+        // its mu alone: the reader refuses a pin_radius on a free body first
+        let w = With {
+            tendons: r#", "joints": [{"body": "B", "mu": 0.2}]"#.into(),
+            ..With::default()
+        };
+        return refused(
+            k,
+            &w,
+            &[
+                "tendons.joints[0](B).mu",
+                "expected no friction on a free body (it has no joint: its 6 coordinates",
+            ],
+        );
+    }
+    // one step from the scene's pose: its committed evaluation's rows
+    let mut sol = solver(k, &w);
+    sol.step(1e-3, 1e-3, 0).unwrap();
+    let md = &sol.model;
+    let coords = coords_of_b(md);
+    let b = md.bodies.iter().find(|b| b.name == "B").unwrap();
+    let cols: Vec<usize> = md.fric.iter().map(|fr| fr.col(b)).collect();
+    assert_eq!(
+        cols,
+        coords.clone().collect::<Vec<_>>(),
+        "{}: a row a coordinate",
+        KIND_NAMES[k]
+    );
+    assert!(
+        md.fric
+            .iter()
+            .all(|fr| fr.reacts && fr.body == b.i && fr.parent.is_none()),
+        "{}: each row reads its joint's reaction",
+        KIND_NAMES[k]
+    );
+    let ev = &sol.last;
+    let nq = md.nq();
+    for (i, &c) in cols.iter().enumerate() {
+        for a in 0..nq {
+            let want = if a == c { 1.0 } else { 0.0 };
+            assert!(
+                ev.jf[i * nq + a].to_bits() == f64::to_bits(want),
+                "{}: row {i} column {a}: {}",
+                KIND_NAMES[k],
+                ev.jf[i * nq + a]
+            );
+        }
+    }
+    format!("rows on columns {cols:?}, each a unit on its own")
 }
 
 /// The coordinates a drive may name on kind k (none on a ball or a free body).

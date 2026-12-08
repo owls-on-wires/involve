@@ -85,7 +85,7 @@ use involve_geom::consts::{
 use involve_geom::num::{
     M3, V3, add, dot, matmul, matvec, norm, pairwise_sum, scale, sub, transpose,
 };
-use involve_geom::pose::Rotation;
+use involve_geom::pose::{Joint, Rotation};
 use involve_geom::route::{self, CableGeometry, Refs, Warm};
 use involve_scene::tendons::{SpringLay, TendonPretension};
 
@@ -777,6 +777,10 @@ pub struct Solver {
     /// At the lay the statics'.  Empty on a model that does not
     /// [`Model::reacting`].
     pub pin_normal: Vec<[f64; 2]>,
+    /// Each universal joint's pin load about its second axis, `axis_b` at q, as
+    /// [`Solver::pin_normal`]'s about its first (rung AC.6): the normal force of its row on
+    /// `b`.  Zero on every other body; empty where [`Solver::pin_normal`] is.
+    pub pin_normal_b: Vec<[f64; 2]>,
     /// Where the reaction-read friction rows' normal force comes from
     /// (rung AA.4): the last accepted step's, the product's path (the
     /// owner's ruling 2 (a)), or, for the decision rule's measurement only
@@ -1397,6 +1401,7 @@ impl Solver {
             reaction_force: Vec::new(),
             reaction_moment: Vec::new(),
             pin_normal: Vec::new(),
+            pin_normal_b: Vec::new(),
             pin_normal_from: PinNormalFrom::LastStep,
             turn_jac: TurnJac::Jl,
             counters: Counters::default(),
@@ -1783,7 +1788,8 @@ impl Solver {
         let mut thrust = std::mem::take(&mut self.thrust);
         for fr in &md.fric {
             let b = &md.bodies[fr.body];
-            if fr.mu > 0.0 && !b.is_slide() && fr.thread.is_none() {
+            // a joint of more than one coordinate's rows read their reaction (rung AC.6)
+            if fr.mu > 0.0 && !b.is_slide() && fr.thread.is_none() && fr.coord.is_none() {
                 let f = self.add_loads(fr.body, add(ev.f3[fr.body], scale(b.mass, md.g)), self.t);
                 thrust[fr.body] = dot(f, b.frame.axis).abs();
             }
@@ -2491,7 +2497,8 @@ impl Solver {
         let mut dnfv = zeros(nfr);
         for (i, fr) in md.fric.iter().enumerate() {
             let b = &md.bodies[fr.body];
-            let bdof = b.dof().unwrap_or(0);
+            // its coordinate: a body of one's `dof`, a joint of more than one's own (rung AC.6)
+            let bdof = fr.col(b);
             jf[i * nq + bdof] = 1.0;
             // a parent with a coordinate is a slide on the world: a hinge on the world named as
             // one is refused by the model (rung S.3, 1.3.0's item 5), so the 0 below is not
@@ -2601,8 +2608,14 @@ impl Solver {
                 // at its bearing's radius; a slide's load across its axis.
                 // (`pin_normal` is empty only in the lay's own evaluation, before the lay's statics
                 // set it, whose friction forces are given, not solved)
-                let [radial, axial] = self.pin_normal.get(fr.body).copied().unwrap_or([0.0; 2]);
-                nf[i] += if b.is_slide() {
+                // A universal's second axis reads its own load (rung AC.6, `pin_normal_b`); a
+                // ball's load is all radial (`pin_loads`), its row a hinge's with no radius
+                let [radial, axial] = if fr.coord == Some(1) && b.frame.joint == Joint::Universal {
+                    self.pin_normal_b.get(fr.body).copied().unwrap_or([0.0; 2])
+                } else {
+                    self.pin_normal.get(fr.body).copied().unwrap_or([0.0; 2])
+                };
+                nf[i] += if fr.slides(b) {
                     fr.mu * radial
                 } else {
                     fr.mu * (fr.pin_radius * radial + fr.radius * axial)
@@ -3172,8 +3185,16 @@ impl Solver {
         // slide friction rows: f = clip(f - k v_rel, -N, N)
         for i in 0..nfr {
             let row = nf + ns + nst + i;
-            let b = &self.model.bodies[self.model.fric[i].body];
-            let kf = b.gmass.max(1e-12) / h;
+            let fr = &self.model.fric[i];
+            let b = &self.model.bodies[fr.body];
+            // a joint of more than one coordinate's row: its coordinate's own scale (rung AC.6,
+            // `Model::m`, AC.4's), where a body of one's is its `gmass`
+            let gm = if fr.coord.is_some() {
+                self.model.m[fr.col(b)]
+            } else {
+                b.gmass
+            };
+            let kf = gm.max(1e-12) / h;
             let vr: f64 = (0..nq)
                 .map(|c| ev.jf[i * nq + c] * v1[c])
                 .fold(0.0, |s, x| s + x);
@@ -4623,7 +4644,7 @@ impl Solver {
         t1: f64,
         warm0: &[Warm],
     ) -> Result<Option<(Eval, Ctx)>, Error> {
-        let lagged = self.pin_normal.clone();
+        let lagged = (self.pin_normal.clone(), self.pin_normal_b.clone());
         for _ in 0..50 {
             let Ok(Some((ev, _))) = &res else { break };
             if self.settle_in_step(ev, h, t1) <= 1e-12 {
@@ -4633,7 +4654,7 @@ impl Solver {
             res = self.solve(h, t1);
         }
         if !matches!(res, Ok(Some(_))) {
-            self.pin_normal = lagged;
+            (self.pin_normal, self.pin_normal_b) = lagged;
         }
         res
     }
@@ -6881,6 +6902,9 @@ mod multi_tests;
 
 #[cfg(test)]
 mod element_tests;
+
+#[cfg(test)]
+mod fric_tests;
 
 #[cfg(test)]
 mod tests {
