@@ -4,7 +4,9 @@
 //! since rung S.3 `motor_stall` and `motor_current`, and since rung Y.6 a
 //! contact's `contact_close`, `contact_open` and `contact_past`, and
 //! since rung Z.5 a law's `law_open`, `law_close` and `law_past`, and
-//! since rung AB.5 a closed cord's `route_slip`), as
+//! since rung AB.5 a closed cord's `route_slip`; and rung E.3's `spring_travel`
+//! and, since rung AD.5, a magnet's `magnet_release` and a bumper's
+//! `bumper_strike`), as
 //! the Python engine's `involve/check.py` and the tendon mode's `RouteMonitor`
 //! define them; each finding an event with a time, a kind, where and its
 //! values.
