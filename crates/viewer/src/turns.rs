@@ -147,6 +147,33 @@ fn names(meta: &Json, path: &Path, k: &str) -> Result<Vec<String>, TurnsError> {
     }
 }
 
+/// The meta's list `k` of `{name, kind}` objects (rung AD.6: `meta.forces`,
+/// AD.5's), each a string name and a string kind.
+fn kinded_names(meta: &Json, path: &Path, k: &str) -> Result<Vec<(String, String)>, TurnsError> {
+    let Some(Json::Array(a)) = meta.get(k) else {
+        return Err(refuse(path, format!("meta has no list {k}")));
+    };
+    a.iter()
+        .enumerate()
+        .map(|(i, v)| {
+            match (
+                v.get("name").and_then(Json::as_str),
+                v.get("kind").and_then(Json::as_str),
+            ) {
+                (Some(n), Some(kd)) => Ok((n.to_string(), kd.to_string())),
+                _ => Err(refuse(
+                    path,
+                    format!(
+                        "meta.{k}[{i}] is not an object with a string name and a string kind \
+                         ({})",
+                        v.type_name()
+                    ),
+                )),
+            }
+        })
+        .collect()
+}
+
 /// The file opened and its meta read, its version checked.
 fn open(src: Src<'_>, label: &Path) -> Result<(Npz, Json), TurnsError> {
     let z = match src {
@@ -890,16 +917,50 @@ fn pair_read(
     want: &[String],
     pair: &Pair,
 ) -> Result<PairCols, TurnsError> {
+    kinded_read(src, label, frames, max, want, None, pair)
+}
+
+/// [`pair_read`], the meta's list read as `{name, kind}` objects where
+/// `kinds` is given (rung AD.6: `meta.forces`, AD.5's), each entry's name
+/// and kind matched to `want` and `kinds` in order, so a force is never
+/// shown on a law of another kind that shares its name; `None` reads a list
+/// of names, as every series before it.
+fn kinded_read(
+    src: Src<'_>,
+    label: &Path,
+    frames: usize,
+    max: u64,
+    want: &[String],
+    kinds: Option<&[&str]>,
+    pair: &Pair,
+) -> Result<PairCols, TurnsError> {
     let (mut z, meta) = open(src, label)?;
     let path = label;
     let key = pair.key;
     let noun = pair.noun;
     // absent on a run with none (the writer's rule, E.3 and J.4)
     let absent = meta.get(key).is_none();
-    let names = if absent {
-        Vec::new()
-    } else {
-        names(&meta, path, key)?
+    let names = match (absent, kinds) {
+        (true, _) => Vec::new(),
+        (false, None) => names(&meta, path, key)?,
+        (false, Some(kinds)) => {
+            let got = kinded_names(&meta, path, key)?;
+            if let Some((i, ((name, kind), (w, k)))) = got
+                .iter()
+                .zip(want.iter().zip(kinds))
+                .enumerate()
+                .find(|(_, ((n, kd), (w, k)))| n != *w || kd != *k)
+            {
+                return Err(refuse(
+                    path,
+                    format!(
+                        "meta.{key} is not the scene's {noun} ({key}[{i}] is {name:?}, a \
+                         {kind}, the scene's {w:?}, a {k})"
+                    ),
+                ));
+            }
+            got.into_iter().map(|(n, _)| n).collect()
+        }
     };
     // rung AA.6: the reactions' absent list is a run that computed none
     if names != want && !(absent && pair.absent_is_none) {
@@ -2688,6 +2749,123 @@ fn pair_json(
             })
             .collect(),
     )
+}
+
+/// The force laws' columns (rung AD.6, goal-v1.20.0's item 5):
+/// tendon.npz's `FORCE_FIELDS` (rungs AD.4 and AD.5,
+/// `crates/output/src/tendon.rs`), in the file's order.
+const FORCE_PAIR: Pair = Pair {
+    key: "forces",
+    noun: "force laws",
+    what: "force and length",
+    arrays: &["force_law_force", "force_law_length"],
+    widths: &[1, 1],
+    absent_is_none: false,
+};
+
+/// Each force law's force and length, frame by frame, from a run's
+/// `tendon.npz` (`force_law_force` and `force_law_length`, frames x
+/// `meta.forces`; `docs/outputs.md`, rungs AD.4 and AD.5) - what
+/// `/api/turns?forces=1` adds as its last field (rung AD.6, 1.20.0): the
+/// app names a magnet, a damper or a bumper under the pointer with its
+/// force, plots it and exports it, as it does a spring's.
+///
+/// **Why from this file.**  A force law's length the app could work out
+/// from its two ends' places, but not its force (a damper's and a bumper's
+/// need the rate over the step, a bumper's its free length at the lay); the
+/// solver writes both, and the app shows its numbers, never a second
+/// reckoning.  Nothing is added to any file (ground rule 1).
+///
+/// **What is checked.**  As [`Springs::read`], with `meta.forces` a list of
+/// `{name, kind}` objects (AD.5): each entry must be the scene's
+/// `tendons.forces` entry at its place, by name and by kind, so a force is
+/// never shown on the wrong law; a run with none writes neither array nor
+/// `meta.forces`, so a scene with none whose file has none reads as none,
+/// and a scene with one whose file has none is refused naming the file. The
+/// shapes are checked from the headers before any data is read, and the two
+/// arrays within [`crate::config::VIEW_FIELDS_MAX`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Forces {
+    /// The number of frames.
+    pub frames: usize,
+    /// The force laws (`meta.forces`' names, the scene's order).
+    pub names: Vec<String>,
+    /// Each one's force along its line (N, positive a pull: a bumper's push
+    /// negative), frames x force laws.
+    pub force: Vec<f64>,
+    /// Each one's length between its two points (m: a magnet's gap), frames
+    /// x force laws.
+    pub length: Vec<f64>,
+}
+
+impl Forces {
+    /// Reads the force laws' series of a run of `scene` from its
+    /// `tendon.npz`, which must hold `frames` frames (the trajectory's).
+    ///
+    /// # Errors
+    ///
+    /// As [`Turns::read`]; or `meta.forces` is not the scene's force laws
+    /// by name and kind.
+    pub fn read(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+    ) -> Result<Forces, TurnsError> {
+        Self::read_within(src, label, scene, frames, crate::config::VIEW_FIELDS_MAX)
+    }
+
+    /// [`Forces::read`] with the bytes the two arrays may take given, so
+    /// the bound is tested at its edge without a file of its size.
+    ///
+    /// # Errors
+    ///
+    /// As [`Forces::read`], `max` in place of the viewer's bound.
+    pub fn read_within(
+        src: Src<'_>,
+        label: &Path,
+        scene: &Scene,
+        frames: usize,
+        max: u64,
+    ) -> Result<Forces, TurnsError> {
+        let list = scene
+            .tendons
+            .as_ref()
+            .map_or(&[][..], |t| t.forces.as_slice());
+        let want: Vec<String> = list.iter().map(|f| f.name.clone()).collect();
+        let kinds: Vec<&str> = list.iter().map(|f| f.law.kind()).collect();
+        let mut cols = kinded_read(src, label, frames, max, &want, Some(&kinds), &FORCE_PAIR)?;
+        let length = cols.cols.pop().unwrap_or_default();
+        let force = cols.cols.pop().unwrap_or_default();
+        Ok(Forces {
+            frames,
+            names: cols.names,
+            force,
+            length,
+        })
+    }
+
+    /// The numbers one frame takes in an answer (a force and a length a
+    /// force law).
+    #[must_use]
+    pub fn per_frame(&self) -> usize {
+        2 * self.names.len()
+    }
+
+    /// `/api/turns?forces=1`'s `forces` for frames `start .. start + count`
+    /// (clamped to the run): `[{name, force, length}]`, `force` and `length`
+    /// a value a frame (null for one not finite, which the solver does not
+    /// write).
+    #[must_use]
+    pub fn json(&self, start: usize, count: usize) -> Json {
+        pair_json(
+            &self.names,
+            self.frames,
+            &[("force", &self.force), ("length", &self.length)],
+            start,
+            count,
+        )
+    }
 }
 
 #[cfg(test)]

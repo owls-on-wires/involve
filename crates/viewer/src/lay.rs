@@ -1648,3 +1648,178 @@ pub fn laws_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyI
         .collect();
     Ok(vec![("laws".to_string(), Json::Array(items))])
 }
+
+/// Each force law's colour (rung AD.6, 1.20.0, `/api/nodes?forces=1&looks=1`),
+/// by its kind, in `involve_scene::tendons::FORCE_KINDS`' order: the scene
+/// format gives a force law no `color` (its fields are the law's alone), so
+/// the server sets one a kind here, the one place, as [`crate::app::KIND_COLOURS`]
+/// sets the bodies' kinds' and the app reads them from the answer.  A
+/// magnet red (a pull), a damper violet, a bumper a rubber's brown; each
+/// apart from the kinds' body colours and readable on both themes.
+pub const FORCE_COLOURS: [(&str, &str); 3] = [
+    ("magnet", "#d0453a"),
+    ("damper", "#8a6fc8"),
+    ("bumper", "#a8643a"),
+];
+
+/// Each bumper's free length at the lay (m), a value a force law in
+/// `tendons.forces` order (`None` for a magnet and a damper, which have no
+/// length of their own): the solver's own (`Solver::new` lays each bumper's
+/// `l0` from its `preload` or its `rest_length`, refusing one laid
+/// compressed without a preload), or `None` throughout where the tendon
+/// model refuses the scene or its lay fails (rung AD.6, the pass line's
+/// "null where the model refuses the scene": a bumper the lay refuses is
+/// most often refused for its rest length, so the scene's number is not a
+/// length at the lay).  The lay is paid only for a scene with a bumper.
+fn force_rest_lengths(
+    sc: &Scene,
+    list: &[involve_scene::tendons::TendonForce],
+) -> Vec<Option<f64>> {
+    use involve_scene::tendons::ForceLaw;
+    use involve_tendon::model::PairLaw;
+    let none = vec![None; list.len()];
+    if !list
+        .iter()
+        .any(|f| matches!(f.law, ForceLaw::Bumper { .. }))
+    {
+        return none;
+    }
+    let Some(sol) = involve_tendon::Model::new(sc, None)
+        .ok()
+        .and_then(|md| involve_tendon::Solver::new(md).ok())
+    else {
+        return none;
+    };
+    let forces = &sol.model.forces;
+    if forces.len() != list.len() || forces.iter().zip(list).any(|(m, f)| m.name != f.name) {
+        return none;
+    }
+    forces
+        .iter()
+        .map(|m| match m.law {
+            PairLaw::Bumper { l0, .. } => Some(l0),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `/api/nodes`' `forces` (rung AD.6, 1.20.0, goal-v1.20.0's item 5, its
+/// server half; `ui/PROTOCOL.md` has the fields): every force law of the
+/// scene's `tendons.forces` in its order (`[]` for a scene with none, as
+/// `springs` answers), each with its `name`, its `kind` (one of
+/// `involve_scene::tendons::FORCE_KINDS`), its two ends as the scene writes
+/// them (`body_a`, `body_a_index`, `point_a`, `body_b`, `body_b_index`,
+/// `point_b`; `body_b` null: the world, its point then the world's), and its
+/// kind's own fields under the scene format's names: a magnet's `F0`, `g0`
+/// and `table` (the closed form's two numbers with `table` null, or `F0`
+/// and `g0` null and `table` its `[gap, force]` rows), a damper's
+/// `damping`, a bumper's `stiffness`, `damping` and `rest_length`, its free
+/// length at the lay (`force_rest_lengths`: the solver's, null where the
+/// model refuses the scene).  `looks` (`&looks=1`) adds, last, its `color`
+/// ([`FORCE_COLOURS`], its kind's).  What the app draws a magnet's two
+/// faces, a damper's dashpot and a bumper's pad from, between the two
+/// points, and names each with.
+///
+/// # Errors
+///
+/// The answer would hold more than `cap` values (its leaves, counted on the
+/// answer as built, before the lay, which a refused answer never pays): a
+/// magnet's table is the one part not of a fixed size, and a loose scene
+/// file's size is not bounded.
+pub fn forces_json(
+    sc: &Scene,
+    cap: usize,
+    looks: bool,
+) -> Result<Vec<(String, Json)>, TooManyItems> {
+    use involve_scene::tendons::{ForceLaw, MagnetLaw};
+    let list = sc.tendons.as_ref().map_or(&[][..], |t| t.forces.as_slice());
+    let body_index = |name: &str| {
+        sc.bodies
+            .iter()
+            .position(|b| b.name == name)
+            .map_or(Json::Null, |i| Json::Int(i64::try_from(i).unwrap_or(-1)))
+    };
+    let colour = |kind: &str| {
+        FORCE_COLOURS
+            .iter()
+            .find(|(k, _)| *k == kind)
+            .map_or(Json::Null, |(_, c)| Json::Str((*c).to_string()))
+    };
+    // each law with a bumper's rest length left null until the count is known
+    let mut items: Vec<Vec<(String, Json)>> = list
+        .iter()
+        .map(|f| {
+            let mut o = vec![
+                ("name".to_string(), Json::Str(f.name.clone())),
+                ("kind".into(), Json::Str(f.law.kind().into())),
+                ("body_a".into(), Json::Str(f.body_a.clone())),
+                ("body_a_index".into(), body_index(&f.body_a)),
+                ("point_a".into(), vec3(f.point_a)),
+                (
+                    "body_b".into(),
+                    f.body_b.clone().map_or(Json::Null, Json::Str),
+                ),
+                (
+                    "body_b_index".into(),
+                    f.body_b.as_deref().map_or(Json::Null, body_index),
+                ),
+                ("point_b".into(), vec3(f.point_b)),
+            ];
+            match &f.law {
+                ForceLaw::Magnet(MagnetLaw::Closed { f0, g0 }) => o.extend([
+                    ("F0".into(), Json::Float(*f0)),
+                    ("g0".into(), Json::Float(*g0)),
+                    ("table".into(), Json::Null),
+                ]),
+                ForceLaw::Magnet(MagnetLaw::Table(rows)) => o.extend([
+                    ("F0".into(), Json::Null),
+                    ("g0".into(), Json::Null),
+                    (
+                        "table".into(),
+                        Json::Array(
+                            rows.iter()
+                                .map(|r| Json::Array(r.iter().map(|&x| Json::Float(x)).collect()))
+                                .collect(),
+                        ),
+                    ),
+                ]),
+                ForceLaw::Damper { damping } => o.push(("damping".into(), Json::Float(*damping))),
+                ForceLaw::Bumper {
+                    stiffness, damping, ..
+                } => o.extend([
+                    ("stiffness".into(), Json::Float(*stiffness)),
+                    ("damping".into(), Json::Float(*damping)),
+                    ("rest_length".into(), Json::Null),
+                ]),
+            }
+            if looks {
+                o.push(("color".into(), colour(f.law.kind())));
+            }
+            o
+        })
+        .collect();
+    let held: usize = items
+        .iter()
+        .flat_map(|o| o.iter().map(|(_, v)| values(v)))
+        .sum();
+    if held > cap {
+        return Err(TooManyItems {
+            items: items.len(),
+            values: held,
+            cap,
+        });
+    }
+    for (o, l0) in items.iter_mut().zip(force_rest_lengths(sc, list)) {
+        if let Some(l0) = l0 {
+            for (k, v) in o.iter_mut() {
+                if k == "rest_length" {
+                    *v = Json::Float(l0);
+                }
+            }
+        }
+    }
+    Ok(vec![(
+        "forces".to_string(),
+        Json::Array(items.into_iter().map(Json::Object).collect()),
+    )])
+}

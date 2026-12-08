@@ -25,7 +25,10 @@
 //!                                        (rung X.6); &contacts=1 the contacts, their
 //!                                        guides and mu (rung Y.7); &laws=1 the laws,
 //!                                        a's axis, the profile as drawn and the
-//!                                        follower's point (rung Z.6)
+//!                                        follower's point (rung Z.6); &forces=1
+//!                                        the force laws, their ends and law
+//!                                        parameters, with &looks=1 their colours
+//!                                        (rung AD.6)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
 //!                                        from tendon.npz (rung N.3); &joints=1 adds each
 //!                                        joint's drive and each stop's force (rung N.6);
@@ -43,7 +46,8 @@
 //!                                        &reactions=1 each body's joint reaction,
 //!                                        force and moment (AA.6); &coords=1 each
 //!                                        body of more than one coordinate's q and v
-//!                                        (AC.8)
+//!                                        (AC.8); &forces=1 each force law's force
+//!                                        and length (AD.6)
 //! GET /api/status                        the server's bounds and load (rung V.5)
 //! GET /                                  the web app (compiled in), if built
 //! ```
@@ -92,8 +96,8 @@ use crate::paths::{Refused, check, relpath, text};
 use crate::py::{pydantic_int, str_repr};
 use crate::traj::{TrajectoryError, TrajectoryView};
 use crate::turns::{
-    Contacts, Coords, Couplings, JointSprings, Joints, Laws, Pins, Rates, Reactions, Runners,
-    Screws, Springs, TENDON, Turns, TurnsError, Twists,
+    Contacts, Coords, Couplings, Forces, JointSprings, Joints, Laws, Pins, Rates, Reactions,
+    Runners, Screws, Springs, TENDON, Turns, TurnsError, Twists,
 };
 
 /// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
@@ -125,8 +129,8 @@ const ALWAYS_LISTED: usize = 5;
 /// `/api/nodes`' integer parameters and their defaults, in the order its
 /// handler reads them by index (rung X.6 named the list, its ninth and
 /// tenth the screws' and joint springs'; rung Y.7 the contacts'; rung
-/// Z.6 its last, the laws').
-const NODES_PARAMS: [(&str, Option<i64>); 10] = [
+/// Z.6 the laws'; rung AD.6 its last, the force laws').
+const NODES_PARAMS: [(&str, Option<i64>); 11] = [
     ("bends", Some(0)),
     ("springs", Some(0)),
     ("looks", Some(0)),
@@ -137,13 +141,14 @@ const NODES_PARAMS: [(&str, Option<i64>); 10] = [
     ("joint_springs", Some(0)),
     ("contacts", Some(0)),
     ("laws", Some(0)),
+    ("forces", Some(0)),
 ];
 
 /// `/api/turns`' integer parameters and their defaults, in the order its
 /// handler reads them by index (rung X.6 named the list; rung Y.7 the
-/// contacts'; rung Z.6 the laws'; rung AA.6 the reactions'; rung AC.8 its
-/// last, the coordinates').
-const TURNS_PARAMS: [(&str, Option<i64>); 15] = [
+/// contacts'; rung Z.6 the laws'; rung AA.6 the reactions'; rung AC.8 the
+/// coordinates'; rung AD.6 its last, the force laws').
+const TURNS_PARAMS: [(&str, Option<i64>); 16] = [
     ("start", Some(0)),
     ("count", None),
     ("joints", Some(0)),
@@ -159,6 +164,7 @@ const TURNS_PARAMS: [(&str, Option<i64>); 15] = [
     ("laws", Some(0)),
     ("reactions", Some(0)),
     ("coords", Some(0)),
+    ("forces", Some(0)),
 ];
 
 /// The screw's kind (rung X.6): the first [`KIND_COLOURS`] entry the
@@ -373,8 +379,11 @@ struct Solved {
     /// moment (after `laws`, so after `runners`).
     reactions: bool,
     /// `&coords=1` (rung AC.8): each body of more than one coordinate's `q`
-    /// and `v` (after `reactions`, so after every field asked).
+    /// and `v` (after `reactions`).
     coords: bool,
+    /// `&forces=1` (rung AD.6): each force law's force and length (after
+    /// `coords`, so after every field asked).
+    forces: bool,
 }
 
 /// What `/api/nodes` adds after the scene's items, each a last field
@@ -400,6 +409,9 @@ struct Ties {
     contacts: bool,
     /// `&laws=1` (rung Z.6): the laws, after `contacts`.
     laws: bool,
+    /// `&forces=1` (rung AD.6): the force laws, after `laws` (with
+    /// `&looks=1` each one's colour).
+    forces: bool,
 }
 
 /// The scene's items an answer adds after its cords' own, each a last
@@ -429,6 +441,8 @@ struct Later {
     reactions: Option<Arc<Reactions>>,
     /// Rung AC.8's coordinates of the bodies of more than one.
     coords: Option<Arc<Coords>>,
+    /// Rung AD.6's force laws.
+    forces: Option<Arc<Forces>>,
 }
 
 impl Later {
@@ -440,13 +454,15 @@ impl Later {
             + self.laws.as_ref().map_or(0, |l| l.per_frame())
             + self.reactions.as_ref().map_or(0, |r| r.per_frame())
             + self.coords.as_ref().map_or(0, |c| c.per_frame())
+            + self.forces.as_ref().map_or(0, |f| f.per_frame())
     }
 
     /// Their fields for frames `start .. start + count`, in order: rung
     /// X.6's screws' series, then the joint springs' (neither for a run
     /// with none), then rung Y.7's contacts', rung Z.6's laws', rung
-    /// AA.6's reactions' and rung AC.8's coordinates' (each `[]` for a run
-    /// with none, as the springs' answer), each the last field when asked.
+    /// AA.6's reactions', rung AC.8's coordinates' and rung AD.6's force
+    /// laws' (each `[]` for a run with none, as the springs' answer), each
+    /// the last field when asked.
     fn fields(&self, start: usize, count: usize) -> Vec<(String, Json)> {
         let mut out = Vec::new();
         if let Some(sw) = &self.screws {
@@ -466,6 +482,9 @@ impl Later {
         }
         if let Some(co) = &self.coords {
             out.push(("coords".into(), co.json(start, count)));
+        }
+        if let Some(fo) = &self.forces {
+            out.push(("forces".into(), fo.json(start, count)));
         }
         out
     }
@@ -492,6 +511,7 @@ pub struct App {
     laws: Mutex<Lru<FileKey, Arc<Laws>>>,
     reactions: Mutex<Lru<FileKey, Arc<Reactions>>>,
     coords: Mutex<Lru<FileKey, Arc<Coords>>>,
+    forces: Mutex<Lru<FileKey, Arc<Forces>>>,
     scenes: Mutex<Lru<FileKey, Arc<Scene>>>,
     containers: Mutex<Lru<FileKey, Arc<Container>>>,
     meshes: MeshCache,
@@ -796,6 +816,10 @@ impl App {
                 items: Vec::new(),
                 cap: VIEWS_KEPT,
             }),
+            forces: Mutex::new(Lru {
+                items: Vec::new(),
+                cap: VIEWS_KEPT,
+            }),
             scenes: Mutex::new(Lru {
                 items: Vec::new(),
                 cap: SCENES_KEPT,
@@ -888,6 +912,7 @@ impl App {
                         joint_springs: on(7),
                         contacts: on(8),
                         laws: on(9),
+                        forces: on(10),
                     },
                 )
             }),
@@ -914,6 +939,7 @@ impl App {
                             laws: on(12),
                             reactions: on(13),
                             coords: on(14),
+                            forces: on(15),
                         },
                     },
                 )
@@ -2038,6 +2064,17 @@ impl App {
     /// a ratchet's sawtooth from; `[]` for a scene with none; bounded as the
     /// springs are, the profile's points reckoned before any is laid;
     /// without it the answer is byte for byte what it was.
+    ///
+    /// `forces` (rung AD.6, 1.20.0, `&forces=1`, read as `springs` is) adds
+    /// a last field `forces` (after `laws` when both are asked): each force
+    /// law's name, kind, ends (bodies by name and index, points in their
+    /// frames) and its kind's law parameters (a magnet's `F0` and `g0` or
+    /// its `table`, a damper's `damping`, a bumper's `stiffness`, `damping`
+    /// and `rest_length` at the lay, null where the model refuses the
+    /// scene), with `looks` each one's colour ([`crate::lay::forces_json`]),
+    /// what the app draws a magnet's faces, a dashpot or a pad from; `[]`
+    /// for a scene with none; bounded as the springs are; without it the
+    /// answer is byte for byte what it was.
     fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items, ties: Ties) -> R<Reply> {
         let Items { springs, twists } = items;
         let Ties {
@@ -2045,8 +2082,7 @@ impl App {
             pins,
             screws,
             joint_springs,
-            contacts,
-            laws,
+            ..
         } = ties;
         let Some(sc) = self.scene_of(r)? else {
             return Err(Stop(Reply::detail(
@@ -2132,7 +2168,7 @@ impl App {
             o.extend(Self::joints_fields(r, &sc, screws, joint_springs)?);
         }
         if let Json::Object(o) = &mut j {
-            o.extend(Self::touching_fields(r, &sc, contacts, laws)?);
+            o.extend(Self::touching_fields(r, &sc, ties, looks)?);
         }
         Ok(Reply::json(200, &j))
     }
@@ -2228,24 +2264,27 @@ impl App {
     /// the file), 2 n values a body a frame counted in the frames' values;
     /// `[]` for a run with none; without it the answer is what it was, byte
     /// for byte.
+    ///
+    /// `forces` (rung AD.6, 1.20.0, `&forces=1`) adds a last field `forces`
+    /// (after `coords` when both are asked, so after every series asked):
+    /// each force law's force and length a frame ([`Forces`], matched by
+    /// `meta.forces`' names and kinds, a mismatch refused naming the file),
+    /// two values a force law a frame counted in the frames' values; `[]`
+    /// for a run with none; without it the answer is what it was, byte for
+    /// byte.
     fn turns(&self, r: &Run, start: usize, count: Option<usize>, with: Joined) -> R<Reply> {
         let Joined {
             joints,
             rates,
             items: Items { springs, twists },
-            solved:
-                Solved {
-                    runners,
-                    couplings,
-                    pins,
-                    screws,
-                    joint_springs,
-                    contacts,
-                    laws,
-                    reactions,
-                    coords,
-                },
+            solved,
         } = with;
+        let Solved {
+            runners,
+            couplings,
+            pins,
+            ..
+        } = solved;
         let v = self.view_of(r)?;
         let frames = v.len();
         if start >= frames {
@@ -2288,12 +2327,7 @@ impl App {
         let pi = self.tendon_if(pins, r, &self.pins, |src, label| {
             Pins::read(src, label, &sc, frames)
         })?;
-        let later = self.later_series(
-            r,
-            &sc,
-            frames,
-            [screws, joint_springs, contacts, laws, reactions, coords],
-        )?;
+        let later = self.later_series(r, &sc, frames, solved)?;
         on_time(&r.id)?;
         let per = t.per_frame()
             + j.as_ref().map_or(0, |j| j.per_frame())
@@ -2345,9 +2379,20 @@ impl App {
     /// screws', the joint springs', the contacts', the laws', the
     /// reactions'): rung Y.7 moved rung X.6's two here beside its own, the
     /// turns' handler having grown past a page; rung Z.6 added the laws',
-    /// rung AA.6 the reactions', rung AC.8 the coordinates'.
-    fn later_series(&self, r: &Run, sc: &Scene, frames: usize, on: [bool; 6]) -> R<Later> {
-        let [screws, joint_springs, contacts, laws, reactions, coords] = on;
+    /// rung AA.6 the reactions', rung AC.8 the coordinates', rung AD.6 the
+    /// force laws' (rung AD.6 passes the parameters as asked, `solved`, the
+    /// turns' handler having grown past a page again).
+    fn later_series(&self, r: &Run, sc: &Scene, frames: usize, solved: Solved) -> R<Later> {
+        let Solved {
+            screws,
+            joint_springs,
+            contacts,
+            laws,
+            reactions,
+            coords,
+            forces,
+            ..
+        } = solved;
         Ok(Later {
             screws: self.tendon_if(screws, r, &self.screws, |src, label| {
                 Screws::read(src, label, sc, frames)
@@ -2370,15 +2415,25 @@ impl App {
             coords: self.tendon_if(coords, r, &self.coords, |src, label| {
                 Coords::read(src, label, sc, frames)
             })?,
+            forces: self.tendon_if(forces, r, &self.forces, |src, label| {
+                Forces::read(src, label, sc, frames)
+            })?,
         })
     }
 
     /// `/api/nodes`' last fields, each when asked: rung Y.7's contacts,
-    /// then rung Z.6's laws (each `[]` for a scene with none), each bounded
-    /// as the springs are ([`TURNS_VALUES_MAX`] values an answer) and
-    /// refused past it naming its parameter; rung Z.6 moved the contacts'
-    /// here beside its own, the nodes' handler having grown past a page.
-    fn touching_fields(r: &Run, sc: &Scene, contacts: bool, laws: bool) -> R<Vec<(String, Json)>> {
+    /// then rung Z.6's laws, then rung AD.6's force laws (with `looks` each
+    /// one's colour; each `[]` for a scene with none), each bounded as the
+    /// springs are ([`TURNS_VALUES_MAX`] values an answer) and refused past
+    /// it naming its parameter; rung Z.6 moved the contacts' here beside its
+    /// own, the nodes' handler having grown past a page.
+    fn touching_fields(r: &Run, sc: &Scene, ties: Ties, looks: bool) -> R<Vec<(String, Json)>> {
+        let Ties {
+            contacts,
+            laws,
+            forces,
+            ..
+        } = ties;
         let mut out = Vec::new();
         if contacts {
             on_time(&r.id)?;
@@ -2411,6 +2466,24 @@ impl App {
                     ),
                 ))
             })?);
+        }
+        if forces {
+            // a bumper's rest length is a solver's lay (Solver::new): the
+            // answer's time is checked before it
+            on_time(&r.id)?;
+            // bounded as the springs are (TURNS_VALUES_MAX values an answer)
+            out.extend(
+                crate::lay::forces_json(sc, TURNS_VALUES_MAX, looks).map_err(|e| {
+                    Stop(Reply::detail(
+                        422,
+                        format!(
+                            "{}: forces: its {} force laws take {} values to answer, more than \
+                             the viewer's {} (ask without forces)",
+                            r.id, e.items, e.values, e.cap
+                        ),
+                    ))
+                })?,
+            );
         }
         Ok(out)
     }
