@@ -3267,7 +3267,12 @@ each quantity means.
   `motor_torque`. The second frame is the first solved one.
 - `q`, `v`: each moving joint's coordinate (m on a slide, rad on a
   hinge, relative to its parent) and its rate (m/s, rad/s), in
-  `meta.dofs`' order (the moving bodies in the scene's order).
+  `meta.dofs`' order (the moving bodies in the scene's order). A joint
+  of more than one coordinate (since 1.19.0) has its n adjacent, in its
+  joint's order, named by `meta.coords` (`body:coordinate`, written only
+  on such a run): a ball's `q` is the rotation vector of its own turn,
+  at most pi, and its `v` its angular velocity relative to its parent,
+  both in its parent's frame (see "Bodies and their joints").
 - `drive` (N or N m): see "Drives".
 - `tension` (N), `length` (m), `rest` (m): each segment's tension, its
   length (spans and arcs) and its rest length, named `cable:k`.
@@ -3353,6 +3358,8 @@ the run's peak is not in this release).
 Proved by: `the_smoke_runs_are_the_references_bits`,
 `the_model_pages_statements_hold_on_small_scenes`,
 `a_spring_adds_its_force_and_length_and_nothing_else_does`,
+`a_body_of_several_coordinates_names_each_column_and_nothing_else_does`,
+`a_run_of_each_joint_kind_writes_its_coordinates_against_its_poses`,
 `checked_runs_are_the_unchecked_bytes`,
 `a_run_repeats_to_the_byte` (full tier);
 the joints' reactions (rungs AA.1 to AA.8, 1.17.0):
