@@ -257,6 +257,18 @@ a pin radius) takes its normal force from these arrays, a step late:
 
 See `docs/model.md`, "Friction at a joint".
 
+A run whose scene has a force law (a `tendons.forces[]` entry: a
+magnet, a damper or a bumper) adds two arrays after every one above. A
+run without one writes neither (nor `meta.forces`).
+
+| Array | Shape | What it is |
+|---|---|---|
+| `force_law` | F x force laws | each force law's force along the line between its two points (N), with the springs' sign: positive pulls the two points together. A magnet's is its pull at the gap, never negative; a damper's is c times the rate its length changes over the step, positive while it lengthens; a bumper's is 0 while it is open (its length at or past its free length) and its push, negative, while it is closed: k (L - L0) + c dL/dt, held at 0 where that would pull (a bumper never pulls). At frame 0 no rate: a damper's is 0 and a bumper's is its preload's push |
+| `force_length` | F x force laws | each force law's length, the distance between its two points (m): a magnet's gap |
+
+`meta.forces` names the force laws' columns, each its `name`, in the
+scene's order.
+
 `meta` also holds `step` (s), `tendon` (the file's version, 1) and
 `scene`, then, in a run with a spring, `springs`, in a run with a
 twisted segment, `twists`, in a run with a runner, `runners`, in a run
@@ -265,7 +277,7 @@ with a slot, `slots`, in a run with a screw, `screws`, in a run with
 a joint spring, `joint_springs`, in a run with a contact,
 `contacts`, in a run with a law, `laws`, and in a run with a chain or
 a pin, `reaction_omits` (where it has an element listed there) and
-`reactions`.
+`reactions`, and in a run with a force law, `forces`.
 
 The viewer shows the quantities some of these arrays hold, over the
 run: a cord's tension, a moving body's coordinate and speed, a drive, a

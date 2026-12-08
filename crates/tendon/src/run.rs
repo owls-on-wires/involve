@@ -77,6 +77,10 @@ pub struct Run {
     /// owner's ruling 5 (a)), so such a run holds and writes what it did
     /// before.
     pub joint_reactions: Vec<JointReactionFrame>,
+    /// The force laws at every frame (rung AD.4, 1.20.0; [`force_frame`]),
+    /// one a frame beside `frames`; empty for a run whose model has no
+    /// force law, so such a run holds and writes what it did before.
+    pub forces: Vec<ForceFrame>,
     /// The steps whose couplings' loss [`LossBook`] booked at the step's
     /// end force over the whole step's move, the solver having halved or
     /// split the step into parts (rung U.5: summary.md says how many, only
@@ -741,6 +745,39 @@ pub fn joint_reaction_frame(sol: &Solver) -> JointReactionFrame {
     }
 }
 
+/// One frame's force laws (rung AD.4, 1.20.0; goal-v1.20.0's item 4, the
+/// columns the ladder's `bumper_settle` reads pulled forward): each one's
+/// force P along the line between its two points (N, the spring's sign:
+/// positive a pull, a magnet's; a bumper's push negative) and that line's
+/// length L (m, a magnet's gap), the model's order (`meta.forces`).
+/// tendon.npz's `force_law` and `force_length`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ForceFrame {
+    /// Each force law's force (N).
+    pub force: Vec<f64>,
+    /// Each force law's length (m).
+    pub length: Vec<f64>,
+}
+
+/// The force laws at the solver's last evaluation (rung AD.4; the one its
+/// `tstate` reads, so a frame's force and its tensions are one state; rung
+/// AD.3's `Eval::forces`).  At the lay a damper has no rate, so its force
+/// is 0, and a bumper's is its preload's push.
+#[must_use]
+pub fn force_frame(sol: &Solver) -> ForceFrame {
+    ForceFrame {
+        force: sol.last.forces.iter().map(|f| f.p).collect(),
+        length: sol.last.forces.iter().map(|f| f.len).collect(),
+    }
+}
+
+/// Whether the model has a force law (rung AD.4): their arrays and meta
+/// key are written only then.
+#[must_use]
+pub fn has_force(sol: &Solver) -> bool {
+    !sol.model.forces.is_empty()
+}
+
 /// Whether the model has a law (rung Z.3): its arrays and meta key are
 /// written only then.
 #[must_use]
@@ -998,6 +1035,7 @@ struct Extra {
     contacts: Vec<ContactFrame>,
     laws: Vec<LawFrame>,
     joint_reactions: Vec<JointReactionFrame>,
+    forces: Vec<ForceFrame>,
     book: LossBook,
 }
 
@@ -1020,6 +1058,7 @@ impl Extra {
             contacts: Vec::with_capacity(cap(has_contact(sol))),
             laws: Vec::with_capacity(cap(has_law(sol))),
             joint_reactions: Vec::with_capacity(cap(sol.model.reacting())),
+            forces: Vec::with_capacity(cap(has_force(sol))),
             book: LossBook::new(sol),
         }
     }
@@ -1059,6 +1098,10 @@ impl Extra {
         // the joints' reactions (rung AA.3), asked as `has_loop` is
         if sol.model.reacting() {
             self.joint_reactions.push(joint_reaction_frame(sol));
+        }
+        // the force laws (rung AD.4), asked as `has_loop` is
+        if has_force(sol) {
+            self.forces.push(force_frame(sol));
         }
     }
 }
@@ -1219,6 +1262,7 @@ impl Prepared {
             contacts: extra.contacts,
             laws: extra.laws,
             joint_reactions: extra.joint_reactions,
+            forces: extra.forces,
             loss_split: extra.book.split,
             traj,
             traj_meta,
@@ -1402,7 +1446,27 @@ pub fn tendon_meta(sol: &Solver) -> Json {
     meta.extend(pins_meta(sol));
     meta.extend(joints_meta(sol));
     meta.extend(reactions_meta(sol));
+    meta.extend(forces_meta(sol));
     Json::Object(meta)
+}
+
+/// tendon.npz's meta key of the force laws (rung AD.4, 1.20.0): `forces`,
+/// the names of `force_law`'s and `force_length`'s columns, each its scene
+/// `name`, the meta's last key and only on a run with one, so every other
+/// run's meta is as it was.
+fn forces_meta(sol: &Solver) -> Option<(String, Json)> {
+    has_force(sol).then(|| {
+        (
+            "forces".to_string(),
+            Json::Array(
+                sol.model
+                    .forces
+                    .iter()
+                    .map(|f| Json::Str(f.name.clone()))
+                    .collect(),
+            ),
+        )
+    })
 }
 
 /// `meta.coords` (rung AC.7): each coordinate's name, `body:coordinate`, the coordinate's

@@ -42,6 +42,10 @@
 //! (a)) writes [`JOINT_REACTION_FIELDS`], `reaction_force` and
 //! `reaction_moment` (F x bodies x 3, every body named by the meta's
 //! `reactions`); a run with neither writes none (no golden run has either).
+//! After those (rung AD.4, 1.20.0), a run with a force law writes
+//! [`FORCE_FIELDS`], `force_law` and `force_length` (F x force laws, named
+//! by the meta's last key, `forces`); a run without one writes neither (no
+//! golden run has a force law).
 
 use std::io::{Seek, Write};
 use std::path::Path;
@@ -196,6 +200,16 @@ pub const LAW_FRICTION_FIELDS: [&str; 1] = ["law_friction"];
 /// each its name; at frame 0 the statics at the scene's pose).
 pub const JOINT_REACTION_FIELDS: [&str; 2] = ["reaction_force", "reaction_moment"];
 
+/// The force laws' arrays (rung AD.4, 1.20.0; goal-v1.20.0's item 4's
+/// columns, pulled forward for the ladder's `bumper_settle`), after every
+/// array above, the joints' reactions included, written only when the run
+/// has a force law (`tendons.forces[]`): each one's force P (N, positive a
+/// pull: a magnet's; a damper's positive while it lengthens; a bumper's
+/// push negative, never positive) and its length L (m, the distance between
+/// its two points, a magnet's gap), F x force laws, the scene's order
+/// (`meta.forces`, each its `name`; `involve_tendon::run::force_frame`).
+pub const FORCE_FIELDS: [&str; 2] = ["force_law", "force_length"];
+
 /// Whether a run writes [`LAW_FRICTION_FIELDS`] (rung Z.5): one of its
 /// laws has friction.
 #[must_use]
@@ -279,6 +293,12 @@ fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Re
         add_blocks(z, JOINT_REACTION_FIELDS[1], &run.joint_reactions, 3, |f| {
             &f.moment
         })?;
+    }
+    // the force laws (rung AD.4) after them, only where the run has one (`Run::forces`): every
+    // other run's bytes hold
+    if !run.forces.is_empty() {
+        add_rows(z, FORCE_FIELDS[0], &run.forces, |f| &f.force)?;
+        add_rows(z, FORCE_FIELDS[1], &run.forces, |f| &f.length)?;
     }
     Ok(())
 }
