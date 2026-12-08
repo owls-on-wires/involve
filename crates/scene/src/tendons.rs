@@ -1768,7 +1768,8 @@ fn joint_damping(o: &Obj, body: &str, kind: Option<Kind>) -> Result<Option<f64>,
 /// `safety_factor` below 1, an unlisted field of the pin, a pin on a body
 /// with no joint (`fixed` or `free`) or on a screw (the design check reads
 /// a hinge's radial or a slide's normal reaction), a `pin_radius` on a body
-/// that is not a hinge, and the two radii given unequal (one pin).  The
+/// that is not a hinge, a ball, a cylindrical or a universal (rung AC.6),
+/// and the two radii given unequal (one pin).  The
 /// sizes are rule 3's (`validate.rs`: `RADIUS`, `BREAK_LOAD`, `SAFETY_FACTOR`).
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
@@ -1789,12 +1790,18 @@ fn joint_pin(
     };
     let pin_radius = o.f64_strict("pin_radius")?;
     if let Some(r) = pin_radius {
-        if !matches!(kind, Some(Kind::Hinge | Kind::Driven)) {
+        // a ball's, a cylindrical's and a universal's too since rung AC.6 (1.19.0's friction
+        // on these joints): its ball's or its shaft's radius, its friction's moment arm
+        if !matches!(
+            kind,
+            Some(Kind::Hinge | Kind::Driven | Kind::Ball | Kind::Cylindrical | Kind::Universal)
+        ) {
             return Err(SceneError::new(
                 &o.at("pin_radius"),
                 format!("{r} on body {body}, a {kind_name} body"),
-                "no pin_radius: a hinge's (the body's `kind` \"hinge\" or \"driven\"), the \
-                 radius its friction acts at against the pin's radial load",
+                "no pin_radius: a hinge's (the body's `kind` \"hinge\" or \"driven\"), or a \
+                 ball's, a cylindrical's or a universal's, the radius its friction acts at \
+                 against the pin's radial load",
             ));
         }
         positive_radius(&o.at("pin_radius"), r, "a pin radius > 0 (m)")?;

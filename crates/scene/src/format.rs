@@ -290,8 +290,14 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          (below), what the design check holds the joint's load to.  A scene with either is \
          written as version 13.  The tendon mode refuses a `mu` beside a pin radius by name \
          (a joint in a chain, or a hinge on the world) until the step reads the joint's \
-         reaction.  A ball's entry gives its `damping` alone (rung AC.4, 1.19.0): its turn's \
-         viscous damping against its parent; its friction is refused by the tendon mode.",
+         reaction.  A ball's entry gives its `damping` (rung AC.4, 1.19.0): its turn's \
+         viscous damping against its parent.  Since rung AC.6 the joints of more than one \
+         coordinate have friction, a row on each coordinate, its normal force the joint's \
+         reaction: a ball's `mu` with its `pin_radius` and a `drag`; a cylindrical's `mu` (its \
+         travel's row, a slide's) with a `pin_radius` or a `radius` for its turn's (a \
+         hinge's); a universal's `mu` with a `pin_radius` or a `radius`, and a `drag`, on each \
+         axis.  The tendon mode refuses by name a ball's `radius`, a cylindrical's `drag`, a \
+         `mu` without the radius it acts at, and any friction on a free body.",
     ),
     (
         "tendons.joints[].pin",
@@ -1957,8 +1963,10 @@ pub const FIELDS: &[Field] = &[
         D("null (the `pin`'s `radius`, else none)"),
         &["RADIUS"],
         "A hinge's pin radius, > 0: its friction torque against the pin's radial load is `mu` \
-         times it times that load, beside the thrust bearing's (`radius`).  Refused on a \
-         body that is not a hinge.",
+         times it times that load, beside the thrust bearing's (`radius`).  Since rung AC.6 \
+         (1.19.0) also a ball's (its ball's radius: each of its three rows `mu` times it times \
+         its whole reaction force), a cylindrical joint's (its shaft's, on its turn's row) and \
+         a universal's (on each axis's row).  Refused on any other body.",
     ),
     f(
         "tendons.joints[].pin",
