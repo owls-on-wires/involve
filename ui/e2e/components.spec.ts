@@ -74,6 +74,13 @@
 // is (its line not drawn, not picked).  On the ladder's belt_slip
 // (tests/ladders/belt_slip/scene.json), run.
 //
+// Rung AC.9 (1.19.0): a joint of more than one coordinate's mark is
+// carried by its body's row, as a screw's pitch line is (components.ts
+// jointRows, jointMarkShown): the body's box shows and hides it, its title
+// says what the joint is and how it is drawn, and a click on the mark
+// chooses the body.  On the ladder's gimbal (a universal: its cross) and
+// conical pendulum (a ball: its socket), run.
+//
 // The root holds the spring fixture (fixtures/spring.json: two springs) as
 // a scene alone and run, and the shipped faults example run (cords, no
 // spring: its Springs section counts 0), and the colour fixture run
@@ -115,7 +122,7 @@ test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "", train: "", fourbar: "", slot: "", lift: "", lid: "", latch: "", ratchet: "", belt: "" };
+const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "", train: "", fourbar: "", slot: "", lift: "", lid: "", latch: "", ratchet: "", belt: "", gimbal: "", conical: "" };
 /** Rung Y.8: the latch run's frames, as the server lists them. */
 let latchFrames = 0;
 
@@ -123,7 +130,7 @@ test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-components-"));
-  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve", "train", "fourbar", "slot", "lift", "lid", "latch", "ratchet", "belt"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve", "train", "fourbar", "slot", "lift", "lid", "latch", "ratchet", "belt", "gimbal", "conical"]) fs.mkdirSync(path.join(tmp, d));
   // rung X.7: the lead screw and the lid, run (--no-check: no mesh);
   // rung Y.8: and the latch (--no-check: its bodies carry no mesh)
   for (const [d, from] of [
@@ -134,6 +141,9 @@ test.beforeAll(async () => {
     ["ratchet", RATCHET],
     // rung AB.7: and the belts (--no-check: no mesh)
     ["belt", BELT],
+    // rung AC.9: and the gimbal and the conical pendulum (--no-check: no mesh)
+    ["gimbal", path.join(REPO, "tests", "ladders", "gimbal", "scene.json")],
+    ["conical", path.join(REPO, "tests", "ladders", "conical_pendulum", "scene.json")],
   ] as const) {
     fs.copyFileSync(from, path.join(tmp, d, "scene.json"));
     try {
@@ -197,6 +207,8 @@ test.beforeAll(async () => {
   latchFrames = lr?.frames ?? 0;
   ids.ratchet = list.runs.find((r) => r.path.startsWith("ratchet/") && r.kind !== "scene")?.id ?? "";
   ids.belt = list.runs.find((r) => r.path.startsWith("belt/") && r.kind !== "scene")?.id ?? "";
+  ids.gimbal = list.runs.find((r) => r.path.startsWith("gimbal/") && r.kind !== "scene")?.id ?? "";
+  ids.conical = list.runs.find((r) => r.path.startsWith("conical/") && r.kind !== "scene")?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   expect(latchFrames, "the latch run's frames").toBeGreaterThan(2);
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -1175,6 +1187,56 @@ for (const [w, h] of [
       await p.shot(`law-chosen-${w}-${name}`);
     }
     console.log(`${w} x ${h}: the ratchet's law at frame ${at3}, its follower's point at ${pt!.map((v) => v.toFixed(5)).join(", ")} m; its row "${await p.page.getAttribute(`${lrow(0)} .component-name`, "title")}"`);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+    await p.close();
+  });
+}
+
+// ---- a joint's mark carried by its body's row (rung AC.9)
+
+for (const [w, h] of [
+  [1400, 900],
+  [360, 740],
+] as const) {
+  test(`a joint's mark shows and hides with its body's row, and a click on it chooses the body, ${w} x ${h}`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    type J = { drawn: { body: number; kind: string; segments: number[][][] | null; chosen: boolean }[] };
+    const jd = (): Promise<J> => p.ev("window.__involve.joints()");
+    for (const [run, kind, words] of [
+      [ids.gimbal, "universal", "universal joint: a about (0 0 1), b about (1 0 0), through (0 0 0); drawn as its cross at the point, shown and hidden with the body"],
+      [ids.conical, "ball", "ball joint: turns every way about (0 0 0) (rx ry rz, its turn's rotation vector); drawn as its socket at the point, shown and hidden with the body"],
+    ] as const) {
+      await p.open(run, 100);
+      const j0 = await jd();
+      expect(j0.drawn.map((d) => d.kind)).toEqual([kind]);
+      expect(j0.drawn[0]!.segments, "drawn").not.toBeNull();
+      const b = j0.drawn[0]!.body;
+      // its body's row says what it carries
+      const brow = `#bodyList .component-item:nth-child(${b + 1})`;
+      const title = (await p.page.getAttribute(`${brow} .component-name`, "title")) ?? "";
+      expect(title).toContain(words);
+      expect(await p.page.locator(`${brow} .component-kind`).textContent()).toContain(kind);
+      // a click on its mark chooses the body (1400: the column beside the
+      // view); its last segment, clear of the body's marker's middle
+      if (w === 1400) {
+        const seg = j0.drawn[0]!.segments!.at(-1)!;
+        const pt = [0, 1, 2].map((k) => seg[0]![k]! + 0.9 * (seg[1]![k]! - seg[0]![k]!));
+        await p.ev(`window.__involve.focus(${pt.join(", ")}, ${kind === "ball" ? 0.3 : 0.08})`);
+        const seg2 = (await jd()).drawn[0]!.segments!.at(-1)!;
+        const pt2 = [0, 1, 2].map((k) => seg2[0]![k]! + 0.9 * (seg2[1]![k]! - seg2[0]![k]!));
+        const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${pt2.join(", ")})`);
+        const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+        expect(pick.joint, JSON.stringify(pick)).toBe(0);
+        expect(pick.chooses).toEqual({ kind: "body", index: b });
+      }
+      // the body's box hides the mark, and shows it again
+      await p.page.click(`${brow} input[type=checkbox]`);
+      expect((await jd()).drawn[0]!.segments, "hidden with its body").toBeNull();
+      await p.shot(`joint-${kind}-hidden-${w}`);
+      await p.page.click(`${brow} input[type=checkbox]`);
+      expect((await jd()).drawn[0]!.segments, "shown with its body").not.toBeNull();
+      await p.shot(`joint-${kind}-shown-${w}`);
+    }
     expect(p.errors, p.errors.join("\n")).toEqual([]);
     await p.close();
   });

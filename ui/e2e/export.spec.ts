@@ -101,6 +101,10 @@ const CHAIN_SCENE = path.join(REPO, "tests", "ladders", "chain_reactions", "scen
  *  pulleys each, one slipping. */
 const BELT = "0/belt/belt.isim";
 const BELT_SCENE = path.join(REPO, "tests", "ladders", "belt_slip", "scene.json");
+/** Rung AC.9: the ladder's gimbal (a universal driven on its two angles)
+ *  and dropped part (a free body caught by a cord), as runs. */
+const GIMBAL = "0/gimbal/gimbal.isim";
+const DROPPED = "0/dropped/dropped.isim";
 /** float32's relative rounding: the frames' X are float32. */
 const F32 = 2 ** -24;
 
@@ -224,6 +228,19 @@ test.beforeAll(async () => {
     execFileSync(BINARY, ["run", path.join(tmp, "belt", "scene.json"), "--no-check", "--out", path.join(tmp, "belt", "belt.isim")], { stdio: "ignore" });
   } catch {
     // its events fired
+  }
+  // rung AC.9: the gimbal's and the dropped part's runs (--no-check: no mesh)
+  for (const [d, from] of [
+    ["gimbal", "gimbal"],
+    ["dropped", "dropped_part"],
+  ] as const) {
+    fs.mkdirSync(path.join(tmp, d));
+    fs.copyFileSync(path.join(REPO, "tests", "ladders", from, "scene.json"), path.join(tmp, d, "scene.json"));
+    try {
+      execFileSync(BINARY, ["run", path.join(tmp, d, "scene.json"), "--no-check", "--out", path.join(tmp, d, `${d}.isim`)], { stdio: "ignore" });
+    } catch {
+      // its events fired
+    }
   }
   server = await startServer([tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -1660,6 +1677,97 @@ test("a belt's tension plotted, and in the CSV equal to trajectory.npz's, the cl
     const want = tensions(traj, 1);
     for (let f = 0; f < n; f++) expect(Number(rr[f + 1]![k]), `read-out f${f}`).toBe(want[f]);
     await p.ev("window.__involve.choose(null)");
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+// Rung AC.9 (1.19.0): a body of more than one coordinate's coordinates and
+// their rates are plotted and exported (the hinge's peer surfaces), equal
+// to tendon.npz's `q` and `v` columns number for number (the float64 the
+// file holds, in the plot's units: a turn in degrees, a travel in mm),
+// each column found by the file's own meta.coords and meta.dofs, read
+// here, not the app's; the read-out table carries every coordinate with
+// the bodies' (a body's quantity, not a line's), and each drive on one of
+// the gimbal's coordinates is a column of its own, named by it.  On the
+// ladder's gimbal and dropped part.
+test("each coordinate of a body of several and its rate plotted, and in the CSV equal to tendon.npz's q and v", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    const near = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(Math.abs(b) * 1e-12, 1e-300);
+    for (const [run, body] of [
+      [GIMBAL, "Platform"],
+      [DROPPED, "Part"],
+    ] as const) {
+      const { tendon } = files(run);
+      const meta = tendon.meta();
+      const coords = meta.coords as string[];
+      const dofs = meta.dofs as string[];
+      const q = tendon.get("q");
+      const Q = tendon.num("q");
+      const V = tendon.num("v");
+      const nq = q.shape[1]!;
+      const n = q.shape[0]!;
+      expect(coords.length, "a column a coordinate").toBe(nq);
+      const cols = coords.map((c, k) => ({ c, k })).filter((x) => x.c.startsWith(`${body}:`));
+      expect(cols.every((x) => dofs[x.k] === body), "meta.dofs names the body at each of its columns").toBe(true);
+      const s = await p.open(run, 20);
+      expect(s.frames).toBe(n);
+      const j = await p.ev<any>("window.__involve.joints()");
+      expect(j.error).toBeNull();
+      expect(j.bodies.map((b: { body: string }) => b.body)).toEqual([body]);
+      const opts = (await p.ev<any>("window.__involve.plot()")).options as { key: string; label: string }[];
+      await showView(p.page, "controls");
+      if (!(await p.page.isVisible("#tableWhat"))) await p.page.click("#exportToggle");
+      await p.page.selectOption("#tableWhat", "readout");
+      const t = await saved(p, "#saveTable");
+      const rows = parseCsv(t.bytes.toString("utf8"));
+      const head = rows[0]!;
+      expect(rows.length).toBe(n + 1);
+      let numbers = 0;
+      for (const [c, { c: full, k }] of cols.entries()) {
+        const name = full.slice(body.length + 1);
+        const linear = ["travel", "x", "y", "z"].includes(name);
+        const scale = linear ? 1000 : 180 / Math.PI;
+        const unit = linear ? "mm" : "deg";
+        for (const [kind, arr, label, u] of [
+          ["coord", Q, `${body}: ${name}`, unit],
+          ["coord_rate", V, `${body}: ${name} rate`, `${unit}/s`],
+        ] as const) {
+          const want = (f: number): number => arr[f * nq + k]! * scale;
+          const opt = opts.find((o) => o.key.startsWith(`${kind}:`) && o.key.endsWith(`:${c}`) && o.label === `plot ${label}, ${u}`);
+          expect(opt, `${label}: offered in ${JSON.stringify(opts.map((o) => o.label))}`).toBeDefined();
+          const at = head.indexOf(`${label} (${u})`);
+          expect(at, `${label} (${u}) in ${head.join(" | ")}`).toBeGreaterThan(1);
+          for (let f = 0; f < n; f++) expect(near(Number(rows[f + 1]![at]), want(f)), `csv ${label} f${f}: ${rows[f + 1]![at]} against ${want(f)}`).toBe(true);
+          numbers += n;
+        }
+      }
+      // one of them plotted: the strip's values the file's
+      const first = opts.find((o) => o.key.startsWith("coord:"))!;
+      await p.page.selectOption("#plotQuantity", first.key);
+      await p.frames();
+      const plot = await p.ev<any>("window.__involve.plot()");
+      expect(plot.key).toBe(first.key);
+      const k0 = cols[0]!.k;
+      const lin0 = ["travel", "x", "y", "z"].includes(cols[0]!.c.slice(body.length + 1));
+      for (let f = 0; f < n; f++) expect(near(plot.values[f], Q[f * nq + k0]! * (lin0 ? 1000 : 180 / Math.PI)), `plot f${f}`).toBe(true);
+      console.log(`${body}: ${cols.length} coordinates and their rates, ${numbers} values of the read-out table number for number against tendon.npz's q and v; ${t.name}; plotted ${first.label}`);
+      await p.shot(`coords-plot-${body}`);
+      await p.page.selectOption("#plotQuantity", "");
+      // the gimbal's two drives each a column of its own, named by its
+      // coordinate, equal to tendon.npz's drive columns
+      if (run === GIMBAL) {
+        const D = tendon.num("drive");
+        for (const { c: full, k } of cols) {
+          const name = full.slice(body.length + 1);
+          const at = head.indexOf(`${body}: drive on ${name} (N m)`);
+          expect(at, `${body}: drive on ${name} in ${head.join(" | ")}`).toBeGreaterThan(1);
+          for (let f = 0; f < n; f++) expect(near(Number(rows[f + 1]![at]), D[f * nq + k]!), `drive on ${name} f${f}`).toBe(true);
+        }
+      }
+    }
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();
