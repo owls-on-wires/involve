@@ -837,7 +837,7 @@ fn exit_65_a_bumper_laid_compressed_without_preload() {
             vec![
                 "involve run",
                 "force law pad: a bumper laid compressed without preload",
-                "0.011 m laid, shorter than its rest_length 0.012 m",
+                "0.011 m laid, 0.001 m shorter than its rest_length 0.012 m",
                 "give its push at the lay as preload",
             ],
         ),

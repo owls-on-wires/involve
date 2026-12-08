@@ -1679,17 +1679,27 @@ impl Solver {
                     f.name
                 )));
             }
+            let tol = lay_rounding(f, joints);
             if let PairLaw::Bumper { k, lay, l0, .. } = &mut f.law {
                 *l0 = match *lay {
                     BumperLay::Preload(p) => len + p / *k,
                     BumperLay::RestLength(r) => {
-                        if len < r {
+                        // AD.4's attempt 2 (its verify's defect 1): the laid length is a
+                        // difference of two world points, each `p + R x` rounded to a few eps
+                        // of its terms' sizes, so a bumper stated touching (its rest length
+                        // its laid length) comes out a few eps short or long depending on
+                        // where in space it sits; a shortfall inside that rounding is a touch,
+                        // not a compression, and builds with L0 = rest_length (its push at the
+                        // lay ~ k eps |x|, nothing the scene left unstated). The refusal also
+                        // prints the shortfall, so its two lengths never read equal.
+                        if len < r - tol {
                             return Err(Error::Scene(format!(
                                 "force law {}: a bumper laid compressed without preload ({} m \
-                                 laid, shorter than its rest_length {} m: give its push at the \
-                                 lay as preload)",
+                                 laid, {} m shorter than its rest_length {} m: give its push at \
+                                 the lay as preload)",
                                 f.name,
                                 involve_scene::json::py_format_g(len, 6),
+                                involve_scene::json::py_format_g(r - len, 6),
                                 involve_scene::json::py_format_g(r, 6)
                             )));
                         }
@@ -6756,6 +6766,25 @@ pub(crate) fn force_ends(f: &PairForce, joints: &Joints) -> (V3, V3) {
     (xa, xb)
 }
 
+/// The rounding allowance on a force law's laid length (rung AD.4's attempt 2):
+/// `LAY_ROUNDING_EPS` eps times the sizes the two world points were computed
+/// from, `|p_a| + |x_a|` on body a and `|p_b| + |x_b|` on body b (or `|x_b|`, a
+/// world point). Each coordinate of `p + R x` rounds within about 3 eps of
+/// `|p| + |x|` (a row of `R x`, three products and two sums, then the add), the
+/// pose's own `p` carries its chain's rounding of the same order, the
+/// difference adds eps / 2 and the norm about 2 eps of the length: 16 covers
+/// their sum with room.
+fn lay_rounding(f: &PairForce, joints: &Joints) -> f64 {
+    let pa = &joints.poses[f.a];
+    let sa = norm(pa.p) + norm(f.pa);
+    let sb =
+        f.b.map_or(norm(f.pb), |b| norm(joints.poses[b].p) + norm(f.pb));
+    LAY_ROUNDING_EPS * f64::EPSILON * (sa + sb)
+}
+
+/// The multiple of eps in [`lay_rounding`]'s allowance (rung AD.4's attempt 2).
+const LAY_ROUNDING_EPS: f64 = 16.0;
+
 /// Each spring's and then each force law's two bodies (rung AD.3): the
 /// order of `ev.springs` chained with `ev.forces`, for the readers of a
 /// two-point force on a body (a friction row's bound and its derivative).
@@ -8358,38 +8387,63 @@ mod tests {
     /// `L_lay` + p / k.
     #[test]
     fn a_bumper_laid_compressed_without_preload_is_refused_by_name() {
-        let e = match Solver::new(
-            Model::new(
-                &{
-                    let text = format!(
-                        r#"{{"involve_scene": 16,
-                         "bodies": [{{"name": "Top", "kind": "fixed"}},
-                                    {{"name": "Post", "kind": "fixed", "position": [0, 0.05, 0]}},
-                                    {{"name": "Load", "kind": "slide", "mass": 0.2, "axis": [0, 0, -1]}}],
-                         "solver": {{"mode": "tendon"}},
-                         "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
-                                                 "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
-                                                           {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
-                                     "forces": [{{"name": "pad", "body_a": "Load", "point_a": [0, 0, 0],
-                                                  "point_b": [0, 0, 0.01], {}}}]}}}}"#,
-                        bumper(r#""rest_length": 0.012"#)
-                    );
-                    let sc = involve_scene::Scene::parse(&text, None).unwrap();
-                    sc.validate().unwrap();
-                    sc
-                },
-                None,
-            )
-            .unwrap(),
-        ) {
+        // the scene with the slide's body at `z` and the bumper's world end at `pb_z`
+        let lay = |z: f64, pb_z: f64, law: &str| {
+            let text = format!(
+                r#"{{"involve_scene": 16,
+                 "bodies": [{{"name": "Top", "kind": "fixed"}},
+                            {{"name": "Post", "kind": "fixed", "position": [0, 0.05, 0]}},
+                            {{"name": "Load", "kind": "slide", "mass": 0.2, "axis": [0, 0, -1],
+                              "position": [0, 0, {z}]}}],
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                                         "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                                   {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+                             "forces": [{{"name": "pad", "body_a": "Load", "point_a": [0, 0, 0],
+                                          "point_b": [0, 0, {pb_z}], {law}}}]}}}}"#
+            );
+            let sc = involve_scene::Scene::parse(&text, None).unwrap();
+            sc.validate().unwrap();
+            Solver::new(Model::new(&sc, None).unwrap())
+        };
+        let refused = |r: Result<Solver, crate::Error>| match r {
             Err(crate::Error::Scene(e)) => e,
             Err(e) => panic!("{e}"),
             Ok(_) => panic!("laid compressed without preload and built"),
         };
+        let e = refused(lay(0.0, 0.01, &bumper(r#""rest_length": 0.012"#)));
         assert_eq!(
             e,
-            "force law pad: a bumper laid compressed without preload (0.01 m laid, shorter than \
-             its rest_length 0.012 m: give its push at the lay as preload)"
+            "force law pad: a bumper laid compressed without preload (0.01 m laid, 0.002 m \
+             shorter than its rest_length 0.012 m: give its push at the lay as preload)"
+        );
+        // AD.4's attempt 2 (its verify's defect 1): a bumper stated touching, its rest
+        // length its laid length, builds wherever it sits, though 0.036 - 0.025 rounds to
+        // 0.010999999999999996 (below 0.011) where 0.1 - 0.089 does not; the rounding is
+        // a touch, its L0 the stated rest length.  A compression of 1e-10 m, far past the
+        // rounding, is refused, the message's shortfall telling its two lengths apart.
+        let short = 0.036_f64 - 0.025;
+        assert!(
+            short < 0.011,
+            "the offset's rounding falls short: {short:e}"
+        );
+        for (z, pb_z) in [(0.036, 0.025), (0.1, 0.089), (1.3, 1.289), (0.011, 0.0)] {
+            let sol = lay(z, pb_z, &bumper(r#""rest_length": 0.011"#)).unwrap();
+            let super::PairLaw::Bumper { l0, .. } = sol.model.forces[0].law else {
+                panic!("a bumper")
+            };
+            assert!(l0.to_bits() == 0.011_f64.to_bits(), "{l0} at z {z}");
+            assert!(
+                sol.last.forces[0].p.abs() <= 1e-12,
+                "touching at z {z}: push {}",
+                sol.last.forces[0].p
+            );
+        }
+        let e = refused(lay(0.036, 0.025, &bumper(r#""rest_length": 0.0110000001"#)));
+        assert_eq!(
+            e,
+            "force law pad: a bumper laid compressed without preload (0.011 m laid, 1e-10 m \
+             shorter than its rest_length 0.011 m: give its push at the lay as preload)"
         );
         for lay in [r#""rest_length": 0.01"#, r#""rest_length": 0.008"#] {
             let _ = pulled(&bumper(lay), [0.0, 0.0, 0.01], 0.0);
