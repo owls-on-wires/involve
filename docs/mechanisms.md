@@ -45,6 +45,12 @@ hinge carries, which every run with a chain or a pin writes since 1.17.0
 
 ## The catalogue
 
+A row may link the section of `model.md` that states its law and names
+its proofs, the ladder case among them: the magnet's, the damper's and
+the bumper's rows link "Force laws", whose proofs end in the docs
+example `examples/22-lid/`, a lid held shut by a magnet and closing
+against a damper onto a pad.
+
 | Mechanism | Capability | Case | State |
 |---|---|---|---|
 | a drawer that pops open on a spring, slides with friction and stops at its end | none | `drawer_slide` | runs |
@@ -107,9 +113,9 @@ hinge carries, which every run with a chain or a pin writes since 1.17.0
 | a gimbal on one universal joint, turned by two angle tables: the platform's tilt is the two turns composed | none | `gimbal` | runs |
 | a part dropped on a cord tied at its centre of mass, off its origin and turned: the catch, and the part not spinning | none | `dropped_part` | runs |
 | a shaft that turns and slides in an inclined bearing, spun by an angle table on its turn and hung on a string: where it settles along the bearing, whatever its turn | none | `spun_shaft` | runs |
-| a magnetic catch: the pull it takes to open the door it holds | none | `magnet_latch` | runs |
-| a part falling against an air damper: the speed it settles at | none | `damper_terminal` | runs |
-| a lid dropped onto a rubber bumper: where it settles, without a bounce | none | `bumper_settle` | runs |
+| a magnetic catch: the pull it takes to open the door it holds ([its proof](model.md#force-laws)) | none | `magnet_latch` | runs |
+| a part falling against an air damper: the speed it settles at ([its proof](model.md#force-laws)) | none | `damper_terminal` | runs |
+| a lid dropped onto a rubber bumper: where it settles, without a bounce ([its proof](model.md#force-laws)) | none | `bumper_settle` | runs |
 
 ## The ladder's other cases
 

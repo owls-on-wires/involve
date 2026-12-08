@@ -429,3 +429,77 @@ fn the_page_writes_down_what_the_catalogue_leaves_out() {
         "the section names collision between meshes"
     );
 }
+
+/// A heading's anchor as a Markdown renderer makes it: lower case, its
+/// spaces hyphens, every other character but a letter, a digit, `-` and
+/// `_` dropped ("Force laws" is `force-laws`).
+fn anchor(heading: &str) -> String {
+    heading
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter_map(|c| match c {
+            ' ' => Some('-'),
+            c if c.is_alphanumeric() || c == '-' || c == '_' => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Rung AD.8 (1.20.0's item 6): every link of the page, `[words](PAGE.md#ANCHOR)`,
+/// names a page of the folder and a heading of it (the folder needs
+/// nothing outside itself, so a link out of it fails here too), and each
+/// catalogue row whose case gives `tendons.forces` (the magnet's, the
+/// damper's and the bumper's, read from the folders) links the model
+/// page's "Force laws", the section whose Proved by names its case: a
+/// section renamed or moved leaves no row pointing at nothing.
+#[test]
+fn every_link_names_a_heading_of_the_folder_and_the_force_law_rows_link_their_proof() {
+    let page = read("docs/mechanisms.md");
+    let mut links = 0;
+    for (i, _) in page.match_indices("](") {
+        let rest = &page[i + 2..];
+        let target = &rest[..rest.find(')').expect("a link's target closes")];
+        let (file, hash) = target
+            .split_once('#')
+            .unwrap_or_else(|| panic!("docs/mechanisms.md links {target:?}, not a page's heading"));
+        assert!(
+            !file.contains('/')
+                && std::path::Path::new(file)
+                    .extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case("md")),
+            "docs/mechanisms.md links {target:?}, not a page of the folder"
+        );
+        let linked = read(&format!("docs/{file}"));
+        assert!(
+            linked
+                .lines()
+                .filter_map(|l| l.strip_prefix('#'))
+                .any(|h| anchor(h.trim_start_matches('#')) == hash),
+            "docs/mechanisms.md links {target:?}: docs/{file} has no such heading"
+        );
+        links += 1;
+    }
+    let forced = |case: &str| {
+        std::fs::read_to_string(root().join("tests/ladders").join(case).join("scene.json"))
+            .ok()
+            .and_then(|t| involve_scene::json::loads(&t).ok())
+            .is_some_and(|d| d.get("tendons").and_then(|x| x.get("forces")).is_some())
+    };
+    let mut rows = 0;
+    for row in table(&page, "The catalogue") {
+        if names(&row[2]).iter().any(|c| forced(c)) {
+            assert!(
+                row[0].contains("](model.md#force-laws)"),
+                "the catalogue's row {:?} names a force law's case and does not link its proof, \
+                 model.md's \"Force laws\"",
+                row[0]
+            );
+            rows += 1;
+        }
+    }
+    assert_eq!(rows, 3, "the magnet's, the damper's and the bumper's rows");
+    println!(
+        "docs/mechanisms.md: {links} links, each a heading of the folder; {rows} force-law rows linking theirs"
+    );
+}
