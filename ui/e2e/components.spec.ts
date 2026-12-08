@@ -94,7 +94,7 @@ import { BINARY, OUT, REPO, slottedCrank, startServer, type Server, shoot } from
 import { PALETTES, colourWords, type ColourUse } from "../src/theme";
 // the kinds the column lists through another's rows (rung J.7), read from
 // the module that lists them
-import { CARRIED, carriedBy, listedIn } from "../src/components";
+import { CARRIED, carriedBy, listedIn, sectionTitle } from "../src/components";
 
 const SHOTS = path.join(OUT, "components");
 const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
@@ -115,6 +115,9 @@ const LATCH = path.join(REPO, "tests", "ladders", "contact_latch", "scene.json")
 /** Rung Z.7: the ladder's ratchet, one law (a sawtooth of period 30
  *  degrees), the pawl clicking over its teeth. */
 const RATCHET = path.join(REPO, "tests", "ladders", "ratchet_clicks", "scene.json");
+/** Rung AD.7: the ladder's magnet latch, one force law (a magnet) holding
+ *  a door until a rising load pulls it off. */
+const MAGNET = path.join(REPO, "tests", "ladders", "magnet_latch", "scene.json");
 /** Rung AB.7: the ladder's belt_slip, two belts of two pulleys each. */
 const BELT = path.join(REPO, "tests", "ladders", "belt_slip", "scene.json");
 
@@ -122,7 +125,7 @@ test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "", train: "", fourbar: "", slot: "", lift: "", lid: "", latch: "", ratchet: "", belt: "", gimbal: "", conical: "" };
+const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "", train: "", fourbar: "", slot: "", lift: "", lid: "", latch: "", ratchet: "", belt: "", gimbal: "", conical: "", magnet: "" };
 /** Rung Y.8: the latch run's frames, as the server lists them. */
 let latchFrames = 0;
 
@@ -130,7 +133,7 @@ test.beforeAll(async () => {
   test.skip(!fs.existsSync(BINARY), `no binary at ${BINARY}: cargo build --release -p involve (after tools/build-app.sh)`);
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-components-"));
-  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve", "train", "fourbar", "slot", "lift", "lid", "latch", "ratchet", "belt", "gimbal", "conical"]) fs.mkdirSync(path.join(tmp, d));
+  for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve", "train", "fourbar", "slot", "lift", "lid", "latch", "ratchet", "belt", "gimbal", "conical", "magnet"]) fs.mkdirSync(path.join(tmp, d));
   // rung X.7: the lead screw and the lid, run (--no-check: no mesh);
   // rung Y.8: and the latch (--no-check: its bodies carry no mesh)
   for (const [d, from] of [
@@ -144,6 +147,8 @@ test.beforeAll(async () => {
     // rung AC.9: and the gimbal and the conical pendulum (--no-check: no mesh)
     ["gimbal", path.join(REPO, "tests", "ladders", "gimbal", "scene.json")],
     ["conical", path.join(REPO, "tests", "ladders", "conical_pendulum", "scene.json")],
+    // rung AD.7: and the magnet latch (--no-check: no mesh)
+    ["magnet", MAGNET],
   ] as const) {
     fs.copyFileSync(from, path.join(tmp, d, "scene.json"));
     try {
@@ -209,6 +214,7 @@ test.beforeAll(async () => {
   ids.belt = list.runs.find((r) => r.path.startsWith("belt/") && r.kind !== "scene")?.id ?? "";
   ids.gimbal = list.runs.find((r) => r.path.startsWith("gimbal/") && r.kind !== "scene")?.id ?? "";
   ids.conical = list.runs.find((r) => r.path.startsWith("conical/") && r.kind !== "scene")?.id ?? "";
+  ids.magnet = list.runs.find((r) => r.path.startsWith("magnet/") && r.kind !== "scene")?.id ?? "";
   for (const [k, v] of Object.entries(ids)) expect(v, `${k}: ${JSON.stringify(list)}`).not.toBe("");
   expect(latchFrames, "the latch run's frames").toBeGreaterThan(2);
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -356,9 +362,11 @@ function kindsOf(answers: Record<string, unknown>[]): Map<string, string[]> {
   return kinds;
 }
 
-const title = (kind: string): string => kind.charAt(0).toUpperCase() + kind.slice(1);
+// the section's title as the column gives it: its key's first letter raised,
+// or its own (rung AD.7: `forces`, "Force laws"; components.ts SECTION_TITLES)
+const title = (kind: string): string => sectionTitle(kind);
 
-for (const which of ["scene", "run", "faults", "colour", "twist", "train", "fourbar", "slot", "lift", "lid", "latch", "ratchet", "belt"] as const) {
+for (const which of ["scene", "run", "faults", "colour", "twist", "train", "fourbar", "slot", "lift", "lid", "latch", "ratchet", "belt", "magnet"] as const) {
   test(`the column lists every kind the server reports, a row an element: ${which}`, async ({ browser }) => {
     const id = ids[which];
     const q = `run=${encodeURIComponent(id)}`;
@@ -370,7 +378,8 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
     // rung X.7: and the screws and joint springs, each only in a scene with one
     // rung Y.8: and the contacts (`contacts=1`), in every answer (none or some)
     // rung Z.7: and the laws (`laws=1`), in every answer (none or some)
-    const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1&couplings=1&pins=1&screws=1&joint_springs=1&contacts=1&laws=1`)).json()) as Record<string, unknown>;
+    // rung AD.7: and the force laws (`forces=1`), in every answer (none or some)
+    const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1&couplings=1&pins=1&screws=1&joint_springs=1&contacts=1&laws=1&forces=1`)).json()) as Record<string, unknown>;
     const kinds = kindsOf([run, nodes]);
     expect(kinds.has("couplings"), `${which}: the answers report the couplings (none or some)`).toBe(true);
     if (which === "train") expect(kinds.get("couplings"), "the train's couplings").toEqual(JSON.parse(fs.readFileSync(TRAIN, "utf8")).tendons.couplings.map((c: { name: string }) => c.name));
@@ -390,10 +399,13 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
     // rung Z.7: likewise the laws, an empty Laws section where none
     expect(kinds.has("laws"), `${which}: the answers report the laws (none or some)`).toBe(true);
     expect(kinds.get("laws"), `${which}: the scene's laws`).toEqual(which === "ratchet" ? JSON.parse(fs.readFileSync(RATCHET, "utf8")).tendons.laws.map((x: { name: string }) => x.name) : []);
+    // rung AD.7: likewise the force laws, an empty Force laws section where none
+    expect(kinds.has("forces"), `${which}: the answers report the force laws (none or some)`).toBe(true);
+    expect(kinds.get("forces"), `${which}: the scene's force laws`).toEqual(which === "magnet" ? JSON.parse(fs.readFileSync(MAGNET, "utf8")).tendons.forces.map((x: { name: string }) => x.name) : []);
     if (which === "twist") expect(kinds.get("twists"), "the stroke's twisted segment").toEqual(["sleeve:0"]);
     // the derivation finds something: the summary's bodies at least
     expect(kinds.get("bodies")?.length, "the bodies the summary reports").toBeGreaterThan(0);
-    if (which !== "faults" && which !== "twist" && which !== "train" && which !== "fourbar" && which !== "slot" && which !== "lift" && which !== "lid" && which !== "latch" && which !== "ratchet" && which !== "belt") expect(kinds.get("springs")?.length, "the fixture's springs").toBeGreaterThan(0);
+    if (which !== "faults" && which !== "twist" && which !== "train" && which !== "fourbar" && which !== "slot" && which !== "lift" && which !== "lid" && which !== "latch" && which !== "ratchet" && which !== "belt" && which !== "magnet") expect(kinds.get("springs")?.length, "the fixture's springs").toBeGreaterThan(0);
     const p = await Page.make(browser);
     await p.open(id);
     const column = await p.column();
@@ -431,6 +443,8 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
     // scene colour or the theme's magenta
     const lrun = (await (await fetch(`${server.url}api/run?${q}&chain=1&looks=1`)).json()) as { kind: string; bodies: { colour: string; color: string | null }[]; cables: { color: string | null }[] };
     const lnodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&looks=1`)).json()) as { springs: { color: string | null }[] };
+    // rung AD.7: the force laws' kind colours (`forces=1&looks=1`)
+    const fnodes = (await (await fetch(`${server.url}api/nodes?${q}&forces=1&looks=1`)).json()) as { forces: { color: string | null }[] };
     const pal = PALETTES[(await p.ev<string>("document.documentElement.dataset.theme")) === "light" ? "light" : "dark"];
     const alone = lrun.kind !== "trajectory";
     const want: Record<string, ColourUse[]> = {
@@ -452,6 +466,9 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
       // rung Z.7: a law on the ramp at its force in a run, in the theme's
       // coupling colour in a scene alone (it has no colour of its own)
       lawList: ((nodes.laws as unknown[]) ?? []).map((): ColourUse => (!alone ? { colour: null, source: "force" } : { colour: pal.coupling, source: "viewer" })),
+      // rung AD.7: a force law in its kind's colour, the server's (the scene
+      // gives it none), scene or run
+      forceList: fnodes.forces.map((f): ColourUse => (f.color ? { colour: f.color, source: "kind" } : { colour: pal.spring, source: "viewer" })),
     };
     const rows = (await p.ev<any>("window.__involve.colours()")).rows as Record<string, { colour: string; source: string; words: string; name: string }[]>;
     for (const [list, uses] of Object.entries(want)) {
@@ -1187,6 +1204,102 @@ for (const [w, h] of [
       await p.shot(`law-chosen-${w}-${name}`);
     }
     console.log(`${w} x ${h}: the ratchet's law at frame ${at3}, its follower's point at ${pt!.map((v) => v.toFixed(5)).join(", ")} m; its row "${await p.page.getAttribute(`${lrow(0)} .component-name`, "title")}"`);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+    await p.close();
+  });
+}
+
+// ---- the force laws' rows (rung AD.7, 1.20.0) ---------------------------------
+//
+// A force law's row, as a spring's: its title says its law and its ends;
+// its box shows and hides its drawn glyph (not drawn, not picked, counted on
+// the card); the pointer on its row marks it, and the pointer on its glyph
+// marks its row; a click on its name chooses it.  On the ladder's magnet
+// latch at a third of its run (the door held), at 1400 x 900 and 360 x 740.
+type ForcesDrawn = { forces: { name: string; kind: string; lines: number[][][] | null; dot: number[] | null; colour: string | null }[]; marked: number | null; visible: boolean[]; rows: string[] };
+const forcesNow = (p: Page): Promise<ForcesDrawn> => p.ev("window.__involve.forces()");
+const frow = (k: number): string => `#forceList .component-item:nth-child(${k + 1})`;
+
+for (const [w, h] of [
+  [1400, 900],
+  [360, 740],
+] as const) {
+  test(`a force law's row shows and hides it, and its hover marks its glyph and its glyph's its row, ${w} x ${h}`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    const scene = JSON.parse(fs.readFileSync(MAGNET, "utf8"));
+    const at3 = Math.round((scene.scenario.duration * scene.scenario.output_rate) / 3);
+    await p.open(ids.magnet, at3);
+    const d0 = await forcesNow(p);
+    const names = d0.forces.map((x) => x.name);
+    expect(names).toEqual(scene.tendons.forces.map((x: { name: string }) => x.name));
+    expect(d0.rows.length, "a row a force law").toBe(names.length);
+    expect(await p.page.locator("#forceCount").textContent()).toBe(String(names.length));
+    expect(await p.page.locator("#secForces").textContent()).toContain(sectionTitle("forces"));
+    const dot = d0.forces[0]!.dot;
+    expect(dot, "the force law drawn: its glyph's dot").not.toBeNull();
+    // looked at from three times its glyph's reach (the glyph's size is the
+    // scene's share, forcelaw.ts FORCE_GLYPH_SCENE_FRACTION)
+    let reach = 0;
+    for (const line of d0.forces[0]!.lines!) for (const q of line) reach = Math.max(reach, Math.hypot(q[0]! - dot![0]!, q[1]! - dot![1]!, q[2]! - dot![2]!));
+    await p.ev(`window.__involve.focus(${dot!.join(", ")}, ${3 * reach * (w < 600 ? 1.5 : 1)})`);
+    const card = (): Promise<string> => p.ev("document.getElementById('info').textContent");
+    expect(await card()).toContain(`Force laws: ${names.length}`);
+    await p.shot(`forces-${w}`);
+    for (const [k, name] of names.entries()) {
+      const f = scene.tendons.forces[k];
+      const title = await p.page.getAttribute(`${frow(k)} .component-name`, "title");
+      expect(title, `${name}'s row title`).toMatch(new RegExp(`^${name}: ${f.kind}, .*, ${f.body_a} to ${f.body_b}; drawn as `));
+      const plain = await p.ev<string>(`getComputedStyle(document.querySelector(${JSON.stringify(frow(k))})).backgroundColor`);
+      await p.page.hover(frow(k));
+      await expect.poll(async () => (await forcesNow(p)).marked, { message: `${name}: its row pointed at marks it` }).toBe(k);
+      const m = await forcesNow(p);
+      expect(m.rows[k]).toContain("hovered");
+      expect(m.rows.filter((r) => r.includes("hovered")).length).toBe(1);
+      expect(m.forces[k]!.colour, `${name}: drawn in its mark colour`).not.toBe(d0.forces[k]!.colour);
+      expect(await p.ev<string>(`getComputedStyle(document.querySelector(${JSON.stringify(frow(k))})).backgroundColor`), `${name}: its row drawn marked`).not.toBe(plain);
+      await p.shot(`force-row-hover-${w}-${name}`);
+      // its box hides it: not drawn, not picked, counted; and shows it again
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${m.forces[k]!.dot!.join(", ")})`);
+      await p.page.click(`${frow(k)} input[type=checkbox]`);
+      const hidden = await forcesNow(p);
+      expect(hidden.visible, `${name} hidden`).toEqual(names.map((_, j) => j !== k));
+      expect(hidden.forces[k]!.lines, `${name}: not drawn while hidden`).toBeNull();
+      expect(await card()).toContain(`Force laws: ${names.length} (${names.length - 1} of ${names.length} shown)`);
+      if (w === 1400) {
+        const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+        expect(pick.force, `${name}: not picked while hidden`).not.toBe(k);
+        await p.shot(`force-hidden-${w}-${name}`);
+      }
+      await p.page.click(`${frow(k)} input[type=checkbox]`);
+      expect((await forcesNow(p)).visible[k]).toBe(true);
+      expect((await forcesNow(p)).forces[k]!.dot).toEqual(m.forces[k]!.dot);
+      await p.page.mouse.move(2, h - 2);
+      await expect.poll(async () => (await forcesNow(p)).marked, { message: `${name}: the pointer off its row` }).toBeNull();
+    }
+    // the other way: the pointer on its glyph marks its row (at 360 px the
+    // column, which covers the view, closed first)
+    if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
+    for (const [k, name] of names.entries()) {
+      const d = await forcesNow(p);
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${d.forces[k]!.dot!.join(", ")})`);
+      await p.page.mouse.move(at.x, at.y);
+      await expect.poll(async () => (await forcesNow(p)).marked, { message: `${name}: the pointer on its glyph marks it` }).toBe(k);
+      const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+      expect(pick.force, `${name} under the pointer`).toBe(k);
+      expect(pick.chooses, `${name}: a click chooses it`).toEqual({ kind: "force_law", index: k });
+      expect((await forcesNow(p)).rows[k], `${name}: its row marked from the view`).toContain("hovered");
+      await p.shot(`force-view-hover-${w}-${name}`);
+    }
+    if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
+    await p.page.mouse.move(2, h - 2);
+    await expect.poll(async () => (await forcesNow(p)).marked).toBeNull();
+    // a click on its row's name chooses it
+    for (const [k, name] of names.entries()) {
+      await p.page.click(`${frow(k)} .component-name`);
+      await expect.poll(async () => (await p.ev<any>("window.__involve.selection()")).key, { message: `${name} chosen from its row` }).toBe(`force_law:${k}`);
+      await p.shot(`force-chosen-${w}-${name}`);
+    }
+    console.log(`${w} x ${h}: the magnet at frame ${at3}; its row "${await p.page.getAttribute(`${frow(0)} .component-name`, "title")}"`);
     expect(p.errors, p.errors.join("\n")).toEqual([]);
     await p.close();
   });
