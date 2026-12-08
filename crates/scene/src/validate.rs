@@ -2202,7 +2202,9 @@ pub const AXES_PARALLEL: Limit = lim(
     0.0,
     false,
     1e-12,
-    "a pin is drawn in its bore with the same axis, which a body's quaternion turns with a      few ulps of roundoff (1e-16 on a unit axis); 1e-12 is 1e4 of those, and an axis written      off by a digit is far past it",
+    "a pin is drawn in its bore with the same axis, and a universal's two axes square to each \
+     other, each of which a body's quaternion turns with a few ulps of roundoff (1e-16 on a unit axis); 1e-12 is 1e4 of those, and an axis written \
+     off by a digit is far past it",
 );
 /// A contact's clearance in its bore, the bore's radius less the pin's (m;
 /// rung Y.2, 1.15.0; Y.0's derivation, section 5.3): over the solver's
