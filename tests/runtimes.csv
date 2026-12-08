@@ -383,3 +383,28 @@ AC.7,11.4,eb258176
 AC.8,10.9,7682cb74
 AC.9,11.5,cd85f789
 AC.10,11.5,70e12993
+# The AD rows (rung AD.9, 1.20.0): AC.11's method, the ladders target
+# alone, `cargo test -j 8 -p involve --test ladders` (its binary built
+# first by `--no-run`, the run alone timed, through nix-shell) on each
+# rung's last commit's tree by git archive, each with a fresh target
+# folder of its own, all ten (1.19.0's tag among them) built first and
+# then timed one after another at AD.9 in one configuration, where
+# 1.19.0's tag took 13.0 s (AC.10's row said 11.5). AD.0 wrote no
+# product commit (a derivation), so it has no row. Every row exits 0;
+# the times are the second of two passes (the first's 12.7 to 16.1 s,
+# AD.5's 16.1 an outlier its second pass did not repeat, 1.19.0's 13.7),
+# under a load average of 8 to 22 from work outside this session's
+# sandbox. The force-law cases run from AD.3 (magnet_latch at 0.125 ms
+# and damper_terminal) and AD.4 (bumper_settle's four runs, 8000 steps)
+# and the time does not move: the target is still the docs examples'
+# energy walk's. The suite's own "finished in" ran 10.70 s (AD.7) to
+# 11.52 (AD.4), 1.19.0's 11.14.
+AD.0a,13.3,b1a7d33a
+AD.1,13.5,5994e8c9
+AD.2,13.4,e973bf6e
+AD.3,13.4,4ce7d483
+AD.4,13.2,6e2976e1
+AD.5,13.1,21e3107e
+AD.6,12.6,9dadc2bf
+AD.7,12.4,ec6f6351
+AD.8,12.4,a9ed12d2
