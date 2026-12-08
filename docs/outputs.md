@@ -63,8 +63,8 @@ quantity, a row a frame, and a `meta` JSON naming the columns.
 | Array | Shape | What it is |
 |---|---|---|
 | `t` | F | time (s) |
-| `q`, `v` | F x nq | each moving joint's coordinate (m on a slide, rad on a hinge, m on a screw: its travel along its axis, its turn `screw_turn` below) and its rate, relative to its parent for a body with one (`bodies[].parent`); `meta.dofs` names the bodies |
-| `drive` | F x nq | each prescribed joint's drive force or torque (N, N m), in its coordinate's terms: on a screw the force on its travel (N), the motor's torque times its turn per metre, 2 pi / `pitch` (negative for a left `hand`); the torque itself is trajectory.npz's `motor_torque` |
+| `q`, `v` | F x nq | each moving joint's coordinates (m on a slide, rad on a hinge, m on a screw: its travel along its axis, its turn `screw_turn` below) and their rates, relative to its parent for a body with one (`bodies[].parent`); a joint of more than one coordinate has as many adjacent columns (below); `meta.dofs` names each column's body |
+| `drive` | F x nq | each prescribed coordinate's drive force or torque (N, N m), in its coordinate's terms: on a screw the force on its travel (N), the motor's torque times its turn per metre, 2 pi / `pitch` (negative for a left `hand`); the torque itself is trajectory.npz's `motor_torque`. 0 on a coordinate no drive gives |
 | `tension`, `length`, `rest` | F x segments | each cord segment's tension (N), length and rest length (m); `meta.segments` names them (`cord:k`) |
 | `theta` | F x nodes | each node's turn: the angle the cord wraps or bends through there (rad); `meta.nodes` (`cord:k:type:body`) |
 | `s`, `slide` | F x inner nodes | at each via and wrap, the cord's arc position there and how far it has slid from where it was laid (m); `meta.inner_nodes`. A runner is an inner node too: the fabric does not run through it, so its `s` stays where it was laid and its `slide` is 0 (its place is `runner_z`, below). On a belt every node is an inner node, and a pulley's `slide` is how far the belt has slipped over it (0 while it grips, and always 0 at a `teeth` wrap) |
@@ -72,6 +72,28 @@ quantity, a row a frame, and a `meta` JSON naming the columns.
 | `stop_gap`, `stop_force` | F x stops | each stop's gap (m) and contact force (N); `meta.stops` |
 | `friction` | F x rows | each joint friction row's force (N, N m); `meta.friction` (`body\|parent`; a row of a joint of more than one coordinate `body:coordinate\|`, one a coordinate, since 1.19.0) |
 | `energy` | F x 8 | the energy record (J), `meta.energy` names its columns: `in` (work done by the drives, gravity and the loads), `node` (dissipated by friction at vias and wraps, the slide's drag included; never negative), `damp` (in the cords' damping, with the stored energy a damped cord carries over its nodes), `slide` (at the joints: their friction, and a coupling's mesh loss, `coupling_loss` below), `kinetic`, `elastic`, `start` (kinetic plus elastic at t = 0), and `balance` = in - (kinetic + elastic - start) - dissipated, which a good step keeps near 0 |
+
+A body on a joint of more than one coordinate (since 1.19.0) has that
+many adjacent columns in `q`, `v` and `drive`, in its joint's order, and
+`meta.dofs` repeats its name once a column (so looking a body up by name
+finds its first column). Such a run's meta adds `coords`, right after
+`dofs`: one `body:coordinate` a column, for every body (`Lid:angle`,
+`Carriage:travel` for the bodies of one coordinate). A run without such a
+body writes no `coords`, and no column of any run moves. The columns:
+
+| Joint | Columns | `q` | `v` |
+|---|---|---|---|
+| `cylindrical` | `turn`, `travel` | its turn about its `axis` (rad) and its travel along it (m) | their rates |
+| `universal` | `a`, `b` | its turns about `axis_a` and about `axis_b` as `axis_a`'s turn carries it (rad) | their rates |
+| `ball` | `rx`, `ry`, `rz` | the rotation vector of its own turn, `log` of it: the turn's axis times its angle, at most pi (rad); past a half turn from the scene's pose it flips to the opposite sense while the body turns on smoothly | its angular velocity relative to its parent (rad/s) |
+| `free` | `x`, `y`, `z`, `rx`, `ry`, `rz` | its centre of mass's travel from the scene's pose (m), then the rotation vector of its turn about it (rad, as a ball's) | the centre of mass's velocity (m/s), then its angular velocity (rad/s) |
+
+A ball's and a free body's vectors are in its parent's frame: the world
+at the scene's pose, carried by the parent as it moves (a free body has
+no parent: the world). So `q` is zero at the scene's pose, and the
+body's orientation is its parent's carry times `exp(q)` times its scene
+quaternion. trajectory.npz's `angle` stays a hinge's: it is 0 for each of
+these joints, whose pose is in `X` and `Q`.
 
 A closed cord (`closed: true`, a belt) has as many segments as nodes:
 segment j runs from node j to node j + 1 and the last from the last node

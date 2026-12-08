@@ -2877,6 +2877,25 @@ fn a_run_of_each_joint_kind_writes_its_coordinates_against_its_poses() {
     assert_eq!(meta_names(&c.meta, "dofs").unwrap(), dofs);
     assert_eq!(meta_names(&c.meta, "coords").unwrap(), coords);
     assert_eq!(c.nq, coords.len());
+    // docs/outputs.md's table of the columns names each kind's as the run does
+    let page = std::fs::read_to_string(root.join("docs/outputs.md")).unwrap();
+    for (kind, body) in [
+        ("cylindrical", "Shaft"),
+        ("universal", "Cross"),
+        ("ball", "Socket"),
+        ("free", "Part"),
+    ] {
+        let names: Vec<String> = want
+            .iter()
+            .find(|(b, _)| *b == body)
+            .unwrap()
+            .1
+            .iter()
+            .map(|k| format!("`{k}`"))
+            .collect();
+        let row = format!("| `{kind}` | {} |", names.join(", "));
+        assert!(page.contains(&row), "docs/outputs.md: {row}");
+    }
     let (nq, nb) = (c.nq, c.nb);
     let ax = |b: &str, k: &str| {
         let v = body_field(&sc, b, k).unwrap();
