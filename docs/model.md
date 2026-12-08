@@ -2847,7 +2847,9 @@ The classes, each with its rule:
   W the inverse of M, the generalized masses (one a coordinate: exact off a chain; a
   chained joint's own body's alone, an approximation), each derivative a
   central difference of the pose map over `design.force_fd_step`
-  (1e-06). On a lone joint that is Q over G: a door's load along the line,
+  (1e-06), G the difference of the line's two ends read along its
+  direction at rest, not of its length, so a magnet laid touching (its
+  gap under the step) reads as any other. On a lone joint that is Q over G: a door's load along the line,
   a lid's spring moment less its weight's over the magnet's lever. Stops,
   contacts, pins and laws are left out, as for `pin_load`. REFUSE a
   bumper laid compressed without `preload`, its `rest_length` longer than

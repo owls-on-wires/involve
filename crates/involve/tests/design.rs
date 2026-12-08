@@ -2181,7 +2181,9 @@ fn a_belt_the_derivation_does_not_cover_is_not_judged_and_an_end_is_refused() {
 ///   own lay's words (`exit_65_a_bumper_laid_compressed_without_preload`'s),
 ///   its adjustment the preload k (`rest_length` - laid) that lays it; laid
 ///   touching, a few eps short of its `rest_length` where the lay's rounding
-///   lets the run build it, no finding.
+///   lets the run build it, no finding;
+/// - a magnet laid touching, its gap under the check's difference step, is
+///   judged as at 1 mm, and the run agrees (`force_touching`).
 #[test]
 fn a_magnet_that_cannot_hold_is_warned_and_a_bumper_laid_compressed_refused() {
     force_magnets();
@@ -2207,9 +2209,16 @@ fn force_magnets() {
         };
         (f0, f0 * (g0 / (g0 + gap)).powi(2))
     };
+    let gap_of = |sc: &Json| {
+        let (f0, hold) = hold_of(sc);
+        let g0 = at(sc, &["tendons", "forces", "0", "g0"]);
+        // F = F0 (g0 / (g0 + L))^2 read back: L = g0 (sqrt(F0 / F) - 1)
+        g0 * ((f0 / hold).sqrt() - 1.0)
+    };
     let warn = |name: &str, need: f64| {
         let sc = scene_json(&force(name));
         let (f0, hold) = hold_of(&sc);
+        let gap = gap_of(&sc) * 1e3;
         let f = findings_of(&force(name), "spring");
         assert_eq!(f.len(), 1, "{name}: {f:?}");
         let x = &f[0];
@@ -2221,7 +2230,8 @@ fn force_magnets() {
         );
         assert!(
             s(x, "reason").starts_with(&format!(
-                "magnet catch pulls {hold:.4} N at its gap 1.000 mm at rest, under the {need:.4} N along its line"
+                "magnet catch pulls {hold:.4} N at its gap {gap:.3} mm at rest, under the {need:.4} N \
+                 along its line"
             )),
             "{name}: {x:?}"
         );
@@ -2255,6 +2265,66 @@ fn force_magnets() {
     assert!(need("lid_weak") > hold && need("lid_holds") < hold);
     warn("lid_weak", need("lid_weak"));
     assert!(findings_of(&force("lid_holds"), "spring").is_empty());
+    force_touching(&warn, &load, &hold_of);
+}
+
+/// A magnet laid touching (rung AD.5's attempt 2, its verify's defect 1):
+/// its gap under the check's difference step `FD_STEP` (1e-6 m), the
+/// latch's plate 1e-9 m behind the door's point, its seat kept, so the need
+/// is the load itself, as at 1 mm (the length's own difference read L / h
+/// there, a need 1000 times the load), and the run agrees: under 1.01 of
+/// the pull a `magnet_release`, under 0.99 none; and a gap of a sum's
+/// rounding alone (5.6e-17 m), under 0.99 F0, no finding.
+fn force_touching(
+    warn: &dyn Fn(&str, f64),
+    load: &dyn Fn(&str) -> f64,
+    hold_of: &dyn Fn(&Json) -> (f64, f64),
+) {
+    let force = |name: &str| fixture(&format!("force/{name}"));
+    let step = 1e-6; // design::forces::FD_STEP
+    let sc = scene_json(&force("magnet_touching_weak"));
+    let gap = -at(&sc, &["tendons", "forces", "0", "point_b", "0"]);
+    assert!(gap > 0.0 && gap < step / 100.0, "under the step: {gap}");
+    let (_, hold) = hold_of(&sc);
+    assert!(load("magnet_touching_weak") > hold && load("magnet_touching_holds") < hold);
+    warn("magnet_touching_weak", load("magnet_touching_weak"));
+    assert!(findings_of(&force("magnet_touching_holds"), "spring").is_empty());
+    // the run agrees: a release under the larger load, none under the smaller
+    for (name, want) in [("magnet_touching_weak", 1), ("magnet_touching_holds", 0)] {
+        let d = tmp(&format!("design_{name}"));
+        let o = run(&[
+            &"run",
+            &force(name),
+            &"--out",
+            &d,
+            &"--duration",
+            &"0.05",
+            &"-q",
+        ]);
+        assert!(o.status.success(), "{name}: {}", text(&o.stderr));
+        let ev = std::fs::read_to_string(d.join("events.csv")).unwrap();
+        let n = ev
+            .lines()
+            .filter(|l| l.contains(",magnet_release,"))
+            .count();
+        println!("{name}: {n} magnet_release in 0.05 s");
+        assert_eq!(n, want, "{name}: {ev}");
+    }
+    // the rounding's gap: the door's x and its point's sum a few eps past the plate's
+    let sc = scene_json(&force("magnet_rounded_holds"));
+    let (x, a, b) = (
+        at(&sc, &["bodies", "2", "position", "0"]),
+        at(&sc, &["tendons", "forces", "0", "point_a", "0"]),
+        at(&sc, &["tendons", "forces", "0", "point_b", "0"]),
+    );
+    let gap = x + a - b;
+    assert!(gap > 0.0 && gap < 1e-15, "{gap}");
+    let (f0, g0) = (
+        at(&sc, &["tendons", "forces", "0", "F0"]),
+        at(&sc, &["tendons", "forces", "0", "g0"]),
+    );
+    assert!(load("magnet_rounded_holds") < f0 * (g0 / (g0 + gap)).powi(2));
+    assert!(findings_of(&force("magnet_rounded_holds"), "spring").is_empty());
 }
 
 /// The bumpers of [`a_magnet_that_cannot_hold_is_warned_and_a_bumper_laid_compressed_refused`].
@@ -2278,10 +2348,17 @@ fn force_bumpers() {
         (s(x, "level"), s(x, "region"), s(x, "body")),
         ("REFUSE", "force pad", "Part")
     );
+    // the lay's lengths as it prints them
+    let g6 = |x: f64| involve_scene::json::py_format_g(x, 6);
     assert_eq!(
         s(x, "reason"),
-        "force law pad: a bumper laid compressed without preload (0.011 m laid, 0.001 m shorter \
-         than its rest_length 0.012 m: give its push at the lay as preload)"
+        format!(
+            "force law pad: a bumper laid compressed without preload ({} m laid, {} m shorter \
+             than its rest_length {} m: give its push at the lay as preload)",
+            g6(laid),
+            g6(rest - laid),
+            g6(rest)
+        )
     );
     assert!(
         s(x, "adjustment").contains(&format!("= {:.4} N", stiff * (rest - laid))),

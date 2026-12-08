@@ -14,9 +14,11 @@
 //! the run's first instant; `pin_load`'s set, [`crate::pin_loads`]), and
 //! every other force law (a magnet's pull, a bumper's push where it is laid
 //! pressed, a damper nothing).  `Q_i` is that set's virtual work per unit of
-//! coordinate i, and `G_i = dL/dq_i` the magnet's line's, each a central
-//! difference of the pose map over [`FD_STEP`] (so a chain's joints and a
-//! joint of more than one coordinate read the same as a lone slide).  The
+//! coordinate i, and `G_i = dL/dq_i = u . d(x_b - x_a)/dq_i` the magnet's
+//! line's (`u` its unit direction at rest), each a central difference of the
+//! pose map over [`FD_STEP`] (so a chain's joints and a joint of more than
+//! one coordinate read the same as a lone slide, and a gap under the step as
+//! any other).  The
 //! pull that keeps the gap from starting to open is
 //!
 //! ```text
@@ -57,7 +59,9 @@ use crate::{Class, Finding, Findings, Level, mm};
 /// `FD_STEP^2` times the pose map's third derivative (1e-12 of a lever's
 /// length, a part's at most a metre), its rounding eps |x| / `FD_STEP`
 /// (2e-10 of the place); both far under the margin a magnet is warned
-/// across.
+/// across.  `G` differences the line's two ends, not its length, and
+/// projects on the line's direction at rest, so a gap under the step (a
+/// magnet laid touching) reads as any other (rung AD.5's attempt 2).
 pub const FD_STEP: f64 = 1e-6;
 
 /// A force on a body at a point of its own frame (N, world).
@@ -197,11 +201,22 @@ fn needed(st: &Stroke, k: usize) -> Option<(f64, f64)> {
     let md = &st.model;
     let rest = st.poses.first()?;
     let f = &md.forces[k];
-    let len = |poses: &[Pose]| {
+    // the line from a's end to b's, `d = x_b - x_a`
+    let line = |poses: &[Pose]| {
         let (xa, xb) = ends(f, poses);
-        norm(sub(xb, xa))
+        sub(xb, xa)
     };
-    let gap = len(&rest.poses);
+    let d0 = line(&rest.poses);
+    let gap = norm(d0);
+    // a gap of exactly zero has no line (the run's lay refuses it by name)
+    if gap.is_nan() || gap <= 0.0 {
+        return None;
+    }
+    // `G_i = dir . dd/dq_i`, `dir` the line's unit direction at rest (rung AD.5's attempt 2, its
+    // verify's defect 1): the length's own central difference, (|d(q+h)| - |d(q-h)|) / 2h,
+    // reads L / h, not 1, where the gap L is under the step h (a magnet laid touching, 1e-9 m:
+    // a need 1000 times its load); the relative position's is smooth through any L > 0
+    let dir = scale(1.0 / gap, d0);
     let forces = rest_forces(st, k);
     let (mut num, mut den) = (0.0, 0.0);
     for i in 0..md.nq() {
@@ -215,7 +230,7 @@ fn needed(st: &Stroke, k: usize) -> Option<(f64, f64)> {
             md.tree.at(&q).poses
         };
         let (plus, minus) = (at(1.0), at(-1.0));
-        let g = (len(&plus) - len(&minus)) / (2.0 * FD_STEP);
+        let g_i = dot(dir, sub(line(&plus), line(&minus))) / (2.0 * FD_STEP);
         let mut q_i: f64 = forces
             .iter()
             .map(|pf| {
@@ -229,8 +244,8 @@ fn needed(st: &Stroke, k: usize) -> Option<(f64, f64)> {
         for js in md.joint_springs.iter().filter(|j| j.dof == i) {
             q_i -= js.k * (rest.q[i] - js.q0);
         }
-        num += g * q_i / m;
-        den += g * g / m;
+        num += g_i * q_i / m;
+        den += g_i * g_i / m;
     }
     (den > 0.0).then(|| (num / den, gap))
 }

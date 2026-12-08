@@ -15,7 +15,15 @@ the spring class, each a step either side of its threshold:
   (`bumper_compressed`), and laid touching where its laid length rounds a
   few eps short of its rest_length, the part at z 0.036 m and the frame's
   point at 0.025 m (0.036 - 0.025 = 0.010999999999999996 < 0.011, AD.4's
-  verify), which the run's lay builds (`bumper_touching`, none).
+  verify), which the run's lay builds (`bumper_touching`, none);
+- a magnet laid touching (rung AD.5's attempt 2, its verify's defect 1:
+  the line's derivative read as a difference of its length gave L / h
+  under the difference's step, so a need 1000 times the load at 1e-9 m):
+  the latch's plate 1e-9 m behind the door's point under 1.01 and 0.99 of
+  its pull there (`magnet_touching_weak`, WARN, `magnet_touching_holds`,
+  none), and the door at x 0.011 with its point at 0.025 over a plate at
+  0.036, a gap of the sum's rounding alone, under 0.99 of its F0
+  (`magnet_rounded_holds`, none).
 
     python3 -I tests/design/force/make.py
 
@@ -24,11 +32,13 @@ writes the scenes beside it and `fixtures.json`; no test runs it.
 import copy
 import json
 import os
+import struct
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 F0, G0, GAP = 12.5, 0.004, 0.001
 HOLD = F0 * (G0 / (G0 + GAP)) ** 2
+TOUCH = 1e-9
 M, C, A, REST, G = 0.1, 0.08, 0.1, 1.2, 9.81
 K_STAR = (HOLD * A + M * G * C) / REST
 
@@ -38,15 +48,64 @@ def ladder(case):
         return json.load(f)
 
 
-def latch(load):
-    """magnet_latch under a constant load; its seat's guides and stop taken
-    off (they have no mesh, which the start checks refuse, and the check
-    leaves a stop out of the magnet's load: it takes the closing push)."""
+def pull(gap):
+    return F0 * (G0 / (G0 + gap)) ** 2
+
+
+def box_stl(lo, hi):
+    """A binary STL of the box from corner lo to hi, its normals outward."""
+    tris = []
+    for ax in range(3):
+        u, v = (ax + 1) % 3, (ax + 2) % 3
+        for side, w in ((-1.0, lo[ax]), (1.0, hi[ax])):
+            n = [0.0, 0.0, 0.0]
+            n[ax] = side
+
+            def pt(a, b):
+                p = [0.0, 0.0, 0.0]
+                p[ax], p[u], p[v] = w, a, b
+                return p
+            c = [pt(lo[u], lo[v]), pt(hi[u], lo[v]), pt(hi[u], hi[v]), pt(lo[u], hi[v])]
+            # counter-clockwise seen from outside: u x v is +ax, so the high side keeps the order
+            order = [(0, 1, 2), (0, 2, 3)] if side > 0 else [(0, 2, 1), (0, 3, 2)]
+            for i, j, k in order:
+                tris.append((n, c[i], c[j], c[k]))
+    out = b"involve design fixture: a box".ljust(80, b" ") + struct.pack("<I", len(tris))
+    for n, a, b, c in tris:
+        out += struct.pack("<12fH", *n, *a, *b, *c, 0)
+    return out
+
+
+def latch(load, gap=GAP, door=None, seat=False):
+    """magnet_latch under a constant load.  Without `seat`, its seat's guides
+    and stop taken off (they have no mesh, which the start checks refuse, and
+    the check leaves a stop out of the magnet's load: it takes the closing
+    push).  With it (a magnet laid touching, which the seat must hold off its
+    plate for the run to run), the seat kept as the ladder has it, the frame
+    a 10 mm box and the door a 20 mm one (0.1 kg in 8e-6 m^3, a plausible
+    density), each with a face the seat's guide lies on."""
     sc = ladder("magnet_latch")
+    catch = sc["tendons"]["forces"][0]
+    catch["point_b"] = [-gap, 0, 0]
+    if door is not None:
+        # the door laid at x door[0], its point at door[1], the plate at door[2], their sum as
+        # written (0.1 + 0.2 rounds to 0.30000000000000004, so the gap is that rounding alone)
+        sc["bodies"][2]["position"] = [door[0], 0, 0]
+        catch["point_a"] = [door[1], 0, 0]
+        catch["point_b"] = [door[2], 0, 0]
+        assert 0 < door[0] + door[1] - door[2] < 1e-15
     sc["scenario"]["loads"] = [{"body": "Door", "force": [[0, load, 0, 0], [1, load, 0, 0]]}]
-    del sc["scenario"]["stops"]
-    for b in sc["bodies"]:
-        b.pop("guides", None)
+    if not seat:
+        del sc["scenario"]["stops"]
+        for b in sc["bodies"]:
+            b.pop("guides", None)
+        return sc
+    # the seat where the ladder has it, the frame's face at x 0 meeting the door's back at its
+    # origin, so the plate lies `gap` inside the frame's face and the run holds the door there
+    frame, door_b = sc["bodies"][0], sc["bodies"][2]
+    frame["mesh"], door_b["mesh"] = "frame.stl", "door.stl"
+    sc["meshes"] = {"frame.stl": box_stl([-0.01, -0.01, -0.01], [0, 0.01, 0.01]),
+                    "door.stl": box_stl([0, -0.01, -0.01], [0.02, 0.01, 0.01])}
     return sc
 
 
@@ -87,6 +146,12 @@ FIXTURES = [
     ("magnet_weak", latch(1.01 * HOLD), "WARN",
      "the latch's door under a constant opening load of 1.01 F(L_s): its magnet cannot hold it at rest"),
     ("magnet_holds", latch(0.99 * HOLD), "none", "the same at 0.99 F(L_s): it holds"),
+    ("magnet_touching_weak", latch(1.01 * pull(TOUCH), TOUCH, seat=True), "WARN",
+     "the latch's plate 1e-9 m behind the door's point, under 1.01 of its pull there: it cannot hold"),
+    ("magnet_touching_holds", latch(0.99 * pull(TOUCH), TOUCH, seat=True), "none",
+     "the same under 0.99 of its pull: it holds (a gap under the difference's step read rightly)"),
+    ("magnet_rounded_holds", latch(0.99 * F0, door=(0.1, 0.2, 0.3)), "none",
+     "the door at 0.1 m, its point at 0.2 m over a plate at 0.3 m, a gap of the sum's rounding alone, under 0.99 F0: it holds"),
     ("lid_weak", lid(1.01 * K_STAR), "WARN",
      "a lid whose torsion spring, at 1.01 k*, lifts its tip harder than the magnet there pulls"),
     ("lid_holds", lid(0.99 * K_STAR), "none", "the same at 0.99 k*: the magnet holds it shut"),
@@ -100,6 +165,9 @@ out = []
 for name, sc, want, why in FIXTURES:
     d = os.path.join(HERE, name)
     os.makedirs(d, exist_ok=True)
+    for mesh, data in sc.pop("meshes", {}).items():
+        with open(os.path.join(d, mesh), "wb") as f:
+            f.write(data)
     with open(os.path.join(d, "scene.json"), "w") as f:
         json.dump(sc, f, indent=1)
         f.write("\n")

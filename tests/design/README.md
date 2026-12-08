@@ -113,5 +113,12 @@ magnet's pull: WARN and none. `force/bumper_compressed` is
 mm, no preload: REFUSE, with the run's lay's own words;
 `force/bumper_touching` is the pad laid touching where its laid length,
 0.036 - 0.025, rounds a few eps under its 11 mm `rest_length`, which the
-lay's rounding allowance builds: none. `fixtures.json` lists them beside
+lay's rounding allowance builds: none. `force/magnet_touching_weak` and
+`force/magnet_touching_holds` are the latch with its plate 1e-9 m behind
+the door's point, under the step of the check's central difference (its
+seat kept, the frame and the door boxes), at 1.01 and 0.99 of its pull
+there: WARN and none, and the run agrees (a `magnet_release`, none);
+`force/magnet_rounded_holds` is the seatless door at x 0.1 with its point
+at 0.2 over a plate at 0.3, a gap of the sum's rounding alone, under 0.99
+F0: none. `fixtures.json` lists them beside
 the scenes, and `crates/involve/tests/design.rs` reads it.
