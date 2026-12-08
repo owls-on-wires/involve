@@ -150,7 +150,73 @@ friction table. Its mesh is drawn, checked against its guides and
 against every cord's spans, but the solver never touches it: parts do
 not collide, except where a stop says two faces meet.
 
+### Every element on a joint of more than one coordinate
+
+Every element that acts on a body, as the 1.19.0 derivation listed
+them, and how each acts on a ball, a cylindrical joint, a universal and
+a free body. "its columns": the element acts through the joint's
+columns, one for each coordinate: the velocity of a point of the body
+for a unit rate of that coordinate, and the body's angular velocity for
+that rate. So a cord, a spring, a stop, a contact, a load or gravity on
+such a body moves each of its coordinates, and its parents' coordinates
+too. A ball's or a free body's turn is moved as the step moves it, by a
+turn about the parent's axes and not by adding to its rotation vector.
+"its coordinate": the element acts on the one coordinate a drive's `on`
+names. "refused by name": the element cannot be attached to that kind,
+and `involve check` and `involve run` say so, naming the field and the
+kind:
+
+- a joint spring, a coupling or a law (with or without its friction)
+  names one coordinate of its body, and these joints have more than
+  one;
+- a pin or a slot whose loop has such a joint is a spatial loop;
+- a twisted segment or a sleeve reads a hinge's turn;
+- friction on these joints is not in this engine;
+- a motor's torque, current and outputs belong to a body with one turn;
+- a ball's or a free body's turn is a rotation vector, which no table
+  gives.
+
+| Element | ball | cylindrical | universal | free |
+|---|---|---|---|---|
+| Cords, open route (length rows G) | its columns | its columns | its columns | its columns |
+| Cords, closed (belts) | its columns | its columns | its columns | its columns |
+| Cords' Q | its columns | its columns | its columns | its columns |
+| Springs (point) | its columns | its columns | its columns | its columns |
+| Joint springs | refused by name | refused by name | refused by name | refused by name |
+| Stops | its columns | its columns | its columns | its columns |
+| Contacts (normal and the two friction rows) | its columns | its columns | its columns | its columns |
+| Couplings | refused by name | refused by name | refused by name | refused by name |
+| Pins and slots (closed loops) | refused by name | refused by name | refused by name | refused by name |
+| Laws between joints | refused by name | refused by name | refused by name | refused by name |
+| Laws' friction | refused by name | refused by name | refused by name | refused by name |
+| Loads | its columns | its columns | its columns | its columns |
+| Gravity | its columns | its columns | its columns | its columns |
+| Twisted segments | refused by name | refused by name | refused by name | refused by name |
+| Runners (sleeves) | refused by name | refused by name | refused by name | refused by name |
+| Joint friction rows | refused by name | refused by name | refused by name | refused by name |
+| Drives: motor | refused by name | refused by name | refused by name | refused by name |
+| Drives: angle and velocity | refused by name | its coordinate | its coordinate | refused by name |
+| Reactions (1.17.0) | its columns | its columns | its columns | its columns |
+| Generalised mass, a body on the world | its columns | its columns | its columns | its columns |
+| Chain inertia (Kane's force and the mass matrix) | its columns | its columns | its columns | its columns |
+| Momenta and kinetic energy | its columns | its columns | its columns | its columns |
+| Outputs (q, v) | its columns | its columns | its columns | its columns |
+
+Each row is checked on each kind by a test of the step, its own
+name, then `_on_every_kind`. Where the element acts through the columns,
+the test compares its Jacobian with a central difference of what it
+measures (an energy, a gap, a load's work, a momentum) taken over every
+coordinate, a ball's or a free body's turn moved as the step moves it.
+Where the element is refused, the test holds the refusal's words. The
+table above is the tests' list, and a test fails when they differ.
+
 Proved by: `hang_static_stretch`,
+`the_list_is_ac0s_inventory_on_the_model_page`,
+`every_inventoried_element_has_its_test` and each row's test
+(`stops_on_every_kind`, `contacts_normal_and_the_two_friction_rows_on_every_kind`,
+`springs_point_on_every_kind`, `loads_on_every_kind`,
+`couplings_on_every_kind` and the rest of the table's, rung AC.5),
+`a_turn_moved_additively_misses_the_bound` (the check bites),
 `what_a_scene_may_not_ask_for_is_refused`,
 `exit_65_check_refuses_what_run_refuses`,
 `a_mass_from_density_is_refused_saying_to_give_the_mass`,

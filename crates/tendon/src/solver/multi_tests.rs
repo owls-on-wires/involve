@@ -60,7 +60,7 @@ const EVERY_KIND: &str = r#"
 "#;
 
 /// The step's context with every coordinate free, from the solver's state.
-fn ctx(sol: &Solver, h: f64) -> Ctx {
+pub(super) fn ctx(sol: &Solver, h: f64) -> Ctx {
     let nq = sol.model.nq();
     Ctx {
         free: (0..nq).collect(),
@@ -77,7 +77,7 @@ fn ctx(sol: &Solver, h: f64) -> Ctx {
 /// The largest gap between the momentum rows' Jacobian at x and the rows' central difference,
 /// over every row and column of the free coordinates, as a share of the largest entry, with
 /// where it is.
-fn worst_gap(
+pub(super) fn worst_gap(
     sol: &mut Solver,
     x: &[f64],
     c: &Ctx,

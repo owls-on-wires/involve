@@ -6880,6 +6880,9 @@ mod contact_tests;
 mod multi_tests;
 
 #[cfg(test)]
+mod element_tests;
+
+#[cfg(test)]
 mod tests {
     use super::{
         Ctx, Eval, HALVINGS, NODE_DRAG, RESCUE_ARMED, RESCUE_DEPTH, Rescue, SPLIT_ITERS,
