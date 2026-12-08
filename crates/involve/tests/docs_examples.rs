@@ -50,6 +50,10 @@
 //! `screw_torque[BODY]`, named by `meta.screws`, and with a joint spring
 //! `joint_spring_moment[NAME]` and `joint_spring_q[NAME]`, named by
 //! `meta.joint_springs`.
+//! In a run with a force law (rung AD.8, 1.20.0) `force_law_force[NAME]`
+//! (N, positive a pull) and `force_law_length[NAME]` (m, a magnet's gap),
+//! every name read from `meta.forces`, whose entries are objects
+//! (`{name, kind}`).
 //! In a run with a contact (rung Y.9, 1.15.0) `contact_normal[NAME]` and
 //! `contact_gap[NAME]`, `contact_friction[NAME.x]` (`.y`, `.z`: the friction
 //! on its `body_a`, in the world) and `contact_friction[NAME]`, that
@@ -237,6 +241,15 @@ const TENDON_COLUMNS: [(&str, &str); 14] = [
 /// with a spring, and the meta list that names their columns.
 const SPRING_COLUMNS: [(&str, &str); 2] =
     [("spring_force", "springs"), ("spring_length", "springs")];
+
+/// `tendon.npz`'s force laws' arrays (rung AD.4, 1.20.0), written only by a
+/// run with a force law (`tendons.forces[]`), and the meta list that names
+/// their columns, each entry its `name` and `kind` (rung AD.8: the example 22
+/// reads them).
+const FORCE_COLUMNS: [(&str, &str); 2] = [
+    ("force_law_force", "forces"),
+    ("force_law_length", "forces"),
+];
 
 /// `tendon.npz`'s twisted segments' arrays (rung J.4, 1.9.0), written only by
 /// a run with a twisted segment, and the meta list that names their columns
@@ -610,6 +623,20 @@ impl Outputs {
         laws(&mut z, &meta, &mut arrays, &mut columns);
         // the joints' reactions (rung AA.8), only in a run with a chain or a pin
         reactions(&mut z, &meta, &mut arrays, &mut columns);
+        // the force laws' arrays (rung AD.8), only in a run with one: both or neither
+        let forced = meta.get("forces").is_some();
+        for (a, key) in FORCE_COLUMNS {
+            let Ok(arr) = z.array(a) else {
+                assert!(!forced, "tendon.npz names force laws and has no {a}");
+                continue;
+            };
+            assert!(
+                forced,
+                "tendon.npz has {a} and its meta names no force laws"
+            );
+            arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
+            columns.insert(a.to_string(), loop_names(&meta, key));
+        }
         let t = z.array("t").unwrap().to_f64().unwrap();
         let mut z = Npz::open(&out.join("trajectory.npz")).unwrap();
         let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
@@ -4201,5 +4228,216 @@ fn the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene() {
         "21-gimbal: the camera's tilt {cam_tilt:e} rad; the deck's {deck_max:.9} rad at \
          {at_max} s; the holding torque {torque:.9} N m ({left:e} left out); the variant's tilt \
          {swapped:.12} rad"
+    );
+}
+
+// -- rung AD.8 (1.20.0): the lid's example, derived from its scene ------------------------------
+
+/// The lid's force law `name` in `sc`: its lid point's x (the lever along
+/// the lid, the point on the lid's frame line) and its world point's depth
+/// under it at the seat (the scene lays each straight below its lid point),
+/// with the entry itself.
+fn lid_law<'a>(sc: &'a Json, name: &str) -> (f64, f64, &'a Json) {
+    let Json::Array(xs) = at(sc, &["tendons", "forces"]) else {
+        panic!("the lid's force laws are a list")
+    };
+    let e = xs
+        .iter()
+        .find(|x| x.get("name").and_then(Json::as_str) == Some(name))
+        .unwrap_or_else(|| panic!("no force law {name}"));
+    assert_eq!(
+        at(e, &["body_a"]).as_str(),
+        Some("Lid"),
+        "{name} is on the lid"
+    );
+    assert!(
+        e.get("body_b").is_none(),
+        "{name}'s second end is the world's"
+    );
+    let x = f(e, &["point_a", "0"]);
+    assert_eq!(
+        (f(e, &["point_a", "1"]), f(e, &["point_a", "2"])),
+        (0.0, 0.0),
+        "{name}'s lid point is on the lid's frame line"
+    );
+    assert_eq!(
+        (f(e, &["point_b", "0"]), f(e, &["point_b", "1"])),
+        (x, 0.0),
+        "{name}'s world point is straight below its lid point at the seat"
+    );
+    (x, -f(e, &["point_b", "2"]), e)
+}
+
+/// The lid's force law at lever `x` with its world point `depth` under the
+/// seat, at the lid's angle `phi` over the seat: its length and that
+/// length's rate per radian, dL/dphi (the lid point at
+/// (x cos phi, 0, x sin phi), the world point at (x, 0, -depth)).
+fn lid_line(x: f64, depth: f64, phi: f64) -> (f64, f64) {
+    let (ux, uz) = (x * phi.cos() - x, x * phi.sin() + depth);
+    let l = ux.hypot(uz);
+    (l, (-ux * x * phi.sin() + uz * x * phi.cos()) / l)
+}
+
+/// docs/examples/22-lid: a lid on its torsion spring, let go open, closing
+/// against its damper onto its bumper, where its magnet holds it until a
+/// finger's ramped pull releases it.  Every number from the scene:
+///
+/// - the closing time, the bumper's strike (its length first under its
+///   free length), from the lid's equation of motion about its hinge,
+///   `J phi'' = -m g d cos phi + k (phi_r - phi) - sum P_i dL_i/dphi`,
+///   `phi` the lid's angle over its seat (`phi_r` the spring's rest there,
+///   its lay's angle plus its `rest`), each force law's P in its own law
+///   (`model.md`, "Force laws"), integrated by fourth-order Runge-Kutta at
+///   a step a hundredth of the run's from the lay at rest; the run's
+///   backward Euler is first order, its error at the strike measured at
+///   3.5e-5 s, under a tenth of the claim's tolerance (AD.8's record);
+/// - the release force in closed form: at the seat every line is vertical
+///   and the bumper's push has fallen to zero as the lid lifts off, so the
+///   finger's pull P at the front edge r balances the weight's moment, the
+///   magnet's holding force at the seat's gap on its lever and the torsion
+///   spring's moment, `P = (m g d + F0 (g0 / (g0 + g))^2 a - k phi_r) / r`;
+///   the run reads it as the ramp's rate times the time past its start at
+///   which the bumper is back at its free length, late by the dampers' drag
+///   as the pad relaxes under the ramp, `(c_b b^2 + c_d c_l^2) rate / (k_b
+///   b^2)`, held here under the claim's tolerance.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the lid's equation in its symbols, as the page writes it"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one example's derivation, the scene read then each claim"
+)]
+fn the_lids_closing_time_and_release_force_are_derived_from_its_scene() {
+    let name = "22-lid";
+    let (sc, ex) = scene_and_expects(name);
+    let lid = at(&sc, &["bodies", "2"]);
+    assert_eq!(at(lid, &["name"]).as_str(), Some("Lid"));
+    assert_eq!(at(lid, &["kind"]).as_str(), Some("hinge"));
+    for (k, want) in [(0, 0.0), (1, -1.0), (2, 0.0)] {
+        assert_eq!(
+            f(lid, &["axis", &k.to_string()]),
+            want,
+            "the hinge is about -y"
+        );
+    }
+    // the lay's angle over the seat: the pose's turn about -y
+    let quat = |k: usize| f(lid, &["quaternion", &k.to_string()]);
+    assert_eq!(
+        (quat(0), quat(2)),
+        (0.0, 0.0),
+        "the lid is laid turned about y alone"
+    );
+    let phi0 = 2.0 * (-quat(1)).atan2(quat(3));
+    let m = f(lid, &["mass"]);
+    let d = f(lid, &["com", "0"]);
+    let jj = f(lid, &["inertia", "1", "1"]) + m * d * d;
+    let g = -f(&sc, &["scenario", "gravity", "2"]);
+    let spring = at(&sc, &["tendons", "springs", "0"]);
+    assert_eq!(at(spring, &["joint"]).as_str(), Some("Lid"));
+    let kt = f(spring, &["stiffness"]);
+    let phi_r = phi0 + f(spring, &["rest"]);
+    let (cl, dd, damper) = lid_law(&sc, "soft");
+    let cd = f(damper, &["damping"]);
+    let (b, db, bumper) = lid_law(&sc, "pad");
+    let (kb, cb, l0) = (
+        f(bumper, &["stiffness"]),
+        f(bumper, &["damping"]),
+        f(bumper, &["rest_length"]),
+    );
+    assert_eq!(l0, db, "the pad just touches at the seat");
+    let (a, gs, magnet) = lid_law(&sc, "catch");
+    let (f0, g0) = (f(magnet, &["F0"]), f(magnet, &["g0"]));
+    // the finger: a ramp at the front edge, straight up
+    let load = at(&sc, &["scenario", "loads", "0"]);
+    let r = f(load, &["point", "0"]);
+    let row = |k: usize, c: usize| f(load, &["force", &k.to_string(), &c.to_string()]);
+    assert_eq!(
+        (row(1, 3), row(0, 3)),
+        (0.0, 0.0),
+        "nothing pulls before the ramp"
+    );
+    let t1 = row(1, 0);
+    let rate = row(2, 3) / (row(2, 0) - t1);
+    // the lid's angular acceleration at phi, w (before the strike the bumper is open)
+    let accel = |phi: f64, w: f64| {
+        let mut moment = -m * g * d * phi.cos() + kt * (phi_r - phi);
+        let gd = lid_line(cl, dd, phi).1;
+        moment -= cd * gd * w * gd;
+        let (lb, gb) = lid_line(b, db, phi);
+        if lb < l0 {
+            moment -= (kb * (lb - l0) + cb * gb * w).min(0.0) * gb;
+        }
+        let (lm, gm) = lid_line(a, gs, phi);
+        moment -= f0 * (g0 / (g0 + lm)).powi(2) * gm;
+        moment / jj
+    };
+    let h = f(&sc, &["tendons", "settings", "step"]) / 100.0;
+    let (mut phi, mut w, mut t) = (phi0, 0.0, 0.0);
+    let closing = loop {
+        let k1 = (w, accel(phi, w));
+        let k2 = (
+            w + h / 2.0 * k1.1,
+            accel(phi + h / 2.0 * k1.0, w + h / 2.0 * k1.1),
+        );
+        let k3 = (
+            w + h / 2.0 * k2.1,
+            accel(phi + h / 2.0 * k2.0, w + h / 2.0 * k2.1),
+        );
+        let k4 = (w + h * k3.1, accel(phi + h * k3.0, w + h * k3.1));
+        let next = phi + h / 6.0 * (k1.0 + 2.0 * k2.0 + 2.0 * k3.0 + k4.0);
+        let (before, after) = (lid_line(b, db, phi).0, lid_line(b, db, next).0);
+        if after < l0 {
+            break t + h * (before - l0) / (before - after);
+        }
+        w += h / 6.0 * (k1.1 + 2.0 * k2.1 + 2.0 * k3.1 + k4.1);
+        phi = next;
+        t += h;
+        assert!(t < 10.0, "the lid never closes");
+    };
+    let hold = f0 * (g0 / (g0 + gs)).powi(2);
+    let release = (m * g * d + hold * a - kt * phi_r) / r;
+    let drag = (cb * b * b + cd * cl * cl) * rate / (kb * b * b);
+    // the claims, in claims.json's order
+    rounds_to("the closing time", closing, &ex[0]);
+    rounds_to("the release force", release, &ex[1]);
+    let claims =
+        loads(&std::fs::read_to_string(examples_dir().join(name).join("claims.json")).unwrap())
+            .unwrap();
+    let Some(Json::Array(cs)) = claims.get("claims") else {
+        panic!("{name}: no claims")
+    };
+    let tol = |k: usize| number(&cs[k], "tol").1;
+    let of = |k: usize| cs[k].get("of").and_then(Json::as_str).unwrap().to_string();
+    assert_eq!(of(0), format!("first_below(force_law_length[pad], {l0})"));
+    assert_eq!(
+        of(1),
+        format!("(last_below(force_law_length[pad], {l0}) - {t1}) * {rate}")
+    );
+    let rounding = (release - ex[1].parse::<f64>().unwrap()).abs();
+    assert!(
+        drag + rounding < tol(1),
+        "the dampers' drag on the release, {drag} N, and the claim's rounding, {rounding} N, \
+         are not under its tolerance"
+    );
+    let page = flat(&page());
+    for said in [
+        format!("phi0 = {phi0:.6} rad"),
+        format!("phi_r = {phi_r:.6} rad"),
+        format!("J = {jj:.3e} kg m^2"),
+        format!("F0 (g0 / (g0 + g))^2 = {hold:.6} N"),
+        format!("({m} x {g} x {d} + {hold:.6} x {a} - {kt} x {phi_r:.6}) / {r} = {release:.6} N"),
+        format!("{drag:.5} N"),
+    ] {
+        assert!(
+            page.contains(&said),
+            "building-scenes.md does not say {said:?}"
+        );
+    }
+    println!(
+        "22-lid: phi0 {phi0:.9} rad, phi_r {phi_r:.9} rad, J {jj:e} kg m^2; closing at \
+         {closing:.9} s; the magnet's hold {hold:.9} N, the release {release:.9} N (the dampers' \
+         drag {drag:.6} N)"
     );
 }

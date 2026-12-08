@@ -2973,9 +2973,12 @@ fn screw_cases() -> Vec<String> {
 /// leaves the ladder's snap-fit to them.
 fn docs_screw_examples() -> Vec<String> {
     let contacts = contact_folders("docs/examples");
+    // rung AD.8: and none with a force law (`22-lid`'s torsion spring), which
+    // `since_pin_skipped` leaves to the force laws' walk
+    let forced = forced_examples();
     screwed_folders("docs/examples")
         .into_iter()
-        .filter(|n| !contacts.contains(n))
+        .filter(|n| !contacts.contains(n) && !forced.contains(n))
         .collect()
 }
 
@@ -4818,6 +4821,27 @@ fn force_cases() -> Vec<String> {
     out
 }
 
+/// The `docs/examples` folders whose `scene.json` has a force law (rung
+/// AD.8: `22-lid`, a lid held by a magnet and closing against a damper onto
+/// a bumper), read from the folders as [`force_cases`] reads the ladder's;
+/// at least one, so the walk below is held to read them.
+fn forced_examples() -> Vec<String> {
+    let root = involve_testkit::repo_root().join("docs/examples");
+    let mut out: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            Scene::load(e.path().join("scene.json"))
+                .ok()
+                .is_some_and(|s| forced(&s))
+        })
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .collect();
+    out.sort();
+    assert!(!out.is_empty(), "a docs example with a force law");
+    out
+}
+
 /// Rung AD.2 raised the version with its field, as rungs E.3 to AC.2 did:
 /// a scene with a force law (rung AD.1's three cases, which state 3) is
 /// written as `FORCE_SCENE_VERSION`, the one after `BALL_SCENE_VERSION`,
@@ -4993,7 +5017,11 @@ fn forces_leave_every_scene_before_them_byte_identical() {
         all.hex()
     );
     with.sort();
-    assert_eq!(with, force_cases(), "the scenes with a force law");
+    // rung AD.8: and the docs' (`22-lid`, a magnet, a damper and a bumper on a lid)
+    let mut want = force_cases();
+    want.extend(forced_examples());
+    want.sort();
+    assert_eq!(with, want, "the scenes with a force law");
     assert!(
         own >= 58 && n > own,
         "{n} scenes, {own} in the written form"

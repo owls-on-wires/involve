@@ -1032,6 +1032,18 @@ not because you need them.
   its `mass` and `inertia`. "A gimbal, whole" below holds a camera level
   on a two-axis gimbal while the deck under it rolls and pitches
   (`examples/21-gimbal/`).
+- **A magnet, a damper, a bumper.** A force between a point of a body
+  and a point of another, or of the world, by a law of their distance
+  and its rate, is a `tendons.forces` entry with its `kind`: a `magnet`
+  pulls with its `F0` (its pull with the points together) and its `g0`
+  (the gap at which the pull is a quarter of that), or by a `table` of
+  pull against gap; a `damper` resists the rate at its `damping` and
+  holds nothing still; a `bumper` (a rubber foot, a pad) pushes only
+  while shorter than its `rest_length`, at its `stiffness` and its
+  `damping`, and never pulls. A seat that is a bumper is a force, not a
+  stop: the lid lands on it and settles. "A lid, whole" below lets a lid
+  close on its torsion spring against a damper and a pad, where a magnet
+  holds it until a finger pulls it open (`examples/22-lid/`).
 
 ### A counterweight, whole
 
@@ -2534,6 +2546,108 @@ the gimbal's point takes as it swings on the deck.
 Undo the deck's turns in the deck's own order, the gimbal about x then y with its two tables swapped, and the camera is off by the turns' commutator:
 
 - it tilts by up to 0.002224 rad, at 1 s, within 0.000001 rad: third order in the deck's angles, where the order the turns are undone in is all that changed (`max(tilt[Camera])`).
+
+### A lid, whole
+
+The sketch: a printed box whose lid closes softly and stays shut. The
+lid rides a torsion spring that carries part of its weight, a small air
+damper under it slows it, it lands on a rubber pad, and a magnet in the
+box's rim holds it there. Let go open, how long does it take to close,
+and how hard must a finger pull its front edge to open it again?
+
+The fields: the lid is a `hinge` about -y through the box's edge, so a
+positive q lifts its free end, laid open by its `quaternion`: a turn of
+phi0 = 1.047198 rad (60 degrees) about -y. Its frame's x runs along the
+lid, so its force laws' lid points are on that line, each over its world
+point at the seat. Its torsion spring is a joint spring (`model.md`,
+"Springs") with its `rest` 0.4 rad past the lay, so its rest over the seat
+is phi_r = 1.447198 rad. The damper `soft` is 30 mm from the hinge, 20 mm
+long at the seat; the pad `pad` 80 mm out, its free length the 5 mm it
+stands at the seat; the magnet `catch` 90 mm out, 0.5 mm from its plate
+when the lid is shut (the cover between them). The finger is a load at
+the front edge, 100 mm out, pulling up 0.2 N more each second from 1.5 s.
+The lid's inertia about its hinge is J = 1.650e-4 kg m^2, its own about
+its centre of mass and m d^2. The box and its bracket carry the slack
+stay a tendon scene needs. A scene with a force law is version 16 of the
+format (`scene-format.md`).
+
+`examples/22-lid/scene.json`:
+
+```json
+{
+  "involve_scene": 16,
+  "bodies": [
+    {"name": "Box", "kind": "fixed"},
+    {"name": "Bracket", "kind": "fixed", "position": [0, 0.1, 0]},
+    {"name": "Lid", "kind": "hinge", "axis": [0, -1, 0],
+     "quaternion": [0, -0.5, 0, 0.8660254037844386],
+     "mass": 0.05, "com": [0.05, 0, 0],
+     "inertia": [[1e-6, 0, 0], [0, 4e-5, 0], [0, 0, 4e-5]]}
+  ],
+  "scenario": {"gravity": [0, 0, -9.81], "duration": 3.6, "output_rate": 1000,
+               "loads": [{"body": "Lid", "point": [0.1, 0, 0],
+                          "force": [[0, 0, 0, 0], [1.5, 0, 0, 0], [3.5, 0, 0, 0.4]]}]},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "stay", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+       "nodes": [
+         {"type": "end", "body": "Box", "point": [0, 0, 0]},
+         {"type": "end", "body": "Bracket", "point": [0, 0, 0]}
+       ]}
+    ],
+    "springs": [
+      {"name": "torsion", "joint": "Lid", "stiffness": 0.01, "rest": 0.4}
+    ],
+    "forces": [
+      {"kind": "damper", "name": "soft", "body_a": "Lid", "point_a": [0.03, 0, 0],
+       "point_b": [0.03, 0, -0.02], "damping": 10},
+      {"kind": "bumper", "name": "pad", "body_a": "Lid", "point_a": [0.08, 0, 0],
+       "point_b": [0.08, 0, -0.005], "stiffness": 2000, "damping": 10, "rest_length": 0.005},
+      {"kind": "magnet", "name": "catch", "body_a": "Lid", "point_a": [0.09, 0, 0],
+       "point_b": [0.09, 0, -0.0005], "F0": 0.5, "g0": 0.002}
+    ],
+    "settings": {"step": 0.0001}
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/22-lid/scene.json
+involve run docs/examples/22-lid/scene.json --out lid-run
+```
+
+The check passes with no finding. The run has two events: the pad's
+`bumper_strike` as the lid lands, and the magnet's `magnet_release` as
+the finger pulls the lid off, once its pull falls under half its `F0`:
+
+- Let go 60 degrees open, the lid closes under its weight less its torsion spring's moment, slowed by the damper and drawn in by the magnet over its last millimetres, and lands on its pad, the bumper's length falling under its free length 0.005 m, at 0.6978 s within 0.0005 s (`first_below(force_law_length[pad], 0.005)`).
+- The finger's pull, 0.2 N a second from 1.5 s, lifts it off its pad, the bumper back at its free length, at (m g d + F0 (g0 / (g0 + g))^2 a - k phi_r) / r = 0.3885 N within 0.002 N: the release force (`(last_below(force_law_length[pad], 0.005) - 1.5) * 0.2`).
+
+Where they come from. The closing time is the lid's equation of motion
+about its hinge, J phi'' = -m g d cos phi + k (phi_r - phi) less each
+force law's pull times the rate its length changes with phi, integrated
+from the lay at rest; the damper's time constant, J over c (dL/dphi)^2,
+is a few hundredths of a second, so the lid closes at nearly the speed
+its moments and the damper balance at, until the magnet draws it in over
+its last millimetres. The run's step is first order and lands within
+0.0001 s of it. The release force is the moments at the seat, where
+every line is vertical: the magnet holds with F0 (g0 / (g0 + g))^2 = 0.320000 N
+at its 0.5 mm gap, and the finger must carry that on the magnet's lever,
+the weight's moment, less the spring's: (0.05 x 9.81 x 0.05 + 0.320000 x 0.09 - 0.01 x 1.447198) / 0.1 = 0.388530 N.
+The run reads it as the ramp's force when the pad is back at its free
+length, which the two dampers delay a little as the pad relaxes under
+the ramp: (c_b b^2 + c_d c_l^2) rate / (k_b b^2) = 0.00114 N, inside the
+claim's tolerance. `the_lids_closing_time_and_release_force_are_derived_from_its_scene`
+computes both from the scene and holds this section and `claims.json`
+to them.
+
+A magnet too weak to hold its lid against what opens it is a design
+check WARN (`force`, `model.md`, "The design check"), and a bumper given
+a `rest_length` longer than it is laid is refused (65) unless it says
+its `preload`.
 
 ## Reading a scene back
 

@@ -1,0 +1,24 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [
+    "bumper_strike Lid",
+    "magnet_release Lid"
+  ],
+  "claims": [
+    {
+      "says": "Let go 60 degrees open, the lid closes under its weight less its torsion spring's moment, slowed by the damper and drawn in by the magnet over its last millimetres, and lands on its pad, the bumper's length falling under its free length 0.005 m, at 0.6978 s within 0.0005 s",
+      "of": "first_below(force_law_length[pad], 0.005)",
+      "expect": "0.6978",
+      "tol": "0.0005"
+    },
+    {
+      "says": "The finger's pull, 0.2 N a second from 1.5 s, lifts it off its pad, the bumper back at its free length, at (m g d + F0 (g0 / (g0 + g))^2 a - k phi_r) / r = 0.3885 N within 0.002 N: the release force",
+      "of": "(last_below(force_law_length[pad], 0.005) - 1.5) * 0.2",
+      "expect": "0.3885",
+      "tol": "0.002"
+    }
+  ]
+}
