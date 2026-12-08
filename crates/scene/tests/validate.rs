@@ -3914,6 +3914,68 @@ fn each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name() {
     );
 }
 
+/// Rung AC.4 (1.19.0, the owner's ruling 1 of 2026-12-07): a ball's
+/// `tendons.joints[].damping`, its viscous damping on its turn, is read on
+/// the ball and typed as written; on every other kind (the universal, the
+/// cylindrical shaft, the hinge, the free part) it is refused by name at
+/// the field, its value and the body's kind quoted; a negative one and one
+/// past the top are refused by `JOINT_DAMPING`, the joint spring's damper's
+/// range; and a scene with one is written as itself, a fixed point.
+#[test]
+fn a_balls_damping_is_read_and_refused_on_any_other_kind_by_name() {
+    use involve_scene::validate::JOINT_DAMPING;
+    let with_damping = |body: &str, c: &str| {
+        joints_set(
+            &["tendons"],
+            "joints",
+            &format!(r#"[{{"body": "{body}", "damping": {c}}}]"#),
+        )
+    };
+    let text = with_damping("Socket", "0.01");
+    let s = Scene::parse(&text, None).unwrap();
+    s.validate().unwrap();
+    let js = &s.tendons.as_ref().unwrap().joints;
+    assert_eq!(js.len(), 1);
+    assert_eq!((js[0].body.as_str(), js[0].damping), ("Socket", Some(0.01)));
+    let once = s.to_json();
+    let again = Scene::parse(&once, None).unwrap();
+    assert_eq!(again.to_json(), once, "a fixed point");
+    assert_eq!(again.tendons, s.tendons);
+    // left out, none: JOINTS itself has no tendons.joints entry, and a ball's entry without it
+    let s = Scene::parse(
+        &joints_set(&["tendons"], "joints", r#"[{"body": "Socket"}]"#),
+        None,
+    )
+    .unwrap();
+    assert_eq!(s.tendons.as_ref().unwrap().joints[0].damping, None);
+    for (name, kind) in [
+        ("Cross", "universal"),
+        ("Shaft", "cylindrical"),
+        ("Lid", "hinge"),
+        ("Part", "free"),
+        ("Frame", "fixed"),
+    ] {
+        let msg = refused_text(
+            &with_damping(name, "0.01"),
+            &format!("tendons.joints[0]({name}).damping"),
+            "no damping: a ball's turn only",
+        );
+        assert!(
+            msg.contains(&format!("0.01 on body {name}, a {kind} body")),
+            "{msg}"
+        );
+    }
+    // its bound, the joint spring's damper's (derived from the limit, not typed)
+    for c in [-1e-3, JOINT_DAMPING.hi * 2.0] {
+        let msg = refused_text(
+            &with_damping("Socket", &c.to_string()),
+            "tendons.joints[0](Socket).damping",
+            &JOINT_DAMPING.expected(),
+        );
+        assert!(msg.contains(&c.to_string()), "{msg}");
+    }
+}
+
 /// Rung AC.2 (attempt 3, the verifier's defect 1): the particle solver's
 /// `free` body reads as 1.18.0 read it.  In a scene with no `tendons`
 /// section a free body with a `parent`, a velocity drive or an angle drive

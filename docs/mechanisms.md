@@ -100,7 +100,7 @@ hinge carries, which every run with a chain or a pin writes since 1.17.0
 | a hinge whose friction grows with the load on its pin: the torque it takes to start it turning | none | `pin_friction` | runs |
 | a pendulum hung on a pin of a fixed mount, slowed by the friction on its pin: how much its swing shrinks each period | none | `chain_pendulum` | runs |
 | a lever on a pin held on a stay and a carriage on a slide: the force each joint carries to the ground, and the weights they carry together | none | `world_reactions` | runs |
-| a conical pendulum: a weight on a ball joint swung round, and the cone it rides | a joint of more than one axis | `conical_pendulum` | waits for a joint of more than one axis |
+| a conical pendulum: a weight on a ball joint swung round, and the cone it rides | none | `conical_pendulum` | runs |
 | a loose part dropped on a cord: how far the cord stretches and how hard it pulls when it catches the part | none | `free_drop` | runs |
 | a gimbal on one universal joint, turned by two angle tables: the platform's tilt is the two turns composed | none | `gimbal` | runs |
 | a part dropped on a cord tied at its centre of mass, off its origin and turned: the catch, and the part not spinning | none | `dropped_part` | runs |

@@ -290,7 +290,8 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          (below), what the design check holds the joint's load to.  A scene with either is \
          written as version 13.  The tendon mode refuses a `mu` beside a pin radius by name \
          (a joint in a chain, or a hinge on the world) until the step reads the joint's \
-         reaction.",
+         reaction.  A ball's entry gives its `damping` alone (rung AC.4, 1.19.0): its turn's \
+         viscous damping against its parent; its friction is refused by the tendon mode.",
     ),
     (
         "tendons.joints[].pin",
@@ -1966,6 +1967,16 @@ pub const FIELDS: &[Field] = &[
         &[],
         "The joint's pin (below).",
     ),
+    // a ball's damping on its turn (rung AC.4, 1.19.0, the owner's ruling 1 of 2026-12-07)
+    f(
+        "tendons.joints[].damping",
+        "number (N m s/rad)",
+        D("null (none)"),
+        &["JOINT_DAMPING"],
+        "A ball's viscous damping on its turn relative to its parent: a torque `-c w` against \
+         its relative angular velocity w (MuJoCo's joint `damping` on a ball).  Refused on a \
+         body that is not a ball (a hinge's or a slide's damper is a joint spring's).",
+    ),
     // tendons.joints[].pin
     f(
         "tendons.joints[].pin.radius",
@@ -2931,8 +2942,14 @@ mod tests {
         {"body": "Shaft", "type": "velocity", "on": "travel", "velocity": 0.01}
     ]"#;
 
+    /// [`JOINT_BODIES`]' ball's `tendons.joints[]` entry (rung AC.4, the
+    /// owner's ruling 1 of 2026-12-07): its damping on its turn, the one
+    /// field of a joint's entry a ball reads.
+    const BALL_JOINT: &str = r#"{"body": "Socket", "damping": 0.01}"#;
+
     /// [`JOINT_BODIES`] put last among the fixture's bodies and
-    /// [`JOINT_DRIVES`] after its drives (rung AC.2), `top` the fixture's
+    /// [`JOINT_DRIVES`] after its drives (rung AC.2), and [`BALL_JOINT`]
+    /// last among its tendon joints (rung AC.4), `top` the fixture's
     /// document and `text` its file.
     fn put_joints(top: &mut [(String, Json)], text: &str) {
         assert!(
@@ -2949,6 +2966,13 @@ mod tests {
             };
             list.extend(more);
         }
+        let Some((_, Json::Object(t))) = top.iter_mut().find(|(k, _)| k == "tendons") else {
+            panic!("tests/format/every_field.json: a tendons section")
+        };
+        let Some((_, Json::Array(joints))) = t.iter_mut().find(|(k, _)| k == "joints") else {
+            panic!("tests/format/every_field.json: a tendons.joints list")
+        };
+        joints.push(loads(BALL_JOINT).unwrap());
     }
 
     /// [`BELT`] put last among the fixture's cords (rung AB.2), `text` the

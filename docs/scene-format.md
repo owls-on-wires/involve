@@ -374,7 +374,7 @@ A twisted segment's pressure on its core bears on these nodes of other cords (ru
 
 ## tendons.joints[]: joint friction and limits
 
-One entry for each body whose joint has friction, drag, a thrust bearing, a no-back or a duty cap.  On a screw (rung X.2, 1.14.0) it is the thread's: its `mu` with the thread's mean `radius` (refused without it) and an optional `flank_angle`, the effective coefficient `mu / cos(flank_angle)`, and its `drag` in N along the travel.  A hinge's entry may give its `pin_radius` (rung AA.2, 1.17.0), the radius its friction acts at against the pin's radial load, and a hinge's or a slide's its `pin` (below), what the design check holds the joint's load to.  A scene with either is written as version 13.  The tendon mode refuses a `mu` beside a pin radius by name (a joint in a chain, or a hinge on the world) until the step reads the joint's reaction.
+One entry for each body whose joint has friction, drag, a thrust bearing, a no-back or a duty cap.  On a screw (rung X.2, 1.14.0) it is the thread's: its `mu` with the thread's mean `radius` (refused without it) and an optional `flank_angle`, the effective coefficient `mu / cos(flank_angle)`, and its `drag` in N along the travel.  A hinge's entry may give its `pin_radius` (rung AA.2, 1.17.0), the radius its friction acts at against the pin's radial load, and a hinge's or a slide's its `pin` (below), what the design check holds the joint's load to.  A scene with either is written as version 13.  The tendon mode refuses a `mu` beside a pin radius by name (a joint in a chain, or a hinge on the world) until the step reads the joint's reaction.  A ball's entry gives its `damping` alone (rung AC.4, 1.19.0): its turn's viscous damping against its parent; its friction is refused by the tendon mode.
 
 | Field | Type | Left out | Bounds | What it is |
 |---|---|---|---|---|
@@ -389,6 +389,7 @@ One entry for each body whose joint has friction, drag, a thrust bearing, a no-b
 | `duty_cap` | [[angle, cap out, cap in], ...] or null | null | DRIVE_VALUE: a drive's angle, position or speed >= -10000 and <= 10000 rad, m, rad/s or m/s; DUTY_CAP: a duty cap >= 0 and <= 1000 | The motor's duty capped by the joint's angle, linear between rows (angles increasing, caps >= 0). |
 | `pin_radius` | number (m) | null (the `pin`'s `radius`, else none) | RADIUS: a radius >= 1e-6 and <= 1000 m | A hinge's pin radius, > 0: its friction torque against the pin's radial load is `mu` times it times that load, beside the thrust bearing's (`radius`).  Refused on a body that is not a hinge. |
 | `pin` | object | null (no pin) |  | The joint's pin (below). |
+| `damping` | number (N m s/rad) | null (none) | JOINT_DAMPING: a joint spring's damping >= 0 and <= 1e6 N m s/rad or N s/m | A ball's viscous damping on its turn relative to its parent: a torque `-c w` against its relative angular velocity w (MuJoCo's joint `damping` on a ball).  Refused on a body that is not a ball (a hinge's or a slide's damper is a joint spring's). |
 
 ## tendons.joints[].pin: the joint's pin
 

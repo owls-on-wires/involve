@@ -17900,7 +17900,34 @@ impl Cone {
         let iz = i1 * th.sin().powi(2) + self.i_axial * th.cos().powi(2);
         tilt.min(self.c / iz)
     }
+
+    /// Backward Euler's lag of the bob's rate at the step h (rung AC.4, the
+    /// owner's ruling 2 of 2026-12-07): a step's momentum difference is the
+    /// chord of the bob's turn w h, not its tangent, so the step drags the
+    /// com by a share w h / 2 of its centripetal force m w^2 r (r = L sin
+    /// th*, the cone's radius), a moment (w h / 2) m w^2 r^2 about the
+    /// vertical that the damper holds at a lag of that over c.
+    fn rate_lag(&self, h: f64) -> f64 {
+        let r = self.l * self.angle().sin();
+        (self.w * h / 2.0) * self.m * self.w * self.w * r * r / self.c
+    }
+
+    /// The cone angle's lag from [`Cone::rate_lag`]: the cone of a bob
+    /// turning at w - dw, cos th = K / (w - dw)^2 (K = g / L), whose angle is
+    /// below th* by 2 cot(th*) dw / w to first order.
+    fn angle_lag(&self, h: f64) -> f64 {
+        let th = self.angle();
+        2.0 * th.cos() / th.sin() * self.rate_lag(h) / self.w
+    }
 }
+
+/// The margin over [`Cone::rate_lag`] and [`Cone::angle_lag`] the conical
+/// pendulum's tolerance takes (the owner's ruling 2 of 2026-12-07: "the
+/// measured 0.0338 against 0.035 leaving little, so a margin of 2"): the
+/// estimate carries the drag's moment about the vertical alone, not its
+/// moment about the horizontal (L cos th* times the drag), which also
+/// enters the angle at first order.
+const CONE_LAG_MARGIN: f64 = 2.0;
 
 // The proposal (the section's head): bodies[] = {"name": "Bob", "kind": "ball", "parent":
 // "Spindle", ...} with tendons.joints[] = {"body": "Bob", "damping": c}; refused today naming the
@@ -17923,10 +17950,28 @@ impl Cone {
 ///   damping's torque, against the rate relative to the spindle, is zero,
 ///   so the cone is the undamped one.
 ///
-/// Static.  The settling: from th0 the tilt and the lag decay at the
-/// slower of [`Cone::settling`]'s rates, and the derive asserts what is
-/// left at the run's end, |th0 - th*| e^(-sigma T) for the angle and w
-/// e^(-sigma T) for the rate, under a tenth of `newton_tol`.
+/// Convergence (the owner's ruling 2 of 2026-12-07, which amended the
+/// plan's Static: a steady turn is reached at the method's order, so a
+/// case whose answer is a steady motion is Convergence; Static is for a
+/// rest).  Backward Euler's turn lags the cone at first order in h: a
+/// step's momentum difference is the chord of the bob's turn w h, not its
+/// tangent, which drags the bob by a share w h / 2 of its centripetal
+/// force, and the damper holds that drag at a lag of the rate,
+/// [`Cone::rate_lag`] = (w h / 2) m w^2 r^2 / c (r = L sin th*), and so of
+/// the angle, [`Cone::angle_lag`] = 2 cot(th*) dw / w, the cone of the
+/// slower turn.  Each quantity's tolerance is [`CONE_LAG_MARGIN`] times its
+/// lag at the step, the error ratios held within `ORDER_BAND` of 2 by the
+/// tier, and the closed form what the sequence converges to.  From the
+/// scene's own numbers at its h = 5e-4 s: dw = 0.0342 rad/s, dth = 2.207e-3
+/// rad (the guard `the_multi_axis_cases_derive_ac0_s_numbers` holds the
+/// derive to them); rung AC.4's run measured -0.0338 and -2.726e-3 (ratios
+/// 2.00): the rate at 0.99 of its estimate, the angle at 1.24 of its (the
+/// drag's moment about the horizontal, which the estimate leaves out,
+/// entering it too), each inside the margin.  The settling: from th0 the
+/// tilt and the lag decay at the slower of [`Cone::settling`]'s rates, and
+/// the derive asserts what is left at the run's end, |th0 - th*|
+/// e^(-sigma T) for the angle and w e^(-sigma T) for the rate, under a
+/// hundredth of the tolerance at the step.
 ///
 /// AC.0's section 8.1 from the scene's own numbers (rung AC.1): w = 45 / 3
 /// = 15 rad/s (the angle table's one row), L = |`com`| = 0.1 m, m = 0.05 kg,
@@ -17936,9 +17981,9 @@ impl Cone {
 /// sin^2 th* = 0.0911 N m > 0, a minimum; the tilt on I1 = m L^2 + `I_perp`
 /// = 5.02e-4 kg m^2 underdamped (c^2 - 4 V'' I1 = -8.30e-5 < 0), decaying
 /// at c / (2 I1) = 9.960 /s, the lag about the vertical at c / `I_z` =
-/// 24.57 /s, so e^(-9.960 x 3) = 1.05e-13 of the start is left at T = 3 s
-/// (the guard `the_multi_axis_cases_derive_ac0_s_numbers` holds the derive
-/// to them).  Red until a joint of more than one axis runs (`RED`).
+/// 24.57 /s, so e^(-9.960 x 3) = 1.05e-13 of the start is left at T = 3 s.
+/// Red until a joint of more than one axis ran (`RED`): rung AC.4 (1.19.0)
+/// steps the ball and reads its `tendons.joints[].damping`.
 struct ConicalPendulum;
 
 impl Case for ConicalPendulum {
@@ -17946,15 +17991,18 @@ impl Case for ConicalPendulum {
         "conical_pendulum"
     }
     fn tiers(&self) -> &'static [Tier] {
-        &[Tier::Static]
+        &[Tier::Convergence]
     }
-    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let c = Cone::of(scene);
         let th = c.angle();
-        let tol = newton_tol_of(scene);
+        let (tol_th, tol_w) = (
+            CONE_LAG_MARGIN * c.angle_lag(h),
+            CONE_LAG_MARGIN * c.rate_lag(h),
+        );
         let left = (-c.settling() * c.duration).exp();
         assert!(
-            ((c.th0 - th).abs() + c.w) * left < tol / 10.0,
+            (c.th0 - th).abs() * left < tol_th / 100.0 && c.w * left < tol_w / 100.0,
             "settled at the run's end: e^(-sigma T) = {left:e}"
         );
         assert!(
@@ -17969,12 +18017,12 @@ impl Case for ConicalPendulum {
                     c.w, c.l
                 )),
                 value: th,
-                tol,
+                tol: tol_th,
             },
             Expected {
                 quantity: "bob's rate about the vertical, the spindle's w (rad/s)",
                 value: c.w,
-                tol,
+                tol: tol_w,
             },
         ]
     }
@@ -18762,6 +18810,11 @@ const CORNERS: &[(&str, &str)] = &[
     (
         "gimbal",
         "the universal's two angle tables, on its a and its b, rows at 0, 1 and 2 s (rung AC.4)",
+    ),
+    (
+        "conical_pendulum",
+        "the spindle's angle table, from rest at its rate w at t zero, the ball's bob carried \
+         with it (rung AC.4)",
     ),
     (
         "coupling_backlash",
@@ -21473,13 +21526,13 @@ const RED: &[(&str, &str, &str)] = &[
     // ratchet_hold off, and law_wedge's mu = 0 quantity as law_wedge_smooth; rung Z.4 wrote the
     // law's gap and its spells, and took cam_liftoff and ratchet_clicks off, and ran the law's
     // friction row and took law_wedge off).  The belt's three left at rung AB.4 (1.18.0: the
-    // step solves a closed cord).  First now: the ball's, a refused case, which
-    // `a_wrong_red_row_fails_by_name` reads there.  Rung AC.2 (1.19.0): the reader reads the
+    // step solves a closed cord).  The ball's was first, a refused case, which
+    // `a_wrong_red_row_fails_by_name` reads there (the force law's first now).  Rung AC.2 (1.19.0): the reader reads the
     // ball, the universal, a drive's `on` and the tendon mode's free body, and `Model::new`
     // refuses each at its kind by its value (each refusal quoted at its case); the conical
     // pendulum is refused by the reader still, at its ball's joint `damping` (a field Q.7
-    // proposed, which rung AC.2's pass line does not name)
-    ("conical_pendulum", "a joint of more than one axis", "damping"),
+    // proposed, which rung AC.2's pass line does not name), until rung AC.4 read it (the owner's
+    // ruling 1 of 2026-12-07) and stepped the ball: the pendulum left
     ("magnet_latch", "a force law", "tendons.forces"),
     ("damper_terminal", "a force law", "tendons.forces"),
 ];
@@ -22530,7 +22583,8 @@ fn the_belt_cases_derive_the_same_moved() {
 /// `point`) did not name, and on the dropped part another kind; and (rung
 /// AC.2) the gimbal's `point`, which the reader reads now (its refusal
 /// names its kind), and the conical pendulum's kind, `ball`, which its
-/// refusal (at its joint's `damping`) does not name.
+/// refusal (at its joint's `damping`) did not name; and (rung AC.4) every
+/// row of the pendulum, which runs.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -22562,19 +22616,21 @@ fn a_wrong_red_row_fails_by_name() {
         // `Model::new` at its kind's value ("universal") with the kinds the step takes listed in
         // its words (the ball's refusal is its joint's `damping` now): another kind there, the
         // screw (which runs) and the bare `kind` are not what it names.  Rung AC.4 steps the
-        // universal (the gimbal runs), so the rows are the conical pendulum's, refused at its
-        // joint's `damping`: no kind is what it names
+        // universal (the gimbal runs), so the rows were the conical pendulum's, refused at its
+        // joint's `damping`: no kind is what it names.  Rung AC.4's second attempt reads that
+        // field and steps the ball, so no RED case is refused at a kind any more: the rows
+        // stay, each failing as a row of a case that runs
         (
             ("conical_pendulum", "a joint of more than one axis", "hinge"),
-            "not 65 naming",
+            "runs (exit 0)",
         ),
         (
             ("conical_pendulum", "a joint of more than one axis", "screw"),
-            "not 65 naming",
+            "runs (exit 0)",
         ),
         (
             ("conical_pendulum", "a joint of more than one axis", ".kind"),
-            "not 65 naming",
+            "runs (exit 0)",
         ),
         ((red, "the gears", "tendons.couplings"), "is not one of"),
         // (rung Q.5) several capabilities: each part one of CAPABILITIES, none "none", none twice
@@ -22633,7 +22689,7 @@ fn a_wrong_red_row_fails_by_name() {
         // (rung Q.7) one refused kind does not pass for another
         (
             ("conical_pendulum", "a joint of more than one axis", "free"),
-            "not 65 naming",
+            "runs (exit 0)",
         ),
         // (rung AC.4) the free part's cases run: a RED row naming them fails saying so
         (
@@ -22650,7 +22706,7 @@ fn a_wrong_red_row_fails_by_name() {
         ),
         (
             ("conical_pendulum", "a joint of more than one axis", "ball"),
-            "not 65 naming",
+            "runs (exit 0)",
         ),
         (
             ("dropped_part", "a joint of more than one axis", "ball"),
@@ -22679,6 +22735,26 @@ fn a_wrong_red_row_fails_by_name() {
             "{row:?} fails, but not saying {says:?}: {e}"
         );
     }
+}
+
+/// Rung AC.4 (the owner's ruling 2 of 2026-12-07): the conical
+/// pendulum's chord lags at its scene's step, held to the digits
+/// [`ConicalPendulum`]'s doc quotes them with, and its tolerances their
+/// [`CONE_LAG_MARGIN`] multiples, so a scene edited or the derivation
+/// changed cannot leave the doc's numbers stale.
+#[test]
+fn the_conical_pendulums_chord_lag_is_its_doc_s() {
+    let scene = read_json(&folder("conical_pendulum").join("scene.json"));
+    let cone = Cone::of(&scene);
+    let h = step_of(&scene);
+    let d = ConicalPendulum.derive(&scene, h);
+    let (dw, dth) = (cone.rate_lag(h), cone.angle_lag(h));
+    println!("conical_pendulum: the chord's lag {dw:.4e} rad/s, {dth:.4e} rad at h = {h:e} s");
+    assert!((h - 5e-4).abs() <= 0.0, "the doc's step");
+    assert!((dw - 0.0342).abs() <= 5e-5, "the rate's lag {dw}");
+    assert!((dth - 2.207e-3).abs() <= 5e-7, "the angle's lag {dth}");
+    assert!((d[0].tol - CONE_LAG_MARGIN * dth).abs() <= 0.0);
+    assert!((d[1].tol - CONE_LAG_MARGIN * dw).abs() <= 0.0);
 }
 
 /// AC.0's numbers for goal-v1.19.0's three cases (rung AC.1), held: each

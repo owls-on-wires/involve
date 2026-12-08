@@ -2458,8 +2458,7 @@ impl Solver {
         // for the conical pendulum, MuJoCo's joint `damping` on a ball): -c w on its three
         // coordinates, its rate that angular velocity along its parent's carried axes (which are
         // orthonormal, so the torque's column k is -c w_k), and -c on dQ/dv's diagonal.  None on
-        // a model without one (the scene's `tendons.joints[].damping` is not read yet: the field
-        // is set by the tests alone), whose bits are what they were
+
         for &(t, c) in &md.turn_damping {
             for (q, v) in qc[t..t + 3].iter_mut().zip(&v1[t..t + 3]) {
                 *q -= c * v;

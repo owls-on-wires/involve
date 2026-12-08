@@ -95,7 +95,15 @@ Each body has one joint, its `kind`, and at most one coordinate q:
   its turn, so no pose of it is singular. Such a joint takes no friction
   yet: a `tendons.joints[]` entry giving one of its friction fields is
   refused (65), "expected no friction on a ball joint", as is a twisted
-  segment or a sleeve on or under it.
+  segment or a sleeve on or under it. A ball's entry may give its
+  `damping` c (N m s/rad; refused on any other kind), a torque `-c w`
+  against its turn's rate w relative to its parent. A steady turn under
+  it, the ladder's conical pendulum, is reached at first order in the
+  step, not to the solve's tolerance: a step's momentum difference is
+  the chord of the turn `w h`, not its tangent, which drags the bob by a
+  share `w h / 2` of its centripetal force, and the damper holds that at
+  a lag of the rate of `(w h / 2) m w^2 r^2 / c` (r the cone's radius),
+  so the case is held as backward Euler's convergence to the cone.
 
 q is zero at the scene's pose. A run starts at rest: every coordinate
 that no drive gives starts at q zero with zero rate, and a coordinate a
@@ -151,6 +159,10 @@ Proved by: `hang_static_stretch`,
 read), `a_joint_of_more_than_one_coordinate_is_built_and_its_friction_refused_by_name`
 and `the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl`
 (rung AC.4: built and stepped, and their friction refused),
+`a_balls_damping_is_read_and_refused_on_any_other_kind_by_name` and
+`the_balls_damping_is_read_from_its_scene_onto_its_turn` (rung AC.4: a
+ball's damping), `every_ladder_case_holds` (`tests/ladders/conical_pendulum`,
+the cone at first order),
 `docs/examples/4-lever/claims.json` (a hinge about +y lifted by a
 negative angle, its weight's moment at its centre of mass); the screw
 (rung X.8): `every_ladder_case_holds` (`tests/ladders/screw_lift` and `tests/ladders/screw_lock`,

@@ -4490,8 +4490,9 @@ fn joint_cases() -> Vec<String> {
 /// Rung AC.2 raised the version with its kinds and fields, as rungs E.3 to
 /// AB.2 did: a scene with a ball, a cylindrical joint, a universal, a body's
 /// `point`, `axis_a` or `axis_b`, a drive's `on`, or a free body beside
-/// `tendons` (rung AC.1's two cases and Q.7's `free_drop`, which state 3, and
-/// Q.7's `conical_pendulum` without its joint's `damping`) is written as
+/// `tendons` (rung AC.1's two cases and Q.7's `free_drop` and
+/// `conical_pendulum`, which state 3; the pendulum read whole since rung AC.4
+/// reads its ball's `tendons.joints[].damping`) is written as
 /// `BALL_SCENE_VERSION`, the one after `BELT_SCENE_VERSION`, whatever
 /// version it states, and reads back as itself, its bodies and drives as
 /// written key for key and typed as written; the particle solver's free body,
@@ -4516,22 +4517,14 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
     let cases = joint_cases();
     assert_eq!(
         cases,
-        ["dropped_part", "free_drop", "gimbal"],
-        "rung AC.1's two cases and Q.7's free_drop"
+        ["conical_pendulum", "dropped_part", "free_drop", "gimbal"],
+        "rung AC.1's two cases and Q.7's free_drop and conical_pendulum"
     );
-    // the conical pendulum without its ball's joint `damping` (a field the format does not have)
-    let pendulum = || {
-        let mut d = ladder_doc("conical_pendulum");
-        remove(&mut d, &["tendons", "joints"]);
-        d
-    };
+    // the conical pendulum whole, its ball's `tendons.joints[].damping` read since rung AC.4
+    let pendulum = || ladder_doc("conical_pendulum");
     let list = |d: &Json, k: &str| d.get(k).cloned();
-    for name in cases.iter().map(String::as_str).chain(["conical_pendulum"]) {
-        let d = if name == "conical_pendulum" {
-            pendulum()
-        } else {
-            ladder_doc(name)
-        };
+    for name in cases.iter().map(String::as_str) {
+        let d = ladder_doc(name);
         for v in READ_VERSIONS {
             let mut e = d.clone();
             *at(&mut e, &["involve_scene"]) = Json::Int(v);
@@ -4581,6 +4574,15 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
     assert_eq!(
         (bob.kind, bob.point, bob.axis),
         (Kind::Ball, Some([0.0; 3]), None)
+    );
+    // its ball's damping on its turn, typed as written (rung AC.4)
+    let joints = &s.tendons.as_ref().unwrap().joints;
+    assert_eq!(
+        joints
+            .iter()
+            .map(|j| (j.body.as_str(), j.damping))
+            .collect::<Vec<_>>(),
+        [("Bob", Some(0.01))]
     );
     // the particle solver's free body, with no tendons section: the version of before, none of
     // the new fields written

@@ -70,7 +70,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | SCREW_PITCH | a screw's pitch >= 1e-5 and <= 1 m | `bodies[].pitch` |
 | FLANK_ANGLE | a thread's flank angle >= 0 and <= 1 rad | `tendons.joints[].flank_angle` |
 | JOINT_STIFFNESS | a joint spring's stiffness >= 0 and <= 1e9 N m/rad or N/m | `tendons.springs[].stiffness` |
-| JOINT_DAMPING | a joint spring's damping >= 0 and <= 1e6 N m s/rad or N s/m | `tendons.springs[].damping` |
+| JOINT_DAMPING | a joint spring's damping >= 0 and <= 1e6 N m s/rad or N s/m | `tendons.joints[].damping`, `tendons.springs[].damping` |
 | JOINT_PRELOAD | a joint spring's preload >= -1e7 and <= 1e7 N m or N | `tendons.springs[].preload` |
 | AXES_PARALLEL | the sine of the angle between a contact's pin and its bore, and the cosine of the angle between a universal's two axes >= 0 and <= 1e-12 | `bodies[].axis_b`, `scenario.contacts[].guide_b` |
 | CLEARANCE | a pin's clearance in its bore (the bore's radius less the pin's) > 1e-12 and <= 1000 m | `scenario.contacts[].guide_b` |

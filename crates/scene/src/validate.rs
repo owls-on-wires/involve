@@ -1913,6 +1913,8 @@ impl Scene {
             // a joint's pin (rung AA.2, 1.17.0): its radii as a wrap's, its overload fields as a
             // cord's
             check_opt(&p.key("pin_radius"), j.pin_radius, &RADIUS)?;
+            // a ball's damping on its turn (rung AC.4): a joint spring's damper's range
+            check_opt(&p.key("damping"), j.damping, &JOINT_DAMPING)?;
             if let Some(pin) = &j.pin {
                 let pp = p.key("pin");
                 check(&pp.key("radius"), pin.radius, &RADIUS)?;

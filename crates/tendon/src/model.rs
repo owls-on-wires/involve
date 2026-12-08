@@ -1633,9 +1633,9 @@ pub struct Model {
     /// momentum row is the chain's (`Solver`'s Kane rows), not `m dv / h`.
     pub coupled: Vec<bool>,
     /// Each ball's viscous damping on its turn relative to its parent (rung AC.4): its turn's
-    /// first coordinate and c (N m s/rad), a torque `-c w`.  Empty from every scene: the
-    /// reader does not read a ball's `tendons.joints[].damping` yet (Q.7's proposal, the
-    /// conical pendulum's), so only the step's tests set it.
+    /// first coordinate and c (N m s/rad), a torque `-c w`, from its `tendons.joints[]`
+    /// entry's `damping` (Q.7's proposal, the conical pendulum's; read since the owner's
+    /// ruling 1 of 2026-12-07).  Empty for a scene without one, whose step is as before.
     pub turn_damping: Vec<(usize, f64)>,
     /// Gravity (m/s^2, world).
     pub g: V3,
@@ -2058,6 +2058,9 @@ impl Model {
         let mut fric = Vec::new();
         let mut noback: Vec<Option<i8>> = vec![None; nq];
         let mut duty_cap: Vec<Option<DutyCap>> = vec![None; nq];
+        // a ball's damping on its turn (rung AC.4, the owner's ruling 1 of 2026-12-07): the
+        // reader reads `tendons.joints[].damping` on a ball alone
+        let mut turn_damping = Vec::new();
         for (ji, j) in td.joints.iter().enumerate() {
             let b = &bodies[body(&j.body)?];
             // a joint of more than one coordinate's friction (a ball's moment bound, a
@@ -2075,6 +2078,20 @@ impl Model {
                         b.frame.joint.n(),
                         b.name
                     )));
+                }
+                if let Some(c) = j.damping {
+                    // the reader refuses it on any kind but a ball, whose turn it damps; a
+                    // model built some other way is refused here rather than run undamped
+                    let Some(turn) = b.frame.turn_coords() else {
+                        return Err(Error::Scene(format!(
+                            "tendons.joints[{ji}]({}).damping: expected no damping: a ball's \
+                             turn only; found {c} on body {}, a {} body",
+                            b.name,
+                            b.name,
+                            b.kind.name()
+                        )));
+                    };
+                    turn_damping.push((turn.start, c));
                 }
                 continue;
             }
@@ -2529,7 +2546,7 @@ impl Model {
             laws,
             lossy,
             coupled: dofs.iter().map(|&b| tree.in_chain(b)).collect(),
-            turn_damping: Vec::new(),
+            turn_damping,
             tree,
             bodies,
             dofs,

@@ -775,6 +775,13 @@ pub struct TendonJoint {
     /// owner's rulings 3 (a) and 4 (a)): its radius, material and the load
     /// it breaks at.  `None` when not given.
     pub pin: Option<JointPin>,
+    /// A ball's viscous damping on its turn relative to its parent (N m
+    /// s/rad; rung AC.4, 1.19.0, the owner's ruling 1 of 2026-12-07): a
+    /// torque `-c w` on its three coordinates, `MuJoCo`'s joint `damping` on a
+    /// ball.  `None` when not given; refused on a body that is not a ball
+    /// (a hinge's or a slide's damper is a joint spring's,
+    /// `tendons.springs[]` with `joint`).
+    pub damping: Option<f64>,
 }
 
 /// A joint's pin (`tendons.joints[].pin`, rung AA.2, 1.17.0): one object
@@ -1716,6 +1723,7 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
         ));
     }
     let (pin_radius, pin) = joint_pin(&o, &body, kind)?;
+    let damping = joint_damping(&o, &body, kind)?;
     Ok(TendonJoint {
         body,
         parent,
@@ -1728,7 +1736,31 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
         duty_cap,
         pin_radius,
         pin,
+        damping,
     })
+}
+
+/// A ball's `damping` on its turn (rung AC.4, 1.19.0, the owner's ruling
+/// 1 of 2026-12-07): a ball's alone, the one joint whose turn the step
+/// damps, refused by name on any other kind (a hinge's or a slide's damper
+/// is a joint spring's); its range is rule 3's (`validate.rs`:
+/// `JOINT_DAMPING`).
+fn joint_damping(o: &Obj, body: &str, kind: Option<Kind>) -> Result<Option<f64>, SceneError> {
+    let damping = o.f64_strict("damping")?;
+    if let Some(c) = damping
+        && kind != Some(Kind::Ball)
+    {
+        return Err(SceneError::new(
+            &o.at("damping"),
+            format!(
+                "{c} on body {body}, a {} body",
+                kind.map_or("?", Kind::name)
+            ),
+            "no damping: a ball's turn only (the body's `kind` \"ball\"); a hinge's or a \
+             slide's damper is a joint spring's (`tendons.springs[]` with `joint`)",
+        ));
+    }
+    Ok(damping)
 }
 
 /// A joint's `pin_radius` and `pin` (rung AA.2, 1.17.0), each refused by
