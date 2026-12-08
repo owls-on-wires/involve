@@ -1,0 +1,21 @@
+{
+ "involve_scene": 15,
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+  {"name": "Part", "kind": "free", "position": [0, 0, -0.18], "mass": 0.1,
+   "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}
+ ],
+ "scenario": {"gravity": [0, 0, 0], "duration": 0.01, "output_rate": 1000},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [
+   {"name": "cord", "EA": 500, "diameter": 0.001, "slack": 0.02,
+    "nodes": [
+     {"type": "end", "body": "Frame", "point": [0, 0, 0]},
+     {"type": "end", "body": "Anchor", "point": [0, 0, 0]}
+    ]}
+  ],
+  "settings": {"step": 0.0001}
+ }
+}

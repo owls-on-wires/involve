@@ -38,6 +38,8 @@
 //!   rest against its motor's torque, REFUSE past the capstan limit and
 //!   WARN past it over the cord's `safety_factor`, a loop its derivation
 //!   does not cover named in the notes;
+//! - [`free`]: `free_body` (rung AC.7, 1.19.0), each free body of the
+//!   tendon mode that nothing can hold at rest;
 //! - [`bodies`]: `plausible` and `units`, the numbers a scene states;
 //! - [`stroke`]: the poses the check judges (rest, then the scene's drives
 //!   sampled without solving) and the routes laid at them.
@@ -70,6 +72,7 @@ pub mod clearance;
 pub mod contacts;
 pub mod couplings;
 pub mod fnmatch;
+pub mod free;
 pub mod laws;
 pub mod loops;
 pub mod pin_loads;
@@ -150,6 +153,9 @@ pub enum Class {
     /// torque, or carries it within its `safety_factor` (rung AB.5,
     /// 1.18.0).
     Belt,
+    /// A free body of the tendon mode that no cord, spring, stop, contact,
+    /// pin or slot reaches: nothing can hold it at rest (rung AC.7, 1.19.0).
+    FreeBody,
     /// A mass, inertia, stiffness, strength or friction out of range.
     Plausible,
     /// A size or gravity that looks like the wrong unit.
@@ -157,7 +163,7 @@ pub enum Class {
 }
 
 /// Every class, in the order the report lists them.
-pub const CLASSES: [Class; 18] = [
+pub const CLASSES: [Class; 19] = [
     Class::CordClearance,
     Class::BendRadius,
     Class::WrapAngle,
@@ -174,6 +180,7 @@ pub const CLASSES: [Class; 18] = [
     Class::Law,
     Class::PinLoad,
     Class::Belt,
+    Class::FreeBody,
     Class::Plausible,
     Class::Units,
 ];
@@ -200,6 +207,7 @@ impl Class {
             Class::Law => "law",
             Class::PinLoad => "pin_load",
             Class::Belt => "belt",
+            Class::FreeBody => "free_body",
             Class::Plausible => "plausible",
             Class::Units => "units",
         }
@@ -562,6 +570,9 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
     // a screw's self-locking (rung X.5, 1.14.0) is its thread's numbers alone, judged as the
     // coupling's is: a WARN where no drive turns it, a note where one does
     screws::check(scene, &mut found, &mut notes);
+    // a free body nothing holds (rung AC.7, 1.19.0) is the scene's alone too: judged whether or
+    // not the stroke can be posed
+    free::check(scene, &mut found);
     let mut poses = 1;
     match stroke::Stroke::new(scene) {
         Ok(None) => notes.push(

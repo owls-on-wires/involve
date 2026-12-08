@@ -1,0 +1,20 @@
+[
+ {
+  "scene": "free_body/loose/scene.json",
+  "class": "free_body",
+  "want": "WARN",
+  "why": "a free part under gravity, its cord tied between the frame and an anchor: nothing is on it, so it falls and nothing catches it"
+ },
+ {
+  "scene": "free_body/floating/scene.json",
+  "class": "free_body",
+  "want": "WARN",
+  "why": "the same part with no gravity: nothing is on it, so it stays laid only because nothing pushes it"
+ },
+ {
+  "scene": "free_body/held/scene.json",
+  "class": "free_body",
+  "want": "none",
+  "why": "the same part, its cord tied to it (slack at rest: the cord catches it, as the ladder's free_drop)"
+ }
+]

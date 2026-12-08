@@ -97,6 +97,9 @@ fn each_class_triggers_and_just_does_not() {
         // rung AB.5 (1.18.0): a belt's grip, either side of the capstan limit and of the limit
         // over its safety_factor (`belt/`, made by `belt/make.py`)
         "belt/fixtures.json",
+        // rung AC.7 (1.19.0): a free body nothing holds, under gravity and without, and the
+        // same part tied by its cord (`free_body/`, written by hand)
+        "free_body/fixtures.json",
     ]
     .iter()
     .map(|l| loads(&std::fs::read_to_string(fixtures_dir().join(l)).unwrap()).unwrap())
@@ -175,6 +178,8 @@ fn each_class_triggers_and_just_does_not() {
         "pin_load",
         // rung AB.5 (1.18.0): a belt's grip, under tests/design/belt/
         "belt",
+        // rung AC.7 (1.19.0): a free body nothing holds, under tests/design/free_body/
+        "free_body",
     ] {
         let (hit, miss) = classes.get(c).copied().unwrap_or_default();
         assert!(hit > 0 && miss > 0, "{c}: {hit} triggering, {miss} not");

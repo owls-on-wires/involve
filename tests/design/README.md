@@ -81,3 +81,14 @@ centres at a 10 N pretension, its small pulley's motor's stall torque
 pulleys toothed (`belt/toothed`, none: a timing belt never slips). The
 limit is derived in the script from the scene's numbers, `2 T0 r1 (e -
 1) / (e + 1)`, `e = e^(mu theta1)`.
+
+The free body's class (rung AC.7, 1.19.0), `free_body`, has three
+scenes written by hand from the ladder's `free_drop` (a 0.1 kg part
+hung 0.18 m under the frame on a slack cord), listed in
+`free_body/fixtures.json`: `free_body/held` (none: the cord is tied to
+the part, so it catches it), `free_body/loose` (WARN: the cord runs from
+the frame to a fixed anchor and nothing is on the part, which falls under
+gravity) and `free_body/floating` (WARN: the same with no gravity, the
+part held by nothing though nothing moves it). The rule is the scene's
+alone (no stroke is posed), so no threshold sits between the pair: the
+safe side is a cord on the part.
