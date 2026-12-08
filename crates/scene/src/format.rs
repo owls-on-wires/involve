@@ -420,8 +420,8 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          dL/dt, and never pulls (a push the damping would turn into a pull is held at 0); \
          it is laid at a `rest_length` L0 or at a `preload`, its push at the lay (L0 = L + \
          preload / k), not both.  A field of another kind is refused by name.  A scene with \
-         one is written as version 16.  The tendon mode refuses a force law by name until \
-         the step has its law.",
+         one is written as version 16.  The tendon mode runs each (`model.md`, \
+         \"Force laws\").",
     ),
     (
         "tendons.settings",
