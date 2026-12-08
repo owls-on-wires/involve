@@ -39,6 +39,11 @@
 //!   row's torque, the lifting torque split as the textbook's, and a joint
 //!   spring run's (`JOINT_SPRING_FIELDS`, `meta.joint_springs`) its law on
 //!   the columns beside them, each pair after the fifteen fields alone.
+//! - rung AC.7 (1.19.0's item 4), in the fast tier: a body of more than one
+//!   coordinate's adjacent columns of `q`, `v` and `drive`, named by
+//!   `meta.dofs` and `meta.coords`, against the poses and rates trajectory.npz
+//!   draws for each kind; a ball's `q` the `log` of its turn through the
+//!   branch at pi; and the stop's events on such a body.
 //!
 //! The arrays of trajectory.npz and tendon.npz are held to the bit by
 //! `golden.rs` (the 58 golden runs' digests) and `smoke.rs` (the committed
@@ -2686,4 +2691,507 @@ fn a_closed_cord_run_writes_n_segments_and_nodes_and_one_slip_event() {
     let events = std::fs::read_to_string(open.join("events.csv")).unwrap();
     assert!(!events.contains("route_slip"), "{events}");
     let _ = std::fs::remove_dir_all(&open);
+}
+
+// ---- rung AC.7 (goal-v1.19.0's item 4): the coordinates of a joint of more than one ----
+
+/// The quaternion (x, y, z, w) of frame f's body b in trajectory.npz's `Q` (F x nb x 4).
+fn quat_at(q: &[f64], nb: usize, f: usize, b: usize) -> [f64; 4] {
+    let i = (f * nb + b) * 4;
+    [q[i], q[i + 1], q[i + 2], q[i + 3]]
+}
+
+/// Frame f's body b's vector in a F x nb x 3 array (`X`, `V`, `W`).
+fn vec_at(a: &[f64], nb: usize, f: usize, b: usize) -> [f64; 3] {
+    let i = (f * nb + b) * 3;
+    [a[i], a[i + 1], a[i + 2]]
+}
+
+/// A quaternion's conjugate, its inverse for a unit one.
+fn conj(u: [f64; 4]) -> [f64; 4] {
+    [-u[0], -u[1], -u[2], u[3]]
+}
+
+/// v turned by the unit quaternion u, `u (v, 0) u*`.
+fn rotate(u: [f64; 4], v: [f64; 3]) -> [f64; 3] {
+    let r = involve_geom::pose::quat_mul(
+        involve_geom::pose::quat_mul(u, [v[0], v[1], v[2], 0.0]),
+        conj(u),
+    );
+    [r[0], r[1], r[2]]
+}
+
+/// The largest component of a - b, two quaternions taken as the same turn
+/// (u and -u are one rotation).
+fn turn_diff(a: [f64; 4], b: [f64; 4]) -> f64 {
+    let d = |s: f64| (0..4).map(|k| (a[k] - s * b[k]).abs()).fold(0.0, f64::max);
+    d(1.0).min(d(-1.0))
+}
+
+/// The largest component of a - b.
+fn vec_diff(a: [f64; 3], b: [f64; 3]) -> f64 {
+    (0..3).map(|k| (a[k] - b[k]).abs()).fold(0.0, f64::max)
+}
+
+/// A run's tendon.npz `q`, `v`, `drive` (each F x nq, flat), its meta, and
+/// trajectory.npz's `Q`, `W`, `X`, `V`, `angle` and body names.
+struct Coords {
+    nq: usize,
+    nb: usize,
+    t: Vec<f64>,
+    q: Vec<f64>,
+    v: Vec<f64>,
+    drive: Vec<f64>,
+    meta: Json,
+    tq: Vec<f64>,
+    tw: Vec<f64>,
+    tx: Vec<f64>,
+    tv: Vec<f64>,
+    angle: Vec<f64>,
+    bodies: Vec<String>,
+}
+
+impl Coords {
+    fn read(out: &Path) -> Coords {
+        let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+        let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+        let (_, t) = npz_col(&mut z, "t");
+        let (qs, q) = npz_col(&mut z, "q");
+        let (vs, v) = npz_col(&mut z, "v");
+        let (ds, drive) = npz_col(&mut z, "drive");
+        let nq = qs[1];
+        assert_eq!((qs.clone(), vs, ds), (qs.clone(), qs.clone(), qs));
+        let mut tr = involve_viewer::npz::Npz::open(&out.join("trajectory.npz")).unwrap();
+        let tmeta = loads(&tr.array("meta").unwrap().to_str().unwrap()).unwrap();
+        let bodies = meta_names(&tmeta, "bodies").unwrap();
+        let (_, tq) = npz_col(&mut tr, "Q");
+        let (_, tw) = npz_col(&mut tr, "W");
+        let (_, tx) = npz_col(&mut tr, "X");
+        let (_, tv) = npz_col(&mut tr, "V");
+        let (_, angle) = npz_col(&mut tr, "angle");
+        Coords {
+            nq,
+            nb: bodies.len(),
+            t,
+            q,
+            v,
+            drive,
+            meta,
+            tq,
+            tw,
+            tx,
+            tv,
+            angle,
+            bodies,
+        }
+    }
+
+    /// The first column of `name` (`meta.coords`' index of it).
+    fn col(&self, name: &str) -> usize {
+        meta_names(&self.meta, "coords")
+            .unwrap()
+            .iter()
+            .position(|c| c == name)
+            .unwrap_or_else(|| panic!("{name} in meta.coords"))
+    }
+
+    fn body(&self, name: &str) -> usize {
+        self.bodies.iter().position(|b| b == name).unwrap()
+    }
+
+    /// Frame f's three columns from `c`, of `q` or `v`.
+    fn three(a: &[f64], nq: usize, f: usize, c: usize) -> [f64; 3] {
+        [a[f * nq + c], a[f * nq + c + 1], a[f * nq + c + 2]]
+    }
+}
+
+/// A body's axis (or its scene quaternion) read from the scene's JSON, by name.
+fn body_field(sc: &Json, name: &str, key: &str) -> Option<Vec<f64>> {
+    let Some(Json::Array(bs)) = sc.get("bodies") else {
+        panic!("bodies")
+    };
+    let b = bs
+        .iter()
+        .find(|b| b.get("name").and_then(Json::as_str) == Some(name))?;
+    match b.get(key)? {
+        Json::Array(v) => Some(v.iter().map(|x| x.as_f64().unwrap()).collect()),
+        _ => None,
+    }
+}
+
+/// Rung AC.7's columns through the binary, on the scene crate's fixture of every
+/// kind (`crates/scene/tests/fixtures/joints_scene.json`: a universal, `Cross`, under two
+/// angle tables; a ball, `Socket`, on it; a cylindrical, `Shaft`, driven along its travel; a
+/// hinge, `Lid`; a free part, `Part`, on a cord):
+///
+/// - `q`, `v` and `drive` give each body as many adjacent columns as its joint has
+///   coordinates, `meta.dofs` repeating its name and `meta.coords` (right after `dofs`) naming
+///   each, `body:coordinate`, as the joint's own list;
+/// - each kind's columns against the pose and rate the solver drew in trajectory.npz:
+///   the universal's `Q = q(a, alpha) q(b, beta)` and `W = alpha' a + beta' (b turned by
+///   alpha)`; the ball's `Q` its parent's carry times `exp(q)` times its scene quaternion and
+///   `W` its parent's plus `v` carried (the rate relative to the parent, in the parent's
+///   frame); the cylindrical's turn about and travel along its axis (`X`, `V`, `W`); the
+///   free part's `X` its laid place plus its travel, `V` its first three rates, `W` its last
+///   three, `Q` `exp` of its rotation vector; and the hinge's `angle` its one column, while
+///   `angle` reads 0 for every body of more than one coordinate (the owner's ruling 5 (a));
+/// - the drives' columns: each table's coordinate at its table (alpha = t, beta = t / 2, the
+///   shaft's travel 0.01 t), `drive` nonzero on a held coordinate after frame 0 and 0 on
+///   every free one.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "one run read against each kind's kinematic map in turn, in its symbols (a, b \
+              the universal's axes, t the time)"
+)]
+fn a_run_of_each_joint_kind_writes_its_coordinates_against_its_poses() {
+    use involve_geom::num::exp_quat;
+    use involve_geom::pose::quat_mul;
+    let root = involve_testkit::repo_root();
+    let scene = root.join("crates/scene/tests/fixtures/joints_scene.json");
+    let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+    let out = scratch("joint-coords");
+    run_unchecked(&scene, &out);
+    let c = Coords::read(&out);
+    let Json::Object(kv) = &c.meta else {
+        panic!("{:?}", c.meta)
+    };
+    let keys: Vec<&str> = kv.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(keys[..2], ["dofs", "coords"], "{keys:?}");
+    let want: [(&str, &[&str]); 5] = [
+        ("Cross", &["a", "b"]),
+        ("Socket", &["rx", "ry", "rz"]),
+        ("Shaft", &["turn", "travel"]),
+        ("Lid", &["angle"]),
+        ("Part", &["x", "y", "z", "rx", "ry", "rz"]),
+    ];
+    let dofs: Vec<String> = want
+        .iter()
+        .flat_map(|(b, cs)| cs.iter().map(|_| (*b).to_string()))
+        .collect();
+    let coords: Vec<String> = want
+        .iter()
+        .flat_map(|(b, cs)| cs.iter().map(move |k| format!("{b}:{k}")))
+        .collect();
+    assert_eq!(meta_names(&c.meta, "dofs").unwrap(), dofs);
+    assert_eq!(meta_names(&c.meta, "coords").unwrap(), coords);
+    assert_eq!(c.nq, coords.len());
+    let (nq, nb) = (c.nq, c.nb);
+    let ax = |b: &str, k: &str| {
+        let v = body_field(&sc, b, k).unwrap();
+        [v[0], v[1], v[2]]
+    };
+    let turn = |a: [f64; 3], th: f64| {
+        let (s, co) = ((th / 2.0).sin(), (th / 2.0).cos());
+        [a[0] * s, a[1] * s, a[2] * s, co]
+    };
+    let (ia, ib) = (c.col("Cross:a"), c.col("Cross:b"));
+    let isock = c.col("Socket:rx");
+    let (iturn, itravel) = (c.col("Shaft:turn"), c.col("Shaft:travel"));
+    let ilid = c.col("Lid:angle");
+    let ipart = c.col("Part:x");
+    let (bc, bs, bsh, bl, bp) = (
+        c.body("Cross"),
+        c.body("Socket"),
+        c.body("Shaft"),
+        c.body("Lid"),
+        c.body("Part"),
+    );
+    let (a, b) = (ax("Cross", "axis_a"), ax("Cross", "axis_b"));
+    let shaft_axis = ax("Shaft", "axis");
+    let shaft_at = ax("Shaft", "position");
+    let part_at = ax("Part", "position");
+    let tol = 1e-12;
+    let mut held = [false; 3];
+    for f in 0..c.t.len() {
+        let (qf, vf) = (&c.q[f * nq..(f + 1) * nq], &c.v[f * nq..(f + 1) * nq]);
+        let t = c.t[f];
+        // the tables: alpha = t, beta = t / 2 (their rows [0, 0], [1, 1] and [1, 0.5]); the
+        // shaft's travel at 0.01 m/s from 0
+        assert!((qf[ia] - t).abs() <= tol, "frame {f}: alpha {}", qf[ia]);
+        assert!(
+            (qf[ib] - t / 2.0).abs() <= tol,
+            "frame {f}: beta {}",
+            qf[ib]
+        );
+        assert!((qf[itravel] - 0.01 * t).abs() <= tol, "frame {f}");
+        // the universal: Q = q(a, alpha) q(b, beta) (its scene quaternion the identity)
+        let own = quat_mul(turn(a, qf[ia]), turn(b, qf[ib]));
+        let qc = quat_at(&c.tq, nb, f, bc);
+        assert!(turn_diff(qc, own) <= tol, "frame {f}: {qc:?} {own:?}");
+        let b_turned = rotate(turn(a, qf[ia]), b);
+        let wc: [f64; 3] = std::array::from_fn(|k| vf[ia] * a[k] + vf[ib] * b_turned[k]);
+        let w_cross = vec_at(&c.tw, nb, f, bc);
+        assert!(
+            vec_diff(w_cross, wc) <= tol,
+            "frame {f}: {w_cross:?} {wc:?}"
+        );
+        // the ball on it: Q = carry exp(q) q0 (q0 and the cross's scene quaternion identity),
+        // W = W_cross + carry v
+        let phi = Coords::three(&c.q, nq, f, isock);
+        let ws = Coords::three(&c.v, nq, f, isock);
+        assert!(
+            phi.iter().map(|x| x * x).sum::<f64>().sqrt() <= std::f64::consts::PI,
+            "{phi:?}"
+        );
+        let qs = quat_at(&c.tq, nb, f, bs);
+        let want = quat_mul(qc, exp_quat(phi));
+        assert!(turn_diff(qs, want) <= tol, "frame {f}: {qs:?} {want:?}");
+        let carried = rotate(qc, ws);
+        let w_sock: [f64; 3] = std::array::from_fn(|k| w_cross[k] + carried[k]);
+        let w_s = vec_at(&c.tw, nb, f, bs);
+        assert!(
+            vec_diff(w_s, w_sock) <= tol,
+            "frame {f}: {w_s:?} {w_sock:?}"
+        );
+        // the cylindrical: turned about its axis, carried along it (its com its origin)
+        let qsh = quat_at(&c.tq, nb, f, bsh);
+        assert!(
+            turn_diff(qsh, turn(shaft_axis, qf[iturn])) <= tol,
+            "frame {f}"
+        );
+        let x_sh: [f64; 3] = std::array::from_fn(|k| shaft_at[k] + qf[itravel] * shaft_axis[k]);
+        assert!(
+            vec_diff(vec_at(&c.tx, nb, f, bsh), x_sh) <= tol,
+            "frame {f}"
+        );
+        let v_sh: [f64; 3] = std::array::from_fn(|k| vf[itravel] * shaft_axis[k]);
+        let w_sh: [f64; 3] = std::array::from_fn(|k| vf[iturn] * shaft_axis[k]);
+        assert!(
+            vec_diff(vec_at(&c.tv, nb, f, bsh), v_sh) <= tol,
+            "frame {f}"
+        );
+        assert!(
+            vec_diff(vec_at(&c.tw, nb, f, bsh), w_sh) <= tol,
+            "frame {f}"
+        );
+        // the hinge: `angle` is its one column; the bodies of more than one read 0 there
+        assert_eq!(
+            c.angle[f * nb + bl].to_bits(),
+            qf[ilid].to_bits(),
+            "frame {f}"
+        );
+        for bi in [bc, bs, bsh, bp] {
+            assert_eq!(c.angle[f * nb + bi].to_bits(), 0, "frame {f}: body {bi}");
+        }
+        // the free part: its com (its origin) laid plus its travel; its rates the com's and
+        // the angular velocity; its turn exp of its rotation vector (its scene quaternion the
+        // identity)
+        let travel = Coords::three(&c.q, nq, f, ipart);
+        let x_p: [f64; 3] = std::array::from_fn(|k| part_at[k] + travel[k]);
+        assert!(vec_diff(vec_at(&c.tx, nb, f, bp), x_p) <= tol, "frame {f}");
+        let vp = Coords::three(&c.v, nq, f, ipart);
+        assert!(vec_diff(vec_at(&c.tv, nb, f, bp), vp) <= tol, "frame {f}");
+        let wp = Coords::three(&c.v, nq, f, ipart + 3);
+        assert!(vec_diff(vec_at(&c.tw, nb, f, bp), wp) <= tol, "frame {f}");
+        let qp = quat_at(&c.tq, nb, f, bp);
+        let rp = exp_quat(Coords::three(&c.q, nq, f, ipart + 3));
+        assert!(turn_diff(qp, rp) <= tol, "frame {f}");
+        // drive: nonzero only on a held coordinate (never at frame 0), 0 on every free one
+        let df = &c.drive[f * nq..(f + 1) * nq];
+        for (i, d) in df.iter().enumerate() {
+            match [ia, ib, itravel].iter().position(|&h| h == i) {
+                Some(k) => held[k] |= f > 0 && *d != 0.0,
+                None => assert_eq!(d.to_bits(), 0, "frame {f}: {} drive {d}", coords[i]),
+            }
+            if f == 0 {
+                assert_eq!(d.to_bits(), 0, "frame 0: {}", coords[i]);
+            }
+        }
+    }
+    // gravity on the cross's offset com and the socket it carries is held on both its tables
+    assert!(held[0] && held[1], "{held:?}");
+    // the part falls onto its slack cord and the shaft travels: something moved
+    let last = c.t.len() - 1;
+    assert!(c.q[last * nq + ipart + 2] < -0.01, "the part fell");
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+/// A ball swung through more than half a turn from its scene's pose: a bob on a ball at the
+/// origin (no parent), its com 0.1 m out along x and 0.05 rad above the level, with a small
+/// sideways offset so it turns about an axis that is none of the frame's, falls through the
+/// bottom and rises past the level on the far side, a turn of more than pi from its pose. Its
+/// `q` is the rotation vector `log` of its turn, so it stays within `|q| <= pi` and crosses
+/// the branch (the vector's sense flips as `|q|` passes pi) while trajectory.npz's `Q`,
+/// `exp(q)` times its scene quaternion, turns on continuously; its `v` is trajectory.npz's
+/// `W` (a ball on the world: its parent's frame is the world).
+const BALL_SWING: &str = r#"{"involve_scene": 15,
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+  {"name": "Bob", "kind": "ball", "point": [0, 0, 0],
+   "quaternion": [0, -0.024997395914712332, 0, 0.9996875162757026],
+   "mass": 0.05, "com": [0.1, 0.002, 0],
+   "inertia": [[2e-6, 0, 0], [0, 2e-6, 0], [0, 0, 2e-6]]}
+ ],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.6, "output_rate": 500},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [
+   {"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+    "nodes": [
+     {"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+     {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}
+    ]}
+  ],
+  "settings": {"step": 0.0001}
+ }
+}"#;
+
+/// Rung AC.7's ball output across its `log` branch (`BALL_SWING`): every frame's `q`
+/// within pi, `exp(q)` the turn trajectory.npz's `Q` holds (to 1e-12, its sign aside), `v`
+/// its `W`; and the run passes a turn of pi, where `q` jumps from near +pi to near -pi
+/// along its axis (one frame's `q` against the last's: their dot product negative at
+/// `|q|` over 3 rad), the bob's `Q` and `X` continuous through it.
+#[test]
+fn a_balls_q_is_its_turns_log_through_the_branch() {
+    use involve_geom::num::exp_quat;
+    use involve_geom::pose::quat_mul;
+    let out = scratch("ball-swing");
+    let scene = out.with_extension("json");
+    std::fs::write(&scene, BALL_SWING).unwrap();
+    run_unchecked(&scene, &out);
+    let c = Coords::read(&out);
+    assert_eq!(
+        meta_names(&c.meta, "coords").unwrap(),
+        ["Bob:rx", "Bob:ry", "Bob:rz"]
+    );
+    assert_eq!(meta_names(&c.meta, "dofs").unwrap(), ["Bob"; 3]);
+    let sc = loads(BALL_SWING).unwrap();
+    let q0 = body_field(&sc, "Bob", "quaternion").unwrap();
+    let q0 = [q0[0], q0[1], q0[2], q0[3]];
+    let (nq, nb, bob) = (c.nq, c.nb, c.body("Bob"));
+    let norm = |v: [f64; 3]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
+    let mut top: f64 = 0.0;
+    let mut flips = 0;
+    for f in 0..c.t.len() {
+        let phi = Coords::three(&c.q, nq, f, 0);
+        assert!(norm(phi) <= std::f64::consts::PI, "frame {f}: {phi:?}");
+        top = top.max(norm(phi));
+        let want = quat_mul(exp_quat(phi), q0);
+        let got = quat_at(&c.tq, nb, f, bob);
+        assert!(turn_diff(got, want) <= 1e-12, "frame {f}: {got:?} {want:?}");
+        let w = Coords::three(&c.v, nq, f, 0);
+        assert!(vec_diff(vec_at(&c.tw, nb, f, bob), w) <= 1e-12, "frame {f}");
+        if f > 0 {
+            let prev = Coords::three(&c.q, nq, f - 1, 0);
+            let dot: f64 = (0..3).map(|k| prev[k] * phi[k]).sum();
+            if dot < 0.0 && norm(phi) > 3.0 {
+                flips += 1;
+                // the turn itself is continuous: Q and X move by what one frame's rate moves
+                // them, a fraction of a radian, not the 2 pi the vector's jump would read
+                let qa = quat_at(&c.tq, nb, f - 1, bob);
+                let qb = quat_at(&c.tq, nb, f, bob);
+                assert!(turn_diff(qa, qb) < 0.1, "frame {f}: {qa:?} {qb:?}");
+            }
+        }
+    }
+    println!(
+        "{} frames, the largest |q| {top} rad, {flips} branch crossing(s)",
+        c.t.len()
+    );
+    assert!(top > 3.0, "the swing passed near pi: {top}");
+    assert!(flips >= 1, "the swing crossed the branch: top {top}");
+    let _ = std::fs::remove_dir_all(&out);
+    let _ = std::fs::remove_file(&scene);
+}
+
+/// A part on a joint of more than one coordinate against a stop it declares (rung AC.7):
+/// its land a fixed face at the origin, normal up; its foot a face at its origin, normal
+/// down; a tie between two fixed bodies so the scene has its cord. `{kind}` and `{at}` are
+/// the part's joint and height, `{g}` the gravity.
+const STOPPED: &str = r#"{"involve_scene": 15,
+ "bodies": [
+  {"name": "Land", "kind": "fixed",
+   "guides": [{"kind": "face", "name": "land", "point": [0, 0, 0], "normal": [0, 0, 1],
+               "u": [1, 0, 0], "u0": -0.01, "u1": 0.01, "v0": -0.01, "v1": 0.01}]},
+  {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+  {"name": "Part", {kind}, "position": [0, 0, {at}], "mass": 0.1,
+   "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]],
+   "guides": [{"kind": "face", "name": "foot", "point": [0, 0, 0], "normal": [0, 0, -1],
+               "u": [1, 0, 0], "u0": -0.005, "u1": 0.005, "v0": -0.005, "v1": 0.005}]}
+ ],
+ "scenario": {"gravity": [0, 0, {g}], "duration": 0.1, "output_rate": 1000,
+  "stops": [{"body_a": "Land", "face_a": "land", "body_b": "Part", "face_b": "foot"}]},
+ "solver": {"mode": "tendon"},
+ "mesh_deflection": 1e-06,
+ "tendons": {
+  "cables": [
+   {"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+    "nodes": [
+     {"type": "end", "body": "Land", "point": [0, 0, 0.1]},
+     {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}
+    ]}
+  ],
+  "settings": {"step": 0.0001}
+ }
+}"#;
+
+/// Rung AC.7's events: none new, and the stop's on a body of more than one coordinate.
+///
+/// - A free part laid 1 mm over the land falls onto it and stays: no `joint_past_stop`
+///   (its gap never under `-solver.stop_past`, the geom crate's `STOP_PAST`), its
+///   `stop_force` at the end its weight m g to 1e-9 of it, its travel down the 1 mm, its
+///   turn none (the foot is under its com);
+/// - a part on a cylindrical joint along z laid 1.5 um past the land (`STOP_PAST` is 1 um;
+///   the design check's `tests/design/stop/past` on a slide) writes one `joint_past_stop`
+///   row at time 0 on its body, the row the slide's twin writes; laid 0.5 um into it, none.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the doc's numbers: g, m g's w, the run's c, q and z"
+)]
+fn a_stop_on_a_body_of_several_coordinates_holds_it_and_fires_past() {
+    let past = involve_geom::consts::STOP_PAST;
+    let scene = |name: &str, kind: &str, at: f64, g: f64| {
+        let p = scratch(name).with_extension("json");
+        let txt = STOPPED
+            .replace("{kind}", kind)
+            .replace("{at}", &format!("{at:e}"))
+            .replace("{g}", &format!("{g}"));
+        std::fs::write(&p, txt).unwrap();
+        p
+    };
+    let g = -9.81;
+    let drop = scene("stop-free-drop", r#""kind": "free""#, 1e-3, g);
+    let out = scratch("stop-free-drop");
+    run_unchecked(&drop, &out);
+    let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+    assert!(!events.contains("joint_past_stop"), "{events}");
+    let c = Coords::read(&out);
+    let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+    let (_, gap) = npz_col(&mut z, "stop_gap");
+    let (_, force) = npz_col(&mut z, "stop_force");
+    assert!(gap.iter().all(|x| *x >= -past), "{gap:?}");
+    let w = 0.1 * -g;
+    let last = *force.last().unwrap();
+    assert!((last - w).abs() <= 1e-9 * w, "{last} against m g {w}");
+    let f = c.t.len() - 1;
+    let q = &c.q[f * c.nq..(f + 1) * c.nq];
+    assert!((q[2] + 1e-3).abs() <= past, "{q:?}");
+    assert!(q[3..].iter().all(|x| x.abs() <= 1e-12), "{q:?}");
+    let _ = std::fs::remove_dir_all(&out);
+    let _ = std::fs::remove_file(&drop);
+    let cyl = r#""kind": "cylindrical", "axis": [0, 0, 1]"#;
+    for (name, at, want) in [
+        (
+            "stop-cyl-past",
+            -1.5 * past,
+            vec!["0.000000,joint_past_stop,Part,stop=Land.land|Part.foot gap=-1.5e-06"],
+        ),
+        ("stop-cyl-seated", -0.5 * past, vec![]),
+    ] {
+        let sc = scene(name, cyl, at, 0.0);
+        let out = scratch(name);
+        run_unchecked(&sc, &out);
+        let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
+        let rows: Vec<&str> = events
+            .lines()
+            .filter(|l| l.split(',').nth(1) == Some("joint_past_stop"))
+            .collect();
+        assert_eq!(rows, want, "{name}: {events}");
+        let _ = std::fs::remove_dir_all(&out);
+        let _ = std::fs::remove_file(&sc);
+    }
 }
