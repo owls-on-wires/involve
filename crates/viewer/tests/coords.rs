@@ -669,7 +669,8 @@ fn the_protocol_names_the_parameter() {
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/PROTOCOL.md"))
             .unwrap();
     for word in [
-        "[&reactions=1][&coords=1]`",
+        // the header goes on past it since rung AD.6 (`[&forces=1]`)
+        "[&reactions=1][&coords=1]",
         "### The coordinates (`/api/turns?coords=1`, rung AC.8)",
         "`meta.coords`",
         "`coords: []`",
