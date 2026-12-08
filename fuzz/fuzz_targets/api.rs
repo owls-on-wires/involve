@@ -38,7 +38,13 @@
 //! `belt_ratio`, `belt_slip` and `belt_tensioner` runs (closed cords:
 //! `/api/run` reads each cable's `closed` from the trajectory's meta and
 //! checks it against the scene, `/api/nodes` says it), its corpus seeded
-//! with requests to every endpoint over them.
+//! with requests to every endpoint over them.  Since rung AC.8 (1.19.0)
+//! `coords` reaches it through raw queries too, over the ladder's packed
+//! `gimbal`, `conical_pendulum` and `dropped_part` runs and its scenes
+//! alone with a body of more than one coordinate in the shared root
+//! (`/api/turns?coords=1` reads `q` and `v` named by `meta.coords`;
+//! `joints=1` and `rates=1` a `meta.dofs` repeating a body; `/api/run` a
+//! body's `joint`).
 #![no_main]
 
 use std::fmt::Write;

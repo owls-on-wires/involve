@@ -386,6 +386,12 @@ fn edit(doc: &mut Json, path: &[Step], value: &Value, names: &[String]) {
 /// alone and its packed `belt_ratio`, `belt_slip` and `belt_tensioner`
 /// runs: closed cords, whose `/api/nodes` and `/api/run` say `closed`, the
 /// latter read from the trajectory's meta and checked against the scene.
+/// Since rung AC.8 (1.19.0) the ladder's scenes alone with a body of more
+/// than one coordinate ([`COORD_CASES`]: `/api/run` gives each such body its
+/// `joint`) and its packed `gimbal` (a universal), `conical_pendulum` (a
+/// ball on a driven spindle) and `dropped_part` (a free part) runs, whose
+/// `tendon.npz` answers `/api/turns?coords=1` (`q` and `v`, named by
+/// `meta.coords`) and `joints=1` with a body repeated in `meta.dofs`.
 #[must_use]
 pub fn app_root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -431,8 +437,12 @@ pub fn app_root() -> &'static Path {
                 let lawful = std::fs::read_to_string(&scene).is_ok_and(|t| t.contains("\"laws\""));
                 // rung AB.6 (1.18.0): and the belts' (`/api/nodes`' `closed`, the lay's closed loop)
                 let belted = n.starts_with("belt_");
+                // rung AC.8 (1.19.0): and the bodies of more than one
+                // coordinate's (`/api/run`'s `joint`)
+                let several = COORD_CASES.contains(&n.as_ref());
                 if (n.starts_with("spring_")
                     || belted
+                    || several
                     || n.starts_with("twist_")
                     || looped
                     || jointed
@@ -462,7 +472,8 @@ pub fn app_root() -> &'static Path {
         // in a bore; and (rung Z.6) two laws' runs: two cams without
         // friction, a ratchet's periodic tooth with it; and (rung AA.6)
         // two runs that write the joints' reactions: a chain, a pinned hinge;
-        // and (rung AB.6) the three belts' runs: closed cords, their meta's `closed`
+        // and (rung AB.6) the three belts' runs: closed cords, their meta's `closed`;
+        // and (rung AC.8) three runs with a body of more than one coordinate
         for run in [
             "screw_lift",
             "torsion_lid",
@@ -475,6 +486,9 @@ pub fn app_root() -> &'static Path {
             "belt_ratio",
             "belt_slip",
             "belt_tensioner",
+            "gimbal",
+            "conical_pendulum",
+            "dropped_part",
         ] {
             let _ = std::fs::copy(
                 Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -495,6 +509,12 @@ const LOOP_CASES: [&str; 5] = [
     "scissor_lift",
     "toggle_clamp",
 ];
+
+/// The ladder's cases with a body of more than one coordinate (rungs AC.1
+/// and AC.4, 1.19.0), whose scenes alone [`app_root`] holds since rung
+/// AC.8: a ball under a driven spindle, a universal under two angle
+/// tables, and a free part caught by a cord and one let fall.
+const COORD_CASES: [&str; 4] = ["conical_pendulum", "gimbal", "dropped_part", "free_drop"];
 
 /// The ladder's screw and joint-spring cases (rung X.1, 1.14.0), whose
 /// scenes alone [`app_root`] holds since rung X.6: two screws (one lifting
