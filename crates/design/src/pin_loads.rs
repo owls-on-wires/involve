@@ -129,8 +129,9 @@ pub fn reactions(st: &Stroke, k: usize, cords: bool) -> Vec<V3> {
 /// Each segment's tension as the run lays the cord `c` on its segments'
 /// lengths `ell` (`Solver::lay`): rest lengths `ell / (1 + t0 / EA)` from
 /// its pretension t0, or its slack's spread over its length, and the
-/// tension `EA max(ell / l0 - 1, 0)`.
-fn lay_tensions(c: &involve_tendon::model::Cable, ell: &[f64]) -> Vec<f64> {
+/// tension `EA max(ell / l0 - 1, 0)`.  The force laws' magnet check reads
+/// them too (rung AD.5, `crate::forces`).
+pub(crate) fn lay_tensions(c: &involve_tendon::model::Cable, ell: &[f64]) -> Vec<f64> {
     let t0: Vec<f64> = match &c.pre {
         TendonPretension::Uniform(p) => vec![*p; ell.len()],
         TendonPretension::PerSegment(v) => v.clone(),

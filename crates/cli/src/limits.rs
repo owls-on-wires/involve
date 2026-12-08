@@ -820,6 +820,15 @@ const DESIGN: &[Constant] = &[
          before it is warned (`pin_load`; past the limit it is refused)",
         "crates/design/src/pin_loads.rs: PIN_LOAD_SHARE",
     ),
+    // rung AD.5 (1.20.0): the magnet's WARN reads Q and G as central differences of the pose map
+    c(
+        "force_fd_step",
+        Value::Float(involve_design::forces::FD_STEP),
+        "m or rad",
+        "the central difference's step on a coordinate for a magnet's load at rest, the \
+         generalized force on it and its line's dL/dq (`spring`'s force laws)",
+        "crates/design/src/forces.rs: FD_STEP",
+    ),
 ];
 
 /// The start checks (`involve check`, and `involve run` before its first

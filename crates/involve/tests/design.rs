@@ -100,6 +100,10 @@ fn each_class_triggers_and_just_does_not() {
         // rung AC.7 (1.19.0): a free body nothing holds, under gravity and without, and the
         // same part tied by its cord (`free_body/`, written by hand)
         "free_body/fixtures.json",
+        // rung AD.5 (1.20.0): the force laws in the spring class, a magnet that cannot hold at
+        // rest and a bumper laid compressed without preload, each either side of its threshold
+        // (`force/`, made by `force/make.py`)
+        "force/fixtures.json",
     ]
     .iter()
     .map(|l| loads(&std::fs::read_to_string(fixtures_dir().join(l)).unwrap()).unwrap())
@@ -2158,4 +2162,139 @@ fn a_belt_the_derivation_does_not_cover_is_not_judged_and_an_end_is_refused() {
         err.contains("tendons.cables[0](belt).nodes[2](Frame).type: expected 'via' or 'wrap' on a closed cord"),
         "{err}"
     );
+}
+
+/// Rung AD.5 (goal-v1.20.0's item 4): the force laws' findings, in the
+/// spring class, each region `force <name>`, on the law's `body_a`, at rest
+/// (`tests/design/force/`, `make.py`'s derivation):
+///
+/// - a magnet whose pull at its gap at rest, F(L) = F0 (g0 / (g0 + L))^2,
+///   is under the pull the rest of the scene opens it with: on the latch's
+///   door (a slide along the line) the constant load itself, so `magnet_weak`
+///   needs 1.01 F(L) and `magnet_holds` 0.99 of it, no finding; on a lid (a
+///   hinge, the magnet at its tip a out over a plate below it) its torsion
+///   spring's moment k (rest - 0) less its weight's m g c, over the tip's
+///   lever a, so `lid_weak` WARNs at (1.01 k* rest - m g c) / a and
+///   `lid_holds` does not.  The WARN prints the hold and the need to four
+///   decimals and the F0 that would hold, F0 need / hold;
+/// - a bumper laid compressed without `preload` is refused with the run's
+///   own lay's words (`exit_65_a_bumper_laid_compressed_without_preload`'s),
+///   its adjustment the preload k (`rest_length` - laid) that lays it; laid
+///   touching, a few eps short of its `rest_length` where the lay's rounding
+///   lets the run build it, no finding.
+#[test]
+fn a_magnet_that_cannot_hold_is_warned_and_a_bumper_laid_compressed_refused() {
+    force_magnets();
+    force_bumpers();
+}
+
+/// The magnets of [`a_magnet_that_cannot_hold_is_warned_and_a_bumper_laid_compressed_refused`].
+fn force_magnets() {
+    let force = |name: &str| fixture(&format!("force/{name}"));
+    let hold_of = |sc: &Json| {
+        let (f0, g0) = (
+            at(sc, &["tendons", "forces", "0", "F0"]),
+            at(sc, &["tendons", "forces", "0", "g0"]),
+        );
+        let gap = {
+            let a = at(sc, &["tendons", "forces", "0", "point_a", "2"]);
+            let b = at(sc, &["tendons", "forces", "0", "point_b", "2"]);
+            let (ax, bx) = (
+                at(sc, &["tendons", "forces", "0", "point_a", "0"]),
+                at(sc, &["tendons", "forces", "0", "point_b", "0"]),
+            );
+            ((a - b).powi(2) + (ax - bx).powi(2)).sqrt()
+        };
+        (f0, f0 * (g0 / (g0 + gap)).powi(2))
+    };
+    let warn = |name: &str, need: f64| {
+        let sc = scene_json(&force(name));
+        let (f0, hold) = hold_of(&sc);
+        let f = findings_of(&force(name), "spring");
+        assert_eq!(f.len(), 1, "{name}: {f:?}");
+        let x = &f[0];
+        println!("{name}: {}", s(x, "reason"));
+        assert_eq!(
+            (s(x, "level"), s(x, "region")),
+            ("WARN", "force catch"),
+            "{x:?}"
+        );
+        assert!(
+            s(x, "reason").starts_with(&format!(
+                "magnet catch pulls {hold:.4} N at its gap 1.000 mm at rest, under the {need:.4} N along its line"
+            )),
+            "{name}: {x:?}"
+        );
+        assert!(
+            s(x, "adjustment").contains(&format!("its F0 at least {:.4} N", f0 * need / hold)),
+            "{x:?}"
+        );
+    };
+    // the door: the load along the line
+    let load = |name: &str| {
+        at(
+            &scene_json(&force(name)),
+            &["scenario", "loads", "0", "force", "0", "1"],
+        )
+    };
+    let (_, hold) = hold_of(&scene_json(&force("magnet_weak")));
+    assert!(load("magnet_weak") > hold && load("magnet_holds") < hold);
+    warn("magnet_weak", load("magnet_weak"));
+    assert!(findings_of(&force("magnet_holds"), "spring").is_empty());
+    // the lid: the spring's moment less the weight's, over the tip's lever
+    let need = |name: &str| {
+        let sc = scene_json(&force(name));
+        let stiff = at(&sc, &["tendons", "springs", "0", "stiffness"]);
+        let rest = at(&sc, &["tendons", "springs", "0", "rest"]);
+        let mass = at(&sc, &["bodies", "2", "mass"]);
+        let com = at(&sc, &["bodies", "2", "com", "0"]);
+        let grav = -at(&sc, &["scenario", "gravity", "2"]);
+        let lever = at(&sc, &["tendons", "forces", "0", "point_a", "0"]);
+        (stiff * rest - mass * grav * com) / lever
+    };
+    assert!(need("lid_weak") > hold && need("lid_holds") < hold);
+    warn("lid_weak", need("lid_weak"));
+    assert!(findings_of(&force("lid_holds"), "spring").is_empty());
+}
+
+/// The bumpers of [`a_magnet_that_cannot_hold_is_warned_and_a_bumper_laid_compressed_refused`].
+fn force_bumpers() {
+    let force = |name: &str| fixture(&format!("force/{name}"));
+    let sc = scene_json(&force("bumper_compressed"));
+    let pad = |p: &str| at(&sc, &["tendons", "forces", "0", p]);
+    let (stiff, rest) = (pad("stiffness"), pad("rest_length"));
+    // the part at the origin (no `position`), the frame's point below it
+    assert!(arr(sc.get("bodies").unwrap())[2].get("position").is_none());
+    let laid = -at(&sc, &["tendons", "forces", "0", "point_b", "2"]);
+    let found = findings_of(&force("bumper_compressed"), "spring");
+    assert_eq!(found.len(), 1, "{found:?}");
+    let x = &found[0];
+    println!(
+        "bumper_compressed: {} / {}",
+        s(x, "reason"),
+        s(x, "adjustment")
+    );
+    assert_eq!(
+        (s(x, "level"), s(x, "region"), s(x, "body")),
+        ("REFUSE", "force pad", "Part")
+    );
+    assert_eq!(
+        s(x, "reason"),
+        "force law pad: a bumper laid compressed without preload (0.011 m laid, 0.001 m shorter \
+         than its rest_length 0.012 m: give its push at the lay as preload)"
+    );
+    assert!(
+        s(x, "adjustment").contains(&format!("= {:.4} N", stiff * (rest - laid))),
+        "{x:?}"
+    );
+    let sc = scene_json(&force("bumper_touching"));
+    let (z, b) = (
+        at(&sc, &["bodies", "2", "position", "2"]),
+        at(&sc, &["tendons", "forces", "0", "point_b", "2"]),
+    );
+    assert!(
+        z - b < at(&sc, &["tendons", "forces", "0", "rest_length"]),
+        "laid a few eps short"
+    );
+    assert!(findings_of(&force("bumper_touching"), "spring").is_empty());
 }

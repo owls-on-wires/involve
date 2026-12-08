@@ -261,3 +261,4 @@ solver.belt_parallel
 scene_bounds.MAGNET_FORCE
 scene_bounds.MAGNET_GAP
 scene_bounds.FORCE_TABLE_ROWS
+design.force_fd_step

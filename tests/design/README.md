@@ -92,3 +92,26 @@ gravity) and `free_body/floating` (WARN: the same with no gravity, the
 part held by nothing though nothing moves it). The rule is the scene's
 alone (no stroke is posed), so no threshold sits between the pair: the
 safe side is a cord on the part.
+
+The force laws (rung AD.5, 1.20.0) are judged in the spring class, each
+region `force <name>`, and their fixtures are made by their own script
+from the ladder's `magnet_latch` and `bumper_settle` (its docstring
+derives each threshold):
+
+    python3 -I tests/design/force/make.py
+
+`force/magnet_weak` and `force/magnet_holds` are the latch's door (its
+magnet's pull at the seat's 1 mm gap F(L_s) = 12.5 (4 / 5)^2 = 8 N; the
+seat's guides and stop taken off, which have no mesh) under a constant
+opening load of 1.01 and 0.99 F(L_s): WARN and none. `force/lid_weak` and
+`force/lid_holds` are a lid on a hinge, the same magnet at its tip 0.1 m
+out over a plate 1 mm below, its torsion spring wound open (rest 1.2 rad)
+at 1.01 and 0.99 of k* = (F(L_s) a + m g c) / 1.2, the stiffness at which
+the spring's moment less the lid's weight's, over the tip's lever, is the
+magnet's pull: WARN and none. `force/bumper_compressed` is
+`bumper_settle`'s pad given a `rest_length` of 12 mm where it is laid at 11
+mm, no preload: REFUSE, with the run's lay's own words;
+`force/bumper_touching` is the pad laid touching where its laid length,
+0.036 - 0.025, rounds a few eps under its 11 mm `rest_length`, which the
+lay's rounding allowance builds: none. `fixtures.json` lists them beside
+the scenes, and `crates/involve/tests/design.rs` reads it.

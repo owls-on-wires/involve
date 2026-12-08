@@ -1,0 +1,38 @@
+[
+ {
+  "scene": "force/magnet_weak/scene.json",
+  "class": "spring",
+  "want": "WARN",
+  "why": "the latch's door under a constant opening load of 1.01 F(L_s): its magnet cannot hold it at rest"
+ },
+ {
+  "scene": "force/magnet_holds/scene.json",
+  "class": "spring",
+  "want": "none",
+  "why": "the same at 0.99 F(L_s): it holds"
+ },
+ {
+  "scene": "force/lid_weak/scene.json",
+  "class": "spring",
+  "want": "WARN",
+  "why": "a lid whose torsion spring, at 1.01 k*, lifts its tip harder than the magnet there pulls"
+ },
+ {
+  "scene": "force/lid_holds/scene.json",
+  "class": "spring",
+  "want": "none",
+  "why": "the same at 0.99 k*: the magnet holds it shut"
+ },
+ {
+  "scene": "force/bumper_compressed/scene.json",
+  "class": "spring",
+  "want": "REFUSE",
+  "why": "bumper_settle's pad given a rest_length of 12 mm, laid at 11 mm without preload"
+ },
+ {
+  "scene": "force/bumper_touching/scene.json",
+  "class": "spring",
+  "want": "none",
+  "why": "the pad laid touching, its laid length 0.036 - 0.025 a few eps short of its 11 mm rest_length: the lay's rounding, which the run builds"
+ }
+]

@@ -212,6 +212,7 @@ The design check's thresholds (involve check).  Each key is an object: `value`, 
 | `spring_end_coils` | 2.0 | coils | the coils a spring has besides its active `turns` (squared and ground ends, Shigley's Table 10-1): its solid height is (`turns` + this) x `wire_diameter`, and a `min_length` under it is warned |
 | `spring_wire_share` | 0.5 |  | the share of a spring's `diameter` its `wire_diameter` must be under (at it or over, warned: the coil has no bore) |
 | `pin_load_share` | 0.5 |  | the share of a pin's limit, `break_load` / `safety_factor`, its load across it may reach before it is warned (`pin_load`; past the limit it is refused) |
+| `force_fd_step` | 1e-06 | m or rad | the central difference's step on a coordinate for a magnet's load at rest, the generalized force on it and its line's dL/dq (`spring`'s force laws) |
 
 ## server
 

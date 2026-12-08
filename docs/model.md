@@ -2836,6 +2836,24 @@ The classes, each with its rule:
   hinge, m on a slide or a screw) at rest or at a pose of the stroke,
   by the rule the run's `spring_travel` reads, so a spring laid farther
   from its rest than its travel is refused as laid.
+  The force laws (`tendons.forces[]`, the springs' siblings) are judged
+  in this class too, each in its region `force NAME`, at rest. WARN when
+  a magnet's pull at its gap, F(L), is under the pull the rest of the
+  scene opens it with: the generalized force Q that gravity, the loads at
+  the run's start, the springs (at their pose, their rest lengths as the run lays
+  them), the joint springs, the cords at the tension the run lays them
+  with and the other force laws put on the joints no drive gives, read
+  along the magnet's line as P* = (G^T W Q) / (G^T W G), G = dL/dq and
+  W the inverse of M, the generalized masses (one a coordinate: exact off a chain; a
+  chained joint's own body's alone, an approximation), each derivative a
+  central difference of the pose map over `design.force_fd_step`
+  (1e-06). On a lone joint that is Q over G: a door's load along the line,
+  a lid's spring moment less its weight's over the magnet's lever. Stops,
+  contacts, pins and laws are left out, as for `pin_load`. REFUSE a
+  bumper laid compressed without `preload`, its `rest_length` longer than
+  its laid length beyond the lay's rounding: judged by the run's own lay,
+  so the check and `involve run` (exit 65) refuse the same bumper, and the
+  finding gives the run's words and the `preload` that lays it.
 - `twist`: REFUSE when a twisted segment's helix over its rest length
   is past its `max_stretch` at rest or at a pose of the stroke, at the
   pose where it is past most; a note where the poses find it slack. A
@@ -3050,6 +3068,8 @@ the fixtures `tests/design/free_body/loose`,
 `run_not_enforced_is_untouched`, `a_region_keeps_its_worst_finding`,
 `how_far_beyond_is_zero_within_and_the_distance_past_an_end`,
 `the_spring_class_triggers_along_the_stroke_and_just_does_not`,
+`a_magnet_that_cannot_hold_is_warned_and_a_bumper_laid_compressed_refused`
+(the fixtures under `tests/design/force/`),
 `a_springs_sizes_are_warned_by_name_beside_its_travel` (the fixture
 pairs `tests/design/spring/wire_half` and
 `tests/design/spring/wire_under_half`, `tests/design/spring/below_solid`
@@ -3640,3 +3660,4 @@ fails when a value is not the binary's.
 | `design.spring_end_coils` | 2 | coils | a spring's end coils, beside its active turns |
 | `design.spring_wire_share` | 0.5 |  | the share of a spring's diameter its wire must be under |
 | `design.pin_load_share` | 0.5 |  | the share of a pin's limit its load may reach before it is warned |
+| `design.force_fd_step` | 1e-06 | m or rad | the central difference's step for a magnet's load at rest |

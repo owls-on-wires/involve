@@ -72,6 +72,7 @@ pub mod clearance;
 pub mod contacts;
 pub mod couplings;
 pub mod fnmatch;
+pub mod forces;
 pub mod free;
 pub mod laws;
 pub mod loops;
@@ -124,7 +125,9 @@ pub enum Class {
     /// miss, or a line contact a joint tilts.
     Stop,
     /// A spring beyond its travel at rest or along the stroke (rung E.3,
-    /// 1.6.0).
+    /// 1.6.0); since rung AD.5 (1.20.0) a force law, a spring's sibling: a
+    /// magnet that cannot hold at rest, a bumper laid compressed without
+    /// `preload` (`forces`).
     Spring,
     /// A twisted segment stretched past its `max_stretch` at rest or along
     /// the stroke (rung J.4, 1.9.0).
@@ -602,6 +605,9 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
             // a closed cord
             belts::check(&st, &mut found, &mut notes);
             springs::check(&st, &mut found);
+            // the force laws in the spring class (rung AD.5, 1.20.0): a magnet that cannot hold at
+            // rest, a bumper laid compressed without preload; nothing for a scene without one
+            forces::check(&st, &mut found);
             // a joint spring's travel (rung X.5, 1.14.0): nothing for one without a
             // max_deflection
             springs::joints(scene, &st, &mut found);
