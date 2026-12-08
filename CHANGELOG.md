@@ -61,10 +61,608 @@ version name (v1.3, say) is not always its release (1.2.1):
 | AA | joint reactions | 1.17.0 | the 1.17.0 section |
 | AB | the belt | 1.18.0 | the 1.18.0 section |
 | AC | joints of more than one coordinate | 1.19.0 | the 1.19.0 section |
+| AD | force laws | 1.20.0 | the 1.20.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.20.0 - force laws (tag `involve-v1.20.0`, 2026-12-08)
+
+The batch "force laws" (rungs AD.0-AD.9), a capability entered by its
+ladder. In a maker's words: **a magnet that holds a lid, a damper that
+slows it, a bumper that catches it.** Until this release the only force
+the tendon solver laid between two points of two bodies was a spring's,
+its stiffness times its stretch; a stop or a contact was a constraint,
+one-sided by a multiplier. A magnet catch, an air damper and a rubber
+foot could not be written, and the ladder's `magnet_latch` and
+`damper_terminal`, proposed at Q.7 under 1.11.0's sketch of a force
+law, had waited on `RED` since. The batch adds `tendons.forces[]`, each
+entry a force along the line between `point_a` on `body_a` and `point_b`
+on `body_b` (the world when it names none), with a `kind`: `magnet`
+(`F0 (g0 / (g0 + g))^2`, or a table of force against gap ending at 0,
+its potential booked in `elastic`), `damper` (`c dL/dt`, its work in
+`damp`) and `bumper` (the spring's law gated on compression and clamped
+so it never pulls), each stepped through the spring's own kernel, with
+outputs, two events, a design check, the protocol and the viewer.
+
+What did not move: no golden byte, and a scene with no force law reaches
+none of the new code: it is read, written and run as 1.19.0 did
+(`forces_leave_every_scene_before_them_byte_identical`: 162 scenes
+without a force law written as 1.19.0 wrote them, 66 of them to their
+own bytes, the written forms' digest d0fff1dc at AD.2, and every earlier
+walk's count and digest the same, the joints' 156 at 2775f9fb and the
+belts' 152 at 0eb94c1e among them; of the 260 scene files hashed in the
+repository, the 257 without a force law write the same bytes as at the
+parent). `regen-golden --dry-run` printed 0 of 232 files and 0 of 32
+smoke files at every rung that built a binary (AD.2 to AD.5, AD.8),
+with steps 329606, halvings 172 and Newton iterations 662105 unchanged.
+`tendon.npz` keeps every byte of a run without a force law (its two new
+arrays and `meta.forces` are written only on a run with one, after every
+other array and key), and every viewer answer without the new parameter
+is the old one (the 150 frozen responses hold, `v_reference` at AD.6).
+The energy record keeps its 8 columns (ruling 5 (a)). No dependency was
+added or moved (the two lock files are 1.19.0's at a9ed12d2, and the
+version's bump moves the workspace's own crates alone), and
+`tests/budgets.toml` did not move.
+
+### The derivation first (rung AD.0)
+
+Before any code, the base was read at `involve-v1.19.0` (fc397fda), the
+spring's paths followed stage by stage (reader, lay, law, commit,
+outputs, event, design, protocol and app, about 45 file:lines, each the
+peer a new kind follows), the three laws derived and the three cases'
+closed forms checked by a script against backward Euler by hand. Every
+base fact matched the plan, so nothing stopped: the newest format
+version 15, so the next 16; 232 golden files of 58 runs; 150 frozen
+responses; `energy`'s 8 columns; `docs/examples/` free at 22;
+`docs/mechanisms.md`'s 62 catalogue rows, 60 "runs" and 2 waiting for a
+force law; the torsion spring the example needs already the joint
+spring (1.14.0). Borrowed: the spring's two-point kernel whole (the
+ends, the direction, `G = dL/dq`, the residual `qc -= P G`, the force
+into the joints' `f3`), only P(L, dL/dt), its slope and the booking
+differing by kind; Drake's `LinearSpringDamper` for the element's
+shape; Modelica's `Damper` (the dashpot) and `ElastoGap` (a one-sided
+spring-damper clamped "so that no attraction occurs"); the pot magnet
+datasheets' pull-against-gap fit `F0 / (1 + g/g0)^2`; Simscape's
+lookup-table force; the energy record's split, a potential in `elastic`,
+dissipation in `damp`. Different: no multiplier, the bumper one-sided as
+a force and not a constraint; the gap the distance between the two
+points, with no axis and no dipole's torque; a table must end at force
+0, so the potential is C1 and Newton's residual has no jump at the last
+row; the damping's rate is the step's `(L - L_c) / h`, so the booked
+work is never negative to the bit; and the magnet is the step's first
+concave potential.
+
+The laws: the magnet's `U = F0 g0 g / (g0 + g)` has slope P (by algebra
+and by a central difference at four gaps, 8.0000000032 against 8 at 1
+mm), its slope `dF/dg = -2F / (g0 + g)` the step's first negative
+stiffness; the table's potential piecewise quadratic, its rows' values
+summed as trapezoids; the damper's work `c dL^2 / h >= 0` each step; the
+bumper's `P = min(0, k (L - L0) + c dL/dt)` while `L < L0` and 0 past
+it, its damping share shown never negative step by step, clamped or
+not, and on the steps that cross L0 either way.
+
+The owner's rulings of the planning session: `tendons.forces[]` with a
+`kind`, its own arrays and parameter (1 (a)); both the closed form and a
+table whose last force is 0 (2 (a)); the damper a kind of its own (3
+(a)); g = L between the two points (4 (a)); the magnet's potential in
+`elastic` (5 (a)); `magnet_release` at half of F0, a named constant (6
+(a)); the bumper never pulls (7 (a)); a stop for a missing tag or
+catalogue, the next free number for the example's (8 (a) and (b);
+neither arose); and `bumper_settle` a third case (9). The derivation
+flagged three readings and two findings, resolved before AD.1: F0 is
+F(0), the pull with the points together, and g0 the gap at which the
+pull has fallen to a quarter, so a magnet's holding force is the law at
+its seat's gap (R1, stated in the format page's rows at AD.2); the
+batch's bumper formula mixed sign conventions, and the law is written in
+the spring's tension convention, P positive a pull (R2); the old
+`magnet_latch` scene, with its `axis`, its two points coincident and a
+table ending at 0.32, is retired by rulings 2 (a) and 4 (a) and
+rewritten to keep its 8 N and 2 s (R3); the magnet's concave potential
+gives backward Euler a per-step gain, still first order, so "never
+negative" in the energy prose needs "for a convex potential" (F1); and
+`damper_terminal`'s terminal speed carries the solve's error, not the
+step's (the step's part 1.45e-11 m/s), so it is step-free (F2). Two
+limits of the laws were measured there: `magnet_release` at F0/2 never
+arms for a magnet seated farther than `g0 (sqrt 2 - 1)` = 0.414 g0,
+where its pull is under the share; and the clamp keeps a critically
+damped bumper from rebounding for `beta = v0 / (w x_s) - 1` below the
+root of `beta e^(-3 - 1/beta) = 1`, about 20.
+
+### The full tier on the runner (rung AD.0a)
+
+The owner's ruling of the same session: CI's scheduled full tier had
+never passed, because the check oracle's freshness guard
+(`check_oracle.rs`) asked each scene's mtime to match its index to 1e-5
+s, and `tools/pack_reference.sh` packs the reference archive at one
+fixed mtime (2026-01-01 00:00Z). The guard now takes the scene oracle's
+rule (b1a7d33a): the size, then the mtime to the microsecond, else the
+sha256 the index records, so the set unpacked from the archive passes
+and a changed scene fails by name ("changed since the oracle was made
+(its size)" or "(its content)"). Reproduced both ways on a copy of the
+set at the archive's mtime: green, and one byte altered at a kept size
+refused naming the scene. The budgets step after it had never run on the
+runner; numbers off by more than the margin there are the owner's to
+re-baseline.
+
+### The cases, written red (rung AD.1)
+
+The three cases were written on `RED`, each refused by the 1.19.0
+binary with exit 65 naming `tendons.forces` ("a field the format's
+tendons section does not have"), the refusal quoted at the case:
+`magnet_latch` rewritten into the rulings' fields (5e5493e5: `F0` 12.5
+N and `g0` 0.004 m, `point_b` on a plate 1 mm behind the seat, no
+`axis`; its hold, release and seat's reaction read from the closed form
+or a table ending at 0), `damper_terminal`'s terminal speed made
+step-free with its tolerance the solve's, `newton_tol / c` plus the
+transient left, 2.001e-8 m/s, where `newton_tol` alone had been under
+that bound (7c2b3215, AD.0's verify's note), and `bumper_settle`, the
+third (5994e8c9: a 0.1 kg part on a vertical slide dropped 1 mm onto a
+critically damped bumper, k 1000 N/m, `c = 2 m sqrt(k / m)` = 20 N
+s/m, `rest_length` 0.01 m laid at 0.011 m), with its catalogue row
+"waits for a force law". AD.0 had sketched `bumper_settle` Static; the
+pass line made it Convergence and Energy, and the settle and the strike
+are no first-order quantities (the settle is an equilibrium, the
+strike's damping impulse misses by `c v0 h (1 - phase)`, whose
+coefficient jumps with h), so the case holds the free fall's drop at
+the last frame before half the strike time, whose backward Euler error
+is `g h t_1 / 2` exactly. Its duration is 0.5 s, AD.0's 1 s cut because
+the settle's transient is under a tenth of `newton_tol` by then. Each
+derive doc carries AD.0's numbers from its scene; the bumper's asserts
+the critical damping, that the clamp never acts (`beta e^(-3 - 1/beta)
+< 1`) and the settle's transient, so a rewritten scene that would clamp
+fails its derivation rather than passing loosely. Every other ladder row
+was unchanged (1667 rows not of the three, identical before and after,
+sorted).
+
+The cases left `RED` in the commits that stepped them: `magnet_latch`
+and `damper_terminal` at AD.3 (6b5bea52), `bumper_settle` at AD.4
+(5e44ecc3), which emptied it. `a_wrong_red_row_fails_by_name`'s rows
+name the case that left last (it runs, so each expects exit 0), and
+`docs_mechanisms`' mismatch check stages its waiting row on a copy.
+
+### The format (rung AD.2)
+
+`tendons.forces[]` (111ea2b3): each entry a `name` (unique), `kind`,
+`body_a`, `point_a`, an optional `body_b` (the world when it names
+none) and `point_b`, then its kind's fields: a magnet `F0` and `g0`, or
+a `table` of [gap, force] rows; a damper `damping`; a bumper
+`stiffness`, `damping` (0 by default) and `rest_length` or `preload`.
+Refused by name, each at its field: `F0` and a `table` both or neither;
+`g0` missing or beside a table; `F0` or `g0` not above 0; a table whose
+first gap is not 0, whose gaps do not strictly increase, whose forces
+rise or are negative, or whose last force is not 0 (each at its row,
+the order rules after the bounds, so the format's probe of the table's
+last number finds its bound); a damper with no damping or damping <= 0
+("a damper of none resists nothing"); a bumper's stiffness <= 0 or
+left out, damping < 0, both `preload` and `rest_length`, `rest_length`
+<= 0, `preload` < 0 (a push at the lay, the builder's reading of ruling
+7 (a)); an unknown or missing kind, a field of another kind ("no
+stiffness on a magnet: it is a bumper's field"), a body not of the
+scene, a name twice, an unlisted field. Three bounds join
+`validate::LIMITS`, now 66: `MAGNET_FORCE` (0 to 1e5 N), `MAGNET_GAP`
+(1e-6 to 1 m) and `FORCE_TABLE_ROWS` (2 to 1024). A scene whose tendons
+give `forces`, an empty list included, is written as version 16
+(`FORCE_SCENE_VERSION`, `BALL_SCENE_VERSION + 1`): 1.19.0's reader
+refuses the key itself, as it did a law's, coupling's or contact's
+(AD.0 had said non-empty); `forces: null` is written as before. Every
+earlier scene reads and writes byte-identical (above;
+`a_force_law_raises_the_version_written` holds the rest). Until the step
+had each law, `Model::new` refused a force law by name (`tendons.forces:
+expected no force law: ...`), so the three cases moved from the
+reader's refusal to the model's and stayed on `RED`.
+
+`STABILITY.md` names each refusal; `docs/scene-format.md` and
+`docs/limits.md` were regenerated by `tools/gen_format_docs.sh`. The
+`scene_json` fuzz corpus is seeded with the three cases and a fixture,
+each as given and as Involve writes it, and 38 refusals (46 seeds, each
+checked through `involve check` to refuse at its field); `scene_mutate`
+takes the four as seeds (17 to 21) and 35 inputs reaching each
+force-law refusal an edit can make (e1b2e680); each target ran its
+corpus and 120 s fuzzed without a crash (508398 and 30483 runs).
+`STABILITY.md`'s `scene_mutate` cell says which earlier inputs keep
+their seed: an input picks `seeds[seed % seeds.len()]` by its first
+byte, so every hand-made input of an earlier rung (byte under 17)
+chooses the seed it chose and the fuzzer's own inputs with a larger byte
+land on other seeds (e973bf6e; e1b2e680's message said otherwise).
+
+### The step (rungs AD.3 and AD.4)
+
+The magnet and the damper (AD.3, 6b5bea52): each a force P along its
+line through the spring's kernel unchanged. The magnet's `P = F(L)`,
+the closed form or the table read straight between rows and 0 past its
+last, with `kk = dF/dL` (negative) in the Jacobian and `U(L)` in
+`elastic`; the damper's `P = c (L - L_c) / h`, `kk = c / h`, its work
+`c dL^2 / h` in `damp`. Every reader of a two-point force on a body
+reads them: the slide's friction bound and its derivative, the thread's
+axial force, the hinge's thrust bearing and the joint reactions'
+`forces_on`. A law laid with its two ends at one point is refused by
+name at the lay (exit 65, `a_force_law_laid_at_one_point_is_refused_by_name`,
+e2d5eeae); a length reaching zero or a line reversing stops the run
+naming it. Unit tests derive every bound from a scene's constants: the
+magnet's P is its potential's slope to the difference's error
+(`a_magnets_pull_is_its_potentials_slope`: 8 N at 1 mm, off by 1.12e-10
+against 8.61e-10; a table's rows to 4.34e-13), each law's Jacobian
+column is its central difference
+(`each_force_laws_jacobian_block_is_its_central_difference`: the closed
+form's `kk` -1851.852 N/m at 2 mm, the table piece's -1500, the
+damper's 5000, within 6.91e-9 against 3.55e-7), the damper's work a
+step is `c dL^2 / h` and never negative over 400 steps
+(`a_dampers_work_a_step_is_c_dl2_over_h_never_negative`: 3.664427e-2 J
+booked), and a magnet across a rough slide moves its bound by `mu F(L)`
+(`a_force_law_across_a_rough_slide_moves_its_friction_bound`).
+
+`magnet_latch` first failed twice, and AD.3 measured before deciding.
+Its onset was read past 1 um, and past the release the door runs away
+as `e^(w t)`, `w = sqrt(|F'| / m)` = 179 rad/s, so it read 18 mN past
+the hold against a tolerance of 4 mN; the onset is now read past
+`REST` = 1e-12 m, the detent's practice, its lag `(6 m REST / r)^(1/3)
+r` = 2.1e-4 N asserted under a tenth of the tolerance. The energy walk
+put 27 frames outside its bound at h = 0.5 ms; AD.0's F1 rule said
+"record R and stop", but every frame's R shrank fourfold a halving, so
+the record books the magnet whole, and the walk's premise was what
+failed: backward Euler overstates the runaway's growth, a second-order
+share of about `h w . w t*` (0.65 at 0.5 ms, measured 0.49). The case's
+step is 0.125 ms (0.163, measured 0.13, under `ORDER_BAND` 0.2), and its
+derive asserts it; no tolerance was loosened. The two new packed runs
+brought the examples' runs to 10,170,339 B, over E.4's bound of 10 MB;
+the owner's delegate raised it to `12 * 1000 * 1000` (4ce7d483), the
+comment keeping the earlier measurements and the room left, and the
+next batch past it asks again.
+
+The bumper (AD.4, 5e44ecc3): `solver::bumper_law`, with `s = k (L -
+L0) + c dL/dt`, open at `L >= L0` (P and `kk` 0), engaged while `s < 0`
+(`P = s`, `kk = k + c/h`) and clamped where `s >= 0` (`P = 0`), its
+`k min(0, L - L0)^2 / 2` in `elastic` and its damping share `P - k (L -
+L0)` in `damp` (`c dL^2 / h` engaged, `k (L0 - L) dL` clamped, each >=
+0). L0 is set at the lay, the `rest_length` or the laid length plus
+`preload / k`; a `rest_length` longer than the laid length without a
+preload is refused by name at the lay, exit 65
+(`exit_65_a_bumper_laid_compressed_without_preload`), with the
+shortfall printed: "force law pad: a bumper laid compressed without
+preload (0.011 m laid, 0.001 m shorter than its rest_length 0.012 m:
+give its push at the lay as preload)". A bumper stated touching is
+allowed the laid length's rounding, `LAY_ROUNDING_EPS` (16) eps of its
+points' sizes, so it builds wherever it sits (0.036 - 0.025 rounds to
+0.010999999999999996; f48b9ab7, AD.4's verify's defect). Newton takes
+the active piece's slope at each iterate and the strike is not split at
+L0: `bumper_settle` took 0 halvings and 0 rescues at h, h/2 and h/4,
+1385 Newton iterations over 1000 steps, so no step-start mode was
+needed. Unit tests: the law zero open and the spring's closed
+(`a_bumper_is_zero_open_and_the_spring_s_law_closed`, -201 N at 1 mm
+pressed), the clamp on a fast rebound
+(`a_bumpers_clamp_keeps_it_from_pulling_on_a_fast_rebound`: 32 steps
+engaged, 40 clamped, 128 open, P <= 0 and the damping work >= 0 on
+each), the Jacobian on each side of L0 and clamped
+(`a_bumpers_jacobian_is_its_central_difference_on_each_side_of_l0`),
+and `every_force_law_builds_in_the_scene_s_order`. AD.3's verify asked
+for the thread and the thrust under test (e7f739ca): a pressed bumper
+and a point spring of the same k, c and L0 give `screw_lift`'s nut the
+same thread bound, 1519.8334107683634 N, columns, rows and Jacobian
+(`a_bumper_on_a_screw_enters_the_threads_normal_force_as_a_spring`),
+and a magnet along a rough hinge's axis loads its thrust bearing with
+`F0 (g0 / (g0 + L))^2` = 8 N, its bound `mu radius` times it, 1.2e-2 N
+m (`a_magnet_along_a_hinges_axis_loads_its_thrust_bearing`).
+`docs/model.md`'s energy balance names the new shares (6c24d9c1).
+Against AD.3's ladders target, the halvings stayed 1501 and the packed
+runs' rescues 505; the 8000 new steps are `bumper_settle`'s four runs.
+
+### The ladder cases and their numbers (rungs AD.1, AD.3 and AD.4)
+
+- **magnet_latch** (Static): a 0.1 kg door on a slide seated on its
+  stop, a magnet of `F0` 12.5 N and `g0` 0.004 m across a 1 mm gap, a
+  load ramped at 4 N/s. Its hold is `F(L_s) = 12.5 (0.004 / 0.005)^2` =
+  8 N, read as the load at the door's onset: 8.002 N (tolerance 4e-3,
+  half a frame of the ramp); its release `F(L_s) / r` = 2 s, read
+  2.0005 s (1e-3); the seat's reaction at 1 s `F(L_s) / 2` = 4 N, read
+  to 8.9e-16 (1e-8). Its step is 0.125 ms (above). The energy walk holds
+  it at 0.526 of its bound.
+- **damper_terminal** (Convergence): a 0.05 kg part falling against an
+  air damper of 0.5 N s/m, `tau = m / c` = 0.1 s. Its terminal speed
+  `m g / c` = 0.981 m/s, step-free, read 0.98099999701 (error -2.99e-9,
+  tolerance 2.001e-8; the same at h, h/2 and h/4 to 1.2e-9); its speed
+  at tau, `v_t (1 - 1/e)` = 0.62011026821 m/s, read 0.61920991883 at h
+  (error -9.003e-4, tolerance 1.804e-3), the errors' ratios 1.99792 and
+  1.99896 against AD.0's predicted `2 (1 + Dh / 2C)` = 1.99792. The walk
+  holds it at 0.0199 of its bound.
+- **bumper_settle** (Convergence and Energy): the part's drop at `t_1` =
+  7 ms, `g t_1^2 / 2` = 2.40345e-4 m, read 2.5751250e-4 (error 1.717e-5
+  = `g h t_1 / 2`, tolerance 3.434e-5), the ratios 2 to 5e-14; its force
+  at rest `m g` = 0.981 N, read 0.98100000320 (1e-8), and its
+  compression `m g / k` = 9.81e-4 m, read 9.8100000049e-4 (1e-11), each
+  the same at h, h/2 and h/4 (8.06e-9 and 3.93e-12); and no frame after
+  the strike without a push, since `beta` = 0.42784 gives `beta e^(-3 -
+  1/beta)` = 0.0020574 < 1 and a least push of 0.978982 N. Its strike
+  at `sqrt(2d / g)` = 0.0142784 s is `bumper_strike`'s. The walk holds
+  it at 4.831e-2 of its bound, no catch named (`CATCHES` unchanged), its
+  `elastic` from the state and no `damp` below zero.
+
+`every_ladder_case_holds` holds each on its scene translated and turned;
+no new case halved a step. `docs/mechanisms.md`'s three rows read "runs"
+(63 catalogue rows, 0 waiting).
+
+### The outputs, the events and the design check (rung AD.5)
+
+`tendon.npz` gains **`force_law_force`** (N, P in the spring's sign: a
+magnet's pull positive, a bumper's push negative) and
+**`force_law_length`** (m, L: a magnet's gap), F x force laws, named by
+**`meta.forces`**, each its `{"name", "kind"}` (as `meta.pins` gives a
+pin's name beside its normals), the meta's last key; written only on a
+run with a force law, so every other run's bytes hold. AD.4 had pulled
+the columns forward as `force_law` and `force_length` for
+`bumper_settle`'s read; AD.5 named them as the goal does (aee72446).
+`a_force_law_run_writes_its_force_and_length_named_by_the_meta` holds
+every frame of `bumper_settle` to the law derived from its `q` and `v`.
+The three packed ladder runs were rewritten by `tools/run_examples.sh`
+for their meta and then their events, no other file moving.
+
+Two events (9c819429, `crates/monitors`): **`magnet_release`**, when a
+magnet's pull falls under `MAGNET_RELEASE_SHARE` (0.5) of its F0 (a
+table's first force) from at or above it, once a spell and re-armed
+above it, a magnet laid under the share never armed (values
+`force_law`, `pull`, `gap`, `threshold`); **`bumper_strike`**, when a
+bumper's length falls under its free length from at or past it, once a
+closing, open again only at or past L0, so a clamped bumper is still
+closed (values `force_law`, `speed`, `length`, `rest_length`, the speed
+the rate its length closed at the last open frame, `-G v`). Each is on
+`body_a`, judged at the output frames. Held by
+`a_magnet_pulled_off_is_one_release_and_one_holding_none` (one release
+at 0.218 s under a 40 N/s ramp, the pull 6.240 N under 6.25 and the gap
+past `g0 (sqrt 2 - 1)` = 1.657 mm; none under the hold, none for a
+magnet laid 3 mm off at 4.08 N, never armed) and
+`a_bumper_struck_is_one_event_a_closing_and_one_pressed_none` (one
+strike at 0.015 s, its speed 0.13734 m/s equal to `g t_open` to 1.3e-16,
+against the contact speed 0.14007; none pressed or short of its pad;
+undamped, 3 strikes for 3 closings), and through the binary by
+`a_force_law_run_writes_its_release_and_strike_rows`:
+`2.030000,magnet_release,Door,force_law=catch pull=6.12094
+gap=0.00171618 threshold=6.25` and `0.015000,bumper_strike,Part,force_law=pad
+speed=0.13734 length=0.00987916 rest_length=0.01`.
+
+The design check judges the force laws in the `spring` class (8016f449;
+a class of its own would need README.md's class table, outside the
+rung's paths), region **`force <name>`**: a WARN on a magnet whose pull
+at its gap at rest is under the load it faces along its line, `P* =
+(G^T M^-1 Q) / (G^T M^-1 G)`, Q the generalized force of gravity, the
+loads at t = 0, the springs, the joint springs, the cords at their
+lay's tension and the other force laws on the free joints, `G = dL/dq`,
+each a central difference over `FD_STEP` (1e-6, the `involve limits`
+key `design.force_fd_step`); a REFUSE (exit 65) on a bumper laid
+compressed beyond its rest length without a preload, judged by the
+run's own lay of that law alone, so `check` and `run` cannot disagree,
+its adjustment the preload `k (rest_length - laid)` that lays it.
+AD.5's verify found the WARN reading `L / h` for a gap under the
+difference's step (a magnet laid touching warned at 1000 times its
+load); G is now the difference of the line's ends read along its
+direction at rest (5b5516ce). The nine fixtures under
+`tests/design/force/`, written by `make.py` with their thresholds
+derived: `magnet_weak` and `magnet_holds` at 1.01 and 0.99 of `F(L_s)`
+= 8 N (WARN, need 8.0800 N; none), `lid_weak` and `lid_holds` at 1.01
+and 0.99 of the torsion spring's `k* = (F(L_s) a + m g c) / 1.2`
+(WARN, need 8.0878 N; none), `bumper_compressed` (REFUSE, preload 1.0000
+N) and `bumper_touching` (none, the lay's rounding builds it),
+`magnet_touching_weak` and `magnet_touching_holds` at a gap of 1e-9 m
+(WARN at the load, 12.6250 N, and none, the run agreeing with one
+release and none) and `magnet_rounded_holds` at a rounding gap of
+5.6e-17 m (none); held by `each_class_triggers_and_just_does_not` and
+`a_magnet_that_cannot_hold_is_warned_and_a_bumper_laid_compressed_refused`.
+The ladder's `bumper_settle` and `damper_terminal` check with no finding.
+
+### The protocol and the viewer (rungs AD.6 and AD.7)
+
+`/api/nodes?forces=1` adds a last field `forces` (d84e5a17): each force
+law's name, kind, ends (`body_a`, `body_a_index`, `point_a`, `body_b`,
+`body_b_index`, `point_b`) and its kind's parameters under the scene
+format's names (a magnet's `F0`, `g0` and `table`, a damper's
+`damping`, a bumper's `stiffness`, `damping` and `rest_length` at the
+lay, the solver's L0, null where the model or the lay refuses the
+scene), and with `looks=1` its kind's colour (`lay::FORCE_COLOURS`,
+`#d0453a`, `#8a6fc8`, `#a8643a`, held to `FORCE_KINDS` and to the
+protocol's words; the format gives a force law no `color`).
+`/api/turns?forces=1` adds a last field `forces`, each one's force and
+length a frame from `tendon.npz`, matched to the scene by `meta.forces`'
+`{name, kind}` entries; a mismatch by name, kind or count, or a forged
+entry, is 422 naming the file. Both are read as `bends` is (`-1`, `x`,
+`1.5` and empty each 422 naming `forces`), capped at `TURNS_VALUES_MAX`
+(509 magnets of 1024-row tables refused by name, 1049558 values against
+1048576), `[]` for a scene with none, and byte for byte the old answer
+without them. `crates/viewer/tests/forces.rs` (14 tests) holds the
+scene alone and its run answering the same, and the series bit for bit
+(`magnet_latch` and `damper_terminal` 5002 values each, `bumper_settle`
+1002). The 150 frozen responses hold ("108 of 150 responses the
+reference's to the byte; 42 decimated"). Written into `ui/PROTOCOL.md`
+("The force laws' series") and `STABILITY.md`'s API and npz rows, and
+fuzzed (b5857345): 26 `api` seeds and 3 `npz` seeds, the corpora
+replayed clean (1789 and 1078 runs) and 60 s fuzzed clean each (33706
+and 37524 runs).
+
+The app draws each force law between its points every frame
+(`ui/src/forcelaw.ts`, 578ced68), in its kind's colour: a magnet as its
+two faces exactly its gap apart, each with a back plate; a damper as a
+dashpot, its cylinder half its lay's length (`DAMPER_CYLINDER_SHARE`) on
+`body_a`'s point, the piston moving with L until it reaches the bottom
+or the mouth, the rod to `body_b`'s point; a bumper as a pad, its face
+at L0 open and at L pressed, its radius keeping its volume up to
+`BUMPER_BULGE_MAX` (2). The glyph is `FORCE_GLYPH_SCENE_FRACTION`
+(0.005, half the spring's default coil share) of the scene. Hovered
+with its law, ends, state, force and length; a Force laws section in
+Components after the Laws, with a count, show and hide, kept across a
+reload; selected, read out and compared as an element; its force and
+length plotted and exported; `magnet_release` and `bumper_strike`
+marked by a dot at the glyph, selecting it, their values in the
+settings' units (2e7c3e8d). `ui/e2e/forcelaw.spec.ts` (14 tests) holds
+each glyph to the run's poses and lengths within 1e-6 m (the magnet's
+faces 0.0017161820540 m apart at its release frame, against the run's
+gap 0.0017161820789; the pad's face at 0.0090189999995 m settled), the
+hover's words to `tendon.npz` within their rounding at 1400 and 360 px,
+and a server that refuses `forces` (as one before 1.20.0) drawing the
+run as before (ec6f6351); `export.spec.ts` holds the plotted and
+exported `force_law_force` and `force_law_length` to the file's arrays
+(largest differences 0 and 1.8e-15 mm over 501 frames); the no-shift
+test's item 19 holds `bumper_settle` at 1400, 1000 and 360 px in both
+themes; screenshots in both themes at 1400 and 360 px. vitest: 981
+tests over 60 files. `ui/README.md`'s guide (and `docs/viewer.md`)
+describe it, its shares held to the constants; `CONTRIBUTING.md`'s peer
+table has a row for each of the three, the spring their peer, and says
+what they skip (the scene's colour, the width control) and why.
+
+### The docs and the example (rung AD.8)
+
+`docs/examples/22-lid/` (bbd09b5b): a printed lid 100 mm long, 0.05 kg,
+on a hinge with a torsion spring of 0.01 N m/rad, let go 60 degrees
+open, closing against an air damper (10 N s/m, 30 mm from the hinge)
+onto a rubber pad (a bumper of 2000 N/m and 10 N s/m, 5 mm free, at 80
+mm), where a magnet (`F0` 0.5 N, `g0` 0.002 m, across a 0.5 mm cover at
+90 mm) holds it until a finger's pull at its front edge, ramped 0.2 N a
+second from 1.5 s, opens it. Its `claims.json` holds the closing time,
+the pad's strike, 0.6978 s within 0.0005 s, against an RK4 integration
+of the lid's equation of motion at a hundredth of the run's step
+(0.697761732 s; the run reads 0.6977264 s, backward Euler's first-order
+lag of 3.5e-5 s); and the release force in closed form, `(m g d + F0
+(g0 / (g0 + g))^2 a - k phi_r) / r` = `(0.05 x 9.81 x 0.05 + 0.32 x 0.09
+- 0.01 x 1.447198) / 0.1` = 0.388530 N, within 0.002 N (the run reads
+0.389704 N, 0.00117 N above, the dampers' drag as the pad relaxes under
+the ramp, derived as 0.00114 N); its events one `bumper_strike` at
+0.698 s and one `magnet_release` at 3.490 s; `involve check` with no
+finding. Every number is derived from the scene by
+`the_lids_closing_time_and_release_force_are_derived_from_its_scene`,
+and `the_energy_balance_holds_on_every_docs_example` holds it at 0.384
+of its bound, worst at the strike. The example's first draft (a 2 N
+magnet, a pad of 20000 N/m and 20 N s/m) struck at 0.321 m/s and the
+walk measured 1.5 times its bound at the strike, the bumper's damping
+switching on unsplit in the step it closes; the committed scene strikes
+at 0.177 m/s. The claims' reader reads `force_law_force[NAME]` and
+`force_law_length[NAME]` by `meta.forces`; `building-scenes.md` has the
+recipe ("A magnet, a damper, a bumper.") and "A lid, whole".
+
+`docs/model.md`'s "Force laws", after "Springs" (edfb0133): each kind's
+law in the spring's convention, the magnet's potential in `elastic` and
+the step's share on a concave potential, the damper's work in `damp`,
+the bumper's gate and clamp with no multiplier, the lay and its
+refusals (65) and the run's stop (exit 1), the version written, the
+outputs, the events, the design check and the viewer; its Proved by
+names the three ladder cases, AD.3's and AD.4's unit tests, the
+reader's, the outputs', the events' and the viewer's tests and the
+example, held by
+`the_force_laws_section_states_its_rules_and_names_its_proofs` (the
+cases, examples and unit tests read from the folders and the sources:
+"3 ladder cases, 1 examples and 14 unit tests named").
+`docs/mechanisms.md`'s magnet, damper and bumper rows read "runs" and
+each links its proof, `model.md#force-laws` (da962625), held by
+`every_link_names_a_heading_of_the_folder_and_the_force_law_rows_link_their_proof`.
+`docs/scene-format.md`'s `tendons.forces[]` no longer says the tendon
+mode refuses a force law, stale since AD.3 and AD.4 (a9ed12d2);
+`docs/README.md`'s `model.md` row names the force laws.
+
+### The close (rung AD.9)
+
+- The version is 1.20.0 in the workspace, `Cargo.lock` and
+  `fuzz/Cargo.lock` (`cargo update --workspace --offline`, only the
+  workspace's own crates moved: 21 version lines in the two files,
+  bace0b45); README's release names are 1.20.0's.
+- The seven examples are packed by 1.20.0 and `tools/run_examples.sh`
+  rewrote every run and ladder scene after the bump: 163 of 163 files
+  moved by their version stamp alone (the `involve` key of each
+  manifest, of each run's `meta.npy` and of `summary.md`; every array
+  and every other line the same), 85 runs of 10249665 bytes, `RED`
+  empty so no case skipped; a second run printed "0 of 163 files new or
+  moved" (49dde1b4). Three ladder rows of `examples/README.md` whose
+  run's size now rounds to another tenth (`loaded_wrap`, `sleeve_bunch`,
+  `spring_preload`) were brought to their files.
+  `crates/involve/tests/files.rs` holds every run and ladder scene to
+  the binary (17 tests green).
+- `docs/cli.md` is regenerated by `tools/gen_format_docs.sh` (its
+  version, 9f48e051); `scene-format.md` (last moved at a9ed12d2, AD.8),
+  `limits.md`, `viewer.md`, `protocol.md` and `tests/limits_keys.txt`
+  did not move at the close. The docs archive packed by
+  `tools/pack_docs.sh` has 103 members, `docs/examples/22-lid/` among
+  them.
+- `tests/runtimes.csv` has the AD rows: the ladders target's wall time
+  on each AD rung's last commit's tree, 12.4 to 13.5 s from AD.0a to
+  AD.8 (1.19.0's tag 13.0 s in the same configuration, under a load
+  average of 8 to 22), each tree with a target folder of its own: the
+  force-law cases run from AD.3 and the time is still the docs
+  examples' energy walk's.
+- `docs/mechanisms.md` reads "runs" on every row: 63 catalogue rows and
+  the 5 of "The ladder's other cases", none waiting.
+- The earlier rungs' notes closed here: `building-scenes.md`'s 22-lid
+  section no longer states the closing time's step error, which no test
+  held, and names the magnet's WARN by its class `spring` and region
+  `force <name>` (AD.8's notes 2 and 3, 4f271f4f). Left open, each in a
+  file the close does not touch: a force law under test on a thread's
+  and a hinge thrust's other readers beyond AD.4's two (AD.3's note 8);
+  `ui/PROTOCOL.md`'s `npz` fuzz paragraph naming one scene and one seed
+  where the target reads two and is seeded with three, and the fuzz
+  crate's `npz.rs` unformatted (AD.6's notes 1 and 2); a comment in
+  `ui/src/forcelaw.ts` naming the selection kind `force` for
+  `force_law`, and `main.ts` spelling out `lengthName`'s branch (AD.7's
+  notes 1 and 2); `TendonForce`'s doc in `crates/scene/src/tendons.rs`
+  still saying the tendon mode refuses a force law (AD.8's note 4).
+
+### What moved
+
+No golden byte. `regen-golden --rung AD.9 --cause "close" --dry-run` at
+9f48e051 (the version bump, the examples and the pages in it), against
+the golden digests as G.3 left them (binary_commit 5c2a8c3bf4a0, 232 of
+232 files the digests file's), printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 9f48e051b325)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) The comparison is against the
+digests G.3 wrote, so a byte any AD rung had moved would show here. New:
+the scene format's version 16 with `tendons.forces[]` and its kinds
+`magnet`, `damper` and `bumper` with their fields; `validate::LIMITS`'
+`MAGNET_FORCE`, `MAGNET_GAP` and `FORCE_TABLE_ROWS`; `tendon.npz`'s
+`force_law_force`, `force_law_length` and `meta.forces`; the events
+`magnet_release` and `bumper_strike`; the design check's force-law
+findings in the `spring` class, region `force <name>`, and the `involve
+limits` key `design.force_fd_step`; `/api/nodes?forces=1` and
+`/api/turns?forces=1`; none moves an earlier byte. The new cases' packed
+scenes and runs are examples written by `tools/run_examples.sh`, not
+goldens.
+
+### Known limits
+
+- **No dipole's torque.** Each law acts along the line between its two
+  points, its gap that line's length (ruling 4 (a)): a magnet has no
+  orientation, so a lid turned on its catch feels no twist from it, and
+  two magnets side by side pull as two points.
+- **A law by table only for the magnet.** A magnet's pull is the closed
+  form or a table of force against gap ending at 0; a damper is linear
+  (`c dL/dt`) and a bumper is the spring's law, linear in both its
+  stiffness and its damping: no nonlinear damper, no damping by a table,
+  no progressive rubber.
+- **Kelvin-Voigt's force jump at the strike.** A bumper's damping
+  switches on in the step it closes, so its force jumps by `c v` at the
+  strike, and the step does not split there: the strike's damping
+  impulse misses by `c v0 h (1 - phase)`, whose coefficient jumps with
+  h, so the strike is no first-order quantity (`bumper_settle` holds the
+  free fall before it and the settle after it), and a hard, fast strike
+  can put the energy walk past its bound there (22-lid's first draft, a
+  pad of 20000 N/m and 20 N s/m struck at 0.321 m/s, measured 1.5 times
+  it). The clamp that keeps it from pulling ends a critically damped
+  rebound only for `beta e^(-3 - 1/beta) < 1` (`beta` about 20).
+- **A bumper acts between its two points.** It has no contact geometry
+  (a contact between patches is 1.15.0's), and it is one-sided as a
+  force, not a constraint: a strike hard enough to close it to
+  zero length stops the run, naming it.
+- **`magnet_release` arms at half of F0** (ruling 6 (a)): a magnet seated
+  farther than `g0 (sqrt 2 - 1)` = 0.414 g0 pulls under the share at
+  rest and never arms, so its letting go is not an event.
+- **The magnet's potential is concave**: backward Euler gains a little
+  energy a step on it (first order), and a runaway past the release
+  grows faster in the step than in time by a second-order share of about
+  `h w . w t*`, so `magnet_latch` steps at 0.125 ms.
+- **22-lid's release force** reads the ramp at the pad's free length,
+  which the dampers delay as it relaxes: 0.00117 N above the closed form
+  in the run, the derivation's `(c_b b^2 + c_d c_l^2) rate / (k_b b^2)`
+  = 0.00114 N leaving out the magnet's negative stiffness at the seat
+  (AD.8's verify measured 0.00119 N); all inside the claim's 0.002 N.
 
 ## 1.19.0 - joints of more than one coordinate (tag `involve-v1.19.0`, 2026-12-08)
 
