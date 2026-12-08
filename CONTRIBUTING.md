@@ -533,6 +533,38 @@ pose to raise one at (`docs/model.md`, "Bodies and their joints").
 | universal (1.19.0, a body of `kind` `universal`) | the hinge | its cross at its `point`: arm `axis_a` in its parent's half, arm `axis_b` in its own, so the arm b turns about arm a by the joint's `a`; its body hovered with `a` and `b`, their rates and each one's drive | carried by its body's row, as the ball's | as its body, its cross drawn again wider; the section plane offers its `axis_a` through its point | `coord`, `coord_rate` a coordinate; its drives keyed `drive:<body>:a` and `drive:<body>:b`, each in N m (AC.8's verify note 1: they had shared one key) | none of its own | `ui/src/coords.test.ts`, `ui/src/components.test.ts`, `ui/src/plotted.test.ts`, `ui/e2e/joints.spec.ts` (the gimbal), `ui/e2e/components.spec.ts`, `ui/e2e/export.spec.ts`, the no-shift test of `ui/e2e/shell.spec.ts` (item 18), `crates/viewer/tests/coords.rs` |
 | free body, the tendon mode's (1.19.0, a body of `kind` `free` with `tendons`) | the hinge | drawn as a body, with no joint mark; hovered with its six coordinates, `x`, `y`, `z` (its centre of mass's travel, mm) and `rx`, `ry`, `rz`, and their rates, no drive | its body's row, with no mark to show or hide | as any body | `coord`, `coord_rate` a coordinate, in the read-out CSV | none of its own (the design check's `free_body` WARN says nothing holds it) | `ui/src/coords.test.ts`, `ui/e2e/joints.spec.ts` (the dropped part), `ui/e2e/export.spec.ts`, `crates/viewer/tests/coords.rs` |
 
+The force laws (1.20.0: a magnet, a damper and a bumper, `tendons.forces[]`
+with a `kind`) are each a force along the line between two points, as a
+spring is, and the spring is their peer: each is drawn between its two
+points placed by their bodies' poses every frame, named under the pointer
+with its force and length, listed in a section of its own with show and
+hide, selected, read out and compared as an element, and its force and
+length plotted and exported. Each has its own glyph (`ui/src/forcelaw.ts`,
+its geometry held by `forcelaw.test.ts`) where the spring has its coil: a
+magnet its two faces exactly its gap apart, a damper a dashpot whose
+cylinder keeps a share of its length at the lay while its rod slides, a
+bumper a pad at its free length, pressed to the other point when shorter.
+They skip two of the spring's surfaces. Their colour is their kind's, the
+server's (`/api/nodes?forces=1&looks=1`, `FORCE_COLOURS`), never the
+scene's: the scene format gives a force law no `color`. The width control
+does not widen them: the glyphs are screen-space lines, as a coupling's
+pitch circle is, with no wire diameter to multiply; their size is the
+spring's default coil's share of the scene (`FORCE_GLYPH_SCENE_FRACTION`).
+Their section is titled "Force laws", not the key's "Forces"
+(`SECTION_TITLES` in `ui/src/components.ts`, which `sectionTitle` reads
+and the e2e column test finds the section by). Where a spring has
+`spring_travel`, they have `magnet_release` and `bumper_strike`, each
+naming its force law by `force_law`, its dot drawn at the glyph's own
+place (a magnet's gap's middle, a bumper's pad face); a damper has none.
+Their nodes come on a request of their own (`api.ts` `getForces`), so a
+server before 1.20.0 refusing `forces` costs the force laws alone.
+
+| Kind | Its peer | Drawn and hovered | Components | Selected and marked | Plot and CSV | Its events | The tests that hold it |
+|---|---|---|---|---|---|---|---|
+| magnet (1.20.0, a `tendons.forces[]` entry of `kind` `magnet`) | the spring | its two faces at its gap: a disc square to the line at each point, each with a back plate behind it away from the other, so the faces are the run's gap (`force_law_length`) apart, laid every frame by its bodies' poses, in its kind's colour; named under the pointer with its `F0` at `g0` (or its table), its two bodies, "pulling", its force and its gap (`/api/nodes?forces=1&looks=1`, `/api/turns?forces=1`) | a Force laws section after Laws, a count and a row each with show and hide, kept by a reload (`hiddenForces`) | as a spring is, from its glyph, its row or its event's Frame: its glyph drawn again wider in the selection's colour, read out and compared as an element, its popup | `force_law_force` (its pull, N), `force_law_length` (its gap) | `magnet_release` (its pull under half its `F0`), its dot in the gap's middle, its `pull`, `gap` and `threshold` in the settings' units | `ui/src/forcelaw.test.ts`, `ui/src/info.test.ts`, `ui/src/components.test.ts`, `ui/src/selection.test.ts`, `ui/src/viewmemory.test.ts`, `ui/src/plotted.test.ts`, `ui/e2e/forcelaw.spec.ts`, `ui/e2e/components.spec.ts` |
+| damper (1.20.0, `kind` `damper`) | the spring | a dashpot: a cylinder on `body_a`'s point `DAMPER_CYLINDER_SHARE` of its length at the lay, a piston in it mid-cylinder at the lay and moving with its length (clamped at the bottom and the mouth), a rod from the piston to `body_b`'s point; named under the pointer with its `damping`, its two bodies, lengthening or shortening, its force and its length | in Force laws, as the magnet | as the magnet | `force_law_force`, `force_law_length` | none (a damper has no event of its own) | `ui/src/forcelaw.test.ts`, `ui/src/info.test.ts`, `ui/e2e/forcelaw.spec.ts` |
+| bumper (1.20.0, `kind` `bumper`) | the spring | a pad on `body_a`'s point, its face at its free length (`rest_length` at the lay, the server's) while open and at the run's length while shorter, its radius then keeping its volume up to `BUMPER_BULGE_MAX` times, a striker disc on `body_b`'s point; named under the pointer with its `stiffness`, `damping` and free length, its two bodies, closed or open, its force (a push, negative) and its length | in Force laws, as the magnet | as the magnet | `force_law_force` (its push, negative), `force_law_length` | `bumper_strike` (its closing), its dot on the pad's face, its `length` and `rest_length` in the settings' length | `ui/src/forcelaw.test.ts`, `ui/src/info.test.ts`, `ui/src/plotted.test.ts`, `ui/e2e/forcelaw.spec.ts`, `ui/e2e/export.spec.ts`, the no-shift test of `ui/e2e/shell.spec.ts` (item 19) |
+
 **Then the goldens.** A law that no existing scene uses moves no golden
 byte; where one moves, it is a named change regenerated by the tool
 (above). The smoke subset grows by a run of the new law, written by
