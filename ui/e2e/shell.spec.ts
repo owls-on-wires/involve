@@ -161,6 +161,14 @@
 //    its cross hovered (its tooltip listing both coordinates, their rates
 //    and drives), each coordinate, its rate and its drive plotted and the
 //    plot let go, and every panel closed: held as item 9 holds a run.
+// 19. A force law (rung AD.7, 1.20.0; ground rule 11): the ladder's
+//    bumper_settle (tests/ladders/bumper_settle/scene.json, a part
+//    dropped onto a bumper, resting on it) at the three sizes, both themes:
+//    its pad drawn, Components opened, its Force laws section folded and
+//    unfolded, its row pointed at, unticked (its pad gone) and ticked,
+//    chosen from its row and let go, its glyph hovered (its tooltip), its
+//    force and length plotted and the plot let go, its bumper_strike chosen
+//    (its dot), and every panel closed: held as item 15 holds a law.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -2366,6 +2374,120 @@ for (const scheme of ["dark", "light"] as const) {
         await p.shot(`noshift_${w}_${scheme}_joint_plot`);
         await p.page.selectOption("#plotQuantity", "");
         same(`${label}: the plot let go`, base, await still(p));
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+// Item 19 (rung AD.7, 1.20.0; ground rule 11, each new panel added to M.1's
+// test): a force law held as item 15 holds a law.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on a force law while its row hides, shows and chooses it, its glyph hovered, its force and length plotted and its event, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-force-"));
+      const bumper = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "ladders", "bumper_settle", "scene.json"), "utf8"));
+      const name: string = bumper.tendons.forces[0].name;
+      fs.copyFileSync(path.join(REPO, "tests", "ladders", "bumper_settle", "scene.json"), path.join(dir, "scene.json"));
+      try {
+        // --no-check: its bodies carry no mesh
+        execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
+      } catch {
+        // its monitors fired: non-zero, the .isim written
+      }
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string }[] };
+        const id = list.runs.find((r) => r.kind !== "scene")?.id ?? "";
+        expect(id, JSON.stringify(list)).not.toBe("");
+        // the part rests on the pad from its bumper_strike (15 ms in the
+        // run's events) on: a fifth of the run in, it is pressed
+        const FRAME = Math.round((bumper.scenario.duration * bumper.scenario.output_rate) / 5);
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}&frame=${FRAME}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        // the pad drawn before the base is taken
+        type F = { forces: { lines: number[][][] | null; dot: number[] | null }[]; marked: number | null; error: string | null };
+        const fd = (): Promise<F> => p.ev("window.__involve.forces()");
+        const f0 = await fd();
+        expect(f0.error, "the force laws' series read").toBeNull();
+        expect(f0.forces.length, "the bumper").toBe(1);
+        expect(f0.forces[0]!.lines, `drawn at frame ${FRAME}`).not.toBeNull();
+        const label = `${w} x ${h} ${scheme} (force law)`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        await p.page.click("#secForces");
+        same(`${label}: Force laws folded`, base, await still(p));
+        await p.page.click("#secForces");
+        same(`${label}: Force laws unfolded`, base, await still(p));
+        const row = "#forceList .component-item:nth-child(1)";
+        await p.page.hover(row);
+        await expect.poll(async () => (await fd()).marked).toBe(0);
+        same(`${label}: its row pointed at`, base, await still(p), false);
+        await p.page.click(`${row} input[type=checkbox]`);
+        expect((await fd()).forces[0]!.lines, "hidden").toBeNull();
+        same(`${label}: hidden`, base, await still(p), false);
+        await p.page.click(`${row} input[type=checkbox]`);
+        expect((await fd()).forces[0]!.lines, "shown again").not.toBeNull();
+        await p.page.click(`${row} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("force_law:0");
+        same(`${label}: chosen from its row`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_force_chosen`);
+        await p.page.click(`${row} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+        await p.page.hover("#componentsTitle");
+        same(`${label}: let go`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // its glyph hovered at its dot (the pad's face): its tooltip, the
+        // view still
+        const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${(await fd()).forces[0]!.dot!.join(", ")})`);
+        await p.page.mouse.move(at.x, at.y);
+        await p.page.waitForTimeout(150);
+        const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        expect(tip.hidden, "its tooltip shown").toBe(false);
+        expect((await fd()).marked, "marked").toBe(0);
+        expect(tip.text.startsWith(name), tip.text).toBe(true);
+        expect(tip.text).toContain("closed: force ");
+        same(`${label}: its glyph hovered`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_force_hover`);
+        await p.page.mouse.move(1, h - 1);
+        for (const q of ["force_law_force:0", "force_law_length:0"]) {
+          await p.page.selectOption("#plotQuantity", q);
+          expect((await p.ev<any>("window.__involve.plot()")).key).toBe(q);
+          same(`${label}: ${q} plotted`, base, await still(p));
+        }
+        await p.shot(`noshift_${w}_${scheme}_force_plot`);
+        await p.page.selectOption("#plotQuantity", "");
+        same(`${label}: the plot let go`, base, await still(p));
+        // its bumper_strike chosen (the picture moves with the frame, by design)
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
+        const k = evs.findIndex((t) => t.includes("bumper_strike"));
+        expect(k, JSON.stringify(evs)).toBeGreaterThanOrEqual(0);
+        await p.page.locator("#eventList .event-item").nth(k).click();
+        await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
+        expect((await p.ev<any>("window.__involve.eventMark()")).drawn.eventDot, "its dot").not.toBeNull();
+        same(`${label}: bumper_strike chosen`, base, await still(p), false);
+        expect(await eventRowOverflow(p.page, k), `${label}: the bumper_strike row's values end inside it`).toBeLessThanOrEqual(0.5);
+        await p.shot(`noshift_${w}_${scheme}_force_event`);
+        await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: every panel closed`, base, await still(p), false);
         expect(p.errors).toEqual([]);
       } finally {
         await p.close();
