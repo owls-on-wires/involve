@@ -44,7 +44,7 @@ use involve_geom::contact::{Arc, Convex, Surface};
 use involve_geom::num::{M3, V3, add, dot, matmul, matvec, norm, scale, sub, transpose};
 use involve_geom::pose::{Frame, Joint, unit};
 use involve_geom::route::{self, Circle, NodeGeom, RouteNode};
-use involve_scene::tendons::{NoBack, NodeKind, SpringLay, TendonPretension};
+use involve_scene::tendons::{ForceLaw, NoBack, NodeKind, SpringLay, TendonPretension};
 use involve_scene::{DriveKind, Kind, Scene};
 
 use crate::Error;
@@ -1831,6 +1831,136 @@ pub struct Spring {
     pub travel: (Option<f64>, Option<f64>),
 }
 
+/// A magnet's pull against its gap g = L, the distance between its two
+/// points (rung AD.3, 1.20.0; the owner's rulings 2 (a) and 4 (a);
+/// AD.0-derive's section 3.1): its force F(g) >= 0 (a pull, the spring's
+/// sign: positive draws the two points together), its slope dF/dg, and its
+/// potential U(g) with dU/dg = F, so the energy record's `elastic` holds
+/// the magnet's energy as a state function (ruling 5 (a)).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Magnet {
+    /// F = F0 (g0 / (g0 + g))^2, U = F0 g0 g / (g0 + g): a pot magnet's
+    /// datasheet fit, F0 the pull at no gap and g0 the gap at which it falls
+    /// to a quarter (AD.0's reading R1).
+    Closed {
+        /// F(0) (N).
+        f0: f64,
+        /// The gap scale (m).
+        g0: f64,
+    },
+    /// Rows (gap, force) from gap 0, read straight between rows and 0 past
+    /// the last (whose force is 0, so F is continuous and U is C1), with
+    /// each row's potential `u[i]` = the integral of F from 0 to its gap,
+    /// summed piece by piece as the trapezoid each straight piece is
+    /// exactly: `u[i + 1] = u[i] + (g[i+1] - g[i]) (F[i] + F[i+1]) / 2`.
+    Table {
+        /// The rows, as the scene gives them (validated: AD.2).
+        rows: Vec<[f64; 2]>,
+        /// The potential at each row's gap (J).
+        u: Vec<f64>,
+    },
+}
+
+impl Magnet {
+    /// The model's magnet of the scene's law, the table's potentials summed.
+    #[must_use]
+    pub fn of(law: &involve_scene::tendons::MagnetLaw) -> Magnet {
+        match law {
+            involve_scene::tendons::MagnetLaw::Closed { f0, g0 } => {
+                Magnet::Closed { f0: *f0, g0: *g0 }
+            }
+            involve_scene::tendons::MagnetLaw::Table(rows) => {
+                let mut u = Vec::with_capacity(rows.len());
+                let mut acc = 0.0;
+                u.push(acc);
+                for w in rows.windows(2) {
+                    acc += (w[1][0] - w[0][0]) * (w[0][1] + w[1][1]) / 2.0;
+                    u.push(acc);
+                }
+                Magnet::Table {
+                    rows: rows.clone(),
+                    u,
+                }
+            }
+        }
+    }
+
+    /// Its pull at no gap, F(0) (N): `magnet_release`'s scale (ruling 6 (a)).
+    #[must_use]
+    pub fn f0(&self) -> f64 {
+        match self {
+            Magnet::Closed { f0, .. } => *f0,
+            Magnet::Table { rows, .. } => rows.first().map_or(0.0, |r| r[1]),
+        }
+    }
+
+    /// (F, dF/dg, U) at the gap g >= 0 (m): the pull (N), its slope (N/m,
+    /// never positive) and the potential (J), U(0) = 0.  On a table the slope
+    /// is the piece's that holds g (the piece ending at a row's gap, so a
+    /// row is read from the side the gap closes from; past the last row 0).
+    #[must_use]
+    pub fn at(&self, g: f64) -> (f64, f64, f64) {
+        match self {
+            Magnet::Closed { f0, g0 } => {
+                let s = g0 + g;
+                let r = g0 / s;
+                let f = f0 * r * r;
+                (f, -2.0 * f / s, f0 * g0 * g / s)
+            }
+            Magnet::Table { rows, u } => {
+                for (i, w) in rows.windows(2).enumerate() {
+                    if g <= w[1][0] {
+                        let d = w[1][0] - w[0][0];
+                        let slope = (w[1][1] - w[0][1]) / d;
+                        let x = g - w[0][0];
+                        return (
+                            w[0][1] + slope * x,
+                            slope,
+                            u[i] + w[0][1] * x + slope * x * x / 2.0,
+                        );
+                    }
+                }
+                (0.0, 0.0, u.last().copied().unwrap_or(0.0))
+            }
+        }
+    }
+}
+
+/// A force law's law in the step (rung AD.3, 1.20.0): the kinds the step
+/// has a law for.  The bumper is rung AD.4's: until then `Model::new`
+/// refuses it by name.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PairLaw {
+    /// A magnet: P = F(L), a pull ([`Magnet`]).
+    Magnet(Magnet),
+    /// A dashpot: P = c dL/dt (AD.0-derive's section 3.2), c (N s/m) > 0,
+    /// no stiffness (ruling 3 (a)).
+    Damper {
+        /// Its coefficient c (N s/m).
+        c: f64,
+    },
+}
+
+/// One compiled force law (rung AD.3, 1.20.0; `involve_scene::tendons::TendonForce`):
+/// a force along the line between a point of body `a` and a point of body
+/// `b` (or the world's point `pb` without one), as a [`Spring`]'s is, its
+/// value P a law of the line's length L and its rate, P > 0 a pull.
+#[derive(Clone, Debug)]
+pub struct PairForce {
+    /// The scene's name.
+    pub name: String,
+    /// The first end's body (its index).
+    pub a: usize,
+    /// The first end, in body a's frame.
+    pub pa: V3,
+    /// The second end's body, if not the world.
+    pub b: Option<usize>,
+    /// The second end, in body b's frame or the world's.
+    pub pb: V3,
+    /// Its law.
+    pub law: PairLaw,
+}
+
 /// The scene's model, as `TendonSolver.__init__` builds it before the lay.
 #[derive(Clone, Debug)]
 pub struct Model {
@@ -1884,6 +2014,10 @@ pub struct Model {
     pub cables: Vec<Cable>,
     /// The springs (rung E.2), in the scene's order.
     pub springs: Vec<Spring>,
+    /// The force laws (rung AD.3, 1.20.0: the magnets and dampers), in the
+    /// scene's order: empty for a scene without one, whose step is as
+    /// before.
+    pub forces: Vec<PairForce>,
     /// The springs on a joint (rung X.4), in the scene's order: empty for
     /// a scene without one, whose step is as before.
     pub joint_springs: Vec<JointSpring>,
@@ -2747,6 +2881,36 @@ impl Model {
                 })
             })
             .collect::<Result<Vec<_>, Error>>()?;
+        // the force laws (rung AD.3): each end's body by index, as a spring's (the reader holds
+        // the bodies to the scene's: AD.2), the bumper refused above
+        let forces = td
+            .forces
+            .iter()
+            .map(|f| {
+                let body = |n: &str| {
+                    bi.get(n)
+                        .copied()
+                        .ok_or_else(|| Error::Scene(format!("force law {}: no body {n}", f.name)))
+                };
+                Ok(PairForce {
+                    name: f.name.clone(),
+                    a: body(&f.body_a)?,
+                    pa: f.point_a,
+                    b: f.body_b.as_deref().map(body).transpose()?,
+                    pb: f.point_b,
+                    law: match &f.law {
+                        ForceLaw::Magnet(m) => PairLaw::Magnet(Magnet::of(m)),
+                        ForceLaw::Damper { damping } => PairLaw::Damper { c: *damping },
+                        ForceLaw::Bumper { .. } => {
+                            return Err(Error::Scene(format!(
+                                "force law {}: a bumper has no law in the step",
+                                f.name
+                            )));
+                        }
+                    },
+                })
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
         let joint_springs = joint_springs(td, &bodies)?;
         let bears = bearings(&td.cables, &cables)?;
         // the pins and slots (rung W.3): compiled and checked at the scene's pose (a spatial loop,
@@ -2768,6 +2932,7 @@ impl Model {
         let mut md = Model {
             bears,
             springs,
+            forces,
             joint_springs,
             loops,
             couplings,
@@ -3189,31 +3354,30 @@ impl Model {
     }
 }
 
-/// Rung AD.2 (1.20.0): the scene reads `tendons.forces[]` (a magnet, a
-/// damper, a bumper between two points), and the model refuses a scene
-/// with one by name until the step has its law: a run of it would
-/// otherwise drop a lid its magnet holds, or let a part fall through its
-/// bumper, silently.  As the laws' refusal of rung Z.2 did, the message
-/// names the field's path before ": expected", the form the reader's
-/// refusals take, so the ladder's `RED` rows
-/// (`crates/involve/tests/ladders.rs`), which read the path a refusal
-/// names, still name `tendons.forces`; it ends with each one's name and
-/// kind.
+/// Rung AD.2 (1.20.0) refused every force law here until the step had its
+/// law; rung AD.3 runs the magnet and the damper, and the model refuses a
+/// bumper by name until rung AD.4 adds its law: a run of it would otherwise
+/// let a part fall through its bumper, silently.  As the laws' refusal of
+/// rung Z.2 did, the message names the field's path before ": expected",
+/// the form the reader's refusals take, so the ladder's `RED` row for
+/// `bumper_settle` (`crates/involve/tests/ladders.rs`), which reads the path
+/// a refusal names, still names `tendons.forces`; it ends with each
+/// bumper's name.
 fn refuse_forces(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
-    if td.forces.is_empty() {
-        return Ok(());
-    }
-    let names: Vec<String> = td
+    let bumpers: Vec<&str> = td
         .forces
         .iter()
-        .map(|f| format!("{} ({})", f.name, f.law.kind()))
+        .filter(|f| matches!(f.law, ForceLaw::Bumper { .. }))
+        .map(|f| f.name.as_str())
         .collect();
+    if bumpers.is_empty() {
+        return Ok(());
+    }
     Err(Error::Scene(format!(
-        "tendons.forces: expected no force law: the tendon mode reads a magnet, a damper and a \
-         bumper between two points but has no law for them in its step yet; found {} force \
-         law(s): {}",
-        td.forces.len(),
-        names.join(", ")
+        "tendons.forces: expected no bumper: the tendon mode's step has the magnet's and the \
+         damper's laws but no bumper's yet; found {} bumper(s): {}",
+        bumpers.len(),
+        bumpers.join(", ")
     )))
 }
 
@@ -4358,11 +4522,24 @@ mod tests {
             Ok(_) => panic!("built"),
         };
         assert!(
-            msg.starts_with("tendons.forces: expected no force law")
-                && msg
-                    .ends_with("found 3 force law(s): catch (magnet), air (damper), pad (bumper)"),
+            msg.starts_with("tendons.forces: expected no bumper")
+                && msg.ends_with("found 1 bumper(s): pad"),
             "{msg}"
         );
+        // the magnet and the damper build (rung AD.3), in the scene's order
+        let two = three[..three.find(r#"{"kind": "bumper""#).unwrap()]
+            .trim_end()
+            .trim_end_matches(',');
+        let md = match Model::new(&scene(two), None) {
+            Ok(md) => md,
+            Err(e) => panic!("{e}"),
+        };
+        let kinds: Vec<(&str, bool)> = md
+            .forces
+            .iter()
+            .map(|f| (f.name.as_str(), matches!(f.law, super::PairLaw::Magnet(_))))
+            .collect();
+        assert_eq!(kinds, [("catch", true), ("air", false)]);
         if let Err(e) = Model::new(&scene(""), None) {
             panic!("{e}");
         }

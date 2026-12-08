@@ -33,7 +33,8 @@
 //! dp = dl = 0, and its reaction is what the ground carries there.
 //!
 //! **What the pass borrows and what it does not.**  The resolved elements
-//! (AA.0 4 A) are gravity, the loads, the cords' spans, the springs, the
+//! (AA.0 4 A) are gravity, the loads, the cords' spans, the springs (and,
+//! rung AD.3, the force laws, each as a spring), the
 //! stops, the pins and slots and the contacts.  What the step holds on a
 //! coordinate only (AA.0 4 B: a motor, a drive, the joint's friction rows,
 //! a joint spring) acts through the joint, so it is in the reaction, along
@@ -51,7 +52,7 @@ use involve_geom::chain::Joints;
 use involve_geom::num::{V3, add, cross, dot, matmul, matvec, norm, scale, sub, transpose};
 use involve_geom::pose::Joint;
 
-use super::{Eval, Momentum, Solver, spring_ends};
+use super::{Eval, Momentum, Solver, force_ends, spring_ends};
 
 impl Solver {
     /// Every body's [`Momentum`] at `joints` and the rates v (rung AA.3):
@@ -117,6 +118,15 @@ impl Solver {
             let f = scale(se.p, se.dir);
             on(sp.a, xa, f);
             if let Some(b) = sp.b {
+                on(b, xb, scale(-1.0, f));
+            }
+        }
+        // the force laws (rung AD.3), each as a spring
+        for (fl, se) in md.forces.iter().zip(&ev.forces) {
+            let (xa, xb) = force_ends(fl, &ev.joints);
+            let f = scale(se.p, se.dir);
+            on(fl.a, xa, f);
+            if let Some(b) = fl.b {
                 on(b, xb, scale(-1.0, f));
             }
         }

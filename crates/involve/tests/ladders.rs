@@ -18523,6 +18523,21 @@ fn magnet_pull(law: &Json, g: f64) -> f64 {
     }
 }
 
+/// A magnet's slope dF/dg at the gap `g` (N/m, never positive): its
+/// closed form's -2 F / (g0 + g), or its table's piece's (the piece ending at
+/// or past `g`, as [`magnet_pull`] reads it; 0 past the last row).
+fn magnet_slope(law: &Json, g: f64) -> f64 {
+    match law.get("table") {
+        None => -2.0 * magnet_pull(law, g) / (num(path(law, &["g0"])) + g),
+        Some(t) => {
+            let rows: Vec<Vec<f64>> = arr(t).iter().map(common::nums).collect();
+            rows.windows(2)
+                .find(|w| g <= w[1][0])
+                .map_or(0.0, |w| (w[1][1] - w[0][1]) / (w[1][0] - w[0][0]))
+        }
+    }
+}
+
 /// A force law's force at every frame: tendon.npz's `force_law` (the
 /// section's head: Q.7's proposal, which rung AD.4 may rename, this the one
 /// place that reads it), its column the law's place in `meta.forces`; the
@@ -18552,10 +18567,42 @@ fn law_force(out: &Out, name: &str) -> Vec<f64> {
 ///
 /// Gravity is across the slide and the law depends on L alone, so the
 /// moved run is the run.  Static.  Tolerances: the ramp's step over one
-/// frame on the onset (and its time over r), besides `newton_tol`.  Past
-/// the onset the pull falls under half of F0 (`magnet_release`, the owner's
+/// frame on the onset (and its time over r), besides `newton_tol`.
+///
+/// Rung AD.3 (the step runs the magnet).  The onset is read where the door
+/// has moved past [`REST`], as the detent's carriage's is (rung Y.5): past
+/// the release the door leaves its seat under the ramp's excess r t' alone
+/// at first (the magnet's falling pull adds |F'| x, under 4e-9 N while x <=
+/// `REST`), so it moves `REST` in (6 m `REST` / r)^(1/3), a lag of that
+/// times r in the load, held under a tenth of the onset's tolerance (the
+/// derive asserts it).  Read past [`ONSET`] instead, the lag is the
+/// runaway's: the door's gap opens as e^(omega t'), omega = sqrt(|F'(`L_s`)| /
+/// m) (179 rad/s here, |F'| = 2 F / (g0 + `L_s`) = 3200 N/m), and reaches a
+/// micrometre 4.5 ms past the release (the first run's read, 18 mN over
+/// the hold against a tolerance of 4 mN).
+///
+/// The step (rung AD.3, the energy walk): the runaway is an unstable mode,
+/// whose growth backward Euler overstates by a share h omega / 2 of its
+/// rate (1 / (1 - h omega) a step), so by the time the gap has opened to the
+/// law's own scale l = 2 F / |F'| (g0 + `L_s`) the run at h is ahead of the run
+/// at h / 2 by about h omega times the runaway's omega t*, omega t* = ln(2 m
+/// omega^3 l / r) (the ramp-driven start (r / (2 m omega^3)) e^(omega t')
+/// grown to l).  That is the second-order term's share D h / C of the
+/// balance, and the walk's bound holds it within [`ORDER_BAND`]
+/// (`docs/model.md`, "The energy balance"; the magnet's gain, AD.0-derive's
+/// finding F1, and the door's kinetic loss nearly cancel on the mode, which
+/// leaves C small).  The scene's step, 0.125 ms, makes h omega omega t* =
+/// 0.163; at 0.5 ms (AD.1's) it was 0.65, and the walk measured R / B(h) at
+/// 0.245 against [`RHO`] = 0.125 at t = 2.033 s, every frame's R shrinking
+/// fourfold a halving (no step-free part: the magnet's energy is booked
+/// whole).  The measured D h / C (2 R / B(h), at its worst frame) at 0.5,
+/// 0.25 and 0.125 ms was 0.49, 0.26 and 0.13 against the estimate's 0.65,
+/// 0.33 and 0.16: the estimate is the larger at each, and the derive asserts
+/// it within [`ORDER_BAND`] (at 0.125 ms the walk's R / B(h) is at most
+/// 0.066 against [`RHO`]).  Past the onset the pull falls under half of F0 (`magnet_release`, the owner's
 /// ruling 6 (a)) at the gap g0 (sqrt 2 - 1), 1.657 mm: rung AD.4's event,
-/// not held here.  Red until a force law runs (`RED`).
+/// not held here.  Red until a force law ran (`RED`); rung AD.3 ran the
+/// magnet and took it off.
 struct MagnetLatch;
 
 impl MagnetLatch {
@@ -18604,7 +18651,7 @@ impl Case for MagnetLatch {
     fn tiers(&self) -> &'static [Tier] {
         &[Tier::Static]
     }
-    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let (hold, rate) = Self::setting(scene);
         let tol = newton_tol_of(scene);
         let frame = 1.0 / num(path(scene, &["scenario", "output_rate"]));
@@ -18612,6 +18659,29 @@ impl Case for MagnetLatch {
             hold / rate < num(path(scene, &["scenario", "duration"])),
             "the pull passes the hold within the run"
         );
+        // the onset's read past REST (the doc): its lag under a tenth of the onset's tolerance
+        let m = mass(scene, "Door");
+        let lag = (6.0 * m * REST / rate).cbrt() * rate;
+        assert!(
+            lag <= 0.1 * (rate * frame + tol),
+            "magnet_latch: the rest read's lag {lag:e} N within a tenth of the onset's tolerance"
+        );
+        // the runaway resolved by the step (the doc): h omega omega t* within ORDER_BAND
+        let law = force_law(scene, "magnet");
+        let (a, b) = law_ends(scene, law);
+        let seat = norm(sub(a, b));
+        let stiff = -magnet_slope(law, seat);
+        if stiff > 0.0 {
+            let omega = (stiff / m).sqrt();
+            let scale = 2.0 * hold / stiff;
+            let runaway = (2.0 * m * omega.powi(3) * scale / rate).ln();
+            assert!(
+                h * omega * runaway <= ORDER_BAND,
+                "magnet_latch: the step {h} s leaves the runaway's second-order share h omega \
+                 omega t* = {} (omega = {omega} rad/s, omega t* = {runaway}) over {ORDER_BAND}",
+                h * omega * runaway
+            );
+        }
         vec![
             Expected {
                 quantity: "magnet's holding force, its pull at the seat's gap F(L_s) (N; the load \
@@ -18637,7 +18707,7 @@ impl Case for MagnetLatch {
         let (hold, rate) = Self::setting(&out.run.scene);
         let t = &out.run.t;
         let x = out.run.dof("q", "Door");
-        let onset_load = onset(&x, |k| rate * t[k]);
+        let onset_load = onset_past(&x, REST, |k| rate * t[k]);
         let i = frame_at(out, hold / rate / 2.0);
         vec![
             onset_load,
@@ -18671,7 +18741,7 @@ impl Case for MagnetLatch {
 /// c (the steady state's dv / dF = 1 / c), plus the transient left (rung
 /// AD.1, AD.0's verify's minor note 6: `newton_tol` alone, 1e-8 m/s, was
 /// under that bound, 2e-8 m/s at c = 0.5 N s/m).  Red until a force law
-/// runs (`RED`).
+/// ran (`RED`); rung AD.3 ran the damper and took it off.
 struct DamperTerminal;
 
 impl DamperTerminal {
@@ -21944,9 +22014,9 @@ const RED: &[(&str, &str, &str)] = &[
     // force law's two rewritten into goal-v1.20.0's fields and the bumper's added, the three
     // refused naming tendons.forces until the reader reads them; rung AD.2: the reader reads them
     // and `Model::new` refuses each at tendons.forces (`expected no force law: ...`) until the step
-    // has its law
-    ("magnet_latch", "a force law", "tendons.forces"),
-    ("damper_terminal", "a force law", "tendons.forces"),
+    // has its law; rung AD.3: the step has the magnet's and the damper's, magnet_latch and
+    // damper_terminal left, and `Model::new` refuses the bumper at tendons.forces (`expected no
+    // bumper: ...`) until rung AD.4
     ("bumper_settle", "a force law", "tendons.forces"),
 ];
 

@@ -26,6 +26,6 @@
    {"kind": "magnet", "name": "catch", "body_a": "Door", "point_a": [0, 0, 0], "body_b": "Frame", "point_b": [-0.001, 0, 0],
     "F0": 12.5, "g0": 0.004}
   ],
-  "settings": {"step": 0.0005}
+  "settings": {"step": 0.000125}
  }
 }

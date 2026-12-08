@@ -4360,7 +4360,12 @@ fn a_belt_raises_the_version_written() {
 /// (`tendons.forces[]`), which `Model::new` refuses at `tendons.forces`
 /// until the step has their laws; each leaves this list in the commit that
 /// takes it off `RED`.
-const RED_READ: [&str; 3] = ["bumper_settle", "damper_terminal", "magnet_latch"];
+///
+/// Rung AD.3 (1.20.0): the step has the magnet's and the damper's laws, and
+/// `magnet_latch` and `damper_terminal` left `RED` and this list; the walk
+/// takes them as it takes every live case.  `bumper_settle` waits for the
+/// bumper's law (rung AD.4).
+const RED_READ: [&str; 1] = ["bumper_settle"];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by

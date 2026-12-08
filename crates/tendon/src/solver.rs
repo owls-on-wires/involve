@@ -90,7 +90,7 @@ use involve_geom::route::{self, CableGeometry, Refs, Warm};
 use involve_scene::tendons::{SpringLay, TendonPretension};
 
 use crate::linalg::{How, inner, newton_dir, sub_tn_product};
-use crate::model::{Cable, Model, Spring};
+use crate::model::{Cable, Model, PairForce, PairLaw, Spring};
 use crate::runner::SleeveEval;
 use crate::{Error, RunOut};
 
@@ -298,6 +298,12 @@ pub struct Eval {
     pub f3: Vec<V3>,
     /// Every spring at the evaluation (rung E.2), the scene's order.
     pub springs: Vec<SpringEval>,
+    /// Every force law at the evaluation (rung AD.3, 1.20.0: a magnet's or
+    /// a damper's), the scene's order, each as a spring's: its length, its
+    /// force P (positive a pull), its damper's part (the damper's whole P,
+    /// a magnet's none), its direction, G and dP/dL at the step; empty
+    /// without one.
+    pub forces: Vec<SpringEval>,
     /// Every joint spring at the evaluation (rung X.4), the model's order;
     /// empty without one.
     pub jsprings: Vec<JointSpringEval>,
@@ -711,6 +717,12 @@ pub struct Solver {
     /// attempt 2): a step whose solution turns it by a quarter turn or more
     /// put the spring's ends through each other (`spring_crossed`).
     spring_dir: Vec<V3>,
+    /// Each force law's length at the last committed step (rung AD.3): its
+    /// damper's rate is the length's change over the step, as a spring's.
+    force_len: Vec<f64>,
+    /// Each force law's unit direction at the last committed step (rung
+    /// AD.3): a step that reverses it stops the run, as a spring's.
+    force_dir: Vec<V3>,
     /// The committed branch references, a cable each.
     refs: Vec<Refs>,
     /// The last evaluation's tangent points, a cable each (`_tan`).
@@ -1382,6 +1394,8 @@ impl Solver {
             eps_prev: vec![Vec::new(); nc],
             spring_len: Vec::new(),
             spring_dir: Vec::new(),
+            force_len: Vec::new(),
+            force_dir: Vec::new(),
             refs: vec![Vec::new(); nc],
             warm: vec![Vec::new(); nc],
             dv: zeros(nq),
@@ -1427,6 +1441,7 @@ impl Solver {
         sol.refs = geo.iter().map(|g| g.refs.clone()).collect();
         sol.lay(&geo)?;
         sol.lay_springs(&joints)?;
+        sol.lay_forces(&joints)?;
         let (q, v, s, lam, ff, rz) = (
             sol.q.clone(),
             sol.v.clone(),
@@ -1634,6 +1649,35 @@ impl Solver {
         }
         self.spring_len = lens;
         self.spring_dir = dirs;
+        Ok(())
+    }
+
+    /// Each force law's length and direction at t = 0 (rung AD.3, 1.20.0),
+    /// the damper's first committed length: one laid with its ends at one
+    /// point has no line to act along (a magnet's gap of 0 is its two points
+    /// together, which the step cannot hold: AD.2's verify, note 2), refused
+    /// by name as a spring's is.
+    #[expect(
+        clippy::neg_cmp_op_on_partial_ord,
+        reason = "a negated comparison refuses NaN too"
+    )]
+    fn lay_forces(&mut self, joints: &Joints) -> Result<(), Error> {
+        let mut lens = Vec::with_capacity(self.model.forces.len());
+        let mut dirs = Vec::with_capacity(self.model.forces.len());
+        for f in &self.model.forces {
+            let (xa, xb) = force_ends(f, joints);
+            let len = norm(sub(xb, xa));
+            if !(len > 0.0) {
+                return Err(Error::Scene(format!(
+                    "force law {}: laid with its two ends at one point (no line to act along)",
+                    f.name
+                )));
+            }
+            lens.push(len);
+            dirs.push(scale(1.0 / len, sub(xb, xa)));
+        }
+        self.force_len = lens;
+        self.force_dir = dirs;
         Ok(())
     }
 
@@ -2436,6 +2480,74 @@ impl Solver {
                 });
             }
         }
+        // The force laws (rung AD.3, 1.20.0's item 1; AD.0-derive's section 3): each a force P
+        // along the line between its two points, the spring's kernel unchanged (its ends, dir, G,
+        // `qc -= P G`, `kqq -= kk G G^T`, f3), only P(L, L_dot), kk = dP/dL + (dP/dL_dot) / h and
+        // the booking its kind's:
+        // - a magnet pulls F(L) (the gap g = L, ruling 4 (a)), kk = dF/dg <= 0 (the step's first
+        //   negative stiffness: the inertia's m / h^2 outweighs it at any step the scenes take),
+        //   its potential U(L) in `u` (`elastic`, ruling 5 (a)), dU/dL = F so the record holds it
+        //   as a state function; no damper;
+        // - a damper pulls c (L - L_c) / h, kk = c / h (none on the lay's evaluation, as the
+        //   spring's damper), nothing in `u`, its work c dL^2 / h booked in `commit` as the
+        //   spring's damper's.
+        // A scene without one runs none of this: its bits are what they were.
+        let mut forces = Vec::with_capacity(md.forces.len());
+        if !md.forces.is_empty() {
+            let kin = md.tree.kin(&joints);
+            for (fi, fl) in md.forces.iter().enumerate() {
+                let (xa, xb) = force_ends(fl, &joints);
+                let d = sub(xb, xa);
+                let len = norm(d);
+                if len.is_nan() || len <= 0.0 {
+                    return Err(Error::Tendon(format!(
+                        "force law {}: its length reached zero (its ends met)",
+                        fl.name
+                    )));
+                }
+                let dir = scale(1.0 / len, d);
+                let mut g = zeros(nq);
+                kin.each_vel(fl.a, xa, dir, &mut |i, x| g[i] -= x);
+                if let Some(b) = fl.b {
+                    kin.each_vel(b, xb, dir, &mut |i, x| g[i] += x);
+                }
+                let (p, damp, kk) = match &fl.law {
+                    PairLaw::Magnet(mg) => {
+                        let (f, df, pot) = mg.at(len);
+                        u += pot;
+                        (f, 0.0, df)
+                    }
+                    PairLaw::Damper { c } => {
+                        if first {
+                            (0.0, 0.0, 0.0)
+                        } else {
+                            let p = c * (len - self.force_len[fi]) / h;
+                            (p, p, c / h)
+                        }
+                    }
+                };
+                for a in 0..nq {
+                    qc[a] -= p * g[a];
+                    if g[a] != 0.0 {
+                        for b in 0..nq {
+                            kqq[a * nq + b] -= kk * g[a] * g[b];
+                        }
+                    }
+                }
+                f3[fl.a] = add(f3[fl.a], scale(p, dir));
+                if let Some(b) = fl.b {
+                    f3[b] = sub(f3[b], scale(p, dir));
+                }
+                forces.push(SpringEval {
+                    len,
+                    p,
+                    damp,
+                    dir,
+                    g,
+                    kk,
+                });
+            }
+        }
         // The joint springs (rung X.4, 1.14.0's item 2; `model::JointSpring`): the point spring's
         // law on a body's own coordinate, M = k (q - q0) + c dq/dt, its rate the coordinate's
         // change over the step as the point spring's length's is (none at the lay's evaluation),
@@ -2576,12 +2688,13 @@ impl Solver {
                             }
                         }
                     }
-                    for (sp, se) in md.springs.iter().zip(&springs) {
+                    // and a force law's as a spring's (rung AD.3)
+                    for ((a, b), se) in pair_ends_of(md).zip(springs.iter().chain(&forces)) {
                         let mut cc = 0.0;
-                        if sp.a == fr.body {
+                        if a == fr.body {
                             cc += cz * dot(ax, se.dir);
                         }
-                        if sp.b == Some(fr.body) {
+                        if b == Some(fr.body) {
                             cc -= cz * dot(ax, se.dir);
                         }
                         if cc == 0.0 {
@@ -2667,13 +2780,14 @@ impl Solver {
                         }
                     }
                     // a spring on the body (rung E.2): its force P dir on its first end and -P dir
-                    // on its second, dP/dq = kk G, and no material coordinate in it
-                    for (sp, se) in md.springs.iter().zip(&springs) {
+                    // on its second, dP/dq = kk G, and no material coordinate in it; a force law
+                    // the same (rung AD.3)
+                    for ((a, b), se) in pair_ends_of(md).zip(springs.iter().chain(&forces)) {
                         let mut c = 0.0;
-                        if sp.a == fr.body {
+                        if a == fr.body {
                             c += fr.mu * dot(e, se.dir);
                         }
-                        if sp.b == Some(fr.body) {
+                        if b == Some(fr.body) {
                             c -= fr.mu * dot(e, se.dir);
                         }
                         if c == 0.0 {
@@ -2738,6 +2852,7 @@ impl Solver {
             u,
             f3,
             springs,
+            forces,
             jsprings,
             v1: v1.to_vec(),
             q1: q1.to_vec(),
@@ -5312,6 +5427,19 @@ impl Solver {
         for (se, lc) in ev.springs.iter().zip(&self.spring_len) {
             self.e_damp += se.damp * (se.len - lc);
         }
+        // the force laws' dampers (rung AD.3): c (L - L_c) / h times L - L_c, each never
+        // negative; a magnet books nothing here (its potential is in `elastic`)
+        for ((fl, se), lc) in self
+            .model
+            .forces
+            .iter()
+            .zip(&ev.forces)
+            .zip(&self.force_len)
+        {
+            if matches!(fl.law, PairLaw::Damper { .. }) {
+                self.e_damp += se.damp * (se.len - lc);
+            }
+        }
         // the joint springs' dampers (rung X.4): c dq / h times dq, each never negative
         for (js, je) in self.model.joint_springs.iter().zip(&ev.jsprings) {
             self.e_damp += je.damp * dq[js.dof];
@@ -5430,6 +5558,10 @@ impl Solver {
         self.eps_prev = ev.segs.iter().map(|s| s.eps.clone()).collect();
         self.spring_len = ev.springs.iter().map(|s| s.len).collect();
         self.spring_dir = ev.springs.iter().map(|s| s.dir).collect();
+        if !ev.forces.is_empty() {
+            self.force_len = ev.forces.iter().map(|s| s.len).collect();
+            self.force_dir = ev.forces.iter().map(|s| s.dir).collect();
+        }
         self.refs = self
             .model
             .cables
@@ -5473,20 +5605,30 @@ impl Solver {
         // spring sweeping past its other end without meeting it takes only at a step far too
         // long for its motion) stops the run naming the spring, rather than going on with its
         // force pointing the other way.
-        let (sp, se) = self
+        // A force law (rung AD.3) the same: its line reversed is its ends gone through each
+        // other, a magnet's two faces or a damper's two ends, which the law does not hold.
+        let spring = self
             .model
             .springs
             .iter()
             .zip(&ev.springs)
             .zip(&self.spring_dir)
             .find(|((_, se), dc)| !(dot(se.dir, **dc) > 0.0))
-            .map(|((sp, se), _)| (sp, se))?;
+            .map(|((sp, se), _)| ("spring", sp.name.as_str(), se.len, "a spring"));
+        let (what, name, len, has) = spring.or_else(|| {
+            self.model
+                .forces
+                .iter()
+                .zip(&ev.forces)
+                .zip(&self.force_dir)
+                .find(|((_, se), dc)| !(dot(se.dir, **dc) > 0.0))
+                .map(|((fl, se), _)| ("force law", fl.name.as_str(), se.len, "a force law"))
+        })?;
         Some(format!(
-            "spring {}: its ends met (its line reversed in the step to t = {} s, {} m long \
-             after it); a spring has no contact at zero length",
-            sp.name,
+            "{what} {name}: its ends met (its line reversed in the step to t = {} s, {} m long \
+             after it); {has} has no contact at zero length",
             involve_scene::json::py_format_g(t1, 6),
-            involve_scene::json::py_format_g(se.len, 3)
+            involve_scene::json::py_format_g(len, 3)
         ))
     }
 
@@ -6536,6 +6678,24 @@ impl Solver {
     }
 }
 
+/// A force law's two ends in the world at `joints` (rung AD.3), as a
+/// spring's: its first on body a, its second on body b or the world's point.
+pub(crate) fn force_ends(f: &PairForce, joints: &Joints) -> (V3, V3) {
+    let xa = joints.poses[f.a].point(f.pa);
+    let xb = f.b.map_or(f.pb, |b| joints.poses[b].point(f.pb));
+    (xa, xb)
+}
+
+/// Each spring's and then each force law's two bodies (rung AD.3): the
+/// order of `ev.springs` chained with `ev.forces`, for the readers of a
+/// two-point force on a body (a friction row's bound and its derivative).
+fn pair_ends_of(md: &Model) -> impl Iterator<Item = (usize, Option<usize>)> + '_ {
+    md.springs
+        .iter()
+        .map(|sp| (sp.a, sp.b))
+        .chain(md.forces.iter().map(|f| (f.a, f.b)))
+}
+
 /// A spring's two ends in the world at `joints` (rung E.2): its first on
 /// body a, its second on body b or, without one, the world's point.
 fn spring_ends(sp: &Spring, joints: &Joints) -> (V3, V3) {
@@ -6868,6 +7028,7 @@ fn empty_eval() -> Eval {
         u: 0.0,
         f3: Vec::new(),
         springs: Vec::new(),
+        forces: Vec::new(),
         jsprings: Vec::new(),
         v1: Vec::new(),
         q1: Vec::new(),
@@ -7571,6 +7732,294 @@ mod tests {
         let x = l1 - sol.model.springs[0].l0;
         let e = sol.energy();
         assert!((e[5] - k * x * x / 2.0).abs() <= 1e-12 * e[5]);
+    }
+
+    /// A 0.2 kg slide at the origin, down its axis (no gravity), on the force
+    /// law `law` (its kind's fields, `"kind"` among them) from its point to
+    /// the world's point `pb`, the slide's joint at `mu` against the world
+    /// (none at 0), and the cord a scene's tendons need, between two fixed
+    /// bodies (rung AD.3).
+    fn pulled(law: &str, pb: [f64; 3], mu: f64) -> Solver {
+        let joints = if mu > 0.0 {
+            format!(r#", "joints": [{{"body": "Load", "mu": {mu}}}]"#)
+        } else {
+            String::new()
+        };
+        let text = format!(
+            r#"{{"involve_scene": 16,
+             "bodies": [{{"name": "Top", "kind": "fixed"}},
+                        {{"name": "Post", "kind": "fixed", "position": [0, 0.05, 0]}},
+                        {{"name": "Load", "kind": "slide", "mass": 0.2, "axis": [0, 0, -1]}}],
+             "scenario": {{"gravity": [0, 0, 0]}},
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                                     "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                               {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+                         "forces": [{{"name": "f", "body_a": "Load", "point_a": [0, 0, 0],
+                                      "point_b": [{}, {}, {}], {law}}}]{joints}}}}}"#,
+            pb[0], pb[1], pb[2]
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        sc.validate().unwrap();
+        Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+    }
+
+    /// The ladder's magnet (`magnet_latch`'s F0 = 12.5 N, g0 = 4 mm) and
+    /// AD.0-derive's table (section 3.1: (0, 8), (1 mm, 4), (3 mm, 1), (6 mm,
+    /// 0)), as a scene gives them.
+    const CLOSED: &str = r#""kind": "magnet", "F0": 12.5, "g0": 0.004"#;
+    const TABLE: &str =
+        r#""kind": "magnet", "table": [[0, 8], [0.001, 4], [0.003, 1], [0.006, 0]]"#;
+
+    /// The slide's rate that puts a law laid at `l_lay` along its axis at
+    /// the length `l` at the step's end (q = h v, dL/dq = 1).
+    fn rate_to(sol: &Solver, l_lay: f64, l: f64) -> f64 {
+        (l - l_lay) / sol.model.h
+    }
+
+    /// Rung AD.3 (AD.0-derive's section 3.1): a magnet's pull P, as the step
+    /// evaluates it, is the slope of the potential the step books in
+    /// `elastic` (`Eval::u`): the central difference of u over the gap at
+    /// L +- delta, divided by the gaps the step itself computed, equals P to
+    /// the difference's own error, for the closed form and the table.  The
+    /// error is the truncation |F''| delta^2 / 6 (the closed form's F'' = 6
+    /// F / (g0 + L)^2, so F delta^2 / (g0 + L)^2; none on a table's piece,
+    /// where U is quadratic) plus the rounding, 4 eps (|u| + P L) / delta (u's
+    /// and the two gaps' last bits over the difference's width), delta the
+    /// width that balances the two (closed) or 1 um (a table's pieces are a
+    /// millimetre or more).  Each P is held to its law at the step's gap,
+    /// computed from the scene's numbers, and u to its potential: F0 g0 L /
+    /// (g0 + L), or the table's trapezoids to the row and the piece's
+    /// quadratic.  The magnet laid at 1 mm (`magnet_latch`'s seat), the gaps
+    /// read on either side of it and past the table's end.
+    #[test]
+    fn a_magnets_pull_is_its_potentials_slope() {
+        /// A magnet's (pull, potential) at a gap, as derived.
+        type Law<'a> = dyn Fn(f64) -> (f64, f64) + 'a;
+        let (f0, g0, l_lay) = (12.5_f64, 0.004_f64, 0.001_f64);
+        let eps = f64::EPSILON;
+        let closed = |l: f64| (f0 * (g0 / (g0 + l)).powi(2), f0 * g0 * l / (g0 + l));
+        let rows = [[0.0, 8.0], [0.001, 4.0], [0.003, 1.0], [0.006, 0.0]];
+        let table = |l: f64| {
+            let mut u = 0.0;
+            for w in rows.windows(2) {
+                let d = w[1][0] - w[0][0];
+                let slope = (w[1][1] - w[0][1]) / d;
+                if l <= w[1][0] {
+                    let x = l - w[0][0];
+                    return (w[0][1] + slope * x, u + w[0][1] * x + slope * x * x / 2.0);
+                }
+                u += d * (w[0][1] + w[1][1]) / 2.0;
+            }
+            (0.0, u)
+        };
+        let cases: [(&str, &Law<'_>, &[f64]); 2] = [
+            (CLOSED, &closed, &[0.0005, 0.001, 0.002, 0.004, 0.01]),
+            (TABLE, &table, &[0.0005, 0.002, 0.0045, 0.008]),
+        ];
+        for (law, want, gaps) in cases {
+            let mut sol = pulled(law, [0.0, 0.0, l_lay], 0.0);
+            let ctx = slide_ctx(sol.model.h);
+            let at = |sol: &mut Solver, l: f64| {
+                let v = rate_to(sol, l_lay, l);
+                let ev = sol.system(&[v], &ctx).unwrap().2;
+                (ev.forces[0].len, ev.forces[0].p, ev.u)
+            };
+            for &l in gaps {
+                let (len, p, u) = at(&mut sol, l);
+                let (pw, uw) = want(len);
+                assert!(
+                    (p - pw).abs() <= 4.0 * eps * pw,
+                    "{law} at {len} m: P {p} against its law {pw}"
+                );
+                assert!(
+                    (u - uw).abs() <= 4.0 * eps * uw,
+                    "{law} at {len} m: u {u} against its potential {uw}"
+                );
+                let (delta, trunc) = if law == CLOSED {
+                    let d = (eps * (u + p * len) * (g0 + len).powi(2) / p).cbrt();
+                    (d, p * d * d / (g0 + len).powi(2))
+                } else {
+                    (1e-6, 0.0)
+                };
+                let (lp, _, up) = at(&mut sol, l + delta);
+                let (lm, _, um) = at(&mut sol, l - delta);
+                let slope = (up - um) / (lp - lm);
+                let tol = trunc + 4.0 * eps * (u + p * len) / delta;
+                assert!(
+                    (slope - p).abs() <= tol,
+                    "{law} at {len} m: dU/dL {slope} against P {p} (tolerance {tol:e})"
+                );
+                println!(
+                    "{law} at {len:.4} m: P {p:.10} N, dU/dL {slope:.10} N, |diff| {:.2e} <= {tol:.2e}",
+                    (slope - p).abs()
+                );
+            }
+        }
+    }
+
+    /// Rung AD.3: each law's Jacobian block, the slide's momentum row's
+    /// column on its rate m / h + h kk G^2 (G = dL/dq = 1: the law along the
+    /// axis, so no geometric stiffness), kk the law's dP/dL at the step: a
+    /// magnet's slope dF/dg (the closed form's -2 F / (g0 + L), the table's
+    /// piece's (`F_(i+1)` - `F_i`) / (`g_(i+1)` - `g_i`)), a damper's c / h.  Held to
+    /// the derivation from the scene's numbers to the rounding, and to the
+    /// central difference of the row at v +- dv, dv = delta / h, to the
+    /// difference's error: h |F'''| delta^2 / 6 (the closed form's |F'''| =
+    /// 24 F / (g0 + L)^3; none on a table's piece or a damper, the row
+    /// linear in v there) plus 4 eps (m |v| / h + |P| + |r|) / dv, the row's
+    /// terms' last bits over the difference's width.
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the law's quantities, named as in the doc"
+    )]
+    fn each_force_laws_jacobian_block_is_its_central_difference() {
+        let (f0, g0, c, m, l_lay) = (12.5_f64, 0.004_f64, 0.5_f64, 0.2_f64, 0.001_f64);
+        let eps = f64::EPSILON;
+        let damper = format!(r#""kind": "damper", "damping": {c}"#);
+        for (law, l) in [(CLOSED, 0.002), (TABLE, 0.002), (damper.as_str(), 0.0015)] {
+            let mut sol = pulled(law, [0.0, 0.0, l_lay], 0.0);
+            let h = sol.model.h;
+            let ctx = slide_ctx(h);
+            let v = rate_to(&sol, l_lay, l);
+            let (r, jm, ev) = sol.system(&[v], &ctx).unwrap();
+            let fe = &ev.forces[0];
+            assert!((fe.g[0] - 1.0).abs() <= 4.0 * eps, "G = 1: {}", fe.g[0]);
+            let (kk, third) = if law == CLOSED {
+                let f = f0 * (g0 / (g0 + fe.len)).powi(2);
+                (-2.0 * f / (g0 + fe.len), 24.0 * f / (g0 + fe.len).powi(3))
+            } else if law == TABLE {
+                ((1.0 - 4.0) / (0.003 - 0.001), 0.0)
+            } else {
+                (c / h, 0.0)
+            };
+            assert!(
+                (fe.kk - kk).abs() <= 4.0 * eps * kk.abs(),
+                "{law}: kk {} against {kk}",
+                fe.kk
+            );
+            let col = m / h + h * kk;
+            assert!(
+                (jm[0] - col).abs() <= 4.0 * eps * (m / h + h * kk.abs()),
+                "{law}: the column {} against m / h + h kk = {col}",
+                jm[0]
+            );
+            let delta = 1e-8;
+            let dv = delta / h;
+            let row = |sol: &mut Solver, v: f64| sol.system(&[v], &ctx).unwrap().0[0];
+            let fd = (row(&mut sol, v + dv) - row(&mut sol, v - dv)) / (2.0 * dv);
+            let tol = h * third * delta * delta / 6.0
+                + 4.0 * eps * (m * v.abs() / h + fe.p.abs() + r[0].abs()) / dv;
+            assert!(
+                (fd - jm[0]).abs() <= tol,
+                "{law}: the row's difference {fd} against the column {} (tolerance {tol:e})",
+                jm[0]
+            );
+            println!(
+                "{law}: kk {kk:.6e} N/m, column {:.10e}, difference {fd:.10e}, |diff| {:.2e} <= {tol:.2e}",
+                jm[0],
+                (fd - jm[0]).abs()
+            );
+        }
+    }
+
+    /// Rung AD.3 (AD.0-derive's section 3.2): a damper's work a step, as
+    /// `commit` books it in `damp`, is c (L1 - `L_c`)^2 / h, never negative:
+    /// `damper_terminal`'s part (0.05 kg, c = 0.5 N s/m, the line 1 m up from
+    /// it) falling from rest, each of its first 400 steps' `damp` against c
+    /// dL^2 / h from the step's own committed lengths, to the sum's rounding
+    /// (2 eps of the account and the step's share), and the damper's force
+    /// the step's c dL / h, a pull while the line opens.  Nothing goes to
+    /// `elastic` (a damper stores nothing): the cord's u is the whole of it,
+    /// unchanged.
+    #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "a damper adds nothing to elastic: to the bit"
+    )]
+    fn a_dampers_work_a_step_is_c_dl2_over_h_never_negative() {
+        let c = 0.5;
+        let text = format!(
+            r#"{{"involve_scene": 16,
+             "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                        {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
+                        {{"name": "Part", "kind": "slide", "axis": [0, 0, -1], "mass": 0.05}}],
+             "scenario": {{"gravity": [0, 0, -9.81]}},
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+                         "forces": [{{"kind": "damper", "name": "air", "body_a": "Part",
+                                      "point_a": [0, 0, 0], "body_b": "Frame", "point_b": [0, 0, 1],
+                                      "damping": {c}}}],
+                         "settings": {{"step": 0.0005}}}}}}"#
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+        let h = sol.model.h;
+        let u0 = sol.energy()[5];
+        let eps = f64::EPSILON;
+        let mut least = f64::INFINITY;
+        for n in 1..=400_u32 {
+            let (lc, e0) = (sol.force_len[0], sol.e_damp);
+            sol.step(h, f64::from(n) * h, 0).unwrap();
+            assert_eq!(sol.counters.steps, n as usize, "no halving");
+            let fe = &sol.last.forces[0];
+            let dl = fe.len - lc;
+            let work = sol.e_damp - e0;
+            let want = c * dl * dl / h;
+            assert!(
+                (work - want).abs() <= 2.0 * eps * (sol.e_damp + want),
+                "step {n}: damp booked {work:e} J against c dL^2 / h = {want:e} J"
+            );
+            assert!(
+                work >= 0.0 && dl > 0.0,
+                "step {n}: {work:e} J over {dl:e} m"
+            );
+            assert!(
+                (fe.p - c * dl / h).abs() <= 4.0 * eps * fe.p,
+                "step {n}: P {}",
+                fe.p
+            );
+            assert!(sol.energy()[5] == u0, "step {n}: elastic moved");
+            least = least.min(work);
+        }
+        println!(
+            "damper: 400 steps, damp {:.6e} J, the least step's {least:.3e} J",
+            sol.e_damp
+        );
+    }
+
+    /// Rung AD.3 with rung E.1's guard: a force law pulling across a rough
+    /// slide presses it as a spring does, so the friction's bound mu
+    /// |`f_perp`| has the law's pull across the axis in it: the magnet laid
+    /// 2 mm to the slide's side, its pull F(L) along u, |`f_perp`| = P sqrt(1 -
+    /// (u . a)^2) (no gravity, no cord on the body), and the body's force
+    /// (`Eval::f3`, which the hinge thrust and the joint reactions read) the
+    /// same pull: the bound computed from the scene's numbers at the step's
+    /// gap.
+    #[test]
+    fn a_force_law_across_a_rough_slide_moves_its_friction_bound() {
+        let (f0, g0, mu) = (12.5_f64, 0.004_f64, 0.5_f64);
+        let mut sol = pulled(CLOSED, [0.002, 0.0, 0.0], mu);
+        let h = sol.model.h;
+        let ctx = slide_ctx(h);
+        let v = 0.5;
+        let ev = sol.system(&[v, 0.0], &ctx).unwrap().2;
+        let fe = &ev.forces[0];
+        // the slide's point (0, 0, -h v), the world's (0.002, 0, 0)
+        let l = 0.002_f64.hypot(h * v);
+        let p = f0 * (g0 / (g0 + l)).powi(2);
+        let across = 0.002 / l;
+        assert!((fe.len - l).abs() <= 4.0 * f64::EPSILON * l);
+        let bound = mu * p * across;
+        assert!(
+            (ev.nf[0] - bound).abs() <= 1e-12 * bound,
+            "the bound is the magnet's pull across the axis: {} {bound}",
+            ev.nf[0]
+        );
+        assert!((ev.f3[2][0] - p * across).abs() <= 1e-12 * p);
     }
 
     /// Rung E.2 with rung E.1's guard: a spring pulling across a rough slide
