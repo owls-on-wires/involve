@@ -2843,6 +2843,26 @@ The classes, each with its rule:
   friction, a stop or a changing load) is not judged, and a note says
   why. A closed cord with an `end` node is the reader's refusal, before
   the check.
+- `free_body` (WARN, since 1.19.0): a free body of the tendon mode
+  that nothing can hold at rest: no cord's node, spring's end, stop's or
+  contact's face, pin or slot is on it or on a body it carries. Under
+  gravity it falls from the first step and nothing catches it; without
+  gravity it stays where it is laid only because nothing pushes it. Not a
+  REFUSE: a part in free fall may be the design, and a cord tied to it
+  counts even slack at rest, since it catches the part when it comes
+  taut. Region `body B: free`, its adjustment a cord, a spring, a stop or
+  a contact on it. A ball joint has no class here: there is no pose of
+  it to refuse. Its coordinates are the rotation vector of its turn and
+  its rate the angular velocity, and a step turns it by the product
+  `exp(h w) exp(phi)` (see "Bodies and their joints"), so its columns are
+  three fixed axes, independent at every pose. A ball written as three
+  hinges in series would have a singular pose (its middle hinge at a
+  quarter turn, where the first and the last hinge's axes line up and
+  the joint loses a direction), and that is the pose a check would
+  refuse; the rotation vector has no such pose. Its one seam is in the
+  output: past a half turn from the scene's pose, `q` (`log` of the turn,
+  `|q| <= pi`) flips to the opposite sense while the body turns on
+  smoothly.
 - `plausible` (WARN): a mass outside `design.mass_least` (1e-05) to
   `design.mass_most` (1000) kg; mass over the mesh's volume outside
   `design.density_least` (50) to `design.density_most` (25000) kg/m^3;
@@ -2867,6 +2887,10 @@ the rule can name one, the change that clears it.
 
 Proved by: `each_class_triggers_and_just_does_not`,
 `the_table_names_each_finding`, `check_refuses_when_enforced`,
+`a_free_body_nothing_holds_is_warned_and_one_its_child_holds_is_not` (and
+the fixtures `tests/design/free_body/loose`,
+`tests/design/free_body/floating` and `tests/design/free_body/held`),
+`a_balls_q_is_its_turns_log_through_the_branch`,
 `an_acknowledged_finding_is_noted_and_never_refuses`,
 `run_enforced_refuses_before_the_solve`,
 `run_not_enforced_is_untouched`, `a_region_keeps_its_worst_finding`,

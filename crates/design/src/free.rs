@@ -101,3 +101,53 @@ pub fn check(scene: &Scene, found: &mut Findings) {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::check;
+    use crate::{Class, Findings, Level};
+
+    /// A free part under gravity and a ball on it, the tie between two fixed bodies or, with
+    /// `to`, from the frame to the body `to` names.
+    fn scene(to: &str) -> involve_scene::Scene {
+        let src = format!(
+            r#"{{"involve_scene": 15,
+             "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                        {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
+                        {{"name": "Part", "kind": "free", "position": [0, 0, -0.1], "mass": 0.1,
+                          "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]}},
+                        {{"name": "Bob", "kind": "ball", "parent": "Part", "point": [0, 0, -0.1],
+                          "position": [0, 0, -0.15], "mass": 0.05,
+                          "inertia": [[2e-6, 0, 0], [0, 2e-6, 0], [0, 0, 2e-6]]}}],
+             "scenario": {{"gravity": [0, 0, -9.81], "duration": 0.01, "output_rate": 100}},
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "c", "EA": 500, "diameter": 0.001,
+               "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0]}},
+                         {{"type": "end", "body": "{to}", "point": [0, 0, 0]}}]}}]}}}}"#
+        );
+        involve_scene::Scene::parse(&src, None).unwrap()
+    }
+
+    /// Rung AC.7's `free_body`: a free part nothing reaches is one WARN on its body, named
+    /// `body Part: free`; a cord to the part, or to the ball it carries (whose joint passes
+    /// the cord's pull on to it), holds it, and so does nothing else: the ball itself, not a
+    /// free body, is never judged.
+    #[test]
+    fn a_free_body_nothing_holds_is_warned_and_one_its_child_holds_is_not() {
+        let found = |to: &str| {
+            let mut f = Findings::default();
+            check(&scene(to), &mut f);
+            f.list().to_vec()
+        };
+        let loose = found("Anchor");
+        assert_eq!(loose.len(), 1, "{loose:?}");
+        assert_eq!(
+            (loose[0].level, loose[0].class, loose[0].region.as_str()),
+            (Level::Warn, Class::FreeBody, "body Part: free")
+        );
+        assert!(loose[0].reason.contains("falls"), "{}", loose[0].reason);
+        assert_eq!(loose[0].body.as_deref(), Some("Part"));
+        assert!(found("Part").is_empty());
+        assert!(found("Bob").is_empty());
+    }
+}
