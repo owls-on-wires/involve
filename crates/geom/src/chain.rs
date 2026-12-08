@@ -589,6 +589,7 @@ impl Kin<'_> {
 )]
 mod tests {
     use super::*;
+    use crate::num::norm;
     use crate::pose::quat_mat;
 
     /// A shoulder (a hinge about y at the origin), an elbow on it (a hinge
@@ -720,5 +721,76 @@ mod tests {
         assert!(Tree::new(f.clone(), vec![Some(1), Some(0), None, None]).is_err());
         assert!(Tree::new(f.clone(), vec![Some(0), None, None, None]).is_err());
         assert!(Tree::new(f, vec![Some(9), None, None, None]).is_err());
+    }
+
+    /// AC.3's verifier's minor note 5 (rung AC.5): one off-origin, tilted-axis universal, its
+    /// `point` off its position and both off the origin, its axes tilted and across each other,
+    /// on a hinge whose own axis is tilted and off the origin, at a pose with every coordinate
+    /// off zero.  Each column of every coordinate that moves it (the hinge's and its own two) is
+    /// the central difference of a body point's place, and each spin that of its turn, so a
+    /// `point` read as the position, or a parent's carry read as the universal's own (or the
+    /// other way), would show here, which the axis-aligned ladder scenes cannot.
+    #[test]
+    fn an_off_origin_tilted_universal_on_a_turning_parents_columns_are_its_differences() {
+        let tilt = [0.1, -0.2, 0.15, 0.963_068_014_212_911_1];
+        let fr = vec![
+            Frame::new(
+                Joint::Hinge,
+                [0.1, -0.2, 0.3],
+                [0.0, 0.0, 0.0, 1.0],
+                Some([0.0, 0.6, 0.8]),
+                Some(0),
+            )
+            .unwrap(),
+            Frame::new(
+                Joint::Universal,
+                [0.25, 0.05, 0.2],
+                tilt,
+                Some([0.6, 0.0, 0.8]),
+                Some(1),
+            )
+            .unwrap()
+            .at_point([0.2, -0.1, 0.35])
+            .with_axis_b([0.0, 1.0, 0.0])
+            .unwrap(),
+        ];
+        let t = Tree::new(fr, vec![None, Some(0)]).unwrap();
+        let q = [0.4, -0.3, 0.7];
+        let local = [0.03, -0.02, 0.05];
+        let h = 1e-6;
+        let st = t.at(&q);
+        let k = t.kin(&st);
+        let x = st.poses[1].point(local);
+        let mut cols = [[0.0; 3]; 3];
+        k.each_col(1, x, &mut |i, c| cols[i] = c);
+        let spins = [k.coord_spin(0, 0), k.coord_spin(1, 0), k.coord_spin(1, 1)];
+        let r = st.poses[1].r;
+        for i in 0..3 {
+            let (mut up, mut down) = (q, q);
+            up[i] += h;
+            down[i] -= h;
+            let (pu, pd) = (t.at(&up).poses[1], t.at(&down).poses[1]);
+            let cd = scale(1.0 / (2.0 * h), sub(pu.point(local), pd.point(local)));
+            // the turn's rate: the skew part of dR R^T
+            let mut w = [[0.0; 3]; 3];
+            for a in 0..3 {
+                for c in 0..3 {
+                    w[a][c] = (0..3)
+                        .map(|m| (pu.r[a][m] - pd.r[a][m]) / (2.0 * h) * r[c][m])
+                        .sum();
+                }
+            }
+            let spin = [w[2][1], w[0][2], w[1][0]];
+            assert!(
+                norm(sub(cols[i], cd)) <= 1e-8 && norm(sub(spins[i], spin)) <= 1e-8,
+                "q{i}: column {:?} against {cd:?}, spin {:?} against {spin:?}",
+                cols[i],
+                spins[i]
+            );
+        }
+        // the point is not the position: the universal's own columns turn about its point
+        let c = t.frames()[1].point;
+        assert!(norm(sub(c, t.frames()[1].p0)) > 0.1);
+        assert!(dot(cols[1], sub(x, st.pivot[1])).abs() <= 1e-15);
     }
 }
