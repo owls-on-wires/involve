@@ -357,3 +357,29 @@ AB.5,10.8,5d02176b
 AB.6,10.7,77b475fe
 AB.7,11.1,44bf8af7
 AB.8,11.0,d79172f5
+# The AC rows (rung AC.11, 1.19.0): AB.9's method, the ladders target
+# alone, `cargo test -j 8 -p involve --test ladders` (its binary built
+# first by `--no-run`, the run alone timed, through nix-shell) on each
+# rung's last commit's tree by git archive, each with a fresh target
+# folder of its own, all eleven (1.18.0's tag among them) built first and
+# then timed one after another at AC.11 in one configuration, where
+# 1.18.0's tag took 11.8 s (AB.8's row said 11.0). AC.0 wrote no product
+# commit (a derivation), so it has no row. Every row exits 0; the times
+# are the second of two passes (the first's 11.4 to 15.0 s, 1.18.0's
+# 14.9, its start under a load average of 20 from work outside this
+# session's sandbox, which the second pass's end had down to 13). The
+# multi-coordinate cases run from AC.4 (conical_pendulum 6000, gimbal
+# 4000 and dropped_part 1500 steps at h, AC.4's record; spun_shaft from
+# AC.10) and the time hardly moves: the target is still the
+# docs examples' energy walk's. The suite's own "finished in" ran 9.85 s
+# (AC.1) to 10.96 (AC.3), 1.18.0's 10.23.
+AC.1,11.1,19b64009
+AC.2,11.3,24a3c7e3
+AC.3,12.2,a3b141d1
+AC.4,11.8,5ad56ec4
+AC.5,11.2,d9cfd59e
+AC.6,11.8,071c7275
+AC.7,11.4,eb258176
+AC.8,10.9,7682cb74
+AC.9,11.5,cd85f789
+AC.10,11.5,70e12993
