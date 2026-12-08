@@ -1108,6 +1108,18 @@ fn own_masses(b: &Body) -> Vec<f64> {
         .collect()
 }
 
+/// The refusal of a `tendons.joints[]` entry's `damping` (entry `ji`, value c) on body b, which
+/// is not a ball (rung AC.4; a model built other than by the reader, which refuses it first).
+fn not_a_balls_damping(ji: usize, b: &Body, c: f64) -> Error {
+    Error::Scene(format!(
+        "tendons.joints[{ji}]({}).damping: expected no damping: a ball's turn only; found {c} on \
+         body {}, a {} body",
+        b.name,
+        b.name,
+        b.kind.name()
+    ))
+}
+
 /// The first field of a `tendons.joints[]` entry that a joint of more than one coordinate
 /// would read as friction or a joint law (rung AC.4): `mu`, `drag`, `radius`, `flank_angle`,
 /// `noback`, `duty_cap`, `pin_radius`, `pin`; None for an entry that gives none of them.
@@ -2096,19 +2108,20 @@ impl Model {
                 }
                 if let Some(c) = j.damping {
                     // the reader refuses it on any kind but a ball, whose turn it damps; a
-                    // model built some other way is refused here rather than run undamped
-                    let Some(turn) = b.frame.turn_coords() else {
-                        return Err(Error::Scene(format!(
-                            "tendons.joints[{ji}]({}).damping: expected no damping: a ball's \
-                             turn only; found {c} on body {}, a {} body",
-                            b.name,
-                            b.name,
-                            b.kind.name()
-                        )));
-                    };
-                    turn_damping.push((turn.start, c));
+                    // model built some other way is refused here rather than run undamped or
+                    // damped against the world (a free body's turn; AC.4's verifier's minor note
+                    // 9, rung AC.5)
+                    match (b.frame.joint, b.frame.turn_coords()) {
+                        (Joint::Ball, Some(turn)) => turn_damping.push((turn.start, c)),
+                        _ => return Err(not_a_balls_damping(ji, b, c)),
+                    }
                 }
                 continue;
+            }
+            // a body of one coordinate's damping: the reader refuses it, and so does the model
+            // rather than drop it (AC.4's verifier's minor note 9, rung AC.5)
+            if let Some(c) = j.damping {
+                return Err(not_a_balls_damping(ji, b, c));
             }
             let has_motor = b.dof().is_some_and(|i| motor[i].is_some());
             // A joint in a chain (rung M.4b): its coordinate is already its motion over its

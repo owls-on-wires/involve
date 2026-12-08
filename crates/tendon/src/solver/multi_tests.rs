@@ -278,3 +278,45 @@ fn the_balls_damping_is_read_from_its_scene_onto_its_turn() {
     let sol = solver(&cone_undamped_text());
     assert!(sol.model.turn_damping.is_empty());
 }
+
+/// AC.4's verifier's minor note 9 (rung AC.5): the model's own guard on a joint's damping,
+/// behind the reader's, refuses it on every body that is not a ball, so a model built other
+/// than by the reader neither damps a free body's turn against the world nor drops a damping
+/// on a body of one coordinate.  The scenes are read, then their entry given the damping the
+/// reader would have refused: on the conical pendulum's spindle (a driven hinge) and on a free
+/// body's entry that names nothing.
+#[test]
+fn a_damping_on_any_body_but_a_ball_is_refused_by_the_model_too() {
+    let refused = |sc: &involve_scene::Scene| match Model::new(sc, None) {
+        Err(crate::Error::Scene(msg)) => msg,
+        other => panic!("not refused: {other:?}"),
+    };
+    let mut sc = involve_scene::Scene::parse(&ladder_text("conical_pendulum"), None).unwrap();
+    let j = &mut sc.tendons.as_mut().unwrap().joints[0];
+    let c = j.damping.unwrap();
+    j.body = "Spindle".into();
+    assert_eq!(
+        refused(&sc),
+        format!(
+            "tendons.joints[0](Spindle).damping: expected no damping: a ball's turn only; found \
+             {c} on body Spindle, a driven body"
+        )
+    );
+    let free = r#"{"name": "Part", "kind": "free", "position": [0.3, 0, 0], "mass": 0.12,
+       "inertia": [[1e-5, 0, 0], [0, 2e-5, 0], [0, 0, 3e-5]]}"#;
+    let text = scene(free, "").replacen(
+        r#""settings": "#,
+        r#""joints": [{"body": "Part"}], "settings": "#,
+        1,
+    );
+    let mut sc = involve_scene::Scene::parse(&text, None).unwrap();
+    Model::new(&sc, None).unwrap();
+    sc.tendons.as_mut().unwrap().joints[0].damping = Some(c);
+    assert_eq!(
+        refused(&sc),
+        format!(
+            "tendons.joints[0](Part).damping: expected no damping: a ball's turn only; found {c} \
+             on body Part, a free body"
+        )
+    );
+}
