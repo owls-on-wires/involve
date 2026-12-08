@@ -12,8 +12,9 @@
 //! to `reference/`; three derived scenes named their meshes by absolute
 //! path and were written again with relative ones, their size and digest
 //! as frozen kept under `frozen`).  Without the set (the fast tier) the
-//! test is skipped.  A scene that is not the one the oracle describes (its
-//! size or modification time) fails.
+//! test is skipped.  A scene that is not the one the oracle describes fails
+//! by name: its size, or its content when its modification time differs
+//! (`fresh`, the scene oracle's rule since rung AD.0a of 1.20.0).
 
 #![allow(
     clippy::unwrap_used,
@@ -53,6 +54,57 @@ fn digest(v: impl IntoIterator<Item = f64>) -> u64 {
     })
 }
 
+/// Whether the scene at `path` is the one the index entry `e` describes:
+/// its size equal to the entry's `size` (else "changed since the oracle was
+/// made (its size)"), then its modification time equal to the entry's
+/// `mtime` to the microsecond or, when it differs, its sha256 equal to the
+/// entry's `sha256` (else "... (its content)").
+///
+/// The rule and the wording are the scene oracle's `fresh`
+/// (`crates/scene/tests/oracle.rs`). Rung AD.0a of 1.20.0 gave this guard
+/// the sha256 fallback: it demanded the mtime alone (within 1e-5 s), and
+/// the reference set CI's weekly full tier unpacks from the release
+/// archive carries one fixed mtime on every file
+/// (`tools/pack_reference.sh` packs with `--mtime='2026-01-01 00:00Z'`), so
+/// on the runner the mtime never matched and the scheduled full tier had
+/// never passed. The mtime stays as the cheap first test for a checkout
+/// that holds the files as made; the sha256 decides otherwise.
+fn fresh(path: &str, e: &Json) -> Result<(), String> {
+    let md = std::fs::metadata(path).map_err(|err| format!("{path}: gone ({err})"))?;
+    // the size compared as the integer it is (the index writes it as one)
+    let size = match e.get("size") {
+        Some(Json::Int(i)) => u64::try_from(*i).ok(),
+        _ => None,
+    }
+    .expect("size, a whole number of bytes");
+    if md.len() != size {
+        return Err(format!(
+            "{path}: changed since the oracle was made (its size)"
+        ));
+    }
+    let mtime = md
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs_f64();
+    // The index's mtime is Python's float `st_mtime`: at ~1.8e9 s an f64's
+    // ulp is 2^-22 s (2.4e-7), so the same file's two readings agree well
+    // inside a microsecond; one that misses by rounding only costs the
+    // sha256 read below, never a wrong verdict.
+    let mt = e.get("mtime").and_then(Json::as_f64).expect("mtime");
+    if (mtime - mt).abs() >= 1e-6 {
+        let bytes = std::fs::read(path).map_err(|err| format!("{path}: unreadable ({err})"))?;
+        if e.get("sha256").and_then(Json::as_str) != Some(involve_testkit::sha256(&bytes).as_str())
+        {
+            return Err(format!(
+                "{path}: changed since the oracle was made (its content)"
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn want_u64(j: &Json, k: &str) -> u64 {
     j.get(k).and_then(Json::as_str).expect(k).parse().expect(k)
 }
@@ -84,21 +136,9 @@ fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
     for e in scenes {
         let path = root.join(e.get("path").and_then(Json::as_str).expect("path"));
         let path = path.to_str().expect("a UTF-8 path");
-        let md = std::fs::metadata(path).unwrap_or_else(|err| panic!("{path}: {err}"));
-        let mtime = md
-            .modified()
-            .unwrap()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs_f64();
-        let (size, mt) = (
-            e.get("size").and_then(Json::as_f64).unwrap(),
-            e.get("mtime").and_then(Json::as_f64).unwrap(),
-        );
-        assert!(
-            md.len() as f64 == size && (mtime - mt).abs() < 1e-5,
-            "{path}: not the scene the check oracle describes (tools/check_reference.sh)"
-        );
+        if let Err(why) = fresh(path, e) {
+            panic!("{why}: not the scene the check oracle describes (tools/check_reference.sh)");
+        }
         let sc = Scene::load(path).unwrap_or_else(|err| panic!("{path}: {err}"));
         // the samples of every guide, to the bit
         let Some(Json::Array(gs)) = e.get("guides") else {
