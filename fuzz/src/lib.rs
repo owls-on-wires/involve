@@ -405,6 +405,12 @@ fn edit(doc: &mut Json, path: &[Step], value: &Value, names: &[String]) {
 /// ball on a driven spindle) and `dropped_part` (a free part) runs, whose
 /// `tendon.npz` answers `/api/turns?coords=1` (`q` and `v`, named by
 /// `meta.coords`) and `joints=1` with a body repeated in `meta.dofs`.
+/// Since rung AD.6 (1.20.0) the ladder's force-law scenes alone (each case
+/// whose scene has `"forces"`: `/api/nodes?forces=1` lays a bumper's free
+/// length through the solver) and its packed `magnet_latch`,
+/// `damper_terminal` and `bumper_settle` runs, whose `tendon.npz` answers
+/// `/api/turns?forces=1` (`force_law_force` and `force_law_length`, named
+/// by `meta.forces`' `{name, kind}` entries).
 #[must_use]
 pub fn app_root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -453,7 +459,12 @@ pub fn app_root() -> &'static Path {
                 // rung AC.8 (1.19.0): and the bodies of more than one
                 // coordinate's (`/api/run`'s `joint`)
                 let several = COORD_CASES.contains(&n.as_ref());
+                // rung AD.6 (1.20.0): and every scene with a force law (by its text, as
+                // the laws': a magnet, a damper or a bumper)
+                let forced =
+                    std::fs::read_to_string(&scene).is_ok_and(|t| t.contains("\"forces\""));
                 if (n.starts_with("spring_")
+                    || forced
                     || belted
                     || several
                     || n.starts_with("twist_")
@@ -486,7 +497,8 @@ pub fn app_root() -> &'static Path {
         // friction, a ratchet's periodic tooth with it; and (rung AA.6)
         // two runs that write the joints' reactions: a chain, a pinned hinge;
         // and (rung AB.6) the three belts' runs: closed cords, their meta's `closed`;
-        // and (rung AC.8) three runs with a body of more than one coordinate
+        // and (rung AC.8) three runs with a body of more than one coordinate;
+        // and (rung AD.6) the three force laws' runs
         for run in [
             "screw_lift",
             "torsion_lid",
@@ -502,6 +514,10 @@ pub fn app_root() -> &'static Path {
             "gimbal",
             "conical_pendulum",
             "dropped_part",
+            // rung AD.6: the three force laws' runs, a magnet, a damper and a bumper
+            "magnet_latch",
+            "damper_terminal",
+            "bumper_settle",
         ] {
             let _ = std::fs::copy(
                 Path::new(env!("CARGO_MANIFEST_DIR"))

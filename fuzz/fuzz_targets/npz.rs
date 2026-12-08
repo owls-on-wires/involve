@@ -8,8 +8,11 @@
 //! and the smoke spring run's (one spring: the arrays); and as its twisted
 //! segments' series (rung J.5, `&twists=1`) against the faults scene (no
 //! twist: the meta alone) and the ladder's `twist_statics` (one twisted
-//! segment, `string:0`: the arrays); never a panic, whatever the headers
-//! claim.
+//! segment, `string:0`: the arrays); and as its force laws' series (rung
+//! AD.6, `&forces=1`) against the faults scene (no force law: the meta
+//! alone) and the ladder's `bumper_settle` (one bumper, `pad`: `meta.forces`'
+//! `{name, kind}` entries and the arrays); never a panic, whatever the
+//! headers claim.
 #![no_main]
 
 use std::path::Path;
@@ -19,7 +22,7 @@ use involve_scene::Scene;
 
 use involve_viewer::npz::{Npz, Shared};
 use involve_viewer::traj::TrajectoryView;
-use involve_viewer::turns::{Joints, Rates, Springs, Src, Turns, Twists};
+use involve_viewer::turns::{Forces, Joints, Rates, Springs, Src, Turns, Twists};
 
 libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     // the turns reader's scene, read once (below)
@@ -28,6 +31,8 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     static SPRING: OnceLock<Option<Scene>> = OnceLock::new();
     // the twists reader's second scene (rung J.5): one with a twisted segment
     static TWIST: OnceLock<Option<Scene>> = OnceLock::new();
+    // the force laws' reader's second scene (rung AD.6): one with a bumper
+    static FORCE: OnceLock<Option<Scene>> = OnceLock::new();
     let bytes = Arc::new(data.to_vec());
     if let Ok(mut z) = Npz::from_bytes(Shared(bytes.clone()), Path::new("fuzz.npz")) {
         for name in z.files() {
@@ -80,6 +85,17 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
                 let _ = t.json(0, 8);
                 let _ = t.json(frames.saturating_sub(1), usize::MAX);
                 let _ = t.per_frame();
+            }
+        }
+        let force = FORCE.get_or_init(|| {
+            Scene::load(involve_fuzz::ladders().join("bumper_settle/scene.json")).ok()
+        });
+        for sc in [Some(sc), force.as_ref()].into_iter().flatten() {
+            if let Ok(f) = Forces::read(Src::Bytes(bytes.clone()), Path::new("fuzz.npz"), sc, frames)
+            {
+                let _ = f.json(0, 8);
+                let _ = f.json(frames.saturating_sub(1), usize::MAX);
+                let _ = f.per_frame();
             }
         }
     }

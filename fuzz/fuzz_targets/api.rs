@@ -44,7 +44,13 @@
 //! alone with a body of more than one coordinate in the shared root
 //! (`/api/turns?coords=1` reads `q` and `v` named by `meta.coords`;
 //! `joints=1` and `rates=1` a `meta.dofs` repeating a body; `/api/run` a
-//! body's `joint`).
+//! body's `joint`).  Since rung AD.6 (1.20.0) `forces` reaches it through
+//! raw queries too, over the ladder's force-law scenes alone and its packed
+//! `magnet_latch`, `damper_terminal` and `bumper_settle` runs in the shared
+//! root (`/api/nodes?forces=1` lays a bumper's free length through the
+//! solver and, with `looks=1`, gives each its kind's colour;
+//! `/api/turns?forces=1` reads `force_law_force` and `force_law_length`,
+//! named by `meta.forces`' `{name, kind}` entries).
 #![no_main]
 
 use std::fmt::Write;
