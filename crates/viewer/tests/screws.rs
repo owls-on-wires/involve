@@ -642,10 +642,16 @@ fn a_scene_and_a_run_without_a_screw_or_joint_spring_answer_what_they_did() {
 /// are listed only in a scene with one: `coords.rs` holds them.)
 #[test]
 fn kind_colours_gains_the_screw_only_in_a_scene_with_one() {
-    let all: Vec<String> = KIND_COLOURS
+    // every kind up to and including the screw, found by its name rather
+    // than stopped at the kind after it (AC.8's verifier's minor note 5,
+    // rung AC.11): a kind added after the screw cannot shift it
+    let screw_at = KIND_COLOURS
+        .iter()
+        .position(|(k, _)| *k == "screw")
+        .unwrap();
+    let all: Vec<String> = KIND_COLOURS[..=screw_at]
         .iter()
         .map(|(k, _)| (*k).to_string())
-        .take_while(|k| k != "ball")
         .collect();
     assert_eq!(all.last().map(String::as_str), Some("screw"));
     for (case, screw) in [("screw_spring", true), ("torsion_lid", false)] {
