@@ -99,9 +99,10 @@ export function coordKind(name: string): "slide" | "hinge" {
 // ---- the shape ---------------------------------------------------------------------
 
 /** The mark's radius over the scene's size (the model's largest extent,
- *  viewer.ts `size`): three times a body marker's (viewer.ts
- *  MARKER_RADIUS_FRACTION), so the socket is seen round a marker drawn at
- *  the same point. */
+ *  viewer.ts `size`): chosen larger than a body marker's, so the socket is
+ *  seen round a marker drawn at the same point. (The ratio to viewer.ts's
+ *  private marker fraction is not quoted here: a quoted ratio would go
+ *  stale unseen; AC.9's verifier's minor note 2, rung AC.11.) */
 export const JOINT_MARK_SCENE_FRACTION = 0.03;
 /** The points a circle of the mark is drawn with. */
 export const JOINT_RING_POINTS = 48;
