@@ -507,6 +507,37 @@ test("a scene alone: listed, its glyph drawn at the scene's poses, no force, rea
   }
 });
 
+test("a server that refuses forces: the rest drawn, no force law, the app goes on", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    // a server before 1.20.0 refuses the parameter by name (422), on the
+    // nodes and on the turns alike: each refused once, never asked again
+    const refused = { nodes: 0, turns: 0 };
+    for (const ep of ["nodes", "turns"] as const) {
+      await p.page.route(`**/api/${ep}?*`, (r) => {
+        if (!/[?&]forces=/.test(r.request().url())) return r.continue();
+        refused[ep]++;
+        return r.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: [{ type: "extra", loc: ["query", "forces"] }] }) });
+      });
+    }
+    await p.open(ids.bumper_settle);
+    expect(refused.nodes, "the force laws' nodes asked once").toBe(1);
+    expect(refused.turns, "their series never asked: no force law to ask it for").toBe(0);
+    const f = await p.forces();
+    expect(f.info).toEqual([]);
+    expect(f.forces).toEqual([]);
+    await p.ev(`window.__involve.togglePanel("bodies")`);
+    expect(await p.page.locator("#forceList").textContent()).toBe("none");
+    expect(await p.page.locator("#forceCount").textContent()).toBe("0");
+    // the part's body still drawn and plotted as before
+    expect((await p.ev<any>("window.__involve.state()")).error).toBeNull();
+    // the one refused request, as the browser reports a failed resource; nothing else
+    expect(p.errors.filter((e) => !/422/.test(e)), p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
 for (const scheme of ["dark", "light"] as const) {
   for (const [w, h] of [
     [1400, 900],
