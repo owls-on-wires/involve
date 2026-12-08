@@ -92,10 +92,11 @@ Each body has one joint, its `kind`, and at most one coordinate q:
   through its `point`), a drive naming the one it gives with `on` (a
   ball's and a free body's turn takes none). A ball's and a free body's
   rate is its angular velocity, and a step turns it by `exp(h w)` after
-  its turn, so no pose of it is singular. Such a joint takes no friction
-  yet: a `tendons.joints[]` entry giving one of its friction fields is
-  refused (65), "expected no friction on a ball joint", as is a twisted
-  segment or a sleeve on or under it. A ball's entry may give its
+  its turn, so no pose of it is singular. Such a joint takes friction
+  since rung AC.6, a row on each coordinate the friction bears on, each
+  reading the joint's reaction ("Friction at a joint"), and a free body
+  none: any friction field on one is refused (65). A twisted segment or
+  a sleeve on or under such a joint is refused. A ball's entry may give its
   `damping` c (N m s/rad; refused on any other kind), a torque `-c w`
   against its turn's rate w relative to its parent. A steady turn under
   it, the ladder's conical pendulum, is reached at first order in the
