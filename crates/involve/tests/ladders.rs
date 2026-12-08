@@ -2257,6 +2257,43 @@ fn springs(scene: &Json) -> Vec<Spring> {
         .collect()
 }
 
+/// The scene's bumpers (rung AD.4; `tendons.forces[]` of kind `bumper`),
+/// in its order, each as a [`Spring`] between its two points, its `l0` the
+/// bumper's free length: its `rest_length`, or its laid length plus
+/// `preload` / k (the spring's preload with a push's sign, the model's
+/// `lay_forces`).  Its elastic energy is k min(0, L - L0)^2 / 2, the
+/// spring's on the compressed side alone ([`bumper_compression`]).
+fn bumpers(scene: &Json) -> Vec<Spring> {
+    let Some(list) = scene.get("tendons").and_then(|t| t.get("forces")) else {
+        return Vec::new();
+    };
+    arr(list)
+        .iter()
+        .filter(|f| st(f, "kind") == "bumper")
+        .map(|f| {
+            let body_a = st(f, "body_a").to_string();
+            let body_b = f.get("body_b").and_then(Json::as_str).map(str::to_string);
+            let a = body_point(scene, &body_a, v3(path(f, &["point_a"])));
+            let pb = v3(path(f, &["point_b"]));
+            let b = body_b.as_deref().map_or(pb, |n| body_point(scene, n, pb));
+            let k = num(path(f, &["stiffness"]));
+            let lay = norm(sub(b, a));
+            let l0 = f
+                .get("rest_length")
+                .map_or_else(|| lay + f.get("preload").map_or(0.0, num) / k, num);
+            Spring {
+                body_a,
+                body_b,
+                a,
+                b,
+                k,
+                c: f.get("damping").map_or(0.0, num),
+                l0,
+            }
+        })
+        .collect()
+}
+
 /// The scene's one spring.
 fn spring0(scene: &Json) -> Spring {
     let mut s = springs(scene);
@@ -18467,16 +18504,17 @@ impl Case for DroppedPart {
 // - a `bumper` pushes k (L0 - L) - c dL/dt while L < L0, held at zero where that would pull, and
 //   nothing while L >= L0 (ruling 7 (a), Modelica's `ElastoGap`): P = min(0, k (L - L0) + c dL/dt)
 //   while compressed, the spring's law gated on compression and clamped;
-// - its outputs (Q.7's proposal, which rung AD.4 may rename; [`law_force`] is the one place that
-//   reads them): tendon.npz `force_law` (F x forces, N, P as above), its columns named in
-//   `meta.forces`.
+// - its outputs (Q.7's proposal, the names rung AD.4 kept and writes; [`law_force`] is the one
+//   place here that reads them): tendon.npz `force_law` (F x forces, N, P as above) and
+//   `force_length` (m), their columns named in `meta.forces`.
 //
 // Until rung AD.2 the tendons section refused `forces` by name (`tendons.forces: expected one of
 // tendons section's fields: ...`, exit 65); since AD.2 the reader takes it and the model refuses a
 // force law by name (`tendons.forces: expected no force law: ...`, exit 65): that refusal is what
 // `RED` expected of each case below, until the step had the law.  Since rung AD.3 the step has the
-// magnet's and the damper's, and the model refuses a bumper alone (`tendons.forces: expected no
-// bumper: ...`), what `RED` expects of `bumper_settle` until rung AD.4.
+// magnet's and the damper's, and the model refused a bumper alone (`tendons.forces: expected no
+// bumper: ...`), what `RED` expected of `bumper_settle` until rung AD.4 gave the step its law;
+// rung AD.4 writes `force_law` and `force_length` (`meta.forces`) for a run with one.
 
 /// The scene's force law of `kind` (the section's head), the only one.
 fn force_law<'a>(scene: &'a Json, kind: &str) -> &'a Json {
@@ -18875,11 +18913,13 @@ impl Case for DamperTerminal {
 /// step is engaged whole, so its damping impulse misses by c v0 h (1 -
 /// phi), phi the strike's phase in its step, a first-order error whose
 /// coefficient jumps with h (c h / m = 0.1 at the scene's h), whose ratio
-/// is not 2; `bumper_strike`'s time is rung AD.4's event.  Energy: the
-/// bumper's elastic k min(0, L - L0)^2 / 2 is convex and C1, so the walk
-/// holds it as the springs', and its damping, c dL^2 / h a step while
-/// unclamped, is booked in `damp` (AD.0-derive's section 3.3).  Red until a
-/// force law runs (`RED`).
+/// is not 2; `bumper_strike`'s time is the event's (goal-v1.20.0's item
+/// 4).  Energy: the bumper's elastic k min(0, L - L0)^2 / 2 is convex and
+/// C1, so the walk holds it as the springs', and its damping, c dL^2 / h a
+/// step while unclamped, is booked in `damp` (AD.0-derive's section 3.3);
+/// [`from_state`] derives the elastic from the coordinates
+/// ([`bumper_compression`]).  On `RED` until rung AD.4 gave the step the
+/// bumper's law.
 struct BumperSettle;
 
 impl BumperSettle {
@@ -19672,6 +19712,35 @@ fn spring_stretch(run: &Run, sps: &[Spring], i: usize) -> Vec<(f64, f64)> {
         .collect()
 }
 
+/// Each bumper's compression min(0, L - L0) (m, negative while it is
+/// closed, 0 open) and its length's rounding scale at frame `i` (rung
+/// AD.4), [`spring_stretch`]'s on the compressed side alone: the bumper's
+/// elastic energy is k x^2 / 2 of it, and its rounding k |x| times the
+/// length's, as a spring's.
+fn bumper_compression(run: &Run, bps: &[Spring], i: usize) -> Vec<(f64, f64)> {
+    spring_stretch(run, bps, i)
+        .into_iter()
+        .map(|(x, r)| (x.min(0.0), r))
+        .collect()
+}
+
+/// The bumpers' share of the elastic energy's rounding at frame `i` (J,
+/// rung AD.4): [`spring_rounding`]'s of each one's compression, 0 open.
+fn bumper_rounding(run: &Run, bps: &[Spring], i: usize) -> f64 {
+    // a run without a bumper (every golden run and docs example) reads nothing more a frame
+    if bps.is_empty() {
+        return 0.0;
+    }
+    bumper_compression(run, bps, i)
+        .iter()
+        .zip(bps)
+        .map(|((x, r), b)| b.k * x.abs() * r)
+        .sum::<f64>()
+        * FLOOR_ULPS
+        / 4.0
+        * f64::EPSILON
+}
+
 /// The springs' share of the elastic energy's rounding at frame `i` (J):
 /// k |x| times the length's rounding, `FLOOR_ULPS` / 4 eps of its scale
 /// ([`spring_stretch`]), as a cord's strain rounding is.
@@ -19715,9 +19784,14 @@ fn scale_and_floor(run: &Run) -> (Vec<f64>, Vec<f64>) {
             / 4.0
             * f64::EPSILON
     };
-    // a spring's (rung E.2): its stretch's rounding, k |x| times the length's
+    // a spring's (rung E.2): its stretch's rounding, k |x| times the length's; a bumper's (rung
+    // AD.4) the same of its compression (a spring's rounding of the stretch it has, which is 0
+    // open)
     let sps = springs(&run.scene);
-    let strain_rounding = |i: usize| strain_rounding(i) + spring_rounding(run, &sps, i);
+    let bps = bumpers(&run.scene);
+    let strain_rounding = |i: usize| {
+        strain_rounding(i) + spring_rounding(run, &sps, i) + bumper_rounding(run, &bps, i)
+    };
     let at_start = strain_rounding(0);
     let [inn, kin, el, st, nd, dp, sl] =
         ["in", "kinetic", "elastic", "start", "node", "damp", "slide"].map(|k| ecol(run, k));
@@ -21752,6 +21826,7 @@ fn from_state(run: &Run) -> [f64; 3] {
     let segs = run.names("segments");
     let ea = segment_ea(run);
     let sps = springs(sc);
+    let bps = bumpers(sc);
     let [inn, kin, el] = ["in", "kinetic", "elastic"].map(|k| ecol(run, k));
     let (scale, _) = scale_and_floor(run);
     let (q, v, len, rest) = (run.a("q"), run.a("v"), run.a("length"), run.a("rest"));
@@ -21800,9 +21875,18 @@ fn from_state(run: &Run) -> [f64; 3] {
             .zip(&sps)
             .map(|((x, _), sp)| sp.k * x * x / 2.0)
             .sum::<f64>();
+        // the bumpers' (rung AD.4): k x^2 / 2 of the compression alone, x = min(0, L - L0),
+        // its rounding k |x| times the length's, a spring's on the closed side
+        u += bumper_compression(run, &bps, i)
+            .iter()
+            .zip(&bps)
+            .map(|((x, _), b)| b.k * x * x / 2.0)
+            .sum::<f64>();
         worst[2] = worst[2].max(share(
             (el[i] - u).abs(),
-            FLOOR_ULPS / 2.0 * f64::EPSILON * u + spring_rounding(run, &sps, i),
+            FLOOR_ULPS / 2.0 * f64::EPSILON * u
+                + spring_rounding(run, &sps, i)
+                + bumper_rounding(run, &bps, i),
         ));
     }
     worst
@@ -22018,8 +22102,9 @@ const RED: &[(&str, &str, &str)] = &[
     // and `Model::new` refuses each at tendons.forces (`expected no force law: ...`) until the step
     // has its law; rung AD.3: the step has the magnet's and the damper's, magnet_latch and
     // damper_terminal left, and `Model::new` refuses the bumper at tendons.forces (`expected no
-    // bumper: ...`) until rung AD.4
-    ("bumper_settle", "a force law", "tendons.forces"),
+    // bumper: ...`) until rung AD.4; rung AD.4: the step has the bumper's law and bumper_settle
+    // left, the list empty for the first time (its readers take an empty list: each reads the
+    // rows between this line and the closing one, and finds none)
 ];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
@@ -23076,8 +23161,15 @@ fn the_belt_cases_derive_the_same_moved() {
     reason = "one table of wrong rows, each with the comment that says why it is wrong (rung AC.1 added two, AC.2 one)"
 )]
 fn a_wrong_red_row_fails_by_name() {
-    let (red, ..) = *RED.first().expect(
-        "a RED case to test the check with (when RED empties, this test's first row needs one)",
+    // (rung AD.4) RED emptied: the rows that took RED's first case take the last case to leave
+    // it, bumper_settle, which runs, so each fails as a row of a case that runs, as the
+    // conical pendulum's do; a refusal that does not name a row's field is no longer reachable
+    // from a ladder case (none is refused), so `red_check`'s "not 65 naming" branch waits for
+    // the next case written red
+    let red = "bumper_settle";
+    assert!(
+        RED.iter().all(|(n, ..)| *n != red),
+        "{red} is on RED: this test's rows take a case that runs"
     );
     assert!(
         CAPABILITIES.iter().all(|c| !c.contains(" and ")),
@@ -23088,11 +23180,11 @@ fn a_wrong_red_row_fails_by_name() {
         // W.3) the closed loop's left RED or wait for an output (RED's rows awaiting an output sit
         // with the joint reactions'), so it is the screw joint's, whose refusal names the kind:
         // the coupling's section is a field it does not name
-        ((red, "the coupling", "tendons.couplings"), "not 65 naming"),
+        ((red, "the coupling", "tendons.couplings"), "runs (exit 0)"),
         // the case's own name is in the refusal's path, not in what it names
-        ((red, "the coupling", red), "not 65 naming"),
+        ((red, "the coupling", red), "runs (exit 0)"),
         // a key of the refused array is in the message's echo of it, not in what it names
-        ((red, "the coupling", "body_a"), "not 65 naming"),
+        ((red, "the coupling", "body_a"), "runs (exit 0)"),
         // (rung Q.4) a refused kind is named by its value: another kind, the key the thread's
         // lead sits under (rung X.2: goal-v1.14.0's `pitch`, on the body), and the bare
         // `kind` are not what the refusal names.  Rung X.3 took the screw's cases off RED, so

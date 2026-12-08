@@ -44,7 +44,7 @@ use involve_geom::contact::{Arc, Convex, Surface};
 use involve_geom::num::{M3, V3, add, dot, matmul, matvec, norm, scale, sub, transpose};
 use involve_geom::pose::{Frame, Joint, unit};
 use involve_geom::route::{self, Circle, NodeGeom, RouteNode};
-use involve_scene::tendons::{ForceLaw, NoBack, NodeKind, SpringLay, TendonPretension};
+use involve_scene::tendons::{BumperLay, ForceLaw, NoBack, NodeKind, SpringLay, TendonPretension};
 use involve_scene::{DriveKind, Kind, Scene};
 
 use crate::Error;
@@ -1926,9 +1926,8 @@ impl Magnet {
     }
 }
 
-/// A force law's law in the step (rung AD.3, 1.20.0): the kinds the step
-/// has a law for.  The bumper is rung AD.4's: until then `Model::new`
-/// refuses it by name.
+/// A force law's law in the step (rung AD.3, 1.20.0; the bumper rung
+/// AD.4's): each kind's law of the line's length L and its rate.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PairLaw {
     /// A magnet: P = F(L), a pull ([`Magnet`]).
@@ -1938,6 +1937,21 @@ pub enum PairLaw {
     Damper {
         /// Its coefficient c (N s/m).
         c: f64,
+    },
+    /// A bumper (rung AD.4; AD.0-derive's section 3.3): the spring's law k
+    /// (L - L0) + c dL/dt gated on compression, L < L0, and clamped at 0 so
+    /// it never pulls (the owner's ruling 7 (a)), 0 at L >= L0.  One-sided
+    /// in force, not a constraint: no multiplier.
+    Bumper {
+        /// Its stiffness k (N/m), > 0.
+        k: f64,
+        /// Its damper's coefficient c (N s/m), >= 0.
+        c: f64,
+        /// How its free length is given (the scene's).
+        lay: BumperLay,
+        /// Its free length L0 (m), set at the lay from `lay` (0 until
+        /// then, as a [`Spring`]'s `l0`).
+        l0: f64,
     },
 }
 
@@ -2131,7 +2145,6 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
-        refuse_forces(td)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -2882,7 +2895,7 @@ impl Model {
             })
             .collect::<Result<Vec<_>, Error>>()?;
         // the force laws (rung AD.3): each end's body by index, as a spring's (the reader holds
-        // the bodies to the scene's: AD.2), the bumper refused above
+        // the bodies to the scene's: AD.2); the bumper's free length set at the lay (rung AD.4)
         let forces = td
             .forces
             .iter()
@@ -2901,12 +2914,16 @@ impl Model {
                     law: match &f.law {
                         ForceLaw::Magnet(m) => PairLaw::Magnet(Magnet::of(m)),
                         ForceLaw::Damper { damping } => PairLaw::Damper { c: *damping },
-                        ForceLaw::Bumper { .. } => {
-                            return Err(Error::Scene(format!(
-                                "force law {}: a bumper has no law in the step",
-                                f.name
-                            )));
-                        }
+                        ForceLaw::Bumper {
+                            stiffness,
+                            damping,
+                            lay,
+                        } => PairLaw::Bumper {
+                            k: *stiffness,
+                            c: *damping,
+                            lay: *lay,
+                            l0: 0.0,
+                        },
                     },
                 })
             })
@@ -3352,33 +3369,6 @@ impl Model {
         }
         None
     }
-}
-
-/// Rung AD.2 (1.20.0) refused every force law here until the step had its
-/// law; rung AD.3 runs the magnet and the damper, and the model refuses a
-/// bumper by name until rung AD.4 adds its law: a run of it would otherwise
-/// let a part fall through its bumper, silently.  As the laws' refusal of
-/// rung Z.2 did, the message names the field's path before ": expected",
-/// the form the reader's refusals take, so the ladder's `RED` row for
-/// `bumper_settle` (`crates/involve/tests/ladders.rs`), which reads the path
-/// a refusal names, still names `tendons.forces`; it ends with each
-/// bumper's name.
-fn refuse_forces(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
-    let bumpers: Vec<&str> = td
-        .forces
-        .iter()
-        .filter(|f| matches!(f.law, ForceLaw::Bumper { .. }))
-        .map(|f| f.name.as_str())
-        .collect();
-    if bumpers.is_empty() {
-        return Ok(());
-    }
-    Err(Error::Scene(format!(
-        "tendons.forces: expected no bumper: the tendon mode's step has the magnet's and the \
-         damper's laws but no bumper's yet; found {} bumper(s): {}",
-        bumpers.len(),
-        bumpers.join(", ")
-    )))
 }
 
 #[cfg(test)]
@@ -4486,13 +4476,13 @@ mod tests {
     /// Rung AD.2 (1.20.0): the scene reads a force law, and the model
     /// refused a scene with one by name until the step had its law; rung
     /// AD.3: the step has the magnet's and the damper's, and the model
-    /// refuses a bumper by name (`tendons.forces` before ": expected", the
-    /// path `RED` reads, each bumper's name at the end) until rung AD.4; the
-    /// same scene without the bumper builds, its magnet and damper in the
-    /// scene's order.  A slide with a magnet to the frame, a damper and a
-    /// bumper to the world, the three ladder cases' laws.
+    /// refused a bumper by name until rung AD.4; rung AD.4: the step has the
+    /// bumper's law, and the three build, each its kind's law in the scene's
+    /// order, the bumper's free length 0 until the lay sets it (as a
+    /// spring's).  A slide with a magnet to the frame, a damper and a bumper
+    /// to the world, the three ladder cases' laws.
     #[test]
-    fn a_force_law_is_refused_by_name() {
+    fn every_force_law_builds_in_the_scene_s_order() {
         let scene = |forces: &str| {
             let text = format!(
                 r#"{{"involve_scene": 16,
@@ -4518,30 +4508,37 @@ mod tests {
                        {"kind": "bumper", "name": "pad", "body_a": "Part", "point_a": [0, 0, 0],
                         "point_b": [0, 0, -0.011], "stiffness": 1000, "damping": 20,
                         "rest_length": 0.01}"#;
-        let msg = match Model::new(&scene(three), None) {
-            Err(crate::Error::Scene(msg)) => msg,
-            Err(e) => panic!("{e}"),
-            Ok(_) => panic!("built"),
-        };
-        assert!(
-            msg.starts_with("tendons.forces: expected no bumper")
-                && msg.ends_with("found 1 bumper(s): pad"),
-            "{msg}"
-        );
-        // the magnet and the damper build (rung AD.3), in the scene's order
-        let two = three[..three.find(r#"{"kind": "bumper""#).unwrap()]
-            .trim_end()
-            .trim_end_matches(',');
-        let md = match Model::new(&scene(two), None) {
+        let md = match Model::new(&scene(three), None) {
             Ok(md) => md,
             Err(e) => panic!("{e}"),
         };
-        let kinds: Vec<(&str, bool)> = md
+        let kinds: Vec<(&str, &str)> = md
             .forces
             .iter()
-            .map(|f| (f.name.as_str(), matches!(f.law, super::PairLaw::Magnet(_))))
+            .map(|f| {
+                (
+                    f.name.as_str(),
+                    match f.law {
+                        super::PairLaw::Magnet(_) => "magnet",
+                        super::PairLaw::Damper { .. } => "damper",
+                        super::PairLaw::Bumper { .. } => "bumper",
+                    },
+                )
+            })
             .collect();
-        assert_eq!(kinds, [("catch", true), ("air", false)]);
+        assert_eq!(
+            kinds,
+            [("catch", "magnet"), ("air", "damper"), ("pad", "bumper")]
+        );
+        assert_eq!(
+            md.forces[2].law,
+            super::PairLaw::Bumper {
+                k: 1000.0,
+                c: 20.0,
+                lay: super::BumperLay::RestLength(0.01),
+                l0: 0.0
+            }
+        );
         if let Err(e) = Model::new(&scene(""), None) {
             panic!("{e}");
         }

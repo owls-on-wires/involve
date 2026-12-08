@@ -305,16 +305,42 @@ fn the_mechanisms_page_is_the_harness_s_lists() {
 /// ("the gears"; rung Y.1: written on a waiting row of one, as no `RED`
 /// case waits for two now).  Each must give a mismatch of its kind naming the case,
 /// or the capability that is none.
+///
+/// Rung AD.4 (1.20.0): `RED` emptied, the bumper's case the last to leave
+/// it.  The mismatches of a waiting row are made on a staged page and
+/// lists: `bumper_settle` put back on a copy of `RED` waiting for a force
+/// law, its row written as a waiting row, the pair first held to have no
+/// mismatch (so each change below is the one mismatch it makes), so the
+/// check stays tested until the next case written red is on `RED` again.
 #[test]
 fn the_check_fails_on_each_mismatch() {
-    let l = lists();
-    let page = read("docs/mechanisms.md");
-    let row_of = |case: &str| -> String {
+    let mut l = lists();
+    let mut page = read("docs/mechanisms.md");
+    let row_in = |page: &str, case: &str| -> String {
         page.lines()
             .find(|line| line.starts_with("| ") && names(line).iter().any(|n| n == case))
             .unwrap_or_else(|| panic!("the page has no row naming `{case}`"))
             .to_string()
     };
+    if l.red.is_empty() {
+        let (case, cap) = ("bumper_settle", "a force law");
+        assert!(
+            l.capabilities.iter().any(|c| c == cap),
+            "{cap:?} is one of CAPABILITIES"
+        );
+        let row = row_in(&page, case);
+        let waiting = row.replacen("| none |", &format!("| {cap} |"), 1).replacen(
+            "| runs |",
+            &format!("| waits for {cap} |"),
+            1,
+        );
+        assert_ne!(row, waiting, "{case}'s row written as waiting");
+        page = page.replace(&row, &waiting);
+        l.red.insert(case.to_string(), cap.to_string());
+        let m = mismatches(&page, &l);
+        assert!(m.is_empty(), "the staged page and lists agree: {m:?}");
+    }
+    let row_of = |case: &str| row_in(&page, case);
     let (red, red_cap) = l.red.iter().next().expect("a RED case to test with");
     let live = l
         .folders

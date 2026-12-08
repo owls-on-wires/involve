@@ -810,3 +810,63 @@ fn exit_74_a_port_in_use() {
     let o = run(&[&"serve", &"--port", &port, &"--root", &root]);
     expect(&o, 74, &[&format!("127.0.0.1:{port}"), "os error"]);
 }
+
+/// Rung AD.4 (1.20.0; goal-v1.20.0's item 2): a bumper laid compressed
+/// beyond its rest length without `preload` is refused by name at the lay,
+/// exit 65, no run written: the ladder's `bumper_settle` (laid open, its
+/// line `L_lay` = 11 mm against `rest_length` 10 mm) with its rest length
+/// made longer than the lay, naming the bumper, both lengths and the
+/// field to give.  The same compression given as `preload` runs (0), as
+/// does the case as written.
+#[test]
+fn exit_65_a_bumper_laid_compressed_without_preload() {
+    let case = std::fs::read_to_string(
+        involve_testkit::repo_root().join("tests/ladders/bumper_settle/scene.json"),
+    )
+    .unwrap();
+    let rest = r#""rest_length": 0.01}"#;
+    assert!(
+        case.contains(rest),
+        "the ladder's bumper names its rest length"
+    );
+    for (name, text, want, names) in [
+        (
+            "compressed",
+            case.replacen(rest, r#""rest_length": 0.012}"#, 1),
+            65,
+            vec![
+                "involve run",
+                "force law pad: a bumper laid compressed without preload",
+                "0.011 m laid, shorter than its rest_length 0.012 m",
+                "give its push at the lay as preload",
+            ],
+        ),
+        (
+            "preloaded",
+            case.replacen(rest, r#""preload": 1}"#, 1),
+            0,
+            vec![],
+        ),
+        ("as_written", case.clone(), 0, vec![]),
+    ] {
+        let d = tmp(&format!("exit65bumper_{name}"));
+        std::fs::create_dir_all(&d).unwrap();
+        let sc = d.join("scene.json");
+        std::fs::write(&sc, &text).unwrap();
+        let r = run(&[
+            &"run",
+            &sc,
+            &"--quiet",
+            &"--no-check",
+            &"--out",
+            &d.join("out"),
+        ]);
+        expect(&r, want, &names);
+        assert_eq!(
+            d.join("out").join("summary.md").exists(),
+            want == 0,
+            "{name}: a run written only where it runs"
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

@@ -4363,9 +4363,12 @@ fn a_belt_raises_the_version_written() {
 ///
 /// Rung AD.3 (1.20.0): the step has the magnet's and the damper's laws, and
 /// `magnet_latch` and `damper_terminal` left `RED` and this list; the walk
-/// takes them as it takes every live case.  `bumper_settle` waits for the
-/// bumper's law (rung AD.4).
-const RED_READ: [&str; 1] = ["bumper_settle"];
+/// takes them as it takes every live case.  `bumper_settle` waited for the
+/// bumper's law.
+///
+/// Rung AD.4 (1.20.0): the step has the bumper's law and `bumper_settle`
+/// left `RED` and this list, which is empty: every ladder case is live.
+const RED_READ: [&str; 0] = [];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by

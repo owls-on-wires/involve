@@ -29,8 +29,8 @@ and catching), a law between two coordinates (a cam's profile, a
 ratchet), joint reactions (the force a joint carries, and friction from
 it), the belt, a joint of more than one axis (a ball, a cylindrical
 joint, a universal or a part that is simply free, each run since
-1.19.0), and a force law (a magnet and an air damper, each run since
-1.20.0, and a bumper).
+1.19.0), and a force law (a magnet, an air damper and a bumper, each run
+since 1.20.0).
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
@@ -109,7 +109,7 @@ hinge carries, which every run with a chain or a pin writes since 1.17.0
 | a shaft that turns and slides in an inclined bearing, spun by an angle table on its turn and hung on a string: where it settles along the bearing, whatever its turn | none | `spun_shaft` | runs |
 | a magnetic catch: the pull it takes to open the door it holds | none | `magnet_latch` | runs |
 | a part falling against an air damper: the speed it settles at | none | `damper_terminal` | runs |
-| a lid dropped onto a rubber bumper: where it settles, without a bounce | a force law | `bumper_settle` | waits for a force law |
+| a lid dropped onto a rubber bumper: where it settles, without a bounce | none | `bumper_settle` | runs |
 
 ## The ladder's other cases
 

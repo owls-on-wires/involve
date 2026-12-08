@@ -87,7 +87,7 @@ use involve_geom::num::{
 };
 use involve_geom::pose::{Joint, Rotation};
 use involve_geom::route::{self, CableGeometry, Refs, Warm};
-use involve_scene::tendons::{SpringLay, TendonPretension};
+use involve_scene::tendons::{BumperLay, SpringLay, TendonPretension};
 
 use crate::linalg::{How, inner, newton_dir, sub_tn_product};
 use crate::model::{Cable, Model, PairForce, PairLaw, Spring};
@@ -1656,7 +1656,13 @@ impl Solver {
     /// the damper's first committed length: one laid with its ends at one
     /// point has no line to act along (a magnet's gap of 0 is its two points
     /// together, which the step cannot hold: AD.2's verify, note 2), refused
-    /// by name as a spring's is.
+    /// by name as a spring's is.  A bumper's free length L0 is set here
+    /// (rung AD.4), as a spring's is: its `rest_length`, or the laid length
+    /// plus `preload` / k (a push at the lay, the spring's preload with a
+    /// push's sign).  A bumper given a `rest_length` longer than its laid
+    /// length is laid compressed without a `preload`: its push at t = 0
+    /// would be a force the scene does not state, so it is refused by name
+    /// (goal-v1.20.0's item 2), as the design check's REFUSE says it.
     #[expect(
         clippy::neg_cmp_op_on_partial_ord,
         reason = "a negated comparison refuses NaN too"
@@ -1664,7 +1670,7 @@ impl Solver {
     fn lay_forces(&mut self, joints: &Joints) -> Result<(), Error> {
         let mut lens = Vec::with_capacity(self.model.forces.len());
         let mut dirs = Vec::with_capacity(self.model.forces.len());
-        for f in &self.model.forces {
+        for f in &mut self.model.forces {
             let (xa, xb) = force_ends(f, joints);
             let len = norm(sub(xb, xa));
             if !(len > 0.0) {
@@ -1672,6 +1678,24 @@ impl Solver {
                     "force law {}: laid with its two ends at one point (no line to act along)",
                     f.name
                 )));
+            }
+            if let PairLaw::Bumper { k, lay, l0, .. } = &mut f.law {
+                *l0 = match *lay {
+                    BumperLay::Preload(p) => len + p / *k,
+                    BumperLay::RestLength(r) => {
+                        if len < r {
+                            return Err(Error::Scene(format!(
+                                "force law {}: a bumper laid compressed without preload ({} m \
+                                 laid, shorter than its rest_length {} m: give its push at the \
+                                 lay as preload)",
+                                f.name,
+                                involve_scene::json::py_format_g(len, 6),
+                                involve_scene::json::py_format_g(r, 6)
+                            )));
+                        }
+                        r
+                    }
+                };
             }
             lens.push(len);
             dirs.push(scale(1.0 / len, sub(xb, xa)));
@@ -2490,7 +2514,15 @@ impl Solver {
         //   as a state function; no damper;
         // - a damper pulls c (L - L_c) / h, kk = c / h (none on the lay's evaluation, as the
         //   spring's damper), nothing in `u`, its work c dL^2 / h booked in `commit` as the
-        //   spring's damper's.
+        //   spring's damper's;
+        // - a bumper (rung AD.4, AD.0-derive's section 3.3) is the spring's law gated on
+        //   compression and clamped so it never pulls ([`bumper_law`]): its elastic k min(0, L -
+        //   L0)^2 / 2 in `u` (convex and C1, so the walk holds it as a cord's), its damping share
+        //   P - k (L - L0) booked in `commit`.  The step that strikes it (L_c >= L0 > L) is
+        //   engaged whole, not split at L0: Newton reads the piece its iterate is on, and the
+        //   residual is continuous across L0 (P is 0 on both sides of it at the damper's rate 0;
+        //   at the strike's rate the force jumps by c dL/dt, the linear law's impact, which the
+        //   piece's Jacobian sees from the first iterate past L0).
         // A scene without one runs none of this: its bits are what they were.
         let mut forces = Vec::with_capacity(md.forces.len());
         if !md.forces.is_empty() {
@@ -2524,6 +2556,18 @@ impl Solver {
                             let p = c * (len - self.force_len[fi]) / h;
                             (p, p, c / h)
                         }
+                    }
+                    PairLaw::Bumper { k, c, l0, .. } => {
+                        let x = len - l0;
+                        if x < 0.0 {
+                            u += k * x * x / 2.0;
+                        }
+                        let rate = if first {
+                            0.0
+                        } else {
+                            c * (len - self.force_len[fi]) / h
+                        };
+                        bumper_law(*k, if first { 0.0 } else { c / h }, x, rate)
                     }
                 };
                 for a in 0..nq {
@@ -5428,7 +5472,7 @@ impl Solver {
             self.e_damp += se.damp * (se.len - lc);
         }
         // the force laws' dampers (rung AD.3): c (L - L_c) / h times L - L_c, each never
-        // negative; a magnet books nothing here (its potential is in `elastic`)
+        // negative; a magnet books nothing here (its potential is in `elastic`); a bumper's
         for ((fl, se), lc) in self
             .model
             .forces
@@ -5436,7 +5480,9 @@ impl Solver {
             .zip(&ev.forces)
             .zip(&self.force_len)
         {
-            if matches!(fl.law, PairLaw::Damper { .. }) {
+            // the bumper's (rung AD.4) its damping share, c dL^2 / h engaged, k (L0 - L) dL
+            // clamped, each never negative ([`bumper_law`])
+            if matches!(fl.law, PairLaw::Damper { .. } | PairLaw::Bumper { .. }) {
                 self.e_damp += se.damp * (se.len - lc);
             }
         }
@@ -6675,6 +6721,30 @@ impl Solver {
     #[must_use]
     pub fn laws_now(&self) -> &[crate::law::LawAt] {
         &self.last.law
+    }
+}
+
+/// A bumper's law (rung AD.4; AD.0-derive's section 3.3, the owner's
+/// ruling 7 (a)) at x = L - L0 with its damper's force `rate` = c dL/dt
+/// (the step's c (L - `L_c`) / h, 0 on the lay's evaluation) and `ch`, the
+/// rate's slope over L (c / h, 0 on the lay's evaluation): (P, its damping
+/// share P - k x, kk = dP/dL), P > 0 a pull as the spring's.  Open at x >=
+/// 0, P = 0; engaged below, s = k x + rate, P = s while s < 0 (a push) and
+/// 0 where s >= 0, the clamp: a bumper opening faster than its spring
+/// returns lets go rather than pull.  kk is the piece's slope, k + c / h
+/// engaged and pushing, 0 open or clamped.  The damping share is what
+/// `commit` books in `damp` times L - `L_c`: c dL^2 / h >= 0 engaged, k
+/// (L0 - L) (L - `L_c`) > 0 clamped (the clamp needs L - `L_c` > 0 there),
+/// 0 open.
+pub(crate) fn bumper_law(k: f64, ch: f64, x: f64, rate: f64) -> (f64, f64, f64) {
+    if x >= 0.0 {
+        return (0.0, 0.0, 0.0);
+    }
+    let s = k * x + rate;
+    if s < 0.0 {
+        (s, rate, k + ch)
+    } else {
+        (0.0, -k * x, 0.0)
     }
 }
 
@@ -8053,6 +8123,288 @@ mod tests {
                 "force law catch: laid with its two ends at one point (no line to act along)"
             );
         }
+    }
+
+    /// A bumper's fields as a scene gives them (rung AD.4): `bumper_settle`'s
+    /// k = 1000 N/m and c = 20 N s/m, its free length given by `lay`
+    /// (`"rest_length": L0` or `"preload": p`).
+    fn bumper(lay: &str) -> String {
+        format!(r#""kind": "bumper", "stiffness": 1000, "damping": 20, {lay}"#)
+    }
+
+    /// Rung AD.4 (AD.0-derive's section 3.3): a bumper's force, as the step
+    /// evaluates it, is 0 at L >= L0 (open: no force, no stiffness, nothing
+    /// stored) and the spring's k (L - L0) + c dL/dt below it, dL/dt the
+    /// step's (L - `L_c`) / h, while that is a push: the bumper laid just
+    /// touching (`rest_length` its laid length, 10 mm, so `L_c` = L0) on the
+    /// slide's axis and read at lengths either side of L0 (L0 itself open:
+    /// x = 0 is the gate's open side, where the law is 0 from both sides).
+    /// Below L0 the step's own length gives the law, P against k x + c (L -
+    /// `L_c`) / h to the rounding, kk = k + c / h, the elastic k x^2 / 2 on
+    /// top of what the open bumper's evaluation stores (the cord's), and the
+    /// damping share c (L - `L_c`) / h that `commit` books.
+    #[test]
+    fn a_bumper_is_zero_open_and_the_spring_s_law_closed() {
+        let (k, c, l0) = (1000.0_f64, 20.0_f64, 0.01_f64);
+        let eps = f64::EPSILON;
+        let mut sol = pulled(
+            &bumper(&format!(r#""rest_length": {l0}"#)),
+            [0.0, 0.0, l0],
+            0.0,
+        );
+        let h = sol.model.h;
+        let ctx = slide_ctx(h);
+        let mut at = |l: f64| {
+            let v = rate_to(&sol, l0, l);
+            sol.system(&[v], &ctx).unwrap().2
+        };
+        let u_open = at(l0 + 0.001).u;
+        for l in [l0 + 0.001, l0 + 1e-7, l0] {
+            let ev = at(l);
+            let fe = &ev.forces[0];
+            assert!(fe.len >= l0, "{l}: {} open", fe.len);
+            assert!(
+                fe.p == 0.0 && fe.kk == 0.0 && fe.damp == 0.0,
+                "open at {} m: P {}, kk {}, damp {}",
+                fe.len,
+                fe.p,
+                fe.kk,
+                fe.damp
+            );
+            assert!(
+                (ev.u - u_open).abs() <= 4.0 * eps * u_open.abs(),
+                "{}: stores nothing open",
+                fe.len
+            );
+        }
+        for l in [l0 - 1e-7, l0 - 1e-4, l0 - 0.001, l0 - 0.003] {
+            let ev = at(l);
+            let fe = &ev.forces[0];
+            let x = fe.len - l0;
+            let rate = c * (fe.len - l0) / h;
+            let law = k * x + rate;
+            assert!(x < 0.0 && law < 0.0, "{l}: closed and pushing");
+            assert!(
+                (fe.p - law).abs() <= 4.0 * eps * (k * x.abs() + rate.abs()),
+                "closed at {} m: P {} against k x + c dL/dt = {law}",
+                fe.len,
+                fe.p
+            );
+            assert!(
+                (fe.kk - (k + c / h)).abs() <= 4.0 * eps * (k + c / h),
+                "kk {}",
+                fe.kk
+            );
+            assert!((fe.damp - rate).abs() <= 4.0 * eps * rate.abs());
+            let stored = ev.u - u_open;
+            assert!(
+                (stored - k * x * x / 2.0).abs() <= 4.0 * eps * (u_open.abs() + k * x * x),
+                "{}: elastic {stored:e} against k x^2 / 2 = {:e}",
+                fe.len,
+                k * x * x / 2.0
+            );
+            println!(
+                "bumper closed at L - L0 = {x:.3e} m: P {:.10e} N, k x + c dL/dt {law:.10e} N, \
+                 elastic {stored:.4e} J",
+                fe.p
+            );
+        }
+    }
+
+    /// Rung AD.4 (AD.0-derive's section 3.3, the owner's ruling 7 (a)): on a
+    /// fast rebound the clamp keeps P <= 0 and the damping work booked is
+    /// still never negative.  A 0.2 kg slide (no gravity) laid on a bumper
+    /// preloaded 1 N (k = 1000 N/m, c = 20 N s/m: L0 = `L_lay` + 1 mm) is
+    /// pushed out: as the bumper opens, its damper c dL/dt grows past the
+    /// spring's k (L0 - L) before L reaches L0 (the ratio c / k = 20 ms
+    /// against the opening's own time), where the unclamped law would pull
+    /// the slide back.  At every one of 200 steps P <= 0; the step's `damp`
+    /// is its share times L - `L_c`: c dL^2 / h while engaged, k (L0 - L) dL
+    /// clamped (dL > 0 there, AD.0-derive's proof), 0 open, each >= 0, to the
+    /// sum's rounding; the clamped steps are counted and must be some (the
+    /// case reaches the clamp), and the slide leaves the bumper open.
+    #[test]
+    fn a_bumpers_clamp_keeps_it_from_pulling_on_a_fast_rebound() {
+        let (k, c, preload, l_lay) = (1000.0_f64, 20.0_f64, 1.0_f64, 0.01_f64);
+        let l0 = l_lay + preload / k;
+        let eps = f64::EPSILON;
+        // the slide's axis is -z and the bumper's world point above it: L = L_lay + q, so the
+        // preload's push opens it as q grows
+        let mut sol = pulled(
+            &bumper(&format!(r#""preload": {preload}"#)),
+            [0.0, 0.0, l_lay],
+            0.0,
+        );
+        let h = 0.0005;
+        let (mut clamped, mut engaged, mut open) = (0_u32, 0_u32, 0_u32);
+        for n in 1..=200_u32 {
+            let (lc, e0) = (sol.force_len[0], sol.e_damp);
+            sol.step(h, f64::from(n) * h, 0).unwrap();
+            assert_eq!(sol.counters.halvings, 0, "step {n}: no halving");
+            let fe = &sol.last.forces[0];
+            let (dl, x) = (fe.len - lc, fe.len - l0);
+            let work = sol.e_damp - e0;
+            assert!(fe.p <= 0.0, "step {n}: P {} pulls", fe.p);
+            let want = if x >= 0.0 {
+                open += 1;
+                0.0
+            } else if fe.p == 0.0 {
+                clamped += 1;
+                assert!(dl > 0.0, "step {n}: clamped while closing");
+                -k * x * dl
+            } else {
+                engaged += 1;
+                c * dl * dl / h
+            };
+            assert!(
+                (work - want).abs() <= 2.0 * eps * (sol.e_damp + want) && work >= 0.0,
+                "step {n}: damp booked {work:e} J against {want:e} J"
+            );
+            if x < 0.0 && fe.p == 0.0 && clamped == 1 {
+                println!(
+                    "step {n}, the first clamped: L0 - L = {:.4e} m, dL / h = {:.4e} m/s: k x + c dL/dt = \
+                     {:.4e} N >= 0, booked {work:.4e} J",
+                    -x,
+                    dl / h,
+                    k * x + c * dl / h
+                );
+            }
+        }
+        println!(
+            "bumper rebound: {engaged} steps engaged, {clamped} clamped, {open} open, damp {:.6e} J",
+            sol.e_damp
+        );
+        assert!(clamped > 0, "the rebound reaches the clamp");
+        assert!(open > 0, "the slide leaves the bumper");
+    }
+
+    /// Rung AD.4: the bumper's Jacobian block on each side of L0, the
+    /// slide's momentum row's column on its rate m / h + h kk (G = 1, the
+    /// bumper along the axis), against the row's central difference at v +-
+    /// dv inside the piece: open (L > L0) kk = 0; closed and pushing kk = k +
+    /// c / h; closed and clamped (the preloaded bumper opening fast: k (L -
+    /// L0) + c dL/dt >= 0) kk = 0.  The row is linear in v on each piece, so
+    /// the difference's error is its rounding alone, 4 eps (m |v| / h + |P| +
+    /// |r|) / dv; dv = 1e-8 m / h keeps each difference inside its piece
+    /// (each read point 0.2 mm or more from L0 and from the clamp's edge).
+    #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the law's quantities, named as in the doc"
+    )]
+    fn a_bumpers_jacobian_is_its_central_difference_on_each_side_of_l0() {
+        let (k, c, m) = (1000.0_f64, 20.0_f64, 0.2_f64);
+        let eps = f64::EPSILON;
+        // (the law, L_lay, L, kk): touching (L0 = L_lay = 10 mm) read open at 10.5 mm and
+        // closed at 9.5 mm; preloaded 0.5 N (L0 = 10.5 mm) read at 10.2 mm, opening 0.2 mm in
+        // the step: k (L - L0) = -0.3 N against c dL/dt = 20 * 0.0002 / h > 0.3 N, clamped
+        let touching = bumper(r#""rest_length": 0.01"#);
+        let preloaded = bumper(r#""preload": 0.5"#);
+        for (law, l_lay, l, side) in [
+            (touching.as_str(), 0.01, 0.0105, "open"),
+            (touching.as_str(), 0.01, 0.0095, "closed"),
+            (preloaded.as_str(), 0.01, 0.0102, "clamped"),
+        ] {
+            let mut sol = pulled(law, [0.0, 0.0, l_lay], 0.0);
+            let h = sol.model.h;
+            let ctx = slide_ctx(h);
+            let v = rate_to(&sol, l_lay, l);
+            let (r, jm, ev) = sol.system(&[v], &ctx).unwrap();
+            let fe = &ev.forces[0];
+            let kk = if side == "closed" { k + c / h } else { 0.0 };
+            if side == "clamped" {
+                let l0 = l_lay + 0.5 / k;
+                assert!(
+                    fe.len < l0 && k * (fe.len - l0) + c * (fe.len - l_lay) / h >= 0.0,
+                    "clamped: {}",
+                    fe.len
+                );
+            }
+            assert!(
+                (fe.kk - kk).abs() <= 4.0 * eps * kk,
+                "{side}: kk {} against {kk}",
+                fe.kk
+            );
+            let col = m / h + h * kk;
+            assert!(
+                (jm[0] - col).abs() <= 4.0 * eps * col,
+                "{side}: the column {} against m / h + h kk = {col}",
+                jm[0]
+            );
+            let delta = 1e-8;
+            let dv = delta / h;
+            let row = |sol: &mut Solver, v: f64| sol.system(&[v], &ctx).unwrap().0[0];
+            let fd = (row(&mut sol, v + dv) - row(&mut sol, v - dv)) / (2.0 * dv);
+            let tol = 4.0 * eps * (m * v.abs() / h + fe.p.abs() + r[0].abs()) / dv;
+            assert!(
+                (fd - jm[0]).abs() <= tol,
+                "{side}: the row's difference {fd} against the column {} (tolerance {tol:e})",
+                jm[0]
+            );
+            println!(
+                "bumper {side} at {l} m: kk {kk:.6e} N/m, column {:.10e}, difference {fd:.10e}, \
+                 |diff| {:.2e} <= {tol:.2e}",
+                jm[0],
+                (fd - jm[0]).abs()
+            );
+        }
+    }
+
+    /// Rung AD.4 (goal-v1.20.0's item 2): a bumper given a `rest_length`
+    /// longer than the length it is laid at is laid compressed, its push at
+    /// t = 0 a force the scene does not state: refused by name at the lay,
+    /// saying to give it as `preload`; laid at its rest length or open it
+    /// builds, and the same compression given as `preload` builds with L0 =
+    /// `L_lay` + p / k.
+    #[test]
+    fn a_bumper_laid_compressed_without_preload_is_refused_by_name() {
+        let e = match Solver::new(
+            Model::new(
+                &{
+                    let text = format!(
+                        r#"{{"involve_scene": 16,
+                         "bodies": [{{"name": "Top", "kind": "fixed"}},
+                                    {{"name": "Post", "kind": "fixed", "position": [0, 0.05, 0]}},
+                                    {{"name": "Load", "kind": "slide", "mass": 0.2, "axis": [0, 0, -1]}}],
+                         "solver": {{"mode": "tendon"}},
+                         "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                                                 "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                                           {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+                                     "forces": [{{"name": "pad", "body_a": "Load", "point_a": [0, 0, 0],
+                                                  "point_b": [0, 0, 0.01], {}}}]}}}}"#,
+                        bumper(r#""rest_length": 0.012"#)
+                    );
+                    let sc = involve_scene::Scene::parse(&text, None).unwrap();
+                    sc.validate().unwrap();
+                    sc
+                },
+                None,
+            )
+            .unwrap(),
+        ) {
+            Err(crate::Error::Scene(e)) => e,
+            Err(e) => panic!("{e}"),
+            Ok(_) => panic!("laid compressed without preload and built"),
+        };
+        assert_eq!(
+            e,
+            "force law pad: a bumper laid compressed without preload (0.01 m laid, shorter than \
+             its rest_length 0.012 m: give its push at the lay as preload)"
+        );
+        for lay in [r#""rest_length": 0.01"#, r#""rest_length": 0.008"#] {
+            let _ = pulled(&bumper(lay), [0.0, 0.0, 0.01], 0.0);
+        }
+        let sol = pulled(&bumper(r#""preload": 2"#), [0.0, 0.0, 0.01], 0.0);
+        let super::PairLaw::Bumper { l0, .. } = sol.model.forces[0].law else {
+            panic!("a bumper")
+        };
+        assert!((l0 - (0.01 + 2.0 / 1000.0)).abs() <= 4.0 * f64::EPSILON * l0);
+        // its push at the lay is the preload's (the lay's evaluation: no rate)
+        assert!(
+            (sol.last.forces[0].p + 2.0).abs() <= 1e-12,
+            "{}",
+            sol.last.forces[0].p
+        );
     }
 
     /// Rung E.2 with rung E.1's guard: a spring pulling across a rough slide

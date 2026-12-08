@@ -3214,3 +3214,79 @@ fn a_stop_on_a_body_of_several_coordinates_holds_it_and_fires_past() {
         let _ = std::fs::remove_file(&sc);
     }
 }
+
+/// Rung AD.4 (1.20.0; goal-v1.20.0's item 4's columns, pulled forward for
+/// the ladder's `bumper_settle`): a run with a force law writes
+/// `force_law` and `force_length` after the fifteen fields (the case has
+/// no spring, no law and no chain), named by the meta's last key,
+/// `forces` (`["pad"]`; `x5_columns`), and no `laws`.  The case's bumper
+/// is laid along the part's slide from a point of `Frame` below it, so
+/// every frame its length is the lay's 11 mm less the part's travel q,
+/// and its force the law from the `q` and `v` columns: 0 at L >= L0, else
+/// k (L - L0) + c dL/dt held at or below 0, dL/dt = -v (backward Euler's
+/// q1 = q + h v1, so the step's rate is the `v` column to the rounding of
+/// the difference, eps L / h, times c: under 1e-12 N), and at frame 0 no
+/// rate.  It never pulls, it is open before the strike, and at the end it
+/// carries the part's weight m g, to the solve's tolerance (`NEWTON_TOL`:
+/// the scene sets none).
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the law's quantities, named as in the doc"
+)]
+fn a_force_law_run_writes_its_force_and_length_named_by_the_meta() {
+    let out = scratch("force-law-columns");
+    let (sc, mut z) = x5_columns(
+        "bumper_settle",
+        &out,
+        "FORCE_FIELDS",
+        "forces",
+        &["pad"],
+        "laws",
+    );
+    let at = |p: &str| number_at(&sc, &["tendons", "forces", "0", p]);
+    let (k, c, l0) = (at("stiffness"), at("damping"), at("rest_length"));
+    let lay = -number_at(&sc, &["tendons", "forces", "0", "point_b", "2"]);
+    let (m, g) = (
+        number_at(&sc, &["bodies", "2", "mass"]),
+        -number_at(&sc, &["scenario", "gravity", "2"]),
+    );
+    let (_, q) = npz_col(&mut z, "q");
+    let (_, v) = npz_col(&mut z, "v");
+    let (fs, force) = npz_col(&mut z, "force_law");
+    let (ls, length) = npz_col(&mut z, "force_length");
+    assert_eq!(fs, ls);
+    assert_eq!(fs[1], 1);
+    let mut closed = 0;
+    for f in 0..q.len() {
+        let l = lay - q[f];
+        assert!(
+            (length[f] - l).abs() <= 1e-15,
+            "frame {f}: length {} against {l}",
+            length[f]
+        );
+        let rate = if f == 0 { 0.0 } else { -v[f] };
+        let law = if length[f] >= l0 {
+            0.0
+        } else {
+            (k * (length[f] - l0) + c * rate).min(0.0)
+        };
+        assert!(
+            (force[f] - law).abs() <= 1e-12 && force[f] <= 0.0,
+            "frame {f}: {} against {law}",
+            force[f]
+        );
+        if length[f] < l0 {
+            closed += 1;
+        }
+    }
+    assert!(force[0] == 0.0 && closed > 0, "laid open, then struck");
+    let end = force.len() - 1;
+    assert!(
+        (force[end] + m * g).abs() <= involve_geom::consts::NEWTON_TOL,
+        "at rest it carries the weight: {} against {}",
+        force[end],
+        -m * g
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}
