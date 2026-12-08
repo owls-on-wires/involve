@@ -40,6 +40,11 @@ import {
   type ForceInfo,
 } from "./forcelaw";
 import { DEFAULT_COIL_SCENE_FRACTION, type V3 } from "./spring";
+import { eventMark, markWords, type MarkNames } from "./eventmark";
+import { eventValueWords } from "./events";
+import { fmtLength } from "./units";
+import { formatNewtons } from "./tension";
+import type { RunEvent } from "./api";
 
 const REPO = path.resolve(__dirname, "..", "..");
 type Scene = { bodies: { name: string }[]; tendons: { forces: Record<string, unknown>[] } };
@@ -284,4 +289,40 @@ describe("ui/README.md's words on the glyphs", () => {
     expect(readme).toContain(`a cylinder on the first part's point, ${share(DAMPER_CYLINDER_SHARE)} as long as the damper is where the scene lays it`);
     expect(readme).toContain(`up to ${share(BUMPER_BULGE_MAX)} its width`);
   });
+});
+
+// A force law's events (rung AD.5's magnet_release and bumper_strike, their
+// rows as docs/outputs.md's example events.csv writes them, read from there):
+// marked on the force law their `force_law` names, no body boxed (the dot at
+// the glyph says where), and their forces and lengths in the settings' units.
+describe("a force law's events marked and said (rung AD.7)", () => {
+  const docs = fs.readFileSync(path.join(REPO, "docs", "outputs.md"), "utf8");
+  const row = (kind: string): { t: number; where: string; values: Record<string, number | string> } => {
+    const line = docs.split("\n").find((l) => new RegExp(`^[\\d.]+,${kind},`).test(l))!;
+    const [t, , where, ...more] = line.split(",");
+    const rest = more.join(",");
+    const values = Object.fromEntries(rest!.split(" ").map((kv) => kv.split("=")).map(([k, v]) => [k, Number.isFinite(Number(v)) ? Number(v) : v!]));
+    return { t: Number(t), where: where!, values };
+  };
+  const forces = ["catch", "pad"];
+  const names: MarkNames = { bodies: ["Frame", "Door", "Part"], cables: [], starts: [], nodes: [], forces };
+  for (const [kind, k] of [
+    ["magnet_release", 0],
+    ["bumper_strike", 1],
+  ] as const) {
+    it(`${kind}: on its force law, its dot at the glyph, its values in units`, () => {
+      const r = row(kind);
+      const e: RunEvent = { t: r.t, kind, cable: null, body: r.where, where: r.where, values: r.values };
+      const m = eventMark(e, names)!;
+      expect(m.force).toBe(k);
+      expect(m.body).toBeNull();
+      expect(markWords(m, names.bodies, [], [], [], [], [], [], forces)).toBe(`marked in the view: ${forces[k]}, at its glyph`);
+      for (const [key, v] of Object.entries(r.values)) {
+        if (typeof v !== "number") continue;
+        const w = eventValueWords(key, v, kind);
+        if (["pull", "threshold"].includes(key)) expect(w).toBe(`${key} ${formatNewtons(v)}`);
+        if (["gap", "length", "rest_length"].includes(key)) expect(w).toBe(`${key} ${fmtLength(v)}`);
+      }
+    });
+  }
 });
