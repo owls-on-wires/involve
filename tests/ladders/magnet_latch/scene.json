@@ -23,9 +23,8 @@
     ]}
   ],
   "forces": [
-   {"kind": "magnet", "name": "catch", "body_a": "Door", "point_a": [0, 0, 0], "body_b": "Frame", "point_b": [0, 0, 0],
-    "axis": [1, 0, 0],
-    "force": [[0, 8], [0.001, 3.5555555555555554], [0.002, 2], [0.004, 0.8888888888888888], [0.008, 0.32]]}
+   {"kind": "magnet", "name": "catch", "body_a": "Door", "point_a": [0, 0, 0], "body_b": "Frame", "point_b": [-0.001, 0, 0],
+    "F0": 12.5, "g0": 0.004}
   ],
   "settings": {"step": 0.0005}
  }

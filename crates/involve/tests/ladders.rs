@@ -18435,36 +18435,40 @@ impl Case for DroppedPart {
     }
 }
 
-// -- a force law (rung Q.7, 1.11.0: red, each case waiting for the force law) ------------------------
+// -- a force law (rung Q.7, 1.11.0: red, each case waiting for the force law; rung AD.1, 1.20.0:
+// rewritten into goal-v1.20.0's fields on AD.0-derive's sections 3 and 4, the bumper added) -----
 
-// The proposal (goal-v1.11.0's item 4; Q.0's appendix A.9, under the owner's ruling Q2 (a) of
-// 2026-11-30), which the batch that turns these cases green may rename, the cases moving with it:
+// The fields (goal-v1.20.0's items 1 and 2 under the owner's rulings 1 to 4, 7 and 9 of the planning
+// session; Q.7's proposal of 1.11.0, whose magnet's `axis` and gap `force` table rulings 4 (a) and
+// 2 (a) retired):
 //
 //   "tendons": {"forces": [{"kind": "magnet", "name": N, "body_a": A, "point_a": pa,
-//                           "body_b": B, "point_b": pb, "axis": u, "force": [[gap, F], ...]},
-//                          {"kind": "damper", "name": N, "body_a": A, "point_a": pa,
-//                           "body_b": B, "point_b": pb, "damping": c},
-//                          {"kind": "bumper", ...}]}
+//                           "body_b": B, "point_b": pb, "F0": F0, "g0": g0},
+//                          (or "table": [[gap, F], ...] in place of F0 and g0, never both)
+//                          {"kind": "damper", ..., "damping": c},
+//                          {"kind": "bumper", ..., "stiffness": k, "damping": c,
+//                           "rest_length": L0 (or "preload": p)}]}
 //
-// - every kind is a force between two points, `point_a` on `body_a` and `point_b` on `body_b`
-//   (each in its body's frame, as a spring's), equal and opposite on the two bodies (Drake's
-//   `LinearSpringDamper`, a two-point element);
-// - a `magnet` attracts along `axis` (in `body_b`'s frame): its gap is (p_a - p_b) . u, and it pulls
-//   `body_a` by F(gap) along -u (and `body_b` along +u), F read from its `force` table of (gap,
-//   force) rows, gaps increasing from 0, piecewise linearly and 0 past the last row (Simscape's
-//   lookup-table force): the holding force is F(0), the table's first row;
-// - a `damper` pushes against the points' relative velocity along their line, c (v_a - v_b) . e
-//   along -e on `body_a` (e from `point_b` to `point_a`), `damping` c in N s/m as a spring's; a
-//   linear air damper (Q.0 proposed c2 v^2; the pass line holds the linear law's m g / c);
-// - a `bumper` (Q2 (a)'s third kind, a one-sided spring past a gap) is proposed beside them and no
-//   case here uses it;
-// - its outputs: tendon.npz `force_law` (F x forces, N, the force on `body_a` along -u or -e) and
-//   `force_gap` (F x forces, m), named in `meta.forces`.
+// - every kind is a force along the line between `point_a` on `body_a` and `point_b` on `body_b`
+//   (each in its body's frame, as a spring's), equal and opposite on the two (Drake's
+//   `LinearSpringDamper`, a two-point element), its value P a law of the line's length L and its
+//   rate (the spring's discrete (L - L_c) / h), read as the spring's is: P > 0 pulls the two points
+//   together (`docs/model.md`, "Springs");
+// - a `magnet` pulls F(g) at the gap g = L (ruling 4 (a)): F0 (g0 / (g0 + g))^2, a pot magnet's
+//   pull against its gap, so F0 is the pull with the two points together and g0 the gap at which
+//   it falls to a quarter (AD.0-derive's R1), or its `table` of (gap, force) rows from gap 0, read
+//   piecewise linearly (Simscape's lookup-table force) and ending at force 0 (ruling 2 (a)); a
+//   holding force is F at the seat's gap;
+// - a `damper` pulls c dL/dt, c > 0 and no stiffness (ruling 3 (a)): it resists the line's
+//   opening and its closing (Modelica's `Damper`);
+// - a `bumper` pushes k (L0 - L) - c dL/dt while L < L0, held at zero where that would pull, and
+//   nothing while L >= L0 (ruling 7 (a), Modelica's `ElastoGap`): P = min(0, k (L - L0) + c dL/dt)
+//   while compressed, the spring's law gated on compression and clamped;
+// - its outputs (Q.7's proposal, which rung AD.4 may rename): tendon.npz `force_law` (F x forces, N, P as above), its columns named in
+//   `meta.forces`.
 //
-// Today the tendons section holds cables, joints, springs and settings, and refuses `forces` by
-// name (`tendons.forces: expected one of tendons section's fields: ...`, exit 65; `loads[]` keeps an
-// unknown field silently and is not used, Q2 (a)): that refusal is what `RED` expects of each case
-// below.
+// Today the tendons section refuses `forces` by name (`tendons.forces: expected one of tendons
+// section's fields: ...`, exit 65): that refusal is what `RED` expects of each case below.
 
 /// The scene's force law of `kind` (the section's head), the only one.
 fn force_law<'a>(scene: &'a Json, kind: &str) -> &'a Json {
@@ -18474,48 +18478,82 @@ fn force_law<'a>(scene: &'a Json, kind: &str) -> &'a Json {
     &forces[0]
 }
 
-// The proposal (the section's head): tendons.forces[] = {"kind": "magnet", "body_a": "Door",
-// "body_b": "Frame", "axis": u, "force": [[gap, F], ...]}; refused today naming tendons.forces (RED).
-/// Q.0's row 43 (rung Q.7), "a magnetic catch": `Door`, a slide seated
-/// against `Frame` by a stop at gap 0, is held shut by a magnet whose
-/// force falls with the gap as its table gives (F0 / (1 + g / g0)^2 at its
-/// rows); a load pulls the door open, ramping from zero at the rate r:
+/// A force law's two ends in the world at the lay, (`point_a`, `point_b`).
+fn law_ends(scene: &Json, law: &Json) -> ([f64; 3], [f64; 3]) {
+    (
+        node_world(scene, &json_point(law, "body_a", "point_a")),
+        node_world(scene, &json_point(law, "body_b", "point_b")),
+    )
+}
+
+/// A magnet's pull at the gap `g` (the section's head, ruling 2 (a)): its
+/// closed form F0 (g0 / (g0 + g))^2, or its table read piecewise linearly
+/// and 0 past its last row; the one or the other, never both, a table from
+/// gap 0 with its gaps increasing, its forces at or above zero and its last
+/// force 0 (so the pull meets the zero beyond it: AD.0-derive's section
+/// 3.1, the potential C1).
+fn magnet_pull(law: &Json, g: f64) -> f64 {
+    match (law.get("F0"), law.get("table")) {
+        (Some(f0), None) => {
+            let (f0, g0) = (num(f0), num(path(law, &["g0"])));
+            assert!(f0 > 0.0 && g0 > 0.0, "a magnet's F0 > 0 (N) and g0 > 0 (m)");
+            f0 * (g0 / (g0 + g)).powi(2)
+        }
+        (None, Some(t)) => {
+            let rows: Vec<Vec<f64>> = arr(t).iter().map(common::nums).collect();
+            assert!(
+                rows.len() >= 2
+                    && rows[0][0].abs() <= 0.0
+                    && rows[rows.len() - 1][1].abs() <= 0.0
+                    && rows.iter().all(|r| r[1] >= 0.0)
+                    && rows.windows(2).all(|w| w[1][0] > w[0][0]),
+                "a magnet's table: gaps from 0 increasing, forces >= 0, the last 0"
+            );
+            rows.windows(2).find(|w| g <= w[1][0]).map_or(0.0, |w| {
+                w[0][1] + (w[1][1] - w[0][1]) * (g - w[0][0]) / (w[1][0] - w[0][0])
+            })
+        }
+        _ => panic!("a magnet's F0 and g0, or its table, one of the two"),
+    }
+}
+
+/// Q.0's row 43 (rung Q.7; rung AD.1 rewrote it on AD.0-derive's section
+/// 4.1, the owner's rulings 2 (a) and 4 (a)), "a magnetic catch": `Door`, a
+/// slide seated against `Frame` by a stop, is held shut by a magnet from
+/// its back to a plate behind the seat, so seated its gap is the cover `L_s`
+/// between them (the line from the plate to the door along the opening:
+/// the gap is `L_s` + q as the door opens by q); a load pulls the door open,
+/// ramping from zero at the rate r:
 ///
-/// - **the holding force, the table's F(0)** (Q.0's 8 N), read as the load
-///   at the frame the door leaves its seat ([`onset`]);
-/// - the release time, F(0) / r (Q.0's 2 s), at which the load meets it;
-/// - the seat's reaction at half that time, F(0) / 2: the magnet's pull
-///   less the load's, which the stop carries while the door stays shut.
+/// - **the holding force `F(L_s)`**, the magnet's pull at the seat's gap
+///   (the scene's F0 = 12.5 N, g0 = 0.004 m, `L_s` = 0.001 m: 12.5 (0.004 /
+///   0.005)^2 = 8 N), read as the load at the frame the door leaves its
+///   seat ([`onset`]);
+/// - the release time, `F(L_s)` / r (8 / 4 = 2 s), at which the load meets it;
+/// - the seat's reaction at half that time, `F(L_s)` / 2 (4 N): the magnet's
+///   pull less the load's, which the stop carries while the door stays shut.
 ///
-/// Static.  Tolerances: the ramp's step over one frame on the onset (and
-/// its time over r), besides `newton_tol`.  Red until a force law runs
-/// (`RED`).
+/// Gravity is across the slide and the law depends on L alone, so the
+/// moved run is the run.  Static.  Tolerances: the ramp's step over one
+/// frame on the onset (and its time over r), besides `newton_tol`.  Past
+/// the onset the pull falls under half of F0 (`magnet_release`, the owner's
+/// ruling 6 (a)) at the gap g0 (sqrt 2 - 1), 1.657 mm: rung AD.4's event,
+/// not held here.  Red until a force law runs (`RED`).
 struct MagnetLatch;
 
 impl MagnetLatch {
-    /// (F(0), the load's rate r, its direction's agreement with the
-    /// opening): the table's first row at gap 0, the load's table from 0.
+    /// (`F(L_s)`, the load's rate r): the magnet's pull at the seat's gap, the
+    /// load's table from 0.
     fn setting(scene: &Json) -> (f64, f64) {
         let law = force_law(scene, "magnet");
         assert_eq!(st(law, "body_a"), "Door", "the magnet's pull on the door");
-        let rows: Vec<Vec<f64>> = arr(path(law, &["force"]))
-            .iter()
-            .map(common::nums)
-            .collect();
-        assert!(
-            rows.len() >= 2 && rows[0][0].abs() <= 0.0,
-            "a gap table from 0"
-        );
-        assert!(
-            rows.windows(2)
-                .all(|w| w[1][0] > w[0][0] && w[1][1] <= w[0][1]),
-            "gaps increasing, the pull falling"
-        );
-        let u = v3(path(law, &["axis"]));
+        let (a, b) = law_ends(scene, law);
+        let line = sub(a, b);
+        let seat = norm(line);
         let opening = axis_of(scene, "Door");
         assert!(
-            (dot(u, opening) / norm(u) - 1.0).abs() <= 1e-12,
-            "the gap opens along the door's slide"
+            seat > 0.0 && (dot(line, opening) / seat - 1.0).abs() <= 1e-12,
+            "the gap opens along the door's slide, from a cover above zero"
         );
         let stop = arr(path(scene, &["scenario", "stops"]));
         assert_eq!(stop.len(), 1, "one seat");
@@ -18535,10 +18573,10 @@ impl MagnetLatch {
             "the pull along the opening"
         );
         assert!(
-            dot(gravity(scene), opening).abs() <= 0.0,
+            dot(gravity(scene), opening).abs() <= 1e-12 * norm(gravity(scene)),
             "gravity across the slide"
         );
-        (rows[0][1], along / f[1][0])
+        (magnet_pull(law, seat), along / f[1][0])
     }
 }
 
@@ -18559,18 +18597,20 @@ impl Case for MagnetLatch {
         );
         vec![
             Expected {
-                quantity: "magnet's holding force, its gap table's F(0) (N; the load at the door's \
-                           onset)",
+                quantity: "magnet's holding force, its pull at the seat's gap F(L_s) (N; the load \
+                           at the door's onset)",
                 value: hold,
                 tol: rate * frame + tol,
             },
             Expected {
-                quantity: label(format!("door's release time, F(0) / r, r = {rate} N/s (s)")),
+                quantity: label(format!(
+                    "door's release time, F(L_s) / r, r = {rate} N/s (s)"
+                )),
                 value: hold / rate,
                 tol: frame + tol / rate,
             },
             Expected {
-                quantity: "seat's reaction at half the release time, F(0) / 2 (N; stop_force)",
+                quantity: "seat's reaction at half the release time, F(L_s) / 2 (N; stop_force)",
                 value: hold / 2.0,
                 tol,
             },
