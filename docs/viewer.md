@@ -464,7 +464,9 @@ or standard view.
   settings' force, and its gap, in the settings' length; each law's
   force on its follower (a moment where the follower turns on a hinge),
   its gap in the follower's coordinate and its friction, in the
-  settings' force; each body's joint reaction, where the run wrote it
+  settings' force; each force law's force along its line (a pull
+  positive, a bumper's push negative), in the settings' force, and its
+  length (a magnet's gap), in the settings' length; each body's joint reaction, where the run wrote it
   (`tendon.npz`'s `reaction_force` and `reaction_moment`, 1.17.0), its
   force and its moment each at its size (the world vector's length:
   the vector turns with the bodies, so no one component says what the
@@ -820,6 +822,48 @@ in front of them. The server sends the laws with the nodes
 (`/api/nodes?laws=1`) and their series with the turns
 (`/api/turns?laws=1`); an older server refuses the parameter and the
 app draws the rest without them (the Laws section then says none).
+
+A force law (the scene's `tendons.forces`, 1.20.0: a magnet that holds a
+lid, a damper that slows it, a bumper that catches it) is a force along
+the line between a point of one part and a point of another (or of the
+world), and is drawn there, laid again at every frame by the two parts'
+poses, as a spring's coil is. A magnet is drawn as its two faces at its
+gap: a disc square to the line at each point, each with a back plate
+behind it, away from the other face, so the gap between the faces is the
+gap the magnet's pull is reckoned at. A damper is drawn as a dashpot: a
+cylinder on the first part's point, half as long as the damper is where
+the scene lays it, and a rod from the second part's point to a piston
+inside it; the piston sits in the middle of the cylinder at the lay and
+moves with the damper's length, stopping at the cylinder's bottom or
+mouth, so the rod is seen to slide out as the parts move apart. A bumper
+is drawn as a pad on the first part's point, its face at its free length
+while the bumper is open and pressed to the second part's point (marked
+by a small disc) while it is shorter, the pad then fattening to keep its
+volume, up to twice its width. The glyphs are 0.5 % of the scene's size
+in radius, in their kind's colour (a magnet red, a damper violet, a
+bumper brown: the server's). The pointer on a glyph names it: its law (a
+magnet's holding force at its contact gap, or its table; a damper's
+coefficient; a bumper's stiffness, damping and free length), its two
+parts, and at the frame shown whether it pulls, lengthens or shortens,
+or is closed or open, its force and its length (a magnet's gap).
+Components lists the force laws after the laws, in a Force laws section,
+a count and a row each with its show / hide box, its name and kind, and
+in its title its law and parts; the pointer on a row marks its glyph,
+and on the glyph its row. A force law hidden from its row, or one on a
+hidden part, is neither drawn nor picked, is kept hidden by a reload,
+and the card counts the force laws shown ("Force laws: 3 (2 of 3
+shown)"). A click on it, or on its row's name, selects it as a spring
+is selected: its glyph drawn again wider in the selection's colour, its
+read-out on the card (its force and state and its length), its popup
+with show and hide, and its force the plot's quantity; with a frame
+pinned both values are compared both ways. A `magnet_release` (the
+magnet's pull falling under half its holding force) or `bumper_strike`
+event selects it at Frame, its dot drawn on the glyph at the frame shown
+(in the magnet's gap, on the bumper's pad face); its forces and lengths
+are in the settings' units. The server sends the force laws on a request
+of their own (`/api/nodes?forces=1`) and their series with the turns
+(`/api/turns?forces=1`); an older server refuses the parameter and the
+app draws the rest without them (the Force laws section then says none).
 
 **A belt is drawn as a cable is, closed** (1.18.0). A belt is a cord whose
 route closes (the scene's `closed: true`): its last node joins its first,

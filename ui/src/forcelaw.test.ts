@@ -272,3 +272,16 @@ describe("the ladder's force laws read, placed and named", () => {
     expect(forceOfEvent({ law: "pad" }, ["pad"])).toBe(-1);
   });
 });
+
+// The glyphs' sizes as ui/README.md says them (docs/viewer.md is generated
+// from it), held to the constants they come from: a guard against the
+// words going stale when a share moves.
+describe("ui/README.md's words on the glyphs", () => {
+  const readme = fs.readFileSync(path.join(REPO, "ui", "README.md"), "utf8").replace(/\s+/g, " ");
+  const share = (f: number): string => ({ 0.5: "half", 2: "twice" })[f] ?? String(f);
+  it("says each share the code draws", () => {
+    expect(readme).toContain(`The glyphs are ${FORCE_GLYPH_SCENE_FRACTION * 100} % of the scene's size in radius`);
+    expect(readme).toContain(`a cylinder on the first part's point, ${share(DAMPER_CYLINDER_SHARE)} as long as the damper is where the scene lays it`);
+    expect(readme).toContain(`up to ${share(BUMPER_BULGE_MAX)} its width`);
+  });
+});
