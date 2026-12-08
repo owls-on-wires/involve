@@ -4484,11 +4484,13 @@ mod tests {
     }
 
     /// Rung AD.2 (1.20.0): the scene reads a force law, and the model
-    /// refuses a scene with one by name (`tendons.forces` before ":
-    /// expected", the path `RED` reads, each one's name and kind at the
-    /// end) until the step has its law; the same scene without them builds.
-    /// A slide with a magnet to the frame, a damper and a bumper to the
-    /// world, the three ladder cases' laws.
+    /// refused a scene with one by name until the step had its law; rung
+    /// AD.3: the step has the magnet's and the damper's, and the model
+    /// refuses a bumper by name (`tendons.forces` before ": expected", the
+    /// path `RED` reads, each bumper's name at the end) until rung AD.4; the
+    /// same scene without the bumper builds, its magnet and damper in the
+    /// scene's order.  A slide with a magnet to the frame, a damper and a
+    /// bumper to the world, the three ladder cases' laws.
     #[test]
     fn a_force_law_is_refused_by_name() {
         let scene = |forces: &str| {

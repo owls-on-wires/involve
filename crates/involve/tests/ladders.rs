@@ -18474,7 +18474,9 @@ impl Case for DroppedPart {
 // Until rung AD.2 the tendons section refused `forces` by name (`tendons.forces: expected one of
 // tendons section's fields: ...`, exit 65); since AD.2 the reader takes it and the model refuses a
 // force law by name (`tendons.forces: expected no force law: ...`, exit 65): that refusal is what
-// `RED` expects of each case below, until the step has the law.
+// `RED` expected of each case below, until the step had the law.  Since rung AD.3 the step has the
+// magnet's and the damper's, and the model refuses a bumper alone (`tendons.forces: expected no
+// bumper: ...`), what `RED` expects of `bumper_settle` until rung AD.4.
 
 /// The scene's force law of `kind` (the section's head), the only one.
 fn force_law<'a>(scene: &'a Json, kind: &str) -> &'a Json {

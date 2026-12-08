@@ -8022,6 +8022,39 @@ mod tests {
         assert!((ev.f3[2][0] - p * across).abs() <= 1e-12 * p);
     }
 
+    /// Rung AD.3 (AD.2's verify, note 2): a magnet or a damper laid with its
+    /// two ends at one point has no line to act along (a magnet's gap of 0
+    /// is its two faces together, which its law cannot hold apart), refused
+    /// by name at the lay, as a spring is.
+    #[test]
+    fn a_force_law_laid_at_one_point_is_refused_by_name() {
+        for law in [CLOSED, TABLE, r#""kind": "damper", "damping": 0.5"#] {
+            let text = format!(
+                r#"{{"involve_scene": 16,
+                 "bodies": [{{"name": "Top", "kind": "fixed"}},
+                            {{"name": "Post", "kind": "fixed", "position": [0, 0.05, 0]}},
+                            {{"name": "Load", "kind": "slide", "mass": 0.2, "axis": [0, 0, -1]}}],
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [{{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                                         "nodes": [{{"type": "end", "body": "Top", "point": [0, 0, 0]}},
+                                                   {{"type": "end", "body": "Post", "point": [0, 0, 0]}}]}}],
+                             "forces": [{{"name": "catch", "body_a": "Load", "point_a": [0, 0, 0],
+                                          "point_b": [0, 0, 0], {law}}}]}}}}"#
+            );
+            let sc = involve_scene::Scene::parse(&text, None).unwrap();
+            sc.validate().unwrap();
+            let e = match Solver::new(Model::new(&sc, None).unwrap()) {
+                Err(crate::Error::Scene(e)) => e,
+                Err(e) => panic!("{e}"),
+                Ok(_) => panic!("{law}: laid at one point and built"),
+            };
+            assert_eq!(
+                e,
+                "force law catch: laid with its two ends at one point (no line to act along)"
+            );
+        }
+    }
+
     /// Rung E.2 with rung E.1's guard: a spring pulling across a rough slide
     /// presses it, so the friction's bound mu |`f_perp`| has the spring's pull
     /// across the axis in it and its slip row's column on the slide's rate
