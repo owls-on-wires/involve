@@ -5358,7 +5358,7 @@ window.__involve = {
   pickAt: (x: number, y: number) => {
     const r = pickAt(x, y);
     // rung J.7: and the twisted tube under it (pickTwist), which chooses its cord
-    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, twist: r.twist?.twist ?? null, runner: r.runner?.runner ?? null, coupling: r.coupling?.coupling ?? null, pin: r.loopPin?.pin ?? null, screw: r.screw?.screw ?? null, joint: r.joint?.joint ?? null, jointSpring: r.jointSpring?.jointSpring ?? null, contact: r.contact?.contact ?? null, law: r.law?.law ?? null, body: r.body, chooses: r.chooses };
+    return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, twist: r.twist?.twist ?? null, runner: r.runner?.runner ?? null, coupling: r.coupling?.coupling ?? null, pin: r.loopPin?.pin ?? null, screw: r.screw?.screw ?? null, joint: r.joint?.joint ?? null, jointSpring: r.jointSpring?.jointSpring ?? null, contact: r.contact?.contact ?? null, law: r.law?.law ?? null, force: r.force?.force ?? null, body: r.body, chooses: r.chooses };
   },
   rulerClick: (x: number, y: number) => rulerClick(x, y),
   rulerSnap: (x: number, y: number) => rulerSnap(x, y),
