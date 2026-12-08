@@ -404,6 +404,26 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
          tendon mode refuses a law by name until the step has its rows (rung Z.3).",
     ),
     (
+        "tendons.forces[]",
+        "tendons.forces[]: magnets, dampers and bumpers",
+        "A force between a point of one body and a point of another, or of the world, given \
+         by a law of their distance L and its rate (rung AD.2, 1.20.0), along the line \
+         between them as a spring's is; `kind` says which.  A `magnet` pulls with `F0 (g0 / \
+         (g0 + g))^2`, the gap g the distance between its two points (no axis, no dipole's \
+         torque): `F0` is its pull with the points together and `g0` the gap at which the \
+         pull has fallen to a quarter, so its holding force at a seat is the law at the \
+         seat's gap; or by a `table` of [gap, force] rows read straight between rows, its \
+         first gap 0, its gaps increasing, its forces never rising and never negative and \
+         its last force 0 (the pull meets the zero beyond the table), not both.  A `damper` \
+         resists at `damping` times dL/dt, no stiffness.  A `bumper` pushes only while \
+         compressed, shorter than its free length L0, with `stiffness` (L0 - L) - `damping` \
+         dL/dt, and never pulls (a push the damping would turn into a pull is held at 0); \
+         it is laid at a `rest_length` L0 or at a `preload`, its push at the lay (L0 = L + \
+         preload / k), not both.  A field of another kind is refused by name.  A scene with \
+         one is written as version 16.  The tendon mode refuses a force law by name until \
+         the step has its law.",
+    ),
+    (
         "tendons.settings",
         "tendons.settings: the step",
         "The implicit step (backward Euler, a semi-smooth Newton) and the route checks.  Left \
@@ -419,7 +439,7 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15 (the scene crate's writer, \
+        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16 (the scene crate's writer, \
          `Scene::to_json`, writes a scene with `tendons` as 3, one with a spring as 4, one \
          that gives a spring's size or a `color` as 5, one with a node's `twist` as 6, one \
          with a `runner` or a `bears_on` as 7, one with a coupling as 8, one with a pin or a \
@@ -427,7 +447,7 @@ pub const FIELDS: &[Field] = &[
          with a law as 12, one with a joint's `pin` or `pin_radius` as 13, one with a \
          cord's `closed` or a wrap's `teeth` as 14, one with a `ball`, `cylindrical` or \
          `universal` body, a body's `point`, `axis_a` or `axis_b`, a drive's `on` or a `free` \
-         body beside `tendons` as 15; \
+         body beside `tendons` as 15, one with a force law (`tendons.forces`) as 16; \
          `involve pack` and `involve run` keep the version the file states).  Every version reads the same way; later versions only \
          added optional fields.",
     ),
@@ -1561,6 +1581,14 @@ pub const FIELDS: &[Field] = &[
          1.16.0).",
     ),
     f(
+        "tendons.forces",
+        "list of objects",
+        D("[]"),
+        &[],
+        "Force laws between two points: magnets, dampers, bumpers (below; rung AD.2, \
+         1.20.0).",
+    ),
+    f(
         "tendons.settings",
         "object",
         D("every field its default"),
@@ -2413,6 +2441,107 @@ pub const FIELDS: &[Field] = &[
         &["MU"],
         "The friction coefficient at `point`; refused without a `point`.",
     ),
+    // tendons.forces[] (rung AD.2, 1.20.0): the reader checks the form (the kind, a field of
+    // another kind, a magnet's F0 or table, F0 and g0 > 0, a damper's damping > 0, a bumper's
+    // stiffness > 0, damping >= 0, preload >= 0, rest_length > 0, not both); the sizes are rule
+    // 3's (MAGNET_FORCE, MAGNET_GAP, FORCE_TABLE_ROWS, LENGTH, STIFFNESS, SPRING_DAMPING, FORCE),
+    // and the table's order is the validator's after its bounds (AD.2's decision rule 2)
+    f(
+        "tendons.forces[].name",
+        "string",
+        R,
+        &[],
+        "Its name, unique among the force laws.",
+    ),
+    f(
+        "tendons.forces[].kind",
+        "string",
+        R,
+        &[],
+        "`\"magnet\"`, `\"damper\"` or `\"bumper\"`.",
+    ),
+    f(
+        "tendons.forces[].body_a",
+        "string",
+        R,
+        &[],
+        "The body at its first end.",
+    ),
+    f(
+        "tendons.forces[].point_a",
+        "[x, y, z] (m)",
+        R,
+        &["LENGTH"],
+        "Its first end (`body_a`'s frame).",
+    ),
+    f(
+        "tendons.forces[].body_b",
+        "string or null",
+        D("null (the world)"),
+        &[],
+        "The body at its second end; left out, the law is on the world.",
+    ),
+    f(
+        "tendons.forces[].point_b",
+        "[x, y, z] (m)",
+        R,
+        &["LENGTH"],
+        "Its second end (`body_b`'s frame, or the world's without `body_b`).",
+    ),
+    f(
+        "tendons.forces[].F0",
+        "number (N)",
+        W("on a magnet without `table`"),
+        &["MAGNET_FORCE"],
+        "A magnet's pull with its two points together, > 0: its law is F0 (g0 / (g0 + \
+         g))^2.  Not with `table`.",
+    ),
+    f(
+        "tendons.forces[].g0",
+        "number (m)",
+        W("beside `F0`"),
+        &["MAGNET_GAP"],
+        "A magnet's gap scale, > 0: the gap at which its pull is F0 / 4.  Refused beside \
+         `table`.",
+    ),
+    f(
+        "tendons.forces[].table",
+        "[[gap, force], ...] (m, N)",
+        W("on a magnet without `F0`"),
+        &["FORCE_TABLE_ROWS", "LENGTH", "MAGNET_FORCE"],
+        "A magnet's pull against its gap, read straight between rows and 0 past the last: \
+         the first gap 0, the gaps strictly increasing, the forces never rising and never \
+         negative, the last force 0.  Not with `F0`.",
+    ),
+    f(
+        "tendons.forces[].damping",
+        "number (N s/m)",
+        D("0 on a bumper; required on a damper"),
+        &["SPRING_DAMPING"],
+        "A damper's coefficient, > 0; a bumper's, >= 0.",
+    ),
+    f(
+        "tendons.forces[].stiffness",
+        "number (N/m)",
+        W("on a bumper"),
+        &["STIFFNESS"],
+        "A bumper's stiffness k, > 0.",
+    ),
+    f(
+        "tendons.forces[].rest_length",
+        "number (m)",
+        D("from the lay and `preload`"),
+        &["LENGTH"],
+        "A bumper's free length L0, > 0: it pushes while shorter.  Not with `preload`.",
+    ),
+    f(
+        "tendons.forces[].preload",
+        "number (N)",
+        D("0 (laid just touching)"),
+        &["FORCE"],
+        "A bumper's push at the lay, >= 0: its free length is the lay's length plus preload \
+         / k.  Not with `rest_length`.",
+    ),
     // tendons.settings
     f(
         "tendons.settings.step",
@@ -2544,7 +2673,8 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
          reader takes versions {} of the format, and the scene crate's writer \
-         (`Scene::to_json`) writes version {} (a scene with a joint of more than one \
+         (`Scene::to_json`) writes version {} (a scene with a force law), {} (a scene with a \
+         joint of more than one \
          coordinate: a `ball`, a `cylindrical` joint, a `universal` or the tendon mode's `free` \
          body), {} (a scene with a cord's `closed` or a wrap's `teeth`), {} (a scene with a joint's `pin` or `pin_radius`), {} (a scene with a law), {} (a scene with a contact), {} (a scene with a \
          screw or a joint spring), {} (a scene with a pin or a slot), {} (a scene with a coupling), {} (a scene with a \
@@ -2556,6 +2686,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "),
+        crate::FORCE_SCENE_VERSION,
         crate::BALL_SCENE_VERSION,
         crate::BELT_SCENE_VERSION,
         crate::PIN_SCENE_VERSION,
@@ -2994,6 +3125,29 @@ mod tests {
         cables.push(loads(BELT).unwrap());
     }
 
+    /// The force laws of rung AD.2 (1.20.0), spliced into the fixture's
+    /// `tendons` as [`LAWS`] is (its file is outside the rung's paths): a
+    /// magnet by its closed form and one by a table, a damper, a bumper at a
+    /// rest length (to the world) and one at a preload, so every field is
+    /// in one.  The bumper at a rest length comes before the damper, so the
+    /// first entry giving `damping` is one where it may be left out; the
+    /// table's last row's last number is its force, which a probe takes
+    /// past `MAGNET_FORCE` before the order rule that it is 0 (the order is
+    /// the validator's, after the bounds).
+    const FORCES: &str = r#"[
+        {"name": "catch", "kind": "magnet", "body_a": "Pinion", "point_a": [0, 0, 0],
+         "body_b": "Slider", "point_b": [0.001, 0, 0], "F0": 12.5, "g0": 0.004},
+        {"name": "latch", "kind": "magnet", "body_a": "Pinion", "point_a": [0, 0, 0],
+         "body_b": "Slider", "point_b": [0, 0.001, 0],
+         "table": [[0, 8], [0.001, 4], [0.003, 1], [0.006, 0]]},
+        {"name": "pad", "kind": "bumper", "body_a": "Slider", "point_a": [0, 0, 0],
+         "point_b": [0, 0, -0.011], "stiffness": 1000, "damping": 20, "rest_length": 0.01},
+        {"name": "air", "kind": "damper", "body_a": "Slider", "point_a": [0, 0, 0],
+         "body_b": "Pinion", "point_b": [0, 0, 1], "damping": 0.5},
+        {"name": "stop", "kind": "bumper", "body_a": "Slider", "point_a": [0, 0, 0],
+         "point_b": [0, 0, 0.02], "stiffness": 500, "preload": 0.5}
+    ]"#;
+
     /// The fixture that holds every field at least once
     /// (`tests/format/every_field.json`, with [`SPRINGS`] in its `tendons`,
     /// rung F.3's colours on its first body and first tendon cable, and
@@ -3056,6 +3210,11 @@ mod tests {
             "the fixture holds laws: LAWS has moved into it, remove it here"
         );
         t.push(("laws".into(), loads(LAWS).unwrap()));
+        assert!(
+            !t.iter().any(|(k, _)| k == "forces"),
+            "the fixture holds force laws: FORCES has moved into it, remove it here"
+        );
+        t.push(("forces".into(), loads(FORCES).unwrap()));
         let first = |v: &mut Json| -> Vec<(String, Json)> {
             let Json::Array(a) = v else { panic!("a list") };
             let Json::Object(kv) = &a[0] else {
@@ -3815,13 +3974,14 @@ mod tests {
             words.contains(&format!("A scene with one is written as version {version}")),
             "{words}"
         );
+        // rung AD.2: the force law's version comes first since, the joint's after it
         assert!(page.contains(&format!(
-            "writes version {version} (a scene with a joint of more than one coordinate"
+            "{version} (a scene with a joint of more than one coordinate"
         )));
         let f = FIELDS.iter().find(|x| x.path == "involve_scene").unwrap();
         assert!(
             f.doc.contains(&format!(
-                "a drive's `on` or a `free` body beside `tendons` as {version};"
+                "a drive's `on` or a `free` body beside `tendons` as {version},"
             )),
             "{}",
             f.doc
@@ -3849,6 +4009,106 @@ mod tests {
         }
     }
 
+    /// The page shows the force laws (rung AD.2, 1.20.0): their section
+    /// after the laws', each of its thirteen fields in it with its bounds,
+    /// the tendons section's `forces` row, each kind's word, the version a
+    /// scene with one is written as (in the section's words, at the head of
+    /// the writer's sentence and in the version field's) and the rule that
+    /// names its bounds.
+    #[test]
+    fn the_page_shows_the_force_laws_and_their_version() {
+        let page = reference(25.8);
+        let version = crate::FORCE_SCENE_VERSION;
+        let fields: Vec<&str> = FIELDS
+            .iter()
+            .map(|x| x.path)
+            .filter(|p| section_of(p) == "tendons.forces[]")
+            .map(name_of)
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                "name",
+                "kind",
+                "body_a",
+                "point_a",
+                "body_b",
+                "point_b",
+                "F0",
+                "g0",
+                "table",
+                "damping",
+                "stiffness",
+                "rest_length",
+                "preload"
+            ]
+        );
+        let at = page
+            .find("## tendons.forces[]: magnets, dampers and bumpers")
+            .expect("the force laws' section");
+        assert!(
+            page[..at].contains("## tendons.laws[]: laws between two joints"),
+            "after the laws"
+        );
+        let end = page[at + 1..]
+            .find("\n## ")
+            .map_or(page.len(), |e| at + 1 + e);
+        for k in &fields {
+            assert!(page[at..end].contains(&format!("| `{k}` |")), "{k}");
+        }
+        assert!(page[at..end].contains(
+            "| `table` | [[gap, force], ...] (m, N) | required on a magnet without `F0`; else \
+             null | FORCE_TABLE_ROWS:"
+        ));
+        assert!(page.contains("| `forces` | list of objects | [] |"));
+        let (_, _, words) = SECTIONS
+            .iter()
+            .find(|(p, _, _)| *p == "tendons.forces[]")
+            .unwrap();
+        assert!(
+            words.contains(&format!(
+                "A scene with one is written as version {version}."
+            )),
+            "{words}"
+        );
+        let kind = FIELDS
+            .iter()
+            .find(|x| x.path == "tendons.forces[].kind")
+            .unwrap();
+        for w in crate::tendons::FORCE_KINDS {
+            assert!(words.contains(&format!("`{w}`")), "{w}: {words}");
+            assert!(
+                kind.doc.contains(&format!("`\"{w}\"`")),
+                "{w}: {}",
+                kind.doc
+            );
+        }
+        assert!(page.contains(&format!(
+            "writes version {version} (a scene with a force law), {} (a scene with a joint",
+            crate::BALL_SCENE_VERSION
+        )));
+        let f = FIELDS.iter().find(|x| x.path == "involve_scene").unwrap();
+        assert!(
+            f.doc
+                .contains(&format!("a force law (`tendons.forces`) as {version};")),
+            "{}",
+            f.doc
+        );
+        let rule = crate::validate::RULES
+            .iter()
+            .find(|r| r.starts_with("a force law's `kind`"))
+            .unwrap();
+        for bound in [
+            "MAGNET_FORCE",
+            "MAGNET_GAP",
+            "FORCE_TABLE_ROWS",
+            "STIFFNESS",
+            "SPRING_DAMPING",
+        ] {
+            assert!(rule.contains(bound), "{bound}: {rule}");
+        }
+    }
+
     /// The versions in words (rung E.3): the rule's line and the version
     /// field's text say what [`crate::READ_VERSIONS`] holds, so a version
     /// added to the list fails here until the words follow it.
@@ -3864,7 +4124,7 @@ mod tests {
             format!(
                 "{} or {}",
                 all[..all.len() - 1].join(", "),
-                crate::BALL_SCENE_VERSION
+                crate::FORCE_SCENE_VERSION
             )
         );
         assert!(

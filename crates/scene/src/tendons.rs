@@ -120,8 +120,110 @@ pub struct Tendons {
     /// The laws between two joint coordinates (rung Z.2, 1.16.0, the owner's
     /// ruling 6 (a)): none when the section has no `laws`.
     pub laws: Vec<TendonLaw>,
+    /// The force laws between two points (rung AD.2, 1.20.0, the owner's
+    /// ruling 1 (a): a list of its own, each entry a `kind`): none when the
+    /// section has no `forces`.
+    pub forces: Vec<TendonForce>,
     /// The step and its tolerances.
     pub settings: TendonSettings,
+}
+
+/// The kinds of a force law (rung AD.2, 1.20.0), in the order the format
+/// page gives them: a magnet's pull, a damper's resistance, a bumper's push.
+pub const FORCE_KINDS: [&str; 3] = ["magnet", "damper", "bumper"];
+
+/// A force law between a point of `body_a` and a point of `body_b`, or of
+/// the world when there is no `body_b` (rung AD.2, 1.20.0; goal-v1.20.0's
+/// item 2, the owner's rulings 1 (a) to 4 (a) and 7 (a)).  Each acts along
+/// the line between its two points, as a spring does, with its own law of
+/// that line's length L and its rate: AD.0's derivation, section 3.  The
+/// tendon mode refuses a scene with one by name until the step has its law
+/// (`involve_tendon`'s model).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TendonForce {
+    /// Its name, unique among the force laws.
+    pub name: String,
+    /// The body at its first end.
+    pub body_a: String,
+    /// Its first end, in `body_a`'s frame (m).
+    pub point_a: [f64; 3],
+    /// The body at its second end; `None`: the world.
+    pub body_b: Option<String>,
+    /// Its second end, in `body_b`'s frame, or the world's without one (m).
+    pub point_b: [f64; 3],
+    /// Its law.
+    pub law: ForceLaw,
+}
+
+/// A force law's law, by its `kind` ([`FORCE_KINDS`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ForceLaw {
+    /// A magnet's pull, a function of the gap g = L between the two points
+    /// (the owner's ruling 4 (a): no axis, no dipole's torque).
+    Magnet(MagnetLaw),
+    /// A dashpot (the owner's ruling 3 (a): a kind of its own, no stiffness):
+    /// `P = c dL/dt`, its coefficient c (N s/m) > 0.
+    Damper {
+        /// Its coefficient c (N s/m), > 0.
+        damping: f64,
+    },
+    /// A one-sided spring with a damper: while compressed (L < L0) it pushes
+    /// with `k (L0 - L) - c dL/dt`, never pulling (the owner's ruling 7 (a):
+    /// a push that would turn into a pull is held at 0), and while open it
+    /// does nothing.
+    Bumper {
+        /// Its stiffness k (N/m), > 0.
+        stiffness: f64,
+        /// Its damper's coefficient c (N s/m), >= 0 (default 0).
+        damping: f64,
+        /// How its free length is given.
+        lay: BumperLay,
+    },
+}
+
+impl ForceLaw {
+    /// Its kind's word, one of [`FORCE_KINDS`].
+    #[must_use]
+    pub fn kind(&self) -> &'static str {
+        match self {
+            ForceLaw::Magnet(_) => FORCE_KINDS[0],
+            ForceLaw::Damper { .. } => FORCE_KINDS[1],
+            ForceLaw::Bumper { .. } => FORCE_KINDS[2],
+        }
+    }
+}
+
+/// A magnet's pull against its gap g (the owner's ruling 2 (a): the
+/// closed form, or a table whose last force is 0).
+#[derive(Clone, Debug, PartialEq)]
+pub enum MagnetLaw {
+    /// `F(g) = F0 (g0 / (g0 + g))^2`: `F0` (N) the pull with the two points
+    /// together (g = 0), `g0` (m) the gap at which it has fallen to a
+    /// quarter (AD.0's reading R1); its potential `F0 g0 g / (g0 + g)`.
+    Closed {
+        /// The pull at no gap, F(0) (N), > 0.
+        f0: f64,
+        /// The gap scale (m): F(g0) = F0 / 4.
+        g0: f64,
+    },
+    /// Rows (gap, force), read straight between rows and 0 past the last:
+    /// the first gap 0, the gaps strictly increasing, the forces never
+    /// rising and never negative, the last force 0 (so the pull meets the
+    /// zero beyond the table and its potential is smooth to its first
+    /// derivative: AD.0's derivation, section 3.1).
+    Table(Vec<[f64; 2]>),
+}
+
+/// How a bumper's free length L0 is given: its push at the lay, or the
+/// length itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BumperLay {
+    /// Its push at the lay (N), >= 0 (the default 0: laid just touching):
+    /// L0 = L at the lay + preload / k, the spring's `preload` with the
+    /// sign of a push (a bumper never pulls, so a negative one is refused).
+    Preload(f64),
+    /// Its free length L0 (m), > 0.
+    RestLength(f64),
 }
 
 /// A coupling (rung U.2, 1.12.0): a ratio between two bodies' joint
@@ -2857,6 +2959,276 @@ fn laws(o: &Obj, all: &[Body], drives: &[Drive]) -> Result<Vec<TendonLaw>, Scene
     Ok(laws)
 }
 
+/// Each kind's own fields (rung AD.2, 1.20.0), in [`FORCE_KINDS`]' order:
+/// a field of one kind given on another is refused by name, as a joint
+/// spring refuses a point spring's ([`NOT_ON_A_JOINT`]).  `damping` is the
+/// damper's and the bumper's both.
+const FORCE_FIELDS: [(&str, &[&str]); 3] = [
+    ("magnet", &["F0", "g0", "table"]),
+    ("damper", &["damping"]),
+    (
+        "bumper",
+        &["stiffness", "damping", "rest_length", "preload"],
+    ),
+];
+
+/// A `tendons.forces[]` entry (rung AD.2, 1.20.0): `name`, `kind` (one of
+/// [`FORCE_KINDS`]), the two points (`body_a`, `point_a`, `body_b` or the
+/// world, `point_b`, as a spring's) and its kind's fields, each refused by
+/// name: a field the section does not have, an unknown kind, a field of
+/// another kind ([`FORCE_FIELDS`]); a magnet given by both `F0` and `table`
+/// or by neither, `g0` missing beside `F0` or given beside `table`, `F0` or
+/// `g0` not above 0, a table row that is not two numbers; a damper without
+/// `damping` or with one not above 0; a bumper's `stiffness` not above 0,
+/// its `damping` below 0, both `preload` and `rest_length`, a `rest_length`
+/// not above 0 or a `preload` below 0 (a push: the bumper never pulls, the
+/// owner's ruling 7 (a)).  The table's bounds and its order (the first gap
+/// 0, the gaps increasing, the forces never rising, the last 0) are the
+/// validator's, after the bounds (`validate`, rule 3 then its own rule):
+/// AD.2's notes, decision rule 2.
+#[expect(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "a negated comparison fails NaN too"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one refusal a rule, read down in the order the format page states them"
+)]
+fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneError> {
+    let o = Obj::of(
+        v,
+        path,
+        "a force law {name, kind, body_a, point_a, body_b, point_b, ...}",
+    )?;
+    listed(&o, "tendons.forces[]", "force law")?;
+    let name = o.string("name")?;
+    let kinds = || {
+        format!(
+            "a force law's kind, {:?}, {:?} or {:?}",
+            FORCE_KINDS[0], FORCE_KINDS[1], FORCE_KINDS[2]
+        )
+    };
+    let kind = match o.get("kind") {
+        None => return Err(SceneError::missing(&o.at("kind"), kinds())),
+        Some(Json::Str(k)) if FORCE_KINDS.contains(&k.as_str()) => k.as_str(),
+        Some(x) => return Err(SceneError::value(&o.at("kind"), x, kinds())),
+    };
+    // a field of another kind (the pass line's "a field of another kind")
+    let own = FORCE_FIELDS
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map_or(&[][..], |(_, f)| *f);
+    for (_, fields) in FORCE_FIELDS {
+        for key in fields.iter().filter(|k| !own.contains(k)) {
+            if let Some(x) = o.get(key) {
+                // every kind whose field it is (`damping` is the damper's and the bumper's)
+                let whose: Vec<String> = FORCE_FIELDS
+                    .iter()
+                    .filter(|(_, f)| f.contains(key))
+                    .map(|(k, _)| format!("a {k}'s"))
+                    .collect();
+                return Err(SceneError::new(
+                    &o.at(key),
+                    format!("{}, on a {kind}", x.brief()),
+                    format!(
+                        "no {key} on a {kind}: it is {} field (a {kind}'s are {})",
+                        whose.join(" and "),
+                        own.join(", ")
+                    ),
+                ));
+            }
+        }
+    }
+    let known = |key: &str, x: Option<&Json>| match x {
+        Some(Json::Str(b)) if bodies.contains(&b.as_str()) => Ok(b.clone()),
+        Some(x) => Err(SceneError::value(
+            &o.at(key),
+            x,
+            "the name of a body of the scene",
+        )),
+        None => Err(SceneError::missing(
+            &o.at(key),
+            "the name of a body of the scene",
+        )),
+    };
+    let body_a = known("body_a", o.get("body_a"))?;
+    let body_b = match o.get("body_b") {
+        None | Some(Json::Null) => None,
+        x => Some(known("body_b", x)?),
+    };
+    let point_a = o.vec3("point_a")?;
+    let point_b = o.vec3("point_b")?;
+    let law = match kind {
+        "magnet" => {
+            let f0 = o.f64_strict("F0")?;
+            let table = o.strict("table")?;
+            match (f0, table) {
+                (Some(_), Some(_)) => {
+                    return Err(SceneError::new(
+                        &o.at("table"),
+                        "both F0 and table",
+                        "a magnet given either by F0 and g0 or by a table, not both",
+                    ));
+                }
+                (None, None) => {
+                    return Err(SceneError::missing(
+                        &o.at("F0"),
+                        "a magnet's pull: F0 and g0 (F0 (g0 / (g0 + g))^2), or a table of \
+                         [gap, force] rows",
+                    ));
+                }
+                (Some(f0), None) => {
+                    if !(f0 > 0.0) {
+                        return Err(SceneError::new(
+                            &o.at("F0"),
+                            f0.to_string(),
+                            "a magnet's pull at no gap > 0 (N)",
+                        ));
+                    }
+                    let Some(g0) = o.f64_strict("g0")? else {
+                        return Err(SceneError::missing(
+                            &o.at("g0"),
+                            "the gap at which the pull falls to a quarter of F0, > 0 (m)",
+                        ));
+                    };
+                    if !(g0 > 0.0) {
+                        return Err(SceneError::new(
+                            &o.at("g0"),
+                            g0.to_string(),
+                            "a gap scale > 0 (m)",
+                        ));
+                    }
+                    ForceLaw::Magnet(MagnetLaw::Closed { f0, g0 })
+                }
+                (None, Some(t)) => {
+                    if let Some(x) = o.get("g0") {
+                        return Err(SceneError::new(
+                            &o.at("g0"),
+                            format!("{}, beside a table", x.brief()),
+                            "no g0 beside a table: g0 is the closed form's, with F0",
+                        ));
+                    }
+                    let Json::Array(rows) = t else {
+                        return Err(SceneError::value(
+                            &o.at("table"),
+                            t,
+                            "a list of rows [gap, force]",
+                        ));
+                    };
+                    let mut out = Vec::with_capacity(rows.len());
+                    for (i, r) in rows.iter().enumerate() {
+                        let x = nums(
+                            r,
+                            &o.at("table").item(i, None),
+                            Some(2),
+                            "a row [gap, force]: two numbers",
+                        )?;
+                        out.push([x[0], x[1]]);
+                    }
+                    ForceLaw::Magnet(MagnetLaw::Table(out))
+                }
+            }
+        }
+        "damper" => {
+            let Some(damping) = o.f64_strict("damping")? else {
+                return Err(SceneError::missing(
+                    &o.at("damping"),
+                    "a damper's coefficient > 0 (N s/m)",
+                ));
+            };
+            if !(damping > 0.0) {
+                return Err(SceneError::new(
+                    &o.at("damping"),
+                    damping.to_string(),
+                    "a damping coefficient > 0 (N s/m): a damper of none resists nothing",
+                ));
+            }
+            ForceLaw::Damper { damping }
+        }
+        _ => {
+            let Some(stiffness) = o.f64_strict("stiffness")? else {
+                return Err(SceneError::missing(
+                    &o.at("stiffness"),
+                    "a bumper's stiffness > 0 (N/m)",
+                ));
+            };
+            if !(stiffness > 0.0) {
+                return Err(SceneError::new(
+                    &o.at("stiffness"),
+                    stiffness.to_string(),
+                    "a stiffness > 0 (N/m)",
+                ));
+            }
+            let damping = o.f64_strict("damping")?.unwrap_or(0.0);
+            if !(damping >= 0.0) {
+                return Err(SceneError::new(
+                    &o.at("damping"),
+                    damping.to_string(),
+                    "a damping coefficient >= 0 (N s/m)",
+                ));
+            }
+            let lay = match (o.f64_strict("preload")?, o.f64_strict("rest_length")?) {
+                (Some(_), Some(_)) => {
+                    return Err(SceneError::new(
+                        &o.at("rest_length"),
+                        "both preload and rest_length",
+                        "laid either at a preload or at a rest length, not both",
+                    ));
+                }
+                (_, Some(l)) if !(l > 0.0) => {
+                    return Err(SceneError::new(
+                        &o.at("rest_length"),
+                        l.to_string(),
+                        "a rest length > 0 (m)",
+                    ));
+                }
+                (_, Some(l)) => BumperLay::RestLength(l),
+                (Some(p), None) if !(p >= 0.0) => {
+                    return Err(SceneError::new(
+                        &o.at("preload"),
+                        p.to_string(),
+                        "a bumper's push at the lay >= 0 (N): a bumper never pulls",
+                    ));
+                }
+                (p, None) => BumperLay::Preload(p.unwrap_or(0.0)),
+            };
+            ForceLaw::Bumper {
+                stiffness,
+                damping,
+                lay,
+            }
+        }
+    };
+    Ok(TendonForce {
+        name,
+        body_a,
+        point_a,
+        body_b,
+        point_b,
+        law,
+    })
+}
+
+/// The force laws (rung AD.2, 1.20.0): each read ([`force`]) and its name
+/// one of its own.
+fn forces(o: &Obj, bodies: &[&str]) -> Result<Vec<TendonForce>, SceneError> {
+    let out: Vec<TendonForce> = o
+        .list("forces", "force laws")?
+        .into_iter()
+        .map(|(p, x)| force(x, p, bodies))
+        .collect::<Result<_, _>>()?;
+    for (i, x) in out.iter().enumerate() {
+        if out[..i].iter().any(|y| y.name == x.name) {
+            return Err(SceneError::new(
+                &o.at("forces").item(i, Some(&x.name)).key("name"),
+                format!("{:?}, a second time", x.name),
+                "a name unique among the force laws",
+            ));
+        }
+    }
+    Ok(out)
+}
+
 /// An optional number of a spring that must be > 0 (its travel's ends,
 /// rung E.3; its sizes, rung F.3): absent `None`, null refused
 /// ([`Obj::strict`]), not > 0 (NaN included) refused saying `what`.
@@ -2888,6 +3260,11 @@ fn color_strict(o: &Obj) -> Result<Option<String>, SceneError> {
 ///
 /// A field missing, of the wrong type or out of range, or a body name the scene does not have; the
 /// error names its path.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the section's lists read in the order the format page states them (rung AD.2's \
+              force laws took it one line past the lint's 100)"
+)]
 pub fn parse_tendons(
     v: &Json,
     path: &Path,
@@ -2899,7 +3276,7 @@ pub fn parse_tendons(
     let o = Obj::of(
         v,
         path.clone(),
-        "the tendons section {cables, joints, springs, couplings, pins, slots, laws, settings}",
+        "the tendons section {cables, joints, springs, couplings, pins, slots, laws, forces, settings}",
     )?;
     listed(&o, "tendons", "tendons section")?;
     if !o.get("cables").is_some_and(Json::truthy) {
@@ -2997,6 +3374,7 @@ pub fn parse_tendons(
         slots,
         // the laws (rung Z.2, 1.16.0), read after the settings
         laws: laws(&o, all, drives)?,
+        forces: forces(&o, bodies)?,
         settings,
     })
 }

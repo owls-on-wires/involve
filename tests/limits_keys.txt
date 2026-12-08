@@ -258,3 +258,6 @@ scene_bounds.LAW_ROWS
 solver.pin_lag_gain
 design.pin_load_share
 solver.belt_parallel
+scene_bounds.MAGNET_FORCE
+scene_bounds.MAGNET_GAP
+scene_bounds.FORCE_TABLE_ROWS

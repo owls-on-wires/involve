@@ -272,8 +272,9 @@ fn malformed_documents() {
     // made 8 the coupling's, 9 until rung W.2 made 9 the loop's, 10 until rung X.2 made 10 the
     // screw's, 11 until rung Y.2 made 11 the contact's, 12 until rung Z.2 made 12 the law's, 13
     // until rung AA.2 made 13 the joint pin's, 14 until rung AB.2 made 14 the belt's, 15 until rung
-    // AC.2 made 15 the joint of more than one coordinate's)
-    let past = involve_scene::BALL_SCENE_VERSION + 1;
+    // AC.2 made 15 the joint of more than one coordinate's, 16 until rung AD.2 made 16 the force
+    // law's)
+    let past = involve_scene::FORCE_SCENE_VERSION + 1;
     std::fs::write(&p, format!("{{\"involve_scene\": {past}}}")).unwrap();
     let e = Scene::load(&p).unwrap_err();
     assert_eq!(e.file.as_deref(), Some(p.display().to_string().as_str()));
@@ -768,7 +769,7 @@ fn misspelled_tendon_fields_are_refused_by_name() {
         |d| *at(d, &["tendons", "cable"]) = j("[]"),
         "tendons.cable",
         "one of tendons section's fields: cables, joints, springs, couplings, pins, slots, \
-         laws, settings",
+         laws, forces, settings",
     );
 }
 
@@ -1012,17 +1013,18 @@ fn pinned(s: &Scene) -> bool {
 }
 
 /// The skips of the rungs after X.2 (Y.2's contacts, Z.2's laws, AA.2's
-/// pins, AB.2's belts, AC.2's joints of more than one coordinate), each
+/// pins, AB.2's belts, AC.2's joints of more than one coordinate, AD.2's
+/// force laws), each
 /// written as its own version and held by its own walk.
 fn newer_skipped(s: &Scene, p: &std::path::Path) -> bool {
     since_pin_skipped(s, p) || lawed_skipped(s, p) || contacted_skipped(s, p)
 }
 
 /// The skips of rung AA.2 and after (AA.2's pins, AB.2's belts, AC.2's
-/// joints of more than one coordinate) in the walks of the rungs before
-/// them, each written as its own version.
+/// joints of more than one coordinate, AD.2's force laws) in the walks of
+/// the rungs before them, each written as its own version.
 fn since_pin_skipped(s: &Scene, p: &std::path::Path) -> bool {
-    jointed_skipped(s, p) || belted_skipped(s, p) || pinned_skipped(s, p)
+    forced_skipped(s, p) || jointed_skipped(s, p) || belted_skipped(s, p) || pinned_skipped(s, p)
 }
 
 /// A scene with a joint of more than one coordinate (rung AC.2's kinds and
@@ -1055,6 +1057,35 @@ fn jointed_skipped(s: &Scene, p: &std::path::Path) -> bool {
         j(&s.to_json()).get("involve_scene"),
         Some(&Json::Int(involve_scene::BALL_SCENE_VERSION)),
         "{}: a scene with a joint of more than one coordinate written as its version",
+        p.display()
+    );
+    true
+}
+
+/// A scene with a force law (rung AD.2's field: its `tendons` gives
+/// `forces`, not null; an empty list raises the version as one law does;
+/// rung AD.1's three cases the first committed in its fields).
+fn forced(s: &Scene) -> bool {
+    s.doc()
+        .get("tendons")
+        .and_then(|t| t.get("forces"))
+        .is_some_and(|c| !matches!(c, Json::Null))
+}
+
+/// Rung AD.2's skip in the walks of the rungs before it, as
+/// [`jointed_skipped`] is rung AC.2's: a scene with a force law is written
+/// as the force law's version (its own walk,
+/// `forces_leave_every_scene_before_them_byte_identical`, holds the rest).
+/// Until rung AD.2 the reader refused such a scene, and each walk skipped
+/// it at its parse; this skip keeps the walks over the same scenes.
+fn forced_skipped(s: &Scene, p: &std::path::Path) -> bool {
+    if !forced(s) {
+        return false;
+    }
+    assert_eq!(
+        j(&s.to_json()).get("involve_scene"),
+        Some(&Json::Int(involve_scene::FORCE_SCENE_VERSION)),
+        "{}: a scene with a force law written as the force law's version",
         p.display()
     );
     true
@@ -1538,7 +1569,7 @@ fn a_size_or_a_colour_raises_the_version_written() {
     assert!(
         READ_VERSIONS
             .iter()
-            .all(|v| *v <= involve_scene::BALL_SCENE_VERSION)
+            .all(|v| *v <= involve_scene::FORCE_SCENE_VERSION)
     );
     let version = |doc: &Json| {
         let s = read_valid(doc).unwrap();
@@ -2001,8 +2032,8 @@ fn a_twist_raises_the_version_written() {
     // (past the newest read: the coupling's since rung U.2, the loop's since rung W.2, the screw's
     // since rung X.2, the contact's since rung Y.2, the law's since rung Z.2, the joint pin's since
     // rung AA.2, the belt's since rung AB.2, the joint of more than one coordinate's since rung
-    // AC.2)
-    let past = involve_scene::BALL_SCENE_VERSION + 1;
+    // AC.2, the force law's since rung AD.2)
+    let past = involve_scene::FORCE_SCENE_VERSION + 1;
     let mut next = d.clone();
     *at(&mut next, &["involve_scene"]) = Json::Int(past);
     let err = read_valid(&next).unwrap_err().to_string();
@@ -2164,10 +2195,10 @@ fn a_runner_raises_the_version_written() {
     assert!(READ_VERSIONS.contains(&RUNNER_SCENE_VERSION));
     // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
     // rung AB.2, the joint of more than one
-    // coordinate's since rung AC.2)
+    // coordinate's since rung AC.2, the force law's since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BALL_SCENE_VERSION)
+        Some(&involve_scene::FORCE_SCENE_VERSION)
     );
     let cables = |d: &Json| d.get("tendons").and_then(|t| t.get("cables")).cloned();
     let written = |doc: &Json| {
@@ -2397,10 +2428,10 @@ fn a_coupling_raises_the_version_written() {
     // screw's after that)
     // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
     // rung AB.2, the joint of more than one
-    // coordinate's since rung AC.2)
+    // coordinate's since rung AC.2, the force law's since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BALL_SCENE_VERSION)
+        Some(&involve_scene::FORCE_SCENE_VERSION)
     );
     let couplings = |d: &Json| d.get("tendons").and_then(|t| t.get("couplings")).cloned();
     let written = |doc: &Json| {
@@ -2675,10 +2706,10 @@ fn a_loop_raises_the_version_written() {
     assert!(READ_VERSIONS.contains(&(LOOP_SCENE_VERSION + 1)));
     // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
     // rung AB.2, the joint of more than one
-    // coordinate's since rung AC.2)
+    // coordinate's since rung AC.2, the force law's since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BALL_SCENE_VERSION)
+        Some(&involve_scene::FORCE_SCENE_VERSION)
     );
     let loops = |d: &Json| {
         let t = d.get("tendons");
@@ -2997,10 +3028,10 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
     assert!(READ_VERSIONS.contains(&SCREW_SCENE_VERSION));
     // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
     // rung AB.2, the joint of more than one
-    // coordinate's since rung AC.2)
+    // coordinate's since rung AC.2, the force law's since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BALL_SCENE_VERSION)
+        Some(&involve_scene::FORCE_SCENE_VERSION)
     );
     let parts = |d: &Json| {
         (
@@ -3285,10 +3316,10 @@ fn a_contact_raises_the_version_written() {
     assert_eq!(CONTACT_SCENE_VERSION, SCREW_SCENE_VERSION + 1);
     // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
     // rung AB.2, the joint of more than one
-    // coordinate's since rung AC.2)
+    // coordinate's since rung AC.2, the force law's since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BALL_SCENE_VERSION)
+        Some(&involve_scene::FORCE_SCENE_VERSION)
     );
     let contacts = |d: &Json| d.get("scenario").and_then(|x| x.get("contacts")).cloned();
     let written = |doc: &Json, name: &str| {
@@ -3565,10 +3596,10 @@ fn a_law_raises_the_version_written() {
     use involve_scene::{CONTACT_SCENE_VERSION, LAW_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(LAW_SCENE_VERSION, CONTACT_SCENE_VERSION + 1);
     // (the newest read the joint pin's since rung AA.2, the belt's since rung AB.2, the joint of more than one
-    // coordinate's since rung AC.2)
+    // coordinate's since rung AC.2, the force law's since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BALL_SCENE_VERSION)
+        Some(&involve_scene::FORCE_SCENE_VERSION)
     );
     let laws = |d: &Json| d.get("tendons").and_then(|x| x.get("laws")).cloned();
     let written = |doc: &Json, name: &str| {
@@ -3868,10 +3899,10 @@ fn a_joint_pin_raises_the_version_written() {
     use involve_scene::{LAW_SCENE_VERSION, PIN_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(PIN_SCENE_VERSION, LAW_SCENE_VERSION + 1);
     // (the newest read the belt's since rung AB.2, the joint of more than one coordinate's since
-    // rung AC.2)
+    // rung AC.2, the force law's since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BALL_SCENE_VERSION)
+        Some(&involve_scene::FORCE_SCENE_VERSION)
     );
     let joints = |d: &Json| d.get("tendons").and_then(|x| x.get("joints")).cloned();
     let written = |doc: &Json, name: &str| {
@@ -4017,7 +4048,7 @@ fn pins_leave_every_scene_before_them_byte_identical() {
             continue;
         };
         // rung AB.2's belts, written as the belt's version and held by their own walk
-        if jointed_skipped(&s, &p) || belted_skipped(&s, &p) {
+        if forced_skipped(&s, &p) || jointed_skipped(&s, &p) || belted_skipped(&s, &p) {
             continue;
         }
         let written = s.to_json();
@@ -4182,10 +4213,11 @@ fn belted_examples() -> Vec<String> {
 fn a_belt_raises_the_version_written() {
     use involve_scene::{BELT_SCENE_VERSION, PIN_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(BELT_SCENE_VERSION, PIN_SCENE_VERSION + 1);
-    // (the newest read the joint of more than one coordinate's since rung AC.2)
+    // (the newest read the joint of more than one coordinate's since rung AC.2, the force law's
+    // since rung AD.2)
     assert_eq!(
         READ_VERSIONS.iter().max(),
-        Some(&involve_scene::BALL_SCENE_VERSION)
+        Some(&involve_scene::FORCE_SCENE_VERSION)
     );
     let cables = |d: &Json| d.get("tendons").and_then(|x| x.get("cables")).cloned();
     let written = |doc: &Json, name: &str| {
@@ -4323,7 +4355,12 @@ fn a_belt_raises_the_version_written() {
 /// Rung AC.4 (1.19.0): the step has their coordinates and the three left
 /// `RED`, so none is left here again, and the walk takes them as it takes
 /// every live case.
-const RED_READ: [&str; 0] = [];
+///
+/// Rung AD.2 (1.20.0): the reader takes rung AD.1's three force-law cases
+/// (`tendons.forces[]`), which `Model::new` refuses at `tendons.forces`
+/// until the step has their laws; each leaves this list in the commit that
+/// takes it off `RED`.
+const RED_READ: [&str; 3] = ["bumper_settle", "damper_terminal", "magnet_latch"];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by
@@ -4394,7 +4431,8 @@ fn belts_leave_every_scene_before_them_byte_identical() {
         // rung AC.2: a scene with a joint of more than one coordinate is written as its version,
         // held by its own walk (the reader refused each until then, and this walk skipped it at
         // its parse)
-        if jointed_skipped(&s, &p) {
+        // rung AD.2: and a scene with a force law
+        if forced_skipped(&s, &p) || jointed_skipped(&s, &p) {
             continue;
         }
         let written = s.to_json();
@@ -4520,12 +4558,19 @@ fn jointed_examples() -> Vec<String> {
 /// `BALL_SCENE_VERSION`, the one after `BELT_SCENE_VERSION`, whatever
 /// version it states, and reads back as itself, its bodies and drives as
 /// written key for key and typed as written; the particle solver's free body,
-/// in a scene without `tendons`, is written as it was.
+/// in a scene without `tendons`, is written as it was.  (The newest version
+/// read is the force law's since rung AD.2.)
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the joint's cases read down, kind by kind (rung AD.2's newest version took it one \
+              line past the lint's 100)"
+)]
 fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
     use involve_scene::{BALL_SCENE_VERSION, BELT_SCENE_VERSION, Kind, READ_VERSIONS};
     assert_eq!(BALL_SCENE_VERSION, BELT_SCENE_VERSION + 1);
-    assert_eq!(READ_VERSIONS.iter().max(), Some(&BALL_SCENE_VERSION));
+    let newest = involve_scene::FORCE_SCENE_VERSION;
+    assert_eq!(READ_VERSIONS.iter().max(), Some(&newest));
     let written = |doc: &Json, name: &str| {
         let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
         let w = s.to_json();
@@ -4672,6 +4717,11 @@ fn joints_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
+        // rung AD.2: a scene with a force law is written as its version, held by its own walk (the
+        // reader refused each until then, and this walk skipped it at its parse)
+        if forced_skipped(&s, &p) {
+            continue;
+        }
         let written = s.to_json();
         if jointed(&s) {
             assert_eq!(
@@ -4724,6 +4774,218 @@ fn joints_leave_every_scene_before_them_byte_identical() {
         with, want,
         "the scenes with a joint of more than one coordinate"
     );
+    assert!(
+        own >= 58 && n > own,
+        "{n} scenes, {own} in the written form"
+    );
+}
+
+/// The version 1.19.0 wrote a scene as: the joint's with a joint of more
+/// than one coordinate, else [`version_before_joints`] (rung AD.2: the
+/// chain `joints_leave_every_scene_before_them_byte_identical` ends in,
+/// with the joint's at its head).
+fn version_before_forces(s: &Scene) -> i64 {
+    if jointed(s) {
+        involve_scene::BALL_SCENE_VERSION
+    } else {
+        version_before_joints(s)
+    }
+}
+
+/// The ladder folders whose `scene.json` has a force law (rung AD.2's
+/// field), read from the folders, not typed: the ones that read.
+fn force_cases() -> Vec<String> {
+    let root = involve_testkit::repo_root().join("tests/ladders");
+    let mut out: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            Scene::load(e.path().join("scene.json"))
+                .ok()
+                .is_some_and(|s| forced(&s))
+        })
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .collect();
+    out.sort();
+    out
+}
+
+/// Rung AD.2 raised the version with its field, as rungs E.3 to AC.2 did:
+/// a scene with a force law (rung AD.1's three cases, which state 3) is
+/// written as `FORCE_SCENE_VERSION`, the one after `BALL_SCENE_VERSION`,
+/// whatever version it states, and reads back as itself, its force laws as
+/// written key for key and typed as written; an empty `forces` raises it
+/// too (1.19.0's reader refuses the key itself), and `forces: null` is no
+/// force law, written as before.
+#[test]
+fn a_force_law_raises_the_version_written() {
+    use involve_scene::tendons::{BumperLay, ForceLaw, MagnetLaw};
+    use involve_scene::{BALL_SCENE_VERSION, FORCE_SCENE_VERSION, READ_VERSIONS};
+    assert_eq!(FORCE_SCENE_VERSION, BALL_SCENE_VERSION + 1);
+    assert_eq!(READ_VERSIONS.iter().max(), Some(&FORCE_SCENE_VERSION));
+    let written = |doc: &Json, name: &str| {
+        let s = read_valid(doc).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let w = s.to_json();
+        let again = Scene::parse(&w, None).unwrap();
+        assert_eq!(again.to_json(), w, "{name}: a fixed point");
+        assert_eq!(again.tendons, s.tendons, "{name}");
+        match j(&w).get("involve_scene") {
+            Some(Json::Int(v)) => *v,
+            x => panic!("{x:?}"),
+        }
+    };
+    let cases = force_cases();
+    assert_eq!(
+        cases,
+        ["bumper_settle", "damper_terminal", "magnet_latch"],
+        "rung AD.1's three cases"
+    );
+    let forces = |d: &Json| d.get("tendons").and_then(|t| t.get("forces")).cloned();
+    for name in cases.iter().map(String::as_str) {
+        let d = ladder_doc(name);
+        for v in READ_VERSIONS {
+            let mut e = d.clone();
+            *at(&mut e, &["involve_scene"]) = Json::Int(v);
+            assert_eq!(written(&e, name), FORCE_SCENE_VERSION, "{name}, stated {v}");
+        }
+        let s = read_valid(&d).unwrap();
+        assert_eq!(
+            forces(&j(&s.to_json())),
+            forces(&d),
+            "{name}: its force laws as written"
+        );
+    }
+    // typed as written: the three laws
+    let law = |name: &str| {
+        let s = read_valid(&ladder_doc(name)).unwrap();
+        let t = s.tendons.unwrap();
+        assert_eq!(t.forces.len(), 1, "{name}");
+        t.forces.into_iter().next().unwrap()
+    };
+    let m = law("magnet_latch");
+    assert_eq!(
+        (
+            m.name.as_str(),
+            m.body_a.as_str(),
+            m.body_b.as_deref(),
+            m.point_b
+        ),
+        ("catch", "Door", Some("Frame"), [-0.001, 0.0, 0.0])
+    );
+    assert_eq!(
+        m.law,
+        ForceLaw::Magnet(MagnetLaw::Closed {
+            f0: 12.5,
+            g0: 0.004
+        })
+    );
+    assert_eq!(
+        law("damper_terminal").law,
+        ForceLaw::Damper { damping: 0.5 }
+    );
+    assert_eq!(
+        law("bumper_settle").law,
+        ForceLaw::Bumper {
+            stiffness: 1000.0,
+            damping: 20.0,
+            lay: BumperLay::RestLength(0.01)
+        }
+    );
+    // an empty list raises it too, and null is no force law
+    let mut empty = ladder_doc("damper_terminal");
+    *at(&mut empty, &["tendons", "forces"]) = j("[]");
+    assert_eq!(written(&empty, "an empty forces"), FORCE_SCENE_VERSION);
+    let mut null = ladder_doc("damper_terminal");
+    *at(&mut null, &["tendons", "forces"]) = Json::Null;
+    let s = read_valid(&null).unwrap();
+    assert!(!forced(&s) && s.tendons.as_ref().unwrap().forces.is_empty());
+    assert_eq!(
+        j(&s.to_json()).get("involve_scene"),
+        Some(&Json::Int(involve_scene::TENDON_SCENE_VERSION))
+    );
+}
+
+/// Rung AD.2's field leaves every scene before it as it was (ground rule
+/// 2): every smoke, golden, ladder and docs scene, and in the full tier
+/// every scene of the reference set, that has no force law is written as a
+/// fixed point with no `forces`, and as the version 1.19.0 wrote it
+/// ([`version_before_forces`]); each one whose file is Involve's written
+/// form (the golden runs, the smoke subset) is written back to its own
+/// bytes.  The scenes with one are the ladder's three ([`force_cases`]),
+/// written as their version and read back from it as a fixed point.  The
+/// digest of every written form without one is printed (AD.2's report): the
+/// same as `joints_leave_every_scene_before_them_byte_identical`'s at rung
+/// AD.2's parent, where the reader refused the three and the walks skipped
+/// them at their parse.
+#[test]
+fn forces_leave_every_scene_before_them_byte_identical() {
+    let root = involve_testkit::repo_root();
+    let mut dirs = vec![
+        root.join("tests/golden"),
+        root.join("tests/smoke"),
+        root.join("tests/ladders"),
+        root.join("docs/examples"),
+    ];
+    if let Some(r) = involve_testkit::reference("every reference scene written as before") {
+        dirs.push(r);
+    }
+    let (mut n, mut own) = (0, 0);
+    let mut with = Vec::new();
+    let mut all = involve_testkit::Sha256::default();
+    for p in dirs.iter().flat_map(|d| scenes_under(d)) {
+        let text = std::fs::read_to_string(&p).unwrap();
+        let Ok(doc) = json::loads(&text) else {
+            continue;
+        };
+        if !matches!(doc.get("bodies"), Some(Json::Array(_))) {
+            continue;
+        }
+        let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
+            continue;
+        };
+        let written = s.to_json();
+        if forced(&s) {
+            assert_eq!(
+                j(&written).get("involve_scene"),
+                Some(&Json::Int(involve_scene::FORCE_SCENE_VERSION)),
+                "{}",
+                p.display()
+            );
+            let again = Scene::parse(&written, None).unwrap();
+            assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+            with.push(case_of(&p));
+            continue;
+        }
+        let again = Scene::parse(&written, None).unwrap();
+        assert_eq!(again.to_json(), written, "{}: a fixed point", p.display());
+        assert!(!forced(&again), "{}: written with a force law", p.display());
+        assert!(!written.contains("\"forces\""), "{}", p.display());
+        assert_eq!(
+            j(&written).get("involve_scene"),
+            Some(&Json::Int(version_before_forces(&s))),
+            "{}: the version 1.19.0 wrote",
+            p.display()
+        );
+        if p.starts_with(root.join("tests/golden")) || p.starts_with(root.join("tests/smoke")) {
+            assert_eq!(written, text, "{}: read and written", p.display());
+            own += 1;
+        }
+        all.update(
+            p.strip_prefix(&root)
+                .unwrap_or(&p)
+                .to_string_lossy()
+                .as_bytes(),
+        );
+        all.update(written.as_bytes());
+        n += 1;
+    }
+    println!(
+        "{n} scenes without a force law written as 1.19.0 wrote them, {own} of them to their own \
+         bytes; the written forms' digest {}",
+        all.hex()
+    );
+    with.sort();
+    assert_eq!(with, force_cases(), "the scenes with a force law");
     assert!(
         own >= 58 && n > own,
         "{n} scenes, {own} in the written form"

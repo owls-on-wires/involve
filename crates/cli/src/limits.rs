@@ -195,7 +195,9 @@ const FORMATS: &[Constant] = &[
         // Rung AB.2 (1.18.0): a belt added a newer one again, so the pin names its constant by its
         // source and the belt takes "the newest of `scene_read`".
         // Rung AC.2 (1.19.0): a joint of more than one coordinate added a newer one again, so the
-        // belt names its constant by its source and the joint takes "the newest of `scene_read`"
+        // belt names its constant by its source and the joint takes "the newest of `scene_read`".
+        // Rung AD.2 (1.20.0): a force law added a newer one again, so the joint names its constant
+        // by its source and the force law takes "the newest of `scene_read`"
         "the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` \
          and no spring as; a spring raises it to `crates/scene/src/normalize.rs: \
          SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/normalize.rs: \
@@ -211,10 +213,11 @@ const FORMATS: &[Constant] = &[
          `crates/scene/src/normalize.rs: LAW_SCENE_VERSION`, a joint's pin (a \
          `tendons.joints` entry with `pin_radius` or `pin`) to \
          `crates/scene/src/normalize.rs: PIN_SCENE_VERSION`, a belt (a cord's `closed` or a \
-         node's `teeth`) to `crates/scene/src/normalize.rs: BELT_SCENE_VERSION`, and a joint of \
+         node's `teeth`) to `crates/scene/src/normalize.rs: BELT_SCENE_VERSION`, a joint of \
          more than one coordinate (a body of kind `ball`, `cylindrical` or `universal`, a \
          body's `point`, `axis_a` or `axis_b`, a drive's `on`, or a `free` body beside \
-         `tendons`) to the newest of `scene_read`. \
+         `tendons`) to `crates/scene/src/normalize.rs: BALL_SCENE_VERSION`, and a force law \
+         (`tendons.forces`) to the newest of `scene_read`. \
          `involve pack` and `involve run` keep the version the file states",
         "crates/scene/src/normalize.rs: TENDON_SCENE_VERSION",
     ),

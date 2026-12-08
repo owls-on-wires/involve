@@ -4050,3 +4050,480 @@ fn the_joints_numbers_are_held_to_their_bounds() {
         );
     }
 }
+
+/// The force laws' scene (rung AD.2, 1.20.0): a magnet by its closed form
+/// and one by a table, a damper to the world, a bumper at a rest length and
+/// one at a preload, each kind's every field given once (also a fuzz seed,
+/// `fuzz/src/lib.rs`'s `seeds`).
+const FORCES: &str = include_str!("fixtures/forces_scene.json");
+
+/// The path of [`FORCES`]' force law `i`.
+fn force_at(i: usize) -> [&'static str; 3] {
+    const I: [&str; 5] = ["0", "1", "2", "3", "4"];
+    ["tendons", "forces", I[i]]
+}
+
+/// [`FORCES`] edited by `edit`, as text.
+fn forces(edit: impl FnOnce(&mut Json)) -> String {
+    let mut d = json::loads(FORCES).unwrap();
+    edit(&mut d);
+    json::dumps(&d, &DumpOptions::compact())
+}
+
+/// [`FORCES`] with force law `i`'s `key` set to the JSON text `value`.
+fn forces_set(i: usize, key: &'static str, value: &str) -> String {
+    let value = value.to_string();
+    forces(move |d| *at(d, &under(&force_at(i), &[key])) = j(&value))
+}
+
+/// [`FORCES`] without force law `i`'s `key`.
+fn forces_without(i: usize, key: &'static str) -> String {
+    forces(move |d| without(at(d, &force_at(i)), key))
+}
+
+/// Rung AD.2: the five force laws read, each typed as written: the closed
+/// magnet's F0 and g0, the table's rows, the damper's coefficient on the
+/// world, the bumper's stiffness, damping and rest length, and the other's
+/// preload with its damping left out (0); a bumper with neither `preload`
+/// nor `rest_length` is laid at a preload of 0.
+#[test]
+fn the_force_laws_pass_read_typed() {
+    use involve_scene::tendons::{BumperLay, ForceLaw, MagnetLaw};
+    let s = Scene::parse(FORCES, None).unwrap();
+    s.validate().unwrap();
+    let t = s.tendons.as_ref().unwrap();
+    let got: Vec<_> = t
+        .forces
+        .iter()
+        .map(|f| {
+            (
+                f.name.as_str(),
+                f.law.kind(),
+                f.body_a.as_str(),
+                f.body_b.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("catch", "magnet", "Door", Some("Frame")),
+            ("latch", "magnet", "Lid", Some("Frame")),
+            ("air", "damper", "Lid", None),
+            ("pad", "bumper", "Lid", Some("Frame")),
+            ("stop", "bumper", "Door", None)
+        ]
+    );
+    let laws: Vec<&ForceLaw> = t.forces.iter().map(|f| &f.law).collect();
+    assert_eq!(
+        laws,
+        [
+            &ForceLaw::Magnet(MagnetLaw::Closed {
+                f0: 12.5,
+                g0: 0.004
+            }),
+            &ForceLaw::Magnet(MagnetLaw::Table(vec![
+                [0.0, 8.0],
+                [0.001, 4.0],
+                [0.003, 1.0],
+                [0.006, 0.0]
+            ])),
+            &ForceLaw::Damper { damping: 0.5 },
+            &ForceLaw::Bumper {
+                stiffness: 1000.0,
+                damping: 20.0,
+                lay: BumperLay::RestLength(0.01)
+            },
+            &ForceLaw::Bumper {
+                stiffness: 500.0,
+                damping: 0.0,
+                lay: BumperLay::Preload(0.5)
+            }
+        ]
+    );
+    assert!(
+        t.forces[3]
+            .point_b
+            .iter()
+            .zip([0.0, 0.0, -0.011])
+            .all(|(a, b)| (a - b).abs() <= 0.0)
+    );
+    // neither preload nor rest_length: laid just touching, a preload of 0
+    let s = Scene::parse(&forces_without(4, "preload"), None).unwrap();
+    s.validate().unwrap();
+    assert!(matches!(
+        s.tendons.as_ref().unwrap().forces[4].law,
+        ForceLaw::Bumper {
+            lay: BumperLay::Preload(p),
+            ..
+        } if p.abs() <= 0.0
+    ));
+    // a table of two rows, the least: a pull at contact falling straight to 0
+    Scene::parse(&forces_set(1, "table", "[[0, 3], [0.002, 0]]"), None)
+        .unwrap()
+        .validate()
+        .unwrap();
+    // a flat run of rows is not a rise
+    Scene::parse(
+        &forces_set(1, "table", "[[0, 3], [0.001, 3], [0.002, 0]]"),
+        None,
+    )
+    .unwrap()
+    .validate()
+    .unwrap();
+}
+
+/// Rung AD.2's pass line: a force law refused by name, each at its field's
+/// path with the words that say why: a magnet with `F0` and `table` both,
+/// or with neither; a table whose gaps do not increase from 0 (its first
+/// gap not 0, a gap twice, a gap falling), whose forces rise or are
+/// negative, or whose last force is not 0; a damper with no damping, or a
+/// damping <= 0; a bumper with a stiffness <= 0, a damping < 0, or both
+/// `preload` and `rest_length`; an unknown kind, and a field of another
+/// kind.  And beside them: a kind left out, `g0` missing beside `F0` or
+/// given beside `table`, `F0` <= 0, a table row of three numbers, a table
+/// that is no list, a bumper's `rest_length` <= 0 and `preload` < 0, a body
+/// not of the scene, a name twice, a field the format does not list.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the table of refusals, one row a case, read down"
+)]
+fn a_force_law_is_refused_by_name() {
+    let at_f = |i: usize, name: &str, k: &str| format!("tendons.forces[{i}]({name}).{k}");
+    // a magnet with F0 and table both, and with neither
+    refused_text(
+        &forces_set(0, "table", "[[0, 8], [0.002, 0]]"),
+        &at_f(0, "catch", "table"),
+        "a magnet given either by F0 and g0 or by a table, not both",
+    );
+    refused_text(
+        &forces(|d| {
+            without(at(d, &force_at(0)), "F0");
+            without(at(d, &force_at(0)), "g0");
+        }),
+        &at_f(0, "catch", "F0"),
+        "a magnet's pull: F0 and g0",
+    );
+    // the closed form's g0 missing, and given beside a table; F0 not above 0
+    refused_text(
+        &forces_without(0, "g0"),
+        &at_f(0, "catch", "g0"),
+        "the gap at which the pull falls to a quarter of F0",
+    );
+    refused_text(
+        &forces_set(1, "g0", "0.004"),
+        &at_f(1, "latch", "g0"),
+        "no g0 beside a table",
+    );
+    for f0 in ["0", "-12.5"] {
+        refused_text(
+            &forces_set(0, "F0", f0),
+            &at_f(0, "catch", "F0"),
+            "a magnet's pull at no gap > 0 (N)",
+        );
+    }
+    refused_text(
+        &forces_set(0, "g0", "0"),
+        &at_f(0, "catch", "g0"),
+        "a gap scale > 0 (m)",
+    );
+    // a table's gaps that do not increase from 0: its first gap not 0, a gap twice, a gap falling
+    let msg = refused_text(
+        &forces_set(1, "table", "[[0.0005, 8], [0.001, 4], [0.006, 0]]"),
+        "tendons.forces[1](latch).table[0][0]",
+        "a first gap of 0 (the table starts at contact)",
+    );
+    assert!(msg.contains("found 0.0005"), "{msg}");
+    let msg = refused_text(
+        &forces_set(1, "table", "[[0, 8], [0.001, 4], [0.001, 1], [0.006, 0]]"),
+        "tendons.forces[1](latch).table[2][0]",
+        "gaps strictly increasing down the table",
+    );
+    assert!(
+        msg.contains("gap 0.001 after the row before's 0.001"),
+        "{msg}"
+    );
+    refused_text(
+        &forces_set(1, "table", "[[0, 8], [0.003, 4], [0.001, 1], [0.006, 0]]"),
+        "tendons.forces[1](latch).table[2][0]",
+        "gaps strictly increasing down the table",
+    );
+    // its forces rising, or negative
+    let msg = refused_text(
+        &forces_set(1, "table", "[[0, 8], [0.001, 4], [0.003, 5], [0.006, 0]]"),
+        "tendons.forces[1](latch).table[2][1]",
+        "forces never rising down the table",
+    );
+    assert!(msg.contains("force 5 after the row before's 4"), "{msg}");
+    refused_text(
+        &forces_set(1, "table", "[[0, 8], [0.001, 4], [0.003, -1], [0.006, 0]]"),
+        "tendons.forces[1](latch).table[2][1]",
+        &involve_scene::validate::MAGNET_FORCE.expected(),
+    );
+    // its last force not 0 (a pull past the table), and a last force below 0 (the bound first)
+    let msg = refused_text(
+        &forces_set(1, "table", "[[0, 8], [0.001, 4], [0.006, 0.5]]"),
+        "tendons.forces[1](latch).table[2][1]",
+        "a last force of 0 (the pull meets the zero past the table)",
+    );
+    assert!(msg.contains("found 0.5"), "{msg}");
+    refused_text(
+        &forces_set(1, "table", "[[0, 8], [0.006, -0.5]]"),
+        "tendons.forces[1](latch).table[1][1]",
+        &involve_scene::validate::MAGNET_FORCE.expected(),
+    );
+    // a row of three numbers, a table that is no list, one row (FORCE_TABLE_ROWS)
+    refused_text(
+        &forces_set(1, "table", "[[0, 8, 1], [0.006, 0]]"),
+        "tendons.forces[1](latch).table[0]",
+        "a row [gap, force]: two numbers",
+    );
+    refused_text(
+        &forces_set(1, "table", "8"),
+        &at_f(1, "latch", "table"),
+        "a list of rows [gap, force]",
+    );
+    refused_text(
+        &forces_set(1, "table", "[[0, 0]]"),
+        &at_f(1, "latch", "table"),
+        &involve_scene::validate::FORCE_TABLE_ROWS.expected(),
+    );
+    // a damper with no damping, or damping <= 0 (and null, refused as every optional field is)
+    refused_text(
+        &forces_without(2, "damping"),
+        &at_f(2, "air", "damping"),
+        "a damper's coefficient > 0 (N s/m)",
+    );
+    for c in ["0", "-0.5"] {
+        refused_text(
+            &forces_set(2, "damping", c),
+            &at_f(2, "air", "damping"),
+            "a damping coefficient > 0 (N s/m): a damper of none resists nothing",
+        );
+    }
+    refused_text(
+        &forces_set(2, "damping", "null"),
+        &at_f(2, "air", "damping"),
+        "",
+    );
+    // a bumper with stiffness <= 0 (and none), damping < 0, both preload and rest_length
+    for k in ["0", "-1000"] {
+        refused_text(
+            &forces_set(3, "stiffness", k),
+            &at_f(3, "pad", "stiffness"),
+            "a stiffness > 0 (N/m)",
+        );
+    }
+    refused_text(
+        &forces_without(3, "stiffness"),
+        &at_f(3, "pad", "stiffness"),
+        "a bumper's stiffness > 0 (N/m)",
+    );
+    refused_text(
+        &forces_set(3, "damping", "-20"),
+        &at_f(3, "pad", "damping"),
+        "a damping coefficient >= 0 (N s/m)",
+    );
+    refused_text(
+        &forces_set(3, "preload", "0.5"),
+        &at_f(3, "pad", "rest_length"),
+        "laid either at a preload or at a rest length, not both",
+    );
+    // its rest length not above 0, its preload a pull
+    refused_text(
+        &forces_set(3, "rest_length", "0"),
+        &at_f(3, "pad", "rest_length"),
+        "a rest length > 0 (m)",
+    );
+    refused_text(
+        &forces_set(4, "preload", "-0.5"),
+        &at_f(4, "stop", "preload"),
+        "a bumper's push at the lay >= 0 (N): a bumper never pulls",
+    );
+    // an unknown kind, and a kind left out (the kinds named in both)
+    let msg = refused_text(
+        &forces_set(2, "kind", "\"dashpot\""),
+        &at_f(2, "air", "kind"),
+        "a force law's kind, \"magnet\", \"damper\" or \"bumper\"",
+    );
+    assert!(msg.contains("found \"dashpot\""), "{msg}");
+    refused_text(
+        &forces_without(2, "kind"),
+        &at_f(2, "air", "kind"),
+        "a force law's kind, \"magnet\", \"damper\" or \"bumper\"",
+    );
+    // a field of another kind: a bumper's on a magnet and on a damper, a magnet's on a bumper
+    // and on a damper
+    for (i, name, key, value, kind, other) in [
+        (0, "catch", "stiffness", "1000", "magnet", "bumper"),
+        (
+            0,
+            "catch",
+            "damping",
+            "0.5",
+            "magnet",
+            "damper's and a bumper",
+        ),
+        (2, "air", "rest_length", "0.01", "damper", "bumper"),
+        (2, "air", "F0", "12.5", "damper", "magnet"),
+        (
+            3,
+            "pad",
+            "table",
+            "[[0, 8], [0.002, 0]]",
+            "bumper",
+            "magnet",
+        ),
+        (4, "stop", "g0", "0.004", "bumper", "magnet"),
+    ] {
+        let msg = refused_text(
+            &forces_set(i, key, value),
+            &at_f(i, name, key),
+            &format!("no {key} on a {kind}: it is a {other}'s field"),
+        );
+        assert!(msg.contains(&format!(", on a {kind}")), "{msg}");
+    }
+    // a body not of the scene, a name twice, a field the format does not list
+    refused_text(
+        &forces_set(2, "body_a", "\"Hinge\""),
+        &at_f(2, "air", "body_a"),
+        "the name of a body of the scene",
+    );
+    refused_text(
+        &forces_set(2, "name", "\"catch\""),
+        "tendons.forces[2](catch).name",
+        "a name unique among the force laws",
+    );
+    refused_text(
+        &forces_set(2, "axis", "[0, 0, 1]"),
+        &at_f(2, "air", "axis"),
+        "one of force law's fields: name, kind, body_a",
+    );
+    // the list itself: no list
+    refused_text(
+        &forces(|d| *at(d, &["tendons", "forces"]) = j("{}")),
+        "tendons.forces",
+        "a list of force laws",
+    );
+}
+
+/// Rung AD.2: the force laws' numbers held to their bounds, each refused at
+/// its field with the bound's words and each bound's edge read: a magnet's
+/// `F0` and its table's forces `MAGNET_FORCE`, its `g0` `MAGNET_GAP`, its
+/// table's rows `FORCE_TABLE_ROWS` and gaps `LENGTH`; a damper's and a
+/// bumper's damping `SPRING_DAMPING`, a bumper's stiffness `STIFFNESS`, its
+/// preload `FORCE` and its rest length `LENGTH`; the points `LENGTH`.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the table of bounds, one row a field, read down"
+)]
+fn the_force_laws_numbers_are_held_to_their_bounds() {
+    use involve_scene::validate::{
+        FORCE, FORCE_TABLE_ROWS, LENGTH, MAGNET_FORCE, MAGNET_GAP, SPRING_DAMPING, STIFFNESS,
+    };
+    let reads = |text: &str| {
+        Scene::parse(text, None)
+            .and_then(|s| s.validate())
+            .unwrap_or_else(|e| panic!("{e}"));
+    };
+    let at_f = |i: usize, name: &str, k: &str| format!("tendons.forces[{i}]({name}).{k}");
+    // the closed magnet: F0 to MAGNET_FORCE's top, g0 at both of MAGNET_GAP's edges
+    reads(&forces_set(0, "F0", &written(MAGNET_FORCE.hi)));
+    refused_text(
+        &forces_set(0, "F0", &written(MAGNET_FORCE.hi * 2.0)),
+        &at_f(0, "catch", "F0"),
+        &MAGNET_FORCE.expected(),
+    );
+    reads(&forces_set(0, "g0", &written(MAGNET_GAP.lo)));
+    reads(&forces_set(0, "g0", &written(MAGNET_GAP.hi)));
+    for g0 in [MAGNET_GAP.lo / 2.0, MAGNET_GAP.hi * 2.0] {
+        refused_text(
+            &forces_set(0, "g0", &written(g0)),
+            &at_f(0, "catch", "g0"),
+            &MAGNET_GAP.expected(),
+        );
+    }
+    // the table: FORCE_TABLE_ROWS' top read and one past it refused; a force past MAGNET_FORCE;
+    // a gap past LENGTH
+    let rows = |n: usize| {
+        let mut text: Vec<String> = (0..n - 1)
+            .map(|k| {
+                format!(
+                    "[{}, 1]",
+                    written(f64::from(u32::try_from(k).unwrap()) * 1e-4)
+                )
+            })
+            .collect();
+        text.push(format!(
+            "[{}, 0]",
+            written(f64::from(u32::try_from(n).unwrap()) * 1e-4)
+        ));
+        format!("[{}]", text.join(", "))
+    };
+    let edge = f64_to_usize(FORCE_TABLE_ROWS.hi);
+    reads(&forces_set(1, "table", &rows(edge)));
+    let msg = refused_text(
+        &forces_set(1, "table", &rows(edge + 1)),
+        &at_f(1, "latch", "table"),
+        &FORCE_TABLE_ROWS.expected(),
+    );
+    assert!(msg.contains(&format!("found {} rows", edge + 1)), "{msg}");
+    refused_text(
+        &forces_set(
+            1,
+            "table",
+            &format!("[[0, {}], [0.006, 0]]", written(MAGNET_FORCE.hi * 2.0)),
+        ),
+        "tendons.forces[1](latch).table[0][1]",
+        &MAGNET_FORCE.expected(),
+    );
+    refused_text(
+        &forces_set(
+            1,
+            "table",
+            &format!("[[0, 8], [{}, 0]]", written(LENGTH.hi * 2.0)),
+        ),
+        "tendons.forces[1](latch).table[1][0]",
+        &LENGTH.expected(),
+    );
+    // the damper's and the bumpers' numbers
+    refused_text(
+        &forces_set(2, "damping", &written(SPRING_DAMPING.hi * 2.0)),
+        &at_f(2, "air", "damping"),
+        &SPRING_DAMPING.expected(),
+    );
+    refused_text(
+        &forces_set(3, "damping", &written(SPRING_DAMPING.hi * 2.0)),
+        &at_f(3, "pad", "damping"),
+        &SPRING_DAMPING.expected(),
+    );
+    refused_text(
+        &forces_set(3, "stiffness", &written(STIFFNESS.hi * 2.0)),
+        &at_f(3, "pad", "stiffness"),
+        &STIFFNESS.expected(),
+    );
+    refused_text(
+        &forces_set(3, "rest_length", &written(LENGTH.hi * 2.0)),
+        &at_f(3, "pad", "rest_length"),
+        &LENGTH.expected(),
+    );
+    refused_text(
+        &forces_set(4, "preload", &written(FORCE.hi * 2.0)),
+        &at_f(4, "stop", "preload"),
+        &FORCE.expected(),
+    );
+    // the points
+    let far = written(LENGTH.hi * 2.0);
+    refused_text(
+        &forces_set(2, "point_b", &format!("[0, 0, {far}]")),
+        "tendons.forces[2](air).point_b[2]",
+        &LENGTH.expected(),
+    );
+    refused_text(
+        &forces_set(0, "point_a", &format!("[{far}, 0, 0]")),
+        "tendons.forces[0](catch).point_a[0]",
+        &LENGTH.expected(),
+    );
+}

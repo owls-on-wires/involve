@@ -688,13 +688,15 @@ fn the_written_versions_are_the_sentences() {
     let pin = f64::from(i32::try_from(involve_scene::PIN_SCENE_VERSION).unwrap());
     let belt = f64::from(i32::try_from(involve_scene::BELT_SCENE_VERSION).unwrap());
     let ball = f64::from(i32::try_from(involve_scene::BALL_SCENE_VERSION).unwrap());
-    // the newest read is the joint of more than one coordinate's (rung AC.2; the belt's from rung
-    // AB.2, the joint pin's from rung AA.2, the law's from rung Z.2, the contact's from rung Y.2,
-    // the screw's from rung X.2, the loop's from rung W.2, the coupling's from rung U.2, the
-    // runner's from rung K.2 and the twist's from rung J.1 until then), the belt's, the pin's, the
-    // law's, the contact's, the screw's, the loop's, the coupling's, the runner's, the twist's and
-    // the appearance's below it, and the order the sentence states holds
-    assert_eq!(read.last().copied(), Some(ball));
+    let force = f64::from(i32::try_from(involve_scene::FORCE_SCENE_VERSION).unwrap());
+    // the newest read is the force law's (rung AD.2; the joint of more than one coordinate's from
+    // rung AC.2, the belt's from rung AB.2, the joint pin's from rung AA.2, the law's from rung
+    // Z.2, the contact's from rung Y.2, the screw's from rung X.2, the loop's from rung W.2, the
+    // coupling's from rung U.2, the runner's from rung K.2 and the twist's from rung J.1 until
+    // then), the joint's, the belt's, the pin's, the law's, the contact's, the screw's, the
+    // loop's, the coupling's, the runner's, the twist's and the appearance's below it, and the
+    // order the sentence states holds
+    assert_eq!(read.last().copied(), Some(force));
     assert!(
         read.contains(&spring)
             && read.contains(&appearance)
@@ -706,7 +708,8 @@ fn the_written_versions_are_the_sentences() {
             && read.contains(&contact)
             && read.contains(&law)
             && read.contains(&pin)
-            && read.contains(&belt),
+            && read.contains(&belt)
+            && read.contains(&ball),
         "{read:?}"
     );
     assert!(
@@ -721,9 +724,10 @@ fn the_written_versions_are_the_sentences() {
             && contact < law
             && law < pin
             && pin < belt
-            && belt < ball,
+            && belt < ball
+            && ball < force,
         "{tendon} {spring} {appearance} {twist} {runner} {coupling} {looped} {screw} {contact} \
-         {law} {pin} {belt} {ball}"
+         {law} {pin} {belt} {ball} {force}"
     );
     let what = written.get("what").and_then(Json::as_str).unwrap();
     assert!(
@@ -766,8 +770,10 @@ fn the_written_versions_are_the_sentences() {
             && what.contains(
                 "a joint of more than one coordinate (a body of kind `ball`, `cylindrical` or \
                  `universal`, a body's `point`, `axis_a` or `axis_b`, a drive's `on`, or a \
-                 `free` body beside `tendons`) to the newest of `scene_read`"
-            ),
+                 `free` body beside `tendons`) to `crates/scene/src/normalize.rs: \
+                 BALL_SCENE_VERSION`"
+            )
+            && what.contains("a force law (`tendons.forces`) to the newest of `scene_read`"),
         "{what}"
     );
     // the writer is the library's (the owner's ruling on attempt 3's question 4): the sentence
@@ -782,7 +788,7 @@ fn the_written_versions_are_the_sentences() {
         "written {tendon}, a spring {spring}, a size or a colour {appearance}, a twist {twist}, a \
          runner {runner}, a coupling {coupling}, a pin or a slot {looped}, a screw or a joint \
          spring {screw}, a contact {contact}, a law {law}, a joint's pin {pin}, a belt {belt}, a \
-         joint of more than one coordinate {ball} (the newest of {read:?})"
+         joint of more than one coordinate {ball}, a force law {force} (the newest of {read:?})"
     );
 }
 

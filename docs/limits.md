@@ -12,7 +12,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 
 | Name | Bounds | Fields |
 |---|---|---|
-| LENGTH | a coordinate >= -1000 and <= 1000 m (each component) | `bodies[].position`, `bodies[].com`, `bodies[].point`, `bodies[].joint_point`, `cables[].points`, `cables[].pretension`, `scenario.loads[].point`, `tendons.cables[].nodes[].point`, `tendons.cables[].nodes[].pitch`, `tendons.cables[].nodes[].z`, `tendons.springs[].point_a`, `tendons.springs[].point_b`, `tendons.springs[].rest`, `tendons.springs[].rest_length`, `tendons.springs[].min_length`, `tendons.springs[].max_length`, `tendons.springs[].max_deflection`, `tendons.pins[].point_a`, `tendons.pins[].point_b`, `tendons.slots[].point_a`, `tendons.slots[].line_point`, `tendons.laws[].profile`, `tendons.laws[].point` |
+| LENGTH | a coordinate >= -1000 and <= 1000 m (each component) | `bodies[].position`, `bodies[].com`, `bodies[].point`, `bodies[].joint_point`, `cables[].points`, `cables[].pretension`, `scenario.loads[].point`, `tendons.cables[].nodes[].point`, `tendons.cables[].nodes[].pitch`, `tendons.cables[].nodes[].z`, `tendons.springs[].point_a`, `tendons.springs[].point_b`, `tendons.springs[].rest`, `tendons.springs[].rest_length`, `tendons.springs[].min_length`, `tendons.springs[].max_length`, `tendons.springs[].max_deflection`, `tendons.pins[].point_a`, `tendons.pins[].point_b`, `tendons.slots[].point_a`, `tendons.slots[].line_point`, `tendons.laws[].profile`, `tendons.laws[].point`, `tendons.forces[].point_a`, `tendons.forces[].point_b`, `tendons.forces[].table`, `tendons.forces[].rest_length` |
 | MASS | a mass >= 1e-6 and <= 10000 kg | `bodies[].mass` |
 | DENSITY | a density >= 1 and <= 1e5 kg/m^3 | `bodies[].density` |
 | INERTIA | an inertia's diagonal >= 1e-15 and <= 10000 kg m^2 | `bodies[].inertia` |
@@ -44,7 +44,7 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | DEFLECTION | a mesh deflection >= 1e-9 and <= 0.01 m | `mesh_deflection` |
 | MIN_WALL | a wall thickness > 0 and <= 1 m | `min_wall` |
 | GRAVITY | gravity >= -1000 and <= 1000 m/s^2 (each component) | `scenario.gravity` |
-| FORCE | a force >= -1e7 and <= 1e7 N (each component) | `scenario.loads[].force`, `tendons.springs[].preload` |
+| FORCE | a force >= -1e7 and <= 1e7 N (each component) | `scenario.loads[].force`, `tendons.springs[].preload`, `tendons.forces[].preload` |
 | TABLE_TIME | a table's time >= -3600 and <= 3600 s | `drives[].angle`, `drives[].duty`, `scenario.loads[].force` |
 | DRIVE_VALUE | a drive's angle, position or speed >= -10000 and <= 10000 rad, m, rad/s or m/s | `drives[].angle`, `drives[].velocity`, `tendons.joints[].duty_cap` |
 | DUTY | a duty >= -1 and <= 1 | `drives[].duty` |
@@ -58,8 +58,8 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | DUTY_CAP | a duty cap >= 0 and <= 1000 | `tendons.joints[].duty_cap` |
 | DAMPING_RATE | a damping rate >= 0 and <= 1e6 1/s | `solver.damping` |
 | CHAIN | a chain's depth (the parents above a body) >= 0 and <= 16 | `bodies[].parent` |
-| STIFFNESS | a spring's stiffness > 0 and <= 1e9 N/m | `tendons.springs[].stiffness` |
-| SPRING_DAMPING | a spring's damping >= 0 and <= 1e6 N s/m | `tendons.springs[].damping` |
+| STIFFNESS | a spring's stiffness > 0 and <= 1e9 N/m | `tendons.springs[].stiffness`, `tendons.forces[].stiffness` |
+| SPRING_DAMPING | a spring's damping >= 0 and <= 1e6 N s/m | `tendons.springs[].damping`, `tendons.forces[].damping` |
 | TWIST_TURNS | a twist's turns >= -10000 and <= 10000 | `tendons.cables[].nodes[].twist.turns` |
 | STRETCH | a stretch (a length over its rest length) > 1 and <= 10 | `tendons.cables[].nodes[].twist.max_stretch` |
 | PITCH_RADIUS | a pitch radius >= 1e-4 and <= 1 m | `tendons.couplings[].pitch_radius_a`, `tendons.couplings[].pitch_radius_b` |
@@ -75,6 +75,9 @@ Each bound of the scene format, by the name a refusal uses (`validate::LIMITS`; 
 | AXES_PARALLEL | the sine of the angle between a contact's pin and its bore, and the cosine of the angle between a universal's two axes >= 0 and <= 1e-12 | `bodies[].axis_b`, `scenario.contacts[].guide_b` |
 | CLEARANCE | a pin's clearance in its bore (the bore's radius less the pin's) > 1e-12 and <= 1000 m | `scenario.contacts[].guide_b` |
 | LAW_ROWS | a law's table's rows >= 2 and <= 1024 | `tendons.laws[].profile` |
+| MAGNET_FORCE | a magnet's force >= 0 and <= 1e5 N | `tendons.forces[].F0`, `tendons.forces[].table` |
+| MAGNET_GAP | a magnet's gap scale >= 1e-6 and <= 1 m | `tendons.forces[].g0` |
+| FORCE_TABLE_ROWS | a magnet's table's rows >= 2 and <= 1024 | `tendons.forces[].table` |
 
 ## scene_rules
 
@@ -86,8 +89,8 @@ The file formats' versions read and written.  Each key is an object: `value`, `u
 
 | Key | Value | Unit | What |
 |---|---|---|---|
-| `scene_read` | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
-| `scene_written` | 3 |  | the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` and no spring as; a spring raises it to `crates/scene/src/normalize.rs: SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/normalize.rs: APPEARANCE_SCENE_VERSION`, a node's `twist` to `crates/scene/src/normalize.rs: TWIST_SCENE_VERSION`, a `runner` or a `bears_on` to `crates/scene/src/normalize.rs: RUNNER_SCENE_VERSION`, a coupling (`tendons.couplings`) to `crates/scene/src/normalize.rs: COUPLING_SCENE_VERSION`, a pin or a slot (`tendons.pins`, `tendons.slots`) to `crates/scene/src/normalize.rs: LOOP_SCENE_VERSION`, a screw (a body of kind `screw`) or a joint spring (a `tendons.springs` entry with `joint`) to `crates/scene/src/normalize.rs: SCREW_SCENE_VERSION`, a contact (`scenario.contacts`) to `crates/scene/src/normalize.rs: CONTACT_SCENE_VERSION`, a law (`tendons.laws`) to `crates/scene/src/normalize.rs: LAW_SCENE_VERSION`, a joint's pin (a `tendons.joints` entry with `pin_radius` or `pin`) to `crates/scene/src/normalize.rs: PIN_SCENE_VERSION`, a belt (a cord's `closed` or a node's `teeth`) to `crates/scene/src/normalize.rs: BELT_SCENE_VERSION`, and a joint of more than one coordinate (a body of kind `ball`, `cylindrical` or `universal`, a body's `point`, `axis_a` or `axis_b`, a drive's `on`, or a `free` body beside `tendons`) to the newest of `scene_read`. `involve pack` and `involve run` keep the version the file states |
+| `scene_read` | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 |  | the scene format's versions read (`involve_scene`); a newer one is refused by its number |
+| `scene_written` | 3 |  | the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` and no spring as; a spring raises it to `crates/scene/src/normalize.rs: SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/normalize.rs: APPEARANCE_SCENE_VERSION`, a node's `twist` to `crates/scene/src/normalize.rs: TWIST_SCENE_VERSION`, a `runner` or a `bears_on` to `crates/scene/src/normalize.rs: RUNNER_SCENE_VERSION`, a coupling (`tendons.couplings`) to `crates/scene/src/normalize.rs: COUPLING_SCENE_VERSION`, a pin or a slot (`tendons.pins`, `tendons.slots`) to `crates/scene/src/normalize.rs: LOOP_SCENE_VERSION`, a screw (a body of kind `screw`) or a joint spring (a `tendons.springs` entry with `joint`) to `crates/scene/src/normalize.rs: SCREW_SCENE_VERSION`, a contact (`scenario.contacts`) to `crates/scene/src/normalize.rs: CONTACT_SCENE_VERSION`, a law (`tendons.laws`) to `crates/scene/src/normalize.rs: LAW_SCENE_VERSION`, a joint's pin (a `tendons.joints` entry with `pin_radius` or `pin`) to `crates/scene/src/normalize.rs: PIN_SCENE_VERSION`, a belt (a cord's `closed` or a node's `teeth`) to `crates/scene/src/normalize.rs: BELT_SCENE_VERSION`, a joint of more than one coordinate (a body of kind `ball`, `cylindrical` or `universal`, a body's `point`, `axis_a` or `axis_b`, a drive's `on`, or a `free` body beside `tendons`) to `crates/scene/src/normalize.rs: BALL_SCENE_VERSION`, and a force law (`tendons.forces`) to the newest of `scene_read`. `involve pack` and `involve run` keep the version the file states |
 | `scene_written_without_tendons` | 2 |  | the version `Scene::to_json` writes a scene without `tendons` as |
 | `container` | 1 |  | the .iscene and .isim manifest's version (involve.json); a newer one is refused by name |
 | `trajectory` | 1 |  | trajectory.npz's `involve_trajectory` version |

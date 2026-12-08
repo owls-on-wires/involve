@@ -18471,8 +18471,10 @@ impl Case for DroppedPart {
 //   reads them): tendon.npz `force_law` (F x forces, N, P as above), its columns named in
 //   `meta.forces`.
 //
-// Today the tendons section refuses `forces` by name (`tendons.forces: expected one of tendons
-// section's fields: ...`, exit 65): that refusal is what `RED` expects of each case below.
+// Until rung AD.2 the tendons section refused `forces` by name (`tendons.forces: expected one of
+// tendons section's fields: ...`, exit 65); since AD.2 the reader takes it and the model refuses a
+// force law by name (`tendons.forces: expected no force law: ...`, exit 65): that refusal is what
+// `RED` expects of each case below, until the step has the law.
 
 /// The scene's force law of `kind` (the section's head), the only one.
 fn force_law<'a>(scene: &'a Json, kind: &str) -> &'a Json {
@@ -18646,7 +18648,8 @@ impl Case for MagnetLatch {
 }
 
 // The proposal (the section's head): tendons.forces[] = {"kind": "damper", "body_a": "Part",
-// "body_b": "Frame", "damping": c}; refused today naming tendons.forces (RED).
+// "body_b": "Frame", "damping": c}; refused naming tendons.forces (RED: by the reader until rung
+// AD.2, by the model since).
 /// Q.0's row 44 (rung Q.7), "a part falling against an air damper":
 /// `Part`, a slide down along gravity, of mass m, falls from rest against
 /// a linear damper c along its slide: m v' = m g - c v, so v(t) = `v_t` (1 -
@@ -18752,8 +18755,8 @@ impl Case for DamperTerminal {
 }
 
 // The fields (the section's head): tendons.forces[] = {"kind": "bumper", "body_a": "Part",
-// "body_b": "Frame", "stiffness": k, "damping": c, "rest_length": L0}; refused today naming
-// tendons.forces (RED).
+// "body_b": "Frame", "stiffness": k, "damping": c, "rest_length": L0}; refused naming
+// tendons.forces (RED: by the reader until rung AD.2, by the model since).
 /// Rung AD.1 (goal-v1.20.0's third case, the owner's ruling 9;
 /// AD.0-derive's section 4.3), "a lid dropped onto a rubber bumper":
 /// `Part`, a slide down along gravity of mass m, falls from rest through
@@ -21939,7 +21942,9 @@ const RED: &[(&str, &str, &str)] = &[
     // proposed, which rung AC.2's pass line does not name), until rung AC.4 read it (the owner's
     // ruling 1 of 2026-12-07) and stepped the ball: the pendulum left.  Rung AD.1 (1.20.0): the
     // force law's two rewritten into goal-v1.20.0's fields and the bumper's added, the three
-    // refused naming tendons.forces until the reader reads them
+    // refused naming tendons.forces until the reader reads them; rung AD.2: the reader reads them
+    // and `Model::new` refuses each at tendons.forces (`expected no force law: ...`) until the step
+    // has its law
     ("magnet_latch", "a force law", "tendons.forces"),
     ("damper_terminal", "a force law", "tendons.forces"),
     ("bumper_settle", "a force law", "tendons.forces"),

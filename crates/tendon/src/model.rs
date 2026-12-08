@@ -1997,6 +1997,7 @@ impl Model {
             .tendons
             .as_ref()
             .ok_or_else(|| Error::Scene("tendons: a section with at least one cable".into()))?;
+        refuse_forces(td)?;
         let st = &td.settings;
         let h = step.or(st.step).unwrap_or(STEP);
         let newton_tol = st.newton_tol.unwrap_or(involve_geom::consts::NEWTON_TOL);
@@ -3188,6 +3189,34 @@ impl Model {
     }
 }
 
+/// Rung AD.2 (1.20.0): the scene reads `tendons.forces[]` (a magnet, a
+/// damper, a bumper between two points), and the model refuses a scene
+/// with one by name until the step has its law: a run of it would
+/// otherwise drop a lid its magnet holds, or let a part fall through its
+/// bumper, silently.  As the laws' refusal of rung Z.2 did, the message
+/// names the field's path before ": expected", the form the reader's
+/// refusals take, so the ladder's `RED` rows
+/// (`crates/involve/tests/ladders.rs`), which read the path a refusal
+/// names, still name `tendons.forces`; it ends with each one's name and
+/// kind.
+fn refuse_forces(td: &involve_scene::tendons::Tendons) -> Result<(), Error> {
+    if td.forces.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<String> = td
+        .forces
+        .iter()
+        .map(|f| format!("{} ({})", f.name, f.law.kind()))
+        .collect();
+    Err(Error::Scene(format!(
+        "tendons.forces: expected no force law: the tendon mode reads a magnet, a damper and a \
+         bumper between two points but has no law for them in its step yet; found {} force \
+         law(s): {}",
+        td.forces.len(),
+        names.join(", ")
+    )))
+}
+
 #[cfg(test)]
 mod tests {
     use involve_geom::num::{norm, sub};
@@ -4288,5 +4317,54 @@ mod tests {
         let md =
             Model::new(&belt(with("[0, 1.0000000, 0]")), None).unwrap_or_else(|e| panic!("{e}"));
         assert!(md.cables[0].closed);
+    }
+
+    /// Rung AD.2 (1.20.0): the scene reads a force law, and the model
+    /// refuses a scene with one by name (`tendons.forces` before ":
+    /// expected", the path `RED` reads, each one's name and kind at the
+    /// end) until the step has its law; the same scene without them builds.
+    /// A slide with a magnet to the frame, a damper and a bumper to the
+    /// world, the three ladder cases' laws.
+    #[test]
+    fn a_force_law_is_refused_by_name() {
+        let scene = |forces: &str| {
+            let text = format!(
+                r#"{{"involve_scene": 16,
+                 "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                            {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
+                            {{"name": "Part", "kind": "slide", "axis": [0, 0, -1], "mass": 0.1}}],
+                 "scenario": {{"gravity": [0, 0, -9.81]}},
+                 "solver": {{"mode": "tendon"}},
+                 "tendons": {{"cables": [
+                   {{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+                   "forces": [{forces}]}}}}"#
+            );
+            let s = involve_scene::Scene::parse(&text, None).unwrap();
+            s.validate().unwrap();
+            s
+        };
+        let three = r#"{"kind": "magnet", "name": "catch", "body_a": "Part", "point_a": [0, 0, 0],
+                        "body_b": "Frame", "point_b": [0, 0, 0.001], "F0": 12.5, "g0": 0.004},
+                       {"kind": "damper", "name": "air", "body_a": "Part", "point_a": [0, 0, 0],
+                        "point_b": [0, 0, 1], "damping": 0.5},
+                       {"kind": "bumper", "name": "pad", "body_a": "Part", "point_a": [0, 0, 0],
+                        "point_b": [0, 0, -0.011], "stiffness": 1000, "damping": 20,
+                        "rest_length": 0.01}"#;
+        let msg = match Model::new(&scene(three), None) {
+            Err(crate::Error::Scene(msg)) => msg,
+            Err(e) => panic!("{e}"),
+            Ok(_) => panic!("built"),
+        };
+        assert!(
+            msg.starts_with("tendons.forces: expected no force law")
+                && msg
+                    .ends_with("found 3 force law(s): catch (magnet), air (damper), pad (bumper)"),
+            "{msg}"
+        );
+        if let Err(e) = Model::new(&scene(""), None) {
+            panic!("{e}");
+        }
     }
 }

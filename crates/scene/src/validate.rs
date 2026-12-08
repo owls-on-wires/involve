@@ -516,22 +516,23 @@ pub const GUIDE: Limit = lim(
 pub const RULES: &[&str] = &[
     // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5,
     // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9, X.2 to 10, Y.2 to 11, Z.2 to 12, AA.2 to 13, AB.2
-    // to 14, AC.2 to 15); a test below holds this line to it, so a version added to READ_VERSIONS
-    // fails it here
+    // to 14, AC.2 to 15, AD.2 to 16); a test below holds this line to it, so a version added to
+    // READ_VERSIONS fails it here
     "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, \
-     13, 14 or 15;",
+     13, 14, 15 or 16;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
      (or a float with no fraction), a vector three numbers, a quaternion four;",
     "`bodies[]`, `cables[]`, `drives[]`, `scenario` (and its contacts), `solver` and \
-     `tendons` (the section, its cables, their nodes, its joints and their pins, its springs, its couplings, its pins, its slots, its laws and \
+     `tendons` (the section, its cables, their nodes, its joints and their pins, its springs, its couplings, its pins, its slots, its laws, its force laws and \
      its settings) hold only the fields this page \
      lists for them (any other is refused, naming the fields they have); elsewhere a field \
      the format does not read is kept as written and not read;",
     "there is at least one body, and the bodies' names are unique, as are the cables' (each \
      list), the tendon joints' bodies (one entry a body), the springs' names, the \
-     couplings' names, the names of the pins and the slots (one list) and the laws' names;",
+     couplings' names, the names of the pins and the slots (one list), the laws' names and \
+     the force laws' names;",
     "every body a node, a joint (`body` and `parent`), a drive, a load or a stop names is a \
      body of the scene, and a stop's `face_a` and `face_b` are `face` guides of its bodies;",
     "a body's `parent` is another body of the scene, and its chain of parents ends at the \
@@ -625,6 +626,17 @@ pub const RULES: &[&str] = &[
      the rounding of that subtraction) and the table closes under it (its last row's `f` \
      its first's); its `point` is held to LENGTH, and a `mu` (held to MU) is given only \
      beside a `point`;",
+    // rung AD.2 (1.20.0)
+    "a force law's `kind` is \"magnet\", \"damper\" or \"bumper\", and it gives no field \
+     of another kind; its `body_a` and `body_b` (left out, the world) are bodies of the \
+     scene and its points are held to LENGTH; a magnet gives either `F0` > 0 with `g0` \
+     (held to MAGNET_FORCE and MAGNET_GAP) or a `table`, not both; a table has two rows or \
+     more and at most FORCE_TABLE_ROWS, each two numbers [gap, force], each gap held to \
+     LENGTH and each force to MAGNET_FORCE (never negative), its first gap 0, its gaps \
+     strictly increasing, its forces never rising and its last force 0; a damper's \
+     `damping` is given and > 0; a bumper's `stiffness` is > 0 (held to STIFFNESS) and its \
+     `damping` >= 0 (both dampings held to SPRING_DAMPING), and it is laid at a `preload` \
+     >= 0 (held to FORCE) or at a `rest_length` > 0 (held to LENGTH), not both;",
     "a `color` (a body's, a tendon cable's, a spring's) is a string `\"#rrggbb\"`: a `#` and \
      six hexadecimal digits;",
     // rung AA.2 (1.17.0)
@@ -709,6 +721,9 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("AXES_PARALLEL", AXES_PARALLEL),
     ("CLEARANCE", CLEARANCE),
     ("LAW_ROWS", LAW_ROWS),
+    ("MAGNET_FORCE", MAGNET_FORCE),
+    ("MAGNET_GAP", MAGNET_GAP),
+    ("FORCE_TABLE_ROWS", FORCE_TABLE_ROWS),
 ];
 
 type R = Result<(), SceneError>;
@@ -1674,6 +1689,7 @@ impl Scene {
             Self::tendon_ranges(root, t)?;
             self.joint_spring_ranges(&root.key("tendons"), t)?;
             self.law_ranges(&root.key("tendons"), t)?;
+            Self::force_ranges(&root.key("tendons"), t)?;
         }
         Ok(())
     }
@@ -1798,6 +1814,118 @@ impl Scene {
                 }
             }
             check(&p.key("backlash"), x.backlash, &BACKLASH)?;
+        }
+        Ok(())
+    }
+
+    /// Rule 3 for the force laws (rung AD.2, 1.20.0): the points
+    /// [`LENGTH`]; a magnet's `F0` [`MAGNET_FORCE`] and `g0` [`MAGNET_GAP`],
+    /// or its table's rows [`FORCE_TABLE_ROWS`], each gap [`LENGTH`] and
+    /// each force [`MAGNET_FORCE`] (which refuses a negative one), and then
+    /// the table's order, each refused at its row: the first gap 0, the gaps
+    /// strictly increasing, the forces never rising, the last force 0.  The
+    /// order comes after the bounds so that a number out of bounds is named
+    /// by its bound (AD.2's notes, decision rule 2: the format's probe of a
+    /// table's last number reaches `MAGNET_FORCE`, not "a last force of 0").
+    /// A damper's `damping` and a bumper's are [`SPRING_DAMPING`], a
+    /// bumper's `stiffness` [`STIFFNESS`], its `preload` [`FORCE`] and its
+    /// `rest_length` [`LENGTH`].
+    fn force_ranges(tp: &Path, t: &crate::tendons::Tendons) -> R {
+        use crate::tendons::{BumperLay, ForceLaw, MagnetLaw};
+        for (i, x) in t.forces.iter().enumerate() {
+            let p = tp.key("forces").item(i, Some(&x.name));
+            check_each(&p.key("point_a"), &x.point_a, &LENGTH)?;
+            check_each(&p.key("point_b"), &x.point_b, &LENGTH)?;
+            match &x.law {
+                ForceLaw::Magnet(MagnetLaw::Closed { f0, g0 }) => {
+                    check(&p.key("F0"), *f0, &MAGNET_FORCE)?;
+                    check(&p.key("g0"), *g0, &MAGNET_GAP)?;
+                }
+                ForceLaw::Magnet(MagnetLaw::Table(rows)) => {
+                    let tp = p.key("table");
+                    // a count as FORCE_TABLE_ROWS compares it (exact: a list's length is far
+                    // under 2^32)
+                    let n = u32::try_from(rows.len()).map_or(f64::INFINITY, f64::from);
+                    if !FORCE_TABLE_ROWS.admits(n) {
+                        return Err(SceneError::new(
+                            &tp,
+                            format!("{} rows", rows.len()),
+                            FORCE_TABLE_ROWS.expected(),
+                        ));
+                    }
+                    for (k, r) in rows.iter().enumerate() {
+                        check(&tp.item(k, None).item(0, None), r[0], &LENGTH)?;
+                        check(&tp.item(k, None).item(1, None), r[1], &MAGNET_FORCE)?;
+                    }
+                    Self::magnet_table_order(&tp, rows)?;
+                }
+                ForceLaw::Damper { damping } => {
+                    check(&p.key("damping"), *damping, &SPRING_DAMPING)?;
+                }
+                ForceLaw::Bumper {
+                    stiffness,
+                    damping,
+                    lay,
+                } => {
+                    check(&p.key("stiffness"), *stiffness, &STIFFNESS)?;
+                    check(&p.key("damping"), *damping, &SPRING_DAMPING)?;
+                    match lay {
+                        BumperLay::Preload(f) => check(&p.key("preload"), *f, &FORCE)?,
+                        BumperLay::RestLength(l) => check(&p.key("rest_length"), *l, &LENGTH)?,
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A magnet's table's order (rung AD.2, 1.20.0; the owner's ruling 2
+    /// (a)), its rows already in their bounds: the first gap 0 (the pull at
+    /// contact), the gaps strictly increasing (a gap twice is a jump the
+    /// potential cannot have), the forces never rising (a magnet's pull
+    /// falls with its gap), the last force 0 (so the pull meets the zero
+    /// past the table and the potential is smooth to its first derivative:
+    /// AD.0's derivation, section 3.1).  Each refused at its row.
+    #[expect(
+        clippy::neg_cmp_op_on_partial_ord,
+        reason = "a negated comparison fails NaN too"
+    )]
+    fn magnet_table_order(tp: &Path, rows: &[[f64; 2]]) -> R {
+        if let Some(first) = rows.first()
+            && first[0] != 0.0
+        {
+            return Err(SceneError::new(
+                &tp.item(0, None).item(0, None),
+                first[0].to_string(),
+                "a first gap of 0 (the table starts at contact)",
+            ));
+        }
+        for (k, w) in rows.windows(2).enumerate() {
+            let (a, b) = (w[0], w[1]);
+            let at = tp.item(k + 1, None);
+            if !(b[0] > a[0]) {
+                return Err(SceneError::new(
+                    &at.item(0, None),
+                    format!("gap {} after the row before's {}", b[0], a[0]),
+                    "gaps strictly increasing down the table",
+                ));
+            }
+            if b[1] > a[1] {
+                return Err(SceneError::new(
+                    &at.item(1, None),
+                    format!("force {} after the row before's {}", b[1], a[1]),
+                    "forces never rising down the table (a magnet's pull falls with its gap)",
+                ));
+            }
+        }
+        if let Some(last) = rows.last()
+            && last[1] != 0.0
+        {
+            return Err(SceneError::new(
+                &tp.item(rows.len() - 1, None).item(1, None),
+                last[1].to_string(),
+                "a last force of 0 (the pull meets the zero past the table)",
+            ));
         }
         Ok(())
     }
@@ -2117,6 +2245,46 @@ pub const LAW_ROWS: Limit = lim(
     "a table at a degree a row over a full turn is 361 rows and at half a degree 721; a \
      spline's moments are solved once at the model's start, a dense solve of 1024 rows a \
      fraction of a second",
+);
+/// A magnet's force (N; rung AD.2, 1.20.0): its `F0` and its table's
+/// forces.  Not negative (a magnet pulls: a negative force in a table is
+/// refused by this bound), to ten times the largest catalogue pot magnet's
+/// holding force (about 1e3 kg, 1e4 N), past which a number is a units
+/// slip, not a magnet.
+pub const MAGNET_FORCE: Limit = lim(
+    "a magnet's force",
+    "N",
+    0.0,
+    false,
+    1e5,
+    "not negative (a magnet pulls) to ten times the largest catalogue pot magnet's hold, \
+     about 1e3 kg or 1e4 N",
+);
+/// A magnet's gap scale `g0` (m; rung AD.2, 1.20.0): the gap at which its
+/// pull has fallen to a quarter.  Its stiffness at no gap is 2 F0 / g0
+/// (AD.0's derivation, section 3.1: dF/dg = -2 F / (g0 + g)); at a
+/// micrometre, a printed face's roughness, a 12.5 N magnet is 2.5e7 N/m,
+/// under STIFFNESS's 1e9, and a fall-off over a metre is not a magnet's.
+pub const MAGNET_GAP: Limit = lim(
+    "a magnet's gap scale",
+    "m",
+    1e-6,
+    false,
+    1.0,
+    "a micrometre (a printed face's roughness; the magnet's stiffness at contact, 2 F0 / g0, \
+     grows as it shrinks) to a metre (no magnet's pull falls over more)",
+);
+/// The rows a magnet's table may have (rung AD.2, 1.20.0): two at least (a
+/// gap 0 and the last, whose force is 0), at most 1024, as a law's
+/// ([`LAW_ROWS`]): a datasheet's pull-against-gap chart read every 0.1 mm
+/// over 10 mm is 101 rows.
+pub const FORCE_TABLE_ROWS: Limit = lim(
+    "a magnet's table's rows",
+    "",
+    2.0,
+    false,
+    1024.0,
+    "a datasheet's pull against gap read every 0.1 mm over 10 mm is 101 rows; as LAW_ROWS",
 );
 /// A screw's pitch, its travel a turn (m; rung X.2, 1.14.0).  Its turn per
 /// travel, 2 pi / pitch, enters the screw's generalised mass squared (m + I
