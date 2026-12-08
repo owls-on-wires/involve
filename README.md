@@ -599,6 +599,11 @@ classes:
 | `coupling` | a rack whose slide is not across its pinion's hinge (REFUSE); a mesh of efficiency at or under one half driven from its `body_b` side alone, so self-locking (WARN) |
 | `pin` | a pin or slot the drives leave open: its points apart by more than the gap a pin is drawn closed within at a pose of the stroke, an over-constrained table (REFUSE, at the first such pose) |
 | `singular` | a closed loop at a dead point: its rows' least singular value under sqrt(eps_p / L), L the loop's span, at a pose (WARN, naming the loop's coordinate; a toggle at its straight pose) |
+| `screw` | a screw whose thread self-locks (its lead angle at or under its friction angle) and that no drive turns (WARN); a driven one, a note with its raising efficiency |
+| `law` | a law between two joints past at rest, or a face a drive pushes up at or past its jam angle (REFUSE); a follower that lifts off at the drive's rate, a spline that overshoots its rows (WARN) |
+| `pin_load` | a joint's `pin` load at rest and along the stroke against `break_load` / `safety_factor` (REFUSE past it, WARN past `design.pin_load_share` of it) |
+| `belt` | a closed cord's grip at rest against its motor's stall torque: REFUSE past the capstan limit, WARN past it over the cord's `safety_factor` |
+| `free_body` | a free body of the tendon mode that nothing can hold at rest: no cord, spring, stop, contact, pin or slot on it or on a body it carries (WARN) |
 | `plausible`, `units` | masses, densities, inertias, cords' stiffness and strength, friction, sizes and gravity outside documented ranges (WARN) |
 
 `check` prints the table on stdout (`--json`: the findings as a JSON
