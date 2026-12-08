@@ -433,6 +433,9 @@ const CASES: &[&dyn Case] = &[
     &SpunShaft,
     &MagnetLatch,
     &DamperTerminal,
+    // rung AD.1 (1.20.0): goal-v1.20.0's third force law's case, a part dropped onto a bumper
+    // (the owner's ruling 9; AD.0-derive's section 4.3), on RED with the two above
+    &BumperSettle,
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -18464,7 +18467,8 @@ impl Case for DroppedPart {
 // - a `bumper` pushes k (L0 - L) - c dL/dt while L < L0, held at zero where that would pull, and
 //   nothing while L >= L0 (ruling 7 (a), Modelica's `ElastoGap`): P = min(0, k (L - L0) + c dL/dt)
 //   while compressed, the spring's law gated on compression and clamped;
-// - its outputs (Q.7's proposal, which rung AD.4 may rename): tendon.npz `force_law` (F x forces, N, P as above), its columns named in
+// - its outputs (Q.7's proposal, which rung AD.4 may rename; [`law_force`] is the one place that
+//   reads them): tendon.npz `force_law` (F x forces, N, P as above), its columns named in
 //   `meta.forces`.
 //
 // Today the tendons section refuses `forces` by name (`tendons.forces: expected one of tendons
@@ -18515,6 +18519,17 @@ fn magnet_pull(law: &Json, g: f64) -> f64 {
         }
         _ => panic!("a magnet's F0 and g0, or its table, one of the two"),
     }
+}
+
+/// A force law's force at every frame: tendon.npz's `force_law` (the
+/// section's head: Q.7's proposal, which rung AD.4 may rename, this the one
+/// place that reads it), its column the law's place in `meta.forces`; the
+/// spring's sign, P > 0 a pull.
+fn law_force(out: &Out, name: &str) -> Vec<f64> {
+    let Some(a) = out.run.arrays.get("force_law") else {
+        panic!("tendon.npz has no force_law")
+    };
+    a.col(out.run.idx("forces", name))
 }
 
 /// Q.0's row 43 (rung Q.7; rung AD.1 rewrote it on AD.0-derive's section
@@ -18733,6 +18748,218 @@ impl Case for DamperTerminal {
         let (.., tau, _) = Self::setting(&out.run.scene);
         let v = out.run.dof("v", "Part");
         vec![v[v.len() - 1], v[frame_at(out, tau)]]
+    }
+}
+
+// The fields (the section's head): tendons.forces[] = {"kind": "bumper", "body_a": "Part",
+// "body_b": "Frame", "stiffness": k, "damping": c, "rest_length": L0}; refused today naming
+// tendons.forces (RED).
+/// Rung AD.1 (goal-v1.20.0's third case, the owner's ruling 9;
+/// AD.0-derive's section 4.3), "a lid dropped onto a rubber bumper":
+/// `Part`, a slide down along gravity of mass m, falls from rest through
+/// the drop d = `L_lay` - L0 onto a bumper of stiffness k and damping c (its
+/// line along the slide, from a plate on `Frame` below up to the part),
+/// strikes it at `t_s` = sqrt(2 d / g) at v0 = g `t_s` and settles on it:
+/// after the strike the compression x = L0 - L obeys m x'' = m g - k x - c
+/// x' from x = 0, x' = v0, so it settles at `x_s` = m g / k, carrying m g.
+///
+/// The scene's c is 2 m omega, omega = sqrt(k / m), critical damping
+/// (asserted), so x(t) = `x_s` + e^(-omega t) (A + B t), A = -`x_s`, B = v0 -
+/// omega `x_s`, and the push k x + c x' = k `x_s` (1 + e^-u (1 + 2 beta -
+/// beta u)), u = omega t, beta = v0 / (omega `x_s`) - 1 (c / k = 2 / omega
+/// gives the bracket).  For beta > 0 the bracket's e^-u (1 + 2 beta - beta
+/// u) is least at u = 3 + 1 / beta, where it is -beta e^(-3 - 1 / beta), so
+/// the least push is k `x_s` (1 - beta e^(-3 - 1 / beta)), above zero while
+/// beta e^(-3 - 1 / beta) < 1 (asserted: the scene's beta = 0.42784 gives
+/// 0.0020574, a least push of 0.978982 N); for -1 <= beta <= 0 it is above
+/// zero without condition.  And x / `x_s` = 1 - e^-u (1 - beta u) >= 1 -
+/// e^-u (1 + u) > 0 for u > 0, beta >= -1: once struck the bumper never
+/// opens, and its clamp (the owner's ruling 7 (a): it never pulls) never
+/// acts, so the settle is rebound-free.  Held:
+///
+/// - the part's drop at `t_1`, the last frame at or before `t_s` / 2: free
+///   fall, g `t_1`^2 / 2.  Backward Euler's `v_n` = g n h makes it `x_n` = g
+///   t^2 / 2 + g h t / 2 exactly (the frame interval a whole number of
+///   steps, asserted), so its error is g h `t_1` / 2, first order with D =
+///   0, the ratio 2 to the rounding; the tolerance twice it;
+/// - **the bumper's force at rest, m g** (its push, -P at the run's end),
+///   step-free ([`Case::step_free_quantity`]);
+/// - its compression at rest, m g / k (the part's place at the end less
+///   the drop), step-free;
+/// - the frames after the strike (the first frame it pushes) at which it
+///   does not push, open or held at zero by its clamp: none, the proof
+///   above read from the run, step-free.
+///
+/// The settle: backward Euler maps the double root -omega to (1 + h
+/// omega)^-1 a step, so what is left of the transient at the end is
+/// bounded by (1 + n) (1 + h omega)^-n, n the steps after the strike,
+/// times the push's scale k `x_s` + (k / omega + c) v0, asserted under a
+/// tenth of `newton_tol` (about 1e-17 N at the scene's h): each tolerance
+/// at rest is the solve's, `newton_tol` (over k for the compression), plus
+/// that.  The strike time is in the derivation, not a row: the strike's
+/// step is engaged whole, so its damping impulse misses by c v0 h (1 -
+/// phi), phi the strike's phase in its step, a first-order error whose
+/// coefficient jumps with h (c h / m = 0.1 at the scene's h), whose ratio
+/// is not 2; `bumper_strike`'s time is rung AD.4's event.  Energy: the
+/// bumper's elastic k min(0, L - L0)^2 / 2 is convex and C1, so the walk
+/// holds it as the springs', and its damping, c dL^2 / h a step while
+/// unclamped, is booked in `damp` (AD.0-derive's section 3.3).  Red until a
+/// force law runs (`RED`).
+struct BumperSettle;
+
+impl BumperSettle {
+    /// The drop's quantity's head: the one row [`Case::step_free_quantity`]
+    /// does not know (first order).
+    const DROP: &'static str = "part's drop at t_1";
+
+    /// (m, |g|, k, c, the drop d = `L_lay` - L0, the bumper's name).
+    fn setting(scene: &Json) -> (f64, f64, f64, f64, f64, String) {
+        let law = force_law(scene, "bumper");
+        assert_eq!(st(law, "body_a"), "Part", "the bumper under the part");
+        let grav = gravity(scene);
+        let down = axis_of(scene, "Part");
+        assert!(
+            (dot(down, grav) / norm(grav) - 1.0).abs() <= 1e-12,
+            "the part's slide along gravity"
+        );
+        let (end_a, end_b) = law_ends(scene, law);
+        let line = sub(end_a, end_b);
+        let lay = norm(line);
+        assert!(
+            (dot(line, down) / lay + 1.0).abs() <= 1e-12,
+            "the bumper's line up the slide, from below the part: the fall closes it"
+        );
+        assert!(
+            law.get("preload").is_none(),
+            "the bumper laid at its rest length"
+        );
+        let (k, c, l0) = (
+            num(path(law, &["stiffness"])),
+            num(path(law, &["damping"])),
+            num(path(law, &["rest_length"])),
+        );
+        assert!(lay > l0, "the bumper laid open, the drop above zero");
+        (
+            mass(scene, "Part"),
+            norm(grav),
+            k,
+            c,
+            lay - l0,
+            st(law, "name").to_string(),
+        )
+    }
+
+    /// `t_1`, the last frame at or before half the strike time `t_s` =
+    /// sqrt(2 d / g).
+    fn t1(scene: &Json, g: f64, d: f64) -> f64 {
+        let rate = num(path(scene, &["scenario", "output_rate"]));
+        ((2.0 * d / g).sqrt() / 2.0 * rate).floor() / rate
+    }
+}
+
+impl Case for BumperSettle {
+    fn name(&self) -> &'static str {
+        "bumper_settle"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Convergence, Tier::Energy]
+    }
+    fn dissipations(&self) -> &'static [&'static str] {
+        &["damp"]
+    }
+    fn step_free_quantity(&self, quantity: &str) -> bool {
+        !quantity.starts_with(Self::DROP)
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (m, g, k, damping, drop, _) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let omega = (k / m).sqrt();
+        assert!(
+            (damping - 2.0 * m * omega).abs() <= 1e-12 * damping,
+            "bumper_settle: critically damped, c = 2 m sqrt(k / m) = {}, not {damping}",
+            2.0 * m * omega
+        );
+        let t_s = (2.0 * drop / g).sqrt();
+        let v0 = g * t_s;
+        let x_s = m * g / k;
+        let beta = v0 / (omega * x_s) - 1.0;
+        let dip = if beta > 0.0 {
+            beta * (-3.0 - 1.0 / beta).exp()
+        } else {
+            0.0
+        };
+        assert!(
+            beta >= -1.0 && dip < 1.0,
+            "bumper_settle: the clamp would act (beta = {beta}, beta e^(-3 - 1/beta) = {dip})"
+        );
+        // the frames end on step ends, so t_1's place is backward Euler's at a step
+        let per = 1.0 / (num(path(scene, &["scenario", "output_rate"])) * h);
+        assert!(
+            (per - per.round()).abs() <= 1e-9 * per,
+            "bumper_settle: the frame interval is {per} steps of {h} s, not a whole number"
+        );
+        let t1 = Self::t1(scene, g, drop);
+        assert!(
+            t1 > 0.0 && g * t1 * (t1 + h) / 2.0 < drop,
+            "bumper_settle: t_1 = {t1} s, a frame of the fall before the strike at {t_s} s"
+        );
+        let duration = num(path(scene, &["scenario", "duration"]));
+        let steps = (duration - t_s) / h;
+        let left =
+            (k * x_s + (k / omega + damping) * v0) * (1.0 + steps) * (1.0 + h * omega).powf(-steps);
+        assert!(
+            left < tol / 10.0,
+            "bumper_settle: settled at the run's end: {left:e} N left"
+        );
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "{} = {t1} s, the fall before the strike at t_s = sqrt(2 d / g) = {t_s:.7} s, \
+                     d = {drop:.6} m, g t_1^2 / 2 (m)",
+                    Self::DROP
+                )),
+                value: g * t1 * t1 / 2.0,
+                tol: g * h * t1,
+            },
+            Expected {
+                quantity: label(format!(
+                    "bumper's force at rest, m g, m = {m} kg, g = {g} m/s^2 (N; its push)"
+                )),
+                value: m * g,
+                tol: tol + left,
+            },
+            Expected {
+                quantity: label(format!(
+                    "bumper's compression at rest, m g / k, k = {k} N/m (m)"
+                )),
+                value: x_s,
+                tol: (tol + left) / k,
+            },
+            Expected {
+                quantity: label(format!(
+                    "frames after the strike without a push (none: beta = {beta:.5}, \
+                     beta e^(-3 - 1/beta) = {dip:.7} < 1, the clamp never acts)"
+                )),
+                value: 0.0,
+                tol: 0.5,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (_, g, _, _, d, name) = Self::setting(&out.run.scene);
+        let q = out.run.dof("q", "Part");
+        let p = law_force(out, &name);
+        let end = q.len() - 1;
+        // the strike: the first frame the bumper pushes (P < 0, the spring's sign)
+        let without = p.iter().position(|&f| f < 0.0).map_or(f64::INFINITY, |s| {
+            p[s..].iter().filter(|&&f| f >= 0.0).count() as f64
+        });
+        vec![
+            q[frame_at(out, Self::t1(&out.run.scene, g, d))],
+            -p[end],
+            q[end] - d,
+            without,
+        ]
     }
 }
 
@@ -21693,7 +21920,8 @@ const CAPABILITIES: [&str; 11] = [
 // reactions and took the chain's and the world-joint bodies' off; rung AA.4 ran a joint's mu on its
 // reaction and took the pin's and the chained pendulum's off; rung AB.1 (1.18.0): the belt's third,
 // the tensioner (naming the cable's .closed, as the two); rung AB.4 stepped a closed cord and took
-// the belt's three off.  Not formatted by rustfmt: the list's
+// the belt's three off; rung AD.1 (1.20.0): the force law's third, the bumper (naming
+// tendons.forces, as the two).  Not formatted by rustfmt: the list's
 // readers (`files.rs`, `fixtures.rs`, `docs_mechanisms.rs`, `tools/run_examples.sh` and
 // `tools/pack_examples.sh`) read one row a line, and rustfmt breaks a row past its tuple width
 // (the snap-fit's) over four
@@ -21709,9 +21937,12 @@ const RED: &[(&str, &str, &str)] = &[
     // refuses each at its kind by its value (each refusal quoted at its case); the conical
     // pendulum is refused by the reader still, at its ball's joint `damping` (a field Q.7
     // proposed, which rung AC.2's pass line does not name), until rung AC.4 read it (the owner's
-    // ruling 1 of 2026-12-07) and stepped the ball: the pendulum left
+    // ruling 1 of 2026-12-07) and stepped the ball: the pendulum left.  Rung AD.1 (1.20.0): the
+    // force law's two rewritten into goal-v1.20.0's fields and the bumper's added, the three
+    // refused naming tendons.forces until the reader reads them
     ("magnet_latch", "a force law", "tendons.forces"),
     ("damper_terminal", "a force law", "tendons.forces"),
+    ("bumper_settle", "a force law", "tendons.forces"),
 ];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
