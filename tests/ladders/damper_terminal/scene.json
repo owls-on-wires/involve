@@ -1,5 +1,6 @@
 {
  "involve_scene": 3,
+ "mesh_deflection": 1e-06,
  "bodies": [
   {"name": "Frame", "kind": "fixed"},
   {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},

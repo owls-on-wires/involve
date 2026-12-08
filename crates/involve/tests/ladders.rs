@@ -18642,13 +18642,25 @@ impl Case for MagnetLatch {
 ///
 /// Convergence.  Backward Euler takes `v_n` = `v_t` (1 - (1 + h / tau)^-n),
 /// behind the exact by `v_t` e^(-t / tau) t h / (2 tau^2) to first order: at
-/// tau, `v_t` h / (2 e tau), the tolerance twice it; at the end, T, the
-/// derive asserts `v_t` (1 + h / tau)^(-T / h) under a tenth of `newton_tol`
-/// (settled), the tolerance `newton_tol`.  Red until a force law runs
-/// (`RED`).
+/// tau, `v_t` h / (2 e tau), the tolerance twice it (its D h / C = (h / tau)
+/// (t / (4 tau) - 2 / 3), -(5 / 12) h / tau at tau, -0.0021 at the scene's h:
+/// AD.0-derive's section 4.2).  At the end, T, the derive asserts `v_t` (1 +
+/// h / tau)^(-T / h), the transient left, under a tenth of `newton_tol`
+/// (settled), so the terminal speed's error is the solve's, not the step's
+/// (rung AD.1, AD.0-derive's finding F2): a step-free quantity
+/// ([`Case::step_free_quantity`]), its tolerance the solve's, a force
+/// residual of `newton_tol` leaving the settled speed off by `newton_tol` /
+/// c (the steady state's dv / dF = 1 / c), plus the transient left (rung
+/// AD.1, AD.0's verify's minor note 6: `newton_tol` alone, 1e-8 m/s, was
+/// under that bound, 2e-8 m/s at c = 0.5 N s/m).  Red until a force law
+/// runs (`RED`).
 struct DamperTerminal;
 
 impl DamperTerminal {
+    /// The terminal speed's quantity's head, what
+    /// [`Case::step_free_quantity`] knows it by.
+    const TERMINAL: &'static str = "part's terminal speed";
+
     /// (m, |g|, c, tau = m / c, `v_t` = m g / c).
     fn setting(scene: &Json) -> (f64, f64, f64, f64, f64) {
         let law = force_law(scene, "damper");
@@ -18687,6 +18699,9 @@ impl Case for DamperTerminal {
     fn tiers(&self) -> &'static [Tier] {
         &[Tier::Convergence]
     }
+    fn step_free_quantity(&self, quantity: &str) -> bool {
+        quantity.starts_with(Self::TERMINAL)
+    }
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let (m, g, c, tau, v_t) = Self::setting(scene);
         let tol = newton_tol_of(scene);
@@ -18699,10 +18714,11 @@ impl Case for DamperTerminal {
         vec![
             Expected {
                 quantity: label(format!(
-                    "part's terminal speed, m g / c, m = {m} kg, g = {g} m/s^2, c = {c} N s/m (m/s)"
+                    "{}, m g / c, m = {m} kg, g = {g} m/s^2, c = {c} N s/m (m/s)",
+                    Self::TERMINAL
                 )),
                 value: v_t,
-                tol,
+                tol: tol / c + left,
             },
             Expected {
                 quantity: label(format!(
