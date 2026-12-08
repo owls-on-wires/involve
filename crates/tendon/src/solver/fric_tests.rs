@@ -24,12 +24,18 @@ const G: f64 = 9.81;
 /// tendon scene needs a cord), the body `b`, the joints' entries `joints` and the scenario's
 /// `loads`, for `duration` s at the step `h`.
 fn scene(b: &str, joints: &str, loads: &str, duration: f64, h: f64) -> String {
+    scene_down(b, joints, loads, duration, h, [0.0, 0.0, -1.0])
+}
+
+/// [`scene`] with gravity `G` along the unit vector `down`.
+fn scene_down(b: &str, joints: &str, loads: &str, duration: f64, h: f64, down: [f64; 3]) -> String {
+    let [gx, gy, gz] = down.map(|x| G * x);
     format!(
         r#"{{"involve_scene": 15,
          "bodies": [{{"name": "Frame", "kind": "fixed"}},
                     {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
                     {b}],
-         "scenario": {{"gravity": [0, 0, -{G}], "duration": {duration}, "output_rate": 100,
+         "scenario": {{"gravity": [{gx}, {gy}, {gz}], "duration": {duration}, "output_rate": 100,
                        "loads": [{loads}]}},
          "solver": {{"mode": "tendon"}},
          "tendons": {{"cables": [
@@ -98,14 +104,16 @@ fn bounds_after_one_step(text: &str) -> (Solver, Vec<f64>) {
     (sol, nf)
 }
 
-/// A bound test's case: its kind, `B`'s body, its joint's entry, and each row's coordinate
-/// with its derived bound.
-type Case = (&'static str, String, String, Vec<(usize, f64)>);
+/// A bound test's case: its kind, `B`'s body, its joint's entry, gravity's direction, and
+/// each row's coordinate with its derived bound.
+type Case = (&'static str, String, String, [f64; 3], Vec<(usize, f64)>);
 
 /// Rung AC.6's first pass-line item: each row's bound derived from its scene's constants.
 ///
-/// - A ball on the world hanging still (its com straight under its point), its reaction the
-///   weight, `|F| = m g`: each of its three rows `drag + mu pin_radius m g`.
+/// - A ball on the world hanging still under gravity along (-0.6, 0, -0.8) (its com straight
+///   down from its point along it), its reaction the weight, `|F| = m g`: each of its three
+///   rows `drag + mu pin_radius m g`, the whole force bearing, not its part across the
+///   ball's first axis (x), 0.8 of it, which a hinge's reading would give.
 /// - A cylindrical joint on a level axis, its com on the axis: the reaction across the axis
 ///   `m g` and none along it, so its turn's row `mu (pin_radius m g + radius 0)` and its
 ///   travel's `mu m g`.
@@ -124,9 +132,10 @@ fn each_rows_bound_is_derived_from_its_scenes_constants() {
             "ball",
             format!(
                 r#"{{"name": "B", "kind": "ball", "point": [0, 0, 0], {}}}"#,
-                mass_fields([0.0, 0.0, -0.1])
+                mass_fields([-0.06, 0.0, -0.08])
             ),
             format!(r#"{{"body": "B", "mu": {MU}, "pin_radius": {PIN_R}, "drag": {DRAG}}}"#),
+            [-0.6, 0.0, -0.8],
             (0..3).map(|k| (k, DRAG + MU * PIN_R * mg)).collect(),
         ),
         (
@@ -136,6 +145,7 @@ fn each_rows_bound_is_derived_from_its_scenes_constants() {
                 mass_fields([0.0; 3])
             ),
             format!(r#"{{"body": "B", "mu": {MU}, "pin_radius": {PIN_R}, "radius": {THRUST_R}}}"#),
+            [0.0, 0.0, -1.0],
             vec![(0, MU * PIN_R * mg), (1, MU * mg)],
         ),
         (
@@ -149,14 +159,15 @@ fn each_rows_bound_is_derived_from_its_scenes_constants() {
                 r#"{{"body": "B", "mu": {MU}, "pin_radius": {PIN_R}, "radius": {THRUST_R},
                     "drag": {DRAG}}}"#
             ),
+            [0.0, 0.0, -1.0],
             vec![
                 (0, DRAG + MU * (PIN_R * 0.6 * mg + THRUST_R * 0.8 * mg)),
                 (1, DRAG + MU * PIN_R * mg),
             ],
         ),
     ];
-    for (kind, body, joints, want) in cases {
-        let (sol, nf) = bounds_after_one_step(&scene(&body, &joints, "", 0.01, 1e-3));
+    for (kind, body, joints, down, want) in cases {
+        let (sol, nf) = bounds_after_one_step(&scene_down(&body, &joints, "", 0.01, 1e-3, down));
         let md = &sol.model;
         let b = md.bodies.iter().find(|b| b.name == "B").unwrap();
         assert_eq!(md.fric.len(), want.len(), "{kind}: one row a coordinate");
