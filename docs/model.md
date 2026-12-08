@@ -3345,14 +3345,17 @@ tier), `faults_events_and_summary_equal_the_reference`,
 on the mechanism by the drives, gravity and the loads), `node` (lost to
 friction at vias, wraps and runners, the slides' drag included), `damp` (lost
 in the cords' damping, with the stored energy a damped cord carries over
-its nodes: "Friction at a node"),
+its nodes: "Friction at a node"; in the springs' dampers; and since
+1.20.0 in a damper's and a bumper's),
 `slide` (lost to joint friction and to a coupling's mesh, and since
 1.15.0 to a contact's friction, and since 1.16.0 to a law's, its force
 times its slip over the step: each coupling's own share is `tendon.npz`'s
 `coupling_loss`, each contact's force `contact_friction`, each law's
 `law_friction`), `kinetic` (the bodies'; cords have no
 mass), `elastic` (in the stretched cords, the cord wound on drums
-included), `start` (kinetic plus elastic at the start) and `balance`,
+included, and in the springs; since 1.20.0 also a magnet's potential,
+the work its pull does as its gap closes, and a pressed bumper's
+spring), `start` (kinetic plus elastic at the start) and `balance`,
 which is `in` less the change in kinetic plus elastic less what was
 lost. summary.md prints the last frame's.
 
