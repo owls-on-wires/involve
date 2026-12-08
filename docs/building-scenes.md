@@ -1019,6 +1019,19 @@ not because you need them.
   its pull, whatever the load. A timing belt's pulley is a `wrap` with
   `teeth` true, which never slips. "A belt, whole" below drives a
   turntable through a round belt until it slips (`examples/20-belt/`).
+- **A gimbal.** A part turned two ways about one point is a `universal`
+  body: its `point`, its `axis_a` and its `axis_b`, square to each other,
+  and its two coordinates, `a` and `b`, the turns about them (`model.md`,
+  "Bodies and their joints"). It turns about `axis_a` first and then
+  about `axis_b` as that turn carried it, so the order of the axes is
+  the order of the turns. Each coordinate takes its own `angle` table,
+  named by the drive's `on`. A ball socket is a `ball` (three
+  coordinates, its turn's rotation vector, no angle table), a shaft that
+  turns and slides in its bearing a `cylindrical` joint (`turn` and
+  `travel`), and a part that is simply loose a `free` body. Each needs
+  its `mass` and `inertia`. "A gimbal, whole" below holds a camera level
+  on a two-axis gimbal while the deck under it rolls and pitches
+  (`examples/21-gimbal/`).
 
 ### A counterweight, whole
 
@@ -2432,6 +2445,95 @@ refused to start: the design check found 1 REFUSE finding(s)
 ```
 
 and `involve run` refuses to start with the same finding.
+
+### A gimbal, whole
+
+The sketch: a camera on a boat. The deck rolls and pitches under it,
+and the camera should stay level: a two-axis gimbal on the deck, its
+two motors turning it back by as much as the deck turns. How level does
+it hold, and what does the motor under the camera's weight carry?
+
+The fields: the deck is a `universal` on the world, rolled about x and
+pitched about y by two `angle` tables, one on each coordinate (`"on":
+"a"` and `"on": "b"`). The gimbal is a `universal` whose `parent` is the
+deck, 0.1 m over it, with the deck's two axes in the other order, y then
+x, and its tables the deck's turned back: its a the negative of the
+deck's b, its b the negative of the deck's a, at the same rows. A
+universal turns about `axis_a` first and then about `axis_b` as that turn
+carried it, so turning back the deck's roll-then-pitch takes the pitch
+first. The camera is a `fixed` body on the gimbal, 20 mm forward of its
+point, so the gimbal's motor holds its weight's moment. Its lead from
+the deck is the cord a tendon scene carries, laid slack. A scene with a
+joint of more than one coordinate is version 15 of the format
+(`scene-format.md`).
+
+`examples/21-gimbal/scene.json`:
+
+```json
+{
+  "involve_scene": 15,
+  "bodies": [
+    {"name": "Frame", "kind": "fixed"},
+    {"name": "Deck", "kind": "universal", "point": [0, 0, 0],
+     "axis_a": [1, 0, 0], "axis_b": [0, 1, 0],
+     "mass": 2, "com": [0, 0, 0.02],
+     "inertia": [[0.01, 0, 0], [0, 0.01, 0], [0, 0, 0.02]]},
+    {"name": "Gimbal", "kind": "universal", "parent": "Deck", "point": [0, 0, 0.1],
+     "axis_a": [0, 1, 0], "axis_b": [1, 0, 0],
+     "mass": 0.1, "com": [0, 0, 0.1],
+     "inertia": [[1e-4, 0, 0], [0, 1e-4, 0], [0, 0, 1e-4]]},
+    {"name": "Camera", "kind": "fixed", "parent": "Gimbal", "position": [0.02, 0, 0.12],
+     "mass": 0.3,
+     "inertia": [[2e-4, 0, 0], [0, 3e-4, 0], [0, 0, 3e-4]]}
+  ],
+  "drives": [
+    {"body": "Deck", "type": "angle",
+     "on": "a", "angle": [[0, 0], [1, 0.2], [2, -0.15], [3, 0.1], [4, 0]]},
+    {"body": "Deck", "type": "angle",
+     "on": "b", "angle": [[0, 0], [1, 0.1], [2, 0.12], [3, -0.1], [4, 0]]},
+    {"body": "Gimbal", "type": "angle",
+     "on": "a", "angle": [[0, 0], [1, -0.1], [2, -0.12], [3, 0.1], [4, 0]]},
+    {"body": "Gimbal", "type": "angle",
+     "on": "b", "angle": [[0, 0], [1, -0.2], [2, 0.15], [3, -0.1], [4, 0]]}
+  ],
+  "scenario": {"gravity": [0, 0, -9.81], "duration": 4, "output_rate": 100},
+  "solver": {"mode": "tendon"},
+  "tendons": {
+    "cables": [
+      {"name": "lead", "EA": 500, "diameter": 0.003, "damping": 0.002, "slack": 0.05,
+       "nodes": [
+         {"type": "end", "body": "Deck", "point": [0.03, 0, 0.02]},
+         {"type": "end", "body": "Camera", "point": [0, 0, -0.02]}
+       ]}
+    ],
+    "settings": {"step": 0.001}
+  }
+}
+```
+
+Check it and run it:
+
+```
+involve check docs/examples/21-gimbal/scene.json
+involve run docs/examples/21-gimbal/scene.json --out gimbal-run
+```
+
+The check passes with no finding, and the run has no event:
+
+- The camera stays level while the deck rolls and pitches under it: its tilt, the angle its z axis makes with the world's, is 0 within 1e-12 rad at every frame (`max(tilt[Camera])`).
+- while the deck tilts by up to acos(cos 0.2 x cos 0.1) = 0.223307 rad, at 1 s, within 0.000001 rad (`max(tilt[Deck])`).
+- The gimbal's drive on its first axis holds the camera's weight 0.02 m off the gimbal's point, about that axis tilted by the deck's roll, less the share the point's swing takes: at 3.5 s, -m d (g cos a - w^2 h) = -0.3 x 0.02 x (9.81 x cos 0.05 - 0.02 x 0.1) = -0.058774 N m within 0.000002 N m (`drive[Gimbal:a]@t=3.5`).
+- The camera's lead never comes taut: its tension is 0 within 0.000001 N (`max(tension[lead:0])`).
+
+`examples/21-gimbal/README.md` derives each from the scene: the camera
+level from the two universals' maps composed, the deck's tilt from its
+z axis turned, and the holding torque from the camera's weight moment
+about the gimbal's first axis as the deck carries it, less the share
+the gimbal's point takes as it swings on the deck.
+
+Undo the deck's turns in the deck's own order, the gimbal about x then y with its two tables swapped, and the camera is off by the turns' commutator:
+
+- it tilts by up to 0.002224 rad, at 1 s, within 0.000001 rad: third order in the deck's angles, where the order the turns are undone in is all that changed (`max(tilt[Camera])`).
 
 ## Reading a scene back
 

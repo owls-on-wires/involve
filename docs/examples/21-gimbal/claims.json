@@ -1,0 +1,68 @@
+{
+  "check": {
+    "warn": [],
+    "noted": []
+  },
+  "events": [],
+  "claims": [
+    {
+      "says": "The camera stays level while the deck rolls and pitches under it: its tilt, the angle its z axis makes with the world's, is 0 within 1e-12 rad at every frame",
+      "of": "max(tilt[Camera])",
+      "expect": "0",
+      "tol": "1e-12"
+    },
+    {
+      "says": "while the deck tilts by up to acos(cos 0.2 x cos 0.1) = 0.223307 rad, at 1 s, within 0.000001 rad",
+      "of": "max(tilt[Deck])",
+      "expect": "0.223307",
+      "tol": "0.000001"
+    },
+    {
+      "says": "The gimbal's drive on its first axis holds the camera's weight 0.02 m off the gimbal's point, about that axis tilted by the deck's roll, less the share the point's swing takes: at 3.5 s, -m d (g cos a - w^2 h) = -0.3 x 0.02 x (9.81 x cos 0.05 - 0.02 x 0.1) = -0.058774 N m within 0.000002 N m",
+      "of": "drive[Gimbal:a]@t=3.5",
+      "expect": "-0.058774",
+      "tol": "0.000002"
+    },
+    {
+      "says": "The camera's lead never comes taut: its tension is 0 within 0.000001 N",
+      "of": "max(tension[lead:0])",
+      "expect": "0",
+      "tol": "0.000001"
+    }
+  ],
+  "variants": [
+    {
+      "says": "Undo the deck's turns in the deck's own order, the gimbal about x then y with its two tables swapped, and the camera is off by the turns' commutator",
+      "replace": [
+        "\"axis_a\": [0, 1, 0], \"axis_b\": [1, 0, 0]",
+        "\"axis_a\": [1, 0, 0], \"axis_b\": [0, 1, 0]",
+        "\"on\": \"a\", \"angle\": [[0, 0], [1, -0.1]",
+        "\"on\": \"b\", \"angle\": [[0, 0], [1, -0.1]",
+        "\"on\": \"b\", \"angle\": [[0, 0], [1, -0.2]",
+        "\"on\": \"a\", \"angle\": [[0, 0], [1, -0.2]"
+      ],
+      "commands": [
+        {
+          "args": [
+            "run",
+            "--out",
+            "OUT"
+          ],
+          "output": [
+            "401 frames, 0 events"
+          ]
+        }
+      ],
+      "exit": 0,
+      "events": [],
+      "claims": [
+        {
+          "says": "it tilts by up to 0.002224 rad, at 1 s, within 0.000001 rad: third order in the deck's angles, where the order the turns are undone in is all that changed",
+          "of": "max(tilt[Camera])",
+          "expect": "0.002224",
+          "tol": "0.000001"
+        }
+      ]
+    }
+  ]
+}

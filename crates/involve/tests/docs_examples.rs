@@ -67,6 +67,11 @@
 //! exerts on the body through its joint, in the world) and
 //! `reaction_force[BODY]`, that force's size, and `reaction_moment[...]`
 //! alike, every name read from `meta.reactions`.
+//! In a run with a joint of more than one coordinate (rung AC.10, 1.19.0)
+//! `q`, `v` and `drive` by each coordinate's name in `meta.coords` too,
+//! `q[Gimbal:a]` (`meta.dofs` repeats the body's name once a coordinate);
+//! and in every run `tilt[BODY]`, the angle between the body's z axis and
+//! the world's from its `Q` (rad), `2 asin(sqrt(x^2 + y^2))`.
 //! These combine with numbers, `+ - * /`, brackets and `sqrt(...)` (rung
 //! Z.8: a speed read from a force that goes as its square, the cam's
 //! lift-off speed).
@@ -160,11 +165,54 @@ fn number(c: &Json, key: &str) -> (String, f64) {
 }
 
 /// A run's outputs: every array of both files by name (as f64, its shape),
-/// and the column names their metas give.
+/// and the column names their metas give; `alias`, a second name for an
+/// array's columns (rung AC.10: `q`, `v` and `drive` by `meta.coords`, in a
+/// run that writes it), read where the first names none.
 struct Outputs {
     arrays: BTreeMap<String, (Vec<usize>, Vec<f64>)>,
     columns: BTreeMap<String, Vec<String>>,
+    alias: BTreeMap<String, Vec<String>>,
     t: Vec<f64>,
+}
+
+/// The arrays a body of more than one coordinate shares with every body,
+/// a column a coordinate, named by `meta.coords` (`Gimbal:a`) beside
+/// `meta.dofs`, which repeats the body's name once a coordinate (rung
+/// AC.7's layout; rung AC.10, the gimbal's claims).
+const COORD_ARRAYS: [&str; 3] = ["q", "v", "drive"];
+
+/// `q`, `v` and `drive` by `meta.coords` (rung AC.10), in a run that writes
+/// it; none otherwise.
+fn coord_alias(meta: &Json) -> BTreeMap<String, Vec<String>> {
+    let mut alias = BTreeMap::new();
+    if meta.get("coords").is_some() {
+        for a in COORD_ARRAYS {
+            alias.insert(a.to_string(), names(meta, "coords"));
+        }
+    }
+    alias
+}
+
+/// Each body's tilt, a frame each, from `Q` (rung AC.10), as the array
+/// `tilt` with a column a body.
+fn tilts(
+    arrays: &mut BTreeMap<String, (Vec<usize>, Vec<f64>)>,
+    columns: &mut BTreeMap<String, Vec<String>>,
+    bodies: &[String],
+) {
+    let (shape, q) = &arrays["Q"];
+    let tilt: Vec<f64> = q.chunks(4).map(tilt_of).collect();
+    let shape = shape[..2].to_vec();
+    arrays.insert("tilt".into(), (shape, tilt));
+    columns.insert("tilt".into(), bodies.to_vec());
+}
+
+/// A body's tilt (rad) from its orientation quaternion (x, y, z, w): the
+/// angle between its frame's z axis and the world's, `2 asin(sqrt(x^2 +
+/// y^2))`, since the z axis' z component is `1 - 2 (x^2 + y^2)` (rung
+/// AC.10: the gimbal's level camera).
+fn tilt_of(q: &[f64]) -> f64 {
+    2.0 * (q[0] * q[0] + q[1] * q[1]).sqrt().min(1.0).asin()
 }
 
 /// `tendon.npz`'s arrays and the meta list that names their columns.
@@ -489,6 +537,10 @@ fn names(meta: &Json, key: &str) -> Vec<String> {
 }
 
 impl Outputs {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one read of both files, array family by array family, each a few lines"
+    )]
     fn read(out: &Path) -> Outputs {
         let mut arrays = BTreeMap::new();
         let mut columns = BTreeMap::new();
@@ -499,6 +551,8 @@ impl Outputs {
             arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
             columns.insert(a.to_string(), names(&meta, key));
         }
+        // a body of more than one coordinate's columns by their coordinates' names (rung AC.10)
+        let alias = coord_alias(&meta);
         // the springs' arrays (rung E.3), only in a run with a spring: both or neither
         let sprung = meta.get("springs").is_some();
         for (a, key) in SPRING_COLUMNS {
@@ -597,7 +651,13 @@ impl Outputs {
         }
         arrays.insert("x".into(), (arr.shape.clone(), arr.to_f64().unwrap()));
         columns.insert("x".into(), cols);
-        Outputs { arrays, columns, t }
+        tilts(&mut arrays, &mut columns, &bodies);
+        Outputs {
+            arrays,
+            columns,
+            alias,
+            t,
+        }
     }
 
     /// The array's column `name`, every frame.
@@ -607,10 +667,12 @@ impl Outputs {
             .get(array)
             .unwrap_or_else(|| panic!("no array {array} a claim can read"));
         let cols = &self.columns[array];
+        let also = self.alias.get(array);
         let i = cols
             .iter()
             .position(|c| c == name)
-            .unwrap_or_else(|| panic!("{array} has no column {name:?}: {cols:?}"));
+            .or_else(|| also.and_then(|a| a.iter().position(|c| c == name)))
+            .unwrap_or_else(|| panic!("{array} has no column {name:?}: {cols:?} {also:?}"));
         let width: usize = shape[1..].iter().product();
         (0..shape[0]).map(|f| data[f * width + i]).collect()
     }
@@ -1235,6 +1297,7 @@ fn a_claims_quantity_is_read_as_written() {
     let out = Outputs {
         arrays,
         columns,
+        alias: BTreeMap::from([("q".to_string(), vec!["A:x".to_string(), "B:y".to_string()])]),
         t: vec![0.0, 0.5, 1.0],
     };
     let e = |s: &str| Expr::eval(s, &out);
@@ -1249,6 +1312,16 @@ fn a_claims_quantity_is_read_as_written() {
     // rung Z.8: a root, of a sum and inside one
     assert_eq!(e("sqrt(q[B|]@last + 4)"), 3.0);
     assert_eq!(e("2 * sqrt(9) - 1"), 5.0);
+    // rung AC.10: a column by its coordinate's name, where meta.dofs names it otherwise
+    assert_eq!(e("q[B:y]@last - q[A:x]@first"), 5.0);
+    assert_eq!(e("q[B|]@last"), e("q[B:y]@last"));
+    // a body's tilt: a turn of 0.3 rad about x, then about a level axis between x and y,
+    // tilts it by 0.3; one about z by none
+    let (h, c) = ((0.15_f64).sin(), (0.15_f64).cos());
+    let r = std::f64::consts::FRAC_1_SQRT_2;
+    assert!((tilt_of(&[h, 0.0, 0.0, c]) - 0.3).abs() < 1e-15);
+    assert!((tilt_of(&[h * r, h * r, 0.0, c]) - 0.3).abs() < 1e-15);
+    assert_eq!(tilt_of(&[0.0, 0.0, h, c]), 0.0);
     // rung J.8: the times a column crosses a value and has its least
     let mut arrays = BTreeMap::new();
     let mut columns = BTreeMap::new();
@@ -1260,6 +1333,7 @@ fn a_claims_quantity_is_read_as_written() {
     let out = Outputs {
         arrays,
         columns,
+        alias: BTreeMap::new(),
         t: ts,
     };
     let e = |s: &str| Expr::eval(s, &out);
@@ -1274,6 +1348,7 @@ fn a_claims_quantity_is_read_as_written() {
     let out = Outputs {
         arrays: BTreeMap::from([("rest".to_string(), (vec![7, 1], ys))]),
         columns: BTreeMap::from([("rest".to_string(), vec!["c:0".to_string()])]),
+        alias: BTreeMap::new(),
         t: ts,
     };
     assert!(near(Expr::eval("at_min(rest[c:0])", &out), 0.33));
@@ -3858,5 +3933,273 @@ fn the_belts_ratio_and_slip_torque_are_derived_from_its_scene() {
          {kappa}; dT {dt:.9} N, r2 dT {:.9} N m, r1 dT {grip:.9} N m; I alpha {ia:.9} N m",
         r1 / r2,
         r2 * dt
+    );
+}
+
+// -- rung AC.10 (1.19.0): the gimbal, derived from its scene ---------------------------------------
+
+/// A 3 x 3 matrix, rows first.
+type M3 = [[f64; 3]; 3];
+
+/// The turn by `th` about the unit `n` (Rodrigues).
+fn rot(axis: [f64; 3], th: f64) -> M3 {
+    let (sin, cos) = th.sin_cos();
+    let [x, y, z] = axis;
+    let cross = [[0.0, -z, y], [z, 0.0, -x], [-y, x, 0.0]];
+    let twice = mul3(&cross, &cross);
+    let mut out = [[0.0; 3]; 3];
+    for (i, row) in out.iter_mut().enumerate() {
+        for (j, v) in row.iter_mut().enumerate() {
+            *v = f64::from(u8::from(i == j)) + sin * cross[i][j] + (1.0 - cos) * twice[i][j];
+        }
+    }
+    out
+}
+
+fn mul3(a: &M3, b: &M3) -> M3 {
+    let mut r = [[0.0; 3]; 3];
+    for (i, row) in r.iter_mut().enumerate() {
+        for (j, x) in row.iter_mut().enumerate() {
+            *x = (0..3).map(|m| a[i][m] * b[m][j]).sum();
+        }
+    }
+    r
+}
+
+/// A turn's tilt: the angle its z axis (the matrix's third column) makes
+/// with the world's (the claims' `tilt`, from the matrix), by `atan2` of its
+/// level part over its z part, which keeps a tilt near zero to its digits
+/// (`acos` of a z part a rounding under one would read 1e-8 rad).
+fn tilt3(r: &M3) -> f64 {
+    r[0][2].hypot(r[1][2]).atan2(r[2][2])
+}
+
+/// An angle table's rows (time, angle) and its value at `t`, linear between
+/// rows as a drive's table is read.
+fn angle_table(sc: &Json, body: &str, on: &str) -> Vec<(f64, f64)> {
+    let Json::Array(ds) = at(sc, &["drives"]) else {
+        panic!("drives")
+    };
+    let d = ds
+        .iter()
+        .find(|d| {
+            d.get("body").and_then(Json::as_str) == Some(body)
+                && d.get("on").and_then(Json::as_str) == Some(on)
+        })
+        .unwrap_or_else(|| panic!("no drive on {body}'s {on}"));
+    assert_eq!(at(d, &["type"]).as_str(), Some("angle"));
+    let Json::Array(rows) = at(d, &["angle"]) else {
+        panic!("an angle table")
+    };
+    rows.iter().map(|r| (f(r, &["0"]), f(r, &["1"]))).collect()
+}
+
+/// The table's value and slope at `t`, inside a row's span (not on a row).
+fn table_at(rows: &[(f64, f64)], t: f64) -> (f64, f64) {
+    let k = rows
+        .iter()
+        .position(|r| r.0 > t)
+        .expect("t inside the table");
+    let ((t0, x0), (t1, x1)) = (rows[k - 1], rows[k]);
+    let slope = (x1 - x0) / (t1 - t0);
+    (x0 + slope * (t - t0), slope)
+}
+
+/// docs/examples/21-gimbal: a camera on a two-axis gimbal (a universal on a
+/// universal), the deck under it rolled and pitched by two angle tables and
+/// the gimbal's two tables undoing them.
+///
+/// - The deck turns by `R_d = rot(x, a1) rot(y, b1)` (a universal's map:
+///   `axis_a`, then `axis_b` turned by the first). The gimbal's axes are
+///   the deck's in the other order (y, then x), carried by the deck, and
+///   its tables are `a2 = -b1` and `b2 = -a1` at the same rows, so
+///   `R_d rot(y, -b1) rot(x, -a1)` is the identity at every time: the
+///   camera's tilt is the rounding's, under the claim's 1e-12 rad.
+/// - The deck's tilt is `acos(cos a1 cos b1)`, largest at a row of both
+///   tables; derived at every frame from the composed matrices.
+/// - The drive on the gimbal's first coordinate holds the camera's weight
+///   moment about the gimbal's point, `m g d` (d its centre of mass's reach
+///   along x from the point), about the deck-carried y axis, which the
+///   deck's roll tilts by a1: `-m g d cos a1`. The camera stays level and
+///   does not turn, so its centre of mass accelerates as the gimbal's point
+///   does, which swings on the deck at h above the deck's point; at rates
+///   a1', b1' constant inside a row's span, the point's acceleration is
+///   `|w|^2 = a1'^2 + b1'^2` times h toward the deck's point, which lightens
+///   the weight: `-m d (g cos a1 - |w|^2 h)`. Left out: that acceleration's
+///   level part, `|w|^2 h` times the point's reach off the vertical (under
+///   `|a1| + |b1|`), on the camera's height e over the point, under the
+///   claim's tolerance.
+/// - The variant undoes the deck's turns in its own order: the camera turns
+///   by the commutator `rot(x, a1) rot(y, b1) rot(x, -a1) rot(y, -b1)`, its
+///   tilt derived at every frame.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    reason = "the gimbal's closed form in its symbols, as the README writes it, in its order"
+)]
+fn the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene() {
+    let name = "21-gimbal";
+    let (sc, ex) = scene_and_expects(name);
+    let dir = examples_dir().join(name);
+    let readme = flat(&std::fs::read_to_string(dir.join("README.md")).unwrap());
+    let claims = loads(&std::fs::read_to_string(dir.join("claims.json")).unwrap()).unwrap();
+    let claim = |k: usize| at(&claims, &["claims", &k.to_string()]);
+    let of = |k: usize| at(claim(k), &["of"]).as_str().unwrap().to_string();
+    let says = |k: usize| at(claim(k), &["says"]).as_str().unwrap().to_string();
+    let tol = |k: usize| number(claim(k), "tol").1;
+    // the version: a scene with a universal is written as the joints' (rung AC.2)
+    assert_eq!(
+        at(&sc, &["involve_scene"]),
+        &Json::Int(involve_scene::BALL_SCENE_VERSION)
+    );
+    // the layout: the deck a universal on the world, the gimbal one on the deck, the camera on it
+    let deck = body_of(&sc, "Deck");
+    let gimbal = body_of(&sc, "Gimbal");
+    let camera = body_of(&sc, "Camera");
+    for (b, parent) in [(deck, None), (gimbal, Some("Deck"))] {
+        assert_eq!(at(b, &["kind"]).as_str(), Some("universal"));
+        assert_eq!(b.get("parent").and_then(Json::as_str), parent);
+    }
+    assert_eq!(at(camera, &["kind"]).as_str(), Some("fixed"));
+    assert_eq!(at(camera, &["parent"]).as_str(), Some("Gimbal"));
+    assert!(
+        camera.get("quaternion").is_none(),
+        "the camera level at the scene's pose"
+    );
+    let (xa, xb) = (triple(deck, "axis_a"), triple(deck, "axis_b"));
+    assert_eq!((xa, xb), ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]));
+    assert_eq!(
+        (triple(gimbal, "axis_a"), triple(gimbal, "axis_b")),
+        (xb, xa),
+        "the gimbal's axes the deck's in the other order"
+    );
+    let p0 = triple(deck, "point");
+    let p1 = triple(gimbal, "point");
+    assert_eq!(p0, [0.0; 3]);
+    assert_eq!(
+        (p1[0], p1[1]),
+        (0.0, 0.0),
+        "the gimbal's point over the deck's"
+    );
+    let h = p1[2] - p0[2];
+    let cam = triple(camera, "position");
+    let (d, e) = (cam[0] - p1[0], cam[2] - p1[2]);
+    assert_eq!(cam[1], 0.0);
+    assert!(
+        camera.get("com").is_none(),
+        "the camera's centre of mass at its position"
+    );
+    let m = f(camera, &["mass"]);
+    // the gimbal's own centre of mass on its point: its weight has no moment there
+    assert_eq!(triple(gimbal, "com"), p1);
+    // the tables: the gimbal's each the negative of the deck's other, at the same rows
+    let (a1, b1) = (angle_table(&sc, "Deck", "a"), angle_table(&sc, "Deck", "b"));
+    let (a2, b2) = (
+        angle_table(&sc, "Gimbal", "a"),
+        angle_table(&sc, "Gimbal", "b"),
+    );
+    let neg = |t: &[(f64, f64)]| t.iter().map(|(t, x)| (*t, -x)).collect::<Vec<_>>();
+    assert_eq!(a2, neg(&b1));
+    assert_eq!(b2, neg(&a1));
+    let lin = |rows: &[(f64, f64)], t: f64| {
+        let k = rows.partition_point(|r| r.0 <= t).clamp(1, rows.len() - 1);
+        let ((t0, x0), (t1, x1)) = (rows[k - 1], rows[k]);
+        x0 + (x1 - x0) * (t - t0) / (t1 - t0)
+    };
+    // every frame: the camera level, the deck's largest tilt and the variant's
+    let rate = f(&sc, &["scenario", "output_rate"]);
+    let dur = f(&sc, &["scenario", "duration"]);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a frame count, small and whole"
+    )]
+    let frames = (dur * rate).round() as u32;
+    let (mut cam_tilt, mut deck_max, mut at_max, mut swapped) = (0.0_f64, 0.0_f64, 0.0, 0.0_f64);
+    for k in 0..=frames {
+        let t = f64::from(k) / rate;
+        let (x, y) = (lin(&a1, t), lin(&b1, t));
+        let rd = mul3(&rot(xa, x), &rot(xb, y));
+        let rc = mul3(&rd, &mul3(&rot(xb, lin(&a2, t)), &rot(xa, lin(&b2, t))));
+        cam_tilt = cam_tilt.max(tilt3(&rc));
+        if tilt3(&rd) > deck_max {
+            (deck_max, at_max) = (tilt3(&rd), t);
+        }
+        // the variant: the gimbal about x then y, its a-table the old b's (-a1), its b the old a's
+        let rv = mul3(&rd, &mul3(&rot(xa, lin(&b2, t)), &rot(xb, lin(&a2, t))));
+        swapped = swapped.max(tilt3(&rv));
+    }
+    assert_eq!(ex[0], "0");
+    assert_eq!(of(0), "max(tilt[Camera])");
+    assert!(cam_tilt < tol(0) / 100.0, "the camera's tilt {cam_tilt:e}");
+    // the deck's: at a row of both tables, its acos(cos a cos b)
+    assert_eq!(of(1), "max(tilt[Deck])");
+    rounds_to("the deck's largest tilt", deck_max, &ex[1]);
+    let (am, bm) = (lin(&a1, at_max), lin(&b1, at_max));
+    assert!((deck_max - (am.cos() * bm.cos()).acos()).abs() < 1e-15);
+    // a number as the page writes it: the binary fraction's tail rounded off
+    let short = |x: f64| format!("{}", (x * 1e12).round() / 1e12);
+    assert!(says(1).contains(&format!(
+        "acos(cos {} x cos {}) = {} rad, at {} s",
+        short(am),
+        short(bm),
+        ex[1],
+        short(at_max)
+    )));
+    // the holding torque at 3.5 s, inside a row's span
+    let g = -f(&sc, &["scenario", "gravity", "2"]);
+    let ts = 3.5;
+    assert_eq!(of(2), format!("drive[Gimbal:a]@t={ts}"));
+    let ((a, da), (b, db)) = (table_at(&a1, ts), table_at(&b1, ts));
+    let w2 = da * da + db * db;
+    let torque = -m * d * (g * a.cos() - w2 * h);
+    rounds_to("the gimbal's holding torque", torque, &ex[2]);
+    assert!(says(2).contains(&format!(
+        "-{} x {} x ({} x cos {} - {} x {})",
+        short(m),
+        short(d),
+        short(g),
+        short(a),
+        short(w2),
+        short(h)
+    )));
+    // the centripetal share the claim needs, and the step's chord error on it (the README's)
+    let share = m * d * w2 * h;
+    assert!(readme.contains(&format!("is {share:.1e} N m of it")));
+    assert!(
+        (share / tol(2)).round() == 6.0 && readme.contains("six times its tolerance"),
+        "the share {share:e} over the tolerance"
+    );
+    let hstep = f(&sc, &["tendons", "settings", "step"]);
+    assert!(share * w2.sqrt() * hstep / 2.0 < 1e-9 && readme.contains("under 1e-9 N m"));
+    let left = m * e * w2 * h * (a.abs() + b.abs());
+    assert!(readme.contains(&format!("under {left:.1e} N m, inside the tolerance")));
+    let rounding = (torque - ex[2].parse::<f64>().unwrap()).abs();
+    assert!(
+        left + rounding < tol(2),
+        "what the closed form leaves out, {left:e} N m, and its rounding, {rounding:e}, under \
+         the claim's tolerance"
+    );
+    // the lead: slack all the way
+    assert_eq!(of(3), "max(tension[lead:0])");
+    // the variant: the commutator's tilt
+    let vx = variant_expects(name, 0);
+    rounds_to("the variant's tilt", swapped, &vx[0]);
+    for w in [
+        "R_d = rot(x, a) rot(y, b)",
+        "rot(y, -b) rot(x, -a)",
+        "|w|^2 = a'^2 + b'^2",
+        "rot(x, a) rot(y, b) rot(x, -a) rot(y, -b)",
+    ] {
+        assert!(readme.contains(w), "the README does not say {w:?}");
+    }
+    for x in [&ex[1], &ex[2], &vx[0]] {
+        assert!(readme.contains(x.as_str()), "the README does not give {x}");
+    }
+    println!(
+        "21-gimbal: the camera's tilt {cam_tilt:e} rad; the deck's {deck_max:.9} rad at \
+         {at_max} s; the holding torque {torque:.9} N m ({left:e} left out); the variant's tilt \
+         {swapped:.12} rad"
     );
 }

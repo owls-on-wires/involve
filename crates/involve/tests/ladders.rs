@@ -18862,6 +18862,11 @@ const CORNERS: &[(&str, &str)] = &[
          `motor_start`), the coupler and the rocker jumping with it as the pin holds them, by \
          Kelvin's least energy (`corners`)",
     ),
+    (
+        "docs/21-gimbal",
+        "the deck's and the gimbal's four angle tables, two on each universal's a and b, rows at \
+         0, 1, 2, 3 and 4 s, the camera carried with them (rung AC.10)",
+    ),
 ];
 
 /// A drum's angle table in T1, a row every 1e-4 s.

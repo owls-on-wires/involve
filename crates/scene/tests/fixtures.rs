@@ -4487,6 +4487,30 @@ fn joint_cases() -> Vec<String> {
     out
 }
 
+/// The `docs/examples` folders whose `scene.json` has a joint of more than
+/// one coordinate (rung AC.10: `21-gimbal`, the camera on a two-axis
+/// gimbal), read from the folders as [`joint_cases`] reads the ladder's; at
+/// least one, so the walk below is held to read them.
+fn jointed_examples() -> Vec<String> {
+    let root = involve_testkit::repo_root().join("docs/examples");
+    let mut out: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            Scene::load(e.path().join("scene.json"))
+                .ok()
+                .is_some_and(|s| jointed(&s))
+        })
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .collect();
+    out.sort();
+    assert!(
+        !out.is_empty(),
+        "a docs example with a joint of more than one coordinate"
+    );
+    out
+}
+
 /// Rung AC.2 raised the version with its kinds and fields, as rungs E.3 to
 /// AB.2 did: a scene with a ball, a cylindrical joint, a universal, a body's
 /// `point`, `axis_a` or `axis_b`, a drive's `on`, or a free body beside
@@ -4610,7 +4634,8 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
 /// and as the version 1.18.0 wrote it ([`version_before_joints`]); each one
 /// whose file is Involve's written form (the golden runs, the smoke subset)
 /// is written back to its own bytes.  The scenes with one are the ladder's
-/// three that read ([`joint_cases`]), written as their version and read
+/// three that read ([`joint_cases`]) and the docs' (rung AC.10's
+/// `21-gimbal`, [`jointed_examples`]), written as their version and read
 /// back from it as a fixed point.  The digest of every written form without
 /// one is printed (AC.2's report); every earlier walk's, which now skips
 /// the three ([`jointed_skipped`]), is the same as at rung AC.2's parent,
@@ -4685,9 +4710,12 @@ fn joints_leave_every_scene_before_them_byte_identical() {
         all.hex()
     );
     with.sort();
+    // rung AC.10: and the docs' (`21-gimbal`, a universal on a universal)
+    let mut want = joint_cases();
+    want.extend(jointed_examples());
+    want.sort();
     assert_eq!(
-        with,
-        joint_cases(),
+        with, want,
         "the scenes with a joint of more than one coordinate"
     );
     assert!(
