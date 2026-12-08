@@ -51,7 +51,8 @@ angle), `t_1_hang_down` (full tier), `t_1_hang_sideways` (full tier),
 
 ## Bodies and their joints
 
-Each body has one joint, its `kind`, and at most one coordinate q:
+Each body has one joint, its `kind`, and the coordinates its kind gives
+it: none, one (q), or since 1.19.0 two, three or six:
 
 - `fixed`: no coordinate. It never moves, unless its parent carries it.
 - `slide`: q is the travel along the unit `axis`, in metres, positive
@@ -78,33 +79,98 @@ Each body has one joint, its `kind`, and at most one coordinate q:
   refused (65) with "body B: driven without a drive (an angle table, a
   velocity or a motor)". A `hinge` may have a drive too; `driven` only
   insists on it.
-- `free`: the particle solver's. Since rung AC.2 (1.19.0) the scene
-  format reads it in the tendon mode too, on the world (a free body with
-  a `parent` is refused) and with its `mass` and `inertia`, and since
-  rung AC.4 the tendon mode steps it: six coordinates, its centre of
-  mass's travel from the scene's pose (m, world) and the rotation
-  vector of its turn about its centre of mass (rad). So it steps the
-  joints of more than one coordinate the format reads since then, each
-  given its `mass` and `inertia`: a `ball` (three coordinates, the
-  rotation vector of its turn about its `point`), a `cylindrical` joint
-  (two, a turn about its `axis` and a travel along it) and a `universal`
-  (two, its turns about its `axis_a` and its `axis_b`, across each other
-  through its `point`), a drive naming the one it gives with `on` (a
-  ball's and a free body's turn takes none). A ball's and a free body's
-  rate is its angular velocity, and a step turns it by `exp(h w)` after
-  its turn, so no pose of it is singular. Such a joint takes friction
-  since rung AC.6, a row on each coordinate the friction bears on, each
-  reading the joint's reaction ("Friction at a joint"), and a free body
-  none: any friction field on one is refused (65). A twisted segment or
-  a sleeve on or under such a joint is refused. A ball's entry may give its
-  `damping` c (N m s/rad; refused on any other kind), a torque `-c w`
-  against its turn's rate w relative to its parent. A steady turn under
-  it, the ladder's conical pendulum, is reached at first order in the
-  step, not to the solve's tolerance: a step's momentum difference is
-  the chord of the turn `w h`, not its tangent, which drags the bob by a
-  share `w h / 2` of its centripetal force, and the damper holds that at
-  a lag of the rate of `(w h / 2) m w^2 r^2 / c` (r the cone's radius),
-  so the case is held as backward Euler's convergence to the cone.
+- `ball` (1.19.0): three coordinates, `rx`, `ry` and `rz`, the
+  rotation vector phi of the body's turn about its `point`, in its
+  parent's frame (the world's, for a ball on the world), in radians.
+  Its map: the body is the scene's pose turned by `exp(phi)` about the
+  point, a turn of |phi| about the direction of phi, so its rotation is
+  `exp(phi) R0` and a point x of it goes to `c + exp(phi) (x0 - c)`, c
+  the point. Its rate is not phi's rate: it is the body's angular
+  velocity w relative to its parent, in rad/s in its parent's frame (see
+  "The multiplicative update", below). A ball socket, a gimbal's pivot,
+  a tripod head.
+- `cylindrical` (1.19.0): two coordinates, `turn` (rad) and `travel`
+  (m), on one unit `axis` through the body's `position`. Its map: the
+  body turned by the turn about the axis and moved by the travel along
+  it, the screw's pose with its turn a coordinate of its own; the two
+  motions commute, so either order gives the same pose. A shaft that
+  turns and slides in its bearing.
+- `universal` (1.19.0): two coordinates, `a` and `b` (rad), the turns
+  about its `axis_a` and its `axis_b`, two unit axes square to each other
+  through its `point` (an `axis_b` not square to `axis_a`, its cosine past
+  `scene_bounds.AXES_PARALLEL.high` (1e-12), is refused). Its map: the
+  body's rotation is `rot(axis_a, a) rot(axis_b, b) R0` about the point,
+  so it turns about `axis_a` first and then about `axis_b` as that turn
+  carried it, two hinges in series through one point. The order of the
+  axes is the order of the turns. A gimbal's two rings, a Cardan joint's
+  cross.
+- `free`: the particle solver's, and since 1.19.0 the tendon mode's
+  too, on the world (a free body with a `parent` is refused): six
+  coordinates, `x`, `y` and `z`, its centre of mass's travel from the
+  scene's pose (m, world), then `rx`, `ry` and `rz`, the rotation vector
+  of its turn about its centre of mass, as a ball's about its point. Its
+  map: the body turned by `exp(phi)` about its centre of mass and moved
+  by the travel; its travel's rate is its centre of mass's velocity and
+  its turn's its angular velocity. Turning about its centre of mass
+  keeps its travel and its turn apart in its inertia. A dropped part, a
+  swinging load on two cords.
+
+Each of the four needs its `mass` and its `inertia`. Without its
+`inertia` it is refused (65) by name, as a hinge with nothing to move is
+(below): "bodies[i](B).inertia: expected an inertia about the com, body
+frame (kg m^2): a ball body turns with it; found nothing".
+A drive gives one of a cylindrical joint's or a universal's coordinates,
+named by its `on` (`"turn"` or `"travel"`, `"a"` or `"b"`): an `angle`
+table, in rad on a turn and m on a travel. A ball's and a free body's
+turn takes no drive: it is a rotation vector, which no table gives. The
+joints take friction since rung AC.6, a row on each coordinate the
+friction bears on, each reading the joint's reaction ("Friction at a
+joint"), and a free body none: any friction field on one is refused
+(65). A twisted segment or a sleeve on or under such a joint is
+refused.
+
+**The multiplicative update, and why no pose is singular.** A ball's
+and a free body's turn is stepped as a rotation, not as three numbers.
+The step's unknown is the angular velocity w1 at the step's end, not
+phi's rate, and the step turns the body from its turn at the step's
+start, phi0, by the product
+
+`exp(phi1) = exp(h w1) exp(phi0)`, so `phi1 = log(exp(h w1) exp(phi0))`,
+
+the turn `h w1` taken about the parent's axes and composed on the left,
+never added to phi. The step's Jacobian goes through the left Jacobian
+of `exp` at the step's own small turn `h w1`, which differs from the
+identity by that small turn alone, and never through one at phi. So the three
+columns of a ball's turn are the parent's three axes at every pose, and
+none is ever lost. Three hinges in series, the way Euler angles or
+roll, pitch and yaw write a turn, have a singular pose: with the middle
+hinge at a quarter turn the first and last hinges' axes line up, the
+joint loses a direction, and a turn about the lost direction needs an
+infinite rate of the angles (gimbal lock). The rotation vector, updated
+by the product, has no such pose, so the design check has none to refuse
+("The design check"). The one seam is in the output. phi is `log` of the
+turn, at most pi, so past a half turn from the scene's pose `q` flips to
+the opposite sense while the body turns on smoothly. A universal is two
+hinges in series, but only two: its columns are `axis_a` and `axis_b`
+as the first turn carried it, square to each other at every pose, so it
+has no singular pose either. A cylindrical joint's are its axis's turn
+and travel, always independent.
+
+The kinds' rates and their outputs: a ball's and a free body's `v` is
+the angular velocity (and a free body's travel's rate its centre of
+mass's velocity), the others' each coordinate's rate. `tendon.npz`'s `q`
+and `v` carry a body's n coordinates in n adjacent columns, named by
+`meta.coords` ("The output quantities").
+
+A ball's entry may give its `damping` c (N m s/rad; refused on any other
+kind), a torque `-c w` against its turn's rate w relative to its parent.
+A steady turn under it, the ladder's conical pendulum, is reached at
+first order in the step, not to the solve's tolerance. A step's momentum
+difference is the chord of the turn `w h`, not its tangent, which drags
+the bob by a share `w h / 2` of its centripetal force. The damper holds
+that at a lag of the rate of `(w h / 2) m w^2 r^2 / c` (r the cone's
+radius), so the case is held as backward Euler's convergence to the
+cone.
 
 q is zero at the scene's pose. A run starts at rest: every coordinate
 that no drive gives starts at q zero with zero rate, and a coordinate a
@@ -122,7 +188,18 @@ What resists a joint's motion, its generalised mass:
   above) times the square of its turn per metre, `(2 pi / pitch)^2`:
   the turn's inertia felt on the travel, which on a fine thread is most
   of it;
-- a fixed body has none.
+- a fixed body has none;
+- a body of more than one coordinate's is an n x n block, one row and
+  one column a coordinate: for coordinates i and j, `m c_i . c_j + s_i
+  . I s_j`, with c_i the velocity a unit rate of i gives its centre of
+  mass, s_i the spin it gives the body and I its `inertia` turned into
+  the world. A ball's is its inertia about its point, turned. A free
+  body's is its mass on its travel and its inertia about its centre of
+  mass on its turn, with nothing between them. A cylindrical joint's is
+  its mass on its travel and a hinge's on its turn, with nothing
+  between them (the travel moves every point along the axis, the turn
+  across it). A universal's is its inertia about its point, taken across
+  each pair of its two axes.
 
 Left out, `com` is the body's origin and `inertia` is zero (the tendon
 mode does not compute them from the mesh). So a hinge whose `com` is on
@@ -246,7 +323,40 @@ turning parent, its column the chained poses' difference),
 `a_screw_is_refused_by_name`,
 `a_screw_run_writes_its_turn_and_friction_torque_named_by_the_meta`,
 `docs/examples/16-lead-screw/claims.json` (a platform lifted on a lead
-screw, its speed and its lift time).
+screw, its speed and its lift time); the joints of more than one
+coordinate (1.19.0): the ladder's three cases, `every_ladder_case_holds`
+(`tests/ladders/conical_pendulum`, a bob on a ball under a driven
+spindle riding its cone, cos th = g / (w^2 L); `tests/ladders/gimbal`,
+a platform on a universal under two angle tables, its turn the two
+composed; `tests/ladders/dropped_part`, a free part caught by a cord at
+its centre of mass, not spinning) and `tests/ladders/free_drop`; the
+maps and the update (rung AC.3): `a_rotations_step_is_a_left_product_and_its_derivative_is_jl`,
+`jl_is_exps_left_derivative`, `log_undoes_exp_below_pi`,
+`a_balls_columns_are_its_poses_differences_through_jl`,
+`a_cylindricals_motions_commute_and_its_columns_are_its_differences`,
+`a_universals_columns_are_its_poses_differences`,
+`a_universals_two_columns_are_perpendicular_at_the_scenes_pose` (no
+singular pose), `a_free_bodys_columns_are_its_poses_differences_through_jl`,
+`a_free_bodys_travel_moves_its_com_and_its_turn_does_not`,
+`the_coordinates_are_the_scenes_kind_by_kind`,
+`a_one_coordinate_body_beside_a_new_kind_keeps_its_bits`; the step
+(rung AC.4): `the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl`,
+`the_multi_coordinate_rows_jacobian_at_rest_is_its_central_difference`,
+`jl_against_the_identity_in_newton_on_the_ladders_cases`,
+`the_conical_pendulums_chord_lag_is_its_doc_s`;
+every element on them (rung AC.5): `a_turn_moved_additively_misses_the_bound`,
+`generalised_mass_a_body_on_the_world_on_every_kind`,
+`drives_angle_and_velocity_on_every_kind`,
+`a_damping_on_any_body_but_a_ball_is_refused_by_the_model_too`; their
+friction (rung AC.6): `a_ball_and_a_universal_hold_under_mu_r_m_g_and_turn_past_it`,
+`a_weighted_shaft_holds_then_slips_past_mu_m_g`,
+`a_body_of_one_coordinates_rows_are_as_before`,
+`friction_these_joints_cannot_take_is_refused_by_name`; the output's
+seam, `a_balls_q_is_its_turns_log_through_the_branch`; and
+`docs/examples/21-gimbal/claims.json` (a camera held level on a
+universal on a universal, level while the deck under it tilts, and
+off by the turns' commutator when they are undone in the wrong order),
+`the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene`.
 
 ## Parents and chains
 
@@ -270,11 +380,32 @@ chained body without `inertia` is a point mass at its `com`. Gravity, a
 load, a cord or a stop on a carried body acts through every coordinate
 that moves the point it acts at.
 
+**A body of more than one coordinate in a chain (1.19.0).** Its n
+coordinates are n columns, each the velocity a unit rate of that
+coordinate gives every point the coordinate moves, its own body's and
+every body it carries, and the spin it gives them. The chain's inertia
+is a block on those columns: for any two coordinates i and j of the
+chain, the sum over every body both move of `m c_i . c_j + s_i . I s_j`
+(c the velocity at the body's centre of mass, s its spin, I its
+`inertia` turned into the world). A body's own n x n block sits on the
+diagonal ("Bodies and their joints"), and its coupling to each parent's
+coordinates sits beside it, the same sum over the bodies both carry. The
+rate-dependent part, the force the columns' turning gives a moving chain
+(Kane's), is taken from the same columns. A one-coordinate chain's block
+is the single entry it always was, by the same arithmetic. A ball or a universal
+may be carried (the conical pendulum's bob is a ball on a driven
+spindle) and may carry (`docs/examples/21-gimbal`'s gimbal is a
+universal on a universal, its camera fixed on it). A ball's turn and a
+free body's are taken about the parent's axes, so the update and the
+columns above hold in a chain. A free body is on the world: one with a
+`parent` is refused (65).
+
 In the outputs, `trajectory.npz`'s positions, orientations and
 velocities (`X`, `Q`, `V`, `W`) are in the world, the parents' motion
 included, and its `angle` is a hinge's own coordinate, relative to its
 parent; `tendon.npz`'s `q` and `v` are each joint's own coordinate and
-rate.
+rate, a joint of more than one coordinate's n of them relative to its
+parent.
 
 A friction coefficient on a joint in a chain is taken since 1.17.0.
 Its normal force is the joint's reaction: what the parent exerts on the
@@ -345,7 +476,26 @@ friction that reads them, rung AA.4),
 pin load, rung AA.5), `docs/examples/19-arm/claims.json` (a two-link
 printed arm lifted by a motor at each joint: each pin's load at rest
 and its peak, each pin's friction over its load, and the design
-check's REFUSE on an undersized pin).
+check's REFUSE on an undersized pin); the joints of more than one
+coordinate in a chain (1.19.0): `every_ladder_case_holds`
+(`tests/ladders/conical_pendulum`, a ball carried by a driven spindle;
+`tests/ladders/gimbal`, a universal's two turns composed;
+`tests/ladders/dropped_part` and `tests/ladders/free_drop`, a free
+body's travel and turn apart in its inertia), `a_balls_columns_are_its_poses_differences_through_jl` (a
+ball's columns on a turning parent, rung AC.3),
+`a_one_coordinate_body_beside_a_new_kind_keeps_its_bits`,
+`the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl`
+(rung AC.4),
+`chain_inertia_kane_s_force_and_the_mass_matrix_on_every_kind`,
+`an_off_origin_tilted_universal_on_a_turning_parents_columns_are_its_differences`,
+`momenta_and_kinetic_energy_on_every_kind`,
+`reactions_1_17_0_on_every_kind` (the chain's block and its coupling to
+the parent's, rung AC.5),
+`a_ball_and_a_universal_hold_under_mu_r_m_g_and_turn_past_it` (their
+friction on the reaction the chain carries, rung AC.6), and
+`docs/examples/21-gimbal/claims.json` (the camera's mass on the deck's
+coordinates through the gimbal's: the holding torque's centripetal
+share), `the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene`.
 
 ## Cords
 
@@ -3402,6 +3552,7 @@ fails when a value is not the binary's.
 | `scene_bounds.CHAIN.high` | 16 |  | the deepest chain of parents |
 | `scene_bounds.PIN_GAP.high` | 1e-6 | m | eps_p: a pin's or a slot's gap at the scene's pose, most; `loop_singular`'s bound sqrt(eps_p / L) |
 | `scene_bounds.PINS.high` | 4 |  | a scene's pins and slots together, most |
+| `scene_bounds.AXES_PARALLEL.high` | 1e-12 |  | the cosine of the angle between a universal's two axes, most (square to each other) |
 | `solver.step_default` | 0.0001 | s | the step left out |
 | `solver.newton_tol_default` | 1e-8 | N or N m | the residual a step is accepted at, left out |
 | `solver.newton_max_default` | 30 |  | Newton's iterations before a halving, left out |

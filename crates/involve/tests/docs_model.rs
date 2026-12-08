@@ -2473,3 +2473,145 @@ fn the_belts_sections_state_their_rules_and_name_their_proofs() {
         }
     }
 }
+
+/// Rung AC.10 (1.19.0): the joints of more than one coordinate on the page.
+/// "Bodies and their joints" has the four kinds, each with its map, the
+/// multiplicative update and why no pose is singular; "Parents and chains"
+/// their inertia, a block a body with its coupling to the parent's.  Each
+/// names, in its Proved-by, every ladder case with such a joint (read from
+/// the folders: a body of kind `ball`, `cylindrical`, `universal` or `free`
+/// in a scene with `tendons`), tests of each of rungs AC.3 to AC.6, and
+/// `docs/examples/21-gimbal`.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the two sections' words and proofs, listed as the page writes them, then one walk"
+)]
+fn the_joints_of_more_than_one_coordinate_are_on_the_page_with_their_proofs() {
+    let page = page();
+    let text = prose(&page);
+    let said = [
+        (
+            "Bodies and their joints",
+            vec![
+                "- `ball` (1.19.0): three coordinates, `rx`, `ry` and `rz`",
+                "its rotation is `exp(phi) R0`",
+                "- `cylindrical` (1.19.0): two coordinates, `turn` (rad) and `travel`",
+                "the two motions commute",
+                "- `universal` (1.19.0): two coordinates, `a` and `b`",
+                "`rot(axis_a, a) rot(axis_b, b) R0`",
+                "The order of the axes is the order of the turns.",
+                "- `free`: the particle solver's, and since 1.19.0 the tendon mode's",
+                "the rotation vector of its turn about its centre of mass",
+                "**The multiplicative update, and why no pose is singular.**",
+                "`exp(phi1) = exp(h w1) exp(phi0)`, so `phi1 = log(exp(h w1) exp(phi0))`",
+                "never added to phi",
+                "(gimbal lock)",
+                "so it has no singular pose either",
+                "a body of more than one coordinate's is an n x n block",
+            ],
+        ),
+        (
+            "Parents and chains",
+            vec![
+                "**A body of more than one coordinate in a chain (1.19.0).**",
+                "`m c_i . c_j + s_i . I s_j`",
+                "its coupling to each parent's coordinates sits beside it",
+                "A one-coordinate chain's block is the single entry it always was",
+                "A free body is on the world: one with a `parent` is refused (65).",
+            ],
+        ),
+    ];
+    let both = [
+        "`every_ladder_case_holds`",
+        "`docs/examples/21-gimbal/claims.json`",
+        "`the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene`",
+    ];
+    // a test of each rung, AC.3 (the maps) to AC.6 (friction), in each section
+    let rungs: [(&str, &[&str]); 4] = [
+        (
+            "AC.3",
+            &[
+                "`a_balls_columns_are_its_poses_differences_through_jl`",
+                "`a_one_coordinate_body_beside_a_new_kind_keeps_its_bits`",
+            ],
+        ),
+        (
+            "AC.4",
+            &["`the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl`"],
+        ),
+        (
+            "AC.5",
+            &[
+                "`a_turn_moved_additively_misses_the_bound`",
+                "`chain_inertia_kane_s_force_and_the_mass_matrix_on_every_kind`",
+            ],
+        ),
+        (
+            "AC.6",
+            &["`a_ball_and_a_universal_hold_under_mu_r_m_g_and_turn_past_it`"],
+        ),
+    ];
+    // the ladder's cases with such a joint, read from the folders
+    let mut cases: Vec<String> = std::fs::read_dir(root().join("tests/ladders"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            std::fs::read_to_string(p.join("scene.json"))
+                .ok()
+                .and_then(|t| loads(&t).ok())
+                .is_some_and(|d| {
+                    d.get("tendons").is_some()
+                        && matches!(d.get("bodies"), Some(Json::Array(bs)) if bs.iter().any(|b| {
+                            matches!(
+                                b.get("kind").and_then(Json::as_str),
+                                Some("ball" | "cylindrical" | "universal" | "free")
+                            )
+                        }))
+                })
+        })
+        .map(|p| {
+            format!(
+                "`tests/ladders/{}`",
+                p.file_name().unwrap().to_str().unwrap()
+            )
+        })
+        .collect();
+    cases.sort();
+    for c in ["conical_pendulum", "gimbal", "dropped_part"] {
+        assert!(
+            cases.contains(&format!("`tests/ladders/{c}`")),
+            "the batch's case {c} has such a joint: {cases:?}"
+        );
+    }
+    for (title, words) in &said {
+        let flat = section(text, title);
+        for w in words {
+            assert!(
+                flat.contains(w),
+                "docs/model.md's {title:?} does not say {w:?}"
+            );
+        }
+        let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
+        for p in both
+            .iter()
+            .map(ToString::to_string)
+            .chain(cases.iter().cloned())
+        {
+            assert!(
+                proved.contains(&p),
+                "docs/model.md's {title:?} does not name {p} among its proofs"
+            );
+        }
+        for (rung, names) in &rungs {
+            assert!(
+                names.iter().any(|n| proved.contains(n)),
+                "docs/model.md's {title:?} names no test of rung {rung} ({names:?})"
+            );
+        }
+    }
+    println!(
+        "docs/model.md: the joints of more than one coordinate, their cases {cases:?} named in \
+         both sections"
+    );
+}
