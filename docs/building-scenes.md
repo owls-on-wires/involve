@@ -2632,8 +2632,8 @@ force law's pull times the rate its length changes with phi, integrated
 from the lay at rest; the damper's time constant, J over c (dL/dphi)^2,
 is a few hundredths of a second, so the lid closes at nearly the speed
 its moments and the damper balance at, until the magnet draws it in over
-its last millimetres. The run's step is first order and lands within
-0.0001 s of it. The release force is the moments at the seat, where
+its last millimetres. The run's step is first order, and the claim's
+tolerance holds the run to it. The release force is the moments at the seat, where
 every line is vertical: the magnet holds with F0 (g0 / (g0 + g))^2 = 0.320000 N
 at its 0.5 mm gap, and the finger must carry that on the magnet's lever,
 the weight's moment, less the spring's: (0.05 x 9.81 x 0.05 + 0.320000 x 0.09 - 0.01 x 1.447198) / 0.1 = 0.388530 N.
@@ -2645,7 +2645,7 @@ computes both from the scene and holds this section and `claims.json`
 to them.
 
 A magnet too weak to hold its lid against what opens it is a design
-check WARN (`force`, `model.md`, "The design check"), and a bumper given
+check WARN (class `spring`, region `force <name>`; `model.md`, "The design check"), and a bumper given
 a `rest_length` longer than it is laid is refused (65) unless it says
 its `preload`.
 
