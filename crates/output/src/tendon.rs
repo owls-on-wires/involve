@@ -1233,4 +1233,81 @@ mod tests {
             "{r0:?}"
         );
     }
+
+    /// A shaft on a cylindrical joint (a turn and a travel along z) and a bob on a ball under
+    /// it, hung on a cord, both of more than one coordinate (rung AC.7).
+    const JOINTED: &str = r#"{"involve_scene": 15,
+     "bodies": [{"name": "Top", "kind": "fixed"},
+                {"name": "Shaft", "kind": "cylindrical", "axis": [0, 0, 1], "mass": 0.1,
+                 "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 2e-6]]},
+                {"name": "Bob", "kind": "ball", "parent": "Shaft", "point": [0, 0, -0.05],
+                 "position": [0, 0, -0.05], "mass": 0.05, "com": [0.01, 0, -0.05],
+                 "inertia": [[2e-6, 0, 0], [0, 2e-6, 0], [0, 0, 2e-6]]}],
+     "scenario": {"gravity": [0, 0, -9.81], "duration": 0.01, "output_rate": 200.0},
+     "solver": {"mode": "tendon"},
+     "tendons": {"cables": [{"name": "c", "EA": 2000.0, "diameter": 0.0005,
+                             "nodes": [{"type": "end", "body": "Top", "point": [0, 0, 0.1]},
+                                       {"type": "end", "body": "Shaft", "point": [0, 0, 0]}]}]}}"#;
+
+    /// Rung AC.7's meta: a run with a body of more than one coordinate writes the arrays a run
+    /// of one-coordinate bodies writes (no new array: `q`, `v` and `drive` hold its n columns)
+    /// and `meta.coords` right after `dofs`, one `body:coordinate` a column, parallel to
+    /// `dofs`, which names the body once a column; a run without one writes no `coords`, so
+    /// its meta's keys are as they were.
+    #[test]
+    fn a_body_of_several_coordinates_names_each_column_and_nothing_else_does() {
+        use involve_scene::json::Json;
+        let run_of = |sc: &str| {
+            let sc = involve_scene::Scene::parse(sc, None).unwrap();
+            let run = involve_tendon::run(&sc, None, None).unwrap();
+            let w = write_tendon(std::io::Cursor::new(Vec::new()), &run).unwrap();
+            (members(&w.into_inner()), run)
+        };
+        let (plain, run) = run_of(HANG);
+        assert!(tendon_meta(&run.solver).get("coords").is_none());
+        let (jointed, run) = run_of(JOINTED);
+        // no array of its own: the chain's reactions (rung AA.3, 1.17.0, a run with a body on
+        // a parent: the ball's on the shaft) after the fifteen, as any chain writes them
+        assert_eq!(jointed[..plain.len()], plain[..], "no new array");
+        assert_eq!(
+            jointed[plain.len()..],
+            ["reaction_force.npy", "reaction_moment.npy"]
+        );
+        let meta = tendon_meta(&run.solver);
+        let Json::Object(kv) = &meta else {
+            panic!("an object")
+        };
+        let keys: Vec<&str> = kv.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys[..2], ["dofs", "coords"], "{keys:?}");
+        let strs = |k: &str| -> Vec<String> {
+            match meta.get(k) {
+                Some(Json::Array(v)) => v
+                    .iter()
+                    .map(|j| j.as_str().unwrap_or_default().to_string())
+                    .collect(),
+                other => panic!("{k}: {other:?}"),
+            }
+        };
+        // the names come from the joints' own lists, in coordinate order
+        let md = &run.solver.model;
+        let mut want_dofs = Vec::new();
+        let mut want_coords = Vec::new();
+        for b in md.bodies.iter().filter(|b| b.dof().is_some()) {
+            for c in b.frame.joint.coord_names() {
+                want_dofs.push(b.name.clone());
+                want_coords.push(format!("{}:{c}", b.name));
+            }
+        }
+        assert_eq!(strs("dofs"), want_dofs);
+        assert_eq!(strs("coords"), want_coords);
+        assert_eq!(
+            strs("coords"),
+            ["Shaft:turn", "Shaft:travel", "Bob:rx", "Bob:ry", "Bob:rz"]
+        );
+        // q, v and drive are F x nq, nq the coordinates' count
+        let nq = want_coords.len();
+        for f in &run.frames {
+            assert_eq!((f.q.len(), f.v.len(), f.drive.len()), (nq, nq, nq));
+        }
+    }
 }

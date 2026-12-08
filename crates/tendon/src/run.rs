@@ -1283,7 +1283,8 @@ fn closed_meta(sol: &Solver) -> Option<(String, Json)> {
 /// pin, `pins` (rung W.3), and on a run with a slot, `slots` (rung W.4),
 /// and on a run with a screw, `screws`, and on a run with a joint spring,
 /// `joint_springs` (rung X.5); on a run with a closed cord (rung AB.5),
-/// `closed`, the closed cords' names, after `couplings`.
+/// `closed`, the closed cords' names, after `couplings`; on a run with a body of more than one
+/// coordinate (rung AC.7), `coords`, each column's `body:coordinate`, right after `dofs`.
 pub fn tendon_meta(sol: &Solver) -> Json {
     let md = &sol.model;
     let s = |v: String| Json::Str(v);
@@ -1310,16 +1311,26 @@ pub fn tendon_meta(sol: &Solver) -> Json {
         }
     }
     let fric = meta_friction_names(md).into_iter().map(s).collect();
-    let mut meta = vec![
-        (
-            "dofs".into(),
-            Json::Array(
-                md.dofs
-                    .iter()
-                    .map(|&i| s(md.bodies[i].name.clone()))
-                    .collect(),
-            ),
+    let mut meta = vec![(
+        "dofs".into(),
+        Json::Array(
+            md.dofs
+                .iter()
+                .map(|&i| s(md.bodies[i].name.clone()))
+                .collect(),
         ),
+    )];
+    // the coordinates' names (rung AC.7, goal-v1.19.0's item 4): `body:coordinate`, one a
+    // column of `q`, `v` and `drive`, parallel to `dofs`, right after it and only on a run with a
+    // body of more than one coordinate, so every other run's meta (every golden run's) is as it
+    // was; `dofs` still names the body once a column, its first match the body's first column
+    if let Some(names) = meta_coord_names(md) {
+        meta.push((
+            "coords".into(),
+            Json::Array(names.into_iter().map(s).collect()),
+        ));
+    }
+    meta.extend([
         ("segments".into(), Json::Array(segs)),
         ("nodes".into(), Json::Array(nodes)),
         ("drums".into(), Json::Array(drums)),
@@ -1339,7 +1350,7 @@ pub fn tendon_meta(sol: &Solver) -> Json {
             "scene".into(),
             md.scene_path.clone().map_or(Json::Null, Json::Str),
         ),
-    ];
+    ]);
     // the springs (rung E.3): the names of `spring_force`'s and `spring_length`'s columns, the
     // meta's last key, and only on a run with a spring, so every other run's meta is as it was
     if !md.springs.is_empty() {
@@ -1392,6 +1403,31 @@ pub fn tendon_meta(sol: &Solver) -> Json {
     meta.extend(joints_meta(sol));
     meta.extend(reactions_meta(sol));
     Json::Object(meta)
+}
+
+/// `meta.coords` (rung AC.7): each coordinate's name, `body:coordinate`, the coordinate's
+/// [`Joint::coord_names`](involve_geom::pose::Joint::coord_names) entry (a ball's `B:rx`,
+/// `B:ry`, `B:rz`; a slide's `S:travel`, a hinge's `H:angle`), in coordinate order; None on a
+/// model whose every body has one coordinate or none, which writes no `coords`.
+pub(crate) fn meta_coord_names(md: &crate::model::Model) -> Option<Vec<String>> {
+    if !md.bodies.iter().any(|b| b.frame.joint.n() > 1) {
+        return None;
+    }
+    Some(
+        md.dofs
+            .iter()
+            .enumerate()
+            .map(|(i, &bi)| {
+                let b = &md.bodies[bi];
+                let k = i - b.frame.coords.start;
+                format!(
+                    "{}:{}",
+                    b.name,
+                    b.frame.joint.coord_names().get(k).copied().unwrap_or("")
+                )
+            })
+            .collect(),
+    )
 }
 
 /// `meta.friction`: each joint friction row's name, `body|parent` (the `parent` its entry
