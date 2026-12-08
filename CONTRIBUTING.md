@@ -501,6 +501,38 @@ cable's `route_unwrap` sleeves the arc alone. And a toothed wrap
 |---|---|---|---|---|---|---|---|
 | closed cord, a belt (1.18.0, a cord's `closed: true`) | the cable | laid as the cable is, round each pulley on its arc and straight between, with the closing span from its last node back to its first; no end knot, its first and last points one (`ui/src/rope.ts`, `LayInput.closed`); a toothed wrap's glyph with solid ridges; hovered span by span as a cable's, the closing span named by its two nodes, each piece with its own tension (`/api/run`'s `closed`, `/api/nodes`' `closed` and `teeth`) | a cable's row in Cables with show and hide, "belt" beside its peak, its pulleys (the toothed ones named) and no end in its title (`beltWords` in `ui/src/components.ts`) | as a cable is, from the view or its row | its tension as a cable's (`tension`, the largest along it, the closing span's included); `slide` not plotted (`NOT_PLOTTED`) | `route_slip`, its pulley's arc sleeved and its dot on the pulley; `cable_overload` on any segment, the closing one included | `ui/src/rope.test.ts`, `ui/src/components.test.ts`, `ui/src/plotted.test.ts`, `ui/src/eventmark.test.ts`, `ui/src/glyphs.test.ts`, `ui/e2e/belt.spec.ts`, `ui/e2e/components.spec.ts`, `ui/e2e/export.spec.ts`, the no-shift test of `ui/e2e/shell.spec.ts` (item 17) |
 
+The joints of more than one coordinate (1.19.0: a ball, a cylindrical
+joint, a universal and the tendon mode's free body) are joints, not
+parts. Their peer is the hinge, whose surfaces they take: the body drawn
+and hovered with its joint's coordinate, its rate and its drive, carried
+by its body's row, selected as its body, its coordinate plotted and
+exported. Where a hinge has one coordinate they have n, each read,
+plotted and exported by its name in `meta.coords` (`Gimbal:a`). The
+coordinates come through a parameter of their own, `/api/turns?coords=1`,
+asked only of a run with such a body, and the summary's `joint` (rung
+AC.8, `ui/PROTOCOL.md`), so the frozen viewer responses hold. A hinge's
+`angle` column in `trajectory.npz` is a hinge's alone (ruling 5 (a) of
+the batch): a ball's turn is a rotation vector, read from `coords`. Each
+adds a mark at its point where the hinge has its axis line: a ball its
+socket, a universal its cross, a cylindrical joint the slide's rail and
+the hinge's ring (`ui/src/coords.ts` `jointMark`). Each half of a mark is
+laid each frame by the pose of the body that holds it, the parent's half
+by the parent's and the body's own by the body's. The marks are drawn in
+the body's colour, as a screw's pitch line is. A free body has no joint
+to mark, so it is drawn as a body and nothing more. The section plane takes a cylindrical's axis
+and a universal's `axis_a` through its point, as it takes a hinge's
+axis; a ball and a free body have no axis to offer. They add no event: a
+free body with nothing holding it is the design check's `free_body`
+WARN, judged from the scene before the run, and a ball has no singular
+pose to raise one at (`docs/model.md`, "Bodies and their joints").
+
+| Kind | Its peer | Drawn and hovered | Components | Selected and marked | Plot and CSV | Its events | The tests that hold it |
+|---|---|---|---|---|---|---|---|
+| ball (1.19.0, a body of `kind` `ball`) | the hinge | its socket at its `point`: three great circles about the point in its parent's half, a spoke toward its centre of mass in its own, each half laid every frame by the pose of the body that holds it; its body hovered with its three coordinates `rx`, `ry`, `rz` (its turn's rotation vector) and their rates (its angular velocity), no drive (`/api/run`'s `joint`, `/api/turns?coords=1`) | carried by its body's row (no section of its own): the row's title names the joint and how it is drawn, and its box shows and hides the socket with the body (`jointRows`, `jointMarkShown`, `jointRowWords` in `ui/src/components.ts`) | as its body, by its socket or its row: the socket drawn again wider, read out on the body's card with each coordinate and rate | `coord` and `coord_rate` a coordinate, named `Body: rx` (`COORDS_PLOTTED` in `ui/src/plotted.ts`), and in the read-out CSV | none of its own (no singular pose to raise one at) | `ui/src/coords.test.ts`, `ui/src/components.test.ts`, `ui/src/plotted.test.ts`, `ui/e2e/joints.spec.ts` (the conical pendulum), `ui/e2e/components.spec.ts`, `crates/viewer/tests/coords.rs` |
+| cylindrical (1.19.0, a body of `kind` `cylindrical`) | the hinge (and the slide, whose travel it has) | the slide's rail along its `axis` through its `position` in its parent's half, the hinge's ring with a spoke in its own; its body hovered with `turn` and `travel`, their rates and each one's drive | carried by its body's row, as the ball's | as its body, its marks drawn again wider; the section plane offers its axis through its position | `coord`, `coord_rate` a coordinate; a drive on one, keyed `drive:<body>:<coord>` and labelled `drive on turn` or `drive on travel`, in N m or N | none of its own | `ui/src/coords.test.ts`, `ui/src/section.test.ts`, `ui/src/plotted.test.ts`, `ui/e2e/joints.spec.ts` (the scene crate's fixture alone: no run has one, AC.9's documented limit) |
+| universal (1.19.0, a body of `kind` `universal`) | the hinge | its cross at its `point`: arm `axis_a` in its parent's half, arm `axis_b` in its own, so the arm b turns about arm a by the joint's `a`; its body hovered with `a` and `b`, their rates and each one's drive | carried by its body's row, as the ball's | as its body, its cross drawn again wider; the section plane offers its `axis_a` through its point | `coord`, `coord_rate` a coordinate; its drives keyed `drive:<body>:a` and `drive:<body>:b`, each in N m (AC.8's verify note 1: they had shared one key) | none of its own | `ui/src/coords.test.ts`, `ui/src/components.test.ts`, `ui/src/plotted.test.ts`, `ui/e2e/joints.spec.ts` (the gimbal), `ui/e2e/components.spec.ts`, `ui/e2e/export.spec.ts`, the no-shift test of `ui/e2e/shell.spec.ts` (item 18), `crates/viewer/tests/coords.rs` |
+| free body, the tendon mode's (1.19.0, a body of `kind` `free` with `tendons`) | the hinge | drawn as a body, with no joint mark; hovered with its six coordinates, `x`, `y`, `z` (its centre of mass's travel, mm) and `rx`, `ry`, `rz`, and their rates, no drive | its body's row, with no mark to show or hide | as any body | `coord`, `coord_rate` a coordinate, in the read-out CSV | none of its own (the design check's `free_body` WARN says nothing holds it) | `ui/src/coords.test.ts`, `ui/e2e/joints.spec.ts` (the dropped part), `ui/e2e/export.spec.ts`, `crates/viewer/tests/coords.rs` |
+
 **Then the goldens.** A law that no existing scene uses moves no golden
 byte; where one moves, it is a named change regenerated by the tool
 (above). The smoke subset grows by a run of the new law, written by
