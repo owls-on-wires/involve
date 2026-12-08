@@ -17963,7 +17963,7 @@ const CONE_LAG_MARGIN: f64 = 2.0;
 /// lag at the step, the error ratios held within `ORDER_BAND` of 2 by the
 /// tier, and the closed form what the sequence converges to.  From the
 /// scene's own numbers at its h = 5e-4 s: dw = 0.0342 rad/s, dth = 2.207e-3
-/// rad (the guard `the_multi_axis_cases_derive_ac0_s_numbers` holds the
+/// rad (the guard `the_conical_pendulums_chord_lag_is_its_doc_s` holds the
 /// derive to them); rung AC.4's run measured -0.0338 and -2.726e-3 (ratios
 /// 2.00): the rate at 0.99 of its estimate, the angle at 1.24 of its (the
 /// drag's moment about the horizontal, which the estimate leaves out,
