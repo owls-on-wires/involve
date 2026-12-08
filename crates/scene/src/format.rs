@@ -3735,12 +3735,6 @@ mod tests {
         }
     }
 
-    /// The page shows the joints of more than one coordinate (rung AC.2,
-    /// 1.19.0): the kinds in the bodies' section with their coordinates,
-    /// the body's `point`, `axis_a` and `axis_b` and the drive's `on` in
-    /// their tables with their bounds, the version a scene with one is
-    /// written as (at the head of the writer's sentence and in the version
-    /// field's), and the rules that hold them.
     /// `bodies[].kind`'s Type column names every kind the reader takes,
     /// `crate::model::KINDS` in its order, quoted, joined by ", " and a
     /// last " or " (AC.2 attempt 3, the verifier's defect 2: the row
@@ -3761,6 +3755,12 @@ mod tests {
         assert_eq!(row, Some(want.as_str()));
     }
 
+    /// The page shows the joints of more than one coordinate (rung AC.2,
+    /// 1.19.0): the kinds in the bodies' section with their coordinates,
+    /// the body's `point`, `axis_a` and `axis_b` and the drive's `on` in
+    /// their tables with their bounds, the version a scene with one is
+    /// written as (at the head of the writer's sentence and in the version
+    /// field's), and the rules that hold them.
     #[test]
     fn the_page_shows_the_joints_of_more_than_one_coordinate_and_their_version() {
         let page = reference(25.8);
