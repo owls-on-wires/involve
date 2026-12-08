@@ -45,9 +45,10 @@ import { singularPin } from "./pin";
 import { jointSpringOfEvent } from "./jointspring";
 import { contactOfEvent } from "./contact";
 import { lawOfEvent } from "./law";
+import { forceOfEvent } from "./forcelaw";
 
 /** The kinds of element that can be selected, in the column's order. */
-export const SELECTION_KINDS = ["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law"] as const;
+export const SELECTION_KINDS = ["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law", "force_law"] as const;
 export type SelectionKind = (typeof SELECTION_KINDS)[number];
 
 /** An element selected: its kind and its index in the run's list of that
@@ -171,6 +172,9 @@ export function kindSection(kind: SelectionKind): { list: string; head: string }
     // rung Z.7: a law's row in Laws, after the Contacts
     case "law":
       return { list: "lawList", head: "secLaws" };
+    // rung AD.7: a force law's row in Force laws, after the Laws
+    case "force_law":
+      return { list: "forceList", head: "secForces" };
   }
 }
 
@@ -178,6 +182,11 @@ export function kindSection(kind: SelectionKind): { list: string; head: string }
  *  and whether its `body_b`'s coordinate is a slide's, or null where the
  *  series does not name it (rung Z.7). */
 export type LawPlotIndex = (k: number) => { index: number; linear: boolean } | null;
+
+/** A force law's index in the plot's force law series (the turns'
+ *  `meta.forces` order), or null where the series does not name it (rung
+ *  AD.7). */
+export type ForcePlotIndex = (k: number) => number | null;
 
 /** A contact's index in the plot's contact series (the turns'
  *  `meta.contacts` order), or null where the series does not name it
@@ -224,6 +233,7 @@ export function plotDefault(
   jointSpringPlotIndex: JointSpringPlotIndex = () => null,
   contactPlotIndex: ContactPlotIndex = () => null,
   lawPlotIndex: LawPlotIndex = () => null,
+  forcePlotIndex: ForcePlotIndex = () => null,
 ): Quantity | null {
   if (!sel) return null;
   if (sel.kind === "cable") return { kind: "tension", cable: sel.index };
@@ -256,6 +266,11 @@ export function plotDefault(
     const at = lawPlotIndex(sel.index);
     return at === null ? null : { kind: "law_force", law: at.index, linear: at.linear };
   }
+  // rung AD.7: a force law's force, as a spring's
+  if (sel.kind === "force_law") {
+    const at = forcePlotIndex(sel.index);
+    return at === null ? null : { kind: "force_law_force", force: at };
+  }
   return null;
 }
 
@@ -277,6 +292,7 @@ export function selectionQuantities(
   jointSpringPlotIndex: JointSpringPlotIndex = () => null,
   contactPlotIndex: ContactPlotIndex = () => null,
   lawPlotIndex: LawPlotIndex = () => null,
+  forcePlotIndex: ForcePlotIndex = () => null,
 ): string[] {
   if (!sel) return [];
   if (sel.kind === "cable")
@@ -318,6 +334,11 @@ export function selectionQuantities(
     const at = lawPlotIndex(sel.index);
     return at === null ? [] : [quantityKey({ kind: "law_force", law: at.index, linear: at.linear }), quantityKey({ kind: "law_gap", law: at.index, linear: at.linear }), quantityKey({ kind: "law_friction", law: at.index })];
   }
+  // rung AD.7: a force law's force and length, as a spring's
+  if (sel.kind === "force_law") {
+    const at = forcePlotIndex(sel.index);
+    return at === null ? [] : [quantityKey({ kind: "force_law_force", force: at }), quantityKey({ kind: "force_law_length", force: at })];
+  }
   return [];
 }
 
@@ -339,9 +360,10 @@ export function plotAfterSelect(
   jointSpringPlotIndex?: JointSpringPlotIndex,
   contactPlotIndex?: ContactPlotIndex,
   lawPlotIndex?: LawPlotIndex,
+  forcePlotIndex?: ForcePlotIndex,
 ): { plot: Quantity | null; auto: boolean } {
   if (current !== null && !auto) return { plot: current, auto: false };
-  const d = plotDefault(sel, springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex);
+  const d = plotDefault(sel, springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex, forcePlotIndex);
   if (d && offered(quantityKey(d))) return { plot: d, auto: true };
   return { plot: null, auto: false };
 }
@@ -405,8 +427,13 @@ export function eventSelection(
   jointSpringNames: readonly string[] = [],
   contactNames: readonly string[] = [],
   lawNames: readonly string[] = [],
+  forceNames: readonly string[] = [],
 ): Selection | null {
   if (!e) return null;
+  // rung AD.7: a force law's event (magnet_release, bumper_strike) by its
+  // `force_law` value alone (its `where` is body_a)
+  const fl = forceOfEvent(e.values, forceNames);
+  if (fl >= 0) return { kind: "force_law", index: fl };
   // rung Z.7: a law's event (law_open, law_close, law_past) by its `law`
   // value alone (its `where` is body_b)
   const lw = lawOfEvent(e.values, lawNames);

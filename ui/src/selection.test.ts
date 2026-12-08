@@ -33,7 +33,7 @@ describe("the selection: a kind and an index", () => {
     expect(toggled(spring(0), null)).toBeNull();
   });
   it("is kept only while the run has the element", () => {
-    const counts = { body: 3, cable: 1, spring: 2, coupling: 1, pin: 2, joint_spring: 1, contact: 1, law: 1 };
+    const counts = { body: 3, cable: 1, spring: 2, coupling: 1, pin: 2, joint_spring: 1, contact: 1, law: 1, force_law: 2 };
     expect(validSelection(spring(1), counts)).toEqual(spring(1));
     expect(validSelection(spring(2), counts)).toBeNull();
     expect(validSelection(cable(-1), counts)).toBeNull();
@@ -49,16 +49,20 @@ describe("the selection: a kind and an index", () => {
     // rung Z.7: a law as a contact
     expect(validSelection({ kind: "law", index: 0 }, counts)).toEqual({ kind: "law", index: 0 });
     expect(validSelection({ kind: "law", index: 1 }, counts)).toBeNull();
+    // rung AD.7: a force law as a spring
+    expect(validSelection({ kind: "force_law", index: 1 }, counts)).toEqual({ kind: "force_law", index: 1 });
+    expect(validSelection({ kind: "force_law", index: 2 }, counts)).toBeNull();
   });
   it("gives each kind its section in the column, in the column's order", () => {
-    expect(SELECTION_KINDS).toEqual(["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law"]);
+    expect(SELECTION_KINDS).toEqual(["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law", "force_law"]);
     // rung X.7: a joint spring's rows are Springs', after the point springs';
     // rung Y.8: a contact's are Contacts', a section of its own; rung Z.7:
-    // a law's Laws'
-    expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList", "couplingList", "pinList", "springList", "contactList", "lawList"]);
-    expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings", "secCouplings", "secPins", "secSprings", "secContacts", "secLaws"]);
+    // a law's Laws'; rung AD.7: a force law's Force laws'
+    expect(SELECTION_KINDS.map((k) => kindSection(k).list)).toEqual(["bodyList", "cableList", "springList", "couplingList", "pinList", "springList", "contactList", "lawList", "forceList"]);
+    expect(SELECTION_KINDS.map((k) => kindSection(k).head)).toEqual(["secBodies", "secCables", "secSprings", "secCouplings", "secPins", "secSprings", "secContacts", "secLaws", "secForces"]);
     expect(kindRows("contact")).toBe("#contactList .component-item");
     expect(kindRows("law")).toBe("#lawList .component-item");
+    expect(kindRows("force_law")).toBe("#forceList .component-item");
     // two kinds in one list, each its own rows by the joint spring's class
     expect(kindRows("spring")).toBe(`#springList .component-item:not(.${JOINT_SPRING_ROW})`);
     expect(kindRows("joint_spring")).toBe(`#springList .component-item.${JOINT_SPRING_ROW}`);
@@ -338,6 +342,35 @@ describe("the CSV export's read-out table carries the selected cable or spring (
   });
   it("the plotted quantity's table is the plotted quantity alone", () => {
     expect(tableColumns("plot", opts(), "tension:0", bodies, STANDARD_UNITS, selectionQuantities(spring(0))).map((c) => c.header)).toEqual(["lift: tension, the largest along it (N)"]);
+  });
+});
+
+// Rung AD.7 (1.20.0): a force law selected as a spring is, from its glyph,
+// its row or its event's Frame: its force plotted by default, its force and
+// length carried by the read-out table, a magnet_release or bumper_strike
+// selecting the force law its `force_law` value names (its `where` is
+// body_a, a body the event does not select).
+describe("a force law selected (rung AD.7)", () => {
+  const fl = (index: number): Selection => ({ kind: "force_law", index });
+  // the series names the column's second force law first
+  const at = (k: number): number | null => (k === 1 ? 0 : k === 0 ? 1 : null);
+  it("plots its force by default and carries its force and length in the read-out table", () => {
+    expect(plotDefault(fl(1), undefined, undefined, undefined, undefined, undefined, undefined, at)).toEqual({ kind: "force_law_force", force: 0 });
+    expect(plotDefault(fl(2), undefined, undefined, undefined, undefined, undefined, undefined, at)).toBeNull();
+    // the series not come
+    expect(plotDefault(fl(0))).toBeNull();
+    expect(selectionQuantities(fl(0), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, at)).toEqual(["force_law_force:1", "force_law_length:1"]);
+    expect(selectionQuantities(fl(0))).toEqual([]);
+    const offered = new Set(["force_law_force:0"]);
+    expect(plotAfterSelect(fl(1), null, false, (k) => offered.has(k), undefined, undefined, undefined, undefined, undefined, undefined, at)).toEqual({ plot: { kind: "force_law_force", force: 0 }, auto: true });
+  });
+  it("is chosen by its events' force_law value, never by their body", () => {
+    const ev = (kind: string, name: string): RunEvent => ({ t: 2.03, kind, cable: null, body: "Door", where: "Door", values: { force_law: name, pull: 6.12 } });
+    const names = ["catch", "pad"];
+    expect(eventSelection(ev("magnet_release", "catch"), null, [], [], [], [], [], [], names)).toEqual(fl(0));
+    expect(eventSelection(ev("bumper_strike", "pad"), null, [], [], [], [], [], [], names)).toEqual(fl(1));
+    // a name the run does not list selects nothing of the kind
+    expect(eventSelection(ev("bumper_strike", "other"), null, [], [], [], [], [], [], names)).toBeNull();
   });
 });
 

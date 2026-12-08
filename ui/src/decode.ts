@@ -13,6 +13,7 @@
 import type { CordTurns } from "./rope";
 import type { FrameContacts } from "./contact";
 import type { FrameLaws } from "./law";
+import type { FrameForces } from "./forcelaw";
 import type { FrameReactions } from "./reaction";
 import type { FrameCoords } from "./coords";
 
@@ -89,6 +90,10 @@ export interface Frame {
    *  `lawNames` order (/api/turns?laws=1, rung Z.6; frames.ts adds them
    *  for a run with one, rung Z.7: law.ts FrameLaws). */
   laws?: FrameLaws;
+  /** Its force laws' force (N, a pull positive) and length (m), in the
+   *  store's `forceNames` order (/api/turns?forces=1, rung AD.6; frames.ts
+   *  adds them for a run with one, rung AD.7: forcelaw.ts FrameForces). */
+  forces?: FrameForces;
   /** Its bodies' joint reactions, force (N) and moment (N m) as world
    *  vectors, in the store's `reactionNames` order (/api/turns?reactions=1,
    *  rung AA.6; frames.ts adds them for a run that wrote them, rung AA.7:

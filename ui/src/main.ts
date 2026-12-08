@@ -15,7 +15,7 @@ import { clockNote } from "./clock";
 import { compareLines, elementCompareLines, pinTitle, plotCompare, togglePin } from "./compare";
 import { paintPanels } from "./compose";
 import { imageName, imageScales, scaleLabel, tableColumns, tableCsv, tableHeader, tableName, tableSize, type TableKind } from "./export";
-import { bodiesLine, bodyTip, brandText, cablesLine, contactsLine, couplingsLine, lawsLine, pinsLine, springsLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
+import { bodiesLine, bodyTip, brandText, cablesLine, contactsLine, couplingsLine, forcesLine, lawsLine, pinsLine, springsLine, detailLabel, detailSettingLabel, emptyRootText, errorHint, errorTitle, facesAt, gridText, levelFaces, meshFailure, meshProgress, offeredLevels, runLabel, runNotFound, shownAs, shownLevel } from "./info";
 import { keyOwner, cameraKey, escapeAction, DoubleClick, pageStep, timelineKey, TAP_PIXELS } from "./keys";
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
@@ -32,7 +32,7 @@ import { eventFrame, eventFramePoints, eventState } from "./eventframe";
 import { MEMORY_KEY, fadedOf, opacityOf, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
 import { OPACITY_STEP, alongLine, boxCorner, lineCorner, nearestOnLine, placePopup, popupAfter, popupContent, seenBox, tabIntoPopup, within, type PopupAnchor, type PopupPointer, type PopupState } from "./popup";
 import { failureStatus, retryDelay, retryable } from "./retry";
-import { ApiError, decodeColor, getBinary, getEvents, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type SpringInfo, type RunListing, type RunSummary } from "./api";
+import { ApiError, decodeColor, getBinary, getEvents, getForces, getNodes, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type SpringInfo, type RunListing, type RunSummary } from "./api";
 import { CABLE_COLOURING_HELP, DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, widthLabel, type SettingId, type Settings, type Store } from "./settings";
 import { undrawnNote } from "./rope";
 import { clockTime, fmtForce, fmtLength, fmtLengthNumber, fmtTorque, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
@@ -41,10 +41,11 @@ import { pinReadout, pinTip, pinWords, pinsOf, type PinInfo } from "./pin";
 import { screwReadoutLines, screwTip, screwWords, screwsOf, type ScrewInfo } from "./screw";
 import { reactionAt, reactionLine, reactionsAsked } from "./reaction";
 import { bodyLaws, lawOfEvent, lawReadout, lawTip, lawWords, lawsOf, type LawInfo, type LawKinds, type LawReading } from "./law";
+import { forceReadout, forceTip, forceWords, forcesOf, type ForceInfo, type ForceReading } from "./forcelaw";
 import { bodyContacts, contactReadout, contactTip, contactWords, contactsOf, frictionSize, type ContactInfo, type ContactReading } from "./contact";
 import { coordinateKind, jointSpringReadout, jointSpringTip, jointSpringWords, jointSpringsOf, type JointSpringInfo } from "./jointspring";
 import { currentRow, eventHint, eventLine, eventValues, markGroups, markTitle, nextOfMark, rowParts } from "./events";
-import { PALETTES, colourWords, type CableColouring, type ColourUse } from "./theme";
+import { PALETTES, colourWords, forceLawColour, type CableColouring, type ColourUse } from "./theme";
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
 import { SPEEDS, TimeAxis, defaultSpeed, endAction, eventTolerance } from "./playback";
@@ -169,6 +170,14 @@ interface State {
   laws: LawInfo[];
   lawRowHover: number | null;
   lawViewHover: number | null;
+  // rung AD.7 (1.20.0): the scene's force laws (/api/nodes?forces=1,
+  // forcelaw.ts), each drawn as its glyph between its points, the spring's
+  // peer: named under the pointer with its force and length, listed with
+  // show and hide, selected, plotted and exported; the one whose row or
+  // glyph the pointer is on
+  forces: ForceInfo[];
+  forceRowHover: number | null;
+  forceViewHover: number | null;
 }
 const S: State = {
   runs: [], run: null, events: [], store: null, axis: null, timeStep: null, frame: 0, want: 0,
@@ -182,6 +191,7 @@ const S: State = {
   screws: [], jointSprings: [], jsRowHover: null, jsViewHover: null,
   contacts: [], contactRowHover: null, contactViewHover: null,
   laws: [], lawRowHover: null, lawViewHover: null,
+  forces: [], forceRowHover: null, forceViewHover: null,
 };
 
 // ---- status line ---------------------------------------------------------
@@ -288,7 +298,7 @@ async function refreshList(): Promise<void> {
 /** The column's sections for the run (components.ts): their counts, and
  *  the bodies', cables' and springs' rows. */
 function fillBodyList(run: RunSummary): void {
-  const sections = columnSections(run, S.springs, S.couplings, S.pins, S.jointSprings, S.contacts, S.laws);
+  const sections = columnSections(run, S.springs, S.couplings, S.pins, S.jointSprings, S.contacts, S.laws, S.forces);
   const count = (kind: string): string => String(sections.find((x) => x.kind === kind)?.names.length ?? 0);
   const list = $("bodyList");
   list.innerHTML = "";
@@ -395,6 +405,9 @@ function fillBodyList(run: RunSummary): void {
   // rung Z.7: the laws after the contacts
   fillLawList();
   $("lawCount").textContent = count("laws");
+  // rung AD.7: the force laws after the laws
+  fillForceList();
+  $("forceCount").textContent = count("forces");
   paintSwatches();
 }
 
@@ -411,7 +424,7 @@ function cableColouring(): CableColouring {
 function colourUses(): Record<ColumnKind, ColourUse[]> | null {
   const run = S.run;
   if (!run) return null;
-  return columnColours(run, S.springs, cableColouring(), run.kind !== "trajectory", PALETTES[theme], S.couplings, S.pins, S.jointSprings, S.contacts, S.laws);
+  return columnColours(run, S.springs, cableColouring(), run.kind !== "trajectory", PALETTES[theme], S.couplings, S.pins, S.jointSprings, S.contacts, S.laws, S.forces);
 }
 
 function useOf(kind: ColumnKind, i: number): ColourUse {
@@ -434,7 +447,7 @@ function swatch(): HTMLElement {
 function paintSwatches(): void {
   const uses = colourUses();
   if (!uses) return;
-  const lists: Record<ColumnKind, string> = { bodies: "bodyList", cables: "cableList", springs: "springList", couplings: "couplingList", pins: "pinList", contacts: "contactList", laws: "lawList" };
+  const lists: Record<ColumnKind, string> = { bodies: "bodyList", cables: "cableList", springs: "springList", couplings: "couplingList", pins: "pinList", contacts: "contactList", laws: "lawList", forces: "forceList" };
   for (const kind of COLUMN_KINDS) {
     document.querySelectorAll<HTMLElement>(`#${lists[kind]} .component-item`).forEach((row, i) => {
       const u = uses[kind][i];
@@ -750,7 +763,9 @@ function plotCouplings(): PlotCoupling[] | null {
 /** A line's points on screen for the popup's anchor: a cable's or a
  *  spring's (rung L.4), a coupling's lines (rung U.7), a pin's ends and a
  *  slot's line (rung W.7). */
-function lineAnchor(kind: "cable" | "spring" | "coupling" | "pin" | "joint_spring" | "contact" | "law", index: number): ({ x: number; y: number } | null)[] {
+function lineAnchor(kind: "cable" | "spring" | "coupling" | "pin" | "joint_spring" | "contact" | "law" | "force_law", index: number): ({ x: number; y: number } | null)[] {
+  // rung AD.7: a force law's glyph
+  if (kind === "force_law") return viewer.forceAnchorPoints(index);
   // rung Z.7: a law's profile and its follower's point
   if (kind === "law") return viewer.lawAnchorPoints(index);
   if (kind === "pin") return viewer.pinAnchorPoints(index);
@@ -874,6 +889,13 @@ function plotLaws(): PlotLaw[] | null {
     const l = S.laws.find((x) => x.name === name);
     return { name, linear: l ? lawKinds(l).slideB : false };
   });
+}
+
+/** The run's force laws as the plot names them, in the series' order (the
+ *  store's `forceNames`, rung AD.7); null while the series has not named
+ *  them. */
+function plotForces(): string[] | null {
+  return S.store?.forceNames ?? null;
 }
 
 /** The bodies whose joint reactions the run wrote, as the plot names
@@ -1118,6 +1140,108 @@ function lawReadingAt(k: number, f: { laws?: { force: ArrayLike<number>; gap: Ar
   return { force: num(fl.force[i]), gap: num(fl.gap[i]), friction: num(fl.friction[i]), qa: num(fl.qa?.[i]) };
 }
 
+// ---- the force laws (rung AD.7, 1.20.0; the spring's peer surfaces) --------
+
+/** The force laws' units in words (forcelaw.ts ForceFmt): the settings'. */
+const forceFmt = { force: fmtForce, length: (m: number): string => fmtLength(m) };
+
+/** The force laws' rows: a show box, the name with its kind, and the
+ *  pointer on a row marking the drawn glyph as the pointer on it marks its
+ *  row. */
+function fillForceList(): void {
+  const fl = $("forceList");
+  fl.innerHTML = "";
+  S.forceRowHover = null;
+  S.forceViewHover = null;
+  S.forces.forEach((f, k) => {
+    const item = document.createElement("div");
+    item.className = "component-item";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = true;
+    cb.title = `show / hide ${f.name}`;
+    cb.setAttribute("aria-label", `show ${f.name}`);
+    cb.addEventListener("change", () => setForceShown(k, cb.checked));
+    const name = document.createElement("button");
+    name.type = "button";
+    name.className = "component-name";
+    name.setAttribute("aria-pressed", "false");
+    forceRowWords(name, f, k);
+    name.addEventListener("click", () => choose(toggled(S.selection, { kind: "force_law", index: k })));
+    item.addEventListener("pointerenter", () => forceRowHover(k));
+    item.addEventListener("pointerleave", () => forceRowHover(null));
+    name.addEventListener("focus", () => forceRowHover(k));
+    name.addEventListener("blur", () => forceRowHover(null));
+    item.append(cb, swatch(), name);
+    fl.appendChild(item);
+  });
+  if (!S.forces.length) fl.innerHTML = '<div class="list-note">none</div>';
+  paintSwatches();
+  markForces();
+  choose(S.selection, "kept");
+}
+
+/** A force law's row: its name and kind, its law and ends in its title
+ *  (forcelaw.ts forceWords). */
+function forceRowWords(el: HTMLElement, f: ForceInfo, k: number): void {
+  const w = forceWords(f, forceFmt);
+  el.innerHTML = `${esc(f.name)}<span class="component-kind">${esc(w.detail)}</span>`;
+  el.title = `${w.title}, ${colourWords(useOf("forces", k))}. Click to read its force and ${f.kind === "magnet" ? "gap" : "length"}`;
+}
+
+/** The pointer (or the keyboard's focus) on a force law's row, or off it. */
+function forceRowHover(k: number | null): void {
+  S.forceRowHover = k;
+  markForces();
+}
+
+/** The force law under the pointer in the view, or none. */
+function setForceViewHover(k: number | null): void {
+  if (S.forceViewHover === k) return;
+  S.forceViewHover = k;
+  markForces();
+}
+
+/** The hovered force law marked as the state says: in the view (viewer.ts
+ *  setForceMark) and its row. */
+function markForces(): void {
+  const h = hoveredOf(S.forceRowHover, S.forceViewHover);
+  viewer.setForceMark(h);
+  document.querySelectorAll<HTMLElement>(kindRows("force_law")).forEach((row, k) => row.classList.toggle("hovered", k === h));
+}
+
+/** Force law `k` shown or hidden, by its row's box or the popup's (or its
+ *  Hide), kept for a reload (`hiddenForces`), as a spring's. */
+function setForceShown(k: number, on: boolean): void {
+  const cb = document.querySelectorAll<HTMLInputElement>(`${kindRows("force_law")} input[type=checkbox]`)[k];
+  if (cb && cb.checked !== on) cb.checked = on;
+  viewer.setForceVisible(k, on);
+  if (!on && S.forceViewHover === k) S.forceViewHover = null;
+  markForces();
+  renderInfo();
+  renderPopup();
+  saveMemory();
+}
+
+/** A force law's index in the turns' force law series (`meta.forces`, the
+ *  plot's: the store's `forceNames`), or null where the series does not
+ *  name it (not come yet, or refused). */
+function forcePlotIndex(k: number): number | null {
+  const f = S.forces[k];
+  const i = f === undefined ? -1 : (S.store?.forceNames?.indexOf(f.name) ?? -1);
+  return i >= 0 ? i : null;
+}
+
+/** A force law's force and length at a frame (the series'), nulls where
+ *  not read. */
+function forceReadingAt(k: number, f: { forces?: { force: ArrayLike<number>; length: ArrayLike<number> } } | null | undefined): ForceReading {
+  const i = forcePlotIndex(k);
+  const ff = f?.forces;
+  if (i === null || !ff) return { force: null, length: null };
+  const num = (v: number | undefined): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return { force: num(ff.force[i]), length: num(ff.length[i]) };
+}
+
 /** A cord's row: its name, its peak and its overload limit (the closing
  *  walk-through, item 3: the rating an overload event is judged against
  *  was in no place the viewer showed), and in its title its points,
@@ -1180,6 +1304,12 @@ function refreshCableWords(): void {
     const el = lawRows[k];
     if (el) lawRowWords(el, l, k);
   });
+  // rung AD.7: the force laws' rows
+  const forceRows = document.querySelectorAll<HTMLElement>(`${kindRows("force_law")} .component-name`);
+  S.forces.forEach((f, k) => {
+    const el = forceRows[k];
+    if (el) forceRowWords(el, f, k);
+  });
 }
 
 // ---- the chosen body and the marks (rung N.6: F-1, F-3) --------------------
@@ -1207,6 +1337,7 @@ function selectedName(): string | null {
   if (sel.kind === "joint_spring") return S.jointSprings[sel.index]?.name ?? null;
   if (sel.kind === "contact") return S.contacts[sel.index]?.name ?? null;
   if (sel.kind === "law") return S.laws[sel.index]?.name ?? null;
+  if (sel.kind === "force_law") return S.forces[sel.index]?.name ?? null;
   return S.springs[sel.index]?.name ?? null;
 }
 
@@ -1217,7 +1348,7 @@ function selectedBody(): number | null {
 
 /** How many of each kind the run has: what a selection is held to. */
 function selectionCounts(): Record<SelectionKind, number> {
-  return { body: S.run?.bodies.length ?? 0, cable: S.run?.cables.length ?? 0, spring: S.springs.length, coupling: S.couplings.length, pin: S.pins.length, joint_spring: S.jointSprings.length, contact: S.contacts.length, law: S.laws.length };
+  return { body: S.run?.bodies.length ?? 0, cable: S.run?.cables.length ?? 0, spring: S.springs.length, coupling: S.couplings.length, pin: S.pins.length, joint_spring: S.jointSprings.length, contact: S.contacts.length, law: S.laws.length, force_law: S.forces.length };
 }
 
 /** A spring's index (in the column, /api/nodes' order) in the turns'
@@ -1380,6 +1511,7 @@ function setShown(sel: Selection, on: boolean): void {
   else if (sel.kind === "joint_spring") setJointSpringShown(sel.index, on);
   else if (sel.kind === "contact") setContactShown(sel.index, on);
   else if (sel.kind === "law") setLawShown(sel.index, on);
+  else if (sel.kind === "force_law") setForceShown(sel.index, on);
   else setSpringShown(sel.index, on);
 }
 
@@ -1414,6 +1546,10 @@ function subjectOf(sel: Selection): { name: string; shown: boolean; opacity: num
   if (sel.kind === "law") {
     const l = S.laws[sel.index];
     return l ? { name: l.name, shown: viewer.lawVisible[sel.index] !== false, opacity: 1 } : null;
+  }
+  if (sel.kind === "force_law") {
+    const f = S.forces[sel.index];
+    return f ? { name: f.name, shown: viewer.forceVisible[sel.index] !== false, opacity: 1 } : null;
   }
   const sp = S.springs[sel.index];
   return sp ? { name: sp.name, shown: viewer.springVisible[sel.index] !== false, opacity: 1 } : null;
@@ -1582,9 +1718,9 @@ function setupPopup(): void {
  *  nothing or the last selection's default; the user's choice kept. */
 function applyPlotDefault(): void {
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces()) : [];
   const keys = new Set(opts.map((o) => o.key));
-  const next = plotAfterSelect(S.selection, S.plot, S.plotAuto, (k) => keys.has(k), springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex);
+  const next = plotAfterSelect(S.selection, S.plot, S.plotAuto, (k) => keys.has(k), springPlotIndex, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex, forcePlotIndex);
   const same = next.plot === null ? S.plot === null : S.plot !== null && quantityKey(S.plot) === quantityKey(next.plot);
   S.plotAuto = next.auto;
   if (same) return;
@@ -1642,6 +1778,7 @@ function markBodies(): void {
   viewer.setChosenJointSpring(selectedOf(S.selection, "joint_spring"));
   viewer.setChosenContact(selectedOf(S.selection, "contact"));
   viewer.setChosenLaw(selectedOf(S.selection, "law"));
+  viewer.setChosenForce(selectedOf(S.selection, "force_law"));
   document.querySelectorAll<HTMLElement>("#bodyList .component-item").forEach((row, i) => {
     row.classList.toggle("hovered", i === hovered);
   });
@@ -1842,6 +1979,13 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     if (!l) return null;
     return lawReadout(l, { scene, ...lawReadingAt(sel.index, f) }, lawKinds(l), { force: fmtForce, torque: fmtTorque });
   }
+  if (sel.kind === "force_law") {
+    // rung AD.7: its force and length, from the run's force law series
+    // (forcelaw.ts forceReadout); compared as an element
+    const fl = S.forces[sel.index];
+    if (!fl) return null;
+    return forceReadout(fl, { scene, ...forceReadingAt(sel.index, f) }, forceFmt);
+  }
   const s = S.springs[sel.index];
   if (!s) return null;
   const k = springPlotIndex(sel.index);
@@ -1914,6 +2058,8 @@ function clearPanels(): void {
   $("contactCount").textContent = "";
   $("lawList").textContent = "";
   $("lawCount").textContent = "";
+  $("forceList").textContent = "";
+  $("forceCount").textContent = "";
   $("eventBadge").hidden = true;
   $("legend").textContent = "";
   $("eventList").textContent = "";
@@ -2129,7 +2275,7 @@ function renderEventNote(): void {
   const lineShown = show || hint !== null;
   if (el.hidden === !show && el.textContent === text && line.hidden === !lineShown && hintEl.textContent === (hint ?? "") && $("eventFrame").hidden === !canFrame) return;
   el.textContent = text;
-  el.title = mark && S.run ? `${text}\n${markWords(mark, S.run.bodies.map((b) => b.name), S.run.cables.map((c) => c.name), S.couplings.map((c) => c.name), S.pins.map((p) => p.name), S.jointSprings.map((js) => js.name), S.contacts.map((c) => c.name), S.laws.map((l) => l.name))}` : text;
+  el.title = mark && S.run ? `${text}\n${markWords(mark, S.run.bodies.map((b) => b.name), S.run.cables.map((c) => c.name), S.couplings.map((c) => c.name), S.pins.map((p) => p.name), S.jointSprings.map((js) => js.name), S.contacts.map((c) => c.name), S.laws.map((l) => l.name), S.forces.map((f) => f.name))}` : text;
   el.hidden = !show;
   $("eventFrame").hidden = !canFrame;
   hintEl.textContent = hint ?? "";
@@ -2163,7 +2309,7 @@ function frameEvent(): boolean {
   viewer.frameSphere(f.centre, f.radius, true);
   // an event naming a cord or a spring selects it (rung F.8,
   // selection.ts eventSelection); one naming a body alone selects nothing
-  const chosen = eventSelection(S.events[S.eventShown], markShown, S.springs.map((s) => s.name), S.couplings.map((c) => c.name), S.pins.map((p) => p.name), S.jointSprings.map((js) => js.name), S.contacts.map((c) => c.name), S.laws.map((l) => l.name));
+  const chosen = eventSelection(S.events[S.eventShown], markShown, S.springs.map((s) => s.name), S.couplings.map((c) => c.name), S.pins.map((p) => p.name), S.jointSprings.map((js) => js.name), S.contacts.map((c) => c.name), S.laws.map((l) => l.name), S.forces.map((f) => f.name));
   if (chosen) choose(chosen);
   return true;
 }
@@ -2290,6 +2436,14 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     return { cables: [], exact: false };
   });
   if (gen !== S.generation) return;
+  // rung AD.7: and the force laws, on a request of their own (api.ts
+  // getForces: a server before AD.6 refusing it costs them alone)
+  const fd = await getForces(run.id).catch((e: unknown): null => {
+    console.warn(`forces: ${errText(e)}`);
+    return null;
+  });
+  if (gen !== S.generation) return;
+  S.forces = forcesOf(fd);
   S.springs = nd.springs ?? [];
   S.twists = nd.twists ?? [];
   S.couplings = couplingsOf(nd);
@@ -2302,7 +2456,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.runners = runnersOf(nd.cables);
   const ropeNodes = ropeNodesOf(run, nd);
   // and an event on a twisted segment names it (rung J.7, eventmark.ts)
-  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists, runners: S.runners, couplings: S.couplings.map((c) => c.name), pins: S.pins.map((p) => p.name), jointSprings: S.jointSprings.map((js) => js.name), contacts: S.contacts.map((c) => c.name), laws: S.laws.map((l) => l.name), closed: run.cables.map((c) => c.closed === true) };
+  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists, runners: S.runners, couplings: S.couplings.map((c) => c.name), pins: S.pins.map((p) => p.name), jointSprings: S.jointSprings.map((js) => js.name), contacts: S.contacts.map((c) => c.name), laws: S.laws.map((l) => l.name), forces: S.forces.map((f) => f.name), closed: run.cables.map((c) => c.closed === true) };
   // a cord's row names the twist it carries (rung J.7) and a belt's its
   // pulleys (rung AB.7: its route, the marks' nodes)
   refreshCableWords();
@@ -2326,7 +2480,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     // and the twisted segments' twist and length (rung J.6: the tube's)
     // and the runners' places with them (rung K.8: a sleeve's sections)
     // and the couplings' force, d and loss (rung U.7), on their own request
-    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0, S.runners.length > 0, S.couplings.length > 0, S.pins.length > 0, S.screws.length > 0 || S.jointSprings.length > 0, S.contacts.length > 0, S.laws.length > 0, reactionsAsked(tendon || springs || S.twists.length > 0 || S.couplings.length > 0 || S.pins.length > 0 || S.screws.length > 0 || S.jointSprings.length > 0 || S.contacts.length > 0 || S.laws.length > 0, run.bodies), tendon && run.bodies.some((b) => jointOf(b) !== null));
+    const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendon || springs ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0, S.runners.length > 0, S.couplings.length > 0, S.pins.length > 0, S.screws.length > 0 || S.jointSprings.length > 0, S.contacts.length > 0, S.laws.length > 0, reactionsAsked(tendon || springs || S.twists.length > 0 || S.couplings.length > 0 || S.pins.length > 0 || S.screws.length > 0 || S.jointSprings.length > 0 || S.contacts.length > 0 || S.laws.length > 0 || S.forces.length > 0, run.bodies), tendon && run.bodies.some((b) => jointOf(b) !== null), S.forces.length > 0);
     S.store = store;
     let shownError: string | null = null;
     // the stroke's debt made once, at its last chunk (onChange runs on
@@ -2365,6 +2519,8 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
       viewer.setContactSeries(store.contactNames);
       // the laws' series named and their colour's scale grown (rung Z.7)
       viewer.setLawSeries(store.lawNames);
+      // the force laws' series named (rung AD.7)
+      viewer.setForceSeries(store.forceNames);
     };
     // wait for the first chunk (the one holding the frame asked for)
     first = await waitFor(store, S.frame, gen);
@@ -2403,6 +2559,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   // and the laws' profiles and points (rung Z.7)
   viewer.setLaws(S.laws, S.laws.map((l) => lawKinds(l).slideA), jsStore ? () => jsStore.lawPeaks : null);
   viewer.setLawSeries(jsStore?.lawNames ?? null);
+  // and the force laws' glyphs, each in its kind's colour (rung AD.7)
+  viewer.setForces(S.forces, S.forces.map((f) => forceLawColour(f.color, PALETTES[theme]).colour ?? PALETTES[theme].spring));
+  viewer.setForceSeries(jsStore?.forceNames ?? null);
   fillSectionRefs();
   viewer.setGlyphs(glyphPlan(run, nd), run.cables.map((c) => c.diameter ?? 0));
   syncSection();
@@ -2969,7 +3128,7 @@ track.addEventListener("pointermove", (ev) => {
 function fillPlotOptions(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   const run = S.run;
-  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null) : [];
+  const opts = run && run.kind === "trajectory" ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces()) : [];
   const key = menuKey(opts);
   if (sel.dataset.key !== key) {
     sel.dataset.key = key;
@@ -3172,7 +3331,7 @@ function setupPlot(): void {
   const sel = $<HTMLSelectElement>("plotQuantity");
   sel.addEventListener("change", () => {
     const run = S.run;
-    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null).find((x) => x.key === sel.value) : undefined;
+    const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces()).find((x) => x.key === sel.value) : undefined;
     S.plot = o?.quantity ?? null;
     // the user's own choice: a selection never replaces it (rung F.8)
     S.plotAuto = false;
@@ -3286,6 +3445,8 @@ function renderInfo(): void {
   const contacts = contactsLine(S.contacts.length, S.contacts.filter((_, k) => viewer.contactVisible[k] !== false).length);
   // rung Z.7: the laws too
   const laws = lawsLine(S.laws.length, S.laws.filter((_, k) => viewer.lawVisible[k] !== false).length);
+  // rung AD.7: the force laws too
+  const forces = forcesLine(S.forces.length, S.forces.filter((_, k) => viewer.forceVisible[k] !== false).length);
   // the points the cords are drawn through, as the line says (rung M.3:
   // it counted the frame's points, and a laid wrap draws more)
   const particles = f || run.kind !== "trajectory" ? viewer.pointsDrawn : 0;
@@ -3300,6 +3461,7 @@ function renderInfo(): void {
     ${pins ? `<div class="count">${esc(pins)}</div>` : ""}
     ${contacts ? `<div class="count">${esc(contacts)}</div>` : ""}
     ${laws ? `<div class="count">${esc(laws)}</div>` : ""}
+    ${forces ? `<div class="count">${esc(forces)}</div>` : ""}
     <div>Peak tension: ${run.kind === "trajectory" ? formatNewtons(run.tension.max) : "none (a scene alone)"}</div>
     ${S.playing && fps ? `<div class="count num">Playing: ${fps.toFixed(1)} frames drawn a second, ${renderMs.toFixed(1)} ms of script each</div>` : ""}`;
 }
@@ -3320,7 +3482,7 @@ let tapped = false;
  *  the cords and, where both are under the pointer, the one it is on as
  *  drawn, or in front, wins (pick.ts, cordOrSpring); then the body as a
  *  cord meets it. */
-function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; twist?: ReturnType<Viewer["pickTwist"]>; runner?: ReturnType<Viewer["pickRunner"]>; coupling?: ReturnType<Viewer["pickCoupling"]>; loopPin?: ReturnType<Viewer["pickPin"]>; screw?: ReturnType<Viewer["pickScrew"]>; joint?: ReturnType<Viewer["pickJoint"]>; jointSpring?: ReturnType<Viewer["pickJointSpring"]>; contact?: ReturnType<Viewer["pickContact"]>; law?: ReturnType<Viewer["pickLaw"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
+function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; twist?: ReturnType<Viewer["pickTwist"]>; runner?: ReturnType<Viewer["pickRunner"]>; coupling?: ReturnType<Viewer["pickCoupling"]>; loopPin?: ReturnType<Viewer["pickPin"]>; screw?: ReturnType<Viewer["pickScrew"]>; joint?: ReturnType<Viewer["pickJoint"]>; jointSpring?: ReturnType<Viewer["pickJointSpring"]>; contact?: ReturnType<Viewer["pickContact"]>; law?: ReturnType<Viewer["pickLaw"]>; force?: ReturnType<Viewer["pickForce"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
   const near = viewer.pick(x, y);
   // a contact (rung Y.8): its mark drawn over everything at its point (on
   // two bodies' surfaces), so picked first, in front of any cord, coil or
@@ -3331,6 +3493,19 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
   // bodies (the coil's rule against the cord under the pointer), picked
   // after a contact's mark, before a pin; a click chooses the law
   const law = contact ? null : viewer.pickLaw(x, y);
+  // a force law (rung AD.7): its glyph drawn over the bodies as a law's
+  // profile is, picked after a law, by the coil's rule against the cord
+  // under the pointer; a click chooses the force law
+  const force = contact || law ? null : viewer.pickForce(x, y);
+  if (force) {
+    const front = { ...force, depth: force.front };
+    if (cordOrSpring(near, front) === "spring") {
+      const body = viewer.pickBodyHit(x, y);
+      const w = pickWinner(front, body);
+      const chooses = clickChooses(w, null, body, { kind: "force_law", index: force.force });
+      return { cord: null, spring: null, force, body: null, chooses, hit: body };
+    }
+  }
   if (law) {
     const front = { ...law, depth: law.front };
     if (cordOrSpring(near, front) === "spring") {
@@ -3473,6 +3648,7 @@ function updateTooltip(): void {
     setJointSpringViewHover(null);
     setContactViewHover(null);
     setLawViewHover(null);
+    setForceViewHover(null);
     return;
   }
   if (S.ruler.mode !== "off") {
@@ -3482,10 +3658,11 @@ function updateTooltip(): void {
     setJointSpringViewHover(null);
     setContactViewHover(null);
     setLawViewHover(null);
+    setForceViewHover(null);
     rulerHover();
     return;
   }
-  const { cord: hit, spring, twist, runner, coupling, loopPin, screw, jointSpring, contact, law, body } = pickAt(mouse.x, mouse.y);
+  const { cord: hit, spring, twist, runner, coupling, loopPin, screw, jointSpring, contact, law, force, body } = pickAt(mouse.x, mouse.y);
   setViewHover(body);
   // the spring under the pointer marks its row too (rung F.5)
   setSpringViewHover(spring ? spring.spring : null);
@@ -3499,6 +3676,21 @@ function updateTooltip(): void {
   setContactViewHover(contact ? contact.contact : null);
   // and a law its own (rung Z.7)
   setLawViewHover(law ? law.law : null);
+  // and a force law its own (rung AD.7)
+  setForceViewHover(force ? force.force : null);
+  const fo = force ? S.forces[force.force] : undefined;
+  if (force && fo) {
+    // a force law (rung AD.7): its law and ends, its state, force and
+    // length at the frame shown (forcelaw.ts forceTip), the run's series;
+    // its colour's words
+    const t = forceTip(fo, forceReadingAt(force.force, viewer.current), forceFmt);
+    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("forces", force.force))].map(esc).join("<br>")}`;
+    tip.hidden = false;
+    const pos = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
+    tip.style.left = `${pos.left}px`;
+    tip.style.top = `${pos.top}px`;
+    return;
+  }
   const lw = law ? S.laws[law.law] : undefined;
   if (law && lw) {
     // a law (rung Z.7): what it bounds and its mu, its state and force,
@@ -3997,6 +4189,9 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
     if (q.kind === "contact_normal" || q.kind === "contact_friction" || q.kind === "contact_gap") return null;
     // nor a law's (rung Z.7)
     if (q.kind === "law_force" || q.kind === "law_gap" || q.kind === "law_friction") return null;
+    // nor a force law's (rung AD.7: its kind's colour is the server's, not
+    // the scene's)
+    if (q.kind === "force_law_force" || q.kind === "force_law_length") return null;
     // a joint reaction is its body's (rung AA.7), named by the series
     if (q.kind === "reaction_force" || q.kind === "reaction_moment") return decodeColor(run.bodies.find((b) => b.name === S.store?.reactionNames?.[q.reaction])?.color);
     // a twisted segment's is its cord's (rung J.7: it has none of its own)
@@ -4008,7 +4203,7 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
     }
     return decodeColor(run.bodies[q.body]?.color);
   };
-  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices, runnerPlotIndices, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex), colourOf);
+  return tableColumns(kind, quantityOptions(bodies, run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces()), S.plot ? quantityKey(S.plot) : null, bodies, units(), selectionQuantities(S.selection, springPlotIndex, twistPlotIndices, runnerPlotIndices, couplingPlotIndex, pinPlotIndex, jointSpringPlotIndex, contactPlotIndex, lawPlotIndex, forcePlotIndex), colourOf);
 }
 
 /** The table as text and its file's name, or null when it has no
@@ -4021,7 +4216,7 @@ function tableNow(kind: TableKind): { name: string; text: string } | null {
   if (!run || !ax || !st || !cols.length) return null;
   const bodies = jointBodies();
   const text = tableCsv(cols, ax.frames, (k) => ax.time(k), ax.t1 - ax.t0, units(), (c, k) => valueAt(c.quantity, k, ax.frames, (j) => st.plotFrame(j), (j) => ax.time(j), bodies, st.jointsMeta));
-  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null);
+  const opts = quantityOptions(bodies, run.cables, st.jointsMeta ?? null, st.springsMeta, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces());
   const plotted = S.plot ? (opts.find((o) => o.key === quantityKey(S.plot!)) ?? null) : null;
   return { name: tableName(run.name, kind, plotted), text };
 }
@@ -4725,6 +4920,14 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setLawVisible(k, false);
   });
+  // the force laws as the springs (rung AD.7; none in a memory before 1.20.0)
+  const hideForces = new Set(recalled.hiddenForces ?? []);
+  S.forces.forEach((f, k) => {
+    if (!hideForces.has(f.name)) return;
+    const cb = document.querySelectorAll<HTMLInputElement>(`${kindRows("force_law")} input[type=checkbox]`)[k];
+    if (cb) cb.checked = false;
+    viewer.setForceVisible(k, false);
+  });
   // the couplings as the springs (rung U.7; none in a memory before 1.12.0)
   const hideCouplings = new Set(recalled.hiddenCouplings ?? []);
   S.couplings.forEach((c, k) => {
@@ -4804,6 +5007,8 @@ function writeMemoryNow(): void {
   if (hiddenContacts.length) m.hiddenContacts = hiddenContacts;
   const hiddenLaws = S.laws.filter((_, k) => viewer.lawVisible[k] === false).map((l) => l.name);
   if (hiddenLaws.length) m.hiddenLaws = hiddenLaws;
+  const hiddenForces = S.forces.filter((_, k) => viewer.forceVisible[k] === false).map((f) => f.name);
+  if (hiddenForces.length) m.hiddenForces = hiddenForces;
   try {
     sessionStore()?.setItem(MEMORY_KEY, writeMemory(m));
   } catch {
@@ -4939,6 +5144,21 @@ window.__involve = {
     names: S.store?.reactionNames ?? null,
     error: S.store?.reactionsError ?? null,
     frame: viewer.current?.reactions ?? null,
+  }),
+  // rung AD.7: the force laws as drawn at the frame shown (each glyph's
+  // polylines, ends and dot in the world, its colour, the force and length
+  // drawn for, the selected one's mark), as the server gave them, the
+  // series' names and refusal, the frame's own readings, and the hovered
+  // one with each row's classes
+  forces: () => ({
+    ...viewer.forcesDrawn(),
+    info: S.forces,
+    names: S.store?.forceNames ?? null,
+    error: S.store?.forcesError ?? null,
+    frame: viewer.current?.forces ?? null,
+    marked: viewer.forceMark,
+    visible: [...viewer.forceVisible],
+    rows: [...document.querySelectorAll<HTMLElement>(kindRows("force_law"))].map((r) => r.className),
   }),
   laws: () => ({
     ...viewer.lawsDrawn(),

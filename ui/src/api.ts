@@ -224,6 +224,28 @@ export interface NodesAnswer {
   laws?: unknown;
 }
 
+/** `/api/nodes`' URL for the force laws alone (rung AD.7, 1.20.0): `forces=1`
+ *  with `looks=1`, each one's kind's colour (rung AD.6).  Its own request,
+ *  not a parameter of `nodesUrl`'s chain: a server before AD.6 refuses
+ *  `forces` by name (422), and a refusal then costs the force laws alone
+ *  (`getForces`), never the cords' answer. */
+export function forcesUrl(id: string): string {
+  return `/api/nodes?run=${q(id)}&forces=1&looks=1`;
+}
+
+/** The run's force laws as `/api/nodes?forces=1&looks=1` answers them (the
+ *  answer whole; forcelaw.ts forcesOf reads its `forces`), or null where the
+ *  server refuses the parameter (a server before rung AD.6: 422, said). */
+export async function getForces(id: string): Promise<unknown> {
+  try {
+    return (await (await get(forcesUrl(id))).json()) as unknown;
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 422)) throw e;
+    console.warn(`forces refused, no force law drawn or listed: ${e.message}`);
+    return null;
+  }
+}
+
 export interface RunEvent {
   t: number;
   kind: string;
@@ -414,12 +436,12 @@ async function getNodesWith(id: string, bends: boolean, springs: boolean, looks:
  *  `joints` (rung N.6) adds each moving body's drive and each stop's
  *  force over the same frames; `springs` (rung F.4) each spring's force
  *  and length. */
-export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false, twists = false, runners = false, couplings = false, pins = false, screws = false, contacts = false, laws = false, reactions = false, coords = false): string {
+export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false, twists = false, runners = false, couplings = false, pins = false, screws = false, contacts = false, laws = false, reactions = false, coords = false, forces = false): string {
   // the joints with their rates (rung M.6: the speed at the run's ends);
   // the couplings' series (rung U.7), the pins' (rung W.7), the contacts'
-  // (rung Y.8), the laws' (rung Z.7) and the joints' reactions (rung
-  // AA.7) each on a request of its own
-  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}${twists ? "&twists=1" : ""}${runners ? "&runners=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}${contacts ? "&contacts=1" : ""}${laws ? "&laws=1" : ""}${reactions ? "&reactions=1" : ""}${coords ? "&coords=1" : ""}`;
+  // (rung Y.8), the laws' (rung Z.7), the joints' reactions (rung AA.7)
+  // and the force laws' (rung AD.7) each on a request of its own
+  return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}${twists ? "&twists=1" : ""}${runners ? "&runners=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}${contacts ? "&contacts=1" : ""}${laws ? "&laws=1" : ""}${reactions ? "&reactions=1" : ""}${coords ? "&coords=1" : ""}${forces ? "&forces=1" : ""}`;
 }
 
 /** One frame's runners, in their `names`' order (tendon.npz

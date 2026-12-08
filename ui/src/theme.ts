@@ -472,6 +472,15 @@ export function lawColour(run: boolean, p: Palette): ColourUse {
   return run ? { colour: null, source: "force" } : couplingColour(p);
 }
 
+/** A force law's colour (rung AD.7, 1.20.0, the spring's peer): its kind's,
+ *  the server's (`/api/nodes?forces=1&looks=1`'s `color`, `FORCE_COLOURS`),
+ *  as a body's kind colour is; the palette's spring colour where the answer
+ *  gives none (the scene gives a force law no colour of its own). */
+export function forceLawColour(color: string | null | undefined, p: Palette): ColourUse {
+  const c = sceneHex(color);
+  return c ? { colour: c, source: "kind" } : { colour: p.spring, source: "viewer" };
+}
+
 /** A spring's colour: the scene's when it gives one, the palette's
  *  magenta otherwise. */
 export function springColour(color: string | null | undefined, p: Palette): ColourUse {

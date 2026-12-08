@@ -77,6 +77,14 @@
 // Contacts, a row each with show and hide (law.ts lawWords says the row's
 // words).
 //
+// A force law (rung AD.7, 1.20.0) is an element of its own, the spring's
+// peer: `/api/nodes?forces=1` reports `forces`, a list of named objects
+// (`[]` in a scene with none), and the column lists it in a Force laws
+// section after the Laws, a row each with show and hide (forcelaw.ts
+// forceWords says the row's words).  Its title is "Force laws", not the
+// key's "Forces" (`SECTION_TITLES`): the read-out says "forces" of a body's
+// drives and stops, and the section lists laws of force between points.
+//
 // A belt (rung AB.7, 1.18.0) is a cord, its peer the cable: `/api/run`
 // lists it in `cables`, so its row is a cable's, in Cables, shown, hidden
 // and chosen as a cable's.  It is no kind of its own (no list of the
@@ -92,7 +100,7 @@ import type { NodeInfo, SpringInfo } from "./api";
 import { formatStiffness } from "./spring";
 import type { RunnerInfo } from "./runner";
 import type { TwistInfo } from "./twist";
-import { MARK_STEP, bodyColour, cableColour, contactColour, couplingColour, lawColour, jointSpringColour, lineMarkColour, pinColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
+import { MARK_STEP, bodyColour, cableColour, contactColour, couplingColour, forceLawColour, lawColour, jointSpringColour, lineMarkColour, pinColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
 import { jointOf, jointWords, markWords, type JointInfo } from "./coords";
 
 /** The kinds the column lists, in its order: the field each comes from in
@@ -100,7 +108,7 @@ import { jointOf, jointWords, markWords, type JointInfo } from "./coords";
  *  `/api/nodes?springs=1`'s `springs`, `/api/nodes?couplings=1`'s
  *  `couplings` since rung U.7, `/api/nodes?pins=1`'s `pins` since rung W.7,
  *  with its `slots` in the same section: `LISTED_IN`). */
-export const COLUMN_KINDS = ["bodies", "cables", "springs", "couplings", "pins", "contacts", "laws"] as const;
+export const COLUMN_KINDS = ["bodies", "cables", "springs", "couplings", "pins", "contacts", "laws", "forces"] as const;
 export type ColumnKind = (typeof COLUMN_KINDS)[number];
 
 /** The kinds the answers report that the column lists in another kind's
@@ -121,9 +129,14 @@ export interface ColumnSection {
   names: string[];
 }
 
-/** A section's title: "springs" -> "Springs". */
+/** The sections whose title is not their key's first letter raised (rung
+ *  AD.7: `forces`, "Force laws"). */
+export const SECTION_TITLES: Readonly<Record<string, string>> = { forces: "Force laws" };
+
+/** A section's title: "springs" -> "Springs"; one `SECTION_TITLES` names,
+ *  its own. */
 export function sectionTitle(kind: string): string {
-  return kind.charAt(0).toUpperCase() + kind.slice(1);
+  return SECTION_TITLES[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
 }
 
 /** The kinds of element the server's answers report: every top-level
@@ -159,9 +172,10 @@ export function columnSections(
   jointSprings: readonly { name: string }[] = [],
   contacts: readonly { name: string }[] = [],
   laws: readonly { name: string }[] = [],
+  forces: readonly { name: string }[] = [],
 ): ColumnSection[] {
   // rung X.7: the joint springs listed in Springs, after the point springs
-  const of: Record<ColumnKind, readonly { name: string }[]> = { bodies: run.bodies, cables: run.cables, springs: [...springs, ...jointSprings], couplings, pins, contacts, laws };
+  const of: Record<ColumnKind, readonly { name: string }[]> = { bodies: run.bodies, cables: run.cables, springs: [...springs, ...jointSprings], couplings, pins, contacts, laws, forces };
   return COLUMN_KINDS.map((kind) => ({ kind, title: sectionTitle(kind), names: of[kind].map((e) => e.name) }));
 }
 
@@ -374,6 +388,7 @@ export function columnColours(
   jointSprings: readonly { color?: string | null }[] = [],
   contacts: readonly unknown[] = [],
   laws: readonly unknown[] = [],
+  forces: readonly { color?: string | null }[] = [],
 ): Record<ColumnKind, ColourUse[]> {
   return {
     bodies: run.bodies.map((b) => bodyColour(b)),
@@ -390,6 +405,9 @@ export function columnColours(
     // rung Z.7: on the ramp at its force in a run, the coupling's colour in
     // a scene alone (a law has no `color`)
     laws: laws.map(() => lawColour(!routeOnly, p)),
+    // rung AD.7: its kind's, the server's (the spring's peer: a spring's is
+    // the scene's), in a run and a scene alone alike
+    forces: forces.map((f) => forceLawColour(f.color, p)),
   };
 }
 
@@ -397,7 +415,7 @@ export function columnColours(
 /** The Components pane's heading's title, the couplings listed (rung
  *  U.7; index.html's own since rung U.9, held to it by
  *  components.test.ts), the pins (rung W.7), the contacts (rung Y.8) and
- *  the laws (rung Z.7). */
-export const COMPONENTS_TITLE = "the run's bodies, cables, springs, couplings, pins, contacts and laws";
+ *  the laws (rung Z.7) and the force laws (rung AD.7). */
+export const COMPONENTS_TITLE = "the run's bodies, cables, springs, couplings, pins, contacts, laws and force laws";
 /** The Components icon's title (main.ts' VIEW_EL). */
-export const COMPONENTS_ICON_TITLE = "Components: bodies, cables, springs, couplings, pins, contacts, laws";
+export const COMPONENTS_ICON_TITLE = "Components: bodies, cables, springs, couplings, pins, contacts, laws, force laws";

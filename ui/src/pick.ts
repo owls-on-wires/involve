@@ -114,9 +114,10 @@ export function pickWinner(cord: CordDepth | null, body: { body: number; depth: 
  *  coil) by its index in jointspring.ts jointSpringsOf's list, a contact
  *  (rung Y.8, 1.15.0: its mark) by its index in contact.ts contactsOf's,
  *  a law (rung Z.7, 1.16.0: its profile and its follower's point) by its
- *  index in law.ts lawsOf's. */
+ *  index in law.ts lawsOf's, a force law (rung AD.7, 1.20.0: its glyph)
+ *  by its index in forcelaw.ts forcesOf's. */
 export interface LineChoice {
-  kind: "cable" | "spring" | "coupling" | "pin" | "joint_spring" | "contact" | "law";
+  kind: "cable" | "spring" | "coupling" | "pin" | "joint_spring" | "contact" | "law" | "force_law";
   index: number;
 }
 

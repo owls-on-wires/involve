@@ -2,7 +2,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { couplingTip, couplingsOf } from "./coupling";
-import { bodiesLine, brandText, cablesLine, couplingsLine, pinsLine, detailLabel, emptyRootText, meshFailure, meshProgress, springsLine, widthNote } from "./info";
+import { forceTip, forcesOf } from "./forcelaw";
+import { bodiesLine, brandText, cablesLine, couplingsLine, forcesLine, pinsLine, detailLabel, emptyRootText, meshFailure, meshProgress, springsLine, widthNote } from "./info";
 
 describe("the info panel's lines (B-9)", () => {
   it("counts what is shown, not what is hidden", () => {
@@ -117,5 +118,43 @@ describe("a coupling's tooltip (rung U.7)", () => {
     const touching = couplingTip(c!, { force: -0.002, d: c0.backlash / 2 }, fmt);
     expect(touching.lines[1]).toBe(`torque -0.002 N m on ${c0.body_b}`);
     expect(touching.lines[2]).toBe(`at the upper edge of its backlash of ${c0.backlash} rad: the teeth touching`);
+  });
+});
+
+// Rung AD.7 (1.20.0): a force law, the spring's peer, counted on the card
+// as the springs are and named under the pointer with its kind's law, its
+// ends, its state, force and length at the frame shown (forcelaw.ts
+// forceTip, main.ts writing it under the pointer).  The ladder's three force
+// laws, read from tests/ladders; the numbers each case's frame shows.
+describe("a force law counted and hovered (rung AD.7)", () => {
+  it("counts the force laws shown, as the springs", () => {
+    expect(forcesLine(3, 3)).toBe("Force laws: 3");
+    expect(forcesLine(3, 1)).toBe("Force laws: 3 (1 of 3 shown)");
+    expect(forcesLine(0, 0)).toBe("");
+  });
+  const fmt = { force: (n: number) => `${n.toFixed(3)} N`, length: (m: number) => `${(m * 1000).toFixed(3)} mm` };
+  const read = (c: string) => {
+    const sc = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", c, "scene.json"), "utf8"));
+    const f = sc.tendons.forces[0];
+    const at = (n: string | undefined): number | null => (n === undefined ? null : sc.bodies.findIndex((b: { name: string }) => b.name === n));
+    return forcesOf({ forces: [{ ...f, body_a_index: at(f.body_a), body_b_index: at(f.body_b) }] })[0]!;
+  };
+  it("names each kind with its law, its ends, its force and its length or gap", () => {
+    const m = read("magnet_latch");
+    const t = forceTip(m, { force: 6.12094, length: 0.00171618 }, fmt);
+    expect(t.name).toBe(m.name);
+    expect(t.lines).toEqual([`magnet, F0 ${fmt.force(m.F0!)} at g0 ${fmt.length(m.g0!)}`, `${m.body_a} to ${m.body_b}`, `pulling: force ${fmt.force(6.12094)}, gap ${fmt.length(0.00171618)}`]);
+    const d = read("damper_terminal");
+    // its terminal force m g, from the scene, lengthening as the part falls
+    const g = 9.81 * 0.05;
+    expect(forceTip(d, { force: g, length: 2 }, fmt).lines.at(-1)).toBe(`lengthening: force ${fmt.force(g)}, length ${fmt.length(2)}`);
+    const b = read("bumper_settle");
+    const w = -9.81 * 0.1;
+    const L = b.rest_length! + w / b.stiffness!;
+    const tb = forceTip(b, { force: w, length: L }, fmt);
+    expect(tb.lines[0]).toBe(`bumper, k ${b.stiffness! / 1000} kN/m, c ${b.damping} N s/m, free length ${fmt.length(b.rest_length!)}`);
+    expect(tb.lines.at(-1)).toBe(`closed: force ${fmt.force(w)}, length ${fmt.length(L)}`);
+    // a scene alone: what its law does, no reading
+    expect(forceTip(b, { force: null, length: null }, fmt).lines.at(-1)).toBe("a push while shorter than its free length, never a pull");
   });
 });

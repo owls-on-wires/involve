@@ -61,6 +61,7 @@ import { screwHelix, screwRadius, screwSpoke, screwTurns, type ScrewInfo } from 
 import { jointMark, jointMarkRadius, jointOf, layMark, markInFrames, type JointInfo, type MarkInFrames } from "./coords";
 import { jointCoil, jointCoilSize, type JointSpringInfo } from "./jointspring";
 import { LAW_POINT_MIN_PX, LAW_POINT_SCENE_FRACTION, forceShare as lawForceShare, isOpen as lawIsOpen, lawAt, profileLines, type LawInfo } from "./law";
+import { forceEnds, forceGlyph, lineFrame, type ForceInfo } from "./forcelaw";
 import { CONTACT_MARK_SCENE_FRACTION, CONTACT_MIN_PX, forceShare, guideOutline, markRadius, type ContactInfo } from "./contact";
 import { COLLAR_RADII, COLLAR_WIDTH_RADII, collarMesh, nearestVertices, segmentChords, sleeveFrames, type RunnerInfo } from "./runner";
 import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
@@ -520,6 +521,22 @@ export class Viewer {
   private lwBalls: { group: THREE.Group; mesh: THREE.Mesh }[] = [];
   private lwPeaks: (() => readonly number[]) | null = null;
   private lwSeriesNames: readonly string[] | null = null;
+  // rung AD.7 (1.20.0): the scene's force laws (/api/nodes?forces=1,
+  // forcelaw.ts), each its glyph between its two points placed by their
+  // bodies' poses each frame (a magnet's faces, a damper's dashpot, a
+  // bumper's pad), in its kind's colour; each one's length at the scene's
+  // lay (a damper's cylinder); at the frame shown, each one's glyph in the
+  // world and the reading it was drawn for (null: hidden or not placed)
+  private fInfo: ForceInfo[] = [];
+  private fColours: string[] = [];
+  private fLay: number[] = [];
+  private fNow: ({ lines: V3[][]; ends: [V3, V3]; dot: V3; colour: string; force: number | null; length: number | null } | null)[] = [];
+  private fVisible: boolean[] = [];
+  private fMarked: number | null = null;
+  private fChosen: number | null = null;
+  private fLines: LineSegments2 | null = null;
+  private fMarkLines: LineSegments2 | null = null;
+  private fSeriesNames: readonly string[] | null = null;
   private jsInfo: JointSpringInfo[] = [];
   private jsShape: Float32Array[] = [];
   private jsNow: ({ coil: V3[]; centre: V3; colour: string } | null)[] = [];
@@ -1200,6 +1217,11 @@ export class Viewer {
     this.lwSlideA = [];
     this.lwShape = [];
     this.lwNow = [];
+    this.dropForceLines();
+    this.fInfo = [];
+    this.fColours = [];
+    this.fLay = [];
+    this.fNow = [];
     this.lwVisible = [];
     this.lwMarked = null;
     this.lwChosen = null;
@@ -1368,6 +1390,8 @@ export class Viewer {
     if (this.ctInfo.length) this.shapeContacts();
     // and a law's follower's ball (rung Z.7)
     if (this.lwInfo.length) this.shapeLaws();
+    // and a force law's glyph, sized by the scene (rung AD.7)
+    if (this.fInfo.length) this.layForces(this.current);
     // and a screw's helix length and a joint spring's coil (rung X.7)
     if (this.screwInfo.length) this.shapeScrews();
     if (this.jsInfo.length) this.shapeJointSprings();
@@ -1688,6 +1712,8 @@ export class Viewer {
     if (this.ctInfo.length) this.shapeContacts();
     // the laws on the theme's ramp (rung Z.7)
     if (this.lwInfo.length) this.shapeLaws();
+    // the force laws' hovered and chosen colours on the theme (rung AD.7)
+    if (this.fInfo.length) this.layForces(this.current);
     // the screws and joint springs in the theme's marks and ramp (rung X.7)
     if (this.screwInfo.length) this.layScrews(this.current);
     // the joints' marks in the bodies' colours (rung AC.9)
@@ -1992,6 +2018,8 @@ export class Viewer {
     if (this.ctInfo.length) this.layContacts(this.current);
     // a law on it (rung Z.7)
     if (this.lwInfo.length) this.layLaws(this.current);
+    // a force law on it (rung AD.7)
+    if (this.fInfo.length) this.layForces(this.current);
     // its screw's pitch line, its joint spring's coil (rung X.7)
     if (this.screwInfo.length) this.layScrews(this.current);
     // its joint's mark (rung AC.9)
@@ -2269,6 +2297,8 @@ export class Viewer {
     this.layContacts(f);
     // and the laws (rung Z.7)
     this.layLaws(f);
+    // and the force laws (rung AD.7)
+    this.layForces(f);
     // and the screws and joint springs (rung X.7)
     this.layScrews(f);
     // and the joints of more than one coordinate (rung AC.9)
@@ -3104,6 +3134,214 @@ export class Viewer {
         v.set(p[0], p[1], p[2]).applyMatrix4(this.world.matrixWorld).project(this.drawCamera);
         return v.z >= -1 && v.z <= 1 ? { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } : null;
       });
+  }
+
+  // ---- the force laws (rung AD.7, 1.20.0; forcelaw.ts) ---------------------------------
+
+  /** The scene's force laws to draw (`/api/nodes?forces=1&looks=1`,
+   *  forcelaw.ts forcesOf) and each one's colour (theme.ts forceLawColour:
+   *  its kind's).  Each one's length at the scene's lay is taken now, at
+   *  the scene's poses (a damper's cylinder is a share of it).  Nothing is
+   *  framed again: they join the view as drawn. */
+  setForces(list: ForceInfo[], colours: readonly string[]): void {
+    this.dropForceLines();
+    this.fInfo = list;
+    this.fColours = list.map((_, k) => colours[k] ?? this.palette.spring);
+    this.fLay = list.map((f) => {
+      const ends = forceEnds(f, (i) => this.poseAt(null, i));
+      return ends ? (lineFrame(ends[0], ends[1])?.L ?? 0) : 0;
+    });
+    this.fVisible = list.map(() => true);
+    this.fMarked = null;
+    this.fChosen = null;
+    this.layForces(this.current);
+  }
+
+  /** The force laws' names in the run's series (the store's, its first
+   *  answer's meta.forces; null: not known yet): each laid again at the
+   *  frame shown with its reading. */
+  setForceSeries(names: readonly string[] | null): void {
+    this.fSeriesNames = names;
+    if (this.fInfo.length) this.layForces(this.current);
+  }
+
+  /** A force law's index in the run's series (its name in the store's
+   *  forceNames, which the server holds to the scene's: PROTOCOL.md), -1
+   *  where the names are not known or do not name it. */
+  private fSeries(k: number): number {
+    return this.fSeriesNames?.indexOf(this.fInfo[k]?.name ?? "") ?? -1;
+  }
+
+  private dropForceLines(): void {
+    for (const l of [this.fLines, this.fMarkLines]) {
+      if (!l) continue;
+      this.world.remove(l);
+      l.geometry.dispose();
+      l.material.dispose();
+    }
+    this.fLines = null;
+    this.fMarkLines = null;
+  }
+
+  /** Every force law at a frame (null: the scene's poses): its glyph
+   *  between its points placed by their bodies' poses (hidden by its row or
+   *  with either body, a spring's ends' rule), in its kind's colour, the
+   *  hovered one in its mark colour, the selected one drawn again wider in
+   *  the selection's colour (the law's rule); then the event's dot on one. */
+  private layForces(f: Frame | null): void {
+    this.dropForceLines();
+    if (!this.fInfo.length) return;
+    const hidden = (i: number | null): boolean => i !== null && this.bodies[i]?.visible === false;
+    this.fNow = this.fInfo.map((info, k) => {
+      if (this.fVisible[k] === false || info.body_a_index === null || hidden(info.body_a_index) || hidden(info.body_b_index)) return null;
+      const ends = forceEnds(info, (i) => this.poseAt(f, i));
+      if (!ends) return null;
+      const g = forceGlyph(info, ends[0], ends[1], this.size, this.fLay[k] ?? 0);
+      const i = this.fSeries(k);
+      const force = i >= 0 ? f?.forces?.force[i] : undefined;
+      const length = i >= 0 ? f?.forces?.length[i] : undefined;
+      return {
+        lines: g.lines,
+        ends,
+        dot: g.dot,
+        colour: this.fColours[k] ?? this.palette.spring,
+        force: typeof force === "number" && Number.isFinite(force) ? force : null,
+        length: typeof length === "number" && Number.isFinite(length) ? length : null,
+      };
+    });
+    const pos: number[] = [];
+    const col: number[] = [];
+    const rgbOf = (c: string): RGB => new THREE.Color(c).toArray([0, 0, 0]) as RGB;
+    const segs = (lines: V3[][], out: number[]): void => {
+      for (const line of lines) for (let j = 1; j < line.length; j++) out.push(...line[j - 1]!, ...line[j]!);
+    };
+    this.fNow.forEach((at, k) => {
+      if (!at) return;
+      const c = rgbOf(k === this.fMarked ? springMarkColour(this.palette, at.colour) : at.colour);
+      const n0 = pos.length;
+      segs(at.lines, pos);
+      for (let j = n0; j < pos.length; j += 3) col.push(...c);
+    });
+    if (pos.length) this.fLines = this.couplingLine(pos, COUPLING_PX, col);
+    const chosen = this.fChosen === null ? null : (this.fNow[this.fChosen] ?? null);
+    if (chosen) {
+      const mp: number[] = [];
+      segs(chosen.lines, mp);
+      const sel = cordMarks(this.palette, chosen.colour, "hairline").selection;
+      if (mp.length) {
+        this.fMarkLines = this.couplingLine(mp, COUPLING_PX * COUPLING_MARK_WIDTHS, sel);
+        this.fMarkLines.userData.chosenAs = sel.chosen;
+      }
+    }
+    this.applyCordClip();
+    if (this.eventMark?.force !== undefined) this.layEventMark();
+    this.needsRender = true;
+  }
+
+  /** Force law `k` shown or hidden (its row's box in Force laws). */
+  setForceVisible(k: number, on: boolean): void {
+    if (k < 0 || k >= this.fInfo.length) return;
+    this.fVisible[k] = on;
+    this.layForces(this.current);
+  }
+
+  /** Each force law shown or hidden, for the tests and the memory. */
+  get forceVisible(): readonly boolean[] {
+    return this.fVisible;
+  }
+
+  /** Force law `k` marked as hovered (its row, or its glyph under the
+   *  pointer), or none. */
+  setForceMark(k: number | null): void {
+    if (k === this.fMarked) return;
+    this.fMarked = k;
+    this.layForces(this.current);
+  }
+
+  get forceMark(): number | null {
+    return this.fMarked;
+  }
+
+  /** The force law selected (null: none), its glyph drawn again wider in
+   *  the selection's colour as a selected law's profile is. */
+  setChosenForce(k: number | null): void {
+    if (k === this.fChosen) return;
+    this.fChosen = k;
+    this.layForces(this.current);
+  }
+
+  /** The force law whose glyph (or the line between its points: a magnet's
+   *  gap may be a pixel) is nearest the pointer (pickLines' rule), picked
+   *  in front of everything as drawn; its two bodies its ends. */
+  pickForce(clientX: number, clientY: number): { force: number; depth: number; front: number; radius: number; offPx: number; radiusPx: number; ends: number[] } | null {
+    const lines = this.fNow.map((at) => {
+      if (!at) return null;
+      const out: [V3, V3][] = [[at.ends[0], at.ends[1]]];
+      for (const line of at.lines) for (let j = 1; j < line.length; j++) out.push([line[j - 1]!, line[j]!]);
+      return out;
+    });
+    const hit = this.pickLines(lines, clientX, clientY);
+    if (!hit) return null;
+    const info = this.fInfo[hit.k]!;
+    const ends = [info.body_a_index, info.body_b_index].filter((i): i is number => i !== null);
+    return { force: hit.k, depth: hit.depth, front: COUPLING_PICK_DEPTH, radius: hit.radiusPx * this.pixelAtDepth(Math.max(hit.depth, 0)), offPx: hit.offPx, radiusPx: hit.radiusPx, ends };
+  }
+
+  /** For the tests (rung AD.7): each force law as drawn at the frame shown:
+   *  its glyph's polylines and its two points (the world, m; null: not
+   *  drawn), its dot, its colour, the force and length it was drawn for;
+   *  and the selected one's mark. */
+  forcesDrawn(): {
+    forces: { name: string; kind: string; lines: V3[][] | null; ends: [V3, V3] | null; dot: V3 | null; lay: number; size: number; colour: string | null; force: number | null; length: number | null }[];
+    mark: { index: number; colour: string; opacity: number; chosen: string } | null;
+  } {
+    const mk = this.fMarkLines;
+    return {
+      forces: this.fInfo.map((info, k) => {
+        const at = this.fNow[k] ?? null;
+        return {
+          name: info.name,
+          kind: info.kind,
+          lines: at ? at.lines : null,
+          ends: at ? at.ends : null,
+          dot: at ? at.dot : null,
+          lay: this.fLay[k] ?? 0,
+          size: this.size,
+          colour: at ? (k === this.fMarked ? springMarkColour(this.palette, at.colour) : at.colour) : null,
+          force: at ? at.force : null,
+          length: at ? at.length : null,
+        };
+      }),
+      mark: mk && this.fChosen !== null ? { index: this.fChosen, colour: "#" + mk.material.color.getHexString(), opacity: mk.material.opacity, chosen: mk.userData.chosenAs as string } : null,
+    };
+  }
+
+  /** Force law `k`'s glyph's points on screen (the popup's anchor): every
+   *  few of its points, null where behind the camera. */
+  forceAnchorPoints(k: number): ({ x: number; y: number } | null)[] {
+    const at = this.fNow[k];
+    if (!at) return [];
+    this.world.updateMatrixWorld(true);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector3();
+    const all = [at.dot, ...at.lines.flat()];
+    const step = Math.max(1, Math.floor(all.length / 24));
+    return all
+      .filter((_, j) => j % step === 0)
+      .map((p) => {
+        v.set(p[0], p[1], p[2]).applyMatrix4(this.world.matrixWorld).project(this.drawCamera);
+        return v.z >= -1 && v.z <= 1 ? { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } : null;
+      });
+  }
+
+  /** Force law `k`'s dot at frame `f` (its glyph's, forcelaw.ts
+   *  ForceGlyph.dot), drawn or hidden, or null where its bodies are not
+   *  placed. */
+  private forceDotAt(k: number, f: Frame | null): V3 | null {
+    const info = this.fInfo[k];
+    if (!info) return null;
+    const ends = forceEnds(info, (i) => this.poseAt(f, i));
+    return ends ? forceGlyph(info, ends[0], ends[1], this.size, this.fLay[k] ?? 0).dot : null;
   }
 
   // ---- the laws (rung Z.7, 1.16.0; law.ts) ----------------------------------------------
@@ -5018,6 +5256,18 @@ export class Viewer {
     // the follower's point at the frame shown (body_b's pose, drawn or
     // hidden), measured on its profile's colour (the ramp's peak where it
     // is not drawn)
+    // a force law's event (magnet_release, bumper_strike, rung AD.7): the
+    // dot at its glyph's own place at the frame shown (drawn or hidden),
+    // measured on its kind's colour
+    if (m?.force !== undefined) {
+      const p = this.forceDotAt(m.force, this.current);
+      if (!p) return;
+      const ev = cordMarks(this.palette, this.fColours[m.force] ?? this.palette.spring, "hairline").eventDot;
+      const dot = this.dot(p, ev.colour, MARK_DOT_PX);
+      dot.userData.chosenAs = ev.chosen;
+      this.eventDrawn.push(dot);
+      return;
+    }
     if (m?.law !== undefined) {
       const p = this.lawPointAt(m.law, this.current);
       if (!p) return;

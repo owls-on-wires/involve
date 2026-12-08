@@ -61,6 +61,7 @@ import { decodeScrewParts, type FrameJointSprings, type FrameScrews } from "./sc
 import { momentPeaks } from "./jointspring";
 import { decodeContacts, normalPeaks, type FrameContacts } from "./contact";
 import { decodeLaws, forcePeaks, type FrameLaws } from "./law";
+import { decodeForces, type FrameForces } from "./forcelaw";
 import { decodeReactions, type FrameReactions } from "./reaction";
 import { decodeCoords, type CoordsBody, type FrameCoords } from "./coords";
 import type { PlotFrame } from "./plot";
@@ -222,6 +223,15 @@ export class FrameStore {
   coordsBodies: CoordsBody[] | null = null;
   coordsError: string | null = null;
   private askCoords: boolean;
+  /** Rung AD.7 (1.20.0): the run's force laws as `/api/turns?forces=1`
+   *  names them (the first answer's meta.forces), or null: not known yet,
+   *  none asked, or refused.  Asked, a request of its own each chunk as the
+   *  laws', only of a run whose scene has a force law (`/api/nodes?forces=1`
+   *  listed one), so no other run's requests change; a refusal costs their
+   *  numbers alone (`forcesError`, never asked again). */
+  forceNames: string[] | null = null;
+  forcesError: string | null = null;
+  private askForces: boolean;
 
   constructor(
     readonly runId: string,
@@ -239,6 +249,7 @@ export class FrameStore {
     laws = false,
     reactions = false,
     coords = false,
+    forces = false,
   ) {
     this.frames = new Array<Frame | undefined>(total);
     this.springFrames = new Array<FrameSprings | undefined>(total);
@@ -252,6 +263,7 @@ export class FrameStore {
     this.askLaws = laws;
     this.askReactions = reactions;
     this.askCoords = coords;
+    this.askForces = forces;
     this.nChunks = Math.ceil(total / chunkFrames);
     this.chunkState = new Uint8Array(this.nChunks);
     const c0 = Math.min(Math.floor(startAt / chunkFrames), Math.max(this.nChunks - 1, 0));
@@ -309,6 +321,7 @@ export class FrameStore {
     laws: FrameLaws[] | null = null,
     reactions: FrameReactions[] | null = null,
     coords: FrameCoords[] | null = null,
+    forces: FrameForces[] | null = null,
   ): void {
     const { header, frames } = decodeChunk(buf);
     frames.forEach((f, k) => {
@@ -325,6 +338,7 @@ export class FrameStore {
       if (laws?.[k]) f.laws = laws[k];
       if (reactions?.[k]) f.reactions = reactions[k];
       if (coords?.[k]) f.coords = coords[k];
+      if (forces?.[k]) f.forces = forces[k];
       if (i < this.total && this.frames[i] === undefined) {
         this.frames[i] = f;
         if (springs?.[k]) this.springFrames[i] = springs[k];
@@ -580,6 +594,26 @@ export class FrameStore {
     );
   }
 
+  /** One chunk's force laws (rung AD.7), or null: none asked, or refused
+   *  (`forcesError`); a failure worth asking again fails the chunk. */
+  private forcesOf(start: number, count: number): Promise<FrameForces[] | null> {
+    if (!this.askForces) return Promise.resolve(null);
+    return getJson(turnsUrl(this.runId, start, count, false, false, false, false, false, false, false, false, false, false, false, true), this.abort.signal).then(
+      (j) => {
+        const c = decodeForces(j);
+        if (c && !this.forceNames) this.forceNames = c.names;
+        return c?.frames ?? null;
+      },
+      (e: unknown) => {
+        if (this.abort.signal.aborted || retryable(failureStatus(e))) throw e;
+        this.askForces = false;
+        this.forcesError ??= e instanceof Error ? e.message : String(e);
+        console.warn(`forces refused, their series not read: ${this.forcesError}`);
+        return null;
+      },
+    );
+  }
+
   /** One chunk's coordinates (rung AC.9), or null: none asked, or refused
    *  (`coordsError`); a failure worth asking again fails the chunk. */
   private coordsOf(start: number, count: number): Promise<FrameCoords[] | null> {
@@ -644,9 +678,9 @@ export class FrameStore {
               return null;
             })
         : Promise.resolve(null);
-      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count), this.couplingsOf(start, count), this.pinsOf(start, count), this.screwsOf(start, count), this.contactsOf(start, count), this.lawsOf(start, count), this.reactionsOf(start, count), this.coordsOf(start, count)])
-        .then(([buf, tt, tw, cp, pn, sc, ct, lw, re, co]) => {
-          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null, cp, pn, sc, ct, lw, re, co);
+      Promise.all([getBinary(framesUrl(this.runId, start, count), this.abort.signal), turns, this.twistsOf(start, count), this.couplingsOf(start, count), this.pinsOf(start, count), this.screwsOf(start, count), this.contactsOf(start, count), this.lawsOf(start, count), this.reactionsOf(start, count), this.coordsOf(start, count), this.forcesOf(start, count)])
+        .then(([buf, tt, tw, cp, pn, sc, ct, lw, re, co, fo]) => {
+          this.add(buf, tt?.turns ?? null, tt?.joints ?? null, tt?.springs ?? null, tw?.twists ?? null, tw?.runners ?? null, cp, pn, sc, ct, lw, re, co, fo);
           this.chunkState[c] = 2;
           this.failed.delete(c);
           if (this.failing.delete(c) && this.failing.size === 0) this.error = null;

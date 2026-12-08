@@ -152,6 +152,13 @@ const RUNNER_UNITS: Record<string, "length" | "force"> = { z: "length", friction
  *  runner's are (`RUNNER_UNITS`, the drawing's peer, ruling 2 (a)). */
 const CONTACT_UNITS: Record<string, "length" | "force"> = { gap: "length", friction: "force", normal: "force" };
 
+/** A force law's event's values (rung AD.7, 1.20.0's item 5; crates/
+ *  monitors' `magnet_release` and `bumper_strike`, rung AD.5): a magnet's
+ *  `pull` and its `threshold` (half its F0) forces, its `gap` a length; a
+ *  bumper's `length` and `rest_length` lengths; each in the settings'
+ *  units, as a contact's are (`CONTACT_UNITS`, the spring's peer). */
+const FORCE_UNITS: Record<string, "length" | "force"> = { pull: "force", threshold: "force", gap: "length", length: "length", rest_length: "length" };
+
 /** The kinds whose values have their own units table, kept to the kind
  *  so another kind's `normal` or `friction` reads as it did. */
 const KIND_UNITS: Record<string, Record<string, "length" | "force">> = {
@@ -159,6 +166,8 @@ const KIND_UNITS: Record<string, Record<string, "length" | "force">> = {
   contact_close: CONTACT_UNITS,
   contact_open: CONTACT_UNITS,
   contact_past: CONTACT_UNITS,
+  magnet_release: FORCE_UNITS,
+  bumper_strike: FORCE_UNITS,
 };
 
 /** A law's values that are a coordinate (rung Z.7, the Z.7 verifier's

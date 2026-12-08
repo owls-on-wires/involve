@@ -75,6 +75,14 @@ import { singularPin } from "./pin";
 import { jointSpringOfEvent } from "./jointspring";
 import { contactOfEvent } from "./contact";
 import { lawOfEvent } from "./law";
+import { forceOfEvent } from "./forcelaw";
+
+// A force law (rung AD.7, 1.20.0).  `magnet_release` and `bumper_strike`
+// (rung AD.5) name the force law in `values.force_law` and its body_a in
+// `where`; the mark is the force law's (`force`, its index in forcelaw.ts
+// forcesOf's list), its dot drawn at its glyph's own place at the frame
+// shown (forcelaw.ts ForceGlyph.dot: a magnet's gap's middle, a bumper's
+// pad face), and the body is not boxed: the dot says where.
 
 // A belt (rung AB.7, 1.18.0).  A closed cord's segments are as many as
 // its nodes: segment j runs from node j to node j + 1, the last from node
@@ -148,6 +156,10 @@ export interface EventMark {
   /** The law the event is on (its index in law.ts lawsOf's list), where a
    *  law's event names one the run lists; absent otherwise (rung Z.7). */
   law?: number;
+  /** The force law the event is on (its index in forcelaw.ts forcesOf's
+   *  list), where a force law's event names one the run lists; absent
+   *  otherwise (rung AD.7). */
+  force?: number;
   /** A belt's slip at its pulley (rung AB.7: `route_slip` on a wrap): its
    *  dot drawn at the wrap's marker point as well as its arc sleeved;
    *  absent otherwise. */
@@ -183,6 +195,9 @@ export interface MarkNames {
   /** The run's laws' names (rung Z.7), in lawsOf's order; none where the
    *  run has none. */
   laws?: readonly string[];
+  /** The run's force laws' names (rung AD.7), in forcesOf's order; none
+   *  where the run has none. */
+  forces?: readonly string[];
   /** Each cord's `closed` (rung AB.7, 1.18.0: a belt, the summary's
    *  word): a closed cord has a segment a node, its last, n - 1, running
    *  back to node 0; none where the run has no belt. */
@@ -229,6 +244,10 @@ export function eventMark(e: RunEvent, names: MarkNames): EventMark | null {
   // follower's point, no box
   const law = e.kind.startsWith("law_") ? lawOfEvent(e.values, names.laws ?? []) : -1;
   if (law >= 0) return { body: null, cable: null, segment: null, node: null, point: null, law };
+  // a force law's event (rung AD.7): by its `force_law` value alone, the
+  // dot at its glyph, no box
+  const force = forceOfEvent(e.values, names.forces ?? []);
+  if (force >= 0) return { body: null, cable: null, segment: null, node: null, point: null, force };
   const ci = find(names.cables, e.cord ?? e.cable);
   const bi = find(names.bodies, e.body);
   const cable = ci >= 0 ? ci : null;
@@ -337,7 +356,7 @@ export function markedPoint(mark: EventMark, nodes: readonly NodeInfo[] | null, 
 }
 
 /** The mark in words for its title (the event's own line says the rest). */
-export function markWords(mark: EventMark, bodies: readonly string[], cables: readonly string[], couplings: readonly string[] = [], pins: readonly string[] = [], jointSprings: readonly string[] = [], contacts: readonly string[] = [], laws: readonly string[] = []): string {
+export function markWords(mark: EventMark, bodies: readonly string[], cables: readonly string[], couplings: readonly string[] = [], pins: readonly string[] = [], jointSprings: readonly string[] = [], contacts: readonly string[] = [], laws: readonly string[] = [], forces: readonly string[] = []): string {
   const c = mark.cable !== null ? cables[mark.cable] ?? "" : "";
   const parts: string[] = [];
   if (mark.twist !== undefined && mark.segment !== null) parts.push(`${c}, twisted segment ${mark.segment}`);
@@ -352,6 +371,7 @@ export function markWords(mark: EventMark, bodies: readonly string[], cables: re
   if (mark.jointSpring !== undefined) parts.push(`${jointSprings[mark.jointSpring] ?? "a joint spring"}, at its coil`);
   if (mark.contact !== undefined) parts.push(`${contacts[mark.contact] ?? "a contact"}, at its point`);
   if (mark.law !== undefined) parts.push(`${laws[mark.law] ?? "a law"}, at its follower's point`);
+  if (mark.force !== undefined) parts.push(`${forces[mark.force] ?? "a force law"}, at its glyph`);
   return `marked in the view: ${parts.join("; ")}`;
 }
 

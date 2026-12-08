@@ -184,3 +184,16 @@ export const COORDS_PLOTTED = {
   q: "coord",
   v: "coord_rate",
 } as const satisfies Record<string, Quantity["kind"]>;
+
+/** A force law's arrays (rung AD.4's `FORCE_FIELDS`, 1.20.0) and the plot
+ *  quantity that shows each (rung AD.7: plotted and exported, the spring's
+ *  peer surfaces), from `/api/turns` (`forces=1`), the file's own numbers:
+ *  its force along its line (a pull positive) and its length between its
+ *  points.  A table of its own for the couplings' reason; plotted.test.ts
+ *  holds it to the output crate's list's own text and to what
+ *  `quantityOptions` offers.  Every array of a force law is plotted: none
+ *  is left out. */
+export const FORCE_PLOTTED = {
+  force_law_force: "force_law_force",
+  force_law_length: "force_law_length",
+} as const satisfies Record<string, Quantity["kind"]>;

@@ -9,8 +9,8 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { COORDS_PLOTTED, CONTACT_NOT_PLOTTED, CONTACT_PLOTTED, COUPLING_PLOTTED, LAW_NOT_PLOTTED, LAW_PLOTTED, NOT_PLOTTED, PIN_NOT_PLOTTED, PIN_PLOTTED, PLOTTED, REACTION_PLOTTED, RUNNER_PLOTTED, SCREW_PLOTTED } from "./plotted";
-import { COORD_KINDS, CONTACT_KINDS, COUPLING_KINDS, LAW_KINDS, PIN_KINDS, RAD_PER_TURN, REACTION_KINDS, SCREW_KINDS, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
+import { COORDS_PLOTTED, CONTACT_NOT_PLOTTED, CONTACT_PLOTTED, COUPLING_PLOTTED, FORCE_PLOTTED, LAW_NOT_PLOTTED, LAW_PLOTTED, NOT_PLOTTED, PIN_NOT_PLOTTED, PIN_PLOTTED, PLOTTED, REACTION_PLOTTED, RUNNER_PLOTTED, SCREW_PLOTTED } from "./plotted";
+import { COORD_KINDS, CONTACT_KINDS, COUPLING_KINDS, FORCE_LAW_KINDS, LAW_KINDS, PIN_KINDS, RAD_PER_TURN, REACTION_KINDS, SCREW_KINDS, RUNNER_KINDS, plotLimits, quantityOptions, valueAt } from "./plot";
 import { LINE_KINDS, column, tableName } from "./export";
 import { M_PER_IN, N_PER_LBF, units } from "./units";
 import type { JointBody } from "./readout";
@@ -700,5 +700,64 @@ describe("COORDS_PLOTTED against the plot's menu and the CSV (AC.9)", () => {
     // its value the column's own (the dof's), not the body's first
     const f = { X: [], angle: [], cables: [], joints: { drive: [0, 0, 0.1, 0.2, 0.3, 0.4], force: [] } };
     expect(valueAt(opts.find((o) => o.key === `drive:${P}:b`)!.quantity, 0, 1, () => f, () => 0, coordBodies)).toBe(0.2);
+  });
+});
+
+// Rung AD.7 (1.20.0): a force law's force and length are plotted per force
+// law and exported, the spring's peer surfaces.  FORCE_PLOTTED is held here
+// to the output crate's own list (`FORCE_FIELDS` in
+// crates/output/src/tendon.rs, read as text, as the laws' are): every array
+// of a force law is plotted, none left out.  The force in the settings'
+// force unit (N or lbf), the length in its length unit (mm or in), each the
+// file's number turned.
+describe("FORCE_PLOTTED against tendon.npz's force law arrays and the plot's menu (AD.7)", () => {
+  const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
+  const m = /pub const FORCE_FIELDS: \[&str; (\d+)\] = \[([^\]]*)\];/.exec(src);
+  const fields = m ? [...m[2]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!) : [];
+  const forces = ["catch", "pad"];
+  const opts = quantityOptions(bodies, [], null, null, null, null, null, null, null, null, null, null, null, forces);
+
+  it("names every force law array tendon.npz writes, each as its own quantity, and no other", () => {
+    expect(m, "FORCE_FIELDS in crates/output/src/tendon.rs").not.toBeNull();
+    expect(fields.length).toBe(Number(m![1]));
+    expect(Object.keys(FORCE_PLOTTED).sort()).toEqual([...fields].sort());
+    for (const [a, kind] of Object.entries(FORCE_PLOTTED)) expect(kind, a).toBe(a);
+    expect([...FORCE_LAW_KINDS].sort()).toEqual([...fields].sort());
+    for (const a of fields) expect(Object.keys(PLOTTED).concat(Object.keys(NOT_PLOTTED)), a).not.toContain(a);
+  });
+
+  it("offers each force law's two, named by it, read from its own column of the series", () => {
+    const offered = new Set(opts.map((o) => o.quantity.kind));
+    for (const k of FORCE_LAW_KINDS) expect(offered.has(k), k).toBe(true);
+    const frame = { X: [], angle: [], cables: [], forces: { force: [6.12094, -0.981], length: [0.00171618, 0.009019] } };
+    const shows: Record<string, { words: RegExp; want: number }> = {
+      "force_law_force:1": { words: /^pad: force law force, N$/, want: -0.981 },
+      "force_law_length:1": { words: /^pad: force law length, mm$/, want: 9.019 },
+      "force_law_force:0": { words: /^catch: force law force, N$/, want: 6.12094 },
+      "force_law_length:0": { words: /^catch: force law length, mm$/, want: 1.71618 },
+    };
+    for (const [key, want] of Object.entries(shows)) {
+      const o = opts.find((x) => x.key === key);
+      expect(o, key).toBeDefined();
+      expect(o!.label).toMatch(want.words);
+      expect(valueAt(o!.quantity, 0, 1, () => frame, () => 0, bodies)!).toBeCloseTo(want.want, 12);
+      // a frame without the series is a gap, never a zero
+      expect(valueAt(o!.quantity, 0, 1, () => ({ X: [], angle: [], cables: [] }), () => 0, bodies)).toBeNull();
+    }
+    // a run with none offers none
+    expect(quantityOptions(bodies, [], null).some((o) => o.key.startsWith("force_law_"))).toBe(false);
+  });
+
+  it("exports each as a column in its unit, carried by its own selection, in N and in lbf", () => {
+    const heads = opts.filter((o) => o.key.endsWith(":0")).map((o) => column(o, bodies, units()).header);
+    expect(heads).toEqual(["catch: force law force (N)", "catch: force law length (mm)"]);
+    const lbf = { ...units(), force: "lbf" as const, length: "in" as const };
+    const f = column(opts.find((o) => o.key === "force_law_force:0")!, bodies, lbf);
+    expect(f.unit).toBe("lbf");
+    expect(f.convert(N_PER_LBF)).toBeCloseTo(1, 15);
+    // the length in a spring's length's unit, whatever the settings say
+    const spring = quantityOptions(bodies, [], null, { names: ["hang"] }).find((o) => o.key === "spring_length:0")!;
+    expect(column(opts.find((o) => o.key === "force_law_length:0")!, bodies, lbf).unit).toBe(column(spring, bodies, lbf).unit);
+    for (const k of FORCE_LAW_KINDS) expect(LINE_KINDS).toContain(k);
   });
 });

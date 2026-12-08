@@ -84,3 +84,18 @@ describe("the pins hidden, kept across a reload (rung W.7)", () => {
     for (const bad of [[1], "coupler_rocker", null, new Array(MEMORY_NAMES + 1).fill("p")]) expect(readMemory(JSON.stringify({ ...m, hiddenPins: bad }), run)).toBeNull();
   });
 });
+
+// Rung AD.7 (1.20.0): the force laws kept hidden as the springs are, their
+// peer, the field written only where one is hidden, so a memory written
+// before 1.20.0 reads as it did.
+describe("the force laws hidden, kept across a reload (rung AD.7)", () => {
+  it("reads back the force laws it wrote hidden; a memory with none is the bytes it was", () => {
+    const k: ViewMemory = { ...m, hiddenForces: ["catch", "pad"] };
+    expect(readMemory(writeMemory(k), run)).toEqual(k);
+    expect(writeMemory(m)).not.toContain("hiddenForces");
+    expect(readMemory(writeMemory(m), run)!.hiddenForces).toBeUndefined();
+    for (const bad of [[1], "catch", null, new Array(MEMORY_NAMES + 1).fill("f")]) expect(readMemory(JSON.stringify({ ...m, hiddenForces: bad }), run)).toBeNull();
+    // the memory of another run is none of this one's
+    expect(readMemory(writeMemory(k), "0/other/run.isim")).toBeNull();
+  });
+});
