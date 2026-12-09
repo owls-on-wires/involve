@@ -58,7 +58,7 @@ export function hostBound(name: string, dev: number, runner: number, measured: n
   if (!(dev <= runner)) throw new Error(`${name}: the development bound ${dev} is over the runner's ${runner}`);
   return ON_RUNNER
     ? { bound: runner, host: `runner, CI=${process.env.CI}: ${measured} x ${RUNNER_MARGIN}` }
-    : { bound: dev, host: "development machine, CI unset" };
+    : { bound: dev, host: `development machine, CI=${process.env.CI ?? "unset"}` };
 }
 
 /** Why the tests cannot run here, or null. */
