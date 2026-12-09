@@ -401,10 +401,37 @@ test("F-1 on a scene edited after its run: the joints refused cost the forces al
 // ---- F-2 ------------------------------------------------------------------------
 
 /** The plot's values for a quantity, chosen from its menu as a person
- *  would (the select), once every frame is in. */
-async function plotOf(p: Page, key: string): Promise<any> {
+ *  would (the select), once the series is whole: the plot's key is the
+ *  one chosen and its values have a number at every frame where the
+ *  files (`files`, the run's length) have one.  Rung AE.3 (issue 0005, CI
+ *  run 48186832515): a fixed 150 ms read the series while one chunk's
+ *  tendon data was missing (`Page.open` can return before the store
+ *  exists, AE.0's cause 2) and F-2 on mk2 got null for about 500 frames;
+ *  the wait is on the state read, never on a time. */
+async function plotOf(p: Page, key: string, files: ArrayLike<number>): Promise<any> {
   await p.page.selectOption("#plotQuantity", key);
-  await p.page.waitForTimeout(150);
+  const known = Array.from(files, (x) => Number.isFinite(x));
+  try {
+    // a whole mk2 load takes about a second here (AE.0); the bound is the
+    // runner's slack for a series that does come whole, not a sleep
+    await p.page.waitForFunction(
+      ([k, known]) => {
+        const pl = (window as any).__involve.plot();
+        return pl.key === k && pl.values !== null && pl.values.length === known.length && known.every((w: boolean, f: number) => !w || pl.values[f] !== null);
+      },
+      [key, known] as const,
+      { timeout: 120_000 },
+    );
+  } catch (e) {
+    // say what the series was when the wait gave up: the frames null where
+    // the files have a number
+    const pl = await p.ev<any>("window.__involve.plot()");
+    const nulls = (pl.values ?? []).flatMap((v: number | null, f: number) => (v === null && known[f] ? [f] : []));
+    const s = await p.state();
+    throw new Error(
+      `plot ${key}: not whole (key ${pl.key}, ${pl.values?.length ?? "no"} values of ${known.length}; null at ${nulls.length} frames ${nulls.length ? `${nulls[0]}..${nulls[nulls.length - 1]}` : ""}; loaded ${s.loaded} of ${s.frames}, complete ${s.complete}): ${String(e)}`,
+    );
+  }
   const pl = await p.ev<any>("window.__involve.plot()");
   expect(pl.key).toBe(key);
   expect(pl.hidden).toBe(false);
@@ -423,25 +450,27 @@ test("F-2: the plotted quantity is the run's files', the playhead shared, a valu
     const T = traj.num("tension");
     const P = traj.get("tension").shape[1]!;
     const rope = traj.meta().cables[0];
-    let pl = await plotOf(p, "tension:0");
-    expect(pl.values).toHaveLength(n);
-    for (let f = 0; f < n; f++) {
+    const most = Float64Array.from({ length: n }, (_, f) => {
       let m = 0;
       for (let k = rope.start; k < rope.end; k++) m = Math.max(m, T[f * P + k]!);
-      expect(pl.values[f], `tension f${f}`).toBe(Math.fround(m));
-    }
+      return Math.fround(m);
+    });
+    let pl = await plotOf(p, "tension:0", most);
+    expect(pl.values).toHaveLength(n);
+    for (let f = 0; f < n; f++) expect(pl.values[f], `tension f${f}`).toBe(most[f]);
     // a slide's travel, the files' to float32
     const bodies = await p.ev<any>("window.__involve.viewer.bodies.map((b) => b.info)");
-    pl = await plotOf(p, "coordinate:1");
+    const travel = Array.from({ length: n }, (_, f) => expected(traj, bodies[1], 1, f));
+    pl = await plotOf(p, "coordinate:1", travel.map((e) => e.coord));
     for (let f = 0; f < n; f += 7) {
-      const e = expected(traj, bodies[1], 1, f);
+      const e = travel[f]!;
       expect(Math.abs(pl.values[f] - e.coord), `travel f${f}`).toBeLessThanOrEqual(e.coordTol);
     }
     // each stop's force, tendon.npz's number for number
     const stops: string[] = tendon!.meta().stops;
     for (let k = 0; k < stops.length; k++) {
-      pl = await plotOf(p, `stop:${k}`);
       const want = column(tendon!, "stop_force", "stops", stops[k]!);
+      pl = await plotOf(p, `stop:${k}`, want);
       expect(pl.values).toEqual(Array.from(want));
     }
     // the playhead is the timeline's frame
@@ -474,8 +503,9 @@ test("F-2: the plotted quantity is the run's files', the playhead shared, a valu
     // a drive: the relay's drum, tendon.npz's
     await p.open(RELAY);
     const rf = files(RELAY);
-    pl = await plotOf(p, "drive:4");
-    expect(pl.values).toEqual(Array.from(column(rf.tendon!, "drive", "dofs", "Drum")));
+    const drive = column(rf.tendon!, "drive", "dofs", "Drum");
+    pl = await plotOf(p, "drive:4", drive);
+    expect(pl.values).toEqual(Array.from(drive));
     await p.shot("F2_relay_drum_drive");
     // nothing plotted: the strip goes
     await p.page.selectOption("#plotQuantity", "");
@@ -494,10 +524,53 @@ test("F-2 on the reference run: a stop's force over mk2's whole cycle is tendon.
     const { tendon } = files(MK2);
     const stops: string[] = tendon!.meta().stops;
     const k = stops.indexOf("A.land_bottom|B.collar_top");
-    const pl = await plotOf(p, `stop:${k}`);
-    expect(pl.values).toEqual(Array.from(column(tendon!, "stop_force", "stops", stops[k]!)));
+    const want = column(tendon!, "stop_force", "stops", stops[k]!);
+    const pl = await plotOf(p, `stop:${k}`, want);
+    expect(pl.values).toEqual(Array.from(want));
     await p.shot("F2_mk2_collar_stop");
     expect(p.errors).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+// Rung AE.3 (issue 0005): the server busy on one chunk's tendon data, as
+// `involve serve` answers a request past its response time (a 503), on CI's
+// slower runner.  AE.0 reproduced F-2's nulls so: the store kept the 503
+// as a refusal and counted the chunk loaded without its stops' forces, the
+// plot null over its frames for good.  A route answers the second chunk's
+// /api/turns (the request carrying the joints) 503 once; the store asks it
+// again, and the stop's force is tendon.npz's number for number.
+test("F-2 on the reference run, one chunk's turns answered 503 once: asked again, the stop's force is tendon.npz's", async ({ browser }) => {
+  test.skip(!hasMk2, "the reference set's mk2 cycle is not here");
+  const p = await Page.make(browser);
+  try {
+    let chunkFrames = 0;
+    let busy = "";
+    await p.page.route(/\/api\/turns\?/, async (route) => {
+      const u = new URL(route.request().url());
+      const start = Number(u.searchParams.get("start"));
+      if (start === 0) chunkFrames ||= Number(u.searchParams.get("count"));
+      if (!busy && chunkFrames > 0 && start === chunkFrames && u.searchParams.get("joints") === "1") {
+        busy = u.search;
+        return route.fulfill({ status: 503, headers: { "retry-after": "1" }, body: "the answer was not produced within its time (AE.3's route)" });
+      }
+      return route.continue();
+    });
+    await p.open(MK2, 0, false);
+    const { tendon } = files(MK2);
+    const stops: string[] = tendon!.meta().stops;
+    const k = stops.indexOf("A.land_bottom|B.collar_top");
+    const want = column(tendon!, "stop_force", "stops", stops[k]!);
+    const pl = await plotOf(p, `stop:${k}`, want);
+    expect(busy, "the route answered one chunk's turns 503").not.toBe("");
+    expect(pl.values).toEqual(Array.from(want));
+    const s = await p.state();
+    expect([s.complete, s.loaded, s.error]).toEqual([true, s.frames, null]);
+    expect(await p.ev("window.__involve.turnsErrors().turns")).toBeNull();
+    // Chromium's own line for the one response the route made 503 (the
+    // network's, logged as a console error), and nothing from the app
+    expect(p.errors).toEqual(["Failed to load resource: the server responded with a status of 503 (Service Unavailable)"]);
   } finally {
     await p.close();
   }
