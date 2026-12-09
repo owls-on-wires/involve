@@ -1639,7 +1639,16 @@ one step, its pawl never meeting the face) is halved, and at the
 halvings' floor the run stops naming the law; a step that carries q_a
 over a crest and ends with the follower on the next face, below whose
 line it started, is split at the crest, so the follower lands where the
-face meets it and not a step later.
+face meets it and not a step later. A step that carries q_a over one
+crest with the follower below it, the step's own motion carrying the
+follower into the line of the face it started on (a wheel driven onto
+a pawl or pallet its drive is still lowering, struck on the face at the
+follower's height), is halved as well: the face's line has no row past
+the crest, so the step taken whole would hold the follower on the next
+tooth's back and throw the wheel on. Halved, the face stops the wheel
+where it meets the follower, and at the halvings' floor the run stops
+naming the law. A follower riding its own face or back over the crest,
+or lifted clear of it, is not halved.
 
 **Lift-off.** Nothing holds the follower on its table but its return:
 its weight, a spring, a load. On the table its acceleration is
@@ -1681,14 +1690,17 @@ hinge or a `slide`), not both given by a drive; a law over more is a
 later batch's. A cam's or a wheel's shape is not built from its table:
 the viewer draws the table, as a profile turning with `body_a`, and the
 parts' meshes, if any, are the maker's and are not met. It takes no
-energy back at a landing, as a stop does not. A follower given by a
-drive must be at its seat before the wheel reaches the next face: a
-driven pallet still part-way down when the running wheel strikes that
-face can let the wheel through it, a tooth or more further, and the
-gap the frames read stays within the step's tolerance, so no `law_past`
-says so (rung Z.8's finding, `escapement_catch` with its pallet brought
-down later; the step's to answer in a later batch). `escapement_catch`
-seats its pallet first, and a scene with a driven follower should.
+energy back at a landing, as a stop does not. A follower seated on a
+steep face at a fine step can stop the run: the face's line reads q_a
+only to its slope times the spacing of doubles at q_a, and where that is
+coarser than the step's own reach on the row (its `newton_tol`, by
+default `solver.newton_tol_default` (1e-8), times h squared over the
+largest coordinate's mass) the row opens and
+closes from one iterate to the next and the step does not converge.
+`escapement_strike`'s wheel, its face's slope 40, stops so at a step a
+hundredth of its scene's: "the step does not converge at h = 3.91e-09
+s" at t = 0.432736 s, the run's error by name, not a silent miss; at its
+scene's step and at a tenth of it, it runs.
 
 **What it writes.** `tendon.npz`'s `law_force` (b's unit), `law_reaction`
 (a's), `law_gap` (b's), `law_opens` and `law_closes` (the spells so far,
@@ -1711,10 +1723,11 @@ the wedge's push with friction), `tests/ladders/law_wedge_smooth/`,
 `tests/ladders/law_wedge_lock/`, `tests/ladders/ratchet_clicks_tenth/`,
 `tests/ladders/ratchet_clicks_mu/`, `tests/ladders/escapement_catch/` (a
 pallet lifted off its wheel's tooth letting it go one tooth a lift),
-`tests/ladders/escapement_strike/` (the limit above: a wheel driven onto
-a pallet still coming down, waiting on the ladders' red list until the
-step holds a strike on a driven follower, its turn at the end minus
-three periods),
+`tests/ladders/escapement_strike/` (a wheel driven onto a pallet still
+coming down, struck on the face at the pallet's height and carried down
+it to the foot, one tooth a lift: its turn at the end minus three
+periods; rung AE.2's step),
+`a_step_over_one_crest_with_the_follower_below_it_is_halved_not_committed`,
 `every_ladder_case_holds`,
 `the_energy_balance_holds_on_every_ladder_case`,
 `a_law_is_refused_by_name`, `the_cam_and_the_ratchet_pass_with_their_laws_read`
