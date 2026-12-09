@@ -23199,6 +23199,15 @@ fn red_miss(
         ));
     };
     let (e, g) = (&derived[k], got[k]);
+    // (rung AE.2, AE.1's verify note 3) a read that broke and gave NaN is no miss: `NaN <= tol`
+    // is false, so it would have held the case red, printed as missing by NaN
+    if !g.is_finite() {
+        return Err(format!(
+            "{name} runs (exit 0) and reads {:?} as {g}, not a number: a broken read is not a \
+             miss",
+            e.quantity
+        ));
+    }
     if (g - e.value).abs() <= e.tol {
         return Err(format!(
             "{name} runs (exit 0) and reads {:?} within its tolerance, {g:.10e} against \
@@ -23764,7 +23773,7 @@ fn a_wrong_red_row_fails_by_name() {
     // escapement_strike's quantities, derived from its scene, against issue 0003's run before the
     // fix (the wheel's turn at the end -6 P, a tooth slipped at each of the three lifts; no
     // law_past).  The row naming the turn holds, its rows red; the same values with the turn met
-    // fail saying so
+    // fail saying so; a read that is not a number (NaN) is no miss
     let scene = read_json(&folder(strike).join("scene.json"));
     let derived = || {
         let case = CASES.iter().find(|c| c.name() == strike).unwrap();
@@ -23794,6 +23803,13 @@ fn a_wrong_red_row_fails_by_name() {
         .err()
         .unwrap_or_else(|| panic!("the turn met holds a RED row"));
     assert!(e.contains("within its tolerance"), "{e}");
+    let mut nan = met.clone();
+    nan[turn] = f64::NAN;
+    let e = red_miss(strike, strike_cap, field, derived(), &nan)
+        .err()
+        .unwrap_or_else(|| panic!("a read of NaN holds a RED row as a miss"));
+    println!("a read of NaN: {e}");
+    assert!(e.contains("not a number"), "{e}");
     // (rung AE.1) the "not 65 naming" branch: escapement_strike's scene with `tendons.gears`, a
     // field the format does not have, written in a scratch folder, which the reader refuses at
     // that field (exit 65).  A row naming another field fails by name; the row naming the field
