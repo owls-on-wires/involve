@@ -291,11 +291,20 @@ the fields the capability would add (a proposal: the batch that adds it
 may rename them, and the case moves with it), with its `derive` and its
 `read` like any case, and put on the harness's `RED` list with three
 columns: the case, the capability it waits for (one of `CAPABILITIES`,
-the catalogue's eleven words) and the field or kind the reader's refusal
+the catalogue's words) and the field or kind the reader's refusal
 must name. `every_ladder_case_holds` runs no tier on a `RED` case: it
 derives it on its raw `scene.json` (every value finite, printed with got
 NaN) and holds that `involve run` refuses it, exit 65, naming that field;
-a `RED` case that runs fails the test. So the fast tier stays green while
+a `RED` case that runs fails the test, but for two outcomes ruled since:
+its read fails naming the third column, an output the run does not write
+yet (rung Q.7), or (rung AE.1, 1.21.0) a fix, which enters as a
+capability does, its case red first by its own number: the run exits 0,
+the read holds, and the third column names one of the case's quantities
+(a part of exactly one quantity's words) whose value is outside its
+tolerance, printed with what the run gave (`escapement_strike`, issue
+0003's ratchet wheel through the face its pallet was still lowering onto,
+-pi against -pi/2). A case that reads its answer fails, told to leave
+`RED`. So the fast tier stays green while
 a case waits, for as many releases as it waits, and the refusal cannot
 drift to another field unseen. The example-parity tests, the fixtures'
 ladder walk, `tools/run_examples.sh` and `tools/pack_examples.sh` read
