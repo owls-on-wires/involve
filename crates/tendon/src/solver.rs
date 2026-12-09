@@ -165,6 +165,17 @@ const SMOOTH_FLOOR: f64 = 1e-3;
 /// A Newton trial: the iterate, and its residual, Jacobian and evaluation.
 type Trial = (Vec<f64>, (Vec<f64>, Vec<f64>, Eval));
 
+/// How a law's `q_a` passed its table in one step (`Solver::law_passed`),
+/// for the words of the stop at the halvings' floor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LawPass {
+    /// A whole piece, the follower below a knot it passed (rung Z.3).
+    Whole,
+    /// One crest, the follower below it and carried into its own piece's
+    /// line (rung AE.2, issue 0003).
+    Crest,
+}
+
 /// The rescue's pass (rung G.3, `Solver::rescue`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Rescue {
@@ -4896,15 +4907,19 @@ impl Solver {
             }
         }
         // a law whose q_a the step carried past a whole piece of its table with the follower below
-        // a knot it passed (rung Z.3, `Solver::law_passed`): halved as a step that did not
-        // converge, and at the halving's floor the run stops naming it
+        // a knot it passed (rung Z.3, `Solver::law_passed`), or (rung AE.2, issue 0003) past one
+        // crest with the follower below it, carried into its own piece's line: halved as a step
+        // that did not converge, and at the halving's floor the run stops naming it
         if let Some((ev, _)) = &res
-            && let Some(name) = self.law_passed(ev)
+            && let Some((name, pass)) = self.law_passed(ev, h)
         {
             if depth >= HALVINGS {
+                let what = match pass {
+                    LawPass::Whole => "passes a whole piece of its table below a knot",
+                    LawPass::Crest => "passes a crest of its table with the follower below it",
+                };
                 return Err(Error::Tendon(format!(
-                    "t = {} s: law {name:?}'s q_a passes a whole piece of its table below a knot \
-                     in one step at h = {} s",
+                    "t = {} s: law {name:?}'s q_a {what} in one step at h = {} s",
                     involve_scene::json::py_format_g(self.t, 6),
                     involve_scene::json::py_format_g(h, 3)
                 )));
@@ -6563,17 +6578,73 @@ impl Solver {
     /// follower in flight above the knots it passes (its path's gap above
     /// each), and one carried across a convex knot (the chord of a convex
     /// table above it), pass the check; a piece or less a step is never
-    /// looked at.
-    fn law_passed(&self, ev: &Eval) -> Option<String> {
+    /// looked at, but for one crest (below).
+    ///
+    /// A step that moved `q_a` by **one** piece is looked at too (rung AE.2,
+    /// issue 0003's escapement; AE.0-derive's section 3) where the knot it
+    /// crossed is a crest ([`crate::law::Law::concave`]), the follower's
+    /// reach over the step (`q_b`'s larger end for a law `">="`, its smaller
+    /// for `"<="`) stays below the crest's height, and the step's start
+    /// carries the follower into its own piece's line: that line's gap at
+    /// the step's end along the start's rates, `s (q_b0 - L_g0(q_a0)) + h s
+    /// (v_b0 - f'_g0 v_a0)`, below `-max(GAP_HOLD, 4 newton_tol gam)` (a
+    /// seated row's gap and its step's rate are each within `newton_tol
+    /// gam` of a ride's): [`LawPass::Crest`].  The swept test is continuous
+    /// collision detection's (`Box2D`'s time of impact, on the line the step
+    /// started on); the step is not advanced to the impact, it is halved,
+    /// as the whole-piece pass is.  Why: a wheel driven
+    /// onto a follower still coming down meets the face at the follower's
+    /// height; a step longer than the face's width above it (0.005 (1 -
+    /// 0.1498 / 0.2) = 1.26e-3 rad, against 39 rad/s x 1e-4 s = 3.9e-3)
+    /// puts Newton's iterate past the crest, where the parity rows
+    /// ([`crate::law::Law::at`]) hold the back's line and not the struck
+    /// face's; the back's row lands `q_a` on its far root, 0.13 rad on, and
+    /// pushes the wheel on at 1494 rad/s, where the face would have stopped
+    /// it.  The committed state is on the next tooth's table (its gap
+    /// within `newton_tol gam`), so no gap, and no `law_past`, can see it:
+    /// the check is on the step's path.  AE.0's criterion read the start's
+    /// gap alone (`> GAP_HOLD`); at half the escapement's step the strike's
+    /// step lands on the face at its mean rate, -36 rad/s, and the next
+    /// starts seated (gap 1.7e-15) but turning into the face, its swept gap
+    /// -7.3e-2: the start's rates say what the gap could not.  Over the
+    /// twelve law scenes at their step and half of it, a strike's swept gap
+    /// is -2.2e-2 to -2.2e-1 and a ride's within 3.9e-15 of zero.  The three
+    /// conditions leave alone a follower lifted over its own crest by its
+    /// drive (its reach reaches the crest), a pawl riding a back over its
+    /// tip (moving along its line: `law_split`'s ride), and one crossing a
+    /// valley (a convex knot).
+    fn law_passed(&self, ev: &Eval, h: f64) -> Option<(String, LawPass)> {
+        // a seated row's gap, and its step's rate times h, are each within newton_tol gam of a
+        // ride's (the row's own tolerance, `|g - g_ref| / gam < newton_tol`)
+        let tol = GAP_HOLD.max(4.0 * self.model.newton_tol * gam_of(&self.model.m, h));
         for (k, l) in self.model.laws.iter().enumerate() {
             let (Some(a0), Some(a1)) = (self.last.law.get(k), ev.law.get(k)) else {
                 continue;
             };
             let (g0, g1) = (a0.at.piece, a1.at.piece);
-            if (g1 - g0).abs() < 2 {
+            let (qa0, qb0, qa1, qb1) = (self.q[l.a], self.q[l.b], ev.q1[l.a], ev.q1[l.b]);
+            if (g1 - g0).abs() == 1 {
+                let kk = g0.max(g1);
+                let Some((i, xk)) = l.knot(kk).filter(|_| l.concave(kk)) else {
+                    continue;
+                };
+                let t = (xk - qa0) / (qa1 - qa0);
+                let reach = if l.s > 0.0 {
+                    qb0.max(qb1)
+                } else {
+                    qb0.min(qb1)
+                };
+                // the near line's gap at the step's end along the start's rates
+                let near = l.line(g0, qa0);
+                let swept = l.s * (qb0 - near.f) + h * l.s * (self.v[l.b] - near.fp * self.v[l.a]);
+                if (0.0..=1.0).contains(&t) && l.s * (reach - l.y[i]) < 0.0 && swept < -tol {
+                    return Some((l.name.clone(), LawPass::Crest));
+                }
                 continue;
             }
-            let (qa0, qb0, qa1, qb1) = (self.q[l.a], self.q[l.b], ev.q1[l.a], ev.q1[l.b]);
+            if g1 == g0 {
+                continue;
+            }
             // the knots between the two pieces: knot kk lies between global pieces kk - 1 and kk
             for kk in g0.min(g1) + 1..=g0.max(g1) {
                 let Some((i, xk)) = l.knot(kk) else { continue };
@@ -6583,7 +6654,7 @@ impl Solver {
                 }
                 let qb = qb0 + t * (qb1 - qb0);
                 if l.s * (qb - l.y[i]) < 0.0 {
-                    return Some(l.name.clone());
+                    return Some((l.name.clone(), LawPass::Whole));
                 }
             }
         }
@@ -11988,6 +12059,186 @@ mod law_tests {
         assert!(
             err.ends_with(&format!("at h = {at} s")),
             "at the floor: {err}"
+        );
+    }
+
+    /// Issue 0003's escapement's tooth and step (`tests/ladders/escapement_strike/`):
+    /// the period 2 pi / 12, the face 0.005 rad wide, the crest 0.2 rad
+    /// high, the scene's step.
+    const ESC_P: f64 = std::f64::consts::PI / 6.0;
+    /// The face's width (rad).
+    const ESC_W: f64 = 0.005;
+    /// The crest's height (rad).
+    const ESC_Y: f64 = 0.2;
+    /// The scene's step (s).
+    const ESC_H: f64 = 1e-4;
+
+    /// Issue 0003's escapement, gravity off and no motor: the wheel (a
+    /// hinge, 1e-5 kg m^2 about its axis) under the law `catch`, its pallet
+    /// (a hinge, `driven`) held by its angle drive at `qb`.
+    fn escaped(qb: f64) -> Solver {
+        let (p, xc, yc) = (ESC_P, ESC_P - ESC_W, ESC_Y);
+        let text = format!(
+            r#"{{"involve_scene": 12,
+             "bodies": [{{"name": "Frame", "kind": "fixed"}},
+                        {{"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]}},
+                        {{"name": "Wheel", "kind": "hinge", "position": [0, 0, 0.3],
+                          "axis": [0, -1, 0], "mass": 0.05,
+                          "inertia": [[5e-6, 0, 0], [0, 1e-5, 0], [0, 0, 5e-6]]}},
+                        {{"name": "Pallet", "kind": "driven", "position": [-0.03, 0, 0.32],
+                          "axis": [0, -1, 0], "mass": 0.01, "com": [0.02, 0, 0],
+                          "inertia": [[1e-7, 0, 0], [0, 1e-6, 0], [0, 0, 1e-6]]}}],
+             "drives": [{{"body": "Pallet", "type": "angle", "angle": [[0, {qb}], [1, {qb}]]}}],
+             "scenario": {{"gravity": [0, 0, 0]}},
+             "solver": {{"mode": "tendon"}},
+             "tendons": {{"cables": [{{"name": "tie", "EA": 2000, "diameter": 0.001, "slack": 0.05,
+                                     "nodes": [{{"type": "end", "body": "Frame", "point": [0, 0, 0.1]}},
+                                               {{"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}}]}}],
+                          "laws": [{{"name": "catch", "body_a": "Wheel", "body_b": "Pallet",
+                                    "sense": ">=", "period": {p}, "point": [0.03, 0, 0],
+                                    "profile": [[0, 0], [{xc}, {yc}], [{p}, 0]]}}],
+                          "settings": {{"step": {ESC_H}}}}}}}"#
+        );
+        let sc = involve_scene::Scene::parse(&text, None).unwrap();
+        sc.validate().unwrap();
+        Solver::new(Model::new(&sc, None).unwrap()).unwrap()
+    }
+
+    /// Rung AE.2's detection (issue 0003, `Solver::law_passed`'s one-crest
+    /// rule): a step that carries the wheel over **one** crest with the
+    /// follower below it, its start's rates carrying the follower into the
+    /// face's line, is found (one: struck from above the line, and seated on
+    /// it but turning into it), and the three steps the rule must leave
+    /// alone are not (none): the follower riding its own line up to the
+    /// crest (`law_split`'s ride), a follower whose reach over the step
+    /// clears the crest, and a step over a valley (a convex knot).  Every number from the tooth's constants:
+    /// period `P`, the back's crest at (`X_C`, `Y_C`), the face `W` = P -
+    /// `X_C` wide with slope -`Y_C` / W.  The wheel starts `W / 5` up tooth
+    /// -1's face from its foot at -P (global piece -3, wraps -2), the
+    /// follower `Y_C / 2` high, so above the face's line there (`Y_C / 5`)
+    /// and below the crest.
+    ///
+    /// Then the struck step itself, on issue 0003's escapement's constants
+    /// (`escaped`: its pallet driven, as the issue's): it is halved, not
+    /// committed whole, and the wheel ends the clock step on the face it
+    /// struck, at the strike (`3 W / 4` up the face, the pallet's height),
+    /// at rest, with no gap past `-STOP_PAST`, so no `law_past` (route.rs's
+    /// `law_past_is_one_event_below_stop_past` holds that event's one and
+    /// none).  Without the rule the step is committed on the back's far
+    /// root, -0.658 rad at -1505 rad/s on piece -4 with its gap 2.8e-17:
+    /// the issue, in one step.
+    #[test]
+    fn a_step_over_one_crest_with_the_follower_below_it_is_halved_not_committed() {
+        const P: f64 = 0.5;
+        const X_C: f64 = 0.49;
+        const Y_C: f64 = 0.1;
+        let w = P - X_C;
+        let mut sol = lawed(&format!(
+            r#"{{"name": "teeth", "body_a": "Wheel", "body_b": "Follower", "sense": ">=",
+                "period": {P}, "profile": [[0, 0], [{X_C}, {Y_C}], [{P}, 0]]}}"#
+        ));
+        let qa0 = -P - w / 5.0;
+        let qb0 = Y_C / 2.0;
+        let face = sol.model.laws[0].at(qa0, qb0);
+        assert_eq!(face.at.piece, -3, "on tooth -1's face");
+        assert!(
+            (face.at.f - Y_C / 5.0).abs() < 1e-12,
+            "the face's line {}",
+            face.at.f
+        );
+        // a step from q0 at the rates v0 that the solve ended at q1, its velocity x = (v_a, v_b,
+        // l_0, l_1, f) with q1 = q0 + H v
+        let passed = |sol: &mut Solver, q0: [f64; 2], v0: [f64; 2], q1: [f64; 2]| {
+            sol.q = q0.to_vec();
+            sol.v = v0.to_vec();
+            sol.last.law = sol.laws_at(&sol.q);
+            let c = ctx(sol);
+            let x = [(q1[0] - q0[0]) / H, (q1[1] - q0[1]) / H, 0.0, 0.0, 0.0];
+            let (_, _, ev) = sol.system(&x, &c).unwrap();
+            (
+                sol.last.law[0].at.piece,
+                ev.law[0].at.piece,
+                sol.law_passed(&ev, H),
+            )
+        };
+        // one: struck on the face, the wheel at the step's rate carried past its crest at -P - W
+        // onto the back, 0.1 rad on, the follower still
+        let past = -P - w - 0.1;
+        let va = (past - qa0) / H;
+        let (g0, g1, got) = passed(&mut sol, [qa0, qb0], [va, 0.0], [past, qb0]);
+        println!("struck: pieces {g0} -> {g1}: {got:?}");
+        assert_eq!((g0, g1), (-3, -4));
+        assert_eq!(got, Some(("teeth".to_string(), super::LawPass::Crest)));
+        // none: riding its own line (on the face's line at the start, moving along it, f'_face
+        // v_a), the solve ending it just under the crest past it, as a pawl's chord sags under
+        // its tip
+        let (on, fp) = (face.at.f, face.at.fp);
+        let (g0, g1, got) = passed(&mut sol, [qa0, on], [va, fp * va], [past, 0.999 * Y_C]);
+        println!("riding: pieces {g0} -> {g1}: {got:?}");
+        assert_eq!(((g0, g1), got), ((-3, -4), None));
+        // one: seated on the face's line but still turning into it, the follower still (the
+        // escapement at half its step: the strike's step lands on the face at its mean rate)
+        let (g0, g1, got) = passed(&mut sol, [qa0, on], [va, 0.0], [past, on]);
+        println!("seated, struck: pieces {g0} -> {g1}: {got:?}");
+        assert_eq!((g0, g1), (-3, -4));
+        assert_eq!(got, Some(("teeth".to_string(), super::LawPass::Crest)));
+        // none: the follower's reach over the step clears the crest
+        let (g0, g1, got) = passed(&mut sol, [qa0, qb0], [va, 0.0], [past, Y_C * 1.1]);
+        println!("lifted: pieces {g0} -> {g1}: {got:?}");
+        assert_eq!(((g0, g1), got), ((-3, -4), None));
+        // none: over a valley, the foot at -P, from tooth 0's back onto tooth -1's face
+        let back = -P + w / 5.0;
+        let (g0, g1, got) = passed(&mut sol, [back, qb0], [(qa0 - back) / H, 0.0], [qa0, qb0]);
+        println!("valley: pieces {g0} -> {g1}: {got:?}");
+        assert_eq!(((g0, g1), got), ((-2, -3), None));
+        // the struck step taken, on issue 0003's escapement (`escaped`): its pallet driven, held
+        // at 3 Y / 4, the wheel W / 2 up a face, turning so that one step's free travel, W, is
+        // twice the way to the crest and four times the way to the strike (3 W / 4 up)
+        let (p, wf, yc) = (ESC_P, ESC_W, ESC_Y);
+        let mut sol = escaped(0.75 * yc);
+        let qa0 = -p - wf / 2.0;
+        sol.q[0] = qa0;
+        sol.v[0] = -wf / ESC_H;
+        sol.last.law = sol.laws_at(&sol.q);
+        assert_eq!(sol.last.law[0].at.piece, -3, "on tooth -1's face");
+        let h0 = sol.counters.halvings;
+        sol.step(ESC_H, ESC_H, 0).unwrap();
+        let (piece, gap) = (sol.laws_now()[0].at.piece, sol.law_gap()[0]);
+        let strike = -p - 0.75 * wf;
+        println!(
+            "taken: q_a {} on piece {piece} (the strike at {strike}), gap {gap:e}, {} halving(s), \
+             v_a {}",
+            sol.q[0],
+            sol.counters.halvings - h0,
+            sol.v[0]
+        );
+        assert!(sol.counters.halvings > h0, "halved");
+        assert_eq!(piece, -3, "held on the face it struck");
+        assert!(
+            (sol.q[0] - strike).abs() < 1e-9,
+            "at the strike: {}",
+            sol.q[0]
+        );
+        assert!(gap >= -super::STOP_PAST, "no law_past: gap {gap:e}");
+        // and a wheel so fast that even the halvings' floor, h / 2^HALVINGS, carries it W past
+        // its crest stops the run naming the law and the crest, never committed silently
+        let mut sol = escaped(0.75 * yc);
+        let floor = ESC_H / f64::from(1u32 << super::HALVINGS);
+        sol.q[0] = qa0;
+        sol.v[0] = -wf / floor;
+        sol.last.law = sol.laws_at(&sol.q);
+        let err = match sol.step(ESC_H, ESC_H, 0) {
+            Err(e) => e.to_string(),
+            Ok(()) => panic!("the step was taken: q_a {}", sol.q[0]),
+        };
+        println!("{err}");
+        let at = involve_scene::json::py_format_g(floor, 3);
+        assert!(
+            err.ends_with(&format!(
+                "law \"catch\"'s q_a passes a crest of its table with the follower below it in \
+                 one step at h = {at} s"
+            )),
+            "{err}"
         );
     }
 

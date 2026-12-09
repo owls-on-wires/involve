@@ -4378,7 +4378,11 @@ fn a_belt_raises_the_version_written() {
 /// `RED` and runs (the owner's ruling (a): a fix's case red by its own
 /// number, the wheel's turn missed), so its scene reads and is walked; it
 /// leaves this list in the commit that takes it off `RED`.
-const RED_READ: [&str; 1] = ["escapement_strike"];
+///
+/// Rung AE.2 (1.21.0): the step holds the strike and `escapement_strike`
+/// left `RED` and this list, which is empty again: every ladder case is
+/// live.
+const RED_READ: [&str; 0] = [];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by

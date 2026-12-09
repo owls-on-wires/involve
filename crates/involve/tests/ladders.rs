@@ -19409,6 +19409,12 @@ const CATCHES: &[(&str, &str)] = &[
          pallet's tip at its foot, one strike a lift (rung Z.8: a law's catch, `law_touch`)",
     ),
     (
+        "escapement_strike",
+        "issue 0003's escapement: the wheel, let go one tooth a lift, struck by the next tooth's \
+         face at the pallet's height while the pallet still comes down, one strike a lift (rung \
+         AE.2: a law's catch, `law_touch`)",
+    ),
+    (
         "ratchet_hold",
         "the slipping pawl over its face, struck by the next tooth's face under its tip as the \
          wheel runs back, and landing at that tooth's foot (rung Z.3: a law's catch, `law_touch`)",
@@ -19514,6 +19520,11 @@ const CORNERS: &[(&str, &str)] = &[
         "escapement_catch",
         "the pallet's angle table, lifted and let down three times, each row a jump in its rate \
          (rung Z.8)",
+    ),
+    (
+        "escapement_strike",
+        "escapement_catch's pallet table with its descent slowed, lifted and let down three \
+         times, each row a jump in its rate (rung AE.2)",
     ),
     (
         "cam_liftoff",
@@ -22401,8 +22412,10 @@ const RED: &[(&str, &str, &str)] = &[
     // rows between this line and the closing one, and finds none).  Rung AE.1 (1.21.0): issue
     // 0003's escapement, the first case of the owner's ruling (a): it runs (exit 0) and its read
     // holds, and the quantity the third column names is out of its tolerance (the wheel ends at
-    // -pi, -6 P, against -3 P = -pi/2), until the batch's item 3 holds the strike
-    ("escapement_strike", "a strike on a driven follower", "the wheel's turn at the end"),
+    // -pi, -6 P, against -3 P = -pi/2), until the batch's item 3 holds the strike.  Rung AE.2:
+    // the step halves a step that carries the wheel past one crest with the follower below it,
+    // struck off its own line (`Solver::law_passed`), and the wheel ends at -3 P; the case left,
+    // the list empty again
 ];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
@@ -23563,7 +23576,10 @@ fn a_wrong_red_row_fails_by_name() {
     // holds "runs (exit 0)", which the rows of bumper_settle and of the other live cases below
     // expect.  No ladder case is refused today (escapement_strike, on RED again, runs), so
     // `red_check`'s "not 65 naming" branch is reached through the scene written at the end, which
-    // does not depend on RED, and stays reached when RED empties again
+    // does not depend on RED, and stays reached when RED empties again.  Rung AE.2: the step holds
+    // the strike and escapement_strike left RED, which is empty again; its rows below run it as a
+    // live case (each fails at `red_miss`, as a row of a case that runs), and the outcome a RED
+    // case that runs and misses holds is reached by `red_miss` itself, given issue 0003's miss
     let red = "bumper_settle";
     assert!(
         RED.iter().all(|(n, ..)| *n != red),
@@ -23571,15 +23587,14 @@ fn a_wrong_red_row_fails_by_name() {
     );
     let (strike, strike_cap) = ("escapement_strike", "a strike on a driven follower");
     assert!(
-        RED.iter().any(|(n, c, _)| *n == strike && *c == strike_cap),
-        "{strike} is not on RED waiting for {strike_cap}: this test's rows of a case that runs and \
-         misses take it"
+        RED.iter().all(|(n, ..)| *n != strike),
+        "{strike} is on RED: this test's rows take it as a case that runs and holds"
     );
     assert!(
         CAPABILITIES.iter().all(|c| !c.contains(" and ")),
         "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
     );
-    let wrong: [((&'static str, &str, &str), &str); 28] = [
+    let wrong: [((&'static str, &str, &str), &str); 29] = [
         // (rung U.4) the coupling's cases left RED, so its first case was the closed loop's; (rung
         // W.3) the closed loop's left RED or wait for an output (RED's rows awaiting an output sit
         // with the joint reactions'), so it is the screw joint's, whose refusal names the kind:
@@ -23709,8 +23724,13 @@ fn a_wrong_red_row_fails_by_name() {
         // column names the quantity it misses, once.  `law_past` names its count of law_past
         // events, which issue 0003's run meets (0: the miss is silent), so it is not what the
         // case waits for; a column naming no quantity is not one, nor one naming two (`the wheel`
-        // is in both its quantities' words)
+        // is in both its quantities' words).  Rung AE.2: the step holds the strike, so the
+        // quantity it waited for is met too, and a row naming it is one to take off
         ((strike, strike_cap, "law_past"), "within its tolerance"),
+        (
+            (strike, strike_cap, "the wheel's turn at the end"),
+            "within its tolerance",
+        ),
         (
             (strike, strike_cap, "the wheel's turn at the start"),
             "names none of its quantities",
@@ -23740,6 +23760,40 @@ fn a_wrong_red_row_fails_by_name() {
             "{row:?} fails, but not saying {says:?}: {e}"
         );
     }
+    // (rung AE.2) the outcome a RED case that runs and misses holds, reached without RED:
+    // escapement_strike's quantities, derived from its scene, against issue 0003's run before the
+    // fix (the wheel's turn at the end -6 P, a tooth slipped at each of the three lifts; no
+    // law_past).  The row naming the turn holds, its rows red; the same values with the turn met
+    // fail saying so
+    let scene = read_json(&folder(strike).join("scene.json"));
+    let derived = || {
+        let case = CASES.iter().find(|c| c.name() == strike).unwrap();
+        case.derive(&scene, step_of(&scene))
+    };
+    let met: Vec<f64> = derived().iter().map(|e| e.value).collect();
+    let turn = derived()
+        .iter()
+        .position(|e| e.quantity.contains("the wheel's turn at the end"))
+        .expect("escapement_strike derives the wheel's turn at the end");
+    let mut missed = met.clone();
+    missed[turn] *= 2.0;
+    let field = "the wheel's turn at the end";
+    let rows = red_miss(strike, strike_cap, field, derived(), &missed)
+        .unwrap_or_else(|e| panic!("issue 0003's miss does not hold the row: {e}"));
+    assert!(
+        rows.iter().any(|r| (r.got - r.expected).abs() > r.tol),
+        "the miss's rows are red"
+    );
+    println!(
+        "issue 0003's miss: held, {} rows, the turn {} against {}",
+        rows.len(),
+        missed[turn],
+        met[turn]
+    );
+    let e = red_miss(strike, strike_cap, field, derived(), &met)
+        .err()
+        .unwrap_or_else(|| panic!("the turn met holds a RED row"));
+    assert!(e.contains("within its tolerance"), "{e}");
     // (rung AE.1) the "not 65 naming" branch: escapement_strike's scene with `tendons.gears`, a
     // field the format does not have, written in a scratch folder, which the reader refuses at
     // that field (exit 65).  A row naming another field fails by name; the row naming the field
