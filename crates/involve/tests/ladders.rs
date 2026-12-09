@@ -23609,9 +23609,12 @@ fn a_wrong_red_row_fails_by_name() {
         // with the joint reactions'), so it is the screw joint's, whose refusal names the kind:
         // the coupling's section is a field it does not name
         ((red, "the coupling", "tendons.couplings"), "runs (exit 0)"),
-        // the case's own name is in the refusal's path, not in what it names
+        // the case's own name was in the refusal's path, not in what it named (a refused case's
+        // row); since rung AD.4 bumper_settle runs, and the row fails as a row of a case that
+        // runs whose third column names none of its quantities
         ((red, "the coupling", red), "runs (exit 0)"),
-        // a key of the refused array is in the message's echo of it, not in what it names
+        // a key of the refused array was in the message's echo of it, not in what it named; the
+        // same since rung AD.4: a row of a case that runs, naming none of its quantities
         ((red, "the coupling", "body_a"), "runs (exit 0)"),
         // (rung Q.4) a refused kind is named by its value: another kind, the key the thread's
         // lead sits under (rung X.2: goal-v1.14.0's `pitch`, on the body), and the bare
