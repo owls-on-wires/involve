@@ -126,7 +126,7 @@ it, and every pick, tooltip and the triad use the camera drawn. The
 **Measure** section is a ruler: "distance" takes two clicks in the
 view, "angle" three (the corner second); each point snaps to the
 nearest body frame or cord point within 10 px on screen (a frame before
-a cord's point), else to the body surface under the pointer, and is
+a cord's point; a closed cord's points each once), else to the body surface under the pointer, and is
 named in the tooltip before the click; a point on a body follows the
 body as the frames play. The reading is in the settings' length unit
 (degrees for an angle), beside the last point in the view and under the

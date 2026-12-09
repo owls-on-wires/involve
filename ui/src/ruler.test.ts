@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RULER_OFF, SNAP_PX, addPoint, angle, complete, distance, measure, needed, rulerText, setMode, snap, type Candidate, type Snap } from "./ruler";
+import { RULER_OFF, cordSnapPoints, SNAP_PX, addPoint, angle, complete, distance, measure, needed, rulerText, setMode, snap, type Candidate, type Snap } from "./ruler";
 
 const at = (x: number, y: number, z: number, kind: Snap["kind"] = "frame", body: number | null = 0): Snap => ({ kind, world: [x, y, z], body, label: `p(${x},${y},${z})` });
 const cand = (sx: number, sy: number, s: Snap): Candidate => ({ ...s, x: sx, y: sy });
@@ -90,5 +90,26 @@ describe("the measures", () => {
     // one end on the corner alone
     const b = addPoint(addPoint(addPoint(setMode(RULER_OFF, "angle"), at(0, 0, 0)), at(0, 0, 0)), at(0, 1, 0));
     expect(rulerText(b, [[0, 0, 0], [0, 0, 0], [0, 1, 0]], mm, deg).reading).toBe("angle undefined");
+  });
+});
+
+describe("a cord's points offered to snap to (rung AE.5, AB.7's note 4)", () => {
+  // three points, x, y, z in a row as a frame gives them
+  const open = [0, 0, 0, 1, 0, 0, 1, 1, 0];
+  // the same cord laid closed: its polyline holds its first point again
+  const closed = [...open, open[0]!, open[1]!, open[2]!];
+  it("a closed cord's points each once, without the repeated last one", () => {
+    const pts = cordSnapPoints(closed, true);
+    expect(pts).toEqual([[0, 0, 0], [1, 0, 0], [1, 1, 0]]);
+    expect(pts.filter((p) => p.join() === "0,0,0").length, "point 0 offered once").toBe(1);
+  });
+  it("an open cord's points all, its last kept", () => {
+    expect(cordSnapPoints(open, false)).toEqual([[0, 0, 0], [1, 0, 0], [1, 1, 0]]);
+    // an open cord whose ends meet is still open: both ends offered
+    expect(cordSnapPoints(closed, false)).toHaveLength(closed.length / 3);
+  });
+  it("a closed cord of one point keeps it; no points, none", () => {
+    expect(cordSnapPoints([2, 3, 4], true)).toEqual([[2, 3, 4]]);
+    expect(cordSnapPoints([], true)).toEqual([]);
   });
 });

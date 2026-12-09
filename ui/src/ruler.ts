@@ -41,6 +41,19 @@ export interface Candidate extends Snap {
   y: number;
 }
 
+/** A cord's points the ruler offers to snap to (rung AE.5, goal-v1.18.0's
+ *  AB.7 note 4): its polyline's points (x, y, z in a row, as a frame and a
+ *  route give them), each once.  A closed cord's polyline holds its first
+ *  point again at its end (PROTOCOL.md, "A belt"; rope.ts layRope), which
+ *  offered point 0 twice, the second named as the last point; so a closed
+ *  cord's last point is not offered.  An open cord's are all offered. */
+export function cordSnapPoints(points: ArrayLike<number>, closed: boolean): V3[] {
+  const out: V3[] = [];
+  for (let k = 0; k + 2 < points.length; k += 3) out.push([points[k]!, points[k + 1]!, points[k + 2]!]);
+  if (closed && out.length > 1) out.pop();
+  return out;
+}
+
 /** A point is snapped to a frame or a cord's point drawn within this many
  *  pixels of the pointer. */
 export const SNAP_PX = 10;

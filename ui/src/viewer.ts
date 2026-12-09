@@ -55,6 +55,7 @@ import { chooseSegment, pickWinner } from "./pick";
 import { coil, coilSize, endAt, helixRadius, nearestOnSegment, springEnds, type CoilSize } from "./spring";
 import { springLooks } from "./api";
 import { jointMarkShown, runnerShown, springMarkColour } from "./components";
+import { cordSnapPoints } from "./ruler";
 import { couplingShape, meshPoint, pitchRadii, sideAt, type CouplingInfo, type CouplingSide, type PitchRadius } from "./coupling";
 import { pinAt, pinSize, pointBAt, slotLine, type PinInfo } from "./pin";
 import { screwHelix, screwRadius, screwSpoke, screwTurns, type ScrewInfo } from "./screw";
@@ -5634,7 +5635,8 @@ export class Viewer {
     this.cableInfo.forEach((c, j) => {
       if (this.cableVisible[j] === false) return;
       const pts: ArrayLike<number> = this.current ? (this.current.cables[j]?.points ?? []) : (c.route ?? []).flat();
-      for (let k = 0; k + 2 < pts.length; k += 3) out.push({ kind: "cord", world: [pts[k]!, pts[k + 1]!, pts[k + 2]!], body: null, label: `point ${k / 3} of ${c.name}` });
+      // a closed cord's repeated last point is not offered (rung AE.5)
+      cordSnapPoints(pts, c.closed === true).forEach((world, k) => out.push({ kind: "cord", world, body: null, label: `point ${k} of ${c.name}` }));
     });
     return out;
   }
