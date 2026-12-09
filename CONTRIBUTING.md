@@ -293,8 +293,9 @@ may rename them, and the case moves with it), with its `derive` and its
 columns: the case, the capability it waits for (one of `CAPABILITIES`,
 the catalogue's words) and the field or kind the reader's refusal
 must name. `every_ladder_case_holds` runs no tier on a `RED` case: it
-derives it on its raw `scene.json` (every value finite; a refused case's
-rows printed with got NaN) and holds that `involve run` refuses it, exit
+derives it on its raw `scene.json` (every value finite; a refused
+case's rows printed with got NaN, since a refused run gives no value)
+and holds that `involve run` refuses it, exit
 65, naming that field;
 a `RED` case that runs fails the test, but for two outcomes ruled since:
 its read fails naming the third column, an output the run does not write
