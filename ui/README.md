@@ -1195,8 +1195,13 @@ npm run e2e                  # @playwright/test: e2e/, against the binary's serv
 
 The e2e suite needs the reference set's viewer runs (`../reference/V/runs`),
 a release binary built after `tools/build-app.sh` (`INVOLVE_BIN` names
-another), and Chromium (`CHROMIUM_PATH`; Playwright's own browser download
-is not used: install with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`). The
+another), and Chromium (`CHROMIUM_PATH`: on the development machine
+nixpkgs' chromium from the workspace's `shell.nix`, installed with
+`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`; on CI's full tier Playwright's own,
+`npx playwright install --with-deps chromium`, its path from
+`chromium.executablePath()`; see `playwright.config.ts`). Two bounds are
+per host, chosen by `CI` and printed in the test's line: F-3's pick
+median and r4's `SAME_PICTURE` (`e2e/support.ts` `hostBound`). The
 viewer runs are a frozen set, served and never re-run: their
 `faults/scene.json` keeps the fold cord's end driven straight through
 its via, which this binary stops at t = 0.051 s with `route_run_out`
