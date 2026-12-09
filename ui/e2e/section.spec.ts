@@ -33,7 +33,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, SAMPLE_ROOT, sampleId, samplesPresent, showView, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, RUNNER_MARGIN, SAMPLE_ROOT, hostBound, sampleId, samplesPresent, showView, startServer, type Server, shoot } from "./support";
 
 type V3 = [number, number, number];
 const SHOTS = path.join(OUT, "section");
@@ -50,8 +50,20 @@ const SOME = 40;
 const EDGE_DISTANCE = { relay: 1.2, r4: 0.5 };
 /** The default cut against the first cut on r4: the share of pixels that
  *  may differ between the two pictures (the planes agree to 1e-9 m; what
- *  is left is the renderer's own noise, none on SwiftShader so far). */
-const SAME_PICTURE = 0.002;
+ *  is left is the renderer's own noise), per host (rung AE.4, issue 0005).
+ *  On the development machine, nixpkgs' chromium 143 with SwiftShader,
+ *  AD.9's, AC.11's and AE.0's gate runs measured 0.0000 % (no pixel), so
+ *  today's 0.002 stays and a regression there still fails.  CI's runner,
+ *  the Ubuntu snap's chromium on its own GL, measured 0.27 % (0.00272) in
+ *  run 48186832515 (2026-12-08, issue 0005); the owner ruled that day that
+ *  the bound may rise so the runner passes, and (Q3) that the runner's
+ *  bound is its measurement times RUNNER_MARGIN (support.ts).  Which one
+ *  holds is `process.env.CI`'s, printed in the test's log line; there is
+ *  no retry. */
+const SAME_PICTURE_DEV = 0.002;
+/** The runner's share of differing pixels, run 48186832515 (issue 0005). */
+const SAME_PICTURE_RUNNER_MEASURED = 0.00272;
+const SAME_PICTURE_RUNNER = SAME_PICTURE_RUNNER_MEASURED * RUNNER_MARGIN;
 
 const BODY = { Frame: 0, Lift: 1, Shuttle: 2, Crank: 3, Drum: 4 } as const;
 
@@ -542,8 +554,10 @@ test("r4: the default cut is the first cut, and the slider stays inside the part
     await p.page.evaluate("window.__involve.overridePlane(null)");
     await p.drawn();
     const cmp = await p.sides("default", "first", { x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 });
-    console.log(`r4: the default cut against the first: ${(cmp.differ * 100).toFixed(4)} % of pixels differ`);
-    expect(cmp.differ).toBeLessThanOrEqual(SAME_PICTURE);
+    // rung AE.4: the bound is the host's (SAME_PICTURE_DEV, SAME_PICTURE_RUNNER)
+    const same = hostBound("r4's SAME_PICTURE", SAME_PICTURE_DEV, SAME_PICTURE_RUNNER, SAME_PICTURE_RUNNER_MEASURED);
+    console.log(`r4: the default cut against the first: ${(cmp.differ * 100).toFixed(4)} % of pixels differ; bound ${(same.bound * 100).toFixed(4)} % (${same.host})`);
+    expect(cmp.differ).toBeLessThanOrEqual(same.bound);
     // the slider's ends: each still cuts the part (something either side)
     const nb = run.bodies.length;
     await p.show("all", nb, run.cables.length);

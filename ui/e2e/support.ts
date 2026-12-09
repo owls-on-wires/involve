@@ -32,6 +32,35 @@ export function samplesPresent(): string[] {
   return SAMPLE_NAMES.filter((n) => fs.existsSync(path.join(SAMPLE_ROOT, n, "trajectory.npz")));
 }
 
+/** Rung AE.4 (issue 0005): the margin a bound measured on CI's runner is
+ *  given over that measurement.  The owner's ruling on 2026-12-08 (Q3):
+ *  the runner's bounds are its measurement times this one margin, derived
+ *  in the code; the development machine's bounds stay as they were, so a
+ *  regression there still fails. */
+export const RUNNER_MARGIN = 1.5;
+
+/** Whether this run is on CI's runner: GitHub Actions sets `CI=true` on
+ *  every job (Playwright's own config idiom reads the same variable).
+ *  Rung AE.4. */
+export const ON_RUNNER = !!process.env.CI && process.env.CI !== "false" && process.env.CI !== "0";
+
+/** A bound per host (rung AE.4): `dev` on the development machine,
+ *  `runner` on CI's runner, where the spec derives `runner` as the runner's
+ *  own measurement (issue 0005's run 48186832515) times
+ *  {@link RUNNER_MARGIN}.  The bound in force and the host it was chosen
+ *  for are returned for the test's log line; there is no retry.  Refuses
+ *  by name a pair that would erode silently: a runner bound at or under
+ *  the runner's own measurement (it would fail there every time), or a
+ *  development bound over the runner's (the fast host held more loosely
+ *  than the slow one). */
+export function hostBound(name: string, dev: number, runner: number, measured: number): { bound: number; host: string } {
+  if (!(runner > measured)) throw new Error(`${name}: the runner's bound ${runner} is not over its measurement ${measured}`);
+  if (!(dev <= runner)) throw new Error(`${name}: the development bound ${dev} is over the runner's ${runner}`);
+  return ON_RUNNER
+    ? { bound: runner, host: `runner, CI=${process.env.CI}: ${measured} x ${RUNNER_MARGIN}` }
+    : { bound: dev, host: "development machine, CI unset" };
+}
+
 /** Why the tests cannot run here, or null. */
 export function missing(): string | null {
   if (samplesPresent().length === 0) return `no sample runs under ${SAMPLE_ROOT} (reference/ not fetched)`;

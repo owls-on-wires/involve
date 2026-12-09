@@ -37,7 +37,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, startServer, unzip, type Server, shoot, showView } from "./support";
+import { BINARY, Npz, OUT, REPO, RUNNER_MARGIN, SAMPLE_ROOT, hostBound, startServer, unzip, type Server, shoot, showView } from "./support";
 import { bodyColour, colourWords } from "../src/theme";
 
 const SHOTS = path.join(OUT, "features");
@@ -52,6 +52,22 @@ const MK2 = "1/mk2_cycle/trajectory.npz";
 const R4 = "1/r4/trajectory.npz";
 const hasMk2 = fs.existsSync(path.join(SAMPLE_ROOT, "mk2_cycle", "tendon.npz"));
 const hasR4 = fs.existsSync(path.join(SAMPLE_ROOT, "r4", "trajectory.npz"));
+/** F-3's pick on r4, its median (ms), per host (rung AE.4, issue 0005).
+ *  The pick runs at most once a drawn frame, so on the development machine
+ *  its median stays under a frame at 60 Hz: 16 ms, today's bound, measured
+ *  under it with room at AD.9's gate (9.10 ms), AC.11's (10.20 ms) and
+ *  AE.0's (4.00 ms pickBody, 9.30 ms pickAt at the cord points), all on
+ *  nixpkgs' chromium 143 with SwiftShader, so a regression there still
+ *  fails.  CI's runner (4 vCPU, then the Ubuntu snap's chromium) measured
+ *  16.4 ms in run 48186832515 (2026-12-08, issue 0005); the owner ruled
+ *  that day that the bound may rise so the runner passes, and on 2026-12-08
+ *  (Q3) that the runner's bound is its measurement times RUNNER_MARGIN
+ *  (support.ts).  Which one holds is `process.env.CI`'s, printed in the
+ *  test's log line; there is no retry. */
+const PICK_MS_DEV = 16;
+/** The runner's F-3 pick median, run 48186832515 (issue 0005). */
+const PICK_MS_RUNNER_MEASURED = 16.4;
+const PICK_MS_RUNNER = PICK_MS_RUNNER_MEASURED * RUNNER_MARGIN;
 /** float32's relative rounding: the frames' X and angle are float32. */
 const F32 = 2 ** -24;
 
@@ -909,10 +925,12 @@ test("F-3's pick on the largest run: its cost a pointer move, measured", async (
       }
       return out.sort((a, b) => a - b);
     })()`);
-    console.log(`F-3: pickBody on r4 (${faces} faces drawn, frame ${s.frame}): median ${ms[20]!.toFixed(2)} ms, worst ${ms[39]!.toFixed(2)} ms over 40 points`);
+    // rung AE.4: the bound is the host's (PICK_MS_DEV, PICK_MS_RUNNER)
+    const pick = hostBound("F-3's pick median", PICK_MS_DEV, PICK_MS_RUNNER, PICK_MS_RUNNER_MEASURED);
+    console.log(`F-3: pickBody on r4 (${faces} faces drawn, frame ${s.frame}): median ${ms[20]!.toFixed(2)} ms, worst ${ms[39]!.toFixed(2)} ms over 40 points; bound ${pick.bound.toFixed(2)} ms (${pick.host})`);
     // the pick runs at most once a drawn frame (queued to the next
     // animation frame): it must leave a frame's time to draw
-    expect(ms[20]!).toBeLessThan(16);
+    expect(ms[20]!).toBeLessThan(pick.bound);
     // rung L.1: the hover and a click take one pick (main.ts pickAt), and
     // under L.1's rule a cord meets the body the ray finds in front of it
     // wherever it is (pick.ts).  1.7.1's pickAt cast no ray for a cord
@@ -935,9 +953,9 @@ test("F-3's pick on the largest run: its cost a pointer move, measured", async (
       return { ms: out.sort((a, b) => a - b), points: use.length };
     })()`);
     const mid = cordMs.ms[Math.floor(cordMs.ms.length / 2)]!;
-    console.log(`F-3 (L.1): pickAt at r4's cord points: median ${mid.toFixed(2)} ms, worst ${cordMs.ms[cordMs.ms.length - 1]!.toFixed(2)} ms over ${cordMs.points} points`);
+    console.log(`F-3 (L.1): pickAt at r4's cord points: median ${mid.toFixed(2)} ms, worst ${cordMs.ms[cordMs.ms.length - 1]!.toFixed(2)} ms over ${cordMs.points} points; bound ${pick.bound.toFixed(2)} ms (${pick.host})`);
     expect(cordMs.points, "cord points of r4 in the view").toBeGreaterThanOrEqual(10);
-    expect(mid).toBeLessThan(16);
+    expect(mid).toBeLessThan(pick.bound);
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
