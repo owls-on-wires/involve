@@ -20,6 +20,10 @@
 //   the point), its spoke along the bob's centre of mass turned by the
 //   bob's pose.
 // - The dropped part drawn as a body (its marker) with no joint mark.
+// - The ladder's spun shaft (tests/ladders/spun_shaft, a cylindrical joint
+//   spun by an angle table; rung AE.5, AC.10's note 6) opened: its bodies
+//   drawn, its rail and ring shown in the colour chosen against the
+//   shaft's own (theme.ts jointMarkColours) in each theme, no errors.
 // - Hovered (1400 x 900) and tapped (360 x 740): the body named with every
 //   coordinate, its rate and its drive, the run's own numbers at the
 //   frame to the digits shown; read out on its card the same.
@@ -36,6 +40,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, Npz, OUT, REPO, quatRotate, startServer, type Server, shoot } from "./support";
+import { PALETTES, jointMarkColours } from "../src/theme";
 
 const SHOTS = path.join(OUT, "joints");
 const scenePath = (d: string): string => path.join(REPO, "tests", "ladders", d, "scene.json");
@@ -68,7 +73,7 @@ test.describe.configure({ mode: "serial" });
 
 let server: Server;
 let tmp: string;
-const ids = { gimbal: "", dropped: "", conical: "", alone: "" };
+const ids = { gimbal: "", dropped: "", conical: "", spun: "", alone: "" };
 const framesOf: Record<string, number> = {};
 const gimbal = JSON.parse(fs.readFileSync(scenePath("gimbal"), "utf8"));
 const fixture = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
@@ -81,6 +86,7 @@ test.beforeAll(async () => {
     ["gimbal", fs.readFileSync(scenePath("gimbal"), "utf8"), true],
     ["dropped", fs.readFileSync(scenePath("dropped_part"), "utf8"), true],
     ["conical", fs.readFileSync(scenePath("conical_pendulum"), "utf8"), true],
+    ["spun", fs.readFileSync(scenePath("spun_shaft"), "utf8"), true],
     ["alone", fs.readFileSync(FIXTURE, "utf8"), false],
   ];
   for (const [d, text, run] of write) {
@@ -403,6 +409,57 @@ test("the dropped part drawn as a body with no joint mark, hovered and read out 
       }
     expect(tipText[0]?.startsWith("Part"), tipText.join(" | ")).toBe(true);
     for (const c of ["x", "rz"]) expect(lineOf(tipText, c).q).toBe(lineOf(text, c).q);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
+
+test("the spun shaft's run opened: its bodies drawn, its cylindrical joint's rail and ring shown in a colour chosen against the shaft's in each theme, no errors", async ({ browser }) => {
+  const p = await Page.make(browser);
+  try {
+    const n = framesOf[ids.spun]!;
+    expect(n, "the run has frames").toBeGreaterThan(1);
+    const i = Math.round(n / 2);
+    await p.open(ids.spun, i);
+    const run = runOf("spun");
+    const scene = JSON.parse(fs.readFileSync(scenePath("spun_shaft"), "utf8"));
+    const S = scene.bodies.findIndex((b: { kind: string }) => b.kind === "cylindrical");
+    const shaft = scene.bodies[S].name as string;
+    // the bodies drawn: one a body of the scene, each shown, the shaft's
+    // marker (the ladder's bodies carry no mesh) at its pose
+    const bodies = await p.ev<{ name: string; visible: boolean }[]>("window.__involve.viewer.bodies.map((b) => ({ name: b.info.name, visible: b.visible }))");
+    expect(bodies).toEqual(scene.bodies.map((b: { name: string }) => ({ name: b.name, visible: true })));
+    const markers = await p.ev<{ body: number }[]>("window.__involve.markers()");
+    expect(markers.map((m) => m.body)).toContain(S);
+    // the joint: its coordinates the file's names, its mark drawn, the
+    // parent's half (the rail) and its own (the ring and spoke)
+    const j = await p.joints();
+    expect(j.error, "the coords series is not refused").toBeNull();
+    expect(j.bodies).toEqual([{ body: shaft, kind: "cylindrical", names: run.names.filter((c) => c.startsWith(`${shaft}:`)) }]);
+    const d = j.drawn.find((x) => x.body === S)!;
+    expect([d.kind, d.parent], JSON.stringify(j.drawn)).toEqual(["cylindrical", -1]);
+    expect(d.segments, "the mark drawn").not.toBeNull();
+    expect(d.parentSegments, "the rail").toBeGreaterThan(0);
+    expect(d.segments!.length, "the ring and its spoke").toBeGreaterThan(d.parentSegments);
+    for (const [a, b] of d.segments!) for (const v of [...a, ...b]) expect(Number.isFinite(v)).toBe(true);
+    // the frame's coordinates are the file's
+    expect(j.frame!.q[0]).toEqual(run.names.filter((c) => c.startsWith(`${shaft}:`)).map((c) => run.q(i, c)));
+    // the mark's colour chosen against the shaft's own, in each theme
+    const body = await p.ev<string>(`window.__involve.viewer.bodies[${S}].info.color ?? window.__involve.viewer.bodies[${S}].info.colour`);
+    for (const t of ["dark", "light"] as const) {
+      await p.ev(`window.__involve.showTheme(${JSON.stringify(t)})`);
+      await p.page.waitForTimeout(150);
+      const drawn = (await p.joints()).drawn.find((x) => x.body === S)!;
+      const want = jointMarkColours(PALETTES[t], body).line.colour;
+      console.log(`spun_shaft, ${t}: the shaft ${body}, its mark drawn ${drawn.colour} (theme.ts: ${want})`);
+      expect(drawn.colour, t).toBe(want);
+      expect(drawn.colour, `${t}: not the body's own colour`).not.toBe(body);
+    }
+    await p.ev("window.__involve.showTheme(null)");
+    const r = d.radius;
+    await p.look(d.segments![d.parentSegments]![0], 8 * r);
+    await p.shot("spun_shaft");
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
     await p.close();
