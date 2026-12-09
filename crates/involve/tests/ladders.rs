@@ -397,6 +397,9 @@ const CASES: &[&dyn Case] = &[
     &RatchetHold,
     // rung Z.8: an escapement-like catch, a pallet lifted to let its wheel go one tooth a lift
     &EscapementCatch,
+    // rung AE.1 (1.21.0): issue 0003's escapement, its pallet still coming down at the strike, on
+    // RED (the owner's ruling (a): it runs and reads, and misses its turn) until the strike holds
+    &EscapementStrike,
     &RatchetClicks("ratchet_clicks"),
     // rung Z.4: the clicks again at a tenth of the output rate, counted at the step
     &RatchetClicks("ratchet_clicks_tenth"),
@@ -5016,6 +5019,7 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "cam_liftoff",
             "ratchet_hold",
             "escapement_catch",
+            "escapement_strike",
             "ratchet_clicks",
             "ratchet_clicks_tenth",
             "ratchet_clicks_mu",
@@ -5023,9 +5027,10 @@ fn every_law_case_derives_on_its_scene_and_moved() {
             "law_wedge_smooth",
             "law_wedge_lock"
         ],
-        "the law's ten cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung Z.4: \
+        "the law's eleven cases (rung Z.3: law_wedge's mu = 0 quantity a case of its own; rung Z.4: \
          ratchet_clicks at a tenth of its output rate and with friction, and the wedges left to \
-         themselves; rung Z.8: the escapement-like catch)"
+         themselves; rung Z.8: the escapement-like catch; rung AE.1: issue 0003's escapement, \
+         its pallet still coming down at the strike)"
     );
     for c in laws {
         let scene = read_json(&folder(c.name()).join("scene.json"));
@@ -15059,6 +15064,275 @@ impl Case for EscapementCatch {
     }
 }
 
+// tendons.laws[] = {"name": "catch", ...} as escapement_catch's, the wheel on a motor at duty -1,
+// the pallet a driven hinge whose table lowers it over 81 ms after each lift (0.18 rad to 0 from
+// 0.219 s to 0.3 s), so the wheel strikes the next face while the pallet is still coming down.
+// Issue 0003's exhibit (`issue-0003-escapement-tunnel.iscene`, kept outside the repository), its
+// scene written by `involve unpack` and held a fixed point of `involve pack` then `involve unpack`
+// (sha256 fa15320b...87f0492, the commands in AE.1's record; `Scene::to_json`'s form, every
+// default written out as null, is not the authored form this harness's readers take).  Rung AE.1
+// (1.21.0), on RED waiting for the strike to hold (goal-v1.21.0's item 3), red by its own number
+// (the owner's ruling (a)).
+/// A ratchet wheel struck on a face its pallet is still being driven down
+/// onto (rung AE.1, issue 0003; AE.0-derive's section 5): `Wheel`, an
+/// escape wheel of z teeth ([`Ratchet`]: pitch P, a back up to the crest
+/// `y_c` and a face of width w down to the next foot) wound backward into
+/// its face by a motor at duty u = -1, and `Pallet`, a driven hinge lifted
+/// past the crest n times by its angle table, `escapement_catch`'s
+/// mechanism but for one thing: each lift lets the pallet down slowly, so
+/// it is still above the foot when the wheel, running free down the back,
+/// reaches the next face.  Each cycle ([`EscapementStrike::strikes`], from
+/// the scene's numbers):
+///
+/// - while the pallet rises the wheel rides the face up with it,
+///   `q_a = -k P - w q_b / y_c`, at `-w q_b' / y_c`, until the pallet
+///   passes the crest's height `y_c` at `t_c` (on the exhibit, 0.206667 s,
+///   at -0.75 rad/s);
+/// - from there it runs free on the motor's line, `I w' = u T_s - (T_s /
+///   w0) w`: `w(s) = w_inf + (w_c - w_inf) e^(-s / tau)`, `w_inf = u w0`,
+///   `tau = I w0 / T_s`, down the back (whose height the derive asserts is
+///   below the pallet's all the way, so nothing touches it there) and onto
+///   the next face, which it strikes where the face's height `y_c (-(k+1)
+///   P - q_a) / w` meets the pallet's `q_b(t)`.  On the exhibit: at
+///   0.232737 s (and 0.2 and 0.4 s later), at -39.072 rad/s, the pallet at
+///   0.149474 rad, so `w q_b / y_c` = 0.003737 rad up the face (`q_a` =
+///   -0.527336 on the first), the derive asserting `q_b > 0` there (the
+///   pallet still coming down: the case this is, and not
+///   `escapement_catch`'s);
+/// - the face closes on the wheel there, and the wheel follows the pallet
+///   down, `q_a = -(k+1) P - w q_b(t) / y_c`, to the foot `-(k+1) P` when
+///   the pallet's table reaches 0.
+///
+/// So:
+///
+/// - **the wheel's turn at the end, -n P** (-3 P = -pi/2 on the exhibit),
+///   within P / 4: the quantity is a count of teeth, and P / 4 separates
+///   every count (one tooth slipped misses by P; issue 0003's run, the
+///   wheel through the face the pallet was lowering onto, misses by 3 P);
+/// - **no `law_past` over the run, 0** (within 1/2): the face closes on
+///   the wheel and holds it, so the follower is never past its profile by
+///   more than `solver.stop_past`.  Issue 0003's run reads 0 here too (it
+///   passes the face inside the step's tolerance: the least `law_gap` is
+///   -9.9e-12), which is why its miss was silent; the row holds the fix to
+///   a hold, not a stop.
+///
+/// Static, read at the run's end.  On `RED` (rung AE.1, the owner's
+/// ruling (a)): the run exits 0 and reads, and the wheel's turn is out of
+/// its tolerance, -pi against -pi/2, which [`red_check`] holds and prints
+/// until the strike holds (AE.0-derive's section 6, the batch's item 3).
+struct EscapementStrike;
+
+/// One cycle's strike (AE.0-derive's section 5), from the scene's numbers.
+struct Strike {
+    /// The pallet's lift past the crest's height, the wheel's free run's start (s).
+    t_c: f64,
+    /// The strike's time (s).
+    t: f64,
+    /// The wheel's angle at the strike (rad).
+    q_a: f64,
+    /// The wheel's rate at the strike (rad/s).
+    w: f64,
+    /// The pallet's angle at the strike, the face's height there (rad).
+    q_b: f64,
+    /// How far up the face the wheel is stopped, `w q_b / y_c` (rad).
+    up: f64,
+}
+
+impl EscapementStrike {
+    /// The ratchet and each cycle's strike, asserted: each lift passes the
+    /// crest, the wheel's free run clears the back, and it strikes the
+    /// next face before the pallet is down.
+    #[expect(
+        clippy::many_single_char_names,
+        clippy::too_many_lines,
+        reason = "AE.0-derive's section 5 in its symbols (q, w, t, s, the bracket's a and b), one \
+                  scan a lift with its asserts beside it"
+    )]
+    fn strikes(scene: &Json) -> (Ratchet, Vec<Strike>) {
+        let catch = Ratchet::of(scene, Law::named(scene, "catch"), false);
+        let wheel = catch.law.body_a.clone();
+        let motor = scene
+            .get("drives")
+            .map_or(&[][..], arr)
+            .iter()
+            .find(|d| st(d, "body") == wheel && st(d, "type") == "motor")
+            .unwrap_or_else(|| panic!("{wheel}: its motor"));
+        let duty: Vec<Vec<f64>> = arr(path(motor, &["duty"]))
+            .iter()
+            .map(common::nums)
+            .collect();
+        let u = duty[0][1];
+        assert!(
+            u < 0.0 && duty.iter().all(|r| (r[1] - u).abs() <= 0.0),
+            "{wheel}: a constant duty, backward into the face"
+        );
+        let (ts, w0) = (
+            num(path(motor, &["stall_torque"])),
+            num(path(motor, &["noload_speed"])),
+        );
+        let inertia = hinge_inertia(scene, &wheel);
+        let (w_inf, tau) = (u * w0, inertia * w0 / ts);
+        let rows = angle_rows(scene, &catch.law.body_b)
+            .unwrap_or_else(|| panic!("{}: its angle table", catch.law.body_b));
+        assert!(
+            rows[0].1 == 0.0 && rows[rows.len() - 1].1 == 0.0,
+            "the pallet seated at the foot at the start and at the end"
+        );
+        let q_b = |t: f64| {
+            let k = rows.partition_point(|r| r.0 <= t);
+            if k == 0 {
+                rows[0].1
+            } else if k == rows.len() {
+                rows[k - 1].1
+            } else {
+                let (r0, r1) = (rows[k - 1], rows[k]);
+                r0.1 + (r1.1 - r0.1) * (t - r0.0) / (r1.0 - r0.0)
+            }
+        };
+        let pitch = 2.0 * PI / catch.z;
+        let (crest, width) = (catch.rise, catch.width);
+        // the profile's height at q_a: its rows, linear, repeated every pitch
+        let f = |q: f64| {
+            let x = q.rem_euclid(pitch);
+            let r = &catch.law.rows;
+            let k = r.partition_point(|p| p[0] <= x).clamp(1, r.len() - 1);
+            let (p0, p1) = (r[k - 1], r[k]);
+            p0[1] + (p1[1] - p0[1]) * (x - p0[0]) / (p1[0] - p0[0])
+        };
+        let (mut out, mut lifts) = (Vec::new(), 0.0);
+        for w2 in rows.windows(2) {
+            let (r0, r1) = (w2[0], w2[1]);
+            if !(r0.1 <= crest && r1.1 > crest) {
+                continue;
+            }
+            // the k-th lift: the wheel seated at -k P, riding the face up with the pallet
+            let k = lifts;
+            lifts += 1.0;
+            let rate = (r1.1 - r0.1) / (r1.0 - r0.0);
+            let t_c = r0.0 + (r1.0 - r0.0) * (crest - r0.1) / (r1.1 - r0.1);
+            let (q_c, w_c) = (-k * pitch - width, -width * rate / crest);
+            let q = |t: f64| {
+                let s = t - t_c;
+                q_c + w_inf * s + (w_c - w_inf) * tau * (1.0 - (-s / tau).exp())
+            };
+            let foot = -(k + 1.0) * pitch;
+            // the pallet's next seat: the first row at 0 after the lift
+            let down = rows
+                .iter()
+                .find(|r| r.0 > t_c && r.1 == 0.0)
+                .unwrap_or_else(|| panic!("lift {k}: the pallet comes down"))
+                .0;
+            // the face's height minus the pallet's, past the foot; the back's below the pallet
+            // all the way down (asserted as the scan passes it)
+            let gap = |t: f64| {
+                let qa = q(t);
+                let h = if qa < foot {
+                    crest * (foot - qa) / width
+                } else {
+                    f(qa)
+                };
+                h - q_b(t)
+            };
+            let (mut a, dt) = (t_c, 1e-6);
+            loop {
+                let b = a + dt;
+                assert!(
+                    b < down,
+                    "lift {k}: no strike before the pallet is down at {down} s: escapement_catch's \
+                     case, not this one"
+                );
+                if q(b) >= foot {
+                    assert!(
+                        gap(b) < 0.0,
+                        "lift {k}: the back touches the pallet at {b} s (q_a = {})",
+                        q(b)
+                    );
+                }
+                if gap(b) >= 0.0 {
+                    break;
+                }
+                a = b;
+            }
+            let mut b = a + dt;
+            for _ in 0..60 {
+                let m = 0.5 * (a + b);
+                if gap(m) >= 0.0 { b = m } else { a = m }
+            }
+            let t = 0.5 * (a + b);
+            let s = t - t_c;
+            let qb = q_b(t);
+            assert!(
+                qb > 0.0 && q(t) < foot && q(t) > foot - width,
+                "lift {k}: the strike on the next face, the pallet still above the foot"
+            );
+            out.push(Strike {
+                t_c,
+                t,
+                q_a: q(t),
+                w: w_inf + (w_c - w_inf) * (-s / tau).exp(),
+                q_b: qb,
+                up: width * qb / crest,
+            });
+        }
+        assert!(!out.is_empty(), "a lift past the crest");
+        for (k, s) in out.iter().enumerate() {
+            println!(
+                "escapement_strike: lift {k}: past the crest at {:.6} s; strikes at {:.6} s, q_a = \
+                 {:.6} rad, {:.3} rad/s, the pallet at {:.6} rad, {:.6} rad up the face",
+                s.t_c, s.t, s.q_a, s.w, s.q_b, s.up
+            );
+        }
+        (catch, out)
+    }
+}
+
+impl Case for EscapementStrike {
+    fn name(&self) -> &'static str {
+        "escapement_strike"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (catch, strikes) = Self::strikes(scene);
+        let pitch = 2.0 * PI / catch.z;
+        let n = strikes.iter().map(|_| 1.0).sum::<f64>();
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "the wheel's turn at the end, -n P = -{n} x {pitch:.6} rad: one tooth a lift, \
+                     each struck on its face as the pallet comes down"
+                )),
+                value: -n * pitch,
+                tol: pitch / 4.0,
+            },
+            Expected {
+                quantity: "law_past events over the run, 0: the face closes on the wheel and \
+                           holds it",
+                value: 0.0,
+                tol: 0.5,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (catch, _) = Self::strikes(&out.run.scene);
+        let last = out.run.t.len() - 1;
+        let q = out.run.dof("q", &catch.law.body_a);
+        let past = out
+            .run
+            .events
+            .iter()
+            .filter(|e| e.monitor == "law_past")
+            .count();
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a count of events, far under 2^52"
+        )]
+        let past = past as f64;
+        vec![q[last], past]
+    }
+}
+
 // tendons.laws[] = {"name": "pawl", "body_a": "Wheel", "body_b": "Pawl", "sense": ">=", "period":
 // 2 pi / z, "point": the pawl's tip, "profile": one tooth from its foot}, the wheel driven, the
 // pawl on its weight and a joint spring; runs since rung Z.3, green since rung Z.4 (off RED: its
@@ -22030,8 +22304,12 @@ fn books(case: &dyn Case) -> Vec<Row> {
 /// The capabilities a ladder case may wait for, in goal-v1.11.0's item 1's
 /// words (rung Q.2): a [`RED`] row's second column is one of them, and
 /// `docs/mechanisms.md`'s test reads this list, so the harness and the page
-/// cannot spell a capability two ways.  "none" is a live case's.
-const CAPABILITIES: [&str; 11] = [
+/// cannot spell a capability two ways.  "none" is a live case's.  Rung
+/// AE.1 (1.21.0, the owner's ruling (a)): a fix enters as a capability does,
+/// its case red first, so "a strike on a driven follower" (issue 0003: a
+/// one-sided law's face reaching a follower its drive is still lowering)
+/// is one, until the step holds it.
+const CAPABILITIES: [&str; 12] = [
     "none",
     "the coupling",
     "the closed loop",
@@ -22043,6 +22321,7 @@ const CAPABILITIES: [&str; 11] = [
     "the belt",
     "a joint of more than one axis",
     "a force law",
+    "a strike on a driven follower",
 ];
 
 /// The cases that wait for a capability the model does not have (rung
@@ -22056,8 +22335,11 @@ const CAPABILITIES: [&str; 11] = [
 /// with got = NaN) and holds that `involve run` exits 65 with a message
 /// naming the third column ([`red_check`]: the refusal's path ends in it), or (rung Q.7) that a
 /// case whose scene runs today fails its `read` naming the third column, an output the run does
-/// not write yet (the joint reactions' `reaction_force`); a case on the list that
-/// runs and reads fails, so a case leaves `RED` in the commit that turns it green.
+/// not write yet (the joint reactions' `reaction_force`), or (rung AE.1, the
+/// owner's ruling (a) of 1.21.0: a fix's case is red first, by its own
+/// number) that a case whose scene runs and reads misses the quantity the
+/// third column names, its value printed; a case on the list that
+/// runs and reads its answer fails, so a case leaves `RED` in the commit that turns it green.
 /// `files.rs`'s example-parity pair, `fixtures.rs`'s ladder walk,
 /// `tools/run_examples.sh` and `tools/pack_examples.sh` read this list
 /// (one row a line, three string literals) and skip its cases; the energy
@@ -22116,7 +22398,11 @@ const RED: &[(&str, &str, &str)] = &[
     // damper_terminal left, and `Model::new` refuses the bumper at tendons.forces (`expected no
     // bumper: ...`) until rung AD.4; rung AD.4: the step has the bumper's law and bumper_settle
     // left, the list empty for the first time (its readers take an empty list: each reads the
-    // rows between this line and the closing one, and finds none)
+    // rows between this line and the closing one, and finds none).  Rung AE.1 (1.21.0): issue
+    // 0003's escapement, the first case of the owner's ruling (a): it runs (exit 0) and its read
+    // holds, and the quantity the third column names is out of its tolerance (the wheel ends at
+    // -pi, -6 P, against -3 P = -pi/2), until the batch's item 3 holds the strike
+    ("escapement_strike", "a strike on a driven follower", "the wheel's turn at the end"),
 ];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
@@ -22126,7 +22412,7 @@ const RED: &[(&str, &str, &str)] = &[
 fn the_energy_balance_holds_on_every_ladder_case() {
     for (name, capability, field) in RED {
         println!(
-            "left out of the walk: {name}, red: waits for {capability} (refused naming {field})"
+            "left out of the walk: {name}, red: waits for {capability} (held red by {field:?})"
         );
     }
     let scenes: Vec<(String, PathBuf, Vec<String>)> = CASES
@@ -22648,8 +22934,10 @@ fn every_ladder_case_holds() {
         failed.is_empty(),
         "ladder rows outside their tolerance: {failed:?}"
     );
+    // (rung AE.1) the third column is a refused field, an awaited output or a missed quantity
+    // (red_check's three outcomes), so the line names it as the row does, not as a refusal
     for (name, capability, field) in RED {
-        println!("red: {name} waits for {capability}: refused naming {field}");
+        println!("red: {name} waits for {capability}: held red by {field:?}");
     }
     assert!(
         red_faults.is_empty(),
@@ -22725,12 +23013,35 @@ fn is_red(name: &str) -> bool {
 /// in `field`.  Or (rung Q.7, Q.0's question 1 ruled (a)) `field` is an
 /// output the run does not write yet: the scene runs (exit 0) and the
 /// case's `read`, on that run, fails with "trajectory.npz has no {field}"
-/// ([`Out::array`]), whole.  A run that exits 0 and reads fails: the case runs,
-/// and leaves `RED` in the commit that turned it green.  Not moved: the
+/// ([`Out::array`]), whole.  Or (rung AE.1, the owner's ruling (a): a fix
+/// enters red as a capability does) the scene runs (exit 0), the case's
+/// `read` holds, and `field` names one of its derived quantities (a part of
+/// exactly one quantity's words) whose value is outside its tolerance: the
+/// rows are returned with what the run gave, and the miss printed.  A run
+/// that exits 0 and reads fails otherwise, its message holding "runs (exit
+/// 0)": the third column names none of its quantities (or several), or the
+/// one it names is within its tolerance, so the case reads its answer and
+/// leaves `RED` in the commit that turned it green.  Not moved: the
 /// motion refuses a field it does not know ([`moved`]), and a proposal is
 /// such a field; the rung that turns a case green holds it moved through
 /// its tier.
-fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Vec<Row>, String> {
+fn red_check(row: (&'static str, &str, &str)) -> Result<Vec<Row>, String> {
+    let name = row.0;
+    if !CASES.iter().any(|c| c.name() == name) {
+        return Err(format!("RED names {name}, which is no case of CASES"));
+    }
+    red_check_at(row, &folder(name).join("scene.json"), &flags(name))
+}
+
+/// [`red_check`] on the scene at `scene_path`, run with `flags` (rung
+/// AE.1): the case's own folder's for a `RED` row, or a scene written in a
+/// test, so `a_wrong_red_row_fails_by_name` reaches a refusal that names
+/// another field whether or not a ladder case is refused today.
+fn red_check_at(
+    (name, capability, field): (&'static str, &str, &str),
+    scene_path: &Path,
+    flags: &[String],
+) -> Result<Vec<Row>, String> {
     let Some(case) = CASES.iter().find(|c| c.name() == name) else {
         return Err(format!("RED names {name}, which is no case of CASES"));
     };
@@ -22748,8 +23059,7 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
              or several of them joined by \" and \""
         ));
     }
-    let scene_path = folder(name).join("scene.json");
-    let scene = read_json(&scene_path);
+    let scene = read_json(scene_path);
     let derived = case.derive(&scene, step_of(&scene));
     if derived.is_empty() {
         return Err(format!(
@@ -22771,16 +23081,17 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
     let out = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("ladders-red-{name}"));
     let o = Command::new(BIN)
         .arg("run")
-        .arg(&scene_path)
+        .arg(scene_path)
         .arg("--out")
         .arg(&out)
-        .args(flags(name))
+        .args(flags)
         .output()
         .expect("the binary runs");
     // (rung Q.7, Q.0's question 1 ruled (a)) a run that exits 0 is read back before its folder
     // goes: a third column that is an output the run lacks is held by the case's read failing
-    // naming it
-    let read_fails = (o.status.code() == Some(0)).then(|| output_awaited(*case, &scene_path, &out));
+    // naming it; (rung AE.1) a read that holds gives the values the third column's quantity is
+    // held out of its tolerance by
+    let read = (o.status.code() == Some(0)).then(|| red_read(*case, scene_path, &out));
     let _ = std::fs::remove_dir_all(&out);
     // The refusal starts with the scene's path, which holds `ladders`,
     // `scene` and the case's own name: the field is looked for in what
@@ -22817,16 +23128,17 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
     let awaited = format!("trajectory.npz has no {field}");
     // (rung W.3) or tendon.npz's: the crank-slider's pin reaction, `pin_force`
     let awaited_tendon = format!("tendon.npz has no {field}");
-    match (o.status.code(), read_fails) {
+    match (o.status.code(), read) {
         // the read's message is the array's missing, whole: `reaction` is not `reaction_force`
-        (Some(0), Some(Some(why))) if why == awaited || why == awaited_tendon => {
+        (Some(0), Some(Err(why))) if why == awaited || why == awaited_tendon => {
             println!("red run: {name}: exit 0, its read fails: {why}");
             Ok(red_table_rows(name, capability, derived))
         }
-        (Some(0), Some(Some(why))) => Err(format!(
+        (Some(0), Some(Err(why))) => Err(format!(
             "{name}: involve run exits 0 and its read fails, but not naming {awaited:?}: {why}"
         )),
-        (Some(0), _) => Err(format!(
+        (Some(0), Some(Ok(got))) => red_miss(name, capability, field, derived, &got),
+        (Some(0), None) => Err(format!(
             "{name} runs (exit 0): take it off RED in the commit that turned it green"
         )),
         (Some(65), _) if refusal_names(field) => {
@@ -22837,6 +23149,69 @@ fn red_check((name, capability, field): (&'static str, &str, &str)) -> Result<Ve
             "{name}: involve run exits {code:?}, not 65 naming {field:?}: {first}"
         )),
     }
+}
+
+/// A [`RED`] case that runs and reads (rung AE.1, the owner's ruling (a)):
+/// held when `field` is a part of exactly one derived quantity's words and
+/// that quantity's value is outside its tolerance (printed, with how far),
+/// the rows returned with what the run gave; else why not, every message
+/// holding "runs (exit 0)" (a case that reads its answer leaves `RED`).
+fn red_miss(
+    name: &'static str,
+    capability: &str,
+    field: &str,
+    derived: Vec<Expected>,
+    got: &[f64],
+) -> Result<Vec<Row>, String> {
+    if got.len() != derived.len() {
+        return Err(format!(
+            "{name} runs (exit 0) and reads {} values against {} quantities derived",
+            got.len(),
+            derived.len()
+        ));
+    }
+    let named: Vec<usize> = (0..derived.len())
+        .filter(|&k| derived[k].quantity.contains(field))
+        .collect();
+    let [k] = named[..] else {
+        return Err(format!(
+            "{name} runs (exit 0) and reads, and RED's {field:?} names {} of its quantities, not \
+             one: take it off RED in the commit that turned it green, or name the quantity it \
+             misses",
+            if named.is_empty() {
+                "none".to_string()
+            } else {
+                named.len().to_string()
+            }
+        ));
+    };
+    let (e, g) = (&derived[k], got[k]);
+    if (g - e.value).abs() <= e.tol {
+        return Err(format!(
+            "{name} runs (exit 0) and reads {:?} within its tolerance, {g:.10e} against \
+             {:.10e} +- {:.3e}: take it off RED in the commit that turned it green",
+            e.quantity, e.value, e.tol
+        ));
+    }
+    println!(
+        "red run: {name}: exit 0, its read holds, and {:?} misses: {g:.10e} against {:.10e} +- \
+         {:.3e} (off by {:.3e})",
+        e.quantity,
+        e.value,
+        e.tol,
+        g - e.value
+    );
+    Ok(derived
+        .into_iter()
+        .zip(got)
+        .map(|(e, g)| Row {
+            case: name,
+            quantity: format!("waits for {capability}: {}", e.quantity),
+            expected: e.value,
+            got: *g,
+            tol: e.tol,
+        })
+        .collect())
 }
 
 /// A [`RED`] case's derived quantities as the table's rows, got = NaN.
@@ -22855,14 +23230,15 @@ fn red_table_rows(name: &'static str, capability: &str, derived: Vec<Expected>) 
 
 /// A [`RED`] case whose scene runs (rung Q.7): its run in `out` read back
 /// and the case's `read` called on it, the panic it fails with if it fails
-/// (its message), `None` if it reads.  The panic is the expected outcome
-/// of an output row (the default hook prints it to stderr, which the
-/// table's `red run:` line follows); a case that reads is live.
-fn output_awaited(case: &dyn Case, scene: &Path, out: &Path) -> Option<String> {
-    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+/// (its message), or (rung AE.1) the values it reads.  The panic is the
+/// expected outcome of an output row (the default hook prints it to
+/// stderr, which the table's `red run:` line follows); the values are a
+/// missed answer's ([`red_miss`]), or a live case's.
+fn red_read(case: &dyn Case, scene: &Path, out: &Path) -> Result<Vec<f64>, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         case.read(&read_out(scene, out, 0.0))
-    }));
-    read.err().map(|e| {
+    }))
+    .map_err(|e| {
         e.downcast_ref::<String>()
             .cloned()
             .or_else(|| e.downcast_ref::<&str>().map(|x| (*x).to_string()))
@@ -23166,28 +23542,44 @@ fn the_belt_cases_derive_the_same_moved() {
 /// AC.2) the gimbal's `point`, which the reader reads now (its refusal
 /// names its kind), and the conical pendulum's kind, `ball`, which its
 /// refusal (at its joint's `damping`) did not name; and (rung AC.4) every
-/// row of the pendulum, which runs.
+/// row of the pendulum, which runs; and (rung AE.1, the owner's ruling (a))
+/// on a case that runs, reads and misses (`escapement_strike`), a third
+/// column naming a quantity within its tolerance, naming none and naming
+/// two, and on a live case one naming a quantity it reads; and the "not 65
+/// naming" branch reached through a scene written here, a case's with a
+/// field the format does not have, whose refusal names that field and not
+/// the row's (the row naming it holds, so the branch is not reached by
+/// another refusal).
 #[test]
 #[expect(
     clippy::too_many_lines,
-    reason = "one table of wrong rows, each with the comment that says why it is wrong (rung AC.1 added two, AC.2 one)"
+    reason = "one table of wrong rows, each with the comment that says why it is wrong (rung AC.1 added two, AC.2 one, AE.1 four and the written scene's pair)"
 )]
 fn a_wrong_red_row_fails_by_name() {
     // (rung AD.4) RED emptied: the rows that took RED's first case take the last case to leave
-    // it, bumper_settle, which runs, so each fails as a row of a case that runs, as the
-    // conical pendulum's do; a refusal that does not name a row's field is no longer reachable
-    // from a ladder case (none is refused), so `red_check`'s "not 65 naming" branch waits for
-    // the next case written red
+    // it, bumper_settle, which runs.  Rung AE.1: a RED case may run and miss (the owner's ruling
+    // (a)), so a row of a case that runs fails where its run exits 0 and its read holds, and the
+    // third column names none of its quantities (or names one the run meets): each such message
+    // holds "runs (exit 0)", which the rows of bumper_settle and of the other live cases below
+    // expect.  No ladder case is refused today (escapement_strike, on RED again, runs), so
+    // `red_check`'s "not 65 naming" branch is reached through the scene written at the end, which
+    // does not depend on RED, and stays reached when RED empties again
     let red = "bumper_settle";
     assert!(
         RED.iter().all(|(n, ..)| *n != red),
         "{red} is on RED: this test's rows take a case that runs"
     );
+    let (strike, strike_cap) = ("escapement_strike", "a strike on a driven follower");
+    assert!(
+        RED.iter().any(|(n, c, _)| *n == strike && *c == strike_cap),
+        "{strike} is not on RED waiting for {strike_cap}: this test's rows of a case that runs and \
+         misses take it"
+    );
     assert!(
         CAPABILITIES.iter().all(|c| !c.contains(" and ")),
         "no capability's words hold \" and \", RED's joiner: {CAPABILITIES:?}"
     );
-    let wrong: [((&'static str, &str, &str), &str); 24] = [
+    let wrong: [((&'static str, &str, &str), &str); 28] = [
         // (rung U.4) the coupling's cases left RED, so its first case was the closed loop's; (rung
         // W.3) the closed loop's left RED or wait for an output (RED's rows awaiting an output sit
         // with the joint reactions'), so it is the screw joint's, whose refusal names the kind:
@@ -23313,6 +23705,30 @@ fn a_wrong_red_row_fails_by_name() {
             ("no_such_case", "the coupling", "tendons.couplings"),
             "no case of CASES",
         ),
+        // (rung AE.1, the owner's ruling (a)) a case that runs, reads and misses: the third
+        // column names the quantity it misses, once.  `law_past` names its count of law_past
+        // events, which issue 0003's run meets (0: the miss is silent), so it is not what the
+        // case waits for; a column naming no quantity is not one, nor one naming two (`the wheel`
+        // is in both its quantities' words)
+        ((strike, strike_cap, "law_past"), "within its tolerance"),
+        (
+            (strike, strike_cap, "the wheel's turn at the start"),
+            "names none of its quantities",
+        ),
+        (
+            (strike, strike_cap, "the wheel"),
+            "names 2 of its quantities",
+        ),
+        // and a live case whose row names a quantity it reads: escapement_catch, the same wheel
+        // with its pallet down before the strike, meets its turn
+        (
+            (
+                "escapement_catch",
+                "a law between two coordinates",
+                "the wheel's turn at the end",
+            ),
+            "within its tolerance",
+        ),
     ];
     for (row, says) in wrong {
         let e = red_check(row)
@@ -23324,6 +23740,31 @@ fn a_wrong_red_row_fails_by_name() {
             "{row:?} fails, but not saying {says:?}: {e}"
         );
     }
+    // (rung AE.1) the "not 65 naming" branch: escapement_strike's scene with `tendons.gears`, a
+    // field the format does not have, written in a scratch folder, which the reader refuses at
+    // that field (exit 65).  A row naming another field fails by name; the row naming the field
+    // holds, so the branch is reached by that refusal and not by another
+    let mut gears = read_json(&folder(strike).join("scene.json"));
+    *path_mut(&mut gears, &["tendons", "gears"]) = Json::Array(Vec::new());
+    let p = write_scene(&gears, "red-gears");
+    let fl = flags(strike);
+    let other = red_check_at((strike, strike_cap, "tendons.couplings"), &p, &fl);
+    let named = red_check_at((strike, strike_cap, "tendons.gears"), &p, &fl);
+    let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    let e = other.err().unwrap_or_else(|| {
+        panic!("a refusal at tendons.gears holds a row naming tendons.couplings")
+    });
+    println!("the written scene, the row naming tendons.couplings: {e}");
+    assert!(
+        e.contains("exits Some(65), not 65 naming \"tendons.couplings\"")
+            && e.contains("tendons.gears"),
+        "the written scene's refusal fails the row naming another field, but not by name: {e}"
+    );
+    let rows = named.unwrap_or_else(|e| panic!("the row naming tendons.gears: {e}"));
+    println!(
+        "the written scene, the row naming tendons.gears: held, {} rows",
+        rows.len()
+    );
 }
 
 /// Rung AC.4 (the owner's ruling 2 of 2026-12-07): the conical

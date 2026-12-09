@@ -6,7 +6,8 @@
 //! The lists are read from `crates/involve/tests/ladders.rs`'s text, as
 //! `files.rs` reads `RED`: `RED`'s rows (the case, the capability it waits
 //! for, the field its refusal names), one a line, and `CAPABILITIES`, the
-//! eleven words of the goal's item 1.  The live cases are the folders under
+//! eleven words of the goal's item 1 and (rung AE.1, 1.21.0) a fix's, "a
+//! strike on a driven follower".  The live cases are the folders under
 //! `tests/ladders/` less `RED`'s (`every_ladder_case_holds` holds the folders
 //! and the harness's `CASES` equal, so the folders are the cases).
 //!

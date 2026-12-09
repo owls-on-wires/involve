@@ -3545,12 +3545,14 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
 /// `law_wedge`'s mu = 0 quantity; rung Z.4's `ratchet_clicks_tenth`, the
 /// clicks at a tenth of the output rate, `ratchet_clicks_mu`, the clicks
 /// with friction, and `law_wedge_lock`, the wedges left to themselves; rung
-/// Z.8's `escapement_catch`, a pallet letting its wheel go a tooth a lift),
-/// in the folders' order.
-const LAW_CASES: [&str; 10] = [
+/// Z.8's `escapement_catch`, a pallet letting its wheel go a tooth a lift;
+/// rung AE.1's `escapement_strike`, issue 0003's, its pallet still coming
+/// down at the strike), in the folders' order.
+const LAW_CASES: [&str; 11] = [
     "cam_lift",
     "cam_liftoff",
     "escapement_catch",
+    "escapement_strike",
     "law_wedge",
     "law_wedge_lock",
     "law_wedge_smooth",
@@ -3619,7 +3621,7 @@ fn a_law_raises_the_version_written() {
     let cases = law_cases();
     assert_eq!(
         cases, LAW_CASES,
-        "rung Z.1's five, Z.3's one, Z.4's three and Z.8's one"
+        "rung Z.1's five, Z.3's one, Z.4's three, Z.8's one and AE.1's one"
     );
     for name in &cases {
         let d = ladder_doc(name);
@@ -4371,7 +4373,12 @@ fn a_belt_raises_the_version_written() {
 ///
 /// Rung AD.4 (1.20.0): the step has the bumper's law and `bumper_settle`
 /// left `RED` and this list, which is empty: every ladder case is live.
-const RED_READ: [&str; 0] = [];
+///
+/// Rung AE.1 (1.21.0): `escapement_strike`, issue 0003's escapement, is on
+/// `RED` and runs (the owner's ruling (a): a fix's case red by its own
+/// number, the wheel's turn missed), so its scene reads and is walked; it
+/// leaves this list in the commit that takes it off `RED`.
+const RED_READ: [&str; 1] = ["escapement_strike"];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by

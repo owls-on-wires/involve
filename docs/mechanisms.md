@@ -29,8 +29,12 @@ and catching), a law between two coordinates (a cam's profile, a
 ratchet), joint reactions (the force a joint carries, and friction from
 it), the belt, a joint of more than one axis (a ball, a cylindrical
 joint, a universal or a part that is simply free, each run since
-1.19.0), and a force law (a magnet, an air damper and a bumper, each run
-since 1.20.0).
+1.19.0), a force law (a magnet, an air damper and a bumper, each run
+since 1.20.0), and a strike on a driven follower (a ratchet wheel
+reaching a tooth's face while the pawl or pallet its drive is still
+lowering is above the foot: the face must stop the wheel where it meets
+the follower; a fault found in 1.20.0, written down as a mechanism that
+waits until the fix holds it).
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
@@ -42,6 +46,13 @@ is an output Involve does not write yet. None does today: the two-link
 arm ran, its cords holding it level, while it waited for the force each
 hinge carries, which every run with a chain or a pin writes since 1.17.0
 (`reaction_force` in `docs/outputs.md`).
+
+A mechanism may also run today, and give the wrong answer: its row
+waits for the fix, and the test suite holds that the run misses by the
+number the row's case names, so the row turns to "runs" only with the
+fix. The escapement whose pallet is still coming down when the wheel
+strikes does: the wheel ends a half turn round where a quarter turn is
+the answer, its pallet passed through.
 
 ## The catalogue
 
@@ -98,6 +109,7 @@ against a damper onto a pad.
 | the same clicks counted with a tenth of the frames written: each found at the step, so none is missed between frames | none | `ratchet_clicks_tenth` | runs |
 | the same clicks with friction at the pawl's tip: the pawl slides up each back against it, drops off the face and lands, one click a tooth | none | `ratchet_clicks_mu` | runs |
 | an escapement-like catch: a pallet lifted off an escape wheel's tooth and let down again, letting the wound wheel go one tooth a lift | none | `escapement_catch` | runs |
+| the same escapement with its pallet let down slowly: the wheel strikes the next tooth's face while the pallet is still coming down, and stops there, one tooth a lift | a strike on a driven follower | `escapement_strike` | waits for a strike on a driven follower |
 | a wedge pushed under a pressed follower: the push it takes to lift the follower against the incline's friction, and to hold it as it comes back down | none | `law_wedge` | runs |
 | the same wedge without friction: the push it takes, the same forward and back | none | `law_wedge_smooth` | runs |
 | a wedge left to itself under a pressed follower: under the friction angle it holds, over it the follower drives it back | none | `law_wedge_lock` | runs |
