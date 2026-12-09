@@ -23150,10 +23150,9 @@ fn red_check_at(
         (Some(0), Some(Err(why))) => Err(format!(
             "{name}: involve run exits 0 and its read fails, but not naming {awaited:?}: {why}"
         )),
+        // (rung AE.2, AE.1's verify minor note 2) no arm for (Some(0), None): `read` is Some
+        // exactly when the run exits 0, so a run that exits 0 is one of the three arms above
         (Some(0), Some(Ok(got))) => red_miss(name, capability, field, derived, &got),
-        (Some(0), None) => Err(format!(
-            "{name} runs (exit 0): take it off RED in the commit that turned it green"
-        )),
         (Some(65), _) if refusal_names(field) => {
             println!("red run: {name}: exit 65: {first}");
             Ok(red_table_rows(name, capability, derived))
