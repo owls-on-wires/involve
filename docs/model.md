@@ -1711,6 +1711,10 @@ the wedge's push with friction), `tests/ladders/law_wedge_smooth/`,
 `tests/ladders/law_wedge_lock/`, `tests/ladders/ratchet_clicks_tenth/`,
 `tests/ladders/ratchet_clicks_mu/`, `tests/ladders/escapement_catch/` (a
 pallet lifted off its wheel's tooth letting it go one tooth a lift),
+`tests/ladders/escapement_strike/` (the limit above: a wheel driven onto
+a pallet still coming down, waiting on the ladders' red list until the
+step holds a strike on a driven follower, its turn at the end minus
+three periods),
 `every_ladder_case_holds`,
 `the_energy_balance_holds_on_every_ladder_case`,
 `a_law_is_refused_by_name`, `the_cam_and_the_ratchet_pass_with_their_laws_read`
