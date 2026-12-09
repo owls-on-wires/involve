@@ -814,11 +814,13 @@ export function cordMarks(p: Palette, colour: string, drawn: LineDrawn): { selec
 // their own body.  Before AE.5 each was drawn in its body's colour, so on
 // the body it read only where the body's lighting set the two apart: the
 // gimbal's cross over the olive Platform (the universal kind's #9a8a30)
-// in the dark theme stood 16.3 (CIEDE2000) off the Platform's brightest
-// face, below MIN_DELTA_E (goal-v1.19.0, AC.9's note 3).  The box's rule
-// (`boxShows`, the body lit at the middle of its range) passes that olive
-// at 22.9, which is why the mark is measured here at every light of the
-// range instead: a box crosses its body as one pixel's outline, a joint's
+// in the dark theme stood 16.3 (CIEDE2000; deltaE(olive, lit(olive,
+// litFactors()[2]))) off the Platform's brightest face, below MIN_DELTA_E
+// (goal-v1.19.0, AC.9's note 3).  The box's rule (`boxShows`, the body lit
+// at the middle of its range) passes that olive at 22.9 (deltaE(olive,
+// lit(olive, litFactors()[1]))), which is why the mark is measured here at
+// every light of the range instead (theme.test's AE.5 red holds both
+// sides of MIN_DELTA_E and prints the first): a box crosses its body as one pixel's outline, a joint's
 // mark sits on it.
 
 /** Whether `c`, a line drawn unlit over a body of `body`, stands
