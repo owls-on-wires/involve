@@ -31,7 +31,7 @@ import type { BodyInfo, CableInfo, NodeInfo, RunSummary, SpringInfo } from "./ap
 import type { Frame } from "./decode";
 import type { MeshData } from "./decode";
 import { TensionScale, cableLook, type CableLook, type RGB } from "./tension";
-import { LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, PALETTES, bodyColour, bodyMarks, cableColour, cordMarks, springColour, type CableColouring, type LineDrawn, type LineMark, type Palette } from "./theme";
+import { LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, PALETTES, bodyColour, bodyMarks, cableColour, cordMarks, jointMarkColours, springColour, type CableColouring, type LineDrawn, type LineMark, type Palette } from "./theme";
 import { EASE_MS, poseAt, type Ease, type Pose } from "./motion";
 import {
   CHORD_FRACTION,
@@ -2759,8 +2759,9 @@ export class Viewer {
     this.screwNow.forEach((at, k) => {
       if (!at) return;
       const s = this.screwInfo[k]!;
-      const base = this.screwColour(k);
-      const c = rgbOf(s.index === this.hovered ? springMarkColour(this.palette, base) : base);
+      // rung AE.5: chosen against its own body, as a joint's mark is
+      const m = this.ownLineMarks(s.index);
+      const c = rgbOf(s.index === this.hovered ? m.hovered : m.line);
       const n0 = pos.length;
       segs(at, pos);
       for (let j = n0; j < pos.length; j += 3) col.push(...c);
@@ -2778,11 +2779,11 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  /** A screw's pitch line's colour: its body's as drawn (its kind's or its
-   *  scene's: theme.ts bodyColour). */
+  /** A screw's pitch line's colour: chosen against its body's as drawn
+   *  (its kind's or its scene's: theme.ts bodyColour), as a joint's mark
+   *  is since rung AE.5 (`ownLineMarks`); before it, the body's colour. */
   private screwColour(k: number): string {
-    const b = this.bodies[this.screwInfo[k]?.index ?? -1];
-    return b ? bodyColour(b.info).colour! : this.palette.spring;
+    return this.ownLineMarks(this.screwInfo[k]?.index ?? -1).line;
   }
 
   /** The screw whose pitch line is nearest the pointer on screen, within
@@ -2903,8 +2904,8 @@ export class Viewer {
     this.jointNow.forEach((segs, k) => {
       if (!segs) return;
       const j = this.jointInfo[k]!;
-      const base = this.jointColour(k);
-      const c = rgbOf(j.body === this.hovered ? springMarkColour(this.palette, base) : base);
+      // rung AE.5: chosen against its own body (theme.ts jointMarkColours)
+      const c = rgbOf(j.body === this.hovered ? this.jointHoverColour(k) : this.jointColour(k));
       for (const [a, b] of segs) {
         pos.push(...a, ...b);
         col.push(...c, ...c);
@@ -2923,10 +2924,34 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  /** A joint's mark's colour: its body's as drawn (theme.ts bodyColour). */
+  /** A joint's mark's colours (rung AE.5): chosen against its body's
+   *  colour as drawn (theme.ts bodyColour, jointMarkColours), so the mark
+   *  shows on its own body in either theme, whatever its kind; before
+   *  AE.5 it was the body's colour itself (AC.9's note 3: the gimbal's
+   *  cross lost on the olive Platform in the dark theme). */
+  private jointMarks(k: number): { line: string; hovered: string } {
+    return this.ownLineMarks(this.jointInfo[k]?.body ?? -1);
+  }
+
+  /** A joint's mark's colour as drawn (`jointMarks`). */
   private jointColour(k: number): string {
-    const b = this.bodies[this.jointInfo[k]?.body ?? -1];
-    return b ? bodyColour(b.info).colour! : this.palette.spring;
+    return this.jointMarks(k).line;
+  }
+
+  /** A joint's mark's colour while its body is hovered (`jointMarks`). */
+  private jointHoverColour(k: number): string {
+    return this.jointMarks(k).hovered;
+  }
+
+  /** The colours of a line drawn over its own body `i` (a joint's mark, a
+   *  screw's pitch line; rung AE.5): theme.ts jointMarkColours on the
+   *  body's colour as drawn; the palette's spring colour for a body that
+   *  is not there. */
+  private ownLineMarks(i: number): { line: string; hovered: string } {
+    const b = this.bodies[i];
+    if (!b) return { line: this.palette.spring, hovered: springMarkColour(this.palette) };
+    const m = jointMarkColours(this.palette, bodyColour(b.info).colour!);
+    return { line: m.line.colour, hovered: m.hovered.colour };
   }
 
   /** The joint whose mark is nearest the pointer on screen, within the

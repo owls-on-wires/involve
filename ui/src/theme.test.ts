@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { BOX_MIN_CONTRAST, LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, MIN_DELTA_E, PALETTES, SPREAD_LEVELS, bodyColour, bodyMarks, boxColour, boxMark, boxShows, cableColour, closestPair, colourSpread, colourWords, contrast, cordMarks, deltaE, deltaE2000, FALLBACK_HUES, fallbackCandidates, fallbackMargin, fallbackMark, lineMarkColour, lineMarkHolds, lineMarkShows, lineMarkStandsOff, lit, litFactors, markHoldsEdgesLit, rgbToLab, seenOver, springColour, tensionColours, withEmissive } from "./theme";
+import { BOX_MIN_CONTRAST, jointMarkColours, onBodyShows, LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, MIN_DELTA_E, PALETTES, SPREAD_LEVELS, bodyColour, bodyMarks, boxColour, boxMark, boxShows, cableColour, closestPair, colourSpread, colourWords, contrast, cordMarks, deltaE, deltaE2000, FALLBACK_HUES, fallbackCandidates, fallbackMargin, fallbackMark, lineMarkColour, lineMarkHolds, lineMarkShows, lineMarkStandsOff, lit, litFactors, markHoldsEdgesLit, rgbToLab, seenOver, springColour, tensionColours, withEmissive } from "./theme";
 import { hexToRgb } from "./tension";
 import { LOAD_RAMP, SLACK_COLOUR, STORED_COLOUR } from "./tension";
 
@@ -339,5 +339,59 @@ describe("the README's words on the marks' grid", () => {
     expect(cordMarks(l, "#6d92b6", "tube").selection).toEqual({ colour: FALLBACK_HUES[0], opacity: 1, chosen: "fallback" });
     expect(PALETTES.dark.ink).toBe("#ffffff");
     expect(l.ink).toBe("#000000");
+  });
+});
+
+// ---- a joint's mark over its own body (rung AE.5, AC.9's note 3) ------------------
+
+/** Every body colour the server's palette gives (crates/viewer/src/app.rs's
+ *  KIND_COLOURS, every row: the five protocol 1 lists, the screw and the
+ *  joints of more than one coordinate), read, not typed. */
+function allKindColours(): Map<string, string> {
+  const src = fs.readFileSync(path.join(__dirname, "..", "..", "crates", "viewer", "src", "app.rs"), "utf8");
+  const table = /pub const KIND_COLOURS: \[\(&str, &str\); (\d+)\] = \[([\s\S]*?)\];/.exec(src);
+  expect(table, "KIND_COLOURS in app.rs").not.toBeNull();
+  const rows = [...table![2]!.matchAll(/\(\s*("([a-z_]+)"|[A-Z_]+)\s*,\s*"(#[0-9a-f]{6})"\s*\)/g)].map((m) => [m[2] ?? m[1]!, m[3]!] as const);
+  expect(rows.length, "every row of the table read").toBe(Number(table![1]));
+  return new Map(rows);
+}
+
+describe("a joint's mark over its own body (rung AE.5: chosen against the body's colour, every joint kind alike)", () => {
+  const kinds = allKindColours();
+  const spread = colourSpread();
+  /** The least CIEDE2000 between a line and its body lit at each light. */
+  const leastOff = (line: string, body: string): number => Math.min(...litFactors().map((f) => deltaE(line, lit(body, f))));
+  for (const name of ["dark", "light"] as const) {
+    const p = PALETTES[name];
+    it(`${name}: the mark stands ${MIN_DELTA_E} off its body at every light and ${BOX_MIN_CONTRAST} off the background, on every kind's colour (the universal's olive among them), hovered too`, () => {
+      for (const [kind, body] of kinds) {
+        const { line, hovered } = jointMarkColours(p, body);
+        console.log(`${name} ${kind} ${body}: drawn ${line.colour} (${line.chosen}) least ΔE ${leastOff(line.colour, body).toFixed(1)} (its body's colour ${leastOff(body, body).toFixed(1)}), contrast ${contrast(line.colour, p.background).toFixed(2)}; hovered ${hovered.colour} (${hovered.chosen}) ${leastOff(hovered.colour, body).toFixed(1)}, ${deltaE(hovered.colour, line.colour).toFixed(1)} off the line`);
+        expect(leastOff(line.colour, body), `${kind}'s mark off its body`).toBeGreaterThanOrEqual(MIN_DELTA_E);
+        expect(contrast(line.colour, p.background), `${kind}'s mark off the background`).toBeGreaterThanOrEqual(BOX_MIN_CONTRAST);
+        expect(onBodyShows(p, hovered.colour, body, [line.colour]), `${kind}'s hovered mark`).toBe(true);
+      }
+    });
+    it(`${name}: over every colour of the ${SPREAD_LEVELS}-level spread the mark and its hover hold the floor (a fallback one of the candidates)`, () => {
+      const lost: string[] = [];
+      const taken: Record<string, number> = {};
+      for (const body of spread) {
+        const { line, hovered } = jointMarkColours(p, body);
+        for (const [what, m, apart] of [["line", line, []], ["hovered", hovered, [line.colour]]] as const) {
+          if (m.chosen === "fallback") taken[`${what} ${m.colour}`] = (taken[`${what} ${m.colour}`] ?? 0) + 1;
+          if (!onBodyShows(p, m.colour, body, apart)) lost.push(`${what} ${m.colour} (${m.chosen}) on ${body}`);
+        }
+      }
+      console.log(`${name}: of ${spread.length} body colours, the joint mark's fallbacks ${JSON.stringify(taken)}`);
+      expect(lost).toEqual([]);
+    });
+  }
+  it("the red AE.5 began from: the gimbal's cross in its body's own colour, the universal's olive, loses its brightest face in the dark theme", () => {
+    const olive = kinds.get("universal")!;
+    expect(leastOff(olive, olive)).toBeLessThan(MIN_DELTA_E);
+    // the box's measure, the body at the middle light, passes it: why the
+    // mark is measured at every light
+    expect(deltaE(olive, lit(olive, litFactors()[1]!))).toBeGreaterThanOrEqual(MIN_DELTA_E);
+    expect(jointMarkColours(PALETTES.dark, olive).line.colour).not.toBe(olive);
   });
 });

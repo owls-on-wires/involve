@@ -805,3 +805,60 @@ export function cordMarks(p: Palette, colour: string, drawn: LineDrawn): { selec
     eventDot: lineMarkOn(p, p.eventMark, colour, drawn, 1),
   };
 }
+
+// ---- a line drawn over its own body (rung AE.5, 1.21.0) ---------------------------
+//
+// A joint's mark (coords.ts jointMark: a ball's socket, a universal's cross,
+// a cylindrical's rail and ring) and a screw's pitch line are drawn over
+// everything, at the joint's point, where what lies behind them is mostly
+// their own body.  Before AE.5 each was drawn in its body's colour, so on
+// the body it read only where the body's lighting set the two apart: the
+// gimbal's cross over the olive Platform (the universal kind's #9a8a30)
+// in the dark theme stood 16.3 (CIEDE2000) off the Platform's brightest
+// face, below MIN_DELTA_E (goal-v1.19.0, AC.9's note 3).  The box's rule
+// (`boxShows`, the body lit at the middle of its range) passes that olive
+// at 22.9, which is why the mark is measured here at every light of the
+// range instead: a box crosses its body as one pixel's outline, a joint's
+// mark sits on it.
+
+/** Whether `c`, a line drawn unlit over a body of `body`, stands
+ *  MIN_DELTA_E (CIEDE2000) off the body lit at every light of its range
+ *  (`litFactors`) and off each of `apart`, and BOX_MIN_CONTRAST (WCAG)
+ *  off the background (the mark's parent half and its ends lie beyond the
+ *  body). */
+export function onBodyShows(p: Palette, c: string, body: string, apart: readonly string[] = []): boolean {
+  if (contrast(c, p.background) < BOX_MIN_CONTRAST) return false;
+  return [...litFactors().map((f) => lit(body, f)), ...apart.map(hexToRgb)].every((u) => deltaE(c, u) >= MIN_DELTA_E);
+}
+
+/** A line's colour over its own body of `body`, starting from `start`
+ *  (the body's colour by default, so the line keeps its body's hue): the
+ *  least multiple of MARK_STEP toward white or black that shows
+ *  (`onBodyShows`), the body's colour itself where it already does; and
+ *  where no step does, the first of the fallback's candidates that stands
+ *  MIN_DELTA_E off the body at every light (and `apart`) and
+ *  BOX_MIN_CONTRAST off the background (`fallbackMark`).  The search the
+ *  box's colour is chosen by (`boxMark`), on the stricter measure. */
+export function onBodyMark(p: Palette, body: string, start: string = body, apart: readonly string[] = []): ChosenMark {
+  for (let k = 0; k * MARK_STEP <= 1 + 1e-9; k++) {
+    for (const to of ["#ffffff", "#000000"]) {
+      const c = mixHex(start, to, k * MARK_STEP);
+      if (onBodyShows(p, c, body, apart)) return { colour: c, chosen: k === 0 ? "palette" : "step" };
+    }
+  }
+  const seen = [...litFactors().map((f) => lit(body, f)), ...apart.map(hexToRgb)];
+  return { colour: fallbackMark(p, start, seen), chosen: "fallback" };
+}
+
+/** A joint's mark's colours over its body of `body` (rung AE.5), for every
+ *  joint kind alike and for a screw's pitch line (the screw's rule: drawn
+ *  in its body's colour, the hovered one in its line's mark colour, the
+ *  chosen one sleeved by `cordMarks` as a hairline): `line` the mark as
+ *  drawn (`onBodyMark`), `hovered` the mark while its body is hovered,
+ *  started from the line's mark colour (`lineMarkColour`, a hovered
+ *  spring's search) and held off the body and off `line` alike, so hovering
+ *  never brings the mark back onto its body. */
+export function jointMarkColours(p: Palette, body: string): { line: ChosenMark; hovered: ChosenMark } {
+  const line = onBodyMark(p, body);
+  return { line, hovered: onBodyMark(p, body, lineMarkColour(line.colour, p), [line.colour]) };
+}

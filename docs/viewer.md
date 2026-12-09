@@ -671,8 +671,8 @@ in the body's own frame, so it turns with the body and travels with it
 at every frame, with a spoke from the axis to the helix that is seen to
 turn (the thread of a nut running along a fixed screw maps onto its own
 line). The helix is drawn 10 % of the scene's size long, never fewer than
-4 turns nor more than 100, at the screw's own pitch, in its body's
-colour, over the bodies. A screw is its body's joint, not a part of its
+4 turns nor more than 100, at the screw's own pitch, over the bodies,
+in a colour chosen against its body's, as a joint's mark is (below). A screw is its body's joint, not a part of its
 own: its body's row in Components carries it (its title names the
 pitch, hand and thread radius), its box shows and hides the pitch line
 with the body, and a click on the line chooses the body. The pointer on
@@ -711,9 +711,9 @@ draws the rest without them.
 
 A joint of more than one coordinate (1.19.0: a ball socket, a shaft that
 turns and slides, a gimbal) is drawn at its point as lines over the
-bodies, in its body's colour, each half carried by the part that holds
-it: a ball (`kind` `ball`) as its socket, three circles about its point
-that turn with its parent, with a spoke from the point toward the body's
+bodies, each half carried by the part that holds it: a ball (`kind`
+`ball`) as its socket, three circles about its point that turn with its
+parent, with a spoke from the point toward the body's
 centre of mass that turns with the body; a universal as its cross, an
 arm along `axis_a` through its point that turns with its parent and an
 arm along `axis_b` that turns with the body; a cylindrical joint as the
@@ -721,7 +721,12 @@ slide's rail along its axis through the body's position, with its
 parent, and the hinge's ring about the axis with a spoke, which travels
 along the rail and turns about it with the body. The mark's radius is
 3 % of the scene's size (a joint has no size in the scene), the rail
-2.5 times that each way. A free body (`kind` `free` in a tendon scene: a
+2.5 times that each way. Its colour is chosen against its body's, in
+each theme and for every kind alike (1.21.0): the body's colour stepped
+toward white or black until the mark stands apart from the body however
+the body is lit, and from the background (on the dark theme a lighter
+shade of the body's colour, on the light one nearly black), and further
+again while the body is hovered. A free body (`kind` `free` in a tendon scene: a
 dropped part, a load swinging on two cords) is drawn as itself, with no
 joint mark. A joint is its body's: its body's row in Components carries
 it (its title says what the joint is and how it is drawn), its box shows
