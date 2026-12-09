@@ -15,8 +15,12 @@
 // (rope.ts), which takes each frame's turns as well as its points: for such
 // a run (`turnsFor`, the cords' names) each chunk's /api/turns is fetched
 // beside its frames and the two arrive together, so a frame is never shown
-// without them.  A turns request that fails leaves its frames drawn through
-// their points (the message kept in `turnsError`), never unshown.  The
+// without them.  A turns request the server refuses (a 4xx, a 500) leaves
+// its frames drawn through their points (the message kept in
+// `turnsError`), never unshown; one that fails for a reason the server may
+// get over (no answer, a 503) fails its chunk, asked again with its frames
+// (rung AE.3: before it, such a chunk was counted loaded without its turns
+// and joints for good, issue 0005's F-2 nulls).  The
 // same request carries the run's joints (`&joints=1`, rung N.6: each
 // moving body's drive and each stop's force, what the read-out and the
 // plot show); their names come once, in `jointsMeta`.  A server that
@@ -672,7 +676,13 @@ export class FrameStore {
       const turns = names
         ? this.turnsAndJoints(start, count, names)
             .catch((e: unknown) => {
-              if (this.abort.signal.aborted) throw e;
+              // a failure the server may get over (a 503: `involve serve`
+              // past its response time) fails the chunk, asked again as
+              // its frames are, as every other side request's does (rung
+              // AE.3, issue 0005: kept here as a refusal, the chunk was
+              // counted loaded without its turns and joints, `complete`
+              // was true and F-2's stop force was null over it for good)
+              if (this.abort.signal.aborted || retryable(failureStatus(e))) throw e;
               this.turnsError = `turns ${start}..${start + count - 1}: ${e instanceof Error ? e.message : String(e)}`;
               console.warn(this.turnsError); // drawn through its points: data, not a bug
               return null;

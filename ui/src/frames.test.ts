@@ -12,6 +12,10 @@ import { ApiError } from "./api";
 
 const asked: string[] = [];
 let refuse: (url: string) => boolean = () => false;
+/** A request the stand-in server answers 503 (busy: `involve serve` past
+ *  its response time), each such URL once (rung AE.3). */
+let busy: (url: string) => boolean = () => false;
+const busyOnce = new Set<string>();
 
 /** The turns answer the stand-in server gives for `count` frames: one cord
  *  with no wraps, a driven slide, and two springs where asked. */
@@ -47,6 +51,10 @@ vi.mock("./api", async (orig) => ({
   ...(await orig<typeof import("./api")>()),
   getJson: (url: string): Promise<unknown> => {
     asked.push(url);
+    if (busy(url) && !busyOnce.has(url)) {
+      busyOnce.add(url);
+      return Promise.reject(new ApiError(503, "503 Service Unavailable"));
+    }
     return refuse(url) ? Promise.reject(new ApiError(422, "422 refused")) : Promise.resolve(answer(url));
   },
   // the chunk's bytes stand for its first frame and its count
@@ -63,6 +71,7 @@ vi.mock("./decode", () => ({
 }));
 
 const { FrameStore } = await import("./frames");
+const { RETRY_FIRST_MS } = await import("./retry");
 
 /** A store of `total` frames in chunks of `chunk`, with a cord and springs,
  *  run until every chunk is in. */
@@ -76,6 +85,8 @@ afterEach(() => {
   asked.length = 0;
   reactionBodies = [];
   refuse = () => false;
+  busy = () => false;
+  busyOnce.clear();
   vi.spyOn(console, "warn").mockRestore();
 });
 
@@ -190,5 +201,50 @@ describe("FrameStore's joint reactions (AA.7)", () => {
     reactionBodies = ["Frame"];
     await load(6, 3);
     expect(reactionAsks()).toHaveLength(0);
+  });
+});
+
+// Rung AE.3 (issue 0005, CI run 48186832515's F-2): a chunk's /api/turns
+// that failed for a reason the server may get over (a 503: `involve serve`
+// past its response time) fails the chunk, which is asked again as its
+// frames are (retry.ts), so its frames come in with their turns and their
+// joints and `complete` is false until they do.  Before AE.3 the failure
+// was kept in `turnsError` and the chunk counted loaded without them: the
+// plot's stop force was null over that chunk for good (AE.0 derive,
+// section 7: nulls 491..981 on mk2).  A refusal (a 422 of the turns
+// themselves) is kept and not asked again, as before.
+describe("FrameStore's turns asked again after a busy server (AE.3)", () => {
+  const CHUNK = 3;
+  const TOTAL = 2 * CHUNK;
+  const turnsAsks = (start: number): string[] => asked.filter((u) => u.includes("/turns") && u.includes(`start=${start}&`));
+
+  it("a chunk whose turns answer 503 once is asked again: its frames carry their joints, complete only then", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    busy = (u) => u.includes(`start=${CHUNK}&`) && u.includes("joints=1");
+    const st = new FrameStore("r", TOTAL, CHUNK, 0, ["rope"], true);
+    // the busy answer is in, its retry not yet asked (RETRY_FIRST_MS away)
+    await vi.waitFor(() => expect(busyOnce.size).toBe(1));
+    await vi.waitFor(() => expect(st.retrying).toBe(1));
+    expect(st.complete).toBe(false);
+    for (let i = CHUNK; i < TOTAL; i++) expect(st.frames[i], `frame ${i} before its turns`).toBeUndefined();
+    await vi.waitFor(() => expect(st.complete).toBe(true), { timeout: 4 * RETRY_FIRST_MS });
+    for (let i = 0; i < TOTAL; i++) {
+      expect(st.frames[i]?.turns, `frame ${i}`).toBeDefined();
+      expect(st.frames[i]?.joints?.drive[0], `frame ${i}`).toBe(1 + (i % CHUNK));
+    }
+    expect(turnsAsks(CHUNK).length).toBe(2);
+    expect([st.turnsError, st.jointsError, st.springsError, st.error]).toEqual([null, null, null, null]);
+  });
+
+  it("a 422 of the turns themselves is still kept in turnsError and not asked again", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    refuse = () => true;
+    const st = await load(TOTAL, CHUNK);
+    expect(st.turnsError).toMatch(/422/);
+    expect(st.retrying).toBe(0);
+    const n = asked.length;
+    await new Promise((r) => setTimeout(r, 2 * RETRY_FIRST_MS));
+    expect(asked.length).toBe(n);
+    expect(st.frames[0]?.turns).toBeUndefined();
   });
 });
