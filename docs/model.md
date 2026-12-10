@@ -882,7 +882,10 @@ term `T^2 / (2 EA)`, a share `T / (2 EA)` of it. A span that leans
 along the axis (its take-off `d` along the axis from the far end, over
 its length `l`, as a pitch walks it) adds the lean's share,
 `M = xs (T + T^2 / (2 EA)) + T (pitch / (2 pi)) d / l`. The rigid
-cord's `M / radius` is the limit as `EA` grows.
+cord's `M / radius` is the limit as `EA` grows. A drum drawn for a lever
+`R` at a pitch has `radius = sqrt(R^2 - (pitch / (2 pi))^2)`, so
+`xs = R`; with its load hung plumb under the take-off where it holds
+(`d = 0` there), its holding tension is the flat drum's at `R`.
 
 What comes off: wound past the anchor (the wound length below minus
 `solver.tangent_tol` (1e-13) m) or a neighbour on or inside the circle
@@ -1096,7 +1099,8 @@ a rising load, at its tensioner's grip); `t_1_capstan_120_0_1` (full tier),
 `an_end_passing_its_node_beside_it_runs_out`,
 `a_damped_cord_relaxing_over_a_node_runs`; a drum's static tension:
 `every_ladder_case_holds` on `tests/ladders/winch_stall` (a motor's
-stall on a drum wound at a pitch, its span leaning).
+stall on a drum wound at a pitch, drawn for its lever and hung plumb at
+the stall, its span leaning on the lift).
 
 ## Friction at a joint
 
