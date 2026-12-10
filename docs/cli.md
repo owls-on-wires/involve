@@ -119,6 +119,11 @@ where the outputs go:
 the run:
   --duration S      run for S seconds instead of the scene's
                     scenario.duration (0 < S <= 3600).  Default: the scene's.
+                    The override is recorded: the scene an .isim holds is
+                    the scene as run, S written into its scenario.duration
+                    (every other field kept), so involve run of that .isim
+                    writes the same four files.  The caps and --jobs
+                    describe the host and are not recorded.
   --no-check        skip the start checks (and the design check).  Default:
                     they run; a scene they refuse does not start.  For a
                     scene whose geometry is known to be off its meshes on
