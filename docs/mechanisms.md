@@ -38,7 +38,7 @@ waited until the fix held it, run since 1.21.0). Four more are fixes
 of 1.21.1's, each a fault found in 1.21.0 and written down the same
 way: a belt slipping on a turning pulley (the belt's own motion, not
 the pulley's, moving it along its spans, so a belt held still keeps its
-grip), friction on a given coordinate (a joint turned by an angle table
+grip; run since 1.21.1), friction on a given coordinate (a joint turned by an angle table
 or a velocity drive: its friction in the drive's torque, in the joint's
 row and in the energy; run since 1.21.1), a lossy mesh's catch (a gear
 taking up its backlash: the mesh's loss its slip's work, not the
@@ -62,17 +62,16 @@ number the row's case names, so the row turns to "runs" only with the
 fix. The escapement whose pallet is still coming down when the wheel
 strikes waited so, its wheel ending a half turn round where a quarter
 turn is the answer, its pallet passed through, until 1.21.0's step held
-the strike. So did two of 1.21.1's, each from an issue found in
+the strike. So did three of 1.21.1's, each from an issue found in
 1.21.0: the hinge turned against its drag, whose drive's torque left
-the drag out, and the gear taking up its backlash, whose mesh booked
-the catch's energy where its slip's work is the answer; each runs
-since 1.21.1's fix. The rows below that wait for one of 1.21.1's fixes
-wait so: the belt held still while its motor's pulley slips under it,
-whose grip decays where it should hold; and the four-bar with friction
-at its rocker, whose first step is singular, and which stops at the
-rocker's first reversal (its case's run ends just before it). Each
-case's own numbers, the answer and what the run gives, are in its
-test.
+the drag out; the gear taking up its backlash, whose mesh booked the
+catch's energy where its slip's work is the answer; and the belt held
+still while its motor's pulley slips under it, whose grip decayed where
+it should hold. Each runs since 1.21.1's fix. The row below that waits
+for one of 1.21.1's fixes waits so: the four-bar with friction at its
+rocker, whose first step is singular, and which stops at the rocker's
+first reversal (its case's run ends just before it). Each case's own
+numbers, the answer and what the run gives, are in its test.
 
 ## The catalogue
 
@@ -139,7 +138,7 @@ against a damper onto a pad.
 | a belt over two pulleys: how much slower the large one turns | none | `belt_ratio` | runs |
 | the torque at which a belt slips on its pulley | none | `belt_slip` | runs |
 | a belt whose slack side a loaded idler holds: the torque at which it slips, set by the idler's pull | none | `belt_tensioner` | runs |
-| a belt held still by a pulley fixed to the frame while a motor's pulley slips under it: the grip it keeps | a belt slipping on a turning pulley | `belt_hold_slip` | waits for a belt slipping on a turning pulley |
+| a belt held still by a pulley fixed to the frame while a motor's pulley slips under it: the grip it keeps | none | `belt_hold_slip` | runs |
 | a two-link arm held level: the force each of its hinges carries | none | `chain_reactions` | runs |
 | a hinge whose friction grows with the load on its pin: the torque it takes to start it turning | none | `pin_friction` | runs |
 | a pendulum hung on a pin of a fixed mount, slowed by the friction on its pin: how much its swing shrinks each period | none | `chain_pendulum` | runs |
