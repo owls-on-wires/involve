@@ -20451,9 +20451,14 @@ impl Case for BeltHoldSlip {
 }
 
 // issue 0009's exhibit (`issue-0009-minimal.iscene`), unpacked, its duration cut from 7 s to 0.5 s
-// (before the rocker's first reversal, where 1.21.0 stops, exit 1: red_check's third outcome
-// needs a run that exits 0) and nothing else.  Rung AF.1 (1.21.1), on RED until the drag's row is
-// held in the loop (the batch's item 5, the owner's ruling Q4: the hold first).
+// and nothing else.  Rung AF.1 (1.21.1) cut it to end before the rocker's first reversal, where
+// 1.21.0 stops (exit 1), because red_check's third outcome needs a run that exits 0; rung AF.6
+// held the drag's row in the loop (the batch's item 5, the owner's ruling Q4: the hold first) and
+// took the case off RED.  The cut stays, now for what the case reads: the drag's slip at one sign
+// of the rocker's rate, whose closed form is the derive's.  The reversal is held elsewhere:
+// `a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal` runs this scene to
+// 0.6 s, past it, and AF.6's record ran the exhibit's 7 s whole (rung AF.7: AF.6's verifier's
+// minor note 8).
 /// A four-bar on a velocity drive with a drag at its rocker (rung AF.1,
 /// issue 0009; AF.0-derive's section 5): [`FourBar`]'s linkage
 /// ([`FourBarSet`]: crank a, coupler b, rocker c, ground d from the scene,
@@ -20481,7 +20486,7 @@ impl Case for BeltHoldSlip {
 /// is singular, the step takes the least-norm direction and writes
 /// `loop_singular` (sigma 0.305 against 0.0023, `least_norm=True`) at
 /// 0.0001 s; through the rocker's reversal the run stops (exit 1, at 0.5054
-/// s on the exhibit's 7 s, which is why the case's run ends at 0.5 s).
+/// s on the exhibit's 7 s, which is why the case's run was cut to 0.5 s).
 /// Rung AF.6 holds it: a friction row whose rate the loop's rows fix takes
 /// the slip at that rate's sign (`system`'s friction rows), no stick, and
 /// the case left `RED` (the exhibit's 7 s run whole, 0 least-norm
