@@ -15,10 +15,10 @@
 //! joint, a universal or the tendon mode's free body
 //! ([`BALL_SCENE_VERSION`], rung AC.2) and 16 for one with a force law, a
 //! magnet, a damper or a bumper ([`FORCE_SCENE_VERSION`], rung AD.2), byte
-//! for byte as the
-//! Python writer does (the Python engine's `involve/scene.py`, `Scene.save`); STL
-//! meshes as the Python engine loads them; guides as data.  Rung R.1 of
-//! phase R's specification (CHANGELOG.md).
+//! for byte as the Python writer does (the Python engine's
+//! `involve/scene.py`, `Scene.save`); STL meshes as the Python engine loads
+//! them; guides as data.  Rung R.1 of phase R's specification
+//! (CHANGELOG.md).
 //!
 //! - [`json`]: JSON as Python's `json` module reads and writes it (ints and
 //!   floats apart, key order kept, `repr` float text, NaN and Infinity).
