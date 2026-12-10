@@ -3,7 +3,8 @@
 //! attached or opened from a file manager without the folder it was built
 //! in.
 //!
-//! Both are zip files, every member deflated, in this order:
+//! Both are zip files, every member deflated (but, in the `.isim` a run
+//! writes, its two `.npz` files: "Stored members" below), in this order:
 //!
 //! | member | in | what |
 //! |---|---|---|
@@ -26,6 +27,20 @@
 //! Unix permissions (0644) and system, deflate at a fixed level through
 //! `miniz_oxide`, no extra fields and no comment.  Packing twice gives the
 //! same sha256.
+//!
+//! **Stored members** (rung AG.2, the owner's delegate's ruling of
+//! 2026-12-10 on AG.0's measurement, which put the pack at 19.9 % of
+//! r4's stroke): in the `.isim` `involve run` writes ([`write_run`]),
+//! `trajectory.npz` and `tendon.npz` are zips of deflated arrays already,
+//! so deflating them again spent the run's instructions on bytes that do
+//! not shrink; they are stored (`CompressionMethod::Stored`), as `zip -n
+//! .zip` or `jar -0` store what is compressed.  `involve pack` ([`write`],
+//! [`pack`]) still deflates every member: the format's own test
+//! (`crates/container/tests/format.rs`) holds that layout, and moving it
+//! is a later rung's.  A stored member is the same bytes in and out, so
+//! `involve unpack` gives the run's files byte for byte either way, and a
+//! reader reads both layouts (the method is the member's own); a file's
+//! bytes still depend only on its members and which writer wrote it.
 //!
 //! **Reading** never extracts to disk: the members are read through the zip
 //! reader into memory when they are asked for (a mesh decoded from its
@@ -71,6 +86,9 @@ pub const REFUSAL_FILES: [&str; 2] = ["events.csv", "summary.md"];
 /// The deflate level every member is written at (`miniz_oxide`'s default;
 /// fixed here so a later default cannot change a packed file's bytes).
 pub const DEFLATE_LEVEL: i64 = 6;
+/// The suffix of the members [`write_run`] stores, not deflated (rung
+/// AG.2, the module docs' "Stored members"): a run's `.npz` files.
+pub const STORED_SUFFIX: &str = ".npz";
 
 /// Which of the two formats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -691,6 +709,12 @@ impl Members for Container {
 ///
 /// The zip writer fails (it writes to memory: a member over zip's limits).
 pub fn to_bytes(members: &[(String, Vec<u8>)]) -> Result<Vec<u8>, ContainerError> {
+    zip_bytes(members, false)
+}
+
+/// The zip bytes of `members`, the [`STORED_SUFFIX`] members stored when
+/// `store` (the `.isim` a run writes), every member deflated otherwise.
+fn zip_bytes(members: &[(String, Vec<u8>)], store: bool) -> Result<Vec<u8>, ContainerError> {
     let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let opts = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)
@@ -699,10 +723,19 @@ pub fn to_bytes(members: &[(String, Vec<u8>)]) -> Result<Vec<u8>, ContainerError
         .system(zip::System::Unix)
         .unix_permissions(0o644)
         .large_file(false);
+    // the npz members stored (rung AG.2): compressed already
+    let stored = opts
+        .compression_method(zip::CompressionMethod::Stored)
+        .compression_level(None);
     let err = |e: &dyn std::fmt::Display| ContainerError::data(format!("writing a container: {e}"));
     for (name, bytes) in members {
         check_member_name(name).map_err(|e| err(&e))?;
-        zw.start_file(name.as_str(), opts).map_err(|e| err(&e))?;
+        let o = if store && name.ends_with(STORED_SUFFIX) {
+            stored
+        } else {
+            opts
+        };
+        zw.start_file(name.as_str(), o).map_err(|e| err(&e))?;
         zw.write_all(bytes).map_err(|e| err(&e))?;
     }
     Ok(zw.finish().map_err(|e| err(&e))?.into_inner())
@@ -717,11 +750,25 @@ pub fn to_bytes(members: &[(String, Vec<u8>)]) -> Result<Vec<u8>, ContainerError
 ///
 /// The bytes cannot be made, or the file cannot be written or renamed (the path named).
 pub fn write(path: &Path, members: &[(String, Vec<u8>)]) -> Result<(), ContainerError> {
-    let bytes = to_bytes(members)?;
+    write_bytes(path, &to_bytes(members)?)
+}
+
+/// [`write`] for the `.isim` `involve run` writes (rung AG.2): the same,
+/// but its `.npz` members stored (the module docs' "Stored members").
+///
+/// # Errors
+///
+/// As [`write`].
+pub fn write_run(path: &Path, members: &[(String, Vec<u8>)]) -> Result<(), ContainerError> {
+    write_bytes(path, &zip_bytes(members, true)?)
+}
+
+/// `bytes` to `path` whole or not at all ([`write`]).
+fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), ContainerError> {
     if path.file_name().is_none() {
         return fail(format!("{}: not a file name", path.display()));
     }
-    involve_atomic::write_file(path, &bytes).map_err(|e| ContainerError::io(e.to_string()))
+    involve_atomic::write_file(path, bytes).map_err(|e| ContainerError::io(e.to_string()))
 }
 
 /// The members of an `.isim`: its manifest, the scene's members
@@ -1004,11 +1051,29 @@ pub struct Packed {
 ///
 /// The scene does not load, an output is missing, or `OUT` cannot be written; the message names the
 /// file.
+pub fn pack(src: &Path, out: &Path, name: Option<&str>) -> Result<Packed, ContainerError> {
+    pack_with(src, out, name, None)
+}
+
+/// [`pack`], the run's outputs of an `.isim` read from the folder `run`
+/// when given (`involve pack SCENE -o x.isim --run DIR`, rung AG.2: a run
+/// folder that is not beside the scene), else from the scene's folder.
+/// `run` with an `.iscene` `OUT` is refused: a scene holds no run.
+///
+/// # Errors
+///
+/// As [`pack`]; and `run` given for an `.iscene`, or a file the `.isim`
+/// needs missing from `run` (named).
 #[expect(
     clippy::cast_possible_truncation,
     reason = "a zip member's u64 size: every release target is 64-bit, where usize holds it"
 )]
-pub fn pack(src: &Path, out: &Path, name: Option<&str>) -> Result<Packed, ContainerError> {
+pub fn pack_with(
+    src: &Path,
+    out: &Path,
+    name: Option<&str>,
+    run: Option<&Path>,
+) -> Result<Packed, ContainerError> {
     let Some(format) = Format::of_path(out) else {
         return fail(format!(
             "{}: the output must end in .iscene or .isim",
@@ -1028,22 +1093,32 @@ pub fn pack(src: &Path, out: &Path, name: Option<&str>) -> Result<Packed, Contai
         Some(n) => n.to_string(),
         None => unpacked_name(&folder).unwrap_or_else(|| default_name(&scene_file)),
     };
+    if run.is_some() && format == Format::Scene {
+        return fail(format!(
+            "{}: an .iscene holds no run (a run folder packs into an .isim)",
+            out.display()
+        ));
+    }
     let scene = scene_members_of_file(&scene_file)?;
     let members = match format {
         Format::Scene => scene_container_members(&name, scene),
         Format::Sim => {
-            let want: &[&str] = if folder.join(RUN_FILES[0]).exists() {
+            let (from, whose) = match run {
+                Some(r) => (r.to_path_buf(), "in the run folder"),
+                None => (folder.clone(), "beside the scene"),
+            };
+            let want: &[&str] = if from.join(RUN_FILES[0]).exists() {
                 &RUN_FILES
             } else {
                 &REFUSAL_FILES
             };
             let mut outputs = Vec::new();
             for w in want {
-                let p = folder.join(w);
+                let p = from.join(w);
                 if !p.is_file() {
                     return fail(format!(
-                        "{}: no {w} beside the scene (an .isim holds a run's four files or a refusal's two)",
-                        folder.display()
+                        "{}: no {w} {whose} (an .isim holds a run's four files or a refusal's two)",
+                        from.display()
                     ));
                 }
                 outputs.push((
@@ -1183,5 +1258,41 @@ mod tests {
         ]
         .concat();
         assert_eq!(member_for(Path::new("/d/A.stl"), &taken2), "meshes/A-3.stl");
+    }
+
+    /// Rung AG.2: in a run's `.isim` the npz members are stored and the
+    /// rest deflated; `involve pack`'s layout deflates every member; each
+    /// reads back as the same bytes.
+    #[test]
+    fn the_npz_members_are_stored_and_the_rest_deflated() {
+        let npz = vec![7u8; 4096];
+        let text = b"t,kind\n".repeat(200);
+        let members = vec![
+            ("summary.md".to_string(), text.clone()),
+            ("trajectory.npz".to_string(), npz.clone()),
+            ("tendon.npz".to_string(), npz.clone()),
+        ];
+        for store in [true, false] {
+            let bytes = zip_bytes(&members, store).unwrap();
+            let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+            for (name, want) in &members {
+                let mut m = z.by_name(name).unwrap();
+                let method = m.compression();
+                let stored = store && name.ends_with(STORED_SUFFIX);
+                assert_eq!(
+                    method,
+                    if stored {
+                        zip::CompressionMethod::Stored
+                    } else {
+                        zip::CompressionMethod::Deflated
+                    },
+                    "{name}"
+                );
+                assert_eq!(m.compressed_size() == m.size(), stored, "{name}");
+                let mut got = Vec::new();
+                m.read_to_end(&mut got).unwrap();
+                assert_eq!(&got, want, "{name}");
+            }
+        }
     }
 }
