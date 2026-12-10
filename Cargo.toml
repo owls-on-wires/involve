@@ -33,7 +33,14 @@ members = [
 exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
-# 1.20.0 (rung AD.9, the force laws: `tendons.forces[]`, each a force
+# 1.21.0 (rung AE.7, a fixes release: a law's step over one crest of
+# its table with the follower below it is halved, not committed, so a
+# ratchet wheel no longer slips through a pallet still coming down
+# (issue 0003, the ladder's escapement_strike); the viewer's frames
+# store asks a chunk's turns again after a busy server's 503 (issue
+# 0005's F-2); the full tier's e2e step on Playwright's own chromium,
+# with F-3's and r4's bounds per host; and six carried notes; 1.20.0
+# was rung AD.9's, the force laws: `tendons.forces[]`, each a force
 # along the line between two points of two bodies given by its `kind`'s
 # law of the distance L and its rate, as a spring's is: a `magnet`
 # (F0 (g0 / (g0 + L))^2 or a table of force against gap ending at 0, its
@@ -128,7 +135,7 @@ exclude = ["fuzz", "vendor/tiny_http"]
 # masks that field as it masks summary.md's wall time, so a version bump
 # moves no golden (rung C.3 of goal-v1.4.0, which removed the hidden hook
 # that set the stamp back to the digests' 0.2.0).
-version = "1.20.0"
+version = "1.21.0"
 license = "Apache-2.0"
 # Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
 edition = "2024"
