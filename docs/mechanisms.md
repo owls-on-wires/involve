@@ -62,15 +62,16 @@ number the row's case names, so the row turns to "runs" only with the
 fix. The escapement whose pallet is still coming down when the wheel
 strikes waited so, its wheel ending a half turn round where a quarter
 turn is the answer, its pallet passed through, until 1.21.0's step held
-the strike. Four do today, each from an issue found in 1.21.0: the belt
-held still while its motor's pulley slips under it, whose grip decays
-(4.48 N at 2 s where 5.85 N is the answer); the hinge turned against
-its drag, whose drive's torque reads 0 where the drag's 0.05 N m is the
-answer; the gear taking up its backlash, whose mesh books 0.135 J at the
-catch where its slip's 8.2e-6 J over the frame is the answer; and the
+the strike. The rows below that wait for one of 1.21.1's fixes wait
+so, each from an issue found in 1.21.0: the belt held still while its
+motor's pulley slips under it, whose grip decays where it should hold;
+the hinge turned against its drag, whose drive's torque leaves the drag
+out; the gear taking up its backlash, whose mesh books the catch's
+energy where its slip's work over the frame is the answer; and the
 four-bar with friction at its rocker, whose first step is singular,
 and which stops at the rocker's first reversal (its case's run ends
-just before it).
+just before it). Each case's own numbers, the answer and what the run
+gives, are in its test.
 
 ## The catalogue
 
@@ -106,7 +107,7 @@ against a damper onto a pad.
 | a train of three gears: its speed and its torque | none | `coupling_train` | runs |
 | a lossy gear taking up its backlash to turn a heavy sash: the loss its mesh books, its slip's work after the teeth meet | a lossy mesh's catch | `coupling_catch_loss` | waits for a lossy mesh's catch |
 | a four-bar linkage: a crank turning a rocker through a coupler | none | `fourbar` | runs |
-| the same four-bar with friction at its rocker's pivot, its crank on a steady drive | a drag inside a pin loop | `fourbar_drag` | waits for a drag inside a pin loop |
+| a four-bar with friction at its rocker's pivot, its crank on a steady drive | a drag inside a pin loop | `fourbar_drag` | waits for a drag inside a pin loop |
 | a crank and slider (a piston) | none | `crank_slider` | runs |
 | a parallelogram linkage whose top stays level | none | `parallelogram` | runs |
 | a scissor lift raised by an actuator at its foot | none | `scissor_lift` | runs |
