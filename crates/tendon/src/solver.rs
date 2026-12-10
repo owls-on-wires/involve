@@ -3813,8 +3813,14 @@ impl Solver {
     /// rad of the step's 1.2e-3, 1.9e-4 J booked on it at 1.21.0's rule and
     /// 4.5e-5 J at the load without it, 1.9e-8 J a step after); a resting b's
     /// is all after (issue 0012's).  The start rate held to contact leaves an
-    /// error of order h, not the impulse's order one.  Where the response cannot be had (the solve singular, s
-    /// not positive) the row's own force is booked, as 1.21.0 did.
+    /// error of order h, not the impulse's order one.  Where the loss is on
+    /// a's coordinate its row's force, c |rho lc|, is impulsive with lc and
+    /// moves the relative rate too, so s has it in (`mesh_compliance` keeps
+    /// the loss row): held, the loss's share of the impulse read as the force
+    /// the mesh passes, and a heavy crank's catch booked 8.8e-5 J against a
+    /// steady 7.3e-7 J (attempt 2's verifier's defect 1; rung AF.4 attempt
+    /// 3).  Where the response cannot be had (the solve singular, s not
+    /// positive) the row's own force is booked, as 1.21.0 did.
     ///
     /// The catch test: the band seated at the step's end (the row's own
     /// [`Solver::coupling_seat`] at `q1` and `lc`), and at its start either
@@ -3890,8 +3896,12 @@ impl Solver {
     /// with every other row of the step active, the Delassus operator of a
     /// time-stepping contact solver (Moreau; Acary and Brogliato's `W = H^T
     /// M^-1 H` with the other constraints condensed in), read off the step's
-    /// own Newton matrix at its solution: the coupling's row and its loss row
-    /// replaced by `lc` and `f` held, one solve for a unit `lc`.  The stiffness
+    /// own Newton matrix at its solution: the coupling's row replaced by `lc`
+    /// held, and its loss row by `f` held where the loss is on b's coordinate
+    /// (f then acts on b beside lc, `loss_booking`'s T = lc + f), one solve
+    /// for a unit `lc`.  On a's coordinate the loss row stays the step's own,
+    /// so its force follows lc as in the step and its share of the catch's
+    /// impulse on a is in s (rung AF.4 attempt 3).  The stiffness
     /// of a cord, a pin's rows, another coupling's rows and the friction rows'
     /// branches are in it as the step had them.
     ///
@@ -3920,7 +3930,16 @@ impl Solver {
         self.warm = warm;
         self.sig = sig;
         let (_, mut jm, _) = sys.ok()?;
+        // the loss row held only where the loss is on b's coordinate (its f acts on b beside lc,
+        // `loss_booking`'s T = lc + f); on a's it stays the step's own row, so a slipping loss
+        // follows the unit lc as it did in the step and its impulse on a is in s (rung AF.4
+        // attempt 3, attempt 2's verifier's defect 1: a heavy crank's catch booked 38.6 N m
+        // against the 0.695 the mesh passed)
+        let on_b = self.loss_coord(k, ctx) == b;
         for held in [row, lrow] {
+            if held == lrow && !on_b {
+                continue;
+            }
             jm[held * n..(held + 1) * n].fill(0.0);
             jm[held * n + held] = 1.0;
         }

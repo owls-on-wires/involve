@@ -19904,29 +19904,7 @@ fn a_catch_with_its_load_behind_a_train_books_the_meshs_slip_and_no_jump() {
 /// and 1.21.0 1.9e-4 J.
 #[test]
 fn a_catch_books_the_cranks_move_after_the_teeth_meet_not_its_approach() {
-    let name = "coupling_catch_loss";
-    let mut scene = read_json(&folder(name).join("scene.json"));
-    let h = step_of(&scene);
-    let Json::Array(bodies) = path_mut(&mut scene, &["bodies"]) else {
-        panic!("{name}: its bodies")
-    };
-    let crank = bodies
-        .iter_mut()
-        .find(|b| b.get("name").and_then(Json::as_str) == Some("Crank"))
-        .expect("the crank");
-    *path_mut(crank, &["kind"]) = Json::Str("hinge".to_string());
-    *path_mut(&mut scene, &["drives"]) = loads(
-        r#"[{"body": "Crank", "type": "motor", "stall_torque": 0.2, "noload_speed": 20,
-            "duty": [[0, 1], [1, 1]]}]"#,
-    )
-    .unwrap();
-    *path_mut(&mut scene, &["scenario", "output_rate"]) = Json::Float(1.0 / h);
-    *path_mut(&mut scene, &["scenario", "duration"]) = Json::Float(0.01);
-    let p = write_scene(&scene, "catch-motor");
-    let out = run(&p, &flags(name), "catch-motor");
-    let _ = std::fs::remove_dir_all(p.parent().unwrap());
-    let loss = coupling_loss(&out, "gear");
-    let dl: Vec<f64> = loss.windows(2).map(|w| w[1] - w[0]).collect();
+    let dl = motor_crank_steps(None, 0.01, "catch-motor");
     let i = dl
         .iter()
         .position(|&d| d > 0.0)
@@ -19944,6 +19922,81 @@ fn a_catch_books_the_cranks_move_after_the_teeth_meet_not_its_approach() {
         dl[i],
         dl[i + 1]
     );
+}
+
+/// [`CouplingCatchLoss`]'s scene with the crank free on a motor (the
+/// verifier's variant C of rung AF.4 attempt 2), its inertia (kg m², about
+/// each axis) replaced where given, run `span` seconds at a frame a step:
+/// the gear's `coupling_loss` booked over each step.
+fn motor_crank_steps(inertia: Option<f64>, span: f64, tag: &str) -> Vec<f64> {
+    let name = "coupling_catch_loss";
+    let mut scene = read_json(&folder(name).join("scene.json"));
+    let h = step_of(&scene);
+    let Json::Array(bodies) = path_mut(&mut scene, &["bodies"]) else {
+        panic!("{name}: its bodies")
+    };
+    let crank = bodies
+        .iter_mut()
+        .find(|b| b.get("name").and_then(Json::as_str) == Some("Crank"))
+        .expect("the crank");
+    *path_mut(crank, &["kind"]) = Json::Str("hinge".to_string());
+    if let Some(i) = inertia {
+        *path_mut(crank, &["inertia"]) =
+            loads(&format!("[[{i:?}, 0, 0], [0, {i:?}, 0], [0, 0, {i:?}]]")).unwrap();
+    }
+    *path_mut(&mut scene, &["drives"]) = loads(
+        r#"[{"body": "Crank", "type": "motor", "stall_torque": 0.2, "noload_speed": 20,
+            "duty": [[0, 1], [1, 1]]}]"#,
+    )
+    .unwrap();
+    *path_mut(&mut scene, &["scenario", "output_rate"]) = Json::Float(1.0 / h);
+    *path_mut(&mut scene, &["scenario", "duration"]) = Json::Float(span);
+    let p = write_scene(&scene, tag);
+    let out = run(&p, &flags(name), tag);
+    let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    let loss = coupling_loss(&out, "gear");
+    loss.windows(2).map(|w| w[1] - w[0]).collect()
+}
+
+/// [`a_catch_books_the_cranks_move_after_the_teeth_meet_not_its_approach`]
+/// with a heavy crank (rung AF.4 attempt 3; attempt 2's verifier's defect 1,
+/// its variant `K_heavy_crank`): the crank's inertia 0.01 kg m², a thousand
+/// times the case's, so the loss is on a free `body_a` that carries inertia.
+/// The loss row's force on a, c |rho lc|, is itself impulsive at the catch
+/// and changes the mesh's relative rate; attempt 2 held it in the mesh's
+/// compliance, took the loss's share of the impulse for the mesh's regular
+/// force, and booked 3.4e-5 and 4.1e-5 J on the catch's two steps against
+/// 7.3e-7 J steady (1.21.0: 6.4e-4 J over the catch).  Now each step from the
+/// catch on books no more than the steady step a few steps later (the motor
+/// still accelerating the pair, so the steady step grows): the catch's
+/// energy stays in `balance`, at every step size alike.
+#[test]
+fn a_catch_on_a_heavy_crank_books_no_more_than_the_steady_step() {
+    let dl = motor_crank_steps(Some(0.01), 0.08, "catch-heavy-crank");
+    let i = dl
+        .iter()
+        .position(|&d| d > 0.0)
+        .expect("the teeth meet within the cut run");
+    // the catch's steps (the seat settles over two) and the first step after them that no
+    // longer feels it, six on: the band's own rows hold the edge from the second
+    let late = 6;
+    assert!(i + late < dl.len(), "steps after the catch");
+    let steady = dl[i + late];
+    println!(
+        "the heavy crank: the catch at step {i}, its steps book {:.4e} {:.4e} {:.4e} {:.4e} J, \
+         the step {late} on {steady:.4e} J",
+        dl[i],
+        dl[i + 1],
+        dl[i + 2],
+        dl[i + 3]
+    );
+    for (j, &d) in dl[i..i + late].iter().enumerate() {
+        assert!(
+            d <= steady,
+            "step {j} after the catch books {d} J, more than the steady step's {steady} J: the \
+             catch's energy booked as the mesh's slip"
+        );
+    }
 }
 
 // issue 0007's exhibit (`issue-0007-minimal.iscene`), unpacked: a closed belt over a motor's
