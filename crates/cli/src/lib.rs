@@ -1239,13 +1239,24 @@ fn run_one(
         let _ = writeln!(err, "involve run: {scene}: not started: interrupted");
         return EXIT_STOPPED;
     }
-    let (sc, container, scene) = match load_scene(scene) {
+    let (mut sc, container, scene) = match load_scene(scene) {
         Ok(x) => x,
         Err(f) => {
             let _ = writeln!(err, "involve run: {}", f.message);
             return f.status;
         }
     };
+    // the scene as run (rung AG.1): a --duration other than the scene's
+    // own is what the .isim records, and the run's every reader (the start
+    // checks, the design check's stroke and laws, the solver) sees that
+    // scene, so a rerun of the record judges what this run judged; the
+    // comparison is with the scene's own duration, before it is replaced
+    let as_run = opts
+        .duration
+        .filter(|d| d.to_bits() != sc.scenario.duration.to_bits());
+    if let Some(d) = as_run {
+        sc.scenario.duration = d;
+    }
     for n in near_miss_notes(&scene, container.as_deref()) {
         let _ = writeln!(out, "{n}");
     }
@@ -1275,9 +1286,6 @@ fn run_one(
     // the scene recorded is the scene as run (rung AG.1): a --duration that
     // differs from the scene's own is written in; an equal one, or none,
     // leaves the recorded bytes as they are
-    let as_run = opts
-        .duration
-        .filter(|d| d.to_bits() != sc.scenario.duration.to_bits());
     let packed = files::pack_run(&work, file, &scene, container.as_deref(), as_run);
     let _ = std::fs::remove_dir_all(&work);
     match packed {

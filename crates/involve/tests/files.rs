@@ -1894,3 +1894,74 @@ fn a_run_without_an_override_records_the_scene_unchanged() {
         "loose: the recorded scene's bytes moved"
     );
 }
+
+/// Rung AG.1, attempt 2 (the verifier's defect 1): the checks judge the
+/// scene as run.  The ladder case `cam_liftoff` with `design_check: true`
+/// (enforced, its WARNs written into summary.md's notes) has a design
+/// finding at a time inside the scene's own duration and past a shorter
+/// `--duration`; the command-line run, which once judged the scene's own
+/// stroke and reported that finding, and the rerun of its `.isim`, which
+/// judges the recorded one, write the same four files, and neither names
+/// a finding past the run's end.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the files named as item 4 names them: a.isim, b, c"
+)]
+fn a_design_checked_run_records_what_its_checks_judged() {
+    use involve_scene::json::{DumpOptions, Json, dumps, loads};
+    let d = tmp("as-run-design");
+    let case = ladder_case_dir("cam_liftoff");
+    let mut doc = loads(&std::fs::read_to_string(case.join("scene.json")).unwrap()).unwrap();
+    doc.set("design_check", Json::Bool(true));
+    let loose = d.join("x").join("scene.json");
+    std::fs::create_dir_all(loose.parent().unwrap()).unwrap();
+    std::fs::write(&loose, dumps(&doc, &DumpOptions::scene())).unwrap();
+    let iscene = d.join("x.iscene");
+    let o = run(&[&"pack", &loose, &"-o", &iscene]);
+    assert!(o.status.success(), "{}", text(&o));
+
+    // the design findings over the scene's own duration: the latest time
+    // one names, and the override a quarter of the way short of it, so
+    // the finding falls between the run's end and the scene's
+    let own = involve_container::Container::open(&iscene)
+        .unwrap()
+        .scene()
+        .unwrap()
+        .scenario
+        .duration;
+    let full = d.join("full");
+    let o = run(&[&"run", &iscene, &"--out", &full, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let at = |s: &str| -> Vec<f64> {
+        s.lines()
+            .filter(|l| l.contains("design WARN") || l.contains("design NOTED"))
+            .filter_map(|l| l.split("at t = ").nth(1)?.split(' ').next()?.parse().ok())
+            .collect()
+    };
+    let whole = std::fs::read_to_string(full.join("summary.md")).unwrap();
+    let last = at(&whole).into_iter().fold(f64::NAN, f64::max);
+    assert!(
+        last > 0.0 && last < own,
+        "a design finding inside the scene's own duration: {whole}"
+    );
+    let dur = last * 0.75;
+    let shown = involve_scene::json::py_float_repr(dur);
+
+    let (a, b, c) = (d.join("a.isim"), d.join("b"), d.join("c"));
+    let o = run(&[&"run", &iscene, &"--duration", &shown, &"--out", &a, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let o = run(&[&"run", &a, &"--out", &b, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let o = run(&[&"run", &iscene, &"--duration", &shown, &"--out", &c, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(
+        reproduced_digests(&b, &d.join("b-masked")),
+        reproduced_digests(&c, &d.join("c-masked"))
+    );
+    let short = std::fs::read_to_string(c.join("summary.md")).unwrap();
+    assert!(
+        at(&short).iter().all(|&t| t <= dur),
+        "no finding past the run's end ({shown} s): {short}"
+    );
+}
