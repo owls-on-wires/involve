@@ -1035,8 +1035,9 @@ judges the motor's torque against that grip at rest ("The design
 check", `belt`); in a run a belt slipping on a pulley raises
 `route_slip` there, once a spell ("The events"), and its node's `slide`
 column is how far the belt has slipped over it since the lay, while
-its `s` moves only by the belt's own motion: the slip hands no rest
-length from one span to the other ("Cords", "A belt's slip"). An open
+its `s` moves only by the belt's motion relative to the wrap's place,
+not at all while it grips: the slip hands no rest length from one span
+to the other ("Cords", "A belt's slip"). An open
 cord's node that slides is the cord running over it and raises none. The
 work a slip does against the bound is booked as `node`, as an open
 cord's.
