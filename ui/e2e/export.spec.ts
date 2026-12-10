@@ -153,7 +153,9 @@ test.beforeAll(async () => {
   const sc = JSON.parse(fs.readFileSync(path.join(one, "scene.json"), "utf8"));
   sc.scenario.duration = 0.001;
   fs.writeFileSync(path.join(one, "scene.json"), JSON.stringify(sc));
-  execFileSync(BINARY, ["run", path.join(one, "scene.json"), "--out", path.join(one, "run")], { stdio: "ignore" });
+  // --no-pack (rung AG.2): the folder run alone; a run folder holding its
+  // NAME.isim is listed twice by the viewer until the next goal's index
+  execFileSync(BINARY, ["run", path.join(one, "scene.json"), "--out", path.join(one, "run"), "--no-pack"], { stdio: "ignore" });
   // rung J.7: the ladder's stroke, a twisted segment's run
   fs.mkdirSync(path.join(tmp, "twist"));
   fs.copyFileSync(TWIST_SCENE, path.join(tmp, "twist", "scene.json"));

@@ -52,7 +52,9 @@ test.beforeAll(async () => {
   const moved = path.join(tmp, "moved");
   fs.mkdirSync(moved);
   fs.copyFileSync(path.join(REPO, "tests", "chain", "moved_start.json"), path.join(moved, "scene.json"));
-  execFileSync(BINARY, ["run", path.join(moved, "scene.json"), "--out", moved, "--force"], { stdio: "ignore" });
+  // --no-pack (rung AG.2): the folder run alone; a run folder holding its
+  // NAME.isim is listed twice by the viewer until the next goal's index
+  execFileSync(BINARY, ["run", path.join(moved, "scene.json"), "--out", moved, "--force", "--no-pack"], { stdio: "ignore" });
   server = await startServer([tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });
 });

@@ -493,6 +493,8 @@ fn run(scene: &Path, flags: &[String], tag: &str) -> Out {
         .arg(scene)
         .arg("--out")
         .arg(&out)
+        // the folder read back alone: no DIR/NAME.isim (rung AG.2)
+        .arg("--no-pack")
         .args(flags)
         .output()
         .expect("the binary runs");
@@ -23196,6 +23198,8 @@ fn walk_runs(tag: &str, scenes: &[(String, PathBuf, Vec<String>)]) -> Vec<(Walke
         }
         cmd.arg("--out")
             .arg(&out)
+            // the folders read back alone: no DIR/NAME.isim (rung AG.2)
+            .arg("--no-pack")
             .args(fl)
             .args(["--jobs", &involve_golden::jobs().to_string()]);
         let o = cmd.output().expect("the binary runs");
@@ -24128,6 +24132,8 @@ fn handover_corners_crawl_halves_each_failed_clock_step_at_most_solver_halvings_
         .arg(&scene)
         .arg("--out")
         .arg(&out)
+        // the folder read back alone: no DIR/NAME.isim (rung AG.2)
+        .arg("--no-pack")
         .args(flags(name))
         .env("INVOLVE_TELEMETRY", &tel)
         .output()
@@ -24406,6 +24412,8 @@ fn red_check_at(
         .arg(scene_path)
         .arg("--out")
         .arg(&out)
+        // the folder read back alone: no DIR/NAME.isim (rung AG.2)
+        .arg("--no-pack")
         .args(flags)
         .output()
         .expect("the binary runs");
