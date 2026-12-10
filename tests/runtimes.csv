@@ -429,3 +429,26 @@ AE.3,11.8,841c9d40
 AE.4,12.7,58a81dd2
 AE.5,11.7,c1bf1dd0
 AE.6,12.0,077bd6da
+# The AF rows (rung AF.8, 1.21.1): AE.7's method, the ladders target
+# alone, `cargo test -j 8 -p involve --test ladders` (its binary built
+# first by `--no-run`, the run alone timed, through nix-shell) on each
+# rung's last commit's tree by git archive, each with a fresh target
+# folder of its own, all eight (1.21.0's tag among them) built first and
+# then timed one after another at AF.8 in one configuration, where
+# 1.21.0's tag took 13.4 s (AE.6's row said 12.0). AF.0 wrote no product
+# commit (a derivation), so it has no row, nor AF.8 (its commits hold
+# these rows). Every row exits 0; the times are the second of two passes
+# (the first's 13.1 to 16.0 s, 1.21.0's 13.8, under this session's own
+# example and golden runs), under a load average of 14 to 23 from work
+# outside this session's sandbox. The four new cases (drive_drag,
+# coupling_catch_loss, belt_hold_slip, fourbar_drag) run from AF.1 and
+# the time does not move: the target is still the docs examples' energy
+# walk's. The suite's own "finished in" ran 10.05 s (AF.4) to 11.51
+# (AF.1), 1.21.0's 11.63.
+AF.1,13.3,b6f10468
+AF.2,13.1,a74562b9
+AF.3,12.4,19952fb4
+AF.4,12.0,487c1bc4
+AF.5,12.9,635503a7
+AF.6,13.1,8e1c6f6f
+AF.7,12.5,117ef556
