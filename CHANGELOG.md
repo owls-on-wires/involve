@@ -62,10 +62,278 @@ version name (v1.3, say) is not always its release (1.2.1):
 | AB | the belt | 1.18.0 | the 1.18.0 section |
 | AC | joints of more than one coordinate | 1.19.0 | the 1.19.0 section |
 | AD | force laws | 1.20.0 | the 1.20.0 section |
+| AE | a strike held, a plot whole, the weekly run | 1.21.0 | the 1.21.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.21.0 - a strike held, a plot whole, the weekly run (tag `involve-v1.21.0`, 2026-12-09)
+
+The batch "a strike held, a plot whole, the weekly run" (rungs
+AE.0-AE.7), a fixes release: no new capability, kind, field, parameter
+or endpoint. In a maker's words: **a ratchet wheel no longer slips
+through a pallet that is still coming down; the viewer's plot waits for
+all its data; the weekly CI run passes.** Three things were known wrong
+at 1.20.0: issue 0003 (a motor-driven escapement wheel under a
+one-sided law passed through the face its pallet had already lowered
+onto and ended a half turn wrong, with no `law_past` to say so), issue
+0005 (the weekly full-tier job's `e2e` step, on CI's runner for the
+first time on 2026-12-08, failed three reference-set tests), and the
+ladders' harness gap (`a_wrong_red_row_fails_by_name` no longer reached
+`red_check`'s "not 65 naming" branch once `RED` was empty, AD.4's verify
+note 5). Six small notes carried from earlier batches close here too.
+
+What did not move: no golden byte (`regen-golden --dry-run` printed 0
+of 232 files and 0 of 32 smoke files at AE.1, AE.2 and the close, steps
+329606, halvings 172 and Newton iterations 662105 unchanged), no scene
+(every scene reads and writes as 1.20.0 wrote it: no reader or writer
+changed), no viewer response (no Rust in `crates/viewer` changed, so the
+150 frozen responses hold), no dependency (the two lock files move by
+the workspace's own crates alone) and no budget (`tests/budgets.toml`
+did not move).
+
+### Issue 0003: the strike on a driven follower (rungs AE.0-AE.2)
+
+The exhibit (an issue report's scene, kept outside the repository),
+run at its step h = 1e-4 s by 1.20.0: `901 frames, 456 events, 9022
+steps (22 halved, 14839 Newton iterations, 1300 least-norm directions,
+16 at float64's floor, 27 split, 11 rescued)`, the wheel's `q_a` at the
+end -3.1415926535897927 (-pi) where the scene's answer is -pi/2, the
+least `law_gap` -9.894e-12 and no `law_past`. `docs/model.md`'s law
+section stated it as a known limit ("a follower given by a drive must be
+at its seat before the wheel reaches the next face", rung Z.8's
+finding), and 1.16.0's section here repeats it; that section is history
+and stays as written.
+
+**The cause** (AE.0, link by link, each at its file:line in the
+solver): the step over the tooth's foot is committed with the pallet
+still above the face (gap +0.0369). The next step's free travel, |v| h
+= 3.9e-3 rad, is more than the 1.26e-3 rad of the 0.005 rad face left
+above the pallet, so Newton's iterate crosses the crest, where the
+law's active rows are the ramp's and the next tooth's (a crest is
+concave, so it has no second row) and never the struck face's: the
+ramp's row lands `q_a` on its far root, -0.659401, and throws the wheel
+on at -1494 rad/s. `law_passed` let the step through, since `q_a` moved
+by one piece of the table (its rule, Z.3's, halved a pass over a whole
+piece); `law_split` fired at the concave knot but estimated the crest's
+instant from that far root and re-split short of the strike until it
+was taken whole at the halvings' floor. Every committed state sat on a
+table within the row's own tolerance, newton_tol gam = 1e-8 x (h^2 /
+max(m)) = 1e-11, and `law_past` reads only the end of a step's gap
+against `solver.stop_past` = 1e-6: the error was in the step's path,
+which no end-of-step threshold sees, so nothing tripped.
+
+**The answer** (AE.0, derived from the scene's numbers, held by the
+ladder case's `derive`): three lifts of the pallet, each strike at
+t = 0.232737, 0.432737 and 0.632737 s at 39.07 rad/s, the pallet at
+0.149474 rad and the wheel 0.003737 rad up the face (w q_b / y_c), so
+the wheel's turn at the end is -3 P = -pi/2 (P = 2 pi / 12).
+
+**The case, red first** (AE.1): `tests/ladders/escapement_strike/`,
+its scene the exhibit's as `involve unpack` writes it (a fixed point of
+`involve pack` then `involve unpack`; nothing in the gate reads the
+exhibit), Static, the wheel's turn at the end -3 P within P / 4 and no
+`law_past`. It was held on `RED` by a new outcome: **a case that runs
+(exit 0) and reads, and misses the one quantity its row's third column
+names** is held red, printed -pi against -pi/2 (the owner's ruling
+(a)); a run that exits 0 and reads fails in every other case (the
+column naming none or several quantities, or the one it names within
+its tolerance: "take it off RED"). The harness's gap closed in the same
+rung: `a_wrong_red_row_fails_by_name` reaches "not 65 naming" through a
+scene written in the test with a field the format does not have
+(`tendons.gears`), not through a ladder case, so the branch is reached
+whatever `RED` holds; its rows for the new outcome and their comments
+say what happens now. `CONTRIBUTING.md`'s "Cases that wait for a
+capability" names the three outcomes.
+
+**The fix** (AE.2, the hold, not the `law_past` floor): a law's step
+over **one** crest of its table, with the follower's reach over the
+step below the crest's height and the start's rates carrying the
+follower into the line of the piece it started on (that line's swept
+gap below -max(GAP_HOLD, 4 newton_tol gam)), is halved, not committed,
+as Z.3's whole-piece pass is; at the halvings' floor the run stops by
+name: `law "<name>"'s q_a passes a crest of its table with the follower
+below it in one step at h = ...` (`STABILITY.md`). The swept-gap test is
+continuous collision detection's time-of-impact predicate on the line
+the step started on; unlike Box2D's, the step is halved rather than
+advanced to the impact, so no instant is estimated from a far root. The
+exhibit at h = 1e-4 s, before and after:
+
+| | q_a at end | steps | halved | Newton | least-norm | float floor | split | rescued |
+|---|---|---|---|---|---|---|---|---|
+| 1.20.0 | -3.1415926535897927 | 9022 | 22 | 14839 | 1300 | 16 | 27 | 11 |
+| 1.21.0 | -1.5707963267948966 | 9003 | 3 | 13460 | 1145 | 0 | 0 | 0 |
+
+The case left `RED` (empty again) and holds -1.5707963268 to the bit,
+in `every_ladder_case_holds` and in the energy walk (three catches and
+15 corners named); it also ends at -3 P at h = 5e-5, 2.5e-5, 2e-5 and
+1e-5 s. The unit test
+`a_step_over_one_crest_with_the_follower_below_it_is_halved_not_committed`
+holds the rule's one and none (struck from above the line, and seated
+but turning into it; not riding the face, a reach clearing the crest, or
+a valley), the taken step ending at the strike, and the named stop.
+`escapement_catch` keeps its answers and its run byte for byte; of the
+law scenes only `ratchet_hold`'s run moved (a shipped ladder run, not a
+golden), its slip wheel at -1.0471975511973282 against -2P to 7.3e-13
+(4.0e-13 before), its forces and events the same. `docs/model.md`'s law
+section lost the limit's sentences and names the case in its Proved by.
+
+### Issue 0005: the weekly run (rungs AE.0, AE.3, AE.4)
+
+CI run 48186832515 failed three tests of `ui/e2e/` on the runner.
+
+**F-2's nulls** ("a stop's force over mk2's whole cycle is
+tendon.npz's", about 500 frames of `null`): a viewer fault, reproduced
+on mk2 (491 frames a chunk, 4531 frames) by a Playwright route
+answering one chunk's `/api/turns` 503 once, which left
+`nulls 491..981 (491 frames)` with the store complete. The cause: the
+frames store (`ui/src/frames.ts` `pump`) caught any failure of a
+chunk's turns, kept it in `turnsError`, added the chunk's frames
+without turns or joints and counted them loaded, so a busy server's 503
+(`involve serve` past its response time, likelier on 4 vCPU) left the
+stop's series null for good while `complete` said true. A second cause,
+also reproduced: the test's `Page.open` could return before the store
+existed, and `plotOf` read after a fixed 350 + 150 ms. Fixed on both
+sides (AE.3): a retryable turns failure (a 503, or no answer) fails the
+chunk, which is asked again as every other side request's is, so its
+frames come in with their turns and `complete` is false until they do;
+a refusal (422) is still kept in `turnsError`. `plotOf` dropped its
+150 ms sleep and waits on the plot's key and a series with a number
+wherever the files have one, naming the null frames if it gives up.
+The vitest failed on the base and passes; the routed e2e failed on the
+base with AE.0's figure exactly and passes, its stop's force
+tendon.npz's number for number.
+
+**F-3's pick median and r4's two cuts**: bounds measured on the
+development machine that the runner (4 vCPU, Ubuntu's snap chromium)
+did not meet: 16.4 ms against 16, and 0.272 % of pixels differing
+against `SAME_PICTURE = 0.002`. By the owner's ruling (2026-12-08: the
+bounds may rise so the runner passes), each is now a bound per host
+(AE.4), chosen by `CI` and printed in the test's line, never a retry,
+`ui/e2e/support.ts` `hostBound` refusing by name a pair that erodes
+(the runner's not above its measurement, or the development machine's
+above the runner's):
+
+| bound | development machine | the runner |
+|---|---|---|
+| F-3, pickBody's and pickAt's medians | 16 ms (measured 3.90 and 9.20 ms at AE.4; AD.9's 9.10, AC.11's 10.20) | 16.4 x 1.5 = 24.6 ms |
+| r4, the share of pixels differing | 0.002 (measured 0.0000 %, twice) | 0.00272 x 1.5 = 0.00408 |
+
+The development machine's bounds did not loosen; the runner's are its
+one measurement times `RUNNER_MARGIN` = 1.5.
+
+**The e2e step's browser** (AE.4): the full tier's `e2e` step in
+`.github/workflows/ci.yml` installs Playwright's own chromium (`npx
+playwright install --with-deps chromium`, the browser the suite is
+written against, at the version `ui/package-lock.json` pins with
+`@playwright/test` 1.63.0) in place of Ubuntu's `chromium-browser`
+snap, whose GL gave r4's 0.27 %; `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` is
+dropped and `CHROMIUM_PATH` is set from Playwright's
+`chromium.executablePath()`, the step failing by name when it is empty.
+The push-triggered `web app` job installs no browser and did not change.
+The development machine still runs nixpkgs' chromium 143.0.7499.40
+(Playwright's download cannot run on NixOS); `ui/playwright.config.ts`
+and `ui/README.md` say each host's browser.
+
+### The six carried notes (rungs AE.5, AE.6)
+
+- **A joint's mark in a colour of its own** (AC.9's note 3: the
+  gimbal's cross nearly lost over the olive Platform in the dark theme):
+  every joint kind's mark and a screw's pitch line are drawn in a colour
+  chosen against their own body's (`ui/src/theme.ts` `jointMarkColours`:
+  the body's colour stepped toward white or black until it stands
+  `MIN_DELTA_E` off the body at each of 17 lights and `BOX_MIN_CONTRAST`
+  off the background, the hovered mark chosen against the body as drawn
+  hovered); `theme.test.ts` holds the floor on every kind's colour and
+  the 16-level spread in both themes, screenshots in both themes and at
+  360 px, M.1's no-shift tests green.
+- **`spun_shaft` opened in the viewer** (AC.10's note 6): `joints.spec.ts`
+  runs the ladder case and opens its run, its cylindrical joint's rail
+  and ring drawn.
+- **The ruler and a closed cord** (AB.7's note 4): `rulerCandidates`
+  offers a closed cord's points once, its repeated last point no longer
+  a second candidate at point 0 (`ruler.test.ts`).
+- **README's design-class table** (AD.9's close note): the `spring`
+  class judges the force laws since 1.20.0.
+- **`crates/scene/src/lib.rs`'s header** (AB.2's note 3): reflowed at
+  "byte / for byte as the", comment lines only.
+- **The belt's adjustment names its cause** (AB.5's note 6): the belt
+  class's `judge()` names the missing friction at a binding pulley of mu
+  0 (e = 1) and gives "laid slack" only at a rest tension of 0, held by
+  `a_slipping_belts_adjustment_names_its_cause` on the fixtures
+  `belt/frictionless`, `belt/slipping` and `belt/slack`.
+
+Earlier rungs' minor notes closed on the way: `red_miss` refuses a read
+of NaN by name (AE.1's note 3), the bumper rows' comments and
+`red_check_at`'s unreachable arm (AE.1's notes 1 and 2), CONTRIBUTING's
+"got NaN" (AE.1's note 4), `hostBound`'s label printing `CI` as it is
+set (AE.4's note 1). Left open, each in a file the close does not touch:
+a mirrored `"<="` row in the one-crest unit test (AE.2's note 11, the
+sign checked by hand); `ui/src/frames.ts`'s header saying "a 4xx" where
+a 429 is retried, and a turns retry's message naming the frames (AE.3's
+notes 8 and 9); F-3's comment not saying which median each quoted time
+is (AE.4's note 2); `Page.open` returning before the store exists, now
+covered by `plotOf`'s wait (AE.0's cause 2); a full-tier test holding
+the h = 1e-6 limit's quoted words (AE.2's note 8).
+
+### The close (rung AE.7)
+
+Version 1.21.0 (the workspace, `Cargo.lock` and `fuzz/Cargo.lock` by
+`cargo update --workspace --offline`, 13 and 8 entries, the workspace's
+own crates alone). `tools/run_examples.sh` after the bump moved 165 of
+165 files by their version stamp alone (86 runs of 10318105 B, `RED`
+empty so no case skipped); a second run moved 0 of 165; the seven
+examples were packed again by `involve pack`. `tools/gen_format_docs.sh`
+moved `docs/cli.md` by its version alone (scene-format.md, limits.md,
+viewer.md, protocol.md and `tests/limits_keys.txt` unmoved).
+
+### What moved
+
+No golden byte. `regen-golden --rung AE.7 --cause "close" --dry-run` at
+e3341db0 (the version bump, the examples and the pages in it), against
+the golden digests as G.3 left them (binary_commit 5c2a8c3bf4a0, 232 of
+232 files the digests file's), printed:
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new e3341db02cac)
+  moved: 0 of 32 files
+```
+
+(The last line is the smoke subset's.) AE.2's fix changed the step's
+arithmetic for a one-sided law and moved no golden (0 of 232 at
+fc5c35d6, its print in the same words); of the runs with a law only the
+shipped `ratchet_hold` moved, above. New: the stop's words for a step over one
+crest; the ladder case `escapement_strike` and its shipped scene and
+run; `RED`'s third outcome.
+
+### Known limits
+
+- **A seated follower on a steep face at a small step.** At a step of
+  1e-6 s (a hundredth of its scene's) the escapement stops: "the step
+  does not converge at h = 3.91e-09 s" at t = 0.432736 s, by name, not a
+  silent miss (another cause than issue 0003's, the same before and
+  after the fix): the face's line resolves `q_a` to |f'| ulp(q_a) =
+  8.9e-15 rad, coarser than newton_tol h^2 / max(m) = 1e-15, so the
+  seated row's active set flips. AE.0's crossover on this face is
+  h* = 3e-6 s; the scene runs at 1e-4 down to 1e-5 s (`docs/model.md`'s
+  law section, the owner's ruling (a)).
+- **The one-crest rule's reach.** Halving holds while |v| h / 2^8 is
+  less than the face's width above the follower; past it the run stops
+  naming the law and the crest. A pass over two or more pieces is Z.3's
+  rule, as before.
+- **A seated wheel's rows chatter.** While the wheel sits on a face the
+  exhibit's run writes `law_open` and `law_close` in pairs every few
+  steps (202 pairs, 228 before the fix); the answer is right.
+- **The runner's bounds are one measurement on the snap's chromium.**
+  The step now runs Playwright's chromium, so the runner's numbers there
+  are unmeasured until its next run; a time over 24.6 ms or a share over
+  0.00408 is a finding, not a retry. Any `CI` set and not `false` or `0`
+  takes the runner's bounds, and the line says so.
+- **A server busy for good** keeps a chunk's turns asked again and the
+  store not complete, as every frames chunk already is (rung N.6a),
+  rather than a complete store whose series is silently null.
 
 ## 1.20.0 - force laws (tag `involve-v1.20.0`, 2026-12-08)
 
