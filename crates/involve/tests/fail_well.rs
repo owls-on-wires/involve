@@ -63,6 +63,18 @@ fn names(d: &Path) -> Vec<String> {
 
 const FOUR: [&str; 4] = ["events.csv", "summary.md", "tendon.npz", "trajectory.npz"];
 
+/// `files` and the `.isim`s beside them, sorted as [`names`] lists a folder:
+/// a run into `--out DIR` also leaves `DIR/NAME.isim` (rung AG.2).
+fn and(files: &[&str], isims: &[&str]) -> Vec<String> {
+    let mut v: Vec<String> = files
+        .iter()
+        .chain(isims)
+        .map(|f| (*f).to_string())
+        .collect();
+    v.sort();
+    v
+}
+
 /// Every member of an npz as f64 rows (its first axis), by name; `meta`
 /// and the version left out.
 #[expect(
@@ -157,13 +169,20 @@ fn run_signalled(
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "a full disk at every point of one run's writes: the files, the folder's pack \
+              (rung AG.2), an .isim"
+)]
 fn a_full_disk_leaves_no_file_under_a_final_name() {
     let d = tmp("v4-full");
     let sc = stop_scene();
     // the bytes the outputs take when the disk has room: every budget below
     // fails, every one above writes the four files
+    // the four files' own write: --no-pack (rung AG.2; the pack's write
+    // has its case below)
     let whole = d.join("whole");
-    let o = run(&[&"run", &sc, &"--out", &whole], &[]);
+    let o = run(&[&"run", &sc, &"--out", &whole, &"--no-pack"], &[]);
     assert!(o.status.success(), "{}", stderr(&o));
     let total: u64 = FOUR
         .iter()
@@ -176,7 +195,7 @@ fn a_full_disk_leaves_no_file_under_a_final_name() {
         let budget = k * (total + total / 4) / 40;
         let out = d.join(format!("b{budget}"));
         let o = run(
-            &[&"run", &sc, &"--out", &out],
+            &[&"run", &sc, &"--out", &out, &"--no-pack"],
             &[("INVOLVE_TEST_DISK_BYTES", &budget.to_string())],
         );
         let e = stderr(&o);
@@ -217,6 +236,27 @@ fn a_full_disk_leaves_no_file_under_a_final_name() {
     // the npz files are where the bytes are; each fails somewhere
     assert!(named.contains("trajectory.npz.part"), "{named:?}");
     assert!(named.contains("tendon.npz.part"), "{named:?}");
+
+    // rung AG.2: the pack into DIR/stop.isim is the last write; a disk full
+    // in it (room for the four files and the header rewrites, not for the
+    // .isim too, which holds them again) leaves the four files whole and
+    // no stop.isim and no .part, exit 74 naming the .isim's .part
+    let out = d.join("packing");
+    let budget = total + total / 4;
+    let o = run(
+        &[&"run", &sc, &"--out", &out],
+        &[("INVOLVE_TEST_DISK_BYTES", &budget.to_string())],
+    );
+    let e = stderr(&o);
+    assert_eq!(o.status.code(), Some(74), "{e}");
+    assert!(
+        e.contains(&format!(
+            "{}: No space left on device",
+            out.join("stop.isim.part").display()
+        )),
+        "{e}"
+    );
+    assert_eq!(names(&out), FOUR, "{e}");
 
     // an .isim: the run's files in the hidden folder, then the container;
     // a full disk at any point leaves no stop.isim
@@ -354,9 +394,10 @@ fn a_target_in_use_is_refused_unless_forced() {
     assert_eq!(
         stderr(&o),
         format!(
-            "involve run: {}: not empty (events.csv, summary.md, tendon.npz, trajectory.npz); \
+            "involve run: {}: not empty (events.csv, stop.isim, summary.md, tendon.npz, \
+             trajectory.npz); \
              --force replaces what involve run writes there (trajectory.npz, tendon.npz, \
-             events.csv, summary.md and their .part files) and leaves the rest\n",
+             events.csv, summary.md, stop.isim and their .part files) and leaves the rest\n",
             out.display()
         )
     );
@@ -382,10 +423,7 @@ fn a_target_in_use_is_refused_unless_forced() {
             out.join("tendon.npz.part").display()
         )
     );
-    let mut want: Vec<&str> = FOUR.to_vec();
-    want.push("notes.txt");
-    want.sort_unstable();
-    assert_eq!(names(&out), want);
+    assert_eq!(names(&out), and(&FOUR, &["notes.txt", "stop.isim"]));
     assert_eq!(std::fs::read(out.join("notes.txt")).unwrap(), b"mine");
     // a refusal over a run, forced: the old npz files go with it, the
     // owner's file stays (the folder holds one result).  r4_broken (its
@@ -406,7 +444,33 @@ fn a_target_in_use_is_refused_unless_forced() {
     std::fs::write(&refused, format!("{}{far}{}", &text[..at], &text[at..])).unwrap();
     let o = run(&[&"run", &refused, &"--out", &out, &"--force"], &[]);
     assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
-    assert_eq!(names(&out), ["events.csv", "notes.txt", "summary.md"]);
+    // rung AG.2: the refusal's .isim, refused.isim, holds its two files;
+    // the earlier run's r4_broken.isim, another name, is named and left
+    assert_eq!(
+        names(&out),
+        and(
+            &["events.csv", "notes.txt", "summary.md"],
+            &["r4_broken.isim", "refused.isim"]
+        )
+    );
+    assert!(
+        stderr(&o).contains(&format!(
+            "involve run: note: {} is left as it is; this run packs {}\n",
+            out.join("r4_broken.isim").display(),
+            out.join("refused.isim").display()
+        )),
+        "{}",
+        stderr(&o)
+    );
+    let c = involve_container::Container::open(out.join("refused.isim")).unwrap();
+    assert!(c.manifest().refused);
+    for f in ["events.csv", "summary.md"] {
+        assert!(
+            c.read(f).unwrap() == std::fs::read(out.join(f)).unwrap(),
+            "{f}"
+        );
+    }
+    assert!(!c.has("trajectory.npz"));
     assert!(
         std::fs::read_to_string(out.join("summary.md"))
             .unwrap()
@@ -530,7 +594,7 @@ fn an_interrupt_at_a_fixed_step_writes_every_file_marked_stopped() {
                 out.join("summary.md").display()
             )
         );
-        assert_eq!(names(&out), FOUR);
+        assert_eq!(names(&out), and(&FOUR, &["stop.isim"]));
         let summary = std::fs::read_to_string(out.join("summary.md")).unwrap();
         assert!(
             summary.contains(&format!(
@@ -580,7 +644,8 @@ fn an_interrupt_stops_several_runs_and_starts_no_more() {
         )),
         "{e}"
     );
-    assert_eq!(names(&out.join("stop")), FOUR);
+    // each scene's folder its own .isim (rung AG.2); none for one not started
+    assert_eq!(names(&out.join("stop")), and(&FOUR, &["stop.isim"]));
     assert!(!out.join("hang_down").exists());
 }
 
@@ -622,7 +687,7 @@ fn a_second_signal_or_a_kill_in_the_write_leaves_only_part_files() {
     );
     let o = run(&[&"run", &sc, &"--out", &out, &"--force"], &[]);
     assert!(o.status.success(), "{}", stderr(&o));
-    assert_eq!(names(&out), FOUR);
+    assert_eq!(names(&out), and(&FOUR, &["stop.isim"]));
 
     // SIGKILL in the write (no handler runs): no final name at all, in a
     // folder and for an .isim (its hidden run folder left, named next time)
@@ -1051,7 +1116,8 @@ fn a_telemetry_file_that_cannot_be_written_is_said_and_the_run_goes_on() {
             e.contains(&format!("{path} cannot be {what}")),
             "{path}: {e}"
         );
-        assert_eq!(names(&out), FOUR);
+        let isim = format!("{}.isim", involve_container::default_name(&scene));
+        assert_eq!(names(&out), and(&FOUR, &[&isim]));
     }
     let t = d.join("none.jsonl");
     let _ = std::fs::remove_file(&t);

@@ -95,7 +95,16 @@ events.csv and summary.md (what the monitors saw).  docs/outputs.md
 describes them.
 
 where the outputs go:
-  --out DIR         the four files, loose, in DIR (new or empty).
+  --out DIR         the four files, loose, in DIR (new or empty), and
+                    DIR/NAME.isim beside them: the scene as run, its
+                    meshes and the same four files in one file (involve
+                    unpack gives them back byte for byte).  NAME is an
+                    x.iscene's own name, or as involve pack names a loose
+                    scene (below).  A refusal (exit 2) leaves its two
+                    files and an .isim holding them; a run that writes
+                    nothing (64, 65, a cap refused before it starts)
+                    leaves no .isim.  No NAME.iscene is written beside a
+                    loose scene: unpack the .isim for the scene as run.
   --out y.isim      one file holding the scene, its meshes and the four
                     files.
                     Default: x.iscene runs into x.isim beside it, and a
@@ -108,13 +117,20 @@ where the outputs go:
                     written over its own .isim).  With several scenes,
                     --out DIR gets one folder per scene (named after the
                     scene file, or its folder when the files share a
-                    name); without --out each gets its .isim, two that
-                    would write one file refused (64).
+                    name), each holding its four files and its
+                    NAME.isim; without --out each gets its .isim, two
+                    that would write one file refused (64).
+  --no-pack         with --out DIR, the four files only, no NAME.isim
+                    (refused, 64, for a run into an .isim).  Default: the
+                    .isim is packed.
   --force           write into a folder that is not empty, or over an
                     existing .isim.  Only the files involve run writes are
-                    replaced, and .part files a run that did not finish left
-                    are removed (each is named).  Default: refused (74), so
-                    a run never overwrites what it did not write.
+                    replaced (in DIR: the four, and DIR/NAME.isim), and
+                    .part files a run that did not finish left are
+                    removed (each is named); an .isim of another name in
+                    DIR is named in a note and left.  Default: refused
+                    (74), so a run never overwrites what it did not
+                    write.
 
 the run:
   --duration S      run for S seconds instead of the scene's
@@ -292,22 +308,28 @@ when the grace ran out, 64 usage, 74 a root missing or the port not bound.
 ```
 involve pack: pack a scene and its meshes into one file.
 
-usage: involve pack SCENE -o x.iscene|x.isim [--name NAME]
+usage: involve pack SCENE -o x.iscene|x.isim [--name NAME] [--run DIR]
 
 SCENE is a scene.json or a folder holding one; every mesh it names is
 packed with it.  To an .isim, the run's outputs in the scene's folder are
-packed too (the four files, or a refusal's two).  The file is a zip
-archive any unzip tool opens, with an involve.json manifest first
-(docs/outputs.md).  The scene is checked as involve run checks it.
+packed too (the four files, or a refusal's two), or those in --run DIR.
+The file is a zip archive any unzip tool opens, with an involve.json
+manifest first (docs/outputs.md).  The scene is checked as involve run
+checks it.
 
   -o, --out FILE    the file to write, ending in .iscene or .isim
                     (required).
   --name NAME       the name the manifest gives the scene, shown by the
                     viewer.  Default: the scene file's name without .json,
                     or its folder's name for a file named scene.json.
+  --run DIR         to an .isim, the run's files from DIR (a run folder
+                    not beside the scene, as involve run --out DIR wrote
+                    it): its four files, or a refusal's two.  Refused (64)
+                    with -o x.iscene; 65, the file named, when DIR does
+                    not hold them.  Default: the scene's folder.
 
-exit status: 0 written, 64 usage, 65 the scene or a mesh not valid, 74 a
-file not read or written.
+exit status: 0 written, 64 usage, 65 the scene or a mesh not valid (or a
+run's file missing), 74 a file not read or written.
 ```
 
 ## involve unpack
@@ -393,6 +415,7 @@ Every flag of every command: what it takes, its default in its help's own words,
 | Command | Flag | Takes | Default | Bounds | In `involve limits --json` |
 |---|---|---|---|---|---|
 | run | `--out` | `DIR` or `y.isim` | x.iscene runs into x.isim beside it, and a loose scene (a scene file, or a folder holding one) into NAME.isim in the scene file's folder, NAME as involve pack names it: the file's name without .json, or its folder's for a scene.json (wheel/scene.json -> wheel/wheel.isim) |  |  |
+| run | `--no-pack` |  | the .isim is packed |  |  |
 | run | `--force` |  | refused (74), so a run never overwrites what it did not write |  |  |
 | run | `--duration` | `S` | the scene's | 0 < S <= 3600 | `run.duration_most` = 3600 s |
 | run | `--no-check` |  | they run; a scene they refuse does not start |  |  |
@@ -417,6 +440,7 @@ Every flag of every command: what it takes, its default in its help's own words,
 | serve | `--decimate-jobs` | `N` | half the cores | 1 to 64 | `server.decimate_jobs_default`: half this machine's cores, at least 1 (this machine's); `server.decimate_jobs_most` = 64 |
 | pack | `-o, --out` | `FILE` | required |  |  |
 | pack | `--name` | `NAME` | the scene file's name without .json, or its folder's name for a file named scene.json |  |  |
+| pack | `--run` | `DIR` | the scene's folder |  |  |
 | unpack | `-o, --out` | `DIR` | required |  |  |
 | version | `--json` |  | four lines of text |  |  |
 | limits | `--json` |  | text, a section a block and a constant a line |  |  |

@@ -9,7 +9,10 @@
 //!   files, a refusal's two, their `.part` files, the hidden folder an
 //!   `.isim` is run in - and never the folder or anything else in it.  A
 //!   `.part` left by a run that did not finish is named in the refusal and
-//!   in what `--force` removes.
+//!   in what `--force` removes.  A folder run that packs (rung AG.2) also
+//!   writes `DIR/NAME.isim`: `--force` replaces that one file (and its
+//!   `.part`), and an `.isim` of another name in DIR is named in a note and
+//!   left as it is.
 //! - **Interruption** ([`install_interrupt_handler`]): the first SIGINT,
 //!   SIGTERM or SIGHUP (Windows: Ctrl-C, Ctrl-Break, closing the console)
 //!   sets a flag the run reads after every step; the step in progress
@@ -316,8 +319,9 @@ impl Progress {
 
 /// The `.part` files of ours (and, for an `.isim`, its hidden run
 /// folders) in `dir`, for the target `fname` (an `.isim`'s name) or the
-/// four outputs (a folder target).
-fn leftovers(dir: &Path, sim: Option<&str>) -> Vec<PathBuf> {
+/// four outputs (a folder target), and `packed`'s, the `NAME.isim` a
+/// folder run packs into (rung AG.2).
+fn leftovers(dir: &Path, sim: Option<&str>, packed: Option<&str>) -> Vec<PathBuf> {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -330,7 +334,11 @@ fn leftovers(dir: &Path, sim: Option<&str>) -> Vec<PathBuf> {
                     || (n.starts_with(&format!(".{f}."))
                         && Path::new(n).extension().is_some_and(|e| e == "run"))
             }
-            None => OURS.iter().any(|o| *n == involve_atomic::part_name(o)),
+            None => OURS
+                .iter()
+                .copied()
+                .chain(packed)
+                .any(|o| *n == involve_atomic::part_name(o)),
         })
         .map(|n| dir.join(n))
         .collect();
@@ -362,7 +370,10 @@ fn writable(dir: &Path, probe: &str) -> Result<(), Failure> {
 /// refused when it holds anything and `force` is not given; with `force`,
 /// the `.part` files and run folders a run that did not finish left are
 /// removed, each named on `err`.  The folder is made, and checked to take
-/// a file.
+/// a file.  `packed` is the `NAME.isim` a folder run also writes (rung
+/// AG.2; `None` under `--no-pack` or for an `.isim` target): its `.part`
+/// is ours too, and with `force` every other `.isim` in the folder is
+/// named on `err` as left alone.
 ///
 /// # Errors
 ///
@@ -370,7 +381,12 @@ fn writable(dir: &Path, probe: &str) -> Result<(), Failure> {
 /// without `force`, it is not a folder (or is one, for an `.isim`), or it
 /// cannot be made, read or written; the message names the path and the
 /// system's error.
-pub fn claim(target: &Target, force: bool, err: &mut dyn Write) -> Result<(), Failure> {
+pub fn claim(
+    target: &Target,
+    packed: Option<&str>,
+    force: bool,
+    err: &mut dyn Write,
+) -> Result<(), Failure> {
     let (dir, sim) = match target {
         Target::Folder(d) => (d.clone(), None),
         Target::Sim(f) => {
@@ -386,7 +402,8 @@ pub fn claim(target: &Target, force: bool, err: &mut dyn Write) -> Result<(), Fa
         }
     };
     let shown = target.to_string();
-    let left = leftovers(&dir, sim.as_deref());
+    let packed = packed.filter(|_| sim.is_none());
+    let left = leftovers(&dir, sim.as_deref(), packed);
     let names = |v: &[PathBuf]| {
         v.iter()
             .map(|p| p.display().to_string())
@@ -422,11 +439,15 @@ pub fn claim(target: &Target, force: bool, err: &mut dyn Write) -> Result<(), Fa
                 } else {
                     sorted.join(", ")
                 };
+                let ours: Vec<&str> = OURS.iter().copied().chain(packed).collect();
                 return Err(Failure::io(format!(
                     "{shown}: not empty ({list}){note}; --force replaces what involve run \
                      writes there ({} and their .part files) and leaves the rest",
-                    OURS.join(", ")
+                    ours.join(", ")
                 )));
+            }
+            if let Some(p) = packed {
+                note_other_isims(&dir, &entries, p, err);
             }
         }
     } else {
@@ -461,6 +482,25 @@ pub fn claim(target: &Target, force: bool, err: &mut dyn Write) -> Result<(), Fa
         }
     }
     writable(&dir, sim.as_deref().unwrap_or(OURS[3]))
+}
+
+/// Names on `err` each `.isim` among `entries` (a folder run's `dir`)
+/// that is not `packed`, the one this run packs (rung AG.2): an earlier
+/// run's under another scene name, or a file put there, is never removed.
+fn note_other_isims(dir: &Path, entries: &[String], packed: &str, err: &mut dyn Write) {
+    let mut others: Vec<&String> = entries
+        .iter()
+        .filter(|n| n.as_str() != packed && Path::new(n).extension().is_some_and(|e| e == "isim"))
+        .collect();
+    others.sort();
+    for o in others {
+        let _ = writeln!(
+            err,
+            "involve run: note: {} is left as it is; this run packs {}",
+            dir.join(o).display(),
+            dir.join(packed).display()
+        );
+    }
 }
 
 /// After a run's files are renamed into `dir`: the files of ours a run

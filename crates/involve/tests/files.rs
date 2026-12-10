@@ -1965,3 +1965,268 @@ fn a_design_checked_run_records_what_its_checks_judged() {
         "no finding past the run's end ({shown} s): {short}"
     );
 }
+
+/// `files`, sorted as [`listing`] lists them.
+fn sorted(files: &[&str]) -> Vec<String> {
+    let mut v: Vec<String> = files.iter().map(|f| (*f).to_string()).collect();
+    v.sort();
+    v
+}
+
+/// Every member of `isim` but the manifest, unpacked by `involve unpack`,
+/// is the file of that name in `dir`, byte for byte: the run's files,
+/// and besides them only the scene (`scene.json`, `meshes/`).
+fn unpacks_to(isim: &Path, dir: &Path, files: &[&str], scratch: &Path) {
+    let u = scratch.join("unpacked");
+    let _ = std::fs::remove_dir_all(&u);
+    let o = run(&[&"unpack", &isim, &"-o", &u]);
+    assert!(o.status.success(), "{}", text(&o));
+    let mut want = sorted(files);
+    want.extend(["involve.json".to_string(), "scene.json".to_string()]);
+    want.sort();
+    let mut got = listing(&u);
+    got.retain(|n| n != "meshes");
+    assert_eq!(got, want, "{}", isim.display());
+    for f in files {
+        assert!(
+            std::fs::read(u.join(f)).unwrap() == std::fs::read(dir.join(f)).unwrap(),
+            "{}: {f} unpacked differs from {}'s",
+            isim.display(),
+            dir.display()
+        );
+    }
+    std::fs::remove_dir_all(&u).unwrap();
+}
+
+const RUN4: [&str; 4] = ["trajectory.npz", "tendon.npz", "events.csv", "summary.md"];
+
+/// Rung AG.2, item 1: `involve run SCENE --out DIR` leaves the four files
+/// and `DIR/NAME.isim` (NAME `default_name`'s, or an `.iscene`'s manifest
+/// name), which `involve unpack` opens into the same four files byte for
+/// byte; several scenes each their own; a refusal its two files and an
+/// `.isim` of them; `--no-pack` the four files alone (and refused, 64,
+/// for a run into an `.isim`); `--force` replaces `NAME.isim`.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "one folder's story, case by case, each against the one before; the folder, the \
+              output and the container named as the file's other tests name them"
+)]
+fn a_folder_run_leaves_its_isim_beside_its_files() {
+    let d = tmp("ag2-folder");
+    let root = involve_testkit::repo_root();
+    let hang = root.join("docs/examples/1-hang/scene.json");
+    let name = involve_container::default_name(&hang);
+    // the pass line's own command: --out d, from the folder above it
+    let o = bin()
+        .current_dir(&d)
+        .args(["run", hang.to_str().unwrap(), "--out", "d", "-q"])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", text(&o));
+    let out = d.join("d");
+    let isim = out.join(format!("{name}.isim"));
+    let mut want: Vec<&str> = RUN4.to_vec();
+    let packed = format!("{name}.isim");
+    want.push(&packed);
+    assert_eq!(listing(&out), sorted(&want));
+    unpacks_to(&isim, &out, &RUN4, &d);
+    let c = involve_container::Container::open(&isim).unwrap();
+    assert_eq!(c.manifest().name, name);
+    assert!(
+        c.read("scene.json").unwrap()
+            == involve_container::scene_members_of_file(&hang).unwrap()[0].1,
+        "the recorded scene is the scene packed as involve pack packs it"
+    );
+    println!("{}: {:?}", out.display(), listing(&out));
+
+    // --no-pack: the four files, nothing else
+    let bare = d.join("bare");
+    let o = run(&[&"run", &hang, &"--out", &bare, &"--no-pack", &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(listing(&bare), sorted(&RUN4));
+    // and refused for a run into an .isim, where the pack is the run's file
+    for args in [
+        vec![
+            hang.to_str().unwrap().to_string(),
+            "--out".into(),
+            d.join("x.isim").display().to_string(),
+        ],
+        vec![
+            root.join("docs/examples/1-hang/1-hang.iscene")
+                .display()
+                .to_string(),
+        ],
+    ] {
+        let o = bin()
+            .arg("run")
+            .args(&args)
+            .arg("--no-pack")
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(64), "{args:?}: {}", text(&o));
+        assert!(
+            text(&o).contains("--no-pack is for --out DIR"),
+            "{}",
+            text(&o)
+        );
+    }
+    assert!(!d.join("x.isim").exists());
+
+    // --force replaces DIR/NAME.isim: a shorter run over the folder packs
+    // its own files, not the earlier run's
+    let o = run(&[
+        &"run",
+        &hang,
+        &"--out",
+        &out,
+        &"--force",
+        &"--duration",
+        &"0.1",
+        &"-q",
+    ]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(listing(&out), sorted(&want));
+    unpacks_to(&isim, &out, &RUN4, &d);
+    assert!(
+        std::fs::read(out.join("trajectory.npz")).unwrap()
+            != std::fs::read(bare.join("trajectory.npz")).unwrap(),
+        "the forced run is the 0.1 s one"
+    );
+
+    // several scenes: each folder its own .isim, named by its scene
+    let many = d.join("many");
+    let a = loose_stop(&d, "sa", "alpha.json");
+    let b = loose_stop(&d, "sb", "beta.json");
+    let o = run(&[&"run", &a, &b, &"--out", &many, &"-q", &"--jobs", &"2"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(listing(&many), sorted(&["alpha", "beta"]));
+    for n in ["alpha", "beta"] {
+        let isim = format!("{n}.isim");
+        let mut w: Vec<&str> = RUN4.to_vec();
+        w.push(&isim);
+        assert_eq!(listing(&many.join(n)), sorted(&w));
+        unpacks_to(&many.join(n).join(&isim), &many.join(n), &RUN4, &d);
+    }
+
+    // an .iscene with --out DIR: DIR/NAME.isim, NAME its manifest's
+    let iscene = d.join("file-stem.iscene");
+    let o = run(&[&"pack", &stop(), &"-o", &iscene, &"--name", &"given"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let to = d.join("from-iscene");
+    let o = run(&[&"run", &iscene, &"--out", &to, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let mut w: Vec<&str> = RUN4.to_vec();
+    w.push("given.isim");
+    assert_eq!(listing(&to), sorted(&w));
+    unpacks_to(&to.join("given.isim"), &to, &RUN4, &d);
+    assert!(
+        !d.join("file-stem.isim").exists(),
+        "nothing beside the .iscene"
+    );
+
+    // a manifest name that is not a file name: refused by name (65), nothing written
+    let odd = d.join("odd.iscene");
+    let o = run(&[&"pack", &stop(), &"-o", &odd, &"--name", &"../up"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let o = run(&[&"run", &odd, &"--out", &d.join("odd"), &"-q"]);
+    assert_eq!(o.status.code(), Some(65), "{}", text(&o));
+    assert!(
+        text(&o).contains("\"../up\" is not a file name"),
+        "{}",
+        text(&o)
+    );
+    assert!(!d.join("odd").exists() && !d.join("up.isim").exists());
+
+    // a refusal (2): its two files and an .isim holding them
+    let refused = refused_scene(&d);
+    let to = d.join("refused");
+    let o = run(&[&"run", &refused, &"--out", &to, &"-q"]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert_eq!(
+        listing(&to),
+        sorted(&["events.csv", "summary.md", "lifted.isim"])
+    );
+    unpacks_to(
+        &to.join("lifted.isim"),
+        &to,
+        &["events.csv", "summary.md"],
+        &d,
+    );
+    assert!(
+        involve_container::Container::open(to.join("lifted.isim"))
+            .unwrap()
+            .manifest()
+            .refused
+    );
+    // and --no-pack: the two alone
+    let to = d.join("refused-bare");
+    let o = run(&[&"run", &refused, &"--out", &to, &"-q", &"--no-pack"]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert_eq!(listing(&to), sorted(&["events.csv", "summary.md"]));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Rung AG.2, item 1: `involve pack SCENE -o x.isim --run DIR` packs a
+/// run folder that is not beside the scene (the four files, or a
+/// refusal's two), the same members as the `.isim` `run --out DIR` left;
+/// refused (64) with an `.iscene` output, and (65, the file named) when
+/// DIR does not hold the files.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the folder, the output and the files named as the file's other tests name them"
+)]
+fn pack_takes_a_run_folder_from_anywhere() {
+    let d = tmp("ag2-pack-run");
+    let scene = stop().join("scene.json");
+    let out = d.join("out");
+    let o = run(&[&"run", &scene, &"--out", &out, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let x = d.join("x.isim");
+    let o = run(&[&"pack", &scene, &"-o", &x, &"--run", &out]);
+    assert!(o.status.success(), "{}", text(&o));
+    unpacks_to(&x, &out, &RUN4, &d);
+    // the members are the run's own .isim's, each the same bytes
+    let (p, q) = (
+        involve_container::Container::open(&x).unwrap(),
+        involve_container::Container::open(out.join("stop.isim")).unwrap(),
+    );
+    assert_eq!(p.members(), q.members());
+    for m in p.members() {
+        assert!(p.read(m).unwrap() == q.read(m).unwrap(), "{m}");
+    }
+    // a refusal's folder: its two files
+    let refused = refused_scene(&d);
+    let r = d.join("refused");
+    let o = run(&[&"run", &refused, &"--out", &r, &"-q", &"--no-pack"]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    let y = d.join("y.isim");
+    let o = run(&[&"pack", &refused, &"-o", &y, &"--run", &r]);
+    assert!(o.status.success(), "{}", text(&o));
+    unpacks_to(&y, &r, &["events.csv", "summary.md"], &d);
+    // an .iscene holds no run: 64
+    let o = run(&[&"pack", &scene, &"-o", &d.join("z.iscene"), &"--run", &out]);
+    assert_eq!(o.status.code(), Some(64), "{}", text(&o));
+    assert!(text(&o).contains("an .iscene holds no run"), "{}", text(&o));
+    assert!(!d.join("z.iscene").exists());
+    // a folder missing a file: 65, the file named
+    let half = d.join("half");
+    std::fs::create_dir_all(&half).unwrap();
+    for f in ["trajectory.npz", "tendon.npz", "events.csv"] {
+        std::fs::copy(out.join(f), half.join(f)).unwrap();
+    }
+    let o = run(&[&"pack", &scene, &"-o", &d.join("w.isim"), &"--run", &half]);
+    assert_eq!(o.status.code(), Some(65), "{}", text(&o));
+    assert!(
+        text(&o).contains(&format!(
+            "{}: no summary.md in the run folder",
+            half.display()
+        )),
+        "{}",
+        text(&o)
+    );
+    assert!(!d.join("w.isim").exists());
+    let _ = std::fs::remove_dir_all(&d);
+}

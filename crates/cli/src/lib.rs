@@ -776,8 +776,9 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         let _ = writeln!(
             err,
             "involve run: {msg}\nusage: involve run scene.json|x.iscene [...] [--out DIR|x.isim] [--duration S] \
-             [--no-check] [--design] [--jobs N] [--force] [--max-steps N] [--max-wall S] [--max-memory SIZE] \
-             [--max-frames N] [--dry-run] [-q|--quiet] [--progress]\n(involve help run says what each does)"
+             [--no-pack] [--no-check] [--design] [--jobs N] [--force] [--max-steps N] [--max-wall S] \
+             [--max-memory SIZE] [--max-frames N] [--dry-run] [-q|--quiet] [--progress]\n(involve help run \
+             says what each does)"
         );
         EXIT_USAGE
     };
@@ -835,6 +836,7 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 }
             },
             "--no-check" => opts.no_check = true,
+            "--no-pack" => opts.no_pack = true,
             "--design" => opts.design = true,
             "--force" => opts.force = true,
             "--dry-run" => opts.dry_run = true,
@@ -872,6 +874,7 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             return usage(err, "--jobs is for several scenes; one run is serial");
         }
         return match target_of(&scenes[0], dir.as_deref()) {
+            Ok(Target::Sim(f)) if opts.no_pack => usage(err, &no_pack_for(&f)),
             Ok(t) => run_one(&scenes[0], &t, &opts, out, err),
             // a dry run writes nothing: it needs no --out
             Err(_) if opts.dry_run => run_one(
@@ -905,6 +908,7 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 Ok(x) if t.contains(&x) => {
                     return usage(err, &format!("two runs would write {x}"));
                 }
+                Ok(Target::Sim(f)) if opts.no_pack => return usage(err, &no_pack_for(&f)),
                 Ok(x) => t.push(x),
                 Err(msg) => return usage(err, &msg),
             }
@@ -945,6 +949,16 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     worst
 }
 
+/// `--no-pack`'s usage error when the run would write the `.isim` `f`:
+/// the flag keeps a folder run's `NAME.isim` out of `--out DIR` (rung
+/// AG.2), and a run into an `.isim` is nothing but the pack.
+fn no_pack_for(f: &std::path::Path) -> String {
+    format!(
+        "--no-pack is for --out DIR (it leaves the four files alone); this run writes {}",
+        f.display()
+    )
+}
+
 /// A run thread's stack: the main thread's 8 MiB on Linux, and then some.
 /// The step's recursion (the blocked LU's halving, the BVH's build and
 /// descent) is shallow, but a pool thread's default 2 MiB is not the stack
@@ -961,6 +975,9 @@ struct RunOpts {
     duration: Option<f64>,
     /// `--no-check`: the start checks (and the design check) skipped.
     no_check: bool,
+    /// `--no-pack`: a run into `--out DIR` leaves the four files (or a
+    /// refusal's two) and no `DIR/NAME.isim` (rung AG.2).
+    no_pack: bool,
     /// `--design`: the design check enforced, as a scene's
     /// `design_check: true` enforces it (rung V.7).
     design: bool,
@@ -990,6 +1007,7 @@ impl Default for RunOpts {
         RunOpts {
             duration: None,
             no_check: false,
+            no_pack: false,
             design: false,
             force: false,
             max_steps: None,
@@ -1268,12 +1286,41 @@ fn run_one(
     if opts.dry_run {
         return dry_run(&sc, &scene, opts, out, err);
     }
-    if let Err(f) = runctl::claim(target, opts.force, err) {
+    // a run into --out DIR also leaves DIR/NAME.isim (rung AG.2), NAME the
+    // manifest's name the .isim records, unless --no-pack
+    let packed_as = match target {
+        Target::Folder(_) if !opts.no_pack => {
+            match files::pack_file_name(&files::run_name(&scene, container.as_deref())) {
+                Ok(f) => Some(f),
+                Err(msg) => {
+                    let _ = writeln!(err, "involve run: {scene}: {msg}");
+                    return EXIT_DATA;
+                }
+            }
+        }
+        _ => None,
+    };
+    if let Err(f) = runctl::claim(target, packed_as.as_deref(), opts.force, err) {
         let _ = writeln!(err, "involve run: {}", f.message);
         return f.status;
     }
+    let mut wrote = false;
     let file = match target {
-        Target::Folder(dir) => return run_into(&sc, &scene, dir, None, opts, t0, out, err),
+        Target::Folder(dir) => {
+            let code = run_into(&sc, &scene, dir, None, opts, t0, &mut wrote, out, err);
+            return match packed_as {
+                Some(f) if wrote => pack_folder(
+                    dir,
+                    &dir.join(f),
+                    &scene,
+                    container.as_deref(),
+                    as_run,
+                    code,
+                    err,
+                ),
+                _ => code,
+            };
+        }
         Target::Sim(file) => file,
     };
     let fname = file
@@ -1282,13 +1329,55 @@ fn run_one(
         .unwrap_or_default();
     let work = file.with_file_name(format!(".{fname}.{}.run", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
-    let code = run_into(&sc, &scene, &work, Some(file), opts, t0, out, err);
+    let code = run_into(
+        &sc,
+        &scene,
+        &work,
+        Some(file),
+        opts,
+        t0,
+        &mut wrote,
+        out,
+        err,
+    );
     // the scene recorded is the scene as run (rung AG.1): a --duration that
     // differs from the scene's own is written in; an equal one, or none,
     // leaves the recorded bytes as they are
     let packed = files::pack_run(&work, file, &scene, container.as_deref(), as_run);
     let _ = std::fs::remove_dir_all(&work);
     match packed {
+        Ok(_) => code,
+        Err(e) => {
+            let f = Failure::from(e);
+            let _ = writeln!(err, "involve run: {}", f.message);
+            code.max(f.status)
+        }
+    }
+}
+
+/// The pack of a folder run (rung AG.2): the four files (or a refusal's
+/// two) this run just wrote into `dir`, packed into `file`
+/// (`DIR/NAME.isim`) as `--out x.isim` packs them, the last write.  A
+/// `NAME.isim` already there (`--force`) is removed first, so a pack that
+/// fails or is killed leaves no `.isim` that disagrees with the folder,
+/// only the `.part` the next claim names.  The status is the run's, or the
+/// pack's failure's when larger.
+fn pack_folder(
+    dir: &std::path::Path,
+    file: &std::path::Path,
+    scene: &str,
+    container: Option<&involve_container::Container>,
+    as_run: Option<f64>,
+    code: i32,
+    err: &mut dyn Write,
+) -> i32 {
+    if let Err(e) = std::fs::remove_file(file)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        let _ = writeln!(err, "involve run: {}: {e}", file.display());
+        return code.max(EXIT_IO);
+    }
+    match files::pack_run(dir, file, scene, container, as_run) {
         Ok(_) => code,
         Err(e) => {
             let f = Failure::from(e);
@@ -1415,7 +1504,9 @@ fn dry_run(
 
 /// The run of `sc` (from `scene`) into the folder `dir` (see [`run_cmd`]);
 /// `sim` the `.isim` it will be packed into, which the messages name
-/// instead of the folder.
+/// instead of the folder.  `wrote` is set when this run wrote its files
+/// into `dir` (the four, or a refusal's two): what a folder run's pack
+/// packs, never the files an earlier run left (rung AG.2).
 #[expect(
     clippy::too_many_arguments,
     reason = "the run's own state, passed once from run_one; a struct would have one use"
@@ -1431,6 +1522,7 @@ fn run_into(
     sim: Option<&std::path::Path>,
     opts: &RunOpts,
     t0: std::time::Instant,
+    wrote: &mut bool,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
@@ -1444,6 +1536,7 @@ fn run_into(
         match checks(sc, scene, Some(&dir), "run", err) {
             Err(code) => return code,
             Ok(Some(_)) => {
+                *wrote = true;
                 runctl::remove_stale(&dir, &involve_container::REFUSAL_FILES);
                 let shown =
                     sim.map_or_else(|| dir.join("summary.md"), std::path::Path::to_path_buf);
@@ -1461,6 +1554,7 @@ fn run_into(
             Ok(lines) => design_notes = lines,
             Err(code) => {
                 if code == EXIT_REFUSED {
+                    *wrote = true;
                     runctl::remove_stale(&dir, &involve_container::REFUSAL_FILES);
                     let shown =
                         sim.map_or_else(|| dir.join("summary.md"), std::path::Path::to_path_buf);
@@ -1594,6 +1688,7 @@ fn run_into(
         let _ = writeln!(err, "involve run: {e}");
         return EXIT_IO;
     }
+    *wrote = true;
     let c = run.solver.counters;
     if let Some(e) = &run.error {
         let _ = writeln!(

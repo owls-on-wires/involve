@@ -43,12 +43,10 @@ pub(crate) fn pack_run(
             .map_err(|e| involve_container::ContainerError::io(format!("{}: {e}", p.display())))?;
         outputs.push((w.to_string(), b));
     }
-    let (name, members) = match container {
-        Some(c) => (c.manifest().name.clone(), c.scene_members()?),
-        None => (
-            involve_container::default_name(Path::new(scene)),
-            involve_container::scene_members_of_file(Path::new(scene))?,
-        ),
+    let name = run_name(scene, container);
+    let members = match container {
+        Some(c) => c.scene_members()?,
+        None => involve_container::scene_members_of_file(Path::new(scene))?,
     };
     let members = match duration {
         Some(d) => scene_as_run(members, d)?,
@@ -57,8 +55,38 @@ pub(crate) fn pack_run(
     let members = involve_container::sim_members(&name, members, outputs).map_err(|e| {
         involve_container::ContainerError(format!("{}: {}", file.display(), e.0), e.1)
     })?;
-    involve_container::write(file, &members)?;
+    involve_container::write_run(file, &members)?;
     Ok(true)
+}
+
+/// The name a run's `.isim` records (its manifest's `name`): a
+/// container's own, else the loose scene's as `involve pack` names it
+/// ([`involve_container::default_name`]).  The `.isim` a folder run
+/// leaves is `DIR/<this>.isim` (rung AG.2).
+pub(crate) fn run_name(scene: &str, container: Option<&Container>) -> String {
+    match container {
+        Some(c) => c.manifest().name.clone(),
+        None => involve_container::default_name(Path::new(scene)),
+    }
+}
+
+/// `NAME.isim`, the file a folder run packs into (rung AG.2), when `name`
+/// is one plain file name; else why not (a container's manifest names
+/// anything a string holds, and the file must land in the folder given,
+/// never beside or under it).
+pub(crate) fn pack_file_name(name: &str) -> Result<String, String> {
+    let plain = !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.starts_with('.')
+        && !name.contains(['/', '\\', '\0', ':']);
+    if plain {
+        Ok(format!("{name}.isim"))
+    } else {
+        Err(format!(
+            "the scene's name {name:?} is not a file name, so --out DIR has no NAME.isim to              write; give --no-pack, or --out y.isim"
+        ))
+    }
 }
 
 /// The scene members with `scenario.duration` set to `duration` in the
@@ -106,25 +134,30 @@ fn value<'a>(it: &mut std::slice::Iter<'a, String>, flag: &str) -> Result<&'a St
     it.next().ok_or_else(|| format!("{flag} needs a value"))
 }
 
-/// `involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name NAME]`: a
-/// loose scene (a scene file, or a folder holding one) and its meshes in one
-/// file; to an `.isim`, with the run's outputs beside the scene (four, or a
-/// refusal's two).  Exit 0 written, 64 usage, 65 the scene or a mesh not
-/// valid, 74 a file not read or written.
+/// `involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name NAME] [--run
+/// DIR]`: a loose scene (a scene file, or a folder holding one) and its
+/// meshes in one file; to an `.isim`, with the run's outputs (four, or a
+/// refusal's two) from beside the scene, or from `--run DIR` (rung AG.2: a
+/// run folder that is not beside the scene; refused, 64, for an
+/// `.iscene`).  Exit 0 written, 64 usage, 65 the scene or a mesh not
+/// valid (or a file the `.isim` needs missing, named), 74 a file not read
+/// or written.
 pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
             err,
-            "involve pack: {msg}\nusage: involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name NAME]"
+            "involve pack: {msg}\nusage: involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name NAME] \
+             [--run DIR]"
         );
         EXIT_USAGE
     };
-    let (mut src, mut dst, mut name) = (None, None, None);
+    let (mut src, mut dst, mut name, mut run) = (None, None, None, None);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let r = match a.as_str() {
             "-o" | "--out" => value(&mut it, a).map(|v| dst = Some(v.clone())),
             "--name" => value(&mut it, a).map(|v| name = Some(v.clone())),
+            "--run" => value(&mut it, a).map(|v| run = Some(v.clone())),
             s if s.starts_with('-') => Err(format!("unknown option {s:?}")),
             s if src.is_some() => Err(format!("one scene, got a second: {s:?}")),
             s => {
@@ -145,13 +178,24 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
             &format!("-o {dst}: the file must end in .iscene or .isim"),
         );
     }
+    if run.is_some() && Format::of_path(Path::new(&dst)) == Some(Format::Scene) {
+        return usage(
+            err,
+            &format!("--run with -o {dst}: an .iscene holds no run (give -o x.isim)"),
+        );
+    }
     if involve_container::is_container(Path::new(&src)) {
         return usage(
             err,
             &format!("{src} is packed already (involve unpack opens it into a folder)"),
         );
     }
-    match involve_container::pack(Path::new(&src), Path::new(&dst), name.as_deref()) {
+    match involve_container::pack_with(
+        Path::new(&src),
+        Path::new(&dst),
+        name.as_deref(),
+        run.as_deref().map(Path::new),
+    ) {
         Ok(p) => {
             let meshes = p
                 .members
