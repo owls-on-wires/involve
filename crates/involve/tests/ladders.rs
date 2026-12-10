@@ -8092,6 +8092,13 @@ impl Case for CounterweightLid {
 /// l0)`, the span pulls the load along the slide with `T Y / l` and loads
 /// the drum with `xs (T + T^2 / (2 EA)) + T cz d / l`: the rest length's
 /// share, the strain-order term `T^2 / (2 EA)` with it, and the lean's.
+/// The scene takes both up in its geometry (attempt 2; its
+/// `make_meshes.py` derives them), so the case's answer is 1.21.0's: the
+/// drum's `radius` is `sqrt(R^2 - cz^2)`, xs the lever R that 1.21.0's
+/// `radius` was, and the end sits along the axis where the take-off is at
+/// the stall, so the span hangs plumb there (d = 0) and the stall is the
+/// flat drum's at xs (asserted in [`WinchStall::derive`]).  The lift still
+/// leans, by d at most the take-off's walk over the lift.
 ///
 /// - **The stall** (the load on the stop, `Y = Y_lay - H`, everything
 ///   still): the motor gives `T_s` u, and the drum's angle is the root
@@ -8305,8 +8312,9 @@ impl Winch {
         bisect(&f, 0.0, bracket(&f, 0.0, self.lift / self.xs))
     }
 
-    /// The stall: (the cord's tension, its pull along the slide).
-    fn stall(&self) -> (f64, f64) {
+    /// The stall: (the cord's tension, its pull along the slide, the
+    /// lean's share of the drum's load `T cz d / l`).
+    fn stall(&self) -> (f64, f64, f64) {
         let y = self.lift;
         let tension = |phi: f64| {
             let (_, l, l0) = self.span_at(phi, y);
@@ -8317,9 +8325,9 @@ impl Winch {
             let t = tension(phi);
             self.xs * t * (1.0 + t / (2.0 * self.ea)) + t * self.cz * d / l - self.torque.abs()
         });
-        let (_, l, _) = self.span_at(phi, y);
+        let (d, l, _) = self.span_at(phi, y);
         let t = tension(phi);
-        (t, t * (self.span - y) / l)
+        (t, t * (self.span - y) / l, t * self.cz * d / l)
     }
 
     /// The lift on its slow manifold at the height y, given the load's
@@ -8498,7 +8506,20 @@ impl Case for WinchStall {
             );
         }
         let (half, speed) = wi.speed_written(wi.lift / 2.0, h);
-        let (stalled, pull) = wi.stall();
+        let (stalled, pull, lean) = wi.stall();
+        // rung AF.7 (attempt 2): the pitch leaves 1.21.0's answer where it was, because the
+        // scene takes the helix up in its geometry (make_meshes.py): the drum's `radius` is
+        // derived so the helix's radius xs is the lever 1.21.0 had, and the load hangs plumb
+        // under the take-off at the stall.  So the stall is the flat drum's at xs, `T = EA
+        // (sqrt(1 + 2 T_s |u| / (xs EA)) - 1)`, and the lean's share of the drum's load, over
+        // xs, is under a tenth of newton_tol: a pitch, radius or end moved alone fails here
+        let flat = wi.ea * ((1.0 + 2.0 * wi.torque.abs() / (xs * wi.ea)).sqrt() - 1.0);
+        assert!(
+            lean.abs() / xs <= tol / 10.0 && (stalled - flat).abs() <= tol / 10.0,
+            "the span is not plumb at the stall: the lean's share {:e} N, the stall {stalled} N \
+             against the flat drum's {flat} N",
+            lean / xs
+        );
         // the stop's force at a frame: the slide's row within newton_tol, and the load's
         // momentum's change over the step, its gap held by the stop's row within newton_tol gam
         // (gam = h^2 / m_max, the solver's `gam_of`) at each step end, so its speed within 2

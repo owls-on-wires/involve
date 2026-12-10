@@ -91,8 +91,10 @@ as well: the first two's stops' faces are on bodies without meshes, and
 each sleeve's guide is on a core without one, which the start checks
 refuse. `winch_stall` runs checked since 1.21.1: its stop's faces are on
 two boxes beside the cord, and its drum's pitch is the cord's diameter, so
-its turns lie side by side as the design check's `drum_capacity` asks. `tools/run_examples.sh`
-writes both the scenes and the runs, and the test that holds the runs above
+its turns lie side by side as the design check's `drum_capacity` asks; its
+`make_meshes.py` derives the drum's radius from the helix's and hangs the
+load plumb under the take-off at the stall, so the stall's tension is
+1.21.0's. `tools/run_examples.sh` writes both the scenes and the runs, and the test that holds the runs above
 holds these, ignoring the same fields.
 
 A row says what the mechanism is and where its answer comes from: for a
@@ -188,5 +190,5 @@ stale.
 | `twist_statics` | a weight on a slide hung from a ring on one cord twisted round the ring's axis, the ring held at its angle: the weight settles where the helix's pull along the axis carries it, and the ring's drive holds the twist's torque | `TwistStatics::derive` | 0.7 KB | 30.1 KB | 61 frames, no events |
 | `twist_stroke` | a sleeve-like stroke: a ring untwisting a cord laid twisted and pretensioned while the tip it pulls slides out, both by their tables, so the helix is shorter than the cord through the middle of the stroke and the cord goes slack there, one spell | `TwistStroke::derive` | 0.7 KB | 196.2 KB | 101 frames, 1 event |
 | `twist_swing` | a weight on a slide released on a cord twisted a negative, fractional number of turns round a fixed ring: it rings along the slide on the helix's stiffness, the ringing decaying by the cord's damping | `TwistSwing::derive` | 0.7 KB | 39.5 KB | 61 frames, no events |
-| `winch_stall` | a motor's drum winding a cord that lifts a load on a slide: the load rises at the speed where the motor's torque line meets its weight, until a stop above catches it and the motor stalls, the cord holding the stall torque | `WinchStall::derive` | 1.4 KB | 27.4 KB | 121 frames, no events |
+| `winch_stall` | a motor's drum winding a cord that lifts a load on a slide: the load rises at the speed where the motor's torque line meets its weight, until a stop above catches it and the motor stalls, the cord holding the stall torque | `WinchStall::derive` | 1.5 KB | 26.1 KB | 121 frames, no events |
 | `world_reactions` | a lever on a pin held out level by a stay to a bracket, and a carriage on a slide with its weight across the slide: the force each joint carries to the ground (the pin's, the slide's, the bracket's), and the two weights they carry together | `WorldReactions::derive` | 0.7 KB | 14.6 KB | 51 frames, no events |
