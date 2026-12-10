@@ -557,6 +557,21 @@ fn write_scene(scene: &Json, tag: &str) -> PathBuf {
     p
 }
 
+/// [`write_scene`] of a case's scene moved ([`moved`]), beside links to
+/// everything else in the case's folder `dir` (its meshes: a body's `mesh`
+/// is in its frame and moves with it; rung AF.7, `winch_stall`'s boxes), so
+/// every mesh path reads as it does from `dir`.
+fn write_moved(scene: &Json, tag: &str, dir: &Path) -> PathBuf {
+    let p = write_scene(scene, tag);
+    for e in std::fs::read_dir(dir).unwrap() {
+        let e = e.unwrap();
+        if e.file_name() != "scene.json" {
+            link(&e.path(), &p.parent().unwrap().join(e.file_name()));
+        }
+    }
+    p
+}
+
 /// `v[k0][k1]...`, mutable; a missing key is made, an empty object.
 fn path_mut<'a>(v: &'a mut Json, keys: &[&str]) -> &'a mut Json {
     let mut x = v;
@@ -727,7 +742,7 @@ fn convergence(case: &dyn Case) -> Vec<Row> {
     // a world one would give another value here.
     let m = motions()[2];
     let tag = format!("{name}-moved");
-    let p = write_scene(&moved(&scene, &m), &tag);
+    let p = write_moved(&moved(&scene, &m), &tag, &dir);
     let out = run(&p, &fl, &tag);
     let _ = std::fs::remove_dir_all(p.parent().unwrap());
     let (ex0, exm, got) = (
@@ -839,7 +854,7 @@ fn statics(case: &dyn Case) -> Vec<Row> {
     telemetry(name, "h/1", &out, &rows);
     let m = motions()[2];
     let tag = format!("{name}-moved");
-    let p = write_scene(&moved(&scene, &m), &tag);
+    let p = write_moved(&moved(&scene, &m), &tag, &dir);
     let out = run(&p, &fl, &tag);
     let _ = std::fs::remove_dir_all(p.parent().unwrap());
     let (exm, got) = (case.derive(&out.run.scene, h), case.read(&out));
@@ -985,8 +1000,10 @@ fn moved(scene: &Json, m: &Motion) -> Json {
                             // given in the world at the scene's pose, so they move as any body's)
                             // a screw's `pitch` (m a turn) and `hand` (rung X.3) are its thread's,
                             // not the world's: a proper rotation keeps a right hand right
+                            // a body's `mesh` is in its frame, a file beside the scene
+                            // ([`write_moved`] links it), and moves with the body (rung AF.7)
                             "name" | "kind" | "material" | "mass" | "com" | "inertia"
-                            | "guides" | "parent" | "pitch" | "hand" => {}
+                            | "guides" | "parent" | "pitch" | "hand" | "mesh" => {}
                             // a ball's and a universal's point is a world point, its axes world
                             // directions, at the scene's pose as a hinge's position and axis
                             // are (rung AC.4: AC.1's deferred note)
@@ -8052,49 +8069,94 @@ impl Case for CounterweightLid {
 /// Q.0's row 2 (rung Q.1), "a motor winch that lifts a weight until it
 /// stalls at the top": a drum on a hinge (inertia I), driven by a motor
 /// (`stall_torque` `T_s`, `noload_speed` w0, a constant duty u, winding in),
-/// winds a cord (`EA`, laid at rest, no pitch, radius r) whose free span
-/// hangs straight down its tangent to a load m on a frictionless slide
-/// along gravity; a stop above the load (two `face` guides) catches it at
-/// the lift H ([`travel_to_stop`]).
+/// winds a cord (`EA`, laid at rest, radius r, `pitch` p) whose free span
+/// hangs from its tangent to a load m on a frictionless slide along
+/// gravity; a stop above the load (two `face` guides, each on a box beside
+/// the cord's line) catches it at the lift H ([`travel_to_stop`]).
 ///
-/// The drum winds the cord's rest length (`docs/model.md`, "drum": the
-/// wound cord keeps the strain it was laid at, zero here, and cord leaving
-/// the drum carries its share of the rest length): a radian takes r of rest
-/// length from the free span.  So with the span at tension T its length
-/// falls r (1 + T / `EA`) a radian, and the cord's moment on the drum is the
-/// span's elastic energy's rate with the drum's turn, r (T + T^2 / (2 `EA`)).
-/// Lifting at a steady speed (the load unaccelerated, T = m g; the strain
-/// constant, so the damper idle) the motor's line, `T_s` |u| - (`T_s` / w0) w,
-/// meets that moment: w = w0 (1 - r m g (1 + m g / (2 `EA`)) / (`T_s` |u|)),
-/// and the load rises at v = r w (1 + m g / `EA`).  At the stall (the load on
-/// the stop, the drum still) the motor gives `T_s` u, so T solves r (T + T^2
-/// / (2 `EA`)) = `T_s` |u|: T = `EA` (sqrt(1 + 2 `T_s` |u| / (r `EA`)) - 1), and
-/// the stop carries T - m g.  The rigid cord's `T_s` / r is the limit `EA` ->
-/// infinity; the scene's T / `EA` (about 3e-3) puts it 0.16 % above the
-/// model's (the report's documented limit).  `chain_catch` reads a motor's
-/// stall too; the steady lift on the motor's line is this case's own.
+/// The pitch (rung AF.7, 1.21.1): until then the drum's `pitch` was 0 with
+/// 3.25 turns wound, which the design check refuses (`drum_capacity`: the
+/// turns would lie on one another), so the case ran with `--no-check`; its
+/// `pitch` is now at least the cord's `diameter` (asserted, both read from
+/// the scene), and its stop's faces have meshes, so it runs checked.  The
+/// model's helix (`docs/model.md`, "drum") moves two things, both followed
+/// here and neither typed: the drum pays rest length at the helix's radius
+/// `xs = hypot(r, cz)`, `cz = p / (2 pi)`, a radian (the wound cord keeps
+/// the strain it was laid at, zero here), and the take-off walks `cz` along
+/// the axis a radian, so the span leans: its axial offset from the load's
+/// end is `d(phi) = d0 + cz phi`, phi the angle wound since the lay, d0 the
+/// lay's (the anchor's `z`, plus `cz` times the take-off's angle from the
+/// anchor, less the end's place on the axis), its length `l = hypot(d, Y)`,
+/// Y the end's distance from the tangent along the slide, and its rest
+/// length `l0 = l_lay - xs phi`.  From the cord's energy `EA (l - l0)^2 / (2
+/// l0)`, the span pulls the load along the slide with `T Y / l` and loads
+/// the drum with `xs (T + T^2 / (2 EA)) + T cz d / l`: the rest length's
+/// share, the strain-order term `T^2 / (2 EA)` with it, and the lean's.
 ///
-/// Both are static (an equilibrium of forces each, which backward Euler meets
-/// exactly): the lift read half way to the stop, the stall at the end.  The
-/// transients ([`modal_left`]): lifting, the drum and the load on the cord,
-/// det(lambda^2 M + lambda C + K) = lambda (I m lambda^3 + (I c + b m + r^2 m
-/// c) lambda^2 + (I k + b c + r^2 m k) lambda + b k), b = `T_s` |u| / w0 the
-/// motor's slope, k = `EA` / L and c its damper's for the span L at its
-/// longest and shortest (the worse taken), released from m g unbalanced; at
-/// the stall the drum alone on the cord, I lambda^2 + (b + c r^2) lambda + k
-/// r^2, from the catch's torque, b w + w sqrt(I k r^2) (the motor's line's
-/// change and the drum's momentum into the span).  The catch is at most
-/// five of the lift's slowest time constants after H / v (the reader asserts
-/// it), and each transient's force is asserted under a tenth of
-/// `newton_tol`.  The tolerances: a force `newton_tol` plus the transient
+/// - **The stall** (the load on the stop, `Y = Y_lay - H`, everything
+///   still): the motor gives `T_s` u, and the drum's angle is the root
+///   ([`bisect`]) of `xs (T + T^2 / (2 EA)) + T cz d / l = T_s |u|`, with
+///   `T = EA (l / l0 - 1)` at that angle; the stop carries `T Y / l - m g`.
+///   At no pitch, d = 0 and xs = r: `T = EA (sqrt(1 + 2 T_s |u| / (r EA)) -
+///   1)`, `T_s |u| / r` less the strain-order term (0.16 % at this scene's
+///   T / `EA`).
+/// - **The lift**, read where the load passes half way (`H / 2`, the run's
+///   frames interpolated by the cubic through the four around it, so the
+///   reading does not depend on when the start's transient lets the load
+///   arrive): the lift's slow manifold at that height.  The lean changes as
+///   the drum winds, so the lift is not steady: the load accelerates
+///   (`a`), the drum's rate changes (`w'`), and the strain creeps (`eps'`,
+///   the cord's damper `beta EA eps'`).  At the height y, with those rates
+///   given, the angle solves the slide's balance `T Y / l = m (g + a)`
+///   ([`bisect`]), the motor's line `T_s |u| (1 - w / w0)` meets the drum's
+///   load `xs (P (1 + eps / 2) + D (1 + eps)) + T cz d / l + I w'` (P the
+///   elastic part, D the damper's: the solver's split), and the load rises
+///   at `v = (d cz w - l l') / Y`, `l' = -xs w (1 + eps) + l0 eps'`.  The
+///   rates are the manifold's own slopes at y times v (central differences
+///   over a hundredth of the lift, [`WINCH_LEVELS`] deep: each level's
+///   rates the slopes of the level below, the first solved without them);
+///   at pitch 0 they vanish and this is the steady lift, T = m g,
+///   `w = w0 (1 - r m g (1 + m g / (2 EA)) / (T_s |u|))`,
+///   `v = r w (1 + m g / EA)`.  The speed is read as backward Euler writes
+///   it, the step's secant ([`Winch::speed_written`]).
+///
+/// The stall is static (an equilibrium of forces, which backward Euler
+/// meets exactly); the lift is too at pitch 0, and with the lean it is
+/// the manifold above, which the step meets to first order in h, the
+/// secant's share taken.  The transients ([`modal_left`]): lifting, the
+/// drum and the load on the cord, `det(lambda^2 M + lambda C + K) = lambda
+/// (I m lambda^3 + (I c + b m + xs^2 m c) lambda^2 + (I k + b c + xs^2 m k)
+/// lambda + b k)`, b = `T_s` |u| / w0 the motor's slope, k = `EA` / L and c
+/// its damper's for the span L at its longest and shortest (the worse
+/// taken), released from m g unbalanced; at the stall the drum alone on the
+/// cord, `I lambda^2 + (b + c xs^2) lambda + k xs^2`, from the catch's
+/// torque, `b w + w sqrt(I k xs^2)` (the motor's line's change and the
+/// drum's momentum into the span).  The lean's share of these stiffnesses
+/// is of order (d / l)^2, under 1e-3: the bounds are asserted under a
+/// tenth of `newton_tol` with a margin far larger.  The catch is at most
+/// five of the lift's slowest time constants after H / v (the reader
+/// asserts it).  The tolerances: a force `newton_tol` plus the transient
 /// left; the lift's speed that force over the motor's slope at the load,
-/// b / r^2; the motor's torque, r times the force plus its slope times the
-/// drum's rate left.  The catch is the energy walk's ([`CATCHES`]).
+/// b / xs^2; the motor's torque, xs times the force plus its slope times
+/// the drum's rate left; the stop's force at a frame, the slide's row's
+/// `newton_tol` and the load's momentum's change over the step, its gap
+/// held within `newton_tol gam`, 4 m `newton_tol` / `m_max` more (rung
+/// AF.7: the force dithers by 1e-8 N from frame to frame, and the last
+/// frame read 1.0012e-8 under its balance).  The catch is the energy
+/// walk's ([`CATCHES`]).
 struct WinchStall;
 
-/// The winch's numbers (rung Q.1), read from the scene.
+/// The winch's numbers (rung Q.1; the helix's, rung AF.7), read from the
+/// scene.
 struct Winch {
-    r: f64,
+    /// The helix's advance a radian, `pitch / (2 pi)`.
+    cz: f64,
+    /// The helix's radius, `hypot(r, cz)`: the rest length a radian wound.
+    xs: f64,
+    /// The take-off's offset along the axis from the load's end at the lay.
+    d0: f64,
+    /// The span's length at the lay, its rest length there.
+    l_lay: f64,
     /// `T_s` u, signed as the duty.
     torque: f64,
     w0: f64,
@@ -8104,15 +8166,40 @@ struct Winch {
     beta: f64,
     lift: f64,
     inertia: f64,
+    /// The end's distance from the tangent along the slide at the lay.
     span: f64,
 }
+
+/// The lift's state on its slow manifold at a height ([`Winch::lift_at`]).
+#[derive(Clone, Copy)]
+struct Lift {
+    /// The cord's tension, its damper's share with it (N).
+    tension: f64,
+    /// The drum's rate winding in (rad/s).
+    w: f64,
+    /// The load's speed up the slide (m/s).
+    v: f64,
+    /// The span's strain.
+    eps: f64,
+    /// The angle wound since the lay (rad).
+    phi: f64,
+}
+
+/// The levels of [`Winch::lift`]'s rates: each level's rates are the slopes
+/// of the level below's manifold, so a rate's own change with the height
+/// enters from the second level on (the first, the manifold solved without
+/// rates, put the load's acceleration 3 % high on the scene at pitch 1 mm:
+/// 9.324e-6 against the run's 9.051e-6 m/s^2).  Measured on that scene
+/// (rung AF.7): level 3 gives 9.0517e-6, and a fourth level moves the
+/// tension by 4e-11 N, a 250th of `newton_tol`.
+const WINCH_LEVELS: u32 = 3;
 
 impl Winch {
     #[expect(
         clippy::many_single_char_names,
         clippy::float_cmp,
-        reason = "the derivation's quantities, named as in the doc; a duty table's rows and a pitch \
-                  read as written, compared as the same numbers"
+        reason = "the derivation's quantities, named as in the doc; a duty table's rows read as \
+                  written, compared as the same numbers"
     )]
     fn of(scene: &Json) -> Winch {
         let drives = arr(path(scene, &["drives"]));
@@ -8137,10 +8224,12 @@ impl Winch {
         assert_eq!(nodes.len(), 2, "drum to load");
         let (drum, end) = (&nodes[0], &nodes[1]);
         assert_eq!((st(drum, "type"), st(drum, "body")), ("drum", "Drum"));
-        assert_eq!(
-            num(path(drum, &["pitch"])),
-            0.0,
-            "one turn's radius: no pitch"
+        // rung AF.7: the turns side by side, as the design check's drum_capacity asks
+        let pitch = num(path(drum, &["pitch"]));
+        let diameter = num(path(cab, &["diameter"]));
+        assert!(
+            pitch >= diameter,
+            "a pitch ({pitch} m) at least the cord's diameter ({diameter} m)"
         );
         assert_eq!(st(end, "body"), "Load");
         let r = num(path(drum, &["radius"]));
@@ -8155,19 +8244,37 @@ impl Winch {
             "the slide and the drum without friction"
         );
         // the span: from the drum's tangent to the load's end, along the slide
-        let n = qrot(body_turn(body(scene, "Drum")), v3(path(drum, &["axis"])));
+        let turn = body_turn(body(scene, "Drum"));
+        let n = qrot(turn, v3(path(drum, &["axis"])));
         let n = scale(1.0 / norm(n), n);
-        let e = sub(node_world(scene, end), node_world(scene, drum));
-        let e = sub(e, scale(dot(e, n), n));
+        let full = sub(node_world(scene, end), node_world(scene, drum));
+        let e = sub(full, scale(dot(full, n), n));
         let span = (dot(e, e) - r * r).sqrt();
         let foot = sub(e, scale(-span, a));
         assert!(
             (norm(foot) - r).abs() <= 1e-12,
             "the span hangs along the slide from the drum's tangent"
         );
+        // the take-off's angle about the axis from `ref` toward axis x ref (`docs/model.md`,
+        // "drum"), on the turn nearest `anchor` + `wound`; its place along the axis the
+        // anchor's `z` plus cz times its angle from the anchor
+        let rf = qrot(turn, v3(path(drum, &["ref"])));
+        let rf = sub(rf, scale(dot(rf, n), n));
+        let rf = scale(1.0 / norm(rf), rf);
+        let side = cross(n, rf);
+        let at = dot(foot, side).atan2(dot(foot, rf));
+        let anchor = drum.get("anchor").map_or(0.0, num);
+        let wound = num(path(drum, &["wound"]));
+        let tau = std::f64::consts::TAU;
+        let psi = at + tau * ((anchor + wound - at) / tau).round();
+        let cz = pitch / tau;
+        let d0 = drum.get("z").map_or(0.0, num) + cz * (psi - anchor) - dot(full, n);
         let m = mass(scene, "Load");
         Winch {
-            r,
+            cz,
+            xs: r.hypot(cz),
+            d0,
+            l_lay: d0.hypot(span),
             torque: num(path(d, &["stall_torque"])) * u,
             w0: num(path(d, &["noload_speed"])),
             m,
@@ -8185,17 +8292,121 @@ impl Winch {
         self.torque.abs() / self.w0
     }
 
-    /// (the drum's rate, the lift's speed) lifting.
-    fn lifting(&self) -> (f64, f64) {
-        let t = self.mg;
-        let w = self.w0 * (1.0 - self.r * t * (1.0 + t / (2.0 * self.ea)) / self.torque.abs());
-        assert!(w > 0.0, "the motor lifts the load");
-        (w, self.r * w * (1.0 + t / self.ea))
+    /// The span's (axial offset d, length l, rest length l0) with phi wound
+    /// since the lay and the load at y.
+    fn span_at(&self, phi: f64, y: f64) -> (f64, f64, f64) {
+        let d = self.d0 + self.cz * phi;
+        (d, d.hypot(self.span - y), self.l_lay - self.xs * phi)
     }
 
-    /// The stalled tension.
-    fn stalled(&self) -> f64 {
-        self.ea * ((1.0 + 2.0 * self.torque.abs() / (self.r * self.ea)).sqrt() - 1.0)
+    /// The angle wound since the lay at which `f` (increasing in it) is
+    /// zero: from the lay's angle, where the span at y is slack or nearly.
+    fn wound_where(&self, f: impl Fn(f64) -> f64) -> f64 {
+        bisect(&f, 0.0, bracket(&f, 0.0, self.lift / self.xs))
+    }
+
+    /// The stall: (the cord's tension, its pull along the slide).
+    fn stall(&self) -> (f64, f64) {
+        let y = self.lift;
+        let tension = |phi: f64| {
+            let (_, l, l0) = self.span_at(phi, y);
+            self.ea * (l / l0 - 1.0)
+        };
+        let phi = self.wound_where(|phi| {
+            let (d, l, _) = self.span_at(phi, y);
+            let t = tension(phi);
+            self.xs * t * (1.0 + t / (2.0 * self.ea)) + t * self.cz * d / l - self.torque.abs()
+        });
+        let (_, l, _) = self.span_at(phi, y);
+        let t = tension(phi);
+        (t, t * (self.span - y) / l)
+    }
+
+    /// The lift on its slow manifold at the height y, given the load's
+    /// acceleration, the drum's and the strain's rates (`rates`: a, w',
+    /// eps').
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn lift_at(&self, y: f64, rates: [f64; 3]) -> Lift {
+        let [a, wd, ed] = rates;
+        let ea = self.ea;
+        let damp = self.beta * ea * ed;
+        let pull = self.m * a + self.mg;
+        let yy = self.span - y;
+        let phi = self.wound_where(|phi| {
+            let (_, l, l0) = self.span_at(phi, y);
+            ea * (l / l0 - 1.0) + damp - l * pull / yy
+        });
+        let (d, l, l0) = self.span_at(phi, y);
+        let eps = l / l0 - 1.0;
+        let elastic = ea * eps;
+        let tension = elastic + damp;
+        let load = self.xs * (elastic * (1.0 + eps / 2.0) + damp * (1.0 + eps))
+            + tension * self.cz * d / l
+            + self.inertia * wd;
+        let w = self.w0 * (1.0 - load / self.torque.abs());
+        let dl = -self.xs * w * (1.0 + eps) + l0 * ed;
+        Lift {
+            tension,
+            w,
+            v: (d * self.cz * w - l * dl) / yy,
+            eps,
+            phi,
+        }
+    }
+
+    /// The lift as the load passes y: [`Winch::lift_at`] with the rates
+    /// the manifold's own slopes there times its speed, `level` deep
+    /// ([`WINCH_LEVELS`]; level 0 without rates).
+    fn lift(&self, y: f64, level: u32) -> Lift {
+        if level == 0 {
+            return self.lift_at(y, [0.0; 3]);
+        }
+        let dy = self.lift / 100.0;
+        let (below, here, above) = (
+            self.lift(y - dy, level - 1),
+            self.lift(y, level - 1),
+            self.lift(y + dy, level - 1),
+        );
+        let rate = |f: fn(&Lift) -> f64| (f(&above) - f(&below)) / (2.0 * dy) * here.v;
+        self.lift_at(y, [rate(|s| s.v), rate(|s| s.w), rate(|s| s.eps)])
+    }
+
+    /// The load's speed as backward Euler at the step h writes it as the
+    /// load passes y: the step's end rate of the drum is the manifold's
+    /// there (the motor's line meets the load at the step's end), and the
+    /// load's speed is the step's secant, `(y - y_prev) / h`, `y_prev` the
+    /// height whose wound angle phi is h w short of y's.  The continuous
+    /// speed v is the tangent instead, 4.6e-9 m/s above the run on the scene
+    /// at pitch 1 mm, twelve times the row's tolerance: the lean's change
+    /// over a step (rung AF.7; at pitch 0 the lift is steady and the two
+    /// agree).  The secant is the tangent's `v (1 + phi'' v h / (2 phi'))`
+    /// to first order in h (phi' and phi'' the wound angle's slopes with the
+    /// height, central differences over a hundredth of the lift): written
+    /// so, not as the difference of two angles a step apart, which would
+    /// carry their rounding 1e4 times into the speed and part the moved
+    /// scene's derivation from the scene's.
+    fn speed_written(&self, y: f64, h: f64) -> (Lift, f64) {
+        let dy = self.lift / 100.0;
+        let (below, here, above) = (
+            self.lift(y - dy, WINCH_LEVELS),
+            self.lift(y, WINCH_LEVELS),
+            self.lift(y + dy, WINCH_LEVELS),
+        );
+        let slope = (above.phi - below.phi) / (2.0 * dy);
+        let bend = (above.phi - 2.0 * here.phi + below.phi) / (dy * dy);
+        (here, here.v * (1.0 + bend * here.v * h / (2.0 * slope)))
+    }
+
+    /// (the drum's rate, the lift's speed) lifting, the lean left out:
+    /// the reading's time and the transients' scale.
+    fn lifting(&self) -> (f64, f64) {
+        let t = self.mg;
+        let w = self.w0 * (1.0 - self.xs * t * (1.0 + t / (2.0 * self.ea)) / self.torque.abs());
+        assert!(w > 0.0, "the motor lifts the load");
+        (w, self.xs * w * (1.0 + t / self.ea))
     }
 
     /// The lift's modes for the span L.
@@ -8204,7 +8415,7 @@ impl Winch {
         reason = "the derivation's quantities, named as in the doc"
     )]
     fn lift_modes(&self, l: f64) -> Vec<Cx> {
-        let (k, b, i, m, r) = (self.ea / l, self.slope(), self.inertia, self.m, self.r);
+        let (k, b, i, m, r) = (self.ea / l, self.slope(), self.inertia, self.m, self.xs);
         let c = self.beta * k;
         poly_roots(&[
             i * m,
@@ -8214,7 +8425,7 @@ impl Winch {
         ])
     }
 
-    /// The frame time the lift is read at, half way to the stop, and the
+    /// The frame time the lift is read near, half way to the stop, and the
     /// latest the catch may come (H / v and five of the lift's slowest time
     /// constants).
     fn times(&self) -> (f64, f64) {
@@ -8227,6 +8438,20 @@ impl Winch {
         assert!(slowest > 0.0, "the lift's modes decay");
         (self.lift / v / 2.0, self.lift / v + 5.0 / slowest)
     }
+}
+
+/// The cubic through the four points of `ys` at `xs` around `x` (Lagrange's
+/// form), at `x`.
+fn cubic_at(x: f64, xs: &[f64], ys: &[f64]) -> f64 {
+    (0..4)
+        .map(|i| {
+            ys[i]
+                * (0..4)
+                    .filter(|&j| j != i)
+                    .map(|j| (x - xs[j]) / (xs[i] - xs[j]))
+                    .product::<f64>()
+        })
+        .sum()
 }
 
 impl Case for WinchStall {
@@ -8243,11 +8468,12 @@ impl Case for WinchStall {
     fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
         let wi = Winch::of(scene);
         let tol = newton_tol_of(scene);
-        let (w, v) = wi.lifting();
+        let (w, _) = wi.lifting();
         let (read_at, caught_by) = wi.times();
         let duration = num(path(scene, &["scenario", "duration"]));
         assert!(caught_by < duration, "the load is caught before the end");
         let b = wi.slope();
+        let xs = wi.xs;
         // lifting: the worse of the span's two ends
         let lift_left = [wi.span, wi.span - wi.lift]
             .iter()
@@ -8260,9 +8486,9 @@ impl Case for WinchStall {
         // the stall: the drum on the span at its longest
         let k = wi.ea / wi.span;
         let c = wi.beta * k;
-        let roots = poly_roots(&[wi.inertia, b + c * wi.r * wi.r, k * wi.r * wi.r]);
+        let roots = poly_roots(&[wi.inertia, b + c * xs * xs, k * xs * xs]);
         let fastest = roots.iter().map(|r| r.abs()).fold(0.0_f64, f64::max);
-        let kick = (b * w + w * (wi.inertia * k * wi.r * wi.r).sqrt()) / wi.r;
+        let kick = (b * w + w * (wi.inertia * k * xs * xs).sqrt()) / xs;
         let stall_left =
             modal_left(&roots, kick, h, (duration - caught_by) / h) * (1.0 + wi.beta * fastest);
         for (what, left) in [("lifting", lift_left), ("stalled", stall_left)] {
@@ -8271,17 +8497,25 @@ impl Case for WinchStall {
                 "the transient left {what} ({left:e} N) is not under a tenth of newton_tol"
             );
         }
-        let stalled = wi.stalled();
-        let rate_left = stall_left * fastest / (k * wi.r);
+        let (half, speed) = wi.speed_written(wi.lift / 2.0, h);
+        let (stalled, pull) = wi.stall();
+        // the stop's force at a frame: the slide's row within newton_tol, and the load's
+        // momentum's change over the step, its gap held by the stop's row within newton_tol gam
+        // (gam = h^2 / m_max, the solver's `gam_of`) at each step end, so its speed within 2
+        // newton_tol gam / h and its change within twice that: m 4 newton_tol gam / h^2 (rung
+        // AF.7: the force dithers by 1e-8 N from frame to frame on the scene at pitch 1 mm, and
+        // its last frame read -1.0012e-8)
+        let held = tol * (1.0 + 4.0 * wi.m / wi.m.max(wi.inertia));
+        let rate_left = stall_left * fastest / (k * xs);
         vec![
             Expected {
-                quantity: "lift speed half way, r w (1 + m g / EA) (m/s)",
-                value: v,
-                tol: wi.r * wi.r * (tol + lift_left) / b,
+                quantity: "lift speed passing half way, the motor's line on the lean (m/s)",
+                value: speed,
+                tol: xs * xs * (tol + lift_left) / b,
             },
             Expected {
-                quantity: "cord's tension half way, m g (N)",
-                value: wi.mg,
+                quantity: "cord's tension passing half way, m (g + a) l / Y (N)",
+                value: half.tension,
                 tol: tol + lift_left,
             },
             Expected {
@@ -8290,44 +8524,48 @@ impl Case for WinchStall {
                 tol: tol + stall_left,
             },
             Expected {
-                quantity: "stop's force stalled, T - m g (N)",
-                value: stalled - wi.mg,
-                tol: tol + stall_left,
+                quantity: "stop's force stalled, T Y / l - m g (N)",
+                value: pull - wi.mg,
+                tol: held + stall_left,
             },
             Expected {
                 quantity: "motor's torque stalled, T_s u (N m)",
                 value: wi.torque,
-                tol: wi.r * (tol + stall_left) + b * rate_left,
+                tol: xs * (tol + stall_left) + b * rate_left,
             },
         ]
     }
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a frame's index, a positive integer"
-    )]
     fn read(&self, out: &Out) -> Vec<f64> {
         let sc = &out.run.scene;
         let wi = Winch::of(sc);
-        let (read_at, caught_by) = wi.times();
-        let i = (read_at * out.run.rate()).round() as usize;
+        let (_, caught_by) = wi.times();
         let force = out.run.a("stop_force").col(0);
         let caught = force
             .iter()
             .position(|&x| x > 0.0)
             .expect("the load reaches its stop");
+        // the frames around the load's passing half way, two each side
+        let q = out.run.dof("q", "Load");
+        let half = wi.lift / 2.0;
+        let i = q
+            .iter()
+            .position(|&x| x >= half)
+            .expect("the load passes half way");
         assert!(
-            i < caught && out.run.t[caught] <= caught_by,
+            i >= 2 && i + 1 < caught && out.run.t[caught] <= caught_by,
             "the lift is read before the catch, and the catch is at {} s, by {caught_by} s",
             out.run.t[caught]
         );
+        let at = i - 2..i + 2;
+        let t = &out.run.t[at.clone()];
+        let at_half = bisect(|x| cubic_at(x, t, &q[at.clone()]) - half, t[1], t[2]);
         let tension = out.run.a("tension");
         let drum = body_index(sc, "Drum");
         let (shape, torque) = &out.traj["motor_torque"];
         let last = shape[0] - 1;
         vec![
-            out.run.dof("v", "Load")[i],
-            tension.at(i, 0),
+            cubic_at(at_half, t, &out.run.dof("v", "Load")[at.clone()]),
+            cubic_at(at_half, t, &tension.col(0)[at]),
             tension.last()[0],
             *force.last().unwrap(),
             torque[last * shape[1] + drum],
