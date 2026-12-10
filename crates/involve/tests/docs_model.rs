@@ -1899,6 +1899,7 @@ fn the_couplings_section_states_its_rules() {
         "the step after a catch books `(1 / eta - 1)` times the power the mesh passes times the step",
         // AF.4 attempt 2: the impulse taken out is the whole mechanism's, not b's alone
         "so a wheel behind `body_b` adds its inertia as `body_b`'s own does",
+        "times the move after the teeth met",
         "**Self-locking is a consequence, not a flag.**",
         "**The chain rule.**",
         "`T_out = T_in eta_1 eta_2 / |ratio_1 ratio_2|`",
@@ -1945,6 +1946,7 @@ fn the_couplings_section_states_its_rules() {
             // AF.4: the catch books the mesh's slip
             "`a_catch_books_the_meshs_slip_at_every_step_and_no_jump`",
             "`a_catch_with_its_load_behind_a_train_books_the_meshs_slip_and_no_jump`",
+            "`a_catch_books_the_cranks_move_after_the_teeth_meet_not_its_approach`",
             "`a_catch_at_efficiency_one_books_no_mesh_loss`",
             // the energy walk, the event, the design check
             "`the_energy_balance_holds_on_every_ladder_case`",

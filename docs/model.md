@@ -2083,7 +2083,10 @@ by that rate's response to a unit mesh force, read from the step's own
 equations with every other part of the mechanism in them, so a wheel
 behind `body_b` adds its inertia as `body_b`'s own does. The step
 books `c` times what is left (the force the mesh passes to the rest of
-the load) times the move, never more than the whole force would.
+the load), never more than the whole force, times the move after the
+teeth met: the step's move less the approach at the step's starting
+rate, which for a crank that crosses the play at speed is most of
+it.
 Every other step books `c` times the whole force it passes, the
 inertia's share included, so the step after a catch books
 `(1 / eta - 1)` times the power the mesh passes times the step. A step
@@ -2178,9 +2181,11 @@ band's row),
 (rung U.4: the loss row),
 `a_catch_books_the_meshs_slip_at_every_step_and_no_jump`,
 `a_catch_with_its_load_behind_a_train_books_the_meshs_slip_and_no_jump`,
+`a_catch_books_the_cranks_move_after_the_teeth_meet_not_its_approach`,
 `a_catch_at_efficiency_one_books_no_mesh_loss` (rung AF.4: the catch
 books the mesh's slip, with its load on the driven gear or behind
-it, and none at an efficiency of one),
+it, over the move after the teeth met, and none at an efficiency of
+one),
 `the_energy_balance_holds_on_every_ladder_case`,
 `the_energy_balance_holds_on_every_docs_example`,
 `a_coupling_is_refused_by_name`,
