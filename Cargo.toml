@@ -33,7 +33,15 @@ members = [
 exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
-# 1.21.0 (rung AE.7, a fixes release: a law's step over one crest of
+# 1.21.1 (rung AF.8, a patch: a contact's event list closes above the
+# solver's zero, newton_tol, not at any force > 0 (issue 0011); a given
+# coordinate's friction is booked in its drive, its friction row and the
+# energy's slide (issue 0008); a lossy mesh's catch books its slip's work,
+# not the catch's energy (issue 0012); a slipping closed belt's wraps are
+# rezoned, so its spans keep their rest lengths and its grip (issue 0007);
+# a drag on a joint whose rate a pin loop fixes takes the slip at that
+# rate (issue 0009); and the small items, winch_stall wound at a pitch
+# among them; 1.21.0 was rung AE.7's, a fixes release: a law's step over one crest of
 # its table with the follower below it is halved, not committed, so a
 # ratchet wheel no longer slips through a pallet still coming down
 # (issue 0003, the ladder's escapement_strike); the viewer's frames
@@ -135,7 +143,7 @@ exclude = ["fuzz", "vendor/tiny_http"]
 # masks that field as it masks summary.md's wall time, so a version bump
 # moves no golden (rung C.3 of goal-v1.4.0, which removed the hidden hook
 # that set the stamp back to the digests' 0.2.0).
-version = "1.21.0"
+version = "1.21.1"
 license = "Apache-2.0"
 # Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
 edition = "2024"
