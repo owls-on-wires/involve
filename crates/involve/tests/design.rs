@@ -2121,6 +2121,75 @@ fn a_belts_grip_is_its_ladder_cases_derived_slip_threshold() {
     }
 }
 
+/// Rung AE.6 (AB.5's note 6): a belt that slips is told the adjustment of
+/// its cause, each fixture made by `tests/design/belt/make.py`:
+///
+/// - `belt/frictionless` (no friction pair for the belt, so mu 0 and
+///   e = 1 at Small, the binding pulley, laid at its pretension): a grip of
+///   0 that no tension clears, so the reason and the adjustment name the
+///   missing friction at Small (its mu 0, e = 1) and the tension it is laid
+///   at, and never "laid slack";
+/// - `belt/slipping` (friction, laid at its pretension, the stall twice the
+///   limit): the tension's factor, the drive over the grip times the cord's
+///   `safety_factor`, and never "laid slack";
+/// - `belt/slack` (friction, no pretension): a grip of 0, "laid slack".
+#[test]
+fn a_slipping_belts_adjustment_names_its_cause() {
+    let one = |case: &str| {
+        let sc = fixture(case);
+        let found = findings_of(&sc, "belt");
+        let [f] = found.as_slice() else {
+            panic!("{case}: one belt finding: {found:?}")
+        };
+        println!("{case}: {}\n  -> {}", s(f, "reason"), s(f, "adjustment"));
+        assert_eq!((s(f, "level"), s(f, "body")), ("REFUSE", "Small"), "{case}");
+        (scene_json(&sc), f.clone())
+    };
+    let slack = "laid slack";
+    let (j, f) = one("belt/frictionless");
+    assert!(grip_of(&f).abs() <= 0.0, "{f:?}");
+    // no friction pair names the belt's material, so its mu at Small is the reader's 0
+    assert!(j.get("friction").is_none(), "{j:?}");
+    let t0 = at(&j, &["tendons", "cables", "0", "pretension"]);
+    assert!(t0 > 0.0);
+    assert!(
+        s(&f, "reason").ends_with(": no friction at Small, its mu 0, e = 1"),
+        "{f:?}"
+    );
+    let adj = s(&f, "adjustment");
+    assert!(
+        adj.starts_with(&format!(
+            "friction at Small: the belt's mu there is 0, so e = 1 and its tension at rest \
+             ({t0:.4} N) grips nothing"
+        )),
+        "{adj}"
+    );
+    assert!(!adj.contains(slack), "{adj}");
+    let (j, f) = one("belt/slipping");
+    let sf = at(&j, &["tendons", "cables", "0", "safety_factor"]);
+    let stall = at(&j, &["drives", "0", "stall_torque"]);
+    let adj = s(&f, "adjustment");
+    let factor = stall * sf / grip_of(&f);
+    assert!(
+        adj.starts_with(&format!(
+            "the belt's tension at rest (its pretension, or its tensioner's force) times at \
+             least {factor:.4}, more wrap or friction at Small"
+        )),
+        "{adj}"
+    );
+    assert!(
+        !adj.contains(slack) && !s(&f, "reason").contains("mu 0"),
+        "{f:?}"
+    );
+    let (j, f) = one("belt/slack");
+    assert!(at(&j, &["tendons", "cables", "0", "pretension"]).abs() <= 0.0);
+    assert!(grip_of(&f).abs() <= 0.0, "{f:?}");
+    assert!(
+        s(&f, "adjustment").starts_with("a tension at rest: the belt is laid slack"),
+        "{f:?}"
+    );
+}
+
 /// Rung AB.5: a loop the derivation does not cover is not judged, and the
 /// notes say why by name: `belt_ratio`'s belt with a via on the frame
 /// between its pulleys.  And a closed cord with an `end` node is the

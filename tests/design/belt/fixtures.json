@@ -22,5 +22,23 @@
   "class": "belt",
   "want": "none",
   "why": "both pulleys toothed: ten times the limit, no slip"
+ },
+ {
+  "scene": "belt/frictionless/scene.json",
+  "class": "belt",
+  "want": "REFUSE",
+  "why": "no friction pair: mu 0, e = 1, a grip of 0 at T0"
+ },
+ {
+  "scene": "belt/slack/scene.json",
+  "class": "belt",
+  "want": "REFUSE",
+  "why": "laid at no pretension: a grip of 0"
+ },
+ {
+  "scene": "belt/slipping/scene.json",
+  "class": "belt",
+  "want": "REFUSE",
+  "why": "tensioned, the stall twice the limit"
  }
 ]

@@ -11,6 +11,14 @@ the class's two thresholds, derived here from the capstan limit at rest
 tau / safety_factor, none under it; and both pulleys toothed, none at
 ten times tau (a timing belt never slips).
 
+Rung AE.6 (1.21.0, AB.5's note 6) adds three that each slip, REFUSE, to
+hold the adjustment by its cause (`crates/involve/tests/design.rs`):
+`frictionless` (no friction pair for the belt, so mu 0 and e = 1 at both
+pulleys: a grip of 0 at T0, the adjustment names the friction), `slack`
+(mu as above, laid at no pretension: a grip of 0, "laid slack") and
+`slipping` (mu and T0 as above, the stall twice tau: the tension's factor,
+not "laid slack").
+
     python3 -I tests/design/belt/make.py
 
 writes the scenes beside it and `fixtures.json`; no test runs it.
@@ -30,12 +38,12 @@ def limit():
     return R1 * 2 * T0 * (e - 1) / (e + 1)
 
 
-def scene(stall, teeth=False):
+def scene(stall, teeth=False, mu=MU, t0=T0):
     wrap = lambda body, r: dict(type="wrap", body=body, point=[0, 0, 0], axis=[0, 1, 0], radius=r,
                                 **({"teeth": True} if teeth else {}))
-    return {
+    doc = {
         "involve_scene": 3,
-        "friction": [["belt", "rubber", MU]],
+        "friction": [["belt", "rubber", mu]],
         "bodies": [
             {"name": "Frame", "kind": "fixed"},
             {"name": "Small", "kind": "hinge", "axis": [0, 1, 0], "mass": 0.05, "material": "rubber",
@@ -49,12 +57,15 @@ def scene(stall, teeth=False):
         "solver": {"mode": "tendon"},
         "tendons": {
             "cables": [{"name": "belt", "closed": True, "EA": 2000, "diameter": 0.001,
-                        "material": "belt", "damping": 0.002, "pretension": T0,
+                        "material": "belt", "damping": 0.002, "pretension": t0,
                         "safety_factor": SF,
                         "nodes": [wrap("Small", R1), wrap("Large", R2)]}],
             "settings": {"step": 0.0001},
         },
     }
+    if mu == 0:
+        del doc["friction"]  # no pair: the reader's mu is 0
+    return doc
 
 
 def main():
@@ -65,12 +76,18 @@ def main():
         ("within", tau / SF * (1 - STEP), False, "none", "1e-4 under the limit / safety_factor"),
         ("toothed", tau * 10, True, "none", "both pulleys toothed: ten times the limit, no slip"),
     ]
+    cases = [c + (MU, T0) for c in cases] + [
+        ("frictionless", tau, False, "REFUSE", "no friction pair: mu 0, e = 1, a grip of 0 at T0",
+         0, T0),
+        ("slack", tau, False, "REFUSE", "laid at no pretension: a grip of 0", MU, 0.0),
+        ("slipping", tau * 2, False, "REFUSE", "tensioned, the stall twice the limit", MU, T0),
+    ]
     out = []
-    for name, stall, teeth, want, why in cases:
+    for name, stall, teeth, want, why, mu, t0 in cases:
         d = os.path.join(HERE, name)
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "scene.json"), "w") as f:
-            json.dump(scene(round(stall, 12), teeth), f, indent=1)
+            json.dump(scene(round(stall, 12), teeth, mu, t0), f, indent=1)
             f.write("\n")
         out.append({"scene": f"belt/{name}/scene.json", "class": "belt", "want": want, "why": why})
     with open(os.path.join(HERE, "fixtures.json"), "w") as f:

@@ -99,6 +99,14 @@ pub struct Grip {
     /// m) and the torque the belt carries at the motor's pulley before it
     /// slips (N m).
     pub ways: Vec<(i8, f64, f64)>,
+    /// The tension the belt holds at rest (N): on fixed centres the lay's
+    /// `S0 / L` (each segment's tension at its rest length, averaged over
+    /// the loop), with a tensioner the `T0 = F / c` its slide holds (rung
+    /// AE.6: a grip of 0 is "laid slack" only when this is 0).
+    pub tension: f64,
+    /// The belt's `mu` at the binding pulley (0 where both are toothed):
+    /// at 0, `e = 1` and no tension grips it (rung AE.6).
+    pub mu: f64,
 }
 
 /// The `belt` class over every closed cord of the stroke's model, at rest.
@@ -127,15 +135,31 @@ fn judge(md: &Model, c: &Cable, g: &Grip, found: &mut Findings) {
         let ratio = drive / cap;
         let way = if sign > 0 { "forward" } else { "backward" };
         // the grip is proportional to the tension the belt holds at rest, so the factor that
-        // clears the finding (and its safety_factor) is the drive over the grip, times sf
+        // clears the finding (and its safety_factor) is the drive over the grip, times sf; a grip
+        // of 0 is told by its cause (rung AE.6, AB.5's note 6): no tension at rest (laid slack),
+        // or no friction at the binding pulley (mu 0, so e = 1 and no tension grips it), where
+        // it said "laid slack" for both
+        let frictionless = cap <= 0.0 && g.tension > 0.0 && g.mu <= 0.0;
         let need = if cap > 0.0 {
             format!(
                 "the belt's tension at rest (its pretension, or its tensioner's force) times at \
-                 least {:.4}",
+                 least {:.4}, more wrap or friction at {bind_body}",
                 drive * sf / cap
             )
+        } else if g.tension <= 0.0 {
+            format!(
+                "a tension at rest: the belt is laid slack (a pretension, or a tensioner), more \
+                 wrap or friction at {bind_body}"
+            )
+        } else if frictionless {
+            format!(
+                "friction at {bind_body}: the belt's mu there is 0, so e = 1 and its tension at \
+                 rest ({:.4} N) grips nothing (a `friction` pair of the belt's material and \
+                 {bind_body}'s with mu > 0)",
+                g.tension
+            )
         } else {
-            "a tension at rest: the belt is laid slack (a pretension, or a tensioner)".to_string()
+            format!("more wrap or friction at {bind_body}: its mu theta at rest is 0")
         };
         let level = if drive > cap {
             Level::Refuse
@@ -147,9 +171,14 @@ fn judge(md: &Model, c: &Cable, g: &Grip, found: &mut Findings) {
         let reason = format!(
             "the motor on {motor_body} drives {way} up to {drive:.9} N m and the belt grips \
              {bind_body} for {cap:.9} N m at the motor's pulley before it slips (the capstan \
-             limit at rest{})",
+             limit at rest{}){}",
             if level == Level::Warn {
                 format!(", within its safety_factor {sf} of it")
+            } else {
+                String::new()
+            },
+            if frictionless {
+                format!(": no friction at {bind_body}, its mu 0, e = 1")
             } else {
                 String::new()
             }
@@ -158,9 +187,7 @@ fn judge(md: &Model, c: &Cable, g: &Grip, found: &mut Findings) {
             Finding::new(level, Class::Belt, region.clone(), reason)
                 .cable(&c.name)
                 .body(bind_body)
-                .adjust(format!(
-                    "{need}, more wrap or friction at {bind_body}, or a toothed pulley"
-                ))
+                .adjust(format!("{need}, or a toothed pulley"))
                 .severity(ratio),
         );
     }
@@ -338,6 +365,8 @@ pub fn grip(st: &Stroke, ci: usize) -> Result<Option<Grip>, String> {
             motor: m,
             binding: None,
             ways: Vec::new(),
+            tension: 0.0,
+            mu: 0.0,
         }));
     };
     let e = grip_of(bind).exp();
@@ -409,10 +438,14 @@ pub fn grip(st: &Stroke, ci: usize) -> Result<Option<Grip>, String> {
         let r_m = c.nodes[m].circle().map_or(0.0, |cc| cc.r);
         ways.push((sign, drive, r_m * dt.max(0.0)));
     }
+    // the tension at rest the grip scales with (rung AE.6): the tensioner's, or the lay's mean
+    let tension = tens.map_or(s0 / total, |tn| tn.t0);
     Ok(Some(Grip {
         motor: m,
         binding: Some(bind),
         ways,
+        tension,
+        mu: c.mu[bind],
     }))
 }
 

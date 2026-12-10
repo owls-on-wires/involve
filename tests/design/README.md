@@ -80,7 +80,13 @@ centres at a 10 N pretension, its small pulley's motor's stall torque
 2), 1e-4 under that (`belt/within`, none), and ten times it with both
 pulleys toothed (`belt/toothed`, none: a timing belt never slips). The
 limit is derived in the script from the scene's numbers, `2 T0 r1 (e -
-1) / (e + 1)`, `e = e^(mu theta1)`.
+1) / (e + 1)`, `e = e^(mu theta1)`. Rung AE.6 (1.21.0) adds three that
+slip, each REFUSE, whose adjustment
+`a_slipping_belts_adjustment_names_its_cause` holds by name:
+`belt/frictionless` (no friction pair, so mu 0 and e = 1: the missing
+friction named, not "laid slack"), `belt/slipping` (the stall twice the
+limit: the tension's factor) and `belt/slack` (no pretension: "laid
+slack").
 
 The free body's class (rung AC.7, 1.19.0), `free_body`, has three
 scenes written by hand from the ladder's `free_drop` (a 0.1 kg part
