@@ -868,6 +868,21 @@ at; cord leaving the drum carries its share of the drum segment's rest
 length. The drum's span is one segment, its `theta` zero; a drum has no
 friction of its own (what holds it is its joint's).
 
+**Its static tension.** A drum held still by a torque `M` on its joint
+(a motor at its stall, a cord's load on a brake) does not hold its span
+at `M / r`. The span's force on the drum is the rate of the cord's
+elastic energy `EA (l - l0)^2 / (2 l0)` with the drum's turn, and a
+radian takes `xs` of rest length from the span, `xs = hypot(radius,
+pitch / (2 pi))` the helix's radius (the `radius` at no pitch); so, for
+a cord laid at rest whose span leaves square to the axis,
+`M = xs (T + T^2 / (2 EA))`, and the span's tension is
+`T = EA (sqrt(1 + 2 M / (xs EA)) - 1)`: `M / xs` less the strain-order
+term `T^2 / (2 EA)`, a share `T / (2 EA)` of it. A span that leans
+along the axis (its take-off `d` along the axis from the far end, over
+its length `l`, as a pitch walks it) adds the lean's share,
+`M = xs (T + T^2 / (2 EA)) + T (pitch / (2 pi)) d / l`. The rigid
+cord's `M / radius` is the limit as `EA` grows.
+
 What comes off: wound past the anchor (the wound length below minus
 `solver.tangent_tol` (1e-13) m) or a neighbour on or inside the circle
 raises `route_unwrap`. The model winds one layer at `radius`, whatever
@@ -1078,7 +1093,9 @@ a rising load, at its tensioner's grip); `t_1_capstan_120_0_1` (full tier),
 `a_segment_run_out_stops_the_run_with_its_event`,
 `a_damped_tail_drawn_onto_its_wrap_runs_out_by_its_span`,
 `an_end_passing_its_node_beside_it_runs_out`,
-`a_damped_cord_relaxing_over_a_node_runs`.
+`a_damped_cord_relaxing_over_a_node_runs`; a drum's static tension:
+`every_ladder_case_holds` on `tests/ladders/winch_stall` (a motor's
+stall on a drum wound at a pitch, its span leaning).
 
 ## Friction at a joint
 
@@ -1583,6 +1600,20 @@ goes on. A patch that has gone behind a face beyond its extent is held
 open until it is clear of the face's plane again, so a face is never met
 from behind.
 
+**A free part's landing.** The design check judges a contact at the
+poses of its stroke ("The design check"), and the stroke moves only what
+the drives move: a body no drive prescribes (a block dropped onto a pad,
+a part loose on its slide) is held at its lay through the whole stroke
+(its note reads "every joint held at rest"), so where gravity or a
+spring brings it is not a pose the check visits, and the check does not
+solve its fall. What it judges of such a pair is where the gap would
+close seen from the lay (a slide's travel by the gap over its rate): a
+point that would bear beyond the face's extent there is refused at the
+lay ("the patches do not meet where the gap closes"). Run past that
+refusal (`--no-check`), the solver meets the face at its border as
+above, so a block whose foot comes down beside a pad's edge passes the
+pad's plane with no event, its gap the distance to the border.
+
 **The normal force.** One row a contact, the stop's:
 `min(g - g_ref, gam lam) = 0`, `lam` the normal force (N). It pushes a
 along the normal and b the other way, never pulls, and is zero while the
@@ -1648,6 +1679,10 @@ pairs' gaps and points),
 `an_edge_on_a_faces_gap_and_row_are_its_closed_form_and_central_difference`,
 `a_point_on_a_face_with_mu_0_is_the_stop`,
 `a_pin_its_joint_would_tilt_is_refused_by_name` (rung Y.3's rows),
+`tests/design/contact/beside` and `tests/design/contact/on_edge` (a
+free part's landing: a slide no drive moves, held at its lay, its point
+refused at the lay just beyond the face's extent and passed just inside
+it),
 `the_friction_rows_blocks_are_their_central_difference`,
 `a_planar_pairs_out_of_plane_row_is_null`,
 `a_contacts_mu_is_its_own_or_the_tables`,
