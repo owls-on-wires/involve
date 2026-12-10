@@ -2479,7 +2479,8 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
 
 /// Rung AB.8 (1.18.0): the belt on the page.  "Cords" has the closed cord
 /// (its route's segments, what is refused, the circle of `s`, the lay, no
-/// creep stated as a limit, what a slip can slide); "Nodes", under
+/// creep stated as a limit, a belt's slip and an open cord's, since rung
+/// AF.5 (1.21.1); what a slip can slide until then); "Nodes", under
 /// "Friction at a node", the belt's slip (the held wrap's torque on its
 /// pulley, the tight and slack sides at fixed centres and with a
 /// tensioner, `route_slip`) and the toothed wrap.  Each names, in its
@@ -2505,7 +2506,9 @@ fn the_belts_sections_state_their_rules_and_name_their_proofs() {
                 "**The lay.**",
                 "**No creep.**",
                 "The model has none of it",
-                "**What a slip can slide.**",
+                "**A belt's slip.**",
+                "a slip moves no rest length from one span to the other",
+                "**An open cord's slip** is not handled so (a known limit)",
             ],
         ),
         (
@@ -2530,7 +2533,9 @@ fn the_belts_sections_state_their_rules_and_name_their_proofs() {
         "`a_frictionless_belts_gauge_is_conditioned_by_the_node_drag`",
         "`a_held_wrap_on_a_hinge_gives_its_joint_the_tension_difference_times_r`",
         "`a_toothed_wrap_holds_past_its_capstan_limit`",
-        "`a_belt_slipping_a_segments_length_runs_out_by_name`",
+        // rung AF.5: a belt's slip keeps its spans' rest lengths; an open cord's, the limit
+        "`a_belt_slipping_keeps_its_segments_rest_lengths`",
+        "`an_open_cord_slipping_on_a_turning_wrap_runs_its_segment_out`",
         // rung AB.8: the example
         "`docs/examples/20-belt/claims.json`",
     ]

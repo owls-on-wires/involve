@@ -566,12 +566,29 @@ twisted belt, crossing itself, is refused by name (65).
   printed drive. The model has none of it: the ratio moves only while
   the spans' stretch changes (the length a span gains as its tension
   rises), and returns to r1 / r2 when they are steady.
-- **What a slip can slide.** A belt slipping on a pulley slides over
-  that wrap's marker, which turns with the pulley; the segment ahead of
-  it gives up the length the pulley turns under the belt, so a belt can
-  slip in all about its shorter segment's rest length over a run. Past
+- **A belt's slip.** A wrap's place is its marker, a point of its
+  pulley ("Nodes"): while the belt grips, the marker turns with the
+  pulley and the belt with it. Where the belt slips, the pulley's surface
+  slides under it, and after each step in which the node slid its marker
+  is put back where it stood on the arc, the belt over the arc it moved
+  across handed from one segment to the other at the strain of the
+  segment it leaves (since 1.21.1). So a slip moves no rest length from
+  one span to the other: a belt held still by one pulley while another
+  spins under it keeps both spans' rest lengths, and its tensions at the
+  capstan's bound, for as long as it slips. The node's `slide` is how far
+  the belt has slipped over the pulley, and its `s` moves by the belt's
+  own motion; the slip's work is booked as `node`. Through 1.21.0 the
+  marker turned on with the pulley and moved rest length from the span
+  ahead of it into the other by the pulley's surface travel, so the grip
+  fell as the belt slipped and a segment could run out.
+- **An open cord's slip** is not handled so (a known limit): a cord's
+  wrap on a pulley that turns under it while the cord slips keeps its
+  marker on the pulley, and the segment ahead of the marker gives up the
+  length the pulley turns under the cord, its tensions at the bound
+  meanwhile. It can slip in all about that segment's rest length; past
   that the segment runs out and the run stops with its event, by name
-  ("A segment that runs out").
+  ("A segment that runs out"). A wrap on a post or a pulley that does not
+  turn is not affected: its marker stays where it was laid.
 
 A belt is drawn, listed, plotted and exported as a cord is, its route
 closed and with no end markers; its tight and slack sides are its
@@ -714,14 +731,19 @@ tier), `faults_events_and_summary_equal_the_reference` (the
 overload); the closed cord: `every_ladder_case_holds` on
 `tests/ladders/belt_ratio` (the speed ratio r1 / r2 and the ringing as
 the belt takes up its pulley, converging with the step),
-`tests/ladders/belt_slip` and `tests/ladders/belt_tensioner`,
+`tests/ladders/belt_hold_slip` (a belt slipping on a motor's pulley
+under a pulley fixed to the frame: both spans' rest lengths unchanged,
+its grip kept), `tests/ladders/belt_slip` and
+`tests/ladders/belt_tensioner`,
 `a_closed_cords_jacobian_blocks_are_their_rows_central_difference`
 (the circle of `s`: the first node's segments the last and the first),
 `a_frictionless_belts_gauge_is_conditioned_by_the_node_drag`,
 `a_held_wrap_on_a_hinge_gives_its_joint_the_tension_difference_times_r`,
 `a_toothed_wrap_holds_past_its_capstan_limit`,
-`a_belt_slipping_a_segments_length_runs_out_by_name` (what a slip can
-slide), `docs/examples/20-belt/claims.json` (a turntable's speed ratio,
+`a_belt_slipping_keeps_its_segments_rest_lengths` (a belt's slip: a
+pulley spinning under a frictionless belt past a segment's rest
+length), `an_open_cord_slipping_on_a_turning_wrap_runs_its_segment_out`
+(an open cord's slip, the limit), `docs/examples/20-belt/claims.json` (a turntable's speed ratio,
 r1 / r2 to a millionth).
 
 ## Nodes
@@ -1012,7 +1034,9 @@ two that carry the drive (a free idler carries none). The design check
 judges the motor's torque against that grip at rest ("The design
 check", `belt`); in a run a belt slipping on a pulley raises
 `route_slip` there, once a spell ("The events"), and its node's `slide`
-column is how far the belt has slipped over it since the lay. An open
+column is how far the belt has slipped over it since the lay, while
+its `s` moves only by the belt's own motion: the slip hands no rest
+length from one span to the other ("Cords", "A belt's slip"). An open
 cord's node that slides is the cord running over it and raises none. The
 work a slip does against the bound is booked as `node`, as an open
 cord's.
@@ -1035,12 +1059,15 @@ Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 wrap: `every_ladder_case_holds` on `tests/ladders/belt_slip` (the
 torque at which a belt slips on its smaller pulley, run under and over
 it), `tests/ladders/belt_tensioner` (the same, its slack side held by a
-loaded idler) and `tests/ladders/belt_ratio`,
+loaded idler), `tests/ladders/belt_hold_slip` (a belt held still while
+a motor's pulley slips under it: its grip kept) and
+`tests/ladders/belt_ratio`,
 `a_held_wrap_on_a_hinge_gives_its_joint_the_tension_difference_times_r`,
 `a_toothed_wrap_holds_past_its_capstan_limit`,
 `a_closed_cords_jacobian_blocks_are_their_rows_central_difference`,
 `a_frictionless_belts_gauge_is_conditioned_by_the_node_drag`,
-`a_belt_slipping_a_segments_length_runs_out_by_name`,
+`a_belt_slipping_keeps_its_segments_rest_lengths`,
+`an_open_cord_slipping_on_a_turning_wrap_runs_its_segment_out`,
 `docs/examples/20-belt/claims.json` (a turntable's belt slipping under
 a rising load, at its tensioner's grip); `t_1_capstan_120_0_1` (full tier),
 `t_1_capstan_540_0_3` (full tier), `t_1_tackle_mu0` (full tier),
