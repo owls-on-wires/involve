@@ -3505,8 +3505,11 @@ impl Solver {
                 // the slip; on a given coordinate moving (rung AF.3, issue 0008, the owner's Q1
                 // (b)) at its given rate's sign, ff = -nmax sign(w): its rate is given, so there is
                 // no stick to choose, and the drive supplies the friction (`commit`'s drive, m dv/h
-                // - qtot, carries -ff, and the energy's in and slide its work).  ff enters qtot on
-                // the given columns alone (no free column here), so no free row moves
+                // - qtot, carries -ff, and the energy's in and slide its work).  On a given row ff
+                // enters qtot on the given columns alone (no free column here), so no free row
+                // moves.  A determined row (rung AF.6: a free coordinate whose rate a pin loop's
+                // rows fix) shares this branch, and its ff does enter the free momentum rows: the
+                // pins' reactions carry it, the loop's rows keeping the rates
                 let sgn = if given || determined {
                     -(1.0f64.copysign(vr))
                 } else {
