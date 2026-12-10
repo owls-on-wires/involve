@@ -106,9 +106,10 @@ where the outputs go:
                     x.iscene's own name, or as involve pack names a loose
                     scene (below).  A refusal (exit 2) leaves its two
                     files and an .isim holding them; a run that writes
-                    nothing (64, 65, a cap refused before it starts)
-                    leaves no .isim.  No NAME.iscene is written beside a
-                    loose scene: unpack the .isim for the scene as run.
+                    nothing (a usage error, a scene refused before its
+                    start, a cap refused before it starts) leaves no
+                    .isim.  No NAME.iscene is written beside a loose
+                    scene: unpack the .isim for the scene as run.
   --out y.isim      one file holding the scene, its meshes and the four
                     files.
                     Default: x.iscene runs into x.isim beside it, and a
@@ -125,11 +126,12 @@ where the outputs go:
                     NAME.isim; without --out each gets its .isim, two
                     that would write one file refused (64).
   --no-pack         with --out DIR, the four files only, no NAME.isim
-                    (refused, 64, for a run into an .isim).  The pack
-                    costs 15.9 % of r4_stroke's instructions and 12.2 %
-                    of mk2_cycle's (tests/budgets.toml's runs, callgrind,
-                    2026-12-10), nearly all of it the meshes' deflate; the
-                    budgets pass --no-pack.  Default: the .isim is packed.
+                    (a run into an .isim is refused with it (64)).  The
+                    pack costs 15.9 % of r4_stroke's instructions and
+                    12.2 % of mk2_cycle's (tests/budgets.toml's runs,
+                    under callgrind), nearly all of it the meshes'
+                    deflate; the budgets pass --no-pack.  Default: the
+                    .isim is packed.
   --force           write into a folder that is not empty, or over an
                     existing .isim.  Only the files involve run writes are
                     replaced (in DIR: the four, and DIR/NAME.isim), and
@@ -320,9 +322,10 @@ checks it.
                     or its folder's name for a file named scene.json.
   --run DIR         to an .isim, the run's files from DIR (a run folder
                     not beside the scene, as involve run --out DIR wrote
-                    it): its four files, or a refusal's two.  Refused (64)
-                    with -o x.iscene; 65, the file named, when DIR does
-                    not hold them.  Default: the scene's folder.
+                    it): its four files, or a refusal's two.  Refused
+                    with -o x.iscene (64), and when DIR does not hold
+                    them, the file named (65).  Default: the scene's
+                    folder.
 
 exit status: 0 written, 64 usage, 65 the scene or a mesh not valid (or a
 run's file missing), 74 a file not read or written.

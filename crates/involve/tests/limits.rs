@@ -176,7 +176,7 @@ fn written(x: f64) -> String {
 
 /// Numbers in a help that are not a bound of the limits table: (command,
 /// "" the overview; the words), each with why.
-const NOT_BOUNDS: [(&str, &str); 15] = [
+const NOT_BOUNDS: [(&str, &str); 16] = [
     ("", "3-capstan"),      // a docs example's folder, in the overview's Try
     ("run", "512M, 16G"),   // the size syntax's examples
     ("view", "0 to 65535"), // a port number's range (TCP's 16 bits), not Involve's
@@ -192,7 +192,45 @@ const NOT_BOUNDS: [(&str, &str); 15] = [
     ("serve", "SHA-256"),   // a digest's name
     ("", "x86-64: AVX2"),   // a CPU's name and feature
     ("", "UTF-8"),          // an encoding's name
+    // the pack's measured share beside --no-pack (rung AG.2): a
+    // measurement, not a bound, held to tests/budgets.toml's AG.2 comment
+    // by `the_no_pack_share_is_the_budgets_measurement` below
+    ("run", PACK_SHARE),
 ];
+
+/// The words run's help says beside `--no-pack`, the pack's share of the
+/// two budgets' instructions (rung AG.2).
+const PACK_SHARE: &str = "15.9 % of r4_stroke's instructions and 12.2 % of mk2_cycle's";
+
+/// The shares run's help quotes beside `--no-pack` are those
+/// `tests/budgets.toml`'s AG.2 comment records (callgrind, the pack stored),
+/// rounded to one place: the help's words are derived, and a re-measure
+/// that edits the comment fails here until the help says it too.
+#[test]
+fn the_no_pack_share_is_the_budgets_measurement() {
+    let toml = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/budgets.toml"),
+    )
+    .unwrap();
+    let from = toml
+        .find("AG.2 stores")
+        .expect("budgets.toml's AG.2 comment");
+    // the comment's shares after the store: "(15.87 %)", "(12.21 %)"
+    let shares: Vec<f64> = toml[from..]
+        .split('(')
+        .skip(1)
+        .filter_map(|t| t.split_once(" %)").map(|(n, _)| n))
+        .filter_map(|n| n.parse().ok())
+        .take(2)
+        .collect();
+    assert_eq!(shares.len(), 2, "budgets.toml's AG.2 comment: {shares:?}");
+    let want = format!(
+        "{:.1} % of r4_stroke's instructions and {:.1} % of mk2_cycle's",
+        shares[0], shares[1]
+    );
+    assert_eq!(PACK_SHARE, want);
+    println!("run's help beside --no-pack: {want}");
+}
 
 /// Every help text writes its numbers out (a help text is a constant
 /// string): each number the limits table holds is the table's (rung M.4a
