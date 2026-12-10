@@ -19418,7 +19418,7 @@ fn gravity_moment(scene: &Json, name: &str) -> f64 {
 
 // issue 0008's exhibit (`issue-0008-minimal.iscene`), unpacked: a hinge on a velocity drive with
 // a drag in tendons.joints.  Rung AF.1 (1.21.1), on RED until the given coordinate's friction is
-// booked (the batch's item 2, the owner's ruling Q1 (b)).
+// booked (the batch's item 2, the owner's ruling Q1 (b)); rung AF.3 booked it and took it off.
 /// A hinge on a velocity drive with a drag at its joint (rung AF.1, issue
 /// 0008; AF.0-derive's section 2): `Arm`, its centre of mass off the axis
 /// but gravity along it (asserted: no moment), turned at the given rate w
@@ -19436,10 +19436,12 @@ fn gravity_moment(scene: &Json, name: &str) -> f64 {
 ///   the run, within `newton_tol` |w| T and the sum's rounding over T / h
 ///   steps.
 ///
-/// Static, read at the end.  On `RED` (the owner's ruling (a) of 1.21.0):
-/// 1.21.0 drops a given coordinate's friction from every row, so the run
-/// exits 0 and reads 0 in all three, `drive` 3.9e-12 at most; the first is
-/// the row `red_check` holds and prints until the friction is booked.
+/// Static, read at the end.  On `RED` from rung AF.1 to AF.3 (the owner's
+/// ruling (a) of 1.21.0): 1.21.0 dropped a given coordinate's friction from
+/// every row, so the run exited 0 and read 0 in all three, `drive` 3.9e-12
+/// at most.  Rung AF.3 books it: the row on a given coordinate moving is the
+/// slip at the given rate's sign (`system`'s friction rows), and the case
+/// left `RED`.
 struct DriveDrag;
 
 impl DriveDrag {
@@ -20371,6 +20373,11 @@ const CORNERS: &[(&str, &str)] = &[
     (
         "spun_shaft",
         "the shaft's angle table on its turn, from rest at its rate at t zero (rung AC.10)",
+    ),
+    (
+        "drive_drag",
+        "the arm's velocity drive, from rest to speed at t zero (rung AF.1's exhibit, walked \
+         from rung AF.3, off RED)",
     ),
 ];
 
@@ -23121,9 +23128,10 @@ const RED: &[(&str, &str, &str)] = &[
     // struck off its own line (`Solver::law_passed`), and the wheel ends at -3 P; the case left,
     // the list empty again.  Rung AF.1 (1.21.1): four of 1.21.0's issue reports, each red by its
     // own number as the escapement was (each runs, exit 0, reads, and misses the quantity the
-    // third column names), until the batch's items 2 to 5 hold them
+    // third column names), until the batch's items 2 to 5 hold them.  Rung AF.3: the given
+    // coordinate's friction is booked (its row the slip at the given rate's sign), and drive_drag
+    // left
     ("belt_hold_slip", "a belt slipping on a turning pulley", "the grip"),
-    ("drive_drag", "friction on a given coordinate", "drive at the end"),
     ("coupling_catch_loss", "a lossy mesh's catch", "the first frame after the catch"),
     ("fourbar_drag", "a drag inside a pin loop", "loop_singular events"),
 ];

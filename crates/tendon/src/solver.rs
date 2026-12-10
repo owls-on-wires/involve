@@ -3409,21 +3409,32 @@ impl Solver {
                     1 + u8::from(tr > 0.0)
                 });
             }
-            if !free.iter().any(|&fi| ev.jf[i * nq + fi] != 0.0) {
-                // the joint held (prescribed): its motion is given, so its friction does no work and
-                // enters no free row - zero, not undetermined (rung 5.2)
+            let given = !free.iter().any(|&fi| ev.jf[i * nq + fi] != 0.0);
+            if given && vr == 0.0 {
+                // the joint held (prescribed) at a rate of exactly 0 (a no-back's hold): its
+                // motion is given and still, so its friction does no work and enters no free row -
+                // zero, not undetermined (rung 5.2)
                 r[row] = ff[i];
                 jm[row * n + row] = 1.0;
-            } else if tr.abs() <= nmax {
+            } else if !given && tr.abs() <= nmax {
                 r[row] = kf * vr;
                 for (a, &fi) in free.iter().enumerate() {
                     jm[row * n + a] = kf * ev.jf[i * nq + fi];
                 }
             } else {
-                r[row] = ff[i] - nmax.copysign(tr);
+                // the slip; on a given coordinate moving (rung AF.3, issue 0008, the owner's Q1
+                // (b)) at its given rate's sign, ff = -nmax sign(w): its rate is given, so there is
+                // no stick to choose, and the drive supplies the friction (`commit`'s drive, m dv/h
+                // - qtot, carries -ff, and the energy's in and slide its work).  ff enters qtot on
+                // the given columns alone (no free column here), so no free row moves
+                let sgn = if given {
+                    -(1.0f64.copysign(vr))
+                } else {
+                    1.0f64.copysign(tr)
+                };
+                r[row] = ff[i] - nmax * sgn;
                 jm[row * n + row] = 1.0;
                 // the bound's own derivative (rung E.1, `Eval::dnf`): r = ff - nmax(q1, s1) sign
-                let sgn = 1.0f64.copysign(tr);
                 let w = nq + ns;
                 for (a, &fi) in free.iter().enumerate() {
                     jm[row * n + a] -= sgn * h * ev.dnf[i * w + fi];

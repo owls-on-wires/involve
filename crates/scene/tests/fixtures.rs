@@ -4412,12 +4412,8 @@ fn a_belt_raises_the_version_written() {
 /// ([`EXHIBIT_CASES`]) are on `RED` and run (each a fix's case red by its
 /// own number, as the escapement was), so their scenes read and are
 /// walked; each leaves this list in the commit that takes it off `RED`.
-const RED_READ: [&str; 4] = [
-    "belt_hold_slip",
-    "coupling_catch_loss",
-    "drive_drag",
-    "fourbar_drag",
-];
+/// Rung AF.3: `drive_drag` left (the given coordinate's friction booked).
+const RED_READ: [&str; 3] = ["belt_hold_slip", "coupling_catch_loss", "fourbar_drag"];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by
