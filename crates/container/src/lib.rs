@@ -34,7 +34,7 @@
 //! `trajectory.npz` and `tendon.npz` are zips of deflated arrays already,
 //! so deflating them again spent the run's instructions on bytes that do
 //! not shrink; they are stored (`CompressionMethod::Stored`), as `zip -n
-//! .zip` or `jar -0` store what is compressed.  `involve pack` ([`write`],
+//! .zip` or `jar -0` store what is compressed.  `involve pack` ([`write()`],
 //! [`pack`]) still deflates every member: the format's own test
 //! (`crates/container/tests/format.rs`) holds that layout, and moving it
 //! is a later rung's.  A stored member is the same bytes in and out, so
@@ -753,17 +753,17 @@ pub fn write(path: &Path, members: &[(String, Vec<u8>)]) -> Result<(), Container
     write_bytes(path, &to_bytes(members)?)
 }
 
-/// [`write`] for the `.isim` `involve run` writes (rung AG.2): the same,
+/// [`write()`] for the `.isim` `involve run` writes (rung AG.2): the same,
 /// but its `.npz` members stored (the module docs' "Stored members").
 ///
 /// # Errors
 ///
-/// As [`write`].
+/// As [`write()`].
 pub fn write_run(path: &Path, members: &[(String, Vec<u8>)]) -> Result<(), ContainerError> {
     write_bytes(path, &zip_bytes(members, true)?)
 }
 
-/// `bytes` to `path` whole or not at all ([`write`]).
+/// `bytes` to `path` whole or not at all ([`write()`]).
 fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), ContainerError> {
     if path.file_name().is_none() {
         return fail(format!("{}: not a file name", path.display()));
