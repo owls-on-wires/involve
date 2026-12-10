@@ -1378,7 +1378,9 @@ a drag inside a pin loop (rung AF.6, 1.21.1): `every_ladder_case_holds`
 rocker's pivot dragged: the rocker's angle Freudenstein's root, its
 friction the slip against its rate, no singular step),
 `a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal`,
-`a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`.
+`a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`,
+`a_drag_inside_an_undriven_loop_holds_it_against_a_weak_motor` (a joint
+the loop leaves free keeps its stick).
 
 ## Drives
 
@@ -2413,7 +2415,8 @@ and the start's refusals), `tests/ladders/fourbar_drag/` (rung AF.6: a
 four-bar on a velocity drive with its rocker's pivot dragged, the
 rocker's angle the drag-free linkage's),
 `a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal`,
-`a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not` (a drag
+`a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`,
+`a_drag_inside_an_undriven_loop_holds_it_against_a_weak_motor` (a drag
 inside a loop),
 `a_pin_or_a_slot_is_refused_by_name`,
 `a_loop_raises_the_version_written` (the reader and the writer),

@@ -14347,4 +14347,75 @@ mod loop_drag_tests {
             assert!((f + drag * w.signum()).abs() <= tol, "{w} {f}");
         }
     }
+
+    /// A free loop's pivot keeps its stick in a run (AF.6's verifier's
+    /// note 7: `a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`
+    /// held the rule at the lay alone): the case's crank on a motor whose
+    /// stall torque, `STALL`, the rocker's drag outweighs through the
+    /// linkage, so the loop keeps one free motion (a motor decides no rate)
+    /// and the rocker's row is the stick's.  Held at every frame: the
+    /// rocker still (its rate and its angle's move from the lay within
+    /// `newton_tol`), its friction carrying the motor's torque through the
+    /// linkage (not 0, which a slip row at a rate of 0 would give) and
+    /// within the drag, no least-norm direction and no `loop_singular`
+    /// spell.
+    #[test]
+    fn a_drag_inside_an_undriven_loop_holds_it_against_a_weak_motor() {
+        const STALL: f64 = 1e-3;
+        let motor = format!(
+            r#""drives": [
+  {{
+   "body": "Crank",
+   "type": "motor",
+   "stall_torque": {STALL},
+   "noload_speed": 10,
+   "duty": [[0, 1], [1, 1]]
+  }}
+ ],"#
+        );
+        let sc = involve_scene::Scene::parse(&FOURBAR_DRAG.replace(DRIVE, &motor), None).unwrap();
+        let prep = crate::run::prepare(&sc, Some(0.2), None).unwrap();
+        let m = &prep.solver().model;
+        let rocker = coord(m, "Rocker");
+        let row = m
+            .fric
+            .iter()
+            .position(|f| m.bodies[f.body].name == "Rocker")
+            .unwrap();
+        let (drag, tol) = (m.fric[row].drag, m.newton_tol);
+        let q0 = prep.solver().q[rocker];
+        let mut seen: Vec<(f64, f64, f64)> = Vec::new();
+        let r = prep.run(
+            &mut |s: &Solver, _: bool| seen.push((s.q[rocker], s.v[rocker], s.ff[row])),
+            &mut |_: &Solver| None,
+        );
+        assert!(r.error.is_none(), "{:?}", r.error);
+        let c = r.solver.counters;
+        let (most_v, most_dq, least_f, most_f) = seen.iter().skip(1).fold(
+            (0.0f64, 0.0f64, f64::INFINITY, 0.0f64),
+            |(a, b, lo, hi), &(q, v, f)| {
+                (
+                    a.max(v.abs()),
+                    b.max((q - q0).abs()),
+                    lo.min(f.abs()),
+                    hi.max(f.abs()),
+                )
+            },
+        );
+        println!(
+            "{} steps, {} least-norm, {} spells, {} frames: the rocker's |w| at most {most_v:e}, \
+             |q - q0| {most_dq:e}, |friction| {least_f:e} to {most_f:e} against the drag {drag}",
+            c.steps,
+            c.least_norm,
+            r.solver.loop_watch.spells.len(),
+            seen.len()
+        );
+        assert_eq!(c.least_norm, 0);
+        assert!(r.solver.loop_watch.spells.is_empty());
+        assert!(
+            most_f < drag && least_f > 0.0,
+            "the stick carries a load within the drag"
+        );
+        assert!(most_v <= tol && most_dq <= tol, "the rocker held");
+    }
 }

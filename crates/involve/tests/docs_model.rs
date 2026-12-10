@@ -2095,7 +2095,7 @@ fn the_closed_loops_section_states_its_rules() {
 /// Rung AF.6 (1.21.1's item 5, issue 0009): a drag on a joint whose rate
 /// a closed loop fixes is the slip's at that rate, never a stick.  "Closed
 /// loops" says it in its own paragraph and "Friction at a joint" beside the
-/// given coordinate's, each naming the case and the solver's two tests in
+/// given coordinate's, each naming the case and the solver's three tests in
 /// its Proved by (`docs_model`'s every-name walk holds that each exists).
 #[test]
 fn a_drag_inside_a_loop_is_stated_and_proved() {
@@ -2105,6 +2105,8 @@ fn a_drag_inside_a_loop_is_stated_and_proved() {
         "fourbar_drag",
         "`a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal`",
         "`a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`",
+        // the free loop's stick in a run (rung AF.8, AF.6's verifier's note 7)
+        "`a_drag_inside_an_undriven_loop_holds_it_against_a_weak_motor`",
     ];
     for (title, words) in [
         (
