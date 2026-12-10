@@ -77,10 +77,17 @@ fn a_run_of_a_container_goes_beside_it_or_where_out_says() {
     let o = run(&[&"run", &iscene]);
     assert!(o.status.success(), "{}", text(&o));
     assert!(d.join("stop.isim").is_file());
-    // --out DIR: the four loose files, as before
+    // --out DIR: the four loose files, as before, and (rung AG.2) the
+    // .isim the manifest names beside them
     let o = run(&[&"run", &iscene, &"--out", &d.join("dir")]);
     assert!(o.status.success(), "{}", text(&o));
-    for f in ["trajectory.npz", "tendon.npz", "events.csv", "summary.md"] {
+    for f in [
+        "trajectory.npz",
+        "tendon.npz",
+        "events.csv",
+        "summary.md",
+        "stop.isim",
+    ] {
         assert!(d.join("dir").join(f).is_file(), "{f}");
     }
     // --out y.isim, from a container and from a loose scene: the same

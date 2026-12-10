@@ -251,6 +251,17 @@ fn refusals_equal_the_reference() {
             !run.join("trajectory.npz").exists(),
             "{name}: a refused run writes no trajectory"
         );
+        // rung AG.2: and DIR/NAME.isim holding the refusal's two files
+        let isim = run.join(format!("{}.isim", involve_container::default_name(&scene)));
+        let c = involve_container::Container::open(&isim)
+            .unwrap_or_else(|e| panic!("{name}: the refusal's .isim: {e:?}"));
+        assert!(c.manifest().refused, "{name}: the .isim is a refusal's");
+        for f in ["events.csv", "summary.md"] {
+            assert!(
+                c.read(f).unwrap() == bytes(&run.join(f)),
+                "{name}: the .isim's {f} is the folder's"
+            );
+        }
         let _ = std::fs::remove_dir_all(&out);
         let _ = std::fs::remove_dir_all(&run);
     }
