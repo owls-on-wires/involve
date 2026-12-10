@@ -1714,3 +1714,183 @@ fn every_committed_example_run_opens_in_the_viewer() {
         drop(v);
     }
 }
+
+/// T1/stop as a loose scene with a top-level field the format does not
+/// have (kept and not read; inside `scenario` one is refused), packed as
+/// `d/x.iscene`: the scene item 4's tests run, its unknown field one the
+/// record must keep.
+fn stop_with_unknowns(d: &Path) -> PathBuf {
+    let scene = loose_stop(d, "x", "scene.json");
+    let written = std::fs::read_to_string(&scene).unwrap();
+    let mut doc = involve_scene::json::loads(&written).unwrap();
+    doc.set("zz_note", involve_scene::json::Json::Str("kept".into()));
+    std::fs::write(
+        &scene,
+        involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::scene()),
+    )
+    .unwrap();
+    let iscene = d.join("x.iscene");
+    let o = run(&[&"pack", &scene, &"-o", &iscene]);
+    assert!(o.status.success(), "{}", text(&o));
+    iscene
+}
+
+/// The `scene.json` member of a container.
+fn scene_member(file: &Path) -> Vec<u8> {
+    involve_container::Container::open(file)
+        .unwrap()
+        .read(involve_container::SCENE)
+        .unwrap()
+}
+
+/// A run folder's four files under `involve_golden::content_digest` (the
+/// scene's path and the writer's version masked, as regen-golden compares
+/// runs made from different places), summary.md's `# ` title line masked
+/// too: the title names the scene's file (`a.isim`'s `a`, `x.iscene`'s
+/// `x`), which is where the run was read from, not what it computed.
+fn reproduced_digests(dir: &Path, scratch: &Path) -> Vec<String> {
+    std::fs::create_dir_all(scratch).unwrap();
+    for f in involve_container::RUN_FILES {
+        let bytes = std::fs::read(dir.join(f)).unwrap();
+        let bytes = if f == "summary.md" {
+            String::from_utf8(bytes)
+                .unwrap()
+                .split_inclusive('\n')
+                .map(|l| if l.starts_with("# ") { "# *\n" } else { l })
+                .collect::<String>()
+                .into_bytes()
+        } else {
+            bytes
+        };
+        std::fs::write(scratch.join(f), bytes).unwrap();
+    }
+    involve_container::RUN_FILES
+        .iter()
+        .map(|f| {
+            format!(
+                "{f} {}",
+                involve_golden::content_digest(scratch, f).unwrap()
+            )
+        })
+        .collect()
+}
+
+/// Rung AG.1 (goal-v1.22.0 item 4): a run given `--duration D` other than
+/// the scene's own records the scene as run, `scenario.duration` D and
+/// every other field (unknown ones too) in its place, written as `pack`
+/// writes a scene; and running that `.isim` writes what the command line
+/// wrote: `run x.iscene --duration D --out a.isim`, `run a.isim --out b`
+/// and `run x.iscene --duration D --out c` give the same four files.
+#[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the files named as item 4 names them: a.isim, b, c"
+)]
+fn a_run_records_its_duration_and_its_isim_reruns_it() {
+    let d = tmp("as-run");
+    let iscene = stop_with_unknowns(&d);
+    let own = involve_container::Container::open(&iscene)
+        .unwrap()
+        .scene()
+        .unwrap()
+        .scenario
+        .duration;
+    // half the scene's own: a different number of frames, so a record
+    // that kept the scene's duration could not reproduce the run
+    let dur = own / 2.0;
+    let shown = involve_scene::json::py_float_repr(dur);
+    let a = d.join("a.isim");
+    let o = run(&[&"run", &iscene, &"--duration", &shown, &"--out", &a, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+
+    // the record: the packed scene with the duration set, nothing else moved
+    let mut want =
+        involve_scene::json::loads(std::str::from_utf8(&scene_member(&iscene)).unwrap()).unwrap();
+    let involve_scene::json::Json::Object(kv) = &mut want else {
+        panic!("a scene is an object")
+    };
+    let (_, scenario) = kv.iter_mut().find(|(k, _)| k == "scenario").unwrap();
+    assert!(scenario.set("duration", involve_scene::json::Json::Float(dur)));
+    let recorded = String::from_utf8(scene_member(&a)).unwrap();
+    assert_eq!(
+        recorded,
+        involve_scene::json::dumps(&want, &involve_scene::json::DumpOptions::scene())
+    );
+    assert!(recorded.contains("\"zz_note\": \"kept\""), "{recorded}");
+    // it reads back as a scene, its meshes beside it
+    let un = d.join("a-unpacked");
+    let o = run(&[&"unpack", &a, &"-o", &un]);
+    assert!(o.status.success(), "{}", text(&o));
+    let back = involve_scene::Scene::load_valid(un.join("scene.json")).unwrap();
+    assert_eq!(back.scenario.duration.to_bits(), dur.to_bits());
+
+    // the record reruns the run
+    let (b, c) = (d.join("b"), d.join("c"));
+    let o = run(&[&"run", &a, &"--out", &b, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let o = run(&[&"run", &iscene, &"--duration", &shown, &"--out", &c, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let (from_isim, from_cli) = (
+        reproduced_digests(&b, &d.join("b-masked")),
+        reproduced_digests(&c, &d.join("c-masked")),
+    );
+    assert_eq!(from_isim, from_cli);
+    // and the duration was the override's, not the scene's own
+    let summary = std::fs::read_to_string(c.join("summary.md")).unwrap();
+    let full = d.join("full");
+    let o = run(&[&"run", &iscene, &"--out", &full, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert_ne!(
+        reproduced_digests(&full, &d.join("full-masked")),
+        from_cli,
+        "the scene's own duration runs differently: {summary}"
+    );
+}
+
+/// Rung AG.1: a run with no override, an override equal to the scene's
+/// own duration, or only a cap records the scene's bytes as they are (a
+/// container's member unchanged; a loose scene as `pack` packs it): the
+/// caps and `--jobs` describe the host and are not recorded.
+#[test]
+fn a_run_without_an_override_records_the_scene_unchanged() {
+    let d = tmp("as-run-unchanged");
+    let iscene = stop_with_unknowns(&d);
+    let packed = scene_member(&iscene);
+    let own = involve_container::Container::open(&iscene)
+        .unwrap()
+        .scene()
+        .unwrap()
+        .scenario
+        .duration;
+    let own = involve_scene::json::py_float_repr(own);
+    let cases: [(&str, &[&str]); 3] = [
+        ("plain", &[]),
+        ("equal", &["--duration", &own]),
+        ("capped", &["--max-steps", "5"]),
+    ];
+    for (name, flags) in cases {
+        let isim = d.join(format!("{name}.isim"));
+        let mut c = bin();
+        c.arg("run")
+            .arg(&iscene)
+            .args(flags)
+            .arg("--out")
+            .arg(&isim)
+            .arg("-q");
+        let o = c.output().unwrap();
+        assert!(isim.is_file(), "{name}: {}", text(&o));
+        assert!(
+            scene_member(&isim) == packed,
+            "{name}: the recorded scene's bytes moved"
+        );
+    }
+    // a loose scene: the record is the scene `pack` makes of it
+    let loose = d.join("x").join("scene.json");
+    let isim = d.join("loose.isim");
+    let o = run(&[&"run", &loose, &"--out", &isim, &"-q"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(
+        scene_member(&isim) == packed,
+        "loose: the recorded scene's bytes moved"
+    );
+}

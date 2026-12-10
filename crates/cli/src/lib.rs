@@ -1272,7 +1272,13 @@ fn run_one(
     let work = file.with_file_name(format!(".{fname}.{}.run", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     let code = run_into(&sc, &scene, &work, Some(file), opts, t0, out, err);
-    let packed = files::pack_run(&work, file, &scene, container.as_deref());
+    // the scene recorded is the scene as run (rung AG.1): a --duration that
+    // differs from the scene's own is written in; an equal one, or none,
+    // leaves the recorded bytes as they are
+    let as_run = opts
+        .duration
+        .filter(|d| d.to_bits() != sc.scenario.duration.to_bits());
+    let packed = files::pack_run(&work, file, &scene, container.as_deref(), as_run);
     let _ = std::fs::remove_dir_all(&work);
     match packed {
         Ok(_) => code,

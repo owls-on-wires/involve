@@ -15,11 +15,19 @@ use crate::{EXIT_DATA, EXIT_IO, EXIT_USAGE, Failure};
 /// from one; else the loose scene packed as `involve pack` packs it), then a
 /// run's four files, or a refusal's two.  `Ok(false)` when the run left
 /// neither (it failed before writing anything): no file is written.
+///
+/// `duration` is a `--duration` that differs from the scene's own (rung
+/// AG.1): the recorded scene is then the scene as run, that duration
+/// written into its `scenario` ([`scene_as_run`]), so `involve run` of the
+/// `.isim` writes the same four files.  `None` records the scene's bytes as
+/// they are.  The caps and `--jobs` describe the host and are never
+/// recorded.
 pub(crate) fn pack_run(
     work: &Path,
     file: &Path,
     scene: &str,
     container: Option<&Container>,
+    duration: Option<f64>,
 ) -> Result<bool, involve_container::ContainerError> {
     let want: &[&str] = if work.join(RUN_FILES[0]).exists() {
         &RUN_FILES
@@ -42,11 +50,55 @@ pub(crate) fn pack_run(
             involve_container::scene_members_of_file(Path::new(scene))?,
         ),
     };
+    let members = match duration {
+        Some(d) => scene_as_run(members, d)?,
+        None => members,
+    };
     let members = involve_container::sim_members(&name, members, outputs).map_err(|e| {
         involve_container::ContainerError(format!("{}: {}", file.display(), e.0), e.1)
     })?;
     involve_container::write(file, &members)?;
     Ok(true)
+}
+
+/// The scene members with `scenario.duration` set to `duration` in the
+/// `scene.json` member (rung AG.1): read by `involve_scene::json`, the key
+/// set in its place (a scene with no `scenario` gets one appended, the
+/// format's defaults filling the rest as before), written back with
+/// `DumpOptions::scene()`, the writer `involve pack` uses; every other
+/// field, unknown ones included, and the key order kept.  The meshes are
+/// untouched.
+fn scene_as_run(
+    mut members: Vec<(String, Vec<u8>)>,
+    duration: f64,
+) -> Result<Vec<(String, Vec<u8>)>, involve_container::ContainerError> {
+    use involve_scene::json::{DumpOptions, Json, dumps, loads};
+    let bad =
+        |m: String| involve_container::ContainerError::data(format!("the recorded scene: {m}"));
+    for (name, bytes) in &mut members {
+        if name != involve_container::SCENE {
+            continue;
+        }
+        let text = std::str::from_utf8(bytes).map_err(|e| bad(format!("not UTF-8 ({e})")))?;
+        let mut doc = loads(text).map_err(|e| bad(format!("not JSON: {e}")))?;
+        let Json::Object(kv) = &mut doc else {
+            return Err(bad("not an object".into()));
+        };
+        match kv.iter_mut().find(|(k, _)| k == "scenario") {
+            Some((_, sc)) if matches!(sc, Json::Object(_)) => {
+                sc.set("duration", Json::Float(duration));
+            }
+            Some((_, sc)) => {
+                *sc = Json::Object(vec![("duration".into(), Json::Float(duration))]);
+            }
+            None => kv.push((
+                "scenario".into(),
+                Json::Object(vec![("duration".into(), Json::Float(duration))]),
+            )),
+        }
+        *bytes = dumps(&doc, &DumpOptions::scene()).into_bytes();
+    }
+    Ok(members)
 }
 
 /// The value after a flag, or the usage error.
