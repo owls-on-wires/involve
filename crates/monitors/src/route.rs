@@ -174,6 +174,17 @@ struct ForceState {
     closing: f64,
 }
 
+/// One contact as the route monitor reads it at a frame (rung AF.2): its
+/// name, its `body_a`'s name, its gap (m), its normal force (N) and the size
+/// of its friction vector (N).
+struct ContactAt<'a> {
+    contact: &'a str,
+    body: &'a str,
+    gap: f64,
+    normal: f64,
+    friction: f64,
+}
+
 /// The route monitor of one run (`RouteMonitor`).
 pub struct RouteMonitor {
     /// Every event so far, in the order found.
@@ -210,7 +221,7 @@ pub struct RouteMonitor {
     /// for a scene with no joint spring that gives one.
     joint_travel: BTreeMap<String, f64>,
     /// Each contact closed at the last frame (rung Y.6: its normal force
-    /// above zero), the model's order; empty until a frame of a model with
+    /// above the solver's zero, rung AF.2's `contact_force_tol`), the model's order; empty until a frame of a model with
     /// a contact, and every contact open before its first frame.
     closed: Vec<bool>,
     /// Each force law's state (rung AD.5: `magnet_release`, `bumper_strike`),
@@ -353,33 +364,15 @@ impl RouteMonitor {
         );
         for (k, c) in md.contacts.iter().enumerate() {
             let g = gap.get(k).copied().unwrap_or(f64::NAN);
-            let n = normal.get(k).copied().unwrap_or(0.0);
             let body = md.bodies[c.a].name.clone();
-            let closed = n > 0.0;
-            if closed != self.closed[k] {
-                let mut detail = vec![
-                    ("contact".to_string(), Value::Str(c.name.clone())),
-                    ("gap".to_string(), Value::Float(g)),
-                ];
-                if closed {
-                    let f = friction.get(k).map_or(0.0, |f| norm(*f));
-                    detail.push(("normal".into(), Value::Float(n)));
-                    detail.push(("friction".into(), Value::Float(f)));
-                }
-                self.events.push(Event {
-                    t,
-                    monitor: if closed {
-                        "contact_close"
-                    } else {
-                        "contact_open"
-                    }
-                    .into(),
-                    cable: None,
-                    body: Some(body.clone()),
-                    detail,
-                });
-                self.closed[k] = closed;
-            }
+            let at = ContactAt {
+                contact: &c.name,
+                body: &body,
+                gap: g,
+                normal: normal.get(k).copied().unwrap_or(0.0),
+                friction: friction.get(k).map_or(0.0, |f| norm(*f)),
+            };
+            self.contact_spell(k, t, md.newton_tol, &at);
             self.fire(
                 Key::ContactPast(k),
                 g < -STOP_PAST,
@@ -393,6 +386,45 @@ impl RouteMonitor {
                 ],
             );
         }
+    }
+
+    /// Contact `k`'s `contact_close` or `contact_open` at a frame, if its
+    /// spell changed (rung Y.6; the rule rung AF.2's, 1.21.1's item 1): closed
+    /// is its normal force above
+    /// [`involve_tendon::solver::contact_force_tol`] of the run's
+    /// `newton_tol`, the force an open contact's converged row is zero to
+    /// (`newton_tol / CONTACT_OPEN_SCALE`), not above 0, which read the
+    /// solver's zero (3.7e-20 N in issue 0011, its gap open by 17.6 mm) as a
+    /// close and wrote a spurious pair a frame apart.
+    fn contact_spell(&mut self, k: usize, t: f64, newton_tol: f64, at: &ContactAt) {
+        if self.closed.len() <= k {
+            self.closed.resize(k + 1, false);
+        }
+        let closed = at.normal > involve_tendon::solver::contact_force_tol(newton_tol);
+        if closed == self.closed[k] {
+            return;
+        }
+        let mut detail = vec![
+            ("contact".to_string(), Value::Str(at.contact.to_string())),
+            ("gap".to_string(), Value::Float(at.gap)),
+        ];
+        if closed {
+            detail.push(("normal".into(), Value::Float(at.normal)));
+            detail.push(("friction".into(), Value::Float(at.friction)));
+        }
+        self.events.push(Event {
+            t,
+            monitor: if closed {
+                "contact_close"
+            } else {
+                "contact_open"
+            }
+            .into(),
+            cable: None,
+            body: Some(at.body.to_string()),
+            detail,
+        });
+        self.closed[k] = closed;
     }
 
     /// The force laws' events at one frame (rung AD.5; goal-v1.20.0's item
@@ -2136,6 +2168,68 @@ mod tests {
         println!(
             "pin_in_slot: close at {} s, open at {} s (gap {g:e} m), close at {} s",
             close.t, open.t, back.t
+        );
+    }
+
+    /// One contact's frames through [`RouteMonitor::contact_spell`] (rung
+    /// AF.2), its normal force `column[i]` at frame i (output interval 1 ms)
+    /// and its gap 17.6 mm open, as issue 0011's spurious pair read, at the
+    /// binary's default `newton_tol`: the events it writes.
+    fn spells(column: &[f64]) -> Vec<Event> {
+        let mut mon = RouteMonitor::new(&hung("")).unwrap();
+        for (i, &n) in column.iter().enumerate() {
+            let at = ContactAt {
+                contact: "seat",
+                body: "Gate",
+                gap: 0.0176,
+                normal: n,
+                friction: 0.0,
+            };
+            #[expect(clippy::cast_precision_loss, reason = "a frame index")]
+            let t = i as f64 * 1e-3;
+            mon.contact_spell(0, t, involve_geom::consts::NEWTON_TOL, &at);
+        }
+        mon.events
+    }
+
+    /// Rung AF.2 (1.21.1's item 1): a contact's normal force at the
+    /// solver's zero, a column of 1e-20 N (issue 0011's cam dispenser closed
+    /// and opened a spell a frame apart at 3.7e-20 N with its gap open by
+    /// 17.6 mm), writes no event, nor does one at the tolerance itself
+    /// (`contact_force_tol`: `newton_tol / CONTACT_OPEN_SCALE`, the force an
+    /// open contact's converged row is zero to).  Before AF.2 the rule was
+    /// `n > 0.0` and the 1e-20 N column wrote a close at its first frame.
+    #[test]
+    fn a_contacts_force_at_the_solvers_zero_writes_no_event() {
+        let tol = involve_tendon::solver::contact_force_tol(involve_geom::consts::NEWTON_TOL);
+        let zero = [0.0, 1e-20, 1e-20, 1e-20, 0.0, 1e-20, 0.0];
+        let ev = spells(&zero);
+        assert!(ev.is_empty(), "{ev:?}");
+        let at = [0.0, tol, tol, 0.0];
+        let ev = spells(&at);
+        assert!(ev.is_empty(), "{ev:?}");
+        println!("1e-20 N and {tol:e} N (the tolerance): no event");
+    }
+
+    /// Rung AF.2: a force above the tolerance (twice it, then a real load of
+    /// a million times it) closes once and, back at the solver's zero, opens
+    /// once, the close carrying its normal.
+    #[test]
+    fn a_contacts_force_above_the_tolerance_closes_and_opens_once() {
+        let tol = involve_tendon::solver::contact_force_tol(involve_geom::consts::NEWTON_TOL);
+        let column = [0.0, 1e-20, 2.0 * tol, 1e6 * tol, 2.0 * tol, 1e-20, 0.0];
+        let ev = spells(&column);
+        let kinds: Vec<&str> = ev.iter().map(|e| e.monitor.as_str()).collect();
+        assert_eq!(kinds, ["contact_close", "contact_open"], "{ev:?}");
+        assert_eq!(detail(&ev[0], "normal"), Some(Value::Float(2.0 * tol)));
+        assert!((ev[0].t - 2e-3).abs() <= 1e-15, "{ev:?}");
+        assert!((ev[1].t - 5e-3).abs() <= 1e-15, "{ev:?}");
+        assert_eq!(detail(&ev[1], "normal"), None);
+        println!(
+            "{:?}",
+            ev.iter()
+                .map(|e| (e.t, e.monitor.as_str()))
+                .collect::<Vec<_>>()
         );
     }
 
