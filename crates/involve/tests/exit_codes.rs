@@ -340,6 +340,49 @@ fn exit_65_check_refuses_what_run_refuses() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Rung AF.7 (1.21.1, the owner's ruling Q5 (a)): a stop whose face's
+/// normal is written flipped is refused by the stop's own rule, naming the
+/// stop, by `involve check` and `involve run` alike (65, the same words
+/// after the command's name), and never as the `guide_off_mesh` that
+/// 1.21.0's start checks wrote first (exit 2, its numbers saying the guide
+/// lies on the mesh, only its `facing_wrong` count naming the cause).
+/// T1/stop with its collar's normal turned from -z to +z, so it faces the
+/// land's way.  As written the scene checks (0).
+#[test]
+fn exit_65_a_flipped_stop_normal_names_the_stop() {
+    let d = tmp("exit65flipped");
+    let sc = edited("T1/stop", &d, |t| {
+        let at = t.find("\"name\": \"collar\"").unwrap();
+        let n = at + t[at..].find("\"normal\": [").unwrap();
+        let end = n + t[n..].find(']').unwrap();
+        let flipped = t[n..end].replacen("-1", "1", 1);
+        assert_ne!(flipped, t[n..end], "the collar's normal is -z as written");
+        format!("{}{flipped}{}", &t[..n], &t[end..])
+    });
+    let why = "stop A.land|B.collar: the faces do not face each other (normals not opposed)";
+    let c = run(&[&"check", &sc]);
+    expect(&c, 65, &["involve check", why]);
+    assert!(
+        !stderr(&c).contains("guide_off_mesh"),
+        "the stop's rule is judged before the guides': {}",
+        stderr(&c)
+    );
+    let r = run(&[&"run", &sc, &"--out", &d.join("out")]);
+    expect(&r, 65, &["involve run", why]);
+    assert!(!stderr(&r).contains("guide_off_mesh"), "{}", stderr(&r));
+    assert!(
+        !d.join("out").join("events.csv").exists(),
+        "a scene's error writes no run"
+    );
+    // as written, the same scene passes the start checks
+    let ok = run(&[
+        &"check",
+        &involve_testkit::smoke_dir().join("T1/stop/scene.json"),
+    ]);
+    assert_eq!(ok.status.code(), Some(0), "{}", stderr(&ok));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Rung AA.4 (1.17.0): a joint's `mu` that reads its reaction where the
 /// reaction cannot give it is refused by `involve check` and `involve run`
 /// alike (65), each naming the joint's field and the reason, the same

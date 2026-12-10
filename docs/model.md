@@ -2949,10 +2949,16 @@ kinds that refused) before the events.
   refusing.
 
 A scene with guides and no `mesh_deflection`, or a body with guides and
-no mesh, is not valid (65). A scene the tendon model cannot be built
-from (a body with nothing to move, a stop whose faces are not opposed, a
-motor on a slide) is refused by `check` with `run`'s words and status
-(65).
+no mesh, is not valid (65). Before both checks, each stop's two faces
+are held to face each other at the scene's pose (the stop's rule,
+"Stops"): a face whose `normal` is written flipped points into its part,
+which `guides_on_mesh` would count as `facing_wrong` and refuse as
+`guide_off_mesh`, so the stop's rule is judged first and the scene is
+refused (65) with the stop's own words, "stop A.f|B.g: the faces do not
+face each other (normals not opposed)" (since 1.21.1). A scene the
+tendon model cannot be built from (a body with nothing to move, a stop
+whose faces are not opposed, a motor on a slide) is refused by `check`
+with `run`'s words and status (65).
 
 `--no-check` skips the start checks and the design check; the run's
 monitors still report what happens, and a finished run's stdout says
@@ -2960,6 +2966,7 @@ monitors still report what happens, and a finished run's stdout says
 
 Proved by: `exit_2_a_scene_the_start_checks_refuse`,
 `exit_65_check_refuses_what_run_refuses`,
+`exit_65_a_flipped_stop_normal_names_the_stop`,
 `docs/examples/8-mesh/claims.json` (a guide on its mesh, and off it),
 `a_guide_moved_off_its_mesh_is_refused` (full tier),
 `a_guide_far_off_a_coarse_mesh_is_not_resampled_past_the_cap` (full

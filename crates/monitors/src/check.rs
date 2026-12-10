@@ -2,7 +2,9 @@
 //! (the Python engine's `involve/check.py`): `path_invalid` (a particle cable laid
 //! through a body, rung P.2) and `guides_on_mesh` (a body's guides off its
 //! mesh, rung G.1), in that order, each on the CPU; the first that finds
-//! events refuses the start.  The design check (`design_check`) is
+//! events refuses the start.  Before them, each stop's faces are held to
+//! face each other ([`stops_opposed`], rung AF.7), so a flipped stop
+//! normal is refused by the stop's rule, not as a guide off its mesh.  The design check (`design_check`) is
 //! another crate's (`involve-design`, rung V.7, 1.0.0), run after these
 //! by the command line.
 //!
@@ -138,13 +140,16 @@ pub struct Checked {
 }
 
 /// `check.start_checks(scene)`: `path_invalid`, then `guides_on_mesh`;
-/// the events of the first that finds any refuse the start.  The
+/// the events of the first that finds any refuse the start.  Before
+/// both, [`stops_opposed`] (rung AF.7): a stop whose faces do not face
+/// each other is the scene's error, not an event.  The
 /// warnings are `guides_on_mesh`'s (none when `path_invalid` refused).
 ///
 /// # Errors
 ///
 /// A mesh that is missing or does not read, or a guide that cannot be compiled.
 pub fn start_checks(scene: &Scene) -> Result<Checked, CheckError> {
+    stops_opposed(scene)?;
     let ev = path_invalid(scene)?;
     if !ev.is_empty() {
         return Ok(Checked {
@@ -163,6 +168,52 @@ pub fn start_checks(scene: &Scene) -> Result<Checked, CheckError> {
         refusal: None,
         warnings,
     })
+}
+
+/// Each stop's two faces facing each other at the scene's pose, judged
+/// before the guides are held to their meshes (rung AF.7, 1.21.1: the
+/// owner's ruling Q5 (a)).  A stop's face whose normal is written flipped
+/// points into its part, so `guides_on_mesh` refused it first as
+/// `guide_off_mesh`, its numbers saying the guide lies on the mesh to the
+/// nanometre and only its `facing_wrong` count naming the cause; the
+/// stop's own rule, the tendon model's refusal (`STOP_OPPOSED`, the dot of
+/// the two normals in the world at most -0.999), names the field.  The
+/// same words and status as the model's (65, `Cause::Data`), so `check`
+/// and `run` refuse such a scene alike whichever finds it first.  A stop
+/// whose body or face is not there, or whose normal is zero, is left to
+/// the model, which refuses it by its own name; a scene of the particle
+/// mode, which builds no tendon model and reads no stop, is not judged.
+///
+/// # Errors
+///
+/// The first stop whose faces' normals are not opposed.
+pub fn stops_opposed(scene: &Scene) -> Result<(), CheckError> {
+    let normal = |body: &str, face: &str| {
+        let b = scene.body(body)?;
+        let g = b
+            .guides
+            .iter()
+            .find(|g| g.name.as_deref() == Some(face) && g.is_face())?;
+        let n = involve_geom::pose::unit(g.face_normal()?)?;
+        Some(involve_geom::num::matvec(
+            &involve_geom::pose::quat_mat(b.quaternion),
+            n,
+        ))
+    };
+    if scene.solver.mode != involve_scene::Mode::Tendon {
+        return Ok(());
+    }
+    for s in &scene.scenario.stops {
+        if let (Some(na), Some(nb)) = (normal(&s.body_a, &s.face_a), normal(&s.body_b, &s.face_b))
+            && dot(na, nb) > involve_geom::consts::STOP_OPPOSED
+        {
+            return Err(CheckError::data(format!(
+                "stop {}.{}|{}.{}: the faces do not face each other (normals not opposed)",
+                s.body_a, s.face_a, s.body_b, s.face_b
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// A cable's particles ([`particles`]): their positions, arc positions
