@@ -86,7 +86,7 @@ use involve_geom::num::{
     M3, V3, add, dot, matmul, matvec, norm, pairwise_sum, scale, sub, transpose,
 };
 use involve_geom::pose::{Joint, Rotation};
-use involve_geom::route::{self, CableGeometry, Refs, Warm};
+use involve_geom::route::{self, Branch, CableGeometry, Refs, Warm};
 use involve_scene::tendons::{BumperLay, SpringLay, TendonPretension};
 
 use crate::linalg::{How, inner, newton_dir, sub_tn_product};
@@ -778,6 +778,19 @@ pub struct Solver {
     warm: Vec<Warm>,
     dv: Vec<f64>,
     ds: Vec<f64>,
+    /// Each inner node's material offset (rung AF.5, 1.21.1's item 4): what
+    /// the rezones of a closed cord's slipping wraps have added to its
+    /// coordinate, so that `s + s_off` is the material at the wrap's marker
+    /// while `s` stays the slip coordinate the node row reads (`ds = s1 -
+    /// s`, the belt's slip over the pulley's surface).  0 everywhere until a
+    /// closed cord's node slides; see [`Solver::rezone`].
+    s_off: Vec<f64>,
+    /// The rezones the last commit found, for the next step (rung AF.5).
+    rezones: Vec<Rezone>,
+    /// The strains a rezone set at this step's start, (cable, segment,
+    /// strain): where the damping's work over the step starts from (its
+    /// rate still from `eps_prev`, [`Solver::rezone`]); empty otherwise.
+    eps_rezoned: Vec<(usize, usize, f64)>,
     h_last: f64,
     /// The energy accounts so far: in, node, damp, slide.
     pub e_in: f64,
@@ -1261,6 +1274,40 @@ fn capstan(mu: f64, theta: f64) -> f64 {
     (mu * theta).exp()
 }
 
+/// One closed cord's wrap rezoned after a step (rung AF.5,
+/// [`Solver::rezone`]): its new marker angle, the material its coordinate
+/// gains, and the elastic energy the remap released (the cable's total on
+/// its first rezone, 0 on the rest).
+#[derive(Clone, Debug)]
+struct Rezone {
+    cable: usize,
+    node: usize,
+    unknown: usize,
+    tm: f64,
+    rho: f64,
+    released: f64,
+    /// The cable's segments' strains after the remap, (segment, strain),
+    /// on its first rezone (empty on the rest).
+    strains: Vec<(usize, f64)>,
+}
+
+/// Whether an inner node slid over a step (rung AB.5's `route_slip`; rung
+/// AF.5's rezone reads the same): its `ds` past the held row's resolution.
+/// The node row holds a stuck node at `ds / gam` within `newton_tol` (N),
+/// `gam` the smaller of its two segments' rest lengths over `EA` (the row's
+/// own scale), so a node slid when `|ds|` is past `newton_tol gam`.
+#[must_use]
+pub fn node_slid(ds: f64, gam: f64, newton_tol: f64) -> bool {
+    ds.abs() > newton_tol * gam
+}
+
+/// A coordinate with its rezones' offset (rung AF.5, [`Solver::rezone`]):
+/// `s + off`, but `s` itself where the offset is exactly 0, so a node never
+/// rezoned keeps its bits (`-0.0 + 0.0` is `+0.0`).
+fn with_off(s: f64, off: f64) -> f64 {
+    if off == 0.0 { s } else { s + off }
+}
+
 /// One node's slide's share of the energy accounts (rung P.2, 1.3.1's
 /// item 2; [`Solver::commit`]): what it adds to `e_node` and to `e_damp`,
 /// and its [`NodeTerms`], for a node of cable `c` between its segments `a`
@@ -1450,6 +1497,9 @@ impl Solver {
             warm: vec![Vec::new(); nc],
             dv: zeros(nq),
             ds: zeros(model.ns),
+            s_off: zeros(model.ns),
+            rezones: Vec::new(),
+            eps_rezoned: Vec::new(),
             h_last: 0.0,
             e_in: 0.0,
             e_node: 0.0,
@@ -1765,14 +1815,19 @@ impl Solver {
         Ok(())
     }
 
-    /// The material coordinate at every node of cable c (`_s_nodes`).
-    fn s_nodes(c: &Cable, gc: &CableGeometry, s: &[f64]) -> Vec<f64> {
-        let inner: Vec<f64> = c.sidx.iter().map(|&i| s[i]).collect();
+    /// The material coordinate at every node of cable c (`_s_nodes`), at
+    /// the unknowns `s` and the rezones' offsets `off` (rung AF.5: only a
+    /// closed cord's are ever other than 0).
+    fn s_nodes(c: &Cable, gc: &CableGeometry, s: &[f64], off: &[f64]) -> Vec<f64> {
         // a closed cord (rung AB.4): node 0's coordinate once more at the end, the whole rest
-        // length on, so segment n - 1's rest length is s_0 + L - s_(n-1)
+        // length on, so segment n - 1's rest length is s_0 + L - s_(n-1).  Its wraps' material
+        // at their markers is s + s_off (rung AF.5, [`Solver::rezone`]); an offset of exactly 0
+        // is not added, so a belt that never slipped keeps its bits (-0.0 + 0.0 is +0.0)
         if c.closed {
+            let inner: Vec<f64> = c.sidx.iter().map(|&i| with_off(s[i], off[i])).collect();
             return route::s_nodes_closed(&inner, c.s_lay[c.k]);
         }
+        let inner: Vec<f64> = c.sidx.iter().map(|&i| s[i]).collect();
         let start = gc
             .drums
             .iter()
@@ -2293,7 +2348,7 @@ impl Solver {
         let (mut lam_, mut kk, mut gh, mut el) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (ci, (c, gc)) in md.cables.iter().zip(&geo).enumerate() {
             let (k, ea, beta) = (c.k, c.ea, c.beta);
-            let sn = Self::s_nodes(c, gc, s1);
+            let sn = Self::s_nodes(c, gc, s1, &self.s_off);
             let l0 = route::rest_lengths(&sn);
             if l0.iter().any(|&l| l <= 0.0) {
                 let lmin = l0.iter().copied().fold(f64::INFINITY, f64::min);
@@ -4830,7 +4885,7 @@ impl Solver {
             if !sg.p.iter().any(|&p| p > 0.0) {
                 continue;
             }
-            let sn = Self::s_nodes(c, &ev.geo[ci], &ev.s1);
+            let sn = Self::s_nodes(c, &ev.geo[ci], &ev.s1, &self.s_off);
             for j in 0..c.k {
                 if sg.p[j] <= 0.0 {
                     continue;
@@ -5107,6 +5162,9 @@ impl Solver {
         depth: usize,
         done: &[(usize, usize)],
     ) -> Result<(), Error> {
+        // the last commit's rezones (rung AF.5), before this step's first solve; a halved or split
+        // step's parts find none left
+        self.apply_rezone();
         let warm0 = self.warm.clone();
         let floor0 = self.counters.at_floor;
         self.floor_ok = depth >= HALVINGS;
@@ -5654,8 +5712,16 @@ impl Solver {
                 self.e_damp += damp;
                 self.node_terms.add(&terms);
             }
+            // the damping's work over the stretch the step made, from the strain it started at: a
+            // rezone's where one set it (rung AF.5), the last step's end elsewhere
+            let start = |j: usize| {
+                self.eps_rezoned
+                    .iter()
+                    .find(|x| x.0 == ci && x.1 == j)
+                    .map_or(self.eps_prev[ci][j], |x| x.2)
+            };
             let terms: Vec<f64> = (0..c.k)
-                .map(|j| sg.d[j] * sg.l0[j] * (sg.eps[j] - self.eps_prev[ci][j]))
+                .map(|j| sg.d[j] * sg.l0[j] * (sg.eps[j] - start(j)))
                 .collect();
             self.e_damp += pairwise_sum(&terms);
         }
@@ -5867,6 +5933,10 @@ impl Solver {
         // before the time moves on: the loads in the bearing's pull are read at the step's start,
         // as _commit calls _set_thrust before the time moves
         self.set_thrust(&ev);
+        // a closed cord's slipping wraps keep their markers' place on the arc (rung AF.5): found
+        // here against the step's start, applied before the next step
+        self.rezones = self.rezone(&ev);
+        self.eps_rezoned.clear();
         self.eps_prev = ev.segs.iter().map(|s| s.eps.clone()).collect();
         self.spring_len = ev.springs.iter().map(|s| s.len).collect();
         self.spring_dir = ev.springs.iter().map(|s| s.dir).collect();
@@ -5900,6 +5970,151 @@ impl Solver {
         // the joints' reactions at the step's end (rung AA.3), the loads read at t1
         self.set_reactions(&ev, mom0.as_deref(), h, ctx.t1);
         self.last = ev;
+    }
+
+    /// Rung AF.5 (1.21.1's item 4, issue 0007; the owner's ruling Q3 (a)):
+    /// the rezone of a closed cord's wraps that slid over the step just
+    /// solved, found at its commit ([`Rezone`]) and applied before the next
+    /// step ([`Solver::apply_rezone`]).  A wrap's marker, the boundary
+    /// between its two segments, is a point of the pulley (`route::wrap`'s
+    /// `tm`, fixed in the body's frame), so within a step the node row reads
+    /// `ds`, the belt passing the marker, which is the slip over the surface
+    /// the capstan law needs.  Carried on by a pulley turning under a belt
+    /// that slips, the marker would sweep the belt's material from one span
+    /// into the other: 1.21.0's belt held still by a fixed pulley moved
+    /// 0.211 m of rest length from its slack span to its tight one in 2 s,
+    /// its grip falling from 5.85 to 4.48 N (AF.0-derive section 4).
+    ///
+    /// So a node that slid ([`node_slid`]) has its marker put back at the
+    /// fraction of its arc it stood at the step's start, f0 = (tm - tin0) /
+    /// dth0: tm1 = tm + (tin1 - tin0) + f0 (dth1 - dth0) (exactly tm where its
+    /// tangent angles did not move: a smooth idler fixed to the frame).  The
+    /// arc it moves over, a = sf r (tm1 - tm), leaves the segment it lay in
+    /// (the one after the node when a > 0, the one before when a < 0) for
+    /// the other, and with it that arc's material, rho = a / (1 + eps) at the
+    /// strain of the segment it leaves (the upwind one: the remap of a
+    /// Lagrangian step's rezone).  The material coordinate at the new marker
+    /// is the old plus rho, kept in `s_off`; the unknown `s` stays the slip
+    /// coordinate (the next step's `ds` is still the slip, and `slide` how
+    /// far the belt has slid over the pulley).
+    ///
+    /// The remap releases elastic energy, EA rho (`eps_from - eps_to`)^2 / 2
+    /// (never a gain: the stored energy is convex and of degree one in
+    /// (length, rest)): the slip's work over the arc that the lumped node
+    /// row's `(n_a - n_b) ds` leaves out (the belt standing while the surface
+    /// slides under it the whole arc, the tension difference times the
+    /// surface's travel).  It is booked at the node: 0007's books read a
+    /// balance of 2.24e-3 J at 2 s without it, Delta eps / 2 of the slip's
+    /// work (AF.5's record).
+    ///
+    /// The committed step stays the solve's, every column of its frame
+    /// with it; the relabelling is between steps.  The strain the damping's
+    /// next rate starts from is the solve's too: each slipping step sweeps
+    /// the same arc that its rezone returns, so step end to step end is the
+    /// belt's own stretch (a rezoned start would read the sweep as a rate,
+    /// 0.077 N off the grip at the exhibit's `damping` 0.04 s).
+    ///
+    /// Only the step's own move is rezoned, not a drift a gripping spell
+    /// left (a gripping node's marker rides its pulley with the belt: the
+    /// exact Lagrangian case, its `ds` 0): relabelling metres of a long
+    /// grip's travel at one segment's strain would put that strain's
+    /// difference times the travel into the rest lengths.  A node that
+    /// grips is never rezoned, so a belt that never slips keeps its bits.
+    /// The open cords' wraps are not rezoned (the owner's ruling Q3 (a):
+    /// `docs/model.md`'s 'A belt's slip' names their limit).
+    fn rezone(&self, ev: &Eval) -> Vec<Rezone> {
+        let tol = self.model.newton_tol;
+        let mut out = Vec::new();
+        for (ci, c) in self.model.cables.iter().enumerate() {
+            if !c.closed || c.sleeve.is_some() {
+                continue;
+            }
+            let (Some(g0), Some(g1), Some(sg)) =
+                (self.last.geo.get(ci), ev.geo.get(ci), ev.segs.get(ci))
+            else {
+                continue;
+            };
+            let mut off = self.s_off.clone();
+            let mut ell = g1.ell.clone();
+            let first = out.len();
+            for (k, sa, sb, t) in c.inner_nodes() {
+                let i = c.sidx[t];
+                let gam = sg.l0[sa].min(sg.l0[sb]) / c.ea;
+                if c.teeth[k] || !node_slid(self.ds[i], gam, tol) {
+                    continue;
+                }
+                let (Some(w0), Some(w1)) = (g0.w.get(k), g1.w.get(k)) else {
+                    continue;
+                };
+                // the tangent angles at the step's start (the last eval's: a rezone moves none)
+                // and its end, and the marker the step had (this eval's: the last rezone's)
+                let (tin0, dth0) = (w0.tin, w0.dth);
+                let (tin1, dth1, tm) = w1.wref;
+                if !(dth0 > 0.0 && dth1 > 0.0) {
+                    continue;
+                }
+                let f0 = (tm - tin0) / dth0;
+                let tm1 = tm + (tin1 - tin0) + f0 * (dth1 - dth0);
+                // sf r, the arc's length a radian (the helix's), from the arc itself
+                let a = (w1.arc_in + w1.arc_out) / dth1 * (tm1 - tm);
+                if a == 0.0 || !a.is_finite() {
+                    continue;
+                }
+                let from = if a > 0.0 { sb } else { sa };
+                let rho = a / (1.0 + sg.eps[from]);
+                off[i] += rho;
+                ell[sa] += a;
+                ell[sb] -= a;
+                out.push(Rezone {
+                    cable: ci,
+                    node: k,
+                    unknown: i,
+                    tm: tm1,
+                    rho,
+                    released: 0.0,
+                    strains: Vec::new(),
+                });
+            }
+            if out.len() > first {
+                // the elastic energy the remap releases: the eval's EA L0 eps^2 / 2 of a taut
+                // segment, before and after
+                let l0 = route::rest_lengths(&Self::s_nodes(c, g1, &ev.s1, &off));
+                let stored = |l: f64, e: f64| {
+                    if e > 0.0 { c.ea * l * e * e / 2.0 } else { 0.0 }
+                };
+                let strains: Vec<(usize, f64)> = (0..c.k)
+                    .filter(|&j| {
+                        l0[j].to_bits() != sg.l0[j].to_bits()
+                            || ell[j].to_bits() != g1.ell[j].to_bits()
+                    })
+                    .map(|j| (j, ell[j] / l0[j] - 1.0))
+                    .collect();
+                out[first].released = strains
+                    .iter()
+                    .map(|&(j, e)| stored(sg.l0[j], sg.eps[j]) - stored(l0[j], e))
+                    .sum();
+                out[first].strains = strains;
+            }
+        }
+        out
+    }
+
+    /// Rung AF.5: the rezones the last commit found ([`Solver::rezone`]),
+    /// applied before the next step's first solve (once, whether it is then
+    /// halved or split): each node's material offset and committed marker
+    /// angle, and the energy the remap released booked at the nodes.
+    fn apply_rezone(&mut self) {
+        for z in std::mem::take(&mut self.rezones) {
+            self.s_off[z.unknown] += z.rho;
+            if let Some(Some(Branch::Wrap { tm, .. })) =
+                self.refs.get_mut(z.cable).and_then(|r| r.get_mut(z.node))
+            {
+                *tm = z.tm;
+            }
+            self.e_node += z.released;
+            self.eps_rezoned
+                .extend(z.strains.iter().map(|&(j, e)| (z.cable, j, e)));
+        }
     }
 
     /// The message stopping a run whose spring's ends went through each
@@ -6367,7 +6582,15 @@ impl Solver {
             t: self.t,
             q: self.q.clone(),
             v: self.v.clone(),
-            s: self.s.clone(),
+            // the material coordinate at each node (rung AF.5: a slipping belt's wrap adds its
+            // rezones' offset, so the column moves by the belt's own motion), and the slide,
+            // how far the cord has slid over the node, s less its lay (the offset not in it)
+            s: self
+                .s
+                .iter()
+                .zip(&self.s_off)
+                .map(|(&s, &o)| with_off(s, o))
+                .collect(),
             slide: self.s.iter().zip(&self.s_lay).map(|(a, b)| a - b).collect(),
             tension: cat(&|s| &s.p),
             length: cat(&|s| &s.ell),
@@ -13788,19 +14011,102 @@ mod belt_tests {
         }
     }
 
-    /// What a slipping pulley can slip (rung AB.4, a measured bound): a
-    /// node's material coordinate is the cord's at its wrap's marker,
-    /// which turns with its pulley (AB.0-derive's section 3), so a pulley
-    /// that turns under a belt that does not move runs the segment ahead of
-    /// its marker down by `R phi`.  `belt_ratio` with no friction and its
-    /// motor backwards: Small spins at its torque limit over its inertia,
-    /// `phi = alpha t^2 / 2`, and the belt stands; segment 1 (Large back to
-    /// Small, the cyclic one) runs out when `R phi` reaches its rest
-    /// length.  The run stops by name, `RanOut` at that segment and node 0
-    /// (its later node round the loop, no index past the last), Small's
-    /// turn then within a hundredth of the segment's rest length over R.
+    /// What an open cord's slip can slide (rung AF.5, a measured limit;
+    /// the owner's ruling Q3 (a) of 1.21.1: the closed belts are rezoned,
+    /// an open cord's wraps are not): AF.0's open cord from the frame over
+    /// a motor's wrap (r 0.02 m, mu 0.1) down to a 1 kg load on a slide,
+    /// the motor at full duty slipping under the cord the load holds.  The
+    /// wrap's marker turns with the pulley, so the segment ahead of it (to
+    /// the load) gives up the surface's travel; the run stops by name
+    /// (`RanOut` at that segment, at the wrap's node) once the pulley's
+    /// surface travel under the cord reaches the segment's rest length at
+    /// the lay, within a fiftieth of it (the cord's stretch and the onset's
+    /// share), and the spans' tensions stay at the capstan's bound while it
+    /// slips (the load holds the slack side at m g).
     #[test]
-    fn a_belt_slipping_a_segments_length_runs_out_by_name() {
+    fn an_open_cord_slipping_on_a_turning_wrap_runs_its_segment_out() {
+        let text = r#"{"involve_scene": 16, "friction": [["belt", "steel", 0.1]],
+ "bodies": [{"name": "Frame", "kind": "fixed", "material": "steel"},
+  {"name": "Motor", "kind": "hinge", "position": [0, 0, 0], "axis": [0, 1, 0], "mass": 0.02, "material": "steel",
+   "inertia": [[5e-06, 0, 0], [0, 5e-06, 0], [0, 0, 5e-06]]},
+  {"name": "Load", "kind": "slide", "position": [0.02, 0, -0.3], "axis": [0, 0, 1], "mass": 1.0, "material": "steel"}],
+ "drives": [{"body": "Motor", "type": "motor", "stall_torque": 0.2, "noload_speed": 20, "duty": [[0, 1], [2, 1]]}],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 2, "output_rate": 1000},
+ "solver": {"mode": "tendon"},
+ "tendons": {"cables": [{"name": "cord", "EA": 2000, "diameter": 0.003, "material": "belt", "damping": 0.04, "slack": 0,
+  "nodes": [{"type": "end", "body": "Frame", "point": [-0.02, 0, -0.3]},
+   {"type": "wrap", "body": "Motor", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.02},
+   {"type": "end", "body": "Load", "point": [0, 0, 0]}]}]}}"#;
+        let sc = involve_scene::Scene::parse(text, None).unwrap_or_else(|e| panic!("{e}"));
+        sc.validate().unwrap_or_else(|e| panic!("{e}"));
+        let mut sol = Solver::new(Model::new(&sc, None).unwrap_or_else(|e| panic!("{e}")))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let c = sol.model.cables[0].clone();
+        let lay = involve_geom::route::rest_lengths(&c.s_lay);
+        let (r, mu) = (0.02, 0.1);
+        let mut ratio = Vec::new();
+        let err = loop {
+            match sol.advance(sol.t + 0.01) {
+                Ok(()) => {
+                    let p = &sol.last.segs[0].p;
+                    ratio.push(p[0].max(p[1]) / p[0].min(p[1]));
+                }
+                Err(e) => break e,
+            }
+        };
+        let crate::Error::RanOut(ro) = err else {
+            panic!("the run stopped otherwise: {err}")
+        };
+        let turned = sol.q[0].abs() * r;
+        let theta = sol.last.geo[0].theta[1];
+        let bound = (mu * theta).exp();
+        let late = &ratio[ratio.len() / 2..];
+        let worst = late.iter().map(|x| (x - bound).abs()).fold(0.0, f64::max);
+        println!(
+            "ran out at {} s: segment {} at node {} ({}, {}); the surface's travel R q {turned} m \
+             against the segment's rest at the lay {} m; the ratio within {worst:e} of e^(mu \
+             theta) = {bound} over the run's second half",
+            ro.t, ro.segment, ro.node, ro.node_type, ro.body, lay[1]
+        );
+        assert_eq!((ro.cable.as_str(), ro.segment, ro.node), ("cord", 1, 1));
+        assert_eq!((ro.node_type, ro.body.as_str()), ("wrap", "Motor"));
+        assert!(
+            (turned - lay[1]).abs() <= lay[1] / 50.0,
+            "{turned} against {}",
+            lay[1]
+        );
+        assert!(worst <= 1e-6 * bound, "{worst:e}");
+    }
+
+    /// What a slipping pulley can slip (rung AF.5, 1.21.1's item 4; rung
+    /// AB.4's measured bound until then): `belt_ratio` with no friction and
+    /// its motor backwards, Small spinning at its torque limit over its
+    /// inertia (`phi = alpha t^2 / 2`) under the belt, Large frictionless
+    /// too and still.  Small's node's marker turns with the pulley, and
+    /// through 1.21.0 the marker swept the belt's material from one segment
+    /// to the other by `R phi`, so segment 1 (Large back to Small) ran out by
+    /// name when `R phi` reached its rest length (`RanOut` at segment 1 and
+    /// node 0, Small's `R phi` within a hundredth of the segment's rest at
+    /// the lay).  Rezoned ([`Solver::rezone`]), the run goes to 0.2 s with
+    /// Small turned past that.  Read after the last step's rezone (the
+    /// frame is the solve's, its marker one step on):
+    ///
+    /// - each segment's rest length is where it was laid, within the node
+    ///   rows' resolution over the run, `newton_tol gam` a step and node
+    ///   (`gam` = L0 / EA, the row's own scale);
+    /// - the belt's material moves alike at both nodes: Small's (its
+    ///   marker held in its place on the arc) by what Large's does (a
+    ///   pulley that stands);
+    /// - Small's `slide`, the belt's slip over it (s less its lay), is the
+    ///   material's move at its place plus the surface's travel along the
+    ///   cord, `R phi` at the cord's strain (phi signed: the wrap turns
+    ///   positively about the hinge's axis).
+    #[test]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a count of steps, far below 2^53"
+    )]
+    fn a_belt_slipping_keeps_its_segments_rest_lengths() {
         let mut sol = belt(
             BELT_RATIO,
             &[
@@ -13811,21 +14117,49 @@ mod belt_tests {
                 ),
             ],
         );
-        let rest = sol.model.cables[0].s_lay[2] - sol.model.cables[0].s_lay[1];
-        let Err(crate::Error::RanOut(r)) = sol.advance(0.2) else {
-            panic!("the run went on")
-        };
-        let turned = sol.q[0].abs() * 0.01;
+        let c = sol.model.cables[0].clone();
+        let lay = involve_geom::route::rest_lengths(&c.s_lay);
+        let r = 0.01;
+        sol.advance(0.2).unwrap_or_else(|e| panic!("{e}"));
+        let turned = sol.q[0].abs() * r;
+        let eps = sol.last.segs[0].eps[0];
+        sol.apply_rezone();
+        let l0 = involve_geom::route::rest_lengths(&Solver::s_nodes(
+            &c,
+            &sol.last.geo[0],
+            &sol.s,
+            &sol.s_off,
+        ));
+        let steps = sol.counters.steps as f64;
+        let gam = lay.iter().copied().fold(f64::INFINITY, f64::min) / c.ea;
+        let bound = 2.0 * steps * sol.model.newton_tol * gam;
+        let moved: Vec<f64> = l0.iter().zip(&lay).map(|(a, b)| a - b).collect();
+        let (i0, i1) = (c.sidx[0], c.sidx[1]);
+        let small = sol.s[i0] + sol.s_off[i0] - sol.s_lay[i0];
+        let large = sol.s[i1] + sol.s_off[i1] - sol.s_lay[i1];
+        let slide = sol.s[i0] - sol.s_lay[i0];
+        let travel = sol.q[0] * r / (1.0 + eps);
         println!(
-            "ran out at {} s: segment {} at node {} ({}, {}), Small's R phi {turned} m against the \
-             segment's rest length at the lay {rest} m",
-            r.t, r.segment, r.node, r.node_type, r.body
+            "t = {} s, Small's R phi {turned} m (segment 1's rest at the lay {} m); rest moved \
+             {moved:?} m within {bound:e}; the belt moved {small} m at Small, {large} m at Large; \
+             Small's slide {slide} m against that plus R phi / (1 + eps), {} m",
+            sol.t,
+            lay[1],
+            small + travel
         );
-        assert_eq!((r.cable.as_str(), r.segment, r.node), ("belt", 1, 0));
-        assert_eq!((r.node_type, r.body.as_str()), ("wrap", "Small"));
         assert!(
-            (turned - rest).abs() < 1e-2 * rest,
-            "{turned} against {rest}"
+            turned > lay[1],
+            "Small turned past the segment's rest length"
+        );
+        assert!(
+            moved.iter().all(|m| m.abs() <= bound),
+            "{moved:?} against {bound:e}"
+        );
+        assert!((small - large).abs() <= bound, "{small} against {large}");
+        assert!(
+            (slide - (small + travel)).abs() <= 1e-6 * turned,
+            "{slide} against {}",
+            small + travel
         );
     }
 }

@@ -20001,7 +20001,8 @@ fn a_catch_on_a_heavy_crank_books_no_more_than_the_steady_step() {
 
 // issue 0007's exhibit (`issue-0007-minimal.iscene`), unpacked: a closed belt over a motor's
 // pulley and a pulley fixed to the frame.  Rung AF.1 (1.21.1), on RED until the belt's material
-// coordinate is its own motion (the batch's item 4, the owner's ruling Q3 (a)).
+// coordinate is its own motion (the batch's item 4, the owner's ruling Q3 (a)); off RED at rung
+// AF.5, which rezones a slipping wrap after each step (`Solver::rezone`).
 /// A belt slipping on a motor's pulley, the other pulley fixed (rung
 /// AF.1, issue 0007; AF.0-derive's section 4): the closed cable `belt` laid
 /// at T0 (`EA`, damping) over a wrap of radius r1 on `Motor`, a hinge on a
@@ -20030,12 +20031,13 @@ fn a_catch_on_a_heavy_crank_books_no_more_than_the_steady_step() {
 ///   (1 + e) `newton_tol` / (r1 `T_slack`) and the node's drag at the
 ///   fastest slide the motor allows, `node_drag` w0 r1 / `T_slack`.
 ///
-/// Static, read at its frames.  On `RED` (the owner's ruling (a) of
-/// 1.21.0): 1.21.0's node is a marker fixed on the pulley, so the material
-/// coordinate advances with the surface though the belt stands still, the
-/// spans trade rest length by the surface's travel (0.211 m over the run)
-/// and the grip decays (4.48 N at 2 s); the grip is the row `red_check`
-/// holds and prints until the coordinate is the belt's own motion.
+/// Static, read at its frames.  On `RED` from rung AF.1 to AF.5 (the
+/// owner's ruling (a) of 1.21.0): 1.21.0's node is a marker fixed on the
+/// pulley, so the material coordinate advanced with the surface though the
+/// belt stood still, the spans traded rest length by the surface's travel
+/// (0.211 m over the run) and the grip decayed (4.48 N at 2 s).  Since
+/// AF.5 a wrap that slid is rezoned after the step, its marker held in its
+/// place on the arc (`Solver::rezone`), and the grip holds at 5.8587 N.
 struct BeltHoldSlip;
 
 /// [`BeltHoldSlip`]'s numbers.
@@ -20764,6 +20766,7 @@ const ENERGY_FINDINGS: &[(&str, Frames, &str)] = &[
     ("L5/push_mu0", Frames::Windows(PUSH_RINGING), PUSH_START),
     ("T1/faults", Frames::All, START_PUSH),
     ("contact_snap", Frames::Snapped, SNAP_RINGING),
+    ("belt_hold_slip", Frames::All, MOTOR_STEP),
     (
         "docs/17-latch",
         Frames::Windows(LATCH_RELEASE),
@@ -20930,6 +20933,24 @@ const LATCH_LET_GO: &str = "the lid's nose, a point, leaves the tooth's border w
 /// a finding at every frame.
 const START_PUSH: &str = "a stop pushing B out of a 1 mm start overlap in one step, an energy in 1 / h^2 the bound's model \
      does not have; the run holds only by the corners' slack cancelling it";
+
+/// A finding's reason (rung AF.5, when `belt_hold_slip` left `RED` and
+/// joined the walk): issue 0007's exhibit starts its motor at full duty at
+/// t = 0, its stall torque on a rotor of 5e-6 kg m^2 (a speed of 0.72
+/// rad/s after the first step of 1e-4 s), under a damped belt (`damping`
+/// 0.04 s).  Its balance after that one step, before the belt has slid at
+/// all (so before any rezone, `Solver::rezone`), is 1.304e-6, 9.870e-7,
+/// 6.659e-7 and 4.565e-7 J at h to h / 8: a ratio of 1.32, 1.48 and 1.46
+/// from a step to its half, not the 2 of a first-order part.  That share
+/// stays in the balance for the run: R = 2 B(h / 2) - B(h) is 9.90e-7 J at
+/// 0.001 s and 1.0035e-6 J at 2 s, where B(h) is 4.82e-6 J, so every frame
+/// after the first is outside the bound (4.73 of it at 0.001 s, 1.67 at 2
+/// s), while the slip itself books first order (R does not grow over the
+/// 2 s of slip).  1.21.0's binary walks it the same (R 1.0037e-6 J at the
+/// end, 4.731 of the bound at 0.001 s: AF.5's record), so the finding is
+/// the exhibit's start, not the rezone.
+const MOTOR_STEP: &str = "issue 0007's motor at full duty from t = 0 on a 5e-6 kg m^2 rotor under a damped belt: \
+     its first step's balance is not first order (ratio 1.32 for 2), and that share stays the run's";
 
 /// One run of the energy walk: its name (`set/run`, a docs example, a ladder
 /// case; `@h/2` for the step halved), read back, and its summary.md.
@@ -23425,8 +23446,9 @@ const RED: &[(&str, &str, &str)] = &[
     // third column names), until the batch's items 2 to 5 hold them.  Rung AF.3: the given
     // coordinate's friction is booked (its row the slip at the given rate's sign), and drive_drag
     // left.  Rung AF.4: a catch step books the mesh's slip at the load it passes, the catch's
-    // impulse left in the balance (`Solver::loss_booking`), and coupling_catch_loss left
-    ("belt_hold_slip", "a belt slipping on a turning pulley", "the grip"),
+    // impulse left in the balance (`Solver::loss_booking`), and coupling_catch_loss left.  Rung
+    // AF.5: a closed cord's wrap that slid is rezoned after the step (`Solver::rezone`), its marker
+    // held in its place on the arc and the material it moved remapped, and belt_hold_slip left
     ("fourbar_drag", "a drag inside a pin loop", "loop_singular events"),
 ];
 

@@ -294,7 +294,7 @@ pub fn route_slips(sol: &Solver) -> Vec<NodeSlip> {
             out.push(NodeSlip {
                 cable: ci,
                 node: k,
-                slipping: d.abs() > md.newton_tol * gam,
+                slipping: crate::solver::node_slid(d, gam, md.newton_tol),
                 ratio: hi / lo,
                 bound: (c.mu[k] * theta).exp(),
                 slide: sol.s[i] - sol.s_lay[i],
