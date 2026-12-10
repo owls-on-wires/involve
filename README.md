@@ -594,7 +594,7 @@ classes:
 | `capstan` | mu x theta over ln 10^4 at a via or wrap (WARN) |
 | `drum_capacity` | a drum paid out past its anchor, its winding off its grooved length, two windings over each other (REFUSE) |
 | `stop` | past at rest, driven through, faces that do not meet where the gap closes (REFUSE); a gap that never closes (WARN) |
-| `spring` | a spring's length beyond its travel, `min_length` to `max_length`, at rest or along the stroke (REFUSE) |
+| `spring` | a spring's length beyond its travel, `min_length` to `max_length`, at rest or along the stroke (REFUSE); since 1.20.0 the force laws too (`tendons.forces[]`: magnet, damper, bumper): a magnet that cannot hold at rest (WARN), a bumper laid compressed without `preload` (REFUSE), a damper no finding |
 | `twist` | a twisted segment's stretch, its helix's length over its rest length, past its `max_stretch` at a pose (REFUSE, where it is stretched most); where it goes slack, a note |
 | `coupling` | a rack whose slide is not across its pinion's hinge (REFUSE); a mesh of efficiency at or under one half driven from its `body_b` side alone, so self-locking (WARN) |
 | `pin` | a pin or slot the drives leave open: its points apart by more than the gap a pin is drawn closed within at a pose of the stroke, an over-constrained table (REFUSE, at the first such pose) |
