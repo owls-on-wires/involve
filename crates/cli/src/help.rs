@@ -125,8 +125,11 @@ where the outputs go:
                     NAME.isim; without --out each gets its .isim, two
                     that would write one file refused (64).
   --no-pack         with --out DIR, the four files only, no NAME.isim
-                    (refused, 64, for a run into an .isim).  Default: the
-                    .isim is packed.
+                    (refused, 64, for a run into an .isim).  The pack
+                    costs 15.9 % of r4_stroke's instructions and 12.2 %
+                    of mk2_cycle's (tests/budgets.toml's runs, callgrind,
+                    2026-12-10), nearly all of it the meshes' deflate; the
+                    budgets pass --no-pack.  Default: the .isim is packed.
   --force           write into a folder that is not empty, or over an
                     existing .isim.  Only the files involve run writes are
                     replaced (in DIR: the four, and DIR/NAME.isim), and
