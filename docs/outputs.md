@@ -143,7 +143,11 @@ scene's order. A step the solver halves or splits books a lossy
 coupling's `coupling_loss` at the step's end force over the whole step
 (summary.md says how many such steps there were, only when there were
 any); on every other step the losses add up to the record's mesh loss to
-the bit.
+the bit. A step on which the teeth meet across the backlash books the
+mesh's slip at the load it passes, `(1 / eta - 1)` times the other
+forces on `body_b` times the move, not the catch's energy, which
+`balance` holds (since 1.21.1: before, `coupling_loss` jumped at a
+catch by what the step's impulse times its move made of it).
 
 A run with a pin or a slot (`tendons.pins[]`, `tendons.slots[]`: a loop
 of parts closed by joining a point of one to a point or a line of

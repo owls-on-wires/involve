@@ -1872,9 +1872,10 @@ fn section(text: &str, title: &str) -> String {
 /// Rung U.8 (1.12.0): "Couplings" states the law, the band, the loss
 /// booked in `slide`, self-locking as the bound's consequence, the chain
 /// rule, the held train's indeterminacy and what is refused, and its
-/// Proved-by names the seven coupling ladder cases (every case
+/// Proved-by names the coupling ladder cases (every live case
 /// `tests/ladders/coupling_*`, read from the folder), U.3's and U.4's unit
-/// tests of the rows, the event's and the design check's tests and the
+/// tests of the rows, AF.4's catch tests (rung AF.4, 1.21.1: a catch books
+/// the mesh's slip, the step after it the power's share), the event's and the design check's tests and the
 /// docs example with its derivation; "The energy balance" says `slide`
 /// holds the mesh's loss.
 #[test]
@@ -1892,6 +1893,9 @@ fn the_couplings_section_states_its_rules() {
         "its bound `c |ratio lam|` with `c = 1 / eta - 1`",
         "`body_a` receives `2 - 1 / eta` of `body_b`'s power",
         "The loss's work is booked in the energy record's `slide`",
+        // rung AF.4 (1.21.1's item 3): a catch books the mesh's slip, not the catch's energy
+        "A catch books the mesh's slip, not the catch's energy (since 1.21.1)",
+        "the step after a catch books `(1 / eta - 1)` times the power the mesh passes times the step",
         "**Self-locking is a consequence, not a flag.**",
         "**The chain rule.**",
         "`T_out = T_in eta_1 eta_2 / |ratio_1 ratio_2|`",
@@ -1935,6 +1939,9 @@ fn the_couplings_section_states_its_rules() {
             "`a_coupling_of_efficiency_at_most_one_half_holds_a_still`",
             "`a_couplings_loss_rides_on_bs_coordinate_scaled_by_one_over_the_ratio_where_a_is_given`",
             "`a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load`",
+            // AF.4: the catch books the mesh's slip
+            "`a_catch_books_the_meshs_slip_at_every_step_and_no_jump`",
+            "`a_catch_at_efficiency_one_books_no_mesh_loss`",
             // the energy walk, the event, the design check
             "`the_energy_balance_holds_on_every_ladder_case`",
             "`the_energy_balance_holds_on_every_docs_example`",

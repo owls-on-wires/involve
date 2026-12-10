@@ -2070,7 +2070,20 @@ given by a drive (an angle table or a velocity), the loss rides on
 and the drive supplies the loss, as a free `body_a`'s torque would. The loss's work is booked in the
 energy record's `slide`, with the joints' friction ("The energy
 balance"), and each coupling's own share is `tendon.npz`'s
-`coupling_loss`. A new account would have changed the record every run
+`coupling_loss`. A catch books the mesh's slip, not the catch's
+energy (since 1.21.1): on the step whose teeth meet across the
+backlash, the mesh force is the impulse that brings `body_b` to its
+new speed, and its loss over that step would be the catch's energy
+over again (a jump in the loss that does not shrink with the step),
+which `balance` already holds as the catch's. So a catch step
+books `c` times the load the mesh passes (the other forces on
+`body_b`, its inertia's force left out) times the move, and every
+other step `c` times the whole force it passes, the inertia's share
+included: the step after a catch books `(1 / eta - 1)` times the power
+the mesh passes times the step. A step is a catch when the band is
+seated at its end and, at its start, open or closing at a rate the
+seated rows do not leave (two edges' tolerance and the angle's
+rounding over the step); a backlash of zero has none. A new account would have changed the record every run
 writes, so the mesh's loss joins the account the joints' friction
 already keeps.
 
@@ -2139,9 +2152,10 @@ ratio, its torque and its band under the pointer. The scene crate's
 writer raises the version it writes for a scene with a coupling to the
 format's newest (`scene-format.md`).
 
-Proved by: `every_ladder_case_holds` (the seven coupling cases:
+Proved by: `every_ladder_case_holds` (the coupling cases:
 `tests/ladders/coupling_arm/`, `tests/ladders/coupling_backdrive/`,
-`tests/ladders/coupling_backlash/`, `tests/ladders/coupling_hoist/`,
+`tests/ladders/coupling_backlash/`, `tests/ladders/coupling_catch_loss/`,
+`tests/ladders/coupling_hoist/`,
 `tests/ladders/coupling_rack/`, `tests/ladders/coupling_train/`,
 `tests/ladders/coupling_worm/`),
 `a_coupling_at_backlash_zero_is_the_equality_and_takes_no_least_norm_direction`,
@@ -2155,6 +2169,9 @@ band's row),
 `a_couplings_loss_rides_on_bs_coordinate_scaled_by_one_over_the_ratio_where_a_is_given`,
 `a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load`
 (rung U.4: the loss row),
+`a_catch_books_the_meshs_slip_at_every_step_and_no_jump`,
+`a_catch_at_efficiency_one_books_no_mesh_loss` (rung AF.4: the catch
+books the mesh's slip, none at an efficiency of one),
 `the_energy_balance_holds_on_every_ladder_case`,
 `the_energy_balance_holds_on_every_docs_example`,
 `a_coupling_is_refused_by_name`,
