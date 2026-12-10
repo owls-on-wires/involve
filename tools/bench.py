@@ -141,9 +141,11 @@ def main():
         cpus, walls = [], []
         for rep in range(a.repeat):
             # --force: the repeats write into the same folder (rung V.4's
-            # output policy refuses a folder that is not empty without it)
+            # output policy refuses a folder that is not empty without it);
+            # --no-pack: the run's time, not DIR/NAME.isim's pack (rung AG.2,
+            # R.8's definition, as tests/budgets.toml's budgets)
             code, wall, cpu, text = run_timed([a.bin, "run", os.path.join(a.root, name, "scene.json"), "--out", got]
-                                              + flags + ["--force"])
+                                              + flags + ["--force", "--no-pack"])
             if code != 0:
                 print(f"FAIL {name}: exit {code}\n{text}")
                 return 1
@@ -167,7 +169,7 @@ def main():
         if not a.rehash:
             shutil.rmtree(base, ignore_errors=True)
             os.makedirs(base)
-        cmd = [a.bin, "run"] + [os.path.join(a.root, n, "scene.json") for n in SWEEP] + ["--out", base, "--no-check"]
+        cmd = [a.bin, "run"] + [os.path.join(a.root, n, "scene.json") for n in SWEEP] + ["--out", base, "--no-check", "--no-pack"]
         if a.jobs:
             cmd += ["--jobs", str(a.jobs)]
         sweep_cpus = cpu_set(a.sweep_cpus) if a.sweep_cpus else set(range(os.cpu_count()))
@@ -217,7 +219,8 @@ def viewer_first_frame(a):
     os.symlink(os.path.abspath(os.path.join(a.root, "L5", "meshes")), os.path.join(a.out, "meshes")) \
         if not os.path.exists(os.path.join(a.out, "meshes")) else None
     # the run's outputs are the binary's own (rung C.3: the reference set no longer holds L5's)
-    subprocess.run([a.bin, "run", os.path.join(root, "scene.json"), "--out", root, "--force", "-q"],
+    # --no-pack: the folder run alone in the root, as R.8's (rung AG.2)
+    subprocess.run([a.bin, "run", os.path.join(root, "scene.json"), "--out", root, "--force", "-q", "--no-pack"],
                    check=True, stdout=subprocess.DEVNULL)
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

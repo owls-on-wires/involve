@@ -64,11 +64,25 @@
 # 430fbe1a counts were 2.0 % (r4) and 0.6 % (cycle) over the 7a90a9ae
 # baselines (v1.5's code and this rung's two fixes before the swap; within
 # the margin, not re-based then).
+#
+# 2026-12-10 (rung AG.2, 1.22.0): `involve run SCENE --out DIR` also packs
+# DIR/NAME.isim, and the three budgets pass `--no-pack`.  R.8's definition
+# is the run's cost (the solve and its four files); AG.0 measured the pack
+# alone, under callgrind on these scenes and flags, at 1,205,855,715
+# instructions on r4's stroke (19.91 % of its 6,057,396,125 baseline) and
+# 3,881,967,735 on mk2's cycle to 2.6 s (18.97 % of 20,465,705,932), every
+# member deflated then; nearly four times `fail_over`, so a budget that
+# packed would measure the pack, not the run.  AG.2 stores the .isim's npz
+# members (the container's "Stored members"), and the pack then counted
+# 961,558,414 (15.87 %) and 2,499,022,131 (12.21 %), within 0.7 % of AG.0's
+# count for packing the scene and its meshes alone: the rest is the
+# meshes' deflate.  The baselines do not move: --no-pack writes the bytes
+# and runs the instructions it ran before.
 # ---------------------------------------------------------------------
 
 [instructions.r4_stroke]
 scene = "T2/r4_stroke/scene.json"
-flags = "--no-check"
+flags = "--no-check --no-pack"
 # 0: the scene's own duration
 duration = 0
 baseline = 6057396125
@@ -79,7 +93,7 @@ fail_over = 0.05
 
 [instructions.mk2_cycle]
 scene = "L5/cycle/scene.json"
-flags = "--no-check"
+flags = "--no-check --no-pack"
 # R.8 counted the cycle to t = 2.6 s; the test writes a copy of the scene
 # with this duration beside a link to its meshes
 duration = 2.6
@@ -93,7 +107,7 @@ fail_over = 0.05
 scene = "T2/r4_stroke/scene.json"
 # the start checks on, as `involve run` runs by default (V.F's guides on
 # their meshes, the route checks): their cost has a budget of its own
-flags = ""
+flags = "--no-pack"
 duration = 0
 baseline = 6222390788
 baseline_date = "2026-11-15"

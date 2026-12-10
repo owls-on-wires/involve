@@ -238,6 +238,13 @@ fn instruction_counts_within_their_budgets() {
             let work = scratch(&format!("budget-{name}"));
             let scene = scene_for(&root, st(b, "scene"), num(b, "duration"), &work);
             let flags = st(b, "flags").to_string();
+            // R.8's definition is the run's cost: the folder run's pack of
+            // DIR/NAME.isim (rung AG.2; 19 % of a budget at AG.0) is not
+            // counted, so every instruction budget passes --no-pack
+            assert!(
+                flags.split_whitespace().any(|f| f == "--no-pack"),
+                "budgets.toml: {name}'s flags {flags:?} lack --no-pack (rung AG.2)"
+            );
             let h = std::thread::spawn(move || callgrind(&scene, &flags, &work));
             (name, b, h)
         })
@@ -384,7 +391,9 @@ fn startup_to_the_first_frame_within_its_budget() {
         .arg(run.join("scene.json"))
         .arg("--out")
         .arg(&run)
-        .args(["--force", "-q"])
+        // the folder run alone, as R.8's root held it: no NAME.isim beside
+        // it for the index to list too (rung AG.2)
+        .args(["--force", "-q", "--no-pack"])
         .output()
         .unwrap();
     assert!(
