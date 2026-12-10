@@ -63,10 +63,342 @@ version name (v1.3, say) is not always its release (1.2.1):
 | AC | joints of more than one coordinate | 1.19.0 | the 1.19.0 section |
 | AD | force laws | 1.20.0 | the 1.20.0 section |
 | AE | a strike held, a plot whole, the weekly run | 1.21.0 | the 1.21.0 section |
+| AF | the outputs held to hand predictions | 1.21.1 | the 1.21.1 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.21.1 - the outputs held to hand predictions (tag `involve-v1.21.1`, 2026-12-10)
+
+The batch "the outputs held to hand predictions" (rungs AF.0-AF.8), a
+patch: no new capability, kind, field, parameter or endpoint. In a
+maker's words: **a slipping belt keeps its grip; a lead screw under a
+table keeps its thread friction; a gear's loss is the mesh's, not the
+catch's; a four-bar's pivot can have friction; the event list counts
+landings right.** Six issue reports came out of a test that used the
+product only through its docs and compared what a run writes against
+hand predictions (each report's scene, an exhibit, is kept outside the
+repository; nothing in the gate reads one): five defects in what a run
+writes or does (issues 0007, 0008, 0009, 0011 and 0012), and the small
+items of the test's log (issue 0010 among them, a docs item).
+
+What did not move: no golden byte (`regen-golden --dry-run` printed 0 of
+232 files and 0 of 32 smoke files at every rung from AF.1 to the close,
+steps 329606, halvings 172 and Newton iterations 662105 unchanged: no
+golden run has a contact, a given coordinate moving under friction, a
+lossy coupling through a catch, a slipping closed belt or a dragged
+joint in a pin loop), no scene (no reader or writer changed: every scene
+reads and writes as 1.21.0 wrote it), no viewer response (no Rust in
+`crates/viewer` and nothing under `ui/` changed, so the 150 frozen
+responses hold), no dependency (the two lock files move by the
+workspace's own crates alone) and no budget (`tests/budgets.toml` did
+not move).
+
+### The derivations and the cases, red first (rungs AF.0, AF.1)
+
+AF.0 reproduced each exhibit with 1.21.0's binary, derived each answer
+from the scene's numbers and traced each cause to its lines (the record
+of each item below). AF.1 made four ladder cases of four exhibits, each
+scene the exhibit's as `involve unpack` writes it (a fixed point of
+`involve pack` then `involve unpack`), and put each on `RED` through
+1.21.0's third outcome (a case that runs and misses its one named
+number), each printing its miss:
+
+| case | exhibit | held red by | 1.21.0 read | the answer |
+|---|---|---|---|---|
+| `belt_hold_slip` | 0007 | the grip, the slack span's tension at the end, 2 T0 / (1 + e^(mu th1)) | 4.4799 N | 5.8537 N +- 1.2e-2 |
+| `drive_drag` | 0008 | `drive` at the end, the drag M_f sign(w) | 0 | 0.05 N m +- 1e-8 |
+| `coupling_catch_loss` | 0012 | `coupling_loss` over the first frame after the catch, c M_f \|dq_b\| | 0.13490 J | 8.2473e-6 J +- 3.1e-6 |
+| `fourbar_drag` | 0009 (cut to 0.5 s, before the stop) | `loop_singular` events over the run | 1 | 0 |
+
+Each case left `RED` at its fix's rung, and `RED` is empty again. The
+efficiency-1 twin of the catch is a test
+(`a_catch_at_efficiency_one_books_no_mesh_loss`: 0 J at the catch and at
+the end). The contact events' case is a unit test on the rule (below).
+Each case is shipped under `examples/ladders/` with its run.
+
+### The event list counts landings right (issue 0011, rung AF.2)
+
+A cam dispenser's run wrote `contact_close` and `contact_open` one frame
+apart while the gap was open by 17.6 mm and the normal force 4e-20 N:
+the rule in `crates/monitors/src/route.rs` closed a spell at any force
+over 0, so the solver's zero closed one. **The fix**: a contact closes
+above `contact_force_tol(newton_tol) = newton_tol / CONTACT_OPEN_SCALE`
+(`crates/tendon/src/solver.rs`), Newton's acceptance on the open row,
+whose residual is the force itself (scale 1); never a typed number. The
+exhibit (`contact_close`, `contact_open` and all events):
+
+| | closes | opens | events |
+|---|---|---|---|
+| 1.21.0 | 15 | 14 | 202 |
+| 1.21.1 | 11 | 10 | 194 |
+
+The 11 are AF.0's derived landings, 1 + 9 + 1 (the seat, nine landings
+under the drive at the cam's zero crossings, one roll-back); the four
+pairs gone were at normals of 3.7e-20 to 9.8e-20 N. Only `events.csv`
+and `summary.md`'s counts moved; every contact ladder case and
+`docs/examples/17-latch` wrote the same bytes. Held by
+`a_contacts_force_at_the_solvers_zero_writes_no_event` (a column of
+1e-20 N, and one at the tolerance, writes nothing; red at 1.21.0's rule)
+and `a_contacts_force_above_the_tolerance_closes_and_opens_once`;
+`docs/model.md`'s "The events" and `docs/outputs.md` say it.
+
+### A lead screw under a table keeps its thread friction (issue 0008, rung AF.3)
+
+A joint's friction on a coordinate given by a drive was read and never
+written: the solver kept its row as the null `r = ff` (rung 5.2's
+reading: a given coordinate's friction enters no free row), so a hinge
+on a velocity drive against a drag of 0.05 N m wrote `friction` 0,
+`drive` 3.9e-12 N m and no work in the energy's `slide`; in the
+issue's bench drill a table-driven screw lost its whole thread friction
+and `screw_torque` read 0. AF.0 traced `drive` through every path (a
+table, a velocity, a chain, a no-back's hold, a release, a lossy
+coupling's given side, a screw): it carried the friction in none.
+**The fix** (the owner's ruling (b)): the row is the slip at the given
+rate's sign, `ff = -nmax sign(w)` (the drag plus mu times the load), and
+stays 0 only at a rate of exactly 0 (a no-back's hold, where it does no
+work); it enters the given columns alone, so the motion stays the
+drive's, `drive` carries it and the energy's `in` and `slide` its work.
+The exhibit:
+
+| | `drive` (N m) | `friction` (N m) | `slide` at 1 s (J) | `in` (J) | `balance` (J) |
+|---|---|---|---|---|---|
+| 1.21.0 | -1.9e-12 to 0 | 0 | 0 | 0.00035 | 0.000175 |
+| 1.21.1 | 0.05 (within 3.9e-12) | -0.05 | 0.05 | 0.05035 | 0.000175 |
+
+Of the 83 ladder runs only `drive_drag`'s moved (its `drive`,
+`friction`, energy and `motor_torque`; its `q` and `v` the same); the
+19 golden runs AF.0 named (L5's drum, given only under its no-back's
+hold) did not move. Held by `tests/ladders/drive_drag` and
+`a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame`;
+`docs/model.md`'s "Friction at a joint" and "Drives" and
+`docs/outputs.md`'s `drive`, `friction` and `slide` say it.
+
+### A gear's loss is the mesh's, not the catch's (issue 0012, rung AF.4)
+
+A lossy coupling (efficiency 0.8) whose teeth meet across the backlash
+band booked 0.1349 J of `coupling_loss` at the catch, then grew at its
+true 0.03 W: `LossBook::step` booked the step's end force over the
+step's move, and at a catch that force is the impulse, so the product
+was the catch's energy over again (which `balance` already holds), and
+it did not shrink with the step. **The fix** (the owner's ruling (a), no
+solver split): a step on which the teeth meet books the mesh's slip
+work, `(1 / eta - 1)` times the force the mesh passes times the loss's
+coordinate's move after contact, the force being the mesh's less the
+catch's impulse (the change of the relative rate over its response to a
+unit mesh force, read off the step's own Newton matrix, the loss's own
+share of the impulse included where the loss rides on a free
+`body_a`). The exhibit:
+
+| | the catch's frame | `coupling_loss` at 1 s | `balance` at 1 s |
+|---|---|---|---|
+| 1.21.0 | 0.134900 J | 0.165318 J | 0.383345 J |
+| 1.21.1 | 8.2473e-6 J (the derived c M_f \|dq_b\| to 9e-16) | 0.030426624 J (c M_f \|q_b(T)\|) | 0.518236 J |
+
+A heavy crank driven by a motor, its loss on its own coordinate, books
+its catch's four steps under the steady step's at every h from 4e-4 to
+2.5e-5 s (1.21.0: 6.4e-4 to 1.15e-3 J over). Held by
+`tests/ladders/coupling_catch_loss`,
+`a_catch_books_the_meshs_slip_at_every_step_and_no_jump`,
+`a_catch_with_its_load_behind_a_train_books_the_meshs_slip_and_no_jump`,
+`a_catch_on_a_heavy_crank_books_no_more_than_the_steady_step` and the
+energy walk; `docs/model.md`'s "Couplings" and `docs/outputs.md` say
+it.
+
+### A slipping belt keeps its grip (issue 0007, rung AF.5)
+
+A motor pulley at full duty under a belt held by a pulley fixed to the
+frame: the wrap's marker turned with the pulley, so the belt's material
+coordinate advanced by the pulley's surface travel (0.2114 m at 2 s)
+while no belt moved, the two spans traded rest length by that much, and
+the tensions and the grip decayed for as long as it slipped. 1.18.0's
+belt cases held the slip's onset and the ratio, not a sustained slip.
+**The fix** (the owner's ruling (a): closed belts in this patch; the
+node stays a marker): a closed cord's wrap that slid over a step (`|ds|`
+over newton_tol gam, `node_slid`) is rezoned between that step and the
+next, its marker held where it stood on the arc, the crossed arc's
+material moved from the span it leaves to the other at the upwind
+span's strain, and the strain energy that remap releases booked in the
+energy's `node`. The exhibit:
+
+| | t (s) | tensions (N) | rest lengths (m) | the motor's turn (rad) | `s` at node 0 (m) |
+|---|---|---|---|---|---|
+| 1.21.0 | 0.1 | 5.7799, 13.9680 | 0.287350, 0.300210 | 0.35079 | 0.006430 |
+| 1.21.0 | 2.0 | 4.4799, 10.8264 | 0.082376, 0.505183 | 10.63434 | 0.211404 |
+| 1.21.1 | 0.1 | 5.8586, 14.1582 | 0.294328, 0.293231 | 0.33875 | -0.000548 |
+| 1.21.1 | 2.0 | 5.8587, 14.1582 | 0.294378, 0.293181 | 6.80030 | -0.000598 |
+
+The rest lengths move once by the onset's own slip (0.598 mm, the
+derived x0 (e - 1) / (e + 1) 0.609 mm) and then hold (2.1e-13 m over the
+second second); the ratio stays at the capstan's bound, 2.41664.
+`belt_slip`'s and `belt_tensioner`'s onsets (0.296 and 0.297 s) and
+ratios (to 10 digits) did not move, nor any of `belt_ratio`'s bytes.
+Held by `tests/ladders/belt_hold_slip` and
+`a_belt_slipping_keeps_its_segments_rest_lengths` (which replaced AB.4's
+`a_belt_slipping_a_segments_length_runs_out_by_name`, the old limit);
+`docs/model.md`'s "A belt's slip" and "Nodes" and `docs/outputs.md`'s
+`s` and `slide` say what `s` now is.
+
+### A four-bar's pivot can have friction (issue 0009, rung AF.6)
+
+A four-bar on a velocity drive with a drag of 0.05 N m on its rocker
+wrote `loop_singular` at the first step (sigma 0.305 against the bound
+0.0023, least-norm taken) and stopped at the rocker's first rate
+reversal, t = 0.5054 s, "the step does not converge"; drag-free it ran
+7 s clean. **The cause** (AF.0, link by link): the drag's row at rest is
+the stick, `kf v_r`, and with the crank given the pin's two rows already
+fix the rocker's rate, so the saddle has three rate rows on two rate
+columns: singular because the stick row repeats the loop's, not because
+the loop is near a dead point. **The fix** (the owner's ruling: the hold
+first, and it holds; no new unknown, the loop block untouched): a
+joint's friction row whose rate a pin loop's rows fix
+(`Solver::loop_determined`, a projection by Involve's own Gram-Schmidt
+against the loop set's bound) takes the slip at that rate's sign, as a
+given coordinate's does, never the stick; a joint the loop leaves a
+motion of its own keeps its stick. The exhibit:
+
+| | the 7 s run | events | least-norm |
+|---|---|---|---|
+| 1.21.0 | stopped at 0.5054 s (5054 steps, 8 halved) | `loop_singular` at 0.0001 s | 1 |
+| 1.21.1 | 3501 frames, 70000 steps, 0 halved | none | 0 |
+
+The rocker's angle is the drag-free run's to 1.04e-11 rad at all 3501
+frames, its friction -0.05 sign(w) at every frame through three
+reversals, and the drag's work in `in` and `slide` alike. Held by
+`tests/ladders/fourbar_drag`,
+`a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal`,
+`a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not` and (at the
+close) `a_drag_inside_an_undriven_loop_holds_it_against_a_weak_motor`
+(the same linkage on a motor of 1e-3 N m: the rocker held still, its
+friction 2e-3 N m within the drag); `docs/model.md`'s "Closed loops"
+and "Friction at a joint" say it.
+
+### The small items (rung AF.7)
+
+- **`winch_stall` checked.** The shipped case had `pitch` 0 with 3.2
+  turns wound, which its own design check refused (`drum_capacity`), and
+  `examples/README.md` excused it with `--no-check`. It is now wound at
+  the cord's diameter (`pitch` 0.001, `pitch >= diameter` asserted), its
+  barrel drawn for the 8 mm lever (`radius` = sqrt(R^2 - (pitch / 2
+  pi)^2)) and its load hung plumb under the take-off at the stall, both
+  derived by its `make_meshes.py`; `check --design` passes (17 poses)
+  and the answer stands: the stall 6.240264773952 N (1.21.0
+  6.240264773888, the row's tolerance 1e-8), the first stop force at
+  0.81 s as before.
+- **A flipped stop normal** is refused by the stop's own rule, `stop
+  A.land|B.collar: the faces do not face each other (normals not
+  opposed)`, judged before the guides are held to their meshes; 1.21.0
+  refused it as `guide_off_mesh` with `facing_wrong` among the numbers
+  (the owner's ruling (a); `exit_65_a_flipped_stop_normal_names_the_stop`).
+- **A drum's static tension** is stated in `docs/model.md`: M = xs (T +
+  T^2 / (2 EA)), so T = EA (sqrt(1 + 2 M / (xs EA)) - 1), torque over
+  radius less the strain-order term (0.17 % on `winch_stall`), and a
+  leaning span adds T (pitch / 2 pi) d / l.
+- **A free part's landing** (issue 0010, a docs item): `docs/model.md`
+  says, beside the contacts' border rule, that the design check holds a
+  body no drive moves at its lay and judges where its gap would close
+  seen from there.
+
+Earlier rungs' notes closed on the way: AF.3's (`docs/mechanisms.md`'s
+"run since 1.21.1"), AF.4's two wrapping slips, AF.5's on `s`'s wording
+(`docs/outputs.md` and `docs/model.md`), AF.6's on `FourBarDrag`'s
+comment, and at the close AF.6's stale comment in the slip branch and
+its free loop's stick, now held in a run. Left open: the energy walk's
+`energy_findings_hold` (ignored in every tier) counts the docs and
+golden scenes and not the ladder cases it names (`contact_snap`,
+`belt_hold_slip`), AF.5's note 3.
+
+### The close (rung AF.8)
+
+Version 1.21.1 (the workspace, `Cargo.lock` and `fuzz/Cargo.lock` by
+`cargo update --workspace --offline`, 13 and 8 entries, the workspace's
+own crates alone). The seven examples were packed again by `involve
+pack`; `tools/run_examples.sh` after the bump moved 173 of 173 files (90
+runs of 10837374 B, `RED` empty so no case skipped), each of them and
+the seven scenes by their version stamp alone (`involve.json`,
+`trajectory.npz`'s meta and 12 summaries; compared member by member with
+the stamp masked); a second run moved 0 of 173.
+`tools/gen_format_docs.sh` moved `docs/cli.md` by its version alone
+(scene-format.md, limits.md, viewer.md, protocol.md and
+`tests/limits_keys.txt` unmoved). `tests/runtimes.csv`'s AF rows: the
+ladders target at each AF rung's last commit, each tree by `git
+archive` with a fresh target, timed one after another (AF.1 13.3 s to
+AF.7 12.5, 12.0 to 13.3 between, 1.21.0's tag 13.4 s in the same
+configuration): the four new cases did not move it.
+
+### What moved
+
+No golden byte. Each rung's `regen-golden --dry-run`, against the golden
+digests as G.3 left them (binary_commit 5c2a8c3bf4a0, 232 of 232 files
+the digests file's), printed `0 of 232 files, 0 of 58 runs; steps
+329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 ->
+662105` and `moved: 0 of 32 files` (the smoke subset's): AF.1 at
+b6f10468, AF.2 at 6666d818, AF.3 at 3e804996, AF.4 at 487c1bc4, AF.5 at
+425a0748, AF.6 at 014a596b, AF.7 at 117ef556, and the close at 73fedc7c
+(the version bump, the examples and the pages in it):
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new 73fedc7c43fb)
+  moved: 0 of 32 files
+```
+
+The shipped runs that moved, each a named change: `belt_slip.isim` and
+`belt_tensioner.isim` at AF.5 (item 4: each has a slipping closed belt;
+its `s`, rest lengths and tensions after the onset; 182344 -> 180243 B
+and 385828 -> 369435 B), `winch_stall`'s scene and run at AF.7 (its
+pitch; 891 -> 1457 B and 24310 -> 26051 B), and `docs/outputs.md`'s
+quoted `route_slip` row (belt_slip's `slide`, 1.19611e-08 ->
+1.17157e-08, the time, place, ratio and bound unchanged). New: the
+ladder cases `drive_drag`, `coupling_catch_loss`, `belt_hold_slip` and
+`fourbar_drag` with their shipped scenes and runs; the stop's message
+for a flipped normal; no new event, column or field.
+
+### Known limits
+
+- **A contact's close under the solver's zero.** A real close whose
+  normal force is at or under `newton_tol` (1e-8 N by default) writes no
+  event: the solver cannot tell it from 0.
+- **A given coordinate at a rate of exactly 0** has no friction (a
+  no-back's hold): its stick is undetermined and does no work.
+- **A catch on a halved or split step** books its last sub-step's force
+  over the whole step's move, the approach included, so it still books
+  a jump (AF.4's verifier, a light crank on a motor: 1.98e-5 J at h =
+  2e-4 s and 4.71e-6 J at 5e-5 s, some hundreds of steady steps; an
+  unhalved catch is clean, and `summary.md` counts the halved steps).
+  What would close it: book each sub-step's force times its move at
+  the solver's commit. Where the mesh's
+  compliance cannot be read (a least-norm step), the row's own force is
+  booked, as before.
+- **A lossy coupling without backlash downstream of a catch** does not
+  converge ("the step does not converge at h = 3.91e-07 s"), at 1.21.0
+  and now alike.
+- **An open cord slipping on a pulley that turns under it** still
+  drains the segment ahead of its wrap's marker by the surface's travel,
+  and the run stops by name when it runs out (1.3168 s on AF.0's
+  scene, the surface's 0.3359 m against the segment's 0.3314 m), the
+  ratio at the bound meanwhile (the owner's ruling (a): measured and
+  stated, `an_open_cord_slipping_on_a_turning_wrap_runs_its_segment_out`;
+  `capstan_slip`, `post_wrap` and `loaded_wrap` wrap a fixed post and are
+  not affected).
+- **A belt's rezone is lumped**: a frame shows the solve's state, its
+  marker one step's sweep on (about 7e-6 m on issue 0007's scene); steady
+  slip is exact.
+- **`belt_hold_slip`'s energy walk is a finding** (`MOTOR_STEP`): its
+  start, a motor stepped to stall on a light rotor, is not first order
+  in its first step, as at 1.21.0.
+- **The loop's band.** A joint whose rate a loop leaves free but whose
+  share of that motion is under the loop set's bound (`sigma_s`, 2.3e-3
+  on `fourbar_drag`) is taken as determined there and slips rather than
+  sticks; no shipped scene has one.
+- **The rescue's signature** for a given or determined friction row is
+  still taken from the trial force; no golden or ladder run rescues one.
+- **`winch_stall`'s half-way rows** read 83 % (tension) and 48 % (speed)
+  of their tolerances, the lift still leaning on its way up; the stall's
+  rows are the case's answer.
+- **Two flipped stop faces** are still opposed, so such a scene is
+  refused by `guide_off_mesh` with `facing_wrong` among its numbers.
 
 ## 1.21.0 - a strike held, a plot whole, the weekly run (tag `involve-v1.21.0`, 2026-12-09)
 
