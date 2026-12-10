@@ -432,14 +432,15 @@ pub fn coupling_frame(sol: &Solver, book: &LossBook) -> CouplingFrame {
 /// speed: the relative rate's change over the step divided by its response
 /// to a unit mesh force, every other row of the step active, and the loss
 /// row too where the loss is on a's coordinate, its force a share of the
-/// impulse; rung AF.4, attempts 2 and 3), so the step books the slip's work over its move and the
-/// catch's energy stays in `balance`, where 1.21.0 booked it again (issue
-/// 0012: 0.1349 J at once).  The step after a catch books (1 / eta - 1)
-/// times the power the mesh passes times h.  The coordinate is a's, or b's
-/// while a is given by a drive (`Solver::loss_coord`: prescribed and not
-/// released at the step's end).  A step a no-back holds a by is booked on a's coordinate too: a
-/// held a does not move, and a seated b with it moves `rho` times that, so
-/// the term is 0 on either coordinate (and the friction is 0 in an open
+/// impulse; rung AF.4, attempts 2 and 3), so the step books the slip's
+/// work over its move and the catch's energy stays in `balance`, where
+/// 1.21.0 booked it again (issue 0012: 0.1349 J at once).  The step after
+/// a catch books (1 / eta - 1) times the power the mesh passes times h.
+/// The coordinate is a's, or b's while a is given by a drive
+/// (`Solver::loss_coord`: prescribed and not released at the step's end).
+/// A step a no-back holds a by is booked on a's coordinate too: a held a
+/// does not move, and a seated b with it moves `rho` times that, so the
+/// term is 0 on either coordinate (and the friction is 0 in an open
 /// band).
 ///
 /// A step the solver halves or splits commits in parts, each booking its

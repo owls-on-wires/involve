@@ -150,9 +150,8 @@ catch's impulse (the one that brings `body_b`, and whatever it drives,
 to speed, with the loss's own share where the loss is on `body_a`'s
 coordinate) times the loss's coordinate's move after the teeth met, the
 force scaled by the ratio where that coordinate is `body_a`'s (since
-1.21.1: before,
-`coupling_loss` jumped at a catch by what the step's impulse times its
-move made of it).
+1.21.1; before, `coupling_loss` jumped at a catch by what the step's
+impulse times its move made of it).
 
 A run with a pin or a slot (`tendons.pins[]`, `tendons.slots[]`: a loop
 of parts closed by joining a point of one to a point or a line of

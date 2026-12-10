@@ -38,12 +38,12 @@ waited until the fix held it, run since 1.21.0). Four more are fixes
 of 1.21.1's, each a fault found in 1.21.0 and written down the same
 way: a belt slipping on a turning pulley (the belt's own motion, not
 the pulley's, moving it along its spans, so a belt held still keeps its
-grip; run since 1.21.1), friction on a given coordinate (a joint turned by an angle table
-or a velocity drive: its friction in the drive's torque, in the joint's
-row and in the energy; run since 1.21.1), a lossy mesh's catch (a gear
-taking up its backlash: the mesh's loss its slip's work, not the
-catch's energy; run since 1.21.1) and a drag inside a pin loop (friction at a pivot of a
-linkage closed by a pin).
+grip; run since 1.21.1), friction on a given coordinate (a joint turned
+by an angle table or a velocity drive: its friction in the drive's
+torque, in the joint's row and in the energy; run since 1.21.1), a
+lossy mesh's catch (a gear taking up its backlash: the mesh's loss its
+slip's work, not the catch's energy; run since 1.21.1) and a drag
+inside a pin loop (friction at a pivot of a linkage closed by a pin).
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
