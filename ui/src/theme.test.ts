@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { BOX_MIN_CONTRAST, jointMarkColours, onBodyShows, LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, MIN_DELTA_E, PALETTES, SPREAD_LEVELS, bodyColour, bodyMarks, boxColour, boxMark, boxShows, cableColour, closestPair, colourSpread, colourWords, contrast, cordMarks, deltaE, deltaE2000, FALLBACK_HUES, fallbackCandidates, fallbackMargin, fallbackMark, lineMarkColour, lineMarkHolds, lineMarkShows, lineMarkStandsOff, lit, litFactors, markHoldsEdgesLit, rgbToLab, seenOver, springColour, tensionColours, withEmissive } from "./theme";
+import type { Palette } from "./theme";
+import { BOX_MIN_CONTRAST, jointMarkColours, onBodyFactors, onBodyMark, onBodySurfaces, ON_BODY_LIGHTS, LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, MIN_DELTA_E, PALETTES, SPREAD_LEVELS, bodyColour, bodyMarks, boxColour, boxMark, boxShows, cableColour, closestPair, colourSpread, colourWords, contrast, cordMarks, deltaE, deltaE2000, FALLBACK_HUES, fallbackCandidates, fallbackMargin, fallbackMark, lineMarkColour, lineMarkHolds, lineMarkShows, lineMarkStandsOff, lit, litFactors, markHoldsEdgesLit, rgbToLab, seenOver, springColour, tensionColours, withEmissive } from "./theme";
 import { hexToRgb } from "./tension";
 import { LOAD_RAMP, SLACK_COLOUR, STORED_COLOUR } from "./tension";
 
@@ -359,33 +360,59 @@ function allKindColours(): Map<string, string> {
 describe("a joint's mark over its own body (rung AE.5: chosen against the body's colour, every joint kind alike)", () => {
   const kinds = allKindColours();
   const spread = colourSpread();
-  /** The least CIEDE2000 between a line and its body lit at each light. */
-  const leastOff = (line: string, body: string): number => Math.min(...litFactors().map((f) => deltaE(line, lit(body, f))));
+  /** The lights the test sweeps, independent of the code's ON_BODY_LIGHTS
+   *  (AE.5's verifier, minor note 3: a dip between three samples). */
+  const ON_BODY_SWEEP = 201;
+  const sweep = onBodyFactors(ON_BODY_SWEEP);
+  /** The least CIEDE2000 between a line and its body as drawn at each
+   *  light of the sweep, with `emissive` added (the hovered body). */
+  const leastOff = (line: string, body: string, emissive?: string): number => Math.min(...onBodySurfaces(body, emissive, sweep).map((u) => deltaE(line, u)));
+  /** Whether a mark holds the floor at every light of the sweep. */
+  const holds = (p: Palette, c: string, body: string, apart: readonly string[], emissive?: string): boolean =>
+    contrast(c, p.background) >= BOX_MIN_CONTRAST && leastOff(c, body, emissive) >= MIN_DELTA_E && apart.every((a) => deltaE(c, a) >= MIN_DELTA_E);
+  it(`the code's ${ON_BODY_LIGHTS} lights span litFactors' darkest to brightest, and the sweep's ${ON_BODY_SWEEP} too`, () => {
+    const [lo, , hi] = litFactors();
+    for (const f of [onBodyFactors(), sweep]) {
+      expect(f[0]).toBe(lo);
+      expect(f.at(-1)).toBeCloseTo(hi!, 12);
+    }
+    expect(onBodyFactors()).toHaveLength(ON_BODY_LIGHTS);
+  });
   for (const name of ["dark", "light"] as const) {
     const p = PALETTES[name];
-    it(`${name}: the mark stands ${MIN_DELTA_E} off its body at every light and ${BOX_MIN_CONTRAST} off the background, on every kind's colour (the universal's olive among them), hovered too`, () => {
+    it(`${name}: the mark stands ${MIN_DELTA_E} off its body at every light and ${BOX_MIN_CONTRAST} off the background, on every kind's colour (the universal's olive among them); hovered, off the body as drawn hovered (${MARK_EMISSIVE.hovered} added) and off the line`, () => {
       for (const [kind, body] of kinds) {
         const { line, hovered } = jointMarkColours(p, body);
-        console.log(`${name} ${kind} ${body}: drawn ${line.colour} (${line.chosen}) least ΔE ${leastOff(line.colour, body).toFixed(1)} (its body's colour ${leastOff(body, body).toFixed(1)}), contrast ${contrast(line.colour, p.background).toFixed(2)}; hovered ${hovered.colour} (${hovered.chosen}) ${leastOff(hovered.colour, body).toFixed(1)}, ${deltaE(hovered.colour, line.colour).toFixed(1)} off the line`);
+        console.log(`${name} ${kind} ${body}: drawn ${line.colour} (${line.chosen}) least ΔE ${leastOff(line.colour, body).toFixed(1)} (its body's colour ${leastOff(body, body).toFixed(1)}), contrast ${contrast(line.colour, p.background).toFixed(2)}; hovered ${hovered.colour} (${hovered.chosen}) ${leastOff(hovered.colour, body, MARK_EMISSIVE.hovered).toFixed(1)} off the hovered body (the line ${leastOff(line.colour, body, MARK_EMISSIVE.hovered).toFixed(1)}), ${deltaE(hovered.colour, line.colour).toFixed(1)} off the line`);
         expect(leastOff(line.colour, body), `${kind}'s mark off its body`).toBeGreaterThanOrEqual(MIN_DELTA_E);
         expect(contrast(line.colour, p.background), `${kind}'s mark off the background`).toBeGreaterThanOrEqual(BOX_MIN_CONTRAST);
-        expect(onBodyShows(p, hovered.colour, body, [line.colour]), `${kind}'s hovered mark`).toBe(true);
+        expect(leastOff(hovered.colour, body, MARK_EMISSIVE.hovered), `${kind}'s hovered mark off its hovered body`).toBeGreaterThanOrEqual(MIN_DELTA_E);
+        expect(deltaE(hovered.colour, line.colour), `${kind}'s hovered mark off its line`).toBeGreaterThanOrEqual(MIN_DELTA_E);
+        expect(contrast(hovered.colour, p.background), `${kind}'s hovered mark off the background`).toBeGreaterThanOrEqual(BOX_MIN_CONTRAST);
       }
     });
-    it(`${name}: over every colour of the ${SPREAD_LEVELS}-level spread the mark and its hover hold the floor (a fallback one of the candidates)`, () => {
+    it(`${name}: over every colour of the ${SPREAD_LEVELS}-level spread the mark (off the body) and its hover (off the body as drawn hovered) hold the floor at all ${ON_BODY_SWEEP} lights (a fallback one of the candidates)`, () => {
       const lost: string[] = [];
       const taken: Record<string, number> = {};
       for (const body of spread) {
         const { line, hovered } = jointMarkColours(p, body);
-        for (const [what, m, apart] of [["line", line, []], ["hovered", hovered, [line.colour]]] as const) {
+        for (const [what, m, apart, emissive] of [["line", line, [], undefined], ["hovered", hovered, [line.colour], MARK_EMISSIVE.hovered]] as const) {
           if (m.chosen === "fallback") taken[`${what} ${m.colour}`] = (taken[`${what} ${m.colour}`] ?? 0) + 1;
-          if (!onBodyShows(p, m.colour, body, apart)) lost.push(`${what} ${m.colour} (${m.chosen}) on ${body}`);
+          if (!holds(p, m.colour, body, apart, emissive)) lost.push(`${what} ${m.colour} (${m.chosen}) on ${body}`);
         }
       }
       console.log(`${name}: of ${spread.length} body colours, the joint mark's fallbacks ${JSON.stringify(taken)}`);
       expect(lost).toEqual([]);
     });
   }
+  it("the red attempt 2 began from: the light theme's hovered universal mark measured against the body unhovered (attempt 1's) loses its body as drawn hovered", () => {
+    const olive = kinds.get("universal")!;
+    const p = PALETTES.light;
+    const line = onBodyMark(p, olive).colour;
+    const unhoveredRule = onBodyMark(p, olive, lineMarkColour(line, p), [line]).colour;
+    expect(leastOff(unhoveredRule, olive, MARK_EMISSIVE.hovered)).toBeLessThan(MIN_DELTA_E);
+    expect(leastOff(jointMarkColours(p, olive).hovered.colour, olive, MARK_EMISSIVE.hovered)).toBeGreaterThanOrEqual(MIN_DELTA_E);
+  });
   it("the red AE.5 began from: the gimbal's cross in its body's own colour, the universal's olive, loses its brightest face in the dark theme", () => {
     const olive = kinds.get("universal")!;
     expect(leastOff(olive, olive)).toBeLessThan(MIN_DELTA_E);

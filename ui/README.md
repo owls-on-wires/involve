@@ -728,8 +728,11 @@ along the rail and turns about it with the body. The mark's radius is
 each theme and for every kind alike (1.21.0): the body's colour stepped
 toward white or black until the mark stands apart from the body however
 the body is lit, and from the background (on the dark theme a lighter
-shade of the body's colour, on the light one nearly black), and further
-again while the body is hovered. A free body (`kind` `free` in a tendon scene: a
+shade of the body's colour, on the light one nearly black, or a fallback
+colour such as violet where none of those shows). While its body is
+hovered, and so drawn lighter, the mark takes another colour that stands
+as far apart from the body as it is drawn hovered and from the mark's
+own colour (on the light theme mostly violet). A free body (`kind` `free` in a tendon scene: a
 dropped part, a load swinging on two cords) is drawn as itself, with no
 joint mark. A joint is its body's: its body's row in Components carries
 it (its title says what the joint is and how it is drawn), its box shows

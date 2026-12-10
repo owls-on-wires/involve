@@ -823,34 +823,67 @@ export function cordMarks(p: Palette, colour: string, drawn: LineDrawn): { selec
 // sides of MIN_DELTA_E and prints the first): a box crosses its body as one pixel's outline, a joint's
 // mark sits on it.
 
+/** How many lights, evenly spaced from the darkest to the brightest of
+ *  `litFactors`, a line over its own body is measured at (rung AE.5,
+ *  attempt 2).  Three (`litFactors` itself) missed a dip between them: the
+ *  light theme's hovered ball mark stood 20.19 off at the three and 19.99
+ *  at a light between (AE.5's verifier, minor note 3).  theme.test sweeps
+ *  ON_BODY_SWEEP lights, independent of this count, over every kind and
+ *  the spread, and fails if the floor is lost at any of them. */
+export const ON_BODY_LIGHTS = 17;
+
+/** The lights a line over its own body is measured at (`ON_BODY_LIGHTS`
+ *  of them, or `n`), from the darkest to the brightest of `litFactors`. */
+export function onBodyFactors(n: number = ON_BODY_LIGHTS): number[] {
+  const [lo, , hi] = litFactors() as [number, number, number];
+  return Array.from({ length: n }, (_, k) => lo + ((hi - lo) * k) / (n - 1));
+}
+
+/** The body of `body` as drawn under a line over it: lit at each of
+ *  `factors`, with `emissive` added where the body is marked while the
+ *  line is drawn in that colour (a hovered body, MARK_EMISSIVE.hovered;
+ *  rung AE.5, attempt 2: the hovered mark had been measured against the
+ *  body unhovered, and on the light theme stood 12.2 to 16.5 off the body
+ *  as it is drawn hovered). */
+export function onBodySurfaces(body: string, emissive?: string, factors: readonly number[] = onBodyFactors()): RGB[] {
+  return factors.map((f) => (emissive === undefined ? lit(body, f) : withEmissive(lit(body, f), emissive)));
+}
+
 /** Whether `c`, a line drawn unlit over a body of `body`, stands
- *  MIN_DELTA_E (CIEDE2000) off the body lit at every light of its range
- *  (`litFactors`) and off each of `apart`, and BOX_MIN_CONTRAST (WCAG)
- *  off the background (the mark's parent half and its ends lie beyond the
- *  body). */
-export function onBodyShows(p: Palette, c: string, body: string, apart: readonly string[] = []): boolean {
+ *  MIN_DELTA_E (CIEDE2000) off the body as drawn at every light of its
+ *  range (`onBodySurfaces`, with `emissive` where the body is marked while
+ *  the line is drawn in `c`) and off each of `apart`, and BOX_MIN_CONTRAST
+ *  (WCAG) off the background (the mark's parent half and its ends lie
+ *  beyond the body). */
+export function onBodyShows(p: Palette, c: string, body: string, apart: readonly string[] = [], emissive?: string): boolean {
   if (contrast(c, p.background) < BOX_MIN_CONTRAST) return false;
-  return [...litFactors().map((f) => lit(body, f)), ...apart.map(hexToRgb)].every((u) => deltaE(c, u) >= MIN_DELTA_E);
+  return [...onBodySurfaces(body, emissive), ...apart.map(hexToRgb)].every((u) => deltaE(c, u) >= MIN_DELTA_E);
 }
 
 /** A line's colour over its own body of `body`, starting from `start`
  *  (the body's colour by default, so the line keeps its body's hue): the
  *  least multiple of MARK_STEP toward white or black that shows
- *  (`onBodyShows`), the body's colour itself where it already does; and
- *  where no step does, the first of the fallback's candidates that stands
- *  MIN_DELTA_E off the body at every light (and `apart`) and
- *  BOX_MIN_CONTRAST off the background (`fallbackMark`).  The search the
- *  box's colour is chosen by (`boxMark`), on the stricter measure. */
-export function onBodyMark(p: Palette, body: string, start: string = body, apart: readonly string[] = []): ChosenMark {
+ *  (`onBodyShows`, against the body with `emissive` added where given),
+ *  the body's colour itself where it already does; and where no step
+ *  does, the first of the fallback's candidates that stands MIN_DELTA_E
+ *  off the body at every light (and `apart`) and BOX_MIN_CONTRAST off the
+ *  background (`fallbackMark`).  The search the box's colour is chosen by
+ *  (`boxMark`), on the stricter measure. */
+export function onBodyMark(p: Palette, body: string, start: string = body, apart: readonly string[] = [], emissive?: string): ChosenMark {
   for (let k = 0; k * MARK_STEP <= 1 + 1e-9; k++) {
     for (const to of ["#ffffff", "#000000"]) {
       const c = mixHex(start, to, k * MARK_STEP);
-      if (onBodyShows(p, c, body, apart)) return { colour: c, chosen: k === 0 ? "palette" : "step" };
+      if (onBodyShows(p, c, body, apart, emissive)) return { colour: c, chosen: k === 0 ? "palette" : "step" };
     }
   }
-  const seen = [...litFactors().map((f) => lit(body, f)), ...apart.map(hexToRgb)];
+  const seen = [...onBodySurfaces(body, emissive), ...apart.map(hexToRgb)];
   return { colour: fallbackMark(p, start, seen), chosen: "fallback" };
 }
+
+/** `jointMarkColours`' answers by palette and body colour: the viewer
+ *  lays the joints' lines at every frame, and the answer depends on these
+ *  two alone (AE.5's verifier, note 8). */
+const jointMarkCache = new WeakMap<Palette, Map<string, { line: ChosenMark; hovered: ChosenMark }>>();
 
 /** A joint's mark's colours over its body of `body` (rung AE.5), for every
  *  joint kind alike and for a screw's pitch line (the screw's rule: drawn
@@ -858,9 +891,18 @@ export function onBodyMark(p: Palette, body: string, start: string = body, apart
  *  chosen one sleeved by `cordMarks` as a hairline): `line` the mark as
  *  drawn (`onBodyMark`), `hovered` the mark while its body is hovered,
  *  started from the line's mark colour (`lineMarkColour`, a hovered
- *  spring's search) and held off the body and off `line` alike, so hovering
- *  never brings the mark back onto its body. */
+ *  spring's search) and held off the body as drawn hovered (its lights
+ *  with MARK_EMISSIVE.hovered added, as viewer.ts draws a hovered body)
+ *  and off `line` alike, so hovering never brings the mark back onto its
+ *  body.  A body both hovered and chosen is drawn with the chosen
+ *  emissive, and its mark is then sleeved by the selection's mark. */
 export function jointMarkColours(p: Palette, body: string): { line: ChosenMark; hovered: ChosenMark } {
+  let byBody = jointMarkCache.get(p);
+  if (!byBody) jointMarkCache.set(p, (byBody = new Map()));
+  const known = byBody.get(body);
+  if (known) return known;
   const line = onBodyMark(p, body);
-  return { line, hovered: onBodyMark(p, body, lineMarkColour(line.colour, p), [line.colour]) };
+  const out = { line, hovered: onBodyMark(p, body, lineMarkColour(line.colour, p), [line.colour], MARK_EMISSIVE.hovered) };
+  byBody.set(body, out);
+  return out;
 }
