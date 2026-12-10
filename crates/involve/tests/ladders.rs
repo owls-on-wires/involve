@@ -9935,7 +9935,7 @@ impl FourBarSet {
             l[0] + l[3] <= l[1] + l[2] && (a - l[0]).abs() <= 0.0,
             "a Grashof crank-rocker: {l:?}"
         );
-        let (rows, _) = table_rate(scene, "Crank");
+        let rows = crank_rows(scene);
         let t2_0 = plane.angle(crank);
         let t4_0 = plane.angle(arm_of(scene, "Rocker", pb));
         let span = loop_span(scene, &names, &ps);
@@ -10025,6 +10025,18 @@ impl FourBarSet {
             (turn, table_time(&self.rows, turn))
         })
     }
+}
+
+/// The crank's turn as table rows (t, angle): its angle table's (the
+/// four-bar's), or (rung AF.1, `fourbar_drag`, issue 0009's) a velocity
+/// drive's line from the pose to the run's end, two rows, the angle w t.
+fn crank_rows(scene: &Json) -> Vec<(f64, f64)> {
+    if angle_rows(scene, "Crank").is_some() {
+        return table_rate(scene, "Crank").0;
+    }
+    let w = num(path(drive_of(scene, "Crank", "velocity"), &["velocity"]));
+    let t_end = num(path(scene, &["scenario", "duration"]));
+    vec![(0.0, 0.0), (t_end, w * t_end)]
 }
 
 // goal-v1.13.0's fields (rung W.1): tendons.pins[] = {"name": "coupler_rocker", "body_a":
