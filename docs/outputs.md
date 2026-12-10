@@ -461,7 +461,7 @@ pulley, the one with the smaller mu theta, its ratio at the bound:
 
 ```
 time,kind,where,value
-0.296000,route_slip,slip/SmallSlip,node=0 ratio=2.29173 bound=2.29173 slide=1.19611e-08
+0.296000,route_slip,slip/SmallSlip,node=0 ratio=2.29173 bound=2.29173 slide=1.17157e-08
 ```
 
 A `twist_slack` row: a sleeve laid 5 turns at a 10 mm radius, untwisted
