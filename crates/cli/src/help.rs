@@ -137,7 +137,9 @@ where the outputs go:
                     replaced (in DIR: the four, and DIR/NAME.isim), and
                     .part files a run that did not finish left are
                     removed (each is named); an .isim of another name in
-                    DIR is named in a note and left.  Default: refused
+                    DIR is named in a note and left, and under --no-pack
+                    every .isim in DIR, NAME.isim too, is named so (it
+                    holds an earlier run, not this one).  Default: refused
                     (74), so a run never overwrites what it did not
                     write.
 

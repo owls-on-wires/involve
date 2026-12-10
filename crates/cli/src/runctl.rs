@@ -373,7 +373,9 @@ fn writable(dir: &Path, probe: &str) -> Result<(), Failure> {
 /// a file.  `packed` is the `NAME.isim` a folder run also writes (rung
 /// AG.2; `None` under `--no-pack` or for an `.isim` target): its `.part`
 /// is ours too, and with `force` every other `.isim` in the folder is
-/// named on `err` as left alone.
+/// named on `err` as left alone; under `--no-pack` (a folder, `packed`
+/// `None`) every `.isim` there, `NAME.isim` included, is named so, since
+/// none of them holds this run's files.
 ///
 /// # Errors
 ///
@@ -446,8 +448,8 @@ pub fn claim(
                     ours.join(", ")
                 )));
             }
-            if let Some(p) = packed {
-                note_other_isims(&dir, &entries, p, err);
+            if force {
+                note_other_isims(&dir, &entries, packed, err);
             }
         }
     } else {
@@ -487,18 +489,27 @@ pub fn claim(
 /// Names on `err` each `.isim` among `entries` (a folder run's `dir`)
 /// that is not `packed`, the one this run packs (rung AG.2): an earlier
 /// run's under another scene name, or a file put there, is never removed.
-fn note_other_isims(dir: &Path, entries: &[String], packed: &str, err: &mut dyn Write) {
+/// With `packed` `None` (`--no-pack`) every `.isim` is named, the one an
+/// earlier packed run left under this scene's name too: the run replaces
+/// the four files and not that `.isim`, which then holds the earlier run
+/// (AG.2 attempt 3, the verifier's defect 1).
+fn note_other_isims(dir: &Path, entries: &[String], packed: Option<&str>, err: &mut dyn Write) {
     let mut others: Vec<&String> = entries
         .iter()
-        .filter(|n| n.as_str() != packed && Path::new(n).extension().is_some_and(|e| e == "isim"))
+        .filter(|n| {
+            Some(n.as_str()) != packed && Path::new(n).extension().is_some_and(|e| e == "isim")
+        })
         .collect();
     others.sort();
     for o in others {
+        let why = packed.map_or_else(
+            || "--no-pack packs none, so it does not hold this run's files".to_string(),
+            |p| format!("this run packs {}", dir.join(p).display()),
+        );
         let _ = writeln!(
             err,
-            "involve run: note: {} is left as it is; this run packs {}",
-            dir.join(o).display(),
-            dir.join(packed).display()
+            "involve run: note: {} is left as it is; {why}",
+            dir.join(o).display()
         );
     }
 }

@@ -2012,7 +2012,8 @@ const RUN4: [&str; 4] = ["trajectory.npz", "tendon.npz", "events.csv", "summary.
 /// name), which `involve unpack` opens into the same four files byte for
 /// byte; several scenes each their own; a refusal its two files and an
 /// `.isim` of them; `--no-pack` the four files alone (and refused, 64,
-/// for a run into an `.isim`); `--force` replaces `NAME.isim`.
+/// for a run into an `.isim`); `--force` replaces `NAME.isim`, and
+/// `--force --no-pack` leaves it and names it in a note.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -2100,6 +2101,39 @@ fn a_folder_run_leaves_its_isim_beside_its_files() {
         std::fs::read(out.join("trajectory.npz")).unwrap()
             != std::fs::read(bare.join("trajectory.npz")).unwrap(),
         "the forced run is the 0.1 s one"
+    );
+
+    // --force --no-pack over that folder (AG.2 attempt 3, the verifier's
+    // defect 1): the four files are this run's, NAME.isim is left (the
+    // run writes no .isim) and named in the claim's note, since it holds
+    // the 0.1 s run and not this one
+    let before = std::fs::read(&isim).unwrap();
+    let o = run(&[
+        &"run",
+        &hang,
+        &"--out",
+        &out,
+        &"--force",
+        &"--no-pack",
+        &"-q",
+    ]);
+    assert!(o.status.success(), "{}", text(&o));
+    let note = format!(
+        "involve run: note: {} is left as it is; --no-pack packs none, so it does not hold \
+         this run's files\n",
+        isim.display()
+    );
+    assert!(text(&o).contains(&note), "{}", text(&o));
+    println!("--force --no-pack: {}", note.trim_end());
+    assert_eq!(listing(&out), sorted(&want));
+    assert!(
+        std::fs::read(&isim).unwrap() == before,
+        "the .isim is left as it was"
+    );
+    assert!(
+        std::fs::read(out.join("trajectory.npz")).unwrap()
+            == std::fs::read(bare.join("trajectory.npz")).unwrap(),
+        "the folder holds the --no-pack run's files, the scene's own duration"
     );
 
     // several scenes: each folder its own .isim, named by its scene
