@@ -146,7 +146,8 @@ the run:
                     the scene as run, S written into its scenario.duration
                     (every other field kept), and the checks judge that
                     scene, so involve run of that .isim writes the same
-                    four files.  The caps and --jobs describe the host and
+                    four files (the scene file's name they quote aside).
+                    The caps and --jobs describe the host and
                     are not recorded; nor are --design and --no-check,
                     switches given again to rerun with them.
   --no-check        skip the start checks (and the design check).  Default:
