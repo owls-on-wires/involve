@@ -408,3 +408,24 @@ AD.5,13.1,21e3107e
 AD.6,12.6,9dadc2bf
 AD.7,12.4,ec6f6351
 AD.8,12.4,a9ed12d2
+# The AE rows (rung AE.7, 1.21.0): AD.9's method, the ladders target
+# alone, `cargo test -j 8 -p involve --test ladders` (its binary built
+# first by `--no-run`, the run alone timed, through nix-shell) on each
+# rung's last commit's tree by git archive, each with a fresh target
+# folder of its own, all seven (1.20.0's tag among them) built first and
+# then timed one after another at AE.7 in one configuration, where
+# 1.20.0's tag took 12.7 s (AD.8's row said 12.4). AE.0 wrote no product
+# commit (a derivation), so it has no row, nor AE.7 (its last commit
+# holds these rows). Every row exits 0; the times are the second of two
+# passes (the first's 12.0 to 13.3 s, 1.20.0's 13.3), under a load
+# average of 7 to 24 from work outside this session's sandbox.
+# escapement_strike runs from AE.1 (its 9022 steps, then AE.2's 9003)
+# and the time does not move: the target is still the docs examples'
+# energy walk's. The suite's own "finished in" ran 9.93 s (AE.2) to
+# 11.17 (AE.1), 1.20.0's 11.08.
+AE.1,12.8,5bfbe56d
+AE.2,11.6,590369e4
+AE.3,11.8,841c9d40
+AE.4,12.7,58a81dd2
+AE.5,11.7,c1bf1dd0
+AE.6,12.0,077bd6da
