@@ -40,7 +40,7 @@ way: a belt slipping on a turning pulley (the belt's own motion, not
 the pulley's, moving it along its spans, so a belt held still keeps its
 grip), friction on a given coordinate (a joint turned by an angle table
 or a velocity drive: its friction in the drive's torque, in the joint's
-row and in the energy), a lossy mesh's catch (a gear taking up its
+row and in the energy; run since 1.21.1's AF.3), a lossy mesh's catch (a gear taking up its
 backlash: the mesh's loss its slip's work, not the catch's energy) and
 a drag inside a pin loop (friction at a pivot of a linkage closed by a
 pin).
