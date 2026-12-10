@@ -19890,6 +19890,62 @@ fn a_catch_with_its_load_behind_a_train_books_the_meshs_slip_and_no_jump() {
     );
 }
 
+/// [`CouplingCatchLoss`] with the crank on a motor (rung AF.4, attempt 2; the
+/// verifier's variant C): the crank free, a motor's stall torque well over
+/// the sash's friction through the ratio, so it crosses the play at speed
+/// and the loss is on its own coordinate (a free `body_a`).  Most of the
+/// catch step's move of the crank is its approach before the teeth meet
+/// (the step books the move after it, `Solver::loss_booking`), so the catch
+/// step books no more than the step after it: the force the mesh passes is
+/// continuous through the catch once the impulse is out, and the crank's
+/// move after contact is a fraction of a step at a rate no more than the
+/// next step's (the motor accelerating the pair).  At the whole step's
+/// move the catch step booked 4.5e-5 J against 1.9e-8 J the step after,
+/// and 1.21.0 1.9e-4 J.
+#[test]
+fn a_catch_books_the_cranks_move_after_the_teeth_meet_not_its_approach() {
+    let name = "coupling_catch_loss";
+    let mut scene = read_json(&folder(name).join("scene.json"));
+    let h = step_of(&scene);
+    let Json::Array(bodies) = path_mut(&mut scene, &["bodies"]) else {
+        panic!("{name}: its bodies")
+    };
+    let crank = bodies
+        .iter_mut()
+        .find(|b| b.get("name").and_then(Json::as_str) == Some("Crank"))
+        .expect("the crank");
+    *path_mut(crank, &["kind"]) = Json::Str("hinge".to_string());
+    *path_mut(&mut scene, &["drives"]) = loads(
+        r#"[{"body": "Crank", "type": "motor", "stall_torque": 0.2, "noload_speed": 20,
+            "duty": [[0, 1], [1, 1]]}]"#,
+    )
+    .unwrap();
+    *path_mut(&mut scene, &["scenario", "output_rate"]) = Json::Float(1.0 / h);
+    *path_mut(&mut scene, &["scenario", "duration"]) = Json::Float(0.01);
+    let p = write_scene(&scene, "catch-motor");
+    let out = run(&p, &flags(name), "catch-motor");
+    let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    let loss = coupling_loss(&out, "gear");
+    let dl: Vec<f64> = loss.windows(2).map(|w| w[1] - w[0]).collect();
+    let i = dl
+        .iter()
+        .position(|&d| d > 0.0)
+        .expect("the teeth meet within the cut run");
+    assert!(i + 1 < dl.len(), "a step after the catch");
+    println!(
+        "the motor's crank: the catch step ({i}) books {:.4e} J, the step after it {:.4e} J",
+        dl[i],
+        dl[i + 1]
+    );
+    assert!(
+        dl[i] <= dl[i + 1],
+        "the catch step books {} J, more than the step after it, {} J: the crank's approach \
+         booked as the mesh's slip",
+        dl[i],
+        dl[i + 1]
+    );
+}
+
 // issue 0007's exhibit (`issue-0007-minimal.iscene`), unpacked: a closed belt over a motor's
 // pulley and a pulley fixed to the frame.  Rung AF.1 (1.21.1), on RED until the belt's material
 // coordinate is its own motion (the batch's item 4, the owner's ruling Q3 (a)).

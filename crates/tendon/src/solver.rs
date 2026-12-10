@@ -3801,10 +3801,19 @@ impl Solver {
     /// took b's own inertial force alone, and a train behind the catch
     /// booked the catch's energy as 1.21.0 did: its verifier's 0.165 J
     /// against 0.0304).  For b alone `s = h / m_b` and `T_reg` is the other
-    /// forces on b.  The booking is `c |s_r T_reg|` against the move, `s_r`
-    /// `rho` where the loss is on a's coordinate (a's bound `c |rho lc|`), 1
-    /// on b's; never more than the row's own `|f|` (the estimate never adds
-    /// a loss).  Where the response cannot be had (the solve singular, s
+    /// forces on b.  The booking is `c |s_r T_reg|` (`s_r` `rho` where the
+    /// loss is on a's coordinate, a's bound `c |rho lc|`, 1 on b's; never
+    /// more than the row's own `|f|`, the estimate never adding a loss) times
+    /// the move after contact: the step's move of the loss's coordinate less
+    /// its start rate times the time the band took to close at the start's
+    /// relative rate, `(e - phi0) / rel0` within the step, e the edge it ends
+    /// on (0 where the step starts seated or opening).  A motor's crank that
+    /// crosses the band's last stretch at speed made most of its catch
+    /// step's move before the teeth met (the verifier's motor variant: 1.2e-3
+    /// rad of the step's 1.2e-3, 1.9e-4 J booked on it at 1.21.0's rule and
+    /// 4.5e-5 J at the load without it, 1.9e-8 J a step after); a resting b's
+    /// is all after (issue 0012's).  The start rate held to contact leaves an
+    /// error of order h, not the impulse's order one.  Where the response cannot be had (the solve singular, s
     /// not positive) the row's own force is booked, as 1.21.0 did.
     ///
     /// The catch test: the band seated at the step's end (the row's own
@@ -3833,16 +3842,20 @@ impl Solver {
                 continue;
             }
             let phi0 = self.q[c.b] - c.rho * self.q[c.a] - c.lay;
-            let open0 = phi0.abs() < c.beta - edge_tol;
             let round = 4.0
                 * f64::EPSILON
                 * (self.q[c.b].abs() + (c.rho * self.q[c.a]).abs() + c.lay.abs());
+            // open at the start: short of the edge by more than the seated row's tolerance and
+            // phi's rounding (a motor's angle of hundreds of radians rounds phi by more than
+            // `newton_tol gam`, and a seated step read as open would book its move as an
+            // approach; rung AF.4 attempt 2, the gearbox's measurement)
+            let open0 = phi0.abs() < c.beta - edge_tol - round;
             let rel0 = self.v[c.b] - c.rho * self.v[c.a];
             if !open0 && rel0.abs() <= (2.0 * edge_tol + round) / h0 {
                 out.push(f);
                 continue;
             }
-            let (a, b, rho, loss) = (c.a, c.b, c.rho, c.loss);
+            let (a, b, rho, loss, beta, lay) = (c.a, c.b, c.rho, c.loss, c.beta, c.lay);
             let Some(s) = self.mesh_compliance(ev, ctx, j) else {
                 out.push(f);
                 continue;
@@ -3852,7 +3865,21 @@ impl Solver {
             let drel = (ev.v1[b] - rho * ev.v1[a]) - rel0;
             let reg = ev.lc[k] + on_b - drel / s;
             let sr = if i == a { rho } else { 1.0 };
-            out.push(-(loss * (sr * reg).abs()).min(f.abs()).copysign(dq[i]));
+            // the move after contact: the step's less the approach at the start's rate until the
+            // band closed, (e - phi0) / rel0 into the step (0 where it starts seated or opens)
+            let edge = beta.copysign(ev.q1[b] - rho * ev.q1[a] - lay);
+            let close = if open0 && (edge - phi0) * rel0 > 0.0 {
+                ((edge - phi0) / rel0).min(h)
+            } else {
+                0.0
+            };
+            let after = (dq[i] - self.v[i] * close).abs().min(dq[i].abs());
+            let bound = (loss * (sr * reg).abs()).min(f.abs());
+            out.push(if dq[i] == 0.0 {
+                0.0
+            } else {
+                -(bound * after / dq[i].abs()).copysign(dq[i])
+            });
         }
         out
     }
