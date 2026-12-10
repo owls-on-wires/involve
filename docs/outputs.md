@@ -340,7 +340,8 @@ when it holds a comma or a quote).
   `slide` (the node's `slide` column, m)), `cable_overload` (tension past
   `break_load / safety_factor`), `joint_past_stop` (a joint past its stop's faces),
   `contact_close` and `contact_open` (a contact's normal force rising above
-  zero and falling back to it: once a spell each, judged at the output
+  the solver's zero, `newton_tol` over its open row's scale, and falling
+  back to it: once a spell each, judged at the output
   frames, on the contact's `body_a`, its values `contact` (its `name`) and
   `gap` (m), and on a close `normal` and `friction` (N, the friction
   vector's size); frame 0's force is 0, so a contact loaded from the start

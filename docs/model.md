@@ -3332,10 +3332,17 @@ events.csv: `time` (s), `kind`, `where` (the cord and the body as
   minus `solver.stop_past` (1e-6) m. Values: `stop`
   (`A.face_a|B.face_b`), `gap` (m).
 - `contact_close` and `contact_open` (`body`, the contact's `body_a`): a
-  contact's normal force rising above zero, and falling back to zero,
-  once a spell each. Closed is the force, not the gap: an open contact's
-  force is exactly zero, and a pair touching with no load carries nothing,
-  as a stop's touch is no event. The first frame's force is zero, so a contact
+  contact's normal force rising above the solver's zero, and falling back
+  to it, once a spell each. Closed is the force, not the gap: a pair
+  touching with no load carries nothing, as a stop's touch is no event. The
+  solver's zero is `newton_tol` over the open contact's row's scale: on its
+  open branch the row is the force itself (one newton per newton), and a step
+  is accepted with every row under `newton_tol`, so an open contact's force
+  is zero only to that (`tendons.settings.newton_tol`, else
+  `solver.newton_tol_default` (1e-8) N). Before 1.21.1 the rule was a force
+  above exactly zero, and a cam's gate whose gap stood open closed and opened
+  a spell a frame apart on that zero's rounding. A real close under the
+  tolerance writes no event. The first frame's force is zero, so a contact
   loaded from the start closes at the first frame after it. Judged at the
   output frames: a spell shorter than an output interval is not seen.
   Values: `contact` (its name), `gap` (m), and on a close `normal` and
@@ -3492,6 +3499,8 @@ tier), `faults_events_and_summary_equal_the_reference`,
 `a_spell_found_after_the_last_frame_is_written_when_the_run_fails`,
 `a_joint_spring_past_its_travel_is_one_event_and_one_inside_none`,
 `contact_close_and_open_are_one_event_a_spell`,
+`a_contacts_force_at_the_solvers_zero_writes_no_event`,
+`a_contacts_force_above_the_tolerance_closes_and_opens_once`,
 `contact_past_is_one_event_below_stop_past`,
 `a_contact_run_writes_its_columns_and_its_close_and_open_rows`,
 `a_contact_past_at_the_start_is_one_contact_past_row`,
