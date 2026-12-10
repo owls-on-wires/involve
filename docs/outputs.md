@@ -147,8 +147,10 @@ the bit. A step on which the teeth meet across the backlash books the
 mesh's slip at the load it passes, not the catch's energy, which
 `balance` holds: `(1 / eta - 1)` times the mesh's force less the
 catch's impulse (the one that brings `body_b`, and whatever it drives,
-to speed) times the loss's coordinate's move after the teeth met, the
-force scaled by the ratio where that coordinate is `body_a`'s (since 1.21.1: before,
+to speed, with the loss's own share where the loss is on `body_a`'s
+coordinate) times the loss's coordinate's move after the teeth met, the
+force scaled by the ratio where that coordinate is `body_a`'s (since
+1.21.1: before,
 `coupling_loss` jumped at a catch by what the step's impulse times its
 move made of it).
 

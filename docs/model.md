@@ -2081,7 +2081,10 @@ step takes the impulse out of the force before it books the loss. The
 impulse is the change of the mesh's relative rate over the step divided
 by that rate's response to a unit mesh force, read from the step's own
 equations with every other part of the mechanism in them, so a wheel
-behind `body_b` adds its inertia as `body_b`'s own does. The step
+behind `body_b` adds its inertia as `body_b`'s own does. Where the
+loss rides on a free `body_a`, its force is the impulse's share too (it
+is bounded by the mesh's force), so the impulse taken out has the loss's
+own in it, and a heavy crank's catch books no jump either. The step
 books `c` times what is left (the force the mesh passes to the rest of
 the load), never more than the whole force, times the move after the
 teeth met: the step's move less the approach at the step's starting
@@ -2182,10 +2185,11 @@ band's row),
 `a_catch_books_the_meshs_slip_at_every_step_and_no_jump`,
 `a_catch_with_its_load_behind_a_train_books_the_meshs_slip_and_no_jump`,
 `a_catch_books_the_cranks_move_after_the_teeth_meet_not_its_approach`,
+`a_catch_on_a_heavy_crank_books_no_more_than_the_steady_step`,
 `a_catch_at_efficiency_one_books_no_mesh_loss` (rung AF.4: the catch
 books the mesh's slip, with its load on the driven gear or behind
-it, over the move after the teeth met, and none at an efficiency of
-one),
+it, over the move after the teeth met, with the loss on a heavy crank
+too, and none at an efficiency of one),
 `the_energy_balance_holds_on_every_ladder_case`,
 `the_energy_balance_holds_on_every_docs_example`,
 `a_coupling_is_refused_by_name`,

@@ -430,8 +430,9 @@ pub fn coupling_frame(sol: &Solver, book: &LossBook) -> CouplingFrame {
 /// the mesh's slip at the load it passes, c times the mesh's force less
 /// the catch's impulse (the one that brings b, and whatever b drives, to
 /// speed: the relative rate's change over the step divided by its response
-/// to a unit mesh force, every other row of the step active; rung AF.4,
-/// attempt 2), so the step books the slip's work over its move and the
+/// to a unit mesh force, every other row of the step active, and the loss
+/// row too where the loss is on a's coordinate, its force a share of the
+/// impulse; rung AF.4, attempts 2 and 3), so the step books the slip's work over its move and the
 /// catch's energy stays in `balance`, where 1.21.0 booked it again (issue
 /// 0012: 0.1349 J at once).  The step after a catch books (1 / eta - 1)
 /// times the power the mesh passes times h.  The coordinate is a's, or b's
