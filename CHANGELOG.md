@@ -287,6 +287,11 @@ empty so no case skipped); a second run moved 0 of 165; the seven
 examples were packed again by `involve pack`. `tools/gen_format_docs.sh`
 moved `docs/cli.md` by its version alone (scene-format.md, limits.md,
 viewer.md, protocol.md and `tests/limits_keys.txt` unmoved).
+`tests/runtimes.csv`'s AE rows: the ladders target at each AE rung's
+last commit, each tree by `git archive` with a fresh target, timed one
+after another (AE.1 12.8 s to AE.6 12.0, 11.6 to 12.8 between, 1.20.0's
+tag 12.7 s in the same configuration): `escapement_strike` and the
+one-crest rule did not move it.
 
 ### What moved
 
