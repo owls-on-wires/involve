@@ -19732,24 +19732,34 @@ fn a_catch_at_efficiency_one_books_no_mesh_loss() {
 ///   `w_a`| h, books (1 / eta - 1) times the power the mesh passes times h,
 ///   c `M_f` |rho `w_a`| h.
 #[test]
+fn a_catch_books_the_meshs_slip_at_every_step_and_no_jump() {
+    let name = "coupling_catch_loss";
+    let scene = read_json(&folder(name).join("scene.json"));
+    let k = Catch::of(&scene);
+    catch_steps(&scene, &k, "catch-steps");
+}
+
+/// Each step of a [`CouplingCatchLoss`] scene (or its variant) over the
+/// catch, against the case's [`Catch`] `k`: the scene written at a frame a
+/// step over 0.03 s, as [`a_catch_books_the_meshs_slip_at_every_step_and_no_jump`]'s
+/// doc says.
 #[expect(
     clippy::cast_precision_loss,
     clippy::many_single_char_names,
     reason = "a step's index, a small integer, as a frame count; the derivation's quantities, \
               named as in the doc"
 )]
-fn a_catch_books_the_meshs_slip_at_every_step_and_no_jump() {
+fn catch_steps(scene: &Json, k: &Catch, tag: &str) {
     let name = "coupling_catch_loss";
-    let mut scene = read_json(&folder(name).join("scene.json"));
+    let mut scene = scene.clone();
     let h = step_of(&scene);
     let span = 0.03;
     *path_mut(&mut scene, &["scenario", "output_rate"]) = Json::Float(1.0 / h);
     *path_mut(&mut scene, &["scenario", "duration"]) = Json::Float(span);
-    let k = Catch::of(&scene);
     assert!(k.t_c < span, "the catch within the cut run");
     let tol = newton_tol_of(&scene);
-    let p = write_scene(&scene, "catch-steps");
-    let out = run(&p, &flags(name), "catch-steps");
+    let p = write_scene(&scene, tag);
+    let out = run(&p, &flags(name), tag);
     let _ = std::fs::remove_dir_all(p.parent().unwrap());
     let loss = coupling_loss(&out, "gear");
     let q = out.run.dof("q", "Sash");
@@ -19764,12 +19774,15 @@ fn a_catch_books_the_meshs_slip_at_every_step_and_no_jump() {
         let within = (k.c * (k.m_f_most - k.m_f) + tol) * dq + 4.0 * f64::EPSILON * loss[i];
         assert!(
             (dl - want).abs() <= within,
-            "step {i} (t = {:.4} s): coupling_loss booked {dl:e} J against c M_f |dq_b| = \
+            "{tag}: step {i} (t = {:.4} s): coupling_loss booked {dl:e} J against c M_f |dq_b| = \
              {want:e} +- {within:e}",
             i as f64 * h
         );
         if dq <= 0.0 {
-            assert!(dl.abs() <= 0.0, "step {i}: the teeth apart book nothing");
+            assert!(
+                dl.abs() <= 0.0,
+                "{tag}: step {i}: the teeth apart book nothing"
+            );
         }
         most = most.max(dl);
         if first.is_none() && (dq - k.speed * h).abs() <= tol * h {
@@ -19778,15 +19791,102 @@ fn a_catch_books_the_meshs_slip_at_every_step_and_no_jump() {
     }
     let (i, dl) = first.expect("a steady step after the catch");
     println!(
-        "the first steady step after the catch, step {i} (t = {:.4} s): coupling_loss booked \
-         {dl:.10e} J against c M_f |rho w_a| h = {steady:.10e} +- {steady_tol:.3e}; the most any \
-         step booked {most:.10e} J",
+        "{tag}: the first steady step after the catch, step {i} (t = {:.4} s): coupling_loss \
+         booked {dl:.10e} J against c M_f |rho w_a| h = {steady:.10e} +- {steady_tol:.3e}; the \
+         most any step booked {most:.10e} J",
         i as f64 * h
     );
-    assert!((dl - steady).abs() <= steady_tol, "{dl} against {steady}");
+    assert!(
+        (dl - steady).abs() <= steady_tol,
+        "{tag}: {dl} against {steady}"
+    );
     assert!(
         most <= steady + steady_tol,
-        "a step books {most} J, more than the steady step's {steady}: a jump at the catch"
+        "{tag}: a step books {most} J, more than the steady step's {steady}: a jump at the catch"
+    );
+}
+
+/// [`CouplingCatchLoss`] with its load's inertia behind the sash (rung AF.4,
+/// attempt 2; attempt 1's verifier's defect 1): the sash given the crank's
+/// mass and inertia (a light gear, its centre on its axis), and its mass,
+/// centre, inertia and joint friction moved to a wheel the sash drives
+/// through an ideal coupling `idler` of ratio -1 (both pitch radii the
+/// gear's sash side, the wheel that far again along x).  The motion is the
+/// case's, and so must the gear's loss be: the catch's impulse now brings
+/// the wheel to speed through the idler's force, which is in `qtot` of the
+/// sash, so a load read as the sash's other forces (attempt 1's) booked the
+/// catch's energy as 1.21.0 did (0.0789 and 0.0560 J at the catch's two
+/// steps, 0.1653 J at the end against the case's 0.0304).  Each step over
+/// the catch against the case's own [`Catch`] (`catch_steps`), and the end
+/// against the case's own derivation of it, the whole run.
+#[test]
+fn a_catch_with_its_load_behind_a_train_books_the_meshs_slip_and_no_jump() {
+    let name = "coupling_catch_loss";
+    let scene = read_json(&folder(name).join("scene.json"));
+    let k = Catch::of(&scene);
+    let derived = CouplingCatchLoss.derive(&scene, step_of(&scene));
+    let mut v = scene.clone();
+    let Json::Array(gear) = path(&scene, &["tendons", "couplings"]) else {
+        panic!("{name}: its couplings")
+    };
+    let pitch = num(path(&gear[0], &["pitch_radius_b"]));
+    let Json::Array(bodies) = path_mut(&mut v, &["bodies"]) else {
+        panic!("{name}: its bodies")
+    };
+    let find = |bs: &[Json], n: &str| {
+        bs.iter()
+            .position(|b| b.get("name").and_then(Json::as_str) == Some(n))
+            .unwrap_or_else(|| panic!("{name}: body {n}"))
+    };
+    let (ic, is) = (find(bodies, "Crank"), find(bodies, "Sash"));
+    let crank = bodies[ic].clone();
+    let mut wheel = bodies[is].clone();
+    let at = v3(path(&wheel, &["position"]));
+    *path_mut(&mut wheel, &["name"]) = Json::Str("Wheel".to_string());
+    *path_mut(&mut wheel, &["position"]) = jv3([at[0] + 2.0 * pitch, at[1], at[2]]);
+    let Json::Object(sash) = &mut bodies[is] else {
+        panic!("{name}: the sash")
+    };
+    sash.retain(|(key, _)| key != "com");
+    for (key, x) in sash.iter_mut() {
+        if key == "mass" || key == "inertia" {
+            *x = path(&crank, &[key.as_str()]).clone();
+        }
+    }
+    bodies.push(wheel);
+    let Json::Array(joints) = path_mut(&mut v, &["tendons", "joints"]) else {
+        panic!("{name}: its joint friction")
+    };
+    assert_eq!(joints.len(), 1, "{name}: one joint's friction, the sash's");
+    *path_mut(&mut joints[0], &["body"]) = Json::Str("Wheel".to_string());
+    let Json::Array(cs) = path_mut(&mut v, &["tendons", "couplings"]) else {
+        panic!("{name}: its couplings")
+    };
+    let mut idler = Json::Object(Vec::new());
+    for (key, x) in [
+        ("name", Json::Str("idler".to_string())),
+        ("body_a", Json::Str("Sash".to_string())),
+        ("body_b", Json::Str("Wheel".to_string())),
+        ("pitch_radius_a", Json::Float(pitch)),
+        ("pitch_radius_b", Json::Float(pitch)),
+    ] {
+        *path_mut(&mut idler, &[key]) = x;
+    }
+    cs.push(idler);
+    catch_steps(&v, &k, "catch-train-steps");
+    let p = write_scene(&v, "catch-train");
+    let out = run(&p, &flags(name), "catch-train");
+    let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    let loss = coupling_loss(&out, "gear");
+    let end = loss[loss.len() - 1];
+    let e = &derived[1];
+    println!(
+        "the train behind the catch: {} = {end:.10e} against {:.10e} +- {:.3e}",
+        e.quantity, e.value, e.tol
+    );
+    assert!(
+        (end - e.value).abs() <= e.tol,
+        "the train behind the catch: {end}"
     );
 }
 

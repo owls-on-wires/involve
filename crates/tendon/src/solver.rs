@@ -386,6 +386,12 @@ pub struct Eval {
     /// its force along the guide, about it at its radius and its normal
     /// force, for the outputs; empty without a runner.
     pub runner_f: Vec<[f64; 3]>,
+    /// The step's unknowns the evaluation was made at (`Solver::system`'s
+    /// x; rung AF.4, attempt 2): kept where a coupling is lossy, so a catch
+    /// step's booking can read the step's own Newton matrix at its solution
+    /// (`Solver::loss_booking`); empty otherwise and on an evaluation made
+    /// outside `system`.
+    pub x: Vec<f64>,
 }
 
 /// One contact at an evaluation (rung Y.3, 1.15.0; Y.0's derivation,
@@ -710,9 +716,10 @@ pub struct Solver {
     /// The force each lossy coupling's loss was booked at over the last
     /// committed step (rung AF.4, 1.21.1's item 3; `Model::lossy`'s
     /// order): the loss row's `fl` on every step but a catch, where it is
-    /// the mesh's slip force at the load the mesh passes net of the
-    /// catching coordinate's inertial force (`Solver::loss_booking`), so
-    /// the catch's impulse stays in `balance`.  The energy record's `slide`
+    /// the mesh's slip force at the load the mesh passes net of the catch's
+    /// impulse, the one that brings b and whatever b drives to speed
+    /// (`Solver::loss_booking`), so the catch's impulse stays in
+    /// `balance`.  The energy record's `slide`
     /// and `crate::run::LossBook` both book `-fl_book dq` on the loss's
     /// coordinate; empty where every mesh is ideal.
     pub fl_book: Vec<f64>,
@@ -2971,6 +2978,7 @@ impl Solver {
             slip: Vec::new(),
             kqr,
             runner_f,
+            x: Vec::new(),
         })
     }
 
@@ -3080,6 +3088,7 @@ impl Solver {
                 ev.qtot[self.loss_coord(k, ctx)] += f;
             }
             ev.fl = fl.to_vec();
+            ev.x = x.to_vec();
         }
         // the loops' rows at q1 and their force J^T lp in Q, as the couplings' (rung W.3,
         // `crate::loops`): every reader of Q takes the loop's force
@@ -3775,59 +3784,136 @@ impl Solver {
     ///
     /// On every step but a catch it is the loss row's own `fl`.  On a
     /// **catch step** of a coupling with backlash the row's force is
-    /// impulsive: the band's seated row brings b from its own rate to `rho
-    /// v_a` within a step or two, so the mesh force is `L ~ m_b dv_b / h` and
-    /// its loss `c |L| |dq|` is `c m_b |dv_b| |v_b|`, which does not shrink
-    /// with h (issue 0012: 0.1349 J over the catch's two steps, then 3.08e-6
-    /// J a step).  That is the catch's energy, which the inelastic catch's
-    /// `balance` already holds, not the mesh's slip work.  The catch step
-    /// books the slip at the load instead: `c |s L_load|` against the move,
-    /// `L_load` the other generalized forces on b (its `qtot` less this
-    /// coupling's `lc` and, where the loss is on b, its `f`), the force the
-    /// mesh passes net of b's inertial force; `s` is `rho` where the loss is
-    /// on a's coordinate (a's bound `c |rho lc|`), 1 on b's (`c |lc + f|`).
-    /// Its sign opposes the move, so the step's booking is `c |s L_load|
-    /// |dq|`, never negative.
+    /// impulsive: the band's seated row brings the mesh's relative rate
+    /// `v_b - rho v_a` to 0 within a step or two, so the mesh force carries
+    /// the impulse `drel / s` that does it, and its loss `c |L| |dq|` books the
+    /// catch's energy, which does not shrink with h (issue 0012: 0.1349 J
+    /// over the catch's two steps, then 3.08e-6 J a step).  That energy is
+    /// the inelastic catch's, which `balance` already holds, not the mesh's
+    /// slip work.  The catch step books the slip at the force the mesh passes
+    /// net of that impulse instead: `T_reg = T - drel / s`, T the force on b
+    /// through the mesh (`lc`, and the loss `f` where the loss is on b's
+    /// coordinate), `drel` the relative rate's change over the step (end less
+    /// start), and `s` the relative rate's response to a unit mesh force over
+    /// the step ([`Solver::mesh_compliance`]), every other row of the step
+    /// active: a train, a pin or a cord behind b brings its inertia into s, so
+    /// the impulse that brings it to speed is taken out with b's (attempt 1
+    /// took b's own inertial force alone, and a train behind the catch
+    /// booked the catch's energy as 1.21.0 did: its verifier's 0.165 J
+    /// against 0.0304).  For b alone `s = h / m_b` and `T_reg` is the other
+    /// forces on b.  The booking is `c |s_r T_reg|` against the move, `s_r`
+    /// `rho` where the loss is on a's coordinate (a's bound `c |rho lc|`), 1
+    /// on b's; never more than the row's own `|f|` (the estimate never adds
+    /// a loss).  Where the response cannot be had (the solve singular, s
+    /// not positive) the row's own force is booked, as 1.21.0 did.
     ///
     /// The catch test: the band seated at the step's end (the row's own
     /// [`Solver::coupling_seat`] at `q1` and `lc`), and at its start either
     /// open (`|phi|` short of the edge by more than the edge's tolerance,
     /// `newton_tol gam`, gam at the model's step, the largest) or with the
-    /// mesh's relative rate `v_b - rho v_a` above what a seated mesh's rows
-    /// leave it: two edges' tolerance and phi's rounding over the last step,
-    /// `(2 newton_tol gam + 4 eps (|q_b| + |rho q_a| + |lay|)) / h_last`.  A
-    /// seated train accelerating smoothly stays within that, and its
-    /// inertial share is real mesh friction there; a coupling with no
-    /// backlash has no catch.
-    fn loss_booking(&self, ev: &Eval, ctx: &Ctx, h: f64, dq: &[f64]) -> Vec<f64> {
-        let md = &self.model;
-        let gam = gam_of(&md.m, h);
-        let edge_tol = md.newton_tol * gam_of(&md.m, md.h);
+    /// mesh's relative rate above what a seated mesh's rows leave it: two
+    /// edges' tolerance and phi's rounding over the last step, `(2 newton_tol
+    /// gam + 4 eps (|q_b| + |rho q_a| + |lay|)) / h_last`.  A seated train
+    /// accelerating smoothly stays within that, and its inertial share is real
+    /// mesh friction there; a coupling with no backlash has no catch.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn loss_booking(&mut self, ev: &Eval, ctx: &Ctx, h: f64, dq: &[f64]) -> Vec<f64> {
+        let gam = gam_of(&self.model.m, h);
+        let edge_tol = self.model.newton_tol * gam_of(&self.model.m, self.model.h);
         let h0 = if self.h_last > 0.0 { self.h_last } else { h };
-        md.lossy
+        let mut out = Vec::with_capacity(ev.fl.len());
+        for (j, &f) in ev.fl.iter().enumerate() {
+            let k = self.model.lossy[j];
+            let c = &self.model.couplings[k];
+            if c.beta <= 0.0 || Self::coupling_seat(c, &ev.q1, ev.lc[k], gam).1 == 0 {
+                out.push(f);
+                continue;
+            }
+            let phi0 = self.q[c.b] - c.rho * self.q[c.a] - c.lay;
+            let open0 = phi0.abs() < c.beta - edge_tol;
+            let round = 4.0
+                * f64::EPSILON
+                * (self.q[c.b].abs() + (c.rho * self.q[c.a]).abs() + c.lay.abs());
+            let rel0 = self.v[c.b] - c.rho * self.v[c.a];
+            if !open0 && rel0.abs() <= (2.0 * edge_tol + round) / h0 {
+                out.push(f);
+                continue;
+            }
+            let (a, b, rho, loss) = (c.a, c.b, c.rho, c.loss);
+            let Some(s) = self.mesh_compliance(ev, ctx, j) else {
+                out.push(f);
+                continue;
+            };
+            let i = self.loss_coord(k, ctx);
+            let on_b = if i == b { f } else { 0.0 };
+            let drel = (ev.v1[b] - rho * ev.v1[a]) - rel0;
+            let reg = ev.lc[k] + on_b - drel / s;
+            let sr = if i == a { rho } else { 1.0 };
+            out.push(-(loss * (sr * reg).abs()).min(f.abs()).copysign(dq[i]));
+        }
+        out
+    }
+
+    /// The mesh's relative rate's response to its force over the step being
+    /// committed (rung AF.4, attempt 2; [`Solver::loss_booking`]'s `s`), for
+    /// lossy coupling j (`Model::lossy`'s order): `d(v_b - rho v_a) / d lc`
+    /// with every other row of the step active, the Delassus operator of a
+    /// time-stepping contact solver (Moreau; Acary and Brogliato's `W = H^T
+    /// M^-1 H` with the other constraints condensed in), read off the step's
+    /// own Newton matrix at its solution: the coupling's row and its loss row
+    /// replaced by `lc` and `f` held, one solve for a unit `lc`.  The stiffness
+    /// of a cord, a pin's rows, another coupling's rows and the friction rows'
+    /// branches are in it as the step had them.
+    ///
+    /// The evaluation is made again at the step's unknowns (`Eval::x`), which
+    /// moves the tangent points' warm start and the rescue's active set;
+    /// both are put back, so the next step starts as it would have.  None
+    /// where the unknowns were not kept, the evaluation fails, the solve is
+    /// least-norm (the matrix singular with the mesh's rows held) or the
+    /// response is not positive and finite.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn mesh_compliance(&mut self, ev: &Eval, ctx: &Ctx, j: usize) -> Option<f64> {
+        let md = &self.model;
+        let k = md.lossy[j];
+        let (a, b, rho) = (md.couplings[k].a, md.couplings[k].b, md.couplings[k].rho);
+        let cb = ctx.free.len() + md.ns + md.stops.len() + md.fric.len() + self.rz.len();
+        let (row, lrow) = (cb + k, cb + md.couplings.len() + j);
+        let n = ev.x.len();
+        if lrow >= n {
+            return None;
+        }
+        let (warm, sig) = (self.warm.clone(), self.sig.clone());
+        let sys = self.system(&ev.x, ctx);
+        self.warm = warm;
+        self.sig = sig;
+        let (_, mut jm, _) = sys.ok()?;
+        for held in [row, lrow] {
+            jm[held * n..(held + 1) * n].fill(0.0);
+            jm[held * n + held] = 1.0;
+        }
+        let mut rhs = zeros(n);
+        rhs[row] = -1.0;
+        let (dx, how) = newton_dir(&jm, &rhs).ok()?;
+        if how == How::LeastNorm {
+            return None;
+        }
+        let s: f64 = ctx
+            .free
             .iter()
-            .zip(&ev.fl)
-            .map(|(&k, &f)| {
-                let c = &md.couplings[k];
-                if c.beta <= 0.0 || Self::coupling_seat(c, &ev.q1, ev.lc[k], gam).1 == 0 {
-                    return f;
-                }
-                let phi0 = self.q[c.b] - c.rho * self.q[c.a] - c.lay;
-                let open0 = phi0.abs() < c.beta - edge_tol;
-                let round = 4.0
-                    * f64::EPSILON
-                    * (self.q[c.b].abs() + (c.rho * self.q[c.a]).abs() + c.lay.abs());
-                let rel0 = self.v[c.b] - c.rho * self.v[c.a];
-                if !open0 && rel0.abs() <= (2.0 * edge_tol + round) / h0 {
-                    return f;
-                }
-                let i = self.loss_coord(k, ctx);
-                let on_b = if i == c.b { f } else { 0.0 };
-                let load = ev.qtot[c.b] - ev.lc[k] - on_b;
-                let s = if i == c.a { c.rho } else { 1.0 };
-                -(c.loss * (s * load).abs()).copysign(dq[i])
+            .zip(&dx)
+            .map(|(&fi, d)| {
+                let jb = if fi == b { 1.0 } else { 0.0 };
+                let ja = if fi == a { -rho } else { 0.0 };
+                (jb + ja) * d
             })
-            .collect()
+            .sum();
+        (s.is_finite() && s > 0.0).then_some(s)
     }
 
     /// The coordinate coupling k's loss acts on at the step (rung U.4): a's,
@@ -7329,6 +7415,7 @@ fn empty_eval() -> Eval {
         slip: Vec::new(),
         kqr: Vec::new(),
         runner_f: Vec::new(),
+        x: Vec::new(),
     }
 }
 
