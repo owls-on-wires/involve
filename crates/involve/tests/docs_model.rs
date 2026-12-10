@@ -2035,7 +2035,8 @@ fn the_closed_loops_section_states_its_rules() {
         .collect();
     cases.sort();
     // (rung AF.1) the five of rung W.1 until 1.21.1's dragged four-bar, on RED, joined them: the
-    // live ones, each named (their names share no prefix, so the count is the folders')
+    // live ones, each named (their names share no prefix, so the count is the folders'); rung
+    // AF.6 held its drag and it is live, six named
     let cases = live_family(
         cases,
         proved,
@@ -2089,6 +2090,55 @@ fn the_closed_loops_section_states_its_rules() {
         "Closed loops: its rules stated; Proved by names {cases:?}, W.3's and W.5's tests, the \
          energy walk and the example; Parents and chains ends with the pin's force"
     );
+}
+
+/// Rung AF.6 (1.21.1's item 5, issue 0009): a drag on a joint whose rate
+/// a closed loop fixes is the slip's at that rate, never a stick.  "Closed
+/// loops" says it in its own paragraph and "Friction at a joint" beside the
+/// given coordinate's, each naming the case and the solver's two tests in
+/// its Proved by (`docs_model`'s every-name walk holds that each exists).
+#[test]
+fn a_drag_inside_a_loop_is_stated_and_proved() {
+    let page = page();
+    let text = prose(&page);
+    let proofs = [
+        "fourbar_drag",
+        "`a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal`",
+        "`a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`",
+    ];
+    for (title, words) in [
+        (
+            "Closed loops",
+            [
+                "**A drag inside a loop (1.21.1).**",
+                "is the slip's at that rate, never a stick",
+                "A joint the loop leaves a motion of its own keeps its stick.",
+            ],
+        ),
+        (
+            "Friction at a joint",
+            [
+                "A joint inside a closed loop whose rate the loop fixes",
+                "The loop's angles are the drag-free linkage's",
+                "keeps its stick: it can hold",
+            ],
+        ),
+    ] {
+        let flat = section(text, title);
+        for w in words {
+            assert!(
+                flat.contains(w),
+                "docs/model.md's {title:?} does not say {w:?}"
+            );
+        }
+        let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
+        for p in proofs {
+            assert!(
+                proved.contains(p),
+                "docs/model.md's {title:?} does not name {p} among its proofs"
+            );
+        }
+    }
 }
 
 /// Rung Y.9 (1.15.0): "Contacts" states the four pairs, the gap found at

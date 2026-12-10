@@ -3484,13 +3484,19 @@ impl Solver {
                 });
             }
             let given = !free.iter().any(|&fi| ev.jf[i * nq + fi] != 0.0);
-            if given && vr == 0.0 {
+            // a free joint whose rate a closed loop's rows fix (rung AF.6, issue 0009: a four-bar
+            // on a drive, its rocker's drag): its stick would repeat the loop's rows, a singular
+            // saddle at rest and at every reversal, so it takes the slip at its rate's sign as a
+            // given coordinate's does (`Solver::loop_determined`)
+            let determined =
+                !given && np > 0 && self.loop_determined(&ev.jf[i * nq..(i + 1) * nq], &jp, free);
+            if (given || determined) && vr == 0.0 {
                 // the joint held (prescribed) at a rate of exactly 0 (a no-back's hold): its
                 // motion is given and still, so its friction does no work and enters no free row -
                 // zero, not undetermined (rung 5.2)
                 r[row] = ff[i];
                 jm[row * n + row] = 1.0;
-            } else if !given && tr.abs() <= nmax {
+            } else if !given && !determined && tr.abs() <= nmax {
                 r[row] = kf * vr;
                 for (a, &fi) in free.iter().enumerate() {
                     jm[row * n + a] = kf * ev.jf[i * nq + fi];
@@ -3501,7 +3507,7 @@ impl Solver {
                 // no stick to choose, and the drive supplies the friction (`commit`'s drive, m dv/h
                 // - qtot, carries -ff, and the energy's in and slide its work).  ff enters qtot on
                 // the given columns alone (no free column here), so no free row moves
-                let sgn = if given {
+                let sgn = if given || determined {
                     -(1.0f64.copysign(vr))
                 } else {
                     1.0f64.copysign(tr)
@@ -7123,6 +7129,77 @@ impl Solver {
             }
         }
         None
+    }
+
+    /// Whether a friction row's relative rate (its Jacobian row `jf`, over
+    /// the model's coordinates) is fixed by the closed loops' rows `jp` (at
+    /// the iterate, [`crate::loops::rows`]) over the free coordinates `free`
+    /// (rung AF.6, issue 0009, AF.0-derive's section 5): its free columns all
+    /// in one [`LoopSet`]'s, and the row, over that set's free columns at
+    /// their scales, in the span of the set's rows there, its share outside
+    /// that span under the set's `sigma_s` ([`LoopSet::bound`]) of its norm.
+    ///
+    /// Why: a four-bar on a drive has no free motion, so its rocker's rate is
+    /// the crank's times Freudenstein's slope.  A stick row on the rocker
+    /// (`v_r = 0`) then repeats a rate the loop's two rows already fix: three
+    /// rate rows on two free rates, the saddle singular at the lay (Newton's
+    /// least-norm direction, a `loop_singular` at sigma 0.305 against the
+    /// bound 0.0023) and unholdable at the rocker's reversal (0009 stopped at
+    /// 0.5054 s, "the step does not converge").  Such a row's friction is
+    /// the slip at the rate the loop sets, as a given coordinate's (rung
+    /// AF.3): the loop's rows give the rates, the row the friction at their
+    /// sign, the momentum rows the pin's reaction; no stick to choose, no
+    /// new unknown.  A loop that leaves the joint a free motion (an undriven
+    /// four-bar) is not this case: its row keeps its stick.  Involve's own
+    /// arithmetic (a modified Gram-Schmidt over the set's rows, ground rule
+    /// 6: nalgebra's SVD decides no step); a row of the set's that the
+    /// earlier ones span past `sigma_s` (a loop at its dead point) adds no
+    /// direction, so there the stick returns, and `loop_singular` names the
+    /// pose.
+    fn loop_determined(&self, jf: &[f64], jp: &[f64], free: &[usize]) -> bool {
+        let nq = self.model.nq();
+        let moved: Vec<usize> = free.iter().copied().filter(|&c| jf[c] != 0.0).collect();
+        let Some(set) = self
+            .loop_watch
+            .sets
+            .iter()
+            .find(|set| moved.iter().all(|&c| set.cols.iter().any(|&(i, _)| i == c)))
+        else {
+            return false;
+        };
+        if moved.is_empty() {
+            return false;
+        }
+        let cols: Vec<(usize, f64)> = set
+            .cols
+            .iter()
+            .copied()
+            .filter(|(i, _)| free.contains(i))
+            .collect();
+        let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).fold(0.0, |s, (a, b)| s + a * b);
+        let mut basis: Vec<Vec<f64>> = Vec::with_capacity(set.rows.len());
+        let out = |mut v: Vec<f64>, basis: &[Vec<f64>]| {
+            for b in basis {
+                let p = dot(b, &v);
+                for (x, y) in v.iter_mut().zip(b) {
+                    *x -= p * y;
+                }
+            }
+            v
+        };
+        for &row in &set.rows {
+            let r: Vec<f64> = cols.iter().map(|&(c, w)| jp[row * nq + c] * w).collect();
+            let n0 = dot(&r, &r).sqrt();
+            let v = out(r, &basis);
+            let n = dot(&v, &v).sqrt();
+            if n > set.bound * n0 {
+                basis.push(v.iter().map(|x| x / n).collect());
+            }
+        }
+        let x: Vec<f64> = cols.iter().map(|&(c, w)| jf[c] * w).collect();
+        let n0 = dot(&x, &x).sqrt();
+        let v = out(x, &basis);
+        n0 > 0.0 && dot(&v, &v).sqrt() < set.bound * n0
     }
 
     /// The share of the solved step `ev` (of its h, from its start) at which
@@ -14161,5 +14238,110 @@ mod belt_tests {
             "{slide} against {}",
             small + travel
         );
+    }
+}
+
+/// Rung AF.6 (1.21.1's item 5, issue 0009): a drag on a joint inside a pin
+/// loop.  The case is `tests/ladders/fourbar_drag`, a four-bar on a
+/// velocity drive with a drag at its rocker's pivot.
+#[cfg(test)]
+mod loop_drag_tests {
+    use super::Solver;
+    use crate::model::Model;
+
+    /// The case's scene: its crank on a velocity drive, its rocker's
+    /// pivot dragged, its run 0.5 s (to just before the rocker's first
+    /// reversal, near 0.506 s).
+    const FOURBAR_DRAG: &str = include_str!("../../../tests/ladders/fourbar_drag/scene.json");
+
+    /// The case's drive, as its scene writes it.
+    const DRIVE: &str = r#""drives": [
+  {
+   "body": "Crank",
+   "type": "velocity",
+   "velocity": 1.0
+  }
+ ],"#;
+
+    fn coord(m: &Model, name: &str) -> usize {
+        m.bodies
+            .iter()
+            .find(|b| b.name == name)
+            .and_then(crate::model::Body::dof)
+            .unwrap()
+    }
+
+    /// The rule's two sides at the lay (`Solver::loop_determined`): with the
+    /// crank given, the loop's two rows fix the coupler's and the rocker's
+    /// rates, so a row on the rocker's rate is in their span; with no drive
+    /// the four-bar has one free motion, which turns the rocker, so the row
+    /// is not, and keeps its stick (an undriven linkage's pivot can hold).
+    #[test]
+    fn a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not() {
+        assert!(FOURBAR_DRAG.contains(DRIVE));
+        for (text, given, want) in [
+            (FOURBAR_DRAG.to_string(), true, true),
+            (FOURBAR_DRAG.replace(DRIVE, ""), false, false),
+        ] {
+            let sc = involve_scene::Scene::parse(&text, None).unwrap();
+            let sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
+            let m = &sol.model;
+            let nq = m.nq();
+            let (crank, rocker) = (coord(m, "Crank"), coord(m, "Rocker"));
+            let free: Vec<usize> = (0..nq).filter(|&i| !given || i != crank).collect();
+            let (_, jp) = crate::loops::rows(&m.loops, &m.tree, &m.tree.at(&sol.q), nq);
+            let mut jf = vec![0.0; nq];
+            jf[rocker] = 1.0;
+            let got = sol.loop_determined(&jf, &jp, &free);
+            println!("crank given {given}: the rocker's rate fixed by the loop {got}");
+            assert_eq!(got, want);
+        }
+    }
+
+    /// The case run on past the rocker's first reversal (0.6 s against its
+    /// 0.5): 1.21.0's stick row at the lay took the least-norm direction
+    /// (`loop_singular`, sigma 0.305 against 0.0023) and could not hold the
+    /// reversal (the step did not converge at 0.5054 s).  Held: no
+    /// least-norm direction, no `loop_singular` spell, the run whole, and
+    /// at every frame the rocker's friction is the slip against its rate,
+    /// `-M_f sign(w)`, across the reversal, within `newton_tol`.
+    #[test]
+    fn a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal() {
+        let sc = involve_scene::Scene::parse(FOURBAR_DRAG, None).unwrap();
+        let prep = crate::run::prepare(&sc, Some(0.6), None).unwrap();
+        let m = &prep.solver().model;
+        let rocker = coord(m, "Rocker");
+        let row = m
+            .fric
+            .iter()
+            .position(|f| m.bodies[f.body].name == "Rocker")
+            .unwrap();
+        let (drag, tol) = (m.fric[row].drag, m.newton_tol);
+        let mut seen: Vec<(f64, f64)> = Vec::new();
+        let r = prep.run(
+            &mut |s: &Solver, _: bool| seen.push((s.v[rocker], s.ff[row])),
+            &mut |_: &Solver| None,
+        );
+        assert!(r.error.is_none(), "{:?}", r.error);
+        let c = r.solver.counters;
+        println!(
+            "{} steps, {} least-norm, {} spells, {} frames",
+            c.steps,
+            c.least_norm,
+            r.solver.loop_watch.spells.len(),
+            seen.len()
+        );
+        assert_eq!(c.least_norm, 0);
+        assert!(r.solver.loop_watch.spells.is_empty());
+        let mut flips = 0;
+        for w in seen.windows(2) {
+            if w[0].0 * w[1].0 < 0.0 {
+                flips += 1;
+            }
+        }
+        assert!(flips >= 1, "the run reaches the rocker's reversal");
+        for &(w, f) in seen.iter().filter(|(w, _)| *w != 0.0) {
+            assert!((f + drag * w.signum()).abs() <= tol, "{w} {f}");
+        }
     }
 }

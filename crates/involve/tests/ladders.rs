@@ -20237,14 +20237,17 @@ impl Case for BeltHoldSlip {
 ///   asserted by [`FourBarSet::of`]), so a drag's row that is held beside
 ///   the loop's rows leaves the step regular.
 ///
-/// Static, read at the end.  On `RED` (the owner's ruling (a) of 1.21.0):
-/// 1.21.0 adds the drag's stick row at the lay, at rest, a third rate row
-/// on the loop's two free rates, so the lay's saddle is singular, the step
-/// takes the least-norm direction and writes `loop_singular` (sigma 0.305
-/// against 0.0023, `least_norm=True`) at 0.0001 s; through the rocker's
-/// reversal the run stops (exit 1, at 0.5054 s on the exhibit's 7 s, which
-/// is why the case's run ends at 0.5 s).  The events' count is the row
-/// `red_check` holds and prints until the drag's row is held.
+/// Static, read at the end.  On `RED` from rung AF.1 to AF.5 (the owner's
+/// ruling (a) of 1.21.0): 1.21.0 adds the drag's stick row at the lay, at
+/// rest, a third rate row on the loop's two free rates, so the lay's saddle
+/// is singular, the step takes the least-norm direction and writes
+/// `loop_singular` (sigma 0.305 against 0.0023, `least_norm=True`) at
+/// 0.0001 s; through the rocker's reversal the run stops (exit 1, at 0.5054
+/// s on the exhibit's 7 s, which is why the case's run ends at 0.5 s).
+/// Rung AF.6 holds it: a friction row whose rate the loop's rows fix takes
+/// the slip at that rate's sign (`system`'s friction rows), no stick, and
+/// the case left `RED` (the exhibit's 7 s run whole, 0 least-norm
+/// directions, its rocker within 1.1e-11 rad of the drag-free run's).
 struct FourBarDrag;
 
 impl FourBarDrag {
@@ -20674,6 +20677,12 @@ const CORNERS: &[(&str, &str)] = &[
         "coupling_catch_loss",
         "the crank's angle table, from rest at its rate at t zero (rung AF.1's exhibit, walked \
          from rung AF.4, off RED)",
+    ),
+    (
+        "fourbar_drag",
+        "the crank's velocity drive, from rest to speed at t zero, the coupler and the rocker \
+         jumping with it as the pin holds them (rung AF.1's exhibit, walked from rung AF.6, off \
+         RED)",
     ),
 ];
 
@@ -23448,8 +23457,10 @@ const RED: &[(&str, &str, &str)] = &[
     // left.  Rung AF.4: a catch step books the mesh's slip at the load it passes, the catch's
     // impulse left in the balance (`Solver::loss_booking`), and coupling_catch_loss left.  Rung
     // AF.5: a closed cord's wrap that slid is rezoned after the step (`Solver::rezone`), its marker
-    // held in its place on the arc and the material it moved remapped, and belt_hold_slip left
-    ("fourbar_drag", "a drag inside a pin loop", "loop_singular events"),
+    // held in its place on the arc and the material it moved remapped, and belt_hold_slip left.
+    // Rung AF.6: a joint's friction row whose rate a loop's rows fix takes the slip at that
+    // rate's sign, never a stick that repeats the loop's rows (`Solver::loop_determined`), and
+    // fourbar_drag left, the list empty again (its readers take an empty list, as at AD.4)
 ];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the

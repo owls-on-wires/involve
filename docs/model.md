@@ -1263,6 +1263,20 @@ names its `bodies[].parent`: its drag acts on its joint, against its
 parent, all the same. The dissipated work is the energy record's
 `slide`.
 
+A joint inside a closed loop whose rate the loop fixes (a four-bar's
+rocker when a drive turns its crank: the pin's two rows leave the
+coupler and the rocker no motion of their own) takes its `drag` the
+same way, since 1.21.1: its friction is the slip's at the rate the loop
+moves it, minus the drag with the rocker's rate's sign, through each of
+the rocker's reversals, and the drive and the pin carry it. The loop's
+angles are the drag-free linkage's: the drag moves nothing the loop
+fixes. A joint a loop leaves free to move (the same four-bar with no
+drive) keeps its stick: it can hold. Before 1.21.1 the joint's stick
+row repeated the loop's rows, so the first step took a least-norm
+direction (a `loop_singular` event) and the run stopped at the rocker's
+first reversal. A `mu` on a joint a loop moves is still refused
+("Closed loops").
+
 Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 the joints of more than one coordinate (rung AC.6):
 `each_rows_bound_is_derived_from_its_scenes_constants`,
@@ -1335,7 +1349,13 @@ friction its row, the energy's slide its work),
 `a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame`
 (the three at every frame after the first),
 `the_energy_balance_holds_on_every_ladder_case` (the drag's work in the
-energy's in and slide alike).
+energy's in and slide alike);
+a drag inside a pin loop (rung AF.6, 1.21.1): `every_ladder_case_holds`
+(`tests/ladders/fourbar_drag`, a four-bar on a velocity drive with its
+rocker's pivot dragged: the rocker's angle Freudenstein's root, its
+friction the slip against its rate, no singular step),
+`a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal`,
+`a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`.
 
 ## Drives
 
@@ -2307,6 +2327,15 @@ change point at rest, a redundant pin, and a `mu` on a joint a loop
 moves (the bound's normal force does not read the pin's reaction; a
 `drag` there is taken).
 
+**A drag inside a loop (1.21.1).** A `drag` on a joint whose rate the
+loop's rows fix (every coordinate of the loop but the driven ones
+determined by the pins) is the slip's at that rate, never a stick: a
+stick would hold that rate at zero a third time beside the pin's two
+rows, and the step would be singular at rest and at every reversal.
+So the rates come from the loop, the drag from their sign, and the
+pin's reaction from the bodies' momentum ("Friction at a joint"). A
+joint the loop leaves a motion of its own keeps its stick.
+
 **What a run writes.** `tendon.npz` has `pin_force`, each pin's and
 slot's force on its `body_a` in the world, three columns a loop, the
 pins then the slots; `pin_reaction`, each pin's two components along
@@ -2339,7 +2368,12 @@ the toggle),
 `a_spatial_loop_is_refused_naming_the_later_batch`,
 `a_mu_on_a_looped_joint_is_refused_and_its_drag_taken`,
 `a_slot_whose_axis_is_along_its_line_is_refused` (rung W.3: the rows
-and the start's refusals),
+and the start's refusals), `tests/ladders/fourbar_drag/` (rung AF.6: a
+four-bar on a velocity drive with its rocker's pivot dragged, the
+rocker's angle the drag-free linkage's),
+`a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal`,
+`a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not` (a drag
+inside a loop),
 `a_pin_or_a_slot_is_refused_by_name`,
 `a_loop_raises_the_version_written` (the reader and the writer),
 `the_energy_balance_holds_on_every_ladder_case`,
