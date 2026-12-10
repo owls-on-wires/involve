@@ -4413,7 +4413,9 @@ fn a_belt_raises_the_version_written() {
 /// own number, as the escapement was), so their scenes read and are
 /// walked; each leaves this list in the commit that takes it off `RED`.
 /// Rung AF.3: `drive_drag` left (the given coordinate's friction booked).
-const RED_READ: [&str; 3] = ["belt_hold_slip", "coupling_catch_loss", "fourbar_drag"];
+/// Rung AF.4: `coupling_catch_loss` left (a catch step books the mesh's
+/// slip at its load, the catch's impulse left in the balance).
+const RED_READ: [&str; 2] = ["belt_hold_slip", "fourbar_drag"];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by

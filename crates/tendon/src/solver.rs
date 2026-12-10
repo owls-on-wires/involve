@@ -707,6 +707,15 @@ pub struct Solver {
     /// the last committed step (`Eval::fl`); empty where every mesh is
     /// ideal.
     pub fl: Vec<f64>,
+    /// The force each lossy coupling's loss was booked at over the last
+    /// committed step (rung AF.4, 1.21.1's item 3; `Model::lossy`'s
+    /// order): the loss row's `fl` on every step but a catch, where it is
+    /// the mesh's slip force at the load the mesh passes net of the
+    /// catching coordinate's inertial force (`Solver::loss_booking`), so
+    /// the catch's impulse stays in `balance`.  The energy record's `slide`
+    /// and `crate::run::LossBook` both book `-fl_book dq` on the loss's
+    /// coordinate; empty where every mesh is ideal.
+    pub fl_book: Vec<f64>,
     /// The loop block (rung W.3): each pin's two multipliers and each
     /// slot's one at the last committed step, the reaction along each row's
     /// direction ([`crate::loops::Loop::force`]); empty without a pin or a
@@ -1416,6 +1425,7 @@ impl Solver {
             drz: zeros(model.rz0.len()),
             lc: zeros(model.couplings.len()),
             fl: zeros(model.lossy.len()),
+            fl_book: zeros(model.lossy.len()),
             lp: zeros(model.loops.iter().map(crate::loops::Loop::rows).sum()),
             lk: zeros(model.contacts.len()),
             fk: zeros(2 * model.contacts.len()),
@@ -3759,6 +3769,67 @@ impl Solver {
         }
     }
 
+    /// The force each lossy coupling's loss is booked at over the step
+    /// being committed (rung AF.4, 1.21.1's item 3, the owner's Q2 (a);
+    /// [`Solver::fl_book`]), `Model::lossy`'s order.
+    ///
+    /// On every step but a catch it is the loss row's own `fl`.  On a
+    /// **catch step** of a coupling with backlash the row's force is
+    /// impulsive: the band's seated row brings b from its own rate to `rho
+    /// v_a` within a step or two, so the mesh force is `L ~ m_b dv_b / h` and
+    /// its loss `c |L| |dq|` is `c m_b |dv_b| |v_b|`, which does not shrink
+    /// with h (issue 0012: 0.1349 J over the catch's two steps, then 3.08e-6
+    /// J a step).  That is the catch's energy, which the inelastic catch's
+    /// `balance` already holds, not the mesh's slip work.  The catch step
+    /// books the slip at the load instead: `c |s L_load|` against the move,
+    /// `L_load` the other generalized forces on b (its `qtot` less this
+    /// coupling's `lc` and, where the loss is on b, its `f`), the force the
+    /// mesh passes net of b's inertial force; `s` is `rho` where the loss is
+    /// on a's coordinate (a's bound `c |rho lc|`), 1 on b's (`c |lc + f|`).
+    /// Its sign opposes the move, so the step's booking is `c |s L_load|
+    /// |dq|`, never negative.
+    ///
+    /// The catch test: the band seated at the step's end (the row's own
+    /// [`Solver::coupling_seat`] at `q1` and `lc`), and at its start either
+    /// open (`|phi|` short of the edge by more than the edge's tolerance,
+    /// `newton_tol gam`, gam at the model's step, the largest) or with the
+    /// mesh's relative rate `v_b - rho v_a` above what a seated mesh's rows
+    /// leave it: two edges' tolerance and phi's rounding over the last step,
+    /// `(2 newton_tol gam + 4 eps (|q_b| + |rho q_a| + |lay|)) / h_last`.  A
+    /// seated train accelerating smoothly stays within that, and its
+    /// inertial share is real mesh friction there; a coupling with no
+    /// backlash has no catch.
+    fn loss_booking(&self, ev: &Eval, ctx: &Ctx, h: f64, dq: &[f64]) -> Vec<f64> {
+        let md = &self.model;
+        let gam = gam_of(&md.m, h);
+        let edge_tol = md.newton_tol * gam_of(&md.m, md.h);
+        let h0 = if self.h_last > 0.0 { self.h_last } else { h };
+        md.lossy
+            .iter()
+            .zip(&ev.fl)
+            .map(|(&k, &f)| {
+                let c = &md.couplings[k];
+                if c.beta <= 0.0 || Self::coupling_seat(c, &ev.q1, ev.lc[k], gam).1 == 0 {
+                    return f;
+                }
+                let phi0 = self.q[c.b] - c.rho * self.q[c.a] - c.lay;
+                let open0 = phi0.abs() < c.beta - edge_tol;
+                let round = 4.0
+                    * f64::EPSILON
+                    * (self.q[c.b].abs() + (c.rho * self.q[c.a]).abs() + c.lay.abs());
+                let rel0 = self.v[c.b] - c.rho * self.v[c.a];
+                if !open0 && rel0.abs() <= (2.0 * edge_tol + round) / h0 {
+                    return f;
+                }
+                let i = self.loss_coord(k, ctx);
+                let on_b = if i == c.b { f } else { 0.0 };
+                let load = ev.qtot[c.b] - ev.lc[k] - on_b;
+                let s = if i == c.a { c.rho } else { 1.0 };
+                -(c.loss * (s * load).abs()).copysign(dq[i])
+            })
+            .collect()
+    }
+
     /// The coordinate coupling k's loss acts on at the step (rung U.4): a's,
     /// where a is free; b's where a is given (or held) at the step, since a
     /// given coordinate's friction enters no free row (rung 5.2) and the
@@ -5598,12 +5669,15 @@ impl Solver {
         }
         // the couplings' losses (rung U.4, U.0's section 6: `slide`, the mesh a pair of joints'
         // friction), each its force times its coordinate's move, as a friction row's -f (jf . dq)
-        if !ev.fl.is_empty() {
+        // at the force `loss_booking` gives (rung AF.4: a catch step's at the load the mesh passes,
+        // its impulse left in the balance), the same force `LossBook` books
+        let fl_book = self.loss_booking(&ev, ctx, h, &dq);
+        if !fl_book.is_empty() {
             let terms: Vec<f64> = self
                 .model
                 .lossy
                 .iter()
-                .zip(&ev.fl)
+                .zip(&fl_book)
                 .map(|(&k, f)| -(f * dq[self.loss_coord(k, ctx)]))
                 .collect();
             self.e_slide += pairwise_sum(&terms);
@@ -5641,6 +5715,7 @@ impl Solver {
         self.ff = ev.ff.clone();
         self.lc.clone_from(&ev.lc);
         self.fl.clone_from(&ev.fl);
+        self.fl_book = fl_book;
         self.lp.clone_from(&ev.lp);
         self.ll.clone_from(&ev.ll);
         self.lf.clone_from(&ev.lf);

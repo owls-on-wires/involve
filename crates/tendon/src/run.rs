@@ -423,7 +423,15 @@ pub fn coupling_frame(sol: &Solver, book: &LossBook) -> CouplingFrame {
 /// its coordinate's move over the step, negated, `-f (q1 - q0)` on the
 /// loss's coordinate, the term the solver books in the energy record's
 /// `slide` at its commit (`Solver::commit`'s "the couplings' losses"), a
-/// coupling at a time.  The coordinate is a's, or b's while a is given by a
+/// coupling at a time.  The force is [`Solver::fl_book`], the one the
+/// solver booked (rung AF.4, 1.21.1's item 3, the owner's Q2 (a)): the
+/// loss row's own on every step but a catch, where the teeth meet across
+/// the backlash and the row's force is the catch's impulse; there it is
+/// the mesh's slip at the load it passes, c times the other forces on b
+/// (b's inertial force left out), so the step books the slip's work over
+/// its move and the catch's energy stays in `balance`, where 1.21.0 booked
+/// it again (issue 0012: 0.1349 J at once).  The step after a catch books
+/// (1 / eta - 1) times the power the mesh passes times h.  The coordinate is a's, or b's while a is given by a
 /// drive (`Solver::loss_coord`: prescribed and not released at the step's
 /// end).  A step a no-back holds a by is booked on a's coordinate too: a
 /// held a does not move, and a seated b with it moves `rho` times that, so
@@ -468,7 +476,7 @@ impl LossBook {
                 self.split += 1;
             }
             self.seen = seen;
-            for (&k, &f) in md.lossy.iter().zip(&sol.fl) {
+            for (&k, &f) in md.lossy.iter().zip(&sol.fl_book) {
                 let c = &md.couplings[k];
                 let given = md.pres[c.a].is_some() && !md.released(c.a, sol.t);
                 let i = if given { c.b } else { c.a };

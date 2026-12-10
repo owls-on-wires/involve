@@ -19716,6 +19716,80 @@ fn a_catch_at_efficiency_one_books_no_mesh_loss() {
     }
 }
 
+/// [`CouplingCatchLoss`] step by step (rung AF.4, 1.21.1's item 3, the
+/// owner's Q2 (a)): its scene written at a frame a step (`output_rate` 1 /
+/// h) over the catch, 0.03 s, and each step's `coupling_loss` against the
+/// mesh's slip work over that step, c `M_f` |`dq_b`| (`dq_b` the sash's
+/// move, read from its angle), within c (`M_f` most - `M_f`) |`dq_b`| (the
+/// centripetal share) and `newton_tol` |`dq_b`| (the solve's), plus the
+/// loss's own rounding, 4 eps of it.  So:
+///
+/// - every step before the catch books 0 (the teeth apart);
+/// - the catch's steps book the slip at the load over their moves, not the
+///   impulse (1.21.0 booked 0.0789 and 0.0560 J there: no step books more
+///   than the steady step's c `M_f` |rho `w_a`| h and its tolerance);
+/// - the first step after the catch whose move is the steady one, |rho
+///   `w_a`| h, books (1 / eta - 1) times the power the mesh passes times h,
+///   c `M_f` |rho `w_a`| h.
+#[test]
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::many_single_char_names,
+    reason = "a step's index, a small integer, as a frame count; the derivation's quantities, \
+              named as in the doc"
+)]
+fn a_catch_books_the_meshs_slip_at_every_step_and_no_jump() {
+    let name = "coupling_catch_loss";
+    let mut scene = read_json(&folder(name).join("scene.json"));
+    let h = step_of(&scene);
+    let span = 0.03;
+    *path_mut(&mut scene, &["scenario", "output_rate"]) = Json::Float(1.0 / h);
+    *path_mut(&mut scene, &["scenario", "duration"]) = Json::Float(span);
+    let k = Catch::of(&scene);
+    assert!(k.t_c < span, "the catch within the cut run");
+    let tol = newton_tol_of(&scene);
+    let p = write_scene(&scene, "catch-steps");
+    let out = run(&p, &flags(name), "catch-steps");
+    let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    let loss = coupling_loss(&out, "gear");
+    let q = out.run.dof("q", "Sash");
+    assert_eq!(loss.len(), q.len());
+    let steady = k.c * k.m_f * k.speed * h;
+    let steady_tol = (k.c * (k.m_f_most - k.m_f) + tol) * k.speed * h;
+    let (mut first, mut most) = (None, 0.0_f64);
+    for i in 1..loss.len() {
+        let dl = loss[i] - loss[i - 1];
+        let dq = (q[i] - q[i - 1]).abs();
+        let want = k.c * k.m_f * dq;
+        let within = (k.c * (k.m_f_most - k.m_f) + tol) * dq + 4.0 * f64::EPSILON * loss[i];
+        assert!(
+            (dl - want).abs() <= within,
+            "step {i} (t = {:.4} s): coupling_loss booked {dl:e} J against c M_f |dq_b| = \
+             {want:e} +- {within:e}",
+            i as f64 * h
+        );
+        if dq <= 0.0 {
+            assert!(dl.abs() <= 0.0, "step {i}: the teeth apart book nothing");
+        }
+        most = most.max(dl);
+        if first.is_none() && (dq - k.speed * h).abs() <= tol * h {
+            first = Some((i, dl));
+        }
+    }
+    let (i, dl) = first.expect("a steady step after the catch");
+    println!(
+        "the first steady step after the catch, step {i} (t = {:.4} s): coupling_loss booked \
+         {dl:.10e} J against c M_f |rho w_a| h = {steady:.10e} +- {steady_tol:.3e}; the most any \
+         step booked {most:.10e} J",
+        i as f64 * h
+    );
+    assert!((dl - steady).abs() <= steady_tol, "{dl} against {steady}");
+    assert!(
+        most <= steady + steady_tol,
+        "a step books {most} J, more than the steady step's {steady}: a jump at the catch"
+    );
+}
+
 // issue 0007's exhibit (`issue-0007-minimal.iscene`), unpacked: a closed belt over a motor's
 // pulley and a pulley fixed to the frame.  Rung AF.1 (1.21.1), on RED until the belt's material
 // coordinate is its own motion (the batch's item 4, the owner's ruling Q3 (a)).
@@ -20146,6 +20220,12 @@ const CATCHES: &[(&str, &str)] = &[
          catch, `coupling_catches`)",
     ),
     (
+        "coupling_catch_loss",
+        "issue 0012's lossy gear: the given crank's teeth meet the resting sash's across half the \
+         backlash (rung AF.4: a coupling's catch, `coupling_catches`; its impulse in the balance, \
+         not the mesh's loss)",
+    ),
+    (
         "contact_pin_slot",
         "the follower, at rest against the pin, taken to the driver's rate at the start, and the \
          pin crossing the slot's play to strike its far wall at the turn (rung Y.3, Y.0's 9.2: a \
@@ -20378,6 +20458,11 @@ const CORNERS: &[(&str, &str)] = &[
         "drive_drag",
         "the arm's velocity drive, from rest to speed at t zero (rung AF.1's exhibit, walked \
          from rung AF.3, off RED)",
+    ),
+    (
+        "coupling_catch_loss",
+        "the crank's angle table, from rest at its rate at t zero (rung AF.1's exhibit, walked \
+         from rung AF.4, off RED)",
     ),
 ];
 
@@ -23130,9 +23215,9 @@ const RED: &[(&str, &str, &str)] = &[
     // own number as the escapement was (each runs, exit 0, reads, and misses the quantity the
     // third column names), until the batch's items 2 to 5 hold them.  Rung AF.3: the given
     // coordinate's friction is booked (its row the slip at the given rate's sign), and drive_drag
-    // left
+    // left.  Rung AF.4: a catch step books the mesh's slip at the load it passes, the catch's
+    // impulse left in the balance (`Solver::loss_booking`), and coupling_catch_loss left
     ("belt_hold_slip", "a belt slipping on a turning pulley", "the grip"),
-    ("coupling_catch_loss", "a lossy mesh's catch", "the first frame after the catch"),
     ("fourbar_drag", "a drag inside a pin loop", "loop_singular events"),
 ];
 
