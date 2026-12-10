@@ -69,6 +69,23 @@ impl Json {
         }
     }
 
+    /// Sets `key` to `value` in an object: in the key's own place when it
+    /// is there (the order the scene was written in kept), appended when it
+    /// is not, as a Python `dict`'s `d[key] = value` does.  False, and
+    /// nothing changed, when `self` is not an object.  Rung AG.1: the scene
+    /// recorded in an `.isim` gets a `--duration` written in this way, every
+    /// other field (unknown ones too) where it was.
+    pub fn set(&mut self, key: &str, value: Json) -> bool {
+        let Json::Object(kv) = self else {
+            return false;
+        };
+        match kv.iter_mut().find(|(k, _)| k == key) {
+            Some((_, v)) => *v = value,
+            None => kv.push((key.to_string(), value)),
+        }
+        true
+    }
+
     /// The value as a number (`Int`, `BigInt` or `Float`), as Python's
     /// `float(x)` takes it; `None` for anything else (a bool included:
     /// Python would take `True` as 1.0, a scene never means that).
@@ -844,6 +861,20 @@ fn shortest_digits(x: f64) -> (String, i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn set_keeps_the_place_and_appends_a_new_key() {
+        let mut v = loads(r#"{"a": 1, "b": {"x": 2}, "zz_unknown": "k"}"#).unwrap();
+        assert!(v.set("b", Json::Float(0.25)));
+        assert!(v.set("c", Json::Null));
+        assert_eq!(
+            dumps(&v, &DumpOptions::compact()),
+            r#"{"a": 1, "b": 0.25, "zz_unknown": "k", "c": null}"#
+        );
+        let mut n = Json::Int(3);
+        assert!(!n.set("a", Json::Null));
+        assert_eq!(n, Json::Int(3));
+    }
 
     // 948594993710564.25 is exact in binary (the tie case below); clippy reads the
     // .25 as more digits than an f64 holds
