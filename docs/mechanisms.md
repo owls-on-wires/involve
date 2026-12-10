@@ -42,7 +42,7 @@ grip), friction on a given coordinate (a joint turned by an angle table
 or a velocity drive: its friction in the drive's torque, in the joint's
 row and in the energy; run since 1.21.1), a lossy mesh's catch (a gear
 taking up its backlash: the mesh's loss its slip's work, not the
-catch's energy) and a drag inside a pin loop (friction at a pivot of a
+catch's energy; run since 1.21.1) and a drag inside a pin loop (friction at a pivot of a
 linkage closed by a pin).
 
 A mechanism may wait for more than one capability, and its row then
@@ -62,16 +62,17 @@ number the row's case names, so the row turns to "runs" only with the
 fix. The escapement whose pallet is still coming down when the wheel
 strikes waited so, its wheel ending a half turn round where a quarter
 turn is the answer, its pallet passed through, until 1.21.0's step held
-the strike. The rows below that wait for one of 1.21.1's fixes wait
-so, each from an issue found in 1.21.0: the belt held still while its
-motor's pulley slips under it, whose grip decays where it should hold;
-the hinge turned against its drag, whose drive's torque leaves the drag
-out; the gear taking up its backlash, whose mesh books the catch's
-energy where its slip's work over the frame is the answer; and the
-four-bar with friction at its rocker, whose first step is singular,
-and which stops at the rocker's first reversal (its case's run ends
-just before it). Each case's own numbers, the answer and what the run
-gives, are in its test.
+the strike. So did two of 1.21.1's, each from an issue found in
+1.21.0: the hinge turned against its drag, whose drive's torque left
+the drag out, and the gear taking up its backlash, whose mesh booked
+the catch's energy where its slip's work is the answer; each runs
+since 1.21.1's fix. The rows below that wait for one of 1.21.1's fixes
+wait so: the belt held still while its motor's pulley slips under it,
+whose grip decays where it should hold; and the four-bar with friction
+at its rocker, whose first step is singular, and which stops at the
+rocker's first reversal (its case's run ends just before it). Each
+case's own numbers, the answer and what the run gives, are in its
+test.
 
 ## The catalogue
 
@@ -105,7 +106,7 @@ against a damper onto a pad.
 | two gears on a swinging arm | none | `coupling_arm` | runs |
 | a load that runs its gear backwards, slowed by the mesh's loss | none | `coupling_backdrive` | runs |
 | a train of three gears: its speed and its torque | none | `coupling_train` | runs |
-| a lossy gear taking up its backlash to turn a heavy sash: the loss its mesh books, its slip's work after the teeth meet | a lossy mesh's catch | `coupling_catch_loss` | waits for a lossy mesh's catch |
+| a lossy gear taking up its backlash to turn a heavy sash: the loss its mesh books, its slip's work after the teeth meet | none | `coupling_catch_loss` | runs |
 | a four-bar linkage: a crank turning a rocker through a coupler | none | `fourbar` | runs |
 | a four-bar with friction at its rocker's pivot, its crank on a steady drive | a drag inside a pin loop | `fourbar_drag` | waits for a drag inside a pin loop |
 | a crank and slider (a piston) | none | `crank_slider` | runs |
