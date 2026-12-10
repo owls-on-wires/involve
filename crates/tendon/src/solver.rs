@@ -438,6 +438,28 @@ pub const FRAME_PARALLEL: f64 = 1e-6;
 /// roundoff, take the branch the unrotated scene takes.
 pub const NULL_ROW: f64 = 1e-12;
 
+/// The scale of a contact's normal row on its open branch, `|dr/dlk|`
+/// (rung AF.2, 1.21.1's item 1): the row is `r = CONTACT_OPEN_SCALE lk`
+/// there, in N, its Jacobian on its own force this; the system's contact
+/// rows write it from here, so the row and the tolerance it gives
+/// ([`contact_force_tol`]) are one fact.  One (N per N): the open branch is
+/// the force itself, as a stop's is.
+pub const CONTACT_OPEN_SCALE: f64 = 1.0;
+
+/// The normal force an open contact's converged row is zero to (N; rung
+/// AF.2, 1.21.1's item 1): `newton_tol / CONTACT_OPEN_SCALE`.  Newton
+/// accepts a step at every row under `newton_tol` (in N), and an open
+/// contact's row is `CONTACT_OPEN_SCALE lk`, so its force is zero to that
+/// over the row's scale; the floor filter's acceptance of that row is one
+/// double of `lk`, far under it.  The route monitor's `contact_close` judges
+/// a contact closed above this, not above 0: issue 0011's cam dispenser
+/// closed a spell at 3.7e-20 N, the zero's rounding, with its gap open by
+/// 17.6 mm.  A real close under it is not an event.
+#[must_use]
+pub fn contact_force_tol(newton_tol: f64) -> f64 {
+    newton_tol / CONTACT_OPEN_SCALE
+}
+
 /// A contact's friction frame at a pose (rung Y.4; Y.0's section 6, the
 /// owner's ruling 4 (a)): body a's direction `e[0]` turned into the world
 /// and made normal to nu, or its fallback `e[1]` where `e[0]` lies within
@@ -3474,8 +3496,9 @@ impl Solver {
                         jm[row * n + a_] = h * c.j[fi] / gam;
                     }
                 } else {
-                    r[row] = lk[k];
-                    jm[row * n + row] = 1.0;
+                    // the open branch at its scale (rung AF.2: the event's tolerance divides by it)
+                    r[row] = CONTACT_OPEN_SCALE * lk[k];
+                    jm[row * n + row] = CONTACT_OPEN_SCALE;
                 }
             }
             self.contact_friction_rows(&ev, ctx, (kb, &x[kb..wb]), (&mut r, &mut jm), &mut sig);
