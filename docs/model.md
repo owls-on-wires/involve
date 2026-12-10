@@ -2071,19 +2071,26 @@ and the drive supplies the loss, as a free `body_a`'s torque would. The loss's w
 energy record's `slide`, with the joints' friction ("The energy
 balance"), and each coupling's own share is `tendon.npz`'s
 `coupling_loss`. A catch books the mesh's slip, not the catch's
-energy (since 1.21.1): on the step whose teeth meet across the
-backlash, the mesh force is the impulse that brings `body_b` to its
-new speed, and its loss over that step would be the catch's energy
-over again (a jump in the loss that does not shrink with the step),
-which `balance` already holds as the catch's. So a catch step
-books `c` times the load the mesh passes (the other forces on
-`body_b`, its inertia's force left out) times the move, and every
-other step `c` times the whole force it passes, the inertia's share
-included: the step after a catch books `(1 / eta - 1)` times the power
-the mesh passes times the step. A step is a catch when the band is
-seated at its end and, at its start, open or closing at a rate the
-seated rows do not leave (two edges' tolerance and the angle's
-rounding over the step); a backlash of zero has none. A new account would have changed the record every run
+energy (since 1.21.1). On the step whose teeth meet across the
+backlash, the mesh force is mostly the impulse that brings `body_b`,
+and whatever `body_b` drives (a train behind it, a load on a cord), to
+the new speed. Its loss over that step would be the catch's energy
+over again: a jump in the loss that does not shrink with the step,
+when `balance` already holds that energy as the catch's. So a catch
+step takes the impulse out of the force before it books the loss. The
+impulse is the change of the mesh's relative rate over the step divided
+by that rate's response to a unit mesh force, read from the step's own
+equations with every other part of the mechanism in them, so a wheel
+behind `body_b` adds its inertia as `body_b`'s own does. The step
+books `c` times what is left (the force the mesh passes to the rest of
+the load) times the move, never more than the whole force would.
+Every other step books `c` times the whole force it passes, the
+inertia's share included, so the step after a catch books
+`(1 / eta - 1)` times the power the mesh passes times the step. A step
+is a catch when the band is seated at its end and, at its start, open
+or closing at a rate the seated rows do not leave (two edges' tolerance
+and the angle's rounding over the step); a backlash of zero has none.
+A new account would have changed the record every run
 writes, so the mesh's loss joins the account the joints' friction
 already keeps.
 
@@ -2170,8 +2177,10 @@ band's row),
 `a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load`
 (rung U.4: the loss row),
 `a_catch_books_the_meshs_slip_at_every_step_and_no_jump`,
+`a_catch_with_its_load_behind_a_train_books_the_meshs_slip_and_no_jump`,
 `a_catch_at_efficiency_one_books_no_mesh_loss` (rung AF.4: the catch
-books the mesh's slip, none at an efficiency of one),
+books the mesh's slip, with its load on the driven gear or behind
+it, and none at an efficiency of one),
 `the_energy_balance_holds_on_every_ladder_case`,
 `the_energy_balance_holds_on_every_docs_example`,
 `a_coupling_is_refused_by_name`,

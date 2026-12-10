@@ -1875,9 +1875,10 @@ fn section(text: &str, title: &str) -> String {
 /// Proved-by names the coupling ladder cases (every live case
 /// `tests/ladders/coupling_*`, read from the folder), U.3's and U.4's unit
 /// tests of the rows, AF.4's catch tests (rung AF.4, 1.21.1: a catch books
-/// the mesh's slip, the step after it the power's share), the event's and the design check's tests and the
-/// docs example with its derivation; "The energy balance" says `slide`
-/// holds the mesh's loss.
+/// the mesh's slip, with its load on b or behind it, the step after it the
+/// power's share), the event's and the design check's tests and the docs
+/// example with its derivation; "The energy balance" says `slide` holds the
+/// mesh's loss.
 #[test]
 fn the_couplings_section_states_its_rules() {
     let page = page();
@@ -1896,6 +1897,8 @@ fn the_couplings_section_states_its_rules() {
         // rung AF.4 (1.21.1's item 3): a catch books the mesh's slip, not the catch's energy
         "A catch books the mesh's slip, not the catch's energy (since 1.21.1)",
         "the step after a catch books `(1 / eta - 1)` times the power the mesh passes times the step",
+        // AF.4 attempt 2: the impulse taken out is the whole mechanism's, not b's alone
+        "so a wheel behind `body_b` adds its inertia as `body_b`'s own does",
         "**Self-locking is a consequence, not a flag.**",
         "**The chain rule.**",
         "`T_out = T_in eta_1 eta_2 / |ratio_1 ratio_2|`",
@@ -1941,6 +1944,7 @@ fn the_couplings_section_states_its_rules() {
             "`a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load`",
             // AF.4: the catch books the mesh's slip
             "`a_catch_books_the_meshs_slip_at_every_step_and_no_jump`",
+            "`a_catch_with_its_load_behind_a_train_books_the_meshs_slip_and_no_jump`",
             "`a_catch_at_efficiency_one_books_no_mesh_loss`",
             // the energy walk, the event, the design check
             "`the_energy_balance_holds_on_every_ladder_case`",
