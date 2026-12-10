@@ -577,10 +577,11 @@ twisted belt, crossing itself, is refused by name (65).
   spins under it keeps both spans' rest lengths, and its tensions at the
   capstan's bound, for as long as it slips. The node's `slide` is how far
   the belt has slipped over the pulley, and its `s` moves by the belt's
-  own motion; the slip's work is booked as `node`. Through 1.21.0 the
-  marker turned on with the pulley and moved rest length from the span
-  ahead of it into the other by the pulley's surface travel, so the grip
-  fell as the belt slipped and a segment could run out.
+  motion relative to the wrap's place, not at all while it grips; the
+  slip's work is booked as `node`. Through 1.21.0 the marker turned on
+  with the pulley and moved rest length from the span ahead of it into
+  the other by the pulley's surface travel, so the grip fell as the belt
+  slipped and a segment could run out.
 - **An open cord's slip** is not handled so (a known limit): a cord's
   wrap on a pulley that turns under it while the cord slips keeps its
   marker on the pulley, and the segment ahead of the marker gives up the
