@@ -3412,3 +3412,119 @@ fn a_force_law_run_writes_its_release_and_strike_rows() {
     let (_, rows, _) = rows_of("damper_terminal");
     assert!(rows.is_empty(), "{rows:?}");
 }
+
+// ---- rung AF.3 (1.21.1's item 2): a given coordinate's friction in the outputs ----
+
+/// Rung AF.3 (issue 0008, the owner's ruling Q1 (b)), through the binary on
+/// `tests/ladders/drive_drag` (a hinge on a velocity drive w, its joint's
+/// `drag` `M_f`, gravity along its axis): the joint's friction at the given
+/// rate is the slip's, `-M_f sign(w)`, and the drive supplies it.  So at
+/// every frame after the first (the laid state, all three zero: "Drives"):
+///
+/// - `friction`, its row named `Arm|` by `meta.friction`, is `-M_f sign(w)`
+///   within `newton_tol` (the row's acceptance; the scene sets none, so
+///   `NEWTON_TOL`);
+/// - `drive` on its column is `M_f sign(w)` within the same, from the second
+///   frame on (the first step's `m dv / h`, the start from rest, is over by
+///   then);
+/// - the energy's `slide` (`meta.energy`'s) is `M_f |w| t`, the drag's work,
+///   within `newton_tol |w| t` and the sum's rounding over its t / h steps;
+///   `in` gains the same work, so `balance` is the kinetic energy's alone,
+///   as it was with the friction left out.
+///
+/// 1.21.0 wrote 0 in all three (`drive` 3.9e-12 at most, AF.0-derive's
+/// section 2): a given coordinate's friction entered no row.
+#[test]
+fn a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame() {
+    use involve_geom::consts::{NEWTON_TOL, STEP};
+    let root = involve_testkit::repo_root();
+    let scene = root.join("tests/ladders/drive_drag/scene.json");
+    let out = scratch("given-friction");
+    let (code, stdout) = involve(&[
+        "run",
+        "--quiet",
+        scene.to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "{stdout}");
+    let sc = loads(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+    let m_f = number_at(&sc, &["tendons", "joints", "0", "drag"]);
+    let w = number_at(&sc, &["drives", "0", "velocity"]);
+    // the scene sets no `tendons.settings` (so no `newton_tol` and no `step`): the defaults'
+    assert!(sc.get("tendons").unwrap().get("settings").is_none());
+    let mut z = involve_viewer::npz::Npz::open(&out.join("tendon.npz")).unwrap();
+    let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let dofs = meta_names(&meta, "dofs").unwrap();
+    let fric = meta_names(&meta, "friction").unwrap();
+    let energy = meta_names(&meta, "energy").unwrap();
+    let (nq, nfr, ne) = (dofs.len(), fric.len(), energy.len());
+    let col = |names: &[String], n: &str| names.iter().position(|x| x == n).unwrap();
+    let (i_d, i_f) = (col(&dofs, "Arm"), col(&fric, "Arm|"));
+    let (i_slide, i_in, i_kinetic, i_bal) = (
+        col(&energy, "slide"),
+        col(&energy, "in"),
+        col(&energy, "kinetic"),
+        col(&energy, "balance"),
+    );
+    let (_, t) = npz_col(&mut z, "t");
+    let (_, drive) = npz_col(&mut z, "drive");
+    let (_, fr) = npz_col(&mut z, "friction");
+    let (_, e) = npz_col(&mut z, "energy");
+    let nf = t.len();
+    assert!(nf > 2, "{nf} frames");
+    assert_eq!(
+        (drive[i_d], fr[i_f], e[i_slide]),
+        (0.0, 0.0, 0.0),
+        "the laid frame"
+    );
+    let mut worst = [0.0_f64; 3];
+    for f in 1..nf {
+        let df = (fr[f * nfr + i_f] + m_f * w.signum()).abs();
+        let dd = (drive[f * nq + i_d] - m_f * w.signum()).abs();
+        let work = m_f * w.abs() * t[f];
+        // the sum's rounding: one ulp of the work a step, over t / STEP steps
+        let steps = t[f] / STEP;
+        let ds = (e[f * ne + i_slide] - work).abs();
+        let tol_s = NEWTON_TOL * w.abs() * t[f] + steps * f64::EPSILON * work;
+        assert!(
+            df <= NEWTON_TOL,
+            "frame {f}: friction {}",
+            fr[f * nfr + i_f]
+        );
+        assert!(dd <= NEWTON_TOL, "frame {f}: drive {}", drive[f * nq + i_d]);
+        assert!(
+            ds <= tol_s,
+            "frame {f}: slide {} against {work}",
+            e[f * ne + i_slide]
+        );
+        // the start from rest's step books I w^2 in `in`, its half the kinetic energy and its
+        // other half the backward Euler step's loss (`balance`), as in 1.21.0: the drag's work
+        // is in `in` and `slide` alike
+        let bal = e[f * ne + i_bal] - e[f * ne + i_kinetic];
+        let e_in = e[f * ne + i_in] - work - 2.0 * e[f * ne + i_kinetic];
+        assert!(
+            bal.abs() <= tol_s + f64::EPSILON * e[f * ne + i_in] && e_in.abs() <= tol_s * 2.0,
+            "frame {f}: balance {} kinetic {} in {}",
+            e[f * ne + i_bal],
+            e[f * ne + i_kinetic],
+            e[f * ne + i_in]
+        );
+        worst = [worst[0].max(df), worst[1].max(dd), worst[2].max(ds)];
+    }
+    println!(
+        "{} frames after the first: |friction + M_f sign(w)| at most {:e}, |drive - M_f sign(w)| \
+         {:e}, |slide - M_f |w| t| {:e} (newton_tol {NEWTON_TOL:e}); at the end friction {} N m, \
+         drive {} N m, slide {} J, in {} J, balance {} J",
+        nf - 1,
+        worst[0],
+        worst[1],
+        worst[2],
+        fr[(nf - 1) * nfr + i_f],
+        drive[(nf - 1) * nq + i_d],
+        e[(nf - 1) * ne + i_slide],
+        e[(nf - 1) * ne + i_in],
+        e[(nf - 1) * ne + i_bal],
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}
