@@ -1217,8 +1217,15 @@ slip. The `mu` is the entry's own; the friction table is not read.
 ball's three rows have three names.
 
 When nothing free moves a joint (a drive gives its motion, and its
-parent's), its friction force is zero: the motion is given, so the
-friction does no work. `tendon.npz`'s `friction` holds each row's force
+parent's), its friction is the slip's at the given rate (since 1.21.1):
+the bound (`drag` plus `mu`'s terms) against the given motion, so a
+hinge turned at a steady rate against its `drag` reads minus the drag
+(with its rate's sign) in `friction`, its drive supplies it (`drive`, "Drives"), and its work is
+in the energy record's `slide` and in `in` alike. The motion is still
+the drive's: the friction moves nothing free. Only at a given rate of
+exactly zero (a `noback` holding its joint) is it zero, the hold's
+friction doing no work. Before 1.21.1 it was zero at every given rate,
+and `drive` and `slide` left it out. `tendon.npz`'s `friction` holds each row's force
 along its coordinate (N or N m), negative against positive motion;
 `meta.friction` names the rows `body|parent`: the `parent` the entry
 names for a body on the world, empty after the bar when it names none
@@ -1293,7 +1300,15 @@ friction that reads them, rung AA.4),
 pin load, rung AA.5), `docs/examples/19-arm/claims.json` (a two-link
 printed arm lifted by a motor at each joint: each pin's load at rest
 and its peak, each pin's friction over its load, and the design
-check's REFUSE on an undersized pin).
+check's REFUSE on an undersized pin);
+a given coordinate's friction (rung AF.3, 1.21.1):
+`every_ladder_case_holds` (`tests/ladders/drive_drag`, a hinge on a
+velocity drive against its joint's drag: the drive the drag, the
+friction its row, the energy's slide its work),
+`a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame`
+(the three at every frame after the first),
+`the_energy_balance_holds_on_every_ladder_case` (the drag's work in the
+energy's in and slide alike).
 
 ## Drives
 
@@ -1359,7 +1374,10 @@ mode read these three fields and used none of them.
 What `drive` is in the outputs (`tendon.npz`'s `drive`, one column per
 coordinate, and `trajectory.npz`'s `motor_torque` for a hinge): while a
 table or a rate gives the motion, the force or torque (N or N m) the
-drive adds to make the joint follow it, positive along q; with a motor
+drive adds to make the joint follow it, positive along q, the joint's
+own friction at the given rate included (since 1.21.1: a hinge turned
+at a steady rate against a `drag` reads the drag, with the sign of its
+rate; "Friction at a joint"); with a motor
 on the same joint, what it adds beyond the motor's own torque. For a
 motor alone, the motor's torque, but while a `noback` holds the joint,
 the torque the hold carries (the motor's own is zero then). Zero for a
@@ -1390,7 +1408,11 @@ a motor on a screw (rung X.8): `every_ladder_case_holds`
 torque), `a_screws_generalised_mass_turn_and_thread_are_its_constants`
 (the motor taken on a screw),
 `docs/examples/16-lead-screw/claims.json` (the lift's speed and time
-from rest, and the motor's line braking a screw that runs back).
+from rest, and the motor's line braking a screw that runs back);
+the joint's friction in a given drive (rung AF.3, 1.21.1):
+`every_ladder_case_holds` (`tests/ladders/drive_drag`, the drive at a
+steady rate the drag's),
+`a_given_coordinates_friction_is_its_rows_its_drives_and_slides_at_every_frame`.
 
 ## Loads
 
