@@ -96,7 +96,7 @@ against a damper onto a pad.
 | a fabric sleeve twisted over its core | none | `sleeve_friction`, `sleeve_bunch`, `sleeve_strings` | runs |
 | a two-stage telescoping hoist on one cord | none | `chain_catch`, `friction_handover`, `handover_corner` | runs |
 | a pendulum slowed by its hinge's friction | none | `pendulum_drag` | runs |
-| a hinge turned at a steady rate against its joint's drag: the torque its drive gives, the drag's | friction on a given coordinate | `drive_drag` | waits for friction on a given coordinate |
+| a hinge turned at a steady rate against its joint's drag: the torque its drive gives, the drag's | none | `drive_drag` | runs |
 | a gimbal | none | `gimbal_angles` | runs |
 | a two-gear hoist | none | `coupling_hoist` | runs |
 | a rack and pinion | none | `coupling_rack` | runs |
