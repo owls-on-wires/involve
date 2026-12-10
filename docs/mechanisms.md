@@ -34,7 +34,16 @@ since 1.20.0), and a strike on a driven follower (a ratchet wheel
 reaching a tooth's face while the pawl or pallet its drive is still
 lowering is above the foot: the face must stop the wheel where it meets
 the follower; a fault found in 1.20.0, written down as a mechanism that
-waited until the fix held it, run since 1.21.0).
+waited until the fix held it, run since 1.21.0). Four more are fixes
+of 1.21.1's, each a fault found in 1.21.0 and written down the same
+way: a belt slipping on a turning pulley (the belt's own motion, not
+the pulley's, moving it along its spans, so a belt held still keeps its
+grip), friction on a given coordinate (a joint turned by an angle table
+or a velocity drive: its friction in the drive's torque, in the joint's
+row and in the energy), a lossy mesh's catch (a gear taking up its
+backlash: the mesh's loss its slip's work, not the catch's energy) and
+a drag inside a pin loop (friction at a pivot of a linkage closed by a
+pin).
 
 A mechanism may wait for more than one capability, and its row then
 names each, joined by "and". None does today: the snap-fit, which once
@@ -50,10 +59,18 @@ hinge carries, which every run with a chain or a pin writes since 1.17.0
 A mechanism may also run today, and give the wrong answer: its row
 waits for the fix, and the test suite holds that the run misses by the
 number the row's case names, so the row turns to "runs" only with the
-fix. None does today: the escapement whose pallet is still coming down
-when the wheel strikes waited so, its wheel ending a half turn round
-where a quarter turn is the answer, its pallet passed through, until
-1.21.0's step held the strike.
+fix. The escapement whose pallet is still coming down when the wheel
+strikes waited so, its wheel ending a half turn round where a quarter
+turn is the answer, its pallet passed through, until 1.21.0's step held
+the strike. Four do today, each from an issue found in 1.21.0: the belt
+held still while its motor's pulley slips under it, whose grip decays
+(4.48 N at 2 s where 5.85 N is the answer); the hinge turned against
+its drag, whose drive's torque reads 0 where the drag's 0.05 N m is the
+answer; the gear taking up its backlash, whose mesh books 0.135 J at the
+catch where its slip's 8.2e-6 J over the frame is the answer; and the
+four-bar with friction at its rocker, whose first step is singular,
+and which stops at the rocker's first reversal (its case's run ends
+just before it).
 
 ## The catalogue
 
@@ -78,6 +95,7 @@ against a damper onto a pad.
 | a fabric sleeve twisted over its core | none | `sleeve_friction`, `sleeve_bunch`, `sleeve_strings` | runs |
 | a two-stage telescoping hoist on one cord | none | `chain_catch`, `friction_handover`, `handover_corner` | runs |
 | a pendulum slowed by its hinge's friction | none | `pendulum_drag` | runs |
+| a hinge turned at a steady rate against its joint's drag: the torque its drive gives, the drag's | friction on a given coordinate | `drive_drag` | waits for friction on a given coordinate |
 | a gimbal | none | `gimbal_angles` | runs |
 | a two-gear hoist | none | `coupling_hoist` | runs |
 | a rack and pinion | none | `coupling_rack` | runs |
@@ -86,7 +104,9 @@ against a damper onto a pad.
 | two gears on a swinging arm | none | `coupling_arm` | runs |
 | a load that runs its gear backwards, slowed by the mesh's loss | none | `coupling_backdrive` | runs |
 | a train of three gears: its speed and its torque | none | `coupling_train` | runs |
+| a lossy gear taking up its backlash to turn a heavy sash: the loss its mesh books, its slip's work after the teeth meet | a lossy mesh's catch | `coupling_catch_loss` | waits for a lossy mesh's catch |
 | a four-bar linkage: a crank turning a rocker through a coupler | none | `fourbar` | runs |
+| the same four-bar with friction at its rocker's pivot, its crank on a steady drive | a drag inside a pin loop | `fourbar_drag` | waits for a drag inside a pin loop |
 | a crank and slider (a piston) | none | `crank_slider` | runs |
 | a parallelogram linkage whose top stays level | none | `parallelogram` | runs |
 | a scissor lift raised by an actuator at its foot | none | `scissor_lift` | runs |
@@ -117,6 +137,7 @@ against a damper onto a pad.
 | a belt over two pulleys: how much slower the large one turns | none | `belt_ratio` | runs |
 | the torque at which a belt slips on its pulley | none | `belt_slip` | runs |
 | a belt whose slack side a loaded idler holds: the torque at which it slips, set by the idler's pull | none | `belt_tensioner` | runs |
+| a belt held still by a pulley fixed to the frame while a motor's pulley slips under it: the grip it keeps | a belt slipping on a turning pulley | `belt_hold_slip` | waits for a belt slipping on a turning pulley |
 | a two-link arm held level: the force each of its hinges carries | none | `chain_reactions` | runs |
 | a hinge whose friction grows with the load on its pin: the torque it takes to start it turning | none | `pin_friction` | runs |
 | a pendulum hung on a pin of a fixed mount, slowed by the friction on its pin: how much its swing shrinks each period | none | `chain_pendulum` | runs |

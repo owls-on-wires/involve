@@ -47,6 +47,63 @@ fn page() -> String {
     std::fs::read_to_string(root().join("docs/model.md")).unwrap()
 }
 
+/// The ladder cases on `RED` (`crates/involve/tests/ladders.rs`, one row a
+/// line, the case its first string), read as `fixtures.rs`'s
+/// `red_ladder_cases` reads them (rung AF.1, 1.21.1).  A case on `RED`
+/// holds the defect its fix will mend, so a section's Proved by names it
+/// only once it leaves the list: the family walks below take the folders
+/// less these, and hold that none of these is named.
+fn red_cases() -> Vec<String> {
+    let harness = std::fs::read_to_string(root().join("crates/involve/tests/ladders.rs")).unwrap();
+    let at = harness
+        .find("const RED: &[(&str, &str, &str)] = &[")
+        .expect("ladders.rs's RED, of three columns");
+    let list = &harness[at..at + harness[at..].find("\n];").unwrap()];
+    list.lines()
+        .skip(1)
+        .filter_map(|l| l.trim().strip_prefix("(\""))
+        .map(|l| l[..l.find('"').unwrap()].to_string())
+        .collect()
+}
+
+/// A family's ladder folders split into the live ones and those on `RED`
+/// (rung AF.1): `proved` names every live one (`named` its form there) and
+/// none on `RED`, and the live count is the page's own, the number of the
+/// family's folders it names (`prefix`, a name's start shared by the
+/// family's and no other folder's, or None where the family is not one
+/// prefix), so no count is typed.
+fn live_family(
+    all: Vec<String>,
+    proved: &str,
+    named: impl Fn(&str) -> String,
+    prefix: Option<&str>,
+    what: &str,
+) -> Vec<String> {
+    let red = red_cases();
+    let (live, waiting): (Vec<String>, Vec<String>) =
+        all.into_iter().partition(|c| !red.contains(c));
+    assert!(!live.is_empty(), "{what}: no live case");
+    for w in &waiting {
+        assert!(
+            !proved.contains(&named(w)),
+            "{what}: {w} is on RED, and a Proved by names it: it proves the defect, not the rule"
+        );
+    }
+    if let Some(prefix) = prefix {
+        assert_eq!(
+            proved.matches(prefix).count(),
+            live.len(),
+            "{what}: the Proved by names {} of the family, {} live and {} on RED: {live:?}, \
+             {waiting:?}",
+            proved.matches(prefix).count(),
+            live.len(),
+            waiting.len()
+        );
+    }
+    println!("{what}: {} live, named; on RED: {waiting:?}", live.len());
+    live
+}
+
 /// `involve limits --json`, read.
 fn limits_doc() -> Json {
     let o = Command::new(BIN)
@@ -1855,7 +1912,15 @@ fn the_couplings_section_states_its_rules() {
         .filter(|n| n.starts_with("coupling_"))
         .collect();
     cases.sort();
-    assert_eq!(cases.len(), 7, "the seven coupling ladder cases: {cases:?}");
+    // (rung AF.1) the seven of rung U.1 until 1.21.1's catch case, on RED, joined them: the live
+    // ones, each named, as many as the page names
+    let cases = live_family(
+        cases,
+        proved,
+        |c| format!("`tests/ladders/{c}/`"),
+        Some("`tests/ladders/coupling_"),
+        "the coupling ladder cases",
+    );
     for name in cases.iter().map(|c| format!("`tests/ladders/{c}/`")).chain(
         [
             "`every_ladder_case_holds`",
@@ -1953,7 +2018,15 @@ fn the_closed_loops_section_states_its_rules() {
         })
         .collect();
     cases.sort();
-    assert_eq!(cases.len(), 5, "the five loop cases: {cases:?}");
+    // (rung AF.1) the five of rung W.1 until 1.21.1's dragged four-bar, on RED, joined them: the
+    // live ones, each named (their names share no prefix, so the count is the folders')
+    let cases = live_family(
+        cases,
+        proved,
+        |c| format!("`tests/ladders/{c}/`"),
+        None,
+        "the loop ladder cases",
+    );
     for name in cases.iter().map(|c| format!("`tests/ladders/{c}/`")).chain(
         [
             "`every_ladder_case_holds`",
@@ -2454,8 +2527,33 @@ fn the_belts_sections_state_their_rules_and_name_their_proofs() {
         .map(|n| format!("`tests/ladders/{n}`"))
         .collect();
     belts.sort();
-    assert_eq!(belts.len(), 3, "the belt's three ladder cases: {belts:?}");
-    proofs.extend(belts);
+    // (rung AF.1) the three of rung AB.1 until 1.21.1's held belt, on RED, joined them: the live
+    // ones, each named in each section's Proved by, as many as each names
+    let names: Vec<String> = belts
+        .iter()
+        .map(|b| {
+            b.trim_matches('`')
+                .trim_start_matches("tests/ladders/")
+                .to_string()
+        })
+        .collect();
+    for (title, _) in &said {
+        let flat = section(text, title);
+        let proved = &flat[flat.find("Proved by:").expect("its Proved by")..];
+        live_family(
+            names.clone(),
+            proved,
+            |c| format!("`tests/ladders/{c}`"),
+            Some("`tests/ladders/belt_"),
+            title,
+        );
+    }
+    let red = red_cases();
+    proofs.extend(
+        belts
+            .into_iter()
+            .filter(|b| !red.iter().any(|r| *b == format!("`tests/ladders/{r}`"))),
+    );
     for (title, words) in &said {
         let flat = section(text, title);
         for w in words {

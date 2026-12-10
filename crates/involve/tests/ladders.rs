@@ -439,6 +439,12 @@ const CASES: &[&dyn Case] = &[
     // rung AD.1 (1.20.0): goal-v1.20.0's third force law's case, a part dropped onto a bumper
     // (the owner's ruling 9; AD.0-derive's section 4.3), on RED with the two above
     &BumperSettle,
+    // rung AF.1 (1.21.1): four of 1.21.0's issue reports, each its exhibit's scene, on RED (the
+    // owner's ruling (a) of 1.21.0: each runs and misses its number) until its fix holds it
+    &BeltHoldSlip,
+    &DriveDrag,
+    &CouplingCatchLoss,
+    &FourBarDrag,
 ];
 
 // -- a run ---------------------------------------------------------------------------------------------
@@ -19376,6 +19382,682 @@ impl Case for BumperSettle {
     }
 }
 
+// -- the fixes' cases (rung AF.1, 1.21.1: red, each case from an issue's exhibit, red by its own
+// number) ---------------------------------------------------------------------------------------------
+//
+// Four of 1.21.0's six issue reports (kept outside the repository, each scene under the exhibits
+// named below) are runs that exit 0 and give the wrong answer, or stop.  Each enters as a
+// capability does (the owner's ruling (a) of 1.21.0, AE.1's escapement): its scene written by
+// `involve unpack` from the exhibit (a fixed point of `involve pack` then `involve unpack`, the
+// sha256 and commands in AF.1's record), its derivation AF.0's (AF.0-derive's sections 2 to 5),
+// and the case on `RED` through `red_check`'s third outcome until its fix holds it.
+
+/// One joint's friction entry in `tendons.joints`, on `name`: (its
+/// `drag`, its `mu`, its `radius`), each 0 when left out.
+fn joint_friction(scene: &Json, name: &str) -> (f64, f64, f64) {
+    let joints = arr(path(scene, &["tendons", "joints"]));
+    let j = joints
+        .iter()
+        .find(|j| st(j, "body") == name)
+        .unwrap_or_else(|| panic!("{name}: a joint's friction"));
+    let get = |k: &str| j.get(k).map_or(0.0, num);
+    (get("drag"), get("mu"), get("radius"))
+}
+
+/// Gravity's moment about a hinge's axis at its pose (N m): its centre of
+/// mass across the axis, crossed with m g, along the axis.
+fn gravity_moment(scene: &Json, name: &str) -> f64 {
+    let b = body(scene, name);
+    let o = b.get("position").map_or([0.0; 3], v3);
+    let com = add(o, qrot(body_turn(b), b.get("com").map_or([0.0; 3], v3)));
+    dot(
+        cross(sub(com, o), scale(mass(scene, name), gravity(scene))),
+        axis_of(scene, name),
+    )
+}
+
+// issue 0008's exhibit (`issue-0008-minimal.iscene`), unpacked: a hinge on a velocity drive with
+// a drag in tendons.joints.  Rung AF.1 (1.21.1), on RED until the given coordinate's friction is
+// booked (the batch's item 2, the owner's ruling Q1 (b)).
+/// A hinge on a velocity drive with a drag at its joint (rung AF.1, issue
+/// 0008; AF.0-derive's section 2): `Arm`, its centre of mass off the axis
+/// but gravity along it (asserted: no moment), turned at the given rate w
+/// by its drive, its joint's `drag` `M_f` and no `mu`.  The joint's law at
+/// a given rate is the slip's, `ff = -M_f sign(w)` (the rate is not
+/// zero: asserted), and the drive supplies it: the coordinate does not
+/// accelerate after the first step, so its momentum row is `drive + ff =
+/// 0`.  So, on the exhibit (w = 1 rad/s, `M_f` = 0.05 N m, T = 1 s), read
+/// at the run's last frame:
+///
+/// - **`drive`, `M_f` sign(w)** (0.05 N m), within `newton_tol` (the row's
+///   acceptance);
+/// - **`friction`, -`M_f` sign(w)** (-0.05 N m), the joint's row, the same;
+/// - **the energy's `slide`, `M_f` |w| T** (0.05 J), the drag's work over
+///   the run, within `newton_tol` |w| T and the sum's rounding over T / h
+///   steps.
+///
+/// Static, read at the end.  On `RED` (the owner's ruling (a) of 1.21.0):
+/// 1.21.0 drops a given coordinate's friction from every row, so the run
+/// exits 0 and reads 0 in all three, `drive` 3.9e-12 at most; the first is
+/// the row `red_check` holds and prints until the friction is booked.
+struct DriveDrag;
+
+impl DriveDrag {
+    /// (the hinge, its given rate w, the drag `M_f`, the run's end T).
+    fn setting(scene: &Json) -> (String, f64, f64, f64) {
+        let joints = arr(path(scene, &["tendons", "joints"]));
+        assert_eq!(joints.len(), 1, "one joint's friction");
+        let name = st(&joints[0], "body").to_string();
+        let (m_f, mu_j, _) = joint_friction(scene, &name);
+        assert!(m_f > 0.0 && mu_j <= 0.0, "{name}: a drag alone");
+        let w = num(path(drive_of(scene, &name, "velocity"), &["velocity"]));
+        assert!(
+            w.abs() > 0.0,
+            "{name}: a given rate not zero, so the joint slips"
+        );
+        assert!(
+            gravity_moment(scene, &name).abs() <= 1e-12 * mass(scene, &name) * norm(gravity(scene)),
+            "{name}: gravity along its axis, no moment: the drive holds the drag alone"
+        );
+        (name, w, m_f, num(path(scene, &["scenario", "duration"])))
+    }
+}
+
+impl Case for DriveDrag {
+    fn name(&self) -> &'static str {
+        "drive_drag"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let (name, w, m_f, t_end) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let work = m_f * w.abs() * t_end;
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "drive at the end, the drag M_f sign(w) = {m_f} N m on {name}: the drive \
+                     supplies the joint's friction at its given rate (N m)"
+                )),
+                value: m_f * w.signum(),
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "friction at the end, -M_f sign(w), {name}'s joint row (N m)"
+                )),
+                value: -m_f * w.signum(),
+                tol,
+            },
+            Expected {
+                quantity: label(format!(
+                    "the energy's slide at the end, M_f |w| T = {m_f} x {} x {t_end}, the drag's \
+                     work (J)",
+                    w.abs()
+                )),
+                value: work,
+                tol: tol * w.abs() * t_end + (t_end / h) * f64::EPSILON * work,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let (name, ..) = Self::setting(&out.run.scene);
+        let last = out.run.t.len() - 1;
+        let friction = out
+            .run
+            .a("friction")
+            .col(out.run.idx("friction", &format!("{name}|")));
+        vec![
+            out.run.dof("drive", &name)[last],
+            friction[last],
+            ecol(&out.run, "slide")[last],
+        ]
+    }
+}
+
+// issue 0012's exhibit (`issue-0012-minimal.iscene`), unpacked: a gear with efficiency 0.8 and a
+// backlash between an angle-driven crank and a sash on joint friction.  Rung AF.1 (1.21.1), on
+// RED until the catch's mesh loss is the mesh's (the batch's item 3, the owner's ruling Q2 (a)).
+/// A lossy gear taking up its backlash (rung AF.1, issue 0012;
+/// AF.0-derive's section 3): `Crank` turned at the constant rate `w_a` by
+/// its angle table drives `Sash`, a hinge at rest (gravity along its
+/// axis: asserted), through the coupling `gear` (rho from the pitch radii,
+/// efficiency eta, backlash b, so the teeth meet when the band's edge b / 2
+/// is taken up, at `t_c` = (b / 2) / (|rho| `w_a`): 0.012732 s on the
+/// exhibit).  From there the sash is carried at `rho w_a`, `q_b` = sgn
+/// (|rho `w_a`| t - b / 2), against its joint's friction `M_f` = mu m g r
+/// (0.2 x 8 x 9.81 x 0.01 = 0.15696 N m), which is the force the mesh
+/// transmits once seated.  The mesh's loss is its slip work (the owner's
+/// ruling Q2 (a)), c = 1 / eta - 1 (0.25) times the transmitted force times
+/// the move after contact; the catch's own energy, the sash brought to
+/// speed in a step, is the impulse's and stays in `balance`.  So:
+///
+/// - **`coupling_loss` over the first frame after the catch, c `M_f` |`dq_b`|**
+///   (8.247e-6 J on the exhibit, the frame at 0.013 s, the sash's move
+///   |rho `w_a`| 0.013 - b / 2 = 2.102e-4 rad), within the catch step's
+///   share, c `M_f` |rho `w_a`| h (a catch inside a step books that step's
+///   move at most), and `newton_tol` over the frame's move;
+/// - **`coupling_loss` at the end, c `M_f` |`q_b`(T)|** (0.030427 J), the
+///   same, and the sash's turning, whose centripetal force m (rho
+///   `w_a`)^2 d (d its centre's distance from the axis) adds to the joint's
+///   reaction: `M_f` is mu r sqrt((m g)^2 + (m (rho `w_a`)^2 d)^2) at most.
+///
+/// With eta 1 (c = 0) both are 0 (`a_catch_at_efficiency_one_books_no_mesh_loss`,
+/// the twin).  Static, read at its frames.  On `RED` (the owner's ruling
+/// (a) of 1.21.0): 1.21.0 books the catch's impulse at the step's end
+/// force over the step, `coupling_loss` jumping by 0.1349 J at the catch,
+/// so the run exits 0 and misses both; the first is the row `red_check`
+/// holds and prints until the loss is the mesh's.
+struct CouplingCatchLoss;
+
+/// [`CouplingCatchLoss`]'s numbers.
+struct Catch {
+    /// The coupling's loss bound per transmitted force, 1 / eta - 1.
+    c: f64,
+    /// The sash's speed once seated, |rho `w_a`| (rad/s).
+    speed: f64,
+    /// The band's edge, b / 2 (rad).
+    edge: f64,
+    /// The catch's time (s).
+    t_c: f64,
+    /// The joint's friction at rest, mu m g r (N m), and its most once
+    /// turning (the centripetal share).
+    m_f: f64,
+    m_f_most: f64,
+}
+
+impl Catch {
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "the derivation's quantities, named as in the doc"
+    )]
+    fn of(scene: &Json) -> Catch {
+        let cp = Coupling::named(scene, "gear");
+        assert_eq!((cp.a.as_str(), cp.b.as_str()), ("Crank", "Sash"));
+        assert!(cp.backlash > 0.0, "a backlash to take up");
+        let rows = angle_rows(scene, "Crank").expect("the crank's angle table");
+        assert!(
+            rows.len() == 2 && rows[0].0.abs() <= 0.0 && rows[0].1.abs() <= 0.0,
+            "the crank from the pose at a constant rate"
+        );
+        let w_a = (rows[1].1 - rows[0].1) / (rows[1].0 - rows[0].0);
+        let t_end = num(path(scene, &["scenario", "duration"]));
+        assert!(rows[1].0 >= t_end, "the rate held to the end");
+        let (drag, mu_j, radius) = joint_friction(scene, "Sash");
+        assert!(
+            gravity_moment(scene, "Sash").abs() <= 0.0,
+            "Sash: gravity along its axis, so nothing turns it before the catch"
+        );
+        let (m, g) = (mass(scene, "Sash"), norm(gravity(scene)));
+        let speed = (cp.rho * w_a).abs();
+        let edge = cp.backlash / 2.0;
+        let t_c = edge / speed;
+        assert!(t_c < t_end, "the catch within the run");
+        let b = body(scene, "Sash");
+        let o = b.get("position").map_or([0.0; 3], v3);
+        let com = add(o, qrot(body_turn(b), b.get("com").map_or([0.0; 3], v3)));
+        let d = norm(cross(sub(com, o), axis_of(scene, "Sash")));
+        let spin = m * speed * speed * d;
+        Catch {
+            c: cp.loss(),
+            speed,
+            edge,
+            t_c,
+            m_f: drag + mu_j * radius * m * g,
+            m_f_most: drag + mu_j * radius * (m * g).hypot(spin),
+        }
+    }
+
+    /// The first frame after the catch, (its index, its time).
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a frame's index, a positive integer"
+    )]
+    fn first_frame(&self, scene: &Json) -> (usize, f64) {
+        let rate = num(path(scene, &["scenario", "output_rate"]));
+        let k = (self.t_c * rate).floor() + 1.0;
+        (k as usize, k / rate)
+    }
+}
+
+impl Case for CouplingCatchLoss {
+    fn name(&self) -> &'static str {
+        "coupling_catch_loss"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, h: f64) -> Vec<Expected> {
+        let k = Catch::of(scene);
+        let tol = newton_tol_of(scene);
+        let (_, t1) = k.first_frame(scene);
+        let t_end = num(path(scene, &["scenario", "duration"]));
+        let moved = |t: f64| k.speed * t - k.edge;
+        let catch_step = k.c * k.m_f_most * k.speed * h;
+        println!(
+            "coupling_catch_loss: c = {:.6}, M_f = {:.6} N m (at most {:.6} turning), the catch at \
+             {:.6} s, the first frame after it at {t1} s",
+            k.c, k.m_f, k.m_f_most, k.t_c
+        );
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "coupling_loss over the first frame after the catch, c M_f |dq_b|, c = {:.4}, \
+                     M_f = mu m g r = {:.6} N m, |dq_b| = |rho w_a| {t1} - b/2 (J)",
+                    k.c, k.m_f
+                )),
+                value: k.c * k.m_f * moved(t1),
+                tol: catch_step
+                    + k.c * (k.m_f_most - k.m_f) * moved(t1)
+                    + tol * k.speed * (t1 - k.t_c),
+            },
+            Expected {
+                quantity: label(format!(
+                    "coupling_loss at the end, c M_f |q_b(T)|, the mesh's slip work after the \
+                     catch, |q_b(T)| = |rho w_a| {t_end} - b/2 (J)"
+                )),
+                value: k.c * k.m_f * moved(t_end),
+                tol: catch_step + k.c * (k.m_f_most - k.m_f) * moved(t_end) + tol * k.speed * t_end,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let k = Catch::of(&out.run.scene);
+        let (i, _) = k.first_frame(&out.run.scene);
+        let loss = coupling_loss(out, "gear");
+        vec![loss[i] - loss[i - 1], loss[loss.len() - 1]]
+    }
+}
+
+/// A coupling's loss booked so far at every frame (`tendon.npz`'s
+/// `coupling_loss`, its column named in `meta.couplings`).
+fn coupling_loss(out: &Out, name: &str) -> Vec<f64> {
+    out.run
+        .a("coupling_loss")
+        .col(out.run.idx("couplings", name))
+}
+
+/// [`CouplingCatchLoss`]'s twin (rung AF.1, the batch's item 2's "0 with
+/// `efficiency` 1"): its scene with the gear's efficiency 1, run, each of
+/// its quantities 0 (c = 0) within its tolerance (the solve's share
+/// alone).  A test and not a folder: a live ladder folder needs its run in
+/// `examples/ladders/`, and this one's answer is the case's own at c = 0.
+#[test]
+fn a_catch_at_efficiency_one_books_no_mesh_loss() {
+    let name = "coupling_catch_loss";
+    let mut scene = read_json(&folder(name).join("scene.json"));
+    let Json::Array(cs) = path_mut(&mut scene, &["tendons", "couplings"]) else {
+        panic!("{name}: its couplings")
+    };
+    let Json::Object(kv) = &mut cs[0] else {
+        panic!("{name}: its coupling")
+    };
+    for (key, v) in kv.iter_mut() {
+        if key == "efficiency" {
+            *v = Json::Int(1);
+        }
+    }
+    let derived = CouplingCatchLoss.derive(&scene, step_of(&scene));
+    let p = write_scene(&scene, "catch-ideal");
+    let got = CouplingCatchLoss.read(&run(&p, &flags(name), "catch-ideal"));
+    let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    assert_eq!(got.len(), derived.len());
+    for (e, g) in derived.iter().zip(&got) {
+        println!(
+            "eta 1: {} = {g:.10e} against {:.10e} +- {:.3e}",
+            e.quantity, e.value, e.tol
+        );
+        assert!(e.value.abs() <= 0.0, "c = 0: {}", e.quantity);
+        assert!((g - e.value).abs() <= e.tol, "eta 1: {}: {g}", e.quantity);
+    }
+}
+
+// issue 0007's exhibit (`issue-0007-minimal.iscene`), unpacked: a closed belt over a motor's
+// pulley and a pulley fixed to the frame.  Rung AF.1 (1.21.1), on RED until the belt's material
+// coordinate is its own motion (the batch's item 4, the owner's ruling Q3 (a)).
+/// A belt slipping on a motor's pulley, the other pulley fixed (rung
+/// AF.1, issue 0007; AF.0-derive's section 4): the closed cable `belt` laid
+/// at T0 (`EA`, damping) over a wrap of radius r1 on `Motor`, a hinge on a
+/// motor at a constant duty u, and one of r2 > r1 on `Frame`, fixed,
+/// centres C apart, mu on each.  Each pulley's wrap is pi -+ 2 asin((r2 -
+/// r1) / C); the small one's (2.941 rad) holds the less, so the belt slips
+/// there, at the slip torque r1 2 T0 (e - 1) / (e + 1), e = e^(mu th1)
+/// (2.41664), which the motor at rest passes (asserted) and still passes
+/// at a speed above 0, so the slip goes on to the end.  The belt itself
+/// does not move: the frame's pulley holds it.  So once slipping the
+/// spans' tensions stand at the capstan's bound with T1 + T2 = 2 T0 (the
+/// closed path's stretch, conserved, both spans laid at L0 = (span + r1
+/// th1 / 2 + r2 th2 / 2) / (1 + T0 / `EA`)), and nothing moves rest length
+/// from one span to the other after the onset.  The onset's own slip, the
+/// motor's turn while the belt sticks until the ratio reaches e, is
+/// x0 (e - 1) / (e + 1) of belt (x0 = T0 L0 / `EA` each span's stretch at
+/// the lay: 0.609 mm on the exhibit).  So, read at the end and at half the run:
+///
+/// - **each span's rest length over the run's second half, unchanged**,
+///   within the onset's slip (what a second onset would move);
+/// - **the grip, the slack span's tension at the end, `T_slack` = 2 T0 /
+///   (1 + e)** (5.8537 N), within `T_slack` times the onset's slip over L0
+///   (the rest it may have moved, which shifts the spans' share) and the
+///   ratio's tolerance's share;
+/// - **the spans' ratio at the end, e**, within `belt_slip`'s: the solve's
+///   (1 + e) `newton_tol` / (r1 `T_slack`) and the node's drag at the
+///   fastest slide the motor allows, `node_drag` w0 r1 / `T_slack`.
+///
+/// Static, read at its frames.  On `RED` (the owner's ruling (a) of
+/// 1.21.0): 1.21.0's node is a marker fixed on the pulley, so the material
+/// coordinate advances with the surface though the belt stands still, the
+/// spans trade rest length by the surface's travel (0.211 m over the run)
+/// and the grip decays (4.48 N at 2 s); the grip is the row `red_check`
+/// holds and prints until the coordinate is the belt's own motion.
+struct BeltHoldSlip;
+
+/// [`BeltHoldSlip`]'s numbers.
+struct HoldSlip {
+    e: f64,
+    t_slack: f64,
+    /// Each span's rest at the lay (m).
+    l0: f64,
+    /// The onset's slip, x0 (e - 1) / (e + 1) (m).
+    onset: f64,
+    /// The ratio's tolerance.
+    ratio_tol: f64,
+}
+
+impl HoldSlip {
+    fn of(scene: &Json) -> HoldSlip {
+        let (cab, nodes) = (
+            cable_named(scene, "belt"),
+            arr(path(cable_named(scene, "belt"), &["nodes"])),
+        );
+        assert!(
+            matches!(cab.get("closed"), Some(Json::Bool(true)))
+                && nodes.len() == 2
+                && nodes.iter().all(|n| st(n, "type") == "wrap"),
+            "a closed belt over two wraps"
+        );
+        assert_eq!(
+            (st(&nodes[0], "body"), st(&nodes[1], "body")),
+            ("Motor", "Frame"),
+            "the motor's pulley, then the frame's"
+        );
+        assert_eq!(
+            st(body(scene, "Frame"), "kind"),
+            "fixed",
+            "Frame holds its pulley"
+        );
+        let n1 = unit(qrot(
+            body_turn(body(scene, "Motor")),
+            v3(path(&nodes[0], &["axis"])),
+        ));
+        let n2 = unit(qrot(
+            body_turn(body(scene, "Frame")),
+            v3(path(&nodes[1], &["axis"])),
+        ));
+        assert!(
+            (dot(n1, n2) - 1.0).abs() <= 1e-12
+                && (dot(n1, axis_of(scene, "Motor")) - 1.0).abs() <= 1e-12,
+            "parallel axes of one sense, the motor's wrap about its hinge's axis"
+        );
+        let (c1, c2) = (node_world(scene, &nodes[0]), node_world(scene, &nodes[1]));
+        assert!(
+            norm(sub(c1, origin(scene, "Motor"))) <= 0.0 && dot(sub(c2, c1), n1).abs() <= 1e-12,
+            "the motor's wrap on its hinge, both in one plane"
+        );
+        let (r1, r2) = (
+            num(path(&nodes[0], &["radius"])),
+            num(path(&nodes[1], &["radius"])),
+        );
+        let c = norm(sub(c2, c1));
+        assert!(
+            r1 < r2 && r2 - r1 < c,
+            "the small pulley the motor's, the belt clear of both"
+        );
+        let half = ((r2 - r1) / c).asin();
+        let (th1, th2) = (PI - 2.0 * half, PI + 2.0 * half);
+        let material = st(cab, "material");
+        let mu_of = |n: &str| mu(scene, material, st(body(scene, n), "material"));
+        let (mu1, mu2) = (mu_of("Motor"), mu_of("Frame"));
+        assert!(
+            mu1 * th1 < mu2 * th2,
+            "the belt slips on the motor's pulley"
+        );
+        let e = (mu1 * th1).exp();
+        let (t0, ea) = (num(path(cab, &["pretension"])), num(path(cab, &["EA"])));
+        let span = (c * c - (r2 - r1) * (r2 - r1)).sqrt();
+        let l0 = (span + r1 * th1 / 2.0 + r2 * th2 / 2.0) / (1.0 + t0 / ea);
+        let d = drive_of(scene, "Motor", "motor");
+        let duty: Vec<Vec<f64>> = arr(path(d, &["duty"])).iter().map(common::nums).collect();
+        let u = duty[0][1];
+        let t_end = num(path(scene, &["scenario", "duration"]));
+        assert!(
+            duty.iter().all(|r| (r[1] - u).abs() <= 0.0)
+                && duty[duty.len() - 1][0] >= t_end
+                && d.get("torque_limit").is_none(),
+            "Motor: a constant duty to the end, no torque limit"
+        );
+        let (stall, w0) = (
+            num(path(d, &["stall_torque"])),
+            num(path(d, &["noload_speed"])),
+        );
+        let tau = r1 * 2.0 * t0 * (e - 1.0) / (e + 1.0);
+        let w_slip = w0 * (1.0 - tau / (stall * u));
+        assert!(
+            u > 0.0 && w_slip > 0.0,
+            "Motor: past the slip torque {tau} N m at rest and up to {w_slip} rad/s: it slips to \
+             the end"
+        );
+        let t_slack = 2.0 * t0 / (1.0 + e);
+        let onset = t0 * l0 / ea * (e - 1.0) / (e + 1.0);
+        let ratio_tol = (1.0 + e) * newton_tol_of(scene) / (r1 * t_slack)
+            + limit("node_drag") * w0 * r1 / t_slack;
+        println!(
+            "belt_hold_slip: th1 = {th1:.6} rad, e^(mu th1) = {e:.6}, T_slack = {t_slack:.6} N, L0 = \
+             {l0:.6} m, the onset's slip {onset:.4e} m, the slip torque {tau:.6} N m, the motor \
+             slipping at {w_slip:.4} rad/s"
+        );
+        HoldSlip {
+            e,
+            t_slack,
+            l0,
+            onset,
+            ratio_tol,
+        }
+    }
+}
+
+impl Case for BeltHoldSlip {
+    fn name(&self) -> &'static str {
+        "belt_hold_slip"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let k = HoldSlip::of(scene);
+        let span = |j: usize| Expected {
+            quantity: label(format!(
+                "span belt:{j}'s rest length over the run's second half, unchanged, within the \
+                 onset's slip x0 (e - 1) / (e + 1) (m)"
+            )),
+            value: 0.0,
+            tol: k.onset,
+        };
+        vec![
+            span(0),
+            span(1),
+            Expected {
+                quantity: label(format!(
+                    "the grip: the slack span's tension at the end, 2 T0 / (1 + e^(mu th1)), e = \
+                     {:.6} (N)",
+                    k.e
+                )),
+                value: k.t_slack,
+                tol: k.t_slack * k.onset / k.l0 + k.t_slack * k.ratio_tol / (1.0 + k.e),
+            },
+            Expected {
+                quantity: "the spans' tension ratio at the end, the capstan's bound e^(mu th1)",
+                value: k.e,
+                tol: k.ratio_tol,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let t_end = num(path(&out.run.scene, &["scenario", "duration"]));
+        let (mid, last) = (frame_at(out, t_end / 2.0), out.run.t.len() - 1);
+        let rest = |j: usize| {
+            out.run
+                .a("rest")
+                .col(out.run.idx("segments", &format!("belt:{j}")))
+        };
+        let (a, b) = (rest(0), rest(1));
+        let (t0, t1) = (
+            belt_tension(out, "belt", 0)[last],
+            belt_tension(out, "belt", 1)[last],
+        );
+        vec![
+            a[last] - a[mid],
+            b[last] - b[mid],
+            t0.min(t1),
+            t0.max(t1) / t0.min(t1),
+        ]
+    }
+}
+
+// issue 0009's exhibit (`issue-0009-minimal.iscene`), unpacked, its duration cut from 7 s to 0.5 s
+// (before the rocker's first reversal, where 1.21.0 stops, exit 1: red_check's third outcome
+// needs a run that exits 0) and nothing else.  Rung AF.1 (1.21.1), on RED until the drag's row is
+// held in the loop (the batch's item 5, the owner's ruling Q4: the hold first).
+/// A four-bar on a velocity drive with a drag at its rocker (rung AF.1,
+/// issue 0009; AF.0-derive's section 5): [`FourBar`]'s linkage
+/// ([`FourBarSet`]: crank a, coupler b, rocker c, ground d from the scene,
+/// 0.05, 0.15, 0.1, 0.15 m, a Grashof crank-rocker), its crank turned at w by
+/// a velocity drive, the rocker's joint carrying a drag `M_f`.  The loop is
+/// kinematic: the crank's angle w t fixes every angle (Freudenstein's
+/// root), so the drag moves no angle; it is a torque the loop's pin and
+/// the drive carry.  The rocker's rate, the slope of Freudenstein's root
+/// times w, keeps one sign over the run (the derive scans it: the run ends
+/// before the rocker's first reversal, at 0.5054 s on the exhibit's crank),
+/// so its joint slips throughout.  So, read at the run's end:
+///
+/// - **the rocker's angle, Freudenstein's root at the crank's w T**, within
+///   [`FourBar`]'s `newton_tol` T^2 / (m c);
+/// - **the rocker's `friction`, -`M_f` sign(rate)**, the slip's, within
+///   `newton_tol`;
+/// - **`loop_singular` events over the run, 0**: the loop alone is far from
+///   a dead point (its least `sigma_free` over the stroke above the bound:
+///   asserted by [`FourBarSet::of`]), so a drag's row that is held beside
+///   the loop's rows leaves the step regular.
+///
+/// Static, read at the end.  On `RED` (the owner's ruling (a) of 1.21.0):
+/// 1.21.0 adds the drag's stick row at the lay, at rest, a third rate row
+/// on the loop's two free rates, so the lay's saddle is singular, the step
+/// takes the least-norm direction and writes `loop_singular` (sigma 0.305
+/// against 0.0023, `least_norm=True`) at 0.0001 s; through the rocker's
+/// reversal the run stops (exit 1, at 0.5054 s on the exhibit's 7 s, which
+/// is why the case's run ends at 0.5 s).  The events' count is the row
+/// `red_check` holds and prints until the drag's row is held.
+struct FourBarDrag;
+
+impl FourBarDrag {
+    /// (the linkage, the crank's rate w, the run's end T, the drag `M_f`,
+    /// the rocker's rate's sign over the run).
+    fn setting(scene: &Json) -> (FourBarSet, f64, f64, f64, f64) {
+        let s = FourBarSet::of(scene);
+        let (t_end, turn) = s.rows[s.rows.len() - 1];
+        let w = turn / t_end;
+        let joints = arr(path(scene, &["tendons", "joints"]));
+        assert_eq!(joints.len(), 1, "one joint's friction");
+        let (m_f, mu_j, _) = joint_friction(scene, "Rocker");
+        assert!(m_f > 0.0 && mu_j <= 0.0, "Rocker: a drag alone");
+        // the rocker's rate along the run: Freudenstein's slope by a central difference
+        let rate = |t: f64| {
+            let (t2, dt2) = (s.t2_0 + w * t, 1e-6);
+            wrap(s.rocker(wrap(t2 + dt2)) - s.rocker(wrap(t2 - dt2))) / (2.0 * dt2) * w
+        };
+        let sign = rate(t_end).signum();
+        let n = 1000.0;
+        let mut k = 0.0;
+        while k <= n {
+            assert!(
+                rate(t_end * k / n) * sign > 0.0,
+                "the rocker keeps one direction over the run: it reverses near {} s",
+                t_end * k / n
+            );
+            k += 1.0;
+        }
+        let mut reverse = t_end;
+        while rate(reverse) * sign > 0.0 {
+            reverse += 1e-4;
+        }
+        println!(
+            "fourbar_drag: the rocker's rate at the end {:.6} rad/s, its first reversal after it \
+             near {reverse:.4} s; least sigma_free {:.4} against sqrt(eps_p / L) = {:.3e}",
+            rate(t_end),
+            s.least.0,
+            singular_bound(s.span)
+        );
+        (s, w, t_end, m_f, sign)
+    }
+}
+
+impl Case for FourBarDrag {
+    fn name(&self) -> &'static str {
+        "fourbar_drag"
+    }
+    fn tiers(&self) -> &'static [Tier] {
+        &[Tier::Static]
+    }
+    fn derive(&self, scene: &Json, _h: f64) -> Vec<Expected> {
+        let (s, w, t_end, m_f, sign) = Self::setting(scene);
+        let tol = newton_tol_of(scene);
+        let at = s.t2_0 + w * t_end;
+        vec![
+            Expected {
+                quantity: label(format!(
+                    "rocker's angle at the end, Freudenstein's root at the crank's {at:.4} (rad)"
+                )),
+                value: s.rocker(wrap(at)),
+                tol: tol * t_end * t_end / (mass(scene, "Rocker") * s.c),
+            },
+            Expected {
+                quantity: label(format!(
+                    "the rocker's friction at the end, -M_f sign(rate) = {} N m, sliding (N m)",
+                    -m_f * sign
+                )),
+                value: -m_f * sign,
+                tol,
+            },
+            Expected {
+                quantity: "loop_singular events over the run, 0: the drag's row held beside the \
+                           loop's at the lay",
+                value: 0.0,
+                tol: 0.5,
+            },
+        ]
+    }
+    fn read(&self, out: &Out) -> Vec<f64> {
+        let s = FourBarSet::of(&out.run.scene);
+        let last = out.run.t.len() - 1;
+        let friction = out
+            .run
+            .a("friction")
+            .col(out.run.idx("friction", "Rocker|"));
+        let singular = out
+            .run
+            .events
+            .iter()
+            .filter(|e| e.monitor == "loop_singular")
+            .count();
+        vec![
+            s.plane.angle(arm_at(out, "Rocker", s.pb, last)),
+            friction[last],
+            singular as f64,
+        ]
+    }
+}
+
 // -- the energy tier -------------------------------------------------------------------------------------
 
 /// The share of the balance at h that its second-order term may take (the
@@ -22331,8 +23013,14 @@ fn books(case: &dyn Case) -> Vec<Row> {
 /// AE.1 (1.21.0, the owner's ruling (a)): a fix enters as a capability does,
 /// its case red first, so "a strike on a driven follower" (issue 0003: a
 /// one-sided law's face reaching a follower its drive is still lowering)
-/// is one, until the step holds it.
-const CAPABILITIES: [&str; 12] = [
+/// is one, until the step holds it.  Rung AF.1 (1.21.1): four more, each
+/// a fix of 1.21.1's (issues 0007, 0008, 0012 and 0009): a belt slipping on
+/// a turning pulley (its material coordinate the belt's own motion),
+/// friction on a given coordinate (booked in its drive, its row and the
+/// energy), a lossy mesh's catch (its loss the mesh's slip work, not the
+/// catch's impulse) and a drag inside a pin loop (its row held beside the
+/// loop's).
+const CAPABILITIES: [&str; 16] = [
     "none",
     "the coupling",
     "the closed loop",
@@ -22345,6 +23033,10 @@ const CAPABILITIES: [&str; 12] = [
     "a joint of more than one axis",
     "a force law",
     "a strike on a driven follower",
+    "a belt slipping on a turning pulley",
+    "friction on a given coordinate",
+    "a lossy mesh's catch",
+    "a drag inside a pin loop",
 ];
 
 /// The cases that wait for a capability the model does not have (rung
@@ -22427,7 +23119,13 @@ const RED: &[(&str, &str, &str)] = &[
     // -pi, -6 P, against -3 P = -pi/2), until the batch's item 3 holds the strike.  Rung AE.2:
     // the step halves a step that carries the wheel past one crest with the follower below it,
     // struck off its own line (`Solver::law_passed`), and the wheel ends at -3 P; the case left,
-    // the list empty again
+    // the list empty again.  Rung AF.1 (1.21.1): four of 1.21.0's issue reports, each red by its
+    // own number as the escapement was (each runs, exit 0, reads, and misses the quantity the
+    // third column names), until the batch's items 2 to 5 hold them
+    ("belt_hold_slip", "a belt slipping on a turning pulley", "the grip"),
+    ("drive_drag", "friction on a given coordinate", "drive at the end"),
+    ("coupling_catch_loss", "a lossy mesh's catch", "the first frame after the catch"),
+    ("fourbar_drag", "a drag inside a pin loop", "loop_singular events"),
 ];
 
 /// Every ladder case's folder, walked: at its step and at half of it, the
@@ -23512,7 +24210,9 @@ fn the_contact_cases_derive_the_same_moved() {
 /// (or of the tolerance, for a value of zero).  The cases wait on `RED`, so
 /// no tier runs them moved yet; a derivation that read a world axis for a
 /// body one (the wraps' axes, the carriage's slide, its load) fails here by
-/// case and quantity before the belt runs.  Three cases (asserted).
+/// case and quantity before the belt runs.  Every `belt_*` folder's case
+/// (asserted: rung AB.1's three and, rung AF.1, issue 0007's
+/// `belt_hold_slip`, the count read from the folders).
 #[test]
 fn the_belt_cases_derive_the_same_moved() {
     let cases: Vec<&str> = CASES
@@ -23520,7 +24220,17 @@ fn the_belt_cases_derive_the_same_moved() {
         .map(|c| c.name())
         .filter(|n| n.starts_with("belt_"))
         .collect();
-    assert_eq!(cases.len(), 3, "the belt cases: {cases:?}");
+    let folders = std::fs::read_dir(involve_testkit::repo_root().join("tests/ladders"))
+        .unwrap()
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with("belt_")
+        })
+        .count();
+    assert_eq!(cases.len(), folders, "the belt cases: {cases:?}");
     for name in cases {
         let case = CASES
             .iter()

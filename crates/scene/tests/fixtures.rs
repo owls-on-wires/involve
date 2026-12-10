@@ -2396,6 +2396,31 @@ fn runners_leave_every_scene_before_them_byte_identical() {
 
 // -- the coupling (rung U.2, 1.12.0) ------------------------------------------------------------
 
+/// The ladder cases unpacked from 1.21.0's issue exhibits (rung AF.1,
+/// 1.21.1; `crates/involve/tests/ladders.rs`'s section "the fixes'
+/// cases"), each written by Involve at the version its features need
+/// beside its family's (a joint's friction with the coupling, a drag with
+/// the pin), where each family's version walk below holds a scene of its
+/// own rung's fields alone written as that rung's version: those walks
+/// leave these out, while every walk of the scenes with a feature takes
+/// them, and [`RED_READ`]'s and the byte-identity walks read them as every
+/// scene.  On `RED` or off it, they stay out of the version walks.
+const EXHIBIT_CASES: [&str; 4] = [
+    "belt_hold_slip",
+    "coupling_catch_loss",
+    "drive_drag",
+    "fourbar_drag",
+];
+
+/// `cases` less [`EXHIBIT_CASES`] (rung AF.1): the family's cases written
+/// in its own rung's fields.
+fn own_fields(cases: Vec<String>) -> Vec<String> {
+    cases
+        .into_iter()
+        .filter(|n| !EXHIBIT_CASES.contains(&n.as_str()))
+        .collect()
+}
+
 /// Rung U.1's coupling cases, the scenes committed with a coupling before
 /// the reader took one: each a folder under `tests/ladders/` named
 /// `coupling_*`, read here from the folders, not typed.
@@ -2450,7 +2475,7 @@ fn a_coupling_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
-    let cases = coupling_cases();
+    let cases = own_fields(coupling_cases());
     assert_eq!(cases.len(), 7, "rung U.1's seven: {cases:?}");
     for name in &cases {
         let d = ladder_doc(name);
@@ -2734,7 +2759,7 @@ fn a_loop_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
-    let cases = loop_cases();
+    let cases = own_fields(loop_cases());
     assert_eq!(
         cases,
         [
@@ -4236,7 +4261,7 @@ fn a_belt_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
-    let cases = belt_cases();
+    let cases = own_fields(belt_cases());
     assert_eq!(
         cases,
         ["belt_ratio", "belt_slip", "belt_tensioner"],
@@ -4382,7 +4407,17 @@ fn a_belt_raises_the_version_written() {
 /// Rung AE.2 (1.21.0): the step holds the strike and `escapement_strike`
 /// left `RED` and this list, which is empty again: every ladder case is
 /// live.
-const RED_READ: [&str; 0] = [];
+///
+/// Rung AF.1 (1.21.1): the four cases unpacked from 1.21.0's issue exhibits
+/// ([`EXHIBIT_CASES`]) are on `RED` and run (each a fix's case red by its
+/// own number, as the escapement was), so their scenes read and are
+/// walked; each leaves this list in the commit that takes it off `RED`.
+const RED_READ: [&str; 4] = [
+    "belt_hold_slip",
+    "coupling_catch_loss",
+    "drive_drag",
+    "fourbar_drag",
+];
 
 /// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by
