@@ -188,6 +188,13 @@
 //    the gears, the slot and the thread each hovered (its tooltip naming
 //    its fields), the gears' torque plotted and the plot let go, and every
 //    panel closed: held as item 20 holds a stop.
+// 22. The run's own home view whatever order its events come in (rung
+//    AH.5, AH.2's note 3): docs/examples/13-sheath-core at 1400 x 900
+//    opened as it comes and with the events' line shown from the page's
+//    first moment (as if its events came before its meshes and stroke):
+//    the free area the framing used, the camera and the canvas's pixels
+//    the same.  Before, the line's 27 px were fitted under or not by the
+//    race, and the example opened at one of two framings 13 px apart.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -2790,3 +2797,53 @@ for (const scheme of ["dark", "light"] as const) {
     });
   }
 }
+
+// Item 22 (rung AH.5; AH.2's note 3): the run's own framing never fits
+// the events' line, whichever comes first (main.ts homeIfUntouched).
+test("the home view is the same whether the run's events come before its framing or after, 13-sheath-core at 1400 x 900", async ({ browser }) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-order-"));
+  const src = path.join(REPO, "docs", "examples", "13-sheath-core");
+  const ex = path.join(dir, "13-sheath-core");
+  fs.cpSync(src, ex, { recursive: true });
+  execFileSync(BINARY, ["run", path.join(ex, "scene.json")], { cwd: ex, stdio: "ignore" });
+  const own = await startServer([dir]);
+  try {
+    const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string }[] };
+    const id = list.runs.find((r) => r.kind !== "scene")?.id ?? "";
+    expect(id, JSON.stringify(list)).not.toBe("");
+    const open = async (lineFirst: boolean): Promise<{ framed: unknown; still: Still; line: boolean }> => {
+      const p = await Page.make(browser, { viewport: { width: 1400, height: 900 }, colorScheme: "dark" });
+      try {
+        if (lineFirst)
+          await p.ctx.addInitScript(() => {
+            const keep = (): void => {
+              const l = document.getElementById("eventLine");
+              const h = document.getElementById("eventHint");
+              if (!l || !h) return;
+              if (l.hidden) l.hidden = false;
+              if (h.hidden) h.hidden = false;
+              if (!h.textContent) h.textContent = "2 events: choose one in the Events list or on the track to go to its frame";
+            };
+            new MutationObserver(keep).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+          });
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(400);
+        expect((await p.state()).error).toBeNull();
+        const lay = await p.ev<{ framed: unknown }>("window.__involve.layout()");
+        const line = !(await p.ev<boolean>("document.getElementById('eventLine').hidden"));
+        return { framed: lay.framed, still: await still(p), line };
+      } finally {
+        await p.close();
+      }
+    };
+    const usual = await open(false);
+    const first = await open(true);
+    expect(first.line, "the line shown").toBe(true);
+    expect(first.framed, "the free area the run's framing used").toEqual(usual.framed);
+    same("13-sheath-core opened with its events' line first", usual.still, first.still);
+  } finally {
+    await own.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

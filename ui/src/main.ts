@@ -5849,8 +5849,23 @@ let freeQueued = false;
  *  Seen under load in M.1's gate: a card shown a frame before the fit was
  *  not yet in the measure, and the model was framed under it. */
 function homeIfUntouched(): void {
-  viewer.setFree(freeRect());
+  // rung AH.5 (AH.2's note 3, the owner's ruling 2 on it): the run's own
+  // framing measured without the events' line.  The line docks over the
+  // view's bottom when the run's events come (getEvents, asked beside the
+  // meshes in load), and this framing is made when the meshes and the
+  // stroke are in: which of the two came first decided whether the home
+  // view fitted the 27 px under it, so a docs example at 1400 x 900 opened
+  // at one of two framings about 13 px apart (13-sheath-core, AH.2;
+  // 18-cam and 17-latch, AH.5: the line forced shown from the start, the
+  // framing's free area was 781 px high, 808 without).  Without the line
+  // it is the framing every run opened to when its events came after, the
+  // usual order and every docs example's picture since 1.2.0.  The user's
+  // own framing (Reset view, a standard view) and a window resized still
+  // fit the free area as it stands, the line counted.
+  viewer.setFree(freeRect(false));
   viewer.homeIfUntouched();
+  // the free area as it stands kept for what is placed after (the popup)
+  queueFree();
 }
 
 function queueFree(): void {
@@ -5869,12 +5884,14 @@ function queueFree(): void {
  *  the events' line), the largest rectangle left (camera.ts, largestFree).
  *  The header, the activity bar and the player are beside the canvas, not
  *  over it. */
-function freeRect(): Rect {
+function freeRect(withEvents = true): Rect {
   const view = $("view").getBoundingClientRect();
   const rects: Rect[] = [];
   // narrow, an open column covers the view (or all but a strip): a fit
-  // asked for under it is a fit for when it closes, not into the strip
-  for (const id of narrow ? ["info", "plot", "eventLine"] : ["column", "info", "plot", "eventLine"]) {
+  // asked for under it is a fit for when it closes, not into the strip;
+  // `withEvents` false: the events' line left out (homeIfUntouched)
+  const docked = withEvents ? ["info", "plot", "eventLine"] : ["info", "plot"];
+  for (const id of narrow ? docked : ["column", ...docked]) {
     const el = $(id);
     if (el.hidden || getComputedStyle(el).display === "none") continue;
     const r = el.getBoundingClientRect();
