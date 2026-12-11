@@ -128,3 +128,13 @@ there: WARN and none, and the run agrees (a `magnet_release`, none);
 at 0.2 over a plate at 0.3, a gap of the sum's rounding alone, under 0.99
 F0: none. `fixtures.json` lists them beside
 the scenes, and `crates/involve/tests/design.rs` reads it.
+
+The wrap's side (rung AG.5, 1.22.0) is judged in the `wrap_angle`
+class, and its pair is written by hand beside the class's four:
+`wrap_angle/crossed` (WARN) and `wrap_angle/uncrossed` (none) are
+`docs/model.md`'s post with its weights 0.2 m below, its wrap's axis
+reversed so the cord goes round the far side, the weights' half-spacing
+x one 10 um step either side of 0.2 tan(m / 4), where the arc's excess
+over the turn the neighbours imply, 4 atan(x / 0.2), meets the margin m
+(`design.wrap_side_margin`). `crates/design/src/routes.rs`'s
+`the_fixtures_pair_straddles_the_margin` holds the two x against it.

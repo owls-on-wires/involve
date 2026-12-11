@@ -269,3 +269,4 @@ export.*.value
 export.*.unit
 export.*.what
 export.*.source
+design.wrap_side_margin

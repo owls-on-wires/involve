@@ -208,6 +208,7 @@ The design check's thresholds (involve check).  Each key is an object: `value`, 
 | `capstan_ratio` | 10000.0 |  | a capstan holding ratio past this is a finding (`capstan`) |
 | `bend_diameters_default` | 2.0 | cord diameters | the least bend radius of a cable that declares no `min_bend_radius` (a `bend_radius` warning) |
 | `coaxial` | 1e-06 |  | two directions are parallel, or a point on a line, within this (unit vectors; m) |
+| `wrap_side_margin` | 0.017453292519943295 | rad | a wrap's arc more than this over the turn its neighbours imply is a finding (`wrap_angle`: the cord round the far side, crossing itself; the axis's sign picks the side) |
 | `cord_clearance` | 0.0001 | m | the clearance a cord needs beyond its radius from a part |
 | `touch_tol` | 1e-06 | m | how far inside a cord's radius a centre line passes before it touches, without mesh_deflection |
 | `bisections` | 48 |  | bisection steps for an interval's end |

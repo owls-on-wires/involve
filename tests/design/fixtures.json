@@ -72,6 +72,18 @@
   "why": "an arc half a degree over 5 deg"
  },
  {
+  "scene": "wrap_angle/crossed/scene.json",
+  "class": "wrap_angle",
+  "want": "WARN",
+  "why": "a wrap drawn on the far side of its neighbours' bend, its arc 10 um of the weights' spacing over the margin past the turn they imply (rung AG.5)"
+ },
+ {
+  "scene": "wrap_angle/uncrossed/scene.json",
+  "class": "wrap_angle",
+  "want": "none",
+  "why": "the same wrap, the weights' spacing 10 um under that, its arc within the margin of the turn they imply"
+ },
+ {
   "scene": "via_angle/fold/scene.json",
   "class": "via_angle",
   "want": "REFUSE",

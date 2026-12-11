@@ -45,6 +45,50 @@ pub const DEFAULT_BEND_DIAMETERS: f64 = 2.0;
 /// (unit vectors; metres): the same axis written twice in a scene.
 pub const COAXIAL: f64 = 1e-6;
 
+/// How far a wrap's arc may exceed the turn its neighbours imply before
+/// the check calls it drawn on the wrong side (rad; class 3, rung AG.5 of
+/// 1.22.0): one degree, `FOLD_MARGIN`, the bound a via is judged folded
+/// by.  The cord turns positively about a wrap's `axis`, so a reversed
+/// axis sends it round the far side of the post, crossing itself between
+/// its tangent points; nothing in the run reports that.  On the side
+/// drawn the arc is the expected turn to rounding (the solver lays its
+/// tangents by the same construction, AG.0's derive measured 0.0 in
+/// three geometries), and on the far side it exceeds it by
+/// `2 (pi - phi)`, phi the bend the neighbours imply: so a wrong side is
+/// missed only where the neighbours fold the cord to within half this
+/// of straight back, where the via's rule already calls it a fold.
+pub const WRAP_SIDE_MARGIN: f64 = FOLD_MARGIN;
+
+/// The turn a wrap's neighbours imply, in the plane normal to its axis
+/// (rad; rung AG.5): the bend phi of a cord running from `a` (where it
+/// comes from) through the wrap's centre to `b` (where it goes), plus
+/// each tangent span's offset from that line, `asin(r / rho)`, rho the
+/// neighbour's distance from the axis.  The solver's arc (`dth` less its
+/// whole turns) is this when the cord turns positively about the axis
+/// round the side the neighbours bend it to, and `2 (pi - phi)` more when
+/// the axis's sign sends it round the far side.  None when a neighbour is
+/// on or inside the circle (the wrap's REFUSE judges that).
+#[must_use]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the symbols of the geometry it computes (the centre, the radius, the neighbours a and b)"
+)]
+pub fn expected_turn(c: V3, axis: V3, r: f64, a: V3, b: V3) -> Option<f64> {
+    let flat = |p: V3| {
+        let d = sub(p, c);
+        sub(d, scale(dot(d, axis), axis))
+    };
+    let (da, db) = (flat(a), flat(b));
+    let (ra, rb) = (norm(da), norm(db));
+    if ra <= r || rb <= r {
+        return None;
+    }
+    // the unsigned angle between the incoming direction (a to the centre)
+    // and the outgoing (the centre to b)
+    let cos = (-dot(da, db) / (ra * rb)).clamp(-1.0, 1.0);
+    Some(cos.acos() + (r / ra).asin() + (r / rb).asin())
+}
+
 /// The route classes over the stroke.
 #[expect(
     clippy::too_many_lines,
@@ -137,7 +181,7 @@ pub fn check(
                         .at(t)
                 };
                 match &n.kind {
-                    NodeKind::Wrap { turns, .. } => {
+                    NodeKind::Wrap { turns, radius, .. } => {
                         #[expect(
                             clippy::cast_precision_loss,
                             reason = "whole turns, validated to at most 10^4: exact in f64"
@@ -183,6 +227,38 @@ pub fn check(
                                     ),
                                 )
                                 .severity(ANGLE_NEAR - arc.min(TAU - arc)),
+                            );
+                        }
+                        // rung AG.5: the side the axis's sign picks against the turn the
+                        // neighbours imply (the route's own neighbours at this pose)
+                        let nn = sc.nodes.len();
+                        let geo = &pose.geo[ci].w;
+                        let (a_pt, b_pt) = (geo[(k + nn - 1) % nn].out, geo[(k + 1) % nn].inp);
+                        if !(w.dth < 0.0 || w.inside)
+                            && let Some(want) = expected_turn(w.c, w.a, *radius, a_pt, b_pt)
+                            && arc - want > WRAP_SIDE_MARGIN
+                        {
+                            found.add(
+                                mk(
+                                    Level::Warn,
+                                    Class::WrapAngle,
+                                    format!(
+                                        "the wrap's arc is {}, {} more than the {} its \
+                                         neighbours' bend implies (past {}): the cord goes round \
+                                         the far side and crosses itself between its tangent \
+                                         points",
+                                        deg(arc),
+                                        deg(arc - want),
+                                        deg(want),
+                                        deg(WRAP_SIDE_MARGIN)
+                                    ),
+                                )
+                                .adjust(
+                                    "reverse the sign of the wrap's axis: the cord turns \
+                                     positively about it, so its sign picks the side"
+                                        .into(),
+                                )
+                                .severity(arc - want),
                             );
                         }
                     }
@@ -580,5 +656,108 @@ fn overlaps(scene: &Scene, st: &Stroke, found: &mut Findings) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Rung AG.5: the turn a wrap's neighbours imply, against the solver's
+    //! own tangent construction (`involve_geom::route::wrap`) on either
+    //! side, and the margin's threshold on the design fixtures' pair.
+
+    use super::{WRAP_SIDE_MARGIN, expected_turn};
+    use involve_geom::route::{NodeWorld, wrap};
+    use std::f64::consts::PI;
+
+    /// The solver's arc of a flat wrap of radius r about +y or -y through
+    /// the origin, from `a` round to `b` (the world's x, z plane).
+    fn arc(r: f64, sign: f64, a: [f64; 3], b: [f64; 3]) -> f64 {
+        let mut w = NodeWorld {
+            a: [0.0, sign, 0.0],
+            e1: [1.0, 0.0, 0.0],
+            // e2 = axis x e1
+            e2: [0.0, 0.0, -sign],
+            ..NodeWorld::default()
+        };
+        let mut nref = None;
+        wrap(r, 0, &mut w, a, b, &mut nref, true);
+        w.dth
+    }
+
+    /// Weights hanging `h` below a post of radius r, `x` either side of
+    /// it (`docs/model.md`'s example, and the fixtures' at other x).
+    fn post(x: f64, h: f64) -> ([f64; 3], [f64; 3]) {
+        ([-x, 0.0, -h], [x, 0.0, -h])
+    }
+
+    #[test]
+    fn the_drawn_side_is_the_expected_turn_and_the_far_side_exceeds_it_by_twice_the_fold() {
+        let (r, h) = (0.01, 0.2);
+        for x in [0.01, 0.003, 0.000_88, 0.000_87] {
+            let (a, b) = post(x, h);
+            let want = expected_turn([0.0; 3], [0.0, 1.0, 0.0], r, a, b).unwrap();
+            let want_rev = expected_turn([0.0; 3], [0.0, -1.0, 0.0], r, a, b).unwrap();
+            // the expectation does not depend on the axis's sign
+            assert!((want - want_rev).abs() < 1e-12, "{want} {want_rev}");
+            let drawn = arc(r, 1.0, a, b);
+            let wrong = arc(r, -1.0, a, b);
+            assert!((drawn - want).abs() < 1e-12, "x {x}: {drawn} {want}");
+            // phi = pi - 2 atan(x / h), so the excess 2 (pi - phi) = 4 atan(x / h)
+            let excess = 4.0 * (x / h).atan();
+            assert!(
+                (wrong - want - excess).abs() < 1e-12,
+                "x {x}: {wrong} {want}"
+            );
+        }
+        // the page's example: pi on the drawn side, 3.3414 on the far side
+        let (a, b) = post(0.01, h);
+        assert!((arc(r, 1.0, a, b) - PI).abs() < 1e-12);
+        assert!((arc(r, -1.0, a, b) - 3.341_426_236_5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_fixtures_pair_straddles_the_margin() {
+        // tests/design/wrap_angle/{crossed,uncrossed}: x one 10 um step either side of
+        // h tan(margin / 4), where the excess 4 atan(x / h) meets the margin
+        let h = 0.2;
+        let threshold = h * (WRAP_SIDE_MARGIN / 4.0).tan();
+        let (crossed, uncrossed) = (0.000_88, 0.000_87);
+        assert!(
+            crossed > threshold && crossed - threshold < 1e-5,
+            "{threshold}"
+        );
+        assert!(
+            uncrossed < threshold && threshold - uncrossed < 1e-5,
+            "{threshold}"
+        );
+        let scene = |n: &str| {
+            std::fs::read_to_string(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../tests/design/wrap_angle")
+                    .join(n)
+                    .join("scene.json"),
+            )
+            .unwrap()
+        };
+        for (n, x) in [("crossed", crossed), ("uncrossed", uncrossed)] {
+            let s = scene(n);
+            assert!(s.contains(&format!("[-{x}, 0, -{h}]")), "{n}");
+            assert!(s.contains(&format!("[{x}, 0, -{h}]")), "{n}");
+        }
+    }
+
+    #[test]
+    fn a_neighbour_on_the_circle_is_not_judged() {
+        let r = 0.01;
+        assert!(
+            expected_turn(
+                [0.0; 3],
+                [0.0, 1.0, 0.0],
+                r,
+                [r, 0.0, 0.0],
+                [0.0, 0.0, -1.0]
+            )
+            .is_none()
+        );
     }
 }

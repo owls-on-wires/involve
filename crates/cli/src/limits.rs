@@ -722,6 +722,14 @@ const DESIGN: &[Constant] = &[
         "two directions are parallel, or a point on a line, within this (unit vectors; m)",
         "crates/design/src/routes.rs: COAXIAL",
     ),
+    // rung AG.5 (1.22.0): a wrap drawn on the far side of its neighbours' bend
+    c(
+        "wrap_side_margin",
+        Value::Float(involve_design::routes::WRAP_SIDE_MARGIN),
+        "rad",
+        "a wrap's arc more than this over the turn its neighbours imply is a finding (`wrap_angle`: the cord round the far side, crossing itself; the axis's sign picks the side)",
+        "crates/design/src/routes.rs: WRAP_SIDE_MARGIN",
+    ),
     c(
         "cord_clearance",
         Value::Float(involve_design::clearance::CORD_CLEARANCE),
