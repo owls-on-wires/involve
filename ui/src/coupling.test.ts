@@ -330,6 +330,12 @@ describe("the guide's coupling sentences", () => {
     expect(text).toContain(`The lines are ${COUPLING_PX} px wide at any zoom`);
     expect(text).toContain(`two gears on one axis at ${DEFAULT_PITCH_SCENE_FRACTION * 100} % of the scene's size`);
   });
+  // rung AH.5: the gears' numbers from the constants that draw them
+  it("states the teeth's addendum and dedendum and the faces' joining lines from the constants", () => {
+    const modules = (n: number): string => (n === 1 ? "one module" : `${n} modules`);
+    expect(text).toContain(`each reaching ${modules(gears.ADDENDUM_MODULES)} past the circle and ${modules(gears.DEDENDUM_MODULES)} inside it`);
+    expect(text).toContain(`joined by ${gears.GEAR_GENERATORS} lines along it`);
+  });
 });
 
 // ---- rung AH.5: the gears (the display fields) ------------------------------------

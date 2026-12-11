@@ -550,6 +550,14 @@ the node's radius (a drum spans the cord wound on it, and its anchor's
 line is solid, so it is seen to turn), a cord's end as a knot, a hole
 as a ring, a moving body as a marker at its centre of mass - each sized
 to its mechanism (the bodies its cords join), not to the whole scene.
+Where the scene says how a sheave or a drum is drawn, it is drawn so: a
+wrap's `width` is its sheave's width along its axis (otherwise its
+radius, and never under 4 cord diameters), a drum's `length` its
+barrel's length about the middle of the cord wound on it (and the barrel
+is then not widened to the run's take-offs: it is the scene's part), and
+each one's `color` its colour (its body's otherwise). The pointer on the
+body, and its read-out, then name them ("sheave of hoist: width 8.00 mm,
+colour #4682b4, the scene's").
 A scene alone draws its cords as laid; a run whose cords never carry
 load says so in the legend instead of showing a scale.
 
@@ -595,9 +603,12 @@ circles turn and the line slides with their bodies, and the circles
 meet where the teeth mesh. Each circle carries one spoke, from its
 centre toward the other body at the lay, so its turning shows; a rack's
 line is drawn 1 turn of its pinion long and carries 12 ticks. The lines
-are 2 px wide at any zoom, in a brass no cord is drawn in. A circle's
-radius is the scene's `pitch_radius_a` or `pitch_radius_b`; a coupling
-given by a typed `ratio` has none, and the viewer draws one: a rack's
+are 2 px wide at any zoom, in a brass no cord is drawn in, or in the
+scene's `color` where it gives one. A circle's
+radius is the scene's `pitch_radius_a` or `pitch_radius_b`, given to
+derive the ratio or drawn beside a typed `ratio` (the ratio then rules
+the motion, the radii only the drawing); a coupling
+given by a typed `ratio` alone has none, and the viewer draws one: a rack's
 pinion at the ratio itself (metres of rack a radian, exact), the other
 gear of a pair from the one given by the ratio, a pair given neither by
 splitting the distance between their centres at the lay by the ratio
@@ -608,7 +619,21 @@ pointer on its lines names it: its bodies, its ratio and efficiency,
 the torque it carries at the frame shown (a force, on a slide), its band
 state (meshed, with no backlash; in its backlash, the teeth apart and
 nothing carried; or at the upper or lower edge, the teeth touching), and
-its radii and whose they are. Components lists the couplings after the
+its radii and whose they are.
+
+Where the scene says how its gears look, each hinge's side is drawn as a
+gear. Its `teeth_a` or `teeth_b` draw a tooth outline round its pitch
+circle: that many teeth of one module (twice the pitch radius over the
+teeth), each reaching one module past the circle and 1.25 modules
+inside it, the first gear's tooth on its spoke and the second's gap on
+its own, so the pair is seen to mesh (a drawing of the count, not of the
+tooth's form; on axes that cross, a worm and its wheel, the teeth are not
+drawn and the pointer says so). Its `face_width` draws the circle, the
+spoke and the teeth on both faces of the gear that far apart along its
+axis, joined by 8 lines along it (a rack's line and ticks on both faces,
+across its slide). The pointer on it, its read-out and its row's title
+name what the scene gives ("drawn as gears, the scene's: teeth 20 on
+Pinion and 40 on Wheel, face width 6.00 mm"). Components lists the couplings after the
 springs, their peer: a count, and a row a coupling with its show / hide
 box, its name and ratio, and in its title its bodies and joints,
 efficiency and backlash; the pointer on a row marks its lines, and on
@@ -638,10 +663,14 @@ it turns and moves with that part; the second body's point meets it, as
 the solver closes the loop. A slot (`tendons.slots`) is drawn as its
 line on its slotted body (`body_b`), moving with it, and the point that
 rides it as a pin on the other body, so the point is seen to slide along
-the line. A pin is drawn 1 % of the scene's size across and 3 of its
+the line. A pin is drawn at the scene's `diameter`, or 1 % of the
+scene's size across where it gives none, and 3 of its
 diameters long, never under 4 px in radius on screen, and a slot's line
 50 % of the scene's size long, centred where the point rides it at the
-lay, in a colour no cord, spring or coupling is drawn in. The pointer on
+lay, in a colour no cord, spring or coupling is drawn in. A slot whose
+`diameter` the scene gives is drawn as its two walls that far apart
+across its line, its riding pin at that diameter between them; the
+pointer on it, its read-out and its row's title then name the diameter. The pointer on
 a pin or a slot's line names it: what it joins and its axis, the
 reaction it holds its loop closed with at the frame shown (its size on
 the first body, the second taking its negative) and that force's
@@ -670,6 +699,8 @@ A screw (a body of `kind` `screw`, 1.14.0: a lead screw, a bolt as an
 axis, a threaded lid) is drawn as its thread's pitch line: a helix of
 its pitch a turn about its axis, at its thread's radius (the scene's
 `tendons.joints[]` radius; without one, half a spring's coil diameter),
+or at its crest, half the thread's `diameter`, where that entry gives
+one (the pointer on it, its row's title and its read-out then name it),
 in the body's own frame, so it turns with the body and travels with it
 at every frame, with a spoke from the axis to the helix that is seen to
 turn (the thread of a nut running along a fixed screw maps onto its own

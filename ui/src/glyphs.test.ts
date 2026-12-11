@@ -284,6 +284,13 @@ describe("a sheave and a drum drawn from the scene's display fields (rung AH.5)"
     expect(glyphs.extendDrum(p, hi + 1, 0.001).length).toBeGreaterThan(p.length);
   });
 
+  it("is what the guide says of it, the rule's width from its constant", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const text = fs.readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
+    expect(text).toContain(`a wrap's \`width\` is its sheave's width along its axis (otherwise its radius, and never under ${glyphs.WRAP_DIAMETERS} cord diameters)`);
+  });
+
   it("names the fields in its body's hover and read-out; nothing for a glyph the rule sizes", () => {
     const names = GLYPH_CABLES.map((c) => c.name);
     expect(glyphs.glyphWords(drawn, 0, names, mm)).toEqual(["sheave of hoist: width 8 mm, colour #2e8b57, the scene's"]);
