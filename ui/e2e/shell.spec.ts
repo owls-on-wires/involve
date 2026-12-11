@@ -169,6 +169,14 @@
 //    chosen from its row and let go, its glyph hovered (its tooltip), its
 //    force and length plotted and the plot let go, its bumper_strike chosen
 //    (its dot), and every panel closed: held as item 15 holds a law.
+// 20. A stop (rung AH.1, 1.23.0; ground rule 11): the ladder's
+//    magnet_latch (tests/ladders/magnet_latch/scene.json, a door held on
+//    its frame's seat by a magnet and a stop) at the three sizes, both
+//    themes: its blocks drawn, Components opened, its Stops section folded
+//    and unfolded, its row pointed at, unticked (its blocks gone) and
+//    ticked, chosen from its row and let go, a block hovered (its tooltip,
+//    closed with its stop_force), its force plotted and the plot let go,
+//    and every panel closed: held as item 19 holds a force law.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -2487,6 +2495,128 @@ for (const scheme of ["dark", "light"] as const) {
         expect(await eventRowOverflow(p.page, k), `${label}: the bumper_strike row's values end inside it`).toBeLessThanOrEqual(0.5);
         await p.shot(`noshift_${w}_${scheme}_force_event`);
         await p.ev(`window.__involve.togglePanel("controls")`);
+        same(`${label}: every panel closed`, base, await still(p), false);
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await own.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+// Item 20 (rung AH.1, 1.23.0; ground rule 11, each new panel added to M.1's
+// test): a stop held as item 19 holds a force law.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on a stop while its row hides, shows and chooses it, its blocks hovered and its force plotted, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-stop-"));
+      const from = path.join(REPO, "tests", "ladders", "magnet_latch", "scene.json");
+      const magnet = JSON.parse(fs.readFileSync(from, "utf8"));
+      const st = magnet.scenario.stops[0];
+      const name = `${st.body_a}.${st.face_a}|${st.body_b}.${st.face_b}`;
+      fs.copyFileSync(from, path.join(dir, "scene.json"));
+      try {
+        // --no-check: its bodies carry no mesh
+        execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
+      } catch {
+        // its monitors fired: non-zero, the .isim written
+      }
+      const own = await startServer([dir]);
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string }[] };
+        const id = list.runs.find((r) => r.kind !== "scene")?.id ?? "";
+        expect(id, JSON.stringify(list)).not.toBe("");
+        // a third of the run in, the door is held on its seat: the stop closed
+        const FRAME = Math.round((magnet.scenario.duration * magnet.scenario.output_rate) / 3);
+        await p.page.goto(`${own.url}?run=${encodeURIComponent(id)}&frame=${FRAME}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        // the blocks drawn before the base is taken
+        type D = { stops: { lines: number[][][] | null; force: number | null }[]; marked: number | null; names: string[] | null };
+        const sd = (): Promise<D> => p.ev("window.__involve.stops()");
+        const s0 = await sd();
+        expect(s0.names, "the stops' joints series read").toEqual([name]);
+        expect(s0.stops.length, "the stop").toBe(1);
+        expect(s0.stops[0]!.lines, `drawn at frame ${FRAME}`).not.toBeNull();
+        expect(s0.stops[0]!.force, "closed: its force").toBeGreaterThan(0);
+        // the latch's home view is framed by its anchor's cord, the stop a few
+        // pixels under the magnet's glyph: looked at from four times its
+        // blocks' reach first (the base is taken after, so every step below
+        // is still held against one still view)
+        type C = { stops: { centres: number[][] | null }[] };
+        const c0 = (await p.ev<C>("window.__involve.stops()")).stops[0]!.centres![0]!;
+        let reach = 0;
+        for (const line of s0.stops[0]!.lines!) for (const q of line) reach = Math.max(reach, Math.hypot(q[0]! - c0[0]!, q[1]! - c0[1]!, q[2]! - c0[2]!));
+        await p.ev(`window.__involve.focus(${c0.join(", ")}, ${4 * reach * (w < 600 ? 1.5 : 1)})`);
+        await p.page.waitForTimeout(350);
+        const label = `${w} x ${h} ${scheme} (stop)`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        await p.page.click("#secStops");
+        same(`${label}: Stops folded`, base, await still(p));
+        await p.page.click("#secStops");
+        same(`${label}: Stops unfolded`, base, await still(p));
+        const row = "#stopList .component-item:nth-child(1)";
+        await p.page.hover(row);
+        await expect.poll(async () => (await sd()).marked).toBe(0);
+        same(`${label}: its row pointed at`, base, await still(p), false);
+        await p.page.click(`${row} input[type=checkbox]`);
+        expect((await sd()).stops[0]!.lines, "hidden").toBeNull();
+        same(`${label}: hidden`, base, await still(p), false);
+        await p.page.click(`${row} input[type=checkbox]`);
+        expect((await sd()).stops[0]!.lines, "shown again").not.toBeNull();
+        await p.page.click(`${row} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("stop:0");
+        same(`${label}: chosen from its row`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_stop_chosen`);
+        await p.page.click(`${row} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+        await p.page.hover("#componentsTitle");
+        same(`${label}: let go`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // a block hovered at an edge's middle where the pointer finds the
+        // stop (the magnet's glyph, picked before it, lies along the same
+        // seat): its tooltip, the view still
+        let at: { x: number; y: number } | null = null;
+        for (const l of (await sd()).stops[0]!.lines!) {
+          for (let j = 1; j < l.length && !at; j++) {
+            const mid = [0, 1, 2].map((i) => (l[j - 1]![i]! + l[j]![i]!) / 2);
+            const c = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${mid.join(", ")})`);
+            if ((await p.ev<any>(`window.__involve.pickAt(${c.x}, ${c.y})`)).stop === 0) at = c;
+          }
+          if (at) break;
+        }
+        expect(at, "a point of the stop's edges the pointer finds").not.toBeNull();
+        await p.page.mouse.move(at!.x, at!.y);
+        await p.page.waitForTimeout(150);
+        const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        expect(tip.hidden, "its tooltip shown").toBe(false);
+        expect((await sd()).marked, "marked").toBe(0);
+        expect(tip.text.startsWith(name), tip.text).toBe(true);
+        expect(tip.text).toContain("closed: stop_force ");
+        same(`${label}: its block hovered`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_stop_hover`);
+        await p.page.mouse.move(1, h - 1);
+        await p.page.selectOption("#plotQuantity", "stop:0");
+        expect((await p.ev<any>("window.__involve.plot()")).key).toBe("stop:0");
+        same(`${label}: stop:0 plotted`, base, await still(p));
+        await p.shot(`noshift_${w}_${scheme}_stop_plot`);
+        await p.page.selectOption("#plotQuantity", "");
+        same(`${label}: the plot let go`, base, await still(p));
         same(`${label}: every panel closed`, base, await still(p), false);
         expect(p.errors).toEqual([]);
       } finally {

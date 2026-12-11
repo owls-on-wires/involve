@@ -379,7 +379,8 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
     // rung Y.8: and the contacts (`contacts=1`), in every answer (none or some)
     // rung Z.7: and the laws (`laws=1`), in every answer (none or some)
     // rung AD.7: and the force laws (`forces=1`), in every answer (none or some)
-    const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1&couplings=1&pins=1&screws=1&joint_springs=1&contacts=1&laws=1&forces=1`)).json()) as Record<string, unknown>;
+    // rung AH.1: and the stops (`stops=1`), in every answer (none or some)
+    const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1&couplings=1&pins=1&screws=1&joint_springs=1&contacts=1&laws=1&forces=1&stops=1`)).json()) as Record<string, unknown>;
     const kinds = kindsOf([run, nodes]);
     expect(kinds.has("couplings"), `${which}: the answers report the couplings (none or some)`).toBe(true);
     if (which === "train") expect(kinds.get("couplings"), "the train's couplings").toEqual(JSON.parse(fs.readFileSync(TRAIN, "utf8")).tendons.couplings.map((c: { name: string }) => c.name));
@@ -402,6 +403,11 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
     // rung AD.7: likewise the force laws, an empty Force laws section where none
     expect(kinds.has("forces"), `${which}: the answers report the force laws (none or some)`).toBe(true);
     expect(kinds.get("forces"), `${which}: the scene's force laws`).toEqual(which === "magnet" ? JSON.parse(fs.readFileSync(MAGNET, "utf8")).tendons.forces.map((x: { name: string }) => x.name) : []);
+    // rung AH.1: likewise the stops, an empty Stops section where none; the
+    // magnet latch's door held on its seat by one, named as the run names it
+    expect(kinds.has("stops"), `${which}: the answers report the stops (none or some)`).toBe(true);
+    if (which === "magnet") expect(kinds.get("stops"), "the magnet latch's stop").toEqual(JSON.parse(fs.readFileSync(MAGNET, "utf8")).scenario.stops.map((x: { body_a: string; face_a: string; body_b: string; face_b: string }) => `${x.body_a}.${x.face_a}|${x.body_b}.${x.face_b}`));
+    if (which === "scene" || which === "run" || which === "train") expect(kinds.get("stops"), `${which}: no stop`).toEqual([]);
     if (which === "twist") expect(kinds.get("twists"), "the stroke's twisted segment").toEqual(["sleeve:0"]);
     // the derivation finds something: the summary's bodies at least
     expect(kinds.get("bodies")?.length, "the bodies the summary reports").toBeGreaterThan(0);
@@ -469,6 +475,9 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
       // rung AD.7: a force law in its kind's colour, the server's (the scene
       // gives it none), scene or run
       forceList: fnodes.forces.map((f): ColourUse => (f.color ? { colour: f.color, source: "kind" } : { colour: pal.spring, source: "viewer" })),
+      // rung AH.1: a stop on the ramp at its force in a run, the route's grey
+      // in a scene alone, the viewer's (it has no colour of its own)
+      stopList: ((nodes.stops as unknown[]) ?? []).map((): ColourUse => (!alone ? { colour: null, source: "force" } : { colour: pal.route, source: "viewer" })),
     };
     const rows = (await p.ev<any>("window.__involve.colours()")).rows as Record<string, { colour: string; source: string; words: string; name: string }[]>;
     for (const [list, uses] of Object.entries(want)) {
@@ -1304,6 +1313,134 @@ for (const [w, h] of [
     await p.close();
   });
 }
+
+// ---- the stops' rows (rung AH.1, 1.23.0) -------------------------------------
+//
+// A stop's row, as a contact's: its title says its two faces and how it is
+// drawn; its box shows and hides its blocks (not drawn, not picked, counted
+// on the card); the pointer on its row marks it, and the pointer on a block
+// marks its row; a click on its name chooses it and its read-out gives its
+// stop_force, the joints series' value at the frame.  On the ladder's magnet
+// latch at a third of its run (the door held on its seat), at 1400 x 900
+// and 360 x 740.
+type StopsDrawn = { stops: { name: string; lines: number[][][] | null; centres: number[][] | null; colour: string | null; force: number | null }[]; names: string[] | null; marked: number | null; visible: boolean[]; rows: string[] };
+const stopsNow = (p: Page): Promise<StopsDrawn> => p.ev("window.__involve.stops()");
+const strow = (k: number): string => `#stopList .component-item:nth-child(${k + 1})`;
+/** A point on a stop's drawn edges: its first edge's middle, where the
+ *  pointer finds the edge (viewer.ts pickStop picks the edges). */
+const onEdge = (d: StopsDrawn["stops"][number]): number[] => {
+  const l = d.lines![0]!;
+  return [0, 1, 2].map((i) => (l[0]![i]! + l[1]![i]!) / 2);
+};
+
+for (const [w, h] of [
+  [1400, 900],
+  [360, 740],
+] as const) {
+  test(`a stop's row shows and hides it, and its hover marks its blocks and its blocks' its row, ${w} x ${h}`, async ({ browser }) => {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    const scene = JSON.parse(fs.readFileSync(MAGNET, "utf8"));
+    const at3 = Math.round((scene.scenario.duration * scene.scenario.output_rate) / 3);
+    await p.open(ids.magnet, at3);
+    const d0 = await stopsNow(p);
+    const names = d0.stops.map((x) => x.name);
+    expect(names).toEqual(scene.scenario.stops.map((x: { body_a: string; face_a: string; body_b: string; face_b: string }) => `${x.body_a}.${x.face_a}|${x.body_b}.${x.face_b}`));
+    expect(d0.names, "the joints series names the same stops").toEqual(names);
+    expect(d0.rows.length, "a row a stop").toBe(names.length);
+    expect(await p.page.locator("#stopCount").textContent()).toBe(String(names.length));
+    expect(await p.page.locator("#secStops").textContent()).toContain(sectionTitle("stops"));
+    const c0 = d0.stops[0]!.centres![0]!;
+    expect(d0.stops[0]!.lines, "the stop drawn: its blocks").not.toBeNull();
+    // the door held on its seat: the stop carries a force, its colour the ramp's
+    expect(d0.stops[0]!.force, "the stop's force at the frame").toBeGreaterThan(0);
+    let reach = 0;
+    for (const line of d0.stops[0]!.lines!) for (const q of line) reach = Math.max(reach, Math.hypot(q[0]! - c0[0]!, q[1]! - c0[1]!, q[2]! - c0[2]!));
+    await p.ev(`window.__involve.focus(${c0.join(", ")}, ${4 * reach * (w < 600 ? 1.5 : 1)})`);
+    const card = (): Promise<string> => p.ev("document.getElementById('info').textContent");
+    expect(await card()).toContain(`Stops: ${names.length}`);
+    await p.shot(`stops-${w}`);
+    for (const [k, name] of names.entries()) {
+      const st = scene.scenario.stops[k];
+      const title = await p.page.getAttribute(`${strow(k)} .component-name`, "title");
+      expect(title, `${name}'s row title`).toMatch(new RegExp(`^${name.replace(/[|.]/g, "\\$&")}: ${st.body_a}'s ${st.face_a} \\(.*\\) against ${st.body_b}'s ${st.face_b} \\(.*\\); drawn as a block behind each face`));
+      const plain = await p.ev<string>(`getComputedStyle(document.querySelector(${JSON.stringify(strow(k))})).backgroundColor`);
+      await p.page.hover(strow(k));
+      await expect.poll(async () => (await stopsNow(p)).marked, { message: `${name}: its row pointed at marks it` }).toBe(k);
+      const m = await stopsNow(p);
+      expect(m.rows[k]).toContain("hovered");
+      expect(m.stops[k]!.colour, `${name}: drawn in its mark colour`).not.toBe(d0.stops[k]!.colour);
+      expect(await p.ev<string>(`getComputedStyle(document.querySelector(${JSON.stringify(strow(k))})).backgroundColor`), `${name}: its row drawn marked`).not.toBe(plain);
+      await p.shot(`stop-row-hover-${w}-${k}`);
+      // its box hides it: not drawn, not picked, counted; and shows it again
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${onEdge(m.stops[k]!).join(", ")})`);
+      await p.page.click(`${strow(k)} input[type=checkbox]`);
+      const hidden = await stopsNow(p);
+      expect(hidden.visible, `${name} hidden`).toEqual(names.map((_, j) => j !== k));
+      expect(hidden.stops[k]!.lines, `${name}: not drawn while hidden`).toBeNull();
+      expect(await card()).toContain(`Stops: ${names.length} (${names.length - 1} of ${names.length} shown)`);
+      if (w === 1400) {
+        const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+        expect(pick.stop, `${name}: not picked while hidden`).not.toBe(k);
+        await p.shot(`stop-hidden-${w}-${k}`);
+      }
+      await p.page.click(`${strow(k)} input[type=checkbox]`);
+      expect((await stopsNow(p)).visible[k]).toBe(true);
+      expect((await stopsNow(p)).stops[k]!.lines).toEqual(m.stops[k]!.lines);
+      await p.page.mouse.move(2, h - 2);
+      await expect.poll(async () => (await stopsNow(p)).marked, { message: `${name}: the pointer off its row` }).toBeNull();
+    }
+    // the other way: the pointer on a block's edge marks its row (at 360 px
+    // the column, which covers the view, closed first)
+    if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
+    for (const [k, name] of names.entries()) {
+      const d = await stopsNow(p);
+      const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${onEdge(d.stops[k]!).join(", ")})`);
+      await p.page.mouse.move(at.x, at.y);
+      await expect.poll(async () => (await stopsNow(p)).marked, { message: `${name}: the pointer on its block marks it` }).toBe(k);
+      const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
+      expect(pick.stop, `${name} under the pointer`).toBe(k);
+      expect(pick.chooses, `${name}: a click chooses it`).toEqual({ kind: "stop", index: k });
+      expect((await stopsNow(p)).rows[k], `${name}: its row marked from the view`).toContain("hovered");
+      // its tooltip: its two faces and its stop_force at the frame
+      const tip = await p.page.locator("#tooltip").textContent();
+      expect(tip, `${name}'s tooltip`).toContain(name);
+      expect(tip, `${name}'s tooltip names its force`).toContain("closed: stop_force");
+      await p.shot(`stop-view-hover-${w}-${k}`);
+    }
+    if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
+    await p.page.mouse.move(2, h - 2);
+    await expect.poll(async () => (await stopsNow(p)).marked).toBeNull();
+    // a click on its row's name chooses it: its blocks drawn again in the
+    // selection's colour, its read-out its stop_force
+    for (const [k, name] of names.entries()) {
+      await p.page.click(`${strow(k)} .component-name`);
+      await expect.poll(async () => (await p.ev<any>("window.__involve.selection()")).key, { message: `${name} chosen from its row` }).toBe(`stop:${k}`);
+      const chosen = await p.ev<any>("window.__involve.stops()");
+      expect(chosen.mark?.index, `${name}: its mark drawn`).toBe(k);
+      await p.shot(`stop-chosen-${w}-${k}`);
+    }
+    console.log(`${w} x ${h}: the magnet at frame ${at3}; its stop's force ${d0.stops[0]!.force} N; its row "${await p.page.getAttribute(`${strow(0)} .component-name`, "title")}"`);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+    await p.close();
+  });
+}
+
+// A stop hidden is kept hidden by a reload, as a contact is (viewmemory.ts
+// hiddenStops).
+test("a reload keeps a stop hidden", async ({ browser }) => {
+  const p = await Page.make(browser);
+  await p.open(ids.magnet);
+  await p.page.click(`${strow(0)} input[type=checkbox]`);
+  expect((await stopsNow(p)).visible).toEqual([false]);
+  await p.page.reload();
+  await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && s.run && s.ready && s.complete; })()", undefined, { timeout: 120_000 });
+  await expect.poll(async () => (await stopsNow(p)).visible).toEqual([false]);
+  expect(await p.page.locator(`${strow(0)} input[type=checkbox]`).isChecked()).toBe(false);
+  expect((await stopsNow(p)).stops[0]!.lines).toBeNull();
+  await p.page.click(`${strow(0)} input[type=checkbox]`);
+  expect(p.errors, p.errors.join("\n")).toEqual([]);
+  await p.close();
+});
 
 // ---- a joint's mark carried by its body's row (rung AC.9)
 
