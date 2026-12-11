@@ -72,7 +72,7 @@ environment:
                       JSON object a line (docs/cli.md, its Environment)
 
 The documentation is the folder docs/ (start with docs/README.md); the
-release ships it as involve-1.21.1-docs.tar.gz.
+release ships it as involve-1.22.0-docs.tar.gz.
 ```
 
 ## involve run
@@ -726,7 +726,7 @@ Every bound and default the binary holds, as text (`--json`: one document). Its 
 
 ```
 $ involve limits
-Involve 1.21.1 (<commit>, <target>): the binary's limits.
+Involve 1.22.0 (<commit>, <target>): the binary's limits.
 `involve limits --json` gives them as one document; docs/limits.md says
 what each key is.
 
