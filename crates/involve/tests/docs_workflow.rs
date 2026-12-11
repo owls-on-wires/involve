@@ -1,0 +1,502 @@
+//! The workflow the docs teach, run as the pages write it (rung AG.6,
+//! 1.22.0, item 6): `README.md`'s *Quick start*,
+//! `docs/building-scenes.md`'s *Checking and running a step* and
+//! `docs/cli.md`'s *A worked session* teach one path, in this order: the
+//! assets in a folder, `involve pack` making the `.iscene`, `involve run
+//! x.iscene` making `x.isim`, `involve view x.isim`, `involve export` for
+//! a number; the loose folder (`--out DIR`, `unpack`) after it.
+//!
+//! Every fenced `involve ...` line under those headings is read and run,
+//! in the page's order, in a scratch copy of `docs/` (the pages say "from
+//! the folder that holds `docs/`"), with the exit status the page states
+//! (the paragraph after its block, `Exit status N.`, as `cli.md` writes
+//! it; 0 when the page says nothing).  A line fails the test when it
+//! cannot be run (a placeholder, a shell word other than the binary's, a
+//! missing input) and when its scene is not under `docs/examples/` or a
+//! file an earlier line wrote.  `involve view` never exits: run with
+//! `INVOLVE_NO_BROWSER`, its first line must be the address, and it is
+//! stopped there.  Prior art (cram's and trycmd's `$` lines in a sandbox
+//! copy, rustdoc's doctests) is in the rung's notes.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test crate: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
+)]
+
+use std::io::BufRead as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+const BIN: &str = env!("CARGO_BIN_EXE_involve");
+
+/// The sections that teach the path: (file, heading line).  A section
+/// runs to the next heading of its level or higher.
+const SECTIONS: [(&str, &str); 3] = [
+    ("README.md", "## Quick start"),
+    ("docs/building-scenes.md", "## Checking and running a step"),
+    ("docs/cli.md", "## A worked session"),
+];
+
+/// Where a page's scenes live, relative to the folder that holds `docs/`.
+const SCENES: &str = "docs/examples/";
+
+/// The words before an exit status in the paragraph after a block.
+const STATUS: &str = "Exit status ";
+
+/// The first line `involve view` prints (`crates/cli`, the server's
+/// address line).
+const VIEW_LINE: &str = "Involve UI: http://127.0.0.1:";
+
+fn root() -> PathBuf {
+    involve_testkit::repo_root()
+}
+
+/// One command a page shows: its words after the binary's name, the exit
+/// status the page states, the line as written (for messages).
+#[derive(Debug)]
+struct Line {
+    args: Vec<String>,
+    status: i32,
+    text: String,
+}
+
+/// The lines of `text` from `heading` to the next heading of its level or
+/// higher (outside fences).
+fn section<'a>(text: &'a str, heading: &str) -> Vec<&'a str> {
+    let level = heading.chars().take_while(|&c| c == '#').count();
+    let mut lines = text.lines().skip_while(|l| *l != heading);
+    assert!(lines.next().is_some(), "no heading {heading:?}");
+    let mut fenced = false;
+    let mut out = Vec::new();
+    for l in lines {
+        if l.starts_with("```") {
+            fenced = !fenced;
+        }
+        let hashes = l.chars().take_while(|&c| c == '#').count();
+        if !fenced && hashes > 0 && hashes <= level && l[hashes..].starts_with(' ') {
+            break;
+        }
+        out.push(l);
+    }
+    out
+}
+
+/// A command line split into words: whitespace outside quotes, `'...'`
+/// and `"..."` kept whole, a `#` word ending the line (a comment).
+fn words(line: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let mut w = String::new();
+    let mut quote = None;
+    let mut started = false;
+    for c in line.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => w.push(c),
+            None if c == '\'' || c == '"' => {
+                quote = Some(c);
+                started = true;
+            }
+            None if c.is_whitespace() => {
+                if started {
+                    out.push(std::mem::take(&mut w));
+                    started = false;
+                }
+            }
+            None if c == '#' && !started => break,
+            None => {
+                w.push(c);
+                started = true;
+            }
+        }
+    }
+    if quote.is_some() {
+        return Err(format!("an unclosed quote in {line:?}"));
+    }
+    if started {
+        out.push(w);
+    }
+    Ok(out)
+}
+
+/// The binary's name as a page writes it: `involve`, `./involve`,
+/// `../involve`, `involve.exe`.
+fn is_binary(w: &str) -> bool {
+    matches!(
+        w.trim_start_matches("../").trim_start_matches("./"),
+        "involve" | "involve.exe"
+    )
+}
+
+/// The commands of a section, in order.  In a block that shows output
+/// (`$ ` lines), only the `$ ` lines are commands; in another, every line
+/// that starts with the binary's name.  A `$ ` line of another program
+/// (`ls`, `cat`) is shown output and not run; a non-`$` line of another
+/// program in a command block (`cd`, `tar`) is refused when it sits
+/// among the binary's lines, since the lines after it would run
+/// elsewhere.
+fn commands(lines: &[&str]) -> Result<Vec<Line>, String> {
+    let mut out: Vec<Line> = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        if !lines[i].starts_with("```") {
+            i += 1;
+            continue;
+        }
+        let start = i + 1;
+        let mut end = start;
+        while end < lines.len() && !lines[end].starts_with("```") {
+            end += 1;
+        }
+        let block = &lines[start..end.min(lines.len())];
+        let prompted = block.iter().any(|l| l.starts_with("$ "));
+        let mut found = Vec::new();
+        let mut others = Vec::new();
+        for l in block {
+            let cmd = if prompted {
+                match l.strip_prefix("$ ") {
+                    Some(c) => c,
+                    None => continue,
+                }
+            } else {
+                l
+            };
+            let ws = words(cmd)?;
+            match ws.first() {
+                Some(w) if is_binary(w) => found.push(Line {
+                    args: ws[1..].to_vec(),
+                    status: 0,
+                    text: cmd.trim().to_string(),
+                }),
+                Some(w) if !prompted && w == "cd" => others.push(cmd.trim().to_string()),
+                _ => {}
+            }
+        }
+        if !found.is_empty() && !others.is_empty() {
+            return Err(format!(
+                "a block runs {others:?} among the binary's lines: the lines cannot be run \
+                 from the folder that holds docs/"
+            ));
+        }
+        // the paragraph after the block: "Exit status N." states the
+        // status of the block's last command (cli.md's form)
+        let mut j = end + 1;
+        while j < lines.len() && lines[j].trim().is_empty() {
+            j += 1;
+        }
+        if let (Some(last), Some(after)) = (
+            found.last_mut(),
+            lines.get(j).and_then(|l| l.strip_prefix(STATUS)),
+        ) {
+            last.status = after
+                .trim_end_matches('.')
+                .parse()
+                .map_err(|_| format!("{STATUS}{after:?} after {:?}", last.text))?;
+        }
+        out.extend(found);
+        i = end + 1;
+    }
+    Ok(out)
+}
+
+/// The commands whose first argument is a scene or a run, read from the
+/// folder (the others: `version`, `limits`, `help`).
+const READERS: [&str; 6] = ["pack", "run", "check", "view", "export", "unpack"];
+
+/// Runs `lines` in `dir`, in order.  `Err` names the first line that
+/// cannot be run, reads a scene a reader of the page does not have, or
+/// exits with another status than the page's.
+fn run_all(dir: &Path, lines: &[Line]) -> Result<(), String> {
+    for l in lines {
+        let Some(cmd) = l.args.first() else {
+            return Err(format!("{:?}: no command", l.text));
+        };
+        if l.args.iter().any(|a| {
+            a.contains("...")
+                || a.contains('<')
+                || (a.len() > 1 && a.chars().all(|c| c.is_ascii_uppercase() || c == '_'))
+        }) {
+            return Err(format!("{:?}: a placeholder, not a command line", l.text));
+        }
+        if READERS.contains(&cmd.as_str()) {
+            let Some(input) = l.args.get(1).filter(|a| !a.starts_with('-')) else {
+                return Err(format!("{:?}: no scene or run named", l.text));
+            };
+            let p = Path::new(input);
+            let written = !p.starts_with("docs") && !p.is_absolute();
+            if !(input.starts_with(SCENES) || written) {
+                return Err(format!(
+                    "{:?}: {input} is not under {SCENES} (every scene a page shows is a file of \
+                     docs/examples/)",
+                    l.text
+                ));
+            }
+            if !dir.join(p).exists() {
+                return Err(format!(
+                    "{:?}: {input} does not exist at this line (not under {SCENES}, nor written \
+                     by a line before it)",
+                    l.text
+                ));
+            }
+        }
+        if cmd == "view" {
+            view(dir, l)?;
+            continue;
+        }
+        let o = Command::new(BIN)
+            .current_dir(dir)
+            .args(&l.args)
+            .env_remove("INVOLVE_UI_PORT")
+            .output()
+            .map_err(|e| format!("{:?}: {e}", l.text))?;
+        let code = o.status.code();
+        println!("{} -> {code:?}", l.text);
+        if code != Some(l.status) {
+            return Err(format!(
+                "{:?} exited {code:?}, the page says {}: {}{}",
+                l.text,
+                l.status,
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// `involve view`: its first line the address, then stopped.
+fn view(dir: &Path, l: &Line) -> Result<(), String> {
+    let mut child = Command::new(BIN)
+        .current_dir(dir)
+        .args(&l.args)
+        .env("INVOLVE_NO_BROWSER", "1")
+        .env_remove("INVOLVE_UI_PORT")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("{:?}: {e}", l.text))?;
+    let mut line = String::new();
+    let read = child
+        .stdout
+        .take()
+        .map(|s| std::io::BufReader::new(s).read_line(&mut line));
+    let _ = child.kill();
+    let _ = child.wait();
+    println!("{} -> {}", l.text, line.trim_end());
+    if !matches!(read, Some(Ok(_))) || !line.starts_with(VIEW_LINE) {
+        return Err(format!(
+            "{:?} printed {line:?}, not the address ({VIEW_LINE}...)",
+            l.text
+        ));
+    }
+    Ok(())
+}
+
+/// The order the pass line asks: the first pack, the first run of a
+/// packed scene (an `.iscene`), the first view and the first export, in
+/// that order, every one there; and no loose-folder line (a run with
+/// `--out` a folder, an unpack) before the first export.
+fn in_order(lines: &[Line]) -> Result<(), String> {
+    let first = |what: &str, f: &dyn Fn(&Line) -> bool| {
+        lines
+            .iter()
+            .position(f)
+            .ok_or_else(|| format!("no {what} line"))
+    };
+    let is = |l: &Line, c: &str| l.args.first().is_some_and(|a| a == c);
+    let input_ends = |l: &Line, ext: &str| {
+        l.args
+            .get(1)
+            .is_some_and(|a| Path::new(a).extension().is_some_and(|e| e == ext))
+    };
+    let pack = first("involve pack", &|l| is(l, "pack"))?;
+    let run = first("involve run x.iscene", &|l| {
+        is(l, "run") && input_ends(l, "iscene")
+    })?;
+    let view = first("involve view x.isim", &|l| {
+        is(l, "view") && input_ends(l, "isim")
+    })?;
+    let export = first("involve export", &|l| is(l, "export"))?;
+    if !(pack < run && run < view && view < export) {
+        return Err(format!(
+            "the path is not taught in order: pack at {pack}, run at {run}, view at {view}, \
+             export at {export} (lines counted from 0)"
+        ));
+    }
+    let loose = |l: &Line| {
+        is(l, "unpack")
+            || (is(l, "run")
+                && l.args
+                    .windows(2)
+                    .any(|w| w[0] == "--out" && Path::new(&w[1]).extension().is_none()))
+    };
+    if let Some(at) = lines.iter().position(loose) {
+        if at < export {
+            return Err(format!(
+                "{:?} (the loose folder) comes before the path's export",
+                lines[at].text
+            ));
+        }
+    } else {
+        return Err("the loose folder (run --out DIR, unpack) is not shown".to_string());
+    }
+    Ok(())
+}
+
+/// A copy of `docs/`'s committed kinds of file (pages, scenes, meshes,
+/// scripts) under `to/docs`: a run's output another test leaves under
+/// `docs/examples/` is not copied.
+fn copy_docs(to: &Path) {
+    fn walk(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for e in std::fs::read_dir(from).unwrap() {
+            let e = e.unwrap();
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, &to.join(e.file_name()));
+            } else if p
+                .extension()
+                .is_some_and(|x| ["md", "json", "stl", "py"].iter().any(|k| x == *k))
+            {
+                std::fs::copy(&p, to.join(e.file_name())).unwrap();
+            }
+        }
+    }
+    walk(&root().join("docs"), &to.join("docs"));
+}
+
+fn check_section(file: &str, heading: &str) -> Result<usize, String> {
+    let text = std::fs::read_to_string(root().join(file)).unwrap();
+    let lines = commands(&section(&text, heading)).map_err(|e| format!("{file}: {e}"))?;
+    in_order(&lines).map_err(|e| format!("{file}, {heading}: {e}"))?;
+    let name = heading.trim_start_matches('#').trim().replace(' ', "-");
+    let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("workflow-{name}"));
+    copy_docs(&tmp);
+    run_all(&tmp, &lines).map_err(|e| format!("{file}, {heading}: {e}"))?;
+    let _ = std::fs::remove_dir_all(&tmp);
+    Ok(lines.len())
+}
+
+#[test]
+fn the_readmes_quick_start_runs_as_written() {
+    let (f, h) = SECTIONS[0];
+    let n = check_section(f, h).unwrap();
+    println!("{f}: {n} lines run");
+}
+
+#[test]
+fn building_scenes_checking_and_running_runs_as_written() {
+    let (f, h) = SECTIONS[1];
+    let n = check_section(f, h).unwrap();
+    println!("{f}: {n} lines run");
+}
+
+#[test]
+fn the_cli_pages_worked_session_runs_as_written() {
+    let (f, h) = SECTIONS[2];
+    let n = check_section(f, h).unwrap();
+    println!("{f}: {n} lines run");
+}
+
+/// `docs/README.md`'s rows for the two pages say their commands are run.
+#[test]
+fn the_index_says_the_pages_commands_are_run() {
+    let index = std::fs::read_to_string(root().join("docs/README.md")).unwrap();
+    for page in ["building-scenes.md", "cli.md"] {
+        let row = index
+            .lines()
+            .find(|l| l.starts_with(&format!("| `{page}` |")))
+            .unwrap_or_else(|| panic!("docs/README.md has no row for {page}"));
+        assert!(
+            row.contains("every `involve` line of its") && row.contains("run by a test"),
+            "docs/README.md's row for {page} does not say its commands are run: {row}"
+        );
+    }
+}
+
+// The checker's own refusals, on sections written here: each must be
+// refused with its reason, or a page could pass it untested.
+
+/// A section of `body`, read and run in a scratch copy of `docs/`.
+fn try_section(name: &str, body: &str) -> Result<(), String> {
+    let text = format!("## S\n\n{body}\n");
+    let lines = commands(&section(&text, "## S"))?;
+    let tmp = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), &format!("workflow-{name}"));
+    copy_docs(&tmp);
+    let r = run_all(&tmp, &lines);
+    let _ = std::fs::remove_dir_all(&tmp);
+    r
+}
+
+#[test]
+fn the_checker_refuses_what_a_reader_could_not_run() {
+    for (name, body, says) in [
+        (
+            "missing",
+            "```\ninvolve run nowhere.iscene\n```",
+            "does not exist at this line",
+        ),
+        (
+            "outside",
+            "```\ninvolve check docs/scene-format.md\n```",
+            "is not under docs/examples/",
+        ),
+        (
+            "placeholder",
+            "```\ninvolve run SCENE --out DIR\n```",
+            "a placeholder",
+        ),
+        (
+            "status",
+            "```\ninvolve unpack docs/examples/1-hang/scene.json -o x\n```",
+            "exited Some(65), the page says 0",
+        ),
+        (
+            "cd",
+            "```\ncd docs\ninvolve check examples/1-hang/scene.json\n```",
+            "among the binary's lines",
+        ),
+    ] {
+        let e = try_section(name, body).expect_err(name);
+        println!("{name}: {e}");
+        assert!(e.contains(says), "{name}: {e:?} does not say {says:?}");
+    }
+    // and passes what a reader can: a status the page states, a file an
+    // earlier line wrote
+    try_section(
+        "stated",
+        "```\n$ involve unpack docs/examples/1-hang/scene.json -o x\nshown output\n```\n\nExit status 65.\n\n\
+         ```\ninvolve pack docs/examples/1-hang -o h.iscene\ninvolve check h.iscene\n```",
+    )
+    .unwrap();
+}
+
+#[test]
+fn the_order_is_the_paths() {
+    let parse = |body: &str| commands(&section(&format!("## S\n\n{body}\n"), "## S")).unwrap();
+    let good = parse(
+        "```\ninvolve pack d -o x.iscene\ninvolve run x.iscene\ninvolve view x.isim\n\
+         involve export x.isim -o x.csv\ninvolve run d/scene.json --out r\ninvolve unpack x.isim -o u\n```",
+    );
+    in_order(&good).unwrap();
+    for (body, says) in [
+        (
+            "```\ninvolve run d/scene.json --out r\ninvolve pack d -o x.iscene\ninvolve run x.iscene\n\
+             involve view x.isim\ninvolve export x.isim -o x.csv\n```",
+            "comes before the path's export",
+        ),
+        (
+            "```\ninvolve pack d -o x.iscene\ninvolve run x.iscene\ninvolve view x.isim\n```",
+            "no involve export line",
+        ),
+        (
+            "```\ninvolve pack d -o x.iscene\ninvolve run x.iscene\ninvolve export x.isim -o x.csv\n\
+             involve view x.isim\ninvolve unpack x.isim -o u\n```",
+            "not taught in order",
+        ),
+    ] {
+        let e = in_order(&parse(body)).expect_err(body);
+        assert!(e.contains(says), "{e:?} does not say {says:?}");
+    }
+}
