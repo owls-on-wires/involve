@@ -142,6 +142,16 @@ fn commands(lines: &[&str]) -> Result<Vec<Line>, String> {
     let mut out: Vec<Line> = Vec::new();
     let mut i = 0;
     while i < lines.len() {
+        // An indented fence (inside a list item) would be skipped by the
+        // column-0 test below and its lines never run: refused by name
+        // (AG.6's verifier's note 5).
+        if !lines[i].starts_with("```") && lines[i].trim_start().starts_with("```") {
+            return Err(format!(
+                "{:?}: an indented fence; its commands would not be run (start the fence at \
+                 column 0)",
+                lines[i]
+            ));
+        }
         if !lines[i].starts_with("```") {
             i += 1;
             continue;
@@ -469,6 +479,11 @@ fn the_checker_refuses_what_a_reader_could_not_run() {
             "dotdot",
             "```\ninvolve check docs/examples/../scene-format.md\n```",
             "has a `..` component",
+        ),
+        (
+            "indented",
+            "- a list item:\n\n  ```\n  involve run nowhere.iscene\n  ```",
+            "an indented fence",
         ),
         (
             "cd",
