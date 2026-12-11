@@ -333,9 +333,10 @@ export async function getRuns(): Promise<RunListing[]> {
 }
 
 /** `/api/run`'s URL: `chain=1` always (rung M.4b), `looks=1` (rung F.4)
- *  when asked: each body's and cable's scene colour. */
-export function runUrl(id: string, looks = false): string {
-  return `/api/run?run=${q(id)}&chain=1${looks ? "&looks=1" : ""}`;
+ *  when asked: each body's and cable's scene colour; `display=1` (rung
+ *  AH.4) when asked: each cable's display `width` (`decodeDisplay`). */
+export function runUrl(id: string, looks = false, display = false): string {
+  return `/api/run?run=${q(id)}&chain=1${looks ? "&looks=1" : ""}${display ? "&display=1" : ""}`;
 }
 
 export async function getRun(id: string, looks = false): Promise<RunSummary> {
@@ -566,6 +567,93 @@ export interface SpringLooks {
 export function springLooks(s: SpringInfo): SpringLooks {
   const size = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
   return { diameter: size(s.diameter), wire_diameter: size(s.wire_diameter), turns: size(s.turns), color: decodeColor(s.color) };
+}
+
+/** The kinds whose display fields `display=1` adds (rung AH.4, 1.23.0;
+ *  PROTOCOL.md "The display fields"): a cable of `/api/run`, and in
+ *  `/api/nodes` a `wrap` or `drum` node and an entry of `couplings`, `pins`,
+ *  `slots`, `screws`, `contacts`, `forces` or `stops`. */
+export type DisplayKind = "cable" | "wrap" | "drum" | "coupling" | "pin" | "slot" | "screw" | "contact" | "force" | "stop";
+
+/** Each kind's display fields as the app reads them: lengths in metres,
+ *  tooth counts, a colour.  A field is null where the scene gives none, or
+ *  where the answer's value is not one the app can draw: the rule's default
+ *  is drawn for that field, never a half-read value. */
+export interface CableDisplay { width: number | null }
+export interface WrapDisplay { width: number | null; color: string | null }
+export interface DrumDisplay { length: number | null; color: string | null }
+export interface CouplingDisplay {
+  face_width: number | null;
+  teeth_a: number | null;
+  teeth_b: number | null;
+  /** Each side's pitch radius as the scene gives it (deriving the ratio,
+   *  or drawn beside a typed one: ruling Q2 (a)); the server's
+   *  `drawn_radius_a` and `drawn_radius_b`. */
+  radius_a: number | null;
+  radius_b: number | null;
+  color: string | null;
+}
+export interface DiameterDisplay { diameter: number | null }
+export interface ContactDisplay { color: string | null }
+/** A force law's: its glyph's size and the scene's colour (the server's
+ *  `scene_color`; its `color` is `looks=1`'s, the kind's palette colour). */
+export interface ForceDisplay { size: number | null; color: string | null }
+export interface StopDisplay { depth: number | null; color: string | null }
+
+export interface DisplayOf {
+  cable: CableDisplay;
+  wrap: WrapDisplay;
+  drum: DrumDisplay;
+  coupling: CouplingDisplay;
+  pin: DiameterDisplay;
+  slot: DiameterDisplay;
+  screw: DiameterDisplay;
+  contact: ContactDisplay;
+  force: ForceDisplay;
+  stop: StopDisplay;
+}
+
+/** A display length as the app takes it: a positive finite number, else
+ *  null (the rule's). */
+function displayLength(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
+}
+
+/** A tooth count as the app takes it: a whole number of at least one, else
+ *  null. */
+function displayCount(v: unknown): number | null {
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : null;
+}
+
+/** One entry's display fields (`/api/run?display=1`'s cable, `/api/nodes?
+ *  ...&display=1`'s node or item, rung AH.4), decoded into its kind's info:
+ *  each field the kind has read on its own, null where it is absent, null,
+ *  or not a value the app can draw (a length not a positive finite number,
+ *  a count not whole, a colour not `#rrggbb`), so a malformed field is
+ *  dropped and drawn by the rule, never drawn half; every other field of
+ *  the entry, a newer release's among them, is not read. */
+export function decodeDisplay<K extends DisplayKind>(kind: K, entry: unknown): DisplayOf[K] {
+  const e = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+  const out: { [k in DisplayKind]: () => DisplayOf[k] } = {
+    cable: () => ({ width: displayLength(e.width) }),
+    wrap: () => ({ width: displayLength(e.width), color: decodeColor(e.color) }),
+    drum: () => ({ length: displayLength(e.length), color: decodeColor(e.color) }),
+    coupling: () => ({
+      face_width: displayLength(e.face_width),
+      teeth_a: displayCount(e.teeth_a),
+      teeth_b: displayCount(e.teeth_b),
+      radius_a: displayLength(e.drawn_radius_a),
+      radius_b: displayLength(e.drawn_radius_b),
+      color: decodeColor(e.color),
+    }),
+    pin: () => ({ diameter: displayLength(e.diameter) }),
+    slot: () => ({ diameter: displayLength(e.diameter) }),
+    screw: () => ({ diameter: displayLength(e.diameter) }),
+    contact: () => ({ color: decodeColor(e.color) }),
+    force: () => ({ size: displayLength(e.size), color: decodeColor(e.scene_color) }),
+    stop: () => ({ depth: displayLength(e.depth), color: decodeColor(e.color) }),
+  };
+  return out[kind]();
 }
 
 /** Every body's and cable's scene colour in the summary's order (`/api/run

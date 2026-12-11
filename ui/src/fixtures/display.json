@@ -1,0 +1,746 @@
+{
+ "coupling": {
+  "cables": [
+   {
+    "name": "tie",
+    "diameter": 0.001,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "body_index": 0,
+      "point": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "normal": null
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "body_index": 1,
+      "point": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "normal": null
+     }
+    ]
+   }
+  ],
+  "exact": true,
+  "couplings": [
+   {
+    "name": "first",
+    "body_a": "A",
+    "body_a_index": 2,
+    "joint_a": "hinge",
+    "body_b": "B",
+    "body_b_index": 3,
+    "joint_b": "hinge",
+    "ratio": 0.5,
+    "efficiency": 0.95,
+    "backlash": 0.0,
+    "pitch_radius_a": null,
+    "pitch_radius_b": null,
+    "pitch_a": {
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "pitch_b": {
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "face_width": 0.005,
+    "teeth_a": 20,
+    "teeth_b": 40,
+    "drawn_radius_a": 0.01,
+    "drawn_radius_b": null,
+    "color": "#00ff00"
+   },
+   {
+    "name": "second",
+    "body_a": "B",
+    "body_a_index": 3,
+    "joint_a": "hinge",
+    "body_b": "C",
+    "body_b_index": 4,
+    "joint_b": "hinge",
+    "ratio": -0.39999999999999997,
+    "efficiency": 0.9,
+    "backlash": 0.0,
+    "pitch_radius_a": 0.01,
+    "pitch_radius_b": 0.025,
+    "pitch_a": {
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "pitch_b": {
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "face_width": 0.006,
+    "teeth_a": null,
+    "teeth_b": null,
+    "drawn_radius_a": 0.01,
+    "drawn_radius_b": 0.025,
+    "color": null
+   }
+  ]
+ },
+ "contact_stop": {
+  "cables": [
+   {
+    "name": "tie",
+    "diameter": 0.001,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "body_index": 0,
+      "point": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "normal": null
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "body_index": 1,
+      "point": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "normal": null
+     }
+    ]
+   }
+  ],
+  "exact": true,
+  "contacts": [
+   {
+    "name": "nose_on_tooth",
+    "body_a": "Bar",
+    "body_a_index": 3,
+    "guide_a": {
+     "name": "nose",
+     "kind": "face",
+     "shape": "rectangle",
+     "point": [
+      0.002,
+      0.0,
+      0.0
+     ],
+     "normal": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "u": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "u0": -0.002,
+     "u1": 0.002,
+     "v0": -0.005,
+     "v1": 0.005
+    },
+    "body_b": "Hook",
+    "body_b_index": 2,
+    "guide_b": {
+     "name": "tooth",
+     "kind": "face",
+     "shape": "rectangle",
+     "point": [
+      0.01,
+      0.0,
+      0.002
+     ],
+     "normal": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "u": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "u0": -0.004,
+     "u1": 0.004,
+     "v0": -0.005,
+     "v1": 0.005
+    },
+    "mu": 0.2,
+    "mu_given": true,
+    "color": "#ff8800"
+   }
+  ],
+  "stops": [
+   {
+    "name": "Frame.seat|Hook.under",
+    "body_a": "Frame",
+    "body_a_index": 0,
+    "face_a": {
+     "name": "seat",
+     "kind": "face",
+     "shape": "rectangle",
+     "point": [
+      0.005,
+      0.0,
+      -0.003
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "u": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "u0": -0.002,
+     "u1": 0.002,
+     "v0": -0.005,
+     "v1": 0.005
+    },
+    "body_b": "Hook",
+    "body_b_index": 2,
+    "face_b": {
+     "name": "under",
+     "kind": "face",
+     "shape": "rectangle",
+     "point": [
+      0.005,
+      0.0,
+      -0.003
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "u": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "u0": -0.002,
+     "u1": 0.002,
+     "v0": -0.005,
+     "v1": 0.005
+    },
+    "depth": 0.003,
+    "color": "#0088ff"
+   }
+  ]
+ },
+ "force": {
+  "cables": [
+   {
+    "name": "tie",
+    "diameter": 0.001,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "body_index": 0,
+      "point": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "normal": null
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "body_index": 1,
+      "point": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "normal": null
+     }
+    ]
+   }
+  ],
+  "exact": true,
+  "forces": [
+   {
+    "name": "catch",
+    "kind": "magnet",
+    "body_a": "Door",
+    "body_a_index": 2,
+    "point_a": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "body_b": "Frame",
+    "body_b_index": 0,
+    "point_b": [
+     -0.001,
+     0.0,
+     0.0
+    ],
+    "F0": 12.5,
+    "g0": 0.004,
+    "table": null,
+    "color": "#d0453a",
+    "size": 0.012,
+    "scene_color": "#ff0000"
+   }
+  ]
+ },
+ "pin": {
+  "cables": [
+   {
+    "name": "tie",
+    "diameter": 0.001,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "body_index": 0,
+      "point": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "normal": null
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "body_index": 1,
+      "point": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "normal": null
+     }
+    ]
+   }
+  ],
+  "exact": true,
+  "pins": [
+   {
+    "name": "rod_slider",
+    "body_a": "Rod",
+    "body_a_index": 3,
+    "point_a": [
+     0.05,
+     0.0,
+     0.0
+    ],
+    "body_b": "Slider",
+    "body_b_index": 4,
+    "point_b": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "axis": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "diameter": 0.003
+   }
+  ]
+ },
+ "screw": {
+  "cables": [
+   {
+    "name": "tie",
+    "diameter": 0.001,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "body_index": 0,
+      "point": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "normal": null
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "body_index": 1,
+      "point": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "normal": null
+     }
+    ]
+   }
+  ],
+  "exact": true,
+  "screws": [
+   {
+    "name": "Nut",
+    "index": 2,
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "pitch": 0.002,
+    "hand": "right",
+    "radius": 0.004,
+    "diameter": 0.01
+   }
+  ]
+ },
+ "wrap": {
+  "cables": [
+   {
+    "name": "fall",
+    "diameter": 0.001,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Ceiling",
+      "body_index": 0,
+      "point": [
+       -0.015,
+       0.0,
+       0.0
+      ],
+      "normal": null
+     },
+     {
+      "type": "wrap",
+      "body": "Block",
+      "body_index": 1,
+      "point": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       -1.0,
+       0.0
+      ],
+      "e1": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "radius": 0.015,
+      "turns": 0,
+      "width": 0.004,
+      "color": "#123456"
+     },
+     {
+      "type": "wrap",
+      "body": "Ceiling",
+      "body_index": 0,
+      "point": [
+       0.03,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "e1": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "radius": 0.015,
+      "turns": 0,
+      "width": null,
+      "color": null
+     },
+     {
+      "type": "end",
+      "body": "Weight",
+      "body_index": 2,
+      "point": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "normal": null
+     }
+    ]
+   }
+  ],
+  "exact": true
+ },
+ "drum": {
+  "cables": [
+   {
+    "name": "line",
+    "diameter": 0.00036,
+    "nodes": [
+     {
+      "type": "drum",
+      "body": "Drum",
+      "body_index": 3,
+      "point": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "e1": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "radius": 0.005,
+      "pitch": 0.0,
+      "anchor": 0.0,
+      "z": 0.0,
+      "wound": 100.0,
+      "psi": 98.96016858807849,
+      "length": 0.02,
+      "color": "#abcdef"
+     },
+     {
+      "type": "via",
+      "body": "A",
+      "body_index": 0,
+      "point": [
+       0.0,
+       0.005,
+       0.19
+      ],
+      "normal": null,
+      "turns": 0
+     },
+     {
+      "type": "via",
+      "body": "A",
+      "body_index": 0,
+      "point": [
+       0.009,
+       0.005,
+       0.19
+      ],
+      "normal": null,
+      "turns": 0
+     },
+     {
+      "type": "via",
+      "body": "B",
+      "body_index": 1,
+      "point": [
+       0.009,
+       0.005,
+       0.005
+      ],
+      "normal": null,
+      "turns": 0
+     },
+     {
+      "type": "via",
+      "body": "B",
+      "body_index": 1,
+      "point": [
+       0.008,
+       0.005,
+       0.005
+      ],
+      "normal": null,
+      "turns": 0
+     },
+     {
+      "type": "via",
+      "body": "A",
+      "body_index": 0,
+      "point": [
+       0.008,
+       0.005,
+       0.19
+      ],
+      "normal": null,
+      "turns": 14
+     },
+     {
+      "type": "via",
+      "body": "B",
+      "body_index": 1,
+      "point": [
+       0.008,
+       0.005,
+       0.19
+      ],
+      "normal": null,
+      "turns": 0
+     },
+     {
+      "type": "via",
+      "body": "B",
+      "body_index": 1,
+      "point": [
+       0.007,
+       0.005,
+       0.19
+      ],
+      "normal": null,
+      "turns": 0
+     },
+     {
+      "type": "end",
+      "body": "C",
+      "body_index": 2,
+      "point": [
+       0.007,
+       0.005,
+       0.005
+      ],
+      "normal": null
+     }
+    ]
+   },
+   {
+    "name": "elastic",
+    "diameter": 0.001,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "A",
+      "body_index": 0,
+      "point": [
+       0.0,
+       -0.012,
+       0.04
+      ],
+      "normal": null
+     },
+     {
+      "type": "end",
+      "body": "C",
+      "body_index": 2,
+      "point": [
+       0.0,
+       -0.012,
+       0.2
+      ],
+      "normal": null
+     }
+    ]
+   }
+  ],
+  "exact": true
+ },
+ "run_cables": [
+  {
+   "index": 0,
+   "name": "fall",
+   "diameter": 0.001,
+   "route": [
+    [
+     -0.015,
+     0.0,
+     0.0
+    ],
+    [
+     -0.015,
+     0.0,
+     -0.3
+    ],
+    [
+     -2.7554552980815444e-18,
+     0.0,
+     -0.315
+    ],
+    [
+     0.015,
+     0.0,
+     -0.3
+    ],
+    [
+     0.015,
+     0.0,
+     -1.8369701987210296e-18
+    ],
+    [
+     0.029999999999999995,
+     0.0,
+     0.015
+    ],
+    [
+     0.045,
+     0.0,
+     3.673940397442059e-18
+    ],
+    [
+     0.045,
+     0.0,
+     -0.25
+    ]
+   ],
+   "start": null,
+   "end": null,
+   "points": null,
+   "break_load": null,
+   "safety_factor": null,
+   "tension_max": null,
+   "width": 0.006
+  }
+ ]
+}

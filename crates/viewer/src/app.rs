@@ -7,7 +7,8 @@
 //! GET /api/runs                          every run under the roots
 //! GET /api/run?run=ID                    one run's scene summary and time axis; &chain=1
 //!                                        adds each body's parent (rung M.4b); &looks=1
-//!                                        each body's and cable's scene colour (rung F.4)
+//!                                        each body's and cable's scene colour (rung F.4);
+//!                                        &display=1 each tendon cord's width (rung AH.4)
 //! GET /api/frames?run=ID&start=I&count=N a chunk of frames (binary, IVF1)
 //! GET /api/mesh?run=ID&body=NAME&faces=B a body's mesh (binary, IVM1)
 //! GET /api/events?run=ID                 events.csv as JSON; &cords=1 adds each event's
@@ -29,7 +30,8 @@
 //!                                        the force laws, their ends and law
 //!                                        parameters, with &looks=1 their colours
 //!                                        (rung AD.6); &stops=1 the stops, their
-//!                                        bodies and both faces (rung AH.1)
+//!                                        bodies and both faces (rung AH.1); &display=1
+//!                                        each kind's display fields (rung AH.4)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
 //!                                        from tendon.npz (rung N.3); &joints=1 adds each
 //!                                        joint's drive and each stop's force (rung N.6);
@@ -130,9 +132,9 @@ const ALWAYS_LISTED: usize = 5;
 /// `/api/nodes`' integer parameters and their defaults, in the order its
 /// handler reads them by index (rung X.6 named the list, its ninth and
 /// tenth the screws' and joint springs'; rung Y.7 the contacts'; rung
-/// Z.6 the laws'; rung AD.6 the force laws'; rung AH.1 its last, the
-/// stops').
-const NODES_PARAMS: [(&str, Option<i64>); 12] = [
+/// Z.6 the laws'; rung AD.6 the force laws'; rung AH.1 the stops'; rung
+/// AH.4 its last, the display fields').
+const NODES_PARAMS: [(&str, Option<i64>); 13] = [
     ("bends", Some(0)),
     ("springs", Some(0)),
     ("looks", Some(0)),
@@ -145,6 +147,7 @@ const NODES_PARAMS: [(&str, Option<i64>); 12] = [
     ("laws", Some(0)),
     ("forces", Some(0)),
     ("stops", Some(0)),
+    ("display", Some(0)),
 ];
 
 /// `/api/turns`' integer parameters and their defaults, in the order its
@@ -417,6 +420,9 @@ struct Ties {
     forces: bool,
     /// `&stops=1` (rung AH.1): the stops, after `forces`.
     stops: bool,
+    /// `&display=1` (rung AH.4): each kind's display fields, after every
+    /// other field of its entries (not a field of the answer's own).
+    display: bool,
 }
 
 /// The scene's items an answer adds after its cords' own, each a last
@@ -877,10 +883,10 @@ impl App {
             "/api/status" => Ok(self.status()),
             "/api/run" => self.with_run(
                 &q,
-                &[("chain", Some(0)), ("looks", Some(0))],
+                &[("chain", Some(0)), ("looks", Some(0)), ("display", Some(0))],
                 |s, run, ints| {
                     let on = |k: usize| ints[k].as_ref().is_some_and(|v| as_count(v) > 0);
-                    s.run_summary(&run, on(0), on(1))
+                    s.run_summary(&run, on(0), (on(1), on(2)))
                 },
             ),
             "/api/frames" => self.with_run(
@@ -919,6 +925,7 @@ impl App {
                         laws: on(9),
                         forces: on(10),
                         stops: on(11),
+                        display: on(12),
                     },
                 )
             }),
@@ -1354,6 +1361,13 @@ impl App {
     /// after its `tension_max`, and no other cable has the key: for a run
     /// the trajectory's meta says it, refused (422) where the scene beside
     /// the run does not say the same; for a scene alone the scene.
+    ///
+    /// `display` (rung AH.4, 1.23.0, `&display=1`, read as `looks` is) adds
+    /// to each cable a last field, `width` (after `looks`' `color` when both
+    /// are asked): a tendon cord's display width (`tendons.cables[].width`,
+    /// rung AH.3's ruling Q6 (a), so a flat belt reads as one), or null where
+    /// the scene gives none and for a particle cable.  The bodies have no
+    /// display field yet, and gain none.
     #[expect(
         clippy::many_single_char_names,
         reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
@@ -1374,7 +1388,8 @@ impl App {
         clippy::cast_possible_truncation,
         reason = "counts and indices written into an event or a reply: far below i64::MAX"
     )]
-    fn run_summary(&self, r: &Run, chain: bool, looks: bool) -> R<Reply> {
+    fn run_summary(&self, r: &Run, chain: bool, flags: (bool, bool)) -> R<Reply> {
+        let (looks, display) = flags;
         let Some(sc) = self.scene_of(r)? else {
             return Err(Stop(Reply::detail(
                 404,
@@ -1755,6 +1770,19 @@ impl App {
                 };
                 cable.push(("color".into(), colour_json(colour)));
             }
+            if display {
+                // rung AH.4: a tendon cord's display width (by name, as its colour); a particle
+                // cable's format has none
+                let width = match (&c, &name) {
+                    (None, Json::Str(n)) => sc
+                        .tendons
+                        .as_ref()
+                        .and_then(|t| t.cables.iter().find(|tc| &tc.name == n))
+                        .and_then(|tc| tc.looks.width),
+                    _ => None,
+                };
+                cable.push(("width".into(), width.map_or(Json::Null, Json::Float)));
+            }
             cables.push(Json::Object(cable));
         }
         let t: &[f64] = v.as_ref().map_or(&[], |v| &v.t);
@@ -2089,6 +2117,19 @@ impl App {
     /// what the app draws each face's block from; `[]` for a scene with
     /// none; bounded as the springs are; without it the answer is byte for
     /// byte what it was.
+    ///
+    /// `display` (rung AH.4, 1.23.0, `&display=1`, read as `looks` is) adds
+    /// to each entry of every kind asked its display fields (rung AH.3), each
+    /// null where the scene gives none, after every other field of the
+    /// entry: a `wrap` node's `width` and `color`, a `drum` node's `length`
+    /// and `color` ([`crate::lay::nodes_json_with`]); a coupling's
+    /// `face_width`, `teeth_a`, `teeth_b`, `drawn_radius_a`, `drawn_radius_b`
+    /// and `color`; a pin's and a slot's `diameter`; a screw's `diameter`; a
+    /// contact's `color`; a force law's `size` and `scene_color`; a stop's
+    /// `depth` and `color`; each counted in its kind's cap.  The springs and
+    /// the joint springs already carry theirs (`looks`, rung F.4; rung X.6).
+    /// Without it, or with `display=0`, the answer is byte for byte what it
+    /// was.
     fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items, ties: Ties) -> R<Reply> {
         let Items { springs, twists } = items;
         let Ties {
@@ -2110,7 +2151,8 @@ impl App {
         } else {
             crate::lay::Bends::Left
         };
-        let mut j = crate::lay::nodes_json(&sc, bends);
+        let display = ties.display;
+        let mut j = crate::lay::nodes_json_with(&sc, bends, display);
         if springs && let Json::Object(o) = &mut j {
             // the springs' lay is a solver's (Solver::new): the answer's
             // time is checked before it
@@ -2151,22 +2193,23 @@ impl App {
             // checked before it
             on_time(&r.id)?;
             // bounded as the springs are (TURNS_VALUES_MAX values an answer)
-            let list = crate::lay::couplings_json(&sc, TURNS_VALUES_MAX).map_err(|e| {
-                Stop(Reply::detail(
-                    422,
-                    format!(
-                        "{}: couplings: its {} couplings take {} values to answer, more than \
+            let list =
+                crate::lay::couplings_json_with(&sc, TURNS_VALUES_MAX, display).map_err(|e| {
+                    Stop(Reply::detail(
+                        422,
+                        format!(
+                            "{}: couplings: its {} couplings take {} values to answer, more than \
                          the viewer's {} (ask without couplings)",
-                        r.id, e.couplings, e.values, e.cap
-                    ),
-                ))
-            })?;
+                            r.id, e.couplings, e.values, e.cap
+                        ),
+                    ))
+                })?;
             o.push(("couplings".into(), list));
         }
         if pins && let Json::Object(o) = &mut j {
             on_time(&r.id)?;
             // bounded as the springs are (TURNS_VALUES_MAX values an answer)
-            let fields = crate::lay::pins_json(&sc, TURNS_VALUES_MAX).map_err(|e| {
+            let fields = crate::lay::pins_json_with(&sc, TURNS_VALUES_MAX, display).map_err(|e| {
                 Stop(Reply::detail(
                     422,
                     format!(
@@ -2179,7 +2222,12 @@ impl App {
             o.extend(fields);
         }
         if let Json::Object(o) = &mut j {
-            o.extend(Self::joints_fields(r, &sc, screws, joint_springs)?);
+            o.extend(Self::joints_fields(
+                r,
+                &sc,
+                (screws, joint_springs),
+                display,
+            )?);
         }
         if let Json::Object(o) = &mut j {
             o.extend(Self::touching_fields(r, &sc, ties, looks)?);
@@ -2448,6 +2496,7 @@ impl App {
             laws,
             forces,
             stops,
+            display,
             ..
         } = ties;
         let mut out = Vec::new();
@@ -2455,7 +2504,7 @@ impl App {
             on_time(&r.id)?;
             // bounded as the springs are (TURNS_VALUES_MAX values an answer)
             out.extend(
-                crate::lay::contacts_json(sc, TURNS_VALUES_MAX).map_err(|e| {
+                crate::lay::contacts_json_with(sc, TURNS_VALUES_MAX, display).map_err(|e| {
                     Stop(Reply::detail(
                         422,
                         format!(
@@ -2489,31 +2538,35 @@ impl App {
             on_time(&r.id)?;
             // bounded as the springs are (TURNS_VALUES_MAX values an answer)
             out.extend(
-                crate::lay::forces_json(sc, TURNS_VALUES_MAX, looks).map_err(|e| {
-                    Stop(Reply::detail(
-                        422,
-                        format!(
-                            "{}: forces: its {} force laws take {} values to answer, more than \
+                crate::lay::forces_json_with(sc, TURNS_VALUES_MAX, looks, display).map_err(
+                    |e| {
+                        Stop(Reply::detail(
+                            422,
+                            format!(
+                                "{}: forces: its {} force laws take {} values to answer, more than \
                              the viewer's {} (ask without forces)",
-                            r.id, e.items, e.values, e.cap
-                        ),
-                    ))
-                })?,
+                                r.id, e.items, e.values, e.cap
+                            ),
+                        ))
+                    },
+                )?,
             );
         }
         if stops {
             on_time(&r.id)?;
             // bounded as the springs are (TURNS_VALUES_MAX values an answer)
-            out.extend(crate::lay::stops_json(sc, TURNS_VALUES_MAX).map_err(|e| {
-                Stop(Reply::detail(
-                    422,
-                    format!(
-                        "{}: stops: its {} stops take {} values to answer, more than the \
+            out.extend(
+                crate::lay::stops_json_with(sc, TURNS_VALUES_MAX, display).map_err(|e| {
+                    Stop(Reply::detail(
+                        422,
+                        format!(
+                            "{}: stops: its {} stops take {} values to answer, more than the \
                          viewer's {} (ask without stops)",
-                        r.id, e.items, e.values, e.cap
-                    ),
-                ))
-            })?);
+                            r.id, e.items, e.values, e.cap
+                        ),
+                    ))
+                })?,
+            );
         }
         Ok(out)
     }
@@ -2521,16 +2574,23 @@ impl App {
     /// `/api/nodes`' fields of rung X.6 (1.14.0): the screws, then the
     /// joint springs, each when asked and the scene has one, each bounded
     /// as the springs are ([`TURNS_VALUES_MAX`] values an answer) and refused
-    /// past it naming its parameter.
+    /// past it naming its parameter; with `display` (rung AH.4) each screw's
+    /// thread `diameter`.
     fn joints_fields(
         r: &Run,
         sc: &Scene,
-        screws: bool,
-        joint_springs: bool,
+        asked: (bool, bool),
+        display: bool,
     ) -> R<Vec<(String, Json)>> {
         type Lay = fn(&Scene, usize) -> Result<Vec<(String, Json)>, crate::lay::TooManyItems>;
+        let (screws, joint_springs) = asked;
+        let screws_lay: Lay = if display {
+            |sc, cap| crate::lay::screws_json_with(sc, cap, true)
+        } else {
+            crate::lay::screws_json
+        };
         let joints: [(bool, &str, &str, Lay); 2] = [
-            (screws, "screws", "screws", crate::lay::screws_json),
+            (screws, "screws", "screws", screws_lay),
             (
                 joint_springs,
                 "joint_springs",

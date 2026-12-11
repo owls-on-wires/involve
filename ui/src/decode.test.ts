@@ -7,6 +7,7 @@ import {
   type NodesAnswer,
   type RunSummary,
   decodeColor,
+  decodeDisplay,
   decodeSprings,
   nodesUrl,
   runColors,
@@ -155,5 +156,90 @@ describe("looks (/api/run and /api/nodes with looks=1)", () => {
     expect(nodesUrl("0/a", false, false, true)).toBe("/api/nodes?run=0%2Fa");
     expect(turnsUrl("0/a", 0, 5, true)).toBe("/api/turns?run=0%2Fa&start=0&count=5&joints=1&rates=1");
     expect(turnsUrl("0/a", 0, 5, true, true)).toBe("/api/turns?run=0%2Fa&start=0&count=5&joints=1&rates=1&springs=1");
+  });
+});
+
+// rung AH.4 (1.23.0): `display=1`'s fields, decoded into each kind's info from the server's own
+// answers (fixtures/display.json, held to the server by crates/viewer/tests/display.rs'
+// the_apps_fixture_is_the_servers_answer)
+describe("display fields (display=1, rung AH.4)", () => {
+  const doc = JSON.parse(readFileSync(new URL("display.json", here), "utf8")) as Record<string, unknown>;
+  const list = (key: string, name: string): unknown[] => {
+    const v = (doc[key] as Record<string, unknown> | undefined)?.[name];
+    return Array.isArray(v) ? (v as unknown[]) : [];
+  };
+  const first = (key: string, name: string): unknown => list(key, name)[0];
+
+  it("decodes each kind's fields from the server's answer", () => {
+    expect(decodeDisplay("coupling", first("coupling", "couplings"))).toEqual({
+      face_width: 0.005,
+      teeth_a: 20,
+      teeth_b: 40,
+      radius_a: 0.01,
+      radius_b: null,
+      color: "#00ff00",
+    });
+    // the radii that derive a ratio are the ones drawn
+    const second = list("coupling", "couplings")[1];
+    expect(decodeDisplay("coupling", second)).toEqual({ face_width: 0.006, teeth_a: null, teeth_b: null, radius_a: 0.01, radius_b: 0.025, color: null });
+    expect(decodeDisplay("contact", first("contact_stop", "contacts"))).toEqual({ color: "#ff8800" });
+    expect(decodeDisplay("stop", first("contact_stop", "stops"))).toEqual({ depth: 0.003, color: "#0088ff" });
+    // a force law's scene colour is scene_color; its color is looks=1's palette colour
+    const force = first("force", "forces") as Record<string, unknown>;
+    expect(force.color).not.toBe("#ff0000");
+    expect(decodeDisplay("force", force)).toEqual({ size: 0.012, color: "#ff0000" });
+    expect(decodeDisplay("pin", first("pin", "pins"))).toEqual({ diameter: 0.003 });
+    expect(decodeDisplay("screw", first("screw", "screws"))).toEqual({ diameter: 0.01 });
+    const nodes = (key: string) => (list(key, "cables") as { nodes: Record<string, unknown>[] }[]).flatMap((c) => c.nodes);
+    const wrap = nodes("wrap").filter((n) => n.type === "wrap");
+    expect(wrap.map((n) => decodeDisplay("wrap", n))).toContainEqual({ width: 0.004, color: "#123456" });
+    // a wrap the scene gave none: null each, so the rule draws it
+    expect(wrap.map((n) => decodeDisplay("wrap", n))).toContainEqual({ width: null, color: null });
+    const drum = nodes("drum").find((n) => n.type === "drum");
+    expect(decodeDisplay("drum", drum)).toEqual({ length: 0.02, color: "#abcdef" });
+    const cables = doc.run_cables as unknown[];
+    expect(decodeDisplay("cable", cables[0])).toEqual({ width: 0.006 });
+  });
+
+  it("drops a malformed field to null, never a half-read value", () => {
+    const bad = {
+      face_width: -0.005,
+      teeth_a: 20.5,
+      teeth_b: "40",
+      drawn_radius_a: Number.NaN,
+      drawn_radius_b: Infinity,
+      color: "red",
+    };
+    expect(decodeDisplay("coupling", bad)).toEqual({ face_width: null, teeth_a: null, teeth_b: null, radius_a: null, radius_b: null, color: null });
+    expect(decodeDisplay("stop", { depth: 0, color: "#12345" })).toEqual({ depth: null, color: null });
+    expect(decodeDisplay("pin", { diameter: null })).toEqual({ diameter: null });
+    expect(decodeDisplay("force", { size: [1], scene_color: "#1234567" })).toEqual({ size: null, color: null });
+    // the good beside the bad: each field on its own
+    expect(decodeDisplay("wrap", { width: 0.002, color: "#zzzzzz" })).toEqual({ width: 0.002, color: null });
+    // not an object at all, or an answer without display=1: every field null
+    for (const e of [null, undefined, 3, "x", []]) {
+      expect(decodeDisplay("drum", e)).toEqual({ length: null, color: null });
+    }
+    expect(decodeDisplay("coupling", {})).toEqual({
+      face_width: null,
+      teeth_a: null,
+      teeth_b: null,
+      radius_a: null,
+      radius_b: null,
+      color: null,
+    });
+  });
+
+  it("ignores a newer release's unknown field", () => {
+    const entry = { ...(first("contact_stop", "stops") as Record<string, unknown>), bevel: 0.001, pattern: "hatched" };
+    const got = decodeDisplay("stop", entry);
+    expect(got).toEqual({ depth: 0.003, color: "#0088ff" });
+    expect(Object.keys(got)).toEqual(["depth", "color"]);
+  });
+
+  it("asks /api/run for the cords' widths only when told to", () => {
+    expect(runUrl("0/a")).toBe("/api/run?run=0%2Fa&chain=1");
+    expect(runUrl("0/a", true, true)).toBe("/api/run?run=0%2Fa&chain=1&looks=1&display=1");
+    expect(runUrl("0/a", false, true)).toBe("/api/run?run=0%2Fa&chain=1&display=1");
   });
 });

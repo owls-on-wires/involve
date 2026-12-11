@@ -209,6 +209,19 @@ pub enum Bends {
     Radii,
 }
 
+/// A display length as `display=1` answers it (rung AH.4, 1.23.0): the
+/// scene's number (rung AH.3's `DISPLAY_LENGTH`, already bounded by its
+/// reader), or null where it gives none.
+fn display_num(v: Option<f64>) -> Json {
+    v.map_or(Json::Null, Json::Float)
+}
+
+/// A display colour as `display=1` answers it (rung AH.4): the scene's
+/// `#rrggbb` (already checked by its reader), or null.
+fn display_colour(v: Option<&str>) -> Json {
+    v.map_or(Json::Null, |c| Json::Str(c.to_string()))
+}
+
 /// A cord's row of a per-node lay value ([`Laid::psi`], [`Laid::runner_z`]).
 type Row<'a> = Option<&'a [Option<f64>]>;
 
@@ -225,8 +238,10 @@ fn cable_nodes(
     c: &involve_scene::tendons::TendonCable,
     lay: (Row<'_>, Row<'_>),
     bends: Bends,
-    bears: bool,
+    flags: (bool, bool),
 ) -> Json {
+    // `bears`: the scene names a `bears_on` anywhere; `display`: `display=1` (rung AH.4)
+    let (bears, display) = flags;
     let (psi, runner_z) = lay;
     let body_index = |name: &str| {
         sc.bodies
@@ -289,6 +304,11 @@ fn cable_nodes(
                 if n.teeth {
                     o.push(("teeth".into(), Json::Bool(true)));
                 }
+                // rung AH.4 (1.23.0): `display=1` adds the sheave's width and colour, last
+                if display {
+                    o.push(("width".into(), display_num(n.looks.width)));
+                    o.push(("color".into(), display_colour(n.looks.color.as_deref())));
+                }
             }
             NodeKind::Drum {
                 axis,
@@ -309,6 +329,11 @@ fn cable_nodes(
                 o.push(("wound".into(), Json::Float(*wound)));
                 let p = psi.and_then(|r| r.get(k).copied().flatten());
                 o.push(("psi".into(), p.map_or(Json::Null, Json::Float)));
+                // rung AH.4 (1.23.0): `display=1` adds the barrel's length and colour, last
+                if display {
+                    o.push(("length".into(), display_num(n.looks.length)));
+                    o.push(("color".into(), display_colour(n.looks.color.as_deref())));
+                }
             }
         }
         out.push(Json::Object(o));
@@ -417,6 +442,16 @@ pub fn has_bears_on(sc: &Scene) -> bool {
 /// runner with its guide and laid place (rung K.7).
 #[must_use]
 pub fn nodes_json(sc: &Scene, bends: Bends) -> Json {
+    nodes_json_with(sc, bends, false)
+}
+
+/// [`nodes_json`], with `display` (rung AH.4, 1.23.0, `/api/nodes?display=1`)
+/// each `wrap` node's `width` and `color` and each `drum` node's `length`
+/// and `color` (rung AH.3's display fields), null where the scene gives
+/// none, after the node's other fields; without it the answer is
+/// [`nodes_json`]'s, byte for byte.
+#[must_use]
+pub fn nodes_json_with(sc: &Scene, bends: Bends, display: bool) -> Json {
     let lay = laid(sc);
     let bears = has_bears_on(sc);
     let cables = sc.tendons.as_ref().map_or(Vec::new(), |td| {
@@ -434,7 +469,7 @@ pub fn nodes_json(sc: &Scene, bends: Bends) -> Json {
                             .map(Vec::as_slice),
                     ),
                     bends,
-                    bears,
+                    (bears, display),
                 )
             })
             .collect()
@@ -837,6 +872,24 @@ fn pitch_json(own: &Frame, other: &Frame, first: bool) -> Json {
 /// scene file's size is not bounded, so the answer is.  Counted before the
 /// model is built, which a refused answer never pays.
 pub fn couplings_json(sc: &Scene, cap: usize) -> Result<Json, TooManyCouplings> {
+    couplings_json_with(sc, cap, false)
+}
+
+/// [`couplings_json`], with `display` (rung AH.4, 1.23.0,
+/// `/api/nodes?couplings=1&display=1`) each coupling's display fields after
+/// its others: `face_width`, `teeth_a`, `teeth_b`, `drawn_radius_a`,
+/// `drawn_radius_b` (each side's pitch radius as the scene gives it,
+/// deriving the ratio or drawn beside a typed one, ruling Q2 (a)) and
+/// `color`, each null where the scene gives none, counted in the same cap.
+///
+/// # Errors
+///
+/// As [`couplings_json`]'s, the display fields counted.
+pub fn couplings_json_with(
+    sc: &Scene,
+    cap: usize,
+    display: bool,
+) -> Result<Json, TooManyCouplings> {
     use involve_scene::tendons::CouplingRatio;
     let Some(td) = sc.tendons.as_ref().filter(|t| !t.couplings.is_empty()) else {
         return Ok(Json::Array(Vec::new()));
@@ -870,7 +923,7 @@ pub fn couplings_json(sc: &Scene, cap: usize) -> Result<Json, TooManyCouplings> 
                 (Some(o), Some(t)) => pitch_json(o, t, first),
                 _ => Json::Null,
             };
-            vec![
+            let mut o: Vec<(String, Json)> = vec![
                 ("name".into(), Json::Str(c.name.clone())),
                 ("body_a".into(), Json::Str(c.body_a.clone())),
                 ("body_a_index".into(), body_index(&c.body_a)),
@@ -885,7 +938,26 @@ pub fn couplings_json(sc: &Scene, cap: usize) -> Result<Json, TooManyCouplings> 
                 ("pitch_radius_b".into(), num(rb)),
                 ("pitch_a".into(), pitch(fa.as_ref(), fb.as_ref(), true)),
                 ("pitch_b".into(), pitch(fb.as_ref(), fa.as_ref(), false)),
-            ]
+            ];
+            if display {
+                let l = &c.looks;
+                let teeth = |t: Option<i64>| t.map_or(Json::Null, Json::Int);
+                o.extend([
+                    ("face_width".into(), display_num(l.face_width)),
+                    ("teeth_a".into(), teeth(l.teeth_a)),
+                    ("teeth_b".into(), teeth(l.teeth_b)),
+                    (
+                        "drawn_radius_a".into(),
+                        display_num(ra.or(l.pitch_radius_a)),
+                    ),
+                    (
+                        "drawn_radius_b".into(),
+                        display_num(rb.or(l.pitch_radius_b)),
+                    ),
+                    ("color".into(), display_colour(l.color.as_deref())),
+                ]);
+            }
+            o
         })
         .collect();
     let held: usize = out
@@ -963,6 +1035,22 @@ fn unit3(v: [f64; 3]) -> [f64; 3] {
 /// answer as built): the format bounds the count (`PINS`), a scene file's
 /// size is not, and the answer is bounded as every other of this endpoint.
 pub fn pins_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyPins> {
+    pins_json_with(sc, cap, false)
+}
+
+/// [`pins_json`], with `display` (rung AH.4, 1.23.0,
+/// `/api/nodes?pins=1&display=1`) each pin's and slot's `diameter` (its
+/// pin's, rung AH.3), null where the scene gives none, after its other
+/// fields, counted in the same cap.
+///
+/// # Errors
+///
+/// As [`pins_json`]'s, the display fields counted.
+pub fn pins_json_with(
+    sc: &Scene,
+    cap: usize,
+    display: bool,
+) -> Result<Vec<(String, Json)>, TooManyPins> {
     let Some(td) = sc.tendons.as_ref() else {
         return Ok(Vec::new());
     };
@@ -995,6 +1083,9 @@ pub fn pins_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyP
             o.extend(b);
             o.push(("point_b".into(), vec3(p.point_b)));
             o.push(("axis".into(), vec3(unit3(p.axis))));
+            if display {
+                o.push(("diameter".into(), display_num(p.looks.diameter)));
+            }
             Json::Object(o)
         })
         .collect();
@@ -1010,6 +1101,9 @@ pub fn pins_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyP
             o.push(("line_point".into(), vec3(s.line_point)));
             o.push(("line_dir".into(), vec3(unit3(s.line_dir))));
             o.push(("axis".into(), vec3(unit3(s.axis))));
+            if display {
+                o.push(("diameter".into(), display_num(s.looks.diameter)));
+            }
             Json::Object(o)
         })
         .collect();
@@ -1103,21 +1197,36 @@ fn within(key: &str, items: Vec<Json>, cap: usize) -> Result<Vec<(String, Json)>
 /// answer as built): a scene file's size is not bounded, so the answer is,
 /// as every other of this endpoint.
 pub fn screws_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyItems> {
+    screws_json_with(sc, cap, false)
+}
+
+/// [`screws_json`], with `display` (rung AH.4, 1.23.0,
+/// `/api/nodes?screws=1&display=1`) each screw's thread `diameter` (its
+/// `tendons.joints[]` entry's, rung AH.3's ruling Q7 (a)), null where the
+/// scene gives none, after its other fields, counted in the same cap.
+///
+/// # Errors
+///
+/// As [`screws_json`]'s, the display fields counted.
+pub fn screws_json_with(
+    sc: &Scene,
+    cap: usize,
+    display: bool,
+) -> Result<Vec<(String, Json)>, TooManyItems> {
     let num = |v: Option<f64>| v.map_or(Json::Null, Json::Float);
-    let radius = |name: &str| {
+    let entry = |name: &str| {
         sc.tendons
             .as_ref()
             .and_then(|t| t.joints.iter().find(|j| j.body == name))
-            .map(|j| j.radius)
-            .filter(|r| *r > 0.0)
     };
+    let radius = |name: &str| entry(name).map(|j| j.radius).filter(|r| *r > 0.0);
     let items = sc
         .bodies
         .iter()
         .enumerate()
         .filter(|(_, b)| b.kind == involve_scene::Kind::Screw)
         .map(|(i, b)| {
-            Json::Object(vec![
+            let mut o: Vec<(String, Json)> = vec![
                 ("name".into(), Json::Str(b.name.clone())),
                 ("index".into(), Json::Int(i64::try_from(i).unwrap_or(-1))),
                 ("axis".into(), vec3(own_axis(b))),
@@ -1128,7 +1237,14 @@ pub fn screws_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooMan
                     b.hand.map_or(Json::Null, |h| Json::Str(h.name().into())),
                 ),
                 ("radius".into(), num(radius(&b.name))),
-            ])
+            ];
+            if display {
+                o.push((
+                    "diameter".into(),
+                    display_num(entry(&b.name).and_then(|j| j.looks.diameter)),
+                ));
+            }
+            Json::Object(o)
         })
         .collect();
     within("screws", items, cap)
@@ -1423,6 +1539,22 @@ fn shape_fields(g: &involve_scene::guides::Guide) -> (&'static str, Vec<(&'stati
 /// file's size is not bounded, so the answer is, as every other of this
 /// endpoint.
 pub fn contacts_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyItems> {
+    contacts_json_with(sc, cap, false)
+}
+
+/// [`contacts_json`], with `display` (rung AH.4, 1.23.0,
+/// `/api/nodes?contacts=1&display=1`) each contact's mark's `color` (rung
+/// AH.3; its size stays its force's), null where the scene gives none,
+/// after its other fields, counted in the same cap.
+///
+/// # Errors
+///
+/// As [`contacts_json`]'s, the display fields counted.
+pub fn contacts_json_with(
+    sc: &Scene,
+    cap: usize,
+    display: bool,
+) -> Result<Vec<(String, Json)>, TooManyItems> {
     let body_index = |name: &str| {
         sc.bodies
             .iter()
@@ -1447,7 +1579,7 @@ pub fn contacts_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooM
         .contacts
         .iter()
         .map(|c| {
-            Json::Object(vec![
+            let mut o: Vec<(String, Json)> = vec![
                 ("name".into(), Json::Str(c.name.clone())),
                 ("body_a".into(), Json::Str(c.body_a.clone())),
                 ("body_a_index".into(), body_index(&c.body_a)),
@@ -1457,7 +1589,11 @@ pub fn contacts_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooM
                 ("guide_b".into(), guide(&c.body_b, &c.guide_b)),
                 ("mu".into(), Json::Float(sc.contact_mu(c))),
                 ("mu_given".into(), Json::Bool(c.mu.is_some())),
-            ])
+            ];
+            if display {
+                o.push(("color".into(), display_colour(c.looks.color.as_deref())));
+            }
+            Json::Object(o)
         })
         .collect();
     let held: usize = items.iter().map(values).sum();
@@ -1731,6 +1867,26 @@ pub fn forces_json(
     cap: usize,
     looks: bool,
 ) -> Result<Vec<(String, Json)>, TooManyItems> {
+    forces_json_with(sc, cap, looks, false)
+}
+
+/// [`forces_json`], with `display` (rung AH.4, 1.23.0,
+/// `/api/nodes?forces=1&display=1`) each force law's glyph's `size` and
+/// the scene's own colour as `scene_color` (rung AH.3), each null where the
+/// scene gives none, after its other fields (after `looks`' `color` when
+/// both are asked), counted in the same cap.  Named apart from `color`,
+/// which `looks=1` already gives a force law: its kind's palette colour
+/// ([`FORCE_COLOURS`]), which stays.
+///
+/// # Errors
+///
+/// As [`forces_json`]'s, the display fields counted.
+pub fn forces_json_with(
+    sc: &Scene,
+    cap: usize,
+    looks: bool,
+    display: bool,
+) -> Result<Vec<(String, Json)>, TooManyItems> {
     use involve_scene::tendons::{ForceLaw, MagnetLaw};
     let list = sc.tendons.as_ref().map_or(&[][..], |t| t.forces.as_slice());
     let body_index = |name: &str| {
@@ -1795,6 +1951,13 @@ pub fn forces_json(
             if looks {
                 o.push(("color".into(), colour(f.law.kind())));
             }
+            if display {
+                o.push(("size".into(), display_num(f.looks.size)));
+                o.push((
+                    "scene_color".into(),
+                    display_colour(f.looks.color.as_deref()),
+                ));
+            }
             o
         })
         .collect();
@@ -1849,6 +2012,22 @@ pub fn forces_json(
 /// file's size is not bounded, so the answer is, as every other of this
 /// endpoint.
 pub fn stops_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyItems> {
+    stops_json_with(sc, cap, false)
+}
+
+/// [`stops_json`], with `display` (rung AH.4, 1.23.0,
+/// `/api/nodes?stops=1&display=1`) each stop's drawn block's `depth` behind
+/// its face and its `color` (rung AH.3), each null where the scene gives
+/// none, after its other fields, counted in the same cap.
+///
+/// # Errors
+///
+/// As [`stops_json`]'s, the display fields counted.
+pub fn stops_json_with(
+    sc: &Scene,
+    cap: usize,
+    display: bool,
+) -> Result<Vec<(String, Json)>, TooManyItems> {
     let body_index = |name: &str| {
         sc.bodies
             .iter()
@@ -1870,7 +2049,7 @@ pub fn stops_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooMany
         .stops
         .iter()
         .map(|s| {
-            Json::Object(vec![
+            let mut o: Vec<(String, Json)> = vec![
                 (
                     "name".into(),
                     Json::Str(format!(
@@ -1884,7 +2063,12 @@ pub fn stops_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooMany
                 ("body_b".into(), Json::Str(s.body_b.clone())),
                 ("body_b_index".into(), body_index(&s.body_b)),
                 ("face_b".into(), face(&s.body_b, &s.face_b)),
-            ])
+            ];
+            if display {
+                o.push(("depth".into(), display_num(s.looks.depth)));
+                o.push(("color".into(), display_colour(s.looks.color.as_deref())));
+            }
+            Json::Object(o)
         })
         .collect();
     let held: usize = items.iter().map(values).sum();

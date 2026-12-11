@@ -54,6 +54,10 @@
 //! (1.23.0) `stops` reaches it through raw queries too, over the packed
 //! runs and scenes alone with a stop already in the shared root
 //! (`/api/nodes?stops=1`: each stop's bodies and both faces as data).
+//! Since rung AH.4 (1.23.0) `display` reaches it through raw queries too
+//! (`/api/run?display=1`: each cable's `width`; `/api/nodes?...&display=1`:
+//! each kind's display fields, counted in its cap), over the runs and scenes
+//! alone already in the shared root.
 #![no_main]
 
 use std::fmt::Write;
