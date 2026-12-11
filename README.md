@@ -589,7 +589,7 @@ classes:
 |---|---|
 | `cord_clearance` | each straight span against every part's mesh: REFUSE when the cord touches or enters a part (its centre line nearer than its radius), WARN within its radius + 0.1 mm |
 | `bend_radius` | the radius each wrap, drum and via (where the scene gives its `edge` or `rim`) bends the cord round, against the cable's `min_bend_radius` (REFUSE below it) or 2 x its diameter when it declares none (WARN) |
-| `wrap_angle` | a wrap's arc: REFUSE when the cord is off it, WARN under 5 deg or within 5 deg of a turn |
+| `wrap_angle` | a wrap's arc: REFUSE when the cord is off it, WARN under 5 deg or within 5 deg of a turn; since 1.22.0 WARN when the arc exceeds the turn the wrap's neighbours imply by more than 1 deg (`design.wrap_side_margin`): the axis's sign sends the cord round the far side, crossing itself, and the fix is the sign |
 | `via_angle` | a via's bend: REFUSE folded back (within 1 deg of 180, or reached from behind its `normal`), WARN within 5 deg of 180 or under 5 deg |
 | `capstan` | mu x theta over ln 10^4 at a via or wrap (WARN) |
 | `drum_capacity` | a drum paid out past its anchor, its winding off its grooved length, two windings over each other (REFUSE) |
