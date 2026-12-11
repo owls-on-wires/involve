@@ -23,6 +23,12 @@
 //!   drives are;
 //! - [`screws`]: `screw` (rung X.5, 1.14.0), each screw's thread
 //!   self-locking: a WARN where no drive turns it, a note where one does;
+//! - [`displays`]: the display fields a solver field contradicts (rung
+//!   AH.4, 1.23.0), each a WARN in its element's class: a coupling's teeth
+//!   against its ratio, its teeth against its pitch radii (one module), the
+//!   pitch radii drawn beside a ratio against it, a screw's thread
+//!   `diameter` at or under twice its radius, a loop pin's `diameter`
+//!   against the joint pin it is;
 //! - [`loops`]: `pin` and `singular` (rung W.5, 1.13.0), each closed loop
 //!   closed at every pose of the stroke: a pin the drives leave open, a
 //!   loop at a dead point as its drives move it;
@@ -71,6 +77,7 @@ pub mod bodies;
 pub mod clearance;
 pub mod contacts;
 pub mod couplings;
+pub mod displays;
 pub mod fnmatch;
 pub mod forces;
 pub mod free;
@@ -573,6 +580,9 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
     // a screw's self-locking (rung X.5, 1.14.0) is its thread's numbers alone, judged as the
     // coupling's is: a WARN where no drive turns it, a note where one does
     screws::check(scene, &mut found, &mut notes);
+    // the display fields a solver field contradicts (rung AH.4, 1.23.0) are the scene's alone
+    // too: a coupling's teeth and drawn radii, a screw's and a pin's diameter
+    displays::check(scene, &mut found);
     // a free body nothing holds (rung AC.7, 1.19.0) is the scene's alone too: judged whether or
     // not the stroke can be posed
     free::check(scene, &mut found);

@@ -138,3 +138,24 @@ x one 10 um step either side of 0.2 tan(m / 4), where the arc's excess
 over the turn the neighbours imply, 4 atan(x / 0.2), meets the margin m
 (`design.wrap_side_margin`). `crates/design/src/routes.rs`'s
 `the_fixtures_pair_straddles_the_margin` holds the two x against it.
+
+The display fields a solver field contradicts (rung AH.4, 1.23.0) are
+judged in the class of their element (`coupling`, `screw`, `pin`), and
+their five pairs are made by `display/make.py` (`python3 -I
+tests/design/display/make.py`), which writes the scenes and puts their
+entries into this folder's `fixtures.json` (its `display/` entries
+replaced, the rest kept). Each is a ladder scene with display fields
+added, warned at twice `DISPLAY_FIT` (`crates/design/src/displays.rs`,
+0.005) past its rule and clean at half of it: `display/teeth_off` and
+`display/teeth_fit` (`coupling_backlash`'s 20 and 40 teeth beside a typed
+ratio over `teeth_a / teeth_b`), `display/module_off` and
+`display/module_fit` (`coupling_arm`'s gear given a pitch radius whose
+module `2 r / z` is over its pinion's, its centre moved to keep the
+mesh), `display/radii_off` and `display/radii_fit` (pitch radii drawn
+beside `coupling_backlash`'s typed ratio), `display/screw_inside` and
+`display/screw_outside` (`screw_lift`'s thread `diameter` 10 um under and
+over twice its mean radius) and `display/pin_off` and `display/pin_fit`
+(a loop pin on its rod's own hinge, three parts on one pin, its
+`diameter` against the rod's joint `pin`). `displays.rs`'s
+`each_display_pair_straddles_its_threshold` re-derives each pair from the
+constant.

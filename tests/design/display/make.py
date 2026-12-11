@@ -1,0 +1,194 @@
+"""Make the display fields' fixture pairs under tests/design/display/ (rung
+AH.4, 1.23.0).
+
+Run ONCE, by hand, from the repository's root (the standard library only):
+
+    python3 -I tests/design/display/make.py
+
+It writes ten scenes, a pair for each WARN of `crates/design/src/displays.rs`
+(the display fields a solver field contradicts), and puts their five pairs
+into `tests/design/fixtures.json` (its `display/` entries replaced, every
+other entry kept as it is), which `crates/involve/tests/design.rs` reads.
+No test runs this script or any Python; the files are committed, and
+`crates/design/src/displays.rs`'s `each_display_pair_straddles_its_threshold`
+re-derives each pair's numbers from `DISPLAY_FIT`.
+
+Each pair is a ladder scene (`tests/ladders/`) with the display fields
+added, the warned one past the threshold and the clean one a step on the
+safe side of it: twice `DISPLAY_FIT` and half of it for the relative rules,
+10 um either side of twice the thread's radius for the screw.
+"""
+
+import copy
+import json
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+LIST = os.path.join(HERE, "..", "fixtures.json")
+
+# crates/design/src/displays.rs: DISPLAY_FIT
+DISPLAY_FIT = 0.005
+OVER = 1.0 + 2.0 * DISPLAY_FIT
+UNDER = 1.0 + DISPLAY_FIT / 2.0
+# the screw's step either side of 2 r (the design fixtures' 10 um)
+STEP = 1e-5
+
+
+def ladder(case):
+    with open(os.path.join(ROOT, "tests", "ladders", case, "scene.json")) as f:
+        return json.load(f)
+
+
+FIXTURES = []
+
+
+def write(rel, sc, cls, want, why):
+    d = os.path.join(HERE, rel)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "scene.json"), "w") as f:
+        json.dump(sc, f, indent=1)
+        f.write("\n")
+    FIXTURES.append({"scene": "display/" + rel + "/scene.json", "class": cls,
+                     "want": want, "why": why})
+
+
+def teeth():
+    """coupling_backlash's mesh (ratio 0.5 typed) with 20 and 40 teeth: the
+    teeth make 20 / 40 = 0.5, the ratio typed twice the fit and half of it
+    over that."""
+    for rel, f, want, why in [
+        ("teeth_off", OVER, "WARN", "a ratio twice DISPLAY_FIT over teeth_a / teeth_b"),
+        ("teeth_fit", UNDER, "none", "a ratio half DISPLAY_FIT over teeth_a / teeth_b"),
+    ]:
+        sc = ladder("coupling_backlash")
+        c = sc["tendons"]["couplings"][0]
+        c["ratio"] = 0.5 * f
+        c["teeth_a"] = 20
+        c["teeth_b"] = 40
+        write(rel, sc, "coupling", want, why)
+
+
+def module():
+    """coupling_arm's mesh (pitch radii 10 and 20 mm derive its ratio) with
+    20 and 40 teeth: one module at 20 mm; Gear's radius and place moved
+    so its module is twice the fit and half of it over Pinion's (the centre
+    distance r_a + r_b kept, as the model holds it)."""
+    for rel, f, want, why in [
+        ("module_off", OVER, "WARN", "body_b's module (2 r / z) twice DISPLAY_FIT over body_a's"),
+        ("module_fit", UNDER, "none", "body_b's module half DISPLAY_FIT over body_a's"),
+    ]:
+        sc = ladder("coupling_arm")
+        c = sc["tendons"]["couplings"][0]
+        rb = 0.02 * f
+        c["pitch_radius_b"] = rb
+        c["teeth_a"] = 20
+        c["teeth_b"] = 40
+        for b in sc["bodies"]:
+            if b["name"] == "Gear":
+                b["position"][0] = 0.05 + 0.01 + rb
+        write(rel, sc, "coupling", want, why)
+
+
+def radii():
+    """coupling_backlash's mesh (ratio 0.5 typed) with pitch radii drawn
+    beside it, r_a 10 mm and r_b the radius whose r_a / r_b is the ratio
+    twice the fit and half of it over."""
+    for rel, f, want, why in [
+        ("radii_off", OVER, "WARN", "r_a / r_b drawn beside the ratio, twice DISPLAY_FIT over it"),
+        ("radii_fit", UNDER, "none", "r_a / r_b drawn beside the ratio, half DISPLAY_FIT over it"),
+    ]:
+        sc = ladder("coupling_backlash")
+        c = sc["tendons"]["couplings"][0]
+        c["pitch_radius_a"] = 0.01
+        c["pitch_radius_b"] = 0.01 / (0.5 * f)
+        write(rel, sc, "coupling", want, why)
+
+
+def screw():
+    """screw_lift's nut (its thread's mean radius 4 mm) with a thread
+    diameter 10 um under and over twice it."""
+    for rel, d, want, why in [
+        ("screw_inside", -STEP, "WARN", "a thread diameter 10 um under twice its mean radius"),
+        ("screw_outside", STEP, "none", "a thread diameter 10 um over twice its mean radius"),
+    ]:
+        sc = ladder("screw_lift")
+        j = sc["tendons"]["joints"][0]
+        j["diameter"] = 2.0 * j["radius"] + d
+        write(rel, sc, "screw", want, why)
+
+
+def inertia(m, r):
+    i = m * r * r / 3.0
+    return [[i, 0, 0], [0, i, 0], [0, 0, i]]
+
+
+def pin():
+    """Three parts on one pin, no drive: a crank on the frame at O, a rod
+    hinged on the crank at its tip P (its joint pin of 2 mm radius), and a
+    rocker on the frame at Q whose tip is pinned to the rod at P (a loop pin
+    on the rod's own hinge axis: the crank and the rocker make a triangle
+    with the frame, and the rod turns about P).  The loop pin's diameter
+    twice the fit and half of it over twice the joint pin's radius."""
+    o, p, q = [0.0, 0.0, 0.1], [0.0, 0.0, 0.14], [0.03, 0.0, 0.1]
+    axis = [0, -1, 0]
+    base = {
+        "involve_scene": 3,
+        "bodies": [
+            {"name": "Frame", "kind": "fixed"},
+            {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
+            {"name": "Crank", "kind": "hinge", "position": o, "axis": axis,
+             "mass": 0.01, "com": [0, 0, 0.02], "inertia": inertia(0.01, 0.02)},
+            {"name": "Rod", "kind": "hinge", "parent": "Crank", "position": p,
+             "axis": axis, "mass": 0.01, "com": [0.02, 0, 0],
+             "inertia": inertia(0.01, 0.02)},
+            {"name": "Rocker", "kind": "hinge", "position": q, "axis": axis,
+             "mass": 0.01, "com": [-0.015, 0, 0.02],
+             "inertia": inertia(0.01, 0.025)},
+        ],
+        "scenario": {"gravity": [0, 0, 0], "duration": 0.1, "output_rate": 100},
+        "solver": {"mode": "tendon"},
+        "tendons": {
+            "cables": [
+                {"name": "tie", "EA": 2000, "diameter": 0.001, "damping": 0.002,
+                 "slack": 0.05,
+                 "nodes": [
+                     {"type": "end", "body": "Frame", "point": [0, 0, 0.1]},
+                     {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]},
+                 ]}
+            ],
+            "joints": [{"body": "Rod", "pin": {"radius": 0.002}}],
+            "pins": [
+                {"name": "knuckle", "body_a": "Rod", "point_a": [0, 0, 0],
+                 "body_b": "Rocker",
+                 "point_b": [p[0] - q[0], p[1] - q[1], p[2] - q[2]],
+                 "axis": axis}
+            ],
+            "settings": {"step": 0.0005},
+        },
+    }
+    for rel, f, want, why in [
+        ("pin_off", OVER, "WARN", "a loop pin's diameter twice DISPLAY_FIT over twice its joint pin's radius"),
+        ("pin_fit", UNDER, "none", "a loop pin's diameter half DISPLAY_FIT over twice its joint pin's radius"),
+    ]:
+        sc = copy.deepcopy(base)
+        sc["tendons"]["pins"][0]["diameter"] = 2.0 * 0.002 * f
+        write(rel, sc, "pin", want, why)
+
+
+def main():
+    teeth()
+    module()
+    radii()
+    screw()
+    pin()
+    with open(LIST) as f:
+        listed = json.load(f)
+    listed = [e for e in listed if not e["scene"].startswith("display/")]
+    with open(LIST, "w") as f:
+        json.dump(listed + FIXTURES, f, indent=1)
+        f.write("\n")
+
+
+if __name__ == "__main__":
+    main()

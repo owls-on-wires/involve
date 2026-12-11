@@ -1,0 +1,166 @@
+{
+ "involve_scene": 3,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "position": [
+    0,
+    0.5,
+    0
+   ]
+  },
+  {
+   "name": "Driver",
+   "kind": "driven",
+   "position": [
+    0,
+    -0.03,
+    0.1
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.01,
+   "inertia": [
+    [
+     5e-07,
+     0,
+     0
+    ],
+    [
+     0,
+     3e-07,
+     0
+    ],
+    [
+     0,
+     0,
+     3e-07
+    ]
+   ]
+  },
+  {
+   "name": "Driven",
+   "kind": "hinge",
+   "position": [
+    0,
+    0,
+    0.1
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "mass": 0.02,
+   "inertia": [
+    [
+     8e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     4e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     4e-06
+    ]
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Driver",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     2.2,
+     0.4
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 2.4,
+  "output_rate": 1000
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "tie",
+    "EA": 2000,
+    "diameter": 0.001,
+    "damping": 0.002,
+    "slack": 0.05,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0,
+       0,
+       0.1
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "point": [
+       0,
+       0,
+       0.1
+      ]
+     }
+    ]
+   }
+  ],
+  "joints": [
+   {
+    "body": "Driven",
+    "drag": 0.002
+   }
+  ],
+  "couplings": [
+   {
+    "name": "mesh",
+    "body_a": "Driver",
+    "body_b": "Driven",
+    "ratio": 0.5,
+    "efficiency": 1,
+    "backlash": 0.05,
+    "pitch_radius_a": 0.01,
+    "pitch_radius_b": 0.019801980198019802
+   }
+  ],
+  "settings": {
+   "step": 0.0005
+  }
+ }
+}

@@ -2068,8 +2068,9 @@ run (exit 1) naming it, as a spring's ends passing through each other
 do.
 
 The scene crate's writer (`Scene::to_json`) writes a scene with a force
-law as the format's newest version (`scene-format.md`); a scene with none
-is written as it always was. `tendon.npz` has each force law's
+law as the version that reads one, `FORCE_SCENE_VERSION`, or the display
+fields' version where it gives one of them (`scene-format.md`); a scene
+with none is written as it always was. `tendon.npz` has each force law's
 `force_law_force` (N, P above) and `force_law_length` (m, L: a magnet's
 gap) at every frame, named by `meta.forces` (each its `name` and its
 `kind`) in the scene's order; a run with none writes neither, nor the
@@ -3206,14 +3207,33 @@ The classes, each with its rule:
   driven back from b the mesh passes `2 - 1 / efficiency` of the power,
   which is not positive there, so it locks in the drive's own direction.
   Regions `coupling NAME: rack axis` and `coupling NAME: self-locking`.
-- `pin` (REFUSE): a pin's two points, or a slot's point and its line,
+  Since 1.23.0 a coupling's display fields (drawn, read by no solver) are
+  judged against its solver fields, each where both are given, each a
+  WARN in its own region, by one relative fit, `DISPLAY_FIT` (0.005)
+  (`crates/design/src/displays.rs`): its `teeth_a` and `teeth_b` beside a
+  typed `ratio` whose size is not `teeth_a / teeth_b` (the gear of more
+  teeth turns slower, so `teeth_b / teeth_a` is one over the ratio, the
+  reduction; region `coupling NAME: teeth`); on two hinges on parallel
+  axes, its teeth against its pitch radii, those that derive the ratio or
+  those drawn beside a typed one, whose modules `2 r / z` differ, the two
+  gears of a mesh having one module (`coupling NAME: module`); and the
+  pitch radii drawn beside a typed `ratio`, `r_a / r_b` not its size
+  (`coupling NAME: pitch radii`). Crossed axes (a worm) are judged on
+  their teeth alone: a worm's pitch radius is not its starts' module.
+- `pin`: REFUSE a pin's two points, or a slot's point and its line,
   left more than eps_p (`scene_bounds.PIN_GAP.high` (1e-6) m) apart by the closure
   at a pose the drives give, or on the way to it from the pose before:
   the drives over-constrain the loop (two joints of a one-joint linkage
   driven by tables that disagree; the closure is then the least-squares
   one) or drive it past its reach (a toggle pushed past straight). At
   the first such pose; region `pin NAME` or `slot NAME`, its reason the
-  gap in millimetres and the pose's time.
+  gap in millimetres and the pose's time. WARN (since 1.23.0) a pin's
+  drawn `diameter` against the joint pin it is: a hinge of one of its two
+  bodies whose axis lies along the pin's and through its point (within
+  eps_p), with a
+  `pin` given on its `tendons.joints[]` entry, one pin through three
+  parts, `diameter` not twice that `pin`'s `radius` within `DISPLAY_FIT`
+  (0.005); region `pin NAME: diameter`.
 - `singular` (WARN): the first pose where a loop's rows, the columns of
   the joints a drive gives removed, have a least singular value (a
   hinge's column over the loop's span L, the largest distance at the
@@ -3242,6 +3262,10 @@ The classes, each with its rule:
   note says it would hold the load undriven). Region
   `screw NAME: self-locking`. A frictionless thread never locks; a
   `pitch` of zero or a `hand` not named the scene's reader refuses first.
+  WARN (since 1.23.0) a screw's drawn thread `diameter` (its
+  `tendons.joints[]` entry's) at or under twice its mean `radius`: a
+  thread's outer diameter is over its mean one; region `screw NAME:
+  diameter`.
 - `law`: each law between two joints, judged on its table and the
   geometry at its `point`, b laid on the table at each of its rows and
   at evenly spaced points of each piece between, every other joint at
@@ -3404,6 +3428,15 @@ and `tests/design/spring/above_solid`),
 `a_thread_self_locks_at_and_under_its_friction_angle`,
 `a_self_locking_screw_is_noted_with_its_motor_and_warned_without_one`,
 `a_self_locking_screws_note_names_what_its_drive_does`,
+`each_display_warn_has_its_fixture_pair` (the fixture pairs
+`tests/design/display/teeth_off` and `tests/design/display/teeth_fit`,
+`tests/design/display/module_off` and `tests/design/display/module_fit`,
+`tests/design/display/radii_off` and `tests/design/display/radii_fit`,
+`tests/design/display/screw_inside` and
+`tests/design/display/screw_outside`, `tests/design/display/pin_off` and
+`tests/design/display/pin_fit`), `each_display_pair_straddles_its_threshold`,
+`no_ladder_case_or_example_draws_a_display_warn`,
+`the_model_page_quotes_the_display_fit`,
 `a_joint_springs_travel_is_refused_at_rest_and_along_the_stroke`,
 `the_ladders_contact_cases_draw_no_finding`,
 `a_contact_past_at_rest_is_refused_and_one_within_stop_past_is_not`,

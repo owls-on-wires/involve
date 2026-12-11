@@ -226,5 +226,65 @@
   "class": "spring",
   "want": "none",
   "why": "min_length 10 um over the solid height; its body, cable and spring coloured"
+ },
+ {
+  "scene": "display/teeth_off/scene.json",
+  "class": "coupling",
+  "want": "WARN",
+  "why": "a ratio twice DISPLAY_FIT over teeth_a / teeth_b"
+ },
+ {
+  "scene": "display/teeth_fit/scene.json",
+  "class": "coupling",
+  "want": "none",
+  "why": "a ratio half DISPLAY_FIT over teeth_a / teeth_b"
+ },
+ {
+  "scene": "display/module_off/scene.json",
+  "class": "coupling",
+  "want": "WARN",
+  "why": "body_b's module (2 r / z) twice DISPLAY_FIT over body_a's"
+ },
+ {
+  "scene": "display/module_fit/scene.json",
+  "class": "coupling",
+  "want": "none",
+  "why": "body_b's module half DISPLAY_FIT over body_a's"
+ },
+ {
+  "scene": "display/radii_off/scene.json",
+  "class": "coupling",
+  "want": "WARN",
+  "why": "r_a / r_b drawn beside the ratio, twice DISPLAY_FIT over it"
+ },
+ {
+  "scene": "display/radii_fit/scene.json",
+  "class": "coupling",
+  "want": "none",
+  "why": "r_a / r_b drawn beside the ratio, half DISPLAY_FIT over it"
+ },
+ {
+  "scene": "display/screw_inside/scene.json",
+  "class": "screw",
+  "want": "WARN",
+  "why": "a thread diameter 10 um under twice its mean radius"
+ },
+ {
+  "scene": "display/screw_outside/scene.json",
+  "class": "screw",
+  "want": "none",
+  "why": "a thread diameter 10 um over twice its mean radius"
+ },
+ {
+  "scene": "display/pin_off/scene.json",
+  "class": "pin",
+  "want": "WARN",
+  "why": "a loop pin's diameter twice DISPLAY_FIT over twice its joint pin's radius"
+ },
+ {
+  "scene": "display/pin_fit/scene.json",
+  "class": "pin",
+  "want": "none",
+  "why": "a loop pin's diameter half DISPLAY_FIT over twice its joint pin's radius"
  }
 ]

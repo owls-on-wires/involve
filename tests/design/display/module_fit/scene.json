@@ -1,0 +1,200 @@
+{
+ "involve_scene": 3,
+ "bodies": [
+  {
+   "name": "Frame",
+   "kind": "fixed"
+  },
+  {
+   "name": "Anchor",
+   "kind": "fixed",
+   "position": [
+    0,
+    0.5,
+    0
+   ]
+  },
+  {
+   "name": "Arm",
+   "kind": "driven",
+   "position": [
+    0,
+    0,
+    0.2
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "mass": 0.05,
+   "com": [
+    0.05,
+    0,
+    0
+   ],
+   "inertia": [
+    [
+     2e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     6e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     6e-05
+    ]
+   ]
+  },
+  {
+   "name": "Pinion",
+   "kind": "hinge",
+   "parent": "Arm",
+   "position": [
+    0.05,
+    0,
+    0.2
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "mass": 0.01,
+   "inertia": [
+    [
+     1.5e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     3e-06,
+     0
+    ],
+    [
+     0,
+     0,
+     1.5e-06
+    ]
+   ]
+  },
+  {
+   "name": "Gear",
+   "kind": "hinge",
+   "parent": "Arm",
+   "position": [
+    0.08005000000000001,
+    0,
+    0.2
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "mass": 0.02,
+   "inertia": [
+    [
+     5e-06,
+     0,
+     0
+    ],
+    [
+     0,
+     1e-05,
+     0
+    ],
+    [
+     0,
+     0,
+     5e-06
+    ]
+   ]
+  }
+ ],
+ "drives": [
+  {
+   "body": "Arm",
+   "type": "angle",
+   "angle": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0.8
+    ],
+    [
+     2,
+     -0.4
+    ]
+   ]
+  }
+ ],
+ "scenario": {
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ],
+  "duration": 2.2,
+  "output_rate": 100
+ },
+ "solver": {
+  "mode": "tendon"
+ },
+ "tendons": {
+  "cables": [
+   {
+    "name": "tie",
+    "EA": 2000,
+    "diameter": 0.001,
+    "damping": 0.002,
+    "slack": 0.05,
+    "nodes": [
+     {
+      "type": "end",
+      "body": "Frame",
+      "point": [
+       0,
+       0,
+       0.1
+      ]
+     },
+     {
+      "type": "end",
+      "body": "Anchor",
+      "point": [
+       0,
+       0,
+       0.1
+      ]
+     }
+    ]
+   }
+  ],
+  "couplings": [
+   {
+    "name": "mesh",
+    "body_a": "Pinion",
+    "body_b": "Gear",
+    "pitch_radius_a": 0.01,
+    "pitch_radius_b": 0.02005,
+    "efficiency": 1,
+    "backlash": 0,
+    "teeth_a": 20,
+    "teeth_b": 40
+   }
+  ],
+  "settings": {
+   "step": 0.0005
+  }
+ }
+}
