@@ -187,7 +187,8 @@ export interface StopBlock {
   extent: FaceExtent;
 }
 
-/** The points of an arc about `c` from `a0` to `a1`, `perTurn` a turn. */
+/** The points of an arc of radius `r` about the face's point from `a0` to
+ *  `a1` (rad), `STOP_ARC_POINTS` a whole turn. */
 function arc(e: Extract<FaceExtent, { shape: "annulus" }>, r: number, a0: number, a1: number): V3[] {
   const n = Math.max(2, Math.ceil(((a1 - a0) / TAU) * STOP_ARC_POINTS));
   const out: V3[] = [];
