@@ -876,6 +876,39 @@ of their own (`/api/nodes?forces=1`) and their series with the turns
 (`/api/turns?forces=1`); an older server refuses the parameter and the
 app draws the rest without them (the Force laws section then says none).
 
+A stop (the scene's `scenario.stops`, drawn from 1.23.0) is two faces on
+two parts that may meet: its force holds them apart and never pulls. It
+is drawn as a block behind each of its two faces, in that face's part's
+frame and laid again at every frame by the part's pose, so a stop that
+closes shows its two blocks meeting at their faces. A block's front is
+its face at the face's extent (a rectangle's two spans; an annulus from
+its inner to its outer radius over its span, at 2 % of the scene's size
+where the scene leaves it unbounded), its depth a quarter of the face's
+least span, and it is drawn as its edges, over the bodies. In a run it
+is coloured on the cords' ramp by its force over the largest it carries
+in the frames loaded; in a scene alone it is the route's grey. The
+pointer on a block names the stop as the run does (its two faces as
+`A.fa|B.fb`), its two parts and faces, and at the frame shown whether it
+is closed or open and its force (`stop_force`). Components lists the
+stops after the force laws, in a Stops section, a count and a row each
+with its show / hide box, its name and its two parts; the pointer on a
+row marks its blocks, and on a block its row. A stop hidden from its
+row is neither drawn nor picked, is kept hidden by a reload, and the
+card counts the stops shown ("Stops: 3 (2 of 3 shown)"); a face on a
+hidden part is not drawn, its other face's block still is. A click on a block, or on its row's name, selects it as a
+contact is selected: its blocks drawn again wider in the selection's
+colour, its read-out on the card (its force and state, and its two
+faces), its popup with show and hide, and its force the plot's quantity;
+with a frame pinned both values are compared both ways. A
+`joint_past_stop` event (the two faces passed into each other by more
+than the solver's tolerance) names its stop: it selects the stop at
+Frame, its dot drawn at the first face's centre at the frame shown, and
+no body boxed; an event naming a stop the run does not list boxes its
+body, as before 1.23.0. The server sends the stops on a request of their
+own (`/api/nodes?stops=1`) and their forces with the joints' series
+(`/api/turns?joints=1`); an older server refuses the parameter and the
+app draws the rest without them (the Stops section then says none).
+
 **A belt is drawn as a cable is, closed** (1.18.0). A belt is a cord whose
 route closes (the scene's `closed: true`): its last node joins its first,
 so it has no end, and every node is a pulley (a `wrap`) or a `via`. It is

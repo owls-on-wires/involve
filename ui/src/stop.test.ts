@@ -10,6 +10,7 @@ import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ContactGuide } from "./contact";
 import { endAt, type V3 } from "./spring";
+import { stopsLine } from "./info";
 import {
   STOP_DEPTH_SHARE,
   STOP_SIDE_LINES,
@@ -259,5 +260,22 @@ describe("its event (attempt 3: joint_past_stop names its stop)", () => {
     const onlyB = (i: number) => (i === s.body_b_index ? pose : null);
     close3(stopDot(s, 1, onlyB)!, stopDrawn(s, 1, onlyB).b!.centre);
     expect(stopDot(s, 1, () => null)).toBeNull();
+  });
+});
+
+// The viewer's guide (ui/README.md, copied to docs/viewer.md) on the stop
+// (rung AH.2, the owner's ruling 2 on AH.1: the paragraph AH.1's paths
+// could not hold), its numbers held to the constants they come from, as
+// forcelaw.test.ts holds the force laws' (a share that moves fails here,
+// not in a reader's eye).
+describe("ui/README.md's words on the stop (rung AH.2)", () => {
+  const readme = fs.readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
+  const share = (f: number): string => ({ 0.25: "a quarter", 0.5: "half" })[f] ?? String(f);
+  it("says the block's sizes the code draws and the card's count as it reads", () => {
+    expect(readme).toContain(`at ${STOP_UNBOUNDED_SCENE_FRACTION * 100} % of the scene's size where the scene leaves it unbounded`);
+    expect(readme).toContain(`its depth ${share(STOP_DEPTH_SHARE)} of the face's least span`);
+    expect(readme).toContain(`the card counts the stops shown ("${stopsLine(3, 2)}")`);
+    expect(readme).toContain("A `joint_past_stop` event");
+    expect(readme).toContain("(`/api/nodes?stops=1`)");
   });
 });
