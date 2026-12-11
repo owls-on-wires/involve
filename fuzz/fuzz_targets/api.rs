@@ -50,7 +50,10 @@
 //! root (`/api/nodes?forces=1` lays a bumper's free length through the
 //! solver and, with `looks=1`, gives each its kind's colour;
 //! `/api/turns?forces=1` reads `force_law_force` and `force_law_length`,
-//! named by `meta.forces`' `{name, kind}` entries).
+//! named by `meta.forces`' `{name, kind}` entries).  Since rung AH.1
+//! (1.23.0) `stops` reaches it through raw queries too, over the packed
+//! runs and scenes alone with a stop already in the shared root
+//! (`/api/nodes?stops=1`: each stop's bodies and both faces as data).
 #![no_main]
 
 use std::fmt::Write;

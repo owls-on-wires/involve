@@ -28,7 +28,8 @@
 //!                                        follower's point (rung Z.6); &forces=1
 //!                                        the force laws, their ends and law
 //!                                        parameters, with &looks=1 their colours
-//!                                        (rung AD.6)
+//!                                        (rung AD.6); &stops=1 the stops, their
+//!                                        bodies and both faces (rung AH.1)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
 //!                                        from tendon.npz (rung N.3); &joints=1 adds each
 //!                                        joint's drive and each stop's force (rung N.6);
@@ -129,8 +130,9 @@ const ALWAYS_LISTED: usize = 5;
 /// `/api/nodes`' integer parameters and their defaults, in the order its
 /// handler reads them by index (rung X.6 named the list, its ninth and
 /// tenth the screws' and joint springs'; rung Y.7 the contacts'; rung
-/// Z.6 the laws'; rung AD.6 its last, the force laws').
-const NODES_PARAMS: [(&str, Option<i64>); 11] = [
+/// Z.6 the laws'; rung AD.6 the force laws'; rung AH.1 its last, the
+/// stops').
+const NODES_PARAMS: [(&str, Option<i64>); 12] = [
     ("bends", Some(0)),
     ("springs", Some(0)),
     ("looks", Some(0)),
@@ -142,6 +144,7 @@ const NODES_PARAMS: [(&str, Option<i64>); 11] = [
     ("contacts", Some(0)),
     ("laws", Some(0)),
     ("forces", Some(0)),
+    ("stops", Some(0)),
 ];
 
 /// `/api/turns`' integer parameters and their defaults, in the order its
@@ -412,6 +415,8 @@ struct Ties {
     /// `&forces=1` (rung AD.6): the force laws, after `laws` (with
     /// `&looks=1` each one's colour).
     forces: bool,
+    /// `&stops=1` (rung AH.1): the stops, after `forces`.
+    stops: bool,
 }
 
 /// The scene's items an answer adds after its cords' own, each a last
@@ -913,6 +918,7 @@ impl App {
                         contacts: on(8),
                         laws: on(9),
                         forces: on(10),
+                        stops: on(11),
                     },
                 )
             }),
@@ -2075,6 +2081,14 @@ impl App {
     /// what the app draws a magnet's faces, a dashpot or a pad from; `[]`
     /// for a scene with none; bounded as the springs are; without it the
     /// answer is byte for byte what it was.
+    ///
+    /// `stops` (rung AH.1, 1.23.0, `&stops=1`, read as `springs` is) adds a
+    /// last field `stops` (after `forces` when both are asked): each stop's
+    /// name as the run names it, its bodies by name and index and both
+    /// faces as data in their bodies' frames ([`crate::lay::stops_json`]),
+    /// what the app draws each face's block from; `[]` for a scene with
+    /// none; bounded as the springs are; without it the answer is byte for
+    /// byte what it was.
     fn nodes(&self, r: &Run, bends: bool, looks: bool, items: Items, ties: Ties) -> R<Reply> {
         let Items { springs, twists } = items;
         let Ties {
@@ -2423,7 +2437,8 @@ impl App {
 
     /// `/api/nodes`' last fields, each when asked: rung Y.7's contacts,
     /// then rung Z.6's laws, then rung AD.6's force laws (with `looks` each
-    /// one's colour; each `[]` for a scene with none), each bounded as the
+    /// one's colour), then rung AH.1's stops (each `[]` for a scene with
+    /// none), each bounded as the
     /// springs are ([`TURNS_VALUES_MAX`] values an answer) and refused past
     /// it naming its parameter; rung Z.6 moved the contacts' here beside its
     /// own, the nodes' handler having grown past a page.
@@ -2432,6 +2447,7 @@ impl App {
             contacts,
             laws,
             forces,
+            stops,
             ..
         } = ties;
         let mut out = Vec::new();
@@ -2484,6 +2500,20 @@ impl App {
                     ))
                 })?,
             );
+        }
+        if stops {
+            on_time(&r.id)?;
+            // bounded as the springs are (TURNS_VALUES_MAX values an answer)
+            out.extend(crate::lay::stops_json(sc, TURNS_VALUES_MAX).map_err(|e| {
+                Stop(Reply::detail(
+                    422,
+                    format!(
+                        "{}: stops: its {} stops take {} values to answer, more than the \
+                         viewer's {} (ask without stops)",
+                        r.id, e.items, e.values, e.cap
+                    ),
+                ))
+            })?);
         }
         Ok(out)
     }

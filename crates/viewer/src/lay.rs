@@ -1823,3 +1823,77 @@ pub fn forces_json(
         Json::Array(items.into_iter().map(Json::Object).collect()),
     )])
 }
+
+/// `/api/nodes`' `stops` (rung AH.1, 1.23.0, goal-v1.23.0's item 1, its
+/// server half; `ui/PROTOCOL.md` has the fields): the field to add,
+/// `stops`, every stop of `scenario.stops` in the scene's order (an empty
+/// list for a scene with none, as `contacts` answers), each with its
+/// `name` as the run names it (`A.fa|B.fb`: tendon.npz's `meta.stops` and
+/// `/api/turns?joints=1`'s `joints.stops`, which carry its force), `body_a`
+/// by name and `body_a_index`, `face_a` as data (the contact's guide data,
+/// in `body_a`'s frame: an annulus's `point`, `normal`, `ref`,
+/// `radius_in`, `radius_out` (the reader's `HUGE`, 1e30, when unbounded)
+/// and span, or a rectangle's `point`, `normal`, `u` and spans), then
+/// `body_b`, `body_b_index` and `face_b`.  Each face is the first face
+/// guide of its name on its body, the one the solver takes
+/// (`involve_tendon::Model::new`'s stops); a body the scene does not have
+/// answers a null index, and a face it has no face guide of a null face
+/// (the validator refuses both, by name; the viewer not trusting it).
+/// What the app draws each face's block behind it from, placed by its
+/// body's pose (rung AH.1: before it a stop had no drawing).
+///
+/// # Errors
+///
+/// The answer would hold more than `cap` values (its leaves, counted on the
+/// answer as built): the format bounds no count of stops and a scene
+/// file's size is not bounded, so the answer is, as every other of this
+/// endpoint.
+pub fn stops_json(sc: &Scene, cap: usize) -> Result<Vec<(String, Json)>, TooManyItems> {
+    let body_index = |name: &str| {
+        sc.bodies
+            .iter()
+            .position(|b| b.name == name)
+            .map_or(Json::Null, |i| Json::Int(i64::try_from(i).unwrap_or(-1)))
+    };
+    // the first face guide of that name on that body, as the solver takes it
+    let face = |body: &str, name: &str| {
+        sc.body(body)
+            .and_then(|b| {
+                b.guides
+                    .iter()
+                    .find(|g| g.name.as_deref() == Some(name) && g.is_face())
+            })
+            .map_or(Json::Null, guide_json)
+    };
+    let items: Vec<Json> = sc
+        .scenario
+        .stops
+        .iter()
+        .map(|s| {
+            Json::Object(vec![
+                (
+                    "name".into(),
+                    Json::Str(format!(
+                        "{}.{}|{}.{}",
+                        s.body_a, s.face_a, s.body_b, s.face_b
+                    )),
+                ),
+                ("body_a".into(), Json::Str(s.body_a.clone())),
+                ("body_a_index".into(), body_index(&s.body_a)),
+                ("face_a".into(), face(&s.body_a, &s.face_a)),
+                ("body_b".into(), Json::Str(s.body_b.clone())),
+                ("body_b_index".into(), body_index(&s.body_b)),
+                ("face_b".into(), face(&s.body_b, &s.face_b)),
+            ])
+        })
+        .collect();
+    let held: usize = items.iter().map(values).sum();
+    if held > cap {
+        return Err(TooManyItems {
+            items: items.len(),
+            values: held,
+            cap,
+        });
+    }
+    Ok(vec![("stops".to_string(), Json::Array(items))])
+}
