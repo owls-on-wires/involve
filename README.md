@@ -378,8 +378,8 @@ plain zip archives - any unzip tool opens them - with a small
 (`crates/container/src/lib.rs`) are the format's specification.
 
 ```
-./involve pack scene.json -o arm.iscene     # a scene file, or a folder holding one, and its meshes
-./involve run arm.iscene                    # -> arm.isim beside it (or --out x.isim, or --out DIR: loose files and DIR/arm.isim)
+./involve pack scene.json -o arm.iscene --name arm  # a scene file, or a folder holding one, and its meshes; --name names the scene
+./involve run arm.iscene                    # -> arm.isim beside it (or --out x.isim, or --out DIR: loose files and DIR/NAME.isim, NAME the packed scene's name, arm here)
 ./involve run wheel/scene.json              # -> wheel/wheel.isim: a loose scene's in its folder, named as pack names it
 ./involve view arm.isim                     # serves that one file and opens the browser on it
 ./involve export arm.isim -o arm.csv        # a table of the run as CSV (q, each joint's coordinate, unless --table)
