@@ -439,7 +439,7 @@ pub const FIELDS: &[Field] = &[
         "integer",
         R,
         &[],
-        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16 (the scene crate's writer, \
+        "The format's version: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 or 17 (the scene crate's writer, \
          `Scene::to_json`, writes a scene with `tendons` as 3, one with a spring as 4, one \
          that gives a spring's size or a `color` as 5, one with a node's `twist` as 6, one \
          with a `runner` or a `bears_on` as 7, one with a coupling as 8, one with a pin or a \
@@ -447,7 +447,9 @@ pub const FIELDS: &[Field] = &[
          with a law as 12, one with a joint's `pin` or `pin_radius` as 13, one with a \
          cord's `closed` or a wrap's `teeth` as 14, one with a `ball`, `cylindrical` or \
          `universal` body, a body's `point`, `axis_a` or `axis_b`, a drive's `on` or a `free` \
-         body beside `tendons` as 15, one with a force law (`tendons.forces`) as 16; \
+         body beside `tendons` as 15, one with a force law (`tendons.forces`) as 16, one \
+         that gives a display field (how a part is drawn: a coupling's `face_width`, a \
+         stop's `depth` ...) as 17; \
          `involve pack` and `involve run` keep the version the file states).  Every version reads the same way; later versions only \
          added optional fields.",
     ),
@@ -1366,6 +1368,21 @@ pub const FIELDS: &[Field] = &[
         "The name of a `face` guide on `body_b`: the joint stops where the two faces meet.",
     ),
     // scenario.contacts[] (rung Y.2, 1.15.0)
+    // rung AH.3 (1.23.0): how a stop is drawn
+    f(
+        "scenario.stops[].depth",
+        "number (m)",
+        D("none (the viewer's rule sizes it)"),
+        &["DISPLAY_LENGTH"],
+        "The depth of the block drawn behind face a, along its normal.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+    ),
+    f(
+        "scenario.stops[].color",
+        "string \"#rrggbb\"",
+        D("none (the viewer's rule colours it)"),
+        &[],
+        "The colour its block is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+    ),
     f(
         "scenario.contacts[].name",
         "string",
@@ -1409,6 +1426,14 @@ pub const FIELDS: &[Field] = &[
         D("the friction table's for the two bodies' materials, else 0"),
         &["MU"],
         "The friction coefficient between the two patches.",
+    ),
+    // rung AH.3 (1.23.0): how its mark is drawn (its size stays its force's)
+    f(
+        "scenario.contacts[].color",
+        "string \"#rrggbb\"",
+        D("none (the viewer's rule colours it)"),
+        &[],
+        "The colour its mark is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
     ),
     // solver
     f(
@@ -1679,6 +1704,14 @@ pub const FIELDS: &[Field] = &[
          says \"colour cables by: scene\", and a scene alone by this (rung F.9); left out, \
          the route's grey.  A scene with one is written as version 5.",
     ),
+    // rung AH.3 (1.23.0, ruling Q6 (a)): every cord's drawn width
+    f(
+        "tendons.cables[].width",
+        "number (m)",
+        D("none (the viewer's rule sizes it)"),
+        &["DISPLAY_LENGTH"],
+        "Its drawn width across its spans, so a flat belt reads as one (the owner's ruling Q6 (a): every cord may give it); left out, it is drawn round at its `diameter`.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+    ),
     // a belt (rung AB.2, 1.18.0): the route closed on itself
     f(
         "tendons.cables[].closed",
@@ -1775,6 +1808,28 @@ pub const FIELDS: &[Field] = &[
         &[],
         "wrap: a toothed pulley (a timing belt's), on which the cord does not slip; refused \
          on any other node.",
+    ),
+    // rung AH.3 (1.23.0): how a sheave or a barrel is drawn
+    f(
+        "tendons.cables[].nodes[].width",
+        "number (m)",
+        D("none (the viewer's rule sizes it)"),
+        &["DISPLAY_LENGTH"],
+        "wrap: its sheave's width along its axis; refused on any other node.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+    ),
+    f(
+        "tendons.cables[].nodes[].length",
+        "number (m)",
+        D("none (the viewer's rule sizes it)"),
+        &["DISPLAY_LENGTH"],
+        "drum: its barrel's length along its axis; refused on any other node.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+    ),
+    f(
+        "tendons.cables[].nodes[].color",
+        "string \"#rrggbb\"",
+        D("none (the viewer's rule colours it)"),
+        &[],
+        "wrap, drum: the colour its sheave or barrel is drawn in, a `#` and six hexadecimal digits; refused on any other node (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
     ),
     f(
         "tendons.cables[].nodes[].pitch",
@@ -2014,6 +2069,14 @@ pub const FIELDS: &[Field] = &[
          its relative angular velocity w (MuJoCo's joint `damping` on a ball).  Refused on a \
          body that is not a ball (a hinge's or a slide's damper is a joint spring's).",
     ),
+    // rung AH.3 (1.23.0, ruling Q7 (a)): a screw's thread's drawn diameter
+    f(
+        "tendons.joints[].diameter",
+        "number (m)",
+        D("none (the viewer's rule sizes it)"),
+        &["DISPLAY_LENGTH"],
+        "A screw's thread's drawn outer diameter, beside its mean `radius` (the design check is to warn under 2 x `radius`); refused on a joint whose body is not a screw.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+    ),
     // tendons.joints[].pin
     f(
         "tendons.joints[].pin.radius",
@@ -2231,7 +2294,9 @@ pub const FIELDS: &[Field] = &[
         W("on two slides, and on two hinges without both pitch radii"),
         &["RATIO"],
         "q_b per q_a, signed (an external mesh's reversal is written by the driven axis's \
-         sign), not 0.  Refused on a hinge and a slide, and beside a pitch radius.",
+         sign), not 0.  Refused on a hinge and a slide.  Beside it on two hinges either pitch \
+         radius or both may stand (rung AH.3, 1.23.0, ruling Q2 (a)): the ratio rules the \
+         solver, the radii are drawn.",
     ),
     f(
         "tendons.couplings[].pitch_radius_a",
@@ -2240,7 +2305,10 @@ pub const FIELDS: &[Field] = &[
         &["PITCH_RADIUS"],
         "`body_a`'s pitch radius, > 0: the ratio is derived from it (two hinges: the radii's \
          quotient, its sign from the axes and the mesh; a rack: the metres of rack a radian, \
-         its sign from the pose).  Refused on a slide.",
+         its sign from the pose).  Refused on a slide.  Beside a `ratio` on two hinges (rung \
+         AH.3, 1.23.0, ruling Q2 (a)) it is drawn and not read by the solver, the other side's \
+         drawn from the ratio when it is left out; a scene with one there is written as version \
+         {DISPLAY_SCENE_VERSION}.",
     ),
     f(
         "tendons.couplings[].pitch_radius_b",
@@ -2266,6 +2334,35 @@ pub const FIELDS: &[Field] = &[
         &["BACKLASH"],
         "Its dead band, >= 0, in `body_b`'s units (rad on a hinge, m on a slide), centred \
          where the coupling is laid: within it the coupling holds nothing.",
+    ),
+    // rung AH.3 (1.23.0): how its gears are drawn
+    f(
+        "tendons.couplings[].face_width",
+        "number (m)",
+        D("none (the viewer's rule sizes it)"),
+        &["DISPLAY_LENGTH"],
+        "Its gears' face width along their axes.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+    ),
+    f(
+        "tendons.couplings[].teeth_a",
+        "integer",
+        D("none (the viewer's rule sizes it)"),
+        &["TEETH"],
+        "`body_a`'s gear's tooth count (a worm's starts), drawn at it; refused on a slide's side (a rack is drawn from its pinion's pitch).  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+    ),
+    f(
+        "tendons.couplings[].teeth_b",
+        "integer",
+        D("none (the viewer's rule sizes it)"),
+        &["TEETH"],
+        "`body_b`'s gear's tooth count, as `teeth_a` is `body_a`'s.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+    ),
+    f(
+        "tendons.couplings[].color",
+        "string \"#rrggbb\"",
+        D("none (the viewer's rule colours it)"),
+        &[],
+        "The colour its gears are drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
     ),
     // tendons.pins[] and tendons.slots[] (rung W.2, 1.13.0): the reader checks the form (the
     // bodies of the scene and two, a direction not zero, a name once); the validator each body's
@@ -2313,6 +2410,14 @@ pub const FIELDS: &[Field] = &[
         &["DIRECTION"],
         "The axis the two bodies turn about at the pin, in `body_a`'s frame, not zero: the \
          points are one in the plane normal to it.",
+    ),
+    // rung AH.3 (1.23.0)
+    f(
+        "tendons.pins[].diameter",
+        "number (m)",
+        D("none (the viewer's rule sizes it)"),
+        &["DISPLAY_LENGTH"],
+        "The pin's drawn diameter.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
     ),
     f(
         "tendons.slots[].name",
@@ -2365,6 +2470,14 @@ pub const FIELDS: &[Field] = &[
         &["DIRECTION"],
         "The axis the loop turns about, in `body_b`'s frame, not zero: the point is held to \
          the line in the direction normal to both.",
+    ),
+    // rung AH.3 (1.23.0)
+    f(
+        "tendons.slots[].diameter",
+        "number (m)",
+        D("none (the viewer's rule sizes it)"),
+        &["DISPLAY_LENGTH"],
+        "The riding pin's drawn diameter.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
     ),
     // tendons.laws[] (rung Z.2, 1.16.0): the reader checks the form (the bodies' coordinates,
     // the table's rows increasing, a period the span and closing, the words, a mu beside a
@@ -2542,6 +2655,21 @@ pub const FIELDS: &[Field] = &[
         "A bumper's push at the lay, >= 0: its free length is the lay's length plus preload \
          / k.  Not with `rest_length`.",
     ),
+    // rung AH.3 (1.23.0): how its glyph is drawn
+    f(
+        "tendons.forces[].size",
+        "number (m)",
+        D("none (the viewer's rule sizes it)"),
+        &["DISPLAY_LENGTH"],
+        "Its glyph's size across its line: a magnet's faces, a damper's or a bumper's barrel.  No solver, check or output reads it (rung AH.3, 1.23.0).  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+    ),
+    f(
+        "tendons.forces[].color",
+        "string \"#rrggbb\"",
+        D("none (the viewer's rule colours it)"),
+        &[],
+        "The colour its glyph is drawn in: a `#` and six hexadecimal digits (rung AH.3, 1.23.0).  No solver, check or output reads it.  A scene with one is written as version {DISPLAY_SCENE_VERSION}.",
+    ),
     // tendons.settings
     f(
         "tendons.settings.step",
@@ -2648,6 +2776,12 @@ fn cell(text: &str) -> String {
 /// said 26, the model page 25.8).
 pub const REF_FALLBACK_DEG: &str = "{REF_FALLBACK_DEG}";
 
+/// The placeholder a display field's row writes for the version a scene
+/// that gives one is written as (rung AH.3): [`reference()`] puts
+/// [`crate::DISPLAY_SCENE_VERSION`] in its place, so the rows never state
+/// the number themselves.
+pub const DISPLAY_VERSION: &str = "{DISPLAY_SCENE_VERSION}";
+
 /// `docs/scene-format.md`: the format's reference, written from
 /// [`SECTIONS`], [`FIELDS`], the reader's tables, [`LIMITS`] and
 /// [`RULES`], with `ref_fallback_deg` (degrees) printed to one decimal for
@@ -2673,7 +2807,8 @@ pub fn reference(ref_fallback_deg: f64) -> String {
          This page lists every field, section by section: its type, whether it is required \
          or what it is when left out, the bounds Involve holds it to, and what it is.  The \
          reader takes versions {} of the format, and the scene crate's writer \
-         (`Scene::to_json`) writes version {} (a scene with a force law), {} (a scene with a \
+         (`Scene::to_json`) writes version {} (a scene that gives a display field: how a part \
+         is drawn, read by no solver), {} (a scene with a force law), {} (a scene with a \
          joint of more than one \
          coordinate: a `ball`, a `cylindrical` joint, a `universal` or the tendon mode's `free` \
          body), {} (a scene with a cord's `closed` or a wrap's `teeth`), {} (a scene with a joint's `pin` or `pin_radius`), {} (a scene with a law), {} (a scene with a contact), {} (a scene with a \
@@ -2686,6 +2821,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", "),
+        crate::DISPLAY_SCENE_VERSION,
         crate::FORCE_SCENE_VERSION,
         crate::BALL_SCENE_VERSION,
         crate::BELT_SCENE_VERSION,
@@ -2788,6 +2924,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
         crate::stl::MERGE_DIGITS
     );
     o.replace(REF_FALLBACK_DEG, &format!("{ref_fallback_deg:.1}"))
+        .replace(DISPLAY_VERSION, &crate::DISPLAY_SCENE_VERSION.to_string())
 }
 
 /// The edits at most between an unknown top-level key and a field of the
@@ -2956,13 +3093,14 @@ mod tests {
     /// slider ([`COUPLED_BODIES`]): a rack from the arm to the slider by the
     /// arm's pitch radius, a mesh between the two hinges by both radii, and
     /// a ratio from the arm to the pinion with every optional field given.
-    const COUPLINGS: &str = r#"[
+    const COUPLINGS: &str = r##"[
         {"name": "rack", "body_a": "Arm", "body_b": "Slider", "pitch_radius_a": 0.01},
         {"name": "mesh", "body_a": "Pinion", "body_b": "Wheel", "pitch_radius_a": 0.006,
-         "pitch_radius_b": 0.018},
+         "pitch_radius_b": 0.018, "face_width": 0.004, "teeth_a": 12, "teeth_b": 36,
+         "color": "#aa5500"},
         {"name": "drive", "body_a": "Arm", "body_b": "Pinion", "ratio": -2, "efficiency": 0.9,
-         "backlash": 0.001}
-    ]"#;
+         "backlash": 0.001, "pitch_radius_a": 0.012, "pitch_radius_b": 0.024}
+    ]"##;
     /// The two hinges [`COUPLINGS`] meshes, on the world as the arm is.
     const COUPLED_BODIES: &str = r#"[
         {"name": "Pinion", "kind": "hinge", "position": [0.2, 0.0, 0.0], "axis": [0.0, 1.0, 0.0],
@@ -2978,11 +3116,12 @@ mod tests {
     /// arm's line through the world's origin along z, every field given.
     const PINS: &str = r#"[
         {"name": "knuckle", "body_a": "Arm", "point_a": [0.05, 0.0, 0.012], "body_b": "Wheel",
-         "point_b": [-0.05, 0.0, -0.012], "axis": [0.0, 1.0, 0.0]}
+         "point_b": [-0.05, 0.0, -0.012], "axis": [0.0, 1.0, 0.0], "diameter": 0.004}
     ]"#;
     const SLOTS: &str = r#"[
         {"name": "slot", "body_a": "Slider", "point_a": [0.0, 0.0, 0.0], "body_b": "Arm",
-         "line_point": [-0.1, 0.0, 0.0], "line_dir": [0.0, 0.0, 1.0], "axis": [0.0, 1.0, 0.0]}
+         "line_point": [-0.1, 0.0, 0.0], "line_dir": [0.0, 0.0, 1.0], "axis": [0.0, 1.0, 0.0],
+         "diameter": 0.003}
     ]"#;
 
     /// The screw and the joint springs of rung X.2 (1.14.0), spliced into
@@ -2995,7 +3134,7 @@ mod tests {
         "axis": [0.0, 0.0, 1.0], "pitch": 0.002, "hand": "left", "mass": 0.05,
         "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 2e-7]]}"#;
     const SCREW_JOINT: &str = r#"{"body": "Lead", "mu": 0.2, "radius": 0.004,
-        "flank_angle": 0.25, "drag": 0.01}"#;
+        "flank_angle": 0.25, "drag": 0.01, "diameter": 0.01}"#;
     const JOINT_SPRINGS: &str = r##"[
         {"name": "lid", "joint": "Arm", "stiffness": 0.2, "damping": 0.02, "rest": 1.2,
          "max_deflection": 1.5, "diameter": 0.01, "wire_diameter": 0.001, "turns": 4,
@@ -3007,10 +3146,10 @@ mod tests {
     /// scenario as [`PINS`] is into its tendons (its file is outside rung
     /// Y.2's paths too): the slider's stop face's point on the frame's
     /// plate, a point on a face, every contact field given.
-    const CONTACTS: &str = r#"[
+    const CONTACTS: &str = r##"[
         {"name": "touch", "body_a": "Slider", "guide_a": "stop_face", "body_b": "Frame",
-         "guide_b": "plate", "mu": 0.2}
-    ]"#;
+         "guide_b": "plate", "mu": 0.2, "color": "#00aa00"}
+    ]"##;
 
     /// A joint's pin (rung AA.2, 1.17.0), spliced into the fixture's
     /// `tendons.joints` as [`LAWS`] is (its file is outside rung AA.2's
@@ -3134,9 +3273,10 @@ mod tests {
     /// table's last row's last number is its force, which a probe takes
     /// past `MAGNET_FORCE` before the order rule that it is 0 (the order is
     /// the validator's, after the bounds).
-    const FORCES: &str = r#"[
+    const FORCES: &str = r##"[
         {"name": "catch", "kind": "magnet", "body_a": "Pinion", "point_a": [0, 0, 0],
-         "body_b": "Slider", "point_b": [0.001, 0, 0], "F0": 12.5, "g0": 0.004},
+         "body_b": "Slider", "point_b": [0.001, 0, 0], "F0": 12.5, "g0": 0.004,
+         "size": 0.01, "color": "#cc3333"},
         {"name": "latch", "kind": "magnet", "body_a": "Pinion", "point_a": [0, 0, 0],
          "body_b": "Slider", "point_b": [0, 0.001, 0],
          "table": [[0, 8], [0.001, 4], [0.003, 1], [0.006, 0]]},
@@ -3146,7 +3286,80 @@ mod tests {
          "body_b": "Pinion", "point_b": [0, 0, 1], "damping": 0.5},
         {"name": "stop", "kind": "bumper", "body_a": "Slider", "point_a": [0, 0, 0],
          "point_b": [0, 0, 0.02], "stiffness": 500, "preload": 0.5}
-    ]"#;
+    ]"##;
+
+    /// The display fields of rung AH.3 (1.23.0) the splices above do not
+    /// carry, put on the fixture's own elements (its file is outside the
+    /// rung's paths too): a cord's `width` on its first cord, a `wrap`'s
+    /// `width` and `color` and a `drum`'s `length` and `color` on the
+    /// rope's, and a stop's `depth` and `color` on its stop.
+    const LOOKS: [(&str, &str, &str); 7] = [
+        ("cable", "width", "0.003"),
+        ("wrap", "width", "0.006"),
+        ("wrap", "color", "\"#778899\""),
+        ("drum", "length", "0.03"),
+        ("drum", "color", "\"#445566\""),
+        ("stop", "depth", "0.002"),
+        ("stop", "color", "\"#ff0000\""),
+    ];
+
+    /// [`LOOKS`] put on the fixture's first cord, its first `wrap` and
+    /// `drum` nodes and its first stop (rung AH.3), `top` the fixture's
+    /// document and `text` its file.
+    fn put_looks(top: &mut [(String, Json)], text: &str) {
+        fn on(x: &mut Json, key: &str, value: &str) {
+            let Json::Object(kv) = x else {
+                panic!("an object")
+            };
+            kv.push((key.into(), loads(value).unwrap()));
+        }
+        fn list<'a>(top: &'a mut [(String, Json)], path: &[&str]) -> &'a mut Vec<Json> {
+            let mut v = top
+                .iter_mut()
+                .find(|(k, _)| k == path[0])
+                .map(|(_, v)| v)
+                .unwrap();
+            for k in &path[1..] {
+                let Json::Object(kv) = v else {
+                    panic!("an object at {k}")
+                };
+                v = kv.iter_mut().find(|(x, _)| x == k).map(|(_, v)| v).unwrap();
+            }
+            let Json::Array(a) = v else {
+                panic!("a list at {path:?}")
+            };
+            a
+        }
+        for (_, key, _) in LOOKS {
+            assert!(
+                !text.contains(&format!("\"{key}\"")) || key == "color",
+                "the fixture holds {key}: LOOKS has moved into it, remove it here"
+            );
+        }
+        for (what, key, value) in LOOKS {
+            match what {
+                "stop" => on(&mut list(top, &["scenario", "stops"])[0], key, value),
+                "cable" => on(&mut list(top, &["tendons", "cables"])[0], key, value),
+                node => {
+                    let cables = list(top, &["tendons", "cables"]);
+                    let n = cables
+                        .iter_mut()
+                        .filter_map(|c| match c {
+                            Json::Object(kv) => kv.iter_mut().find(|(k, _)| k == "nodes"),
+                            _ => None,
+                        })
+                        .filter_map(|(_, ns)| match ns {
+                            Json::Array(a) => Some(a),
+                            _ => None,
+                        })
+                        .flatten()
+                        .find(|n| matches!(n.get("type"), Some(Json::Str(t)) if t == node))
+                        .unwrap_or_else(|| panic!("the fixture's first {node} node"));
+                    on(n, key, value);
+                }
+            }
+        }
+    }
 
     /// The fixture that holds every field at least once
     /// (`tests/format/every_field.json`, with [`SPRINGS`] in its `tendons`,
@@ -3259,6 +3472,7 @@ mod tests {
         list.extend(more);
         list.push(loads(SCREW_BODY).unwrap());
         put_joints(top, &text);
+        put_looks(top, &text);
         let Some((_, Json::Object(scenario))) = top.iter_mut().find(|(k, _)| k == "scenario")
         else {
             panic!("{}: a scenario", p.display())
@@ -3497,7 +3711,11 @@ mod tests {
                 "pitch_radius_a",
                 "pitch_radius_b",
                 "efficiency",
-                "backlash"
+                "backlash",
+                "face_width",
+                "teeth_a",
+                "teeth_b",
+                "color"
             ]
         );
         let at = page
@@ -3536,7 +3754,9 @@ mod tests {
             (
                 "tendons.pins[]",
                 "## tendons.pins[]: pins that close a loop",
-                &["name", "body_a", "point_a", "body_b", "point_b", "axis"][..],
+                &[
+                    "name", "body_a", "point_a", "body_b", "point_b", "axis", "diameter",
+                ][..],
             ),
             (
                 "tendons.slots[]",
@@ -3549,6 +3769,7 @@ mod tests {
                     "line_point",
                     "line_dir",
                     "axis",
+                    "diameter",
                 ][..],
             ),
         ] {
@@ -3671,7 +3892,9 @@ mod tests {
             .collect();
         assert_eq!(
             fields,
-            ["name", "body_a", "guide_a", "body_b", "guide_b", "mu"]
+            [
+                "name", "body_a", "guide_a", "body_b", "guide_b", "mu", "color"
+            ]
         );
         let at = page
             .find("## scenario.contacts[]: patches that touch")
@@ -4040,7 +4263,9 @@ mod tests {
                 "damping",
                 "stiffness",
                 "rest_length",
-                "preload"
+                "preload",
+                "size",
+                "color"
             ]
         );
         let at = page
@@ -4084,13 +4309,13 @@ mod tests {
             );
         }
         assert!(page.contains(&format!(
-            "writes version {version} (a scene with a force law), {} (a scene with a joint",
+            "{version} (a scene with a force law), {} (a scene with a joint",
             crate::BALL_SCENE_VERSION
         )));
         let f = FIELDS.iter().find(|x| x.path == "involve_scene").unwrap();
         assert!(
             f.doc
-                .contains(&format!("a force law (`tendons.forces`) as {version};")),
+                .contains(&format!("a force law (`tendons.forces`) as {version},")),
             "{}",
             f.doc
         );
@@ -4124,7 +4349,7 @@ mod tests {
             format!(
                 "{} or {}",
                 all[..all.len() - 1].join(", "),
-                crate::FORCE_SCENE_VERSION
+                crate::DISPLAY_SCENE_VERSION
             )
         );
         assert!(

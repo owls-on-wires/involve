@@ -13,10 +13,12 @@
 //! `closed` or a wrap's `teeth` ([`BELT_SCENE_VERSION`], rung AB.2), 15
 //! for one with a joint of more than one coordinate, a ball, a cylindrical
 //! joint, a universal or the tendon mode's free body
-//! ([`BALL_SCENE_VERSION`], rung AC.2) and 16 for one with a force law, a
-//! magnet, a damper or a bumper ([`FORCE_SCENE_VERSION`], rung AD.2), byte
-//! for byte as the Python writer does (the Python engine's
-//! `involve/scene.py`, `Scene.save`); STL meshes as the Python engine loads
+//! ([`BALL_SCENE_VERSION`], rung AC.2), 16 for one with a force law, a
+//! magnet, a damper or a bumper ([`FORCE_SCENE_VERSION`], rung AD.2) and
+//! 17 for one that gives a display field ([`DISPLAY_SCENE_VERSION`], rung
+//! AH.3: how an element is drawn, [`tendons::Looks`]), byte for byte as
+//! the Python writer does (the Python engine's `involve/scene.py`,
+//! `Scene.save`); STL meshes as the Python engine loads
 //! them; guides as data.  Rung R.1 of phase R's specification
 //! (CHANGELOG.md).
 //!
@@ -72,10 +74,10 @@ pub use model::{
 };
 pub use normalize::{
     APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, BALL_SCENE_VERSION, BELT_SCENE_VERSION,
-    CONTACT_SCENE_VERSION, COUPLING_SCENE_VERSION, FORCE_SCENE_VERSION, LAW_SCENE_VERSION,
-    LOOP_SCENE_VERSION, PIN_SCENE_VERSION, READ_VERSIONS, RUNNER_SCENE_VERSION, SCENE_VERSION,
-    SCREW_SCENE_VERSION, SPRING_SCENE_VERSION, TENDON_SCENE_VERSION, TWIST_SCENE_VERSION,
-    read_versions_words,
+    CONTACT_SCENE_VERSION, COUPLING_SCENE_VERSION, DISPLAY_FIELDS, DISPLAY_NODE_FIELDS,
+    DISPLAY_SCENE_VERSION, FORCE_SCENE_VERSION, LAW_SCENE_VERSION, LOOP_SCENE_VERSION,
+    PIN_SCENE_VERSION, READ_VERSIONS, RUNNER_SCENE_VERSION, SCENE_VERSION, SCREW_SCENE_VERSION,
+    SPRING_SCENE_VERSION, TENDON_SCENE_VERSION, TWIST_SCENE_VERSION, read_versions_words,
 };
 pub use read::is_color;
 pub use stl::{Mesh, StlError, load_stl, load_stl_valid, read_stl, read_stl_valid};

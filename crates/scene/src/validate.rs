@@ -516,10 +516,10 @@ pub const GUIDE: Limit = lim(
 pub const RULES: &[&str] = &[
     // the versions in words are crate::read_versions_words()'s (rung E.3 raised them to 4, F.3 to 5,
     // J.1 to 6, K.2 to 7, U.2 to 8, W.2 to 9, X.2 to 10, Y.2 to 11, Z.2 to 12, AA.2 to 13, AB.2
-    // to 14, AC.2 to 15, AD.2 to 16); a test below holds this line to it, so a version added to
-    // READ_VERSIONS fails it here
+    // to 14, AC.2 to 15, AD.2 to 16, AH.3 to 17); a test below holds this line to it, so a version
+    // added to READ_VERSIONS fails it here
     "the file is one JSON object whose `involve_scene` is 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, \
-     13, 14, 15 or 16;",
+     13, 14, 15, 16 or 17;",
     "every number is finite: NaN, Infinity and numbers past 1.8e308 (`1e999`) are refused \
      where they stand, anywhere in the document;",
     "a number field holds a number (not a string or a boolean), an integer field an integer \
@@ -599,7 +599,8 @@ pub const RULES: &[&str] = &[
      two hinges or two slides, or derived from `pitch_radius_a` and `pitch_radius_b` (each \
      > 0) on two hinges, or from the hinge's pitch radius alone on a hinge and a slide (a \
      rack, where `ratio` and the slide's radius are refused); its `efficiency` is in (0, 1] \
-     and its `backlash` >= 0;",
+     and its `backlash` >= 0; beside a `ratio` on two hinges, either pitch radius or both may \
+     be given (held to PITCH_RADIUS), drawn and not read by the solver;",
     // rung W.2 (1.13.0)
     "a pin's or a slot's `body_a` and `body_b` are two bodies of the scene, each with a \
      joint coordinate on its chain to the world (a `hinge`, a `driven` hinge or a `slide`, \
@@ -637,8 +638,17 @@ pub const RULES: &[&str] = &[
      `damping` is given and > 0; a bumper's `stiffness` is > 0 (held to STIFFNESS) and its \
      `damping` >= 0 (both dampings held to SPRING_DAMPING), and it is laid at a `preload` \
      >= 0 (held to FORCE) or at a `rest_length` > 0 (held to LENGTH), not both;",
-    "a `color` (a body's, a tendon cable's, a spring's) is a string `\"#rrggbb\"`: a `#` and \
-     six hexadecimal digits;",
+    "a `color` (a body's, a tendon cable's, a spring's; a coupling's, a `wrap`'s or a \
+     `drum`'s, a force law's, a stop's, a contact's) is a string `\"#rrggbb\"`: a `#` and six \
+     hexadecimal digits;",
+    // rung AH.3 (1.23.0)
+    "a display field is read by no solver, check or output and is given or left out, never \
+     null: each length (a coupling's `face_width`, a `wrap`'s or a tendon cable's `width`, a \
+     `drum`'s `length`, a pin's, a slot's or a screw's joint's `diameter`, a stop's `depth`, a \
+     force law's `size`) is held to DISPLAY_LENGTH and a coupling's `teeth_a` and `teeth_b`, \
+     whole numbers, to TEETH; a node's `width` is a `wrap`'s only, its `length` a `drum`'s \
+     only and its `color` either's; a joint's `diameter` is a screw's only; a coupling's \
+     teeth are given on a hinge's side only;",
     // rung AA.2 (1.17.0)
     "a joint's `pin_radius` is a hinge's (`hinge` or `driven`), > 0 and held to RADIUS; its \
      `pin` is a hinge's or a slide's (refused on a `fixed`, `free` or `screw` body), lists \
@@ -724,6 +734,8 @@ pub const LIMITS: &[(&str, Limit)] = &[
     ("MAGNET_FORCE", MAGNET_FORCE),
     ("MAGNET_GAP", MAGNET_GAP),
     ("FORCE_TABLE_ROWS", FORCE_TABLE_ROWS),
+    ("DISPLAY_LENGTH", DISPLAY_LENGTH),
+    ("TEETH", TEETH),
 ];
 
 type R = Result<(), SceneError>;
@@ -1691,6 +1703,67 @@ impl Scene {
             self.law_ranges(&root.key("tendons"), t)?;
             Self::force_ranges(&root.key("tendons"), t)?;
         }
+        self.looks_ranges(root)
+    }
+
+    /// Rule 3 for the display fields (rung AH.3, 1.23.0, the owner's ruling
+    /// Q4 (a)): every length [`DISPLAY_LENGTH`], a coupling's teeth
+    /// [`TEETH`] and its pitch radii beside a ratio [`PITCH_RADIUS`] (as the
+    /// radii that give a ratio are), each named at its field.
+    fn looks_ranges(&self, root: &Path) -> R {
+        use crate::tendons::Looks;
+        fn one(p: &Path, l: &Looks) -> R {
+            for (key, x) in [
+                ("width", l.width),
+                ("length", l.length),
+                ("diameter", l.diameter),
+                ("depth", l.depth),
+                ("size", l.size),
+                ("face_width", l.face_width),
+            ] {
+                check_opt(&p.key(key), x, &DISPLAY_LENGTH)?;
+            }
+            for (key, x) in [("teeth_a", l.teeth_a), ("teeth_b", l.teeth_b)] {
+                if let Some(n) = x {
+                    check_int(&p.key(key), n, &TEETH)?;
+                }
+            }
+            check_opt(&p.key("pitch_radius_a"), l.pitch_radius_a, &PITCH_RADIUS)?;
+            check_opt(&p.key("pitch_radius_b"), l.pitch_radius_b, &PITCH_RADIUS)
+        }
+        let sp = root.key("scenario");
+        for (i, x) in self.scenario.stops.iter().enumerate() {
+            one(&sp.key("stops").item(i, None), &x.looks)?;
+        }
+        for (i, x) in self.scenario.contacts.iter().enumerate() {
+            one(&sp.key("contacts").item(i, Some(&x.name)), &x.looks)?;
+        }
+        let Some(t) = &self.tendons else {
+            return Ok(());
+        };
+        let tp = root.key("tendons");
+        for (i, c) in t.cables.iter().enumerate() {
+            let p = tp.key("cables").item(i, Some(&c.name));
+            one(&p, &c.looks)?;
+            for (k, n) in c.nodes.iter().enumerate() {
+                one(&p.key("nodes").item(k, Some(&n.body)), &n.looks)?;
+            }
+        }
+        for (i, x) in t.joints.iter().enumerate() {
+            one(&tp.key("joints").item(i, Some(&x.body)), &x.looks)?;
+        }
+        for (i, x) in t.couplings.iter().enumerate() {
+            one(&tp.key("couplings").item(i, Some(&x.name)), &x.looks)?;
+        }
+        for (i, x) in t.pins.iter().enumerate() {
+            one(&tp.key("pins").item(i, Some(&x.name)), &x.looks)?;
+        }
+        for (i, x) in t.slots.iter().enumerate() {
+            one(&tp.key("slots").item(i, Some(&x.name)), &x.looks)?;
+        }
+        for (i, x) in t.forces.iter().enumerate() {
+            one(&tp.key("forces").item(i, Some(&x.name)), &x.looks)?;
+        }
         Ok(())
     }
 
@@ -2285,6 +2358,33 @@ pub const FORCE_TABLE_ROWS: Limit = lim(
     false,
     1024.0,
     "a datasheet's pull against gap read every 0.1 mm over 10 mm is 101 rows; as LAW_ROWS",
+);
+/// Every display length (m; rung AH.3, 1.23.0, the owner's ruling Q4 (a):
+/// one row for all of them, as [`RADIUS`]): a coupling's `face_width`, a
+/// `wrap`'s and a tendon cord's `width`, a `drum`'s `length`, a pin's, a
+/// slot's and a screw's thread's `diameter`, a stop's `depth`, a force
+/// law's `size`.  Its numbers are [`RADIUS`]'s, so a part drawn is as small
+/// or as large as a part the solver reads may be; no bound relative to the
+/// scene's extent in this batch (Q4 (a)).
+pub const DISPLAY_LENGTH: Limit = lim(
+    "a display length",
+    RADIUS.unit,
+    RADIUS.lo,
+    RADIUS.open_lo,
+    RADIUS.hi,
+    "as RADIUS (the ruling Q4 (a)): positive, a size of zero draws nothing; 1 km as LENGTH. \
+     No solver, check or output reads it",
+);
+/// A coupling's gear's tooth count (rung AH.3, 1.23.0, the owner's ruling
+/// Q4 (a)): `teeth_a` and `teeth_b`, whole numbers.
+pub const TEETH: Limit = lim(
+    "a tooth count",
+    "",
+    1.0,
+    false,
+    1e4,
+    "a worm has one start, the least; a slewing ring's few hundred teeth sit far inside, so \
+     past 10000 is a slip (a module or a diameter typed as the count)",
 );
 /// A screw's pitch, its travel a turn (m; rung X.2, 1.14.0).  Its turn per
 /// travel, 2 pi / pitch, enters the screw's generalised mass squared (m + I

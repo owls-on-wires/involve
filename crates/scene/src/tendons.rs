@@ -92,6 +92,59 @@ const NODE_TYPES_IN_WORDS_BYTES: [u8; NODE_TYPES_IN_WORDS_LEN] = {
     out
 };
 
+/// How a scene says an element is drawn (rung AH.3, 1.23.0, goal-v1.23.0's
+/// item 2, the owner's rulings Q2, Q4, Q6 and Q7 of 2026-12-10): the
+/// display fields, flat on each element in the file as a spring's sizes
+/// and every `color` are (ruling: "flat, not a `display` object"), gathered
+/// here under one name so that what reads them is found by it.  Every one
+/// is optional and `None` when the scene does not give it: the viewer then
+/// draws the kind as its rule sizes it today, so a scene without them looks
+/// as it did and is written byte for byte as it was.  **No solver, check or
+/// output reads one**, as no solver reads a `color` (rung F.3):
+/// `crates/scene/tests/looks.rs` fails when a file under `crates/tendon/src`
+/// or `crates/output/src` names `looks` or `Looks`.  The design check may
+/// (goal-v1.23.0's WARN where a solver field contradicts one), a later
+/// rung's.
+///
+/// Each element reads only its own fields (the format page's rows); the
+/// others stay `None`.  The lengths are held to `DISPLAY_LENGTH`, the
+/// counts to `TEETH` and the radii beside a ratio to `PITCH_RADIUS`
+/// ([`crate::validate::LIMITS`]); a colour is `#rrggbb`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Looks {
+    /// The colour it is drawn in (`#rrggbb`): a coupling's, a `wrap`'s or a
+    /// `drum`'s, a force law's, a stop's, a contact's mark.
+    pub color: Option<String>,
+    /// A width (m): a `wrap` node's sheave, across its cord's plane; a
+    /// tendon cord's, so a flat belt reads as one (ruling Q6 (a): every
+    /// cord may give it).
+    pub width: Option<f64>,
+    /// A `drum` node's barrel length along its axis (m).
+    pub length: Option<f64>,
+    /// A diameter (m): a pin's or a slot's pin, a screw's thread (its
+    /// `tendons.joints[]` entry, beside the thread's mean `radius`, ruling
+    /// Q7 (a)).
+    pub diameter: Option<f64>,
+    /// A stop's drawn block's depth behind its face (m).
+    pub depth: Option<f64>,
+    /// A force law's glyph's size (m): a magnet's faces, a damper's or a
+    /// bumper's barrel, across its line.
+    pub size: Option<f64>,
+    /// A coupling's gears' face width, along their axes (m).
+    pub face_width: Option<f64>,
+    /// A coupling's `body_a` gear's tooth count (a hinge's side only; a
+    /// worm's starts).
+    pub teeth_a: Option<i64>,
+    /// A coupling's `body_b` gear's tooth count (a hinge's side only).
+    pub teeth_b: Option<i64>,
+    /// A coupling's `body_a` pitch radius (m) drawn beside a typed `ratio`
+    /// (ruling Q2 (a): the ratio rules the solver, these are drawn; given
+    /// without a ratio they derive it and are [`CouplingRatio::Radii`]).
+    pub pitch_radius_a: Option<f64>,
+    /// A coupling's `body_b` pitch radius (m) drawn beside a typed `ratio`.
+    pub pitch_radius_b: Option<f64>,
+}
+
 /// The `tendons` section.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tendons {
@@ -153,6 +206,8 @@ pub struct TendonForce {
     pub point_b: [f64; 3],
     /// Its law.
     pub law: ForceLaw,
+    /// How it is drawn (rung AH.3): its `size` and `color`.
+    pub looks: Looks,
 }
 
 /// A force law's law, by its `kind` ([`FORCE_KINDS`]).
@@ -252,6 +307,9 @@ pub struct TendonCoupling {
     pub efficiency: f64,
     /// Its dead band, in b's units (rad, or m on a slide), >= 0 (default 0).
     pub backlash: f64,
+    /// How it is drawn (rung AH.3): its `face_width`, `teeth_a`, `teeth_b`,
+    /// `color`, and the pitch radii given beside a typed ratio.
+    pub looks: Looks,
 }
 
 /// A law between two joint coordinates (rung Z.2, 1.16.0, goal-v1.16.0's
@@ -392,6 +450,8 @@ pub struct TendonPin {
     /// The pin's axis in `body_a`'s frame, not zero (made unit by its
     /// reader).
     pub axis: [f64; 3],
+    /// How it is drawn (rung AH.3): its `diameter`.
+    pub looks: Looks,
 }
 
 /// A slot (rung W.2, 1.13.0): a point of `body_a` held on a line of
@@ -416,6 +476,8 @@ pub struct TendonSlot {
     pub line_dir: [f64; 3],
     /// The axis the loop turns about, in `body_b`'s frame, not zero.
     pub axis: [f64; 3],
+    /// How it is drawn (rung AH.3): its pin's `diameter`.
+    pub looks: Looks,
 }
 
 /// How a coupling's ratio is given (rung U.2; the owner's ruling 2 (a) on
@@ -635,6 +697,8 @@ pub struct TendonCable {
     /// one (rung F.3, 1.7.0); a run's tension stays the viewer's default
     /// colouring.  No solver, check or output reads it.
     pub color: Option<String>,
+    /// How it is drawn (rung AH.3): its `width`.
+    pub looks: Looks,
 }
 
 /// A tendon cable's pretension: one tension for every segment, or one a
@@ -674,6 +738,9 @@ pub struct Node {
     /// false; refused by name on any node but a `wrap`.  The tendon mode
     /// refuses `true` by name until the step holds such a wrap (rung AB.3).
     pub teeth: bool,
+    /// How it is drawn (rung AH.3): a `wrap`'s `width` and `color`, a
+    /// `drum`'s `length` and `color`; refused by name on any other node.
+    pub looks: Looks,
 }
 
 impl Node {
@@ -884,6 +951,9 @@ pub struct TendonJoint {
     /// (a hinge's or a slide's damper is a joint spring's,
     /// `tendons.springs[]` with `joint`).
     pub damping: Option<f64>,
+    /// How it is drawn (rung AH.3): a screw's thread's `diameter` (ruling
+    /// Q7 (a)); refused by name on a body that is not a screw.
+    pub looks: Looks,
 }
 
 /// A joint's pin (`tendons.joints[].pin`, rung AA.2, 1.17.0): one object
@@ -1088,6 +1158,67 @@ fn node(
         twist,
         runner,
         teeth,
+        looks: node_looks(&o, t)?,
+    })
+}
+
+/// A node's display fields and the node types that may give each (rung
+/// AH.3, 1.23.0): a `wrap`'s sheave `width`, a `drum`'s barrel `length`,
+/// and the `color` of either.
+const NODE_LOOKS: [(&str, &[&str]); 3] = [
+    ("width", &["wrap"]),
+    ("length", &["drum"]),
+    ("color", &["wrap", "drum"]),
+];
+
+/// A node's display fields (rung AH.3, 1.23.0, [`NODE_LOOKS`]), each
+/// refused by name on a node of a type `t` that does not draw it (an `end`,
+/// a `via` or a `runner` has no sheave or barrel to size or colour).
+fn node_looks(o: &Obj, t: &str) -> Result<Looks, SceneError> {
+    for (key, types) in NODE_LOOKS {
+        if !types.contains(&t)
+            && let Some(x) = o.get(key)
+        {
+            return Err(SceneError::new(
+                &o.at(key),
+                format!("{}, on a {t:?} node", x.brief()),
+                format!(
+                    "no {key} on a {t} node: a {} node's only",
+                    types.join(" or a ")
+                ),
+            ));
+        }
+    }
+    looks_of(o, &["width", "length", "color"])
+}
+
+/// The display fields `keys` of the element `o` (rung AH.3, 1.23.0): each
+/// absent `None`, null refused as every optional field of the tendons
+/// section's is ([`Obj::strict`]), a length a number, a count an integer, a
+/// colour one [`crate::is_color`] takes.  Their bounds are the validator's
+/// (`DISPLAY_LENGTH`, `TEETH`, `PITCH_RADIUS`).  A key not in `keys` is
+/// left `None` (the element does not have it: its section's table refuses
+/// it before this is called).
+pub(crate) fn looks_of(o: &Obj, keys: &[&str]) -> Result<Looks, SceneError> {
+    let has = |k: &str| keys.contains(&k);
+    let length = |k: &str| -> Result<Option<f64>, SceneError> {
+        if has(k) { o.f64_strict(k) } else { Ok(None) }
+    };
+    let count = |k: &str| -> Result<Option<i64>, SceneError> {
+        if has(k) { o.int_strict(k) } else { Ok(None) }
+    };
+    Ok(Looks {
+        color: if has("color") { color_strict(o)? } else { None },
+        width: length("width")?,
+        length: length("length")?,
+        diameter: length("diameter")?,
+        depth: length("depth")?,
+        size: length("size")?,
+        face_width: length("face_width")?,
+        teeth_a: count("teeth_a")?,
+        teeth_b: count("teeth_b")?,
+        pitch_radius_a: None,
+        pitch_radius_b: None,
     })
 }
 
@@ -1721,6 +1852,8 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
         nodes,
         closed,
         color: color_strict(&o)?,
+        // rung AH.3 (1.23.0, ruling Q6 (a)): every cord may give its width
+        looks: looks_of(&o, &["width"])?,
     })
 }
 
@@ -1735,6 +1868,11 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
     reason = "a negated comparison refuses NaN too"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one field a line, read down in the order the format page states them (rung AH.3's \
+              display fields took it past the lint's 100)"
 )]
 fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> {
     let names: Vec<&str> = all.iter().map(|b| b.name.as_str()).collect();
@@ -1826,6 +1964,7 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
     }
     let (pin_radius, pin) = joint_pin(&o, &body, kind)?;
     let damping = joint_damping(&o, &body, kind)?;
+    let looks = joint_looks(&o, &body, kind)?;
     Ok(TendonJoint {
         body,
         parent,
@@ -1839,7 +1978,29 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
         pin_radius,
         pin,
         damping,
+        looks,
     })
+}
+
+/// A joint's display fields (rung AH.3, 1.23.0, the owner's ruling Q7
+/// (a)): a screw's thread's drawn `diameter`, beside its mean `radius`; a
+/// screw's alone, refused by name on any other kind (on a hinge or a slide
+/// it would size nothing drawn).
+fn joint_looks(o: &Obj, body: &str, kind: Option<Kind>) -> Result<Looks, SceneError> {
+    if kind != Some(Kind::Screw)
+        && let Some(x) = o.get("diameter")
+    {
+        return Err(SceneError::new(
+            &o.at("diameter"),
+            format!(
+                "{} on body {body}, a {} body",
+                x.brief(),
+                kind.map_or("?", Kind::name)
+            ),
+            "no diameter: a screw's thread only (the body's `kind` \"screw\")",
+        ));
+    }
+    looks_of(o, &["diameter"])
 }
 
 /// A ball's `damping` on its turn (rung AC.4, 1.19.0, the owner's ruling
@@ -2455,8 +2616,12 @@ fn coupling(
             }
             CouplingRatio::Radii { a: ra, b: rb }
         }
+        // a ratio on two hinges or two slides (a rack's was refused above); beside it, since
+        // rung AH.3 (1.23.0, ruling Q2 (a)), a hinge's pitch radii may stand, drawn and never
+        // read by the solver (the ratio rules it; the design check WARNs when they disagree);
+        // on two slides a pitch radius is still refused, a slide having no pitch circle
         (_, _, Some(r)) => {
-            if ra.is_some() || rb.is_some() {
+            if ca == Coordinate::Travel && (ra.is_some() || rb.is_some()) {
                 let key = if ra.is_some() {
                     "pitch_radius_a"
                 } else {
@@ -2464,8 +2629,8 @@ fn coupling(
                 };
                 return Err(SceneError::new(
                     &o.at(key),
-                    "a pitch radius beside a ratio",
-                    "a ratio or the pitch radii it is derived from, not both",
+                    format!("a pitch radius on {pair}"),
+                    "a pitch radius on a hinge only: two slides are coupled by a ratio",
                 ));
             }
             if !(r != 0.0 && r.is_finite()) {
@@ -2533,6 +2698,24 @@ fn coupling(
             "a backlash >= 0, finite (in body_b's units: rad on a hinge, m on a slide)",
         ));
     }
+    // its display fields (rung AH.3, 1.23.0): the teeth on a hinge's side only, a slide's rack
+    // being drawn from its pinion's pitch
+    for (key, c, body) in [("teeth_a", ca, a), ("teeth_b", cb, b)] {
+        if c == Coordinate::Travel
+            && let Some(x) = o.get(key)
+        {
+            return Err(SceneError::new(
+                &o.at(key),
+                format!("{}, on the slide {}", x.brief(), body.name),
+                "teeth on a hinge's side only (a rack is drawn from its pinion's pitch)",
+            ));
+        }
+    }
+    let mut looks = looks_of(&o, &["face_width", "teeth_a", "teeth_b", "color"])?;
+    if matches!(ratio, CouplingRatio::Given(_)) {
+        looks.pitch_radius_a = ra;
+        looks.pitch_radius_b = rb;
+    }
     Ok(TendonCoupling {
         name,
         body_a: a.name.clone(),
@@ -2540,6 +2723,7 @@ fn coupling(
         ratio,
         efficiency,
         backlash,
+        looks,
     })
 }
 
@@ -2663,6 +2847,7 @@ fn pin(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonPin, SceneError> {
         body_b,
         point_b: o.vec3("point_b")?,
         axis: loop_direction(&o, "axis", "the pin's axis in body_a's frame")?,
+        looks: looks_of(&o, &["diameter"])?,
     })
 }
 
@@ -2689,6 +2874,7 @@ fn slot(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSlot, SceneError>
             "the slot's line direction in body_b's frame",
         )?,
         axis: loop_direction(&o, "axis", "the slot's axis in body_b's frame")?,
+        looks: looks_of(&o, &["diameter"])?,
     })
 }
 
@@ -3206,6 +3392,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
         body_b,
         point_b,
         law,
+        looks: looks_of(&o, &["size", "color"])?,
     })
 }
 

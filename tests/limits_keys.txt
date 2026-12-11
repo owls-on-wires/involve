@@ -270,3 +270,5 @@ export.*.unit
 export.*.what
 export.*.source
 design.wrap_side_margin
+scene_bounds.DISPLAY_LENGTH
+scene_bounds.TEETH

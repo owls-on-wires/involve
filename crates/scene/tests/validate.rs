@@ -1133,7 +1133,8 @@ fn the_gears_pass_with_their_couplings_read() {
 /// coupling on one pair); a ratio of zero or not finite; an efficiency
 /// outside (0, 1]; a negative backlash; a pitch radius on a pair that is
 /// not a hinge and a slide or two hinges (two slides), on a rack's slide,
-/// alone on two hinges, or beside a ratio; a ratio on a hinge and a slide;
+/// alone on two hinges, or beside a ratio on two slides (beside one on two
+/// hinges it is read since rung AH.3); a ratio on a hinge and a slide;
 /// both coordinates given by a drive's table; bodies on different parents
 /// (a planetary train's moving carrier); a name twice; a field the format
 /// does not list.
@@ -1278,11 +1279,30 @@ fn a_coupling_is_refused_by_name() {
         "tendons.couplings[0](mesh).pitch_radius_a",
         "both pitch radii on two hinges",
     );
-    refused_text(
-        &set("pitch_radius_a", "0.01"),
-        &at_spur("pitch_radius_a"),
-        "a ratio or the pitch radii it is derived from, not both",
+    // a radius beside a ratio on two hinges is read since rung AH.3 (1.23.0, the owner's ruling
+    // Q2 (a)), drawn and not read by the solver: the ratio stays the typed one; beside a ratio
+    // on two slides it is refused as without one
+    let beside = Scene::parse(&set("pitch_radius_a", "0.01"), None).unwrap();
+    beside.validate().unwrap();
+    let c = &beside.tendons.as_ref().unwrap().couplings[0];
+    assert!(
+        matches!(c.ratio, involve_scene::tendons::CouplingRatio::Given(_)),
+        "{:?}",
+        c.ratio
     );
+    assert_eq!(
+        (c.looks.pitch_radius_a, c.looks.pitch_radius_b),
+        (Some(0.01), None)
+    );
+    let msg = refused_text(
+        &coupled(
+            r#"[{"name": "lever", "body_a": "Bar", "body_b": "Rod", "ratio": 2,
+                 "pitch_radius_b": 0.01}]"#,
+        ),
+        "tendons.couplings[0](lever).pitch_radius_b",
+        "a pitch radius on a hinge only: two slides are coupled by a ratio",
+    );
+    assert!(msg.contains("a pitch radius on two slides"), "{msg}");
     let bare = gears(|d| {
         if let Json::Object(kv) = at(d, &SPUR) {
             kv.retain(|(k, _)| k != "ratio");

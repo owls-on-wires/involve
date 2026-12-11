@@ -27,7 +27,7 @@ use crate::members::MemberSource;
 use crate::normalize::normalize;
 use crate::read::{Obj, color, int, num, nums, string, table, unlisted, vec3};
 use crate::stl::{Mesh, StlError, load_stl_valid, read_stl_valid};
-use crate::tendons::{Tendons, parse_tendons};
+use crate::tendons::{Looks, Tendons, looks_of, parse_tendons};
 
 /// Body kinds (`scene.KINDS`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -401,6 +401,9 @@ pub struct Stop {
     pub body_b: String,
     /// Its face guide's name.
     pub face_b: String,
+    /// How it is drawn (rung AH.3, 1.23.0): its block's `depth` behind
+    /// face a and its `color`.  No solver, check or output reads it.
+    pub looks: Looks,
 }
 
 /// The four pairs a contact may be (rung Y.2, 1.15.0; Y.0's derivation,
@@ -474,6 +477,9 @@ pub struct Contact {
     /// The friction coefficient, if given; else the friction table's for
     /// the two bodies' materials ([`Scene::contact_mu`]).
     pub mu: Option<f64>,
+    /// How its mark is drawn (rung AH.3, 1.23.0): its `color` (the mark's
+    /// size stays its force's).  No solver, check or output reads it.
+    pub looks: Looks,
 }
 
 /// The scenario (`scene.Scenario`).
@@ -1072,6 +1078,9 @@ fn scenario(v: &Json, path: Path) -> Result<Scenario, SceneError> {
                 face_a: s.string("face_a")?,
                 body_b: s.string("body_b")?,
                 face_b: s.string("face_b")?,
+                // rung AH.3 (1.23.0): a stop's display fields, null refused as a contact's `mu`
+                // is (a stop's other keys are kept unread, as Python kept them)
+                looks: looks_of(&s, &["depth", "color"])?,
             })
         })
         .collect::<Result<_, SceneError>>()?;
@@ -1121,6 +1130,7 @@ fn contacts(o: &Obj) -> Result<Vec<Contact>, SceneError> {
                 body_b: c.string("body_b")?,
                 guide_b: c.string("guide_b")?,
                 mu: c.f64_strict("mu")?,
+                looks: looks_of(&c, &["color"])?,
             })
         })
         .collect::<Result<_, SceneError>>()?;
