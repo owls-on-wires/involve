@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
+import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { NodeInfo } from "./api";
 import type { Quat, V3 } from "./glyphs";
-import { planGlyphs, rotate, unrotate, type GlyphBody } from "./glyphs";
+import { drumSpan, generators, perp, planGlyphs, rotate, unrotate, type GlyphBody } from "./glyphs";
 import {
   LENGTH_ERROR,
   SEG_FILLET,
@@ -262,6 +264,116 @@ describe("a drum", () => {
     const r2 = layRope({ nodes, diameter: D, points: [...th, -R, -0.1, 0], tension: [5, 0], pose: () => fixed, turns: turnsOf([], [[0, XS * hair]]), chord: TOL });
     expect(r2.drums.length).toBe(0);
     expect(r2.kind).toEqual([SEG_SPAN]);
+  });
+});
+
+// Rung AH.2 (1.23.0): item 1's drum, from a scene's own numbers.  AH.0's
+// audit found the drum's wound turns already drawn from its fields (by the
+// cord, rope.ts `winding`: a helix of `radius` rising `pitch` a turn, from
+// the anchor's angle and place, `wound` / 2 pi turns of it), and its barrel
+// on a mesh-less body at its radius (glyphs.ts `planGlyphs`), so the rung
+// adds no drawing.  This test ties that to the shipped mesh-less example
+// docs/examples/5-drum: every number it expects is computed from that
+// file's fields, read at test time, so a change to the example or to the
+// drawing that parts them fails here.
+describe("a drum from docs/examples/5-drum's numbers (rung AH.2)", () => {
+  interface SceneNode { type: string; body: string; point: V3; axis: V3; radius: number; pitch: number; wound: number; anchor?: number; z?: number }
+  interface SceneBody { name: string; kind: string; position?: V3 }
+  const scene = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "docs", "examples", "5-drum", "scene.json"), "utf8")) as {
+    bodies: SceneBody[];
+    tendons: { cables: { diameter: number; nodes: SceneNode[] }[] };
+  };
+  const cable = scene.tendons.cables[0]!;
+  const sd = cable.nodes[0]!;
+  const send = cable.nodes[1]!;
+  const di = scene.bodies.findIndex((b) => b.name === sd.body);
+  const wi = scene.bodies.findIndex((b) => b.name === send.body);
+  // the server's lay (lay.rs `basis`): the axis made unit, e1 the solver's
+  // own perpendicular where the scene gives no `ref`; anchor and z default 0
+  const a0 = Math.hypot(...sd.axis);
+  const axis: V3 = [sd.axis[0] / a0, sd.axis[1] / a0, sd.axis[2] / a0];
+  const e1 = perp(axis);
+  const e2: V3 = [axis[1] * e1[2] - axis[2] * e1[1], axis[2] * e1[0] - axis[0] * e1[2], axis[0] * e1[1] - axis[1] * e1[0]];
+  const anchor = sd.anchor ?? 0;
+  const z0 = sd.z ?? 0;
+  const Rs = sd.radius;
+  const cz = sd.pitch / (2 * Math.PI);
+  const xs = Math.hypot(Rs, cz);
+  const W = sd.wound;
+  // the helix's point at angle t from the anchor (body frame)
+  const helix = (t: number): V3 => {
+    const c = Math.cos(anchor + t), s = Math.sin(anchor + t), h = z0 + cz * t;
+    return [0, 1, 2].map((k) => sd.point[k]! + Rs * (c * e1[k]! + s * e2[k]!) + h * axis[k]!) as V3;
+  };
+  const drumNodeOf: NodeInfo = { type: "drum", body: sd.body, body_index: di, point: sd.point, axis, e1, radius: Rs, pitch: sd.pitch, anchor, z: z0, wound: W };
+  const endNode: NodeInfo = { type: "end", body: send.body, body_index: wi, point: send.point };
+  const weightAt = scene.bodies[wi]!.position ?? [0, 0, 0];
+  // the drum's body at the scene's pose (its origin, unturned); the weight
+  // body's node at its position
+  const pts = [...helix(W), ...weightAt];
+  const pose = (b: number): BodyPose => (b === di ? fixed : { X: weightAt, Q: I, com: [0, 0, 0] });
+
+  it("winds wound / 2 pi turns rising `pitch` a turn along its axis from the anchor, at `radius`", () => {
+    // a scene alone (no run: the scene's `wound`) and a run that read the
+    // same wound length (tendon.npz's wound is xs x the angle)
+    for (const turns of [null, turnsOf([], [[0, xs * W]])]) {
+      const r = layRope({ nodes: [drumNodeOf, endNode], diameter: cable.diameter, points: pts, tension: null, pose, turns, chord: TOL });
+      expect(r.drums.length).toBe(1);
+      const dd = r.drums[0]!;
+      expect(dd.turns).toBeCloseTo(W / (2 * Math.PI), 12);
+      expect(dd.anchorVertex).toBe(0);
+      // the anchor's vertex, and each whole turn on before the take-off:
+      // `pitch` further along the axis.  (5-drum's `wound` is a hair over
+      // whole turns, under the chord tolerance along the helix, so the
+      // take-off takes the last whole turn's vertex: checked below.)
+      const ti = r.kind.findIndex((k) => k !== SEG_STORED);
+      expect(ti).toBeGreaterThan(0);
+      for (let j = 0; j * dd.perTurn < ti; j++) {
+        const v = vert(r, j * dd.perTurn);
+        expect(dist(v, helix(2 * Math.PI * j))).toBeLessThan(1e-12);
+        const along = (v[0] - sd.point[0]) * axis[0] + (v[1] - sd.point[1]) * axis[1] + (v[2] - sd.point[2]) * axis[2];
+        expect(Math.abs(along - (z0 + sd.pitch * j))).toBeLessThan(1e-12);
+      }
+      // every wound vertex on the drum's circle at `radius` from its axis
+      for (let s = 0; s <= ti; s++) {
+        const v = vert(r, s);
+        const d: V3 = [v[0] - sd.point[0], v[1] - sd.point[1], v[2] - sd.point[2]];
+        const h = d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2];
+        expect(Math.abs(Math.hypot(d[0] - h * axis[0], d[1] - h * axis[1], d[2] - h * axis[2]) - Rs)).toBeLessThan(1e-12);
+      }
+      // the take-off at `pitch` x wound / 2 pi along the axis from the anchor's place
+      expect(dist(vert(r, ti), helix(W))).toBeLessThan(1e-12);
+      // turn by turn in the tooltip, as many as are wound
+      const n = Math.round(W / (2 * Math.PI));
+      expect(describePlace(r.places[r.place[0]!]!, [drumNodeOf, endNode])).toBe(`wound on ${sd.body}, turn 1 of ${n}`);
+      expect(describePlace(r.places[r.place[ti - 1]!]!, [drumNodeOf, endNode])).toBe(`wound on ${sd.body}, turn ${n} of ${n}`);
+    }
+  });
+
+  it("is drawn on its mesh-less body as a barrel at its radius over the wound span, its anchor's generator solid", () => {
+    const bodies: GlyphBody[] = scene.bodies.map((b) => ({ kind: b.kind, hasMesh: false, position: b.position ?? [0, 0, 0], quaternion: I, com: null }));
+    const plan = planGlyphs(bodies, [{ name: "cord", diameter: cable.diameter, nodes: [drumNodeOf, endNode] }]);
+    const g = plan.glyphs.find((x) => x.role === "drum")!;
+    expect(g.body).toBe(di);
+    // the surface the cord's centre runs on: radius less half the cord
+    expect(g.radius).toBeCloseTo(Rs - cable.diameter / 2, 15);
+    expect(g.axis).toEqual(axis);
+    expect(g.e1).toEqual(e1);
+    expect(g.anchor).toBe(anchor);
+    // the winding's span along the axis: from z to z + pitch x wound / 2 pi
+    expect(g.span![0]).toBeCloseTo(z0, 15);
+    expect(g.span![1]).toBeCloseTo(z0 + sd.pitch * (W / (2 * Math.PI)), 15);
+    expect(drumSpan(drumNodeOf)).toEqual(g.span);
+    // the barrel covers the span
+    const half = g.length / 2;
+    const mid = (g.centre[0] - sd.point[0]) * axis[0] + (g.centre[1] - sd.point[1]) * axis[1] + (g.centre[2] - sd.point[2]) * axis[2];
+    expect(mid - half).toBeLessThanOrEqual(g.span![0]);
+    expect(mid + half).toBeGreaterThanOrEqual(g.span![1]);
+    const gs = generators(g);
+    expect(gs[0]).toEqual({ angle: anchor, solid: true });
+    expect(gs.slice(1).every((x) => !x.solid)).toBe(true);
+    // the drum is its glyph: no marker on its body
+    expect(plan.glyphs.some((x) => x.role === "marker" && x.body === di)).toBe(false);
   });
 });
 
