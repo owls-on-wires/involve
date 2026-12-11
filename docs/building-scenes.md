@@ -525,9 +525,41 @@ So F = (1.5 - 0.424785 - 0.339828) / 0.168205.
 
 The stop takes no energy back: the lever stops dead on the pad, and what
 it had shows in summary.md's energy `balance` (`model.md`, "The energy
-balance"). `involve check` notes that a motor alone gives no angle the
-design check can follow, so it judges this scene with the lever at
-rest.
+balance").
+
+A motor alone prescribes no angle: the mechanism and the motor's line
+decide the motion, and only the run finds it. So `involve check` holds a
+motor-only joint at rest for the stroke check, and its note says so.
+Run in the example's folder:
+
+```
+scene.json: the start checks pass (path_invalid, guides_on_mesh)
+design check: 0 refuse, 0 warn, 0 noted (17 poses) - not enforced: the scene does not set design_check (involve run --design, or check --design, enforces it)
+  note: stroke: rest and 16 poses over 0 - 1 s; drives: Lever (motor); a motor alone prescribes no angle, so Lever held at rest
+```
+
+Every pose of that stroke is the scene's own: the cord, the stop's gap
+and the clearances are judged with the lever down, never on its way up.
+To have the check follow the lift, give it the stroke you expect as an
+`angle` table (`q` in rad at each time, linear between rows) in a copy
+of the scene that you check, not in the one you run: a joint with both
+an `angle` table and a `motor` follows the table to its last time and
+only then the motor (`model.md`, "Drives"), so in the scene you run the
+table, not the motor, would give the motion. Here the copy's drive is
+`{"body": "Lever", "type": "angle", "angle": [[0, 0], [1, -0.523599]]}`,
+the lift to the pad over the run's second. With the motor's drive
+replaced by that `angle` table, `involve check` follows the lever up to
+the pad: its note names the drive `Lever (angle)` and holds no joint at
+rest, and the stop's gap closes at the stroke's end with no finding:
+
+```
+scene.json: the start checks pass (path_invalid, guides_on_mesh)
+design check: 0 refuse, 0 warn, 0 noted (17 poses) - not enforced: the scene does not set design_check (involve run --design, or check --design, enforces it)
+  note: stroke: rest and 16 poses over 0 - 1 s; drives: Lever (angle)
+```
+
+The table need not be the run's motion to the millisecond: the check
+judges poses, not speeds, so the path the joint takes is what matters.
 
 ## Step 5: a drum winding a cord
 
@@ -910,8 +942,15 @@ not because you need them.
   0) and a `duty_cap`. The load rises the cord wound on, and while it
   climbs steadily the motor runs where its torque-speed line meets the
   load's torque, the load's weight times the drum's radius.
-  `involve-examples`' winch lifts a carriage up a mast, holds it on the
-  no-back and lowers it.
+  A motor-only drum is held at rest for the stroke check, as step 4's
+  lever is (the note `involve check` prints there, `a motor alone
+  prescribes no angle, so ... held at rest`, naming the drum), so the
+  winding is judged as laid, not as the lift winds it on. To have the check judge the drum's capacity and its take-off
+  over the lift, check a copy whose drum's drive is an `angle` table of
+  the turn you expect (the lift over the drum's radius, in rad, negative
+  or positive as the cord winds on), as step 4 shows, and run the scene
+  with the motor. `involve-examples`' winch lifts a carriage up a mast,
+  holds it on the no-back and lowers it.
 - **A capstan.** Steps 3 and 8: a `wrap` with friction from the
   friction table, its `turns` for whole turns. It holds while the load
   is under e^(mu theta) times the tail and slips at that ratio past it.

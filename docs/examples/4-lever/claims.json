@@ -29,5 +29,46 @@
       "expect": "4.3720",
       "tol": "0.001"
     }
+  ],
+  "variants": [
+    {
+      "says": "`involve check` holds a motor-only joint at rest for the stroke check, and its note says so",
+      "replace": [],
+      "commands": [
+        {
+          "args": [
+            "check"
+          ],
+          "printed": [
+            "scene.json: the start checks pass (path_invalid, guides_on_mesh)",
+            "design check: 0 refuse, 0 warn, 0 noted (17 poses) - not enforced: the scene does not set design_check (involve run --design, or check --design, enforces it)",
+            "  note: stroke: rest and 16 poses over 0 - 1 s; drives: Lever (motor); a motor alone prescribes no angle, so Lever held at rest"
+          ],
+          "whole": true
+        }
+      ],
+      "exit": 0
+    },
+    {
+      "says": "With the motor's drive replaced by that `angle` table, `involve check` follows the lever up to the pad: its note names the drive `Lever (angle)` and holds no joint at rest, and the stop's gap closes at the stroke's end with no finding",
+      "replace": [
+        "{\"body\": \"Lever\", \"type\": \"motor\", \"stall_torque\": 1.5,\n     \"noload_speed\": 6, \"duty\": [[0, -1], [1, -1]]}",
+        "{\"body\": \"Lever\", \"type\": \"angle\", \"angle\": [[0, 0], [1, -0.523599]]}"
+      ],
+      "commands": [
+        {
+          "args": [
+            "check"
+          ],
+          "printed": [
+            "scene.json: the start checks pass (path_invalid, guides_on_mesh)",
+            "design check: 0 refuse, 0 warn, 0 noted (17 poses) - not enforced: the scene does not set design_check (involve run --design, or check --design, enforces it)",
+            "  note: stroke: rest and 16 poses over 0 - 1 s; drives: Lever (angle)"
+          ],
+          "whole": true
+        }
+      ],
+      "exit": 0
+    }
   ]
 }
