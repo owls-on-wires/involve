@@ -132,10 +132,12 @@ fn is_binary(w: &str) -> bool {
 /// The commands of a section, in order.  In a block that shows output
 /// (`$ ` lines), only the `$ ` lines are commands; in another, every line
 /// that starts with the binary's name.  A `$ ` line of another program
-/// (`ls`, `cat`) is shown output and not run; a non-`$` line of another
-/// program in a command block (`cd`, `tar`) is refused when it sits
-/// among the binary's lines, since the lines after it would run
-/// elsewhere.
+/// (`ls`, `cat`) is shown output and not run; a non-`$` `cd` line in a
+/// command block is refused when it sits among the binary's lines, since
+/// the lines after it would run elsewhere.  Other programs' lines
+/// (README's step 1 downloads with `sha256sum`, `chmod`, `mv`) are not
+/// run and not refused: they leave the folder where it is (AG.6's
+/// verifier's note 2 narrowed this comment to what the code does).
 fn commands(lines: &[&str]) -> Result<Vec<Line>, String> {
     let mut out: Vec<Line> = Vec::new();
     let mut i = 0;
