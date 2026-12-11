@@ -158,4 +158,9 @@ over twice its mean radius) and `display/pin_off` and `display/pin_fit`
 (a loop pin on its rod's own hinge, three parts on one pin, its
 `diameter` against the rod's joint `pin`). `displays.rs`'s
 `each_display_pair_straddles_its_threshold` re-derives each pair from the
-constant.
+constant. Each scene is the file `scene.display`, not `scene.json`: these
+are the only committed scenes that give display fields, and the scene
+crate's `looks_leave_every_scene_before_them_byte_identical`
+(`crates/scene/tests/looks.rs`) holds every `*.json` scene under this
+folder to giving none; `displays.rs`'s
+`no_display_fixture_is_a_json_scene` keeps it so.

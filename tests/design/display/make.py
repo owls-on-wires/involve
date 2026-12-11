@@ -27,6 +27,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 LIST = os.path.join(HERE, "..", "fixtures.json")
 
+# Each fixture is a scene file named scene.display, not scene.json: these are
+# the only committed scenes that give display fields, and
+# crates/scene/tests/looks.rs's looks_leave_every_scene_before_them_byte_identical
+# holds every *.json scene under tests/design to giving none (ground rule 2 for
+# the scenes written before the fields). The reader takes any file name
+# (Scene::load, `involve check`); displays.rs's SCENE names the same file.
+SCENE = "scene.display"
+
 # crates/design/src/displays.rs: DISPLAY_FIT
 DISPLAY_FIT = 0.005
 OVER = 1.0 + 2.0 * DISPLAY_FIT
@@ -46,10 +54,10 @@ FIXTURES = []
 def write(rel, sc, cls, want, why):
     d = os.path.join(HERE, rel)
     os.makedirs(d, exist_ok=True)
-    with open(os.path.join(d, "scene.json"), "w") as f:
+    with open(os.path.join(d, SCENE), "w") as f:
         json.dump(sc, f, indent=1)
         f.write("\n")
-    FIXTURES.append({"scene": "display/" + rel + "/scene.json", "class": cls,
+    FIXTURES.append({"scene": "display/" + rel + "/" + SCENE, "class": cls,
                      "want": want, "why": why})
 
 

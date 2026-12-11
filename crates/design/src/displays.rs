@@ -312,6 +312,15 @@ mod tests {
     use involve_scene::Scene;
     use involve_scene::json::{Json, loads};
 
+    /// The file name of each display fixture, `scene.display` and not
+    /// `scene.json` (`tests/design/display/make.py`'s `SCENE`): these are the
+    /// only committed scenes that give display fields, and the scene
+    /// crate's `looks_leave_every_scene_before_them_byte_identical`
+    /// (`crates/scene/tests/looks.rs`, ground rule 2) holds every `*.json`
+    /// scene under `tests/design` to giving none.  The reader takes any file
+    /// name, as `involve check` does.
+    const SCENE: &str = "scene.display";
+
     fn fixtures() -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/design")
     }
@@ -365,7 +374,7 @@ mod tests {
         };
         for (warned, clean, class, region) in cases {
             for (case, want) in [(warned, "WARN"), (clean, "none")] {
-                let rel = format!("display/{case}/scene.json");
+                let rel = format!("display/{case}/{SCENE}");
                 assert!(
                     listed.contains(&(rel.clone(), class.name().into(), want.into())),
                     "tests/design/fixtures.json lists {rel} as {} {want}",
@@ -388,15 +397,42 @@ mod tests {
         }
     }
 
+    /// No display fixture is a `*.json` file (see `SCENE`): one would fail
+    /// the scene crate's ground-rule-2 guard for a reason this test names.
+    /// AH.4's first attempt wrote them as `scene.json` and that guard failed
+    /// the fast tier.
+    #[test]
+    fn no_display_fixture_is_a_json_scene() {
+        let mut n = 0;
+        for e in std::fs::read_dir(fixtures().join("display"))
+            .unwrap()
+            .flatten()
+        {
+            let Ok(rd) = std::fs::read_dir(e.path()) else {
+                continue;
+            };
+            for f in rd.flatten() {
+                let p = f.path();
+                assert!(
+                    p.extension().is_none_or(|x| x != "json"),
+                    "{}: a display fixture is named {SCENE}, since looks.rs holds every \
+                     *.json scene under tests/design to giving no display field",
+                    p.display()
+                );
+                n += 1;
+            }
+        }
+        assert_eq!(n, 2 * 5, "the five pairs' files");
+    }
+
     /// The pairs straddle their thresholds as `make.py` says, re-derived
     /// here from [`DISPLAY_FIT`]: a change of the fit, or of a scene, fails
     /// here before the binary's test reads a pair on the wrong side.
     #[test]
     fn each_display_pair_straddles_its_threshold() {
         let (over, under) = (1.0 + 2.0 * DISPLAY_FIT, 1.0 + DISPLAY_FIT / 2.0);
-        let load = |case: &str| {
-            Scene::load(fixtures().join(format!("display/{case}/scene.json"))).unwrap()
-        };
+        let load =
+            |case: &str| Scene::load(fixtures().join(format!("display/{case}/{SCENE}"))).unwrap();
         let coupling = |case: &str| {
             load(case)
                 .tendons
