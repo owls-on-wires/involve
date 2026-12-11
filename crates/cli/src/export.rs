@@ -829,10 +829,7 @@ pub fn csv_number(x: f64) -> String {
     // (no `+`, no padding): the digits and the power ECMAScript's rule
     // places.  ECMAScript's names: `digits` its k digits, `point` its n
     // (the value is 0.digits x 10^point)
-    let text = format!("{:e}", x.abs());
-    let (mant, power) = text.split_at(text.find('e').unwrap_or(text.len()));
-    let power: i64 = power.get(1..).and_then(|p| p.parse().ok()).unwrap_or(0);
-    let digits: String = mant.chars().filter(char::is_ascii_digit).collect();
+    let (digits, power) = shortest(x.abs());
     let count = i64::try_from(digits.len()).unwrap_or(i64::MAX);
     let point = power + 1;
     let zeros = |c: i64| "0".repeat(usize::try_from(c).unwrap_or(0));
@@ -850,6 +847,79 @@ pub fn csv_number(x: f64) -> String {
         format!("{first}{dot}{rest}e{sign}{}", (point - 1).abs())
     };
     if x < 0.0 { format!("-{body}") } else { body }
+}
+
+/// `x`'s digits and power of ten as `format!("{x:e}")` writes them
+/// (`d.ddde<p>`: the digits without the point, and p).
+fn scientific(text: &str) -> (String, i64) {
+    let (mant, power) = text.split_at(text.find('e').unwrap_or(text.len()));
+    let power = power.get(1..).and_then(|p| p.parse().ok()).unwrap_or(0);
+    (mant.chars().filter(char::is_ascii_digit).collect(), power)
+}
+
+/// The shortest digits that read back to `x` (> 0) and their power of ten,
+/// ECMAScript's choice among them: the one closest to `x`, and of two as
+/// close the even one.  Rust's shortest mode (`{:e}`) gives the closest
+/// but breaks that tie upward: 577750129299967.25 is `...967.3` to Rust and
+/// `...967.2` to JavaScript (246 of 200 000 random doubles at rung AG.4,
+/// each such a tie).  A tie is `x` exactly halfway between two candidates
+/// of the shortest length k: its exact expansion is those k digits and a
+/// 5.  The k + 1 digit rounding finds a candidate tie cheaply; the exact
+/// expansion (a double's has at most 767 significant digits) confirms it.
+fn shortest(x: f64) -> (String, i64) {
+    let (digits, power) = scientific(&format!("{x:e}"));
+    let k = digits.len();
+    let (finer, fp) = scientific(&format!("{x:.k$e}"));
+    if !finer.ends_with('5') || fp != power {
+        return (digits, power);
+    }
+    let (exact, ep) = scientific(&format!("{x:.767e}"));
+    let tie = ep == power
+        && exact.get(..=k) == Some(finer.as_str())
+        && exact.bytes().skip(k + 1).all(|b| b == b'0');
+    if !tie {
+        return (digits, power);
+    }
+    // the two candidates: the exact digits cut to k, and that plus one in
+    // its last place (a carry through nines lengthens it, its power one up)
+    let down = &exact[..k];
+    let even = if down
+        .bytes()
+        .last()
+        .is_some_and(|b| (b - b'0').is_multiple_of(2))
+    {
+        (down.to_string(), power)
+    } else {
+        let mut up = down.as_bytes().to_vec();
+        let mut i = up.len();
+        loop {
+            if i == 0 {
+                up.insert(0, b'1');
+                break;
+            }
+            i -= 1;
+            if up[i] == b'9' {
+                up[i] = b'0';
+            } else {
+                up[i] += 1;
+                break;
+            }
+        }
+        let carried = up.len() > k;
+        let text = String::from_utf8_lossy(&up)
+            .trim_end_matches('0')
+            .to_string();
+        (text, if carried { power + 1 } else { power })
+    };
+    // kept only if it reads back to x (an exact tie on a rounding boundary
+    // need not)
+    let (d, p) = &even;
+    let back = format!("{}.{}e{p}", &d[..1], &d[1..]).parse::<f64>();
+    if back.is_ok_and(|b| b.to_bits() == x.to_bits()) {
+        even
+    } else {
+        (digits, power)
+    }
 }
 
 /// The header line's fields: the time in seconds, the frame, the columns.
@@ -1189,7 +1259,7 @@ mod tests {
     /// the empty cell for a value not finite (rung AG.4's pass line).
     #[test]
     fn numbers_are_written_as_javascript_writes_them() {
-        let cases: [(f64, &str); 18] = [
+        let cases: [(f64, &str); 20] = [
             (1e21, "1e+21"),
             (1e-7, "1e-7"),
             (1e-6, "0.000001"),
@@ -1208,6 +1278,13 @@ mod tests {
             (5e-324, "5e-324"),
             (f64::MAX, "1.7976931348623157e+308"),
             (0.000_123, "0.000123"),
+            // a tie between two shortest candidates, broken to the even
+            // digit as JavaScript breaks it (Rust's own `{:e}` says .3)
+            // (the doubles 577750129299967.25 and 932690656965131.25, by
+            // their bits: a literal with the .25 is more than an f64 holds
+            // in clippy's count)
+            (f64::from_bits(0x4300_6baf_79ce_8ffa), "577750129299967.2"),
+            (f64::from_bits(0x430a_8237_ba59_905a), "932690656965131.2"),
         ];
         for (x, want) in cases {
             assert_eq!(csv_number(x), want, "{x:e}");
