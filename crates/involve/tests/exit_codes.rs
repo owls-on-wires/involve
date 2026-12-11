@@ -928,3 +928,99 @@ fn exit_65_a_bumper_laid_compressed_without_preload() {
         let _ = std::fs::remove_dir_all(&d);
     }
 }
+
+/// Rung AG.4: `involve export` refuses by name what the run has not (64):
+/// a table, a column (the names it has listed), a table of codes (`ctype`,
+/// `cbody`), a frame past the run's last.
+#[test]
+fn exit_64_an_export_of_what_the_run_has_not() {
+    let d = tmp("export64");
+    let sc = involve_testkit::smoke_dir().join("T1/hang_down/scene.json");
+    let out = d.join("out");
+    let o = run(&[&"run", &sc, &"--out", &out, &"--no-pack"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let o = run(&[&"export", &out, &"--table", &"nope", &"-o", &"-"]);
+    expect(
+        &o,
+        64,
+        &["no table \"nope\"", "the tables: ", "tension", "X"],
+    );
+    let o = run(&[
+        &"export",
+        &out,
+        &"--table",
+        &"X",
+        &"--columns",
+        &"nope.x",
+        &"-o",
+        &"-",
+    ]);
+    expect(
+        &o,
+        64,
+        &["X has no column \"nope.x\"", "its columns: ", ".x, "],
+    );
+    for codes in ["ctype", "cbody"] {
+        let o = run(&[&"export", &out, &"--table", &codes, &"-o", &"-"]);
+        expect(
+            &o,
+            64,
+            &[codes, "trajectory.npz's int32 array", "not numbers"],
+        );
+    }
+    let o = run(&[&"export", &out, &"--frames", &"0..100000", &"-o", &"-"]);
+    expect(&o, 64, &["--frames 0..100000", "the run's frames are 0.."]);
+    let o = run(&[&"export", &out, &"--frames", &"5..2", &"-o", &"-"]);
+    expect(&o, 64, &["--frames \"5..2\"", "after the last"]);
+    // nothing written to stdout by a refusal, nor a file left
+    let csv = d.join("x.csv");
+    let o = run(&[&"export", &out, &"--table", &"nope", &"-o", &csv]);
+    expect(&o, 64, &["nope"]);
+    assert!(o.stdout.is_empty() && !csv.exists());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Rung AG.4: `involve export` of a run with no trajectory is refused by
+/// name (65): a refused run's record (its `.isim` and its folder) and an
+/// `.iscene`, a scene with no run; a run not there is 74.
+#[test]
+fn exit_65_an_export_of_a_run_with_no_trajectory() {
+    let d = tmp("export65");
+    // T1/stop with its land guide lifted: the start checks refuse it
+    let sc = edited("T1/stop", &d.join("in"), |t| {
+        t.replace(
+            "\"name\": \"land\",\n     \"point\": [\n      0,\n      0,\n      0\n     ]",
+            "\"name\": \"land\",\n     \"point\": [\n      0,\n      0,\n      0.0001\n     ]",
+        )
+    });
+    let isim = d.join("x.isim");
+    let o = run(&[&"run", &sc, &"--out", &isim]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    let o = run(&[&"export", &isim, &"-o", &"-"]);
+    expect(
+        &o,
+        65,
+        &[
+            isim.to_str().unwrap(),
+            "a refused run's record",
+            "no trajectory.npz",
+        ],
+    );
+    let folder = d.join("folder");
+    let o = run(&[&"run", &sc, &"--out", &folder, &"--no-pack"]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    let o = run(&[&"export", &folder, &"-o", &"-"]);
+    expect(&o, 65, &["a refused run's folder", "no trajectory.npz"]);
+    let iscene = d.join("x.iscene");
+    let o = run(&[&"pack", &sc, &"-o", &iscene, &"--no-check"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let o = run(&[&"export", &iscene, &"-o", &"-"]);
+    expect(
+        &o,
+        65,
+        &[iscene.to_str().unwrap(), "holds a scene, not a run"],
+    );
+    let o = run(&[&"export", &d.join("nothing.isim"), &"-o", &"-"]);
+    expect(&o, 74, &["nothing.isim", "no such file"]);
+    let _ = std::fs::remove_dir_all(&d);
+}

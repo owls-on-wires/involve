@@ -526,7 +526,7 @@ fn the_docs_tarball_holds_the_folder() {
 /// the `section.key`s).  The page shows each key with its value beside the
 /// help's own words; `crates/involve/tests/limits.rs` holds each number the
 /// help names to the same key.
-const FLAG_LIMITS: [(&str, &str, &[&str]); 6] = [
+const FLAG_LIMITS: [(&str, &str, &[&str]); 8] = [
     ("run", "--duration", &["run.duration_most"]),
     ("run", "--max-wall", &["run.max_wall_most"]),
     (
@@ -543,6 +543,9 @@ const FLAG_LIMITS: [(&str, &str, &[&str]); 6] = [
         "--max-frames",
         &["run.max_frames_default", "run.max_frames_most"],
     ),
+    // rung AG.4: the export's cell cap, which these two narrow to
+    ("export", "--columns", &["export.cells_most"]),
+    ("export", "--frames", &["export.cells_most"]),
     ("serve", "--port", &["server.port_default"]),
     (
         "serve",
@@ -934,6 +937,9 @@ fn session(doc: &involve_scene::json::Json) -> String {
     let mut s = String::new();
     let step = |s: &mut String, title: &str, words: &str, cmd: &str, args: &[&str]| {
         let (printed, code) = merged(&tmp, args);
+        // the export's CSV ends its lines CRLF (RFC 4180): the page shows
+        // them as its own lines (rung AG.4)
+        let printed = printed.replace("\r\n", "\n");
         let printed = stable(&printed, ", ", " s -> ", "<seconds>");
         let printed = stable(&printed, "wall time ", " s", "<seconds>");
         let printed = stable(&printed, "(", " s CPU)", "<seconds>");
@@ -1005,6 +1011,29 @@ fn session(doc: &involve_scene::json::Json) -> String {
          the events (none here).\n\n```\n$ cat capstan/summary.md\n{summary}```\n\n"
     )
     .unwrap();
+    // rung AG.4: a number out of the run without NumPy, the first frames
+    // of the cords' tensions as CSV on stdout
+    step(
+        &mut s,
+        "export",
+        "Write a table of the run as CSV, here each cord segment's tension (`tendon.npz`'s \
+         `tension`, its columns named as `meta.segments` names them) at the first four \
+         frames, to standard output (`-o -`; `-o FILE` writes a file). The tables and \
+         columns are named as `building-scenes.md`'s claims name them; the numbers are \
+         written in full, the line on stderr says what was written. The file's lines end CRLF; \
+         they are shown here as lines.",
+        "involve export capstan.isim --table tension --frames 0..3 -o -",
+        &[
+            "export",
+            "capstan.isim",
+            "--table",
+            "tension",
+            "--frames",
+            "0..3",
+            "-o",
+            "-",
+        ],
+    );
     // view: the first line, the address; then the server is stopped
     {
         let (r, w) = std::io::pipe().unwrap();
@@ -1122,7 +1151,8 @@ fn cli_page() -> String {
     p.push_str(
         "Contents: [involve](#involve), then each command ([run](#involve-run), \
          [check](#involve-check), [view](#involve-view), [serve](#involve-serve), \
-         [pack](#involve-pack), [unpack](#involve-unpack), [version](#involve-version), \
+         [pack](#involve-pack), [unpack](#involve-unpack), [export](#involve-export), \
+         [version](#involve-version), \
          [limits](#involve-limits), [help](#involve-help)), [Flags](#flags), [Exit \
          statuses](#exit-statuses), [Environment](#environment), [A worked \
          session](#a-worked-session).\n\n",
@@ -1262,7 +1292,8 @@ fn cli_page() -> String {
         "\n## A worked session\n\nStep 3's scene of `building-scenes.md`, \
          `examples/3-capstan/scene.json` of this folder (two cords, each over a fixed round \
          post between two weights, one post rough enough to hold and one too smooth), packed \
-         into one file, checked, run, read, viewed, packed again, and the limits printed. The \
+         into one file, checked, run, read, a table exported, viewed, packed again, and the \
+         limits printed. The \
          session runs in a folder holding a copy of this folder's \
          `examples/3-capstan/scene.json` as `docs/examples/3-capstan/scene.json`, as the \
          folder that holds `docs/` does: repeat it there. Every line below is what the binary printed when this page \

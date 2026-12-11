@@ -262,3 +262,10 @@ scene_bounds.MAGNET_FORCE
 scene_bounds.MAGNET_GAP
 scene_bounds.FORCE_TABLE_ROWS
 design.force_fd_step
+export
+export.cells_most
+export.read_most
+export.*.value
+export.*.unit
+export.*.what
+export.*.source

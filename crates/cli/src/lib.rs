@@ -10,6 +10,7 @@
 //! involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name N]    (rung V.1)
 //! involve unpack x.iscene|x.isim -o DIR                           (rung V.1)
 //! involve view FILE [--port P]                                    (rung V.1)
+//! involve export RUN [--table T] [--columns a,b] [--frames F..T] -o x.csv   (rung AG.4)
 //! involve run ... [--force] [--max-steps N] [--max-wall S] [--max-memory SIZE]
 //!                 [--dry-run] [-q|--quiet] [--progress]            (rung V.4: runctl)
 //! ```
@@ -41,6 +42,7 @@
 use std::io::Write;
 
 pub mod cpu;
+pub mod export;
 pub mod files;
 pub mod gpu;
 pub mod help;
@@ -243,6 +245,7 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
         "view" => files::view_cmd(&args[1..], out, err),
         "pack" => files::pack_cmd(&args[1..], out, err),
         "unpack" => files::unpack_cmd(&args[1..], out, err),
+        "export" => export::export_cmd(&args[1..], out, err),
         other => {
             let _ = writeln!(
                 err,

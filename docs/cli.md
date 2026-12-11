@@ -4,7 +4,7 @@
 
 Involve is one program, `involve`, with a command for each thing it does. This page is its help, every command's in full, then a table of every flag with its default and the numbers `involve limits --json` holds for it, the exit statuses, the environment variables it reads, and a worked session with the real output. The help is the source: the page is written from what the binary prints, so the two cannot differ.
 
-Contents: [involve](#involve), then each command ([run](#involve-run), [check](#involve-check), [view](#involve-view), [serve](#involve-serve), [pack](#involve-pack), [unpack](#involve-unpack), [version](#involve-version), [limits](#involve-limits), [help](#involve-help)), [Flags](#flags), [Exit statuses](#exit-statuses), [Environment](#environment), [A worked session](#a-worked-session).
+Contents: [involve](#involve), then each command ([run](#involve-run), [check](#involve-check), [view](#involve-view), [serve](#involve-serve), [pack](#involve-pack), [unpack](#involve-unpack), [export](#involve-export), [version](#involve-version), [limits](#involve-limits), [help](#involve-help)), [Flags](#flags), [Exit statuses](#exit-statuses), [Environment](#environment), [A worked session](#a-worked-session).
 
 ## involve
 
@@ -28,6 +28,7 @@ commands:
   serve    serve every run and scene under folders to the browser
   pack     pack a scene and its meshes into one .iscene (or a run into .isim)
   unpack   unpack an .iscene or .isim into a folder
+  export   write a table of a run (.isim or folder) as CSV
   version  the version, commit, target and GPU (--json for a document)
   limits   the binary's constants: bounds, defaults, caps (--json)
   help     this text, or one command's (involve help run)
@@ -374,6 +375,49 @@ exit status: 0 written, 64 usage, 65 not a container, 74 a file not read
 or written, or DIR not empty.
 ```
 
+## involve export
+
+`involve help export` (or `involve export --help`):
+
+```
+involve export: write a table of a run's outputs as CSV, without NumPy.
+
+usage: involve export RUN [--table NAME] [--columns a,b] [--frames F..T]
+                     -o FILE|-
+
+RUN is an .isim or a run folder (the four files involve run writes).
+Tables and columns are named as docs/building-scenes.md's claims name
+them, ARRAY[NAME]: tendon.npz's tables by the names its meta gives their
+columns (q[Weight], tension[cord:0]; tension is tendon.npz's, a segment's),
+trajectory.npz's by body, .x .y .z for a vector's components (X[Car.x],
+angle[Arm]), its cords' points as x[CORD:K.x], and tilt[BODY]
+(docs/outputs.md says what each table holds).  The file is the viewer's
+table out: RFC 4180, CRLF line ends, a header t (s),frame,NAME... and a
+row a frame, every number in full (the shortest text that reads back to
+the same double, as JavaScript writes it), an empty cell for a value
+that is not finite.  At most 134217728 cells (involve limits:
+export.cells_most); --columns or --frames narrow a larger table.
+
+  -o, --out FILE    the file to write (required), replaced whole if it
+                    exists; - writes to standard output.  A line on
+                    stderr says the rows and columns written.
+  --table NAME      the table.  Default: q, each joint's coordinate.  A
+                    name the run has not is refused, its tables listed;
+                    ctype and cbody (codes, not quantities) are refused.
+  --columns a,b     the columns, in this order, by name (as the header
+                    writes them).  Default: every column of the table.
+                    A name the table has not is refused, its columns
+                    listed.
+  --frames F..T     the frames F to T, both written, numbered as the
+                    frame column numbers them; F.., ..T or one frame F.
+                    Default: every frame.  A frame past the run's last
+                    is refused, its range named.
+
+exit status: 0 written, 64 usage (a table, column or frame the run has
+not, or too many cells), 65 RUN not a run's outputs (an .iscene, a
+refused run's record: no trajectory), 74 a file not read or written.
+```
+
 ## involve version
 
 `involve help version` (or `involve version --help`):
@@ -406,9 +450,10 @@ usage: involve limits [--json]
 
 Prints every bound a scene is held to (the field, the unit, the least and
 the largest value, whether the least is allowed, the reason), the formats'
-versions read and written, involve run's defaults and caps, the solver's
-tolerances, the design check's thresholds, the viewer's server bounds and
-the exit statuses.  Each value is the constant the code enforces.
+versions read and written, involve run's defaults and caps, involve
+export's bounds, the solver's tolerances, the design check's thresholds,
+the viewer's server bounds and the exit statuses.  Each value is the
+constant the code enforces.
 docs/limits.md says what each key is; a key, once printed, is never
 renamed or dropped.
 
@@ -467,6 +512,10 @@ Every flag of every command: what it takes, its default in its help's own words,
 | pack | `--design` |  | reported, not enforced |  |  |
 | pack | `--no-check` |  | they run |  |  |
 | unpack | `-o, --out` | `DIR` | required |  |  |
+| export | `-o, --out` | `FILE` | required |  |  |
+| export | `--table` | `NAME` | q, each joint's coordinate |  |  |
+| export | `--columns` | `a,b` | every column of the table |  | `export.cells_most` = 134217728 |
+| export | `--frames` | `F..T` | every frame |  | `export.cells_most` = 134217728 |
 | version | `--json` |  | four lines of text |  |  |
 | limits | `--json` |  | text, a section a block and a constant a line |  |  |
 
@@ -517,7 +566,7 @@ The hidden flags, test hooks as those variables are, which no help lists: never 
 
 ## A worked session
 
-Step 3's scene of `building-scenes.md`, `examples/3-capstan/scene.json` of this folder (two cords, each over a fixed round post between two weights, one post rough enough to hold and one too smooth), packed into one file, checked, run, read, viewed, packed again, and the limits printed. The session runs in a folder holding a copy of this folder's `examples/3-capstan/scene.json` as `docs/examples/3-capstan/scene.json`, as the folder that holds `docs/` does: repeat it there. Every line below is what the binary printed when this page was generated, except four kinds of value that change from one run or one build to the next, each replaced by a token: a wall-clock time by `<seconds>`, the port the system picked by `<port>`, the commit and the target the binary was built from by `<commit>` and `<target>`.
+Step 3's scene of `building-scenes.md`, `examples/3-capstan/scene.json` of this folder (two cords, each over a fixed round post between two weights, one post rough enough to hold and one too smooth), packed into one file, checked, run, read, a table exported, viewed, packed again, and the limits printed. The session runs in a folder holding a copy of this folder's `examples/3-capstan/scene.json` as `docs/examples/3-capstan/scene.json`, as the folder that holds `docs/` does: repeat it there. Every line below is what the binary printed when this page was generated, except four kinds of value that change from one run or one build to the next, each replaced by a token: a wall-clock time by `<seconds>`, the port the system picked by `<port>`, the commit and the target the binary was built from by `<commit>` and `<target>`.
 
 ### pack
 
@@ -598,6 +647,22 @@ $ cat capstan/summary.md
 No events.
 ```
 
+### export
+
+Write a table of the run as CSV, here each cord segment's tension (`tendon.npz`'s `tension`, its columns named as `meta.segments` names them) at the first four frames, to standard output (`-o -`; `-o FILE` writes a file). The tables and columns are named as `building-scenes.md`'s claims name them; the numbers are written in full, the line on stderr says what was written. The file's lines end CRLF; they are shown here as lines.
+
+```
+$ involve export capstan.isim --table tension --frames 0..3 -o -
+t (s),frame,holds:0,holds:1,slips:0,slips:1
+0,0,1.9619999999997972,0.9810000000003427,1.5945999999997795,1.1646999999999075
+0.01,1,1.9619999999997972,0.9810000000003427,1.5945588628185625,1.1646700832654844
+0.02,2,1.9619999999997972,0.9810000000003427,1.5945682820652785,1.1646769617805752
+0.03,3,1.9619999999997972,0.9810000000003427,1.5945683141849187,1.1646769838811188
+4 rows (0..3), 6 columns of tension -> stdout
+```
+
+Exit status 0.
+
 ### view
 
 Serve the run on the loopback address and print it (`--no-browser`: open no browser). The page is at the address; Ctrl-C stops the server.
@@ -643,7 +708,7 @@ run: involve run's defaults and caps
   duration_most                 3600.0 s                 the longest `--duration` (and `scenario.duration`, scene_bounds.DURATION), above 0
   thread_stack                  16777216 bytes           a run's thread's stack, whatever thread it runs on
 
-[... solver, start, design, server, exit_statuses ...]
+[... export, solver, start, design, server, exit_statuses ...]
 ```
 
 Exit status 0.

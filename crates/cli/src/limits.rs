@@ -1162,6 +1162,24 @@ const SERVER: &[Constant] = &[
     ),
 ];
 
+/// `involve export`'s bounds (rung AG.4).
+const EXPORT: &[Constant] = &[
+    c(
+        "cells_most",
+        int64(crate::export::CELLS_MAX),
+        "",
+        "the most cells (the time and frame columns counted) an export writes, the numbers the viewer holds of a run (64 past it: --columns or --frames narrow it)",
+        "crates/cli/src/export.rs: CELLS_MAX",
+    ),
+    c(
+        "read_most",
+        int64(crate::export::READ_MAX),
+        "bytes",
+        "the most an export reads of a run's npz member (an .isim's) or of one of its arrays (65 past it)",
+        "crates/cli/src/export.rs: READ_MAX",
+    ),
+];
+
 /// Every section but the scene's bounds and the exit statuses, in the
 /// document's order: the one table the command and its tests read.
 pub const TABLE: &[Section] = &[
@@ -1179,6 +1197,11 @@ pub const TABLE: &[Section] = &[
         key: "run",
         what: "involve run's defaults and caps",
         constants: RUN,
+    },
+    Section {
+        key: "export",
+        what: "involve export's bounds",
+        constants: EXPORT,
     },
     Section {
         key: "solver",

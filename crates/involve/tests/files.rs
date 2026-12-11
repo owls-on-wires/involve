@@ -2365,3 +2365,135 @@ fn pack_prints_the_checks_lines_and_refuses_a_start_check_event() {
     assert!(x.exists());
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Rung AG.4: `involve export` reads an `.isim` and a run folder alike
+/// (the folder run's `DIR/NAME.isim` and `DIR` give the same bytes), the
+/// file is RFC 4180's with CRLF ends and the header `t (s),frame,NAME...`,
+/// a row a frame of the run, and every cell reads back to the npz's own
+/// double: `tendon.npz`'s `tension` by segment, `trajectory.npz`'s `X` by
+/// body and component, the frames and columns asked in their order; `-o -`
+/// writes to stdout what `-o FILE` writes.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "one run read three ways, each table against its npz; t, the times, as the files name them"
+)]
+fn export_reads_an_isim_and_its_run_folder_alike() {
+    use involve_scene::json::{Json, loads};
+    use involve_viewer::npz::Npz;
+    let d = tmp("export");
+    let sc = involve_testkit::smoke_dir().join("T1/hang_down/scene.json");
+    let dir = d.join("out");
+    let o = run(&[&"run", &sc, &"--out", &dir]);
+    assert!(o.status.success(), "{}", text(&o));
+    let isim = dir.join("hang_down.isim");
+    assert!(isim.exists(), "the folder run's .isim");
+    let export = |src: &Path, args: &[&str]| -> Vec<u8> {
+        let mut c = bin();
+        c.arg("export").arg(src).args(args).args(["-o", "-"]);
+        let o = c.output().unwrap();
+        assert!(o.status.success(), "export {args:?}: {}", text(&o));
+        o.stdout
+    };
+    // the npz's own numbers
+    let mut tz = Npz::open(&dir.join("tendon.npz")).unwrap();
+    let t = tz.array("t").unwrap().to_f64().unwrap();
+    let tension = tz.array("tension").unwrap();
+    let tmeta = loads(&tz.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let segments: Vec<String> = match tmeta.get("segments") {
+        Some(Json::Array(xs)) => xs.iter().map(|x| x.as_str().unwrap().to_string()).collect(),
+        other => panic!("meta.segments: {other:?}"),
+    };
+    let mut xz = Npz::open(&dir.join("trajectory.npz")).unwrap();
+    let x = xz.array("X").unwrap();
+    let xmeta = loads(&xz.array("meta").unwrap().to_str().unwrap()).unwrap();
+    let bodies: Vec<String> = match xmeta.get("bodies") {
+        Some(Json::Array(xs)) => xs.iter().map(|x| x.as_str().unwrap().to_string()).collect(),
+        other => panic!("meta.bodies: {other:?}"),
+    };
+    // a table's text: its CRLF lines, each split at its commas (the names
+    // here hold none)
+    let rows = |bytes: &[u8]| -> Vec<Vec<String>> {
+        let s = String::from_utf8(bytes.to_vec()).unwrap();
+        assert!(s.ends_with("\r\n"), "CRLF ends");
+        assert!(
+            !s.replace("\r\n", "").contains('\n'),
+            "every line ends CRLF"
+        );
+        s.trim_end_matches("\r\n")
+            .split("\r\n")
+            .map(|l| l.split(',').map(str::to_string).collect())
+            .collect()
+    };
+    let num = |cell: &str| -> f64 { cell.parse().unwrap_or_else(|e| panic!("{cell:?}: {e}")) };
+    // tension, every column and frame, the default table aside
+    let a = export(&isim, &["--table", "tension"]);
+    assert!(
+        a == export(&dir, &["--table", "tension"]),
+        "the .isim and its folder export the same bytes"
+    );
+    let r = rows(&a);
+    let mut want = vec!["t (s)".to_string(), "frame".to_string()];
+    want.extend(segments.iter().cloned());
+    assert_eq!(r[0], want, "the header");
+    assert_eq!(r.len() - 1, t.len(), "a row a frame");
+    let tv = tension.to_f64().unwrap();
+    let width = segments.len();
+    for (k, row) in r[1..].iter().enumerate() {
+        assert_eq!(num(&row[0]).to_bits(), t[k].to_bits(), "t at frame {k}");
+        assert_eq!(row[1], k.to_string());
+        for (j, cell) in row[2..].iter().enumerate() {
+            assert_eq!(num(cell).to_bits(), tv[k * width + j].to_bits(), "{k} {j}");
+        }
+    }
+    // X: two named components in the order asked, frames 2 to 5
+    let (b, z) = (&bodies[bodies.len() - 1], "z");
+    let cols = format!("{b}.{z},{}.x", bodies[0]);
+    let a = export(
+        &isim,
+        &["--table", "X", "--columns", &cols, "--frames", "2..5"],
+    );
+    assert!(
+        a == export(
+            &dir,
+            &["--table", "X", "--columns", &cols, "--frames", "2..5"]
+        )
+    );
+    let r = rows(&a);
+    assert_eq!(
+        r[0],
+        [
+            "t (s)",
+            "frame",
+            &format!("{b}.z"),
+            &format!("{}.x", bodies[0])
+        ]
+    );
+    assert_eq!(r.len() - 1, 4, "frames 2..5, both written");
+    let xv = x.to_f64().unwrap();
+    let nb = bodies.len();
+    for (i, row) in r[1..].iter().enumerate() {
+        let k = 2 + i;
+        assert_eq!(row[1], k.to_string());
+        assert_eq!(num(&row[0]).to_bits(), t[k].to_bits());
+        assert_eq!(
+            num(&row[2]).to_bits(),
+            xv[(k * nb + nb - 1) * 3 + 2].to_bits()
+        );
+        assert_eq!(num(&row[3]).to_bits(), xv[(k * nb) * 3].to_bits());
+    }
+    // the default table is q; -o FILE writes what -o - writes, and says
+    // the rows and columns on stderr
+    let csv = d.join("q.csv");
+    let o = run(&[&"export", &isim, &"-o", &csv]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(
+        String::from_utf8_lossy(&o.stderr).contains(&format!("{} rows (0..", t.len())),
+        "{}",
+        text(&o)
+    );
+    assert!(std::fs::read(&csv).unwrap() == export(&isim, &[]));
+    assert!(export(&isim, &[]) == export(&isim, &["--table", "q"]));
+    let _ = std::fs::remove_dir_all(&d);
+}

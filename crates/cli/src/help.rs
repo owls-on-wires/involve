@@ -32,6 +32,7 @@ commands:
   serve    serve every run and scene under folders to the browser
   pack     pack a scene and its meshes into one .iscene (or a run into .isim)
   unpack   unpack an .iscene or .isim into a folder
+  export   write a table of a run (.isim or folder) as CSV
   version  the version, commit, target and GPU (--json for a document)
   limits   the binary's constants: bounds, defaults, caps (--json)
   help     this text, or one command's (involve help run)
@@ -363,6 +364,46 @@ exit status: 0 written, 64 usage, 65 not a container, 74 a file not read
 or written, or DIR not empty.
 ";
 
+/// `involve help export` (rung AG.4).
+pub const EXPORT: &str = "\
+involve export: write a table of a run's outputs as CSV, without NumPy.
+
+usage: involve export RUN [--table NAME] [--columns a,b] [--frames F..T]
+                     -o FILE|-
+
+RUN is an .isim or a run folder (the four files involve run writes).
+Tables and columns are named as docs/building-scenes.md's claims name
+them, ARRAY[NAME]: tendon.npz's tables by the names its meta gives their
+columns (q[Weight], tension[cord:0]; tension is tendon.npz's, a segment's),
+trajectory.npz's by body, .x .y .z for a vector's components (X[Car.x],
+angle[Arm]), its cords' points as x[CORD:K.x], and tilt[BODY]
+(docs/outputs.md says what each table holds).  The file is the viewer's
+table out: RFC 4180, CRLF line ends, a header t (s),frame,NAME... and a
+row a frame, every number in full (the shortest text that reads back to
+the same double, as JavaScript writes it), an empty cell for a value
+that is not finite.  At most 134217728 cells (involve limits:
+export.cells_most); --columns or --frames narrow a larger table.
+
+  -o, --out FILE    the file to write (required), replaced whole if it
+                    exists; - writes to standard output.  A line on
+                    stderr says the rows and columns written.
+  --table NAME      the table.  Default: q, each joint's coordinate.  A
+                    name the run has not is refused, its tables listed;
+                    ctype and cbody (codes, not quantities) are refused.
+  --columns a,b     the columns, in this order, by name (as the header
+                    writes them).  Default: every column of the table.
+                    A name the table has not is refused, its columns
+                    listed.
+  --frames F..T     the frames F to T, both written, numbered as the
+                    frame column numbers them; F.., ..T or one frame F.
+                    Default: every frame.  A frame past the run's last
+                    is refused, its range named.
+
+exit status: 0 written, 64 usage (a table, column or frame the run has
+not, or too many cells), 65 RUN not a run's outputs (an .iscene, a
+refused run's record: no trajectory), 74 a file not read or written.
+";
+
 /// `involve help version`.
 pub const VERSION: &str = "\
 involve version: what this binary is.
@@ -389,9 +430,10 @@ usage: involve limits [--json]
 
 Prints every bound a scene is held to (the field, the unit, the least and
 the largest value, whether the least is allowed, the reason), the formats'
-versions read and written, involve run's defaults and caps, the solver's
-tolerances, the design check's thresholds, the viewer's server bounds and
-the exit statuses.  Each value is the constant the code enforces.
+versions read and written, involve run's defaults and caps, involve
+export's bounds, the solver's tolerances, the design check's thresholds,
+the viewer's server bounds and the exit statuses.  Each value is the
+constant the code enforces.
 docs/limits.md says what each key is; a key, once printed, is never
 renamed or dropped.
 
@@ -417,13 +459,14 @@ and why.
 pub const HIDDEN: [&str; 1] = ["--panic-for-test"];
 
 /// The commands, each with its text, in the overview's order.
-pub const COMMANDS: [(&str, &str); 9] = [
+pub const COMMANDS: [(&str, &str); 10] = [
     ("run", RUN),
     ("check", CHECK),
     ("view", VIEW),
     ("serve", SERVE),
     ("pack", PACK),
     ("unpack", UNPACK),
+    ("export", EXPORT),
     ("version", VERSION),
     ("limits", LIMITS),
     ("help", HELP),
@@ -510,6 +553,7 @@ mod tests {
     fn every_flag_is_documented_and_every_documented_flag_parsed() {
         let lib = include_str!("lib.rs");
         let files = include_str!("files.rs");
+        let export = include_str!("export.rs");
         let cases = [
             ("run", lib, "run_cmd"),
             ("check", lib, "check_cmd"),
@@ -517,6 +561,7 @@ mod tests {
             ("view", files, "view_cmd"),
             ("pack", files, "pack_cmd"),
             ("unpack", files, "unpack_cmd"),
+            ("export", export, "parse_args"),
             ("version", lib, "version_cmd"),
             ("limits", lib, "limits_cmd"),
         ];

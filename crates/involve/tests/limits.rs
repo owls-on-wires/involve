@@ -176,7 +176,7 @@ fn written(x: f64) -> String {
 
 /// Numbers in a help that are not a bound of the limits table: (command,
 /// "" the overview; the words), each with why.
-const NOT_BOUNDS: [(&str, &str); 16] = [
+const NOT_BOUNDS: [(&str, &str); 18] = [
     ("", "3-capstan"),      // a docs example's folder, in the overview's Try
     ("run", "512M, 16G"),   // the size syntax's examples
     ("view", "0 to 65535"), // a port number's range (TCP's 16 bits), not Involve's
@@ -196,6 +196,8 @@ const NOT_BOUNDS: [(&str, &str); 16] = [
     // measurement, not a bound, held to tests/budgets.toml's AG.2 comment
     // by `the_no_pack_share_is_the_budgets_measurement` below
     ("run", PACK_SHARE),
+    ("export", "RFC 4180"),        // the CSV's standard (rung AG.4)
+    ("export", "tension[cord:0]"), // a column's name in the claims notation, a segment's index
 ];
 
 /// The words run's help says beside `--no-pack`, the pack's share of the
@@ -305,6 +307,13 @@ fn every_helps_numbers_are_the_tables() {
             format!(
                 "Default: {}G.",
                 v("run", "max_memory_default") / f64::from(1u32 << 30)
+            ),
+        ),
+        (
+            "export",
+            format!(
+                "At most {} cells (involve limits: export.cells_most)",
+                written(v("export", "cells_most"))
             ),
         ),
         (

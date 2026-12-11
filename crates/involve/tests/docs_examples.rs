@@ -92,8 +92,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use involve_cli::export::{Outputs, Run, tilt_of};
 use involve_scene::json::{Json, loads};
-use involve_viewer::npz::Npz;
 
 const BIN: &str = env!("CARGO_BIN_EXE_involve");
 
@@ -168,559 +168,23 @@ fn number(c: &Json, key: &str) -> (String, f64) {
     (s, x)
 }
 
-/// A run's outputs: every array of both files by name (as f64, its shape),
-/// and the column names their metas give; `alias`, a second name for an
-/// array's columns (rung AC.10: `q`, `v` and `drive` by `meta.coords`, in a
-/// run that writes it), read where the first names none.
-struct Outputs {
-    arrays: BTreeMap<String, (Vec<usize>, Vec<f64>)>,
-    columns: BTreeMap<String, Vec<String>>,
-    alias: BTreeMap<String, Vec<String>>,
-    t: Vec<f64>,
+/// A run's outputs as the claims notation names them: the shared resolver
+/// (`involve_cli::export::Outputs`, moved out of this file at rung AG.4 so
+/// `involve export` reads the same names the claims do), every table read.
+fn read_outputs(out: &Path) -> Outputs {
+    let run = Run::open(out).unwrap_or_else(|f| panic!("{}: {}", out.display(), f.message));
+    Outputs::read(&run, None).unwrap_or_else(|f| panic!("{}: {}", out.display(), f.message))
 }
 
-/// The arrays a body of more than one coordinate shares with every body,
-/// a column a coordinate, named by `meta.coords` (`Gimbal:a`) beside
-/// `meta.dofs`, which repeats the body's name once a coordinate (rung
-/// AC.7's layout; rung AC.10, the gimbal's claims).
-const COORD_ARRAYS: [&str; 3] = ["q", "v", "drive"];
-
-/// `q`, `v` and `drive` by `meta.coords` (rung AC.10), in a run that writes
-/// it; none otherwise.
-fn coord_alias(meta: &Json) -> BTreeMap<String, Vec<String>> {
-    let mut alias = BTreeMap::new();
-    if meta.get("coords").is_some() {
-        for a in COORD_ARRAYS {
-            alias.insert(a.to_string(), names(meta, "coords"));
-        }
-    }
-    alias
+/// The table `array`'s column `name`, every frame (the shared resolver's
+/// `Outputs::series`; a claim naming what the run has not fails).
+fn series(out: &Outputs, array: &str, name: &str) -> Vec<f64> {
+    out.series(array, name).unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// Each body's tilt, a frame each, from `Q` (rung AC.10), as the array
-/// `tilt` with a column a body.
-fn tilts(
-    arrays: &mut BTreeMap<String, (Vec<usize>, Vec<f64>)>,
-    columns: &mut BTreeMap<String, Vec<String>>,
-    bodies: &[String],
-) {
-    let (shape, q) = &arrays["Q"];
-    let tilt: Vec<f64> = q.chunks(4).map(tilt_of).collect();
-    let shape = shape[..2].to_vec();
-    arrays.insert("tilt".into(), (shape, tilt));
-    columns.insert("tilt".into(), bodies.to_vec());
-}
-
-/// A body's tilt (rad) from its orientation quaternion (x, y, z, w): the
-/// angle between its frame's z axis and the world's, `2 asin(sqrt(x^2 +
-/// y^2))`, since the z axis' z component is `1 - 2 (x^2 + y^2)` (rung
-/// AC.10: the gimbal's level camera).
-fn tilt_of(q: &[f64]) -> f64 {
-    2.0 * (q[0] * q[0] + q[1] * q[1]).sqrt().min(1.0).asin()
-}
-
-/// `tendon.npz`'s arrays and the meta list that names their columns.
-const TENDON_COLUMNS: [(&str, &str); 14] = [
-    ("q", "dofs"),
-    ("v", "dofs"),
-    ("drive", "dofs"),
-    ("tension", "segments"),
-    ("length", "segments"),
-    ("rest", "segments"),
-    ("theta", "nodes"),
-    ("s", "inner_nodes"),
-    ("slide", "inner_nodes"),
-    ("wound", "drums"),
-    ("stop_gap", "stops"),
-    ("stop_force", "stops"),
-    ("friction", "friction"),
-    ("energy", "energy"),
-];
-
-/// `tendon.npz`'s springs' arrays (rung E.3, 1.6.0), written only by a run
-/// with a spring, and the meta list that names their columns.
-const SPRING_COLUMNS: [(&str, &str); 2] =
-    [("spring_force", "springs"), ("spring_length", "springs")];
-
-/// `tendon.npz`'s force laws' arrays (rung AD.4, 1.20.0), written only by a
-/// run with a force law (`tendons.forces[]`), and the meta list that names
-/// their columns, each entry its `name` and `kind` (rung AD.8: the example 22
-/// reads them).
-const FORCE_COLUMNS: [(&str, &str); 2] = [
-    ("force_law_force", "forces"),
-    ("force_law_length", "forces"),
-];
-
-/// `tendon.npz`'s twisted segments' arrays (rung J.4, 1.9.0), written only by
-/// a run with a twisted segment, and the meta list that names their columns
-/// (rung J.8: the examples 11 and 12 read them).
-const TWIST_COLUMNS: [(&str, &str); 2] = [("twist_angle", "twists"), ("twist_length", "twists")];
-
-/// `tendon.npz`'s runners' arrays (rung K.6, 1.10.0), written only by a run
-/// with a runner, and the meta list that names their columns (rung K.9: the
-/// example 13 reads them).
-const RUNNER_COLUMNS: [(&str, &str); 3] = [
-    ("runner_z", "runners"),
-    ("runner_friction", "runners"),
-    ("runner_normal", "runners"),
-];
-
-/// `tendon.npz`'s couplings' arrays (rung U.5, 1.12.0), written only by a
-/// run with a coupling, and the meta list that names their columns (rung
-/// U.8: the example 14 reads them).
-const COUPLING_COLUMNS: [(&str, &str); 3] = [
-    ("coupling_force", "couplings"),
-    ("coupling_d", "couplings"),
-    ("coupling_loss", "couplings"),
-];
-
-/// `tendon.npz`'s screws' and joint springs' arrays (rung X.5, 1.14.0), each
-/// pair written only by a run with a screw or a joint spring, and the meta
-/// list that names their columns (rung X.8: the example 16 reads them).
-const SCREW_COLUMNS: [(&str, &str); 4] = [
-    ("screw_turn", "screws"),
-    ("screw_torque", "screws"),
-    ("joint_spring_moment", "joint_springs"),
-    ("joint_spring_q", "joint_springs"),
-];
-
-/// `tendon.npz`'s laws' arrays (rung Z.4, 1.16.0), written only by a run
-/// with a law (`law_friction` only where one of its laws has friction), and
-/// the meta list that names their columns (rung Z.8: the example 18 reads
-/// them).
-const LAW_COLUMNS: [(&str, &str); 6] = [
-    ("law_force", "laws"),
-    ("law_reaction", "laws"),
-    ("law_gap", "laws"),
-    ("law_opens", "laws"),
-    ("law_closes", "laws"),
-    ("law_friction", "laws"),
-];
-
-/// The laws' arrays ([`LAW_COLUMNS`]), read only in a run whose meta names
-/// a law: every one but `law_friction` is there, and none is in a run
-/// without one.
-fn laws(
-    z: &mut Npz,
-    meta: &Json,
-    arrays: &mut BTreeMap<String, (Vec<usize>, Vec<f64>)>,
-    columns: &mut BTreeMap<String, Vec<String>>,
-) {
-    let named = meta.get("laws").is_some();
-    for (a, key) in LAW_COLUMNS {
-        let Ok(arr) = z.array(a) else {
-            assert!(
-                !named || a == "law_friction",
-                "tendon.npz names laws and has no {a}"
-            );
-            continue;
-        };
-        assert!(named, "tendon.npz has {a} and its meta names no laws");
-        arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
-        columns.insert(a.to_string(), names(meta, key));
-    }
-}
-
-/// `tendon.npz`'s contacts' arrays (rung Y.6, 1.15.0), written only by a run
-/// with a contact, and read only in a run whose meta names one (rung Y.9:
-/// the example 17 reads them): `contact_normal` and `contact_gap` (F x
-/// contacts) as `NAME`, `contact_friction` (F x contacts x 3) as `NAME.x`,
-/// `.y`, `.z` with each one's size `NAME` after them, as `pin_force`'s, and
-/// `contact_point` (F x contacts x 3) as `NAME.x`, `.y`, `.z`.
-fn contacts(
-    z: &mut Npz,
-    meta: &Json,
-    arrays: &mut BTreeMap<String, (Vec<usize>, Vec<f64>)>,
-    columns: &mut BTreeMap<String, Vec<String>>,
-) {
-    let named = meta.get("contacts").is_some();
-    let list = names(meta, "contacts");
-    for a in [
-        "contact_normal",
-        "contact_gap",
-        "contact_friction",
-        "contact_point",
-    ] {
-        let Ok(arr) = z.array(a) else {
-            assert!(!named, "tendon.npz names contacts and has no {a}");
-            continue;
-        };
-        assert!(named, "tendon.npz has {a} and its meta names no contacts");
-        let data = arr.to_f64().unwrap();
-        let frames = arr.shape[0];
-        let per = arr.shape.iter().skip(2).product::<usize>();
-        assert_eq!(
-            arr.shape.get(1).copied().unwrap_or(0),
-            list.len(),
-            "{a} has a column a contact"
-        );
-        if per == 1 {
-            arrays.insert(a.to_string(), (arr.shape.clone(), data));
-            columns.insert(a.to_string(), list.clone());
-            continue;
-        }
-        assert_eq!(per, 3, "{a} is F x contacts x 3");
-        let mut cols: Vec<String> = list
-            .iter()
-            .flat_map(|n| ["x", "y", "z"].map(|c| format!("{n}.{c}")))
-            .collect();
-        let width = 3 * list.len();
-        if a == "contact_friction" {
-            // each frame's components, then each contact's size
-            let mut wide = Vec::with_capacity(frames * 4 * list.len());
-            for row in data.chunks(width) {
-                wide.extend_from_slice(row);
-                wide.extend(
-                    row.chunks(3)
-                        .map(|f| f.iter().map(|x| x * x).sum::<f64>().sqrt()),
-                );
-            }
-            cols.extend(list.iter().cloned());
-            arrays.insert(a.to_string(), (vec![frames, 4 * list.len()], wide));
-        } else {
-            arrays.insert(a.to_string(), (vec![frames, width], data));
-        }
-        columns.insert(a.to_string(), cols);
-    }
-}
-
-/// `tendon.npz`'s joints' reactions (rung AA.3, 1.17.0), written only by a
-/// run whose scene has a chained body or a joint's pin (the owner's ruling
-/// 5 (a)), and read only in a run whose meta names them (rung AA.8: the
-/// example 19 reads them): `reaction_force` (N) and `reaction_moment` (N m),
-/// each F x bodies x 3, what the parent (or the world) exerts on each body
-/// through its joint, in the world, by the body names `meta.reactions`
-/// gives, as `BODY.x`, `.y`, `.z` with each body's size `BODY` after them,
-/// as `contact_friction`'s: a hinge whose axis is across every force on the
-/// chain carries all of it across its pin, so the size is its pin's load.
-fn reactions(
-    z: &mut Npz,
-    meta: &Json,
-    arrays: &mut BTreeMap<String, (Vec<usize>, Vec<f64>)>,
-    columns: &mut BTreeMap<String, Vec<String>>,
-) {
-    let named = meta.get("reactions").is_some();
-    let list = names(meta, "reactions");
-    for a in ["reaction_force", "reaction_moment"] {
-        let Ok(arr) = z.array(a) else {
-            assert!(!named, "tendon.npz names reactions and has no {a}");
-            continue;
-        };
-        assert!(named, "tendon.npz has {a} and its meta names no reactions");
-        assert_eq!(
-            arr.shape.get(1..),
-            Some(&[list.len(), 3][..]),
-            "{a} is F x bodies x 3, a body each name of meta.reactions"
-        );
-        let data = arr.to_f64().unwrap();
-        let frames = arr.shape[0];
-        let width = 3 * list.len();
-        // each frame's components, then each body's size
-        let mut wide = Vec::with_capacity(frames * 4 * list.len());
-        for row in data.chunks(width) {
-            wide.extend_from_slice(row);
-            wide.extend(
-                row.chunks(3)
-                    .map(|f| f.iter().map(|x| x * x).sum::<f64>().sqrt()),
-            );
-        }
-        let mut cols: Vec<String> = list
-            .iter()
-            .flat_map(|n| ["x", "y", "z"].map(|c| format!("{n}.{c}")))
-            .collect();
-        cols.extend(list.iter().cloned());
-        arrays.insert(a.to_string(), (vec![frames, 4 * list.len()], wide));
-        columns.insert(a.to_string(), cols);
-    }
-}
-
-/// The names of `meta`'s loop list `key` (`pins` or `slots`), whose entries
-/// are objects `{name, normals}` (rung W.4), not strings.
-fn loop_names(meta: &Json, key: &str) -> Vec<String> {
-    match meta.get(key) {
-        Some(Json::Array(xs)) => xs
-            .iter()
-            .map(|x| {
-                x.get("name")
-                    .and_then(Json::as_str)
-                    .unwrap_or_else(|| panic!("meta.{key}: an entry with no name"))
-                    .to_string()
-            })
-            .collect(),
-        None => Vec::new(),
-        Some(other) => panic!("meta.{key} is a list, found {}", other.brief()),
-    }
-}
-
-/// `tendon.npz`'s loop arrays (rung W.8, 1.13.0), read only in a run whose
-/// meta names a pin or a slot, every one or none (`docs/outputs.md`):
-/// `pin_force` (F x 3 loops, the pins then the slots) as `NAME.x`, `.y`,
-/// `.z`, with each loop's size `NAME` after them, `pin_reaction` (F x 2
-/// pins) as `NAME:0`, `NAME:1`, and `slot_reaction` (F x slots) as `NAME`.
-fn loops(
-    z: &mut Npz,
-    meta: &Json,
-    arrays: &mut BTreeMap<String, (Vec<usize>, Vec<f64>)>,
-    columns: &mut BTreeMap<String, Vec<String>>,
-) {
-    let (pins, slots) = (loop_names(meta, "pins"), loop_names(meta, "slots"));
-    let present = |a: &str, z: &mut Npz| z.array(a).ok();
-    let force = present("pin_force", z);
-    assert_eq!(
-        force.is_some(),
-        !pins.is_empty() || !slots.is_empty(),
-        "tendon.npz has pin_force exactly when its meta names a pin or a slot"
-    );
-    let Some(force) = force else { return };
-    let named: Vec<&String> = pins.iter().chain(&slots).collect();
-    let data = force.to_f64().unwrap();
-    let frames = force.shape[0];
-    let width = 3 * named.len();
-    assert_eq!(
-        force.shape.iter().skip(1).product::<usize>(),
-        width,
-        "pin_force is F x 3 loops"
-    );
-    // each frame's components, then each loop's size
-    let mut wide = Vec::with_capacity(frames * 4 * named.len());
-    for row in data.chunks(width) {
-        wide.extend_from_slice(row);
-        wide.extend(
-            row.chunks(3)
-                .map(|f| f.iter().map(|x| x * x).sum::<f64>().sqrt()),
-        );
-    }
-    let mut cols: Vec<String> = named
-        .iter()
-        .flat_map(|n| ["x", "y", "z"].map(|c| format!("{n}.{c}")))
-        .collect();
-    cols.extend(named.iter().map(|n| (*n).clone()));
-    arrays.insert("pin_force".into(), (vec![frames, 4 * named.len()], wide));
-    columns.insert("pin_force".into(), cols);
-    for (a, list, per) in [("pin_reaction", &pins, 2), ("slot_reaction", &slots, 1)] {
-        let arr = present(a, z);
-        assert_eq!(
-            arr.is_some(),
-            !list.is_empty(),
-            "tendon.npz has {a} exactly when its meta names one of its kind"
-        );
-        let Some(arr) = arr else { continue };
-        let cols: Vec<String> = if per == 1 {
-            list.clone()
-        } else {
-            list.iter()
-                .flat_map(|n| (0..per).map(move |k| format!("{n}:{k}")))
-                .collect()
-        };
-        assert_eq!(
-            arr.shape.iter().skip(1).product::<usize>(),
-            cols.len(),
-            "{a}'s width is its columns'"
-        );
-        arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
-        columns.insert(a.to_string(), cols);
-    }
-}
-
-/// `trajectory.npz`'s arrays a claim may read, besides `x`.
-const TRAJECTORY: [&str; 6] = ["X", "V", "W", "Q", "angle", "motor_torque"];
-
-/// The screws' and joint springs' arrays (rung X.8), each pair only in a run
-/// with one: both of a pair or neither, as its meta names it.
-fn screws(
-    z: &mut Npz,
-    meta: &Json,
-    arrays: &mut BTreeMap<String, (Vec<usize>, Vec<f64>)>,
-    columns: &mut BTreeMap<String, Vec<String>>,
-) {
-    for (a, key) in SCREW_COLUMNS {
-        let named = meta.get(key).is_some();
-        let Ok(arr) = z.array(a) else {
-            assert!(!named, "tendon.npz names {key} and has no {a}");
-            continue;
-        };
-        assert!(named, "tendon.npz has {a} and its meta names no {key}");
-        arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
-        columns.insert(a.to_string(), names(meta, key));
-    }
-}
-
-fn names(meta: &Json, key: &str) -> Vec<String> {
-    strings(meta.get(key))
-}
-
-impl Outputs {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one read of both files, array family by array family, each a few lines"
-    )]
-    fn read(out: &Path) -> Outputs {
-        let mut arrays = BTreeMap::new();
-        let mut columns = BTreeMap::new();
-        let mut z = Npz::open(&out.join("tendon.npz")).unwrap();
-        let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
-        for (a, key) in TENDON_COLUMNS {
-            let arr = z.array(a).unwrap();
-            arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
-            columns.insert(a.to_string(), names(&meta, key));
-        }
-        // a body of more than one coordinate's columns by their coordinates' names (rung AC.10)
-        let alias = coord_alias(&meta);
-        // the springs' arrays (rung E.3), only in a run with a spring: both or neither
-        let sprung = meta.get("springs").is_some();
-        for (a, key) in SPRING_COLUMNS {
-            let Ok(arr) = z.array(a) else {
-                assert!(!sprung, "tendon.npz names springs and has no {a}");
-                continue;
-            };
-            assert!(sprung, "tendon.npz has {a} and its meta names no springs");
-            arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
-            columns.insert(a.to_string(), names(&meta, key));
-        }
-        // the twisted segments' arrays (rung J.8), only in a run with one: both or neither
-        let twisted = meta.get("twists").is_some();
-        for (a, key) in TWIST_COLUMNS {
-            let Ok(arr) = z.array(a) else {
-                assert!(!twisted, "tendon.npz names twists and has no {a}");
-                continue;
-            };
-            assert!(twisted, "tendon.npz has {a} and its meta names no twists");
-            arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
-            columns.insert(a.to_string(), names(&meta, key));
-        }
-        // the runners' arrays (rung K.9), only in a run with one: all three or none
-        let runners = meta.get("runners").is_some();
-        for (a, key) in RUNNER_COLUMNS {
-            let Ok(arr) = z.array(a) else {
-                assert!(!runners, "tendon.npz names runners and has no {a}");
-                continue;
-            };
-            assert!(runners, "tendon.npz has {a} and its meta names no runners");
-            arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
-            columns.insert(a.to_string(), names(&meta, key));
-        }
-        // the couplings' arrays (rung U.8), only in a run with one: all three or none
-        let coupled = meta.get("couplings").is_some();
-        for (a, key) in COUPLING_COLUMNS {
-            let Ok(arr) = z.array(a) else {
-                assert!(!coupled, "tendon.npz names couplings and has no {a}");
-                continue;
-            };
-            assert!(
-                coupled,
-                "tendon.npz has {a} and its meta names no couplings"
-            );
-            arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
-            columns.insert(a.to_string(), names(&meta, key));
-        }
-        // the screws' and joint springs' arrays (rung X.8)
-        screws(&mut z, &meta, &mut arrays, &mut columns);
-        // the loops' arrays (rung W.8), only in a run with a pin or a slot
-        loops(&mut z, &meta, &mut arrays, &mut columns);
-        // the contacts' arrays (rung Y.9), only in a run with a contact
-        contacts(&mut z, &meta, &mut arrays, &mut columns);
-        // the laws' arrays (rung Z.8), only in a run with a law
-        laws(&mut z, &meta, &mut arrays, &mut columns);
-        // the joints' reactions (rung AA.8), only in a run with a chain or a pin
-        reactions(&mut z, &meta, &mut arrays, &mut columns);
-        // the force laws' arrays (rung AD.8), only in a run with one: both or neither
-        let forced = meta.get("forces").is_some();
-        for (a, key) in FORCE_COLUMNS {
-            let Ok(arr) = z.array(a) else {
-                assert!(!forced, "tendon.npz names force laws and has no {a}");
-                continue;
-            };
-            assert!(
-                forced,
-                "tendon.npz has {a} and its meta names no force laws"
-            );
-            arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
-            columns.insert(a.to_string(), loop_names(&meta, key));
-        }
-        let t = z.array("t").unwrap().to_f64().unwrap();
-        let mut z = Npz::open(&out.join("trajectory.npz")).unwrap();
-        let meta = loads(&z.array("meta").unwrap().to_str().unwrap()).unwrap();
-        let bodies = names(&meta, "bodies");
-        for a in TRAJECTORY {
-            let arr = z.array(a).unwrap();
-            arrays.insert(a.to_string(), (arr.shape.clone(), arr.to_f64().unwrap()));
-            let per = arr.shape.get(2).copied().unwrap_or(1);
-            let cols = if per == 1 {
-                bodies.clone()
-            } else {
-                bodies
-                    .iter()
-                    .flat_map(|b| "xyzw"[..per].chars().map(move |c| format!("{b}.{c}")))
-                    .collect()
-            };
-            columns.insert(a.to_string(), cols);
-        }
-        // the cords' points: `CORD:K.c`, K counted from the cord's own first point
-        let arr = z.array("x").unwrap();
-        let mut cols = vec![String::new(); arr.shape[1] * 3];
-        if let Some(Json::Array(cables)) = meta.get("cables") {
-            for c in cables {
-                let name = c.get("name").and_then(Json::as_str).unwrap();
-                let start = c.get("start").and_then(Json::as_f64).unwrap();
-                let end = c.get("end").and_then(Json::as_f64).unwrap();
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "a point's index in the file, a small count"
-                )]
-                let (start, end) = (start as usize, end as usize);
-                for p in start..end {
-                    for (k, axis) in ["x", "y", "z"].iter().enumerate() {
-                        cols[p * 3 + k] = format!("{name}:{}.{axis}", p - start);
-                    }
-                }
-            }
-        }
-        arrays.insert("x".into(), (arr.shape.clone(), arr.to_f64().unwrap()));
-        columns.insert("x".into(), cols);
-        tilts(&mut arrays, &mut columns, &bodies);
-        Outputs {
-            arrays,
-            columns,
-            alias,
-            t,
-        }
-    }
-
-    /// The array's column `name`, every frame.
-    fn series(&self, array: &str, name: &str) -> Vec<f64> {
-        let (shape, data) = self
-            .arrays
-            .get(array)
-            .unwrap_or_else(|| panic!("no array {array} a claim can read"));
-        let cols = &self.columns[array];
-        let also = self.alias.get(array);
-        let i = cols
-            .iter()
-            .position(|c| c == name)
-            .or_else(|| also.and_then(|a| a.iter().position(|c| c == name)))
-            .unwrap_or_else(|| panic!("{array} has no column {name:?}: {cols:?} {also:?}"));
-        let width: usize = shape[1..].iter().product();
-        (0..shape[0]).map(|f| data[f * width + i]).collect()
-    }
-
-    /// The frame `spec` names: `first`, `last` or `t=SECONDS`.
-    fn frame(&self, spec: &str) -> usize {
-        match spec {
-            "first" => 0,
-            "last" => self.t.len() - 1,
-            _ => {
-                let s: f64 = spec
-                    .strip_prefix("t=")
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or_else(|| panic!("a frame is first, last or t=SECONDS: {spec:?}"));
-                self.t
-                    .iter()
-                    .position(|t| (t - s).abs() < 1e-9)
-                    .unwrap_or_else(|| panic!("no frame at t = {s}"))
-            }
-        }
-    }
+/// The frame `spec` names: `first`, `last` or `t=SECONDS`.
+fn frame(out: &Outputs, spec: &str) -> usize {
+    out.frame(spec).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// A claim's `of`, evaluated: a small recursive descent over the grammar
@@ -851,7 +315,7 @@ impl Expr<'_> {
         {
             self.i += 1;
             let (array, name) = self.column();
-            let xs = self.out.series(&array, &name);
+            let xs = series(self.out, &array, &name);
             let t = &self.out.t;
             let at = if w == "at_min" {
                 self.eat(b')');
@@ -879,7 +343,7 @@ impl Expr<'_> {
             self.eat(b',');
             let time = self.sum();
             self.eat(b')');
-            return value_at(&self.out.series(&array, &name), &self.out.t, time);
+            return value_at(&series(self.out, &array, &name), &self.out.t, time);
         }
         if (w == "max" || w == "min") && self.peek() == Some(b'(') {
             self.i += 1;
@@ -894,9 +358,7 @@ impl Expr<'_> {
                 None
             };
             self.eat(b')');
-            let xs: Vec<f64> = self
-                .out
-                .series(&array, &name)
+            let xs: Vec<f64> = series(self.out, &array, &name)
                 .into_iter()
                 .zip(&self.out.t)
                 .filter(|(_, t)| from.is_none_or(|f| **t >= f - 1e-9))
@@ -915,7 +377,7 @@ impl Expr<'_> {
             self.i += 1;
         }
         let spec = std::str::from_utf8(&self.s[start..self.i]).unwrap();
-        self.out.series(&array, &name)[self.out.frame(spec)]
+        series(self.out, &array, &name)[frame(self.out, spec)]
     }
 }
 
@@ -1085,7 +547,7 @@ fn events_of(to: &Path) -> Vec<String> {
 
 /// Each claim of `claims`' list held from the run's outputs in `to`.
 fn claims_hold(name: &str, claims: &Json, to: &Path, said: &mut Said) {
-    let outputs = Outputs::read(to);
+    let outputs = read_outputs(to);
     let Some(Json::Array(cs)) = claims.get("claims") else {
         panic!("{name}: claims.json has no claims")
     };

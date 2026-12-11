@@ -4,7 +4,7 @@
 
 `involve limits` prints the binary's constants: the scene format's bounds, the formats' versions, the run's defaults and caps, the solver's tolerances, the design check's thresholds, the viewer's server bounds and the exit statuses.  `involve limits --json` prints the same as one JSON document, for an agent or a scene builder to read instead of guessing.  Every value is the constant the code enforces (its `source` names it), never a number written twice.  A key, once printed, is never renamed or dropped: others read it (`tests/limits_keys.txt` holds every key printed so far).
 
-The document's top-level keys: `involve_limits` (this document's version, 1), `version` (the version block of `involve version --json`: `version`, `commit`, `target`, `features`; not its `gpu`, which probes this machine), `scene_bounds`, `scene_rules`, `formats`, `mesh`, `run`, `solver`, `start`, `design`, `server` and `exit_statuses`.
+The document's top-level keys: `involve_limits` (this document's version, 1), `version` (the version block of `involve version --json`: `version`, `commit`, `target`, `features`; not its `gpu`, which probes this machine), `scene_bounds`, `scene_rules`, `formats`, `mesh`, `run`, `export`, `solver`, `start`, `design`, `server` and `exit_statuses`.
 
 ## scene_bounds
 
@@ -121,6 +121,15 @@ Involve run's defaults and caps.  Each key is an object: `value`, `unit` (empty 
 | `max_wall_most` | 1000000000.0 | s | the longest `--max-wall` takes, above 0 (64 past it) |
 | `duration_most` | 3600.0 | s | the longest `--duration` (and `scenario.duration`, scene_bounds.DURATION), above 0 |
 | `thread_stack` | 16777216 | bytes | a run's thread's stack, whatever thread it runs on |
+
+## export
+
+Involve export's bounds.  Each key is an object: `value`, `unit` (empty for a count or a ratio), `what` and `source` (the constant in the code).
+
+| Key | Value | Unit | What |
+|---|---|---|---|
+| `cells_most` | 134217728 |  | the most cells (the time and frame columns counted) an export writes, the numbers the viewer holds of a run (64 past it: --columns or --frames narrow it) |
+| `read_most` | 1073741824 | bytes | the most an export reads of a run's npz member (an .isim's) or of one of its arrays (65 past it) |
 
 ## solver
 
