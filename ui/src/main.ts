@@ -20,7 +20,7 @@ import { keyOwner, cameraKey, escapeAction, DoubleClick, pageStep, timelineKey, 
 import { NO_DEBTS, decide, type Cause, type Debts } from "./framing";
 import { PANELS, activeOf, activityKey, columnWidth, eventListCap, isNarrow, moreBelow, only, placeTip, relayout, startPanels, startView, tapTipStays, togglePanel, type Box, type OpenPanels, type PanelId } from "./layout";
 import { clickChooses, cordOrSpring, pickWinner } from "./pick";
-import { JOINT_SPRING_ROW, SELECTION_KINDS, kindRows, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, READOUT_HINT, type Selection, type SelectionKind } from "./selection";
+import { JOINT_SPRING_ROW, SELECTION_KINDS, kindRows, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, revealScroll, sameSelection, selectedOf, selectionKey, selectionQuantities, toggled, validSelection, HINT_WIDTH_OF, READOUT_HINT, hintWidthEm, type Selection, type SelectionKind } from "./selection";
 import { springTip } from "./spring";
 import { stretchLegend, stretchWords, twistTip, type TwistInfo } from "./twist";
 import { coordLines, coordReadings, jointOf, withCoordLines, type JointInfo } from "./coords";
@@ -4582,6 +4582,20 @@ function setupControls(): void {
   // F-1: the read-out let go
   $("readoutClear").addEventListener("click", () => choose(null));
   $("readoutHint").textContent = READOUT_HINT;
+  // rung AH.6: the hint wraps within the width 1.22.0's took, so the card
+  // keeps its width and the home view's free part (selection.ts
+  // HINT_WIDTH_OF): measured unwrapped in a hidden copy at the hint's font
+  {
+    const hint = $("readoutHint");
+    const cs = getComputedStyle(hint);
+    const probe = document.createElement("span");
+    probe.textContent = HINT_WIDTH_OF;
+    probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;left:-9999px;top:0;font:${cs.font};letter-spacing:${cs.letterSpacing}`;
+    document.body.appendChild(probe);
+    const em = hintWidthEm(probe.getBoundingClientRect().width, parseFloat(cs.fontSize));
+    probe.remove();
+    if (em) hint.style.maxWidth = em;
+  }
   setupPlot();
   $<HTMLSelectElement>("detail").addEventListener("change", (e) => {
     S.detail = Number((e.target as HTMLSelectElement).value);

@@ -486,13 +486,35 @@ export function eventSelection(
 }
 
 /** The read-out's hint while nothing is selected (index.html writes
- *  1.6.0's; main.ts sets this one).  No longer than index.html's
- *  (selection.test.ts reads it there): the hint sits in the
- *  run's card, whose height at the opening the home view is fitted
- *  beside, and a hint that wrapped to one more line moved the home view
- *  of spring.spec.ts's "the view does not move when the springs load"
- *  (rung F.8's record: 51.01 against 51.94 in the camera's x). */
-export const READOUT_HINT = "Click a body, cable, spring, coupling or pin to read it.";
+ *  1.6.0's; main.ts sets this one).  It sits in the run's card, whose size
+ *  at the opening decides the free part the home view is fitted to
+ *  (camera.ts largestFree: the part with the largest least side): a hint
+ *  that wrapped to one more line moved the home view of spring.spec.ts's
+ *  "the view does not move when the springs load" (rung F.8's record:
+ *  51.01 against 51.94 in the camera's x), and one that widened the card
+ *  moved the relay's in view.spec.ts (rung W.7).  Until rung AH.6 it was
+ *  held no longer than index.html's, so it named five kinds; since AH.6 it
+ *  names every kind a click reads (the contact, the runner, the screw and
+ *  the joint spring too: goal-v1.23.0's item 3) and wraps within the width
+ *  1.22.0's hint took (`HINT_WIDTH_OF`), so the card keeps its width: at
+ *  1400 x 900 a docs example's free part is the one beside the card, its
+ *  width the card's, and the example opens as it did (AH.6's record, 0 px
+ *  outside the card); where the part above the card is the larger (1000 x
+ *  700) the card's one more line moves the home view, as view.spec.ts
+ *  records. */
+export const READOUT_HINT = "Click a body, cable, spring, coupling, pin, contact, runner, screw or joint spring to read it.";
+
+/** The hint whose width the card keeps (rung AH.6): 1.22.0's
+ *  READOUT_HINT, measured unwrapped at the hint's own font when the page
+ *  starts (main.ts), the new hint's max-width set to it in `em` so a text
+ *  size change scales it with the hint. */
+export const HINT_WIDTH_OF = "Click a body, cable, spring, coupling or pin to read it.";
+
+/** A width in pixels as `em` of a font `fontPx` pixels high (the CSS
+ *  max-width the hint takes), or null where either is not a size. */
+export function hintWidthEm(widthPx: number, fontPx: number): string | null {
+  return widthPx > 0 && fontPx > 0 && Number.isFinite(widthPx) && Number.isFinite(fontPx) ? `${widthPx / fontPx}em` : null;
+}
 
 /** The words for what is selected, for the read-out's clear button
  *  ("clear the selected cable"). */

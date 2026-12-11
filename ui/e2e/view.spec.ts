@@ -38,6 +38,16 @@
 // 14. (rung B.3) A loaded run's pivot is the model's centre: after a pan
 //    the view turns about the centre, not the panned target, and a new
 //    run puts it back there.
+// 15. (rung AH.6) The read-out's hint names every kind a click reads
+//    (selection.ts READOUT_HINT: the contact, runner, screw and joint
+//    spring too) and wraps within the width 1.22.0's hint took
+//    (HINT_WIDTH_OF), so the run's card keeps its width and one more line:
+//    at this file's 1400 x 860 the relay's and the faults run's home view
+//    is fitted to the free part beside the card (camera.ts largestFree: the
+//    larger least side), the card's width's, and does not move; at 1000 x
+//    700 the part above the card is the larger, and the card's one more
+//    line moves the home view: the free part with 1.22.0's hint put back
+//    in the card, against the one as built, quoted.
 //
 // The root holds the shipped faults run and the relay (its run and the
 // scene alone).  Screenshots go to out/e2e/view/ and are looked at.
@@ -48,6 +58,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, OUT, REPO, startServer, type Server, shoot, showView, unzip } from "./support";
 import { DOUBLE_MS } from "../src/keys";
+import { HINT_WIDTH_OF, READOUT_HINT } from "../src/selection";
 
 const SHOTS = path.join(OUT, "view");
 const EXAMPLES = path.join(REPO, "examples");
@@ -1506,5 +1517,54 @@ test("14: a loaded run's pivot is the model's centre: after a pan the view turns
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
+  }
+});
+
+test("15: the hint names every kind a click reads; the card keeps 1.22.0's width, the home view moved only where the part above the card is the larger", async ({ browser }) => {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+  ] as const) {
+    const p = await Page.make(browser, { viewport: { width: w, height: h } });
+    try {
+      for (const id of [RELAY, FAULTS]) {
+        await p.open(id);
+        const r = await p.ev<any>(`(() => {
+          const I = window.__involve;
+          const el = document.getElementById("readoutHint");
+          const box = () => { const b = document.getElementById("info").getBoundingClientRect(); return { w: b.width, h: b.height }; };
+          const lines = () => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+          const now = { text: el.textContent, card: box(), lines: lines(), free: I.view().freeNow };
+          const keep = [el.textContent, el.style.maxWidth];
+          el.textContent = ${JSON.stringify(HINT_WIDTH_OF)};
+          el.style.maxWidth = "";
+          const before = { card: box(), lines: lines(), free: I.view().freeNow };
+          el.textContent = keep[0];
+          el.style.maxWidth = keep[1];
+          return { now, before };
+        })()`);
+        const q = (f: { x: number; y: number; w: number; h: number }): string => `${f.w.toFixed(1)} x ${f.h.toFixed(1)} at (${f.x.toFixed(0)}, ${f.y.toFixed(0)})`;
+        console.log(`15: ${id} at ${w} x ${h}: the card ${r.before.card.w.toFixed(1)} x ${r.before.card.h.toFixed(1)} with 1.22.0's hint (${r.before.lines} line), ${r.now.card.w.toFixed(1)} x ${r.now.card.h.toFixed(1)} as built (${r.now.lines} lines); the free part ${q(r.before.free)} before, ${q(r.now.free)} after`);
+        expect(r.now.text).toBe(READOUT_HINT);
+        // the card's width 1.22.0's, the hint wrapped to one more line
+        expect(Math.abs(r.now.card.w - r.before.card.w), "the card's width").toBeLessThan(0.5);
+        expect(r.before.lines).toBe(1);
+        expect(r.now.lines).toBe(2);
+        if (w === 1400) {
+          // the free part beside the card: its width the card's, unmoved
+          expect(r.now.free, "the free part at 1400 x 860").toEqual(r.before.free);
+        } else {
+          // the free part above the card: its width as before, shorter by
+          // the card's one more line
+          expect(r.now.free.w).toBe(r.before.free.w);
+          expect(Math.abs(r.before.free.h - r.now.free.h - (r.now.card.h - r.before.card.h)), "shorter by the card's line").toBeLessThan(0.01);
+          expect(r.now.free.h).toBeLessThan(r.before.free.h);
+        }
+      }
+      await p.shot(`hint_${w}`);
+      expect(p.errors).toEqual([]);
+    } finally {
+      await p.close();
+    }
   }
 });

@@ -9,7 +9,7 @@ import { quantityKey, quantityOptions } from "./plot";
 import { tableColumns } from "./export";
 import { STANDARD_UNITS } from "./units";
 import { stopSectionHtml } from "./components";
-import { JOINT_SPRING_ROW, kindRows, READOUT_HINT, SELECTION_KINDS, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, plotDefault, revealScroll, selectionQuantities, sameSelection, selectedOf, selectionKey, toggled, validSelection, type Selection } from "./selection";
+import { HINT_WIDTH_OF, JOINT_SPRING_ROW, kindRows, READOUT_HINT, hintWidthEm, SELECTION_KINDS, clearWords, clickSelection, eventSelection, kindSection, plotAfterSelect, plotDefault, revealScroll, selectionQuantities, sameSelection, selectedOf, selectionKey, toggled, validSelection, type Selection } from "./selection";
 import type { RunEvent } from "./api";
 import type { EventMark } from "./eventmark";
 import { TAP_PIXELS } from "./keys";
@@ -406,13 +406,25 @@ describe("a stop selected (rung AH.1)", () => {
 });
 
 describe("the read-out's hint", () => {
-  it("names the five kinds and is no longer than 1.6.0's (the card's height frames the home view)", () => {
+  it("names every kind a click reads, the contact, runner, screw and joint spring among them (rung AH.6)", () => {
     // rung U.8: the coupling (U.7's verifier's note 1), the spring's peer;
-    // rung W.7: the pin, its peer too
-    for (const w of ["body", "cable", "spring", "coupling", "pin"]) expect(READOUT_HINT).toContain(w);
+    // rung W.7: the pin, its peer too; rung AH.6: the contact, the runner,
+    // the screw and the joint spring (goal-v1.23.0's item 3).  Until AH.6
+    // it was held no longer than index.html's 1.6.0 hint, the card's
+    // height framing the home view; since AH.6 the card keeps its height
+    // by the hint staying on one line in the wide layout (style.css), which
+    // view.spec.ts holds on the page
+    for (const w of ["body", "cable", "spring", "coupling", "pin", "contact", "runner", "screw", "joint spring"]) expect(READOUT_HINT).toContain(w);
     const html = readFileSync(fileURLToPath(new URL("../index.html", import.meta.url)), "utf8");
     const old = /<div id="readoutHint"[^>]*>([^<]*)<\/div>/.exec(html)?.[1] ?? "";
     expect(old.length, "index.html's hint found").toBeGreaterThan(0);
-    expect(READOUT_HINT.length).toBeLessThanOrEqual(old.length);
+  });
+  it("wraps within the width 1.22.0's took: that hint kept as the measure, as em", () => {
+    // 1.22.0's hint, the five kinds (git show 34c172d1:ui/src/selection.ts)
+    for (const w of ["body", "cable", "spring", "coupling", "pin"]) expect(HINT_WIDTH_OF).toContain(w);
+    expect(HINT_WIDTH_OF.length).toBeLessThan(READOUT_HINT.length);
+    expect(hintWidthEm(291, 11)).toBe(`${291 / 11}em`);
+    expect(hintWidthEm(0, 11)).toBeNull();
+    expect(hintWidthEm(291, NaN)).toBeNull();
   });
 });
