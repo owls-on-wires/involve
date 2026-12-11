@@ -27,9 +27,17 @@ A scene that `involve run` can run has:
 - `tendons.cables`, at least one cord, each with `name`, `EA` (N),
   `diameter` (m) and `nodes`: an `end` or a `drum` first and last, `via`
   or `wrap` nodes between. Every node names its `body`, and its `point`
-  is in that body's frame. A mechanism with no cord (an arm its drives
-  hold) carries one between two fixed bodies, an `end` on each, which
-  changes nothing (`model.md`, "Cords").
+  is in that body's frame. The tendon mode needs a cord: a tendon scene
+  with no cable is refused by name, exit 65, by `check`, `run` and
+  `pack` alike (`pack --no-check` too), whose reader stops it before
+  the model and the start checks see it (`tendons.cables: expected a
+  tendons section with at least one cable (a mechanism with no cord may
+  carry one between two fixed bodies); found []`, or `tendons: expected
+  ...` with no section at all), and the model refuses a scene with no
+  tendons section by name of its own (`tendons: a section with at least
+  one cable`). So a mechanism with no cord (an arm its drives hold)
+  carries one between two fixed bodies, an `end` on each: nothing it
+  touches moves, so it changes nothing (`model.md`, "Cords").
 
 Everything else has a default (`scene-format.md` gives each). Units are
 SI (m, kg, s, N, rad); gravity points down, along -z, unless

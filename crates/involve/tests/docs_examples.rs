@@ -773,6 +773,76 @@ fn every_example_runs_and_holds_what_the_page_claims() {
     );
 }
 
+/// Rung AG.5 (1.22.0): "What every scene needs" states the no-cord rule
+/// as it is: a tendon scene with no cable, or with no tendons section, is
+/// refused by name with exit 65 by `check`, `run` and `pack` (with
+/// `--no-check` too), the reader's words, which the page quotes.
+#[test]
+fn a_tendon_scene_with_no_cable_is_refused_by_name_as_the_page_says() {
+    let page = flat(&page());
+    let scratch = involve_testkit::scratch(env!("CARGO_TARGET_TMPDIR"), "docs-ex-no-cord");
+    let bodies = r#""involve_scene": 3, "bodies": [{"name": "A"}], "solver": {"mode": "tendon"}"#;
+    for (file, scene, said) in [
+        (
+            "empty.json",
+            format!(r#"{{{bodies}, "tendons": {{"cables": []}}}}"#),
+            "tendons.cables: expected a tendons section with at least one cable (a mechanism \
+             with no cord may carry one between two fixed bodies); found []",
+        ),
+        ("none.json", format!("{{{bodies}}}"), "tendons: expected"),
+    ] {
+        let f = scratch.join(file);
+        std::fs::write(&f, scene).unwrap();
+        let out = scratch.join("out");
+        let packed = scratch.join("x.iscene");
+        for args in [
+            vec!["check".as_ref(), f.as_os_str()],
+            vec![
+                "run".as_ref(),
+                f.as_os_str(),
+                "--out".as_ref(),
+                out.as_os_str(),
+            ],
+            vec![
+                "pack".as_ref(),
+                f.as_os_str(),
+                "-o".as_ref(),
+                packed.as_os_str(),
+            ],
+            vec![
+                "pack".as_ref(),
+                f.as_os_str(),
+                "-o".as_ref(),
+                packed.as_os_str(),
+                "--no-check".as_ref(),
+            ],
+        ] {
+            let args: Vec<&dyn AsRef<std::ffi::OsStr>> = args
+                .iter()
+                .map(|a| a as &dyn AsRef<std::ffi::OsStr>)
+                .collect();
+            let o = run(&args);
+            let all = text(&o);
+            assert_eq!(o.status.code(), Some(65), "{file}: {all}");
+            assert!(all.contains(said), "{file}: {all}");
+            assert!(
+                !out.exists() && !packed.exists(),
+                "{file}: a refused scene wrote a file"
+            );
+        }
+        assert!(
+            page.contains(&flat(&format!("`{said}"))),
+            "the page does not quote {said:?}"
+        );
+    }
+    // the model's own refusal, quoted by the page, is the tendon crate's words
+    let model = std::fs::read_to_string(root().join("crates/tendon/src/model.rs")).unwrap();
+    let words = "tendons: a section with at least one cable";
+    assert!(model.contains(&format!("Error::Scene(\"{words}\".into())")));
+    assert!(page.contains(&format!("`{words}`")));
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
 /// The claims' little language reads what it says (a guard on this file).
 #[test]
 fn a_claims_quantity_is_read_as_written() {
