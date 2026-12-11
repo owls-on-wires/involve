@@ -799,11 +799,14 @@ round the far side and crosses itself between its tangent points, and
 `0.2` m below a post of `radius` `0.01`). The run raises no event for
 it, and the viewer draws the cord's points as the run lays them, round
 the far side and crossed. The design check reports it (since 1.22.0): a
-`wrap_angle` WARN at each pose of the stroke where the wrap's arc,
-`turns` aside, exceeds the turn its neighbours imply by more than
-`design.wrap_side_margin` (0.017453292519943295) rad, naming the cord
-crossing itself and the axis's sign as the fix. The turn the neighbours
-imply is found in the plane normal to the axis: the bend phi of a cord
+`wrap_angle` WARN where the wrap's arc, `turns` aside, exceeds the turn
+its neighbours imply by more than `design.wrap_side_margin`
+(0.017453292519943295) rad, naming the cord crossing itself and the
+axis's sign as the fix. It is judged at each pose of the stroke and
+reported once, at its worst pose: the report keeps one finding a class
+and a wrap, so a wrap that is also within `design.angle_near`
+(0.08726646259971647) rad of a whole turn shows whichever of the two is
+the more severe. The turn the neighbours imply is found in the plane normal to the axis: the bend phi of a cord
 running from the previous neighbour through the wrap's centre to the
 next, plus, for each neighbour at rho from the axis, the angle
 asin(radius / rho) by which its tangent span leaves that line. On the
