@@ -1534,3 +1534,208 @@ for (const [w, h] of [
     await p.close();
   });
 }
+
+// Rung AH.7 (1.23.0, the batch's item 4, the owner's ruling Q3 (a)): the
+// panel's choices for every kind it lists.  On the runs above, one of each
+// kind (a body, a cable and a spring on the spring run, a belt, a coupling,
+// a pin, a slot, a joint spring, a contact at the latch's middle frame, a
+// law, a force law and a stop): each row's colour control picks a colour,
+// and the part is drawn in it (each kind's own test hook), its swatch and
+// words say it is the session's, the choice is held (`choices()`); the
+// reset at Components' head gives each its own colour again, drawn as it
+// was.  Every request the page made meanwhile is searched for the colours
+// picked: none carries one (the choices are never sent).  At 1400 x 900 and
+// 360 x 740 in both themes, the panel shot with the colours chosen.
+type ChoiceCase = { run: keyof typeof ids; frame?: () => number; parts: { list: string; section: string; name: (p: Page) => Promise<string>; drawn: (p: Page) => Promise<string | null> }[] };
+const first = (hook: string, field: string): ((p: Page) => Promise<string>) => async (p) => (await p.ev<any>(`window.__involve.${hook}()`))[field][0].name;
+const CHOICE_CASES: ChoiceCase[] = [
+  {
+    run: "run",
+    parts: [
+      { list: "#bodyList", section: "bodies", name: async (p) => (await p.ev<any>("window.__involve.state()")).run ? (await p.ev<string>("document.querySelector('#bodyList .component-item:last-child .component-pick').dataset.row")) : "", drawn: async (p) => (await p.ev<any>("window.__involve.colours()")).drawn.bodies.at(-1) },
+      { list: "#cableList", section: "cables", name: async (p) => p.ev<string>("document.querySelector('#cableList .component-pick').dataset.row"), drawn: async (p) => (await p.ev<any>("window.__involve.colours()")).drawn.cables[0] },
+      { list: "#springList", section: "springs", name: first("springs", "info"), drawn: async (p) => (await p.ev<any>("window.__involve.colours()")).drawn.springs[0] },
+    ],
+  },
+  { run: "belt", parts: [{ list: "#cableList", section: "cables", name: async (p) => p.ev<string>("document.querySelector('#cableList .component-pick').dataset.row"), drawn: async (p) => (await p.ev<any>("window.__involve.colours()")).drawn.cables[0] }] },
+  { run: "train", parts: [{ list: "#couplingList", section: "couplings", name: first("couplings", "info"), drawn: async (p) => (await p.ev<any>("window.__involve.couplings()")).couplings[0].colour }] },
+  { run: "fourbar", parts: [{ list: "#pinList", section: "pins", name: first("pins", "info"), drawn: async (p) => (await p.ev<any>("window.__involve.pins()")).pins[0].colour }] },
+  { run: "slot", parts: [{ list: "#pinList", section: "pins", name: first("pins", "info"), drawn: async (p) => (await p.ev<any>("window.__involve.pins()")).pins[0].colour }] },
+  { run: "lid", parts: [{ list: "#springList", section: "springs", name: first("jointSprings", "info"), drawn: async (p) => (await p.ev<any>("window.__involve.jointSprings()")).springs[0].colour }] },
+  { run: "latch", frame: () => Math.round(latchFrames / 2), parts: [{ list: "#contactList", section: "contacts", name: first("contacts", "info"), drawn: async (p) => (await p.ev<any>("window.__involve.contacts()")).contacts[0].colour }] },
+  { run: "ratchet", parts: [{ list: "#lawList", section: "laws", name: first("laws", "info"), drawn: async (p) => (await p.ev<any>("window.__involve.laws()")).laws[0].colour }] },
+  {
+    run: "magnet",
+    parts: [
+      { list: "#forceList", section: "forces", name: first("forces", "info"), drawn: async (p) => (await p.ev<any>("window.__involve.forces()")).forces[0].colour },
+      { list: "#stopList", section: "stops", name: first("stops", "info"), drawn: async (p) => (await p.ev<any>("window.__involve.stops()")).stops[0].colour },
+    ],
+  },
+];
+/** A colour for the `n`th part picked, apart from every palette's. */
+const picked = (n: number): string => `#${(0x13a5c7 + n * 0x0b1f29).toString(16).slice(-6).padStart(6, "0")}`;
+/** The row of `list` whose colour control is the element `name`'s. */
+async function rowOf(p: Page, list: string, name: string): Promise<string> {
+  const names = await p.ev<string[]>(`[...document.querySelectorAll(${JSON.stringify(`${list} .component-item`)})].map((r) => r.querySelector(".component-pick")?.dataset.row ?? "")`);
+  const k = names.indexOf(name);
+  expect(k, `${list}: a row for ${name} among ${JSON.stringify(names)}`).toBeGreaterThanOrEqual(0);
+  return `${list} .component-item:nth-child(${k + 1})`;
+}
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 900],
+    [360, 740],
+  ] as const) {
+    test(`every kind's row in Components takes a colour for the session, drawn and said, given back by the reset and never sent, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      let n = 0;
+      for (const c of CHOICE_CASES) {
+        const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+        const sent: string[] = [];
+        p.page.on("request", (r) => sent.push(`${r.method()} ${r.url()} ${r.postData() ?? ""}`));
+        await p.open(ids[c.run], c.frame?.());
+        const chosen: { row: string; section: string; name: string; before: string | null; hex: string; drawn: (p: Page) => Promise<string | null> }[] = [];
+        expect(await p.page.locator("#resetColours").isHidden(), `${c.run}: no reset while none is chosen`).toBe(true);
+        for (const part of c.parts) {
+          const name = await part.name(p);
+          const row = await rowOf(p, part.list, name);
+          const before = await part.drawn(p);
+          expect(before, `${c.run} ${name}: drawn`).not.toBeNull();
+          const hex = picked(n++);
+          expect(hex).not.toBe(before);
+          // its control named by its element (a label where the kind has a name)
+          expect(await p.page.getAttribute(`${row} .component-pick`, "aria-label")).toBe(`colour of ${name} for this session`);
+          await p.page.hover("#componentsTitle");
+          await p.page.locator(`${row} .component-pick`).fill(hex);
+          await expect.poll(() => part.drawn(p), { message: `${c.run} ${name}: drawn in the colour picked` }).toBe(hex);
+          const ch = await p.ev<any>("window.__involve.choices()");
+          expect(ch.colours[part.section][name], `${c.run} ${name}: held`).toBe(hex);
+          const sw = await p.ev<any>(`(() => { const s = document.querySelector(${JSON.stringify(`${row} .component-color`)}); return { colour: s.dataset.colour, source: s.dataset.source, words: s.title }; })()`);
+          expect(sw).toEqual({ colour: hex, source: "session", words: colourWords({ colour: hex, source: "session" }) });
+          expect(await p.page.getAttribute(`${row} .component-name`, "title"), `${name}: its row's title says it`).toContain(colourWords({ colour: hex, source: "session" }));
+          chosen.push({ row, section: part.section, name, before, hex, drawn: part.drawn });
+        }
+        expect(await p.page.locator("#resetColours").isVisible(), `${c.run}: the reset shown`).toBe(true);
+        await p.shot(`choices-${c.run}-${w}-${scheme}`);
+        await p.page.click("#resetColours");
+        for (const x of chosen) {
+          await expect.poll(() => x.drawn(p), { message: `${c.run} ${x.name}: its own colour again` }).toBe(x.before);
+          expect(await p.ev<string>(`document.querySelector(${JSON.stringify(`${x.row} .component-color`)}).dataset.source`)).not.toBe("session");
+        }
+        expect((await p.ev<any>("window.__involve.choices()")).colours).toEqual({});
+        expect(await p.page.locator("#resetColours").isHidden(), `${c.run}: the reset gone`).toBe(true);
+        // nothing the panel chose went to the server
+        for (const x of chosen) for (const r of sent) expect(r.toLowerCase(), `a request carrying ${x.hex}`).not.toContain(x.hex.slice(1));
+        for (const r of sent) expect(r, "a request carrying the choices").not.toMatch(/colours|partsDrawn|session/);
+        expect(p.errors, p.errors.join("\n")).toEqual([]);
+        await p.close();
+      }
+    });
+  }
+}
+
+// Rung AH.7: a colour chosen is the tab's: a reload of the run keeps it (the
+// view's memory, session storage), another tab does not.
+test("a colour chosen for the session is kept by a reload of the run, and not by another tab", async ({ browser }) => {
+  const p = await Page.make(browser);
+  await p.open(ids.run);
+  const name = await p.ev<string>("document.querySelector('#springList .component-pick').dataset.row");
+  await p.page.locator("#springList .component-item:nth-child(1) .component-pick").fill("#2266aa");
+  await expect.poll(async () => (await p.ev<any>("window.__involve.colours()")).drawn.springs[0]).toBe("#2266aa");
+  await p.page.waitForTimeout(100);
+  await p.page.reload();
+  await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && s.run && s.ready && s.complete; })()", undefined, { timeout: 120_000 });
+  await expect.poll(async () => (await p.ev<any>("window.__involve.choices()")).colours).toEqual({ springs: { [name]: "#2266aa" } });
+  await expect.poll(async () => (await p.ev<any>("window.__involve.colours()")).drawn.springs[0]).toBe("#2266aa");
+  // the settings hold no colour
+  expect((await p.ev<string | null>("localStorage.getItem('involve.settings')")) ?? "").not.toContain("2266aa");
+  const q = await Page.make(browser);
+  await q.open(ids.run);
+  expect((await q.ev<any>("window.__involve.choices()")).colours).toEqual({});
+  expect((await q.ev<any>("window.__involve.colours()")).drawn.springs[0]).not.toBe("#2266aa");
+  expect([...p.errors, ...q.errors]).toEqual([]);
+  await p.close();
+  await q.close();
+});
+
+// Rung AH.7 (ruling Q3 (a)): Settings' "Parts drawn".  On the turning
+// fixture (every display field of the turning parts) and the showing
+// fixture's latch and lid (a stop's depth, the force laws' sizes): "As the
+// rule sizes" draws each part as a scene without the fields is drawn, the
+// camera not moved; the choice is kept in the browser's settings and a run
+// opened again draws as it says, the same as the switch drew; "As the scene
+// says" draws the scene's sizes again exactly; no request carries it.  Both
+// themes, 1400 x 900 and 360 x 740.
+async function sizesDrawn(p: Page): Promise<string> {
+  return p.ev<string>(`JSON.stringify((() => {
+    const i = window.__involve;
+    return {
+      couplings: i.couplings().couplings.map((c) => c.radii),
+      pins: i.pins().pins.map((x) => [x.radius, x.length, x.walls]),
+      screws: i.screws().drawn,
+      stops: i.stops().stops.map((s) => [s.size, s.lines]),
+      forces: i.forces().forces.map((f) => [f.size, f.lines]),
+      glyphs: i.glyphs(),
+    };
+  })())`);
+}
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 900],
+    [360, 740],
+  ] as const) {
+    test(`Parts drawn as the rule sizes draws every part as a scene without its fields, where it is, kept and never sent, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const { turningServed, showingServed } = await import("./support");
+      for (const which of ["turning", "17-latch", "22-lid"] as const) {
+        const served = which === "turning" ? await turningServed() : await showingServed(which);
+        const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+        const sent: string[] = [];
+        p.page.on("request", (r) => sent.push(`${r.method()} ${r.url()} ${r.postData() ?? ""}`));
+        try {
+          const open = async (): Promise<void> => {
+            await p.page.goto(`${served.url}?run=${encodeURIComponent(served.run)}&frame=0`);
+            await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && s.run && (s.error || (s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+            await p.page.waitForTimeout(300);
+            expect((await p.ev<any>("window.__involve.state()")).error).toBeNull();
+          };
+          await open();
+          // the stroke's framing widens a drum once the run is in: read
+          // once nothing changes
+          const settled = async (): Promise<string> => {
+            let a = await sizesDrawn(p);
+            for (;;) {
+              await p.page.waitForTimeout(400);
+              const b = await sizesDrawn(p);
+              if (b === a) return b;
+              a = b;
+            }
+          };
+          const scene = await settled();
+          const cam = JSON.stringify(await p.ev("window.__involve.camera()"));
+          const settingsShown = async (): Promise<void> => {
+            if (!(await p.ev<any>("window.__involve.layout()")).panels.settings) await p.ev(`window.__involve.togglePanel("settings")`);
+          };
+          await settingsShown();
+          await p.page.selectOption("#set-partsDrawn", "rule");
+          const rule = await settled();
+          expect(rule, `${which}: the parts drawn at the rule's sizes`).not.toBe(scene);
+          expect(JSON.stringify(await p.ev("window.__involve.camera()")), `${which}: the camera where it was`).toBe(cam);
+          expect((await p.ev<any>("window.__involve.choices()")).parts).toBe("rule");
+          expect(await p.ev<string | null>("localStorage.getItem('involve.settings')")).toContain('"partsDrawn":"rule"');
+          await p.shot(`parts-rule-${which}-${w}-${scheme}`);
+          // a run opened again draws as the setting says, as the switch drew
+          await open();
+          expect(await settled(), `${which}: opened as the rule sizes`).toBe(rule);
+          await settingsShown();
+          await p.page.selectOption("#set-partsDrawn", "scene");
+          expect(await settled(), `${which}: the scene's sizes again`).toBe(scene);
+          expect(await p.ev<string | null>("localStorage.getItem('involve.settings')") ?? "").not.toContain("partsDrawn");
+          for (const r of sent) expect(r, "a request carrying the setting").not.toMatch(/partsDrawn|parts=|rule/);
+          expect(p.errors, p.errors.join("\n")).toEqual([]);
+        } finally {
+          await p.close();
+          await served.stop();
+        }
+      }
+    });
+  }
+}

@@ -205,6 +205,16 @@
 //    row and let go, each hovered where it is drawn (its tooltip naming its
 //    fields or its colour), one of its quantities plotted and let go, and
 //    every panel closed: held as item 21 holds the turning parts.
+// 24. The Components panel's choices (rung AH.7, 1.23.0; ground rule 11):
+//    the showing fixture's 17-latch at the three sizes, both themes, from
+//    its home view at its contact's largest force: Components opened, a
+//    colour chosen for the session on the stop's row and on a body's row
+//    (the picture changes, by design; the canvas and the camera held), the
+//    reset at Components' head (the picture as it was), Settings opened,
+//    "Parts drawn" switched to "As the rule sizes" (the stop's block drawn
+//    at the rule's depth: canvas and camera held) and back (the picture as
+//    it was), and every panel closed: held as item 23 holds the showing
+//    fixture.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -2968,6 +2978,74 @@ for (const scheme of ["dark", "light"] as const) {
           await p.close();
           await served.stop();
         }
+      }
+    });
+  }
+}
+
+// Item 24 (rung AH.7, 1.23.0; ground rule 11): the Components panel's
+// choices, a colour for the session and "Parts drawn", with the panels
+// open and closed.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still while a row's colour is chosen and given back and the parts are drawn as the rule sizes and as the scene says, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const served = await showingServed("17-latch");
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const normal = served.tendon.num("contact_normal");
+        let frame = 0;
+        for (let k = 0; k < normal.length; k++) if (normal[k]! > normal[frame]!) frame = k;
+        await p.page.goto(`${served.url}?run=${encodeURIComponent(served.run)}&frame=${frame}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        const label = `${w} x ${h} ${scheme}`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        const stop0 = (await p.ev<any>("window.__involve.stops()")).stops[0].colour;
+        for (const [row, hex] of [
+          ["#stopList .component-item:nth-child(1)", "#3a9f5c"],
+          ["#bodyList .component-item:nth-child(2)", "#9f3a8c"],
+        ] as const) {
+          await p.page.hover("#componentsTitle");
+          await p.page.locator(`${row} .component-pick`).fill(hex);
+          expect(await p.ev<string>(`document.querySelector(${JSON.stringify(`${row} .component-color`)}).dataset.colour`)).toBe(hex);
+          same(`${label}: ${row} coloured ${hex}`, base, await still(p), false);
+        }
+        expect((await p.ev<any>("window.__involve.stops()")).stops[0].colour).toBe("#3a9f5c");
+        await p.shot(`noshift_${w}_${scheme}_choices_coloured`);
+        await p.page.click("#resetColours");
+        expect((await p.ev<any>("window.__involve.stops()")).stops[0].colour).toBe(stop0);
+        await p.page.hover("#componentsTitle");
+        same(`${label}: the colours given back`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("settings")`);
+        same(`${label}: Settings opened`, base, await still(p));
+        const deep = (await p.ev<any>("window.__involve.stops()")).stops[0].size;
+        await p.page.selectOption("#set-partsDrawn", "rule");
+        expect((await p.ev<any>("window.__involve.choices()")).parts).toBe("rule");
+        expect((await p.ev<any>("window.__involve.stops()")).stops[0].size, "the stop's block at the rule's depth").not.toBe(deep);
+        same(`${label}: the parts as the rule sizes`, base, await still(p), false);
+        await p.shot(`noshift_${w}_${scheme}_choices_rule`);
+        await p.page.selectOption("#set-partsDrawn", "scene");
+        expect((await p.ev<any>("window.__involve.stops()")).stops[0].size).toBe(deep);
+        same(`${label}: the parts as the scene says again`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("settings")`);
+        same(`${label}: every panel closed`, base, await still(p));
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await served.stop();
       }
     });
   }
