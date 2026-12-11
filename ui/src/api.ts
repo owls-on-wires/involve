@@ -280,9 +280,23 @@ export interface RunEvent {
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  /** `detail` (rung AH.5): the answer's own `detail`, as the server sent
+   *  it, where it sent one (a refusal's list of what it refused, each
+   *  naming its parameter by `loc`). */
+  constructor(readonly status: number, message: string, readonly detail: unknown = undefined) {
     super(message);
   }
+}
+
+/** Whether `e` is a refusal (422) that names query parameter `name` among
+ *  what it refused (each entry's `loc`, `["query", name]`, app.rs
+ *  int_param), so a caller drops that parameter alone (rung AH.5). */
+export function refusesParam(e: unknown, name: string): boolean {
+  if (!(e instanceof ApiError && e.status === 422) || !Array.isArray(e.detail)) return false;
+  return e.detail.some((d) => {
+    const loc = (d as { loc?: unknown } | null)?.loc;
+    return Array.isArray(loc) && loc[0] === "query" && loc[1] === name;
+  });
 }
 
 /** A server path ("/api/...") as a URL relative to the page. */
@@ -294,13 +308,17 @@ async function get(path: string, signal?: AbortSignal): Promise<Response> {
   const r = await fetch(rel(path), { signal });
   if (!r.ok) {
     let detail = r.statusText;
+    let raw: unknown = undefined;
     try {
       const j = (await r.json()) as { detail?: unknown };
-      if (j.detail !== undefined) detail = String(j.detail);
+      if (j.detail !== undefined) {
+        detail = String(j.detail);
+        raw = j.detail;
+      }
     } catch {
       /* not JSON: keep the status text */
     }
-    throw new ApiError(r.status, `${r.status} ${detail}`);
+    throw new ApiError(r.status, `${r.status} ${detail}`, raw);
   }
   return r;
 }
@@ -442,11 +460,12 @@ async function getNodesWith(id: string, bends: boolean, springs: boolean, looks:
       try {
         return await fetchNodes(sp, tw, true);
       } catch (e) {
-        // rung AH.5: a server that refuses `display` (422; one before AH.4
-        // reads only the parameters it knows, and answers without the
-        // fields): asked again without it, and not again by this call,
-        // each part then drawn by the rule, the refusal said
-        if (!refused(e)) throw e;
+        // rung AH.5: a server that refuses `display` by name (422; one
+        // before AH.4 reads only the parameters it knows, and answers
+        // without the fields): asked again without it, and not again by
+        // this call, each part then drawn by the rule, the refusal said.
+        // A refusal of another parameter is its own layer's (above).
+        if (!refusesParam(e, "display")) throw e;
         display.on = false;
         console.warn(`display refused, nodes asked without it: ${e instanceof Error ? e.message : String(e)}`);
       }

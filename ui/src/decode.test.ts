@@ -251,10 +251,19 @@ describe("display fields (display=1, rung AH.4)", () => {
 // without it, every other parameter as before, and not again by that
 // call (a refusal does not cost a request at each of the chain's layers).
 import { afterEach, vi } from "vitest";
-import { getNodes } from "./api";
+import { getNodes, refusesParam, ApiError } from "./api";
 
 describe("the nodes asked with display=1 (rung AH.5)", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("tells a refusal of a parameter by its name (the server's loc)", () => {
+    const e = new ApiError(422, "422 [object Object]", [{ type: "int_parsing", loc: ["query", "display"] }]);
+    expect(refusesParam(e, "display")).toBe(true);
+    expect(refusesParam(e, "springs")).toBe(false);
+    expect(refusesParam(new ApiError(422, "422 x", "text"), "display")).toBe(false);
+    expect(refusesParam(new ApiError(404, "404", [{ loc: ["query", "display"] }]), "display")).toBe(false);
+    expect(refusesParam(new Error("x"), "display")).toBe(false);
+  });
 
   it("puts display=1 last, and leaves every other request as it was", () => {
     const every = nodesUrl("0/a", true, true, true, true, true, true, true, true, true);
@@ -265,7 +274,8 @@ describe("the nodes asked with display=1 (rung AH.5)", () => {
   it("asks again without display where the server refuses it by name, and with it otherwise", async () => {
     const asked: string[] = [];
     const answer = { cables: [], exact: true };
-    const old = (url: string): Response => (url.includes("display=") ? new Response(JSON.stringify({ detail: "unknown parameter display" }), { status: 422 }) : new Response(JSON.stringify(answer), { status: 200 }));
+    const refusal = (name: string): Response => new Response(JSON.stringify({ detail: [{ type: "int_parsing", loc: ["query", name], msg: "refused" }] }), { status: 422 });
+    const old = (url: string): Response => (url.includes("display=") ? refusal("display") : new Response(JSON.stringify(answer), { status: 200 }));
     vi.stubGlobal("fetch", async (url: string) => {
       asked.push(url);
       return old(url);
@@ -281,5 +291,15 @@ describe("the nodes asked with display=1 (rung AH.5)", () => {
     });
     await getNodes("0/a", true, true, true, true, true, true, true, true, true, true);
     expect(asked).toEqual([`${plain}&display=1`]);
+    // a refusal of another parameter (an old server's `springs`) is that
+    // parameter's layer's: display kept, one refusal (spring.spec's count)
+    asked.length = 0;
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url);
+      return /[?&]springs=/.test(url) ? refusal("springs") : new Response(JSON.stringify(answer), { status: 200 });
+    });
+    await getNodes("0/a", true, true, true, true, true, true, true, true, true, true);
+    expect(asked.filter((u) => /[?&]springs=/.test(u)).length).toBe(1);
+    expect(asked.every((u) => u.endsWith("&display=1")), asked.join("\n")).toBe(true);
   });
 });
