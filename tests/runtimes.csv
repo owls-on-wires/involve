@@ -452,3 +452,26 @@ AF.4,12.0,487c1bc4
 AF.5,12.9,635503a7
 AF.6,13.1,8e1c6f6f
 AF.7,12.5,117ef556
+# The AG rows (rung AG.7, 1.22.0): the ladders target alone on each
+# rung's last commit's tree by git archive, each built with a fresh
+# target folder of its own by `cargo test -j 8 -p involve --test ladders
+# --no-run` (through nix-shell), all eight (1.21.1's tag among them)
+# built first and then timed one after another at AG.7 in one
+# configuration. Unlike the AF rows, the test executable is timed run
+# directly from crates/involve (cargo's own start, about 2 s at AF.8, is
+# not in: the disk held one full target folder, not eight, so each was
+# pruned to its executable and the binary it runs); in this
+# configuration 1.21.1's tag took 11.1 s (AF.7's row, through cargo, said
+# 12.5). AG.0 wrote no product commit (a derivation), so it has no row,
+# nor AG.7 (its commits hold these rows). Every row exits 0; the times
+# are the second of two passes (the first's 10.3 to 11.0 s, 1.21.1's
+# 11.5), under a load average of 14 to 26 from work outside this
+# session's sandbox. The ladders' harnesses pass --no-pack from AG.2, so
+# the run's pack is not in these times.
+AG.1,10.3,48cb6fa8
+AG.2,10.7,8539d84d
+AG.3,11.4,177e679e
+AG.4,11.0,220b2165
+AG.5,11.5,d0bcbc01
+AG.6,11.3,a5cca6a5
+AG.6a,11.4,0976d867
