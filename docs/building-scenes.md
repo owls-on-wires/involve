@@ -210,9 +210,24 @@ turn there, `theta`, is 90 + 30 = 120 degrees.
 
 Check the side before trusting the numbers: a wrap on the wrong side is
 not an error the run can see. Written about (0, -1, 0), the wrap takes
-the cord round the pulley's far side, crossing itself, and nothing says
-so: `involve run` finishes with no event, and `involve check --design`
-finds nothing. Its `theta` gives it away. On the side drawn, the wrap's
+the cord round the pulley's far side, crossing itself, and the run
+cannot see it: `involve run` finishes with no event. The design check
+does: `involve check --design` WARNs in its `wrap_angle` class, the
+wrap's arc 253.35 deg against the 120.00 deg its neighbours' bend
+implies, and names the axis's sign as the fix (run in a copy of the
+example's folder, the axis reversed):
+
+```
+scene.json: the start checks pass (path_invalid, guides_on_mesh)
+design check: 0 refuse, 1 warn, 0 noted (17 poses)
+  level   class       region          t (s)  reason
+  WARN    wrap_angle  cord/node 1    0.0000  the wrap's arc is 253.35 deg, 133.35 deg more than the 120.00 deg its neighbours' bend implies (past 1.00 deg): the cord goes round the far side and crosses itself between its tangent points
+          -> reverse the sign of the wrap's axis: the cord turns positively about it, so its sign picks the side
+  note: stroke: rest and 16 poses over 0 - 0.8 s; drives: none (every joint held at rest)
+```
+
+A WARN does not stop a run, so read the check's report. Its `theta`
+gives it away too. On the side drawn, the wrap's
 `theta` at the first frame is the turn drawn, 120 degrees = 2.0944 rad
 within 0.0001 rad
 (`theta[cord:1:wrap:Pulley]@first`); round the far side it comes out
