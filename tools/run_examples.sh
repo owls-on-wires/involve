@@ -159,7 +159,18 @@ for case_name in "${cases[@]}"; do
     src="$here/tests/ladders/$case_name"
     read -ra flags < "$src/flags"
     keep "ladders/$case_name.iscene"
-    "$bin" pack "$src/scene.json" -o "$case_name.iscene" > /dev/null
+    # rung AG.3: pack runs the start checks and the design check and
+    # refuses (2) on a start-check event, so a case run with --no-check is
+    # packed with it; the checks' report (stderr) is the case's, not the
+    # record's, and a refusal still stops the script with its words
+    pack_flags=()
+    for f in "${flags[@]}"; do
+        if [ "$f" = --no-check ]; then
+            pack_flags+=(--no-check)
+        fi
+    done
+    "$bin" pack "$src/scene.json" -o "$case_name.iscene" "${pack_flags[@]}" > /dev/null 2> "$before/pack.err" \
+        || { cat "$before/pack.err" >&2; exit 1; }
     note "$case_name.iscene" "ladders/$case_name.iscene"
     keep "ladders/$case_name.isim"
     "$bin" run "$case_name.iscene" "${flags[@]}" --force > /dev/null
