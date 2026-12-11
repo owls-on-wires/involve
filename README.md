@@ -52,69 +52,74 @@ four lines: `involve 1.21.1`, the commit it was built from, the target, and
 x86-64 CPU older than about 2013 (no AVX2 and FMA) it says so instead and
 exits 69: see *Build from source*.
 
-**2. Unpack the examples.**
+**2. Unpack the documentation.**
 
 ```
-tar -xzf involve-1.21.1-examples.tar.gz
+tar -xzf involve-1.21.1-docs.tar.gz
 ```
 
-This makes a folder `examples/` with seven scenes (`capstan.iscene`,
-`hang.iscene`, `drum.iscene`, `stop.iscene`, `faults.iscene`,
-`twisted-string.iscene`, `sheath.iscene`), each with
-its run beside it (`capstan.isim`, ...), a folder `examples/ladders/`
-holding Involve's ladder cases (the mechanisms with known answers its
-tests hold the solver to), each a scene with its run beside it, and a
-README saying what each is. An `.iscene` is one file holding a scene and its meshes; an `.isim`
-is one file holding a scene and its run. A run opens in the viewer
-without running anything: `./involve view examples/capstan.isim` (step
-4) shows the run shipped beside the scene. (From Involve 1.6.0.)
+This makes the folder `docs/`, the documentation (start with
+`docs/README.md`). Its `docs/examples/` holds the scenes the tutorial
+(`docs/building-scenes.md`) builds, each a folder holding a scene's
+assets: its `scene.json` and the meshes it names. That folder is what you
+collect for a mechanism of your own. The steps below take
+`docs/examples/3-capstan/`: two cords, each over a fixed round post
+between two weights, one post rough enough to hold its cord and one too
+smooth. Run them from the folder that holds `docs/`.
 
-`tar -xzf involve-1.21.1-docs.tar.gz` makes the folder `docs/`, the
-documentation: start with `docs/README.md`.
-
-**3. Run one.**
+**3. Pack it.**
 
 ```
-cd examples
-../involve run capstan.iscene --force
-cd ..
+./involve pack docs/examples/3-capstan -o capstan.iscene
 ```
 
-The capstan is a cord over a fixed round post between two weights, the
-heavier just too heavy for the post's friction to hold. The run takes a
-fraction of a second and prints two lines, the first saying the design
-check (below, *The design check*) was not asked for:
+`involve pack` reads the scene and every mesh it names (this one has
+none), checks it and reports on stderr - the start checks (a route laid
+through a part, a guide off its mesh), then the design check's findings
+(below, *The design check*), the lines `involve check` prints - and
+writes `capstan.iscene`, one file holding the scene and its meshes:
+
+```
+docs/examples/3-capstan/scene.json: the start checks pass (path_invalid, guides_on_mesh)
+design check: 0 refuse, 0 warn, 0 noted (17 poses) - not enforced: the scene does not set design_check (involve run --design, or check --design, enforces it)
+  note: stroke: rest and 16 poses over 0 - 0.3 s; drives: none (every joint held at rest)
+capstan.iscene: .iscene of "3-capstan", 2 members (0 meshes), 771 bytes
+```
+
+A start-check event refuses the pack (exit 2, no file written); the
+design check's findings refuse it only when the check is enforced
+(`--design`, or the scene's `"design_check": true`). The `.iscene` is the
+scene to keep, to send, and to report a fault with.
+
+**4. Run it.**
+
+```
+./involve run capstan.iscene
+```
+
+The run takes a fraction of a second and prints two lines, the first
+saying the design check was not asked for:
 
 ```
 design check not enforced: the scene does not set design_check (involve run --design, or check --design, runs it)
-51 frames, 0 events, 2500 steps (0 halved, 5000 Newton iterations, 0 least-norm directions), 0.03 s -> capstan.isim
+31 frames, 0 events, 3000 steps (0 halved, 6000 Newton iterations, 0 least-norm directions), 0.06 s -> capstan.isim
 ```
 
-It wrote `examples/capstan.isim` beside the scene: one file holding the
-scene and the run's outputs (exit status 0). The examples ship with that
-file already there, so the run needs `--force` to replace it (without it
-the run is refused, exit 74, and writes nothing; `--out DIR` writes
-elsewhere instead). Run as here, from inside `examples/`, what it writes
-is the run that shipped, the same bytes but for its timing (summary.md's
-wall time and route-check CPU) and, from another version of Involve, the
-version it names. A run records the scene's path as it was given, so
-`./involve run examples/capstan.iscene --force` from the folder above
-writes the same frames and events but names the scene
-`examples/capstan.iscene` (in summary.md and the npz metas) where the
-shipped run names `capstan.iscene`. You can skip this step: the run is
-already there to look at.
+It wrote `capstan.isim` beside the `.iscene` (exit status 0): one file
+holding the scene as it ran and the run's four outputs (*What a run
+does*, below). A second run is refused (exit 74, nothing written) until
+that file is moved or `--force` is given.
 
-**4. Look at it.**
+**5. Look at it.**
 
 ```
-./involve view examples/capstan.isim
+./involve view capstan.isim
 ```
 
 This serves that one file on your computer's loopback address and opens
-your browser on it (the run shipped beside the scene opens the same way,
-without running anything first). It prints the address first, for example
+your browser on it. It prints the address first, for example
 `Involve UI: http://127.0.0.1:41537/?run=0%2Fcapstan.isim  (roots:
-examples/capstan.isim)`; if no browser opens (a server, a container, an
+capstan.isim)`; if no browser opens (a server, a container, an
 SSH session), it says so and you open that address yourself - with
 `--no-browser` it does not try. Over SSH, forward the port first (`ssh -L
 41537:127.0.0.1:41537 host`, with the port it printed, or choose one with
@@ -128,25 +133,24 @@ along the top names Involve and its version; down the left edge an
 activity bar holds four icons (Files, Components, View, Settings), each
 showing its view in a column beside the bar, one at a time (press the
 shown one again to close the column). The 3-D view fills the rest: the
-post at the top and the cord running over it down to the two weights
-(the bodies M1 and M2, drawn as small markers: this example has no
-meshes), the cord in one colour, its largest tension that frame (about
-2.5 N, on the heavy side; the pointer reads 1 N on the light), the axes
-at the view's top right and the run's card (its name, bodies, cables
-and peak tension) at its bottom right.
-With one file served the column opens on Components: the bodies (Post
-fixed, M1 and M2 slides), the cord (`rope`, peak 2.54 N) and the
-springs (none here). Files
-shows `capstan`, marked `isim`, with its 51 frames and 250 ms (served a
-folder, `involve view DIR`, the page opens on Files, with every run,
-scene and container in it as a tree). View holds the camera, a ruler,
-the section, the display (with the tension scale) and the events (none
-here). Along the bottom, right of the column, the player: press play
-(the speed menu starts at 1/100x, a hundredth of real time) or drag the track through
-the 0.25 s, and the heavy
-side sinks as the cord slips round the post: by 1.5 mm, too little to
-see at this size, so click M1 to read it (its travel is along its
-slide's axis, which points down: sinking reads as positive). Drag to
+two posts at the top and each cord running over its post down to its two
+weights (the bodies LoadA and TailA, LoadB and TailB, drawn as small
+markers: this example has no meshes), each cord in one colour, its
+largest tension that frame, the axes at the view's top right and the
+run's card (its name, bodies, cables and peak tension) at its bottom
+right. With one file served the column opens on Components: the bodies
+(Rough and Smooth fixed, the four weights slides), the cords (`holds`,
+peak 1.96 N; `slips`, peak 1.59 N) and the springs (none here). Files
+shows the run, marked `isim`, with its 31 frames (served a folder,
+`involve view DIR`, the page opens on Files, with every run, scene and
+container in it as a tree). View holds the camera, a ruler, the section,
+the display (with the tension scale) and the events (none here). Along
+the bottom, right of the column, the player: press play (the speed menu
+starts at 1/100x, a hundredth of real time) or drag the track through the
+0.3 s. The cord on the rough post holds, its weights still; on the smooth
+post the heavier weight sinks as the cord slips round the post, by 83 mm
+in the 0.3 s: click LoadB to read it (its travel is along its slide's
+axis, which points down: sinking reads as positive). Drag to
 turn the view, right-drag to move it sideways (or, with the view
 focused, Shift and an arrow key), scroll to zoom toward the place under
 the pointer: point at a part and scroll to close in on it. Over a part,
@@ -184,7 +188,89 @@ default) and Fusion 360's:
 Click a body (or its name) to read its joint; the menu beside the speed
 plots one quantity over the run. Press Ctrl-C in the terminal to stop the server.
 
-**5. Next.**
+**6. A number out of it.**
+
+```
+./involve export capstan.isim --table tension -o capstan.csv
+```
+
+`involve export` writes one table of a run as CSV, a row a frame, which
+any spreadsheet opens: here each cord segment's tension, its columns
+named `holds:0`, `holds:1`, `slips:0`, `slips:1` (a cord's segments in
+order). `--columns` and `--frames` narrow it (`--table q --columns LoadB
+--frames 30` is the sinking weight's travel at the last frame), `-o -`
+writes to the terminal, and a table name the run does not have is
+refused with the run's tables listed;
+[`docs/outputs.md`](docs/outputs.md) says what each holds.
+
+**7. The loose folder.** While you write a scene, its folder is its
+authoring form: check it, run it and unpack a packed file back into one.
+
+```
+./involve check docs/examples/3-capstan/scene.json
+./involve run docs/examples/3-capstan/scene.json --out capstan-run
+./involve unpack capstan.isim -o capstan
+```
+
+`involve check` judges a scene without running it: the start checks,
+then the design check's table. `involve run --out DIR` writes the four
+files loose into a new folder, and beside them `DIR/3-capstan.isim`, the
+same run in one file (`--no-pack` leaves it out).
+`involve unpack` writes every member of an `.iscene` or an `.isim` into
+a new folder, byte for byte: the `scene.json` to edit, its meshes, and
+from an `.isim` the run's four files.
+[`docs/scene-format.md`](docs/scene-format.md) is the scene format,
+field by field; `docs/building-scenes.md` builds scenes step by step.
+
+**8. Next.**
+
+- The release's examples (below, *The examples*): small scenes, each
+  with its run beside it, and the ladder cases.
+- `./involve help` lists the commands; `./involve help run` (or `./involve
+  run --help`) says what every flag does, its default and why.
+- `./involve limits` (or `--json`) prints every bound a scene is held to
+  and the binary's other constants, before you write a scene
+  ([`docs/limits.md`](docs/limits.md) says what each is).
+
+## The examples
+
+`involve-1.21.1-examples.tar.gz` holds Involve's own example scenes, each
+packed with its run beside it:
+
+```
+tar -xzf involve-1.21.1-examples.tar.gz
+```
+
+This makes a folder `examples/` with seven scenes (`capstan.iscene`,
+`hang.iscene`, `drum.iscene`, `stop.iscene`, `faults.iscene`,
+`twisted-string.iscene`, `sheath.iscene`), each with
+its run beside it (`capstan.isim`, ...), a folder `examples/ladders/`
+holding Involve's ladder cases (the mechanisms with known answers its
+tests hold the solver to), each a scene with its run beside it, and a
+README saying what each is. An `.iscene` is one file holding a scene and its meshes; an `.isim`
+is one file holding a scene and its run. A run opens in the viewer
+without running anything: `./involve view examples/capstan.isim` shows
+the run shipped beside the scene. (From Involve 1.6.0.)
+
+To run one again:
+
+```
+cd examples
+../involve run capstan.iscene --force
+cd ..
+```
+
+The examples ship with the run already there, so the run needs
+`--force` to replace it (without it the run is refused, exit 74, and
+writes nothing; `--out DIR` writes elsewhere instead). Run as here, from
+inside `examples/`, what it writes is the run that shipped, the same
+bytes but for its timing (summary.md's wall time and route-check CPU)
+and, from another version of Involve, the version it names. A run
+records the scene's path as it was given, so `./involve run
+examples/capstan.iscene --force` from the folder above writes the same
+frames and events but names the scene `examples/capstan.iscene` (in
+summary.md and the npz metas) where the shipped run names
+`capstan.iscene`.
 
 - `./involve view examples/faults.isim` (its run ships beside it):
   a scene made to set off every monitor, so the View's Events section
@@ -200,20 +286,11 @@ plots one quantity over the run. Press Ctrl-C in the terminal to stop the server
 - `./involve check examples/stop.iscene`: judges a scene without running
   it - the start checks, then the design check's table. Its one WARN
   (body B's density) is meant: the example carries it to show the table.
-- `./involve help` lists the commands; `./involve help run` (or `./involve
-  run --help`) says what every flag does, its default and why.
-- `./involve limits` (or `--json`) prints every bound a scene is held to
-  and the binary's other constants, before you write a scene
-  ([`docs/limits.md`](docs/limits.md) says what each is).
 - `./involve unpack examples/hang.iscene -o hang/` gives the scene as a
   `scene.json` (and `involve.json`, the container's own small manifest,
-  which `involve pack` writes again: leave it or delete it): the start of
-  a scene of your own. `hang` has no meshes; unpack `stop.iscene` to see
-  two small STL files under `meshes/`.
-  [`docs/scene-format.md`](docs/scene-format.md) (in this repository,
-  beside this README) is the format, field by field;
-  [`docs/outputs.md`](docs/outputs.md) says what the four output files
-  hold.
+  which `involve pack` writes again: leave it or delete it). `hang` has
+  no meshes; unpack `stop.iscene` to see two small STL files under
+  `meshes/`.
 
 ## What a run does
 
@@ -228,7 +305,8 @@ for a loose scene into one `.isim` in the scene file's folder, named as
 `involve pack` names the scene (the file's name without `.json`, or its
 folder's for a `scene.json`: `wheel/scene.json` writes `wheel/wheel.isim`);
 or into `--out DIR` (or `--out y.isim`), which an `.isim` given as the scene
-needs:
+needs (into `DIR` the four files loose and `DIR/NAME.isim` beside them,
+the same run in one file, unless `--no-pack`):
 
 - `trajectory.npz` - every body's pose and every cord's points and
   tensions at each output frame (NumPy's npz, format version 1);
@@ -301,9 +379,10 @@ plain zip archives - any unzip tool opens them - with a small
 
 ```
 ./involve pack scene.json -o arm.iscene     # a scene file, or a folder holding one, and its meshes
-./involve run arm.iscene                    # -> arm.isim beside it (or --out x.isim, or --out DIR for loose files)
+./involve run arm.iscene                    # -> arm.isim beside it (or --out x.isim, or --out DIR: loose files and DIR/arm.isim)
 ./involve run wheel/scene.json              # -> wheel/wheel.isim: a loose scene's in its folder, named as pack names it
 ./involve view arm.isim                     # serves that one file and opens the browser on it
+./involve export arm.isim -o arm.csv        # a table of the run as CSV (q, each joint's coordinate, unless --table)
 ./involve unpack arm.isim -o arm/           # every member back out, the same bytes
 ```
 
