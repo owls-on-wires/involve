@@ -405,7 +405,9 @@ export function colourSpread(levels = SPREAD_LEVELS): string[] {
  *  kind (the server's palette), the cable's tension (the ramp), the
  *  route's grey (a cable drawn by the scene's colours that gives none), or
  *  the viewer's spring colour (a spring that gives none). */
-export type ColourSource = "scene" | "kind" | "tension" | "route" | "viewer" | "moment" | "normal" | "force";
+// rung AH.7: "session", a colour the user chose for the row in Components
+// for this tab (partchoices.ts), over every other
+export type ColourSource = "scene" | "kind" | "tension" | "route" | "viewer" | "moment" | "normal" | "force" | "session";
 
 /** The colour an element is drawn in and where it came from: `colour`
  *  "#rrggbb", null only for `tension` (a colour a frame, the ramp's). */
@@ -531,6 +533,10 @@ export function colourWords(u: ColourUse): string {
     // rung Z.7: a law's profile on the tension ramp at its force
     case "force":
       return "coloured by its force";
+    // rung AH.7: the row's own choice in Components, for this tab only;
+    // the scene is not changed
+    case "session":
+      return `colour ${u.colour}, chosen for this session (the scene is not changed)`;
   }
 }
 
