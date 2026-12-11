@@ -17,6 +17,8 @@
 // else - a hand-edited value, another version's shape, more than
 // MEMORY_MAX_CHARS - is no memory at all, never an error.
 
+import { readColourChoices, type ColourChoices } from "./partchoices";
+
 export type V3 = [number, number, number];
 
 export interface ViewMemory {
@@ -74,6 +76,13 @@ export interface ViewMemory {
    *  a body absent reads as 1, and a memory written before 1.8.0, or one
    *  with nothing faded, is read and written as it was. */
   opacity?: Record<string, number>;
+  /** The colours chosen for the session in Components, by section and
+   *  name (rung AH.7, 1.23.0, the owner's ruling Q3 (a): a row's colour for
+   *  the session only, so kept in the tab's storage with the hidden boxes,
+   *  never in the settings, the scene or a request; partchoices.ts).
+   *  Optional, written only where one is chosen: a memory with none, or one
+   *  an older app wrote, is read and written as it was. */
+  colours?: ColourChoices;
 }
 
 /** The session storage key. */
@@ -154,6 +163,10 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   // rung L.3: absent, every body at 1; present and not opacities by name,
   // no memory at all
   const op = m.opacity === undefined ? undefined : opacities(m.opacity);
+  // rung AH.7: absent, none chosen; present and not colours by section and
+  // name (partchoices.ts readColourChoices), no memory at all
+  const cc = m.colours === undefined ? undefined : readColourChoices(m.colours);
+  if (cc === null) return null;
   if (hb === null || hc === null || hs === null || hk === null || hp === null || hj === null || ht === null || hl === null || hf === null || hst === null || op === null || typeof m.orthographic !== "boolean") return null;
   let camera: ViewMemory["camera"] = null;
   if (m.camera !== null) {
@@ -176,6 +189,7 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   if (hf !== undefined) out.hiddenForces = hf;
   if (hst !== undefined) out.hiddenStops = hst;
   if (op !== undefined) out.opacity = op;
+  if (cc !== undefined && Object.keys(cc).length) out.colours = cc;
   return out;
 }
 

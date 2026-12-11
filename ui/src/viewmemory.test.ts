@@ -98,6 +98,22 @@ describe("the stops hidden, kept across a reload (rung AH.1)", () => {
   });
 });
 
+// Rung AH.7 (1.23.0, ruling Q3 (a)): the colours chosen in Components for
+// the session, kept in the tab's memory with the hidden boxes, the field
+// written only where one is chosen, so a memory written before reads as
+// it did.
+describe("the session's colours, kept across a reload (rung AH.7)", () => {
+  it("reads back the colours it wrote; a memory with none is the bytes it was; anything else no memory", () => {
+    const k: ViewMemory = { ...m, colours: { bodies: { Frame: "#123456" }, stops: { "A.fa|B.fb": "#abcdef" } } };
+    expect(readMemory(writeMemory(k), run)).toEqual(k);
+    expect(writeMemory(m)).not.toContain("colours");
+    expect(readMemory(writeMemory(m), run)!.colours).toBeUndefined();
+    // an empty choice is no field
+    expect(readMemory(JSON.stringify({ ...m, colours: {} }), run)!.colours).toBeUndefined();
+    for (const bad of [[1], "x", null, { bodies: { Frame: "blue" } }, { wheels: { a: "#000000" } }]) expect(readMemory(JSON.stringify({ ...m, colours: bad }), run)).toBeNull();
+  });
+});
+
 // Rung AD.7 (1.20.0): the force laws kept hidden as the springs are, their
 // peer, the field written only where one is hidden, so a memory written
 // before 1.20.0 reads as it did.
