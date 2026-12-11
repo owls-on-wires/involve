@@ -226,6 +226,17 @@ fn run_all(dir: &Path, lines: &[Line]) -> Result<(), String> {
                 return Err(format!("{:?}: no scene or run named", l.text));
             };
             let p = Path::new(input);
+            // A `..` component would leave docs/examples/ behind a prefix
+            // that names it, or reach out of the scratch copy to a file
+            // of the checkout no earlier line wrote (AG.6's verifier's
+            // note 3): refused by name.
+            if p.components().any(|c| c == std::path::Component::ParentDir) {
+                return Err(format!(
+                    "{:?}: {input} has a `..` component (a page names a scene under {SCENES} \
+                     or a file an earlier line wrote, by a plain path)",
+                    l.text
+                ));
+            }
             let written = !p.starts_with("docs") && !p.is_absolute();
             if !(input.starts_with(SCENES) || written) {
                 return Err(format!(
@@ -453,6 +464,11 @@ fn the_checker_refuses_what_a_reader_could_not_run() {
             "status",
             "```\ninvolve unpack docs/examples/1-hang/scene.json -o x\n```",
             "exited Some(65), the page says 0",
+        ),
+        (
+            "dotdot",
+            "```\ninvolve check docs/examples/../scene-format.md\n```",
+            "has a `..` component",
         ),
         (
             "cd",
