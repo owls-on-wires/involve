@@ -386,9 +386,22 @@ for (const scheme of ["dark", "light"] as const) {
           vertical.push(...(await verticalText(p)).map((x) => `${id}: ${x}`));
           await p.shot(`noshift_${w}_${scheme}_${mouse}_${id}`);
           for (const head of await sectionHeads(p)) {
+            // the pointer put back on the head it clicked before each picture
+            // (rung AH.1): a head below the column's fold is scrolled into
+            // view by the click, and folding it clamps the column's scroll,
+            // moving the head from under the pointer (measured at 1000 x
+            // 700 on the faults run, its Stops the first last section with
+            // rows: the head at 717 px in a 700 px window, scrolled 65 px,
+            // clamped to 39 on folding, the head 26 px lower), so the
+            // unfold left the pointer on the first stop's row, whose hover
+            // marks the stop in the view (the peer's rule, as a spring's
+            // row marks its coil): the canvas and the camera held, the
+            // picture not, for a reason that is not the view moving
             await p.page.click(head);
+            await p.page.hover(head);
             same(`${label}: ${id} ${head} folded`, base, await still(p));
             await p.page.click(head);
+            await p.page.hover(head);
             same(`${label}: ${id} ${head} unfolded`, base, await still(p));
           }
         }

@@ -5429,6 +5429,9 @@ window.__involve = {
   springMarks: () => ({ marked: viewer.springMark, visible: [...viewer.springVisible], rows: [...document.querySelectorAll<HTMLElement>(kindRows("spring"))].map((r) => r.className) }),
   focus: (x: number, y: number, z: number, d: number) => viewer.focus(x, y, z, d),
   toClient: (x: number, y: number, z: number) => viewer.toClient(x, y, z),
+  // rung AH.1: a point of the world in body i's own frame at the frame shown
+  // (viewer.ts bodyLocal), so a test holds a stop's block to its body's pose
+  bodyLocal: (i: number, x: number, y: number, z: number) => viewer.bodyLocal(i, [x, y, z]),
   seek, play, pause, openRun, viewer,
   // the file tree as drawn (rows, the open one, the panel collapsed or
   // not), and its refresh as the button does it

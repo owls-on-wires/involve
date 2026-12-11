@@ -1442,6 +1442,49 @@ test("a reload keeps a stop hidden", async ({ browser }) => {
   await p.close();
 });
 
+// A stop's blocks placed by their bodies' poses each frame: at the magnet
+// latch's first frame, a third in (the door held) and its last (the door
+// pulled off), each face's drawn centre, taken back into its body's own
+// frame at that frame (viewer.ts bodyLocal), is the face's centre as the
+// server gives it (`/api/nodes?stops=1`: a rectangle's point + u (u0 + u1)
+// / 2 + v (v0 + v1) / 2), and the door's block moves with the door.
+test("a stop's blocks are placed by their bodies' poses each frame", async ({ browser }) => {
+  const p = await Page.make(browser);
+  const scene = JSON.parse(fs.readFileSync(MAGNET, "utf8"));
+  const n = Math.round(scene.scenario.duration * scene.scenario.output_rate);
+  type Face = { point: number[]; normal: number[]; u: number[]; u0: number; u1: number; v0: number; v1: number };
+  type Info = { body_a_index: number; face_a: Face; body_b_index: number; face_b: Face };
+  const centre = (f: Face): number[] => {
+    const v = [f.normal[1]! * f.u[2]! - f.normal[2]! * f.u[1]!, f.normal[2]! * f.u[0]! - f.normal[0]! * f.u[2]!, f.normal[0]! * f.u[1]! - f.normal[1]! * f.u[0]!];
+    return [0, 1, 2].map((i) => f.point[i]! + (f.u[i]! * (f.u0 + f.u1)) / 2 + (v[i]! * (f.v0 + f.v1)) / 2);
+  };
+  const doorAt: number[][] = [];
+  let worst = 0;
+  for (const frame of [0, Math.round(n / 3), n - 1]) {
+    await p.open(ids.magnet, frame);
+    const d = await p.ev<{ info: Info[]; stops: { centres: number[][] | null }[] }>("window.__involve.stops()");
+    const info = d.info[0]!;
+    const cs = d.stops[0]!.centres!;
+    expect(cs.length, "both faces drawn").toBe(2);
+    for (const [k, i, f] of [
+      [0, info.body_a_index, info.face_a],
+      [1, info.body_b_index, info.face_b],
+    ] as const) {
+      const local = await p.ev<number[]>(`window.__involve.bodyLocal(${i}, ${cs[k]!.join(", ")})`);
+      const want = centre(f);
+      const off = Math.hypot(local[0]! - want[0]!, local[1]! - want[1]!, local[2]! - want[2]!);
+      worst = Math.max(worst, off);
+      expect(off, `frame ${frame}, face ${k}: its centre in its body's frame`).toBeLessThan(1e-6);
+    }
+    doorAt.push(cs[1]!);
+  }
+  const moved = Math.hypot(doorAt[2]![0]! - doorAt[0]![0]!, doorAt[2]![1]! - doorAt[0]![1]!, doorAt[2]![2]! - doorAt[0]![2]!);
+  expect(moved, "the door's block moved with the door, pulled off its seat").toBeGreaterThan(1e-4);
+  console.log(`the magnet latch: each face's centre within ${worst.toExponential(2)} m of its body's frame's at frames 0, ${Math.round(n / 3)} and ${n - 1}; the door's block moved ${(moved * 1000).toFixed(3)} mm`);
+  expect(p.errors, p.errors.join("\n")).toEqual([]);
+  await p.close();
+});
+
 // ---- a joint's mark carried by its body's row (rung AC.9)
 
 for (const [w, h] of [
