@@ -214,6 +214,16 @@ const TWIST_ORDER = 1;
  *  bodies and before the marks, so the frame shown reads through it. */
 const GHOST_OPACITY = 0.3;
 const GHOST_ORDER = 5;
+/** A stop's blocks' edges (rung AH.6): drawn after the ghost and before
+ *  every other part's lines (the couplings', the joint springs', the force
+ *  laws', MARK_ORDER - 1), whatever order they were laid in.  The stops
+ *  are laid again every frame and a row's box lays them again, so with the
+ *  others' order three.js broke the tie by the materials' ids: on the
+ *  showing fixture's latch (AH.6's no-shift item 23, 1400 x 860) its stop
+ *  hidden and shown again drew its block over the hook's joint spring's
+ *  coil, 38 pixels, where it was drawn under it before (TWIST_ORDER's
+ *  fault, J.7). */
+const STOP_ORDER = MARK_ORDER - 2;
 // The section's range and centre (section.ts) are measured over the points
 // of what is drawn for each body; a mesh of more vertices than this is
 // sampled evenly down to it (the extent is then short of the true one by
@@ -3595,7 +3605,10 @@ export class Viewer {
       segs(at.lines, pos);
       for (let j = n0; j < pos.length; j += 3) col.push(...c);
     });
-    if (pos.length) this.stLines = this.couplingLine(pos, COUPLING_PX, col);
+    if (pos.length) {
+      this.stLines = this.couplingLine(pos, COUPLING_PX, col);
+      this.stLines.renderOrder = STOP_ORDER;
+    }
     const chosen = this.stChosen === null ? null : (this.stNow[this.stChosen] ?? null);
     if (chosen) {
       const mp: number[] = [];
