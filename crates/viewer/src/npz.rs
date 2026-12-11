@@ -262,6 +262,20 @@ impl Npz {
     ///
     /// No such member, or it is not an `.npy` this reader takes (the dtype or header named).
     pub fn array(&mut self, name: &str) -> Result<Array, NpzError> {
+        self.array_most(name, u64::MAX)
+    }
+
+    /// [`Npz::array`], reading at most `most` bytes of the member (its
+    /// `.npy` header and data): a member longer is refused by name, never
+    /// read whole.  `involve export` reads a run someone else made through
+    /// it (rung AG.4): a zip's directory states a member's size, and a
+    /// deflated member can inflate past what it states, so the bound is on
+    /// the bytes read, not on the directory's word.
+    ///
+    /// # Errors
+    ///
+    /// As [`Npz::array`], or the member is longer than `most` bytes.
+    pub fn array_most(&mut self, name: &str, most: u64) -> Result<Array, NpzError> {
         let key = if self.zip.index_for_name(&format!("{name}.npy")).is_some() {
             format!("{name}.npy")
         } else {
@@ -274,10 +288,17 @@ impl Npz {
         // the directory's size is the file's word, not a fact: reserve at
         // most RESERVE_MAX up front and let the read grow the buffer (a
         // forged size must not ask for an allocation that aborts)
-        let reserve = usize::try_from(m.size().min(RESERVE_MAX)).unwrap_or(0);
+        let reserve = usize::try_from(m.size().min(RESERVE_MAX).min(most)).unwrap_or(0);
         let mut buf = Vec::with_capacity(reserve);
-        m.read_to_end(&mut buf)
+        (&mut m)
+            .take(most.saturating_add(1))
+            .read_to_end(&mut buf)
             .map_err(|e| NpzError(format!("{name}: {e}")))?;
+        if buf.len() as u64 > most {
+            return Err(NpzError(format!(
+                "{name}: longer than {most} bytes, the most this read takes"
+            )));
+        }
         parse_npy_vec(buf).map_err(|e| NpzError(format!("{name}: {e}")))
     }
 
@@ -537,6 +558,36 @@ mod tests {
                  bytes, the member holds 16"
             ),
             "{e}"
+        );
+    }
+
+    /// Rung AG.4: a member read through `array_most` is refused by name
+    /// past its bound, whatever the zip's directory says, and read as
+    /// `array` reads it within it.
+    #[test]
+    fn a_member_past_its_bound_is_refused_by_name() {
+        use std::io::Write as _;
+        let data: Vec<u8> = [1.0f64, 2.0].iter().flat_map(|x| x.to_le_bytes()).collect();
+        let member = npy("<f8", false, "(2,)", &data);
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        writer
+            .start_file("a.npy", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(&member).unwrap();
+        let bytes = writer.finish().unwrap().into_inner();
+        let mut npz = Npz::from_bytes(Shared(Arc::new(bytes)), Path::new("t.npz")).unwrap();
+        let most = member.len() as u64;
+        assert_eq!(
+            npz.array_most("a", most).unwrap().to_f64().unwrap(),
+            vec![1.0, 2.0]
+        );
+        let e = npz.array_most("a", most - 1).unwrap_err().0;
+        assert_eq!(
+            e,
+            format!(
+                "a: longer than {} bytes, the most this read takes",
+                most - 1
+            )
         );
     }
 
