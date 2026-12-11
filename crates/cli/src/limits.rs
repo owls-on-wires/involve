@@ -197,7 +197,9 @@ const FORMATS: &[Constant] = &[
         // Rung AC.2 (1.19.0): a joint of more than one coordinate added a newer one again, so the
         // belt names its constant by its source and the joint takes "the newest of `scene_read`".
         // Rung AD.2 (1.20.0): a force law added a newer one again, so the joint names its constant
-        // by its source and the force law takes "the newest of `scene_read`"
+        // by its source and the force law takes "the newest of `scene_read`".
+        // Rung AH.3 (1.23.0): a display field added a newer one again, so the force law names
+        // its constant by its source and the display field takes "the newest of `scene_read`"
         "the version `Scene::to_json` (the scene crate's writer) writes a scene with `tendons` \
          and no spring as; a spring raises it to `crates/scene/src/normalize.rs: \
          SPRING_SCENE_VERSION`, a spring's size or a `color` to `crates/scene/src/normalize.rs: \
@@ -216,8 +218,10 @@ const FORMATS: &[Constant] = &[
          node's `teeth`) to `crates/scene/src/normalize.rs: BELT_SCENE_VERSION`, a joint of \
          more than one coordinate (a body of kind `ball`, `cylindrical` or `universal`, a \
          body's `point`, `axis_a` or `axis_b`, a drive's `on`, or a `free` body beside \
-         `tendons`) to `crates/scene/src/normalize.rs: BALL_SCENE_VERSION`, and a force law \
-         (`tendons.forces`) to the newest of `scene_read`. \
+         `tendons`) to `crates/scene/src/normalize.rs: BALL_SCENE_VERSION`, a force law \
+         (`tendons.forces`) to `crates/scene/src/normalize.rs: FORCE_SCENE_VERSION`, and a \
+         display field (how a part is drawn, read by no solver: a coupling's `face_width`, a \
+         stop's `depth` ...) to the newest of `scene_read`. \
          `involve pack` and `involve run` keep the version the file states",
         "crates/scene/src/normalize.rs: TENDON_SCENE_VERSION",
     ),
