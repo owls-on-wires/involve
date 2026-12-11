@@ -5,7 +5,8 @@
 // and without the display fields).
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
-import { DEFAULTS_FILE, defaults, recorded } from "./turningcases";
+import { DEFAULTS_FILE, PINS, PIN_POSITIONS, SIZES, defaults, layOf, recorded } from "./turningcases";
+import { pinSizeOf, slotLines } from "./pin";
 
 describe("the turning parts' defaults (rung AH.5)", () => {
   it.runIf(process.env.INVOLVE_WRITE_DEFAULTS === "1")("writes the record", () => {
@@ -18,6 +19,25 @@ describe("the turning parts' defaults (rung AH.5)", () => {
 
   it("are the same with every display field null, as an answer without them reads", () => {
     expect(JSON.parse(JSON.stringify(defaults(true)))).toEqual(recorded());
+  });
+
+  // AH.5's verifier's note 3 (minor, fixed at AH.6): the viewer draws a pin
+  // through pinSizeOf and a slot through slotLines, which the record's
+  // cases (pinSize, slotLine) do not call; with every display field null
+  // they make the record's pins, a slot's one line its only wall
+  it("are what the viewer's own calls, pinSizeOf and slotLines, make with every display field null", () => {
+    const rec = recorded() as Record<string, { size: unknown; pins: { name: string; slot: unknown }[] }>;
+    const lay = layOf(PIN_POSITIONS);
+    for (const size of SIZES) {
+      const want = rec[`pin@${size}`]!;
+      for (const [k, p0] of PINS.entries()) {
+        const p = { ...p0, display: { diameter: null } };
+        expect(JSON.parse(JSON.stringify(pinSizeOf(p, size))), `${p.name}@${size}`).toEqual(want.size);
+        const lines = slotLines(p, lay, size);
+        const slot = want.pins[k]!.slot;
+        expect(JSON.parse(JSON.stringify(lines)), `${p.name}@${size}`).toEqual(slot === null ? null : [slot]);
+      }
+    }
   });
 });
 
