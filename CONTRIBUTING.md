@@ -412,9 +412,7 @@ proportion to the force over its largest, `CONTACT_MARK_SCENE_FRACTION`
 and `CONTACT_MARK_LEAST` in `ui/src/contact.ts`), not by a diameter the
 width control could multiply. A contact is compared as a stop is: its
 normal force is read out, and compared against a pinned frame, in each
-of its two bodies' read-out after their stops. It skips the stop's
-drawing because a stop has none (the stop's missing drawing is a finding
-for a later batch, the same ruling's). Its friction is plotted as its
+of its two bodies' read-out after their stops. Its friction is plotted as its
 world vector's size and `contact_point` is not plotted, each with its
 reason in `CONTACT_NOT_PLOTTED` (`ui/src/plotted.ts`). The read-out's
 hint, `READOUT_HINT` in `ui/src/selection.ts` ("Click a body, cable,
@@ -426,6 +424,7 @@ is left for a change that moves it and that test together.
 | Kind | Its peer | Drawn and hovered | Components | Selected and marked | Plot and CSV | Its events | The tests that hold it |
 |---|---|---|---|---|---|---|---|
 | contact (1.15.0, `scenario.contacts[]`) | the runner for its drawing; the spring for its listing, plot and export | a mark at the run's `contact_point` each frame its normal force is above zero, its area in proportion to the force over its largest, coloured on the cords' ramp at that share and drawn over the bodies; its two patches outlined while it is hovered or chosen (`/api/nodes?contacts=1`'s guides, placed by their bodies' poses); named under the pointer with its pair, `mu`, state, normal force, friction and gap (`/api/turns?contacts=1`) | a Contacts section after Pins, a count and a row each with show and hide, kept by a reload | as a spring is, from its mark, its row or its events' Frame: a see-through disc about its mark, read out and compared as an element, and in each of its bodies' read-out after their stops, as a stop is | `contact_normal`, `contact_friction` (its size), `contact_gap`; `contact_point` not plotted (`CONTACT_NOT_PLOTTED`) | `contact_close` and `contact_open`, one a spell, and `contact_past`, each one's dot at its point | `ui/e2e/contact.spec.ts`, `ui/e2e/components.spec.ts`, `ui/e2e/export.spec.ts`, the no-shift test of `ui/e2e/shell.spec.ts` (item 14) |
+| stop (1.23.0's drawing; `scenario.stops[]`) | the contact | a block behind each of its two faces at the face's extent (a rectangle's spans, an annulus's `radius_out`, an unbounded face at `STOP_UNBOUNDED_SCENE_FRACTION` of the scene), its depth `STOP_DEPTH_SHARE` of the face's least span (`ui/src/stop.ts`), drawn as its edges over the bodies and placed by its body's pose every frame, so a closed stop shows its two blocks meeting; coloured on the cords' ramp by its force over its largest, the route's grey in a scene alone; named under the pointer with its two faces, state and `stop_force` (`/api/nodes?stops=1`'s faces, `/api/turns?joints=1`'s `joints.stops`) | a Stops section after Force laws, a count and a row each with show and hide, kept by a reload | as a contact is, from its blocks or its row: its blocks drawn again wider in the selection's colour, read out and compared as an element with its `stop_force`, and in each of its bodies' read-out as before | `stop` (its force, the joints series' `stop_force`), as before 1.23.0 | none of its own (`joint_past_stop` names its body, as before) | `ui/src/stop.test.ts`, `crates/viewer/tests/stops.rs`, `ui/e2e/components.spec.ts`, the no-shift test of `ui/e2e/shell.spec.ts` (item 20) |
 
 The law (1.16.0) has the contact as its peer, by goal-v1.16.0's map (Z.0),
 and the joint spring for its drawing. A law has no shape of its own: the
