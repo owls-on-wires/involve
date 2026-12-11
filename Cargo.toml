@@ -33,7 +33,14 @@ members = [
 exclude = ["fuzz", "vendor/tiny_http"]
 
 [workspace.package]
-# 1.21.1 (rung AF.8, a patch: a contact's event list closes above the
+# 1.22.0 (rung AG.7, the workflow: every run with --out DIR also leaves
+# DIR/NAME.isim, one file to open or send, unless --no-pack; `involve
+# export` writes a run's table as CSV without NumPy; `pack` runs the
+# design check and prints its report, refusing on a start-check event as
+# `run` does; the scene recorded in an .isim is the scene as run, its
+# command-line overrides applied, so a run's file reruns it; `check`
+# WARNs on a wrap drawn on the wrong side; the docs teach the one path,
+# pack, run, view, export; 1.21.1 was rung AF.8's, a patch: a contact's event list closes above the
 # solver's zero, newton_tol, not at any force > 0 (issue 0011); a given
 # coordinate's friction is booked in its drive, its friction row and the
 # energy's slide (issue 0008); a lossy mesh's catch books its slip's work,
@@ -143,7 +150,7 @@ exclude = ["fuzz", "vendor/tiny_http"]
 # masks that field as it masks summary.md's wall time, so a version bump
 # moves no golden (rung C.3 of goal-v1.4.0, which removed the hidden hook
 # that set the stamp back to the digests' 0.2.0).
-version = "1.21.1"
+version = "1.22.0"
 license = "Apache-2.0"
 # Edition 2024 (Rust 1.85+); the toolchain here is 1.93 (nixpkgs).
 edition = "2024"
