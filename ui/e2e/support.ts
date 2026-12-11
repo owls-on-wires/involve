@@ -46,8 +46,11 @@ export const ON_RUNNER = !!process.env.CI && process.env.CI !== "false" && proce
 
 /** A bound per host (rung AE.4): `dev` on the development machine,
  *  `runner` on CI's runner, where the spec derives `runner` as the runner's
- *  own measurement (issue 0005's run 48186832515) times
- *  {@link RUNNER_MARGIN}.  The bound in force and the host it was chosen
+ *  own measurement of the one quantity the bound holds times
+ *  {@link RUNNER_MARGIN}: one call, and one measured constant, per
+ *  measurement (rung AG.6a, issue 0013: one constant binding two
+ *  measurements of different cost failed on the runner).  The run each
+ *  measurement came from is named beside its constant in the spec.  The bound in force and the host it was chosen
  *  for are returned for the test's log line; there is no retry.  Refuses
  *  by name a pair that would erode silently: a runner bound at or under
  *  the runner's own measurement (it would fail there every time), or a

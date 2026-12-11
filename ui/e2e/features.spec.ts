@@ -52,22 +52,47 @@ const MK2 = "1/mk2_cycle/trajectory.npz";
 const R4 = "1/r4/trajectory.npz";
 const hasMk2 = fs.existsSync(path.join(SAMPLE_ROOT, "mk2_cycle", "tendon.npz"));
 const hasR4 = fs.existsSync(path.join(SAMPLE_ROOT, "r4", "trajectory.npz"));
-/** F-3's pick on r4, its median (ms), per host (rung AE.4, issue 0005).
- *  The pick runs at most once a drawn frame, so on the development machine
- *  its median stays under a frame at 60 Hz: 16 ms, today's bound, measured
- *  under it with room at AD.9's gate (9.10 ms), AC.11's (10.20 ms) and
- *  AE.0's (4.00 ms pickBody, 9.30 ms pickAt at the cord points), all on
- *  nixpkgs' chromium 143 with SwiftShader, so a regression there still
- *  fails.  CI's runner (4 vCPU, then the Ubuntu snap's chromium) measured
- *  16.4 ms in run 48186832515 (2026-12-08, issue 0005); the owner ruled
- *  that day that the bound may rise so the runner passes, and on 2026-12-08
- *  (Q3) that the runner's bound is its measurement times RUNNER_MARGIN
- *  (support.ts).  Which one holds is `process.env.CI`'s, printed in the
- *  test's log line; there is no retry. */
-const PICK_MS_DEV = 16;
-/** The runner's F-3 pick median, run 48186832515 (issue 0005). */
-const PICK_MS_RUNNER_MEASURED = 16.4;
-const PICK_MS_RUNNER = PICK_MS_RUNNER_MEASURED * RUNNER_MARGIN;
+/** F-3's pick on r4, its median (ms), per host and per measurement
+ *  (rungs AE.4 and AG.6a, issues 0005 and 0013).  The test makes two
+ *  measurements: `pickBody` at points spread over the view, and the whole
+ *  pick, `pickAt`, at r4's cord points (rung L.1).  The pick runs at most
+ *  once a drawn frame, so on the development machine either median stays
+ *  under a frame at 60 Hz: 16 ms, measured under it with room at AD.9's
+ *  gate (9.10 ms), AC.11's (10.20 ms) and AE.0's (4.00 ms pickBody,
+ *  9.30 ms pickAt at the cord points), all on nixpkgs' chromium 143 with
+ *  SwiftShader, so a regression there still fails.
+ *
+ *  History: AE.4 gave CI's runner one constant, 16.4 ms, for both
+ *  measurements.  That 16.4 ms was the `pickAt` median at r4's cord points
+ *  measured on the Ubuntu snap's chromium in run 48186832515 (2026-12-08,
+ *  issue 0005), and the same rung moved the e2e step onto Playwright's
+ *  chromium, where the pick is 1.5 times slower (24.6 / 16.4, the
+ *  two `pickAt` medians); and the one constant
+ *  bound two measurements whose costs differ by two (24.6 / 12.6 on
+ *  Playwright's chromium).  The first full-tier
+ *  run after 1.21.0 (run 48467728094) measured `pickAt` at 24.60 ms against
+ *  that 24.60 ms bound and failed (issue 0013).  So from AG.6a each
+ *  measurement has its own runner constant, measured in run 48467728094
+ *  on Playwright's chromium, and its own bound, that measurement times
+ *  RUNNER_MARGIN (support.ts, the owner's ruling of 2026-12-08, Q3),
+ *  through one `hostBound` call each.  Which bound holds is
+ *  `process.env.CI`'s, printed in the test's log lines; there is no
+ *  retry. */
+const PICK_BODY_MS_DEV = 16;
+/** The runner's F-3 `pickBody` median on r4 (ms): CI run 48467728094
+ *  (2026-12-10, issue 0013), on Playwright's chromium (the build
+ *  @playwright/test 1.63.0 installs: revision 1243, Chromium
+ *  153.0.8010.12), the median over the test's 40 points of the view. */
+const PICK_BODY_MS_RUNNER_MEASURED = 12.6;
+const PICK_BODY_MS_RUNNER = PICK_BODY_MS_RUNNER_MEASURED * RUNNER_MARGIN;
+const PICK_AT_MS_DEV = 16;
+/** The runner's F-3 `pickAt` median at r4's cord points (ms): CI run
+ *  48467728094 (2026-12-10, issue 0013), on Playwright's chromium (the
+ *  build @playwright/test 1.63.0 installs: revision 1243, Chromium
+ *  153.0.8010.12), the median over the cord points the test takes (rung
+ *  L.1's whole pick). */
+const PICK_AT_MS_RUNNER_MEASURED = 24.6;
+const PICK_AT_MS_RUNNER = PICK_AT_MS_RUNNER_MEASURED * RUNNER_MARGIN;
 /** float32's relative rounding: the frames' X and angle are float32. */
 const F32 = 2 ** -24;
 
@@ -925,8 +950,9 @@ test("F-3's pick on the largest run: its cost a pointer move, measured", async (
       }
       return out.sort((a, b) => a - b);
     })()`);
-    // rung AE.4: the bound is the host's (PICK_MS_DEV, PICK_MS_RUNNER)
-    const pick = hostBound("F-3's pick median", PICK_MS_DEV, PICK_MS_RUNNER, PICK_MS_RUNNER_MEASURED);
+    // rung AE.4: the bound is the host's; rung AG.6a: and the
+    // measurement's, pickBody's own (issue 0013)
+    const pick = hostBound("F-3's pickBody median", PICK_BODY_MS_DEV, PICK_BODY_MS_RUNNER, PICK_BODY_MS_RUNNER_MEASURED);
     console.log(`F-3: pickBody on r4 (${faces} faces drawn, frame ${s.frame}): median ${ms[20]!.toFixed(2)} ms, worst ${ms[39]!.toFixed(2)} ms over 40 points; bound ${pick.bound.toFixed(2)} ms (${pick.host})`);
     // the pick runs at most once a drawn frame (queued to the next
     // animation frame): it must leave a frame's time to draw
@@ -953,9 +979,11 @@ test("F-3's pick on the largest run: its cost a pointer move, measured", async (
       return { ms: out.sort((a, b) => a - b), points: use.length };
     })()`);
     const mid = cordMs.ms[Math.floor(cordMs.ms.length / 2)]!;
-    console.log(`F-3 (L.1): pickAt at r4's cord points: median ${mid.toFixed(2)} ms, worst ${cordMs.ms[cordMs.ms.length - 1]!.toFixed(2)} ms over ${cordMs.points} points; bound ${pick.bound.toFixed(2)} ms (${pick.host})`);
+    // rung AG.6a: pickAt's own bound, its own runner measurement (issue 0013)
+    const pickAt = hostBound("F-3's pickAt median at the cord points", PICK_AT_MS_DEV, PICK_AT_MS_RUNNER, PICK_AT_MS_RUNNER_MEASURED);
+    console.log(`F-3 (L.1): pickAt at r4's cord points: median ${mid.toFixed(2)} ms, worst ${cordMs.ms[cordMs.ms.length - 1]!.toFixed(2)} ms over ${cordMs.points} points; bound ${pickAt.bound.toFixed(2)} ms (${pickAt.host})`);
     expect(cordMs.points, "cord points of r4 in the view").toBeGreaterThanOrEqual(10);
-    expect(mid).toBeLessThan(pick.bound);
+    expect(mid).toBeLessThan(pickAt.bound);
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
