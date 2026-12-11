@@ -8,6 +8,7 @@ import {
   BAND_THICKNESS_SHARE,
   LENGTH_ERROR,
   bandAcross,
+  bandWords,
   cordSection,
   SEG_FILLET,
   SEG_SPAN,
@@ -868,6 +869,10 @@ describe("a cord's section: round, or a band at its width (rung AH.6)", () => {
   it("is a band its width wide and its diameter thick, or a share of its width thick without one", () => {
     expect(cordSection(0.003, 0.012)).toEqual({ radius: 0.0015, half: 0.006 });
     expect(cordSection(null, 0.012)).toEqual({ radius: (BAND_THICKNESS_SHARE * 0.012) / 2, half: 0.006 });
+  });
+  it("names the band where the scene gives a width, nothing without one", () => {
+    expect(bandWords(0.01, (m) => `${m * 1000} mm`)).toBe("drawn as a band 10 mm wide, the scene's");
+    for (const w of [undefined, null, 0, NaN]) expect(bandWords(w, String)).toBeNull();
   });
   it("lays a band's width along the normal of its path's plane, none for a straight cord", () => {
     // docs/examples/20-belt's belt round its three pulleys in the xy plane

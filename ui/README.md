@@ -893,7 +893,7 @@ magnet's holding force at its contact gap, or its table; a damper's
 coefficient; a bumper's stiffness, damping and free length), its two
 parts, and at the frame shown whether it pulls, lengthens or shortens,
 or is closed or open, its force and its length (a magnet's gap), and the
-size the scene gives ("drawn 12.00 mm across its line, the scene's").
+size the scene gives ("drawn 8.00 mm across its line, the scene's").
 Components lists the force laws after the laws, in a Force laws section,
 a count and a row each with its show / hide box, its name and kind, and
 in its title its law and parts; the pointer on a row marks its glyph,
@@ -933,7 +933,7 @@ only on the edge itself, so a tap on a part seen through or between the
 blocks chooses the part. The pointer on a block names the stop as the
 run does (its two faces as `A.fa|B.fb`), its two parts and faces, and at
 the frame shown whether it is closed or open and its force
-(`stop_force`), and the depth the scene gives ("face a's block 8.00 mm
+(`stop_force`), and the depth the scene gives ("face a's block 3.00 mm
 deep, the scene's"). Components lists the
 stops after the force laws, in a Stops section, a count and a row each
 with its show / hide box, its name and its two parts; the pointer on a
@@ -969,7 +969,12 @@ scene marks `teeth: true` (a timing belt's, on which the belt does not
 slip) is drawn with its teeth as solid ridges across its face
 (`TOOTH_GENERATORS` of them in `ui/src/glyphs.ts`, a sign that it is
 toothed, not its tooth count: the scene gives none), where a smooth
-pulley's lines are dashed. Everything
+pulley's lines are dashed. A cord the scene gives a `width` (since
+1.23.0, a belt's or any cord's) is drawn as a flat band that wide, its
+`diameter` thick (a quarter of its width where it gives none), its width
+across the plane its path lies in, along the pulleys' axes, so a flat
+belt reads as one; its hover, row and card say so ("drawn as a band
+10.00 mm wide, the scene's"). Everything
 else is the cable's. The pointer names each piece of it as a cable's:
 a pulley's arc by its pulley ("on wrap 0 (SmallSlip)"), a span by its two
 nodes, the closing span too ("span between wrap 1 (LargeSlip) and wrap 0
