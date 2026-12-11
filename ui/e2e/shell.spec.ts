@@ -195,6 +195,16 @@
 //    the free area the framing used, the camera and the canvas's pixels
 //    the same.  Before, the line's 27 px were fitted under or not by the
 //    race, and the example opened at one of two framings 13 px apart.
+// 23. The showing fixture (rung AH.6, 1.23.0; ground rule 11):
+//    fixtures/showing.json's fields on docs/examples' 17-latch (its stop's
+//    depth and colour, its contact's colour), 20-belt (its belt's width, a
+//    band) and 22-lid (its force laws' sizes and colours) at the three
+//    sizes, both themes, each from its home view at a frame of its run:
+//    each drawn from its fields, Components opened, each shown part's row
+//    pointed at, unticked (its drawing gone) and ticked, chosen from its
+//    row and let go, each hovered where it is drawn (its tooltip naming its
+//    fields or its colour), one of its quantities plotted and let go, and
+//    every panel closed: held as item 21 holds the turning parts.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -205,7 +215,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, SAMPLE_ROOT, TURNING, eventRowOverflow, parallelogramThrough, sampleId, samplesPresent, startServer, type Server, shoot, turningServed } from "./support";
+import { BINARY, OUT, REPO, SAMPLE_ROOT, TURNING, eventRowOverflow, parallelogramThrough, sampleId, samplesPresent, showingServed, startServer, type Server, shoot, turningServed } from "./support";
 
 const SHOTS = path.join(OUT, "shell");
 const EXAMPLES = path.join(REPO, "examples");
@@ -2847,3 +2857,118 @@ test("the home view is the same whether the run's events come before its framing
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Item 23 (rung AH.6, 1.23.0; ground rule 11, each new drawing added to
+// M.1's test): the showing fixture's stop, contact, band and force laws
+// held as item 21 holds the turning parts.
+type ShowPart = { list: string; k: number; key: string; plot: string; drawn: () => Promise<unknown>; hover: () => Promise<number[][]>; want: (r: any) => boolean; word: string };
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on the showing fixture's stop, contact, band and force laws while their rows hide, show and choose them, each hovered and plotted, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      for (const name of ["17-latch", "20-belt", "22-lid"] as const) {
+        const served = await showingServed(name);
+        const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+        try {
+          const sc = served.scene as any;
+          // the latch at its contact's largest force (the mark drawn), the
+          // others at a third of the run
+          let frame = Math.round((sc.scenario.duration * sc.scenario.output_rate) / 3);
+          if (name === "17-latch") {
+            const normal = served.tendon.num("contact_normal");
+            frame = 0;
+            for (let k = 0; k < normal.length; k++) if (normal[k]! > normal[frame]!) frame = k;
+          }
+          await p.page.goto(`${served.url}?run=${encodeURIComponent(served.run)}&frame=${frame}`);
+          await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+          await p.page.waitForTimeout(350);
+          expect((await p.state()).error).toBeNull();
+          for (const v of VIEWS) {
+            const lay = await p.ev<any>("window.__involve.layout()");
+            if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+          }
+          const label = `${w} x ${h} ${scheme} (${name})`;
+          const segs = (lines: number[][][]): number[][] => {
+            const out: number[][] = [];
+            for (const l of lines) for (let j = 1; j < l.length; j++) for (const t of [0.5, 0.25, 0.75]) out.push([0, 1, 2].map((i) => l[j - 1]![i]! + t * (l[j]![i]! - l[j - 1]![i]!)));
+            return out;
+          };
+          const parts: ShowPart[] = [];
+          if (name === "17-latch") {
+            const st = await p.ev<any>("window.__involve.stops()");
+            expect(st.stops[0].colour, "the stop's colour").toBe(sc.scenario.stops[0].color);
+            const ct = await p.ev<any>("window.__involve.contacts()");
+            expect(ct.contacts[0].colour, "the contact's colour").toBe(sc.scenario.contacts[0].color);
+            parts.push({ list: "#stopList", k: 0, key: "stop:0", plot: "stop:0", drawn: async () => (await p.ev<any>("window.__involve.stops()")).stops[0].lines, hover: async () => segs((await p.ev<any>("window.__involve.stops()")).stops[0].lines), want: (r) => r.stop === 0, word: "deep, the scene's" });
+            parts.push({ list: "#contactList", k: 0, key: "contact:0", plot: "contact_normal:0", drawn: async () => (await p.ev<any>("window.__involve.contacts()")).contacts[0].centre, hover: async () => [(await p.ev<any>("window.__involve.contacts()")).contacts[0].centre], want: (r) => r.contact === 0, word: `colour ${sc.scenario.contacts[0].color} from the scene` });
+          } else if (name === "20-belt") {
+            const c = (await p.ev<any[]>("window.__involve.cablesDrawn()"))[0];
+            expect(c.band?.half, "the band").toBe(sc.tendons.cables[0].width / 2);
+            parts.push({ list: "#cableList", k: 0, key: "cable:0", plot: "tension:0", drawn: async () => (await p.ev<any[]>("window.__involve.cablesDrawn()"))[0]?.rings || null, hover: async () => { const r = (await p.ev<any[]>("window.__involve.ropes()"))[0]; const out: number[][] = []; for (let k = 0; k < r.points.length / 3; k += 4) out.push([r.points[3 * k], r.points[3 * k + 1], r.points[3 * k + 2]]); return out; }, want: (r) => r.cable === 0, word: "drawn as a band" });
+          } else {
+            const f = await p.ev<any>("window.__involve.forces()");
+            expect(f.forces[0].colour, "the damper's colour").toBe(sc.tendons.forces[0].color);
+            parts.push({ list: "#forceList", k: 0, key: "force_law:0", plot: "force_law_force:0", drawn: async () => (await p.ev<any>("window.__involve.forces()")).forces[0].lines, hover: async () => segs((await p.ev<any>("window.__involve.forces()")).forces[0].lines), want: (r) => r.force === 0, word: "across its line, the scene's" });
+          }
+          const base = await still(p);
+          await p.ev(`window.__involve.togglePanel("bodies")`);
+          same(`${label}: Components opened`, base, await still(p));
+          for (const part of parts) {
+            const row = `${part.list} .component-item:nth-child(${part.k + 1})`;
+            await p.page.hover(row);
+            await p.page.waitForTimeout(100);
+            same(`${label}: ${part.key}'s row pointed at`, base, await still(p), false);
+            await p.page.click(`${row} input[type=checkbox]`);
+            expect(await part.drawn(), `${part.key} hidden`).toBeFalsy();
+            same(`${label}: ${part.key} hidden`, base, await still(p), false);
+            await p.page.click(`${row} input[type=checkbox]`);
+            expect(await part.drawn(), `${part.key} shown again`).toBeTruthy();
+            await p.page.click(`${row} .component-name`);
+            expect((await p.ev<any>("window.__involve.selection()")).key).toBe(part.key);
+            same(`${label}: ${part.key} chosen from its row`, base, await still(p), false);
+            await p.shot(`noshift_${w}_${scheme}_showing_${name}_${part.key.replace(":", "")}_chosen`);
+            await p.page.click(`${row} .component-name`);
+            expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+            await p.page.hover("#componentsTitle");
+            same(`${label}: ${part.key} let go`, base, await still(p));
+          }
+          await p.ev(`window.__involve.togglePanel("bodies")`);
+          same(`${label}: Components closed`, base, await still(p));
+          for (const part of parts) {
+            let at: { x: number; y: number } | null = null;
+            for (const q of await part.hover()) {
+              const c = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${q.join(", ")})`);
+              if (c.x < 0 || c.y < 0 || c.x > w || c.y > h) continue;
+              if (part.want(await p.ev<any>(`window.__involve.pickAt(${c.x}, ${c.y})`))) {
+                at = c;
+                break;
+              }
+            }
+            expect(at, `${label}: a point of ${part.key} the pointer finds`).not.toBeNull();
+            await p.page.mouse.move(at!.x, at!.y);
+            await p.page.waitForTimeout(150);
+            const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+            expect(tip.hidden, `${part.key}: its tooltip shown`).toBe(false);
+            expect(tip.text, part.key).toContain(part.word);
+            same(`${label}: ${part.key} hovered`, base, await still(p), false);
+            await p.shot(`noshift_${w}_${scheme}_showing_${name}_hover_${part.key.replace(":", "")}`);
+            await p.page.mouse.move(1, h - 1);
+            await p.page.selectOption("#plotQuantity", part.plot);
+            expect((await p.ev<any>("window.__involve.plot()")).key).toBe(part.plot);
+            same(`${label}: ${part.plot} plotted`, base, await still(p));
+            await p.page.selectOption("#plotQuantity", "");
+            same(`${label}: the plot let go`, base, await still(p));
+          }
+          same(`${label}: every panel closed`, base, await still(p), false);
+          expect(p.errors).toEqual([]);
+        } finally {
+          await p.close();
+          await served.stop();
+        }
+      }
+    });
+  }
+}
