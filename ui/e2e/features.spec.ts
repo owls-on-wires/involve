@@ -239,9 +239,10 @@ function column(tendon: Npz, arr: string, list: string, name: string): Float64Ar
  *  is drawn, searched outward: a part can be behind another at its com.
  *  Since rung AH.1 the pixel is also one a click there chooses the body
  *  (pickAt's chooses): a stop's block is drawn over the bodies and picked
- *  in front of them as a force law's glyph is, and the counterweight's
- *  buffer stop sits on the car's floor, under the car's drawn centre at
- *  360 px (the gate's run at c11e3c0e: the tap chose stop 0, not the car). */
+ *  in front of them where its edges are drawn (rung AH.6: over a body only
+ *  on the line), and the counterweight's buffer stop's edges cross the
+ *  car's drawn centre at 360 px (the gate's run at c11e3c0e: the tap chose
+ *  stop 0, not the car). */
 async function pixelOn(p: Page, i: number): Promise<{ x: number; y: number }> {
   const at = await p.ev<{ x: number; y: number } | null>(`(() => {
     const I = window.__involve;
@@ -885,24 +886,17 @@ test("the features at 360 px by touch: a tap selects, the read-out shows, the pl
     await p.open(CW, 300);
     const lay = await p.ev<any>("window.__involve.layout()");
     expect(lay.narrow).toBe(true);
-    // rung AH.1: the counterweight's three stops are drawn as blocks behind
-    // their faces, over the bodies and picked in front of them as a force
-    // law's glyph is; at 360 px the car is 24 x 23 px and their blocks'
-    // edges leave none of its pixels clear of a cord a tap there chooses
-    // the car (measured at AH.1: of its 496 pixels a tap chooses stop 0 at
-    // 295, stop 2 at 97, stop 1 at 78, the cable at 17, the car at 9, each
-    // of those 9 under a cord's hover).  The stops' own taps at 360 px are
-    // components.spec's; here they are hidden by their rows' boxes, as a
-    // user would (the column is closed at this width, so the boxes are
-    // clicked in the page), and the car is tapped as before
-    const stopBoxes = await p.ev<number>(`(() => {
-      const boxes = [...document.querySelectorAll("#stopList .component-item input[type=checkbox]")];
-      boxes.forEach((b) => { if (b.checked) b.click(); });
-      return boxes.filter((b) => !b.checked).length;
-    })()`);
-    expect(stopBoxes, "the counterweight's stops, each unticked").toBe((await p.ev<any>("window.__involve.stops()")).stops.length);
-    expect(stopBoxes).toBeGreaterThan(0);
-    expect((await p.ev<any>("window.__involve.stops()")).visible.every((v: boolean) => !v), "every stop hidden").toBe(true);
+    // rung AH.6 (the owner's ruling 3 on AH.1: a part is picked where it is
+    // drawn): the counterweight's three stops are shown, their blocks drawn
+    // as edges over the car, and a tap on the car chooses the car.  AH.1's
+    // attempt 2 hid them first: their edges' pick reach covered the 24 x 23
+    // px car (of its 496 pixels a tap chose a stop at 470, the car at 11);
+    // since AH.6 an edge over a body is the pointer's only where drawn
+    // (pick.ts wireHit), and the car keeps 94 of them (AH.6's carpick.mjs)
+    const shown = await p.ev<any>("window.__involve.stops()");
+    expect(shown.stops.length, "the counterweight's stops").toBeGreaterThan(0);
+    expect(shown.visible.every((v: boolean) => v), "every stop shown").toBe(true);
+    expect(shown.stops.every((s: any) => s.lines !== null), "every stop drawn").toBe(true);
     // a tap on the car: its name in the tooltip, chosen, the read-out on screen
     const car = await pixelOn(p, 1);
     await p.page.touchscreen.tap(car.x, car.y);

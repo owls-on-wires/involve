@@ -219,3 +219,87 @@ export function cordOrSpring(cord: LineReach | null, spring: LineReach | null): 
   if (onC !== onS) return onC ? "cord" : "spring";
   return spring.offPx < cord.offPx ? "spring" : "cord";
 }
+
+// ---- a part drawn as lines over a body (rung AH.6, 1.23.0) ----------------------
+//
+// The owner's ruling 3 on AH.1 (2026-12-10): a part is picked where it is
+// drawn.  A part drawn as lines (a stop's block edges) is picked by its
+// lines within the pick's reach and never by the area inside them; a part
+// drawn filled (a body's mesh or marker) by its area.  Until AH.6 a stop's
+// edges were picked from HOVER_PIXELS + COUPLING_PX / 2 either side, and a
+// block a few tens of pixels across has no point that far from all its
+// edges: at 360 px the counterweight's three stops outline its car, 24 x 23
+// px, and every one of the car's 496 pixels lay within 5 px of one of
+// their edges (AH.6's carpick.mjs), so a tap on the car chose a stop (292,
+// 103 and 75 pixels), the cable (15) or the car on 11 alone.
+//
+// The rule.  A block's area on screen is the convex hull of its edges'
+// points (a block is convex: a rectangle's or an annulus's outline moved
+// along its normal; a sector's hull is a little larger than the sector,
+// which only takes the full reach away from points near it).  Inside that
+// area, and wherever a body drawn filled is under the pointer, the edge is
+// the pointer's only where it is drawn, within the line's drawn half-width
+// and the half pixel a pointer on its edge pixel is on it
+// (ON_TUBE_SLACK_PX, the cords' rule); elsewhere (over the background,
+// outside every block) the pointer finds an edge from beside it, within
+// the reach, as before.  The body is the drum's precedent (rung M.2, above:
+// on its own surface off the turn as drawn, the pointer is on the drum):
+// the counterweight's car lies between its stops' blocks, outside each
+// one's hull, and with the hull alone a tap there still chose a stop (289,
+// 106 and 75 of its 496 pixels, AH.6's carpick.mjs).  So a block's edges
+// are found from beside them over empty space, and the body seen through
+// or between the blocks keeps the area between their edges.
+
+/** The convex hull of points on screen (px), counter-clockwise, without
+ *  repeated or collinear points (Andrew's monotone chain). */
+export function convexHull(points: readonly (readonly [number, number])[]): [number, number][] {
+  const p = points.filter((q) => Number.isFinite(q[0]) && Number.isFinite(q[1])).map((q): [number, number] => [q[0], q[1]]);
+  p.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const turn = (o: [number, number], a: [number, number], b: [number, number]): number => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: [number, number][] = [];
+  for (const q of p) {
+    while (lower.length >= 2 && turn(lower[lower.length - 2]!, lower[lower.length - 1]!, q) <= 0) lower.pop();
+    lower.push(q);
+  }
+  const upper: [number, number][] = [];
+  for (let i = p.length - 1; i >= 0; i--) {
+    const q = p[i]!;
+    while (upper.length >= 2 && turn(upper[upper.length - 2]!, upper[upper.length - 1]!, q) <= 0) upper.pop();
+    upper.push(q);
+  }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+}
+
+/** Whether a point lies strictly inside a convex hull (`convexHull`'s
+ *  order); a hull of fewer than three points has no inside. */
+export function insideHull(hull: readonly (readonly [number, number])[], q: readonly [number, number]): boolean {
+  if (hull.length < 3) return false;
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i]!;
+    const b = hull[(i + 1) % hull.length]!;
+    if ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) <= 0) return false;
+  }
+  return true;
+}
+
+/** The pointer's distance (px) from a wireframe's nearest edge on screen
+ *  where the wireframe takes it, or null: an edge within `reachPx` from
+ *  outside the wireframe's area (the hull of its edges' ends), within
+ *  `drawnPx` + ON_TUBE_SLACK_PX inside it or where `onBody` (a body drawn
+ *  filled under the pointer; the module's rule above).  `edges` are its
+ *  segments on screen, each [a, b]. */
+export function wireHit(edges: readonly (readonly [readonly [number, number], readonly [number, number]])[], q: readonly [number, number], reachPx: number, drawnPx: number, onBody = false): number | null {
+  if (!edges.length) return null;
+  let best = Infinity;
+  for (const [a, b] of edges) {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const l2 = dx * dx + dy * dy;
+    const t = l2 > 0 ? Math.min(1, Math.max(0, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)) : 0;
+    const d = Math.hypot(q[0] - (a[0] + t * dx), q[1] - (a[1] + t * dy));
+    if (d < best) best = d;
+  }
+  const inside = onBody || insideHull(convexHull(edges.flatMap(([a, b]) => [a, b])), q);
+  return best <= (inside ? drawnPx + ON_TUBE_SLACK_PX : reachPx) ? best : null;
+}

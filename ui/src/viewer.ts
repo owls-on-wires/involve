@@ -51,7 +51,7 @@ import { boxEdges, markedPoint, markedSegments, type EventMark } from "./eventma
 import type { MarkParts } from "./eventframe";
 import { gridPlan } from "./grid";
 import { mouseButtons, type CameraAction, type CameraMove, type MouseScheme } from "./keys";
-import { chooseSegment, pickWinner } from "./pick";
+import { chooseSegment, pickWinner, wireHit } from "./pick";
 import { coil, coilSize, endAt, helixRadius, nearestOnSegment, springEnds, type CoilSize } from "./spring";
 import { springLooks } from "./api";
 import { jointMarkShown, runnerShown, springMarkColour } from "./components";
@@ -140,8 +140,9 @@ const FAR = 10000;
 // Since rung F.7 a cord's tube no longer depends on it (camera.ts,
 // cordRadius: the true radius at any distance).
 const PIXEL_RELAY = 0.15;
-// Hovering a cable: the nearest segment within this many pixels.
-const HOVER_PIXELS = 8;
+/** Hovering a cable: the nearest segment within this many pixels (exported
+ *  since rung AH.6 for pick.test's wireframe cases). */
+export const HOVER_PIXELS = 8;
 // A body marked (rung N.6, F-3): its material's emissive colour while the
 // pointer is on it or on its row in the list, and while it is the body
 // chosen for the read-out (theme.ts, MARK_EMISSIVE).  Emissive is a
@@ -554,7 +555,7 @@ export class Viewer {
   // the frame shown, each one's blocks in the world, their faces' centres,
   // its colour and force (null: hidden or not placed)
   private stInfo: StopInfo[] = [];
-  private stNow: ({ lines: V3[][]; centres: V3[]; colour: string; force: number | null } | null)[] = [];
+  private stNow: ({ lines: V3[][]; blocks: V3[][][]; centres: V3[]; colour: string; force: number | null } | null)[] = [];
   private stVisible: boolean[] = [];
   private stMarked: number | null = null;
   private stChosen: number | null = null;
@@ -2897,6 +2898,66 @@ export class Viewer {
     return cands[chooseSegment(cands).index]!;
   }
 
+  /** The wireframe nearest the pointer of `wires` (each element's blocks,
+   *  each block its segments in the world; null: not drawn), by pick.ts
+   *  wireHit's rule a block at a time (the reach HOVER_PIXELS + COUPLING_PX
+   *  / 2 from outside a block's area over the background, COUPLING_PX / 2
+   *  inside it or over a body), the one
+   *  in front of those (pick.ts chooseSegment), as pickLines (rung AH.6). */
+  private pickWires(wires: ([V3, V3][][] | null)[], clientX: number, clientY: number): { k: number; offPx: number; radiusPx: number; depth: number } | null {
+    if (!wires.some((w) => w !== null)) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const cam = this.drawCamera;
+    cam.updateMatrixWorld();
+    this.world.updateMatrixWorld(true);
+    const m = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(this.world.matrixWorld);
+    const dv = new THREE.Matrix4().multiplyMatrices(cam.matrixWorldInverse, this.world.matrixWorld).elements;
+    const screen = (p: V3): [number, number] | null => {
+      const v = new THREE.Vector4(p[0], p[1], p[2], 1).applyMatrix4(m);
+      if (v.w <= 0) return null;
+      return [((v.x / v.w + 1) / 2) * rect.width, ((1 - v.y / v.w) / 2) * rect.height];
+    };
+    const depthOf = (p: V3): number => -(dv[2]! * p[0] + dv[6]! * p[1] + dv[10]! * p[2] + dv[14]!);
+    const P: [number, number] = [clientX - rect.left, clientY - rect.top];
+    // a body drawn filled under the pointer keeps the area between the
+    // edges (pick.ts, the drum's precedent)
+    const onBody = this.pickBodyHit(clientX, clientY) !== null;
+    const cands: { k: number; offPx: number; radiusPx: number; depth: number }[] = [];
+    wires.forEach((blocks, k) => {
+      if (!blocks) return;
+      let best: { offPx: number; depth: number } | null = null;
+      for (const segs of blocks) {
+        const on: [[number, number], [number, number]][] = [];
+        const world: [V3, V3][] = [];
+        for (const [a, b] of segs) {
+          const A = screen(a);
+          const B = screen(b);
+          if (!A || !B) continue;
+          on.push([A, B]);
+          world.push([a, b]);
+        }
+        const d = wireHit(on, P, COUPLING_PX / 2 + HOVER_PIXELS, COUPLING_PX / 2, onBody);
+        if (d === null || (best && d >= best.offPx)) continue;
+        // the depth of the nearest edge's nearest point
+        let near = 0;
+        let nd = Infinity;
+        on.forEach(([A, B], j) => {
+          const e = nearestOnSegment(A, B, P);
+          if (e.d < nd) {
+            nd = e.d;
+            near = j;
+          }
+        });
+        const [a, b] = world[near]!;
+        const t = nearestOnSegment(on[near]![0], on[near]![1], P).t;
+        best = { offPx: d, depth: depthOf([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]) };
+      }
+      if (best) cands.push({ k, offPx: best.offPx, radiusPx: COUPLING_PX / 2, depth: best.depth });
+    });
+    if (!cands.length) return null;
+    return cands[chooseSegment(cands).index]!;
+  }
+
   /** For the tests (rung X.7): each screw as drawn at the frame shown: its
    *  name and body, its helix's first and last points, its spoke (the
    *  world, m; null: not drawn), its point count, radius and turns, its
@@ -3502,8 +3563,10 @@ export class Viewer {
       const d = stopDrawn(info, this.size, pose);
       if (!d.a && !d.b) return null;
       const lines = [...(d.a?.lines ?? []), ...(d.b?.lines ?? [])];
+      // each face's block apart (rung AH.6): the pick's area is a block's
+      const blocks = [d.a?.lines, d.b?.lines].filter((l): l is V3[][] => l !== undefined);
       const centres = [d.a?.centre, d.b?.centre].filter((c): c is V3 => c !== undefined);
-      return { lines, centres, ...this.stopColour(k, f) };
+      return { lines, blocks, centres, ...this.stopColour(k, f) };
     });
     const pos: number[] = [];
     const col: number[] = [];
@@ -3567,16 +3630,23 @@ export class Viewer {
     this.layStops(this.current);
   }
 
-  /** The stop whose blocks' edges are nearest the pointer (pickLines' rule),
-   *  picked in front of everything as drawn; its two bodies its ends. */
+  /** The stop whose blocks' edges are nearest the pointer, picked in front
+   *  of everything as drawn; its two bodies its ends.  Since rung AH.6 (the
+   *  owner's ruling 3 on AH.1, a part is picked where it is drawn) a block
+   *  is a wireframe: its edges are found within the pick's reach from
+   *  outside its area over the background and only where drawn inside it
+   *  or over a body (pick.ts wireHit), so the body seen through or between
+   *  the blocks keeps the area between their edges. */
   pickStop(clientX: number, clientY: number): { stop: number; depth: number; front: number; radius: number; offPx: number; radiusPx: number; ends: number[] } | null {
-    const lines = this.stNow.map((at) => {
+    const blocks = this.stNow.map((at) => {
       if (!at) return null;
-      const out: [V3, V3][] = [];
-      for (const line of at.lines) for (let j = 1; j < line.length; j++) out.push([line[j - 1]!, line[j]!]);
-      return out;
+      return at.blocks.map((b) => {
+        const out: [V3, V3][] = [];
+        for (const line of b) for (let j = 1; j < line.length; j++) out.push([line[j - 1]!, line[j]!]);
+        return out;
+      });
     });
-    const hit = this.pickLines(lines, clientX, clientY);
+    const hit = this.pickWires(blocks, clientX, clientY);
     if (!hit) return null;
     const info = this.stInfo[hit.k]!;
     const ends = [info.body_a_index, info.body_b_index].filter((i): i is number => i !== null);

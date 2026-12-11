@@ -12,8 +12,8 @@
 // the rules it keeps.  The depths are display units along the view, as
 // viewer.ts measures them.
 import { describe, expect, it } from "vitest";
-import { clickChooses, cordOrSpring, pickWinner, type CordDepth, type LineChoice } from "./pick";
-import { COUPLING_PICK_DEPTH } from "./viewer";
+import { ON_TUBE_SLACK_PX, clickChooses, convexHull, cordOrSpring, insideHull, pickWinner, wireHit, type CordDepth, type LineChoice } from "./pick";
+import { COUPLING_PICK_DEPTH, COUPLING_PX, HOVER_PIXELS } from "./viewer";
 
 /** A cord's nearest point at `depth`, drawn `radius` thick, its segment
  *  ending on the bodies `ends`. */
@@ -130,5 +130,69 @@ describe("a coupling under the pointer (rung U.7)", () => {
   });
   it("against a body: drawn over it, the coupling, wherever the body's surface is", () => {
     for (const d of [-1e9, 0, 5, 1e9]) expect(clickChooses(pickWinner(line(0.5), hit(3, d)), null, hit(3, d), COUPLING)).toEqual({ kind: "coupling", index: 1 });
+  });
+});
+
+// Rung AH.6 (the owner's ruling 3 on AH.1): a part drawn as lines is picked
+// by its lines and never by the area inside them.  A wireframe block on
+// screen: its front a 40 x 30 px rectangle, its back the same moved (6, -5)
+// px, joined at the corners, as stop.ts blockLines draws one.
+describe("a wireframe block is picked on its edges, not inside them (rung AH.6)", () => {
+  type P = [number, number];
+  const rect = (x: number, y: number): P[] => [
+    [x, y],
+    [x + 40, y],
+    [x + 40, y + 30],
+    [x, y + 30],
+    [x, y],
+  ];
+  const front = rect(100, 100);
+  const back = rect(106, 95);
+  const edges: [P, P][] = [];
+  for (const l of [front, back]) for (let j = 1; j < l.length; j++) edges.push([l[j - 1]!, l[j]!]);
+  for (let j = 0; j < 4; j++) edges.push([front[j]!, back[j]!]);
+  // viewer.ts's numbers: the reach HOVER_PIXELS + COUPLING_PX / 2, the
+  // drawn half-width COUPLING_PX / 2
+  const DRAWN = COUPLING_PX / 2;
+  const REACH = HOVER_PIXELS + DRAWN;
+
+  it("an interior point of the block is not a hit, however near an edge within the reach", () => {
+    // 3 px inside the front's left edge, and the block's middle
+    for (const q of [
+      [103, 115],
+      [123, 112],
+    ] as P[]) {
+      expect(insideHull(convexHull(edges.flat()), q)).toBe(true);
+      expect(wireHit(edges, q, REACH, DRAWN), JSON.stringify(q)).toBeNull();
+    }
+  });
+
+  it("a point on an edge is a hit, inside the area or on its border", () => {
+    // on the front's top edge (inside the hull: the back is above it), on
+    // the back's left edge (the hull's border), on a join
+    expect(wireHit(edges, [120, 100], REACH, DRAWN)).toBe(0);
+    expect(wireHit(edges, [106, 110], REACH, DRAWN)).toBe(0);
+    expect(wireHit(edges, [143, 97.5], REACH, DRAWN)).toBeCloseTo(0, 12);
+    // within the drawn half-width and the edge pixel's half inside: a hit
+    expect(wireHit(edges, [120, 100 + DRAWN + ON_TUBE_SLACK_PX], REACH, DRAWN)).toBe(DRAWN + ON_TUBE_SLACK_PX);
+  });
+
+  it("from outside the block an edge is found within the pick's reach, as before", () => {
+    expect(wireHit(edges, [100 - REACH, 115], REACH, DRAWN)).toBe(REACH);
+    expect(wireHit(edges, [100 - REACH - 0.01, 115], REACH, DRAWN)).toBeNull();
+  });
+
+  it("over a body drawn filled, outside the block, an edge is the pointer's only where drawn", () => {
+    // 3 px left of the front's left edge: the background's within the
+    // reach, a body's (the car between its stops' blocks) only on the line
+    expect(wireHit(edges, [97, 115], REACH, DRAWN)).toBe(3);
+    expect(wireHit(edges, [97, 115], REACH, DRAWN, true)).toBeNull();
+    expect(wireHit(edges, [100 - DRAWN, 115], REACH, DRAWN, true)).toBe(DRAWN);
+  });
+
+  it("a hull of fewer than three points has no inside, so a lone segment keeps its reach", () => {
+    const seg: [P, P][] = [[[0, 0], [10, 0]]];
+    expect(convexHull(seg.flat())).toHaveLength(2);
+    expect(wireHit(seg, [5, 4], REACH, DRAWN)).toBe(4);
   });
 });
