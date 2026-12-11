@@ -51,29 +51,56 @@ where it is at the start, and its `q` counts from there.
 
 ## Checking and running a step
 
-From the folder that holds `docs/` (any folder works; the paths are
-then yours):
+A scene's assets are one folder: the scene file and the meshes it names
+(each step below is one, `docs/examples/<n>-<name>/`). From the folder
+that holds `docs/` (any folder works; the paths are then yours), pack it,
+run it, look at it and read a number out of it:
+
+```
+involve pack docs/examples/1-hang -o hang.iscene
+involve run hang.iscene
+involve view hang.isim
+involve export hang.isim --table tension -o hang.csv
+```
+
+`involve pack` reads the scene and every mesh it names, makes the start
+checks and the design check and prints their report on stderr (the lines
+`involve check` prints), then writes `hang.iscene`, one file holding the
+scene and its meshes: the file to keep, send or report a fault with. A
+start-check event refuses the pack (exit status 2, no file); the design
+check's findings refuse it only when the check is enforced (`--design`,
+or the scene's `design_check: true`, step 7). `involve run hang.iscene`
+writes `hang.isim` beside it: the scene as it ran and the four files
+`outputs.md` describes, `trajectory.npz`, `tendon.npz`, `events.csv`,
+`summary.md`. `involve view` opens the run in the browser.
+`involve export` writes one table of the run as CSV (here each cord
+segment's tension, a row a frame), which a spreadsheet opens.
+
+While you write a scene, the loose folder is its authoring form: check
+it and run it as it is, and unpack a packed file back into one.
 
 ```
 involve check docs/examples/1-hang/scene.json
 involve run docs/examples/1-hang/scene.json --out hang-run
-involve view hang-run
+involve unpack hang.isim -o hang
 ```
 
 `involve check` makes the start checks and prints the design check's
 findings; it changes nothing. `involve run --out DIR` writes the four
-files `outputs.md` describes into a new folder: `trajectory.npz`,
-`tendon.npz`, `events.csv`, `summary.md`. `involve view` opens a run (or
-a scene) in the browser. `involve pack docs/examples/1-hang/scene.json
--o hang.iscene` makes one file of a scene and its meshes, and `involve
-run hang.iscene` then writes `hang.isim` beside it. Without `--out`, a
-loose scene runs into one `.isim` in its folder, named as `involve pack`
-names it (`docs/examples/1-hang/scene.json` into
+files loose into a new folder, and beside them `DIR/1-hang.isim` holding
+the scene as run and the same four files (`--no-pack`: the four files
+alone). Without `--out`, a loose scene runs into one `.isim` in its
+folder, named as `involve pack` names it
+(`docs/examples/1-hang/scene.json` into
 `docs/examples/1-hang/1-hang.isim`), and a second run is refused until
-that file is moved or `--force` is given.
+that file is moved or `--force` is given. `involve unpack` writes every
+member of an `.iscene` or `.isim` into a new folder, byte for byte: the
+`scene.json` to edit, its meshes and, from an `.isim`, the run's files.
 
 Each step states its numbers as quantities of the run's outputs, in a
-short notation that the examples' `claims.json` files use too:
+short notation that the examples' `claims.json` files use too, and that
+`involve export` reads (`--table tension --columns cord:0` is the column
+`tension[cord:0]`; `--frames 50` the frame 50):
 
 - `tension[cord:0]@last` is `tendon.npz`'s array `tension`, its column
   named `cord:0` (the names are in `tendon.npz`'s `meta`: `segments` for
@@ -86,8 +113,10 @@ short notation that the examples' `claims.json` files use too:
   the y of a cord's first point as drawn (`x[cord:K.y]` is its point K).
 - `max(q[Weight])` is the largest value over every frame.
 
-Any program that reads NumPy's `.npz` files reads them; `outputs.md`
-gives every array's shape and unit.
+`involve export` writes any of these tables as CSV, no other program
+needed (`cli.md`, `involve export`); any program that reads NumPy's
+`.npz` files reads them too. `outputs.md` gives every array's shape and
+unit.
 
 ## Step 1: a weight on a cord
 

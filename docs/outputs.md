@@ -1,10 +1,11 @@
 # What a run writes
 
 `involve run` writes four files: `trajectory.npz`, `tendon.npz`,
-`events.csv` and `summary.md` - loose into a folder (`--out DIR`), or
-packed with the scene into one `.isim` (the default: beside an `.iscene`,
-and in a loose scene's folder, named as `involve pack` names the scene; or
-`--out x.isim`). A scene the start checks refuse writes only `events.csv`
+`events.csv` and `summary.md` - packed with the scene as it ran into one
+`.isim` (the default: beside an `.iscene`, and in a loose scene's folder,
+named as `involve pack` names the scene; or `--out x.isim`), or loose
+into a folder (`--out DIR`) with that `.isim` beside them, `DIR/NAME.isim`
+(`--no-pack`: the four files alone). A scene the start checks refuse writes only `events.csv`
 and `summary.md`, naming what refused it. This page says what each file
 holds; `docs/scene-format.md` is the scene.
 
@@ -22,7 +23,9 @@ complete.
 ## trajectory.npz
 
 Every body and every cord at each output frame: what the viewer draws. A
-NumPy `.npz` (a zip of `.npy` arrays, format version 1); `numpy.load`
+NumPy `.npz` (a zip of `.npy` arrays, format version 1): `involve
+export` writes any of its arrays of a row per frame as CSV
+(`docs/cli.md`), `numpy.load`
 reads it, and any zip tool lists it. F is the number of frames
 (`scenario.duration x scenario.output_rate + 1`), nb the number of bodies
 (every body of the scene, in its order), n the number of cord points (all
