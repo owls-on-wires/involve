@@ -64,10 +64,443 @@ version name (v1.3, say) is not always its release (1.2.1):
 | AD | force laws | 1.20.0 | the 1.20.0 section |
 | AE | a strike held, a plot whole, the weekly run | 1.21.0 | the 1.21.0 section |
 | AF | the outputs held to hand predictions | 1.21.1 | the 1.21.1 section |
+| AG | one file out of every run | 1.22.0 | the 1.22.0 section |
 
 Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
+
+## 1.22.0 - one file out of every run (tag `involve-v1.22.0`, 2026-12-10)
+
+The batch "one file out of every run" (rungs AG.0-AG.7). In a maker's
+words: **every run leaves one file you can open or send; a number comes
+out as CSV without NumPy; `pack` tells you what the design check thinks;
+a run's file reruns it.** An agent that built 28 mechanisms from the
+docs alone ended with no packed file for any of them (it ran with `--out
+DIR` to read the outputs loose), had to stage each scene with its run to
+pack it, and needed NumPy to read a number out of a run; the owner's own
+use is the same shape: collect the assets, make one file, run it, open
+the result. The pieces were there (`pack`, `run x.iscene`, `view`), but
+the loose folder was what the manual taught, `--out DIR` left no packed
+file, `pack` said nothing of the design check, and a run's command-line
+overrides were not recorded in the file it wrote. The owner's request,
+GitHub #3 of the product repository.
+
+What did not move: no golden byte (`regen-golden --dry-run` printed 0 of
+232 files and 0 of 32 smoke files at every rung and at the close, steps
+329606, halvings 172 and Newton iterations 662105 unchanged), no solver
+line and none of a run's four files (`trajectory.npz`, `tendon.npz`,
+`events.csv`, `summary.md`), no scene field (every scene reads and writes
+as 1.21.1 wrote it), no viewer endpoint (the 150 frozen responses hold)
+and no dependency (the lock files move by the workspace's own crates;
+`fuzz/Cargo.lock` gains `involve-cli` and `involve-output` and their
+dependencies, each already in the workspace's lock at the same version).
+
+### The owner's rulings
+
+Ruled 2026-12-10, before the rungs (the owner's) and at the plan (the
+owner's delegate, under the owner's standing word):
+
+- **The run's parameters stay in the scene** (`scenario`'s duration,
+  output rate, gravity, loads, drives; `tendons.settings`' step), the
+  command line overriding as `--duration` does; the scene recorded in an
+  `.isim` is the scene as run, overrides applied. The caps and `--jobs`
+  describe the host and stay out of the record. No sidecar scenario
+  file, no several-scenarios file. Loose folders stay as the authoring
+  form and `unpack`'s output; `--out DIR` is not deprecated.
+- **Question 1, the `.isim`'s place with `--out DIR`**: (a),
+  `DIR/NAME.isim`, NAME the name `pack` gives the scene.
+- **Question 2, a `NAME.iscene` beside a loose scene**: (a), dropped: the
+  `DIR/NAME.isim` records the scene as run and `unpack` recovers it.
+- **Question 3, the export's shape**: (a), `involve export`, its columns
+  named in the claims notation through one resolver shared with
+  `docs_examples.rs`; `-o -` writes to stdout.
+- **Question 4, the no-cord rule**: (a), stated as it is in
+  `docs/building-scenes.md`; lifting it is a later batch's.
+- **Question 5, a start-check event under `pack`**: (b), `pack` refuses
+  with exit 2 as `run` refuses its start, printing the same lines;
+  `--no-check` packs the scene anyway, since a packed scene is also how a
+  fault is reported, and the refusal's last line says so. The design
+  check's REFUSE refuses the pack only under `--design` or
+  `"design_check": true`, the rule `run` applies.
+- **The pack's cost** (AG.0's measurement, ruled the same day): the
+  run's `.isim` stores its npz members, already zips of deflated arrays,
+  instead of deflating them again; the budgets pass `--no-pack`; the
+  remaining share accepted (below).
+
+### The derivation first (rung AG.0)
+
+AG.0 wrote no product line. It read what each item would touch and
+measured what the plan assumed:
+
+- **Item 4's reading, the file as read before.** `pack_run` copied the
+  scene's members as packed (`crates/cli/src/files.rs`), and
+  `--duration` reached only the frame cap, `prepare` and the progress
+  line. A scratch run of `docs/examples/1-hang` at `--duration 0.1` into
+  `hang.isim` made 11 frames, and its unpacked `scene.json` said
+  `"duration": 0.5`, the scene's own: **1.21.1's record did not hold the
+  override**, so rerunning the `.isim` ran a different run. `--duration`
+  was the only scenario or settings override on the command line. The
+  stop condition did not hold: no frozen viewer response or golden run
+  reads an `.isim`'s scene, and none of the 90 committed `.isim` under
+  `examples/` was made with `--duration`.
+- **The wrong side's signature**, derived for a flat wrap: a cord
+  bending by phi at the wrap is drawn round its turn phi + 2 asin(r/d),
+  and round the far side 2 pi - phi + 2 asin(r/d), an excess of 2 (pi -
+  phi): pi against 3.3414262365 rad for `docs/model.md`'s weights 0.2 m
+  under a post of radius 0.01, matching the run's `theta` at frame 0 in
+  three geometries. 1.21.1's `involve check` on the page's wrong side
+  printed `0 warn`.
+- **The pack's cost** under callgrind (`--out DIR` against `--out
+  x.isim`): 1,205,855,715 instructions on `r4_stroke` (19.91 % of its
+  6,057,396,125) and 3,881,967,735 on `mk2_cycle` to 2.6 s (18.97 % of
+  20,465,705,932), most of it the meshes' deflate and the npz members
+  deflated a second time.
+- The 137 lines of `crates/involve/tests/` that assert what a run folder
+  holds, each with what item 1 had to do; the npz tables and their
+  names; `/api/runs` on a folder holding its `.isim` (two entries).
+
+### The run's record reproduces the run (item 4, rung AG.1)
+
+`involve run x.iscene --duration D` now records D as `scenario.duration`
+in the `scene.json` member of the `.isim` it writes, every other field,
+its key order and an unknown field kept (`Json::set`, written with the
+scene's own `DumpOptions::scene()`); a `--duration` equal to the scene's
+own, no override, or a cap (`--max-steps`) leave the member's bytes the
+packed scene's. The start checks, the design check, the dry run and the
+run itself all judge the scene as run (the overridden duration set in
+the typed scene before any of them), so a design finding past D does
+not appear in the command-line run and not in its rerun. `--design`,
+`--no-check`, the caps and `--jobs` are not recorded: they are switches
+or describe the host, and the help says to give them again.
+
+Tests: `a_run_records_its_duration_and_its_isim_reruns_it` (`run
+x.iscene --duration D --out a.isim`, `run a.isim --out b`, `run x.iscene
+--duration D --out c`: b and c equal under `content_digest` with
+`summary.md`'s title line masked, since each names the file it was read
+from), `a_run_without_an_override_records_the_scene_unchanged` and
+`a_design_checked_run_records_what_its_checks_judged` (`cam_liftoff`
+with `"design_check": true`, D three quarters of the way to its latest
+finding; red before the fix: `summary.md` 36ad7dcb against 967c3dc3).
+
+### One file out of every run (item 1, rung AG.2)
+
+`involve run SCENE --out DIR` writes the four files and, as its last
+write, `DIR/NAME.isim`, the same run in one file (`involve unpack` gives
+the folder's four files back, byte for byte), NAME the name `pack` gives
+the scene (an `.iscene`'s manifest name, a loose scene's folder name).
+`--no-pack` writes the four files alone. A refusal (exit 2) with `--out
+DIR` leaves its two files and an `.isim` holding them; a run that writes
+nothing (a usage error, a scene refused before its start, a cap refused
+before it starts, a dry run) leaves no `.isim` and creates no DIR. The
+pack is atomic (`NAME.isim.part`, then a rename); `--force` replaces
+`DIR/NAME.isim` and names any other `.isim` it leaves in DIR, and under
+`--force --no-pack` it names every `.isim` left, `NAME.isim` too, since
+none holds this run. A manifest name that is not one plain file name
+is refused (65) by name before anything is written. No `NAME.iscene` is
+written beside a loose scene (question 2). `involve pack SCENE -o x.isim
+--run DIR` packs a run folder that is not beside the scene.
+
+The `.isim` a run writes stores its npz members
+(`CompressionMethod::Stored`) and deflates the scene, the meshes,
+`events.csv` and `summary.md`, as the container's doc comment says.
+The pack's share, re-measured with AG.0's setup:
+
+| budget | the pack, deflated (AG.0) | the pack, npz stored (AG.2) |
+|---|---|---|
+| `r4_stroke` | 1,205,855,715 (19.91 %) | 961,558,414 (15.87 %) |
+| `mk2_cycle` | 3,881,967,735 (18.97 %) | 2,499,022,131 (12.21 %) |
+
+Nearly all of the rest is the meshes' deflate: within 0.7 % and 0.2 % of
+packing the scene and its meshes alone. Accepted by the owner's delegate:
+`tests/budgets.toml`'s three instruction budgets pass `--no-pack`, so
+R.8's definition of a run's cost holds whatever the pack costs, and
+`budgets.rs` fails a budget whose flags lack it. The shares are recorded
+in `tests/budgets.toml` and quoted beside `--no-pack` in run's help and
+`docs/cli.md` (`limits.rs::the_no_pack_share_is_the_budgets_measurement`
+holds the help to the toml). The ladders' run harnesses, `tools/bench.py`
+and the two e2e specs that serve a run folder pass `--no-pack`. The
+shipped runs grew with the stored members: the 90 under `examples/` from
+10,837,374 to 11,542,768 bytes, under `EXAMPLE_RUNS_MAX_BYTES`.
+
+**The viewer's double listing, handed to the next goal.** A run folder
+that holds its `NAME.isim` is listed twice by `/api/runs` (AG.0's
+scratch serve: `0/1-hang/1-hang.isim` and `0/1-hang/trajectory.npz`).
+Question 1's ruling allowed one touch to `crates/viewer/src/index.rs` at
+AG.2 to list such a folder once, but that path was not among the rung's,
+so it is not done: the next goal lists the folder once, the folder's
+entry standing for the `.isim` inside it. The harnesses that serve a run
+folder pass `--no-pack`, so their listings do not move.
+
+### `pack` checks the design (item 5, rung AG.3)
+
+`involve pack` runs the start checks and the design check through
+`check`'s own functions and prints `check`'s lines on stderr, stdout
+keeping its own "written" line. It writes the file whatever the design
+report says unless `--design` is given or the scene says
+`"design_check": true`: then a REFUSE refuses the pack, exit 2, no file.
+A start-check event refuses it, exit 2, no file, with `check`'s lines
+and a last line, `involve pack: not packed, no file written; --no-check
+packs the scene anyway (a packed scene is also how a fault is
+reported)` (question 5). `--no-check` skips both and packs silently.
+Held by `pack_prints_the_checks_lines_and_refuses_a_start_check_event`
+(pack's stderr equal to `check`'s on `docs/examples/7-design-check`),
+`pack_reports_the_design_check_and_refuses_only_when_enforced` and
+`exit_2_a_scene_the_start_checks_refuse`. `tools/run_examples.sh` packs
+a ladder case run with `--no-check` with it.
+
+### A number out of a run without NumPy (item 2, rung AG.4)
+
+`involve export RUN [--table NAME] [--columns a,b] [--frames F..T] -o
+x.csv` writes a table of a run, an `.isim` or a run folder alike, as
+CSV in the viewer's export's format: RFC 4180, CRLF line ends, the
+header `t (s),frame,NAME...`, each number in ECMAScript's shortest form
+(the text JavaScript's `String(x)` gives, a tie broken to the even digit
+as JavaScript breaks it: 0 mismatches against node over 400,000
+doubles). The tables and columns are named in the claims notation
+through the one resolver `docs_examples.rs` now calls
+(`involve_cli::export`); `-o -` writes to stdout. Bounded by
+`export.cells_most` (134217728, the viewer's display budget in float32)
+and `export.read_most` (a member's bytes), in `involve limits` and
+`docs/limits.md`; refused by name (an unknown table or column, the int32
+code arrays, frames outside the run, 64; a refused run's record or an
+`.iscene`, 65; a path not there, 74), each with a test. A fuzz target,
+`export_args`, and rows in `STABILITY.md`; an e2e case reads the
+binary's CSV back through the viewer's `parseCsv`.
+
+### The check's reach (item 3, rung AG.5)
+
+`involve check` WARNs, under `wrap_angle`, a wrap whose arc exceeds the
+turn its neighbours imply by more than `design.wrap_side_margin`
+(pi/180 rad, one degree, `FOLD_MARGIN`): the cord goes round the far
+side and crosses itself between its tangent points, and the fix is the
+sign of the wrap's axis. Judged at each pose of the stroke, reported
+once at its worst. The fixture pair straddles the margin one 10 um step
+either side of its threshold 0.2 tan(margin/4) = 0.00087267 m:
+`tests/design/wrap_angle/crossed` (x = 0.00088, excess 0.017600, WARN;
+1.21.1: `0 warn`) and `uncrossed` (x = 0.00087, excess 0.017400, none).
+Over the 253 scenes and packed scenes in `docs/examples/`, `examples/`,
+`tests/golden/` and `tests/ladders/`, none warns that is drawn right;
+the one that warns is the page's own wrong-side example
+(`docs/examples/2-incline` variant 2, 253.35 deg against 120.00).
+`docs/model.md`'s wrap section says what the check reports, where
+1.21.1's said "nothing reports a wrong side".
+
+`docs/building-scenes.md`'s lever (step 4) and winch recipe say that a
+motor-only joint is held at rest for the stroke check (`a motor alone
+prescribes no angle, so Lever held at rest`) and show how to give the
+stroke: an `angle` table of the expected motion in a copy that is
+checked, both outputs compared with the binary's. The no-cord rule is
+stated as it is (question 4): a tendon scene with no cable is refused by
+the reader, exit 65, in `check`, `run` and `pack` alike, held by
+`a_tendon_scene_with_no_cable_is_refused_by_name_as_the_page_says`.
+
+### The workflow as the docs' spine (item 6, rung AG.6)
+
+The manual's quick start, `docs/building-scenes.md`'s "Checking and
+running a step" and `docs/cli.md`'s worked session teach one path: the
+scene and its meshes in a folder; `involve pack` makes the `.iscene` and
+reports on it; `involve run x.iscene` makes `x.isim`; `involve view
+x.isim`; `involve export` takes a number out. The loose folder comes
+after, as the authoring form and `unpack`'s output.
+`crates/involve/tests/docs_workflow.rs` runs every fenced `involve` line
+under those three headings in a scratch copy of `docs/`, each with the
+page's stated exit status, and holds the order (pack, run, view,
+export, then the loose folder); it refuses a line a reader could not
+run (a missing input, a scene outside `docs/examples/`, a placeholder, a
+`..` component, an indented fence, a `cd`).
+
+### The runner's pick bounds (issue 0013, rung AG.6a)
+
+The first full-tier run after 1.21.0 failed one test of 502: F-3's
+`pickAt` median at r4's cord points was 24.60 ms on CI's runner against
+a bound of 24.60 ms, 16.4 ms times `RUNNER_MARGIN`. That constant was
+the `pickAt` median on the Ubuntu snap's chromium (run 48186832515), AE.4
+moved the step onto Playwright's chromium, where the pick is 1.5 times
+slower, and the one constant bound two measurements whose costs differ
+by two. Now one measured constant per measurement, from run 48467728094
+on Playwright's chromium (revision 1243, 153.0.8010.12), each times
+`RUNNER_MARGIN` through its own `hostBound` call: `pickBody` 12.6 ms
+(bound 24.60 -> 18.90 ms) and `pickAt` at the cord points 24.6 ms (bound
+24.60 -> 36.90 ms); the development machine's 16 ms unchanged. Not a
+retry and not a wider margin. `ISSUES.md`'s kind labels gain
+`does-not-converge`, the maintainer's, beside `bug`.
+
+### The close (rung AG.7)
+
+Version 1.22.0 (the workspace, `Cargo.lock` and `fuzz/Cargo.lock` by
+`cargo update --workspace --offline`, 13 and 10 entries, the workspace's
+own crates alone). The seven examples were packed again by `involve
+pack` (3 of 7 moved by a byte, their manifest's stamp deflated:
+`hang.iscene` 994 -> 995, `stop.iscene` 1603 -> 1604,
+`twisted-string.iscene` 745 -> 746). `tools/run_examples.sh` after the
+bump moved 173 of 173 files (90 runs of 11542768 B, `RED` empty so no
+case skipped): the 83 ladder scenes by `involve.json`'s version stamp,
+the 90 runs by `trajectory.npz`'s meta stamp and their npz members now
+stored, 8 summaries by their wall time (compared member by member with
+the stamp masked: no array moved). Its print's 83 ladder scene lines
+and its total (each run's line is likewise `moved`):
+
+```
+ladders/belt_hold_slip.iscene          761 bytes  moved
+ladders/belt_ratio.iscene              815 bytes  moved
+ladders/belt_slip.iscene               930 bytes  moved
+ladders/belt_tensioner.iscene         1101 bytes  moved
+ladders/bumper_settle.iscene           725 bytes  moved
+ladders/cam_lift.iscene               1034 bytes  moved
+ladders/cam_liftoff.iscene            1260 bytes  moved
+ladders/capstan_slip.iscene            722 bytes  moved
+ladders/chain_catch.iscene             982 bytes  moved
+ladders/chain_pendulum.iscene          746 bytes  moved
+ladders/chain_reactions.iscene         728 bytes  moved
+ladders/conical_pendulum.iscene        797 bytes  moved
+ladders/contact_detent.iscene          971 bytes  moved
+ladders/contact_journal.iscene         926 bytes  moved
+ladders/contact_latch.iscene          1009 bytes  moved
+ladders/contact_lever_drag.iscene       970 bytes  moved
+ladders/contact_lever_hold.iscene       966 bytes  moved
+ladders/contact_pin_slot.iscene        851 bytes  moved
+ladders/contact_snap.iscene           1034 bytes  moved
+ladders/counterweight_lid.iscene       742 bytes  moved
+ladders/coupling_arm.iscene            850 bytes  moved
+ladders/coupling_backdrive.iscene       755 bytes  moved
+ladders/coupling_backlash.iscene       815 bytes  moved
+ladders/coupling_catch_loss.iscene       827 bytes  moved
+ladders/coupling_hoist.iscene          870 bytes  moved
+ladders/coupling_rack.iscene           787 bytes  moved
+ladders/coupling_train.iscene          871 bytes  moved
+ladders/coupling_worm.iscene           887 bytes  moved
+ladders/crank_slider.iscene            870 bytes  moved
+ladders/damped_catch.iscene            688 bytes  moved
+ladders/damped_hang.iscene             635 bytes  moved
+ladders/damper_terminal.iscene         697 bytes  moved
+ladders/drawer_slide.iscene            817 bytes  moved
+ladders/drive_drag.iscene              678 bytes  moved
+ladders/dropped_part.iscene            669 bytes  moved
+ladders/escapement_catch.iscene        956 bytes  moved
+ladders/escapement_strike.iscene       957 bytes  moved
+ladders/fourbar.iscene                 915 bytes  moved
+ladders/fourbar_drag.iscene            844 bytes  moved
+ladders/free_drop.iscene               634 bytes  moved
+ladders/friction_handover.iscene       980 bytes  moved
+ladders/friction_tackle.iscene         765 bytes  moved
+ladders/gimbal.iscene                  744 bytes  moved
+ladders/gimbal_angles.iscene           772 bytes  moved
+ladders/handover_corner.iscene         979 bytes  moved
+ladders/hinge_lever.iscene             732 bytes  moved
+ladders/law_wedge.iscene               809 bytes  moved
+ladders/law_wedge_lock.iscene          830 bytes  moved
+ladders/law_wedge_smooth.iscene        807 bytes  moved
+ladders/living_hinge.iscene            759 bytes  moved
+ladders/loaded_wrap.iscene             764 bytes  moved
+ladders/magnet_latch.iscene            844 bytes  moved
+ladders/parallelogram.iscene           886 bytes  moved
+ladders/pendulum_drag.iscene           698 bytes  moved
+ladders/pin_friction.iscene            757 bytes  moved
+ladders/post_wrap.iscene               696 bytes  moved
+ladders/ratchet_clicks.iscene          899 bytes  moved
+ladders/ratchet_clicks_mu.iscene       908 bytes  moved
+ladders/ratchet_clicks_tenth.iscene       903 bytes  moved
+ladders/ratchet_hold.iscene            923 bytes  moved
+ladders/scissor_lift.iscene            957 bytes  moved
+ladders/screw_lift.iscene              755 bytes  moved
+ladders/screw_lock.iscene              736 bytes  moved
+ladders/sleeve_bunch.iscene           1095 bytes  moved
+ladders/sleeve_friction.iscene         841 bytes  moved
+ladders/sleeve_strings.iscene         1007 bytes  moved
+ladders/spring_cord.iscene             696 bytes  moved
+ladders/spring_preload.iscene          677 bytes  moved
+ladders/spring_ring.iscene             688 bytes  moved
+ladders/spring_slip.iscene             695 bytes  moved
+ladders/spring_stop.iscene             801 bytes  moved
+ladders/spun_shaft.iscene              699 bytes  moved
+ladders/static_incline.iscene          615 bytes  moved
+ladders/tackle.iscene                  716 bytes  moved
+ladders/toggle_clamp.iscene            980 bytes  moved
+ladders/torsion_lid.iscene             709 bytes  moved
+ladders/torsion_swing.iscene           709 bytes  moved
+ladders/twist_actuator.iscene          733 bytes  moved
+ladders/twist_statics.iscene           715 bytes  moved
+ladders/twist_stroke.iscene            739 bytes  moved
+ladders/twist_swing.iscene             661 bytes  moved
+ladders/winch_stall.iscene            1457 bytes  moved
+ladders/world_reactions.iscene         724 bytes  moved
+total of the runs                 11542768 bytes  90 runs; 173 of 173 files new or moved
+```
+
+A second and a third run moved 0 of 173. `examples/README.md`'s 83
+ladder rows give their runs' new sizes. `tools/gen_format_docs.sh`
+moved `docs/cli.md` by its version alone (scene-format.md, limits.md,
+viewer.md, protocol.md and `tests/limits_keys.txt` unmoved).
+`docs/model.md`'s wrong-side paragraph says the WARN is reported once,
+at its worst pose (AG.5's verifier's notes 3 and 4).
+`tests/runtimes.csv`'s AG rows: the ladders target at each AG rung's
+last commit, each tree by `git archive` with a fresh target, timed one
+after another with the test executable run directly (AG.1 10.3 s to
+AG.6a 11.4, 10.3 to 11.5 between, 1.21.1's tag 11.1 s in the same
+configuration): the pack, which the harnesses skip with `--no-pack`,
+did not move it.
+
+### What moved
+
+No golden byte. Each rung's `regen-golden --dry-run`, against the golden
+digests as G.3 left them (binary_commit 5c2a8c3bf4a0), printed `0 of 232
+files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton
+iterations 662105 -> 662105` and `moved: 0 of 32 files`: AG.1 at
+48cb6fa8, AG.2 at 8539d84d, AG.3 at 177e679e, AG.4 at 220b2165, AG.5 at
+d0bcbc01, AG.6a at 0976d867 (AG.0 changed no tracked file, and AG.6 the help text, the docs and
+the tests alone, no writer), and the close at be326aaa (the version
+bump, the examples and the pages in it):
+
+```
+  moved against the previous outputs: 0 of 232 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton iterations 662105 -> 662105
+  the digests file's entries that change: 0 of 232 (old binary_commit 5c2a8c3bf4a0, new be326aaa66fb)
+  moved: 0 of 32 files
+```
+
+The shipped `.isim` files moved, a named change of the close: their
+npz members stored (AG.2's ruling), their arrays unmoved. New: `involve
+export`; `run --no-pack`; `pack --run`, `pack --design` and `pack
+--no-check`; the limits keys `export.cells_most`, `export.read_most` and
+`design.wrap_side_margin`; the `wrap_angle` wrong-side WARN; the fuzz
+target `export_args`. No new scene field, event, column or endpoint.
+
+### Known limits
+
+- **`involve pack` deflates every member**; only the `.isim` `involve
+  run` writes stores its npz, so `pack --run DIR` and the run's own
+  `.isim` unpack to the same bytes but are not the same file. Whether the
+  stored layout extends to `pack` is the owner's (AG.2's verifier's
+  question 8).
+- **The pack's share is 15.87 % (`r4_stroke`) and 12.21 % (`mk2_cycle`)**
+  of a run's instructions, nearly all the meshes' deflate. Copying an
+  `.iscene`'s already-deflated mesh members raw into the `.isim` is in
+  the ideas file for a later batch.
+- **`--design` and `--no-check` are not recorded** in the `.isim`: a run
+  made with `--design` has its enforced lines in `summary.md`, and its
+  rerun without `--design` does not. `--duration` is the only override a
+  run records; a future override flag must be recorded the same way.
+- **A wrong side the neighbours nearly fold is not reported**: where the
+  neighbours fold the cord within half of `design.wrap_side_margin` of
+  straight back, the far side's excess 2 (pi - phi) is under the margin.
+  The fix the WARN names, the axis's sign, is right at rest; a wrap
+  carried past straight back by the stroke needs the motion changed.
+- **`pack` builds no tendon model** (a scene `run` refuses with 65 at the
+  model still packs, as a fault report) and prints no near-miss note (a
+  misspelt `"desgin_check"` packs without the note `check` prints).
+- **`export` reads a table whole**, up to `export.read_most`, even when
+  `--frames` narrows it; its time column is always seconds; a column
+  name holding a comma cannot be given to `--columns`; and `export RUN
+  -o - | head -1` prints two broken-pipe lines and exits 74.
+- **`--force --no-pack` leaves a `NAME.isim.part`** an earlier killed
+  pack left, unnamed; the next packed `--force` run removes and names
+  it. `pack --run DIR` does not check that DIR is a run of SCENE.
+- **The viewer lists a run folder holding its `.isim` twice** (above),
+  for the next goal.
+- **The docs' workflow test runs the commands, not their printed
+  output**: README's quick-start numbers (771 bytes, 31 frames) were
+  read from the 1.22.0 binary at the close; `docs/cli.md`'s are held by
+  its generator.
 
 ## 1.21.1 - the outputs held to hand predictions (tag `involve-v1.21.1`, 2026-12-10)
 
