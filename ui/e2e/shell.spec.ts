@@ -3031,14 +3031,16 @@ for (const scheme of ["dark", "light"] as const) {
         same(`${label}: Components closed`, base, await still(p));
         await p.ev(`window.__involve.togglePanel("settings")`);
         same(`${label}: Settings opened`, base, await still(p));
-        const deep = (await p.ev<any>("window.__involve.stops()")).stops[0].size;
+        // the stop's block as drawn (its lines: its depth behind the face)
+        const block = async (): Promise<string> => JSON.stringify((await p.ev<any>("window.__involve.stops()")).stops[0].lines);
+        const deep = await block();
         await p.page.selectOption("#set-partsDrawn", "rule");
         expect((await p.ev<any>("window.__involve.choices()")).parts).toBe("rule");
-        expect((await p.ev<any>("window.__involve.stops()")).stops[0].size, "the stop's block at the rule's depth").not.toBe(deep);
+        expect(await block(), "the stop's block at the rule's depth").not.toBe(deep);
         same(`${label}: the parts as the rule sizes`, base, await still(p), false);
         await p.shot(`noshift_${w}_${scheme}_choices_rule`);
         await p.page.selectOption("#set-partsDrawn", "scene");
-        expect((await p.ev<any>("window.__involve.stops()")).stops[0].size).toBe(deep);
+        expect(await block(), "the stop's block at the scene's depth again").toBe(deep);
         same(`${label}: the parts as the scene says again`, base, await still(p));
         await p.ev(`window.__involve.togglePanel("settings")`);
         same(`${label}: every panel closed`, base, await still(p));
