@@ -332,7 +332,7 @@ retry and not a wider margin. `ISSUES.md`'s kind labels gain
 Version 1.22.0 (the workspace, `Cargo.lock` and `fuzz/Cargo.lock` by
 `cargo update --workspace --offline`, 13 and 10 entries, the workspace's
 own crates alone). The seven examples were packed again by `involve
-pack` (3 of 7 moved by a byte, their manifest's stamp deflated:
+pack` (all 7 moved by their manifest's stamp, 3 of them a byte longer:
 `hang.iscene` 994 -> 995, `stop.iscene` 1603 -> 1604,
 `twisted-string.iscene` 745 -> 746). `tools/run_examples.sh` after the
 bump moved 173 of 173 files (90 runs of 11542768 B, `RED` empty so no
