@@ -15,6 +15,7 @@ import {
   STOP_DEPTH_SHARE,
   STOP_SIDE_LINES,
   STOP_UNBOUNDED,
+  STOP_UNBOUNDED_HOLE_RADII,
   STOP_UNBOUNDED_SCENE_FRACTION,
   blockDepth,
   blockLines,
@@ -22,6 +23,8 @@ import {
   placeLines,
   stopBlock,
   stopDot,
+  sceneDepth,
+  stopDisplayWords,
   stopDrawn,
   stopOfEvent,
   stopPeaks,
@@ -272,10 +275,86 @@ describe("ui/README.md's words on the stop (rung AH.2)", () => {
   const readme = fs.readFileSync(path.resolve(__dirname, "..", "README.md"), "utf8").replace(/\s+/g, " ");
   const share = (f: number): string => ({ 0.25: "a quarter", 0.5: "half" })[f] ?? String(f);
   it("says the block's sizes the code draws and the card's count as it reads", () => {
-    expect(readme).toContain(`at ${STOP_UNBOUNDED_SCENE_FRACTION * 100} % of the scene's size where the scene leaves it unbounded`);
+    // rung AH.6 (AH.2's verifier's note 2, the owner's ruling 1 on AH.2):
+    // the sentence says the code's rule, a hole's radii beside the share
+    const radii = ({ 2: "twice" } as Record<number, string>)[STOP_UNBOUNDED_HOLE_RADII] ?? `${STOP_UNBOUNDED_HOLE_RADII} times`;
+    expect(readme).toContain(`at ${STOP_UNBOUNDED_SCENE_FRACTION * 100} % of the scene's size, or ${radii} its inner radius if that is larger, where the scene leaves it unbounded`);
     expect(readme).toContain(`its depth ${share(STOP_DEPTH_SHARE)} of the face's least span`);
     expect(readme).toContain(`the card counts the stops shown ("${stopsLine(3, 2)}")`);
     expect(readme).toContain("A `joint_past_stop` event");
     expect(readme).toContain("(`/api/nodes?stops=1`)");
+  });
+});
+
+// Rung AH.6 (goal-v1.23.0's item 3): the scene's `depth` (face a's block)
+// and `color`; without them each stop drawn as before, point for point.
+describe("a stop's display fields (rung AH.6)", () => {
+  const plain = stopsOf(drawerAnswer())[0]!;
+  const withFields = (display: unknown): StopInfo => {
+    const a = drawerAnswer() as { stops: Record<string, unknown>[] };
+    a.stops[0] = { ...a.stops[0], ...(display as Record<string, unknown>) };
+    return stopsOf(a)[0]!;
+  };
+  const S = 0.3;
+  const q = Math.SQRT1_2;
+  const poses = [{ X: [1, 2, 3] as V3, Q: [0, 0, q, q] as [number, number, number, number], com: [0, 0, 0] as V3 }, null, { X: [0.01, 0, 0] as V3, Q: [0, 0, 0, 1] as [number, number, number, number], com: [0.1, 0, 0] as V3 }];
+  const pose = (i: number) => poses[i] ?? null;
+
+  it("draws a stop without them as before, point for point, absent or null", () => {
+    // the rule's call, as AH.1 drew it: each face's block at blockDepth
+    const rule = {
+      a: { lines: placeLines(blockLines(stopBlock(plain.face_a!, S)!), poses[0]!), centre: endAt(stopBlock(plain.face_a!, S)!.centre, poses[0]!) },
+      b: { lines: placeLines(blockLines(stopBlock(plain.face_b!, S)!), poses[2]!), centre: endAt(stopBlock(plain.face_b!, S)!.centre, poses[2]!) },
+    };
+    expect(JSON.stringify(stopDrawn(plain, S, pose))).toBe(JSON.stringify(rule));
+    const nulls = withFields({ depth: null, color: null });
+    expect(nulls.display).toEqual({ depth: null, color: null });
+    expect(JSON.stringify(stopDrawn(nulls, S, pose))).toBe(JSON.stringify(rule));
+    // a hand-made info without the field at all
+    const { display: _d, ...bare } = plain;
+    expect(JSON.stringify(stopDrawn(bare as StopInfo, S, pose))).toBe(JSON.stringify(rule));
+    // and the words: nothing new
+    expect(stopDisplayWords(nulls, fmt.length)).toBeNull();
+    expect(stopTip(nulls, 2.5, fmt)).toEqual(stopTip(bare as StopInfo, 2.5, fmt));
+    expect(stopWords(nulls, fmt.length)).toEqual(stopWords(bare as StopInfo, fmt.length));
+    expect(stopReadout(nulls, { scene: false, force: 2.5 }, fmt).lines).toEqual(stopReadout(bare as StopInfo, { scene: false, force: 2.5 }, fmt).lines);
+  });
+
+  it("draws face a's block at the scene's depth, face b's by the rule", () => {
+    const D = 0.008;
+    const s = withFields({ depth: D, color: "#c0392b" });
+    expect(sceneDepth(s)).toBe(D);
+    const d = stopDrawn(s, S, pose);
+    const ba = stopBlock(s.face_a!, S, D)!;
+    expect(ba.depth).toBe(D);
+    expect(d.a!.lines).toEqual(placeLines(blockLines(ba), poses[0]!));
+    // its back is the front moved D along -normal, in its body's frame
+    for (let j = 0; j < ba.front.length; j++) close3(sub(ba.front[j]!, ba.back[j]!), ba.normal.map((x) => x * D) as V3, 1e-15);
+    // face b's as the rule draws it
+    expect(d.b!.lines).toEqual(placeLines(blockLines(stopBlock(s.face_b!, S)!), poses[2]!));
+    expect(stopBlock(s.face_b!, S)!.depth).toBe(STOP_DEPTH_SHARE * 0.02);
+  });
+
+  it("names the depth under the pointer, in its row and on the card", () => {
+    const s = withFields({ depth: 0.008, color: "#c0392b" });
+    const words = "face a's block 8 mm deep, the scene's";
+    expect(stopDisplayWords(s, fmt.length)).toBe(words);
+    expect(stopTip(s, 2.5, fmt).lines).toContain(words);
+    expect(stopWords(s, fmt.length).title).toContain(`drawn as a block behind each face (${words})`);
+    expect(stopReadout(s, { scene: false, force: 2.5 }, fmt).lines).toContain(words);
+    // a depth the app cannot read is the rule's
+    expect(sceneDepth(withFields({ depth: -1 }))).toBeUndefined();
+  });
+});
+
+describe("an unbounded annulus with a hole (AH.2's verifier's note 2)", () => {
+  it("is drawn out to the scene's share or its hole's radii, the larger", () => {
+    const S = 1;
+    const g = (rIn: number): ContactGuide => ({ name: "h", kind: "face", shape: "annulus", point: [0, 0, 0], normal: [0, 0, 1], radius_in: rIn, radius_out: 1e30 });
+    // a small hole: the share
+    expect(faceExtent(g(0.001), S)!).toMatchObject({ rOut: STOP_UNBOUNDED_SCENE_FRACTION * S, bounded: false });
+    // a hole past half the share: its radii
+    const big = (STOP_UNBOUNDED_SCENE_FRACTION * S) / STOP_UNBOUNDED_HOLE_RADII + 0.005;
+    expect((faceExtent(g(big), S) as { rOut: number }).rOut).toBeCloseTo(STOP_UNBOUNDED_HOLE_RADII * big, 15);
   });
 });

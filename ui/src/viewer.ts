@@ -31,11 +31,13 @@ import type { BodyInfo, CableInfo, NodeInfo, RunSummary, SpringInfo } from "./ap
 import type { Frame } from "./decode";
 import type { MeshData } from "./decode";
 import { TensionScale, cableLook, type CableLook, type RGB } from "./tension";
-import { LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, PALETTES, bodyColour, bodyMarks, cableColour, cordMarks, couplingColour, jointMarkColours, springColour, type CableColouring, type LineDrawn, type LineMark, type Palette } from "./theme";
+import { LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, PALETTES, bodyColour, bodyMarks, cableColour, cordMarks, couplingColour, jointMarkColours, springColour, stopColour as stopColourOf, type CableColouring, type LineDrawn, type LineMark, type Palette } from "./theme";
 import { EASE_MS, poseAt, type Ease, type Pose } from "./motion";
 import {
   CHORD_FRACTION,
   SEG_STORED,
+  bandAcross,
+  cordSection,
   describePlace,
   layRopes,
   ropeLength,
@@ -53,7 +55,7 @@ import { gridPlan } from "./grid";
 import { mouseButtons, type CameraAction, type CameraMove, type MouseScheme } from "./keys";
 import { chooseSegment, pickWinner, wireHit } from "./pick";
 import { coil, coilSize, endAt, helixRadius, nearestOnSegment, springEnds, type CoilSize } from "./spring";
-import { springLooks } from "./api";
+import { decodeDisplay, springLooks } from "./api";
 import { jointMarkShown, runnerShown, springMarkColour } from "./components";
 import { cordSnapPoints } from "./ruler";
 import { couplingShape, crossedAxes, meshPoint, pitchRadii, sideAt, type CouplingInfo, type CouplingSide, type PitchRadius } from "./coupling";
@@ -64,7 +66,7 @@ import { jointCoil, jointCoilSize, type JointSpringInfo } from "./jointspring";
 import { LAW_POINT_MIN_PX, LAW_POINT_SCENE_FRACTION, forceShare as lawForceShare, isOpen as lawIsOpen, lawAt, profileLines, type LawInfo } from "./law";
 import { forceEnds, forceGlyph, lineFrame, type ForceInfo } from "./forcelaw";
 import { stopDot, stopDrawn, stopShare, type StopInfo } from "./stop";
-import { CONTACT_MARK_SCENE_FRACTION, CONTACT_MIN_PX, forceShare, guideOutline, markRadius, type ContactInfo } from "./contact";
+import { CONTACT_MARK_SCENE_FRACTION, CONTACT_MIN_PX, forceShare, guideOutline, markColour, markRadius, type ContactInfo } from "./contact";
 import { COLLAR_RADII, COLLAR_WIDTH_RADII, collarMesh, nearestVertices, segmentChords, sleeveFrames, type RunnerInfo } from "./runner";
 import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
 import { axialOf, extendDrum, generators, toBody, type Glyph, type GlyphPlan, type V3 } from "./glyphs";
@@ -395,6 +397,8 @@ export class Viewer {
   /** Each cable's vertices in the tube's arrays as last laid, or null
    *  when it drew no tube (tube.ts, `spans`). */
   private cordSpan: ([number, number] | null)[] = [];
+  /** Each cord's band as last laid (rung AH.6; null: round). */
+  private cordBand: ({ half: number; across: V3 | null } | null)[] = [];
   // each cord's nodes (/api/nodes with bends), in the summary's cord
   // order, to lay it as the model has it; null: drawn through its points
   private ropeNodes: (NodeInfo[] | null)[] = [];
@@ -2296,12 +2300,18 @@ export class Viewer {
     let k = 0;
     this.cordLook = [];
     this.cordSpan = [];
+    this.cordBand = [];
     this.cordDrawnColour = [];
     this.ropes.forEach((r, j) => {
       if (!r) return;
       const info = this.cableInfo[j];
-      // a cord with no diameter in its scene gets the line only (r0 = 0)
-      const r0 = cordRadius((info?.diameter ?? 0) / 2, this.thickness);
+      // a cord with no diameter in its scene gets the line only (r0 = 0);
+      // rung AH.6: one the scene gives a `width` a band that wide, its
+      // diameter (or a share of its width) thick, its width along its
+      // path's plane's normal (rope.ts cordSection, bandAcross)
+      const sec = cordSection(info?.diameter, info ? decodeDisplay("cable", info).width : null);
+      const r0 = cordRadius(sec.radius, this.thickness);
+      const band = sec.half === null ? null : { half: cordRadius(sec.half, this.thickness), across: bandAcross(r.points) };
       this.cordR0[j] = r0;
       // one look a cable a frame (rung B.2): its colour from its peak
       // segment tension, slack only when all of it is, the stored
@@ -2328,7 +2338,8 @@ export class Viewer {
         k++;
       }
       this.cordSpan[j] = null;
-      if (r0 > 0 && tubes.addCable(r.points, c, r0) > 0) this.cordSpan[j] = tubes.spans[tubes.spans.length - 1]!;
+      this.cordBand[j] = band;
+      if (r0 > 0 && tubes.addCable(r.points, c, r0, band) > 0) this.cordSpan[j] = tubes.spans[tubes.spans.length - 1]!;
     });
     this.segCount = k;
     this.hairDirty = true;
@@ -3543,6 +3554,9 @@ export class Viewer {
     const i = this.stSeries(k);
     const raw = i >= 0 ? f?.joints?.force[i] : undefined;
     const force = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+    // rung AH.6: the scene's colour where it gives one (theme.ts stopColour)
+    const own = stopColourOf(true, this.palette, this.stInfo[k]?.display?.color).colour;
+    if (own !== null) return { colour: own, force };
     const share = stopShare(force, i >= 0 ? this.stPeaks?.()[i] : undefined);
     if (share === null || !this.stPeaks) return { colour: this.palette.route, force };
     const rgb = new TensionScale(1, this.palette.ramp, this.palette.slack).colour(share);
@@ -4081,8 +4095,13 @@ export class Viewer {
       const r = markRadius(this.size, normal, peak);
       if (r === null || !point || !point.every(Number.isFinite)) return null;
       const share = forceShare(normal, peak) ?? 1;
-      const rgb = new TensionScale(1, this.palette.ramp, this.palette.slack).colour(share);
-      return { point, radius: r, colour: "#" + new THREE.Color(rgb[0], rgb[1], rgb[2]).getHexString(), normal: normal! };
+      // rung AH.6: the scene's colour where it gives one (contact.ts
+      // markColour), the ramp at its share otherwise; its size its force's
+      const ramp = (x: number): string => {
+        const rgb = new TensionScale(1, this.palette.ramp, this.palette.slack).colour(x);
+        return "#" + new THREE.Color(rgb[0], rgb[1], rgb[2]).getHexString();
+      };
+      return { point, radius: r, colour: markColour(c, share, ramp), normal: normal! };
     });
     this.ctMarks.forEach((m, k) => {
       const at = this.ctNow[k];
@@ -6362,8 +6381,10 @@ export class Viewer {
    *  the 1-pixel line's attributes), a cable at a time: the least and the
    *  largest of each colour channel over its vertices, the least and the
    *  largest ring radius (tube.ts, `ringRadius`; the ends' caps are not
-   *  rings), its r0, and the look it was laid with. */
-  cablesDrawn(): ({ kind: string; peak: number; r0: number; rings: number; colourMin: number[]; colourMax: number[]; lineMin: number[]; lineMax: number[]; radiusMin: number; radiusMax: number } | null)[] {
+   *  rings), its r0, and the look it was laid with; since rung AH.6 its
+   *  band (null: round) and the least and largest of a ring's extent along
+   *  the band's across direction (its drawn width; 0 for a round one). */
+  cablesDrawn(): ({ kind: string; peak: number; r0: number; rings: number; colourMin: number[]; colourMax: number[]; lineMin: number[]; lineMax: number[]; radiusMin: number; radiusMax: number; band: { half: number; across: V3 | null } | null; acrossMin: number; acrossMax: number } | null)[] {
     const geo = this.cables?.geometry;
     const pos = geo ? ((geo.getAttribute("position") as THREE.BufferAttribute).array as Float32Array) : new Float32Array(0);
     const nor = geo ? ((geo.getAttribute("normal") as THREE.BufferAttribute).array as Float32Array) : new Float32Array(0);
@@ -6377,7 +6398,10 @@ export class Viewer {
       let radiusMin = Infinity;
       let radiusMax = -Infinity;
       let rings = 0;
+      let acrossMin = Infinity;
+      let acrossMax = 0;
       const span = this.cordSpan[j];
+      const band = this.cordBand[j] ?? null;
       if (span) {
         for (let v = span[0]; v < span[1]; v++)
           for (let q = 0; q < 3; q++) {
@@ -6391,9 +6415,21 @@ export class Viewer {
           radiusMin = Math.min(radiusMin, rr);
           radiusMax = Math.max(radiusMax, rr);
           rings++;
+          if (band?.across) {
+            let lo = Infinity;
+            let hi = -Infinity;
+            for (let q = 0; q < RADIAL; q++) {
+              const a = pos[3 * (v + q)]! * band.across[0] + pos[3 * (v + q) + 1]! * band.across[1] + pos[3 * (v + q) + 2]! * band.across[2];
+              lo = Math.min(lo, a);
+              hi = Math.max(hi, a);
+            }
+            acrossMin = Math.min(acrossMin, hi - lo);
+            acrossMax = Math.max(acrossMax, hi - lo);
+          }
         }
       }
-      return { kind: look.kind, peak: look.peak, r0: this.cordR0[j] ?? 0, rings, colourMin, colourMax, radiusMin, radiusMax, lineMin: [Infinity, Infinity, Infinity], lineMax: [-Infinity, -Infinity, -Infinity] };
+      if (!band?.across) acrossMin = 0;
+      return { kind: look.kind, peak: look.peak, r0: this.cordR0[j] ?? 0, rings, colourMin, colourMax, radiusMin, radiusMax, band, acrossMin, acrossMax, lineMin: [Infinity, Infinity, Infinity], lineMax: [-Infinity, -Infinity, -Infinity] };
     });
     for (let k = 0; k < this.segCount; k++) {
       const o = out[this.segCable[k]!];

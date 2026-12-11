@@ -42,6 +42,7 @@
 //
 // Plain numbers (no three.js): contact.test.ts.
 
+import { decodeColor, decodeDisplay, type ContactDisplay } from "./api";
 import type { ElementReadout, ElementValue } from "./readout";
 import type { V3 } from "./spring";
 
@@ -89,6 +90,11 @@ export interface ContactInfo {
   /** Whether the scene gives the contact its own mu (else the friction
    *  table's for the two bodies' materials). */
   mu_given: boolean;
+  /** Its display fields as the scene gives them (rung AH.6:
+   *  `/api/nodes?contacts=1&display=1`'s `color`, api.ts decodeDisplay):
+   *  the mark's colour; absent or null where it gives none (the ramp's).
+   *  Its mark's size stays its force's (the scene format's words). */
+  display?: ContactDisplay;
 }
 
 const v3 = (v: unknown): V3 | null => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x)) ? [v[0], v[1], v[2]] : null);
@@ -137,6 +143,7 @@ export function contactsOf(j: unknown): ContactInfo[] {
       guide_b: guideOf(e.guide_b),
       mu: num(e.mu),
       mu_given: e.mu_given === true,
+      display: decodeDisplay("contact", e),
     });
   }
   return out;
@@ -232,6 +239,14 @@ export function forceShare(normal: number | null | undefined, peak: number | nul
   if (!isClosed(normal)) return null;
   const p = typeof peak === "number" && Number.isFinite(peak) && peak > 0 ? peak : normal!;
   return Math.min(1, normal! / p);
+}
+
+/** A closed contact's mark's colour (rung AH.6): the scene's `color` where
+ *  it gives one, else `ramp` at its force's share (the cords' tension ramp,
+ *  as Y.8 coloured every mark); its size is its force's either way
+ *  (`markRadius`). */
+export function markColour(c: Pick<ContactInfo, "display">, share: number, ramp: (share: number) => string): string {
+  return decodeColor(c.display?.color) ?? ramp(share);
 }
 
 /** A closed contact's mark radius (m) at a frame, or null where it is not

@@ -71,6 +71,10 @@ export interface CableInfo {
   /** The scene's colour of a tendon cord (`tendons.cables[].color`), null
    *  where it gives none or for a particle cable; `looks=1` (rung F.4). */
   color?: string | null;
+  /** A tendon cord's display width (`tendons.cables[].width`), null where
+   *  the scene gives none or for a particle cable; `display=1` (rung AH.4,
+   *  asked since AH.6: read through `decodeDisplay("cable", ...)`). */
+  width?: unknown;
 }
 
 export interface RunSummary {
@@ -229,16 +233,35 @@ export interface NodesAnswer {
  *  not a parameter of `nodesUrl`'s chain: a server before AD.6 refuses
  *  `forces` by name (422), and a refusal then costs the force laws alone
  *  (`getForces`), never the cords' answer. */
-export function forcesUrl(id: string): string {
-  return `/api/nodes?run=${q(id)}&forces=1&looks=1`;
+export function forcesUrl(id: string, display = false): string {
+  // rung AH.6: the display fields last (each force law's size and
+  // scene_color, PROTOCOL.md "The display fields")
+  return `/api/nodes?run=${q(id)}&forces=1&looks=1${display ? "&display=1" : ""}`;
 }
 
-/** The run's force laws as `/api/nodes?forces=1&looks=1` answers them (the
- *  answer whole; forcelaw.ts forcesOf reads its `forces`), or null where the
- *  server refuses the parameter (a server before rung AD.6: 422, said). */
+/** An answer asked with `display=1` (rung AH.6, AH.5's rule for the
+ *  nodes): a server that refuses `display` by name (422 naming it, a
+ *  server that knows the parameter and not this value) is asked again
+ *  once without it, and each part is then drawn by the rule; any other
+ *  refusal is the caller's. */
+async function withDisplay(url: (display: boolean) => string): Promise<unknown> {
+  try {
+    return (await (await get(url(true))).json()) as unknown;
+  } catch (e) {
+    if (!refusesParam(e, "display")) throw e;
+    console.warn(`display refused, asked without it: ${e instanceof Error ? e.message : String(e)}`);
+    return (await (await get(url(false))).json()) as unknown;
+  }
+}
+
+/** The run's force laws as `/api/nodes?forces=1&looks=1&display=1` answers
+ *  them (the answer whole; forcelaw.ts forcesOf reads its `forces`), or
+ *  null where the server refuses the parameter (a server before rung
+ *  AD.6: 422, said); `display` dropped on a refusal naming it (rung AH.6,
+ *  `withDisplay`). */
 export async function getForces(id: string): Promise<unknown> {
   try {
-    return (await (await get(forcesUrl(id))).json()) as unknown;
+    return await withDisplay((d) => forcesUrl(id, d));
   } catch (e) {
     if (!(e instanceof ApiError && e.status === 422)) throw e;
     console.warn(`forces refused, no force law drawn or listed: ${e.message}`);
@@ -250,16 +273,18 @@ export async function getForces(id: string): Promise<unknown> {
  *  Its own request, as the force laws' (`forcesUrl`): a server before AH.1
  *  refuses `stops` by name (422), and a refusal then costs the stops alone
  *  (`getStops`), never the cords' answer. */
-export function stopsUrl(id: string): string {
-  return `/api/nodes?run=${q(id)}&stops=1`;
+export function stopsUrl(id: string, display = false): string {
+  // rung AH.6: the display fields last (each stop's depth and color)
+  return `/api/nodes?run=${q(id)}&stops=1${display ? "&display=1" : ""}`;
 }
 
-/** The run's stops as `/api/nodes?stops=1` answers them (the answer whole;
- *  stop.ts stopsOf reads its `stops`), or null where the server refuses the
- *  parameter (a server before rung AH.1: 422, said). */
+/** The run's stops as `/api/nodes?stops=1&display=1` answers them (the
+ *  answer whole; stop.ts stopsOf reads its `stops`), or null where the
+ *  server refuses the parameter (a server before rung AH.1: 422, said);
+ *  `display` dropped on a refusal naming it (rung AH.6, `withDisplay`). */
 export async function getStops(id: string): Promise<unknown> {
   try {
-    return (await (await get(stopsUrl(id))).json()) as unknown;
+    return await withDisplay((d) => stopsUrl(id, d));
   } catch (e) {
     if (!(e instanceof ApiError && e.status === 422)) throw e;
     console.warn(`stops refused, no stop drawn or listed: ${e.message}`);
@@ -357,10 +382,11 @@ export function runUrl(id: string, looks = false, display = false): string {
   return `/api/run?run=${q(id)}&chain=1${looks ? "&looks=1" : ""}${display ? "&display=1" : ""}`;
 }
 
-export async function getRun(id: string, looks = false): Promise<RunSummary> {
+export async function getRun(id: string, looks = false, display = false): Promise<RunSummary> {
   // chain=1 (rung M.4b): each body's parent, so the read-out can name it and measure a chained
-  // slide on it
-  return (await (await get(runUrl(id, looks))).json()) as RunSummary;
+  // slide on it; rung AH.6: display=1 when asked, each cable's `width`,
+  // dropped on a refusal naming it (`withDisplay`)
+  return (await withDisplay((d) => runUrl(id, looks, display && d))) as RunSummary;
 }
 
 /** `/api/nodes`' URL: `bends`, `springs` and (rung F.4, with `springs`)

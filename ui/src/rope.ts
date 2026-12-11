@@ -802,3 +802,68 @@ export function parseTurns(j: unknown, names: string[]): (CordTurns | null)[][] 
   }
   return out;
 }
+
+// ---- a cord's section: round, or flat at the scene's width (rung AH.6) --------
+//
+// goal-v1.23.0's item 3, the owner's ruling Q6 (a): every tendon cord may
+// give a display `width` (`tendons.cables[].width`, `/api/run?display=1`'s
+// cable `width`), so a flat belt reads as one.  Without it a cord is drawn
+// round at its `diameter`, as since rung N.3 (no diameter: the hairline
+// only, camera.ts cordRadius); with it, as a band `width` wide and its
+// `diameter` thick (a flat belt's thickness is its diameter: the solver's
+// cord is a line, the diameter its only size across), or
+// `BAND_THICKNESS_SHARE` of its width thick where it gives no diameter.  The
+// band's width lies along the normal of the plane its path lies in
+// (`bandAcross`: Newell's normal of the polyline, the area vector, which for
+// a belt round pulleys on parallel axes is their axis), as Simscape's belt
+// blocks lay a flat belt's ribbon across its pulleys; a path with no plane
+// (a straight cord) keeps the tube's own frame (tube.ts).
+
+/** A band's thickness as a share of its width where the scene gives the cord
+ *  a `width` and no `diameter`: a quarter, a timing belt's proportion (a
+ *  6 mm GT2 belt is 1.38 mm thick). */
+export const BAND_THICKNESS_SHARE = 0.25;
+
+/** A cord's drawn section (m, before the width control): `radius` its half
+ *  thickness, and `half` its half width where the scene gives a `width` (a
+ *  band), null where it does not (round, at `radius`).  Without a width the
+ *  radius is half the diameter (0 for none), N.3's rule unchanged. */
+export function cordSection(diameter: number | null | undefined, width: number | null | undefined): { radius: number; half: number | null } {
+  const d = typeof diameter === "number" && diameter > 0 && Number.isFinite(diameter) ? diameter : 0;
+  const w = typeof width === "number" && width > 0 && Number.isFinite(width) ? width : null;
+  if (w === null) return { radius: d / 2, half: null };
+  return { radius: (d > 0 ? d : BAND_THICKNESS_SHARE * w) / 2, half: w / 2 };
+}
+
+/** The direction a band's width lies along (a unit vector): the normal of
+ *  the plane its centre line lies in, Newell's (the sum of p_i x p_i+1 about
+ *  the points' mean, closed back to the first), or null where the line
+ *  has no plane (its area under `1e-9` of its extent squared: a straight
+ *  cord, a point). */
+export function bandAcross(points: ArrayLike<number>): V3 | null {
+  const n = Math.floor(points.length / 3);
+  if (n < 3) return null;
+  const c: V3 = [0, 0, 0];
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) c[k] = c[k]! + points[3 * i + k]! / n;
+  const a: V3 = [0, 0, 0];
+  let ext = 0;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const p: V3 = [points[3 * i]! - c[0], points[3 * i + 1]! - c[1], points[3 * i + 2]! - c[2]];
+    const q: V3 = [points[3 * j]! - c[0], points[3 * j + 1]! - c[1], points[3 * j + 2]! - c[2]];
+    a[0] += p[1] * q[2] - p[2] * q[1];
+    a[1] += p[2] * q[0] - p[0] * q[2];
+    a[2] += p[0] * q[1] - p[1] * q[0];
+    ext = Math.max(ext, Math.hypot(p[0], p[1], p[2]));
+  }
+  const l = Math.hypot(a[0], a[1], a[2]);
+  if (!(l > 1e-9 * ext * ext) || !Number.isFinite(l)) return null;
+  return [a[0] / l, a[1] / l, a[2] / l];
+}
+
+/** A cord's band in words (rung AH.6): "drawn as a band 12.00 mm wide, the
+ *  scene's", under the pointer, in its row and on its card; null where the
+ *  scene gives no `width` (nothing new). */
+export function bandWords(width: number | null | undefined, fmt: (m: number) => string): string | null {
+  return cordSection(null, width).half === null ? null : `drawn as a band ${fmt(width!)} wide, the scene's`;
+}

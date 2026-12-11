@@ -30,8 +30,11 @@ import {
   forceOfEvent,
   forceReadout,
   forceTip,
+  forceDisplayWords,
   forceWords,
   forcesOf,
+  givenSize,
+  glyphRadius,
   lineFrame,
   magnetGlyph,
   padAt,
@@ -45,6 +48,7 @@ import { eventValueWords } from "./events";
 import { fmtLength } from "./units";
 import { formatNewtons } from "./tension";
 import type { RunEvent } from "./api";
+import { PALETTES, forceLawColour } from "./theme";
 
 const REPO = path.resolve(__dirname, "..", "..");
 type Scene = { bodies: { name: string }[]; tendons: { forces: Record<string, unknown>[] } };
@@ -325,4 +329,72 @@ describe("a force law's events marked and said (rung AD.7)", () => {
       }
     });
   }
+});
+
+// Rung AH.6 (goal-v1.23.0's item 3): the scene's `size` (across its line)
+// and `color` (`display=1`'s `scene_color`); without them each glyph drawn
+// as before, point for point, for each of the ladder's three kinds.
+describe("a force law's display fields (rung AH.6)", () => {
+  const CASES = ["magnet_latch", "damper_terminal", "bumper_settle"] as const;
+  const withFields = (c: string, display: Record<string, unknown> | null): ForceInfo => {
+    const a = answerOf(c);
+    if (display) a.forces[0] = { ...a.forces[0], ...display };
+    return forcesOf(a)[0]!;
+  };
+  const B = at(0.004);
+  const size = 0.5;
+  const lay = 0.006;
+
+  it("draws each kind without them as before, point for point, absent or null", () => {
+    for (const c of CASES) {
+      const plain = withFields(c, null);
+      const nulls = withFields(c, { size: null, scene_color: null });
+      expect(nulls.display).toEqual({ size: null, color: null });
+      // AD.7's call: the radius FORCE_GLYPH_SCENE_FRACTION of the scene's size
+      const r = FORCE_GLYPH_SCENE_FRACTION * size;
+      const rule = plain.kind === "magnet" ? magnetGlyph(A, B, r) : plain.kind === "damper" ? damperGlyph(A, B, r, lay) : bumperGlyph(A, B, r, plain.rest_length);
+      const { display: _d, ...bare } = plain;
+      for (const f of [plain, nulls, bare as ForceInfo]) {
+        expect(JSON.stringify(forceGlyph(f, A, B, size, lay)), c).toBe(JSON.stringify(rule));
+        expect(forceLawColour(f.color, PALETTES.dark, f.display?.color)).toEqual(forceLawColour(f.color, PALETTES.dark));
+      }
+      expect(forceDisplayWords(nulls, String)).toBeNull();
+      const fmt = { force: (n: number) => `${n} N`, length: (m: number) => `${m} m` };
+      expect(forceTip(nulls, { force: 1, length: 0.004 }, fmt)).toEqual(forceTip(bare as ForceInfo, { force: 1, length: 0.004 }, fmt));
+      expect(forceWords(nulls, fmt)).toEqual(forceWords(bare as ForceInfo, fmt));
+      expect(forceReadout(nulls, { scene: false, force: 1, length: 0.004 }, fmt).lines).toEqual(forceReadout(bare as ForceInfo, { scene: false, force: 1, length: 0.004 }, fmt).lines);
+    }
+  });
+
+  it("draws each kind's glyph at the scene's size across its line", () => {
+    const D = 0.012;
+    for (const c of CASES) {
+      const f = withFields(c, { size: D, scene_color: "#2e86c1" });
+      expect(givenSize(f)).toBe(D);
+      expect(glyphRadius(f, size)).toBe(D / 2);
+      const g = forceGlyph(f, A, B, size, lay);
+      const rule = f.kind === "magnet" ? magnetGlyph(A, B, D / 2) : f.kind === "damper" ? damperGlyph(A, B, D / 2, lay) : bumperGlyph(A, B, D / 2, f.rest_length);
+      expect(g).toEqual(rule);
+      // its first circle (a magnet's face, a damper's bottom, a bumper's
+      // pad while open: L = 4 mm under the ladder's 10 mm free length it is
+      // pressed, so its radius grows by the bulge) square to the line
+      const first = circleOf(g.lines[0]!, A, dir());
+      if (f.kind !== "bumper") expect(first.radius).toBeCloseTo(D / 2, 12);
+      else expect(first.radius).toBeCloseTo(padAt(0.004, f.rest_length, D / 2).radius, 12);
+    }
+    // a size the app cannot read is the rule's
+    expect(givenSize(withFields("magnet_latch", { size: 0 }))).toBeUndefined();
+  });
+
+  it("is drawn in the scene's colour before its kind's, and names its size", () => {
+    const f = withFields("damper_terminal", { size: 0.012, scene_color: "#2e86c1", color: "#8e44ad" });
+    expect(forceLawColour(f.color, PALETTES.dark, f.display?.color)).toEqual({ colour: "#2e86c1", source: "scene" });
+    expect(forceLawColour(f.color, PALETTES.dark)).toEqual({ colour: "#8e44ad", source: "kind" });
+    const fmt = { force: (n: number) => `${n} N`, length: (m: number) => `${m * 1000} mm` };
+    const words = "drawn 12 mm across its line, the scene's";
+    expect(forceDisplayWords(f, fmt.length)).toBe(words);
+    expect(forceTip(f, { force: 1, length: 0.004 }, fmt).lines).toContain(words);
+    expect(forceWords(f, fmt).title).toContain(`(${words})`);
+    expect(forceReadout(f, { scene: false, force: 1, length: 0.004 }, fmt).lines).toContain(words);
+  });
 });

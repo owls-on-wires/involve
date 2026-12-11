@@ -25,6 +25,7 @@ import {
   guideOf,
   guideOutline,
   isClosed,
+  markColour,
   markRadius,
   muWords,
   normalPeaks,
@@ -42,6 +43,7 @@ import { formatNewtons } from "./tension";
 import { eventSelection } from "./selection";
 import { readMemory, writeMemory } from "./viewmemory";
 import type { V3 } from "./spring";
+import { colourWords, contactColour } from "./theme";
 
 const scene = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", "contact_latch", "scene.json"), "utf8"));
 const names: string[] = scene.bodies.map((b: { name: string }) => b.name);
@@ -343,5 +345,36 @@ describe("the fallback ref's threshold is crates/geom's REF_FALLBACK_X", () => {
     const m = /pub const REF_FALLBACK_X: f64 = ([0-9.eE+-]+);/.exec(src);
     expect(m).not.toBeNull();
     expect(REF_FALLBACK_X).toBe(Number(m![1]));
+  });
+});
+
+// Rung AH.6 (goal-v1.23.0's item 3): the scene's `color` of the mark; its
+// size stays its force's.  Without it the mark is on the ramp as before.
+describe("a contact's display field, its mark's colour (rung AH.6)", () => {
+  const ramp = (x: number): string => `ramp(${x})`;
+  const plain = contactsOf(answer)[0]!;
+  const nulls = contactsOf({ contacts: [{ ...answer.contacts[0], color: null }] })[0]!;
+  const given = contactsOf({ contacts: [{ ...answer.contacts[0], color: "#1abc9c" }] })[0]!;
+  const { display: _d, ...bare } = plain;
+  it("colours a mark without it on the ramp at its share, as before, absent or null", () => {
+    expect(nulls.display).toEqual({ color: null });
+    for (const c of [plain, nulls, bare as typeof plain]) {
+      for (const x of [0.25, 0.64, 1]) expect(markColour(c, x, ramp)).toBe(ramp(x));
+      expect(contactColour(c.display?.color)).toEqual(contactColour());
+    }
+    expect(contactColour()).toEqual({ colour: null, source: "normal" });
+    // the words without it: nothing new
+    expect(contactTip(nulls, { normal: 3, friction: 0, gap: 0 }, fmt)).toEqual(contactTip(bare as typeof plain, { normal: 3, friction: 0, gap: 0 }, fmt));
+    expect(contactWords(nulls)).toEqual(contactWords(bare as typeof plain));
+  });
+  it("draws the mark in the scene's colour at any share, its size its force's", () => {
+    expect(given.display).toEqual({ color: "#1abc9c" });
+    for (const x of [0.25, 0.64, 1]) expect(markColour(given, x, ramp)).toBe("#1abc9c");
+    // its size: markRadius takes no contact, only the scene and its force
+    expect(markRadius.length).toBe(3);
+    const use = contactColour(given.display?.color);
+    expect(use).toEqual({ colour: "#1abc9c", source: "scene" });
+    // named on the colour's own line under the pointer and in the row
+    expect(colourWords(use)).toBe("colour #1abc9c from the scene");
   });
 });

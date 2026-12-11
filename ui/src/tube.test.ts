@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { RGB } from "./tension";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { CAP_RINGS, CAP_VERTICES, RADIAL, TubeBuffer, ringRadius } from "./tube";
+import { TUBE_DEFAULT_CASES } from "./tubecases";
+import { bandAcross, cordSection } from "./rope";
 
 type V3 = [number, number, number];
 const RED: RGB = [1, 0, 0];
@@ -132,5 +136,68 @@ describe("a cable's tube (addCable)", () => {
     // the corner doubled: ring 1 the first segment's end, ring 2 the second's start
     expect(ringRadius(t.position, t.normal, RADIAL) / r).toBeCloseTo(1, 4);
     expect(ringRadius(t.position, t.normal, 2 * RADIAL) / r).toBeCloseTo(0.6, 4);
+  });
+});
+
+// Rung AH.6: a cord the scene gives a `width` is drawn as a band; one it
+// does not is drawn as before, vertex for vertex: each case's arrays as
+// 34c172d1's tube.ts made them (fixtures/tube_defaults.json, written by
+// that file before the band), with no band passed and with null.
+describe("a cord's band at the scene's width (rung AH.6)", () => {
+  const record = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "tube_defaults.json"), "utf8")) as { name: string; position: number[]; normal: number[]; index: number[] }[];
+  it("draws a cord without a width as before, vertex for vertex", () => {
+    expect(record.map((r) => r.name)).toEqual(TUBE_DEFAULT_CASES.map((c) => c.name));
+    for (const c of TUBE_DEFAULT_CASES) {
+      const want = record.find((r) => r.name === c.name)!;
+      for (const band of [undefined, null]) {
+        const t = new TubeBuffer();
+        t.addCable(c.points, c.colour, cordSection(2 * c.radius, null).radius, band);
+        // through JSON as the record was (a -0 written as 0)
+        const json = (a: ArrayLike<number>, n: number): number[] => JSON.parse(JSON.stringify(Array.from(a).slice(0, n))) as number[];
+        expect(json(t.position, 3 * t.vertices), c.name).toEqual(want.position);
+        expect(json(t.normal, 3 * t.vertices), c.name).toEqual(want.normal);
+        expect(json(t.index, t.indices), c.name).toEqual(want.index);
+      }
+    }
+  });
+
+  it("lays each ring as an ellipse, its width along the band's across direction, its thickness square to it", () => {
+    // the belt's shape: a loop in the xy plane, its across z
+    const c = TUBE_DEFAULT_CASES.find((x) => x.name === "loop")!;
+    const flat = c.points.map((v, i) => (i % 3 === 2 ? 0 : v));
+    const across = bandAcross(flat)!;
+    expect(Math.abs(across[2])).toBeCloseTo(1, 12);
+    const W = 0.01;
+    const T = 0.002;
+    const t = new TubeBuffer();
+    t.addCable(flat, c.colour, T / 2, { half: W / 2, across });
+    // ring 3 (a vertex of the loop, a mitre: stretched in the loop's plane
+    // only, so the z extent is the width's exactly)
+    const ring = Array.from({ length: RADIAL }, (_, j) => vtx(t, 3 * RADIAL + j));
+    const zs = ring.map((p) => p[2]);
+    expect(Math.max(...zs) - Math.min(...zs)).toBeCloseTo(W, 9);
+    // in the plane its extent is the thickness, times the mitre's stretch
+    // (1 / cos of half the bend, tube.ts: the ring in the bisecting plane)
+    const centre: V3 = [flat[9]!, flat[10]!, 0];
+    const inPlane = ring.map((p) => Math.hypot(p[0] - centre[0], p[1] - centre[1]));
+    const dirAt = (i: number): V3 => {
+      const d: V3 = [flat[3 * i + 3]! - flat[3 * i]!, flat[3 * i + 4]! - flat[3 * i + 1]!, 0];
+      const l = Math.hypot(...d);
+      return [d[0] / l, d[1] / l, 0];
+    };
+    const a = dirAt(2);
+    const b = dirAt(3);
+    const tl = Math.hypot(a[0] + b[0], a[1] + b[1]);
+    const stretch = 1 / (((a[0] + b[0]) * b[0] + (a[1] + b[1]) * b[1]) / tl);
+    // (the arrays are float32: 1e-9 m of a millimetre)
+    expect(Math.max(...inPlane)).toBeCloseTo((T / 2) * stretch, 8);
+    // every normal unit and pointing out of the ellipse
+    for (let j = 0; j < RADIAL; j++) {
+      const v = 3 * (3 * RADIAL + j);
+      const n: V3 = [t.normal[v]!, t.normal[v + 1]!, t.normal[v + 2]!];
+      expect(Math.hypot(...n)).toBeCloseTo(1, 6);
+      const o: V3 = [ring[j]![0] - centre[0], ring[j]![1] - centre[1], ring[j]![2]];
+      expect(o[0] * n[0] + o[1] * n[1] + o[2] * n[2]).toBeGreaterThan(0);
+    }
   });
 });

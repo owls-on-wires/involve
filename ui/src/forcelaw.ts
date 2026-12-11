@@ -42,6 +42,13 @@
 // server's `FORCE_COLOURS`), as a spring by the scene's; the palette's
 // spring colour where the answer gives none (theme.ts forceLawColour).
 //
+// The scene's display fields (rung AH.6, 1.23.0: goal-v1.23.0's item 3;
+// `size` and `color` since AH.3, `/api/nodes?forces=1&looks=1&display=1`'s
+// `size` and `scene_color` since AH.4): the glyph at the scene's `size`
+// across its line (its radius half of it, `glyphRadius`), in the scene's
+// colour before its kind's.  Without them each is drawn by the rule above,
+// point for point (forcelaw.test.ts).
+//
 // Listed in a Force laws section of its own after the Laws
 // (components.ts), a row each with show and hide, kept by a reload
 // (viewmemory.ts `hiddenForces`), selected (selection.ts kind `force`),
@@ -52,6 +59,7 @@
 //
 // Plain numbers (no three.js): forcelaw.test.ts.
 
+import { decodeDisplay, type ForceDisplay } from "./api";
 import type { ElementReadout, ElementValue } from "./readout";
 import { DEFAULT_COIL_SCENE_FRACTION, endAt, formatStiffness, type V3 } from "./spring";
 import type { BodyPose } from "./rope";
@@ -86,6 +94,10 @@ export interface ForceInfo {
   rest_length: number | null;
   /** The kind's colour with `looks=1` ("#rrggbb"), null without it. */
   color: string | null;
+  /** Its display fields as the scene gives them (rung AH.6: `display=1`'s
+   *  `size` and `scene_color`, api.ts decodeDisplay); absent or null where
+   *  it gives none (the rule's). */
+  display?: ForceDisplay;
 }
 
 const v3 = (v: unknown): V3 | null => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x)) ? [v[0], v[1], v[2]] : null);
@@ -128,6 +140,7 @@ export function forcesOf(j: unknown): ForceInfo[] {
       stiffness: num(e.stiffness),
       rest_length: num(e.rest_length),
       color: typeof e.color === "string" ? e.color : null,
+      display: decodeDisplay("force", e),
     });
   }
   return out;
@@ -324,11 +337,26 @@ export function bumperGlyph(a: V3, b: V3, r: number, L0: number | null): ForceGl
   };
 }
 
-/** A force law's glyph between its placed points: the scene's size sets
- *  its radius (`FORCE_GLYPH_SCENE_FRACTION`), `lay` its length at the
- *  scene's lay (a damper's cylinder). */
-export function forceGlyph(info: Pick<ForceInfo, "kind" | "rest_length">, a: V3, b: V3, sceneSize: number, lay: number): ForceGlyph {
-  const r = FORCE_GLYPH_SCENE_FRACTION * (sceneSize > 0 && Number.isFinite(sceneSize) ? sceneSize : 1);
+/** The size the scene gives a force law's glyph across its line (m, rung
+ *  AH.6), or undefined where it gives none (the rule's). */
+export function givenSize(info: Pick<ForceInfo, "display">): number | undefined {
+  const d = info.display?.size;
+  return typeof d === "number" && d > 0 && Number.isFinite(d) ? d : undefined;
+}
+
+/** A glyph's radius (m): half the scene's `size` where it gives one (rung
+ *  AH.6), else `FORCE_GLYPH_SCENE_FRACTION` of the scene's extent. */
+export function glyphRadius(info: Pick<ForceInfo, "display">, extent: number): number {
+  const given = givenSize(info);
+  return given !== undefined ? given / 2 : FORCE_GLYPH_SCENE_FRACTION * (extent > 0 && Number.isFinite(extent) ? extent : 1);
+}
+
+/** A force law's glyph between its placed points: its radius `glyphRadius`
+ *  (the scene's `size` where given, else a share of the scene's extent
+ *  `sceneSize`), `lay` its length at the scene's lay (a damper's
+ *  cylinder). */
+export function forceGlyph(info: Pick<ForceInfo, "kind" | "rest_length" | "display">, a: V3, b: V3, sceneSize: number, lay: number): ForceGlyph {
+  const r = glyphRadius(info, sceneSize);
   switch (info.kind) {
     case "magnet":
       return magnetGlyph(a, b, r);
@@ -418,11 +446,21 @@ export function lengthName(kind: ForceKind): string {
   return kind === "magnet" ? "gap" : "length";
 }
 
+/** The size the scene gives a force law, in words (rung AH.6): "drawn
+ *  12.00 mm across its line, the scene's"; null where it gives none (its
+ *  colour is said by the colour's own line, theme.ts colourWords). */
+export function forceDisplayWords(f: Pick<ForceInfo, "display">, fmt: (m: number) => string): string | null {
+  const d = givenSize(f);
+  return d === undefined ? null : `drawn ${fmt(d)} across its line, the scene's`;
+}
+
 /** The tooltip of a force law under the pointer: its law and its ends; at
  *  the frame shown, its state, force and length (the run's series); in a
- *  scene alone, what its law does. */
+ *  scene alone, what its law does; the size the scene gives (rung AH.6). */
 export function forceTip(f: ForceInfo, r: ForceReading, fmt: ForceFmt): { name: string; lines: string[] } {
   const lines = [lawWords(f, fmt), endWords(f)];
+  const shown = forceDisplayWords(f, fmt.length);
+  if (shown) lines.push(shown);
   if (known(r.force) || known(r.length)) {
     lines.push(`${stateWords(f, r)}: force ${known(r.force) ? fmt.force(r.force) : "-"}, ${lengthName(f.kind)} ${known(r.length) ? fmt.length(r.length) : "-"}`);
   } else lines.push(sceneWords(f.kind));
@@ -445,7 +483,8 @@ export function sceneWords(kind: ForceKind): string {
  *  ends and how it is drawn in its title. */
 export function forceWords(f: ForceInfo, fmt: ForceFmt): { detail: string; title: string } {
   const drawn = f.kind === "magnet" ? "its two faces at its gap" : f.kind === "damper" ? "a dashpot, its rod sliding with its length" : "a pad at its free length, pressed when shorter";
-  return { detail: f.kind, title: `${f.name}: ${lawWords(f, fmt)}, ${endWords(f)}; drawn as ${drawn}` };
+  const shown = forceDisplayWords(f, fmt.length);
+  return { detail: f.kind, title: `${f.name}: ${lawWords(f, fmt)}, ${endWords(f)}; drawn as ${drawn}${shown ? ` (${shown})` : ""}` };
 }
 
 /** A force law's read-out at a frame (the spring's peer): its force and
@@ -456,6 +495,9 @@ export function forceReadout(f: ForceInfo, o: { scene: boolean } & ForceReading,
   const F = known(o.force) ? o.force : null;
   const L = known(o.length) ? o.length : null;
   const lines = [`force: ${F === null ? none : `${fmt.force(F)}, ${stateWords(f, o)}`}`, `${lengthName(f.kind)}: ${L === null ? none : fmt.length(L)}`, `${lawWords(f, fmt)}, ${endWords(f)}`];
+  // rung AH.6: the size the scene gives, nothing new without it
+  const shown = forceDisplayWords(f, fmt.length);
+  if (shown) lines.push(shown);
   const values: ElementValue[] = [
     { label: "force", value: F, fmt: fmt.force },
     { label: lengthName(f.kind), value: L, fmt: fmt.length },

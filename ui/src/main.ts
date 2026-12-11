@@ -32,9 +32,9 @@ import { eventFrame, eventFramePoints, eventState } from "./eventframe";
 import { MEMORY_KEY, fadedOf, opacityOf, readMemory, restores, writeMemory, type ViewMemory } from "./viewmemory";
 import { OPACITY_STEP, alongLine, boxCorner, lineCorner, nearestOnLine, placePopup, popupAfter, popupContent, seenBox, tabIntoPopup, within, type PopupAnchor, type PopupPointer, type PopupState } from "./popup";
 import { failureStatus, retryDelay, retryable } from "./retry";
-import { ApiError, decodeColor, getBinary, getEvents, getForces, getNodes, getStops, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type SpringInfo, type RunListing, type RunSummary } from "./api";
+import { ApiError, decodeColor, decodeDisplay, getBinary, getEvents, getForces, getNodes, getStops, getRun, getRunList, getStatus, meshUrl, type CableNodes, type NodeInfo, type NodesAnswer, type RunEvent, type SpringInfo, type RunListing, type RunSummary } from "./api";
 import { CABLE_COLOURING_HELP, DEFAULT_SETTINGS, loadSettings, resolveReduced, resolveTheme, saveSettings, settingFields, settingName, upWarning, widthLabel, type SettingId, type Settings, type Store } from "./settings";
-import { undrawnNote } from "./rope";
+import { bandWords, undrawnNote } from "./rope";
 import { clockTime, fmtForce, fmtLength, fmtLengthNumber, fmtTorque, frameStep, lengthScale, playheadTime, quiet, setUnits, units } from "./units";
 import { couplingReadout, couplingTip, couplingWords, couplingsOf, fmtCouplingD, type CouplingInfo } from "./coupling";
 import { pinReadout, pinTip, pinWords, pinsOf, type PinInfo } from "./pin";
@@ -1379,7 +1379,10 @@ function cableWords(el: HTMLElement, c: RunSummary["cables"][number], j: number)
   const bw = beltWords(c, S.markNames?.nodes[j] ?? null);
   const peak = [c.tension_max !== null ? `peak ${formatNewtons(c.tension_max)}` : "", lim !== null ? `limit ${formatNewtons(lim)}` : "", tw.detail, bw.detail].filter((x) => x).join(", ");
   el.innerHTML = `${esc(c.name)}<span class="component-kind">${esc(peak)}</span>`;
+  // rung AH.6: the band the scene's width draws it as, nothing without one
+  const band = bandWords(decodeDisplay("cable", c).width, (m) => fmtLength(m));
   el.title = `${c.name}: ${c.points ?? "?"} points, diameter ${c.diameter !== null ? `${fmtLengthNumber(c.diameter)} ${units().length}` : "?"}` +
+    (band ? `, ${band}` : "") +
     (c.break_load ? `, break load ${formatNewtons(c.break_load)}` : "") +
     (lim !== null && c.safety_factor !== null && c.safety_factor !== 1 ? ` over a safety factor of ${c.safety_factor}` : "") +
     (tw.title ? `, ${tw.title}` : "") +
@@ -2079,7 +2082,10 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
       const num = (v: number | undefined): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
       return { node: r.node, z: num(at?.z), normal: num(at?.normal), friction: num(at?.friction) };
     });
-    return cableReadout({ name: c.name, scene, tension: T, slack: T !== null && viewer.tensionScale.isSlack(T), length, limit: overloadLimit(c), twists: scene ? [] : twists, runners: scene ? [] : runners });
+    const ro = cableReadout({ name: c.name, scene, tension: T, slack: T !== null && viewer.tensionScale.isSlack(T), length, limit: overloadLimit(c), twists: scene ? [] : twists, runners: scene ? [] : runners });
+    // rung AH.6: and the band its width draws it as, nothing without one
+    const band = bandWords(decodeDisplay("cable", c).width, (m) => fmtLength(m));
+    return band ? { ...ro, lines: [...ro.lines, band] } : ro;
   }
   if (sel.kind === "coupling") {
     // rung U.7: what it carries, its d and band state, its loss, from the
@@ -2543,8 +2549,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   let run: RunSummary;
   try {
     // looks=1 (rung F.4): each body's and cable's scene colour, which the
-    // viewer draws since rung F.9
-    run = await getRun(id, true);
+    // viewer draws since rung F.9; display=1 (rung AH.6): each cable's
+    // `width`, a flat belt drawn as a band (rope.ts cordSection)
+    run = await getRun(id, true, true);
   } catch (e) {
     if (gen !== S.generation) return;
     S.run = null;
@@ -2726,7 +2733,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   viewer.setLaws(S.laws, S.laws.map((l) => lawKinds(l).slideA), jsStore ? () => jsStore.lawPeaks : null);
   viewer.setLawSeries(jsStore?.lawNames ?? null);
   // and the force laws' glyphs, each in its kind's colour (rung AD.7)
-  viewer.setForces(S.forces, S.forces.map((f) => forceLawColour(f.color, PALETTES[theme]).colour ?? PALETTES[theme].spring));
+  viewer.setForces(S.forces, S.forces.map((f) => forceLawColour(f.color, PALETTES[theme], f.display?.color).colour ?? PALETTES[theme].spring));
   viewer.setForceSeries(jsStore?.forceNames ?? null);
   // and the stops' blocks, coloured by their force (rung AH.1)
   viewer.setStops(S.stops, jsStore ? () => jsStore.stopPeaks : null);
@@ -4058,6 +4065,9 @@ function updateTooltip(): void {
   if (hit.under > 1) tip.innerHTML += `<br>the front one of ${hit.under} under the pointer`;
   // a turn on a drum: a click chooses the drum (pick.ts, clickChooses)
   if (hit.drum !== null) tip.innerHTML += `<br>click: chooses ${esc(S.run.bodies[hit.drum]?.name ?? "the drum")}`;
+  // rung AH.6: a band at the scene's width says so
+  const band = bandWords(decodeDisplay("cable", S.run.cables[hit.cable] ?? {}).width, (m) => fmtLength(m));
+  if (band) tip.innerHTML += `<br>${esc(band)}`;
   // its colour (rung F.9): by its tension, or the scene's
   tip.innerHTML += `<br>${esc(colourWords(useOf("cables", hit.cable)))}`;
   // the width control (rung F.7): said whenever the cord is drawn wider

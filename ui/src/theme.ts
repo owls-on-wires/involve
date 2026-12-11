@@ -459,10 +459,13 @@ export function jointSpringColour(color: string | null | undefined, run: boolean
 
 /** A contact's colour (rung Y.8, 1.15.0): a colour a frame on the cords'
  *  ramp at its normal force (contact.ts), as a joint spring's at its
- *  moment; the scene gives a contact none, and a scene alone draws no
- *  contact (no force), so its row shows the ramp either way. */
-export function contactColour(): ColourUse {
-  return { colour: null, source: "normal" };
+ *  moment; a scene alone draws no contact (no force), so its row shows the
+ *  ramp either way; since rung AH.6 the scene's `color` where it gives one
+ *  (its display field; contact.ts markColour), its mark's size still its
+ *  force's. */
+export function contactColour(color: string | null | undefined = null): ColourUse {
+  const c = sceneHex(color);
+  return c ? { colour: c, source: "scene" } : { colour: null, source: "normal" };
 }
 
 /** A law's colour (rung Z.7, 1.16.0): in a run, a colour a frame on the
@@ -476,17 +479,24 @@ export function lawColour(run: boolean, p: Palette): ColourUse {
 /** A force law's colour (rung AD.7, 1.20.0, the spring's peer): its kind's,
  *  the server's (`/api/nodes?forces=1&looks=1`'s `color`, `FORCE_COLOURS`),
  *  as a body's kind colour is; the palette's spring colour where the answer
- *  gives none (the scene gives a force law no colour of its own). */
-export function forceLawColour(color: string | null | undefined, p: Palette): ColourUse {
+ *  gives none; since rung AH.6 the scene's own `color` before either
+ *  (`display=1`'s `scene_color`), as a body's scene colour comes before its
+ *  kind's. */
+export function forceLawColour(color: string | null | undefined, p: Palette, sceneColor: string | null | undefined = null): ColourUse {
+  const own = sceneHex(sceneColor);
+  if (own) return { colour: own, source: "scene" };
   const c = sceneHex(color);
   return c ? { colour: c, source: "kind" } : { colour: p.spring, source: "viewer" };
 }
 
 /** A stop's colour (rung AH.1, 1.23.0): in a run, a colour a frame on the
  *  cords' ramp at its force (stop.ts stopShare, the law's rule); in a scene
- *  alone (no force), the palette's route grey, the viewer's (the scene
- *  gives a stop none). */
-export function stopColour(run: boolean, p: Palette): ColourUse {
+ *  alone (no force), the palette's route grey, the viewer's; since rung
+ *  AH.6 the scene's `color` where it gives one (its display field), in a
+ *  run and a scene alone alike. */
+export function stopColour(run: boolean, p: Palette, color: string | null | undefined = null): ColourUse {
+  const c = sceneHex(color);
+  if (c) return { colour: c, source: "scene" };
   return run ? { colour: null, source: "force" } : { colour: p.route, source: "viewer" };
 }
 

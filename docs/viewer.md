@@ -789,7 +789,9 @@ force the contact carries in the run (the frames loaded so far until the
 run is all in) a disc 1 % of the scene's size in radius, its area in
 proportion to the force, never under 25 % of that area (so a contact
 just closed is seen) nor under 4 px in radius on screen, and its colour
-the cords' tension ramp at the same share. The pointer on its mark names
+the cords' tension ramp at the same share; since 1.23.0 a contact the
+scene gives a `color` has its mark in that colour, its size still its
+force's. The pointer on its mark names
 it: its two patches (whose body and which guide, and its kind), its
 friction coefficient and whose it is (its own, or the friction table's
 for the two parts' materials), and at the frame shown whether it is
@@ -880,11 +882,15 @@ while the bumper is open and pressed to the second part's point (marked
 by a small disc) while it is shorter, the pad then fattening to keep its
 volume, up to twice its width. The glyphs are 0.5 % of the scene's size
 in radius, in their kind's colour (a magnet red, a damper violet, a
-bumper brown: the server's). The pointer on a glyph names it: its law (a
+bumper brown: the server's); since 1.23.0 a force law the scene gives a
+`size` is drawn that wide across its line (a magnet's faces, a damper's
+cylinder, a bumper's pad), and one it gives a `color` in that colour. The
+pointer on a glyph names it: its law (a
 magnet's holding force at its contact gap, or its table; a damper's
 coefficient; a bumper's stiffness, damping and free length), its two
 parts, and at the frame shown whether it pulls, lengthens or shortens,
-or is closed or open, its force and its length (a magnet's gap).
+or is closed or open, its force and its length (a magnet's gap), and the
+size the scene gives ("drawn 12.00 mm across its line, the scene's").
 Components lists the force laws after the laws, in a Force laws section,
 a count and a row each with its show / hide box, its name and kind, and
 in its title its law and parts; the pointer on a row marks its glyph,
@@ -910,14 +916,22 @@ is drawn as a block behind each of its two faces, in that face's part's
 frame and laid again at every frame by the part's pose, so a stop that
 closes shows its two blocks meeting at their faces. A block's front is
 its face at the face's extent (a rectangle's two spans; an annulus from
-its inner to its outer radius over its span, at 2 % of the scene's size
-where the scene leaves it unbounded), its depth a quarter of the face's
-least span, and it is drawn as its edges, over the bodies. In a run it
+its inner to its outer radius over its span, at 2 % of the scene's size,
+or twice its inner radius if that is larger, where the scene leaves it
+unbounded), its depth a quarter of the face's least span (the first
+face's block at the scene's `depth` where the stop gives one, since
+1.23.0), and it is drawn as its edges, over the bodies. In a run it
 is coloured on the cords' ramp by its force over the largest it carries
-in the frames loaded; in a scene alone it is the route's grey. The
-pointer on a block names the stop as the run does (its two faces as
-`A.fa|B.fb`), its two parts and faces, and at the frame shown whether it
-is closed or open and its force (`stop_force`). Components lists the
+in the frames loaded; in a scene alone it is the route's grey; a stop the
+scene gives a `color` is drawn in it, in a run and a scene alone. Its
+edges are picked where they are drawn: over the background the pointer
+finds one from a few pixels beside it, but inside a block or over a part
+only on the edge itself, so a tap on a part seen through or between the
+blocks chooses the part. The pointer on a block names the stop as the
+run does (its two faces as `A.fa|B.fb`), its two parts and faces, and at
+the frame shown whether it is closed or open and its force
+(`stop_force`), and the depth the scene gives ("face a's block 8.00 mm
+deep, the scene's"). Components lists the
 stops after the force laws, in a Stops section, a count and a row each
 with its show / hide box, its name and its two parts; the pointer on a
 row marks its blocks, and on a block its row. A stop hidden from its

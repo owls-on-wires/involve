@@ -22,10 +22,25 @@
 // one range (`spans`), so a test reads the uploaded arrays a cable at a
 // time.
 //
+// Since rung AH.6 (1.23.0) a cord the scene gives a display `width` is drawn
+// as a band (rope.ts cordSection, bandAcross): each ring an ellipse, its
+// half width along the band's across direction (taken off the tangent) and
+// its half thickness square to it, its normals the ellipse's; its ends
+// half-ellipsoids.  A cord without a width passes no band and is drawn as
+// before, vertex for vertex (tube.test.ts).
+//
 // Plain numbers into growable typed arrays (no three.js): tube.test.ts
 // holds the mesh to those properties; viewer.ts uploads the arrays.
 
 import type { RGB } from "./tension";
+
+/** A band's look (rung AH.6, rope.ts cordSection and bandAcross): its half
+ *  width (m, as drawn) and the direction its width lies along (null: the
+ *  tube's own transported frame). */
+export interface Band {
+  half: number;
+  across: V3 | null;
+}
 
 /** Segments round the tube. */
 export const RADIAL = 8;
@@ -86,11 +101,11 @@ export class TubeBuffer {
    *  length (rung B.2): the colour from `tension.ts`'s `cableLook`, the
    *  radius the cable's with the on-screen minimum (camera.ts,
    *  `cordRadius`) already applied to it.  Returns the vertices added. */
-  addCable(points: ArrayLike<number>, colour: RGB, radius: number): number {
+  addCable(points: ArrayLike<number>, colour: RGB, radius: number, band: Band | null = null): number {
     const S = Math.max(Math.floor(points.length / 3) - 1, 0);
     const c = Array.from({ length: S }, () => colour);
     const r = Array.from({ length: S }, () => radius);
-    return this.add(points, c, c, r, r);
+    return this.add(points, c, c, r, r, band);
   }
 
   private room(nv: number, ni: number): void {
@@ -138,7 +153,7 @@ export class TubeBuffer {
   /** One cord's tube.  `points` is its centre line (3 a vertex); segment s
    *  (vertices s, s + 1) has the colours `cA[s]`, `cB[s]` and radii
    *  `rA[s]`, `rB[s]` at its two ends.  Returns the vertices added. */
-  add(points: ArrayLike<number>, cA: RGB[], cB: RGB[], rA: number[], rB: number[]): number {
+  add(points: ArrayLike<number>, cA: RGB[], cB: RGB[], rA: number[], rB: number[], band: Band | null = null): number {
     const P = Math.floor(points.length / 3);
     const S = P - 1;
     if (S < 1) return 0;
@@ -163,19 +178,39 @@ export class TubeBuffer {
     const pos = this.position;
     const nor = this.normal;
     const col = this.colour;
+    // a band's half width along nn (rung AH.6), the radius r square to it;
+    // a round tube's r both ways
+    const half = band && band.half > 0 && Number.isFinite(band.half) ? band.half : null;
     const ring = (p: V3, nn: V3, bb: V3, r: number, c: RGB, miter: V3 | null, stretch: number): number => {
       const start = this.vertices;
       const m = miter && stretch !== 1 ? miter : null;
       const sk = stretch - 1;
+      const w = half ?? r;
       for (let j = 0; j < RADIAL; j++) {
         const ca = RING_COS[j]!;
         const sa = RING_SIN[j]!;
-        const rx = ca * nn[0] + sa * bb[0];
-        const ry = ca * nn[1] + sa * bb[1];
-        const rz = ca * nn[2] + sa * bb[2];
+        let rx = ca * nn[0] + sa * bb[0];
+        let ry = ca * nn[1] + sa * bb[1];
+        let rz = ca * nn[2] + sa * bb[2];
+        // a round tube's arithmetic as before (no band: vertex for vertex)
         let ox = rx * r;
         let oy = ry * r;
         let oz = rz * r;
+        if (half !== null) {
+          // a band: w along nn, r along bb; the normal the ellipse's
+          // (cos / w, sin / r) in the ring's frame made unit
+          ox = ca * nn[0] * w + sa * bb[0] * r;
+          oy = ca * nn[1] * w + sa * bb[1] * r;
+          oz = ca * nn[2] * w + sa * bb[2] * r;
+          if (r > 0) {
+            const ex = ca / w;
+            const ey = sa / r;
+            const el = Math.hypot(ex, ey);
+            rx = (ex * nn[0] + ey * bb[0]) / el;
+            ry = (ex * nn[1] + ey * bb[1]) / el;
+            rz = (ex * nn[2] + ey * bb[2]) / el;
+          }
+        }
         if (m) {
           const k = (ox * m[0] + oy * m[1] + oz * m[2]) * sk;
           ox += k * m[0];
@@ -213,8 +248,10 @@ export class TubeBuffer {
         miter = unit(sub(b, a));
         if (miter) miter = unit(sub(miter, scale(t, dot(miter, t))));
       }
-      // parallel transport of the ring's frame
+      // parallel transport of the ring's frame; a band's across direction
+      // taken off the tangent where it has one (rung AH.6)
       n = unit(sub(n, scale(t, dot(n, t)))) ?? perp(t);
+      if (half !== null && band!.across) n = unit(sub(band!.across, scale(t, dot(band!.across, t)))) ?? n;
       const bb = cross(t, n);
       const before = i > 0 ? { c: cB[i - 1]!, r: rB[i - 1]! } : null;
       const after = i < S ? { c: cA[i]!, r: rA[i]! } : null;
@@ -233,16 +270,19 @@ export class TubeBuffer {
         firstFrame = { t, n, b: bb, p, c: after!.c, r: after!.r };
       }
       if (i === S) lastFrame = { t, n, b: bb, p, c: before!.c, r: before!.r };
-      if (i === S) this.cap(ringIn, lastFrame!, 1);
+      if (i === S) this.cap(ringIn, lastFrame!, 1, half);
     }
-    if (firstFrame) this.cap(firstRing, firstFrame, -1);
+    if (firstFrame) this.cap(firstRing, firstFrame, -1, half);
     this.spans.push([v0, this.vertices]);
     return this.vertices - v0;
   }
 
-  /** A hemisphere on the ring at `base`, toward `side` x the tangent. */
-  private cap(base: number, f: { t: V3; n: V3; b: V3; p: V3; c: RGB; r: number }, side: 1 | -1): void {
+  /** A hemisphere on the ring at `base`, toward `side` x the tangent; a
+   *  band's (`half`, rung AH.6) a half-ellipsoid, `half` along n, its
+   *  radius along b and the tangent. */
+  private cap(base: number, f: { t: V3; n: V3; b: V3; p: V3; c: RGB; r: number }, side: 1 | -1, half: number | null = null): void {
     let prev = base;
+    const w = half ?? f.r;
     for (let k = 1; k <= CAP_RINGS; k++) {
       const phi = (k * Math.PI) / 2 / (CAP_RINGS + 1);
       const cp = Math.cos(phi);
@@ -255,7 +295,16 @@ export class TubeBuffer {
           cp * (Math.cos(a) * f.n[1] + Math.sin(a) * f.b[1]) + side * sp * f.t[1],
           cp * (Math.cos(a) * f.n[2] + Math.sin(a) * f.b[2]) + side * sp * f.t[2],
         ];
-        this.vertex([f.p[0] + f.r * rad[0], f.p[1] + f.r * rad[1], f.p[2] + f.r * rad[2]], rad, f.c);
+        if (half === null) {
+          this.vertex([f.p[0] + f.r * rad[0], f.p[1] + f.r * rad[1], f.p[2] + f.r * rad[2]], rad, f.c);
+          continue;
+        }
+        const ca = cp * Math.cos(a);
+        const sb = cp * Math.sin(a);
+        const st = side * sp;
+        const off: V3 = [0, 1, 2].map((q) => ca * w * f.n[q]! + sb * f.r * f.b[q]! + st * f.r * f.t[q]!) as V3;
+        const nrm = unit([0, 1, 2].map((q) => (ca / w) * f.n[q]! + (sb / f.r) * f.b[q]! + (st / f.r) * f.t[q]!) as V3) ?? rad;
+        this.vertex([f.p[0] + off[0], f.p[1] + off[1], f.p[2] + off[2]], nrm, f.c);
       }
       for (let j = 0; j < RADIAL; j++) this.quad(prev + j, prev + ((j + 1) % RADIAL), start + j, start + ((j + 1) % RADIAL));
       prev = start;

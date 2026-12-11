@@ -5,7 +5,10 @@ import type { NodeInfo } from "./api";
 import type { Quat, V3 } from "./glyphs";
 import { drumSpan, generators, perp, planGlyphs, rotate, unrotate, type GlyphBody } from "./glyphs";
 import {
+  BAND_THICKNESS_SHARE,
   LENGTH_ERROR,
+  bandAcross,
+  cordSection,
   SEG_FILLET,
   SEG_SPAN,
   SEG_STORED,
@@ -849,5 +852,34 @@ describe("/api/turns", () => {
     expect(f[1]![1]!.wound.get(0)).toBe(0.4);
     expect(f[0]![0]!.theta.size).toBe(0);
     expect(f[0]![2]).toBeNull();
+  });
+});
+
+// Rung AH.6 (goal-v1.23.0's item 3, the owner's ruling Q6 (a)): a cord's
+// spans at the scene's `width`, a band; without it round at its diameter,
+// as N.3 drew it (radius half the diameter, none for no diameter).
+describe("a cord's section: round, or a band at its width (rung AH.6)", () => {
+  it("is round at half its diameter without a width, absent or null, as before", () => {
+    for (const w of [undefined, null, 0, -1, NaN]) {
+      expect(cordSection(0.003, w)).toEqual({ radius: 0.0015, half: null });
+      expect(cordSection(null, w)).toEqual({ radius: 0, half: null });
+    }
+  });
+  it("is a band its width wide and its diameter thick, or a share of its width thick without one", () => {
+    expect(cordSection(0.003, 0.012)).toEqual({ radius: 0.0015, half: 0.006 });
+    expect(cordSection(null, 0.012)).toEqual({ radius: (BAND_THICKNESS_SHARE * 0.012) / 2, half: 0.006 });
+  });
+  it("lays a band's width along the normal of its path's plane, none for a straight cord", () => {
+    // docs/examples/20-belt's belt round its three pulleys in the xy plane
+    const belt = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "docs", "examples", "20-belt", "scene.json"), "utf8"));
+    const centres: number[][] = belt.tendons.cables[0].nodes.map((n: { body: string; point: number[] }) => {
+      const b = belt.bodies.find((x: { name: string; position?: number[] }) => x.name === n.body);
+      const at = b.position ?? [0, 0, 0];
+      return [0, 1, 2].map((k) => at[k] + n.point[k]);
+    });
+    const a = bandAcross([...centres.flat(), ...centres[0]!])!;
+    expect(Math.abs(a[2])).toBeCloseTo(1, 12);
+    expect(bandAcross([0, 0, 0, 1, 0, 0, 2, 0, 0])).toBeNull();
+    expect(bandAcross([0, 0, 0, 1, 1, 1])).toBeNull();
   });
 });

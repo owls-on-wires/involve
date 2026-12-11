@@ -18,6 +18,7 @@
 //   by `v0 .. v1` along `u` and `normal x u`; an annulus's `radius_in ..
 //   radius_out` over its span from `ref`, at `radius_out` where the scene
 //   gives one and at `STOP_UNBOUNDED_SCENE_FRACTION` of the scene's size
+//   (or `STOP_UNBOUNDED_HOLE_RADII` times its inner radius, if larger)
 //   where it leaves the face unbounded (the server's `HUGE`, 1e30), as
 //   MuJoCo draws an infinite plane at a size taken from the model's extent;
 // - its back is its front moved `depth` along `-normal` (behind the face,
@@ -34,8 +35,18 @@
 // `stopColourAt`), and the viewer's grey in a scene alone (no force to
 // show).
 //
+// The scene's display fields (rung AH.6, 1.23.0: goal-v1.23.0's item 3;
+// the scene's `depth` and `color` since AH.3, `/api/nodes?stops=1&display=1`
+// since AH.4): face a's block at the scene's `depth` (the scene format's
+// words: "the depth of the block drawn behind face a"; face b's keeps the
+// rule's), and both blocks in the scene's `color`, in place of the ramp
+// (theme.ts stopColour), its force still named under the pointer and on
+// the card.  Without them each is drawn by the rule above, point for
+// point (stop.test.ts).
+//
 // Plain numbers (no three.js): stop.test.ts.
 
+import { decodeDisplay, type StopDisplay } from "./api";
 import { guideOf, type ContactGuide, type ContactFmt } from "./contact";
 import type { ElementReadout, ElementValue } from "./readout";
 import type { BodyPose } from "./rope";
@@ -52,6 +63,11 @@ export interface StopInfo {
   body_b: string;
   body_b_index: number | null;
   face_b: ContactGuide | null;
+  /** Its display fields as the scene gives them (rung AH.6:
+   *  `/api/nodes?stops=1&display=1`, api.ts decodeDisplay): face a's
+   *  block's `depth` and the blocks' `color`; absent or null where it
+   *  gives none (the rule's). */
+  display?: StopDisplay;
 }
 
 const index = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
@@ -78,6 +94,7 @@ export function stopsOf(j: unknown): StopInfo[] {
       body_b: e.body_b,
       body_b_index: index(e.body_b_index),
       face_b: face(e.face_b),
+      display: decodeDisplay("stop", e),
     });
   }
   return out;
@@ -91,6 +108,11 @@ export function stopsOf(j: unknown): StopInfo[] {
  *  stop's face reads as a part beside it, and a fifth of a cord's reach
  *  the contact's outline draws (viewer.ts CONTACT_REACH_SCENE_FRACTION). */
 export const STOP_UNBOUNDED_SCENE_FRACTION = 0.02;
+/** An unbounded annulus with a hole is drawn out to at least this many
+ *  times its inner radius (rung AH.1's rule, named at AH.6 with the guide's
+ *  sentence it makes: AH.2's verifier's note 2), so a hole wider than the
+ *  scene's share still sits inside a ring that reads as a face. */
+export const STOP_UNBOUNDED_HOLE_RADII = 2;
 /** A block's depth behind its face, a share of the face's least span (a
  *  rectangle's shorter side, an annulus's ring width): a quarter, so the
  *  ladder's 20 mm square faces are 5 mm blocks, plates rather than cubes
@@ -148,7 +170,7 @@ export function faceExtent(g: ContactGuide, sceneSize: number): FaceExtent | nul
     if (!e1) return null;
     const rIn = finite(g.radius_in) && g.radius_in > 0 ? g.radius_in : 0;
     const bounded = finite(g.radius_out) && g.radius_out > 0 && g.radius_out < STOP_UNBOUNDED;
-    const rOut = bounded ? g.radius_out! : Math.max(STOP_UNBOUNDED_SCENE_FRACTION * sceneSize, rIn * 2);
+    const rOut = bounded ? g.radius_out! : Math.max(STOP_UNBOUNDED_SCENE_FRACTION * sceneSize, rIn * STOP_UNBOUNDED_HOLE_RADII);
     const a0 = finite(g.a0) ? g.a0 : 0;
     const a1 = finite(g.a1) ? g.a1 : a0 + TAU;
     return { shape: "annulus", point: g.point, normal: n, e1, e2: cross(n, e1), rIn: Math.min(rIn, rOut), rOut, a0, a1: a0 + Math.min(Math.max(a1 - a0, 0), TAU), bounded };
@@ -263,17 +285,25 @@ export interface StopDrawn {
   b: { lines: V3[][]; centre: V3 } | null;
 }
 
+/** Face a's block's depth as the scene gives it (m, rung AH.6), or
+ *  undefined where it gives none (the rule's, `blockDepth`). */
+export function sceneDepth(s: Pick<StopInfo, "display">): number | undefined {
+  const d = s.display?.depth;
+  return typeof d === "number" && d > 0 && Number.isFinite(d) ? d : undefined;
+}
+
 /** A stop's two blocks at a frame, its bodies' poses given by `pose` (a
- *  body index; null where it has none: that face is not drawn). */
+ *  body index; null where it has none: that face is not drawn); face a's
+ *  at the scene's `depth` where it gives one (rung AH.6). */
 export function stopDrawn(s: StopInfo, sceneSize: number, pose: (i: number) => BodyPose | null): StopDrawn {
-  const side = (g: ContactGuide | null, i: number | null): StopDrawn["a"] => {
+  const side = (g: ContactGuide | null, i: number | null, depth: number | undefined): StopDrawn["a"] => {
     if (!g || i === null) return null;
     const p = pose(i);
     if (!p) return null;
-    const b = stopBlock(g, sceneSize);
+    const b = stopBlock(g, sceneSize, depth);
     return b ? { lines: placeLines(blockLines(b), p), centre: endAt(b.centre, p) } : null;
   };
-  return { a: side(s.face_a, s.body_a_index), b: side(s.face_b, s.body_b_index) };
+  return { a: side(s.face_a, s.body_a_index, sceneDepth(s)), b: side(s.face_b, s.body_b_index, undefined) };
 }
 
 // ---- the colour ------------------------------------------------------------------------
@@ -328,11 +358,22 @@ export function stopStateWords(force: number | null): string {
   return force === null || !Number.isFinite(force) ? "-" : Math.abs(force) > 0 ? "closed" : "open";
 }
 
+/** The display fields the scene gives a stop, in words (rung AH.6): "face
+ *  a's block 8.00 mm deep, the scene's"; null where it gives no `depth`
+ *  (its `color` is said by the colour's own line, theme.ts colourWords,
+ *  as the coupling's: AH.5). */
+export function stopDisplayWords(s: Pick<StopInfo, "display">, fmt: (m: number) => string): string | null {
+  const d = sceneDepth(s);
+  return d === undefined ? null : `face a's block ${fmt(d)} deep, the scene's`;
+}
+
 /** The tooltip of a stop under the pointer: its bodies and faces; at the
  *  frame shown, its state and `stop_force` (the joints series); in a scene
- *  alone, what it holds. */
+ *  alone, what it holds; the depth the scene gives (rung AH.6). */
 export function stopTip(s: StopInfo, force: number | null, fmt: ContactFmt): { name: string; lines: string[] } {
   const lines = [stopPairWords(s, fmt.length)];
+  const shown = stopDisplayWords(s, fmt.length);
+  if (shown) lines.push(shown);
   if (force !== null && Number.isFinite(force)) lines.push(`${stopStateWords(force)}: stop_force ${fmt.force(force)}`);
   else lines.push("a force that only pushes, holding the two faces apart");
   return { name: s.name, lines };
@@ -341,9 +382,10 @@ export function stopTip(s: StopInfo, force: number | null, fmt: ContactFmt): { n
 /** A stop's row in Stops: its bodies beside its name, its pair and how it
  *  is drawn in its title. */
 export function stopWords(s: StopInfo, fmt: (m: number) => string): { detail: string; title: string } {
+  const shown = stopDisplayWords(s, fmt);
   return {
     detail: `${s.body_a} | ${s.body_b}`,
-    title: `${s.name}: ${stopPairWords(s, fmt)}; drawn as a block behind each face`,
+    title: `${s.name}: ${stopPairWords(s, fmt)}; drawn as a block behind each face${shown ? ` (${shown})` : ""}`,
   };
 }
 
@@ -353,6 +395,9 @@ export function stopReadout(s: StopInfo, o: { scene: boolean; force: number | nu
   const none = o.scene ? "none in a scene alone (open its run to see it)" : "- (not loaded yet)";
   const f = o.force !== null && Number.isFinite(o.force) ? o.force : null;
   const lines = [`stop_force: ${f === null ? none : `${fmt.force(f)}, ${stopStateWords(f)}`}`, stopPairWords(s, fmt.length)];
+  // rung AH.6: the depth the scene gives, nothing new without it
+  const shown = stopDisplayWords(s, fmt.length);
+  if (shown) lines.push(shown);
   const values: ElementValue[] = [{ label: "stop_force", value: f, fmt: fmt.force }];
   return { title: `${s.name} (stop)`, lines, values };
 }

@@ -416,17 +416,19 @@ export function columnColours(
     couplings: couplings.map((c) => couplingColour(p, (c as { display?: { color?: string | null } } | null)?.display?.color)),
     // rung W.7: the viewer's (a pin has no `color` in the scene)
     pins: pins.map(() => pinColour(p)),
-    // rung Y.8: on the ramp at its normal force (a contact has no `color`)
-    contacts: contacts.map(() => contactColour()),
+    // rung Y.8: on the ramp at its normal force; rung AH.6: the scene's
+    // `color` where it gives one
+    contacts: contacts.map((c) => contactColour((c as { display?: { color?: string | null } } | null)?.display?.color)),
     // rung Z.7: on the ramp at its force in a run, the coupling's colour in
     // a scene alone (a law has no `color`)
     laws: laws.map(() => lawColour(!routeOnly, p)),
     // rung AD.7: its kind's, the server's (the spring's peer: a spring's is
     // the scene's), in a run and a scene alone alike
-    forces: forces.map((f) => forceLawColour(f.color, p)),
+    // rung AH.6: the scene's own `color` before its kind's
+    forces: forces.map((f) => forceLawColour(f.color, p, (f as { display?: { color?: string | null } }).display?.color)),
     // rung AH.1: on the ramp at its force in a run, the viewer's grey in a
-    // scene alone (a stop has no `color`)
-    stops: stops.map(() => stopColour(!routeOnly, p)),
+    // scene alone; rung AH.6: the scene's `color` where it gives one
+    stops: stops.map((st) => stopColour(!routeOnly, p, (st as { display?: { color?: string | null } } | null)?.display?.color)),
   };
 }
 
