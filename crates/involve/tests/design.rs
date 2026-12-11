@@ -2444,3 +2444,73 @@ fn force_bumpers() {
     );
     assert!(findings_of(&force("bumper_touching"), "spring").is_empty());
 }
+
+/// Rung AG.3 (the batch's item 5): `involve pack` runs the design check
+/// after the start checks and prints its report on stderr, the lines
+/// `involve check` prints (check's stdout and stderr, pack's stderr
+/// alone, since pack's stdout is its own "written" line).  Not enforced,
+/// a REFUSE finding is a report and the file is written (0); enforced by
+/// `--design` or the scene's `design_check: true`, it refuses the pack
+/// (2) and no file is written; `--no-check` packs it silently.  The file
+/// is the same bytes whether checked or not: the checks write nothing
+/// into it.
+#[test]
+fn pack_reports_the_design_check_and_refuses_only_when_enforced() {
+    let sc = fixture("cord_clearance/touch");
+    let d = tmp("design_pack");
+    std::fs::create_dir_all(&d).unwrap();
+    // not enforced: check's lines, exit 0, the file written
+    let check = run(&[&"check", &sc]);
+    assert_eq!(check.status.code(), Some(0), "{}", text(&check.stderr));
+    let plain = d.join("plain.iscene");
+    let o = run(&[&"pack", &sc, &"-o", &plain]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    assert_eq!(
+        text(&o.stderr),
+        format!("{}{}", text(&check.stderr), text(&check.stdout)),
+        "pack's report is check's lines"
+    );
+    assert!(
+        text(&o.stderr).contains("REFUSE  cord_clearance"),
+        "{}",
+        text(&o.stderr)
+    );
+    assert!(plain.exists());
+    // --design: refused, 2, check --design's lines then pack's own last
+    // line, no file
+    let check = run(&[&"check", &sc, &"--design"]);
+    assert_eq!(check.status.code(), Some(2), "{}", text(&check.stderr));
+    let refused = d.join("refused.iscene");
+    let o = run(&[&"pack", &sc, &"-o", &refused, &"--design"]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
+    let e = text(&o.stderr);
+    let (body, last) = e
+        .trim_end()
+        .rsplit_once('\n')
+        .unwrap_or_else(|| panic!("{e}"));
+    assert_eq!(
+        format!("{body}\n"),
+        format!("{}{}", text(&check.stdout), text(&check.stderr)),
+        "pack --design's report is check --design's lines"
+    );
+    assert!(
+        last.starts_with("involve pack: not packed, no file written; --no-check packs"),
+        "{last}"
+    );
+    assert!(!refused.exists());
+    // the scene's design_check: true refuses it as --design does
+    let enforcing = copy_with(&sc, &d.join("enforcing"), |t| {
+        t.replacen("\"design_check\": false", "\"design_check\": true", 1)
+    });
+    let o = run(&[&"pack", &enforcing, &"-o", &refused]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
+    assert!(!refused.exists());
+    // --no-check: nothing checked, nothing said on stderr, the file the
+    // same bytes as the checked pack's
+    let quiet = d.join("quiet.iscene");
+    let o = run(&[&"pack", &sc, &"-o", &quiet, &"--design", &"--no-check"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    assert_eq!(text(&o.stderr), "");
+    assert!(std::fs::read(&quiet).unwrap() == std::fs::read(&plain).unwrap());
+    let _ = std::fs::remove_dir_all(&d);
+}

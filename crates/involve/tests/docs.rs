@@ -948,7 +948,11 @@ fn session(doc: &involve_scene::json::Json) -> String {
         &mut s,
         "pack",
         "Pack the scene (and the meshes it names; this one has none) into one file, named \
-         `capstan` for the viewer.",
+         `capstan` for the viewer. pack checks the scene first and prints, on stderr, the \
+         lines `involve check` prints: the start checks, then the design check's report. The \
+         file is written whatever the report says unless the design check is enforced \
+         (`--design`, or the scene's `design_check: true`); a start-check event refuses the \
+         pack (exit status 2, no file), and `--no-check` packs the scene anyway.",
         "involve pack docs/examples/3-capstan/scene.json -o capstan.iscene --name capstan",
         &[
             "pack",

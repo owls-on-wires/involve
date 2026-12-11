@@ -309,13 +309,19 @@ pub const PACK: &str = "\
 involve pack: pack a scene and its meshes into one file.
 
 usage: involve pack SCENE -o x.iscene|x.isim [--name NAME] [--run DIR]
+                   [--design] [--no-check]
 
 SCENE is a scene.json or a folder holding one; every mesh it names is
 packed with it.  To an .isim, the run's outputs in the scene's folder are
 packed too (the four files, or a refusal's two), or those in --run DIR.
 The file is a zip archive any unzip tool opens, with an involve.json
-manifest first (docs/outputs.md).  The scene is checked as involve run
-checks it.
+manifest first (docs/outputs.md).  The scene is read as involve run reads
+it, then checked: the start checks and the design check, their report on
+stderr, the lines involve check prints.  A start-check event refuses the
+pack (2), as it refuses a run's start; the design check's findings are a
+report, and the file is written whatever it says, unless the check is
+enforced (--design, or the scene's \"design_check\": true): then a REFUSE
+finding refuses the pack (2).  A refused pack writes no file.
 
   -o, --out FILE    the file to write, ending in .iscene or .isim
                     (required).
@@ -328,9 +334,17 @@ checks it.
                     with -o x.iscene (64), and when DIR does not hold
                     them, the file named (65).  Default: the scene's
                     folder.
+  --design          enforce the design check as the scene's
+                    \"design_check\": true does: a REFUSE finding refuses
+                    the pack (2).  Default: reported, not enforced.
+  --no-check        skip the start checks and the design check: nothing
+                    is checked or reported, and the scene is packed as it
+                    is, a scene they would refuse too (a packed scene is
+                    also how a fault is reported).  Default: they run.
 
-exit status: 0 written, 64 usage, 65 the scene or a mesh not valid (or a
-run's file missing), 74 a file not read or written.
+exit status: 0 written, 2 refused (a start-check event, or a REFUSE of
+an enforced design check; no file written), 64 usage, 65 the scene or a
+mesh not valid (or a run's file missing), 74 a file not read or written.
 ";
 
 /// `involve help unpack`.

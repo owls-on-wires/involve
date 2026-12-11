@@ -134,30 +134,94 @@ fn value<'a>(it: &mut std::slice::Iter<'a, String>, flag: &str) -> Result<&'a St
     it.next().ok_or_else(|| format!("{flag} needs a value"))
 }
 
+/// The checks `involve pack` makes before it writes (rung AG.3, the
+/// batch's item 5): the start checks and the design check, by the
+/// functions `involve check` makes them with (`checks`,
+/// `design_report`), their lines on stderr in check's order
+/// (check splits them over stdout and stderr; pack's stdout is its own
+/// "written" line, so the whole report goes to stderr).  Ok(()) packs.
+/// A start-check event refuses (2, question 5's ruling (b): as `run`
+/// refuses its start), as does a design REFUSE when the check is enforced
+/// (`--design` or the scene's `design_check`), the last line naming
+/// `--no-check`, since a packed scene is also how a fault is reported.
+/// The tendon model is not built: a scene `run` refuses at the model (65)
+/// still packs.
+fn pack_checks(src: &str, design: bool, err: &mut dyn Write) -> Result<(), i32> {
+    let not_packed = |err: &mut dyn Write| {
+        let _ = writeln!(
+            err,
+            "involve pack: not packed, no file written; --no-check packs the scene anyway (a \
+             packed scene is also how a fault is reported)"
+        );
+        crate::EXIT_REFUSED
+    };
+    // A scene that does not load is not checked here: the pack goes on to
+    // `involve_container::pack_with`, which reads the same file by the same
+    // reader (`Scene::load_valid`, after the same `find_scene` for a
+    // folder) and refuses it in pack's own words and status, as before
+    // AG.3 (files.rs's pack_and_unpack_on_the_command_line holds them).
+    // It cannot pack what this could not load, so nothing goes unchecked.
+    let Ok((sc, _, scene)) = crate::load_scene(src) else {
+        return Ok(());
+    };
+    match crate::checks(&sc, &scene, None, "pack", err)? {
+        Some(events) => {
+            let _ = writeln!(err, "refused to start: {} event(s)", events.len());
+            return Err(not_packed(err));
+        }
+        None => {
+            let _ = writeln!(
+                err,
+                "{scene}: the start checks pass (path_invalid, guides_on_mesh)"
+            );
+        }
+    }
+    let report = crate::design_report(&sc, &scene, "pack", err)?;
+    let enforced = crate::design_enforced(&sc, design);
+    let _ = write!(err, "{}", report.table(enforced));
+    let refusing = report.refusals().count();
+    if enforced && refusing > 0 {
+        crate::design_refused(&sc, &scene, None, refusing, err);
+        return Err(not_packed(err));
+    }
+    Ok(())
+}
+
 /// `involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name NAME] [--run
-/// DIR]`: a loose scene (a scene file, or a folder holding one) and its
-/// meshes in one file; to an `.isim`, with the run's outputs (four, or a
-/// refusal's two) from beside the scene, or from `--run DIR` (rung AG.2: a
-/// run folder that is not beside the scene; refused, 64, for an
-/// `.iscene`).  Exit 0 written, 64 usage, 65 the scene or a mesh not
-/// valid (or a file the `.isim` needs missing, named), 74 a file not read
-/// or written.
+/// DIR] [--design] [--no-check]`: a loose scene (a scene file, or a folder
+/// holding one) and its meshes in one file; to an `.isim`, with the run's
+/// outputs (four, or a refusal's two) from beside the scene, or from
+/// `--run DIR` (rung AG.2: a run folder that is not beside the scene;
+/// refused, 64, for an `.iscene`).  The scene is checked first
+/// (`pack_checks`, rung AG.3; `--no-check` skips it).  Exit 0 written,
+/// 2 refused (a start-check event, or an enforced design REFUSE), 64
+/// usage, 65 the scene or a mesh not valid (or a file the `.isim` needs
+/// missing, named), 74 a file not read or written.
 pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
             err,
             "involve pack: {msg}\nusage: involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name NAME] \
-             [--run DIR]"
+             [--run DIR] [--design] [--no-check]"
         );
         EXIT_USAGE
     };
     let (mut src, mut dst, mut name, mut run) = (None, None, None, None);
+    let (mut design, mut no_check) = (false, false);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let r = match a.as_str() {
             "-o" | "--out" => value(&mut it, a).map(|v| dst = Some(v.clone())),
             "--name" => value(&mut it, a).map(|v| name = Some(v.clone())),
             "--run" => value(&mut it, a).map(|v| run = Some(v.clone())),
+            "--design" => {
+                design = true;
+                Ok(())
+            }
+            "--no-check" => {
+                no_check = true;
+                Ok(())
+            }
             s if s.starts_with('-') => Err(format!("unknown option {s:?}")),
             s if src.is_some() => Err(format!("one scene, got a second: {s:?}")),
             s => {
@@ -189,6 +253,9 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
             err,
             &format!("{src} is packed already (involve unpack opens it into a folder)"),
         );
+    }
+    if !no_check && let Err(code) = pack_checks(&src, design, err) {
+        return code;
     }
     match involve_container::pack_with(
         Path::new(&src),

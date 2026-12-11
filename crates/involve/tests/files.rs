@@ -481,7 +481,13 @@ fn a_refused_start_packs_its_refusal() {
     let o = run(&[&"run", &scene, &"--out", &d.join("folder")]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     let iscene = d.join("lifted.iscene");
-    assert!(run(&[&"pack", &scene, &"-o", &iscene]).status.success());
+    // rung AG.3: pack refuses what the start checks refuse; --no-check
+    // packs it, since a packed scene is also how a fault is reported
+    assert!(
+        run(&[&"pack", &scene, &"-o", &iscene, &"--no-check"])
+            .status
+            .success()
+    );
     let o = run(&[&"check", &iscene]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     assert!(text(&o).contains("guide_off_mesh"), "{}", text(&o));
@@ -1190,7 +1196,13 @@ fn every_ladder_case_is_an_example_packed_from_its_scene() {
     for case in &cases {
         let source = ladder_case_dir(case).join("scene.json");
         let packed = d.join(format!("{case}.iscene"));
-        let o = run(&[&"pack", &source, &"-o", &packed]);
+        // rung AG.3: a case run with --no-check (its start checks refuse
+        // it) is packed with it, as tools/run_examples.sh packs it
+        let mut args: Vec<&dyn AsRef<std::ffi::OsStr>> = vec![&"pack", &source, &"-o", &packed];
+        if ladder_flags(case).iter().any(|f| f == "--no-check") {
+            args.push(&"--no-check");
+        }
+        let o = run(&args);
         assert!(o.status.success(), "involve pack {case}: {}", text(&o));
         let shipped_file = ladder_examples_dir().join(format!("{case}.iscene"));
         let (shipped, fresh) = (
@@ -2244,7 +2256,12 @@ fn pack_takes_a_run_folder_from_anywhere() {
     let o = run(&[&"run", &refused, &"--out", &r, &"-q", &"--no-pack"]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     let y = d.join("y.isim");
+    // the start checks refuse the scene, so pack does too (rung AG.3) but
+    // under --no-check: a packed scene is also how a fault is reported
     let o = run(&[&"pack", &refused, &"-o", &y, &"--run", &r]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert!(!y.exists());
+    let o = run(&[&"pack", &refused, &"-o", &y, &"--run", &r, &"--no-check"]);
     assert!(o.status.success(), "{}", text(&o));
     unpacks_to(&y, &r, &["events.csv", "summary.md"], &d);
     // an .iscene holds no run: 64
@@ -2269,5 +2286,82 @@ fn pack_takes_a_run_folder_from_anywhere() {
         text(&o)
     );
     assert!(!d.join("w.isim").exists());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Rung AG.3 (the batch's item 5): `involve pack` prints on stderr the
+/// lines `involve check` prints for the start checks and the design
+/// check, from the same functions: on `docs/examples/7-design-check` (a
+/// NOTED finding, the check not enforced) pack's stderr is check's
+/// stderr and stdout, and so with `--design`; the file written, exit 0.
+/// A start-check event refuses the pack (2, question 5's ruling (b)),
+/// check's lines then a last line naming `--no-check`, no file written;
+/// `--no-check` packs the scene and says nothing on stderr.
+#[test]
+fn pack_prints_the_checks_lines_and_refuses_a_start_check_event() {
+    let d = tmp("ag3-pack-checks");
+    std::fs::create_dir_all(&d).unwrap();
+    let example = involve_testkit::repo_root().join("docs/examples/7-design-check/scene.json");
+    for extra in [&[][..], &["--design"][..]] {
+        let mut args: Vec<&dyn AsRef<std::ffi::OsStr>> = vec![&"check", &example];
+        args.extend(extra.iter().map(|e| e as &dyn AsRef<std::ffi::OsStr>));
+        let check = run(&args);
+        assert_eq!(
+            check.status.code(),
+            Some(0),
+            "check {extra:?}: {}",
+            text(&check)
+        );
+        let packed = d.join("design-check.iscene");
+        let _ = std::fs::remove_file(&packed);
+        let mut args: Vec<&dyn AsRef<std::ffi::OsStr>> = vec![&"pack", &example, &"-o", &packed];
+        args.extend(extra.iter().map(|e| e as &dyn AsRef<std::ffi::OsStr>));
+        let o = run(&args);
+        assert_eq!(o.status.code(), Some(0), "pack {extra:?}: {}", text(&o));
+        let (said, want) = (
+            String::from_utf8_lossy(&o.stderr).into_owned(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&check.stderr),
+                String::from_utf8_lossy(&check.stdout)
+            ),
+        );
+        println!("involve pack {extra:?}'s stderr:\n{said}");
+        assert_eq!(said, want, "pack {extra:?}'s stderr is check's lines");
+        assert!(
+            said.contains("design check: 0 refuse, 0 warn, 1 noted"),
+            "{said}"
+        );
+        assert!(packed.exists());
+    }
+    // a start-check event: refused as run refuses its start
+    let refused = refused_scene(&d);
+    let check = run(&[&"check", &refused]);
+    assert_eq!(check.status.code(), Some(2), "{}", text(&check));
+    let x = d.join("x.iscene");
+    let o = run(&[&"pack", &refused, &"-o", &x]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert!(!x.exists(), "a refused pack writes no file");
+    let e = String::from_utf8_lossy(&o.stderr).into_owned();
+    let (body, last) = e.trim_end().rsplit_once('\n').unwrap();
+    assert_eq!(
+        format!("{body}\n"),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&check.stdout),
+            String::from_utf8_lossy(&check.stderr)
+        ),
+        "the refusal's lines are check's"
+    );
+    assert!(body.contains("guide_off_mesh"), "{body}");
+    assert!(
+        last.starts_with("involve pack: not packed, no file written; --no-check packs"),
+        "{last}"
+    );
+    // --no-check: packed, silently
+    let o = run(&[&"pack", &refused, &"-o", &x, &"--no-check"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert_eq!(String::from_utf8_lossy(&o.stderr), "");
+    assert!(x.exists());
     let _ = std::fs::remove_dir_all(&d);
 }

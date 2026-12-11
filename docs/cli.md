@@ -317,13 +317,19 @@ when the grace ran out, 64 usage, 74 a root missing or the port not bound.
 involve pack: pack a scene and its meshes into one file.
 
 usage: involve pack SCENE -o x.iscene|x.isim [--name NAME] [--run DIR]
+                   [--design] [--no-check]
 
 SCENE is a scene.json or a folder holding one; every mesh it names is
 packed with it.  To an .isim, the run's outputs in the scene's folder are
 packed too (the four files, or a refusal's two), or those in --run DIR.
 The file is a zip archive any unzip tool opens, with an involve.json
-manifest first (docs/outputs.md).  The scene is checked as involve run
-checks it.
+manifest first (docs/outputs.md).  The scene is read as involve run reads
+it, then checked: the start checks and the design check, their report on
+stderr, the lines involve check prints.  A start-check event refuses the
+pack (2), as it refuses a run's start; the design check's findings are a
+report, and the file is written whatever it says, unless the check is
+enforced (--design, or the scene's "design_check": true): then a REFUSE
+finding refuses the pack (2).  A refused pack writes no file.
 
   -o, --out FILE    the file to write, ending in .iscene or .isim
                     (required).
@@ -336,9 +342,17 @@ checks it.
                     with -o x.iscene (64), and when DIR does not hold
                     them, the file named (65).  Default: the scene's
                     folder.
+  --design          enforce the design check as the scene's
+                    "design_check": true does: a REFUSE finding refuses
+                    the pack (2).  Default: reported, not enforced.
+  --no-check        skip the start checks and the design check: nothing
+                    is checked or reported, and the scene is packed as it
+                    is, a scene they would refuse too (a packed scene is
+                    also how a fault is reported).  Default: they run.
 
-exit status: 0 written, 64 usage, 65 the scene or a mesh not valid (or a
-run's file missing), 74 a file not read or written.
+exit status: 0 written, 2 refused (a start-check event, or a REFUSE of
+an enforced design check; no file written), 64 usage, 65 the scene or a
+mesh not valid (or a run's file missing), 74 a file not read or written.
 ```
 
 ## involve unpack
@@ -450,6 +464,8 @@ Every flag of every command: what it takes, its default in its help's own words,
 | pack | `-o, --out` | `FILE` | required |  |  |
 | pack | `--name` | `NAME` | the scene file's name without .json, or its folder's name for a file named scene.json |  |  |
 | pack | `--run` | `DIR` | the scene's folder |  |  |
+| pack | `--design` |  | reported, not enforced |  |  |
+| pack | `--no-check` |  | they run |  |  |
 | unpack | `-o, --out` | `DIR` | required |  |  |
 | version | `--json` |  | four lines of text |  |  |
 | limits | `--json` |  | text, a section a block and a constant a line |  |  |
@@ -505,10 +521,13 @@ Step 3's scene of `building-scenes.md`, `examples/3-capstan/scene.json` of this 
 
 ### pack
 
-Pack the scene (and the meshes it names; this one has none) into one file, named `capstan` for the viewer.
+Pack the scene (and the meshes it names; this one has none) into one file, named `capstan` for the viewer. pack checks the scene first and prints, on stderr, the lines `involve check` prints: the start checks, then the design check's report. The file is written whatever the report says unless the design check is enforced (`--design`, or the scene's `design_check: true`); a start-check event refuses the pack (exit status 2, no file), and `--no-check` packs the scene anyway.
 
 ```
 $ involve pack docs/examples/3-capstan/scene.json -o capstan.iscene --name capstan
+docs/examples/3-capstan/scene.json: the start checks pass (path_invalid, guides_on_mesh)
+design check: 0 refuse, 0 warn, 0 noted (17 poses) - not enforced: the scene does not set design_check (involve run --design, or check --design, enforces it)
+  note: stroke: rest and 16 poses over 0 - 0.3 s; drives: none (every joint held at rest)
 capstan.iscene: .iscene of "capstan", 2 members (0 meshes), 770 bytes
 ```
 
@@ -594,6 +613,9 @@ Pack the unpacked scene into one file again. The generator checks that it is the
 
 ```
 $ involve pack capstan/scene.json -o capstan-again.iscene --name capstan
+capstan/scene.json: the start checks pass (path_invalid, guides_on_mesh)
+design check: 0 refuse, 0 warn, 0 noted (17 poses) - not enforced: the scene does not set design_check (involve run --design, or check --design, enforces it)
+  note: stroke: rest and 16 poses over 0 - 0.3 s; drives: none (every joint held at rest)
 capstan-again.iscene: .iscene of "capstan", 2 members (0 meshes), 770 bytes
 ```
 

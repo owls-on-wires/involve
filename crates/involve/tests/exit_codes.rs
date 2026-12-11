@@ -124,6 +124,21 @@ fn exit_2_a_scene_the_start_checks_refuse() {
     expect(&o, 2, &["guide_off_mesh", "refused to start"]);
     let o = run(&[&"run", &sc, &"--out", &d.join("out")]);
     expect(&o, 2, &["refused to start; see ", "summary.md"]);
+    // rung AG.3: pack refuses it too, no file written, and its help's exit
+    // status line says 2
+    let x = d.join("x.iscene");
+    let o = run(&[&"pack", &sc, &"-o", &x]);
+    expect(&o, 2, &["guide_off_mesh", "not packed", "--no-check"]);
+    assert!(!x.exists());
+    let help = run(&[&"help", &"pack"]);
+    let flat = String::from_utf8_lossy(&help.stdout)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        flat.contains("exit status: 0 written, 2 refused"),
+        "pack's help: {flat}"
+    );
     let _ = std::fs::remove_dir_all(&d);
 }
 
