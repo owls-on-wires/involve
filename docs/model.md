@@ -790,15 +790,27 @@ circle of `radius` about `axis` through `point`. Each span meets the
 circle on a tangent, and the cord follows the circle between the two
 tangent points, **turning positively about `axis` from the route's first
 node toward its last**. The axis's sign picks the side: reversed, the
-cord goes round the other way. Nothing reports a wrong side, no event
-and no design-check finding, so check it: read the wrap's `theta` at the
-first frame (`tendon.npz`'s `theta`, the column `meta.nodes` names for
-the wrap). On the side you drew it is the turn the drawing shows (pi for
-a cord hanging either side of a post); on the wrong side the cord goes
+cord goes round the other way. On the side you drew, the wrap's
+`theta` at the first frame (`tendon.npz`'s `theta`, the column
+`meta.nodes` names for the wrap) is the turn the drawing shows (pi for a
+cord hanging either side of a post); on the wrong side the cord goes
 round the far side and crosses itself between its tangent points, and
 `theta` comes out larger (`3.3414` rad against pi for weights hanging
-`0.2` m below a post of `radius` `0.01`). The viewer draws the cord's
-points as the run lays them, round the far side and crossed. When the two neighbours sit at different
+`0.2` m below a post of `radius` `0.01`). The run raises no event for
+it, and the viewer draws the cord's points as the run lays them, round
+the far side and crossed. The design check reports it (since 1.22.0): a
+`wrap_angle` WARN at each pose of the stroke where the wrap's arc,
+`turns` aside, exceeds the turn its neighbours imply by more than
+`design.wrap_side_margin` (0.017453292519943295) rad, naming the cord
+crossing itself and the axis's sign as the fix. The turn the neighbours
+imply is found in the plane normal to the axis: the bend phi of a cord
+running from the previous neighbour through the wrap's centre to the
+next, plus, for each neighbour at rho from the axis, the angle
+asin(radius / rho) by which its tangent span leaves that line. On the
+side drawn the arc is that turn; on the far side it is larger by twice
+pi less phi, so a wrong side goes unreported only where the neighbours
+fold the cord back to within half the margin of straight back (the
+fold a via is refused for). When the two neighbours sit at different
 heights along the axis, the cord runs a helix between the tangent
 points.
 
@@ -1072,6 +1084,10 @@ wrap holds past any ratio.
 Proved by: `the_model_pages_statements_hold_on_small_scenes`,
 `a_stiff_damped_cord_at_a_fine_step_runs`,
 `a_wraps_side_and_a_nodes_ref_are_as_the_page_says`,
+`each_class_triggers_and_just_does_not` (the wrong side's pair,
+`tests/design/wrap_angle/crossed/` and `tests/design/wrap_angle/uncrossed/`,
+one step either side of the margin),
+`the_drawn_side_is_the_expected_turn_and_the_far_side_exceeds_it_by_twice_the_fold`,
 `a_wrap_comes_off_with_its_turns_unwound`,
 `a_wrap_come_off_carries_the_tension_through`,
 `docs/examples/3-capstan/claims.json`, `docs/examples/5-drum/claims.json`,
@@ -3074,7 +3090,10 @@ The classes, each with its rule:
 - `wrap_angle`: REFUSE when the cord is off the wrap (its arc below
   zero, or a neighbour on or inside the circle); WARN when the arc,
   `turns` aside, is within `design.angle_near` (0.08726646259971647) rad
-  of zero or of a whole turn.
+  of zero or of a whole turn, or exceeds the turn the wrap's neighbours
+  imply by more than `design.wrap_side_margin` (0.017453292519943295)
+  rad (the axis's sign sends the cord round the far side, crossing
+  itself; "wrap").
 - `via_angle`: REFUSE when the via folds the cord (a span from the wrong
   side of its `normal`, or a bend within `solver.fold_margin`
   (0.017453292519943295) rad of pi); WARN for a bend within
@@ -3941,6 +3960,7 @@ fails when a value is not the binary's.
 | `design.bend_diameters_default` | 2 | cord diameters | the least bend radius by default |
 | `design.angle_near` | 0.08726646259971647 | rad | an angle near its range's end |
 | `design.capstan_ratio` | 10000 |  | the most a capstan holds |
+| `design.wrap_side_margin` | 0.017453292519943295 | rad | a wrap's arc over the turn its neighbours imply |
 | `design.stop_rate_none` | 1e-12 | m per m or rad | a gap that does not close |
 | `design.mass_least` | 1e-05 | kg | a plausible mass, least |
 | `design.mass_most` | 1000 | kg | a plausible mass, most |
