@@ -54,6 +54,11 @@ is fixed when the issue is picked up and does not change after.
 | `bug` (or none) | the next patch (`1.13.0` to `1.13.1`) | a defect, a message, a doc: behaviour already promised |
 | `enhancement` | the next minor (`1.13.0` to `1.14.0`) | a new capability, element, output or option |
 | `breaking` | the next major (`1.13.0` to `2.0.0`) | a scene written for the last release would read differently, or a CLI flag or output changes meaning |
+| `does-not-converge` | the next patch, as `bug` gives: it sets no version by itself | a run stops with "the step does not converge" where it should finish: a named stop, not a crash |
+
+`does-not-converge` is the maintainer's, set beside `bug`: it says which
+kind of defect the issue is, and the version comes from the other kind
+labels, so on its own (or with `bug`) the next version is the patch.
 
 With more than one kind label the largest bump wins. `breaking` is rare on
 purpose: a scene written for the last release runs and means the same
