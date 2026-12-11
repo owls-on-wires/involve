@@ -31,7 +31,8 @@ import type { BodyInfo, CableInfo, NodeInfo, RunSummary, SpringInfo } from "./ap
 import type { Frame } from "./decode";
 import type { MeshData } from "./decode";
 import { TensionScale, cableLook, type CableLook, type RGB } from "./tension";
-import { LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, PALETTES, bodyColour, bodyMarks, cableColour, cordMarks, couplingColour, jointMarkColours, springColour, stopColour as stopColourOf, type CableColouring, type LineDrawn, type LineMark, type Palette } from "./theme";
+import { LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, PALETTES, bodyColour, bodyMarks, cableColour, cordMarks, couplingColour, jointMarkColours, springColour, stopColour as stopColourOf, type CableColouring, type ColourUse, type LineDrawn, type LineMark, type Palette } from "./theme";
+import type { ViewerColours } from "./partchoices";
 import { EASE_MS, poseAt, type Ease, type Pose } from "./motion";
 import {
   CHORD_FRACTION,
@@ -631,6 +632,11 @@ export class Viewer {
    *  by"): their tension, or the scene's colours; a scene alone draws the
    *  scene's whatever this says (theme.ts cableColour). */
   private cableBy: CableColouring = "tension";
+  /** The colours chosen for the session in Components (rung AH.7,
+   *  partchoices.ts), each row's by index, over every other rule of its
+   *  kind; null (the default, and after `clear`) where none is chosen, and
+   *  then every colour is drawn as before the rung. */
+  private colourOv: ViewerColours | null = null;
   private needsRender = true;
   // U-2: the part of the window no panel covers (main.ts measures it), and
   // whether the camera's picture is centred there (home() and the views
@@ -1312,6 +1318,8 @@ export class Viewer {
     this.ropes = [];
     this.ropeNodes = [];
     this.bodies = [];
+    // rung AH.7: a run's colours are its own
+    this.colourOv = null;
     this.current = null;
     this.hovered = null;
     this.selected = null;
@@ -1752,7 +1760,7 @@ export class Viewer {
       this.paintMark(b, i); // the edges in the theme's colour, marked or not
       for (const m of b.glyphMaterials) {
         if (m.userData.outline && (m instanceof THREE.LineBasicMaterial || m instanceof THREE.LineDashedMaterial)) {
-          m.color.set((m.userData.colour as string | undefined) ?? bodyColour(b.info).colour!).lerp(mix, GLYPH_LINE_LIGHTEN);
+          m.color.set((m.userData.colour as string | undefined) ?? this.bodyUse(i).colour!).lerp(mix, GLYPH_LINE_LIGHTEN);
         }
       }
     }
@@ -1777,6 +1785,68 @@ export class Viewer {
     this.paintBoxes();
     this.drawRuler();
     this.needsRender = true;
+  }
+
+  /** The colours chosen for the session in Components (rung AH.7,
+   *  partchoices.ts viewerColours: each row's by index, null where none is
+   *  chosen), drawn over every other rule of their kinds; null drops them
+   *  all.  Every part is coloured again where it is (nothing is framed or
+   *  laid anew but the colours). */
+  setColourOverrides(o: ViewerColours | null): void {
+    this.colourOv = o;
+    const mix = new THREE.Color(this.palette.outlineMix);
+    for (const [i, b] of this.bodies.entries()) {
+      const c = this.bodyUse(i).colour!;
+      b.material.color.set(c);
+      // its sheaves and drums drawn in its colour (not those the scene
+      // gives a colour of their own)
+      for (const m of b.glyphMaterials) {
+        if (!m.userData.bodyColoured || !(m instanceof THREE.MeshPhongMaterial || m instanceof THREE.LineBasicMaterial || m instanceof THREE.LineDashedMaterial)) continue;
+        m.userData.colour = c;
+        m.color.set(c);
+        if (m.userData.outline) m.color.lerp(mix, GLYPH_LINE_LIGHTEN);
+      }
+      this.paintMark(b, i);
+    }
+    this.layCables(this.current);
+    if (this.springInfo.length) this.laySprings(this.current);
+    if (this.couplingInfo.length) this.layCouplings(this.current);
+    if (this.pinInfo.length) this.layPins(this.current);
+    if (this.ctInfo.length) this.shapeContacts();
+    if (this.lwInfo.length) this.shapeLaws();
+    if (this.fInfo.length) this.layForces(this.current);
+    if (this.stInfo.length) this.layStops(this.current);
+    if (this.screwInfo.length) this.layScrews(this.current);
+    if (this.jointInfo.length) this.layJoints(this.current);
+    if (this.jsInfo.length) this.layJointSprings(this.current);
+    this.paintBoxes();
+    this.needsRender = true;
+  }
+
+  /** The colour chosen for row `k` of `kind` for the session, as a use,
+   *  or null where none is. */
+  private ov(kind: keyof ViewerColours, k: number): ColourUse | null {
+    const c = this.colourOv?.[kind][k];
+    return c ? { colour: c, source: "session" } : null;
+  }
+
+  /** Body `i`'s colour as drawn: a session's (rung AH.7), else the scene's
+   *  or its kind's (theme.ts bodyColour). */
+  private bodyUse(i: number): ColourUse {
+    const b = this.bodies[i];
+    return this.ov("bodies", i) ?? (b ? bodyColour(b.info) : { colour: this.palette.spring, source: "viewer" });
+  }
+
+  /** Spring `k`'s colour as drawn: a session's (rung AH.7), else the
+   *  scene's or the viewer's (theme.ts springColour). */
+  private springUse(k: number): ColourUse {
+    return this.ov("springs", k) ?? springColour(this.springInfo[k]?.color, this.palette);
+  }
+
+  /** Pin or slot `k`'s colour: a session's (rung AH.7), else the
+   *  palette's (the scene gives a pin none). */
+  private pinBase(k: number): string {
+    return this.ov("pins", k)?.colour ?? this.palette.pin;
   }
 
   /** The grid drawn or not (the settings). */
@@ -1950,7 +2020,10 @@ export class Viewer {
     // a wrap or a drum: a see-through cylinder and its dashed outline, in
     // the scene's colour for it where it gives one (rung AH.5), its body's
     // otherwise
-    const base = g.colour ?? bodyColour(b.info).colour!;
+    // rung AH.7: the body's colour as its row draws it (a session colour
+    // chosen for it, partchoices.ts)
+    const bodyColoured = g.colour === null || g.colour === undefined;
+    const base = g.colour ?? this.bodyUse(this.bodies.indexOf(b)).colour!;
     const colour = new THREE.Color(base);
     const group = new THREE.Group();
     group.name = `${b.info.name}:${g.role}`;
@@ -1959,6 +2032,7 @@ export class Viewer {
     });
     fillMat.userData.baseOpacity = GLYPH_FILL_OPACITY;
     fillMat.userData.colour = base;
+    fillMat.userData.bodyColoured = bodyColoured;
     const fill = new THREE.Mesh(new THREE.CylinderGeometry(g.radius, g.radius, g.length, GLYPH_SEGMENTS, 1, false), fillMat);
     fill.position.copy(centre);
     fill.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
@@ -1980,6 +2054,7 @@ export class Viewer {
     dashMat.userData.baseOpacity = 1;
     dashMat.userData.outline = true; // its colour the theme's mix (setPalette)
     dashMat.userData.colour = base;
+    dashMat.userData.bodyColoured = bodyColoured;
     const outline = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(dashed), dashMat);
     outline.computeLineDistances();
     group.add(outline);
@@ -1989,6 +2064,7 @@ export class Viewer {
       solidMat.userData.baseOpacity = 1;
       solidMat.userData.outline = true;
       solidMat.userData.colour = base;
+      solidMat.userData.bodyColoured = bodyColoured;
       group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(solid), solidMat));
       b.glyphMaterials.push(solidMat);
     }
@@ -2050,7 +2126,7 @@ export class Viewer {
         out.push({
           body: g.body, role: g.role, cable: g.cable, node: g.node, world: [p.x, p.y, p.z], radius: g.radius, length: g.length,
           span: g.span ?? null, visible: object.visible, solid: generators(g).filter((x) => x.solid).length,
-          colour: g.role === "wrap" || g.role === "drum" ? (g.colour ?? bodyColour(b.info).colour!) : null,
+          colour: g.role === "wrap" || g.role === "drum" ? (g.colour ?? this.bodyUse(this.bodies.indexOf(b)).colour!) : null,
         });
       }
     return out;
@@ -2222,6 +2298,16 @@ export class Viewer {
     this.needsRender = true;
   }
 
+  /** The cords' summaries again, the same cords (rung AH.7: "Parts drawn"
+   *  as the rule sizes them, partchoices.ts ruleSized, a belt's `width`
+   *  set aside), the frame shown laid again; nothing is framed. */
+  setCableInfo(cables: CableInfo[]): void {
+    if (cables.length !== this.cableInfo.length) return;
+    this.cableInfo = cables;
+    this.layCables(this.current);
+    this.needsRender = true;
+  }
+
   /** Each cord's nodes for laying it as the model has it (rope.ts), in
    *  the summary's cord order (null: drawn through its points); the
    *  frame shown is laid again. */
@@ -2331,7 +2417,8 @@ export class Viewer {
       // by the scene's colour (rung F.9) when the View says so or there is
       // no frame, the route's grey where the scene gives none; by its
       // tension's look otherwise, as before
-      const use = cableColour(info?.color, this.cableBy, routeOnly, this.palette);
+      // rung AH.7: a colour chosen for its row first
+      const use = this.ov("cables", j) ?? cableColour(info?.color, this.cableBy, routeOnly, this.palette);
       const own: RGB | null = use.colour === null ? null : new THREE.Color(use.colour).toArray([0, 0, 0]) as RGB;
       const c = own ?? (look.kind === "route" ? route : look.kind === "stored" ? stored : look.colour);
       this.cordDrawnColour[j] = "#" + new THREE.Color(c[0], c[1], c[2]).getHexString();
@@ -2409,7 +2496,7 @@ export class Viewer {
     return {
       bodies: this.bodies.map((b) => "#" + b.material.color.getHexString()),
       cables,
-      springs: this.springInfo.map((s, k) => (this.springVerts[k] ? springColour(s.color, this.palette).colour : null)),
+      springs: this.springInfo.map((_, k) => (this.springVerts[k] ? this.springUse(k).colour : null)),
       marks: this.bodies.map((_, i) => this.marksOf(i)),
     };
   }
@@ -2463,7 +2550,7 @@ export class Viewer {
       const z = this.springCoil[k];
       if (!e || !z) return;
       const c = coil(e[0], e[1], helixRadius(z), z.turns);
-      const own = springColour(this.springInfo[k]?.color, this.palette).colour!;
+      const own = this.springUse(k).colour!;
       const col = rgb(k === this.springMarked ? springMarkColour(this.palette, own) : own);
       const wire = cordRadius(z.wire / 2, this.thickness);
       this.springVerts[k] = t.addCable(c, col, wire);
@@ -2561,7 +2648,7 @@ export class Viewer {
   /** Coupling `k`'s colour: the scene's where it gives one (rung AH.5),
    *  the palette's brass otherwise (theme.ts couplingColour). */
   private couplingBase(k: number): string {
-    return couplingColour(this.palette, this.couplingInfo[k]?.display?.color).colour!;
+    return (this.ov("couplings", k) ?? couplingColour(this.palette, this.couplingInfo[k]?.display?.color)).colour!;
   }
 
   private dropCouplingLines(): void {
@@ -3095,7 +3182,7 @@ export class Viewer {
   private ownLineMarks(i: number): { line: string; hovered: string } {
     const b = this.bodies[i];
     if (!b) return { line: this.palette.spring, hovered: springMarkColour(this.palette) };
-    const m = jointMarkColours(this.palette, bodyColour(b.info).colour!);
+    const m = jointMarkColours(this.palette, this.bodyUse(i).colour!);
     return { line: m.line.colour, hovered: m.hovered.colour };
   }
 
@@ -3162,6 +3249,9 @@ export class Viewer {
    *  moment is not read. */
   private jointSpringColour(k: number, f: Frame | null): string {
     const js = this.jsInfo[k]!;
+    // rung AH.7: a colour chosen for its row first, over its moment's
+    const own = this.ov("jointSprings", k);
+    if (own) return own.colour!;
     const m = f?.jointSprings?.moment[this.jsSeries(k)];
     const peak = this.jsPeaks?.()[this.jsSeries(k)];
     if (m === undefined || !Number.isFinite(m) || peak === undefined) return springColour(js.color, this.palette).colour!;
@@ -3374,7 +3464,8 @@ export class Viewer {
         lines: g.lines,
         ends,
         dot: g.dot,
-        colour: this.fColours[k] ?? this.palette.spring,
+        // rung AH.7: a colour chosen for its row first
+        colour: this.ov("forces", k)?.colour ?? this.fColours[k] ?? this.palette.spring,
         force: typeof force === "number" && Number.isFinite(force) ? force : null,
         length: typeof length === "number" && Number.isFinite(length) ? length : null,
       };
@@ -3565,7 +3656,8 @@ export class Viewer {
     const raw = i >= 0 ? f?.joints?.force[i] : undefined;
     const force = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
     // rung AH.6: the scene's colour where it gives one (theme.ts stopColour)
-    const own = stopColourOf(true, this.palette, this.stInfo[k]?.display?.color).colour;
+    // rung AH.7: a colour chosen for its row before the scene's
+    const own = (this.ov("stops", k) ?? stopColourOf(true, this.palette, this.stInfo[k]?.display?.color)).colour;
     if (own !== null) return { colour: own, force };
     const share = stopShare(force, i >= 0 ? this.stPeaks?.()[i] : undefined);
     if (share === null || !this.stPeaks) return { colour: this.palette.route, force };
@@ -3817,6 +3909,9 @@ export class Viewer {
    *  the palette's coupling colour in a scene alone or where its force is
    *  not read (theme.ts lawColour). */
   private lawColour(k: number, f: Frame | null): string {
+    // rung AH.7: a colour chosen for its row first, over its force's
+    const own = this.ov("laws", k);
+    if (own) return own.colour!;
     const i = this.lwSeries(k);
     const force = i >= 0 ? f?.laws?.force[i] : undefined;
     const share = lawForceShare(force, i >= 0 ? this.lwPeaks?.()[i] : undefined);
@@ -4114,7 +4209,8 @@ export class Viewer {
         const rgb = new TensionScale(1, this.palette.ramp, this.palette.slack).colour(x);
         return "#" + new THREE.Color(rgb[0], rgb[1], rgb[2]).getHexString();
       };
-      return { point, radius: r, colour: markColour(c, share, ramp), normal: normal! };
+      // rung AH.7: a colour chosen for its row first
+      return { point, radius: r, colour: this.ov("contacts", k)?.colour ?? markColour(c, share, ramp), normal: normal! };
     });
     this.ctMarks.forEach((m, k) => {
       const at = this.ctNow[k];
@@ -4326,6 +4422,8 @@ export class Viewer {
       const { diameter, length } = pinSizeOf(p, this.size);
       return this.pinMesh(diameter / 2, length, this.palette.pin, 1, MARK_ORDER - 1, PIN_MIN_PX);
     });
+    // rung AH.7: each pin's own colour (a session's, else the palette's),
+    // set as it is laid
     this.layPins(this.current);
   }
 
@@ -4421,15 +4519,15 @@ export class Viewer {
       const walls = this.pinWalls[k];
       return { ...at, line: sl && pb ? [endAt(sl[0], pb), endAt(sl[1], pb)] : null, walls: walls && pb ? walls.map(([a, b]) => [endAt(a, pb), endAt(b, pb)] as [V3, V3]) : null };
     });
-    const base = this.palette.pin;
-    const hover = springMarkColour(this.palette, base);
     this.pinMeshes.forEach((m, k) => {
       const at = this.pinNow[k];
       if (!at) {
         m.visible = false;
         return;
       }
-      (m.material as THREE.MeshBasicMaterial).color.set(k === this.pinMarked ? hover : base);
+      // rung AH.7: a colour chosen for its row before the palette's
+      const base = this.pinBase(k);
+      (m.material as THREE.MeshBasicMaterial).color.set(k === this.pinMarked ? springMarkColour(this.palette, base) : base);
       this.placePin(m, at);
     });
     const chosen = this.pinChosen === null ? null : (this.pinNow[this.pinChosen] ?? null);
@@ -4445,7 +4543,8 @@ export class Viewer {
     const drawnLines = (at: { line: [V3, V3] | null; walls: [V3, V3][] | null }): [V3, V3][] => at.walls ?? (at.line ? [at.line] : []);
     this.pinNow.forEach((at, k) => {
       if (!at) return;
-      const c = rgbOf(k === this.pinMarked ? hover : base);
+      const base = this.pinBase(k);
+      const c = rgbOf(k === this.pinMarked ? springMarkColour(this.palette, base) : base);
       for (const l of drawnLines(at)) {
         pos.push(...l[0], ...l[1]);
         col.push(...c, ...c);
@@ -4454,7 +4553,7 @@ export class Viewer {
     if (pos.length) this.pinLines = this.couplingLine(pos, COUPLING_PX, col);
     const chosenLines = chosen ? drawnLines(chosen) : [];
     if (chosenLines.length) {
-      const sel = cordMarks(this.palette, base, "hairline").selection;
+      const sel = cordMarks(this.palette, this.pinBase(this.pinChosen!), "hairline").selection;
       this.pinMarkLines = this.couplingLine(chosenLines.flatMap((l) => [...l[0], ...l[1]]), COUPLING_PX * COUPLING_MARK_WIDTHS, sel);
       this.pinMarkLines.userData.chosenAs = sel.chosen;
     }
@@ -5587,7 +5686,7 @@ export class Viewer {
     if (c.kind === "spring") {
       const z = this.springCoil[c.index];
       const r0 = z ? cordRadius(z.wire / 2, this.thickness) : 0;
-      return cordMarks(this.palette, springColour(this.springInfo[c.index]?.color, this.palette).colour!, this.lineDrawn(r0)).selection;
+      return cordMarks(this.palette, this.springUse(c.index).colour!, this.lineDrawn(r0)).selection;
     }
     return this.cordMarksOf(c.index).selection;
   }
@@ -5606,7 +5705,7 @@ export class Viewer {
    *  is drawn in now (the scene's, the route's grey, or its tension's at
    *  the frame shown), as a tube or as the hairline. */
   private cordMarksOf(j: number): { selection: LineMark; event: LineMark; eventDot: LineMark } {
-    const colour = this.cordDrawnColour[j] ?? cableColour(this.cableInfo[j]?.color, this.cableBy, this.routeOnly, this.palette).colour ?? this.palette.route;
+    const colour = this.cordDrawnColour[j] ?? (this.ov("cables", j) ?? cableColour(this.cableInfo[j]?.color, this.cableBy, this.routeOnly, this.palette)).colour ?? this.palette.route;
     return cordMarks(this.palette, colour, this.lineDrawn(this.cordR0[j] ?? 0));
   }
 
@@ -5622,7 +5721,7 @@ export class Viewer {
     const z = u.kind === "spring" ? this.springCoil[u.index] : undefined;
     const under =
       u.kind === "spring"
-        ? { colour: springColour(this.springInfo[u.index]?.color, this.palette).colour, drawn: this.lineDrawn(z ? cordRadius(z.wire / 2, this.thickness) : 0) }
+        ? { colour: this.springUse(u.index).colour, drawn: this.lineDrawn(z ? cordRadius(z.wire / 2, this.thickness) : 0) }
         : { colour: this.cordDrawnColour[u.index] ?? null, drawn: this.lineDrawn(this.cordR0[u.index] ?? 0) };
     const mat = m.material as THREE.MeshBasicMaterial;
     return { ...u, colour: "#" + mat.color.getHexString(), opacity: mat.opacity, chosen: m.userData.chosenAs as string, pixelM: this.pixelM, under };
@@ -5699,7 +5798,7 @@ export class Viewer {
     if (m?.force !== undefined) {
       const p = this.forceDotAt(m.force, this.current);
       if (!p) return;
-      const ev = cordMarks(this.palette, this.fColours[m.force] ?? this.palette.spring, "hairline").eventDot;
+      const ev = cordMarks(this.palette, this.ov("forces", m.force)?.colour ?? this.fColours[m.force] ?? this.palette.spring, "hairline").eventDot;
       const dot = this.dot(p, ev.colour, MARK_DOT_PX);
       dot.userData.chosenAs = ev.chosen;
       this.eventDrawn.push(dot);
@@ -6236,7 +6335,7 @@ export class Viewer {
    *  scene's. */
   private marksOf(i: number): { edges: string; selection: string; event: string } {
     const b = this.bodies[i];
-    return b ? bodyMarks(this.palette, bodyColour(b.info)) : { edges: this.palette.markedEdges, selection: this.palette.selection, event: this.palette.eventMark };
+    return b ? bodyMarks(this.palette, this.bodyUse(i)) : { edges: this.palette.markedEdges, selection: this.palette.selection, event: this.palette.eventMark };
   }
 
   /** The marks as set, for the tests. */

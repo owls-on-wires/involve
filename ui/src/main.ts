@@ -25,6 +25,7 @@ import { springTip } from "./spring";
 import { stretchLegend, stretchWords, twistTip, type TwistInfo } from "./twist";
 import { coordLines, coordReadings, jointOf, withCoordLines, type JointInfo } from "./coords";
 import { COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, stopSectionHtml, jointRowWords, beltWords, columnColours, columnSections, cordRunners, hovered as hoveredOf, springWords, twistWords, twistsOf, type ColumnKind } from "./components";
+import { asDrawn, choicesFor, chosenCount, resetWords, rowColours, rowLabels, viewerColours, withColour, withSessionColours, type ColourChoices } from "./partchoices";
 import { readingAt, runnerTip, runnersOf, type RunnerInfo } from "./runner";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
@@ -327,7 +328,7 @@ function fillBodyList(run: RunSummary): void {
     cb.addEventListener("change", () => setBodyShown(i, cb.checked));
     // the colour it is drawn in and where it came from (rung F.9:
     // paintSwatches, the scene's or the kind's)
-    const sw = swatch();
+    const sw = swatch("bodies", b.name);
     // the name chooses the body for the read-out (F-1, F-3): a button, so
     // the keyboard and a tap reach it; pressed again, it lets go
     const name = document.createElement("button");
@@ -336,13 +337,7 @@ function fillBodyList(run: RunSummary): void {
     // a chained body says what it is on (rung M.4b): "hinge on Upper"
     name.innerHTML = `${esc(b.name)}<span class="component-kind">${esc(kindWords(b))}</span>`;
     name.setAttribute("aria-pressed", "false");
-    const mesh = b.mesh && "url" in b.mesh ? `${b.mesh.faces.toLocaleString()} faces in the STL` : b.mesh ? b.mesh.error : "no mesh";
-    // rung X.7: a screw's body says it carries its pitch line (screw.ts)
-    const screw = S.screws.find((sc) => sc.index === i);
-    // rung AC.9: a body of several coordinates' row says what its joint
-    // is and that it carries its mark (components.ts jointRowWords)
-    const joint = jointOf(b);
-    name.title = `${b.name}: ${kindWords(b)}${b.material ? `, ${b.material}` : ""}, ${colourWords(bodyUse(i))}; ${mesh}${screw ? `; ${screwWords(screw, (m) => fmtLength(m))}` : ""}${joint ? `; ${jointRowWords(joint)}` : ""}. Click to read its joint`;
+    name.title = bodyRowTitle(b, i);
     name.addEventListener("click", () => choose(toggled(S.selection, { kind: "body", index: i })));
     // a row pointed at, or its name focused from the keyboard, marks its
     // body in the view (F-3's reverse)
@@ -397,7 +392,7 @@ function fillBodyList(run: RunSummary): void {
     name.setAttribute("aria-pressed", "false");
     cableWords(name, c, j);
     name.addEventListener("click", () => choose(toggled(S.selection, { kind: "cable", index: j })));
-    item.append(cb, swatch(), name);
+    item.append(cb, swatch("cables", c.name), name);
     cl.appendChild(item);
   });
   if (!run.cables.length) cl.innerHTML = '<div class="list-note">none</div>';
@@ -439,7 +434,68 @@ function cableColouring(): CableColouring {
 function colourUses(): Record<ColumnKind, ColourUse[]> | null {
   const run = S.run;
   if (!run) return null;
-  return columnColours(run, S.springs, cableColouring(), run.kind !== "trajectory", PALETTES[theme], S.couplings, S.pins, S.jointSprings, S.contacts, S.laws, S.forces, S.stops);
+  const uses = columnColours(run, S.springs, cableColouring(), run.kind !== "trajectory", PALETTES[theme], S.couplings, S.pins, S.jointSprings, S.contacts, S.laws, S.forces, S.stops);
+  // rung AH.7: a row's colour for the session over all of them
+  return chosenCount(colourChoices) ? withSessionColours(uses, rowColours(colourChoices, rowNames())) : uses;
+}
+
+// ---- the Components panel's choices (rung AH.7, partchoices.ts) ---------------
+
+/** The open run's answers as the server gave them, for "Parts drawn" to
+ *  draw from again (relayParts); null before a run's are in. */
+let rawParts: { id: string; run: RunSummary; nd: NodesAnswer; fd: unknown; sd: unknown } | null = null;
+/** The colours chosen for the session in Components, by section and name:
+ *  the open run's, kept in the tab's memory (viewmemory.ts `colours`),
+ *  never in the scene or a request. */
+let colourChoices: ColourChoices = {};
+
+/** Each section's rows' names (components.ts columnSections). */
+function rowNames(): Record<ColumnKind, string[]> {
+  const out = {} as Record<ColumnKind, string[]>;
+  if (!S.run) {
+    for (const k of COLUMN_KINDS) out[k] = [];
+    return out;
+  }
+  for (const sec of columnSections(S.run, S.springs, S.couplings, S.pins, S.jointSprings, S.contacts, S.laws, S.forces, S.stops)) out[sec.kind] = sec.names;
+  return out;
+}
+
+/** The colour of row `name` of section `kind` for the session (null: its
+ *  own again), drawn, its swatch and words said, kept for a reload. */
+function setRowColour(kind: ColumnKind, name: string, colour: string | null): void {
+  const was = chosenCount(colourChoices);
+  colourChoices = withColour(colourChoices, kind, name, colour);
+  if (was || chosenCount(colourChoices)) applyColourChoices();
+}
+
+/** Every colour chosen given back (Components' Reset colours). */
+function resetColours(): void {
+  if (!chosenCount(colourChoices)) return;
+  colourChoices = {};
+  applyColourChoices();
+}
+
+/** The colours chosen drawn (viewer.ts setColourOverrides) and said: the
+ *  swatches, the rows' and the hover's words, the reset's count. */
+function applyColourChoices(): void {
+  const n = chosenCount(colourChoices);
+  viewer.setColourOverrides(n ? viewerColours(rowColours(colourChoices, rowNames()), S.springs.length) : null);
+  paintSwatches();
+  refreshCableWords();
+  updateTooltip();
+  renderResetColours();
+  saveMemory();
+}
+
+/** Components' Reset colours: shown while a colour is chosen. */
+function renderResetColours(): void {
+  const b = document.getElementById("resetColours");
+  if (!b) return;
+  const n = chosenCount(colourChoices);
+  b.hidden = n === 0;
+  const w = resetWords(n);
+  b.setAttribute("aria-label", w.text);
+  b.title = w.title;
 }
 
 function useOf(kind: ColumnKind, i: number): ColourUse {
@@ -447,11 +503,22 @@ function useOf(kind: ColumnKind, i: number): ColourUse {
 }
 const bodyUse = (i: number): ColourUse => useOf("bodies", i);
 
-/** A row's swatch: what paintSwatches colours. */
-function swatch(): HTMLElement {
+/** A row's swatch: what paintSwatches colours; over it (rung AH.7), the
+ *  row's colour for the session, a colour input as large as the swatch
+ *  and unseen, so a click on the swatch opens the system's colour picker
+ *  and the row keeps its width.  The swatch is a group named by its
+ *  colour's words, the input inside it named by its element's name
+ *  (partchoices.ts rowLabels). */
+function swatch(kind: ColumnKind, name: string): HTMLElement {
   const sw = document.createElement("div");
   sw.className = "component-color";
-  sw.setAttribute("role", "img");
+  sw.setAttribute("role", "group");
+  const pick = document.createElement("input");
+  pick.type = "color";
+  pick.className = "component-pick";
+  pick.dataset.row = name;
+  pick.addEventListener("input", () => setRowColour(kind, name, pick.value));
+  sw.append(pick);
   return sw;
 }
 
@@ -474,6 +541,18 @@ function paintSwatches(): void {
       sw.setAttribute("aria-label", words);
       sw.dataset.source = u.source;
       sw.dataset.colour = u.colour ?? "";
+      // rung AH.7: the row's colour control, at the colour drawn (a cable
+      // by its tension: black, the picker's own start) and named by its row
+      const pick = sw.querySelector<HTMLInputElement>(".component-pick");
+      if (pick) {
+        const name = pick.dataset.row ?? "";
+        const chosen = colourChoices[kind]?.[name] ?? null;
+        const l = rowLabels(name, chosen);
+        const v = u.colour ?? "#000000";
+        if (pick.value !== v) pick.value = v;
+        pick.title = l.colourTitle;
+        pick.setAttribute("aria-label", l.colour);
+      }
     });
   }
 }
@@ -521,7 +600,7 @@ function fillSpringList(): void {
     item.addEventListener("pointerleave", () => springRowHover(null));
     name.addEventListener("focus", () => springRowHover(k));
     name.addEventListener("blur", () => springRowHover(null));
-    item.append(cb, swatch(), name);
+    item.append(cb, swatch("springs", s.name), name);
     sl.appendChild(item);
   });
   // rung X.7: the joint springs' rows after the point springs', the
@@ -548,7 +627,7 @@ function fillSpringList(): void {
     item.addEventListener("pointerleave", () => jointSpringRowHover(null));
     name.addEventListener("focus", () => jointSpringRowHover(k));
     name.addEventListener("blur", () => jointSpringRowHover(null));
-    item.append(cb, swatch(), name);
+    item.append(cb, swatch("springs", js.name), name);
     sl.appendChild(item);
   });
   if (!S.springs.length && !S.jointSprings.length) sl.innerHTML = '<div class="list-note">none</div>';
@@ -706,7 +785,7 @@ function fillCouplingList(): void {
     item.addEventListener("pointerleave", () => couplingRowHover(null));
     name.addEventListener("focus", () => couplingRowHover(k));
     name.addEventListener("blur", () => couplingRowHover(null));
-    item.append(cb, swatch(), name);
+    item.append(cb, swatch("couplings", c.name), name);
     cl.appendChild(item);
   });
   if (!S.couplings.length) cl.innerHTML = '<div class="list-note">none</div>';
@@ -822,7 +901,7 @@ function fillPinList(): void {
     item.addEventListener("pointerleave", () => pinRowHover(null));
     name.addEventListener("focus", () => pinRowHover(k));
     name.addEventListener("blur", () => pinRowHover(null));
-    item.append(cb, swatch(), name);
+    item.append(cb, swatch("pins", p.name), name);
     pl.appendChild(item);
   });
   if (!S.pins.length) pl.innerHTML = '<div class="list-note">none</div>';
@@ -972,7 +1051,7 @@ function fillContactList(): void {
     item.addEventListener("pointerleave", () => contactRowHover(null));
     name.addEventListener("focus", () => contactRowHover(k));
     name.addEventListener("blur", () => contactRowHover(null));
-    item.append(cb, swatch(), name);
+    item.append(cb, swatch("contacts", c.name), name);
     cl.appendChild(item);
   });
   if (!S.contacts.length) cl.innerHTML = '<div class="list-note">none</div>';
@@ -1087,7 +1166,7 @@ function fillLawList(): void {
     item.addEventListener("pointerleave", () => lawRowHover(null));
     name.addEventListener("focus", () => lawRowHover(k));
     name.addEventListener("blur", () => lawRowHover(null));
-    item.append(cb, swatch(), name);
+    item.append(cb, swatch("laws", l.name), name);
     ll.appendChild(item);
   });
   if (!S.laws.length) ll.innerHTML = '<div class="list-note">none</div>';
@@ -1189,7 +1268,7 @@ function fillForceList(): void {
     item.addEventListener("pointerleave", () => forceRowHover(null));
     name.addEventListener("focus", () => forceRowHover(k));
     name.addEventListener("blur", () => forceRowHover(null));
-    item.append(cb, swatch(), name);
+    item.append(cb, swatch("forces", f.name), name);
     fl.appendChild(item);
   });
   if (!S.forces.length) fl.innerHTML = '<div class="list-note">none</div>';
@@ -1292,7 +1371,7 @@ function fillStopList(): void {
     item.addEventListener("pointerleave", () => stopRowHover(null));
     name.addEventListener("focus", () => stopRowHover(k));
     name.addEventListener("blur", () => stopRowHover(null));
-    item.append(cb, swatch(), name);
+    item.append(cb, swatch("stops", st.name), name);
     sl.appendChild(item);
   });
   if (!S.stops.length) sl.innerHTML = '<div class="list-note">none</div>';
@@ -1392,7 +1471,26 @@ function cableWords(el: HTMLElement, c: RunSummary["cables"][number], j: number)
 
 /** The cords' and springs' rows written again (a unit changed); the
  *  boxes kept. */
+/** A body's row's title: its kind, material, colour, mesh, screw and
+ *  joint (rung AH.7: its own function, said again when its colour is
+ *  chosen). */
+function bodyRowTitle(b: RunSummary["bodies"][number], i: number): string {
+  const mesh = b.mesh && "url" in b.mesh ? `${b.mesh.faces.toLocaleString()} faces in the STL` : b.mesh ? b.mesh.error : "no mesh";
+  // rung X.7: a screw's body says it carries its pitch line (screw.ts)
+  const screw = S.screws.find((sc) => sc.index === i);
+  // rung AC.9: a body of several coordinates' row says what its joint
+  // is and that it carries its mark (components.ts jointRowWords)
+  const joint = jointOf(b);
+  return `${b.name}: ${kindWords(b)}${b.material ? `, ${b.material}` : ""}, ${colourWords(bodyUse(i))}; ${mesh}${screw ? `; ${screwWords(screw, (m) => fmtLength(m))}` : ""}${joint ? `; ${jointRowWords(joint)}` : ""}. Click to read its joint`;
+}
+
 function refreshCableWords(): void {
+  // rung AH.7: the bodies' rows too (a colour chosen for the session)
+  const bodyRows = document.querySelectorAll<HTMLElement>("#bodyList .component-name");
+  S.run?.bodies.forEach((b, i) => {
+    const el = bodyRows[i];
+    if (el) el.title = bodyRowTitle(b, i);
+  });
   const rows = document.querySelectorAll<HTMLElement>("#cableList .component-name");
   S.run?.cables.forEach((c, j) => {
     const el = rows[j];
@@ -2538,6 +2636,10 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.markNames = null;
   // a pin is a frame of the last run
   S.pin = null;
+  // rung AH.7: the last run's answers and its colours for the session are
+  // its own (a reload of this run gets its colours back from the memory)
+  rawParts = null;
+  colourChoices = {};
   syncPin();
   // the ruler's points were on the last run's parts; its mode stays
   setRuler({ mode: S.ruler.mode, points: [] });
@@ -2564,6 +2666,11 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     return;
   }
   if (gen !== S.generation) return;
+  // rung AH.7: the answer as the server gave it, kept for "Parts drawn" to
+  // draw from again; the run drawn as that setting says (partchoices.ts
+  // asDrawn: as the rule sizes, a belt's width set aside)
+  const rawRun = run;
+  run = asDrawn(run, settings.partsDrawn);
   S.run = run;
   document.title = `${runLabel(run.name).text} - Involve`;
   S.meshesPending = run.bodies.length; // counted down by loadMeshes
@@ -2593,7 +2700,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   // width, the drum's length, the gears', the pins' and the thread's
   // sizes and colours, a server before AH.4 refusing it and getNodes
   // asking again without: each part then drawn by the rule)
-  const nd = await getNodes(run.id, true, true, true, true, true, true, true, true, true, true).catch((e: unknown): NodesAnswer => {
+  const rawNd = await getNodes(run.id, true, true, true, true, true, true, true, true, true, true).catch((e: unknown): NodesAnswer => {
     console.warn(`nodes: ${errText(e)}`); // drawn without them: markers, cords through their points
     return { cables: [], exact: false };
   });
@@ -2605,7 +2712,6 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     return null;
   });
   if (gen !== S.generation) return;
-  S.forces = forcesOf(fd);
   // rung AH.1: and the stops, on a request of their own (api.ts getStops:
   // a server before AH.1 refusing it costs them alone)
   const sd = await getStops(run.id).catch((e: unknown): null => {
@@ -2613,17 +2719,11 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     return null;
   });
   if (gen !== S.generation) return;
-  S.stops = stopsOf(sd);
-  S.springs = nd.springs ?? [];
-  S.twists = nd.twists ?? [];
-  S.couplings = couplingsOf(nd);
-  S.pins = pinsOf(nd);
-  S.screws = screwsOf(nd);
-  S.jointSprings = jointSpringsOf(nd);
-  S.contacts = contactsOf(nd);
-  S.laws = lawsOf(nd);
-  // and its runners, nodes of its cords (rung K.8)
-  S.runners = runnersOf(nd.cables);
+  // rung AH.7: every answer kept as it came, and drawn as "Parts drawn"
+  // says (partchoices.ts asDrawn)
+  rawParts = { id: run.id, run: rawRun, nd: rawNd, fd, sd };
+  const nd = asDrawn(rawNd, settings.partsDrawn);
+  deriveParts(nd, asDrawn(fd, settings.partsDrawn), asDrawn(sd, settings.partsDrawn));
   const ropeNodes = ropeNodesOf(run, nd);
   // and an event on a twisted segment names it (rung J.7, eventmark.ts)
   S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists, runners: S.runners, couplings: S.couplings.map((c) => c.name), pins: S.pins.map((p) => p.name), jointSprings: S.jointSprings.map((js) => js.name), contacts: S.contacts.map((c) => c.name), laws: S.laws.map((l) => l.name), forces: S.forces.map((f) => f.name), stops: S.stops.map((st) => st.name), closed: run.cables.map((c) => c.closed === true) };
@@ -2712,37 +2812,9 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     }
   }
   viewer.load(run, first, ropeNodes);
-  // the springs drawn from the first picture: the view framed above does
-  // not move for them (they are not in its bounds)
-  viewer.setSprings(S.springs);
-  // the twisted tubes likewise (rung J.6)
-  viewer.setTwists(S.twists, S.runners);
-  // and the couplings' pitch circles (rung U.7)
-  viewer.setCouplings(S.couplings);
-  // and the pins and slots (rung W.7)
-  viewer.setPins(S.pins);
-  // and the screws' pitch lines and the joint springs' coils (rung X.7)
-  viewer.setScrews(S.screws);
-  const jsStore = S.store;
-  viewer.setJointSprings(S.jointSprings, jsStore ? () => jsStore.jointSpringPeaks : null);
-  viewer.setJointSpringSeries(jsStore?.jointSpringNames ?? null);
-  // and the contacts' marks (rung Y.8): drawn from their series alone
-  viewer.setContacts(S.contacts, jsStore ? () => jsStore.contactPeaks : null);
-  viewer.setContactSeries(jsStore?.contactNames ?? null);
-  // and the laws' profiles and points (rung Z.7)
-  viewer.setLaws(S.laws, S.laws.map((l) => lawKinds(l).slideA), jsStore ? () => jsStore.lawPeaks : null);
-  viewer.setLawSeries(jsStore?.lawNames ?? null);
-  // and the force laws' glyphs, each in its kind's colour (rung AD.7)
-  viewer.setForces(S.forces, S.forces.map((f) => forceLawColour(f.color, PALETTES[theme], f.display?.color).colour ?? PALETTES[theme].spring));
-  viewer.setForceSeries(jsStore?.forceNames ?? null);
-  // and the stops' blocks, coloured by their force (rung AH.1)
-  viewer.setStops(S.stops, jsStore ? () => jsStore.stopPeaks : null);
-  viewer.setStopSeries(stopSeriesNames());
+  layPartLines();
   fillSectionRefs();
-  const plan = glyphPlan(run, nd);
-  // rung AH.5: kept for the words its sheaves and drums are named by
-  S.glyphs = plan.glyphs;
-  viewer.setGlyphs(plan, run.cables.map((c) => c.diameter ?? 0));
+  layGlyphs(run, nd);
   syncSection();
   S.simTime = S.axis ? S.axis.time(S.frame) : 0;
   fillBodyList(run);
@@ -2773,6 +2845,116 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
       .catch((e: unknown) => status(`events: ${errText(e)}`, true));
   }
   fillEvents();
+}
+
+/** Each kind's parts from the answers (rung AH.7: one place, for a run
+ *  opened and for "Parts drawn" switched; the answers as that setting
+ *  says, partchoices.ts asDrawn). */
+function deriveParts(nd: NodesAnswer, fd: unknown, sd: unknown): void {
+  S.forces = forcesOf(fd);
+  S.stops = stopsOf(sd);
+  S.springs = nd.springs ?? [];
+  S.twists = nd.twists ?? [];
+  S.couplings = couplingsOf(nd);
+  S.pins = pinsOf(nd);
+  S.screws = screwsOf(nd);
+  S.jointSprings = jointSpringsOf(nd);
+  S.contacts = contactsOf(nd);
+  S.laws = lawsOf(nd);
+  // and its runners, nodes of its cords (rung K.8)
+  S.runners = runnersOf(nd.cables);
+}
+
+/** Every part but the bodies and cords laid in the view (rung AH.7: one
+ *  place, for a run opened and for "Parts drawn" switched; each setter
+ *  shows its parts and chooses none, the caller putting back what was). */
+function layPartLines(): void {
+  // the springs drawn from the first picture: the view framed above does
+  // not move for them (they are not in its bounds)
+  viewer.setSprings(S.springs);
+  // the twisted tubes likewise (rung J.6)
+  viewer.setTwists(S.twists, S.runners);
+  // and the couplings' pitch circles (rung U.7)
+  viewer.setCouplings(S.couplings);
+  // and the pins and slots (rung W.7)
+  viewer.setPins(S.pins);
+  // and the screws' pitch lines and the joint springs' coils (rung X.7)
+  viewer.setScrews(S.screws);
+  const jsStore = S.store;
+  viewer.setJointSprings(S.jointSprings, jsStore ? () => jsStore.jointSpringPeaks : null);
+  viewer.setJointSpringSeries(jsStore?.jointSpringNames ?? null);
+  // and the contacts' marks (rung Y.8): drawn from their series alone
+  viewer.setContacts(S.contacts, jsStore ? () => jsStore.contactPeaks : null);
+  viewer.setContactSeries(jsStore?.contactNames ?? null);
+  // and the laws' profiles and points (rung Z.7)
+  viewer.setLaws(S.laws, S.laws.map((l) => lawKinds(l).slideA), jsStore ? () => jsStore.lawPeaks : null);
+  viewer.setLawSeries(jsStore?.lawNames ?? null);
+  // and the force laws' glyphs, each in its kind's colour (rung AD.7)
+  viewer.setForces(S.forces, S.forces.map((f) => forceLawColour(f.color, PALETTES[theme], f.display?.color).colour ?? PALETTES[theme].spring));
+  viewer.setForceSeries(jsStore?.forceNames ?? null);
+  // and the stops' blocks, coloured by their force (rung AH.1)
+  viewer.setStops(S.stops, jsStore ? () => jsStore.stopPeaks : null);
+  viewer.setStopSeries(stopSeriesNames());
+}
+
+/** The bodies' glyphs laid from the run's nodes (glyphs.ts). */
+function layGlyphs(run: RunSummary, nd: NodesAnswer): void {
+  const plan = glyphPlan(run, nd);
+  // rung AH.5: kept for the words its sheaves and drums are named by
+  S.glyphs = plan.glyphs;
+  viewer.setGlyphs(plan, run.cables.map((c) => c.diameter ?? 0));
+}
+
+/** "Parts drawn" switched (Settings, rung AH.7, ruling Q3 (a)) with a run
+ *  open: every part drawn again from the answers kept, as the setting now
+ *  says, where it is: the camera is not touched, and what was hidden,
+ *  hovered and chosen stays so. */
+function relayParts(): void {
+  const raw = rawParts;
+  if (!raw || !S.run || S.run.id !== raw.id) return;
+  const parts = settings.partsDrawn;
+  // the rows' boxes as they are (each setter below shows its parts)
+  const shown = {
+    springs: [...viewer.springVisible], jointSprings: [...viewer.jointSpringVisible], couplings: [...viewer.couplingVisible], pins: [...viewer.pinVisible],
+    contacts: [...viewer.contactVisible], laws: [...viewer.lawVisible], forces: [...viewer.forceVisible], stops: [...viewer.stopVisible],
+  };
+  const run = asDrawn(raw.run, parts);
+  const nd = asDrawn(raw.nd, parts);
+  S.run = run;
+  deriveParts(nd, asDrawn(raw.fd, parts), asDrawn(raw.sd, parts));
+  const ropeNodes = ropeNodesOf(run, nd);
+  if (S.markNames) S.markNames = { ...S.markNames, nodes: ropeNodes, twists: S.twists, runners: S.runners };
+  viewer.setCableInfo(run.cables);
+  viewer.setRopeNodes(ropeNodes);
+  layPartLines();
+  layGlyphs(run, nd);
+  // a drum drawn anew widened to the run's take-offs as the opening's
+  // framing widened it (viewer.ts measureLoad, its drums alone: nothing
+  // the camera sees moves)
+  viewer.measureLoad(extentFrames(), false);
+  const hide = (on: readonly boolean[], set: (k: number, on: boolean) => void): void => on.forEach((v, k) => v === false && set(k, false));
+  hide(shown.springs, (k, v) => viewer.setSpringVisible(k, v));
+  hide(shown.jointSprings, (k, v) => viewer.setJointSpringVisible(k, v));
+  hide(shown.couplings, (k, v) => viewer.setCouplingVisible(k, v));
+  hide(shown.pins, (k, v) => viewer.setPinVisible(k, v));
+  hide(shown.contacts, (k, v) => viewer.setContactVisible(k, v));
+  hide(shown.laws, (k, v) => viewer.setLawVisible(k, v));
+  hide(shown.forces, (k, v) => viewer.setForceVisible(k, v));
+  hide(shown.stops, (k, v) => viewer.setStopVisible(k, v));
+  refreshCableWords();
+  paintSwatches();
+  markSprings();
+  markJointSprings();
+  markCouplings();
+  markPins();
+  markContacts();
+  markLaws();
+  markForces();
+  markStops();
+  choose(S.selection, "kept");
+  renderReadout();
+  renderInfo();
+  updateTooltip();
 }
 
 /** Each of the summary's cords' nodes to lay it through (rope.ts),
@@ -4908,6 +5090,9 @@ function setSetting(id: SettingId, value: string): void {
   settings = { ...settings, [id]: value };
   settingsKept = saveSettings(browserStore(), settings);
   applySettings(id === "cordWidth" || id === "edges" || id === "cableColours");
+  // rung AH.7: the run open drawn again as "Parts drawn" now says, where
+  // it is (the camera not touched)
+  if (id === "partsDrawn") relayParts();
   // a default for the controls: the control set to it now as well
   if (id === "speed" && S.run) {
     S.speed = value === "fit" ? defaultSpeed(S.run.time.t1 - S.run.time.t0) : Number(value);
@@ -5039,7 +5224,10 @@ function setupSettings(): void {
   // the files: the tree scrolls under its filter (walk 6: at 360 px it
   // scrolled with no cue)
   watchMore($("tree"), $("tree"), $("files"));
+  // rung AH.7: Components' Reset colours, every row its own colour again
+  $("resetColours").addEventListener("click", () => resetColours());
   $("settingsReset").addEventListener("click", () => {
+    const parts = settings.partsDrawn;
     settings = { ...DEFAULT_SETTINGS };
     settingsKept = saveSettings(browserStore(), settings);
     applySettings(true);
@@ -5052,6 +5240,8 @@ function setupSettings(): void {
       $<HTMLSelectElement>("detail").value = "0";
       if (S.run) loadMeshes(S.run, S.generation);
     }
+    // rung AH.7: the parts drawn as the scene says again
+    if (parts !== settings.partsDrawn) relayParts();
     renderSettings();
   });
   // the system's theme or motion changed: "System" follows it at once
@@ -5189,6 +5379,12 @@ function recallView(run: RunSummary): void {
     const o = opacityOf(recalled!, b.name);
     if (o < 1) setOpacity(i, o);
   });
+  // the colours chosen for the session (rung AH.7; none in a memory
+  // before 1.23.0), those of rows the run still has
+  if (recalled.colours) {
+    colourChoices = choicesFor(recalled.colours, rowNames());
+    if (chosenCount(colourChoices)) applyColourChoices();
+  }
   $<HTMLInputElement>("ortho").checked = recalled.orthographic;
   viewer.setOrthographic(recalled.orthographic);
   syncSection();
@@ -5251,6 +5447,9 @@ function writeMemoryNow(): void {
   if (hiddenForces.length) m.hiddenForces = hiddenForces;
   const hiddenStops = S.stops.filter((_, k) => viewer.stopVisible[k] === false).map((st) => st.name);
   if (hiddenStops.length) m.hiddenStops = hiddenStops;
+  // rung AH.7: the colours chosen for the session, the field left out
+  // when none is
+  if (chosenCount(colourChoices)) m.colours = colourChoices;
   try {
     sessionStore()?.setItem(MEMORY_KEY, writeMemory(m));
   } catch {
@@ -5464,6 +5663,9 @@ window.__involve = {
     selectBox: viewer.selectBoxColour,
   }),
   setCableColouring: (by: CableColouring) => setCableColouring(by),
+  // rung AH.7: the Components panel's choices as held (the colours chosen
+  // for the session, by section and name; "Parts drawn")
+  choices: () => ({ colours: colourChoices, parts: settings.partsDrawn, reset: !(document.getElementById("resetColours")?.hidden ?? true) }),
   // rung F.7: the hairline's segments as drawn now (all, the cords', each
   // cable's and spring's) and its width in pixels
   hairlines: () => viewer.hairlines(),

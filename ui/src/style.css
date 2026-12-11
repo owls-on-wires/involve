@@ -406,6 +406,12 @@ body.sizing, body.sizing * { cursor: ew-resize !important; user-select: none; }
 .component-item { display: flex; align-items: center; min-height: var(--row-h); padding: 0 var(--sp-2) 0 20px; gap: 6px; box-sizing: border-box; }
 .component-item:hover { background: var(--row-hover); }
 .component-color { width: 12px; height: 12px; border-radius: 2px; border: 1px solid var(--control-border); flex: none; }
+/* rung AH.7: the row's colour for the session, a colour input lying unseen
+   over the swatch (the swatch shows the colour; a click opens the picker),
+   so the row keeps its width; the keyboard's focus rings the swatch */
+.component-color { position: relative; }
+.component-pick { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; min-width: 0; min-height: 0; }
+.component-color:focus-within { outline: 2px solid var(--focus-color); outline-offset: 1px; }
 .component-name { flex: 1; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .component-kind { color: var(--muted-color); font-size: var(--fs-xs); margin-left: var(--sp-1); }
 .component-opacity { width: 56px; height: 4px; -webkit-appearance: none; appearance: none; background: var(--control-border); border-radius: 2px; }

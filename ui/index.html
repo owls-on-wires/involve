@@ -91,7 +91,13 @@
       </section>
 
       <section id="paneBodies" class="pane" aria-labelledby="componentsTitle" hidden>
-        <div class="pane-title"><h2 id="componentsTitle" title="the run's bodies, cables, springs, couplings, pins, contacts, laws and force laws">Components</h2></div>
+        <div class="pane-title">
+          <h2 id="componentsTitle" title="the run's bodies, cables, springs, couplings, pins, contacts, laws and force laws">Components</h2>
+          <!-- rung AH.7: shown while a row's colour is chosen for the session -->
+          <div class="pane-actions">
+            <button id="resetColours" class="action" aria-label="Reset colours" title="give the parts coloured for this session their own colours again" hidden><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg></button>
+          </div>
+        </div>
         <div id="components" class="pane-scroll" role="region" aria-label="Components">
           <div id="componentsBody">
             <div class="section">
