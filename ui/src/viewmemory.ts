@@ -57,6 +57,10 @@ export interface ViewMemory {
    *  kept hidden as a spring is).  Optional, written only where one is
    *  hidden, as the laws'. */
   hiddenForces?: string[];
+  /** The stops hidden, by name (rung AH.1, 1.23.0: the contact's peer,
+   *  kept hidden as a contact is).  Optional, written only where one is
+   *  hidden, as the force laws'. */
+  hiddenStops?: string[];
   /** The camera, world metres: where it is and what it looks at; null
    *  while the camera is as the run's framing left it (a reload frames it
    *  afresh). */
@@ -146,10 +150,11 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   const ht = m.hiddenContacts === undefined ? undefined : names(m.hiddenContacts);
   const hl = m.hiddenLaws === undefined ? undefined : names(m.hiddenLaws);
   const hf = m.hiddenForces === undefined ? undefined : names(m.hiddenForces);
+  const hst = m.hiddenStops === undefined ? undefined : names(m.hiddenStops);
   // rung L.3: absent, every body at 1; present and not opacities by name,
   // no memory at all
   const op = m.opacity === undefined ? undefined : opacities(m.opacity);
-  if (hb === null || hc === null || hs === null || hk === null || hp === null || hj === null || ht === null || hl === null || hf === null || op === null || typeof m.orthographic !== "boolean") return null;
+  if (hb === null || hc === null || hs === null || hk === null || hp === null || hj === null || ht === null || hl === null || hf === null || hst === null || op === null || typeof m.orthographic !== "boolean") return null;
   let camera: ViewMemory["camera"] = null;
   if (m.camera !== null) {
     if (typeof m.camera !== "object" || m.camera === undefined) return null;
@@ -169,6 +174,7 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   if (ht !== undefined) out.hiddenContacts = ht;
   if (hl !== undefined) out.hiddenLaws = hl;
   if (hf !== undefined) out.hiddenForces = hf;
+  if (hst !== undefined) out.hiddenStops = hst;
   if (op !== undefined) out.opacity = op;
   return out;
 }

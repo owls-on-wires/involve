@@ -76,6 +76,14 @@ export function forcesLine(total: number, shown: number): string {
   return `Force laws: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}`;
 }
 
+/** The card's stops line (rung AH.1, 1.23.0, the contacts' peer): "Stops:
+ *  2", with how many are shown when some are hidden; nothing for a run
+ *  with none. */
+export function stopsLine(total: number, shown: number): string {
+  if (total <= 0) return "";
+  return `Stops: ${total}${shown < total ? ` (${shown} of ${total} shown)` : ""}`;
+}
+
 /** The card's couplings line (rung U.7, 1.12.0, the springs' peer):
  *  "Couplings: 2" with how many are shown when some are hidden; nothing
  *  for a run with none. */

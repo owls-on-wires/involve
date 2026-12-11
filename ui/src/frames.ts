@@ -66,6 +66,7 @@ import { momentPeaks } from "./jointspring";
 import { decodeContacts, normalPeaks, type FrameContacts } from "./contact";
 import { decodeLaws, forcePeaks, type FrameLaws } from "./law";
 import { decodeForces, type FrameForces } from "./forcelaw";
+import { stopPeaks } from "./stop";
 import { decodeReactions, type FrameReactions } from "./reaction";
 import { decodeCoords, type CoordsBody, type FrameCoords } from "./coords";
 import type { PlotFrame } from "./plot";
@@ -190,6 +191,10 @@ export class FrameStore {
    *  run's once it is complete: contact.ts normalPeaks), the top of its
    *  mark's scale. */
   contactPeaks: number[] = [];
+  /** Each stop's largest |force| over the frames loaded (rung AH.1, 1.23.0:
+   *  stop.ts stopPeaks over the joints' `force`, in `jointsMeta.stops`'
+   *  order; the run's once it is complete), the top of its colour's scale. */
+  stopPeaks: number[] = [];
 
   /** Rung Z.7 (1.16.0): the run's laws as `/api/turns?laws=1` names them
    *  (the first answer's meta.laws), or null: not known yet, none asked,
@@ -355,6 +360,11 @@ export class FrameStore {
       const n = screws.jointSprings[0]!.moment.length;
       const now = momentPeaks(n, screws.jointSprings);
       this.jointSpringPeaks = now.map((m, k) => Math.max(m, this.jointSpringPeaks[k] ?? 0));
+    }
+    // the stops' colour scale likewise, from the joints (rung AH.1)
+    if (joints?.length) {
+      const now = stopPeaks(joints[0]!.force.length, joints);
+      this.stopPeaks = now.map((m, k) => Math.max(m, this.stopPeaks[k] ?? 0));
     }
     // the contacts' marks' scale likewise (rung Y.8)
     if (contacts?.length) {

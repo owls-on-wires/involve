@@ -63,6 +63,7 @@ import { jointMark, jointMarkRadius, jointOf, layMark, markInFrames, type JointI
 import { jointCoil, jointCoilSize, type JointSpringInfo } from "./jointspring";
 import { LAW_POINT_MIN_PX, LAW_POINT_SCENE_FRACTION, forceShare as lawForceShare, isOpen as lawIsOpen, lawAt, profileLines, type LawInfo } from "./law";
 import { forceEnds, forceGlyph, lineFrame, type ForceInfo } from "./forcelaw";
+import { stopDrawn, stopShare, type StopInfo } from "./stop";
 import { CONTACT_MARK_SCENE_FRACTION, CONTACT_MIN_PX, forceShare, guideOutline, markRadius, type ContactInfo } from "./contact";
 import { COLLAR_RADII, COLLAR_WIDTH_RADII, collarMesh, nearestVertices, segmentChords, sleeveFrames, type RunnerInfo } from "./runner";
 import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
@@ -538,6 +539,20 @@ export class Viewer {
   private fLines: LineSegments2 | null = null;
   private fMarkLines: LineSegments2 | null = null;
   private fSeriesNames: readonly string[] | null = null;
+  // rung AH.1 (1.23.0): the scene's stops (/api/nodes?stops=1, stop.ts),
+  // each face's block behind it placed by its body's pose each frame,
+  // coloured by its force (the joints series' `stop_force`, by name); at
+  // the frame shown, each one's blocks in the world, their faces' centres,
+  // its colour and force (null: hidden or not placed)
+  private stInfo: StopInfo[] = [];
+  private stNow: ({ lines: V3[][]; centres: V3[]; colour: string; force: number | null } | null)[] = [];
+  private stVisible: boolean[] = [];
+  private stMarked: number | null = null;
+  private stChosen: number | null = null;
+  private stLines: LineSegments2 | null = null;
+  private stMarkLines: LineSegments2 | null = null;
+  private stPeaks: (() => readonly number[]) | null = null;
+  private stSeriesNames: readonly string[] | null = null;
   private jsInfo: JointSpringInfo[] = [];
   private jsShape: Float32Array[] = [];
   private jsNow: ({ coil: V3[]; centre: V3; colour: string } | null)[] = [];
@@ -1220,6 +1235,14 @@ export class Viewer {
     this.lwNow = [];
     this.dropForceLines();
     this.fInfo = [];
+    this.dropStopLines();
+    this.stInfo = [];
+    this.stNow = [];
+    this.stVisible = [];
+    this.stMarked = null;
+    this.stChosen = null;
+    this.stPeaks = null;
+    this.stSeriesNames = null;
     this.fColours = [];
     this.fLay = [];
     this.fNow = [];
@@ -1393,6 +1416,8 @@ export class Viewer {
     if (this.lwInfo.length) this.shapeLaws();
     // and a force law's glyph, sized by the scene (rung AD.7)
     if (this.fInfo.length) this.layForces(this.current);
+    // and a stop's blocks, an unbounded face's by the scene (rung AH.1)
+    if (this.stInfo.length) this.layStops(this.current);
     // and a screw's helix length and a joint spring's coil (rung X.7)
     if (this.screwInfo.length) this.shapeScrews();
     if (this.jsInfo.length) this.shapeJointSprings();
@@ -1715,6 +1740,8 @@ export class Viewer {
     if (this.lwInfo.length) this.shapeLaws();
     // the force laws' hovered and chosen colours on the theme (rung AD.7)
     if (this.fInfo.length) this.layForces(this.current);
+    // the stops on the theme's ramp and grey (rung AH.1)
+    if (this.stInfo.length) this.layStops(this.current);
     // the screws and joint springs in the theme's marks and ramp (rung X.7)
     if (this.screwInfo.length) this.layScrews(this.current);
     // the joints' marks in the bodies' colours (rung AC.9)
@@ -2021,6 +2048,8 @@ export class Viewer {
     if (this.lwInfo.length) this.layLaws(this.current);
     // a force law on it (rung AD.7)
     if (this.fInfo.length) this.layForces(this.current);
+    // a stop's face on it (rung AH.1)
+    if (this.stInfo.length) this.layStops(this.current);
     // its screw's pitch line, its joint spring's coil (rung X.7)
     if (this.screwInfo.length) this.layScrews(this.current);
     // its joint's mark (rung AC.9)
@@ -2300,6 +2329,8 @@ export class Viewer {
     this.layLaws(f);
     // and the force laws (rung AD.7)
     this.layForces(f);
+    // and the stops (rung AH.1)
+    this.layStops(f);
     // and the screws and joint springs (rung X.7)
     this.layScrews(f);
     // and the joints of more than one coordinate (rung AC.9)
@@ -3368,6 +3399,199 @@ export class Viewer {
     if (!info) return null;
     const ends = forceEnds(info, (i) => this.poseAt(f, i));
     return ends ? forceGlyph(info, ends[0], ends[1], this.size, this.fLay[k] ?? 0).dot : null;
+  }
+
+  // ---- the stops (rung AH.1, 1.23.0; stop.ts) --------------------------------------------
+
+  /** The scene's stops to draw (`/api/nodes?stops=1`, stop.ts stopsOf), and
+   *  each one's largest |force| over the frames loaded (the store's
+   *  `stopPeaks`, in the joints' `meta.stops` order; null: a scene alone).
+   *  Nothing is framed again: they join the view as drawn. */
+  setStops(list: StopInfo[], peaks: (() => readonly number[]) | null): void {
+    this.dropStopLines();
+    this.stInfo = list;
+    this.stPeaks = peaks;
+    this.stVisible = list.map(() => true);
+    this.stMarked = null;
+    this.stChosen = null;
+    this.layStops(this.current);
+  }
+
+  /** The stops' names in the run's joints series (the store's
+   *  `jointsMeta.stops`, which the server holds to the scene's stops:
+   *  PROTOCOL.md; null: not known yet, or refused): each laid again at the
+   *  frame shown with its force. */
+  setStopSeries(names: readonly string[] | null): void {
+    this.stSeriesNames = names;
+    if (this.stInfo.length) this.layStops(this.current);
+  }
+
+  /** A stop's index in the joints series (its name), -1 where the names are
+   *  not known or do not name it. */
+  private stSeries(k: number): number {
+    return this.stSeriesNames?.indexOf(this.stInfo[k]?.name ?? "") ?? -1;
+  }
+
+  private dropStopLines(): void {
+    for (const l of [this.stLines, this.stMarkLines]) {
+      if (!l) continue;
+      this.world.remove(l);
+      l.geometry.dispose();
+      l.material.dispose();
+    }
+    this.stLines = null;
+    this.stMarkLines = null;
+  }
+
+  /** A stop's colour at a frame: on the cords' ramp at its force's share
+   *  of its peak in a run (stop.ts stopShare, the law's rule), the palette's
+   *  route grey where there is no force to show (a scene alone, the joints
+   *  not read). */
+  private stopColour(k: number, f: Frame | null): { colour: string; force: number | null } {
+    const i = this.stSeries(k);
+    const raw = i >= 0 ? f?.joints?.force[i] : undefined;
+    const force = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+    const share = stopShare(force, i >= 0 ? this.stPeaks?.()[i] : undefined);
+    if (share === null || !this.stPeaks) return { colour: this.palette.route, force };
+    const rgb = new TensionScale(1, this.palette.ramp, this.palette.slack).colour(share);
+    return { colour: "#" + new THREE.Color(rgb[0], rgb[1], rgb[2]).getHexString(), force };
+  }
+
+  /** Every stop at a frame (null: the scene's poses): each face's block
+   *  placed by its body's pose (stop.ts stopDrawn; a face on a hidden body
+   *  not drawn, both hidden by its row), coloured by its force, the
+   *  hovered one in its mark colour, the selected one drawn again wider in
+   *  the selection's colour (the force law's rule). */
+  private layStops(f: Frame | null): void {
+    this.dropStopLines();
+    if (!this.stInfo.length) return;
+    const pose = (i: number): ReturnType<Viewer["poseAt"]> => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i));
+    this.stNow = this.stInfo.map((info, k) => {
+      if (this.stVisible[k] === false) return null;
+      const d = stopDrawn(info, this.size, pose);
+      if (!d.a && !d.b) return null;
+      const lines = [...(d.a?.lines ?? []), ...(d.b?.lines ?? [])];
+      const centres = [d.a?.centre, d.b?.centre].filter((c): c is V3 => c !== undefined);
+      return { lines, centres, ...this.stopColour(k, f) };
+    });
+    const pos: number[] = [];
+    const col: number[] = [];
+    const rgbOf = (c: string): RGB => new THREE.Color(c).toArray([0, 0, 0]) as RGB;
+    const segs = (lines: V3[][], out: number[]): void => {
+      for (const line of lines) for (let j = 1; j < line.length; j++) out.push(...line[j - 1]!, ...line[j]!);
+    };
+    this.stNow.forEach((at, k) => {
+      if (!at) return;
+      const c = rgbOf(k === this.stMarked ? springMarkColour(this.palette, at.colour) : at.colour);
+      const n0 = pos.length;
+      segs(at.lines, pos);
+      for (let j = n0; j < pos.length; j += 3) col.push(...c);
+    });
+    if (pos.length) this.stLines = this.couplingLine(pos, COUPLING_PX, col);
+    const chosen = this.stChosen === null ? null : (this.stNow[this.stChosen] ?? null);
+    if (chosen) {
+      const mp: number[] = [];
+      segs(chosen.lines, mp);
+      const sel = cordMarks(this.palette, chosen.colour, "hairline").selection;
+      if (mp.length) {
+        this.stMarkLines = this.couplingLine(mp, COUPLING_PX * COUPLING_MARK_WIDTHS, sel);
+        this.stMarkLines.userData.chosenAs = sel.chosen;
+      }
+    }
+    this.applyCordClip();
+    this.needsRender = true;
+  }
+
+  /** Stop `k` shown or hidden (its row's box in Stops). */
+  setStopVisible(k: number, on: boolean): void {
+    if (k < 0 || k >= this.stInfo.length) return;
+    this.stVisible[k] = on;
+    this.layStops(this.current);
+  }
+
+  /** Each stop shown or hidden, for the tests and the memory. */
+  get stopVisible(): readonly boolean[] {
+    return this.stVisible;
+  }
+
+  /** Stop `k` marked as hovered (its row, or a block under the pointer), or
+   *  none. */
+  setStopMark(k: number | null): void {
+    if (k === this.stMarked) return;
+    this.stMarked = k;
+    this.layStops(this.current);
+  }
+
+  get stopMark(): number | null {
+    return this.stMarked;
+  }
+
+  /** The stop selected (null: none), its blocks drawn again wider in the
+   *  selection's colour as a selected force law's glyph is. */
+  setChosenStop(k: number | null): void {
+    if (k === this.stChosen) return;
+    this.stChosen = k;
+    this.layStops(this.current);
+  }
+
+  /** The stop whose blocks' edges are nearest the pointer (pickLines' rule),
+   *  picked in front of everything as drawn; its two bodies its ends. */
+  pickStop(clientX: number, clientY: number): { stop: number; depth: number; front: number; radius: number; offPx: number; radiusPx: number; ends: number[] } | null {
+    const lines = this.stNow.map((at) => {
+      if (!at) return null;
+      const out: [V3, V3][] = [];
+      for (const line of at.lines) for (let j = 1; j < line.length; j++) out.push([line[j - 1]!, line[j]!]);
+      return out;
+    });
+    const hit = this.pickLines(lines, clientX, clientY);
+    if (!hit) return null;
+    const info = this.stInfo[hit.k]!;
+    const ends = [info.body_a_index, info.body_b_index].filter((i): i is number => i !== null);
+    return { stop: hit.k, depth: hit.depth, front: COUPLING_PICK_DEPTH, radius: hit.radiusPx * this.pixelAtDepth(Math.max(hit.depth, 0)), offPx: hit.offPx, radiusPx: hit.radiusPx, ends };
+  }
+
+  /** For the tests (rung AH.1): each stop as drawn at the frame shown: its
+   *  blocks' polylines and their faces' centres (the world, m; null: not
+   *  drawn), its colour and the force it was drawn for; and the selected
+   *  one's mark. */
+  stopsDrawn(): {
+    stops: { name: string; lines: V3[][] | null; centres: V3[] | null; size: number; colour: string | null; force: number | null }[];
+    mark: { index: number; colour: string; opacity: number; chosen: string } | null;
+  } {
+    const mk = this.stMarkLines;
+    return {
+      stops: this.stInfo.map((info, k) => {
+        const at = this.stNow[k] ?? null;
+        return {
+          name: info.name,
+          lines: at ? at.lines : null,
+          centres: at ? at.centres : null,
+          size: this.size,
+          colour: at ? (k === this.stMarked ? springMarkColour(this.palette, at.colour) : at.colour) : null,
+          force: at ? at.force : null,
+        };
+      }),
+      mark: mk && this.stChosen !== null ? { index: this.stChosen, colour: "#" + mk.material.color.getHexString(), opacity: mk.material.opacity, chosen: mk.userData.chosenAs as string } : null,
+    };
+  }
+
+  /** Stop `k`'s blocks' points on screen (the popup's anchor): its faces'
+   *  centres and every few of its edges' points, null where behind the
+   *  camera. */
+  stopAnchorPoints(k: number): ({ x: number; y: number } | null)[] {
+    const at = this.stNow[k];
+    if (!at) return [];
+    this.world.updateMatrixWorld(true);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector3();
+    const all = [...at.centres, ...at.lines.flat()];
+    const step = Math.max(1, Math.floor(all.length / 24));
+    return all
+      .filter((_, j) => j % step === 0)
+      .map((p) => {
+        v.set(p[0], p[1], p[2]).applyMatrix4(this.world.matrixWorld).project(this.drawCamera);
+        return v.z >= -1 && v.z <= 1 ? { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } : null;
+      });
   }
 
   // ---- the laws (rung Z.7, 1.16.0; law.ts) ----------------------------------------------

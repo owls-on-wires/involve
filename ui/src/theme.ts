@@ -481,6 +481,14 @@ export function forceLawColour(color: string | null | undefined, p: Palette): Co
   return c ? { colour: c, source: "kind" } : { colour: p.spring, source: "viewer" };
 }
 
+/** A stop's colour (rung AH.1, 1.23.0): in a run, a colour a frame on the
+ *  cords' ramp at its force (stop.ts stopShare, the law's rule); in a scene
+ *  alone (no force), the palette's route grey, the viewer's (the scene
+ *  gives a stop none). */
+export function stopColour(run: boolean, p: Palette): ColourUse {
+  return run ? { colour: null, source: "force" } : { colour: p.route, source: "viewer" };
+}
+
 /** A spring's colour: the scene's when it gives one, the palette's
  *  magenta otherwise. */
 export function springColour(color: string | null | undefined, p: Palette): ColourUse {

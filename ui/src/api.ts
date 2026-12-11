@@ -246,6 +246,27 @@ export async function getForces(id: string): Promise<unknown> {
   }
 }
 
+/** `/api/nodes`' URL for the stops alone (rung AH.1, 1.23.0): `stops=1`.
+ *  Its own request, as the force laws' (`forcesUrl`): a server before AH.1
+ *  refuses `stops` by name (422), and a refusal then costs the stops alone
+ *  (`getStops`), never the cords' answer. */
+export function stopsUrl(id: string): string {
+  return `/api/nodes?run=${q(id)}&stops=1`;
+}
+
+/** The run's stops as `/api/nodes?stops=1` answers them (the answer whole;
+ *  stop.ts stopsOf reads its `stops`), or null where the server refuses the
+ *  parameter (a server before rung AH.1: 422, said). */
+export async function getStops(id: string): Promise<unknown> {
+  try {
+    return (await (await get(stopsUrl(id))).json()) as unknown;
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 422)) throw e;
+    console.warn(`stops refused, no stop drawn or listed: ${e.message}`);
+    return null;
+  }
+}
+
 export interface RunEvent {
   t: number;
   kind: string;

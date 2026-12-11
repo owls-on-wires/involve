@@ -41,8 +41,9 @@ export const OPACITY_STEP = 0.05;
  *  L.3 a cord or a spring chosen had no popup.  A joint spring at rung X.7
  *  (1.14.0), the spring's peer; a contact at rung Y.8 (1.15.0), its peer
  *  too; a law at rung Z.7 (1.16.0), the contact's peer; a force law at rung
- *  AD.7 (1.20.0), the spring's. */
-export const POPUP_KINDS: readonly SelectionKind[] = ["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law", "force_law"];
+ *  AD.7 (1.20.0), the spring's; a stop at rung AH.1 (1.23.0), the
+ *  contact's. */
+export const POPUP_KINDS: readonly SelectionKind[] = ["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law", "force_law", "stop"];
 
 /** How the popup was asked for: by a mouse (a pen), or by a touch, which
  *  places it above the tap so the finger does not cover it (ruling 4 (b)

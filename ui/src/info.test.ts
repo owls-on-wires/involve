@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { couplingTip, couplingsOf } from "./coupling";
 import { forceTip, forcesOf } from "./forcelaw";
-import { bodiesLine, brandText, cablesLine, couplingsLine, forcesLine, pinsLine, detailLabel, emptyRootText, meshFailure, meshProgress, springsLine, widthNote } from "./info";
+import { bodiesLine, brandText, cablesLine, couplingsLine, forcesLine, pinsLine, stopsLine, detailLabel, emptyRootText, meshFailure, meshProgress, springsLine, widthNote } from "./info";
 
 describe("the info panel's lines (B-9)", () => {
   it("counts what is shown, not what is hidden", () => {
@@ -131,6 +131,12 @@ describe("a force law counted and hovered (rung AD.7)", () => {
     expect(forcesLine(3, 3)).toBe("Force laws: 3");
     expect(forcesLine(3, 1)).toBe("Force laws: 3 (1 of 3 shown)");
     expect(forcesLine(0, 0)).toBe("");
+  });
+  // rung AH.1: the stops counted as the contacts
+  it("counts the stops shown, as the contacts", () => {
+    expect(stopsLine(2, 2)).toBe("Stops: 2");
+    expect(stopsLine(2, 1)).toBe("Stops: 2 (1 of 2 shown)");
+    expect(stopsLine(0, 0)).toBe("");
   });
   const fmt = { force: (n: number) => `${n.toFixed(3)} N`, length: (m: number) => `${(m * 1000).toFixed(3)} mm` };
   const read = (c: string) => {

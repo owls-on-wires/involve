@@ -1,0 +1,238 @@
+// stop.ts (rung AH.1, 1.23.0): the stops read from the server's answer,
+// each face's block behind it at the face's extent (a rectangle's, a
+// bounded annulus's radius_out, an unbounded one's named share of the
+// scene, a sector), placed by its body's pose, its colour's share from its
+// force, and its words.  The scenes are the ladder's drawer (two
+// rectangles, tests/ladders/drawer_slide/scene.json, read from there) and
+// annuli made in the test; the answer's shape PROTOCOL.md's `stops`.
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { describe, expect, it } from "vitest";
+import type { ContactGuide } from "./contact";
+import { endAt, type V3 } from "./spring";
+import {
+  STOP_DEPTH_SHARE,
+  STOP_SIDE_LINES,
+  STOP_UNBOUNDED,
+  STOP_UNBOUNDED_SCENE_FRACTION,
+  blockDepth,
+  blockLines,
+  faceExtent,
+  placeLines,
+  stopBlock,
+  stopDrawn,
+  stopPeaks,
+  stopReadout,
+  stopShare,
+  stopTip,
+  stopWords,
+  stopsOf,
+  type StopInfo,
+} from "./stop";
+
+const repo = path.resolve(__dirname, "../..");
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
+const close3 = (a: V3, b: V3, tol = 1e-12): void => {
+  for (let k = 0; k < 3; k++) expect(Math.abs(a[k]! - b[k]!), `${a} vs ${b}`).toBeLessThan(tol);
+};
+const fmt = { force: (n: number) => `${n} N`, length: (m: number) => `${Math.round(m * 1e4) / 10} mm` };
+
+/** The drawer's stop as the server answers it (lay::stops_json): each face
+ *  the scene's, its normal unit, `u` its part off the normal made unit. */
+function drawerAnswer(): unknown {
+  const sc = JSON.parse(fs.readFileSync(path.join(repo, "tests/ladders/drawer_slide/scene.json"), "utf8"));
+  const st = sc.scenario.stops[0];
+  const face = (body: string, name: string): unknown => {
+    const g = sc.bodies.find((b: { name: string }) => b.name === body).guides.find((x: { name: string }) => x.name === name);
+    return { name: g.name, kind: "face", shape: "rectangle", point: g.point, normal: g.normal, u: g.u, u0: g.u0, u1: g.u1, v0: g.v0, v1: g.v1 };
+  };
+  const index = (n: string): number => sc.bodies.findIndex((b: { name: string }) => b.name === n);
+  return {
+    stops: [
+      {
+        name: `${st.body_a}.${st.face_a}|${st.body_b}.${st.face_b}`,
+        body_a: st.body_a,
+        body_a_index: index(st.body_a),
+        face_a: face(st.body_a, st.face_a),
+        body_b: st.body_b,
+        body_b_index: index(st.body_b),
+        face_b: face(st.body_b, st.face_b),
+      },
+    ],
+  };
+}
+
+describe("the stops read from the answer", () => {
+  it("reads each stop, its faces, and drops what is not one", () => {
+    const s = stopsOf(drawerAnswer());
+    expect(s.length).toBe(1);
+    expect(s[0]!.name).toBe("Cabinet.end|Drawer.front");
+    expect([s[0]!.body_a_index, s[0]!.body_b_index]).toEqual([0, 2]);
+    expect(s[0]!.face_a?.shape).toBe("rectangle");
+    // a malformed entry dropped; a face of another kind, or null, not drawn
+    const odd = stopsOf({
+      stops: [
+        { name: 3, body_a: "A", body_b: "B" },
+        { name: "A.x|B.y", body_a: "A", body_a_index: -1, face_a: { name: "x", kind: "cylinder", shape: "cylinder", point: [0, 0, 0] }, body_b: "B", body_b_index: 0, face_b: null },
+      ],
+    });
+    expect(odd.length).toBe(1);
+    expect([odd[0]!.body_a_index, odd[0]!.face_a, odd[0]!.face_b]).toEqual([null, null, null]);
+    expect(stopsOf({ stops: [] })).toEqual([]);
+    expect(stopsOf(null)).toEqual([]);
+  });
+});
+
+describe("a rectangle's block", () => {
+  const S = 0.3;
+  it("has its front on the face at its extent and its back a depth behind", () => {
+    const s = stopsOf(drawerAnswer())[0]!;
+    for (const g of [s.face_a!, s.face_b!]) {
+      const b = stopBlock(g, S)!;
+      const n = g.normal!;
+      // depth: STOP_DEPTH_SHARE of the shorter side (the ladder's 20 mm square: 5 mm)
+      const short = Math.min(g.u1! - g.u0!, g.v1! - g.v0!);
+      expect(b.depth).toBeCloseTo(STOP_DEPTH_SHARE * short, 15);
+      expect(b.front.length).toBe(5);
+      close3(b.front[0]!, b.front[4]!);
+      for (const p of b.front) expect(Math.abs(dot(sub(p, g.point), n))).toBeLessThan(1e-15);
+      b.back.forEach((q, j) => close3(sub(b.front[j]!, q), [n[0] * b.depth, n[1] * b.depth, n[2] * b.depth]));
+      // its extent: the corners' spans along u and v are the face's
+      const e = b.extent;
+      if (e.shape !== "rectangle") throw new Error(e.shape);
+      const along = (k: V3): number[] => b.front.map((p) => dot(sub(p, g.point), k));
+      expect(Math.min(...along(e.u))).toBeCloseTo(g.u0!, 15);
+      expect(Math.max(...along(e.u))).toBeCloseTo(g.u1!, 15);
+      expect(Math.min(...along(e.v))).toBeCloseTo(g.v0!, 15);
+      expect(Math.max(...along(e.v))).toBeCloseTo(g.v1!, 15);
+      expect(b.joins.length).toBe(4);
+      expect(blockLines(b).length).toBe(2 + 4);
+      close3(b.centre, g.point);
+    }
+  });
+
+  it("lies flat on a tilted face whose u leans off it, behind the face", () => {
+    const g: ContactGuide = { name: "f", kind: "face", shape: "rectangle", point: [0.1, -0.2, 0.3], normal: [1, 1, 1], u: [1, 0, 0.3], u0: -0.01, u1: 0.03, v0: 0, v1: 0.005 };
+    const b = stopBlock(g, S)!;
+    const n: V3 = [1 / Math.sqrt(3), 1 / Math.sqrt(3), 1 / Math.sqrt(3)];
+    for (const p of b.front) expect(Math.abs(dot(sub(p, g.point), n))).toBeLessThan(1e-15);
+    // behind: every back point on the face's inner side
+    for (const p of b.back) expect(dot(sub(p, g.point), n)).toBeCloseTo(-b.depth, 15);
+    expect(b.depth).toBeCloseTo(STOP_DEPTH_SHARE * 0.005, 15);
+    // a given depth (goal-v1.23.0's item 2's field) is used as given
+    expect(stopBlock(g, S, 0.002)!.depth).toBe(0.002);
+  });
+});
+
+describe("an annulus's block", () => {
+  const S = 0.5;
+  const ring: ContactGuide = { name: "r", kind: "face", shape: "annulus", point: [0, 0, -0.01], normal: [0, 0, -1], ref: [1, 0, 0], radius_in: 0.002, radius_out: 0.012, a0: 0, a1: 2 * Math.PI };
+  it("is drawn at radius_out where the scene gives it, its hole at radius_in", () => {
+    const b = stopBlock(ring, S)!;
+    for (const p of b.front) {
+      expect(len(sub(p, ring.point))).toBeCloseTo(0.012, 15);
+      expect(Math.abs(p[2] - ring.point[2])).toBeLessThan(1e-15);
+    }
+    for (const p of b.holeFront!) expect(len(sub(p, ring.point))).toBeCloseTo(0.002, 15);
+    // behind the face: its normal is -z, so the block is above it
+    for (const p of b.back) expect(p[2]).toBeCloseTo(-0.01 + b.depth, 15);
+    expect(b.depth).toBeCloseTo(STOP_DEPTH_SHARE * (0.012 - 0.002), 15);
+    expect(b.joins.length).toBe(STOP_SIDE_LINES);
+    expect(blockLines(b).length).toBe(4 + STOP_SIDE_LINES);
+    close3(b.centre, ring.point);
+  });
+
+  it("is drawn at the named share of the scene where it is unbounded", () => {
+    for (const out of [1e30, undefined, 0]) {
+      const g: ContactGuide = { name: "u", kind: "face", shape: "annulus", point: [0, 0, 0], normal: [0, 0, 1], radius_in: 0, ...(out === undefined ? {} : { radius_out: out }) };
+      const e = faceExtent(g, S)!;
+      if (e.shape !== "annulus") throw new Error(e.shape);
+      expect(e.bounded).toBe(false);
+      expect(e.rOut).toBe(STOP_UNBOUNDED_SCENE_FRACTION * S);
+      const b = stopBlock(g, S)!;
+      for (const p of b.front) expect(len(p)).toBeCloseTo(STOP_UNBOUNDED_SCENE_FRACTION * S, 15);
+      expect(b.depth).toBeCloseTo(STOP_DEPTH_SHARE * STOP_UNBOUNDED_SCENE_FRACTION * S, 15);
+    }
+    // the server's HUGE (1e30) is past the bound the app reads as unbounded
+    expect(1e30).toBeGreaterThanOrEqual(STOP_UNBOUNDED);
+    // and the protocol says the server's number
+    const page = fs.readFileSync(path.join(repo, "ui/PROTOCOL.md"), "utf8");
+    expect(page).toContain("`radius_out`\nthe reader's `HUGE`, 1e30");
+  });
+
+  it("is a closed sector over a span less than a turn, joined at its corners", () => {
+    const g: ContactGuide = { ...ring, a0: 0.5, a1: 0.5 + Math.PI / 2 };
+    const b = stopBlock(g, S)!;
+    close3(b.front[0]!, b.front[b.front.length - 1]!);
+    expect(b.holeFront).toBeNull();
+    expect(b.joins.length).toBe(4);
+    // the outer arc's ends at the span's ends from ref
+    // (e2 = normal x ref = -y: an angle about -z from x)
+    close3(sub(b.front[0]!, g.point), [0.012 * Math.cos(0.5), -0.012 * Math.sin(0.5), 0], 1e-15);
+    // its centre mid-span, mid-ring
+    const mid = 0.5 + Math.PI / 4;
+    expect(len(sub(b.centre, g.point))).toBeCloseTo(0.007, 15);
+    expect(Math.atan2(-(b.centre[1] - g.point[1]), b.centre[0] - g.point[0])).toBeCloseTo(mid, 12);
+    // a sector without a hole runs through the face's point
+    const pie = stopBlock({ ...g, radius_in: 0 }, S)!;
+    expect(pie.front.some((p) => len(sub(p, g.point)) < 1e-15)).toBe(true);
+    expect(pie.joins.length).toBe(3);
+  });
+
+  it("is not drawn without a normal", () => {
+    expect(stopBlock({ name: "x", kind: "face", shape: "annulus", point: [0, 0, 0] }, S)).toBeNull();
+    expect(stopBlock({ name: "x", kind: "face", shape: "rectangle", point: [0, 0, 0], normal: [0, 0, 1], u: [0, 0, 1], u0: 0, u1: 1, v0: 0, v1: 1 }, S)).toBeNull();
+  });
+});
+
+describe("a stop placed by its bodies' poses", () => {
+  it("draws each block where its body's pose puts it", () => {
+    const s = stopsOf(drawerAnswer())[0]!;
+    const S = 0.3;
+    const q = Math.SQRT1_2;
+    const poses = [{ X: [1, 2, 3] as V3, Q: [0, 0, q, q] as [number, number, number, number], com: [0, 0, 0] as V3 }, null, { X: [0.01, 0, 0] as V3, Q: [0, 0, 0, 1] as [number, number, number, number], com: [0.1, 0, 0] as V3 }];
+    const d = stopDrawn(s, S, (i) => poses[i] ?? null);
+    const ba = stopBlock(s.face_a!, S)!;
+    const placed = placeLines(blockLines(ba), poses[0]!);
+    expect(d.a!.lines).toEqual(placed);
+    close3(d.a!.centre, endAt(ba.centre, poses[0]!));
+    // the cabinet turned a quarter about z: its end face's point (0.115, 0, 0) at X + (0, 0.115, 0)
+    close3(d.a!.centre, [1, 2.115, 3], 1e-12);
+    // the drawer moved 10 mm along x past its com: its front's centre at 0.01
+    close3(d.b!.centre, [0.01, 0, 0], 1e-15);
+    // a body with no pose draws no block for its face
+    expect(stopDrawn(s, S, () => null)).toEqual({ a: null, b: null });
+  });
+});
+
+describe("the colour and the words", () => {
+  const s: StopInfo = stopsOf(drawerAnswer())[0]!;
+  it("shares the ramp by the stop's force over its peak", () => {
+    expect(stopShare(null, 3)).toBeNull();
+    expect(stopShare(NaN, 3)).toBeNull();
+    expect(stopShare(1.5, 3)).toBe(0.5);
+    expect(stopShare(6, 3)).toBe(1);
+    expect(stopShare(0, 0)).toBe(0);
+    expect(stopPeaks(2, [{ force: [1, -4] }, undefined, { force: [3, NaN] }])).toEqual([3, 4]);
+  });
+  it("names the stop, its faces and its force", () => {
+    const tip = stopTip(s, 2.5, fmt);
+    expect(tip.name).toBe("Cabinet.end|Drawer.front");
+    expect(tip.lines).toEqual(["Cabinet's end (a 20 mm by 20 mm face) against Drawer's front (a 20 mm by 20 mm face)", "closed: stop_force 2.5 N"]);
+    expect(stopTip(s, 0, fmt).lines[1]).toBe("open: stop_force 0 N");
+    expect(stopTip(s, null, fmt).lines[1]).toBe("a force that only pushes, holding the two faces apart");
+    expect(stopWords(s, fmt.length).detail).toBe("Cabinet | Drawer");
+    expect(stopWords(s, fmt.length).title).toContain("drawn as a block behind each face");
+    const r = stopReadout(s, { scene: false, force: 2.5 }, fmt);
+    expect(r.title).toBe("Cabinet.end|Drawer.front (stop)");
+    expect(r.lines[0]).toBe("stop_force: 2.5 N, closed");
+    expect(r.values.map((v) => [v.label, v.value])).toEqual([["stop_force", 2.5]]);
+    expect(stopReadout(s, { scene: true, force: null }, fmt).lines[0]).toBe("stop_force: none in a scene alone (open its run to see it)");
+  });
+  it("sizes depth by the face's least span, floored for a face of none", () => {
+    const line: ContactGuide = { name: "l", kind: "face", shape: "rectangle", point: [0, 0, 0], normal: [0, 0, 1], u: [1, 0, 0], u0: 0, u1: 0.02, v0: 0, v1: 0 };
+    expect(blockDepth(faceExtent(line, 2)!, 2)).toBeCloseTo(STOP_DEPTH_SHARE * STOP_UNBOUNDED_SCENE_FRACTION * 2, 15);
+  });
+});

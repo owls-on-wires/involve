@@ -85,6 +85,19 @@ describe("the pins hidden, kept across a reload (rung W.7)", () => {
   });
 });
 
+// Rung AH.1 (1.23.0): the stops kept hidden as the contacts are, their
+// peer, the field written only where one is hidden, so a memory written
+// before 1.23.0 reads as it did.
+describe("the stops hidden, kept across a reload (rung AH.1)", () => {
+  it("reads back the stops it wrote hidden; a memory with none is the bytes it was", () => {
+    const k: ViewMemory = { ...m, hiddenStops: ["Cabinet.end|Drawer.front"] };
+    expect(readMemory(writeMemory(k), run)).toEqual(k);
+    expect(writeMemory(m)).not.toContain("hiddenStops");
+    expect(readMemory(writeMemory(m), run)!.hiddenStops).toBeUndefined();
+    for (const bad of [[1], "x", null, new Array(MEMORY_NAMES + 1).fill("s")]) expect(readMemory(JSON.stringify({ ...m, hiddenStops: bad }), run)).toBeNull();
+  });
+});
+
 // Rung AD.7 (1.20.0): the force laws kept hidden as the springs are, their
 // peer, the field written only where one is hidden, so a memory written
 // before 1.20.0 reads as it did.

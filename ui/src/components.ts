@@ -85,6 +85,19 @@
 // key's "Forces" (`SECTION_TITLES`): the read-out says "forces" of a body's
 // drives and stops, and the section lists laws of force between points.
 //
+// A stop (rung AH.1, 1.23.0) is an element of its own, the contact's
+// peer: `/api/nodes?stops=1` reports `stops`, a list of named objects
+// (`[]` in a scene with none; each named as the run names it,
+// `A.fa|B.fb`), and the column lists it in a Stops section after the Force
+// laws, a row each with show and hide (stop.ts stopWords says the row's
+// words).  Its section is not written into index.html, as the couplings'
+// was not at first (rung U.7): the rung that draws it (AH.1) may change
+// `ui/src/**` and not the page, so its markup is `stopSectionHtml` below,
+// the Force laws' section's shape with its ids, laid after it by main.ts
+// before anything is wired (`components.test.ts` holds it to the page's
+// Springs section, so the two stay one shape).  Before 1.23.0 a stop had no drawing and no row: its force was
+// read out only in each of its bodies' read-outs.
+//
 // A belt (rung AB.7, 1.18.0) is a cord, its peer the cable: `/api/run`
 // lists it in `cables`, so its row is a cable's, in Cables, shown, hidden
 // and chosen as a cable's.  It is no kind of its own (no list of the
@@ -100,7 +113,7 @@ import type { NodeInfo, SpringInfo } from "./api";
 import { formatStiffness } from "./spring";
 import type { RunnerInfo } from "./runner";
 import type { TwistInfo } from "./twist";
-import { MARK_STEP, bodyColour, cableColour, contactColour, couplingColour, forceLawColour, lawColour, jointSpringColour, lineMarkColour, pinColour, springColour, type CableColouring, type ColourUse, type Palette } from "./theme";
+import { MARK_STEP, bodyColour, cableColour, contactColour, couplingColour, forceLawColour, lawColour, jointSpringColour, lineMarkColour, pinColour, springColour, stopColour, type CableColouring, type ColourUse, type Palette } from "./theme";
 import { jointOf, jointWords, markWords, type JointInfo } from "./coords";
 
 /** The kinds the column lists, in its order: the field each comes from in
@@ -108,7 +121,7 @@ import { jointOf, jointWords, markWords, type JointInfo } from "./coords";
  *  `/api/nodes?springs=1`'s `springs`, `/api/nodes?couplings=1`'s
  *  `couplings` since rung U.7, `/api/nodes?pins=1`'s `pins` since rung W.7,
  *  with its `slots` in the same section: `LISTED_IN`). */
-export const COLUMN_KINDS = ["bodies", "cables", "springs", "couplings", "pins", "contacts", "laws", "forces"] as const;
+export const COLUMN_KINDS = ["bodies", "cables", "springs", "couplings", "pins", "contacts", "laws", "forces", "stops"] as const;
 export type ColumnKind = (typeof COLUMN_KINDS)[number];
 
 /** The kinds the answers report that the column lists in another kind's
@@ -173,9 +186,10 @@ export function columnSections(
   contacts: readonly { name: string }[] = [],
   laws: readonly { name: string }[] = [],
   forces: readonly { name: string }[] = [],
+  stops: readonly { name: string }[] = [],
 ): ColumnSection[] {
   // rung X.7: the joint springs listed in Springs, after the point springs
-  const of: Record<ColumnKind, readonly { name: string }[]> = { bodies: run.bodies, cables: run.cables, springs: [...springs, ...jointSprings], couplings, pins, contacts, laws, forces };
+  const of: Record<ColumnKind, readonly { name: string }[]> = { bodies: run.bodies, cables: run.cables, springs: [...springs, ...jointSprings], couplings, pins, contacts, laws, forces, stops };
   return COLUMN_KINDS.map((kind) => ({ kind, title: sectionTitle(kind), names: of[kind].map((e) => e.name) }));
 }
 
@@ -389,6 +403,7 @@ export function columnColours(
   contacts: readonly unknown[] = [],
   laws: readonly unknown[] = [],
   forces: readonly { color?: string | null }[] = [],
+  stops: readonly unknown[] = [],
 ): Record<ColumnKind, ColourUse[]> {
   return {
     bodies: run.bodies.map((b) => bodyColour(b)),
@@ -408,6 +423,9 @@ export function columnColours(
     // rung AD.7: its kind's, the server's (the spring's peer: a spring's is
     // the scene's), in a run and a scene alone alike
     forces: forces.map((f) => forceLawColour(f.color, p)),
+    // rung AH.1: on the ramp at its force in a run, the viewer's grey in a
+    // scene alone (a stop has no `color`)
+    stops: stops.map(() => stopColour(!routeOnly, p)),
   };
 }
 
@@ -415,7 +433,30 @@ export function columnColours(
 /** The Components pane's heading's title, the couplings listed (rung
  *  U.7; index.html's own since rung U.9, held to it by
  *  components.test.ts), the pins (rung W.7), the contacts (rung Y.8) and
- *  the laws (rung Z.7) and the force laws (rung AD.7). */
-export const COMPONENTS_TITLE = "the run's bodies, cables, springs, couplings, pins, contacts, laws and force laws";
+ *  the laws (rung Z.7) and the force laws (rung AD.7) and the stops (rung
+ *  AH.1: set by main.ts at start, the page's own naming the force laws
+ *  last, `PAGE_COMPONENTS_TITLE`). */
+export const COMPONENTS_TITLE = "the run's bodies, cables, springs, couplings, pins, contacts, laws, force laws and stops";
+/** index.html's own Components titles (the heading's and the icon's), as
+ *  rung AD.7 wrote them; main.ts sets `COMPONENTS_TITLE` and VIEW_EL
+ *  `COMPONENTS_ICON_TITLE` over them (rung AH.1, which may not change the
+ *  page; components.test.ts holds both pairs to each other). */
+export const PAGE_COMPONENTS_TITLE = "the run's bodies, cables, springs, couplings, pins, contacts, laws and force laws";
+export const PAGE_COMPONENTS_ICON_TITLE = "Components: bodies, cables, springs, couplings, pins, contacts, laws, force laws";
+
+/** The Stops section's markup (rung AH.1): index.html's Springs section,
+ *  its ids and title the stops', laid after the Force laws' section by
+ *  main.ts before the sections' heads are wired (so it folds as theirs
+ *  do).  Its ids are `kindSection("stop")`'s. */
+export function stopSectionHtml(): string {
+  return (
+    '<div class="section">' +
+    '<h3 class="section-title"><button id="secStops" class="section-head" aria-expanded="true" aria-controls="stopList">' +
+    '<svg class="chev" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Stops</span><span id="stopCount" class="section-count"></span></button></h3>' +
+    '<div id="stopList" class="section-body"></div>' +
+    "</div>"
+  );
+}
+
 /** The Components icon's title (main.ts' VIEW_EL). */
-export const COMPONENTS_ICON_TITLE = "Components: bodies, cables, springs, couplings, pins, contacts, laws, force laws";
+export const COMPONENTS_ICON_TITLE = "Components: bodies, cables, springs, couplings, pins, contacts, laws, force laws, stops";

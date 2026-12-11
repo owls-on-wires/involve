@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { NodeInfo, RunSummary, SpringInfo } from "./api";
-import { CARRIED, COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, SECTION_TITLES, SPRING_MARK_STEP, beltWords, carriedBy, carriers, columnColours, columnSections, cordRunners, elementKinds, hovered, jointMarkShown, jointRowWords, jointRows, listedIn, runnerShown, sectionTitle, springMarkColour, springWords, twistShown, twistWords, twistsOf, unlisted } from "./components";
+import { CARRIED, COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, PAGE_COMPONENTS_ICON_TITLE, PAGE_COMPONENTS_TITLE, SECTION_TITLES, stopSectionHtml, SPRING_MARK_STEP, beltWords, carriedBy, carriers, columnColours, columnSections, cordRunners, elementKinds, hovered, jointMarkShown, jointRowWords, jointRows, listedIn, runnerShown, sectionTitle, springMarkColour, springWords, twistShown, twistWords, twistsOf, unlisted } from "./components";
 import { runnersOf as runnersOfScene } from "./runner";
 import type { TwistInfo } from "./twist";
 import * as path from "node:path";
@@ -289,7 +289,7 @@ describe("the couplings, a section after Springs (rung U.7)", () => {
 
   it("is a section after Springs, titled by its key, a row a coupling in the server's order", () => {
     const sections = columnSections(trainRun, [], couplings);
-    expect(COLUMN_KINDS).toEqual(["bodies", "cables", "springs", "couplings", "pins", "contacts", "laws", "forces"]);
+    expect(COLUMN_KINDS).toEqual(["bodies", "cables", "springs", "couplings", "pins", "contacts", "laws", "forces", "stops"]);
     const titles = sections.map((s) => s.title);
     expect(titles.indexOf("Couplings")).toBe(titles.indexOf("Springs") + 1);
     expect(sections.find((s) => s.kind === "couplings")!.names).toEqual(couplings.map((c) => c.name));
@@ -330,8 +330,12 @@ describe("index.html's Couplings section", () => {
     expect(html.match(/id="couplingList"/g)).toHaveLength(1);
   });
   it("and the page's titles name the couplings", () => {
-    expect(html).toContain(`<h2 id="componentsTitle" title="${COMPONENTS_TITLE}">`);
-    expect(html).toContain(`title="${COMPONENTS_ICON_TITLE}"`);
+    // rung AH.1: the page's own (it may not change the page), main.ts
+    // setting the module's, which add the stops, over them
+    expect(html).toContain(`<h2 id="componentsTitle" title="${PAGE_COMPONENTS_TITLE}">`);
+    expect(html).toContain(`title="${PAGE_COMPONENTS_ICON_TITLE}"`);
+    expect(COMPONENTS_TITLE).toBe(PAGE_COMPONENTS_TITLE.replace(" and force laws", ", force laws and stops"));
+    expect(COMPONENTS_ICON_TITLE).toBe(`${PAGE_COMPONENTS_ICON_TITLE}, stops`);
   });
 });
 
@@ -533,8 +537,8 @@ describe("the laws, a section after the Contacts (rung Z.7)", () => {
       const sections = columnSections(run, [], [], [], [], [], laws);
       const titles = sections.map((s) => s.title);
       expect(titles.indexOf("Laws")).toBe(titles.indexOf("Contacts") + 1);
-      // rung AD.7: the Force laws after it
-      expect(titles.at(-1)).toBe("Force laws");
+      // rung AD.7: the Force laws after it (rung AH.1: and the Stops last)
+      expect(titles.at(-1)).toBe("Stops");
       expect(titles.indexOf("Force laws")).toBe(titles.indexOf("Laws") + 1);
       expect(sections.find((s) => s.kind === "laws")!.names).toEqual(laws.map((l) => l.name));
       expect(columnSections(run, []).find((s) => s.kind === "laws")!.names).toEqual([]);
@@ -635,6 +639,70 @@ describe("index.html's Force laws section", () => {
     expect(html.match(/id="forceList"/g)).toHaveLength(1);
     expect(COMPONENTS_TITLE).toContain("force laws");
     expect(COMPONENTS_ICON_TITLE).toContain("force laws");
+  });
+});
+
+// The stops (rung AH.1, 1.23.0): the ladder's scenes with a stop, each as
+// `/api/nodes?stops=1` names it (`A.fa|B.fb`, the run's name), cut to what
+// the column reads.
+describe("the stops, a section after the Force laws (rung AH.1)", () => {
+  const read = (c: string) => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "tests", "ladders", c, "scene.json"), "utf8"));
+  for (const c of ["drawer_slide", "spring_stop", "magnet_latch"]) {
+    const scene = read(c);
+    const stops = (scene.scenario.stops as { body_a: string; face_a: string; body_b: string; face_b: string }[]).map((s) => ({ name: `${s.body_a}.${s.face_a}|${s.body_b}.${s.face_b}` }));
+    const run = { bodies: (scene.bodies as { name: string }[]).map((b) => ({ name: b.name })), cables: ((scene.tendons?.cables ?? []) as { name: string }[]).map((x) => ({ name: x.name })) };
+    const answers = [run, { cables: [], forces: [], stops }];
+
+    it(`${c}: the derivation finds the kind and the column lists it: no kind unlisted`, () => {
+      const kinds = elementKinds(answers);
+      expect(kinds.get("stops")).toEqual(stops.map((s) => s.name));
+      expect(unlisted(kinds, carriers(answers))).toEqual([]);
+      expect(listedIn("stops")).toBeNull();
+      expect(carriedBy("stops")).toBeNull();
+      expect(unlisted(elementKinds([run, { cables: [], stops: [] }]))).toEqual([]);
+    });
+
+    it(`${c}: is a section titled Stops after the Force laws, the last, a row a stop in the server's order`, () => {
+      const sections = columnSections(run, [], [], [], [], [], [], [], stops);
+      const titles = sections.map((s) => s.title);
+      expect(sectionTitle("stops")).toBe("Stops");
+      expect(titles.indexOf("Stops")).toBe(titles.indexOf("Force laws") + 1);
+      expect(titles.at(-1)).toBe("Stops");
+      expect(sections.find((s) => s.kind === "stops")!.names).toEqual(stops.map((s) => s.name));
+      expect(columnSections(run, []).find((s) => s.kind === "stops")!.names).toEqual([]);
+    });
+  }
+
+  it("colours each row by its force in a run (the ramp's), the route's grey in a scene alone, its words saying so", () => {
+    for (const p of Object.values(PALETTES)) {
+      const run = columnColours({ bodies: [], cables: [] }, [], "tension", false, p, [], [], [], [], [], [], [{}, {}]);
+      expect(run.stops).toEqual([
+        { colour: null, source: "force" },
+        { colour: null, source: "force" },
+      ]);
+      expect(colourWords(run.stops[0]!)).toBe("coloured by its force");
+      const alone = columnColours({ bodies: [], cables: [] }, [], "tension", true, p, [], [], [], [], [], [], [{}]);
+      expect(alone.stops).toEqual([{ colour: p.route, source: "viewer" }]);
+      expect(colourWords(alone.stops[0]!)).toBe(`colour ${p.route}, the viewer's (the scene gives it none)`);
+    }
+  });
+});
+
+describe("the Stops section's markup, laid by main.ts (rung AH.1)", () => {
+  const html = readFileSync(path.resolve(__dirname, "..", "index.html"), "utf8");
+  const section = (id: string, list: string) =>
+    new RegExp(`<div class="section">\\s*<h3 class="section-title"><button id="${id}"[\\s\\S]*?<div id="${list}" class="section-body"><\\/div>\\s*<\\/div>`).exec(html);
+  it("is index.html's Springs section, its ids and title the stops', laid after the Force laws'", () => {
+    const springs = section("secSprings", "springList");
+    expect(section("secForces", "forceList"), "the Force laws' section it follows").not.toBeNull();
+    // the page's markup with its whitespace between tags taken out, the
+    // module's written without it
+    const as = springs![0].replaceAll("secSprings", "secStops").replaceAll("springList", "stopList").replaceAll("springCount", "stopCount").replace("<span>Springs</span>", "<span>Stops</span>").replace(/>\s+</g, "><");
+    expect(stopSectionHtml()).toBe(as);
+    // not in the page (the rung may not change it): main.ts lays it once
+    expect(html).not.toContain('id="stopList"');
+    expect(COMPONENTS_TITLE).toContain("stops");
+    expect(COMPONENTS_ICON_TITLE).toContain("stops");
   });
 });
 
