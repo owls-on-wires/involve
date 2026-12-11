@@ -1123,6 +1123,33 @@ every light, or, where the tube is too thin on screen, the hairline in
 the colour as given (so the event's amber is never drawn on a cord the
 scene colours amber). A sleeve is see-through, so it is measured as it
 is seen: blended over the cord at its opacity, not as the mark alone.
+
+**The Components panel's choices** (1.23.0). Every row of Components, of
+every kind it lists (a body, a cable or belt, a spring or joint spring, a
+coupling, a pin or slot, a contact, a law, a force law, a stop), has the
+same three choices, and its controls are named by the element's name. Its
+box shows and hides it, as since 1.7.0 (a part carried by another, a
+twisted segment or runner by its cord, a screw's thread, a sheave or drum
+and a joint's mark by its body, goes with that row). Its swatch is also a
+colour control: a click opens the system's colour picker, and the element
+is drawn in the colour picked, over every other rule (the scene's colour,
+its kind's, a cable's or contact's or stop's colour by its force), until it
+is given back. The swatch, the row's title and the tooltip in the view then
+say "colour #rrggbb, chosen for this session (the scene is not changed)".
+While any colour is chosen a reset at the head of Components gives every
+row its own colour again. A colour is for the session only: it is kept in
+the tab's memory with the hidden boxes (a reload keeps it, another tab or
+another run does not), never written to the scene and never sent to the
+server. Settings' "Parts drawn" says how the parts the scene may size are
+drawn: "As the scene says" (the default) draws each at the sizes the scene
+gives it (a gear's radii, teeth and face width, a sheave's width, a drum's
+barrel, a pin's, slot's or thread's diameter, a stop's depth, a force
+law's size, a belt's width, a spring's or joint spring's coil), and "As
+the rule sizes" draws every one as a scene that gives none is drawn, so a
+scene with these fields can be read without them; colours are not sizes
+and stay. The switch draws the open run again where it is: the camera
+does not move, and what was hidden or chosen stays so. It is kept in the
+browser with the other settings, and never sent either.
 Where no step of the theme's colour shows, the mark falls back to the
 first of a fixed list that stands off the element as seen and off the
 background: the theme's colour itself, its ink and paper (white then
@@ -1211,7 +1238,8 @@ even-width or monospaced figures, motion; the unit and digits of
 lengths (mm, m, in), forces (N with mN under 1 N, N, lbf; a hinge's
 torque in N m or lbf in) and times (s with ms for a run under a second,
 s, ms); the speed, cable width, cable colours (by tension or the
-scene's), mesh detail and edges a run opens with;
+scene's), parts drawn (as the scene says or as the rule sizes), mesh
+detail and edges a run opens with;
 the up axis (against gravity or a world axis), the grid, and the
 mouse's bindings (Mouse: Involve's, the default, which are 1.4.1's, or
 Fusion 360's; the touch screen's are the same in both). Mouse's words,

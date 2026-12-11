@@ -359,6 +359,24 @@ existing kind, and where it stands on each of the peer's surfaces; a
 new kind adds its row in the change that adds its viewer, and a surface
 it skips says why here as in its goal.
 
+Every kind's Components surface has three choices since 1.23.0 (rung
+AH.7, ruling Q3 (a)), the same for every row, so the tables' Components
+column does not repeat them: its box shows and hides it (and what its
+row carries); its swatch is a colour control, the part drawn in the
+colour picked for the session over every other rule of its kind (the
+scene's, its kind's, a colour by its force), said as "chosen for this
+session", given back by the reset at Components' head and kept in the
+tab's memory (`colours` in `ui/src/viewmemory.ts`), never in the scene
+or a request; and Settings' "Parts drawn" draws every part as the scene
+sizes it or as the rule sizes a scene that gives none
+(`ruleSized` in `ui/src/partchoices.ts`). A new kind enters
+`KIND_CHOICES` there with its section and its size fields:
+`ui/src/partchoices.test.ts` fails on a kind the server's answers report
+that the table does not know, and on a display field "as the rule sizes"
+leaves drawn; `ui/e2e/components.spec.ts` picks and gives back a colour on
+a row of each kind, and searches every request for it; item 24 of the
+no-shift test (`ui/e2e/shell.spec.ts`) holds the view through both.
+
 The coupling skipped two of the spring's surfaces until 1.23.0, and the
 scene now gives both (rung AH.5, its display fields with `display=1`).
 Its colour is the scene's `color` where it gives one, the theme's brass
@@ -374,7 +392,8 @@ its true diameter, and a gear's outline is a screen-space line of
 
 The pin and the slot skip the same two, the width now the scene's. Their
 colour is the theme's `pin`, never the scene's: the scene format gives a
-pin or a slot no `color`. Their size is the scene's `diameter` where it
+pin or a slot no `color` (a colour for the session from its row, rung
+AH.7, is the viewer's, not the scene's). Their size is the scene's `diameter` where it
 gives one (rung AH.5, 1.23.0): the pin drawn at it, and a slot drawn as
 its two walls that far apart, its riding pin at it between them
 (`pinSizeOf` and `slotLines` in `ui/src/pin.ts`); without it, a pin is
