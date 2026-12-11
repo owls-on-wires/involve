@@ -3,9 +3,10 @@
 // the runs' trajectory.npz (NumPy's zip of .npy arrays) so a test compares
 // what the server sends with the file itself, not with the server's own
 // reading of it.
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import * as net from "node:net";
+import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as zlib from "node:zlib";
@@ -378,4 +379,54 @@ export async function eventRowOverflow(page: import("@playwright/test").Page, k:
     for (const v of row.querySelectorAll(".event-value")) for (const r of v.getClientRects()) over = Math.max(over, r.right - edge);
     return over;
   }, k);
+}
+
+/** Rung AH.5 (1.23.0): the turning parts' fixture (fixtures/turning.json:
+ *  every display field of item 3 given), read by coupling, pin, screw and
+ *  shell specs. */
+export const TURNING = path.join(REPO, "ui", "e2e", "fixtures", "turning.json");
+
+/** The turning fixture run by this binary into a root of its own (a folder
+ *  `run` holding its run, a folder `alone` its scene alone), served: the
+ *  run's and the scene's ids, the run's trajectory, and how to stop it all
+ *  (the server stopped, the root removed). */
+export async function turningServed(): Promise<{ url: string; run: string; alone: string; traj: Npz; tendon: Npz; stop: () => Promise<void> }> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-turning-"));
+  for (const d of ["run", "alone"]) {
+    fs.mkdirSync(path.join(dir, d));
+    fs.copyFileSync(TURNING, path.join(dir, d, "scene.json"));
+  }
+  try {
+    // --no-check: its moving bodies carry no mesh
+    execFileSync(BINARY, ["run", path.join(dir, "run", "scene.json"), "--no-check"], { stdio: "ignore" });
+  } catch {
+    // its monitors fired: non-zero, the .isim written
+  }
+  const own = await startServer([dir]);
+  const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
+  const run = list.runs.find((r) => r.path.startsWith("run/") && r.kind !== "scene")?.id ?? "";
+  const alone = list.runs.find((r) => r.path.startsWith("alone/") && r.kind === "scene")?.id ?? "";
+  if (!run || !alone) throw new Error(`the turning fixture not listed: ${JSON.stringify(list)}`);
+  const isim = path.join(dir, "run", fs.readdirSync(path.join(dir, "run")).find((x) => x.endsWith(".isim"))!);
+  return {
+    url: own.url,
+    run,
+    alone,
+    traj: new Npz(isim, "trajectory.npz"),
+    tendon: new Npz(isim, "tendon.npz"),
+    stop: async () => {
+      await own.stop();
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+/** A run (or scene) opened at `url` at a frame, waited for until ready and
+ *  whole, its error none. */
+export async function openRun(page: import("@playwright/test").Page, url: string, id: string, frame = 0): Promise<void> {
+  await page.goto(`${url}?run=${encodeURIComponent(id)}&frame=${frame}`);
+  await page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && s.run && (s.error || (s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+  await page.waitForTimeout(300);
+  const err = await page.evaluate("window.__involve.state().error");
+  if (err) throw new Error(`${id}: ${String(err)}`);
 }

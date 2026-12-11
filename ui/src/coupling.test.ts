@@ -461,7 +461,8 @@ describe("the gears drawn from the scene's display fields (rung AH.5)", () => {
     const words = "drawn as gears, the scene's: teeth 20 on A and 40 on B, face width 6 mm, colour #2e8b57";
     expect(gears.drawnWords(c, mm)).toBe(words);
     const tip = couplingTip(c, null, fmt, radii);
-    expect(tip.lines).toContain(words);
+    // the tooltip's last line (main.ts colourWords) says the colour and whose
+    expect(tip.lines).toContain("drawn as gears, the scene's: teeth 20 on A and 40 on B, face width 6 mm");
     expect(tip.lines).toContain("pitch radii 10 mm and 20 mm, the scene's");
     const ro = gears.couplingReadout(c, { scene: true, force: null, d: null, loss: null }, fmt, radii);
     expect(ro.lines).toContain(words);

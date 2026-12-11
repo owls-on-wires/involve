@@ -28,7 +28,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, eventRowOverflow, parallelogramThrough, quatRotate, slottedCrank, startServer, type Server, shoot } from "./support";
+import { BINARY, Npz, OUT, REPO, TURNING, eventRowOverflow, openRun, parallelogramThrough, quatRotate, slottedCrank, startServer, type Server, shoot, turningServed } from "./support";
 
 const SHOTS = path.join(OUT, "pin");
 const FOURBAR = path.join(REPO, "tests", "ladders", "fourbar", "scene.json");
@@ -103,7 +103,7 @@ test.afterAll(async () => {
 });
 
 interface Drawn {
-  pins: { name: string; kind: string; centre: V3 | null; axis: V3 | null; radius: number; length: number; line: [V3, V3] | null; pointB: V3 | null; colour: string | null }[];
+  pins: { name: string; kind: string; centre: V3 | null; axis: V3 | null; radius: number; length: number; line: [V3, V3] | null; walls: [V3, V3][] | null; pointB: V3 | null; colour: string | null }[];
   mark: { index: number; colour: string; opacity: number; radius: number; chosen: string; centre: V3 } | null;
   info: { kind: string; name: string; body_a: string; body_a_index: number; point_a: V3; body_b: string; body_b_index: number; point_b: V3 | null; line_point: V3 | null; line_dir: V3 | null; axis: V3 }[];
   series: { kind: string; name: string; normals: V3[] }[] | null;
@@ -464,3 +464,111 @@ test("a pin hidden from its row is kept hidden by a reload, the card counting it
     await p.close();
   }
 });
+
+// ---- rung AH.5: the pin and the slot at their diameters (fixtures/turning.json) ---------
+
+const turning = JSON.parse(fs.readFileSync(TURNING, "utf8"));
+
+test("the turning parts: the pin at its diameter, the slot as its walls the diameter apart on body_b by the run's pose, its riding pin between them", async ({ browser }) => {
+  const served = await turningServed();
+  const p = await Page.make(browser);
+  try {
+    await openRun(p.page, served.url, served.run);
+    const X = served.traj.num("X");
+    const Q = served.traj.num("Q");
+    const B = served.traj.get("X").shape[1]!;
+    const nf = served.traj.get("X").shape[0]!;
+    const run = (await (await fetch(`${served.url}api/run?run=${encodeURIComponent(served.run)}&chain=1`)).json()) as { bodies: { com: V3 | null }[] };
+    const q = (f: number, b: number): number[] => [Q[(f * B + b) * 4]!, Q[(f * B + b) * 4 + 1]!, Q[(f * B + b) * 4 + 2]!, Q[(f * B + b) * 4 + 3]!];
+    const point = (f: number, b: number, pt: V3): V3 => add([X[(f * B + b) * 3]!, X[(f * B + b) * 3 + 1]!, X[(f * B + b) * 3 + 2]!], quatRotate(q(f, b), sub(pt, run.bodies[b]!.com ?? [0, 0, 0])) as V3);
+    const pinD: number = turning.tendons.pins[0].diameter;
+    const slotD: number = turning.tendons.slots[0].diameter;
+    let worst = 0;
+    for (const i of [0, nf - 1]) {
+      await p.seek(i);
+      const d0 = await p.pins();
+      const k = d0.info.findIndex((x) => x.kind === "pin");
+      const s = d0.info.findIndex((x) => x.kind === "slot");
+      // close on each, so the pin is drawn at its size, not held at its
+      // least on screen
+      for (const [j, dia] of [
+        [k, pinD],
+        [s, slotD],
+      ] as const) {
+        await p.look(d0.pins[j]!.centre!, 0.04);
+        const d = await p.pins();
+        const at = d.pins[j]!;
+        expect(at.radius, `${at.name} at frame ${i}: its drawn radius`).toBeCloseTo(dia / 2, 12);
+        expect(at.length).toBeCloseTo(3 * dia, 12);
+        const info = d.info[j]!;
+        const want = point(i, info.body_a_index, info.point_a);
+        worst = Math.max(worst, dist(at.centre!, want));
+        expect(dist(at.centre!, want)).toBeLessThanOrEqual(ON_POSE);
+        await p.shot(`turning-${at.kind}-frame-${i}`);
+      }
+      const slot = (await p.pins()).pins[s]!;
+      const info = d0.info[s]!;
+      expect(slot.walls, "its two walls").not.toBeNull();
+      const along = unit(sub(slot.line![1], slot.line![0]));
+      const axis = unit(quatRotate(q(i, info.body_b_index), info.axis) as V3);
+      for (let e = 0; e < 2; e++) {
+        const off = sub(slot.walls![0]![e]!, slot.walls![1]![e]!);
+        expect(Math.abs(Math.hypot(...off) - slotD), "the diameter apart").toBeLessThanOrEqual(ON_POSE);
+        expect(Math.abs(dot(off, along)), "across its line").toBeLessThanOrEqual(ON_POSE);
+        expect(Math.abs(dot(off, axis)), "square to its axis").toBeLessThanOrEqual(ON_POSE);
+        const mid: V3 = [0, 1, 2].map((c) => (slot.walls![0]![e]![c]! + slot.walls![1]![e]![c]!) / 2) as V3;
+        expect(dist(mid, slot.line![e]!), "about its line").toBeLessThanOrEqual(ON_POSE);
+      }
+      // the riding pin between the walls: its centre on the line
+      const u = along;
+      const foot = add(slot.line![0], [u[0] * dot(sub(slot.centre!, slot.line![0]), u), u[1] * dot(sub(slot.centre!, slot.line![0]), u), u[2] * dot(sub(slot.centre!, slot.line![0]), u)]);
+      expect(dist(foot, slot.centre!), "the riding pin on its line").toBeLessThanOrEqual(1e-5);
+    }
+    console.log(`the pin and the slot: the largest centre off the run's pose ${worst.toExponential(2)} m`);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+    await served.stop();
+  }
+});
+
+for (const [w, h, tap, theme] of [
+  [1400, 900, false, "dark"],
+  [360, 740, true, "light"],
+] as const) {
+  test(`the turning parts named: a pin's and a slot's diameter under the pointer and in the read-out, ${w} x ${h}, ${theme}`, async ({ browser }) => {
+    const served = await turningServed();
+    const p = await Page.make(browser, { viewport: { width: w, height: h }, hasTouch: tap, isMobile: tap, colorScheme: theme });
+    try {
+      await openRun(p.page, served.url, served.alone);
+      const d = await p.pins();
+      for (const [kind, entry] of [
+        ["pin", turning.tendons.pins[0]],
+        ["slot", turning.tendons.slots[0]],
+      ] as const) {
+        const k = d.info.findIndex((x) => x.kind === kind);
+        await p.look(d.pins[k]!.centre!, w < 600 ? 0.08 : 0.04);
+        const at = await p.toClient((await p.pins()).pins[k]!.centre!);
+        expect((await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`)).pin, `${kind} under the pointer`).toBe(k);
+        if (tap) await p.page.touchscreen.tap(at.x, at.y);
+        else await p.page.mouse.move(at.x, at.y);
+        await p.page.waitForTimeout(250);
+        const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+        expect(tip.hidden).toBe(false);
+        console.log(`${w} px, ${kind}: ${tip.text}`);
+        const words = new RegExp(`diameter ${entry.diameter * 1000}(\\.0+)? mm, the scene's`);
+        expect(tip.text).toMatch(words);
+        await p.shot(`turning-hover-${kind}-${w}-${theme}`);
+        if ((await p.ev<{ key: string }>("window.__involve.selection()")).key !== `pin:${k}`) await p.ev(`window.__involve.choose("pin", ${k})`);
+        await p.page.waitForTimeout(150);
+        expect((await p.ev<{ shown: string | null }>("window.__involve.readout()")).shown ?? "").toMatch(words);
+        await p.ev(`window.__involve.choose(null)`);
+        if (!tap) await p.page.mouse.move(1, h - 1);
+      }
+      expect(p.errors, p.errors.join("\n")).toEqual([]);
+    } finally {
+      await p.close();
+      await served.stop();
+    }
+  });
+}

@@ -112,3 +112,26 @@ It also writes a sized copy itself: the same scene unpacked by `involve
 unpack`, with the spring given `diameter`, `wire_diameter` and `turns`
 (and `involve_scene` 5, the version a scene that gives a size is
 written at). The coil drawn there is held to the scene's diameter.
+
+`turning.json` - rung AH.5's turning parts (1.23.0; `e2e/coupling.spec.ts`,
+`e2e/pin.spec.ts`, `e2e/screw.spec.ts`, `e2e/shell.spec.ts` item 21):
+every display field of item 3 given, on mechanisms copied from the
+ladders and the examples and set apart so each is seen alone. A gear
+pair (`tests/ladders/coupling_train`'s first, Pinion to Wheel, a typed
+`ratio` 0.5 with its pitch radii drawn beside it, 10 and 20 mm, the
+owner's ruling Q2 (a); 20 and 40 teeth, a 6 mm face width and a colour:
+a module of 1 mm both sides, so the design check finds the pair
+consistent); a drum winding a cord over a fixed sheave to a hanging
+weight (`docs/examples/5-drum`'s drum, its barrel 20 mm long, the sheave
+8 mm wide, each its own colour); a lead screw
+(`docs/examples/16-lead-screw`'s platform, its thread 10 mm across about
+its 4 mm mean radius, past the design check's twice-the-radius WARN); the
+ladder's crank and slider (`tests/ladders/crank_slider`) with its pin
+4 mm across; and a second crank and slider with the pin made a slot
+(`support.ts slottedCrank`'s), 3 mm across. No meshes: the sheave and
+the drum are the scene's glyphs. Written here for the suite as an
+`involve_scene` 17 file (the version a scene that gives a display field
+is written at); `involve check` passes it with no WARN, and the suite
+runs it itself (`--no-check`: its moving bodies carry no mesh). It is
+kept out of `tests/` because `crates/scene/tests/looks.rs` holds every
+scene there to giving no display field (ground rule 2's guard).

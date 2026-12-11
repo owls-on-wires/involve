@@ -1,0 +1,61 @@
+{
+ "involve_scene": 17,
+ "bodies": [
+  {"name": "Frame", "kind": "fixed"},
+  {"name": "Pinion", "kind": "hinge", "position": [0, 0, 0.2], "axis": [1, 0, 0], "mass": 0.01,
+   "inertia": [[1e-6, 0, 0], [0, 6e-7, 0], [0, 0, 6e-7]]},
+  {"name": "Wheel", "kind": "hinge", "position": [0, 0.03, 0.2], "axis": [1, 0, 0], "mass": 0.02,
+   "inertia": [[4e-6, 0, 0], [0, 2e-6, 0], [0, 0, 2e-6]]},
+  {"name": "Drum", "kind": "driven", "position": [0.15, 0, 0.2], "axis": [0, 1, 0], "mass": 0.05},
+  {"name": "Sheave", "kind": "fixed", "position": [0.25, 0, 0.23]},
+  {"name": "Weight", "kind": "slide", "position": [0.265, 0, 0.05], "axis": [0, 0, -1], "mass": 0.3},
+  {"name": "Platform", "kind": "screw", "position": [-0.15, 0, 0.05], "axis": [0, 0, 1],
+   "pitch": 0.002, "hand": "right", "mass": 1,
+   "inertia": [[2e-4, 0, 0], [0, 2e-4, 0], [0, 0, 1e-5]]},
+  {"name": "Crank", "kind": "driven", "position": [0, 0.1, 0], "axis": [0, -1, 0], "mass": 0.01, "com": [0.0075, 0, 0], "inertia": [[1.875e-07, 0, 0], [0, 1.875e-07, 0], [0, 0, 1.875e-07]]},
+  {"name": "Rod", "kind": "hinge", "parent": "Crank", "position": [0.015, 0.1, 0], "axis": [0, -1, 0], "mass": 0.02, "com": [0.025, 0, 0], "inertia": [[4.1667e-06, 0, 0], [0, 4.1667e-06, 0], [0, 0, 4.1667e-06]]},
+  {"name": "Slider", "kind": "slide", "position": [0.065, 0.1, 0], "axis": [1, 0, 0], "mass": 0.05, "inertia": [[4.1667e-07, 0, 0], [0, 4.1667e-07, 0], [0, 0, 4.1667e-07]]},
+  {"name": "Crank2", "kind": "driven", "position": [0, 0.2, 0], "axis": [0, -1, 0], "mass": 0.01, "com": [0.0075, 0, 0], "inertia": [[1.875e-07, 0, 0], [0, 1.875e-07, 0], [0, 0, 1.875e-07]]},
+  {"name": "Rod2", "kind": "hinge", "parent": "Crank2", "position": [0.015, 0.2, 0], "axis": [0, -1, 0], "mass": 0.02, "com": [0.025, 0, 0], "inertia": [[4.1667e-06, 0, 0], [0, 4.1667e-06, 0], [0, 0, 4.1667e-06]]},
+  {"name": "Slider2", "kind": "slide", "position": [0.065, 0.2, 0], "axis": [1, 0, 0], "mass": 0.05, "inertia": [[4.1667e-07, 0, 0], [0, 4.1667e-07, 0], [0, 0, 4.1667e-07]]}
+ ],
+ "drives": [
+  {"body": "Pinion", "type": "motor", "stall_torque": 0.01, "noload_speed": 200},
+  {"body": "Drum", "type": "angle", "angle": [[0, 0], [0.5, -3.14159]]},
+  {"body": "Platform", "type": "motor", "stall_torque": 0.1, "noload_speed": 20},
+  {"body": "Crank", "type": "angle", "angle": [[0, 0], [0.5, 1.570796]]},
+  {"body": "Crank2", "type": "angle", "angle": [[0, 0], [0.5, 1.570796]]}
+ ],
+ "scenario": {"gravity": [0, 0, -9.81], "duration": 0.5, "output_rate": 100},
+ "solver": {"mode": "tendon"},
+ "tendons": {
+  "cables": [
+   {"name": "hoist", "EA": 2000, "diameter": 0.001, "damping": 0.004, "pretension": 2.943,
+    "nodes": [
+     {"type": "drum", "body": "Drum", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.01, "pitch": 0.002,
+      "wound": 12.566371, "length": 0.02, "color": "#b8860b"},
+     {"type": "wrap", "body": "Sheave", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.015,
+      "width": 0.008, "color": "#4682b4"},
+     {"type": "end", "body": "Weight", "point": [0, 0, 0]}
+    ]}
+  ],
+  "joints": [
+   {"body": "Wheel", "drag": 0.01},
+   {"body": "Platform", "mu": 0.2, "radius": 0.004, "diameter": 0.01}
+  ],
+  "couplings": [
+   {"name": "mesh", "body_a": "Pinion", "body_b": "Wheel", "ratio": 0.5, "efficiency": 0.95, "backlash": 0,
+    "pitch_radius_a": 0.01, "pitch_radius_b": 0.02, "teeth_a": 20, "teeth_b": 40, "face_width": 0.006,
+    "color": "#e6a817"}
+  ],
+  "pins": [
+   {"name": "rod_slider", "body_a": "Rod", "point_a": [0.05, 0, 0], "body_b": "Slider", "point_b": [0, 0, 0],
+    "axis": [0, -1, 0], "diameter": 0.004}
+  ],
+  "slots": [
+   {"name": "rod_slot", "body_a": "Slider2", "point_a": [0, 0, 0], "body_b": "Rod2", "line_point": [0.05, 0, 0],
+    "line_dir": [2, 0, 0], "axis": [0, -3, 0], "diameter": 0.003}
+  ],
+  "settings": {"step": 0.0004}
+ }
+}

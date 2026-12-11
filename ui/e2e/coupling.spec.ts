@@ -24,6 +24,14 @@
 //   the line rolls on the circle without slipping.
 // - A scene alone: the circles where the scene lays them, touching.
 //
+// - The turning parts (rung AH.5, 1.23.0; fixtures/turning.json, every
+//   display field of item 3 given): the gear pair drawn at its pitch radii
+//   drawn beside its typed ratio, its teeth on both faces its face width
+//   apart, laid on each body by the run's own pose at frames 0 and last, in
+//   the scene's colour in both themes; the sheave at its width and the
+//   drum's barrel at its length, each in its colour; each field named under
+//   the pointer and in the read-out, at 1400 x 900 and 360 x 740.
+//
 // Screenshots in both themes (support.ts's shoot), at 1400 x 900 and at
 // 360 x 740, go to out/e2e/coupling/.
 import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
@@ -31,7 +39,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, quatRotate, startServer, type Server, shoot } from "./support";
+import { BINARY, Npz, OUT, REPO, TURNING, openRun, quatRotate, startServer, type Server, shoot, turningServed } from "./support";
 
 const SHOTS = path.join(OUT, "coupling");
 const TRAIN = path.join(REPO, "tests", "ladders", "coupling_train", "scene.json");
@@ -446,6 +454,156 @@ for (const [w, h] of [
       expect(p.errors, p.errors.join("\n")).toEqual([]);
     } finally {
       await p.close();
+    }
+  });
+}
+
+// ---- rung AH.5: the turning parts (fixtures/turning.json) ------------------------------
+
+const turning = JSON.parse(fs.readFileSync(TURNING, "utf8"));
+
+async function openOn(p: Page, url: string, id: string, frame = 0): Promise<void> {
+  await openRun(p.page, url, id, frame);
+}
+
+test("the turning parts: the gears at the scene's radii, teeth and face width, laid by the run's pose and in its colour; the sheave at its width, the drum's barrel at its length", async ({ browser }) => {
+  const served = await turningServed();
+  const p = await Page.make(browser);
+  try {
+    await openOn(p, served.url, served.run);
+    const sc = turning.tendons.couplings[0];
+    const W: number = sc.face_width;
+    const RA: number = sc.pitch_radius_a;
+    const RB: number = sc.pitch_radius_b;
+    const X = served.traj.num("X");
+    const Q = served.traj.num("Q");
+    const B = served.traj.get("X").shape[1]!;
+    const nf = served.traj.get("X").shape[0]!;
+    const run = (await (await fetch(`${served.url}api/run?run=${encodeURIComponent(served.run)}&chain=1`)).json()) as { bodies: { name: string; com: V3 | null }[] };
+    const qOf = (f: number, b: number): number[] => [Q[(f * B + b) * 4]!, Q[(f * B + b) * 4 + 1]!, Q[(f * B + b) * 4 + 2]!, Q[(f * B + b) * 4 + 3]!];
+    const poseOf = (f: number, b: number, pt: V3): V3 => add([X[(f * B + b) * 3]!, X[(f * B + b) * 3 + 1]!, X[(f * B + b) * 3 + 2]!], quatRotate(qOf(f, b), sub(pt, run.bodies[b]!.com ?? [0, 0, 0])) as V3);
+    let worst = 0;
+    for (const i of [0, nf - 1]) {
+      await p.seek(i);
+      const d = await p.couplings();
+      expect(d.error).toBeNull();
+      const c = d.couplings[0]!;
+      const info = d.info[0]!;
+      expect(c.radii).toEqual({ a: { radius: RA, from: "scene" }, b: { radius: RB, from: "scene" } });
+      expect(c.colour).toBe(sc.color);
+      // a side a gear: per face its ring, spoke and teeth, then the
+      // generators joining the faces (coupling.ts couplingShape)
+      const per = c.lines!.length / 2;
+      expect(per).toBe(2 * 3 + 8);
+      for (const [j, side] of [
+        { body: info.body_a_index, pitch: info.pitch_a, r: RA, z: sc.teeth_a as number },
+        { body: info.body_b_index, pitch: info.pitch_b, r: RB, z: sc.teeth_b as number },
+      ].entries()) {
+        const lines = c.lines!.slice(j * per, (j + 1) * per);
+        const axis = quatRotate(qOf(i, side.body), side.pitch.axis) as V3;
+        const mid = poseOf(i, side.body, side.pitch.point);
+        const m = (2 * side.r) / side.z;
+        for (const [f, h] of [-W / 2, W / 2].entries()) {
+          const [ring, spoke, teeth] = lines.slice(3 * f, 3 * f + 3) as [V3[], V3[], V3[]];
+          const centre = add(mid, [axis[0] * h, axis[1] * h, axis[2] * h]);
+          worst = Math.max(worst, dist(spoke[0]!, centre));
+          expect(dist(spoke[0]!, centre), `side ${j} face ${f} at frame ${i}: its centre by the run's pose`).toBeLessThanOrEqual(ON_POSE);
+          for (const q of ring) expect(Math.abs(dist(q, centre) - side.r)).toBeLessThanOrEqual(ON_POSE);
+          expect(teeth.length, "four points a tooth, closed").toBe(4 * side.z + 1);
+          teeth.forEach((q, n) => {
+            expect(Math.abs(dot(sub(q, centre), axis)), "in its face").toBeLessThanOrEqual(ON_POSE);
+            const want = n % 4 === 1 || n % 4 === 2 ? side.r + m : side.r - 1.25 * m;
+            expect(Math.abs(dist(q, centre) - want), `tooth point ${n}: tip r + m, root r - 1.25 m`).toBeLessThanOrEqual(ON_POSE);
+          });
+        }
+      }
+      await p.look(poseOf(i, info.body_a_index, info.pitch_a.point), 0.12);
+      await p.shot(`turning-gears-frame-${i}`);
+    }
+    console.log(`the gears: the largest drawn point off the run's pose ${worst.toExponential(2)} m`);
+    // in the scene's colour in the light theme too (not the palette's brass)
+    await p.ev(`window.__involve.showTheme("light")`);
+    await p.page.waitForTimeout(150);
+    expect((await p.couplings()).couplings[0]!.colour).toBe(sc.color);
+    await p.shot("turning-gears-light");
+    await p.ev(`window.__involve.showTheme(null)`);
+    // the sheave and the drum: at the scene's width and length, in its colours
+    const hoist = turning.tendons.cables[0].nodes as { type: string; width?: number; length?: number; color?: string; radius: number }[];
+    const g = (await p.ev<{ role: string; length: number; radius: number; colour: string | null }[]>("window.__involve.glyphs()")).filter((x) => x.role === "wrap" || x.role === "drum");
+    const sheave = hoist.find((n) => n.type === "wrap")!;
+    const drum = hoist.find((n) => n.type === "drum")!;
+    const diameter = turning.tendons.cables[0].diameter as number;
+    expect(g).toEqual([
+      expect.objectContaining({ role: "drum", length: drum.length, radius: drum.radius - diameter / 2, colour: drum.color }),
+      expect.objectContaining({ role: "wrap", length: sheave.width, radius: sheave.radius - diameter / 2, colour: sheave.color }),
+    ]);
+    expect(p.errors, p.errors.join("\n")).toEqual([]);
+  } finally {
+    await p.close();
+    await served.stop();
+  }
+});
+
+for (const [w, h, tap, theme] of [
+  [1400, 900, false, "dark"],
+  [360, 740, true, "light"],
+] as const) {
+  test(`the turning parts named: the gears' fields under the pointer and in the read-out, the sheave's and the drum's in their bodies', ${w} x ${h}, ${theme}`, async ({ browser }) => {
+    const served = await turningServed();
+    const p = await Page.make(browser, { viewport: { width: w, height: h }, hasTouch: tap, isMobile: tap, colorScheme: theme });
+    try {
+      await openOn(p, served.url, served.alone);
+      const sc = turning.tendons.couplings[0];
+      const d = await p.couplings();
+      const c = d.couplings[0]!;
+      await p.look(c.lines![2 * 3 + 8]![0]!, w < 600 ? 0.25 : 0.12);
+      // a tooth's tip of the wheel's near face, where the pointer finds it
+      const teeth = c.lines![2 * 3 + 8 + 2]!;
+      let at: { x: number; y: number } | null = null;
+      for (let n = 1; n < teeth.length && !at; n += 4) {
+        const q = await p.toClient(teeth[n]!);
+        if ((await p.ev<any>(`window.__involve.pickAt(${q.x}, ${q.y})`)).coupling === 0) at = q;
+      }
+      expect(at, "a tooth the pointer finds").not.toBeNull();
+      if (tap) await p.page.touchscreen.tap(at!.x, at!.y);
+      else await p.page.mouse.move(at!.x, at!.y);
+      await p.page.waitForTimeout(250);
+      const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+      expect(tip.hidden).toBe(false);
+      console.log(`${w} px: ${tip.text}`);
+      const gearWords = `drawn as gears, the scene's: teeth ${sc.teeth_a} on ${sc.body_a} and ${sc.teeth_b} on ${sc.body_b}, face width ${sc.face_width * 1000}(\\.0+)? mm`;
+      const words = new RegExp(`${gearWords}, colour ${sc.color}`);
+      // the tooltip's gear words, its last line the colour and whose
+      expect(tip.text).toMatch(new RegExp(`${gearWords}colour ${sc.color} from the scene`));
+      expect(tip.text).toMatch(new RegExp(`pitch radii ${sc.pitch_radius_a * 1000}(\\.0+)? mm and ${sc.pitch_radius_b * 1000}(\\.0+)? mm, the scene's`));
+      await p.shot(`turning-hover-${w}-${theme}`);
+      // chosen (a tap has chosen it already): its read-out names them
+      if ((await p.ev<{ key: string }>("window.__involve.selection()")).key !== "coupling:0") await p.ev(`window.__involve.choose("coupling", 0)`);
+      await p.page.waitForTimeout(150);
+      // the card's text (an element's read-out is shown, not a body's value)
+      const ro = await p.ev<{ shown: string | null }>("window.__involve.readout()");
+      expect(ro.shown ?? "").toMatch(words);
+      await p.shot(`turning-readout-${w}-${theme}`);
+      await p.ev(`window.__involve.choose(null)`);
+      // the sheave's and the drum's bodies' read-outs name theirs
+      const bodies = turning.bodies.map((b: { name: string }) => b.name) as string[];
+      const hoist = turning.tendons.cables[0];
+      for (const [node, word] of [
+        [hoist.nodes[1], `sheave of ${hoist.name}: width ${hoist.nodes[1].width * 1000}`],
+        [hoist.nodes[0], `drum's barrel of ${hoist.name}: length ${hoist.nodes[0].length * 1000}`],
+      ] as const) {
+        await p.ev(`window.__involve.choose("body", ${bodies.indexOf(node.body)})`);
+        await p.page.waitForTimeout(150);
+        const r = await p.ev<{ value: { lines: string[] } | null }>("window.__involve.readout()");
+        const line = r.value!.lines.find((l) => l.startsWith(word));
+        expect(line, JSON.stringify(r.value)).toBeDefined();
+        expect(line).toContain(`colour ${node.color}, the scene's`);
+        await p.ev(`window.__involve.choose(null)`);
+      }
+      expect(p.errors, p.errors.join("\n")).toEqual([]);
+    } finally {
+      await p.close();
+      await served.stop();
     }
   });
 }

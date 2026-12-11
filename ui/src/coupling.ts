@@ -510,10 +510,11 @@ export function radiiWords(radii: { a: PitchRadius | null; b: PitchRadius | null
 
 /** How the scene says the coupling is drawn, in words (rung AH.5): its
  *  face width, each side's teeth (with "not drawn on crossed axes" where
- *  they are not), its colour; null where the scene gives none of them, so
+ *  they are not), its colour (not `colour`: the tooltip, whose last line
+ *  says the colour and whose); null where the scene gives none of them, so
  *  a coupling without display fields reads as it did.  Its pitch radii are
  *  `radiiWords`'. */
-export function drawnWords(c: CouplingInfo, fmtLength: (m: number) => string, crossed = false): string | null {
+export function drawnWords(c: CouplingInfo, fmtLength: (m: number) => string, crossed = false, colour = true): string | null {
   const d = c.display;
   if (!d) return null;
   const parts: string[] = [];
@@ -522,7 +523,7 @@ export function drawnWords(c: CouplingInfo, fmtLength: (m: number) => string, cr
     parts.push(`teeth ${t(d.teeth_a, c.body_a)} and ${t(d.teeth_b, c.body_b)}${crossed ? " (not drawn: its axes cross)" : ""}`);
   }
   if (d.face_width !== null) parts.push(`face width ${fmtLength(d.face_width)}`);
-  if (d.color !== null) parts.push(`colour ${d.color}`);
+  if (colour && d.color !== null) parts.push(`colour ${d.color}`);
   return parts.length ? `drawn as gears, the scene's: ${parts.join(", ")}` : null;
 }
 
@@ -543,7 +544,7 @@ export function couplingTip(
   lines.push(bandWords(bandState(c.backlash, force, at?.d ?? null), c.backlash, fmt.d));
   const r = radii ? radiiWords(radii, fmt.length) : null;
   if (r) lines.push(r);
-  const drawn = drawnWords(c, fmt.length, crossed);
+  const drawn = drawnWords(c, fmt.length, crossed, false);
   if (drawn) lines.push(drawn);
   return { name: c.name, lines };
 }

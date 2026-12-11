@@ -29,7 +29,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, quatRotate, startServer, type Server, shoot } from "./support";
+import { BINARY, Npz, OUT, REPO, TURNING, openRun, quatRotate, startServer, type Server, shoot, turningServed } from "./support";
 
 const SHOTS = path.join(OUT, "screw");
 const LIFT = path.join(REPO, "tests", "ladders", "screw_lift", "scene.json");
@@ -464,4 +464,72 @@ for (const scheme of ["dark", "light"] as const) {
       }
     });
   }
+}
+
+// ---- rung AH.5: the thread at its diameter (fixtures/turning.json) ----------------------
+
+const turning = JSON.parse(fs.readFileSync(TURNING, "utf8"));
+
+for (const [w, h, tap, theme] of [
+  [1400, 900, false, "dark"],
+  [360, 740, true, "light"],
+] as const) {
+  test(`the turning parts: the thread drawn at its diameter by the run's pose, named under the pointer and in its body's read-out, ${w} x ${h}, ${theme}`, async ({ browser }) => {
+    const served = await turningServed();
+    const p = await Page.make(browser, { viewport: { width: w, height: h }, hasTouch: tap, isMobile: tap, colorScheme: theme });
+    try {
+      await openRun(p.page, served.url, served.run);
+      const joint = turning.tendons.joints.find((j: { diameter?: number }) => j.diameter !== undefined) as { body: string; radius: number; diameter: number };
+      const X = served.traj.num("X");
+      const Q = served.traj.num("Q");
+      const B = served.traj.get("X").shape[1]!;
+      const nf = served.traj.get("X").shape[0]!;
+      const run = (await (await fetch(`${served.url}api/run?run=${encodeURIComponent(served.run)}&chain=1`)).json()) as { bodies: { name: string; com: V3 | null }[] };
+      const b = run.bodies.findIndex((x) => x.name === joint.body);
+      const q = (f: number): number[] => [Q[(f * B + b) * 4]!, Q[(f * B + b) * 4 + 1]!, Q[(f * B + b) * 4 + 2]!, Q[(f * B + b) * 4 + 3]!];
+      const point = (f: number, pt: V3): V3 => add([X[(f * B + b) * 3]!, X[(f * B + b) * 3 + 1]!, X[(f * B + b) * 3 + 2]!], quatRotate(q(f), sub(pt, run.bodies[b]!.com ?? [0, 0, 0])) as V3);
+      for (const i of [0, nf - 1]) {
+        await p.seek(i);
+        const s0 = await p.screws();
+        const info = s0.info[0]!;
+        const d = s0.drawn[0]!;
+        expect(d.radius, "at half its diameter, not its mean radius").toBe(joint.diameter / 2);
+        const centre = point(i, info.point);
+        expect(dist(d.spoke![0], centre), `frame ${i}: its spoke from the axis by the run's pose`).toBeLessThanOrEqual(1e-6);
+        expect(Math.abs(dist(d.spoke![1], d.spoke![0]) - joint.diameter / 2)).toBeLessThanOrEqual(1e-6);
+        // the helix's ends at the crest, off the axis by half the diameter
+        const axis = quatRotate(q(i), info.axis) as V3;
+        for (const e of [d.helix!.first, d.helix!.last]) {
+          const v = sub(e, centre);
+          const along = v[0] * axis[0] + v[1] * axis[1] + v[2] * axis[2];
+          expect(Math.abs(Math.sqrt(Math.max(0, v[0] ** 2 + v[1] ** 2 + v[2] ** 2 - along * along)) - joint.diameter / 2), "a helix end at its crest").toBeLessThanOrEqual(1e-6);
+        }
+      }
+      // under the pointer: the spoke's middle
+      await p.look(point(nf - 1, (await p.screws()).info[0]!.point), w < 600 ? 0.08 : 0.04);
+      const d = (await p.screws()).drawn[0]!;
+      const mid: V3 = [(d.spoke![0][0] + d.spoke![1][0]) / 2, (d.spoke![0][1] + d.spoke![1][1]) / 2, (d.spoke![0][2] + d.spoke![1][2]) / 2];
+      const at = await p.toClient(mid);
+      expect((await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`)).screw).toBe(0);
+      if (tap) await p.page.touchscreen.tap(at.x, at.y);
+      else await p.page.mouse.move(at.x, at.y);
+      await p.page.waitForTimeout(250);
+      const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+      expect(tip.hidden).toBe(false);
+      console.log(`${w} px, the thread: ${tip.text}`);
+      const words = new RegExp(`thread diameter ${joint.diameter * 1000}(\\.0+)? mm, the scene's \\(drawn at it\\)`);
+      expect(tip.text).toMatch(words);
+      await p.shot(`turning-thread-hover-${w}-${theme}`);
+      // its body chosen (a tap has chosen it): the read-out names it
+      if ((await p.ev<{ key: string }>("window.__involve.selection()")).key !== `body:${b}`) await p.ev(`window.__involve.choose("body", ${b})`);
+      await p.page.waitForTimeout(150);
+      const r = await p.ev<{ value: { lines: string[] } | null }>("window.__involve.readout()");
+      expect(r.value!.lines.some((l) => words.test(l)), JSON.stringify(r.value)).toBe(true);
+      await p.shot(`turning-thread-readout-${w}-${theme}`);
+      expect(p.errors, p.errors.join("\n")).toEqual([]);
+    } finally {
+      await p.close();
+      await served.stop();
+    }
+  });
 }
