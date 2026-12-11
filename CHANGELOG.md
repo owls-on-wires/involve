@@ -70,7 +70,7 @@ Where a comment once named a probe or a log under a working folder (a
 rung's scratch, never committed), the result it quotes is the record;
 the script is not kept.
 
-## 1.22.0 - one file out of every run (tag `involve-v1.22.0`, 2026-12-10)
+## 1.22.0 - one file out of every run (tag `involve-v1.22.0`, 2026-12-11)
 
 The batch "one file out of every run" (rungs AG.0-AG.7). In a maker's
 words: **every run leaves one file you can open or send; a number comes
@@ -87,7 +87,8 @@ overrides were not recorded in the file it wrote. The owner's request,
 GitHub #3 of the product repository.
 
 What did not move: no golden byte (`regen-golden --dry-run` printed 0 of
-232 files and 0 of 32 smoke files at every rung and at the close, steps
+232 files and 0 of 32 smoke files at every rung that changed a writer
+(AG.1-AG.5, AG.6a) and at the close, steps
 329606, halvings 172 and Newton iterations 662105 unchanged), no solver
 line and none of a run's four files (`trajectory.npz`, `tendon.npz`,
 `events.csv`, `summary.md`), no scene field (every scene reads and writes
@@ -443,8 +444,9 @@ did not move it.
 
 ### What moved
 
-No golden byte. Each rung's `regen-golden --dry-run`, against the golden
-digests as G.3 left them (binary_commit 5c2a8c3bf4a0), printed `0 of 232
+No golden byte. The `regen-golden --dry-run` of each rung that changed a
+writer, against the golden digests as G.3 left them (binary_commit
+5c2a8c3bf4a0), printed `0 of 232
 files, 0 of 58 runs; steps 329606 -> 329606, halvings 172 -> 172, Newton
 iterations 662105 -> 662105` and `moved: 0 of 32 files`: AG.1 at
 48cb6fa8, AG.2 at 8539d84d, AG.3 at 177e679e, AG.4 at 220b2165, AG.5 at
