@@ -249,10 +249,6 @@ export function screwKindWords(s: Pick<ScrewInfo, "pitch" | "hand">, fmtLength: 
   return `screw, pitch ${fmtLength(s.pitch)} a turn, ${s.hand} hand`;
 }
 
-/** The tooltip of a screw's pitch line under the pointer: what it is, its
- *  axis and thread; at the frame shown its turn and friction torque (the
- *  run's series); without them (a scene alone, or not loaded), what it
- *  does. */
 /** The thread's diameter in words where the scene gives it (rung AH.5):
  *  "thread diameter 10 mm, the scene's (drawn at it)"; null where not, so
  *  a screw without it reads as it did. */
@@ -261,6 +257,10 @@ export function threadWords(s: Pick<ScrewInfo, "display">, fmtLength: (m: number
   return d === null ? null : `thread diameter ${fmtLength(d)}, the scene's (drawn at it)`;
 }
 
+/** The tooltip of a screw's pitch line under the pointer: what it is, its
+ *  axis and thread; at the frame shown its turn and friction torque (the
+ *  run's series); without them (a scene alone, or not loaded), what it
+ *  does. */
 export function screwTip(s: ScrewInfo, turn: number | null, torque: number | null, fmt: { length: (m: number) => string; torque: (n: number) => string }): { name: string; lines: string[] } {
   const lines = [`${screwKindWords(s, fmt.length)}, along ${dirWords(s.axis)} in ${s.name}'s frame`];
   const thread = threadWords(s, fmt.length);

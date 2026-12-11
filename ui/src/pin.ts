@@ -302,10 +302,6 @@ export function componentWords(kind: PinKind, components: readonly number[], nor
   return components.map((c, k) => `${fmtForce(c)} along ${kind === "slot" ? "its normal" : normals?.[k] ? dirWords(normals[k]!) : `normal ${k + 1}`}`).join(", ");
 }
 
-/** The tooltip of a pin or slot under the pointer: what it is and its
- *  axis; at the frame shown, its reaction's size on `body_a` and its
- *  components; without the run's numbers (a scene alone, or not loaded),
- *  what it holds. */
 /** Its diameter in words where the scene gives it (rung AH.5): "diameter
  *  4 mm, the scene's"; null where not, so a pin without it reads as it
  *  did. */
@@ -314,6 +310,10 @@ export function diameterWords(p: Pick<PinInfo, "display">, fmtLength: (m: number
   return d === null ? null : `diameter ${fmtLength(d)}, the scene's`;
 }
 
+/** The tooltip of a pin or slot under the pointer: what it is and its
+ *  axis; at the frame shown, its reaction's size on `body_a` and its
+ *  components; without the run's numbers (a scene alone, or not loaded),
+ *  what it holds. */
 export function pinTip(p: PinInfo, components: readonly number[] | null, normals: readonly V3[] | null, fmtForce: (n: number) => string, fmtLength: ((m: number) => string) | null = null): { name: string; lines: string[] } {
   const lines = [`${kindWords(p)}, about ${dirWords(p.axis)} in ${p.kind === "pin" ? p.body_a : p.body_b}'s frame`];
   const dia = fmtLength ? diameterWords(p, fmtLength) : null;
