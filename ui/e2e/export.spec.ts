@@ -48,6 +48,12 @@
 //   shown, in the settings' force (N and N m, and the automatic mN), at
 //   1400 x 900 and 360 x 740, screenshots in both themes; on the ladder's
 //   two-link chain, tests/ladders/chain_reactions/scene.json;
+// - rung AG.4 (1.22.0): `involve export`'s CSV, the binary's, read back
+//   through the viewer's own `parseCsv`: every number cell is the text
+//   JavaScript writes for its number (`String(Number(cell))`, the viewer's
+//   `csvNumber`), its rows the npz's frames, each cell the file's own
+//   double, from the capstan's .isim (tendon.npz's `tension`, and
+//   trajectory.npz's `X` by named columns over a range of frames);
 // - the item-4 faults: the clock's zeros, the tooltip's and the legend's
 //   words, the info card's points, the 404 page and its way back, the
 //   tree's grouped example, the route_through_body row, the ruler's label
@@ -676,6 +682,55 @@ test("table out: the CSV read back equals the run's files to their precision, it
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
+  }
+});
+
+test("involve export: the binary's CSV read back through parseCsv, each number JavaScript's text for it, its rows the npz's frames", () => {
+  const isim = path.join(tmp, "capstan.isim");
+  const tendon = new Npz(isim, "tendon.npz");
+  const traj = new Npz(isim, "trajectory.npz");
+  const t = tendon.num("t");
+  // every number cell is the text JavaScript writes for its number, the
+  // empty cell (a value not finite) aside
+  const asJs = (rows: string[][]): void => {
+    for (const row of rows.slice(1))
+      for (const cell of row) if (cell !== "") expect(cell).toBe(String(Number(cell)));
+  };
+  // tendon.npz's tension, every frame and segment
+  const csv = path.join(tmp, "tension.csv");
+  execFileSync(BINARY, ["export", isim, "--table", "tension", "-o", csv], { stdio: "ignore" });
+  const text = fs.readFileSync(csv, "utf8");
+  expect(text.endsWith("\r\n")).toBe(true);
+  expect(text.replace(/\r\n/g, "").includes("\n")).toBe(false);
+  const rows = parseCsv(text);
+  const segments: string[] = tendon.meta().segments;
+  expect(rows[0]).toEqual(["t (s)", "frame", ...segments]);
+  expect(rows.length - 1).toBe(t.length);
+  asJs(rows);
+  const tension = tendon.num("tension");
+  for (let k = 0; k < t.length; k++) {
+    expect(Number(rows[k + 1]![0])).toBe(t[k]);
+    expect(rows[k + 1]![1]).toBe(String(k));
+    segments.forEach((_, j) => expect(Number(rows[k + 1]![2 + j])).toBe(tension[k * segments.length + j]));
+  }
+  // trajectory.npz's X, two named components in the order asked, frames 3 to 9,
+  // to standard output
+  const bodies: string[] = traj.meta().bodies;
+  const last = bodies.length - 1;
+  const cols = [`${bodies[last]}.z`, `${bodies[0]}.x`];
+  const out = execFileSync(BINARY, ["export", isim, "--table", "X", "--columns", cols.join(","), "--frames", "3..9", "-o", "-"], { stdio: ["ignore", "pipe", "ignore"] }).toString("utf8");
+  const xs = parseCsv(out);
+  expect(xs[0]).toEqual(["t (s)", "frame", ...cols]);
+  expect(xs.length - 1).toBe(7);
+  asJs(xs);
+  const X = traj.num("X");
+  const nb = bodies.length;
+  for (let i = 0; i < 7; i++) {
+    const k = 3 + i;
+    expect(xs[i + 1]![1]).toBe(String(k));
+    expect(Number(xs[i + 1]![0])).toBe(t[k]);
+    expect(Number(xs[i + 1]![2])).toBe(X[(k * nb + last) * 3 + 2]);
+    expect(Number(xs[i + 1]![3])).toBe(X[k * nb * 3]);
   }
 });
 
