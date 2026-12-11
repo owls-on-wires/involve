@@ -177,6 +177,17 @@
 //    ticked, chosen from its row and let go, a block hovered (its tooltip,
 //    closed with its stop_force), its force plotted and the plot let go,
 //    and every panel closed: held as item 19 holds a force law.
+// 21. The turning parts (rung AH.5, 1.23.0; ground rule 11): the fixture
+//    fixtures/turning.json (every display field of item 3: gears with
+//    teeth and a face width, a sheave's width, a drum's barrel, a thread's
+//    diameter, a pin's and a slot's) at the three sizes, both themes, from
+//    its home view: each drawn, Components opened, its Couplings and Pins
+//    sections folded and unfolded, the gears' row and the slot's row each
+//    pointed at, unticked (its lines gone) and ticked, chosen from its row
+//    and let go, the sheave's body's row pointed at and chosen and let go,
+//    the gears, the slot and the thread each hovered (its tooltip naming
+//    its fields), the gears' torque plotted and the plot let go, and every
+//    panel closed: held as item 20 holds a stop.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -187,7 +198,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, SAMPLE_ROOT, eventRowOverflow, parallelogramThrough, sampleId, samplesPresent, startServer, type Server, shoot } from "./support";
+import { BINARY, OUT, REPO, SAMPLE_ROOT, TURNING, eventRowOverflow, parallelogramThrough, sampleId, samplesPresent, startServer, type Server, shoot, turningServed } from "./support";
 
 const SHOTS = path.join(OUT, "shell");
 const EXAMPLES = path.join(REPO, "examples");
@@ -2636,6 +2647,145 @@ for (const scheme of ["dark", "light"] as const) {
         await p.close();
         await own.stop();
         fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+// Item 21 (rung AH.5, 1.23.0; ground rule 11, each new drawing added to
+// M.1's test): the turning parts held as item 20 holds a stop.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on the turning parts while their rows hide, show and choose them, each hovered and the gears' torque plotted, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const turning = JSON.parse(fs.readFileSync(TURNING, "utf8"));
+      const served = await turningServed();
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        // half the run in: the gears, the drum and the cranks turned
+        const FRAME = Math.round((turning.scenario.duration * turning.scenario.output_rate) / 2);
+        await p.page.goto(`${served.url}?run=${encodeURIComponent(served.run)}&frame=${FRAME}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        // each drawn before the base is taken, from the scene's fields
+        type C = { couplings: { lines: number[][][] | null; colour: string | null }[]; marked: number | null };
+        type P = { pins: { kind: string; centre: number[] | null; walls: number[][][] | null; line: number[][] | null }[]; marked: number | null };
+        const cd = (): Promise<C> => p.ev("window.__involve.couplings()");
+        const pd = (): Promise<P> => p.ev("window.__involve.pins()");
+        const c0 = await cd();
+        expect(c0.couplings[0]!.lines, "the gears drawn").not.toBeNull();
+        expect(c0.couplings[0]!.colour).toBe(turning.tendons.couplings[0].color);
+        const p0 = await pd();
+        const slot = p0.pins.findIndex((x) => x.kind === "slot");
+        expect(p0.pins[slot]!.walls, "the slot's walls drawn").not.toBeNull();
+        const glyphs = await p.ev<{ role: string; length: number }[]>("window.__involve.glyphs()");
+        expect(glyphs.find((g) => g.role === "wrap")!.length).toBe(turning.tendons.cables[0].nodes[1].width);
+        expect(glyphs.find((g) => g.role === "drum")!.length).toBe(turning.tendons.cables[0].nodes[0].length);
+        const label = `${w} x ${h} ${scheme} (turning)`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        // the pointer put back on the panel's title before each picture: at
+        // 360 px a section unfolded moves the rows under where it clicked,
+        // and a row pointed at marks its part, by design
+        for (const sec of ["#secCouplings", "#secPins"]) {
+          await p.page.click(sec);
+          await p.page.hover("#componentsTitle");
+          same(`${label}: ${sec} folded`, base, await still(p));
+          await p.page.click(sec);
+          await p.page.hover("#componentsTitle");
+          same(`${label}: ${sec} unfolded`, base, await still(p));
+        }
+        // the gears' row and the slot's row
+        for (const [list, k, key, drawn] of [
+          ["#couplingList", 0, "coupling:0", async () => (await cd()).couplings[0]!.lines],
+          ["#pinList", slot, `pin:${slot}`, async () => (await pd()).pins[slot]!.centre],
+        ] as const) {
+          const row = `${list} .component-item:nth-child(${k + 1})`;
+          const marked = async (): Promise<number | null> => (list === "#couplingList" ? (await cd()).marked : (await pd()).marked);
+          await p.page.hover(row);
+          await expect.poll(marked).toBe(k);
+          same(`${label}: ${key}'s row pointed at`, base, await still(p), false);
+          await p.page.click(`${row} input[type=checkbox]`);
+          expect(await drawn(), `${key} hidden`).toBeNull();
+          same(`${label}: ${key} hidden`, base, await still(p), false);
+          await p.page.click(`${row} input[type=checkbox]`);
+          expect(await drawn(), `${key} shown again`).not.toBeNull();
+          await p.page.click(`${row} .component-name`);
+          expect((await p.ev<any>("window.__involve.selection()")).key).toBe(key);
+          same(`${label}: ${key} chosen from its row`, base, await still(p), false);
+          await p.shot(`noshift_${w}_${scheme}_turning_${key.replace(":", "")}_chosen`);
+          await p.page.click(`${row} .component-name`);
+          expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+          await p.page.hover("#componentsTitle");
+          same(`${label}: ${key} let go`, base, await still(p));
+        }
+        // the sheave's body's row
+        const sheave = turning.bodies.findIndex((b: { name: string }) => b.name === turning.tendons.cables[0].nodes[1].body);
+        const brow = `#bodyList .component-item:nth-child(${sheave + 1})`;
+        await p.page.hover(brow);
+        await p.page.waitForTimeout(100);
+        same(`${label}: the sheave's row pointed at`, base, await still(p), false);
+        await p.page.click(`${brow} .component-name`);
+        expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`body:${sheave}`);
+        same(`${label}: the sheave chosen from its row`, base, await still(p), false);
+        await p.page.click(`${brow} .component-name`);
+        await p.page.hover("#componentsTitle");
+        same(`${label}: the sheave let go`, base, await still(p));
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // each hovered where the pointer finds it: the gears at a tooth, the
+        // slot at a wall's middle, the thread at its spoke's middle
+        const findAt = async (pts: number[][], want: (r: any) => boolean): Promise<{ x: number; y: number } | null> => {
+          for (const q of pts) {
+            const c = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${q.join(", ")})`);
+            if (c.x < 0 || c.y < 0 || c.x > w || c.y > h) continue;
+            if (want(await p.ev<any>(`window.__involve.pickAt(${c.x}, ${c.y})`))) return c;
+          }
+          return null;
+        };
+        const sd = (await p.ev<{ drawn: { spoke: number[][] }[] }>("window.__involve.screws()")).drawn[0]!;
+        const wall = (await pd()).pins[slot]!.walls!;
+        const mids = (l: number[][]): number[][] => {
+          const out: number[][] = [];
+          for (let t = 0.1; t < 1; t += 0.1) out.push([0, 1, 2].map((i) => l[0]![i]! + t * (l[1]![i]! - l[0]![i]!)));
+          return out;
+        };
+        for (const [what, pts, want, word] of [
+          ["the gears", (await cd()).couplings[0]!.lines!.flat(), (r: any) => r.coupling === 0, "drawn as gears, the scene's"],
+          ["the slot", [...mids(wall[0]!), ...mids(wall[1]!)], (r: any) => r.pin === slot, "diameter "],
+          ["the thread", mids(sd.spoke), (r: any) => r.screw === 0, "thread diameter "],
+        ] as const) {
+          const at = await findAt(pts as number[][], want);
+          expect(at, `${label}: a point of ${what} the pointer finds`).not.toBeNull();
+          await p.page.mouse.move(at!.x, at!.y);
+          await p.page.waitForTimeout(150);
+          const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+          expect(tip.hidden, `${what}: its tooltip shown`).toBe(false);
+          expect(tip.text, what).toContain(word);
+          same(`${label}: ${what} hovered`, base, await still(p), false);
+          await p.shot(`noshift_${w}_${scheme}_turning_hover_${what.replace("the ", "")}`);
+          await p.page.mouse.move(1, h - 1);
+        }
+        await p.page.selectOption("#plotQuantity", "coupling_force:0");
+        expect((await p.ev<any>("window.__involve.plot()")).key).toBe("coupling_force:0");
+        same(`${label}: coupling_force:0 plotted`, base, await still(p));
+        await p.shot(`noshift_${w}_${scheme}_turning_plot`);
+        await p.page.selectOption("#plotQuantity", "");
+        same(`${label}: the plot let go`, base, await still(p));
+        same(`${label}: every panel closed`, base, await still(p), false);
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await served.stop();
       }
     });
   }
