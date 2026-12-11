@@ -494,8 +494,9 @@ export function eventSelection(
  *  51.01 against 51.94 in the camera's x), and one that widened the card
  *  moved the relay's in view.spec.ts (rung W.7).  Until rung AH.6 it was
  *  held no longer than index.html's, so it named five kinds; since AH.6 it
- *  names every kind a click reads (the contact, the runner, the screw and
- *  the joint spring too: goal-v1.23.0's item 3) and wraps within the width
+ *  names nine kinds a click reads, the contact, the runner, the screw and
+ *  the joint spring among them (goal-v1.23.0's item 3; the law, the force
+ *  law and the stop, which a click also reads, it leaves to their rows) and wraps within the width
  *  1.22.0's hint took (`HINT_WIDTH_OF`), so the card keeps its width: at
  *  1400 x 900 a docs example's free part is the one beside the card, its
  *  width the card's, and the example opens as it did (AH.6's record, 0 px

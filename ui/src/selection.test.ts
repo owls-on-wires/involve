@@ -406,7 +406,7 @@ describe("a stop selected (rung AH.1)", () => {
 });
 
 describe("the read-out's hint", () => {
-  it("names every kind a click reads, the contact, runner, screw and joint spring among them (rung AH.6)", () => {
+  it("names the contact, runner, screw and joint spring too, nine kinds a click reads (rung AH.6)", () => {
     // rung U.8: the coupling (U.7's verifier's note 1), the spring's peer;
     // rung W.7: the pin, its peer too; rung AH.6: the contact, the runner,
     // the screw and the joint spring (goal-v1.23.0's item 3).  Until AH.6

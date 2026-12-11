@@ -38,9 +38,9 @@
 // 14. (rung B.3) A loaded run's pivot is the model's centre: after a pan
 //    the view turns about the centre, not the panned target, and a new
 //    run puts it back there.
-// 15. (rung AH.6) The read-out's hint names every kind a click reads
-//    (selection.ts READOUT_HINT: the contact, runner, screw and joint
-//    spring too) and wraps within the width 1.22.0's hint took
+// 15. (rung AH.6) The read-out's hint names the contact, runner, screw
+//    and joint spring too, nine kinds a click reads (selection.ts
+//    READOUT_HINT) and wraps within the width 1.22.0's hint took
 //    (HINT_WIDTH_OF), so the run's card keeps its width and one more line:
 //    at this file's 1400 x 860 the relay's and the faults run's home view
 //    is fitted to the free part beside the card (camera.ts largestFree: the
@@ -1520,7 +1520,7 @@ test("14: a loaded run's pivot is the model's centre: after a pan the view turns
   }
 });
 
-test("15: the hint names every kind a click reads; the card keeps 1.22.0's width, the home view moved only where the part above the card is the larger", async ({ browser }) => {
+test("15: the hint names the contact, runner, screw and joint spring too; the card keeps 1.22.0's width, the home view moved only where the part above the card is the larger", async ({ browser }) => {
   for (const [w, h] of [
     [1400, 860],
     [1000, 700],
