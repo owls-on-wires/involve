@@ -46,6 +46,7 @@ import { jointSpringOfEvent } from "./jointspring";
 import { contactOfEvent } from "./contact";
 import { lawOfEvent } from "./law";
 import { forceOfEvent } from "./forcelaw";
+import { stopOfEvent } from "./stop";
 
 /** The kinds of element that can be selected, in the column's order. */
 export const SELECTION_KINDS = ["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law", "force_law", "stop"] as const;
@@ -425,7 +426,7 @@ export function revealScroll(row: { top: number; bottom: number }, box: { top: n
  *  route.rs, whose `where` is the spring's body), else the cord its mark is
  *  on (eventmark.ts; a `twist_slack` names its twisted segment's cord, which
  *  carries it, rung J.7), else nothing.  An event that names only a body (a
- *  stop's, a joint's) selects nothing: framing it boxes the body, as
+ *  joint's) selects nothing: framing it boxes the body, as
  *  before.  `where` is never matched against the springs' names: a name is
  *  unique only within its own kind (validate.rs, duplicate, per list), so a
  *  body or a cable may share a spring's name, and no monitor writes a
@@ -438,7 +439,10 @@ export function revealScroll(row: { top: number; bottom: number }, box: { top: n
  *  by that value alone too; since rung X.7 (1.14.0) the joint spring a
  *  `spring_travel`'s `spring` value names (its `where` the spring's body),
  *  a spring's name being unique across the point and the joint springs
- *  (one `tendons.springs` list). */
+ *  (one `tendons.springs` list).  Since rung AH.1 (1.23.0) the stop a
+ *  `joint_past_stop`'s `stop` value names (its `where` the stop's body_b),
+ *  by that value alone; a stop the run does not list selects nothing, as
+ *  before. */
 export function eventSelection(
   e: RunEvent | null | undefined,
   mark: EventMark | null,
@@ -449,8 +453,12 @@ export function eventSelection(
   contactNames: readonly string[] = [],
   lawNames: readonly string[] = [],
   forceNames: readonly string[] = [],
+  stopNames: readonly string[] = [],
 ): Selection | null {
   if (!e) return null;
+  // rung AH.1: a stop's event (joint_past_stop) by its `stop` value alone
+  const st = stopOfEvent(e.kind, e.values, stopNames);
+  if (st >= 0) return { kind: "stop", index: st };
   // rung AD.7: a force law's event (magnet_release, bumper_strike) by its
   // `force_law` value alone (its `where` is body_a)
   const fl = forceOfEvent(e.values, forceNames);

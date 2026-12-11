@@ -355,3 +355,26 @@ export function stopReadout(s: StopInfo, o: { scene: boolean; force: number | nu
   const values: ElementValue[] = [{ label: "stop_force", value: f, fmt: fmt.force }];
   return { title: `${s.name} (stop)`, lines, values };
 }
+
+// ---- its event (attempt 3 of rung AH.1) ------------------------------------------------
+
+/** The stop an event names by its `stop` value (`joint_past_stop`,
+ *  crates/monitors route.rs: the solver's `A.fa|B.fb`, the name
+ *  `/api/nodes?stops=1` answers), as an index into `names`, or -1 (another
+ *  kind's event, or a stop the run does not list: the event then marks its
+ *  body, as before 1.23.0).  By that value alone, as the contact's
+ *  (contact.ts contactOfEvent): a name is unique only within its kind. */
+export function stopOfEvent(kind: string, values: Record<string, unknown> | undefined, names: readonly string[]): number {
+  const s = values?.stop;
+  return kind === "joint_past_stop" && typeof s === "string" ? names.indexOf(s) : -1;
+}
+
+/** Where a stop's event is dotted at a frame: face a's centre (the face on
+ *  body_a, the name's first half) placed by its body's pose, face b's where
+ *  body_a has none; null where neither is placed.  Its body's pose whether
+ *  the stop is drawn or hidden (the law's rule: a hidden row's event still
+ *  says where). */
+export function stopDot(s: StopInfo, sceneSize: number, pose: (i: number) => BodyPose | null): V3 | null {
+  const d = stopDrawn(s, sceneSize, pose);
+  return d.a?.centre ?? d.b?.centre ?? null;
+}

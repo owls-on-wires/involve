@@ -308,6 +308,14 @@ describe("an event's Frame selects the cord or the spring it names", () => {
     expect(eventSelection(ev("B"), mark(null, 1), ["hang"])).toBeNull();
     expect(eventSelection(null, null, [])).toBeNull();
   });
+  it("a joint_past_stop (rung AH.1): the stop its `stop` value names, by that value alone", () => {
+    const past: RunEvent = { t: 0, kind: "joint_past_stop", cable: null, body: "B", where: "B", values: { stop: "A.land|B.collar", gap: -0.001 } };
+    expect(eventSelection(past, mark(null, 1), [], [], [], [], [], [], [], ["A.land|B.collar"])).toEqual({ kind: "stop", index: 0 });
+    // a stop the run does not list: nothing, as before (its body boxed)
+    expect(eventSelection(past, mark(null, 1), [], [], [], [], [], [], [], ["A.x|B.y"])).toBeNull();
+    // a name shared with a spring never chooses the spring: the stop wins on its own kind
+    expect(eventSelection({ ...past, kind: "x" }, mark(null, 1), [], [], [], [], [], [], [], ["A.land|B.collar"])).toBeNull();
+  });
 });
 
 describe("the CSV export's read-out table carries the selected cable or spring (export.ts)", () => {

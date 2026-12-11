@@ -169,6 +169,10 @@ test("1: every event of the shipped faults run is marked in 3-D where its row sa
     const cableNames = await p.ev<string[]>("[...document.querySelectorAll('#cableList .component-name')].map((e) => e.firstChild.textContent)");
     const events = await p.ev<any[]>(`fetch("/api/events?run=" + encodeURIComponent(${JSON.stringify(FAULTS)})).then((r) => r.json()).then((j) => j.events ?? j)`);
     expect(events.length, "the faults run's events").toBe(6);
+    // the run's stops (rung AH.1): a joint_past_stop naming one is marked
+    // as the stop, its dot at its face and its body not boxed
+    const stops = await p.ev<string[]>(`fetch("/api/nodes?run=" + encodeURIComponent(${JSON.stringify(FAULTS)}) + "&stops=1").then((r) => r.json()).then((j) => j.stops.map((s) => s.name))`);
+    expect(stops.length, "the faults run's stops").toBeGreaterThan(0);
     const kinds = new Set<string>();
     for (let k = 0; k < events.length; k++) {
       const e = events[k];
@@ -188,7 +192,16 @@ test("1: every event of the shipped faults run is marked in 3-D where its row sa
       expect(m.mark.node, `${label}: its node`).toBe(e.values.node !== undefined ? Number(e.values.node) : null);
       // its body: the row's body part, but not a node's own (the arc says where)
       const bodyPart = parts.find((x) => names.includes(x)) ?? null;
-      const wantBody = e.values.node !== undefined ? null : bodyPart;
+      const stop = e.kind === "joint_past_stop" ? stops.indexOf(String(e.values.stop)) : -1;
+      expect(m.mark.stop ?? -1, `${label}: its stop`).toBe(stop);
+      if (e.kind === "joint_past_stop") expect(stop, `${label}: a stop the run lists`).toBeGreaterThanOrEqual(0);
+      if (stop >= 0) {
+        // the dot at face a's centre as the stop's block is drawn (stop.ts stopDot)
+        expect(m.drawn.eventDot, `${label}: the stop's dot`).not.toBeNull();
+        const drawn = (await p.ev<any>("window.__involve.stops()")).stops[stop];
+        for (let a = 0; a < 3; a++) expect(Math.abs(m.drawn.eventDot[a] - drawn.centres[0][a]), `${label}: the dot on face a's centre`).toBeLessThan(1e-9);
+      }
+      const wantBody = e.values.node !== undefined || stop >= 0 ? null : bodyPart;
       expect(m.mark.body === null ? null : names[m.mark.body], `${label}: its body`).toBe(wantBody);
       // drawn: a box round the body, a sleeve over the segment (the drawn
       // segments' places are the span from that node), a node's arc or dot

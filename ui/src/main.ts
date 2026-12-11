@@ -2418,7 +2418,7 @@ function renderEventNote(): void {
   const lineShown = show || hint !== null;
   if (el.hidden === !show && el.textContent === text && line.hidden === !lineShown && hintEl.textContent === (hint ?? "") && $("eventFrame").hidden === !canFrame) return;
   el.textContent = text;
-  el.title = mark && S.run ? `${text}\n${markWords(mark, S.run.bodies.map((b) => b.name), S.run.cables.map((c) => c.name), S.couplings.map((c) => c.name), S.pins.map((p) => p.name), S.jointSprings.map((js) => js.name), S.contacts.map((c) => c.name), S.laws.map((l) => l.name), S.forces.map((f) => f.name))}` : text;
+  el.title = mark && S.run ? `${text}\n${markWords(mark, S.run.bodies.map((b) => b.name), S.run.cables.map((c) => c.name), S.couplings.map((c) => c.name), S.pins.map((p) => p.name), S.jointSprings.map((js) => js.name), S.contacts.map((c) => c.name), S.laws.map((l) => l.name), S.forces.map((f) => f.name), S.stops.map((st) => st.name))}` : text;
   el.hidden = !show;
   $("eventFrame").hidden = !canFrame;
   hintEl.textContent = hint ?? "";
@@ -2452,7 +2452,7 @@ function frameEvent(): boolean {
   viewer.frameSphere(f.centre, f.radius, true);
   // an event naming a cord or a spring selects it (rung F.8,
   // selection.ts eventSelection); one naming a body alone selects nothing
-  const chosen = eventSelection(S.events[S.eventShown], markShown, S.springs.map((s) => s.name), S.couplings.map((c) => c.name), S.pins.map((p) => p.name), S.jointSprings.map((js) => js.name), S.contacts.map((c) => c.name), S.laws.map((l) => l.name), S.forces.map((f) => f.name));
+  const chosen = eventSelection(S.events[S.eventShown], markShown, S.springs.map((s) => s.name), S.couplings.map((c) => c.name), S.pins.map((p) => p.name), S.jointSprings.map((js) => js.name), S.contacts.map((c) => c.name), S.laws.map((l) => l.name), S.forces.map((f) => f.name), S.stops.map((st) => st.name));
   if (chosen) choose(chosen);
   return true;
 }
@@ -2607,7 +2607,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.runners = runnersOf(nd.cables);
   const ropeNodes = ropeNodesOf(run, nd);
   // and an event on a twisted segment names it (rung J.7, eventmark.ts)
-  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists, runners: S.runners, couplings: S.couplings.map((c) => c.name), pins: S.pins.map((p) => p.name), jointSprings: S.jointSprings.map((js) => js.name), contacts: S.contacts.map((c) => c.name), laws: S.laws.map((l) => l.name), forces: S.forces.map((f) => f.name), closed: run.cables.map((c) => c.closed === true) };
+  S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists, runners: S.runners, couplings: S.couplings.map((c) => c.name), pins: S.pins.map((p) => p.name), jointSprings: S.jointSprings.map((js) => js.name), contacts: S.contacts.map((c) => c.name), laws: S.laws.map((l) => l.name), forces: S.forces.map((f) => f.name), stops: S.stops.map((st) => st.name), closed: run.cables.map((c) => c.closed === true) };
   // a cord's row names the twist it carries (rung J.7) and a belt's its
   // pulleys (rung AB.7: its route, the marks' nodes)
   refreshCableWords();

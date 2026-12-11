@@ -46,8 +46,15 @@ describe("eventMark: what an event names (M.2)", () => {
     // null (no cord named) falls back to `where`'s parts, as before
     expect(eventMark({ ...ev("cable_overload", "strong", { segment: 0 }), cord: null }, NAMES)!.cable).toBe(0);
   });
-  it("a body alone (a stop, a guide off its mesh)", () => {
+  it("a body alone (a stop the run does not list, a guide off its mesh)", () => {
     expect(eventMark(ev("joint_past_stop", "B", { stop: "A.land|B.collar", gap: -0.001 }, null, "B"), NAMES)).toEqual({ body: 4, cable: null, segment: null, node: null, point: null });
+    expect(eventMark(ev("joint_past_stop", "B", { stop: "A.land|B.collar", gap: -0.001 }, null, "B"), { ...NAMES, stops: ["A.other|B.collar"] })).toEqual({ body: 4, cable: null, segment: null, node: null, point: null });
+  });
+  it("a stop the run lists (rung AH.1): the stop, by its `stop` value, its dot and no box", () => {
+    const names: MarkNames = { ...NAMES, stops: ["A.other|B.x", "A.land|B.collar"] };
+    const m = eventMark(ev("joint_past_stop", "B", { stop: "A.land|B.collar", gap: -0.001 }, null, "B"), names);
+    expect(m).toEqual({ body: null, cable: null, segment: null, node: null, point: null, stop: 1 });
+    expect(markWords(m!, names.bodies, names.cables, [], [], [], [], [], [], names.stops)).toBe("marked in the view: A.land|B.collar, at its face");
   });
   it("a particle cord's point, by its first particle", () => {
     const n: MarkNames = { bodies: ["A"], cables: ["ACE_0"], starts: [500], nodes: [null] };

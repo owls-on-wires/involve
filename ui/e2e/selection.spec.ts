@@ -626,10 +626,11 @@ test("an event's Frame never selects a spring that only shares a name with its b
       const mark = (await p.ev<any>("window.__involve.eventMark()")).mark;
       const key = (await p.sel()).key as string;
       seen.push(`${evs[k]}: ${key || "nothing"}`);
-      expect(key, `${evs[k]}: Frame's selection`).toBe(mark && mark.cable !== null ? `cable:${mark.cable}` : "");
+      // a stop's event chooses its stop (rung AH.1), a cord's its cord
+      expect(key, `${evs[k]}: Frame's selection`).toBe(mark && mark.stop !== undefined ? `stop:${mark.stop}` : mark && mark.cable !== null ? `cable:${mark.cable}` : "");
     }
     console.log(`named after bodies and cords: ${seen.join(" | ")}`);
-    expect(seen.some((l) => l.includes("joint_past_stop")), "a joint's event among them").toBe(true);
+    expect(seen.some((l) => l.includes("joint_past_stop")), "a stop's event among them").toBe(true);
     expect(seen.some((l) => /: cable:\d+$/.test(l)), "a cord's event among them").toBe(true);
     expect(p.errors.filter((e) => !/404/.test(e))).toEqual([]);
   } finally {

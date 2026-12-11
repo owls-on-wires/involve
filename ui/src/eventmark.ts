@@ -20,7 +20,8 @@
 // turns) or its point where nothing is drawn round it (a via's corner, a
 // cord drawn through its points), the particle's point - and the body when
 // the event names one, unless it is the node's own body (a cord through a
-// wall: the span and the wall; a stop: its body; a wrap come off its
+// wall: the span and the wall; a stop the run does not list: its body
+// (rung AH.1: one it lists, its dot, below); a wrap come off its
 // post: the arc alone, the post being where it is; a segment run out at a
 // node, rung S.1: the segment sleeved alone, the node's body being where
 // the segment ends).
@@ -76,6 +77,7 @@ import { jointSpringOfEvent } from "./jointspring";
 import { contactOfEvent } from "./contact";
 import { lawOfEvent } from "./law";
 import { forceOfEvent } from "./forcelaw";
+import { stopOfEvent } from "./stop";
 
 // A force law (rung AD.7, 1.20.0).  `magnet_release` and `bumper_strike`
 // (rung AD.5) name the force law in `values.force_law` and its body_a in
@@ -83,6 +85,14 @@ import { forceOfEvent } from "./forcelaw";
 // forcesOf's list), its dot drawn at its glyph's own place at the frame
 // shown (forcelaw.ts ForceGlyph.dot: a magnet's gap's middle, a bumper's
 // pad face), and the body is not boxed: the dot says where.
+
+// A stop (attempt 3 of rung AH.1, 1.23.0).  `joint_past_stop` names its
+// stop in `values.stop` (the solver's `A.fa|B.fb`, `/api/nodes?stops=1`'s
+// name) and its body_b in `where`; the mark is the stop's (`stop`, its
+// index in stop.ts stopsOf's list), its dot drawn at face a's centre placed
+// by body_a's pose at the frame shown (stop.ts stopDot), and the body is
+// not boxed: the dot says where.  A `stop` the run does not list (its
+// stops refused) marks the body, as before 1.23.0.
 
 // A belt (rung AB.7, 1.18.0).  A closed cord's segments are as many as
 // its nodes: segment j runs from node j to node j + 1, the last from node
@@ -160,6 +170,10 @@ export interface EventMark {
    *  list), where a force law's event names one the run lists; absent
    *  otherwise (rung AD.7). */
   force?: number;
+  /** The stop the event is on (its index in stop.ts stopsOf's list), where
+   *  a `joint_past_stop` names one the run lists; absent otherwise (rung
+   *  AH.1). */
+  stop?: number;
   /** A belt's slip at its pulley (rung AB.7: `route_slip` on a wrap): its
    *  dot drawn at the wrap's marker point as well as its arc sleeved;
    *  absent otherwise. */
@@ -198,6 +212,9 @@ export interface MarkNames {
   /** The run's force laws' names (rung AD.7), in forcesOf's order; none
    *  where the run has none. */
   forces?: readonly string[];
+  /** The run's stops' names (rung AH.1), in stopsOf's order; none where the
+   *  run has none. */
+  stops?: readonly string[];
   /** Each cord's `closed` (rung AB.7, 1.18.0: a belt, the summary's
    *  word): a closed cord has a segment a node, its last, n - 1, running
    *  back to node 0; none where the run has no belt. */
@@ -248,6 +265,10 @@ export function eventMark(e: RunEvent, names: MarkNames): EventMark | null {
   // dot at its glyph, no box
   const force = forceOfEvent(e.values, names.forces ?? []);
   if (force >= 0) return { body: null, cable: null, segment: null, node: null, point: null, force };
+  // a stop's event (rung AH.1): by its `stop` value alone, the dot at its
+  // face, no box
+  const stop = stopOfEvent(e.kind, e.values, names.stops ?? []);
+  if (stop >= 0) return { body: null, cable: null, segment: null, node: null, point: null, stop };
   const ci = find(names.cables, e.cord ?? e.cable);
   const bi = find(names.bodies, e.body);
   const cable = ci >= 0 ? ci : null;
@@ -356,7 +377,7 @@ export function markedPoint(mark: EventMark, nodes: readonly NodeInfo[] | null, 
 }
 
 /** The mark in words for its title (the event's own line says the rest). */
-export function markWords(mark: EventMark, bodies: readonly string[], cables: readonly string[], couplings: readonly string[] = [], pins: readonly string[] = [], jointSprings: readonly string[] = [], contacts: readonly string[] = [], laws: readonly string[] = [], forces: readonly string[] = []): string {
+export function markWords(mark: EventMark, bodies: readonly string[], cables: readonly string[], couplings: readonly string[] = [], pins: readonly string[] = [], jointSprings: readonly string[] = [], contacts: readonly string[] = [], laws: readonly string[] = [], forces: readonly string[] = [], stops: readonly string[] = []): string {
   const c = mark.cable !== null ? cables[mark.cable] ?? "" : "";
   const parts: string[] = [];
   if (mark.twist !== undefined && mark.segment !== null) parts.push(`${c}, twisted segment ${mark.segment}`);
@@ -372,6 +393,7 @@ export function markWords(mark: EventMark, bodies: readonly string[], cables: re
   if (mark.contact !== undefined) parts.push(`${contacts[mark.contact] ?? "a contact"}, at its point`);
   if (mark.law !== undefined) parts.push(`${laws[mark.law] ?? "a law"}, at its follower's point`);
   if (mark.force !== undefined) parts.push(`${forces[mark.force] ?? "a force law"}, at its glyph`);
+  if (mark.stop !== undefined) parts.push(`${stops[mark.stop] ?? "a stop"}, at its face`);
   return `marked in the view: ${parts.join("; ")}`;
 }
 

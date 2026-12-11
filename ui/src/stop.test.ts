@@ -20,7 +20,9 @@ import {
   faceExtent,
   placeLines,
   stopBlock,
+  stopDot,
   stopDrawn,
+  stopOfEvent,
   stopPeaks,
   stopReadout,
   stopShare,
@@ -234,5 +236,28 @@ describe("the colour and the words", () => {
   it("sizes depth by the face's least span, floored for a face of none", () => {
     const line: ContactGuide = { name: "l", kind: "face", shape: "rectangle", point: [0, 0, 0], normal: [0, 0, 1], u: [1, 0, 0], u0: 0, u1: 0.02, v0: 0, v1: 0 };
     expect(blockDepth(faceExtent(line, 2)!, 2)).toBeCloseTo(STOP_DEPTH_SHARE * STOP_UNBOUNDED_SCENE_FRACTION * 2, 15);
+  });
+});
+
+describe("its event (attempt 3: joint_past_stop names its stop)", () => {
+  const s: StopInfo = stopsOf(drawerAnswer())[0]!;
+  it("finds the stop by the event's `stop` value alone, on joint_past_stop alone", () => {
+    expect(stopOfEvent("joint_past_stop", { stop: s.name, gap: -0.001 }, ["other", s.name])).toBe(1);
+    // a stop the run does not list, no value, another kind's event: none
+    expect(stopOfEvent("joint_past_stop", { stop: "A.x|B.y" }, [s.name])).toBe(-1);
+    expect(stopOfEvent("joint_past_stop", { gap: -0.001 }, [s.name])).toBe(-1);
+    expect(stopOfEvent("contact_close", { stop: s.name }, [s.name])).toBe(-1);
+    expect(stopOfEvent("joint_past_stop", undefined, [s.name])).toBe(-1);
+  });
+  it("dots face a's centre placed by body_a's pose, face b's where body_a has none", () => {
+    const pose = { X: [0.1, -0.2, 0.3] as V3, Q: [Math.SQRT1_2, 0, 0, Math.SQRT1_2] as [number, number, number, number], com: [0, 0, 0] as V3 };
+    const d = stopDrawn(s, 1, () => pose);
+    close3(stopDot(s, 1, () => pose)!, d.a!.centre);
+    // the face's centre is on its face (its point's plane), placed by the pose
+    const b = stopBlock(s.face_a!, 1)!;
+    close3(d.a!.centre, endAt(b.centre, pose));
+    const onlyB = (i: number) => (i === s.body_b_index ? pose : null);
+    close3(stopDot(s, 1, onlyB)!, stopDrawn(s, 1, onlyB).b!.centre);
+    expect(stopDot(s, 1, () => null)).toBeNull();
   });
 });

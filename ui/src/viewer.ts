@@ -63,7 +63,7 @@ import { jointMark, jointMarkRadius, jointOf, layMark, markInFrames, type JointI
 import { jointCoil, jointCoilSize, type JointSpringInfo } from "./jointspring";
 import { LAW_POINT_MIN_PX, LAW_POINT_SCENE_FRACTION, forceShare as lawForceShare, isOpen as lawIsOpen, lawAt, profileLines, type LawInfo } from "./law";
 import { forceEnds, forceGlyph, lineFrame, type ForceInfo } from "./forcelaw";
-import { stopDrawn, stopShare, type StopInfo } from "./stop";
+import { stopDot, stopDrawn, stopShare, type StopInfo } from "./stop";
 import { CONTACT_MARK_SCENE_FRACTION, CONTACT_MIN_PX, forceShare, guideOutline, markRadius, type ContactInfo } from "./contact";
 import { COLLAR_RADII, COLLAR_WIDTH_RADII, collarMesh, nearestVertices, segmentChords, sleeveFrames, type RunnerInfo } from "./runner";
 import { FIBRES, MARK_CAGE_RADII, NO_FOLDS, fibre, fibreColour, markCage, twistMarkOn, foldPlan, pitchOf, sleeveAt, sleeveColour, sleeveMesh, type FoldPlan, type SleeveColour, type SleeveFrame, type TwistInfo } from "./twist";
@@ -3499,6 +3499,8 @@ export class Viewer {
       }
     }
     this.applyCordClip();
+    // its event's dot with it (rung AH.1), as the force law's
+    if (this.eventMark?.stop !== undefined) this.layEventMark();
     this.needsRender = true;
   }
 
@@ -5509,6 +5511,19 @@ export class Viewer {
     // a force law's event (magnet_release, bumper_strike, rung AD.7): the
     // dot at its glyph's own place at the frame shown (drawn or hidden),
     // measured on its kind's colour
+    // a stop's event (joint_past_stop, rung AH.1): the dot at face a's
+    // centre placed by body_a's pose at the frame shown (stop.ts stopDot,
+    // drawn or hidden), measured on its colour at that frame
+    if (m?.stop !== undefined) {
+      const info = this.stInfo[m.stop];
+      const p = info ? stopDot(info, this.size, (i) => this.poseAt(this.current, i)) : null;
+      if (!p) return;
+      const ev = cordMarks(this.palette, this.stopColour(m.stop, this.current).colour, "hairline").eventDot;
+      const dot = this.dot(p, ev.colour, MARK_DOT_PX);
+      dot.userData.chosenAs = ev.chosen;
+      this.eventDrawn.push(dot);
+      return;
+    }
     if (m?.force !== undefined) {
       const p = this.forceDotAt(m.force, this.current);
       if (!p) return;
