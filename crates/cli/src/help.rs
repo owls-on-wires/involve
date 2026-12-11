@@ -46,6 +46,8 @@ Try, from the folder that holds docs/:
        involve pack docs/examples/3-capstan/scene.json -o capstan.iscene
        involve run capstan.iscene        (writes capstan.isim beside it)
        involve view capstan.isim         (opens the viewer in the browser)
+       involve export capstan.isim --table tension -o capstan.csv
+                                         (a table of the run as CSV)
 
 Every command takes --help (or -h) for its own flags.  involve alone
 prints this text on stderr and exits 64 (no command given).

@@ -42,6 +42,8 @@ Try, from the folder that holds docs/:
        involve pack docs/examples/3-capstan/scene.json -o capstan.iscene
        involve run capstan.iscene        (writes capstan.isim beside it)
        involve view capstan.isim         (opens the viewer in the browser)
+       involve export capstan.isim --table tension -o capstan.csv
+                                         (a table of the run as CSV)
 
 Every command takes --help (or -h) for its own flags.  involve alone
 prints this text on stderr and exits 64 (no command given).
@@ -566,14 +568,23 @@ The hidden flags, test hooks as those variables are, which no help lists: never 
 
 ## A worked session
 
-Step 3's scene of `building-scenes.md`, `examples/3-capstan/scene.json` of this folder (two cords, each over a fixed round post between two weights, one post rough enough to hold and one too smooth), packed into one file, checked, run, read, a table exported, viewed, packed again, and the limits printed. The session runs in a folder holding a copy of this folder's `examples/3-capstan/scene.json` as `docs/examples/3-capstan/scene.json`, as the folder that holds `docs/` does: repeat it there. Every line below is what the binary printed when this page was generated, except four kinds of value that change from one run or one build to the next, each replaced by a token: a wall-clock time by `<seconds>`, the port the system picked by `<port>`, the commit and the target the binary was built from by `<commit>` and `<target>`.
+Step 3's scene of `building-scenes.md`, `examples/3-capstan/scene.json` of this folder (two cords, each over a fixed round post between two weights, one post rough enough to hold and one too smooth), its folder packed into one file, run, viewed and a table exported: the path a scene takes. Then the loose folder, the authoring form: the scene checked and run into a folder, the packed run unpacked and read, the scene packed again; and the limits printed. The session runs in a folder holding a copy of this folder's `examples/3-capstan/scene.json` as `docs/examples/3-capstan/scene.json`, as the folder that holds `docs/` does: repeat it there. Every line below is what the binary printed when this page was generated, except four kinds of value that change from one run or one build to the next, each replaced by a token: a wall-clock time by `<seconds>`, the port the system picked by `<port>`, the commit and the target the binary was built from by `<commit>` and `<target>`.
+
+### the folder
+
+A scene's assets are one folder: the scene file and the meshes it names (this one names none).
+
+```
+$ ls docs/examples/3-capstan
+scene.json
+```
 
 ### pack
 
-Pack the scene (and the meshes it names; this one has none) into one file, named `capstan` for the viewer. pack checks the scene first and prints, on stderr, the lines `involve check` prints: the start checks, then the design check's report. The file is written whatever the report says unless the design check is enforced (`--design`, or the scene's `design_check: true`); a start-check event refuses the pack (exit status 2, no file), and `--no-check` packs the scene anyway.
+Pack the folder (the scene and every mesh it names) into one file, named `capstan` for the viewer. pack checks the scene first and prints, on stderr, the lines `involve check` prints: the start checks, then the design check's report. The file is written whatever the report says unless the design check is enforced (`--design`, or the scene's `design_check: true`); a start-check event refuses the pack (exit status 2, no file), and `--no-check` packs the scene anyway.
 
 ```
-$ involve pack docs/examples/3-capstan/scene.json -o capstan.iscene --name capstan
+$ involve pack docs/examples/3-capstan -o capstan.iscene --name capstan
 docs/examples/3-capstan/scene.json: the start checks pass (path_invalid, guides_on_mesh)
 design check: 0 refuse, 0 warn, 0 noted (17 poses) - not enforced: the scene does not set design_check (involve run --design, or check --design, enforces it)
   note: stroke: rest and 16 poses over 0 - 0.3 s; drives: none (every joint held at rest)
@@ -582,22 +593,9 @@ capstan.iscene: .iscene of "capstan", 2 members (0 meshes), 770 bytes
 
 Exit status 0.
 
-### check
-
-Judge the scene without running it: the start checks, then the design check (not enforced here: the scene does not set `design_check`).
-
-```
-$ involve check capstan.iscene
-capstan.iscene: the start checks pass (path_invalid, guides_on_mesh)
-design check: 0 refuse, 0 warn, 0 noted (17 poses) - not enforced: the scene does not set design_check (involve run --design, or check --design, enforces it)
-  note: stroke: rest and 16 poses over 0 - 0.3 s; drives: none (every joint held at rest)
-```
-
-Exit status 0.
-
 ### run
 
-Run it. An `.iscene` runs into the `.isim` of its name beside it; the last line counts the frames, events, steps and the wall time.
+Run it. An `.iscene` runs into the `.isim` of its name beside it, which holds the scene as it ran and the run's four files; the last line counts the frames, events, steps and the wall time.
 
 ```
 $ involve run capstan.iscene
@@ -607,9 +605,70 @@ design check not enforced: the scene does not set design_check (involve run --de
 
 Exit status 0.
 
-### unpack
+### view
 
-Unpack the run into a folder to read its files (docs/outputs.md says what each holds).
+Serve the run on the loopback address and print it (`--no-browser`: open no browser). The page is at the address; Ctrl-C stops the server.
+
+```
+$ involve view capstan.isim --no-browser
+Involve UI: http://127.0.0.1:<port>/?run=0%2Fcapstan.isim  (roots: capstan.isim)
+```
+
+### export
+
+Write a table of the run as CSV, here each cord segment's tension (`tendon.npz`'s `tension`, its columns named as `meta.segments` names them) at the first four frames, to standard output (`-o -`; `-o FILE` writes a file). The tables and columns are named as `building-scenes.md`'s claims name them; the numbers are written in full, the line on stderr says what was written. The file's lines end CRLF; they are shown here as lines.
+
+```
+$ involve export capstan.isim --table tension --frames 0..3 -o -
+t (s),frame,holds:0,holds:1,slips:0,slips:1
+0,0,1.9619999999997972,0.9810000000003427,1.5945999999997795,1.1646999999999075
+0.01,1,1.9619999999997972,0.9810000000003427,1.5945588628185625,1.1646700832654844
+0.02,2,1.9619999999997972,0.9810000000003427,1.5945682820652785,1.1646769617805752
+0.03,3,1.9619999999997972,0.9810000000003427,1.5945683141849187,1.1646769838811188
+4 rows (0..3), 6 columns of tension -> stdout
+```
+
+Exit status 0.
+
+### the loose folder: check
+
+While a scene is written, its folder is its authoring form. Judge it without running it: the start checks, then the design check (not enforced here: the scene does not set `design_check`).
+
+```
+$ involve check docs/examples/3-capstan/scene.json
+docs/examples/3-capstan/scene.json: the start checks pass (path_invalid, guides_on_mesh)
+design check: 0 refuse, 0 warn, 0 noted (17 poses) - not enforced: the scene does not set design_check (involve run --design, or check --design, enforces it)
+  note: stroke: rest and 16 poses over 0 - 0.3 s; drives: none (every joint held at rest)
+```
+
+Exit status 0.
+
+### the loose folder: run --out DIR
+
+Run the loose scene into a folder: the four files loose, and beside them the same run in one file, named as pack names the scene (`--no-pack`: the four files alone).
+
+```
+$ involve run docs/examples/3-capstan/scene.json --out capstan-run
+design check not enforced: the scene does not set design_check (involve run --design, or check --design, runs it)
+31 frames, 0 events, 3000 steps (0 halved, 6000 Newton iterations, 0 least-norm directions), <seconds> s -> capstan-run/trajectory.npz
+```
+
+Exit status 0.
+
+The folder holds:
+
+```
+$ ls capstan-run
+3-capstan.isim
+events.csv
+summary.md
+tendon.npz
+trajectory.npz
+```
+
+### the loose folder: unpack
+
+Unpack the packed run into a folder to read its files (docs/outputs.md says what each holds): the scene as it ran, to edit, and the run's four files.
 
 ```
 $ involve unpack capstan.isim -o capstan
@@ -645,31 +704,6 @@ $ cat capstan/summary.md
 - energy (J): in 0.0811459, node 0.0355481, damp 2.57984e-13, slide 0, kinetic 0.0455581, elastic 0.000493878, start 0.000469382, balance 1.51861e-05
 
 No events.
-```
-
-### export
-
-Write a table of the run as CSV, here each cord segment's tension (`tendon.npz`'s `tension`, its columns named as `meta.segments` names them) at the first four frames, to standard output (`-o -`; `-o FILE` writes a file). The tables and columns are named as `building-scenes.md`'s claims name them; the numbers are written in full, the line on stderr says what was written. The file's lines end CRLF; they are shown here as lines.
-
-```
-$ involve export capstan.isim --table tension --frames 0..3 -o -
-t (s),frame,holds:0,holds:1,slips:0,slips:1
-0,0,1.9619999999997972,0.9810000000003427,1.5945999999997795,1.1646999999999075
-0.01,1,1.9619999999997972,0.9810000000003427,1.5945588628185625,1.1646700832654844
-0.02,2,1.9619999999997972,0.9810000000003427,1.5945682820652785,1.1646769617805752
-0.03,3,1.9619999999997972,0.9810000000003427,1.5945683141849187,1.1646769838811188
-4 rows (0..3), 6 columns of tension -> stdout
-```
-
-Exit status 0.
-
-### view
-
-Serve the run on the loopback address and print it (`--no-browser`: open no browser). The page is at the address; Ctrl-C stops the server.
-
-```
-$ involve view capstan.isim --no-browser
-Involve UI: http://127.0.0.1:<port>/?run=0%2Fcapstan.isim  (roots: capstan.isim)
 ```
 
 ### pack again

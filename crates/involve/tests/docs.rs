@@ -915,9 +915,11 @@ fn shown(cmd: &str, printed: &str, code: i32) -> String {
 /// The worked session on step 3's scene of `docs/building-scenes.md`,
 /// `docs/examples/3-capstan/scene.json` (the folder ships it; the fix
 /// round after D.4's verification, F4), run by this test in a scratch
-/// folder holding a copy of it under `docs/examples/3-capstan/`: pack,
-/// check, run, unpack, the summary, view's address line, pack again,
-/// limits.  Wall times, the port and the build's commit and target are
+/// folder holding a copy of it under `docs/examples/3-capstan/`.  Rung
+/// AG.6 put the path first and the loose folder after it: the folder,
+/// pack, run, view's address line, export; then check, run --out DIR,
+/// unpack, the summary; pack again, limits (`docs_workflow.rs` runs every
+/// line again from a copy of `docs/` and holds that order).  Wall times, the port and the build's commit and target are
 /// replaced by tokens (the page says so).
 #[expect(
     clippy::too_many_lines,
@@ -950,19 +952,37 @@ fn session(doc: &involve_scene::json::Json) -> String {
         )
         .unwrap();
     };
+    // rung AG.6: the path first (the folder, pack, run, view, export),
+    // then the loose folder (check, run --out DIR, unpack, the summary)
+    let ls = |s: &mut String, dir: &str, words: &str| {
+        let names: Vec<String> = files(&tmp.join(dir)).into_iter().map(|(n, _)| n).collect();
+        write!(
+            s,
+            "{words}\n\n```\n$ ls {dir}\n{}\n```\n\n",
+            names.join("\n")
+        )
+        .unwrap();
+    };
+    s.push_str("### the folder\n\n");
+    ls(
+        &mut s,
+        "docs/examples/3-capstan",
+        "A scene's assets are one folder: the scene file and the meshes it names (this one \
+         names none).",
+    );
     step(
         &mut s,
         "pack",
-        "Pack the scene (and the meshes it names; this one has none) into one file, named \
-         `capstan` for the viewer. pack checks the scene first and prints, on stderr, the \
-         lines `involve check` prints: the start checks, then the design check's report. The \
-         file is written whatever the report says unless the design check is enforced \
-         (`--design`, or the scene's `design_check: true`); a start-check event refuses the \
-         pack (exit status 2, no file), and `--no-check` packs the scene anyway.",
-        "involve pack docs/examples/3-capstan/scene.json -o capstan.iscene --name capstan",
+        "Pack the folder (the scene and every mesh it names) into one file, named `capstan` for \
+         the viewer. pack checks the scene first and prints, on stderr, the lines `involve \
+         check` prints: the start checks, then the design check's report. The file is written \
+         whatever the report says unless the design check is enforced (`--design`, or the \
+         scene's `design_check: true`); a start-check event refuses the pack (exit status 2, no \
+         file), and `--no-check` packs the scene anyway.",
+        "involve pack docs/examples/3-capstan -o capstan.iscene --name capstan",
         &[
             "pack",
-            "docs/examples/3-capstan/scene.json",
+            "docs/examples/3-capstan",
             "-o",
             "capstan.iscene",
             "--name",
@@ -971,68 +991,12 @@ fn session(doc: &involve_scene::json::Json) -> String {
     );
     step(
         &mut s,
-        "check",
-        "Judge the scene without running it: the start checks, then the design check (not \
-         enforced here: the scene does not set `design_check`).",
-        "involve check capstan.iscene",
-        &["check", "capstan.iscene"],
-    );
-    step(
-        &mut s,
         "run",
-        "Run it. An `.iscene` runs into the `.isim` of its name beside it; the last line counts \
-         the frames, events, steps and the wall time.",
+        "Run it. An `.iscene` runs into the `.isim` of its name beside it, which holds the scene \
+         as it ran and the run's four files; the last line counts the frames, events, steps and \
+         the wall time.",
         "involve run capstan.iscene",
         &["run", "capstan.iscene"],
-    );
-    step(
-        &mut s,
-        "unpack",
-        "Unpack the run into a folder to read its files (docs/outputs.md says what each holds).",
-        "involve unpack capstan.isim -o capstan",
-        &["unpack", "capstan.isim", "-o", "capstan"],
-    );
-    let names: Vec<String> = files(&tmp.join("capstan"))
-        .into_iter()
-        .map(|(n, _)| n)
-        .collect();
-    write!(
-        s,
-        "The folder holds:\n\n```\n$ ls capstan\n{}\n```\n\n",
-        names.join("\n")
-    )
-    .unwrap();
-    let summary = std::fs::read_to_string(tmp.join("capstan/summary.md")).unwrap();
-    let summary = stable(&summary, "wall time ", " s", "<seconds>");
-    let summary = stable(&summary, "(", " s CPU)", "<seconds>");
-    write!(
-        s,
-        "### the summary\n\n`summary.md` is the run in words: the steps, the energy balance, \
-         the events (none here).\n\n```\n$ cat capstan/summary.md\n{summary}```\n\n"
-    )
-    .unwrap();
-    // rung AG.4: a number out of the run without NumPy, the first frames
-    // of the cords' tensions as CSV on stdout
-    step(
-        &mut s,
-        "export",
-        "Write a table of the run as CSV, here each cord segment's tension (`tendon.npz`'s \
-         `tension`, its columns named as `meta.segments` names them) at the first four \
-         frames, to standard output (`-o -`; `-o FILE` writes a file). The tables and \
-         columns are named as `building-scenes.md`'s claims name them; the numbers are \
-         written in full, the line on stderr says what was written. The file's lines end CRLF; \
-         they are shown here as lines.",
-        "involve export capstan.isim --table tension --frames 0..3 -o -",
-        &[
-            "export",
-            "capstan.isim",
-            "--table",
-            "tension",
-            "--frames",
-            "0..3",
-            "-o",
-            "-",
-        ],
     );
     // view: the first line, the address; then the server is stopped
     {
@@ -1062,6 +1026,70 @@ fn session(doc: &involve_scene::json::Json) -> String {
         )
         .unwrap();
     }
+    // rung AG.4: a number out of the run without NumPy, the first frames
+    // of the cords' tensions as CSV on stdout
+    step(
+        &mut s,
+        "export",
+        "Write a table of the run as CSV, here each cord segment's tension (`tendon.npz`'s \
+         `tension`, its columns named as `meta.segments` names them) at the first four \
+         frames, to standard output (`-o -`; `-o FILE` writes a file). The tables and \
+         columns are named as `building-scenes.md`'s claims name them; the numbers are \
+         written in full, the line on stderr says what was written. The file's lines end CRLF; \
+         they are shown here as lines.",
+        "involve export capstan.isim --table tension --frames 0..3 -o -",
+        &[
+            "export",
+            "capstan.isim",
+            "--table",
+            "tension",
+            "--frames",
+            "0..3",
+            "-o",
+            "-",
+        ],
+    );
+    step(
+        &mut s,
+        "the loose folder: check",
+        "While a scene is written, its folder is its authoring form. Judge it without running \
+         it: the start checks, then the design check (not enforced here: the scene does not \
+         set `design_check`).",
+        "involve check docs/examples/3-capstan/scene.json",
+        &["check", "docs/examples/3-capstan/scene.json"],
+    );
+    step(
+        &mut s,
+        "the loose folder: run --out DIR",
+        "Run the loose scene into a folder: the four files loose, and beside them the same run \
+         in one file, named as pack names the scene (`--no-pack`: the four files alone).",
+        "involve run docs/examples/3-capstan/scene.json --out capstan-run",
+        &[
+            "run",
+            "docs/examples/3-capstan/scene.json",
+            "--out",
+            "capstan-run",
+        ],
+    );
+    ls(&mut s, "capstan-run", "The folder holds:");
+    step(
+        &mut s,
+        "the loose folder: unpack",
+        "Unpack the packed run into a folder to read its files (docs/outputs.md says what each \
+         holds): the scene as it ran, to edit, and the run's four files.",
+        "involve unpack capstan.isim -o capstan",
+        &["unpack", "capstan.isim", "-o", "capstan"],
+    );
+    ls(&mut s, "capstan", "The folder holds:");
+    let summary = std::fs::read_to_string(tmp.join("capstan/summary.md")).unwrap();
+    let summary = stable(&summary, "wall time ", " s", "<seconds>");
+    let summary = stable(&summary, "(", " s CPU)", "<seconds>");
+    write!(
+        s,
+        "### the summary\n\n`summary.md` is the run in words: the steps, the energy balance, \
+         the events (none here).\n\n```\n$ cat capstan/summary.md\n{summary}```\n\n"
+    )
+    .unwrap();
     step(
         &mut s,
         "pack again",
@@ -1291,9 +1319,11 @@ fn cli_page() -> String {
     p.push_str(
         "\n## A worked session\n\nStep 3's scene of `building-scenes.md`, \
          `examples/3-capstan/scene.json` of this folder (two cords, each over a fixed round \
-         post between two weights, one post rough enough to hold and one too smooth), packed \
-         into one file, checked, run, read, a table exported, viewed, packed again, and the \
-         limits printed. The \
+         post between two weights, one post rough enough to hold and one too smooth), its \
+         folder packed into one file, run, viewed and a table exported: the path a scene \
+         takes. Then the loose folder, the authoring form: the scene checked and run into a \
+         folder, the packed run unpacked and read, the scene packed again; and the limits \
+         printed. The \
          session runs in a folder holding a copy of this folder's \
          `examples/3-capstan/scene.json` as `docs/examples/3-capstan/scene.json`, as the \
          folder that holds `docs/` does: repeat it there. Every line below is what the binary printed when this page \
