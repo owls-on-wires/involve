@@ -14,6 +14,7 @@ import {
   CORD_WIDTHS,
   type Store,
 } from "./settings";
+import { PARTS_DRAWN_HELP } from "./partchoices";
 import { CAMERA_SCHEMES, bindingsText, touchText } from "./keys";
 
 const FIELDS = settingFields(["real time (1x)", "1/10 slow motion"], ["50,000 faces (full)", "20,000 faces", "5,000 faces"]);
@@ -149,5 +150,25 @@ describe("the cables' colouring", () => {
     expect(parseSettings('{"cableColours":"scene"}', FIELDS).cableColours).toBe("scene");
     expect(parseSettings('{"cableColours":"rainbow"}', FIELDS).cableColours).toBe("tension");
     expect(serialiseSettings({ ...DEFAULT_SETTINGS, cableColours: "scene" })).toBe('{"cableColours":"scene"}');
+  });
+});
+
+// rung AH.7 (ruling Q3 (a)): "Parts drawn", beside "Cable colours" and kept
+// as it is
+describe("the parts drawn", () => {
+  it("opens as the scene says; its two choices; right after the cables' colours; a stored choice kept and anything else the default", () => {
+    expect(DEFAULT_SETTINGS.partsDrawn).toBe("scene");
+    const f = FIELDS.find((x) => x.id === "partsDrawn")!;
+    expect(f.group).toBe("Controls open with");
+    expect(f.label).toBe("Parts drawn");
+    expect(f.options).toEqual([{ value: "scene", label: "As the scene says" }, { value: "rule", label: "As the rule sizes" }]);
+    expect(f.help).toBe(PARTS_DRAWN_HELP);
+    const ids = FIELDS.map((x) => x.id);
+    expect(ids.indexOf("partsDrawn")).toBe(ids.indexOf("cableColours") + 1);
+    expect(parseSettings('{"partsDrawn":"rule"}', FIELDS).partsDrawn).toBe("rule");
+    expect(parseSettings('{"partsDrawn":"huge"}', FIELDS).partsDrawn).toBe("scene");
+    // kept only when it is not the default: a store written before 1.23.0 reads the same
+    expect(serialiseSettings({ ...DEFAULT_SETTINGS, partsDrawn: "rule" })).toBe('{"partsDrawn":"rule"}');
+    expect(serialiseSettings(DEFAULT_SETTINGS)).toBe("{}");
   });
 });

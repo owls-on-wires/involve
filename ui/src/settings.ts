@@ -21,6 +21,7 @@
 
 import { CAMERA_SCHEMES, bindingsText, touchText, type MouseScheme } from "./keys";
 import type { CableColouring } from "./theme";
+import { PARTS_DRAWN_HELP, type PartsDrawn } from "./partchoices";
 
 /** Where the settings are kept (one JSON object). */
 export const SETTINGS_KEY = "involve.settings";
@@ -73,6 +74,10 @@ export interface Settings {
    *  cables by"): by their tension, a run's main reading, or by the
    *  scene's colours (the route's grey where a cable has none). */
   cableColours: CableColouring;
+  /** Whether each part is drawn at the sizes the scene gives it or at the
+   *  viewer's rule's (rung AH.7, the owner's ruling Q3 (a): beside "Cable
+   *  colours" and kept as it is; partchoices.ts ruleSized). */
+  partsDrawn: PartsDrawn;
   /** The world's direction drawn up the screen: against gravity (the
    *  scene's own up), or a world axis whatever gravity says. */
   up: "gravity" | "z" | "y" | "x";
@@ -118,6 +123,9 @@ export function settingFields(speedLabels: readonly string[], detailLabels: read
     { id: "cordWidth", group: "Controls open with", label: "Cable width", help: "The cables and the springs' wire drawn this many times their diameter when a run opens (1×: their true size; under a couple of pixels a hairline carries the colour)", options: CORD_WIDTHS.map((v) => ({ value: v, label: widthLabel(v) })) },
     { id: "detail", group: "Controls open with", label: "Mesh detail", help: "The mesh detail a run opens with: each body at most that share of the server's faces, and fewer faces draw faster on a slow machine (a mesh already under a level's cap is drawn whole, so on a small run the levels can draw alike)", options: detailLabels.map((l, i) => ({ value: String(i), label: l })) },
     { id: "cableColours", group: "Controls open with", label: "Cable colours", help: CABLE_COLOURING_HELP, options: opts([["tension", "By tension"], ["scene", "The scene's"]]) },
+    // rung AH.7 (ruling Q3 (a)): beside the cables' colours, kept as they
+    // are; it applies to the run open at once, as they do
+    { id: "partsDrawn", group: "Controls open with", label: "Parts drawn", help: PARTS_DRAWN_HELP, options: opts([["scene", "As the scene says"], ["rule", "As the rule sizes"]]) },
     { id: "edges", group: "Controls open with", label: "Edges", help: "Whether a run opens with the parts' edges drawn", options: opts([["on", "Drawn"], ["off", "Hidden"]]) },
     { id: "up", group: "View", label: "Up", help: "The world's direction drawn up the screen: against gravity (the scene's up), or a world axis", options: opts([["gravity", "Against gravity"], ["z", "+Z"], ["y", "+Y"], ["x", "+X"]]) },
     { id: "grid", group: "View", label: "Grid", help: "The floor grid under the model", options: opts([["on", "Shown"], ["off", "Hidden"]]) },
@@ -157,6 +165,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   detail: "0",
   edges: "on",
   cableColours: "tension",
+  partsDrawn: "scene",
   up: "gravity",
   grid: "on",
   mouse: "involve",
