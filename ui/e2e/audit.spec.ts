@@ -854,6 +854,15 @@ test("U-4: the 3-D view takes the focus and its keys move the camera; event item
     // shown for it, M.1's column showing one view at a time)
     await showView(p.page, "bodies");
     await p.page.locator("#bodyList input[type=checkbox]").first().focus();
+    // rung AH.7: past the row's colour control (its swatch's colour input,
+    // named by its body), the swatch ringed while it has the focus
+    await p.page.keyboard.press("Tab");
+    const pickRing = await p.page.evaluate(() => {
+      const e = document.activeElement as HTMLElement;
+      const s = getComputedStyle(e.parentElement!);
+      return { cls: e.className, label: e.getAttribute("aria-label"), style: s.outlineStyle, width: s.outlineWidth };
+    });
+    expect(pickRing).toEqual({ cls: "component-pick", label: `colour of ${labels[0]!.replace(/^show /, "")} for this session`, style: "solid", width: "2px" });
     await p.page.keyboard.press("Tab");
     const nameRing = await p.page.evaluate(() => {
       const e = document.activeElement as HTMLElement;
