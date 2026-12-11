@@ -135,3 +135,20 @@ is written at); `involve check` passes it with no WARN, and the suite
 runs it itself (`--no-check`: its moving bodies carry no mesh). It is
 kept out of `tests/` because `crates/scene/tests/looks.rs` holds every
 scene there to giving no display field (ground rule 2's guard).
+
+## showing.json (rung AH.6, 1.23.0)
+
+The display fields of goal-v1.23.0's item 3 that AH.6 draws, laid on
+three docs examples rather than copied into new scenes, so the examples
+stay one file each (`support.ts showingScene`, `showingServed`): each key
+an example under `docs/examples/`, each entry's key the path of what it
+is laid on (`""` the scene itself, `scenario.stops.0` its first stop),
+its value the fields set there. `17-latch`: its stop's `depth` (3 mm,
+face a's block, three times the rule's quarter of its 4 mm face) and
+`color`, its contact's `color`; `20-belt`: its belt's `width` (10 mm
+over its 3 mm diameter, so it is drawn as a band); `22-lid`: the
+damper's `size` and `color`, the bumper's `size` alone and the magnet's
+`color` alone (each the rule's where not given). Each scene stated as
+`involve_scene` 17, the version a scene that gives a display field is
+written at; `involve check` passes all three with no WARN. Read by
+`belt.spec.ts`, `forcelaw.spec.ts`, `contact.spec.ts` and `shell.spec.ts`.

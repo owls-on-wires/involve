@@ -34,7 +34,9 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, quatRotate, startServer, type Server, shoot } from "./support";
+import { BINARY, Npz, OUT, REPO, openRun, quatRotate, showingServed, startServer, type Server, shoot } from "./support";
+import { FORCE_GLYPH_SCENE_FRACTION, forceDisplayWords } from "../src/forcelaw";
+import { fmtLength } from "../src/units";
 import { DAMPER_CYLINDER_SHARE, SIDE_LINES, pistonAt } from "../src/forcelaw";
 
 const SHOTS = path.join(OUT, "forcelaw");
@@ -565,4 +567,75 @@ for (const scheme of ["dark", "light"] as const) {
       }
     });
   }
+}
+
+// Rung AH.6 (goal-v1.23.0's item 3): a force law's glyph at the scene's
+// `size` across its line and in its `color`, each where given, the rule's
+// where not: docs/examples/22-lid with the showing fixture's fields
+// (fixtures/showing.json: the damper's size and colour, the bumper's size,
+// the magnet's colour), drawn at a frame of its run and in its scene alone;
+// named under the pointer, in its row and on its card.
+for (const [w, h, theme] of [
+  [1400, 900, "dark"],
+  [360, 740, "light"],
+] as const) {
+  test(`a force law's glyph at the scene's size and in its colour, the rule's where not given, ${w} x ${h} (rung AH.6)`, async ({ browser }) => {
+    const served = await showingServed("22-lid");
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme });
+    const page = await ctx.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    try {
+      const given = (served.scene.tendons as any).forces as { name: string; kind: string; size?: number; color?: string }[];
+      for (const [id, tag] of [
+        [served.run, "run"],
+        [served.alone, "scene"],
+      ] as const) {
+        await openRun(page, served.url, id, 400);
+        const d = (await page.evaluate("window.__involve.forces()")) as any;
+        for (const [k, f] of given.entries()) {
+          const at = d.forces[k];
+          expect(at.name).toBe(f.name);
+          // the first circle: a damper's bottom, a magnet's face, a bumper's
+          // pad (open here or pressed: its first circle is the pad's, so
+          // the striker disc, the last line, is the size's own share)
+          const ring = at.lines[f.kind === "bumper" ? at.lines.length - 1 : 0] as V3[];
+          const c = [0, 1, 2].map((q) => ring.slice(0, -1).reduce((s2, p) => s2 + p[q]!, 0) / (ring.length - 1)) as V3;
+          const r = Math.hypot(ring[0]![0] - c[0], ring[0]![1] - c[1], ring[0]![2] - c[2]);
+          const half = f.size !== undefined ? f.size / 2 : FORCE_GLYPH_SCENE_FRACTION * at.size;
+          const want = f.kind === "bumper" ? 0.5 * half : half;
+          expect(Math.abs(r - want), `${tag} ${f.name}: radius ${r} against ${want}`).toBeLessThan(1e-12);
+          if (f.color) expect(at.colour, `${tag} ${f.name}`).toBe(f.color);
+          else expect(at.colour, `${tag} ${f.name}: its kind's`).toBe(d.info[k].color);
+        }
+        console.log(`${w} x ${h} ${tag}: ${given.map((f, k) => `${f.name} ${d.forces[k].colour}`).join(", ")}`);
+      }
+      // named: the damper's size in its row, under the pointer and on its card
+      const damper = given.findIndex((f) => f.size !== undefined && f.color);
+      const words = forceDisplayWords({ display: { size: given[damper]!.size!, color: null } }, (m) => fmtLength(m))!;
+      await openRun(page, served.url, served.run, 400);
+      const rows = (await page.evaluate(`[...document.querySelectorAll("#forceList .component-name")].map((e) => e.title)`)) as string[];
+      expect(rows[damper], "its row").toContain(words);
+      expect(rows[damper], "its row's colour").toContain(`colour ${given[damper]!.color} from the scene`);
+      const d = (await page.evaluate("window.__involve.forces()")) as any;
+      const p0 = d.forces[damper].lines[0][0] as V3;
+      const xy = (await page.evaluate(`window.__involve.toClient(${p0.join(",")})`)) as { x: number; y: number };
+      await page.mouse.move(xy.x, xy.y);
+      await page.waitForTimeout(250);
+      const pk = (await page.evaluate(`window.__involve.pickAt(${xy.x}, ${xy.y})`)) as any;
+      expect(pk.force, JSON.stringify(pk)).toBe(damper);
+      const tip = (await page.evaluate("window.__involve.tooltip()")) as { text: string };
+      expect(tip.text, "its tooltip").toContain(words);
+      await page.evaluate(`window.__involve.choose("force_law", ${damper})`);
+      await page.waitForTimeout(200);
+      const ro = (await page.evaluate("window.__involve.readout()")) as { shown: string | null };
+      expect(ro.shown ?? "", "its card").toContain(words);
+      await page.evaluate("window.__involve.choose(null)");
+      await shoot(page, path.join(SHOTS, `showing-glyphs-${w}-${theme}.png`));
+      expect(errors).toEqual([]);
+    } finally {
+      await ctx.close();
+      await served.stop();
+    }
+  });
 }

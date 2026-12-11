@@ -1,0 +1,17 @@
+{
+  "17-latch": {
+    "": { "involve_scene": 17 },
+    "scenario.stops.0": { "depth": 0.003, "color": "#c0392b" },
+    "scenario.contacts.0": { "color": "#1abc9c" }
+  },
+  "20-belt": {
+    "": { "involve_scene": 17 },
+    "tendons.cables.0": { "width": 0.01 }
+  },
+  "22-lid": {
+    "": { "involve_scene": 17 },
+    "tendons.forces.0": { "size": 0.008, "color": "#2e86c1" },
+    "tendons.forces.1": { "size": 0.01 },
+    "tendons.forces.2": { "color": "#e67e22" }
+  }
+}

@@ -29,7 +29,10 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, quatRotate, startServer, type Server, shoot } from "./support";
+import { BINARY, Npz, OUT, REPO, openRun, quatRotate, showingServed, startServer, type Server, shoot } from "./support";
+import { fmtLength } from "../src/units";
+import { STOP_DEPTH_SHARE, stopDisplayWords } from "../src/stop";
+import { colourWords } from "../src/theme";
 import { CONTACT_MARK_LEAST } from "../src/contact";
 
 const SHOTS = path.join(OUT, "contact");
@@ -492,4 +495,79 @@ for (const scheme of ["dark", "light"] as const) {
       }
     });
   }
+}
+
+// Rung AH.6 (goal-v1.23.0's item 3): a contact's mark in the scene's
+// `color` (its size still its force's), and its peer the stop's block at
+// the scene's `depth` (face a's, the format's words) in its `color`:
+// docs/examples/17-latch with the showing fixture's fields
+// (fixtures/showing.json), at its run's frame of the contact's largest
+// normal force; named under the pointer, in the rows and on the card.
+for (const [w, h, theme] of [
+  [1400, 900, "dark"],
+  [360, 740, "light"],
+] as const) {
+  test(`a contact's mark in the scene's colour and a stop's block at its depth and colour, ${w} x ${h} (rung AH.6)`, async ({ browser }) => {
+    const served = await showingServed("17-latch");
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme });
+    const page = await ctx.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    try {
+      const sc = served.scene as any;
+      const contact = sc.scenario.contacts[0];
+      const stop = sc.scenario.stops[0];
+      const normal = served.tendon.num("contact_normal");
+      let i = 0;
+      for (let k = 0; k < normal.length; k++) if (normal[k]! > normal[i]!) i = k;
+      expect(normal[i]!, "the contact closes in the run").toBeGreaterThan(0);
+      await openRun(page, served.url, served.run, i);
+      // the contact's mark: the scene's colour, its size its force's (the
+      // full radius at its largest force, the rule's)
+      const ct = (await page.evaluate("window.__involve.contacts()")) as any;
+      expect(ct.contacts[0].colour, "the mark's colour").toBe(contact.color);
+      expect(ct.contacts[0].radius, "the mark at its largest force").toBeGreaterThan(0);
+      // the stop's blocks: face a's at the scene's depth, face b's by the
+      // rule (a quarter of its least span), both in the scene's colour
+      const st = (await page.evaluate("window.__involve.stops()")) as any;
+      const lines = st.stops[0].lines as V3[][];
+      const gap = (a: V3[], b: V3[]): number => Math.max(...a.map((p, j) => Math.hypot(p[0] - b[j]![0], p[1] - b[j]![1], p[2] - b[j]![2])));
+      const faceB = sc.bodies.find((b: any) => b.name === stop.body_b).guides.find((g: any) => g.name === stop.face_b);
+      const least = Math.min(faceB.u1 - faceB.u0, faceB.v1 - faceB.v0);
+      // blockLines: front, back, then four joins, a block at a time
+      expect(Math.abs(gap(lines[0]!, lines[1]!) - stop.depth), `face a's depth ${gap(lines[0]!, lines[1]!)}`).toBeLessThan(1e-12);
+      expect(Math.abs(gap(lines[6]!, lines[7]!) - STOP_DEPTH_SHARE * least), `face b's depth ${gap(lines[6]!, lines[7]!)}`).toBeLessThan(1e-12);
+      expect(st.stops[0].colour, "the blocks' colour").toBe(stop.color);
+      console.log(`${w} x ${h} frame ${i}: the mark ${ct.contacts[0].colour} r ${(ct.contacts[0].radius * 1000).toFixed(3)} mm; the stop ${st.stops[0].colour}, face a ${(gap(lines[0]!, lines[1]!) * 1000).toFixed(3)} mm deep, face b ${(gap(lines[6]!, lines[7]!) * 1000).toFixed(3)} mm`);
+      // named: each row's colour, the stop's depth in its row, its card and
+      // under the pointer on face a's front edge
+      const words = stopDisplayWords({ display: { depth: stop.depth, color: null } }, (m) => fmtLength(m))!;
+      const ctRow = (await page.evaluate(`document.querySelector("#contactList .component-name")?.title ?? ""`)) as string;
+      expect(ctRow).toContain(colourWords({ colour: contact.color, source: "scene" }));
+      const stRow = (await page.evaluate(`document.querySelector("#stopList .component-name")?.title ?? ""`)) as string;
+      expect(stRow).toContain(words);
+      expect(stRow).toContain(colourWords({ colour: stop.color, source: "scene" }));
+      const e0 = lines[0]![0]!;
+      const e1 = lines[0]![1]!;
+      const mid = [0, 1, 2].map((q) => (e0[q]! + e1[q]!) / 2);
+      const xy = (await page.evaluate(`window.__involve.toClient(${mid.join(",")})`)) as { x: number; y: number };
+      const pk = (await page.evaluate(`window.__involve.pickAt(${xy.x}, ${xy.y})`)) as any;
+      if (pk.stop === 0) {
+        await page.mouse.move(xy.x, xy.y);
+        await page.waitForTimeout(250);
+        const tip = (await page.evaluate("window.__involve.tooltip()")) as { text: string };
+        expect(tip.text, "its tooltip").toContain(words);
+      } else console.log(`${w} x ${h}: face a's edge's middle is under another part (${JSON.stringify(pk.chooses)}): the tooltip read from its row's title`);
+      await page.evaluate("window.__involve.choose('stop', 0)");
+      await page.waitForTimeout(200);
+      const ro = (await page.evaluate("window.__involve.readout()")) as { shown: string | null };
+      expect(ro.shown ?? "", "its card").toContain(words);
+      await page.evaluate("window.__involve.choose(null)");
+      await shoot(page, path.join(SHOTS, `showing-latch-${w}-${theme}.png`));
+      expect(errors).toEqual([]);
+    } finally {
+      await ctx.close();
+      await served.stop();
+    }
+  });
 }

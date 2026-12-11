@@ -430,3 +430,64 @@ export async function openRun(page: import("@playwright/test").Page, url: string
   const err = await page.evaluate("window.__involve.state().error");
   if (err) throw new Error(`${id}: ${String(err)}`);
 }
+
+/** Rung AH.6 (1.23.0): the showing fixture (fixtures/showing.json): for
+ *  each docs example it names, the display fields laid on its scene, each
+ *  under the path of the entry it is laid on ("" the scene itself, "a.b.0"
+ *  `a.b[0]`).  The examples stay the docs' own files (a fact in one place):
+ *  17-latch's stop's `depth` and `color` and its contact's `color`, 20-belt's
+ *  belt's `width`, 22-lid's force laws' `size` and `color`. */
+export const SHOWING = path.join(REPO, "ui", "e2e", "fixtures", "showing.json");
+
+/** A docs example's scene with the showing fixture's fields laid on it. */
+export function showingScene(name: string): Record<string, unknown> {
+  const patch = JSON.parse(fs.readFileSync(SHOWING, "utf8")) as Record<string, Record<string, Record<string, unknown>>>;
+  const edits = patch[name];
+  if (!edits) throw new Error(`${name}: not in the showing fixture`);
+  const sc = JSON.parse(fs.readFileSync(path.join(REPO, "docs", "examples", name, "scene.json"), "utf8")) as Record<string, unknown>;
+  for (const [at, fields] of Object.entries(edits)) {
+    let o: any = sc;
+    for (const k of at.split(".").filter((x) => x)) o = /^\d+$/.test(k) ? o[Number(k)] : o[k];
+    if (!o || typeof o !== "object") throw new Error(`${name}: no entry at ${at}`);
+    Object.assign(o, fields);
+  }
+  return sc;
+}
+
+/** A docs example with the showing fixture's fields, run by this binary
+ *  into a root of its own (`run/NAME` its run, `alone/NAME` its scene
+ *  alone, each with the example's other files: its meshes), served, as
+ *  `turningServed`. */
+export async function showingServed(name: string): Promise<{ url: string; run: string; alone: string; scene: Record<string, unknown>; traj: Npz; tendon: Npz; stop: () => Promise<void> }> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-showing-"));
+  const scene = showingScene(name);
+  for (const d of ["run", "alone"]) {
+    const to = path.join(dir, d, name);
+    fs.cpSync(path.join(REPO, "docs", "examples", name), to, { recursive: true });
+    fs.writeFileSync(path.join(to, "scene.json"), JSON.stringify(scene, null, 2));
+  }
+  try {
+    execFileSync(BINARY, ["run", path.join(dir, "run", name, "scene.json")], { stdio: "ignore" });
+  } catch {
+    // its monitors fired: non-zero, the .isim written
+  }
+  const own = await startServer([dir]);
+  const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
+  const run = list.runs.find((r) => r.path.startsWith(`run/${name}/`) && r.kind !== "scene")?.id ?? "";
+  const alone = list.runs.find((r) => r.path.startsWith(`alone/${name}/`) && r.kind === "scene")?.id ?? "";
+  if (!run || !alone) throw new Error(`the showing fixture's ${name} not listed: ${JSON.stringify(list)}`);
+  const rd = path.join(dir, "run", name);
+  const isim = path.join(rd, fs.readdirSync(rd).find((x) => x.endsWith(".isim"))!);
+  return {
+    url: own.url,
+    run,
+    alone,
+    scene,
+    traj: new Npz(isim, "trajectory.npz"),
+    tendon: new Npz(isim, "tendon.npz"),
+    stop: async () => {
+      await own.stop();
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}

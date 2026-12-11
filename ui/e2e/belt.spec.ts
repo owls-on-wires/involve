@@ -27,7 +27,9 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, Npz, OUT, REPO, shoot, showView, startServer, type Server } from "./support";
+import { BINARY, Npz, OUT, REPO, openRun, shoot, showView, showingServed, startServer, type Server } from "./support";
+import { fmtLength } from "../src/units";
+import { bandWords } from "../src/rope";
 import { GLYPH_GENERATORS, TOOTH_GENERATORS } from "../src/glyphs";
 
 const SHOTS = path.join(OUT, "belt");
@@ -341,3 +343,82 @@ test("a toothed wrap's glyph: every generator solid, the belt closed with no end
     }
   }
 });
+
+// Rung AH.6 (goal-v1.23.0's item 3, the owner's ruling Q6 (a)): a belt the
+// scene gives a `width` is drawn as a band that wide across its pulleys'
+// axes, its diameter thick (rope.ts cordSection, bandAcross; tube.ts):
+// docs/examples/20-belt with the showing fixture's width
+// (fixtures/showing.json), its ring vertices read back from the arrays the
+// GPU was given (viewer.ts cablesDrawn), and named under the pointer, in
+// its row and on its card.  Without the width the example is drawn round,
+// as before (AH.0's before-set, the report's comparison).
+for (const [w, h, theme] of [
+  [1400, 900, "dark"],
+  [360, 740, "light"],
+] as const) {
+  test(`a belt the scene gives a width is drawn as a band that wide, ${w} x ${h} (rung AH.6)`, async ({ browser }) => {
+    const served = await showingServed("20-belt");
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme });
+    const page = await ctx.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    try {
+      const cable = ((served.scene.tendons as any).cables as any[])[0];
+      const width: number = cable.width;
+      expect(width).toBeGreaterThan(cable.diameter);
+      for (const [id, tag] of [
+        [served.run, "run"],
+        [served.alone, "scene"],
+      ] as const) {
+        await openRun(page, served.url, id, 400);
+        const d = (await page.evaluate("window.__involve.cablesDrawn()")) as any[];
+        const c = d[0];
+        // the band: half its width, across the pulleys' axes (z), its
+        // thickness the diameter (the rings' radius, ringRadius, is the
+        // tube's along the ring's second axis: its half thickness)
+        expect(c.band.half, tag).toBe(width / 2);
+        expect(Math.abs(c.band.across[2]), tag).toBeGreaterThan(1 - 1e-9);
+        // every ring the width across (float32 arrays: a micrometre)
+        expect(Math.abs(c.acrossMax - width), `${tag}: widest ring ${c.acrossMax}`).toBeLessThan(1e-6);
+        expect(Math.abs(c.acrossMin - width), `${tag}: narrowest ring ${c.acrossMin}`).toBeLessThan(1e-6);
+        expect(c.r0, tag).toBe(cable.diameter / 2);
+        console.log(`${w} x ${h} ${tag}: the belt drawn ${(c.acrossMin * 1000).toFixed(4)} to ${(c.acrossMax * 1000).toFixed(4)} mm across its pulleys' axes over ${c.rings} rings, ${(2 * c.r0 * 1000).toFixed(3)} mm thick`);
+      }
+      // named: its row, its card, under the pointer
+      const words = bandWords(width, (m) => fmtLength(m))!;
+      await openRun(page, served.url, served.run, 400);
+      const title = await page.evaluate(() => (document.querySelector("#cableList .component-name") as HTMLElement | null)?.title ?? "");
+      expect(title, "its row's title").toContain(words);
+      await page.evaluate("window.__involve.choose('cable', 0)");
+      await page.waitForTimeout(200);
+      const ro = (await page.evaluate("window.__involve.readout()")) as { shown: string | null };
+      expect(ro.shown ?? "", "its card").toContain(words);
+      await page.evaluate("window.__involve.choose(null)");
+      if (w > 600) {
+        // the pointer on the middle of its longest straight span
+        const r = ((await page.evaluate("window.__involve.ropes()")) as any[])[0];
+        let best = 0;
+        let at: V3 = [0, 0, 0];
+        for (let k = 0; k + 1 < r.points.length / 3; k++) {
+          const a = [r.points[3 * k], r.points[3 * k + 1], r.points[3 * k + 2]];
+          const b = [r.points[3 * k + 3], r.points[3 * k + 4], r.points[3 * k + 5]];
+          const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+          if (l > best) {
+            best = l;
+            at = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+          }
+        }
+        const xy = (await page.evaluate(`window.__involve.toClient(${at.join(",")})`)) as { x: number; y: number };
+        await page.mouse.move(xy.x, xy.y);
+        await page.waitForTimeout(250);
+        const tip = (await page.evaluate("window.__involve.tooltip()")) as { hidden: boolean; text: string };
+        expect(tip.text, "its tooltip").toContain(words);
+      }
+      await shoot(page, path.join(SHOTS, `showing-band-${w}-${theme}.png`));
+      expect(errors).toEqual([]);
+    } finally {
+      await ctx.close();
+      await served.stop();
+    }
+  });
+}
