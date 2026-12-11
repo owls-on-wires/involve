@@ -217,7 +217,8 @@ describe("the guide's words for the pin's sizes", () => {
   it("names the pin's diameter, its length in diameters, its least radius on screen and the slot's length as the code has them", async () => {
     const { PIN_MIN_PX } = await import("./viewer");
     const pct = (f: number): string => `${Number((f * 100).toPrecision(3))} %`;
-    expect(text).toContain(`A pin is drawn ${pct(PIN_DIAMETER_SCENE_FRACTION)} of the scene's size across and ${PIN_LENGTH_DIAMETERS} of its diameters long, never under ${PIN_MIN_PX} px in radius on screen, and a slot's line ${pct(SLOT_SCENE_FRACTION)} of the scene's size long`);
+    // rung AH.5: at the scene's `diameter` where it gives one
+    expect(text).toContain(`A pin is drawn at the scene's \`diameter\`, or ${pct(PIN_DIAMETER_SCENE_FRACTION)} of the scene's size across where it gives none, and ${PIN_LENGTH_DIAMETERS} of its diameters long, never under ${PIN_MIN_PX} px in radius on screen, and a slot's line ${pct(SLOT_SCENE_FRACTION)} of the scene's size long`);
   });
 });
 
