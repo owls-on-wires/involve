@@ -331,3 +331,145 @@ describe("the guide's coupling sentences", () => {
     expect(text).toContain(`two gears on one axis at ${DEFAULT_PITCH_SCENE_FRACTION * 100} % of the scene's size`);
   });
 });
+
+// ---- rung AH.5: the gears (the display fields) ------------------------------------
+
+import * as gears from "./coupling";
+import { decodeDisplay } from "./api";
+import { COUPLING_POSITIONS, SIZES, defaults, layOf, part, recorded } from "./turningcases";
+import { couplingColour, PALETTES } from "./theme";
+
+describe("the gears drawn from the scene's display fields (rung AH.5)", () => {
+  const mm = (m: number): string => `${Number((m * 1000).toPrecision(4))} mm`;
+  it("draws a coupling without them as before, point for point (the record, a8a50c37's)", () => {
+    expect(part(defaults(), "coupling@")).toEqual(part(recorded(), "coupling@"));
+    expect(part(defaults(true), "coupling@")).toEqual(part(recorded(), "coupling@"));
+    expect(Object.keys(part(recorded(), "coupling@")).length).toBe(SIZES.length);
+  });
+
+  // the ladder train's first pair, given its gears: a typed ratio 0.5 with
+  // the radii drawn beside it (ruling Q2 (a)), 20 and 40 teeth, a face
+  // width, a colour; as /api/nodes?couplings=1&display=1 answers it
+  const lay = layOf(COUPLING_POSITIONS);
+  const RA = 0.01;
+  const RB = 0.02;
+  const ZA = 20;
+  const ZB = 40;
+  const W = 0.006;
+  const entry = { name: "first", body_a: "A", body_a_index: 0, joint_a: "hinge", body_b: "B", body_b_index: 1, joint_b: "hinge", ratio: 0.5, efficiency: 0.95, backlash: 0, pitch_radius_a: null, pitch_radius_b: null, pitch_a: { axis: [1, 0, 0], point: [0, 0, 0] }, pitch_b: { axis: [1, 0, 0], point: [0, 0, 0] }, face_width: W, teeth_a: ZA, teeth_b: ZB, drawn_radius_a: RA, drawn_radius_b: RB, color: "#2e8b57" };
+  const c = couplingsOf({ couplings: [entry] })[0]!;
+  const dist = (p: V3, q: V3): number => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+
+  it("reads the fields into the coupling (api.ts decodeDisplay)", () => {
+    expect(c.display).toEqual({ face_width: W, teeth_a: ZA, teeth_b: ZB, radius_a: RA, radius_b: RB, color: "#2e8b57" });
+    expect(c.pitch_radius_a).toBeNull();
+  });
+
+  it("takes the pitch radii the scene draws beside its typed ratio, the other from the ratio where one is given", () => {
+    expect(pitchRadii(c, lay, 0.3)).toEqual({ a: { radius: RA, from: "scene" }, b: { radius: RB, from: "scene" } });
+    const one = { ...c, display: { ...c.display!, radius_b: null } };
+    expect(pitchRadii(one, lay, 0.3)).toEqual({ a: { radius: RA, from: "scene" }, b: { radius: RA / 0.5, from: "ratio" } });
+  });
+
+  it("draws each side as a gear: its circle, spoke and teeth on both faces face_width apart, joined along its axis", () => {
+    const radii = pitchRadii(c, lay, 0.3);
+    const sides = couplingShape(c, radii, lay, 0.3);
+    expect(sides.length).toBe(2);
+    for (const [k, side] of sides.entries()) {
+      const r = k === 0 ? RA : RB;
+      const z = k === 0 ? ZA : ZB;
+      const { module, tip, root } = gears.gearCircles(r, z);
+      expect(module).toBeCloseTo((2 * RA) / ZA, 15); // one module for the pair
+      expect(tip).toBeCloseTo(r + gears.ADDENDUM_MODULES * module, 15);
+      expect(root).toBeCloseTo(r - gears.DEDENDUM_MODULES * module, 15);
+      // per face: the ring, the spoke, the teeth; then the generators
+      expect(side.lines.length).toBe(2 * 3 + gears.GEAR_GENERATORS);
+      const centre = (x: number): V3 => [x, 0, 0]; // the pitch point, its axis x
+      for (const [f, x] of [-W / 2, W / 2].entries()) {
+        const [ring, spoke, teeth] = side.lines.slice(3 * f, 3 * f + 3) as [V3[], V3[], V3[]];
+        expect(ring.length).toBe(CIRCLE_POINTS + 1);
+        for (const p of ring) {
+          expect(p[0]).toBeCloseTo(x, 15);
+          expect(dist(p, centre(x))).toBeCloseTo(r, 12);
+        }
+        expect(dist(spoke[1]!, centre(x))).toBeCloseTo(r, 12);
+        expect(teeth.length).toBe(4 * z + 1);
+        expect(teeth[teeth.length - 1]).toEqual(teeth[0]);
+        // every point of the outline on the tip or the root circle, in the face
+        teeth.forEach((p, i) => {
+          expect(p[0]).toBeCloseTo(x, 15);
+          expect(dist(p, centre(x))).toBeCloseTo(i % 4 === 1 || i % 4 === 2 ? tip : root, 12);
+        });
+      }
+      for (const g of side.lines.slice(6)) {
+        expect(g.length).toBe(2);
+        expect(g[0]![0]).toBeCloseTo(-W / 2, 15);
+        expect(g[1]![0]).toBeCloseTo(W / 2, 15);
+        expect(Math.hypot(g[0]![1], g[0]![2])).toBeCloseTo(tip, 12);
+      }
+    }
+  });
+
+  it("meshes the pair at the lay: a's first tooth on its spoke toward b, b's gap on its spoke toward a", () => {
+    const sides = couplingShape(c, pitchRadii(c, lay, 0.3), lay, 0.3);
+    // in body frames: a's toward b is +y, b's toward a is -y (B at y 0.03)
+    const tipMid = (teeth: V3[]): V3 => {
+      const [p, q] = [teeth[1]!, teeth[2]!];
+      return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+    };
+    const a = tipMid(sides[0]!.lines[2]!);
+    expect(a[2]).toBeCloseTo(0, 15);
+    expect(a[1]).toBeGreaterThan(0);
+    const b = tipMid(sides[1]!.lines[2]!);
+    // b's first tooth half a pitch round from its spoke: not on it
+    const angle = Math.atan2(b[2], -b[1]);
+    expect(Math.abs(angle)).toBeCloseTo(Math.PI / ZB, 12);
+  });
+
+  it("draws no teeth where its axes cross (a worm's are its starts), and says so", () => {
+    const worm = couplingsOf({ couplings: [{ ...entry, pitch_b: { axis: [0, 0, 1], point: [0, 0, 0] }, face_width: undefined }] })[0]!;
+    expect(gears.crossedAxes(worm, lay)).toBe(true);
+    expect(gears.crossedAxes(c, lay)).toBe(false);
+    const sides = couplingShape(worm, pitchRadii(worm, lay, 0.3), lay, 0.3);
+    for (const s of sides) expect(s.lines.length).toBe(2);
+    expect(gears.drawnWords(worm, mm, true)).toBe("drawn as gears, the scene's: teeth 20 on A and 40 on B (not drawn: its axes cross), colour #2e8b57");
+  });
+
+  it("lays a rack's line and ticks on both faces, across its slide", () => {
+    const rack = couplingsOf({ couplings: [{ ...entry, joint_b: "slide", ratio: null, pitch_radius_a: RA, pitch_b: { axis: [0, 0, 1], point: [0, 0.01, 0] }, teeth_b: null }] })[0]!;
+    const sides = couplingShape(rack, pitchRadii(rack, lay, 0.3), lay, 0.3);
+    const line = sides.find((s) => s.kind === "line")!;
+    const plain = couplingShape({ ...rack, display: undefined }, pitchRadii(rack, lay, 0.3), lay, 0.3).find((s) => s.kind === "line")!;
+    expect(line.lines.length).toBe(2 * plain.lines.length);
+    const n = plain.lines.length;
+    // the faces apart along the pinion's axis (x), each the plain line moved
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < plain.lines[i]!.length; j++) {
+        expect(line.lines[i]![j]![0] - plain.lines[i]![j]![0]).toBeCloseTo(-W / 2, 15);
+        expect(line.lines[n + i]![j]![0] - plain.lines[i]![j]![0]).toBeCloseTo(W / 2, 15);
+      }
+  });
+
+  it("is drawn in the scene's colour, the palette's brass without it", () => {
+    expect(couplingColour(PALETTES.dark, c.display!.color)).toEqual({ colour: "#2e8b57", source: "scene" });
+    expect(couplingColour(PALETTES.dark, null)).toEqual({ colour: PALETTES.dark.coupling, source: "viewer" });
+  });
+
+  it("names the fields under the pointer, in its read-out and in its row; nothing new without them", () => {
+    const fmt = { length: mm, force: (n: number) => `${n} N`, torque: (n: number) => `${n} N m`, d: (v: number) => `${v}` };
+    const radii = pitchRadii(c, lay, 0.3);
+    const words = "drawn as gears, the scene's: teeth 20 on A and 40 on B, face width 6 mm, colour #2e8b57";
+    expect(gears.drawnWords(c, mm)).toBe(words);
+    const tip = couplingTip(c, null, fmt, radii);
+    expect(tip.lines).toContain(words);
+    expect(tip.lines).toContain("pitch radii 10 mm and 20 mm, the scene's");
+    const ro = gears.couplingReadout(c, { scene: true, force: null, d: null, loss: null }, fmt, radii);
+    expect(ro.lines).toContain(words);
+    expect(ro.lines).toContain("pitch radii 10 mm and 20 mm, the scene's");
+    expect(gears.couplingWords(c, mm, fmt.d).title).toContain(words);
+    const bare = { ...c, display: decodeDisplay("coupling", {}) };
+    expect(gears.drawnWords(bare, mm)).toBeNull();
+    expect(couplingTip(bare, null, fmt, pitchRadii(bare, lay, 0.3)).lines).toEqual(couplingTip({ ...bare, display: undefined }, null, fmt, pitchRadii(bare, lay, 0.3)).lines);
+    expect(gears.couplingReadout(bare, { scene: true, force: null, d: null, loss: null }, fmt, pitchRadii(bare, lay, 0.3)).lines).toEqual(gears.couplingReadout(bare, { scene: true, force: null, d: null, loss: null }, fmt).lines);
+  });
+});

@@ -346,88 +346,113 @@ export async function getRun(id: string, looks = false): Promise<RunSummary> {
 }
 
 /** `/api/nodes`' URL: `bends`, `springs` and (rung F.4, with `springs`)
- *  `looks`, each spring's sizes and colour. */
-export function nodesUrl(id: string, bends = false, springs = false, looks = false, twists = false, couplings = false, pins = false, screws = false, contacts = false, laws = false): string {
+ *  `looks`, each spring's sizes and colour; `display` (rung AH.5, the
+ *  server's since AH.4) last, each node's and entry's display fields. */
+export function nodesUrl(id: string, bends = false, springs = false, looks = false, twists = false, couplings = false, pins = false, screws = false, contacts = false, laws = false, display = false): string {
   // rung X.7: the screws and the joint springs asked together (one rung of
-  // the server gave both, X.6); rung Y.8: the contacts; rung Z.7: the laws
-  // last
-  return `/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${springs ? "&springs=1" : ""}${springs && looks ? "&looks=1" : ""}${twists ? "&twists=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}${contacts ? "&contacts=1" : ""}${laws ? "&laws=1" : ""}`;
+  // the server gave both, X.6); rung Y.8: the contacts; rung Z.7: the laws;
+  // rung AH.5: the display fields last
+  return `/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${springs ? "&springs=1" : ""}${springs && looks ? "&looks=1" : ""}${twists ? "&twists=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}${contacts ? "&contacts=1" : ""}${laws ? "&laws=1" : ""}${display ? "&display=1" : ""}`;
 }
 
-export async function getNodes(id: string, bends = false, springs = false, looks = false, twists = false, couplings = false, pins = false, screws = false, contacts = false, laws = false): Promise<NodesAnswer> {
-  if (!laws) return getNodesTouching(id, bends, springs, looks, twists, couplings, pins, screws, contacts, false);
+/** Whether a call of `getNodes` still asks for the display fields (rung
+ *  AH.5): shared by its whole chain, so a refusal turns them off once for
+ *  every request after it rather than at each of the chain's layers. */
+interface DisplayAsk {
+  on: boolean;
+}
+
+export async function getNodes(id: string, bends = false, springs = false, looks = false, twists = false, couplings = false, pins = false, screws = false, contacts = false, laws = false, display = false): Promise<NodesAnswer> {
+  const ask: DisplayAsk = { on: display };
+  if (!laws) return getNodesTouching(id, bends, springs, looks, twists, couplings, pins, screws, contacts, false, ask);
   try {
-    return await getNodesTouching(id, bends, springs, looks, twists, couplings, pins, screws, contacts, true);
+    return await getNodesTouching(id, bends, springs, looks, twists, couplings, pins, screws, contacts, true, ask);
   } catch (e) {
     // rung Z.7: a server before rung Z.6 refuses `laws` by name (422):
     // asked again without it, everything else as before and no law drawn
     // or listed, the refusal said
     if (!(e instanceof ApiError && e.status === 422)) throw e;
     console.warn(`laws refused, nodes asked without them: ${e.message}`);
-    return getNodesTouching(id, bends, springs, looks, twists, couplings, pins, screws, contacts, false);
+    return getNodesTouching(id, bends, springs, looks, twists, couplings, pins, screws, contacts, false, ask);
   }
 }
 
-async function getNodesTouching(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins: boolean, screws: boolean, contacts: boolean, laws: boolean): Promise<NodesAnswer> {
-  if (!contacts) return getNodesScrewed(id, bends, springs, looks, twists, couplings, pins, screws, false, laws);
+async function getNodesTouching(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins: boolean, screws: boolean, contacts: boolean, laws: boolean, display: DisplayAsk = { on: false }): Promise<NodesAnswer> {
+  if (!contacts) return getNodesScrewed(id, bends, springs, looks, twists, couplings, pins, screws, false, laws, display);
   try {
-    return await getNodesScrewed(id, bends, springs, looks, twists, couplings, pins, screws, true, laws);
+    return await getNodesScrewed(id, bends, springs, looks, twists, couplings, pins, screws, true, laws, display);
   } catch (e) {
     // rung Y.8: a server before rung Y.7 refuses `contacts` by name (422):
     // asked again without it, everything else as before and no contact
     // drawn or listed, the refusal said
     if (!(e instanceof ApiError && e.status === 422)) throw e;
     console.warn(`contacts refused, nodes asked without them: ${e.message}`);
-    return getNodesScrewed(id, bends, springs, looks, twists, couplings, pins, screws, false, laws);
+    return getNodesScrewed(id, bends, springs, looks, twists, couplings, pins, screws, false, laws, display);
   }
 }
 
-async function getNodesScrewed(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins: boolean, screws: boolean, contacts: boolean, laws = false): Promise<NodesAnswer> {
-  if (!screws) return getNodesPinned(id, bends, springs, looks, twists, couplings, pins, false, contacts, laws);
+async function getNodesScrewed(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins: boolean, screws: boolean, contacts: boolean, laws = false, display: DisplayAsk = { on: false }): Promise<NodesAnswer> {
+  if (!screws) return getNodesPinned(id, bends, springs, looks, twists, couplings, pins, false, contacts, laws, display);
   try {
-    return await getNodesPinned(id, bends, springs, looks, twists, couplings, pins, true, contacts, laws);
+    return await getNodesPinned(id, bends, springs, looks, twists, couplings, pins, true, contacts, laws, display);
   } catch (e) {
     // rung X.7: a server before rung X.6 refuses `screws` by name (422):
     // asked again without the screws and the joint springs, everything
     // else as before and neither drawn nor listed, the refusal said
     if (!(e instanceof ApiError && e.status === 422)) throw e;
     console.warn(`screws and joint springs refused, nodes asked without them: ${e.message}`);
-    return getNodesPinned(id, bends, springs, looks, twists, couplings, pins, false, contacts, laws);
+    return getNodesPinned(id, bends, springs, looks, twists, couplings, pins, false, contacts, laws, display);
   }
 }
 
-async function getNodesPinned(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins: boolean, screws: boolean, contacts = false, laws = false): Promise<NodesAnswer> {
-  if (!pins) return getNodesCoupled(id, bends, springs, looks, twists, couplings, false, screws, contacts, laws);
+async function getNodesPinned(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins: boolean, screws: boolean, contacts = false, laws = false, display: DisplayAsk = { on: false }): Promise<NodesAnswer> {
+  if (!pins) return getNodesCoupled(id, bends, springs, looks, twists, couplings, false, screws, contacts, laws, display);
   try {
-    return await getNodesCoupled(id, bends, springs, looks, twists, couplings, true, screws, contacts, laws);
+    return await getNodesCoupled(id, bends, springs, looks, twists, couplings, true, screws, contacts, laws, display);
   } catch (e) {
     // rung W.7: a server before rung W.6 refuses `pins` by name (422):
     // asked again without it, everything else as before and no pin or
     // slot drawn or listed, the refusal said
     if (!(e instanceof ApiError && e.status === 422)) throw e;
     console.warn(`pins refused, nodes asked without them: ${e.message}`);
-    return getNodesCoupled(id, bends, springs, looks, twists, couplings, false, screws, contacts, laws);
+    return getNodesCoupled(id, bends, springs, looks, twists, couplings, false, screws, contacts, laws, display);
   }
 }
 
-async function getNodesCoupled(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins: boolean, screws = false, contacts = false, laws = false): Promise<NodesAnswer> {
-  if (!couplings) return getNodesWith(id, bends, springs, looks, twists, false, pins, screws, contacts, laws);
+async function getNodesCoupled(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins: boolean, screws = false, contacts = false, laws = false, display: DisplayAsk = { on: false }): Promise<NodesAnswer> {
+  if (!couplings) return getNodesWith(id, bends, springs, looks, twists, false, pins, screws, contacts, laws, display);
   try {
-    return await getNodesWith(id, bends, springs, looks, twists, true, pins, screws, contacts, laws);
+    return await getNodesWith(id, bends, springs, looks, twists, true, pins, screws, contacts, laws, display);
   } catch (e) {
     // rung U.7: a server before rung U.6 refuses `couplings` by name
     // (422): asked again without it, everything else as before and no
     // coupling drawn or listed, the refusal said
     if (!(e instanceof ApiError && e.status === 422)) throw e;
     console.warn(`couplings refused, nodes asked without them: ${e.message}`);
-    return getNodesWith(id, bends, springs, looks, twists, false, pins, screws, contacts, laws);
+    return getNodesWith(id, bends, springs, looks, twists, false, pins, screws, contacts, laws, display);
   }
 }
 
-async function getNodesWith(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins = false, screws = false, contacts = false, laws = false): Promise<NodesAnswer> {
-  const ask = async (sp: boolean, tw: boolean): Promise<NodesAnswer> =>
-    (await (await get(nodesUrl(id, bends, sp, looks, tw, couplings, pins, screws, contacts, laws))).json()) as NodesAnswer;
+async function getNodesWith(id: string, bends: boolean, springs: boolean, looks: boolean, twists: boolean, couplings: boolean, pins = false, screws = false, contacts = false, laws = false, display: DisplayAsk = { on: false }): Promise<NodesAnswer> {
   const refused = (e: unknown): boolean => e instanceof ApiError && e.status === 422;
+  const fetchNodes = async (sp: boolean, tw: boolean, d: boolean): Promise<NodesAnswer> =>
+    (await (await get(nodesUrl(id, bends, sp, looks, tw, couplings, pins, screws, contacts, laws, d))).json()) as NodesAnswer;
+  const ask = async (sp: boolean, tw: boolean): Promise<NodesAnswer> => {
+    if (display.on) {
+      try {
+        return await fetchNodes(sp, tw, true);
+      } catch (e) {
+        // rung AH.5: a server that refuses `display` (422; one before AH.4
+        // reads only the parameters it knows, and answers without the
+        // fields): asked again without it, and not again by this call,
+        // each part then drawn by the rule, the refusal said
+        if (!refused(e)) throw e;
+        display.on = false;
+        console.warn(`display refused, nodes asked without it: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    return fetchNodes(sp, tw, false);
+  };
   const withSprings = async (tw: boolean): Promise<NodesAnswer> => {
     if (!springs) return ask(false, tw);
     try {

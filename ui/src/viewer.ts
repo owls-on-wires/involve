@@ -31,7 +31,7 @@ import type { BodyInfo, CableInfo, NodeInfo, RunSummary, SpringInfo } from "./ap
 import type { Frame } from "./decode";
 import type { MeshData } from "./decode";
 import { TensionScale, cableLook, type CableLook, type RGB } from "./tension";
-import { LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, PALETTES, bodyColour, bodyMarks, cableColour, cordMarks, jointMarkColours, springColour, type CableColouring, type LineDrawn, type LineMark, type Palette } from "./theme";
+import { LIGHTING, MARK_EMISSIVE, MARK_SLEEVE_OPACITY, PALETTES, bodyColour, bodyMarks, cableColour, cordMarks, couplingColour, jointMarkColours, springColour, type CableColouring, type LineDrawn, type LineMark, type Palette } from "./theme";
 import { EASE_MS, poseAt, type Ease, type Pose } from "./motion";
 import {
   CHORD_FRACTION,
@@ -56,8 +56,8 @@ import { coil, coilSize, endAt, helixRadius, nearestOnSegment, springEnds, type 
 import { springLooks } from "./api";
 import { jointMarkShown, runnerShown, springMarkColour } from "./components";
 import { cordSnapPoints } from "./ruler";
-import { couplingShape, meshPoint, pitchRadii, sideAt, type CouplingInfo, type CouplingSide, type PitchRadius } from "./coupling";
-import { pinAt, pinSize, pointBAt, slotLine, type PinInfo } from "./pin";
+import { couplingShape, crossedAxes, meshPoint, pitchRadii, sideAt, type CouplingInfo, type CouplingSide, type PitchRadius } from "./coupling";
+import { pinAt, pinSizeOf, pointBAt, slotLine, slotLines, type PinInfo } from "./pin";
 import { screwHelix, screwRadius, screwSpoke, screwTurns, type ScrewInfo } from "./screw";
 import { jointMark, jointMarkRadius, jointOf, layMark, markInFrames, type JointInfo, type MarkInFrames } from "./coords";
 import { jointCoil, jointCoilSize, type JointSpringInfo } from "./jointspring";
@@ -247,6 +247,9 @@ export interface DrawnGlyph {
   /** Its generators drawn solid (a drum's anchor; a toothed wrap's
    *  teeth, rung AB.7). */
   solid: number;
+  /** A sheave's or drum's fill colour as drawn (rung AH.5: the scene's
+   *  `color`, else its body's), "#rrggbb"; null for any other glyph. */
+  colour: string | null;
 }
 
 /** A spring under the pointer (rung E.3, pickSpring): its index in the
@@ -438,6 +441,9 @@ export class Viewer {
   private couplingInfo: CouplingInfo[] = [];
   private couplingRadii: { a: PitchRadius | null; b: PitchRadius | null }[] = [];
   private couplingSides: CouplingSide[][] = [];
+  /** Each coupling's hinges' axes crossing at the lay (coupling.ts
+   *  crossedAxes: its teeth not drawn, rung AH.5). */
+  private couplingCrossed: boolean[] = [];
   private couplingAt: (V3[][] | null)[] = [];
   couplingVisible: boolean[] = [];
   private couplingMarked: number | null = null;
@@ -453,7 +459,10 @@ export class Viewer {
   // drawn); the one hovered, the one selected and its mark
   private pinInfo: PinInfo[] = [];
   private pinSlot: ([V3, V3] | null)[] = [];
-  private pinNow: ({ centre: V3; axis: V3; line: [V3, V3] | null } | null)[] = [];
+  /** Each slot's two walls in body_b's frame where the scene gives its
+   *  diameter (rung AH.5, pin.ts slotLines), else null: its line drawn. */
+  private pinWalls: ([V3, V3][] | null)[] = [];
+  private pinNow: ({ centre: V3; axis: V3; line: [V3, V3] | null; walls: [V3, V3][] | null } | null)[] = [];
   pinVisible: boolean[] = [];
   private pinMarked: number | null = null;
   private pinChosen: number | null = null;
@@ -1222,6 +1231,7 @@ export class Viewer {
     this.couplingInfo = [];
     this.couplingRadii = [];
     this.couplingSides = [];
+    this.couplingCrossed = [];
     this.couplingAt = [];
     this.couplingVisible = [];
     this.couplingMarked = null;
@@ -1261,6 +1271,7 @@ export class Viewer {
     this.ctPeaks = null;
     this.pinInfo = [];
     this.pinSlot = [];
+    this.pinWalls = [];
     this.pinNow = [];
     this.pinVisible = [];
     this.pinMarked = null;
@@ -1726,7 +1737,7 @@ export class Viewer {
       this.paintMark(b, i); // the edges in the theme's colour, marked or not
       for (const m of b.glyphMaterials) {
         if (m.userData.outline && (m instanceof THREE.LineBasicMaterial || m instanceof THREE.LineDashedMaterial)) {
-          m.color.set(bodyColour(b.info).colour!).lerp(mix, GLYPH_LINE_LIGHTEN);
+          m.color.set((m.userData.colour as string | undefined) ?? bodyColour(b.info).colour!).lerp(mix, GLYPH_LINE_LIGHTEN);
         }
       }
     }
@@ -1921,14 +1932,18 @@ export class Viewer {
       m.name = `${b.info.name}:via`;
       return m;
     }
-    // a wrap or a drum: a see-through cylinder and its dashed outline
-    const colour = new THREE.Color(bodyColour(b.info).colour!);
+    // a wrap or a drum: a see-through cylinder and its dashed outline, in
+    // the scene's colour for it where it gives one (rung AH.5), its body's
+    // otherwise
+    const base = g.colour ?? bodyColour(b.info).colour!;
+    const colour = new THREE.Color(base);
     const group = new THREE.Group();
     group.name = `${b.info.name}:${g.role}`;
     const fillMat = new THREE.MeshPhongMaterial({
       color: colour, transparent: true, opacity: GLYPH_FILL_OPACITY * b.opacity, depthWrite: false, side: THREE.DoubleSide,
     });
     fillMat.userData.baseOpacity = GLYPH_FILL_OPACITY;
+    fillMat.userData.colour = base;
     const fill = new THREE.Mesh(new THREE.CylinderGeometry(g.radius, g.radius, g.length, GLYPH_SEGMENTS, 1, false), fillMat);
     fill.position.copy(centre);
     fill.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
@@ -1949,6 +1964,7 @@ export class Viewer {
     const dashMat = new THREE.LineDashedMaterial({ color: lineColour, dashSize: dash, gapSize: dash, transparent: true });
     dashMat.userData.baseOpacity = 1;
     dashMat.userData.outline = true; // its colour the theme's mix (setPalette)
+    dashMat.userData.colour = base;
     const outline = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(dashed), dashMat);
     outline.computeLineDistances();
     group.add(outline);
@@ -1957,6 +1973,7 @@ export class Viewer {
       const solidMat = new THREE.LineBasicMaterial({ color: lineColour, transparent: true });
       solidMat.userData.baseOpacity = 1;
       solidMat.userData.outline = true;
+      solidMat.userData.colour = base;
       group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(solid), solidMat));
       b.glyphMaterials.push(solidMat);
     }
@@ -2018,6 +2035,7 @@ export class Viewer {
         out.push({
           body: g.body, role: g.role, cable: g.cable, node: g.node, world: [p.x, p.y, p.z], radius: g.radius, length: g.length,
           span: g.span ?? null, visible: object.visible, solid: generators(g).filter((x) => x.solid).length,
+          colour: g.role === "wrap" || g.role === "drum" ? (g.colour ?? bodyColour(b.info).colour!) : null,
         });
       }
     return out;
@@ -2509,6 +2527,19 @@ export class Viewer {
     const lay = (i: number): ReturnType<Viewer["poseAt"]> => this.poseAt(null, i);
     this.couplingRadii = this.couplingInfo.map((c) => pitchRadii(c, lay, this.size));
     this.couplingSides = this.couplingInfo.map((c, k) => couplingShape(c, this.couplingRadii[k]!, lay, this.size));
+    this.couplingCrossed = this.couplingInfo.map((c) => crossedAxes(c, lay));
+  }
+
+  /** Whether coupling `k`'s axes cross at the lay (its teeth not drawn;
+   *  the tooltip says so, rung AH.5). */
+  couplingCrossedOf(k: number): boolean {
+    return this.couplingCrossed[k] ?? false;
+  }
+
+  /** Coupling `k`'s colour: the scene's where it gives one (rung AH.5),
+   *  the palette's brass otherwise (theme.ts couplingColour). */
+  private couplingBase(k: number): string {
+    return couplingColour(this.palette, this.couplingInfo[k]?.display?.color).colour!;
   }
 
   private dropCouplingLines(): void {
@@ -2566,10 +2597,10 @@ export class Viewer {
     this.dropCouplingLines();
     const pos: number[] = [];
     const col: number[] = [];
-    const base = this.palette.coupling;
     const rgbOf = (c: string): RGB => new THREE.Color(c).toArray([0, 0, 0]) as RGB;
     this.couplingAt.forEach((ls, k) => {
       if (!ls) return;
+      const base = this.couplingBase(k);
       const c = rgbOf(k === this.couplingMarked ? springMarkColour(this.palette, base) : base);
       for (const l of ls)
         for (let i = 0; i + 1 < l.length; i++) {
@@ -2580,8 +2611,8 @@ export class Viewer {
     if (pos.length) this.couplingLines = this.couplingLine(pos, COUPLING_PX, col);
     const k = this.couplingChosen;
     const chosen = k === null ? null : this.couplingAt[k];
-    if (chosen) {
-      const sel = cordMarks(this.palette, base, "hairline").selection;
+    if (chosen && k !== null) {
+      const sel = cordMarks(this.palette, this.couplingBase(k), "hairline").selection;
       const mp: number[] = [];
       for (const l of chosen) for (let i = 0; i + 1 < l.length; i++) mp.push(...l[i]!, ...l[i + 1]!);
       this.couplingMarkLines = this.couplingLine(mp, COUPLING_PX * COUPLING_MARK_WIDTHS, sel);
@@ -2701,7 +2732,7 @@ export class Viewer {
           radii: this.couplingRadii[k] ?? { a: null, b: null },
           lines,
           mesh: this.couplingMeshAt(k),
-          colour: lines ? (k === this.couplingMarked ? springMarkColour(this.palette, this.palette.coupling) : this.palette.coupling) : null,
+          colour: lines ? (k === this.couplingMarked ? springMarkColour(this.palette, this.couplingBase(k)) : this.couplingBase(k)) : null,
         };
       }),
       mark:
@@ -4177,34 +4208,64 @@ export class Viewer {
     this.shapePins();
   }
 
-  /** Each pin's mesh at the scene's size and each slot's line in its
-   *  body_b's frame (pin.ts pinSize, slotLine), then laid at the frame. */
+  /** Each pin's mesh at its size (the scene's `diameter`, rung AH.5, or
+   *  the viewer's share of the scene) and each slot's line, or its walls,
+   *  in its body_b's frame (pin.ts pinSizeOf, slotLine, slotLines), then
+   *  laid at the frame. */
   private shapePins(): void {
     this.dropPinDrawn();
     const lay = (i: number): ReturnType<Viewer["poseAt"]> => this.poseAt(null, i);
     this.pinSlot = this.pinInfo.map((p) => slotLine(p, lay, this.size));
-    const { diameter, length } = pinSize(this.size);
-    const mesh = (r: number, len: number, colour: string, opacity: number, order: number, px: number): THREE.Mesh => {
-      // a cylinder along y, turned onto the pin's axis each frame; drawn
-      // over the bodies (no depth test): a pin lies inside the two links'
-      // meshes at the joint, where a depth-tested pin is never seen, as a
-      // coupling's pitch circle lies inside its gear (rung U.7)
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 24, 1), new THREE.MeshBasicMaterial({ color: colour, depthTest: false, depthWrite: false, transparent: true, opacity }));
-      m.renderOrder = order;
-      m.frustumCulled = false;
-      m.visible = false;
-      m.userData.mark = true;
-      this.sizeOnScreen(m, r, px, false);
-      this.world.add(m);
-      return m;
-    };
-    this.pinMeshes = this.pinInfo.map(() => mesh(diameter / 2, length, this.palette.pin, 1, MARK_ORDER - 1, PIN_MIN_PX));
-    const sel = cordMarks(this.palette, this.palette.pin, "tube").selection;
-    // the mark's least size on screen the pin's times PIN_MARK_RADII, so a
-    // pin held at its least size zoomed out is still marked round it
-    this.pinMarkMesh = mesh((PIN_MARK_RADII * diameter) / 2, PIN_MARK_RADII * length, sel.colour, sel.opacity, MARK_ORDER, PIN_MIN_PX * PIN_MARK_RADII);
-    this.pinMarkMesh.userData.chosenAs = sel.chosen;
+    this.pinWalls = this.pinInfo.map((p) => {
+      const w = slotLines(p, lay, this.size);
+      return w && w.length === 2 ? w : null;
+    });
+    this.pinMeshes = this.pinInfo.map((p) => {
+      const { diameter, length } = pinSizeOf(p, this.size);
+      return this.pinMesh(diameter / 2, length, this.palette.pin, 1, MARK_ORDER - 1, PIN_MIN_PX);
+    });
     this.layPins(this.current);
+  }
+
+  /** A pin's cylinder (radius `r`, length `len`, m) along y, turned onto
+   *  the pin's axis each frame; drawn over the bodies (no depth test): a
+   *  pin lies inside the two links' meshes at the joint, where a
+   *  depth-tested pin is never seen, as a coupling's pitch circle lies
+   *  inside its gear (rung U.7). */
+  private pinMesh(r: number, len: number, colour: string, opacity: number, order: number, px: number): THREE.Mesh {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 24, 1), new THREE.MeshBasicMaterial({ color: colour, depthTest: false, depthWrite: false, transparent: true, opacity }));
+    m.renderOrder = order;
+    m.frustumCulled = false;
+    m.visible = false;
+    m.userData.mark = true;
+    this.sizeOnScreen(m, r, px, false);
+    this.world.add(m);
+    return m;
+  }
+
+  /** The selection's mark made for pin `k`'s size (each pin its own since
+   *  rung AH.5, a scene's `diameter`): PIN_MARK_RADII times the pin, and
+   *  its least size on screen the pin's times PIN_MARK_RADII, so a pin held
+   *  at its least size zoomed out is still marked round it.  Made again
+   *  only when the size changes. */
+  private pinMarkFor(k: number): THREE.Mesh | null {
+    const p = this.pinInfo[k];
+    if (!p) return null;
+    const { diameter, length } = pinSizeOf(p, this.size);
+    const m = this.pinMarkMesh;
+    if (m && m.userData.diameter === diameter) return m;
+    if (m) {
+      this.world.remove(m);
+      this.sized.delete(m);
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
+    const sel = cordMarks(this.palette, this.palette.pin, "tube").selection;
+    const mk = this.pinMesh((PIN_MARK_RADII * diameter) / 2, PIN_MARK_RADII * length, sel.colour, sel.opacity, MARK_ORDER, PIN_MIN_PX * PIN_MARK_RADII);
+    mk.userData.chosenAs = sel.chosen;
+    mk.userData.diameter = diameter;
+    this.pinMarkMesh = mk;
+    return mk;
   }
 
   private dropPinDrawn(): void {
@@ -4255,7 +4316,8 @@ export class Viewer {
       const sl = this.pinSlot[k];
       const pb = p.body_b_index === null ? null : pose(p.body_b_index);
       if (p.kind === "slot" && !pb) return null;
-      return { ...at, line: sl && pb ? [endAt(sl[0], pb), endAt(sl[1], pb)] : null };
+      const walls = this.pinWalls[k];
+      return { ...at, line: sl && pb ? [endAt(sl[0], pb), endAt(sl[1], pb)] : null, walls: walls && pb ? walls.map(([a, b]) => [endAt(a, pb), endAt(b, pb)] as [V3, V3]) : null };
     });
     const base = this.palette.pin;
     const hover = springMarkColour(this.palette, base);
@@ -4269,25 +4331,29 @@ export class Viewer {
       this.placePin(m, at);
     });
     const chosen = this.pinChosen === null ? null : (this.pinNow[this.pinChosen] ?? null);
-    if (this.pinMarkMesh) {
-      if (chosen) this.placePin(this.pinMarkMesh, chosen);
-      else this.pinMarkMesh.visible = false;
-    }
+    if (chosen && this.pinChosen !== null) this.placePin(this.pinMarkFor(this.pinChosen)!, chosen);
+    else if (this.pinMarkMesh) this.pinMarkMesh.visible = false;
     // the slots' lines, one screen-space line (the couplings' material)
     this.dropPinLines();
     const pos: number[] = [];
     const col: number[] = [];
     const rgbOf = (c: string): RGB => new THREE.Color(c).toArray([0, 0, 0]) as RGB;
+    // a slot's walls where the scene gives its diameter (rung AH.5), its
+    // line otherwise
+    const drawnLines = (at: { line: [V3, V3] | null; walls: [V3, V3][] | null }): [V3, V3][] => at.walls ?? (at.line ? [at.line] : []);
     this.pinNow.forEach((at, k) => {
-      if (!at?.line) return;
+      if (!at) return;
       const c = rgbOf(k === this.pinMarked ? hover : base);
-      pos.push(...at.line[0], ...at.line[1]);
-      col.push(...c, ...c);
+      for (const l of drawnLines(at)) {
+        pos.push(...l[0], ...l[1]);
+        col.push(...c, ...c);
+      }
     });
     if (pos.length) this.pinLines = this.couplingLine(pos, COUPLING_PX, col);
-    if (chosen?.line) {
+    const chosenLines = chosen ? drawnLines(chosen) : [];
+    if (chosenLines.length) {
       const sel = cordMarks(this.palette, base, "hairline").selection;
-      this.pinMarkLines = this.couplingLine([...chosen.line[0], ...chosen.line[1]], COUPLING_PX * COUPLING_MARK_WIDTHS, sel);
+      this.pinMarkLines = this.couplingLine(chosenLines.flatMap((l) => [...l[0], ...l[1]]), COUPLING_PX * COUPLING_MARK_WIDTHS, sel);
       this.pinMarkLines.userData.chosenAs = sel.chosen;
     }
     this.applyCordClip();
@@ -4327,7 +4393,8 @@ export class Viewer {
   /** A pin's drawn radius and half-length now (m): its mesh's scale, the
    *  markers' least size on screen (PIN_MIN_PX) applied. */
   private pinDrawnSize(k: number): { radius: number; half: number } {
-    const { diameter, length } = pinSize(this.size);
+    const p = this.pinInfo[k];
+    const { diameter, length } = p ? pinSizeOf(p, this.size) : { diameter: 0, length: 0 };
     const s = this.pinMeshes[k]?.scale.x ?? 1;
     return { radius: (diameter / 2) * s, half: (length / 2) * s };
   }
@@ -4370,9 +4437,11 @@ export class Viewer {
         const rpx = (radius * (this.root.scale.x || 1)) / this.pixelAtDepth(Math.max(depth, 0));
         if (d <= rpx + HOVER_PIXELS) cands.push({ k, offPx: d, radiusPx: rpx, depth });
       }
-      if (at.line) {
-        const L0 = screen(at.line[0]);
-        const L1 = screen(at.line[1]);
+      // picked where it is drawn: its walls where the scene gives its
+      // diameter (rung AH.5), its line otherwise
+      for (const l of at.walls ?? (at.line ? [at.line] : [])) {
+        const L0 = screen(l[0]);
+        const L1 = screen(l[1]);
         if (L0 && L1) {
           const { d } = nearestOnSegment(L0, L1, P);
           if (d <= COUPLING_PX / 2 + HOVER_PIXELS) cands.push({ k, offPx: d, radiusPx: COUPLING_PX / 2, depth });
@@ -4392,7 +4461,7 @@ export class Viewer {
    *  `point_b` placed by body_b's pose (a pin's), its colour; and the
    *  selected one's mark (its colour, opacity and radius). */
   pinsDrawn(): {
-    pins: { name: string; kind: string; centre: V3 | null; axis: V3 | null; radius: number; length: number; line: [V3, V3] | null; pointB: V3 | null; colour: string | null }[];
+    pins: { name: string; kind: string; centre: V3 | null; axis: V3 | null; radius: number; length: number; line: [V3, V3] | null; walls: [V3, V3][] | null; pointB: V3 | null; colour: string | null }[];
     mark: { index: number; colour: string; opacity: number; radius: number; chosen: string; centre: V3 } | null;
   } {
     const pose = (i: number): ReturnType<Viewer["poseAt"]> => this.poseAt(this.current, i);
@@ -4410,13 +4479,14 @@ export class Viewer {
           radius: sz.radius,
           length: 2 * sz.half,
           line: at?.line ?? null,
+          walls: at?.walls ?? null,
           pointB: pointBAt(p, pose),
           colour: at ? "#" + (this.pinMeshes[k]!.material as THREE.MeshBasicMaterial).color.getHexString() : null,
         };
       }),
       mark:
         mk && mk.visible && chosen && this.pinChosen !== null
-          ? { index: this.pinChosen, colour: "#" + (mk.material as THREE.MeshBasicMaterial).color.getHexString(), opacity: (mk.material as THREE.MeshBasicMaterial).opacity, radius: ((PIN_MARK_RADII * pinSize(this.size).diameter) / 2) * mk.scale.x, chosen: mk.userData.chosenAs as string, centre: chosen.centre }
+          ? { index: this.pinChosen, colour: "#" + (mk.material as THREE.MeshBasicMaterial).color.getHexString(), opacity: (mk.material as THREE.MeshBasicMaterial).opacity, radius: ((PIN_MARK_RADII * pinSizeOf(this.pinInfo[this.pinChosen]!, this.size).diameter) / 2) * mk.scale.x, chosen: mk.userData.chosenAs as string, centre: chosen.centre }
           : null,
     };
   }
@@ -4431,7 +4501,7 @@ export class Viewer {
     const r = this.renderer.domElement.getBoundingClientRect();
     const v = new THREE.Vector3();
     const { half } = this.pinDrawnSize(k);
-    const pts: V3[] = [at.centre, [at.centre[0] - at.axis[0] * half, at.centre[1] - at.axis[1] * half, at.centre[2] - at.axis[2] * half], [at.centre[0] + at.axis[0] * half, at.centre[1] + at.axis[1] * half, at.centre[2] + at.axis[2] * half], ...(at.line ?? [])];
+    const pts: V3[] = [at.centre, [at.centre[0] - at.axis[0] * half, at.centre[1] - at.axis[1] * half, at.centre[2] - at.axis[2] * half], [at.centre[0] + at.axis[0] * half, at.centre[1] + at.axis[1] * half, at.centre[2] + at.axis[2] * half], ...(at.walls ? at.walls.flat() : (at.line ?? []))];
     return pts.map((p) => {
       v.set(p[0], p[1], p[2]).applyMatrix4(this.world.matrixWorld).project(this.drawCamera);
       return v.z >= -1 && v.z <= 1 ? { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } : null;

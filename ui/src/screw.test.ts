@@ -25,7 +25,9 @@ const quat = (axis: V3, a: number): [number, number, number, number] => [axis[0]
 describe("the answer's screws (screwsOf)", () => {
   it("reads each screw's body, axis, point, pitch, hand and thread radius as given", () => {
     const [s] = screwsOf(answer);
-    expect(s).toEqual({ name: "Nut", index: 2, axis: [0, 0, 1], point: [0, 0, 0], pitch: 0.002, hand: "right", radius: 0.004 });
+    // rung AH.5: its display field read beside (none given: null, drawn
+    // by the rule)
+    expect(s).toEqual({ name: "Nut", index: 2, axis: [0, 0, 1], point: [0, 0, 0], pitch: 0.002, hand: "right", radius: 0.004, display: { diameter: null } });
   });
   it("keeps a null radius as null, and drops a malformed entry, never draws one half", () => {
     expect(screwsOf({ screws: [{ ...answer.screws[0], radius: null }] })[0]!.radius).toBeNull();
@@ -143,5 +145,47 @@ describe("the guide's words for the screw's and the joint spring's sizes", () =>
     const pct = (f: number): string => `${Number((f * 100).toPrecision(3))} %`;
     expect(text).toContain(`The helix is drawn ${pct(SCREW_LENGTH_SCENE_FRACTION)} of the scene's size long, never fewer than ${SCREW_MIN_TURNS} turns nor more than ${SCREW_MAX_TURNS}, at the screw's own pitch`);
     expect(text).toContain(`its turns ${JOINT_COIL_PITCH_WIRES} wires apart along the axis`);
+  });
+});
+
+// ---- rung AH.5: the thread's diameter ------------------------------------------------
+
+import { SCREWS, defaults, part, recorded } from "./turningcases";
+import { threadWords } from "./screw";
+
+describe("a screw's thread drawn at its diameter (rung AH.5)", () => {
+  it("draws a screw without it as before, point for point (the record, a8a50c37's)", () => {
+    expect(part(defaults(), "screw@")).toEqual(part(recorded(), "screw@"));
+    expect(part(defaults(true), "screw@")).toEqual(part(recorded(), "screw@"));
+  });
+
+  // the ladder's lead screw (screw_lift), its thread given a diameter past
+  // twice its mean radius (the design check's WARN is at or under it)
+  const D = 2.5 * thread.radius;
+  const s = screwsOf({ screws: [{ ...answer.screws[0], diameter: D }] })[0]!;
+
+  it("reads the field and draws the helix at its crest, half the diameter from the axis, the spoke reaching it", () => {
+    expect(s.display).toEqual({ diameter: D });
+    expect(screwRadius(s, 0.3)).toEqual({ radius: D / 2, from: "diameter" });
+    const turns = screwTurns(s.pitch, 0.3);
+    const h = screwHelix(s, screwRadius(s, 0.3).radius, turns);
+    for (let k = 0; k < h.length; k += 3) expect(Math.hypot(h[k]!, h[k + 1]!)).toBeCloseTo(D / 2, 7); // float32, axis z
+    const [a, b] = screwSpoke(s, screwRadius(s, 0.3).radius);
+    expect(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])).toBeCloseTo(D / 2, 15);
+    // the pitch and the length are the rule's either way
+    expect(turns).toBe(screwTurns(SCREWS[0]!.pitch, 0.3));
+  });
+
+  it("names it under the pointer, in its body's row and read-out; nothing new without it", () => {
+    const words = `thread diameter ${mm(D)}, the scene's (drawn at it)`;
+    expect(threadWords(s, mm)).toBe(words);
+    expect(screwTip(s, null, null, { length: mm, torque: nm }).lines).toContain(words);
+    expect(screwWords(s, mm)).toContain(`thread radius ${mm(thread.radius)}, ${words}; drawn as its thread`);
+    expect(screwReadoutLines(s, { scene: true, turn: null, torque: null }, { length: mm, torque: nm })).toContain(words);
+    const bare = screwsOf(answer)[0]!;
+    expect(threadWords(bare, mm)).toBeNull();
+    expect(screwTip(bare, null, null, { length: mm, torque: nm })).toEqual(screwTip({ ...bare, display: undefined }, null, null, { length: mm, torque: nm }));
+    expect(screwWords(bare, mm)).toBe(screwWords({ ...bare, display: undefined }, mm));
+    expect(screwWords(bare, mm)).toContain("drawn as its pitch line");
   });
 });

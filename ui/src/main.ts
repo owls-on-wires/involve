@@ -50,7 +50,7 @@ import { PALETTES, colourWords, forceLawColour, type CableColouring, type Colour
 import { decodeMesh, type Frame } from "./decode";
 import { FrameStore } from "./frames";
 import { SPEEDS, TimeAxis, defaultSpeed, endAction, eventTolerance } from "./playback";
-import { planGlyphs } from "./glyphs";
+import { glyphWords, planGlyphs, type Glyph } from "./glyphs";
 import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT, NO_LOAD_TEXT, SCENE_COLOURS_TEXT, SLACK_FRACTION, STORED_TEXT, formatNewtons, hasLoad } from "./tension";
 import { canCarry, clampOffset, defaultReference, describe, offsetValueText, refKey, referenceOptions, type Reference, type SectionMode, type SectionSettings } from "./section";
 import { FileTree } from "./filetree";
@@ -152,6 +152,9 @@ interface State {
   // its joint's axis, the spring's peer: rows in Springs after the point
   // springs', the one whose row or coil the pointer is on
   screws: ScrewInfo[];
+  /** The glyphs drawn for the bodies with no mesh (glyphs.ts planGlyphs):
+   *  their sheaves' and drums' display fields named (rung AH.5). */
+  glyphs: Glyph[];
   jointSprings: JointSpringInfo[];
   jsRowHover: number | null;
   jsViewHover: number | null;
@@ -196,7 +199,7 @@ const S: State = {
   springRowHover: null, springViewHover: null, twists: [], runners: [],
   couplings: [], couplingRowHover: null, couplingViewHover: null,
   pins: [], pinRowHover: null, pinViewHover: null,
-  screws: [], jointSprings: [], jsRowHover: null, jsViewHover: null,
+  screws: [], glyphs: [], jointSprings: [], jsRowHover: null, jsViewHover: null,
   contacts: [], contactRowHover: null, contactViewHover: null,
   laws: [], lawRowHover: null, lawViewHover: null,
   forces: [], forceRowHover: null, forceViewHover: null,
@@ -1988,7 +1991,11 @@ function currentReadout(frame = S.frame): Readout | null {
   // stop's (law.ts bodyLaws, the run's series)
   const laws = bodyLaws(b.name, S.laws, (k) => lawPlotIndex(k)?.index ?? -1, (k) => lawKinds(S.laws[k]!), st?.frames[frame]?.laws);
   const r0 = readout(b, coord, speed, forces, why, run.kind !== "trajectory", { ...readoutScales(i, b.name), speedFloor }, contacts, laws);
-  const r = joint ? withCoordLines(r0, joint, coordReadingsAt(b.name, joint, frame), run.kind !== "trajectory") : r0;
+  const r1 = joint ? withCoordLines(r0, joint, coordReadingsAt(b.name, joint, frame), run.kind !== "trajectory") : r0;
+  // rung AH.5: its sheaves' and drums' display fields, where the scene
+  // gives them (glyphs.ts glyphWords)
+  const gw = glyphWords(S.glyphs, i, run.cables.map((c) => c.name), (m) => fmtLength(m));
+  const r = gw.length ? { ...r1, lines: [...r1.lines, ...gw] } : r1;
   // rung X.7: a screw read out as a slide, its turn and friction torque
   // beside (screw.ts screwReadoutLines, the run's series)
   const screw = S.screws.find((sc) => sc.index === i);
@@ -2082,7 +2089,8 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     const pi = couplingPlotIndex(sel.index);
     const fc = pi !== null ? f?.couplings : undefined;
     const at = (v: ArrayLike<number> | undefined): number | null => (v && pi !== null ? (v[pi.index] ?? null) : null);
-    return couplingReadout(c, { scene, force: at(fc?.force), d: at(fc?.d), loss: at(fc?.loss) }, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(c, (m) => fmtLength(m)) });
+    // rung AH.5: with the radii drawn and its display fields named
+    return couplingReadout(c, { scene, force: at(fc?.force), d: at(fc?.d), loss: at(fc?.loss) }, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(c, (m) => fmtLength(m)) }, viewer.couplingRadiiOf(sel.index), viewer.couplingCrossedOf(sel.index));
   }
   if (sel.kind === "pin") {
     // rung W.7: its reaction's size and components, from the run's pin
@@ -2090,7 +2098,7 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     const p = S.pins[sel.index];
     if (!p) return null;
     const r = pinReadingAt(sel.index, f);
-    return pinReadout(p, { scene, components: r.components, normals: r.normals }, fmtForce);
+    return pinReadout(p, { scene, components: r.components, normals: r.normals }, fmtForce, (m) => fmtLength(m));
   }
   if (sel.kind === "joint_spring") {
     // rung X.7: its moment and its joint's coordinate, from the run's
@@ -2574,7 +2582,11 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   // it and getNodes asking again without)
   // (rung Z.7: and the laws, `laws`, a server before Z.6 refusing it and
   // getNodes asking again without)
-  const nd = await getNodes(run.id, true, true, true, true, true, true, true, true, true).catch((e: unknown): NodesAnswer => {
+  // (rung AH.5: and each part's display fields, `display`, the sheave's
+  // width, the drum's length, the gears', the pins' and the thread's
+  // sizes and colours, a server before AH.4 refusing it and getNodes
+  // asking again without: each part then drawn by the rule)
+  const nd = await getNodes(run.id, true, true, true, true, true, true, true, true, true, true).catch((e: unknown): NodesAnswer => {
     console.warn(`nodes: ${errText(e)}`); // drawn without them: markers, cords through their points
     return { cables: [], exact: false };
   });
@@ -2720,7 +2732,10 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   viewer.setStops(S.stops, jsStore ? () => jsStore.stopPeaks : null);
   viewer.setStopSeries(stopSeriesNames());
   fillSectionRefs();
-  viewer.setGlyphs(glyphPlan(run, nd), run.cables.map((c) => c.diameter ?? 0));
+  const plan = glyphPlan(run, nd);
+  // rung AH.5: kept for the words its sheaves and drums are named by
+  S.glyphs = plan.glyphs;
+  viewer.setGlyphs(plan, run.cables.map((c) => c.diameter ?? 0));
   syncSection();
   S.simTime = S.axis ? S.axis.time(S.frame) : 0;
   fillBodyList(run);
@@ -3932,7 +3947,7 @@ function updateTooltip(): void {
     // reaction's size and components at the frame shown (pin.ts pinTip),
     // the run's series; its colour's words
     const r = pinReadingAt(loopPin.pin, viewer.current);
-    const t = pinTip(lp, r.components, r.normals, fmtForce);
+    const t = pinTip(lp, r.components, r.normals, fmtForce, (m) => fmtLength(m));
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("pins", loopPin.pin))].map(esc).join("<br>")}`;
     tip.hidden = false;
     const pos = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
@@ -3948,7 +3963,7 @@ function updateTooltip(): void {
     const pi = couplingPlotIndex(coupling.coupling);
     const fc = pi !== null ? viewer.current?.couplings : undefined;
     const at = fc && pi !== null ? { force: fc.force[pi.index] ?? null, d: fc.d[pi.index] ?? null } : null;
-    const t = couplingTip(cp, at, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(cp, (m) => fmtLength(m)) }, viewer.couplingRadiiOf(coupling.coupling));
+    const t = couplingTip(cp, at, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(cp, (m) => fmtLength(m)) }, viewer.couplingRadiiOf(coupling.coupling), viewer.couplingCrossedOf(coupling.coupling));
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("couplings", coupling.coupling))].map(esc).join("<br>")}`;
     tip.hidden = false;
     const pos = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
@@ -4007,7 +4022,10 @@ function updateTooltip(): void {
     // rate and its drive at the frame shown (coords.ts coordLines)
     const joint = jointOf(b);
     const cl = joint ? coordLines(joint, coordReadingsAt(b.name, joint, S.frame), S.run.kind !== "trajectory") : [];
-    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${esc(t.detail)}${cl.map((l) => `<br>${esc(l)}`).join("")}${re ? `<br>${esc(re)}` : ""}<br>${esc(colourWords(bodyUse(body)))}`;
+    // rung AH.5: its sheaves' and drums' display fields, where the scene
+    // gives them (glyphs.ts glyphWords)
+    const gw = glyphWords(S.glyphs, body, S.run.cables.map((c) => c.name), (m) => fmtLength(m));
+    tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${esc(t.detail)}${cl.map((l) => `<br>${esc(l)}`).join("")}${gw.map((l) => `<br>${esc(l)}`).join("")}${re ? `<br>${esc(re)}` : ""}<br>${esc(colourWords(bodyUse(body)))}`;
     tip.hidden = false;
     const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
     tip.style.left = `${at.left}px`;

@@ -437,10 +437,11 @@ export function cableColour(color: string | null | undefined, by: CableColouring
   return c ? { colour: c, source: "scene" } : { colour: p.route, source: "route" };
 }
 
-/** A coupling's colour (rung U.7): the palette's brass; the scene gives a
- *  coupling none. */
-export function couplingColour(p: Palette): ColourUse {
-  return { colour: p.coupling, source: "viewer" };
+/** A coupling's colour (rung U.7): the palette's brass; since rung AH.5
+ *  (1.23.0) the scene's `color` where it gives one (its display field). */
+export function couplingColour(p: Palette, color: string | null | undefined = null): ColourUse {
+  const c = sceneHex(color);
+  return c ? { colour: c, source: "scene" } : { colour: p.coupling, source: "viewer" };
 }
 
 /** A pin's or slot's colour (rung W.7): the palette's; the scene gives a

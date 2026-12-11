@@ -41,12 +41,35 @@
 // lead over its wheel, not a quotient of radii): the tooltip says the
 // radii came from the centre distance.
 //
+// The gears (rung AH.5, 1.23.0: item 3 of goal-v1.23.0, the turning
+// parts).  The scene may say how a coupling is drawn (its display fields,
+// `CouplingInfo.display`): each side's pitch radius beside a typed ratio
+// (the owner's ruling Q2 (a): the ratio rules the solver, the radii are
+// drawn; rule 1 above takes them, and rule 3 the other side's from the
+// ratio when one is given), each side's `teeth`, the gears' `face_width`
+// and a `color`.  Where it gives them a hinge's side is drawn as a gear:
+// - teeth: a tooth outline round the pitch circle, `z` teeth of module
+//   m = 2 r / z, addendum m and dedendum 1.25 m (ISO 53's basic rack),
+//   each a trapezoid (a drawing that reads as a gear and counts right,
+//   not an involute), a's tooth centred on the spoke toward b and b's gap
+//   there, so the pair looks meshed at the lay; not drawn on crossed axes
+//   (a worm's `teeth` are its starts), where the words still name them;
+// - face width: the pitch circle, the spoke and the teeth on both faces,
+//   `face_width` apart along the axis, joined by GEAR_GENERATORS lines
+//   along it at the outline's outer radius (a glyph's cylinder, as
+//   glyphs.ts draws a sheave); a rack's line and ticks on both faces,
+//   across its slide;
+// - colour: its lines in it (viewer.ts), the palette's brass otherwise.
+// Every field left out is drawn by the rule above, so a scene without them
+// is drawn point for point as before (turningcases.ts, the record).
+//
 // Everything here is plain numbers (no three.js), so it is unit tested
 // (coupling.test.ts); viewer.ts draws the lines (a screen-space line, the
 // hairline's material: a pitch circle has no wire to draw at a true size)
 // and picks them, main.ts writes the tooltip and the row from the words
 // here.
 
+import { decodeDisplay, type CouplingDisplay } from "./api";
 import type { ElementReadout, ElementValue } from "./readout";
 import type { BodyPose } from "./rope";
 import { endAt, type V3 } from "./spring";
@@ -83,6 +106,12 @@ export interface CouplingInfo {
   pitch_radius_b: number | null;
   pitch_a: CouplingPitch | null;
   pitch_b: CouplingPitch | null;
+  /** How the scene says to draw it (rung AH.5, 1.23.0: `/api/nodes?
+   *  couplings=1&display=1`, api.ts decodeDisplay): its face width, each
+   *  side's teeth and pitch radius, its colour, each null where the scene
+   *  gives none.  Absent (an answer asked without `display`, a server
+   *  before AH.4) is every field null: drawn by the rule. */
+  display?: CouplingDisplay;
 }
 
 /** The answer's `couplings` as the app reads it: each entry kept only
@@ -120,6 +149,7 @@ export function couplingsOf(j: unknown): CouplingInfo[] {
       pitch_radius_b: num(o.pitch_radius_b),
       pitch_a: pitch(o.pitch_a),
       pitch_b: pitch(o.pitch_b),
+      display: decodeDisplay("coupling", o),
     });
   }
   return out;
@@ -201,9 +231,13 @@ export function pitchRadii(c: CouplingInfo, lay: (i: number) => BodyPose | null,
   const hingeB = c.joint_b === "hinge" && c.pitch_b !== null;
   const rho = c.ratio !== null && c.ratio !== 0 ? Math.abs(c.ratio) : null;
   const fallback = DEFAULT_PITCH_SCENE_FRACTION * (sceneSize > 0 && Number.isFinite(sceneSize) ? sceneSize : 1);
-  const given = (r: number | null): number | null => (r !== null && r > 0 ? r : null);
-  let a: PitchRadius | null = hingeA && given(c.pitch_radius_a) !== null ? { radius: c.pitch_radius_a!, from: "scene" } : null;
-  let b: PitchRadius | null = hingeB && given(c.pitch_radius_b) !== null ? { radius: c.pitch_radius_b!, from: "scene" } : null;
+  const given = (r: number | null | undefined): number | null => (r !== null && r !== undefined && r > 0 ? r : null);
+  // 1: the scene's, the radii its ratio is derived from or (rung AH.5,
+  // ruling Q2 (a)) those it draws beside a typed ratio
+  const ra = given(c.pitch_radius_a) ?? given(c.display?.radius_a);
+  const rb = given(c.pitch_radius_b) ?? given(c.display?.radius_b);
+  let a: PitchRadius | null = hingeA && ra !== null ? { radius: ra, from: "scene" } : null;
+  let b: PitchRadius | null = hingeB && rb !== null ? { radius: rb, from: "scene" } : null;
   // 2: a rack's pinion by its typed ratio (m of rack a radian; its
   // inverse, rad a metre, written slide first)
   if (hingeA && !a && c.joint_b === "slide" && rho !== null) a = { radius: rho, from: "ratio" };
@@ -245,22 +279,83 @@ function acrossToward(v: V3, axis: V3): V3 | null {
   return unit(sub(v, mul(axis, dot(v, axis))));
 }
 
+/** A gear's addendum and dedendum in modules (rung AH.5; ISO 53's basic
+ *  rack): its tip circle r + m, its root circle r - 1.25 m, m = 2 r / z. */
+export const ADDENDUM_MODULES = 1;
+export const DEDENDUM_MODULES = 1.25;
+/** A drawn tooth's half-width at its root and at its tip, as shares of
+ *  its angular pitch 2 pi / z: a trapezoid about 0.44 of the pitch thick
+ *  at the pitch circle (a real tooth is half; the gap is drawn wider so
+ *  the outline reads at a glance). */
+export const TOOTH_ROOT_SHARE = 0.32;
+export const TOOTH_TIP_SHARE = 0.14;
+/** The least root circle, a share of the pitch radius: a gear of very few
+ *  teeth (TEETH allows one) has a dedendum past its centre. */
+export const ROOT_LEAST = 0.1;
+/** Lines along a gear's axis joining its two faces (with `face_width`),
+ *  evenly round it from its spoke, as glyphs.ts' GLYPH_GENERATORS round a
+ *  sheave. */
+export const GEAR_GENERATORS = 8;
+/** Two hinges' axes at the lay are parallel when the sine of the angle
+ *  between them is under this: a spur pair; otherwise crossed (a worm, a
+ *  bevel), where the teeth are not drawn.  The scene's axes are typed
+ *  (`[1, 0, 0]`), so a parallel pair is parallel to the float. */
+export const GEAR_PARALLEL = 1e-6;
+
+/** A gear's drawn circles (m) for a pitch radius `r` and `z` teeth: its
+ *  module, tip and root (module constants). */
+export function gearCircles(r: number, z: number): { module: number; tip: number; root: number } {
+  const module = (2 * r) / z;
+  return { module, tip: r + ADDENDUM_MODULES * module, root: Math.max(r - DEDENDUM_MODULES * module, ROOT_LEAST * r) };
+}
+
+/** A gear's tooth outline, closed, in the plane through `centre` spanned
+ *  by unit e1 and e2: `z` trapezoidal teeth on its pitch radius `r`, the
+ *  first centred at angle `phase` from e1 (module constants). */
+export function toothOutline(centre: V3, e1: V3, e2: V3, r: number, z: number, phase: number): V3[] {
+  const { tip, root } = gearCircles(r, z);
+  const step = (2 * Math.PI) / z;
+  const at = (rad: number, th: number): V3 => add(centre, add(mul(e1, rad * Math.cos(th)), mul(e2, rad * Math.sin(th))));
+  const out: V3[] = [];
+  for (let t = 0; t < z; t++) {
+    const c = phase + t * step;
+    out.push(at(root, c - TOOTH_ROOT_SHARE * step), at(tip, c - TOOTH_TIP_SHARE * step), at(tip, c + TOOTH_TIP_SHARE * step), at(root, c + TOOTH_ROOT_SHARE * step));
+  }
+  out.push(out[0]!);
+  return out;
+}
+
+/** Whether a coupling's two hinges' axes cross at the lay (a worm, a
+ *  bevel: GEAR_PARALLEL), false for anything else. */
+export function crossedAxes(c: CouplingInfo, lay: (i: number) => BodyPose | null): boolean {
+  if (c.joint_a !== "hinge" || c.joint_b !== "hinge" || !c.pitch_a || !c.pitch_b || c.body_a_index === null || c.body_b_index === null) return false;
+  const ua = unit(dirAt(c.pitch_a.axis, lay(c.body_a_index)));
+  const ub = unit(dirAt(c.pitch_b.axis, lay(c.body_b_index)));
+  return !!ua && !!ub && len(cross(ua, ub)) > GEAR_PARALLEL;
+}
+
 /** A coupling's two sides in their bodies' frames, laid once (the scene's
  *  geometry and the radii): each hinge a pitch circle of its radius about
  *  its point across its axis, with a spoke from the centre toward the
  *  other side at the lay; each slide a line along its axis through its
  *  point, RACK_TURNS turns of its pinion long (of the viewer's radius for
  *  a slide coupled to a slide), ticked across toward the other side.
- *  None for a side whose body or pitch the answer does not give. */
+ *  With the scene's display fields (rung AH.5, the module's header): a
+ *  hinge's teeth round its circle, and the face width's two faces joined
+ *  along the axis (a rack's line and ticks on both faces).  None for a
+ *  side whose body or pitch the answer does not give. */
 export function couplingShape(c: CouplingInfo, radii: { a: PitchRadius | null; b: PitchRadius | null }, lay: (i: number) => BodyPose | null, sceneSize: number): CouplingSide[] {
   const fallback = DEFAULT_PITCH_SCENE_FRACTION * (sceneSize > 0 && Number.isFinite(sceneSize) ? sceneSize : 1);
   const sides = [
-    { body: c.body_a_index, joint: c.joint_a, pitch: c.pitch_a, r: radii.a },
-    { body: c.body_b_index, joint: c.joint_b, pitch: c.pitch_b, r: radii.b },
+    { body: c.body_a_index, joint: c.joint_a, pitch: c.pitch_a, r: radii.a, teeth: c.display?.teeth_a ?? null },
+    { body: c.body_b_index, joint: c.joint_b, pitch: c.pitch_b, r: radii.b, teeth: c.display?.teeth_b ?? null },
   ];
   const world = sides.map((s) => (s.body === null || !s.pitch ? null : endAt(s.pitch.point, lay(s.body))));
   // the hinge's radius beside a slide sizes the slide's line
   const pinion = sides.find((s) => s.joint === "hinge" && s.r)?.r?.radius ?? fallback;
+  const width = c.display?.face_width ?? null;
+  const faces = width !== null && width > 0 ? [-width / 2, width / 2] : null;
+  const crossed = crossedAxes(c, lay);
   const out: CouplingSide[] = [];
   sides.forEach((s, k) => {
     if (s.body === null || !s.pitch || s.joint === null) return;
@@ -274,22 +369,53 @@ export function couplingShape(c: CouplingInfo, radii: { a: PitchRadius | null; b
     const p = s.pitch.point;
     if (s.joint === "hinge" && s.r) {
       const e2 = cross(axis, e1);
-      const ring: V3[] = [];
-      for (let i = 0; i <= CIRCLE_POINTS; i++) {
-        const t = (2 * Math.PI * i) / CIRCLE_POINTS;
-        ring.push(add(p, add(mul(e1, s.r.radius * Math.cos(t)), mul(e2, s.r.radius * Math.sin(t)))));
+      const r = s.r.radius;
+      const plane = (q: V3): V3[][] => {
+        const ring: V3[] = [];
+        for (let i = 0; i <= CIRCLE_POINTS; i++) {
+          const t = (2 * Math.PI * i) / CIRCLE_POINTS;
+          ring.push(add(q, add(mul(e1, r * Math.cos(t)), mul(e2, r * Math.sin(t)))));
+        }
+        return [ring, [q, add(q, mul(e1, r))]];
+      };
+      if (!faces && s.teeth === null) {
+        out.push({ body: s.body, kind: "circle", lines: plane(p) });
+        return;
       }
-      out.push({ body: s.body, kind: "circle", lines: [ring, [p, add(p, mul(e1, s.r.radius))]] });
+      // a gear (rung AH.5): a's tooth on its spoke toward b, b's gap on
+      // its spoke toward a
+      const z = !crossed && s.teeth !== null ? s.teeth : null;
+      const centres = faces ? faces.map((h) => add(p, mul(axis, h))) : [p];
+      const lines: V3[][] = [];
+      for (const q of centres) {
+        lines.push(...plane(q));
+        if (z !== null) lines.push(toothOutline(q, e1, e2, r, z, k === 0 ? 0 : Math.PI / z));
+      }
+      if (faces) {
+        const outer = z !== null ? gearCircles(r, z).tip : r;
+        for (let i = 0; i < GEAR_GENERATORS; i++) {
+          const t = (2 * Math.PI * i) / GEAR_GENERATORS;
+          const off = add(mul(e1, outer * Math.cos(t)), mul(e2, outer * Math.sin(t)));
+          lines.push([add(centres[0]!, off), add(centres[1]!, off)]);
+        }
+      }
+      out.push({ body: s.body, kind: "circle", lines });
       return;
     }
     const half = (RACK_TURNS * 2 * Math.PI * pinion) / 2;
-    const lines: V3[][] = [[add(p, mul(axis, -half)), add(p, mul(axis, half))]];
-    const tick = TICK_FRACTION * pinion;
-    for (let i = 0; i < RACK_TICKS; i++) {
-      const at = add(p, mul(axis, -half + (2 * half * (i + 0.5)) / RACK_TICKS));
-      lines.push([at, add(at, mul(e1, -tick))]);
-    }
-    out.push({ body: s.body, kind: "line", lines });
+    const rack = (q: V3): V3[][] => {
+      const lines: V3[][] = [[add(q, mul(axis, -half)), add(q, mul(axis, half))]];
+      const tick = TICK_FRACTION * pinion;
+      for (let i = 0; i < RACK_TICKS; i++) {
+        const at = add(q, mul(axis, -half + (2 * half * (i + 0.5)) / RACK_TICKS));
+        lines.push([at, add(at, mul(e1, -tick))]);
+      }
+      return lines;
+    };
+    // a rack's face width lies across its slide, along its pinion's axis
+    // (rung AH.5)
+    const e2 = cross(axis, e1);
+    out.push({ body: s.body, kind: "line", lines: faces ? faces.flatMap((h) => rack(add(p, mul(e2, h)))) : rack(p) });
   });
   return out;
 }
@@ -382,6 +508,24 @@ export function radiiWords(radii: { a: PitchRadius | null; b: PitchRadius | null
   return `${what} ${sizes}, from the ratio`;
 }
 
+/** How the scene says the coupling is drawn, in words (rung AH.5): its
+ *  face width, each side's teeth (with "not drawn on crossed axes" where
+ *  they are not), its colour; null where the scene gives none of them, so
+ *  a coupling without display fields reads as it did.  Its pitch radii are
+ *  `radiiWords`'. */
+export function drawnWords(c: CouplingInfo, fmtLength: (m: number) => string, crossed = false): string | null {
+  const d = c.display;
+  if (!d) return null;
+  const parts: string[] = [];
+  if (d.teeth_a !== null || d.teeth_b !== null) {
+    const t = (n: number | null, body: string): string => `${n === null ? "not given" : n} on ${body}`;
+    parts.push(`teeth ${t(d.teeth_a, c.body_a)} and ${t(d.teeth_b, c.body_b)}${crossed ? " (not drawn: its axes cross)" : ""}`);
+  }
+  if (d.face_width !== null) parts.push(`face width ${fmtLength(d.face_width)}`);
+  if (d.color !== null) parts.push(`colour ${d.color}`);
+  return parts.length ? `drawn as gears, the scene's: ${parts.join(", ")}` : null;
+}
+
 /** The tooltip of a coupling under the pointer: its bodies, its ratio and
  *  efficiency, what it carries at the frame shown and its band state;
  *  without the run's numbers (a scene alone, or not loaded), its ratio,
@@ -391,6 +535,7 @@ export function couplingTip(
   at: { force: number | null; d: number | null } | null,
   fmt: { length: (m: number) => string; force: (n: number) => string; torque: (n: number) => string; d: (v: number) => string },
   radii: { a: PitchRadius | null; b: PitchRadius | null } | null = null,
+  crossed = false,
 ): { name: string; lines: string[] } {
   const lines = [`coupling, ${c.body_a} to ${c.body_b}, ${ratioWords(c, fmt.length)}, efficiency ${effWords(c.efficiency)}`];
   const force = at?.force ?? null;
@@ -398,6 +543,8 @@ export function couplingTip(
   lines.push(bandWords(bandState(c.backlash, force, at?.d ?? null), c.backlash, fmt.d));
   const r = radii ? radiiWords(radii, fmt.length) : null;
   if (r) lines.push(r);
+  const drawn = drawnWords(c, fmt.length, crossed);
+  if (drawn) lines.push(drawn);
   return { name: c.name, lines };
 }
 
@@ -419,6 +566,9 @@ export function fmtCouplingD(c: CouplingInfo, fmtLength: (m: number) => string):
 export function couplingWords(c: CouplingInfo, fmtLength: (m: number) => string, fmtD: (v: number) => string): { detail: string; title: string } {
   const joint = (j: CouplingJoint): string => j ?? "no joint";
   const parts = [`coupling from ${c.body_a} (${joint(c.joint_a)}) to ${c.body_b} (${joint(c.joint_b)})`, ratioWords(c, fmtLength), `efficiency ${effWords(c.efficiency)}`, c.backlash > 0 ? `backlash ${fmtD(c.backlash)}` : "no backlash"];
+  // rung AH.5: how the scene draws it, where it says
+  const drawn = drawnWords(c, fmtLength);
+  if (drawn) parts.push(drawn);
   return { detail: ratioWords(c, fmtLength), title: `${c.name}: ${parts.join(", ")}` };
 }
 
@@ -455,6 +605,8 @@ export function couplingReadout(
   c: CouplingInfo,
   o: { scene: boolean; force: number | null; d: number | null; loss: number | null },
   fmt: { length: (m: number) => string; force: (n: number) => string; torque: (n: number) => string; d: (v: number) => string },
+  radii: { a: PitchRadius | null; b: PitchRadius | null } | null = null,
+  crossed = false,
 ): ElementReadout {
   const known = (v: number | null): number | null => (v !== null && Number.isFinite(v) ? v : null);
   const force = known(o.force);
@@ -470,6 +622,11 @@ export function couplingReadout(
     `loss since t = 0: ${loss === null ? (o.scene ? "none in a scene alone" : "-") : fmtJ(loss)}`,
     `${ratioWords(c, fmt.length)}, efficiency ${effWords(c.efficiency)}`,
   ];
+  // rung AH.5: its display fields named, where the scene gives them
+  const r = radii ? radiiWords(radii, fmt.length) : null;
+  if (r && radii && [radii.a, radii.b].some((x) => x?.from === "scene") && c.display && (c.display.radius_a !== null || c.display.radius_b !== null)) lines.push(r);
+  const drawn = drawnWords(c, fmt.length, crossed);
+  if (drawn) lines.push(drawn);
   const values: ElementValue[] = [
     { label: what, value: force, fmt: fmtF },
     { label: "d", value: d, fmt: fmt.d },

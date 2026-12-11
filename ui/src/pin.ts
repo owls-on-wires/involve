@@ -32,11 +32,21 @@
 // a pin's two normals are orthonormal (crates/tendon's t1, t2), so it is
 // the force's size exactly; a slot's is its one component's size.
 //
+// Their diameters (rung AH.5, 1.23.0: item 3 of goal-v1.23.0, the turning
+// parts).  The scene may give a pin's or a slot's `diameter` (a display
+// field).  Where it does the pin is drawn at it, PIN_LENGTH_DIAMETERS of it
+// long as the rule's is; a slot is drawn as its two walls, `diameter`
+// apart across its line in the plane square to its axis, its riding pin at
+// the diameter between them (a slot is as wide as the pin that rides it).
+// Where it does not, the pin is the viewer's size and the slot its one
+// line, as before (turningcases.ts, the record).
+//
 // Everything here is plain numbers (no three.js), so it is unit tested
 // (pin.test.ts); viewer.ts draws the pins (a cylinder mesh each) and the
 // slots' lines (a screen-space line, the couplings' material) and picks
 // them, main.ts writes the tooltip and the row from the words here.
 
+import { decodeDisplay, type DiameterDisplay } from "./api";
 import type { ElementReadout, ElementValue } from "./readout";
 import type { BodyPose } from "./rope";
 import { endAt, type V3 } from "./spring";
@@ -62,6 +72,10 @@ export interface PinInfo {
   line_point: V3 | null;
   line_dir: V3 | null;
   axis: V3;
+  /** Its diameter as the scene gives it (rung AH.5: `/api/nodes?pins=1&
+   *  display=1`, api.ts decodeDisplay); absent or null where it gives
+   *  none: the viewer's size. */
+  display?: DiameterDisplay;
 }
 
 /** The answer's `pins` and `slots` as the app reads them, the pins first:
@@ -84,7 +98,7 @@ export function pinsOf(j: unknown): PinInfo[] {
       const line_point = kind === "slot" ? v3(e.line_point) : null;
       const line_dir = kind === "slot" ? v3(e.line_dir) : null;
       if (kind === "pin" ? !point_b : !line_point || !line_dir) continue;
-      out.push({ kind, name: e.name, body_a: e.body_a, body_a_index: idx(e.body_a_index), point_a, body_b: e.body_b, body_b_index: idx(e.body_b_index), point_b, line_point, line_dir, axis });
+      out.push({ kind, name: e.name, body_a: e.body_a, body_a_index: idx(e.body_a_index), point_a, body_b: e.body_b, body_b_index: idx(e.body_b_index), point_b, line_point, line_dir, axis, display: decodeDisplay(kind, e) });
     }
   };
   read(o?.pins, "pin");
@@ -112,16 +126,43 @@ const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mul = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
 const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: V3): V3 | null => {
   const l = Math.sqrt(dot(a, a));
   return l > 0 && Number.isFinite(l) ? mul(a, 1 / l) : null;
 };
 
-/** A pin's drawn size (m) for a scene of `sceneSize` (m). */
-export function pinSize(sceneSize: number): { diameter: number; length: number } {
+/** A pin's drawn size (m) for a scene of `sceneSize` (m): at the scene's
+ *  `diameter` where given (rung AH.5), else the viewer's share of the
+ *  scene; PIN_LENGTH_DIAMETERS of it long either way. */
+export function pinSize(sceneSize: number, given: number | null = null): { diameter: number; length: number } {
   const s = sceneSize > 0 && Number.isFinite(sceneSize) ? sceneSize : 1;
-  const diameter = PIN_DIAMETER_SCENE_FRACTION * s;
+  const diameter = given !== null && given > 0 && Number.isFinite(given) ? given : PIN_DIAMETER_SCENE_FRACTION * s;
   return { diameter, length: PIN_LENGTH_DIAMETERS * diameter };
+}
+
+/** Pin or slot `p`'s drawn size (pinSize at its scene's `diameter`). */
+export function pinSizeOf(p: Pick<PinInfo, "display">, sceneSize: number): { diameter: number; length: number } {
+  return pinSize(sceneSize, p.display?.diameter ?? null);
+}
+
+/** A slot's lines in `body_b`'s frame as drawn (rung AH.5): its one line
+ *  (`slotLine`) where the scene gives no `diameter`; with one, its two
+ *  walls, the line moved half the diameter either way across it in the
+ *  plane square to its axis.  Null where `slotLine` is. */
+export function slotLines(p: PinInfo, lay: (i: number) => BodyPose | null, sceneSize: number): [V3, V3][] | null {
+  const line = slotLine(p, lay, sceneSize);
+  if (!line) return null;
+  const d = p.display?.diameter ?? null;
+  if (d === null || !(d > 0)) return [line];
+  const u = unit(p.line_dir ?? [0, 0, 0]);
+  const across = u ? unit(cross(p.axis, u)) : null;
+  if (!across) return [line];
+  const off = mul(across, d / 2);
+  return [
+    [add(line[0], off), add(line[1], off)],
+    [sub(line[0], off), sub(line[1], off)],
+  ];
 }
 
 /** A pin or slot's drawn pin at a frame: its centre (the joined point,
@@ -265,8 +306,18 @@ export function componentWords(kind: PinKind, components: readonly number[], nor
  *  axis; at the frame shown, its reaction's size on `body_a` and its
  *  components; without the run's numbers (a scene alone, or not loaded),
  *  what it holds. */
-export function pinTip(p: PinInfo, components: readonly number[] | null, normals: readonly V3[] | null, fmtForce: (n: number) => string): { name: string; lines: string[] } {
+/** Its diameter in words where the scene gives it (rung AH.5): "diameter
+ *  4 mm, the scene's"; null where not, so a pin without it reads as it
+ *  did. */
+export function diameterWords(p: Pick<PinInfo, "display">, fmtLength: (m: number) => string): string | null {
+  const d = p.display?.diameter ?? null;
+  return d === null ? null : `diameter ${fmtLength(d)}, the scene's`;
+}
+
+export function pinTip(p: PinInfo, components: readonly number[] | null, normals: readonly V3[] | null, fmtForce: (n: number) => string, fmtLength: ((m: number) => string) | null = null): { name: string; lines: string[] } {
   const lines = [`${kindWords(p)}, about ${dirWords(p.axis)} in ${p.kind === "pin" ? p.body_a : p.body_b}'s frame`];
+  const dia = fmtLength ? diameterWords(p, fmtLength) : null;
+  if (dia) lines.push(dia);
   const m = reactionMagnitude(components);
   if (m !== null && components) {
     lines.push(`reaction ${fmtForce(m)} on ${p.body_a}`);
@@ -283,6 +334,9 @@ export function pinWords(p: PinInfo, fmtLength: (m: number) => string): { detail
     p.kind === "pin"
       ? [`pin joining ${p.body_a} at ${pt(p.point_a)} to ${p.body_b} at ${pt(p.point_b ?? [0, 0, 0])}`, `axis ${dirWords(p.axis)} in ${p.body_a}'s frame`]
       : [`slot holding ${p.body_a}'s point ${pt(p.point_a)} on ${p.body_b}'s line through ${pt(p.line_point ?? [0, 0, 0])} along ${dirWords(p.line_dir ?? [0, 0, 0])}`, `axis ${dirWords(p.axis)} in ${p.body_b}'s frame`];
+  // rung AH.5: its diameter, where the scene gives it
+  const dia = diameterWords(p, fmtLength);
+  if (dia) parts.push(dia);
   return { detail: p.kind, title: `${p.name}: ${parts.join(", ")}` };
 }
 
@@ -291,7 +345,7 @@ export function pinWords(p: PinInfo, fmtLength: (m: number) => string): { detail
  *  the pinned frame, compare.ts): its reaction's size on `body_a` and each
  *  component; each null where not read (a scene alone, a frame not
  *  loaded). */
-export function pinReadout(p: PinInfo, o: { scene: boolean; components: readonly number[] | null; normals: readonly V3[] | null }, fmtForce: (n: number) => string): ElementReadout {
+export function pinReadout(p: PinInfo, o: { scene: boolean; components: readonly number[] | null; normals: readonly V3[] | null }, fmtForce: (n: number) => string, fmtLength: ((m: number) => string) | null = null): ElementReadout {
   const n = p.kind === "pin" ? 2 : 1;
   const comps = o.components && o.components.length === n ? o.components : null;
   const m = reactionMagnitude(comps);
@@ -299,6 +353,8 @@ export function pinReadout(p: PinInfo, o: { scene: boolean; components: readonly
   const lines = [`reaction on ${p.body_a}: ${m === null ? none : fmtForce(m)}`];
   if (m !== null && comps) lines.push(componentWords(p.kind, comps, o.normals, fmtForce));
   lines.push(kindWords(p));
+  const dia = fmtLength ? diameterWords(p, fmtLength) : null;
+  if (dia) lines.push(dia);
   const values: ElementValue[] = [{ label: "reaction", value: m, fmt: fmtForce }];
   for (let k = 0; k < n; k++) {
     const c = comps?.[k];

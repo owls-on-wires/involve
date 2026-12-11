@@ -12,8 +12,10 @@
 // each module's test runs these cases again and compares point for point:
 // a default that moves fails there, not in a screenshot.
 //
-// Everything here is plain numbers (no three.js); only tests import it.
+// Plain numbers (no three.js) and the record's file: only tests import it.
 
+import * as fs from "node:fs";
+import * as path from "node:path";
 import type { CableNodes, NodeInfo } from "./api";
 import { couplingShape, meshPoint, pitchRadii, type CouplingInfo } from "./coupling";
 import { extendDrum, fitDrum, generators, planGlyphs, type GlyphBody } from "./glyphs";
@@ -21,6 +23,15 @@ import { pinAt, pinSize, slotLine, type PinInfo } from "./pin";
 import type { BodyPose } from "./rope";
 import { screwHelix, screwRadius, screwSpoke, screwTurns, type ScrewInfo } from "./screw";
 import type { V3 } from "./spring";
+
+/** The record, written once (the module's header). */
+export const DEFAULTS_FILE = path.join(__dirname, "fixtures", "turning_defaults.json");
+
+/** The record as the file holds it (JSON's numbers: a float64 read back
+ *  exactly as written). */
+export function recorded(): Record<string, unknown> {
+  return JSON.parse(fs.readFileSync(DEFAULTS_FILE, "utf8")) as Record<string, unknown>;
+}
 
 /** The scene sizes every case is run at (m): a small mechanism, the
  *  ladder's gear train's, a large one. */
@@ -132,6 +143,12 @@ export const PIN_POSITIONS: V3[] = [
   [0.02, 0.01, 0],
 ];
 
+/** The part of a record whose keys start `prefix` ("coupling@", "screw@",
+ *  "pin@", "glyphs"), as JSON reads it back. */
+export function part(record: Record<string, unknown>, prefix: string): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(record).filter(([k]) => k.startsWith(prefix))))) as Record<string, unknown>;
+}
+
 export const PINS: PinInfo[] = [
   { kind: "pin", name: "rod_slider", body_a: "Rod", body_a_index: 2, point_a: [0.05, 0, 0], body_b: "Slider", body_b_index: 3, point_b: [0, 0, 0], line_point: null, line_dir: null, axis: [0, -1, 0] },
   { kind: "slot", name: "rod_slot", body_a: "Slider", body_a_index: 3, point_a: [0, 0, 0], body_b: "Rod", body_b_index: 2, point_b: null, line_point: [0.05, 0, 0], line_dir: [2, 0, 0], axis: [0, -3, 0] },
@@ -142,27 +159,33 @@ export const PINS: PinInfo[] = [
 /** A Float32Array as plain numbers (JSON). */
 const plain = (a: Float32Array): number[] => Array.from(a);
 
-/** Every case's output, as the fixture holds it.  `display` is what each
- *  module's functions are given for the scene's display fields: none at
- *  all (as before the rung) or every field null (as `decodeDisplay`
- *  reads an answer without them); both must make the same record. */
-export function defaults(): Record<string, unknown> {
+/** Every case's output, as the fixture holds it: the scene's display
+ *  fields not given at all (as before the rung), or (`nulls`) every one
+ *  null, as `decodeDisplay` reads an answer without them; both must make
+ *  the same record. */
+export function defaults(nulls = false): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  // rung AH.5: every display field null, as decodeDisplay reads an answer
+  // that gives none (the record was written before the fields existed)
+  const COUPLINGS_ = nulls ? COUPLINGS.map((c) => ({ ...c, display: { face_width: null, teeth_a: null, teeth_b: null, radius_a: null, radius_b: null, color: null } })) : COUPLINGS;
+  const SCREWS_ = nulls ? SCREWS.map((x) => ({ ...x, display: { diameter: null } })) : SCREWS;
+  const PINS_ = nulls ? PINS.map((x) => ({ ...x, display: { diameter: null } })) : PINS;
+  const CABLES_ = nulls ? GLYPH_CABLES.map((c) => ({ ...c, nodes: c.nodes.map((n) => ({ ...n, width: null, length: null, color: null })) })) : GLYPH_CABLES;
   for (const size of SIZES) {
     const lay = layOf(COUPLING_POSITIONS);
-    out[`coupling@${size}`] = COUPLINGS.map((c) => {
+    out[`coupling@${size}`] = COUPLINGS_.map((c) => {
       const radii = pitchRadii(c, lay, size);
       return { name: c.name, radii, shape: couplingShape(c, radii, lay, size), mesh: meshPoint(c, radii, lay) };
     });
-    out[`screw@${size}`] = SCREWS.map((s) => {
+    out[`screw@${size}`] = SCREWS_.map((s) => {
       const r = screwRadius(s, size);
       const turns = screwTurns(s.pitch, size);
       return { name: s.name, radius: r, turns, helix: plain(screwHelix(s, r.radius, turns)), spoke: screwSpoke(s, r.radius) };
     });
     const pl = layOf(PIN_POSITIONS);
-    out[`pin@${size}`] = { size: pinSize(size), pins: PINS.map((p) => ({ name: p.name, at: pinAt(p, pl), slot: slotLine(p, pl, size) })) };
+    out[`pin@${size}`] = { size: pinSize(size), pins: PINS_.map((p) => ({ name: p.name, at: pinAt(p, pl), slot: slotLine(p, pl, size) })) };
   }
-  const plan = planGlyphs(GLYPH_BODIES, GLYPH_CABLES);
+  const plan = planGlyphs(GLYPH_BODIES, CABLES_);
   out.glyphs = {
     plan,
     generators: plan.glyphs.map((g) => generators(g)),

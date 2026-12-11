@@ -235,3 +235,59 @@ describe("a toothed wrap's glyph (AB.7)", () => {
     expect(generators({ role: "drum", anchor: 0.5 })[0]!.angle).toBe(0.5);
   });
 });
+
+// ---- rung AH.5: the sheave's width, the drum's barrel, their colours --------------
+
+import * as glyphs from "./glyphs";
+import { GLYPH_BODIES, GLYPH_CABLES, defaults, part, recorded } from "./turningcases";
+
+describe("a sheave and a drum drawn from the scene's display fields (rung AH.5)", () => {
+  const mm = (m: number): string => `${Number((m * 1000).toPrecision(4))} mm`;
+
+  it("draws a scene without them as before, point for point (the record, a8a50c37's)", () => {
+    expect(part(defaults(), "glyphs")).toEqual(part(recorded(), "glyphs"));
+    expect(part(defaults(true), "glyphs")).toEqual(part(recorded(), "glyphs"));
+  });
+
+  // the record's hoist: a drum on Drum (body 1) to a sheave on body 0, each
+  // given its display fields as /api/nodes?display=1 answers them
+  const WIDTH = 0.008;
+  const LENGTH = 0.02;
+  const given = GLYPH_CABLES.map((c, ci) =>
+    ci !== 0 ? c : { ...c, nodes: c.nodes.map((n) => (n.type === "wrap" ? { ...n, width: WIDTH, color: "#2e8b57" } : n.type === "drum" ? { ...n, length: LENGTH, color: "#b8860b" } : n)) },
+  );
+  const plain = glyphs.planGlyphs(GLYPH_BODIES, GLYPH_CABLES).glyphs;
+  const drawn = glyphs.planGlyphs(GLYPH_BODIES, given as CableNodes[]).glyphs;
+  const of = (list: glyphs.Glyph[], role: string): glyphs.Glyph => list.find((g) => g.role === role && g.cable === 0)!;
+
+  it("draws the sheave at its width along its axis, centred where the rule's is, in its colour", () => {
+    const g = of(drawn, "wrap");
+    const p = of(plain, "wrap");
+    expect(g.length).toBe(WIDTH);
+    expect(p.length).not.toBe(WIDTH);
+    expect(g.width).toBe(WIDTH);
+    expect(g.colour).toBe("#2e8b57");
+    expect({ ...g, length: p.length, width: undefined, colour: undefined }).toEqual({ ...p, width: undefined, colour: undefined });
+  });
+
+  it("draws the drum's barrel at its length about the winding's middle, never widened in a run", () => {
+    const g = of(drawn, "drum");
+    const p = of(plain, "drum");
+    expect(g.length).toBe(LENGTH);
+    expect(g.barrel).toBe(LENGTH);
+    expect(g.colour).toBe("#b8860b");
+    const [lo, hi] = g.span!;
+    expect(g.centre).toEqual([g.point[0], g.point[1] + (lo + hi) / 2, g.point[2]]); // its axis y
+    expect(glyphs.extendDrum(g, hi + 1, 0.001)).toBe(g);
+    expect(glyphs.fitDrum(g, 0.004)).toEqual(g);
+    // the rule's barrel, as before, is widened
+    expect(glyphs.extendDrum(p, hi + 1, 0.001).length).toBeGreaterThan(p.length);
+  });
+
+  it("names the fields in its body's hover and read-out; nothing for a glyph the rule sizes", () => {
+    const names = GLYPH_CABLES.map((c) => c.name);
+    expect(glyphs.glyphWords(drawn, 0, names, mm)).toEqual(["sheave of hoist: width 8 mm, colour #2e8b57, the scene's"]);
+    expect(glyphs.glyphWords(drawn, 1, names, mm)).toEqual(["drum's barrel of hoist: length 20 mm, colour #b8860b, the scene's"]);
+    for (let b = 0; b < GLYPH_BODIES.length; b++) expect(glyphs.glyphWords(plain, b, names, mm)).toEqual([]);
+  });
+});

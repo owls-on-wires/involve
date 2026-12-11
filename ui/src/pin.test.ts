@@ -39,7 +39,7 @@ describe("the answer's pins and slots, one list (pinsOf)", () => {
       ["pin", pin0.name],
       ["slot", "slot"],
     ]);
-    expect(list[0]).toEqual({ kind: "pin", name: pin0.name, body_a: pin0.body_a, body_a_index: 3, point_a: pin0.point_a, body_b: pin0.body_b, body_b_index: 4, point_b: pin0.point_b, line_point: null, line_dir: null, axis: pin0.axis });
+    expect(list[0]).toEqual({ kind: "pin", name: pin0.name, body_a: pin0.body_a, body_a_index: 3, point_a: pin0.point_a, body_b: pin0.body_b, body_b_index: 4, point_b: pin0.point_b, line_point: null, line_dir: null, axis: pin0.axis, display: { diameter: null } });
     expect(list[1]!.point_b).toBeNull();
     expect(list[1]!.line_dir).toEqual([1, 0, 0]);
   });
@@ -218,5 +218,62 @@ describe("the guide's words for the pin's sizes", () => {
     const { PIN_MIN_PX } = await import("./viewer");
     const pct = (f: number): string => `${Number((f * 100).toPrecision(3))} %`;
     expect(text).toContain(`A pin is drawn ${pct(PIN_DIAMETER_SCENE_FRACTION)} of the scene's size across and ${PIN_LENGTH_DIAMETERS} of its diameters long, never under ${PIN_MIN_PX} px in radius on screen, and a slot's line ${pct(SLOT_SCENE_FRACTION)} of the scene's size long`);
+  });
+});
+
+// ---- rung AH.5: the pin's and the slot's diameters ------------------------------------
+
+import { PIN_POSITIONS, defaults, layOf, part, recorded } from "./turningcases";
+import { diameterWords, pinSizeOf, slotLines } from "./pin";
+
+describe("a pin and a slot drawn at their diameters (rung AH.5)", () => {
+  const mm = (m: number): string => `${Number((m * 1000).toPrecision(4))} mm`;
+  const N = (n: number): string => `${n} N`;
+
+  it("draws them without it as before, point for point (the record, a8a50c37's)", () => {
+    expect(part(defaults(), "pin@")).toEqual(part(recorded(), "pin@"));
+    expect(part(defaults(true), "pin@")).toEqual(part(recorded(), "pin@"));
+  });
+
+  const D = 0.004;
+  const lay = layOf(PIN_POSITIONS);
+  const pin = pinsOf({ pins: [{ ...answer.pins[0], diameter: D }] })[0]!;
+  const slot = pinsOf({ slots: [{ ...slotAnswer, body_a_index: 3, body_b_index: 2, diameter: D }] })[0]!;
+
+  it("draws the pin at its diameter, PIN_LENGTH_DIAMETERS of it long, the rule's size without it", () => {
+    expect(pin.display).toEqual({ diameter: D });
+    expect(pinSizeOf(pin, 0.3)).toEqual({ diameter: D, length: PIN_LENGTH_DIAMETERS * D });
+    expect(pinSizeOf({ display: { diameter: null } }, 0.3)).toEqual(pinSize(0.3));
+    expect(pinSizeOf({}, 0.3)).toEqual(pinSize(0.3));
+  });
+
+  it("draws the slot as its two walls, the diameter apart across its line in the plane square to its axis", () => {
+    const line = slotLine(slot, lay, 0.3)!;
+    const walls = slotLines(slot, lay, 0.3)!;
+    expect(walls.length).toBe(2);
+    const u = slot.line_dir!;
+    const ax = slot.axis;
+    for (let e = 0; e < 2; e++) {
+      const off = [0, 1, 2].map((i) => walls[0]![e]![i]! - walls[1]![e]![i]!);
+      expect(Math.hypot(...off)).toBeCloseTo(D, 15);
+      // across the line, square to the axis
+      expect(off[0]! * u[0] + off[1]! * u[1] + off[2]! * u[2]).toBeCloseTo(0, 15);
+      expect(off[0]! * ax[0] + off[1]! * ax[1] + off[2]! * ax[2]).toBeCloseTo(0, 15);
+      // centred on the line
+      for (let i = 0; i < 3; i++) expect((walls[0]![e]![i]! + walls[1]![e]![i]!) / 2).toBeCloseTo(line[e]![i]!, 15);
+    }
+    expect(slotLines({ ...slot, display: { diameter: null } }, lay, 0.3)).toEqual([line]);
+  });
+
+  it("names it under the pointer, in its row and read-out; nothing new without it", () => {
+    const words = "diameter 4 mm, the scene's";
+    expect(diameterWords(pin, mm)).toBe(words);
+    expect(pinTip(pin, null, null, N, mm).lines).toContain(words);
+    expect(pinWords(pin, mm).title).toContain(words);
+    expect(pinReadout(pin, { scene: true, components: null, normals: null }, N, mm).lines).toContain(words);
+    expect(pinTip(slot, null, null, N, mm).lines).toContain(words);
+    const bare = pinsOf(answer)[0]!;
+    expect(pinTip(bare, null, null, N, mm)).toEqual(pinTip(bare, null, null, N));
+    expect(pinReadout(bare, { scene: true, components: null, normals: null }, N, mm)).toEqual(pinReadout(bare, { scene: true, components: null, normals: null }, N));
   });
 });

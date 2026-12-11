@@ -24,10 +24,22 @@
 // diagonal of the box round its cords' nodes and its moving bodies at the
 // lay.  A body no cord touches is sized to the whole scene, as before.
 //
+// The scene's own sizes (rung AH.5, 1.23.0: item 3 of goal-v1.23.0, the
+// turning parts).  A `wrap` node may give its sheave's `width` along its
+// axis and a `drum` node its barrel's `length`, each with a `color` (its
+// display fields, `/api/nodes?display=1`).  Where given, the sheave is
+// drawn that wide (centred on its node's point, as the rule's is) and the
+// barrel that long, centred on the winding's span at the lay as the rule's
+// is, and not widened in a run: it is the scene's part, and a take-off
+// past it is drawn leaving it (extendDrum); each in its `color`, else its
+// body's.  Where not, the rule's sizes below, as before (turningcases.ts,
+// the record).  As before, only a body with no mesh is drawn by its
+// glyphs: a meshed body's sheave is its mesh.
+//
 // Everything here is plain numbers (no three.js), so it is unit tested
 // (glyphs.test.ts); viewer.ts turns a plan into objects.
 
-import type { CableNodes, NodeInfo } from "./api";
+import { decodeDisplay, type CableNodes, type NodeInfo } from "./api";
 
 export type V3 = [number, number, number];
 export type Quat = [number, number, number, number]; // x y z w
@@ -91,6 +103,15 @@ export interface Glyph {
   /** A toothed wrap (rung AB.7: the node's `teeth: true`); absent on any
    *  other glyph. */
   teeth?: true;
+  /** A sheave's or drum's colour as the scene gives it (rung AH.5, its
+   *  `color`, "#rrggbb"); absent: its body's. */
+  colour?: string;
+  /** A drum whose barrel's length the scene gives (rung AH.5, its
+   *  `length`): drawn at it, never widened; absent: the rule's. */
+  barrel?: number;
+  /** A sheave whose width the scene gives (rung AH.5, its `width`);
+   *  absent: the rule's. */
+  width?: number;
 }
 
 /** The summary's body, as far as the plan needs it. */
@@ -241,13 +262,20 @@ export function planGlyphs(bodies: GlyphBody[], cables: CableNodes[]): GlyphPlan
         const rs = r - d / 2 > 0 ? r - d / 2 : r;
         curved.add(bi);
         if (n.type === "wrap") {
-          const g: Glyph = { body: bi, role: "wrap", cable: ci, node: k, centre: n.point, point: n.point, axis, e1, radius: rs, length: Math.max(r, WRAP_DIAMETERS * d) };
+          // rung AH.5: the scene's width and colour where it gives them
+          const look = decodeDisplay("wrap", n);
+          const g: Glyph = { body: bi, role: "wrap", cable: ci, node: k, centre: n.point, point: n.point, axis, e1, radius: rs, length: look.width ?? Math.max(r, WRAP_DIAMETERS * d) };
+          if (look.width !== null) g.width = look.width;
+          if (look.color !== null) g.colour = look.color;
           // a timing belt's pulley drawn toothed (rung AB.7)
           if (n.teeth === true) g.teeth = true;
           glyphs.push(g);
         } else {
+          const look = decodeDisplay("drum", n);
           const [lo, hi] = drumSpan(n);
           const g: Glyph = { body: bi, role: "drum", cable: ci, node: k, centre: n.point, point: n.point, axis, e1, radius: rs, length: 0, anchor: n.anchor ?? 0, span: [lo, hi] };
+          if (look.length !== null) g.barrel = look.length;
+          if (look.color !== null) g.colour = look.color;
           glyphs.push(fitDrum(g, d));
         }
         return;
@@ -288,9 +316,12 @@ export function generators(g: Pick<Glyph, "role" | "anchor" | "teeth">): { angle
 }
 
 /** A drum's cylinder over its span, padded (module constants), its centre
- *  on the axis at the span's middle, measured from the node's point. */
+ *  on the axis at the span's middle, measured from the node's point; a
+ *  barrel the scene gives (rung AH.5, `barrel`) at its own length about
+ *  that middle. */
 export function fitDrum(g: Glyph, diameter: number): Glyph {
   const [lo, hi] = g.span ?? [0, 0];
+  if (g.barrel !== undefined) return { ...g, centre: add(g.point, mul(g.axis, (lo + hi) / 2)), length: g.barrel };
   const pad = Math.max(DRUM_PAD_DIAMETERS * diameter, DRUM_PAD_RADIUS * g.radius);
   let a = lo - pad;
   let b = hi + pad;
@@ -305,9 +336,12 @@ export function fitDrum(g: Glyph, diameter: number): Glyph {
 /** A drum widened to hold a take-off seen at `axial` (m along its axis
  *  from the node's point): a run that winds on more than the lay held
  *  must not leave the drawn drum.  The glyph itself when the take-off is
- *  inside the span already. */
+ *  inside the span already, or when the scene gives its barrel (rung
+ *  AH.5). */
 export function extendDrum(g: Glyph, axial: number, diameter: number): Glyph {
   const [lo, hi] = g.span ?? [0, 0];
+  // rung AH.5: the scene's barrel is a part, as long as it says
+  if (g.barrel !== undefined) return g;
   if (!isFinite(axial) || (axial >= lo && axial <= hi)) return g;
   return fitDrum({ ...g, span: [Math.min(lo, axial), Math.max(hi, axial)] }, diameter);
 }
@@ -323,4 +357,25 @@ export function toBody(p: V3, X: V3, Q: Quat, com: V3 | null): V3 {
 /** A point's place along a node's axis from the node's point (m). */
 export function axialOf(p: V3, point: V3, axis: V3): number {
   return dot(sub(p, point), axis);
+}
+
+/** What the scene says of body `body`'s sheaves and drums, in words (rung
+ *  AH.5: its hover and read-out name its display fields): a line each
+ *  for a glyph whose width, length or colour the scene gives, "sheave of
+ *  hoist: width 8 mm, colour #2e8b57, the scene's"; none for a glyph drawn
+ *  by the rule, so a body without the fields reads as it did.  `cables`
+ *  names the cords by index. */
+export function glyphWords(glyphs: readonly Glyph[], body: number, cables: readonly string[], fmtLength: (m: number) => string): string[] {
+  const out: string[] = [];
+  for (const g of glyphs) {
+    if (g.body !== body || (g.role !== "wrap" && g.role !== "drum")) continue;
+    const parts: string[] = [];
+    if (g.role === "wrap" && g.width !== undefined) parts.push(`width ${fmtLength(g.width)}`);
+    if (g.role === "drum" && g.barrel !== undefined) parts.push(`length ${fmtLength(g.barrel)}`);
+    if (g.colour !== undefined) parts.push(`colour ${g.colour}`);
+    if (!parts.length) continue;
+    const cord = g.cable !== null ? (cables[g.cable] ?? null) : null;
+    out.push(`${g.role === "wrap" ? "sheave" : "drum's barrel"}${cord ? ` of ${cord}` : ""}: ${parts.join(", ")}, the scene's`);
+  }
+  return out;
 }

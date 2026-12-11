@@ -243,3 +243,43 @@ describe("display fields (display=1, rung AH.4)", () => {
     expect(runUrl("0/a", false, true)).toBe("/api/run?run=0%2Fa&chain=1&display=1");
   });
 });
+
+// rung AH.5 (1.23.0): the app asks `/api/nodes` for the display fields (the
+// server's since AH.4).  A server before AH.4 reads only the parameters it
+// knows (app.rs with_run) and answers without them, each part then drawn
+// by the rule; one that refuses `display` (422) is asked again once
+// without it, every other parameter as before, and not again by that
+// call (a refusal does not cost a request at each of the chain's layers).
+import { afterEach, vi } from "vitest";
+import { getNodes } from "./api";
+
+describe("the nodes asked with display=1 (rung AH.5)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("puts display=1 last, and leaves every other request as it was", () => {
+    const every = nodesUrl("0/a", true, true, true, true, true, true, true, true, true);
+    expect(nodesUrl("0/a", true, true, true, true, true, true, true, true, true, true)).toBe(`${every}&display=1`);
+    expect(nodesUrl("0/a", true, true, true, true, true, true, true, true, true, false)).toBe(every);
+  });
+
+  it("asks again without display where the server refuses it by name, and with it otherwise", async () => {
+    const asked: string[] = [];
+    const answer = { cables: [], exact: true };
+    const old = (url: string): Response => (url.includes("display=") ? new Response(JSON.stringify({ detail: "unknown parameter display" }), { status: 422 }) : new Response(JSON.stringify(answer), { status: 200 }));
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url);
+      return old(url);
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(await getNodes("0/a", true, true, true, true, true, true, true, true, true, true)).toEqual(answer);
+    const plain = nodesUrl("0/a", true, true, true, true, true, true, true, true, true).replace(/^\//, "");
+    expect(asked).toEqual([`${plain}&display=1`, plain]);
+    asked.length = 0;
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url);
+      return new Response(JSON.stringify(answer), { status: 200 });
+    });
+    await getNodes("0/a", true, true, true, true, true, true, true, true, true, true);
+    expect(asked).toEqual([`${plain}&display=1`]);
+  });
+});

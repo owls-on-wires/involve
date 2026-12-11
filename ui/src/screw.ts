@@ -20,6 +20,15 @@
 // of the scene, between SCREW_MIN_TURNS and SCREW_MAX_TURNS turns) at the
 // screw's own pitch, never scaled.
 //
+// The thread's diameter (rung AH.5, 1.23.0: item 3 of goal-v1.23.0, the
+// turning parts).  The scene may give the thread's outer diameter (its
+// `tendons.joints[]` entry's `diameter`, a display field, the owner's
+// ruling Q7 (a)).  Where it does the helix is drawn at its crest, at half
+// that diameter, as a drawing of a thread shows its major diameter (ISO
+// 6410), and the spoke reaches it; where not, at the mean `radius` as
+// before, or the viewer's (screwRadius).  The pitch and the length are the
+// rule's either way.
+//
 // Carried by its body (components.ts `CARRIED`): the screw is its body's
 // joint, so its body's row shows and hides it, a click on it chooses the
 // body, and the body's read-out (readout.ts) gives its travel as a slide's
@@ -31,6 +40,7 @@
 // couplings' material) and picks it, main.ts writes the tooltip and the
 // row's words from the words here.
 
+import { decodeDisplay, type DiameterDisplay } from "./api";
 import { DEFAULT_COIL_SCENE_FRACTION, POINTS_PER_TURN, type V3 } from "./spring";
 
 /** A screw's hand: right turns positive about its axis as it travels +q. */
@@ -48,6 +58,10 @@ export interface ScrewInfo {
   pitch: number;
   hand: Hand;
   radius: number | null;
+  /** The thread's outer diameter as the scene gives it (rung AH.5:
+   *  `/api/nodes?screws=1&display=1`, api.ts decodeDisplay); absent or null
+   *  where it gives none: drawn at `radius`. */
+  display?: DiameterDisplay;
 }
 
 const v3 = (v: unknown): V3 | null => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x)) ? [v[0], v[1], v[2]] : null);
@@ -67,7 +81,7 @@ export function screwsOf(j: unknown): ScrewInfo[] {
     if (!axis || !point || typeof e.pitch !== "number" || !(e.pitch > 0) || !Number.isFinite(e.pitch)) continue;
     if (e.hand !== "right" && e.hand !== "left") continue;
     const radius = typeof e.radius === "number" && e.radius > 0 && Number.isFinite(e.radius) ? e.radius : null;
-    out.push({ name: e.name, index: e.index, axis, point, pitch: e.pitch, hand: e.hand, radius });
+    out.push({ name: e.name, index: e.index, axis, point, pitch: e.pitch, hand: e.hand, radius, display: decodeDisplay("screw", e) });
   }
   return out;
 }
@@ -103,10 +117,14 @@ export function perpOf(t: V3): V3 {
   return unit(sub(o, mul(t, dot(o, t)))) ?? [0, 0, 1];
 }
 
-/** The helix's radius (m): the thread's, else half the point spring's
- *  default coil diameter (spring.ts DEFAULT_COIL_SCENE_FRACTION of the
- *  scene), so a screw with no thread radius reads beside a coil. */
-export function screwRadius(s: Pick<ScrewInfo, "radius">, sceneSize: number): { radius: number; from: "scene" | "viewer" } {
+/** The helix's radius (m): half the thread's outer diameter where the
+ *  scene gives one (rung AH.5, "diameter"); else the thread's mean radius;
+ *  else half the point spring's default coil diameter (spring.ts
+ *  DEFAULT_COIL_SCENE_FRACTION of the scene), so a screw with no thread
+ *  radius reads beside a coil. */
+export function screwRadius(s: Pick<ScrewInfo, "radius" | "display">, sceneSize: number): { radius: number; from: "diameter" | "scene" | "viewer" } {
+  const d = s.display?.diameter ?? null;
+  if (d !== null && d > 0) return { radius: d / 2, from: "diameter" };
   if (s.radius !== null) return { radius: s.radius, from: "scene" };
   return { radius: (DEFAULT_COIL_SCENE_FRACTION * (sceneSize > 0 && Number.isFinite(sceneSize) ? sceneSize : 1)) / 2, from: "viewer" };
 }
@@ -235,8 +253,18 @@ export function screwKindWords(s: Pick<ScrewInfo, "pitch" | "hand">, fmtLength: 
  *  axis and thread; at the frame shown its turn and friction torque (the
  *  run's series); without them (a scene alone, or not loaded), what it
  *  does. */
+/** The thread's diameter in words where the scene gives it (rung AH.5):
+ *  "thread diameter 10 mm, the scene's (drawn at it)"; null where not, so
+ *  a screw without it reads as it did. */
+export function threadWords(s: Pick<ScrewInfo, "display">, fmtLength: (m: number) => string): string | null {
+  const d = s.display?.diameter ?? null;
+  return d === null ? null : `thread diameter ${fmtLength(d)}, the scene's (drawn at it)`;
+}
+
 export function screwTip(s: ScrewInfo, turn: number | null, torque: number | null, fmt: { length: (m: number) => string; torque: (n: number) => string }): { name: string; lines: string[] } {
   const lines = [`${screwKindWords(s, fmt.length)}, along ${dirWords(s.axis)} in ${s.name}'s frame`];
+  const thread = threadWords(s, fmt.length);
+  if (thread) lines.push(thread);
   const known = (v: number | null): v is number => v !== null && Number.isFinite(v);
   if (known(turn) || known(torque)) {
     lines.push(`turn ${known(turn) ? turnWords(turn) : "-"}`);
@@ -248,7 +276,8 @@ export function screwTip(s: ScrewInfo, turn: number | null, torque: number | nul
 /** What a screw body's row adds to its title: its pitch, hand, thread
  *  radius and how it is drawn. */
 export function screwWords(s: ScrewInfo, fmtLength: (m: number) => string): string {
-  return `${screwKindWords(s, fmtLength)} along ${dirWords(s.axis)}, thread radius ${s.radius === null ? "not given (drawn at the viewer's)" : fmtLength(s.radius)}; drawn as its pitch line, shown and hidden with the body`;
+  const thread = threadWords(s, fmtLength);
+  return `${screwKindWords(s, fmtLength)} along ${dirWords(s.axis)}, thread radius ${s.radius === null ? `not given${thread ? "" : " (drawn at the viewer's)"}` : fmtLength(s.radius)}${thread ? `, ${thread}` : ""}; drawn as its ${thread ? "thread" : "pitch line"}, shown and hidden with the body`;
 }
 
 /** The screw's lines on its body's read-out (rung X.7: a screw is read out
@@ -257,5 +286,6 @@ export function screwWords(s: ScrewInfo, fmtLength: (m: number) => string): stri
 export function screwReadoutLines(s: ScrewInfo, o: { scene: boolean; turn: number | null; torque: number | null }, fmt: { length: (m: number) => string; torque: (n: number) => string }): string[] {
   const none = o.scene ? "none in a scene alone (open its run to see it)" : "- (not loaded yet)";
   const known = (v: number | null): v is number => v !== null && Number.isFinite(v);
-  return [`turn: ${known(o.turn) ? turnWords(o.turn) : none}`, `friction torque: ${known(o.torque) ? fmt.torque(o.torque) : none}`, screwKindWords(s, fmt.length)];
+  const thread = threadWords(s, fmt.length);
+  return [`turn: ${known(o.turn) ? turnWords(o.turn) : none}`, `friction torque: ${known(o.torque) ? fmt.torque(o.torque) : none}`, screwKindWords(s, fmt.length), ...(thread ? [thread] : [])];
 }

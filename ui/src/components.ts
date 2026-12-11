@@ -411,8 +411,9 @@ export function columnColours(
     // rung X.7: the joint springs' rows after the point springs', each
     // coloured by its moment in a run (routeOnly: a scene alone, no moment)
     springs: [...springs.map((s) => springColour(s.color, p)), ...jointSprings.map((js) => jointSpringColour(js.color, !routeOnly, p))],
-    // rung U.7: the viewer's brass (a coupling has no `color` in the scene)
-    couplings: couplings.map(() => couplingColour(p)),
+    // rung U.7: the viewer's brass; rung AH.5: the scene's `color` where it
+    // gives one (its display field)
+    couplings: couplings.map((c) => couplingColour(p, (c as { display?: { color?: string | null } } | null)?.display?.color)),
     // rung W.7: the viewer's (a pin has no `color` in the scene)
     pins: pins.map(() => pinColour(p)),
     // rung Y.8: on the ramp at its normal force (a contact has no `color`)
