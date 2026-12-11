@@ -332,6 +332,10 @@ const SETTING_CHECKS: { id: string; value: string; read: string }[] = [
   { id: "edges", value: "off", read: "String(document.querySelector('#edges').checked) + ' ' + window.__involve.viewer.showEdges" },
   // rung F.9: the cables' colouring, the View's menu and what the viewer draws by
   { id: "cableColours", value: "scene", read: "document.querySelector('#cableColours').value + ' ' + window.__involve.viewer.cableColouring" },
+  // rung AH.7: the parts drawn, read as the open run was last drawn (the
+  // counterweight gives no display field, so its picture is the same either
+  // way: components.spec holds the sizes on fixtures that give them)
+  { id: "partsDrawn", value: "rule", read: "String(window.__involve.choices().drawn)" },
   { id: "up", value: "x", read: "JSON.stringify(window.__involve.triad().rot.map((v) => v.toFixed(3)))" },
   { id: "grid", value: "off", read: "String(window.__involve.viewer.grid.visible)" },
   // rung B.3: the mouse's scheme, read as the buttons OrbitControls is given

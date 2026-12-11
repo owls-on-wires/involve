@@ -25,7 +25,7 @@ import { springTip } from "./spring";
 import { stretchLegend, stretchWords, twistTip, type TwistInfo } from "./twist";
 import { coordLines, coordReadings, jointOf, withCoordLines, type JointInfo } from "./coords";
 import { COLUMN_KINDS, COMPONENTS_ICON_TITLE, COMPONENTS_TITLE, stopSectionHtml, jointRowWords, beltWords, columnColours, columnSections, cordRunners, hovered as hoveredOf, springWords, twistWords, twistsOf, type ColumnKind } from "./components";
-import { asDrawn, choicesFor, chosenCount, resetWords, rowColours, rowLabels, viewerColours, withColour, withSessionColours, type ColourChoices } from "./partchoices";
+import { asDrawn, choicesFor, chosenCount, resetWords, rowColours, rowLabels, viewerColours, withColour, withSessionColours, type ColourChoices, type PartsDrawn } from "./partchoices";
 import { readingAt, runnerTip, runnersOf, type RunnerInfo } from "./runner";
 import { RULER_OFF, SNAP_PX, addPoint, measure, needed, rulerText, setMode, snap, type Candidate, type Ruler, type RulerMode, type Snap } from "./ruler";
 import { eventMark, markWords, type EventMark, type MarkNames } from "./eventmark";
@@ -448,6 +448,9 @@ let rawParts: { id: string; run: RunSummary; nd: NodesAnswer; fd: unknown; sd: u
  *  the open run's, kept in the tab's memory (viewmemory.ts `colours`),
  *  never in the scene or a request. */
 let colourChoices: ColourChoices = {};
+/** How the open run's parts were last drawn ("Parts drawn" as applied at
+ *  its open or its last switch; null before a run's parts are in). */
+let partsApplied: PartsDrawn | null = null;
 
 /** Each section's rows' names (components.ts columnSections). */
 function rowNames(): Record<ColumnKind, string[]> {
@@ -2639,6 +2642,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   // rung AH.7: the last run's answers and its colours for the session are
   // its own (a reload of this run gets its colours back from the memory)
   rawParts = null;
+  partsApplied = null;
   colourChoices = {};
   syncPin();
   // the ruler's points were on the last run's parts; its mode stays
@@ -2722,6 +2726,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   // rung AH.7: every answer kept as it came, and drawn as "Parts drawn"
   // says (partchoices.ts asDrawn)
   rawParts = { id: run.id, run: rawRun, nd: rawNd, fd, sd };
+  partsApplied = settings.partsDrawn;
   const nd = asDrawn(rawNd, settings.partsDrawn);
   deriveParts(nd, asDrawn(fd, settings.partsDrawn), asDrawn(sd, settings.partsDrawn));
   const ropeNodes = ropeNodesOf(run, nd);
@@ -2913,6 +2918,7 @@ function relayParts(): void {
   const raw = rawParts;
   if (!raw || !S.run || S.run.id !== raw.id) return;
   const parts = settings.partsDrawn;
+  partsApplied = parts;
   // the rows' boxes as they are (each setter below shows its parts)
   const shown = {
     springs: [...viewer.springVisible], jointSprings: [...viewer.jointSpringVisible], couplings: [...viewer.couplingVisible], pins: [...viewer.pinVisible],
@@ -5665,7 +5671,7 @@ window.__involve = {
   setCableColouring: (by: CableColouring) => setCableColouring(by),
   // rung AH.7: the Components panel's choices as held (the colours chosen
   // for the session, by section and name; "Parts drawn")
-  choices: () => ({ colours: colourChoices, parts: settings.partsDrawn, reset: !(document.getElementById("resetColours")?.hidden ?? true) }),
+  choices: () => ({ colours: colourChoices, parts: settings.partsDrawn, drawn: partsApplied, reset: !(document.getElementById("resetColours")?.hidden ?? true) }),
   // rung F.7: the hairline's segments as drawn now (all, the cords', each
   // cable's and spring's) and its width in pixels
   hairlines: () => viewer.hairlines(),
