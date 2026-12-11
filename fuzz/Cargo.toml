@@ -45,6 +45,10 @@ involve-scene = { path = "../crates/scene" }
 involve-container = { path = "../crates/container" }
 involve-viewer = { path = "../crates/viewer" }
 involve-tendon = { path = "../crates/tendon" }
+# `involve export`'s argument parser, frame-range reader and number form
+# (rung AG.4, `export_args`).  Without the default `gpu` feature: no wgpu,
+# which the fuzzing never reaches.
+involve-cli = { path = "../crates/cli", default-features = false }
 
 [patch.crates-io]
 # The workspace's patched HTTP server (vendor/README.md).
@@ -130,6 +134,13 @@ bench = false
 
 [lib]
 path = "src/lib.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "export_args"
+path = "fuzz_targets/export_args.rs"
 test = false
 doc = false
 bench = false
