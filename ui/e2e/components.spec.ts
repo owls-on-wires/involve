@@ -95,6 +95,7 @@ import { PALETTES, colourWords, type ColourUse } from "../src/theme";
 // the kinds the column lists through another's rows (rung J.7), read from
 // the module that lists them
 import { CARRIED, carriedBy, listedIn, sectionTitle } from "../src/components";
+import { FIBRE_DARK, FIBRE_LIGHT, fibreColour } from "../src/twist";
 
 const SHOTS = path.join(OUT, "components");
 const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
@@ -1553,6 +1554,8 @@ for (const [w, h] of [
 // segment, drawn in its fibres' colour off the tube's) in its cord's colour
 // picked, the lead screw's line in its body's (jointMarkColours of the
 // body's colour, not the hex itself: it moves off its own and comes back).
+// Rung AH.9 (AH.7's verifier's note 4): the runners, which the twist
+// fixture lacks, by a test of their own below.
 type Carried = { what: string; drawn: (p: Page) => Promise<string | null>; same: boolean };
 type ChoiceCase = { run: keyof typeof ids; frame?: () => number; parts: { list: string; section: string; name: (p: Page) => Promise<string>; drawn: (p: Page) => Promise<string | null>; carried?: Carried }[] };
 const first = (hook: string, field: string): ((p: Page) => Promise<string>) => async (p) => (await p.ev<any>(`window.__involve.${hook}()`))[field][0].name;
@@ -1683,6 +1686,53 @@ test("a twisted segment takes its cord's session colour with the cables coloured
   expect((await p.ev<any>("window.__involve.twists()")).drawn[0].source).toBe("session");
   await p.page.click("#resetColours");
   await expect.poll(async () => ({ cord: await cordDrawn(p), twist: await tw() })).toEqual(before);
+  expect(p.errors, p.errors.join("\n")).toEqual([]);
+  await p.close();
+});
+
+// Rung AH.9 (AH.7's verifier's note 4: the runner's following of its
+// cord's session colour checked by a test, not by reading the code; the
+// twist fixture has no runner, so the ladder's sleeve bunch, three sleeves
+// over runners).  A runner is drawn in its sleeve's fibres' colour, the
+// light or the dark one, whichever stands off the tube drawn
+// (twist.ts fibreColour): so a colour picked on its cord's row moves it
+// only where the tube's colour crosses that line.  A light colour and a
+// dark one are picked: with each, every runner of the cord is drawn in the
+// fibres' colour of its segment's tube as drawn, the session's; the light
+// one flips it from its own to the dark fibre; the other cords' runners
+// keep theirs; the reset gives each its own again.
+test("a sleeve's runners take their fibres' colour off their cord's session colour, light and dark, and their own again after the reset", async ({ browser }) => {
+  const p = await Page.make(browser);
+  await p.open(ids.sleeve);
+  type Rn = { drawn: { runners: { cable: number; colour: string | null }[] }; info: { cable: string; cable_index: number; node: number }[] };
+  type Tw = { drawn: { colour: string | null; source: string }[]; info: { cable_index: number; segment: number }[] };
+  const now = async (): Promise<{ rn: Rn; tw: Tw }> => ({ rn: await p.ev<Rn>("window.__involve.runners()"), tw: await p.ev<Tw>("window.__involve.twists()") });
+  /** Each runner's colour and its segment's tube's (the one ending at its node). */
+  const pairs = (x: { rn: Rn; tw: Tw }): { cable: number; runner: string | null; tube: string | null; source: string | null }[] =>
+    x.rn.info.map((r, k) => {
+      const t = x.tw.info.findIndex((ti) => ti.cable_index === r.cable_index && ti.segment + 1 === r.node);
+      return { cable: r.cable_index, runner: x.rn.drawn.runners[k]!.colour, tube: t < 0 ? null : x.tw.drawn[t]!.colour, source: t < 0 ? null : x.tw.drawn[t]!.source };
+    });
+  const before = pairs(await now());
+  expect(before.length, "the bunch's runners").toBeGreaterThan(0);
+  for (const b of before) expect(b.runner, "drawn in its tube's fibres' colour").toBe(fibreColour(b.tube!));
+  const cord = (await now()).rn.info[0]!;
+  const row = await rowOf(p, "#cableList", cord.cable);
+  for (const hex of ["#f4efc2", "#1c2b6e"]) {
+    await p.page.locator(`${row} .component-pick`).fill(hex);
+    await expect.poll(async () => pairs(await now()).filter((x) => x.cable === cord.cable_index).every((x) => x.tube === hex && x.source === "session"), { message: `${hex}: its tubes in the colour picked` }).toBe(true);
+    const after = pairs(await now());
+    for (const [k, a] of after.entries()) {
+      if (a.cable === cord.cable_index) expect(a.runner, `${hex}: runner ${k} in the fibres' colour off the session's`).toBe(fibreColour(hex));
+      else expect(a, `${hex}: runner ${k} of another cord as it was`).toEqual(before[k]);
+    }
+    console.log(`${cord.cable} coloured ${hex}: its runners ${fibreColour(hex)} (their own ${before.find((b) => b.cable === cord.cable_index)!.runner})`);
+  }
+  // the light pick drew them in the dark fibre: off their own (the light)
+  expect(fibreColour("#f4efc2")).toBe(FIBRE_DARK);
+  expect(before.find((b) => b.cable === cord.cable_index)!.runner).toBe(FIBRE_LIGHT);
+  await p.page.click("#resetColours");
+  await expect.poll(async () => pairs(await now())).toEqual(before);
   expect(p.errors, p.errors.join("\n")).toEqual([]);
   await p.close();
 });
