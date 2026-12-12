@@ -9,6 +9,12 @@ It writes twelve scenes, a pair for each WARN of `crates/design/src/displays.rs`
 (the display fields a solver field contradicts), and puts their five pairs
 into `tests/design/fixtures.json` (its `display/` entries replaced, every
 other entry kept as it is), which `crates/involve/tests/design.rs` reads.
+Then, so each file is Involve's own written form (ground rule 5: a file a
+test compares bytes against was written by Involve; AH.4's verifier's note
+6, rung AH.8), rewrite them through the scene crate's writer:
+
+    INVOLVE_WRITE_FIXTURES=1 cargo test -p involve-scene --test shapes \
+        the_display_fixtures_are_the_writers_bytes
 No test runs this script or any Python; the files are committed, and
 `crates/design/src/displays.rs`'s `each_display_pair_straddles_its_threshold`
 re-derives each pair's numbers from `DISPLAY_FIT`.

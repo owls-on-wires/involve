@@ -13,6 +13,9 @@
 //! - no committed `*.json` scene gives one (ground rule 2: `looks.rs` holds
 //!   their written forms byte for byte), and no file under
 //!   `crates/tendon/src` or `crates/output/src` names its types;
+//! - every display fixture under `tests/design/display` (AH.4's and this
+//!   rung's) is Involve's written form: read and written back to its own
+//!   bytes (AH.4's verifier's note 6);
 //! - the scene reader's fuzz corpus holds each form and each refusal.
 
 #![allow(
@@ -424,6 +427,53 @@ fn no_committed_scene_gives_a_shape_and_no_solver_names_one() {
         }
     }
     println!("{n} committed scenes give no shape; {files} solver and output files name none");
+}
+
+/// The display fixtures (`tests/design/display/*/scene.display`, AH.4's
+/// five pairs and this rung's shape pair), the only committed scenes that
+/// give display fields and so outside `looks.rs`'s `*.json` walk: each is
+/// read, written and compared byte for byte with its file, which is
+/// Involve's written form (ground rule 5), at the display version, a fixed
+/// point (AH.4's verifier's note 6).  `INVOLVE_WRITE_FIXTURES=1` rewrites
+/// them in that form after `make.py` has written them.
+#[test]
+fn the_display_fixtures_are_the_writers_bytes() {
+    let write = std::env::var_os("INVOLVE_WRITE_FIXTURES").is_some();
+    let dir = root().join("tests/design/display");
+    let mut n = 0;
+    let mut cases: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path().join("scene.display"))
+        .filter(|p| p.is_file())
+        .collect();
+    cases.sort();
+    for p in cases {
+        let text = std::fs::read_to_string(&p).unwrap();
+        let s = Scene::parse(&text, Some(p.clone())).unwrap();
+        s.validate().unwrap();
+        let written = s.to_json();
+        if write && written != text {
+            std::fs::write(&p, &written).unwrap();
+        }
+        assert_eq!(
+            std::fs::read_to_string(&p).unwrap(),
+            written,
+            "{}: not the writer's bytes (INVOLVE_WRITE_FIXTURES=1 cargo test -p involve-scene \
+             --test shapes the_display_fixtures_are_the_writers_bytes)",
+            p.display()
+        );
+        assert_eq!(
+            version(&written),
+            Some(Json::Int(DISPLAY_SCENE_VERSION)),
+            "{}",
+            p.display()
+        );
+        assert_eq!(Scene::parse(&written, None).unwrap().to_json(), written);
+        n += 1;
+    }
+    assert_eq!(n, 2 * 6, "the six pairs");
+    println!("{n} display fixtures read and written to their own bytes");
 }
 
 /// The fuzz corpus's folder for the scene reader's target.
