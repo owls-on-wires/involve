@@ -475,3 +475,26 @@ AG.4,11.0,220b2165
 AG.5,11.5,d0bcbc01
 AG.6,11.3,a5cca6a5
 AG.6a,11.4,0976d867
+# The AH rows (rung AH.10, 1.23.0): as the AG rows were taken, the
+# ladders target alone on each rung's last commit's tree by git archive,
+# each built with a fresh target folder of its own by `cargo test -j 6 -p
+# involve --test ladders --no-run` (through nix-shell), all ten (1.22.0's
+# tag among them) built first, pruned to the test executable and the
+# binary it runs, and then timed one after another at AH.10 in one
+# configuration, the executable run directly from crates/involve. In
+# this configuration 1.22.0's tag took 11.1 s (AG.6a's row said 11.4).
+# AH.0 wrote no product commit (an audit), so it has no row, nor AH.10
+# (its commits hold these rows). Every row exits 0; the times are the
+# second of two passes (the first's 10.7 to 11.6 s, 1.22.0's 10.6),
+# under a load average of 17 to 26 from work outside this session's
+# sandbox. The batch changed no solver and no ladder: the display fields
+# are read by no run, so the time does not move.
+AH.1,11.1,9f1b8caf
+AH.2,11.0,280c5967
+AH.3,11.1,c1f3fda1
+AH.4,11.5,a8a50c37
+AH.5,11.4,34c172d1
+AH.6,11.0,860e8a18
+AH.7,11.0,e8787b08
+AH.8,11.1,8f2d9055
+AH.9,11.4,9dc83846
