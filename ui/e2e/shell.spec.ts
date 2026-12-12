@@ -215,6 +215,15 @@
 //    at the rule's depth: canvas and camera held) and back (the picture as
 //    it was), and every panel closed: held as item 23 holds the showing
 //    fixture.
+// 25. The bodies drawn as their shapes (rung AH.9, 1.23.0; ground rule
+//    11): the shapes fixture (fixtures/shapes.json: a beam, a sheave, a car
+//    and a counterweight, each a box or a cylinder, no mesh file) at the
+//    three sizes, both themes, from its home view half the run in: each
+//    drawn as its shape, Components opened, each body's row pointed at,
+//    unticked (its shape gone) and ticked, chosen from its row and let go,
+//    each shape hovered at its middle (its tooltip naming its shape), the
+//    car's travel plotted and the plot let go, and every panel closed:
+//    held as item 21 holds the turning parts.
 //
 // The root holds the shipped faults example (its events), the relay and
 // the capstan fixtures, each run by the suite into a folder of its own, so
@@ -225,7 +234,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BINARY, OUT, REPO, SAMPLE_ROOT, TURNING, eventRowOverflow, parallelogramThrough, sampleId, samplesPresent, showingServed, startServer, type Server, shoot, turningServed } from "./support";
+import { BINARY, OUT, REPO, SAMPLE_ROOT, TURNING, eventRowOverflow, parallelogramThrough, sampleId, samplesPresent, shapesServed, showingServed, startServer, type Server, shoot, turningServed } from "./support";
 
 const SHOTS = path.join(OUT, "shell");
 const EXAMPLES = path.join(REPO, "examples");
@@ -3044,6 +3053,92 @@ for (const scheme of ["dark", "light"] as const) {
         same(`${label}: the parts as the scene says again`, base, await still(p));
         await p.ev(`window.__involve.togglePanel("settings")`);
         same(`${label}: every panel closed`, base, await still(p));
+        expect(p.errors).toEqual([]);
+      } finally {
+        await p.close();
+        await served.stop();
+      }
+    });
+  }
+}
+
+// Item 25 (rung AH.9, 1.23.0; ground rule 11, each new drawing added to
+// M.1's test): the bodies drawn as their shapes held as item 21 holds the
+// turning parts.
+for (const scheme of ["dark", "light"] as const) {
+  for (const [w, h] of [
+    [1400, 860],
+    [1000, 700],
+    [360, 740],
+  ] as const) {
+    test(`the 3-D view stays still on the bodies drawn as their shapes while their rows hide, show and choose them, each hovered and the car's travel plotted, ${w} x ${h}, ${scheme}`, async ({ browser }) => {
+      const served = await shapesServed();
+      const sc = served.scene;
+      const p = await Page.make(browser, { viewport: { width: w, height: h }, colorScheme: scheme });
+      try {
+        const FRAME = Math.round((sc.scenario.duration * sc.scenario.output_rate) / 2);
+        await p.page.goto(`${served.url}?run=${encodeURIComponent(served.run)}&frame=${FRAME}`);
+        await p.page.waitForFunction("(() => { const s = window.__involve && window.__involve.state(); return s && (s.error || (s.run && s.ready && s.complete)); })()", undefined, { timeout: 120_000 });
+        await p.page.waitForTimeout(350);
+        expect((await p.state()).error).toBeNull();
+        for (const v of VIEWS) {
+          const lay = await p.ev<any>("window.__involve.layout()");
+          if (lay.panels[v]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(v)})`);
+        }
+        type M = { body: number; shown: boolean; lo: number[]; hi: number[] };
+        const meshes = (): Promise<M[]> => p.ev("window.__involve.meshes()");
+        const shownOf = async (i: number): Promise<boolean | undefined> => (await meshes()).find((m) => m.body === i)?.shown;
+        // each drawn as its shape before the base is taken
+        expect((await meshes()).map((m) => m.body), "every body drawn as its shape").toEqual(sc.bodies.map((_: unknown, i: number) => i));
+        const label = `${w} x ${h} ${scheme} (shapes)`;
+        const base = await still(p);
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components opened`, base, await still(p));
+        for (let i = 0; i < sc.bodies.length; i++) {
+          const name = sc.bodies[i].name;
+          const row = `#bodyList .component-item:nth-child(${i + 1})`;
+          await p.page.hover(row);
+          await p.page.waitForTimeout(100);
+          same(`${label}: ${name}'s row pointed at`, base, await still(p), false);
+          await p.page.click(`${row} input[type=checkbox]`);
+          expect(await shownOf(i), `${name} hidden`).toBe(false);
+          same(`${label}: ${name} hidden`, base, await still(p), false);
+          await p.page.click(`${row} input[type=checkbox]`);
+          expect(await shownOf(i), `${name} shown again`).toBe(true);
+          await p.page.click(`${row} .component-name`);
+          expect((await p.ev<any>("window.__involve.selection()")).key).toBe(`body:${i}`);
+          same(`${label}: ${name} chosen from its row`, base, await still(p), false);
+          await p.shot(`noshift_${w}_${scheme}_shapes_${name}_chosen`);
+          await p.page.click(`${row} .component-name`);
+          expect((await p.ev<any>("window.__involve.selection()")).key).toBe("");
+          await p.page.hover("#componentsTitle");
+          same(`${label}: ${name} let go`, base, await still(p));
+        }
+        await p.ev(`window.__involve.togglePanel("bodies")`);
+        same(`${label}: Components closed`, base, await still(p));
+        // each hovered at its middle, where the pointer finds it
+        for (const m of await meshes()) {
+          const name = sc.bodies[m.body].name;
+          const mid = [0, 1, 2].map((a) => (m.lo[a]! + m.hi[a]!) / 2);
+          const at = await p.ev<{ x: number; y: number }>(`window.__involve.toClient(${mid.join(", ")})`);
+          expect((await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`)).body, `${label}: ${name} under the pointer`).toBe(m.body);
+          await p.page.mouse.move(at.x, at.y);
+          await p.page.waitForTimeout(150);
+          const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
+          expect(tip.hidden, `${name}: its tooltip shown`).toBe(false);
+          expect(tip.text, name).toContain(`drawn as its shape, a ${sc.bodies[m.body].shape.type}`);
+          same(`${label}: ${name} hovered`, base, await still(p), false);
+          await p.shot(`noshift_${w}_${scheme}_shapes_hover_${name}`);
+          await p.page.mouse.move(1, h - 1);
+        }
+        const car = sc.bodies.findIndex((b: { name: string }) => b.name === "Car");
+        await p.page.selectOption("#plotQuantity", `coordinate:${car}`);
+        expect((await p.ev<any>("window.__involve.plot()")).key).toBe(`coordinate:${car}`);
+        same(`${label}: the car's travel plotted`, base, await still(p));
+        await p.shot(`noshift_${w}_${scheme}_shapes_plot`);
+        await p.page.selectOption("#plotQuantity", "");
+        same(`${label}: the plot let go`, base, await still(p));
+        same(`${label}: every panel closed`, base, await still(p), false);
         expect(p.errors).toEqual([]);
       } finally {
         await p.close();
