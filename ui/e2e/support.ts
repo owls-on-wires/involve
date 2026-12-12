@@ -431,6 +431,42 @@ export async function openRun(page: import("@playwright/test").Page, url: string
   if (err) throw new Error(`${id}: ${String(err)}`);
 }
 
+/** Rung AH.9 (1.23.0): the shapes fixture (fixtures/shapes.json): a
+ *  car and a counterweight over a fixed sheave under a beam, every body
+ *  drawn from the box or cylinder its scene gives it, no mesh file. */
+export const SHAPES = path.join(REPO, "ui", "e2e", "fixtures", "shapes.json");
+
+/** The shapes fixture, `edit`ed (a variant: a shape taken off), run into a
+ *  temporary root and served: its run and the scene alone, as
+ *  turningServed serves the turning fixture. */
+export async function shapesServed(edit: (scene: any) => void = () => {}): Promise<{ url: string; run: string; alone: string; scene: any; traj: Npz; stop: () => Promise<void> }> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shapes-"));
+  const scene = JSON.parse(fs.readFileSync(SHAPES, "utf8"));
+  edit(scene);
+  for (const d of ["run", "alone"]) {
+    fs.mkdirSync(path.join(dir, d));
+    fs.writeFileSync(path.join(dir, d, "scene.json"), JSON.stringify(scene, null, 2));
+  }
+  execFileSync(BINARY, ["run", path.join(dir, "run", "scene.json")], { stdio: "ignore" });
+  const own = await startServer([dir]);
+  const list = (await (await fetch(own.url + "api/runs")).json()) as { runs: { id: string; kind: string; path: string }[] };
+  const run = list.runs.find((r) => r.path.startsWith("run/") && r.kind !== "scene")?.id ?? "";
+  const alone = list.runs.find((r) => r.path.startsWith("alone/") && r.kind === "scene")?.id ?? "";
+  if (!run || !alone) throw new Error(`the shapes fixture not listed: ${JSON.stringify(list)}`);
+  const isim = path.join(dir, "run", fs.readdirSync(path.join(dir, "run")).find((x) => x.endsWith(".isim"))!);
+  return {
+    url: own.url,
+    run,
+    alone,
+    scene,
+    traj: new Npz(isim, "trajectory.npz"),
+    stop: async () => {
+      await own.stop();
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
 /** Rung AH.6 (1.23.0): the showing fixture (fixtures/showing.json): for
  *  each docs example it names, the display fields laid on its scene, each
  *  under the path of the entry it is laid on ("" the scene itself, "a.b.0"

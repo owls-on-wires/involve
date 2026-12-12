@@ -152,3 +152,24 @@ damper's `size` and `color`, the bumper's `size` alone and the magnet's
 `involve_scene` 17, the version a scene that gives a display field is
 written at; `involve check` passes all three with no WARN. Read by
 `belt.spec.ts`, `forcelaw.spec.ts`, `contact.spec.ts` and `shell.spec.ts`.
+
+## shapes.json (rung AH.9, 1.23.0)
+
+A mechanism drawn from shapes alone, no mesh file (goal-v1.23.0's item
+5): a car (1.5 kg, a box 30 x 30 x 80 mm) and a counterweight (1.2 kg, a
+cylinder 8 mm in radius and 80 mm long) on slides, hung on one cord over
+a fixed sheave (its wrap 20 mm in radius, the sheave drawn as a cylinder
+19 mm in radius and 8 mm long, turned onto the wrap's axis by its
+offset's quaternion) under a fixed beam (a box placed 35 mm above it by
+its offset's position), each body in its own `color`. The cord's
+pretension, 2 x 1.5 x 1.2 x 9.81 / 2.7 = 13.08 N, is what it carries
+while the car drops at 9.81 x 0.3 / 2.7 m/s^2, so the run is the
+counterweight example's (`docs/examples/9-counterweight`) without its
+stops: a face guide needs a mesh (`guides_on_mesh`), a shape is not one.
+Stated as `involve_scene` 17, the version a scene with a shape is
+written at; `involve check --design` passes it with no WARN (no body
+gives an inertia for the shape to be judged against), and the suite runs
+it itself. Kept out of `docs/examples/` and `tests/` because
+`crates/scene/tests/looks.rs` and `shapes.rs` hold every scene there to
+giving no display field and no shape (ground rule 2's guard). Read by
+`shape.spec.ts` and `shell.spec.ts` (`support.ts shapesServed`).
