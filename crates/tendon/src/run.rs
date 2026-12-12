@@ -1300,7 +1300,8 @@ fn reactions_meta(sol: &Solver) -> Vec<(String, Json)> {
         if !omits.is_empty() {
             out.push((
                 "reaction_omits".to_string(),
-                Json::Array(omits.into_iter().map(Json::Str).collect()),
+                // the names alone, as before rung AJ.3 gave each its bodies
+                Json::Array(omits.into_iter().map(|o| Json::Str(o.name)).collect()),
             ));
         }
         out.push((

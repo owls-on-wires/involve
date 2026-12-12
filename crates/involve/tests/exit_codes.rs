@@ -466,6 +466,63 @@ fn exit_65_a_pins_friction_the_reaction_cannot_give() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Rung AJ.3 (GitHub #16, triage 0020): a `mu` that reads its joint's
+/// reaction is refused only where an element the reactions leave out acts
+/// across the subtree the joint carries.  #16's two minimal scenes, as the
+/// report packed them (a world slide with mu carrying a hinge, or a chained
+/// slide with mu, beside a coupling between two gears on the world that
+/// touch neither), check and run (0), a run written, which 1.23.0 refused
+/// (65); the same scene given a law from a gear to the carriage (one end in
+/// the carriage's subtree, the other outside) is refused (65) by `check`
+/// and `run` with 1.17.0's words, naming the joint and the law alone, no
+/// run written.
+#[test]
+fn exit_65_a_reaction_read_mu_only_beside_an_element_across_its_joint() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for case in ["minimal", "minimal-chained-slide"] {
+        let sc = here.join(format!("tests/reactions/triage-0020-{case}.iscene"));
+        let d = tmp(&format!("exit65omit_{case}"));
+        expect(&run(&[&"check", &sc]), 0, &[]);
+        let out = d.join("out");
+        expect(&run(&[&"run", &sc, &"--out", &out]), 0, &[]);
+        assert!(out.join("summary.md").exists(), "{case}: a run written");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    let minimal = std::fs::read_to_string(
+        involve_testkit::repo_root().join("crates/tendon/tests/reactions/triage-0020-minimal.json"),
+    )
+    .unwrap();
+    let couplings = r#""couplings": ["#;
+    assert!(minimal.contains(couplings));
+    let across = minimal.replacen(
+        couplings,
+        r#""laws": [{"name": "lock", "body_a": "GearA", "body_b": "Carriage", "sense": "<=",
+              "profile": [[0, 1], [1, 1]]}],
+  "couplings": ["#,
+        1,
+    );
+    let d = tmp("exit65omit_across");
+    std::fs::create_dir_all(&d).unwrap();
+    let sc = d.join("scene.json");
+    std::fs::write(&sc, &across).unwrap();
+    let field = "tendons.joints[](Carriage).mu";
+    let why = "expected a mu that reads its joint's reaction (a joint in a chain, or a hinge at \
+               a pin radius) on a model whose reactions hold every force across a joint; found \
+               law:lock acting between bodies not through a joint, whose part across the joint \
+               the reaction leaves out (joint friction on Carriage: its normal force would be \
+               short of it)";
+    let c = run(&[&"check", &sc]);
+    expect(&c, 65, &["involve check", &format!("{field}: {why}")]);
+    let r = run(&[&"run", &sc, &"--out", &d.join("out")]);
+    expect(&r, 65, &["involve run", &format!("{field}: {why}")]);
+    assert!(
+        !stderr(&c).contains("coupling:mesh"),
+        "the coupling outside is not named"
+    );
+    assert!(!d.join("out").join("summary.md").exists(), "no run written");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Rung AB.3 (1.18.0): a closed cord is laid by the model before it is
 /// refused, so what its lay finds is what `involve check` and `involve
 /// run` say (65), each naming the cord's field and the reason, the same

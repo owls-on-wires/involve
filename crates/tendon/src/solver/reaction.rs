@@ -320,9 +320,10 @@ impl Solver {
     /// `law:<name>`, `runner:<cord:k:body:guide>`, `twist:<cord>` (its torque
     /// about its axis) and `friction:<body>|<other>` (a joint's friction
     /// against a body that is not its joint's parent); empty on a model
-    /// with none.  tendon.npz's `meta.reaction_omits`.
+    /// with none.  tendon.npz's `meta.reaction_omits` is their names; each
+    /// comes with the bodies it acts between (rung AJ.3).
     #[must_use]
-    pub fn reaction_omits(&self) -> Vec<String> {
+    pub fn reaction_omits(&self) -> Vec<crate::model::Omit> {
         self.model.reaction_omits()
     }
 }

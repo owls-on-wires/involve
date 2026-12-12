@@ -13829,6 +13829,85 @@ mod pin_friction_refusals {
         // without the pin's mu the arm runs as before
         solver(COUPLING_ARM).unwrap();
     }
+
+    /// GitHub #16's minimal scene (triage 0020, its meshes dropped: they
+    /// decide nothing here): a world slide `Carriage` with mu that carries a
+    /// hinge `Arm`, so it reads its reaction, beside a coupling between two
+    /// gears on the world that neither touches.
+    const TRIAGE_0020: &str = include_str!("../tests/reactions/triage-0020-minimal.json");
+    /// The same with the arm a chained slide on the carriage and the mu on
+    /// the arm (scene 55's shape).
+    const TRIAGE_0020_CHAINED: &str =
+        include_str!("../tests/reactions/triage-0020-minimal-chained-slide.json");
+
+    /// Rung AJ.3 (GitHub #16): a reaction-read mu is refused only where an
+    /// element the reactions leave out has bodies both in the subtree its
+    /// joint carries and outside it.  #16's two minimal scenes, whose
+    /// coupling joins two gears outside the subtree, are taken (each
+    /// element named with its bodies, the gears); a law added from a gear
+    /// to the carriage (the carriage in the subtree, the gear not) is
+    /// refused with the words of 1.17.0, naming the joint and the law, not
+    /// the coupling beside it;
+    /// with both gears hung on the carriage (both in the subtree, an equal
+    /// and opposite pair on it) it is taken.
+    #[test]
+    fn a_reaction_read_mu_is_refused_only_across_its_joints_subtree() {
+        let name = |sol: &Solver, i: usize| sol.model.bodies[i].name.clone();
+        for (case, text) in [("minimal", TRIAGE_0020), ("chained", TRIAGE_0020_CHAINED)] {
+            let sol = solver(text).unwrap_or_else(|e| panic!("{case}: refused: {e}"));
+            assert!(
+                sol.model.fric.iter().any(|f| f.reacts),
+                "{case}: a mu reads its reaction"
+            );
+            let omits = sol.reaction_omits();
+            let [o] = omits.as_slice() else {
+                panic!("{case}: one omitted element: {omits:?}");
+            };
+            let bodies: Vec<String> = o.bodies.iter().map(|&b| name(&sol, b)).collect();
+            println!("{case}: taken; omits {} between {bodies:?}", o.name);
+            assert_eq!(o.name, "coupling:mesh", "{case}");
+            assert_eq!(bodies, ["GearA", "GearB"], "{case}");
+        }
+        let gears = r#""body_a": "GearA",
+    "body_b": "GearB","#;
+        assert!(TRIAGE_0020.contains(gears));
+        // a law from gear A to the carriage beside the coupling: the carriage in the subtree,
+        // the gear not (open over the run: the carriage held at most 1 m along its axis)
+        let couplings = r#""couplings": ["#;
+        assert!(TRIAGE_0020.contains(couplings));
+        let across = TRIAGE_0020.replacen(
+            couplings,
+            r#""laws": [{"name": "lock", "body_a": "GearA", "body_b": "Carriage", "sense": "<=",
+              "profile": [[0, 1], [1, 1]]}],
+  "couplings": ["#,
+            1,
+        );
+        let msg = refusal(&across);
+        println!("across: {msg}");
+        assert_eq!(
+            msg,
+            "tendons.joints[](Carriage).mu: expected a mu that reads its joint's reaction (a \
+             joint in a chain, or a hinge at a pin radius) on a model whose reactions hold every \
+             force across a joint; found law:lock acting between bodies not through a joint, \
+             whose part across the joint the reaction leaves out (joint friction on \
+             Carriage: its normal force would be short of it)"
+        );
+        // both gears hung on the carriage: the coupling inside the subtree it carries
+        let mut within = TRIAGE_0020.to_string();
+        for g in ["GearA", "GearB"] {
+            let at = format!("\"name\": \"{g}\",");
+            assert!(within.contains(&at));
+            within = within.replacen(&at, &format!("{at} \"parent\": \"Carriage\","), 1);
+        }
+        let sol = solver(&within).unwrap_or_else(|e| panic!("within: refused: {e}"));
+        let bodies: Vec<String> = sol.reaction_omits()[0]
+            .bodies
+            .iter()
+            .map(|&b| name(&sol, b))
+            .collect();
+        println!("within: taken; coupling:mesh between {bodies:?}");
+        assert_eq!(bodies, ["GearA", "GearB"]);
+    }
 }
 
 /// Rung AB.4 (1.18.0): the step of a closed cord (a belt), on the ladder's

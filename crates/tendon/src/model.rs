@@ -131,6 +131,22 @@ impl Prescribed {
     }
 }
 
+/// An element the joints' reactions leave out ([`Model::reaction_omits`],
+/// rung AA.3), with the bodies it acts between (rung AJ.3, GitHub #16).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Omit {
+    /// Its name as tendon.npz's `meta.reaction_omits` writes it:
+    /// `coupling:<name>`, `law:<name>`, `runner:<cord:k:body:guide>`,
+    /// `twist:<cord>` or `friction:<body>|<other>`.
+    pub name: String,
+    /// The bodies it acts on (their indices): a coupling's and a law's two,
+    /// a runner's and a twisted cord's every node's body and its sleeve's
+    /// guide body, a friction's body and the body it rubs against.  A
+    /// reaction-read `mu` is refused where some are in the subtree its
+    /// joint carries and some are not (`Model::new`'s refusals).
+    pub bodies: Vec<usize>,
+}
+
 /// A joint's friction row (`TendonSolver.fric`'s entry): a slide on its
 /// parent (or the world), mu against its reaction across the axis.
 #[derive(Clone, Debug)]
@@ -3105,36 +3121,71 @@ impl Model {
     /// `runner:<cord:k:body:guide>`, `twist:<cord>` (its torque about its
     /// axis) and `friction:<body>|<other>` (a joint's friction against a
     /// body that is not its joint's parent); empty on a model with none.
-    /// tendon.npz's `meta.reaction_omits`.
+    /// Each with the bodies it acts between (rung AJ.3, GitHub #16: the
+    /// refusal reads them, [`Omit::bodies`]); tendon.npz's
+    /// `meta.reaction_omits` is the names, as before.
     #[must_use]
-    pub fn reaction_omits(&self) -> Vec<String> {
+    pub fn reaction_omits(&self) -> Vec<Omit> {
         let md = self;
+        // a coordinate's body: the one whose joint's coordinates hold the index
+        let of_q = |q: usize| {
+            md.bodies
+                .iter()
+                .filter(|b| {
+                    b.dof()
+                        .is_some_and(|d| (d..d + b.frame.joint.n()).contains(&q))
+                })
+                .map(|b| b.i)
+                .collect::<Vec<_>>()
+        };
+        // a cord's every node's body and its sleeve's guide body: its tension reaches each
+        let cord = |c: &Cable| {
+            let mut v: Vec<usize> = c.nodes.iter().map(|n| n.body).collect();
+            v.extend(c.sleeve.as_ref().map(|sl| sl.body));
+            v.sort_unstable();
+            v.dedup();
+            v
+        };
         let mut out = Vec::new();
-        out.extend(md.couplings.iter().map(|c| format!("coupling:{}", c.name)));
-        out.extend(md.laws.iter().map(|l| format!("law:{}", l.name)));
+        out.extend(md.couplings.iter().map(|c| Omit {
+            name: format!("coupling:{}", c.name),
+            bodies: [of_q(c.a), of_q(c.b)].concat(),
+        }));
+        out.extend(md.laws.iter().map(|l| Omit {
+            name: format!("law:{}", l.name),
+            bodies: vec![l.bodies.0, l.bodies.1],
+        }));
         if !md.runners.is_empty() {
             out.extend(
                 self.runner_names()
                     .into_iter()
-                    .map(|r| format!("runner:{r}")),
+                    .zip(&md.runners)
+                    .map(|(r, rr)| Omit {
+                        name: format!("runner:{r}"),
+                        bodies: cord(&md.cables[rr.cable]),
+                    }),
             );
         }
         out.extend(
             md.cables
                 .iter()
                 .filter(|c| c.twist.is_some() || c.sleeve.is_some())
-                .map(|c| format!("twist:{}", c.name)),
+                .map(|c| Omit {
+                    name: format!("twist:{}", c.name),
+                    bodies: cord(c),
+                }),
         );
         out.extend(
             md.fric
                 .iter()
                 .filter(|f| f.parent.is_some() && f.parent != md.tree.parent(f.body))
-                .map(|f| {
-                    format!(
+                .map(|f| Omit {
+                    name: format!(
                         "friction:{}|{}",
                         md.bodies[f.body].name,
                         f.parent.map_or("", |p| md.bodies[p].name.as_str())
-                    )
+                    ),
+                    bodies: [Some(f.body), f.parent].into_iter().flatten().collect(),
                 }),
         );
         out
@@ -3164,13 +3215,18 @@ impl Model {
     /// within the step ... stays refused with its reason"), `joints` the
     /// scene's pose:
     ///
-    /// - on a model whose reactions leave an element out
+    /// - where an element the reactions leave out
     ///   ([`Model::reaction_omits`]: a coupling's mesh, a law, a runner, a
-    ///   twisted cord, a friction against a body not the joint's parent),
-    ///   whose part across a joint is in no reaction, so the pin's load
-    ///   would be short of it wherever it acts (refused wherever it is, not
-    ///   only on the bodies the joint carries: before rung AA.4 no such mu
-    ///   ran at all, so no scene that ran stops);
+    ///   twisted cord, a friction against a body not the joint's parent)
+    ///   has some of its bodies in the subtree the joint carries (its body
+    ///   and every body under it) and some outside it: its part across the
+    ///   joint is then in no reaction, so the pin's load would be short of
+    ///   it.  An element wholly inside the subtree acts on it as an equal
+    ///   and opposite pair, whose sum the reaction does not need, and one
+    ///   wholly outside acts on no body the joint carries (rung AJ.3,
+    ///   GitHub #16: until then any such element anywhere refused every
+    ///   reaction-read mu; the subtree sum is the recursive Newton-Euler
+    ///   pass's, `solver/reaction.rs`);
     /// - a hinge whose lagged bound feeds back on itself with a gain at or
     ///   past [`PIN_LAG_GAIN`] ([`Model::pin_lag_gain`]).
     ///
@@ -3185,11 +3241,22 @@ impl Model {
         let md = self;
         // the scene's pose: every coordinate at 0
         let joints = &md.tree.at(&vec![0.0; md.nq()]);
-        let Some(first) = md.fric.iter().find(|f| f.reacts) else {
-            return Ok(());
-        };
         let omits = self.reaction_omits();
-        if !omits.is_empty() {
+        // the first reacting joint with an element across its subtree's boundary, and those
+        // elements (rung AJ.3): `tree.chain(b)` is b and its parents, so b is under the
+        // joint's body exactly when the chain holds it
+        let across = md.fric.iter().filter(|f| f.reacts).find_map(|f| {
+            let inside = |b: usize| md.tree.chain(b).contains(&f.body);
+            let names: Vec<&str> = omits
+                .iter()
+                .filter(|o| {
+                    o.bodies.iter().any(|&b| inside(b)) && o.bodies.iter().any(|&b| !inside(b))
+                })
+                .map(|o| o.name.as_str())
+                .collect();
+            (!names.is_empty()).then_some((f, names))
+        });
+        if let Some((first, names)) = across {
             return Err(Error::Scene(format!(
                 "tendons.joints[]({}).mu: expected a mu that reads its joint's reaction (a joint \
                  in a chain, or a hinge at a pin radius) on a model whose reactions hold every \
@@ -3197,7 +3264,7 @@ impl Model {
                  whose part across the joint the reaction leaves out (joint friction on {}: its \
                  normal force would be short of it)",
                 md.bodies[first.body].name,
-                omits.join(", "),
+                names.join(", "),
                 md.bodies[first.body].name
             )));
         }
